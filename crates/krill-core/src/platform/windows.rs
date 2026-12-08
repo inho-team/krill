@@ -30,6 +30,7 @@ impl Listener {
         Err(PlatformError::Unsupported)
     }
 
+    #[expect(clippy::unused_self, reason = "matches the Unix method signature")]
     pub(crate) fn wake(&self) {}
 }
 
@@ -64,6 +65,7 @@ impl Stream {
     /// Closes both directions of the connection.
     pub fn shutdown(&self) {}
 
+    #[expect(clippy::unused_self, reason = "matches the Unix method signature")]
     pub(crate) fn set_read_timeout(&self, _timeout: std::time::Duration) -> io::Result<()> {
         Err(io::ErrorKind::Unsupported.into())
     }
@@ -109,6 +111,7 @@ pub struct PtyReader {
 }
 
 impl PtyReader {
+    #[expect(clippy::unused_self, reason = "matches the Unix method signature")]
     pub(crate) fn wait_readable(&self) -> io::Result<bool> {
         Err(io::ErrorKind::Unsupported.into())
     }
@@ -121,10 +124,12 @@ impl Read for PtyReader {
 }
 
 impl Pty {
+    #[expect(clippy::unused_self, reason = "matches the Unix method signature")]
     pub(crate) fn enable_nonblocking(&self) -> Result<(), PlatformError> {
         Err(PlatformError::Unsupported)
     }
 
+    #[expect(clippy::unused_self, reason = "matches the Unix method signature")]
     pub(crate) fn write_available(&self, _bytes: &[u8]) -> io::Result<usize> {
         Err(io::ErrorKind::Unsupported.into())
     }
