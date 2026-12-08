@@ -26,6 +26,19 @@ use krill_protocol::paths::SessionPaths;
 const TIMEOUT: Duration = Duration::from_secs(5);
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
+#[test]
+fn spawn_sets_terminal_id_even_when_inherited() {
+    let f = Fixture::new();
+    let runtime = f.start("test");
+    let mut request = f.request("printf '%s' \"$KRILL_TERMINAL_ID\"; exec /bin/cat");
+    request
+        .env
+        .push(("KRILL_TERMINAL_ID".into(), "stale".into()));
+    let id = runtime.spawn(request).unwrap();
+    let expected = id.0.to_string();
+    until(|| runtime.subscribe_output(id).unwrap().tail.bytes == expected.as_bytes());
+}
+
 struct Fixture {
     paths: SessionPaths,
     home: PathBuf,

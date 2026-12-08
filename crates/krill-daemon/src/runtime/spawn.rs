@@ -31,7 +31,11 @@ impl Runtime {
             .available_holder()
             .map_or_else(|| self.launch_holder(&mut workers), Ok)?;
         let id = self.allocate(&request)?;
-        let frame = match encode(&Msg::Spawn(request.for_holder(id))) {
+        let mut spawn = request.for_holder(id);
+        spawn
+            .env
+            .push(("KRILL_TERMINAL_ID".into(), id.0.to_string()));
+        let frame = match encode(&Msg::Spawn(spawn)) {
             Ok(frame) => frame,
             Err(error) => {
                 let _record = self.shared.lock().saved.terminals.remove(&id);
