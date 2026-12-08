@@ -19,12 +19,12 @@ herdr-app은 herdr-core를 Cargo 의존성으로 두지 않고 설치된 `hc` �
 
 ## 문서 목차
 
-작성 예정인 문서이며, 완성되는 대로 링크를 채운다.
+분석 문서는 다음 네 편이다.
 
 1. herdr 분석 ([01-herdr.md](01-herdr.md))
-2. orca 분석 (`02-orca.md`)
-3. 비교와 요구사항 초안 (`03-requirements.md`)
-4. Rust GUI 프레임워크 후보 비교 (`04-gui-frameworks.md`)
+2. orca 분석 ([02-orca.md](02-orca.md))
+3. 비교와 요구사항 초안 ([03-requirements.md](03-requirements.md))
+4. Rust GUI 프레임워크 후보 비교 ([04-gui-frameworks.md](04-gui-frameworks.md))
 
 ## 근거 규칙 요약
 
