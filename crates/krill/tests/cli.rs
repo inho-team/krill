@@ -15,6 +15,8 @@ mod peer;
 mod raw;
 #[path = "cli/skills.rs"]
 mod skills;
+#[path = "cli/worktree.rs"]
+mod worktree;
 
 use std::fs;
 use std::io::Write;

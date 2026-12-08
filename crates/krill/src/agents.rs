@@ -13,10 +13,6 @@ use crate::commands::Error;
 
 mod claude;
 pub(crate) mod codex;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "Task 7 wires the trust helpers into agent launch")
-)]
 pub(crate) mod trust;
 
 #[derive(Clone, Copy, ValueEnum)]

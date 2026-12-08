@@ -1,6 +1,6 @@
 use std::env;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use clap::{Args, Subcommand};
 use krill_client::{Client, ClientError, ConnectOptions};
@@ -9,8 +9,11 @@ use krill_protocol::errors;
 use serde::Serialize;
 use uuid::Uuid;
 
-use super::{Error, RPC_TIMEOUT, options, run};
-use crate::{agents::Agent, output, platform};
+use super::{Error, RPC_TIMEOUT, options, run, worktree};
+use crate::{
+    agents::{Agent, trust},
+    output, platform,
+};
 
 #[derive(Subcommand)]
 pub(super) enum Action {
@@ -24,13 +27,21 @@ pub(super) enum Action {
 pub(super) struct Launch {
     #[arg(long, value_enum)]
     agent: Agent,
-    #[arg(long)]
+    #[arg(long, conflicts_with = "worktree")]
     cwd: Option<PathBuf>,
-    #[arg(long, conflicts_with = "prompt_file")]
+    #[arg(long)]
+    worktree: Option<String>,
+    #[command(flatten)]
+    options: AgentOptions,
+}
+
+#[derive(Args)]
+pub(super) struct AgentOptions {
+    #[arg(long, requires = "agent", conflicts_with = "prompt_file")]
     prompt: Option<String>,
-    #[arg(long)]
+    #[arg(long, requires = "agent")]
     prompt_file: Option<PathBuf>,
-    #[arg(long)]
+    #[arg(long, requires = "agent")]
     model: Option<String>,
 }
 
@@ -41,36 +52,86 @@ pub(super) fn execute(action: Action, json: bool) -> Result<(), Error> {
     }
 }
 
+impl AgentOptions {
+    pub(super) fn argv(self) -> Result<Vec<String>, Error> {
+        let prompt = match self.prompt_file {
+            Some(path) => Some(fs::read_to_string(path)?),
+            None => self.prompt,
+        };
+        let mut argv = Vec::new();
+        if let Some(model) = self.model {
+            argv.extend(["--model".into(), model]);
+        }
+        if let Some(prompt) = prompt {
+            argv.extend(["--".into(), prompt]);
+        }
+        Ok(argv)
+    }
+}
+
 fn launch(settings: Launch, json: bool) -> Result<(), Error> {
-    let prompt = match settings.prompt_file {
-        Some(path) => Some(fs::read_to_string(path)?),
-        None => settings.prompt,
-    };
-    let mut argv = Vec::new();
-    if let Some(model) = settings.model {
-        argv.extend(["--model".into(), model]);
-    }
-    if let Some(prompt) = prompt {
-        argv.extend(["--".into(), prompt]);
-    }
+    let argv = settings.options.argv()?;
     let options = options()?;
-    let run = run::Run::for_agent(settings.cwd, settings.agent, argv);
-    let params = run::prepare(&options, run, Some(Uuid::new_v4().to_string()))?;
-    let result = match call_launch(&options, &params) {
+    let set_trust = settings.worktree.is_some();
+    let cwd = match settings.worktree {
+        Some(selector) => Some(worktree::lookup(&Client::connect(&options)?, &selector)?.path),
+        None => settings.cwd,
+    };
+    let result = spawn(
+        &options,
+        settings.agent,
+        cwd,
+        argv,
+        set_trust,
+        Uuid::new_v4().to_string(),
+    )?;
+    run::show_result(result, json)
+}
+
+pub(super) fn spawn(
+    options: &ConnectOptions,
+    agent: Agent,
+    cwd: Option<PathBuf>,
+    argv: Vec<String>,
+    set_trust: bool,
+    request_id: String,
+) -> Result<RunResult, Error> {
+    let run = run::Run::for_agent(cwd, agent, argv);
+    let params = run::prepare(options, run, Some(request_id))?;
+    if set_trust {
+        trust_worktree(agent, &params)?;
+    }
+    let result = match call_launch(options, &params) {
         Err(ClientError::Io(_) | ClientError::Timeout | ClientError::DaemonExited) => {
-            call_launch(&options, &params)
+            call_launch(options, &params)
         }
         result => result,
     };
-    let result = result.map_err(|error| match error {
+    result.map_err(|error| match error {
         ClientError::Rpc(ref rpc) if rpc.code == -32601 => Error {
             kind: errors::PROTOCOL_MISMATCH.into(),
             next: Some("krill daemon restart".into()),
             ..Error::failure("데몬이 요청 재시도를 지원하지 않습니다. 데몬을 재시작하세요")
         },
         error => error.into(),
-    })?;
-    run::show_result(result, json)
+    })
+}
+
+fn trust_worktree(agent: Agent, params: &RunParams) -> Result<(), Error> {
+    match agent {
+        Agent::Claude => {
+            let _ = trust::claude(&params.cwd)?;
+        }
+        Agent::Codex => {
+            let home = params
+                .env
+                .iter()
+                .find_map(|(key, value)| (key == "CODEX_HOME").then_some(value))
+                .ok_or_else(|| Error::failure("Krill의 CODEX_HOME을 확인할 수 없습니다"))?;
+            let _ = trust::codex(Path::new(home), &params.cwd)?;
+        }
+    }
+    Ok(())
 }
 
 fn call_launch(options: &ConnectOptions, params: &RunParams) -> Result<RunResult, ClientError> {

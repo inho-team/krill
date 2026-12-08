@@ -23,9 +23,11 @@ mod browser;
 mod computer;
 mod daemon;
 mod hook;
+mod repo;
 mod run;
 mod skills;
 mod terminal;
+mod worktree;
 
 const RPC_TIMEOUT: Duration = Duration::from_secs(10);
 const DAEMON_ABSENT: &str = "데몬이 실행 중이 아닙니다";
@@ -45,6 +47,16 @@ enum Command {
     Agent {
         #[command(subcommand)]
         action: agent::Action,
+    },
+    #[command(about = "등록한 Git 저장소를 관리합니다.")]
+    Repo {
+        #[command(subcommand)]
+        action: repo::Action,
+    },
+    #[command(about = "Git worktree를 만들고 관리합니다.")]
+    Worktree {
+        #[command(subcommand)]
+        action: worktree::Action,
     },
     #[command(about = "macOS 앱의 창을 조회하고 제어합니다.")]
     Computer {
@@ -118,6 +130,8 @@ pub(crate) fn execute(cli: Cli) -> Result<(), Error> {
     let Cli { command, json } = cli;
     match command {
         Command::Agent { action } => agent::execute(action, json),
+        Command::Repo { action } => repo::execute(action, json),
+        Command::Worktree { action } => worktree::execute(action, json),
         Command::Computer { action } => computer::execute(action, json),
         Command::Browser(args) => browser::execute(args, json),
         Command::Skills { action } => skills::execute(action, json),
@@ -268,6 +282,12 @@ impl From<ClientError> for Error {
 }
 
 fn rpc_failure(rpc: &krill_protocol::rpc::RpcError) -> Error {
+    let detail = rpc
+        .data
+        .as_ref()
+        .and_then(|data| data.get("detail"))
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or(&rpc.message);
     let (code, kind, message) = match rpc.code {
         -32001 => {
             return Error {
@@ -284,14 +304,14 @@ fn rpc_failure(rpc: &krill_protocol::rpc::RpcError) -> Error {
         -32602 => (
             2,
             errors::INVALID_PARAMS,
-            format!("데몬이 인자를 거부했습니다 ({})", rpc.message),
+            format!("데몬이 인자를 거부했습니다 ({detail})"),
         ),
         _ => (
             1,
             rpc_identifier(&rpc.message),
             format!(
                 "데몬 요청을 처리하지 못했습니다 (RPC error {}: {})",
-                rpc.code, rpc.message
+                rpc.code, detail
             ),
         ),
     };
