@@ -1,0 +1,18 @@
+# Thresholds for the structure lints enabled in Cargo.toml [workspace.lints.clippy].
+too-many-lines-threshold = 80
+too-many-arguments-threshold = 6
+cognitive-complexity-threshold = 15
+excessive-nesting-threshold = 4
+max-fn-params-bools = 2
+max-struct-bools = 3
+
+# Tests may unwrap, expect, panic, print and index freely.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-print-in-tests = true
+allow-indexing-slicing-in-tests = true
+allow-dbg-in-tests = true
+
+# Words that clippy::doc_markdown must not demand backticks for.
+doc-valid-idents = ["macOS", "iOS", "WebView2", "WKWebView", "UniFFI", "GPUI", "PTY", "..", "SSH"]

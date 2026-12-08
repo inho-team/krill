@@ -1,0 +1,38 @@
+# Layer rules for workspace crates, enforced by scripts/check-architecture.py.
+#
+# Every crate under crates/ must be listed in [crates] with exactly one layer.
+# A crate may depend (normal or build dependency) only on workspace crates whose layer
+# is listed in its layer's `may_use`. Dev-dependencies are not checked, so tests can
+# pull in anything. External crates.io dependencies are not checked here.
+#
+# The layers follow docs/analysis/03-requirements.md "구성 요소 경계":
+# the daemon never draws, and clients never embed the daemon.
+# This is the initial proposal. Change it deliberately, in its own commit, when the
+# crate layout is decided.
+
+[layers.protocol]
+description = "Wire types shared by every component: RPC messages, frame format, versions."
+may_use = []
+
+[layers.core]
+description = "Daemon-side domain logic: PTY/holder, agent state, layout, git, orchestration."
+may_use = ["protocol"]
+
+[layers.daemon]
+description = "The daemon binary: wires core to sockets, services and OS integration."
+may_use = ["core", "protocol"]
+
+[layers.client]
+description = "Connection library used by every front end to talk to the daemon."
+may_use = ["protocol"]
+
+[layers.frontend]
+description = "Front ends: CLI, desktop GUI, mobile FFI bridge. Talk to the daemon only through client."
+may_use = ["client", "protocol"]
+
+[layers.tooling]
+description = "Build and maintenance tools (xtask). Never shipped."
+may_use = ["protocol", "core", "daemon", "client", "frontend"]
+
+[crates]
+# crate-name = "layer"

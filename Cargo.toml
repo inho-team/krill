@@ -1,0 +1,94 @@
+# Virtual workspace. Every crate lives under crates/<name> and must opt in to the
+# shared lints with:
+#
+#   [lints]
+#   workspace = true
+#
+# scripts/check-architecture.py fails if a crate does not, or if a crate depends on
+# a workspace crate its layer is not allowed to use (see architecture.toml).
+
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.88"
+license = "UNLICENSED"
+publish = false
+
+[workspace.lints.rust]
+missing_docs = "deny"
+unsafe_code = "deny"
+unreachable_pub = "deny"
+unused_qualifications = "deny"
+unused_results = "deny"
+let_underscore_drop = "deny"
+rust_2018_idioms = { level = "deny", priority = -1 }
+
+[workspace.lints.rustdoc]
+broken_intra_doc_links = "deny"
+private_intra_doc_links = "deny"
+bare_urls = "deny"
+invalid_codeblock_attributes = "deny"
+invalid_html_tags = "deny"
+unescaped_backticks = "deny"
+
+[workspace.lints.clippy]
+# Groups. Individual lints below override these.
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+
+# Pedantic lints that add noise without improving the code.
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+missing_const_for_fn = "allow"
+
+# Comments and documentation.
+missing_docs_in_private_items = "allow"
+missing_errors_doc = "deny"
+missing_panics_doc = "deny"
+doc_markdown = "deny"
+empty_docs = "deny"
+too_long_first_doc_paragraph = "deny"
+undocumented_unsafe_blocks = "deny"
+unnecessary_safety_comment = "deny"
+unnecessary_safety_doc = "deny"
+
+# Exceptions must be explicit and justified: use #[expect(lint, reason = "...")].
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+
+# No placeholders, debugging leftovers, or silent crashes in shipped code.
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+exit = "deny"
+indexing_slicing = "deny"
+unwrap_in_result = "deny"
+get_unwrap = "deny"
+mem_forget = "deny"
+
+# Structure.
+mod_module_files = "deny"
+wildcard_imports = "deny"
+enum_glob_use = "deny"
+too_many_lines = "deny"
+too_many_arguments = "deny"
+cognitive_complexity = "deny"
+excessive_nesting = "deny"
+fn_params_excessive_bools = "deny"
+struct_excessive_bools = "deny"
+large_types_passed_by_value = "deny"
+
+# Memory: this project's main non-functional goal.
+large_enum_variant = "deny"
+large_stack_arrays = "deny"
+large_futures = "deny"
+rc_buffer = "deny"
+redundant_clone = "deny"
