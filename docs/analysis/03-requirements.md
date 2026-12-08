@@ -27,13 +27,13 @@
 | 에이전트 상태는 프로그램 보고(OSC 7501·훅) 우선, 화면 감지는 보조 | herdr | 가져옴 | caffeinate·orchestration·푸시가 모두 정확한 상태에 의존한다([01-herdr 에이전트 상태 감지](01-herdr.md#에이전트-상태-감지), [status.rs](https://github.com/herdrdev/herdr-core/blob/d21484342a1431b018f41e753b328ad049983649/crates/herdr-core/src/status.rs#L1-L3)). |
 | 모바일 Inbox(상태별 섹션), 두 방향 스와이프, 페이지형 키 바 | herdr | 가져옴 | 폰에서 "나를 기다리는 에이전트"를 바로 찾는 화면이다([01-herdr 모바일](01-herdr.md#모바일)). |
 | "폰은 데스크톱 터미널 크기를 바꾸지 않는다"는 규칙 | herdr | 버림 | 사용자 결정(2026-12-08)으로 orca 방식을 택했다. herdr도 크기 다툼 이슈가 열려 있다([herdr-app#1852](https://github.com/herdrdev/herdr-app/issues/1852), 이슈 기준). |
-| 기기 내 받아쓰기 모델 번들(`sherpa-onnx`, 26 MB) | herdr | 버림 | 1차 범위에서는 OS 키보드의 받아쓰기로 충분하다. 앱 크기를 키운다([01-herdr 모바일](01-herdr.md#모바일)). |
+| 기기 내 받아쓰기 모델 번들(`sherpa-onnx`와 `onnxruntime`, 합쳐 26 MB) | herdr | 버림 | 1차 범위에서는 OS 키보드의 받아쓰기로 충분하다. 앱 크기를 키운다([01-herdr 모바일](01-herdr.md#모바일)). |
 | ratatui TUI와 서버가 화면을 그리는 구조 | herdr | 버림 | 네이티브 GUI와 모바일 앱이 각자 터미널을 그린다. |
-| Electron main·renderer·Chromium GPU 구성 | orca | 버림 | 이 네 종류가 footprint 2,775 MB(980 + 493 + 880 + 422)로 앱 번들 소계 3,030.20 MB의 대부분이다([02-orca 메모리 측정](02-orca.md#앱-번들-경로의-프로세스별-중앙값)). |
+| Electron main·renderer·Chromium GPU·utility 구성 | orca | 버림 | 이 네 종류가 footprint 2,775 MB(980 + 493 + 880 + 422)로 앱 번들 소계 3,030.20 MB의 대부분이다([02-orca 메모리 측정](02-orca.md#앱-번들-경로의-프로세스별-중앙값)). |
 | 작업 하나 = worktree 하나, 상태 표시줄 중심의 사용 방식 | orca | 가져옴 | 사용자가 편하다고 한 구조다([02-orca 기능: git](02-orca.md#기능-git)). |
 | GUI와 수명이 분리된 독립 PTY 데몬 | orca | 가져옴 | 앱이 재시작돼도 터미널이 유지된다([launchd 헬퍼](https://github.com/stablyai/orca/blob/4eaacae04356849f4e104fa013bbd31551631ed6/src/main/daemon/executable-host/macos/macos-daemon-launchd.ts#L131-L153)). |
 | 프로토콜 세대마다 데몬을 따로 띄우고 이전 세대를 남겨 두는 방식 | orca | 버림 | 이전 5세대가 footprint 466.00 MB로, 현재 세대 51.00 MB의 약 9배다([02-orca PTY 데몬 표](02-orca.md#독립-pty-데몬과-보조-실행-파일), [launchd 레이블](https://github.com/stablyai/orca/blob/4eaacae04356849f4e104fa013bbd31551631ed6/src/main/daemon/executable-host/macos/macos-daemon-job-label.ts#L5-L14)). |
-| 모바일 터미널 크기 정책("When you leave the app"과 Restore) | orca | 가져옴 | 사용자 결정, 2026-12-08([터미널 설정 화면](https://github.com/stablyai/orca/blob/4eaacae04356849f4e104fa013bbd31551631ed6/mobile/app/terminal-settings.tsx#L205-L244)). |
+| 모바일 터미널 크기 정책("When you leave the app"과 Restore) | orca | 가져옴 | 사용자 결정, 2026-12-08. 앱을 떠난 뒤 폰 크기를 유지할지, 정한 시간 뒤 데스크톱 크기로 복원할지 host마다 고른다([선택지](https://github.com/stablyai/orca/blob/4eaacae04356849f4e104fa013bbd31551631ed6/mobile/app/terminal-settings.tsx#L43-L56), [host별 설정](https://github.com/stablyai/orca/blob/4eaacae04356849f4e104fa013bbd31551631ed6/mobile/app/terminal-settings.tsx#L243-L266)). 데스크톱에는 Restore 배너가 있다([데스크톱 배너](https://github.com/stablyai/orca/blob/4eaacae04356849f4e104fa013bbd31551631ed6/src/renderer/src/components/terminal-pane/mobile-driver/MobileDriverOverlay.tsx#L93-L109)). |
 | 모바일 Chat UI | orca | 가져옴 | 사용자 결정, 2026-12-08. orca는 기본 Off지만 내 ADE는 기본으로 켠다([02-orca 앱 화면](02-orca.md#앱-화면-앱-관찰-android-0071)). |
 | 백그라운드 유예 뒤 연결 중단, 복귀 시 스냅샷 재동기화, 푸시 등록 | orca | 가져옴 | 배터리와 데이터를 아끼면서 복귀 시 화면을 복구한다([백그라운드 후 중단](https://github.com/stablyai/orca/blob/4eaacae04356849f4e104fa013bbd31551631ed6/mobile/src/transport/relay/mobile-relay-background-grace.ts#L174-L208), [스냅샷 적용과 이어받기](https://github.com/stablyai/orca/blob/4eaacae04356849f4e104fa013bbd31551631ed6/mobile/src/terminal/session/streaming/terminal-stream-resume.ts#L83-L142)). |
 | 클라우드 relay·edge Worker | orca | 버림 | 한 사람이 자기 서버에 붙는 구성이라 운영할 클라우드 서비스를 두지 않는다. 테일넷 같은 사설망으로 직접 붙는다고 본다(추정)([edge 라우팅](https://github.com/stablyai/orca/blob/4eaacae04356849f4e104fa013bbd31551631ed6/cloud/apps/relay-edge/src/index.ts#L1-L20)). |
@@ -96,7 +96,7 @@ herdr의 원칙을 따른다. 공유하는 런타임 사실(터미널, 레이아
 - 화면마다 다른 포커스·줌, 테마, 글꼴, 키 설정을 가진다.
 - browser 패널(나중)은 OS webview로 GUI 안에 둔다.
 - 데몬을 품지 않는다. 설치된 데몬을 찾거나 설치를 돕기만 한다([core_bin.rs](https://github.com/herdrdev/herdr-app/blob/4db83ff8e282aa4fb2fbfb35b7b3b9b302dd525e/src/core_bin.rs#L1-L8)).
-- 폰이 터미널 크기를 바꿨으면 배너와 Restore 버튼을 보여 준다.
+- 폰이 터미널 크기를 바꿨으면 배너와 Restore 버튼을 보여 준다. orca는 폰 세션이 끝난 뒤에도 폰 크기가 남아 있으면 "Still sized for your phone" 배너와 Restore·Restore all 버튼을 띄운다([orca 데스크톱 배너](https://github.com/stablyai/orca/blob/4eaacae04356849f4e104fa013bbd31551631ed6/src/renderer/src/components/terminal-pane/mobile-driver/MobileDriverOverlay.tsx#L93-L109)).
 
 ### 모바일 앱(iOS·Android)
 
@@ -111,8 +111,8 @@ herdr의 원칙을 따른다. 공유하는 런타임 사실(터미널, 레이아
 사용자 결정, 2026-12-08: orca처럼 폰에서 보고 있는 동안 데스크톱 터미널을 폰 크기로 줄인다.
 
 1. 폰이 터미널을 열면 데몬이 그 PTY를 폰 크기로 바꾼다. 데스크톱 GUI는 그 크기로 그리고 "폰 크기 사용 중" 배너를 띄운다.
-2. 앱을 떠날 때의 정책을 설정으로 둔다. "폰 크기 유지"와 "데스크톱 크기로 복원" 중에서 고른다([터미널 설정 화면](https://github.com/stablyai/orca/blob/4eaacae04356849f4e104fa013bbd31551631ed6/mobile/app/terminal-settings.tsx#L205-L244)).
-3. 데스크톱 배너의 Restore로 언제든 직접 되돌린다.
+2. 폰 앱을 떠난 뒤의 정책을 orca처럼 설정으로 둔다. "폰 크기 유지"(시간 제한 없음)와 "N분 뒤 데스크톱 크기로 복원" 중에서 고르고, 값은 데몬(host)·연결마다 따로 저장한다. orca의 선택지는 `Phone size`와 `After 1 minute`·`After 5 minutes`·`After 30 minutes`이고 host마다 저장한다([선택지](https://github.com/stablyai/orca/blob/4eaacae04356849f4e104fa013bbd31551631ed6/mobile/app/terminal-settings.tsx#L43-L56), [host별 값 읽기·저장](https://github.com/stablyai/orca/blob/4eaacae04356849f4e104fa013bbd31551631ed6/mobile/app/terminal-settings.tsx#L142-L194), [host별 행](https://github.com/stablyai/orca/blob/4eaacae04356849f4e104fa013bbd31551631ed6/mobile/app/terminal-settings.tsx#L243-L266)).
+3. 데스크톱 배너의 Restore로 언제든 직접 되돌린다. orca도 같은 배너에 Restore와 Restore all을 둔다([orca 데스크톱 배너](https://github.com/stablyai/orca/blob/4eaacae04356849f4e104fa013bbd31551631ed6/src/renderer/src/components/terminal-pane/mobile-driver/MobileDriverOverlay.tsx#L93-L109)).
 4. 크기는 뷰어(연결)마다 기록하고, 어느 뷰어의 크기가 PTY에 적용 중인지 데몬이 하나로 정한다. herdr TUI는 같은 탭을 보면 마지막으로 조작한 클라이언트가 크기를 정한다([herdr 개념 문서](https://github.com/herdrdev/herdr/blob/2ecf19a92fc3a7fff75b6ce3655ef04f4625ec01/docs/next/website/src/content/docs/concepts.mdx#L67-L81)). 폰 두 대가 동시에 보는 경우의 규칙은 다음 단계에서 정한다.
 5. herdr는 "폰이 데스크톱 크기를 바꾸지 않는다"고 하면서도 크기 다툼 이슈가 열려 있다([herdr-app#1852](https://github.com/herdrdev/herdr-app/issues/1852), [herdr-core#69](https://github.com/herdrdev/herdr-core/issues/69), 이슈 기준). 그래서 크기 소유권을 명시적인 상태로 둔다.
 
@@ -156,13 +156,15 @@ orca 자체 진단(footprint 기준)에서는 전체 15,516.23 MB 중 에이전�
 
 ### 메모리 목표(제안, 사용자 확정 필요)
 
-측정 조건은 orca와 비슷하게 맞춘다. 데스크톱 창 1개, 터미널 10개를 열고 에이전트 프로세스는 제외한 상태로 잰다.
+측정 시나리오는 다음으로 고정한다. 데스크톱 창 1개에 사이드바를 펼치고, 셸만 실행한 터미널 10개를 연다. 그중 4개는 한 탭에 분할해 화면에 보이게 둔다. 에이전트 프로세스는 띄우지 않으며, 데몬과 GUI 프로세스의 `footprint`를 잰다. [04의 실측 계획](04-gui-frameworks.md#메모리-관점에서-본-차이)도 이 시나리오를 쓴다.
+
+이 조건은 orca 측정 조건과 다르다. orca는 이 작업의 워커를 포함한 기존 에이전트 세션이 실행 중인 상태에서 쟀고, 진단에는 워크트리 17개, 터미널 세션 항목 10개, 채팅 항목 11개가 잡혔다. 측정 시점에 실제로 실행 중이던 에이전트 수는 확인하지 못했다([02-orca 측정 조건](02-orca.md#측정-조건)). 따라서 아래 표에서 orca 수치와 비교한 비율(예: 약 1/6)은 같은 조건의 비교가 아니라 규모를 가늠하는 대략적인 비교다.
 
 | 대상 | 목표(footprint) | 근거 |
 | --- | --- | --- |
 | 데몬 + holder(PTY 소유 포함) | 150 MB 이하 | orca 현재 세대 PTY 데몬이 51.00 MB다. 여기에 git·orchestration·usage 등 main에 있던 로직이 데몬으로 옮겨 온다. herdr-core holder는 터미널마다 약 1MB 꼬리를 보관한다([holder.rs](https://github.com/herdrdev/herdr-core/blob/d21484342a1431b018f41e753b328ad049983649/crates/herdr-core/src/holder.rs#L1-L4)). |
-| 데스크톱 GUI | 350 MB 이하 | orca의 Electron main·renderer·GPU·utility 합 2,775 MB를 대체한다. GPU 렌더링 Rust 앱의 실제 수치는 04에서 확인한다(추정). |
-| 데몬 + GUI 합계 | 500 MB 이하 | orca 앱 번들 소계 3,030.20 MB의 약 1/6이다. |
+| 데스크톱 GUI | 350 MB 이하 | orca의 Electron main·renderer·GPU·utility 합 2,775 MB를 대체한다. Rust GUI를 측정한 값 없이 정한 출발값이다. 04는 1~2위 후보를 같은 화면에서 `footprint`로 재 보라고 권하므로, 그 측정 뒤 확정한다. |
+| 데몬 + GUI 합계 | 500 MB 이하 | orca 앱 번들 소계 3,030.20 MB의 약 1/6이다(측정 조건이 달라 대략적인 비교). GUI 값과 마찬가지로 실측 없이 정한 출발값이며, 04의 후보 측정 뒤 확정한다. |
 | 데몬 세대 | 실행 중인 데몬 세대는 항상 1개 | orca는 이전 5세대가 466.00 MB로 현재 세대 51.00 MB의 약 9배를 썼다. |
 | 요청 때 뜨는 보조 프로세스(headless Chrome, `agent-browser`, computer use helper) | 쓰지 않을 때 0개, 유휴 종료 | orca도 `agent-browser` 10분, Windows computer use 120초 유휴 종료를 쓴다. |
 
@@ -187,7 +189,7 @@ orca 진단에서 에이전트 프로세스 트리가 전체의 약 77%였다. A
 ## 다음 단계에서 정할 것
 
 1. **MVP 우선순위 확정.** 위 표는 의존 관계와 난이도만 본 초안이다. 특히 orchestration은 사용 빈도에 따라 1차로 올릴 수 있다.
-2. **모바일 UI 방식.** "Flutter(+ 필요 시 flutter_rust_bridge)"와 "Rust 코어 + UniFFI + 플랫폼 네이티브 UI(Swift·Kotlin)" 중에서 고른다. 결정하지 않았다. herdr 모바일 Android 앱은 Kotlin/Compose UI에 Rust 코어 `libherdr_kit.so`를 UniFFI 0.32로 붙인 구조로, 후자가 실제 제품으로 동작하는 사례다(APK 확인, Android 1.0.3)([01-herdr 모바일](01-herdr.md#모바일)). 04 또는 그다음 단계에서 비교한다.
+2. **모바일 UI 방식.** "Flutter(+ 필요 시 flutter_rust_bridge)"와 "Rust 코어 + UniFFI + 플랫폼 네이티브 UI(Swift·Kotlin)" 중에서 고른다. 결정하지 않았다. herdr 모바일 Android 앱은 Kotlin/Compose UI에 Rust 코어 `libherdr_kit.so`를 UniFFI 0.32로 붙인 구조로, 후자가 실제 제품으로 동작하는 사례다(APK 확인, Android 1.0.3)([01-herdr 모바일](01-herdr.md#모바일)). [04](04-gui-frameworks.md#모바일-ui-선택지)는 (a) Flutter + flutter_rust_bridge를 잠정 추천했지만 최종 결정은 아니다. 결정은 여전히 열려 있고, 04가 적은 전환 조건을 실기기에서 확인한 뒤 정한다.
 3. **모바일 전송.** SSH + 프레임 프로토콜(herdr)과 WebSocket + E2EE 페어링(orca) 중에서 고른다. 집 밖 접속을 테일넷 같은 사설망으로 한정할지도 함께 정한다.
 4. **푸시 발송 경로.** relay·클라우드 없이 데몬이 APNs·FCM에 직접 보낼 수 있는지, 아니면 작은 게이트웨이가 필요한지 확인한다(추정: 개발자 계정 키를 데몬이 보관하면 직접 발송이 가능하다고 본다).
 5. **Chat UI의 데이터 출처.** 에이전트 CLI(Claude, Codex)에서 구조화된 대화 이벤트를 어떻게 얻을지 정한다. orca의 구조화 세션 구현은 02에서 깊게 보지 않았으므로 추가 조사가 필요하다.

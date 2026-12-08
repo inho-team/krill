@@ -64,6 +64,29 @@ TUI와 비교하면 다음과 같다. TUI 사이드바는 26칸(18~36칸 조절)
 
 테마 코드 위치: 앱은 [`src/settings.rs`](https://github.com/herdrdev/herdr-app/blob/4db83ff8e282aa4fb2fbfb35b7b3b9b302dd525e/src/settings.rs#L17-L101)(팔레트·프리셋)와 [`defaults/themes/`](https://github.com/herdrdev/herdr-app/blob/4db83ff8e282aa4fb2fbfb35b7b3b9b302dd525e/defaults/themes/atom-one-dark.json#L1-L10)(테마 파일), TUI는 [`src/app/state.rs`](https://github.com/herdrdev/herdr/blob/2ecf19a92fc3a7fff75b6ce3655ef04f4625ec01/src/app/state.rs#L527-L551)(내장 테마 18종)와 [`src/config/theme.rs`](https://github.com/herdrdev/herdr/blob/2ecf19a92fc3a7fff75b6ce3655ef04f4625ec01/src/config/theme.rs#L59-L126)(토큰 덮어쓰기)다.
 
+### 키보드 상호작용
+
+- **prefix 키가 없다.** 앱은 tmux식 prefix 없이 바로 누르는 단축키를 쓴다. 평범한 Ctrl+글자는 언제나 터미널 안 프로그램에 넘기고, 앱 단축키는 Windows·Linux에서 Ctrl+Shift, macOS에서 Cmd 조합으로 둔다([keys.rs DEFAULTS](https://github.com/herdrdev/herdr-app/blob/4db83ff8e282aa4fb2fbfb35b7b3b9b302dd525e/src/keys.rs#L27-L33)). TUI는 반대로 prefix 모드에 들어간 뒤 다음 키를 누르는 방식이다([TUI 키 설정](https://github.com/herdrdev/herdr/blob/2ecf19a92fc3a7fff75b6ce3655ef04f4625ec01/src/config/model.rs#L337-L344)).
+- **키 설정은 JSON 한 파일이고 바로 다시 읽힌다.** `~/.config/herdr-app/keys.json`에 `global`, `terminal`, `layout:<이름>`, `mod:<이름>` 구역별로 키와 동작을 적는다. 동작은 명령(`pane.split:right`), 인자를 가진 객체, 포커스된 터미널에 글자를 보내는 `send:<text>`, mod 명령, 그리고 그 구역에서 단축키를 끄고 키를 프로그램에 넘기는 `terminal` 중 하나다([keys.rs 머리 주석](https://github.com/herdrdev/herdr-app/blob/4db83ff8e282aa4fb2fbfb35b7b3b9b302dd525e/src/keys.rs#L1-L17)). 키 설정이 꼬였을 때 기본 레이아웃과 키로 되돌리는 예약 키 `ctrl-alt-shift-escape`가 있다([ESCAPE_HATCH](https://github.com/herdrdev/herdr-app/blob/4db83ff8e282aa4fb2fbfb35b7b3b9b302dd525e/src/keys.rs#L24-L25)).
+- **명령 팔레트와 picker가 따로 있다.** 명령 팔레트는 할 수 있는 모든 동작을 이름과 단축키로 보여 주고 퍼지 검색한다. space와 tab 같은 장소 이동은 picker가 맡는다. 팔레트는 Enter로 실행, ↑/↓로 이동, Esc로 닫는다([palette main.js 머리 주석](https://github.com/herdrdev/herdr-app/blob/4db83ff8e282aa4fb2fbfb35b7b3b9b302dd525e/defaults/frame/palette/main.js#L1-L6)).
+
+기본 단축키 중 주요한 것은 다음과 같다(Windows·Linux는 [keys.json](https://github.com/herdrdev/herdr-app/blob/4db83ff8e282aa4fb2fbfb35b7b3b9b302dd525e/defaults/keys.json#L1-L74), macOS는 [keys.macos.json](https://github.com/herdrdev/herdr-app/blob/4db83ff8e282aa4fb2fbfb35b7b3b9b302dd525e/defaults/keys.macos.json#L1-L75)).
+
+| 동작 | Windows·Linux | macOS |
+| --- | --- | --- |
+| 명령 팔레트 / picker | `ctrl-shift-p` / `ctrl-shift-k` | `cmd-shift-p` / `cmd-p` |
+| 새 탭 / 새 space | `ctrl-shift-t` / `ctrl-shift-n` | `cmd-t` / `cmd-n` |
+| 페인 분할(오른쪽·아래) | `ctrl-shift-o` / `ctrl-shift-e` | `cmd-d` / `cmd-shift-d` |
+| 페인 포커스 이동 | `alt-h/j/k/l`, `alt-left/right` | `cmd-alt-<방향키>` |
+| 페인 확대 | `ctrl-shift-z` | `cmd-shift-enter` |
+| 탭 선택 / 다음·이전 탭 | `ctrl-1`~`9` / `ctrl-tab`, `ctrl-shift-tab` | `cmd-1`~`9` / `cmd-shift-]`, `cmd-shift-[` |
+| space 선택 | `alt-1`~`9` | `ctrl-1`~`9` |
+| 다음·이전 에이전트 | `alt-down` / `alt-up` | `cmd-]` / `cmd-[` |
+| 사이드바 접기 | `ctrl-shift-b` | `cmd-b` |
+| 키 도움말 | `ctrl-shift-/` | `cmd-/` |
+
+다음·이전 에이전트 이동 키가 따로 있어서, 사이드바를 보지 않고도 에이전트 사이를 오갈 수 있다. 이 이동이 상태 우선순위(Needs you 먼저)를 따르는지는 확인하지 못했다(추정).
+
 ## 데스크톱 앱 구조 (herdr-app)
 
 ```
