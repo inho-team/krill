@@ -33,6 +33,7 @@ type Sessions = HashMap<TermId, Arc<Mutex<u8>>>;
 pub(crate) struct Browser {
     root: PathBuf,
     sockets: PathBuf,
+    profiles: PathBuf,
     executable: OsString,
     compatible: OnceLock<Result<bool, io::Error>>,
     sessions: Mutex<Sessions>,
@@ -45,6 +46,7 @@ impl Browser {
         let session = paths.root.file_name().unwrap_or_default();
         let browser = Self {
             sockets: root.join("sockets").join(session),
+            profiles: root.join("profiles").join(session),
             root,
             executable: env::var_os("KRILL_AGENT_BROWSER")
                 .unwrap_or_else(|| "agent-browser".into()),
@@ -97,7 +99,7 @@ impl Browser {
             ));
         }
         self.ensure_compatible()?;
-        let profile = self.root.join("profiles").join(profile_key(terminal));
+        let profile = self.profiles.join(profile_key(terminal));
         platform::private_dir(&profile).map_err(|error| command_error(&error.to_string()))?;
         let session = session_name(terminal);
         let mut command = self.command();
@@ -111,7 +113,7 @@ impl Browser {
         let input =
             serde_json::to_vec(&commands).map_err(|error| command_error(&error.to_string()))?;
         let timeout = Duration::from_millis(timeout_ms.unwrap_or(TIMEOUT_MS).min(TIMEOUT_MS));
-        let output = process::run(&mut command, input, timeout);
+        let output = process::run(&mut command, &input, timeout);
         if output
             .as_ref()
             .is_err_and(|error| error.kind() == io::ErrorKind::TimedOut)
@@ -208,7 +210,7 @@ impl Browser {
     }
 
     fn admin(&self, args: &[&str]) -> io::Result<process::Output> {
-        process::run(self.command().args(args), Vec::new(), ADMIN_TIMEOUT)
+        process::run(self.command().args(args), &[], ADMIN_TIMEOUT)
     }
 
     fn sweep(&self, is_live: impl Fn(TermId) -> bool) {

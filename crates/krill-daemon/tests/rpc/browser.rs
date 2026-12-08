@@ -184,3 +184,43 @@ fn real_browser_opens_data_url_and_clicks() {
             .contains("Clicked")
     );
 }
+
+#[test]
+fn fallback_profiles_are_isolated_between_daemon_sessions() {
+    let mut daemon = fake("0.43.0");
+    let first_session = daemon.session.clone();
+    let mut client = daemon.client();
+    let first = daemon.run(&mut client, "true");
+    let _result = client.call(
+        BROWSER_EXEC,
+        json!({"terminal": first, "commands": [["snapshot"]]}),
+    );
+    let _stopped = client.call("daemon.stop", json!({}));
+    daemon.wait();
+
+    daemon.session = "second".into();
+    daemon.paths = krill_protocol::paths::SessionPaths::at(daemon.home.clone(), &daemon.session);
+    let executable = daemon.home.join("agent-browser");
+    daemon.start_configured("browser-second", |command, _| {
+        let _command = command
+            .env("KRILL_AGENT_BROWSER", executable)
+            .env("FAKE_BROWSER_VERSION", "0.43.0");
+    });
+    let mut client = daemon.client();
+    let second = daemon.run(&mut client, "true");
+    assert_eq!(first, second);
+    let _result = client.call(
+        BROWSER_EXEC,
+        json!({"terminal": second, "commands": [["snapshot"]]}),
+    );
+
+    let profiles = daemon.home.join("browser/profiles");
+    for session in [&first_session, &daemon.session] {
+        assert!(
+            profiles
+                .join(session)
+                .join(format!("term-{first}"))
+                .is_dir()
+        );
+    }
+}

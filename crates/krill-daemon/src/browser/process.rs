@@ -1,86 +1,62 @@
-use std::io::{self, Read, Write};
-use std::process::{Child, Command, Stdio};
-use std::sync::mpsc::{self, Receiver};
-use std::thread;
-use std::time::{Duration, Instant};
+use std::io;
+use std::process::Command;
+use std::time::Duration;
 
-const MAX_OUTPUT: u64 = 8 << 20;
-const MAX_STDERR: u64 = 64 << 10;
-
+#[derive(Debug)]
 pub(super) struct Output {
     pub(super) stdout: Vec<u8>,
     pub(super) stderr: Vec<u8>,
     pub(super) success: bool,
 }
 
-pub(super) fn run(command: &mut Command, input: Vec<u8>, timeout: Duration) -> io::Result<Output> {
-    let deadline = Instant::now() + timeout;
-    let mut child = command
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
-    let result = collect(&mut child, input, deadline);
-    if result.is_err() {
-        drop(child.kill());
-        drop(child.wait());
+#[cfg(unix)]
+mod unix;
+
+#[cfg(unix)]
+pub(super) fn run(command: &mut Command, input: &[u8], timeout: Duration) -> io::Result<Output> {
+    unix::run(command, input, timeout)
+}
+
+#[cfg(not(unix))]
+pub(super) fn run(_: &mut Command, _: &[u8], _: Duration) -> io::Result<Output> {
+    Err(io::ErrorKind::Unsupported.into())
+}
+
+#[cfg(all(unix, test))]
+mod tests {
+    use std::fs;
+    use std::io;
+    use std::process::Command;
+    use std::thread;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn timeout_releases_reader_inherited_by_descendant() {
+        let marker =
+            std::env::temp_dir().join(format!("krill-browser-pipe-{}", std::process::id()));
+        let mut command = Command::new("/bin/sh");
+        let _command = command.env("RESULT_FILE", &marker).args([
+            "-c",
+            r#"(trap '' PIPE; sleep 0.25
+                if /bin/dd if=/dev/zero bs=1024 count=200 2>/dev/null; then result=open; else result=closed; fi
+                printf '%s' "$result" > "$RESULT_FILE") &"#,
+        ]);
+        let result = super::run(&mut command, &[], Duration::from_millis(75));
+        assert_eq!(result.unwrap_err().kind(), io::ErrorKind::TimedOut);
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let outcome = loop {
+            if let Ok(text) = fs::read_to_string(&marker)
+                && !text.is_empty()
+            {
+                break text;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "descendant did not report pipe state"
+            );
+            thread::sleep(Duration::from_millis(10));
+        };
+        fs::remove_file(marker).unwrap();
+        assert_eq!(outcome, "closed");
     }
-    result
-}
-
-fn collect(child: &mut Child, input: Vec<u8>, deadline: Instant) -> io::Result<Output> {
-    if let Some(mut stdin) = child.stdin.take()
-        && !input.is_empty()
-    {
-        let _writer = thread::Builder::new().spawn(move || drop(stdin.write_all(&input)))?;
-    }
-    let stdout = drain(child.stdout.take(), MAX_OUTPUT)?;
-    let stderr = drain(child.stderr.take(), MAX_STDERR)?;
-    let success = loop {
-        if let Some(status) = child.try_wait()? {
-            break status.success();
-        }
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        if remaining.is_zero() {
-            return Err(io::ErrorKind::TimedOut.into());
-        }
-        thread::sleep(remaining.min(Duration::from_millis(5)));
-    };
-    Ok(Output {
-        stdout: receive(&stdout, deadline)?,
-        stderr: receive(&stderr, deadline)?,
-        success,
-    })
-}
-
-fn drain(
-    pipe: Option<impl Read + Send + 'static>,
-    limit: u64,
-) -> io::Result<Receiver<io::Result<Vec<u8>>>> {
-    let pipe = pipe.ok_or_else(|| io::Error::other("missing process output pipe"))?;
-    let (send, receive) = mpsc::sync_channel(1);
-    let _reader = thread::Builder::new().spawn(move || {
-        let mut bytes = Vec::new();
-        let result = pipe
-            .take(limit + 1)
-            .read_to_end(&mut bytes)
-            .and_then(|length| {
-                if u64::try_from(length).unwrap_or(u64::MAX) > limit {
-                    Err(io::Error::other("agent-browser exceeded its output limit"))
-                } else {
-                    Ok(bytes)
-                }
-            });
-        drop(send.send(result));
-    })?;
-    Ok(receive)
-}
-
-fn receive(receiver: &Receiver<io::Result<Vec<u8>>>, deadline: Instant) -> io::Result<Vec<u8>> {
-    receiver
-        .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-        .map_err(|error| match error {
-            mpsc::RecvTimeoutError::Timeout => io::ErrorKind::TimedOut.into(),
-            mpsc::RecvTimeoutError::Disconnected => io::Error::other("lost agent-browser output"),
-        })?
 }
