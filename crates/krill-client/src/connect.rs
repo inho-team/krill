@@ -11,7 +11,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::connection::{Channel, Connection};
-use crate::startup;
+use crate::{platform, startup};
 
 pub use crate::error::ClientError;
 
@@ -40,10 +40,10 @@ impl ConnectOptions {
     }
 }
 
-/// A negotiated connection that multiplexes calls and streams over one socket.
+/// A connection that multiplexes calls and streams over one socket.
 pub struct Client {
     connection: Arc<Connection>,
-    hello: Hello,
+    hello: Option<Hello>,
 }
 
 impl Client {
@@ -79,12 +79,53 @@ impl Client {
             client: mismatch.client_protocol,
             server: Some(mismatch.server_protocol),
         })?;
-        Ok(Self { connection, hello })
+        Ok(Self {
+            connection,
+            hello: Some(hello),
+        })
     }
 
-    /// Returns the server's negotiated protocol, build ID, and advertised methods.
-    pub fn hello(&self) -> &Hello {
-        &self.hello
+    /// Connects to a running daemon without sending hello or starting a daemon.
+    ///
+    /// Use this for the fixed daemon management methods across protocol versions.
+    ///
+    /// # Errors
+    /// Returns an error if the existing daemon socket cannot be opened.
+    pub fn connect_unversioned(options: &ConnectOptions) -> Result<Self, ClientError> {
+        let socket = platform::connect(&options.paths.core_sock)?;
+        Ok(Self {
+            connection: Connection::new(socket)?,
+            hello: None,
+        })
+    }
+
+    /// Returns the server's hello information if protocol negotiation took place.
+    pub fn hello(&self) -> Option<&Hello> {
+        self.hello.as_ref()
+    }
+
+    /// Queries the daemon's protocol and identity without requiring hello.
+    ///
+    /// # Errors
+    /// Returns an error if the daemon rejects the request, the connection fails,
+    /// the reply is malformed, or the timeout elapses.
+    pub fn daemon_info_unversioned(
+        &self,
+        timeout: Duration,
+    ) -> Result<api::UnversionedDaemonInfoResult, ClientError> {
+        self.call_with_timeout(api::DAEMON_INFO, &api::Empty {}, timeout)
+    }
+
+    /// Requests graceful shutdown without requiring hello.
+    ///
+    /// The daemon acknowledges this request before shutting down.
+    ///
+    /// # Errors
+    /// Returns an error if the daemon rejects the request, the connection fails,
+    /// the reply is malformed, or the timeout elapses.
+    pub fn daemon_stop_unversioned(&self, timeout: Duration) -> Result<(), ClientError> {
+        let _: api::Empty = self.call_with_timeout(api::DAEMON_STOP, &api::Empty {}, timeout)?;
+        Ok(())
     }
 
     /// Sends a typed RPC request and waits for its response.

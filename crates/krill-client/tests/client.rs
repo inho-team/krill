@@ -15,8 +15,9 @@ use krill_client::attach::{Stream, StreamEvent};
 use krill_client::connect::{Client, ClientError};
 use krill_client::events::Events;
 use krill_protocol::api::{self, DaemonInfoResult, Empty, Event, LsResult};
+use krill_protocol::hello::PROTOCOL;
 
-use fixture::{Daemon, wait_for};
+use fixture::{Daemon, TIMEOUT, wait_for};
 
 #[test]
 fn autostart_starts_one_daemon_under_race() {
@@ -54,6 +55,7 @@ fn autostart_starts_one_daemon_under_race() {
 fn call_returns_typed_result() {
     let daemon = Daemon::started();
     let client = daemon.connect();
+    assert_eq!(client.hello().unwrap().protocol, PROTOCOL);
     let info: DaemonInfoResult = client.call(api::DAEMON_INFO, &Empty {}).unwrap();
     assert_eq!(info.build_id, daemon.build_id);
     let list: LsResult = client.call(api::LS, &Empty {}).unwrap();
@@ -181,6 +183,32 @@ fn daemon_stop_surfaces_daemon_exited() {
         ),
         Err(ClientError::DaemonExited)
     ));
+}
+
+#[test]
+fn unversioned_stop_stops_daemon() {
+    let mut daemon = Daemon::started();
+    let options = daemon.options();
+    let client = Client::connect_unversioned(&options).unwrap();
+    assert!(client.hello().is_none());
+    let info = client.daemon_info_unversioned(TIMEOUT).unwrap();
+    assert_eq!(info.protocol, PROTOCOL);
+    assert_eq!(info.daemon.build_id, daemon.build_id);
+    client.daemon_stop_unversioned(TIMEOUT).unwrap();
+    daemon.wait_for_exit();
+    assert!(!options.paths.core_sock.exists());
+}
+
+#[test]
+fn unversioned_connect_does_not_autostart() {
+    let daemon = Daemon::stopped();
+    let options = daemon.autostart_options();
+    assert!(matches!(
+        Client::connect_unversioned(&options),
+        Err(ClientError::Io(error)) if error.kind() == std::io::ErrorKind::NotFound
+    ));
+    assert!(daemon.launch_pids().is_empty());
+    assert!(!options.paths.root.exists());
 }
 
 fn drain(stream: &Stream) -> (Vec<u8>, Option<String>) {

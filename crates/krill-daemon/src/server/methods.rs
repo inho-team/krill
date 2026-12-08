@@ -8,6 +8,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use krill_core::status::AgentState;
 use krill_protocol::api::{self, Empty};
+use krill_protocol::hello::PROTOCOL;
 use krill_protocol::rpc::{Request, RpcError};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -111,11 +112,14 @@ fn call(server: &Server, method: &str, args: Value) -> Result<Value, RpcError> {
         }
         api::DAEMON_INFO => {
             let _: Empty = params(args)?;
-            value(api::DaemonInfoResult {
-                build_id: server.build_id.clone(),
-                pid: process::id(),
-                generation: runtime.generation(),
-                holders: runtime.holders().into_iter().map(holder_info).collect(),
+            value(api::UnversionedDaemonInfoResult {
+                protocol: PROTOCOL,
+                daemon: api::DaemonInfoResult {
+                    build_id: server.build_id.clone(),
+                    pid: process::id(),
+                    generation: runtime.generation(),
+                    holders: runtime.holders().into_iter().map(holder_info).collect(),
+                },
             })
         }
         api::DAEMON_MEMORY => {
