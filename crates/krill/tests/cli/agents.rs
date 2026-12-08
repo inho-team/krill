@@ -1,7 +1,7 @@
 use std::fs;
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use krill_protocol::api::{AgentState, StatusResult};
@@ -39,9 +39,18 @@ fn fake_agent(f: &Fixture, agent: &str) -> Command {
 }
 
 fn fake_run(f: &Fixture, agent: &str, extra: &[&str]) -> (String, Vec<String>) {
+    fake_run_with(f, fake_agent(f, agent), agent, extra)
+}
+
+fn fake_run_with(
+    f: &Fixture,
+    mut command: Command,
+    agent: &str,
+    extra: &[&str],
+) -> (String, Vec<String>) {
     let result = f.home.join("result");
     let id = text(
-        fake_agent(f, agent)
+        command
             .args(["run", "--agent", agent])
             .args(extra)
             .output()
@@ -56,9 +65,10 @@ fn fake_run(f: &Fixture, agent: &str, extra: &[&str]) -> (String, Vec<String>) {
     (id.trim().into(), args)
 }
 
-fn codex_home(f: &Fixture) -> PathBuf {
-    let home = f.home.join("agents/codex-home");
+fn write_login(f: &Fixture, dir: &str) -> PathBuf {
+    let home = f.home.join(dir);
     fs::create_dir_all(&home).unwrap();
+    fs::write(home.join("auth.json"), r#"{"OPENAI_API_KEY":"test"}"#).unwrap();
     home
 }
 
@@ -96,7 +106,7 @@ fn claude_settings_registers_every_mapped_event() {
 #[test]
 fn codex_hooks_json_has_no_unknown_top_level_fields() {
     let f = Fixture::new();
-    fs::write(codex_home(&f).join("auth.json"), "{}").unwrap();
+    let _source = write_login(&f, ".codex");
     let _run = fake_run(&f, "codex", &[]);
     let settings = settings(&f, "codex");
     assert_eq!(
@@ -138,39 +148,124 @@ fn agent_run_passes_settings_and_env() {
     );
 
     let codex = Fixture::new();
-    let path = codex_home(&codex);
-    fs::write(
-        path.join("config.toml"),
-        "cli_auth_credentials_store = 'keyring' # private home",
-    )
-    .unwrap();
+    let _source = write_login(&codex, ".codex");
+    let path = codex.home.join("agents/codex-home");
     let (id, args) = fake_run(&codex, "codex", &extra);
     assert_eq!(
         args,
-        [id.as_str(), path.to_str().unwrap(), "--extra", "two words"]
+        [
+            id.as_str(),
+            path.to_str().unwrap(),
+            "-c",
+            "cli_auth_credentials_store=\"file\"",
+            "--extra",
+            "two words"
+        ]
     );
 }
 
 #[test]
-fn codex_without_login_prints_guidance() {
+fn codex_uses_existing_login() {
     let f = Fixture::new();
-    let output = cli(&f).args(["run", "--agent", "codex"]).output().unwrap();
+    let source = write_login(&f, "source");
+    let mut cmd = fake_agent(&f, "codex");
+    let _ = cmd.env("CODEX_HOME", &source);
+    let (_id, args) = fake_run_with(&f, cmd, "codex", &[]);
+    let auth = PathBuf::from(&args[1]).join("auth.json");
+    assert_login_link(&auth, &source);
+}
+
+fn assert_login_link(auth: &Path, source: &Path) {
+    let source_auth = source.join("auth.json");
+    assert_eq!(
+        fs::read_link(auth).unwrap().canonicalize().unwrap(),
+        source_auth.canonicalize().unwrap()
+    );
+    assert_eq!(fs::read(auth).unwrap(), fs::read(source_auth).unwrap());
+}
+
+#[test]
+fn codex_requires_source_login() {
+    let f = Fixture::new();
+    let _default = write_login(&f, ".codex");
+    let _legacy = write_login(&f, "agents/codex-home");
+    let output = cli(&f)
+        .env("CODEX_HOME", f.home.join("missing"))
+        .args(["run", "--agent", "codex"])
+        .output()
+        .unwrap();
     assert_eq!(output.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&output.stderr).contains("krill agents login codex"));
+    assert!(
+        String::from_utf8_lossy(&output.stderr)
+            .contains("Codex에 먼저 로그인하세요: `codex login`")
+    );
     assert!(!f.paths.core_sock.exists());
 }
 
 #[test]
-fn agents_login_uses_the_same_codex_home() {
+fn codex_ignores_self_home() {
     let f = Fixture::new();
-    let output = fake_agent(&f, "codex")
-        .args(["agents", "login", "codex"])
-        .output()
+    let source = write_login(&f, ".codex");
+    let private = f.home.join("agents/codex-home");
+    fs::create_dir_all(&private).unwrap();
+    let alias = f.home.join("codex-alias");
+    std::os::unix::fs::symlink(&private, &alias).unwrap();
+    let mut cmd = fake_agent(&f, "codex");
+    let _ = cmd.env("CODEX_HOME", alias);
+    let _run = fake_run_with(&f, cmd, "codex", &[]);
+    assert_login_link(&private.join("auth.json"), &source);
+}
+
+#[test]
+fn codex_preserves_legacy_login_and_prefers_source() {
+    let f = Fixture::new();
+    let source = write_login(&f, ".codex");
+    let legacy_auth = write_login(&f, "agents/codex-home").join("auth.json");
+    fs::write(&legacy_auth, "legacy credentials").unwrap();
+    let (_id, args) = fake_run(&f, "codex", &[]);
+    assert_login_link(&PathBuf::from(&args[1]).join("auth.json"), &source);
+    assert_eq!(
+        fs::read_to_string(legacy_auth).unwrap(),
+        "legacy credentials"
+    );
+}
+
+#[test]
+fn codex_keeps_existing_links_when_the_source_changes() {
+    let f = Fixture::new();
+    let first = write_login(&f, ".codex");
+    let (_id, first_args) = fake_run(&f, "codex", &[]);
+    let first_auth = PathBuf::from(&first_args[1]).join("auth.json");
+    fs::remove_file(f.home.join("result")).unwrap();
+
+    let second = write_login(&f, "other");
+    let mut cmd = fake_agent(&f, "codex");
+    let _ = cmd.env("CODEX_HOME", &second);
+    let (_id, second_args) = fake_run_with(&f, cmd, "codex", &[]);
+    let second_auth = PathBuf::from(&second_args[1]).join("auth.json");
+    assert_login_link(&first_auth, &first);
+    assert_login_link(&second_auth, &second);
+}
+
+#[test]
+fn codex_rejects_keyring_modes() {
+    for mode in ["keyring", "auto"] {
+        let f = Fixture::new();
+        let source = write_login(&f, "source");
+        fs::write(
+            source.join("config.toml"),
+            format!("cli_auth_credentials_store = {mode:?}"),
+        )
         .unwrap();
-    assert!(output.status.success());
-    let result = fs::read_to_string(f.home.join("result")).unwrap();
-    assert_eq!(result, format!("\n{}\nlogin\n", codex_home(&f).display()));
-    assert!(!f.paths.core_sock.exists());
+        let output = cli(&f)
+            .env("CODEX_HOME", source)
+            .args(["run", "--agent", "codex"])
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2));
+        assert!(String::from_utf8_lossy(&output.stderr).contains("키링"));
+        assert!(!f.paths.core_sock.exists());
+    }
 }
 
 #[test]

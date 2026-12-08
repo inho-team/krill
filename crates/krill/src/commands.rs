@@ -39,11 +39,6 @@ pub(crate) struct Cli {
 enum Command {
     #[command(about = "새 터미널에서 프로그램을 실행합니다.")]
     Run(run::Run),
-    #[command(about = "에이전트 로그인과 설정을 관리합니다.")]
-    Agents {
-        #[command(subcommand)]
-        action: agents::Action,
-    },
     #[command(about = "에이전트 훅 이벤트를 보고합니다.")]
     Hook(hook::Hook),
     #[command(hide = true)]
@@ -113,7 +108,6 @@ pub(crate) fn execute(cli: Cli) -> Result<(), Error> {
             Ok(())
         }
         Command::AgentExec { agent, argv } => agents::agent_exec(agent, argv),
-        Command::Agents { action } => agents::execute(&options()?.paths, action),
         Command::Daemon { action } => daemon::execute(options()?, action),
         Command::Doctor { memory, json } => daemon::doctor(options()?, memory, json),
         Command::Run(args) => run::execute(&options()?, args),

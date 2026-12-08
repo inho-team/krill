@@ -3,6 +3,10 @@ use std::io;
 use std::path::Path;
 use std::process::{Command, ExitStatus};
 
+pub(crate) fn link_codex_auth(_: &Path, _: &Path) -> io::Result<()> {
+    Err(io::ErrorKind::Unsupported.into())
+}
+
 pub(crate) fn exec_agent(command: &mut Command) -> io::Result<ExitStatus> {
     command.status()
 }

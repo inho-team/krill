@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use crate::commands::Error;
 
 mod claude;
-pub(crate) mod codex;
+mod codex;
 
 #[derive(Clone, Copy, ValueEnum)]
 pub(crate) enum Agent {
@@ -58,17 +58,17 @@ impl Agent {
                 argv.extend(["--settings".into(), utf8(&settings)?]);
             }
             Self::Codex => {
-                let home = codex::home(&dir);
-                codex::require_login(&home)?;
+                let home = codex::prepare_home(&dir)?;
                 write_json(&home.join("hooks.json"), &codex::hooks_json(&executable))?;
                 set_env(env, "CODEX_HOME", utf8(&home)?);
+                argv.extend(["-c".into(), "cli_auth_credentials_store=\"file\"".into()]);
             }
         }
         Ok(argv)
     }
 }
 
-pub(crate) fn directory(paths: &SessionPaths) -> Result<PathBuf, Error> {
+fn directory(paths: &SessionPaths) -> Result<PathBuf, Error> {
     let home = paths
         .root
         .parent()

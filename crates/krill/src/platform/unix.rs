@@ -15,6 +15,8 @@ use rustix::termios::{OptionalActions, Termios, tcgetattr, tcgetwinsize, tcsetat
 use signal_hook::SigId;
 use signal_hook::consts::signal::{SIGINT, SIGTERM, SIGWINCH};
 
+pub(crate) use std::os::unix::fs::symlink as link_codex_auth;
+
 const INPUT_WAIT: Timespec = Timespec {
     tv_sec: 0,
     tv_nsec: 25_000_000,
