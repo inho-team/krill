@@ -42,6 +42,12 @@ impl SessionPaths {
         Ok(Self::at(home, &session))
     }
 
+    /// Returns the database path for this session without touching the filesystem.
+    #[must_use]
+    pub fn db(&self) -> PathBuf {
+        self.root.join("krill.db")
+    }
+
     /// Computes paths for an explicit data home and session.
     ///
     /// Use a session name already known to satisfy `[A-Za-z0-9_-]{1,64}`.
