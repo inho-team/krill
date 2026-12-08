@@ -37,6 +37,8 @@ crates/<name>/        Rust 크레이트(가상 workspace 멤버)
 architecture.toml     크레이트 계층 규칙
 Cargo.toml            workspace와 공통 lint
 clippy.toml           구조 lint 임계값
+rust-toolchain.toml   고정한 Rust 버전
+deny.toml             외부 의존성 정책(cargo-deny)
 scripts/              검사 스크립트
 docs/analysis/        분석 문서(한국어)
 docs/superpowers/     분석 단계의 설계·계획
@@ -96,8 +98,10 @@ assets/brand/         로고와 아이콘
 scripts/check-rust.sh
 ```
 
-아키텍처 검사, 주석 검사, `cargo fmt --check`, `cargo clippy -D warnings`, `cargo doc`(rustdoc 경고 거부), `cargo test`를 차례로 돌린다. 크레이트가 아직 없으면 cargo 단계는 건너뛴다. CI(`.github/workflows/rust.yml`)가 macOS와 Windows에서 같은 스크립트를 돌린다.
+아키텍처 검사, 주석 검사, `cargo fmt --check`, `cargo clippy -D warnings`, `cargo doc`(rustdoc 경고 거부), `cargo test`, `cargo deny check`를 차례로 돌린다. 크레이트가 아직 없으면 cargo 단계는 건너뛴다. CI(`.github/workflows/rust.yml`)가 macOS와 Windows에서 같은 스크립트를 돌리고, `cargo deny`는 별도 Linux 작업에서 돌린다.
 
+- 툴체인은 `rust-toolchain.toml`로 고정한다(현재 1.96.1). 올릴 때는 새 버전에서 검사를 통과시킨 뒤 그 변경만 담은 커밋으로 올린다.
+- `deny.toml`은 외부 의존성의 보안 권고, 라이선스(허용 목록), 출처(crates.io만), 와일드카드 버전을 검사한다. 허용 목록에 없는 라이선스를 쓰려면 사용자에게 먼저 묻는다.
 - Rust 코드를 커밋하기 전에 이 스크립트를 통과시킨다.
 - `Cargo.lock`은 커밋한다(검사가 `--locked`로 돈다).
 - 분석 문서를 고치면 `scripts/check-analysis-links.sh docs/analysis/*.md`도 통과시킨다.

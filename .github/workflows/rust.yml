@@ -15,13 +15,30 @@ jobs:
     defaults:
       run:
         shell: bash
+    env:
+      SKIP_CARGO_DENY: "1"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy, rustfmt
+      # Installs the toolchain pinned in rust-toolchain.toml.
+      - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - run: scripts/check-rust.sh
+
+  deny:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Skip until the first crate exists
+        id: crates
+        run: |
+          if compgen -G "crates/*/Cargo.toml" > /dev/null; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.crates.outputs.present == 'true'
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+          arguments: --all-features
