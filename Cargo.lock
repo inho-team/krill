@@ -53,6 +53,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "krill-daemon"
+version = "0.1.0"
+dependencies = [
+ "krill-core",
+ "krill-protocol",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "krill-protocol"
 version = "0.1.0"
 dependencies = [
