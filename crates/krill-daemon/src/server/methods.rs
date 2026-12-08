@@ -22,6 +22,7 @@ use crate::viewers::Viewer;
 use super::Server;
 use super::streams::Channel;
 
+mod projects;
 mod run;
 mod terminal;
 
@@ -143,6 +144,15 @@ fn call(server: &Server, method: &str, args: Value) -> Result<Value, RpcError> {
                 .map_err(|error| rpc_error(-32003, error.to_string()))?;
             value(snapshot)
         }
+        api::REPO_ADD
+        | api::REPO_LIST
+        | api::REPO_SHOW
+        | api::REPO_SET_BASE
+        | api::WORKTREE_CREATE
+        | api::WORKTREE_LIST
+        | api::WORKTREE_SHOW
+        | api::WORKTREE_RM
+        | api::WORKTREE_SET => projects::dispatch(server, method, args),
         _ => Err(rpc_error(-32601, "method_not_found")),
     }
 }
@@ -209,6 +219,8 @@ pub(crate) fn term_info(term: TermInfo) -> api::TermInfo {
         pid: term.pid,
         label: term.label,
         agent: term.agent,
+        cwd: term.cwd,
+        worktree: term.worktree,
         cols: term.cols,
         rows: term.rows,
         state,

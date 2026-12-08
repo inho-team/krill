@@ -7,6 +7,7 @@ use std::time::Duration;
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 
 mod migrations;
+mod projects;
 
 /// The `SQLite` connection for an open session database.
 pub struct Store {

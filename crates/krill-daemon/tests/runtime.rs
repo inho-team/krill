@@ -914,10 +914,10 @@ fn starting_record_missing_from_welcome_is_closed() {
         fs::remove_file(socket).unwrap();
     });
     let runtime = fixture.start("test");
-    assert!(matches!(
-        runtime.list().pop().unwrap().state,
-        TermState::Exited(_)
-    ));
+    let terminal = runtime.list().pop().unwrap();
+    assert!(matches!(terminal.state, TermState::Exited(_)));
+    assert_eq!(terminal.cwd.as_ref(), Some(&fixture.home));
+    assert_eq!(terminal.worktree, None);
     runtime.shutdown();
     mock.join().unwrap();
 }

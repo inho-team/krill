@@ -44,6 +44,7 @@ pub use terminals::{HolderInfo, RunRequest, TermId, TermInfo, TermState};
 /// Exclusive core generation for one session.
 pub struct Runtime {
     shared: Arc<Shared>,
+    pub(crate) store: Arc<crate::store_handle::StoreHandle>,
     executable: PathBuf,
     workers: Mutex<BTreeMap<PathBuf, Worker>>,
     saver: Option<JoinHandle<()>>,
@@ -118,10 +119,12 @@ impl Runtime {
             .generation
             .checked_add(1)
             .ok_or(RuntimeError::Exhausted)?;
+        let store = Arc::new(crate::store_handle::StoreHandle::new(&paths));
         let shared = Arc::new(Shared::new(paths, build_id, saved));
         let writer = persistence::start(&shared)?;
         let runtime = Self {
             shared,
+            store,
             executable,
             workers: Mutex::new(BTreeMap::new()),
             saver: Some(writer),

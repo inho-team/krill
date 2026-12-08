@@ -31,7 +31,8 @@ const MAX_CONNECTIONS: usize = 256;
 struct Server {
     computer: crate::computer::Computer,
     runtime: Runtime,
-    store: crate::store_handle::StoreHandle,
+    store: Arc<crate::store_handle::StoreHandle>,
+    projects: Mutex<()>,
     receipted_runs: Mutex<()>,
     browser: crate::browser::Browser,
     build_id: String,
@@ -69,8 +70,9 @@ pub fn serve(build_id: Option<String>) -> Result<(), Box<dyn Error>> {
         let server = Arc::new(Server {
             computer: crate::computer::Computer::new(&paths.root),
             browser: crate::browser::Browser::start(&paths, &runtime),
+            store: Arc::clone(&runtime.store),
             runtime,
-            store: crate::store_handle::StoreHandle::new(&paths),
+            projects: Mutex::new(()),
             receipted_runs: Mutex::new(()),
             build_id,
             stopping,

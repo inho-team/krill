@@ -75,6 +75,10 @@ pub struct TermInfo {
     pub label: Option<String>,
     /// Agent selected by the launcher, when known.
     pub agent: Option<AgentKind>,
+    /// Initial working directory, if known.
+    pub cwd: Option<PathBuf>,
+    /// Innermost managed worktree when the terminal was started.
+    pub worktree: Option<i64>,
     /// Width in columns.
     pub cols: u16,
     /// Height in rows.
@@ -110,7 +114,10 @@ pub(super) struct Record {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) agent: Option<AgentKind>,
     pub(super) argv: Vec<String>,
+    #[serde(default)]
     pub(super) cwd: PathBuf,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) worktree: Option<i64>,
     pub(super) created_ms: u64,
     pub(super) cols: u16,
     pub(super) rows: u16,
@@ -131,12 +138,13 @@ pub(super) struct Record {
 }
 
 impl Record {
-    pub(super) fn new(req: &RunRequest, created_ms: u64) -> Self {
+    pub(super) fn new(req: &RunRequest, created_ms: u64, worktree: Option<i64>) -> Self {
         Self {
             label: req.label.clone(),
             agent: req.agent,
             argv: req.argv.clone(),
             cwd: req.cwd.clone(),
+            worktree,
             created_ms,
             cols: req.cols,
             rows: req.rows,
@@ -165,6 +173,7 @@ impl Record {
                 rows: term.rows,
             },
             super::now_ms(),
+            None,
         )
     }
 
@@ -178,6 +187,8 @@ impl Record {
             pid: self.pid,
             label: self.label.clone(),
             agent: self.agent,
+            cwd: (!self.cwd.as_os_str().is_empty()).then(|| self.cwd.clone()),
+            worktree: self.worktree,
             cols: self.cols,
             rows: self.rows,
             state: match self.exited {

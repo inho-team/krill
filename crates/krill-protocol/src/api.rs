@@ -7,6 +7,10 @@ use serde::{Deserialize, Serialize};
 
 pub use crate::browser::{BROWSER_CLOSE, BROWSER_EXEC};
 pub use crate::computer::COMPUTER_CALL;
+pub use crate::worktree::{
+    REPO_ADD, REPO_LIST, REPO_SET_BASE, REPO_SHOW, WORKTREE_CREATE, WORKTREE_LIST, WORKTREE_RM,
+    WORKTREE_SET, WORKTREE_SHOW,
+};
 
 /// Negotiates protocol and build information using [`crate::hello::Hello`].
 pub const HELLO: &str = "hello";
@@ -72,6 +76,15 @@ pub const METHODS: &[&str] = &[
     COMPUTER_CALL,
     BROWSER_EXEC,
     BROWSER_CLOSE,
+    REPO_ADD,
+    REPO_LIST,
+    REPO_SHOW,
+    REPO_SET_BASE,
+    WORKTREE_CREATE,
+    WORKTREE_LIST,
+    WORKTREE_SHOW,
+    WORKTREE_RM,
+    WORKTREE_SET,
 ];
 
 /// A terminal identifier scoped to one session and stable across daemon generations.
@@ -161,6 +174,12 @@ pub struct TermInfo {
     /// Agent selected by the launcher, when known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<AgentKind>,
+    /// Working directory at spawn, if known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cwd: Option<PathBuf>,
+    /// Innermost managed worktree containing the working directory at spawn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree: Option<i64>,
     /// Width in columns.
     pub cols: u16,
     /// Height in rows.

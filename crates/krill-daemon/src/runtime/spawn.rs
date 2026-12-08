@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::io;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError};
 use std::time::Instant;
 
@@ -25,13 +26,22 @@ impl Runtime {
     ///
     /// Returns an error if allocation, holder startup, or the spawn fails, or its outcome remains unknown.
     pub fn spawn(&self, request: RunRequest) -> Result<TermId, RuntimeError> {
+        let worktree = self.worktree_at(&request.cwd)?;
         let mut workers = self.workers();
         workers.retain(|_, worker| !worker.finished());
         let link = self
             .available_holder()
             .map_or_else(|| self.launch_holder(&mut workers), Ok)?;
-        let id = self.allocate(&request)?;
+        let id = self.allocate(&request, worktree)?;
         let mut spawn = request.for_holder(id);
+        spawn
+            .env
+            .retain(|(name, _)| !name.eq_ignore_ascii_case("KRILL_WORKTREE"));
+        if let Some(worktree) = worktree {
+            spawn
+                .env
+                .push(("KRILL_WORKTREE".into(), worktree.to_string()));
+        }
         spawn
             .env
             .push(("KRILL_TERMINAL_ID".into(), id.0.to_string()));
@@ -88,14 +98,29 @@ impl Runtime {
         Ok(link)
     }
 
-    fn allocate(&self, request: &RunRequest) -> Result<TermId, RuntimeError> {
+    fn worktree_at(&self, cwd: &Path) -> Result<Option<i64>, RuntimeError> {
+        if !self.shared.paths.db().try_exists()? {
+            return Ok(None);
+        }
+        let canonical = cwd.canonicalize();
+        let cwd = canonical.as_deref().unwrap_or(cwd);
+        self.store
+            .with(|store| store.containing_worktree(cwd))
+            .map_err(|error| io::Error::other(error).into())
+    }
+
+    fn allocate(
+        &self,
+        request: &RunRequest,
+        worktree: Option<i64>,
+    ) -> Result<TermId, RuntimeError> {
         let mut state = self.shared.lock();
         let id = TermId(state.saved.next_id);
         state.saved.next_id = id.0.checked_add(1).ok_or(RuntimeError::Exhausted)?;
         let _old = state
             .saved
             .terminals
-            .insert(id, Record::new(request, now_ms()));
+            .insert(id, Record::new(request, now_ms(), worktree));
         Ok(id)
     }
 
