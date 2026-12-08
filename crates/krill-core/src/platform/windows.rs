@@ -1,6 +1,85 @@
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
+use std::path::Path;
+use std::process;
 
 use super::{ExitInfo, PlatformError, SpawnSpec};
+
+pub(crate) const KILL: i32 = 9;
+
+/// An unavailable local socket listener on Windows.
+pub struct Listener {
+    _unsupported: (),
+}
+
+impl Listener {
+    /// Binds a local socket.
+    ///
+    /// # Errors
+    ///
+    /// Always returns [`PlatformError::Unsupported`] on Windows.
+    pub fn bind(_path: &Path) -> Result<Self, PlatformError> {
+        Err(PlatformError::Unsupported)
+    }
+
+    /// Waits for a local socket connection.
+    ///
+    /// # Errors
+    ///
+    /// Always returns [`PlatformError::Unsupported`] on Windows.
+    pub fn accept(&self) -> Result<Stream, PlatformError> {
+        Err(PlatformError::Unsupported)
+    }
+
+    pub(crate) fn wake(&self) {}
+}
+
+/// An unavailable local byte stream on Windows.
+pub struct Stream {
+    _unsupported: (),
+}
+
+impl Stream {
+    /// Connects to a local socket.
+    ///
+    /// # Errors
+    ///
+    /// Always returns [`PlatformError::Unsupported`] on Windows.
+    pub fn connect(_path: &Path) -> Result<Self, PlatformError> {
+        Err(PlatformError::Unsupported)
+    }
+
+    /// Duplicates the socket descriptor.
+    ///
+    /// # Errors
+    ///
+    /// Always returns [`PlatformError::Unsupported`] on Windows.
+    pub fn try_clone(&self) -> Result<Self, PlatformError> {
+        Err(PlatformError::Unsupported)
+    }
+
+    /// Closes both directions of the connection.
+    pub fn shutdown(&self) {}
+}
+
+impl Read for Stream {
+    fn read(&mut self, _buf: &mut [u8]) -> io::Result<usize> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+}
+
+impl Write for Stream {
+    fn write(&mut self, _bytes: &[u8]) -> io::Result<usize> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+}
+
+pub(crate) fn start_detached(_exe: &Path) -> Result<process::Child, PlatformError> {
+    Err(PlatformError::Unsupported)
+}
 
 /// An unavailable pseudo-terminal on Windows.
 pub struct Pty {
@@ -10,6 +89,12 @@ pub struct Pty {
 /// An unavailable pseudo-terminal reader on Windows.
 pub struct PtyReader {
     _unsupported: (),
+}
+
+impl PtyReader {
+    pub(crate) fn wait_readable(&self) -> io::Result<bool> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
 }
 
 impl Read for PtyReader {

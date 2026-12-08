@@ -4,9 +4,13 @@
 // Ported from herdr-core v0.1.23 (d214843) crates/herdr-core/src/locale.rs, Apache-2.0.
 // Ported from herdr-core v0.1.23 (d214843) crates/herdr-core/src/sweep.rs, Apache-2.0.
 
-use std::fs::File;
+use std::fs::{self, File, Permissions};
 use std::io::{self, Read, Write};
+use std::net::Shutdown;
+use std::os::unix::fs::PermissionsExt;
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
+use std::path::Path;
 use std::process::{self, Command, Stdio};
 use std::sync::Mutex;
 
@@ -15,6 +19,7 @@ use nix::libc;
 use nix::pty::{OpenptyResult, Winsize, openpty};
 use nix::sys::signal::{Signal, killpg};
 use nix::unistd::{Pid, setsid};
+use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::termios::tcsetwinsize;
 
 use super::{ExitInfo, MASTER_HANGUP_IS_EIO, PlatformError, SpawnSpec};
@@ -22,11 +27,137 @@ use super::{ExitInfo, MASTER_HANGUP_IS_EIO, PlatformError, SpawnSpec};
 // Prevent concurrent PTY spawns from inheriting descriptors between openpty and fcntl.
 static PTY_SPAWN: Mutex<()> = Mutex::new(());
 
+pub(crate) const KILL: i32 = libc::SIGKILL;
+
+/// A listener for local stream connections.
+pub struct Listener {
+    socket: UnixListener,
+    wake_read: UnixStream,
+    wake_write: UnixStream,
+}
+
+impl Listener {
+    /// Binds a local socket with mode `0600`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if binding or setting the socket permissions fails.
+    pub fn bind(path: &Path) -> Result<Self, PlatformError> {
+        let (wake_read, wake_write) = UnixStream::pair()?;
+        let socket = UnixListener::bind(path)?;
+        if let Err(error) = fs::set_permissions(path, Permissions::from_mode(0o600)) {
+            drop(fs::remove_file(path));
+            return Err(error.into());
+        }
+        Ok(Self {
+            socket,
+            wake_read,
+            wake_write,
+        })
+    }
+
+    /// Waits for a connection to the socket.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the operating system cannot accept the connection.
+    pub fn accept(&self) -> Result<Stream, PlatformError> {
+        let mut fds = [
+            PollFd::new(&self.wake_read, PollFlags::IN),
+            PollFd::new(&self.socket, PollFlags::IN),
+        ];
+        let _ready = poll(&mut fds, None).map_err(io::Error::from)?;
+        if fds.first().is_some_and(|fd| !fd.revents().is_empty()) {
+            return Err(io::Error::from(io::ErrorKind::Interrupted).into());
+        }
+        self.socket
+            .accept()
+            .map(|(stream, _)| Stream(stream))
+            .map_err(Into::into)
+    }
+
+    pub(crate) fn wake(&self) {
+        drop(self.wake_write.shutdown(Shutdown::Write));
+    }
+}
+
+/// A connected local byte stream.
+pub struct Stream(UnixStream);
+
+impl Stream {
+    /// Connects to a local socket.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the path is invalid or cannot accept a connection.
+    pub fn connect(path: &Path) -> Result<Self, PlatformError> {
+        Ok(Self(UnixStream::connect(path)?))
+    }
+
+    /// Duplicates the descriptor for the same connection.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the descriptor cannot be duplicated.
+    pub fn try_clone(&self) -> Result<Self, PlatformError> {
+        Ok(Self(self.0.try_clone()?))
+    }
+
+    /// Closes both directions of the connection, including on duplicate descriptors.
+    pub fn shutdown(&self) {
+        drop(self.0.shutdown(Shutdown::Both));
+    }
+}
+
+impl Read for Stream {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.0.read(buf)
+    }
+}
+
+impl Write for Stream {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0.write(bytes)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.0.flush()
+    }
+}
+
+pub(crate) fn start_detached(exe: &Path) -> Result<process::Child, PlatformError> {
+    let mut cmd = Command::new(exe);
+    let _command = cmd
+        .arg("serve")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    // SAFETY: This hook only calls setsid and propagates an OS error without allocation.
+    let _command = unsafe { cmd.pre_exec(|| setsid().map(drop).map_err(io::Error::from)) };
+    let _spawn = PTY_SPAWN
+        .lock()
+        .map_err(|_| PlatformError::Sys("PTY spawn lock poisoned".into()))?;
+    Ok(cmd.spawn()?)
+}
+
 /// The master end of a Unix pseudo-terminal.
 pub struct Pty(File);
 
 /// A blocking reader for the master end of a Unix pseudo-terminal.
 pub struct PtyReader(File);
+
+impl PtyReader {
+    pub(crate) fn wait_readable(&self) -> io::Result<bool> {
+        let mut fds = [PollFd::new(&self.0, PollFlags::IN)];
+        let timeout = Timespec {
+            tv_sec: 0,
+            tv_nsec: 100_000_000,
+        };
+        poll(&mut fds, Some(&timeout))
+            .map(|ready| ready != 0)
+            .map_err(Into::into)
+    }
+}
 
 impl Read for PtyReader {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
@@ -197,5 +328,137 @@ impl Child {
         };
         *state = ChildState::Exited(exit);
         Ok(Some(exit))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs::{self, Permissions};
+    use std::io::{Read, Write};
+    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::net::UnixStream;
+    use std::path::{Path, PathBuf};
+    use std::sync::mpsc;
+    use std::thread;
+    use std::time::{Duration, Instant, SystemTime};
+
+    use krill_protocol::holder::{CoreHello, Msg, Reader, SpawnReq, VERSION, encode};
+
+    use crate::holder::{HolderConfig, HolderExit, run};
+
+    use super::Listener;
+
+    const GRACE: Duration = Duration::from_millis(200);
+    const TIMEOUT: Duration = Duration::from_secs(5);
+
+    struct RestartFixture {
+        dir: PathBuf,
+        socket: PathBuf,
+    }
+
+    impl Drop for RestartFixture {
+        fn drop(&mut self) {
+            if let Ok(mut core) = UnixStream::connect(&self.socket) {
+                let _timeout = core.set_write_timeout(Some(TIMEOUT));
+                let _timeout = core.set_read_timeout(Some(TIMEOUT));
+                let _hello = core.write_all(&hello());
+                let _release = core.write_all(&encode(&Msg::Release { term: 1 }).unwrap());
+                let _read = std::io::copy(&mut core, &mut std::io::sink());
+            }
+            let _removed = fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    fn hello() -> Vec<u8> {
+        encode(&Msg::Hello(CoreHello {
+            version: VERSION,
+            build_id: "test".into(),
+            generation: 1,
+        }))
+        .unwrap()
+    }
+
+    fn connect(socket: &Path) -> UnixStream {
+        let mut core = UnixStream::connect(socket).unwrap();
+        core.set_read_timeout(Some(TIMEOUT)).unwrap();
+        core.set_write_timeout(Some(TIMEOUT)).unwrap();
+        core.write_all(&hello()).unwrap();
+        core
+    }
+
+    fn await_spawn(core: &mut UnixStream) {
+        let mut reader = Reader::new();
+        let mut buf = [0; 1024];
+        loop {
+            let Some(msg) = reader.next().unwrap() else {
+                let count = core.read(&mut buf).unwrap();
+                assert!(count != 0, "core closed before it confirmed the spawn");
+                reader.push(&buf[..count]);
+                continue;
+            };
+            if matches!(msg, Msg::Spawned { term: 1, .. }) {
+                return;
+            }
+            assert!(!matches!(msg, Msg::SpawnFailed { .. }), "{msg:?}");
+        }
+    }
+
+    #[test]
+    fn restarts_core_after_grace() {
+        let dir = std::env::temp_dir().join(format!("kh-restart-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let socket = dir.join("hold.sock");
+        let fixture = RestartFixture { dir, socket };
+        let exe = fixture.dir.join("core");
+        let marker = fixture.dir.join("core.marker");
+        fs::write(
+            &exe,
+            "#!/bin/sh\n[ \"$#\" -eq 1 ] && [ \"$1\" = serve ] && : > \"$0.marker\"\n",
+        )
+        .unwrap();
+        fs::set_permissions(&exe, Permissions::from_mode(0o700)).unwrap();
+        let listener = Listener::bind(&fixture.socket).unwrap();
+        let config = HolderConfig {
+            build_id: "holder-test".into(),
+            socket_path: fixture.socket.clone(),
+            grace: GRACE,
+            restart_core: Some(exe),
+        };
+        let (done, result) = mpsc::channel();
+        let _holder = thread::spawn(move || drop(done.send(run(listener, config))));
+        let mut core = connect(&fixture.socket);
+        let spawn = Msg::Spawn(SpawnReq {
+            term: 1,
+            argv: vec!["/bin/bash".into(), "-c".into(), "read -r -t 5 line".into()],
+            cwd: fixture.dir.clone(),
+            env: Vec::new(),
+            cols: 80,
+            rows: 24,
+        });
+        core.write_all(&encode(&spawn).unwrap()).unwrap();
+        await_spawn(&mut core);
+        assert!(!marker.exists());
+        let disconnected = SystemTime::now();
+        drop(core);
+        let deadline = Instant::now() + TIMEOUT;
+        while !marker.exists() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(10));
+        }
+        let mut core = connect(&fixture.socket);
+        core.write_all(&encode(&Msg::Release { term: 1 }).unwrap())
+            .unwrap();
+        assert_eq!(
+            result.recv_timeout(TIMEOUT).unwrap().unwrap(),
+            HolderExit::Empty
+        );
+        assert!(
+            fs::metadata(marker)
+                .unwrap()
+                .modified()
+                .unwrap()
+                .duration_since(disconnected)
+                .unwrap()
+                >= GRACE
+        );
     }
 }
