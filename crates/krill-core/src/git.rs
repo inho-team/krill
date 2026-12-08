@@ -1,0 +1,272 @@
+//! Bounded system Git commands and stable worktree output.
+
+use std::ffi::OsStr;
+use std::fmt;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+use std::time::Duration;
+
+use krill_protocol::errors::GIT_FAILED;
+
+mod capture;
+mod porcelain;
+
+pub use porcelain::GitWorktree;
+
+const TIMEOUT: Duration = Duration::from_secs(30);
+
+/// A system Git command or its output failed.
+#[derive(Debug)]
+pub struct GitError(String);
+
+impl GitError {
+    /// Stable error code for CLI and RPC mapping.
+    pub fn code(&self) -> &'static str {
+        GIT_FAILED
+    }
+
+    pub(crate) fn message(message: impl Into<String>) -> Self {
+        Self(message.into())
+    }
+
+    fn from_output(output: &Output) -> Self {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let first = stderr.lines().next().unwrap_or_default().trim();
+        if first.is_empty() {
+            Self::message(format!("git exited with {}", output.status))
+        } else {
+            Self::message(first)
+        }
+    }
+}
+
+impl fmt::Display for GitError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for GitError {}
+
+impl From<io::Error> for GitError {
+    fn from(error: io::Error) -> Self {
+        Self::message(error.to_string())
+    }
+}
+
+/// Returns the root of the working tree that contains `path`.
+///
+/// # Errors
+///
+/// Returns a Git error when the directory is outside a working tree.
+pub fn toplevel(path: &Path) -> Result<PathBuf, GitError> {
+    let mut bytes = checked(path, ["rev-parse", "--show-toplevel"])?;
+    if bytes.last() == Some(&b'\n') {
+        let _newline = bytes.pop();
+    }
+    Ok(crate::platform::git::path(bytes)?)
+}
+
+/// Reads the default branch from `origin/HEAD`, `init.defaultBranch`, or an existing `main`/`master`.
+///
+/// # Errors
+///
+/// Returns a Git error if no default is configured or found, or if Git cannot inspect the repository.
+pub fn default_branch(repo: &Path) -> Result<String, GitError> {
+    if let Some(origin) = optional_text(
+        repo,
+        ["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"],
+    )? && let Some(branch) = origin.strip_prefix("refs/remotes/origin/")
+        && remote_branch_exists(repo, branch)?
+    {
+        return Ok(branch.to_owned());
+    }
+    if let Some(configured) = optional_text(repo, ["config", "--get", "init.defaultBranch"])?
+        && !configured.is_empty()
+    {
+        return Ok(configured);
+    }
+    for branch in ["main", "master"] {
+        if local_branch_exists(repo, branch)? || remote_branch_exists(repo, branch)? {
+            return Ok(branch.to_owned());
+        }
+    }
+    Err(GitError::message("no default branch found"))
+}
+
+/// Returns the current branch, or `None` when HEAD is detached.
+///
+/// # Errors
+///
+/// Returns a Git error if Git cannot inspect HEAD.
+pub fn current_branch(repo: &Path) -> Result<Option<String>, GitError> {
+    optional_text(repo, ["symbolic-ref", "--quiet", "--short", "HEAD"])
+}
+
+/// Checks the local `origin` remote-tracking ref for a branch.
+///
+/// # Errors
+///
+/// Returns a Git error if Git cannot inspect the repository.
+pub fn remote_branch_exists(repo: &Path, branch: &str) -> Result<bool, GitError> {
+    branch_ref_exists(repo, &format!("refs/remotes/origin/{branch}"))
+}
+
+/// Checks the local ref for a branch.
+///
+/// # Errors
+///
+/// Returns a Git error if Git cannot inspect the repository.
+pub fn local_branch_exists(repo: &Path, branch: &str) -> Result<bool, GitError> {
+    branch_ref_exists(repo, &format!("refs/heads/{branch}"))
+}
+
+/// Lists all local branches for collision checks, including unchecked-out branches.
+///
+/// # Errors
+///
+/// Returns a Git error if the refs cannot be listed or decoded.
+pub fn local_branches(repo: &Path) -> Result<Vec<String>, GitError> {
+    let bytes = checked(
+        repo,
+        ["for-each-ref", "--format=%(refname:strip=2)", "refs/heads/"],
+    )?;
+    let branches =
+        String::from_utf8(bytes).map_err(|error| GitError::message(error.to_string()))?;
+    Ok(branches.lines().map(str::to_owned).collect())
+}
+
+fn branch_ref_exists(repo: &Path, reference: &str) -> Result<bool, GitError> {
+    Ok(optional_text(repo, ["show-ref", "--verify", "--quiet", reference])?.is_some())
+}
+
+/// Checks whether a revision resolves to a commit.
+///
+/// # Errors
+///
+/// Returns a Git error if Git cannot inspect the repository.
+pub fn ref_exists(repo: &Path, reference: &str) -> Result<bool, GitError> {
+    let commit = format!("{reference}^{{commit}}");
+    Ok(optional_text(
+        repo,
+        [
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "--end-of-options",
+            &commit,
+        ],
+    )?
+    .is_some())
+}
+
+/// Fetches the named branch from `origin`; returns a warning on failure.
+pub fn fetch(repo: &Path, branch: &str) -> Option<GitError> {
+    let source = format!("refs/heads/{branch}");
+    checked(repo, ["check-ref-format", &source])
+        .err()
+        .or_else(|| {
+            let refspec = format!("+{source}:refs/remotes/origin/{branch}");
+            checked(repo, ["fetch", "--no-tags", "origin", &refspec]).err()
+        })
+}
+
+/// Adds a worktree and creates a new local branch at `base`.
+///
+/// # Errors
+///
+/// Returns a Git error if the path, branch, or base cannot be used.
+pub fn worktree_add(
+    repo: &Path,
+    path: &Path,
+    new_branch: &str,
+    base: &str,
+) -> Result<(), GitError> {
+    checked(
+        repo,
+        [
+            OsStr::new("worktree"),
+            OsStr::new("add"),
+            OsStr::new("--no-track"),
+            OsStr::new("-b"),
+            OsStr::new(new_branch),
+            OsStr::new("--"),
+            path.as_os_str(),
+            OsStr::new(base),
+        ],
+    )
+    .map(|_| ())
+}
+
+/// Removes a worktree, using Git's dirty-worktree safety unless `force` is set.
+///
+/// # Errors
+///
+/// Returns a Git error when Git refuses removal.
+pub fn worktree_remove(repo: &Path, path: &Path, force: bool) -> Result<(), GitError> {
+    let mut args = vec![OsStr::new("worktree"), OsStr::new("remove")];
+    if force {
+        args.push(OsStr::new("--force"));
+    }
+    args.extend([OsStr::new("--"), path.as_os_str()]);
+    checked(repo, args).map(|_| ())
+}
+
+/// Deletes a local branch, including an unmerged branch.
+///
+/// # Errors
+///
+/// Returns a Git error when Git refuses deletion.
+pub fn branch_delete(repo: &Path, name: &str) -> Result<(), GitError> {
+    checked(repo, ["branch", "-D", "--", name]).map(|_| ())
+}
+
+/// Lists Git worktrees using the NUL-delimited porcelain format.
+///
+/// # Errors
+///
+/// Returns a Git error if Git fails or the records are malformed.
+pub fn worktree_list(repo: &Path) -> Result<Vec<GitWorktree>, GitError> {
+    porcelain::parse(&checked(repo, ["worktree", "list", "--porcelain", "-z"])?)
+}
+
+fn optional_text<const N: usize>(repo: &Path, args: [&str; N]) -> Result<Option<String>, GitError> {
+    let output = run(repo, args)?;
+    if output.status.code() == Some(1) && output.stderr.is_empty() {
+        return Ok(None);
+    }
+    let bytes = checked_output(output)?;
+    let text = String::from_utf8(bytes).map_err(|error| GitError::message(error.to_string()))?;
+    Ok(Some(text.trim_end_matches(['\r', '\n']).to_owned()))
+}
+
+fn checked(
+    repo: &Path,
+    args: impl IntoIterator<Item = impl AsRef<OsStr>>,
+) -> Result<Vec<u8>, GitError> {
+    checked_output(run(repo, args)?)
+}
+
+fn checked_output(output: Output) -> Result<Vec<u8>, GitError> {
+    if output.status.success() {
+        Ok(output.stdout)
+    } else {
+        Err(GitError::from_output(&output))
+    }
+}
+
+fn run(repo: &Path, args: impl IntoIterator<Item = impl AsRef<OsStr>>) -> Result<Output, GitError> {
+    let mut command = Command::new("git");
+    let _command = command
+        .current_dir(repo)
+        .args(args)
+        .env("LC_ALL", "C")
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_COMMON_DIR")
+        .env_remove("GIT_WORK_TREE")
+        .env_remove("GIT_INDEX_FILE")
+        .stdin(Stdio::null());
+    Ok(capture::run(command, TIMEOUT)?)
+}

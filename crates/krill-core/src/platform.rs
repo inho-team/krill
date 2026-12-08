@@ -5,6 +5,8 @@ use std::fmt;
 use std::io;
 use std::path::PathBuf;
 
+pub(crate) mod git;
+
 #[cfg(unix)]
 mod unix;
 #[cfg(unix)]
