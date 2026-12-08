@@ -86,8 +86,8 @@ fn status(event: &str) -> Option<(&'static str, &'static str)> {
             Some(("working", ""))
         }
         "PermissionRequest" => Some(("blocked", ":kind=permission")),
-        "Stop" | "Interrupt" => Some(("done", "")),
-        "SessionStart" => Some(("idle", "")),
+        "Stop" | "StopFailure" => Some(("done", "")),
+        "SessionStart" | "Interrupt" => Some(("idle", "")),
         _ => None,
     }
 }
