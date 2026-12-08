@@ -105,6 +105,7 @@ impl Daemon {
                     cwd: self.home.clone(),
                     env: Vec::new(),
                     label: None,
+                    agent: None,
                     cols: 80,
                     rows: 24,
                 },

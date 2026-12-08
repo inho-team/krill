@@ -208,6 +208,7 @@ pub(crate) fn term_info(term: TermInfo) -> api::TermInfo {
         id: term.id.0,
         pid: term.pid,
         label: term.label,
+        agent: term.agent,
         cols: term.cols,
         rows: term.rows,
         state,

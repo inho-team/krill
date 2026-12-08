@@ -5,6 +5,7 @@ use std::path::{self, Path, PathBuf};
 use std::process;
 
 use clap::ValueEnum;
+use krill_protocol::api::AgentKind;
 use krill_protocol::paths::SessionPaths;
 use serde_json::{Value, json};
 
@@ -25,6 +26,13 @@ pub(crate) enum Agent {
 }
 
 impl Agent {
+    pub(crate) fn kind(self) -> AgentKind {
+        match self {
+            Self::Claude => AgentKind::Claude,
+            Self::Codex => AgentKind::Codex,
+        }
+    }
+
     pub(crate) fn executable(self) -> &'static str {
         match self {
             Self::Claude => "claude",

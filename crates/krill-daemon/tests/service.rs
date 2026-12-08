@@ -115,6 +115,7 @@ fn daemon_memory_rpc_lists_core_and_holders() {
                 cwd: daemon.home.clone(),
                 env: vec![("BASH_ENV".into(), "/dev/null".into())],
                 label: None,
+                agent: None,
                 cols: 80,
                 rows: 24,
             },

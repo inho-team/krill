@@ -69,6 +69,7 @@ impl Fixture {
             cwd: self.home.clone(),
             env: Vec::new(),
             label: Some("test terminal".into()),
+            agent: None,
             cols: 80,
             rows: 24,
         }

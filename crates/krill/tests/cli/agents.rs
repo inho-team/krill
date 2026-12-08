@@ -76,6 +76,7 @@ fn write_login(f: &Fixture, dir: &str) -> PathBuf {
 fn claude_settings_registers_every_mapped_event() {
     let f = Fixture::new();
     let _run = fake_run(&f, "claude", &[]);
+    assert_eq!(f.term().agent, Some(krill_protocol::api::AgentKind::Claude));
     let settings = settings(&f, "claude");
     let events = [
         "UserPromptSubmit",

@@ -7,6 +7,7 @@ use std::time::Instant;
 use krill_core::platform::ExitInfo;
 use krill_core::status::AgentState;
 use krill_core::tail::{TAIL_BYTES, Tail, TailSlice};
+use krill_protocol::api::AgentKind;
 use krill_protocol::holder::{HeldTerm, SpawnReq};
 use serde::{Deserialize, Serialize};
 
@@ -29,6 +30,8 @@ pub struct RunRequest {
     pub env: Vec<(String, String)>,
     /// Optional user-facing name.
     pub label: Option<String>,
+    /// Agent selected by the launcher, when known.
+    pub agent: Option<AgentKind>,
     /// Initial width in columns.
     pub cols: u16,
     /// Initial height in rows.
@@ -70,6 +73,8 @@ pub struct TermInfo {
     pub pid: u32,
     /// User-facing name, when supplied.
     pub label: Option<String>,
+    /// Agent selected by the launcher, when known.
+    pub agent: Option<AgentKind>,
     /// Width in columns.
     pub cols: u16,
     /// Height in rows.
@@ -102,6 +107,8 @@ pub struct HolderInfo {
 #[derive(Clone, Deserialize, Serialize)]
 pub(super) struct Record {
     pub(super) label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) agent: Option<AgentKind>,
     pub(super) argv: Vec<String>,
     pub(super) cwd: PathBuf,
     pub(super) created_ms: u64,
@@ -127,6 +134,7 @@ impl Record {
     pub(super) fn new(req: &RunRequest, created_ms: u64) -> Self {
         Self {
             label: req.label.clone(),
+            agent: req.agent,
             argv: req.argv.clone(),
             cwd: req.cwd.clone(),
             created_ms,
@@ -152,6 +160,7 @@ impl Record {
                 cwd: PathBuf::new(),
                 env: Vec::new(),
                 label: None,
+                agent: None,
                 cols: term.cols,
                 rows: term.rows,
             },
@@ -168,6 +177,7 @@ impl Record {
             id,
             pid: self.pid,
             label: self.label.clone(),
+            agent: self.agent,
             cols: self.cols,
             rows: self.rows,
             state: match self.exited {

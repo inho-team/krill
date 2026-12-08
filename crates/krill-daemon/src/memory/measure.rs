@@ -232,6 +232,7 @@ fn start_shell(client: &mut Client, home: &Path, n: usize) -> io::Result<(TermId
             cwd: home.to_owned(),
             env: vec![("BASH_ENV".into(), "/dev/null".into())],
             label: None,
+            agent: None,
             cols: 80,
             rows: 24,
         },

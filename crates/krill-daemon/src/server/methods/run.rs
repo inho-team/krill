@@ -78,6 +78,7 @@ fn spawn(runtime: &Runtime, params: RunParams) -> Result<RunResult, RpcError> {
         cwd: params.cwd,
         env: params.env,
         label: params.label,
+        agent: params.agent,
         cols: params.cols,
         rows: params.rows,
     })?;

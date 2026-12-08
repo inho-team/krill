@@ -89,6 +89,7 @@ pub(super) fn prepare(
         cwd,
         env,
         label: run.label,
+        agent: run.agent.map(Agent::kind),
         cols,
         rows,
     })

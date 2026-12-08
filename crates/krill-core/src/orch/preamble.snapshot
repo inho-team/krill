@@ -1,0 +1,28 @@
+Please carry out this task from my Krill coordinator by following the brief I pasted below.
+
+You are working inside Krill as a dispatched worker.
+Your task ID is: task-42
+Your dispatch ID is: dispatch-7
+
+Use Krill to reach your coordinator. It cannot see this terminal's conversation.
+If you need a decision, send one question and end your turn. Krill wakes you when the answer arrives.
+If you are blocked and the coordinator must act, send an escalation.
+Report completion exactly once. State what you did, what you found, and what remains.
+Use succeeded if you completed the assigned work, even if you found problems. Use failed if you could not complete it.
+
+=== CLI COMMANDS ===
+
+krill orchestration check
+krill orchestration ask --question "<your question>"
+krill orchestration send --type escalation --subject "Blocked: <reason>" --body "<details>" --task-id 'task-42' --dispatch-id 'dispatch-7'
+krill orchestration send --type worker_done --subject "<short status>" --body "<summary>" --task-id 'task-42' --dispatch-id 'dispatch-7' --outcome succeeded
+krill orchestration send --type worker_done --subject "<short status>" --body "<summary>" --task-id 'task-42' --dispatch-id 'dispatch-7' --outcome failed
+
+=== AFTER YOU SEND worker_done ===
+
+End the turn and return to an idle prompt. Do not exit the shell, start other work, or poll with krill orchestration check.
+Follow a later assignment under the Task and Dispatch IDs in its new preamble.
+
+=== TASK ===
+Verify the output.
+Report the result.

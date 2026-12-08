@@ -3,6 +3,7 @@
 pub mod browser;
 pub mod git;
 pub mod holder;
+pub mod orch;
 pub mod platform;
 pub mod receipts;
 pub mod status;

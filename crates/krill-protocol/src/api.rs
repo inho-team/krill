@@ -81,6 +81,16 @@ pub type TermId = u32;
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 pub struct Empty {}
 
+/// Supported agent selected by the terminal launcher.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AgentKind {
+    /// Claude Code.
+    Claude,
+    /// Codex.
+    Codex,
+}
+
 /// Arguments and initial geometry for a new terminal program.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct RunParams {
@@ -95,6 +105,9 @@ pub struct RunParams {
     pub env: Vec<(String, String)>,
     /// Optional user-facing name.
     pub label: Option<String>,
+    /// Agent selected by the launcher, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<AgentKind>,
     /// Width in columns.
     pub cols: u16,
     /// Height in rows.
@@ -145,6 +158,9 @@ pub struct TermInfo {
     pub pid: u32,
     /// Optional user-facing name.
     pub label: Option<String>,
+    /// Agent selected by the launcher, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<AgentKind>,
     /// Width in columns.
     pub cols: u16,
     /// Height in rows.
