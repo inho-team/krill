@@ -99,6 +99,14 @@ pub(crate) fn event(event: &Event, as_json: bool) -> Result<(), Error> {
     }
 }
 
+pub(crate) fn reconnected(as_json: bool) -> Result<(), Error> {
+    if as_json {
+        json(&serde_json::json!({ "type": "reconnected" }))
+    } else {
+        line(format_args!("데몬에 다시 연결했습니다"))
+    }
+}
+
 pub(crate) fn daemon(info: &DaemonInfoResult, as_json: bool) -> Result<(), Error> {
     if as_json {
         return json(info);

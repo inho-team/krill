@@ -8,7 +8,6 @@ use std::time::Duration;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use clap::{Parser, Subcommand};
-use krill_client::events::Events;
 use krill_client::{Client, ClientError, ConnectOptions};
 use krill_protocol::api::{
     self, Empty, KillParams, LsResult, RmParams, SendParams, StatusParams, StatusResult, TermId,
@@ -17,11 +16,12 @@ use krill_protocol::paths::SessionPaths;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use crate::{agents::Agent, output};
+use crate::{agents::Agent, output, platform};
 
 mod agents;
 mod attach;
 mod daemon;
+mod events;
 mod hook;
 mod run;
 
@@ -70,8 +70,8 @@ enum Command {
     #[command(about = "터미널 프로그램에 시그널을 보냅니다.")]
     Kill {
         id: TermId,
-        #[arg(long, value_parser = parse_signal, help = "TERM, INT, HUP, KILL 또는 시그널 번호를 지정합니다.")]
-        signal: Option<i32>,
+        #[arg(long, value_parser = parse_signal, default_value = platform::DEFAULT_KILL_SIGNAL, help = "TERM, INT, HUP, KILL 또는 시그널 번호를 지정합니다.")]
+        signal: i32,
     },
     #[command(about = "종료된 터미널을 목록에서 제거합니다.")]
     Rm { id: TermId },
@@ -117,18 +117,20 @@ pub(crate) fn execute(cli: Cli) -> Result<(), Error> {
         }
         Command::Attach { id, no_raw } => attach::execute(connect()?, id, no_raw),
         Command::Send { id, text, enter } => send(&connect()?, id, text, enter),
-        Command::Kill { id, signal } => empty(&connect()?, api::KILL, &KillParams { id, signal }),
+        Command::Kill { id, signal } => empty(
+            &connect()?,
+            api::KILL,
+            &KillParams {
+                id,
+                signal: Some(signal),
+            },
+        ),
         Command::Rm { id } => empty(&connect()?, api::RM, &RmParams { id }),
         Command::Status { id, json } => {
             let result: StatusResult = call(&connect()?, api::STATUS, &StatusParams { id })?;
             output::status(&result, json)
         }
-        Command::Events { json } => {
-            let mut events = Events::subscribe(&connect()?)?;
-            loop {
-                output::event(&events.next()?, json)?;
-            }
-        }
+        Command::Events { json } => events::execute(&options()?, json),
     }
 }
 
