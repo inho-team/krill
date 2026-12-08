@@ -8,13 +8,14 @@ use std::fmt;
 use std::fs;
 use std::io::{self, Write};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use krill_protocol::holder::Msg;
 
-use crate::lock::CoreLock;
+use crate::lock::{CoreLock, LockError};
 use crate::paths::{self, SessionPaths};
 
 mod connection;
@@ -28,7 +29,7 @@ mod terminals;
 
 use connection::{Link, WAIT, Worker};
 use persistence::Saved;
-use state::{Shared, UNKNOWN_EXIT};
+use state::{ReportSource, Shared, UNKNOWN_EXIT};
 use terminals::Output;
 
 pub use error::RuntimeError;
@@ -77,6 +78,35 @@ impl Runtime {
     ) -> Result<Self, RuntimeError> {
         paths::ensure(&paths)?;
         let lock = CoreLock::acquire(&paths.core_lock, lock_wait)?;
+        Self::start_locked(paths, build_id, executable, lock)
+    }
+
+    pub(crate) fn start_serving(
+        paths: SessionPaths,
+        build_id: String,
+        stopping: &AtomicBool,
+    ) -> Result<Option<Self>, RuntimeError> {
+        let executable = env::current_exe()?;
+        while !stopping.load(Ordering::Acquire) {
+            // The serve process has no lock deadline, but still honors shutdown while waiting.
+            match CoreLock::acquire(&paths.core_lock, Some(Duration::from_millis(50))) {
+                Ok(lock) if !stopping.load(Ordering::Acquire) => {
+                    return Self::start_locked(paths, build_id, executable, lock).map(Some);
+                }
+                Ok(_) => break,
+                Err(LockError::Busy) => {}
+                Err(error) => return Err(error.into()),
+            }
+        }
+        Ok(None)
+    }
+
+    fn start_locked(
+        paths: SessionPaths,
+        build_id: String,
+        executable: PathBuf,
+        lock: CoreLock,
+    ) -> Result<Self, RuntimeError> {
         let mut saved = Saved::load(&paths.state_file)?;
         saved.generation = saved
             .generation
@@ -133,6 +163,17 @@ impl Runtime {
     /// Lists the holders that are currently connected.
     pub fn holders(&self) -> Vec<HolderInfo> {
         self.shared.lock().holders()
+    }
+
+    pub(crate) fn generation(&self) -> u64 {
+        self.shared.lock().saved.generation
+    }
+
+    pub(crate) fn terminal(&self, id: TermId) -> Result<TermInfo, RuntimeError> {
+        self.shared
+            .lock()
+            .terminal(id)
+            .ok_or(RuntimeError::UnknownTerminal(id))
     }
 
     /// Writes input bytes to a terminal.
@@ -230,6 +271,18 @@ impl Runtime {
     ///
     /// Returns an error if the terminal is unknown.
     pub fn subscribe_output(&self, id: TermId) -> Result<OutputSub, RuntimeError> {
+        self.output_subscription(id, false)
+    }
+
+    pub(crate) fn subscribe_viewer(&self, id: TermId) -> Result<OutputSub, RuntimeError> {
+        self.output_subscription(id, true)
+    }
+
+    fn output_subscription(
+        &self,
+        id: TermId,
+        track_replay: bool,
+    ) -> Result<OutputSub, RuntimeError> {
         let mut state = self.shared.lock();
         let term = state
             .saved
@@ -241,12 +294,39 @@ impl Runtime {
             .output
             .entry(id)
             .or_insert_with(|| Output::new(0))
-            .subscribe(live))
+            .subscribe(live, track_replay))
     }
 
     /// Subscribes to subsequent terminal lifecycle and agent display events.
     pub fn subscribe_events(&self) -> EventSub {
         self.shared.lock().subscribe()
+    }
+
+    pub(crate) fn snapshot_and_subscribe(&self) -> (Vec<TermInfo>, EventSub) {
+        let mut state = self.shared.lock();
+        (state.list(), state.subscribe())
+    }
+
+    /// Applies an OSC 7501 root status body through the same book as holder reports.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for unknown or exited terminals and invalid bodies.
+    pub fn report_status(&self, id: TermId, body: &[u8]) -> Result<(), RuntimeError> {
+        let mut state = self.shared.lock();
+        let term = state
+            .saved
+            .terminals
+            .get(&id)
+            .ok_or(RuntimeError::UnknownTerminal(id))?;
+        if term.exited.is_some() {
+            return Err(RuntimeError::Disconnected);
+        }
+        if !state.report(id, body.to_vec(), ReportSource::Rpc) {
+            return Err(RuntimeError::Protocol("invalid root status report"));
+        }
+        self.shared.saver.dirty();
+        Ok(())
     }
 
     /// Updates the number of attached viewers at the terminal's holder.
@@ -322,7 +402,7 @@ impl Drop for Runtime {
     }
 }
 
-fn diagnostic(message: fmt::Arguments<'_>) {
+pub(crate) fn diagnostic(message: fmt::Arguments<'_>) {
     drop(writeln!(io::stderr().lock(), "krill-daemon: {message}"));
 }
 

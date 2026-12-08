@@ -1,0 +1,714 @@
+//! End-to-end framed RPC tests with an isolated daemon and real PTYs.
+#![cfg(unix)]
+#![expect(clippy::unwrap_used, reason = "Tests fail at the operation that broke")]
+
+use std::collections::VecDeque;
+use std::fs;
+use std::io::{Read, Write};
+use std::os::unix::fs::PermissionsExt;
+use std::os::unix::net::UnixStream;
+use std::path::{Path, PathBuf};
+use std::process::{self, Child, Command};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use krill_daemon::lock::CoreLock;
+use krill_protocol::hello::{Hello, PROTOCOL};
+use krill_protocol::holder::{self, CoreHello, Msg};
+use krill_protocol::paths::SessionPaths;
+use krill_protocol::rpc::{Request, Response, RpcError};
+use krill_protocol::wire::{Frame, FrameReader, Kind, WINDOW, encode};
+use serde_json::{Value, json};
+
+const TIMEOUT: Duration = Duration::from_secs(5);
+static NEXT: AtomicUsize = AtomicUsize::new(0);
+
+struct Daemon {
+    home: PathBuf,
+    session: String,
+    paths: SessionPaths,
+    child: Option<Child>,
+}
+
+impl Daemon {
+    fn new() -> Self {
+        let mut daemon = Self::stopped();
+        daemon.start("rpc-test");
+        daemon
+    }
+
+    fn stopped() -> Self {
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let home = PathBuf::from(format!("/tmp/krpc-{}-{n}", process::id()));
+        let session = format!("rpc-{n}");
+        fs::create_dir(&home).unwrap();
+        let paths = SessionPaths::at(home.clone(), &session);
+        Self {
+            home,
+            session,
+            paths,
+            child: None,
+        }
+    }
+
+    fn start(&mut self, build_id: &str) {
+        self.child = Some(
+            Command::new(env!("CARGO_BIN_EXE_krill-daemon"))
+                .args(["serve", "--build-id", build_id])
+                .env("KRILL_HOME", &self.home)
+                .env("KRILL_SESSION", &self.session)
+                .spawn()
+                .unwrap(),
+        );
+    }
+
+    fn connect(&mut self) -> Client {
+        let deadline = Instant::now() + TIMEOUT;
+        loop {
+            if let Ok(stream) = UnixStream::connect(&self.paths.core_sock) {
+                return Client::new(stream);
+            }
+            let exit = self.child.as_mut().unwrap().try_wait().unwrap();
+            assert!(exit.is_none(), "serve exited before listening: {exit:?}");
+            assert!(Instant::now() < deadline, "serve never started listening");
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    fn client(&mut self) -> Client {
+        let mut client = self.connect();
+        let _hello = client.hello(PROTOCOL).unwrap();
+        client
+    }
+
+    fn run(&self, client: &mut Client, script: &str) -> Value {
+        client
+            .call(
+                "run",
+                json!({
+                    "argv": ["/bin/sh", "-c", script], "cwd": self.home,
+                    "env": [], "label": "fixture", "cols": 80, "rows": 24,
+                }),
+            )
+            .get("id")
+            .unwrap()
+            .clone()
+    }
+
+    fn sigterm(&self) {
+        self.signal("-TERM");
+    }
+
+    fn signal(&self, signal: &str) {
+        assert!(
+            Command::new("/bin/kill")
+                .args([signal, &self.child.as_ref().unwrap().id().to_string()])
+                .status()
+                .unwrap()
+                .success()
+        );
+    }
+
+    fn wait(&mut self) {
+        let deadline = Instant::now() + TIMEOUT;
+        let child = self.child.as_mut().unwrap();
+        loop {
+            if let Some(exit) = child.try_wait().unwrap() {
+                assert_eq!(exit.code(), Some(0));
+                self.child = None;
+                return;
+            }
+            assert!(Instant::now() < deadline, "serve did not exit");
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+}
+
+impl Drop for Daemon {
+    fn drop(&mut self) {
+        if let Some(mut child) = self.child.take() {
+            drop(child.kill());
+            drop(child.wait());
+        }
+        if let Ok(entries) = fs::read_dir(&self.paths.holders_dir) {
+            for entry in entries.flatten() {
+                clean_holder(&entry.path());
+            }
+        }
+        drop(fs::remove_dir_all(&self.home));
+    }
+}
+
+fn clean_holder(path: &Path) {
+    // The private session socket inventory only addresses holders launched by this fixture.
+    let Ok(mut stream) = UnixStream::connect(path) else {
+        return;
+    };
+    drop(stream.set_read_timeout(Some(TIMEOUT)));
+    let hello = Msg::Hello(CoreHello {
+        version: holder::VERSION,
+        build_id: "cleanup".into(),
+        generation: u64::MAX,
+    });
+    if stream.write_all(&holder::encode(&hello).unwrap()).is_err() {
+        return;
+    }
+    let mut reader = holder::Reader::new();
+    let mut buf = [0; 4096];
+    while let Ok(count) = stream.read(&mut buf) {
+        if count == 0 {
+            return;
+        }
+        reader.push(buf.get(..count).unwrap());
+        if let Ok(Some(Msg::Welcome(welcome))) = reader.next() {
+            for term in welcome.terms {
+                drop(stream.write_all(&holder::encode(&Msg::Release { term: term.term }).unwrap()));
+            }
+            drop(stream.write_all(&holder::encode(&Msg::Goodbye).unwrap()));
+            let deadline = Instant::now() + TIMEOUT;
+            while path.exists() && Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(10));
+            }
+            return;
+        }
+    }
+}
+
+struct Client {
+    stream: UnixStream,
+    reader: FrameReader,
+    queued: VecDeque<Frame>,
+    id: u64,
+}
+
+impl Client {
+    fn new(stream: UnixStream) -> Self {
+        stream.set_read_timeout(Some(TIMEOUT)).unwrap();
+        stream.set_write_timeout(Some(TIMEOUT)).unwrap();
+        Self {
+            stream,
+            reader: FrameReader::new(),
+            queued: VecDeque::new(),
+            id: 0,
+        }
+    }
+
+    fn hello(&mut self, protocol: u32) -> Result<Value, RpcError> {
+        let hello = Hello {
+            protocol,
+            build_id: "test-client".into(),
+            methods: Vec::new(),
+        };
+        self.request("hello", json!(hello))
+    }
+
+    fn request(&mut self, method: &str, params: Value) -> Result<Value, RpcError> {
+        self.response(method, params).result
+    }
+
+    fn response(&mut self, method: &str, params: Value) -> Response {
+        self.id += 1;
+        let request = Request {
+            id: self.id,
+            method: method.into(),
+            params,
+        };
+        self.send(0, Kind::Data, serde_json::to_vec(&request).unwrap());
+        loop {
+            let frame = self.read().unwrap();
+            if frame.channel == 0 {
+                assert_eq!(frame.kind, Kind::Data);
+                let response: Response = serde_json::from_slice(&frame.payload).unwrap();
+                assert_eq!(response.id, self.id);
+                return response;
+            }
+            self.queued.push_back(frame);
+        }
+    }
+
+    fn call(&mut self, method: &str, params: Value) -> Value {
+        self.request(method, params).unwrap()
+    }
+
+    fn send(&mut self, channel: u32, kind: Kind, payload: Vec<u8>) {
+        self.stream
+            .write_all(
+                &encode(&Frame {
+                    channel,
+                    kind,
+                    payload,
+                })
+                .unwrap(),
+            )
+            .unwrap();
+    }
+
+    fn read(&mut self) -> Option<Frame> {
+        let mut bytes = [0; 8192];
+        loop {
+            if let Some(frame) = self.reader.next().unwrap() {
+                return Some(frame);
+            }
+            let count = self.stream.read(&mut bytes).unwrap();
+            if count == 0 {
+                return None;
+            }
+            self.reader.push(bytes.get(..count)?);
+        }
+    }
+
+    fn channel(&mut self, channel: u32) -> Frame {
+        if let Some(index) = self
+            .queued
+            .iter()
+            .position(|frame| frame.channel == channel)
+        {
+            return self.queued.remove(index).unwrap();
+        }
+        loop {
+            let frame = self.read().unwrap();
+            if frame.channel == channel {
+                return frame;
+            }
+            self.queued.push_back(frame);
+        }
+    }
+
+    fn attach(&mut self, id: &Value) -> u32 {
+        channel_id(&self.call("attach", json!({"id": id, "cols": 80, "rows": 24})))
+    }
+
+    fn credit(&mut self, channel: u32, bytes: usize) {
+        self.send(
+            channel,
+            Kind::Credit,
+            u32::try_from(bytes).unwrap().to_le_bytes().to_vec(),
+        );
+    }
+
+    fn output(&mut self, channel: u32, marker: &[u8]) -> Vec<u8> {
+        let mut output = Vec::new();
+        while !output.windows(marker.len()).any(|bytes| bytes == marker) {
+            let frame = self.channel(channel);
+            assert_eq!(
+                frame.kind,
+                Kind::Data,
+                "unexpected stream end: {:?}",
+                frame.payload
+            );
+            self.credit(channel, frame.payload.len());
+            output.extend(frame.payload);
+        }
+        output
+    }
+
+    fn event(&mut self, channel: u32) -> Value {
+        let frame = self.channel(channel);
+        assert_eq!(frame.kind, Kind::Data);
+        assert!(frame.payload.ends_with(b"\n"));
+        self.credit(channel, frame.payload.len());
+        serde_json::from_slice(&frame.payload).unwrap()
+    }
+}
+
+fn channel_id(result: &Value) -> u32 {
+    u32::try_from(result["channel"].as_u64().unwrap()).unwrap()
+}
+
+#[test]
+fn run_ls_send_roundtrip() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let id = daemon.run(
+        &mut client,
+        "stty -echo; echo ready; read -r line; printf '<%s>' \"$line\"; exit 7",
+    );
+    let terms = client.call("ls", json!({}));
+    assert_eq!(terms["terms"][0]["id"], id);
+    assert_eq!(terms["terms"][0]["state"], "running");
+    let error = client.request("rm", json!({"id": id})).unwrap_err();
+    assert_eq!(
+        (error.code, error.message.as_str()),
+        (-32002, "terminal_active")
+    );
+    let channel = client.attach(&id);
+    let _output = client.output(channel, b"ready");
+    assert_eq!(
+        client.call("send", json!({"id": id, "bytes_b64": "aGVsbG8K"})),
+        json!({})
+    );
+    let _output = client.output(channel, b"<hello>");
+    assert_eq!(client.channel(channel).kind, Kind::Close);
+    let terms = client.call("ls", json!({}));
+    assert_eq!(terms["terms"][0]["state"], "exited");
+    assert_eq!(terms["terms"][0]["exit_code"], 7);
+    assert_eq!(client.call("rm", json!({"id": id})), json!({}));
+    let error = client
+        .request("send", json!({"id": id, "bytes_b64": ""}))
+        .unwrap_err();
+    assert_eq!(
+        (error.code, error.message.as_str()),
+        (-32001, "unknown_terminal")
+    );
+}
+
+#[test]
+fn attach_replays_tail_then_live_without_gap() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let id = daemon.run(
+        &mut client,
+        r#"stty -echo; printf HEAD; read -r line
+        i=0
+        while [ "$i" -lt 2000 ]; do
+            if [ "$i" -eq 1000 ]; then printf MID; read -r line; fi
+            printf '%04d' "$i"; i=$((i+1))
+        done
+        printf END"#,
+    );
+    let first = client.attach(&id);
+    let _output = client.output(first, b"HEAD");
+    client.send(first, Kind::Data, b"go\n".to_vec());
+    let attach = client.call("attach", json!({"id": id, "cols": 80, "rows": 24}));
+    assert_eq!(attach["tail_start"], 0);
+    assert_eq!(attach["lost"], false);
+    let second = channel_id(&attach);
+    let mut actual = client.output(second, b"MID");
+    client.send(second, Kind::Data, b"go\n".to_vec());
+    actual.extend(client.output(second, b"END"));
+    let mut expected = b"HEAD".to_vec();
+    for number in 0..2000 {
+        if number == 1000 {
+            expected.extend(b"MID");
+        }
+        expected.extend(format!("{number:04}").bytes());
+    }
+    expected.extend(b"END");
+    assert_eq!(actual, expected);
+    assert_eq!(client.channel(second).kind, Kind::Close);
+}
+
+#[test]
+fn attach_nudges_resize_after_replay() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let id = daemon.run(
+        &mut client,
+        "stty -echo; read -r arm; trap 'echo WINCH' WINCH; echo armed; while read -r line; do :; done",
+    );
+    let first = client.attach(&id);
+    client.send(first, Kind::Data, b"arm\n".to_vec());
+    let _output = client.output(first, b"armed");
+    let second = client.attach(&id);
+    let output = client.output(second, b"WINCH");
+    assert!(output.windows(7).any(|bytes| bytes == b"armed\r\n"));
+    client.send(
+        second,
+        Kind::Resize,
+        [90_u16.to_le_bytes(), 30_u16.to_le_bytes()].concat(),
+    );
+    let terms = client.call("ls", json!({}));
+    assert_eq!(terms["terms"][0]["cols"], 90);
+    assert_eq!(terms["terms"][0]["rows"], 30);
+}
+
+#[test]
+fn attach_acks_done_to_idle() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let id = daemon.run(&mut client, "read -r line");
+    let _result = client.call("status.report", json!({"id": id, "body": "state=done"}));
+    assert_eq!(
+        client.call("status", json!({"id": id})),
+        json!({"terms": [[id, "done", 1]]})
+    );
+    let _channel = client.attach(&id);
+    assert_eq!(
+        client.call("status", json!({"id": id})),
+        json!({"terms": [[id, "idle", 1]]})
+    );
+}
+
+#[test]
+fn status_report_rpc_updates_book() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let id = daemon.run(&mut client, "read -r line");
+    for (seq, status) in ["working", "blocked", "done"].into_iter().enumerate() {
+        assert_eq!(
+            client.call(
+                "status.report",
+                json!({"id": id, "body": format!("state={status}")})
+            ),
+            json!({})
+        );
+        assert_eq!(
+            client.call("status", json!({})),
+            json!({"terms": [[id, status, seq + 1]]})
+        );
+    }
+    let _stale = client.call("ack", json!({"id": id, "seq": 2}));
+    assert_eq!(client.call("status", json!({}))["terms"][0][1], "done");
+    let _ack = client.call("ack", json!({"id": id, "seq": 3}));
+    assert_eq!(client.call("status", json!({}))["terms"][0][1], "idle");
+}
+
+#[test]
+fn events_arrive_in_order_after_snapshot() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let events = channel_id(&client.call("events.subscribe", json!({})));
+    assert_eq!(
+        client.event(events),
+        json!({"type": "snapshot", "terms": []})
+    );
+    let id = daemon.run(&mut client, "read -r line");
+    assert_eq!(client.event(events), json!({"type": "created", "id": id}));
+    let _reported = client.call("status.report", json!({"id": id, "body": "state=working"}));
+    assert_eq!(
+        client.event(events),
+        json!({"type": "status", "id": id, "status": "working", "seq": 1})
+    );
+    let _killed = client.call("kill", json!({"id": id}));
+    assert_eq!(client.event(events)["status"], Value::Null);
+    let exited = client.event(events);
+    assert_eq!(exited["type"], "exited");
+    assert_eq!(exited["id"], id);
+    assert_eq!(exited["exit_signal"], 15);
+}
+
+#[test]
+fn slow_subscriber_gets_missed_and_snapshot() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let id = daemon.run(&mut client, "read -r line");
+    let events = channel_id(&client.call("events.subscribe", json!({})));
+    assert_eq!(client.event(events)["terms"][0]["id"], id);
+    for i in 0..6500 {
+        let body = if i % 2 == 0 {
+            "state=working"
+        } else {
+            "state=blocked"
+        };
+        let _reported = client.call("status.report", json!({"id": id, "body": body}));
+    }
+    client.credit(events, WINDOW);
+    while client.event(events)["type"] != "missed" {}
+    let snapshot = client.event(events);
+    assert_eq!(snapshot["type"], "snapshot");
+    assert_eq!(snapshot["terms"][0]["id"], id);
+    let _reported = client.call("status.report", json!({"id": id, "body": "state=done"}));
+    loop {
+        let event = client.event(events);
+        if event["status"] == "done" {
+            assert_eq!(event["seq"], 6501);
+            break;
+        }
+    }
+}
+
+#[test]
+fn viewer_count_sent_to_holder() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let id = daemon.run(
+        &mut client,
+        r#"stty -echo -icanon min 1 time 0; echo ready
+        while read -r ask; do
+            printf '\033[6n'
+            reply=$(dd bs=1 count=6 2>/dev/null)
+            if [ "$reply" = "$(printf '\033[1;1R')" ]; then
+                echo HOLDER; : > holder-replied
+            elif [ "$reply" = viewer ]; then echo CLIENT; fi
+        done"#,
+    );
+    let first = client.attach(&id);
+    let second = client.attach(&id);
+    let _output = client.output(first, b"ready");
+    client.send(first, Kind::Close, Vec::new());
+    client.send(second, Kind::Data, b"ask\n".to_vec());
+    let _output = client.output(second, b"\x1b[6n");
+    client.send(second, Kind::Data, b"viewer".to_vec());
+    let _output = client.output(second, b"CLIENT");
+    client.send(second, Kind::Close, Vec::new());
+    let _sent = client.call("send", json!({"id": id, "bytes_b64": "YXNrCg=="}));
+    let deadline = Instant::now() + TIMEOUT;
+    while !daemon.home.join("holder-replied").exists() {
+        assert!(
+            Instant::now() < deadline,
+            "detached query did not receive a holder reply"
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+    let third = client.attach(&id);
+    let _output = client.output(third, b"HOLDER");
+}
+
+#[test]
+fn protocol_mismatch_rejected() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.connect();
+    let error = client.hello(PROTOCOL + 1).unwrap_err();
+    assert_eq!(
+        (error.code, error.message.as_str()),
+        (-32000, "protocol_mismatch")
+    );
+    assert!(client.read().is_none());
+    assert_eq!(daemon.client().call("ls", json!({})), json!({"terms": []}));
+}
+
+#[test]
+fn hello_required_first() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.connect();
+    let error = client.request("ls", json!({})).unwrap_err();
+    assert_eq!(
+        (error.code, error.message.as_str()),
+        (-32000, "hello_required")
+    );
+    assert_eq!(daemon.client().call("ls", json!({})), json!({"terms": []}));
+}
+
+#[test]
+fn lagged_viewer_is_closed_others_unaffected() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let fast_id = daemon.run(
+        &mut client,
+        "stty -echo; read -r line; printf '<%s>' \"$line\"",
+    );
+    let fast = client.attach(&fast_id);
+    let slow_id = daemon.run(
+        &mut client,
+        "stty -echo; read -r line; dd if=/dev/zero bs=8192 count=700 2>/dev/null; read -r line",
+    );
+    let slow = client.attach(&slow_id);
+    client.send(slow, Kind::Data, b"go\n".to_vec());
+    let mut received = 0;
+    loop {
+        let frame = client.channel(slow);
+        if frame.kind == Kind::Close {
+            assert_eq!(
+                serde_json::from_slice::<Value>(&frame.payload).unwrap(),
+                json!({"reason": "lagged"})
+            );
+            break;
+        }
+        assert_eq!(frame.kind, Kind::Data);
+        received += frame.payload.len();
+        assert!(received <= WINDOW);
+    }
+    assert_eq!(received, WINDOW);
+    client.send(fast, Kind::Data, b"alive\n".to_vec());
+    let _output = client.output(fast, b"<alive>");
+    assert_eq!(
+        client.call("daemon.info", json!({}))["build_id"],
+        "rpc-test"
+    );
+    let replay = client.call("attach", json!({"id": slow_id, "cols": 80, "rows": 24}));
+    assert_eq!(replay["lost"], true);
+    assert!(replay["tail_start"].as_u64().unwrap() > 0);
+}
+
+#[test]
+fn sigterm_shuts_down_and_terminals_survive() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let events = channel_id(&client.call("events.subscribe", json!({})));
+    assert_eq!(client.event(events)["type"], "snapshot");
+    let id = daemon.run(
+        &mut client,
+        "stty -echo; printf '\\033]7501;state=working\\007'; echo ready; read -r line; printf '<%s>' \"$line\"",
+    );
+    assert_eq!(client.event(events)["type"], "created");
+    assert_eq!(client.event(events)["status"], "working");
+    let channel = client.attach(&id);
+    let _output = client.output(channel, b"ready");
+    let _reported = client.call("status.report", json!({"id": id, "body": "state=done"}));
+    let first = client.call("daemon.info", json!({}));
+    assert_eq!(first["pid"], daemon.child.as_ref().unwrap().id());
+    daemon.sigterm();
+    daemon.wait();
+    assert!(!daemon.paths.core_sock.exists());
+    daemon.start("replacement");
+    let mut client = daemon.client();
+    let info = client.call("daemon.info", json!({}));
+    assert_eq!(
+        info["generation"].as_u64().unwrap(),
+        first["generation"].as_u64().unwrap() + 1
+    );
+    assert_eq!(info["holders"][0]["pid"], first["holders"][0]["pid"]);
+    assert_eq!(info["holders"][0]["build_id"], "rpc-test");
+    assert_eq!(info["holders"][0]["terms"], 1);
+    assert_eq!(
+        client.call("status", json!({"id": id})),
+        json!({"terms": [[id, "done", 2]]})
+    );
+    let channel = client.attach(&id);
+    client.send(channel, Kind::Data, b"adopted\n".to_vec());
+    let _output = client.output(channel, b"<adopted>");
+}
+
+#[test]
+fn sigterm_interrupts_lock_wait_without_unlinking_socket() {
+    let mut daemon = Daemon::stopped();
+    fs::create_dir_all(&daemon.paths.root).unwrap();
+    let lock = CoreLock::acquire(&daemon.paths.core_lock, Some(Duration::ZERO)).unwrap();
+    drop(std::os::unix::net::UnixListener::bind(&daemon.paths.core_sock).unwrap());
+    daemon.start("waiting");
+    let deadline = Instant::now() + TIMEOUT;
+    while !daemon.paths.holders_dir.exists() {
+        assert!(Instant::now() < deadline);
+        thread::sleep(Duration::from_millis(10));
+    }
+    daemon.sigterm();
+    daemon.wait();
+    assert!(daemon.paths.core_sock.exists());
+    drop(lock);
+    daemon.start("replacement");
+    let _client = daemon.client();
+    daemon.signal("-INT");
+    daemon.wait();
+    assert!(!daemon.paths.core_sock.exists());
+}
+
+#[test]
+fn daemon_stop_rpc() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.connect();
+    let hello = client.hello(PROTOCOL).unwrap();
+    assert_eq!(hello["build_id"], "rpc-test");
+    for method in [
+        "run",
+        "ls",
+        "send",
+        "kill",
+        "rm",
+        "attach",
+        "status",
+        "ack",
+        "status.report",
+        "events.subscribe",
+        "daemon.info",
+        "daemon.stop",
+    ] {
+        assert!(
+            hello["methods"]
+                .as_array()
+                .unwrap()
+                .contains(&json!(method))
+        );
+    }
+    assert_eq!(
+        fs::metadata(&daemon.paths.core_sock)
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777,
+        0o600
+    );
+    assert_eq!(client.call("daemon.stop", json!({})), json!({}));
+    daemon.wait();
+    assert!(!daemon.paths.core_sock.exists());
+}

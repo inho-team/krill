@@ -2,9 +2,31 @@ use std::fs::File;
 use std::io::{self, Read, Write};
 use std::net::Shutdown;
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 pub(crate) struct Stream;
+
+pub(crate) const TERMINATE_SIGNAL: i32 = 15;
+
+pub(crate) struct Listener;
+
+impl Listener {
+    pub(crate) fn bind(_path: &Path) -> io::Result<Self> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+
+    pub(crate) fn accept(&self) -> io::Result<Stream> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+}
+
+pub(crate) struct SignalHandlers;
+
+pub(crate) fn install_shutdown(_stop: &Arc<AtomicBool>) -> io::Result<SignalHandlers> {
+    Err(io::ErrorKind::Unsupported.into())
+}
 
 impl Stream {
     pub(crate) fn connect(_path: &Path) -> io::Result<Self> {

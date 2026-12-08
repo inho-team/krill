@@ -109,6 +109,8 @@ pub(super) struct Record {
     pub(super) holder_socket: Option<PathBuf>,
     pub(super) exited: Option<SavedExit>,
     pub(super) report: Option<Vec<u8>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) rpc_status: Option<RpcStatus>,
     #[serde(default)]
     pub(super) status_seq: u64,
     #[serde(default)]
@@ -130,6 +132,7 @@ impl Record {
             holder_socket: None,
             exited: None,
             report: None,
+            rpc_status: None,
             status_seq: 0,
             seen_seq: 0,
         }
@@ -173,6 +176,12 @@ impl Record {
     }
 }
 
+#[derive(Clone, Deserialize, Serialize)]
+pub(super) struct RpcStatus {
+    // Retained by the holder until its next report. An unchanged replay is older than the RPC.
+    pub(super) holder_report: Option<Vec<u8>>,
+}
+
 #[derive(Clone, Copy, Deserialize, Serialize)]
 pub(super) struct SavedExit {
     code: Option<i32>,
@@ -212,11 +221,11 @@ impl Output {
         }
     }
 
-    pub(super) fn subscribe(&mut self, live: bool) -> OutputSub {
+    pub(super) fn subscribe(&mut self, live: bool, track_replay: bool) -> OutputSub {
         let mut tail = self.tail.since(0);
         tail.lost |= self.base != 0;
         tail.start += self.base;
-        let (sender, subscription) = OutputSub::new(tail);
+        let (sender, subscription) = OutputSub::new(tail, track_replay);
         if live {
             self.subscribers.retain(OutputSender::is_connected);
             self.subscribers.push(sender);
@@ -251,6 +260,9 @@ impl Output {
         }
         if offset > end {
             // Existing subscribers cannot cross a hole. A new snapshot starts at the holder offset.
+            for sub in &self.subscribers {
+                sub.mark_lagged();
+            }
             *self = Self::new(offset);
         }
         let skip = usize::try_from(end.saturating_sub(offset)).unwrap_or(usize::MAX);
@@ -275,14 +287,14 @@ mod tests {
         let mut output = Output::new(u64::MAX);
         output.tail.append(b"old");
         output.append(TermId(1), 12, b"next", false);
-        let replay = output.subscribe(false).tail;
+        let replay = output.subscribe(false, false).tail;
         assert_eq!(
             (replay.start, replay.bytes.as_slice()),
             (12, b"next".as_slice())
         );
 
         output.append(TermId(1), u64::MAX, b"unrepresentable", false);
-        let replay = output.subscribe(false).tail;
+        let replay = output.subscribe(false, false).tail;
         assert_eq!((replay.start, replay.bytes.len()), (u64::MAX, 0));
     }
 }

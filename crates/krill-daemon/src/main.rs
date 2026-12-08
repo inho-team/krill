@@ -1,7 +1,8 @@
-//! Executable entry point for the terminal holder.
+//! Executable entry points for the daemon and terminal holder.
 
 use std::env;
 use std::error::Error;
+use std::ffi::OsString;
 use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -11,21 +12,36 @@ use krill_core::holder::{self, HolderConfig};
 use krill_core::platform::Listener;
 
 fn main() -> ExitCode {
-    if let Err(error) = hold() {
+    if let Err(error) = run() {
         drop(writeln!(io::stderr().lock(), "krill-daemon: {error}"));
         return ExitCode::FAILURE;
     }
     ExitCode::SUCCESS
 }
 
-fn hold() -> Result<(), Box<dyn Error>> {
+fn run() -> Result<(), Box<dyn Error>> {
     let mut args = env::args_os().skip(1);
-    let socket = match (args.next(), args.next(), args.next(), args.next()) {
-        (Some(command), Some(flag), Some(path), None)
-            if command == "hold" && flag == "--socket" =>
-        {
-            PathBuf::from(path)
+    match args.next().as_deref().and_then(|arg| arg.to_str()) {
+        Some("serve") => serve(args),
+        Some("hold") => hold(args),
+        _ => Err("usage: krill-daemon serve | hold --socket <path>".into()),
+    }
+}
+
+fn serve(mut args: impl Iterator<Item = OsString>) -> Result<(), Box<dyn Error>> {
+    let build_id = match (args.next(), args.next(), args.next()) {
+        (None, None, None) => None,
+        (Some(flag), Some(id), None) if flag == "--build-id" => {
+            Some(id.into_string().map_err(|_| "build ID must be UTF-8")?)
         }
+        _ => return Err("usage: krill-daemon serve".into()),
+    };
+    krill_daemon::server::serve(build_id)
+}
+
+fn hold(mut args: impl Iterator<Item = OsString>) -> Result<(), Box<dyn Error>> {
+    let socket = match (args.next(), args.next(), args.next()) {
+        (Some(flag), Some(path), None) if flag == "--socket" => PathBuf::from(path),
         _ => return Err("usage: krill-daemon hold --socket <path>".into()),
     };
     let listener = Listener::bind(&socket)?;

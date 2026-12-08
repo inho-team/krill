@@ -4,6 +4,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use krill_core::platform::ExitInfo;
+use krill_core::status::ReportedState;
 use krill_core::status::book::Book;
 use krill_core::status::osc::parse_body;
 use krill_protocol::holder::{HolderWelcome, Msg};
@@ -12,7 +13,7 @@ use krill_protocol::paths::SessionPaths;
 use super::connection::{Link, Replay};
 use super::persistence::{SaveQueue, Saved};
 use super::subscriptions::EventSender;
-use super::terminals::{Output, Record};
+use super::terminals::{Output, Record, RpcStatus};
 use super::{
     EventSub, HolderInfo, RuntimeError, RuntimeEvent, TermId, TermInfo, TermState, diagnostic,
 };
@@ -21,6 +22,13 @@ pub(super) const UNKNOWN_EXIT: ExitInfo = ExitInfo {
     code: None,
     signal: None,
 };
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum ReportSource {
+    Holder,
+    Replay,
+    Rpc,
+}
 
 pub(super) struct State {
     pub(super) saved: Saved,
@@ -93,18 +101,27 @@ impl State {
         self.saved
             .terminals
             .iter()
-            .map(|(&id, record)| {
-                let status = self.book.get(id.0);
-                let mut info = record.info(id, status.and_then(|status| status.display));
-                if record.exited.is_none()
-                    && let Some(path) = &record.holder_socket
-                    && !self.links.contains_key(path)
-                {
-                    info.state = TermState::Unreachable;
-                }
-                info
-            })
+            .map(|(&id, record)| self.term_info(id, record))
             .collect()
+    }
+
+    pub(super) fn terminal(&self, id: TermId) -> Option<TermInfo> {
+        self.saved
+            .terminals
+            .get(&id)
+            .map(|record| self.term_info(id, record))
+    }
+
+    fn term_info(&self, id: TermId, record: &Record) -> TermInfo {
+        let status = self.book.get(id.0);
+        let mut info = record.info(id, status.and_then(|status| status.display));
+        if record.exited.is_none()
+            && let Some(path) = &record.holder_socket
+            && !self.links.contains_key(path)
+        {
+            info.state = TermState::Unreachable;
+        }
+        info
     }
 
     pub(super) fn holders(&self) -> Vec<HolderInfo> {
@@ -185,16 +202,29 @@ impl State {
         true
     }
 
-    fn report(&mut self, id: TermId, raw: Vec<u8>, replay: bool) -> bool {
+    pub(super) fn report(&mut self, id: TermId, raw: Vec<u8>, source: ReportSource) -> bool {
         let Some(record) = self.saved.terminals.get_mut(&id) else {
             return false;
         };
-        if record.exited.is_some() || (replay && record.report.as_deref() == Some(raw.as_slice())) {
+        let duplicate = source == ReportSource::Replay
+            && record.rpc_status.is_none()
+            && record.report.as_deref() == Some(raw.as_slice());
+        if record.exited.is_some() || duplicate {
             return false;
         }
         let Some(report) = parse_body(&raw).filter(|report| report.id.is_none()) else {
             return false;
         };
+        match source {
+            ReportSource::Rpc if record.rpc_status.is_none() => {
+                let holder_report = record.report.take().filter(|body| {
+                    parse_body(body).is_some_and(|report| report.state != ReportedState::Clear)
+                });
+                record.rpc_status = Some(RpcStatus { holder_report });
+            }
+            ReportSource::Rpc => {}
+            ReportSource::Holder | ReportSource::Replay => record.rpc_status = None,
+        }
         record.report = Some(raw);
         record.status_seq = record.status_seq.saturating_add(1);
         if let Some(mut event) = self.book.report(id.0, report) {
@@ -207,8 +237,18 @@ impl State {
     fn replay_status(&mut self, welcome: &HolderWelcome, mut reports: BTreeMap<TermId, Vec<u8>>) {
         for term in &welcome.terms {
             let id = TermId(term.term);
-            if let Some(raw) = reports.remove(&id) {
-                let _changed = self.report(id, raw, true);
+            let replayed = reports.remove(&id);
+            if self
+                .saved
+                .terminals
+                .get(&id)
+                .and_then(|term| term.rpc_status.as_ref())
+                .is_some_and(|rpc| rpc.holder_report == replayed)
+            {
+                continue;
+            }
+            if let Some(raw) = replayed {
+                let _changed = self.report(id, raw, ReportSource::Replay);
             } else if !term.exited
                 && self
                     .book
@@ -216,7 +256,7 @@ impl State {
                     .is_some_and(|status| status.display.is_some())
             {
                 // An absent replay report can mean the root status was cleared while offline.
-                let _changed = self.report(id, b"state=clear".to_vec(), true);
+                let _changed = self.report(id, b"state=clear".to_vec(), ReportSource::Replay);
             }
         }
     }
@@ -450,7 +490,7 @@ impl Shared {
                 }
             }
             Msg::Status { term, report } if state.owns(link, TermId(term)) => {
-                if state.report(TermId(term), report, false) {
+                if state.report(TermId(term), report, ReportSource::Holder) {
                     self.saver.dirty();
                 }
             }
