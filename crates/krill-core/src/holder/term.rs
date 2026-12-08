@@ -136,16 +136,15 @@ impl Process {
             cols: req.cols,
             rows: req.rows,
         };
-        let (pty, child) = Pty::spawn(&spec)?;
-        let process = Arc::new(Self { child });
-        match pty.enable_nonblocking().and_then(|()| pty.reader()) {
-            Ok(reader) => Ok((process, pty, reader)),
-            Err(error) => {
-                drop(pty);
-                process.stop();
-                Err(error)
+        let (child, error) = {
+            let (pty, child) = Pty::spawn(&spec)?;
+            match pty.enable_nonblocking().and_then(|()| pty.reader()) {
+                Ok(reader) => return Ok((Arc::new(Self { child }), pty, reader)),
+                Err(error) => (child, error),
             }
-        }
+        };
+        Self { child }.stop();
+        Err(error)
     }
 
     fn wait(&self) -> ExitInfo {
@@ -418,36 +417,37 @@ impl Holder {
         }
     }
 
-    fn read_from_pty(&self, id: u32, process: &Arc<Process>, mut reader: PtyReader) {
+    fn read_from_pty(&self, id: u32, process: &Arc<Process>, reader: PtyReader) {
         let mut scanner = Scanner::new();
         let mut queries = Queries::default();
         let mut buf = [0; READ_BYTES];
         let mut exit_seen = None;
-        while self.lock().terminal(id, process).is_some() {
-            match read_available(&mut reader, &mut buf) {
-                Ok(Some(0)) => {
-                    drop(reader);
-                    return self.record_exit(id, process, process.wait());
-                }
-                Ok(Some(count)) => {
-                    let bytes = buf.get(..count).unwrap_or_default();
-                    let reports = scanner.feed_raw(bytes);
-                    self.publish(id, process, bytes, reports, queries.feed(bytes));
-                }
-                Ok(None) => match exit_seen {
-                    Some(exit) => return self.record_exit(id, process, exit),
-                    // Output can arrive between a quiet poll and the child wait. Poll again
-                    // after observing exit before publishing its final status.
-                    None => exit_seen = process.child.try_wait().ok().flatten(),
-                },
-                Err(error) if retry_pty_io(&error) => {}
-                Err(_) => {
-                    drop(reader);
-                    process.stop();
-                    return self.record_exit(id, process, process.wait());
+        let read_failed = 'read: {
+            let mut reader = reader;
+            while self.lock().terminal(id, process).is_some() {
+                match read_available(&mut reader, &mut buf) {
+                    Ok(Some(0)) => break 'read false,
+                    Ok(Some(count)) => {
+                        let bytes = buf.get(..count).unwrap_or_default();
+                        let reports = scanner.feed_raw(bytes);
+                        self.publish(id, process, bytes, reports, queries.feed(bytes));
+                    }
+                    Ok(None) => match exit_seen {
+                        Some(exit) => return self.record_exit(id, process, exit),
+                        // Output can arrive between a quiet poll and the child wait. Poll again
+                        // after observing exit before publishing its final status.
+                        None => exit_seen = process.child.try_wait().ok().flatten(),
+                    },
+                    Err(error) if retry_pty_io(&error) => {}
+                    Err(_) => break 'read true,
                 }
             }
+            return;
+        };
+        if read_failed {
+            process.stop();
         }
+        self.record_exit(id, process, process.wait());
     }
 
     fn publish(
