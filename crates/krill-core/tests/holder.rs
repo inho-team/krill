@@ -15,6 +15,8 @@ use krill_core::holder::{HolderConfig, HolderError, HolderExit, run};
 use krill_core::platform::Listener;
 use krill_core::tail::TAIL_BYTES;
 use krill_protocol::holder::{CoreHello, HolderWelcome, Msg, Reader, SpawnReq, VERSION, encode};
+use rustix::event::{PollFd, PollFlags, Timespec, poll};
+use rustix::io::Errno;
 
 const TIMEOUT: Duration = Duration::from_secs(5);
 const GRACE: Duration = Duration::from_millis(200);
@@ -137,7 +139,15 @@ impl Core {
             if remaining.is_zero() {
                 return Err(io::ErrorKind::TimedOut.into());
             }
-            self.stream.set_read_timeout(Some(remaining))?;
+            // Darwin can reject timeout changes after the peer closes, even with data pending.
+            let timeout = Timespec::try_from(remaining).map_err(io::Error::other)?;
+            let mut fds = [PollFd::new(&self.stream, PollFlags::IN)];
+            match poll(&mut fds, Some(&timeout)) {
+                Ok(0) => return Err(io::ErrorKind::TimedOut.into()),
+                Ok(_) => {}
+                Err(Errno::INTR) => continue,
+                Err(error) => return Err(error.into()),
+            }
             let count = self.stream.read(&mut buf)?;
             if count == 0 {
                 return Ok(None);
@@ -225,6 +235,17 @@ fn hello(generation: u64) -> Msg {
         build_id: "core-test".into(),
         generation,
     })
+}
+
+#[test]
+fn receive_drains_frames_after_peer_closes() {
+    let (core, mut holder) = UnixStream::pair().unwrap();
+    let mut core = Core::new(core);
+    holder.write_all(&encode(&Msg::Goodbye).unwrap()).unwrap();
+    drop(holder);
+
+    assert_eq!(core.next(), Msg::Goodbye);
+    assert!(core.receive(Instant::now() + TIMEOUT).unwrap().is_none());
 }
 
 #[test]
@@ -601,7 +622,7 @@ fn older_generation_hello_is_refused() {
     let mut stale = Core::new(UnixStream::connect(&fixture.socket).unwrap());
     stale.send(&hello(0));
     assert_eq!(stale.next(), Msg::Goodbye);
-    assert_eq!(stale.stream.read(&mut [0; 1]).unwrap(), 0);
+    assert!(stale.receive(Instant::now() + TIMEOUT).unwrap().is_none());
     core.send(&Msg::Spawn(SpawnReq {
         term: 1,
         argv: Vec::new(),
@@ -628,7 +649,7 @@ fn lower_generation_refused_after_core_disconnect() {
     let mut stale = Core::new(UnixStream::connect(&fixture.socket).unwrap());
     stale.send(&hello(4));
     assert_eq!(stale.next(), Msg::Goodbye);
-    assert_eq!(stale.stream.read(&mut [0; 1]).unwrap(), 0);
+    assert!(stale.receive(Instant::now() + TIMEOUT).unwrap().is_none());
 
     let (mut same, welcome) = Core::connect(&fixture.socket, 5);
     assert_eq!(welcome.terms[0].pid, pid);
