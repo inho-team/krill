@@ -19,10 +19,11 @@ use krill_protocol::hello::{Hello, PROTOCOL};
 use krill_protocol::holder::{self, CoreHello, HeldTerm, HolderWelcome, Msg};
 use krill_protocol::paths::SessionPaths;
 use krill_protocol::rpc::{Request, Response, RpcError};
-use krill_protocol::wire::{Frame, FrameReader, Kind, WINDOW, encode};
+use krill_protocol::wire::{Frame, FrameReader, Kind, MAX_PENDING, WINDOW, encode};
 use serde_json::{Value, json};
 
-const TIMEOUT: Duration = Duration::from_secs(5);
+// Keep fixture deadlines above the daemon's five-second holder operations.
+const TIMEOUT: Duration = Duration::from_secs(30);
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
 struct Daemon {
@@ -350,10 +351,17 @@ fn channel_limit_recovers_after_detach() {
 }
 
 fn flood(daemon: &Daemon, client: &mut Client) -> u32 {
-    let id = daemon.run(client, "stty -echo; echo ready; read -r line; dd if=/dev/zero bs=8192 count=800 2>/dev/null; : > flood-done; read -r line");
+    const BLOCK: usize = 8192;
+    let blocks = (MAX_PENDING + WINDOW) / BLOCK + 1;
+    let script = format!(
+        "stty -echo; echo ready; read -r line; dd if=/dev/zero bs={BLOCK} count={blocks} 2>/dev/null && : > flood-done; read -r line"
+    );
+    let id = daemon.run(client, &script);
     let channel = client.attach(&id);
     let _ready = client.output(channel, b"ready");
     client.send(channel, Kind::Data, b"go\n".to_vec());
+    let marker = daemon.home.join("flood-done");
+    wait_for(|| marker.exists());
     channel
 }
 
@@ -364,8 +372,6 @@ fn paused_reader_only_lags_its_channel() {
     let events = channel_id(&client.call("events.subscribe", json!({})));
     assert_eq!(client.event(events)["type"], "snapshot");
     let channel = flood(&daemon, &mut client);
-    wait_for(|| daemon.home.join("flood-done").exists());
-    thread::sleep(Duration::from_millis(2300));
     assert_eq!(
         client.call("daemon.info", json!({}))["build_id"],
         "rpc-test"
@@ -388,11 +394,6 @@ fn client_writing_while_not_reading_does_not_deadlock() {
     let mut daemon = Daemon::new();
     let mut client = daemon.client();
     let _channel = flood(&daemon, &mut client);
-    wait_for(|| daemon.home.join("flood-done").exists());
-    client
-        .stream
-        .set_write_timeout(Some(Duration::from_secs(1)))
-        .unwrap();
     let padding = "x".repeat(4096);
     for _ in 0..128 {
         let _id = client.queue_request("daemon.info", json!({"unused": padding}));
@@ -403,6 +404,7 @@ fn client_writing_while_not_reading_does_not_deadlock() {
     }
 }
 
+#[track_caller]
 fn wait_for(mut condition: impl FnMut() -> bool) {
     let deadline = Instant::now() + TIMEOUT;
     while !condition() {
