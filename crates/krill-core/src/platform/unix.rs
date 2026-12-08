@@ -152,6 +152,17 @@ pub(crate) fn start_detached(exe: &Path) -> Result<process::Child, PlatformError
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
+    spawn_detached(cmd)
+}
+
+/// Starts a command in a new Unix session without a controlling terminal.
+///
+/// Configure its arguments, environment, and standard streams before calling.
+///
+/// # Errors
+///
+/// Returns an error if child creation, session setup, or descriptor coordination fails.
+pub fn spawn_detached(mut cmd: Command) -> Result<process::Child, PlatformError> {
     // SAFETY: This hook only calls setsid and propagates an OS error without allocation.
     let _command = unsafe { cmd.pre_exec(|| setsid().map(drop).map_err(io::Error::from)) };
     let _spawn = PTY_SPAWN

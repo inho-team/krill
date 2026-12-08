@@ -1,20 +1,25 @@
 // Ported from herdr-core v0.1.23 (d214843) crates/herdr-core/src/client.rs, Apache-2.0.
 
 use std::ffi::OsStr;
-use std::fs::{self, OpenOptions};
+use std::fs::OpenOptions;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use crate::platform::{Stream, holder_command};
+use krill_core::platform::spawn_detached;
 
-use super::connection::{self, WAIT, Worker};
+use crate::platform::Stream;
+
+use super::connection::{self, Link, WAIT, Worker};
 use super::{RuntimeError, Shared};
 
-pub(super) fn launch(shared: &Arc<Shared>, executable: &Path) -> Result<Worker, RuntimeError> {
+pub(super) fn launch(
+    shared: &Arc<Shared>,
+    executable: &Path,
+) -> Result<(Worker, Arc<Link>), RuntimeError> {
     let path = holder_path(shared);
     let (reap, child) = mpsc::channel::<Child>();
     let _reaper = thread::Builder::new()
@@ -37,21 +42,24 @@ pub(super) fn launch(shared: &Arc<Shared>, executable: &Path) -> Result<Worker, 
                 next_id_before_adoption,
             )
         })
-        .and_then(|worker| worker.ok_or(RuntimeError::Disconnected));
+        .and_then(|connected| {
+            let link = Arc::clone(&connected.link);
+            Ok((Worker::start(connected, shared)?, link))
+        });
     match ready {
-        Ok(worker) => {
+        Ok((worker, link)) => {
             if let Err(mpsc::SendError(mut child)) = reap.send(child) {
                 drop(child.kill());
                 drop(child.wait());
-                worker.stop(false);
+                link.close();
+                worker.join();
                 return Err(io::Error::other("holder reaper stopped").into());
             }
-            Ok(worker)
+            Ok((worker, link))
         }
         Err(error) => {
             drop(child.kill());
             drop(child.wait());
-            drop(fs::remove_file(path));
             Err(error)
         }
     }
@@ -68,7 +76,8 @@ fn spawn_child(shared: &Shared, executable: &Path, socket: &Path) -> io::Result<
         .create(true)
         .append(true)
         .open(root.join("holder.log"))?;
-    holder_command(executable)
+    let mut command = Command::new(executable);
+    let _configured = command
         .args([
             OsStr::new("hold"),
             OsStr::new("--socket"),
@@ -79,8 +88,8 @@ fn spawn_child(shared: &Shared, executable: &Path, socket: &Path) -> io::Result<
         .env("KRILL_HOLDER_BUILD_ID", &shared.build)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::from(log))
-        .spawn()
+        .stderr(Stdio::from(log));
+    spawn_detached(command).map_err(io::Error::other)
 }
 
 fn holder_path(shared: &Shared) -> PathBuf {

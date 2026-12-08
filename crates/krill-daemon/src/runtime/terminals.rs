@@ -51,6 +51,8 @@ pub enum TermState {
     Starting,
     /// The holder started the program.
     Running,
+    /// The holder is temporarily disconnected or could not be adopted.
+    Unreachable,
     /// The program terminated or its holder was lost.
     Exited(ExitInfo),
 }
@@ -93,7 +95,7 @@ pub struct HolderInfo {
     pub terms: u32,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 pub(super) struct Record {
     pub(super) label: Option<String>,
     pub(super) argv: Vec<String>,
@@ -223,14 +225,24 @@ impl Output {
     }
 
     pub(super) fn append(&mut self, id: TermId, offset: u64, bytes: &[u8], replay: bool) {
-        if offset.checked_add(bytes.len() as u64).is_none() {
+        let end = if let Some(end) = self.base.checked_add(self.tail.end_offset()) {
+            end
+        } else {
             super::diagnostic(format_args!(
-                "terminal {} output offset overflow at {offset}",
+                "terminal {} retained output offset overflow",
                 id.0
             ));
+            *self = Self::new(offset);
+            offset
+        };
+        if offset.checked_add(bytes.len() as u64).is_none() {
+            super::diagnostic(format_args!(
+                "terminal {} incoming output offset overflow at {offset}",
+                id.0
+            ));
+            *self = Self::new(offset);
             return;
         }
-        let end = self.base + self.tail.end_offset();
         if offset != end && !replay {
             super::diagnostic(format_args!(
                 "terminal {} output at {offset}, expected {end}",
@@ -251,5 +263,26 @@ impl Output {
 
     pub(super) fn finish(&mut self) {
         self.subscribers.clear();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Output, TermId};
+
+    #[test]
+    fn overflowing_output_offsets_realign_the_tail() {
+        let mut output = Output::new(u64::MAX);
+        output.tail.append(b"old");
+        output.append(TermId(1), 12, b"next", false);
+        let replay = output.subscribe(false).tail;
+        assert_eq!(
+            (replay.start, replay.bytes.as_slice()),
+            (12, b"next".as_slice())
+        );
+
+        output.append(TermId(1), u64::MAX, b"unrepresentable", false);
+        let replay = output.subscribe(false).tail;
+        assert_eq!((replay.start, replay.bytes.len()), (u64::MAX, 0));
     }
 }

@@ -2,7 +2,6 @@ use std::fs::File;
 use std::io::{self, Read, Write};
 use std::net::Shutdown;
 use std::path::Path;
-use std::process::Command;
 use std::time::Duration;
 
 pub(crate) struct Stream;
@@ -53,11 +52,6 @@ pub(crate) fn private_file(_path: &Path) -> io::Result<File> {
     Err(io::ErrorKind::Unsupported.into())
 }
 
-pub(crate) fn endpoint_is_socket(_path: &Path) -> io::Result<bool> {
+pub(crate) fn endpoint_identity(_path: &Path) -> io::Result<(u64, u64, bool)> {
     Err(io::ErrorKind::Unsupported.into())
-}
-
-pub(crate) fn holder_command(executable: &Path) -> Command {
-    // Acquiring the runtime lock fails on this platform before launch.
-    Command::new(executable)
 }

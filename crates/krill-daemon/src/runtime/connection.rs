@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 use krill_core::platform::ExitInfo;
 use krill_protocol::holder::{CoreHello, HolderWelcome, Msg, Reader, VERSION, encode};
 
-use crate::platform::{Stream, endpoint_is_socket};
+use crate::platform::{Stream, endpoint_identity};
 
 use super::{RuntimeError, Shared, TermId, diagnostic};
 
@@ -53,27 +53,37 @@ impl Link {
         Ok(())
     }
 
-    fn close(&self) {
+    pub(super) fn close(&self) {
         drop(self.closer.shutdown(Shutdown::Both));
     }
 }
 
-pub(super) struct Worker {
-    pub(super) link: Arc<Link>,
-    thread: JoinHandle<()>,
-}
+pub(super) struct Worker(JoinHandle<()>);
 
 impl Worker {
-    pub(super) fn finished(&self) -> bool {
-        self.thread.is_finished()
+    pub(super) fn start(connected: Connected, shared: &Arc<Shared>) -> io::Result<Self> {
+        let link = Arc::clone(&connected.link);
+        let owner = Arc::clone(shared);
+        match thread::Builder::new()
+            .name("core-holder-reader".into())
+            .spawn(move || {
+                connected.serve(&owner);
+            }) {
+            Ok(thread) => Ok(Self(thread)),
+            Err(error) => {
+                link.close();
+                let _retry = shared.disconnected(&link);
+                Err(error)
+            }
+        }
     }
 
-    pub(super) fn stop(self, goodbye: bool) {
-        if goodbye {
-            drop(self.link.send(&Msg::Goodbye));
-        }
-        self.link.close();
-        drop(self.thread.join());
+    pub(super) fn finished(&self) -> bool {
+        self.0.is_finished()
+    }
+
+    pub(super) fn join(self) {
+        drop(self.0.join());
     }
 }
 
@@ -109,7 +119,7 @@ impl SocketReader {
         }
     }
 
-    fn read_live(mut self, shared: &Shared, link: &Link) {
+    fn read_live(&mut self, shared: &Shared, link: &Link) {
         loop {
             match self.recv(None) {
                 Ok(Some(Msg::Goodbye) | None) => break,
@@ -120,8 +130,6 @@ impl SocketReader {
                 }
             }
         }
-        link.close();
-        shared.disconnected(link);
     }
 }
 
@@ -191,69 +199,158 @@ impl Replay {
     }
 }
 
-pub(super) fn connect(path: &Path) -> Result<Option<Stream>, RuntimeError> {
-    match endpoint_is_socket(path) {
-        Ok(true) => {}
-        Ok(false) => return remove_stale(path),
+fn scan_socket(path: &Path) -> io::Result<Option<Stream>> {
+    let identity = match endpoint_identity(path) {
+        Ok(identity) => identity,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(error.into()),
+        Err(error) => return Err(error),
+    };
+    if identity.2 {
+        // A leftover ordinary file cannot be a listener, even on systems
+        // that return ENOTSOCK instead of connection refusal for this path.
+        return remove_stale(path, identity);
+    }
+    let start = Instant::now();
+    for _ in 0..2 {
+        match Stream::connect(path) {
+            Ok(stream) => return Ok(Some(stream)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(error) if error.kind() == io::ErrorKind::ConnectionRefused => {}
+            Err(error) => return Err(error),
+        }
+        thread::sleep(Duration::from_millis(100));
     }
     match Stream::connect(path) {
         Ok(stream) => Ok(Some(stream)),
-        Err(error) if error.kind() == io::ErrorKind::ConnectionRefused => remove_stale(path),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error.into()),
+        Err(error)
+            if error.kind() == io::ErrorKind::ConnectionRefused
+                && start.elapsed() <= Duration::from_secs(1) =>
+        {
+            remove_stale(path, identity)
+        }
+        Err(error) => Err(error),
     }
 }
 
-fn remove_stale(path: &Path) -> Result<Option<Stream>, RuntimeError> {
-    match fs::remove_file(path) {
-        Ok(()) => Ok(None),
+fn remove_stale(path: &Path, identity: (u64, u64, bool)) -> io::Result<Option<Stream>> {
+    match endpoint_identity(path) {
+        Ok(current) if current == identity => match fs::remove_file(path) {
+            Ok(()) => Ok(None),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error),
+        },
+        Ok(_) => Err(io::ErrorKind::ConnectionRefused.into()),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error.into()),
+        Err(error) => Err(error),
     }
 }
 
-pub(super) fn reattach(
+pub(super) fn scan(
     path: &Path,
     shared: &Arc<Shared>,
     next_id_before_adoption: u32,
 ) -> Result<Option<Worker>, RuntimeError> {
-    let deadline = Instant::now() + WAIT;
-    loop {
-        let Some(stream) = connect(path)? else {
-            return Ok(None);
-        };
-        if let Some(worker) = adopt(
-            path.to_owned(),
-            stream,
-            shared,
-            deadline,
-            next_id_before_adoption,
-        )? {
-            return Ok(Some(worker));
-        }
-        // A holder normally unlinks the socket immediately before sending Goodbye.
-        if Instant::now() >= deadline {
-            return Err(RuntimeError::Disconnected);
-        }
-        thread::sleep(Duration::from_millis(10));
+    let Some(stream) = scan_socket(path)? else {
+        return Ok(None);
+    };
+    match adopt(
+        path.to_owned(),
+        stream,
+        shared,
+        Instant::now() + WAIT,
+        next_id_before_adoption,
+    ) {
+        Ok(connected) => Ok(Some(Worker::start(connected, shared)?)),
+        Err(RuntimeError::Disconnected) if !path.exists() => Ok(None),
+        Err(error) => Err(error),
     }
+}
+
+pub(super) struct Connected {
+    pub(super) link: Arc<Link>,
+    input: SocketReader,
+}
+
+impl Connected {
+    fn serve(mut self, shared: &Shared) {
+        loop {
+            self.input.read_live(shared, &self.link);
+            self.link.close();
+            if !shared.disconnected(&self.link) {
+                return;
+            }
+            let path = self.link.path.clone();
+            drop(self);
+            let Some(connected) = recover(&path, shared) else {
+                shared.lost(&path);
+                return;
+            };
+            self = connected;
+        }
+    }
+}
+
+fn recover(path: &Path, shared: &Shared) -> Option<Connected> {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut delay = Duration::from_millis(200);
+    loop {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() || !shared.wait_for_reconnect(path, delay.min(remaining)) {
+            return None;
+        }
+        delay = (delay * 2).min(Duration::from_secs(2));
+        if Instant::now() >= deadline {
+            return None;
+        }
+        match recover_once(path, shared, deadline) {
+            Ok(connected) => return Some(connected),
+            Err(RuntimeError::Io(error))
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
+                ) => {}
+            Err(error) => diagnostic(format_args!(
+                "cannot reconnect holder {}: {error}",
+                path.display()
+            )),
+        }
+    }
+}
+
+fn recover_once(
+    path: &Path,
+    shared: &Shared,
+    deadline: Instant,
+) -> Result<Connected, RuntimeError> {
+    let stream = Stream::connect(path)?;
+    let next_id = shared.lock().saved.next_id;
+    adopt(
+        path.to_owned(),
+        stream,
+        shared,
+        deadline.min(Instant::now() + WAIT),
+        next_id,
+    )
 }
 
 pub(super) fn adopt(
     path: PathBuf,
     mut stream: Stream,
-    shared: &Arc<Shared>,
+    shared: &Shared,
     deadline: Instant,
     next_id_before_adoption: u32,
-) -> Result<Option<Worker>, RuntimeError> {
+) -> Result<Connected, RuntimeError> {
     let hello = Msg::Hello(CoreHello {
         version: VERSION,
         build_id: shared.build.clone(),
         generation: shared.lock().saved.generation,
     });
-    stream.set_write_timeout(Some(WAIT))?;
+    let remaining = deadline.saturating_duration_since(Instant::now());
+    if remaining.is_zero() {
+        return Err(io::Error::from(io::ErrorKind::TimedOut).into());
+    }
+    stream.set_write_timeout(Some(remaining))?;
     stream.write_all(&encode(&hello)?)?;
     let mut input = SocketReader {
         stream,
@@ -261,7 +358,7 @@ pub(super) fn adopt(
     };
     let welcome = match input.recv(Some(deadline))? {
         Some(Msg::Welcome(welcome)) if welcome.version == VERSION => welcome,
-        Some(Msg::Goodbye) | None => return Ok(None),
+        Some(Msg::Goodbye) | None => return Err(RuntimeError::Disconnected),
         _ => return Err(RuntimeError::Protocol("invalid holder welcome")),
     };
     let replay = Replay::read(welcome, &mut input, deadline)?;
@@ -281,19 +378,5 @@ pub(super) fn adopt(
     for id in exited {
         drop(link.send(&Msg::Release { term: id.0 }));
     }
-    let reader_shared = Arc::clone(shared);
-    let reader_link = Arc::clone(&link);
-    let thread = thread::Builder::new()
-        .name("core-holder-reader".into())
-        .spawn(move || {
-            input.read_live(&reader_shared, &reader_link);
-        });
-    match thread {
-        Ok(thread) => Ok(Some(Worker { link, thread })),
-        Err(error) => {
-            link.close();
-            shared.disconnected(&link);
-            Err(error.into())
-        }
-    }
+    Ok(Connected { link, input })
 }
