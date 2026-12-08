@@ -16,6 +16,7 @@ use terminal::Action;
 
 use crate::{agents::Agent, output};
 
+mod agent;
 mod agents;
 mod attach;
 mod browser;
@@ -39,6 +40,11 @@ pub(crate) struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    #[command(about = "에이전트를 실행하고 설치 상태를 확인합니다.")]
+    Agent {
+        #[command(subcommand)]
+        action: agent::Action,
+    },
     #[command(about = "macOS 앱의 창을 조회하고 제어합니다.")]
     Computer {
         #[command(subcommand)]
@@ -105,6 +111,7 @@ enum Command {
 pub(crate) fn execute(cli: Cli) -> Result<(), Error> {
     let Cli { command, json } = cli;
     match command {
+        Command::Agent { action } => agent::execute(action, json),
         Command::Computer { action } => computer::execute(action, json),
         Command::Browser(args) => browser::execute(args, json),
         Command::Hook(args) => {

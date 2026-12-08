@@ -106,3 +106,54 @@ impl Drop for Database {
         }
     }
 }
+
+#[test]
+fn receipt_replays_same_result() {
+    use krill_core::receipts::{Reservation, complete, payload_hash, reserve};
+
+    let file = Database::new();
+    let payload = serde_json::json!({"z": {"b": 2, "a": 1}, "a": [2, 1]});
+    let hash = payload_hash("run", &payload);
+    let result = serde_json::json!({"id": 42});
+    let mut store = Store::open(&file.path).unwrap();
+    assert_eq!(
+        reserve(&mut store, "cli", "req", &hash).unwrap(),
+        Reservation::New
+    );
+    assert_eq!(
+        reserve(&mut store, "cli", "req", &hash).unwrap(),
+        Reservation::Pending
+    );
+    complete(&mut store, "cli", "req", &result).unwrap();
+    drop(store);
+
+    let mut store = Store::open(&file.path).unwrap();
+    let reordered = serde_json::json!({"a": [2, 1], "z": {"a": 1, "b": 2}});
+    let hash = payload_hash("run", &reordered);
+    assert_eq!(
+        reserve(&mut store, "cli", "req", &hash).unwrap(),
+        Reservation::Replay(result)
+    );
+}
+
+#[test]
+fn receipt_conflict_on_different_payload() {
+    use krill_core::receipts::{Reservation, payload_hash, reserve};
+
+    let file = Database::new();
+    let mut store = Store::open(&file.path).unwrap();
+    let first = payload_hash("run", &serde_json::json!({"cmd": ["sh"]}));
+    let second = payload_hash("run", &serde_json::json!({"cmd": ["cat"]}));
+    assert_eq!(
+        reserve(&mut store, "1", "req", &first).unwrap(),
+        Reservation::New
+    );
+    assert_eq!(
+        reserve(&mut store, "1", "req", &second).unwrap(),
+        Reservation::Conflict
+    );
+    assert_eq!(
+        reserve(&mut store, "2", "req", &second).unwrap(),
+        Reservation::New
+    );
+}

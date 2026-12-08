@@ -60,11 +60,17 @@ pub enum StoreError {
     JournalMode(String),
     /// The on-disk schema version cannot be opened by this build.
     UnsupportedVersion(i64),
+    /// An operation attempted to complete a receipt without a pending reservation.
+    ReceiptNotPending,
+    /// A persisted result could not be decoded.
+    Json(serde_json::Error),
 }
 
 impl fmt::Display for StoreError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::ReceiptNotPending => formatter.write_str("receipt has no pending reservation"),
+            Self::Json(error) => write!(formatter, "invalid stored result: {error}"),
             Self::Sqlite(error) => write!(formatter, "session database: {error}"),
             Self::JournalMode(mode) => {
                 write!(formatter, "session database requires WAL, got {mode}")
@@ -83,6 +89,7 @@ impl std::error::Error for StoreError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Sqlite(error) => Some(error),
+            Self::Json(error) => Some(error),
             _ => None,
         }
     }
@@ -91,5 +98,11 @@ impl std::error::Error for StoreError {
 impl From<rusqlite::Error> for StoreError {
     fn from(error: rusqlite::Error) -> Self {
         Self::Sqlite(error)
+    }
+}
+
+impl From<serde_json::Error> for StoreError {
+    fn from(error: serde_json::Error) -> Self {
+        Self::Json(error)
     }
 }

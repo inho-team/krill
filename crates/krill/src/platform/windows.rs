@@ -7,6 +7,14 @@ pub(crate) fn link_codex_auth(_: &Path, _: &Path) -> io::Result<()> {
     Err(io::ErrorKind::Unsupported.into())
 }
 
+pub(crate) fn is_executable(dir: &Path, program: &str) -> bool {
+    let extensions = std::env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".into());
+    extensions
+        .split(';')
+        .filter(|extension| !extension.is_empty())
+        .any(|extension| dir.join(format!("{program}{extension}")).is_file())
+}
+
 pub(crate) fn exec_agent(command: &mut Command) -> io::Result<ExitStatus> {
     command.status()
 }

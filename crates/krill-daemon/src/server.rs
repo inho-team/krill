@@ -4,8 +4,8 @@
 use std::error::Error;
 use std::io;
 use std::net::Shutdown;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, UNIX_EPOCH};
 use std::{env, fs};
@@ -31,6 +31,8 @@ const MAX_CONNECTIONS: usize = 256;
 struct Server {
     computer: crate::computer::Computer,
     runtime: Runtime,
+    store: crate::store_handle::StoreHandle,
+    receipted_runs: Mutex<()>,
     browser: crate::browser::Browser,
     build_id: String,
     stopping: Arc<AtomicBool>,
@@ -68,6 +70,8 @@ pub fn serve(build_id: Option<String>) -> Result<(), Box<dyn Error>> {
             computer: crate::computer::Computer::new(&paths.root),
             browser: crate::browser::Browser::start(&paths, &runtime),
             runtime,
+            store: crate::store_handle::StoreHandle::new(&paths),
+            receipted_runs: Mutex::new(()),
             build_id,
             stopping,
         });

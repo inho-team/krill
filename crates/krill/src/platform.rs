@@ -6,8 +6,10 @@ mod unix;
 mod windows;
 
 #[cfg(unix)]
-pub(crate) use unix::{Terminal, core_locked, exec_agent, link_codex_auth, process_exists, size};
+pub(crate) use unix::{
+    Terminal, core_locked, exec_agent, is_executable, link_codex_auth, process_exists, size,
+};
 #[cfg(not(unix))]
 pub(crate) use windows::{
-    Terminal, core_locked, exec_agent, link_codex_auth, process_exists, size,
+    Terminal, core_locked, exec_agent, is_executable, link_codex_auth, process_exists, size,
 };

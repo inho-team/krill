@@ -15,6 +15,9 @@ pub const SELECTOR_AMBIGUOUS: &str = "selector_ambiguous";
 /// The request identifier was reused with different input.
 pub const REQUEST_CONFLICT: &str = "request_conflict";
 
+/// The request may have taken effect before its outcome could be stored.
+pub const REQUEST_UNCONFIRMED: &str = "request_unconfirmed";
+
 /// The worker no longer matches the recorded identity.
 pub const WORKER_IDENTITY_CHANGED: &str = "worker_identity_changed";
 

@@ -768,3 +768,53 @@ fn parsed_terminal_call(
     assert_eq!(cli.wait().code(), Some(1));
     request.params
 }
+
+#[test]
+fn agent_launch_reuses_request_id_on_reconnect() {
+    let f = Fixture::new();
+    let listener = listen(&f);
+    let mut cli = piped_cli(
+        &f,
+        &[
+            "agent", "launch", "--agent", "claude", "--prompt", "hello", "--json",
+        ],
+    );
+    let mut first = Peer::accept(&listener);
+    let initial = first.request(api::TERM_RUN_IDEMPOTENT);
+    let params: api::RunParams = serde_json::from_value(initial.params.clone()).unwrap();
+    assert!(uuid::Uuid::parse_str(params.request_id.as_deref().unwrap()).is_ok());
+    assert_eq!(params.argv.last().map(String::as_str), Some("hello"));
+    drop(first);
+
+    let mut second = Peer::accept(&listener);
+    let retry = second.request(api::TERM_RUN_IDEMPOTENT);
+    assert_eq!(retry.params, initial.params);
+    second.success(retry.id, &api::RunResult { id: 42 });
+    assert!(cli.wait().success());
+    let result: api::RunResult = json_result(&read_pipe(cli.0.stdout.take().unwrap()));
+    assert_eq!(result.id, 42);
+}
+
+#[test]
+fn agent_launch_rejects_daemon_without_receipts() {
+    let f = Fixture::new();
+    let listener = listen(&f);
+    let mut cli = piped_cli(&f, &["agent", "launch", "--agent", "claude", "--json"]);
+    let mut peer = Peer::accept(&listener);
+    let request = peer.request(api::TERM_RUN_IDEMPOTENT);
+    peer.reply(&Response {
+        id: request.id,
+        result: Err(RpcError {
+            code: -32601,
+            message: "method_not_found".into(),
+            data: None,
+        }),
+    });
+    assert_eq!(cli.wait().code(), Some(1));
+    let response: serde_json::Value = json(&read_pipe(cli.0.stdout.take().unwrap()));
+    assert_eq!(
+        response["error"]["code"],
+        krill_protocol::errors::PROTOCOL_MISMATCH
+    );
+    assert_eq!(response["error"]["next"], "krill daemon restart");
+}

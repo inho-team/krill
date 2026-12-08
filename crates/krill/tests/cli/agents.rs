@@ -337,3 +337,75 @@ fn hook_stdout_is_empty() {
     assert!(output.status.success());
     assert!(output.stdout.is_empty() && output.stderr.is_empty());
 }
+
+#[test]
+fn agent_launch_passes_model_and_prompt_file_after_setup_flags() {
+    let f = Fixture::new();
+    let prompt_file = f.home.join("prompt.txt");
+    fs::write(&prompt_file, "--literal prompt").unwrap();
+    let output = fake_agent(&f, "claude")
+        .current_dir(&f.home)
+        .args([
+            "agent",
+            "launch",
+            "--agent",
+            "claude",
+            "--model",
+            "test-model",
+            "--prompt-file",
+        ])
+        .arg(prompt_file)
+        .arg("--json")
+        .output()
+        .unwrap();
+    let result: krill_protocol::api::RunResult = super::fixture::json_result(&text(output));
+    let written = f.home.join("result");
+    until(|| written.is_file());
+    let contents = fs::read_to_string(written).unwrap();
+    assert_eq!(
+        contents.lines().next(),
+        Some(result.id.to_string().as_str())
+    );
+    assert!(contents.contains("--settings\n"), "{contents}");
+    assert!(
+        contents.ends_with("--model\ntest-model\n--\n--literal prompt\n"),
+        "{contents}"
+    );
+}
+
+#[test]
+fn agent_launch_rejects_missing_agent_and_conflicting_prompt_args() {
+    let f = Fixture::new();
+    for args in [
+        &["agent", "launch"][..],
+        &["agent", "launch", "--agent", "other"],
+        &[
+            "agent",
+            "launch",
+            "--agent",
+            "claude",
+            "--prompt",
+            "one",
+            "--prompt-file",
+            "two",
+        ],
+    ] {
+        let output = cli(&f).args(args).output().unwrap();
+        assert_eq!(output.status.code(), Some(2), "{args:?}");
+    }
+}
+
+#[test]
+fn agent_installed_reports_executable_files_on_path() {
+    let f = Fixture::new();
+    let mut command = fake_agent(&f, "claude");
+    let bin = f.home.join("bin");
+    fs::write(bin.join("codex"), "not executable").unwrap();
+    let output = command
+        .env("PATH", &bin)
+        .args(["agent", "installed", "--json"])
+        .output()
+        .unwrap();
+    let installed: Value = super::fixture::json_result(&text(output));
+    assert_eq!(installed, json!({"claude": true, "codex": false}));
+}

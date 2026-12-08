@@ -16,12 +16,13 @@ use serde_json::Value;
 
 use crate::events::Events;
 use crate::platform::{TERMINATE_SIGNAL, Wake};
-use crate::runtime::{HolderInfo, RunRequest, Runtime, RuntimeError, TermId, TermInfo, TermState};
+use crate::runtime::{HolderInfo, Runtime, RuntimeError, TermId, TermInfo, TermState};
 use crate::viewers::Viewer;
 
 use super::Server;
 use super::streams::Channel;
 
+mod run;
 mod terminal;
 
 pub(super) struct Reply<'a> {
@@ -86,7 +87,8 @@ fn call(server: &Server, method: &str, args: Value) -> Result<Value, RpcError> {
         krill_protocol::browser::BROWSER_CLOSE => {
             value(server.browser.close(runtime, params(args)?)?)
         }
-        api::RUN => run(runtime, params(args)?),
+        api::RUN => run::execute(server, params(args)?),
+        api::TERM_RUN_IDEMPOTENT => run::require_receipt(server, params(args)?),
         api::LS => {
             let _: Empty = params(args)?;
             value(api::LsResult {
@@ -143,20 +145,6 @@ fn call(server: &Server, method: &str, args: Value) -> Result<Value, RpcError> {
         }
         _ => Err(rpc_error(-32601, "method_not_found")),
     }
-}
-
-fn run(runtime: &Runtime, p: api::RunParams) -> Result<Value, RpcError> {
-    let id = runtime
-        .spawn(RunRequest {
-            argv: p.argv,
-            cwd: p.cwd,
-            env: p.env,
-            label: p.label,
-            cols: p.cols,
-            rows: p.rows,
-        })
-        .map_err(RpcError::from)?;
-    value(api::RunResult { id: id.0 })
 }
 
 fn status(runtime: &Runtime, p: api::StatusParams) -> Result<Value, RpcError> {

@@ -100,6 +100,7 @@ impl Daemon {
             .call(
                 api::RUN,
                 &RunParams {
+                    request_id: None,
                     argv: vec!["/bin/sh".into(), "-c".into(), script.into()],
                     cwd: self.home.clone(),
                     env: Vec::new(),

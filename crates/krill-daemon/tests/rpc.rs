@@ -1147,3 +1147,30 @@ fn cursorless_read_returns_latest_lines() {
     assert_eq!(resumed["lines"], json!(["partial done"]));
     assert_eq!(resumed["limited"], false);
 }
+
+#[test]
+fn run_receipt_prevents_duplicate_terminals_across_connections_and_restart() {
+    let mut daemon = Daemon::new();
+    let mut first = daemon.client();
+    let mut second = daemon.client();
+    let mut params = daemon.run_params("exec /bin/cat");
+    params["request_id"] = json!("test-run-once");
+    let first_id = first.queue_request("run", params.clone());
+    let second_id = second.queue_request("run", params.clone());
+    let response_a: Response = serde_json::from_slice(&first.channel(0).payload).unwrap();
+    let response_b: Response = serde_json::from_slice(&second.channel(0).payload).unwrap();
+    assert_eq!((response_a.id, response_b.id), (first_id, second_id));
+    let result = response_a.result.unwrap();
+    assert_eq!(response_b.result.unwrap(), result);
+    let _stop = first.call("daemon.stop", json!({}));
+    daemon.wait();
+
+    daemon.start("rpc-test");
+    let mut client = daemon.client();
+    assert_eq!(client.call("run", params.clone()), result);
+    params["label"] = json!("different");
+    let conflict = client.request("run", params).unwrap_err();
+    assert_eq!(conflict.message, krill_protocol::errors::REQUEST_CONFLICT);
+    let terms = client.call("ls", json!({}));
+    assert_eq!(terms["terms"].as_array().unwrap().len(), 1);
+}

@@ -219,6 +219,7 @@ fn start_shell(client: &mut Client, home: &Path, n: usize) -> io::Result<(TermId
     let result: RunResult = client.call(
         api::RUN,
         RunParams {
+            request_id: None,
             argv: vec![
                 "/bin/bash".into(),
                 "--noprofile".into(),

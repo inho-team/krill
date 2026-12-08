@@ -12,6 +12,8 @@ pub use crate::computer::COMPUTER_CALL;
 pub const HELLO: &str = "hello";
 /// Starts a terminal program.
 pub const RUN: &str = "run";
+/// Starts a terminal and requires support for request receipts.
+pub const TERM_RUN_IDEMPOTENT: &str = "term.run_idempotent";
 /// Lists known terminals.
 pub const LS: &str = "ls";
 /// Sends bytes to a terminal.
@@ -52,6 +54,7 @@ pub const DAEMON_STOP: &str = "daemon.stop";
 /// Methods available after the hello exchange, advertised in the daemon's response.
 pub const METHODS: &[&str] = &[
     RUN,
+    TERM_RUN_IDEMPOTENT,
     LS,
     SEND,
     KILL,
@@ -81,6 +84,9 @@ pub struct Empty {}
 /// Arguments and initial geometry for a new terminal program.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct RunParams {
+    /// Identifier reused when retrying the same request.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
     /// Executable followed by its arguments.
     pub argv: Vec<String>,
     /// Working directory for the program.

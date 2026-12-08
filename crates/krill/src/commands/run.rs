@@ -29,10 +29,45 @@ pub(super) struct Run {
     argv: Vec<String>,
 }
 
+impl Run {
+    pub(super) fn for_agent(cwd: Option<PathBuf>, agent: Agent, argv: Vec<String>) -> Self {
+        Self {
+            label: None,
+            cwd,
+            attach: false,
+            agent: Some(agent),
+            argv,
+        }
+    }
+}
+
 pub(super) fn execute(options: &ConnectOptions, run: Run, json: bool) -> Result<(), Error> {
-    if run.attach {
+    let attach = run.attach;
+    if attach {
         require_text(json)?;
     }
+    let params = prepare(options, run, None)?;
+    let client = Client::connect(options)?;
+    let result: RunResult = call(&client, api::RUN, &params)?;
+    if attach {
+        return attach::execute(client, result.id, false);
+    }
+    show_result(result, json)
+}
+
+pub(super) fn show_result(result: RunResult, json: bool) -> Result<(), Error> {
+    if json {
+        output::ok(&result, true)
+    } else {
+        output::line(format_args!("{}", result.id))
+    }
+}
+
+pub(super) fn prepare(
+    options: &ConnectOptions,
+    run: Run,
+    request_id: Option<String>,
+) -> Result<RunParams, Error> {
     let cwd = match run.cwd {
         Some(path) if path.is_absolute() => path,
         Some(path) => env::current_dir()?.join(path),
@@ -47,27 +82,16 @@ pub(super) fn execute(options: &ConnectOptions, run: Run, json: bool) -> Result<
         }
         None => run.argv,
     };
-    let client = Client::connect(options)?;
     let (cols, rows) = platform::size();
-    let result: RunResult = call(
-        &client,
-        api::RUN,
-        &RunParams {
-            argv,
-            cwd,
-            env,
-            label: run.label,
-            cols,
-            rows,
-        },
-    )?;
-    if run.attach {
-        attach::execute(client, result.id, false)
-    } else if json {
-        output::ok(&result, true)
-    } else {
-        output::line(format_args!("{}", result.id))
-    }
+    Ok(RunParams {
+        request_id,
+        argv,
+        cwd,
+        env,
+        label: run.label,
+        cols,
+        rows,
+    })
 }
 
 fn environment() -> Result<Vec<(String, String)>, Error> {

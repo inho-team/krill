@@ -2,6 +2,7 @@
 
 use std::fs::{self, OpenOptions};
 use std::io::{self, IsTerminal, Write};
+use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Command, ExitStatus};
@@ -21,6 +22,12 @@ const INPUT_WAIT: Timespec = Timespec {
     tv_sec: 0,
     tv_nsec: 25_000_000,
 };
+
+pub(crate) fn is_executable(dir: &Path, program: &str) -> bool {
+    dir.join(program)
+        .metadata()
+        .is_ok_and(|metadata| metadata.is_file() && metadata.permissions().mode() & 0o111 != 0)
+}
 
 pub(crate) fn exec_agent(command: &mut Command) -> io::Result<ExitStatus> {
     Err(command.exec())

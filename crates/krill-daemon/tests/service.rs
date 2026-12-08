@@ -104,6 +104,7 @@ fn daemon_memory_rpc_lists_core_and_holders() {
         .call(
             api::RUN,
             RunParams {
+                request_id: None,
                 argv: vec![
                     "/bin/bash".into(),
                     "--noprofile".into(),
