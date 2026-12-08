@@ -512,12 +512,21 @@ impl Shared {
         Ok(())
     }
 
+    pub(super) fn cancel_waits(&self) {
+        self.mark_closing(&mut self.lock());
+    }
+
     pub(super) fn begin_close(&self) -> Vec<Arc<Link>> {
         let mut state = self.lock();
+        self.mark_closing(&mut state);
+        state.links.values().cloned().collect()
+    }
+
+    fn mark_closing(&self, state: &mut State) {
         state.closing = true;
+        state.events.clear();
         self.changed.notify_all();
         self.controls_changed.notify_all();
-        state.links.values().cloned().collect()
     }
 
     pub(super) fn disconnected(&self, link: &Link) -> bool {

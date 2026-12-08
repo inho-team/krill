@@ -12,7 +12,7 @@ use std::sync::Weak;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use krill_core::tail::TailSlice;
 use krill_protocol::holder::Msg;
@@ -29,6 +29,7 @@ mod persistence;
 mod spawn;
 mod state;
 mod subscriptions;
+mod terminal_wait;
 mod terminals;
 
 use connection::{Link, WAIT, Worker};
@@ -216,6 +217,36 @@ impl Runtime {
                 bytes: bytes.to_vec(),
             }),
         )
+    }
+
+    /// Forwards human input and records the time of the latest nonempty input.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if forwarding the input to the holder fails.
+    pub fn input_human(&self, id: TermId, bytes: &[u8]) -> Result<(), RuntimeError> {
+        self.input(id, bytes)?;
+        if !bytes.is_empty()
+            && let Some(term) = self.shared.lock().saved.terminals.get_mut(&id)
+        {
+            term.last_human_input = Some(Instant::now());
+        }
+        Ok(())
+    }
+
+    /// Returns the last human input time in this daemon generation, if known.
+    #[must_use]
+    pub fn last_human_input(&self, id: TermId) -> Option<Instant> {
+        self.shared
+            .lock()
+            .saved
+            .terminals
+            .get(&id)?
+            .last_human_input
+    }
+
+    pub(crate) fn cancel_terminal_waits(&self) {
+        self.shared.cancel_waits();
     }
 
     /// Sets a terminal's geometry and saves the new size.

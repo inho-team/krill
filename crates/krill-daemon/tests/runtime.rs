@@ -1013,3 +1013,17 @@ fn exited_is_released_while_state_storage_is_unavailable() {
     runtime.shutdown();
     mock.join().unwrap();
 }
+
+#[test]
+fn only_human_input_updates_activity_time() {
+    let f = Fixture::new();
+    let runtime = f.start("test");
+    let id = runtime.spawn(f.request("exec /bin/cat")).unwrap();
+    assert_eq!(runtime.last_human_input(id), None);
+    runtime.input_human(id, b"human\\n").unwrap();
+    let recorded = runtime.last_human_input(id);
+    assert!(recorded.is_some());
+    runtime.input(id, b"internal\\n").unwrap();
+    runtime.input_human(id, b"").unwrap();
+    assert_eq!(runtime.last_human_input(id), recorded);
+}

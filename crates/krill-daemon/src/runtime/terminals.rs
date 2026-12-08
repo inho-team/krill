@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Weak;
+use std::time::Instant;
 
 use krill_core::platform::ExitInfo;
 use krill_core::status::AgentState;
@@ -118,6 +119,8 @@ pub(super) struct Record {
     pub(super) status_seq: u64,
     #[serde(default)]
     pub(super) seen_seq: u64,
+    #[serde(skip)]
+    pub(super) last_human_input: Option<Instant>,
 }
 
 impl Record {
@@ -138,6 +141,7 @@ impl Record {
             rpc_status: None,
             status_seq: 0,
             seen_seq: 0,
+            last_human_input: None,
         }
     }
 

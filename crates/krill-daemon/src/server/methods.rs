@@ -94,12 +94,13 @@ fn call(server: &Server, method: &str, args: Value) -> Result<Value, RpcError> {
             })
         }
         api::TERM_READ => terminal::read(runtime, params(args)?),
+        api::TERM_WAIT => terminal::wait(runtime, params(args)?),
         api::SEND => {
             let api::SendParams { id, bytes_b64 } = params(args)?;
             let bytes = STANDARD
                 .decode(bytes_b64)
                 .map_err(|error| rpc_error(-32602, error.to_string()))?;
-            empty(runtime.input(TermId(id), &bytes))
+            empty(runtime.input_human(TermId(id), &bytes))
         }
         api::KILL => {
             let api::KillParams { id, signal } = params(args)?;

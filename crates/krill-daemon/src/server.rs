@@ -75,6 +75,7 @@ pub fn serve(build_id: Option<String>) -> Result<(), Box<dyn Error>> {
         let outcome = accept(&server, &listener, &mut connections);
         (server, connections, outcome)
     };
+    server.runtime.cancel_terminal_waits();
     for connection in &connections {
         drop(connection.socket.shutdown(Shutdown::Both));
     }

@@ -24,6 +24,10 @@ pub const RM: &str = "rm";
 pub const ATTACH: &str = "attach";
 /// Reads complete text lines from retained terminal output.
 pub const TERM_READ: &str = "term.read";
+/// Waits for a terminal lifecycle or agent status change.
+pub const TERM_WAIT: &str = "term.wait";
+/// Default wait duration in milliseconds.
+pub const DEFAULT_TERM_WAIT_TIMEOUT_MS: u64 = 300_000;
 /// Queries current agent status.
 pub const STATUS: &str = "status";
 /// Acknowledges an agent status sequence.
@@ -54,6 +58,7 @@ pub const METHODS: &[&str] = &[
     RM,
     ATTACH,
     TERM_READ,
+    TERM_WAIT,
     STATUS,
     ACK,
     STATUS_REPORT,
@@ -187,6 +192,40 @@ pub struct TermReadResult {
     pub truncated: bool,
     /// Whether additional complete lines were available.
     pub limited: bool,
+}
+
+/// Condition that concludes a terminal wait.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WaitFor {
+    /// Wait until the terminal program exits.
+    Exit,
+    /// Wait until the agent is idle or done, returning early if blocked.
+    Idle,
+}
+
+/// Arguments for waiting on a terminal.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct TermWaitParams {
+    /// Terminal to observe.
+    pub id: TermId,
+    /// Condition to wait for.
+    pub r#for: WaitFor,
+    /// Maximum wait time in milliseconds, defaulting to five minutes.
+    pub timeout_ms: Option<u64>,
+}
+
+/// State observed when a wait concludes.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct TermWaitResult {
+    /// Whether the observed state satisfied the requested condition.
+    pub satisfied: bool,
+    /// Terminal lifecycle at completion.
+    pub state: TermState,
+    /// Agent status at completion, if available.
+    pub agent: Option<AgentState>,
+    /// Program exit code, if the program exited with a code.
+    pub exit_code: Option<i32>,
 }
 
 /// Input bytes for a terminal.

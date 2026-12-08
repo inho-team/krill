@@ -1101,3 +1101,24 @@ fn terminal_read_continues_from_raw_byte_cursor() {
     assert_eq!(third["lines"], json!([]));
     assert_eq!(third["next_cursor"], second["next_cursor"]);
 }
+
+#[test]
+fn daemon_stop_wakes_terminal_waiters() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let mut waiter = daemon.client();
+    let id = daemon.run(&mut client, "read -r line");
+    let _request_id = waiter.queue_request("term.wait", json!({"id": id, "for": "exit"}));
+    let _stopped = client.call("daemon.stop", json!({}));
+    let deadline = Instant::now() + Duration::from_secs(3);
+    loop {
+        if daemon.child.as_mut().unwrap().try_wait().unwrap().is_some() {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "daemon stopped accepting connections but a worker did not exit"
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+}

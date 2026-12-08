@@ -1,13 +1,15 @@
 use std::env;
+use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use clap::Subcommand;
+use clap::{Subcommand, ValueEnum};
 use krill_client::Client;
 use krill_client::events::Events;
 use krill_protocol::api::{
-    self, Empty, KillParams, LsResult, RmParams, SendParams, StatusParams, StatusResult, TermId,
-    TermReadParams, TermReadResult,
+    self, DEFAULT_TERM_WAIT_TIMEOUT_MS, Empty, KillParams, LsResult, RmParams, SendParams,
+    StatusParams, StatusResult, TermId, TermReadParams, TermReadResult, TermWaitParams,
+    TermWaitResult, WaitFor,
 };
 use krill_protocol::errors;
 
@@ -31,6 +33,15 @@ pub(super) enum Action {
         cursor: Option<u64>,
         #[arg(long)]
         limit: Option<u32>,
+    },
+    #[command(about = "터미널 종료 또는 에이전트 유휴 상태를 기다립니다.")]
+    Wait {
+        #[arg(long, value_name = "ID")]
+        terminal: Option<TermId>,
+        #[arg(long = "for", value_enum)]
+        target: WaitTarget,
+        #[arg(long)]
+        timeout_ms: Option<u64>,
     },
     #[command(about = "터미널에 텍스트를 보냅니다.")]
     Send {
@@ -70,6 +81,12 @@ pub(super) enum Action {
     Events,
 }
 
+#[derive(Clone, Copy, ValueEnum)]
+pub(super) enum WaitTarget {
+    Exit,
+    Idle,
+}
+
 pub(super) fn execute(action: Action, json: bool) -> Result<(), Error> {
     match action {
         Action::List => output::list(&list()?, json),
@@ -83,6 +100,21 @@ pub(super) fn execute(action: Action, json: bool) -> Result<(), Error> {
                 id: resolve(terminal)?,
                 cursor,
                 limit,
+            },
+            json,
+        ),
+        Action::Wait {
+            terminal,
+            target,
+            timeout_ms,
+        } => wait(
+            TermWaitParams {
+                id: resolve(terminal)?,
+                r#for: match target {
+                    WaitTarget::Exit => WaitFor::Exit,
+                    WaitTarget::Idle => WaitFor::Idle,
+                },
+                timeout_ms,
             },
             json,
         ),
@@ -147,6 +179,27 @@ fn read(params: TermReadParams, json: bool) -> Result<(), Error> {
         output::line(format_args!("{line}"))?;
     }
     Ok(())
+}
+
+fn wait(params: TermWaitParams, json: bool) -> Result<(), Error> {
+    let timeout_ms = params.timeout_ms.unwrap_or(DEFAULT_TERM_WAIT_TIMEOUT_MS);
+    let timeout = Duration::from_millis(timeout_ms.saturating_add(5_000));
+    let result: TermWaitResult = connect()?.call_with_timeout(api::TERM_WAIT, &params, timeout)?;
+    if json {
+        return output::ok(&result, true);
+    }
+    if !result.satisfied {
+        return output::line(format_args!("에이전트가 입력을 기다리고 있습니다."));
+    }
+    match (params.r#for, result.exit_code) {
+        (WaitFor::Exit, Some(code)) => {
+            output::line(format_args!("터미널이 종료되었습니다 (코드 {code})."))
+        }
+        (WaitFor::Exit, None) => output::line(format_args!("터미널이 종료되었습니다.")),
+        (WaitFor::Idle, _) => output::line(format_args!(
+            "에이전트가 유휴 상태이거나 작업을 마쳤습니다."
+        )),
+    }
 }
 
 pub(super) fn status(id: Option<TermId>, json: bool) -> Result<(), Error> {

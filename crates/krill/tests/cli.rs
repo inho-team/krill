@@ -321,3 +321,73 @@ fn terminal_selector_is_required_without_flag_or_environment() {
         krill_protocol::errors::TERMINAL_REQUIRED
     );
 }
+
+#[test]
+fn terminal_wait_for_exit_returns_exit_code() {
+    let f = Fixture::new();
+    let id = f.run("sleep 0.4; exit 7");
+    let result = wait_for_terminal(&f, &id, "exit");
+    assert_eq!(result["state"], "exited");
+    assert_eq!(result["satisfied"], true);
+    assert_eq!(result["exit_code"], 7);
+}
+
+#[test]
+fn terminal_wait_for_idle_observes_osc_report() {
+    let f = Fixture::new();
+    let id = f.run(r"sleep 0.4; printf '\033]7501;state=idle:app=codex\007'; sleep 30");
+    let result = wait_for_terminal(&f, &id, "idle");
+    assert_eq!(result["state"], "running");
+    assert_eq!(result["satisfied"], true);
+    assert_eq!(result["agent"], "idle");
+}
+
+#[test]
+fn terminal_wait_for_idle_returns_when_blocked() {
+    let f = Fixture::new();
+    let id = f.run(r"sleep 0.4; printf '\033]7501;state=blocked:app=codex\007'; sleep 30");
+    let result = wait_for_terminal(&f, &id, "idle");
+    assert_eq!(result["state"], "running");
+    assert_eq!(result["satisfied"], false);
+    assert_eq!(result["agent"], "blocked");
+}
+
+fn wait_for_terminal(f: &Fixture, id: &str, target: &str) -> serde_json::Value {
+    json_result(&f.ok(&[
+        "terminal",
+        "wait",
+        "--terminal",
+        id,
+        "--for",
+        target,
+        "--timeout-ms",
+        "3000",
+        "--json",
+    ]))
+}
+
+#[test]
+fn terminal_wait_reports_timeout() {
+    let f = Fixture::new();
+    let id = f.run("sleep 30");
+    let output = f
+        .cli()
+        .args([
+            "terminal",
+            "wait",
+            "--terminal",
+            &id,
+            "--for",
+            "exit",
+            "--timeout-ms",
+            "30",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stderr.is_empty());
+    let result: serde_json::Value = json(&String::from_utf8(output.stdout).unwrap());
+    assert_eq!(result["ok"], false);
+    assert_eq!(result["error"]["code"], krill_protocol::errors::TIMEOUT);
+}

@@ -151,7 +151,7 @@ impl Worker<'_, '_> {
             id
         };
         let result = match (frame.kind, frame.payload.as_slice()) {
-            (Kind::Data, bytes) => self.server.runtime.input(id, bytes),
+            (Kind::Data, bytes) => self.server.runtime.input_human(id, bytes),
             (Kind::Resize, &[c0, c1, r0, r1]) => self.server.runtime.resize_viewer(
                 id,
                 u16::from_le_bytes([c0, c1]),

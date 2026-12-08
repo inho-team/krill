@@ -1,11 +1,18 @@
+use std::time::Duration;
+
+use krill_core::status::AgentState;
 use krill_core::text::read_lines;
-use krill_protocol::api::{TermReadParams, TermReadResult};
+use krill_protocol::api::{
+    DEFAULT_TERM_WAIT_TIMEOUT_MS, TermReadParams, TermReadResult, TermWaitParams, TermWaitResult,
+    WaitFor,
+};
+use krill_protocol::errors;
 use krill_protocol::rpc::RpcError;
 use serde_json::Value;
 
-use crate::runtime::{Runtime, TermId};
+use crate::runtime::{Runtime, TermId, TermInfo, TermState};
 
-use super::{term_info, value};
+use super::{rpc_error, term_info, value};
 
 pub(super) fn read(runtime: &Runtime, params: TermReadParams) -> Result<Value, RpcError> {
     let (info, tail) = runtime.output_snapshot(TermId(params.id))?;
@@ -21,4 +28,30 @@ pub(super) fn read(runtime: &Runtime, params: TermReadParams) -> Result<Value, R
         truncated: start < tail.start,
         limited: page.limited,
     })
+}
+
+pub(super) fn wait(runtime: &Runtime, params: TermWaitParams) -> Result<Value, RpcError> {
+    let timeout = Duration::from_millis(params.timeout_ms.unwrap_or(DEFAULT_TERM_WAIT_TIMEOUT_MS));
+    let target = params.r#for;
+    let info = runtime
+        .wait_terminal(TermId(params.id), timeout, |info| {
+            satisfied(target, info)
+                || (target == WaitFor::Idle && info.status == Some(AgentState::Blocked))
+        })?
+        .ok_or_else(|| rpc_error(-32003, errors::TIMEOUT))?;
+    let satisfied = satisfied(target, &info);
+    let info = term_info(info);
+    value(TermWaitResult {
+        satisfied,
+        state: info.state,
+        agent: info.status,
+        exit_code: info.exit_code,
+    })
+}
+
+fn satisfied(target: WaitFor, info: &TermInfo) -> bool {
+    match target {
+        WaitFor::Exit => matches!(info.state, TermState::Exited(_)),
+        WaitFor::Idle => matches!(info.status, Some(AgentState::Idle | AgentState::Done)),
+    }
 }
