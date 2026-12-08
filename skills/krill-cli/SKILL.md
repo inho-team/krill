@@ -11,6 +11,7 @@ For terminal and browser commands that target a terminal, `--terminal <id>` take
 
 - [Terminals and agents](references/terminal.md) covers launch, output cursors, wait, input, and terminal lifecycle.
 - [Repositories and worktrees](references/worktree.md) covers registration, base selection, agent launch, selectors, and checkpoint comments.
+- [Orchestration](../krill-orchestration/SKILL.md) covers dispatching workers, task dependencies, and mailbox messages.
 - [Browser sessions](references/browser.md) covers navigation, snapshots, screenshots, actions, and browser errors.
 - [macOS apps](references/computer.md) covers app and window selectors, permissions, and actions.
 - [JSON output and errors](references/json.md) covers the response envelope and stable error codes.

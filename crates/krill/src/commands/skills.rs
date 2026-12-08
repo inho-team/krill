@@ -10,8 +10,14 @@ use serde_json::json;
 use super::{Error, options};
 use crate::{agents, output};
 
-const NAME: &str = "krill-cli";
-const FILES: &[(&str, &str)] = &[
+type EmbeddedFiles = &'static [(&'static str, &'static str)];
+
+const BUNDLES: &[(&str, EmbeddedFiles)] = &[
+    ("krill-cli", CLI_FILES),
+    ("krill-orchestration", ORCHESTRATION_FILES),
+];
+
+const CLI_FILES: &[(&str, &str)] = &[
     (
         "SKILL.md",
         include_str!("../../../../skills/krill-cli/SKILL.md"),
@@ -38,6 +44,25 @@ const FILES: &[(&str, &str)] = &[
     ),
 ];
 
+const ORCHESTRATION_FILES: &[(&str, &str)] = &[
+    (
+        "SKILL.md",
+        include_str!("../../../../skills/krill-orchestration/SKILL.md"),
+    ),
+    (
+        "references/task-dags.md",
+        include_str!("../../../../skills/krill-orchestration/references/task-dags.md"),
+    ),
+    (
+        "references/recovery.md",
+        include_str!("../../../../skills/krill-orchestration/references/recovery.md"),
+    ),
+    (
+        "references/placement.md",
+        include_str!("../../../../skills/krill-orchestration/references/placement.md"),
+    ),
+];
+
 #[derive(Clone, Copy, Subcommand)]
 pub(super) enum Action {
     #[command(about = "번들 스킬 목록을 표시합니다.")]
@@ -50,16 +75,27 @@ pub(super) enum Action {
 }
 
 pub(super) fn execute(action: Action, json: bool) -> Result<(), Error> {
+    let names: Vec<_> = BUNDLES.iter().map(|&(name, _)| name).collect();
     match action {
-        Action::List if json => output::ok(&json!({"skills": [NAME]}), true),
-        Action::List => output::line(format_args!("{NAME}")),
-        Action::Install { force } => {
-            let targets = targets()?;
-            install(&targets, force)?;
-            if json {
-                return output::ok(&json!({"skills": [NAME], "paths": targets}), true);
+        Action::List if json => output::ok(&json!({"skills": names}), true),
+        Action::List => {
+            for name in names {
+                output::line(format_args!("{name}"))?;
             }
-            for path in targets {
+            Ok(())
+        }
+        Action::Install { force } => {
+            let roots = skill_roots()?;
+            let targets: Vec<_> = BUNDLES
+                .iter()
+                .flat_map(|&(name, files)| roots.iter().map(move |root| (root.join(name), files)))
+                .collect();
+            install(&targets, force)?;
+            let paths: Vec<_> = targets.into_iter().map(|(path, _)| path).collect();
+            if json {
+                return output::ok(&json!({"skills": names, "paths": paths}), true);
+            }
+            for path in paths {
                 output::line(format_args!("{}", path.display()))?;
             }
             Ok(())
@@ -67,7 +103,7 @@ pub(super) fn execute(action: Action, json: bool) -> Result<(), Error> {
     }
 }
 
-fn targets() -> Result<Vec<PathBuf>, Error> {
+fn skill_roots() -> Result<Vec<PathBuf>, Error> {
     let home = env::home_dir().ok_or_else(|| Error::failure("사용자 홈을 확인할 수 없습니다"))?;
     let dir = agents::directory(&options()?.paths)?;
     let mut codex = vec![dir.join(agents::codex::HOME_NAME)];
@@ -91,17 +127,14 @@ fn targets() -> Result<Vec<PathBuf>, Error> {
     }
     codex.sort();
     codex.insert(0, home.join(".claude"));
-    Ok(codex
-        .into_iter()
-        .map(|home| home.join("skills").join(NAME))
-        .collect())
+    Ok(codex.into_iter().map(|home| home.join("skills")).collect())
 }
 
-fn install(targets: &[PathBuf], force: bool) -> Result<(), Error> {
+fn install(targets: &[(PathBuf, EmbeddedFiles)], force: bool) -> Result<(), Error> {
     let mut writes = Vec::new();
     let mut conflicts = Vec::new();
-    for root in targets {
-        for &(relative, contents) in FILES {
+    for (root, files) in targets {
+        for &(relative, contents) in *files {
             let path = root.join(relative);
             match file_state(&path, contents)? {
                 FileState::Current => {}
