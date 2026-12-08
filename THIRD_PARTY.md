@@ -10,6 +10,11 @@ The upstream sources are:
 - `crates/herdr-core/src/holder_proto.rs`
 - `crates/herdr-core/src/holder.rs` (output limit and offsets)
 - `crates/herdr-core/src/relay.rs` (escape sequence boundaries, used as a conceptual reference)
+- `crates/herdr-core/src/platform/mod.rs` (platform interface)
+- `crates/herdr-core/src/platform/unix.rs` (Unix pseudo-terminals)
+- `crates/herdr-core/src/platform/unix_login.rs` (child environment)
+- `crates/herdr-core/src/locale.rs` (locale fallback)
+- `crates/herdr-core/src/sweep.rs` (process group cleanup principles)
 
 herdr-core is licensed under the Apache License, Version 2.0. The full license text is in the [upstream LICENSE](https://github.com/herdrdev/herdr-core/blob/d21484342a1431b018f41e753b328ad049983649/LICENSE).
 
