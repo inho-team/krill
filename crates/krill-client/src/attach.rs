@@ -1,6 +1,8 @@
 // Ported from herdr-core v0.1.23 (d214843) crates/herdr-core/src/attach.rs, Apache-2.0.
 //! Bidirectional terminal streams.
 
+use std::time::Duration;
+
 use krill_protocol::api::{self, AttachParams, AttachResult, TermId};
 use krill_protocol::wire::{Kind, MAX_PAYLOAD};
 
@@ -34,7 +36,34 @@ impl Stream {
     /// Returns [`ClientError::Unavailable`] when the terminal may be ready
     /// on a later attempt, or another error on RPC or transport failure.
     pub fn open(client: &Client, id: TermId, cols: u16, rows: u16) -> Result<Self, ClientError> {
-        let (attachment, channel) = client.open(api::ATTACH, &AttachParams { id, cols, rows })?;
+        Self::open_inner(client, id, cols, rows, None)
+    }
+
+    /// Opens an attachment with a time limit for the daemon's response.
+    ///
+    /// The daemon may still process a request whose response arrives too late.
+    ///
+    /// # Errors
+    /// Returns the same errors as [`Self::open`] or [`ClientError::Timeout`].
+    pub fn open_with_timeout(
+        client: &Client,
+        id: TermId,
+        cols: u16,
+        rows: u16,
+        timeout: Duration,
+    ) -> Result<Self, ClientError> {
+        Self::open_inner(client, id, cols, rows, Some(timeout))
+    }
+
+    fn open_inner(
+        client: &Client,
+        id: TermId,
+        cols: u16,
+        rows: u16,
+        timeout: Option<Duration>,
+    ) -> Result<Self, ClientError> {
+        let (attachment, channel) =
+            client.open_inner(api::ATTACH, &AttachParams { id, cols, rows }, timeout)?;
         Ok(Self {
             attachment,
             channel,

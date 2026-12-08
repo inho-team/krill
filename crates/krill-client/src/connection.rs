@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use krill_protocol::rpc::{Request, Response};
 use krill_protocol::wire::{self, Frame, FrameReader, Kind, WINDOW};
@@ -105,7 +105,7 @@ impl Connection {
     }
 
     pub(crate) fn call<P: Serialize>(
-        &self,
+        self: &Arc<Self>,
         method: &str,
         params: &P,
         timeout: Option<Duration>,
@@ -134,11 +134,12 @@ impl Connection {
             );
         }
 
+        let started = Instant::now();
         let result = self
             .send(0, Kind::Data, payload)
             .and_then(|()| match timeout {
                 Some(timeout) => response
-                    .recv_timeout(timeout)
+                    .recv_timeout(timeout.saturating_sub(started.elapsed()))
                     .map_err(|error| match error {
                         RecvTimeoutError::Timeout => ClientError::Timeout,
                         RecvTimeoutError::Disconnected => self.disconnected(),
@@ -147,6 +148,9 @@ impl Connection {
             });
         if result.is_err() {
             let _removed = lock(&self.routes).pending.remove(&id);
+            if let Ok(Ok((_, Some(inbox)))) = response.try_recv() {
+                drop(Channel::new(Arc::clone(self), inbox));
+            }
         }
         result
     }
