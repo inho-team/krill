@@ -1,0 +1,95 @@
+// Ported from herdr-core v0.1.23 (d214843) crates/herdr-core/src/events.rs, Apache-2.0.
+//! Ordered lifecycle and status events with snapshot-based recovery.
+
+use std::sync::mpsc::TryRecvError;
+
+use krill_protocol::api::Event;
+use krill_protocol::wire::{MAX_PENDING, WINDOW};
+
+use crate::runtime::{EventSub, Runtime, RuntimeEvent, TermInfo};
+use crate::server::{Buffered, Next, agent_state, term_info};
+
+pub(crate) struct Events<'a> {
+    runtime: &'a Runtime,
+    sub: EventSub,
+    buffered: Buffered,
+    snapshot: Option<Vec<u8>>,
+}
+
+impl<'a> Events<'a> {
+    pub(crate) fn subscribe(runtime: &'a Runtime) -> serde_json::Result<Self> {
+        let (terms, sub) = runtime.snapshot_and_subscribe();
+        Ok(Self {
+            runtime,
+            sub,
+            buffered: Buffered::new(snapshot(terms)?),
+            snapshot: None,
+        })
+    }
+
+    pub(crate) fn next(&mut self, credit: usize) -> serde_json::Result<Next> {
+        if credit == 0 {
+            return Ok(Next::Idle);
+        }
+        if self.buffered.is_empty() {
+            if let Some(snapshot) = self.snapshot.take() {
+                self.buffered = Buffered::new(snapshot);
+            } else if self.sub.missed() {
+                self.recover()?;
+            } else {
+                match self.sub.try_recv() {
+                    Ok(event) => self.buffered = Buffered::new(line(&convert(event))?),
+                    Err(TryRecvError::Empty) => return Ok(Next::Idle),
+                    Err(TryRecvError::Disconnected) => self.recover()?,
+                }
+            }
+        }
+        if self.buffered.len() > MAX_PENDING {
+            return Ok(Next::Close("lagged"));
+        }
+        // A client may parse small event lines independently, even at a credit boundary.
+        if self.buffered.len() <= WINDOW
+            && self.buffered.len() > credit
+            && !self.buffered.in_progress()
+        {
+            return Ok(Next::Idle);
+        }
+        Ok(self.buffered.take(credit))
+    }
+
+    fn recover(&mut self) -> serde_json::Result<()> {
+        let (terms, sub) = self.runtime.snapshot_and_subscribe();
+        self.sub = sub;
+        self.snapshot = Some(snapshot(terms)?);
+        self.buffered = Buffered::new(line(&Event::Missed)?);
+        Ok(())
+    }
+}
+
+fn snapshot(terms: Vec<TermInfo>) -> serde_json::Result<Vec<u8>> {
+    line(&Event::Snapshot {
+        terms: terms.into_iter().map(term_info).collect(),
+    })
+}
+
+fn line(event: &Event) -> serde_json::Result<Vec<u8>> {
+    let mut bytes = serde_json::to_vec(event)?;
+    bytes.push(b'\n');
+    Ok(bytes)
+}
+
+fn convert(event: RuntimeEvent) -> Event {
+    match event {
+        RuntimeEvent::Created(id) => Event::Created { id: id.0 },
+        RuntimeEvent::Status(status) => Event::Status {
+            id: status.term,
+            status: agent_state(status.display),
+            seq: status.seq,
+        },
+        RuntimeEvent::Exited(id, exit) => Event::Exited {
+            id: id.0,
+            exit_code: exit.code,
+            exit_signal: exit.signal,
+        },
+    }
+}

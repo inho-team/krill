@@ -1,0 +1,226 @@
+// Ported from herdr-core v0.1.23 (d214843) crates/herdr-core/src/api.rs, Apache-2.0.
+// Ported from herdr-core v0.1.23 (d214843) crates/herdr-core/src/api/run.rs, Apache-2.0.
+
+use std::process;
+
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use krill_core::status::AgentState;
+use krill_protocol::api::{self, Empty};
+use krill_protocol::rpc::{Request, RpcError};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+
+use crate::events::Events;
+use crate::platform::TERMINATE_SIGNAL;
+use crate::runtime::{HolderInfo, RunRequest, Runtime, RuntimeError, TermId, TermInfo, TermState};
+use crate::viewers::Viewer;
+
+use super::Server;
+use super::streams::Channel;
+
+pub(super) struct Reply<'a> {
+    pub(super) result: Result<Value, RpcError>,
+    pub(super) channel: Option<Channel<'a>>,
+    pub(super) stop: bool,
+}
+
+pub(super) fn dispatch(server: &Server, request: Request, next_channel: u32) -> Reply<'_> {
+    let mut reply = Reply {
+        result: Ok(Value::Null),
+        channel: None,
+        stop: false,
+    };
+    reply.result = match request.method.as_str() {
+        api::ATTACH | api::EVENTS_SUBSCRIBE => {
+            open_channel(server, request, next_channel, &mut reply.channel)
+        }
+        api::DAEMON_STOP => params::<Empty>(request.params).and_then(|empty| {
+            reply.stop = true;
+            value(empty)
+        }),
+        _ => call(server, &request.method, request.params),
+    };
+    reply
+}
+
+fn open_channel<'a>(
+    server: &'a Server,
+    request: Request,
+    id: u32,
+    channel: &mut Option<Channel<'a>>,
+) -> Result<Value, RpcError> {
+    if id == 0 {
+        return Err(rpc_error(-32003, "channels_exhausted"));
+    }
+    if request.method == api::ATTACH {
+        let (viewer, result) = Viewer::attach(
+            &server.runtime,
+            &server.viewers,
+            params(request.params)?,
+            id,
+        )
+        .map_err(RpcError::from)?;
+        *channel = Some(Channel::viewer(viewer));
+        value(result)
+    } else {
+        let _: Empty = params(request.params)?;
+        let events = Events::subscribe(&server.runtime)
+            .map_err(|error| rpc_error(-32003, error.to_string()))?;
+        *channel = Some(Channel::events(events));
+        value(api::EventsSubscribeResult { channel: id })
+    }
+}
+
+fn call(server: &Server, method: &str, args: Value) -> Result<Value, RpcError> {
+    let runtime = &server.runtime;
+    match method {
+        api::RUN => run(runtime, params(args)?),
+        api::LS => {
+            let _: Empty = params(args)?;
+            value(api::LsResult {
+                terms: runtime.list().into_iter().map(term_info).collect(),
+            })
+        }
+        api::SEND => {
+            let api::SendParams { id, bytes_b64 } = params(args)?;
+            let bytes = STANDARD
+                .decode(bytes_b64)
+                .map_err(|error| rpc_error(-32602, error.to_string()))?;
+            empty(runtime.input(TermId(id), &bytes))
+        }
+        api::KILL => {
+            let api::KillParams { id, signal } = params(args)?;
+            empty(runtime.signal(TermId(id), signal.unwrap_or(TERMINATE_SIGNAL)))
+        }
+        api::RM => {
+            let api::RmParams { id } = params(args)?;
+            empty(runtime.remove_exited(TermId(id)))
+        }
+        api::STATUS => status(runtime, params(args)?),
+        api::ACK => {
+            let api::AckParams { id, seq } = params(args)?;
+            let _terminal = runtime.terminal(TermId(id)).map_err(RpcError::from)?;
+            runtime.ack(TermId(id), seq);
+            value(Empty {})
+        }
+        api::STATUS_REPORT => {
+            let api::StatusReportParams { id, body } = params(args)?;
+            empty(runtime.report_status(TermId(id), body.as_bytes()))
+        }
+        api::DAEMON_INFO => {
+            let _: Empty = params(args)?;
+            value(api::DaemonInfoResult {
+                build_id: server.build_id.clone(),
+                pid: process::id(),
+                generation: runtime.generation(),
+                holders: runtime.holders().into_iter().map(holder_info).collect(),
+            })
+        }
+        _ => Err(rpc_error(-32601, "method_not_found")),
+    }
+}
+
+fn run(runtime: &Runtime, p: api::RunParams) -> Result<Value, RpcError> {
+    let id = runtime
+        .spawn(RunRequest {
+            argv: p.argv,
+            cwd: p.cwd,
+            env: p.env,
+            label: p.label,
+            cols: p.cols,
+            rows: p.rows,
+        })
+        .map_err(RpcError::from)?;
+    value(api::RunResult { id: id.0 })
+}
+
+fn status(runtime: &Runtime, p: api::StatusParams) -> Result<Value, RpcError> {
+    let terms = match p.id {
+        Some(id) => vec![runtime.terminal(TermId(id)).map_err(RpcError::from)?],
+        None => runtime.list(),
+    };
+    value(api::StatusResult {
+        terms: terms
+            .into_iter()
+            .map(|term| (term.id.0, agent_state(term.status), term.status_seq))
+            .collect(),
+    })
+}
+
+pub(in crate::server) fn value(value: impl Serialize) -> Result<Value, RpcError> {
+    serde_json::to_value(value).map_err(|error| rpc_error(-32003, error.to_string()))
+}
+
+fn params<T: DeserializeOwned>(value: Value) -> Result<T, RpcError> {
+    let value = if value.is_null() {
+        Value::Object(serde_json::Map::new())
+    } else {
+        value
+    };
+    serde_json::from_value(value).map_err(|error| rpc_error(-32602, error.to_string()))
+}
+
+fn empty(result: Result<(), RuntimeError>) -> Result<Value, RpcError> {
+    result.map_err(RpcError::from)?;
+    value(Empty {})
+}
+
+pub(super) fn rpc_error(code: i32, message: impl Into<String>) -> RpcError {
+    RpcError {
+        code,
+        message: message.into(),
+    }
+}
+
+impl From<RuntimeError> for RpcError {
+    fn from(error: RuntimeError) -> Self {
+        match error {
+            RuntimeError::UnknownTerminal(_) => rpc_error(-32001, "unknown_terminal"),
+            RuntimeError::TerminalActive(_) => rpc_error(-32002, "terminal_active"),
+            _ => rpc_error(-32003, error.to_string()),
+        }
+    }
+}
+
+pub(crate) fn term_info(term: TermInfo) -> api::TermInfo {
+    let (state, exit_code, exit_signal) = match term.state {
+        TermState::Starting => (api::TermState::Starting, None, None),
+        TermState::Running => (api::TermState::Running, None, None),
+        TermState::Unreachable => (api::TermState::Unreachable, None, None),
+        TermState::Exited(exit) => (api::TermState::Exited, exit.code, exit.signal),
+    };
+    api::TermInfo {
+        id: term.id.0,
+        pid: term.pid,
+        label: term.label,
+        cols: term.cols,
+        rows: term.rows,
+        state,
+        exit_code,
+        exit_signal,
+        status: agent_state(term.status),
+        status_seq: term.status_seq,
+        holder_pid: term.holder_pid,
+        holder_build: term.holder_build,
+    }
+}
+
+fn holder_info(holder: HolderInfo) -> api::HolderInfo {
+    api::HolderInfo {
+        pid: holder.pid,
+        build_id: holder.build_id,
+        draining: holder.draining,
+        terms: holder.terms,
+    }
+}
+
+pub(crate) fn agent_state(state: Option<AgentState>) -> Option<api::AgentState> {
+    state.map(|state| match state {
+        AgentState::Working => api::AgentState::Working,
+        AgentState::Blocked => api::AgentState::Blocked,
+        AgentState::Done => api::AgentState::Done,
+        AgentState::Idle => api::AgentState::Idle,
+    })
+}

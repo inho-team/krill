@@ -1,5 +1,5 @@
 use std::ops::Deref;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvError, RecvTimeoutError, SyncSender, TryRecvError};
 use std::sync::{Arc, Weak};
 use std::time::Duration;
@@ -7,10 +7,9 @@ use std::time::Duration;
 use krill_core::platform::ExitInfo;
 use krill_core::status::book::StatusEvent;
 use krill_core::tail::TailSlice;
+use krill_protocol::wire::MAX_PENDING;
 
 use super::TermId;
-
-const MAX_PENDING: usize = 4 << 20;
 
 /// A change to the terminal registry or the visible agent state.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -26,7 +25,7 @@ pub enum RuntimeEvent {
 /// A bounded stream of events, disconnected when 1,000 unread events accumulate.
 pub struct EventSub {
     rx: Receiver<RuntimeEvent>,
-    _life: Arc<()>,
+    missed: Arc<AtomicBool>,
 }
 
 impl Deref for EventSub {
@@ -39,30 +38,43 @@ impl Deref for EventSub {
 
 pub(super) struct EventSender {
     tx: SyncSender<RuntimeEvent>,
-    life: Weak<()>,
+    missed: Weak<AtomicBool>,
 }
 
 impl EventSub {
     pub(super) fn new() -> (EventSender, Self) {
         let (tx, rx) = mpsc::sync_channel(1000);
-        let life = Arc::new(());
+        let missed = Arc::new(AtomicBool::new(false));
         (
             EventSender {
                 tx,
-                life: Arc::downgrade(&life),
+                missed: Arc::downgrade(&missed),
             },
-            Self { rx, _life: life },
+            Self { rx, missed },
         )
+    }
+
+    pub(crate) fn missed(&self) -> bool {
+        self.missed.load(Ordering::Acquire)
     }
 }
 
 impl EventSender {
     pub(super) fn send(&self, event: RuntimeEvent) -> bool {
-        self.tx.try_send(event).is_ok()
+        match self.tx.try_send(event) {
+            Ok(()) => true,
+            Err(mpsc::TrySendError::Full(_)) => {
+                if let Some(missed) = self.missed.upgrade() {
+                    missed.store(true, Ordering::Release);
+                }
+                false
+            }
+            Err(mpsc::TrySendError::Disconnected(_)) => false,
+        }
     }
 
     pub(super) fn is_connected(&self) -> bool {
-        self.life.strong_count() != 0
+        self.missed.strong_count() != 0
     }
 }
 
@@ -86,7 +98,12 @@ pub struct OutputChunk {
 /// A receiver disconnected if it falls behind the bounded output queue.
 pub struct LiveOutput {
     rx: Receiver<OutputChunk>,
-    pending: Arc<AtomicUsize>,
+    queue: Arc<OutputQueue>,
+}
+
+struct OutputQueue {
+    pending: AtomicUsize,
+    lagged: AtomicBool,
 }
 
 impl LiveOutput {
@@ -120,28 +137,45 @@ impl LiveOutput {
     }
 
     fn consumed(&self, chunk: OutputChunk) -> OutputChunk {
-        let _old = self.pending.fetch_sub(chunk.bytes.len(), Ordering::Relaxed);
+        self.consume(chunk.bytes.len());
         chunk
+    }
+
+    /// Retains the chunk's charge until the framed writer actually sends it.
+    pub(crate) fn try_recv_pending(&self) -> Result<OutputChunk, TryRecvError> {
+        self.rx.try_recv()
+    }
+
+    pub(crate) fn consume(&self, bytes: usize) {
+        let _old = self.queue.pending.fetch_sub(bytes, Ordering::Relaxed);
+    }
+
+    pub(crate) fn lagged(&self) -> bool {
+        self.queue.lagged.load(Ordering::Acquire)
     }
 }
 
 pub(super) struct OutputSender {
     tx: SyncSender<OutputChunk>,
-    pending: Weak<AtomicUsize>,
+    queue: Weak<OutputQueue>,
 }
 
 impl OutputSub {
-    pub(super) fn new(tail: TailSlice) -> (OutputSender, Self) {
+    pub(super) fn new(tail: TailSlice, track_replay: bool) -> (OutputSender, Self) {
         let (tx, rx) = mpsc::sync_channel(1024);
-        let pending = Arc::new(AtomicUsize::new(0));
+        let replay_bytes = if track_replay { tail.bytes.len() } else { 0 };
+        let queue = Arc::new(OutputQueue {
+            pending: AtomicUsize::new(replay_bytes),
+            lagged: AtomicBool::new(false),
+        });
         (
             OutputSender {
                 tx,
-                pending: Arc::downgrade(&pending),
+                queue: Arc::downgrade(&queue),
             },
             Self {
                 tail,
-                live: LiveOutput { rx, pending },
+                live: LiveOutput { rx, queue },
             },
         )
     }
@@ -149,17 +183,29 @@ impl OutputSub {
 
 impl OutputSender {
     pub(super) fn is_connected(&self) -> bool {
-        self.pending.strong_count() != 0
+        self.queue.strong_count() != 0
+    }
+
+    pub(super) fn mark_lagged(&self) {
+        if let Some(queue) = self.queue.upgrade() {
+            queue.lagged.store(true, Ordering::Release);
+        }
     }
 
     pub(super) fn send(&self, start: u64, bytes: &[u8]) -> bool {
-        let Some(pending) = self.pending.upgrade() else {
+        let Some(queue) = self.queue.upgrade() else {
             return false;
         };
-        if pending.load(Ordering::Relaxed).saturating_add(bytes.len()) > MAX_PENDING {
+        if queue
+            .pending
+            .load(Ordering::Relaxed)
+            .saturating_add(bytes.len())
+            > MAX_PENDING
+        {
+            queue.lagged.store(true, Ordering::Release);
             return false;
         }
-        let _old = pending.fetch_add(bytes.len(), Ordering::Relaxed);
+        let _old = queue.pending.fetch_add(bytes.len(), Ordering::Relaxed);
         if self
             .tx
             .try_send(OutputChunk {
@@ -170,7 +216,8 @@ impl OutputSender {
         {
             true
         } else {
-            let _old = pending.fetch_sub(bytes.len(), Ordering::Relaxed);
+            let _old = queue.pending.fetch_sub(bytes.len(), Ordering::Relaxed);
+            queue.lagged.store(true, Ordering::Release);
             false
         }
     }

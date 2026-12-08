@@ -1,0 +1,292 @@
+// Ported from herdr-core v0.1.23 (d214843) crates/herdr-core/src/api/types.rs, Apache-2.0.
+//! Method names and values exchanged with the local daemon.
+
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+
+/// Negotiates protocol and build information using [`crate::hello::Hello`].
+pub const HELLO: &str = "hello";
+/// Starts a terminal program.
+pub const RUN: &str = "run";
+/// Lists known terminals.
+pub const LS: &str = "ls";
+/// Sends bytes to a terminal.
+pub const SEND: &str = "send";
+/// Signals a terminal's program group.
+pub const KILL: &str = "kill";
+/// Removes an exited terminal's record.
+pub const RM: &str = "rm";
+/// Opens a bidirectional terminal stream.
+pub const ATTACH: &str = "attach";
+/// Queries current agent status.
+pub const STATUS: &str = "status";
+/// Acknowledges an agent status sequence.
+pub const ACK: &str = "ack";
+/// Submits an OSC 7501 status body.
+pub const STATUS_REPORT: &str = "status.report";
+/// Opens a stream of terminal lifecycle and agent status events.
+pub const EVENTS_SUBSCRIBE: &str = "events.subscribe";
+/// Queries the active daemon and connected holders.
+pub const DAEMON_INFO: &str = "daemon.info";
+/// Requests a graceful daemon shutdown.
+pub const DAEMON_STOP: &str = "daemon.stop";
+
+/// Methods available after the hello exchange, advertised in the daemon's response.
+pub const METHODS: &[&str] = &[
+    RUN,
+    LS,
+    SEND,
+    KILL,
+    RM,
+    ATTACH,
+    STATUS,
+    ACK,
+    STATUS_REPORT,
+    EVENTS_SUBSCRIBE,
+    DAEMON_INFO,
+    DAEMON_STOP,
+];
+
+/// A terminal identifier scoped to one session and stable across daemon generations.
+pub type TermId = u32;
+
+/// Params or result for a method with no fields.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub struct Empty {}
+
+/// Arguments and initial geometry for a new terminal program.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct RunParams {
+    /// Executable followed by its arguments.
+    pub argv: Vec<String>,
+    /// Working directory for the program.
+    pub cwd: PathBuf,
+    /// Environment variable pairs supplied to the program.
+    pub env: Vec<(String, String)>,
+    /// Optional user-facing name.
+    pub label: Option<String>,
+    /// Width in columns.
+    pub cols: u16,
+    /// Height in rows.
+    pub rows: u16,
+}
+
+/// The identifier assigned to a new terminal.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct RunResult {
+    /// The new terminal's identifier.
+    pub id: TermId,
+}
+
+/// Terminal lifecycle at the time of a query.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TermState {
+    /// The program's PID is not yet confirmed.
+    Starting,
+    /// The program is running.
+    Running,
+    /// The program terminated or its holder was lost.
+    Exited,
+    /// The holder is disconnected or could not be adopted.
+    Unreachable,
+}
+
+/// Agent status displayed to clients.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AgentState {
+    /// The agent is running.
+    Working,
+    /// The agent needs input or encountered an error.
+    Blocked,
+    /// The agent completed work that has yet to be acknowledged.
+    Done,
+    /// The agent awaits work or its completion has been acknowledged.
+    Idle,
+}
+
+/// One entry in the terminal registry.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct TermInfo {
+    /// Stable session-local identifier.
+    pub id: TermId,
+    /// Program PID, or zero before it is known.
+    pub pid: u32,
+    /// Optional user-facing name.
+    pub label: Option<String>,
+    /// Width in columns.
+    pub cols: u16,
+    /// Height in rows.
+    pub rows: u16,
+    /// Terminal lifecycle.
+    pub state: TermState,
+    /// Exit code, if the program exited with a code.
+    pub exit_code: Option<i32>,
+    /// Exit signal, if the program was terminated by a signal.
+    pub exit_signal: Option<i32>,
+    /// Current agent status, if visible.
+    pub status: Option<AgentState>,
+    /// Latest root report sequence, or zero before any report.
+    pub status_seq: u64,
+    /// Most recent holder PID, or zero before it is known.
+    pub holder_pid: u32,
+    /// Most recent holder build ID.
+    pub holder_build: String,
+}
+
+/// Terminal registry in identifier order.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct LsResult {
+    /// All known terminals, including exited records.
+    pub terms: Vec<TermInfo>,
+}
+
+/// Input bytes for a terminal.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct SendParams {
+    /// Destination terminal.
+    pub id: TermId,
+    /// Input bytes encoded with standard padded base64.
+    pub bytes_b64: String,
+}
+
+/// Signal to forward to a terminal's program group.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct KillParams {
+    /// Destination terminal.
+    pub id: TermId,
+    /// Unix signal number, defaulting to SIGTERM.
+    pub signal: Option<i32>,
+}
+
+/// Params for removing an exited terminal.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct RmParams {
+    /// Exited terminal to remove.
+    pub id: TermId,
+}
+
+/// Destination and geometry when opening a terminal stream.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct AttachParams {
+    /// Terminal to attach to.
+    pub id: TermId,
+    /// Width in columns.
+    pub cols: u16,
+    /// Height in rows.
+    pub rows: u16,
+}
+
+/// Stream identity and its position in the terminal output.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct AttachResult {
+    /// Nonzero channel carrying raw terminal frames.
+    pub channel: u32,
+    /// Absolute offset of the first available byte.
+    pub tail_start: u64,
+    /// Whether output before `tail_start` has been discarded.
+    pub lost: bool,
+}
+
+/// Restricts a status query to one terminal when supplied.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub struct StatusParams {
+    /// Terminal to query, or all terminals when absent.
+    pub id: Option<TermId>,
+}
+
+/// Current agent statuses in identifier order.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct StatusResult {
+    /// Tuples of terminal identifier, visible agent status, and report sequence.
+    pub terms: Vec<(TermId, Option<AgentState>, u64)>,
+}
+
+/// Acknowledgement through a particular status sequence.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct AckParams {
+    /// Terminal whose status was seen.
+    pub id: TermId,
+    /// Highest status sequence seen by this client.
+    pub seq: u64,
+}
+
+/// Status report supplied by an agent hook.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct StatusReportParams {
+    /// Terminal owning the report.
+    pub id: TermId,
+    /// OSC 7501 status body without escape framing.
+    pub body: String,
+}
+
+/// Stream opened by an event subscription.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct EventsSubscribeResult {
+    /// Nonzero channel carrying newline-delimited event objects.
+    pub channel: u32,
+}
+
+/// One JSON line in an event subscription.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum Event {
+    /// State at subscription time or after missing events.
+    Snapshot {
+        /// Current terminal registry in identifier order.
+        terms: Vec<TermInfo>,
+    },
+    /// The subscriber fell behind and a new snapshot follows.
+    Missed,
+    /// A program started.
+    Created {
+        /// Terminal that started.
+        id: TermId,
+    },
+    /// The current agent display changed.
+    Status {
+        /// Terminal whose status changed.
+        id: TermId,
+        /// New status, or null if cleared.
+        status: Option<AgentState>,
+        /// Latest report sequence at the time of the event.
+        seq: u64,
+    },
+    /// A program exited.
+    Exited {
+        /// Terminal that exited.
+        id: TermId,
+        /// Exit code if available.
+        exit_code: Option<i32>,
+        /// Exit signal if available.
+        exit_signal: Option<i32>,
+    },
+}
+
+/// A holder connected to the active daemon.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct HolderInfo {
+    /// Operating system PID.
+    pub pid: u32,
+    /// Build identifier advertised by the holder.
+    pub build_id: String,
+    /// Whether the holder refuses new terminals.
+    pub draining: bool,
+    /// Number of active terminals assigned to the holder.
+    pub terms: u32,
+}
+
+/// Active daemon generation and connected holders.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct DaemonInfoResult {
+    /// Build identifier advertised by the daemon.
+    pub build_id: String,
+    /// Daemon process ID.
+    pub pid: u32,
+    /// Persisted session generation of this daemon.
+    pub generation: u64,
+    /// Currently connected holders.
+    pub holders: Vec<HolderInfo>,
+}
