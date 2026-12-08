@@ -4,7 +4,10 @@ use std::fmt;
 use std::path::Path;
 use std::time::Duration;
 
-use rusqlite::{Connection, Transaction, TransactionBehavior};
+use rusqlite::{Connection, TransactionBehavior};
+
+/// Transaction passed to storage operations.
+pub use rusqlite::Transaction;
 
 mod migrations;
 mod projects;

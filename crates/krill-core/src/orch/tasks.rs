@@ -9,7 +9,8 @@ use crate::store::StoreError;
 const COLUMNS: &str = "id, run_id, title, spec, deps, status, note, created_at, updated_at";
 
 /// The lifecycle of a task.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum TaskStatus {
     /// Waiting on dependencies.
     Pending,
@@ -54,7 +55,7 @@ impl FromSql for TaskStatus {
 }
 
 /// A task and its dependency identifiers.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Task {
     /// Database identifier.
     pub id: i64,

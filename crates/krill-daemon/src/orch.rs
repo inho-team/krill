@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::io;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use crate::platform::Wake;
 use crate::runtime::{Runtime, TermId, diagnostic};
@@ -61,6 +61,7 @@ struct Inner {
 #[derive(Default)]
 struct State {
     pending: BTreeMap<TermId, Pending>,
+    closing: BTreeMap<TermId, (Instant, u32)>,
     waiters: BTreeMap<TermId, usize>,
     signal: Option<Arc<Wake>>,
     stopping: bool,
@@ -127,11 +128,33 @@ impl WakeEngine {
         self.inner.register_waiter(terminal)
     }
 
+    /// Schedules termination of a completed worker with its recorded holder identity.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the scheduler cannot be started.
+    pub(crate) fn close_worker_later(
+        &self,
+        terminal: TermId,
+        holder_pid: u32,
+        delay: Duration,
+    ) -> io::Result<()> {
+        let mut state = self.inner.lock();
+        if !state.stopping {
+            let _prior = state
+                .closing
+                .insert(terminal, (Instant::now() + delay, holder_pid));
+            self.inner.start_worker(&mut state)?;
+        }
+        Ok(())
+    }
+
     /// Stops scheduling and releases waiting check callers during daemon shutdown.
     pub fn shutdown(&self) {
         let mut state = self.inner.lock();
         state.stopping = true;
         state.pending.clear();
+        state.closing.clear();
         self.inner.available.notify_all();
         if let Some(signal) = &state.signal {
             signal.notify();

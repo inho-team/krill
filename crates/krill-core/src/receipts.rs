@@ -1,6 +1,6 @@
 //! Durable reservations and replayable results for mutating requests.
 
-use rusqlite::params;
+use rusqlite::{OptionalExtension, Transaction, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -48,28 +48,40 @@ pub fn reserve(
     request_id: &str,
     hash: &PayloadHash,
 ) -> Result<Reservation, StoreError> {
-    store.tx(|tx| {
-        let inserted = tx.execute(
-            "INSERT INTO receipts (caller, request_id, payload_hash, result)
+    store.tx(|tx| reserve_in(tx, caller, request_id, hash))
+}
+
+/// Reserves a request within an existing transaction.
+///
+/// # Errors
+///
+/// Returns an error if the receipt cannot be accessed.
+pub fn reserve_in(
+    tx: &Transaction<'_>,
+    caller: &str,
+    request_id: &str,
+    hash: &PayloadHash,
+) -> Result<Reservation, StoreError> {
+    let inserted = tx.execute(
+        "INSERT INTO receipts (caller, request_id, payload_hash, result)
              VALUES (?1, ?2, ?3, 'null') ON CONFLICT(caller, request_id) DO NOTHING",
-            params![caller, request_id, hash.as_slice()],
-        )?;
-        if inserted != 0 {
-            return Ok(Reservation::New);
-        }
-        let (prior, result): (Vec<u8>, String) = tx.query_row(
-            "SELECT payload_hash, result FROM receipts WHERE caller = ?1 AND request_id = ?2",
-            params![caller, request_id],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )?;
-        if prior != hash.as_slice() {
-            return Ok(Reservation::Conflict);
-        }
-        let completed: Option<Completed> = serde_json::from_str(&result)?;
-        Ok(completed.map_or(Reservation::Pending, |entry| {
-            Reservation::Replay(entry.result)
-        }))
-    })
+        params![caller, request_id, hash.as_slice()],
+    )?;
+    if inserted != 0 {
+        return Ok(Reservation::New);
+    }
+    let (prior, result): (Vec<u8>, String) = tx.query_row(
+        "SELECT payload_hash, result FROM receipts WHERE caller = ?1 AND request_id = ?2",
+        params![caller, request_id],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?;
+    if prior != hash.as_slice() {
+        return Ok(Reservation::Conflict);
+    }
+    let completed: Option<Completed> = serde_json::from_str(&result)?;
+    Ok(completed.map_or(Reservation::Pending, |entry| {
+        Reservation::Replay(entry.result)
+    }))
 }
 
 /// Commits a result for an existing pending reservation.
@@ -83,14 +95,53 @@ pub fn complete(
     request_id: &str,
     result: &Value,
 ) -> Result<(), StoreError> {
-    store.tx(|tx| {
-        let updated = tx.execute(
-            "UPDATE receipts SET result = ?3 WHERE caller = ?1 AND request_id = ?2 AND result = 'null'",
-            params![caller, request_id, json!({ "result": result }).to_string()],
-        )?;
-        if updated != 1 {
-            return Err(StoreError::ReceiptNotPending);
-        }
-        Ok(())
-    })
+    store.tx(|tx| complete_in(tx, caller, request_id, result))
+}
+
+/// Saves a result within the mutation's transaction.
+///
+/// # Errors
+///
+/// Returns an error if there is no pending receipt or the write fails.
+pub fn complete_in(
+    tx: &Transaction<'_>,
+    caller: &str,
+    request_id: &str,
+    result: &Value,
+) -> Result<(), StoreError> {
+    let updated = tx.execute(
+        "UPDATE receipts SET result = ?3 WHERE caller = ?1 AND request_id = ?2 AND result = 'null'",
+        params![caller, request_id, json!({ "result": result }).to_string()],
+    )?;
+    if updated != 1 {
+        return Err(StoreError::ReceiptNotPending);
+    }
+    Ok(())
+}
+
+/// Looks up a receipt without reserving a key.
+///
+/// # Errors
+///
+/// Returns a database or stored-result decoding error.
+pub fn lookup(
+    tx: &Transaction<'_>,
+    caller: &str,
+    request_id: &str,
+) -> Result<Option<Reservation>, StoreError> {
+    let result: Option<String> = tx
+        .query_row(
+            "SELECT result FROM receipts WHERE caller = ?1 AND request_id = ?2",
+            (caller, request_id),
+            |row| row.get(0),
+        )
+        .optional()?;
+    result
+        .map(|stored| {
+            let completed: Option<Completed> = serde_json::from_str(&stored)?;
+            Ok(completed.map_or(Reservation::Pending, |entry| {
+                Reservation::Replay(entry.result)
+            }))
+        })
+        .transpose()
 }

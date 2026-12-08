@@ -71,7 +71,7 @@ pub struct NewMessage<'a> {
 }
 
 /// A persisted message and its read and delivery state.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Message {
     /// Stable FIFO sequence.
     pub sequence: i64,
@@ -84,6 +84,7 @@ pub struct Message {
     /// Associated run, if any.
     pub run_id: Option<i64>,
     /// Message type.
+    #[serde(rename = "type")]
     pub kind: String,
     /// Short subject.
     pub subject: String,
@@ -282,7 +283,7 @@ pub fn unread_count(tx: &Transaction<'_>, terminal: TermId) -> Result<u64, Store
 }
 
 /// A snapshot allowing a waker to suppress redundant pointers.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
 pub struct PointerState {
     /// Number of unread messages.
     pub unread: u64,
@@ -337,4 +338,16 @@ pub fn mark_pointer_delivered(
 fn unsigned(row: &Row<'_>, index: usize) -> rusqlite::Result<u64> {
     let value: i64 = row.get(index)?;
     u64::try_from(value).map_err(|_| rusqlite::Error::IntegralValueOutOfRange(index, value))
+}
+
+/// Reads a message by its sequence for a reply.
+///
+/// # Errors
+///
+/// Returns a database error if lookup fails.
+pub fn get(tx: &Transaction<'_>, sequence: i64) -> Result<Option<Message>, StoreError> {
+    Ok(tx.query_row(
+        &format!("SELECT {COLUMNS} FROM messages WHERE sequence = ?1 AND recipient_terminal_id IS NOT NULL"),
+        [sequence], read,
+    ).optional()?)
 }

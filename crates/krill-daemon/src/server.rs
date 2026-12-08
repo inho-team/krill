@@ -30,8 +30,9 @@ const MAX_CONNECTIONS: usize = 256;
 
 struct Server {
     computer: crate::computer::Computer,
-    runtime: Runtime,
+    runtime: Arc<Runtime>,
     store: Arc<crate::store_handle::StoreHandle>,
+    wake: crate::orch::WakeEngine,
     projects: Mutex<()>,
     receipted_runs: Mutex<()>,
     browser: crate::browser::Browser,
@@ -67,30 +68,41 @@ pub fn serve(build_id: Option<String>) -> Result<(), Box<dyn Error>> {
                 return Err(error.into());
             }
         };
+        let runtime = Arc::new(runtime);
+        let wake = crate::orch::WakeEngine::new(
+            &runtime,
+            Arc::new(methods::orch::DatabaseMailbox(Arc::clone(&runtime.store))),
+        );
         let server = Arc::new(Server {
             computer: crate::computer::Computer::new(&paths.root),
             browser: crate::browser::Browser::start(&paths, &runtime),
             store: Arc::clone(&runtime.store),
             runtime,
             projects: Mutex::new(()),
+            wake,
             receipted_runs: Mutex::new(()),
             build_id,
             stopping,
         });
+        if paths.db().is_file() {
+            methods::orch::restore(&server);
+        }
         let mut connections = Vec::new();
         let outcome = accept(&server, &listener, &mut connections);
         (server, connections, outcome)
     };
     server.runtime.cancel_terminal_waits();
+    server.wake.shutdown();
     for connection in &connections {
         drop(connection.socket.shutdown(Shutdown::Both));
     }
     for connection in connections {
         drop(connection.worker.join());
     }
-    Arc::into_inner(server)
-        .ok_or_else(|| io::Error::other("connection still owns runtime"))?
-        .runtime
+    let server =
+        Arc::into_inner(server).ok_or_else(|| io::Error::other("connection still owns server"))?;
+    Arc::into_inner(server.runtime)
+        .ok_or_else(|| io::Error::other("wake engine still owns runtime"))?
         .shutdown();
     Ok(outcome?)
 }

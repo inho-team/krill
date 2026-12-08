@@ -31,13 +31,28 @@ impl Waiter<'_> {
     /// # Errors
     /// Returns an error if the mailbox could not be read.
     pub fn wait(&self, timeout: Duration) -> io::Result<bool> {
+        self.wait_for(timeout, || {
+            Ok(self.inner.mailbox.state(self.terminal)?.unread > 0)
+        })
+    }
+
+    /// Waits until the caller's mailbox predicate is satisfied.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error from the predicate.
+    pub fn wait_for(
+        &self,
+        timeout: Duration,
+        mut ready: impl FnMut() -> io::Result<bool>,
+    ) -> io::Result<bool> {
         let started = Instant::now();
         let mut state = self.inner.lock();
         loop {
             if state.stopping {
                 return Ok(false);
             }
-            if self.inner.mailbox.state(self.terminal)?.unread > 0 {
+            if ready()? {
                 return Ok(true);
             }
             let remaining = timeout.saturating_sub(started.elapsed());

@@ -18,7 +18,8 @@ const COLUMNS: &str = "id, run_id, task_id, terminal_id, worktree_id, agent, att
 const FAILURE_LIMIT: u32 = 3;
 
 /// A worker's reported outcome.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Outcome {
     /// The worker successfully completed its task.
     Succeeded,
@@ -47,7 +48,7 @@ impl FromSql for Outcome {
 }
 
 /// A dispatch attempt and its durable launch and settlement data.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Dispatch {
     /// Database identifier.
     pub id: i64,
@@ -211,7 +212,8 @@ pub fn create(
     let attempt = match (task.status, dispatch.retry_of, prior) {
         (TaskStatus::Ready, None, None) => 1,
         (TaskStatus::Failed, Some(parent), Some((id, number, status)))
-            if id == parent && matches!(status.as_str(), "failed" | "circuit_broken") =>
+            if id == parent
+                && matches!(status.as_str(), "failed" | "circuit_broken" | "stopped") =>
         {
             if failure_count(tx, id)? >= FAILURE_LIMIT {
                 return Err(invalid(format!(
@@ -420,4 +422,67 @@ fn finish(
     )?;
     let _task = tasks::set_status(tx, &task, task_status, None, now)?;
     Ok(result)
+}
+
+/// Returns the latest active dispatch for a terminal.
+///
+/// # Errors
+///
+/// Returns a database error if lookup fails.
+pub fn current(tx: &Transaction<'_>, terminal: TermId) -> Result<Option<Dispatch>, StoreError> {
+    Ok(tx
+        .query_row(
+            &format!(
+                "SELECT {COLUMNS} FROM dispatches WHERE terminal_id = ?1 AND status = 'dispatched'
+                  ORDER BY id DESC LIMIT 1"
+            ),
+            [terminal],
+            read,
+        )
+        .optional()?)
+}
+
+/// Marks an active dispatch stopped and fails the task without promoting its dependents.
+///
+/// # Errors
+///
+/// Rejects missing or non-active dispatches and returns database errors.
+pub fn stop(tx: &Transaction<'_>, id: i64, now: i64) -> Result<Dispatch, StoreError> {
+    let dispatch = require(tx, id)?;
+    if dispatch.status == "stopped" {
+        return Ok(dispatch);
+    }
+    if dispatch.status != "dispatched" {
+        return Err(invalid(format!("dispatch {id} is not active")));
+    }
+    let task =
+        tasks::get(tx, dispatch.task_id)?.ok_or_else(|| missing("task", dispatch.task_id))?;
+    let result = tx.query_row(
+        &format!(
+            "UPDATE dispatches SET status = 'stopped', outcome = 'failed', updated_at = ?2
+                  WHERE id = ?1 RETURNING {COLUMNS}"
+        ),
+        (id, now),
+        read,
+    )?;
+    let _task = tasks::set_status(tx, &task, TaskStatus::Failed, None, now)?;
+    Ok(result)
+}
+
+/// Returns the settlement time of a worker eligible for automatic termination.
+///
+/// # Errors
+///
+/// Returns a database error if lookup fails.
+pub fn auto_close_at(
+    tx: &Transaction<'_>,
+    terminal: TermId,
+    holder_pid: u32,
+) -> Result<Option<i64>, StoreError> {
+    Ok(tx.query_row(
+        "SELECT updated_at FROM dispatches
+         WHERE terminal_id = ?1 AND holder_pid = ?2 AND report_sequence IS NOT NULL AND keep_open = 0
+         ORDER BY id DESC LIMIT 1",
+        (terminal, holder_pid), |row| row.get(0),
+    ).optional()?)
 }

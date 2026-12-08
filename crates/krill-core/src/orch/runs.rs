@@ -7,7 +7,7 @@ use super::{collect, invalid};
 use crate::store::StoreError;
 
 /// A run owned by a coordinator terminal.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Run {
     /// Database identifier.
     pub id: i64,
@@ -79,4 +79,19 @@ pub fn list(tx: &Transaction<'_>) -> Result<Vec<Run>, StoreError> {
         "SELECT id, coordinator_terminal_id, objective, created_at FROM runs ORDER BY id",
     )?;
     collect(&mut query, [], read)
+}
+
+/// Reads a run by its identifier.
+///
+/// # Errors
+///
+/// Returns a database error if lookup fails.
+pub fn get(tx: &Transaction<'_>, id: i64) -> Result<Option<Run>, StoreError> {
+    Ok(tx
+        .query_row(
+            "SELECT id, coordinator_terminal_id, objective, created_at FROM runs WHERE id = ?1",
+            [id],
+            read,
+        )
+        .optional()?)
 }

@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use krill_core::orch::preamble::pointer_text;
 
-use crate::platform::WakeReader;
+use crate::platform::{TERMINATE_SIGNAL, WakeReader};
 use crate::runtime::{EventSub, InputDisposition, Runtime, RuntimeEvent, TermId, diagnostic};
 
 use super::{Inner, Pending, State};
@@ -51,7 +51,14 @@ impl Inner {
         if let Some(runtime) = self.runtime.upgrade().filter(|_| !state.stopping) {
             Self::apply_events(&mut state, events, &runtime);
             self.run_ready(&mut state, &runtime);
-            if let Some(next) = state.pending.values().map(|pending| pending.at()).min() {
+            Self::close_ready(&mut state, &runtime);
+            let next = state
+                .pending
+                .values()
+                .map(|pending| pending.at())
+                .chain(state.closing.values().map(|(at, _)| *at))
+                .min();
+            if let Some(next) = next {
                 return Some(next.saturating_duration_since(Instant::now()));
             }
         }
@@ -60,11 +67,31 @@ impl Inner {
         None
     }
 
+    fn close_ready(state: &mut State, runtime: &Runtime) {
+        state.closing.retain(|&terminal, &mut (at, holder_pid)| {
+            if at > Instant::now() {
+                return true;
+            }
+            if runtime
+                .terminal(terminal)
+                .is_ok_and(|info| info.holder_pid == holder_pid)
+                && let Err(error) = runtime.signal(terminal, TERMINATE_SIGNAL)
+            {
+                Self::report(terminal, &error);
+            }
+            false
+        });
+    }
+
     fn apply_events(state: &mut State, events: &mut EventSub, runtime: &Runtime) {
         let now = Instant::now();
         for event in events.try_iter().take(1000) {
             let terminal = match event {
-                RuntimeEvent::Created(id) | RuntimeEvent::Exited(id, _) => id,
+                RuntimeEvent::Created(id) => id,
+                RuntimeEvent::Exited(id, _) => {
+                    let _closure = state.closing.remove(&id);
+                    id
+                }
                 RuntimeEvent::Status(status) => TermId(status.term),
             };
             if let Some(job) = state.pending.get_mut(&terminal) {

@@ -22,6 +22,7 @@ use crate::viewers::Viewer;
 use super::Server;
 use super::streams::Channel;
 
+pub(super) mod orch;
 mod projects;
 mod run;
 mod terminal;
@@ -153,7 +154,7 @@ fn call(server: &Server, method: &str, args: Value) -> Result<Value, RpcError> {
         | api::WORKTREE_SHOW
         | api::WORKTREE_RM
         | api::WORKTREE_SET => projects::dispatch(server, method, args),
-        _ => Err(rpc_error(-32601, "method_not_found")),
+        _ => orch::call(server, method, args),
     }
 }
 
