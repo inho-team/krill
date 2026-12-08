@@ -31,6 +31,8 @@ Linux에서는 `~/.config/systemd/user/krill.service`를 활성화합니다. 로
 
 소스를 업데이트한 뒤 `scripts/install.sh`를 다시 실행합니다. macOS에서는 임시 위치에 복사한 바이너리를 서명합니다. 스크립트는 각 바이너리를 원자적으로 교체하고 등록된 서비스를 재시작합니다.
 
+업그레이드 후 CLI와 실행 중인 데몬의 프로토콜 버전이 다르면 `krill daemon info`와 `krill doctor`가 데몬의 protocol, 빌드, PID를 표시합니다. `krill daemon restart`를 실행하면 기존 데몬을 종료하고 터미널을 유지한 채 새 데몬을 시작합니다. 기존 데몬만 종료하려면 `krill daemon stop`을 사용합니다.
+
 ## 제거
 
 ```sh
@@ -41,5 +43,7 @@ rm -f ~/.krill/bin/krill ~/.krill/bin/krill-daemon
 세션 데이터와 로그는 `~/.krill`에서 별도로 관리합니다.
 
 ## 메모리 측정
+
+`krill doctor --memory`는 실행 중인 core와 holder별 PID, RSS, footprint(macOS) 또는 PSS(Linux)를 표시합니다. 표의 합계에서 footprint 또는 PSS를 150 MB 기준과 비교할 수 있습니다. `krill doctor --memory --json`은 데몬의 측정 결과를 KiB 단위로 출력합니다. 실행 중인 데몬이 없으면 새 데몬을 시작하지 않고 종료 코드 1을 반환합니다.
 
 `scripts/measure-memory.sh`는 매번 새 임시 세션에서 셸 10개를 열고 유휴 상태와 출력 꼬리가 찬 상태의 요약 표를 출력합니다. 단계마다 세 번 측정해 합계의 중앙값을 고르고, 그 시점의 프로세스별 RSS와 footprint(macOS) 또는 PSS(Linux)를 표시합니다. 출력 꼬리가 찬 상태의 core와 모든 holder 합계가 150 MB 이하면 PASS입니다.

@@ -3,10 +3,15 @@
 use std::fmt;
 use std::io::{self, Write};
 
-use krill_protocol::api::{AgentState, DaemonInfoResult, Event, LsResult, StatusResult, TermState};
+use krill_protocol::api::{
+    AgentState, DaemonInfoResult, DaemonMemoryResult, Event, LsResult, ProcessMemory, StatusResult,
+    TermState,
+};
 use serde::Serialize;
 
 use crate::commands::Error;
+
+const MEMORY_LIMIT_BYTES: u128 = 150_000_000;
 
 pub(crate) fn line(args: fmt::Arguments<'_>) -> Result<(), Error> {
     let mut out = io::stdout().lock();
@@ -118,6 +123,84 @@ pub(crate) fn daemon(info: &DaemonInfoResult, as_json: bool) -> Result<(), Error
     }
     out.flush()?;
     Ok(())
+}
+
+pub(crate) fn memory(snapshot: &DaemonMemoryResult, as_json: bool) -> Result<(), Error> {
+    if as_json {
+        return json(snapshot);
+    }
+    let footprint = snapshot.total_footprint_kib.is_some()
+        || snapshot.core.sample.footprint_kib.is_some()
+        || snapshot
+            .holders
+            .iter()
+            .any(|holder| holder.process.sample.footprint_kib.is_some());
+    let (metric, total) = if footprint {
+        ("Footprint", snapshot.total_footprint_kib)
+    } else {
+        ("PSS", snapshot.total_pss_kib)
+    };
+
+    let mut out = io::stdout().lock();
+    writeln!(
+        out,
+        "프로세스 {:>8} {:>12} {:>16}",
+        "PID",
+        "RSS (KiB)",
+        format!("{metric} (KiB)")
+    )?;
+    let row = |out: &mut io::StdoutLock<'_>, name, process: ProcessMemory| {
+        let sample = process.sample;
+        let measurement = if footprint {
+            sample.footprint_kib
+        } else {
+            sample.pss_kib
+        };
+        writeln!(
+            out,
+            "{name:<8} {:>8} {:>12} {:>16}",
+            process.pid,
+            sample.rss_kib,
+            memory_counter(measurement)
+        )
+    };
+    row(&mut out, "core", snapshot.core)?;
+    let mut rss = u128::from(snapshot.core.sample.rss_kib);
+    for holder in &snapshot.holders {
+        row(&mut out, "holder", holder.process)?;
+        rss += u128::from(holder.process.sample.rss_kib);
+    }
+    writeln!(
+        out,
+        "합계     {:>8} {rss:>12} {:>16}",
+        "-",
+        memory_counter(total)
+    )?;
+    if let Some(total) = total {
+        let bytes = u128::from(total) * 1024;
+        let verdict = if bytes <= MEMORY_LIMIT_BYTES {
+            "기준 이내"
+        } else {
+            "기준 초과"
+        };
+        writeln!(
+            out,
+            "{metric} 합계 {}.{:02} MB / 150 MB · {verdict}",
+            bytes / 1_000_000,
+            (bytes / 10_000) % 100
+        )?;
+    } else {
+        writeln!(
+            out,
+            "{metric} 합계를 구할 수 없어 150 MB 기준과 비교할 수 없습니다."
+        )?;
+    }
+    out.flush()?;
+    Ok(())
+}
+
+fn memory_counter(value: Option<u64>) -> String {
+    value.map_or_else(|| "-".into(), |number| number.to_string())
 }
 
 fn terminal_state(state: TermState) -> &'static str {

@@ -1,6 +1,6 @@
 // Ported from herdr-core v0.1.23 (d214843) crates/herdr-core/src/cli/server.rs, Apache-2.0.
 
-use std::io;
+use std::io::{self, Write};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -8,7 +8,7 @@ use clap::Subcommand;
 use krill_client::{Client, ClientError, ConnectOptions};
 use krill_protocol::api::{self, DaemonInfoResult, Empty};
 
-use super::{DAEMON_ABSENT, Error, call, empty};
+use super::{DAEMON_ABSENT, Error, RPC_TIMEOUT, call, empty};
 use crate::{output, platform};
 
 const STOP_TIMEOUT: Duration = Duration::from_secs(10);
@@ -28,28 +28,61 @@ pub(super) enum Action {
 
 pub(super) fn execute(mut options: ConnectOptions, action: Action) -> Result<(), Error> {
     options.autostart = matches!(action, Action::Restart);
-    let client = Client::connect(&options).map_err(connection_error)?;
+    let client = match Client::connect(&options) {
+        Ok(client) => client,
+        Err(ClientError::Mismatch { client, .. }) => {
+            return execute_unversioned(&options, action, client);
+        }
+        Err(error) => return Err(connection_error(error)),
+    };
     match action {
         Action::Info => output::daemon(&info(&client)?, false),
         Action::Stop => {
             stop(&client)?;
             output::line(format_args!("데몬 종료를 요청했습니다"))
         }
-        Action::Restart => restart(&options, client),
+        Action::Restart => {
+            let old = info(&client)?;
+            stop(&client)?;
+            drop(client);
+            restart(&options, &old)
+        }
     }
 }
 
-fn restart(options: &ConnectOptions, client: Client) -> Result<(), Error> {
-    let old = info(&client)?;
-    stop(&client)?;
-    drop(client);
+fn execute_unversioned(
+    options: &ConnectOptions,
+    action: Action,
+    protocol: u32,
+) -> Result<(), Error> {
+    let client = Client::connect_unversioned(options).map_err(connection_error)?;
+    match action {
+        Action::Info => {
+            let warning = report_mismatch(&client, protocol, false, RPC_TIMEOUT)?;
+            let mut err = io::stderr().lock();
+            writeln!(err, "krill: {warning}")?;
+            Ok(())
+        }
+        Action::Stop => {
+            client.daemon_stop_unversioned(RPC_TIMEOUT)?;
+            output::line(format_args!("데몬 종료를 요청했습니다"))
+        }
+        Action::Restart => {
+            let old = client.daemon_info_unversioned(RPC_TIMEOUT)?.daemon;
+            client.daemon_stop_unversioned(RPC_TIMEOUT)?;
+            drop(client);
+            restart(options, &old)
+        }
+    }
+}
 
-    let restarted = match wait_for_replacement(options, &old)? {
+fn restart(options: &ConnectOptions, old: &DaemonInfoResult) -> Result<(), Error> {
+    let restarted = match wait_for_replacement(options, old)? {
         Some(info) => info,
         None => info(&Client::connect(options).map_err(connection_error)?)?,
     };
     output::daemon(&restarted, false)?;
-    if identity(&old) == identity(&restarted) {
+    if identity(old) == identity(&restarted) {
         return Err(Error::failure(format!(
             "데몬 PID {}의 기존 세대 {}가 계속 실행 중입니다. 데몬 로그를 확인하세요",
             old.pid, old.generation
@@ -58,12 +91,36 @@ fn restart(options: &ConnectOptions, client: Client) -> Result<(), Error> {
     Ok(())
 }
 
-pub(super) fn doctor(mut options: ConnectOptions, as_json: bool) -> Result<(), Error> {
+pub(super) fn doctor(
+    mut options: ConnectOptions,
+    memory: bool,
+    as_json: bool,
+) -> Result<(), Error> {
     options.autostart = false;
-    let client = Client::connect(&options).map_err(|error| doctor_error(error, &options))?;
+    let timeout = options.connect_timeout;
+    let client = match Client::connect(&options) {
+        Ok(client) => client,
+        Err(ClientError::Mismatch { client, .. }) => {
+            let unversioned = Client::connect_unversioned(&options)
+                .map_err(|error| doctor_error(error, &options))?;
+            return Err(Error::failure(report_mismatch(
+                &unversioned,
+                client,
+                as_json,
+                timeout,
+            )?));
+        }
+        Err(error) => return Err(doctor_error(error, &options)),
+    };
+    if memory {
+        let snapshot = client
+            .call_with_timeout(api::DAEMON_MEMORY, &Empty {}, timeout)
+            .map_err(|error| doctor_error(error, &options))?;
+        return output::memory(&snapshot, as_json);
+    }
     let check = || {
         client
-            .call_with_timeout(api::DAEMON_INFO, &Empty {}, options.connect_timeout)
+            .call_with_timeout(api::DAEMON_INFO, &Empty {}, timeout)
             .map_err(|error| doctor_error(error, &options))
     };
     let first: DaemonInfoResult = check()?;
@@ -73,6 +130,22 @@ pub(super) fn doctor(mut options: ConnectOptions, as_json: bool) -> Result<(), E
     } else {
         diagnose(&first, &first, as_json)
     }
+}
+
+fn report_mismatch(
+    client: &Client,
+    cli_protocol: u32,
+    as_json: bool,
+    timeout: Duration,
+) -> Result<String, Error> {
+    let info = client.daemon_info_unversioned(timeout)?;
+    if as_json {
+        output::json(&info)?;
+    } else {
+        output::daemon(&info.daemon, false)?;
+        output::line(format_args!("데몬 protocol {}", info.protocol))?;
+    }
+    Ok(mismatch_warning(cli_protocol, info.protocol))
 }
 
 fn diagnose(
@@ -160,14 +233,18 @@ fn connection_error(error: ClientError) -> Error {
         {
             Error::failure(DAEMON_ABSENT)
         }
-        ClientError::Mismatch { client, server } => {
-            let server = server.map_or_else(|| "알 수 없음".into(), |version| version.to_string());
-            Error::failure(format!(
-                "데몬 버전이 CLI와 다릅니다 (데몬 프로토콜 {server}, CLI {client}). CLI와 같은 버전의 데몬으로 서비스를 재시작하거나 데몬 프로세스 종료 후 다시 실행하세요"
-            ))
-        }
+        ClientError::Mismatch { client, server } => Error::failure(server.map_or_else(
+            || mismatch_warning(client, "알 수 없음"),
+            |server| mismatch_warning(client, server),
+        )),
         _ => error.into(),
     }
+}
+
+fn mismatch_warning(cli: u32, daemon: impl std::fmt::Display) -> String {
+    format!(
+        "데몬 버전이 CLI와 다릅니다(데몬 protocol {daemon}, CLI {cli}). `krill daemon restart`로 교체하세요"
+    )
 }
 
 fn identity(info: &DaemonInfoResult) -> (u32, u64) {
