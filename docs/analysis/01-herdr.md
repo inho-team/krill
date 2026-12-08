@@ -119,6 +119,7 @@ iPhone·iPad·Android 앱은 무료이고 소스는 공개되지 않았다. herd
 - **머신 찾기:** 한 머신이 붙으면 SSH 설정의 호스트와 Tailscale 기기를 후보로 보여 준다. 집 밖에서는 Tailscale이나 VPN을 쓰고, Tailscale SSH는 키 없이 된다([모바일 페이지](https://herdr.dev/mobile/), 공식 사이트 기준). 키 인증이 되는데도 비밀번호를 묻는 문제, iOS 앱에 Tailscale 내장 요청이 이슈로 올라와 있다([#864](https://github.com/herdrdev/herdr-app/issues/864), [#1760](https://github.com/herdrdev/herdr-app/issues/1760), 이슈 기준).
 - **Inbox:** 모든 머신의 에이전트를 "나에게 필요한 것" 순으로 정렬한다. 안 읽음은 파란 점이고, 오른쪽으로 밀면 고정·읽음, 왼쪽으로 밀면 Esc를 보낸다. 배너 알림은 앱이 열려 있을 때만 뜬다([모바일 페이지](https://herdr.dev/mobile/), 공식 사이트 기준). 상태 자체는 core가 OSC 7501 보고로 갖고 있는 값이다([status.rs](https://github.com/herdrdev/herdr-core/blob/d21484342a1431b018f41e753b328ad049983649/crates/herdr-core/src/status.rs#L1-L3)).
 - **터미널:** 실제 터미널에 Esc·Ctrl·Tab·화살표 키 바(바꿀 수 있음)를 두고, 작성 상자는 한 번의 붙여넣기 뒤 Enter로 보낸다. 받아쓰기는 폰에 내려받은 음성 모델로 돈다. iPad와 폴더블에서는 사이드바와 터미널을 나란히 보여 주고, 데모 모드가 있다([모바일 페이지](https://herdr.dev/mobile/), 공식 사이트 기준).
+- **화면 구성(데모 관찰, Android 1.0.9):** 하단 탭은 Inbox와 Spaces 둘이다. Inbox는 Pinned·Needs you·Done·Working·Idle 순으로 묶고, 행마다 프로젝트 이니셜 아바타·작업 제목·머신·상태·경과 시간을 보여 준다. 오른쪽으로 밀면 Pin, 왼쪽으로 밀면 Esc다. 터미널 헤더를 가로로 밀면 같은 탭의 다음 터미널로 넘어가고, 탭 개요는 pane 배치를 실시간 축소판으로 그린다. 키 바는 6키씩 3페이지(18키)이고 Enter·키보드·작성 버튼은 고정이다. 머신 추가는 주소·사용자·포트 세 칸이다. 받아쓰기는 Google 엔진 외에 Parakeet·Whisper 모델(153 MB~988 MB)을 내려받아 쓸 수 있다. 외관은 System·Dark·Light이고 터미널 테마도 함께 바뀐다(라이트 Catppuccin Latte, 다크 Ghostty Default). 알림 설정은 "Soon"으로 비활성이다.
 - **터미널 크기:** 사이트는 "폰에서 보는 것은 컴퓨터의 크기를 바꾸지 않는다"고 한다([모바일 페이지](https://herdr.dev/mobile/), 공식 사이트 기준). 한편 데스크톱과 폰이 같은 터미널 크기를 두고 다툰다는 이슈가 열려 있다([herdr-app#1852](https://github.com/herdrdev/herdr-app/issues/1852), [herdr-core#69](https://github.com/herdrdev/herdr-core/issues/69), 이슈 기준).
 - **운영 문제(이슈 기준):** 백그라운드에서 실시간 스트리밍을 계속해 배터리가 빨리 닳는다([#1127](https://github.com/herdrdev/herdr-app/issues/1127)). iOS 최소 버전은 26이다([herdr-core#238](https://github.com/herdrdev/herdr-core/issues/238)).
 - **내 ADE에 주는 시사점:** 데몬 + 테일넷 위 모바일 앱 구성이라면 처음부터 백그라운드 진입 시 스트리밍 중지(상태 이벤트만 유지)와 보는 쪽(viewer)마다 터미널 크기를 다루는 규칙을 설계에 넣는다. 모바일 UI는 Flutter 대신 "Rust 코어 + UniFFI + 플랫폼 네이티브 UI"로 갈 수도 있고, herdr가 이 방식이 실제 제품으로 동작하는 사례다(04-gui-frameworks에서 비교).
@@ -250,7 +251,8 @@ TUI(v0.9.5)의 crate다. 앱·core의 crate는 [위 표](#주요-crate-herdr-app
 | 반투명 상호작용 색 | hover·selected·border를 흰색(라이트는 검정) 알파로 두어 어느 배경에서도 같은 무게 | [resolve()](https://github.com/herdrdev/herdr-app/blob/4db83ff8e282aa4fb2fbfb35b7b3b9b302dd525e/src/settings.rs#L311-L325) |
 | 글꼴 번들 | UI는 Geist 13px, 터미널은 JetBrains Mono 14px. 바이너리에 넣어 플랫폼마다 같게 | [BUNDLED_FONTS](https://github.com/herdrdev/herdr-app/blob/4db83ff8e282aa4fb2fbfb35b7b3b9b302dd525e/src/settings.rs#L1010-L1018) |
 | 30px 행과 흐린 위계 | 행 높이 30, 반지름 7, 경과 시간 11.5px 흐린 색, 포커스 행만 배경 | [에이전트 행](https://github.com/herdrdev/herdr-app/blob/4db83ff8e282aa4fb2fbfb35b7b3b9b302dd525e/defaults/mods/sheet-side/agents.js#L193-L232) |
-| 모바일 Inbox(상태별 섹션) | 폰 앱 첫 화면을 Needs you / Done / Working / Idle 섹션 목록으로 구성 | [모바일 페이지](https://herdr.dev/mobile/) (공식 사이트 기준), 섹션 구분은 [Inbox 이미지](https://herdr.dev/mobile/inbox.webp) (추정, 이미지 관찰) |
+| 모바일 Inbox(상태별 섹션) | 폰 앱 첫 화면을 Needs you / Done / Working / Idle 섹션 목록으로 구성 | [모바일 페이지](https://herdr.dev/mobile/) (공식 사이트 기준), 섹션 구분은 [Inbox 이미지](https://herdr.dev/mobile/inbox.webp)와 데모 모드에서 확인(데모 관찰, Android 1.0.9) |
+| 모바일 조작 조합 | 상태별 Inbox, 두 방향 스와이프(Pin·Esc), 페이지로 넘기는 키 바와 고정 Enter·작성 버튼, pane 지도 축소판을 모바일 기준안으로 삼음 | 데모 관찰, Android 1.0.9 |
 
 ### 참고할 구현 패턴
 

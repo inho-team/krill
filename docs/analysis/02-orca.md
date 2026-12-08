@@ -47,6 +47,16 @@ Orca의 iOS·Android 클라이언트는 Expo와 React Native로 구성된다. �
 
 Orca는 모바일 UI, 터미널 엔진, 호스트 런타임을 분리할 수 있다는 구현 사례다. Flutter를 1순위로 둘 근거는 Dart로 구성한 화면과 상태 관리 위에 이 계약을 유지하고, 터미널에는 WebView 기반 xterm.js를 재사용할 수 있다는 설계에 있다. Flutter 확정 전에는 두 운영체제에서 동일한 시나리오를 검증한다. 같은 호스트에 등록한 뒤 긴 터미널 출력을 수신하면서 입력·resize를 보내고, 백그라운드에서 푸시를 받은 다음 복귀해 터미널과 대화를 복구하는 시나리오다.
 
+#### 앱 화면 (앱 관찰, Android 0.0.71)
+
+Play 설치본 0.0.71을 페어링 없이 열어 본 결과다. 분석 기준 소스의 모바일 버전은 0.0.73이라 문구가 조금 다를 수 있다. 데모 모드는 없고, 페어링 뒤 화면은 [모바일 문서](https://orca.dev/docs/mobile)와 그 [포스터 이미지](https://media.orca.dev/docs/posters/orca-mobile.jpg)로 보완했다(공식 사이트 기준). 포스터는 통계 카드·Desktops·Resume·Account usage·Quick actions로 된 이전 홈 화면이라 0.0.71의 탭 구성과 다르다.
+
+- **첫 화면과 탭:** 첫 화면은 "Connect your desktop" 3단계 안내(데스크톱 Settings → Mobile에서 QR 생성, 스캔, 연결)다. 페어링은 QR 스캔과 코드 붙여넣기를 모두 지원한다. 하단 탭은 Feed·Bots·Agents·Usage·Automations 다섯 개이고, 페어링 전에는 모두 빈 상태다.
+- **터미널 크기:** Terminal 설정의 "When you leave the app"은 폰에서 터미널을 쓰는 동안 데스크톱 터미널을 폰 크기로 줄이고, 앱을 떠날 때 폰 크기를 유지할지 데스크톱 크기로 되돌릴지 고르게 한다. 데스크톱 배너의 Restore로 직접 되돌릴 수도 있다([터미널 설정 화면](https://github.com/stablyai/orca/blob/4eaacae04356849f4e104fa013bbd31551631ed6/mobile/app/terminal-settings.tsx#L205-L244)). 글꼴 크기는 핀치로 바꾸고 그 기기에만 적용된다.
+- **Chat UI:** Claude·Codex 등 지원 에이전트 세션을 원시 CLI 대신 채팅 화면으로 여는 기기 기본값이 있고, 기본은 Off다. 세션 탭을 길게 눌러 그 탭만 바꿀 수 있다([모바일 문서](https://orca.dev/docs/mobile), 공식 사이트 기준).
+- **음성·알림·진단:** 전사 위치는 Automatic·이 폰(약 65 MB 언어 모델)·컴퓨터 중에서 고른다. 알림은 "자리 비움일 때만(3분 무입력 또는 잠금)", "에이전트가 나를 필요로 할 때만", "보고 있는 workspace 생략"을 고를 수 있고, 7일 동안 앱을 쓰지 않으면 멈춘다. Troubleshooting에는 포트 6768 방화벽, 서로 다른 Wi-Fi, Tailscale 호스트 연결 불가 같은 항목이 있다.
+- **herdr와의 차이:** herdr는 폰이 데스크톱 터미널 크기를 바꾸지 않는다고 밝히지만, orca는 폰 크기로 줄이고 떠날 때의 정책을 설정으로 둔다. herdr는 터미널 화면만 쓰는 반면 orca는 Chat UI를 함께 둔다([01-herdr 모바일](01-herdr.md#모바일)).
+
 ## 메모리 측정
 
 ### 측정 조건
