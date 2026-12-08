@@ -25,6 +25,7 @@ pub(super) struct Link {
     pub(super) pid: u32,
     pub(super) build: String,
     draining: AtomicBool,
+    closed: AtomicBool,
     writer: Mutex<Stream>,
     closer: Stream,
 }
@@ -32,6 +33,10 @@ pub(super) struct Link {
 impl Link {
     pub(super) fn draining(&self) -> bool {
         self.draining.load(Ordering::Relaxed)
+    }
+
+    pub(super) fn closed(&self) -> bool {
+        self.closed.load(Ordering::Acquire)
     }
 
     pub(super) fn drain(&self) -> Result<(), RuntimeError> {
@@ -61,6 +66,9 @@ impl Link {
     }
 
     fn write_locked(&self, stream: &mut Stream, frame: &[u8]) -> Result<(), RuntimeError> {
+        if self.closed() {
+            return Err(RuntimeError::Disconnected);
+        }
         if let Err(error) = stream.write_all(frame) {
             self.close();
             return Err(error.into());
@@ -69,7 +77,9 @@ impl Link {
     }
 
     pub(super) fn close(&self) {
-        drop(self.closer.shutdown(Shutdown::Both));
+        if !self.closed.swap(true, Ordering::AcqRel) {
+            drop(self.closer.shutdown(Shutdown::Both));
+        }
     }
 }
 
@@ -319,12 +329,13 @@ fn recover(path: &Path, shared: &Shared) -> Option<Connected> {
             return None;
         }
         match recover_once(path, shared, deadline) {
-            Ok(connected) => return Some(connected),
-            Err(RuntimeError::Io(error))
-                if matches!(
-                    error.kind(),
-                    io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
-                ) => {}
+            Ok(Some(connected)) => return Some(connected),
+            Ok(None) => {
+                if shared.retry_missing_spawn(path) {
+                    return None;
+                }
+            }
+            Err(RuntimeError::Io(error)) if error.kind() == io::ErrorKind::ConnectionRefused => {}
             Err(error) => diagnostic(format_args!(
                 "cannot reconnect holder {}: {error}",
                 path.display()
@@ -337,8 +348,12 @@ fn recover_once(
     path: &Path,
     shared: &Shared,
     deadline: Instant,
-) -> Result<Connected, RuntimeError> {
-    let stream = Stream::connect(path)?;
+) -> Result<Option<Connected>, RuntimeError> {
+    let stream = match Stream::connect(path) {
+        Ok(stream) => stream,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error.into()),
+    };
     let next_id = shared.lock().saved.next_id;
     adopt(
         path.to_owned(),
@@ -347,6 +362,7 @@ fn recover_once(
         deadline.min(Instant::now() + WAIT),
         next_id,
     )
+    .map(Some)
 }
 
 pub(super) fn adopt(
@@ -383,6 +399,7 @@ pub(super) fn adopt(
         pid: replay.welcome.pid,
         build: replay.welcome.build_id.clone(),
         draining: AtomicBool::new(replay.welcome.draining),
+        closed: AtomicBool::new(false),
         writer: Mutex::new(input.stream.try_clone()?),
         closer: input.stream.try_clone()?,
     });

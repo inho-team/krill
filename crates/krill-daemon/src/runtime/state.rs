@@ -16,6 +16,7 @@ use crate::platform::Wake;
 use super::connection::{Link, Replay, WAIT};
 use super::controls::Control;
 use super::persistence::{SaveQueue, Saved};
+use super::spawn::SpawnOutcome;
 use super::subscriptions::EventSender;
 use super::terminals::{Output, Record, RpcStatus};
 use super::{
@@ -49,8 +50,7 @@ pub(super) struct State {
 
 pub(super) struct PendingSpawn {
     pub(super) id: TermId,
-    pub(super) retry_exiting: bool,
-    pub(super) reply: Option<Result<(), String>>,
+    pub(super) reply: Option<Result<SpawnOutcome, RuntimeError>>,
 }
 
 impl State {
@@ -403,7 +403,13 @@ impl Shared {
         }
         for id in ids {
             let _changed = state.exit(id, UNKNOWN_EXIT);
-            self.reply(state, id, Err("holder no longer retains terminal".into()));
+            self.reply(
+                state,
+                id,
+                Err(RuntimeError::Spawn(
+                    "holder no longer retains terminal".into(),
+                )),
+            );
         }
         self.changed.notify_all();
         self.saver.dirty();
@@ -453,7 +459,7 @@ impl Shared {
             record.holder_build.clone_from(&link.build);
             (record.cols, record.rows) = size;
             state.started(id, term.pid);
-            self.reply(&mut state, id, Ok(()));
+            self.reply(&mut state, id, Ok(SpawnOutcome::Started));
             state.saved.next_id = state.saved.next_id.max(id.0.saturating_add(1));
         }
         for (id, (offset, bytes)) in replay.tails {
@@ -548,6 +554,24 @@ impl Shared {
         self.exit_missing(&mut state, missing);
     }
 
+    pub(super) fn retry_missing_spawn(&self, path: &Path) -> bool {
+        let mut state = self.lock();
+        let Some(pending) = &state.pending else {
+            return false;
+        };
+        let id = pending.id;
+        // A retiring holder removes its socket after releasing all known terminals.
+        let only_pending = {
+            let mut live = state.live_on(path);
+            live.next().is_some_and(|(term, _)| term == id) && live.next().is_none()
+        };
+        only_pending && self.retry_spawn(&mut state, id, RuntimeError::Disconnected)
+    }
+
+    pub(super) fn retry_unsent_spawn(&self, id: TermId, error: RuntimeError) {
+        let _retry = self.retry_spawn(&mut self.lock(), id, error);
+    }
+
     pub(super) fn receive(&self, link: &Link, msg: Msg) {
         let mut state = self.lock();
         if !state.is_connected(link) {
@@ -557,7 +581,7 @@ impl Shared {
             Msg::Spawned { term, pid } if state.owns(link, TermId(term)) => {
                 state.started(TermId(term), pid);
                 self.saver.dirty();
-                self.reply(&mut state, TermId(term), Ok(()));
+                self.reply(&mut state, TermId(term), Ok(SpawnOutcome::Started));
             }
             Msg::SpawnFailed { term, error } if state.owns(link, TermId(term)) => {
                 self.spawn_failed(&mut state, TermId(term), error);
@@ -594,24 +618,39 @@ impl Shared {
         if !state.starting(id) {
             return;
         }
-        let will_retry = error == "holder_exiting"
-            && state.pending.as_ref().is_some_and(|pending| {
-                pending.id == id && pending.retry_exiting && pending.reply.is_none()
-            });
-        if will_retry {
-            // The old holder has definitively refused this ID. Its reconnect
-            // worker must not resolve the record while a replacement is starting.
-            if let Some(record) = state.saved.terminals.get_mut(&id) {
-                record.holder_socket = None;
-            }
-            self.saver.dirty();
-        } else if state.exit(id, UNKNOWN_EXIT) {
+        if error == "holder_exiting"
+            && self.retry_spawn(state, id, RuntimeError::Spawn("holder_exiting".into()))
+        {
+            return;
+        }
+        if state.exit(id, UNKNOWN_EXIT) {
             self.saver.dirty();
         }
-        self.reply(state, id, Err(error));
+        self.reply(state, id, Err(RuntimeError::Spawn(error)));
     }
 
-    fn reply(&self, state: &mut State, id: TermId, result: Result<(), String>) {
+    fn retry_spawn(&self, state: &mut State, id: TermId, error: RuntimeError) -> bool {
+        if state.closing
+            || !state.starting(id)
+            || !state
+                .pending
+                .as_ref()
+                .is_some_and(|pending| pending.id == id && pending.reply.is_none())
+        {
+            return false;
+        }
+        // Detach the record before the old holder's reconnect worker can resolve it.
+        if let Some(record) = state.saved.terminals.get_mut(&id) {
+            record.holder_socket = None;
+            record.holder_pid = 0;
+            record.holder_build.clear();
+        }
+        self.saver.dirty();
+        self.reply(state, id, Ok(SpawnOutcome::Retry(error)));
+        true
+    }
+
+    fn reply(&self, state: &mut State, id: TermId, result: Result<SpawnOutcome, RuntimeError>) {
         if let Some(pending) = &mut state.pending
             && pending.id == id
             && pending.reply.is_none()

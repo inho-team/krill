@@ -10,11 +10,16 @@ use super::state::{PendingSpawn, UNKNOWN_EXIT};
 use super::terminals::Record;
 use super::{RunRequest, Runtime, RuntimeError, TermId, launch, now_ms};
 
+pub(super) enum SpawnOutcome {
+    Started,
+    Retry(RuntimeError),
+}
+
 impl Runtime {
     /// Starts a terminal on a compatible holder, launching one if necessary.
     ///
-    /// An explicit holder-exiting response allows one retry. An unconfirmed
-    /// result retains the terminal record for a later response or replay.
+    /// A request the retiring holder could not accept is retried once with the
+    /// same ID. An unconfirmed result retains the record for a later response or replay.
     ///
     /// # Errors
     ///
@@ -34,18 +39,31 @@ impl Runtime {
                 return Err(error.into());
             }
         };
-        match self.attempt(&link, id, &frame, true) {
-            Err(RuntimeError::Spawn(reason)) if reason == "holder_exiting" => {}
-            result => return result.map(|()| id),
-        }
-        drop(link.drain());
         let result = self
-            .launch_holder(&mut workers)
-            .and_then(|replacement| self.attempt(&replacement, id, &frame, false));
+            .attempt(&link, id, &frame)
+            .and_then(|outcome| match outcome {
+                SpawnOutcome::Started => Ok(()),
+                SpawnOutcome::Retry(_) => self.retry(&link, &mut workers, id, &frame),
+            });
         if matches!(&result, Err(error) if !matches!(error, RuntimeError::SpawnUnconfirmed(_))) {
             self.close_starting(id);
         }
         result.map(|()| id)
+    }
+
+    fn retry(
+        &self,
+        link: &Link,
+        workers: &mut BTreeMap<PathBuf, Worker>,
+        id: TermId,
+        frame: &[u8],
+    ) -> Result<(), RuntimeError> {
+        drop(link.drain());
+        let replacement = self.launch_holder(workers)?;
+        match self.attempt(&replacement, id, frame)? {
+            SpawnOutcome::Started => Ok(()),
+            SpawnOutcome::Retry(error) => Err(error),
+        }
     }
 
     fn available_holder(&self) -> Option<Arc<Link>> {
@@ -53,7 +71,7 @@ impl Runtime {
             .lock()
             .links
             .values()
-            .find(|link| !link.draining() && link.build == self.shared.build)
+            .find(|link| !link.closed() && !link.draining() && link.build == self.shared.build)
             .cloned()
     }
 
@@ -77,19 +95,14 @@ impl Runtime {
         Ok(id)
     }
 
-    fn attempt(
-        &self,
-        link: &Link,
-        id: TermId,
-        frame: &[u8],
-        retry_exiting: bool,
-    ) -> Result<(), RuntimeError> {
+    fn attempt(&self, link: &Link, id: TermId, frame: &[u8]) -> Result<SpawnOutcome, RuntimeError> {
         {
             let mut state = self.shared.lock();
-            if !state.is_connected(link) {
-                drop(state);
-                self.close_starting(id);
+            if state.closing {
                 return Err(RuntimeError::Disconnected);
+            }
+            if link.closed() || !state.is_connected(link) {
+                return Ok(SpawnOutcome::Retry(RuntimeError::Disconnected));
             }
             let record = state
                 .saved
@@ -99,28 +112,17 @@ impl Runtime {
             record.holder_socket = Some(link.path.clone());
             record.holder_pid = link.pid;
             record.holder_build.clone_from(&link.build);
-            state.pending = Some(PendingSpawn {
-                id,
-                retry_exiting,
-                reply: None,
-            });
+            state.pending = Some(PendingSpawn { id, reply: None });
         }
-        if let Err(error) = self.shared.saver.flush() {
-            self.close_starting(id);
-            return Err(error.into());
+        self.shared.saver.flush()?;
+        if let Err(error) = link.write(frame) {
+            // An incomplete frame cannot be decoded as a Spawn by the holder.
+            self.shared.retry_unsent_spawn(id, error);
         }
-        let current = self.shared.lock().links.get(&link.path).cloned();
-        let Some(current) = current else {
-            self.close_starting(id);
-            return Err(RuntimeError::Disconnected);
-        };
-        // A write can fail after sending part of the frame. The reconnect worker
-        // reconciles the outcome without issuing another Spawn.
-        drop(current.write(frame));
         self.wait_for_spawn(id)
     }
 
-    fn wait_for_spawn(&self, id: TermId) -> Result<(), RuntimeError> {
+    fn wait_for_spawn(&self, id: TermId) -> Result<SpawnOutcome, RuntimeError> {
         let deadline = Instant::now() + WAIT;
         let mut state = self.shared.lock();
         loop {
@@ -130,7 +132,7 @@ impl Runtime {
                 .and_then(|pending| pending.reply.take())
             {
                 state.pending = None;
-                return reply.map_err(RuntimeError::Spawn);
+                return reply;
             }
             let remaining = deadline.saturating_duration_since(Instant::now());
             if remaining.is_zero() {

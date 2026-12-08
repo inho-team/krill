@@ -285,6 +285,56 @@ impl Drop for HolderProcess {
 }
 
 #[test]
+fn run_after_holder_empty_exit_uses_new_holder() {
+    let fixture = Fixture::new();
+    let runtime = fixture.start("test");
+    let events = runtime.subscribe_events();
+    for expected in 1..=50 {
+        let id = runtime.spawn(fixture.request("exit 0")).unwrap();
+        assert_eq!(id, TermId(expected));
+        assert_eq!(
+            events.recv_timeout(TIMEOUT).unwrap(),
+            RuntimeEvent::Created(id)
+        );
+        assert!(matches!(
+            events.recv_timeout(TIMEOUT).unwrap(),
+            RuntimeEvent::Exited(term, exit) if term == id && exit.code == Some(0)
+        ));
+        runtime.release(id).unwrap();
+    }
+    runtime.shutdown();
+}
+
+#[test]
+fn sent_spawn_is_retried_when_retiring_holder_removes_socket() {
+    let fixture = Fixture::new();
+    let socket = fixture.socket("retiring");
+    let listener = UnixListener::bind(&socket).unwrap();
+    let holder = thread::spawn(move || {
+        let (mut stream, mut reader) = accept(&listener);
+        welcome(&mut stream, Vec::new());
+        let Some(Msg::Spawn(request)) = receive(&mut stream, &mut reader) else {
+            panic!("missing spawn");
+        };
+        assert_eq!(request.term, 1);
+        send(&mut stream, &Msg::Goodbye);
+        fs::remove_file(socket).unwrap();
+    });
+    let runtime = fixture.start("test");
+    let events = runtime.subscribe_events();
+    let id = runtime.spawn(fixture.request("exit 0")).unwrap();
+    assert_eq!(id, TermId(1));
+    assert_eq!(
+        events.recv_timeout(TIMEOUT).unwrap(),
+        RuntimeEvent::Created(id)
+    );
+    assert_ne!(runtime.list().pop().unwrap().holder_pid, process::id());
+    assert_eq!(runtime.list().len(), 1);
+    holder.join().unwrap();
+    runtime.shutdown();
+}
+
+#[test]
 fn spawn_ack_lost_does_not_duplicate() {
     let fixture = Fixture::new();
     let real_socket = fixture.home.join("real.sock");
