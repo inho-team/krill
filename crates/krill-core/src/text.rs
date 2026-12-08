@@ -1,5 +1,7 @@
 //! Plain-text lines and byte cursors derived from terminal output.
 
+use std::collections::VecDeque;
+
 use crate::tail::Sequence;
 
 /// A page of complete lines decoded from a retained output slice.
@@ -8,7 +10,7 @@ pub struct Lines {
     pub lines: Vec<String>,
     /// Offset within the original byte slice, after the last returned line.
     pub next: usize,
-    /// Whether another complete line remains in the slice.
+    /// Whether the page limit omitted any complete lines.
     pub limited: bool,
 }
 
@@ -18,12 +20,22 @@ pub struct Lines {
 /// A final carriage return awaits one more byte so a split CRLF stays together.
 #[must_use]
 pub fn read_lines(bytes: &[u8], start: usize, limit: usize) -> Lines {
-    let start = start.min(bytes.len());
-    let mut page = Lines {
-        lines: Vec::new(),
-        next: start,
-        limited: false,
-    };
+    collect_lines(bytes, Some(start), limit)
+}
+
+/// Reads the most recent complete lines in stream order.
+///
+/// The next cursor follows the latest complete line even when older lines were skipped.
+#[must_use]
+pub fn latest_lines(bytes: &[u8], limit: usize) -> Lines {
+    collect_lines(bytes, None, limit)
+}
+
+fn collect_lines(bytes: &[u8], cursor: Option<usize>, limit: usize) -> Lines {
+    let start = cursor.unwrap_or(0).min(bytes.len());
+    let mut next = start;
+    let mut limited = false;
+    let mut lines = VecDeque::new();
     let mut sequence = Sequence::Ground;
     let mut line = Vec::new();
     let mut bytes = bytes.iter().copied().enumerate().peekable();
@@ -50,15 +62,24 @@ pub fn read_lines(bytes: &[u8], start: usize, limit: usize) -> Lines {
                 None => break,
             }
         }
-        if page.lines.len() == limit {
-            page.limited = true;
-            break;
+        if lines.len() == limit {
+            limited = true;
+            if cursor.is_some() {
+                break;
+            }
+            drop(lines.pop_front());
         }
-        page.lines.push(String::from_utf8_lossy(&line).into_owned());
-        page.next = end;
+        if limit != 0 {
+            lines.push_back(String::from_utf8_lossy(&line).into_owned());
+        }
+        next = end;
         line.clear();
     }
-    page
+    Lines {
+        lines: lines.into(),
+        next,
+        limited,
+    }
 }
 
 fn visible_byte(byte: u8, at_start: bool) -> bool {

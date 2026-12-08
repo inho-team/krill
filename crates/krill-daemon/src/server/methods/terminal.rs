@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use krill_core::status::AgentState;
-use krill_core::text::read_lines;
+use krill_core::text::{latest_lines, read_lines};
 use krill_protocol::api::{
     DEFAULT_TERM_WAIT_TIMEOUT_MS, TermReadParams, TermReadResult, TermWaitParams, TermWaitResult,
     WaitFor,
@@ -16,16 +16,19 @@ use super::{rpc_error, term_info, value};
 
 pub(super) fn read(runtime: &Runtime, params: TermReadParams) -> Result<Value, RpcError> {
     let (info, tail) = runtime.output_snapshot(TermId(params.id))?;
-    let start = params.cursor.unwrap_or(tail.start);
-    let offset = usize::try_from(start.saturating_sub(tail.start)).unwrap_or(usize::MAX);
     let limit = params.limit.unwrap_or(120).min(2_000) as usize;
-    let page = read_lines(&tail.bytes, offset, limit);
+    let page = if let Some(start) = params.cursor {
+        let offset = usize::try_from(start.saturating_sub(tail.start)).unwrap_or(usize::MAX);
+        read_lines(&tail.bytes, offset, limit)
+    } else {
+        latest_lines(&tail.bytes, limit)
+    };
     value(TermReadResult {
         state: term_info(info).state,
         lines: page.lines,
         next_cursor: tail.start + page.next as u64,
         oldest_cursor: tail.start,
-        truncated: start < tail.start,
+        truncated: params.cursor.is_some_and(|start| start < tail.start),
         limited: page.limited,
     })
 }

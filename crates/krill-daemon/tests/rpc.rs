@@ -1084,7 +1084,7 @@ fn terminal_read_continues_from_raw_byte_cursor() {
     );
     let channel = client.attach(&id);
     let _output = client.output(channel, b"partial");
-    let first = client.call("term.read", json!({"id": id, "limit": 1}));
+    let first = client.call("term.read", json!({"id": id, "cursor": 0, "limit": 1}));
     assert_eq!(first["lines"], json!(["alpha"]));
     assert_eq!(first["limited"], true);
     assert_eq!(first["truncated"], false);
@@ -1121,4 +1121,29 @@ fn daemon_stop_wakes_terminal_waiters() {
         );
         thread::sleep(Duration::from_millis(10));
     }
+}
+
+#[test]
+fn cursorless_read_returns_latest_lines() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let id = daemon.run(
+        &mut client,
+        r"stty -echo; printf 'alpha\nbeta\ngamma\npartial'; read -r line; printf ' done\n'",
+    );
+    let channel = client.attach(&id);
+    let _output = client.output(channel, b"partial");
+    let latest = client.call("term.read", json!({"id": id, "limit": 2}));
+    assert_eq!(latest["lines"], json!(["beta", "gamma"]));
+    assert_eq!(latest["limited"], true);
+    assert_eq!(latest["next_cursor"], "alpha\r\nbeta\r\ngamma\r\n".len());
+
+    let _sent = client.call("send", json!({"id": id, "bytes_b64": "Cg=="}));
+    let _output = client.output(channel, b" done");
+    let resumed = client.call(
+        "term.read",
+        json!({"id": id, "cursor": latest["next_cursor"]}),
+    );
+    assert_eq!(resumed["lines"], json!(["partial done"]));
+    assert_eq!(resumed["limited"], false);
 }

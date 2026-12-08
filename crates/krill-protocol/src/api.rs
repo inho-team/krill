@@ -171,7 +171,7 @@ pub struct LsResult {
 pub struct TermReadParams {
     /// Terminal to read.
     pub id: TermId,
-    /// Absolute byte offset to resume at, or the oldest retained offset by default.
+    /// Absolute byte offset to resume at, or none to read the latest lines.
     pub cursor: Option<u64>,
     /// Maximum number of lines to return, defaulting to 120 and capped at 2,000.
     pub limit: Option<u32>,
@@ -190,7 +190,7 @@ pub struct TermReadResult {
     pub oldest_cursor: u64,
     /// Whether the requested offset preceded the retained output.
     pub truncated: bool,
-    /// Whether additional complete lines were available.
+    /// Whether the limit omitted any complete lines.
     pub limited: bool,
 }
 
