@@ -37,3 +37,4 @@ may_use = ["protocol", "core", "daemon", "client", "frontend"]
 [crates]
 # crate-name = "layer"
 krill-protocol = "protocol"
+krill-core = "core"
