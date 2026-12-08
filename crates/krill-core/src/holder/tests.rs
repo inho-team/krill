@@ -37,10 +37,10 @@ fn send(stream: &mut Stream, msg: &Msg) -> io::Result<()> {
     stream.write_all(&bytes)
 }
 
-fn expect_spawn(core: &mut Stream) {
+fn expect_spawn(core: &mut Stream, timeout: Duration) {
     let mut reader = Reader::new();
     let mut buf = [0; 1024];
-    let deadline = Instant::now() + TIMEOUT;
+    let deadline = Instant::now() + timeout;
     loop {
         let Some(msg) = reader.next().unwrap() else {
             assert!(Instant::now() < deadline, "holder never acknowledged spawn");
@@ -123,6 +123,86 @@ fn hello_preserves_startup_grace_and_stopping_refuses_connections() {
     assert_eq!(goodbye, encode(&Msg::Goodbye).unwrap());
 }
 
+#[cfg(unix)]
+#[test]
+fn restarts_core_after_grace() {
+    use std::os::unix::fs::PermissionsExt;
+
+    const GRACE: Duration = Duration::from_millis(200);
+    const DEADLINE: Duration = Duration::from_secs(20);
+
+    let dir = TestDir::new("restart");
+    let (mut holder, listener) = test_holder(&dir).unwrap();
+    let exe = dir.0.join("core");
+    let marker = dir.0.join("core.marker");
+    fs::write(
+        &exe,
+        "#!/bin/sh\n[ \"$#\" -eq 1 ] && [ \"$1\" = serve ] && : > \"$0.marker\"\n",
+    )
+    .unwrap();
+    fs::set_permissions(&exe, fs::Permissions::from_mode(0o700)).unwrap();
+    let cfg = &mut Arc::get_mut(&mut holder).unwrap().cfg;
+    cfg.grace = GRACE;
+    cfg.restart_core = Some(exe);
+
+    let connect = |generation| {
+        let mut core = Stream::connect(&holder.cfg.socket_path).unwrap();
+        core.set_read_timeout(DEADLINE).unwrap();
+        assert!(holder.accept_peer(listener.accept().unwrap()));
+        send(
+            &mut core,
+            &Msg::Hello(CoreHello {
+                version: VERSION,
+                build_id: "test".into(),
+                generation,
+            }),
+        )
+        .unwrap();
+        core
+    };
+    let mut core = connect(1);
+    send(
+        &mut core,
+        &Msg::Spawn(SpawnReq {
+            term: 1,
+            argv: ["/bin/bash", "-c", "read -r -t 60 line"]
+                .map(str::to_owned)
+                .to_vec(),
+            cwd: dir.0.clone(),
+            env: Vec::new(),
+            cols: 80,
+            rows: 24,
+        }),
+    )
+    .unwrap();
+    // This test controls the disconnect grace. Start supervision after the first spawn.
+    expect_spawn(&mut core, DEADLINE);
+    let (done, result) = mpsc::channel();
+    let supervisor = Arc::clone(&holder);
+    let _worker = thread::spawn(move || drop(done.send(supervisor.supervise())));
+    assert!(!marker.exists());
+    let disconnected = Instant::now();
+    drop(core);
+    while !marker.exists() && disconnected.elapsed() < DEADLINE {
+        thread::sleep(Duration::from_millis(10));
+    }
+    let restarted = marker.exists();
+    let elapsed = disconnected.elapsed();
+    let mut core = connect(2);
+    send(&mut core, &Msg::Release { term: 1 }).unwrap();
+    result.recv_timeout(DEADLINE).unwrap().unwrap();
+    holder.finish();
+
+    assert!(
+        restarted,
+        "holder did not restart the core within {DEADLINE:?}"
+    );
+    assert!(
+        elapsed >= GRACE,
+        "holder restarted the core after {elapsed:?}"
+    );
+}
+
 #[test]
 fn accept_error_keeps_terminals_alive() {
     let dir = TestDir::new("accept");
@@ -179,7 +259,7 @@ fn accept_error_keeps_terminals_alive() {
         }),
     )
     .unwrap();
-    expect_spawn(&mut core);
+    expect_spawn(&mut core, TIMEOUT);
     inject_on_next_connection(&mode, 1, &socket).unwrap();
     wait_until(|| mode.load(Ordering::SeqCst) == 0);
     let mut resumed = Stream::connect(&socket).unwrap();
