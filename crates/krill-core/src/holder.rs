@@ -79,9 +79,10 @@ impl Error for HolderError {
 
 /// Serves the bound listener until the holder has no retained terminals or pending spawns.
 ///
-/// The listener must be bound at `cfg.socket_path`. A compatible `Hello` takes
-/// over from any previous core of the same or an older generation. The first
-/// spawn must arrive within the startup grace period.
+/// The listener must be bound at `cfg.socket_path`. A compatible `Hello` can
+/// take over if its generation is at least as high as every previously
+/// accepted generation. The first spawn must arrive within the startup grace
+/// period.
 ///
 /// # Errors
 ///
@@ -136,6 +137,7 @@ struct State {
     spawns: BTreeMap<u32, PendingSpawn>,
     releases: usize,
     core: Option<Connection>,
+    highest_core_generation: u64,
     pending: BTreeMap<u64, Peer>,
     next_peer: u64,
     accept_error: Option<PlatformError>,
@@ -162,6 +164,7 @@ impl State {
             spawns: BTreeMap::new(),
             releases: 0,
             core: None,
+            highest_core_generation: 0,
             pending: BTreeMap::new(),
             next_peer: 0,
             accept_error: None,

@@ -27,7 +27,6 @@ pub(super) struct Peer {
 
 pub(super) struct Connection {
     pub(super) peer: Peer,
-    generation: u64,
     input_closed: bool,
     frames: VecDeque<Batch>,
     bytes: usize,
@@ -57,10 +56,9 @@ impl Batch {
 }
 
 impl Connection {
-    pub(super) fn new(peer: Peer, generation: u64) -> Self {
+    pub(super) fn new(peer: Peer) -> Self {
         Self {
             peer,
-            generation,
             input_closed: false,
             frames: VecDeque::new(),
             bytes: 0,
@@ -173,7 +171,7 @@ impl Replay {
                 offset: tail.start,
                 bytes: tail.bytes,
             });
-            if let Some(report) = &term.status {
+            if let Some(report) = &term.root_status {
                 replay.statuses.push(Msg::Status {
                     term: id,
                     report: report.clone(),
@@ -350,17 +348,13 @@ impl Holder {
 
     fn adopt(&self, id: u64, generation: u64) -> Option<Replay> {
         let mut state = self.lock();
-        if state.lifecycle != Lifecycle::Running
-            || state
-                .core
-                .as_ref()
-                .is_some_and(|core| generation < core.generation)
-        {
+        if state.lifecycle != Lifecycle::Running || generation < state.highest_core_generation {
             return None;
         }
         let peer = state.pending.remove(&id)?;
         let replay = Replay::capture(&state, &self.cfg.build_id);
-        let previous = state.core.replace(Connection::new(peer, generation));
+        state.highest_core_generation = generation;
+        let previous = state.core.replace(Connection::new(peer));
         state.reset_viewers();
         drop(state);
         if let Some(previous) = previous {
@@ -492,7 +486,7 @@ mod tests {
         };
         let _core = Stream::connect(&holder.cfg.socket_path).unwrap();
         let stream = listener.accept().unwrap();
-        let mut connection = Connection::new(Peer { id: 1, stream }, 1);
+        let mut connection = Connection::new(Peer { id: 1, stream });
         connection.bytes = BACKLOG_BYTES;
         let msg = Msg::SpawnFailed {
             term: 1,
