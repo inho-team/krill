@@ -1,8 +1,7 @@
 use std::fs::{self, DirBuilder, File, OpenOptions, Permissions};
 use std::io;
-use std::os::unix::fs::{DirBuilderExt, FileTypeExt, OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::Path;
-use std::process::Command;
 
 pub(crate) use std::os::unix::net::UnixStream as Stream;
 
@@ -22,16 +21,7 @@ pub(crate) fn private_file(path: &Path) -> io::Result<File> {
         .open(path)
 }
 
-pub(crate) fn endpoint_is_socket(path: &Path) -> io::Result<bool> {
-    Ok(fs::symlink_metadata(path)?.file_type().is_socket())
-}
-
-pub(crate) fn holder_command(executable: &Path) -> Command {
-    use std::os::unix::process::CommandExt;
-
-    // A core launched from a shell may be in the foreground process group.
-    // Keep the holder out of that group without changing terminal signal dispositions.
-    let mut command = Command::new(executable);
-    let _configured = command.process_group(0);
-    command
+pub(crate) fn endpoint_identity(path: &Path) -> io::Result<(u64, u64, bool)> {
+    let metadata = fs::symlink_metadata(path)?;
+    Ok((metadata.dev(), metadata.ino(), metadata.is_file()))
 }

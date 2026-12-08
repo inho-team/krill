@@ -1,17 +1,21 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use krill_core::platform::ExitInfo;
 use krill_core::status::book::Book;
 use krill_core::status::osc::parse_body;
-use krill_protocol::holder::Msg;
+use krill_protocol::holder::{HolderWelcome, Msg};
 use krill_protocol::paths::SessionPaths;
 
 use super::connection::{Link, Replay};
-use super::persistence::Saved;
+use super::persistence::{SaveQueue, Saved};
 use super::subscriptions::EventSender;
 use super::terminals::{Output, Record};
-use super::{EventSub, HolderInfo, RuntimeError, RuntimeEvent, TermId, TermInfo, diagnostic};
+use super::{
+    EventSub, HolderInfo, RuntimeError, RuntimeEvent, TermId, TermInfo, TermState, diagnostic,
+};
 
 pub(super) const UNKNOWN_EXIT: ExitInfo = ExitInfo {
     code: None,
@@ -20,11 +24,19 @@ pub(super) const UNKNOWN_EXIT: ExitInfo = ExitInfo {
 
 pub(super) struct State {
     pub(super) saved: Saved,
-    pub(super) links: BTreeMap<std::path::PathBuf, Arc<Link>>,
+    pub(super) links: BTreeMap<PathBuf, Arc<Link>>,
     pub(super) output: BTreeMap<TermId, Output>,
     pub(super) book: Book,
-    pub(super) pending: Option<(TermId, Option<Result<(), String>>)>,
+    pub(super) pending: Option<PendingSpawn>,
+    closing: bool,
+    reconnecting: BTreeSet<PathBuf>,
     events: Vec<EventSender>,
+}
+
+pub(super) struct PendingSpawn {
+    pub(super) id: TermId,
+    pub(super) retry_exiting: bool,
+    pub(super) reply: Option<Result<(), String>>,
 }
 
 impl State {
@@ -47,6 +59,8 @@ impl State {
             output: BTreeMap::new(),
             book,
             pending: None,
+            closing: false,
+            reconnecting: BTreeSet::new(),
             events: Vec::new(),
         }
     }
@@ -81,7 +95,14 @@ impl State {
             .iter()
             .map(|(&id, record)| {
                 let status = self.book.get(id.0);
-                record.info(id, status.and_then(|status| status.display))
+                let mut info = record.info(id, status.and_then(|status| status.display));
+                if record.exited.is_none()
+                    && let Some(path) = &record.holder_socket
+                    && !self.links.contains_key(path)
+                {
+                    info.state = TermState::Unreachable;
+                }
+                info
             })
             .collect()
     }
@@ -107,6 +128,29 @@ impl State {
                 terms: counts.get(&link.path).copied().unwrap_or_default(),
             })
             .collect()
+    }
+
+    pub(super) fn output_live(&self, term: &Record) -> bool {
+        term.exited.is_none()
+            && term.holder_socket.as_ref().is_none_or(|path| {
+                self.links.contains_key(path) || self.reconnecting.contains(path)
+            })
+    }
+
+    fn live_on<'a>(&'a self, path: &'a Path) -> impl Iterator<Item = (TermId, &'a Record)> {
+        self.saved
+            .terminals
+            .iter()
+            .filter_map(move |(&id, record)| {
+                (record.exited.is_none() && record.on_holder(path)).then_some((id, record))
+            })
+    }
+
+    fn starting(&self, id: TermId) -> bool {
+        self.saved
+            .terminals
+            .get(&id)
+            .is_some_and(|record| record.pid == 0 && record.exited.is_none())
     }
 
     pub(super) fn started(&mut self, id: TermId, pid: u32) {
@@ -160,6 +204,23 @@ impl State {
         true
     }
 
+    fn replay_status(&mut self, welcome: &HolderWelcome, mut reports: BTreeMap<TermId, Vec<u8>>) {
+        for term in &welcome.terms {
+            let id = TermId(term.term);
+            if let Some(raw) = reports.remove(&id) {
+                let _changed = self.report(id, raw, true);
+            } else if !term.exited
+                && self
+                    .book
+                    .get(id.0)
+                    .is_some_and(|status| status.display.is_some())
+            {
+                // An absent replay report can mean the root status was cleared while offline.
+                let _changed = self.report(id, b"state=clear".to_vec(), true);
+            }
+        }
+    }
+
     pub(super) fn ack(&mut self, id: TermId, seq: u64) -> bool {
         let Some(record) = self.saved.terminals.get_mut(&id) else {
             return false;
@@ -186,6 +247,7 @@ pub(super) struct Shared {
     pub(super) paths: SessionPaths,
     pub(super) build: String,
     pub(super) changed: Condvar,
+    pub(super) saver: SaveQueue,
     state: Mutex<State>,
 }
 
@@ -195,6 +257,7 @@ impl Shared {
             paths,
             build,
             changed: Condvar::new(),
+            saver: SaveQueue::default(),
             state: Mutex::new(State::new(saved)),
         }
     }
@@ -203,28 +266,32 @@ impl Shared {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub(super) fn reconcile_startup(&self) -> Result<(), RuntimeError> {
+    pub(super) fn reconcile_startup(&self, seen: &BTreeSet<PathBuf>) {
         let mut state = self.lock();
         let missing: Vec<_> = state
             .saved
             .terminals
             .iter()
             .filter_map(|(&id, term)| {
-                let holding = term
+                let found = term
                     .holder_socket
                     .as_ref()
-                    .is_some_and(|path| state.links.contains_key(path));
-                let replayed = holding && state.output.contains_key(&id);
-                // A pending spawn can finish after Welcome snapshots the holder inventory.
-                (term.exited.is_none() && !replayed && !(holding && term.pid == 0)).then_some(id)
+                    .is_some_and(|path| seen.contains(path));
+                (term.exited.is_none() && !found).then_some(id)
             })
             .collect();
-        for id in missing {
-            diagnostic(format_args!("terminal {} has no surviving holder", id.0));
-            let _changed = state.exit(id, UNKNOWN_EXIT);
+        self.exit_missing(&mut state, missing);
+    }
+
+    fn exit_missing(&self, state: &mut State, ids: Vec<TermId>) {
+        if ids.is_empty() {
+            return;
         }
-        state.saved.save(&self.paths.state_file)?;
-        Ok(())
+        for id in ids {
+            let _changed = state.exit(id, UNKNOWN_EXIT);
+            self.reply(state, id, Err("holder no longer retains terminal".into()));
+        }
+        self.saver.dirty();
     }
 
     pub(super) fn adopt(
@@ -234,23 +301,20 @@ impl Shared {
         next_id_before_adoption: u32,
     ) -> Result<Vec<TermId>, RuntimeError> {
         let mut state = self.lock();
-        for term in &replay.welcome.terms {
-            let id = TermId(term.term);
-            if state
-                .saved
-                .terminals
-                .get(&id)
-                .and_then(|record| record.holder_socket.as_ref())
-                .is_some_and(|other| other != &link.path && state.links.contains_key(other))
-            {
-                return Err(RuntimeError::Protocol(
-                    "terminal retained by multiple holders",
-                ));
-            }
-            if term.exited && !replay.exits.contains_key(&id) {
-                return Err(RuntimeError::Protocol("missing exit replay"));
-            }
+        if state.closing {
+            return Err(RuntimeError::Disconnected);
         }
+        Self::validate(&state, link, &replay)?;
+        let pending = state.pending.as_ref().map(|pending| pending.id);
+        let missing = state
+            .live_on(&link.path)
+            .filter_map(|(id, record)| {
+                let starting_here = pending == Some(id) && record.pid == 0;
+                (!starting_here && !replay.tails.contains_key(&id)).then_some(id)
+            })
+            .collect();
+        self.exit_missing(&mut state, missing);
+
         let mut release = Vec::new();
         for term in &replay.welcome.terms {
             let id = TermId(term.term);
@@ -269,6 +333,7 @@ impl Shared {
             record.holder_build.clone_from(&link.build);
             (record.cols, record.rows) = (term.cols, term.rows);
             state.started(id, term.pid);
+            self.reply(&mut state, id, Ok(()));
             state.saved.next_id = state.saved.next_id.max(id.0.saturating_add(1));
         }
         for (id, (offset, bytes)) in replay.tails {
@@ -280,9 +345,7 @@ impl Shared {
                     .append(id, offset, &bytes, true);
             }
         }
-        for (id, raw) in replay.statuses {
-            let _changed = state.report(id, raw, true);
-        }
+        state.replay_status(&replay.welcome, replay.statuses);
         for (id, exit) in replay.exits {
             let _changed = state.exit(id, exit);
         }
@@ -295,17 +358,72 @@ impl Shared {
                 .is_some_and(|record| record.exited.is_some())
                 .then_some(id)
         }));
-        state.saved.save(&self.paths.state_file)?;
+        let _reconnecting = state.reconnecting.remove(&link.path);
         let _previous = state.links.insert(link.path.clone(), Arc::clone(link));
+        self.saver.dirty();
         Ok(release)
     }
 
-    pub(super) fn disconnected(&self, link: &Link) {
-        let mut state = self.lock();
-        if state.is_connected(link) {
-            let _removed = state.links.remove(&link.path);
-            self.changed.notify_all();
+    fn validate(state: &State, link: &Link, replay: &Replay) -> Result<(), RuntimeError> {
+        for term in &replay.welcome.terms {
+            let id = TermId(term.term);
+            if state
+                .saved
+                .terminals
+                .get(&id)
+                .and_then(|record| record.holder_socket.as_ref())
+                .is_some_and(|other| other != &link.path)
+            {
+                return Err(RuntimeError::Protocol(
+                    "terminal retained by multiple holders",
+                ));
+            }
+            if term.exited && !replay.exits.contains_key(&id) {
+                return Err(RuntimeError::Protocol("missing exit replay"));
+            }
         }
+        Ok(())
+    }
+
+    pub(super) fn begin_close(&self) -> Vec<Arc<Link>> {
+        let mut state = self.lock();
+        state.closing = true;
+        self.changed.notify_all();
+        state.links.values().cloned().collect()
+    }
+
+    pub(super) fn disconnected(&self, link: &Link) -> bool {
+        let mut state = self.lock();
+        if !state.is_connected(link) {
+            return false;
+        }
+        let _removed = state.links.remove(&link.path);
+        let reconnect = !state.closing && state.live_on(&link.path).next().is_some();
+        if reconnect {
+            let _added = state.reconnecting.insert(link.path.clone());
+        }
+        reconnect
+    }
+
+    pub(super) fn wait_for_reconnect(&self, path: &Path, delay: Duration) -> bool {
+        let (state, _) = self
+            .changed
+            .wait_timeout_while(self.lock(), delay, |state| !state.closing)
+            .unwrap_or_else(PoisonError::into_inner);
+        !state.closing && state.live_on(path).next().is_some()
+    }
+
+    pub(super) fn lost(&self, path: &Path) {
+        let mut state = self.lock();
+        let _reconnecting = state.reconnecting.remove(path);
+        if state.closing || state.links.contains_key(path) {
+            return;
+        }
+        let missing: Vec<_> = state.live_on(path).map(|(id, _)| id).collect();
+        if !missing.is_empty() {
+            diagnostic(format_args!("holder {} did not reconnect", path.display()));
+        }
+        self.exit_missing(&mut state, missing);
     }
 
     pub(super) fn receive(&self, link: &Link, msg: Msg) {
@@ -316,11 +434,11 @@ impl Shared {
         match msg {
             Msg::Spawned { term, pid } if state.owns(link, TermId(term)) => {
                 state.started(TermId(term), pid);
-                let _saved = self.save_logged(&state);
+                self.saver.dirty();
                 self.reply(&mut state, TermId(term), Ok(()));
             }
             Msg::SpawnFailed { term, error } if state.owns(link, TermId(term)) => {
-                self.reply(&mut state, TermId(term), Err(error));
+                self.spawn_failed(&mut state, TermId(term), error);
             }
             Msg::Output {
                 term,
@@ -333,14 +451,15 @@ impl Shared {
             }
             Msg::Status { term, report } if state.owns(link, TermId(term)) => {
                 if state.report(TermId(term), report, false) {
-                    let _saved = self.save_logged(&state);
+                    self.saver.dirty();
                 }
             }
-            Msg::Exited { term, code, signal }
+            Msg::Exited { term, code, signal } => {
                 if state.owns(link, TermId(term))
                     && state.exit(TermId(term), ExitInfo { code, signal })
-                    && self.save_logged(&state) =>
-            {
+                {
+                    self.saver.dirty();
+                }
                 drop(state);
                 drop(link.send(&Msg::Release { term }));
             }
@@ -348,21 +467,34 @@ impl Shared {
         }
     }
 
-    fn reply(&self, state: &mut State, id: TermId, result: Result<(), String>) {
-        if let Some((pending, reply)) = &mut state.pending
-            && *pending == id
-            && reply.is_none()
-        {
-            *reply = Some(result);
-            self.changed.notify_all();
+    fn spawn_failed(&self, state: &mut State, id: TermId, error: String) {
+        if !state.starting(id) {
+            return;
         }
+        let will_retry = error == "holder_exiting"
+            && state.pending.as_ref().is_some_and(|pending| {
+                pending.id == id && pending.retry_exiting && pending.reply.is_none()
+            });
+        if will_retry {
+            // The old holder has definitively refused this ID. Its reconnect
+            // worker must not resolve the record while a replacement is starting.
+            if let Some(record) = state.saved.terminals.get_mut(&id) {
+                record.holder_socket = None;
+            }
+            self.saver.dirty();
+        } else if state.exit(id, UNKNOWN_EXIT) {
+            self.saver.dirty();
+        }
+        self.reply(state, id, Err(error));
     }
 
-    pub(super) fn save_logged(&self, state: &State) -> bool {
-        if let Err(error) = state.saved.save(&self.paths.state_file) {
-            diagnostic(format_args!("cannot save session state: {error}"));
-            return false;
+    fn reply(&self, state: &mut State, id: TermId, result: Result<(), String>) {
+        if let Some(pending) = &mut state.pending
+            && pending.id == id
+            && pending.reply.is_none()
+        {
+            pending.reply = Some(result);
+            self.changed.notify_all();
         }
-        true
     }
 }

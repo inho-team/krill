@@ -1,7 +1,7 @@
 // Ported from herdr-core v0.1.23 (d214843) crates/herdr-core/src/runtime.rs, Apache-2.0.
 //! Core runtime for one session and its independently running terminal holders.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::ffi::OsStr;
 use std::fmt;
@@ -9,7 +9,8 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::thread::JoinHandle;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use krill_protocol::holder::Msg;
 
@@ -39,64 +40,84 @@ pub struct Runtime {
     shared: Arc<Shared>,
     executable: PathBuf,
     workers: Mutex<BTreeMap<PathBuf, Worker>>,
+    saver: Option<JoinHandle<()>>,
     _lock: CoreLock,
 }
 
 impl Runtime {
     /// Takes the core lock, starts a new generation, and adopts surviving holders.
     ///
-    /// New holders use the current executable.
+    /// Waits indefinitely for the previous core. New holders use the current executable.
     ///
     /// # Errors
     ///
-    /// Returns an error if the lock, state, or a live holder cannot be accessed.
+    /// Returns an error if the session directories, lock, or state cannot be accessed.
     pub fn start(paths: SessionPaths, build_id: String) -> Result<Self, RuntimeError> {
-        Self::start_with_holder(paths, build_id, env::current_exe()?)
+        Self::start_inner(paths, build_id, env::current_exe()?, None)
     }
 
-    /// Starts a runtime using the specified executable for the holder subcommand.
+    /// Starts a runtime with an explicit holder executable and a five-second lock timeout.
     ///
     /// # Errors
     ///
-    /// Returns an error if the lock, state, or a live holder cannot be accessed.
+    /// Returns an error if the session directories, lock, or state cannot be accessed.
     pub fn start_with_holder(
         paths: SessionPaths,
         build_id: String,
         executable: PathBuf,
     ) -> Result<Self, RuntimeError> {
+        Self::start_inner(paths, build_id, executable, Some(WAIT))
+    }
+
+    fn start_inner(
+        paths: SessionPaths,
+        build_id: String,
+        executable: PathBuf,
+        lock_wait: Option<Duration>,
+    ) -> Result<Self, RuntimeError> {
         paths::ensure(&paths)?;
-        let lock = CoreLock::acquire(&paths.core_lock, WAIT)?;
+        let lock = CoreLock::acquire(&paths.core_lock, lock_wait)?;
         let mut saved = Saved::load(&paths.state_file)?;
         saved.generation = saved
             .generation
             .checked_add(1)
             .ok_or(RuntimeError::Exhausted)?;
-        saved.save(&paths.state_file)?;
+        let shared = Arc::new(Shared::new(paths, build_id, saved));
+        let writer = persistence::start(&shared)?;
         let runtime = Self {
-            shared: Arc::new(Shared::new(paths, build_id, saved)),
+            shared,
             executable,
             workers: Mutex::new(BTreeMap::new()),
+            saver: Some(writer),
             _lock: lock,
         };
+        runtime.shared.saver.flush()?;
         runtime.adopt_existing()?;
-        runtime.shared.reconcile_startup()?;
         Ok(runtime)
     }
 
     fn adopt_existing(&self) -> Result<(), RuntimeError> {
         let mut workers = self.workers();
+        let mut seen = BTreeSet::new();
         let next_id_before_adoption = self.shared.lock().saved.next_id;
         for entry in fs::read_dir(&self.shared.paths.holders_dir)? {
             let path = entry?.path();
             if path.extension() != Some(OsStr::new("sock")) {
                 continue;
             }
-            if let Some(worker) =
-                connection::reattach(&path, &self.shared, next_id_before_adoption)?
-            {
-                let _previous = workers.insert(path, worker);
+            match connection::scan(&path, &self.shared, next_id_before_adoption) {
+                Ok(Some(worker)) => {
+                    let _seen = seen.insert(path.clone());
+                    let _previous = workers.insert(path, worker);
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    diagnostic(format_args!("skipping holder {}: {error}", path.display()));
+                    let _seen = seen.insert(path);
+                }
             }
         }
+        self.shared.reconcile_startup(&seen);
         Ok(())
     }
 
@@ -130,7 +151,7 @@ impl Runtime {
     ///
     /// # Errors
     ///
-    /// Returns an error if the terminal is unknown, its holder is unavailable, or saving fails.
+    /// Returns an error if the terminal is unknown or its holder is unavailable.
     pub fn resize(&self, id: TermId, cols: u16, rows: u16) -> Result<(), RuntimeError> {
         let _command = self.workers();
         self.link_for(id)?.send(&Msg::Resize {
@@ -142,7 +163,8 @@ impl Runtime {
         if let Some(term) = state.saved.terminals.get_mut(&id) {
             (term.cols, term.rows) = (cols, rows);
         }
-        Ok(state.saved.save(&self.shared.paths.state_file)?)
+        self.shared.saver.dirty();
+        Ok(())
     }
 
     /// Forwards a signal to the terminal's program group.
@@ -160,7 +182,7 @@ impl Runtime {
     ///
     /// # Errors
     ///
-    /// Returns an error if the terminal is unknown, its holder is unavailable, or saving fails.
+    /// Returns an error if the terminal is unknown or its holder is unavailable.
     pub fn release(&self, id: TermId) -> Result<(), RuntimeError> {
         let _command = self.workers();
         if self
@@ -176,14 +198,15 @@ impl Runtime {
         self.link_for(id)?.send(&Msg::Release { term: id.0 })?;
         let mut state = self.shared.lock();
         let _changed = state.exit(id, UNKNOWN_EXIT);
-        Ok(state.saved.save(&self.shared.paths.state_file)?)
+        self.shared.saver.dirty();
+        Ok(())
     }
 
     /// Removes a terminal's exited record and its retained output.
     ///
     /// # Errors
     ///
-    /// Returns an error if the terminal is unknown, still active, or the new state cannot be saved.
+    /// Returns an error if the terminal is unknown or still active.
     pub fn remove_exited(&self, id: TermId) -> Result<(), RuntimeError> {
         let _command = self.workers();
         let mut state = self.shared.lock();
@@ -195,14 +218,9 @@ impl Runtime {
         if term.exited.is_none() {
             return Err(RuntimeError::TerminalActive(id));
         }
-        let record = state.saved.terminals.remove(&id);
-        if let Err(error) = state.saved.save(&self.shared.paths.state_file) {
-            if let Some(record) = record {
-                let _old = state.saved.terminals.insert(id, record);
-            }
-            return Err(error.into());
-        }
+        let _record = state.saved.terminals.remove(&id);
         let _output = state.output.remove(&id);
+        self.shared.saver.dirty();
         Ok(())
     }
 
@@ -218,7 +236,7 @@ impl Runtime {
             .terminals
             .get(&id)
             .ok_or(RuntimeError::UnknownTerminal(id))?;
-        let live = term.exited.is_none();
+        let live = state.output_live(term);
         Ok(state
             .output
             .entry(id)
@@ -244,7 +262,7 @@ impl Runtime {
     pub fn ack(&self, id: TermId, seq: u64) {
         let mut state = self.shared.lock();
         if state.ack(id, seq) {
-            let _saved = self.shared.save_logged(&state);
+            self.shared.saver.dirty();
         }
     }
 
@@ -264,22 +282,37 @@ impl Runtime {
             .ok_or(RuntimeError::Disconnected)
     }
 
-    /// Announces core shutdown and closes its holder connections.
-    pub fn shutdown(self) {
+    /// Announces core shutdown, closes holder connections, and flushes session state.
+    pub fn shutdown(mut self) {
         self.close(true);
-        let _saved = self.shared.save_logged(&self.shared.lock());
     }
 
     /// Closes connections without Goodbye to simulate an abrupt core replacement.
-    pub fn abort(self) {
+    pub fn abort(mut self) {
         self.close(false);
     }
 
-    fn close(&self, goodbye: bool) {
+    fn close(&mut self, goodbye: bool) {
+        let Some(saver) = self.saver.take() else {
+            return;
+        };
+        for link in self.shared.begin_close() {
+            if goodbye {
+                drop(link.send(&Msg::Goodbye));
+            }
+            link.close();
+        }
         let workers = std::mem::take(&mut *self.workers());
         for worker in workers.into_values() {
-            worker.stop(goodbye);
+            worker.join();
         }
+        if goodbye && let Err(error) = self.shared.saver.flush() {
+            diagnostic(format_args!(
+                "cannot flush session state at shutdown: {error}"
+            ));
+        }
+        self.shared.saver.stop();
+        drop(saver.join());
     }
 }
 

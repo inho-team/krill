@@ -169,7 +169,7 @@ fn pid_exists(pid: u32) -> bool {
 fn second_core_waits_for_lock() {
     let fixture = Fixture::new();
     let first = fixture.start("test");
-    assert!(CoreLock::acquire(&fixture.paths.core_lock, Duration::ZERO).is_err());
+    assert!(CoreLock::acquire(&fixture.paths.core_lock, Some(Duration::ZERO)).is_err());
     let (started, result) = mpsc::channel();
     let worker = thread::spawn(move || {
         let second = fixture.start("test");
@@ -555,8 +555,13 @@ fn spawn_still_pending_when_ack_connection_closes() {
 
         let (mut second, mut reader) = accept(&listener);
         welcome(&mut second, Vec::new());
-        assert_eq!(receive(&mut second, &mut reader), Some(Msg::Spawn(initial)));
-        send(&mut second, &Msg::Spawned { term: 1, pid: 4321 });
+        send(
+            &mut second,
+            &Msg::Spawned {
+                term: initial.term,
+                pid: 4321,
+            },
+        );
         assert_eq!(receive(&mut second, &mut reader), Some(Msg::Goodbye));
         fs::remove_file(socket).unwrap();
     });
@@ -643,5 +648,305 @@ fn removed_exited_record_is_not_recreated_from_holder_replay() {
     let restarted = fixture.start("test");
     assert!(restarted.list().is_empty());
     restarted.shutdown();
+    mock.join().unwrap();
+}
+
+#[test]
+fn holder_killed_marks_terms_exited_and_ends_subscriptions() {
+    let fixture = Fixture::new();
+    let runtime = fixture.start("test");
+    let events = runtime.subscribe_events();
+    let id = runtime.spawn(fixture.request("exec sleep 30")).unwrap();
+    let term = runtime.list().pop().unwrap();
+    let output = runtime.subscribe_output(id).unwrap();
+    assert_eq!(
+        events.recv_timeout(TIMEOUT).unwrap(),
+        RuntimeEvent::Created(id)
+    );
+    assert!(
+        Command::new("/bin/kill")
+            .args(["-KILL", &term.holder_pid.to_string()])
+            .status()
+            .unwrap()
+            .success()
+    );
+    if pid_exists(term.pid) {
+        drop(
+            Command::new("/bin/kill")
+                .args(["-KILL", &term.pid.to_string()])
+                .stderr(Stdio::null())
+                .status(),
+        );
+    }
+    let unknown = krill_core::platform::ExitInfo {
+        code: None,
+        signal: None,
+    };
+    assert_eq!(
+        events.recv_timeout(Duration::from_secs(12)).unwrap(),
+        RuntimeEvent::Exited(id, unknown)
+    );
+    assert_eq!(
+        runtime.list().pop().unwrap().state,
+        TermState::Exited(unknown)
+    );
+    assert_eq!(
+        output.live.recv_timeout(TIMEOUT),
+        Err(mpsc::RecvTimeoutError::Disconnected)
+    );
+    runtime.shutdown();
+}
+
+#[test]
+fn holder_reconnects_after_transient_disconnect() {
+    let fixture = Fixture::new();
+    let socket = fixture.socket("transient");
+    let listener = UnixListener::bind(&socket).unwrap();
+    let (cut, disconnect) = mpsc::channel();
+    let mock = thread::spawn(move || {
+        let (mut first, mut reader) = accept(&listener);
+        welcome(&mut first, Vec::new());
+        let Some(Msg::Spawn(req)) = receive(&mut first, &mut reader) else {
+            panic!("missing spawn");
+        };
+        let term = req.term;
+        send(&mut first, &Msg::Spawned { term, pid: 4321 });
+        send(
+            &mut first,
+            &Msg::Output {
+                term,
+                offset: 0,
+                bytes: b"first".to_vec(),
+            },
+        );
+        send(
+            &mut first,
+            &Msg::Status {
+                term,
+                report: b"state=done".to_vec(),
+            },
+        );
+        disconnect.recv_timeout(TIMEOUT).unwrap();
+        drop(first);
+        drop(listener);
+
+        // Leave a refused endpoint through the first two reconnect probes.
+        thread::sleep(Duration::from_millis(750));
+        assert!(socket.exists());
+        fs::remove_file(&socket).unwrap();
+        let listener = UnixListener::bind(&socket).unwrap();
+        let (mut second, mut reader) = accept(&listener);
+        welcome(
+            &mut second,
+            vec![HeldTerm {
+                term,
+                pid: 4321,
+                cols: 80,
+                rows: 24,
+                offset: 0,
+                exited: false,
+            }],
+        );
+        send(
+            &mut second,
+            &Msg::Tail {
+                term,
+                offset: 0,
+                bytes: b"firstsecond".to_vec(),
+            },
+        );
+        assert_eq!(receive(&mut second, &mut reader), Some(Msg::Goodbye));
+        fs::remove_file(socket).unwrap();
+    });
+    let runtime = fixture.start("test");
+    let id = runtime.spawn(fixture.request("exit 99")).unwrap();
+    until(|| runtime.subscribe_output(id).unwrap().tail.bytes == b"first");
+    until(|| runtime.list().first().unwrap().status == Some(AgentState::Done));
+    let output = runtime.subscribe_output(id).unwrap();
+    cut.send(()).unwrap();
+    let chunk = output.live.recv_timeout(TIMEOUT).unwrap();
+    assert_eq!(
+        (chunk.start, chunk.bytes.as_slice()),
+        (5, b"second".as_slice())
+    );
+    let restored = runtime.list().pop().unwrap();
+    assert_eq!(restored.state, TermState::Running);
+    assert_eq!(restored.status, None);
+    runtime.shutdown();
+    mock.join().unwrap();
+}
+
+#[test]
+fn late_spawn_failed_resolves_starting_record() {
+    let fixture = Fixture::new();
+    let socket = fixture.socket("late");
+    let listener = UnixListener::bind(&socket).unwrap();
+    let (late, resume) = mpsc::channel();
+    let mock = thread::spawn(move || {
+        let (mut stream, mut reader) = accept(&listener);
+        welcome(&mut stream, Vec::new());
+        let Some(Msg::Spawn(req)) = receive(&mut stream, &mut reader) else {
+            panic!("missing spawn");
+        };
+        resume.recv_timeout(Duration::from_secs(7)).unwrap();
+        send(
+            &mut stream,
+            &Msg::SpawnFailed {
+                term: req.term,
+                error: "late failure".into(),
+            },
+        );
+        assert_eq!(receive(&mut stream, &mut reader), Some(Msg::Goodbye));
+        fs::remove_file(socket).unwrap();
+    });
+    let runtime = fixture.start("test");
+    let result = runtime.spawn(fixture.request("exit 99"));
+    assert!(matches!(
+        result,
+        Err(krill_daemon::runtime::RuntimeError::SpawnUnconfirmed(
+            TermId(1)
+        ))
+    ));
+    assert_eq!(runtime.list().pop().unwrap().state, TermState::Starting);
+    late.send(()).unwrap();
+    until(|| {
+        runtime
+            .list()
+            .first()
+            .is_some_and(|term| matches!(term.state, TermState::Exited(_)))
+    });
+    runtime.shutdown();
+    mock.join().unwrap();
+}
+
+fn save_starting(fixture: &Fixture, socket: &Path) {
+    let snapshot = serde_json::json!({
+        "generation": 1, "next_id": 2, "terminals": { "1": {
+            "label": null, "argv": ["/bin/true"], "cwd": fixture.home, "created_ms": 0,
+            "cols": 80, "rows": 24, "pid": 0, "holder_pid": 123, "holder_build": "test",
+            "holder_socket": socket, "exited": null, "report": null
+        }}
+    });
+    fs::write(
+        &fixture.paths.state_file,
+        serde_json::to_vec(&snapshot).unwrap(),
+    )
+    .unwrap();
+}
+
+#[test]
+fn starting_record_missing_from_welcome_is_closed() {
+    let fixture = Fixture::new();
+    let socket = fixture.socket("missing");
+    save_starting(&fixture, &socket);
+    let listener = UnixListener::bind(&socket).unwrap();
+    let mock = thread::spawn(move || {
+        let (mut stream, mut reader) = accept(&listener);
+        welcome(&mut stream, Vec::new());
+        assert_eq!(receive(&mut stream, &mut reader), Some(Msg::Goodbye));
+        fs::remove_file(socket).unwrap();
+    });
+    let runtime = fixture.start("test");
+    assert!(matches!(
+        runtime.list().pop().unwrap().state,
+        TermState::Exited(_)
+    ));
+    runtime.shutdown();
+    mock.join().unwrap();
+}
+
+#[test]
+fn incompatible_holder_is_skipped_not_fatal() {
+    let fixture = Fixture::new();
+    let socket = fixture.socket("incompatible");
+    save_starting(&fixture, &socket);
+    let listener = UnixListener::bind(&socket).unwrap();
+    let mock = thread::spawn(move || {
+        let (mut stream, _reader) = accept(&listener);
+        send(
+            &mut stream,
+            &Msg::Welcome(HolderWelcome {
+                version: VERSION + 1,
+                build_id: "test".into(),
+                pid: 123,
+                draining: false,
+                terms: Vec::new(),
+            }),
+        );
+    });
+    let runtime = fixture.start("test");
+    assert!(runtime.holders().is_empty());
+    assert!(fixture.socket("incompatible").exists());
+    assert_eq!(runtime.list().pop().unwrap().state, TermState::Unreachable);
+    mock.join().unwrap();
+    runtime.shutdown();
+}
+
+#[test]
+fn exited_is_released_while_state_storage_is_unavailable() {
+    let fixture = Fixture::new();
+    let socket = fixture.socket("save-error");
+    let listener = UnixListener::bind(&socket).unwrap();
+    let (unavailable, exit) = mpsc::channel();
+    let (release, released) = mpsc::channel();
+    let mock = thread::spawn(move || {
+        let (mut stream, mut reader) = accept(&listener);
+        welcome(&mut stream, Vec::new());
+        let Some(Msg::Spawn(req)) = receive(&mut stream, &mut reader) else {
+            panic!("missing spawn");
+        };
+        let term = req.term;
+        send(&mut stream, &Msg::Spawned { term, pid: 4321 });
+        exit.recv_timeout(TIMEOUT).unwrap();
+        send(
+            &mut stream,
+            &Msg::Exited {
+                term,
+                code: Some(7),
+                signal: None,
+            },
+        );
+        assert_eq!(
+            receive(&mut stream, &mut reader),
+            Some(Msg::Release { term })
+        );
+        send(
+            &mut stream,
+            &Msg::Exited {
+                term: 99,
+                code: None,
+                signal: None,
+            },
+        );
+        assert_eq!(
+            receive(&mut stream, &mut reader),
+            Some(Msg::Release { term: 99 })
+        );
+        release.send(()).unwrap();
+        assert_eq!(receive(&mut stream, &mut reader), Some(Msg::Goodbye));
+        fs::remove_file(socket).unwrap();
+    });
+    let runtime = fixture.start("test");
+    let id = runtime.spawn(fixture.request("exit 99")).unwrap();
+    let obstruction = fixture.paths.state_file.with_extension("tmp");
+    until(|| match fs::create_dir(&obstruction) {
+        Ok(()) => true,
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => false,
+        Err(error) => panic!("cannot obstruct state save: {error}"),
+    });
+    unavailable.send(()).unwrap();
+    released.recv_timeout(TIMEOUT).unwrap();
+    assert!(runtime.list().iter().any(|term| term.id == id
+        && matches!(term.state, TermState::Exited(exit) if exit.code == Some(7))));
+    thread::sleep(Duration::from_millis(250));
+    fs::remove_dir(obstruction).unwrap();
+    until(|| {
+        fixture
+            .state()
+            .pointer("/terminals/1/exited/code")
+            .and_then(serde_json::Value::as_i64)
+            == Some(7)
+    });
+    runtime.shutdown();
     mock.join().unwrap();
 }

@@ -89,6 +89,15 @@ pub(crate) fn start_detached(_exe: &Path) -> Result<process::Child, PlatformErro
     Err(PlatformError::Unsupported)
 }
 
+/// Starts a command in a detached session.
+///
+/// # Errors
+///
+/// Always returns [`PlatformError::Unsupported`] on Windows.
+pub fn spawn_detached(_cmd: process::Command) -> Result<process::Child, PlatformError> {
+    Err(PlatformError::Unsupported)
+}
+
 /// An unavailable pseudo-terminal on Windows.
 pub struct Pty {
     _unsupported: (),

@@ -19,13 +19,13 @@ pub struct CoreLock {
 impl CoreLock {
     /// Acquires the file lock, waiting for a previous owner for at most `wait`.
     ///
-    /// A zero wait performs one attempt. The lock file is kept on disk so
+    /// No timeout waits indefinitely. A zero duration performs one attempt. The lock file is kept on disk so
     /// competing processes always open the same inode.
     ///
     /// # Errors
     ///
     /// Returns an error on timeout or when the lock cannot be opened or acquired.
-    pub fn acquire(path: &Path, wait: Duration) -> Result<Self, LockError> {
+    pub fn acquire(path: &Path, wait: Option<Duration>) -> Result<Self, LockError> {
         let file = OpenOptions::new()
             .create(true)
             .truncate(false)
@@ -36,7 +36,7 @@ impl CoreLock {
             if try_flock(&file)? {
                 return Ok(Self { _file: file });
             }
-            let remaining = wait.saturating_sub(start.elapsed());
+            let remaining = wait.map_or(Duration::MAX, |wait| wait.saturating_sub(start.elapsed()));
             if remaining.is_zero() {
                 return Err(LockError::Busy);
             }
