@@ -1,6 +1,7 @@
 // Ported from herdr-core v0.1.23 (d214843) crates/herdr-core/src/cli/run.rs, Apache-2.0.
 
 use std::env;
+use std::io::{self, Write};
 use std::path::PathBuf;
 
 use clap::Args;
@@ -22,22 +23,28 @@ pub(super) struct Run {
     argv: Vec<String>,
 }
 
-pub(super) fn execute(client: &Client, args: Run) -> Result<(), Error> {
+pub(super) fn execute(client: Client, args: Run) -> Result<(), Error> {
     let cwd = match args.cwd {
         Some(path) if path.is_absolute() => path,
         Some(path) => env::current_dir()?.join(path),
         None => env::current_dir()?,
     };
-    let env = env::vars_os()
-        .map(|(name, value)| {
-            name.into_string()
-                .and_then(|name| value.into_string().map(|value| (name, value)))
-                .map_err(|_| Error::usage("환경 변수의 이름과 값은 UTF-8이어야 합니다"))
-        })
-        .collect::<Result<_, _>>()?;
+    let mut env = Vec::new();
+    for (name, value) in env::vars_os() {
+        match (name.into_string(), value.into_string()) {
+            (Ok(name), Ok(value)) => env.push((name, value)),
+            (name, _) => {
+                let name = name.unwrap_or_else(|name| name.to_string_lossy().into_owned());
+                writeln!(
+                    io::stderr().lock(),
+                    "krill: UTF-8이 아닌 환경 변수를 건너뜁니다 ({name:?})"
+                )?;
+            }
+        }
+    }
     let (cols, rows) = platform::size();
     let result: RunResult = call(
-        client,
+        &client,
         api::RUN,
         &RunParams {
             argv: args.argv,

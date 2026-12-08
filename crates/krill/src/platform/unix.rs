@@ -1,7 +1,7 @@
 // Ported from herdr-core v0.1.23 (d214843) crates/herdr-core/src/attach.rs, Apache-2.0.
 
 use std::fs::{self, OpenOptions};
-use std::io::{self, IsTerminal};
+use std::io::{self, IsTerminal, Write};
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -19,26 +19,26 @@ const INPUT_WAIT: Timespec = Timespec {
 };
 
 pub(crate) struct Terminal {
-    // Restore the tty before unregistering signal handlers.
+    // Field order restores termios and the display before removing the signal handlers.
     raw: Option<RawMode>,
-    signals: Option<Signals>,
+    _emulator: Emulator,
+    signals: Signals,
 }
 
 impl Terminal {
     pub(crate) fn open(no_raw: bool) -> io::Result<Self> {
-        if no_raw || !io::stdin().is_terminal() {
-            return Ok(Self {
-                raw: None,
-                signals: None,
-            });
-        }
-
-        let signals = Signals::register()?;
-        let raw = RawMode::enter()?;
+        let use_raw = !no_raw && io::stdin().is_terminal();
+        let signals = Signals::register(use_raw)?;
+        let raw = use_raw.then(RawMode::enter).transpose()?;
         Ok(Self {
-            raw: Some(raw),
-            signals: Some(signals),
+            raw,
+            _emulator: Emulator(io::stdout().is_terminal()),
+            signals,
         })
+    }
+
+    pub(crate) fn restore(self) {
+        drop(self);
     }
 
     pub(crate) fn raw(&self) -> bool {
@@ -46,15 +46,11 @@ impl Terminal {
     }
 
     pub(crate) fn interrupted(&self) -> bool {
-        self.signals
-            .as_ref()
-            .is_some_and(|signals| signals.interrupt.load(Ordering::Relaxed))
+        self.signals.interrupt.load(Ordering::Relaxed)
     }
 
     pub(crate) fn resized(&self) -> bool {
-        self.signals
-            .as_ref()
-            .is_some_and(|signals| signals.resize.swap(false, Ordering::Relaxed))
+        self.signals.resize.swap(false, Ordering::Relaxed)
     }
 
     pub(crate) fn read(bytes: &mut [u8]) -> io::Result<Option<usize>> {
@@ -91,6 +87,34 @@ impl Drop for RawMode {
     }
 }
 
+struct Emulator(bool);
+
+impl Drop for Emulator {
+    fn drop(&mut self) {
+        if self.0 {
+            let mut out = io::stdout().lock();
+            drop(
+                out.write_all(
+                    concat!(
+                        "\x1b[0m",
+                        "\x1b[?1049l",
+                        "\x1b[?1000l",
+                        "\x1b[?1002l",
+                        "\x1b[?1003l",
+                        "\x1b[?1006l",
+                        "\x1b[?2004l",
+                        "\x1b[?1l",
+                        "\x1b>",
+                        "\x1b[?25h"
+                    )
+                    .as_bytes(),
+                ),
+            );
+            drop(out.flush());
+        }
+    }
+}
+
 #[derive(Default)]
 struct Signals {
     ids: Vec<SigId>,
@@ -99,16 +123,21 @@ struct Signals {
 }
 
 impl Signals {
-    fn register() -> io::Result<Self> {
+    fn register(resize: bool) -> io::Result<Self> {
         let mut signals = Self::default();
-        for (signal, flag) in [
-            (SIGINT, &signals.interrupt),
-            (SIGTERM, &signals.interrupt),
-            (SIGWINCH, &signals.resize),
-        ] {
-            signals
-                .ids
-                .push(signal_hook::flag::register(signal, Arc::clone(flag))?);
+        for signal in [SIGINT, SIGTERM] {
+            signals.ids.push(signal_hook::flag::register(
+                signal,
+                Arc::clone(&signals.interrupt),
+            )?);
+        }
+        if resize {
+            // Sample the geometry once more after the initial attach opens.
+            signals.resize.store(true, Ordering::Relaxed);
+            signals.ids.push(signal_hook::flag::register(
+                SIGWINCH,
+                Arc::clone(&signals.resize),
+            )?);
         }
         Ok(signals)
     }
