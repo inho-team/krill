@@ -10,7 +10,7 @@ publish.workspace = true
 base64 = "=0.22.1"
 krill-core = { path = "../krill-core" }
 krill-protocol = { path = "../krill-protocol" }
-serde = { version = "=1.0.229", features = ["derive"] }
+serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"
 
 [target.'cfg(unix)'.dependencies]
