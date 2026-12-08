@@ -269,8 +269,9 @@ impl Holder {
         if pending.release {
             state.releases += 1;
             self.reply(state, msg);
-            drop(start);
+            // Keep the PTY open until SIGKILL so a master close cannot send SIGHUP first.
             self.stop_released(term);
+            drop(start);
             return;
         }
         term.viewers = pending.viewers;
