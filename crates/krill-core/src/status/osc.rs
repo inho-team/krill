@@ -42,6 +42,17 @@ impl Scanner {
     /// reports. Bodies over 4,096 bytes are discarded. An ESC followed by
     /// any other byte aborts the string and starts a new escape sequence.
     pub fn feed(&mut self, bytes: &[u8]) -> Vec<Report> {
+        self.feed_raw(bytes)
+            .into_iter()
+            .filter_map(|body| parse_body(&body))
+            .collect()
+    }
+
+    /// Returns complete OSC 7501 bodies in order and retains any partial sequence.
+    ///
+    /// Bodies exclude the OSC number and terminator, are limited to 4,096
+    /// bytes, and can be validated with [`parse_body`].
+    pub fn feed_raw(&mut self, bytes: &[u8]) -> Vec<Vec<u8>> {
         let mut reports = Vec::new();
         for &byte in bytes {
             self.state = match (&self.state, byte) {
@@ -51,8 +62,7 @@ impl Scanner {
                     State::OscNum(offset + 1)
                 }
                 (State::Body, BEL) | (State::BodyEsc, b'\\') => {
-                    reports.extend(parse_body(&self.body));
-                    self.body.clear();
+                    reports.push(std::mem::take(&mut self.body));
                     State::Ground
                 }
                 (State::Body, ESC) => State::BodyEsc,

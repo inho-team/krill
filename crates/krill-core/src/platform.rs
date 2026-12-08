@@ -8,12 +8,16 @@ use std::path::PathBuf;
 #[cfg(unix)]
 mod unix;
 #[cfg(unix)]
-pub use unix::{Child, Pty, PtyReader};
+pub use unix::{Child, Listener, Pty, PtyReader, Stream};
+#[cfg(unix)]
+pub(crate) use unix::{KILL, start_detached};
 
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
-pub use windows::{Child, Pty, PtyReader};
+pub use windows::{Child, Listener, Pty, PtyReader, Stream};
+#[cfg(windows)]
+pub(crate) use windows::{KILL, start_detached};
 
 #[cfg(unix)]
 const MASTER_HANGUP_IS_EIO: bool = cfg!(target_os = "linux");
@@ -42,7 +46,7 @@ pub struct ExitInfo {
     pub signal: Option<i32>,
 }
 
-/// A pseudo-terminal or child process operation failed.
+/// A pseudo-terminal, child process, or local socket operation failed.
 #[derive(Debug)]
 pub enum PlatformError {
     /// The operation is unavailable on this platform.
@@ -56,7 +60,7 @@ pub enum PlatformError {
 impl fmt::Display for PlatformError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Unsupported => f.write_str("pseudo-terminals are unsupported on this platform"),
+            Self::Unsupported => f.write_str("operation is unsupported on this platform"),
             Self::Io(error) => error.fmt(f),
             Self::Sys(message) => f.write_str(message),
         }
