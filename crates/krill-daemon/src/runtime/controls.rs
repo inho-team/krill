@@ -4,7 +4,7 @@ use std::thread::{self, JoinHandle};
 use krill_protocol::holder::Msg;
 
 use super::connection::Link;
-use super::state::Shared;
+use super::state::{Shared, State};
 use super::{RuntimeError, TermId, diagnostic};
 
 #[derive(Default)]
@@ -175,16 +175,22 @@ impl Shared {
             if !std::ptr::eq(state.link_for(id)?.as_ref(), link) || state.closing {
                 return Err(RuntimeError::Disconnected);
             }
-            let geometry = state
-                .saved
-                .terminals
-                .get(&id)
-                .map(|term| (term.cols, term.rows));
-            let mut messages = geometry
-                .zip(state.controls.get_mut(&id))
-                .map_or_else(Vec::new, |(size, control)| control.take(id, size));
+            let mut messages = state.take_controls(id);
             messages.extend(extra);
             Ok(messages)
         })
+    }
+}
+
+impl State {
+    pub(super) fn take_controls(&mut self, id: TermId) -> Vec<Msg> {
+        let geometry = self
+            .saved
+            .terminals
+            .get(&id)
+            .map(|term| (term.cols, term.rows));
+        geometry
+            .zip(self.controls.get_mut(&id))
+            .map_or_else(Vec::new, |(size, control)| control.take(id, size))
     }
 }

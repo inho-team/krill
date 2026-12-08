@@ -31,6 +31,23 @@ pub(super) struct Link {
 }
 
 impl Link {
+    #[cfg(all(test, unix))]
+    pub(super) fn test_pair(path: PathBuf) -> io::Result<(Arc<Self>, Stream)> {
+        let (writer, peer) = Stream::pair()?;
+        Ok((
+            Arc::new(Self {
+                path,
+                pid: 1,
+                build: String::new(),
+                draining: AtomicBool::new(false),
+                closed: AtomicBool::new(false),
+                closer: writer.try_clone()?,
+                writer: Mutex::new(writer),
+            }),
+            peer,
+        ))
+    }
+
     pub(super) fn draining(&self) -> bool {
         self.draining.load(Ordering::Relaxed)
     }
@@ -58,11 +75,22 @@ impl Link {
         &self,
         prepare: impl FnOnce() -> Result<Vec<Msg>, RuntimeError>,
     ) -> Result<(), RuntimeError> {
+        self.with_writer(|send| send(prepare()?))
+    }
+
+    pub(super) fn with_writer<T>(
+        &self,
+        operation: impl FnOnce(
+            &mut dyn FnMut(Vec<Msg>) -> Result<(), RuntimeError>,
+        ) -> Result<T, RuntimeError>,
+    ) -> Result<T, RuntimeError> {
         let mut stream = self.writer.lock().unwrap_or_else(PoisonError::into_inner);
-        for message in prepare()? {
-            self.write_locked(&mut stream, &encode(&message)?)?;
-        }
-        Ok(())
+        operation(&mut |messages| {
+            for message in messages {
+                self.write_locked(&mut stream, &encode(&message)?)?;
+            }
+            Ok(())
+        })
     }
 
     fn write_locked(&self, stream: &mut Stream, frame: &[u8]) -> Result<(), RuntimeError> {

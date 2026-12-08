@@ -69,14 +69,31 @@ struct State {
 #[derive(Clone, Copy)]
 enum Pending {
     Retry(Instant),
-    Enter { at: Instant, receipt: Option<u64> },
-    Record { at: Instant, through: u64 },
+    Enter {
+        at: Instant,
+        through: u64,
+        deferred: bool,
+    },
+    Record {
+        at: Instant,
+        through: u64,
+    },
 }
 
 impl Pending {
     fn at(self) -> Instant {
         match self {
             Self::Retry(at) | Self::Enter { at, .. } | Self::Record { at, .. } => at,
+        }
+    }
+
+    fn expedite(&mut self, now: Instant) {
+        match self {
+            Self::Retry(at)
+            | Self::Enter {
+                at, deferred: true, ..
+            } => *at = now,
+            Self::Enter { .. } | Self::Record { .. } => {}
         }
     }
 }
@@ -143,9 +160,7 @@ impl Inner {
             .pending
             .entry(terminal)
             .or_insert_with(|| Pending::Retry(Instant::now()));
-        if let Pending::Retry(at) = pending {
-            *at = Instant::now();
-        }
+        pending.expedite(Instant::now());
         self.start_worker(&mut state)
     }
 

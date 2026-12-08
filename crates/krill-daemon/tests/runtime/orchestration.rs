@@ -19,6 +19,7 @@ use super::{Fixture, until};
 struct MemoryMailbox {
     terminals: Mutex<BTreeMap<TermId, BTreeMap<u64, bool>>>,
     sequence: AtomicU64,
+    attempts: AtomicU64,
     fail_next_mark: AtomicBool,
 }
 
@@ -41,6 +42,7 @@ impl MemoryMailbox {
 
 impl Mailbox for MemoryMailbox {
     fn state(&self, id: TermId) -> io::Result<MailboxState> {
+        let _previous = self.attempts.fetch_add(1, Ordering::Relaxed);
         let terminals = self
             .terminals
             .lock()
@@ -76,7 +78,7 @@ struct AgentFixture {
     input: PathBuf,
     idle: PathBuf,
     id: TermId,
-    _fixture: Fixture,
+    fixture: Fixture,
 }
 
 impl AgentFixture {
@@ -113,7 +115,7 @@ exec cat > "$AGENT_INPUT""#,
             input,
             idle,
             id,
-            _fixture: fixture,
+            fixture,
         }
     }
 
@@ -256,4 +258,100 @@ fn launched_agent_kind_survives_restart() {
             .iter()
             .any(|term| term.id == id && term.agent == Some(AgentKind::Codex))
     );
+}
+
+#[test]
+fn pointer_enter_waits_for_idle_and_marks_after_submission() {
+    let agent = AgentFixture::new(AgentState::Working);
+    let (mail, engine) = agent.engine();
+    agent.idle();
+    mail.add(agent.id);
+    engine.notify(agent.id).unwrap();
+    let text = pointer_text(agent.id.0, 1).into_bytes();
+    until(|| agent.contents() == text);
+    agent
+        .runtime
+        .report_status(agent.id, b"state=blocked")
+        .unwrap();
+    thread::sleep(Duration::from_millis(650));
+    assert_eq!(agent.contents(), text);
+    assert!(!mail.state(agent.id).unwrap().pointer_outstanding);
+
+    agent
+        .runtime
+        .report_status(agent.id, b"state=idle")
+        .unwrap();
+    until(|| agent.contents() == agent.pointer(1));
+    until(|| mail.state(agent.id).unwrap().pointer_outstanding);
+}
+
+#[test]
+fn pointer_enter_waits_for_check_waiter_to_leave() {
+    let agent = AgentFixture::new(AgentState::Working);
+    let (mail, engine) = agent.engine();
+    agent.idle();
+    mail.add(agent.id);
+    engine.notify(agent.id).unwrap();
+    let text = pointer_text(agent.id.0, 1).into_bytes();
+    until(|| agent.contents() == text);
+    let waiter = engine.register_waiter(agent.id);
+    assert!(waiter.wait(Duration::ZERO).unwrap());
+    thread::sleep(Duration::from_millis(650));
+    assert_eq!(agent.contents(), text);
+    assert!(!mail.state(agent.id).unwrap().pointer_outstanding);
+
+    drop(waiter);
+    until(|| agent.contents() == agent.pointer(1));
+    until(|| mail.state(agent.id).unwrap().pointer_outstanding);
+}
+
+#[test]
+fn exited_and_nonagent_terminals_stop_retrying_unread_mail() {
+    let agent = AgentFixture::new(AgentState::Working);
+    let (mail, engine) = agent.engine();
+    let mut exiting = agent.fixture.request("exit 0");
+    exiting.agent = Some(AgentKind::Claude);
+    let exited = agent.runtime.spawn(exiting).unwrap();
+    let nonagent = agent
+        .runtime
+        .spawn(agent.fixture.request("exec /bin/cat"))
+        .unwrap();
+    until(|| {
+        agent.runtime.list().iter().any(|term| {
+            term.id == exited && matches!(term.state, krill_daemon::runtime::TermState::Exited(_))
+        })
+    });
+    for id in [exited, nonagent] {
+        mail.add(id);
+        engine.notify(id).unwrap();
+    }
+    until(|| mail.attempts.load(Ordering::Relaxed) == 2);
+    thread::sleep(Duration::from_millis(2150));
+    assert_eq!(mail.attempts.load(Ordering::Relaxed), 2);
+    for id in [exited, nonagent] {
+        assert!(!mail.state(id).unwrap().pointer_outstanding);
+        assert_eq!(mail.state(id).unwrap().unread, 1);
+    }
+}
+
+#[test]
+fn exit_between_pointer_text_and_enter_leaves_mail_unread() {
+    let agent = AgentFixture::new(AgentState::Working);
+    let (mail, engine) = agent.engine();
+    agent.idle();
+    mail.add(agent.id);
+    engine.notify(agent.id).unwrap();
+    let text = pointer_text(agent.id.0, 1).into_bytes();
+    until(|| agent.contents() == text);
+    agent.runtime.signal(agent.id, 15).unwrap();
+    until(|| {
+        agent.runtime.list().iter().any(|term| {
+            term.id == agent.id && matches!(term.state, krill_daemon::runtime::TermState::Exited(_))
+        })
+    });
+    thread::sleep(Duration::from_millis(650));
+    assert_eq!(agent.contents(), text);
+    let state = mail.state(agent.id).unwrap();
+    assert_eq!(state.unread, 1);
+    assert!(!state.pointer_outstanding);
 }

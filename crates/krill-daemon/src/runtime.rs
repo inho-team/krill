@@ -26,6 +26,7 @@ mod controls;
 mod error;
 mod launch;
 mod orchestration;
+pub(crate) use orchestration::InputDisposition;
 mod persistence;
 mod spawn;
 mod state;
@@ -229,13 +230,8 @@ impl Runtime {
     ///
     /// Returns an error if forwarding the input to the holder fails.
     pub fn input_human(&self, id: TermId, bytes: &[u8]) -> Result<(), RuntimeError> {
-        self.input(id, bytes)?;
-        if !bytes.is_empty()
-            && let Some(term) = self.shared.lock().saved.terminals.get_mut(&id)
-        {
-            term.last_human_input = Some(Instant::now());
-        }
-        Ok(())
+        self.ordered_input(id, bytes, true, |_| InputDisposition::Written)
+            .map(|_| ())
     }
 
     /// Returns the last human input time in this daemon generation, if known.

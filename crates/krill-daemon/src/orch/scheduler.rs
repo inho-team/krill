@@ -3,11 +3,10 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use krill_core::orch::delivery::{Decision, decide};
 use krill_core::orch::preamble::pointer_text;
 
 use crate::platform::WakeReader;
-use crate::runtime::{EventSub, Runtime, RuntimeEvent, TermId, diagnostic};
+use crate::runtime::{EventSub, InputDisposition, Runtime, RuntimeEvent, TermId, diagnostic};
 
 use super::{Inner, Pending, State};
 
@@ -68,16 +67,16 @@ impl Inner {
                 RuntimeEvent::Created(id) | RuntimeEvent::Exited(id, _) => id,
                 RuntimeEvent::Status(status) => TermId(status.term),
             };
-            if let Some(Pending::Retry(at)) = state.pending.get_mut(&terminal) {
-                *at = now;
+            if let Some(job) = state.pending.get_mut(&terminal) {
+                job.expedite(now);
             }
         }
         if events.missed()
             && let Some(signal) = &state.signal
         {
             *events = runtime.orchestration_events(Arc::downgrade(signal));
-            for at in state.pending.values_mut().filter_map(retry_time) {
-                *at = now;
+            for job in state.pending.values_mut() {
+                job.expedite(now);
             }
         }
     }
@@ -108,9 +107,8 @@ impl Inner {
         job: Pending,
     ) -> Option<Pending> {
         match job {
-            Pending::Enter { receipt, .. } => {
-                Self::submit(runtime, terminal, waiting);
-                return Some(receipt.map_or_else(|| Pending::Retry(Instant::now()), record_later));
+            Pending::Enter { through, .. } => {
+                return self.submit(runtime, terminal, waiting, through);
             }
             Pending::Record { through, .. } => {
                 return Some(if self.record(terminal, through) {
@@ -129,32 +127,42 @@ impl Inner {
             Ok(mailbox) => mailbox,
             Err(error) => {
                 Self::report(terminal, &error);
-                return Some(retry());
+                return (!runtime.orchestration_dormant(terminal)).then(retry);
             }
         };
         if mailbox.unread == 0 || mailbox.pointer_outstanding {
             return None;
         }
-        let snapshot = runtime.orchestration_snapshot(terminal, waiting)?;
-        if decide(&snapshot, Instant::now()) != Decision::Deliver {
-            return Some(retry());
-        }
         let pointer = pointer_text(terminal.0, mailbox.unread);
-        if let Err(error) = runtime.input(terminal, pointer.as_bytes()) {
-            Self::report(terminal, &error);
-            return Some(retry());
+        match write(runtime, terminal, pointer.as_bytes(), waiting) {
+            InputDisposition::Written => Some(Pending::Enter {
+                at: Instant::now() + ENTER_DELAY,
+                through: mailbox.through,
+                deferred: false,
+            }),
+            InputDisposition::Deferred => Some(retry()),
+            InputDisposition::Dormant => None,
         }
-        let at = Instant::now() + ENTER_DELAY;
-        let receipt = (!self.record(terminal, mailbox.through)).then_some(mailbox.through);
-        Some(Pending::Enter { at, receipt })
     }
 
-    fn submit(runtime: &Runtime, terminal: TermId, waiting: bool) {
-        if let Some(snapshot) = runtime.orchestration_snapshot(terminal, waiting)
-            && decide(&snapshot, Instant::now()) == Decision::Deliver
-            && let Err(error) = runtime.input(terminal, b"\r")
-        {
-            Self::report(terminal, &error);
+    fn submit(
+        &self,
+        runtime: &Runtime,
+        terminal: TermId,
+        waiting: bool,
+        through: u64,
+    ) -> Option<Pending> {
+        match write(runtime, terminal, b"\r", waiting) {
+            InputDisposition::Written if self.record(terminal, through) => {
+                Some(Pending::Retry(Instant::now()))
+            }
+            InputDisposition::Written => Some(record_later(through)),
+            InputDisposition::Deferred => Some(Pending::Enter {
+                at: Instant::now() + RETRY_DELAY,
+                through,
+                deferred: true,
+            }),
+            InputDisposition::Dormant => None,
         }
     }
 
@@ -169,10 +177,13 @@ impl Inner {
     }
 }
 
-fn retry_time(pending: &mut Pending) -> Option<&mut Instant> {
-    match pending {
-        Pending::Retry(at) => Some(at),
-        Pending::Enter { .. } | Pending::Record { .. } => None,
+fn write(runtime: &Runtime, terminal: TermId, bytes: &[u8], waiting: bool) -> InputDisposition {
+    match runtime.orchestration_input(terminal, bytes, waiting) {
+        Ok(disposition) => disposition,
+        Err(error) => {
+            Inner::report(terminal, &error);
+            InputDisposition::Deferred
+        }
     }
 }
 
