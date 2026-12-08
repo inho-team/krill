@@ -130,7 +130,16 @@ impl Client {
         method: &str,
         params: &P,
     ) -> Result<(R, Channel), ClientError> {
-        let (value, inbox) = self.connection.call(method, params, None, true)?;
+        self.open_inner(method, params, None)
+    }
+
+    pub(crate) fn open_inner<P: Serialize, R: DeserializeOwned>(
+        &self,
+        method: &str,
+        params: &P,
+        timeout: Option<Duration>,
+    ) -> Result<(R, Channel), ClientError> {
+        let (value, inbox) = self.connection.call(method, params, timeout, true)?;
         let channel = Channel::new(
             Arc::clone(&self.connection),
             inbox.ok_or_else(|| {
