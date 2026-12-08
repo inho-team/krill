@@ -10,14 +10,14 @@ mod unix;
 #[cfg(unix)]
 pub use unix::{Child, Listener, Pty, PtyReader, Stream};
 #[cfg(unix)]
-pub(crate) use unix::{KILL, start_detached};
+pub(crate) use unix::{KILL, accept_retryable, start_detached};
 
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
 pub use windows::{Child, Listener, Pty, PtyReader, Stream};
 #[cfg(windows)]
-pub(crate) use windows::{KILL, start_detached};
+pub(crate) use windows::{KILL, accept_retryable, start_detached};
 
 #[cfg(unix)]
 const MASTER_HANGUP_IS_EIO: bool = cfg!(target_os = "linux");

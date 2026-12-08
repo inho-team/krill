@@ -4,8 +4,10 @@
 mod connection;
 mod query;
 mod term;
+#[cfg(test)]
+mod tests;
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
 use std::io;
@@ -15,10 +17,10 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::platform::{self, Listener, PlatformError};
+use crate::platform::{self, Listener, PlatformError, Stream};
 
 use connection::{Connection, Peer};
-use term::Term;
+use term::{PendingSpawn, Term};
 
 const FIRST_BACKOFF: Duration = Duration::from_secs(1);
 const MAX_BACKOFF: Duration = Duration::from_secs(5);
@@ -78,14 +80,23 @@ impl Error for HolderError {
 /// Serves the bound listener until the holder has no retained terminals or pending spawns.
 ///
 /// The listener must be bound at `cfg.socket_path`. A compatible `Hello` takes
-/// over from any previous core. During startup the first core has a grace
-/// period to issue its first spawn after the handshake.
+/// over from any previous core of the same or an older generation. The first
+/// spawn must arrive within the startup grace period.
 ///
 /// # Errors
 ///
 /// Returns an error if the listener thread cannot start, the listener fails,
-/// or the socket path cannot be removed on exit.
+/// or the socket path cannot be removed on exit. If the listener fails while
+/// terminal programs are running, waits for them to exit before returning.
 pub fn run(listener: Listener, cfg: HolderConfig) -> Result<HolderExit, HolderError> {
+    run_with_accept(listener, cfg, Listener::accept)
+}
+
+fn run_with_accept(
+    listener: Listener,
+    cfg: HolderConfig,
+    accept: impl Fn(&Listener) -> Result<Stream, PlatformError> + Send + 'static,
+) -> Result<HolderExit, HolderError> {
     let holder = Arc::new(Holder {
         state: Mutex::new(State::new(cfg.grace)),
         changed: Condvar::new(),
@@ -97,17 +108,21 @@ pub fn run(listener: Listener, cfg: HolderConfig) -> Result<HolderExit, HolderEr
     let acceptor = thread::Builder::new()
         .name("holder-accept".into())
         .spawn(move || {
-            acceptor.accept_connections(&incoming);
+            acceptor.accept_connections(|| accept(&incoming));
         });
-    let result = acceptor.map_err(HolderError::Thread).and_then(|acceptor| {
-        let result = holder.supervise();
-        listener.wake();
-        drop(acceptor.join());
-        result
-    });
-    drop(listener);
+    let acceptor = acceptor.map_err(HolderError::Thread).inspect_err(|_| {
+        drop(std::fs::remove_file(&holder.cfg.socket_path));
+    })?;
+    let result = holder.supervise();
     let removed = std::fs::remove_file(&holder.cfg.socket_path);
+    listener.wake();
+    holder.changed.notify_all();
+    drop(acceptor.join());
+    drop(listener);
     holder.finish();
+    if result.is_err() {
+        holder.wait_for_programs();
+    }
     result?;
     match removed {
         Ok(()) => Ok(HolderExit::Empty),
@@ -118,14 +133,13 @@ pub fn run(listener: Listener, cfg: HolderConfig) -> Result<HolderExit, HolderEr
 
 struct State {
     terms: BTreeMap<u32, Term>,
-    spawns: HashSet<u32>,
+    spawns: BTreeMap<u32, PendingSpawn>,
     releases: usize,
     core: Option<Connection>,
-    pending: Option<Peer>,
+    pending: BTreeMap<u64, Peer>,
     next_peer: u64,
     accept_error: Option<PlatformError>,
     startup: Option<Instant>,
-    core_seen: bool,
     draining: bool,
     lifecycle: Lifecycle,
     core_left: Instant,
@@ -145,14 +159,13 @@ impl State {
         let now = Instant::now();
         Self {
             terms: BTreeMap::new(),
-            spawns: HashSet::new(),
+            spawns: BTreeMap::new(),
             releases: 0,
             core: None,
-            pending: None,
+            pending: BTreeMap::new(),
             next_peer: 0,
             accept_error: None,
             startup: Some(now),
-            core_seen: false,
             draining: false,
             lifecycle: Lifecycle::Running,
             core_left: now,
@@ -177,6 +190,9 @@ impl State {
     fn reset_viewers(&mut self) {
         for term in self.terms.values_mut() {
             term.viewers = 0;
+        }
+        for spawn in self.spawns.values_mut() {
+            spawn.viewers = 0;
         }
     }
 }
@@ -296,23 +312,15 @@ impl Holder {
     fn finish(&self) {
         let mut state = self.lock();
         state.lifecycle = Lifecycle::Closing;
-        let pending = state.pending.take();
-        let terms = std::mem::take(&mut state.terms);
-        drop(state);
-        if let Some(peer) = pending {
-            peer.stream.shutdown();
-        }
-        for term in terms.into_values() {
-            term.stop();
-        }
-
         // The writer gives a responsive core the final frame; a stalled peer cannot keep us alive.
         self.changed.notify_all();
         let started = Instant::now();
-        let mut state = self.lock();
-        while !state.spawns.is_empty() || state.releases != 0 {
-            state = self.wait(state);
+        let pending = std::mem::take(&mut state.pending);
+        drop(state);
+        for peer in pending.into_values() {
+            connection::goodbye(peer.stream);
         }
+        let mut state = self.lock();
         while state.core.is_some() {
             let delay = GOODBYE_TIMEOUT.saturating_sub(started.elapsed());
             if delay.is_zero() {
@@ -326,5 +334,16 @@ impl Holder {
             core.peer.stream.shutdown();
         }
         self.changed.notify_all();
+    }
+
+    fn wait_for_programs(&self) {
+        let mut state = self.lock();
+        // Closing the last master descriptor would hang up the terminal even without a signal.
+        while !state.spawns.is_empty()
+            || state.releases != 0
+            || state.terms.values().any(Term::running)
+        {
+            state = self.wait(state);
+        }
     }
 }
