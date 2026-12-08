@@ -31,6 +31,10 @@ The upstream sources are:
 - `crates/herdr-core/src/runtime/persistence.rs` (registry persistence)
 - `crates/herdr-core/src/runtime/holder_log.rs` (holder diagnostics)
 - `crates/herdr-core/src/terminals.rs` (terminal registry)
+- `crates/herdr-core/src/platform/macos_launchd.rs` (LaunchAgent rendering and registration)
+- `crates/herdr-core/src/platform/macos_session.rs` (GUI-session service management)
+- `crates/herdr-core/src/platform/systemd.rs` (user service process isolation and linger)
+- `crates/herdr-core/src/restart.rs` (service-managed restart boundary)
 
 herdr-core is licensed under the Apache License, Version 2.0. The full license text is in the [upstream LICENSE](https://github.com/herdrdev/herdr-core/blob/d21484342a1431b018f41e753b328ad049983649/LICENSE).
 

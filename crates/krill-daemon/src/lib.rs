@@ -1,9 +1,11 @@
 //! Daemon runtime and local session management.
 
 pub mod lock;
+pub mod memory;
 pub mod paths;
 pub mod runtime;
 pub mod server;
+pub mod service;
 
 mod events;
 mod platform;
