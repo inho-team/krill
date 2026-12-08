@@ -10,6 +10,7 @@ use std::time::Duration;
 use krill_protocol::holder::{HeldTerm, Msg, SpawnReq};
 
 use crate::platform::{Child, ExitInfo, KILL, PlatformError, Pty, PtyReader, SpawnSpec};
+use crate::status::ReportedState;
 use crate::status::osc::{Scanner, parse_body};
 use crate::tail::{TAIL_BYTES, Tail};
 
@@ -44,7 +45,7 @@ pub(super) struct Term {
     input: VecDeque<Input>,
     input_bytes: usize,
     pub(super) tail: Tail,
-    pub(super) status: Option<Vec<u8>>,
+    pub(super) root_status: Option<Vec<u8>>,
     pub(super) viewers: u32,
     exit: Option<ExitInfo>,
 }
@@ -59,7 +60,7 @@ impl Term {
             input: VecDeque::new(),
             input_bytes: 0,
             tail: Tail::new(TAIL_BYTES),
-            status: None,
+            root_status: None,
             viewers: 0,
             exit: None,
         }
@@ -429,10 +430,7 @@ impl Holder {
                 }
                 Ok(Some(count)) => {
                     let bytes = buf.get(..count).unwrap_or_default();
-                    let reports = scanner
-                        .feed_raw(bytes)
-                        .into_iter()
-                        .filter(|body| parse_body(body).is_some());
+                    let reports = scanner.feed_raw(bytes);
                     self.publish(id, process, bytes, reports, queries.feed(bytes));
                 }
                 Ok(None) => match exit_seen {
@@ -456,7 +454,7 @@ impl Holder {
         id: u32,
         process: &Arc<Process>,
         bytes: &[u8],
-        reports: impl Iterator<Item = Vec<u8>>,
+        reports: Vec<Vec<u8>>,
         replies: Vec<u8>,
     ) {
         let mut state = self.lock();
@@ -467,10 +465,13 @@ impl Holder {
             self.changed.notify_all();
         }
         let offset = term.tail.end_offset();
-        let mut latest = None;
-        let statuses = reports.map(|report| {
-            latest = Some(report.clone());
-            Msg::Status { term: id, report }
+        let mut root_update = None;
+        let statuses = reports.into_iter().filter_map(|report| {
+            let parsed = parse_body(&report)?;
+            if parsed.id.is_none() {
+                root_update = Some((parsed.state != ReportedState::Clear).then(|| report.clone()));
+            }
+            Some(Msg::Status { term: id, report })
         });
         let output = Msg::Output {
             term: id,
@@ -485,8 +486,8 @@ impl Holder {
             return;
         };
         term.tail.append(bytes);
-        if let Some(latest) = latest {
-            term.status = Some(latest);
+        if let Some(root_status) = root_update {
+            term.root_status = root_status;
         }
         if state.lifecycle == Lifecycle::Running
             && let Some(core) = state.core.as_mut()
@@ -556,7 +557,7 @@ mod tests {
             rows: 24,
         };
         let mut state = holder.lock();
-        state.core = Some(Connection::new(Peer { id: 1, stream }, 1));
+        state.core = Some(Connection::new(Peer { id: 1, stream }));
         let _first = state.spawns.insert(1, PendingSpawn::default());
         let _second = state.spawns.insert(2, PendingSpawn::default());
         drop(state);
