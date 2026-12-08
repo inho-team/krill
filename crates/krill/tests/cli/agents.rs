@@ -84,6 +84,7 @@ fn claude_settings_registers_every_mapped_event() {
         "Notification",
         "PermissionRequest",
         "Stop",
+        "StopFailure",
         "SessionStart",
     ];
     assert_eq!(settings["hooks"].as_object().unwrap().len(), events.len());
@@ -153,15 +154,42 @@ fn agent_run_passes_settings_and_env() {
     let (id, args) = fake_run(&codex, "codex", &extra);
     assert_eq!(
         args,
-        [
-            id.as_str(),
-            path.to_str().unwrap(),
-            "-c",
-            "cli_auth_credentials_store=\"file\"",
-            "--extra",
-            "two words"
-        ]
+        [id.as_str(), path.to_str().unwrap(), "--extra", "two words"]
     );
+}
+
+#[test]
+fn codex_sets_file_auth_in_private_config() {
+    let key = "cli_auth_credentials_store = \"file\"\n";
+    let hooks = "[hooks.state.test]\ntrusted_hash = \"sha256:example\"\n";
+    let f = Fixture::new();
+    let source = write_login(&f, ".codex");
+    let private = f.home.join("agents/codex-home");
+    fs::create_dir_all(&private).unwrap();
+    let config = private.join("config.toml");
+    for (before, after) in [
+        (None, key.to_owned()),
+        (Some(String::new()), key.to_owned()),
+        (Some(hooks.to_owned()), format!("{key}{hooks}")),
+        (
+            Some(format!("# Keep\n{key}{hooks}")),
+            format!("# Keep\n{key}{hooks}"),
+        ),
+        (
+            Some(format!(
+                "\"cli_auth_credentials_store\"  = 'keyring' # Keep\n{hooks}"
+            )),
+            format!("\"cli_auth_credentials_store\"  = \"file\" # Keep\n{hooks}"),
+        ),
+    ] {
+        if let Some(before) = before {
+            fs::write(&config, before).unwrap();
+        }
+        let _run = fake_run(&f, "codex", &[]);
+        assert_eq!(fs::read_to_string(&config).unwrap(), after);
+        fs::remove_file(f.home.join("result")).unwrap();
+    }
+    assert!(!source.join("config.toml").exists());
 }
 
 #[test]
@@ -299,6 +327,70 @@ fn hook_reports_blocked_on_permission_request() {
 }
 
 #[test]
+fn hook_reports_done_on_claude_stop_failure() {
+    assert_hook_transition(
+        "claude",
+        "StopFailure",
+        &json!({
+            "session_id": "test",
+            "transcript_path": "/tmp/test.jsonl",
+            "cwd": "/tmp",
+            "hook_event_name": "StopFailure",
+            "error": "authentication_failed",
+            "last_assistant_message": "Login expired · Please run /login"
+        }),
+        AgentState::Done,
+    );
+}
+
+#[test]
+fn hook_reports_idle_on_codex_interrupt() {
+    assert_hook_transition(
+        "codex",
+        "Interrupt",
+        &json!({
+            "session_id": "test",
+            "turn_id": "test-turn",
+            "transcript_path": null,
+            "cwd": "/tmp",
+            "hook_event_name": "Interrupt",
+            "model": "test-model",
+            "permission_mode": "default"
+        }),
+        AgentState::Idle,
+    );
+}
+
+fn assert_hook_transition(agent: &str, event: &str, payload: &Value, expected: AgentState) {
+    let f = Fixture::new();
+    let id = f.run("exec /bin/sh");
+    let _output = text(
+        hook(&f, &id, "UserPromptSubmit")
+            .args(["--agent", agent])
+            .output()
+            .unwrap(),
+    );
+    assert_eq!(status(&f, &id), Some(AgentState::Working));
+    assert!(run_hook_with_input(
+        hook(&f, &id, event).args(["--agent", agent]),
+        payload
+    ));
+    assert_eq!(status(&f, &id), Some(expected));
+}
+
+fn run_hook_with_input(cmd: &mut Command, payload: &Value) -> bool {
+    let mut child = ChildGuard(cmd.stdin(Stdio::piped()).spawn().unwrap());
+    child
+        .0
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(payload.to_string().as_bytes())
+        .unwrap();
+    child.wait().success()
+}
+
+#[test]
 fn only_permission_notifications_report_blocked() {
     let f = Fixture::new();
     let id = f.run("exec /bin/sh");
@@ -307,20 +399,10 @@ fn only_permission_notifications_report_blocked() {
         ("permission_prompt", AgentState::Blocked),
     ] {
         let _output = text(hook(&f, &id, "UserPromptSubmit").output().unwrap());
-        let mut child = ChildGuard(
-            hook(&f, &id, "Notification")
-                .stdin(Stdio::piped())
-                .spawn()
-                .unwrap(),
-        );
-        child
-            .0
-            .stdin
-            .take()
-            .unwrap()
-            .write_all(json!({"notification_type": kind}).to_string().as_bytes())
-            .unwrap();
-        assert!(child.wait().success());
+        assert!(run_hook_with_input(
+            &mut hook(&f, &id, "Notification"),
+            &json!({"notification_type": kind}),
+        ));
         assert_eq!(status(&f, &id), Some(expected));
     }
 }
