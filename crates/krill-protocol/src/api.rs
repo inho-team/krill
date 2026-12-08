@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+pub use crate::browser::{BROWSER_CLOSE, BROWSER_EXEC};
 pub use crate::computer::COMPUTER_CALL;
 
 /// Negotiates protocol and build information using [`crate::hello::Hello`].
@@ -58,6 +59,8 @@ pub const METHODS: &[&str] = &[
     DAEMON_MEMORY,
     DAEMON_STOP,
     COMPUTER_CALL,
+    BROWSER_EXEC,
+    BROWSER_CLOSE,
 ];
 
 /// A terminal identifier scoped to one session and stable across daemon generations.

@@ -31,6 +31,7 @@ const MAX_CONNECTIONS: usize = 256;
 struct Server {
     computer: crate::computer::Computer,
     runtime: Runtime,
+    browser: crate::browser::Browser,
     build_id: String,
     stopping: Arc<AtomicBool>,
 }
@@ -65,6 +66,7 @@ pub fn serve(build_id: Option<String>) -> Result<(), Box<dyn Error>> {
         };
         let server = Arc::new(Server {
             computer: crate::computer::Computer::new(&paths.root),
+            browser: crate::browser::Browser::start(&paths, &runtime),
             runtime,
             build_id,
             stopping,

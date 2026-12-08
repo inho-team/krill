@@ -88,7 +88,7 @@ pub(super) fn execute(action: Action, json: bool) -> Result<(), Error> {
     }
 }
 
-fn resolve(terminal: Option<TermId>) -> Result<TermId, Error> {
+pub(super) fn resolve(terminal: Option<TermId>) -> Result<TermId, Error> {
     terminal
         .or_else(|| env::var("KRILL_TERMINAL_ID").ok()?.parse().ok())
         .ok_or_else(|| Error {

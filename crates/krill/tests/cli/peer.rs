@@ -21,6 +21,38 @@ use serde::Serialize;
 use super::fixture::{ChildGuard, Fixture, Lines, TIMEOUT, json, json_result, until};
 
 #[test]
+fn browser_fill_value_from_stdin_uses_terminal_env() {
+    let f = Fixture::new();
+    let listener = listen(&f);
+    let (reader, mut writer) = std::io::pipe().unwrap();
+    writer.write_all(b"--secret\r\n").unwrap();
+    drop(writer);
+    let mut cli = ChildGuard(
+        f.cli()
+            .env("KRILL_TERMINAL_ID", "7")
+            .args(["browser", "fill", "#field", "--value-stdin", "--json"])
+            .stdin(Stdio::from(reader))
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let mut peer = Peer::accept(&listener);
+    let request = peer.request(krill_protocol::browser::BROWSER_EXEC);
+    let params: krill_protocol::browser::BrowserExecParams =
+        serde_json::from_value(request.params).unwrap();
+    assert_eq!(params.terminal, 7);
+    assert_eq!(params.commands, [["fill", "#field", "--", "--secret"]]);
+    peer.reply(&Response {
+        id: request.id,
+        result: Ok(serde_json::json!({"results":[{}]})),
+    });
+    assert!(cli.wait().success());
+    let stdout = read_pipe(cli.0.stdout.take().unwrap());
+    let result: krill_protocol::browser::BrowserExecResult = json_result(&stdout);
+    assert_eq!(result.results.len(), 1);
+}
+
+#[test]
 fn hook_never_blocks_longer_than_2s_when_daemon_hangs() {
     let f = Fixture::new();
     let listener = listen(&f);

@@ -1,5 +1,6 @@
 //! Daemon runtime and local session management.
 
+mod browser;
 pub mod lock;
 pub mod memory;
 pub mod paths;

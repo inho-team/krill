@@ -78,6 +78,12 @@ fn call(server: &Server, method: &str, args: Value) -> Result<Value, RpcError> {
     let runtime = &server.runtime;
     match method {
         api::COMPUTER_CALL => server.computer.call(&params(args)?),
+        krill_protocol::browser::BROWSER_EXEC => {
+            value(server.browser.exec(runtime, params(args)?)?)
+        }
+        krill_protocol::browser::BROWSER_CLOSE => {
+            value(server.browser.close(runtime, params(args)?)?)
+        }
         api::RUN => run(runtime, params(args)?),
         api::LS => {
             let _: Empty = params(args)?;
@@ -98,7 +104,9 @@ fn call(server: &Server, method: &str, args: Value) -> Result<Value, RpcError> {
         }
         api::RM => {
             let api::RmParams { id } = params(args)?;
-            empty(runtime.remove_exited(TermId(id)))
+            runtime.remove_exited(TermId(id)).map_err(RpcError::from)?;
+            server.browser.terminal_removed(id);
+            value(Empty {})
         }
         api::STATUS => status(runtime, params(args)?),
         api::ACK => {

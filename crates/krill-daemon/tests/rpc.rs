@@ -22,6 +22,9 @@ use krill_protocol::rpc::{Request, Response, RpcError};
 use krill_protocol::wire::{Frame, FrameReader, Kind, MAX_PENDING, WINDOW, encode};
 use serde_json::{Value, json};
 
+#[path = "rpc/browser.rs"]
+mod browser;
+
 // Keep fixture deadlines above the daemon's five-second holder operations.
 const TIMEOUT: Duration = Duration::from_secs(30);
 static NEXT: AtomicUsize = AtomicUsize::new(0);
@@ -55,14 +58,17 @@ impl Daemon {
     }
 
     fn start(&mut self, build_id: &str) {
-        self.child = Some(
-            Command::new(env!("CARGO_BIN_EXE_krill-daemon"))
-                .args(["serve", "--build-id", build_id])
-                .env("KRILL_HOME", &self.home)
-                .env("KRILL_SESSION", &self.session)
-                .spawn()
-                .unwrap(),
-        );
+        self.start_configured(build_id, |_, _| {});
+    }
+
+    fn start_configured(&mut self, build_id: &str, configure: impl FnOnce(&mut Command, &Path)) {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_krill-daemon"));
+        let _command = command
+            .args(["serve", "--build-id", build_id])
+            .env("KRILL_HOME", &self.home)
+            .env("KRILL_SESSION", &self.session);
+        configure(&mut command, &self.home);
+        self.child = Some(command.spawn().unwrap());
     }
 
     fn connect(&mut self) -> Client {

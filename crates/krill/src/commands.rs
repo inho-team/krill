@@ -18,6 +18,7 @@ use crate::{agents::Agent, output};
 
 mod agents;
 mod attach;
+mod browser;
 mod computer;
 mod daemon;
 mod hook;
@@ -43,6 +44,8 @@ enum Command {
         #[command(subcommand)]
         action: computer::Action,
     },
+    #[command(about = "터미널의 브라우저를 제어합니다.")]
+    Browser(browser::Browser),
     #[command(about = "터미널을 조회하고 제어합니다.")]
     Terminal {
         #[command(subcommand)]
@@ -103,6 +106,7 @@ pub(crate) fn execute(cli: Cli) -> Result<(), Error> {
     let Cli { command, json } = cli;
     match command {
         Command::Computer { action } => computer::execute(action, json),
+        Command::Browser(args) => browser::execute(args, json),
         Command::Hook(args) => {
             hook::execute(args);
             output::ok(&Empty {}, json)
