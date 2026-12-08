@@ -22,7 +22,7 @@ use std::time::Duration;
 use krill_daemon::lock::CoreLock;
 use krill_protocol::api::{Event, LsResult, StatusResult, TermState};
 
-use fixture::{Fixture, Lines, json, text, until};
+use fixture::{Fixture, Lines, json, json_result, text, until};
 
 #[test]
 fn run_then_ls_shows_terminal() {
@@ -128,7 +128,7 @@ fn hold_test_lock() {
 fn doctor_ok_on_healthy_daemon() {
     let f = Fixture::new();
     let _id = f.run("exec /bin/cat");
-    let info: krill_protocol::api::DaemonInfoResult = json(&f.ok(&["doctor", "--json"]));
+    let info: krill_protocol::api::DaemonInfoResult = json_result(&f.ok(&["doctor", "--json"]));
     assert_eq!(info.build_id, "cli-test");
     assert_eq!(info.holders.first().unwrap().terms, 1);
     assert!(f.ok(&["doctor"]).contains(&f.term().holder_pid.to_string()));
@@ -163,8 +163,8 @@ fn daemon_restart_keeps_terminals() {
 fn json_output_matches_api_types() {
     let f = Fixture::new();
     let _id = f.run("exec /bin/cat");
-    let listed: LsResult = json(&f.ok(&["ls", "--json"]));
-    let status: StatusResult = json(&f.ok(&["status", "--json"]));
+    let listed: LsResult = json_result(&f.ok(&["ls", "--json"]));
+    let status: StatusResult = json_result(&f.ok(&["status", "--json"]));
     assert_eq!(status.terms, vec![(f.term().id, None, 0)]);
 
     let mut events = fixture::ChildGuard(
@@ -174,7 +174,7 @@ fn json_output_matches_api_types() {
             .spawn()
             .unwrap(),
     );
-    let event: Event = json(&Lines::new(events.0.stdout.take().unwrap()).next());
+    let event: Event = json_result(&Lines::new(events.0.stdout.take().unwrap()).next());
     assert_eq!(
         event,
         Event::Snapshot {
@@ -200,7 +200,7 @@ fn kill_and_rm_lifecycle() {
     let _output = f.ok(&["kill", &id, "--signal", "sigKiLl"]);
     until(|| f.term().state == TermState::Exited);
     let _output = f.ok(&["rm", &id]);
-    let result: LsResult = json(&f.ok(&["ls", "--json"]));
+    let result: LsResult = json_result(&f.ok(&["ls", "--json"]));
     assert!(result.terms.is_empty());
 }
 
@@ -255,4 +255,26 @@ fn non_utf8_environment_is_skipped_without_printing_value() {
     assert!(!stderr.contains("private-"));
     until(|| f.term().state == TermState::Exited);
     assert_eq!(f.term().exit_code, Some(0));
+}
+
+#[test]
+fn json_failure_is_one_stdout_line_with_exit_one() {
+    let f = Fixture::new();
+    let result = f.cli().args(["daemon", "info", "--json"]).output().unwrap();
+    assert_eq!(result.status.code(), Some(1));
+    assert!(result.stderr.is_empty());
+    let stdout = String::from_utf8(result.stdout).unwrap();
+    assert_eq!(stdout.lines().count(), 1);
+    let response: serde_json::Value = json(&stdout);
+    assert_eq!(response["ok"], false);
+    let error = response["error"].as_object().unwrap();
+    assert_eq!(error.len(), 3);
+    assert!(error["code"].is_string());
+    assert!(
+        error["message"]
+            .as_str()
+            .unwrap()
+            .contains("데몬이 실행 중이 아닙니다")
+    );
+    assert!(error["next"].is_null());
 }

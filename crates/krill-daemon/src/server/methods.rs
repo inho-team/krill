@@ -180,6 +180,7 @@ fn empty(result: Result<(), RuntimeError>) -> Result<Value, RpcError> {
 pub(super) fn rpc_error(code: i32, message: impl Into<String>) -> RpcError {
     RpcError {
         code,
+        data: None,
         message: message.into(),
     }
 }

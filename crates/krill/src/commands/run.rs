@@ -8,7 +8,7 @@ use clap::Args;
 use krill_client::{Client, ConnectOptions};
 use krill_protocol::api::{self, RunParams, RunResult};
 
-use super::{Error, attach, call};
+use super::{Error, attach, call, require_text};
 use crate::{agents::Agent, output, platform};
 
 #[derive(Args)]
@@ -29,7 +29,10 @@ pub(super) struct Run {
     argv: Vec<String>,
 }
 
-pub(super) fn execute(options: &ConnectOptions, run: Run) -> Result<(), Error> {
+pub(super) fn execute(options: &ConnectOptions, run: Run, json: bool) -> Result<(), Error> {
+    if run.attach {
+        require_text(json)?;
+    }
     let cwd = match run.cwd {
         Some(path) if path.is_absolute() => path,
         Some(path) => env::current_dir()?.join(path),
@@ -60,6 +63,8 @@ pub(super) fn execute(options: &ConnectOptions, run: Run) -> Result<(), Error> {
     )?;
     if run.attach {
         attach::execute(client, result.id, false)
+    } else if json {
+        output::ok(&result, true)
     } else {
         output::line(format_args!("{}", result.id))
     }

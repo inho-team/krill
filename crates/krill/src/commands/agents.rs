@@ -16,6 +16,9 @@ pub(super) fn agent_exec(agent: Agent, argv: Vec<String>) -> Result<(), Error> {
             .code()
             .and_then(|code| u8::try_from(code).ok())
             .unwrap_or(1),
-        message: format!("{} 실행이 실패했습니다 ({status})", agent.executable()),
+        ..Error::failure(format!(
+            "{} 실행이 실패했습니다 ({status})",
+            agent.executable()
+        ))
     })
 }

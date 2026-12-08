@@ -97,7 +97,7 @@ impl Fixture {
     }
 
     pub(super) fn term(&self) -> TermInfo {
-        json::<api::LsResult>(&self.ok(&["ls", "--json"]))
+        json_result::<api::LsResult>(&self.ok(&["ls", "--json"]))
             .terms
             .pop()
             .unwrap()
@@ -234,4 +234,10 @@ impl Lines {
             }
         }
     }
+}
+
+pub(super) fn json_result<T: DeserializeOwned>(value: &str) -> T {
+    let mut response: serde_json::Value = json(value);
+    assert_eq!(response.get("ok"), Some(&serde_json::Value::Bool(true)));
+    serde_json::from_value(response.get_mut("result").unwrap().take()).unwrap()
 }

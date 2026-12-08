@@ -8,6 +8,7 @@ use krill_protocol::api::{
     TermState,
 };
 use serde::Serialize;
+use std::process::ExitCode;
 
 use crate::commands::Error;
 
@@ -20,7 +21,35 @@ pub(crate) fn line(args: fmt::Arguments<'_>) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn json(value: &impl Serialize) -> Result<(), Error> {
+pub(crate) fn ok(result: &impl Serialize, as_json: bool) -> Result<(), Error> {
+    #[derive(Serialize)]
+    struct Success<'a, T> {
+        ok: bool,
+        result: &'a T,
+    }
+
+    if as_json {
+        json(&Success { ok: true, result })?;
+    }
+    Ok(())
+}
+
+pub(crate) fn fail(error: &Error, as_json: bool) -> ExitCode {
+    if error.code == 0 {
+        return ExitCode::SUCCESS;
+    }
+    if as_json && !error.usage {
+        drop(json(&serde_json::json!({
+            "ok": false,
+            "error": {"code": error.kind, "message": error.message, "next": error.next},
+        })));
+        return ExitCode::FAILURE;
+    }
+    drop(writeln!(io::stderr().lock(), "krill: {}", error.message));
+    ExitCode::from(error.code)
+}
+
+fn json(value: &impl Serialize) -> Result<(), Error> {
     let mut out = io::stdout().lock();
     serde_json::to_writer(&mut out, value).map_err(|error| {
         if error.io_error_kind() == Some(io::ErrorKind::BrokenPipe) {
@@ -36,7 +65,7 @@ pub(crate) fn json(value: &impl Serialize) -> Result<(), Error> {
 
 pub(crate) fn list(result: &LsResult, as_json: bool) -> Result<(), Error> {
     if as_json {
-        return json(result);
+        return ok(result, true);
     }
     let mut out = io::stdout().lock();
     writeln!(
@@ -62,7 +91,7 @@ pub(crate) fn list(result: &LsResult, as_json: bool) -> Result<(), Error> {
 
 pub(crate) fn status(result: &StatusResult, as_json: bool) -> Result<(), Error> {
     if as_json {
-        return json(result);
+        return ok(result, true);
     }
     let mut out = io::stdout().lock();
     writeln!(out, "ID\t에이전트 상태\t상태 번호")?;
@@ -75,7 +104,7 @@ pub(crate) fn status(result: &StatusResult, as_json: bool) -> Result<(), Error> 
 
 pub(crate) fn event(event: &Event, as_json: bool) -> Result<(), Error> {
     if as_json {
-        return json(event);
+        return ok(event, true);
     }
     match event {
         Event::Snapshot { terms } => line(format_args!("초기 상태 · 터미널 {}개", terms.len())),
@@ -101,7 +130,7 @@ pub(crate) fn event(event: &Event, as_json: bool) -> Result<(), Error> {
 
 pub(crate) fn daemon(info: &DaemonInfoResult, as_json: bool) -> Result<(), Error> {
     if as_json {
-        return json(info);
+        return ok(info, true);
     }
     let mut out = io::stdout().lock();
     writeln!(
@@ -127,7 +156,7 @@ pub(crate) fn daemon(info: &DaemonInfoResult, as_json: bool) -> Result<(), Error
 
 pub(crate) fn memory(snapshot: &DaemonMemoryResult, as_json: bool) -> Result<(), Error> {
     if as_json {
-        return json(snapshot);
+        return ok(snapshot, true);
     }
     let footprint = snapshot.total_footprint_kib.is_some()
         || snapshot.core.sample.footprint_kib.is_some()

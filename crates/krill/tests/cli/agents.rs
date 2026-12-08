@@ -284,7 +284,7 @@ fn hook(f: &Fixture, id: &str, event: &str) -> Command {
 }
 
 fn status(f: &Fixture, id: &str) -> Option<AgentState> {
-    let state: StatusResult = super::fixture::json(&f.ok(&["status", id, "--json"]));
+    let state: StatusResult = super::fixture::json_result(&f.ok(&["status", id, "--json"]));
     state.terms.first()?.1
 }
 

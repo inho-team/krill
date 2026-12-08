@@ -326,6 +326,7 @@ fn malformed_rpc_recovers_and_hello_is_idempotent() {
         assert_eq!(
             response.result,
             Err(RpcError {
+                data: None,
                 code: -32700,
                 message: "parse_error".into()
             })

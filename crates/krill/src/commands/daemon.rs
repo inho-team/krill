@@ -26,26 +26,30 @@ pub(super) enum Action {
     Restart,
 }
 
-pub(super) fn execute(mut options: ConnectOptions, action: Action) -> Result<(), Error> {
+pub(super) fn execute(
+    mut options: ConnectOptions,
+    action: Action,
+    json: bool,
+) -> Result<(), Error> {
     options.autostart = matches!(action, Action::Restart);
     let client = match Client::connect(&options) {
         Ok(client) => client,
         Err(ClientError::Mismatch { client, .. }) => {
-            return execute_unversioned(&options, action, client);
+            return execute_unversioned(&options, action, client, json);
         }
         Err(error) => return Err(connection_error(error)),
     };
     match action {
-        Action::Info => output::daemon(&info(&client)?, false),
+        Action::Info => output::daemon(&info(&client)?, json),
         Action::Stop => {
             stop(&client)?;
-            output::line(format_args!("데몬 종료를 요청했습니다"))
+            stopped(json)
         }
         Action::Restart => {
             let old = info(&client)?;
             stop(&client)?;
             drop(client);
-            restart(&options, &old)
+            restart(&options, &old, json)
         }
     }
 }
@@ -54,41 +58,55 @@ fn execute_unversioned(
     options: &ConnectOptions,
     action: Action,
     protocol: u32,
+    json: bool,
 ) -> Result<(), Error> {
     let client = Client::connect_unversioned(options).map_err(connection_error)?;
     match action {
         Action::Info => {
-            let warning = report_mismatch(&client, protocol, false, RPC_TIMEOUT)?;
+            if json {
+                return output::ok(&client.daemon_info_unversioned(RPC_TIMEOUT)?, true);
+            }
+            let warning = report_mismatch(&client, protocol, true, RPC_TIMEOUT)?;
             let mut err = io::stderr().lock();
             writeln!(err, "krill: {warning}")?;
             Ok(())
         }
         Action::Stop => {
             client.daemon_stop_unversioned(RPC_TIMEOUT)?;
-            output::line(format_args!("데몬 종료를 요청했습니다"))
+            stopped(json)
         }
         Action::Restart => {
             let old = client.daemon_info_unversioned(RPC_TIMEOUT)?.daemon;
             client.daemon_stop_unversioned(RPC_TIMEOUT)?;
             drop(client);
-            restart(options, &old)
+            restart(options, &old, json)
         }
     }
 }
 
-fn restart(options: &ConnectOptions, old: &DaemonInfoResult) -> Result<(), Error> {
+fn restart(options: &ConnectOptions, old: &DaemonInfoResult, json: bool) -> Result<(), Error> {
     let restarted = match wait_for_replacement(options, old)? {
         Some(info) => info,
         None => info(&Client::connect(options).map_err(connection_error)?)?,
     };
-    output::daemon(&restarted, false)?;
+    if !json {
+        output::daemon(&restarted, false)?;
+    }
     if identity(old) == identity(&restarted) {
         return Err(Error::failure(format!(
             "데몬 PID {}의 기존 세대 {}가 계속 실행 중입니다. 데몬 로그를 확인하세요",
             old.pid, old.generation
         )));
     }
-    Ok(())
+    output::ok(&restarted, json)
+}
+
+fn stopped(json: bool) -> Result<(), Error> {
+    if json {
+        output::ok(&Empty {}, true)
+    } else {
+        output::line(format_args!("데몬 종료를 요청했습니다"))
+    }
 }
 
 pub(super) fn doctor(
@@ -106,7 +124,7 @@ pub(super) fn doctor(
             return Err(Error::failure(report_mismatch(
                 &unversioned,
                 client,
-                as_json,
+                !as_json,
                 timeout,
             )?));
         }
@@ -135,13 +153,11 @@ pub(super) fn doctor(
 fn report_mismatch(
     client: &Client,
     cli_protocol: u32,
-    as_json: bool,
+    show_info: bool,
     timeout: Duration,
 ) -> Result<String, Error> {
     let info = client.daemon_info_unversioned(timeout)?;
-    if as_json {
-        output::json(&info)?;
-    } else {
+    if show_info {
         output::daemon(&info.daemon, false)?;
         output::line(format_args!("데몬 protocol {}", info.protocol))?;
     }
@@ -153,7 +169,9 @@ fn diagnose(
     first: &DaemonInfoResult,
     as_json: bool,
 ) -> Result<(), Error> {
-    output::daemon(current, as_json)?;
+    if !as_json {
+        output::daemon(current, false)?;
+    }
     let mut issues = Vec::new();
     for holder in &current.holders {
         if holder.terms == 0
@@ -174,7 +192,7 @@ fn diagnose(
         }
     }
     if issues.is_empty() {
-        Ok(())
+        output::ok(current, as_json)
     } else {
         Err(Error::failure(issues.join("\nkrill: ")))
     }
@@ -220,7 +238,7 @@ fn info(client: &Client) -> Result<DaemonInfoResult, Error> {
 }
 
 fn stop(client: &Client) -> Result<(), Error> {
-    empty(client, api::DAEMON_STOP, &Empty {})
+    empty(client, api::DAEMON_STOP, &Empty {}, false)
 }
 
 fn connection_error(error: ClientError) -> Error {

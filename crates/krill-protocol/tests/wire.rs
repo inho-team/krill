@@ -136,6 +136,7 @@ fn rpc_envelopes_roundtrip() {
         id: 2,
         result: Err(RpcError {
             code: -32601,
+            data: None,
             message: "Unknown method".into(),
         }),
     };
@@ -149,4 +150,20 @@ fn rpc_envelopes_roundtrip() {
 
     let invalid = json!({"jsonrpc": "2.0", "id": 2, "result": null, "error": error});
     assert!(serde_json::from_value::<Response>(invalid).is_err());
+}
+
+#[test]
+fn legacy_rpc_error_deserializes_without_data() {
+    let json = json!({"code": -32001, "message": "unknown_terminal"});
+    let error: RpcError = serde_json::from_value(json.clone()).unwrap();
+    assert_eq!(error.data, None);
+    assert_eq!(serde_json::to_value(error).unwrap(), json);
+}
+
+#[test]
+fn rpc_error_round_trips_next_hint() {
+    let error = RpcError::with_next(-32001, "not_found", "krill terminal list");
+    let json = serde_json::to_value(&error).unwrap();
+    assert_eq!(json["data"]["next"], "krill terminal list");
+    assert_eq!(serde_json::from_value::<RpcError>(json).unwrap(), error);
 }

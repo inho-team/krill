@@ -14,10 +14,13 @@ mod platform;
 
 fn main() -> ExitCode {
     match commands::Cli::try_parse() {
-        Ok(cli) => match commands::execute(cli) {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(error) => report(&error),
-        },
+        Ok(cli) => {
+            let json = cli.json;
+            match commands::execute(cli) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(error) => output::fail(&error, json),
+            }
+        }
         Err(error)
             if matches!(
                 error.kind(),
@@ -27,7 +30,7 @@ fn main() -> ExitCode {
             let mut out = io::stdout().lock();
             match write!(out, "{error}").and_then(|()| out.flush()) {
                 Ok(()) => ExitCode::SUCCESS,
-                Err(error) => report(&error.into()),
+                Err(error) => output::fail(&error.into(), false),
             }
         }
         Err(_) => {
@@ -38,11 +41,4 @@ fn main() -> ExitCode {
             ExitCode::from(2)
         }
     }
-}
-
-fn report(error: &commands::Error) -> ExitCode {
-    if error.code != 0 {
-        drop(writeln!(io::stderr().lock(), "krill: {}", error.message));
-    }
-    ExitCode::from(error.code)
 }

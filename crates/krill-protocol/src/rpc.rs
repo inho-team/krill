@@ -30,8 +30,23 @@ pub struct Response {
 pub struct RpcError {
     /// Numeric RPC error code.
     pub code: i32,
-    /// Human-readable explanation.
+    /// Error identifier or diagnostic message.
     pub message: String,
+    /// Optional structured details, absent in older responses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data: Option<Value>,
+}
+
+impl RpcError {
+    /// Creates an error with a one-line recovery hint in its data.
+    #[must_use]
+    pub fn with_next(code: i32, message: &str, next: &str) -> Self {
+        Self {
+            code,
+            message: message.into(),
+            data: Some(serde_json::json!({ "next": next })),
+        }
+    }
 }
 
 #[derive(Deserialize, Serialize)]

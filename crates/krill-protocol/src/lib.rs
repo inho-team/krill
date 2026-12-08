@@ -1,6 +1,7 @@
 //! Wire types shared by krill components.
 
 pub mod api;
+pub mod errors;
 pub mod hello;
 pub mod holder;
 pub mod paths;

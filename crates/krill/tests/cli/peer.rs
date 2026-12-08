@@ -18,7 +18,7 @@ use rustix::process::{Pid, Signal, kill_process};
 use rustix::termios::{LocalModes, tcgetattr};
 use serde::Serialize;
 
-use super::fixture::{ChildGuard, Fixture, Lines, TIMEOUT, json, until};
+use super::fixture::{ChildGuard, Fixture, Lines, TIMEOUT, json, json_result, until};
 
 #[test]
 fn hook_never_blocks_longer_than_2s_when_daemon_hangs() {
@@ -58,6 +58,7 @@ fn attach_retries_after_lagged() {
             id: request.id,
             result: Err(RpcError {
                 code: -32004,
+                data: None,
                 message: "terminal_unavailable".into(),
             }),
         });
@@ -213,14 +214,18 @@ fn doctor_reports_protocol_mismatch() {
         peer.success(id, &info);
         assert_eq!(cli.wait().code(), Some(code));
         let output = read_pipe(cli.0.stdout.take().unwrap());
-        if args.contains(&"--json") {
-            assert_eq!(json::<UnversionedDaemonInfoResult>(&output), info);
+        let stderr = read_pipe(cli.0.stderr.take().unwrap());
+        let error = if args.contains(&"--json") {
+            let response: serde_json::Value = json(&output);
+            assert_eq!(response["ok"], false);
+            assert!(stderr.is_empty(), "{stderr}");
+            response["error"]["message"].as_str().unwrap().to_owned()
         } else {
             assert!(output.contains(&format!("protocol {}", info.protocol)));
             assert!(output.contains("빌드 old"));
             assert!(output.contains(&format!("PID {}", info.daemon.pid)));
-        }
-        let error = read_pipe(cli.0.stderr.take().unwrap());
+            stderr
+        };
         assert!(error.contains("데몬 버전이 CLI와 다릅니다"), "{error}");
         assert!(error.contains(&format!("데몬 protocol {}", info.protocol)));
         assert!(error.contains(&format!("CLI {PROTOCOL}")));
@@ -306,7 +311,7 @@ fn doctor_memory_lists_core_and_holders() {
         assert!(cli.wait().success());
         let output = read_pipe(cli.0.stdout.take().unwrap());
         if args.contains(&"--json") {
-            assert_eq!(json::<DaemonMemoryResult>(&output), memory);
+            assert_eq!(json_result::<DaemonMemoryResult>(&output), memory);
         } else {
             assert!(output.contains("Footprint (KiB)"));
             for row in [
@@ -394,6 +399,7 @@ fn reject_hello(listener: &UnixListener) {
         id,
         result: Err(RpcError {
             code: -32000,
+            data: None,
             message: "protocol_mismatch".into(),
         }),
     });
@@ -427,7 +433,7 @@ fn doctor_ignores_empty_holder_that_exits() {
     info.holders.clear();
     peer.success(id, &info);
     assert!(cli.wait().success());
-    let returned: DaemonInfoResult = json(&read_pipe(cli.0.stdout.take().unwrap()));
+    let returned: DaemonInfoResult = json_result(&read_pipe(cli.0.stdout.take().unwrap()));
     assert!(returned.holders.is_empty());
 }
 
@@ -509,17 +515,12 @@ fn doctor_reports_idle_and_undrained_holders() {
     drop(peer);
     drop(listener);
 
-    let returned: DaemonInfoResult = json(&Lines::new(cli.0.stdout.take().unwrap()).next());
-    assert_eq!(returned, info);
+    let output = read_pipe(cli.0.stdout.take().unwrap());
+    let response: serde_json::Value = json(&output);
+    assert_eq!(response["ok"], false);
     assert_eq!(cli.wait().code(), Some(1));
-    let mut errors = String::new();
-    let _count = cli
-        .0
-        .stderr
-        .take()
-        .unwrap()
-        .read_to_string(&mut errors)
-        .unwrap();
+    assert!(read_pipe(cli.0.stderr.take().unwrap()).is_empty());
+    let errors = response["error"]["message"].as_str().unwrap();
     assert!(errors.contains("PID 101"));
     assert!(errors.contains("PID 102"));
 }
@@ -643,4 +644,28 @@ impl Peer {
             )
             .unwrap();
     }
+}
+
+#[test]
+fn json_rpc_failure_preserves_code_and_next() {
+    let f = Fixture::new();
+    let listener = listen(&f);
+    let mut cli = piped_cli(&f, &["ls", "--json"]);
+    let mut peer = Peer::accept(&listener);
+    let request = peer.request(api::LS);
+    let next = "다시 시도하세요";
+    peer.reply(&Response {
+        id: request.id,
+        result: Err(RpcError::with_next(
+            -32009,
+            krill_protocol::errors::TIMEOUT,
+            next,
+        )),
+    });
+    assert_eq!(cli.wait().code(), Some(1));
+    let response: serde_json::Value = json(&read_pipe(cli.0.stdout.take().unwrap()));
+    assert_eq!(response["ok"], false);
+    assert_eq!(response["error"]["code"], krill_protocol::errors::TIMEOUT);
+    assert_eq!(response["error"]["next"], next);
+    assert!(read_pipe(cli.0.stderr.take().unwrap()).is_empty());
 }

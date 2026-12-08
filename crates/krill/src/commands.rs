@@ -13,6 +13,7 @@ use krill_client::{Client, ClientError, ConnectOptions};
 use krill_protocol::api::{
     self, Empty, KillParams, LsResult, RmParams, SendParams, StatusParams, StatusResult, TermId,
 };
+use krill_protocol::errors;
 use krill_protocol::paths::SessionPaths;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -33,6 +34,8 @@ const DAEMON_ABSENT: &str = "데몬이 실행 중이 아닙니다";
 pub(crate) struct Cli {
     #[command(subcommand)]
     command: Command,
+    #[arg(long, global = true, help = "결과를 JSON으로 출력합니다.")]
+    pub(crate) json: bool,
 }
 
 #[derive(Subcommand)]
@@ -49,10 +52,7 @@ enum Command {
         argv: Vec<String>,
     },
     #[command(about = "터미널 목록을 표시합니다.")]
-    Ls {
-        #[arg(long, help = "API 응답을 JSON으로 출력합니다.")]
-        json: bool,
-    },
+    Ls,
     #[command(about = "터미널에 연결합니다. Ctrl-\\로 분리합니다.")]
     Attach {
         id: TermId,
@@ -76,16 +76,9 @@ enum Command {
     #[command(about = "종료된 터미널을 목록에서 제거합니다.")]
     Rm { id: TermId },
     #[command(about = "에이전트 상태를 표시합니다.")]
-    Status {
-        id: Option<TermId>,
-        #[arg(long, help = "API 응답을 JSON으로 출력합니다.")]
-        json: bool,
-    },
+    Status { id: Option<TermId> },
     #[command(about = "종료할 때까지 터미널 이벤트를 표시합니다.")]
-    Events {
-        #[arg(long, help = "이벤트마다 JSON 한 줄을 출력합니다.")]
-        json: bool,
-    },
+    Events,
     #[command(about = "데몬을 조회하거나 제어합니다.")]
     Daemon {
         #[command(subcommand)]
@@ -95,41 +88,55 @@ enum Command {
     Doctor {
         #[arg(long, help = "core와 holder의 메모리 사용량을 표시합니다.")]
         memory: bool,
-        #[arg(long, help = "점검 결과를 JSON으로 출력합니다.")]
-        json: bool,
     },
 }
 
 pub(crate) fn execute(cli: Cli) -> Result<(), Error> {
+    let Cli { command, json } = cli;
     let connect = || Ok::<_, Error>(Client::connect(&options()?)?);
-    match cli.command {
+    match command {
         Command::Hook(args) => {
             hook::execute(args);
-            Ok(())
+            output::ok(&Empty {}, json)
         }
-        Command::AgentExec { agent, argv } => agents::agent_exec(agent, argv),
-        Command::Daemon { action } => daemon::execute(options()?, action),
-        Command::Doctor { memory, json } => daemon::doctor(options()?, memory, json),
-        Command::Run(args) => run::execute(&options()?, args),
-        Command::Ls { json } => {
+        Command::AgentExec { agent, argv } => {
+            require_text(json)?;
+            agents::agent_exec(agent, argv)
+        }
+        Command::Daemon { action } => daemon::execute(options()?, action, json),
+        Command::Doctor { memory } => daemon::doctor(options()?, memory, json),
+        Command::Run(args) => run::execute(&options()?, args, json),
+        Command::Ls => {
             let result: LsResult = call(&connect()?, api::LS, &Empty {})?;
             output::list(&result, json)
         }
-        Command::Attach { id, no_raw } => attach::execute(connect()?, id, no_raw),
-        Command::Send { id, text, enter } => send(&connect()?, id, text, enter),
-        Command::Kill { id, signal } => empty(&connect()?, api::KILL, &KillParams { id, signal }),
-        Command::Rm { id } => empty(&connect()?, api::RM, &RmParams { id }),
-        Command::Status { id, json } => {
+        Command::Attach { id, no_raw } => {
+            require_text(json)?;
+            attach::execute(connect()?, id, no_raw)
+        }
+        Command::Send { id, text, enter } => send(&connect()?, id, text, enter, json),
+        Command::Kill { id, signal } => {
+            empty(&connect()?, api::KILL, &KillParams { id, signal }, json)
+        }
+        Command::Rm { id } => empty(&connect()?, api::RM, &RmParams { id }, json),
+        Command::Status { id } => {
             let result: StatusResult = call(&connect()?, api::STATUS, &StatusParams { id })?;
             output::status(&result, json)
         }
-        Command::Events { json } => {
+        Command::Events => {
             let mut events = Events::subscribe(&connect()?)?;
             loop {
                 output::event(&events.next()?, json)?;
             }
         }
     }
+}
+
+fn require_text(json: bool) -> Result<(), Error> {
+    if json {
+        return Err(Error::usage("대화형 명령에는 --json을 사용할 수 없습니다"));
+    }
+    Ok(())
 }
 
 fn options() -> Result<ConnectOptions, Error> {
@@ -165,7 +172,7 @@ fn parse_signal(value: &str) -> Result<i32, &'static str> {
     }
 }
 
-fn send(client: &Client, id: TermId, text: String, enter: bool) -> Result<(), Error> {
+fn send(client: &Client, id: TermId, text: String, enter: bool, json: bool) -> Result<(), Error> {
     let mut bytes = text.into_bytes();
     if enter {
         bytes.push(b'\r');
@@ -177,12 +184,13 @@ fn send(client: &Client, id: TermId, text: String, enter: bool) -> Result<(), Er
             id,
             bytes_b64: STANDARD.encode(bytes),
         },
+        json,
     )
 }
 
-fn empty(client: &Client, method: &str, params: &impl Serialize) -> Result<(), Error> {
-    let _result: Empty = call(client, method, params)?;
-    Ok(())
+fn empty(client: &Client, method: &str, params: &impl Serialize, json: bool) -> Result<(), Error> {
+    let result: Empty = call(client, method, params)?;
+    output::ok(&result, json)
 }
 
 fn call<P: Serialize, R: DeserializeOwned>(
@@ -196,13 +204,18 @@ fn call<P: Serialize, R: DeserializeOwned>(
 pub(crate) struct Error {
     pub(crate) code: u8,
     pub(crate) message: String,
+    pub(crate) kind: String,
+    pub(crate) next: Option<String>,
+    pub(crate) usage: bool,
 }
 
 impl Error {
     pub(crate) fn usage(message: impl Into<String>) -> Self {
         Self {
             code: 2,
-            message: message.into(),
+            usage: true,
+            kind: errors::INVALID_PARAMS.into(),
+            ..Self::failure(message)
         }
     }
 
@@ -210,6 +223,9 @@ impl Error {
         Self {
             code: 1,
             message: message.into(),
+            kind: errors::COMMAND_FAILED.into(),
+            next: None,
+            usage: false,
         }
     }
 }
@@ -219,7 +235,7 @@ impl From<io::Error> for Error {
         if error.kind() == io::ErrorKind::BrokenPipe {
             return Self {
                 code: 0,
-                message: String::new(),
+                ..Self::failure(String::new())
             };
         }
         Self::failure(format!("입출력 오류가 발생했습니다 ({error})"))
@@ -229,19 +245,14 @@ impl From<io::Error> for Error {
 impl From<ClientError> for Error {
     fn from(error: ClientError) -> Self {
         match error {
-            ClientError::Rpc(ref rpc) if rpc.code == -32001 => {
-                Self::usage("해당 ID의 터미널이 없습니다. krill ls로 ID를 확인하세요")
-            }
-            ClientError::Rpc(ref rpc) if rpc.code == -32002 => {
-                Self::usage("터미널이 실행 중입니다. 종료 후 krill rm을 사용하세요")
-            }
-            ClientError::Rpc(ref rpc) if rpc.code == -32602 => {
-                Self::usage(format!("데몬이 인자를 거부했습니다 ({})", rpc.message))
-            }
+            ClientError::Rpc(ref rpc) => rpc_failure(rpc),
             ClientError::Unavailable => {
                 Self::failure("터미널에 연결할 수 없습니다. 잠시 후 다시 시도하세요")
             }
-            ClientError::Timeout => Self::failure("데몬 응답 대기 시간이 초과되었습니다"),
+            ClientError::Timeout => Self {
+                kind: errors::TIMEOUT.into(),
+                ..Self::failure("데몬 응답 대기 시간이 초과되었습니다")
+            },
             ClientError::Unsupported => {
                 Self::failure("이 플랫폼에서는 데몬 연결을 지원하지 않습니다")
             }
@@ -253,5 +264,57 @@ impl From<ClientError> for Error {
             }
             _ => Self::failure(format!("데몬 요청을 처리하지 못했습니다 ({error})")),
         }
+    }
+}
+
+fn rpc_failure(rpc: &krill_protocol::rpc::RpcError) -> Error {
+    let (code, kind, message) = match rpc.code {
+        -32001 => (
+            2,
+            errors::NOT_FOUND,
+            "해당 ID의 터미널이 없습니다. krill ls로 ID를 확인하세요".into(),
+        ),
+        -32002 => (
+            2,
+            errors::TERMINAL_ACTIVE,
+            "터미널이 실행 중입니다. 종료 후 krill rm을 사용하세요".into(),
+        ),
+        -32602 => (
+            2,
+            errors::INVALID_PARAMS,
+            format!("데몬이 인자를 거부했습니다 ({})", rpc.message),
+        ),
+        _ => (
+            1,
+            rpc_identifier(&rpc.message),
+            format!(
+                "데몬 요청을 처리하지 못했습니다 (RPC error {}: {})",
+                rpc.code, rpc.message
+            ),
+        ),
+    };
+    let next = rpc
+        .data
+        .as_ref()
+        .and_then(|data| data.get("next"))
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_owned);
+    Error {
+        code,
+        kind: kind.into(),
+        next,
+        ..Error::failure(message)
+    }
+}
+
+fn rpc_identifier(message: &str) -> &str {
+    if message.starts_with(|ch: char| ch.is_ascii_lowercase())
+        && message
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
+    {
+        message
+    } else {
+        errors::COMMAND_FAILED
     }
 }
