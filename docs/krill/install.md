@@ -27,6 +27,20 @@ macOS에서는 `~/Library/LaunchAgents/dev.krill.daemon.plist`를 현재 사용�
 
 Linux에서는 `~/.config/systemd/user/krill.service`를 활성화합니다. 로그아웃 뒤에도 서비스가 유지되어야 하며 설치 중 linger 안내가 표시되면 안내된 `loginctl enable-linger` 명령을 실행하세요.
 
+## macOS에서 컴퓨터 사용 권한 부여하기
+
+설치 스크립트는 Swift가 있는 macOS에서 `~/.krill/apps/Krill Computer Use.app`도 설치합니다. 컴퓨터 사용 기능을 이용하려면 데몬과 이 앱을 같은 `krill-dev` 인증서로 서명해야 합니다. `--adhoc`으로 설치한 앱은 데몬에 연결할 수 없습니다.
+
+1. **시스템 설정 → 개인정보 보호 및 보안 → 손쉬운 사용**에서 **+**를 누릅니다.
+2. 파일 선택 창에서 **⌘⇧G**를 누르고 `~/.krill/apps`로 이동합니다. **Krill Computer Use.app**을 선택한 뒤 목록에서 허용합니다.
+3. 창의 스크린샷이 필요하면 **개인정보 보호 및 보안 → 화면 및 시스템 오디오 녹음**에서도 같은 앱을 추가하고 허용합니다. macOS 버전에 따라 메뉴 이름이 **화면 기록**으로 표시됩니다.
+
+터미널에서 다음 명령으로 권한 상태를 확인할 수 있습니다.
+
+```sh
+"$HOME/.krill/apps/Krill Computer Use.app/Contents/MacOS/krill-computer-use-macos" --permission-status
+```
+
 ## Codex 실행
 
 `krill run --agent codex`는 실행 환경의 `CODEX_HOME` 또는 기본값인 `~/.codex`에 저장된 파일 로그인을 사용합니다. 로그인 정보가 없다면 같은 환경에서 먼저 `codex login`을 실행하세요.

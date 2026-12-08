@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build and install the local CLI and daemon, then restart a registered service.
+# Build and install Krill and its macOS helper, then restart a registered service.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -53,6 +53,46 @@ run() {
   fi
 }
 
+install_computer_helper() {
+  if ! command -v swift >/dev/null; then
+    echo 'Swift가 없어 Krill Computer Use 설치를 건너뜁니다.' >&2
+    return
+  fi
+
+  local package=native/computer-use-macos
+  local apps_dir="$HOME/.krill/apps"
+  local app_name='Krill Computer Use.app'
+  local executable=krill-computer-use-macos
+  local swift_bin_dir="$package/.build/release"
+  local staged_app="$stage/$app_name"
+  local installed_app="$apps_dir/$app_name"
+  local previous_app="$stage/previous.app"
+
+  run swift build -c release --package-path "$package"
+  if [[ "$dry_run" == 0 ]]; then
+    swift_bin_dir="$(swift build -c release --package-path "$package" --show-bin-path)"
+  fi
+  run mkdir -p "$staged_app/Contents/MacOS" "$staged_app/Contents/Resources"
+  run install -m 755 "$swift_bin_dir/$executable" "$staged_app/Contents/MacOS/$executable"
+  run cp "$package/Info.plist.in" "$staged_app/Contents/Info.plist"
+  run cp THIRD_PARTY.md "$staged_app/Contents/Resources/THIRD_PARTY.md"
+  run codesign --force --sign "$identity" "$staged_app"
+  run mkdir -p "$apps_dir"
+
+  if [[ -e "$installed_app" || -L "$installed_app" ]]; then
+    run mv "$installed_app" "$previous_app"
+  fi
+  if ! run mv "$staged_app" "$installed_app"; then
+    if [[ -e "$previous_app" || -L "$previous_app" ]]; then
+      if ! mv "$previous_app" "$installed_app"; then
+        trap - EXIT
+        echo "이전 Krill Computer Use 앱을 복원하지 못했습니다. 백업은 다음 경로에 있습니다. $previous_app" >&2
+      fi
+    fi
+    return 1
+  fi
+}
+
 if [[ "$os" == Darwin && "$adhoc" == 0 && "$dry_run" == 0 ]]; then
   if ! security find-identity -v -p codesigning | grep -F '"krill-dev"' >/dev/null; then
     echo '코드 서명 인증서 krill-dev가 필요합니다. docs/krill/install.md의 인증서 생성 절차를 따르세요.' >&2
@@ -78,6 +118,10 @@ for binary in "${binaries[@]}"; do
     run codesign --force --sign "$identity" --identifier "dev.krill.$binary" "$stage/$binary"
   fi
 done
+
+if [[ "$os" == Darwin ]]; then
+  install_computer_helper
+fi
 
 for binary in "${binaries[@]}"; do
   run mv -f "$stage/$binary" "$install_dir/$binary"
