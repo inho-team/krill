@@ -5,7 +5,7 @@ use std::io::{self, Write};
 
 use krill_protocol::api::{
     AgentState, DaemonInfoResult, DaemonMemoryResult, Event, LsResult, ProcessMemory, StatusResult,
-    TermState,
+    TermInfo, TermState,
 };
 use serde::Serialize;
 use std::process::ExitCode;
@@ -67,12 +67,23 @@ pub(crate) fn list(result: &LsResult, as_json: bool) -> Result<(), Error> {
     if as_json {
         return ok(result, true);
     }
+    terms(&result.terms)
+}
+
+pub(crate) fn show(term: &TermInfo, as_json: bool) -> Result<(), Error> {
+    if as_json {
+        return ok(term, true);
+    }
+    terms(std::slice::from_ref(term))
+}
+
+fn terms(terms: &[TermInfo]) -> Result<(), Error> {
     let mut out = io::stdout().lock();
     writeln!(
         out,
         "ID\t라벨\tPID\t상태\t에이전트 상태\tHOLDER PID\tHOLDER 빌드"
     )?;
-    for term in &result.terms {
+    for term in terms {
         writeln!(
             out,
             "{}\t{}\t{}\t{}\t{}\t{}\t{}",

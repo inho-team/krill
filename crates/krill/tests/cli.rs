@@ -278,3 +278,46 @@ fn json_failure_is_one_stdout_line_with_exit_one() {
     );
     assert!(error["next"].is_null());
 }
+
+#[test]
+fn terminal_show_resolves_selector_and_prints_one_term() {
+    let f = Fixture::new();
+    let id = f.run("sleep 30");
+    let expected = f.term();
+    let output = f
+        .cli()
+        .env("KRILL_TERMINAL_ID", &id)
+        .args(["terminal", "show", "--json"])
+        .output()
+        .unwrap();
+    let found: krill_protocol::api::TermInfo = json_result(&text(output));
+    assert_eq!(found, expected);
+
+    let output = f
+        .cli()
+        .env("KRILL_TERMINAL_ID", "invalid")
+        .args(["terminal", "show", "--terminal", &id, "--json"])
+        .output()
+        .unwrap();
+    let found: krill_protocol::api::TermInfo = json_result(&text(output));
+    assert_eq!(found, expected);
+}
+
+#[test]
+fn terminal_selector_is_required_without_flag_or_environment() {
+    let f = Fixture::new();
+    let output = f
+        .cli()
+        .env_remove("KRILL_TERMINAL_ID")
+        .args(["terminal", "send", "--json", "hello"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stderr.is_empty());
+    let response: serde_json::Value = json(&String::from_utf8(output.stdout).unwrap());
+    assert_eq!(response["ok"], false);
+    assert_eq!(
+        response["error"]["code"],
+        krill_protocol::errors::TERMINAL_REQUIRED
+    );
+}

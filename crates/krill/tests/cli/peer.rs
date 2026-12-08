@@ -669,3 +669,70 @@ fn json_rpc_failure_preserves_code_and_next() {
     assert_eq!(response["error"]["next"], next);
     assert!(read_pipe(cli.0.stderr.take().unwrap()).is_empty());
 }
+
+#[test]
+fn terminal_subcommands_and_flat_aliases_send_same_rpc() {
+    let f = Fixture::new();
+    let listener = listen(&f);
+    for (method, flat, grouped) in [
+        (api::LS, &["ls"][..], &["terminal", "list"][..]),
+        (
+            api::RUN,
+            &["run", "--", "sh"],
+            &["terminal", "create", "--", "sh"],
+        ),
+        (
+            api::SEND,
+            &["send", "7", "hello", "--enter"],
+            &["terminal", "send", "--terminal", "7", "hello", "--enter"],
+        ),
+        (
+            api::KILL,
+            &["kill", "7", "--signal", "TERM"],
+            &["terminal", "close", "--terminal", "7", "--signal", "TERM"],
+        ),
+        (
+            api::RM,
+            &["rm", "7"],
+            &["terminal", "rm", "--terminal", "7"],
+        ),
+        (
+            api::ATTACH,
+            &["attach", "7", "--no-raw"],
+            &["terminal", "attach", "--terminal", "7", "--no-raw"],
+        ),
+        (
+            api::STATUS,
+            &["status", "7"],
+            &["terminal", "status", "--terminal", "7"],
+        ),
+        (api::EVENTS_SUBSCRIBE, &["events"], &["terminal", "events"]),
+    ] {
+        assert_eq!(
+            parsed_terminal_call(&f, &listener, method, flat),
+            parsed_terminal_call(&f, &listener, method, grouped),
+            "{method}"
+        );
+    }
+}
+
+fn parsed_terminal_call(
+    f: &Fixture,
+    listener: &UnixListener,
+    method: &str,
+    args: &[&str],
+) -> serde_json::Value {
+    let mut cli = piped_cli(f, args);
+    let mut peer = Peer::accept(listener);
+    let request = peer.request(method);
+    peer.reply(&Response {
+        id: request.id,
+        result: Err(RpcError {
+            code: -32003,
+            message: "test_error".into(),
+            data: None,
+        }),
+    });
+    assert_eq!(cli.wait().code(), Some(1));
+    request.params
+}

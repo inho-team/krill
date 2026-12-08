@@ -5,18 +5,14 @@ use std::io;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use base64::Engine;
-use base64::engine::general_purpose::STANDARD;
 use clap::{Parser, Subcommand};
-use krill_client::events::Events;
 use krill_client::{Client, ClientError, ConnectOptions};
-use krill_protocol::api::{
-    self, Empty, KillParams, LsResult, RmParams, SendParams, StatusParams, StatusResult, TermId,
-};
+use krill_protocol::api::{Empty, TermId};
 use krill_protocol::errors;
 use krill_protocol::paths::SessionPaths;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use terminal::Action;
 
 use crate::{agents::Agent, output};
 
@@ -25,6 +21,7 @@ mod attach;
 mod daemon;
 mod hook;
 mod run;
+mod terminal;
 
 const RPC_TIMEOUT: Duration = Duration::from_secs(10);
 const DAEMON_ABSENT: &str = "데몬이 실행 중이 아닙니다";
@@ -40,7 +37,12 @@ pub(crate) struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    #[command(about = "새 터미널에서 프로그램을 실행합니다.")]
+    #[command(about = "터미널을 조회하고 제어합니다.")]
+    Terminal {
+        #[command(subcommand)]
+        action: Action,
+    },
+    #[command(hide = true)]
     Run(run::Run),
     #[command(about = "에이전트 훅 이벤트를 보고합니다.")]
     Hook(hook::Hook),
@@ -51,15 +53,15 @@ enum Command {
         #[arg(last = true)]
         argv: Vec<String>,
     },
-    #[command(about = "터미널 목록을 표시합니다.")]
+    #[command(hide = true)]
     Ls,
-    #[command(about = "터미널에 연결합니다. Ctrl-\\로 분리합니다.")]
+    #[command(hide = true)]
     Attach {
         id: TermId,
         #[arg(long, hide = true)]
         no_raw: bool,
     },
-    #[command(about = "터미널에 텍스트를 보냅니다.")]
+    #[command(hide = true)]
     Send {
         id: TermId,
         #[arg(allow_hyphen_values = true)]
@@ -67,17 +69,17 @@ enum Command {
         #[arg(long, help = "텍스트 뒤에 Enter를 보냅니다.")]
         enter: bool,
     },
-    #[command(about = "터미널 프로그램에 시그널을 보냅니다.")]
+    #[command(hide = true)]
     Kill {
         id: TermId,
-        #[arg(long, value_parser = parse_signal, help = "TERM, INT, HUP, KILL 또는 시그널 번호를 지정합니다.")]
+        #[arg(long, value_parser = terminal::parse_signal, help = "TERM, INT, HUP, KILL 또는 시그널 번호를 지정합니다.")]
         signal: Option<i32>,
     },
-    #[command(about = "종료된 터미널을 목록에서 제거합니다.")]
+    #[command(hide = true)]
     Rm { id: TermId },
-    #[command(about = "에이전트 상태를 표시합니다.")]
+    #[command(hide = true)]
     Status { id: Option<TermId> },
-    #[command(about = "종료할 때까지 터미널 이벤트를 표시합니다.")]
+    #[command(hide = true)]
     Events,
     #[command(about = "데몬을 조회하거나 제어합니다.")]
     Daemon {
@@ -93,7 +95,6 @@ enum Command {
 
 pub(crate) fn execute(cli: Cli) -> Result<(), Error> {
     let Cli { command, json } = cli;
-    let connect = || Ok::<_, Error>(Client::connect(&options()?)?);
     match command {
         Command::Hook(args) => {
             hook::execute(args);
@@ -105,30 +106,35 @@ pub(crate) fn execute(cli: Cli) -> Result<(), Error> {
         }
         Command::Daemon { action } => daemon::execute(options()?, action, json),
         Command::Doctor { memory } => daemon::doctor(options()?, memory, json),
-        Command::Run(args) => run::execute(&options()?, args, json),
-        Command::Ls => {
-            let result: LsResult = call(&connect()?, api::LS, &Empty {})?;
-            output::list(&result, json)
-        }
-        Command::Attach { id, no_raw } => {
-            require_text(json)?;
-            attach::execute(connect()?, id, no_raw)
-        }
-        Command::Send { id, text, enter } => send(&connect()?, id, text, enter, json),
-        Command::Kill { id, signal } => {
-            empty(&connect()?, api::KILL, &KillParams { id, signal }, json)
-        }
-        Command::Rm { id } => empty(&connect()?, api::RM, &RmParams { id }, json),
-        Command::Status { id } => {
-            let result: StatusResult = call(&connect()?, api::STATUS, &StatusParams { id })?;
-            output::status(&result, json)
-        }
-        Command::Events => {
-            let mut events = Events::subscribe(&connect()?)?;
-            loop {
-                output::event(&events.next()?, json)?;
-            }
-        }
+        Command::Terminal { action } => terminal::execute(action, json),
+        Command::Run(args) => terminal::execute(Action::Create(args), json),
+        Command::Ls => terminal::execute(Action::List, json),
+        Command::Attach { id, no_raw } => terminal::execute(
+            Action::Attach {
+                terminal: Some(id),
+                no_raw,
+            },
+            json,
+        ),
+        Command::Send { id, text, enter } => terminal::execute(
+            Action::Send {
+                terminal: Some(id),
+                text,
+                enter,
+            },
+            json,
+        ),
+        Command::Kill { id, signal } => terminal::execute(
+            Action::Close {
+                terminal: Some(id),
+                signal,
+            },
+            json,
+        ),
+        Command::Rm { id } => terminal::execute(Action::Rm { terminal: Some(id) }, json),
+        Command::Status { id: None } => terminal::status(None, json),
+        Command::Status { id } => terminal::execute(Action::Status { terminal: id }, json),
+        Command::Events => terminal::execute(Action::Events, json),
     }
 }
 
@@ -155,37 +161,6 @@ fn options() -> Result<ConnectOptions, Error> {
         }
     };
     Ok(ConnectOptions::new(paths, exe))
-}
-
-fn parse_signal(value: &str) -> Result<i32, &'static str> {
-    let uppercase = value.to_ascii_uppercase();
-    match uppercase.strip_prefix("SIG").unwrap_or(&uppercase) {
-        "HUP" => Ok(1),
-        "INT" => Ok(2),
-        "KILL" => Ok(9),
-        "TERM" => Ok(15),
-        number => number
-            .parse::<i32>()
-            .ok()
-            .filter(|signal| (1..=64).contains(signal))
-            .ok_or("TERM, INT, HUP, KILL 또는 1~64의 시그널 번호를 지정하세요"),
-    }
-}
-
-fn send(client: &Client, id: TermId, text: String, enter: bool, json: bool) -> Result<(), Error> {
-    let mut bytes = text.into_bytes();
-    if enter {
-        bytes.push(b'\r');
-    }
-    empty(
-        client,
-        api::SEND,
-        &SendParams {
-            id,
-            bytes_b64: STANDARD.encode(bytes),
-        },
-        json,
-    )
 }
 
 fn empty(client: &Client, method: &str, params: &impl Serialize, json: bool) -> Result<(), Error> {
@@ -269,11 +244,13 @@ impl From<ClientError> for Error {
 
 fn rpc_failure(rpc: &krill_protocol::rpc::RpcError) -> Error {
     let (code, kind, message) = match rpc.code {
-        -32001 => (
-            2,
-            errors::NOT_FOUND,
-            "해당 ID의 터미널이 없습니다. krill ls로 ID를 확인하세요".into(),
-        ),
+        -32001 => {
+            return Error {
+                code: 2,
+                next: rpc_next(rpc),
+                ..terminal_not_found()
+            };
+        }
         -32002 => (
             2,
             errors::TERMINAL_ACTIVE,
@@ -293,18 +270,27 @@ fn rpc_failure(rpc: &krill_protocol::rpc::RpcError) -> Error {
             ),
         ),
     };
-    let next = rpc
-        .data
-        .as_ref()
-        .and_then(|data| data.get("next"))
-        .and_then(serde_json::Value::as_str)
-        .map(str::to_owned);
     Error {
         code,
         kind: kind.into(),
-        next,
+        next: rpc_next(rpc),
         ..Error::failure(message)
     }
+}
+
+fn terminal_not_found() -> Error {
+    Error {
+        kind: errors::NOT_FOUND.into(),
+        ..Error::failure("해당 ID의 터미널이 없습니다. krill ls로 ID를 확인하세요")
+    }
+}
+
+fn rpc_next(rpc: &krill_protocol::rpc::RpcError) -> Option<String> {
+    rpc.data
+        .as_ref()
+        .and_then(|data| data.get("next"))
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_owned)
 }
 
 fn rpc_identifier(message: &str) -> &str {
