@@ -5,6 +5,8 @@
     reason = "Test failures identify the failed operation"
 )]
 
+#[path = "cli/agents.rs"]
+mod agents;
 #[path = "cli/fixture.rs"]
 mod fixture;
 #[path = "cli/peer.rs"]

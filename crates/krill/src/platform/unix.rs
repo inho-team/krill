@@ -2,7 +2,9 @@
 
 use std::fs::{self, OpenOptions};
 use std::io::{self, IsTerminal, Write};
+use std::os::unix::process::CommandExt;
 use std::path::Path;
+use std::process::{Command, ExitStatus};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -17,6 +19,10 @@ const INPUT_WAIT: Timespec = Timespec {
     tv_sec: 0,
     tv_nsec: 25_000_000,
 };
+
+pub(crate) fn exec_agent(command: &mut Command) -> io::Result<ExitStatus> {
+    Err(command.exec())
+}
 
 pub(crate) struct Terminal {
     // Field order restores termios and the display before removing the signal handlers.

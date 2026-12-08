@@ -1,6 +1,11 @@
 use std::convert::Infallible;
 use std::io;
 use std::path::Path;
+use std::process::{Command, ExitStatus};
+
+pub(crate) fn exec_agent(command: &mut Command) -> io::Result<ExitStatus> {
+    command.status()
+}
 
 pub(crate) struct Terminal {
     never: Infallible,

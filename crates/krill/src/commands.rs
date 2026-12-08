@@ -17,10 +17,12 @@ use krill_protocol::paths::SessionPaths;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use crate::output;
+use crate::{agents::Agent, output};
 
+mod agents;
 mod attach;
 mod daemon;
+mod hook;
 mod run;
 
 const RPC_TIMEOUT: Duration = Duration::from_secs(10);
@@ -37,6 +39,20 @@ pub(crate) struct Cli {
 enum Command {
     #[command(about = "새 터미널에서 프로그램을 실행합니다.")]
     Run(run::Run),
+    #[command(about = "에이전트 로그인과 설정을 관리합니다.")]
+    Agents {
+        #[command(subcommand)]
+        action: agents::Action,
+    },
+    #[command(about = "에이전트 훅 이벤트를 보고합니다.")]
+    Hook(hook::Hook),
+    #[command(hide = true)]
+    AgentExec {
+        #[arg(value_enum)]
+        agent: Agent,
+        #[arg(last = true)]
+        argv: Vec<String>,
+    },
     #[command(about = "터미널 목록을 표시합니다.")]
     Ls {
         #[arg(long, help = "API 응답을 JSON으로 출력합니다.")]
@@ -88,12 +104,17 @@ enum Command {
 }
 
 pub(crate) fn execute(cli: Cli) -> Result<(), Error> {
-    let options = options()?;
-    let connect = || Client::connect(&options);
+    let connect = || Ok::<_, Error>(Client::connect(&options()?)?);
     match cli.command {
-        Command::Daemon { action } => daemon::execute(options, action),
-        Command::Doctor { json } => daemon::doctor(options, json),
-        Command::Run(args) => run::execute(connect()?, args),
+        Command::Hook(args) => {
+            hook::execute(args);
+            Ok(())
+        }
+        Command::AgentExec { agent, argv } => agents::agent_exec(agent, argv),
+        Command::Agents { action } => agents::execute(&options()?.paths, action),
+        Command::Daemon { action } => daemon::execute(options()?, action),
+        Command::Doctor { json } => daemon::doctor(options()?, json),
+        Command::Run(args) => run::execute(&options()?, args),
         Command::Ls { json } => {
             let result: LsResult = call(&connect()?, api::LS, &Empty {})?;
             output::list(&result, json)
@@ -182,7 +203,7 @@ pub(crate) struct Error {
 }
 
 impl Error {
-    fn usage(message: impl Into<String>) -> Self {
+    pub(crate) fn usage(message: impl Into<String>) -> Self {
         Self {
             code: 2,
             message: message.into(),
