@@ -38,6 +38,7 @@ fn skills_installs_embedded_files_in_claude_and_private_codex_homes() {
             "references/computer.md",
             "references/json.md",
             "references/terminal.md",
+            "references/worktree.md",
         ] {
             assert_eq!(
                 fs::read(dir.join(relative)).unwrap(),

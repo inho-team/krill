@@ -32,6 +32,10 @@ const FILES: &[(&str, &str)] = &[
         "references/terminal.md",
         include_str!("../../../../skills/krill-cli/references/terminal.md"),
     ),
+    (
+        "references/worktree.md",
+        include_str!("../../../../skills/krill-cli/references/worktree.md"),
+    ),
 ];
 
 #[derive(Clone, Copy, Subcommand)]

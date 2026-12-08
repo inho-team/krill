@@ -1,6 +1,6 @@
 ---
 name: krill-cli
-description: Use when the user asks to inspect or control Krill-managed terminals, launch Claude Code or Codex in Krill, drive a terminal's browser session, or inspect and control macOS app windows through Krill.
+description: Use when the user asks to manage Krill repositories or worktrees, inspect or control Krill terminals, launch Claude Code or Codex in Krill, drive a terminal's browser session, or control macOS app windows through Krill.
 ---
 
 # Krill CLI
@@ -10,10 +10,7 @@ Run `krill --help` or `krill <group> <command> --help` to check the installed co
 For terminal and browser commands that target a terminal, `--terminal <id>` takes precedence over `KRILL_TERMINAL_ID`. Inside a Krill terminal, Krill sets that variable to the terminal's own ID. Outside Krill, use `krill --json terminal list` to find the ID. Pass an explicit ID when operating on another terminal.
 
 - [Terminals and agents](references/terminal.md) covers launch, output cursors, wait, input, and terminal lifecycle.
+- [Repositories and worktrees](references/worktree.md) covers registration, base selection, agent launch, selectors, and checkpoint comments.
 - [Browser sessions](references/browser.md) covers navigation, snapshots, screenshots, actions, and browser errors.
 - [macOS apps](references/computer.md) covers app and window selectors, permissions, and actions.
 - [JSON output and errors](references/json.md) covers the response envelope and stable error codes.
-
-## Worktree
-
-Command names for the upcoming worktree interface are `create`, `list`, `show`, `current`, `rm`, and `set`. Details will follow.
