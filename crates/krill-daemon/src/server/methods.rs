@@ -118,6 +118,12 @@ fn call(server: &Server, method: &str, args: Value) -> Result<Value, RpcError> {
                 holders: runtime.holders().into_iter().map(holder_info).collect(),
             })
         }
+        api::DAEMON_MEMORY => {
+            let _: Empty = params(args)?;
+            let snapshot = crate::memory::snapshot(runtime)
+                .map_err(|error| rpc_error(-32003, error.to_string()))?;
+            value(snapshot)
+        }
         _ => Err(rpc_error(-32601, "method_not_found")),
     }
 }

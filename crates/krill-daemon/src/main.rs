@@ -24,7 +24,12 @@ fn run() -> Result<(), Box<dyn Error>> {
     match args.next().as_deref().and_then(|arg| arg.to_str()) {
         Some("serve") => serve(args),
         Some("hold") => hold(args),
-        _ => Err("usage: krill-daemon serve | hold --socket <path>".into()),
+        Some("service") => Ok(krill_daemon::service::run(args)?),
+        Some("measure") => krill_daemon::memory::measure(args),
+        _ => Err(
+            "usage: krill-daemon serve | hold --socket <path> | service install|uninstall|status"
+                .into(),
+        ),
     }
 }
 
@@ -52,6 +57,8 @@ fn hold(mut args: impl Iterator<Item = OsString>) -> Result<(), Box<dyn Error>> 
                 .unwrap_or_else(|_| env!("CARGO_PKG_VERSION").into()),
             socket_path: socket,
             grace: Duration::from_secs(5),
+            // Based on herdr-core v0.1.23 (d214843) crates/herdr-core/src/restart.rs, Apache-2.0.
+            // Service managers own core restart. Unmanaged automatic restart is inactive as well.
             restart_core: None,
         },
     )?;

@@ -183,6 +183,10 @@ pub(crate) fn private_dir(path: &Path) -> io::Result<()> {
     fs::set_permissions(path, Permissions::from_mode(0o700))
 }
 
+pub(crate) fn private_dir_new(path: &Path) -> io::Result<()> {
+    DirBuilder::new().mode(0o700).create(path)
+}
+
 pub(crate) fn private_file(path: &Path) -> io::Result<File> {
     OpenOptions::new()
         .create_new(true)

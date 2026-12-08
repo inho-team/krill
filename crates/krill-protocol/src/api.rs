@@ -29,6 +29,8 @@ pub const STATUS_REPORT: &str = "status.report";
 pub const EVENTS_SUBSCRIBE: &str = "events.subscribe";
 /// Queries the active daemon and connected holders.
 pub const DAEMON_INFO: &str = "daemon.info";
+/// Queries memory for the active daemon and connected holders.
+pub const DAEMON_MEMORY: &str = "daemon.memory";
 /// Requests a graceful daemon shutdown.
 pub const DAEMON_STOP: &str = "daemon.stop";
 
@@ -45,6 +47,7 @@ pub const METHODS: &[&str] = &[
     STATUS_REPORT,
     EVENTS_SUBSCRIBE,
     DAEMON_INFO,
+    DAEMON_MEMORY,
     DAEMON_STOP,
 ];
 
@@ -289,4 +292,48 @@ pub struct DaemonInfoResult {
     pub generation: u64,
     /// Currently connected holders.
     pub holders: Vec<HolderInfo>,
+}
+
+/// Memory counters for one process, in kibibytes.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct MemSample {
+    /// Resident set size.
+    pub rss_kib: u64,
+    /// Physical footprint, when supplied by the platform.
+    pub footprint_kib: Option<u64>,
+    /// Proportional set size, when supplied by the platform.
+    pub pss_kib: Option<u64>,
+}
+
+/// Memory counters associated with an operating system process ID.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct ProcessMemory {
+    /// Operating system process ID.
+    pub pid: u32,
+    /// Memory counters for this process.
+    #[serde(flatten)]
+    pub sample: MemSample,
+}
+
+/// Memory counters and identity of a connected terminal holder.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct HolderMemory {
+    /// Process ID and memory counters for this holder.
+    #[serde(flatten)]
+    pub process: ProcessMemory,
+    /// Build identifier advertised by this holder.
+    pub build: String,
+}
+
+/// Memory counters and totals for the daemon and its connected holders.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct DaemonMemoryResult {
+    /// Memory sample for the current daemon.
+    pub core: ProcessMemory,
+    /// One memory sample per connected holder, in PID order.
+    pub holders: Vec<HolderMemory>,
+    /// Sum of physical footprints, when available for every sampled process.
+    pub total_footprint_kib: Option<u64>,
+    /// Sum of proportional set sizes, when available for every sampled process.
+    pub total_pss_kib: Option<u64>,
 }

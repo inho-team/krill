@@ -93,6 +93,7 @@ dependencies = [
  "base64",
  "krill-core",
  "krill-protocol",
+ "libc",
  "rustix",
  "serde",
  "serde_json",

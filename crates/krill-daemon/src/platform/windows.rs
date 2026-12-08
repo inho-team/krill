@@ -110,6 +110,10 @@ pub(crate) fn private_dir(_path: &Path) -> io::Result<()> {
     Err(io::ErrorKind::Unsupported.into())
 }
 
+pub(crate) fn private_dir_new(_path: &Path) -> io::Result<()> {
+    Err(io::ErrorKind::Unsupported.into())
+}
+
 pub(crate) fn private_file(_path: &Path) -> io::Result<File> {
     Err(io::ErrorKind::Unsupported.into())
 }
