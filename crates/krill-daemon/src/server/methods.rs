@@ -2,6 +2,7 @@
 // Ported from herdr-core v0.1.23 (d214843) crates/herdr-core/src/api/run.rs, Apache-2.0.
 
 use std::process;
+use std::sync::Weak;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -13,7 +14,7 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use crate::events::Events;
-use crate::platform::TERMINATE_SIGNAL;
+use crate::platform::{TERMINATE_SIGNAL, Wake};
 use crate::runtime::{HolderInfo, RunRequest, Runtime, RuntimeError, TermId, TermInfo, TermState};
 use crate::viewers::Viewer;
 
@@ -26,7 +27,12 @@ pub(super) struct Reply<'a> {
     pub(super) stop: bool,
 }
 
-pub(super) fn dispatch(server: &Server, request: Request, next_channel: u32) -> Reply<'_> {
+pub(super) fn dispatch(
+    server: &Server,
+    request: Request,
+    next_channel: Option<u32>,
+    wake: Weak<Wake>,
+) -> Reply<'_> {
     let mut reply = Reply {
         result: Ok(Value::Null),
         channel: None,
@@ -34,7 +40,7 @@ pub(super) fn dispatch(server: &Server, request: Request, next_channel: u32) -> 
     };
     reply.result = match request.method.as_str() {
         api::ATTACH | api::EVENTS_SUBSCRIBE => {
-            open_channel(server, request, next_channel, &mut reply.channel)
+            open_channel(server, request, next_channel, &mut reply.channel, wake)
         }
         api::DAEMON_STOP => params::<Empty>(request.params).and_then(|empty| {
             reply.stop = true;
@@ -48,25 +54,19 @@ pub(super) fn dispatch(server: &Server, request: Request, next_channel: u32) -> 
 fn open_channel<'a>(
     server: &'a Server,
     request: Request,
-    id: u32,
+    id: Option<u32>,
     channel: &mut Option<Channel<'a>>,
+    wake: Weak<Wake>,
 ) -> Result<Value, RpcError> {
-    if id == 0 {
-        return Err(rpc_error(-32003, "channels_exhausted"));
-    }
+    let id = id.ok_or_else(|| rpc_error(-32005, "too_many"))?;
     if request.method == api::ATTACH {
-        let (viewer, result) = Viewer::attach(
-            &server.runtime,
-            &server.viewers,
-            params(request.params)?,
-            id,
-        )
-        .map_err(RpcError::from)?;
+        let (viewer, result) = Viewer::attach(&server.runtime, params(request.params)?, id, wake)
+            .map_err(RpcError::from)?;
         *channel = Some(Channel::viewer(viewer));
         value(result)
     } else {
         let _: Empty = params(request.params)?;
-        let events = Events::subscribe(&server.runtime)
+        let events = Events::subscribe(&server.runtime, wake)
             .map_err(|error| rpc_error(-32003, error.to_string()))?;
         *channel = Some(Channel::events(events));
         value(api::EventsSubscribeResult { channel: id })
@@ -179,6 +179,7 @@ impl From<RuntimeError> for RpcError {
         match error {
             RuntimeError::UnknownTerminal(_) => rpc_error(-32001, "unknown_terminal"),
             RuntimeError::TerminalActive(_) => rpc_error(-32002, "terminal_active"),
+            RuntimeError::TerminalUnavailable => rpc_error(-32004, "terminal_unavailable"),
             _ => rpc_error(-32003, error.to_string()),
         }
     }

@@ -13,22 +13,25 @@ use std::{env, fs};
 use crate::paths::{self, SessionPaths};
 use crate::platform::{self, Listener, Stream};
 use crate::runtime::{Runtime, diagnostic};
-use crate::viewers::Viewers;
 
 mod connection;
 mod methods;
 mod streams;
+mod worker;
+mod writer;
 
 pub(crate) use methods::{agent_state, term_info};
 pub(crate) use streams::{Buffered, Next};
 
 const ACCEPT_INTERVAL: Duration = Duration::from_millis(10);
+const ACCEPT_BACKOFF: Duration = Duration::from_millis(100);
+const MAX_ACCEPT_BACKOFF: Duration = Duration::from_secs(1);
+const MAX_CONNECTIONS: usize = 256;
 
 struct Server {
     runtime: Runtime,
     build_id: String,
     stopping: Arc<AtomicBool>,
-    viewers: Viewers,
 }
 
 /// Runs the session's core until an OS signal or RPC requests shutdown.
@@ -62,7 +65,6 @@ pub fn serve(build_id: Option<String>) -> Result<(), Box<dyn Error>> {
         runtime,
         build_id,
         stopping,
-        viewers: Viewers::default(),
     });
     let mut connections = Vec::new();
     let outcome = accept(&server, &listener, &mut connections);
@@ -90,18 +92,46 @@ fn accept(
     listener: &Listener,
     connections: &mut Vec<Connection>,
 ) -> io::Result<()> {
-    while !server.stopping.load(Ordering::Acquire) {
-        connections.retain(|connection| !connection.worker.is_finished());
-        match listener.accept() {
-            Ok(stream) => match start_connection(stream, Arc::clone(server)) {
+    accept_until(
+        &server.stopping,
+        || {
+            connections.retain(|connection| !connection.worker.is_finished());
+            let stream = listener.accept()?;
+            if connections.len() >= MAX_CONNECTIONS {
+                drop(stream.shutdown(Shutdown::Both));
+                return Ok(());
+            }
+            match start_connection(stream, Arc::clone(server)) {
                 Ok(connection) => connections.push(connection),
                 Err(error) => diagnostic(format_args!("cannot start RPC connection: {error}")),
-            },
+            }
+            Ok(())
+        },
+        thread::sleep,
+    )
+}
+
+fn accept_until(
+    stopping: &AtomicBool,
+    mut attempt: impl FnMut() -> io::Result<()>,
+    mut sleep: impl FnMut(Duration),
+) -> io::Result<()> {
+    let mut backoff = ACCEPT_BACKOFF;
+    while !stopping.load(Ordering::Acquire) {
+        match attempt() {
+            Ok(()) => backoff = ACCEPT_BACKOFF,
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                thread::sleep(ACCEPT_INTERVAL);
+                sleep(ACCEPT_INTERVAL);
             }
             Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
-            Err(error) => return Err(error),
+            Err(error) if platform::listener_unusable(&error) => return Err(error),
+            Err(error) => {
+                diagnostic(format_args!(
+                    "RPC accept failed: {error}; retrying in {backoff:?}"
+                ));
+                sleep(backoff);
+                backoff = (backoff * 2).min(MAX_ACCEPT_BACKOFF);
+            }
         }
     }
     Ok(())
@@ -127,4 +157,35 @@ fn executable_build_id() -> io::Result<String> {
         env!("CARGO_PKG_VERSION"),
         executable.len()
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Duration, accept_until};
+    use std::io;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    #[test]
+    fn transient_accept_error_keeps_serving() {
+        let stopping = AtomicBool::new(false);
+        let mut failures = 0;
+        let mut delays = Vec::new();
+        let result = accept_until(
+            &stopping,
+            || {
+                if failures < 6 {
+                    failures += 1;
+                    return Err(io::ErrorKind::ConnectionAborted.into());
+                }
+                stopping.store(true, Ordering::Release);
+                Ok(())
+            },
+            |delay| delays.push(delay),
+        );
+        assert!(result.is_ok());
+        assert_eq!(
+            delays,
+            [100, 200, 400, 800, 1000, 1000].map(Duration::from_millis)
+        );
+    }
 }

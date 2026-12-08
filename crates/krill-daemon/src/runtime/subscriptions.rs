@@ -1,13 +1,16 @@
+use std::collections::VecDeque;
 use std::ops::Deref;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvError, RecvTimeoutError, SyncSender, TryRecvError};
-use std::sync::{Arc, Weak};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
 use krill_core::platform::ExitInfo;
 use krill_core::status::book::StatusEvent;
 use krill_core::tail::TailSlice;
 use krill_protocol::wire::MAX_PENDING;
+
+use crate::platform::Wake;
 
 use super::TermId;
 
@@ -25,7 +28,12 @@ pub enum RuntimeEvent {
 /// A bounded stream of events, disconnected when 1,000 unread events accumulate.
 pub struct EventSub {
     rx: Receiver<RuntimeEvent>,
-    missed: Arc<AtomicBool>,
+    state: Arc<EventState>,
+}
+
+struct EventState {
+    missed: AtomicBool,
+    wake: Option<Weak<Wake>>,
 }
 
 impl Deref for EventSub {
@@ -38,35 +46,43 @@ impl Deref for EventSub {
 
 pub(super) struct EventSender {
     tx: SyncSender<RuntimeEvent>,
-    missed: Weak<AtomicBool>,
+    state: Weak<EventState>,
 }
 
 impl EventSub {
-    pub(super) fn new() -> (EventSender, Self) {
+    pub(super) fn new(wake: Option<Weak<Wake>>) -> (EventSender, Self) {
         let (tx, rx) = mpsc::sync_channel(1000);
-        let missed = Arc::new(AtomicBool::new(false));
+        let state = Arc::new(EventState {
+            missed: AtomicBool::new(false),
+            wake,
+        });
         (
             EventSender {
                 tx,
-                missed: Arc::downgrade(&missed),
+                state: Arc::downgrade(&state),
             },
-            Self { rx, missed },
+            Self { rx, state },
         )
     }
 
     pub(crate) fn missed(&self) -> bool {
-        self.missed.load(Ordering::Acquire)
+        self.state.missed.load(Ordering::Acquire)
     }
 }
 
 impl EventSender {
     pub(super) fn send(&self, event: RuntimeEvent) -> bool {
+        let Some(state) = self.state.upgrade() else {
+            return false;
+        };
         match self.tx.try_send(event) {
-            Ok(()) => true,
+            Ok(()) => {
+                notify(state.wake.as_ref());
+                true
+            }
             Err(mpsc::TrySendError::Full(_)) => {
-                if let Some(missed) = self.missed.upgrade() {
-                    missed.store(true, Ordering::Release);
-                }
+                state.missed.store(true, Ordering::Release);
+                notify(state.wake.as_ref());
                 false
             }
             Err(mpsc::TrySendError::Disconnected(_)) => false,
@@ -74,7 +90,7 @@ impl EventSender {
     }
 
     pub(super) fn is_connected(&self) -> bool {
-        self.missed.strong_count() != 0
+        self.state.strong_count() != 0
     }
 }
 
@@ -97,13 +113,54 @@ pub struct OutputChunk {
 
 /// A receiver disconnected if it falls behind the bounded output queue.
 pub struct LiveOutput {
-    rx: Receiver<OutputChunk>,
     queue: Arc<OutputQueue>,
 }
 
 struct OutputQueue {
-    pending: AtomicUsize,
-    lagged: AtomicBool,
+    state: Mutex<PendingOutput>,
+    ready: Condvar,
+    wake: Option<Weak<Wake>>,
+}
+
+#[derive(Default)]
+struct PendingOutput {
+    chunks: VecDeque<OutputChunk>,
+    bytes: usize,
+    closed: bool,
+    lagged: bool,
+}
+
+impl PendingOutput {
+    fn waiting(&self) -> bool {
+        self.chunks.is_empty() && !self.closed
+    }
+
+    fn push(&mut self, start: u64, bytes: &[u8]) {
+        const CHUNK_BYTES: usize = 16 * 1024;
+        if let Some(chunk) = self.chunks.back_mut()
+            && chunk.bytes.len().saturating_add(bytes.len()) <= CHUNK_BYTES
+            && chunk.start.checked_add(chunk.bytes.len() as u64) == Some(start)
+        {
+            chunk.bytes.extend_from_slice(bytes);
+        } else {
+            self.chunks.push_back(OutputChunk {
+                start,
+                bytes: bytes.to_vec(),
+            });
+        }
+        self.bytes += bytes.len();
+    }
+}
+
+impl OutputQueue {
+    fn lock(&self) -> MutexGuard<'_, PendingOutput> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn notify(&self) {
+        self.ready.notify_all();
+        notify(self.wake.as_ref());
+    }
 }
 
 impl LiveOutput {
@@ -113,7 +170,12 @@ impl LiveOutput {
     ///
     /// Returns a receive error after remaining chunks have been drained from a closed subscription.
     pub fn recv(&self) -> Result<OutputChunk, RecvError> {
-        self.rx.recv().map(|chunk| self.consumed(chunk))
+        let mut state = self
+            .queue
+            .ready
+            .wait_while(self.queue.lock(), |state| state.waiting())
+            .unwrap_or_else(PoisonError::into_inner);
+        take_consumed(&mut state).ok_or(RecvError)
     }
 
     /// Waits for the next output chunk for up to the supplied duration.
@@ -122,9 +184,16 @@ impl LiveOutput {
     ///
     /// Returns a receive error when the queue closes or the wait times out.
     pub fn recv_timeout(&self, timeout: Duration) -> Result<OutputChunk, RecvTimeoutError> {
-        self.rx
-            .recv_timeout(timeout)
-            .map(|chunk| self.consumed(chunk))
+        let (mut state, _) = self
+            .queue
+            .ready
+            .wait_timeout_while(self.queue.lock(), timeout, |state| state.waiting())
+            .unwrap_or_else(PoisonError::into_inner);
+        take_consumed(&mut state).ok_or(if state.closed {
+            RecvTimeoutError::Disconnected
+        } else {
+            RecvTimeoutError::Timeout
+        })
     }
 
     /// Receives a queued chunk without waiting.
@@ -133,49 +202,51 @@ impl LiveOutput {
     ///
     /// Returns a receive error when the queue is empty or disconnected.
     pub fn try_recv(&self) -> Result<OutputChunk, TryRecvError> {
-        self.rx.try_recv().map(|chunk| self.consumed(chunk))
-    }
-
-    fn consumed(&self, chunk: OutputChunk) -> OutputChunk {
-        self.consume(chunk.bytes.len());
-        chunk
+        let mut state = self.queue.lock();
+        take_consumed(&mut state).ok_or(recv_error(&state))
     }
 
     /// Retains the chunk's charge until the framed writer actually sends it.
     pub(crate) fn try_recv_pending(&self) -> Result<OutputChunk, TryRecvError> {
-        self.rx.try_recv()
+        let mut state = self.queue.lock();
+        state.chunks.pop_front().ok_or(recv_error(&state))
     }
 
     pub(crate) fn consume(&self, bytes: usize) {
-        let _old = self.queue.pending.fetch_sub(bytes, Ordering::Relaxed);
+        self.queue.lock().bytes -= bytes;
     }
 
     pub(crate) fn lagged(&self) -> bool {
-        self.queue.lagged.load(Ordering::Acquire)
+        self.queue.lock().lagged
     }
 }
 
 pub(super) struct OutputSender {
-    tx: SyncSender<OutputChunk>,
     queue: Weak<OutputQueue>,
 }
 
 impl OutputSub {
-    pub(super) fn new(tail: TailSlice, track_replay: bool) -> (OutputSender, Self) {
-        let (tx, rx) = mpsc::sync_channel(1024);
+    pub(super) fn new(
+        tail: TailSlice,
+        track_replay: bool,
+        wake: Option<Weak<Wake>>,
+    ) -> (OutputSender, Self) {
         let replay_bytes = if track_replay { tail.bytes.len() } else { 0 };
         let queue = Arc::new(OutputQueue {
-            pending: AtomicUsize::new(replay_bytes),
-            lagged: AtomicBool::new(false),
+            state: Mutex::new(PendingOutput {
+                bytes: replay_bytes,
+                ..PendingOutput::default()
+            }),
+            ready: Condvar::new(),
+            wake,
         });
         (
             OutputSender {
-                tx,
                 queue: Arc::downgrade(&queue),
             },
             Self {
                 tail,
-                live: LiveOutput { rx, queue },
+                live: LiveOutput { queue },
             },
         )
     }
@@ -188,7 +259,8 @@ impl OutputSender {
 
     pub(super) fn mark_lagged(&self) {
         if let Some(queue) = self.queue.upgrade() {
-            queue.lagged.store(true, Ordering::Release);
+            queue.lock().lagged = true;
+            queue.notify();
         }
     }
 
@@ -196,29 +268,76 @@ impl OutputSender {
         let Some(queue) = self.queue.upgrade() else {
             return false;
         };
-        if queue
-            .pending
-            .load(Ordering::Relaxed)
-            .saturating_add(bytes.len())
-            > MAX_PENDING
-        {
-            queue.lagged.store(true, Ordering::Release);
-            return false;
-        }
-        let _old = queue.pending.fetch_add(bytes.len(), Ordering::Relaxed);
-        if self
-            .tx
-            .try_send(OutputChunk {
-                start,
-                bytes: bytes.to_vec(),
-            })
-            .is_ok()
-        {
-            true
+        let mut state = queue.lock();
+        let fits = state.bytes.saturating_add(bytes.len()) <= MAX_PENDING;
+        if fits {
+            state.push(start, bytes);
         } else {
-            let _old = queue.pending.fetch_sub(bytes.len(), Ordering::Relaxed);
-            queue.lagged.store(true, Ordering::Release);
-            false
+            state.lagged = true;
         }
+        drop(state);
+        queue.notify();
+        fits
+    }
+}
+
+impl Drop for OutputSender {
+    fn drop(&mut self) {
+        if let Some(queue) = self.queue.upgrade() {
+            queue.lock().closed = true;
+            queue.notify();
+        }
+    }
+}
+
+fn take_consumed(state: &mut PendingOutput) -> Option<OutputChunk> {
+    let chunk = state.chunks.pop_front()?;
+    state.bytes -= chunk.bytes.len();
+    Some(chunk)
+}
+
+fn recv_error(state: &PendingOutput) -> TryRecvError {
+    if state.closed {
+        TryRecvError::Disconnected
+    } else {
+        TryRecvError::Empty
+    }
+}
+
+fn notify(wake: Option<&Weak<Wake>>) {
+    if let Some(wake) = wake.and_then(Weak::upgrade) {
+        wake.notify();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use krill_core::tail::TailSlice;
+
+    use super::OutputSub;
+
+    #[test]
+    fn many_small_chunks_do_not_lag_viewer() {
+        let (sender, output) = OutputSub::new(
+            TailSlice {
+                start: 0,
+                bytes: Vec::new(),
+                lost: false,
+            },
+            true,
+            None,
+        );
+        for offset in 0..5000 {
+            assert!(sender.send(offset, b"x"));
+        }
+        let mut total = 0;
+        while let Ok(chunk) = output.live.try_recv_pending() {
+            assert_eq!(chunk.start, total);
+            output.live.consume(chunk.bytes.len());
+            total += chunk.bytes.len() as u64;
+        }
+        assert_eq!(total, 5000);
+        assert!(!output.live.lagged());
+        assert!(sender.send(total, b"live"));
     }
 }

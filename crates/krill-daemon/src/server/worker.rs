@@ -1,0 +1,182 @@
+use std::io;
+use std::sync::Arc;
+
+use krill_protocol::api;
+use krill_protocol::hello::{self, Hello};
+use krill_protocol::rpc::{Request, Response, RpcError};
+use krill_protocol::wire::{Frame, Kind};
+use serde_json::Value;
+
+use crate::runtime::diagnostic;
+
+use super::Server;
+use super::connection::{Connection, lock};
+use super::methods::{self, Reply, rpc_error};
+use super::writer::AfterReply;
+
+pub(super) fn run<'a>(connection: &Connection<'a>, server: &'a Server) {
+    let mut worker = Worker {
+        connection,
+        server,
+        greeted: false,
+        next_channel: 1,
+    };
+    while let Some(frame) = connection.next_request() {
+        if frame.channel != 0 {
+            worker.stream_input(&frame);
+            continue;
+        }
+        match worker.request(&frame.payload) {
+            Ok(AfterReply::Continue) => {}
+            Ok(AfterReply::Close | AfterReply::Stop) => break,
+            Err(error) => {
+                diagnostic(format_args!("cannot queue RPC response: {error}"));
+                connection.close();
+                break;
+            }
+        }
+    }
+}
+
+struct Worker<'a, 'b> {
+    connection: &'b Connection<'a>,
+    server: &'a Server,
+    greeted: bool,
+    next_channel: u32,
+}
+
+impl Worker<'_, '_> {
+    fn request(&mut self, payload: &[u8]) -> io::Result<AfterReply> {
+        let Ok(request) = serde_json::from_slice::<Request>(payload) else {
+            return self.reply(
+                request_id(payload),
+                Err(rpc_error(-32700, "parse_error")),
+                None,
+                AfterReply::Continue,
+            );
+        };
+        let id = request.id;
+        if request.method == api::HELLO {
+            let (result, after) = self.hello(request.params);
+            return self.reply(id, result, None, after);
+        }
+        if !self.greeted {
+            return self.reply(
+                id,
+                Err(rpc_error(-32000, "hello_required")),
+                None,
+                AfterReply::Continue,
+            );
+        }
+        let channel_id = self.connection.allocate_channel(self.next_channel);
+        let Reply {
+            result,
+            channel,
+            stop,
+        } = methods::dispatch(
+            self.server,
+            request,
+            channel_id,
+            Arc::downgrade(&self.connection.wake),
+        );
+        let activate = if let (Some(id), Some(channel)) = (channel_id, channel) {
+            self.connection.insert_channel(id, channel);
+            self.next_channel = id.checked_add(1).unwrap_or(0);
+            Some(id)
+        } else {
+            None
+        };
+        self.reply(
+            id,
+            result,
+            activate,
+            if stop {
+                AfterReply::Stop
+            } else {
+                AfterReply::Continue
+            },
+        )
+    }
+
+    fn reply(
+        &self,
+        id: u64,
+        result: Result<Value, RpcError>,
+        activate: Option<u32>,
+        after: AfterReply,
+    ) -> io::Result<AfterReply> {
+        self.connection
+            .reply(&Response { id, result }, activate, after)?;
+        Ok(after)
+    }
+
+    fn hello(&mut self, params: Value) -> (Result<Value, RpcError>, AfterReply) {
+        let server = Hello {
+            protocol: hello::PROTOCOL,
+            build_id: self.server.build_id.clone(),
+            methods: api::METHODS.iter().map(|name| (*name).to_owned()).collect(),
+        };
+        match serde_json::from_value::<Hello>(params) {
+            Ok(client) if hello::check(&client, &server).is_ok() => {
+                self.greeted = true;
+                (methods::value(server), AfterReply::Continue)
+            }
+            Ok(_) => (
+                Err(rpc_error(-32000, "protocol_mismatch")),
+                AfterReply::Close,
+            ),
+            Err(error) => (
+                Err(rpc_error(-32602, error.to_string())),
+                AfterReply::Continue,
+            ),
+        }
+    }
+
+    fn stream_input(&self, frame: &Frame) {
+        if frame.kind == Kind::Close {
+            self.connection.remove_channel(frame.channel);
+            return;
+        }
+        let id = {
+            let mut channels = lock(&self.connection.channels);
+            let Some(channel) = channels.get_mut(&frame.channel) else {
+                return;
+            };
+            let Some(id) = channel.viewer_id() else {
+                channel.close("read_only");
+                self.connection.wake.notify();
+                return;
+            };
+            id
+        };
+        let result = match (frame.kind, frame.payload.as_slice()) {
+            (Kind::Data, bytes) => self.server.runtime.input(id, bytes),
+            (Kind::Resize, &[c0, c1, r0, r1]) => self.server.runtime.resize_viewer(
+                id,
+                u16::from_le_bytes([c0, c1]),
+                u16::from_le_bytes([r0, r1]),
+            ),
+            (Kind::Resize, _) => {
+                if let Some(channel) = lock(&self.connection.channels).get_mut(&frame.channel) {
+                    channel.close("invalid_resize");
+                    self.connection.wake.notify();
+                }
+                return;
+            }
+            _ => return,
+        };
+        if let Err(error) = result {
+            diagnostic(format_args!(
+                "discarding {:?} for terminal {}: {error}",
+                frame.kind, id.0
+            ));
+        }
+    }
+}
+
+pub(super) fn request_id(payload: &[u8]) -> u64 {
+    serde_json::from_slice::<Value>(payload)
+        .ok()
+        .and_then(|value| value.get("id").and_then(Value::as_u64))
+        .unwrap_or(0)
+}

@@ -1,11 +1,13 @@
 // Ported from herdr-core v0.1.23 (d214843) crates/herdr-core/src/events.rs, Apache-2.0.
 //! Ordered lifecycle and status events with snapshot-based recovery.
 
+use std::sync::Weak;
 use std::sync::mpsc::TryRecvError;
 
 use krill_protocol::api::Event;
 use krill_protocol::wire::{MAX_PENDING, WINDOW};
 
+use crate::platform::Wake;
 use crate::runtime::{EventSub, Runtime, RuntimeEvent, TermInfo};
 use crate::server::{Buffered, Next, agent_state, term_info};
 
@@ -14,16 +16,18 @@ pub(crate) struct Events<'a> {
     sub: EventSub,
     buffered: Buffered,
     snapshot: Option<Vec<u8>>,
+    wake: Weak<Wake>,
 }
 
 impl<'a> Events<'a> {
-    pub(crate) fn subscribe(runtime: &'a Runtime) -> serde_json::Result<Self> {
-        let (terms, sub) = runtime.snapshot_and_subscribe();
+    pub(crate) fn subscribe(runtime: &'a Runtime, wake: Weak<Wake>) -> serde_json::Result<Self> {
+        let (terms, sub) = runtime.snapshot_and_subscribe(wake.clone());
         Ok(Self {
             runtime,
             sub,
             buffered: Buffered::new(snapshot(terms)?),
             snapshot: None,
+            wake,
         })
     }
 
@@ -58,7 +62,7 @@ impl<'a> Events<'a> {
     }
 
     fn recover(&mut self) -> serde_json::Result<()> {
-        let (terms, sub) = self.runtime.snapshot_and_subscribe();
+        let (terms, sub) = self.runtime.snapshot_and_subscribe(self.wake.clone());
         self.sub = sub;
         self.snapshot = Some(snapshot(terms)?);
         self.buffered = Buffered::new(line(&Event::Missed)?);

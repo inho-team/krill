@@ -59,6 +59,7 @@ dependencies = [
  "base64",
  "krill-core",
  "krill-protocol",
+ "rustix",
  "serde",
  "serde_json",
  "signal-hook",
