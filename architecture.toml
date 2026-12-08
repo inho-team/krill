@@ -39,3 +39,4 @@ may_use = ["protocol", "core", "daemon", "client", "frontend"]
 krill-protocol = "protocol"
 krill-core = "core"
 krill-daemon = "daemon"
+krill-client = "client"

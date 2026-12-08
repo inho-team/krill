@@ -17,6 +17,7 @@ The upstream sources are:
 - `crates/herdr-core/src/sweep.rs` (process group cleanup principles)
 - `crates/herdr-core/src/paths.rs` (session paths and atomic state replacement)
 - `crates/herdr-core/src/client.rs` (startup locking and detached launch)
+- `crates/herdr-core/src/attach.rs` (framed terminal streams)
 - `crates/herdr-core/src/server.rs` (core locking and local RPC serving)
 - `crates/herdr-core/src/api.rs` and `crates/herdr-core/src/api/run.rs` (RPC dispatch and terminal launch)
 - `crates/herdr-core/src/api/types.rs` (RPC types)
