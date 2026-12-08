@@ -1,6 +1,20 @@
 //! Agent status reports from terminal programs.
 
+pub mod book;
 pub mod osc;
+
+/// The status shown to the user.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AgentState {
+    /// The agent is running.
+    Working,
+    /// The agent needs user action or encountered an error.
+    Blocked,
+    /// The agent finished and the user has yet to acknowledge it.
+    Done,
+    /// The agent is waiting for input or its completion was acknowledged.
+    Idle,
+}
 
 /// The state reported by a program.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
