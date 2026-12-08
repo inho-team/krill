@@ -8,6 +8,7 @@ use std::fmt;
 use std::fs;
 use std::io::{self, Write};
 use std::path::PathBuf;
+use std::sync::Weak;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
@@ -17,8 +18,10 @@ use krill_protocol::holder::Msg;
 
 use crate::lock::{CoreLock, LockError};
 use crate::paths::{self, SessionPaths};
+use crate::platform::Wake;
 
 mod connection;
+mod controls;
 mod error;
 mod launch;
 mod persistence;
@@ -30,7 +33,6 @@ mod terminals;
 use connection::{Link, WAIT, Worker};
 use persistence::Saved;
 use state::{ReportSource, Shared, UNKNOWN_EXIT};
-use terminals::Output;
 
 pub use error::RuntimeError;
 pub use subscriptions::{EventSub, LiveOutput, OutputChunk, OutputSub, RuntimeEvent};
@@ -42,6 +44,7 @@ pub struct Runtime {
     executable: PathBuf,
     workers: Mutex<BTreeMap<PathBuf, Worker>>,
     saver: Option<JoinHandle<()>>,
+    controller: Option<JoinHandle<()>>,
     _lock: CoreLock,
 }
 
@@ -119,10 +122,13 @@ impl Runtime {
             executable,
             workers: Mutex::new(BTreeMap::new()),
             saver: Some(writer),
+            controller: None,
             _lock: lock,
         };
         runtime.shared.saver.flush()?;
         runtime.adopt_existing()?;
+        let mut runtime = runtime;
+        runtime.controller = Some(controls::start(&runtime.shared)?);
         Ok(runtime)
     }
 
@@ -182,10 +188,14 @@ impl Runtime {
     ///
     /// Returns an error if the terminal is unknown or the holder cannot accept the frame.
     pub fn input(&self, id: TermId, bytes: &[u8]) -> Result<(), RuntimeError> {
-        self.link_for(id)?.send(&Msg::Input {
-            term: id.0,
-            bytes: bytes.to_vec(),
-        })
+        self.shared.flush_controls(
+            self.link_for(id)?.as_ref(),
+            id,
+            Some(Msg::Input {
+                term: id.0,
+                bytes: bytes.to_vec(),
+            }),
+        )
     }
 
     /// Sets a terminal's geometry and saves the new size.
@@ -194,18 +204,9 @@ impl Runtime {
     ///
     /// Returns an error if the terminal is unknown or its holder is unavailable.
     pub fn resize(&self, id: TermId, cols: u16, rows: u16) -> Result<(), RuntimeError> {
-        let _command = self.workers();
-        self.link_for(id)?.send(&Msg::Resize {
-            term: id.0,
-            cols,
-            rows,
-        })?;
-        let mut state = self.shared.lock();
-        if let Some(term) = state.saved.terminals.get_mut(&id) {
-            (term.cols, term.rows) = (cols, rows);
-        }
-        self.shared.saver.dirty();
-        Ok(())
+        self.resize_viewer(id, cols, rows)?;
+        self.shared
+            .flush_controls(self.link_for(id)?.as_ref(), id, None)
     }
 
     /// Forwards a signal to the terminal's program group.
@@ -240,6 +241,7 @@ impl Runtime {
         let mut state = self.shared.lock();
         let _changed = state.exit(id, UNKNOWN_EXIT);
         self.shared.saver.dirty();
+        self.shared.changed.notify_all();
         Ok(())
     }
 
@@ -271,40 +273,25 @@ impl Runtime {
     ///
     /// Returns an error if the terminal is unknown.
     pub fn subscribe_output(&self, id: TermId) -> Result<OutputSub, RuntimeError> {
-        self.output_subscription(id, false)
+        self.shared.output_subscription(id, None)
     }
 
-    pub(crate) fn subscribe_viewer(&self, id: TermId) -> Result<OutputSub, RuntimeError> {
-        self.output_subscription(id, true)
-    }
-
-    fn output_subscription(
+    pub(crate) fn subscribe_viewer(
         &self,
         id: TermId,
-        track_replay: bool,
+        wake: Weak<Wake>,
     ) -> Result<OutputSub, RuntimeError> {
-        let mut state = self.shared.lock();
-        let term = state
-            .saved
-            .terminals
-            .get(&id)
-            .ok_or(RuntimeError::UnknownTerminal(id))?;
-        let live = state.output_live(term);
-        Ok(state
-            .output
-            .entry(id)
-            .or_insert_with(|| Output::new(0))
-            .subscribe(live, track_replay))
+        self.shared.output_subscription(id, Some(wake))
     }
 
     /// Subscribes to subsequent terminal lifecycle and agent display events.
     pub fn subscribe_events(&self) -> EventSub {
-        self.shared.lock().subscribe()
+        self.shared.lock().subscribe(None)
     }
 
-    pub(crate) fn snapshot_and_subscribe(&self) -> (Vec<TermInfo>, EventSub) {
+    pub(crate) fn snapshot_and_subscribe(&self, wake: Weak<Wake>) -> (Vec<TermInfo>, EventSub) {
         let mut state = self.shared.lock();
-        (state.list(), state.subscribe())
+        (state.list(), state.subscribe(Some(wake)))
     }
 
     /// Applies an OSC 7501 root status body through the same book as holder reports.
@@ -335,7 +322,35 @@ impl Runtime {
     ///
     /// Returns an error if the terminal is unknown or the holder cannot accept the frame.
     pub fn set_viewers(&self, id: TermId, count: u32) -> Result<(), RuntimeError> {
-        self.link_for(id)?.send(&Msg::Viewers { term: id.0, count })
+        self.shared.change_viewers(id, |_| Ok(count))?;
+        self.shared
+            .flush_controls(self.link_for(id)?.as_ref(), id, None)
+    }
+
+    pub(crate) fn add_viewer(&self, id: TermId) -> Result<(), RuntimeError> {
+        self.shared.change_viewers(id, |count| {
+            count.checked_add(1).ok_or(RuntimeError::Exhausted)
+        })
+    }
+
+    pub(crate) fn remove_viewer(&self, id: TermId) {
+        drop(
+            self.shared
+                .change_viewers(id, |count| Ok(count.saturating_sub(1))),
+        );
+    }
+
+    pub(crate) fn resize_viewer(
+        &self,
+        id: TermId,
+        cols: u16,
+        rows: u16,
+    ) -> Result<(), RuntimeError> {
+        self.shared.resize_viewer(id, cols, rows)
+    }
+
+    pub(crate) fn redraw_viewer(&self, id: TermId) {
+        self.shared.redraw_viewer(id);
     }
 
     /// Acknowledges status reports up through the supplied sequence.
@@ -347,19 +362,7 @@ impl Runtime {
     }
 
     fn link_for(&self, id: TermId) -> Result<Arc<Link>, RuntimeError> {
-        let state = self.shared.lock();
-        let record = state
-            .saved
-            .terminals
-            .get(&id)
-            .ok_or(RuntimeError::UnknownTerminal(id))?;
-        record
-            .holder_socket
-            .as_ref()
-            .and_then(|path| state.links.get(path))
-            .filter(|_| record.exited.is_none())
-            .cloned()
-            .ok_or(RuntimeError::Disconnected)
+        self.shared.lock().link_for(id).map(Arc::clone)
     }
 
     /// Announces core shutdown, closes holder connections, and flushes session state.
@@ -381,6 +384,9 @@ impl Runtime {
                 drop(link.send(&Msg::Goodbye));
             }
             link.close();
+        }
+        if let Some(controller) = self.controller.take() {
+            drop(controller.join());
         }
         let workers = std::mem::take(&mut *self.workers());
         for worker in workers.into_values() {

@@ -1,11 +1,14 @@
 use std::fs::{self, DirBuilder, File, OpenOptions, Permissions};
-use std::io;
+use std::io::{self, Read, Write};
 use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
+use rustix::event::{PollFd, PollFlags, Timespec, poll};
+use rustix::io::Errno;
 use signal_hook::consts::{SIGINT, SIGTERM};
 use signal_hook::{SigId, flag, low_level};
 
@@ -44,7 +47,6 @@ impl Listener {
 
     pub(crate) fn accept(&self) -> io::Result<Stream> {
         let (stream, _) = self.socket.accept()?;
-        stream.set_nonblocking(false)?;
         Ok(stream)
     }
 }
@@ -67,10 +69,110 @@ impl Drop for SignalHandlers {
 
 pub(crate) fn install_shutdown(stop: &Arc<AtomicBool>) -> io::Result<SignalHandlers> {
     let mut handlers = SignalHandlers(Vec::new());
+    let seen_signal = Arc::new(AtomicBool::new(false));
     for signal in [SIGTERM, SIGINT] {
+        // Conditional handlers run before recording the first signal.
+        handlers.0.push(flag::register_conditional_shutdown(
+            signal,
+            128 + signal,
+            Arc::clone(&seen_signal),
+        )?);
+        handlers
+            .0
+            .push(flag::register(signal, Arc::clone(&seen_signal))?);
         handlers.0.push(flag::register(signal, Arc::clone(stop))?);
     }
     Ok(handlers)
+}
+
+pub(crate) fn listener_unusable(error: &io::Error) -> bool {
+    error.kind() == io::ErrorKind::Unsupported
+        || [Errno::BADF, Errno::NOTSOCK, Errno::INVAL]
+            .iter()
+            .any(|errno| Some(errno.raw_os_error()) == error.raw_os_error())
+}
+
+pub(crate) struct Wake {
+    stream: Stream,
+    pending: AtomicBool,
+}
+
+pub(crate) struct WakeReader {
+    stream: Stream,
+    signal: Arc<Wake>,
+}
+
+impl WakeReader {
+    pub(crate) fn pair() -> io::Result<(Self, Arc<Wake>)> {
+        let (stream, sender) = Stream::pair()?;
+        stream.set_nonblocking(true)?;
+        sender.set_nonblocking(true)?;
+        let signal = Arc::new(Wake {
+            stream: sender,
+            pending: AtomicBool::new(false),
+        });
+        Ok((
+            Self {
+                stream,
+                signal: Arc::clone(&signal),
+            },
+            signal,
+        ))
+    }
+
+    pub(crate) fn clear(&mut self) {
+        let mut bytes = [0; 256];
+        loop {
+            match self.stream.read(&mut bytes) {
+                Ok(count) if count > 0 => {}
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                _ => break,
+            }
+        }
+        // The writer checks every source after clearing, including notifications coalesced here.
+        self.signal.pending.store(false, Ordering::Release);
+    }
+
+    pub(crate) fn wait(&self, socket: &Stream, stall: Option<Duration>) -> io::Result<()> {
+        let wake = PollFd::new(&self.stream, PollFlags::IN);
+        if let Some(stall) = stall {
+            let timeout = Timespec {
+                tv_sec: i64::try_from(stall.as_secs()).unwrap_or(i64::MAX),
+                tv_nsec: stall.subsec_nanos().into(),
+            };
+            poll_ready(
+                &mut [wake, PollFd::new(socket, PollFlags::OUT)],
+                Some(&timeout),
+            )
+        } else {
+            poll_ready(&mut [wake], None)
+        }
+    }
+}
+
+impl Wake {
+    pub(crate) fn notify(&self) {
+        if self.pending.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let mut stream = &self.stream;
+        while let Err(error) = stream.write(&[1]) {
+            if error.kind() != io::ErrorKind::Interrupted {
+                break;
+            }
+        }
+    }
+}
+
+pub(crate) fn wait_readable(socket: &Stream) -> io::Result<()> {
+    poll_ready(&mut [PollFd::new(socket, PollFlags::IN)], None)
+}
+
+fn poll_ready(fds: &mut [PollFd<'_>], timeout: Option<&Timespec>) -> io::Result<()> {
+    match poll(fds, timeout) {
+        Ok(_) | Err(Errno::INTR) => Ok(()),
+        Err(error) => Err(error.into()),
+    }
 }
 
 pub(crate) fn private_dir(path: &Path) -> io::Result<()> {

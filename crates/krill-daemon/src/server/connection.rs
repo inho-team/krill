@@ -1,217 +1,262 @@
-use std::collections::BTreeMap;
-use std::io::{self, Read, Write};
+use std::collections::{BTreeMap, VecDeque};
+use std::io::{self, Read};
 use std::net::Shutdown;
-use std::sync::atomic::Ordering;
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender, TryRecvError};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
-use std::time::Duration;
 
-use krill_protocol::api;
-use krill_protocol::hello::{self, Hello};
-use krill_protocol::rpc::{Request, Response};
+use krill_protocol::rpc::Response;
 use krill_protocol::wire::{self, Frame, FrameReader, Kind};
 
-use crate::platform::Stream;
+use crate::platform::{Stream, Wake, WakeReader, wait_readable};
+use crate::runtime::diagnostic;
 
 use super::Server;
-use super::methods::{self, Reply, rpc_error};
+use super::methods::rpc_error;
 use super::streams::Channel;
+use super::worker::{self, request_id};
+use super::writer::{self, AfterReply, Packet};
 
-const STREAM_POLL: Duration = Duration::from_millis(5);
-const WRITE_TIMEOUT: Duration = Duration::from_secs(2);
+const REQUEST_BYTES: usize = 2 * wire::MAX_PAYLOAD;
+const RESPONSE_BYTES: usize = 1 << 20;
+const MAX_CHANNELS: usize = 64;
 
 pub(super) fn serve(mut socket: Stream, server: &Server) {
-    let Ok(mut output) = socket.try_clone() else {
-        return;
-    };
-    if output.set_write_timeout(Some(WRITE_TIMEOUT)).is_err() {
-        return;
-    }
-    let (tx, rx) = mpsc::sync_channel(1);
-    thread::scope(|scope| {
-        let writer = thread::Builder::new()
-            .name("rpc-writer".into())
-            .spawn_scoped(scope, move || {
-                drop(Writer::new(server).run(&mut output, &rx));
-                drop(output.shutdown(Shutdown::Both));
-            });
-        if let Ok(writer) = writer {
-            drop(read_frames(&mut socket, &tx));
-            drop(tx);
-            drop(writer.join());
-        }
-    });
+    drop(serve_connection(&mut socket, server));
 }
 
-fn read_frames(socket: &mut Stream, tx: &SyncSender<Frame>) -> io::Result<()> {
+fn serve_connection(socket: &mut Stream, server: &Server) -> io::Result<()> {
+    let mut output = socket.try_clone()?;
+    socket.set_nonblocking(true)?;
+    let (wake_reader, wake) = WakeReader::pair()?;
+    let connection = Connection::new(wake);
+    thread::scope(|scope| {
+        let shared = &connection;
+        let _writer = thread::Builder::new()
+            .name("rpc-writer".into())
+            .spawn_scoped(scope, move || {
+                drop(writer::run(&mut output, shared, server, wake_reader));
+                shared.close();
+                drop(output.shutdown(Shutdown::Both));
+            })?;
+        let worker = thread::Builder::new()
+            .name("rpc-worker".into())
+            .spawn_scoped(scope, || worker::run(&connection, server));
+        let result = worker.and_then(|_worker| read_frames(socket, &connection));
+        connection.close();
+        result
+    })
+}
+
+fn read_frames(socket: &mut Stream, connection: &Connection<'_>) -> io::Result<()> {
     let mut reader = FrameReader::new();
     let mut bytes = [0; 8192];
-    loop {
+    while !connection.closed() {
         let count = match socket.read(&mut bytes) {
             Ok(0) => return Ok(()),
             Ok(count) => count,
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                wait_readable(socket)?;
+                continue;
+            }
             Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
             Err(error) => return Err(error),
         };
         reader.push(bytes.get(..count).ok_or(io::ErrorKind::InvalidData)?);
         while let Some(frame) = reader.next().map_err(io::Error::other)? {
-            if tx.send(frame).is_err() {
-                return Ok(());
-            }
+            connection.receive(frame)?;
         }
     }
+    Ok(())
 }
 
-struct Writer<'a> {
-    server: &'a Server,
-    channels: BTreeMap<u32, Channel<'a>>,
-    next_channel: u32,
-    greeted: bool,
+pub(super) struct Connection<'a> {
+    pub(super) wake: Arc<Wake>,
+    pub(super) channels: Mutex<BTreeMap<u32, Channel<'a>>>,
+    requests: Mutex<Requests>,
+    request_ready: Condvar,
+    responses: Mutex<Responses>,
+    grants: Mutex<BTreeMap<u32, Grant>>,
+    closed: AtomicBool,
 }
 
-impl<'a> Writer<'a> {
-    fn new(server: &'a Server) -> Self {
+#[derive(Default)]
+struct Requests {
+    frames: VecDeque<Frame>,
+    bytes: usize,
+}
+
+#[derive(Default)]
+struct Responses {
+    packets: VecDeque<Packet>,
+    bytes: usize,
+}
+
+#[derive(Default)]
+struct Grant {
+    bytes: usize,
+    closing: Option<&'static str>,
+}
+
+impl<'a> Connection<'a> {
+    fn new(wake: Arc<Wake>) -> Self {
         Self {
-            server,
-            channels: BTreeMap::new(),
-            next_channel: 1,
-            greeted: false,
+            wake,
+            channels: Mutex::default(),
+            requests: Mutex::default(),
+            request_ready: Condvar::new(),
+            responses: Mutex::default(),
+            grants: Mutex::default(),
+            closed: AtomicBool::new(false),
         }
     }
 
-    fn run(&mut self, socket: &mut Stream, rx: &Receiver<Frame>) -> io::Result<()> {
-        let mut busy = false;
-        loop {
-            let keep = match self.receive(rx, busy) {
-                Ok(frame) => self.handle(socket, &frame)?,
-                Err(RecvTimeoutError::Disconnected) => false,
-                Err(RecvTimeoutError::Timeout) => true,
-            };
-            if !keep {
-                return Ok(());
-            }
-            busy = self.pump(socket)?;
-        }
+    pub(super) fn closed(&self) -> bool {
+        self.closed.load(Ordering::Acquire)
     }
 
-    fn receive(&self, rx: &Receiver<Frame>, busy: bool) -> Result<Frame, RecvTimeoutError> {
-        if busy {
-            rx.try_recv().map_err(|error| match error {
-                TryRecvError::Empty => RecvTimeoutError::Timeout,
-                TryRecvError::Disconnected => RecvTimeoutError::Disconnected,
-            })
-        } else if self.channels.is_empty() {
-            rx.recv().map_err(|_| RecvTimeoutError::Disconnected)
-        } else {
-            rx.recv_timeout(STREAM_POLL)
-        }
+    pub(super) fn close(&self) {
+        // Synchronize with the worker's empty-queue check before waking it.
+        let _requests = lock(&self.requests);
+        self.closed.store(true, Ordering::Release);
+        self.request_ready.notify_one();
+        self.wake.notify();
     }
 
-    fn handle(&mut self, socket: &mut Stream, frame: &Frame) -> io::Result<bool> {
-        if frame.channel != 0 {
-            if let Some(channel) = self.channels.get_mut(&frame.channel)
-                && !channel.receive(frame)
-            {
-                let _closed = self.channels.remove(&frame.channel);
-            }
-            return Ok(true);
-        }
-        if frame.kind != Kind::Data {
-            return Err(io::ErrorKind::InvalidData.into());
-        }
-        let request: Request = serde_json::from_slice(&frame.payload)?;
-        let id = request.id;
-        if !self.greeted {
-            return self.hello(socket, request);
-        }
-        let reply = methods::dispatch(self.server, request, self.next_channel);
-        let Reply {
-            result,
-            channel,
-            stop,
-        } = reply;
-        write_response(socket, &Response { id, result })?;
-        if let Some(channel) = channel {
-            let _previous = self.channels.insert(self.next_channel, channel);
-            self.next_channel = self.next_channel.checked_add(1).unwrap_or(0);
-        }
-        if stop {
-            self.server.stopping.store(true, Ordering::Release);
-        }
-        Ok(!stop)
+    pub(super) fn allocate_channel(&self, id: u32) -> Option<u32> {
+        (id != 0 && lock(&self.channels).len() < MAX_CHANNELS).then_some(id)
     }
 
-    fn hello(&mut self, socket: &mut Stream, request: Request) -> io::Result<bool> {
-        let mut keep = true;
-        let result = if request.method == api::HELLO {
-            let server = Hello {
-                protocol: hello::PROTOCOL,
-                build_id: self.server.build_id.clone(),
-                methods: api::METHODS.iter().map(|name| (*name).to_owned()).collect(),
-            };
-            match serde_json::from_value::<Hello>(request.params) {
-                Ok(client) if hello::check(&client, &server).is_ok() => {
-                    self.greeted = true;
-                    methods::value(server)
+    pub(super) fn insert_channel(&self, id: u32, channel: Channel<'a>) {
+        let _previous = lock(&self.channels).insert(id, channel);
+        let _grant = lock(&self.grants).insert(id, Grant::default());
+    }
+
+    pub(super) fn remove_channel(&self, id: u32) {
+        let _removed = lock(&self.channels).remove(&id);
+        let _grant = lock(&self.grants).remove(&id);
+        self.wake.notify();
+    }
+
+    fn receive(&self, frame: Frame) -> io::Result<()> {
+        if frame.channel == 0 && frame.kind != Kind::Data {
+            diagnostic(format_args!(
+                "ignoring {:?} on RPC channel zero",
+                frame.kind
+            ));
+            return Ok(());
+        }
+        if frame.kind == Kind::Credit {
+            self.grant(&frame);
+            return Ok(());
+        }
+        let mut requests = lock(&self.requests);
+        let charge = request_charge(&frame);
+        if requests.bytes + charge <= REQUEST_BYTES {
+            requests.bytes += charge;
+            requests.frames.push_back(frame);
+            self.request_ready.notify_one();
+            return Ok(());
+        }
+        drop(requests);
+        self.reject(&frame)
+    }
+
+    fn reject(&self, frame: &Frame) -> io::Result<()> {
+        if frame.channel == 0 {
+            let result = Err(rpc_error(-32005, "too_many"));
+            return self.reply(
+                &Response {
+                    id: request_id(&frame.payload),
+                    result,
+                },
+                None,
+                AfterReply::Continue,
+            );
+        }
+        if let Some(grant) = lock(&self.grants).get_mut(&frame.channel) {
+            grant.closing = Some("lagged");
+            self.wake.notify();
+        }
+        Ok(())
+    }
+
+    fn grant(&self, frame: &Frame) {
+        if let Some(grant) = lock(&self.grants).get_mut(&frame.channel) {
+            match frame.payload.as_slice().try_into() {
+                Ok(bytes) => {
+                    grant.bytes = grant
+                        .bytes
+                        .saturating_add(u32::from_le_bytes(bytes) as usize);
                 }
-                Ok(_) => {
-                    keep = false;
-                    Err(rpc_error(-32000, "protocol_mismatch"))
-                }
-                Err(error) => Err(rpc_error(-32602, error.to_string())),
+                Err(_) => grant.closing = Some("invalid_credit"),
             }
-        } else {
-            Err(rpc_error(-32000, "hello_required"))
-        };
-        write_response(
-            socket,
-            &Response {
-                id: request.id,
-                result,
-            },
-        )?;
-        Ok(keep)
+            self.wake.notify();
+        }
     }
 
-    fn pump(&mut self, socket: &mut Stream) -> io::Result<bool> {
-        let mut sent = false;
-        let mut ended = Vec::new();
-        for (&id, channel) in &mut self.channels {
-            let Some(frame) = channel.next(id) else {
+    pub(super) fn apply_grants(&self, channels: &mut BTreeMap<u32, Channel<'a>>) {
+        let changed: Vec<_> = lock(&self.grants)
+            .iter_mut()
+            .filter(|(_, grant)| grant.bytes != 0 || grant.closing.is_some())
+            .map(|(&id, grant)| (id, std::mem::take(grant)))
+            .collect();
+        for (id, grant) in changed {
+            let Some(channel) = channels.get_mut(&id) else {
                 continue;
             };
-            if frame.kind == Kind::Close {
-                ended.push(id);
+            channel.add_credit(grant.bytes);
+            if let Some(reason) = grant.closing {
+                channel.close(reason);
             }
-            write_frame(socket, &frame)?;
-            channel.sent(&frame);
-            sent = true;
         }
-        for id in ended {
-            let _closed = self.channels.remove(&id);
+    }
+
+    pub(super) fn next_request(&self) -> Option<Frame> {
+        let mut requests = self
+            .request_ready
+            .wait_while(lock(&self.requests), |requests| {
+                requests.frames.is_empty() && !self.closed()
+            })
+            .unwrap_or_else(PoisonError::into_inner);
+        if self.closed() {
+            return None;
         }
-        Ok(sent)
+        let frame = requests.frames.pop_front()?;
+        requests.bytes -= request_charge(&frame);
+        Some(frame)
+    }
+
+    pub(super) fn reply(
+        &self,
+        response: &Response,
+        activate: Option<u32>,
+        after: AfterReply,
+    ) -> io::Result<()> {
+        let packet = Packet::response(response, activate, after)?;
+        let mut responses = lock(&self.responses);
+        if responses.bytes.saturating_add(packet.len()) > RESPONSE_BYTES {
+            return Err(io::Error::other("RPC response queue exceeded 1 MiB"));
+        }
+        responses.bytes += packet.len();
+        responses.packets.push_back(packet);
+        self.wake.notify();
+        Ok(())
+    }
+
+    pub(super) fn next_reply(&self) -> Option<Packet> {
+        lock(&self.responses).packets.pop_front()
+    }
+
+    pub(super) fn replied(&self, bytes: usize) {
+        lock(&self.responses).bytes -= bytes;
     }
 }
 
-fn write_response(socket: &mut Stream, response: &Response) -> io::Result<()> {
-    let mut payload = serde_json::to_vec(response)?;
-    if payload.len() > wire::MAX_PAYLOAD {
-        payload = serde_json::to_vec(&Response {
-            id: response.id,
-            result: Err(rpc_error(-32003, "response_too_large")),
-        })?;
-    }
-    write_frame(
-        socket,
-        &Frame {
-            channel: 0,
-            kind: Kind::Data,
-            payload,
-        },
-    )
+fn request_charge(frame: &Frame) -> usize {
+    frame.payload.len() + size_of::<Frame>()
 }
 
-fn write_frame(socket: &mut Stream, frame: &Frame) -> io::Result<()> {
-    socket.write_all(&wire::encode(frame).map_err(io::Error::other)?)
+pub(super) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }

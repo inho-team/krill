@@ -46,6 +46,21 @@ impl Link {
 
     pub(super) fn write(&self, frame: &[u8]) -> Result<(), RuntimeError> {
         let mut stream = self.writer.lock().unwrap_or_else(PoisonError::into_inner);
+        self.write_locked(&mut stream, frame)
+    }
+
+    pub(super) fn send_ordered(
+        &self,
+        prepare: impl FnOnce() -> Result<Vec<Msg>, RuntimeError>,
+    ) -> Result<(), RuntimeError> {
+        let mut stream = self.writer.lock().unwrap_or_else(PoisonError::into_inner);
+        for message in prepare()? {
+            self.write_locked(&mut stream, &encode(&message)?)?;
+        }
+        Ok(())
+    }
+
+    fn write_locked(&self, stream: &mut Stream, frame: &[u8]) -> Result<(), RuntimeError> {
         if let Err(error) = stream.write_all(frame) {
             self.close();
             return Err(error.into());
@@ -375,6 +390,7 @@ pub(super) fn adopt(
         link.drain()?;
     }
     let exited = shared.adopt(&link, replay, next_id_before_adoption)?;
+    shared.restore_controls(&link);
     for id in exited {
         drop(link.send(&Msg::Release { term: id.0 }));
     }

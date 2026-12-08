@@ -151,6 +151,7 @@ impl Runtime {
         state.pending = None;
         if state.exit(id, UNKNOWN_EXIT) {
             self.shared.saver.dirty();
+            self.shared.changed.notify_all();
         }
     }
 }

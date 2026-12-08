@@ -29,6 +29,10 @@ pub(crate) fn install_shutdown(_stop: &Arc<AtomicBool>) -> io::Result<SignalHand
 }
 
 impl Stream {
+    pub(crate) fn set_nonblocking(&self, _enabled: bool) -> io::Result<()> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+
     pub(crate) fn connect(_path: &Path) -> io::Result<Self> {
         Err(io::ErrorKind::Unsupported.into())
     }
@@ -48,6 +52,31 @@ impl Stream {
     pub(crate) fn shutdown(&self, _how: Shutdown) -> io::Result<()> {
         Err(io::ErrorKind::Unsupported.into())
     }
+}
+
+pub(crate) struct Wake;
+pub(crate) struct WakeReader;
+
+impl WakeReader {
+    pub(crate) fn pair() -> io::Result<(Self, Arc<Wake>)> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+    pub(crate) fn clear(&mut self) {}
+    pub(crate) fn wait(&self, _socket: &Stream, _stall: Option<Duration>) -> io::Result<()> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+}
+
+impl Wake {
+    pub(crate) fn notify(&self) {}
+}
+
+pub(crate) fn wait_readable(_socket: &Stream) -> io::Result<()> {
+    Err(io::ErrorKind::Unsupported.into())
+}
+
+pub(crate) fn listener_unusable(error: &io::Error) -> bool {
+    error.kind() == io::ErrorKind::Unsupported
 }
 
 impl Read for Stream {

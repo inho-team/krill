@@ -1,0 +1,190 @@
+use std::sync::{Arc, PoisonError};
+use std::thread::{self, JoinHandle};
+
+use krill_protocol::holder::Msg;
+
+use super::connection::Link;
+use super::state::Shared;
+use super::{RuntimeError, TermId, diagnostic};
+
+#[derive(Default)]
+pub(super) struct Control {
+    viewers: u32,
+    pub(super) size: Option<(u16, u16)>,
+    redraw: bool,
+    pending: bool,
+}
+
+impl Control {
+    fn take(&mut self, id: TermId, size: (u16, u16)) -> Vec<Msg> {
+        if !std::mem::take(&mut self.pending) {
+            return Vec::new();
+        }
+        let mut messages = vec![Msg::Viewers {
+            term: id.0,
+            count: self.viewers,
+        }];
+        let (cols, rows) = size;
+        let redraw = std::mem::take(&mut self.redraw) && self.viewers > 0 && rows > 1;
+        if redraw {
+            messages.push(Msg::Resize {
+                term: id.0,
+                cols,
+                rows: rows - 1,
+            });
+        }
+        if redraw || self.size.is_some() {
+            messages.push(Msg::Resize {
+                term: id.0,
+                cols,
+                rows,
+            });
+        }
+        messages
+    }
+}
+
+pub(super) fn start(shared: &Arc<Shared>) -> std::io::Result<JoinHandle<()>> {
+    let shared = Arc::clone(shared);
+    thread::Builder::new()
+        .name("core-pty-controls".into())
+        .spawn(move || {
+            while let Some((id, link)) = shared.next_control() {
+                shared.send_control(&link, id);
+            }
+        })
+}
+
+impl Shared {
+    pub(super) fn change_viewers(
+        &self,
+        id: TermId,
+        change: impl FnOnce(u32) -> Result<u32, RuntimeError>,
+    ) -> Result<(), RuntimeError> {
+        let mut state = self.lock();
+        let term = state
+            .saved
+            .terminals
+            .get(&id)
+            .ok_or(RuntimeError::UnknownTerminal(id))?;
+        if term.exited.is_none() {
+            let entry = state.controls.entry(id).or_default();
+            entry.viewers = change(entry.viewers)?;
+            entry.pending = true;
+            self.controls_changed.notify_one();
+        }
+        Ok(())
+    }
+
+    pub(super) fn resize_viewer(
+        &self,
+        id: TermId,
+        cols: u16,
+        rows: u16,
+    ) -> Result<(), RuntimeError> {
+        let mut state = self.lock();
+        let term = state
+            .saved
+            .terminals
+            .get_mut(&id)
+            .ok_or(RuntimeError::UnknownTerminal(id))?;
+        if term.exited.is_none() {
+            (term.cols, term.rows) = (cols, rows);
+            let entry = state.controls.entry(id).or_default();
+            entry.size = Some((cols, rows));
+            entry.pending = true;
+            self.saver.dirty();
+            self.controls_changed.notify_one();
+        }
+        Ok(())
+    }
+
+    pub(super) fn redraw_viewer(&self, id: TermId) {
+        if let Some(entry) = self.lock().controls.get_mut(&id) {
+            entry.redraw = true;
+            entry.pending = true;
+            self.controls_changed.notify_one();
+        }
+    }
+
+    fn next_control(&self) -> Option<(TermId, Arc<Link>)> {
+        let mut state = self.lock();
+        while !state.closing {
+            if let Some(target) = state
+                .controls
+                .iter()
+                .filter(|(_, entry)| entry.pending)
+                .find_map(|(&id, _)| state.link_for(id).ok().map(|link| (id, Arc::clone(link))))
+            {
+                return Some(target);
+            }
+            state = self
+                .controls_changed
+                .wait(state)
+                .unwrap_or_else(PoisonError::into_inner);
+        }
+        None
+    }
+
+    pub(super) fn restore_controls(&self, link: &Link) {
+        let ids = {
+            let mut state = self.lock();
+            let ids: Vec<_> = state
+                .controls
+                .keys()
+                .copied()
+                .filter(|&id| {
+                    state
+                        .link_for(id)
+                        .is_ok_and(|active| std::ptr::eq(active.as_ref(), link))
+                })
+                .collect();
+            for id in &ids {
+                state.controls.entry(*id).or_default().pending = true;
+            }
+            ids
+        };
+        for id in ids {
+            self.send_control(link, id);
+        }
+    }
+
+    fn send_control(&self, link: &Link, id: TermId) {
+        if let Err(error) = self.flush_controls(link, id, None)
+            && !matches!(
+                error,
+                RuntimeError::Disconnected | RuntimeError::UnknownTerminal(_)
+            )
+        {
+            diagnostic(format_args!(
+                "cannot update terminal {} controls: {error}",
+                id.0
+            ));
+        }
+    }
+
+    pub(super) fn flush_controls(
+        &self,
+        link: &Link,
+        id: TermId,
+        extra: Option<Msg>,
+    ) -> Result<(), RuntimeError> {
+        // Serialize at the holder, then sample the latest state. Release the state lock before I/O.
+        link.send_ordered(|| {
+            let mut state = self.lock();
+            if !std::ptr::eq(state.link_for(id)?.as_ref(), link) || state.closing {
+                return Err(RuntimeError::Disconnected);
+            }
+            let geometry = state
+                .saved
+                .terminals
+                .get(&id)
+                .map(|term| (term.cols, term.rows));
+            let mut messages = geometry
+                .zip(state.controls.get_mut(&id))
+                .map_or_else(Vec::new, |(size, control)| control.take(id, size));
+            messages.extend(extra);
+            Ok(messages)
+        })
+    }
+}

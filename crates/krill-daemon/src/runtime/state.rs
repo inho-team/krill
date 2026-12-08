@@ -1,21 +1,26 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
 use krill_core::platform::ExitInfo;
 use krill_core::status::ReportedState;
 use krill_core::status::book::Book;
 use krill_core::status::osc::parse_body;
+use krill_core::tail::TailSlice;
 use krill_protocol::holder::{HolderWelcome, Msg};
 use krill_protocol::paths::SessionPaths;
 
-use super::connection::{Link, Replay};
+use crate::platform::Wake;
+
+use super::connection::{Link, Replay, WAIT};
+use super::controls::Control;
 use super::persistence::{SaveQueue, Saved};
 use super::subscriptions::EventSender;
 use super::terminals::{Output, Record, RpcStatus};
 use super::{
-    EventSub, HolderInfo, RuntimeError, RuntimeEvent, TermId, TermInfo, TermState, diagnostic,
+    EventSub, HolderInfo, OutputSub, RuntimeError, RuntimeEvent, TermId, TermInfo, TermState,
+    diagnostic,
 };
 
 pub(super) const UNKNOWN_EXIT: ExitInfo = ExitInfo {
@@ -34,9 +39,10 @@ pub(super) struct State {
     pub(super) saved: Saved,
     pub(super) links: BTreeMap<PathBuf, Arc<Link>>,
     pub(super) output: BTreeMap<TermId, Output>,
+    pub(super) controls: BTreeMap<TermId, Control>,
     pub(super) book: Book,
     pub(super) pending: Option<PendingSpawn>,
-    closing: bool,
+    pub(super) closing: bool,
     reconnecting: BTreeSet<PathBuf>,
     events: Vec<EventSender>,
 }
@@ -65,6 +71,7 @@ impl State {
             saved,
             links: BTreeMap::new(),
             output: BTreeMap::new(),
+            controls: BTreeMap::new(),
             book,
             pending: None,
             closing: false,
@@ -90,8 +97,8 @@ impl State {
         self.events.retain(|tx| tx.send(event));
     }
 
-    pub(super) fn subscribe(&mut self) -> EventSub {
-        let (tx, sub) = EventSub::new();
+    pub(super) fn subscribe(&mut self, wake: Option<Weak<Wake>>) -> EventSub {
+        let (tx, sub) = EventSub::new(wake);
         self.events.retain(EventSender::is_connected);
         self.events.push(tx);
         sub
@@ -154,6 +161,29 @@ impl State {
             })
     }
 
+    pub(super) fn link_for(&self, id: TermId) -> Result<&Arc<Link>, RuntimeError> {
+        let term = self
+            .saved
+            .terminals
+            .get(&id)
+            .ok_or(RuntimeError::UnknownTerminal(id))?;
+        term.holder_socket
+            .as_ref()
+            .and_then(|path| self.links.get(path))
+            .filter(|_| term.exited.is_none())
+            .ok_or(RuntimeError::Disconnected)
+    }
+
+    fn awaiting_output(&self, id: TermId) -> bool {
+        !self.closing
+            && self
+                .saved
+                .terminals
+                .get(&id)
+                .is_some_and(|term| term.exited.is_none())
+            && (self.link_for(id).is_err() || !self.output.contains_key(&id))
+    }
+
     fn live_on<'a>(&'a self, path: &'a Path) -> impl Iterator<Item = (TermId, &'a Record)> {
         self.saved
             .terminals
@@ -190,6 +220,7 @@ impl State {
             return false;
         }
         record.exited = Some(exit.into());
+        let _control = self.controls.remove(&id);
         if let Some(output) = self.output.get_mut(&id) {
             output.finish();
         }
@@ -287,6 +318,7 @@ pub(super) struct Shared {
     pub(super) paths: SessionPaths,
     pub(super) build: String,
     pub(super) changed: Condvar,
+    pub(super) controls_changed: Condvar,
     pub(super) saver: SaveQueue,
     state: Mutex<State>,
 }
@@ -297,6 +329,7 @@ impl Shared {
             paths,
             build,
             changed: Condvar::new(),
+            controls_changed: Condvar::new(),
             saver: SaveQueue::default(),
             state: Mutex::new(State::new(saved)),
         }
@@ -304,6 +337,47 @@ impl Shared {
 
     pub(super) fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(super) fn output_subscription(
+        &self,
+        id: TermId,
+        wake: Option<Weak<Wake>>,
+    ) -> Result<OutputSub, RuntimeError> {
+        let mut state = self.lock();
+        let waiting = wake.is_some() && state.awaiting_output(id);
+        if waiting {
+            (state, _) = self
+                .changed
+                .wait_timeout_while(state, WAIT, |state| state.awaiting_output(id))
+                .unwrap_or_else(PoisonError::into_inner);
+        }
+        let term = state
+            .saved
+            .terminals
+            .get(&id)
+            .ok_or(RuntimeError::UnknownTerminal(id))?;
+        if state.closing || (wake.is_some() && state.awaiting_output(id)) {
+            return Err(RuntimeError::TerminalUnavailable);
+        }
+        let live = state.output_live(term);
+        let exited = term.exited.is_some();
+        if let Some(output) = state.output.get_mut(&id) {
+            return Ok(output.subscribe(live, wake));
+        }
+        if !waiting && !live && exited {
+            let (_sender, output) = OutputSub::new(
+                TailSlice {
+                    start: 0,
+                    bytes: Vec::new(),
+                    lost: false,
+                },
+                false,
+                wake,
+            );
+            return Ok(output);
+        }
+        Err(RuntimeError::TerminalUnavailable)
     }
 
     pub(super) fn reconcile_startup(&self, seen: &BTreeSet<PathBuf>) {
@@ -331,6 +405,7 @@ impl Shared {
             let _changed = state.exit(id, UNKNOWN_EXIT);
             self.reply(state, id, Err("holder no longer retains terminal".into()));
         }
+        self.changed.notify_all();
         self.saver.dirty();
     }
 
@@ -363,6 +438,11 @@ impl Shared {
                 release.push(id);
                 continue;
             }
+            let size = state
+                .controls
+                .get(&id)
+                .and_then(|control| control.size)
+                .unwrap_or((term.cols, term.rows));
             let record = state
                 .saved
                 .terminals
@@ -371,7 +451,7 @@ impl Shared {
             record.holder_socket = Some(link.path.clone());
             record.holder_pid = link.pid;
             record.holder_build.clone_from(&link.build);
-            (record.cols, record.rows) = (term.cols, term.rows);
+            (record.cols, record.rows) = size;
             state.started(id, term.pid);
             self.reply(&mut state, id, Ok(()));
             state.saved.next_id = state.saved.next_id.max(id.0.saturating_add(1));
@@ -401,6 +481,7 @@ impl Shared {
         let _reconnecting = state.reconnecting.remove(&link.path);
         let _previous = state.links.insert(link.path.clone(), Arc::clone(link));
         self.saver.dirty();
+        self.changed.notify_all();
         Ok(release)
     }
 
@@ -429,6 +510,7 @@ impl Shared {
         let mut state = self.lock();
         state.closing = true;
         self.changed.notify_all();
+        self.controls_changed.notify_all();
         state.links.values().cloned().collect()
     }
 
@@ -499,6 +581,7 @@ impl Shared {
                     && state.exit(TermId(term), ExitInfo { code, signal })
                 {
                     self.saver.dirty();
+                    self.changed.notify_all();
                 }
                 drop(state);
                 drop(link.send(&Msg::Release { term }));

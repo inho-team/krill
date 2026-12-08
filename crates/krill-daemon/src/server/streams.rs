@@ -1,6 +1,7 @@
 use krill_protocol::wire::{Frame, Kind, WINDOW};
 
 use crate::events::Events;
+use crate::runtime::TermId;
 use crate::viewers::Viewer;
 
 const FRAME_CHUNK: usize = 16 * 1024;
@@ -61,9 +62,10 @@ enum Source<'a> {
 }
 
 pub(super) struct Channel<'a> {
-    source: Source<'a>,
+    source: Option<Source<'a>>,
     credit: usize,
     closing: Option<&'static str>,
+    pub(super) ready: bool,
 }
 
 impl<'a> Channel<'a> {
@@ -77,54 +79,54 @@ impl<'a> Channel<'a> {
 
     fn new(source: Source<'a>) -> Self {
         Self {
-            source,
+            source: Some(source),
             credit: WINDOW,
             closing: None,
+            ready: false,
         }
     }
 
-    pub(super) fn receive(&mut self, frame: &Frame) -> bool {
-        match (&mut self.source, frame.kind) {
-            (_, Kind::Close) => return false,
-            (_, Kind::Credit) => match frame.payload.as_slice().try_into() {
-                Ok(bytes) => {
-                    self.credit = self
-                        .credit
-                        .saturating_add(u32::from_le_bytes(bytes) as usize);
-                }
-                Err(_) => self.closing = Some("invalid_credit"),
-            },
-            (Source::Viewer(viewer), Kind::Data) => {
-                if viewer.input(&frame.payload).is_err() {
-                    self.closing = Some("terminal_unavailable");
-                }
-            }
-            (Source::Viewer(viewer), Kind::Resize) => {
-                let &[c0, c1, r0, r1] = frame.payload.as_slice() else {
-                    self.closing = Some("invalid_resize");
-                    return true;
-                };
-                if viewer
-                    .resize(u16::from_le_bytes([c0, c1]), u16::from_le_bytes([r0, r1]))
-                    .is_err()
-                {
-                    self.closing = Some("terminal_unavailable");
-                }
-            }
-            (Source::Events(_), Kind::Data | Kind::Resize) => self.closing = Some("read_only"),
+    pub(super) fn viewer_id(&self) -> Option<TermId> {
+        match &self.source {
+            Some(Source::Viewer(viewer)) => Some(viewer.id()),
+            _ => None,
         }
-        true
+    }
+
+    pub(super) fn add_credit(&mut self, bytes: usize) {
+        self.credit = self.credit.saturating_add(bytes);
+    }
+
+    pub(super) fn close(&mut self, reason: &'static str) {
+        if self.closing.is_none() {
+            self.closing = Some(reason);
+            self.source = None;
+        }
+    }
+
+    pub(super) fn discard_lagged(&mut self) {
+        if matches!(&self.source, Some(Source::Viewer(viewer)) if viewer.lagged()) {
+            self.close("lagged");
+        }
+    }
+
+    pub(super) fn is_closing(&self) -> bool {
+        self.closing.is_some()
     }
 
     pub(super) fn next(&mut self, channel: u32) -> Option<Frame> {
+        if !self.ready {
+            return None;
+        }
         let next = if let Some(reason) = self.closing {
             Next::Close(reason)
         } else {
             match &mut self.source {
-                Source::Viewer(viewer) => viewer.next(self.credit),
-                Source::Events(events) => events
+                Some(Source::Viewer(viewer)) => viewer.next(self.credit),
+                Some(Source::Events(events)) => events
                     .next(self.credit)
                     .unwrap_or(Next::Close("stream_error")),
+                None => Next::Idle,
             }
         };
         match next {
@@ -136,20 +138,21 @@ impl<'a> Channel<'a> {
                     payload,
                 })
             }
-            Next::Close(reason) => Some(Frame {
-                channel,
-                kind: Kind::Close,
-                payload: format!(r#"{{"reason":"{reason}"}}"#).into_bytes(),
-            }),
+            Next::Close(reason) => {
+                self.close(reason);
+                Some(Frame {
+                    channel,
+                    kind: Kind::Close,
+                    payload: format!(r#"{{"reason":"{reason}"}}"#).into_bytes(),
+                })
+            }
             Next::Idle => None,
         }
     }
 
-    pub(super) fn sent(&self, frame: &Frame) {
-        if frame.kind == Kind::Data
-            && let Source::Viewer(viewer) = &self.source
-        {
-            viewer.sent(frame.payload.len());
+    pub(super) fn sent(&self, bytes: usize) {
+        if let Some(Source::Viewer(viewer)) = &self.source {
+            viewer.sent(bytes);
         }
     }
 }

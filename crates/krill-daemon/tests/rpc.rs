@@ -6,16 +6,17 @@ use std::collections::VecDeque;
 use std::fs;
 use std::io::{Read, Write};
 use std::os::unix::fs::PermissionsExt;
-use std::os::unix::net::UnixStream;
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::process::{self, Child, Command};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use krill_daemon::lock::CoreLock;
 use krill_protocol::hello::{Hello, PROTOCOL};
-use krill_protocol::holder::{self, CoreHello, Msg};
+use krill_protocol::holder::{self, CoreHello, HeldTerm, HolderWelcome, Msg};
 use krill_protocol::paths::SessionPaths;
 use krill_protocol::rpc::{Request, Response, RpcError};
 use krill_protocol::wire::{Frame, FrameReader, Kind, WINDOW, encode};
@@ -84,16 +85,15 @@ impl Daemon {
 
     fn run(&self, client: &mut Client, script: &str) -> Value {
         client
-            .call(
-                "run",
-                json!({
-                    "argv": ["/bin/sh", "-c", script], "cwd": self.home,
-                    "env": [], "label": "fixture", "cols": 80, "rows": 24,
-                }),
-            )
+            .call("run", self.run_params(script))
             .get("id")
             .unwrap()
             .clone()
+    }
+
+    fn run_params(&self, script: &str) -> Value {
+        json!({ "argv": ["/bin/sh", "-c", script], "cwd": self.home,
+            "env": [], "label": "fixture", "cols": 80, "rows": 24 })
     }
 
     fn sigterm(&self) {
@@ -208,6 +208,15 @@ impl Client {
     }
 
     fn response(&mut self, method: &str, params: Value) -> Response {
+        let id = self.queue_request(method, params);
+        let frame = self.channel(0);
+        assert_eq!(frame.kind, Kind::Data);
+        let response: Response = serde_json::from_slice(&frame.payload).unwrap();
+        assert_eq!(response.id, id);
+        response
+    }
+
+    fn queue_request(&mut self, method: &str, params: Value) -> u64 {
         self.id += 1;
         let request = Request {
             id: self.id,
@@ -215,16 +224,7 @@ impl Client {
             params,
         };
         self.send(0, Kind::Data, serde_json::to_vec(&request).unwrap());
-        loop {
-            let frame = self.read().unwrap();
-            if frame.channel == 0 {
-                assert_eq!(frame.kind, Kind::Data);
-                let response: Response = serde_json::from_slice(&frame.payload).unwrap();
-                assert_eq!(response.id, self.id);
-                return response;
-            }
-            self.queued.push_back(frame);
-        }
+        self.id
     }
 
     fn call(&mut self, method: &str, params: Value) -> Value {
@@ -310,6 +310,329 @@ impl Client {
         self.credit(channel, frame.payload.len());
         serde_json::from_slice(&frame.payload).unwrap()
     }
+}
+
+#[test]
+fn malformed_rpc_recovers_and_hello_is_idempotent() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.connect();
+    client.send(0, Kind::Close, Vec::new());
+    for (payload, id) in [(b"{".as_slice(), 0), (br#"{"id":41,"method":false}"#, 41)] {
+        client.send(0, Kind::Data, payload.to_vec());
+        let frame = client.channel(0);
+        let response: Response = serde_json::from_slice(&frame.payload).unwrap();
+        assert_eq!(response.id, id);
+        assert_eq!(
+            response.result,
+            Err(RpcError {
+                code: -32700,
+                message: "parse_error".into()
+            })
+        );
+    }
+    let greeting = client.hello(PROTOCOL).unwrap();
+    assert_eq!(client.hello(PROTOCOL).unwrap(), greeting);
+    assert_eq!(client.call("ls", json!({})), json!({"terms": []}));
+}
+
+#[test]
+fn channel_limit_recovers_after_detach() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let mut ids = Vec::new();
+    for _ in 0..64 {
+        ids.push(channel_id(&client.call("events.subscribe", json!({}))));
+    }
+    let error = client.request("events.subscribe", json!({})).unwrap_err();
+    assert_eq!((error.code, error.message.as_str()), (-32005, "too_many"));
+    client.send(ids.remove(0), Kind::Close, Vec::new());
+    assert!(!ids.contains(&channel_id(&client.call("events.subscribe", json!({})))));
+}
+
+fn flood(daemon: &Daemon, client: &mut Client) -> u32 {
+    let id = daemon.run(client, "stty -echo; echo ready; read -r line; dd if=/dev/zero bs=8192 count=800 2>/dev/null; : > flood-done; read -r line");
+    let channel = client.attach(&id);
+    let _ready = client.output(channel, b"ready");
+    client.send(channel, Kind::Data, b"go\n".to_vec());
+    channel
+}
+
+#[test]
+fn paused_reader_only_lags_its_channel() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let events = channel_id(&client.call("events.subscribe", json!({})));
+    assert_eq!(client.event(events)["type"], "snapshot");
+    let channel = flood(&daemon, &mut client);
+    wait_for(|| daemon.home.join("flood-done").exists());
+    thread::sleep(Duration::from_millis(2300));
+    assert_eq!(
+        client.call("daemon.info", json!({}))["build_id"],
+        "rpc-test"
+    );
+    loop {
+        let frame = client.channel(channel);
+        if frame.kind == Kind::Close {
+            assert_eq!(
+                serde_json::from_slice::<Value>(&frame.payload).unwrap(),
+                json!({"reason": "lagged"})
+            );
+            break;
+        }
+    }
+    assert_eq!(client.event(events)["type"], "created");
+}
+
+#[test]
+fn client_writing_while_not_reading_does_not_deadlock() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let _channel = flood(&daemon, &mut client);
+    wait_for(|| daemon.home.join("flood-done").exists());
+    client
+        .stream
+        .set_write_timeout(Some(Duration::from_secs(1)))
+        .unwrap();
+    let padding = "x".repeat(4096);
+    for _ in 0..128 {
+        let _id = client.queue_request("daemon.info", json!({"unused": padding}));
+    }
+    for _ in 0..128 {
+        let reply: Response = serde_json::from_slice(&client.channel(0).payload).unwrap();
+        assert_eq!(reply.result.unwrap()["build_id"], "rpc-test");
+    }
+}
+
+fn wait_for(mut condition: impl FnMut() -> bool) {
+    let deadline = Instant::now() + TIMEOUT;
+    while !condition() {
+        assert!(Instant::now() < deadline, "condition did not become true");
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+struct MockLink(UnixStream, holder::Reader);
+
+impl MockLink {
+    fn accept(listener: &UnixListener) -> Self {
+        let (stream, _) = listener.accept().unwrap();
+        stream.set_read_timeout(Some(TIMEOUT)).unwrap();
+        let mut link = Self(stream, holder::Reader::new());
+        assert!(matches!(link.receive(), Msg::Hello(_)));
+        link
+    }
+
+    fn receive(&mut self) -> Msg {
+        let mut bytes = [0; 4096];
+        loop {
+            if let Some(msg) = self.1.next().unwrap() {
+                return msg;
+            }
+            let count = self.0.read(&mut bytes).unwrap();
+            assert_ne!(count, 0);
+            self.1.push(bytes.get(..count).unwrap());
+        }
+    }
+
+    fn send(&mut self, msg: &Msg) {
+        self.0.write_all(&holder::encode(msg).unwrap()).unwrap();
+    }
+
+    fn welcome(&mut self, terms: Vec<HeldTerm>) {
+        self.send(&Msg::Welcome(HolderWelcome {
+            version: holder::VERSION,
+            build_id: "rpc-test".into(),
+            pid: process::id(),
+            draining: false,
+            terms,
+        }));
+    }
+
+    fn next_spawn(&mut self) -> u32 {
+        loop {
+            if let Msg::Spawn(req) = self.receive() {
+                return req.term;
+            }
+        }
+    }
+
+    fn started(&mut self, term: u32) {
+        self.send(&Msg::Spawned {
+            term,
+            pid: 4320 + term,
+        });
+    }
+
+    fn inventory(term: u32) -> HeldTerm {
+        HeldTerm {
+            term,
+            pid: 4320 + term,
+            cols: 80,
+            rows: 1,
+            offset: 0,
+            exited: false,
+        }
+    }
+
+    fn wait_for_controls(&mut self, term: u32) {
+        let mut count = false;
+        let mut resized = false;
+        while !count || !resized {
+            let message = self.receive();
+            assert!(
+                !matches!(message, Msg::Input { .. }),
+                "unavailable input was replayed"
+            );
+            match message {
+                Msg::Viewers { term: id, count: 1 } if id == term => count = true,
+                Msg::Resize {
+                    term: id,
+                    cols: 79,
+                    rows: 1,
+                } if id == term => resized = true,
+                _ => {}
+            }
+        }
+    }
+}
+
+#[test]
+fn attach_during_holder_reconnect_waits_for_adoption() {
+    let mut daemon = Daemon::stopped();
+    fs::create_dir_all(&daemon.paths.holders_dir).unwrap();
+    let path = daemon.paths.holders_dir.join("mock.sock");
+    let listener = UnixListener::bind(&path).unwrap();
+    let (cut, disconnect) = mpsc::channel();
+    let (resume, replay) = mpsc::channel();
+    let (controls, restored) = mpsc::channel();
+    let worker = thread::spawn(move || {
+        let mut first = MockLink::accept(&listener);
+        first.welcome(Vec::new());
+        let term = first.next_spawn();
+        first.started(term);
+        first.send(&Msg::Output {
+            term,
+            offset: 0,
+            bytes: b"before".to_vec(),
+        });
+        let other = first.next_spawn();
+        first.started(other);
+        disconnect.recv_timeout(TIMEOUT).unwrap();
+        drop(first);
+        let mut second = MockLink::accept(&listener);
+        second.welcome(vec![MockLink::inventory(term), MockLink::inventory(other)]);
+        replay.recv_timeout(TIMEOUT).unwrap();
+        second.send(&Msg::Tail {
+            term,
+            offset: 0,
+            bytes: b"beforeafter".to_vec(),
+        });
+        second.send(&Msg::Tail {
+            term: other,
+            offset: 9000,
+            bytes: b"retained".to_vec(),
+        });
+        second.wait_for_controls(term);
+        controls.send(()).unwrap();
+        while second.receive() != Msg::Goodbye {}
+        fs::remove_file(path).unwrap();
+    });
+    daemon.start("rpc-test");
+    let mut client = daemon.client();
+    let id = daemon.run(&mut client, "exit 99");
+    let other = daemon.run(&mut client, "exit 99");
+    let first = channel_id(&client.call("attach", json!({"id": id, "cols": 80, "rows": 1})));
+    let _before = client.output(first, b"before");
+    cut.send(()).unwrap();
+    wait_for(|| client.call("ls", json!({}))["terms"][0]["state"] == "unreachable");
+    client.send(first, Kind::Data, b"drop".to_vec());
+    client.send(
+        first,
+        Kind::Resize,
+        [79_u16.to_le_bytes(), 1_u16.to_le_bytes()].concat(),
+    );
+    let _barrier = client.call("daemon.info", json!({}));
+    let mut attaching = daemon.client();
+    let (done, attached) = mpsc::channel();
+    let attach = thread::spawn(move || {
+        let response = attaching.call("attach", json!({"id": other, "cols": 80, "rows": 1}));
+        done.send(response).unwrap();
+    });
+    let early = attached.recv_timeout(Duration::from_millis(350));
+    resume.send(()).unwrap();
+    assert_eq!(early, Err(mpsc::RecvTimeoutError::Timeout));
+    let attach_result = attached.recv_timeout(TIMEOUT).unwrap();
+    assert_ne!(channel_id(&attach_result), 0);
+    assert_eq!(attach_result["tail_start"], 9000);
+    assert_eq!(attach_result["lost"], true);
+    restored.recv_timeout(TIMEOUT).unwrap();
+    let _after = client.output(first, b"after");
+    attach.join().unwrap();
+    let _stopped = client.call("daemon.stop", json!({}));
+    daemon.wait();
+    worker.join().unwrap();
+}
+
+#[test]
+fn pending_run_does_not_block_terminal_output_or_credit() {
+    let mut daemon = Daemon::stopped();
+    fs::create_dir_all(&daemon.paths.holders_dir).unwrap();
+    let path = daemon.paths.holders_dir.join("mock.sock");
+    let listener = UnixListener::bind(&path).unwrap();
+    let (resume, wait) = mpsc::channel();
+    let mock = thread::spawn(move || {
+        let mut link = MockLink::accept(&listener);
+        link.welcome(Vec::new());
+        let first = link.next_spawn();
+        link.started(first);
+        let second = link.next_spawn();
+        let mut bytes = vec![b'x'; WINDOW + 16];
+        bytes.extend_from_slice(b"live");
+        link.send(&Msg::Output {
+            term: first,
+            offset: 0,
+            bytes,
+        });
+        wait.recv_timeout(TIMEOUT).unwrap();
+        link.started(second);
+        while link.receive() != Msg::Goodbye {}
+        fs::remove_file(path).unwrap();
+    });
+    daemon.start("rpc-test");
+    let mut client = daemon.client();
+    let first = daemon.run(&mut client, "exit 99");
+    let channel = client.attach(&first);
+    let id = client.queue_request("run", daemon.run_params("exit 99"));
+    let output = client.output(channel, b"live");
+    assert_eq!(output.len(), WINDOW + 20);
+    resume.send(()).unwrap();
+    let response: Response = serde_json::from_slice(&client.channel(0).payload).unwrap();
+    assert_eq!(response.id, id);
+    assert!(response.result.is_ok());
+    let _stopped = client.call("daemon.stop", json!({}));
+    daemon.wait();
+    mock.join().unwrap();
+}
+
+#[test]
+fn second_signal_forces_exit_during_shutdown() {
+    let mut daemon = Daemon::stopped();
+    fs::create_dir_all(&daemon.paths.holders_dir).unwrap();
+    let path = daemon.paths.holders_dir.join("mock.sock");
+    let listener = UnixListener::bind(&path).unwrap();
+    daemon.start("rpc-test");
+    let _holder = MockLink::accept(&listener);
+    daemon.sigterm();
+    thread::sleep(Duration::from_millis(100));
+    daemon.signal("-INT");
+    let started = Instant::now();
+    wait_for(|| daemon.child.as_mut().unwrap().try_wait().unwrap().is_some());
+    assert!(started.elapsed() < Duration::from_secs(2));
+    assert_eq!(
+        daemon.child.take().unwrap().wait().unwrap().code(),
+        Some(130)
+    );
+    fs::remove_file(path).unwrap();
 }
 
 fn channel_id(result: &Value) -> u32 {
@@ -655,7 +978,7 @@ fn sigterm_interrupts_lock_wait_without_unlinking_socket() {
     let mut daemon = Daemon::stopped();
     fs::create_dir_all(&daemon.paths.root).unwrap();
     let lock = CoreLock::acquire(&daemon.paths.core_lock, Some(Duration::ZERO)).unwrap();
-    drop(std::os::unix::net::UnixListener::bind(&daemon.paths.core_sock).unwrap());
+    drop(UnixListener::bind(&daemon.paths.core_sock).unwrap());
     daemon.start("waiting");
     let deadline = Instant::now() + TIMEOUT;
     while !daemon.paths.holders_dir.exists() {

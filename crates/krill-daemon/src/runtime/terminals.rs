@@ -1,12 +1,15 @@
 // Ported from herdr-core v0.1.23 (d214843) crates/herdr-core/src/terminals.rs, Apache-2.0.
 
 use std::path::{Path, PathBuf};
+use std::sync::Weak;
 
 use krill_core::platform::ExitInfo;
 use krill_core::status::AgentState;
 use krill_core::tail::{TAIL_BYTES, Tail};
 use krill_protocol::holder::{HeldTerm, SpawnReq};
 use serde::{Deserialize, Serialize};
+
+use crate::platform::Wake;
 
 use super::subscriptions::{OutputSender, OutputSub};
 
@@ -221,11 +224,11 @@ impl Output {
         }
     }
 
-    pub(super) fn subscribe(&mut self, live: bool, track_replay: bool) -> OutputSub {
+    pub(super) fn subscribe(&mut self, live: bool, wake: Option<Weak<Wake>>) -> OutputSub {
         let mut tail = self.tail.since(0);
         tail.lost |= self.base != 0;
         tail.start += self.base;
-        let (sender, subscription) = OutputSub::new(tail, track_replay);
+        let (sender, subscription) = OutputSub::new(tail, wake.is_some(), wake);
         if live {
             self.subscribers.retain(OutputSender::is_connected);
             self.subscribers.push(sender);
@@ -287,14 +290,14 @@ mod tests {
         let mut output = Output::new(u64::MAX);
         output.tail.append(b"old");
         output.append(TermId(1), 12, b"next", false);
-        let replay = output.subscribe(false, false).tail;
+        let replay = output.subscribe(false, None).tail;
         assert_eq!(
             (replay.start, replay.bytes.as_slice()),
             (12, b"next".as_slice())
         );
 
         output.append(TermId(1), u64::MAX, b"unrepresentable", false);
-        let replay = output.subscribe(false, false).tail;
+        let replay = output.subscribe(false, None).tail;
         assert_eq!((replay.start, replay.bytes.len()), (u64::MAX, 0));
     }
 }
