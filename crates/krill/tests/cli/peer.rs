@@ -1,12 +1,13 @@
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::process::Stdio;
+use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use krill_protocol::api::{
-    self, AttachParams, AttachResult, DaemonInfoResult, HolderInfo, StatusReportParams,
+    self, AttachParams, AttachResult, DaemonInfoResult, DaemonMemoryResult, HolderInfo,
+    HolderMemory, MemSample, ProcessMemory, StatusReportParams, UnversionedDaemonInfoResult,
 };
 use krill_protocol::hello::{Hello, PROTOCOL};
 use krill_protocol::rpc::{Request, Response, RpcError};
@@ -195,20 +196,207 @@ fn attach_times_out_when_daemon_does_not_reply() {
 }
 
 #[test]
-fn incompatible_daemon_is_reported() {
+fn doctor_reports_protocol_mismatch() {
     let f = Fixture::new();
     let listener = listen(&f);
-    let _lock = krill_daemon::lock::CoreLock::acquire(&f.paths.core_lock, Some(TIMEOUT)).unwrap();
-    for args in [&["doctor"][..], &["daemon", "stop"], &["daemon", "restart"]] {
-        let mut cli = ChildGuard(f.cli().args(args).stderr(Stdio::piped()).spawn().unwrap());
-        let _peer = Peer::accept_protocol(&listener, PROTOCOL + 1);
-        assert_eq!(cli.wait().code(), Some(1));
+    let info = legacy_info(std::process::id());
+    for (args, code) in [
+        (&["doctor"][..], 1),
+        (&["doctor", "--json"], 1),
+        (&["doctor", "--memory"], 1),
+        (&["daemon", "info"], 0),
+    ] {
+        let mut cli = piped_cli(&f, args);
+        reject_hello(&listener);
+        let mut peer = Peer::accept_socket(&listener);
+        let id = peer.request(api::DAEMON_INFO).id;
+        peer.success(id, &info);
+        assert_eq!(cli.wait().code(), Some(code));
+        let output = read_pipe(cli.0.stdout.take().unwrap());
+        if args.contains(&"--json") {
+            assert_eq!(json::<UnversionedDaemonInfoResult>(&output), info);
+        } else {
+            assert!(output.contains(&format!("protocol {}", info.protocol)));
+            assert!(output.contains("빌드 old"));
+            assert!(output.contains(&format!("PID {}", info.daemon.pid)));
+        }
         let error = read_pipe(cli.0.stderr.take().unwrap());
         assert!(error.contains("데몬 버전이 CLI와 다릅니다"), "{error}");
-        assert!(error.contains(&format!("데몬 프로토콜 {}", PROTOCOL + 1)));
+        assert!(error.contains(&format!("데몬 protocol {}", info.protocol)));
         assert!(error.contains(&format!("CLI {PROTOCOL}")));
-        assert!(error.contains("데몬 프로세스 종료"));
+        assert!(error.contains("`krill daemon restart`"));
     }
+}
+
+#[test]
+fn mismatched_daemon_restart_uses_unversioned_stop() {
+    let f = Fixture::new();
+    let listener = listen(&f);
+    let mut old = ChildGuard(Command::new("/bin/sleep").arg("30").spawn().unwrap());
+    let old_pid = old.0.id();
+    let mut cli = piped_cli(&f, &["daemon", "restart"]);
+    reject_hello(&listener);
+    let mut peer = Peer::accept_socket(&listener);
+    let id = peer.request(api::DAEMON_INFO).id;
+    peer.success(id, &legacy_info(old_pid));
+    let id = peer.request(api::DAEMON_STOP).id;
+    drop(listener);
+    fs::remove_file(&f.paths.core_sock).unwrap();
+    peer.success(id, &api::Empty {});
+    old.0.kill().unwrap();
+    let _status = old.wait();
+
+    assert!(
+        cli.wait().success(),
+        "{}",
+        read_pipe(cli.0.stderr.take().unwrap())
+    );
+    let replacement = f.info();
+    assert_ne!(replacement.pid, old_pid);
+    assert!(read_pipe(cli.0.stdout.take().unwrap()).contains(&format!("PID {}", replacement.pid)));
+}
+
+#[test]
+fn mismatched_daemon_stop_uses_unversioned_stop() {
+    let f = Fixture::new();
+    let listener = listen(&f);
+    let mut cli = piped_cli(&f, &["daemon", "stop"]);
+    reject_hello(&listener);
+    let mut peer = Peer::accept_socket(&listener);
+    let id = peer.request(api::DAEMON_STOP).id;
+    peer.success(id, &api::Empty {});
+    assert!(cli.wait().success());
+}
+
+#[test]
+fn doctor_memory_lists_core_and_holders() {
+    let f = Fixture::new();
+    let listener = listen(&f);
+    let process = |pid, rss_kib, footprint_kib| ProcessMemory {
+        pid,
+        sample: MemSample {
+            rss_kib,
+            footprint_kib,
+            pss_kib: None,
+        },
+    };
+    let memory = DaemonMemoryResult {
+        core: process(101, 20_000, Some(12_000)),
+        holders: vec![
+            HolderMemory {
+                process: process(102, 30_000, Some(14_000)),
+                build: "current".into(),
+            },
+            HolderMemory {
+                process: process(103, 32_000, Some(16_000)),
+                build: "old".into(),
+            },
+        ],
+        total_footprint_kib: Some(42_000),
+        total_pss_kib: None,
+    };
+    for args in [
+        &["doctor", "--memory"][..],
+        &["doctor", "--memory", "--json"],
+    ] {
+        let mut cli = piped_cli(&f, args);
+        let mut peer = Peer::accept(&listener);
+        let id = peer.request(api::DAEMON_MEMORY).id;
+        peer.success(id, &memory);
+        assert!(cli.wait().success());
+        let output = read_pipe(cli.0.stdout.take().unwrap());
+        if args.contains(&"--json") {
+            assert_eq!(json::<DaemonMemoryResult>(&output), memory);
+        } else {
+            assert!(output.contains("Footprint (KiB)"));
+            for row in [
+                "core 101 20000 12000",
+                "holder 102 30000 14000",
+                "holder 103 32000 16000",
+                "합계 - 82000 42000",
+            ] {
+                assert!(
+                    output
+                        .lines()
+                        .any(|line| line.split_whitespace().eq(row.split_whitespace())),
+                    "{output}"
+                );
+            }
+            assert!(output.contains("43.00 MB / 150 MB"));
+        }
+    }
+}
+
+#[test]
+fn doctor_memory_does_not_start_daemon() {
+    let f = Fixture::new();
+    let result = f.cli().args(["doctor", "--memory"]).output().unwrap();
+    assert_eq!(result.status.code(), Some(1));
+    assert!(!f.paths.core_sock.exists());
+}
+
+#[test]
+fn doctor_memory_compares_pss_to_decimal_budget() {
+    let f = Fixture::new();
+    let listener = listen(&f);
+    let mut cli = piped_cli(&f, &["doctor", "--memory"]);
+    let mut peer = Peer::accept(&listener);
+    let id = peer.request(api::DAEMON_MEMORY).id;
+    peer.success(
+        id,
+        &DaemonMemoryResult {
+            core: ProcessMemory {
+                pid: 101,
+                sample: MemSample {
+                    rss_kib: 160_000,
+                    footprint_kib: None,
+                    pss_kib: Some(147_000),
+                },
+            },
+            holders: Vec::new(),
+            total_footprint_kib: None,
+            total_pss_kib: Some(147_000),
+        },
+    );
+    assert!(cli.wait().success());
+    let output = read_pipe(cli.0.stdout.take().unwrap());
+    assert!(output.contains("PSS (KiB)"));
+    assert!(output.contains("150.52 MB / 150 MB · 기준 초과"));
+}
+
+fn piped_cli(f: &Fixture, args: &[&str]) -> ChildGuard {
+    ChildGuard(
+        f.cli()
+            .args(args)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    )
+}
+
+fn legacy_info(pid: u32) -> UnversionedDaemonInfoResult {
+    UnversionedDaemonInfoResult {
+        protocol: PROTOCOL + 1,
+        daemon: DaemonInfoResult {
+            build_id: "old".into(),
+            pid,
+            generation: 20,
+            holders: Vec::new(),
+        },
+    }
+}
+
+fn reject_hello(listener: &UnixListener) {
+    let mut peer = Peer::accept_socket(listener);
+    let id = peer.request(api::HELLO).id;
+    peer.reply(&Response {
+        id,
+        result: Err(RpcError {
+            code: -32000,
+            message: "protocol_mismatch".into(),
+        }),
+    });
 }
 
 #[test]
@@ -350,10 +538,20 @@ struct Peer {
 
 impl Peer {
     fn accept(listener: &UnixListener) -> Self {
-        Self::accept_protocol(listener, PROTOCOL)
+        let mut peer = Self::accept_socket(listener);
+        let hello = peer.request(api::HELLO);
+        peer.success(
+            hello.id,
+            &Hello {
+                protocol: PROTOCOL,
+                build_id: "peer".into(),
+                methods: Vec::new(),
+            },
+        );
+        peer
     }
 
-    fn accept_protocol(listener: &UnixListener, protocol: u32) -> Self {
+    fn accept_socket(listener: &UnixListener) -> Self {
         let mut stream = None;
         until(|| {
             stream = listener.accept().ok().map(|(stream, _)| stream);
@@ -363,20 +561,10 @@ impl Peer {
         socket.set_nonblocking(false).unwrap();
         socket.set_read_timeout(Some(TIMEOUT)).unwrap();
         socket.set_write_timeout(Some(TIMEOUT)).unwrap();
-        let mut peer = Self {
+        Self {
             socket,
             frames: FrameReader::new(),
-        };
-        let hello = peer.request(api::HELLO);
-        peer.success(
-            hello.id,
-            &Hello {
-                protocol,
-                build_id: "peer".into(),
-                methods: Vec::new(),
-            },
-        );
-        peer
+        }
     }
 
     fn request(&mut self, method: &str) -> Request {

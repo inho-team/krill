@@ -98,7 +98,9 @@ enum Command {
     },
     #[command(about = "데몬과 holder의 상태를 점검합니다.")]
     Doctor {
-        #[arg(long, help = "데몬 상태를 JSON으로 출력합니다.")]
+        #[arg(long, help = "core와 holder의 메모리 사용량을 표시합니다.")]
+        memory: bool,
+        #[arg(long, help = "점검 결과를 JSON으로 출력합니다.")]
         json: bool,
     },
 }
@@ -113,7 +115,7 @@ pub(crate) fn execute(cli: Cli) -> Result<(), Error> {
         Command::AgentExec { agent, argv } => agents::agent_exec(agent, argv),
         Command::Agents { action } => agents::execute(&options()?.paths, action),
         Command::Daemon { action } => daemon::execute(options()?, action),
-        Command::Doctor { json } => daemon::doctor(options()?, json),
+        Command::Doctor { memory, json } => daemon::doctor(options()?, memory, json),
         Command::Run(args) => run::execute(&options()?, args),
         Command::Ls { json } => {
             let result: LsResult = call(&connect()?, api::LS, &Empty {})?;
