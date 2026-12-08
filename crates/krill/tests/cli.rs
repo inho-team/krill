@@ -13,6 +13,8 @@ mod fixture;
 mod peer;
 #[path = "cli/raw.rs"]
 mod raw;
+#[path = "cli/skills.rs"]
+mod skills;
 
 use std::fs;
 use std::io::Write;

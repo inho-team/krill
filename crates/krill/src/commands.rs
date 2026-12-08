@@ -24,6 +24,7 @@ mod computer;
 mod daemon;
 mod hook;
 mod run;
+mod skills;
 mod terminal;
 
 const RPC_TIMEOUT: Duration = Duration::from_secs(10);
@@ -52,6 +53,11 @@ enum Command {
     },
     #[command(about = "터미널의 브라우저를 제어합니다.")]
     Browser(browser::Browser),
+    #[command(about = "번들 에이전트 스킬을 조회하고 설치합니다.")]
+    Skills {
+        #[command(subcommand)]
+        action: skills::Action,
+    },
     #[command(about = "터미널을 조회하고 제어합니다.")]
     Terminal {
         #[command(subcommand)]
@@ -114,6 +120,7 @@ pub(crate) fn execute(cli: Cli) -> Result<(), Error> {
         Command::Agent { action } => agent::execute(action, json),
         Command::Computer { action } => computer::execute(action, json),
         Command::Browser(args) => browser::execute(args, json),
+        Command::Skills { action } => skills::execute(action, json),
         Command::Hook(args) => {
             hook::execute(args);
             output::ok(&Empty {}, json)

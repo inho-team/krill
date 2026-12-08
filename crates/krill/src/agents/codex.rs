@@ -9,7 +9,7 @@ use super::command_hook;
 use crate::commands::Error;
 use crate::platform;
 
-const HOME_NAME: &str = "codex-home";
+pub(crate) const HOME_NAME: &str = "codex-home";
 const LOGIN_REQUIRED: &str = "Codex에 먼저 로그인하세요: `codex login`";
 
 #[derive(Deserialize)]
@@ -72,11 +72,15 @@ fn is_private_home(agents: &Path, home: &Path) -> bool {
     else {
         return false;
     };
-    let is_slot = name == HOME_NAME
+    is_home_name(name)
+        && (parent == agents || agents.canonicalize().is_ok_and(|root| root == parent))
+}
+
+pub(crate) fn is_home_name(name: &str) -> bool {
+    name == HOME_NAME
         || name
             .strip_prefix("codex-home-")
-            .is_some_and(|slot| slot.parse::<u64>().is_ok());
-    is_slot && (parent == agents || agents.canonicalize().is_ok_and(|root| root == parent))
+            .is_some_and(|slot| slot.parse::<u64>().is_ok())
 }
 
 fn link_login(agents: &Path, auth: &Path) -> Result<PathBuf, Error> {

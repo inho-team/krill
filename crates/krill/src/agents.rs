@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use crate::commands::Error;
 
 mod claude;
-mod codex;
+pub(crate) mod codex;
 #[cfg_attr(
     not(test),
     expect(dead_code, reason = "Task 7 wires the trust helpers into agent launch")
@@ -81,7 +81,7 @@ impl Agent {
     }
 }
 
-fn directory(paths: &SessionPaths) -> Result<PathBuf, Error> {
+pub(crate) fn directory(paths: &SessionPaths) -> Result<PathBuf, Error> {
     let home = paths
         .root
         .parent()
