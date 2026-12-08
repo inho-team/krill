@@ -9,6 +9,8 @@
 mod agents;
 #[path = "cli/fixture.rs"]
 mod fixture;
+#[path = "cli/orchestration.rs"]
+mod orchestration;
 #[path = "cli/peer.rs"]
 mod peer;
 #[path = "cli/raw.rs"]

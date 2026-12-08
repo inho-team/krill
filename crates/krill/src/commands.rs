@@ -23,6 +23,7 @@ mod browser;
 mod computer;
 mod daemon;
 mod hook;
+mod orchestration;
 mod repo;
 mod run;
 mod skills;
@@ -63,6 +64,8 @@ enum Command {
         #[command(subcommand)]
         action: computer::Action,
     },
+    #[command(about = "태스크, 워커와 메시지를 관리합니다.")]
+    Orchestration(orchestration::Orchestration),
     #[command(about = "터미널의 브라우저를 제어합니다.")]
     Browser(browser::Browser),
     #[command(about = "번들 에이전트 스킬을 조회하고 설치합니다.")]
@@ -134,6 +137,7 @@ pub(crate) fn execute(cli: Cli) -> Result<(), Error> {
         Command::Worktree { action } => worktree::execute(action, json),
         Command::Computer { action } => computer::execute(action, json),
         Command::Browser(args) => browser::execute(args, json),
+        Command::Orchestration(args) => orchestration::execute(args, json),
         Command::Skills { action } => skills::execute(action, json),
         Command::Hook(args) => {
             hook::execute(args);
@@ -315,6 +319,12 @@ fn rpc_failure(rpc: &krill_protocol::rpc::RpcError) -> Error {
             ),
         ),
     };
+    let message = rpc
+        .data
+        .as_ref()
+        .and_then(|data| data.get("detail"))
+        .and_then(serde_json::Value::as_str)
+        .map_or(message, str::to_owned);
     Error {
         code,
         kind: kind.into(),

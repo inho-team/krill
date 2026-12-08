@@ -117,7 +117,7 @@ pub(super) fn spawn(
     })
 }
 
-fn trust_worktree(agent: Agent, params: &RunParams) -> Result<(), Error> {
+pub(super) fn trust_worktree(agent: Agent, params: &RunParams) -> Result<(), Error> {
     match agent {
         Agent::Claude => {
             let _ = trust::claude(&params.cwd)?;

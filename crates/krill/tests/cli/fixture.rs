@@ -108,7 +108,7 @@ impl Fixture {
         client.call(api::DAEMON_INFO, &Empty {}).unwrap()
     }
 
-    fn client(&self) -> Result<Client, krill_client::ClientError> {
+    pub(super) fn client(&self) -> Result<Client, krill_client::ClientError> {
         let mut options = ConnectOptions::new(self.paths.clone(), self.daemon.clone());
         options.autostart = false;
         options.connect_timeout = Duration::from_millis(250);

@@ -359,3 +359,48 @@ fn check_agent(project: &Project, worktree: &Worktree, agent: AgentKind, prompt:
     assert!(data.contains("--model\ntest-model\n--\n"));
     assert_eq!(lines.last(), Some(prompt));
 }
+
+#[test]
+fn orchestration_new_worktree_inherits_managed_parent() {
+    let project = Project::new();
+    let _repo = project.register();
+    let parent = project.create("coordinator", &["--setup", "skip"]).worktree;
+    let coordinator: RunResult = json_result(&text(
+        project
+            .command(&parent.path)
+            .args(["terminal", "create", "--json", "--", "/bin/cat"])
+            .output()
+            .unwrap(),
+    ));
+    let dir = project.fixture.home.join("worker-bin");
+    fs::create_dir(&dir).unwrap();
+    let claude = dir.join("claude");
+    fs::write(
+        &claude,
+        "#!/bin/sh\nprintf '%s\\n' \"$KRILL_WORKTREE\"\nexec /bin/cat\n",
+    )
+    .unwrap();
+    fs::set_permissions(claude, fs::Permissions::from_mode(0o700)).unwrap();
+    let mut command = project.command(&parent.path);
+    let _command = command.env("PATH", format!("{}:/usr/bin:/bin", dir.display()));
+    let started: Value = Project::result(
+        command,
+        &[
+            "orchestration",
+            "worker-start",
+            "--terminal",
+            &coordinator.id.to_string(),
+            "--agent",
+            "claude",
+            "--worktree",
+            "new",
+            "--keep-open",
+            "--spec",
+            "test worktree",
+        ],
+    );
+    let worker_worktree = started["worktree"].as_i64().unwrap();
+    let child: Worktree = project.call(&["worktree", "show", &format!("id:{worker_worktree}")]);
+    assert_eq!(child.parent_id, Some(parent.id));
+    assert_eq!(started["cwd"], child.path.to_str().unwrap());
+}
