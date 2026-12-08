@@ -22,6 +22,8 @@ use crate::viewers::Viewer;
 use super::Server;
 use super::streams::Channel;
 
+mod terminal;
+
 pub(super) struct Reply<'a> {
     pub(super) result: Result<Value, RpcError>,
     pub(super) channel: Option<Channel<'a>>,
@@ -91,6 +93,7 @@ fn call(server: &Server, method: &str, args: Value) -> Result<Value, RpcError> {
                 terms: runtime.list().into_iter().map(term_info).collect(),
             })
         }
+        api::TERM_READ => terminal::read(runtime, params(args)?),
         api::SEND => {
             let api::SendParams { id, bytes_b64 } = params(args)?;
             let bytes = STANDARD

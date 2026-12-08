@@ -1073,3 +1073,31 @@ fn daemon_stop_rpc() {
     daemon.wait();
     assert!(!daemon.paths.core_sock.exists());
 }
+
+#[test]
+fn terminal_read_continues_from_raw_byte_cursor() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let id = daemon.run(
+        &mut client,
+        "printf '\\033[31malpha\\033[0m\\nbeta\\npartial'",
+    );
+    let channel = client.attach(&id);
+    let _output = client.output(channel, b"partial");
+    let first = client.call("term.read", json!({"id": id, "limit": 1}));
+    assert_eq!(first["lines"], json!(["alpha"]));
+    assert_eq!(first["limited"], true);
+    assert_eq!(first["truncated"], false);
+    let second = client.call(
+        "term.read",
+        json!({"id": id, "cursor": first["next_cursor"]}),
+    );
+    assert_eq!(second["lines"], json!(["beta"]));
+    assert_eq!(second["limited"], false);
+    let third = client.call(
+        "term.read",
+        json!({"id": id, "cursor": second["next_cursor"]}),
+    );
+    assert_eq!(third["lines"], json!([]));
+    assert_eq!(third["next_cursor"], second["next_cursor"]);
+}

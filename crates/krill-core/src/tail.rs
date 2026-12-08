@@ -99,7 +99,7 @@ impl Tail {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Sequence {
+pub(crate) enum Sequence {
     Ground,
     Escape,
     EscapeIntermediate,
@@ -109,7 +109,7 @@ enum Sequence {
 }
 
 impl Sequence {
-    fn advance(self, byte: u8) -> Self {
+    pub(crate) fn advance(self, byte: u8) -> Self {
         match (self, byte) {
             // ESC also starts the string terminator (ESC followed by a backslash).
             (_, 0x1b) => Self::Escape,

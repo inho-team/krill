@@ -5,3 +5,4 @@ pub mod holder;
 pub mod platform;
 pub mod status;
 pub mod tail;
+pub mod text;

@@ -7,6 +7,7 @@ use krill_client::Client;
 use krill_client::events::Events;
 use krill_protocol::api::{
     self, Empty, KillParams, LsResult, RmParams, SendParams, StatusParams, StatusResult, TermId,
+    TermReadParams, TermReadResult,
 };
 use krill_protocol::errors;
 
@@ -21,6 +22,15 @@ pub(super) enum Action {
     Show {
         #[arg(long, value_name = "ID")]
         terminal: Option<TermId>,
+    },
+    #[command(about = "최근 터미널 출력을 읽습니다.")]
+    Read {
+        #[arg(long, value_name = "ID")]
+        terminal: Option<TermId>,
+        #[arg(long)]
+        cursor: Option<u64>,
+        #[arg(long)]
+        limit: Option<u32>,
     },
     #[command(about = "터미널에 텍스트를 보냅니다.")]
     Send {
@@ -64,6 +74,18 @@ pub(super) fn execute(action: Action, json: bool) -> Result<(), Error> {
     match action {
         Action::List => output::list(&list()?, json),
         Action::Show { terminal } => show(resolve(terminal)?, json),
+        Action::Read {
+            terminal,
+            cursor,
+            limit,
+        } => read(
+            TermReadParams {
+                id: resolve(terminal)?,
+                cursor,
+                limit,
+            },
+            json,
+        ),
         Action::Send {
             terminal,
             text,
@@ -114,6 +136,17 @@ fn show(id: TermId, json: bool) -> Result<(), Error> {
         .find(|term| term.id == id)
         .ok_or_else(terminal_not_found)?;
     output::show(term, json)
+}
+
+fn read(params: TermReadParams, json: bool) -> Result<(), Error> {
+    let result: TermReadResult = call(&connect()?, api::TERM_READ, &params)?;
+    if json {
+        return output::ok(&result, true);
+    }
+    for line in &result.lines {
+        output::line(format_args!("{line}"))?;
+    }
+    Ok(())
 }
 
 pub(super) fn status(id: Option<TermId>, json: bool) -> Result<(), Error> {

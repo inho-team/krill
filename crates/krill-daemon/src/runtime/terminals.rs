@@ -5,7 +5,7 @@ use std::sync::Weak;
 
 use krill_core::platform::ExitInfo;
 use krill_core::status::AgentState;
-use krill_core::tail::{TAIL_BYTES, Tail};
+use krill_core::tail::{TAIL_BYTES, Tail, TailSlice};
 use krill_protocol::holder::{HeldTerm, SpawnReq};
 use serde::{Deserialize, Serialize};
 
@@ -224,11 +224,15 @@ impl Output {
         }
     }
 
-    pub(super) fn subscribe(&mut self, live: bool, wake: Option<Weak<Wake>>) -> OutputSub {
+    pub(super) fn snapshot(&self) -> TailSlice {
         let mut tail = self.tail.since(0);
         tail.lost |= self.base != 0;
         tail.start += self.base;
-        let (sender, subscription) = OutputSub::new(tail, wake.is_some(), wake);
+        tail
+    }
+
+    pub(super) fn subscribe(&mut self, live: bool, wake: Option<Weak<Wake>>) -> OutputSub {
+        let (sender, subscription) = OutputSub::new(self.snapshot(), wake.is_some(), wake);
         if live {
             self.subscribers.retain(OutputSender::is_connected);
             self.subscribers.push(sender);

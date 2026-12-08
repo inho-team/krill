@@ -22,6 +22,8 @@ pub const KILL: &str = "kill";
 pub const RM: &str = "rm";
 /// Opens a bidirectional terminal stream.
 pub const ATTACH: &str = "attach";
+/// Reads complete text lines from retained terminal output.
+pub const TERM_READ: &str = "term.read";
 /// Queries current agent status.
 pub const STATUS: &str = "status";
 /// Acknowledges an agent status sequence.
@@ -51,6 +53,7 @@ pub const METHODS: &[&str] = &[
     KILL,
     RM,
     ATTACH,
+    TERM_READ,
     STATUS,
     ACK,
     STATUS_REPORT,
@@ -156,6 +159,34 @@ pub struct TermInfo {
 pub struct LsResult {
     /// All known terminals, including exited records.
     pub terms: Vec<TermInfo>,
+}
+
+/// Arguments for reading terminal output.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct TermReadParams {
+    /// Terminal to read.
+    pub id: TermId,
+    /// Absolute byte offset to resume at, or the oldest retained offset by default.
+    pub cursor: Option<u64>,
+    /// Maximum number of lines to return, defaulting to 120 and capped at 2,000.
+    pub limit: Option<u32>,
+}
+
+/// A page of complete lines from a terminal output snapshot.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct TermReadResult {
+    /// Terminal lifecycle at the time of the snapshot.
+    pub state: TermState,
+    /// Text without terminal control sequences.
+    pub lines: Vec<String>,
+    /// Absolute byte cursor after the returned lines.
+    pub next_cursor: u64,
+    /// Absolute offset of the oldest retained byte.
+    pub oldest_cursor: u64,
+    /// Whether the requested offset preceded the retained output.
+    pub truncated: bool,
+    /// Whether additional complete lines were available.
+    pub limited: bool,
 }
 
 /// Input bytes for a terminal.

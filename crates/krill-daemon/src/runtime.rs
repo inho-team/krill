@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use krill_core::tail::TailSlice;
 use krill_protocol::holder::Msg;
 
 use crate::lock::{CoreLock, LockError};
@@ -180,6 +181,25 @@ impl Runtime {
             .lock()
             .terminal(id)
             .ok_or(RuntimeError::UnknownTerminal(id))
+    }
+
+    pub(crate) fn output_snapshot(
+        &self,
+        id: TermId,
+    ) -> Result<(TermInfo, TailSlice), RuntimeError> {
+        let state = self.shared.lock();
+        let info = state
+            .terminal(id)
+            .ok_or(RuntimeError::UnknownTerminal(id))?;
+        let tail = state.output.get(&id).map_or_else(
+            || TailSlice {
+                start: 0,
+                bytes: Vec::new(),
+                lost: false,
+            },
+            terminals::Output::snapshot,
+        );
+        Ok((info, tail))
     }
 
     /// Writes input bytes to a terminal.
