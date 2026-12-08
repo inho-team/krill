@@ -54,21 +54,23 @@ pub fn serve(build_id: Option<String>) -> Result<(), Box<dyn Error>> {
         runtime.shutdown();
         return Ok(());
     }
-    let listener = match Listener::bind(&paths.core_sock) {
-        Ok(listener) => listener,
-        Err(error) => {
-            runtime.shutdown();
-            return Err(error.into());
-        }
+    let (server, connections, outcome) = {
+        let listener = match Listener::bind(&paths.core_sock) {
+            Ok(listener) => listener,
+            Err(error) => {
+                runtime.shutdown();
+                return Err(error.into());
+            }
+        };
+        let server = Arc::new(Server {
+            runtime,
+            build_id,
+            stopping,
+        });
+        let mut connections = Vec::new();
+        let outcome = accept(&server, &listener, &mut connections);
+        (server, connections, outcome)
     };
-    let server = Arc::new(Server {
-        runtime,
-        build_id,
-        stopping,
-    });
-    let mut connections = Vec::new();
-    let outcome = accept(&server, &listener, &mut connections);
-    drop(listener);
     for connection in &connections {
         drop(connection.socket.shutdown(Shutdown::Both));
     }

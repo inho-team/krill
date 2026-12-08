@@ -17,6 +17,7 @@ impl Listener {
         Err(io::ErrorKind::Unsupported.into())
     }
 
+    #[expect(clippy::unused_self, reason = "matches the Unix method signature")]
     pub(crate) fn accept(&self) -> io::Result<Stream> {
         Err(io::ErrorKind::Unsupported.into())
     }
@@ -29,6 +30,7 @@ pub(crate) fn install_shutdown(_stop: &Arc<AtomicBool>) -> io::Result<SignalHand
 }
 
 impl Stream {
+    #[expect(clippy::unused_self, reason = "matches the Unix method signature")]
     pub(crate) fn set_nonblocking(&self, _enabled: bool) -> io::Result<()> {
         Err(io::ErrorKind::Unsupported.into())
     }
@@ -37,18 +39,22 @@ impl Stream {
         Err(io::ErrorKind::Unsupported.into())
     }
 
+    #[expect(clippy::unused_self, reason = "matches the Unix method signature")]
     pub(crate) fn try_clone(&self) -> io::Result<Self> {
         Err(io::ErrorKind::Unsupported.into())
     }
 
+    #[expect(clippy::unused_self, reason = "matches the Unix method signature")]
     pub(crate) fn set_read_timeout(&self, _timeout: Option<Duration>) -> io::Result<()> {
         Err(io::ErrorKind::Unsupported.into())
     }
 
+    #[expect(clippy::unused_self, reason = "matches the Unix method signature")]
     pub(crate) fn set_write_timeout(&self, _timeout: Option<Duration>) -> io::Result<()> {
         Err(io::ErrorKind::Unsupported.into())
     }
 
+    #[expect(clippy::unused_self, reason = "matches the Unix method signature")]
     pub(crate) fn shutdown(&self, _how: Shutdown) -> io::Result<()> {
         Err(io::ErrorKind::Unsupported.into())
     }
@@ -61,13 +67,18 @@ impl WakeReader {
     pub(crate) fn pair() -> io::Result<(Self, Arc<Wake>)> {
         Err(io::ErrorKind::Unsupported.into())
     }
+
+    #[expect(clippy::unused_self, reason = "matches the Unix method signature")]
     pub(crate) fn clear(&mut self) {}
+
+    #[expect(clippy::unused_self, reason = "matches the Unix method signature")]
     pub(crate) fn wait(&self, _socket: &Stream, _stall: Option<Duration>) -> io::Result<()> {
         Err(io::ErrorKind::Unsupported.into())
     }
 }
 
 impl Wake {
+    #[expect(clippy::unused_self, reason = "matches the Unix method signature")]
     pub(crate) fn notify(&self) {}
 }
 
