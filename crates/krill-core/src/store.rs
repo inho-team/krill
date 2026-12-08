@@ -1,8 +1,8 @@
 //! Session-local `SQLite` storage for repositories and orchestration.
 
-use std::fmt;
 use std::path::Path;
 use std::time::Duration;
+use std::{fmt, io};
 
 use rusqlite::{Connection, TransactionBehavior};
 
@@ -80,6 +80,8 @@ impl Store {
 pub enum StoreError {
     /// `SQLite` rejected a database operation.
     Sqlite(rusqlite::Error),
+    /// The idle timer could not start.
+    IdleTimer(io::Error),
     /// The database could not switch to write-ahead logging.
     JournalMode(String),
     /// The on-disk schema version cannot be opened by this build.
@@ -104,6 +106,7 @@ impl fmt::Display for StoreError {
             Self::ReceiptNotPending => formatter.write_str("receipt has no pending reservation"),
             Self::Json(error) => write!(formatter, "invalid stored result: {error}"),
             Self::Sqlite(error) => write!(formatter, "session database: {error}"),
+            Self::IdleTimer(error) => write!(formatter, "session database idle timer: {error}"),
             Self::JournalMode(mode) => {
                 write!(formatter, "session database requires WAL, got {mode}")
             }
@@ -121,6 +124,7 @@ impl std::error::Error for StoreError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Sqlite(error) => Some(error),
+            Self::IdleTimer(error) => Some(error),
             Self::Json(error) => Some(error),
             _ => None,
         }
