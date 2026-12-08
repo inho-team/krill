@@ -4,7 +4,7 @@ use std::fmt;
 use std::path::Path;
 use std::time::Duration;
 
-use rusqlite::{Connection, Transaction};
+use rusqlite::{Connection, Transaction, TransactionBehavior};
 
 mod migrations;
 
@@ -44,7 +44,27 @@ impl Store {
         &mut self,
         f: impl FnOnce(&Transaction<'_>) -> Result<T, StoreError>,
     ) -> Result<T, StoreError> {
-        let transaction = self.connection.transaction()?;
+        self.transaction(TransactionBehavior::Deferred, f)
+    }
+
+    /// Acquires the write lock before running a callback that reads and changes state.
+    ///
+    /// # Errors
+    ///
+    /// Returns the callback error or an error acquiring the write lock or committing the transaction.
+    pub fn write<T>(
+        &mut self,
+        f: impl FnOnce(&Transaction<'_>) -> Result<T, StoreError>,
+    ) -> Result<T, StoreError> {
+        self.transaction(TransactionBehavior::Immediate, f)
+    }
+
+    fn transaction<T>(
+        &mut self,
+        behavior: TransactionBehavior,
+        f: impl FnOnce(&Transaction<'_>) -> Result<T, StoreError>,
+    ) -> Result<T, StoreError> {
+        let transaction = self.connection.transaction_with_behavior(behavior)?;
         let value = f(&transaction)?;
         transaction.commit()?;
         Ok(value)
@@ -64,11 +84,19 @@ pub enum StoreError {
     ReceiptNotPending,
     /// A persisted result could not be decoded.
     Json(serde_json::Error),
+    /// An orchestration operation rejected the requested state change or lookup.
+    Orchestration {
+        /// A stable protocol error code.
+        code: &'static str,
+        /// The reason the operation was rejected.
+        message: String,
+    },
 }
 
 impl fmt::Display for StoreError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Orchestration { message, .. } => formatter.write_str(message),
             Self::ReceiptNotPending => formatter.write_str("receipt has no pending reservation"),
             Self::Json(error) => write!(formatter, "invalid stored result: {error}"),
             Self::Sqlite(error) => write!(formatter, "session database: {error}"),

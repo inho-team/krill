@@ -2,7 +2,7 @@ use rusqlite::{Connection, TransactionBehavior};
 
 use super::StoreError;
 
-const MIGRATIONS: &[(i64, &str)] = &[(1, INITIAL_SCHEMA)];
+const MIGRATIONS: &[(i64, &str)] = &[(1, INITIAL_SCHEMA), (2, ORCHESTRATION_SCHEMA)];
 
 pub(super) fn apply(connection: &mut Connection) -> Result<(), StoreError> {
     // Serialize the version check and migration with other openers of the database.
@@ -115,3 +115,78 @@ CREATE TABLE receipts (
     PRIMARY KEY (caller, request_id)
 ) STRICT, WITHOUT ROWID;
 ";
+
+const ORCHESTRATION_SCHEMA: &str = r"
+ALTER TABLE runs ADD COLUMN objective TEXT NOT NULL DEFAULT '';
+ALTER TABLE tasks ADD COLUMN note TEXT;
+ALTER TABLE dispatches ADD COLUMN spec TEXT NOT NULL DEFAULT '';
+ALTER TABLE dispatches ADD COLUMN preamble TEXT NOT NULL DEFAULT '';
+ALTER TABLE dispatches ADD COLUMN outcome TEXT CHECK (outcome IN ('succeeded', 'failed'));
+ALTER TABLE dispatches ADD COLUMN last_error TEXT;
+ALTER TABLE dispatches ADD COLUMN report_sequence INTEGER REFERENCES messages(sequence);
+ALTER TABLE messages ADD COLUMN run_id INTEGER REFERENCES runs(id);
+ALTER TABLE messages ADD COLUMN recipient_terminal_id INTEGER;
+
+-- Preserve routing for mail written before the resolved address was stored.
+UPDATE messages SET recipient_terminal_id = CASE
+    WHEN recipient GLOB 'term:[0-9]*' AND substr(recipient, 6) NOT GLOB '*[^0-9]*'
+        THEN CAST(substr(recipient, 6) AS INTEGER)
+    WHEN recipient GLOB 'run:*' THEN
+        (SELECT coordinator_terminal_id FROM runs WHERE recipient = 'run:' || id)
+    WHEN recipient GLOB 'dispatch:*' THEN
+        (SELECT terminal_id FROM dispatches WHERE recipient = 'dispatch:' || id)
+END;
+UPDATE messages SET run_id = COALESCE(
+    (SELECT id FROM runs WHERE recipient = 'run:' || id),
+    (SELECT run_id FROM dispatches WHERE recipient = 'dispatch:' || id),
+    (SELECT id FROM runs WHERE sender = 'run:' || id),
+    (SELECT run_id FROM dispatches WHERE sender = 'dispatch:' || id)
+);
+
+CREATE INDEX messages_terminal_fifo ON messages(recipient_terminal_id, sequence);
+CREATE INDEX messages_terminal_unread ON messages(recipient_terminal_id, sequence) WHERE read = 0;
+";
+
+#[cfg(test)]
+mod tests {
+    use super::{INITIAL_SCHEMA, apply};
+    use rusqlite::Connection;
+
+    #[test]
+    fn migration_two_preserves_v1_rows_and_backfills_mailboxes() -> Result<(), super::StoreError> {
+        let mut connection = Connection::open_in_memory()?;
+        connection.pragma_update(None, "foreign_keys", true)?;
+        connection.execute_batch(INITIAL_SCHEMA)?;
+        connection.execute_batch(
+            "PRAGMA user_version = 1;
+             INSERT INTO runs VALUES (1, 10, 100);
+             INSERT INTO tasks (id, run_id, title, created_at, updated_at) VALUES (1, 1, 'old', 100, 100);
+             INSERT INTO dispatches (id, task_id, run_id, terminal_id, agent, attempt, status, created_at, updated_at)
+                 VALUES (1, 1, 1, 11, 'claude', 1, 'dispatched', 100, 100);
+             INSERT INTO messages (sender, recipient, type, subject, body, created_at, delivered_at)
+                 VALUES ('dispatch:1', 'run:1', 'question', 'old', 'body', 100, 101),
+                        ('run:1', 'dispatch:1', 'answer', 'old', 'body', 101, NULL),
+                        ('term:1', 'term:23', 'status', 'old', 'body', 102, NULL);",
+        )?;
+        apply(&mut connection)?;
+        apply(&mut connection)?;
+        let objective: String =
+            connection.query_row("SELECT objective FROM runs", [], |row| row.get(0))?;
+        assert_eq!(objective, "");
+        let mut query = connection.prepare(
+            "SELECT run_id, recipient_terminal_id, delivered_at FROM messages ORDER BY sequence",
+        )?;
+        let mail = query
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+            .collect::<rusqlite::Result<Vec<(Option<i64>, i64, Option<i64>)>>>()?;
+        assert_eq!(
+            mail,
+            [
+                (Some(1), 10, Some(101)),
+                (Some(1), 11, None),
+                (None, 23, None)
+            ]
+        );
+        Ok(())
+    }
+}
