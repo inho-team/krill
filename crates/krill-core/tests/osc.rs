@@ -34,6 +34,35 @@ fn ignores_other_osc_numbers() {
 }
 
 #[test]
+fn unterminated_osc_does_not_swallow_next_report() {
+    let mut oversized = b"\x1b]7501;state=done:extra=".to_vec();
+    oversized.resize(b"\x1b]7501;".len() + 4_097, b'x');
+    for prefix in [b"\x1b]0;title".as_slice(), oversized.as_slice()] {
+        let mut scanner = Scanner::new();
+        assert!(scanner.feed(prefix).is_empty());
+        assert!(scanner.feed(b"\x1b").is_empty());
+        let reports = scanner.feed(b"]7501;state=working\x07");
+        assert_eq!(reports.len(), 1);
+        assert_eq!(reports.first().unwrap().state, ReportedState::Working);
+    }
+}
+
+#[test]
+fn esc_inside_7501_body_aborts_it_and_next_report_parses() {
+    for suffix in [
+        b"]7501;state=idle\x1b\\".as_slice(),
+        b"\x1b]7501;state=idle\x1b\\",
+        b"[0m\x1b]7501;state=idle\x1b\\",
+    ] {
+        let mut scanner = Scanner::new();
+        assert!(scanner.feed(b"\x1b]7501;state=done\x1b").is_empty());
+        let reports = scanner.feed(suffix);
+        assert_eq!(reports.len(), 1);
+        assert_eq!(reports.first().unwrap().state, ReportedState::Idle);
+    }
+}
+
+#[test]
 fn oversized_body_is_dropped_and_scanner_recovers() {
     let mut scanner = Scanner::new();
     let mut body = b"state=done:extra=".to_vec();

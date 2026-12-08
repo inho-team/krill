@@ -39,13 +39,13 @@ impl Scanner {
     ///
     /// The input remains available to forward unchanged. Only OSC 7501
     /// sequences ending in BEL or in ESC followed by a backslash produce
-    /// reports. Bodies over 4,096 bytes are discarded through their terminator.
+    /// reports. Bodies over 4,096 bytes are discarded. An ESC followed by
+    /// any other byte aborts the string and starts a new escape sequence.
     pub fn feed(&mut self, bytes: &[u8]) -> Vec<Report> {
         let mut reports = Vec::new();
         for &byte in bytes {
             self.state = match (&self.state, byte) {
-                (State::Ground | State::Esc, ESC) => State::Esc,
-                (State::Esc, b']') => State::OscNum(0),
+                (State::Ground, ESC) => State::Esc,
                 (State::OscNum(offset), b';') if *offset == OSC_NUMBER.len() => State::Body,
                 (State::OscNum(offset), _) if OSC_NUMBER.get(*offset) == Some(&byte) => {
                     State::OscNum(offset + 1)
@@ -60,15 +60,28 @@ impl Scanner {
                     self.body.push(byte);
                     State::Body
                 }
-                (State::Body | State::BodyEsc, _) => {
+                (State::Body, _) => {
                     self.body.clear();
-                    discard_byte(byte)
+                    State::Discard
                 }
-                (State::DiscardEsc, b'\\') | (State::Ground | State::Esc, _) => State::Ground,
-                (State::OscNum(_) | State::Discard | State::DiscardEsc, _) => discard_byte(byte),
+                (State::BodyEsc, _) => {
+                    self.body.clear();
+                    escape_byte(byte)
+                }
+                (State::DiscardEsc, b'\\') | (State::Ground, _) => State::Ground,
+                (State::Esc | State::DiscardEsc, _) => escape_byte(byte),
+                (State::OscNum(_) | State::Discard, _) => discard_byte(byte),
             };
         }
         reports
+    }
+}
+
+fn escape_byte(byte: u8) -> State {
+    match byte {
+        ESC => State::Esc,
+        b']' => State::OscNum(0),
+        _ => State::Ground,
     }
 }
 
