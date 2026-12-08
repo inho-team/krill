@@ -27,11 +27,17 @@ pub const ACK: &str = "ack";
 pub const STATUS_REPORT: &str = "status.report";
 /// Opens a stream of terminal lifecycle and agent status events.
 pub const EVENTS_SUBSCRIBE: &str = "events.subscribe";
-/// Queries the active daemon and connected holders.
+/// Queries the active daemon and connected holders, including before hello.
+///
+/// This method uses a fixed wire contract across protocol versions. It takes
+/// an empty params object and returns an [`UnversionedDaemonInfoResult`].
 pub const DAEMON_INFO: &str = "daemon.info";
 /// Queries memory for the active daemon and connected holders.
 pub const DAEMON_MEMORY: &str = "daemon.memory";
-/// Requests a graceful daemon shutdown.
+/// Requests a graceful daemon shutdown, including before hello.
+///
+/// This method uses a fixed wire contract across protocol versions. It takes
+/// an empty params object and returns an empty result object before shutting down.
 pub const DAEMON_STOP: &str = "daemon.stop";
 
 /// Methods available after the hello exchange, advertised in the daemon's response.
@@ -292,6 +298,20 @@ pub struct DaemonInfoResult {
     pub generation: u64,
     /// Currently connected holders.
     pub holders: Vec<HolderInfo>,
+}
+
+/// Fixed wire result for [`DAEMON_INFO`], including the daemon's protocol.
+///
+/// The JSON object contains `protocol`, `build_id`, `pid`, `generation`, and
+/// `holders`. Those fields and the fields of each [`HolderInfo`] are stable
+/// across protocol versions. `protocol` identifies the version used after hello.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct UnversionedDaemonInfoResult {
+    /// Protocol version spoken by the daemon.
+    pub protocol: u32,
+    /// Daemon identity, generation, and connected holders.
+    #[serde(flatten)]
+    pub daemon: DaemonInfoResult,
 }
 
 /// Memory counters for one process, in kibibytes.

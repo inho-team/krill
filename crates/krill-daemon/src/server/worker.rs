@@ -60,7 +60,8 @@ impl Worker<'_, '_> {
             let (result, after) = self.hello(request.params);
             return self.reply(id, result, None, after);
         }
-        if !self.greeted {
+        if !self.greeted && !matches!(request.method.as_str(), api::DAEMON_INFO | api::DAEMON_STOP)
+        {
             return self.reply(
                 id,
                 Err(rpc_error(-32000, "hello_required")),

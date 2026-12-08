@@ -882,7 +882,29 @@ fn protocol_mismatch_rejected() {
 }
 
 #[test]
-fn hello_required_first() {
+fn daemon_info_and_stop_work_before_hello() {
+    let mut daemon = Daemon::new();
+    let mut incompatible = daemon.connect();
+    assert!(incompatible.hello(PROTOCOL + 1).is_err());
+    assert!(incompatible.read().is_none());
+
+    let mut client = daemon.connect();
+    assert_eq!(
+        client.call("daemon.info", json!({})),
+        json!({
+            "protocol": PROTOCOL,
+            "build_id": "rpc-test",
+            "pid": daemon.child.as_ref().unwrap().id(),
+            "generation": 1,
+            "holders": []
+        })
+    );
+    assert_eq!(client.call("daemon.stop", json!({})), json!({}));
+    daemon.wait();
+}
+
+#[test]
+fn other_methods_still_require_hello() {
     let mut daemon = Daemon::new();
     let mut client = daemon.connect();
     let error = client.request("ls", json!({})).unwrap_err();
@@ -890,7 +912,14 @@ fn hello_required_first() {
         (error.code, error.message.as_str()),
         (-32000, "hello_required")
     );
-    assert_eq!(daemon.client().call("ls", json!({})), json!({"terms": []}));
+    assert_eq!(client.call("daemon.info", json!({}))["protocol"], PROTOCOL);
+    let error = client.request("daemon.memory", json!({})).unwrap_err();
+    assert_eq!(
+        (error.code, error.message.as_str()),
+        (-32000, "hello_required")
+    );
+    let _hello = client.hello(PROTOCOL).unwrap();
+    assert_eq!(client.call("ls", json!({})), json!({"terms": []}));
 }
 
 #[test]

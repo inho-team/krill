@@ -89,6 +89,12 @@ impl Daemon {
         Client::connect(&self.options()).unwrap()
     }
 
+    pub(super) fn wait_for_exit(&mut self) {
+        let child = self.child.as_mut().unwrap();
+        assert!(wait_for(|| child.try_wait().unwrap()).success());
+        self.child = None;
+    }
+
     pub(super) fn run(&self, client: &Client, script: &str) -> TermId {
         let result: RunResult = client
             .call(
