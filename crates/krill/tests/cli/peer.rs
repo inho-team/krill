@@ -5,7 +5,9 @@ use std::process::Stdio;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use krill_protocol::api::{self, AttachParams, AttachResult, DaemonInfoResult, HolderInfo};
+use krill_protocol::api::{
+    self, AttachParams, AttachResult, DaemonInfoResult, HolderInfo, StatusReportParams,
+};
 use krill_protocol::hello::{Hello, PROTOCOL};
 use krill_protocol::rpc::{Request, Response, RpcError};
 use krill_protocol::wire::{Frame, FrameReader, Kind, encode};
@@ -16,6 +18,31 @@ use rustix::termios::{LocalModes, tcgetattr};
 use serde::Serialize;
 
 use super::fixture::{ChildGuard, Fixture, Lines, TIMEOUT, json, until};
+
+#[test]
+fn hook_never_blocks_longer_than_2s_when_daemon_hangs() {
+    let f = Fixture::new();
+    let listener = listen(&f);
+    let start = Instant::now();
+    let mut cli = ChildGuard(
+        f.cli()
+            .env("KRILL_TERMINAL_ID", "7")
+            .args(["hook", "PermissionRequest", "--agent", "codex"])
+            .spawn()
+            .unwrap(),
+    );
+    let mut peer = Peer::accept(&listener);
+    let request = peer.request(api::STATUS_REPORT);
+    let params: StatusReportParams = serde_json::from_value(request.params).unwrap();
+    assert_eq!(params.id, 7);
+    assert_eq!(params.body, "state=blocked:app=codex:kind=permission");
+    while cli.0.try_wait().unwrap().is_none() {
+        assert!(start.elapsed() < Duration::from_secs(2));
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert!(cli.wait().success());
+    assert!(start.elapsed() < Duration::from_secs(2));
+}
 
 #[test]
 fn attach_retries_after_lagged() {

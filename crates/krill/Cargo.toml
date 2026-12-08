@@ -13,6 +13,7 @@ krill-client = { path = "../krill-client" }
 krill-protocol = { path = "../krill-protocol" }
 serde = "=1.0.229"
 serde_json = "=1.0.157"
+toml = { version = "=1.1.8", default-features = false, features = ["std", "parse", "serde"] }
 
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "=1.1.6", features = ["event", "process", "termios"] }

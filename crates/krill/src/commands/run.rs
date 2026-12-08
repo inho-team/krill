@@ -5,11 +5,11 @@ use std::io::{self, Write};
 use std::path::PathBuf;
 
 use clap::Args;
-use krill_client::Client;
+use krill_client::{Client, ConnectOptions};
 use krill_protocol::api::{self, RunParams, RunResult};
 
 use super::{Error, attach, call};
-use crate::{output, platform};
+use crate::{agents::Agent, output, platform};
 
 #[derive(Args)]
 pub(super) struct Run {
@@ -19,16 +19,53 @@ pub(super) struct Run {
     cwd: Option<PathBuf>,
     #[arg(long, help = "생성한 터미널에 바로 연결합니다.")]
     attach: bool,
-    #[arg(last = true, required = true, value_name = "ARGV")]
+    #[arg(
+        long,
+        value_enum,
+        help = "지정한 에이전트를 상태 훅과 함께 실행합니다."
+    )]
+    agent: Option<Agent>,
+    #[arg(last = true, required_unless_present = "agent", value_name = "ARGV")]
     argv: Vec<String>,
 }
 
-pub(super) fn execute(client: Client, args: Run) -> Result<(), Error> {
-    let cwd = match args.cwd {
+pub(super) fn execute(options: &ConnectOptions, run: Run) -> Result<(), Error> {
+    let cwd = match run.cwd {
         Some(path) if path.is_absolute() => path,
         Some(path) => env::current_dir()?.join(path),
         None => env::current_dir()?,
     };
+    let mut env = environment()?;
+    let argv = match run.agent {
+        Some(agent) => {
+            let mut argv = agent.prepare(&options.paths, &mut env)?;
+            argv.extend(run.argv);
+            argv
+        }
+        None => run.argv,
+    };
+    let client = Client::connect(options)?;
+    let (cols, rows) = platform::size();
+    let result: RunResult = call(
+        &client,
+        api::RUN,
+        &RunParams {
+            argv,
+            cwd,
+            env,
+            label: run.label,
+            cols,
+            rows,
+        },
+    )?;
+    if run.attach {
+        attach::execute(client, result.id, false)
+    } else {
+        output::line(format_args!("{}", result.id))
+    }
+}
+
+fn environment() -> Result<Vec<(String, String)>, Error> {
     let mut env = Vec::new();
     for (name, value) in env::vars_os() {
         match (name.into_string(), value.into_string()) {
@@ -42,22 +79,5 @@ pub(super) fn execute(client: Client, args: Run) -> Result<(), Error> {
             }
         }
     }
-    let (cols, rows) = platform::size();
-    let result: RunResult = call(
-        &client,
-        api::RUN,
-        &RunParams {
-            argv: args.argv,
-            cwd,
-            env,
-            label: args.label,
-            cols,
-            rows,
-        },
-    )?;
-    if args.attach {
-        attach::execute(client, result.id, false)
-    } else {
-        output::line(format_args!("{}", result.id))
-    }
+    Ok(env)
 }

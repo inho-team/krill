@@ -18,7 +18,7 @@ pub(super) const TIMEOUT: Duration = Duration::from_secs(8);
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
 pub(super) struct Fixture {
-    home: PathBuf,
+    pub(super) home: PathBuf,
     wrapper: PathBuf,
     daemon: PathBuf,
     session: String,
@@ -52,6 +52,7 @@ impl Fixture {
     pub(super) fn cli(&self) -> Command {
         let mut command = Command::new(env!("CARGO_BIN_EXE_krill"));
         let _ = command
+            .env("HOME", &self.home)
             .env("KRILL_HOME", &self.home)
             .env("KRILL_SESSION", &self.session)
             .env("KRILL_DAEMON_EXE", &self.wrapper)
