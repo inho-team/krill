@@ -1174,3 +1174,71 @@ fn run_receipt_prevents_duplicate_terminals_across_connections_and_restart() {
     let terms = client.call("ls", json!({}));
     assert_eq!(terms["terms"].as_array().unwrap().len(), 1);
 }
+
+#[test]
+fn failed_receipt_completion_reports_unconfirmed_terminal() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let mut store = krill_core::store::Store::open(&daemon.paths.db()).unwrap();
+    store
+        .write(|tx| {
+            tx.execute_batch(
+                "CREATE TRIGGER reject_completion BEFORE UPDATE ON receipts
+            BEGIN SELECT RAISE(FAIL, 'injected completion failure'); END;",
+            )?;
+            Ok(())
+        })
+        .unwrap();
+
+    let mut params = daemon.run_params("exec /bin/cat");
+    params["request_id"] = json!("completion-failure");
+    let error = client.request("run", params.clone()).unwrap_err();
+    assert_eq!(error.message, krill_protocol::errors::REQUEST_UNCONFIRMED);
+    let terminals = client.call("ls", json!({}));
+    let expected = terminals.pointer("/terms/0/id").unwrap();
+    assert_eq!(
+        error.data.as_ref().and_then(|data| data.get("terminal")),
+        Some(expected)
+    );
+    let retry = client.request("run", params).unwrap_err();
+    assert_eq!(retry.message, krill_protocol::errors::REQUEST_UNCONFIRMED);
+    assert_eq!(client.call("ls", json!({})), terminals);
+}
+
+#[test]
+fn lost_spawn_ack_returns_replayable_unconfirmed_terminal() {
+    let mut daemon = Daemon::stopped();
+    fs::create_dir_all(&daemon.paths.holders_dir).unwrap();
+    let path = daemon.paths.holders_dir.join("mock.sock");
+    let listener = UnixListener::bind(&path).unwrap();
+    let (spawned, await_spawn) = mpsc::channel();
+    let (ack, await_ack) = mpsc::channel();
+    let mock = thread::spawn(move || {
+        let mut link = MockLink::accept(&listener);
+        link.welcome(Vec::new());
+        let id = link.next_spawn();
+        spawned.send(id).unwrap();
+        await_ack.recv_timeout(TIMEOUT).unwrap();
+        link.started(id);
+        while link.receive() != Msg::Goodbye {}
+        fs::remove_file(path).unwrap();
+    });
+    daemon.start("rpc-test");
+    let mut client = daemon.client();
+    let mut params = daemon.run_params("exit 99");
+    params["request_id"] = json!("lost-ack");
+    let _request = client.queue_request("run", params.clone());
+    let terminal = await_spawn.recv_timeout(TIMEOUT).unwrap();
+    let response: Response = serde_json::from_slice(&client.channel(0).payload).unwrap();
+    let error = response.result.unwrap_err();
+    assert_eq!(error.message, krill_protocol::errors::REQUEST_UNCONFIRMED);
+    assert_eq!(
+        error.data.as_ref().and_then(|data| data.get("terminal")),
+        Some(&json!(terminal))
+    );
+    ack.send(()).unwrap();
+    assert_eq!(client.request("run", params).unwrap_err(), error);
+    let _stopped = client.call("daemon.stop", json!({}));
+    daemon.wait();
+    mock.join().unwrap();
+}
