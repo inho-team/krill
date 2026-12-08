@@ -6,6 +6,8 @@ use std::mem::MaybeUninit;
 
 use crate::memory::{MemError, MemSample};
 
+pub(super) mod computer;
+
 pub(super) fn sample(pid: u32) -> Result<MemSample, MemError> {
     let pid =
         i32::try_from(pid).map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;

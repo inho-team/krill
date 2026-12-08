@@ -5,6 +5,8 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+pub use crate::computer::COMPUTER_CALL;
+
 /// Negotiates protocol and build information using [`crate::hello::Hello`].
 pub const HELLO: &str = "hello";
 /// Starts a terminal program.
@@ -55,6 +57,7 @@ pub const METHODS: &[&str] = &[
     DAEMON_INFO,
     DAEMON_MEMORY,
     DAEMON_STOP,
+    COMPUTER_CALL,
 ];
 
 /// A terminal identifier scoped to one session and stable across daemon generations.

@@ -15,6 +15,9 @@ use linux as memory_platform;
 #[cfg(target_os = "macos")]
 use macos as memory_platform;
 
+#[cfg(target_os = "macos")]
+pub(crate) use macos::computer::Computer;
+
 pub(crate) fn service(action: Action, exe: &Path, home: &Path, dry_run: bool) -> io::Result<()> {
     match std::env::consts::OS {
         "macos" => service::launchd::run(action, exe, home, dry_run),

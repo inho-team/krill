@@ -29,6 +29,7 @@ const MAX_ACCEPT_BACKOFF: Duration = Duration::from_secs(1);
 const MAX_CONNECTIONS: usize = 256;
 
 struct Server {
+    computer: crate::computer::Computer,
     runtime: Runtime,
     build_id: String,
     stopping: Arc<AtomicBool>,
@@ -63,6 +64,7 @@ pub fn serve(build_id: Option<String>) -> Result<(), Box<dyn Error>> {
             }
         };
         let server = Arc::new(Server {
+            computer: crate::computer::Computer::new(&paths.root),
             runtime,
             build_id,
             stopping,

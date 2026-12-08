@@ -7,6 +7,7 @@ pub mod runtime;
 pub mod server;
 pub mod service;
 
+mod computer;
 mod events;
 mod platform;
 mod viewers;

@@ -77,6 +77,7 @@ fn open_channel<'a>(
 fn call(server: &Server, method: &str, args: Value) -> Result<Value, RpcError> {
     let runtime = &server.runtime;
     match method {
+        api::COMPUTER_CALL => server.computer.call(&params(args)?),
         api::RUN => run(runtime, params(args)?),
         api::LS => {
             let _: Empty = params(args)?;
