@@ -3,6 +3,7 @@
 mod browser;
 pub mod lock;
 pub mod memory;
+pub mod orch;
 pub mod paths;
 pub mod runtime;
 pub mod server;

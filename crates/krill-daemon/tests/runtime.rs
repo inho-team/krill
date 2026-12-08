@@ -23,6 +23,9 @@ use krill_daemon::runtime::{RunRequest, Runtime, RuntimeEvent, TermId, TermState
 use krill_protocol::holder::{CoreHello, HeldTerm, HolderWelcome, Msg, Reader, VERSION, encode};
 use krill_protocol::paths::SessionPaths;
 
+#[path = "runtime/orchestration.rs"]
+mod orchestration;
+
 const TIMEOUT: Duration = Duration::from_secs(5);
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 

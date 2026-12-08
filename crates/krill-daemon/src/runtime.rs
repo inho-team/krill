@@ -25,6 +25,7 @@ mod connection;
 mod controls;
 mod error;
 mod launch;
+mod orchestration;
 mod persistence;
 mod spawn;
 mod state;

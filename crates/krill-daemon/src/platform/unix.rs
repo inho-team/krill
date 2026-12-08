@@ -12,6 +12,8 @@ use rustix::io::Errno;
 use signal_hook::consts::{SIGINT, SIGTERM};
 use signal_hook::{SigId, flag, low_level};
 
+mod orchestration;
+
 pub(crate) use std::os::unix::net::UnixStream as Stream;
 
 pub(crate) const TERMINATE_SIGNAL: i32 = SIGTERM;

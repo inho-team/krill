@@ -6,6 +6,8 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
+mod orchestration;
+
 pub(crate) struct Stream;
 
 pub(crate) const TERMINATE_SIGNAL: i32 = 15;
