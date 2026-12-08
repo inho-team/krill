@@ -11,6 +11,10 @@ impl Terminal {
         Err(io::ErrorKind::Unsupported.into())
     }
 
+    pub(crate) fn restore(self) {
+        match self.never {}
+    }
+
     pub(crate) fn raw(&self) -> bool {
         match self.never {}
     }

@@ -187,7 +187,15 @@ fn kill_and_rm_lifecycle() {
     let id = f.run("exec /bin/cat");
     let active = f.cli().args(["rm", &id]).output().unwrap();
     assert_eq!(active.status.code(), Some(2));
-    let _output = f.ok(&["kill", &id, "--signal", "KILL"]);
+    for invalid in ["0", "65"] {
+        let rejected = f
+            .cli()
+            .args(["kill", &id, "--signal", invalid])
+            .output()
+            .unwrap();
+        assert_eq!(rejected.status.code(), Some(2));
+    }
+    let _output = f.ok(&["kill", &id, "--signal", "sigKiLl"]);
     until(|| f.term().state == TermState::Exited);
     let _output = f.ok(&["rm", &id]);
     let result: LsResult = json(&f.ok(&["ls", "--json"]));
@@ -201,4 +209,48 @@ fn daemon_absent_info_exits_1_without_autostart() {
     assert_eq!(result.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&result.stderr).contains("데몬이 실행 중이 아닙니다"));
     assert!(!f.paths.root.exists());
+}
+
+#[test]
+fn closed_output_pipe_exits_successfully() {
+    let f = Fixture::new();
+    for args in [
+        &["--help"][..],
+        &["ls"],
+        &["ls", "--json"],
+        &["events", "--json"],
+    ] {
+        let (read, write) = std::io::pipe().unwrap();
+        drop(read);
+        let output = f.cli().args(args).stdout(write).output().unwrap();
+        assert!(output.status.success(), "{args:?}: {output:?}");
+        assert!(output.stderr.is_empty());
+    }
+}
+
+#[test]
+fn non_utf8_environment_is_skipped_without_printing_value() {
+    use std::os::unix::ffi::OsStringExt;
+    let f = Fixture::new();
+    let output = f
+        .cli()
+        .env(
+            "KRILL_INVALID_TEST",
+            std::ffi::OsString::from_vec(b"private-\xff".to_vec()),
+        )
+        .args([
+            "run",
+            "--",
+            "/bin/sh",
+            "-c",
+            "test -z \"${KRILL_INVALID_TEST+x}\"",
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert!(stderr.contains("KRILL_INVALID_TEST"));
+    assert!(!stderr.contains("private-"));
+    until(|| f.term().state == TermState::Exited);
+    assert_eq!(f.term().exit_code, Some(0));
 }

@@ -93,12 +93,12 @@ pub(crate) fn execute(cli: Cli) -> Result<(), Error> {
     match cli.command {
         Command::Daemon { action } => daemon::execute(options, action),
         Command::Doctor { json } => daemon::doctor(options, json),
-        Command::Run(args) => run::execute(&connect()?, args),
+        Command::Run(args) => run::execute(connect()?, args),
         Command::Ls { json } => {
             let result: LsResult = call(&connect()?, api::LS, &Empty {})?;
             output::list(&result, json)
         }
-        Command::Attach { id, no_raw } => attach::execute(&connect()?, id, no_raw),
+        Command::Attach { id, no_raw } => attach::execute(connect()?, id, no_raw),
         Command::Send { id, text, enter } => send(&connect()?, id, text, enter),
         Command::Kill { id, signal } => empty(&connect()?, api::KILL, &KillParams { id, signal }),
         Command::Rm { id } => empty(&connect()?, api::RM, &RmParams { id }),
@@ -134,16 +134,17 @@ fn options() -> Result<ConnectOptions, Error> {
 }
 
 fn parse_signal(value: &str) -> Result<i32, &'static str> {
-    match value {
+    let uppercase = value.to_ascii_uppercase();
+    match uppercase.strip_prefix("SIG").unwrap_or(&uppercase) {
         "HUP" => Ok(1),
         "INT" => Ok(2),
         "KILL" => Ok(9),
         "TERM" => Ok(15),
-        value => value
+        number => number
             .parse::<i32>()
             .ok()
-            .filter(|signal| *signal > 0)
-            .ok_or("TERM, INT, HUP, KILL 또는 양의 시그널 번호를 지정하세요"),
+            .filter(|signal| (1..=64).contains(signal))
+            .ok_or("TERM, INT, HUP, KILL 또는 1~64의 시그널 번호를 지정하세요"),
     }
 }
 
@@ -198,6 +199,12 @@ impl Error {
 
 impl From<io::Error> for Error {
     fn from(error: io::Error) -> Self {
+        if error.kind() == io::ErrorKind::BrokenPipe {
+            return Self {
+                code: 0,
+                message: String::new(),
+            };
+        }
         Self::failure(format!("입출력 오류가 발생했습니다 ({error})"))
     }
 }

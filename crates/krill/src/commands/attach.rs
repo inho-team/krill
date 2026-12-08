@@ -2,9 +2,10 @@
 
 use std::io::{self, Write};
 use std::sync::Arc;
-use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use krill_client::attach::{Stream, StreamEvent};
 use krill_client::{Client, ClientError};
@@ -14,27 +15,41 @@ use super::Error;
 use crate::platform::{self, Terminal};
 
 const ATTACH_RETRIES: usize = 5;
-const OUTPUT_POLL: Duration = Duration::from_millis(25);
+const ATTACH_TIMEOUT: Duration = Duration::from_secs(5);
+const POLL: Duration = Duration::from_millis(25);
 const DETACH_KEY: u8 = 0x1c;
-const INTERRUPT_KEY: u8 = 0x03;
+const MAX_PENDING_INPUT: usize = 64 * 1024;
 
 enum End {
     Detached,
-    Closed(Option<String>),
+    Closed {
+        reason: Option<String>,
+        displayed_end: u64,
+    },
 }
 
-pub(super) fn execute(client: &Client, id: TermId, no_raw: bool) -> Result<(), Error> {
-    let mut stdin_open = true;
-    for reattach in [false, true] {
-        let stream = Arc::new(open(client, id)?);
-        let result = {
-            let terminal = Terminal::open(no_raw)?;
-            bridge(&stream, &terminal, &mut stdin_open)
-        };
-        match result {
-            Ok(End::Detached) => return Ok(stream.detach()?),
-            Ok(End::Closed(reason)) => match reason.as_deref() {
-                Some("lagged") if !reattach => {}
+pub(super) fn execute(client: Client, id: TermId, no_raw: bool) -> Result<(), Error> {
+    let terminal = Terminal::open(no_raw)?;
+    let client = Arc::new(client);
+    let mut input = Input::default();
+    let mut displayed_end = None;
+    while let Some(stream) = open(&client, id, &terminal, &mut input)? {
+        let stream = Arc::new(stream);
+        let start = stream.attachment().tail_start;
+        let resume = displayed_end.unwrap_or(start);
+        if start > resume {
+            warn_gap(start - resume, &terminal)?;
+        }
+        match bridge(&stream, &terminal, &mut input, resume) {
+            Ok(End::Detached) => {
+                terminal.restore();
+                return Ok(stream.detach()?);
+            }
+            Ok(End::Closed {
+                reason,
+                displayed_end: end,
+            }) => match reason.as_deref() {
+                Some("lagged") if displayed_end.is_none() => displayed_end = Some(end),
                 Some("eof") | None => return Ok(()),
                 Some(reason) => {
                     return Err(Error::failure(format!(
@@ -43,6 +58,7 @@ pub(super) fn execute(client: &Client, id: TermId, no_raw: bool) -> Result<(), E
                 }
             },
             Err(error) => {
+                terminal.restore();
                 drop(stream.detach());
                 return Err(error);
             }
@@ -51,82 +67,194 @@ pub(super) fn execute(client: &Client, id: TermId, no_raw: bool) -> Result<(), E
     Ok(())
 }
 
-fn open(client: &Client, id: TermId) -> Result<Stream, ClientError> {
-    for _ in 0..ATTACH_RETRIES {
-        let (cols, rows) = platform::size();
-        match Stream::open(client, id, cols, rows) {
-            Err(ClientError::Unavailable) => thread::sleep(Duration::from_secs(1)),
-            result => return result,
-        }
-    }
-    let (cols, rows) = platform::size();
-    Stream::open(client, id, cols, rows)
+fn warn_gap(bytes: u64, terminal: &Terminal) -> Result<(), Error> {
+    let newline = if terminal.raw() { "\r\n" } else { "\n" };
+    write!(
+        io::stderr().lock(),
+        "krill: 재부착 중 터미널 출력 {bytes}바이트가 유실되었습니다{newline}"
+    )?;
+    Ok(())
 }
 
-fn bridge(stream: &Arc<Stream>, terminal: &Terminal, stdin_open: &mut bool) -> Result<End, Error> {
-    let output = start_output(Arc::clone(stream))?;
-    let mut send_open = true;
-    let mut bytes = [0; 4096];
+fn open(
+    client: &Arc<Client>,
+    id: TermId,
+    terminal: &Terminal,
+    input: &mut Input,
+) -> Result<Option<Stream>, Error> {
+    for attempt in 0..=ATTACH_RETRIES {
+        let Some(result) = open_attempt(Arc::clone(client), id, terminal, input)? else {
+            return Ok(None);
+        };
+        match result {
+            Err(ClientError::Unavailable) if attempt < ATTACH_RETRIES => {
+                if wait_retry(terminal, input)? {
+                    return Ok(None);
+                }
+            }
+            result => return Ok(Some(result?)),
+        }
+    }
+    Ok(None)
+}
+
+fn open_attempt(
+    client: Arc<Client>,
+    id: TermId,
+    terminal: &Terminal,
+    input: &mut Input,
+) -> Result<Option<Result<Stream, ClientError>>, Error> {
+    if terminal.interrupted() {
+        return Ok(None);
+    }
+    let (cols, rows) = platform::size();
+    let (send, ready) = mpsc::channel();
+    let deadline = Instant::now() + ATTACH_TIMEOUT;
+    let _opener = thread::Builder::new()
+        .name("krill-attach-open".into())
+        .spawn(move || {
+            drop(send.send(Stream::open_with_timeout(
+                &client,
+                id,
+                cols,
+                rows,
+                ATTACH_TIMEOUT,
+            )));
+        })?;
+    loop {
+        if terminal.interrupted() {
+            return Ok(None);
+        }
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if let Some(result) = receive(&ready, input, remaining)? {
+            return Ok(Some(result));
+        }
+        if remaining.is_zero() {
+            return Err(ClientError::Timeout.into());
+        }
+        if input.can_read() && input.read(terminal)? {
+            return Ok(None);
+        }
+    }
+}
+
+fn wait_retry(terminal: &Terminal, input: &mut Input) -> Result<bool, Error> {
+    let deadline = Instant::now() + Duration::from_secs(1);
+    while Instant::now() < deadline {
+        if terminal.interrupted() {
+            return Ok(true);
+        }
+        if input.can_read() {
+            if input.read(terminal)? {
+                return Ok(true);
+            }
+        } else {
+            thread::sleep(POLL.min(deadline.saturating_duration_since(Instant::now())));
+        }
+    }
+    Ok(false)
+}
+
+fn bridge(
+    stream: &Arc<Stream>,
+    terminal: &Terminal,
+    input: &mut Input,
+    resume: u64,
+) -> Result<End, Error> {
+    let mut send_open = input.flush(stream)?;
+    let output = Output::start(Arc::clone(stream), resume)?;
     loop {
         if terminal.interrupted() {
             return Ok(End::Detached);
         }
-        match output.try_recv() {
-            Ok(result) => return result,
-            Err(TryRecvError::Disconnected) => return Err(output_disconnected()),
-            Err(TryRecvError::Empty) => {}
+        if let Some(result) = receive(&output.done, input, POLL)? {
+            return result;
         }
         if send_open && terminal.resized() {
             let (cols, rows) = platform::size();
             send_open = sent(stream.resize(cols, rows))?;
         }
-        if *stdin_open && send_open {
-            if input(stream, terminal, stdin_open, &mut bytes, &mut send_open)? {
-                return Ok(End::Detached);
+        if input.can_read() {
+            let detach = input.read(terminal)?;
+            if send_open {
+                send_open = input.flush(stream)?;
             }
-        } else {
-            match output.recv_timeout(OUTPUT_POLL) {
-                Ok(result) => return result,
-                Err(mpsc::RecvTimeoutError::Disconnected) => return Err(output_disconnected()),
-                Err(mpsc::RecvTimeoutError::Timeout) => {}
+            if detach {
+                return Ok(End::Detached);
             }
         }
     }
 }
 
-fn input(
-    stream: &Stream,
-    terminal: &Terminal,
-    stdin_open: &mut bool,
-    bytes: &mut [u8],
-    send_open: &mut bool,
-) -> Result<bool, Error> {
-    match Terminal::read(bytes)? {
-        None => Ok(false),
-        Some(0) => {
-            *stdin_open = false;
-            Ok(terminal.raw())
-        }
-        Some(count) => {
-            let chunk = bytes
-                .get(..count)
-                .ok_or_else(|| Error::failure("입력 길이가 올바르지 않습니다"))?;
-            let key = chunk
-                .iter()
-                .position(|&byte| byte == DETACH_KEY || (terminal.raw() && byte == INTERRUPT_KEY));
-            let prefix = chunk.get(..key.unwrap_or(count)).unwrap_or_default();
-            if !prefix.is_empty() {
-                *send_open = sent(stream.write_input(prefix))?;
-            }
-            Ok(key.is_some())
+fn receive<T>(ready: &Receiver<T>, input: &Input, limit: Duration) -> Result<Option<T>, Error> {
+    let wait = if input.can_read() {
+        Duration::ZERO
+    } else {
+        POLL.min(limit)
+    };
+    match ready.recv_timeout(wait) {
+        Ok(result) => Ok(Some(result)),
+        Err(RecvTimeoutError::Timeout) => Ok(None),
+        Err(RecvTimeoutError::Disconnected) => {
+            Err(Error::failure("터미널 스트림 작업이 중단되었습니다"))
         }
     }
+}
+
+#[derive(Default)]
+struct Input {
+    pending: Vec<u8>,
+    eof: bool,
+}
+
+impl Input {
+    fn can_read(&self) -> bool {
+        !self.eof && self.pending.len() < MAX_PENDING_INPUT
+    }
+
+    fn read(&mut self, terminal: &Terminal) -> Result<bool, Error> {
+        let mut bytes = [0; 4096];
+        let limit = (MAX_PENDING_INPUT - self.pending.len()).min(bytes.len());
+        let buffer = bytes.get_mut(..limit).ok_or_else(invalid_length)?;
+        match Terminal::read(buffer)? {
+            None => Ok(false),
+            Some(0) => {
+                self.eof = true;
+                Ok(terminal.raw())
+            }
+            Some(count) => {
+                let chunk = buffer.get(..count).ok_or_else(invalid_length)?;
+                let key = chunk.iter().position(|&byte| byte == DETACH_KEY);
+                let prefix = chunk
+                    .get(..key.unwrap_or(count))
+                    .ok_or_else(invalid_length)?;
+                self.pending.extend_from_slice(prefix);
+                Ok(key.is_some())
+            }
+        }
+    }
+
+    fn flush(&mut self, stream: &Stream) -> Result<bool, Error> {
+        if self.pending.is_empty() {
+            return Ok(true);
+        }
+        if sent(stream.write_input(&self.pending))? {
+            self.pending.clear();
+            Ok(true)
+        } else {
+            Ok(false)
+        }
+    }
+}
+
+fn invalid_length() -> Error {
+    Error::failure("입력 길이가 올바르지 않습니다")
 }
 
 fn sent(result: Result<(), ClientError>) -> Result<bool, Error> {
     match result {
         Ok(()) => Ok(true),
-        // A close can race with input. The output reader obtains the actual reason.
+        // Keep unsent bytes until the output side reports why the channel closed.
         Err(ClientError::Protocol(ref message)) if message == "stream channel is closed" => {
             Ok(false)
         }
@@ -134,29 +262,59 @@ fn sent(result: Result<(), ClientError>) -> Result<bool, Error> {
     }
 }
 
-fn start_output(stream: Arc<Stream>) -> Result<Receiver<Result<End, Error>>, Error> {
-    let (done, result) = mpsc::channel();
-    let _output = thread::Builder::new()
-        .name("krill-terminal-output".into())
-        .spawn(move || {
-            drop(done.send(read_output(&stream)));
-        })?;
-    Ok(result)
+struct Output {
+    done: Receiver<Result<End, Error>>,
+    active: Arc<AtomicBool>,
 }
 
-fn read_output(stream: &Stream) -> Result<End, Error> {
-    let mut out = io::stdout().lock();
-    loop {
-        match stream.read()? {
-            StreamEvent::Output(bytes) => {
-                out.write_all(&bytes)?;
-                out.flush()?;
-            }
-            StreamEvent::Closed { reason } => return Ok(End::Closed(reason)),
-        }
+impl Output {
+    fn start(stream: Arc<Stream>, resume: u64) -> Result<Self, Error> {
+        let (send, done) = mpsc::channel();
+        let active = Arc::new(AtomicBool::new(true));
+        let writing = Arc::clone(&active);
+        let _output = thread::Builder::new()
+            .name("krill-terminal-output".into())
+            .spawn(move || {
+                drop(send.send(read_output(&stream, resume, &writing)));
+            })?;
+        Ok(Self { done, active })
     }
 }
 
-fn output_disconnected() -> Error {
-    Error::failure("터미널 출력을 읽을 수 없습니다")
+impl Drop for Output {
+    fn drop(&mut self) {
+        // The output thread checks this while holding stdout, before the emulator reset.
+        self.active.store(false, Ordering::Release);
+    }
+}
+
+fn read_output(stream: &Stream, mut displayed_end: u64, active: &AtomicBool) -> Result<End, Error> {
+    let mut cursor = stream.attachment().tail_start;
+    loop {
+        let bytes = match stream.read()? {
+            StreamEvent::Output(bytes) => bytes,
+            StreamEvent::Closed { reason } => {
+                return Ok(End::Closed {
+                    reason,
+                    displayed_end,
+                });
+            }
+        };
+        let len = bytes.len() as u64;
+        let skip = displayed_end.saturating_sub(cursor).min(len);
+        cursor = cursor
+            .checked_add(len)
+            .ok_or_else(|| Error::failure("터미널 출력 위치가 범위를 벗어났습니다"))?;
+        let mut out = io::stdout().lock();
+        if !active.load(Ordering::Acquire) {
+            return Ok(End::Detached);
+        }
+        let skip = usize::try_from(skip).map_err(|_| invalid_length())?;
+        let new = bytes.get(skip..).ok_or_else(invalid_length)?;
+        if !new.is_empty() {
+            out.write_all(new)?;
+            out.flush()?;
+            displayed_end = cursor;
+        }
+    }
 }

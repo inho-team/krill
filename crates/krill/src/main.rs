@@ -15,10 +15,7 @@ fn main() -> ExitCode {
     match commands::Cli::try_parse() {
         Ok(cli) => match commands::execute(cli) {
             Ok(()) => ExitCode::SUCCESS,
-            Err(error) => {
-                drop(writeln!(io::stderr().lock(), "krill: {}", error.message));
-                ExitCode::from(error.code)
-            }
+            Err(error) => report(&error),
         },
         Err(error)
             if matches!(
@@ -26,15 +23,10 @@ fn main() -> ExitCode {
                 ErrorKind::DisplayHelp | ErrorKind::DisplayVersion
             ) =>
         {
-            match write!(io::stdout().lock(), "{error}") {
+            let mut out = io::stdout().lock();
+            match write!(out, "{error}").and_then(|()| out.flush()) {
                 Ok(()) => ExitCode::SUCCESS,
-                Err(error) => {
-                    drop(writeln!(
-                        io::stderr().lock(),
-                        "krill: 출력을 쓰지 못했습니다 ({error})"
-                    ));
-                    ExitCode::FAILURE
-                }
+                Err(error) => report(&error.into()),
             }
         }
         Err(_) => {
@@ -45,4 +37,11 @@ fn main() -> ExitCode {
             ExitCode::from(2)
         }
     }
+}
+
+fn report(error: &commands::Error) -> ExitCode {
+    if error.code != 0 {
+        drop(writeln!(io::stderr().lock(), "krill: {}", error.message));
+    }
+    ExitCode::from(error.code)
 }

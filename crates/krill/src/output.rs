@@ -17,8 +17,13 @@ pub(crate) fn line(args: fmt::Arguments<'_>) -> Result<(), Error> {
 
 pub(crate) fn json(value: &impl Serialize) -> Result<(), Error> {
     let mut out = io::stdout().lock();
-    serde_json::to_writer(&mut out, value)
-        .map_err(|error| Error::failure(format!("JSON 출력을 쓰지 못했습니다 ({error})")))?;
+    serde_json::to_writer(&mut out, value).map_err(|error| {
+        if error.io_error_kind() == Some(io::ErrorKind::BrokenPipe) {
+            io::Error::from(io::ErrorKind::BrokenPipe).into()
+        } else {
+            Error::failure(format!("JSON 출력을 쓰지 못했습니다 ({error})"))
+        }
+    })?;
     writeln!(out)?;
     out.flush()?;
     Ok(())
