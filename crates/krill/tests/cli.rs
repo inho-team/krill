@@ -1,0 +1,204 @@
+//! CLI integration tests using isolated Unix daemon sessions.
+#![cfg(unix)]
+#![expect(
+    clippy::unwrap_used,
+    reason = "Test failures identify the failed operation"
+)]
+
+#[path = "cli/fixture.rs"]
+mod fixture;
+#[path = "cli/peer.rs"]
+mod peer;
+#[path = "cli/raw.rs"]
+mod raw;
+
+use std::fs;
+use std::io::Write;
+use std::process::Stdio;
+use std::time::Duration;
+
+use krill_daemon::lock::CoreLock;
+use krill_protocol::api::{Event, LsResult, StatusResult, TermState};
+
+use fixture::{Fixture, Lines, json, text, until};
+
+#[test]
+fn run_then_ls_shows_terminal() {
+    let f = Fixture::new();
+    let id = f.run("exec /bin/cat");
+    let listed = text(f.cli().arg("ls").output().unwrap());
+    assert!(listed.contains("시험 터미널"));
+    assert!(listed.contains(&id));
+}
+
+#[test]
+fn run_with_cwd_env_and_attach() {
+    let f = Fixture::new();
+    let cwd = f.paths.root.join("work");
+    fs::create_dir_all(&cwd).unwrap();
+    let mut run = fixture::ChildGuard(
+        f.cli()
+            .current_dir(&f.paths.root)
+            .env("KRILL_TEST_ENV", "passed")
+            .args([
+                "run",
+                "--attach",
+                "--cwd",
+                "work",
+                "--",
+                "/bin/sh",
+                "-c",
+                "printf '%s %s\\n' \"$PWD\" \"$KRILL_TEST_ENV\"; exec /bin/cat",
+            ])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let output = Lines::new(run.0.stdout.take().unwrap());
+    output.wait_for(&format!("{} passed", cwd.display()));
+    let term = f.term();
+    assert_eq!((term.cols, term.rows), (80, 24));
+    run.0.stdin.as_mut().unwrap().write_all(b"\x1c").unwrap();
+    assert!(run.wait().success());
+}
+
+#[test]
+fn send_then_attach_sees_output() {
+    let f = Fixture::new();
+    let id = f.run("IFS= read -r line; printf 'received=%s\\n' \"$line\"; exec /bin/cat");
+    let _output = f.ok(&["send", &id, "hello", "--enter"]);
+    let mut attach = f.attach(&id);
+    let output = Lines::new(attach.0.stdout.take().unwrap());
+    output.wait_for("received=hello");
+    attach.0.stdin.as_mut().unwrap().write_all(b"\x1c").unwrap();
+    assert!(attach.wait().success());
+}
+
+#[test]
+fn detach_key_split_across_reads_still_detaches() {
+    let f = Fixture::new();
+    let id = f.run("stty -echo; printf 'ready\\n'; IFS= read -r line; printf 'seen=%s\\n' \"$line\"; exec /bin/cat");
+    let mut attach = f.attach(&id);
+    let output = Lines::new(attach.0.stdout.take().unwrap());
+    output.wait_for("ready");
+    let input = attach.0.stdin.as_mut().unwrap();
+    input.write_all(b"first\n").unwrap();
+    output.wait_for("seen=first");
+    input.write_all(b"before\x1cafter\n").unwrap();
+    assert!(attach.wait().success());
+    assert_eq!(f.term().state, TermState::Running);
+}
+
+#[test]
+fn doctor_reports_unresponsive_core_lock() {
+    let f = Fixture::new();
+    fs::create_dir_all(&f.paths.root).unwrap();
+    let mut lock = fixture::ChildGuard(
+        std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "hold_test_lock", "--ignored", "--nocapture"])
+            .env("KRILL_TEST_CORE_LOCK", &f.paths.core_lock)
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    until(|| f.paths.root.join("locked").exists());
+    let doctor = f.cli().arg("doctor").output().unwrap();
+    assert_eq!(doctor.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&doctor.stderr).contains("core.lock"));
+    lock.0.kill().unwrap();
+}
+
+#[test]
+#[ignore = "Helper process invoked in the lock test"]
+fn hold_test_lock() {
+    let Some(path) = std::env::var_os("KRILL_TEST_CORE_LOCK") else {
+        return;
+    };
+    let path = std::path::Path::new(&path);
+    let _lock = CoreLock::acquire(path, Some(Duration::ZERO)).unwrap();
+    fs::write(path.with_file_name("locked"), []).unwrap();
+    std::thread::sleep(Duration::from_secs(15));
+}
+
+#[test]
+fn doctor_ok_on_healthy_daemon() {
+    let f = Fixture::new();
+    let _id = f.run("exec /bin/cat");
+    let info: krill_protocol::api::DaemonInfoResult = json(&f.ok(&["doctor", "--json"]));
+    assert_eq!(info.build_id, "cli-test");
+    assert_eq!(info.holders.first().unwrap().terms, 1);
+    assert!(f.ok(&["doctor"]).contains(&f.term().holder_pid.to_string()));
+}
+
+#[test]
+fn daemon_restart_keeps_terminals() {
+    let f = Fixture::new();
+    let _id = f.run("exec /bin/cat");
+    let before = f.term();
+    let old = f.info();
+    let output = text(
+        f.cli()
+            .env("KRILL_TEST_BUILD_ID", "cli-next")
+            .args(["daemon", "restart"])
+            .output()
+            .unwrap(),
+    );
+    let new = f.info();
+    assert_ne!(old.pid, new.pid);
+    assert!(new.generation > old.generation);
+    assert_eq!(new.build_id, "cli-next");
+    assert!(output.contains(&new.pid.to_string()));
+    until(|| f.term().state == TermState::Running);
+    assert_eq!(f.term(), before);
+    let holder = f.info().holders.pop().unwrap();
+    assert_eq!(holder.pid, before.holder_pid);
+    assert!(holder.draining);
+}
+
+#[test]
+fn json_output_matches_api_types() {
+    let f = Fixture::new();
+    let _id = f.run("exec /bin/cat");
+    let listed: LsResult = json(&f.ok(&["ls", "--json"]));
+    let status: StatusResult = json(&f.ok(&["status", "--json"]));
+    assert_eq!(status.terms, vec![(f.term().id, None, 0)]);
+
+    let mut events = fixture::ChildGuard(
+        f.cli()
+            .args(["events", "--json"])
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let event: Event = json(&Lines::new(events.0.stdout.take().unwrap()).next());
+    assert_eq!(
+        event,
+        Event::Snapshot {
+            terms: listed.terms
+        }
+    );
+}
+
+#[test]
+fn kill_and_rm_lifecycle() {
+    let f = Fixture::new();
+    let id = f.run("exec /bin/cat");
+    let active = f.cli().args(["rm", &id]).output().unwrap();
+    assert_eq!(active.status.code(), Some(2));
+    let _output = f.ok(&["kill", &id, "--signal", "KILL"]);
+    until(|| f.term().state == TermState::Exited);
+    let _output = f.ok(&["rm", &id]);
+    let result: LsResult = json(&f.ok(&["ls", "--json"]));
+    assert!(result.terms.is_empty());
+}
+
+#[test]
+fn daemon_absent_info_exits_1_without_autostart() {
+    let f = Fixture::new();
+    let result = f.cli().args(["daemon", "info"]).output().unwrap();
+    assert_eq!(result.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&result.stderr).contains("데몬이 실행 중이 아닙니다"));
+    assert!(!f.paths.root.exists());
+}

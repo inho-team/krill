@@ -1,0 +1,41 @@
+use std::convert::Infallible;
+use std::io;
+use std::path::Path;
+
+pub(crate) struct Terminal {
+    never: Infallible,
+}
+
+impl Terminal {
+    pub(crate) fn open(_: bool) -> io::Result<Self> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+
+    pub(crate) fn raw(&self) -> bool {
+        match self.never {}
+    }
+
+    pub(crate) fn interrupted(&self) -> bool {
+        match self.never {}
+    }
+
+    pub(crate) fn resized(&self) -> bool {
+        match self.never {}
+    }
+
+    pub(crate) fn read(_: &mut [u8]) -> io::Result<Option<usize>> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+}
+
+pub(crate) fn size() -> (u16, u16) {
+    (80, 24)
+}
+
+pub(crate) fn process_exists(_: u32) -> io::Result<bool> {
+    Err(io::ErrorKind::Unsupported.into())
+}
+
+pub(crate) fn core_locked(_: &Path) -> io::Result<bool> {
+    Err(io::ErrorKind::Unsupported.into())
+}
