@@ -4089,8 +4089,9 @@ private final class SocketListener: @unchecked Sendable {
             close(fd)
         }
         let authorizedPeer = isAuthorizedAgentPeer(fd: fd)
+        let reader = AgentRequestReader(fileDescriptor: fd)
         let decoder = JSONDecoder()
-        AgentConnectionRequestLoop.run(readLine: { readLine(from: fd) }) { line in
+        AgentConnectionRequestLoop.run(authorized: authorizedPeer, readLine: reader.readLine) { line in
             guard let data = line.data(using: .utf8),
                   let request = try? decoder.decode(Request.self, from: data)
             else {
@@ -4360,24 +4361,6 @@ private func handleRequest(
         return ["id": request.id, "ok": false, "error": ["code": error.code, "message": error.message]]
     } catch {
         return ["id": request.id, "ok": false, "error": ["code": "accessibility_error", "message": String(describing: error)]]
-    }
-}
-
-private func readLine(from fd: Int32) -> String? {
-    var bytes: [UInt8] = []
-    var byte: UInt8 = 0
-    while true {
-        let count = read(fd, &byte, 1)
-        if count == 0 {
-            return bytes.isEmpty ? nil : String(bytes: bytes, encoding: .utf8)
-        }
-        if count < 0 {
-            return nil
-        }
-        if byte == 10 {
-            return String(bytes: bytes, encoding: .utf8)
-        }
-        bytes.append(byte)
     }
 }
 

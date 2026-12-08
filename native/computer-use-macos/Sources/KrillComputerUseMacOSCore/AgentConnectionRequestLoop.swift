@@ -2,8 +2,9 @@
 import Foundation
 
 public enum AgentConnectionRequestLoop {
-    /// Serves request lines until `readLine` returns nil or `handle` returns false.
-    public static func run(readLine: () -> String?, handle: (String) -> Bool) {
+    /// Serves an authorized peer until `readLine` returns nil or `handle` returns false.
+    public static func run(authorized: Bool, readLine: () -> String?, handle: (String) -> Bool) {
+        guard authorized else { return }
         var keepServing = true
         while keepServing {
             // Why: a connection thread outlives its requests; without a per-request pool, objects

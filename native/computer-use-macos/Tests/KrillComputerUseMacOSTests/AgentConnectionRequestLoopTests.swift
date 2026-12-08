@@ -9,7 +9,7 @@ final class AgentConnectionRequestLoopTests: XCTestCase {
         weak var screenshotBuffer: NSObject?
         var releasedBeforeNextRequest: Bool?
 
-        AgentConnectionRequestLoop.run(readLine: { lines.isEmpty ? nil : lines.removeFirst() }) { line in
+        AgentConnectionRequestLoop.run(authorized: true, readLine: { lines.isEmpty ? nil : lines.removeFirst() }) { line in
             if line == "screenshot" {
                 let buffer = NSObject()
                 screenshotBuffer = buffer
@@ -23,6 +23,13 @@ final class AgentConnectionRequestLoopTests: XCTestCase {
 
         XCTAssertEqual(releasedBeforeNextRequest, true)
     }
-
-
+    func testRejectsUnauthorizedPeerBeforeReading() {
+        AgentConnectionRequestLoop.run(authorized: false, readLine: {
+            XCTFail("Unauthorized peer reached the frame reader")
+            return "request"
+        }) { _ in
+            XCTFail("Unauthorized peer reached the request handler")
+            return false
+        }
+    }
 }
