@@ -11,7 +11,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        # macOS runners can queue for a long time, so pull requests check Windows only.
+        os: ${{ github.event_name == 'push' && fromJSON('["macos-latest", "windows-latest"]') || fromJSON('["windows-latest"]') }}
     defaults:
       run:
         shell: bash
