@@ -33,6 +33,10 @@ impl Listener {
     pub(crate) fn wake(&self) {}
 }
 
+pub(crate) fn accept_retryable(_error: &PlatformError) -> bool {
+    false
+}
+
 /// An unavailable local byte stream on Windows.
 pub struct Stream {
     _unsupported: (),
@@ -59,6 +63,10 @@ impl Stream {
 
     /// Closes both directions of the connection.
     pub fn shutdown(&self) {}
+
+    pub(crate) fn set_read_timeout(&self, _timeout: std::time::Duration) -> io::Result<()> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
 }
 
 impl Read for Stream {
@@ -104,6 +112,14 @@ impl Read for PtyReader {
 }
 
 impl Pty {
+    pub(crate) fn enable_nonblocking(&self) -> Result<(), PlatformError> {
+        Err(PlatformError::Unsupported)
+    }
+
+    pub(crate) fn write_available(&self, _bytes: &[u8]) -> io::Result<usize> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+
     /// Starts a terminal process.
     ///
     /// # Errors

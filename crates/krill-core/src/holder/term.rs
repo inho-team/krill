@@ -46,6 +46,7 @@ pub(super) struct Term {
     pub(super) tail: Tail,
     pub(super) status: Option<Vec<u8>>,
     pub(super) viewers: u32,
+    exit: Option<ExitInfo>,
 }
 
 impl Term {
@@ -60,6 +61,7 @@ impl Term {
             tail: Tail::new(TAIL_BYTES),
             status: None,
             viewers: 0,
+            exit: None,
         }
     }
 
@@ -70,8 +72,21 @@ impl Term {
             cols: self.cols,
             rows: self.rows,
             offset,
-            exited: self.process.is_none(),
+            exited: self.exit.is_some(),
         }
+    }
+
+    pub(super) fn running(&self) -> bool {
+        self.process.is_some()
+    }
+
+    pub(super) fn exit_message(&self, term: u32) -> Option<Msg> {
+        let exit = self.exit?;
+        Some(Msg::Exited {
+            term,
+            code: exit.code,
+            signal: exit.signal,
+        })
     }
 
     fn push_input(&mut self, input: Input) -> bool {
@@ -99,7 +114,7 @@ impl Term {
             .is_some_and(|active| Arc::ptr_eq(active, process))
     }
 
-    pub(super) fn stop(self) {
+    fn stop(self) {
         if let Some(process) = self.process {
             process.stop();
         }
@@ -122,7 +137,7 @@ impl Process {
         };
         let (pty, child) = Pty::spawn(&spec)?;
         let process = Arc::new(Self { child });
-        match pty.reader() {
+        match pty.enable_nonblocking().and_then(|()| pty.reader()) {
             Ok(reader) => Ok((process, pty, reader)),
             Err(error) => {
                 drop(pty);
@@ -159,6 +174,12 @@ struct Launch {
     start: [Sender<()>; 2],
 }
 
+#[derive(Default)]
+pub(super) struct PendingSpawn {
+    pub(super) viewers: u32,
+    release: bool,
+}
+
 impl State {
     fn terminal(&mut self, id: u32, process: &Arc<Process>) -> Option<&mut Term> {
         self.terms.get_mut(&id).filter(|term| term.owns(process))
@@ -169,13 +190,22 @@ impl Holder {
     pub(super) fn spawn_term(self: &Arc<Self>, peer: u64, req: SpawnReq) {
         let id = req.term;
         let mut state = self.lock();
-        if state.lifecycle != Lifecycle::Running || !state.owns_core(peer) {
+        if !state.owns_core(peer) {
+            return;
+        }
+        if state.lifecycle != Lifecycle::Running {
+            self.reply(
+                state,
+                Msg::SpawnFailed {
+                    term: id,
+                    error: "holder_exiting".into(),
+                },
+            );
             return;
         }
         if state.draining {
-            drop(state);
             self.reply(
-                peer,
+                state,
                 Msg::SpawnFailed {
                     term: id,
                     error: "draining".into(),
@@ -185,18 +215,22 @@ impl Holder {
         }
         if let Some(term) = state.terms.get(&id) {
             let pid = term.pid;
-            drop(state);
-            self.reply(peer, Msg::Spawned { term: id, pid });
+            self.reply(state, Msg::Spawned { term: id, pid });
             return;
         }
-        if !state.spawns.insert(id) {
+        let std::collections::btree_map::Entry::Vacant(slot) = state.spawns.entry(id) else {
             return;
-        }
+        };
+        let _reserved = slot.insert(PendingSpawn::default());
         state.startup = None;
         drop(state);
+        self.finish_spawn(id, self.launch(req));
+    }
 
+    fn launch(self: &Arc<Self>, req: SpawnReq) -> Result<Launch, PlatformError> {
+        let id = req.term;
         let (cols, rows) = (req.cols, req.rows);
-        let started = Process::start(req).and_then(|(process, pty, reader)| {
+        Process::start(req).and_then(|(process, pty, reader)| {
             match self.start_pumps(id, &process, pty, reader) {
                 Ok(start) => Ok(Launch {
                     term: Term::new(process, cols, rows),
@@ -207,48 +241,42 @@ impl Holder {
                     Err(error.into())
                 }
             }
-        });
-        self.finish_spawn(id, started);
+        })
     }
 
     fn finish_spawn(&self, id: u32, started: Result<Launch, PlatformError>) {
-        let (launch, msg) = match started {
-            Ok(launch) => {
-                let pid = launch.term.pid;
-                (Some(launch), Msg::Spawned { term: id, pid })
-            }
-            Err(error) => (
-                None,
-                Msg::SpawnFailed {
-                    term: id,
-                    error: error.to_string(),
-                },
-            ),
-        };
-        let batch = Batch::new(None, [msg]);
-        let mut state = self.wait_for_room(self.lock(), &batch, |_| true);
-        let mut start = None;
-        if state.lifecycle == Lifecycle::Running {
-            if let Some(Launch { term, start: gates }) = launch {
-                drop(state.terms.insert(id, term));
-                start = Some(gates);
-            }
-            if let Some(core) = state.core.as_mut() {
-                core.queue(batch);
-            }
-        } else if let Some(Launch { term, start }) = launch {
-            drop(state);
-            drop(start);
-            term.stop();
-            state = self.lock();
-        }
-        let _reserved = state.spawns.remove(&id);
+        let mut state = self.lock();
+        let pending = state.spawns.remove(&id).unwrap_or_default();
         self.changed.notify_all();
-        drop(state);
-        if let Some(start) = start {
-            for gate in start {
-                let _started = gate.send(());
+        let Launch { mut term, start } = match started {
+            Ok(launch) => launch,
+            Err(error) => {
+                self.reply(
+                    state,
+                    Msg::SpawnFailed {
+                        term: id,
+                        error: error.to_string(),
+                    },
+                );
+                return;
             }
+        };
+        let msg = Msg::Spawned {
+            term: id,
+            pid: term.pid,
+        };
+        if pending.release {
+            state.releases += 1;
+            self.reply(state, msg);
+            drop(start);
+            self.stop_released(term);
+            return;
+        }
+        term.viewers = pending.viewers;
+        drop(state.terms.insert(id, term));
+        self.reply(state, msg);
+        for gate in start {
+            let _started = gate.send(());
         }
     }
 
@@ -290,8 +318,10 @@ impl Holder {
         match msg {
             Msg::Drain => state.draining = true,
             Msg::Viewers { term, count } => {
-                if let Some(term) = state.terms.get_mut(&term) {
-                    term.viewers = count;
+                if let Some(active) = state.terms.get_mut(&term) {
+                    active.viewers = count;
+                } else if let Some(spawn) = state.spawns.get_mut(&term) {
+                    spawn.viewers = count;
                 }
             }
             Msg::Release { term } => self.release(state, term),
@@ -303,36 +333,39 @@ impl Holder {
                 }
             }
             Msg::Input { term, bytes } => {
-                self.enqueue_input(state, peer, term, Input::Bytes(bytes));
+                self.enqueue_input(state, term, Input::Bytes(bytes));
             }
             Msg::Resize { term, cols, rows } => {
-                self.enqueue_input(state, peer, term, Input::Resize { cols, rows });
+                self.enqueue_input(state, term, Input::Resize { cols, rows });
             }
             _ => {}
         }
     }
 
-    fn enqueue_input(&self, mut state: MutexGuard<'_, State>, peer: u64, id: u32, input: Input) {
-        let queued = state
+    fn enqueue_input(&self, mut state: MutexGuard<'_, State>, id: u32, input: Input) {
+        if state
             .terms
             .get_mut(&id)
-            .is_none_or(|term| term.push_input(input));
-        drop(state);
-        if queued {
+            .is_some_and(|term| term.push_input(input))
+        {
             self.changed.notify_all();
-        } else {
-            // The protocol has no input acknowledgment or per-terminal flow control.
-            self.disconnect(peer);
         }
     }
 
     fn release(&self, mut state: MutexGuard<'_, State>, id: u32) {
         let Some(term) = state.terms.remove(&id) else {
+            if let Some(spawn) = state.spawns.get_mut(&id) {
+                spawn.release = true;
+            }
             return;
         };
         state.releases += 1;
         drop(state);
         self.changed.notify_all();
+        self.stop_released(term);
+    }
+
+    fn stop_released(&self, term: Term) {
         term.stop();
         self.lock().releases -= 1;
         self.changed.notify_all();
@@ -341,12 +374,27 @@ impl Holder {
     fn write_to_pty(&self, id: u32, process: &Arc<Process>, pty: &Pty) {
         while let Some(input) = self.next_input(id, process) {
             match input {
-                Input::Bytes(bytes) => {
-                    drop(pty.write_all(&bytes));
-                }
+                Input::Bytes(bytes) => self.write_input(id, process, pty, &bytes),
                 Input::Resize { cols, rows } => self.resize(id, process, pty, cols, rows),
             }
         }
+    }
+
+    fn write_input(&self, id: u32, process: &Arc<Process>, pty: &Pty, mut bytes: &[u8]) {
+        while !bytes.is_empty() && self.can_write(id, process) {
+            match pty.write_available(bytes) {
+                Ok(count) => bytes = bytes.get(count..).unwrap_or_default(),
+                Err(error) if retry_pty_io(&error) => {}
+                Err(_) => return,
+            }
+        }
+    }
+
+    fn can_write(&self, id: u32, process: &Arc<Process>) -> bool {
+        self.lock()
+            .terms
+            .get(&id)
+            .is_some_and(|term| term.owns(process))
     }
 
     fn resize(&self, id: u32, process: &Arc<Process>, pty: &Pty, cols: u16, rows: u16) {
@@ -359,14 +407,13 @@ impl Holder {
 
     fn next_input(&self, id: u32, process: &Arc<Process>) -> Option<Input> {
         let mut state = self.lock();
-        while state.lifecycle == Lifecycle::Running {
+        loop {
             let term = state.terminal(id, process)?;
             if let Some(input) = term.pop_input() {
                 return Some(input);
             }
             state = self.wait(state);
         }
-        None
     }
 
     fn read_from_pty(&self, id: u32, process: &Arc<Process>, mut reader: PtyReader) {
@@ -394,7 +441,7 @@ impl Holder {
                     // after observing exit before publishing its final status.
                     None => exit_seen = process.child.try_wait().ok().flatten(),
                 },
-                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                Err(error) if retry_pty_io(&error) => {}
                 Err(_) => {
                     drop(reader);
                     process.stop();
@@ -441,33 +488,38 @@ impl Holder {
         if let Some(latest) = latest {
             term.status = Some(latest);
         }
-        if let Some(core) = state.core.as_mut() {
+        if state.lifecycle == Lifecycle::Running
+            && let Some(core) = state.core.as_mut()
+        {
             core.queue(batch);
         }
         self.changed.notify_all();
     }
 
     fn record_exit(&self, id: u32, process: &Arc<Process>, exit: ExitInfo) {
-        let msg = Msg::Exited {
-            term: id,
-            code: exit.code,
-            signal: exit.signal,
-        };
-        let batch = Batch::new(None, [msg]);
-        let mut state = self.wait_for_room(self.lock(), &batch, |state| {
-            state.terms.get(&id).is_some_and(|term| term.owns(process))
-        });
+        let mut state = self.lock();
         let Some(term) = state.terminal(id, process) else {
             return;
         };
         term.process = None;
+        term.exit = Some(exit);
         term.input = VecDeque::new();
         term.input_bytes = 0;
-        if let Some(core) = state.core.as_mut() {
-            core.queue(batch);
-        }
+        let msg = term.exit_message(id);
         self.changed.notify_all();
+        if let Some(msg) = msg
+            && state.lifecycle == Lifecycle::Running
+        {
+            self.reply(state, msg);
+        }
     }
+}
+
+fn retry_pty_io(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::Interrupted | io::ErrorKind::WouldBlock
+    )
 }
 
 fn read_available(reader: &mut PtyReader, bytes: &mut [u8]) -> io::Result<Option<usize>> {
@@ -475,4 +527,54 @@ fn read_available(reader: &mut PtyReader, bytes: &mut [u8]) -> io::Result<Option
         return reader.read(bytes).map(Some);
     }
     Ok(None)
+}
+
+#[cfg(test)]
+mod tests {
+    use krill_protocol::holder::{Msg, SpawnReq};
+
+    use crate::holder::connection::{Connection, Peer};
+    use crate::holder::tests::{TestDir, test_holder};
+    use crate::platform::{KILL, Stream};
+
+    use super::PendingSpawn;
+
+    #[test]
+    fn pending_spawn_applies_viewers_and_release() {
+        let dir = TestDir::new("pending");
+        let Some((holder, listener)) = test_holder(&dir) else {
+            return;
+        };
+        let _core = Stream::connect(&holder.cfg.socket_path).unwrap();
+        let stream = listener.accept().unwrap();
+        let request = |term| SpawnReq {
+            term,
+            argv: vec!["/bin/sleep".into(), "5".into()],
+            cwd: dir.0.clone(),
+            env: Vec::new(),
+            cols: 80,
+            rows: 24,
+        };
+        let mut state = holder.lock();
+        state.core = Some(Connection::new(Peer { id: 1, stream }, 1));
+        let _first = state.spawns.insert(1, PendingSpawn::default());
+        let _second = state.spawns.insert(2, PendingSpawn::default());
+        drop(state);
+
+        holder.term_command(1, Msg::Viewers { term: 1, count: 3 });
+        holder.finish_spawn(1, holder.launch(request(1)));
+        let viewers = holder.lock().terms.get(&1).map(|term| term.viewers);
+        holder.term_command(1, Msg::Release { term: 1 });
+        assert_eq!(viewers, Some(3));
+
+        holder.term_command(1, Msg::Release { term: 2 });
+        let launch = holder.launch(request(2)).unwrap();
+        let process = launch.term.process.as_ref().unwrap().clone();
+        holder.finish_spawn(2, Ok(launch));
+        let retained = holder.lock().terms.contains_key(&2);
+        let exit = process.child.try_wait().unwrap();
+        holder.term_command(1, Msg::Release { term: 2 });
+        assert!(!retained);
+        assert_eq!(exit.unwrap().signal, Some(KILL));
+    }
 }

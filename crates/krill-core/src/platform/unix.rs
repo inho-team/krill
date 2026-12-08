@@ -14,7 +14,7 @@ use std::path::Path;
 use std::process::{self, Command, Stdio};
 use std::sync::Mutex;
 
-use nix::fcntl::{FcntlArg, FdFlag, fcntl};
+use nix::fcntl::{FcntlArg, FdFlag, OFlag, fcntl};
 use nix::libc;
 use nix::pty::{OpenptyResult, Winsize, openpty};
 use nix::sys::signal::{Signal, killpg};
@@ -67,7 +67,10 @@ impl Listener {
             PollFd::new(&self.socket, PollFlags::IN),
         ];
         let _ready = poll(&mut fds, None).map_err(io::Error::from)?;
-        if fds.first().is_some_and(|fd| !fd.revents().is_empty()) {
+        let socket_ready = fds
+            .get(1)
+            .is_some_and(|fd| fd.revents().contains(PollFlags::IN));
+        if !socket_ready && fds.first().is_some_and(|fd| !fd.revents().is_empty()) {
             return Err(io::Error::from(io::ErrorKind::Interrupted).into());
         }
         self.socket
@@ -79,6 +82,19 @@ impl Listener {
     pub(crate) fn wake(&self) {
         drop(self.wake_write.shutdown(Shutdown::Write));
     }
+}
+
+pub(crate) fn accept_retryable(error: &PlatformError) -> bool {
+    let PlatformError::Io(error) = error else {
+        return false;
+    };
+    matches!(
+        error.kind(),
+        io::ErrorKind::ConnectionAborted | io::ErrorKind::WouldBlock
+    ) || matches!(
+        error.raw_os_error(),
+        Some(libc::EMFILE | libc::ENFILE | libc::ENOMEM | libc::ENOBUFS)
+    )
 }
 
 /// A connected local byte stream.
@@ -106,6 +122,10 @@ impl Stream {
     /// Closes both directions of the connection, including on duplicate descriptors.
     pub fn shutdown(&self) {
         drop(self.0.shutdown(Shutdown::Both));
+    }
+
+    pub(crate) fn set_read_timeout(&self, timeout: std::time::Duration) -> io::Result<()> {
+        self.0.set_read_timeout(Some(timeout))
     }
 }
 
@@ -148,15 +168,19 @@ pub struct PtyReader(File);
 
 impl PtyReader {
     pub(crate) fn wait_readable(&self) -> io::Result<bool> {
-        let mut fds = [PollFd::new(&self.0, PollFlags::IN)];
-        let timeout = Timespec {
-            tv_sec: 0,
-            tv_nsec: 100_000_000,
-        };
-        poll(&mut fds, Some(&timeout))
-            .map(|ready| ready != 0)
-            .map_err(Into::into)
+        wait_for_pty(&self.0, PollFlags::IN)
     }
+}
+
+fn wait_for_pty(master: &File, flags: PollFlags) -> io::Result<bool> {
+    let mut fds = [PollFd::new(master, flags)];
+    let timeout = Timespec {
+        tv_sec: 0,
+        tv_nsec: 100_000_000,
+    };
+    poll(&mut fds, Some(&timeout))
+        .map(|ready| ready != 0)
+        .map_err(Into::into)
 }
 
 impl Read for PtyReader {
@@ -169,6 +193,20 @@ impl Read for PtyReader {
 }
 
 impl Pty {
+    pub(crate) fn enable_nonblocking(&self) -> Result<(), PlatformError> {
+        let current = fcntl(&self.0, FcntlArg::F_GETFL).map_err(io::Error::from)?;
+        let flags = OFlag::from_bits_retain(current) | OFlag::O_NONBLOCK;
+        let _result = fcntl(&self.0, FcntlArg::F_SETFL(flags)).map_err(io::Error::from)?;
+        Ok(())
+    }
+
+    pub(crate) fn write_available(&self, bytes: &[u8]) -> io::Result<usize> {
+        if wait_for_pty(&self.0, PollFlags::OUT)? {
+            return (&self.0).write(bytes);
+        }
+        Ok(0)
+    }
+
     /// Starts a program in a new session with its own controlling terminal.
     ///
     /// # Errors

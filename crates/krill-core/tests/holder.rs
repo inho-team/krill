@@ -101,19 +101,21 @@ impl Core {
         }
     }
 
-    #[expect(
-        clippy::unwrap_used,
-        clippy::panic,
-        reason = "handshake errors fail the test"
-    )]
+    #[expect(clippy::unwrap_used, reason = "socket setup errors fail the test")]
     fn connect(socket: &Path) -> (Self, HolderWelcome) {
         let mut core = Self::new(UnixStream::connect(socket).unwrap());
         core.cwd = socket.parent().unwrap().to_path_buf();
         core.send(&hello());
-        let Msg::Welcome(welcome) = core.next() else {
+        let welcome = core.welcome();
+        (core, welcome)
+    }
+
+    #[expect(clippy::panic, reason = "handshake errors fail the test")]
+    fn welcome(&mut self) -> HolderWelcome {
+        let Msg::Welcome(welcome) = self.next() else {
             panic!("expected Welcome")
         };
-        (core, welcome)
+        welcome
     }
 
     #[expect(clippy::unwrap_used, reason = "protocol or write errors fail the test")]
@@ -308,11 +310,15 @@ fn status_kept_outside_tail() {
     assert_eq!(welcome.terms[0].offset, TAIL_BYTES as u64 + 18);
     assert_eq!(
         adopted.next(),
-        Msg::Tail {
+        Msg::Exited {
             term: 1,
-            offset: welcome.terms[0].offset,
-            bytes: vec![0; TAIL_BYTES]
+            code: Some(0),
+            signal: None
         }
+    );
+    assert!(
+        matches!(adopted.next(), Msg::Tail { term: 1, offset, bytes }
+        if offset == welcome.terms[0].offset && bytes.len() == TAIL_BYTES && bytes.iter().all(|byte| *byte == 0))
     );
     adopted.release(1);
     fixture.exited(TIMEOUT);
@@ -425,5 +431,132 @@ fn slow_core_does_not_block_other_terminals() {
     let (mut adopted, _) = fixture.core();
     adopted.release(1);
     adopted.release(2);
+    fixture.exited(TIMEOUT);
+}
+
+#[test]
+fn stuck_reader_overflow_does_not_disconnect_core() {
+    let fixture = Fixture::start();
+    let (mut core, _) = fixture.core();
+    core.spawn(1, "stty raw -echo; printf stopped; exec sleep 10");
+    let _pid = core.spawned(1);
+    let _ready =
+        core.until(|msg| matches!(msg, Msg::Output { term: 1, bytes, .. } if bytes == b"stopped"));
+    core.spawn(2, "IFS= read -r -t 5 line; printf 'other:%s' \"$line\"");
+    let _pid = core.spawned(2);
+    for _ in 0..4 {
+        core.send(&Msg::Input {
+            term: 1,
+            bytes: vec![b'x'; 8 << 20],
+        });
+    }
+    core.send(&Msg::Input {
+        term: 2,
+        bytes: b"still here\n".to_vec(),
+    });
+    assert!(core.output_until_exit(2, 0).ends_with(b"other:still here"));
+    core.release(1);
+    core.release(2);
+    assert_eq!(core.until(|msg| matches!(msg, Msg::Goodbye)), Msg::Goodbye);
+    fixture.exited(TIMEOUT);
+}
+
+#[test]
+fn spawn_after_exit_decision_gets_spawn_failed() {
+    let fixture = Fixture::start();
+    let (mut core, _) = fixture.core();
+    core.spawn(1, "exit 0");
+    let _pid = core.spawned(1);
+    let _output = core.output_until_exit(1, 0);
+    core.release(1);
+    let deadline = Instant::now() + TIMEOUT;
+    while fixture.socket.exists() && Instant::now() < deadline {
+        thread::yield_now();
+    }
+    assert!(!fixture.socket.exists());
+    core.spawn(2, "exit 0");
+    assert_eq!(
+        core.next(),
+        Msg::SpawnFailed {
+            term: 2,
+            error: "holder_exiting".into()
+        }
+    );
+    assert_eq!(core.next(), Msg::Goodbye);
+    fixture.exited(TIMEOUT);
+}
+
+#[test]
+fn exit_info_resent_after_reconnect() {
+    let fixture = Fixture::start();
+    let (mut core, _) = fixture.core();
+    core.spawn(1, "exit 7");
+    let _pid = core.spawned(1);
+    let _output = core.output_until_exit(1, 7);
+    core.spawn(2, "kill -TERM $$");
+    let _pid = core.spawned(2);
+    let signaled = Msg::Exited {
+        term: 2,
+        code: None,
+        signal: Some(15),
+    };
+    assert_eq!(
+        core.until(|msg| matches!(msg, Msg::Exited { term: 2, .. })),
+        signaled
+    );
+    let (mut adopted, welcome) = fixture.core();
+    assert!(welcome.terms.iter().all(|term| term.exited));
+    assert_eq!(
+        adopted.next(),
+        Msg::Exited {
+            term: 1,
+            code: Some(7),
+            signal: None
+        }
+    );
+    assert_eq!(adopted.next(), signaled);
+    adopted.release(1);
+    adopted.release(2);
+    fixture.exited(TIMEOUT);
+}
+
+#[test]
+fn probe_connection_does_not_evict_pending_core() {
+    let fixture = Fixture::start();
+    let mut core = Core::new(UnixStream::connect(&fixture.socket).unwrap());
+    let mut probe = Core::new(UnixStream::connect(&fixture.socket).unwrap());
+    probe.send(&Msg::Drain);
+    let _rejected = probe.receive(Instant::now() + TIMEOUT).unwrap();
+    drop(probe);
+
+    core.send(&hello());
+    assert!(core.welcome().terms.is_empty());
+    fixture.exited(TIMEOUT);
+}
+
+#[test]
+fn older_generation_hello_is_refused() {
+    let fixture = Fixture::start();
+    let (mut core, _) = fixture.core();
+    core.spawn(1, "IFS= read -r -t 5 line; printf '%s' \"$line\"");
+    let pid = core.spawned(1);
+    let mut stale = Core::new(UnixStream::connect(&fixture.socket).unwrap());
+    stale.send(&Msg::Hello(CoreHello {
+        version: VERSION,
+        build_id: "stale".into(),
+        generation: 0,
+    }));
+    assert_eq!(stale.next(), Msg::Goodbye);
+    assert_eq!(stale.stream.read(&mut [0; 1]).unwrap(), 0);
+    core.send(&Msg::Spawn(SpawnReq {
+        term: 1,
+        argv: Vec::new(),
+        cwd: fixture.dir.clone(),
+        env: Vec::new(),
+        cols: 80,
+        rows: 24,
+    }));
+    assert_eq!(core.spawned(1), pid);
+    core.release(1);
     fixture.exited(TIMEOUT);
 }
