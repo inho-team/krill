@@ -369,6 +369,22 @@ impl Child {
     }
 }
 
+/// Attempts to acquire an exclusive flock on this open file description.
+///
+/// The lock lasts until the file and all its descriptor duplicates close.
+/// Separate opens of the same path contend even within a single process.
+///
+/// # Errors
+///
+/// Returns an error if the operating system cannot perform the lock operation.
+pub fn try_flock(file: &File) -> Result<bool, PlatformError> {
+    match file.try_lock() {
+        Ok(()) => Ok(true),
+        Err(fs::TryLockError::WouldBlock) => Ok(false),
+        Err(fs::TryLockError::Error(error)) => Err(error.into()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::fs::{self, Permissions};

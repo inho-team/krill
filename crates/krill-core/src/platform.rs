@@ -8,14 +8,14 @@ use std::path::PathBuf;
 #[cfg(unix)]
 mod unix;
 #[cfg(unix)]
-pub use unix::{Child, Listener, Pty, PtyReader, Stream};
+pub use unix::{Child, Listener, Pty, PtyReader, Stream, try_flock};
 #[cfg(unix)]
 pub(crate) use unix::{KILL, accept_retryable, start_detached};
 
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
-pub use windows::{Child, Listener, Pty, PtyReader, Stream};
+pub use windows::{Child, Listener, Pty, PtyReader, Stream, try_flock};
 #[cfg(windows)]
 pub(crate) use windows::{KILL, accept_retryable, start_detached};
 

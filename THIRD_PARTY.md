@@ -2,7 +2,7 @@
 
 ## herdr-core
 
-Krill adapts the frame format and RPC envelopes from [herdr-core v0.1.23](https://github.com/herdrdev/herdr-core/tree/d21484342a1431b018f41e753b328ad049983649), commit `d21484342a1431b018f41e753b328ad049983649`.
+Krill adapts protocol, terminal, and daemon runtime code from [herdr-core v0.1.23](https://github.com/herdrdev/herdr-core/tree/d21484342a1431b018f41e753b328ad049983649), commit `d21484342a1431b018f41e753b328ad049983649`.
 The upstream sources are:
 
 - `crates/herdr-core/src/wire.rs`
@@ -15,6 +15,13 @@ The upstream sources are:
 - `crates/herdr-core/src/platform/unix_login.rs` (child environment)
 - `crates/herdr-core/src/locale.rs` (locale fallback)
 - `crates/herdr-core/src/sweep.rs` (process group cleanup principles)
+- `crates/herdr-core/src/paths.rs` (session paths and atomic state replacement)
+- `crates/herdr-core/src/client.rs` (startup locking and detached launch)
+- `crates/herdr-core/src/server.rs` (core locking)
+- `crates/herdr-core/src/runtime.rs` (holder startup and adoption)
+- `crates/herdr-core/src/runtime/persistence.rs` (registry persistence)
+- `crates/herdr-core/src/runtime/holder_log.rs` (holder diagnostics)
+- `crates/herdr-core/src/terminals.rs` (terminal registry)
 
 herdr-core is licensed under the Apache License, Version 2.0. The full license text is in the [upstream LICENSE](https://github.com/herdrdev/herdr-core/blob/d21484342a1431b018f41e753b328ad049983649/LICENSE).
 

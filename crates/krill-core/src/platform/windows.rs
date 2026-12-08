@@ -183,3 +183,12 @@ impl Child {
         Err(PlatformError::Unsupported)
     }
 }
+
+/// Attempts to acquire an exclusive flock on an open file.
+///
+/// # Errors
+///
+/// Always returns [`PlatformError::Unsupported`] on Windows.
+pub fn try_flock(_file: &std::fs::File) -> Result<bool, PlatformError> {
+    Err(PlatformError::Unsupported)
+}
