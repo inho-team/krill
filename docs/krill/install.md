@@ -67,3 +67,26 @@ rm -f ~/.krill/bin/krill ~/.krill/bin/krill-daemon
 `krill doctor --memory`는 실행 중인 core와 holder별 PID, RSS, footprint(macOS) 또는 PSS(Linux)를 표시합니다. 표의 합계에서 footprint 또는 PSS를 150 MB 기준과 비교할 수 있습니다. `krill doctor --memory --json`은 데몬의 측정 결과를 KiB 단위로 출력합니다. 실행 중인 데몬이 없으면 새 데몬을 시작하지 않고 종료 코드 1을 반환합니다.
 
 `scripts/measure-memory.sh`는 매번 새 임시 세션에서 셸 10개를 열고 유휴 상태와 출력 꼬리가 찬 상태의 요약 표를 출력합니다. 단계마다 세 번 측정해 합계의 중앙값을 고르고, 그 시점의 프로세스별 RSS와 footprint(macOS) 또는 PSS(Linux)를 표시합니다. 출력 꼬리가 찬 상태의 core와 모든 holder 합계가 150 MB 이하면 PASS입니다.
+
+### 에이전트 도구 추가 후 재측정
+
+**목표 5의 footprint 증가 한도인 5 MB를 충족했습니다.** 꼬리가 찬 상태에서 1단계와 비교하면 DB를 열기 전에는 1.64 MB, DB가 열린 뒤에는 2.11 MB 늘었습니다.
+
+2026년 12월 9일에 같은 Apple M3 Pro 맥(macOS 27.2.1, 26B131)에서 두 빌드를 측정했습니다. 1단계 마지막 커밋 `1578060`과 에이전트 도구가 포함된 `9a03de2`를 Rust 1.96.1로 각각 release 빌드했습니다. 저장소 이력에는 1단계 krill의 측정 결과가 남아 있지 않아 같은 기기에서 재측정한 값을 기준으로 삼았습니다. [1단계 계획](../superpowers/plans/2026-12-08-krill-phase1.md)의 73.76 MB는 이식 전 원본 `hc`의 측정값입니다.
+
+두 빌드에서 `scripts/measure-memory.sh`의 기본 절차를 재현했습니다. 새 임시 `KRILL_HOME`과 `KRILL_SESSION`에서 에이전트 없이 Bash 셸을 10개 띄웠습니다. 유휴 상태는 10초 뒤에 측정했습니다. 이어서 셸마다 2 MiB를 출력해 1 MiB 꼬리 버퍼를 채우고, 모든 출력이 끝난 뒤 2초를 기다려 측정했습니다. 각 상태에서 `daemon.memory`를 250 ms 간격으로 세 번 호출해 footprint 합계의 중앙값과 같은 표본의 RSS 합계를 사용했습니다. DB가 열린 상태는 꼬리를 채운 뒤 같은 데몬에 `repo.list`를 한 번 호출해 측정했습니다. 합계에는 데몬과 holder 한 개만 포함했습니다. MB는 1,000,000바이트입니다.
+
+| 빌드와 상태 | footprint (MB) | RSS (MB) | 1단계 대비 footprint (MB) | 1단계 대비 RSS (MB) | 데몬 스레드 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1단계 · 셸 10개 유휴 | 3.77 | 6.23 | 기준 | 기준 | 5 |
+| 1단계 · 꼬리가 참 | 43.02 | 45.45 | 기준 | 기준 | 5 |
+| 현재 · 셸 10개 유휴, DB 열기 전 | 3.87 | 6.90 | +0.10 | +0.67 | 5 |
+| 현재 · 꼬리가 참, DB 열기 전 | 44.66 | 47.74 | +1.64 | +2.29 | 5 |
+| 현재 · 꼬리가 참, DB 열림 | 45.14 | 49.50 | +2.11 | +4.05 | 5 |
+| 현재 · DB를 연 뒤 5분 5초 유휴, DB 열림 | 45.12 | 49.48 | +2.10 | +4.03 | 5 |
+
+유휴 행은 1단계 유휴 상태와 비교했습니다. 꼬리가 찬 행은 1단계에서도 꼬리가 찬 상태와 비교했습니다. 같은 세션에서 DB를 열 때 footprint가 0.48 MB 늘었습니다.
+
+**DB는 유휴 5분 뒤 자동으로 닫히지 않았습니다.** DB를 쓰는 RPC 없이 5분 5초를 기다렸지만 `lsof`에서 데몬이 `krill.db`, `krill.db-wal`, `krill.db-shm`을 여전히 열고 있었습니다. StoreHandle은 5분이 지난 뒤 다음 DB 요청이 들어올 때 기존 연결을 닫고 다시 엽니다. 유휴 중에 연결을 닫는 타이머는 없습니다. 따라서 마지막 행은 DB가 열린 상태에서 잰 값입니다. [StoreHandle 구현](../../crates/krill-daemon/src/store_handle.rs#L45)
+
+측정용 RPC 연결을 닫은 뒤 `ps -M`으로 확인한 데몬 스레드는 5개, holder 스레드는 24개로 같았습니다. 측정 세션에서 데몬의 하위 프로세스는 holder 한 개와 Bash 셸 10개였습니다. 어느 측정 시점에도 이 세션에서 실행된 `agent-browser`, Chrome·Chromium 또는 Krill Computer Use 프로세스는 없었습니다. 5분 대기 중에 생긴 별도의 Chrome 렌더러는 기존 Chrome 프로세스 트리에 속했습니다. 측정이 끝난 뒤 각 세션의 holder가 종료된 것을 확인하고, 해당 데몬의 PID와 소유자, 실행 명령, Unix 소켓을 확인한 뒤 `SIGTERM`을 보냈습니다. 설치된 LaunchAgent에는 신호를 보내지 않았습니다.
