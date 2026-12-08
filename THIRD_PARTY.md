@@ -3,9 +3,13 @@
 ## herdr-core
 
 Krill adapts the frame format and RPC envelopes from [herdr-core v0.1.23](https://github.com/herdrdev/herdr-core/tree/d21484342a1431b018f41e753b328ad049983649), commit `d21484342a1431b018f41e753b328ad049983649`.
-The upstream sources are `crates/herdr-core/src/wire.rs`, `crates/herdr-core/src/rpc.rs`,
-`crates/herdr-core/src/holder.rs` (output limit and offsets), and
-`crates/herdr-core/src/relay.rs` (escape sequence boundaries, used as a conceptual reference).
+The upstream sources are:
+
+- `crates/herdr-core/src/wire.rs`
+- `crates/herdr-core/src/rpc.rs`
+- `crates/herdr-core/src/holder_proto.rs`
+- `crates/herdr-core/src/holder.rs` (output limit and offsets)
+- `crates/herdr-core/src/relay.rs` (escape sequence boundaries, used as a conceptual reference)
 
 herdr-core is licensed under the Apache License, Version 2.0. The full license text is in the [upstream LICENSE](https://github.com/herdrdev/herdr-core/blob/d21484342a1431b018f41e753b328ad049983649/LICENSE).
 
