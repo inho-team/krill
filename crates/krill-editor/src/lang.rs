@@ -1,9 +1,5 @@
 //! Supported language IDs and grammar selection.
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "Highlighting will consume the query cache")
-)]
 pub(crate) mod grammar;
 
 pub use grammar::{ALL_GRAMMARS, Grammar};
