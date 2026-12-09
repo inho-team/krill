@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:krill_app/l10n/app_localizations.dart';
@@ -51,11 +53,16 @@ Widget _home(MachinesStore store) => MobileHome(
 );
 
 void _clipboard(WidgetTester tester, String value) {
+  var text = value;
   tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
     SystemChannels.platform,
-    (message) async => message.method == 'Clipboard.getData'
-        ? <String, dynamic>{'text': value}
-        : null,
+    (message) async {
+      if (message.method == 'Clipboard.getData') return {'text': text};
+      if (message.method == 'Clipboard.setData') {
+        text = (message.arguments as Map)['text'] as String;
+      }
+      return null;
+    },
   );
   addTearDown(() {
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -119,6 +126,35 @@ void main() {
     await tester.tap(find.text('주소 붙여넣기'));
     await tester.pumpAndSettle();
     expect(find.text('에이전트'), findsOneWidget);
+    expect((await Clipboard.getData(Clipboard.kTextPlain))?.text, '');
+  });
+
+  testWidgets('failed paste clears the code only when clipboard is unchanged', (
+    tester,
+  ) async {
+    for (final replacement in [null, 'copied during pairing']) {
+      _clipboard(tester, ' $_uri ');
+      final pairing = Completer<MachineInfo>();
+      final store = _store(pair: (_, _) => pairing.future);
+      addTearDown(store.dispose);
+      await tester.pumpWidget(_app(_home(store)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('주소 붙여넣기'));
+      await tester.pump();
+      expect((await Clipboard.getData(Clipboard.kTextPlain))?.text, ' $_uri ');
+      if (replacement != null) {
+        await Clipboard.setData(ClipboardData(text: replacement));
+      }
+
+      pairing.completeError(const PairingError(code: PairingErrorCode.expired));
+      await tester.pumpAndSettle();
+      expect(
+        (await Clipboard.getData(Clipboard.kTextPlain))?.text,
+        replacement ?? '',
+      );
+      expect(find.text('연결 코드가 만료됐어요. 컴퓨터에서 새로 만들어 주세요'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
   });
 
   test('local_machine_hidden_on_mobile', () async {

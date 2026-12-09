@@ -39,6 +39,7 @@ class _FirstConnectionState extends State<FirstConnection> {
       _error = null;
       _fromCamera = camera;
     });
+    String? pastedCode;
     try {
       final raw = camera
           ? await Navigator.of(context).push<String>(
@@ -51,6 +52,7 @@ class _FirstConnectionState extends State<FirstConnection> {
         setState(() => _error = PairingErrorCode.invalidUri);
         return;
       }
+      if (!camera) pastedCode = raw;
       final name = _device.text.trim();
       await widget.store.pair(code, name.isEmpty ? widget.deviceName : name);
       if (mounted) widget.onPaired?.call();
@@ -59,7 +61,19 @@ class _FirstConnectionState extends State<FirstConnection> {
     } on Exception {
       if (mounted) setState(() => _error = PairingErrorCode.unreachable);
     } finally {
+      if (pastedCode != null) await _clearClipboard(pastedCode);
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _clearClipboard(String pastedCode) async {
+    try {
+      final current = await Clipboard.getData(Clipboard.kTextPlain);
+      if (current?.text == pastedCode) {
+        await Clipboard.setData(const ClipboardData(text: ''));
+      }
+    } on Exception {
+      // Clipboard access can fail if the app lost focus during pairing.
     }
   }
 
