@@ -83,7 +83,10 @@ def run_input(tool, app, cli, terminal, log):
             result['korean_before_commit'] = keys(5, 40, 1)
             result['korean_commit'] = keys(49)
             cli('terminal', 'send', '--terminal', terminal, '\x15')
+            time.sleep(.2)
+            prompt_before_cancel = screen()[-1:]
             result['korean_cancel'] = keys(15, 40, 51, 51)
+            result['korean_cancel_screen_clear'] = screen()[-1:] == prompt_before_cancel
             cli('terminal', 'send', '--terminal', terminal, '\x15')
             call('select', ABC)
             keys(14, 8, 4, 31, 49)
