@@ -1,8 +1,11 @@
 //! Language-specific run targets and their source locations.
 
 mod detect;
+mod template;
 
 pub use detect::detect;
+pub use krill_protocol::editor::RunTemplate;
+pub use template::{Placeholders, RunTarget, default_template, render, run_targets, shell_quote};
 
 /// A source declaration that can be run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
