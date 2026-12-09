@@ -3,6 +3,8 @@
 pub mod error;
 pub mod highlight;
 pub mod lang;
+pub mod lsp;
+
 pub mod run;
 pub mod text;
 
