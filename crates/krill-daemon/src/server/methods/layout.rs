@@ -17,7 +17,7 @@ pub(super) fn get(runtime: &Runtime) -> Result<Value, RpcError> {
 
 pub(super) fn set(runtime: &Runtime, params: LayoutSetParams) -> Result<Value, RpcError> {
     let layout = Layout {
-        rev: params.expect_rev,
+        rev: params.expect_rev.saturating_add(1),
         spaces: params.spaces,
     };
     layout
@@ -26,7 +26,7 @@ pub(super) fn set(runtime: &Runtime, params: LayoutSetParams) -> Result<Value, R
     let result = runtime
         .store
         .with(|store| {
-            let result = store.set_layout(layout.rev, &layout.spaces)?;
+            let result = store.set_layout(params.expect_rev, &layout.spaces)?;
             if let Ok(saved) = &result {
                 runtime.layout_changed(saved.rev);
             }

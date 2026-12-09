@@ -1,6 +1,7 @@
 //! Shared space, tab, and split layout.
 
 use std::collections::HashSet;
+use std::io::{self, Write};
 
 use serde::{Deserialize, Serialize};
 
@@ -17,6 +18,10 @@ pub const MAX_TABS: usize = 32;
 /// Maximum number of panes in a tab.
 pub const MAX_PANES: usize = 16;
 const MAX_DEPTH: usize = 8;
+const MAX_ID_BYTES: usize = 64;
+const MAX_PATH_BYTES: usize = 4096;
+const MAX_NAME_CHARS: usize = 80;
+const MAX_LAYOUT_BYTES: usize = 256 << 10;
 
 /// A shared layout and its database revision.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
@@ -107,7 +112,7 @@ impl std::fmt::Display for LayoutError {
 impl std::error::Error for LayoutError {}
 
 impl Layout {
-    /// Validates space names, unique identifiers, and split tree limits.
+    /// Validates identifiers, field sizes, split tree limits, and serialized size.
     ///
     /// # Errors
     ///
@@ -118,10 +123,14 @@ impl Layout {
         }
         let mut spaces = HashSet::new();
         for space in &self.spaces {
+            if space.id.len() > MAX_ID_BYTES || space.path.len() > MAX_PATH_BYTES {
+                return Err(LayoutError("space id or path is too long"));
+            }
             if !spaces.insert(&space.id) {
                 return Err(LayoutError("duplicate space id"));
             }
-            if !(1..=80).contains(&space.name.chars().take(81).count()) {
+            if !(1..=MAX_NAME_CHARS).contains(&space.name.chars().take(MAX_NAME_CHARS + 1).count())
+            {
                 return Err(LayoutError("space name must contain 1 to 80 characters"));
             }
             if space.tabs.len() > MAX_TABS {
@@ -130,6 +139,13 @@ impl Layout {
         }
         let mut tabs = HashSet::new();
         for tab in self.spaces.iter().flat_map(|space| &space.tabs) {
+            if tab.id.len() > MAX_ID_BYTES
+                || tab.title.as_ref().is_some_and(|title| {
+                    title.chars().take(MAX_NAME_CHARS + 1).count() > MAX_NAME_CHARS
+                })
+            {
+                return Err(LayoutError("tab id or title is too long"));
+            }
             if !tabs.insert(&tab.id) {
                 return Err(LayoutError("duplicate tab id"));
             }
@@ -137,6 +153,23 @@ impl Layout {
                 return Err(LayoutError("too many panes"));
             }
         }
+        serde_json::to_writer(LayoutBudget(MAX_LAYOUT_BYTES), self)
+            .map_err(|_| LayoutError("layout exceeds 256 KiB"))
+    }
+}
+
+struct LayoutBudget(usize);
+
+impl Write for LayoutBudget {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0 = self
+            .0
+            .checked_sub(bytes.len())
+            .ok_or_else(|| io::Error::other("layout exceeds 256 KiB"))?;
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
         Ok(())
     }
 }

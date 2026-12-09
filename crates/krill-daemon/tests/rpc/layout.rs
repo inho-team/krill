@@ -54,3 +54,24 @@ fn stale_rev_is_rejected_and_event_sent() {
     assert_eq!(a.event(first), json!({"type":"layout","rev":2}));
     assert_eq!(b.event(second), json!({"type":"layout","rev":2}));
 }
+
+#[test]
+fn oversized_serialized_layout_is_rejected_before_storage() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let spaces: Vec<_> = (0..64)
+        .map(|i| {
+            json!({
+                "id":i.to_string(), "name":"Space", "path":"/".repeat(4096), "tabs":[]
+            })
+        })
+        .collect();
+    let error = client
+        .request(LAYOUT_SET, json!({"expect_rev":0,"spaces":spaces}))
+        .unwrap_err();
+    assert_eq!(error.code, -32602);
+    assert_eq!(
+        client.call(LAYOUT_GET, json!({})),
+        json!({"rev":0,"spaces":[]})
+    );
+}

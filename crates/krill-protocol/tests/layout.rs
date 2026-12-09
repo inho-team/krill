@@ -76,3 +76,24 @@ fn layout_roundtrip_json() -> serde_json::Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn layout_rejects_oversized_fields() {
+    let mut doc = layout(pane());
+    let space = &mut doc.spaces[0];
+    space.id = "é".repeat(33);
+    assert!(doc.validate().is_err());
+    doc.spaces[0].id = "é".repeat(32);
+    doc.spaces[0].path = "x".repeat(4096);
+    doc.spaces[0].name = "한".repeat(80);
+    doc.spaces[0].tabs[0].title = Some("한".repeat(80));
+    assert!(doc.validate().is_ok());
+    doc.spaces[0].path.push('x');
+    assert!(doc.validate().is_err());
+    let _extra = doc.spaces[0].path.pop();
+    doc.spaces[0].tabs[0].id = "x".repeat(65);
+    assert!(doc.validate().is_err());
+    let _extra = doc.spaces[0].tabs[0].id.pop();
+    doc.spaces[0].tabs[0].title = Some("한".repeat(81));
+    assert!(doc.validate().is_err());
+}
