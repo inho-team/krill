@@ -9,6 +9,7 @@ interface AccessToken {
 }
 
 const tokenUrl = "https://oauth2.googleapis.com/token";
+const invalidRegistrationCodes = new Map([[400, "INVALID_ARGUMENT"], [403, "SENDER_ID_MISMATCH"], [404, "UNREGISTERED"]]);
 const encoder = new TextEncoder();
 let cachedToken: AccessToken | undefined;
 
@@ -63,24 +64,46 @@ async function accessToken(credentials: string, email: string, pem: string): Pro
 
 export async function sendFcm(credentials: string, token: string, key: string, kind: PushKind, term: string) {
   const account: { client_email: string; private_key: string; project_id: string } = JSON.parse(credentials);
-  const bearer = await accessToken(credentials, account.client_email, account.private_key);
-  const response = await fetch(`https://fcm.googleapis.com/v1/projects/${encodeURIComponent(account.project_id)}/messages:send`, {
+  const url = `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(account.project_id)}/messages:send`;
+  const body = JSON.stringify({
+    message: {
+      token,
+      android: { priority: "high" },
+      data: { v: "1", kind, term, daemon: key.slice(0, 22) },
+    },
+  });
+  const getBearer = () => accessToken(credentials, account.client_email, account.private_key);
+  const post = (bearer: string) => fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${bearer}` },
     redirect: "manual",
-    body: JSON.stringify({
-      message: {
-        token,
-        android: { priority: "high" },
-        data: { v: "1", kind, term, daemon: key.slice(0, 22) },
-      },
-    }),
+    body,
   });
-  if (response.status === 404) {
-    const body = await response.json<{ error?: { details?: { errorCode?: string }[] } }>();
-    if (body.error?.details?.some((detail) => detail.errorCode === "UNREGISTERED")) return "gone";
-  } else {
+  let bearer = await getBearer();
+  let response = await post(bearer);
+  if (response.status === 401) {
+    discardToken(credentials, bearer);
     await response.body?.cancel();
+    bearer = await getBearer();
+    response = await post(bearer);
+    if (response.status === 401) discardToken(credentials, bearer);
   }
+  if (await invalidRegistration(response)) return "gone";
   return response.ok ? "accepted" : "failed";
+}
+
+function discardToken(credentials: string, bearer: string) {
+  // Preserve a newer token cached by another request while this send was in flight.
+  if (cachedToken?.credentials === credentials && cachedToken.value === bearer) cachedToken = undefined;
+}
+
+async function invalidRegistration(response: Response) {
+  const code = invalidRegistrationCodes.get(response.status);
+  if (!code) {
+    await response.body?.cancel();
+    return false;
+  }
+  const body = await response.json<{ error?: { details?: { "@type"?: string; errorCode?: string }[] } }>();
+  return body.error?.details?.some((detail) =>
+    detail["@type"] === "type.googleapis.com/google.firebase.fcm.v1.FcmError" && detail.errorCode === code) ?? false;
 }

@@ -57,8 +57,10 @@ npx wrangler deploy
 | `403` | 서명한 키가 handle에 등록된 키와 다름 |
 | `404` | handle이 없음 |
 | `409` | nonce 재사용 |
-| `410` | FCM이 토큰을 `UNREGISTERED`로 응답해 handle을 삭제함 |
+| `410` | FCM이 토큰에 대해 `UNREGISTERED`, `INVALID_ARGUMENT` 또는 `SENDER_ID_MISMATCH`를 응답해 handle을 삭제함 |
 | `429` | 출발지 IP 또는 시간당 발송 상한 초과 |
 | `502` | OAuth 또는 FCM 처리 실패 |
 
 FCM 메시지에는 `android.priority: "high"`를 설정한다. `data`에는 `v: "1"`, `kind`, `term`, base64url 데몬 공개키의 앞 22자인 `daemon`을 넣는다.
+
+FCM이 `401`을 응답하면 캐시한 OAuth 토큰을 지우고 새 토큰으로 한 번 재시도한다.

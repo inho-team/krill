@@ -120,9 +120,9 @@ function send(handle: string, options: {
   }, options.ip);
 }
 
-function mockOAuth() {
+function mockOAuth(token = "test-access-token") {
   fetchMock.get(oauth).intercept({ path: "/token", method: "POST" })
-    .reply(200, { access_token: "test-access-token", expires_in: 3600 });
+    .reply(200, { access_token: token, expires_in: 3600 });
 }
 
 function mockDelivery(times = 1) {
@@ -272,6 +272,64 @@ test("unregistered_token_deletes_handle", async () => {
   });
   expect((await send(handle)).status).toBe(410);
   expect((await send(handle)).status).toBe(404);
+});
+
+test("fcm_401_discards_cached_token_and_retries_with_fresh_credentials", async () => {
+  const handle = await registered();
+  mockOAuth();
+  mockDelivery();
+  expect((await send(handle)).status).toBe(202);
+
+  fetchMock.get(fcm).intercept({
+    path: sendPath, method: "POST", headers: { authorization: "Bearer test-access-token" },
+  }).reply(401, {});
+  mockOAuth("refreshed-access-token");
+  fetchMock.get(fcm).intercept({
+    path: sendPath, method: "POST", headers: { authorization: "Bearer refreshed-access-token" },
+  }).reply(200, {});
+  expect((await send(handle)).status).toBe(202);
+});
+
+test("fcm_401_retries_only_once", async () => {
+  const handle = await registered();
+  mockOAuth();
+  mockOAuth("refreshed-access-token");
+  fetchMock.get(fcm).intercept({ path: sendPath, method: "POST" }).reply(401, {}).times(2);
+  const outbound = vi.spyOn(globalThis, "fetch");
+  expect((await send(handle)).status).toBe(502);
+  expect(outbound).toHaveBeenCalledTimes(4);
+});
+
+test.each([
+  ["INVALID_ARGUMENT", 400],
+  ["SENDER_ID_MISMATCH", 403],
+] as const)("fcm_%s_deletes_handle", async (errorCode, status) => {
+  const handle = await registered();
+  mockOAuth();
+  fetchMock.get(fcm).intercept({ path: sendPath, method: "POST" }).reply(status, {
+    error: {
+      details: [{ "@type": "type.googleapis.com/google.firebase.fcm.v1.FcmError", errorCode }],
+    },
+  });
+  expect((await send(handle)).status).toBe(410);
+  expect((await send(handle)).status).toBe(404);
+});
+
+test("fcm_invalid_payload_does_not_delete_the_handle", async () => {
+  const handle = await registered();
+  mockOAuth();
+  fetchMock.get(fcm).intercept({ path: sendPath, method: "POST" }).reply(400, {
+    error: {
+      status: "INVALID_ARGUMENT",
+      details: [{
+        "@type": "type.googleapis.com/google.rpc.BadRequest",
+        fieldViolations: [{ field: "message.data.unknown" }],
+      }],
+    },
+  });
+  expect((await send(handle)).status).toBe(502);
+  mockDelivery();
+  expect((await send(handle)).status).toBe(202);
 });
 
 test("delete_handle", async () => {
