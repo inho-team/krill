@@ -8,6 +8,13 @@ import 'src/rust/frb_generated.dart';
 import 'theme/theme.dart';
 
 Future<void> initializeBridge() {
+  if (Platform.isIOS) {
+    return RustLib.init(
+      externalLibrary: ExternalLibrary.open(
+        'rust_lib_krill.framework/rust_lib_krill',
+      ),
+    );
+  }
   if (!Platform.isMacOS) return RustLib.init();
   final contents = File(Platform.resolvedExecutable).parent.parent.path;
   return RustLib.init(

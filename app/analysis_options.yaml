@@ -6,6 +6,9 @@ analyzer:
     - lib/src/rust/**
     - build/**
     - macos/**
+    - rust_builder/cargokit/**
+    - android/**
+    - ios/**
 
 linter:
   rules:
