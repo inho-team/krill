@@ -1,6 +1,7 @@
 //! Daemon runtime and local session management.
 
 mod browser;
+mod chat;
 pub mod lock;
 pub mod memory;
 pub mod orch;

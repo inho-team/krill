@@ -113,7 +113,7 @@ pub(super) fn run<'a>(
             Ok(Step::Idle) => {
                 stalled = None;
                 if !connection.closed() {
-                    wake.wait(socket, None)?;
+                    wake.wait_idle(writer.chat_wait())?;
                 }
             }
             Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
@@ -146,6 +146,13 @@ struct Writer<'a, 'b> {
 }
 
 impl Writer<'_, '_> {
+    fn chat_wait(&self) -> Option<Duration> {
+        lock(&self.connection.channels)
+            .values()
+            .filter_map(super::streams::Channel::chat_wait)
+            .min()
+    }
+
     fn step(&mut self, socket: &mut Stream) -> io::Result<Step> {
         self.refresh_streams();
         let partial_stream = self.stream.as_ref().is_some_and(|packet| packet.offset > 0);

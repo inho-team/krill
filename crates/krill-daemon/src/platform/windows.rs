@@ -77,6 +77,11 @@ impl WakeReader {
     pub(crate) fn wait(&self, _socket: &Stream, _stall: Option<Duration>) -> io::Result<()> {
         Err(io::ErrorKind::Unsupported.into())
     }
+
+    #[expect(clippy::unused_self, reason = "matches the Unix method signature")]
+    pub(crate) fn wait_idle(&self, _timeout: Option<Duration>) -> io::Result<()> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
 }
 
 impl Wake {

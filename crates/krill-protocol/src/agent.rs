@@ -143,3 +143,51 @@ pub struct ChatEntry {
     /// Normalized transcript item.
     pub item: ChatItem,
 }
+
+/// Opens a channel streaming an agent conversation.
+pub const CHAT_SUBSCRIBE: &str = "chat.subscribe";
+/// Writes a chat reply to the agent terminal.
+pub const CHAT_REPLY: &str = "chat.reply";
+
+/// Arguments for opening a transcript subscription.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct ChatSubscribeParams {
+    /// Terminal owning the transcript.
+    pub id: TermId,
+    /// Cursor to resume at, or none for the most recent entries.
+    pub cursor: Option<u64>,
+}
+
+/// The channel and initial transcript for a subscription.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct ChatSubscribeResult {
+    /// Nonzero channel carrying newline-delimited chat events.
+    pub channel: u32,
+    /// Transcript path at the time the subscription opened.
+    pub transcript: String,
+}
+
+/// Text to paste and submit at the agent terminal.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct ChatReplyParams {
+    /// Terminal receiving the reply.
+    pub id: TermId,
+    /// Reply text, up to 16 KiB.
+    pub text: String,
+}
+
+/// One line in a chat stream.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ChatEvent {
+    /// A normalized transcript item.
+    Entry {
+        /// Item and cursor carried beside the event type.
+        #[serde(flatten)]
+        entry: ChatEntry,
+    },
+    /// Transcript was replaced or truncated and the cursor starts at zero.
+    Reset,
+    /// All currently available entries have been sent.
+    CaughtUp,
+}

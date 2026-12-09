@@ -7,8 +7,10 @@ use std::sync::Weak;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use krill_core::status::AgentState;
+use krill_core::transcript::MAX_TEXT;
 use krill_protocol::agent::{
-    AGENT_SESSION_REPORT, AgentSessionReportParams, PROMPT_ANSWER, PromptAnswerParams,
+    AGENT_SESSION_REPORT, AgentSessionReportParams, CHAT_REPLY, CHAT_SUBSCRIBE, ChatReplyParams,
+    ChatSubscribeResult, PROMPT_ANSWER, PromptAnswerParams,
 };
 use krill_protocol::api::{self, Empty};
 use krill_protocol::hello::PROTOCOL;
@@ -17,6 +19,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
+use crate::chat::Chat;
 use crate::events::Events;
 use crate::platform::{TERMINATE_SIGNAL, Wake};
 use crate::runtime::{HolderInfo, Runtime, RuntimeError, TermId, TermInfo, TermState};
@@ -50,10 +53,13 @@ pub(super) fn dispatch(
         stop: false,
     };
     reply.result = match request.method.as_str() {
-        api::ATTACH | api::EVENTS_SUBSCRIBE => {
+        api::ATTACH | api::EVENTS_SUBSCRIBE | CHAT_SUBSCRIBE => {
             open_channel(server, request, next_channel, &mut reply.channel, wake)
         }
         AGENT_SESSION_REPORT => report_session(&server.runtime, params(request.params)),
+        CHAT_REPLY => {
+            params(request.params).and_then(|params| chat_reply(&server.runtime, &params))
+        }
         PROMPT_ANSWER => {
             params(request.params).and_then(|params| answer_prompt(&server.runtime, &params))
         }
@@ -87,18 +93,38 @@ fn open_channel<'a>(
     wake: Weak<Wake>,
 ) -> Result<Value, RpcError> {
     let id = id.ok_or_else(|| rpc_error(-32005, "too_many"))?;
-    if request.method == api::ATTACH {
-        let (viewer, result) = Viewer::attach(&server.runtime, params(request.params)?, id, wake)
-            .map_err(RpcError::from)?;
-        *channel = Some(Channel::viewer(viewer));
-        value(result)
-    } else {
-        let _: Empty = params(request.params)?;
-        let events = Events::subscribe(&server.runtime, wake)
-            .map_err(|error| rpc_error(-32003, error.to_string()))?;
-        *channel = Some(Channel::events(events));
-        value(api::EventsSubscribeResult { channel: id })
+    match request.method.as_str() {
+        api::ATTACH => {
+            let (viewer, result) =
+                Viewer::attach(&server.runtime, params(request.params)?, id, wake)?;
+            *channel = Some(Channel::viewer(viewer));
+            value(result)
+        }
+        CHAT_SUBSCRIBE => {
+            let (chat, transcript) =
+                Chat::subscribe(&server.runtime, params(request.params)?, wake)?;
+            *channel = Some(Channel::chat(chat));
+            value(ChatSubscribeResult {
+                channel: id,
+                transcript,
+            })
+        }
+        _ => {
+            let _: Empty = params(request.params)?;
+            let events = Events::subscribe(&server.runtime, wake)
+                .map_err(|error| rpc_error(-32003, error.to_string()))?;
+            *channel = Some(Channel::events(events));
+            value(api::EventsSubscribeResult { channel: id })
+        }
     }
+}
+
+fn chat_reply(runtime: &Runtime, params: &ChatReplyParams) -> Result<Value, RpcError> {
+    if params.text.len() > MAX_TEXT {
+        return Err(rpc_error(-32602, "invalid_params"));
+    }
+    let input = format!("\x1b[200~{}\x1b[201~\r", params.text);
+    empty(runtime.input_human(TermId(params.id), input.as_bytes()))
 }
 
 fn report_session(

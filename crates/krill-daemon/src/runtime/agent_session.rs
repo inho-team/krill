@@ -1,13 +1,16 @@
 use std::fs;
 use std::path::Path;
+use std::sync::Weak;
 use std::time::{Duration, Instant};
 
 use krill_core::status::AgentState;
 use krill_protocol::agent::{AgentSession, Prompt, PromptAnswerParams};
 use krill_protocol::api::AgentKind;
 
+use crate::platform::Wake;
+
 use super::state::{Shared, State};
-use super::{InputDisposition, Runtime, RuntimeError, RuntimeEvent, TermId};
+use super::{EventSub, InputDisposition, Runtime, RuntimeError, RuntimeEvent, TermId};
 
 const MAX_DEPTH: usize = 4;
 const MAX_FILES: usize = 5000;
@@ -28,6 +31,21 @@ impl PromptScreen {
 }
 
 impl Runtime {
+    pub(crate) fn agent_and_subscribe(
+        &self,
+        id: TermId,
+        wake: Weak<Wake>,
+    ) -> Result<(Option<AgentSession>, EventSub), RuntimeError> {
+        let mut state = self.shared.lock();
+        let term = state
+            .saved
+            .terminals
+            .get(&id)
+            .ok_or(RuntimeError::UnknownTerminal(id))?;
+        let session = term.session.clone();
+        Ok((session, state.subscribe(Some(wake))))
+    }
+
     pub(crate) fn answer_prompt(&self, params: &PromptAnswerParams) -> Result<bool, RuntimeError> {
         if !(1..=9).contains(&params.index) {
             return Ok(false);

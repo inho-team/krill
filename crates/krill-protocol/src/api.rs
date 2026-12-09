@@ -86,6 +86,8 @@ pub const METHODS: &[&str] = &[
     STATUS_REPORT,
     crate::agent::AGENT_SESSION_REPORT,
     crate::agent::PROMPT_ANSWER,
+    crate::agent::CHAT_SUBSCRIBE,
+    crate::agent::CHAT_REPLY,
     EVENTS_SUBSCRIBE,
     crate::layout::LAYOUT_GET,
     crate::layout::LAYOUT_SET,
@@ -142,6 +144,9 @@ pub const STALE_REV: i32 = -32009;
 
 /// A requested choice no longer matches the terminal dialog.
 pub const PROMPT_CHANGED: i32 = -32012;
+
+/// The terminal does not have a readable agent transcript.
+pub const NO_TRANSCRIPT: i32 = -32013;
 
 /// Params or result for a method with no fields.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]

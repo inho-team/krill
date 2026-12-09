@@ -136,19 +136,32 @@ impl WakeReader {
     }
 
     pub(crate) fn wait(&self, socket: &Stream, stall: Option<Duration>) -> io::Result<()> {
-        let wake = PollFd::new(&self.stream, PollFlags::IN);
         if let Some(stall) = stall {
-            let timeout = Timespec {
-                tv_sec: i64::try_from(stall.as_secs()).unwrap_or(i64::MAX),
-                tv_nsec: stall.subsec_nanos().into(),
-            };
             poll_ready(
-                &mut [wake, PollFd::new(socket, PollFlags::OUT)],
-                Some(&timeout),
+                &mut [
+                    PollFd::new(&self.stream, PollFlags::IN),
+                    PollFd::new(socket, PollFlags::OUT),
+                ],
+                Some(&timespec(stall)),
             )
         } else {
-            poll_ready(&mut [wake], None)
+            self.wait_idle(None)
         }
+    }
+
+    pub(crate) fn wait_idle(&self, timeout: Option<Duration>) -> io::Result<()> {
+        let timeout = timeout.map(timespec);
+        poll_ready(
+            &mut [PollFd::new(&self.stream, PollFlags::IN)],
+            timeout.as_ref(),
+        )
+    }
+}
+
+fn timespec(duration: Duration) -> Timespec {
+    Timespec {
+        tv_sec: i64::try_from(duration.as_secs()).unwrap_or(i64::MAX),
+        tv_nsec: duration.subsec_nanos().into(),
     }
 }
 

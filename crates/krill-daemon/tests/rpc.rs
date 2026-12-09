@@ -26,6 +26,8 @@ use serde_json::{Value, json};
 mod agent;
 #[path = "rpc/browser.rs"]
 mod browser;
+#[path = "rpc/chat.rs"]
+mod chat;
 #[path = "rpc/layout.rs"]
 mod layout;
 #[path = "rpc/size.rs"]

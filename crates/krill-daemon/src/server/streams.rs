@@ -1,5 +1,8 @@
+use std::time::Duration;
+
 use krill_protocol::wire::{Frame, Kind, WINDOW};
 
+use crate::chat::Chat;
 use crate::events::Events;
 use crate::runtime::{TermId, ViewerKey};
 use crate::viewers::Viewer;
@@ -59,6 +62,7 @@ impl Buffered {
 enum Source<'a> {
     Viewer(Viewer<'a>),
     Events(Events<'a>),
+    Chat(Box<Chat<'a>>),
 }
 
 pub(super) struct Channel<'a> {
@@ -75,6 +79,10 @@ impl<'a> Channel<'a> {
 
     pub(super) fn events(events: Events<'a>) -> Self {
         Self::new(Source::Events(events))
+    }
+
+    pub(super) fn chat(chat: Chat<'a>) -> Self {
+        Self::new(Source::Chat(Box::new(chat)))
     }
 
     fn new(source: Source<'a>) -> Self {
@@ -95,6 +103,16 @@ impl<'a> Channel<'a> {
 
     pub(super) fn add_credit(&mut self, bytes: usize) {
         self.credit = self.credit.saturating_add(bytes);
+        if let Some(Source::Chat(chat)) = &mut self.source {
+            chat.credit_returned();
+        }
+    }
+
+    pub(super) fn chat_wait(&self) -> Option<Duration> {
+        match &self.source {
+            Some(Source::Chat(chat)) if self.ready && self.credit > 0 => Some(chat.wait()),
+            _ => None,
+        }
     }
 
     pub(super) fn close(&mut self, reason: &'static str) {
@@ -124,6 +142,9 @@ impl<'a> Channel<'a> {
             match &mut self.source {
                 Some(Source::Viewer(viewer)) => viewer.next(self.credit),
                 Some(Source::Events(events)) => events
+                    .next(self.credit)
+                    .unwrap_or(Next::Close("stream_error")),
+                Some(Source::Chat(chat)) => chat
                     .next(self.credit)
                     .unwrap_or(Next::Close("stream_error")),
                 None => Next::Idle,
