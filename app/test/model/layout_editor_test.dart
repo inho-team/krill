@@ -39,18 +39,39 @@ void main() {
     final tab = initial.spaces.single.tabs.single.id;
     var layout = initial;
     for (var i = 2; i <= 8; i++) {
-      layout = splitPane(tab, i - 1, SplitDir.row, newTerm: i)(layout);
+      layout = splitPane(tab, List.filled(i - 2, 1), SplitDir.row, newTerm: i)(
+        layout,
+      );
     }
     expect(layout.spaces.single.tabs.single.root.depth, 8);
     expect(
-      () => splitPane(tab, 8, SplitDir.row, newTerm: 9)(layout),
+      () => splitPane(tab, List.filled(7, 1), SplitDir.row, newTerm: 9)(layout),
       throwsStateError,
     );
-    layout = closePane(tab, 8)(layout);
+    layout = closePane(tab, List.filled(7, 1))(layout);
     expect(layout.spaces.single.tabs.single.root.depth, 7);
     expect(
       layout.spaces.single.tabs.single.root.panes.map((pane) => pane.term),
       [1, 2, 3, 4, 5, 6, 7],
+    );
+  });
+
+  test('split_and_close_target_the_requested_empty_pane_by_path', () {
+    final initial = addTab('first', id: 'tab')(const Layout(spaces: [_first]));
+    final empty = splitPane('tab', [], SplitDir.row)(initial);
+    final split = splitPane('tab', [1], SplitDir.column, newTerm: 7)(empty);
+    expect(
+      split.spaces.single.tabs.single.root.toJson(),
+      const SplitNode(
+        dir: SplitDir.row,
+        a: PaneNode(null),
+        b: SplitNode(dir: SplitDir.column, a: PaneNode(null), b: PaneNode(7)),
+      ).toJson(),
+    );
+    final closed = closePane('tab', [1, 0])(split);
+    expect(
+      closed.spaces.single.tabs.single.root.panes.map((pane) => pane.term),
+      [null, 7],
     );
   });
 }

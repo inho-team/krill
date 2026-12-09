@@ -283,6 +283,30 @@ sealed class Node {
     _ => throw const FormatException('Unknown layout node'),
   };
 
+  PaneNode? paneAt(List<int> path) {
+    Node? node = this;
+    for (final branch in path) {
+      node = switch ((node, branch)) {
+        (SplitNode(:final a), 0) => a,
+        (SplitNode(:final b), 1) => b,
+        _ => null,
+      };
+    }
+    return node is PaneNode ? node : null;
+  }
+
+  List<int>? panePath(int term) => switch (this) {
+    PaneNode(term: final id) => id == term ? const [] : null,
+    SplitNode(:final a, :final b) => switch ((
+      a.panePath(term),
+      b.panePath(term),
+    )) {
+      (final List<int> left, null) => [0, ...left],
+      (null, final List<int> right) => [1, ...right],
+      _ => null,
+    },
+  };
+
   Iterable<PaneNode> get panes;
   int get depth;
   JsonObject toJson();

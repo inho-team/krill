@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../model/protocol.dart';
 import '../theme/tokens.dart';
 
-typedef PaneBuilder = Widget Function(int? term);
+typedef PaneBuilder = Widget Function(int? term, List<int> path);
 typedef SplitResizer = void Function(List<int> path, double ratio);
 
 class Sheet extends StatelessWidget {
@@ -21,13 +21,17 @@ class Sheet extends StatelessWidget {
   final int? zoomed;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.all(KrillSpace.sheetInset),
-    child: zoomed == null ? _node(root, const []) : paneBuilder(zoomed),
-  );
+  Widget build(BuildContext context) {
+    final term = zoomed;
+    final path = term == null ? null : root.panePath(term);
+    return Padding(
+      padding: const EdgeInsets.all(KrillSpace.sheetInset),
+      child: path == null ? _node(root, const []) : paneBuilder(term, path),
+    );
+  }
 
   Widget _node(Node node, List<int> path) => switch (node) {
-    PaneNode(:final term) => paneBuilder(term),
+    PaneNode(:final term) => paneBuilder(term, path),
     SplitNode(:final dir, :final ratio, :final a, :final b) => _SplitView(
       key: ValueKey(path.join('.')),
       dir: dir,

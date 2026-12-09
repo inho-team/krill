@@ -85,35 +85,62 @@ LayoutEdit addTab(String spaceId, {int? term, String? id, String? title}) {
 
 LayoutEdit splitPane(
   String tabId,
-  int? paneTerm,
+  List<int> path,
   SplitDir dir, {
   int? newTerm,
-}) =>
-    (layout) => _editTab(layout, tabId, (tab) {
-      final pane = tab.root.panes
-          .where((pane) => pane.term == paneTerm)
-          .firstOrNull;
-      if (pane == null) throw StateError('Pane no longer exists');
-      final root = _replace(
-        tab.root,
-        pane,
-        SplitNode(dir: dir, a: pane, b: PaneNode(newTerm)),
-      )!;
-      if (root.depth > 8 || root.panes.length > 16) {
-        throw StateError('Too many pane splits');
-      }
-      return tab.withRoot(root);
-    });
+}) => _editPane(
+  tabId,
+  path,
+  (pane) => SplitNode(dir: dir, a: pane, b: PaneNode(newTerm)),
+);
 
-LayoutEdit closePane(String tabId, int? paneTerm) =>
-    (layout) => _editTab(layout, tabId, (tab) {
-      final pane = tab.root.panes
-          .where((pane) => pane.term == paneTerm)
-          .firstOrNull;
-      if (pane == null) return tab;
-      final root = _replace(tab.root, pane, null);
-      return root == null ? null : tab.withRoot(root);
-    });
+LayoutEdit closePane(String tabId, List<int> path) =>
+    _editPane(tabId, path, (_) => null);
+
+LayoutEdit _editPane(
+  String tabId,
+  List<int> path,
+  Node? Function(PaneNode) change,
+) {
+  final originalPath = List<int>.unmodifiable(path);
+  var resolved = false;
+  int? term;
+  Object? emptyPaneTopology;
+  return (layout) => _editTab(layout, tabId, (tab) {
+    var target = originalPath;
+    if (resolved) {
+      if (term case final id?) {
+        if (tab.root.paneAt(target)?.term != id) {
+          target = tab.root.panePath(id) ?? (throw const LayoutConflict());
+        }
+      } else if (_topology(tab.root) != emptyPaneTopology) {
+        throw const LayoutConflict();
+      }
+    }
+    final pane = tab.root.paneAt(target);
+    if (pane == null) throw StateError('Pane no longer exists');
+    if (!resolved) {
+      resolved = true;
+      term = pane.term;
+      if (term == null) emptyPaneTopology = _topology(tab.root);
+    }
+    final root = _replaceAt(tab.root, target, 0, change(pane));
+    if (root == null) return null;
+    if (root.depth > 8 || root.panes.length > 16) {
+      throw StateError('Too many pane splits');
+    }
+    return tab.withRoot(root);
+  });
+}
+
+Object? _topology(Node node) => switch (node) {
+  PaneNode(:final term) => term,
+  SplitNode(:final dir, :final a, :final b) => (
+    dir,
+    _topology(a),
+    _topology(b),
+  ),
+};
 
 LayoutEdit closeTab(String tabId) =>
     (layout) => _editTab(layout, tabId, (_) => null);
@@ -179,21 +206,14 @@ Layout _editTab(
   return _editSpace(layout, space.id, (_) => space.withTabs(tabs));
 }
 
-Node? _replace(Node node, PaneNode old, Node? replacement) {
-  if (identical(node, old)) return replacement;
-  if (node is! SplitNode) return node;
-  final a = _replace(node.a, old, replacement);
-  final b = _replace(node.b, old, replacement);
-  return switch ((a, b)) {
-    (null, _) => b,
-    (_, null) => a,
-    (final Node left, final Node right) => SplitNode(
-      dir: node.dir,
-      ratio: node.ratio,
-      a: left,
-      b: right,
-    ),
-  };
+Node? _replaceAt(Node node, List<int> path, int depth, Node? replacement) {
+  if (depth == path.length) return replacement;
+  final split = node as SplitNode;
+  final left = path[depth] == 0;
+  final a = left ? _replaceAt(split.a, path, depth + 1, replacement) : split.a;
+  final b = left ? split.b : _replaceAt(split.b, path, depth + 1, replacement);
+  if (a == null || b == null) return a ?? b;
+  return SplitNode(dir: split.dir, ratio: split.ratio, a: a, b: b);
 }
 
 Node _ratio(Node node, List<int> path, int depth, double ratio) {

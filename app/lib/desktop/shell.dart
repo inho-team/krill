@@ -274,11 +274,11 @@ class _DesktopShellState extends State<DesktopShell> {
   Future<void> _split(
     Space space,
     LayoutTab tab,
-    int? term,
+    List<int> path,
     SplitDir direction,
   ) => _runAction(() async {
     final id = await _newTerminal(space);
-    await _placeTerminal(id, splitPane(tab.id, term, direction, newTerm: id));
+    await _placeTerminal(id, splitPane(tab.id, path, direction, newTerm: id));
     if (mounted) _chooseTab(tab.id, term: id);
   });
 
@@ -292,7 +292,9 @@ class _DesktopShellState extends State<DesktopShell> {
     await _apply(renameTab(tab.id, updated));
   }
 
-  Future<void> _close(LayoutTab tab, {PaneNode? pane}) async {
+  Future<void> _close(LayoutTab tab, {List<int>? path}) async {
+    final pane = path == null ? null : tab.root.paneAt(path);
+    if (path != null && pane == null) return;
     final confirmed = await showDialog<bool>(
       context: context,
       animationStyle: AnimationStyle.noAnimation,
@@ -323,7 +325,7 @@ class _DesktopShellState extends State<DesktopShell> {
         await _closeTerminal(id);
       }
       await _editor.apply(
-        pane == null ? closeTab(tab.id) : closePane(tab.id, pane.term),
+        path == null ? closeTab(tab.id) : closePane(tab.id, path),
       );
     });
   }
@@ -634,7 +636,13 @@ class _DesktopShellState extends State<DesktopShell> {
     }
   }
 
-  Widget _pane(Space space, LayoutTab tab, Map<int, TermInfo> terms, int? id) {
+  Widget _pane(
+    Space space,
+    LayoutTab tab,
+    Map<int, TermInfo> terms,
+    int? id,
+    List<int> path,
+  ) {
     final term = terms[id];
     final focus = id == null
         ? null
@@ -656,8 +664,8 @@ class _DesktopShellState extends State<DesktopShell> {
         if (_focused != id) setState(() => _focused = id);
         if (id != null && focus?.hasFocus != true) _requestPaneFocus(id);
       },
-      onSplit: (dir) => _split(space, tab, id, dir),
-      onClose: () => _close(tab, pane: PaneNode(id)),
+      onSplit: (dir) => _split(space, tab, path, dir),
+      onClose: () => _close(tab, path: path),
       onZoom: () => setState(() => _zoomed = _zoomed == id ? null : id),
       onReclaim: () => id == null
           ? Future.value()
@@ -800,7 +808,7 @@ class _DesktopShellState extends State<DesktopShell> {
       return Sheet(
         root: tab.root,
         zoomed: _zoomed,
-        paneBuilder: (id) => _pane(space, tab, terms, id),
+        paneBuilder: (id, path) => _pane(space, tab, terms, id, path),
         onRatioChanged: (path, ratio) => _apply(setRatio(tab.id, path, ratio)),
       );
     }
