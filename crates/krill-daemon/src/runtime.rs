@@ -44,7 +44,7 @@ use persistence::Saved;
 use state::{ReportSource, Shared, UNKNOWN_EXIT};
 
 pub use error::RuntimeError;
-pub use subscriptions::{EventSub, LiveOutput, OutputChunk, OutputSub, RuntimeEvent};
+pub use subscriptions::{DomainEvent, EventSub, LiveOutput, OutputChunk, OutputSub, RuntimeEvent};
 pub use terminals::{HolderInfo, RunRequest, TermId, TermInfo, TermState};
 
 /// Exclusive core generation for one session.
@@ -59,6 +59,13 @@ pub struct Runtime {
 }
 
 impl Runtime {
+    /// Publishes a domain event to every event subscriber.
+    ///
+    /// Call it after the change has committed, never inside a transaction.
+    pub(crate) fn publish_domain(&self, event: DomainEvent) {
+        self.shared.lock().notify(RuntimeEvent::Domain(event));
+    }
+
     #[cfg(unix)]
     pub(crate) fn push_on_status(&self, push: Arc<crate::push::Push>) {
         self.shared.lock().push = Some(push);
@@ -219,6 +226,15 @@ impl Runtime {
             .lock()
             .terminal(id)
             .ok_or(RuntimeError::UnknownTerminal(id))
+    }
+
+    /// Returns the absolute offset just past the terminal's latest output, without copying it.
+    pub(crate) fn output_end(&self, id: TermId) -> Option<u64> {
+        self.shared
+            .lock()
+            .output
+            .get(&id)
+            .and_then(terminals::Output::end_offset)
     }
 
     pub(crate) fn output_snapshot(

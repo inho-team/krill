@@ -652,6 +652,30 @@ pub enum Event {
         /// Whether idle system sleep is prevented right now.
         active: bool,
     },
+    /// A ticket changed.
+    Ticket {
+        /// Ticket that changed.
+        id: i64,
+    },
+    /// A user inbox item was added or changed.
+    Inbox {
+        /// Item that changed.
+        id: i64,
+    },
+    /// A scheduled job run changed.
+    Job {
+        /// Job whose run changed.
+        id: i64,
+        /// Run that changed.
+        run: i64,
+        /// Run status name.
+        status: String,
+    },
+    /// A bot was created, changed or archived.
+    Bot {
+        /// Bot that changed.
+        name: String,
+    },
     /// A program exited.
     Exited {
         /// Terminal that exited.

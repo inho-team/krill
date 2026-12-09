@@ -2,6 +2,7 @@ use std::io;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use krill_core::bots::registry;
 use krill_core::orch::{dispatches, messages, runs};
 use krill_core::receipts::{self, Reservation};
 use krill_core::store::{StoreError, Transaction};
@@ -43,11 +44,74 @@ impl Mailbox for DatabaseMailbox {
             .with(|store| {
                 store.write(|tx| {
                     let _count = messages::mark_pointer_delivered(tx, terminal.0, through, now())?;
-                    Ok(())
+                    consume_home_chat_mail(tx, terminal, through)
                 })
             })
             .map_err(io::Error::other)
     }
+
+    fn compose(&self, terminal: TermId, through: u64) -> io::Result<Option<String>> {
+        self.0
+            .with(|store| store.tx(|tx| compose_home_chat(tx, terminal, through)))
+            .map_err(io::Error::other)
+    }
+}
+
+fn compose_home_chat(
+    tx: &Transaction<'_>,
+    terminal: TermId,
+    through: u64,
+) -> Result<Option<String>, StoreError> {
+    if !is_home_chat(tx, terminal)? {
+        return Ok(None);
+    }
+    let (notes, mail) = composed(tx, terminal, through)?;
+    Ok(Some(crate::bots::home_chat::compose(&notes, &mail)))
+}
+
+fn is_home_chat(tx: &Transaction<'_>, terminal: TermId) -> Result<bool, StoreError> {
+    Ok(registry::by_home_terminal(tx, i64::from(terminal.0))?.is_some())
+}
+
+/// Marks the mail a Home Chat received as text read, since nothing is left to check.
+fn consume_home_chat_mail(
+    tx: &Transaction<'_>,
+    terminal: TermId,
+    through: u64,
+) -> Result<(), StoreError> {
+    if !is_home_chat(tx, terminal)? {
+        return Ok(());
+    }
+    let (notes, mail) = composed(tx, terminal, through)?;
+    let sequences: Vec<i64> = notes.iter().chain(&mail).map(|m| m.sequence).collect();
+    messages::mark_read(tx, &sequences)
+}
+
+/// Splits a Home Chat's unread mail through `through` into quiet notes and messages.
+///
+/// Notes and messages consumed elsewhere, such as by `check`, are simply absent.
+fn composed(
+    tx: &Transaction<'_>,
+    terminal: TermId,
+    through: u64,
+) -> Result<(Vec<messages::Message>, Vec<messages::Message>), StoreError> {
+    let through = i64::try_from(through).map_err(|_| invalid("invalid mailbox sequence"))?;
+    let unread = messages::peek(
+        tx,
+        terminal.0,
+        &messages::Batch {
+            types: &[],
+            limit: u32::MAX,
+        },
+    )?;
+    let quiet: Vec<i64> = messages::quiet_notes(tx, i64::from(terminal.0))?
+        .iter()
+        .map(|note| note.sequence)
+        .collect();
+    Ok(unread
+        .into_iter()
+        .filter(|message| message.sequence <= through)
+        .partition(|message| quiet.contains(&message.sequence)))
 }
 
 pub(super) fn call(server: &Server, method: &str, args: Value) -> Result<Value, RpcError> {
@@ -141,7 +205,7 @@ fn request_show(server: &Server, key: &wire::RequestKey) -> Result<Value, RpcErr
     })
 }
 
-fn now() -> i64 {
+pub(in crate::server) fn now() -> i64 {
     i64::try_from(
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -151,7 +215,7 @@ fn now() -> i64 {
     .unwrap_or(i64::MAX)
 }
 
-fn read<T>(
+pub(in crate::server) fn read<T>(
     server: &Server,
     op: impl FnOnce(&Transaction<'_>) -> Result<T, StoreError>,
 ) -> Result<T, RpcError> {
@@ -168,14 +232,14 @@ fn write<T>(
         .map_err(store_error)
 }
 
-fn reject(code: &'static str, message: impl Into<String>) -> StoreError {
+pub(crate) fn reject(code: &'static str, message: impl Into<String>) -> StoreError {
     StoreError::Orchestration {
         code,
         message: message.into(),
     }
 }
 
-fn invalid(message: impl Into<String>) -> StoreError {
+pub(in crate::server) fn invalid(message: impl Into<String>) -> StoreError {
     reject(errors::INVALID_PARAMS, message)
 }
 
@@ -183,7 +247,7 @@ fn missing(entity: &str, id: i64) -> StoreError {
     reject(errors::NOT_FOUND, format!("{entity} {id} was not found"))
 }
 
-fn store_error(error: StoreError) -> RpcError {
+pub(crate) fn store_error(error: StoreError) -> RpcError {
     match error {
         StoreError::Orchestration { code, message } => RpcError {
             code: -32003,
@@ -201,29 +265,52 @@ fn receipt_id(operation: &str, request: &str) -> String {
     }
 }
 
-struct Receipt {
+/// Receipt namespace for requests made by the human user rather than a terminal.
+const USER_CALLER: &str = "user";
+
+pub(in crate::server) struct Receipt {
     caller: String,
     id: String,
     hash: receipts::PayloadHash,
 }
 
 impl Receipt {
-    fn new(
+    pub(in crate::server) fn new(
         method: &str,
         key: &wire::RequestKey,
         request: &impl Serialize,
     ) -> Result<Self, RpcError> {
-        if key.caller.terminal == 0
-            || key.request_id.is_empty()
-            || key.request_id.len() > 128
-            || key.request_id.contains('/')
-        {
+        if key.caller.terminal == 0 {
             return Err(store_error(invalid(
                 "request ID and caller terminal are required",
             )));
         }
+        Self::for_user(method, key, request)
+    }
+
+    /// Builds a receipt where caller terminal `0` stands for the human user.
+    ///
+    /// The user's receipts live in their own `user` namespace, apart from every terminal.
+    ///
+    /// # Errors
+    ///
+    /// Rejects an empty, overlong or slash-containing request ID.
+    pub(in crate::server) fn for_user(
+        method: &str,
+        key: &wire::RequestKey,
+        request: &impl Serialize,
+    ) -> Result<Self, RpcError> {
+        if key.request_id.is_empty() || key.request_id.len() > 128 || key.request_id.contains('/') {
+            return Err(store_error(invalid(
+                "request ID and caller terminal are required",
+            )));
+        }
+        let caller = match key.caller.terminal {
+            0 => USER_CALLER.to_owned(),
+            terminal => terminal.to_string(),
+        };
         Ok(Self {
-            caller: key.caller.terminal.to_string(),
+            caller,
             id: receipt_id(method, &key.request_id),
             hash: receipts::payload_hash(method, &super::value(request)?),
         })
@@ -252,7 +339,7 @@ impl Receipt {
         }
     }
 
-    fn mutate(
+    pub(in crate::server) fn mutate(
         &self,
         server: &Server,
         op: impl FnOnce(&Transaction<'_>) -> Result<Value, StoreError>,

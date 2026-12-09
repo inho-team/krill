@@ -1,6 +1,7 @@
 //! Daemon runtime and local session management.
 
 mod agent_update;
+mod bots;
 mod browser;
 mod chat;
 pub mod lock;

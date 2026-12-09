@@ -42,6 +42,18 @@ pub trait Mailbox: Send + Sync {
     /// # Errors
     /// Returns an error if the delivery could not be recorded.
     fn mark_pointer_delivered(&self, terminal: TermId, through: u64) -> io::Result<()>;
+
+    /// Returns the text to type instead of a pointer, for terminals that take mail directly.
+    ///
+    /// `Some` covers the unread messages through the given sequence; the following
+    /// [`Mailbox::mark_pointer_delivered`] call for the same sequence must consume them.
+    /// `None` keeps the pointer. The default never replaces the pointer.
+    ///
+    /// # Errors
+    /// Returns an error if the mailbox could not be read.
+    fn compose(&self, _terminal: TermId, _through: u64) -> io::Result<Option<String>> {
+        Ok(None)
+    }
 }
 
 /// Delivers PTY pointers or wakes registered check callers.

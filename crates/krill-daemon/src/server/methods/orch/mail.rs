@@ -2,8 +2,9 @@ use std::io;
 use std::sync::PoisonError;
 use std::time::{Duration, Instant};
 
+use krill_core::bots::registry;
 use krill_core::orch::messages::{Address, Batch, NewMessage};
-use krill_core::orch::{dispatches, messages};
+use krill_core::orch::{dispatches, messages, runs};
 use krill_core::receipts;
 use krill_core::store::{StoreError, Transaction};
 use krill_protocol::rpc::RpcError;
@@ -68,8 +69,10 @@ pub(super) fn send(server: &Server, request: &wire::Send) -> Result<Value, RpcEr
             body: &request.body,
             thread: None,
             payload: None,
+            hop: 0,
+            wake: true,
         };
-        send_message(tx, &message, &mut effects)
+        send_message(tx, &message, dispatch.as_ref(), &mut effects)
     })?;
     effects.apply(server);
     Ok(result)
@@ -124,7 +127,7 @@ fn settle(
         now(),
     )?;
     if dispatch.status == "dispatched" {
-        effects.wake = Some(messages::resolve_address(tx, recipient)?);
+        effects.wake = Some(messages::resolve_address(tx, &recipient)?);
         effects.close = (!settled.keep_open).then_some(worker);
     }
     Ok(
@@ -175,16 +178,59 @@ fn destination(
 fn send_message(
     tx: &Transaction<'_>,
     message: &NewMessage<'_>,
+    dispatch: Option<&dispatches::Dispatch>,
     effects: &mut Effects,
 ) -> Result<Value, StoreError> {
+    let terminal = bot_mail_guard(tx, &message.recipient, dispatch)?;
     let sequence = messages::insert(tx, message, now())?;
-    effects.wake = Some(messages::resolve_address(tx, message.recipient)?);
+    effects.wake = Some(terminal);
     let next = match message.kind {
         "question" => "End your turn. Krill wakes you when the answer arrives.",
         "escalation" => "Wait for the coordinator with krill orchestration check --wait.",
         _ => "Use krill orchestration check to read new messages.",
     };
     Ok(json!({"sequence":sequence, "next":next}))
+}
+
+/// Resolves the recipient and refuses bots, whose mail must go through `bot send`.
+///
+/// Orchestration mail carries hop 0 and the caller's terminal as sender, so letting it
+/// reach a bot would skip the bot hop limit and let any terminal pose as the user.
+/// The one exception is a worker writing to the Home Chat that coordinates its own
+/// active dispatch: the bot started that run, so the worker's status, questions and
+/// answers are part of the bot's own conversation rather than a spoofed request.
+fn bot_mail_guard(
+    tx: &Transaction<'_>,
+    recipient: &Address,
+    dispatch: Option<&dispatches::Dispatch>,
+) -> Result<u32, StoreError> {
+    let refuse = |name: &str| {
+        invalid(format!(
+            "orchestration mail cannot reach bot {name} ({recipient}); use `krill bot send {name} <text>`"
+        ))
+    };
+    if let Address::Bot(name) = recipient {
+        return Err(refuse(name));
+    }
+    let terminal = messages::resolve_address(tx, recipient)?;
+    if let Some(bot) = registry::by_home_terminal(tx, i64::from(terminal))?
+        && !coordinates(tx, terminal, dispatch)?
+    {
+        return Err(refuse(&bot.name));
+    }
+    Ok(terminal)
+}
+
+/// Reports whether `terminal` coordinates the run of the caller's active dispatch.
+fn coordinates(
+    tx: &Transaction<'_>,
+    terminal: u32,
+    dispatch: Option<&dispatches::Dispatch>,
+) -> Result<bool, StoreError> {
+    let Some(dispatch) = dispatch.filter(|d| d.status == "dispatched") else {
+        return Ok(false);
+    };
+    Ok(runs::get(tx, dispatch.run_id)?.is_some_and(|run| run.coordinator_terminal_id == terminal))
 }
 
 pub(super) fn ask(server: &Server, request: &wire::Ask) -> Result<Value, RpcError> {
@@ -207,7 +253,10 @@ pub(super) fn ask(server: &Server, request: &wire::Ask) -> Result<Value, RpcErro
                 body: &request.question,
                 thread: None,
                 payload: None,
+                hop: 0,
+                wake: true,
             },
+            dispatch.as_ref(),
             &mut effects,
         )
     })?;
@@ -226,6 +275,7 @@ pub(super) fn reply(server: &Server, request: &wire::Reply) -> Result<Value, Rpc
             return Err(invalid("replies require a question sent to the caller"));
         }
         let route = original.recipient.parse()?;
+        let dispatch = dispatches::current(tx, request.key.caller.terminal)?;
         send_message(
             tx,
             &NewMessage {
@@ -237,7 +287,10 @@ pub(super) fn reply(server: &Server, request: &wire::Reply) -> Result<Value, Rpc
                 body: &request.body,
                 thread: Some(request.id),
                 payload: None,
+                hop: 0,
+                wake: true,
             },
+            dispatch.as_ref(),
             &mut effects,
         )
     })?;
@@ -316,7 +369,7 @@ pub(super) fn peek(server: &Server, request: &wire::Peek) -> Result<Value, RpcEr
 
 pub(super) fn inbox(server: &Server, request: &wire::Inbox) -> Result<Value, RpcError> {
     read(server, |tx| {
-        let terminal = messages::resolve_address(tx, request.recipient.parse()?)?;
+        let terminal = messages::resolve_address(tx, &request.recipient.parse()?)?;
         let rows = messages::inbox(
             tx,
             terminal,
