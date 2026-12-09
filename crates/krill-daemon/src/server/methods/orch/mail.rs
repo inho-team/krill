@@ -179,10 +179,10 @@ fn send_message(
 ) -> Result<Value, StoreError> {
     let sequence = messages::insert(tx, message, now())?;
     effects.wake = Some(messages::resolve_address(tx, message.recipient)?);
-    let next = if message.kind == "question" {
-        "End your turn. Krill wakes you when the answer arrives."
-    } else {
-        "Use krill orchestration check to read new messages."
+    let next = match message.kind {
+        "question" => "End your turn. Krill wakes you when the answer arrives.",
+        "escalation" => "Wait for the coordinator with krill orchestration check --wait.",
+        _ => "Use krill orchestration check to read new messages.",
     };
     Ok(json!({"sequence":sequence, "next":next}))
 }

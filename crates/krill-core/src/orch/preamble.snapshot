@@ -21,6 +21,7 @@ krill orchestration send --type worker_done --subject "<short status>" --body "<
 === AFTER YOU SEND worker_done ===
 
 End the turn and return to an idle prompt. Do not exit the shell, start other work, or poll with krill orchestration check.
+Krill closes this terminal about two minutes after worker_done unless it was started with --keep-open.
 Follow a later assignment under the Task and Dispatch IDs in its new preamble.
 
 === TASK ===

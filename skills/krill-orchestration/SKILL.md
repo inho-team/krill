@@ -29,7 +29,7 @@ krill orchestration send --to dispatch:7 --type note --subject 'Scope' --body 'L
 krill --json orchestration worker-read --dispatch 7 --limit 50
 ```
 
-For subsequent output, pass the returned `result.next_cursor` to `worker-read --cursor`. For multiline messages, `send` and `reply` accept `--body-file <path>` in place of `--body`. Recipient addresses are `dispatch:<id>` for a worker, `run:<id>` for a run's coordinator, and `term:<id>` for a terminal. A worker can omit `--to` to reach its own coordinator.
+Run `worker-read` without a cursor for a fresh rendered view of an agent's terminal (`result.source` is `screen`). For line-oriented output, pass `result.next_cursor` to `worker-read --cursor` to page the raw text stream (`result.source` is `stream`). For multiline messages, `send` and `reply` accept `--body-file <path>` in place of `--body`. Recipient addresses are `dispatch:<id>` for a worker, `run:<id>` for a run's coordinator, and `term:<id>` for a terminal. A worker can omit `--to` to reach its own coordinator.
 
 `worker_done` settles the dispatch and task. Read `payload.outcome` on the message. Successful tasks can unblock dependents. If a report is missing, inspect the dispatch with `worker-show` and follow the recovery reference. A terminal normally closes about two minutes after settlement. Choose `--keep-open` at launch when it should stay open.
 
@@ -38,7 +38,7 @@ For subsequent output, pass the returned `result.next_cursor` to `worker-read --
 Follow the brief and use the Task ID and Dispatch ID in your preamble. The coordinator receives your Krill messages. It does not see the conversation in your terminal.
 
 1. If you need a decision, run `krill orchestration ask --question '<question>'` once and end your turn. When the answer pointer arrives, run the command it names.
-2. If the coordinator must act to unblock you, send an escalation with the IDs from your preamble. Wait for the coordinator's response.
+2. If the coordinator must act to unblock you, send an escalation with the IDs from your preamble. The receipt points to `check --wait` for the coordinator's response.
 3. Send one completion report describing what you did, what you found, and what remains. Use `succeeded` if you completed the assignment, even when you found problems. Use `failed` if you could not complete it.
 
 ```sh
@@ -49,7 +49,7 @@ krill orchestration send --type worker_done --subject 'Search regression investi
   --task-id 12 --dispatch-id 7 --outcome succeeded
 ```
 
-After `worker_done`, end your turn and return to an idle prompt. Leave the shell open for Krill to manage. Do not start more work or poll. Use the new Task and Dispatch IDs if a new preamble arrives later.
+After `worker_done`, end your turn and return to an idle prompt. Krill closes the terminal about two minutes later unless it was started with `--keep-open`. Do not start more work or poll. Use the new Task and Dispatch IDs if a new preamble arrives later.
 
 ## References
 

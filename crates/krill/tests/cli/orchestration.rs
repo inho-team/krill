@@ -179,6 +179,48 @@ fn wait_for_pointer(f: &Fixture, coordinator: &str, dispatch: &str) {
 }
 
 #[test]
+fn worker_read_renders_screen_and_escalation_suggests_wait() {
+    let f = Fixture::new();
+    let coordinator = f.run("exec /bin/cat");
+    let path = install(
+        &f,
+        "#!/bin/sh\nprintf '\\033[?1049h\\033[?2026h\\033[2;4Hworker ready\\033[?2026l'\nexec /bin/cat\n",
+    );
+    let worker = start_worker(&f, &coordinator, &path, &["--spec", "Show a screen"]);
+    let dispatch = id(&worker["dispatch_id"]);
+    until(|| {
+        let page = call(&f, &coordinator, &["worker-read", "--dispatch", &dispatch]);
+        assert_eq!(page["source"], "screen");
+        page["lines"] == serde_json::json!(["", "   worker ready"])
+    });
+    let stream = call(
+        &f,
+        &coordinator,
+        &["worker-read", "--dispatch", &dispatch, "--cursor", "0"],
+    );
+    assert_eq!(stream["source"], "stream");
+    assert_eq!(stream["lines"], serde_json::json!([]));
+
+    let escalation = call(
+        &f,
+        &id(&worker["terminal"]),
+        &[
+            "send",
+            "--type",
+            "escalation",
+            "--subject",
+            "Blocked",
+            "--body",
+            "Need a decision",
+        ],
+    );
+    assert_eq!(
+        escalation["next"],
+        "Wait for the coordinator with krill orchestration check --wait."
+    );
+}
+
+#[test]
 fn worker_start_retry_spawns_once() {
     let f = Fixture::new();
     let coordinator = f.run("exec /bin/cat");
