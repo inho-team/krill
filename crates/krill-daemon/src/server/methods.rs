@@ -74,6 +74,7 @@ pub(super) fn dispatch<'a>(
         AGENT_SESSION_REPORT => report_session(&server.runtime, params(request.params)),
         GIT_STATUS => params(request.params).and_then(|params| git::status(&params)),
         GIT_DIFF => params(request.params).and_then(|params| git::diff(&params)),
+        method if method.starts_with("git.") => git::call(server, method, request.params),
         CHAT_REPLY => {
             params(request.params).and_then(|params| chat_reply(&server.runtime, &params))
         }
@@ -417,7 +418,7 @@ pub(in crate::server) fn value(value: impl Serialize) -> Result<Value, RpcError>
     serde_json::to_value(value).map_err(|error| rpc_error(-32003, error.to_string()))
 }
 
-fn params<T: DeserializeOwned>(value: Value) -> Result<T, RpcError> {
+pub(super) fn params<T: DeserializeOwned>(value: Value) -> Result<T, RpcError> {
     let value = if value.is_null() {
         Value::Object(serde_json::Map::new())
     } else {

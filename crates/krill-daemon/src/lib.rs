@@ -15,6 +15,7 @@ pub mod store_handle;
 
 mod computer;
 mod events;
+mod git_ops;
 mod platform;
 #[cfg(unix)]
 mod push;
