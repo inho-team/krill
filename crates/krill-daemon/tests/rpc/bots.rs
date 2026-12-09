@@ -1106,6 +1106,33 @@ fn job_session_bot_send_speaks_for_its_bot() {
 }
 
 #[test]
+fn archived_bot_job_session_cannot_bot_send() {
+    let mut fixture = Launcher::start();
+    fixture.create("sec", "secretary");
+    fixture.create("alpha", "member");
+    let _archived = fixture.client.call(
+        "bots.bot_archive",
+        json!({"key": user_key("archive"), "name": "alpha"}),
+    );
+    // A session that outlived the archive, as when it races the job cancellation.
+    let (job_terminal, _input) = fixture.agent_terminal("job");
+    fake_running_job(&fixture, "alpha", job_terminal);
+    let error = send(&mut fixture.client, job_terminal, "j1", "sec", "report").unwrap_err();
+    assert_eq!(error.message, "bot_not_found");
+    let mut store = krill_core::store::Store::open(&fixture.daemon.paths.db()).unwrap();
+    let stored: i64 = store
+        .tx(|tx| {
+            Ok(tx.query_row(
+                "SELECT COUNT(*) FROM messages WHERE body = 'report'",
+                [],
+                |row| row.get(0),
+            )?)
+        })
+        .unwrap();
+    assert_eq!(stored, 0);
+}
+
+#[test]
 fn job_session_notify_is_allowed() {
     let mut fixture = Launcher::start();
     fixture.create("alpha", "member");

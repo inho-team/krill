@@ -239,10 +239,10 @@ fn send(server: &Server, request: &wire::BotSend) -> Result<Value, RpcError> {
     let stored =
         Receipt::for_user(wire::BOT_SEND, &request.key, request)?.mutate(server, |tx| {
             let target = live(tx, &request.to)?;
-            let sender = match caller_bot(tx, caller)? {
-                Some(name) => registry::get(tx, &name)?.filter(|bot| bot.archived_at.is_none()),
-                None => None,
-            };
+            // An archived bot's leftover session must not fall back to speaking as the person.
+            let sender = caller_bot(tx, caller)?
+                .map(|name| live(tx, &name))
+                .transpose()?;
             // Until bot-to-bot rules exist, an ordinary bot may only talk to the secretary.
             if sender
                 .as_ref()
