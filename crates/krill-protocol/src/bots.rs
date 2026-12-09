@@ -449,8 +449,6 @@ pub struct BotCreate {
     pub agent: WireBotAgent,
     /// Model override.
     pub model: Option<String>,
-    /// Home folder, defaulting to the managed location.
-    pub home: Option<PathBuf>,
     /// Initial SOUL.md text written by the daemon.
     pub soul: Option<String>,
     /// Environment snapshot.
@@ -959,7 +957,6 @@ mod tests {
             role: Some(WireBotRole::Secretary),
             agent: WireBotAgent::Codex,
             model: None,
-            home: None,
             soul: Some("s".into()),
             env: Some(vec![("A".into(), "b".into())]),
         });

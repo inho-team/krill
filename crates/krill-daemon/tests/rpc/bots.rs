@@ -16,7 +16,7 @@ fn bot_create_list_show_over_rpc() {
     let mut daemon = Daemon::stopped();
     let mut client = start(&mut daemon);
     let create = json!({"key": key("a"), "name": "web", "display_name": "Web",
-        "role": null, "agent": "claude", "model": null, "home": null,
+        "role": null, "agent": "claude", "model": null,
         "soul": "# Web soul", "env": null});
     let created = client.call("bots.bot_create", create.clone());
     let home = daemon.home.join("bots").join("web");
@@ -47,7 +47,7 @@ fn bot_set_and_archive_over_rpc() {
     let _created = client.call(
         "bots.bot_create",
         json!({"key": key("a"), "name": "web", "display_name": null,
-            "role": null, "agent": "claude", "model": null, "home": null,
+            "role": null, "agent": "claude", "model": null,
             "soul": null, "env": null}),
     );
     let set = client.call(
@@ -84,7 +84,7 @@ fn secretary_instructions_and_single_secretary() {
     let mut client = start(&mut daemon);
     let create = |id: &str, name: &str| {
         json!({"key": key(id), "name": name, "display_name": null, "role": "secretary",
-            "agent": "claude", "model": null, "home": null, "soul": null, "env": null})
+            "agent": "claude", "model": null, "soul": null, "env": null})
     };
     let _first = client.call("bots.bot_create", create("a", "sec"));
     let text = std::fs::read_to_string(daemon.home.join("bots/sec/CLAUDE.md")).unwrap();
@@ -93,4 +93,20 @@ fn secretary_instructions_and_single_secretary() {
         .request("bots.bot_create", create("b", "sec2"))
         .unwrap_err();
     assert_eq!(second.message, "secretary_exists");
+}
+
+#[test]
+fn bot_changes_publish_bot_events() {
+    let mut daemon = Daemon::stopped();
+    let mut client = start(&mut daemon);
+    let events = super::channel_id(&client.call("events.subscribe", json!({})));
+    let _snapshot = client.event(events);
+    let _created = client.call(
+        "bots.bot_create",
+        json!({"key": key("a"), "name": "web", "display_name": null, "role": null,
+            "agent": "claude", "model": null, "soul": null, "env": null}),
+    );
+    assert_eq!(client.event(events), json!({"type": "bot", "name": "web"}));
+    let _archived = client.call("bots.bot_archive", json!({"key": key("b"), "name": "web"}));
+    assert_eq!(client.event(events), json!({"type": "bot", "name": "web"}));
 }

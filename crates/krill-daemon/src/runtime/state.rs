@@ -111,8 +111,10 @@ impl State {
     }
 
     pub(super) fn notify(&mut self, event: RuntimeEvent) {
-        self.events.retain(|tx| tx.send(event));
+        self.events.retain(|tx| tx.send(event.clone()));
         self.observe_power(&event);
+        // Each subscriber got its own clone, so this one is no longer needed.
+        drop(event);
     }
 
     pub(super) fn subscribe(&mut self, wake: Option<Weak<Wake>>) -> EventSub {

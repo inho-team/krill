@@ -13,6 +13,7 @@ use super::orch::{Receipt, now, read, reject, store_error};
 use super::{Server, params, rpc_error};
 use crate::bots::convert::{core_agent, core_role, wire_bot};
 use crate::bots::home;
+use crate::runtime::DomainEvent;
 
 pub(super) fn call(server: &Server, method: &str, args: Value) -> Result<Value, RpcError> {
     match method {
@@ -39,12 +40,10 @@ fn result(bot: Bot, next: &str) -> Result<Value, StoreError> {
 
 fn create(server: &Server, request: &wire::BotCreate) -> Result<Value, RpcError> {
     let root = home::bots_root().map_err(|error| store_error(io_error(&error)))?;
-    Receipt::new(wire::BOT_CREATE, &request.key, request)?.mutate(server, |tx| {
+    let outcome = Receipt::new(wire::BOT_CREATE, &request.key, request)?.mutate(server, |tx| {
         let role = request.role.map_or(BotRole::Member, core_role);
-        let path = request
-            .home
-            .clone()
-            .unwrap_or_else(|| root.join(&request.name));
+        // The daemon alone decides the home path; clients never supply one.
+        let path = root.join(&request.name);
         let env = request.env.as_deref();
         let bot = registry::create(
             tx,
@@ -59,12 +58,15 @@ fn create(server: &Server, request: &wire::BotCreate) -> Result<Value, RpcError>
             },
             now(),
         )?;
+        // Deliberately inside the transaction: a failed write rolls the row back, and every
+        // file step is idempotent, so a retry with the same request converges.
         write_home(&bot, request.soul.as_deref())?;
         if role == BotRole::Secretary {
             on_secretary_created(&bot);
         }
         result(bot, "Open its Home Chat with krill bot open.")
-    })
+    });
+    published(server, request.name.as_str(), outcome)
 }
 
 /// Seam for the secretary's default scheduled jobs.
@@ -110,7 +112,7 @@ fn show(server: &Server, request: &wire::BotName) -> Result<Value, RpcError> {
 }
 
 fn set(server: &Server, request: &wire::BotSet) -> Result<Value, RpcError> {
-    Receipt::new(wire::BOT_SET, &request.key, request)?.mutate(server, |tx| {
+    let outcome = Receipt::new(wire::BOT_SET, &request.key, request)?.mutate(server, |tx| {
         let _live = live(tx, &request.name)?;
         let bot = registry::update(
             tx,
@@ -122,13 +124,16 @@ fn set(server: &Server, request: &wire::BotSet) -> Result<Value, RpcError> {
                 env: request.env.as_deref(),
             },
         )?;
+        // Deliberately inside the transaction: a failed write rolls the row back, and every
+        // file step is idempotent, so a retry with the same request converges.
         write_home(&bot, request.soul.as_deref())?;
         result(bot, "Open its Home Chat with krill bot open.")
-    })
+    });
+    published(server, request.name.as_str(), outcome)
 }
 
 fn archive(server: &Server, request: &wire::BotArchive) -> Result<Value, RpcError> {
-    Receipt::new(wire::BOT_ARCHIVE, &request.key, request)?.mutate(server, |tx| {
+    let outcome = Receipt::new(wire::BOT_ARCHIVE, &request.key, request)?.mutate(server, |tx| {
         registry::archive(tx, &request.name, now())?;
         let bot = registry::get(tx, &request.name)?.ok_or_else(|| {
             reject(
@@ -137,5 +142,20 @@ fn archive(server: &Server, request: &wire::BotArchive) -> Result<Value, RpcErro
             )
         })?;
         result(bot, "Its home folder was kept.")
-    })
+    });
+    published(server, request.name.as_str(), outcome)
+}
+
+/// Publishes the bot change after its transaction has committed.
+fn published(
+    server: &Server,
+    name: &str,
+    outcome: Result<Value, RpcError>,
+) -> Result<Value, RpcError> {
+    if outcome.is_ok() {
+        server
+            .runtime
+            .publish_domain(DomainEvent::Bot { name: name.into() });
+    }
+    outcome
 }
