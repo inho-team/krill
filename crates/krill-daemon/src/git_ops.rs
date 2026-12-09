@@ -106,15 +106,18 @@ impl GitOps {
     }
 
     /// Starts `op` on a thread holding the repository's write lock and returns its job number.
+    ///
+    /// `check` runs under the lock before the job exists; its failure is returned directly.
     pub(crate) fn start_job(
         &self,
         path: &Path,
         request_id: Option<&str>,
         kind: JobKind,
+        check: impl FnOnce(&Path) -> Result<(), GitError>,
         op: impl FnOnce(&Path) -> Result<JobOutcome, GitError> + Send + 'static,
     ) -> Reply {
         let target = target(path)?;
-        let job = {
+        {
             let mut state = self.inner.lock();
             if let Some(reply) = state.cached(&target.key, request_id) {
                 return reply;
@@ -122,6 +125,13 @@ impl GitOps {
             if !state.locked.insert(target.key.clone()) {
                 return Err(failure(GIT_BUSY));
             }
+        }
+        if let Err(error) = check(&target.root) {
+            let _unlocked = self.inner.lock().locked.remove(&target.key);
+            return Err(error.into());
+        }
+        let job = {
+            let mut state = self.inner.lock();
             state.next_job += 1;
             let job = state.next_job;
             if state.jobs.len() == JOBS {
@@ -233,8 +243,8 @@ impl State {
 
 fn target(path: &Path) -> Result<Target, Failure> {
     let outside = |_| failure(NOT_A_REPOSITORY);
+    // Git's own spelling of the root, as `git.status` reports it, so event roots match.
     let root = git::toplevel(path).map_err(outside)?;
     let key = git::common_dir(&root).map_err(outside)?;
-    let root = git::git_path(&root.canonicalize().unwrap_or_else(|_| root.clone())).into_owned();
     Ok(Target { key, root })
 }

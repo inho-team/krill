@@ -195,3 +195,24 @@ fn pr_without_gh_is_unavailable() {
     let error = client.request("git.pr", json!({"path": repo})).unwrap_err();
     assert_eq!(error.message, "gh_unavailable");
 }
+
+#[test]
+fn retried_commit_returns_same_job() {
+    let mut daemon = Daemon::new();
+    let repo = sample_repo(&daemon);
+    let _added = git(&repo, &["add", "a.txt"]);
+    let mut client = daemon.client();
+    let events = channel_id(&client.call("events.subscribe", json!({})));
+    let _snapshot = client.event(events);
+    let params = json!({"path": repo, "message": "once", "request_id": "c1"});
+    let first = client.call("git.commit", params.clone());
+    let job = first["job"].as_u64().unwrap();
+    loop {
+        let event = client.event(events);
+        if event["type"] == "git_job" && event["job"] == job {
+            break;
+        }
+    }
+    // The index is clean now; a resend must still get the first reply.
+    assert_eq!(client.call("git.commit", params), first);
+}

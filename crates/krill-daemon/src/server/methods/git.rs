@@ -168,11 +168,11 @@ fn start_job(ops: &GitOps, method: &str, args: Value) -> Result<Value, RpcError>
     let reply = match method {
         GIT_COMMIT => {
             let p: CommitParams = params(args)?;
-            git::ensure_committable(Path::new(&p.path)).map_err(|error| git_error(&error))?;
             ops.start_job(
                 Path::new(&p.path),
                 p.request_id.as_deref(),
                 JobKind::Commit,
+                git::ensure_committable,
                 move |root| {
                     git::commit(root, &p.message, COMMIT_TIMEOUT)
                         .map(|commit| JobOutcome::Commit { commit })
@@ -185,6 +185,7 @@ fn start_job(ops: &GitOps, method: &str, args: Value) -> Result<Value, RpcError>
                 Path::new(&p.path),
                 p.request_id.as_deref(),
                 JobKind::Push,
+                |_: &Path| Ok(()),
                 |root| git::push(root, PUSH_TIMEOUT).map(JobOutcome::Push),
             )
         }
@@ -195,6 +196,7 @@ fn start_job(ops: &GitOps, method: &str, args: Value) -> Result<Value, RpcError>
                 Path::new(&p.path),
                 p.request_id.as_deref(),
                 JobKind::PrCreate,
+                |_: &Path| Ok(()),
                 move |root| {
                     let pr = NewPr {
                         title: &p.title,

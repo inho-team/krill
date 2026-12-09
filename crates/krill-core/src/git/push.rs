@@ -11,7 +11,7 @@ use super::{
 };
 
 /// Pushes the current branch to its upstream, or to `origin` under the same name with upstream
-/// tracking when it has none.
+/// tracking when it has none. An upstream branch with a different name is refused.
 ///
 /// # Errors
 ///
@@ -31,6 +31,14 @@ pub fn push(path: &Path, timeout: Duration) -> Result<PushOutcome, GitError> {
         &root,
         ["config", "--get", &format!("branch.{branch}.merge")],
     )?;
+    if let Some(merge) = &merge
+        && merge.trim_start_matches("refs/heads/") != branch
+    {
+        // Like `push.default=simple`: never push a branch onto one with another name.
+        return Err(GitError::message(format!(
+            "upstream {merge} has a different name than {branch}; push from a terminal"
+        )));
+    }
     let (remote, target, args) = if let (Some(remote), Some(merge)) = (remote, merge) {
         let refspec = format!("HEAD:{merge}");
         let args = vec![

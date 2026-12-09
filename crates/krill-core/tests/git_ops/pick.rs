@@ -190,3 +190,18 @@ fn push_refuses_detached_head() {
     repo.git(&["switch", "-q", "--detach"]);
     assert!(push(&repo.path(), LIMIT).is_err());
 }
+
+#[test]
+fn push_refuses_upstream_with_other_name() {
+    let repo = Repo::with_origin();
+    repo.commit_file("a.txt", "a", "base");
+    repo.git(&["push", "-q", "-u", "origin", "main"]);
+    let remote_main = repo.head();
+    // `git switch -c feat origin/main` tracks origin/main under another name.
+    repo.git(&["switch", "-q", "-c", "feat", "--track", "origin/main"]);
+    repo.commit_file("b.txt", "b", "feat");
+    assert!(push(&repo.path(), LIMIT).is_err());
+    let origin = repo.0.join("origin.git");
+    let main = super::run_git(&origin, &["rev-parse", "main"]);
+    assert_eq!(main.trim(), remote_main);
+}
