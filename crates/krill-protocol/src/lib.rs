@@ -17,5 +17,6 @@ pub mod remote;
 pub mod rpc;
 pub mod size;
 pub mod socket;
+pub mod wiki;
 pub mod wire;
 pub mod worktree;

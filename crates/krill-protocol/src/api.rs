@@ -588,6 +588,13 @@ pub enum Event {
         /// Exit signal if available.
         exit_signal: Option<i32>,
     },
+    /// The wiki has a batch ready for review or a batch was applied.
+    Wiki {
+        /// Event kind: `batch_ready` or `applied`.
+        kind: String,
+        /// Batch the event concerns, if any.
+        batch: Option<i64>,
+    },
 }
 
 /// A holder connected to the active daemon.

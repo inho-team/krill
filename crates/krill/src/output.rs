@@ -153,6 +153,10 @@ pub(crate) fn event(event: &Event, as_json: bool) -> Result<(), Error> {
             optional_number(*exit_code),
             optional_number(*exit_signal)
         )),
+        Event::Wiki { kind, batch } => match batch {
+            Some(batch) => line(format_args!("위키 {kind} (묶음 {batch})")),
+            None => line(format_args!("위키 {kind}")),
+        },
     }
 }
 
