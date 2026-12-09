@@ -98,7 +98,7 @@ fn update(server: &Server, request: &wire::AgendaUpdate) -> Result<Value, RpcErr
                 reminders: request.reminders.as_deref(),
             };
             result(
-                agenda::update(tx, request.id, &patch)?,
+                agenda::update(tx, request.id, &patch, now())?,
                 "Remove it with krill agenda rm ID.",
             )
         });

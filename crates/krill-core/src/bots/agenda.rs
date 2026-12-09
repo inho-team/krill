@@ -284,7 +284,8 @@ pub fn get(tx: &Transaction<'_>, id: i64) -> Result<Option<AgendaItem>, StoreErr
 
 /// Changes an agenda item.
 ///
-/// A new start without new reminders shifts the existing reminders by the same amount.
+/// A new start without new reminders shifts the existing reminders by the same amount; a
+/// reminder that was already sent fires again when the shift moves it past `now`.
 ///
 /// # Errors
 ///
@@ -294,6 +295,7 @@ pub fn update(
     tx: &Transaction<'_>,
     id: i64,
     patch: &AgendaPatch<'_>,
+    now: i64,
 ) -> Result<AgendaItem, StoreError> {
     let current = get(tx, id)?.ok_or_else(|| not_found(id))?;
     let title = match patch.title {
@@ -322,10 +324,13 @@ pub fn update(
         replace_reminders(tx, id, reminders)?;
     } else if starts_at != current.starts_at {
         // Reminders are stored as absolute times but mean "this long before the start", so
-        // moving the start moves them too. Sent reminders keep their sent mark.
+        // moving the start moves them too. A sent reminder moved into the future is due again,
+        // so a postponed meeting still gets its reminder.
         tx.execute(
-            "UPDATE agenda_reminders SET at = at + ?2 WHERE agenda_id = ?1",
-            (id, starts_at.saturating_sub(current.starts_at)),
+            "UPDATE agenda_reminders
+             SET at = at + ?2, sent_at = CASE WHEN at + ?2 > ?3 THEN NULL ELSE sent_at END
+             WHERE agenda_id = ?1",
+            (id, starts_at.saturating_sub(current.starts_at), now),
         )
         .map(drop)?;
     }
@@ -593,7 +598,7 @@ mod tests {
                     ends_at: Some(Some(1)),
                     ..AgendaPatch::default()
                 };
-                assert_code(update(tx, id, &patch), AGENDA_INVALID);
+                assert_code(update(tx, id, &patch, 0), AGENDA_INVALID);
                 Ok(())
             })
             .unwrap();
@@ -612,14 +617,47 @@ mod tests {
                     note: Some("n"),
                     ..AgendaPatch::default()
                 };
-                let changed = update(tx, id, &patch)?;
+                let changed = update(tx, id, &patch, 0)?;
                 assert_eq!(changed.title, "b");
                 assert_eq!(changed.reminders, vec![2_000]);
                 assert_eq!(changed.note.as_deref(), Some("n"));
                 remove(tx, id)?;
                 assert!(get(tx, id)?.is_none());
                 assert_code(remove(tx, id), AGENDA_NOT_FOUND);
-                assert_code(update(tx, id, &AgendaPatch::default()), AGENDA_NOT_FOUND);
+                assert_code(update(tx, id, &AgendaPatch::default(), 0), AGENDA_NOT_FOUND);
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    #[test]
+    fn postponing_resets_sent_reminders_moved_into_the_future() {
+        let (_dir, mut store) = setup();
+        store
+            .write(|tx| {
+                let item = add(tx, &new_item("a", 10_000, &[4_000, 9_000]), 1)?;
+                let id = item.id.unwrap();
+                let due = due_reminders(tx, 9_500)?;
+                for (reminder, _) in &due {
+                    mark_reminded(tx, *reminder, 9_500)?;
+                }
+                assert_eq!(due.len(), 2);
+                // At 9_500 the start moves by 3_000: 4_000 -> 7_000 stays past, 9_000 -> 12_000
+                // is in the future again.
+                let moved = AgendaPatch {
+                    starts_at: Some(13_000),
+                    ..AgendaPatch::default()
+                };
+                assert_eq!(
+                    update(tx, id, &moved, 9_500)?.reminders,
+                    vec![7_000, 12_000]
+                );
+                let due: Vec<i64> = due_reminders(tx, i64::MAX)?
+                    .into_iter()
+                    .map(|(_, item)| item.starts_at)
+                    .collect();
+                assert_eq!(due, vec![13_000]);
+                assert_eq!(next_reminder_at(tx)?, Some(12_000));
                 Ok(())
             })
             .unwrap();
@@ -636,19 +674,19 @@ mod tests {
                     starts_at: Some(15_000),
                     ..AgendaPatch::default()
                 };
-                assert_eq!(update(tx, id, &moved)?.reminders, vec![9_000, 14_000]);
+                assert_eq!(update(tx, id, &moved, 0)?.reminders, vec![9_000, 14_000]);
                 // Reminders given with the new start are taken as they are.
                 let both = AgendaPatch {
                     starts_at: Some(20_000),
                     reminders: Some(&[1_000]),
                     ..AgendaPatch::default()
                 };
-                assert_eq!(update(tx, id, &both)?.reminders, vec![1_000]);
+                assert_eq!(update(tx, id, &both, 0)?.reminders, vec![1_000]);
                 let title = AgendaPatch {
                     title: Some("b"),
                     ..AgendaPatch::default()
                 };
-                assert_eq!(update(tx, id, &title)?.reminders, vec![1_000]);
+                assert_eq!(update(tx, id, &title, 0)?.reminders, vec![1_000]);
                 Ok(())
             })
             .unwrap();
