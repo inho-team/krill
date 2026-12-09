@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:krill_app/l10n/app_localizations.dart';
+import 'package:krill_app/l10n/delegates.dart';
 import 'package:krill_app/mobile/compose_sheet.dart';
 import 'package:krill_app/mobile/key_bar.dart';
 import 'package:krill_app/mobile/policy_sheet.dart';
@@ -12,7 +13,7 @@ import 'package:krill_app/terminal/terminal_pane.dart';
 import 'package:material_ui/material_ui.dart';
 
 Widget _app(Widget home) => MaterialApp(
-  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  localizationsDelegates: appLocalizationsDelegates,
   supportedLocales: AppLocalizations.supportedLocales,
   home: Scaffold(body: home),
 );

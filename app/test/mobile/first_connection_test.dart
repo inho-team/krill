@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:krill_app/l10n/app_localizations.dart';
+import 'package:krill_app/l10n/delegates.dart';
 import 'package:krill_app/mobile/first_connection.dart';
 import 'package:krill_app/mobile/machines_store.dart';
 import 'package:krill_app/mobile/mobile_home.dart';
@@ -41,7 +42,7 @@ MachinesStore _store({
 
 Widget _app(Widget home) => MaterialApp(
   locale: const Locale('ko'),
-  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  localizationsDelegates: appLocalizationsDelegates,
   supportedLocales: AppLocalizations.supportedLocales,
   home: home,
 );

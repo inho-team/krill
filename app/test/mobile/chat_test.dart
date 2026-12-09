@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:krill_app/l10n/app_localizations.dart';
+import 'package:krill_app/l10n/delegates.dart';
 import 'package:krill_app/mobile/chat_screen.dart';
 import 'package:krill_app/mobile/fleet.dart';
 import 'package:krill_app/mobile/machines_store.dart';
@@ -87,7 +88,7 @@ Future<void> _mount(WidgetTester tester, _Machine machine) async {
   });
   await tester.pumpWidget(
     MaterialApp(
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      localizationsDelegates: appLocalizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       home: ChatScreen(
         fleet: fleet,

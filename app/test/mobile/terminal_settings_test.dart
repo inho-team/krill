@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:krill_app/l10n/app_localizations.dart';
+import 'package:krill_app/l10n/delegates.dart';
 import 'package:krill_app/mobile/fleet.dart';
 import 'package:krill_app/mobile/machines_store.dart';
 import 'package:krill_app/mobile/terminal_screen.dart';
@@ -76,7 +77,7 @@ Future<PhoneTextSize> _mount(
   });
   await tester.pumpWidget(
     MaterialApp(
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      localizationsDelegates: appLocalizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       home: TerminalSettings(fleet: fleet, textSize: size),
     ),

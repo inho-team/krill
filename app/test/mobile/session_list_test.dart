@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:krill_app/l10n/app_localizations.dart';
+import 'package:krill_app/l10n/delegates.dart';
 import 'package:krill_app/mobile/fleet.dart';
 import 'package:krill_app/mobile/machines_store.dart';
 import 'package:krill_app/mobile/session_list.dart';
@@ -73,7 +74,7 @@ Future<Fleet> _mount(
   await fleet.resume();
   await tester.pumpWidget(
     MaterialApp(
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      localizationsDelegates: appLocalizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       home: SessionList(
         fleet: fleet,

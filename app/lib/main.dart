@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'desktop/machine_switcher.dart';
 import 'l10n/app_localizations.dart';
+import 'l10n/delegates.dart';
 import 'mobile/mobile_home.dart';
 import 'src/rust/frb_generated.dart';
 import 'theme/theme.dart';
@@ -45,7 +46,7 @@ class KrillApp extends StatelessWidget {
     title: 'Krill',
     debugShowCheckedModeBanner: false,
     theme: krillTheme(),
-    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    localizationsDelegates: appLocalizationsDelegates,
     supportedLocales: AppLocalizations.supportedLocales,
     localeResolutionCallback: (locale, supported) =>
         locale?.languageCode == 'ko' ? const Locale('ko') : const Locale('en'),
