@@ -9,7 +9,7 @@
 3. **생성**을 누르고 로그인 키체인에 인증서와 개인 키가 생겼는지 확인합니다.
 4. 터미널에서 `security find-identity -v -p codesigning`을 실행합니다. `krill-dev`가 유효한 서명 신원으로 표시되는지 확인합니다. 필요하면 인증서의 신뢰 설정에서 코드 서명 용도를 신뢰하도록 지정하세요.
 
-업그레이드마다 같은 인증서와 개인 키를 사용하세요. 설치 스크립트는 `dev.krill.krill`과 `dev.krill.krill-daemon` 식별자로 서명합니다. 임시 테스트에는 `scripts/install.sh --adhoc`을 사용할 수 있습니다.
+업그레이드마다 같은 인증서와 개인 키를 사용하세요. 설치 스크립트는 CLI, 데몬, 컴퓨터 사용 앱을 각각 `dev.krill.krill`, `dev.krill.krill-daemon`, `dev.krill.computer-use` 식별자로 서명합니다. 다른 유효한 코드 서명 인증서를 사용하려면 설치할 때 `KRILL_SIGNING_IDENTITY`에 인증서 이름을 지정하세요.
 
 [Apple의 자체 서명 인증서 생성 안내](https://support.apple.com/en-mide/guide/keychain-access/kyca8916/mac)
 
@@ -29,17 +29,25 @@ Linux에서는 `~/.config/systemd/user/krill.service`를 활성화합니다. 로
 
 ## macOS에서 컴퓨터 사용 권한 부여하기
 
-설치 스크립트는 Swift가 있는 macOS에서 `~/.krill/apps/Krill Computer Use.app`도 설치합니다. 컴퓨터 사용 기능을 이용하려면 데몬과 이 앱을 같은 `krill-dev` 인증서로 서명해야 합니다. `--adhoc`으로 설치한 앱은 데몬에 연결할 수 없습니다.
+설치 스크립트는 Swift가 있는 macOS에서 `~/.krill/apps/Krill Computer Use.app`도 설치합니다. 인증서로 서명한 앱은 데몬의 코드 서명 식별자와 인증서가 일치하는지 확인하고, 세션 토큰도 검사합니다.
 
 1. **시스템 설정 → 개인정보 보호 및 보안 → 손쉬운 사용**에서 **+**를 누릅니다.
 2. 파일 선택 창에서 **⌘⇧G**를 누르고 `~/.krill/apps`로 이동합니다. **Krill Computer Use.app**을 선택한 뒤 목록에서 허용합니다.
 3. 창의 스크린샷이 필요하면 **개인정보 보호 및 보안 → 화면 및 시스템 오디오 녹음**에서도 같은 앱을 추가하고 허용합니다. macOS 버전에 따라 메뉴 이름이 **화면 기록**으로 표시됩니다.
 
-터미널에서 다음 명령으로 권한 상태를 확인할 수 있습니다.
+실행 중인 데몬에 연결해 권한 상태를 확인할 수 있습니다.
 
 ```sh
-"$HOME/.krill/apps/Krill Computer Use.app/Contents/MacOS/krill-computer-use-macos" --permission-status
+krill computer permissions --json
 ```
+
+### 인증서가 없을 때 임시로 설치하기
+
+`scripts/install.sh --adhoc`을 실행하면 CLI, 데몬, 컴퓨터 사용 앱을 인증서 없이 서명합니다. 이 모드에서는 앱이 연결한 프로세스의 유효 사용자 ID가 자신의 유효 사용자 ID와 일치하는지 확인하고 세션 토큰을 검사합니다. 인증서와 데몬 식별자를 확인하는 인증서 서명 모드보다 연결 상대를 확인하는 범위가 좁으므로, 인증서를 준비하는 동안에만 사용하세요.
+
+같은 앱의 소스와 설치 절차가 유지되면 재설치 중 앱의 빌드와 서명을 건너뜁니다. 기존 서명과 macOS 권한을 유지하기 위해서입니다. 앱을 교체했다는 메시지가 나오면 위 절차에 따라 필요한 권한을 다시 부여하세요.
+
+`krill-dev` 또는 다른 코드 서명 인증서를 준비한 뒤에는 `--adhoc` 옵션을 빼고 설치 스크립트를 다시 실행하세요. 데몬과 앱이 같은 인증서로 서명되고, 앱은 다음 실행부터 데몬 식별자와 인증서를 확인합니다. 전환 직후에는 손쉬운 사용과 화면 기록 권한을 한 번 더 부여하세요.
 
 ## Codex 실행
 

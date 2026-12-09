@@ -39,7 +39,7 @@ for binary in "${binaries[@]}"; do
   build+=(-p "$binary")
 done
 
-identity=krill-dev
+identity="${KRILL_SIGNING_IDENTITY:-krill-dev}"
 if [[ "$os" == Darwin && "$adhoc" == 1 ]]; then
   identity=-
 fi
@@ -51,6 +51,17 @@ run() {
   else
     "$@"
   fi
+}
+
+fingerprint_computer_helper() {
+  local package="$1"
+  {
+    declare -f fingerprint_computer_helper install_computer_helper &&
+    shasum -a 256 "$package/Package.swift" "$package/Info.plist.in" THIRD_PARTY.md &&
+    find "$package/Sources" -type f -print0 |
+      LC_ALL=C sort -z |
+      xargs -0 shasum -a 256
+  } | shasum -a 256 | cut -d ' ' -f 1
 }
 
 install_computer_helper() {
@@ -67,6 +78,22 @@ install_computer_helper() {
   local staged_app="$stage/$app_name"
   local installed_app="$apps_dir/$app_name"
   local previous_app="$stage/previous.app"
+  local hash_file="$apps_dir/.computer-use.hash"
+  local hash=''
+  local permissions_may_reset="$adhoc"
+  if [[ -f "$hash_file" ]]; then
+    permissions_may_reset=1
+  fi
+
+  if [[ "$adhoc" == 1 && "$dry_run" == 0 ]]; then
+    hash="$(fingerprint_computer_helper "$package")"
+    if [[ -f "$hash_file" && "$(<"$hash_file")" == "$hash" ]] &&
+      codesign --verify --strict "$installed_app" 2>/dev/null; then
+      echo 'Krill Computer Use에 변경 사항이 없어 빌드와 서명을 건너뜁니다.'
+      return
+    fi
+    printf '%s\n' "$hash" > "$stage/.computer-use.hash"
+  fi
 
   run swift build -c release --package-path "$package"
   if [[ "$dry_run" == 0 ]]; then
@@ -76,9 +103,11 @@ install_computer_helper() {
   run install -m 755 "$swift_bin_dir/$executable" "$staged_app/Contents/MacOS/$executable"
   run cp "$package/Info.plist.in" "$staged_app/Contents/Info.plist"
   run cp THIRD_PARTY.md "$staged_app/Contents/Resources/THIRD_PARTY.md"
-  run codesign --force --sign "$identity" "$staged_app"
+  run codesign --force --sign "$identity" --identifier dev.krill.computer-use "$staged_app"
   run mkdir -p "$apps_dir"
 
+  # Invalidate the old digest before swapping in an app with a different signature.
+  run rm -f "$hash_file"
   if [[ -e "$installed_app" || -L "$installed_app" ]]; then
     run mv "$installed_app" "$previous_app"
   fi
@@ -91,11 +120,21 @@ install_computer_helper() {
     fi
     return 1
   fi
+  if [[ "$adhoc" == 1 ]]; then
+    run mv -f "$stage/.computer-use.hash" "$hash_file"
+  fi
+  if [[ "$dry_run" == 0 ]]; then
+    if [[ ! -e "$previous_app" ]]; then
+      echo 'Krill Computer Use를 설치했습니다. 시스템 설정에서 필요한 권한을 부여하세요.'
+    elif [[ "$permissions_may_reset" == 1 ]]; then
+      echo 'Krill Computer Use가 변경되었습니다. 시스템 설정에서 필요한 권한을 다시 부여하세요.'
+    fi
+  fi
 }
 
 if [[ "$os" == Darwin && "$adhoc" == 0 && "$dry_run" == 0 ]]; then
-  if ! security find-identity -v -p codesigning | grep -F '"krill-dev"' >/dev/null; then
-    echo '코드 서명 인증서 krill-dev가 필요합니다. docs/krill/install.md의 인증서 생성 절차를 따르세요.' >&2
+  if ! security find-identity -v -p codesigning | grep -F -- "\"$identity\"" >/dev/null; then
+    printf '코드 서명 인증서 %s이(가) 필요합니다. docs/krill/install.md의 인증서 생성 절차를 따르세요.\n' "$identity" >&2
     exit 1
   fi
 fi
