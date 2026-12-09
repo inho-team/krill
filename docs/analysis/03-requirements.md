@@ -9,7 +9,7 @@
 - 제품 성격과 사용 방식, 편의 기능은 orca를 따르고, 시각 디자인은 herdr 데스크톱 앱(herdr-app)을 따른다.
 - orca에서 가져올 기능은 git, browser, bot, cli, orchestration, browser use, computer use, agent usage, cli update, caffeinate의 10개다.
 
-이 문서에 기록한 사용자 결정은 두 가지다. 둘 다 "사용자 결정, 2026-12-08"로 표시했다. 그 밖의 우선순위와 목표값은 모두 초안이며 사용자 확정이 필요하다.
+이 문서에 기록한 사용자 결정은 2026-12-08의 두 가지와, Hermes Agent에 관한 2026-12-09의 두 가지다. 각각 "사용자 결정"과 날짜로 표시했다. 그 밖의 우선순위와 목표값은 모두 초안이며 사용자 확정이 필요하다.
 
 ## 가져올 것과 버릴 것
 
@@ -46,6 +46,8 @@
 | 관리형 에이전트 CLI 사본 | orca | 버림 | 이전 릴리스를 남겨 디스크를 약 1.7GB까지 더 쓸 수 있고, 사용자의 설치가 이미 있다([주석](https://github.com/stablyai/orca/blob/4eaacae04356849f4e104fa013bbd31551631ed6/src/main/node-runtime/managed-runtime-auto-updater.ts#L18-L20)). |
 | 내장 브라우저의 쿠키 가져오기·확장·passkey | orca | 버림 | OS webview로 재현하기 어렵고 1차 가치가 낮다([02-orca 기능: browser](02-orca.md#기능-browser)). |
 | Linux·WSL·AppImage 경로 | orca, herdr | 버림 | 지원 OS는 macOS와 Windows다. 서버에서 데몬만 도는 경우는 [다음 단계](#다음-단계에서-정할-것)에서 정한다. |
+| Hermes Agent 탑재(데몬 내장·gateway 상주) | Hermes Agent, oh-my-hermes | 버림 | 사용자 결정, 2026-12-09. Hermes는 Python gateway가 모든 실행을 맡고, idle 종료 없이 남은 gateway가 약 270 MB다(Hermes Agent 커밋 `2e0157dd`의 `gateway/run_idle_exit.py` 주석). 데몬 + holder 목표 150 MB와 맞지 않는다. |
+| 스킬 자기 업데이트, 장기 메모리, 예약 작업, 여러 봇 협업 | Hermes Agent | 가져옴 | 사용자 결정, 2026-12-09. Hermes를 탑재하지 않고 krill에 직접 구현한다. 봇 모양은 orca bot을 따르고, 전역 티켓(담당자·참조자)과 비서 봇(Look around 전담)을 더한다([봇 기반 설계](../superpowers/specs/2026-12-09-krill-bots-foundation-design.md)). |
 
 ## MVP 우선순위
 
