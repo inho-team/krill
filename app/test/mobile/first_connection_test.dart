@@ -1,0 +1,120 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:krill_app/l10n/app_localizations.dart';
+import 'package:krill_app/mobile/first_connection.dart';
+import 'package:krill_app/mobile/machines_store.dart';
+import 'package:krill_app/mobile/mobile_home.dart';
+import 'package:krill_app/src/rust/api/machines.dart';
+import 'package:material_ui/material_ui.dart';
+
+const _remote = MachineInfo(
+  id: 'remote',
+  name: 'Server',
+  kind: MachineKind.remote,
+  addresses: [],
+);
+const _local = MachineInfo(
+  id: 'local',
+  name: 'This computer',
+  kind: MachineKind.local,
+  addresses: [],
+);
+const _uri = 'krill://pair?v=1';
+
+MachinesStore _store({
+  List<MachineInfo> entries = const [],
+  Future<MachineInfo> Function(String uri, String device)? pair,
+}) => MachinesStore(
+  list: () async => entries,
+  add: pair ?? (uri, device) async => _remote,
+  forget: (id) async {},
+);
+
+Widget _app(Widget home) => MaterialApp(
+  locale: const Locale('ko'),
+  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  supportedLocales: AppLocalizations.supportedLocales,
+  home: home,
+);
+
+Widget _home(MachinesStore store) => MobileHome(
+  store: store,
+  deviceName: 'Test phone',
+  sessions: (_) => const Text('에이전트'),
+);
+
+void _clipboard(WidgetTester tester, String value) {
+  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+    SystemChannels.platform,
+    (message) async => message.method == 'Clipboard.getData'
+        ? <String, dynamic>{'text': value}
+        : null,
+  );
+  addTearDown(() {
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      null,
+    );
+  });
+}
+
+void main() {
+  testWidgets('first_run_shows_m5_else_m1', (tester) async {
+    await tester.pumpWidget(_app(_home(_store())));
+    await tester.pumpAndSettle();
+    expect(find.byType(FirstConnection), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(_app(_home(_store(entries: [_remote]))));
+    await tester.pumpAndSettle();
+    expect(find.text('에이전트'), findsOneWidget);
+  });
+
+  testWidgets('pair_errors_map_to_copy', (tester) async {
+    const cases = [
+      (null, '이 QR은 krill 연결 코드가 아니에요'),
+      ('expired', '연결 코드가 만료됐어요. 컴퓨터에서 새로 만들어 주세요'),
+      ('used', '이미 쓴 연결 코드예요'),
+      ('locked', '시도가 너무 많아요. 새 코드를 만들어 주세요'),
+      ('network', '컴퓨터에 연결하지 못했어요. 같은 네트워크인지 확인해 주세요'),
+    ];
+    for (final (reason, message) in cases) {
+      _clipboard(tester, reason == null ? 'https://example.test' : _uri);
+      final store = _store(
+        pair: (uri, name) async {
+          throw Exception('remote authentication rejected: $reason');
+        },
+      );
+      await tester.pumpWidget(_app(_home(store)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('주소 붙여넣기'));
+      await tester.pumpAndSettle();
+      expect(find.text(message), findsOneWidget);
+      expect(find.text('다시 시도'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
+
+  testWidgets('paste_uri_pairs_and_navigates_to_m1', (tester) async {
+    _clipboard(tester, ' $_uri ');
+    final store = _store(
+      pair: (uri, name) async {
+        expect(uri, _uri);
+        expect(name, 'Test phone');
+        return _remote;
+      },
+    );
+    await tester.pumpWidget(_app(_home(store)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('주소 붙여넣기'));
+    await tester.pumpAndSettle();
+    expect(find.text('에이전트'), findsOneWidget);
+  });
+
+  test('local_machine_hidden_on_mobile', () async {
+    final store = _store(entries: [_local, _remote]);
+    addTearDown(store.dispose);
+    await store.load();
+    expect(store.machines, [_remote]);
+  });
+}

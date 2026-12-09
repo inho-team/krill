@@ -28,6 +28,8 @@
 	<true/>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Krill connects to paired computers on your local network.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Krill uses the camera to scan a computer’s pairing QR code.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

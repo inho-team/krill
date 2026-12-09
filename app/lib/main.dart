@@ -4,6 +4,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'l10n/app_localizations.dart';
+import 'mobile/mobile_home.dart';
 import 'src/rust/frb_generated.dart';
 import 'theme/theme.dart';
 
@@ -27,7 +28,10 @@ Future<void> initializeBridge() {
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeBridge();
-  runApp(const KrillApp());
+  final home = Platform.isIOS || Platform.isAndroid
+      ? await createMobileHome()
+      : const Scaffold();
+  runApp(KrillApp(home: home));
 }
 
 class KrillApp extends StatelessWidget {

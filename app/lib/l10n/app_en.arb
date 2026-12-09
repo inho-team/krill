@@ -534,5 +534,21 @@
   "m5_connecting": "Connecting…",
   "m5_connected": "Connected",
   "m5_failed_title": "Couldn't connect",
-  "m5_live_connecting": "Connecting to your computer"
+  "m5_live_connecting": "Connecting to your computer",
+  "m5_scan": "Scan QR code",
+  "m5_paste": "Paste address",
+  "m5_device_name": "Device name",
+  "m5_camera_unavailable": "Couldn’t open the camera. You can paste the pairing address.",
+  "m5_error_invalid": "This QR code isn’t a krill pairing code.",
+  "m5_error_expired": "This pairing code expired. Create a new one on your computer.",
+  "m5_error_used": "This pairing code has already been used.",
+  "m5_error_locked": "Too many attempts. Create a new pairing code.",
+  "m5_error_unreachable": "Couldn’t connect to the computer. Check that you’re on the same network.",
+  "m5_manage": "Manage computers",
+  "m5_rename": "Rename",
+  "m5_remove": "Remove computer",
+  "m5_remove_confirm": "Remove this computer from this phone?",
+  "m5_machine_name": "Computer name",
+  "m5_save": "Save",
+  "m5_cancel": "Cancel"
 }

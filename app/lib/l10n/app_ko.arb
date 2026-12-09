@@ -534,5 +534,21 @@
   "m5_connecting": "연결 중…",
   "m5_connected": "연결됐어요",
   "m5_failed_title": "연결하지 못했어요",
-  "m5_live_connecting": "컴퓨터에 연결하는 중이에요"
+  "m5_live_connecting": "컴퓨터에 연결하는 중이에요",
+  "m5_scan": "QR 찍기",
+  "m5_paste": "주소 붙여넣기",
+  "m5_device_name": "기기 이름",
+  "m5_camera_unavailable": "카메라를 열지 못했어요. 연결 주소를 붙여넣을 수 있어요",
+  "m5_error_invalid": "이 QR은 krill 연결 코드가 아니에요",
+  "m5_error_expired": "연결 코드가 만료됐어요. 컴퓨터에서 새로 만들어 주세요",
+  "m5_error_used": "이미 쓴 연결 코드예요",
+  "m5_error_locked": "시도가 너무 많아요. 새 코드를 만들어 주세요",
+  "m5_error_unreachable": "컴퓨터에 연결하지 못했어요. 같은 네트워크인지 확인해 주세요",
+  "m5_manage": "컴퓨터 관리",
+  "m5_rename": "이름 바꾸기",
+  "m5_remove": "컴퓨터 삭제",
+  "m5_remove_confirm": "이 폰에서 이 컴퓨터의 연결을 삭제할까요?",
+  "m5_machine_name": "컴퓨터 이름",
+  "m5_save": "저장",
+  "m5_cancel": "취소"
 }
