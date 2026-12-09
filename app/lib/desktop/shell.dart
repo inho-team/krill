@@ -1,8 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart'
-    show defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -11,6 +9,7 @@ import '../model/agents.dart';
 import '../model/layout_editor.dart';
 import '../model/machine_state.dart';
 import '../model/protocol.dart';
+import '../platform/window_chrome.dart';
 import '../theme/tokens.dart';
 import 'goto_picker.dart';
 import 'palette.dart';
@@ -462,7 +461,7 @@ class _DesktopShellState extends State<DesktopShell> {
       return false;
     }
     final keys = HardwareKeyboard.instance;
-    final mac = defaultTargetPlatform == TargetPlatform.macOS;
+    final mac = currentDesktopPlatform() == DesktopPlatform.macos;
     final appropriateModifier = mac
         ? keys.isMetaPressed && !keys.isControlPressed
         : keys.isControlPressed && !keys.isMetaPressed;
@@ -854,37 +853,27 @@ class _DesktopShellState extends State<DesktopShell> {
             0.0,
             remaining.clamp(0.0, KrillSizes.panelMax),
           );
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: Column(
-                  children: [
-                    DesktopTabRow(
-                      tabs: space?.tabs ?? const [],
-                      terms: terms,
-                      active: tab?.id,
-                      onSelect: _chooseTab,
-                      onRename: _rename,
-                      onClose: _close,
-                      focusNode: _tabFocus,
-                      onNewTab: space == null ? null : _newTab,
-                      panel: kind,
-                      onPanel: space == null
-                          ? null
-                          : (kind) => _togglePanel(space, kind),
-                      onReorder: (id, newIndex) {
-                        if (space != null) {
-                          unawaited(_apply(moveTab(space.id, id, newIndex)));
-                        }
-                      },
-                    ),
-                    Expanded(child: _workArea(space, tab, terms)),
-                  ],
-                ),
-              ),
-              if (space != null && kind != null && width >= KrillSizes.panelMin)
-                SizedBox(
+          final tabRow = DesktopTabRow(
+            tabs: space?.tabs ?? const [],
+            terms: terms,
+            active: tab?.id,
+            onSelect: _chooseTab,
+            onRename: _rename,
+            onClose: _close,
+            focusNode: _tabFocus,
+            onNewTab: space == null ? null : _newTab,
+            panel: kind,
+            onPanel: space == null ? null : (kind) => _togglePanel(space, kind),
+            onReorder: (id, newIndex) {
+              if (space != null) {
+                unawaited(_apply(moveTab(space.id, id, newIndex)));
+              }
+            },
+          );
+          final work = Expanded(child: _workArea(space, tab, terms));
+          final panel =
+              space != null && kind != null && width >= KrillSizes.panelMin
+              ? SizedBox(
                   width: width,
                   child: SidePanel(
                     key: ValueKey('${space.id}:${kind.name}'),
@@ -902,7 +891,26 @@ class _DesktopShellState extends State<DesktopShell> {
                       ),
                     ),
                   ),
+                )
+              : null;
+          if (currentDesktopPlatform() == DesktopPlatform.windows) {
+            return Column(
+              children: [
+                tabRow,
+                Expanded(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [work, ?panel],
+                  ),
                 ),
+              ],
+            );
+          }
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: Column(children: [tabRow, work])),
+              ?panel,
             ],
           );
         },

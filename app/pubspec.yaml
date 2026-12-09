@@ -25,6 +25,7 @@ dependencies:
   path_provider_foundation: 2.5.1
   rust_lib_krill:
     path: rust_builder
+  window_manager: 0.5.1
   xterm_plus: 4.1.0
 
 dev_dependencies:

@@ -65,3 +65,27 @@ jobs:
       - run: app/tool/build.sh
       - name: Verify generated bindings
         run: git diff --exit-code
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: app
+    env:
+      CARGO_BUILD_JOBS: 4
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.2'
+          cache: true
+      - run: rustup toolchain install
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter gen-l10n
+      - run: flutter test --no-pub
+      - run: flutter build windows --release --no-pub
+      - name: Verify the app bundle
+        run: |
+          Get-Item build/windows/x64/runner/Release/Krill.exe, `
+            build/windows/x64/runner/Release/krill_bridge.dll, `
+            build/windows/x64/runner/Release/data/flutter_assets | Out-Null

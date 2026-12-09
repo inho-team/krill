@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:window_manager/window_manager.dart' show DragToMoveArea;
 
 import '../l10n/app_localizations.dart';
 import '../model/protocol.dart';
+import '../platform/window_chrome.dart';
 import '../theme/tokens.dart';
 import '../widgets/icon_button.dart';
 import '../widgets/status_mark.dart';
@@ -54,6 +56,7 @@ class DesktopTabRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final windows = currentDesktopPlatform() == DesktopPlatform.windows;
     return Material(
       color: KrillColors.surfaceChrome,
       child: SizedBox(
@@ -159,6 +162,15 @@ class DesktopTabRow extends StatelessWidget {
                   DesktopPanelKind.changes,
                   size.maxWidth < KrillSizes.palette,
                 ),
+              ],
+              if (windows) ...[
+                const DragToMoveArea(
+                  child: SizedBox(
+                    width: KrillSizes.railWindows,
+                    height: KrillSizes.barTop,
+                  ),
+                ),
+                const WindowChrome(),
               ],
             ],
           ),

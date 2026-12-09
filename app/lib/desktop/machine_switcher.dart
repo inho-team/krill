@@ -2,9 +2,11 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:window_manager/window_manager.dart' show DragToMoveArea;
 
 import '../l10n/app_localizations.dart';
 import '../model/machine_state.dart';
+import '../platform/window_chrome.dart';
 import '../src/rust/api/machines.dart' as bridge;
 import '../src/rust/api/session.dart' as bridge;
 import '../theme/tokens.dart';
@@ -26,15 +28,20 @@ class _DesktopHomeState extends State<DesktopHome> {
   );
 
   late final String _appDir = _dataDirectory();
-  List<bridge.MachineInfo> _machines = const [_local];
-  bridge.MachineInfo _active = _local;
-  late MachineState _machine;
+  late final bool _remoteOnly =
+      currentDesktopPlatform() == DesktopPlatform.windows;
+  List<bridge.MachineInfo> _machines = const [];
+  (bridge.MachineInfo, MachineState)? _active;
+  bool _loading = true;
+  bool _pairing = false;
 
   @override
   void initState() {
     super.initState();
-    _machine = _stateFor(_active);
-    unawaited(_machine.start());
+    if (!_remoteOnly) {
+      _machines = const [_local];
+      _activate(_local);
+    }
     unawaited(_loadMachines());
   }
 
@@ -49,41 +56,71 @@ class _DesktopHomeState extends State<DesktopHome> {
   Future<void> _loadMachines() async {
     try {
       final machines = await bridge.machines(appDir: _appDir);
-      if (mounted) setState(() => _machines = machines);
+      if (!mounted) return;
+      setState(() {
+        _machines = _remoteOnly
+            ? machines
+                  .where((info) => info.kind == bridge.MachineKind.remote)
+                  .toList()
+            : machines;
+        if (_active == null) _activate(_machines.firstOrNull);
+      });
     } on Exception {
       if (mounted) _error();
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
   }
 
-  void _select(bridge.MachineInfo info) {
-    if (info.id == _active.id) return;
-    final old = _machine;
-    setState(() {
-      _machine = _stateFor(info);
-      _active = info;
-    });
-    WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
-    unawaited(_machine.start());
+  void _activate(bridge.MachineInfo? info) {
+    if (info?.id == _active?.$1.id) return;
+    final old = _active?.$2;
+    if (old != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+    }
+    if (info == null) {
+      _active = null;
+    } else {
+      final machine = _stateFor(info);
+      _active = (info, machine);
+      unawaited(machine.start());
+    }
   }
 
   Future<void> _addMachine() async {
     final result = await showDialog<(String, String)>(
       context: context,
       animationStyle: AnimationStyle.noAnimation,
-      builder: (_) => const _PairingDialog(),
+      builder: (context) {
+        final l10n = AppLocalizations.of(context);
+        return AlertDialog(
+          title: Text(l10n.d1_machine_add),
+          content: _PairingForm(
+            onSubmit: (values) => Navigator.pop(context, values),
+            onCancel: () => Navigator.pop(context),
+          ),
+        );
+      },
     );
     if (result == null || !mounted) return;
+    await _pair(result);
+  }
+
+  Future<void> _pair((String, String) values) async {
+    if (_pairing) return;
+    setState(() => _pairing = true);
     try {
       final info = await bridge.addMachine(
         appDir: _appDir,
-        pairUri: result.$1,
-        name: result.$2,
+        pairUri: values.$1,
+        name: values.$2,
         deviceName: Platform.localHostname,
       );
-      final machines = await bridge.machines(appDir: _appDir);
       if (!mounted) return;
-      setState(() => _machines = machines);
-      _select(info);
+      setState(() {
+        _machines = [..._machines.where((item) => item.id != info.id), info];
+        _activate(info);
+      });
     } on bridge.PairingError catch (error) {
       if (mounted) {
         _error(
@@ -93,6 +130,8 @@ class _DesktopHomeState extends State<DesktopHome> {
       }
     } on Exception {
       if (mounted) _error();
+    } finally {
+      if (mounted) setState(() => _pairing = false);
     }
   }
 
@@ -124,10 +163,12 @@ class _DesktopHomeState extends State<DesktopHome> {
     try {
       await bridge.removeMachine(appDir: _appDir, id: id);
       if (!mounted) return;
-      if (_active.id == id) _select(_local);
-      setState(
-        () => _machines = _machines.where((info) => info.id != id).toList(),
-      );
+      setState(() {
+        _machines = _machines.where((info) => info.id != id).toList();
+        if (_active?.$1.id == id) {
+          _activate(_remoteOnly ? _machines.firstOrNull : _local);
+        }
+      });
     } on Exception {
       if (mounted) _error();
     }
@@ -158,25 +199,73 @@ class _DesktopHomeState extends State<DesktopHome> {
 
   @override
   void dispose() {
-    _machine.dispose();
+    _active?.$2.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => DesktopShell(
-    key: ValueKey(_active.id),
-    machine: _machine,
-    local: _active.kind == bridge.MachineKind.local,
-    footer: (compact) => MachineSwitcher(
-      machines: _machines,
-      active: _active,
-      compact: compact,
-      phase: _machine.phase,
-      onSelect: _select,
-      onAdd: _addMachine,
-      onManage: _manage,
-    ),
-  );
+  Widget build(BuildContext context) {
+    final active = _active;
+    if (active == null) return _firstConnection(context);
+    final (info, machine) = active;
+    return DesktopShell(
+      key: ValueKey(info.id),
+      machine: machine,
+      local: info.kind == bridge.MachineKind.local,
+      footer: (compact) => MachineSwitcher(
+        machines: _machines,
+        active: info,
+        compact: compact,
+        phase: machine.phase,
+        onSelect: (info) => setState(() => _activate(info)),
+        onAdd: _addMachine,
+        onManage: _manage,
+      ),
+    );
+  }
+
+  Widget _firstConnection(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Scaffold(
+      body: Column(
+        children: [
+          const Material(
+            color: KrillColors.surfaceChrome,
+            child: SizedBox(
+              height: KrillSizes.barTop,
+              child: Row(
+                children: [
+                  Expanded(child: DragToMoveArea(child: SizedBox.expand())),
+                  WindowChrome(),
+                ],
+              ),
+            ),
+          ),
+          Expanded(
+            child: Center(
+              child: _loading
+                  ? Text(l10n.conn_connecting)
+                  : SingleChildScrollView(
+                      padding: const EdgeInsets.all(KrillSpace.mobileEdge),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: KrillSpace.paneGap,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            l10n.d1_machine_add,
+                            style: Theme.of(context).textTheme.headlineSmall,
+                          ),
+                          _PairingForm(onSubmit: _pair, submitting: _pairing),
+                        ],
+                      ),
+                    ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class MachineSwitcher extends StatelessWidget {
@@ -228,7 +317,11 @@ class MachineSwitcher extends StatelessWidget {
           CheckedPopupMenuItem(
             value: machine.id,
             checked: machine.id == active.id,
-            child: Text(name(machine)),
+            child: Text(
+              disconnected && machine.id == active.id
+                  ? l10n.d1_machine_error_a11y(name(machine))
+                  : name(machine),
+            ),
           ),
         const PopupMenuDivider(),
         PopupMenuItem(value: 'add', child: Text(l10n.d1_machine_add)),
@@ -270,14 +363,22 @@ class MachineSwitcher extends StatelessWidget {
   }
 }
 
-class _PairingDialog extends StatefulWidget {
-  const _PairingDialog();
+class _PairingForm extends StatefulWidget {
+  const _PairingForm({
+    required this.onSubmit,
+    this.onCancel,
+    this.submitting = false,
+  });
+
+  final ValueChanged<(String, String)> onSubmit;
+  final VoidCallback? onCancel;
+  final bool submitting;
 
   @override
-  State<_PairingDialog> createState() => _PairingDialogState();
+  State<_PairingForm> createState() => _PairingFormState();
 }
 
-class _PairingDialogState extends State<_PairingDialog> {
+class _PairingFormState extends State<_PairingForm> {
   final _uri = TextEditingController();
   final _name = TextEditingController();
 
@@ -291,45 +392,47 @@ class _PairingDialogState extends State<_PairingDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return AlertDialog(
-      title: Text(l10n.d1_machine_add),
-      content: SizedBox(
-        width: KrillSizes.panelSide,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          spacing: KrillSpace.paneGap,
-          children: [
-            TextField(
-              controller: _uri,
-              autofocus: true,
-              autocorrect: false,
-              enableSuggestions: false,
-              decoration: InputDecoration(labelText: l10n.d1_machine_pair_uri),
-              onChanged: (_) => setState(() {}),
+    final uri = _uri.text.trim();
+    final name = _name.text.trim();
+    return SizedBox(
+      width: KrillSizes.panelSide,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: KrillSpace.paneGap,
+        children: [
+          TextField(
+            controller: _uri,
+            autofocus: true,
+            autocorrect: false,
+            enableSuggestions: false,
+            enabled: !widget.submitting,
+            decoration: InputDecoration(labelText: l10n.d1_machine_pair_uri),
+            onChanged: (_) => setState(() {}),
+          ),
+          TextField(
+            controller: _name,
+            enabled: !widget.submitting,
+            decoration: InputDecoration(labelText: l10n.d1_machine_name),
+            onChanged: (_) => setState(() {}),
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: Wrap(
+              spacing: KrillSpace.rowGap,
+              children: [
+                if (widget.onCancel case final cancel?)
+                  TextButton(onPressed: cancel, child: Text(l10n.common_close)),
+                FilledButton(
+                  onPressed: widget.submitting || uri.isEmpty || name.isEmpty
+                      ? null
+                      : () => widget.onSubmit((uri, name)),
+                  child: Text(l10n.d1_machine_add),
+                ),
+              ],
             ),
-            TextField(
-              controller: _name,
-              decoration: InputDecoration(labelText: l10n.d1_machine_name),
-              onChanged: (_) => setState(() {}),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(l10n.common_close),
-        ),
-        FilledButton(
-          onPressed: _uri.text.trim().isEmpty || _name.text.trim().isEmpty
-              ? null
-              : () => Navigator.pop(context, (
-                  _uri.text.trim(),
-                  _name.text.trim(),
-                )),
-          child: Text(l10n.d1_machine_add),
-        ),
-      ],
     );
   }
 }

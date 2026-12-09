@@ -130,6 +130,10 @@
     }
   },
   "d1_machine_this": "This computer",
+  "window_minimize": "Minimize window",
+  "window_maximize": "Maximize window",
+  "window_restore": "Restore window",
+  "window_close": "Close window",
   "d1_machine_add": "Add machine",
   "d1_machine_manage": "Manage machines",
   "d1_machine_error_a11y": "{machine}, disconnected",
