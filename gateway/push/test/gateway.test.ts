@@ -1,12 +1,14 @@
-import { applyD1Migrations, env, fetchMock } from "cloudflare:test";
+import { applyD1Migrations, reset, type D1Migration } from "cloudflare:test";
+import { env } from "cloudflare:workers";
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign } from "node:crypto";
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import worker from "../src/index";
 
-declare module "cloudflare:test" {
-  interface ProvidedEnv {
-    DB: D1Database;
-    TEST_MIGRATIONS: D1Migration[];
+declare global {
+  namespace Cloudflare {
+    interface Env {
+      TEST_MIGRATIONS: D1Migration[];
+    }
   }
 }
 
@@ -30,6 +32,18 @@ const vectorSignature =
 const oauth = "https://oauth2.googleapis.com";
 const fcm = "https://fcm.googleapis.com";
 const sendPath = "/v1/projects/test-project/messages:send";
+type FetchHandler = (request: Request) => Response | Promise<Response>;
+const pending = new Map<string, FetchHandler[]>();
+const unexpected: string[] = [];
+const outbound = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+  const request = new Request(input, init);
+  const handler = pending.get(request.url)?.shift();
+  if (!handler || request.method !== "POST") {
+    unexpected.push(`${request.method} ${request.url}`);
+    throw new Error("Unexpected outbound request");
+  }
+  return handler(request);
+});
 let serviceAccount: string;
 let privatePem: string;
 let testId = 0;
@@ -48,13 +62,15 @@ function fakeRateLimit(maximum: number) {
 
 let rates: { REGISTER_RATE_LIMIT: ReturnType<typeof fakeRateLimit>; SEND_RATE_LIMIT: ReturnType<typeof fakeRateLimit> };
 
-beforeAll(async () => {
-  await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
+beforeAll(() => {
   const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   privatePem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
 });
 
-beforeEach(() => {
+beforeEach(async () => {
+  await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
+  outbound.mockClear();
+  vi.stubGlobal("fetch", outbound);
   rates = { REGISTER_RATE_LIMIT: fakeRateLimit(10), SEND_RATE_LIMIT: fakeRateLimit(60) };
   vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
   serviceAccount = JSON.stringify({
@@ -62,16 +78,18 @@ beforeEach(() => {
     private_key: privatePem,
     project_id: "test-project",
   });
-  fetchMock.activate();
-  fetchMock.disableNetConnect();
 });
 
-afterEach(() => {
+afterEach(async () => {
   try {
-    fetchMock.assertNoPendingInterceptors();
+    expect(unexpected).toEqual([]);
+    for (const [url, handlers] of pending) expect(handlers, url).toHaveLength(0);
   } finally {
+    pending.clear();
+    unexpected.length = 0;
     vi.restoreAllMocks();
-    fetchMock.deactivate();
+    vi.unstubAllGlobals();
+    await reset();
   }
 });
 
@@ -121,12 +139,22 @@ function send(handle: string, options: {
 }
 
 function mockOAuth(token = "test-access-token") {
-  fetchMock.get(oauth).intercept({ path: "/token", method: "POST" })
-    .reply(200, { access_token: token, expires_in: 3600 });
+  expectOutbound(`${oauth}/token`, () => Response.json({ access_token: token, expires_in: 3600 }));
 }
 
-function mockDelivery(times = 1) {
-  fetchMock.get(fcm).intercept({ path: sendPath, method: "POST" }).reply(200, {}).times(times);
+function expectOutbound(url: string, handler: FetchHandler) {
+  const handlers = pending.get(url) ?? [];
+  handlers.push(handler);
+  pending.set(url, handlers);
+}
+
+function mockDelivery(times = 1, status = 200, body = {}, bearer?: string) {
+  for (let i = 0; i < times; i++) {
+    expectOutbound(fcm + sendPath, (request) => {
+      if (bearer) expect(request.headers.get("Authorization")).toBe(`Bearer ${bearer}`);
+      return Response.json(body, { status });
+    });
+  }
 }
 
 test("register_returns_stable_handle", async () => {
@@ -197,19 +225,16 @@ test("expired_handles_are_pruned_and_active_sends_refresh_last_used", async () =
 test("send_signed_request_calls_fcm_with_data_only", async () => {
   const handle = await registered();
   mockOAuth();
-  fetchMock.get(fcm).intercept({
-    path: sendPath,
-    method: "POST",
-    headers: { authorization: "Bearer test-access-token" },
-  }).reply((options) => {
-    expect(JSON.parse(String(options.body))).toEqual({
+  expectOutbound(fcm + sendPath, async (request) => {
+    expect(request.headers.get("Authorization")).toBe("Bearer test-access-token");
+    expect(await request.json()).toEqual({
       message: {
         token: "test-token",
         android: { priority: "high" },
         data: { v: "1", kind: "blocked", term: "term_1", daemon: primary.publicKey.slice(0, 22) },
       },
     });
-    return { statusCode: 200, data: {} };
+    return Response.json({});
   });
   expect((await send(handle)).status).toBe(202);
 });
@@ -219,7 +244,6 @@ test("signature_matches_gateway_vector", () => {
 });
 
 test("send_with_other_daemon_key_is_forbidden", async () => {
-  const outbound = vi.spyOn(globalThis, "fetch");
   expect((await send(await registered(), { signer: other })).status).toBe(403);
   expect(outbound).not.toHaveBeenCalled();
 });
@@ -265,7 +289,7 @@ test("per_daemon_limit_returns_429", async () => {
 test("unregistered_token_deletes_handle", async () => {
   const handle = await registered();
   mockOAuth();
-  fetchMock.get(fcm).intercept({ path: sendPath, method: "POST" }).reply(404, {
+  mockDelivery(1, 404, {
     error: {
       details: [{ "@type": "type.googleapis.com/google.firebase.fcm.v1.FcmError", errorCode: "UNREGISTERED" }],
     },
@@ -280,13 +304,9 @@ test("fcm_401_discards_cached_token_and_retries_with_fresh_credentials", async (
   mockDelivery();
   expect((await send(handle)).status).toBe(202);
 
-  fetchMock.get(fcm).intercept({
-    path: sendPath, method: "POST", headers: { authorization: "Bearer test-access-token" },
-  }).reply(401, {});
+  mockDelivery(1, 401, {}, "test-access-token");
   mockOAuth("refreshed-access-token");
-  fetchMock.get(fcm).intercept({
-    path: sendPath, method: "POST", headers: { authorization: "Bearer refreshed-access-token" },
-  }).reply(200, {});
+  mockDelivery(1, 200, {}, "refreshed-access-token");
   expect((await send(handle)).status).toBe(202);
 });
 
@@ -294,8 +314,7 @@ test("fcm_401_retries_only_once", async () => {
   const handle = await registered();
   mockOAuth();
   mockOAuth("refreshed-access-token");
-  fetchMock.get(fcm).intercept({ path: sendPath, method: "POST" }).reply(401, {}).times(2);
-  const outbound = vi.spyOn(globalThis, "fetch");
+  mockDelivery(2, 401);
   expect((await send(handle)).status).toBe(502);
   expect(outbound).toHaveBeenCalledTimes(4);
 });
@@ -306,7 +325,7 @@ test.each([
 ] as const)("fcm_%s_deletes_handle", async (errorCode, status) => {
   const handle = await registered();
   mockOAuth();
-  fetchMock.get(fcm).intercept({ path: sendPath, method: "POST" }).reply(status, {
+  mockDelivery(1, status, {
     error: {
       details: [{ "@type": "type.googleapis.com/google.firebase.fcm.v1.FcmError", errorCode }],
     },
@@ -318,7 +337,7 @@ test.each([
 test("fcm_invalid_payload_does_not_delete_the_handle", async () => {
   const handle = await registered();
   mockOAuth();
-  fetchMock.get(fcm).intercept({ path: sendPath, method: "POST" }).reply(400, {
+  mockDelivery(1, 400, {
     error: {
       status: "INVALID_ARGUMENT",
       details: [{
