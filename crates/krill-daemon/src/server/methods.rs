@@ -40,6 +40,7 @@ use super::streams::Channel;
 
 mod agent_update;
 mod bots;
+mod editor;
 mod fs;
 mod git;
 mod layout;
@@ -108,7 +109,7 @@ pub(super) fn dispatch<'a>(
         PUSH_INFO | PUSH_REGISTER | PUSH_UNREGISTER | PUSH_TEST | PUSH_GATEWAY_SET => {
             push_call(server, &peer.origin, &request.method, request.params)
         }
-        _ => call(server, &request.method, request.params),
+        _ => call(server, peer, &request.method, request.params),
     };
     reply
 }
@@ -240,7 +241,7 @@ fn answer_prompt(runtime: &Runtime, params: &PromptAnswerParams) -> Result<Value
     }
 }
 
-fn call(server: &Server, method: &str, args: Value) -> Result<Value, RpcError> {
+fn call(server: &Server, peer: &Peer, method: &str, args: Value) -> Result<Value, RpcError> {
     let runtime = &server.runtime;
     match method {
         api::COMPUTER_CALL => server.computer.call(&params(args)?),
@@ -315,11 +316,11 @@ fn call(server: &Server, method: &str, args: Value) -> Result<Value, RpcError> {
         | api::WORKTREE_SHOW
         | api::WORKTREE_RM
         | api::WORKTREE_SET => projects::dispatch(server, method, args),
-        _ => call_more(server, method, args),
+        _ => call_more(server, peer, method, args),
     }
 }
 
-fn call_more(server: &Server, method: &str, args: Value) -> Result<Value, RpcError> {
+fn call_more(server: &Server, peer: &Peer, method: &str, args: Value) -> Result<Value, RpcError> {
     let runtime = &server.runtime;
     match method {
         krill_protocol::size::RECLAIM
@@ -384,7 +385,8 @@ fn call_more(server: &Server, method: &str, args: Value) -> Result<Value, RpcErr
                 Err(rpc_error(-32602, "only Claude limits are reported"))
             }
         }),
-        _ => orch::call(server, method, args),
+        _ => editor::call(server, peer, method, &args)
+            .unwrap_or_else(|| orch::call(server, method, args)),
     }
 }
 

@@ -3,7 +3,7 @@
 use std::fmt::Write as _;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use krill_protocol::text::LineIndex;
@@ -114,26 +114,75 @@ static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
 /// # Errors
 /// Returns any error creating, writing, syncing, or renaming the temporary file.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    StagedWrite::new(path, bytes)?.replace(path)
+}
+
+/// A synced temporary file ready for publication beside its destination.
+pub struct StagedWrite {
+    temp: Option<PathBuf>,
+}
+
+impl StagedWrite {
+    /// Prepare bytes in a unique sibling file, preserving the destination's Unix mode.
+    ///
+    /// # Errors
+    /// Returns any error creating, writing, or syncing the temporary file.
+    pub fn new(path: &Path, bytes: &[u8]) -> io::Result<Self> {
+        let (temp, file) = temporary_file(path)?;
+        let staged = Self { temp: Some(temp) };
+        write_temp(path, file, bytes)?;
+        Ok(staged)
+    }
+
+    /// Rename the staged file over its destination.
+    ///
+    /// # Errors
+    /// Returns any error renaming the file.
+    pub fn replace(mut self, path: &Path) -> io::Result<()> {
+        fs::rename(
+            self.temp.as_deref().ok_or(io::ErrorKind::InvalidInput)?,
+            path,
+        )?;
+        self.temp = None;
+        Ok(())
+    }
+
+    /// Publish the file only if the destination has not already been created.
+    ///
+    /// # Errors
+    /// Returns an error if the destination exists or a hard link cannot be created.
+    pub fn create(self, path: &Path) -> io::Result<()> {
+        fs::hard_link(
+            self.temp.as_deref().ok_or(io::ErrorKind::InvalidInput)?,
+            path,
+        )
+    }
+}
+
+impl Drop for StagedWrite {
+    fn drop(&mut self) {
+        if let Some(temp) = self.temp.take() {
+            let _cleanup = fs::remove_file(temp);
+        }
+    }
+}
+
+fn temporary_file(path: &Path) -> io::Result<(PathBuf, File)> {
     let name = path.file_name().ok_or(io::ErrorKind::InvalidInput)?;
     let name = if name.len() <= 160 {
         name.to_string_lossy()
     } else {
         "file".into()
     };
-    let (temp, file) = loop {
+    loop {
         let id = NEXT_TEMP.fetch_add(1, Ordering::Relaxed);
         let temp = path.with_file_name(format!(".{name}.krill-{}-{id}.tmp", std::process::id()));
         match File::create_new(&temp) {
-            Ok(file) => break (temp, file),
+            Ok(file) => return Ok((temp, file)),
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
             Err(error) => return Err(error),
         }
-    };
-    let result = write_temp(path, file, bytes).and_then(|()| fs::rename(&temp, path));
-    if result.is_err() {
-        let _cleanup = fs::remove_file(&temp);
     }
-    result
 }
 
 fn write_temp(path: &Path, mut file: File, bytes: &[u8]) -> io::Result<()> {

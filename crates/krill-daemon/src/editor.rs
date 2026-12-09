@@ -1,15 +1,24 @@
 //! Runtime state shared by the editor RPC methods.
 
-use std::sync::Arc;
+use std::io;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use krill_core::editor::file::FileError;
 use krill_protocol::editor::Holder;
+use krill_protocol::errors;
+use krill_protocol::rpc::RpcError;
+use serde_json::json;
 
 use crate::paths::SessionPaths;
 use crate::server::ConnectionOrigin;
 
 mod outbox;
+mod receipts;
+pub(crate) mod scope;
 
 pub(crate) use outbox::{Outbox, OutboxSub};
+use receipts::Receipts;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(crate) struct ConnId(pub(crate) u64);
@@ -39,18 +48,106 @@ impl Peer {
 
 pub(crate) struct Editor {
     pub(crate) outbox: Arc<Outbox>,
+    pub(crate) receipts: Receipts,
+    pub(crate) home: PathBuf,
+    disk_writes: Mutex<()>,
 }
 
 impl Editor {
-    pub(crate) fn new(_paths: &SessionPaths) -> Self {
+    pub(crate) fn new(paths: &SessionPaths) -> Self {
         Self {
             outbox: Arc::new(Outbox::default()),
+            receipts: Receipts::default(),
+            home: crate::bots::jobs::krill_home(&paths.root),
+            disk_writes: Mutex::default(),
         }
     }
 
-    #[expect(
-        clippy::unused_self,
-        reason = "Disconnect cleanup is added with editor receipts"
-    )]
-    pub(crate) fn disconnected(&self, _conn: ConnId) {}
+    pub(crate) fn lock_disk(&self) -> MutexGuard<'_, ()> {
+        self.disk_writes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn disconnected(&self, conn: ConnId) {
+        self.receipts.forget(conn);
+    }
+}
+
+#[derive(Debug)]
+pub(crate) enum EditorError {
+    Code {
+        code: &'static str,
+        detail: String,
+    },
+    Conflict {
+        disk_hash: Option<String>,
+    },
+    NotFound,
+    #[expect(dead_code, reason = "The document limit is added in a later task")]
+    TooMany,
+    Invalid(String),
+    Io(io::Error),
+}
+
+impl EditorError {
+    pub(crate) fn code(code: &'static str, detail: impl Into<String>) -> Self {
+        Self::Code {
+            code,
+            detail: detail.into(),
+        }
+    }
+}
+
+impl From<io::Error> for EditorError {
+    fn from(error: io::Error) -> Self {
+        Self::Io(error)
+    }
+}
+
+impl From<FileError> for EditorError {
+    fn from(error: FileError) -> Self {
+        match error {
+            FileError::NotFound => Self::NotFound,
+            FileError::NotAFile => Self::Invalid("path is not a regular file".into()),
+            FileError::TooLarge => Self::code(errors::FS_TOO_LARGE, "file exceeds the read limit"),
+            FileError::Io(error) => Self::Io(error),
+        }
+    }
+}
+
+impl From<EditorError> for RpcError {
+    fn from(error: EditorError) -> Self {
+        let (code, message, data) = match error {
+            EditorError::Code { code, detail } => (-32003, code, json!({"detail": detail})),
+            EditorError::Conflict { disk_hash } => (
+                -32003,
+                errors::FS_CONFLICT,
+                json!({"detail": "disk hash differs from the expected hash", "disk_hash": disk_hash}),
+            ),
+            EditorError::NotFound => (
+                -32003,
+                errors::NOT_FOUND,
+                json!({"detail": "path not found"}),
+            ),
+            EditorError::TooMany => (
+                -32005,
+                "too_many",
+                json!({"detail": "open document limit reached"}),
+            ),
+            EditorError::Invalid(detail) => {
+                (-32602, errors::INVALID_PARAMS, json!({"detail": detail}))
+            }
+            EditorError::Io(error) => (
+                -32003,
+                errors::COMMAND_FAILED,
+                json!({"detail":error.to_string()}),
+            ),
+        };
+        Self {
+            code,
+            message: message.into(),
+            data: Some(data),
+        }
+    }
 }
