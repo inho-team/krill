@@ -84,8 +84,8 @@ pub(super) fn execute(args: &Update, json: bool) -> Result<(), Error> {
         return output::ok(&updated, true);
     }
     output::line(format_args!(
-        "krill을 {}에서 {}로 업데이트했습니다",
-        updated.from, updated.to
+        "krill을 {} 버전으로 업데이트했습니다(이전 {})",
+        updated.to, updated.from
     ))?;
     if updated.helper_replaced {
         output::line(format_args!(
