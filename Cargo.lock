@@ -970,7 +970,7 @@ dependencies = [
 
 [[package]]
 name = "krill"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "base64 0.22.1",
  "clap",
@@ -991,7 +991,7 @@ dependencies = [
 
 [[package]]
 name = "krill-bridge"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "flutter_rust_bridge",
@@ -1004,7 +1004,7 @@ dependencies = [
 
 [[package]]
 name = "krill-client"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "base64 0.22.1",
  "krill-daemon",
@@ -1019,7 +1019,7 @@ dependencies = [
 
 [[package]]
 name = "krill-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
@@ -1039,7 +1039,7 @@ dependencies = [
 
 [[package]]
 name = "krill-daemon"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
@@ -1062,7 +1062,7 @@ dependencies = [
 
 [[package]]
 name = "krill-protocol"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "base64 0.22.1",
  "libc",
