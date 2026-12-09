@@ -134,6 +134,35 @@ fn gone_handle_is_cleared() {
 }
 
 #[test]
+fn missing_gateway_handle_is_cleared() {
+    let mut fixture = Fixture::new();
+    let gateway = Gateway::new();
+    fixture.configure(&gateway);
+    fixture.offline_phone();
+    let term = fixture.run("read answer");
+    fixture.report(term, "state=blocked");
+    gateway.receive(RECEIVE).unwrap().respond(404);
+    assert!(eventually(RECEIVE, || !fixture.has_handle()));
+}
+
+#[test]
+fn mismatched_gateway_key_clears_handle_and_reports_reregistration() {
+    let fixture = Fixture::new();
+    let gateway = Gateway::new();
+    fixture.configure(&gateway);
+    let phone = fixture.phone();
+    thread::scope(|scope| {
+        let call = scope.spawn(|| phone.call::<_, Value>("push.test", &Empty {}).unwrap());
+        gateway.receive(RECEIVE).unwrap().respond(403);
+        assert_eq!(call.join().unwrap(), json!({"status": 403}));
+    });
+    assert!(!fixture.has_handle());
+    let diagnostic = fs::read_to_string(fixture.home.join("daemon.stderr")).unwrap();
+    assert!(diagnostic.contains("signing key changed"));
+    assert!(diagnostic.contains("Register push again"));
+}
+
+#[test]
 fn gateway_down_does_not_block_status() {
     let mut fixture = Fixture::new();
     let gateway = Gateway::new();
@@ -216,7 +245,8 @@ impl Fixture {
             .arg("serve")
             .env("KRILL_HOME", &home)
             .env("KRILL_SESSION", "fixture")
-            .env("KRILL_PUSH_ALLOW_HTTP", "1");
+            .env("KRILL_PUSH_ALLOW_HTTP", "1")
+            .stderr(fs::File::create(home.join("daemon.stderr")).unwrap());
         if let Some(ms) = ping_ms {
             let _command = command.env("KRILL_REMOTE_PING_MS", ms);
         }

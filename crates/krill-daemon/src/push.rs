@@ -151,7 +151,7 @@ impl Push {
                 sent = true;
             }
             match self.deliver(&sender, &id, &handle, notice.1, &term) {
-                Ok(202 | 410) => {}
+                Ok(202 | 403 | 404 | 410) => {}
                 Ok(status) => diagnostic(format_args!("push gateway returned HTTP {status}")),
                 Err(error) => diagnostic(format_args!("push delivery failed: {error}")),
             }
@@ -178,7 +178,12 @@ impl Push {
         term: &str,
     ) -> io::Result<u16> {
         let status = sender.send(handle, kind, term)?;
-        if status == 410 {
+        if status == 403 {
+            diagnostic(format_args!(
+                "Push signing key changed for device {device}. Register push again."
+            ));
+        }
+        if matches!(status, 403 | 404 | 410) {
             self.store
                 .with(|db| db.clear_push_handle_if(device, handle))
                 .map_err(io::Error::other)?;
