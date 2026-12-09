@@ -266,7 +266,7 @@ dependencies = [
 
 [[package]]
 name = "krill"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64",
  "clap",
@@ -286,7 +286,7 @@ dependencies = [
 
 [[package]]
 name = "krill-client"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "krill-daemon",
  "krill-protocol",
@@ -298,7 +298,7 @@ dependencies = [
 
 [[package]]
 name = "krill-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64",
  "krill-protocol",
@@ -315,7 +315,7 @@ dependencies = [
 
 [[package]]
 name = "krill-daemon"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64",
  "krill-core",
@@ -329,7 +329,7 @@ dependencies = [
 
 [[package]]
 name = "krill-protocol"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "serde",
