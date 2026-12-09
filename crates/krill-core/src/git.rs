@@ -11,12 +11,16 @@ use krill_protocol::errors::{GIT_FAILED, NOT_A_REPOSITORY, OPERATION_IN_PROGRESS
 
 mod capture;
 mod history;
+mod pick;
 mod porcelain;
+mod push;
 mod status;
 mod write;
 
 pub use history::{branches, log, show};
+pub use pick::{PickKind, pick, sequence};
 pub use porcelain::GitWorktree;
+pub use push::push;
 pub use status::{diff, status};
 pub use write::{checkout, commit, ensure_committable, stage, unstage};
 
@@ -370,7 +374,15 @@ fn checked_within(
     args: impl IntoIterator<Item = impl AsRef<OsStr>>,
     timeout: Duration,
 ) -> Result<Vec<u8>, GitError> {
-    checked_output(capture::run(command(repo, args), timeout)?)
+    checked_output(run_within(repo, args, timeout)?)
+}
+
+fn run_within(
+    repo: &Path,
+    args: impl IntoIterator<Item = impl AsRef<OsStr>>,
+    timeout: Duration,
+) -> Result<Output, GitError> {
+    Ok(capture::run(command(repo, args), timeout)?)
 }
 
 /// Refuses writes while a cherry-pick, revert, merge, or rebase waits for the user.

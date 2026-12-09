@@ -11,6 +11,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[path = "git_ops/history.rs"]
 mod history;
+#[path = "git_ops/pick.rs"]
+mod pick;
 #[path = "git_ops/write.rs"]
 mod write;
 
