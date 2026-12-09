@@ -22,3 +22,4 @@ mod push;
 mod remote;
 mod usage;
 mod viewers;
+mod wiki;

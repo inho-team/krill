@@ -37,6 +37,7 @@ pub(crate) struct Server {
     pub(crate) bot_launches: crate::bots::home_chat::LaunchLocks,
     pub(crate) clock: crate::bots::clock::Clock,
     pub(crate) jobs: crate::bots::jobs::Runner,
+    pub(crate) wiki: crate::wiki::WikiService,
     projects: Mutex<()>,
     receipted_runs: Mutex<()>,
     browser: crate::browser::Browser,
@@ -149,6 +150,7 @@ fn build(
             bot_launches: crate::bots::home_chat::LaunchLocks::default(),
             clock,
             jobs,
+            wiki: crate::wiki::WikiService::new(paths.root.join("wiki-index.db")),
             build_id,
             stopping,
             #[cfg(unix)]

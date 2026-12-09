@@ -7,6 +7,8 @@ mod inbox;
 mod jobs;
 mod tickets;
 
+pub(super) use tickets::actor_of;
+
 use krill_core::bots::inbox::{self as core_inbox, InboxKind, NewInbox};
 use krill_core::bots::jobs as core_jobs;
 use krill_core::bots::registry::{self, Bot, BotPatch, BotRole, NewBot};
@@ -159,7 +161,7 @@ fn set(server: &Server, request: &wire::BotSet) -> Result<Value, RpcError> {
     // session carries an agent's environment, which would replace the one launches rely on.
     // Such callers keep their other changes; only the environment is dropped.
     let agent_session = matches!(
-        tickets::actor_of(server, TermId(request.key.caller.terminal))?,
+        actor_of(server, TermId(request.key.caller.terminal))?,
         Party::Bot(_)
     );
     let env = request.env.as_deref().filter(|_| !agent_session);

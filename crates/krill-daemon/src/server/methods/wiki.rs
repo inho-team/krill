@@ -1,0 +1,392 @@
+//! Wiki RPC handlers: notes, raw sources, reading and searching.
+
+mod batch;
+
+use std::fs::{self, OpenOptions};
+use std::io::{self, Write as _};
+use std::path::{Path, PathBuf};
+
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use krill_core::bots::Party;
+use krill_core::git::commit::commit_all;
+use krill_core::store::StoreError;
+use krill_core::wiki::WikiError;
+use krill_core::wiki::apply::hash_file;
+use krill_core::wiki::ledger::{self, RawKind};
+use krill_core::wiki::page::{scan, title_of, validate_path};
+use krill_protocol::errors;
+use krill_protocol::rpc::RpcError;
+use krill_protocol::wiki::{self as wire};
+use serde_json::Value;
+
+use super::bots::actor_of;
+use super::orch::{Receipt, invalid, now, read, reject, store_error};
+use super::{Server, params, rpc_error};
+use crate::runtime::{TermId, diagnostic};
+use crate::wiki::{io_error, raw_month, wiki_error};
+
+/// Largest raw source the wiki stores, in bytes.
+const MAX_RAW_BYTES: usize = 20 << 20;
+/// Longest kept part of a raw source's file name.
+const MAX_NAME_CHARS: usize = 100;
+/// Most hits one search returns.
+const MAX_HITS: u32 = 100;
+
+pub(super) fn call(server: &Server, method: &str, args: Value) -> Result<Value, RpcError> {
+    match method {
+        wire::WIKI_NOTE => note(server, &params(args)?),
+        wire::WIKI_ADD => add(server, &params(args)?),
+        wire::WIKI_LIST => list(server, &params(args)?),
+        wire::WIKI_SHOW => show(server, &params(args)?),
+        wire::WIKI_SEARCH => search(server, &params(args)?),
+        wire::WIKI_PROPOSE => batch::propose(server, &params(args)?),
+        wire::WIKI_BATCH_SHOW => batch::show(server, &params(args)?),
+        wire::WIKI_BATCH_APPLY => batch::apply(server, &params(args)?),
+        wire::WIKI_BATCH_REJECT => batch::reject_batch(server, &params(args)?),
+        _ => Err(rpc_error(-32601, "method_not_found")),
+    }
+}
+
+/// Who is calling a wiki method, as far as the daemon can tell.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Caller {
+    /// Terminal `0`, or a terminal the daemon knows no agent in.
+    Human,
+    /// A bot's Home Chat or one of its scheduled job sessions.
+    Bot(String),
+    /// Any other terminal running an agent.
+    OtherAgent,
+}
+
+/// Classifies the caller terminal for the wiki's permission rules.
+///
+/// # Errors
+///
+/// Returns a store error when the bot registry cannot be read.
+pub(crate) fn caller_class(server: &Server, caller: TermId) -> Result<Caller, RpcError> {
+    if caller.0 == 0 {
+        return Ok(Caller::Human);
+    }
+    if let Party::Bot(name) = actor_of(server, caller)? {
+        return Ok(Caller::Bot(name));
+    }
+    // A terminal that has exited or was never known runs no agent the daemon can see.
+    let agent = server
+        .runtime
+        .terminal(caller)
+        .ok()
+        .and_then(|terminal| terminal.agent);
+    Ok(if agent.is_some() {
+        Caller::OtherAgent
+    } else {
+        Caller::Human
+    })
+}
+
+fn forbidden(message: &str) -> RpcError {
+    store_error(reject(errors::WIKI_FORBIDDEN, message))
+}
+
+fn to_value(value: impl serde::Serialize) -> Result<Value, StoreError> {
+    serde_json::to_value(value).map_err(StoreError::from)
+}
+
+fn note(server: &Server, request: &wire::NoteParams) -> Result<Value, RpcError> {
+    let caller = request.key.caller.terminal;
+    let actor = match caller_class(server, TermId(caller))? {
+        Caller::Human => Party::Me,
+        Caller::Bot(name) => Party::Bot(name),
+        Caller::OtherAgent => {
+            return Err(forbidden(
+                "only bots and the user may leave wiki notes, not other agent sessions",
+            ));
+        }
+    };
+    let source = (caller != 0).then(|| format!("term:{caller}"));
+    Receipt::for_user(wire::WIKI_NOTE, &request.key, request)?.mutate(server, |tx| {
+        let id = ledger::add_note(tx, &actor, source.as_deref(), &request.body, now())?;
+        to_value(wire::NoteResult {
+            id: id.to_string(),
+            next: Some("The secretary folds it into the wiki at the next curation.".into()),
+        })
+    })
+}
+
+/// A raw source ready to be written: its kind, file name suffix and bytes.
+struct RawFile {
+    kind: RawKind,
+    name: String,
+    bytes: Vec<u8>,
+}
+
+fn add(server: &Server, request: &wire::AddParams) -> Result<Value, RpcError> {
+    if caller_class(server, TermId(request.key.caller.terminal))? == Caller::OtherAgent {
+        return Err(forbidden(
+            "only bots and the user may add wiki sources, not other agent sessions",
+        ));
+    }
+    let raw = raw_file(request)?;
+    let receipt = Receipt::for_user(wire::WIKI_ADD, &request.key, request)?;
+    let tz = server.jobs.config().timezone;
+    let wiki = server.wiki.open()?;
+    let now = now();
+    let _synced = wiki.sync_direct_edits(now, &tz)?;
+    let folder = raw_month(now, &tz);
+    let mut stored = None;
+    let result = receipt.mutate(server, |tx| {
+        let id = ledger::add_raw(tx, raw.kind, &request.name, now)?;
+        let path = format!("{folder}/{id}-{}", raw.name);
+        let file = wiki.root.join(&path);
+        write_new(&file, &raw.bytes).map_err(|error| io_error(&error))?;
+        // Inside the transaction: a failure here rolls the row back, so drop the file too.
+        if let Err(error) = ledger::set_raw_path(tx, id, &path) {
+            drop(fs::remove_file(&file));
+            return Err(error);
+        }
+        stored = Some(path.clone());
+        to_value(wire::AddResult {
+            id: id.to_string(),
+            path,
+            next: Some("The secretary folds it into the wiki at the next curation.".into()),
+        })
+    })?;
+    if let Some(path) = stored
+        && let Err(error) = commit_all(&wiki.root, &format!("원본 추가: {path}"))
+    {
+        // The source is stored either way; the next direct-edit sync commits it.
+        diagnostic(format_args!("cannot commit wiki source {path}: {error}"));
+    }
+    Ok(result)
+}
+
+fn raw_file(request: &wire::AddParams) -> Result<RawFile, RpcError> {
+    let missing = |field: &str| store_error(invalid(format!("{field} is required")));
+    match request.kind {
+        wire::RawKind::File => {
+            let encoded = request
+                .content_b64
+                .as_deref()
+                .ok_or_else(|| missing("content_b64"))?;
+            Ok(RawFile {
+                kind: RawKind::File,
+                name: safe_name(&request.name),
+                bytes: decode_limited(encoded, MAX_RAW_BYTES).map_err(wiki_error)?,
+            })
+        }
+        wire::RawKind::Url => {
+            let url = request.url.as_deref().ok_or_else(|| missing("url"))?;
+            let web = url.starts_with("http://") || url.starts_with("https://");
+            if !web || url.chars().any(char::is_control) {
+                return Err(store_error(reject(
+                    errors::WIKI_SOURCE_INVALID,
+                    "url must be an http or https address",
+                )));
+            }
+            // A JSON string literal is also a valid TOML basic string.
+            let quoted =
+                serde_json::to_string(url).map_err(|error| store_error(StoreError::from(error)))?;
+            Ok(RawFile {
+                kind: RawKind::Url,
+                name: "link.md".into(),
+                bytes: format!("url = {quoted}\n").into_bytes(),
+            })
+        }
+        wire::RawKind::Text => {
+            let text = request.text.as_deref().ok_or_else(|| missing("text"))?;
+            if text.len() > MAX_RAW_BYTES {
+                return Err(wiki_error(WikiError::TooLarge));
+            }
+            Ok(RawFile {
+                kind: RawKind::Text,
+                name: "memo.md".into(),
+                bytes: text.as_bytes().to_vec(),
+            })
+        }
+    }
+}
+
+/// Decodes base64 `encoded`, refusing results larger than `limit` bytes.
+fn decode_limited(encoded: &str, limit: usize) -> Result<Vec<u8>, WikiError> {
+    // Four base64 characters carry three bytes, so oversize input is refused before decoding.
+    if encoded.len() / 4 > limit / 3 + 1 {
+        return Err(WikiError::TooLarge);
+    }
+    let bytes = STANDARD
+        .decode(encoded)
+        .map_err(|error| WikiError::PathInvalid(format!("content_b64: {error}")))?;
+    if bytes.len() > limit {
+        return Err(WikiError::TooLarge);
+    }
+    Ok(bytes)
+}
+
+/// Keeps `[A-Za-z0-9._-]` of a source name and turns every other character into `_`.
+fn safe_name(name: &str) -> String {
+    let kept: String = name
+        .chars()
+        .take(MAX_NAME_CHARS)
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    if kept.is_empty() {
+        "source".into()
+    } else {
+        kept
+    }
+}
+
+/// Writes a new file, creating its folder; an existing file is never replaced.
+fn write_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;
+    file.write_all(bytes)
+}
+
+fn list(server: &Server, _request: &wire::ListParams) -> Result<Value, RpcError> {
+    let wiki = server.wiki.open()?;
+    let pages = scan(&wiki.root).map_err(wiki_error)?;
+    let pending = read(server, ledger::pending_batch)?;
+    super::value(wire::ListResult {
+        pages: pages
+            .iter()
+            .map(|page| wire::PageSummary {
+                path: page.path.clone(),
+                title: title_of(page),
+                summary: page
+                    .front
+                    .as_ref()
+                    .map(|front| front.summary.clone())
+                    .unwrap_or_default(),
+            })
+            .collect(),
+        pending_batch: pending,
+        next: pending
+            .map(|id| format!("Review the waiting batch with krill wiki batch show {id}.")),
+    })
+}
+
+/// Resolves a readable wiki file: `index.md`, `log.md` or a page, never through a symlink.
+pub(super) fn readable(root: &Path, path: &str) -> Result<PathBuf, WikiError> {
+    if path != "index.md" && path != "log.md" {
+        validate_path(path)?;
+    }
+    let mut current = root.to_path_buf();
+    for part in path.split('/') {
+        current.push(part);
+        match fs::symlink_metadata(&current) {
+            Ok(meta) if meta.file_type().is_symlink() => {
+                return Err(WikiError::PathInvalid(path.to_owned()));
+            }
+            Ok(_) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => break,
+            Err(error) => return Err(error.into()),
+        }
+    }
+    Ok(current)
+}
+
+fn show(server: &Server, request: &wire::ShowParams) -> Result<Value, RpcError> {
+    let wiki = server.wiki.open()?;
+    let file = readable(&wiki.root, &request.path).map_err(wiki_error)?;
+    let content = if request.hash_only {
+        None
+    } else {
+        Some(fs::read_to_string(&file).map_err(|error| {
+            if error.kind() == io::ErrorKind::NotFound {
+                store_error(reject(
+                    errors::NOT_FOUND,
+                    format!("wiki page {} was not found", request.path),
+                ))
+            } else {
+                wiki_error(WikiError::Io(error))
+            }
+        })?)
+    };
+    let hash = hash_file(&file).map_err(wiki_error)?;
+    super::value(wire::ShowResult {
+        path: request.path.clone(),
+        content,
+        hash,
+        next: None,
+    })
+}
+
+fn search(server: &Server, request: &wire::SearchParams) -> Result<Value, RpcError> {
+    let wiki = server.wiki.open()?;
+    let limit = request.limit.clamp(1, MAX_HITS);
+    let hits = server
+        .wiki
+        .index
+        .with(|index| {
+            let _updated = index.refresh(&wiki.root)?;
+            index.search(&request.query, limit)
+        })
+        .map_err(wiki_error)?;
+    super::value(wire::SearchResult {
+        hits: hits
+            .into_iter()
+            .map(|hit| wire::SearchHit {
+                path: hit.path,
+                title: hit.title,
+                snippet: hit.snippet,
+            })
+            .collect(),
+        next: Some("Read a page with krill wiki show PATH.".into()),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decode_limited_refuses_large_content() {
+        assert_eq!(decode_limited("aGVsbG8=", 5).unwrap(), b"hello");
+        assert!(matches!(
+            decode_limited("aGVsbG8=", 4),
+            Err(WikiError::TooLarge)
+        ));
+        let big = "A".repeat(4 * 1000);
+        assert!(matches!(
+            decode_limited(&big, 100),
+            Err(WikiError::TooLarge)
+        ));
+        assert!(matches!(
+            decode_limited("not base64!", 100),
+            Err(WikiError::PathInvalid(_))
+        ));
+    }
+
+    #[test]
+    fn safe_name_keeps_plain_characters() {
+        assert_eq!(safe_name("my notes?.txt"), "my_notes_.txt");
+        assert_eq!(safe_name("../../etc"), ".._.._etc");
+        assert_eq!(safe_name(""), "source");
+        assert_eq!(safe_name("메모.md"), "__.md");
+    }
+
+    #[test]
+    fn readable_refuses_outside_paths() {
+        let root = std::env::temp_dir().join(format!("krill-wiki-read-{}", std::process::id()));
+        fs::create_dir_all(root.join("pages")).unwrap();
+        assert!(readable(&root, "index.md").is_ok());
+        assert!(readable(&root, "pages/a.md").is_ok());
+        for bad in ["../x.md", "raw/a.md", "pages/../index.md", "/etc/passwd"] {
+            assert!(readable(&root, bad).is_err(), "{bad}");
+        }
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink("/etc", root.join("pages/link")).unwrap();
+            assert!(readable(&root, "pages/link/hosts.md").is_err());
+        }
+        fs::remove_dir_all(&root).unwrap();
+    }
+}

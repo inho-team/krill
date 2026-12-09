@@ -32,6 +32,35 @@ pub fn is_dirty(root: &Path) -> Result<bool, GitError> {
     Ok(!output.is_empty())
 }
 
+/// Lists the paths that differ from `HEAD`, untracked files included, sorted and deduplicated.
+///
+/// Paths are relative to `root` with `/` separators. A rename lists only its new path.
+///
+/// # Errors
+///
+/// Returns a Git error if `root` is not a repository or Git fails.
+pub fn dirty_paths(root: &Path) -> Result<Vec<String>, GitError> {
+    let output = checked(
+        root,
+        ["status", "--porcelain", "-z", "--untracked-files=all"],
+    )?;
+    let mut paths = Vec::new();
+    let mut records = output.split(|&byte| byte == 0);
+    while let Some(record) = records.next() {
+        let (Some(status), Some(path)) = (record.get(..2), record.get(3..)) else {
+            continue;
+        };
+        // A rename or copy is followed by a second record holding its source path.
+        if status.contains(&b'R') || status.contains(&b'C') {
+            let _source = records.next();
+        }
+        paths.push(String::from_utf8_lossy(path).into_owned());
+    }
+    paths.sort();
+    paths.dedup();
+    Ok(paths)
+}
+
 /// Stages everything and commits it as `krill <krill@localhost>`.
 ///
 /// Returns the new commit SHA, or `None` when there was nothing to commit.
@@ -128,6 +157,25 @@ mod tests {
         assert!(!is_dirty(&root).unwrap());
         fs::write(root.join("a.md"), "edited").unwrap();
         assert!(is_dirty(&root).unwrap());
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn dirty_paths_lists_changes() {
+        let root = temp_root("paths");
+        let _created = init_if_missing(&root).unwrap();
+        fs::write(root.join("a.md"), "hi").unwrap();
+        fs::write(root.join("old.md"), "move me").unwrap();
+        let _sha = commit_all(&root, "first").unwrap();
+        assert!(dirty_paths(&root).unwrap().is_empty());
+        fs::write(root.join("a.md"), "edited").unwrap();
+        fs::create_dir_all(root.join("pages/x")).unwrap();
+        fs::write(root.join("pages/x/new file.md"), "new").unwrap();
+        let _moved = checked(&root, ["mv", "old.md", "renamed.md"]).unwrap();
+        assert_eq!(
+            dirty_paths(&root).unwrap(),
+            ["a.md", "pages/x/new file.md", "renamed.md"]
+        );
         fs::remove_dir_all(&root).unwrap();
     }
 }

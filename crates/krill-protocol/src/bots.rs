@@ -245,6 +245,10 @@ pub enum WireInboxKind {
     HopRefused,
     /// Required environment variables are missing.
     EnvMissing,
+    /// A wiki change batch waits for review.
+    WikiBatch,
+    /// Some changes of an applied wiki batch conflicted.
+    WikiConflict,
 }
 
 /// A bot as seen on the wire.

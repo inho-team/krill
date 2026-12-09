@@ -1,0 +1,419 @@
+//! Wiki service: caller rules, change batches, direct edits and git history.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use krill_core::store::Store;
+use krill_core::wiki::ledger::{self, MaterialStatus};
+use krill_protocol::rpc::RpcError;
+use serde_json::{Value, json};
+
+use super::{Launcher, PERSON, inbox_items, next_event};
+use crate::Client;
+
+fn wiki_key(caller: u64, id: &str) -> Value {
+    json!({"caller": {"terminal": caller}, "request_id": id})
+}
+
+fn root(fixture: &Launcher) -> PathBuf {
+    fixture.daemon.home.join("wiki")
+}
+
+fn git(root: &Path, args: &[&str]) -> String {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    String::from_utf8(output.stdout).unwrap()
+}
+
+fn commit_count(root: &Path) -> u32 {
+    git(root, &["rev-list", "--count", "HEAD"])
+        .trim()
+        .parse()
+        .unwrap()
+}
+
+fn subjects(root: &Path, count: usize) -> Vec<String> {
+    git(root, &["log", &format!("-{count}"), "--format=%s"])
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
+fn note(client: &mut Client, caller: u64, id: &str, body: &str) -> Result<Value, RpcError> {
+    client.request(
+        "wiki.note",
+        json!({"key": wiki_key(caller, id), "body": body}),
+    )
+}
+
+fn note_id(client: &mut Client, id: &str, body: &str) -> i64 {
+    let noted = note(client, 0, id, body).unwrap();
+    noted
+        .get("id")
+        .and_then(Value::as_str)
+        .unwrap()
+        .parse()
+        .unwrap()
+}
+
+fn propose(client: &mut Client, caller: u64, id: &str, changes: &Value) -> Result<Value, RpcError> {
+    client.request(
+        "wiki.propose",
+        json!({"key": wiki_key(caller, id),
+            "batch": json!({"changes": changes}).to_string()}),
+    )
+}
+
+fn apply(client: &mut Client, caller: u64, id: &str, batch: i64) -> Result<Value, RpcError> {
+    client.request(
+        "wiki.batch_apply",
+        json!({"key": wiki_key(caller, id), "id": batch, "exclude": []}),
+    )
+}
+
+fn create_change(path: &str, content: &str, notes: &[i64]) -> Value {
+    json!({"path": path, "op": "create", "base_hash": null, "content": content,
+        "reason": "new fact", "notes": notes, "raw": []})
+}
+
+fn page(title: &str, summary: &str, body: &str) -> String {
+    format!("+++\ntitle = \"{title}\"\nsummary = \"{summary}\"\n+++\n{body}\n")
+}
+
+fn hash(client: &mut Client, path: &str) -> Value {
+    let shown = client.call("wiki.show", json!({"path": path, "hash_only": true}));
+    shown.get("hash").cloned().unwrap()
+}
+
+/// A daemon with a secretary whose Home Chat is open; returns the Home Chat terminal.
+fn with_secretary() -> (Launcher, u64) {
+    let mut fixture = Launcher::start();
+    fixture.create("sec", "secretary");
+    let (terminal, _input) = fixture.agent_terminal("sec");
+    assert_eq!(fixture.open("sec"), terminal);
+    (fixture, terminal)
+}
+
+fn material_status(fixture: &Launcher, id: i64) -> MaterialStatus {
+    let mut store = Store::open(&fixture.daemon.paths.db()).unwrap();
+    store.tx(|tx| ledger::note_status(tx, id)).unwrap()
+}
+
+#[test]
+fn first_use_creates_profile_and_repo() {
+    let mut fixture = Launcher::start();
+    let root = root(&fixture);
+    assert!(!root.exists());
+    let listed = fixture.client.call("wiki.list", json!({}));
+    assert_eq!(
+        listed["pages"],
+        json!([{"path": "pages/profile.md", "title": "Profile", "summary": ""}])
+    );
+    assert!(root.join(".git").is_dir() && root.join("raw").is_dir());
+    assert!(
+        fs::read_to_string(root.join("index.md"))
+            .unwrap()
+            .contains("- [Profile](pages/profile.md)")
+    );
+    assert_eq!(commit_count(&root), 1);
+    assert_eq!(git(&root, &["status", "--porcelain"]), "");
+    // A second use finds everything in place and commits nothing.
+    let _again = fixture.client.call("wiki.list", json!({}));
+    assert_eq!(commit_count(&root), 1);
+}
+
+#[test]
+fn agent_terminal_cannot_apply() {
+    let (mut fixture, sec) = with_secretary();
+    let note = note_id(&mut fixture.client, "n", "fact");
+    let changes = json!([create_change("pages/a.md", "a", &[note])]);
+    let batch = propose(&mut fixture.client, sec, "p", &changes).unwrap()["batch"]
+        .as_i64()
+        .unwrap();
+    let (other, _input) = fixture.agent_terminal("other");
+    for caller in [sec, other] {
+        let error = apply(&mut fixture.client, caller, &format!("a{caller}"), batch).unwrap_err();
+        assert_eq!(error.message, "wiki_forbidden");
+        let error = fixture
+            .client
+            .request(
+                "wiki.batch_reject",
+                json!({"key": wiki_key(caller, &format!("r{caller}")), "id": batch}),
+            )
+            .unwrap_err();
+        assert_eq!(error.message, "wiki_forbidden");
+    }
+    assert!(!root(&fixture).join("pages/a.md").exists());
+    let shown = fixture.client.call("wiki.batch_show", json!({"id": batch}));
+    assert_eq!(shown["status"], "pending");
+}
+
+#[test]
+fn other_agent_cannot_note() {
+    let mut fixture = Launcher::start();
+    let (other, _input) = fixture.agent_terminal("other");
+    let error = note(&mut fixture.client, other, "n1", "x").unwrap_err();
+    assert_eq!(error.message, "wiki_forbidden");
+    let error = fixture
+        .client
+        .request(
+            "wiki.add",
+            json!({"key": wiki_key(other, "a1"), "kind": "text", "name": "memo",
+                "content_b64": null, "url": null, "text": "x"}),
+        )
+        .unwrap_err();
+    assert_eq!(error.message, "wiki_forbidden");
+    // A shell the daemon knows no agent in is the person.
+    assert!(note(&mut fixture.client, PERSON, "n2", "x").is_ok());
+    let empty = note(&mut fixture.client, 0, "n3", "  ").unwrap_err();
+    assert_eq!(empty.message, "wiki_note_empty");
+}
+
+#[test]
+fn member_bot_cannot_propose() {
+    let mut fixture = Launcher::start();
+    fixture.create("web", "member");
+    let (web, _input) = fixture.agent_terminal("web");
+    assert_eq!(fixture.open("web"), web);
+    let note = note_id(&mut fixture.client, "n", "fact");
+    // A member bot may still leave notes.
+    assert!(note_id_from(&mut fixture.client, web) > note);
+    let changes = json!([create_change("pages/a.md", "a", &[note])]);
+    for caller in [web, PERSON, 0] {
+        let error =
+            propose(&mut fixture.client, caller, &format!("p{caller}"), &changes).unwrap_err();
+        assert_eq!(error.message, "wiki_forbidden");
+    }
+}
+
+fn note_id_from(client: &mut Client, caller: u64) -> i64 {
+    let noted = note(client, caller, "bot-note", "from bot").unwrap();
+    noted
+        .get("id")
+        .and_then(Value::as_str)
+        .unwrap()
+        .parse()
+        .unwrap()
+}
+
+#[test]
+fn propose_apply_commits_once() {
+    let (mut fixture, sec) = with_secretary();
+    let root = root(&fixture);
+    let events = super::super::channel_id(&fixture.client.call("events.subscribe", json!({})));
+    let _snapshot = fixture.client.event(events);
+    let note = note_id(&mut fixture.client, "n", "맥미니에서 데몬을 돌린다");
+    let content = page("Mac mini", "Home server", "맥미니에서 krill 데몬을 돌린다.");
+    let changes = json!([create_change("pages/topics/mac.md", &content, &[note])]);
+    let proposed = propose(&mut fixture.client, sec, "p", &changes).unwrap();
+    let batch = proposed["batch"].as_i64().unwrap();
+    assert_eq!(proposed["changes"], 1);
+    assert_eq!(
+        next_event(&mut fixture.client, events, "wiki"),
+        json!({"type": "wiki", "kind": "batch_ready", "batch": batch})
+    );
+    assert_batch_item(&mut fixture.client);
+    assert_create_diff(&mut fixture.client, batch);
+
+    let before = commit_count(&root);
+    let applied = apply(&mut fixture.client, 0, "a", batch).unwrap();
+    assert_eq!(applied["status"], "applied");
+    assert_eq!(
+        (applied["applied"].clone(), applied["conflict"].clone()),
+        (json!(1), json!(0))
+    );
+    assert_eq!(commit_count(&root), before + 1);
+    assert_eq!(subjects(&root, 1), [format!("위키 묶음 #{batch}")]);
+    assert_eq!(
+        applied["commit"],
+        json!(git(&root, &["rev-parse", "HEAD"]).trim())
+    );
+    assert_eq!(
+        next_event(&mut fixture.client, events, "wiki"),
+        json!({"type": "wiki", "kind": "applied", "batch": batch})
+    );
+    assert_applied_files(&root, batch);
+    assert_eq!(material_status(&fixture, note), MaterialStatus::Used);
+    assert!(inbox_items(&mut fixture.client, false).is_empty());
+
+    // The same request replays its result; a new one finds the batch closed.
+    assert_eq!(apply(&mut fixture.client, 0, "a", batch).unwrap(), applied);
+    let closed = apply(&mut fixture.client, 0, "a2", batch).unwrap_err();
+    assert_eq!(closed.message, "wiki_batch_closed");
+    assert_eq!(commit_count(&root), before + 1);
+    assert_search(&mut fixture.client);
+}
+
+fn assert_batch_item(client: &mut Client) {
+    let items = inbox_items(client, false);
+    assert_eq!(items.len(), 1);
+    let item = items.first().unwrap();
+    assert_eq!(item.get("kind"), Some(&json!("wiki_batch")));
+    assert_eq!(item.get("title"), Some(&json!("위키 변경 1건")));
+}
+
+fn assert_create_diff(client: &mut Client, batch: i64) {
+    let shown = client.call("wiki.batch_show", json!({"id": batch}));
+    let change = shown.pointer("/changes/0").unwrap();
+    assert_eq!(change.get("op"), Some(&json!("create")));
+    assert_eq!(change.get("decision"), Some(&json!("applied")));
+    let diff = change.get("diff").and_then(Value::as_str).unwrap();
+    assert!(diff.contains("+++ b/pages/topics/mac.md") && diff.contains("+title = \"Mac mini\""));
+}
+
+fn assert_search(client: &mut Client) {
+    let hits = client.call("wiki.search", json!({"query": "맥미니", "limit": 5}));
+    assert_eq!(
+        hits.pointer("/hits/0/path"),
+        Some(&json!("pages/topics/mac.md"))
+    );
+    let two = client.call("wiki.search", json!({"query": "데몬", "limit": 5}));
+    assert_eq!(two.pointer("/hits/0/title"), Some(&json!("Mac mini")));
+}
+
+fn assert_applied_files(root: &Path, batch: i64) {
+    let index = fs::read_to_string(root.join("index.md")).unwrap();
+    assert!(index.contains("- [Mac mini](pages/topics/mac.md) — Home server"));
+    let log = fs::read_to_string(root.join("log.md")).unwrap();
+    assert!(
+        log.contains(&format!("batch #{batch} · 적용 1, 제외 0, 충돌 0")),
+        "{log}"
+    );
+}
+
+#[test]
+fn direct_edit_committed_before_apply() {
+    let (mut fixture, sec) = with_secretary();
+    let root = root(&fixture);
+    let note = note_id(&mut fixture.client, "n", "fact");
+    let changes = json!([create_change("pages/a.md", "a", &[note])]);
+    let batch = propose(&mut fixture.client, sec, "p", &changes).unwrap()["batch"]
+        .as_i64()
+        .unwrap();
+    fs::write(
+        root.join("pages/profile.md"),
+        page("Profile", "Me", "edited by hand"),
+    )
+    .unwrap();
+    let _applied = apply(&mut fixture.client, 0, "a", batch).unwrap();
+    assert_eq!(
+        subjects(&root, 2),
+        [format!("위키 묶음 #{batch}"), "직접 편집".to_owned()]
+    );
+    let log = fs::read_to_string(root.join("log.md")).unwrap();
+    assert!(log.contains("· 직접 편집\n- pages/profile.md\n"), "{log}");
+    assert!(
+        fs::read_to_string(root.join("index.md"))
+            .unwrap()
+            .contains("- [Profile](pages/profile.md) — Me")
+    );
+    assert_eq!(git(&root, &["status", "--porcelain"]), "");
+}
+
+#[test]
+fn conflict_creates_inbox_item() {
+    let (mut fixture, sec) = with_secretary();
+    let root = root(&fixture);
+    let kept = note_id(&mut fixture.client, "n1", "kept");
+    let clash = note_id(&mut fixture.client, "n2", "clash");
+    let base = hash(&mut fixture.client, "pages/profile.md");
+    let changes = json!([
+        create_change("pages/a.md", "a", &[kept]),
+        {"path": "pages/profile.md", "op": "update", "base_hash": base,
+            "content": "new profile", "reason": "update", "notes": [clash], "raw": []},
+    ]);
+    let batch = propose(&mut fixture.client, sec, "p", &changes).unwrap()["batch"]
+        .as_i64()
+        .unwrap();
+    fs::write(root.join("pages/profile.md"), "edited meanwhile").unwrap();
+    let applied = apply(&mut fixture.client, 0, "a", batch).unwrap();
+    assert_eq!(applied["status"], "partial");
+    assert_eq!(
+        (applied["applied"].clone(), applied["conflict"].clone()),
+        (json!(1), json!(1))
+    );
+    assert_eq!(
+        fs::read_to_string(root.join("pages/profile.md")).unwrap(),
+        "edited meanwhile"
+    );
+    let items = inbox_items(&mut fixture.client, false);
+    assert_eq!(items.len(), 1, "{items:?}");
+    assert_eq!(items[0]["kind"], "wiki_conflict");
+    assert!(
+        items[0]["body"]
+            .as_str()
+            .unwrap()
+            .contains("pages/profile.md")
+    );
+    assert_eq!(material_status(&fixture, kept), MaterialStatus::Used);
+    assert_eq!(material_status(&fixture, clash), MaterialStatus::Pending);
+    let shown = fixture.client.call("wiki.batch_show", json!({"id": batch}));
+    assert_eq!(shown["changes"][1]["decision"], "conflict");
+}
+
+#[test]
+fn reject_closes_batch_and_inbox_item() {
+    let (mut fixture, sec) = with_secretary();
+    let note = note_id(&mut fixture.client, "n", "fact");
+    let changes = json!([create_change("pages/a.md", "a", &[note])]);
+    let batch = propose(&mut fixture.client, sec, "p", &changes).unwrap()["batch"]
+        .as_i64()
+        .unwrap();
+    let again = propose(&mut fixture.client, sec, "p2", &changes).unwrap_err();
+    assert_eq!(again.message, "wiki_batch_pending");
+    let _rejected = fixture.client.call(
+        "wiki.batch_reject",
+        json!({"key": wiki_key(0, "r"), "id": batch}),
+    );
+    assert_eq!(material_status(&fixture, note), MaterialStatus::Dropped);
+    assert!(inbox_items(&mut fixture.client, false).is_empty());
+    assert!(!root(&fixture).join("pages/a.md").exists());
+    let error = propose(&mut fixture.client, sec, "p3", &changes).unwrap_err();
+    assert_eq!(error.message, "wiki_source_invalid");
+}
+
+#[test]
+fn add_stores_raw_sources() {
+    let mut fixture = Launcher::start();
+    let root = root(&fixture);
+    let add = |kind: &str, name: &str, field: &str, value: &str| {
+        let mut params = json!({"key": wiki_key(0, &format!("add-{kind}")), "kind": kind,
+            "name": name, "content_b64": null, "url": null, "text": null});
+        params[field] = json!(value);
+        params
+    };
+    let file = fixture.client.call(
+        "wiki.add",
+        add("file", "my notes?.txt", "content_b64", "aGVsbG8="),
+    );
+    let path = file["path"].as_str().unwrap();
+    let id = file["id"].as_str().unwrap();
+    assert!(
+        path.starts_with("raw/") && path.ends_with(&format!("/{id}-my_notes_.txt")),
+        "{path}"
+    );
+    assert_eq!(fs::read_to_string(root.join(path)).unwrap(), "hello");
+    let url = fixture.client.call(
+        "wiki.add",
+        add("url", "link", "url", "https://example.com/a"),
+    );
+    let url_path = url["path"].as_str().unwrap();
+    assert!(url_path.ends_with("-link.md"));
+    assert_eq!(
+        fs::read_to_string(root.join(url_path)).unwrap(),
+        "url = \"https://example.com/a\"\n"
+    );
+    let text = fixture.client.call(
+        "wiki.add",
+        add("text", "memo", "text", "나는 맥미니를 쓴다"),
+    );
+    assert!(text["path"].as_str().unwrap().ends_with("-memo.md"));
+    // Stored sources are committed and leave the working tree clean.
+    assert_eq!(git(&root, &["status", "--porcelain"]), "");
+}

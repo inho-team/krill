@@ -46,6 +46,7 @@ mod projects;
 mod run;
 mod size;
 mod terminal;
+mod wiki;
 
 pub(super) struct Reply<'a> {
     pub(super) result: Result<Value, RpcError>,
@@ -365,6 +366,7 @@ fn call_more(server: &Server, method: &str, args: Value) -> Result<Value, RpcErr
                 Err(rpc_error(-32602, "only Claude limits are reported"))
             }
         }),
+        method if method.starts_with("wiki.") => wiki::call(server, method, args),
         _ => orch::call(server, method, args),
     }
 }
