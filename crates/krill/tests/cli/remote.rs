@@ -1,8 +1,10 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use krill_client::Client;
-use krill_protocol::api::{RemoteDevicesResult, RemotePairOfferResult, RemoteStatusResult};
+use krill_protocol::api::{Empty, RemoteDevicesResult, RemotePairOfferResult, RemoteStatusResult};
+use krill_protocol::push::{PUSH_REGISTER, PushRegisterParams};
 use krill_protocol::remote::{KeyPair, OFFER_TTL_SECS, PairOffer};
+use serde_json::{Value, json};
 
 use super::fixture::{Fixture, json_result};
 
@@ -48,8 +50,60 @@ fn remote_devices_and_revoke() {
     let device = listed.devices.first().unwrap();
     assert_eq!(device.id, paired.device_id);
     assert_eq!(device.name, "phone");
+    assert!(!device.push);
+    let phone = Client::connect_remote(&paired.target).unwrap();
+    let _: Empty = phone
+        .call(
+            PUSH_REGISTER,
+            &PushRegisterParams {
+                handle: "AAAAAAAAAAAAAAAAAAAAAA".into(),
+            },
+        )
+        .unwrap();
+    assert!(devices(&fixture).devices.first().unwrap().push);
+    assert!(fixture.ok(&["remote", "devices"]).contains("\t푸시\n"));
+    assert!(
+        fixture
+            .ok(&["remote", "devices"])
+            .lines()
+            .any(|line| line.ends_with("\t등록됨"))
+    );
+    drop(phone);
     let _revoked = fixture.ok(&["remote", "revoke", &paired.device_id]);
     assert!(devices(&fixture).devices.is_empty());
+}
+
+#[test]
+fn push_gateway_set_and_clear() {
+    let fixture = Fixture::new();
+    let url = "https://push.example.invalid";
+    let _configured = fixture.ok(&["remote", "push-gateway", url]);
+    let status = || json_result::<Value>(&fixture.ok(&["remote", "status", "--json"]));
+    assert_eq!(status().get("push_gateway"), Some(&json!(url)));
+    assert!(fixture.ok(&["remote", "status"]).contains(url));
+
+    enable(&fixture);
+    let _restarted = fixture.ok(&["daemon", "restart"]);
+    assert_eq!(status().get("push_gateway"), Some(&json!(url)));
+    assert_eq!(status().get("enabled"), Some(&json!(true)));
+    let _disabled = fixture.ok(&["remote", "disable"]);
+    assert_eq!(status().get("push_gateway"), Some(&json!(url)));
+
+    let _cleared = fixture.ok(&["remote", "push-gateway", "--clear"]);
+    let _restarted = fixture.ok(&["daemon", "restart"]);
+    assert_eq!(status().get("push_gateway"), Some(&Value::Null));
+}
+
+#[test]
+fn push_gateway_rejects_http() {
+    let fixture = Fixture::new();
+    let result = fixture
+        .cli()
+        .args(["remote", "push-gateway", "http://127.0.0.1:54321"])
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("HTTPS"));
 }
 
 fn enable(fixture: &Fixture) {

@@ -35,6 +35,13 @@ pub enum RuntimeEvent {
     Exited(TermId, ExitInfo),
     /// The visible agent status changed.
     Status(StatusEvent),
+    /// An agent CLI update started or finished.
+    AgentUpdate {
+        /// Agent being updated.
+        agent: krill_protocol::agent_update::UpdateAgent,
+        /// Whether the update is still running.
+        running: bool,
+    },
     /// Sleep prevention mode or state changed.
     Power {
         /// Selected mode.

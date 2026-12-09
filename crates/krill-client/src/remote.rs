@@ -286,6 +286,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        windows,
+        ignore = "Windows keeps socket timeouts per duplicated handle, so a clone cannot observe the pump's socket"
+    )]
     fn remote_pump_clears_idle_read_timeout() {
         let (session, worker) = echo_session();
         let Transport::Handshake { tcp, .. } = session.socket.get_ref() else {

@@ -59,8 +59,23 @@ pub struct Runtime {
 }
 
 impl Runtime {
+    #[cfg(unix)]
+    pub(crate) fn push_on_status(&self, push: Arc<crate::push::Push>) {
+        self.shared.lock().push = Some(push);
+    }
+
     pub(crate) fn layout_changed(&self, rev: u64) {
         self.shared.lock().notify(RuntimeEvent::Layout { rev });
+    }
+
+    pub(crate) fn agent_update_changed(
+        &self,
+        agent: krill_protocol::agent_update::UpdateAgent,
+        running: bool,
+    ) {
+        self.shared
+            .lock()
+            .notify(RuntimeEvent::AgentUpdate { agent, running });
     }
 
     /// Takes the core lock, starts a new generation, and adopts surviving holders.
@@ -472,7 +487,7 @@ pub(crate) fn diagnostic(message: fmt::Arguments<'_>) {
     drop(writeln!(io::stderr().lock(), "krill-daemon: {message}"));
 }
 
-fn now_ms() -> u64 {
+pub(crate) fn now_ms() -> u64 {
     let elapsed = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default();

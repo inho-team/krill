@@ -3,6 +3,7 @@
 use std::fs;
 use std::io;
 use std::net::{IpAddr, SocketAddr};
+use std::os::unix::fs::DirBuilderExt;
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -29,6 +30,7 @@ pub(crate) struct Remote {
     paths: SessionPaths,
     server: Weak<Server>,
     state: Mutex<State>,
+    push_gateway: Mutex<Option<String>>,
 }
 
 #[derive(Default)]
@@ -40,7 +42,8 @@ struct State {
 
 #[derive(Deserialize, Serialize)]
 struct Config {
-    listen: SocketAddr,
+    listen: Option<SocketAddr>,
+    push_gateway: Option<String>,
 }
 
 impl Remote {
@@ -49,6 +52,7 @@ impl Remote {
             paths,
             server,
             state: Mutex::default(),
+            push_gateway: Mutex::default(),
         }
     }
 
@@ -59,7 +63,12 @@ impl Remote {
             Err(error) => return Err(error),
         };
         let config: Config = toml::from_str(&contents).map_err(io::Error::other)?;
-        lock(&self.state).active = Some(self.start(config.listen)?);
+        *lock(&self.push_gateway) = config
+            .push_gateway
+            .filter(|url| crate::push::valid_gateway(url));
+        if let Some(listen) = config.listen {
+            lock(&self.state).active = Some(self.start(listen)?);
+        }
         Ok(())
     }
 
@@ -91,7 +100,11 @@ impl Remote {
             return Ok(state.status(devices));
         }
         let active = self.start(listen).map_err(request_failed)?;
-        if let Err(error) = write_config(&self.paths.remote_config(), active.address) {
+        let config = Config {
+            listen: Some(active.address),
+            push_gateway: self.push_gateway(),
+        };
+        if let Err(error) = write_config(&self.paths.remote_config(), &config) {
             state.retire(active);
             return Err(request_failed(error));
         }
@@ -103,15 +116,42 @@ impl Remote {
 
     pub(crate) fn disable(&self) -> Result<(), RpcError> {
         let mut state = lock(&self.state);
-        match fs::remove_file(self.paths.remote_config()) {
-            Ok(()) => {}
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(error) => return Err(request_failed(error)),
-        }
+        let config = Config {
+            listen: None,
+            push_gateway: self.push_gateway(),
+        };
+        write_config(&self.paths.remote_config(), &config).map_err(request_failed)?;
         if let Some(active) = state.active.take() {
             state.retire(active);
         }
         Ok(())
+    }
+
+    pub(crate) fn push_gateway(&self) -> Option<String> {
+        lock(&self.push_gateway).clone()
+    }
+
+    pub(crate) fn set_push_gateway(&self, url: Option<String>) -> Result<(), RpcError> {
+        if url
+            .as_deref()
+            .is_some_and(|url| !crate::push::valid_gateway(url))
+        {
+            return Err(rpc_error(-32602, "invalid_push_gateway"));
+        }
+        let state = lock(&self.state);
+        let config = Config {
+            listen: state.active.as_ref().map(|active| active.address),
+            push_gateway: url,
+        };
+        write_config(&self.paths.remote_config(), &config).map_err(request_failed)?;
+        *lock(&self.push_gateway) = config.push_gateway;
+        Ok(())
+    }
+
+    pub(crate) fn is_connected(&self, id: &str) -> bool {
+        lock(&self.state)
+            .running()
+            .is_some_and(|active| active.peers.registry().connected(id))
     }
 
     pub(crate) fn offer(&self, store: &StoreHandle) -> Result<RemotePairOfferResult, RpcError> {
@@ -153,6 +193,7 @@ impl Remote {
                     created_at: device.created_at,
                     last_seen_at: device.last_seen_at,
                     connected,
+                    push: device.push_handle.is_some(),
                 }
             })
             .collect();
@@ -179,6 +220,7 @@ impl Remote {
         let retiring = {
             let mut state = lock(&self.state);
             state.stopping = true;
+            *lock(&self.push_gateway) = None;
             if let Some(active) = state.active.take() {
                 state.retire(active);
             }
@@ -245,8 +287,20 @@ fn device_count(store: &StoreHandle) -> Result<u32, RpcError> {
     Ok(u32::try_from(devices.len()).unwrap_or(u32::MAX))
 }
 
-fn write_config(path: &Path, listen: SocketAddr) -> io::Result<()> {
-    let contents = toml::to_string(&Config { listen }).map_err(io::Error::other)?;
+fn write_config(path: &Path, config: &Config) -> io::Result<()> {
+    if config.listen.is_none() && config.push_gateway.is_none() {
+        return match fs::remove_file(path) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+            result => result,
+        };
+    }
+    if let Some(parent) = path.parent() {
+        fs::DirBuilder::new()
+            .mode(0o700)
+            .recursive(true)
+            .create(parent)?;
+    }
+    let contents = toml::to_string(config).map_err(io::Error::other)?;
     let temporary = path.with_extension("toml.pending");
     let result = fs::write(&temporary, contents).and_then(|()| fs::rename(&temporary, path));
     if result.is_err() {
@@ -255,7 +309,7 @@ fn write_config(path: &Path, listen: SocketAddr) -> io::Result<()> {
     result
 }
 
-fn now() -> u64 {
+pub(crate) fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_secs())
