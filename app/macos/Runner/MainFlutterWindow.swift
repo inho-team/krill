@@ -13,6 +13,21 @@ class MainFlutterWindow: NSWindow {
     center()
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    let channel = FlutterMethodChannel(
+      name: "krill/desktop", binaryMessenger: flutterViewController.engine.binaryMessenger)
+    channel.setMethodCallHandler { [weak self] call, reply in
+      guard let self, call.method == "pickFolder" else {
+        reply(FlutterMethodNotImplemented)
+        return
+      }
+      let picker = NSOpenPanel()
+      picker.canChooseDirectories = true
+      picker.canChooseFiles = false
+      picker.allowsMultipleSelection = false
+      picker.beginSheetModal(for: self) { result in
+        reply(result == .OK ? picker.url?.path : nil)
+      }
+    }
 
     super.awakeFromNib()
     placeTrafficLights()

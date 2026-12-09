@@ -534,5 +534,40 @@
   "m5_connecting": "연결 중…",
   "m5_connected": "연결됐어요",
   "m5_failed_title": "연결하지 못했어요",
-  "m5_live_connecting": "컴퓨터에 연결하는 중이에요"
+  "m5_live_connecting": "컴퓨터에 연결하는 중이에요",
+  "d1_pane_exit_code": "종료 코드 {n}",
+  "@d1_pane_exit_code": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "d1_pane_exit_signal": "종료 시그널 {n}",
+  "@d1_pane_exit_signal": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "d1_layout_conflict": "다른 기기에서 화면 배치를 바꿨어요. 다시 시도해 주세요",
+  "d1_operation_failed": "변경을 적용하지 못했어요",
+  "d1_protocol_mismatch": "연결하려면 krill을 업데이트하고 데몬을 다시 시작해 주세요",
+  "d1_space_path": "폴더 경로",
+  "d1_space_pick_folder": "폴더 고르기",
+  "d1_close_confirm": "터미널을 닫고 실행 중인 프로그램을 끝낼까요?",
+  "d1_cancel": "취소",
+  "d1_tab_rename": "탭 이름 바꾸기",
+  "d1_machine_pair_uri": "페어링 URI",
+  "d1_machine_name": "컴퓨터 이름",
+  "d1_machine_pair_failed": "컴퓨터 목록을 바꾸지 못했어요",
+  "d1_machine_forget": "{name} 연결 지우기",
+  "@d1_machine_forget": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  }
 }

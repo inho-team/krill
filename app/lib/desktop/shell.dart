@@ -1,0 +1,716 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../l10n/app_localizations.dart';
+import '../model/agents.dart';
+import '../model/layout_editor.dart';
+import '../model/machine_state.dart';
+import '../model/protocol.dart';
+import '../theme/tokens.dart';
+import 'pane_frame.dart';
+import 'rail.dart';
+import 'sheet.dart';
+import 'sidebar.dart';
+import 'tab_row.dart';
+import 'toasts.dart';
+
+class DesktopShell extends StatefulWidget {
+  const DesktopShell({
+    super.key,
+    required this.machine,
+    this.local = true,
+    this.footer,
+  });
+
+  final MachineState machine;
+  final bool local;
+  final Widget Function(bool compact)? footer;
+
+  @override
+  State<DesktopShell> createState() => _DesktopShellState();
+}
+
+class _DesktopShellState extends State<DesktopShell> {
+  final _tabBySpace = <String, String>{};
+  final _focusNodes = <int, FocusNode>{};
+  final _paneKeys = <int, GlobalKey>{};
+  final _pinned = <int>{};
+  final _notices = <ToastNotice>[];
+  final _noticeTimers = <int, Timer>{};
+  final _searchFocus = FocusNode(debugLabel: 'Sidebar search');
+  final _tabFocus = FocusNode(debugLabel: 'Active tab');
+  Map<int, AgentStatus?> _previousStatuses = {};
+  bool _hasSnapshot = false;
+  String? _spaceId;
+  int? _focused;
+  int? _zoomed;
+  int _nextToast = 0;
+  double _sidebarWidth = KrillSizes.sidebar;
+  bool _collapsed = false;
+  bool _expandNarrow = false;
+  String? _loadedBranchSpace;
+  String? _branch;
+
+  MachineState get _machine => widget.machine;
+  AppLocalizations get _l10n => AppLocalizations.of(context);
+  LayoutEditor get _editor => LayoutEditor(
+    current: () => _machine.layout,
+    call: _machine.call,
+    onSaved: _machine.acceptLayout,
+  );
+
+  Space? get _space {
+    final spaces = _machine.layout.spaces;
+    return spaces.where((space) => space.id == _spaceId).firstOrNull ??
+        spaces.firstOrNull;
+  }
+
+  LayoutTab? get _tab {
+    final space = _space;
+    if (space == null) return null;
+    return space.tabs
+            .where((tab) => tab.id == _tabBySpace[space.id])
+            .firstOrNull ??
+        space.tabs.firstOrNull;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _hasSnapshot = _machine.phase == ConnectionPhase.live;
+    _previousStatuses = _machine.terms.map(
+      (id, term) => MapEntry(id, term.status),
+    );
+    _machine.addListener(_changed);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_loadBranch());
+    });
+  }
+
+  @override
+  void didUpdateWidget(DesktopShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.machine == _machine) return;
+    oldWidget.machine.removeListener(_changed);
+    _machine.addListener(_changed);
+    _loadedBranchSpace = null;
+    _hasSnapshot = _machine.phase == ConnectionPhase.live;
+    _previousStatuses = _machine.terms.map(
+      (id, term) => MapEntry(id, term.status),
+    );
+  }
+
+  void _changed() {
+    final terms = _machine.terms;
+    final alerts = <TermInfo>[];
+    for (final term in terms.values) {
+      if (_hasSnapshot &&
+          term.agent != null &&
+          term.status == AgentStatus.blocked &&
+          _previousStatuses[term.id] != AgentStatus.blocked) {
+        alerts.add(term);
+      }
+    }
+    _previousStatuses = terms.map((id, term) => MapEntry(id, term.status));
+    _hasSnapshot |= _machine.phase == ConnectionPhase.live;
+    _refreshSelection();
+    setState(() {});
+    for (final term in alerts) {
+      _toast(
+        _l10n.d1_toast_blocked_title(terminalTitle(_l10n, term)),
+        body: _l10n.d1_toast_blocked_hint,
+        kind: ToastKind.blocked,
+        term: term.id,
+      );
+    }
+    unawaited(_loadBranch());
+  }
+
+  void _refreshSelection() {
+    final panes = _tab?.root.panes;
+    if (panes?.any((pane) => pane.term == _focused) != true) {
+      _focused = panes?.firstOrNull?.term;
+    }
+    if (panes?.any((pane) => pane.term == _zoomed) != true) _zoomed = null;
+  }
+
+  Future<void> _loadBranch() async {
+    final space = _space;
+    if (space == null ||
+        _loadedBranchSpace == space.id ||
+        _machine.phase != ConnectionPhase.live) {
+      return;
+    }
+    _loadedBranchSpace = space.id;
+    String? branch;
+    try {
+      final result = await _machine.call('git.status', {'path': space.path});
+      branch = result['branch'] as String?;
+    } on Exception {
+      // A space is also allowed to refer to a regular folder.
+    }
+    if (mounted && _space?.id == space.id) setState(() => _branch = branch);
+  }
+
+  void _chooseSpace(String id) {
+    setState(() {
+      _spaceId = id;
+      _focused = _tab?.root.panes.firstOrNull?.term;
+      _zoomed = null;
+      _branch = null;
+    });
+    unawaited(_loadBranch());
+  }
+
+  void _chooseTab(String id, {int? term}) {
+    final space = _space;
+    if (space == null) return;
+    setState(() {
+      _tabBySpace[space.id] = id;
+      _focused = term ?? _tab?.root.panes.firstOrNull?.term;
+      _zoomed = null;
+    });
+    if (_focused case final int focused) _requestPaneFocus(focused);
+  }
+
+  void _requestPaneFocus(int id) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _focused == id) _focusNodes[id]?.requestFocus();
+    });
+  }
+
+  Future<void> _chooseAgent(int id) async {
+    for (final space in _machine.layout.spaces) {
+      final tab = space.tabs
+          .where((tab) => tab.root.panes.any((pane) => pane.term == id))
+          .firstOrNull;
+      if (tab != null) {
+        if (_space?.id != space.id) _chooseSpace(space.id);
+        _chooseTab(tab.id, term: id);
+        return;
+      }
+    }
+    final space = _space;
+    if (space == null) {
+      await _newSpace();
+      if (!mounted || _space == null) return;
+      await _chooseAgent(id);
+      return;
+    }
+    final tabId = newLayoutId();
+    await _runAction(() async {
+      await _editor.apply(addTab(space.id, term: id, id: tabId));
+      if (mounted) _chooseTab(tabId, term: id);
+    });
+  }
+
+  Future<void> _newSpace() async {
+    final path = await showDialog<String>(
+      context: context,
+      animationStyle: AnimationStyle.noAnimation,
+      builder: (_) => _NewSpaceDialog(local: widget.local),
+    );
+    if (path == null || !mounted) return;
+    final id = newLayoutId();
+    final name =
+        path.split('/').where((part) => part.isNotEmpty).lastOrNull ?? path;
+    await _runAction(() async {
+      await _editor.apply(addSpace(path, name, id: id));
+      if (mounted) _chooseSpace(id);
+    });
+  }
+
+  Future<void> _newTab() async {
+    final space = _space;
+    if (space == null) return;
+    await _runAction(() async {
+      final id = await _newTerminal(space);
+      final tabId = newLayoutId();
+      await _placeTerminal(id, addTab(space.id, term: id, id: tabId));
+      if (mounted) _chooseTab(tabId, term: id);
+    });
+  }
+
+  Future<int> _newTerminal(Space space) async {
+    final shell = widget.local
+        ? Platform.environment['SHELL'] ?? '/bin/sh'
+        : '/bin/sh';
+    final response = await _machine.call('run', {
+      'argv': [shell, '-l'],
+      'cwd': space.path,
+      'env': [
+        ['TERM', 'xterm-256color'],
+      ],
+      'cols': 80,
+      'rows': 24,
+    });
+    return response['id'] as int;
+  }
+
+  Future<void> _placeTerminal(int id, LayoutEdit edit) async {
+    try {
+      await _editor.apply(edit);
+    } on Object {
+      try {
+        await _closeTerminal(id);
+      } on Exception {
+        /* The daemon may be unavailable. */
+      }
+      rethrow;
+    }
+    await _machine.refreshTerm(id);
+  }
+
+  Future<void> _split(
+    Space space,
+    LayoutTab tab,
+    int? term,
+    SplitDir direction,
+  ) => _runAction(() async {
+    final id = await _newTerminal(space);
+    await _placeTerminal(id, splitPane(tab.id, term, direction, newTerm: id));
+    if (mounted) _chooseTab(tab.id, term: id);
+  });
+
+  Future<void> _rename(LayoutTab tab) async {
+    final updated = await showDialog<String>(
+      context: context,
+      animationStyle: AnimationStyle.noAnimation,
+      builder: (_) => _RenameDialog(name: tabTitle(_l10n, tab, _machine.terms)),
+    );
+    if (updated == null || !mounted) return;
+    await _apply(renameTab(tab.id, updated));
+  }
+
+  Future<void> _close(LayoutTab tab, {PaneNode? pane}) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      animationStyle: AnimationStyle.noAnimation,
+      builder: (context) {
+        final l10n = AppLocalizations.of(context);
+        final label = pane == null ? l10n.d1_tab_close : l10n.d1_pane_close;
+        return AlertDialog(
+          title: Text(label),
+          content: Text(l10n.d1_close_confirm),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(l10n.d1_cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(label),
+            ),
+          ],
+        );
+      },
+    );
+    if (confirmed != true || !mounted) return;
+    await _runAction(() async {
+      final targets = pane == null ? tab.root.panes : [pane];
+      for (final id
+          in targets.map((item) => item.term).whereType<int>().toSet()) {
+        await _closeTerminal(id);
+      }
+      await _editor.apply(
+        pane == null ? closeTab(tab.id) : closePane(tab.id, pane.term),
+      );
+    });
+  }
+
+  Future<void> _closeTerminal(int id) async {
+    final term = _machine.terms[id];
+    if (term?.state != TermState.exited) {
+      // Match the Unix CLI's terminal close signal for interactive shells.
+      const hangupSignal = 1;
+      await _machine.call('kill', {'id': id, 'signal': hangupSignal});
+      final result = await _machine.call('term.wait', {
+        'id': id,
+        'for': 'exit',
+        'timeout_ms': 2000,
+      });
+      if (result['satisfied'] != true) {
+        throw StateError('Terminal did not exit');
+      }
+    }
+    await _machine.call('rm', {'id': id});
+    await _machine.refreshTerm(id);
+  }
+
+  Future<void> _apply(LayoutEdit edit) => _runAction(() async {
+    await _editor.apply(edit);
+  });
+
+  Future<void> _runAction(Future<void> Function() action) async {
+    try {
+      await action();
+    } on LayoutConflict {
+      if (mounted) _toast(_l10n.d1_layout_conflict, kind: ToastKind.warning);
+    } on Object {
+      if (mounted) _toast(_l10n.d1_operation_failed, kind: ToastKind.error);
+    }
+  }
+
+  void _toast(
+    String title, {
+    String? body,
+    int? term,
+    ToastKind kind = ToastKind.info,
+  }) {
+    final toast = ToastNotice(
+      id: _nextToast++,
+      title: title,
+      body: body,
+      term: term,
+      kind: kind,
+    );
+    if (_notices.length >= 4) _dismissToast(_notices.first.id);
+    setState(() => _notices.add(toast));
+    _noticeTimers[toast.id] = Timer(
+      toast.duration,
+      () => _dismissToast(toast.id),
+    );
+  }
+
+  void _dismissToast(int id) {
+    _noticeTimers.remove(id)?.cancel();
+    if (mounted) {
+      setState(() => _notices.removeWhere((toast) => toast.id == id));
+    }
+  }
+
+  Future<void> _reclaim(int id, SizeMode mode) => _runAction(() async {
+    await _machine.call('term.size.reclaim', {'id': id});
+    await _machine.refreshTerm(id);
+    if (mounted) {
+      _toast(
+        mode == SizeMode.phoneDriving
+            ? _l10n.d1_strip_take_back_done
+            : _l10n.d1_strip_restore_done,
+        kind: ToastKind.success,
+      );
+    }
+  });
+
+  Future<void> _restoreAll() => _runAction(() async {
+    final result = await _machine.call('term.size.restore_all');
+    for (final id in (result['ids'] as List<dynamic>? ?? []).whereType<int>()) {
+      await _machine.refreshTerm(id);
+    }
+    if (mounted) {
+      _toast(_l10n.d1_strip_restore_all_done, kind: ToastKind.success);
+    }
+  });
+
+  Widget _pane(Space space, LayoutTab tab, Map<int, TermInfo> terms, int? id) {
+    final term = terms[id];
+    final focus = id == null
+        ? null
+        : _focusNodes.putIfAbsent(id, FocusNode.new);
+    final unique =
+        id != null &&
+        tab.root.panes.where((pane) => pane.term == id).length == 1;
+    final focused = _focused ?? tab.root.panes.firstOrNull?.term;
+    return PaneFrame(
+      key: unique ? _paneKeys.putIfAbsent(id, GlobalKey.new) : null,
+      term: term,
+      session: _machine.session,
+      branch: _branch,
+      focused: id == focused,
+      focusNode: focus,
+      zoomed: id != null && id == _zoomed,
+      reconnecting: _machine.phase == ConnectionPhase.reconnecting,
+      onFocus: () {
+        if (_focused != id) setState(() => _focused = id);
+        if (id != null && focus?.hasFocus != true) _requestPaneFocus(id);
+      },
+      onSplit: (dir) => _split(space, tab, id, dir),
+      onClose: () => _close(tab, pane: PaneNode(id)),
+      onZoom: () => setState(() => _zoomed = _zoomed == id ? null : id),
+      onReclaim: () => id == null
+          ? Future.value()
+          : _reclaim(id, term?.size.mode ?? SizeMode.desktop),
+      onRestoreAll: _restoreAll,
+    );
+  }
+
+  Widget _sidebar(Space? active, Map<int, TermInfo> terms, bool rail) {
+    final spaces = _machine.layout.spaces;
+    final footer = widget.footer?.call(rail) ?? const SizedBox.shrink();
+    if (rail) {
+      return DesktopRail(
+        spaces: spaces,
+        selected: active?.id,
+        terms: terms,
+        footer: footer,
+        onChooseSpace: _chooseSpace,
+        searchFocus: _searchFocus,
+        onExpand: () => setState(() {
+          _collapsed = false;
+          _expandNarrow = true;
+          _sidebarWidth = KrillSizes.sidebar;
+        }),
+      );
+    }
+    return DesktopSidebar(
+      width: _sidebarWidth,
+      spaces: spaces,
+      selected: active?.id,
+      groups: groupAgents(terms.values, _pinned),
+      footer: footer,
+      branch: _branch,
+      onChooseSpace: _chooseSpace,
+      onChooseAgent: _chooseAgent,
+      onNewSpace: _newSpace,
+      searchFocus: _searchFocus,
+      onPin: (id) => setState(() {
+        if (!_pinned.remove(id)) _pinned.add(id);
+      }),
+      onResize: (delta) => setState(
+        () => _sidebarWidth = (_sidebarWidth + delta).clamp(
+          KrillSizes.sidebarMin,
+          KrillSizes.sidebarMax,
+        ),
+      ),
+      onCollapse: () => setState(() {
+        _collapsed = true;
+        _expandNarrow = false;
+      }),
+    );
+  }
+
+  @override
+  void dispose() {
+    _machine.removeListener(_changed);
+    _searchFocus.dispose();
+    _tabFocus.dispose();
+    for (final focus in _focusNodes.values) {
+      focus.dispose();
+    }
+    for (final timer in _noticeTimers.values) {
+      timer.cancel();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final space = _space;
+    final tab = _tab;
+    final terms = _machine.terms;
+    return Scaffold(
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final narrow =
+              constraints.maxWidth <= KrillSizes.desktopNarrow &&
+              !_expandNarrow;
+          final rail =
+              _collapsed ||
+              narrow ||
+              _sidebarWidth < KrillSizes.sidebarRailThreshold;
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _sidebar(space, terms, rail),
+                  Expanded(
+                    child: Column(
+                      children: [
+                        DesktopTabRow(
+                          tabs: space?.tabs ?? const [],
+                          terms: terms,
+                          active: tab?.id,
+                          onSelect: _chooseTab,
+                          onRename: _rename,
+                          onClose: _close,
+                          focusNode: _tabFocus,
+                          onNewTab: space == null ? null : _newTab,
+                          onReorder: (id, newIndex) {
+                            if (space != null) {
+                              unawaited(
+                                _apply(moveTab(space.id, id, newIndex)),
+                              );
+                            }
+                          },
+                        ),
+                        Expanded(child: _workArea(space, tab, terms)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              if (_notices.isNotEmpty)
+                Positioned(
+                  right: KrillSpace.toastInset,
+                  bottom: KrillSpace.toastInset,
+                  child: DesktopToasts(
+                    notices: _notices,
+                    onDismiss: _dismissToast,
+                    onActivate: _chooseAgent,
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _workArea(Space? space, LayoutTab? tab, Map<int, TermInfo> terms) {
+    if (space != null && tab != null) {
+      return Sheet(
+        root: tab.root,
+        zoomed: _zoomed,
+        paneBuilder: (id) => _pane(space, tab, terms, id),
+        onRatioChanged: (path, ratio) => _apply(setRatio(tab.id, path, ratio)),
+      );
+    }
+    if (_machine.phase != ConnectionPhase.live) {
+      return Center(
+        child: Text(
+          _machine.lastError.toString().contains('protocol mismatch')
+              ? _l10n.d1_protocol_mismatch
+              : _l10n.conn_connecting,
+          style: KrillType.uiMeta,
+        ),
+      );
+    }
+    if (space != null) {
+      return Center(
+        child: TextButton(onPressed: _newTab, child: Text(_l10n.d1_tab_new)),
+      );
+    }
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: KrillSpace.paneGap,
+        children: [
+          Text(_l10n.d1_empty_space_title, style: KrillType.uiTitle),
+          Text(
+            _l10n.d1_empty_space_body,
+            style: KrillType.uiMeta,
+            textAlign: TextAlign.center,
+          ),
+          FilledButton(
+            onPressed: _newSpace,
+            child: Text(_l10n.d1_empty_space_action),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _NewSpaceDialog extends StatefulWidget {
+  const _NewSpaceDialog({required this.local});
+
+  final bool local;
+
+  @override
+  State<_NewSpaceDialog> createState() => _NewSpaceDialogState();
+}
+
+class _NewSpaceDialogState extends State<_NewSpaceDialog> {
+  final _path = TextEditingController();
+
+  Future<void> _pickFolder() async {
+    final path = await const MethodChannel('krill/desktop')
+        .invokeMethod<String>('pickFolder');
+    if (path != null && mounted) setState(() => _path.text = path);
+  }
+
+  void _submit() {
+    final path = _path.text.trim();
+    if (path.startsWith('/')) Navigator.pop(context, path);
+  }
+
+  @override
+  void dispose() {
+    _path.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return AlertDialog(
+      title: Text(l10n.d1_spaces_new),
+      content: SizedBox(
+        width: KrillSizes.panelSide,
+        child: TextField(
+          controller: _path,
+          autofocus: true,
+          onSubmitted: (_) => _submit(),
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(
+            labelText: l10n.d1_space_path,
+            suffixIcon: widget.local && Platform.isMacOS
+                ? IconButton(
+                    tooltip: l10n.d1_space_pick_folder,
+                    onPressed: _pickFolder,
+                    icon: const Icon(Icons.folder_open),
+                  )
+                : null,
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l10n.d1_cancel),
+        ),
+        FilledButton(
+          onPressed: _path.text.trim().startsWith('/') ? _submit : null,
+          child: Text(l10n.d1_spaces_new),
+        ),
+      ],
+    );
+  }
+}
+
+class _RenameDialog extends StatefulWidget {
+  const _RenameDialog({required this.name});
+
+  final String name;
+
+  @override
+  State<_RenameDialog> createState() => _RenameDialogState();
+}
+
+class _RenameDialogState extends State<_RenameDialog> {
+  late final _title = TextEditingController(text: widget.name);
+
+  @override
+  void dispose() {
+    _title.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return AlertDialog(
+      title: Text(l10n.d1_tab_rename),
+      content: TextField(
+        controller: _title,
+        autofocus: true,
+        onSubmitted: (value) => Navigator.pop(context, value),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l10n.d1_cancel),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _title.text),
+          child: Text(l10n.d1_tab_rename),
+        ),
+      ],
+    );
+  }
+}
