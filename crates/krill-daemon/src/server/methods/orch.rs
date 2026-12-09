@@ -265,6 +265,9 @@ fn receipt_id(operation: &str, request: &str) -> String {
     }
 }
 
+/// Receipt namespace for requests made by the human user rather than a terminal.
+const USER_CALLER: &str = "user";
+
 pub(in crate::server) struct Receipt {
     caller: String,
     id: String,
@@ -277,17 +280,37 @@ impl Receipt {
         key: &wire::RequestKey,
         request: &impl Serialize,
     ) -> Result<Self, RpcError> {
-        if key.caller.terminal == 0
-            || key.request_id.is_empty()
-            || key.request_id.len() > 128
-            || key.request_id.contains('/')
-        {
+        if key.caller.terminal == 0 {
             return Err(store_error(invalid(
                 "request ID and caller terminal are required",
             )));
         }
+        Self::for_user(method, key, request)
+    }
+
+    /// Builds a receipt where caller terminal `0` stands for the human user.
+    ///
+    /// The user's receipts live in their own `user` namespace, apart from every terminal.
+    ///
+    /// # Errors
+    ///
+    /// Rejects an empty, overlong or slash-containing request ID.
+    pub(in crate::server) fn for_user(
+        method: &str,
+        key: &wire::RequestKey,
+        request: &impl Serialize,
+    ) -> Result<Self, RpcError> {
+        if key.request_id.is_empty() || key.request_id.len() > 128 || key.request_id.contains('/') {
+            return Err(store_error(invalid(
+                "request ID and caller terminal are required",
+            )));
+        }
+        let caller = match key.caller.terminal {
+            0 => USER_CALLER.to_owned(),
+            terminal => terminal.to_string(),
+        };
         Ok(Self {
-            caller: key.caller.terminal.to_string(),
+            caller,
             id: receipt_id(method, &key.request_id),
             hash: receipts::payload_hash(method, &super::value(request)?),
         })

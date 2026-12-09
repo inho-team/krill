@@ -21,6 +21,8 @@ const LAUNCH_TIMEOUT: Duration = Duration::from_secs(30);
 const POLL: Duration = Duration::from_millis(20);
 /// Replaces the launcher binary in integration tests only; production never sets it.
 const TEST_LAUNCHER: &str = "KRILL_TEST_LAUNCHER";
+/// Snapshot variables that describe the shell's own krill terminal, not the new one.
+const STALE_ENV: [&str; 3] = ["KRILL_TERMINAL_ID", "KRILL_WORKTREE", TEST_LAUNCHER];
 
 static NEXT_PROMPT: AtomicU64 = AtomicU64::new(0);
 
@@ -91,7 +93,7 @@ pub(crate) fn launch(spec: &LaunchSpec, env: &[(String, String)]) -> Result<i64,
             prompt.as_ref().map(|file| file.0.as_path()),
         ))
         .env_clear()
-        .envs(env.iter().chain(&spec.extra_env).map(|(k, v)| (k, v)))
+        .envs(child_env(env, &spec.extra_env))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -100,6 +102,17 @@ pub(crate) fn launch(spec: &LaunchSpec, env: &[(String, String)]) -> Result<i64,
     let output = finish(child)?;
     drop(prompt);
     terminal_id(&output)
+}
+
+/// Returns the snapshot without stale krill variables, followed by the extra variables.
+fn child_env<'a>(
+    env: &'a [(String, String)],
+    extra: &'a [(String, String)],
+) -> impl Iterator<Item = (&'a str, &'a str)> {
+    env.iter()
+        .filter(|(name, _)| !STALE_ENV.contains(&name.as_str()))
+        .chain(extra)
+        .map(|(name, value)| (name.as_str(), value.as_str()))
 }
 
 /// Returns the launcher: `krill` next to the daemon executable.
@@ -289,6 +302,20 @@ mod tests {
                 "--json"
             ]
         );
+    }
+
+    #[test]
+    fn child_env_drops_stale_krill_variables() {
+        let pair = |name: &str| (name.to_owned(), "v".to_owned());
+        let env = [
+            pair("PATH"),
+            pair("KRILL_TERMINAL_ID"),
+            pair("KRILL_WORKTREE"),
+            pair("KRILL_TEST_LAUNCHER"),
+        ];
+        let extra = [pair("KRILL_HOME")];
+        let names: Vec<_> = child_env(&env, &extra).map(|(name, _)| name).collect();
+        assert_eq!(names, ["PATH", "KRILL_HOME"]);
     }
 
     #[test]

@@ -167,10 +167,24 @@ impl Launcher {
         );
     }
 
-    /// Starts an agent terminal that records its input and makes it the next launch result.
+    /// Starts an agent terminal that reports a status at once and records its input.
     fn agent_terminal(&mut self, name: &str) -> (u64, PathBuf) {
+        let (id, input, ready) = self.silent_agent(name);
+        fs::write(ready, "").unwrap();
+        (id, input)
+    }
+
+    /// Starts an agent terminal that reports its first status only once the returned ready
+    /// file exists, and makes it the next launch result.
+    fn silent_agent(&mut self, name: &str) -> (u64, PathBuf, PathBuf) {
         let input = self.daemon.home.join(format!("{name}-input"));
-        let script = format!("stty raw -echo; exec cat > '{}'", input.display());
+        let ready = self.daemon.home.join(format!("{name}-ready"));
+        let script = format!(
+            "stty raw -echo; (while [ ! -f '{}' ]; do /bin/sleep 0.01; done; \
+             printf '\\033]7501;state=idle\\007') & exec cat > '{}'",
+            ready.display(),
+            input.display()
+        );
         let mut params = self.daemon.run_params(&script);
         let _agent = params
             .as_object_mut()
@@ -184,7 +198,7 @@ impl Launcher {
             .unwrap();
         wait_for(|| input.exists());
         fs::write(&self.next_id, id.to_string()).unwrap();
-        (id, input)
+        (id, input, ready)
     }
 
     fn open(&mut self, name: &str) -> u64 {
@@ -297,12 +311,73 @@ fn hop_over_limit_goes_to_inbox() {
 }
 
 fn wait_read(client: &mut Client, count: usize) {
-    wait_for(|| {
-        let mail = client.call(
-            "orch.inbox",
-            json!({"recipient": "bot:sec", "after": 0, "limit": 100}),
-        );
-        let messages = mail.get("messages").and_then(Value::as_array).unwrap();
-        messages.len() == count && messages.iter().all(|message| message["read"] == true)
-    });
+    wait_for(|| read_flags(client, "sec") == vec![true; count]);
+}
+
+/// Returns the read flag of every message in the bot's Home Chat mailbox.
+fn read_flags(client: &mut Client, bot: &str) -> Vec<bool> {
+    let mail = client.call(
+        "orch.inbox",
+        json!({"recipient": format!("bot:{bot}"), "after": 0, "limit": 100}),
+    );
+    mail.get("messages")
+        .and_then(Value::as_array)
+        .unwrap()
+        .iter()
+        .map(|message| message.get("read") == Some(&json!(true)))
+        .collect()
+}
+
+fn user_key(id: &str) -> Value {
+    json!({"caller": {"terminal": 0}, "request_id": id})
+}
+
+#[test]
+fn user_caller_zero_creates_and_sends_idempotently() {
+    let mut fixture = Launcher::start();
+    let create = json!({"key": user_key("c"), "name": "web", "display_name": null,
+        "role": null, "agent": "claude", "model": null, "soul": null,
+        "env": [["PATH", "/usr/bin:/bin"]]});
+    let created = fixture.client.call("bots.bot_create", create.clone());
+    assert_eq!(fixture.client.call("bots.bot_create", create), created);
+    let (_terminal, input) = fixture.agent_terminal("web");
+    let sent = send(&mut fixture.client, 0, "s", "web", "hello").unwrap();
+    assert_eq!(sent.get("hop"), Some(&json!(0)));
+    assert_eq!(
+        send(&mut fixture.client, 0, "s", "web", "hello").unwrap(),
+        sent
+    );
+    wait_for(|| input_contains(&input, "[from me]\nhello"));
+    assert_eq!(fixture.launches(), 1);
+    wait_for(|| read_flags(&mut fixture.client, "web") == [true]);
+}
+
+#[test]
+fn home_chat_waits_for_first_agent_status() {
+    let mut fixture = Launcher::start();
+    fixture.create("web", "member");
+    let (_terminal, input, ready) = fixture.silent_agent("web");
+    let _sent = send(&mut fixture.client, PERSON, "s", "web", "early").unwrap();
+    thread::sleep(std::time::Duration::from_millis(1500));
+    assert!(!input_contains(&input, "early"));
+    assert_eq!(read_flags(&mut fixture.client, "web"), [false]);
+    fs::write(ready, "").unwrap();
+    wait_for(|| input_contains(&input, "[from me]\nearly"));
+    wait_for(|| read_flags(&mut fixture.client, "web") == [true]);
+}
+
+#[test]
+fn send_without_env_snapshot_is_queued() {
+    let mut fixture = Launcher::start();
+    let _created = fixture.client.call(
+        "bots.bot_create",
+        json!({"key": key("c"), "name": "web", "display_name": null, "role": null,
+            "agent": "claude", "model": null, "soul": null, "env": null}),
+    );
+    let sent = send(&mut fixture.client, PERSON, "s", "web", "later").unwrap();
+    let next = sent.get("next").and_then(Value::as_str).unwrap();
+    assert!(next.starts_with("Queued"), "{next}");
+    assert!(next.contains("krill bot set web --refresh-env"), "{next}");
+    assert!(sent.get("message_id").and_then(Value::as_i64).unwrap() > 0);
+    assert_eq!(fixture.launches(), 0);
 }

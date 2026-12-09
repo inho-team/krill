@@ -24,6 +24,8 @@ pub enum Address {
     Run(i64),
     /// A bot's mailbox, resolved to its Home Chat terminal.
     Bot(String),
+    /// The human user, who has no mailbox and only appears as a sender.
+    User,
 }
 
 impl fmt::Display for Address {
@@ -33,6 +35,7 @@ impl fmt::Display for Address {
             Self::Dispatch(id) => write!(f, "dispatch:{id}"),
             Self::Run(id) => write!(f, "run:{id}"),
             Self::Bot(name) => write!(f, "bot:{name}"),
+            Self::User => f.write_str("me"),
         }
     }
 }
@@ -143,6 +146,7 @@ fn resolve(
     match *address {
         Address::Terminal(id) if id != 0 => Ok((Some(id), None)),
         Address::Terminal(_) => Err(invalid("terminal address must be positive")),
+        Address::User => Ok((None, None)),
         Address::Dispatch(id) => tx
             .query_row(
                 "SELECT terminal_id, run_id FROM dispatches WHERE id = ?1",

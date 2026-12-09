@@ -8,7 +8,7 @@ use krill_core::orch::preamble::pointer_text;
 use crate::platform::{TERMINATE_SIGNAL, WakeReader};
 use crate::runtime::{EventSub, InputDisposition, Runtime, RuntimeEvent, TermId, diagnostic};
 
-use super::{Inner, Pending, State};
+use super::{Inner, MailboxState, Pending, State};
 
 const RETRY_DELAY: Duration = Duration::from_secs(2);
 const ENTER_DELAY: Duration = Duration::from_millis(500);
@@ -167,14 +167,9 @@ impl Inner {
         if mailbox.unread == 0 || mailbox.pointer_outstanding {
             return None;
         }
-        let text = match self.mailbox.compose(terminal, mailbox.through) {
-            Ok(Some(body)) if body.is_empty() => return None,
-            Ok(Some(body)) => bracketed(&body),
-            Ok(None) => pointer_text(terminal.0, mailbox.unread),
-            Err(error) => {
-                Self::report(terminal, &error);
-                return Some(retry());
-            }
+        let text = match self.text(runtime, terminal, mailbox) {
+            Ok(text) => text,
+            Err(next) => return next,
         };
         match write(runtime, terminal, text.as_bytes(), waiting) {
             InputDisposition::Written => Some(Pending::Enter {
@@ -184,6 +179,29 @@ impl Inner {
             }),
             InputDisposition::Deferred => Some(retry()),
             InputDisposition::Dormant => None,
+        }
+    }
+
+    /// Chooses the pointer or the composed mail text; `Err` carries the job's next step.
+    fn text(
+        &self,
+        runtime: &Runtime,
+        terminal: TermId,
+        mailbox: MailboxState,
+    ) -> Result<String, Option<Pending>> {
+        match self.mailbox.compose(terminal, mailbox.through) {
+            Ok(Some(body)) if body.is_empty() => Err(None),
+            // Mail typed before the agent's first status report can land before its prompt
+            // exists and be lost, so wait until the agent reports in.
+            Ok(Some(_)) if !reported(runtime, terminal) => {
+                Err((!runtime.orchestration_dormant(terminal)).then(retry))
+            }
+            Ok(Some(body)) => Ok(bracketed(&body)),
+            Ok(None) => Ok(pointer_text(terminal.0, mailbox.unread)),
+            Err(error) => {
+                Self::report(terminal, &error);
+                Err(Some(retry()))
+            }
         }
     }
 
@@ -229,10 +247,20 @@ fn write(runtime: &Runtime, terminal: TermId, bytes: &[u8], waiting: bool) -> In
     }
 }
 
+fn reported(runtime: &Runtime, terminal: TermId) -> bool {
+    runtime
+        .terminal(terminal)
+        .is_ok_and(|info| info.status.is_some())
+}
+
 /// Wraps text in a bracketed paste so its newlines do not submit it early.
 fn bracketed(body: &str) -> String {
-    // A paste-end sequence inside the body would end the paste and submit the rest.
-    let body = body.replace(PASTE_END, "");
+    // Escape and control bytes could end the paste early or drive the terminal, so only
+    // newlines and tabs survive.
+    let body: String = body
+        .chars()
+        .filter(|&ch| ch == '\n' || ch == '\t' || !ch.is_control())
+        .collect();
     format!("{PASTE_START}{body}{PASTE_END}")
 }
 
@@ -244,5 +272,18 @@ fn record_later(through: u64) -> Pending {
     Pending::Record {
         at: Instant::now() + RETRY_DELAY,
         through,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::bracketed;
+
+    #[test]
+    fn bracketed_paste_strips_control_bytes() {
+        assert_eq!(
+            bracketed("a\x1b[20\x1b[201~1~\r\n\tb\x07"),
+            "\x1b[200~a[20[201~1~\n\tb\x1b[201~"
+        );
     }
 }

@@ -45,32 +45,33 @@ fn result(bot: Bot, next: &str) -> Result<Value, StoreError> {
 
 fn create(server: &Server, request: &wire::BotCreate) -> Result<Value, RpcError> {
     let root = home::bots_root().map_err(|error| store_error(io_error(&error)))?;
-    let outcome = Receipt::new(wire::BOT_CREATE, &request.key, request)?.mutate(server, |tx| {
-        let role = request.role.map_or(BotRole::Member, core_role);
-        // The daemon alone decides the home path; clients never supply one.
-        let path = root.join(&request.name);
-        let env = request.env.as_deref();
-        let bot = registry::create(
-            tx,
-            &NewBot {
-                name: &request.name,
-                display_name: request.display_name.as_deref().unwrap_or(&request.name),
-                role,
-                agent: core_agent(request.agent),
-                model: request.model.as_deref(),
-                home: &path,
-                env,
-            },
-            now(),
-        )?;
-        // Deliberately inside the transaction: a failed write rolls the row back, and every
-        // file step is idempotent, so a retry with the same request converges.
-        write_home(&bot, request.soul.as_deref())?;
-        if role == BotRole::Secretary {
-            on_secretary_created(&bot);
-        }
-        result(bot, "Open its Home Chat with krill bot open.")
-    });
+    let outcome =
+        Receipt::for_user(wire::BOT_CREATE, &request.key, request)?.mutate(server, |tx| {
+            let role = request.role.map_or(BotRole::Member, core_role);
+            // The daemon alone decides the home path; clients never supply one.
+            let path = root.join(&request.name);
+            let env = request.env.as_deref();
+            let bot = registry::create(
+                tx,
+                &NewBot {
+                    name: &request.name,
+                    display_name: request.display_name.as_deref().unwrap_or(&request.name),
+                    role,
+                    agent: core_agent(request.agent),
+                    model: request.model.as_deref(),
+                    home: &path,
+                    env,
+                },
+                now(),
+            )?;
+            // Deliberately inside the transaction: a failed write rolls the row back, and every
+            // file step is idempotent, so a retry with the same request converges.
+            write_home(&bot, request.soul.as_deref())?;
+            if role == BotRole::Secretary {
+                on_secretary_created(&bot);
+            }
+            result(bot, "Open its Home Chat with krill bot open.")
+        });
     published(server, request.name.as_str(), outcome)
 }
 
@@ -117,7 +118,7 @@ fn show(server: &Server, request: &wire::BotName) -> Result<Value, RpcError> {
 }
 
 fn set(server: &Server, request: &wire::BotSet) -> Result<Value, RpcError> {
-    let outcome = Receipt::new(wire::BOT_SET, &request.key, request)?.mutate(server, |tx| {
+    let outcome = Receipt::for_user(wire::BOT_SET, &request.key, request)?.mutate(server, |tx| {
         let _live = live(tx, &request.name)?;
         let bot = registry::update(
             tx,
@@ -138,16 +139,17 @@ fn set(server: &Server, request: &wire::BotSet) -> Result<Value, RpcError> {
 }
 
 fn archive(server: &Server, request: &wire::BotArchive) -> Result<Value, RpcError> {
-    let outcome = Receipt::new(wire::BOT_ARCHIVE, &request.key, request)?.mutate(server, |tx| {
-        registry::archive(tx, &request.name, now())?;
-        let bot = registry::get(tx, &request.name)?.ok_or_else(|| {
-            reject(
-                errors::BOT_NOT_FOUND,
-                format!("bot {} was not found", request.name),
-            )
-        })?;
-        result(bot, "Its home folder was kept.")
-    });
+    let outcome =
+        Receipt::for_user(wire::BOT_ARCHIVE, &request.key, request)?.mutate(server, |tx| {
+            registry::archive(tx, &request.name, now())?;
+            let bot = registry::get(tx, &request.name)?.ok_or_else(|| {
+                reject(
+                    errors::BOT_NOT_FOUND,
+                    format!("bot {} was not found", request.name),
+                )
+            })?;
+            result(bot, "Its home folder was kept.")
+        });
     published(server, request.name.as_str(), outcome)
 }
 
@@ -167,52 +169,80 @@ fn open(server: &Server, request: &wire::BotOpen) -> Result<Value, RpcError> {
 
 fn send(server: &Server, request: &wire::BotSend) -> Result<Value, RpcError> {
     let caller = request.key.caller.terminal;
-    let stored = Receipt::new(wire::BOT_SEND, &request.key, request)?.mutate(server, |tx| {
-        let target = live(tx, &request.to)?;
-        let sender = registry::by_home_terminal(tx, i64::from(caller))?;
-        // Until bot-to-bot rules exist, an ordinary bot may only talk to the secretary.
-        if sender
-            .as_ref()
-            .is_some_and(|bot| bot.role == BotRole::Member)
-            && target.role != BotRole::Secretary
-        {
-            return Err(reject(
-                errors::BOT_SEND_FORBIDDEN,
-                format!("a bot may only message the secretary, not {}", target.name),
-            ));
-        }
-        let hop = hop::next_hop(tx, Some(i64::from(caller)))?;
-        if !hop::admit(hop) {
-            return refuse(tx, request, hop);
-        }
-        let message = NewMessage {
-            sender: sender.map_or(Address::Terminal(caller), |bot| Address::Bot(bot.name)),
-            recipient: Address::Bot(target.name),
-            run_id: None,
-            kind: "note",
-            subject: "",
-            body: &request.body,
-            thread: None,
-            payload: None,
-            hop,
-            wake: true,
-        };
-        let sequence = messages::insert_pending(tx, &message, now())?;
-        sent(sequence, hop, None, "The bot reads it in its Home Chat.")
-    })?;
-    let outcome: BotSendResult = serde_json::from_value(stored.clone())
-        .map_err(|error| store_error(StoreError::from(error)))?;
+    let stored =
+        Receipt::for_user(wire::BOT_SEND, &request.key, request)?.mutate(server, |tx| {
+            let target = live(tx, &request.to)?;
+            let sender = registry::by_home_terminal(tx, i64::from(caller))?;
+            // Until bot-to-bot rules exist, an ordinary bot may only talk to the secretary.
+            if sender
+                .as_ref()
+                .is_some_and(|bot| bot.role == BotRole::Member)
+                && target.role != BotRole::Secretary
+            {
+                return Err(reject(
+                    errors::BOT_SEND_FORBIDDEN,
+                    format!("a bot may only message the secretary, not {}", target.name),
+                ));
+            }
+            let hop = hop::next_hop(tx, (caller != 0).then_some(i64::from(caller)))?;
+            if !hop::admit(hop) {
+                return refuse(tx, request, hop);
+            }
+            let sender = match (sender, caller) {
+                (Some(bot), _) => Address::Bot(bot.name),
+                (None, 0) => Address::User,
+                (None, terminal) => Address::Terminal(terminal),
+            };
+            let message = NewMessage {
+                sender,
+                recipient: Address::Bot(target.name),
+                run_id: None,
+                kind: "note",
+                subject: "",
+                body: &request.body,
+                thread: None,
+                payload: None,
+                hop,
+                wake: true,
+            };
+            let sequence = messages::insert_pending(tx, &message, now())?;
+            sent(sequence, hop, None, "The bot reads it in its Home Chat.")
+        })?;
+    let mut outcome: BotSendResult =
+        serde_json::from_value(stored).map_err(|error| store_error(StoreError::from(error)))?;
     if let Some(id) = outcome.inbox_id {
         server.runtime.publish_domain(DomainEvent::Inbox { id });
-        return Ok(stored);
+    } else if let Err(error) = deliver(server, &request.to) {
+        // The message is stored either way; it reaches the Home Chat once it starts.
+        let detail = error
+            .data
+            .as_ref()
+            .and_then(|data| data.get("detail"))
+            .and_then(Value::as_str)
+            .unwrap_or(&error.message);
+        outcome.next = Some(format!(
+            "Queued, but the Home Chat could not start: {detail}. \
+             After fixing it, run krill bot open {}.",
+            request.to
+        ));
     }
-    let terminal = home_chat::ensure_home_chat(server, &request.to)?;
-    let terminal = TermId(u32::try_from(terminal).unwrap_or_default());
-    let _changed = home_chat::persist_session(server, terminal);
-    if let Err(error) = server.wake.notify(terminal) {
-        diagnostic(format_args!("cannot wake terminal {}: {error}", terminal.0));
+    serde_json::to_value(outcome).map_err(|error| store_error(StoreError::from(error)))
+}
+
+/// Starts the recipient's Home Chat if needed and wakes it for the new message.
+fn deliver(server: &Server, bot: &str) -> Result<(), RpcError> {
+    let terminal = home_chat::ensure_home_chat(server, bot)?;
+    let Ok(id) = u32::try_from(terminal) else {
+        diagnostic(format_args!(
+            "bot {bot} has an invalid Home Chat terminal {terminal}"
+        ));
+        return Ok(());
+    };
+    let _changed = home_chat::persist_session(server, TermId(id));
+    if let Err(error) = server.wake.notify(TermId(id)) {
+        diagnostic(format_args!("cannot wake terminal {id}: {error}"));
     }
-    Ok(stored)
+    Ok(())
 }
 
 /// Records a message stopped by the hop limit in the user's Inbox.
