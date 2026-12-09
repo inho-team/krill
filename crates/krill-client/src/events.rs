@@ -1,6 +1,9 @@
 //! Subscribes to daemon snapshots and changes.
 
-use krill_protocol::api::{self, Empty, Event, EventsSubscribeResult};
+use std::time::Duration;
+
+use krill_protocol::agent::{CHAT_SUBSCRIBE, ChatSubscribeParams, ChatSubscribeResult};
+use krill_protocol::api::{self, Empty, Event, EventsSubscribeResult, TermId};
 use krill_protocol::wire::MAX_PAYLOAD;
 
 use crate::connection::{Channel, ChannelEvent};
@@ -10,9 +13,7 @@ use crate::{Client, ClientError};
 ///
 /// Dropping the subscription closes its channel.
 pub struct Events {
-    channel: Channel,
-    chunk: Vec<u8>,
-    offset: usize,
+    lines: EventLines,
 }
 
 impl Events {
@@ -21,12 +22,8 @@ impl Events {
     /// # Errors
     /// Returns an error on RPC rejection, malformed response, or transport failure.
     pub fn subscribe(client: &Client) -> Result<Self, ClientError> {
-        let (_, channel): (EventsSubscribeResult, _) =
-            client.open(api::EVENTS_SUBSCRIBE, &Empty {})?;
         Ok(Self {
-            channel,
-            chunk: Vec::new(),
-            offset: 0,
+            lines: EventLines::events(client, None)?,
         })
     }
 
@@ -40,6 +37,57 @@ impl Events {
         reason = "A closed event channel is a fallible read"
     )]
     pub fn next(&mut self) -> Result<Event, ClientError> {
+        Ok(serde_json::from_str(&self.lines.next_line()?)?)
+    }
+}
+
+/// A subscription to the daemon's newline-delimited event or chat messages.
+pub struct EventLines {
+    channel: Channel,
+    chunk: Vec<u8>,
+    offset: usize,
+}
+
+impl EventLines {
+    /// Opens a daemon event subscription with an optional response deadline.
+    ///
+    /// # Errors
+    /// Returns an error on RPC rejection, malformed response, or transport failure.
+    pub fn events(client: &Client, timeout: Option<Duration>) -> Result<Self, ClientError> {
+        let (_, channel): (EventsSubscribeResult, _) =
+            client.open_inner(api::EVENTS_SUBSCRIBE, &Empty {}, timeout)?;
+        Ok(Self::new(channel))
+    }
+
+    /// Opens a chat subscription, optionally resuming at a transcript cursor.
+    ///
+    /// # Errors
+    /// Returns an error on RPC rejection, malformed response, or transport failure.
+    pub fn chat(
+        client: &Client,
+        id: TermId,
+        cursor: Option<u64>,
+        timeout: Duration,
+    ) -> Result<Self, ClientError> {
+        let params = ChatSubscribeParams { id, cursor };
+        let (_, channel): (ChatSubscribeResult, _) =
+            client.open_inner(CHAT_SUBSCRIBE, &params, Some(timeout))?;
+        Ok(Self::new(channel))
+    }
+
+    fn new(channel: Channel) -> Self {
+        Self {
+            channel,
+            chunk: Vec::new(),
+            offset: 0,
+        }
+    }
+
+    /// Returns the next complete message as UTF-8, without its terminating newline.
+    ///
+    /// # Errors
+    /// Returns an error if the stream closes, the line is too large, or UTF-8 is invalid.
+    pub fn next_line(&mut self) -> Result<String, ClientError> {
         let mut line = Vec::new();
         loop {
             if self.offset == self.chunk.len() {
@@ -65,7 +113,8 @@ impl Events {
             self.offset += consumed;
             self.channel.consume(consumed);
             if newline.is_some() {
-                return Ok(serde_json::from_slice(&line)?);
+                return String::from_utf8(line)
+                    .map_err(|error| ClientError::Protocol(error.to_string()));
             }
         }
     }

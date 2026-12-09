@@ -9,6 +9,7 @@ use krill_protocol::hello::{self, Hello};
 use krill_protocol::paths::SessionPaths;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde_json::Value;
 
 use crate::connection::{Channel, Connection};
 use crate::platform::{self, Socket};
@@ -47,6 +48,14 @@ pub struct Client {
     hello: Option<Hello>,
 }
 
+#[derive(Serialize)]
+struct Offer<'a> {
+    #[serde(flatten)]
+    hello: &'a Hello,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    client_kind: Option<&'a str>,
+}
+
 impl Client {
     /// Connects to the selected session and exchanges protocol versions.
     ///
@@ -54,15 +63,24 @@ impl Client {
     /// Returns an error if the daemon cannot be reached or started, the timeout
     /// expires, or protocol negotiation fails.
     pub fn connect(options: &ConnectOptions) -> Result<Self, ClientError> {
+        Self::connect_as(options, None)
+    }
+
+    /// Connects locally and optionally includes a client kind in the hello offer.
+    ///
+    /// # Errors
+    /// Returns the same errors as [`Self::connect`].
+    pub fn connect_as(options: &ConnectOptions, kind: Option<&str>) -> Result<Self, ClientError> {
         let start = Instant::now();
         let socket = startup::connect(options, start)?;
-        Self::negotiate(socket, start, options.connect_timeout)
+        Self::negotiate(socket, start, options.connect_timeout, kind)
     }
 
     pub(crate) fn negotiate(
         socket: Socket,
         start: Instant,
         timeout: Duration,
+        kind: Option<&str>,
     ) -> Result<Self, ClientError> {
         let connection = Connection::new(socket)?;
         let offer = Hello {
@@ -71,7 +89,11 @@ impl Client {
             methods: Vec::new(),
         };
         let remaining = timeout.saturating_sub(start.elapsed());
-        let result = connection.call(api::HELLO, &offer, Some(remaining), false);
+        let request = Offer {
+            hello: &offer,
+            client_kind: kind,
+        };
+        let result = connection.call(api::HELLO, &request, Some(remaining), false);
         let (reply, _) = result.map_err(|error| match error {
             ClientError::Rpc(ref rpc)
                 if rpc.code == -32000 && rpc.message == "protocol_mismatch" =>
@@ -111,6 +133,11 @@ impl Client {
     /// Returns the server's hello information if protocol negotiation took place.
     pub fn hello(&self) -> Option<&Hello> {
         self.hello.as_ref()
+    }
+
+    /// Shuts down this connection and wakes all pending RPC and stream readers.
+    pub fn close(&self) {
+        self.connection.close();
     }
 
     /// Queries the daemon's protocol and identity without requiring hello.
@@ -165,6 +192,22 @@ impl Client {
         self.call_inner(method, params, Some(timeout))
     }
 
+    /// Sends an already decoded JSON request and waits up to `timeout`.
+    ///
+    /// # Errors
+    /// Returns the same errors as [`Self::call_with_timeout`].
+    pub fn call_json(
+        &self,
+        method: String,
+        params: Value,
+        timeout: Duration,
+    ) -> Result<Value, ClientError> {
+        let (result, _) = self
+            .connection
+            .call_json(method, params, Some(timeout), false)?;
+        Ok(result)
+    }
+
     fn call_inner<P: Serialize, R: DeserializeOwned>(
         &self,
         method: &str,
@@ -173,14 +216,6 @@ impl Client {
     ) -> Result<R, ClientError> {
         let (value, _) = self.connection.call(method, params, timeout, false)?;
         Ok(serde_json::from_value(value)?)
-    }
-
-    pub(crate) fn open<P: Serialize, R: DeserializeOwned>(
-        &self,
-        method: &str,
-        params: &P,
-    ) -> Result<(R, Channel), ClientError> {
-        self.open_inner(method, params, None)
     }
 
     pub(crate) fn open_inner<P: Serialize, R: DeserializeOwned>(

@@ -1,3 +1,5 @@
 /target/
 native/*/.build/
 .DS_Store
+/app/.dart_tool/
+/app/build/
