@@ -3,7 +3,7 @@
 //! Preparing an agent (hooks, private agent home, trust, captured shell environment) belongs
 //! to the CLI, so the daemon reuses it instead of duplicating it.
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::fs;
 use std::io::{self, Read};
@@ -95,7 +95,7 @@ pub(crate) fn launch(spec: &LaunchSpec, env: &[(String, String)]) -> Result<i64,
             prompt.as_ref().map(|file| file.0.as_path()),
         ))
         .env_clear()
-        .envs(child_env(env, &spec.extra_env))
+        .envs(child_env(env, &spec.extra_env, daemon_dir().as_deref()))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -107,14 +107,51 @@ pub(crate) fn launch(spec: &LaunchSpec, env: &[(String, String)]) -> Result<i64,
 }
 
 /// Returns the snapshot without stale krill variables, followed by the extra variables.
-fn child_env<'a>(
-    env: &'a [(String, String)],
-    extra: &'a [(String, String)],
-) -> impl Iterator<Item = (&'a str, &'a str)> {
-    env.iter()
+///
+/// The daemon's own directory goes first on the search path, so the agent's `krill` is the
+/// build that launched it rather than an older one found later on the snapshot's path.
+fn child_env(
+    env: &[(String, String)],
+    extra: &[(String, String)],
+    daemon_dir: Option<&Path>,
+) -> Vec<(OsString, OsString)> {
+    let mut vars: Vec<(OsString, OsString)> = env
+        .iter()
         .filter(|(name, _)| !STALE_ENV.contains(&name.as_str()))
         .chain(extra)
-        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .map(|(name, value)| (name.into(), value.into()))
+        .collect();
+    let Some(dir) = daemon_dir else {
+        return vars;
+    };
+    match vars.iter_mut().find(|(name, _)| is_path_var(name)) {
+        Some((_, value)) => {
+            let paths = std::iter::once(dir.to_path_buf()).chain(std::env::split_paths(value));
+            // A directory holding the separator cannot be joined; keep the snapshot as is.
+            if let Ok(joined) = std::env::join_paths(paths) {
+                *value = joined;
+            }
+        }
+        None => vars.push((PATH_VAR.into(), dir.into())),
+    }
+    vars
+}
+
+/// The search path variable as Windows spells it; other systems use `PATH`.
+const PATH_VAR: &str = if cfg!(windows) { "Path" } else { "PATH" };
+
+fn is_path_var(name: &OsStr) -> bool {
+    if cfg!(windows) {
+        name.eq_ignore_ascii_case("PATH")
+    } else {
+        name == "PATH"
+    }
+}
+
+/// Returns the directory of the running daemon executable.
+fn daemon_dir() -> Option<PathBuf> {
+    let executable = std::env::current_exe().ok()?;
+    executable.parent().map(Path::to_path_buf)
 }
 
 /// Returns the launcher: `krill` next to the daemon executable.
@@ -278,6 +315,35 @@ mod tests {
         }
     }
 
+    fn env_pairs(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
+        pairs
+            .iter()
+            .map(|&(name, value)| (name.to_owned(), value.to_owned()))
+            .collect()
+    }
+
+    #[test]
+    fn child_env_puts_daemon_dir_first_on_path() {
+        let dir = std::env::temp_dir().join("krill-bin");
+        let original = std::env::join_paths(["/usr/bin", "/bin"]).unwrap();
+        let env = env_pairs(&[(PATH_VAR, original.to_str().unwrap()), ("HOME", "/h")]);
+        let vars = child_env(&env, &env_pairs(&[("X", "1")]), Some(&dir));
+        let path = &vars.iter().find(|(name, _)| is_path_var(name)).unwrap().1;
+        let expected: Vec<PathBuf> = vec![dir, PathBuf::from("/usr/bin"), PathBuf::from("/bin")];
+        assert_eq!(std::env::split_paths(path).collect::<Vec<_>>(), expected);
+        assert!(vars.contains(&("HOME".into(), "/h".into())));
+        assert!(vars.contains(&("X".into(), "1".into())));
+    }
+
+    #[test]
+    fn child_env_adds_path_when_snapshot_has_none() {
+        let dir = std::env::temp_dir().join("krill-bin");
+        let vars = child_env(&env_pairs(&[("HOME", "/h")]), &[], Some(&dir));
+        assert!(vars.contains(&(PATH_VAR.into(), dir.into_os_string())));
+        let vars = child_env(&env_pairs(&[("KRILL_TERMINAL_ID", "4")]), &[], None);
+        assert!(vars.is_empty());
+    }
+
     #[test]
     fn launch_requires_env_snapshot() {
         assert!(matches!(launch(&spec(), &[]), Err(LaunchError::EnvMissing)));
@@ -345,7 +411,10 @@ mod tests {
             pair("KRILL_TEST_LAUNCHER"),
         ];
         let extra = [pair("KRILL_HOME")];
-        let names: Vec<_> = child_env(&env, &extra).map(|(name, _)| name).collect();
+        let names: Vec<_> = child_env(&env, &extra, None)
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect();
         assert_eq!(names, ["PATH", "KRILL_HOME"]);
     }
 
