@@ -32,11 +32,14 @@ pub(super) struct Start {
     worktree: String,
     #[arg(long)]
     model: Option<String>,
+    #[command(flatten)]
+    arguments: agent::AgentArgs,
 }
 
 pub(super) fn start(session: &Session, args: Start) -> Result<Value, Error> {
     let key = session.key()?;
     let spec = read_text(args.spec, args.spec_file)?;
+    let mut arguments = args.arguments.resolve(&session.options, args.agent)?;
     let prepared: wire::PreparedWorker = session.retry(
         wire::WORKER_PREPARE,
         &wire::WorkerPrepare {
@@ -49,11 +52,11 @@ pub(super) fn start(session: &Session, args: Start) -> Result<Value, Error> {
             keep_open: args.keep_open,
             placement: args.worktree.clone(),
             model: args.model.clone(),
+            agent_args: arguments.clone(),
         },
         RPC_TIMEOUT,
     )?;
     let placement = placement(session, &key, &args.worktree, &prepared)?;
-    let mut arguments = Vec::new();
     if let Some(model) = args.model {
         arguments.extend(["--model".into(), model]);
     }

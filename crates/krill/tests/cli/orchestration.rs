@@ -199,6 +199,7 @@ fn worker_start_retry_spawns_once() {
         keep_open: true,
         placement: "current".into(),
         model: None,
+        agent_args: Vec::new(),
     };
     let prepared: wire::PreparedWorker = client.call(wire::WORKER_PREPARE, &req).unwrap();
     let repeated: wire::PreparedWorker = client.call(wire::WORKER_PREPARE, &req).unwrap();
@@ -233,6 +234,36 @@ fn worker_start_retry_spawns_once() {
         &["request-show", "--request", "repeat-start"],
     );
     assert_eq!(response["worker_spawn"]["status"], "completed");
+}
+
+#[test]
+fn worker_start_rejects_a_reused_request_with_different_agent_args() {
+    let f = Fixture::new();
+    let coordinator = f.run("exec /bin/cat");
+    let path = install(
+        &f,
+        "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$HOME/worker-argv\"\nexec /bin/cat\n",
+    );
+    let config = f.home.join("config.toml");
+    fs::write(&config, "[agents.claude]\nargs = [\"--configured\"]\n").unwrap();
+    let flags = ["--request-id", "repeat-args", "--spec", "Keep working"];
+    let first = start_worker(&f, &coordinator, &path, &flags);
+    let repeated = start_worker(&f, &coordinator, &path, &flags);
+    assert_eq!(first["dispatch_id"], repeated["dispatch_id"]);
+    let argv = f.home.join("worker-argv");
+    until(|| fs::read_to_string(&argv).is_ok_and(|args| args.contains("--configured\n--\n")));
+    fs::write(config, "[agents.claude]\nargs = []\n").unwrap();
+    let output = orch(&f, &coordinator)
+        .env("PATH", path)
+        .args(["worker-start", "--agent", "claude", "--keep-open", "--json"])
+        .args(flags)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    let response: Value = json(&String::from_utf8(output.stdout).unwrap());
+    assert_eq!(response["error"]["code"], "request_conflict");
+    let terminals: LsResult = f.client().unwrap().call(api::LS, &Empty {}).unwrap();
+    assert_eq!(terminals.terms.len(), 2);
 }
 
 #[test]

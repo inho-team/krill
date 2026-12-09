@@ -167,7 +167,7 @@ fn remove(client: &Client, params: &WorktreeRmParams, json: bool) -> Result<(), 
 }
 
 fn create(client: &Client, opts: &ConnectOptions, args: Create, json: bool) -> Result<(), Error> {
-    let agent_argv = args.agent_options.argv()?;
+    let agent_argv = args.agent_options.argv(opts, args.agent)?;
     let request_id = args
         .request_id
         .unwrap_or_else(|| Uuid::new_v4().to_string());

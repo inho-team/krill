@@ -131,6 +131,9 @@ pub struct WorkerPrepare {
     pub placement: String,
     /// Model override included in the prepare receipt.
     pub model: Option<String>,
+    /// Effective extra agent arguments included in the prepare receipt.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub agent_args: Vec<String>,
 }
 
 /// Wire payload for orchestration `PreparedWorker`.

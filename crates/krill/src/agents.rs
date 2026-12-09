@@ -13,6 +13,7 @@ use crate::commands::Error;
 
 mod claude;
 pub(crate) mod codex;
+pub(crate) mod config;
 pub(crate) mod trust;
 
 #[derive(Clone, Copy, ValueEnum)]

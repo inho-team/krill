@@ -47,6 +47,20 @@ Linux에서는 `~/.config/systemd/user/krill.service`를 활성화합니다. 로
 
 Codex의 인증 저장 방식이 `keyring` 또는 `auto`라면 원본 홈의 `config.toml`에서 `cli_auth_credentials_store = "file"`로 설정한 뒤 `codex login`을 실행하세요. Krill은 별도 홈에 훅을 설치합니다. 필요하면 Krill에서 띄운 Codex의 `/hooks`에서 훅을 확인하고 승인하세요.
 
+## 에이전트 기본 인자 설정
+
+`krill agent launch`, `krill worktree create --agent`, `krill orchestration worker-start`는 `$KRILL_HOME/config.toml`에서 에이전트별 기본 인자를 읽습니다. `KRILL_HOME`의 기본 경로는 `~/.krill`입니다. 설정 파일이나 해당 에이전트의 `args` 항목이 없으면 Orca와 같은 기본값을 사용합니다.
+
+```toml
+[agents.claude]
+args = ["--dangerously-skip-permissions"]
+
+[agents.codex]
+args = ["--dangerously-bypass-approvals-and-sandbox"]
+```
+
+이 기본값은 Claude의 권한 확인을 건너뛰고 Codex의 승인 절차와 샌드박스를 우회합니다. 에이전트 자체의 권한 설정을 따르려면 각 `args`를 `[]`로 설정하세요. 한 번만 기본 인자 없이 실행하려면 `--no-agent-args`를 사용하세요. 다른 인자로 대체하려면 인자 하나마다 `--agent-arg=<값>`을 지정하세요.
+
 ## 업그레이드
 
 소스를 업데이트한 뒤 `scripts/install.sh`를 다시 실행합니다. macOS에서는 임시 위치에 복사한 바이너리를 서명합니다. 스크립트는 각 바이너리를 원자적으로 교체하고 등록된 서비스를 재시작합니다.

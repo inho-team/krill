@@ -17,6 +17,8 @@ krill --json orchestration worker-start --agent codex --worktree current \
   --request-id search-investigation-1 --spec 'Investigate the search regression and report the cause.'
 ```
 
+`worker-start` reads the selected agent's `args` from `$KRILL_HOME/config.toml` (default `~/.krill/config.toml`). When unset, Claude starts with `--dangerously-skip-permissions` and Codex with `--dangerously-bypass-approvals-and-sandbox`. To keep the agent's normal permission controls for this worker, pass `--no-agent-args`. Repeat `--agent-arg=<value>` to replace the configured list. Retry a request with the same effective arguments.
+
 Record `result.task_id` and `result.dispatch_id`. Start independent workers on separate worktrees when their edits could overlap. After dispatching available work, end your turn and wait for the mailbox pointer. Krill sends pointers to eligible agent terminals. If you need to wait in the CLI, run a single `krill --json orchestration check --wait`. It consumes messages and returns when mail arrives or the wait times out. Never poll `check` or run it in a watch script. To inspect unread mail without consuming it, use `peek`. Use `inbox --after <sequence>` to review message history.
 
 When a pointer arrives, run the `check` command it names. Read `result.messages` in sequence order. Answer a `question` with its `sequence` using `reply`. Use `send` to steer a worker and `worker-read` to inspect its output. Never steer through the worker terminal.

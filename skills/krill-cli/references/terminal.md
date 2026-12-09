@@ -43,3 +43,5 @@ krill --json agent launch --agent claude --cwd /path/to/project --prompt 'Inspec
 ```
 
 `agent installed` checks whether Claude Code and Codex are executable on `PATH`. `agent launch` starts a new terminal and returns its ID. Use `--model <model>` to select a model. Choose at most one of `--prompt <text>` and `--prompt-file <path>`. For Codex, log in first with file-based credential storage so Krill can use the login in its private Codex home.
+
+Krill reads `[agents.claude]` and `[agents.codex]` from `$KRILL_HOME/config.toml` (default `~/.krill/config.toml`). By default, it passes `--dangerously-skip-permissions` to Claude and `--dangerously-bypass-approvals-and-sandbox` to Codex. Set `args = []` for the agent to keep its normal permission controls. For one launch, use `--no-agent-args` or repeat `--agent-arg=<value>` to replace the configured list. The same options apply to `worktree create --agent`.

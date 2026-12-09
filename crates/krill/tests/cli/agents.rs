@@ -369,9 +369,102 @@ fn agent_launch_passes_model_and_prompt_file_after_setup_flags() {
     );
     assert!(contents.contains("--settings\n"), "{contents}");
     assert!(
-        contents.ends_with("--model\ntest-model\n--\n--literal prompt\n"),
+        contents.ends_with(
+            "--dangerously-skip-permissions\n--model\ntest-model\n--\n--literal prompt\n"
+        ),
         "{contents}"
     );
+}
+
+#[test]
+fn codex_launch_places_default_args_between_setup_and_model() {
+    let f = Fixture::new();
+    let _source = write_login(&f, ".codex");
+    let args = captured_launch(
+        &f,
+        "codex",
+        &["--model", "test-model", "--prompt", "two words"],
+    );
+    assert_eq!(args[1], f.home.join("agents/codex-home").to_str().unwrap());
+    assert_eq!(
+        args[2..],
+        [
+            "-c",
+            "cli_auth_credentials_store=\"file\"",
+            "--dangerously-bypass-approvals-and-sandbox",
+            "--model",
+            "test-model",
+            "--",
+            "two words"
+        ]
+    );
+}
+
+fn captured_launch(f: &Fixture, agent: &str, flags: &[&str]) -> Vec<String> {
+    let result = f.home.join("result");
+    if result.exists() {
+        fs::remove_file(&result).unwrap();
+    }
+    let _id = text(
+        fake_agent(f, agent)
+            .args(["agent", "launch", "--agent", agent])
+            .args(flags)
+            .output()
+            .unwrap(),
+    );
+    until(|| result.is_file());
+    fs::read_to_string(result)
+        .unwrap()
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
+#[test]
+fn agent_launch_resolves_config_and_explicit_argument_overrides() {
+    let f = Fixture::new();
+    let config = f.home.join("config.toml");
+    fs::write(&config, "[agents.codex]\nargs = []\n").unwrap();
+    let args = captured_launch(&f, "claude", &[]);
+    assert_eq!(args[4..], ["--dangerously-skip-permissions"]);
+
+    fs::write(&config, "[agents.claude]\nargs = [\"--configured\"]\n").unwrap();
+    let args = captured_launch(&f, "claude", &[]);
+    assert_eq!(args[4..], ["--configured"]);
+    let args = captured_launch(
+        &f,
+        "claude",
+        &["--agent-arg", "--replacement", "--agent-arg=two words"],
+    );
+    assert_eq!(args[4..], ["--replacement", "two words"]);
+    let args = captured_launch(&f, "claude", &["--no-agent-args"]);
+    assert!(args[4..].is_empty());
+
+    fs::write(config, "[agents.claude]\nargs = []\n").unwrap();
+    let args = captured_launch(&f, "claude", &[]);
+    assert!(args[4..].is_empty());
+}
+
+#[test]
+fn agent_launch_rejects_invalid_config_in_korean() {
+    let f = Fixture::new();
+    for (contents, reason) in [
+        ("[agents.claude]\nargz = []", "argz"),
+        ("[agents.other]\nargs = []", "other"),
+        ("agent = {}", "agent"),
+        ("[agents.claude]\nargs = 'string'", "args"),
+    ] {
+        fs::write(f.home.join("config.toml"), contents).unwrap();
+        let output = cli(&f)
+            .args(["agent", "launch", "--agent", "claude", "--no-agent-args"])
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1), "{contents}");
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        assert!(stderr.contains("Krill 설정 파일"), "{stderr}");
+        assert!(stderr.contains(reason), "{stderr}");
+    }
+    assert!(!f.paths.core_sock.exists());
 }
 
 #[test]
@@ -389,6 +482,14 @@ fn agent_launch_rejects_missing_agent_and_conflicting_prompt_args() {
             "one",
             "--prompt-file",
             "two",
+        ],
+        &[
+            "agent",
+            "launch",
+            "--agent",
+            "claude",
+            "--agent-arg=--extra",
+            "--no-agent-args",
         ],
     ] {
         let output = cli(&f).args(args).output().unwrap();

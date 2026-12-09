@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use super::{Error, RPC_TIMEOUT, options, run, worktree};
 use crate::{
-    agents::{Agent, trust},
+    agents::{Agent, config, trust},
     output, platform,
 };
 
@@ -43,6 +43,44 @@ pub(super) struct AgentOptions {
     prompt_file: Option<PathBuf>,
     #[arg(long, requires = "agent")]
     model: Option<String>,
+    #[command(flatten)]
+    arguments: AgentArgs,
+}
+
+#[derive(Args)]
+pub(super) struct AgentArgs {
+    #[arg(
+        long,
+        requires = "agent",
+        allow_hyphen_values = true,
+        conflicts_with = "no_agent_args",
+        value_name = "ARG",
+        help = "설정 파일의 에이전트 인자를 대체합니다. 여러 번 지정할 수 있습니다."
+    )]
+    agent_arg: Vec<String>,
+    #[arg(
+        long,
+        requires = "agent",
+        help = "추가 에이전트 인자를 전달하지 않습니다."
+    )]
+    no_agent_args: bool,
+}
+
+impl AgentArgs {
+    pub(super) fn resolve(
+        self,
+        options: &ConnectOptions,
+        agent: Agent,
+    ) -> Result<Vec<String>, Error> {
+        let configured = config::args(&options.paths, agent)?;
+        if self.no_agent_args {
+            Ok(Vec::new())
+        } else if self.agent_arg.is_empty() {
+            Ok(configured)
+        } else {
+            Ok(self.agent_arg)
+        }
+    }
 }
 
 pub(super) fn execute(action: Action, json: bool) -> Result<(), Error> {
@@ -53,12 +91,19 @@ pub(super) fn execute(action: Action, json: bool) -> Result<(), Error> {
 }
 
 impl AgentOptions {
-    pub(super) fn argv(self) -> Result<Vec<String>, Error> {
+    pub(super) fn argv(
+        self,
+        options: &ConnectOptions,
+        agent: Option<Agent>,
+    ) -> Result<Vec<String>, Error> {
+        let Some(agent) = agent else {
+            return Ok(Vec::new());
+        };
+        let mut argv = self.arguments.resolve(options, agent)?;
         let prompt = match self.prompt_file {
             Some(path) => Some(fs::read_to_string(path)?),
             None => self.prompt,
         };
-        let mut argv = Vec::new();
         if let Some(model) = self.model {
             argv.extend(["--model".into(), model]);
         }
@@ -70,8 +115,8 @@ impl AgentOptions {
 }
 
 fn launch(settings: Launch, json: bool) -> Result<(), Error> {
-    let argv = settings.options.argv()?;
     let options = options()?;
+    let argv = settings.options.argv(&options, Some(settings.agent))?;
     let set_trust = settings.worktree.is_some();
     let cwd = match settings.worktree {
         Some(selector) => Some(worktree::lookup(&Client::connect(&options)?, &selector)?.path),

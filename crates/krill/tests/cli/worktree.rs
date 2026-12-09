@@ -265,6 +265,7 @@ fn worktree_agent_launch_sets_trust_cwd_and_environment() {
             "claude-job",
             "--agent",
             "claude",
+            "--agent-arg=--worktree-extra",
             "--prompt",
             "hello Claude",
             "--model",
@@ -273,6 +274,9 @@ fn worktree_agent_launch_sets_trust_cwd_and_environment() {
     );
     let worktree: Worktree = project.call(&["worktree", "show", "claude-job"]);
     check_agent(&project, &worktree, AgentKind::Claude, "hello Claude");
+    let argv = fs::read_to_string(home.join("claude-result")).unwrap();
+    assert!(argv.contains("--worktree-extra\n--model\n"));
+    assert!(!argv.contains("--dangerously-skip-permissions\n"));
     assert_eq!(
         claude.get("agent_terminal").and_then(Value::as_u64),
         Some(u64::from(project.fixture.term().id))
