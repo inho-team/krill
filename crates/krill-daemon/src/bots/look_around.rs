@@ -546,8 +546,12 @@ fn home_state(server: &Server, terminal: i64) -> HomeState {
     }
 }
 
-fn read_material(server: &Server, claim: &Claim, now: i64) -> Result<Material, StoreError> {
-    let timezone = server.jobs.config().timezone;
+fn read_material(
+    server: &Server,
+    claim: &Claim,
+    now: i64,
+    timezone: &TimeZone,
+) -> Result<Material, StoreError> {
     server.store.with(|store| {
         store.tx(|tx| {
             let since =
@@ -556,7 +560,7 @@ fn read_material(server: &Server, claim: &Claim, now: i64) -> Result<Material, S
                 secretary: &claim.job.bot,
                 since,
                 now,
-                timezone: &timezone,
+                timezone,
             };
             gather(tx, &scope)
         })
@@ -565,8 +569,9 @@ fn read_material(server: &Server, claim: &Claim, now: i64) -> Result<Material, S
 
 /// Gets a run of the secretary's job ready to launch, or decides to skip it.
 ///
-/// On success `look-around.md` is written and, for a look-around, the digest to save with
-/// [`save_digest`] once the session has started is returned.
+/// A run started by hand with `krill job run` is never skipped. On success `look-around.md` is
+/// written and, for a look-around, the digest to save with [`save_digest`] once the session has
+/// started is returned.
 ///
 /// # Errors
 ///
@@ -579,12 +584,12 @@ pub(crate) fn prepare(
     kind: LookKind,
 ) -> Result<Option<[u8; 32]>, Outcome> {
     let now = wall_ms();
-    let mut material = read_material(server, claim, now).map_err(|error| {
+    let config = server.jobs.config();
+    let mut material = read_material(server, claim, now, &config.timezone).map_err(|error| {
         Outcome::failed(format!("cannot read the look-around material: {error}"))
     })?;
     material.set_home_states(|terminal| home_state(server, terminal));
     let digest = digest(&material);
-    let config = server.jobs.config();
     let check = Check {
         digest,
         last_digest: read_digest(&bot.home),
@@ -592,7 +597,9 @@ pub(crate) fn prepare(
         new_results: !material.job_results.is_empty(),
         now,
     };
-    if let Some(reason) = should_skip(kind, &check, config.quiet_hours, &config.timezone) {
+    if !claim.manual
+        && let Some(reason) = should_skip(kind, &check, config.quiet_hours, &config.timezone)
+    {
         return Err(Outcome::skipped(reason));
     }
     write_material(&bot.home, &render(&material))

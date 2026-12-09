@@ -195,7 +195,12 @@ pub struct Claim {
     pub run_id: i64,
     /// Earlier occurrences folded into this run.
     pub missed: u32,
+    /// Whether someone started this run by hand with [`start_now`] rather than the schedule.
+    pub manual: bool,
 }
+
+/// Matches jobs whose bot is not archived; an archived bot's jobs are never claimed.
+const LIVE_BOT: &str = "bot IN (SELECT name FROM bots WHERE archived_at IS NULL)";
 
 /// What [`finish_run`] did to the job.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -569,6 +574,7 @@ fn start_claimed(
         job,
         run_id,
         missed,
+        manual: false,
     }))
 }
 
@@ -577,14 +583,15 @@ fn start_claimed(
 /// For each due job this first stores the next occurrence (`NULL` for a one-shot job) and only
 /// then records the run, so calling it again at the same `now` claims nothing. Occurrences folded
 /// into a run, or passed over without `catch_up`, are recorded as one `missed` row whose summary
-/// holds the count. A job whose previous run is still going gets a `skipped` row instead.
+/// holds the count. A job whose previous run is still going gets a `skipped` row instead. Jobs of
+/// archived bots are left alone.
 ///
 /// # Errors
 ///
 /// Returns a database error if reading or updating jobs fails.
 pub fn claim_due(tx: &Transaction<'_>, now: i64, tz: &TimeZone) -> Result<Vec<Claim>, StoreError> {
     let mut query = tx.prepare(&format!(
-        "SELECT {COLUMNS} FROM jobs WHERE enabled = 1 AND next_run_at <= ?1
+        "SELECT {COLUMNS} FROM jobs WHERE enabled = 1 AND next_run_at <= ?1 AND {LIVE_BOT}
          ORDER BY next_run_at, id"
     ))?;
     let jobs: Vec<Job> = query.query_map([now], read)?.collect::<Result<_, _>>()?;
@@ -751,7 +758,9 @@ pub fn ended_since(tx: &Transaction<'_>, since: i64) -> Result<Vec<JobRunSummary
 
 /// Returns when the latest run of a job before `before_run` that started a session began.
 ///
-/// Only runs that ended `ok` or `failed` count; skipped and missed runs never started one.
+/// Only runs that ended `ok` or `failed` with a recorded terminal count. Skipped and missed runs
+/// never started a session, and neither did a failure before launch, such as a missing shell
+/// environment, which has no terminal.
 ///
 /// # Errors
 ///
@@ -763,7 +772,8 @@ pub fn last_session_start(
 ) -> Result<Option<i64>, StoreError> {
     Ok(tx.query_row(
         "SELECT MAX(started_at) FROM job_runs
-         WHERE job_id = ?1 AND id < ?2 AND status IN ('ok', 'failed')",
+         WHERE job_id = ?1 AND id < ?2 AND status IN ('ok', 'failed')
+           AND terminal IS NOT NULL",
         (job_id, before_run),
         |row| row.get(0),
     )?)
@@ -794,6 +804,7 @@ pub fn start_now(tx: &Transaction<'_>, job_id: i64, now: i64) -> Result<Claim, S
         job,
         run_id,
         missed: 0,
+        manual: true,
     })
 }
 
@@ -817,14 +828,17 @@ pub fn set_run_terminal(
     Ok(())
 }
 
-/// Returns the earliest next occurrence among enabled jobs.
+/// Returns the earliest next occurrence among enabled jobs of bots that are not archived.
+///
+/// Archived bots' jobs are left out as in [`claim_due`]; otherwise an overdue one that is never
+/// claimed would keep the clock firing.
 ///
 /// # Errors
 ///
 /// Returns a database error if the query fails.
 pub fn next_due_at(tx: &Transaction<'_>) -> Result<Option<i64>, StoreError> {
     Ok(tx.query_row(
-        "SELECT MIN(next_run_at) FROM jobs WHERE enabled = 1",
+        &format!("SELECT MIN(next_run_at) FROM jobs WHERE enabled = 1 AND {LIVE_BOT}"),
         [],
         |row| row.get(0),
     )?)
@@ -1267,19 +1281,44 @@ mod tests {
             let tz = utc();
             let job = create(tx, &new_job("web", "a", "every 60m"), T0, &tz)?;
             let first = claim_due(tx, T0 + HOUR, &tz)?[0].run_id;
+            set_run_terminal(tx, first, 7)?;
             let _ok = finish_run(tx, first, RunStatus::Ok, Some("fine"), T0 + HOUR + MIN)?;
             let skipped = claim_due(tx, T0 + 2 * HOUR, &tz)?[0].run_id;
             let _skip = finish_run(tx, skipped, RunStatus::Skipped, None, T0 + 2 * HOUR)?;
-            let current = claim_due(tx, T0 + 3 * HOUR, &tz)?[0].run_id;
+            // A failure before launch, such as a missing shell environment, has no terminal.
+            let unlaunched = claim_due(tx, T0 + 3 * HOUR, &tz)?[0].run_id;
+            let end = T0 + 3 * HOUR + MIN;
+            let _fail = finish_run(tx, unlaunched, RunStatus::Failed, Some("no env"), end)?;
+            let current = claim_due(tx, T0 + 4 * HOUR, &tz)?[0].run_id;
             assert_eq!(last_session_start(tx, job.id, current)?, Some(T0 + HOUR));
             assert_eq!(last_session_start(tx, job.id, first)?, None);
             let ended = ended_since(tx, T0 + HOUR)?;
-            assert_eq!(ended.len(), 1);
-            assert_eq!(ended[0].run.id, first);
+            let ids: Vec<i64> = ended.iter().map(|ended| ended.run.id).collect();
+            assert_eq!(ids, [first, unlaunched]);
             assert_eq!(ended[0].bot, "web");
             assert_eq!(ended[0].name, "a");
             assert_eq!(ended[0].run.summary.as_deref(), Some("fine"));
-            assert!(ended_since(tx, T0 + 2 * HOUR)?.is_empty());
+            assert_eq!(ended_since(tx, T0 + 2 * HOUR)?.len(), 1);
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn archived_bot_jobs_are_not_claimed() -> Result<(), StoreError> {
+        let (_dir, mut store) = setup();
+        store.write(|tx| {
+            let tz = utc();
+            drop(create(tx, &new_job("web", "a", "every 60m"), T0, &tz)?);
+            let ops = create(tx, &new_job("ops", "b", "every 2h"), T0, &tz)?;
+            registry::archive(tx, "web", T0)?;
+            assert_eq!(next_due_at(tx)?, Some(T0 + 2 * HOUR));
+            assert!(claim_due(tx, T0 + HOUR, &tz)?.is_empty());
+            let claims = claim_due(tx, T0 + 2 * HOUR, &tz)?;
+            assert_eq!(claims.len(), 1);
+            assert_eq!(claims[0].job.id, ops.id);
+            assert!(!claims[0].manual);
+            let _ok = finish_run(tx, claims[0].run_id, RunStatus::Ok, None, T0 + 2 * HOUR)?;
+            assert!(start_now(tx, ops.id, T0 + 2 * HOUR)?.manual);
             Ok(())
         })
     }

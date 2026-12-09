@@ -656,3 +656,86 @@ fn secretary_look_around_writes_material_then_skips_unchanged() {
     assert_eq!(fixture.launches(), 1);
     assert!(inbox_items(&mut fixture.client, true).is_empty());
 }
+
+/// Starts a daemon without quiet hours, so tests do not depend on the hour they run at.
+fn start_without_quiet_hours() -> Launcher {
+    let fixture = Launcher::start();
+    write_config(
+        &fixture.daemon.home,
+        "[user]\nquiet_hours = \"00:00-00:00\"\n",
+    );
+    fixture
+}
+
+/// Runs a job on schedule to `ok` in the given agent terminal.
+fn run_to_ok(fixture: &mut Launcher, job: i64, terminal: u64, runs_before: usize) {
+    make_due(fixture, job, unix_ms() - 1000);
+    wait_for(|| runs(fixture, job).first().and_then(|run| run.1) == Some(terminal));
+    report(fixture, terminal, "state=done");
+    wait_for(|| statuses(fixture, job).len() == runs_before + 1);
+    wait_for(|| statuses(fixture, job).first().map(String::as_str) == Some("ok"));
+}
+
+#[test]
+fn secretary_manual_look_around_runs_when_unchanged() {
+    let mut fixture = start_without_quiet_hours();
+    fixture.create("sec", "secretary");
+    let look = bot_jobs(&mut fixture, "sec")[0].1;
+    let (first, _input, _ready) = fixture.silent_agent("first");
+    run_to_ok(&mut fixture, look, first, 0);
+    make_due(&mut fixture, look, unix_ms() - 1000);
+    wait_for(|| statuses(&mut fixture, look).len() == 2);
+    assert_eq!(statuses(&mut fixture, look), ["skipped", "ok"]);
+    // Nothing changed, but a run started by hand always starts its session.
+    let (second, _input, _ready) = fixture.silent_agent("second");
+    let _started = job_call(
+        &mut fixture.client,
+        0,
+        ("job_run", "manual"),
+        json!({"id": look}),
+    )
+    .unwrap();
+    wait_for(|| runs(&mut fixture, look).first().and_then(|run| run.1) == Some(second));
+    assert_eq!(fixture.launches(), 2);
+}
+
+#[test]
+fn secretary_failed_launch_saves_no_digest() {
+    let mut fixture = start_without_quiet_hours();
+    // Without a captured shell environment every launch fails.
+    let _created = fixture.client.call(
+        "bots.bot_create",
+        json!({"key": user_key("c"), "name": "sec", "display_name": null, "role": "secretary",
+            "agent": "claude", "model": null, "soul": null, "env": null}),
+    );
+    let look = bot_jobs(&mut fixture, "sec")[0].1;
+    make_due(&mut fixture, look, unix_ms() - 1000);
+    wait_for(|| statuses(&mut fixture, look) == ["failed"]);
+    let home = fixture.daemon.home.join("bots").join("sec");
+    assert!(home.join("look-around.md").exists());
+    assert!(!home.join(".look-around.digest").exists());
+    // With no saved digest the next run is tried again rather than skipped.
+    make_due(&mut fixture, look, unix_ms() - 1000);
+    wait_for(|| statuses(&mut fixture, look).len() == 2);
+    assert_eq!(statuses(&mut fixture, look), ["failed", "failed"]);
+    assert_eq!(fixture.launches(), 0);
+}
+
+#[test]
+fn secretary_briefing_writes_material_and_never_skips() {
+    let mut fixture = start_without_quiet_hours();
+    fixture.create("sec", "secretary");
+    let brief = bot_jobs(&mut fixture, "sec")[1].1;
+    let home = fixture.daemon.home.join("bots").join("sec");
+    let (first, _input, _ready) = fixture.silent_agent("first");
+    run_to_ok(&mut fixture, brief, first, 0);
+    let material = fs::read_to_string(home.join("look-around.md")).unwrap();
+    assert!(material.contains("## Agenda"), "{material}");
+    assert!(!home.join(".look-around.digest").exists());
+    let (second, _input, _ready) = fixture.silent_agent("second");
+    run_to_ok(&mut fixture, brief, second, 1);
+    assert_eq!(statuses(&mut fixture, brief), ["ok", "ok"]);
+    assert_eq!(fixture.launches(), 2);
+    let args = fs::read_to_string(&fixture.log).unwrap();
+    assert!(args.contains("--label job:sec:briefing"), "{args}");
+}
