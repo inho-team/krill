@@ -579,3 +579,80 @@ fn run_now_launches_paused_job() {
     .unwrap_err();
     assert_eq!(error.message, "job_running");
 }
+
+/// Returns `(name, id)` for each job of a bot, in id order.
+fn bot_jobs(fixture: &mut Launcher, bot: &str) -> Vec<(String, i64)> {
+    let listed = fixture.client.call("bots.job_list", json!({"bot": bot}));
+    listed
+        .get("jobs")
+        .and_then(Value::as_array)
+        .unwrap()
+        .iter()
+        .map(|job| {
+            (
+                job.get("name").and_then(Value::as_str).unwrap().to_owned(),
+                job.get("id").and_then(Value::as_i64).unwrap(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn creating_secretary_adds_two_jobs() {
+    let mut fixture = Launcher::start();
+    fixture.create("sec", "secretary");
+    fixture.create("alpha", "member");
+    assert!(bot_jobs(&mut fixture, "alpha").is_empty());
+    let jobs = bot_jobs(&mut fixture, "sec");
+    let names: Vec<&str> = jobs.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names, ["look-around", "briefing"]);
+    let look = fixture.client.call(
+        "bots.job_show",
+        json!({"key": user_key("l"), "id": jobs[0].1}),
+    );
+    assert_eq!(look["job"]["schedule_text"], "every 60m");
+    assert_eq!(look["job"]["notify"], "on_failure");
+    assert_eq!(look["job"]["created_by"], "me");
+    assert!(look["job"]["next_run_at"].is_number());
+    let brief = fixture.client.call(
+        "bots.job_show",
+        json!({"key": user_key("b"), "id": jobs[1].1}),
+    );
+    assert_eq!(brief["job"]["schedule_text"], "30 8 * * *");
+    assert_eq!(brief["job"]["notify"], "never");
+}
+
+#[test]
+fn secretary_look_around_writes_material_then_skips_unchanged() {
+    let mut fixture = Launcher::start();
+    // No quiet time, so the test does not depend on the hour it runs at.
+    write_config(
+        &fixture.daemon.home,
+        "[user]\nquiet_hours = \"00:00-00:00\"\n",
+    );
+    fixture.create("sec", "secretary");
+    let (terminal, _input, _ready) = fixture.silent_agent("look");
+    let look = bot_jobs(&mut fixture, "sec")[0].1;
+    make_due(&mut fixture, look, unix_ms() - 1000);
+    wait_for(|| runs(&mut fixture, look).first().and_then(|run| run.1) == Some(terminal));
+    let home = fixture.daemon.home.join("bots").join("sec");
+    let material = fs::read_to_string(home.join("look-around.md")).unwrap();
+    assert!(material.contains("## Unassigned tickets"), "{material}");
+    assert!(material.contains("## Changed tickets"), "{material}");
+    assert!(home.join(".look-around.digest").exists());
+    let args = fs::read_to_string(&fixture.log).unwrap();
+    assert!(args.contains("--label job:sec:look-around"), "{args}");
+    report(&mut fixture, terminal, "state=done");
+    wait_for(|| statuses(&mut fixture, look) == ["ok"]);
+
+    make_due(&mut fixture, look, unix_ms() - 1000);
+    wait_for(|| statuses(&mut fixture, look).len() == 2);
+    let listed = runs(&mut fixture, look);
+    assert_eq!(listed[0].0, "skipped", "{listed:?}");
+    assert_eq!(
+        listed[0].2.as_deref(),
+        Some("nothing changed since the last look-around")
+    );
+    assert_eq!(fixture.launches(), 1);
+    assert!(inbox_items(&mut fixture.client, true).is_empty());
+}

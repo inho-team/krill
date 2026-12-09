@@ -16,7 +16,7 @@ use crate::runtime::{DomainEvent, TermId, diagnostic};
 use crate::server::Server;
 
 /// The reply a job gives when it has nothing worth reporting.
-const SILENT: &str = "[SILENT]";
+pub(crate) const SILENT: &str = "[SILENT]";
 /// How much of the end of a transcript is read to find the final reply.
 const TRANSCRIPT_WINDOW: u64 = 256 * 1024;
 const READ_BATCH: usize = 256;

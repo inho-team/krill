@@ -712,6 +712,63 @@ pub fn runs(tx: &Transaction<'_>, job_id: i64, limit: u32) -> Result<Vec<JobRun>
         .collect::<Result<_, _>>()?)
 }
 
+/// A finished run together with the job it belongs to.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct JobRunSummary {
+    /// The bot that owns the job.
+    pub bot: String,
+    /// The job's name.
+    pub name: String,
+    /// The run itself.
+    pub run: JobRun,
+}
+
+/// Lists runs that ended `ok` or `failed` at or after `since`, in the order they ended.
+///
+/// Skipped and missed runs never started a session, so they are left out.
+///
+/// # Errors
+///
+/// Returns a database error if the query fails.
+pub fn ended_since(tx: &Transaction<'_>, since: i64) -> Result<Vec<JobRunSummary>, StoreError> {
+    let mut query = tx.prepare(
+        "SELECT r.id, r.job_id, r.started_at, r.ended_at, r.status, r.terminal, r.summary,
+                j.bot, j.name
+         FROM job_runs r JOIN jobs j ON j.id = r.job_id
+         WHERE r.ended_at >= ?1 AND r.status IN ('ok', 'failed')
+         ORDER BY r.ended_at, r.id",
+    )?;
+    Ok(query
+        .query_map([since], |row| {
+            Ok(JobRunSummary {
+                run: read_run(row)?,
+                bot: row.get(7)?,
+                name: row.get(8)?,
+            })
+        })?
+        .collect::<Result<_, _>>()?)
+}
+
+/// Returns when the latest run of a job before `before_run` that started a session began.
+///
+/// Only runs that ended `ok` or `failed` count; skipped and missed runs never started one.
+///
+/// # Errors
+///
+/// Returns a database error if the query fails.
+pub fn last_session_start(
+    tx: &Transaction<'_>,
+    job_id: i64,
+    before_run: i64,
+) -> Result<Option<i64>, StoreError> {
+    Ok(tx.query_row(
+        "SELECT MAX(started_at) FROM job_runs
+         WHERE job_id = ?1 AND id < ?2 AND status IN ('ok', 'failed')",
+        (job_id, before_run),
+        |row| row.get(0),
+    )?)
+}
+
 /// Starts a run of a job right away, outside its schedule.
 ///
 /// The schedule and the `enabled` flag are left alone, so a paused job can still be run by
@@ -1199,6 +1256,30 @@ mod tests {
                 finish_run(tx, run, RunStatus::Running, None, T0),
                 errors::INVALID_PARAMS,
             );
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn ended_runs_and_last_session_start() -> Result<(), StoreError> {
+        let (_dir, mut store) = setup();
+        store.write(|tx| {
+            let tz = utc();
+            let job = create(tx, &new_job("web", "a", "every 60m"), T0, &tz)?;
+            let first = claim_due(tx, T0 + HOUR, &tz)?[0].run_id;
+            let _ok = finish_run(tx, first, RunStatus::Ok, Some("fine"), T0 + HOUR + MIN)?;
+            let skipped = claim_due(tx, T0 + 2 * HOUR, &tz)?[0].run_id;
+            let _skip = finish_run(tx, skipped, RunStatus::Skipped, None, T0 + 2 * HOUR)?;
+            let current = claim_due(tx, T0 + 3 * HOUR, &tz)?[0].run_id;
+            assert_eq!(last_session_start(tx, job.id, current)?, Some(T0 + HOUR));
+            assert_eq!(last_session_start(tx, job.id, first)?, None);
+            let ended = ended_since(tx, T0 + HOUR)?;
+            assert_eq!(ended.len(), 1);
+            assert_eq!(ended[0].run.id, first);
+            assert_eq!(ended[0].bot, "web");
+            assert_eq!(ended[0].name, "a");
+            assert_eq!(ended[0].run.summary.as_deref(), Some("fine"));
+            assert!(ended_since(tx, T0 + 2 * HOUR)?.is_empty());
             Ok(())
         })
     }

@@ -24,11 +24,12 @@ use krill_core::store::{StoreError, Transaction};
 use super::home;
 use super::home_chat::session_env;
 use super::launcher::{self, LaunchError, LaunchSpec};
+use super::look_around::{self, LookKind};
 use crate::platform::TERMINATE_SIGNAL;
 use crate::runtime::{DomainEvent, TermId, TermState, diagnostic};
 use crate::server::Server;
 
-pub(crate) use finish::Outcome;
+pub(crate) use finish::{Outcome, SILENT};
 
 /// Text put before every job prompt.
 pub(crate) const JOB_PREAMBLE: &str = "This is a scheduled krill job. When you finish, write a one-paragraph summary as your final message and stop. If there is nothing worth reporting, reply with exactly [SILENT].\n\n";
@@ -380,11 +381,21 @@ fn start_session(server: &Server, claim: &Claim) -> Result<i64, Outcome> {
     home::ensure_home(&bot)
         .and_then(|()| home::write_instructions(&bot))
         .map_err(|error| Outcome::failed(format!("bot home files: {error}")))?;
+    // The secretary's own jobs read material the daemon writes first, and may be skipped.
+    let digest = match LookKind::of(&bot, &claim.job) {
+        Some(kind) => look_around::prepare(server, &bot, claim, kind)?,
+        None => None,
+    };
     let env = bot.env.as_deref().unwrap_or_default();
-    launcher::launch(&spec(&bot, claim), env).map_err(|error| match error {
+    let terminal = launcher::launch(&spec(&bot, claim), env).map_err(|error| match error {
         LaunchError::EnvMissing => Outcome::env_missing(),
         error => Outcome::failed(error.to_string()),
-    })
+    })?;
+    // Saved only once a session exists, so a failed launch never makes the next one skip.
+    if let Some(digest) = digest {
+        look_around::save_digest(&bot.home, &digest);
+    }
+    Ok(terminal)
 }
 
 /// Body of a launch thread.

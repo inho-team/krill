@@ -9,6 +9,7 @@ mod tickets;
 
 use krill_core::bots::hop;
 use krill_core::bots::inbox::{self as core_inbox, InboxKind, NewInbox};
+use krill_core::bots::jobs as core_jobs;
 use krill_core::bots::registry::{self, Bot, BotPatch, BotRole, NewBot};
 use krill_core::orch::messages::{self, Address, NewMessage};
 use krill_core::store::StoreError;
@@ -20,7 +21,7 @@ use serde_json::Value;
 use super::orch::{Receipt, now, read, reject, store_error};
 use super::{Server, params, rpc_error};
 use crate::bots::convert::{core_agent, core_role, wire_bot};
-use crate::bots::{home, home_chat};
+use crate::bots::{home, home_chat, look_around};
 use crate::runtime::{DomainEvent, TermId, diagnostic};
 
 pub(super) fn call(server: &Server, method: &str, args: Value) -> Result<Value, RpcError> {
@@ -55,6 +56,7 @@ fn result(bot: Bot, next: &str) -> Result<Value, StoreError> {
 
 fn create(server: &Server, request: &wire::BotCreate) -> Result<Value, RpcError> {
     let root = home::bots_root().map_err(|error| store_error(io_error(&error)))?;
+    let timezone = server.jobs.config().timezone;
     let outcome =
         Receipt::for_user(wire::BOT_CREATE, &request.key, request)?.mutate(server, |tx| {
             let role = request.role.map_or(BotRole::Member, core_role);
@@ -78,17 +80,17 @@ fn create(server: &Server, request: &wire::BotCreate) -> Result<Value, RpcError>
             // file step is idempotent, so a retry with the same request converges.
             write_home(&bot, request.soul.as_deref())?;
             if role == BotRole::Secretary {
-                on_secretary_created(&bot);
+                for job in look_around::default_jobs(&bot.name) {
+                    let _job = core_jobs::create(tx, &job, now(), &timezone)?;
+                }
             }
             result(bot, "Open its Home Chat with krill bot open.")
         });
+    if outcome.is_ok() && request.role.map(core_role) == Some(BotRole::Secretary) {
+        server.clock.rearm();
+    }
     published(server, request.name.as_str(), outcome)
 }
-
-/// Seam for the secretary's default scheduled jobs.
-///
-/// Task 12 adds the look-around and briefing jobs here; until then nothing is created.
-fn on_secretary_created(_bot: &Bot) {}
 
 fn write_home(bot: &Bot, soul: Option<&str>) -> Result<(), StoreError> {
     home::ensure_home(bot).map_err(|error| io_error(&error))?;

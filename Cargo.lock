@@ -693,6 +693,7 @@ version = "0.2.0"
 dependencies = [
  "base64",
  "if-addrs",
+ "jiff",
  "krill-client",
  "krill-core",
  "krill-protocol",
@@ -700,6 +701,7 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
+ "sha2",
  "signal-hook",
  "toml",
  "tungstenite",
