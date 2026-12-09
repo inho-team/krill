@@ -148,11 +148,9 @@ class _TerminalScreenState extends State<TerminalScreen> {
     isScrollControlled: true,
     useSafeArea: true,
     builder: (sheet) => ComposeSheet(
-      onSubmit: (text) {
-        _controls.paste(text);
-        _controls.key(TerminalKey.enter);
-        Navigator.pop(sheet);
-      },
+      onPaste: _controls.paste,
+      onEnter: () => _controls.key(TerminalKey.enter),
+      onSubmitted: () => Navigator.pop(sheet),
     ),
   );
 

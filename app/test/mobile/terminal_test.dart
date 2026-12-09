@@ -63,10 +63,8 @@ void main() {
     await tester.pumpWidget(
       _app(
         ComposeSheet(
-          onSubmit: (text) {
-            sent.add('paste:$text');
-            sent.add('enter');
-          },
+          onPaste: (text) => sent.add('paste:$text'),
+          onEnter: () => sent.add('enter'),
         ),
       ),
     );

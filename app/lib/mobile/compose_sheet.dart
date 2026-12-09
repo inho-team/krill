@@ -5,9 +5,16 @@ import '../theme/tokens.dart';
 import 'first_connection.dart';
 
 class ComposeSheet extends StatefulWidget {
-  const ComposeSheet({super.key, required this.onSubmit});
+  const ComposeSheet({
+    super.key,
+    required this.onPaste,
+    required this.onEnter,
+    this.onSubmitted,
+  });
 
-  final ValueChanged<String> onSubmit;
+  final ValueChanged<String> onPaste;
+  final VoidCallback onEnter;
+  final VoidCallback? onSubmitted;
 
   @override
   State<ComposeSheet> createState() => _ComposeSheetState();
@@ -15,6 +22,12 @@ class ComposeSheet extends StatefulWidget {
 
 class _ComposeSheetState extends State<ComposeSheet> {
   final _text = TextEditingController();
+
+  void _send(String text) {
+    widget.onPaste(text);
+    widget.onEnter();
+    widget.onSubmitted?.call();
+  }
 
   @override
   void dispose() {
@@ -52,9 +65,7 @@ class _ComposeSheetState extends State<ComposeSheet> {
               valueListenable: _text,
               builder: (_, value, _) => FilledButton(
                 style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
-                onPressed: value.text.isEmpty
-                    ? null
-                    : () => widget.onSubmit(value.text),
+                onPressed: value.text.isEmpty ? null : () => _send(value.text),
                 child: Text(copy.m3_compose_send),
               ),
             ),
