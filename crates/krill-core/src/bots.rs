@@ -11,7 +11,9 @@ use crate::store::StoreError;
 
 pub mod agenda;
 pub mod inbox;
+pub mod jobs;
 pub mod registry;
+pub mod schedule;
 pub mod tickets;
 
 /// The reserved party name that stands for the human user.
