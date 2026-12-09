@@ -4,7 +4,11 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-adhoc=0
+# Ad-hoc signing is the default until a Developer ID is set in KRILL_SIGNING_IDENTITY.
+adhoc=1
+if [[ -n "${KRILL_SIGNING_IDENTITY:-}" ]]; then
+  adhoc=0
+fi
 dry_run=0
 for arg in "$@"; do
   case "$arg" in
@@ -39,7 +43,7 @@ for binary in "${binaries[@]}"; do
   build+=(-p "$binary")
 done
 
-identity="${KRILL_SIGNING_IDENTITY:-krill-dev}"
+identity="${KRILL_SIGNING_IDENTITY:-}"
 if [[ "$os" == Darwin && "$adhoc" == 1 ]]; then
   identity=-
 fi
@@ -134,7 +138,7 @@ install_computer_helper() {
 
 if [[ "$os" == Darwin && "$adhoc" == 0 && "$dry_run" == 0 ]]; then
   if ! security find-identity -v -p codesigning | grep -F -- "\"$identity\"" >/dev/null; then
-    printf '코드 서명 인증서 %s이(가) 필요합니다. docs/krill/install.md의 인증서 생성 절차를 따르세요.\n' "$identity" >&2
+    printf '코드 서명 인증서 %s을(를) 키체인에서 찾을 수 없습니다. docs/krill/install.md를 확인하세요.\n' "$identity" >&2
     exit 1
   fi
 fi

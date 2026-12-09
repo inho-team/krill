@@ -199,7 +199,7 @@ fn io_error(error: &io::Error) -> RpcError {
     let next = match error.kind() {
         io::ErrorKind::NotFound => INSTALL_NEXT,
         io::ErrorKind::PermissionDenied => {
-            "데몬과 컴퓨터 사용 앱을 같은 krill-dev 인증서로 서명해 설치하세요."
+            "scripts/install.sh로 데몬과 컴퓨터 사용 앱을 같은 방식으로 서명해 다시 설치하세요."
         }
         _ => "앱의 현재 상태를 확인한 뒤 필요한 요청을 다시 보내세요.",
     };

@@ -2,16 +2,15 @@
 
 저장소 루트에서 실행하세요. macOS와 systemd가 있는 Linux를 지원합니다.
 
-## macOS 서명 인증서 만들기
+## macOS 서명
 
-1. **키체인 접근**을 열고 **키체인 접근 → 인증서 지원 → 인증서 생성**을 선택합니다.
-2. 이름은 **krill-dev**, 신원 유형은 **자체 서명 루트**, 인증서 유형은 **코드 서명**을 선택합니다.
-3. **생성**을 누르고 로그인 키체인에 인증서와 개인 키가 생겼는지 확인합니다.
-4. 터미널에서 `security find-identity -v -p codesigning`을 실행합니다. `krill-dev`가 유효한 서명 신원으로 표시되는지 확인합니다. 필요하면 인증서의 신뢰 설정에서 코드 서명 용도를 신뢰하도록 지정하세요.
+설치 스크립트는 기본으로 CLI, 데몬, 컴퓨터 사용 앱을 인증서 없이(ad-hoc) 서명합니다. 식별자는 각각 `dev.krill.krill`, `dev.krill.krill-daemon`, `dev.krill.computer-use`입니다.
 
-업그레이드마다 같은 인증서와 개인 키를 사용하세요. 설치 스크립트는 CLI, 데몬, 컴퓨터 사용 앱을 각각 `dev.krill.krill`, `dev.krill.krill-daemon`, `dev.krill.computer-use` 식별자로 서명합니다. 다른 유효한 코드 서명 인증서를 사용하려면 설치할 때 `KRILL_SIGNING_IDENTITY`에 인증서 이름을 지정하세요.
+Developer ID 같은 코드 서명 인증서가 있으면 `KRILL_SIGNING_IDENTITY`에 인증서 이름을 지정해 설치합니다. 이 변수가 있으면 인증서 모드로 서명하며, 키체인에 인증서가 없으면 설치를 멈춥니다.
 
-[Apple의 자체 서명 인증서 생성 안내](https://support.apple.com/en-mide/guide/keychain-access/kyca8916/mac)
+```sh
+KRILL_SIGNING_IDENTITY="Developer ID Application: <이름> (<팀 ID>)" scripts/install.sh
+```
 
 ## 설치 및 서비스 등록
 
@@ -29,7 +28,7 @@ Linux에서는 `~/.config/systemd/user/krill.service`를 활성화합니다. 로
 
 ## macOS에서 컴퓨터 사용 권한 부여하기
 
-설치 스크립트는 Swift가 있는 macOS에서 `~/.krill/apps/Krill Computer Use.app`도 설치합니다. 인증서로 서명한 앱은 데몬의 코드 서명 식별자와 인증서가 일치하는지 확인하고, 세션 토큰도 검사합니다.
+설치 스크립트는 Swift가 있는 macOS에서 `~/.krill/apps/Krill Computer Use.app`도 설치합니다.
 
 1. **시스템 설정 → 개인정보 보호 및 보안 → 손쉬운 사용**에서 **+**를 누릅니다.
 2. 파일 선택 창에서 **⌘⇧G**를 누르고 `~/.krill/apps`로 이동합니다. **Krill Computer Use.app**을 선택한 뒤 목록에서 허용합니다.
@@ -41,13 +40,25 @@ Linux에서는 `~/.config/systemd/user/krill.service`를 활성화합니다. 로
 krill computer permissions --json
 ```
 
-### 인증서가 없을 때 임시로 설치하기
+### 서명 방식에 따른 연결 확인
 
-`scripts/install.sh --adhoc`을 실행하면 CLI, 데몬, 컴퓨터 사용 앱을 인증서 없이 서명합니다. 이 모드에서는 앱이 연결한 프로세스의 유효 사용자 ID가 자신의 유효 사용자 ID와 일치하는지 확인하고 세션 토큰을 검사합니다. 인증서와 데몬 식별자를 확인하는 인증서 서명 모드보다 연결 상대를 확인하는 범위가 좁으므로, 인증서를 준비하는 동안에만 사용하세요.
+- **ad-hoc(기본):** 앱은 연결한 프로세스의 유효 사용자 ID가 자신과 같은지 확인하고 세션 토큰을 검사합니다. 인증서 모드보다 연결 상대를 확인하는 범위가 좁습니다.
+- **인증서:** 앱은 데몬의 코드 서명 식별자와 인증서가 자신과 일치하는지 확인하고 세션 토큰도 검사합니다.
 
-같은 앱의 소스와 설치 절차가 유지되면 재설치 중 앱의 빌드와 서명을 건너뜁니다. 기존 서명과 macOS 권한을 유지하기 위해서입니다. 앱을 교체했다는 메시지가 나오면 위 절차에 따라 필요한 권한을 다시 부여하세요.
+### ad-hoc 설치에서 권한이 풀릴 때
 
-`krill-dev` 또는 다른 코드 서명 인증서를 준비한 뒤에는 `--adhoc` 옵션을 빼고 설치 스크립트를 다시 실행하세요. 데몬과 앱이 같은 인증서로 서명되고, 앱은 다음 실행부터 데몬 식별자와 인증서를 확인합니다. 전환 직후에는 손쉬운 사용과 화면 기록 권한을 한 번 더 부여하세요.
+ad-hoc 앱의 macOS 권한은 앱의 코드 해시(cdhash)에 묶입니다. 앱 소스가 바뀌어 다시 빌드되면 해시가 달라져, 목록에 남은 예전 항목의 스위치를 켜도 권한이 적용되지 않습니다. 앱의 소스와 설치 절차가 그대로면 재설치 때 빌드와 서명을 건너뛰어 권한을 유지합니다.
+
+앱을 교체했다는 메시지가 나오면 예전 항목을 지운 뒤 다시 추가하세요.
+
+```sh
+tccutil reset Accessibility dev.krill.computer-use
+tccutil reset ScreenCapture dev.krill.computer-use
+```
+
+그다음 위 절차대로 앱을 다시 추가하고 허용합니다. 인증서로 서명하면 권한이 인증서에 묶이므로 재빌드해도 유지됩니다. ad-hoc에서 인증서 모드로 바꾼 직후에는 권한을 한 번 더 부여하세요.
+
+`--adhoc` 옵션은 이전 사용법과의 호환을 위해 남아 있으며, `KRILL_SIGNING_IDENTITY`가 있어도 ad-hoc으로 서명합니다.
 
 ## Codex 실행
 

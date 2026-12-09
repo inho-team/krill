@@ -36,6 +36,7 @@
 | 화면 읽기 | `terminal read`를 호출할 때만 보관된 꼬리를 VT 해석기(`vt100`)로 재생한다. 해석 상태를 상주시키지 않는다. 아래 비목표의 "화면 읽기" 항목을 이 방식으로 대체한다 |
 | 폴더 trust | worktree가 아닌 폴더에서 띄울 때도 그 폴더(정규화 경로)의 Claude·Codex trust를 미리 쓴다 |
 | Codex 훅 신뢰 | krill이 넣는 훅을 krill 전용 Codex 설정에 신뢰 상태로 미리 쓴다(사용자 결정이 아니라 동작에 필요한 수정) |
+| 서명 | 자체 서명 `krill-dev`를 폐기한다. Developer ID는 추후에 받고, 그때까지 `scripts/install.sh`는 기본으로 ad-hoc 서명한다. `KRILL_SIGNING_IDENTITY`가 있으면 그 인증서로 서명한다. 위 표의 "서명" 행과 아래 제약의 `krill-dev` 항목을 대체한다 |
 
 ## 감사에서 확인한 사실
 
