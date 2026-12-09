@@ -130,6 +130,10 @@
     }
   },
   "d1_machine_this": "This computer",
+  "window_minimize": "Minimize window",
+  "window_maximize": "Maximize window",
+  "window_restore": "Restore window",
+  "window_close": "Close window",
   "d1_machine_add": "Add machine",
   "d1_machine_manage": "Manage machines",
   "d1_machine_error_a11y": "{machine}, disconnected",
@@ -331,6 +335,7 @@
       }
     }
   },
+  "m1_unpin": "Unpin",
   "m1_swipe_pin": "Pin",
   "m1_swipe_read": "Read",
   "m1_swipe_esc": "Send Esc",
@@ -491,6 +496,8 @@
   "policy_keep": "Keep phone size",
   "policy_after_1": "Restore after 1 minute",
   "policy_after_5": "Restore after 5 minutes",
+  "policy_after_other": "Restore after {n} minutes",
+  "@policy_after_other": {"placeholders": {"n": {"type": "int"}}},
   "policy_after_30": "Restore after 30 minutes",
   "policy_keep_desc": "The desktop terminal stays narrow until you restore it. A bar at the top of the terminal has a restore button.",
   "policy_after_desc": "The desktop returns to its own size {n, plural, one {# minute} other {# minutes}} after you leave.",
@@ -534,5 +541,63 @@
   "m5_connecting": "Connecting…",
   "m5_connected": "Connected",
   "m5_failed_title": "Couldn't connect",
-  "m5_live_connecting": "Connecting to your computer"
+  "m5_live_connecting": "Connecting to your computer",
+  "m5_scan": "Scan QR code",
+  "m5_paste": "Paste address",
+  "m5_device_name": "Device name",
+  "m5_camera_unavailable": "Couldn’t open the camera. You can paste the pairing address.",
+  "m5_error_invalid": "This QR code isn’t a krill pairing code.",
+  "m5_error_expired": "This pairing code expired. Create a new one on your computer.",
+  "m5_error_used": "This pairing code has already been used.",
+  "m5_error_rate_limited": "Too many attempts. Create a new pairing code.",
+  "m5_error_invalid_device_name": "Enter a valid device name and try again.",
+  "m5_error_unreachable": "Couldn’t connect to the computer. Check that you’re on the same network.",
+  "m5_manage": "Manage computers",
+  "m5_rename": "Rename",
+  "m5_remove": "Remove computer",
+  "m5_remove_confirm": "Remove this computer from this phone?",
+  "m5_machine_name": "Computer name",
+  "m5_save": "Save",
+  "m5_cancel": "Cancel",
+  "m2_card_changed": "Already answered or changed",
+  "m2_reply_pending": "Answer the request above first.",
+  "m2_history_terminal": "See earlier messages in the terminal",
+  "m2_history_unavailable": "Couldn’t open the conversation history",
+  "d1_pane_exit_code": "Exit code {n}",
+  "@d1_pane_exit_code": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "d1_pane_exit_signal": "Exit signal {n}",
+  "@d1_pane_exit_signal": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "d1_layout_conflict": "Another device changed the layout. Try again.",
+  "d1_operation_failed": "Could not complete the action",
+  "d1_protocol_mismatch": "Update Krill and restart the daemon to connect.",
+  "d1_space_path": "Folder path",
+  "d1_space_pick_folder": "Choose a folder",
+  "d1_close_confirm": "Close the terminal and end any running program?",
+  "d1_cancel": "Cancel",
+  "d1_tab_rename": "Rename tab",
+  "d1_machine_pair_uri": "Pairing URI",
+  "d1_machine_name": "Machine name",
+  "d1_machine_pair_failed": "Could not update the machine list",
+  "d1_machine_pair_storage_failed": "The remote computer registered this device. Krill could not save its credentials here. Revoke the device on the remote computer and pair again with a new URI.",
+  "d1_machine_forget": "Forget {name}",
+  "@d1_machine_forget": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "d3_list_truncated": "Some entries are omitted"
 }

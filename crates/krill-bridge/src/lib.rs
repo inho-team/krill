@@ -20,6 +20,7 @@ pub mod api;
     clippy::explicit_auto_deref,
     clippy::let_unit_value,
     clippy::needless_return,
+    clippy::redundant_closure_call,
     clippy::redundant_else,
     clippy::semicolon_if_nothing_returned,
     clippy::undocumented_unsafe_blocks,

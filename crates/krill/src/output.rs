@@ -119,6 +119,7 @@ pub(crate) fn event(event: &Event, as_json: bool) -> Result<(), Error> {
         return ok(event, true);
     }
     match event {
+        Event::Doc { .. } | Event::SearchHits { .. } => Ok(()),
         Event::Snapshot { terms } => line(format_args!("초기 상태 · 터미널 {}개", terms.len())),
         Event::Missed => line(format_args!(
             "이벤트 일부를 놓쳤습니다. 전체 상태를 다시 받습니다."

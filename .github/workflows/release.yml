@@ -5,20 +5,27 @@ name: release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   version:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Check that the tag matches the krill crate version
+      - name: Check that the tag matches the krill crate and app versions
         run: |
           version="$(sed -n 's/^version = "\(.*\)"$/\1/p' crates/krill/Cargo.toml | head -n 1)"
           if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
             echo "태그 $GITHUB_REF_NAME 이(가) crates/krill 버전 v$version 과 다릅니다." >&2
+            exit 1
+          fi
+          app_version="$(sed -n 's/^version:[[:space:]]*//p' app/pubspec.yaml)"
+          if [[ "$GITHUB_REF_NAME" != "v${app_version%%+*}" ]]; then
+            echo "태그 $GITHUB_REF_NAME 이(가) 앱 버전 v${app_version%%+*} 과 다릅니다." >&2
             exit 1
           fi
 
@@ -61,9 +68,48 @@ jobs:
           path: dist/*.zip
           if-no-files-found: error
 
+  windows-app:
+    needs: version
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.version.result == 'success') }}
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: app
+    env:
+      CARGO_BUILD_JOBS: 4
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.2'
+          cache: true
+      - run: rustup toolchain install
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter gen-l10n
+      - run: flutter build windows --release --no-pub
+      - name: Package the Windows app
+        working-directory: .
+        shell: pwsh
+        run: |
+          $bundle = 'app/build/windows/x64/runner/Release'
+          Get-Item "$bundle/Krill.exe", "$bundle/krill_bridge.dll", `
+            "$bundle/flutter_windows.dll", `
+            "$bundle/data/app.so", "$bundle/data/flutter_assets" | Out-Null
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Compress-Archive -Path "$bundle/*" -DestinationPath dist/krill-app-windows-x64.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: krill-app-windows-x64
+          path: dist/krill-app-windows-x64.zip
+          if-no-files-found: error
+          compression-level: 0
+
   publish:
-    needs: [macos, windows]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [macos, windows, windows-app]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/download-artifact@v8
         with:

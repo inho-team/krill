@@ -32,6 +32,8 @@ mod bots;
 mod browser;
 #[path = "rpc/chat.rs"]
 mod chat;
+#[path = "rpc/fs.rs"]
+mod files;
 #[path = "rpc/git.rs"]
 mod git;
 #[path = "rpc/layout.rs"]

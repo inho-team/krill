@@ -207,7 +207,7 @@ fn removed_worktrees_fold_into_their_repository() {
     assert_eq!(repo_of("/gone/repo/.omd/runs/run-1"), "/gone/repo");
     assert_eq!(repo_of("/gone/elsewhere"), "/gone/elsewhere");
     let here = env!("CARGO_MANIFEST_DIR");
-    // A live linked worktree folds into the main worktree, which owns the common git dir.
+    // A linked worktree checkout folds into its main worktree, so ask git where that is.
     let common = std::process::Command::new("git")
         .args(["rev-parse", "--path-format=absolute", "--git-common-dir"])
         .current_dir(here)

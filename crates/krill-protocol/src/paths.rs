@@ -48,6 +48,11 @@ impl SessionPaths {
         self.root.join("krill.db")
     }
 
+    /// Returns the directory for recovering unsaved editor buffers.
+    pub fn editor_recovery(&self) -> PathBuf {
+        self.root.join("editor-recovery")
+    }
+
     /// Returns the remote transport's private configuration directory.
     pub fn remote_dir(&self) -> PathBuf {
         self.root.join("remote")

@@ -113,3 +113,33 @@ pub const BOT_SEND_FORBIDDEN: &str = "bot_send_forbidden";
 
 /// The caller may not notify the user.
 pub const NOTIFY_FORBIDDEN: &str = "notify_forbidden";
+
+/// The file on disk differs from the expected hash.
+pub const FS_CONFLICT: &str = "fs_conflict";
+
+/// The file is outside the allowed project or worktree.
+pub const FS_FORBIDDEN: &str = "fs_forbidden";
+
+/// The file exceeds the read size limit.
+pub const FS_TOO_LARGE: &str = "fs_too_large";
+
+/// The file is binary and cannot be edited as text.
+pub const FS_BINARY: &str = "fs_binary";
+
+/// The document is not open for this connection.
+pub const DOC_NOT_OPEN: &str = "doc_not_open";
+
+/// The connection does not hold the document's editing lease.
+pub const DOC_NOT_LEASED: &str = "doc_not_leased";
+
+/// The document version differs from the expected version.
+pub const DOC_VERSION_MISMATCH: &str = "doc_version_mismatch";
+
+/// The edit conflicts with the working copy or open document.
+pub const EDIT_CONFLICT: &str = "edit_conflict";
+
+/// The range starts after it ends.
+pub const INVALID_RANGE: &str = "invalid_range";
+
+/// The daemon is already running the maximum number of searches.
+pub const SEARCH_TOO_MANY: &str = "search_too_many";

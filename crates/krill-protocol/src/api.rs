@@ -6,6 +6,8 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use crate::agent::{AgentSession, Prompt};
+use crate::editor::{DocEventKind, Holder, SearchHit};
+use crate::text::Change;
 
 pub use crate::browser::{BROWSER_CLOSE, BROWSER_EXEC};
 pub use crate::computer::COMPUTER_CALL;
@@ -88,8 +90,28 @@ pub const METHODS: &[&str] = &[
     crate::agent::PROMPT_ANSWER,
     crate::agent::CHAT_SUBSCRIBE,
     crate::agent::CHAT_REPLY,
+    crate::fs::FS_LIST,
+    crate::editor::FS_READ,
+    crate::editor::FS_WRITE,
+    crate::editor::DOC_OPEN,
+    crate::editor::DOC_CLOSE,
+    crate::editor::DOC_CHANGE,
+    crate::editor::DOC_LEASE,
+    crate::editor::DOC_SAVE,
+    crate::editor::DOC_REVERT,
+    crate::editor::EDIT_APPLY,
+    crate::editor::SEARCH_TEXT,
+    crate::editor::SEARCH_CANCEL,
+    crate::editor::SEARCH_FILES,
+    crate::editor::FS_PROJECT_DIR,
+    crate::editor::EDITOR_SETTINGS,
     crate::git::GIT_STATUS,
     crate::git::GIT_DIFF,
+    crate::git::GIT_BLAME,
+    crate::git::GIT_LOG_FILE,
+    crate::git::GIT_SHOW,
+    crate::git::GIT_STAGE_HUNK,
+    crate::git::GIT_REVERT_HUNK,
     EVENTS_SUBSCRIBE,
     crate::layout::LAYOUT_GET,
     crate::layout::LAYOUT_SET,
@@ -535,6 +557,36 @@ pub struct EventsSubscribeResult {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum Event {
+    /// An open document's text, lease, disk state, or path changed.
+    #[serde(rename = "doc")]
+    Doc {
+        /// Absolute document path before this event.
+        path: String,
+        /// Reason for the event.
+        kind: DocEventKind,
+        /// Current document version.
+        version: i64,
+        /// Sequential changes, if included. Resynchronize with `doc.open` when needed.
+        changes: Option<Vec<Change>>,
+        /// Current editing lease holder, if any.
+        holder: Option<Holder>,
+        /// Known disk hash, or none on a disk event reporting deletion.
+        disk_hash: Option<String>,
+        /// New absolute document path on a rename event.
+        new_path: Option<String>,
+    },
+    /// A batch of matches from a text search.
+    #[serde(rename = "search_hits")]
+    SearchHits {
+        /// Identifier of the text search.
+        id: u64,
+        /// Matches in this batch.
+        hits: Vec<SearchHit>,
+        /// Whether this is the last batch.
+        done: bool,
+        /// Whether additional matches were omitted.
+        truncated: bool,
+    },
     /// Agent session or response card changed.
     Agent {
         /// Terminal whose agent metadata changed.

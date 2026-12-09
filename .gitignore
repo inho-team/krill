@@ -6,6 +6,8 @@
 native/*/.build/
 .DS_Store
 /app/.dart_tool/
+/app/.flutter-plugins-dependencies
+/app/android/app/google-services.json
 /app/build/
 /app/lib/l10n/app_localizations*.dart
 

@@ -4,21 +4,31 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart';
 
+import '../bridge/subscription.dart';
 import '../src/rust/api/session.dart';
 import 'protocol.dart';
 
 enum ConnectionPhase { connecting, live, reconnecting }
 
 class MachineState extends ChangeNotifier {
-  MachineState({required Future<Session> Function() open})
-    : _openSession = open;
+  MachineState({
+    required Future<Session> Function() open,
+    this.retryDelay = const Duration(seconds: 1),
+  }) : _openSession = open;
 
   final Future<Session> Function() _openSession;
+  final Duration retryDelay;
   final Map<int, TermInfo> _terms = {};
+  final Set<int> _dirtyTerms = {};
+  Future<void>? _termRefresh;
+  bool _refreshAll = false;
+  bool _layoutDirty = false;
+  bool _loadingLayout = false;
+  int _snapshotEpoch = 0;
   Layout _layout = const Layout();
   ConnectionPhase _phase = ConnectionPhase.connecting;
   Session? _session;
-  StreamSubscription<void>? _events;
+  StreamSubscription<String>? _events;
   Timer? _retry;
   int _generation = 0;
   bool _started = false;
@@ -38,6 +48,13 @@ class MachineState extends ChangeNotifier {
     await _subscribe();
   }
 
+  void reconnect() {
+    if (_phase != ConnectionPhase.reconnecting || _retry == null) return;
+    _retry?.cancel();
+    _retry = null;
+    unawaited(_subscribe());
+  }
+
   Future<JsonObject> call(String method, [JsonObject params = const {}]) async {
     final current = _session;
     if (current == null || _phase != ConnectionPhase.live || _disposed) {
@@ -52,12 +69,11 @@ class MachineState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> refreshTerm(int id) async {
-    final generation = _generation;
-    final result = await call('ls');
-    if (!_current(generation)) return;
-    _updateTerm(result, id);
-    notifyListeners();
+  Future<void> refreshTerm(int id) {
+    if (_session == null || _phase != ConnectionPhase.live || _disposed) {
+      throw const RpcFailure(-32004, 'unavailable');
+    }
+    return _queueTermRefresh(id);
   }
 
   Future<void> _subscribe() async {
@@ -72,35 +88,40 @@ class MachineState extends ChangeNotifier {
       _session = connected;
       if (!identical(old, connected)) old?.dispose();
       _waitingForSnapshot = true;
-      _events = connected
-          .events()
-          .asyncMap((line) async {
-            if (!_current(generation)) return;
-            final event = Event.fromJson(jsonDecode(line) as JsonObject);
-            await _handle(connected, generation, event);
-          })
-          .listen(
-            (_) {},
-            onError: (Object error) => _lost(generation, error),
-            onDone: () => _lost(generation),
-          );
+      _events = subscriptionLines(connected.events).listen(
+        (line) {
+          if (!_current(generation)) return;
+          try {
+            _handle(generation, Event.fromJson(jsonDecode(line) as JsonObject));
+          } catch (error) {
+            if (_waitingForSnapshot) {
+              _lost(generation, error);
+            } else {
+              _lastError = error;
+            }
+          }
+        },
+        onError: (Object error) => _lost(generation, error),
+        onDone: () => _lost(generation),
+      );
     } on Exception catch (error) {
       _lost(generation, error);
     }
   }
 
-  Future<void> _handle(Session session, int generation, Event event) async {
+  void _handle(int generation, Event event) {
     if (event.kind == EventKind.snapshot) {
-      final result = await _call(session, 'layout.get', const {});
-      if (!_current(generation)) return;
+      _snapshotEpoch++;
+      _dirtyTerms.clear();
+      _refreshAll = false;
       final fresh = {for (final term in event.terms) term.id: _timestamp(term)};
       _terms
         ..clear()
         ..addAll(fresh);
-      _layout = Layout.fromJson(result);
       _phase = ConnectionPhase.live;
       _waitingForSnapshot = false;
       _lastError = null;
+      _queueLayoutRefresh();
       notifyListeners();
       return;
     }
@@ -115,39 +136,135 @@ class MachineState extends ChangeNotifier {
           EventKind.agent:
         final id = event.id;
         if (id == null) return;
-        final result = await _call(session, 'ls', const {});
-        if (!_current(generation)) return;
-        _updateTerm(result, id);
-        notifyListeners();
+        if (event.kind == EventKind.status && event.seq != null) {
+          final old = _terms[id] ?? TermInfo(id: id);
+          if (event.seq! >= old.statusSeq) {
+            _terms[id] = old.withStatus(
+              event.status,
+              event.seq!,
+              old.status == event.status ? old.statusChangedAt : DateTime.now(),
+            );
+            notifyListeners();
+          }
+        }
+        if (_current(generation)) unawaited(_queueTermRefresh(id));
       case EventKind.layout:
-        if (event.rev != null && event.rev! <= _layout.rev) return;
-        final result = await _call(session, 'layout.get', const {});
-        if (_current(generation)) acceptLayout(Layout.fromJson(result));
+        if (event.rev == null || event.rev! > _layout.rev) {
+          _queueLayoutRefresh();
+        }
       case EventKind.snapshot || EventKind.missed || EventKind.other:
         break;
     }
   }
 
-  TermInfo _timestamp(TermInfo term, {bool observingEvent = false}) {
-    final old = _terms[term.id];
-    if (old == null) {
-      return observingEvent && term.status != null
-          ? term.withStatusTime(DateTime.now())
-          : term;
-    }
-    return term.withStatusTime(
-      old.status == term.status ? old.statusChangedAt : DateTime.now(),
-    );
+  Future<void> _queueTermRefresh(int id) {
+    _markDirtyTerms([id]);
+    if (_termRefresh case final current?) return current;
+
+    final refresh = Future<void>.microtask(_drainTermRefreshes);
+    _termRefresh = refresh;
+    // Event-driven refreshes may have no caller awaiting the result.
+    unawaited(refresh.then<void>((_) {}, onError: (Object _, StackTrace _) {}));
+    return refresh;
   }
 
-  void _updateTerm(JsonObject result, int id) {
-    final entries = (result['terms'] as List<dynamic>).cast<JsonObject>();
-    final item = entries.where((entry) => entry['id'] == id).firstOrNull;
-    if (item == null) {
-      _terms.remove(id);
-    } else {
-      _terms[id] = _timestamp(TermInfo.fromJson(item), observingEvent: true);
+  void _markDirtyTerms(Iterable<int> ids) {
+    if (_refreshAll) return;
+    _dirtyTerms.addAll(ids);
+    if (_dirtyTerms.length >= 4096) {
+      _refreshAll = true;
+      _dirtyTerms.clear();
     }
+  }
+
+  Future<void> _drainTermRefreshes() async {
+    try {
+      while (!_disposed && (_refreshAll || _dirtyTerms.isNotEmpty)) {
+        final session = _session;
+        if (session == null || _phase != ConnectionPhase.live) break;
+        final generation = _generation;
+        final epoch = _snapshotEpoch;
+        final all = _refreshAll;
+        final pending = Set<int>.of(_dirtyTerms);
+        _refreshAll = false;
+        _dirtyTerms.clear();
+        try {
+          final result = await _call(session, 'ls', const {});
+          if (!_current(generation) || epoch != _snapshotEpoch) continue;
+          final entries = (result['terms'] as List<dynamic>).cast<JsonObject>();
+          final fresh = {
+            for (final entry in entries)
+              if (all || pending.contains(entry['id']))
+                entry['id'] as int: TermInfo.fromJson(entry),
+          };
+          final updated = all ? {..._terms.keys, ...fresh.keys} : pending;
+          for (final id in updated) {
+            final term = fresh[id];
+            final old = _terms[id];
+            final changedDuringRead = _refreshAll || _dirtyTerms.contains(id);
+            if (term == null) {
+              if (!changedDuringRead) _terms.remove(id);
+            } else if (old != null &&
+                (term.statusSeq < old.statusSeq ||
+                    (changedDuringRead && term.statusSeq == old.statusSeq))) {
+              _terms[id] = term.withStatus(
+                old.status,
+                old.statusSeq,
+                old.statusChangedAt,
+              );
+            } else {
+              _terms[id] = _timestamp(term, observingEvent: true);
+            }
+          }
+          notifyListeners();
+        } catch (error) {
+          if (!_current(generation) || epoch != _snapshotEpoch) continue;
+          _lastError = error;
+          _refreshAll = _refreshAll || all;
+          if (_refreshAll) {
+            _dirtyTerms.clear();
+          } else {
+            _markDirtyTerms(pending);
+          }
+          rethrow;
+        }
+      }
+    } finally {
+      _termRefresh = null;
+    }
+  }
+
+  void _queueLayoutRefresh() {
+    _layoutDirty = true;
+    if (!_loadingLayout) unawaited(_drainLayoutRefreshes());
+  }
+
+  Future<void> _drainLayoutRefreshes() async {
+    _loadingLayout = true;
+    try {
+      while (!_disposed && _layoutDirty) {
+        final session = _session;
+        if (session == null || _phase != ConnectionPhase.live) break;
+        final generation = _generation;
+        _layoutDirty = false;
+        try {
+          final result = await _call(session, 'layout.get', const {});
+          if (_current(generation)) acceptLayout(Layout.fromJson(result));
+        } catch (error) {
+          if (_current(generation)) _lastError = error;
+        }
+      }
+    } finally {
+      _loadingLayout = false;
+    }
+  }
+
+  TermInfo _timestamp(TermInfo term, {bool observingEvent = false}) {
+    final old = _terms[term.id];
+    final time = old == null
+        ? (observingEvent && term.status != null ? DateTime.now() : null)
+        : (old.status == term.status ? old.statusChangedAt : DateTime.now());
+    return term.withStatus(term.status, term.statusSeq, time);
   }
 
   bool _current(int generation) => !_disposed && generation == _generation;
@@ -157,11 +274,14 @@ class MachineState extends ChangeNotifier {
     _generation++;
     unawaited(_events?.cancel());
     _events = null;
+    _dirtyTerms.clear();
+    _refreshAll = false;
+    _layoutDirty = false;
     _lastError = error;
     _phase = ConnectionPhase.reconnecting;
     notifyListeners();
     _retry?.cancel();
-    _retry = Timer(const Duration(seconds: 1), () => unawaited(_subscribe()));
+    _retry = Timer(retryDelay, reconnect);
   }
 
   @override
