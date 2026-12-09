@@ -1,0 +1,41 @@
+{
+  "authority": "system-graph",
+  "inputs": {
+    "coverage_sha256": "8d2b65c7775421de794af204c4f5a3870b1fb8c25e8da2c1b8ac93eb63295acb",
+    "graph_sha256": "6257ebbcf155762247271a45467d8dfb968c948b6a760727570da21fdefcf9dd",
+    "provenance_sha256": "f9c2ebd8e053a7b8b8bc859301e8cdb633468a22877d1bdd98ff86ff7c7c085e"
+  },
+  "kind": "design-md-core-adoption-receipt",
+  "outputs": {
+    "coverage": {
+      "path": ".omd/system/coverage.json",
+      "sha256": "cf392f68f62718fad4821a5e431680029a3aee052967f27f606c672e6f3f9b0f"
+    },
+    "design_md": {
+      "path": "DESIGN.md",
+      "sha256": "3b42a244cdb333d4eccb75af085bf3da75ba8d67935fea8f33b97e2de8059742"
+    },
+    "graph": {
+      "path": ".omd/system/graph.json",
+      "sha256": "a9a9a11099be3acf84f68282a65ee0f7e3024a452624eaaf18ae81b34600af33"
+    },
+    "manifest": {
+      "path": ".omd/system/manifest.json",
+      "sha256": "1977310347411a236714e4a6040c2a14f7b000ba86a4db1c005fe6ef09db2958"
+    },
+    "provenance": {
+      "path": ".omd/system/provenance.json",
+      "sha256": "33dfc5dd85159376fda5df76bc46c0a6bac119849a26ee5de34e9d63e510fcb8"
+    }
+  },
+  "review": {
+    "authority_transition_approved": true,
+    "receipt_sha256": "10035350f7fc208a924d933d18d4f8d92b41cdbe41fe0dae0fb532ada3099424",
+    "reviewer": {
+      "identifier": "jinsungkim",
+      "role": "project-owner"
+    }
+  },
+  "schema_version": "2.0.0",
+  "status": "adopted"
+}

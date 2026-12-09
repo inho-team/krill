@@ -1,0 +1,39 @@
+{
+  "$schema": "https://oh-my-design.kr/schema/design-md-core-manifest-v2.schema.json",
+  "artifacts": {
+    "coverage": {
+      "path": ".omd/system/coverage.json",
+      "sha256": "cf392f68f62718fad4821a5e431680029a3aee052967f27f606c672e6f3f9b0f"
+    },
+    "design_md": {
+      "path": "DESIGN.md",
+      "sha256": "3b42a244cdb333d4eccb75af085bf3da75ba8d67935fea8f33b97e2de8059742"
+    },
+    "graph": {
+      "path": ".omd/system/graph.json",
+      "sha256": "a9a9a11099be3acf84f68282a65ee0f7e3024a452624eaaf18ae81b34600af33"
+    },
+    "provenance": {
+      "path": ".omd/system/provenance.json",
+      "sha256": "33dfc5dd85159376fda5df76bc46c0a6bac119849a26ee5de34e9d63e510fcb8"
+    }
+  },
+  "authority": {
+    "canonical": "system-graph",
+    "graph_path": ".omd/system/graph.json",
+    "projection_path": "DESIGN.md"
+  },
+  "format": "design-md-core",
+  "format_version": "2.0.0",
+  "profile": "portable-core",
+  "schema_version": "2.0.0",
+  "section_order": [
+    "experience",
+    "foundations",
+    "typography-assets",
+    "components-states",
+    "layout-platforms",
+    "content-locales",
+    "governance"
+  ]
+}

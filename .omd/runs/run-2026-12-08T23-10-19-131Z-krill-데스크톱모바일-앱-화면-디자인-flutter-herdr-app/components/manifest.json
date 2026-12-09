@@ -1,0 +1,2166 @@
+[
+  {
+    "id": "status-mark",
+    "screens": [
+      "D1",
+      "D2",
+      "M1",
+      "M2",
+      "M3"
+    ],
+    "variants": [
+      "full",
+      "compact"
+    ],
+    "interaction": "non-interactive: 상태를 보여 주기만 하고 조작은 감싼 행이 맡는다",
+    "token_refs": [
+      "color.status.blocked",
+      "color.status.blocked-chip",
+      "color.status.working",
+      "color.status.done",
+      "color.status.idle",
+      "radius.chip",
+      "motion.spinner.period"
+    ],
+    "states": {
+      "blocked": {
+        "tokens": [
+          "color.status.blocked",
+          "color.status.blocked-chip",
+          "radius.chip"
+        ],
+        "roles": {
+          "text": [
+            "color.status.blocked"
+          ],
+          "fill": [
+            "color.status.blocked-chip"
+          ],
+          "shape": [
+            "radius.chip"
+          ]
+        },
+        "note": "(iteration 1) full=알약, compact='!' 기호(예외). 모양 병행"
+      },
+      "working": {
+        "tokens": [
+          "color.status.working",
+          "motion.spinner.period"
+        ],
+        "roles": {
+          "text": [
+            "color.status.working"
+          ],
+          "motion": [
+            "motion.spinner.period"
+          ]
+        }
+      },
+      "done": {
+        "tokens": [
+          "color.status.done"
+        ],
+        "roles": {
+          "text": [
+            "color.status.done"
+          ]
+        }
+      },
+      "idle": {
+        "tokens": [
+          "color.status.idle"
+        ],
+        "roles": {
+          "text": [
+            "color.status.idle"
+          ]
+        },
+        "note": "(iteration 3) hover(overlay.hover)·선택(overlay.selected) 바탕 위에서는 text=color.text.muted로 그린다(components_states.rules; 선택 바탕 위 2.5~2.8:1 → 4.78:1 이상). 별도 상태가 아니라 배치 규칙이며 token_refs는 바뀌지 않는다."
+      },
+      "reduced-motion": {
+        "tokens": [
+          "color.status.working",
+          "motion.spinner.period"
+        ],
+        "roles": {
+          "text": [
+            "color.status.working"
+          ],
+          "motion": [
+            "motion.spinner.period"
+          ]
+        },
+        "note": "스피너 정지, 3/4 링 고정"
+      },
+      "default": {
+        "tokens": [],
+        "roles": {},
+        "note": "(iteration 1) graph v4가 default 상태를 선언. 별도 토큰 없음(각 상태 행이 값을 가짐)"
+      }
+    },
+    "not_applicable": {},
+    "anatomy": [
+      "상태 슬롯 14px",
+      "모양",
+      "색"
+    ],
+    "iteration_notes": [
+      "(iteration 1) compact blocked 기호 '!'는 문구의 느낌표 금지 규칙에서 제외되는 유일한 예외(graph v4 status-mark semantics).",
+      "(iteration 1) D1 레일 space 글리프에 쓰는 모양 규칙: blocked='!', done='●', 그 외 글리프 없음. 모양으로 구분하고 스크린 리더 이름에 상태 포함(`{space 이름}, {상태}`).",
+      "(iteration 2) 기호는 한 뜻만: ‘!’는 응답 필요에만, 7px 채운 점 ‘●’는 끝남에만(components_states.rules). 오류 = ✕가 든 원, 경고 = 삼각형, 정보 = i는 status-mark가 아니라 피드백 아이콘이다. 레일 space 글리프와 탭 status-mark도 같은 규칙(응답 필요 탭은 ‘!’).",
+      "(iteration 3) 대기(idle) 표시가 hover·선택 바탕 위에 놓이면 color.status.idle 대신 color.text.muted(규칙 근거, 그래프 ref 밖). D1 ②·D2·M1 와이어프레임에 그렸다."
+    ]
+  },
+  {
+    "id": "icon-button",
+    "screens": [
+      "D1",
+      "D3",
+      "M2",
+      "M3",
+      "M4"
+    ],
+    "variants": [],
+    "interaction": "interactive",
+    "token_refs": [
+      "size.control",
+      "radius.row",
+      "color.overlay.hover",
+      "color.focus.ring"
+    ],
+    "states": {
+      "default": {
+        "tokens": [
+          "size.control",
+          "radius.row"
+        ],
+        "roles": {
+          "size": [
+            "size.control"
+          ],
+          "shape": [
+            "radius.row"
+          ]
+        },
+        "unresolved": [
+          "아이콘 색"
+        ]
+      },
+      "hover": {
+        "tokens": [
+          "color.overlay.hover"
+        ],
+        "roles": {
+          "fill": [
+            "color.overlay.hover"
+          ]
+        }
+      },
+      "focus-visible": {
+        "tokens": [
+          "color.focus.ring"
+        ],
+        "roles": {
+          "ring": [
+            "color.focus.ring"
+          ]
+        }
+      },
+      "disabled": {
+        "tokens": [
+          "color.text.dim"
+        ],
+        "roles": {
+          "text": [
+            "color.text.dim"
+          ]
+        },
+        "note": "비활성 아이콘은 color.text.dim(장식 전용 설명 근거)"
+      }
+    },
+    "not_applicable": {
+      "loading": "즉시 반응하는 로컬 동작이라 로딩 상태가 없다",
+      "error": "실패할 수 있는 원격 동작이 없다",
+      "success": "결과가 화면 이동이나 상태 변화로 바로 보이므로 별도 성공 상태가 없다"
+    },
+    "anatomy": [
+      "아이콘 14~15px",
+      "툴팁"
+    ]
+  },
+  {
+    "id": "space-row",
+    "screens": [
+      "D1",
+      "D2",
+      "D3"
+    ],
+    "variants": [
+      "expanded",
+      "rail",
+      "worktree"
+    ],
+    "interaction": "interactive",
+    "token_refs": [
+      "size.row.list",
+      "radius.row",
+      "space.row.x",
+      "color.overlay.selected",
+      "color.text.muted"
+    ],
+    "states": {
+      "default": {
+        "tokens": [
+          "color.text.muted",
+          "color.overlay.selected",
+          "color.text.primary",
+          "size.row.list",
+          "radius.row",
+          "space.row.x"
+        ],
+        "roles": {
+          "text": [
+            "color.text.muted"
+          ],
+          "fill_active": [
+            "color.overlay.selected"
+          ],
+          "text_active": [
+            "color.text.primary"
+          ],
+          "size": [
+            "size.row.list"
+          ],
+          "shape": [
+            "radius.row"
+          ],
+          "space": [
+            "space.row.x"
+          ]
+        }
+      },
+      "hover": {
+        "tokens": [
+          "color.overlay.hover"
+        ],
+        "roles": {
+          "fill": [
+            "color.overlay.hover"
+          ]
+        }
+      },
+      "focus-visible": {
+        "tokens": [
+          "color.focus.ring"
+        ],
+        "roles": {
+          "ring": [
+            "color.focus.ring"
+          ]
+        }
+      }
+    },
+    "not_applicable": {
+      "disabled": "항상 쓸 수 있는 컨트롤이라 비활성 상태가 없다",
+      "loading": "즉시 반응하는 로컬 동작이라 로딩 상태가 없다",
+      "error": "실패할 수 있는 원격 동작이 없다",
+      "success": "결과가 화면 이동이나 상태 변화로 바로 보이므로 별도 성공 상태가 없다"
+    },
+    "anatomy": [
+      "색칩 9px 또는 글자 마크 18px",
+      "이름",
+      "git 꼬리(repo · branch ↑N ↓N)"
+    ],
+    "iteration_notes": [
+      "(iteration 1) rail 글리프: blocked='!', done='●', 그 외 없음(롤업 blocked > done). graph space-row semantics는 '레일에서만 blocked/done 글리프'까지만 말하며 모양 매핑은 status-mark 예외에서 파생. 읽기 이름 `{space 이름}, {상태}`."
+    ]
+  },
+  {
+    "id": "agent-row",
+    "screens": [
+      "D1"
+    ],
+    "variants": [
+      "expanded",
+      "rail",
+      "helper-child"
+    ],
+    "interaction": "interactive",
+    "token_refs": [
+      "size.row.list",
+      "radius.row",
+      "space.row.x",
+      "space.row.gap",
+      "color.overlay.selected",
+      "color.text.muted"
+    ],
+    "states": {
+      "default": {
+        "tokens": [
+          "color.text.muted",
+          "color.overlay.selected",
+          "size.row.list",
+          "radius.row",
+          "space.row.x",
+          "space.row.gap"
+        ],
+        "roles": {
+          "text": [
+            "color.text.muted"
+          ],
+          "fill_active": [
+            "color.overlay.selected"
+          ],
+          "size": [
+            "size.row.list"
+          ],
+          "shape": [
+            "radius.row"
+          ],
+          "space": [
+            "space.row.x",
+            "space.row.gap"
+          ]
+        }
+      },
+      "hover": {
+        "tokens": [
+          "color.overlay.hover"
+        ],
+        "roles": {
+          "fill": [
+            "color.overlay.hover"
+          ]
+        }
+      },
+      "focus-visible": {
+        "tokens": [
+          "color.focus.ring"
+        ],
+        "roles": {
+          "ring": [
+            "color.focus.ring"
+          ]
+        }
+      }
+    },
+    "not_applicable": {
+      "disabled": "항상 쓸 수 있는 컨트롤이라 비활성 상태가 없다",
+      "loading": "즉시 반응하는 로컬 동작이라 로딩 상태가 없다",
+      "error": "실패할 수 있는 원격 동작이 없다",
+      "success": "결과가 화면 이동이나 상태 변화로 바로 보이므로 별도 성공 상태가 없다"
+    },
+    "anatomy": [
+      "앱 아이콘 15px",
+      "제목",
+      "보조(· detail, 원격이면 머신명)",
+      "경과 시간(<1m/Nm/Nh/Nd, hover 시 고정 아이콘)",
+      "status-mark"
+    ],
+    "iteration_notes": [
+      "(iteration 3) 대기 행이 hover·선택 바탕 위에 있을 때 status-mark idle은 color.text.muted로 그린다(components_states.rules). 제목·경과 시간 색은 그대로. 사이드바 구역 진입 위치는 검색 필드이고 행 사이는 ↑/↓다(포커스 이동 규칙)."
+    ]
+  },
+  {
+    "id": "agent-section-header",
+    "screens": [
+      "D1",
+      "M1"
+    ],
+    "variants": [],
+    "interaction": "interactive",
+    "token_refs": [
+      "color.status.blocked",
+      "color.status.done",
+      "color.status.working",
+      "color.text.muted"
+    ],
+    "states": {
+      "default": {
+        "tokens": [
+          "color.status.blocked",
+          "color.status.done",
+          "color.status.working",
+          "color.text.muted"
+        ],
+        "roles": {
+          "text": [
+            "color.status.blocked",
+            "color.status.done",
+            "color.status.working",
+            "color.text.muted"
+          ]
+        },
+        "note": "응답 필요=blocked, 끝남=done, 작업 중=working, 대기=text.muted (iteration 1) 이동 버튼은 응답 필요 묶음에만."
+      },
+      "hover": {
+        "tokens": [
+          "color.overlay.hover"
+        ],
+        "roles": {
+          "fill": [
+            "color.overlay.hover"
+          ]
+        }
+      },
+      "focus-visible": {
+        "tokens": [
+          "color.focus.ring"
+        ],
+        "roles": {
+          "ring": [
+            "color.focus.ring"
+          ]
+        }
+      }
+    },
+    "not_applicable": {
+      "disabled": "항상 쓸 수 있는 컨트롤이라 비활성 상태가 없다",
+      "loading": "즉시 반응하는 로컬 동작이라 로딩 상태가 없다",
+      "error": "실패할 수 있는 원격 동작이 없다",
+      "success": "결과가 화면 이동이나 상태 변화로 바로 보이므로 별도 성공 상태가 없다"
+    },
+    "anatomy": [
+      "상태 이름",
+      "개수",
+      "접기 화살표",
+      "다음 응답 필요로 이동 버튼(응답 필요 묶음에만)"
+    ],
+    "iteration_notes": [
+      "(iteration 1) 응답 필요 묶음 제목의 이동 버튼은 맨 위 응답 필요 에이전트의 페인으로 포커스를 옮긴다(단축키 대신 보이는 경로). 버튼은 icon-button 계약(size.control, color.overlay.hover, color.focus.ring)을 따른다. 접기 화살표와 별도 대상이며 이름 \"다음 응답 필요로 이동\".",
+      "(iteration 2) 이동 버튼 이름·툴팁은 copy/strings.json d1.agents.goto_blocked ‘응답 필요 에이전트로 이동’. 포커스는 묶음 제목 → 이동 버튼 → 행들(사이드바 구역 안, ↑/↓).",
+      "(iteration 2) anatomy를 graph 문구와 글자 그대로 맞췄다(예전 ‘(iteration 1)’ 접두어 제거). 해당 항목은 iteration 1에 추가된 것이다.",
+      "(iteration 3) 이동 버튼은 사이드바 구역 안 목록 항목이라 ↑/↓로 닿는다(구역 사이만 Tab). 예전 매니페스트 문장 ‘Tab 순서에서 묶음 제목 다음’은 규칙과 달라 삭제했다. 이동 버튼 이름은 d1.agents.goto_blocked ‘응답 필요 에이전트로 이동’(예전 노트의 ‘다음 응답 필요로 이동’은 낡음)."
+    ]
+  },
+  {
+    "id": "machine-switcher",
+    "screens": [
+      "D1"
+    ],
+    "variants": [],
+    "interaction": "interactive",
+    "token_refs": [
+      "size.control",
+      "color.text.muted",
+      "color.overlay.hover"
+    ],
+    "states": {
+      "default": {
+        "tokens": [
+          "color.text.muted",
+          "size.control"
+        ],
+        "roles": {
+          "text": [
+            "color.text.muted"
+          ],
+          "size": [
+            "size.control"
+          ]
+        }
+      },
+      "hover": {
+        "tokens": [
+          "color.overlay.hover"
+        ],
+        "roles": {
+          "fill": [
+            "color.overlay.hover"
+          ]
+        }
+      },
+      "focus-visible": {
+        "tokens": [
+          "color.focus.ring"
+        ],
+        "roles": {
+          "ring": [
+            "color.focus.ring"
+          ]
+        }
+      },
+      "error": {
+        "tokens": [
+          "color.feedback.error"
+        ],
+        "roles": {
+          "text": [
+            "color.feedback.error"
+          ]
+        },
+        "note": "아이콘+문구 동반. (iteration 3) feedback.error vs chrome 쌍은 contrast_pairs에 선언돼 있다(7.40:1)"
+      }
+    },
+    "not_applicable": {
+      "disabled": "항상 쓸 수 있는 컨트롤이라 비활성 상태가 없다",
+      "loading": "즉시 반응하는 로컬 동작이라 로딩 상태가 없다",
+      "success": "결과가 화면 이동이나 상태 변화로 바로 보이므로 별도 성공 상태가 없다"
+    },
+    "anatomy": [
+      "머신 아이콘",
+      "이름(‘이 컴퓨터’)",
+      "펼침 화살표"
+    ],
+    "iteration_notes": [
+      "(iteration 2) error(연결 끊김) 아이콘은 ✕가 든 원(!·삼각형 아님) + color.feedback.error, 이름 d1.machine.error_a11y."
+    ]
+  },
+  {
+    "id": "tab",
+    "screens": [
+      "D1"
+    ],
+    "variants": [],
+    "interaction": "interactive",
+    "token_refs": [
+      "size.tab",
+      "radius.tab",
+      "color.surface.sheet",
+      "color.text.muted",
+      "color.overlay.hover"
+    ],
+    "states": {
+      "default": {
+        "tokens": [
+          "color.surface.sheet",
+          "color.text.muted",
+          "size.tab",
+          "radius.tab"
+        ],
+        "roles": {
+          "fill_active": [
+            "color.surface.sheet"
+          ],
+          "text": [
+            "color.text.muted"
+          ],
+          "size": [
+            "size.tab"
+          ],
+          "shape": [
+            "radius.tab"
+          ]
+        }
+      },
+      "hover": {
+        "tokens": [
+          "color.overlay.hover"
+        ],
+        "roles": {
+          "fill": [
+            "color.overlay.hover"
+          ]
+        }
+      },
+      "focus-visible": {
+        "tokens": [
+          "color.focus.ring"
+        ],
+        "roles": {
+          "ring": [
+            "color.focus.ring"
+          ]
+        }
+      }
+    },
+    "not_applicable": {
+      "disabled": "항상 쓸 수 있는 컨트롤이라 비활성 상태가 없다",
+      "loading": "즉시 반응하는 로컬 동작이라 로딩 상태가 없다",
+      "error": "실패할 수 있는 원격 동작이 없다",
+      "success": "결과가 화면 이동이나 상태 변화로 바로 보이므로 별도 성공 상태가 없다"
+    },
+    "anatomy": [
+      "아이콘 14px",
+      "이름(최대 170px)",
+      "status-mark(6px 점·스피너)",
+      "닫기(활성 탭만)"
+    ],
+    "iteration_notes": [
+      "(iteration 3) 구역 ② 탭 행의 진입 위치 = 활성 탭(포커스 이동 규칙). 탭 행 안 이동 키는 규칙에 없다(D1 Q18)."
+    ]
+  },
+  {
+    "id": "panel-toggle",
+    "screens": [
+      "D1",
+      "D3"
+    ],
+    "variants": [],
+    "interaction": "interactive",
+    "token_refs": [
+      "size.control",
+      "radius.row",
+      "color.overlay.selected"
+    ],
+    "states": {
+      "default": {
+        "tokens": [
+          "color.text.muted",
+          "size.control",
+          "radius.row"
+        ],
+        "roles": {
+          "text": [
+            "color.text.muted"
+          ],
+          "size": [
+            "size.control"
+          ],
+          "shape": [
+            "radius.row"
+          ]
+        }
+      },
+      "hover": {
+        "tokens": [
+          "color.overlay.hover"
+        ],
+        "roles": {
+          "fill": [
+            "color.overlay.hover"
+          ]
+        }
+      },
+      "focus-visible": {
+        "tokens": [
+          "color.focus.ring"
+        ],
+        "roles": {
+          "ring": [
+            "color.focus.ring"
+          ]
+        }
+      },
+      "success": {
+        "tokens": [
+          "color.overlay.selected",
+          "color.text.primary"
+        ],
+        "roles": {
+          "fill": [
+            "color.overlay.selected"
+          ],
+          "text": [
+            "color.text.primary"
+          ]
+        },
+        "note": "켜짐"
+      }
+    },
+    "not_applicable": {
+      "disabled": "항상 쓸 수 있는 컨트롤이라 비활성 상태가 없다",
+      "loading": "즉시 반응하는 로컬 동작이라 로딩 상태가 없다",
+      "error": "실패할 수 있는 원격 동작이 없다"
+    },
+    "anatomy": [
+      "아이콘 14px",
+      "라벨"
+    ],
+    "iteration_notes": [
+      "(iteration 3) 패널이 닫혀 있으면 패널 구역의 진입 위치다(‘패널로’ → 토글). 토글 조작 전후 포커스는 v6 규칙에 문구가 없다(D1 Q21)."
+    ]
+  },
+  {
+    "id": "pane",
+    "screens": [
+      "D1"
+    ],
+    "variants": [],
+    "interaction": "non-interactive: 조작은 터미널 입력과 안의 icon-button이 맡는다",
+    "token_refs": [
+      "radius.sheet",
+      "color.accent.base",
+      "color.surface.sheet",
+      "space.pane.gap",
+      "size.row.menu"
+    ],
+    "states": {
+      "focused": {
+        "tokens": [
+          "color.accent.base",
+          "color.surface.sheet",
+          "radius.sheet"
+        ],
+        "roles": {
+          "border": [
+            "color.accent.base"
+          ],
+          "fill": [
+            "color.surface.sheet"
+          ],
+          "shape": [
+            "radius.sheet"
+          ]
+        }
+      },
+      "unfocused": {
+        "tokens": [
+          "color.surface.sheet"
+        ],
+        "roles": {
+          "fill": [
+            "color.surface.sheet"
+          ]
+        },
+        "unresolved": [
+          "15% 흐림 값 토큰"
+        ]
+      },
+      "zoomed": {
+        "tokens": [
+          "color.surface.sheet"
+        ],
+        "roles": {
+          "fill": [
+            "color.surface.sheet"
+          ]
+        },
+        "unresolved": [
+          "확대 상태 고유 표시"
+        ]
+      },
+      "card-gaps": {
+        "tokens": [
+          "color.surface.sheet",
+          "radius.sheet",
+          "space.pane.gap"
+        ],
+        "roles": {
+          "fill": [
+            "color.surface.sheet"
+          ],
+          "shape": [
+            "radius.sheet"
+          ],
+          "space": [
+            "space.pane.gap"
+          ]
+        }
+      }
+    },
+    "not_applicable": {},
+    "anatomy": [
+      "페인 헤더 32px(아이콘 · 이름 · ~/cwd · branch · status-mark)",
+      "터미널 본문",
+      "hover 시 분할·확대·닫기"
+    ],
+    "iteration_notes": [
+      "(iteration 3) 구역 ④ 페인(순서의 마지막)의 진입 위치 = 포커스 페인의 터미널. 터미널 안에서는 Tab이 프로그램으로 가므로 다른 구역은 팔레트(⌘⇧P / Ctrl+Shift+P)의 고정 명령으로 간다."
+    ]
+  },
+  {
+    "id": "phone-size-strip",
+    "screens": [
+      "D1"
+    ],
+    "variants": [
+      "phone-driving",
+      "phone-sized"
+    ],
+    "interaction": "interactive",
+    "token_refs": [
+      "color.surface.raised",
+      "color.border.default",
+      "color.accent.base",
+      "size.row.menu"
+    ],
+    "states": {
+      "default": {
+        "tokens": [
+          "color.surface.raised",
+          "color.border.default",
+          "size.row.menu",
+          "color.accent.base"
+        ],
+        "roles": {
+          "fill": [
+            "color.surface.raised"
+          ],
+          "border": [
+            "color.border.default"
+          ],
+          "size": [
+            "size.row.menu"
+          ],
+          "accent": [
+            "color.accent.base"
+          ]
+        },
+        "unresolved": [
+          "accent.base를 쓰는 요소(그래프는 ref만 선언)",
+          "글자 색"
+        ]
+      },
+      "focus-visible": {
+        "tokens": [
+          "color.focus.ring"
+        ],
+        "roles": {
+          "ring": [
+            "color.focus.ring"
+          ]
+        }
+      },
+      "loading": {
+        "tokens": [],
+        "roles": {},
+        "unresolved": [
+          "진행 표시 방식과 토큰"
+        ]
+      },
+      "success": {
+        "tokens": [],
+        "roles": {},
+        "note": "띠가 사라진다"
+      }
+    },
+    "not_applicable": {
+      "hover": "띠 자체는 hover 반응이 없고 안의 버튼이 icon-button 규칙을 따른다",
+      "disabled": "항상 쓸 수 있는 컨트롤이라 비활성 상태가 없다",
+      "error": "실패할 수 있는 원격 동작이 없다"
+    },
+    "anatomy": [
+      "휴대폰 아이콘",
+      "제목",
+      "설명",
+      "버튼(되찾기/복원)",
+      "모두 버튼"
+    ],
+    "iteration_notes": [
+      "(iteration 2) 버튼 문구: 되찾기(d1.strip.take_back) / 데스크톱 크기로(d1.strip.restore). 띠가 사라지면 포커스는 같은 페인 터미널로 간다(포커스 이동 규칙).",
+      "(iteration 3) 둘째 버튼 = ‘이 컴퓨터 전부 데스크톱 크기로’(graph v6 semantics). 범위: 이 컴퓨터에서 폰 크기로 남은 페인 전부(현재 space·창·페인 하나가 아님). 이 범위 문장은 anatomy ‘설명’ 자리이며 띠 높이 size.row.menu에 한 줄로 안 들어가 버튼 툴팁·읽기 설명으로 그렸다(보이는 글자인지는 unresolved).",
+      "(iteration 3) 카피: copy/strings.json d1.strip.restore_all의 ko 값은 아직 ‘모두 데스크톱 크기로’이고 범위 문장 키는 없다 — Phase 7이 갱신해야 한다(이 run은 copy 파일을 쓰지 않는다). 복원 뒤 몇 개가 되돌아갔는지 확인하는 방법·좁은 창 줄바꿈·다른 페인의 띠가 사라질 때 포커스는 unresolved.",
+      "(iteration 3) 키보드: 띠 버튼에 키로 닿는 길은 규칙에 없다. 페인 구역의 진입 위치가 포커스 페인 터미널이고 터미널 안 Tab은 프로그램으로 간다(예전 ‘Tab으로 버튼 이동’은 확정이 아니었다). 마우스·터치로는 닿는다."
+    ]
+  },
+  {
+    "id": "reconnect-badge",
+    "screens": [
+      "D1",
+      "D3",
+      "M3"
+    ],
+    "variants": [],
+    "interaction": "non-interactive: 자동 재연결 상태를 알리기만 한다",
+    "token_refs": [
+      "color.surface.raised",
+      "color.text.muted"
+    ],
+    "states": {
+      "visible": {
+        "tokens": [
+          "color.surface.raised",
+          "color.text.muted"
+        ],
+        "roles": {
+          "fill": [
+            "color.surface.raised"
+          ],
+          "text": [
+            "color.text.muted"
+          ]
+        }
+      }
+    },
+    "not_applicable": {},
+    "anatomy": [
+      "글자 ‘재연결 중…’"
+    ]
+  },
+  {
+    "id": "toast",
+    "screens": [
+      "D1"
+    ],
+    "variants": [
+      "info",
+      "blocked",
+      "warning",
+      "error",
+      "success"
+    ],
+    "interaction": "interactive",
+    "token_refs": [
+      "color.border.control",
+      "size.toast",
+      "color.surface.popover",
+      "color.border.default",
+      "motion.toast.duration",
+      "color.feedback.error",
+      "color.feedback.warning"
+    ],
+    "states": {
+      "default": {
+        "tokens": [
+          "color.surface.popover",
+          "color.border.default",
+          "size.toast",
+          "motion.toast.duration",
+          "color.text.primary",
+          "color.text.muted"
+        ],
+        "roles": {
+          "fill": [
+            "color.surface.popover"
+          ],
+          "border": [
+            "color.border.default"
+          ],
+          "size": [
+            "size.toast"
+          ],
+          "motion": [
+            "motion.toast.duration"
+          ],
+          "text": [
+            "color.text.primary",
+            "color.text.muted"
+          ]
+        },
+        "note": "(iteration 2) blocked 변형은 점이 아니라 status-mark 응답 필요 모양(!)을 쓴다. popover 위라 color.status.blocked-chip 바탕은 쓰지 않고 상태색 글자·!만 쓴다(foundations.rules)"
+      },
+      "hover": {
+        "tokens": [
+          "color.border.control"
+        ],
+        "roles": {
+          "border": [
+            "color.border.control"
+          ]
+        },
+        "note": "(iteration 3) hover = 바탕은 그대로 두고 테두리만 color.border.control로 바꾼다(graph v6 toast semantics). color.overlay.hover 바탕 합성은 쓰지 않는다 — popover 위 합성 시 보조 글자 color.text.muted가 4.44:1로 4.5:1 미달이었다(a11y iter2 C4). border.control vs popover 3.44:1(contrast_pairs 선언), muted vs popover 5.25:1 유지."
+      },
+      "focus-visible": {
+        "tokens": [
+          "color.focus.ring"
+        ],
+        "roles": {
+          "ring": [
+            "color.focus.ring"
+          ]
+        }
+      },
+      "error": {
+        "tokens": [
+          "color.feedback.error",
+          "motion.toast.duration",
+          "color.feedback.warning"
+        ],
+        "roles": {
+          "text": [
+            "color.feedback.error"
+          ],
+          "motion": [
+            "motion.toast.duration"
+          ],
+          "text_warning": [
+            "color.feedback.warning"
+          ]
+        },
+        "note": "오류 = ✕가 든 원 + color.feedback.error, 경고 변형 = 삼각형 + color.feedback.warning, 둘 다 8초. 정보 = i. (iteration 2) ‘!’와 ‘●’는 쓰지 않는다"
+      },
+      "success": {
+        "tokens": [],
+        "roles": {},
+        "unresolved": [
+          "성공 색 토큰(color.feedback.success 없음)"
+        ]
+      }
+    },
+    "not_applicable": {
+      "disabled": "항상 쓸 수 있는 컨트롤이라 비활성 상태가 없다",
+      "loading": "즉시 반응하는 로컬 동작이라 로딩 상태가 없다"
+    },
+    "anatomy": [
+      "status-mark(응답 필요) 또는 피드백 아이콘(오류 ✕원 · 경고 삼각형 · 정보 i)",
+      "제목",
+      "본문",
+      "닫기"
+    ],
+    "iteration_notes": [
+      "(iteration 2) 해부(graph): status-mark(응답 필요) 또는 피드백 아이콘(오류 ✕원 · 경고 삼각형 · 정보 i) / 제목 / 본문 / 닫기. 변형에 warning 추가(이전 열린 질문 19 해소). blocked 알림은 ‘●’(끝남 전용)를 쓰지 않는다.",
+      "(iteration 2) success 변형의 아이콘·색은 선언 없음(color.feedback.success 없음, ●는 끝남 전용이라 대신 쓰지 않음) → unresolved. 토스트로 키보드가 닿는 길·포커스 중 자동 닫힘 정지는 포커스 이동 규칙에 없음.",
+      "(iteration 3) token_refs에 color.border.control이 들어왔다(graph v6 toast). 이 값은 hover 상태의 테두리 역할이다. 예전 hover.fill=color.overlay.hover는 삭제했다(a11y iter2 C4 해소). D1 와이어프레임도 같다.",
+      "(iteration 3) 현재 카피(copy/strings.json): 제목 d1.toast.blocked_title ‘응답 필요 · {agent}’, 본문 d1.toast.blocked_hint, 낭독 d1.toast.blocked_a11y ‘응답 필요: {agent}, {space}’. 토스트로 키보드가 닿는 길은 포커스 이동 규칙에 없다(예전 매니페스트의 ‘Tab으로 포커스’는 확정이 아니라 후보였다)."
+    ]
+  },
+  {
+    "id": "command-palette",
+    "screens": [
+      "D2"
+    ],
+    "variants": [],
+    "interaction": "interactive",
+    "token_refs": [
+      "size.palette",
+      "size.row.menu",
+      "radius.tab",
+      "color.surface.popover",
+      "color.accent.base"
+    ],
+    "states": {
+      "default": {
+        "tokens": [
+          "color.surface.popover",
+          "size.palette",
+          "size.row.menu",
+          "radius.tab",
+          "color.accent.base"
+        ],
+        "roles": {
+          "fill": [
+            "color.surface.popover"
+          ],
+          "size": [
+            "size.palette",
+            "size.row.menu"
+          ],
+          "shape": [
+            "radius.tab"
+          ],
+          "border": [
+            "color.accent.base"
+          ]
+        },
+        "note": "(iteration 1 유지) default border=color.accent.base 유지(accent 규칙 누수 후보, a11y C20c). 고정 명령 행 구분선은 장식 구분선. (iteration 3) 열 때 선택된 행 바탕은 color.overlay.selected(‘이동…’)."
+      },
+      "focus-visible": {
+        "tokens": [
+          "color.focus.ring",
+          "color.accent.base"
+        ],
+        "roles": {
+          "ring": [
+            "color.focus.ring"
+          ],
+          "border": [
+            "color.accent.base"
+          ]
+        }
+      }
+    },
+    "not_applicable": {
+      "hover": "목록 행 hover는 선택 이동과 같아 별도 상태로 두지 않는다",
+      "disabled": "항상 쓸 수 있는 컨트롤이라 비활성 상태가 없다",
+      "loading": "즉시 반응하는 로컬 동작이라 로딩 상태가 없다",
+      "success": "결과가 화면 이동이나 상태 변화로 바로 보이므로 별도 성공 상태가 없다",
+      "error": "결과 없음은 빈 결과 문구로 보여 주며 오류 상태가 아니다"
+    },
+    "anatomy": [
+      "입력 36px(아이콘 · 입력 · 닫기)",
+      "그룹 제목",
+      "행 32px(이름 · 그룹)",
+      "맨 위 고정 명령(‘이동…’ · ‘사이드바로’ · ‘탭 행으로’ · ‘패널로’)"
+    ],
+    "iteration_notes": [
+      "(iteration 2) 단축키: 앱 단축키는 ⌘⇧P(macOS) / Ctrl+Shift+P(Windows) 하나뿐이며 터미널에서 이 팔레트를 연다(layout_platforms.rules). 다른 전역 단축키는 후속 과제. 행에는 단축키 열을 그리지 않는다.",
+      "(iteration 2) 입력 줄 오른쪽은 Esc 키 칩이 아니라 닫기 컨트롤(×, 이름 common.close)이다. Esc 키는 팝오버 안에서 여전히 닫는다(semantics).",
+      "(iteration 2) 닫으면 연 곳으로 포커스가 돌아간다(포커스 이동 규칙). 이동을 실행하면 규칙의 ‘착지’(그 페인 터미널).",
+      "(iteration 2, master) error 상태 제거 — 결과 없음은 오류가 아니라 빈 결과(graph v5와 일치). D2 와이어프레임도 ✕원·오류색을 그리지 않는다.",
+      "(iteration 3) 해부(graph v6): 입력 36px(아이콘 · 입력 · 닫기) / 그룹 제목 / 행 32px(이름 · 그룹) / 맨 위 고정 명령(‘이동…’ · ‘사이드바로’ · ‘탭 행으로’ · ‘패널로’). 예전 ‘구역 이동 명령(사이드바로 · 탭 행으로)’ 두 개에서 넷으로 바뀌었다.",
+      "(iteration 3) 열 때 선택은 첫 고정 명령 ‘이동…’에서 시작한다(graph v6 semantics). Enter는 Go to 피커를 연다. 사이드바로 → 검색 필드, 탭 행으로 → 활성 탭, 패널로 → 첫 목록 행(닫혀 있으면 토글)에 선다(components_states.rules 진입 위치).",
+      "(iteration 3) 카피 키: d2.cmd.goto · d2.cmd.goto_sidebar · d2.cmd.goto_tabbar는 copy/strings.json에 있다(예전 제안 이름 d2.cmd.to_sidebar / to_tabs는 폐기). ‘패널로’는 키가 없다(Phase 7). 검색 중에도 고정 명령이 남는지·검색 중 첫 선택 행은 unresolved."
+    ]
+  },
+  {
+    "id": "goto-picker",
+    "screens": [
+      "D2"
+    ],
+    "variants": [],
+    "interaction": "interactive",
+    "token_refs": [
+      "size.palette",
+      "size.row.menu",
+      "color.surface.popover",
+      "color.status.blocked"
+    ],
+    "states": {
+      "default": {
+        "tokens": [
+          "color.surface.popover",
+          "size.palette",
+          "size.row.menu",
+          "color.status.blocked"
+        ],
+        "roles": {
+          "fill": [
+            "color.surface.popover"
+          ],
+          "size": [
+            "size.palette",
+            "size.row.menu"
+          ],
+          "text": [
+            "color.status.blocked"
+          ]
+        },
+        "note": "status.blocked는 응답 필요 라벨에만"
+      },
+      "focus-visible": {
+        "tokens": [
+          "color.focus.ring"
+        ],
+        "roles": {
+          "ring": [
+            "color.focus.ring"
+          ]
+        }
+      },
+      "error": {
+        "tokens": [
+          "color.feedback.error"
+        ],
+        "roles": {
+          "text": [
+            "color.feedback.error"
+          ]
+        },
+        "note": "결과 없음 문구, 아이콘 동반"
+      }
+    },
+    "not_applicable": {
+      "hover": "목록 행 hover는 선택 이동과 같아 별도 상태로 두지 않는다",
+      "disabled": "항상 쓸 수 있는 컨트롤이라 비활성 상태가 없다",
+      "loading": "즉시 반응하는 로컬 동작이라 로딩 상태가 없다",
+      "success": "결과가 화면 이동이나 상태 변화로 바로 보이므로 별도 성공 상태가 없다"
+    },
+    "anatomy": [
+      "제목 ‘이동…’",
+      "입력",
+      "space 머리글(글자 마크)",
+      "행(status-mark · 이름 · 응답 필요/끝남 · 에이전트 이름)"
+    ],
+    "iteration_notes": [
+      "(iteration 1) 열기는 팔레트 명령 '이동…' + 사이드바 상단 icon-button(D1 R). 단축키 없음.",
+      "(iteration 3) 선택·hover 행 위의 대기 마크는 color.text.muted(components_states.rules). 선택 행 바탕 overlay.selected 위의 status.blocked 글자 3.89:1 · 그룹명 muted 3.98:1은 contrast_pairs에 선언돼 있지 않고 4.5:1에 못 미친다(a11y iter2 C4 조건부 WARN) → unresolved."
+    ]
+  },
+  {
+    "id": "side-panel",
+    "screens": [
+      "D3"
+    ],
+    "variants": [],
+    "interaction": "interactive",
+    "token_refs": [
+      "size.panel.side",
+      "color.surface.chrome",
+      "color.border.default",
+      "color.text.muted"
+    ],
+    "states": {
+      "default": {
+        "tokens": [
+          "color.surface.chrome",
+          "color.border.default",
+          "color.text.muted",
+          "size.panel.side"
+        ],
+        "roles": {
+          "fill": [
+            "color.surface.chrome"
+          ],
+          "border": [
+            "color.border.default"
+          ],
+          "text": [
+            "color.text.muted"
+          ],
+          "size": [
+            "size.panel.side"
+          ]
+        }
+      },
+      "hover": {
+        "tokens": [
+          "color.overlay.hover"
+        ],
+        "roles": {
+          "fill": [
+            "color.overlay.hover"
+          ]
+        }
+      },
+      "focus-visible": {
+        "tokens": [
+          "color.focus.ring"
+        ],
+        "roles": {
+          "ring": [
+            "color.focus.ring"
+          ]
+        }
+      },
+      "loading": {
+        "tokens": [],
+        "roles": {},
+        "unresolved": [
+          "로딩 표시·skeleton"
+        ]
+      },
+      "error": {
+        "tokens": [
+          "color.feedback.error"
+        ],
+        "roles": {
+          "text": [
+            "color.feedback.error"
+          ]
+        },
+        "note": "폴더 없음, 아이콘+문구. (iteration 3) feedback.error vs chrome 쌍은 contrast_pairs에 선언돼 있다(7.40:1)"
+      }
+    },
+    "not_applicable": {
+      "disabled": "항상 쓸 수 있는 컨트롤이라 비활성 상태가 없다",
+      "success": "결과가 화면 이동이나 상태 변화로 바로 보이므로 별도 성공 상태가 없다"
+    },
+    "anatomy": [
+      "패널 머리(파일/변경 사항)",
+      "목록(트리 또는 변경 파일: 상태 글자 · 경로 · +/−)",
+      "크기 조절 손잡이"
+    ],
+    "iteration_notes": [
+      "(iteration 2) error(폴더 없음) 아이콘은 ✕가 든 원 + color.feedback.error.",
+      "(iteration 3) 포커스: 구역 순서 사이드바 → 탭 행 → 오른쪽 패널 → 페인. 패널의 진입 위치는 첫 목록 행(닫혀 있으면 토글)이고 터미널에서는 팔레트 ‘패널로’로 온다. 패널 다음 구역이 페인이라 패널 목록에서 Tab 한 번이면 포커스 페인 터미널이다. v5의 ‘패널을 켜면 포커스는 토글에 남고 닫으면 토글로 돌아온다’ 문장은 v6 규칙에 없다 → unresolved(D1 Q21, D3 Q13). 예전 ‘chrome 위 쌍은 contrast_pairs에 없다’ 문장은 낡아 삭제(선언됨)."
+    ]
+  },
+  {
+    "id": "mobile-session-row",
+    "screens": [
+      "M1"
+    ],
+    "variants": [],
+    "interaction": "interactive",
+    "token_refs": [
+      "size.mobile.row",
+      "size.touch.min",
+      "space.mobile.edge",
+      "color.text.muted"
+    ],
+    "states": {
+      "default": {
+        "tokens": [
+          "color.text.muted",
+          "size.mobile.row",
+          "size.touch.min",
+          "space.mobile.edge"
+        ],
+        "roles": {
+          "text": [
+            "color.text.muted"
+          ],
+          "size": [
+            "size.mobile.row",
+            "size.touch.min"
+          ],
+          "space": [
+            "space.mobile.edge"
+          ]
+        }
+      },
+      "focus-visible": {
+        "tokens": [
+          "color.focus.ring"
+        ],
+        "roles": {
+          "ring": [
+            "color.focus.ring"
+          ]
+        }
+      },
+      "disabled": {
+        "tokens": [],
+        "roles": {},
+        "unresolved": [
+          "오프라인 행 글자·채움 토큰"
+        ]
+      },
+      "loading": {
+        "tokens": [
+          "color.text.muted"
+        ],
+        "roles": {
+          "text": [
+            "color.text.muted"
+          ]
+        },
+        "note": "(iteration 1) 데스크톱 크기로 복원 요청 중: 표시 줄이 '되돌리는 중…'으로 바뀌고 같은 동작 중복 실행을 막는다. 행 탭은 막지 않는다. 진행 표시 모양(스피너 여부)은 unresolved",
+        "unresolved": [
+          "복원 중 진행 표시 모양"
+        ]
+      },
+      "error": {
+        "tokens": [
+          "color.feedback.error"
+        ],
+        "roles": {
+          "text": [
+            "color.feedback.error"
+          ],
+          "icon": [
+            "color.feedback.error"
+          ]
+        },
+        "note": "(iteration 1) 복원 실패: 아이콘+문구, color.feedback.error. 그래프 ref 밖(semantics 근거): color.feedback.error. blocked 색 재사용 금지"
+      }
+    },
+    "not_applicable": {
+      "hover": "터치 전용 화면이라 마우스 올림이 없다",
+      "success": "결과가 화면 이동이나 상태 변화로 바로 보이므로 별도 성공 상태가 없다"
+    },
+    "anatomy": [
+      "status-mark",
+      "제목(안 봤으면 굵게)",
+      "경과 시간",
+      "보조 한 줄(space · 머신 · 미리보기)",
+      "데스크톱 폰 크기 표시",
+      "데스크톱 크기로 동작",
+      "밀기 동작"
+    ],
+    "iteration_notes": [
+      "(iteration 1) 데스크톱 터미널이 폰 크기로 남아 있는 세션에만 '데스크톱이 폰 크기' 표시(아이콘+문구, 색 단독 아님)를 보인다. '데스크톱 크기로'는 길게 누르기 메뉴·스크린 리더 동작·M2/M3 ⋯ 메뉴에 있다.",
+      "(iteration 1) 데몬 API 요구: 세션별 size-owner 상태 + 복원 RPC. 오프라인 행(disabled)에는 표시·동작 없음(unresolved).",
+      "(iteration 2) 복원 실패(error) 아이콘은 ✕가 든 원 + color.feedback.error + m1.row.restore_failed. 오프라인 행 아이콘은 삼각형 + color.feedback.warning.",
+      "(iteration 2) anatomy를 graph 문구와 글자 그대로 맞췄다(예전 ‘(iteration 1)’ 접두어 제거). 해당 항목은 iteration 1에 추가된 것이다.",
+      "(iteration 3) 포커스 문장 정정(a11y iter2 K5): ‘누르면 Chat UI로 가서 답장 칸에 포커스’는 삭제했다. 행은 포커스 문구를 따로 갖지 않으며, 착지 포커스는 모바일 포커스 이동 규칙을 따른다(화면 제목; 응답 필요 행에서 M2로 오면 질문 카드의 명령 블록, 다음이 첫 선택지). 답장 칸에는 포커스가 가지 않는다.",
+      "(iteration 3) 눌림(overlay.selected) 바탕 위의 대기(idle) 마크는 color.status.idle이 아니라 color.text.muted로 그린다(components_states.rules). color.text.muted는 이 컴포넌트의 token_refs에 이미 있다."
+    ]
+  },
+  {
+    "id": "connection-line",
+    "screens": [
+      "M1",
+      "M2",
+      "M3"
+    ],
+    "variants": [],
+    "interaction": "non-interactive: 상태 알림이며 재연결 버튼은 icon-button 규칙을 따른다",
+    "token_refs": [
+      "color.text.muted",
+      "color.surface.raised",
+      "color.feedback.warning"
+    ],
+    "states": {
+      "connecting": {
+        "tokens": [
+          "color.surface.raised",
+          "color.text.muted"
+        ],
+        "roles": {
+          "fill": [
+            "color.surface.raised"
+          ],
+          "text": [
+            "color.text.muted"
+          ]
+        }
+      },
+      "disconnected": {
+        "tokens": [
+          "color.surface.raised",
+          "color.feedback.warning"
+        ],
+        "roles": {
+          "fill": [
+            "color.surface.raised"
+          ],
+          "text": [
+            "color.feedback.warning"
+          ]
+        },
+        "note": "아이콘+문구"
+      },
+      "reconnecting": {
+        "tokens": [
+          "color.surface.raised",
+          "color.feedback.warning"
+        ],
+        "roles": {
+          "fill": [
+            "color.surface.raised"
+          ],
+          "text": [
+            "color.feedback.warning"
+          ]
+        },
+        "note": "아이콘+문구"
+      }
+    },
+    "not_applicable": {},
+    "anatomy": [
+      "아이콘",
+      "상태 문구",
+      "재연결 버튼(있을 때)"
+    ],
+    "iteration_notes": [
+      "(iteration 2) disconnected·reconnecting 아이콘은 삼각형(!·✕원 아님), color.feedback.warning."
+    ]
+  },
+  {
+    "id": "chat-message",
+    "screens": [
+      "M2"
+    ],
+    "variants": [],
+    "interaction": "non-interactive: 읽기 전용 대화 기록",
+    "token_refs": [
+      "radius.mobile.surface",
+      "color.surface.raised",
+      "color.text.primary",
+      "color.text.muted"
+    ],
+    "states": {
+      "user": {
+        "tokens": [
+          "color.surface.raised",
+          "color.text.primary",
+          "radius.mobile.surface"
+        ],
+        "roles": {
+          "fill": [
+            "color.surface.raised"
+          ],
+          "text": [
+            "color.text.primary"
+          ],
+          "shape": [
+            "radius.mobile.surface"
+          ]
+        }
+      },
+      "agent": {
+        "tokens": [
+          "color.text.primary"
+        ],
+        "roles": {
+          "text": [
+            "color.text.primary"
+          ]
+        },
+        "note": "말풍선 없음"
+      },
+      "event": {
+        "tokens": [
+          "color.text.muted"
+        ],
+        "roles": {
+          "text": [
+            "color.text.muted"
+          ]
+        }
+      },
+      "turn-status": {
+        "tokens": [
+          "color.text.muted"
+        ],
+        "roles": {
+          "text": [
+            "color.text.muted"
+          ]
+        }
+      }
+    },
+    "not_applicable": {},
+    "anatomy": [
+      "사용자 말풍선(최대 88%)",
+      "에이전트 본문",
+      "도구·이벤트 한 줄(접힘)",
+      "턴 상태 줄"
+    ]
+  },
+  {
+    "id": "prompt-card",
+    "screens": [
+      "M1",
+      "M2"
+    ],
+    "variants": [],
+    "interaction": "interactive",
+    "token_refs": [
+      "color.surface.popover",
+      "radius.mobile.surface",
+      "size.touch.min",
+      "color.status.blocked",
+      "color.surface.sheet",
+      "color.text.terminal"
+    ],
+    "states": {
+      "default": {
+        "tokens": [
+          "color.surface.popover",
+          "radius.mobile.surface",
+          "size.touch.min",
+          "color.status.blocked",
+          "color.surface.sheet",
+          "color.text.terminal"
+        ],
+        "roles": {
+          "fill": [
+            "color.surface.popover"
+          ],
+          "shape": [
+            "radius.mobile.surface"
+          ],
+          "size": [
+            "size.touch.min"
+          ],
+          "accent": [
+            "color.status.blocked"
+          ],
+          "inset_fill": [
+            "color.surface.sheet"
+          ],
+          "inset_text": [
+            "color.text.terminal"
+          ]
+        },
+        "note": "(iteration 2) 요청 명령 블록: 카드(color.surface.popover) 안에 color.surface.sheet 바탕 + color.text.terminal 글자(sheet 위 11.87:1, contrast_pairs 선언), 터미널 글꼴(mobile-terminal), 길면 줄바꿈·말줄임 없음. 선택지 순서 예 → 아니요 → 구분 → 이 명령은 항상 허용(마지막, m2.card.opt_always). 아이콘·강조는 color.status.blocked 글자·선만"
+      },
+      "focus-visible": {
+        "tokens": [
+          "color.focus.ring"
+        ],
+        "roles": {
+          "ring": [
+            "color.focus.ring"
+          ]
+        },
+        "note": "(iteration 3) 착지 포커스 = 요청 명령 블록(실행할 명령), 다음 = 첫 선택지(응답 필요 행에서 M2로 올 때, 모바일 포커스 이동 규칙). 화면 리더가 명령을 먼저 읽는다. 소프트 키보드는 자동으로 올리지 않고 답장 칸을 누를 때만 올린다. 답장 칸에는 포커스가 가지 않는다."
+      },
+      "loading": {
+        "tokens": [],
+        "roles": {},
+        "unresolved": [
+          "진행 표시 방식과 토큰"
+        ]
+      },
+      "error": {
+        "tokens": [
+          "color.feedback.error"
+        ],
+        "roles": {
+          "text": [
+            "color.feedback.error"
+          ]
+        },
+        "note": "아이콘+문구+다시 시도; (iteration 2) 오류 아이콘은 ✕가 든 원(! 아님)"
+      },
+      "success": {
+        "tokens": [],
+        "roles": {},
+        "unresolved": [
+          "성공 표시(와이어프레임: 카드 닫힘, 별도 표시 없음)"
+        ]
+      }
+    },
+    "not_applicable": {
+      "hover": "터치 전용 화면이라 마우스 올림이 없다",
+      "disabled": "항상 쓸 수 있는 컨트롤이라 비활성 상태가 없다"
+    },
+    "anatomy": [
+      "‘{에이전트}가 물어요’ 제목",
+      "질문·요청",
+      "요청 명령 블록(터미널 글꼴, 카드 안에 그대로, 길면 줄바꿈)",
+      "선택지 행",
+      "나중에 / 멈추기 / 터미널에서 답하기"
+    ],
+    "iteration_notes": [
+      "(iteration 2) 카드 안 명령 블록·항상 허용 분리·착지 포커스·키보드 미상승이 graph semantics로 들어왔다. 새 token_refs: color.surface.sheet, color.text.terminal.",
+      "(iteration 2) unresolved: 명령 블록 최대 높이·스크롤, 블록 경계 표현(sheet 면 vs popover 면 대비 쌍 없음), 명령이 없는 질문일 때 블록 유무, m2.card.*_hint 표시 방식, 카드 접힘·닫힘 뒤 포커스.",
+      "(iteration 3) 착지 포커스가 ‘첫 선택지’에서 ‘명령 블록, 다음이 첫 선택지’로 바뀌었다(graph v6 rules[5]·prompt-card semantics). 예전 iteration 2 문장은 대체됐다. 선택지 라벨은 strings.json 현재 값(‘이 명령은 항상 허용’)을 쓴다. token_refs 변화 없음."
+    ]
+  },
+  {
+    "id": "composer",
+    "screens": [
+      "M1",
+      "M2"
+    ],
+    "variants": [],
+    "interaction": "interactive",
+    "token_refs": [
+      "size.touch.min",
+      "radius.mobile.surface",
+      "color.border.control",
+      "color.feedback.error"
+    ],
+    "states": {
+      "default": {
+        "tokens": [
+          "color.border.control",
+          "radius.mobile.surface",
+          "size.touch.min"
+        ],
+        "roles": {
+          "border": [
+            "color.border.control"
+          ],
+          "shape": [
+            "radius.mobile.surface"
+          ],
+          "size": [
+            "size.touch.min"
+          ]
+        }
+      },
+      "focus-visible": {
+        "tokens": [
+          "color.focus.ring",
+          "color.border.control"
+        ],
+        "roles": {
+          "ring": [
+            "color.focus.ring"
+          ],
+          "border": [
+            "color.border.control"
+          ]
+        }
+      },
+      "disabled": {
+        "tokens": [
+          "color.border.control"
+        ],
+        "roles": {
+          "border": [
+            "color.border.control"
+          ]
+        },
+        "unresolved": [
+          "비활성 글자·채움"
+        ]
+      },
+      "loading": {
+        "tokens": [],
+        "roles": {},
+        "unresolved": [
+          "보내는 중 표시"
+        ]
+      },
+      "error": {
+        "tokens": [
+          "color.feedback.error",
+          "color.border.control"
+        ],
+        "roles": {
+          "text": [
+            "color.feedback.error"
+          ],
+          "border": [
+            "color.border.control"
+          ]
+        },
+        "note": "아이콘+문구, 입력 내용 보존"
+      }
+    },
+    "not_applicable": {
+      "hover": "터치 전용 화면이라 마우스 올림이 없다",
+      "success": "결과가 화면 이동이나 상태 변화로 바로 보이므로 별도 성공 상태가 없다"
+    },
+    "anatomy": [
+      "입력칸",
+      "보내기 버튼"
+    ],
+    "iteration_notes": [
+      "(iteration 2) error(전송 실패) 아이콘은 ✕가 든 원 + color.feedback.error + common.send_failed.",
+      "(iteration 3) 입력칸 접근성 이름 ‘답장’은 copy/strings.json에 키가 없다(m2.composer.placeholder ‘답장 입력…’만 있음) — Phase 7이 키를 정해야 한다(a11y iter2 C20a). 착지 포커스는 답장 칸이 아니다(모바일 포커스 이동 규칙)."
+    ]
+  },
+  {
+    "id": "terminal-key-bar",
+    "screens": [
+      "M3"
+    ],
+    "variants": [],
+    "interaction": "interactive",
+    "token_refs": [
+      "size.touch.min",
+      "color.surface.chrome",
+      "color.overlay.selected"
+    ],
+    "states": {
+      "default": {
+        "tokens": [
+          "color.surface.chrome",
+          "size.touch.min"
+        ],
+        "roles": {
+          "fill": [
+            "color.surface.chrome"
+          ],
+          "size": [
+            "size.touch.min"
+          ]
+        }
+      },
+      "focus-visible": {
+        "tokens": [
+          "color.focus.ring"
+        ],
+        "roles": {
+          "ring": [
+            "color.focus.ring"
+          ]
+        }
+      },
+      "success": {
+        "tokens": [
+          "color.overlay.selected"
+        ],
+        "roles": {
+          "fill": [
+            "color.overlay.selected"
+          ]
+        },
+        "note": "ctrl/alt 고정 표시"
+      }
+    },
+    "not_applicable": {
+      "hover": "터치 전용 화면이라 마우스 올림이 없다",
+      "disabled": "항상 쓸 수 있는 컨트롤이라 비활성 상태가 없다",
+      "loading": "즉시 반응하는 로컬 동작이라 로딩 상태가 없다",
+      "error": "실패할 수 있는 원격 동작이 없다"
+    },
+    "anatomy": [
+      "esc",
+      "ctrl(sticky)",
+      "alt(sticky)",
+      "tab",
+      "방향키",
+      "붙여넣기",
+      "고정: 작성 · 키보드 · Enter"
+    ]
+  },
+  {
+    "id": "size-chip",
+    "screens": [
+      "M3"
+    ],
+    "variants": [],
+    "interaction": "interactive",
+    "token_refs": [
+      "size.touch.min",
+      "radius.row",
+      "color.surface.raised"
+    ],
+    "states": {
+      "default": {
+        "tokens": [
+          "color.surface.raised",
+          "radius.row",
+          "size.touch.min"
+        ],
+        "roles": {
+          "fill": [
+            "color.surface.raised"
+          ],
+          "shape": [
+            "radius.row"
+          ],
+          "size": [
+            "size.touch.min"
+          ]
+        }
+      },
+      "focus-visible": {
+        "tokens": [
+          "color.focus.ring"
+        ],
+        "roles": {
+          "ring": [
+            "color.focus.ring"
+          ]
+        }
+      },
+      "loading": {
+        "tokens": [],
+        "roles": {},
+        "unresolved": [
+          "적용 중 표시"
+        ]
+      }
+    },
+    "not_applicable": {
+      "hover": "터치 전용 화면이라 마우스 올림이 없다",
+      "disabled": "항상 쓸 수 있는 컨트롤이라 비활성 상태가 없다",
+      "error": "실패할 수 있는 원격 동작이 없다",
+      "success": "결과가 화면 이동이나 상태 변화로 바로 보이므로 별도 성공 상태가 없다"
+    },
+    "anatomy": [
+      "휴대폰 아이콘",
+      "‘폰 크기 · 떠나면 5분 뒤 복원’"
+    ]
+  },
+  {
+    "id": "choice-sheet",
+    "screens": [
+      "M2",
+      "M3",
+      "M4"
+    ],
+    "variants": [
+      "session",
+      "default-setting"
+    ],
+    "interaction": "interactive",
+    "token_refs": [
+      "size.touch.min",
+      "color.surface.popover",
+      "radius.mobile.surface",
+      "color.accent.base",
+      "color.border.control"
+    ],
+    "states": {
+      "default": {
+        "tokens": [
+          "color.surface.popover",
+          "radius.mobile.surface",
+          "size.touch.min",
+          "color.border.control"
+        ],
+        "roles": {
+          "fill": [
+            "color.surface.popover"
+          ],
+          "shape": [
+            "radius.mobile.surface"
+          ],
+          "size": [
+            "size.touch.min"
+          ],
+          "border": [
+            "color.border.control"
+          ]
+        },
+        "note": "라디오 경계=border.control"
+      },
+      "focus-visible": {
+        "tokens": [
+          "color.focus.ring"
+        ],
+        "roles": {
+          "ring": [
+            "color.focus.ring"
+          ]
+        }
+      },
+      "success": {
+        "tokens": [
+          "color.accent.base"
+        ],
+        "roles": {
+          "accent": [
+            "color.accent.base"
+          ]
+        },
+        "note": "선택된 라디오 (iteration 1) 새 컴퓨터는 5분 뒤 복원이 미리 선택됨"
+      }
+    },
+    "not_applicable": {
+      "hover": "터치 전용 화면이라 마우스 올림이 없다",
+      "disabled": "항상 쓸 수 있는 컨트롤이라 비활성 상태가 없다",
+      "loading": "즉시 반응하는 로컬 동작이라 로딩 상태가 없다",
+      "error": "실패할 수 있는 원격 동작이 없다"
+    },
+    "anatomy": [
+      "제목",
+      "라디오 행(폰 크기 유지 / 1·5·30분 뒤 복원)",
+      "설명"
+    ],
+    "iteration_notes": [
+      "(iteration 1) M3 session은 이 세션만, M4 default-setting은 컴퓨터별 기본값이며 처음 값은 5분 뒤 복원(새 컴퓨터 기본 선택).",
+      "(iteration 1) 각 선택지 아래 한 줄: 폰 크기 유지=데스크톱은 좁은 채로 남고 복원할 때까지 복원 띠가 뜬다 / N분 뒤 복원=떠난 N분 뒤 데스크톱이 원래 크기로 돌아간다. 문구는 Phase 7.",
+      "(iteration 2) 문구 키: 설명 policy.explain, 선택지 policy.keep / after_1 / after_5 / after_30, 선택지 아래 결과 policy.keep_desc / policy.after_desc, 기본 태그 policy.default_tag(5분 뒤 복원 행). policy.hint(CLI 재그림)는 그리지 않았고 (iteration 3) strings.json에도 키가 없다. 시트를 닫으면 연 컨트롤로 포커스가 돌아간다(모바일 포커스 이동 규칙).",
+      "(iteration 2) anatomy를 graph 문구와 글자 그대로 맞췄다(예전 ‘(iteration 1)’ 접두어 제거). 해당 항목은 iteration 1에 추가된 것이다."
+    ]
+  },
+  {
+    "id": "compose-sheet",
+    "screens": [
+      "M3"
+    ],
+    "variants": [],
+    "interaction": "interactive",
+    "token_refs": [
+      "size.touch.min",
+      "color.surface.popover",
+      "color.border.control"
+    ],
+    "states": {
+      "default": {
+        "tokens": [
+          "color.surface.popover",
+          "color.border.control",
+          "size.touch.min"
+        ],
+        "roles": {
+          "fill": [
+            "color.surface.popover"
+          ],
+          "border": [
+            "color.border.control"
+          ],
+          "size": [
+            "size.touch.min"
+          ]
+        }
+      },
+      "focus-visible": {
+        "tokens": [
+          "color.focus.ring"
+        ],
+        "roles": {
+          "ring": [
+            "color.focus.ring"
+          ]
+        }
+      },
+      "disabled": {
+        "tokens": [],
+        "roles": {},
+        "unresolved": [
+          "보내기 비활성 글자·채움"
+        ]
+      }
+    },
+    "not_applicable": {
+      "hover": "터치 전용 화면이라 마우스 올림이 없다",
+      "loading": "즉시 반응하는 로컬 동작이라 로딩 상태가 없다",
+      "error": "실패할 수 있는 원격 동작이 없다",
+      "success": "결과가 화면 이동이나 상태 변화로 바로 보이므로 별도 성공 상태가 없다"
+    },
+    "anatomy": [
+      "여러 줄 입력",
+      "붙여넣고 Enter 버튼"
+    ]
+  },
+  {
+    "id": "primary-button",
+    "screens": [
+      "M3",
+      "M5"
+    ],
+    "variants": [],
+    "interaction": "interactive",
+    "token_refs": [
+      "color.accent.base",
+      "color.accent.foreground",
+      "size.touch.min",
+      "radius.row",
+      "color.feedback.error"
+    ],
+    "states": {
+      "default": {
+        "tokens": [
+          "color.accent.base",
+          "color.accent.foreground",
+          "size.touch.min",
+          "radius.row"
+        ],
+        "roles": {
+          "fill": [
+            "color.accent.base"
+          ],
+          "text": [
+            "color.accent.foreground"
+          ],
+          "size": [
+            "size.touch.min"
+          ],
+          "shape": [
+            "radius.row"
+          ]
+        }
+      },
+      "hover": {
+        "tokens": [],
+        "roles": {},
+        "unresolved": [
+          "hover 채움 토큰"
+        ]
+      },
+      "focus-visible": {
+        "tokens": [
+          "color.focus.ring"
+        ],
+        "roles": {
+          "ring": [
+            "color.focus.ring"
+          ]
+        }
+      },
+      "disabled": {
+        "tokens": [],
+        "roles": {},
+        "unresolved": [
+          "비활성 채움·글자"
+        ]
+      },
+      "loading": {
+        "tokens": [
+          "color.accent.base",
+          "color.accent.foreground"
+        ],
+        "roles": {
+          "fill": [
+            "color.accent.base"
+          ],
+          "text": [
+            "color.accent.foreground"
+          ]
+        },
+        "unresolved": [
+          "진행 표시 토큰"
+        ],
+        "note": "라벨 폭 유지, 중복 실행 막음"
+      },
+      "error": {
+        "tokens": [
+          "color.feedback.error"
+        ],
+        "roles": {
+          "text": [
+            "color.feedback.error"
+          ]
+        },
+        "note": "아이콘+문구"
+      },
+      "success": {
+        "tokens": [],
+        "roles": {},
+        "unresolved": [
+          "성공 표시"
+        ]
+      }
+    },
+    "not_applicable": {},
+    "anatomy": [
+      "라벨",
+      "진행 표시"
+    ],
+    "iteration_notes": [
+      "(iteration 2) error 아이콘은 ✕가 든 원 + color.feedback.error."
+    ]
+  },
+  {
+    "id": "first-connection",
+    "screens": [
+      "M5"
+    ],
+    "variants": [],
+    "interaction": "non-interactive: 구성 틀이며 조작은 primary-button이 맡는다",
+    "token_refs": [
+      "color.brand.coral",
+      "space.mobile.edge"
+    ],
+    "states": {
+      "first-run": {
+        "tokens": [
+          "color.brand.coral",
+          "space.mobile.edge"
+        ],
+        "roles": {
+          "accent": [
+            "color.brand.coral"
+          ],
+          "space": [
+            "space.mobile.edge"
+          ]
+        },
+        "note": "coral은 로고 마크 전용"
+      },
+      "connecting": {
+        "tokens": [
+          "space.mobile.edge"
+        ],
+        "roles": {
+          "space": [
+            "space.mobile.edge"
+          ]
+        },
+        "note": "하위 primary-button loading"
+      },
+      "failed": {
+        "tokens": [
+          "color.feedback.error",
+          "space.mobile.edge"
+        ],
+        "roles": {
+          "text": [
+            "color.feedback.error"
+          ],
+          "space": [
+            "space.mobile.edge"
+          ]
+        },
+        "note": "아이콘+문구, 하위 primary-button error"
+      }
+    },
+    "not_applicable": {},
+    "anatomy": [
+      "로고 마크",
+      "‘krill’ 글자",
+      "한 줄 설명",
+      "연결 방법 자리",
+      "primary-button"
+    ],
+    "iteration_notes": [
+      "(iteration 2) failed 아이콘은 ✕가 든 원 + color.feedback.error. journey.mmd에 M5 노드가 들어왔다(첫 실행 → M5 → 성공 → M1). 연결 방법·원인·취소 문구는 strings.json에서도 열린 슬롯."
+    ]
+  },
+  {
+    "id": "search-field",
+    "screens": [
+      "D1"
+    ],
+    "variants": [],
+    "interaction": "interactive",
+    "token_refs": [
+      "size.control",
+      "radius.row",
+      "color.border.control",
+      "color.surface.chrome",
+      "color.text.muted",
+      "color.focus.ring"
+    ],
+    "states": {
+      "default": {
+        "tokens": [
+          "color.surface.chrome",
+          "color.border.control",
+          "color.text.muted",
+          "size.control",
+          "radius.row"
+        ]
+      },
+      "hover": {
+        "tokens": [
+          "color.overlay.hover",
+          "color.border.control"
+        ]
+      },
+      "focus-visible": {
+        "tokens": [
+          "color.focus.ring"
+        ]
+      }
+    },
+    "not_applicable": {
+      "disabled": "항상 쓸 수 있는 컨트롤이라 비활성 상태가 없다",
+      "loading": "즉시 반응하는 로컬 동작이라 로딩 상태가 없다",
+      "error": "실패할 수 있는 원격 동작이 없다",
+      "success": "결과가 화면 이동이나 상태 변화로 바로 보이므로 별도 성공 상태가 없다"
+    },
+    "anatomy": [
+      "검색 아이콘",
+      "자리표시 ‘검색 또는 실행’"
+    ],
+    "iteration_notes": [
+      "(iteration 1) master 추가: 단축키 대신 팔레트 진입점. border.control on chrome 4.34:1",
+      "(iteration 2) 포커스 이동 규칙의 사이드바 구역 첫 항목(검색). 누르거나 Enter로 command-palette를 연다. 터미널에서는 ⌘⇧P / Ctrl+Shift+P가 같은 팔레트를 연다.",
+      "(iteration 3) 구역 ① 사이드바의 진입 위치(포커스 이동 규칙: 구역에 들어가면 사이드바는 검색 필드). 팔레트 ‘사이드바로’의 도착점이다."
+    ]
+  }
+]

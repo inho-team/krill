@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "state": "PROPOSE_PLAN",
+  "prefilled_slots": {
+    "audience": "AI 코딩 에이전트 여럿을 동시에 돌리는 개발자(현재는 사용자 본인, 상용 배포 방향)",
+    "exit_scope": "다중 surface 4개: 데스크톱 메인 창(사이드바 spaces·agents + 탭 바 + 터미널 페인, 268px/44px 레일), 모바일 세션 목록, 모바일 Chat UI, 모바일 터미널(폰 크기 resize + 떠날 때 유지/N분 뒤 복원 선택)",
+    "cta_primary": "어느 에이전트가 나를 기다리는지(blocked/done) 보고 바로 응답",
+    "visual_grounding": "herdr-app 로컬 소스 ~/orca/external/herdr-app (v0.1.20, 4db83ff) + docs/analysis/01-herdr.md 시각 디자인 절; 카탈로그 레퍼런스는 보조",
+    "design_system_strategy": "establish"
+  },
+  "deferred_slots": [],
+  "decision_ledger_ref": "council/decision-ledger.json",
+  "ledger_sha256": "4e66044ecc2fe81fb7cb77bdca9f40f9b98a19a66566cb326951dacbc7299aff",
+  "ctx_prime_ref": "ctx-prime.json",
+  "created_at": "2026-12-08T23:10:27.486Z",
+  "user_override": {
+    "at": "2026-12-08T23:11:26.473332Z",
+    "reason": "ctx-prime이 target/doc rustdoc HTML을 surface로 오인해 auto 값(단일 화면, View docs CTA, surface-local-only)이 사실과 달라 사용자 확인으로 교체. wow_moment는 master 판단."
+  }
+}

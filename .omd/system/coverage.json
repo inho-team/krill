@@ -1,0 +1,103 @@
+{
+  "checks": {
+    "assets_fonts_licenses": {
+      "method": "controller-computed-system-graph-v2",
+      "pass": true
+    },
+    "bound_system_authority": {
+      "method": "controller-computed-system-graph-v2",
+      "pass": true
+    },
+    "component_state_coverage": {
+      "method": "controller-computed-system-graph-v2",
+      "pass": true
+    },
+    "contrast": {
+      "method": "controller-computed-system-graph-v2",
+      "pass": true
+    },
+    "implementation_contract_complete": {
+      "method": "controller-computed-system-graph-v2",
+      "pass": true
+    },
+    "opaque_extension_preservation": {
+      "method": "controller-computed-system-graph-v2",
+      "pass": true
+    },
+    "portable_core_structure": {
+      "method": "controller-computed-system-graph-v2",
+      "pass": true
+    },
+    "reduced_motion": {
+      "method": "controller-computed-system-graph-v2",
+      "pass": true
+    },
+    "responsive_320_200": {
+      "method": "controller-computed-system-graph-v2",
+      "pass": true
+    },
+    "token_reference_closure": {
+      "method": "controller-computed-system-graph-v2",
+      "pass": true
+    },
+    "unknown_absence": {
+      "method": "controller-computed-system-graph-v2",
+      "pass": true
+    }
+  },
+  "design_md_sha256": "3b42a244cdb333d4eccb75af085bf3da75ba8d67935fea8f33b97e2de8059742",
+  "graph_sha256": "a9a9a11099be3acf84f68282a65ee0f7e3024a452624eaaf18ae81b34600af33",
+  "groups": {
+    "components-states": {
+      "evidence": [
+        ".omd/runs/run-2026-12-08T23-10-19-131Z-krill-데스크톱모바일-앱-화면-디자인-flutter-herdr-app/screens.md",
+        ".omd/runs/run-2026-12-08T23-10-19-131Z-krill-데스크톱모바일-앱-화면-디자인-flutter-herdr-app/research/cluster-a-desktop.md",
+        ".omd/runs/run-2026-12-08T23-10-19-131Z-krill-데스크톱모바일-앱-화면-디자인-flutter-herdr-app/research/cluster-b-mobile.md"
+      ],
+      "status": "covered"
+    },
+    "content-locales": {
+      "evidence": [
+        ".omd/runs/run-2026-12-08T23-10-19-131Z-krill-데스크톱모바일-앱-화면-디자인-flutter-herdr-app/checkpoints/plan-review.answers.json"
+      ],
+      "status": "covered"
+    },
+    "experience": {
+      "evidence": [
+        ".omd/runs/run-2026-12-08T23-10-19-131Z-krill-데스크톱모바일-앱-화면-디자인-flutter-herdr-app/OMD-PLAN.md",
+        ".omd/runs/run-2026-12-08T23-10-19-131Z-krill-데스크톱모바일-앱-화면-디자인-flutter-herdr-app/screens.md"
+      ],
+      "status": "covered"
+    },
+    "foundations": {
+      "evidence": [
+        "docs/analysis/01-herdr.md",
+        ".omd/runs/run-2026-12-08T23-10-19-131Z-krill-데스크톱모바일-앱-화면-디자인-flutter-herdr-app/system/contrast-check.md"
+      ],
+      "status": "covered"
+    },
+    "governance": {
+      "evidence": [
+        "CLAUDE.md",
+        ".omd/runs/run-2026-12-08T23-10-19-131Z-krill-데스크톱모바일-앱-화면-디자인-flutter-herdr-app/OMD-PLAN.md"
+      ],
+      "status": "covered"
+    },
+    "layout-platforms": {
+      "evidence": [
+        ".omd/runs/run-2026-12-08T23-10-19-131Z-krill-데스크톱모바일-앱-화면-디자인-flutter-herdr-app/research/cluster-a-desktop.md",
+        ".omd/runs/run-2026-12-08T23-10-19-131Z-krill-데스크톱모바일-앱-화면-디자인-flutter-herdr-app/research/cluster-b-mobile.md",
+        "CLAUDE.md"
+      ],
+      "status": "covered"
+    },
+    "typography-assets": {
+      "evidence": [
+        "docs/analysis/01-herdr.md",
+        "assets/brand/logo.png"
+      ],
+      "status": "covered"
+    }
+  },
+  "schema_version": "2.0.0"
+}
