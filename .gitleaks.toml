@@ -1,0 +1,14 @@
+# Secret scan rules used by .githooks and `gitleaks git`.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Vendored minified libraries whose identifiers look like keys"
+paths = ['''(^|/)xterm(\.min)?\.js$''']
+
+[[allowlists]]
+description = "Fake keys in push tests"
+regexes = [
+  '''abcdefghijklmnopqrstuv0123456789ABCDEFGHIJK''',
+  '''0123456789abcdefghijklABCDEFGHIJKLMNOPQRSTU''',
+]

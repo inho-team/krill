@@ -1,0 +1,15 @@
+#!/bin/sh
+# Blocks commits whose staged changes contain secrets.
+# Enable once per clone: git config core.hooksPath .githooks
+set -eu
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "gitleaks가 없어 커밋을 막았습니다. 설치: brew install gitleaks (Windows: winget install gitleaks)" >&2
+  exit 1
+fi
+
+if ! gitleaks git --pre-commit --staged --redact --no-banner -v; then
+  echo "커밋에 비밀값으로 보이는 내용이 있습니다. 위 결과를 확인하고 지운 뒤 다시 커밋하세요." >&2
+  echo "오탐이면 .gitleaks.toml 허용 목록에 추가하세요." >&2
+  exit 1
+fi

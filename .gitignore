@@ -8,3 +8,33 @@ native/*/.build/
 /app/.dart_tool/
 /app/build/
 /app/lib/l10n/app_localizations*.dart
+
+# Local agent state
+.claude/settings.local.json
+.claude/worktrees/
+
+# Secrets and credentials
+.env
+.env.*
+!.env.example
+.dev.vars*
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.mobileprovision
+*.provisionprofile
+id_rsa*
+id_ed25519*
+credentials.json
+service-account*.json
+*-service-account.json
+google-services.json
+GoogleService-Info.plist
+key.properties
+**/android/local.properties
+.npmrc
+.netrc
