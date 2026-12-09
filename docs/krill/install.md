@@ -177,9 +177,9 @@ args = ["--dangerously-bypass-approvals-and-sandbox"]
 
 ### 릴리스 만들기
 
-1. `crates/krill/Cargo.toml`과 나머지 크레이트의 `version`을 새 버전으로 올리고 커밋합니다.
+1. `crates/krill/Cargo.toml`, 나머지 크레이트, `app/pubspec.yaml`의 `version`을 새 버전으로 올리고 커밋합니다.
 2. `git tag vX.Y.Z && git push origin vX.Y.Z`로 태그를 푸시합니다.
-3. `.github/workflows/release.yml`이 태그와 크레이트 버전을 확인한 뒤 macOS 유니버설 바이너리, Windows CLI 번들, `krill-app-windows-x64.zip`을 빌드합니다. 모두 성공하면 압축 파일과 `SHA256SUMS`를 올리고 릴리스를 공개합니다. 워크플로를 수동으로 실행하면 Windows 데스크톱 앱 zip을 Actions 산출물로 받을 수 있습니다.
+3. `.github/workflows/release.yml`이 태그와 크레이트 및 앱 버전을 확인한 뒤 macOS 유니버설 바이너리, Windows CLI 번들, `krill-app-windows-x64.zip`을 빌드합니다. 모두 성공하면 압축 파일과 `SHA256SUMS`를 올리고 릴리스를 공개합니다. 워크플로를 수동으로 실행하면 Windows 데스크톱 앱 zip을 Actions 산출물로 받을 수 있습니다.
 
 ### 소스로 업데이트
 

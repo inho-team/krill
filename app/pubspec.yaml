@@ -1,7 +1,7 @@
 name: krill_app
 description: The Krill desktop and mobile application.
 publish_to: none
-version: 0.2.0+1
+version: 0.3.0+1
 
 environment:
   sdk: '>=3.14.0 <4.0.0'

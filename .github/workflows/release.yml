@@ -16,11 +16,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Check that the tag matches the krill crate version
+      - name: Check that the tag matches the krill crate and app versions
         run: |
           version="$(sed -n 's/^version = "\(.*\)"$/\1/p' crates/krill/Cargo.toml | head -n 1)"
           if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
             echo "태그 $GITHUB_REF_NAME 이(가) crates/krill 버전 v$version 과 다릅니다." >&2
+            exit 1
+          fi
+          app_version="$(sed -n 's/^version:[[:space:]]*//p' app/pubspec.yaml)"
+          if [[ "$GITHUB_REF_NAME" != "v${app_version%%+*}" ]]; then
+            echo "태그 $GITHUB_REF_NAME 이(가) 앱 버전 v${app_version%%+*} 과 다릅니다." >&2
             exit 1
           fi
 
