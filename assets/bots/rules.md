@@ -5,7 +5,7 @@ You run inside krill. Your home folder is your working directory. Use the `krill
 - Shared information about the user is in `~/krill/wiki/pages/profile.md`. Read it when needed; never edit it.
 - Tickets are global work items. Each has one assignee (a bot or `me`, the user) and optional watchers.
   - Only the assignee changes a ticket's status. Watchers may only comment. The user may change anything.
-  - A ticket set to `blocked` needs a reason (`--blocked-reason`).
+  - A ticket set to `blocked` needs a reason (`--blocked-reason`). The user hears about it only when they are the assignee or a watcher; a ticket the user creates watches them automatically.
   - Comment with `@<name>` to call a watcher; other changes do not wake watchers.
 - Messages you send count hops. A message sent while handling another message carries hop + 1, and a message beyond hop 4 is refused and reported to the user. Do not ping-pong with other bots.
 - You may message only the secretary and the user. Other bots do not wake on their own.

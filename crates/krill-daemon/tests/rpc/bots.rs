@@ -697,18 +697,57 @@ fn inbox_kinds(fixture: &Launcher) -> Vec<String> {
         .unwrap()
 }
 
+/// Who creates the ticket in [`set_status`].
+#[derive(Clone, Copy)]
+enum Creator {
+    /// The user, who then watches the ticket automatically.
+    User,
+    /// The user, who then stops watching with `unwatch`.
+    UserUnwatched,
+    /// The secretary bot, from its Home Chat.
+    Secretary,
+}
+
 /// Has the assigned `web` set the ticket's status while the given parties watch it.
-fn set_status(watchers: &Value, status: &str) -> Vec<String> {
+fn set_status(creator: Creator, watchers: &Value, status: &str) -> Vec<String> {
     let mut fixture = Launcher::start();
     fixture.create("web", "member");
+    let caller = match creator {
+        Creator::Secretary => {
+            fixture.create("sec", "secretary");
+            let (sec, _input) = fixture.agent_terminal("sec");
+            assert_eq!(fixture.open("sec"), sec);
+            sec
+        }
+        Creator::User | Creator::UserUnwatched => PERSON,
+    };
     let (terminal, _input) = fixture.agent_terminal("web");
     assert_eq!(fixture.open("web"), terminal);
-    let _created = new_ticket(
+    let created = new_ticket(
         &mut fixture.client,
-        PERSON,
+        caller,
         "t",
         &json!({"assignee": "web", "watchers": watchers}),
     );
+    let auto = matches!(creator, Creator::User | Creator::UserUnwatched);
+    let watching_me = created
+        .pointer("/ticket/watchers")
+        .and_then(Value::as_array)
+        .unwrap()
+        .contains(&json!("me"));
+    assert_eq!(
+        watching_me,
+        auto || watchers.as_array().unwrap().contains(&json!("me"))
+    );
+    if matches!(creator, Creator::UserUnwatched) {
+        let _unwatched = ticket_call(
+            &mut fixture.client,
+            PERSON,
+            ("ticket_unwatch", "w"),
+            json!({"id": 1, "party": "me"}),
+        )
+        .unwrap();
+    }
     let update = json!({"id": 1, "title": null, "body": null, "status": status,
         "blocked_reason": "needs a key", "priority": null});
     let _changed = ticket_call(
@@ -722,19 +761,32 @@ fn set_status(watchers: &Value, status: &str) -> Vec<String> {
 }
 
 #[test]
-fn blocked_ticket_user_is_not_on_creates_no_inbox() {
-    assert!(set_status(&json!([]), "blocked").is_empty());
+fn user_created_ticket_blocked_by_its_bot_reaches_inbox() {
+    assert_eq!(
+        set_status(Creator::User, &json!([]), "blocked"),
+        vec!["ticket_blocked".to_owned()]
+    );
+}
+
+#[test]
+fn bot_created_ticket_blocked_creates_no_inbox() {
+    assert!(set_status(Creator::Secretary, &json!([]), "blocked").is_empty());
+}
+
+#[test]
+fn blocked_ticket_user_unwatched_creates_no_inbox() {
+    assert!(set_status(Creator::UserUnwatched, &json!([]), "blocked").is_empty());
 }
 
 #[test]
 fn done_ticket_with_me_watching_creates_no_inbox() {
-    assert!(set_status(&json!(["me"]), "done").is_empty());
+    assert!(set_status(Creator::User, &json!(["me"]), "done").is_empty());
 }
 
 #[test]
 fn blocked_ticket_with_me_watching_creates_one_inbox_item() {
     assert_eq!(
-        set_status(&json!(["me"]), "blocked"),
+        set_status(Creator::Secretary, &json!(["me"]), "blocked"),
         vec!["ticket_blocked".to_owned()]
     );
 }

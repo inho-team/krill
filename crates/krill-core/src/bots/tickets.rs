@@ -573,7 +573,8 @@ fn clean_title(title: &str) -> Result<String, StoreError> {
 
 /// Creates a ticket and records the creation event.
 ///
-/// Only the user and the secretary may set an assignee or watchers at creation.
+/// Only the user and the secretary may set an assignee or watchers at creation. A ticket the
+/// user creates also has the user as a watcher, unless the user is its assignee.
 ///
 /// # Errors
 ///
@@ -607,7 +608,11 @@ pub fn create(
         ),
         |row| row.get(0),
     )?;
-    for watcher in new.watchers {
+    // The user follows what they ask for: a ticket they create watches them unless it is
+    // already theirs. They can stop with `unwatch`. Bot-created tickets are left alone.
+    let creator_watch =
+        (*actor == Party::Me && new.assignee != Some(&Party::Me)).then_some(&Party::Me);
+    for watcher in new.watchers.iter().chain(creator_watch) {
         run(
             tx,
             "INSERT OR IGNORE INTO ticket_watchers (ticket_id, watcher) VALUES (?1, ?2)",
@@ -1129,7 +1134,7 @@ mod tests {
             .unwrap();
         assert_eq!(change.ticket.status, TicketStatus::Open);
         assert_eq!(change.ticket.assignee, Some(bot("web")));
-        assert_eq!(change.ticket.watchers, vec![bot("qa")]);
+        assert_eq!(change.ticket.watchers, vec![Party::Me, bot("qa")]);
         assert_eq!(change.ticket.priority, Priority::High);
         assert_eq!(change.ticket.due_at, Some(99));
         assert_eq!(change.ticket.created_by, Party::Me);
@@ -1315,7 +1320,7 @@ mod tests {
         let change = store
             .write(|tx| unwatch(tx, id, &bot("qa"), &Party::Me, 24))
             .unwrap();
-        assert!(change.ticket.watchers.is_empty());
+        assert_eq!(change.ticket.watchers, vec![Party::Me]);
         assert!(change.wake.is_empty());
         assert_code(
             store.write(|tx| unwatch(tx, id, &bot("qa"), &Party::Me, 25).map(drop)),
@@ -1419,6 +1424,11 @@ mod tests {
     fn blocked_skips_me_when_not_on_the_ticket() {
         let (_dir, mut store) = setup();
         let id = open_ticket(&mut store, Some(&bot("web")), &[bot("qa")]);
+        // The user stops watching the ticket they created.
+        let unwatched = store
+            .write(|tx| unwatch(tx, id, &Party::Me, &Party::Me, 15))
+            .unwrap();
+        assert_eq!(unwatched.ticket.watchers, vec![bot("qa")]);
         let patch = TicketPatch {
             status: Some(TicketStatus::Blocked),
             blocked_reason: Some("stuck"),
@@ -1428,6 +1438,40 @@ mod tests {
             .write(|tx| update(tx, id, &patch, &bot("web"), 20))
             .unwrap();
         assert!(blocked.wake.iter().all(|t| t.who != Party::Me));
+    }
+
+    #[test]
+    fn user_created_ticket_watches_the_user() {
+        let (_dir, mut store) = setup();
+        let watched = open_ticket(&mut store, Some(&bot("web")), &[]);
+        let unassigned = open_ticket(&mut store, None, &[]);
+        let mine = open_ticket(&mut store, Some(&Party::Me), &[]);
+        let by_bot = store
+            .write(|tx| {
+                let new = NewTicket {
+                    title: "From a bot",
+                    ..NewTicket::default()
+                };
+                create(tx, &new, &bot("web"), 10).map(|change| change.ticket.id)
+            })
+            .unwrap();
+        let watchers =
+            |store: &mut Store, id| store.tx(|tx| Ok(get(tx, id)?.unwrap().watchers)).unwrap();
+        assert_eq!(watchers(&mut store, watched), vec![Party::Me]);
+        assert_eq!(watchers(&mut store, unassigned), vec![Party::Me]);
+        assert!(watchers(&mut store, mine).is_empty());
+        assert!(watchers(&mut store, by_bot).is_empty());
+        let blocked = store
+            .write(|tx| {
+                let patch = TicketPatch {
+                    status: Some(TicketStatus::Blocked),
+                    blocked_reason: Some("stuck"),
+                    ..TicketPatch::default()
+                };
+                update(tx, watched, &patch, &bot("web"), 20)
+            })
+            .unwrap();
+        assert!(blocked.wake.iter().any(|t| t.who == Party::Me));
     }
 
     #[test]
