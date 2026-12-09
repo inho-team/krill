@@ -259,11 +259,8 @@ fn send(server: &Server, request: &wire::BotSend) -> Result<Value, RpcError> {
             if !hop::admit(hop) {
                 return refuse(tx, request, hop);
             }
-            let sender = match (sender, caller) {
-                (Some(bot), _) => Address::Bot(bot.name),
-                (None, 0) => Address::User,
-                (None, terminal) => Address::Terminal(terminal),
-            };
+            // A terminal that speaks for no bot is the person, as for tickets (`actor_of`).
+            let sender = sender.map_or(Address::User, |bot| Address::Bot(bot.name));
             let message = NewMessage {
                 sender,
                 recipient: Address::Bot(target.name),
