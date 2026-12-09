@@ -45,14 +45,21 @@ impl PromptRead {
 
 struct PromptScreen {
     agent: AgentKind,
+    position: PromptPosition,
+    bytes: Vec<u8>,
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+struct PromptPosition {
+    offset: u64,
     cols: u16,
     rows: u16,
-    bytes: Vec<u8>,
 }
 
 impl PromptScreen {
     fn read(&self) -> Option<Prompt> {
-        let screen = krill_core::screen::replay(&self.bytes, self.rows, self.cols, 30)?;
+        let screen =
+            krill_core::screen::replay(&self.bytes, self.position.rows, self.position.cols, 30)?;
         krill_core::prompt::read(self.agent, &screen.lines.join("\n"))
     }
 }
@@ -77,6 +84,36 @@ impl Runtime {
         if !(1..=9).contains(&params.index) {
             return Ok(false);
         }
+        let _link = self.link_for(TermId(params.id))?;
+        let Some(position) = self.prepare_prompt_answer(params) else {
+            return Ok(false);
+        };
+        self.write_prompt_answer(params, position)
+    }
+
+    fn prepare_prompt_answer(&self, params: &PromptAnswerParams) -> Option<PromptPosition> {
+        let id = TermId(params.id);
+        let screen = {
+            let state = self.shared.lock();
+            if !state.has_prompt(id, &params.expect) {
+                return None;
+            }
+            state.prompt_screen(id)?
+        };
+        let prompt = screen.read()?;
+        (prompt.fingerprint == params.expect
+            && prompt
+                .options
+                .iter()
+                .any(|option| option.index == params.index))
+        .then_some(screen.position)
+    }
+
+    fn write_prompt_answer(
+        &self,
+        params: &PromptAnswerParams,
+        position: PromptPosition,
+    ) -> Result<bool, RuntimeError> {
         let id = TermId(params.id);
         let key = b'0' + params.index;
         self.ordered_input(
@@ -85,16 +122,7 @@ impl Runtime {
             true,
             |state| {
                 let matches = state.has_prompt(id, &params.expect)
-                    && state
-                        .prompt_screen(id)
-                        .and_then(|screen| screen.read())
-                        .is_some_and(|prompt| {
-                            prompt.fingerprint == params.expect
-                                && prompt
-                                    .options
-                                    .iter()
-                                    .any(|option| option.index == params.index)
-                        });
+                    && state.prompt_position(id) == Some(position);
                 if matches {
                     InputDisposition::Written
                 } else {
@@ -187,9 +215,17 @@ impl State {
         let bytes = self.output.get(&id)?.snapshot().bytes;
         Some(PromptScreen {
             agent,
+            position: self.prompt_position(id)?,
+            bytes,
+        })
+    }
+
+    fn prompt_position(&self, id: TermId) -> Option<PromptPosition> {
+        let term = self.saved.terminals.get(&id)?;
+        Some(PromptPosition {
+            offset: self.output.get(&id)?.end_offset()?,
             cols: term.cols,
             rows: term.rows,
-            bytes,
         })
     }
 }
@@ -267,4 +303,82 @@ fn rollout_name(path: &Path, id: &str) -> bool {
         .and_then(|name| name.strip_prefix("rollout-"))
         .and_then(|name| name.strip_suffix(".jsonl"))
         .is_some_and(|name| name.contains(id))
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::fs;
+    use std::sync::Arc;
+
+    use krill_protocol::agent::PromptAnswerParams;
+    use krill_protocol::api::AgentKind;
+
+    use crate::paths::SessionPaths;
+    use crate::runtime::connection::Link;
+    use crate::runtime::terminals::{Output, Record};
+    use crate::runtime::{RunRequest, Runtime, TermId};
+
+    #[test]
+    fn answer_rejects_output_advance_after_fingerprint_check() {
+        let dir =
+            std::env::temp_dir().join(format!("krill-prompt-position-{}", std::process::id()));
+        let runtime =
+            Runtime::start(SessionPaths::at(dir.clone(), "prompt"), "test".into()).unwrap();
+        let socket = dir.join("holder.sock");
+        let (link, _peer) = Link::test_pair(socket.clone()).unwrap();
+        let id = TermId(1);
+        let text = b"Do you want to proceed?\r\n  1. Yes\r\n  2. No\r\n";
+        let request = RunRequest {
+            argv: Vec::new(),
+            cwd: dir.clone(),
+            env: Vec::new(),
+            label: None,
+            agent: Some(AgentKind::Claude),
+            cols: 80,
+            rows: 24,
+        };
+        let expect = {
+            let mut state = runtime.shared.lock();
+            let mut record = Record::new(&request, 0, None);
+            record.holder_socket = Some(socket.clone());
+            let _old = state.saved.terminals.insert(id, record);
+            let _old = state.links.insert(socket.clone(), Arc::clone(&link));
+            state.started(id, 1);
+            state
+                .output
+                .entry(id)
+                .or_insert_with(|| Output::new(0))
+                .append(id, 0, text, false);
+            drop(state);
+            runtime.report_status(id, b"state=blocked").unwrap();
+            let mut state = runtime.shared.lock();
+            let _due = state.prompt_due.remove(&id);
+            let prompt = state.prompt_screen(id).unwrap().read().unwrap();
+            let expect = prompt.fingerprint.clone();
+            state.set_prompt(id, Some(prompt));
+            expect
+        };
+        let params = PromptAnswerParams {
+            id: id.0,
+            index: 2,
+            expect,
+        };
+        let position = runtime.prepare_prompt_answer(&params).unwrap();
+        {
+            let mut state = runtime.shared.lock();
+            state
+                .output
+                .get_mut(&id)
+                .unwrap()
+                .append(id, text.len() as u64, b"\x1b[0m", false);
+            assert_eq!(
+                state.prompt_screen(id).unwrap().read().unwrap().fingerprint,
+                params.expect
+            );
+        }
+        assert!(!runtime.write_prompt_answer(&params, position).unwrap());
+        let _link = runtime.shared.lock().links.remove(&socket);
+        runtime.shutdown();
+        fs::remove_dir_all(dir).unwrap();
+    }
 }

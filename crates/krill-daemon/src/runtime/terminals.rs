@@ -283,6 +283,10 @@ impl Output {
         tail
     }
 
+    pub(super) fn end_offset(&self) -> Option<u64> {
+        self.base.checked_add(self.tail.end_offset())
+    }
+
     pub(super) fn subscribe(&mut self, live: bool, wake: Option<Weak<Wake>>) -> OutputSub {
         let (sender, subscription) = OutputSub::new(self.snapshot(), wake.is_some(), wake);
         if live {
@@ -293,7 +297,7 @@ impl Output {
     }
 
     pub(super) fn append(&mut self, id: TermId, offset: u64, bytes: &[u8], replay: bool) {
-        let end = if let Some(end) = self.base.checked_add(self.tail.end_offset()) {
+        let end = if let Some(end) = self.end_offset() {
             end
         } else {
             super::diagnostic(format_args!(
