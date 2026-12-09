@@ -6,6 +6,7 @@
 )]
 
 use std::fs;
+use std::net::TcpListener;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -16,6 +17,7 @@ use std::time::{Duration, Instant};
 
 use krill_bridge::api::machines::{PairingErrorCode, add_machine, machines, remove_machine};
 use krill_bridge::api::session::{Session, connect};
+use krill_protocol::remote::{MAX_OFFER_FAILURES, PairOffer};
 use serde_json::{Value, json};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -143,8 +145,6 @@ fn paired_device_reports_recovery_when_local_storage_fails() {
 
 #[test]
 fn rejected_pairing_returns_daemon_error_code() {
-    use krill_protocol::remote::{MAX_OFFER_FAILURES, PairOffer};
-
     isolated("rejected_pairing_returns_daemon_error_code", |home| {
         let uri = offer(home);
         let pair = |uri: &str, name: &str| {
@@ -173,6 +173,39 @@ fn rejected_pairing_returns_daemon_error_code() {
             pair(&unknown, "phone").unwrap_err().code,
             PairingErrorCode::RateLimited
         );
+    });
+}
+
+#[test]
+fn slow_pairing_leaves_registry_available() {
+    isolated("slow_pairing_leaves_registry_available", |home| {
+        let machine =
+            add_machine(home.into(), offer(home), "server".into(), "phone".into()).unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let mut slow_offer = PairOffer::parse(&offer(home)).unwrap();
+        slow_offer.addresses = vec![listener.local_addr().unwrap().to_string()];
+
+        thread::scope(|scope| {
+            let pair = scope.spawn(|| {
+                add_machine(
+                    home.into(),
+                    slow_offer.to_uri(),
+                    "slow".into(),
+                    "phone".into(),
+                )
+            });
+            let (connection, _) = wait_for(|| listener.accept().ok());
+            let (send, receive) = mpsc::channel();
+            let _remove = scope.spawn(move || {
+                let _sent = send.send(remove_machine(home.into(), machine.id));
+            });
+            let removed = receive.recv_timeout(Duration::from_secs(2));
+            drop(connection);
+            assert!(pair.join().unwrap().is_err());
+            removed.unwrap().unwrap();
+            assert_eq!(machines(home.into()).unwrap().len(), 1);
+        });
     });
 }
 

@@ -159,12 +159,13 @@ pub fn add_machine(
     let offer = PairOffer::parse(pair_uri.trim()).map_err(|_| Code::InvalidUri)?;
     drop(pair_uri);
     let device = KeyPair::generate().map_err(|_| Code::Unreachable)?;
-    let _lock = lock_registry(app_dir).map_err(|_| Code::Unreachable)?;
-    let mut registry = read_registry(app_dir).map_err(|_| Code::Unreachable)?;
     let target = Client::pair(&offer, &device_name, device, RPC_TIMEOUT)
         .map_err(pairing_error)?
         .target;
     drop(device_name);
+
+    let _lock = lock_registry(app_dir).map_err(|_| Code::RegisteredLocalStoreFailed)?;
+    let mut registry = read_registry(app_dir).map_err(|_| Code::RegisteredLocalStoreFailed)?;
     let info = MachineInfo {
         id: machine_id(&target.device.public),
         name,
