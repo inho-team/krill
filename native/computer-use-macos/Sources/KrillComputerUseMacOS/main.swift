@@ -7,7 +7,6 @@ import Foundation
 import ImageIO
 import KrillComputerUseMacOSCore
 import ScreenCaptureKit
-import Security
 
 private let providerName = "krill-computer-use-macos"
 private let providerVersion = "1.0.0"
@@ -3906,12 +3905,14 @@ private final class AgentRuntime: NSObject, NSApplicationDelegate {
 
     private let socketPath: String
     private let token: String
+    private let peerValidation: AgentPeerValidation
     private var listener: SocketListener?
     private var unclaimedSessionTimeout: DispatchWorkItem?
 
-    init(socketPath: String, token: String) {
+    init(socketPath: String, token: String, peerValidation: AgentPeerValidation) {
         self.socketPath = socketPath
         self.token = token
+        self.peerValidation = peerValidation
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -3924,6 +3925,7 @@ private final class AgentRuntime: NSObject, NSApplicationDelegate {
             let listener = try SocketListener(
                 socketPath: socketPath,
                 token: token,
+                peerValidation: peerValidation,
                 onSessionClaimed: {
                     timeout.cancel()
                 },
@@ -3955,6 +3957,7 @@ private final class AgentRuntime: NSObject, NSApplicationDelegate {
 private final class SocketListener: @unchecked Sendable {
     private let socketPath: String
     private let token: String
+    private let peerValidation: AgentPeerValidation
     private let onSessionClaimed: () -> Void
     private let onSessionClosed: () -> Void
     private let provider = Provider()
@@ -3971,11 +3974,13 @@ private final class SocketListener: @unchecked Sendable {
     init(
         socketPath: String,
         token: String,
+        peerValidation: AgentPeerValidation,
         onSessionClaimed: @escaping () -> Void,
         onSessionClosed: @escaping () -> Void
     ) throws {
         self.socketPath = socketPath
         self.token = token
+        self.peerValidation = peerValidation
         self.onSessionClaimed = onSessionClaimed
         self.onSessionClosed = onSessionClosed
         try bindSocket()
@@ -4088,7 +4093,7 @@ private final class SocketListener: @unchecked Sendable {
             }
             close(fd)
         }
-        let authorizedPeer = isAuthorizedAgentPeer(fd: fd)
+        let authorizedPeer = peerValidation.authorizesPeer(fd)
         let reader = AgentRequestReader(fileDescriptor: fd)
         let decoder = JSONDecoder()
         AgentConnectionRequestLoop.run(authorized: authorizedPeer, readLine: reader.readLine) { line in
@@ -4194,78 +4199,15 @@ private func existingPathMode(_ path: String) -> mode_t? {
     return statInfo.st_mode
 }
 
-private func peerAuditToken(_ fd: Int32) -> audit_token_t? {
-    var token = audit_token_t()
-    var length = socklen_t(MemoryLayout<audit_token_t>.size)
-    let result = withUnsafeMutablePointer(to: &token) { pointer in
-        getsockopt(fd, SOL_LOCAL, LOCAL_PEERTOKEN, pointer, &length)
-    }
-    return result == 0 && length == socklen_t(MemoryLayout<audit_token_t>.size) ? token : nil
-}
-
-private func codeSigningInformation(_ code: SecCode) -> [String: Any]? {
-    var staticCode: SecStaticCode?
-    guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess,
-          let staticCode,
-          SecStaticCodeCheckValidity(staticCode, [], nil) == errSecSuccess
-    else {
-        return nil
-    }
-    var info: CFDictionary?
-    guard SecCodeCopySigningInformation(
-        staticCode,
-        SecCSFlags(rawValue: kSecCSSigningInformation),
-        &info
-    ) == errSecSuccess else {
-        return nil
-    }
-    return info as? [String: Any]
-}
-
-private func signingLeaf(in info: [String: Any]) -> Data? {
-    guard let certificates = info[kSecCodeInfoCertificates as String] as? [SecCertificate],
-          let leaf = certificates.first
-    else {
-        return nil
-    }
-    return SecCertificateCopyData(leaf) as Data
-}
-
-private let helperSigningLeaf: Data? = {
-    var code: SecCode?
-    guard SecCodeCopySelf([], &code) == errSecSuccess,
-          let code,
-          let info = codeSigningInformation(code)
-    else {
-        return nil
-    }
-    return signingLeaf(in: info)
-}()
-
-private func isAuthorizedAgentPeer(fd: Int32) -> Bool {
-    guard let helperSigningLeaf, var auditToken = peerAuditToken(fd) else {
-        return false
-    }
-    // The kernel's peer audit token identifies the live process without a PID lookup race.
-    let tokenData = withUnsafeBytes(of: &auditToken) { Data($0) }
-    let attributes = [kSecGuestAttributeAudit as String: tokenData] as CFDictionary
-    var guestCode: SecCode?
-    guard SecCodeCopyGuestWithAttributes(nil, attributes, [], &guestCode) == errSecSuccess,
-          let guestCode,
-          SecCodeCheckValidity(guestCode, [], nil) == errSecSuccess,
-          let info = codeSigningInformation(guestCode),
-          info[kSecCodeInfoIdentifier as String] as? String == "dev.krill.krill-daemon",
-          let peerLeaf = signingLeaf(in: info)
-    else {
-        return false
-    }
-    return peerLeaf == helperSigningLeaf
-}
-
 @MainActor
 private func runAgent(socketPath: String, token: String) {
+    guard let peerValidation = AgentPeerValidation.forCurrentProcess() else {
+        fputs("computer-use agent could not validate its code signature; refusing to listen\n", stderr)
+        exit(13)
+    }
+    fputs("computer-use agent peer validation: \(peerValidation.modeDescription)\n", stderr)
     let app = NSApplication.shared
-    let delegate = AgentRuntime(socketPath: socketPath, token: token)
+    let delegate = AgentRuntime(socketPath: socketPath, token: token, peerValidation: peerValidation)
     app.delegate = delegate
     // Why: SCK is reliable once this code runs as a signed app with a real TCC identity.
     setenv("KRILL_COMPUTER_USE_SCK_SCREENSHOTS", "1", 1)
