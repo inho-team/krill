@@ -11,7 +11,7 @@ orca의 "cli update" 기능(에이전트 CLI 업데이트)과는 다른 작업�
 ## 목표와 비목표
 
 - 목표: 태그 푸시로 릴리스를 만들고, `krill update`로 확인·설치·데몬 재시작까지 끝낸다.
-- 비목표: 백그라운드 자동 확인(메모리 원칙), 데스크톱·모바일 앱 업데이트(앱이 아직 없음), Linux·Intel Mac 배포, 서명 검증(Developer ID 이후).
+- 비목표: 백그라운드 자동 확인(메모리 원칙), 데스크톱·모바일 앱 업데이트(앱이 아직 없음), Linux 배포, 서명 검증(Developer ID 이후).
 - 실패로 보는 경우: 업데이트 뒤 이전 바이너리가 남는 것, 코드가 바뀌지 않았는데 computer use 권한이 풀리는 것, 터미널이 끊기는 것.
 
 ## 접근
@@ -27,7 +27,7 @@ orca의 "cli update" 기능(에이전트 CLI 업데이트)과는 다른 작업�
 ### 릴리스
 
 - `vX.Y.Z` 태그 푸시가 `.github/workflows/release.yml`을 실행한다. 태그가 `krill` 크레이트 버전과 다르면 실패한다.
-- macOS(Apple Silicon): `scripts/install.sh --stage-to <dir>`로 ad-hoc 서명된 `krill`, `krill-daemon`, `Krill Computer Use.app`, `.computer-use.hash`를 만든 뒤 `krill-vX.Y.Z-aarch64-apple-darwin.tar.gz`로 묶는다.
+- macOS(Apple Silicon·Intel 공용): `scripts/install.sh --universal --stage-to <dir>`로 유니버설 바이너리와 ad-hoc 서명된 `krill`, `krill-daemon`, `Krill Computer Use.app`, `.computer-use.hash`를 만든 뒤 `krill-vX.Y.Z-universal-apple-darwin.tar.gz`로 묶는다. 2026-12-09 사용자 요청으로 Intel Mac을 포함했다.
 - Windows x64: `krill.exe`, `krill-daemon.exe`를 `krill-vX.Y.Z-x86_64-pc-windows-msvc.zip`으로 묶는다.
 - 모든 빌드가 성공하면 `SHA256SUMS`와 함께 릴리스를 공개한다.
 

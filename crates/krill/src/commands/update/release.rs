@@ -92,8 +92,9 @@ pub(super) fn parse(body: &[u8]) -> Result<Release, Error> {
 
 /// Returns the release target triple of this build, if releases exist for it.
 pub(super) const fn target() -> Option<&'static str> {
-    if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-        Some("aarch64-apple-darwin")
+    // One universal macOS archive serves Apple Silicon and Intel alike.
+    if cfg!(target_os = "macos") {
+        Some("universal-apple-darwin")
     } else if cfg!(all(target_os = "windows", target_arch = "x86_64")) {
         Some("x86_64-pc-windows-msvc")
     } else {

@@ -12,14 +12,17 @@ fi
 dry_run=0
 # Release builds stage signed files into this directory instead of installing them.
 stage_to=''
+# Release builds run on both Apple Silicon and Intel Macs.
+universal=0
 usage() {
-  echo "usage: scripts/install.sh [--adhoc] [--dry-run] [--stage-to DIR]" >&2
+  echo "usage: scripts/install.sh [--adhoc] [--dry-run] [--universal] [--stage-to DIR]" >&2
   exit 2
 }
 while (($#)); do
   case "$1" in
     --adhoc) adhoc=1 ;;
     --dry-run) dry_run=1 ;;
+    --universal) universal=1 ;;
     --stage-to)
       [[ $# -ge 2 && -n "$2" ]] || usage
       stage_to="$2"
@@ -51,6 +54,18 @@ fi
 for binary in "${binaries[@]}"; do
   build+=(-p "$binary")
 done
+mac_targets=(aarch64-apple-darwin x86_64-apple-darwin)
+swift_arch=()
+if [[ "$universal" == 1 ]]; then
+  if [[ "$os" != Darwin ]]; then
+    echo '--universal은 macOS에서만 사용할 수 있습니다.' >&2
+    exit 2
+  fi
+  for target in "${mac_targets[@]}"; do
+    build+=(--target "$target")
+  done
+  swift_arch=(--arch arm64 --arch x86_64)
+fi
 
 identity="${KRILL_SIGNING_IDENTITY:-}"
 if [[ "$os" == Darwin && "$adhoc" == 1 ]]; then
@@ -109,9 +124,9 @@ install_computer_helper() {
     printf '%s\n' "$hash" > "$stage/.computer-use.hash"
   fi
 
-  run swift build -c release --package-path "$package"
+  run swift build -c release ${swift_arch[@]+"${swift_arch[@]}"} --package-path "$package"
   if [[ "$dry_run" == 0 ]]; then
-    swift_bin_dir="$(swift build -c release --package-path "$package" --show-bin-path)"
+    swift_bin_dir="$(swift build -c release ${swift_arch[@]+"${swift_arch[@]}"} --package-path "$package" --show-bin-path)"
   fi
   run mkdir -p "$staged_app/Contents/MacOS" "$staged_app/Contents/Resources"
   run install -m 755 "$swift_bin_dir/$executable" "$staged_app/Contents/MacOS/$executable"
@@ -178,7 +193,12 @@ for binary in "${binaries[@]}"; do
     echo "바이너리 설치 경로가 디렉터리입니다. $install_dir/$binary" >&2
     exit 1
   fi
-  run cp "$build_dir/release/$binary" "$stage/$binary"
+  if [[ "$universal" == 1 ]]; then
+    run lipo -create -output "$stage/$binary" \
+      "$build_dir/${mac_targets[0]}/release/$binary" "$build_dir/${mac_targets[1]}/release/$binary"
+  else
+    run cp "$build_dir/release/$binary" "$stage/$binary"
+  fi
   if [[ "$os" == Darwin ]]; then
     run codesign --force --sign "$identity" --identifier "dev.krill.$binary" "$stage/$binary"
   fi

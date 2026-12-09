@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use super::fixture::{Fixture, json_result, text};
 
-const TARGET: &str = "aarch64-apple-darwin";
+const TARGET: &str = "universal-apple-darwin";
 const APP: &str = "Krill Computer Use.app";
 
 /// A fake release served from `file://` URLs inside the fixture home.
@@ -125,7 +125,7 @@ fn update_skips_older_release() {
     );
 }
 
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[cfg(target_os = "macos")]
 #[test]
 fn update_replaces_binaries_and_changed_helper() {
     let f = Fixture::new();
@@ -154,7 +154,7 @@ fn update_replaces_binaries_and_changed_helper() {
     );
 }
 
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[cfg(target_os = "macos")]
 #[test]
 fn update_keeps_unchanged_helper() {
     let f = Fixture::new();
@@ -168,7 +168,7 @@ fn update_keeps_unchanged_helper() {
     assert_eq!(marker, "old");
 }
 
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[cfg(target_os = "macos")]
 #[test]
 fn update_rejects_bad_checksum() {
     let f = Fixture::new();

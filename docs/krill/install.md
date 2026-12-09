@@ -84,7 +84,7 @@ args = ["--dangerously-bypass-approvals-and-sandbox"]
 
 ### 릴리스로 업데이트
 
-`krill update --check`로 GitHub의 최신 릴리스를 확인하고, `krill update`로 설치합니다. 지원하는 플랫폼은 macOS(Apple Silicon)와 Windows x64입니다.
+`krill update --check`로 GitHub의 최신 릴리스를 확인하고, `krill update`로 설치합니다. 지원하는 플랫폼은 macOS(Apple Silicon과 Intel 공용 유니버설 바이너리)와 Windows x64입니다.
 
 - 릴리스의 압축 파일을 `SHA256SUMS`와 대조합니다. 체크섬이 다르면 아무것도 바꾸지 않습니다.
 - 실행 중인 `krill`과 같은 디렉터리에 있는 `krill`, `krill-daemon`을 교체합니다. 이전 바이너리는 남기지 않습니다. Windows에서는 실행 중인 파일을 `.old`로 옮겨 두었다가 다음 업데이트 때 지웁니다.
@@ -97,7 +97,7 @@ args = ["--dangerously-bypass-approvals-and-sandbox"]
 
 1. `crates/krill/Cargo.toml`과 나머지 크레이트의 `version`을 새 버전으로 올리고 커밋합니다.
 2. `git tag vX.Y.Z && git push origin vX.Y.Z`로 태그를 푸시합니다.
-3. `.github/workflows/release.yml`이 태그와 크레이트 버전이 같은지 확인한 뒤, macOS는 `scripts/install.sh --adhoc --stage-to`로, Windows는 `cargo build`로 빌드합니다. 모두 성공하면 압축 파일과 `SHA256SUMS`를 올리고 릴리스를 공개합니다.
+3. `.github/workflows/release.yml`이 태그와 크레이트 버전이 같은지 확인한 뒤, macOS는 `scripts/install.sh --adhoc --universal --stage-to`로 유니버설 바이너리를, Windows는 `cargo build`로 빌드합니다. 모두 성공하면 압축 파일과 `SHA256SUMS`를 올리고 릴리스를 공개합니다.
 
 ### 소스로 업데이트
 

@@ -24,7 +24,6 @@ jobs:
 
   macos:
     needs: version
-    # macos-latest runs on Apple Silicon.
     runs-on: macos-latest
     defaults:
       run:
@@ -32,9 +31,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install
-      - run: scripts/install.sh --adhoc --stage-to dist/stage
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      # A universal build runs on both Apple Silicon and Intel Macs.
+      - run: scripts/install.sh --adhoc --universal --stage-to dist/stage
       - run: >-
-          tar -czf "dist/krill-$GITHUB_REF_NAME-aarch64-apple-darwin.tar.gz"
+          tar -czf "dist/krill-$GITHUB_REF_NAME-universal-apple-darwin.tar.gz"
           -C dist/stage krill krill-daemon "Krill Computer Use.app" .computer-use.hash
       - uses: actions/upload-artifact@v7
         with:
