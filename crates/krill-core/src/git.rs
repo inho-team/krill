@@ -47,11 +47,19 @@ impl GitError {
 
     fn from_output(output: &Output) -> Self {
         let stderr = String::from_utf8_lossy(&output.stderr);
-        let first = stderr.lines().next().unwrap_or_default().trim();
-        if first.is_empty() {
-            Self::message(format!("git exited with {}", output.status))
-        } else {
-            Self::message(first)
+        // Progress lines precede the reason, so prefer Git's own fatal or error line.
+        let lines: Vec<&str> = stderr
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .collect();
+        let reason = lines
+            .iter()
+            .find(|line| line.starts_with("fatal:") || line.starts_with("error:"))
+            .or_else(|| lines.last());
+        match reason {
+            Some(line) => Self::message(*line),
+            None => Self::message(format!("git exited with {}", output.status)),
         }
     }
 }
@@ -210,7 +218,7 @@ pub fn worktree_add(
             OsStr::new("-b"),
             OsStr::new(new_branch),
             OsStr::new("--"),
-            path.as_os_str(),
+            git_path(path).as_os_str(),
             OsStr::new(base),
         ],
     )
@@ -227,6 +235,7 @@ pub fn worktree_remove(repo: &Path, path: &Path, force: bool) -> Result<(), GitE
     if force {
         args.push(OsStr::new("--force"));
     }
+    let path = git_path(path);
     args.extend([OsStr::new("--"), path.as_os_str()]);
     checked(repo, args).map(|_| ())
 }
@@ -281,7 +290,7 @@ fn run(repo: &Path, args: impl IntoIterator<Item = impl AsRef<OsStr>>) -> Result
 fn command(repo: &Path, args: impl IntoIterator<Item = impl AsRef<OsStr>>) -> Command {
     let mut command = Command::new("git");
     let _command = command
-        .current_dir(repo)
+        .current_dir(git_path(repo))
         .args(args)
         .env("LC_ALL", "C")
         .env("GIT_TERMINAL_PROMPT", "0")
@@ -291,4 +300,19 @@ fn command(repo: &Path, args: impl IntoIterator<Item = impl AsRef<OsStr>>) -> Co
         .env_remove("GIT_INDEX_FILE")
         .stdin(Stdio::null());
     command
+}
+
+/// Drops the Windows verbatim prefix that `canonicalize` adds, which Git cannot parse.
+#[cfg(windows)]
+pub fn git_path(path: &Path) -> std::borrow::Cow<'_, Path> {
+    match path.to_str().and_then(|text| text.strip_prefix(r"\\?\")) {
+        Some(rest) if !rest.starts_with(r"UNC\") => std::borrow::Cow::Owned(rest.into()),
+        _ => std::borrow::Cow::Borrowed(path),
+    }
+}
+
+/// Returns the path unchanged; only Windows paths need adjusting for Git.
+#[cfg(not(windows))]
+pub fn git_path(path: &Path) -> std::borrow::Cow<'_, Path> {
+    std::borrow::Cow::Borrowed(path)
 }
