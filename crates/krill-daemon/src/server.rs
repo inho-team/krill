@@ -5,7 +5,7 @@ use std::error::Error;
 use std::io;
 use std::net::Shutdown;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, UNIX_EPOCH};
 use std::{env, fs};
@@ -20,6 +20,7 @@ mod streams;
 mod worker;
 mod writer;
 
+pub(crate) use methods::orch::{reject, store_error};
 pub(crate) use methods::{agent_state, term_info};
 pub(crate) use streams::{Buffered, Next};
 
@@ -32,9 +33,12 @@ pub(crate) struct Server {
     computer: crate::computer::Computer,
     pub(crate) editor: crate::editor::Editor,
     next_conn: AtomicU64,
-    runtime: Arc<Runtime>,
+    pub(crate) runtime: Arc<Runtime>,
     pub(crate) store: Arc<crate::store_handle::StoreHandle>,
-    wake: crate::orch::WakeEngine,
+    pub(crate) wake: crate::orch::WakeEngine,
+    pub(crate) bot_launches: crate::bots::home_chat::LaunchLocks,
+    pub(crate) clock: crate::bots::clock::Clock,
+    pub(crate) jobs: crate::bots::jobs::Runner,
     projects: Mutex<()>,
     receipted_runs: Mutex<()>,
     browser: crate::browser::Browser,
@@ -77,43 +81,7 @@ pub fn serve(build_id: Option<String>) -> Result<(), Box<dyn Error>> {
                 return Err(error.into());
             }
         };
-        let runtime = Arc::new(runtime);
-        let wake = crate::orch::WakeEngine::new(
-            &runtime,
-            Arc::new(methods::orch::DatabaseMailbox(Arc::clone(&runtime.store))),
-        );
-        let server = Arc::new_cyclic(|server| {
-            #[cfg(not(unix))]
-            let _ = server;
-            let store = Arc::clone(&runtime.store);
-            #[cfg(unix)]
-            let remote = Arc::new(crate::remote::Remote::new(paths.clone(), server.clone()));
-            #[cfg(unix)]
-            let push = Arc::new(crate::push::Push::new(
-                Arc::clone(&remote),
-                Arc::clone(&store),
-                paths.remote_push_key(),
-            ));
-            Server {
-                computer: crate::computer::Computer::new(&paths.root),
-                editor: crate::editor::Editor::new(&paths),
-                next_conn: AtomicU64::new(1),
-                browser: crate::browser::Browser::start(&paths, &runtime),
-                agent_updates: crate::agent_update::AgentUpdates::new(&runtime),
-                usage: crate::usage::Usage::new(&runtime, paths.root.join("usage.sqlite")),
-                store,
-                runtime,
-                projects: Mutex::new(()),
-                wake,
-                receipted_runs: Mutex::new(()),
-                build_id,
-                stopping,
-                #[cfg(unix)]
-                remote,
-                #[cfg(unix)]
-                push,
-            }
-        });
+        let server = build(&paths, runtime, build_id, stopping);
         restore_services(&server, &paths);
         let mut connections = Vec::new();
         let outcome = accept(&server, &listener, &mut connections);
@@ -121,6 +89,8 @@ pub fn serve(build_id: Option<String>) -> Result<(), Box<dyn Error>> {
     };
     server.runtime.cancel_terminal_waits();
     server.wake.shutdown();
+    server.clock.shutdown();
+    server.jobs.shutdown();
     #[cfg(unix)]
     server.remote.shutdown();
     for connection in &connections {
@@ -137,9 +107,68 @@ pub fn serve(build_id: Option<String>) -> Result<(), Box<dyn Error>> {
     Ok(outcome?)
 }
 
+/// Assembles the server around a started runtime; nothing runs until the caller rearms.
+fn build(
+    paths: &SessionPaths,
+    runtime: Runtime,
+    build_id: String,
+    stopping: Arc<AtomicBool>,
+) -> Arc<Server> {
+    let runtime = Arc::new(runtime);
+    let wake = crate::orch::WakeEngine::new(
+        &runtime,
+        Arc::new(methods::orch::DatabaseMailbox(Arc::clone(&runtime.store))),
+    );
+    Arc::new_cyclic(|server: &Weak<Server>| {
+        let store = Arc::clone(&runtime.store);
+        let clock = crate::bots::clock::Clock::new(
+            Arc::clone(&store),
+            crate::bots::clock::on_due(server.clone()),
+        );
+        let jobs = crate::bots::jobs::Runner::new(
+            server.clone(),
+            crate::bots::jobs::krill_home(&paths.root),
+            crate::bots::jobs::JobTimings::from_env(),
+        );
+        #[cfg(unix)]
+        let remote = Arc::new(crate::remote::Remote::new(paths.clone(), server.clone()));
+        #[cfg(unix)]
+        let push = Arc::new(crate::push::Push::new(
+            Arc::clone(&remote),
+            Arc::clone(&store),
+            paths.remote_push_key(),
+        ));
+        Server {
+            computer: crate::computer::Computer::new(&paths.root),
+            editor: crate::editor::Editor::new(paths),
+            next_conn: AtomicU64::new(1),
+            browser: crate::browser::Browser::start(paths, &runtime),
+            agent_updates: crate::agent_update::AgentUpdates::new(&runtime),
+            usage: crate::usage::Usage::new(&runtime, paths.root.join("usage.sqlite")),
+            store,
+            runtime,
+            projects: Mutex::new(()),
+            wake,
+            receipted_runs: Mutex::new(()),
+            bot_launches: crate::bots::home_chat::LaunchLocks::default(),
+            clock,
+            jobs,
+            build_id,
+            stopping,
+            #[cfg(unix)]
+            remote,
+            #[cfg(unix)]
+            push,
+        }
+    })
+}
+
+/// Restores persisted orchestration, bot jobs and remote services after [`build`].
 fn restore_services(server: &Server, paths: &SessionPaths) {
     if paths.db().is_file() {
         methods::orch::restore(server);
+        crate::bots::jobs::recover(server);
+        server.clock.rearm();
     }
     #[cfg(unix)]
     {

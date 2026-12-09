@@ -9,7 +9,7 @@ use krill_protocol::wire::{MAX_PENDING, WINDOW};
 
 use crate::editor::OutboxSub;
 use crate::platform::Wake;
-use crate::runtime::{EventSub, Runtime, RuntimeEvent, TermInfo};
+use crate::runtime::{DomainEvent, EventSub, Runtime, RuntimeEvent, TermInfo};
 use crate::server::{Buffered, Next, agent_state, term_info};
 
 pub(crate) struct Events<'a> {
@@ -103,6 +103,12 @@ fn line(event: &Event) -> serde_json::Result<Vec<u8>> {
 
 fn convert(event: RuntimeEvent) -> Event {
     match event {
+        RuntimeEvent::Domain(event) => match event {
+            DomainEvent::Bot { name } => Event::Bot { name },
+            DomainEvent::Ticket { id } => Event::Ticket { id },
+            DomainEvent::Inbox { id } => Event::Inbox { id },
+            DomainEvent::Job { id, run, status } => Event::Job { id, run, status },
+        },
         RuntimeEvent::Agent { id } => Event::Agent { id: id.0 },
         RuntimeEvent::Layout { rev } => Event::Layout { rev },
         RuntimeEvent::Created(id) => Event::Created { id: id.0 },

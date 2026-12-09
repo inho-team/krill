@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 base64 = "=0.22.1"
 clap = { version = "=4.6.7", default-features = false, features = ["derive", "help", "std", "usage"] }
+jiff = "=1.1.1"
 krill-client = { path = "../krill-client" }
 krill-protocol = { path = "../krill-protocol" }
 qrcode = { version = "=0.15.0", default-features = false, features = ["std"] }

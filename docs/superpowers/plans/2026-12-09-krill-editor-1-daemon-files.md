@@ -157,7 +157,7 @@ fn run_template_fields_default_to_none() {
 - 줄 길이를 넘는 `character`는 줄 끝(줄바꿈 앞), 마지막 줄을 넘는 `line`은 문서 끝으로 잘라 낸다. 서러게이트 쌍 가운데는 그 글자 앞으로 내린다. 바이트 offset이 글자 경계가 아니면 앞 경계로 내린다.
 - 뒤집힌 범위는 자르기 전 원래 위치로 판정한다: `range.start > range.end`(`Position`의 `Ord`)면 `InvalidRange`. 자르기와 내리기는 순서를 보존하므로 판정을 통과한 범위는 자른 뒤에도 뒤집히지 않는다. `apply`는 모든 변경의 범위를 먼저 판정하고, 통과하면 차례로 적용한다(그래서 실패 시 `text`가 그대로다).
 - `apply_change`의 색인 갱신: 시작 줄의 시작점부터 새 텍스트 끝 다음 한 글자까지 다시 훑고(`\r` 뒤 `\n` 결합을 잡으려고), 옛 `old_end` 뒤의 줄 시작점은 `new_end - old_end`만큼 옮긴다.
-- URI: 경로가 `X:\` 또는 `X:/`(Windows 드라이브)로 시작하면 `\`를 `/`로 바꾸고 앞에 `/`를 붙인다. 그 뒤 `A–Z a–z 0–9 - . _ ~ /`와 드라이브 뒤 `:` 밖의 바이트는 대문자 `%XX`로 바꾸고 앞에 `file://`를 붙인다. `path_of`는 `file://` 뒤 authority가 비었거나 `localhost`인 것만 받고, 대소문자 hex를 모두 풀며, 풀린 결과가 UTF-8이 아니거나 `%2F`·`%00`이 있으면 `None`. `/X:/…`는 `X:\…`로 되돌린다.
+- URI: 경로가 `X:\` 또는 `X:/`(Windows 드라이브)로 시작하면 `\`를 `/`로 바꾸고 앞에 `/`를 붙인다. 그 뒤 `A–Z a–z 0–9 - . _ ~ /`와 드라이브 뒤 `:` 밖의 바이트는 대문자 `%XX`로 바꾸고 앞에 `file://`를 붙인다. `path_of`는 `file://` 뒤 authority가 비었거나 `localhost`인 것만 받고, 대소문자 hex를 모두 풀며, 풀린 결과가 UTF-8이 아니거나 `%2F`·`%00`이 있으면 `None`. `/X:/…`는 `X:\…`로 되돌린다. (2026-12-10 보강) 드라이브 문자는 양쪽 모두 대문자로 맞추고, `path_of`는 디코딩한 뒤 드라이브를 찾아 `file:///c%3A/…`도 같은 경로로 읽는다. `file_uri`는 `\\?\` 접두사를 벗기고 UNC 경로(`\\srv\share\…`, `\\?\UNC\…`)를 `file://srv/share/…`로 만들며, `path_of`는 다른 authority를 UNC 경로로 되돌린다. 루트 바로 아래 `X:` 폴더라는 POSIX 해석은 버린다.
 - 확장자(소문자 비교): `rs`; `ts mts cts tsx` → `typescript`; `js mjs cjs jsx` → `javascript`; `dart`; `java`; `kt kts` → `kotlin`; `cs` → `csharp`; `c h` → `c`; `py pyi` → `python`; `go`. `id()`는 계약 1의 열 개 문자열이다.
 
 - [ ] **Step 1: 실패하는 테스트 작성**

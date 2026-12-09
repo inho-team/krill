@@ -58,6 +58,8 @@ fn mail(tx: &Transaction<'_>, recipient: Address, kind: &str) -> i64 {
             body: "body",
             thread: None,
             payload: None,
+            hop: 0,
+            wake: true,
         },
         11,
     )
@@ -342,13 +344,13 @@ fn address_resolution() {
             let run = runs::create(tx, 9, "", 9)?.id;
             let job = task(tx, run, &[]);
             let dispatch = attempt(tx, job.id, None);
-            assert_eq!(messages::resolve_address(tx, "term:9".parse()?)?, 9);
-            assert_eq!(messages::resolve_address(tx, Address::Run(run))?, 9);
-            assert!(messages::resolve_address(tx, Address::Dispatch(dispatch.id)).is_err());
+            assert_eq!(messages::resolve_address(tx, &"term:9".parse()?)?, 9);
+            assert_eq!(messages::resolve_address(tx, &Address::Run(run))?, 9);
+            assert!(messages::resolve_address(tx, &Address::Dispatch(dispatch.id)).is_err());
             let _bound = dispatches::bind_worker(tx, dispatch.id, WORKER, None, 12)?;
             let address: Address = format!("dispatch:{}", dispatch.id).parse()?;
-            assert_eq!(messages::resolve_address(tx, address)?, WORKER.terminal_id);
-            let sequence = mail(tx, address, "question");
+            assert_eq!(messages::resolve_address(tx, &address)?, WORKER.terminal_id);
+            let sequence = mail(tx, address.clone(), "question");
             let inbox = messages::peek(tx, WORKER.terminal_id, &ALL)?;
             assert_eq!(inbox.first().unwrap().sequence, sequence);
             assert_eq!(inbox.first().unwrap().run_id, Some(run));

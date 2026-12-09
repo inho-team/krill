@@ -47,14 +47,14 @@ pub const REQUEST_SHOW: &str = "orch.request_show";
 pub const DEFAULT_WAIT_MS: u64 = 120_000;
 
 /// Wire payload for orchestration `Caller`.
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct Caller {
     /// Caller terminal.
     pub terminal: TermId,
 }
 
 /// Wire payload for orchestration `RequestKey`.
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct RequestKey {
     /// Mutation caller.
     pub caller: Caller,

@@ -3,6 +3,7 @@
 pub mod agent;
 pub mod agent_update;
 pub mod api;
+pub mod bots;
 pub mod browser;
 pub mod computer;
 pub mod editor;

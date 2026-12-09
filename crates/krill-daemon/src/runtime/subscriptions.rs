@@ -16,9 +16,43 @@ use crate::platform::Wake;
 
 use super::TermId;
 
+/// A change to daemon-owned domain data that has no terminal behind it.
+///
+/// Handlers publish one after the change commits, through `Runtime::publish_domain`.
+/// Events carry identifiers only; subscribers fetch the data over RPC.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum DomainEvent {
+    /// A bot was created, changed or archived.
+    Bot {
+        /// Bot that changed.
+        name: String,
+    },
+    /// A ticket changed.
+    Ticket {
+        /// Ticket that changed.
+        id: i64,
+    },
+    /// A user Inbox item changed.
+    Inbox {
+        /// Item that changed.
+        id: i64,
+    },
+    /// A scheduled job run changed.
+    Job {
+        /// Job whose run changed.
+        id: i64,
+        /// Run that changed.
+        run: i64,
+        /// Run status name.
+        status: String,
+    },
+}
+
 /// A change to the terminal registry or the visible agent state.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum RuntimeEvent {
+    /// Daemon-owned domain data changed.
+    Domain(DomainEvent),
     /// Agent session or response card changed.
     Agent {
         /// Terminal whose agent metadata changed.
