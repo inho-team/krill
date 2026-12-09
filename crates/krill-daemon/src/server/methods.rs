@@ -34,6 +34,7 @@ use crate::viewers::Viewer;
 use super::streams::Channel;
 use super::{ConnectionOrigin, Server};
 
+mod agent_update;
 mod git;
 mod layout;
 pub(super) mod orch;
@@ -304,6 +305,9 @@ fn call_more(server: &Server, method: &str, args: Value) -> Result<Value, RpcErr
         | krill_protocol::size::SET_POLICY => size::call(runtime, method, args),
         krill_protocol::power::STATUS | krill_protocol::power::SET_MODE => {
             power::call(runtime, method, args)
+        }
+        krill_protocol::agent_update::CHECK | krill_protocol::agent_update::RUN => {
+            agent_update::call(&server.agent_updates, method, args)
         }
         _ => orch::call(server, method, args),
     }

@@ -88,6 +88,7 @@ fn convert(event: RuntimeEvent) -> Event {
         RuntimeEvent::Layout { rev } => Event::Layout { rev },
         RuntimeEvent::Created(id) => Event::Created { id: id.0 },
         RuntimeEvent::Power { mode, active } => Event::Power { mode, active },
+        RuntimeEvent::AgentUpdate { agent, running } => Event::AgentUpdate { agent, running },
         RuntimeEvent::Status(status) => Event::Status {
             id: status.term,
             status: agent_state(status.display),

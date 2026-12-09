@@ -139,6 +139,11 @@ pub(crate) fn event(event: &Event, as_json: bool) -> Result<(), Error> {
             "{id} · 크기 {cols}x{rows} ({})",
             size_mode(size.mode)
         )),
+        Event::AgentUpdate { agent, running } => line(format_args!(
+            "{} 업데이트 {}",
+            agent.command(),
+            if *running { "시작" } else { "끝남" }
+        )),
         Event::Power { mode, active } => line(format_args!(
             "절전 방지 {} · {}",
             power_mode(*mode),

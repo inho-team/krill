@@ -36,6 +36,7 @@ pub(crate) struct Server {
     projects: Mutex<()>,
     receipted_runs: Mutex<()>,
     browser: crate::browser::Browser,
+    pub(crate) agent_updates: crate::agent_update::AgentUpdates,
     build_id: String,
     stopping: Arc<AtomicBool>,
     #[cfg(unix)]
@@ -93,6 +94,7 @@ pub fn serve(build_id: Option<String>) -> Result<(), Box<dyn Error>> {
             Server {
                 computer: crate::computer::Computer::new(&paths.root),
                 browser: crate::browser::Browser::start(&paths, &runtime),
+                agent_updates: crate::agent_update::AgentUpdates::new(&runtime),
                 store,
                 runtime,
                 projects: Mutex::new(()),

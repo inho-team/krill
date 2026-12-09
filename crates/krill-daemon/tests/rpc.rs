@@ -24,6 +24,8 @@ use serde_json::{Value, json};
 
 #[path = "rpc/agent.rs"]
 mod agent;
+#[path = "rpc/agent_update.rs"]
+mod agent_update;
 #[path = "rpc/browser.rs"]
 mod browser;
 #[path = "rpc/chat.rs"]

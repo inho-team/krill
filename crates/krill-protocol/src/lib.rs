@@ -1,6 +1,7 @@
 //! Wire types shared by krill components.
 
 pub mod agent;
+pub mod agent_update;
 pub mod api;
 pub mod browser;
 pub mod computer;

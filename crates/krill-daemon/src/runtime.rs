@@ -68,6 +68,16 @@ impl Runtime {
         self.shared.lock().notify(RuntimeEvent::Layout { rev });
     }
 
+    pub(crate) fn agent_update_changed(
+        &self,
+        agent: krill_protocol::agent_update::UpdateAgent,
+        running: bool,
+    ) {
+        self.shared
+            .lock()
+            .notify(RuntimeEvent::AgentUpdate { agent, running });
+    }
+
     /// Takes the core lock, starts a new generation, and adopts surviving holders.
     ///
     /// Waits indefinitely for the previous core. New holders use the current executable.
@@ -477,7 +487,7 @@ pub(crate) fn diagnostic(message: fmt::Arguments<'_>) {
     drop(writeln!(io::stderr().lock(), "krill-daemon: {message}"));
 }
 
-fn now_ms() -> u64 {
+pub(crate) fn now_ms() -> u64 {
     let elapsed = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default();

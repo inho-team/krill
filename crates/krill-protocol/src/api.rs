@@ -143,6 +143,8 @@ pub const METHODS: &[&str] = &[
     crate::size::SET_POLICY,
     crate::power::STATUS,
     crate::power::SET_MODE,
+    crate::agent_update::CHECK,
+    crate::agent_update::RUN,
 ];
 
 /// A terminal identifier scoped to one session and stable across daemon generations.
@@ -571,6 +573,14 @@ pub enum Event {
         cols: u16,
         /// Height in rows.
         rows: u16,
+    },
+    /// An agent CLI update started or finished.
+    #[serde(rename = "agent_update")]
+    AgentUpdate {
+        /// Agent being updated.
+        agent: crate::agent_update::UpdateAgent,
+        /// Whether the update is still running.
+        running: bool,
     },
     /// Sleep prevention mode or state changed.
     Power {
