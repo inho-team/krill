@@ -68,6 +68,8 @@ pub(super) fn send(server: &Server, request: &wire::Send) -> Result<Value, RpcEr
             body: &request.body,
             thread: None,
             payload: None,
+            hop: 0,
+            wake: true,
         };
         send_message(tx, &message, &mut effects)
     })?;
@@ -124,7 +126,7 @@ fn settle(
         now(),
     )?;
     if dispatch.status == "dispatched" {
-        effects.wake = Some(messages::resolve_address(tx, recipient)?);
+        effects.wake = Some(messages::resolve_address(tx, &recipient)?);
         effects.close = (!settled.keep_open).then_some(worker);
     }
     Ok(
@@ -178,7 +180,7 @@ fn send_message(
     effects: &mut Effects,
 ) -> Result<Value, StoreError> {
     let sequence = messages::insert(tx, message, now())?;
-    effects.wake = Some(messages::resolve_address(tx, message.recipient)?);
+    effects.wake = Some(messages::resolve_address(tx, &message.recipient)?);
     let next = match message.kind {
         "question" => "End your turn. Krill wakes you when the answer arrives.",
         "escalation" => "Wait for the coordinator with krill orchestration check --wait.",
@@ -207,6 +209,8 @@ pub(super) fn ask(server: &Server, request: &wire::Ask) -> Result<Value, RpcErro
                 body: &request.question,
                 thread: None,
                 payload: None,
+                hop: 0,
+                wake: true,
             },
             &mut effects,
         )
@@ -237,6 +241,8 @@ pub(super) fn reply(server: &Server, request: &wire::Reply) -> Result<Value, Rpc
                 body: &request.body,
                 thread: Some(request.id),
                 payload: None,
+                hop: 0,
+                wake: true,
             },
             &mut effects,
         )
@@ -316,7 +322,7 @@ pub(super) fn peek(server: &Server, request: &wire::Peek) -> Result<Value, RpcEr
 
 pub(super) fn inbox(server: &Server, request: &wire::Inbox) -> Result<Value, RpcError> {
     read(server, |tx| {
-        let terminal = messages::resolve_address(tx, request.recipient.parse()?)?;
+        let terminal = messages::resolve_address(tx, &request.recipient.parse()?)?;
         let rows = messages::inbox(
             tx,
             terminal,

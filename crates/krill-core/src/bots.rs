@@ -10,6 +10,7 @@ use std::str::FromStr;
 use crate::store::StoreError;
 
 pub mod agenda;
+pub mod hop;
 pub mod inbox;
 pub mod jobs;
 pub mod registry;
