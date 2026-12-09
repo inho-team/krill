@@ -267,6 +267,23 @@ pub fn rebind_bot_mail(tx: &Transaction<'_>, bot: &str, terminal: i64) -> Result
     Ok(u64::try_from(moved).unwrap_or(u64::MAX))
 }
 
+/// Returns a bot's unread mail from a Home Chat that ended to the unbound mailbox.
+///
+/// Delivery marks are cleared because the ended Home Chat never submitted the text, so a
+/// later [`rebind_bot_mail`] lets the next Home Chat receive it. Returns the number moved.
+///
+/// # Errors
+///
+/// Returns a database error if the update fails.
+pub fn reclaim_bot_mail(tx: &Transaction<'_>, bot: &str, terminal: i64) -> Result<u64, StoreError> {
+    let moved = tx.execute(
+        "UPDATE messages SET recipient_terminal_id = ?3, delivered_at = NULL
+         WHERE recipient = ?1 AND recipient_terminal_id = ?2 AND read = 0",
+        params![format!("bot:{bot}"), terminal, UNBOUND_MAILBOX],
+    )?;
+    Ok(u64::try_from(moved).unwrap_or(u64::MAX))
+}
+
 /// Lists unread messages that do not wake the terminal, oldest first.
 ///
 /// # Errors
@@ -538,6 +555,25 @@ mod tests {
                 assert_eq!(got[0].recipient, "bot:web");
                 let _done = insert(tx, &note(true), 11)?;
                 assert_eq!(peek(tx, 7, &batch)?.len(), 1);
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    #[test]
+    fn mail_for_ended_home_chat_is_reclaimed() {
+        let (_dir, mut store) = setup();
+        store
+            .write(|tx| {
+                add_bot(tx);
+                set_home_terminal(tx, "web", Some(7))?;
+                let sequence = insert(tx, &note(true), 10)?;
+                let through = u64::try_from(sequence).unwrap();
+                assert_eq!(mark_pointer_delivered(tx, 7, through, 11)?, 1);
+                assert_eq!(reclaim_bot_mail(tx, "web", 7)?, 1);
+                assert_eq!(rebind_bot_mail(tx, "web", 8)?, 1);
+                let state = pointer_state(tx, 8)?;
+                assert_eq!((state.unread, state.pointer_outstanding), (1, false));
                 Ok(())
             })
             .unwrap();

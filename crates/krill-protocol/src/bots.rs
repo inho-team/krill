@@ -540,10 +540,13 @@ pub struct BotListResult {
 /// Result of `bots.bot_send`.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct BotSendResult {
-    /// Delivered message sequence.
+    /// Stored message sequence, or `0` when the hop limit refused the message.
     pub message_id: i64,
     /// Hop count of the message.
     pub hop: u32,
+    /// Inbox item recording a message refused by the hop limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inbox_id: Option<i64>,
     /// Suggested follow-up command.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<String>,

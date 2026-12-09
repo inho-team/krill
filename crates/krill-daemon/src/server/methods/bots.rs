@@ -2,9 +2,12 @@
 
 use std::io;
 
+use krill_core::bots::hop;
+use krill_core::bots::inbox::{self, InboxKind, NewInbox};
 use krill_core::bots::registry::{self, Bot, BotPatch, BotRole, NewBot};
+use krill_core::orch::messages::{self, Address, NewMessage};
 use krill_core::store::StoreError;
-use krill_protocol::bots::{self as wire, BotResult};
+use krill_protocol::bots::{self as wire, BotResult, BotSendResult};
 use krill_protocol::errors;
 use krill_protocol::rpc::RpcError;
 use serde_json::Value;
@@ -12,8 +15,8 @@ use serde_json::Value;
 use super::orch::{Receipt, now, read, reject, store_error};
 use super::{Server, params, rpc_error};
 use crate::bots::convert::{core_agent, core_role, wire_bot};
-use crate::bots::home;
-use crate::runtime::DomainEvent;
+use crate::bots::{home, home_chat};
+use crate::runtime::{DomainEvent, TermId, diagnostic};
 
 pub(super) fn call(server: &Server, method: &str, args: Value) -> Result<Value, RpcError> {
     match method {
@@ -22,6 +25,8 @@ pub(super) fn call(server: &Server, method: &str, args: Value) -> Result<Value, 
         wire::BOT_SHOW => show(server, &params(args)?),
         wire::BOT_SET => set(server, &params(args)?),
         wire::BOT_ARCHIVE => archive(server, &params(args)?),
+        wire::BOT_OPEN => open(server, &params(args)?),
+        wire::BOT_SEND => send(server, &params(args)?),
         _ => Err(rpc_error(-32601, "method_not_found")),
     }
 }
@@ -144,6 +149,109 @@ fn archive(server: &Server, request: &wire::BotArchive) -> Result<Value, RpcErro
         result(bot, "Its home folder was kept.")
     });
     published(server, request.name.as_str(), outcome)
+}
+
+/// Starts the bot's Home Chat when needed and returns the bot with its terminal.
+///
+/// Opening is idempotent by nature, so it records no receipt: a replayed terminal id could
+/// name a Home Chat that has since ended.
+fn open(server: &Server, request: &wire::BotOpen) -> Result<Value, RpcError> {
+    let _terminal = home_chat::ensure_home_chat(server, &request.name)?;
+    read(server, |tx| {
+        result(
+            live(tx, &request.name)?,
+            "Attach to it with krill attach ID.",
+        )
+    })
+}
+
+fn send(server: &Server, request: &wire::BotSend) -> Result<Value, RpcError> {
+    let caller = request.key.caller.terminal;
+    let stored = Receipt::new(wire::BOT_SEND, &request.key, request)?.mutate(server, |tx| {
+        let target = live(tx, &request.to)?;
+        let sender = registry::by_home_terminal(tx, i64::from(caller))?;
+        // Until bot-to-bot rules exist, an ordinary bot may only talk to the secretary.
+        if sender
+            .as_ref()
+            .is_some_and(|bot| bot.role == BotRole::Member)
+            && target.role != BotRole::Secretary
+        {
+            return Err(reject(
+                errors::BOT_SEND_FORBIDDEN,
+                format!("a bot may only message the secretary, not {}", target.name),
+            ));
+        }
+        let hop = hop::next_hop(tx, Some(i64::from(caller)))?;
+        if !hop::admit(hop) {
+            return refuse(tx, request, hop);
+        }
+        let message = NewMessage {
+            sender: sender.map_or(Address::Terminal(caller), |bot| Address::Bot(bot.name)),
+            recipient: Address::Bot(target.name),
+            run_id: None,
+            kind: "note",
+            subject: "",
+            body: &request.body,
+            thread: None,
+            payload: None,
+            hop,
+            wake: true,
+        };
+        let sequence = messages::insert_pending(tx, &message, now())?;
+        sent(sequence, hop, None, "The bot reads it in its Home Chat.")
+    })?;
+    let outcome: BotSendResult = serde_json::from_value(stored.clone())
+        .map_err(|error| store_error(StoreError::from(error)))?;
+    if let Some(id) = outcome.inbox_id {
+        server.runtime.publish_domain(DomainEvent::Inbox { id });
+        return Ok(stored);
+    }
+    let terminal = home_chat::ensure_home_chat(server, &request.to)?;
+    let terminal = TermId(u32::try_from(terminal).unwrap_or_default());
+    let _changed = home_chat::persist_session(server, terminal);
+    if let Err(error) = server.wake.notify(terminal) {
+        diagnostic(format_args!("cannot wake terminal {}: {error}", terminal.0));
+    }
+    Ok(stored)
+}
+
+/// Records a message stopped by the hop limit in the user's Inbox.
+fn refuse(
+    tx: &krill_core::store::Transaction<'_>,
+    request: &wire::BotSend,
+    hop: u32,
+) -> Result<Value, StoreError> {
+    let title = format!("Message to bot {} stopped at hop {hop}", request.to);
+    let item = inbox::push(
+        tx,
+        &NewInbox {
+            kind: InboxKind::HopRefused,
+            title: &title,
+            body: &request.body,
+            ticket_id: None,
+            job_id: None,
+            agenda_id: None,
+            message_id: None,
+            bot: Some(&request.to),
+        },
+        now(),
+    )?;
+    sent(
+        0,
+        hop,
+        Some(item.id),
+        "Resend it with krill inbox resend ID.",
+    )
+}
+
+fn sent(message_id: i64, hop: u32, inbox_id: Option<i64>, next: &str) -> Result<Value, StoreError> {
+    serde_json::to_value(BotSendResult {
+        message_id,
+        hop,
+        inbox_id,
+        next: Some(next.into()),
+    })
+    .map_err(StoreError::from)
 }
 
 /// Publishes the bot change after its transaction has committed.

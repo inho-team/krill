@@ -254,7 +254,9 @@ fn call_more(server: &Server, method: &str, args: Value) -> Result<Value, RpcErr
         | krill_protocol::bots::BOT_LIST
         | krill_protocol::bots::BOT_SHOW
         | krill_protocol::bots::BOT_SET
-        | krill_protocol::bots::BOT_ARCHIVE => bots::call(server, method, args),
+        | krill_protocol::bots::BOT_ARCHIVE
+        | krill_protocol::bots::BOT_OPEN
+        | krill_protocol::bots::BOT_SEND => bots::call(server, method, args),
         _ => orch::call(server, method, args),
     }
 }

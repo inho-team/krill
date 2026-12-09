@@ -2,6 +2,7 @@ use std::io;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use krill_core::bots::registry;
 use krill_core::orch::{dispatches, messages, runs};
 use krill_core::receipts::{self, Reservation};
 use krill_core::store::{StoreError, Transaction};
@@ -43,11 +44,74 @@ impl Mailbox for DatabaseMailbox {
             .with(|store| {
                 store.write(|tx| {
                     let _count = messages::mark_pointer_delivered(tx, terminal.0, through, now())?;
-                    Ok(())
+                    consume_home_chat_mail(tx, terminal, through)
                 })
             })
             .map_err(io::Error::other)
     }
+
+    fn compose(&self, terminal: TermId, through: u64) -> io::Result<Option<String>> {
+        self.0
+            .with(|store| store.tx(|tx| compose_home_chat(tx, terminal, through)))
+            .map_err(io::Error::other)
+    }
+}
+
+fn compose_home_chat(
+    tx: &Transaction<'_>,
+    terminal: TermId,
+    through: u64,
+) -> Result<Option<String>, StoreError> {
+    if !is_home_chat(tx, terminal)? {
+        return Ok(None);
+    }
+    let (notes, mail) = composed(tx, terminal, through)?;
+    Ok(Some(crate::bots::home_chat::compose(&notes, &mail)))
+}
+
+fn is_home_chat(tx: &Transaction<'_>, terminal: TermId) -> Result<bool, StoreError> {
+    Ok(registry::by_home_terminal(tx, i64::from(terminal.0))?.is_some())
+}
+
+/// Marks the mail a Home Chat received as text read, since nothing is left to check.
+fn consume_home_chat_mail(
+    tx: &Transaction<'_>,
+    terminal: TermId,
+    through: u64,
+) -> Result<(), StoreError> {
+    if !is_home_chat(tx, terminal)? {
+        return Ok(());
+    }
+    let (notes, mail) = composed(tx, terminal, through)?;
+    let sequences: Vec<i64> = notes.iter().chain(&mail).map(|m| m.sequence).collect();
+    messages::mark_read(tx, &sequences)
+}
+
+/// Splits a Home Chat's unread mail through `through` into quiet notes and messages.
+///
+/// Notes and messages consumed elsewhere, such as by `check`, are simply absent.
+fn composed(
+    tx: &Transaction<'_>,
+    terminal: TermId,
+    through: u64,
+) -> Result<(Vec<messages::Message>, Vec<messages::Message>), StoreError> {
+    let through = i64::try_from(through).map_err(|_| invalid("invalid mailbox sequence"))?;
+    let unread = messages::peek(
+        tx,
+        terminal.0,
+        &messages::Batch {
+            types: &[],
+            limit: u32::MAX,
+        },
+    )?;
+    let quiet: Vec<i64> = messages::quiet_notes(tx, i64::from(terminal.0))?
+        .iter()
+        .map(|note| note.sequence)
+        .collect();
+    Ok(unread
+        .into_iter()
+        .filter(|message| message.sequence <= through)
+        .partition(|message| quiet.contains(&message.sequence)))
 }
 
 pub(super) fn call(server: &Server, method: &str, args: Value) -> Result<Value, RpcError> {
@@ -168,7 +232,7 @@ fn write<T>(
         .map_err(store_error)
 }
 
-pub(in crate::server) fn reject(code: &'static str, message: impl Into<String>) -> StoreError {
+pub(crate) fn reject(code: &'static str, message: impl Into<String>) -> StoreError {
     StoreError::Orchestration {
         code,
         message: message.into(),
@@ -183,7 +247,7 @@ fn missing(entity: &str, id: i64) -> StoreError {
     reject(errors::NOT_FOUND, format!("{entity} {id} was not found"))
 }
 
-pub(in crate::server) fn store_error(error: StoreError) -> RpcError {
+pub(crate) fn store_error(error: StoreError) -> RpcError {
     match error {
         StoreError::Orchestration { code, message } => RpcError {
             code: -32003,

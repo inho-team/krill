@@ -18,7 +18,7 @@ use crate::{
 #[derive(Subcommand)]
 pub(super) enum Action {
     #[command(about = "새 터미널에서 에이전트를 실행합니다.")]
-    Launch(Launch),
+    Launch(Box<Launch>),
     #[command(about = "PATH에서 실행할 수 있는 에이전트를 확인합니다.")]
     Installed,
 }
@@ -31,6 +31,14 @@ pub(super) struct Launch {
     cwd: Option<PathBuf>,
     #[arg(long)]
     worktree: Option<String>,
+    #[arg(long, help = "터미널에 표시할 이름을 지정합니다.")]
+    label: Option<String>,
+    #[arg(
+        long,
+        value_name = "SESSION",
+        help = "저장된 에이전트 대화를 이어서 실행합니다."
+    )]
+    resume: Option<String>,
     #[command(flatten)]
     options: AgentOptions,
 }
@@ -85,7 +93,7 @@ impl AgentArgs {
 
 pub(super) fn execute(action: Action, json: bool) -> Result<(), Error> {
     match action {
-        Action::Launch(args) => launch(args, json),
+        Action::Launch(args) => launch(*args, json),
         Action::Installed => installed(json),
     }
 }
@@ -116,19 +124,28 @@ impl AgentOptions {
 
 fn launch(settings: Launch, json: bool) -> Result<(), Error> {
     let options = options()?;
-    let argv = settings.options.argv(&options, Some(settings.agent))?;
+    let mut argv = settings.options.argv(&options, Some(settings.agent))?;
+    if let Some(session) = settings.resume {
+        let _configured = argv.splice(0..0, resume_args(settings.agent, session));
+    }
     let cwd = match settings.worktree {
         Some(selector) => Some(worktree::lookup(&Client::connect(&options)?, &selector)?.path),
         None => settings.cwd,
     };
-    let result = spawn(
-        &options,
-        settings.agent,
-        cwd,
-        argv,
-        Uuid::new_v4().to_string(),
-    )?;
+    let run = run::Run::for_agent(cwd, settings.agent, argv).labeled(settings.label);
+    let result = spawn_run(&options, run, Uuid::new_v4().to_string())?;
     run::show_result(result, json)
+}
+
+/// Returns the agent arguments that resume a saved conversation.
+///
+/// Claude takes `--resume <id>` anywhere; Codex needs the `resume <id>` subcommand right after
+/// the executable, which is where agent arguments start.
+fn resume_args(agent: Agent, session: String) -> [String; 2] {
+    match agent {
+        Agent::Claude => ["--resume".into(), session],
+        Agent::Codex => ["resume".into(), session],
+    }
 }
 
 pub(super) fn spawn(
@@ -138,7 +155,14 @@ pub(super) fn spawn(
     argv: Vec<String>,
     request_id: String,
 ) -> Result<RunResult, Error> {
-    let run = run::Run::for_agent(cwd, agent, argv);
+    spawn_run(options, run::Run::for_agent(cwd, agent, argv), request_id)
+}
+
+fn spawn_run(
+    options: &ConnectOptions,
+    run: run::Run,
+    request_id: String,
+) -> Result<RunResult, Error> {
     let params = run::prepare(options, run, Some(request_id))?;
     let result = match call_launch(options, &params) {
         Err(ClientError::Io(_) | ClientError::Timeout | ClientError::DaemonExited) => {

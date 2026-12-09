@@ -12,6 +12,8 @@ use super::{Inner, Pending, State};
 
 const RETRY_DELAY: Duration = Duration::from_secs(2);
 const ENTER_DELAY: Duration = Duration::from_millis(500);
+const PASTE_START: &str = "\x1b[200~";
+const PASTE_END: &str = "\x1b[201~";
 
 impl Inner {
     pub(super) fn start_worker(self: &Arc<Self>, state: &mut State) -> io::Result<()> {
@@ -165,8 +167,16 @@ impl Inner {
         if mailbox.unread == 0 || mailbox.pointer_outstanding {
             return None;
         }
-        let pointer = pointer_text(terminal.0, mailbox.unread);
-        match write(runtime, terminal, pointer.as_bytes(), waiting) {
+        let text = match self.mailbox.compose(terminal, mailbox.through) {
+            Ok(Some(body)) if body.is_empty() => return None,
+            Ok(Some(body)) => bracketed(&body),
+            Ok(None) => pointer_text(terminal.0, mailbox.unread),
+            Err(error) => {
+                Self::report(terminal, &error);
+                return Some(retry());
+            }
+        };
+        match write(runtime, terminal, text.as_bytes(), waiting) {
             InputDisposition::Written => Some(Pending::Enter {
                 at: Instant::now() + ENTER_DELAY,
                 through: mailbox.through,
@@ -217,6 +227,13 @@ fn write(runtime: &Runtime, terminal: TermId, bytes: &[u8], waiting: bool) -> In
             InputDisposition::Deferred
         }
     }
+}
+
+/// Wraps text in a bracketed paste so its newlines do not submit it early.
+fn bracketed(body: &str) -> String {
+    // A paste-end sequence inside the body would end the paste and submit the rest.
+    let body = body.replace(PASTE_END, "");
+    format!("{PASTE_START}{body}{PASTE_END}")
 }
 
 fn retry() -> Pending {

@@ -20,6 +20,7 @@ mod streams;
 mod worker;
 mod writer;
 
+pub(crate) use methods::orch::{reject, store_error};
 pub(crate) use methods::{agent_state, term_info};
 pub(crate) use streams::{Buffered, Next};
 
@@ -30,9 +31,10 @@ const MAX_CONNECTIONS: usize = 256;
 
 pub(crate) struct Server {
     computer: crate::computer::Computer,
-    runtime: Arc<Runtime>,
+    pub(crate) runtime: Arc<Runtime>,
     pub(crate) store: Arc<crate::store_handle::StoreHandle>,
-    wake: crate::orch::WakeEngine,
+    pub(crate) wake: crate::orch::WakeEngine,
+    pub(crate) bot_launches: crate::bots::home_chat::LaunchLocks,
     projects: Mutex<()>,
     receipted_runs: Mutex<()>,
     browser: crate::browser::Browser,
@@ -87,6 +89,7 @@ pub fn serve(build_id: Option<String>) -> Result<(), Box<dyn Error>> {
                 projects: Mutex::new(()),
                 wake,
                 receipted_runs: Mutex::new(()),
+                bot_launches: crate::bots::home_chat::LaunchLocks::default(),
                 build_id,
                 stopping,
                 #[cfg(unix)]

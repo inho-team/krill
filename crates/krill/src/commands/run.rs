@@ -42,6 +42,10 @@ impl Run {
             argv,
         }
     }
+
+    pub(super) fn labeled(self, label: Option<String>) -> Self {
+        Self { label, ..self }
+    }
 }
 
 pub(super) fn execute(options: &ConnectOptions, run: Run, json: bool) -> Result<(), Error> {

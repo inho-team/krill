@@ -1,4 +1,6 @@
-//! Bot home folders and instruction files.
+//! Bot home folders, instruction files and Home Chat terminals.
 
 pub(crate) mod convert;
 pub(crate) mod home;
+pub(crate) mod home_chat;
+pub(crate) mod launcher;
