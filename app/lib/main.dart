@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'desktop/machine_switcher.dart';
 import 'l10n/app_localizations.dart';
 import 'src/rust/frb_generated.dart';
 import 'theme/theme.dart';
@@ -20,7 +21,7 @@ Future<void> initializeBridge() {
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeBridge();
-  runApp(const KrillApp());
+  runApp(const KrillApp(home: DesktopHome()));
 }
 
 class KrillApp extends StatelessWidget {

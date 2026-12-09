@@ -28,6 +28,28 @@ macOS에서는 `~/Library/LaunchAgents/dev.krill.daemon.plist`를 현재 사용�
 
 Linux에서는 `~/.config/systemd/user/krill.service`를 활성화합니다. 로그아웃 뒤에도 서비스가 유지되어야 하며 설치 중 linger 안내가 표시되면 안내된 `loginctl enable-linger` 명령을 실행하세요.
 
+## macOS 데스크톱 앱
+
+macOS 12 이상에서 Krill 데스크톱 앱을 실행할 수 있습니다. 빌드에는 Flutter 3.50.2, Xcode, 저장소의 `rust-toolchain.toml`에 지정된 Rust가 필요합니다. 저장소 루트에서 실행하세요.
+
+```sh
+export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"
+rustup toolchain install
+cargo install --locked --version 2.13.0 flutter_rust_bridge_codegen
+cargo install --locked --version 1.0.129 cargo-expand
+app/tool/build.sh
+open app/build/macos/Build/Products/Release/Krill.app
+```
+
+앱의 **이 컴퓨터** 항목은 설치된 로컬 데몬에 연결합니다. 원격 컴퓨터를 추가하려면 원격 컴퓨터에서 페어링 URI를 발급한 뒤 앱의 컴퓨터 선택 메뉴에서 **컴퓨터 추가**를 열고 URI를 붙여넣으세요. [페어링 URI 발급 방법](remote.md)
+
+앱 메모리를 측정하려면 같은 체크아웃에서 CLI와 데몬의 release 바이너리를 빌드하고 측정 스크립트를 실행하세요. 스크립트는 임시 세션에서 셸 10개의 출력을 채우고 앱, 데몬, holder의 footprint를 MiB로 출력합니다.
+
+```sh
+cargo build --release --locked -p krill -p krill-daemon
+python3 app/tool/measure.py
+```
+
 ## macOS에서 컴퓨터 사용 권한 부여하기
 
 설치 스크립트는 Swift가 있는 macOS에서 `~/.krill/apps/Krill Computer Use.app`도 설치합니다.

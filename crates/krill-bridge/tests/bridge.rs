@@ -10,6 +10,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -59,6 +60,38 @@ fn attach_reports_replay_and_streams_output() {
 }
 
 #[test]
+fn event_subscription_close_unblocks_next_and_keeps_session() {
+    isolated(
+        "event_subscription_close_unblocks_next_and_keeps_session",
+        |home| {
+            let session = local(home);
+            let runtime =
+                Arc::new(flutter_rust_bridge::for_generated::SimpleAsyncRuntime::default());
+            for _ in 0..24 {
+                let sub = Arc::new(session.events().unwrap());
+                assert_eq!(
+                    serde_json::from_str::<Value>(&runtime.0.block_on(sub.next()).unwrap())
+                        .unwrap()["type"],
+                    "snapshot"
+                );
+                let pending = Arc::clone(&sub);
+                let read_runtime = Arc::clone(&runtime);
+                let (send, receive) = mpsc::channel();
+                let reader = thread::spawn(move || {
+                    let closed = read_runtime.0.block_on(pending.next()).is_err();
+                    let _sent = send.send(closed);
+                });
+                assert!(receive.recv_timeout(Duration::from_millis(20)).is_err());
+                sub.close();
+                assert!(receive.recv_timeout(TIMEOUT).unwrap());
+                reader.join().unwrap();
+            }
+            assert_eq!(rpc(&session, "ls", &json!({})), json!({"terms": []}));
+        },
+    );
+}
+
+#[test]
 fn pair_and_connect_remote() {
     isolated("pair_and_connect_remote", |home| {
         let machine =
@@ -71,6 +104,23 @@ fn pair_and_connect_remote() {
             0o600
         );
     });
+}
+
+#[test]
+fn paired_device_reports_recovery_when_local_storage_fails() {
+    isolated(
+        "paired_device_reports_recovery_when_local_storage_fails",
+        |home| {
+            let uri = offer(home);
+            fs::write(Path::new(home).join("keys"), b"not a directory").unwrap();
+            let error =
+                add_machine(home.into(), uri, "server".into(), "desktop".into()).unwrap_err();
+            assert_eq!(error.to_string(), "pairing_registered_local_store_failed");
+            let devices = rpc(&local(home), "remote.devices", &json!({}));
+            assert_eq!(devices["devices"].as_array().unwrap().len(), 1);
+            assert_eq!(machines(home.into()).unwrap().len(), 1);
+        },
+    );
 }
 
 #[test]

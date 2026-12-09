@@ -534,5 +534,42 @@
   "m5_connecting": "Connecting…",
   "m5_connected": "Connected",
   "m5_failed_title": "Couldn't connect",
-  "m5_live_connecting": "Connecting to your computer"
+  "m5_live_connecting": "Connecting to your computer",
+  "d1_pane_exit_code": "Exit code {n}",
+  "@d1_pane_exit_code": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "d1_pane_exit_signal": "Exit signal {n}",
+  "@d1_pane_exit_signal": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "d1_layout_conflict": "Another device changed the layout. Try again.",
+  "d1_operation_failed": "Could not complete the action",
+  "d1_protocol_mismatch": "Update Krill and restart the daemon to connect.",
+  "d1_space_path": "Folder path",
+  "d1_space_pick_folder": "Choose a folder",
+  "d1_close_confirm": "Close the terminal and end any running program?",
+  "d1_cancel": "Cancel",
+  "d1_tab_rename": "Rename tab",
+  "d1_machine_pair_uri": "Pairing URI",
+  "d1_machine_name": "Machine name",
+  "d1_machine_pair_failed": "Could not update the machine list",
+  "d1_machine_pair_storage_failed": "The remote computer registered this device. Krill could not save its credentials here. Revoke the device on the remote computer and pair again with a new URI.",
+  "d1_machine_forget": "Forget {name}",
+  "@d1_machine_forget": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "d3_list_truncated": "Some entries are omitted"
 }
