@@ -422,10 +422,10 @@ fn codex_launch_trusts_implicit_cwd_in_private_home() {
     );
     let key = serde_json::to_string(&canonical).unwrap();
     assert_eq!(fs::read_to_string(source).unwrap(), original);
-    assert_eq!(
-        fs::read_to_string(private.join("config.toml")).unwrap(),
-        format!("{original}[projects.{key}]\ntrust_level = \"trusted\"\n")
-    );
+    // Hook trust entries are also written to this file, so check only the project part.
+    let private_config = fs::read_to_string(private.join("config.toml")).unwrap();
+    assert!(private_config.contains(original));
+    assert!(private_config.contains(&format!("[projects.{key}]\ntrust_level = \"trusted\"\n")));
     assert_eq!(f.term().cwd, Some(canonical));
 }
 
