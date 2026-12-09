@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:krill_app/desktop/pane_frame.dart';
 import 'package:krill_app/desktop/rail.dart';
 import 'package:krill_app/desktop/shell.dart';
+import 'package:krill_app/desktop/tab_row.dart';
 import 'package:krill_app/main.dart';
 import 'package:krill_app/model/machine_state.dart';
 import 'package:krill_app/model/protocol.dart';
@@ -11,6 +14,96 @@ import 'package:krill_app/terminal/terminal_pane.dart';
 import 'desktop_fixture.dart';
 
 void main() {
+  testWidgets("close_follows_the_clicked_term_after_remote_split", (
+    tester,
+  ) async {
+    final machine = _EditingMachine();
+    await _show(tester, machine);
+    _firstPane(tester).onClose();
+    await tester.pump();
+    machine.replaceRoot(
+      const SplitNode(
+        dir: SplitDir.row,
+        a: SplitNode(dir: SplitDir.column, a: PaneNode(3), b: PaneNode(1)),
+        b: PaneNode(2),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.text("Close pane").last);
+    await tester.pumpAndSettle();
+
+    expect(
+      machine.layout.spaces.single.tabs.single.root.panes.map((p) => p.term),
+      [3, 2],
+    );
+    expect(machine.closeCalls, [("kill", 1), ("rm", 1)]);
+    expect(
+      machine.calls.indexWhere((call) => call.$1 == "layout.set"),
+      lessThan(machine.calls.indexWhere((call) => call.$1 == "kill")),
+    );
+  });
+
+  testWidgets("replaced_pane_shows_layout_conflict_without_killing", (
+    tester,
+  ) async {
+    final machine = _EditingMachine();
+    await _show(tester, machine);
+    _firstPane(tester).onClose();
+    await tester.pump();
+    machine.replaceRoot(const PaneNode(3));
+    await tester.pump();
+    await tester.tap(find.text("Close pane").last);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text("Another device changed the layout. Try again."),
+      findsOneWidget,
+    );
+    expect(machine.layout.spaces.single.tabs.single.root.panes.single.term, 3);
+    expect(machine.closeCalls, isEmpty);
+  });
+
+  testWidgets("close_tab_cleans_up_the_tab_from_the_saved_revision", (
+    tester,
+  ) async {
+    final machine = _EditingMachine();
+    await _show(tester, machine);
+    tester
+        .widget<DesktopTabRow>(find.byType(DesktopTabRow))
+        .onClose(machine.layout.spaces.single.tabs.single);
+    await tester.pump();
+    machine.beforeSave = () => machine.replaceRoot(
+      const SplitNode(dir: SplitDir.column, a: PaneNode(3), b: PaneNode(2)),
+    );
+    await tester.tap(find.text("Close tab").last);
+    await tester.pumpAndSettle();
+
+    expect(machine.layout.spaces.single.tabs, isEmpty);
+    expect(machine.closeCalls, [
+      ("kill", 3),
+      ("rm", 3),
+      ("kill", 2),
+      ("rm", 2),
+    ]);
+  });
+
+  testWidgets("split_follows_the_clicked_term_after_launch", (tester) async {
+    final machine = _EditingMachine();
+    await _show(tester, machine);
+    _firstPane(tester).onSplit(SplitDir.column);
+    await tester.pump();
+    machine.replaceRoot(
+      const SplitNode(dir: SplitDir.row, a: PaneNode(3), b: PaneNode(1)),
+    );
+    machine.launch.complete({"id": 4});
+    await tester.pumpAndSettle();
+
+    final root = machine.layout.spaces.single.tabs.single.root as SplitNode;
+    expect(root.a.panes.single.term, 3);
+    expect(root.b.panes.map((p) => p.term), [1, 4]);
+    expect(machine.closeCalls, isEmpty);
+  });
+
   testWidgets('blocked_row_focuses_pane', (tester) async {
     final machine = FakeDesktopMachine();
     await _show(tester, machine);
@@ -122,4 +215,69 @@ Future<void> _show(
   addTearDown(machine.dispose);
   await tester.pumpWidget(KrillApp(home: DesktopShell(machine: machine)));
   await tester.pump();
+}
+
+PaneFrame _firstPane(WidgetTester tester) => tester
+    .widgetList<PaneFrame>(find.byType(PaneFrame))
+    .firstWhere((frame) => frame.term?.id == 1);
+
+class _EditingMachine extends FakeDesktopMachine {
+  _EditingMachine() : super(true) {
+    document = super.layout;
+    values[3] = const TermInfo(id: 3);
+    values[4] = const TermInfo(id: 4);
+  }
+
+  late Layout document;
+  final launch = Completer<JsonObject>();
+  void Function()? beforeSave;
+
+  @override
+  Layout get layout => document;
+
+  void replaceRoot(Node root) {
+    final space = document.spaces.single;
+    acceptLayout(
+      Layout(
+        rev: document.rev + 1,
+        spaces: [
+          space.withTabs([space.tabs.single.withRoot(root)]),
+        ],
+      ),
+    );
+  }
+
+  @override
+  void acceptLayout(Layout layout) {
+    document = layout;
+    super.acceptLayout(layout);
+  }
+
+  List<(String, int)> get closeCalls => [
+    for (final (method, params) in calls)
+      if (method == "kill" || method == "rm") (method, params["id"] as int),
+  ];
+
+  @override
+  Future<JsonObject> call(String method, [JsonObject params = const {}]) async {
+    switch (method) {
+      case "layout.set":
+        calls.add((method, params));
+        final beforeCall = beforeSave;
+        beforeSave = null;
+        beforeCall?.call();
+        if (params["expect_rev"] != document.rev) {
+          throw const RpcFailure(-32009, "stale_rev");
+        }
+        return {"rev": document.rev + 1, "spaces": params["spaces"]};
+      case "layout.get":
+        return document.toJson();
+      case "run":
+        return launch.future;
+      case "term.wait":
+        return {"satisfied": true};
+      default:
+        return super.call(method, params);
+    }
+  }
 }

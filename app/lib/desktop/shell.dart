@@ -289,10 +289,21 @@ class _DesktopShellState extends State<DesktopShell> {
     Space space,
     LayoutTab tab,
     List<int> path,
+    int? expectedTerm,
     SplitDir direction,
   ) => _runAction(() async {
     final id = await _newTerminal(space);
-    await _placeTerminal(id, splitPane(tab.id, path, direction, newTerm: id));
+    await _placeTerminal(
+      id,
+      splitPane(
+        tab.id,
+        path,
+        direction,
+        expectedTerm: expectedTerm,
+        originalRoot: tab.root,
+        newTerm: id,
+      ),
+    );
     if (mounted) _chooseTab(tab.id, term: id);
   });
 
@@ -333,14 +344,32 @@ class _DesktopShellState extends State<DesktopShell> {
     );
     if (confirmed != true || !mounted) return;
     await _runAction(() async {
-      final targets = pane == null ? tab.root.panes : [pane];
-      for (final id
-          in targets.map((item) => item.term).whereType<int>().toSet()) {
-        await _closeTerminal(id);
-      }
+      var targets = <int>{?pane?.term};
       await _editor.apply(
-        path == null ? closeTab(tab.id) : closePane(tab.id, path),
+        path == null
+            ? closeTab(
+                tab.id,
+                onClosing: (closing) {
+                  targets = closing.root.panes
+                      .map((item) => item.term)
+                      .whereType<int>()
+                      .toSet();
+                },
+              )
+            : closePane(
+                tab.id,
+                path,
+                expectedTerm: pane?.term,
+                originalRoot: tab.root,
+              ),
       );
+      for (final id in targets) {
+        final referenced = _machine.layout.spaces
+            .expand((space) => space.tabs)
+            .expand((tab) => tab.root.panes)
+            .any((pane) => pane.term == id);
+        if (!referenced) await _closeTerminal(id);
+      }
     });
   }
 
@@ -699,7 +728,7 @@ class _DesktopShellState extends State<DesktopShell> {
         if (_focused != id) setState(() => _focused = id);
         if (id != null && focus?.hasFocus != true) _requestPaneFocus(id);
       },
-      onSplit: (dir) => _split(space, tab, path, dir),
+      onSplit: (dir) => _split(space, tab, path, id, dir),
       onClose: () => _close(tab, path: path),
       onZoom: () => setState(() => _zoomed = _zoomed == id ? null : id),
       onReclaim: () => id == null

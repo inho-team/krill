@@ -87,42 +87,46 @@ LayoutEdit splitPane(
   String tabId,
   List<int> path,
   SplitDir dir, {
+  required int? expectedTerm,
+  Node? originalRoot,
   int? newTerm,
 }) => _editPane(
   tabId,
   path,
+  expectedTerm,
+  originalRoot,
   (pane) => SplitNode(dir: dir, a: pane, b: PaneNode(newTerm)),
 );
 
-LayoutEdit closePane(String tabId, List<int> path) =>
-    _editPane(tabId, path, (_) => null);
+LayoutEdit closePane(
+  String tabId,
+  List<int> path, {
+  required int? expectedTerm,
+  Node? originalRoot,
+}) => _editPane(tabId, path, expectedTerm, originalRoot, (_) => null);
 
 LayoutEdit _editPane(
   String tabId,
   List<int> path,
+  int? expectedTerm,
+  Node? originalRoot,
   Node? Function(PaneNode) change,
 ) {
   final originalPath = List<int>.unmodifiable(path);
-  var resolved = false;
-  int? term;
-  Object? emptyPaneTopology;
   return (layout) => _editTab(layout, tabId, (tab) {
     var target = originalPath;
-    if (resolved) {
-      if (term case final id?) {
-        if (tab.root.paneAt(target)?.term != id) {
-          target = tab.root.panePath(id) ?? (throw const LayoutConflict());
-        }
-      } else if (_topology(tab.root) != emptyPaneTopology) {
-        throw const LayoutConflict();
+    if (expectedTerm case final id?) {
+      if (tab.root.paneAt(target)?.term != id) {
+        target = tab.root.panePath(id) ?? (throw const LayoutConflict());
       }
+    } else if (originalRoot == null ||
+        _topology(tab.root) != _topology(originalRoot)) {
+      throw const LayoutConflict();
     }
+
     final pane = tab.root.paneAt(target);
-    if (pane == null) throw StateError('Pane no longer exists');
-    if (!resolved) {
-      resolved = true;
-      term = pane.term;
-      if (term == null) emptyPaneTopology = _topology(tab.root);
+    if (pane == null || pane.term != expectedTerm) {
+      throw const LayoutConflict();
     }
     final root = _replaceAt(tab.root, target, 0, change(pane));
     if (root == null) return null;
@@ -142,8 +146,11 @@ Object? _topology(Node node) => switch (node) {
   ),
 };
 
-LayoutEdit closeTab(String tabId) =>
-    (layout) => _editTab(layout, tabId, (_) => null);
+LayoutEdit closeTab(String tabId, {void Function(LayoutTab)? onClosing}) =>
+    (layout) => _editTab(layout, tabId, (tab) {
+      onClosing?.call(tab);
+      return null;
+    });
 
 LayoutEdit renameTab(String tabId, String title) {
   final name = title.trim();
@@ -192,7 +199,7 @@ Layout _editTab(
   final space = layout.spaces
       .where((space) => space.tabs.any((tab) => tab.id == id))
       .firstOrNull;
-  if (space == null) throw StateError('Tab no longer exists');
+  if (space == null) throw const LayoutConflict();
   final tabs = space.tabs.toList();
   final index = tabs.indexWhere((tab) => tab.id == id);
   final revised = change(tabs[index]);
