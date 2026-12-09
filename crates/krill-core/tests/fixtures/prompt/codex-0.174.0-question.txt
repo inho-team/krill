@@ -1,0 +1,9 @@
+  Question 1/1 (1 unanswered)
+  Which [option] should I choose?
+
+  › 1. Plain (Recommended)  Use a single line of plain text.
+    2. JSON                 Use a structured JSON object.
+    3. Markdown             Use Markdown formatting.
+    4. None of the above    Optionally, add details in notes (tab)
+
+  tab to add notes | enter to submit answer | esc to interrupt

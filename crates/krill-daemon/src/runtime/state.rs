@@ -1,18 +1,19 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use krill_core::platform::ExitInfo;
-use krill_core::status::ReportedState;
 use krill_core::status::book::Book;
 use krill_core::status::osc::parse_body;
+use krill_core::status::{AgentState, ReportedState};
 use krill_core::tail::TailSlice;
 use krill_protocol::holder::{HolderWelcome, Msg};
 use krill_protocol::paths::SessionPaths;
 
 use crate::platform::Wake;
 
+use super::agent_session::PROMPT_DELAY;
 use super::connection::{Link, Replay, WAIT};
 use super::controls::Control;
 use super::persistence::{SaveQueue, Saved};
@@ -41,6 +42,7 @@ pub(super) struct State {
     pub(super) links: BTreeMap<PathBuf, Arc<Link>>,
     pub(super) output: BTreeMap<TermId, Output>,
     pub(super) controls: BTreeMap<TermId, Control>,
+    pub(super) prompt_due: BTreeMap<TermId, Instant>,
     /// Phone viewer that owns each terminal's size; not persisted.
     pub(super) phone_owners: BTreeMap<TermId, u64>,
     pub(super) book: Book,
@@ -59,6 +61,7 @@ impl State {
     pub(super) fn new(mut saved: Saved) -> Self {
         super::size::settle_after_restart(&mut saved, super::now_ms());
         let mut book = Book::default();
+        let mut prompt_due = BTreeMap::new();
         for (&id, record) in &mut saved.terminals {
             if record.exited.is_some() {
                 continue;
@@ -67,7 +70,12 @@ impl State {
                 continue;
             };
             record.status_seq = record.status_seq.max(1);
-            let _event = book.report(id.0, report);
+            if book
+                .report(id.0, report)
+                .is_some_and(|event| event.display == Some(AgentState::Blocked))
+            {
+                let _previous = prompt_due.insert(id, Instant::now() + PROMPT_DELAY);
+            }
             let _event = book.ack(id.0, u64::from(record.seen_seq == record.status_seq));
         }
         Self {
@@ -75,6 +83,7 @@ impl State {
             links: BTreeMap::new(),
             output: BTreeMap::new(),
             controls: BTreeMap::new(),
+            prompt_due,
             phone_owners: BTreeMap::new(),
             book,
             pending: None,
@@ -233,6 +242,7 @@ impl State {
             event.seq = seq;
             self.notify(RuntimeEvent::Status(event));
         }
+        self.prompt_status(id, None);
         self.notify(RuntimeEvent::Exited(id, exit));
         true
     }
@@ -265,6 +275,7 @@ impl State {
         if let Some(mut event) = self.book.report(id.0, report) {
             event.seq = record.status_seq;
             self.notify(RuntimeEvent::Status(event));
+            self.prompt_status(id, event.display);
         }
         true
     }
@@ -492,6 +503,9 @@ impl Shared {
         let _previous = state.links.insert(link.path.clone(), Arc::clone(link));
         self.saver.dirty();
         self.changed.notify_all();
+        if !state.prompt_due.is_empty() {
+            self.controls_changed.notify_one();
+        }
         Ok(release)
     }
 
@@ -610,7 +624,7 @@ impl Shared {
             }
             Msg::Status { term, report } if state.owns(link, TermId(term)) => {
                 if state.report(TermId(term), report, ReportSource::Holder) {
-                    self.saver.dirty();
+                    self.persist_status(&state);
                 }
             }
             Msg::Exited { term, code, signal } => {

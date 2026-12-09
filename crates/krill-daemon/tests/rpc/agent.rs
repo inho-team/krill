@@ -1,9 +1,10 @@
 use std::fs;
 
-use krill_protocol::agent::AGENT_SESSION_REPORT;
+use krill_protocol::agent::{AGENT_SESSION_REPORT, PROMPT_ANSWER};
+use krill_protocol::wire::Kind;
 use serde_json::{Value, json};
 
-use super::{Daemon, channel_id};
+use super::{Client, Daemon, channel_id};
 
 fn session(id: &Value, session_id: &str) -> Value {
     json!({"id": id, "session": {"agent":"claude","session_id":session_id,"transcript":"/tmp/s.jsonl"}})
@@ -58,4 +59,69 @@ fn session_change_emits_agent_event() {
     assert_eq!(client.event(events), json!({"type":"agent","id":id}));
     assert_eq!(client.event(events), json!({"type":"agent","id":id}));
     assert_eq!(client.event(events)["type"], "status");
+}
+
+fn blocked_prompt(daemon: &Daemon, client: &mut Client) -> (Value, u32, u32) {
+    let mut params = daemon.run_params(
+        r#"stty -echo -icanon min 1 time 0
+        printf 'Do you want to proceed?\n  1. Yes\n  2. No\n'
+        while digit=$(dd bs=1 count=1 2>/dev/null) && [ -n "$digit" ]; do
+            if [ "$digit" = c ]; then
+                printf '\033[2J\033[HDo you want to proceed?\n  1. Yes\n  2. Changed\n'
+            else
+                printf '<%s>\n' "$digit"
+            fi
+        done"#,
+    );
+    let _previous = params
+        .as_object_mut()
+        .unwrap()
+        .insert("agent".into(), json!("claude"));
+    let id = client.call("run", params).get("id").unwrap().clone();
+    let pty = client.attach(&id);
+    let _output = client.output(pty, b"2. No");
+    let events = channel_id(&client.call("events.subscribe", json!({})));
+    assert_eq!(client.event(events).get("type"), Some(&json!("snapshot")));
+    let _blocked = client.call("status.report", json!({"id":id,"body":"state=blocked"}));
+    assert_eq!(client.event(events).get("type"), Some(&json!("status")));
+    assert_eq!(client.event(events), json!({"type":"agent","id":id}));
+    assert_eq!(
+        client
+            .call("ls", json!({}))
+            .pointer("/terms/0/prompt/options/1"),
+        Some(&json!({"index":2,"label":"No"}))
+    );
+    (id, pty, events)
+}
+
+#[test]
+fn answer_sends_digit_when_label_matches() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let (id, pty, events) = blocked_prompt(&daemon, &mut client);
+    assert_eq!(
+        client.call(PROMPT_ANSWER, json!({"id":id,"index":2,"expect":"No"})),
+        json!({})
+    );
+    let _output = client.output(pty, b"<2>");
+    let _working = client.call("status.report", json!({"id":id,"body":"state=working"}));
+    assert_eq!(client.event(events)["type"], "status");
+    assert_eq!(client.event(events), json!({"type":"agent","id":id}));
+    assert!(client.call("ls", json!({}))["terms"][0]["prompt"].is_null());
+}
+
+#[test]
+fn answer_rejects_changed_prompt() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let (id, pty, _events) = blocked_prompt(&daemon, &mut client);
+    client.send(pty, Kind::Data, b"c".to_vec());
+    let _changed = client.output(pty, b"2. Changed");
+    let err = client
+        .request(PROMPT_ANSWER, json!({"id":id,"index":2,"expect":"No"}))
+        .unwrap_err();
+    assert_eq!((err.code, err.message.as_str()), (-32012, "prompt_changed"));
+    client.send(pty, Kind::Data, b"x".to_vec());
+    let output = client.output(pty, b"<x>");
+    assert!(!output.windows(3).any(|bytes| bytes == b"<2>"));
 }

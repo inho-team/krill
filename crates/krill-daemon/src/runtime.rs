@@ -370,7 +370,7 @@ impl Runtime {
         if !state.report(id, body.to_vec(), ReportSource::Rpc) {
             return Err(RuntimeError::Protocol("invalid root status report"));
         }
-        self.shared.saver.dirty();
+        self.shared.persist_status(&state);
         Ok(())
     }
 

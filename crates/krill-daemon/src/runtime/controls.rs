@@ -1,5 +1,6 @@
 use std::sync::{Arc, PoisonError};
 use std::thread::{self, JoinHandle};
+use std::time::Instant;
 
 use krill_protocol::holder::Msg;
 
@@ -45,13 +46,21 @@ impl Control {
     }
 }
 
+enum Work {
+    Holder(TermId, Arc<Link>),
+    Prompt(TermId, Instant),
+}
+
 pub(super) fn start(shared: &Arc<Shared>) -> std::io::Result<JoinHandle<()>> {
     let shared = Arc::clone(shared);
     thread::Builder::new()
         .name("core-pty-controls".into())
         .spawn(move || {
-            while let Some((id, link)) = shared.next_control() {
-                shared.send_control(&link, id);
+            while let Some(work) = shared.next_control() {
+                match work {
+                    Work::Holder(id, link) => shared.send_control(&link, id),
+                    Work::Prompt(id, deadline) => shared.refresh_prompt(id, deadline),
+                }
             }
         })
 }
@@ -102,7 +111,7 @@ impl Shared {
         }
     }
 
-    fn next_control(&self) -> Option<(TermId, Arc<Link>)> {
+    fn next_control(&self) -> Option<Work> {
         let mut state = self.lock();
         while !state.closing {
             // Restore deadlines ride on this thread instead of a dedicated timer.
@@ -111,18 +120,41 @@ impl Shared {
             if restored {
                 self.saver.dirty();
             }
+            let prompt = state
+                .prompt_due
+                .iter()
+                .min_by_key(|(_, deadline)| *deadline)
+                .map(|(&id, &deadline)| (id, deadline));
+            let tick = Instant::now();
+            if let Some((id, deadline)) = prompt
+                && deadline <= tick
+            {
+                return Some(Work::Prompt(id, deadline));
+            }
             if let Some(target) = state
                 .controls
                 .iter()
                 .filter(|(_, entry)| entry.pending)
-                .find_map(|(&id, _)| state.link_for(id).ok().map(|link| (id, Arc::clone(link))))
+                .find_map(|(&id, _)| {
+                    state
+                        .link_for(id)
+                        .ok()
+                        .map(|link| Work::Holder(id, Arc::clone(link)))
+                })
             {
                 return Some(target);
             }
-            state = match deadline {
-                Some(deadline) => {
+            let wait = [
+                deadline.map(|deadline| size::until(deadline, now)),
+                prompt.map(|(_, deadline)| deadline.saturating_duration_since(tick)),
+            ]
+            .into_iter()
+            .flatten()
+            .min();
+            state = match wait {
+                Some(wait) => {
                     self.controls_changed
-                        .wait_timeout(state, size::until(deadline, now))
+                        .wait_timeout(state, wait)
                         .unwrap_or_else(PoisonError::into_inner)
                         .0
                 }

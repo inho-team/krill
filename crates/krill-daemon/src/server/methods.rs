@@ -7,7 +7,9 @@ use std::sync::Weak;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use krill_core::status::AgentState;
-use krill_protocol::agent::{AGENT_SESSION_REPORT, AgentSessionReportParams};
+use krill_protocol::agent::{
+    AGENT_SESSION_REPORT, AgentSessionReportParams, PROMPT_ANSWER, PromptAnswerParams,
+};
 use krill_protocol::api::{self, Empty};
 use krill_protocol::hello::PROTOCOL;
 use krill_protocol::rpc::{Request, RpcError};
@@ -52,6 +54,9 @@ pub(super) fn dispatch(
             open_channel(server, request, next_channel, &mut reply.channel, wake)
         }
         AGENT_SESSION_REPORT => report_session(&server.runtime, params(request.params)),
+        PROMPT_ANSWER => {
+            params(request.params).and_then(|params| answer_prompt(&server.runtime, &params))
+        }
         krill_protocol::layout::LAYOUT_GET => {
             params::<Empty>(request.params).and_then(|_| layout::get(&server.runtime))
         }
@@ -105,6 +110,14 @@ fn report_session(
         return Err(rpc_error(-32602, "invalid_params"));
     }
     empty(runtime.report_session(TermId(id), session))
+}
+
+fn answer_prompt(runtime: &Runtime, params: &PromptAnswerParams) -> Result<Value, RpcError> {
+    if runtime.answer_prompt(params)? {
+        value(Empty {})
+    } else {
+        Err(rpc_error(api::PROMPT_CHANGED, "prompt_changed"))
+    }
 }
 
 fn call(server: &Server, method: &str, args: Value) -> Result<Value, RpcError> {
@@ -292,6 +305,7 @@ pub(crate) fn term_info(term: TermInfo) -> api::TermInfo {
         label: term.label,
         agent: term.agent,
         session: term.session,
+        prompt: term.prompt,
         cwd: term.cwd,
         worktree: term.worktree,
         cols: term.cols,

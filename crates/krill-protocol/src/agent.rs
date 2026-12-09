@@ -47,3 +47,49 @@ pub struct AgentSessionReportParams {
     /// Session identity and transcript metadata.
     pub session: AgentSession,
 }
+
+/// Sends a validated response to the current terminal dialog.
+pub const PROMPT_ANSWER: &str = "prompt.answer";
+
+/// A dialog waiting for a response in an agent terminal.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct Prompt {
+    /// Whether the dialog asks for permission or a choice.
+    pub kind: PromptKind,
+    /// Heading of the dialog.
+    pub title: String,
+    /// Context from the dialog, including a command when visible.
+    pub body: Vec<String>,
+    /// Numbered choices, empty when the screen cannot be read reliably.
+    pub options: Vec<PromptOption>,
+}
+
+/// Type of a waiting dialog.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PromptKind {
+    /// Approval to perform an action.
+    Permission,
+    /// A question with choices.
+    Question,
+}
+
+/// One numbered choice displayed by the agent.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct PromptOption {
+    /// Digit shown next to the choice.
+    pub index: u8,
+    /// Text shown next to the digit.
+    pub label: String,
+}
+
+/// An answer to a numbered dialog choice.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct PromptAnswerParams {
+    /// Terminal displaying the dialog.
+    pub id: TermId,
+    /// Number of the selected choice.
+    pub index: u8,
+    /// Label displayed when the caller picked the choice.
+    pub expect: String,
+}

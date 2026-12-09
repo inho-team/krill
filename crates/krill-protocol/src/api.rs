@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::agent::AgentSession;
+use crate::agent::{AgentSession, Prompt};
 
 pub use crate::browser::{BROWSER_CLOSE, BROWSER_EXEC};
 pub use crate::computer::COMPUTER_CALL;
@@ -85,6 +85,7 @@ pub const METHODS: &[&str] = &[
     ACK,
     STATUS_REPORT,
     crate::agent::AGENT_SESSION_REPORT,
+    crate::agent::PROMPT_ANSWER,
     EVENTS_SUBSCRIBE,
     crate::layout::LAYOUT_GET,
     crate::layout::LAYOUT_SET,
@@ -138,6 +139,9 @@ pub type TermId = u32;
 
 /// A layout replacement was based on an older revision.
 pub const STALE_REV: i32 = -32009;
+
+/// A requested choice no longer matches the terminal dialog.
+pub const PROMPT_CHANGED: i32 = -32012;
 
 /// Params or result for a method with no fields.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
@@ -286,6 +290,9 @@ pub struct TermInfo {
     /// Current agent session reported by the hook.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session: Option<AgentSession>,
+    /// Dialog waiting for a response, if recognized.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt: Option<Prompt>,
     /// Working directory at spawn, if known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cwd: Option<PathBuf>,

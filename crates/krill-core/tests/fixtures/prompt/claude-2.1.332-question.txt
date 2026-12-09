@@ -1,0 +1,15 @@
+ ☐ Format
+
+Which [option] should I choose?
+
+❯ 1. Plain
+     Plain text, one line per entry
+  2. JSON
+     Structured JSON object
+  3. Markdown
+     Markdown with headings and lists
+  4. Type something.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  5. Chat about this
+
+Enter to select · ↑/↓ to navigate · Esc to cancel

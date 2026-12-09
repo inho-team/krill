@@ -1,13 +1,122 @@
 use std::fs;
 use std::path::Path;
+use std::time::{Duration, Instant};
 
-use krill_protocol::agent::AgentSession;
+use krill_core::status::AgentState;
+use krill_protocol::agent::{AgentSession, Prompt, PromptAnswerParams};
 use krill_protocol::api::AgentKind;
 
-use super::{Runtime, RuntimeError, RuntimeEvent, TermId};
+use super::state::{Shared, State};
+use super::{InputDisposition, Runtime, RuntimeError, RuntimeEvent, TermId};
 
 const MAX_DEPTH: usize = 4;
 const MAX_FILES: usize = 5000;
+pub(super) const PROMPT_DELAY: Duration = Duration::from_millis(300);
+
+struct PromptScreen {
+    agent: AgentKind,
+    cols: u16,
+    rows: u16,
+    bytes: Vec<u8>,
+}
+
+impl PromptScreen {
+    fn read(&self) -> Option<Prompt> {
+        let screen = krill_core::screen::replay(&self.bytes, self.rows, self.cols, 30)?;
+        krill_core::prompt::read(self.agent, &screen.lines.join("\n"))
+    }
+}
+
+impl Runtime {
+    pub(crate) fn answer_prompt(&self, params: &PromptAnswerParams) -> Result<bool, RuntimeError> {
+        if !(1..=9).contains(&params.index) {
+            return Ok(false);
+        }
+        let id = TermId(params.id);
+        let key = b'0' + params.index;
+        self.ordered_input(id, &[key], true, |state| {
+            let matches = state
+                .prompt_screen(id)
+                .and_then(|screen| screen.read())
+                .is_some_and(|prompt| {
+                    prompt
+                        .options
+                        .iter()
+                        .any(|option| option.index == params.index && option.label == params.expect)
+                });
+            if matches {
+                InputDisposition::Written
+            } else {
+                InputDisposition::Deferred
+            }
+        })
+        .map(|disposition| disposition == InputDisposition::Written)
+    }
+}
+
+impl Shared {
+    pub(super) fn persist_status(&self, state: &State) {
+        self.saver.dirty();
+        if !state.prompt_due.is_empty() {
+            self.controls_changed.notify_one();
+        }
+    }
+
+    pub(super) fn refresh_prompt(&self, id: TermId, deadline: Instant) {
+        let screen = self.lock().prompt_screen(id);
+        let prompt = screen.and_then(|screen| screen.read());
+        let mut state = self.lock();
+        if state.prompt_due.get(&id) == Some(&deadline) {
+            let _removed = state.prompt_due.remove(&id);
+            state.set_prompt(id, prompt);
+        }
+    }
+}
+
+impl State {
+    pub(super) fn prompt_status(&mut self, id: TermId, display: Option<AgentState>) {
+        if display == Some(AgentState::Blocked) {
+            let _previous = self.prompt_due.insert(id, Instant::now() + PROMPT_DELAY);
+        } else {
+            let _previous = self.prompt_due.remove(&id);
+            self.set_prompt(id, None);
+        }
+    }
+
+    fn set_prompt(&mut self, id: TermId, prompt: Option<Prompt>) {
+        if let Some(term) = self.saved.terminals.get_mut(&id)
+            && term.prompt != prompt
+        {
+            term.prompt = prompt;
+            self.notify(RuntimeEvent::Agent { id });
+        }
+    }
+
+    fn prompt_screen(&self, id: TermId) -> Option<PromptScreen> {
+        let status = self.book.get(id.0)?;
+        if status.display != Some(AgentState::Blocked) {
+            return None;
+        }
+        let term = self.saved.terminals.get(&id)?;
+        let agent = term
+            .session
+            .as_ref()
+            .map(|session| session.agent)
+            .or(term.agent)
+            .or(match status.app.as_deref() {
+                Some("claude-code" | "claude") => Some(AgentKind::Claude),
+                Some("codex") => Some(AgentKind::Codex),
+                _ => None,
+            })?;
+        let bytes = self.output.get(&id)?.snapshot().bytes;
+        Some(PromptScreen {
+            agent,
+            cols: term.cols,
+            rows: term.rows,
+            bytes,
+        })
+    }
+}
 
 impl Runtime {
     pub(crate) fn report_session(
