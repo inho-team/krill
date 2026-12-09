@@ -202,22 +202,20 @@ fn read_soul(path: Option<&Path>) -> Result<Option<String>, Error> {
     .transpose()
 }
 
-/// Starts or finds the Home Chat, first refreshing the environment snapshot from a user shell.
+/// Refreshes the environment snapshot, then starts or finds the Home Chat.
+///
+/// The daemon ignores the snapshot when the caller is an agent session, so this always sends it.
 fn open(name: String, json: bool) -> Result<(), Error> {
-    // Inside a Krill terminal the environment is an agent session's, not the user's shell, so
-    // it must not replace the snapshot that scheduled launches rely on.
-    if env::var_os("KRILL_TERMINAL_ID").is_none() {
-        let refresh = wire::BotSet {
-            key: key(),
-            name: name.clone(),
-            display_name: None,
-            agent: None,
-            model: None,
-            soul: None,
-            env: Some(run::environment()?),
-        };
-        let _refreshed: BotResult = call(wire::BOT_SET, &refresh, RPC_TIMEOUT)?;
-    }
+    let refresh = wire::BotSet {
+        key: key(),
+        name: name.clone(),
+        display_name: None,
+        agent: None,
+        model: None,
+        soul: None,
+        env: Some(run::environment()?),
+    };
+    let _refreshed: BotResult = call(wire::BOT_SET, &refresh, RPC_TIMEOUT)?;
     let request = wire::BotOpen { key: key(), name };
     let result: BotResult = call(wire::BOT_OPEN, &request, LAUNCH_TIMEOUT)?;
     if json {

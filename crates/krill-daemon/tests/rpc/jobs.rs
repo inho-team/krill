@@ -739,3 +739,52 @@ fn secretary_briefing_writes_material_and_never_skips() {
     let args = fs::read_to_string(&fixture.log).unwrap();
     assert!(args.contains("--label job:sec:briefing"), "{args}");
 }
+
+/// Sets `alpha`'s display name and environment as `caller`; returns `(display_name, env_names)`.
+fn set_bot(fixture: &mut Launcher, caller: u64, marker: &str) -> (String, Value) {
+    let set = job_call(
+        &mut fixture.client,
+        caller,
+        ("bot_set", &format!("set-{marker}")),
+        json!({"name": "alpha", "display_name": marker, "agent": null, "model": null,
+            "soul": null, "env": [["PATH", "/usr/bin:/bin"], [marker, "1"]]}),
+    )
+    .unwrap();
+    let name = set.pointer("/bot/display_name").and_then(Value::as_str);
+    (
+        name.unwrap().into(),
+        set.pointer("/bot/env_names").unwrap().clone(),
+    )
+}
+
+#[test]
+fn agent_sessions_cannot_replace_bot_env() {
+    let mut fixture = Launcher::start();
+    fixture.create("alpha", "member");
+    let job = create_job(&mut fixture, "hourly", "never");
+    let (job_terminal, _input) = fixture.agent_terminal("job");
+    store(&fixture)
+        .write(|tx| {
+            let _rows = tx.execute(
+                "INSERT INTO job_runs (job_id, started_at, status, terminal)
+                 VALUES (?1, 0, 'running', ?2)",
+                (job, i64::try_from(job_terminal).unwrap()),
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    let (home, _input) = fixture.agent_terminal("alpha");
+    assert_eq!(fixture.open("alpha"), home);
+
+    // Agent sessions change other fields, but the snapshot stays the person's.
+    for (caller, marker) in [(home, "FROM_HOME"), (job_terminal, "FROM_JOB")] {
+        let (name, env) = set_bot(&mut fixture, caller, marker);
+        assert_eq!(name, marker);
+        assert_eq!(env, json!(["PATH"]));
+    }
+    for (caller, marker) in [(PERSON, "FROM_TERMINAL"), (0, "FROM_USER")] {
+        let (name, env) = set_bot(&mut fixture, caller, marker);
+        assert_eq!(name, marker);
+        assert_eq!(env, json!([marker, "PATH"]));
+    }
+}

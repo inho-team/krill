@@ -7,10 +7,10 @@ mod inbox;
 mod jobs;
 mod tickets;
 
-use krill_core::bots::hop;
 use krill_core::bots::inbox::{self as core_inbox, InboxKind, NewInbox};
 use krill_core::bots::jobs as core_jobs;
 use krill_core::bots::registry::{self, Bot, BotPatch, BotRole, NewBot};
+use krill_core::bots::{Party, hop};
 use krill_core::orch::messages::{self, Address, NewMessage};
 use krill_core::store::StoreError;
 use krill_protocol::bots::{self as wire, BotResult, BotSendResult};
@@ -130,6 +130,14 @@ fn show(server: &Server, request: &wire::BotName) -> Result<Value, RpcError> {
 }
 
 fn set(server: &Server, request: &wire::BotSet) -> Result<Value, RpcError> {
+    // The snapshot must come from the person's shell: a bot's Home Chat or a scheduled job
+    // session carries an agent's environment, which would replace the one launches rely on.
+    // Such callers keep their other changes; only the environment is dropped.
+    let agent_session = matches!(
+        tickets::actor_of(server, TermId(request.key.caller.terminal))?,
+        Party::Bot(_)
+    );
+    let env = request.env.as_deref().filter(|_| !agent_session);
     let outcome = Receipt::for_user(wire::BOT_SET, &request.key, request)?.mutate(server, |tx| {
         let _live = live(tx, &request.name)?;
         let bot = registry::update(
@@ -139,7 +147,7 @@ fn set(server: &Server, request: &wire::BotSet) -> Result<Value, RpcError> {
                 display_name: request.display_name.as_deref(),
                 agent: request.agent.map(core_agent),
                 model: request.model.as_deref(),
-                env: request.env.as_deref(),
+                env,
             },
         )?;
         // Deliberately inside the transaction: a failed write rolls the row back, and every

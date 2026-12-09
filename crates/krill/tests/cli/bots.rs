@@ -202,31 +202,36 @@ fn bot_open_send_and_archive() {
     assert_eq!(listed["bots"], Value::Array(Vec::new()));
 }
 
-/// Inside an agent session `open` keeps the snapshot; from a user shell it refreshes it.
+/// `open` always sends the snapshot; the daemon keeps the old one when the caller is the bot's
+/// Home Chat, and takes it from a plain Krill terminal or a user shell.
 fn assert_open_refresh(f: &Fixture, path: &str, terminal: i64) {
-    let open = |inside: bool| {
+    let plain = f.run("exec /bin/cat");
+    let open = |caller: Option<&str>, marker: &str| {
         let mut command = bot(f);
         let _ = command
             .env("PATH", path)
-            .env("KRILL_OPEN_MARKER", "1")
+            .env(marker, "1")
             .args(["open", "helper"]);
-        if inside {
-            let _ = command.env("KRILL_TERMINAL_ID", terminal.to_string());
+        if let Some(caller) = caller {
+            let _ = command.env("KRILL_TERMINAL_ID", caller);
         }
         text(command.output().unwrap())
             .trim()
             .parse::<i64>()
             .unwrap()
     };
-    let has_marker = || {
+    let has = |marker: &str| {
         show(f, "helper")
             .bot
             .env_names
             .iter()
-            .any(|name| name == "KRILL_OPEN_MARKER")
+            .any(|name| name == marker)
     };
-    assert_eq!(open(true), terminal);
-    assert!(!has_marker());
-    assert_eq!(open(false), terminal);
-    assert!(has_marker());
+    let home = terminal.to_string();
+    assert_eq!(open(Some(&home), "KRILL_FROM_HOME"), terminal);
+    assert!(!has("KRILL_FROM_HOME"));
+    assert_eq!(open(Some(&plain), "KRILL_FROM_SHELL"), terminal);
+    assert!(has("KRILL_FROM_SHELL"));
+    assert_eq!(open(None, "KRILL_FROM_USER"), terminal);
+    assert!(has("KRILL_FROM_USER"));
 }

@@ -271,6 +271,7 @@ pub struct WireBot {
     /// Sorted names of the variables in the environment snapshot, empty when none is saved.
     ///
     /// Values never leave the daemon because a snapshot can hold secrets.
+    #[serde(default)]
     pub env_names: Vec<String>,
     /// Creation time in Unix milliseconds.
     pub created_at: i64,
