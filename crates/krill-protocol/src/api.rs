@@ -236,21 +236,35 @@ pub struct TermReadParams {
     pub limit: Option<u32>,
 }
 
-/// A page of complete lines from a terminal output snapshot.
+/// A page of rendered screen rows or complete raw-stream lines.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct TermReadResult {
     /// Terminal lifecycle at the time of the snapshot.
     pub state: TermState,
+    /// Whether the lines came from VT replay or cursor-based stream pagination.
+    #[serde(default)]
+    pub source: TermReadSource,
     /// Text without terminal control sequences.
     pub lines: Vec<String>,
-    /// Absolute byte cursor after the returned lines.
+    /// Absolute byte cursor after the last complete stream line read or replayed.
     pub next_cursor: u64,
     /// Absolute offset of the oldest retained byte.
     pub oldest_cursor: u64,
     /// Whether the requested offset preceded the retained output.
     pub truncated: bool,
-    /// Whether the limit omitted any complete lines.
+    /// Whether the limit omitted any rows or complete lines.
     pub limited: bool,
+}
+
+/// Source of text in a terminal read response.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TermReadSource {
+    /// Rendered screen rows, with history on the primary screen.
+    Screen,
+    /// Plain text paginated by raw stream byte offset.
+    #[default]
+    Stream,
 }
 
 /// Condition that concludes a terminal wait.

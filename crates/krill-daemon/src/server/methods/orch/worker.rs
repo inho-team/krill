@@ -217,7 +217,7 @@ pub(super) fn read(server: &Server, request: &wire::WorkerRead) -> Result<Value,
     if let Some(object) = result.as_object_mut() {
         let _previous = object.insert(
             "next".into(),
-            json!("Use --cursor with next_cursor to read newer output."),
+            json!("Omit --cursor for a fresh screen view, or pass next_cursor to read the text stream."),
         );
     }
     Ok(result)

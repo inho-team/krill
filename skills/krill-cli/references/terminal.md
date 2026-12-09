@@ -11,11 +11,13 @@ krill --json terminal read --terminal 12 --limit 40
 krill --json terminal read --terminal 12 --cursor 1234 --limit 40
 ```
 
-Without a cursor, `read` returns the latest complete lines in stream order. With a cursor, it reads forward from that position. It strips terminal escape sequences and excludes unfinished lines. The line limit defaults to 120 and is capped at 2,000.
+Without a cursor, `read` replays up to 1 MiB of retained terminal output at the terminal's current size and returns `source: "screen"`. It shows visible rows in the alternate screen, or scrollback and visible rows in the primary screen. For a fresh TUI view, read again without a cursor. A replay can miss state set before the retained output begins. If the dimensions and requested history exceed the replay budget, lower `--limit` or use `--cursor`.
 
-- `next_cursor` is a raw byte offset in that terminal's output stream. Pass it as `--cursor` on the next read.
+With a cursor, `read` returns `source: "stream"` and reads forward from that raw byte offset. It strips terminal escape sequences and excludes unfinished lines. Use this for line-oriented programs. Both modes default to 120 lines and cap the limit at 2,000.
+
+- `next_cursor` is a raw byte offset after the last complete stream line covered by that read. Pass it as `--cursor` to continue in stream mode.
 - `oldest_cursor` is the oldest retained byte offset. If an input cursor fell behind the buffer, `truncated` is true and the read resumes from the oldest retained output.
-- `limited` is true when the line limit omitted complete lines. After a cursor-based read, continue from `next_cursor` to fetch the next page.
+- `limited` is true when the line limit omitted rendered rows or complete stream lines. After a cursor-based read, continue from `next_cursor` to fetch the next page.
 
 ## Wait, send, and manage lifecycle
 

@@ -1,10 +1,10 @@
 use std::time::Duration;
 
-use krill_core::status::AgentState;
-use krill_core::text::{latest_lines, read_lines};
+use krill_core::text::{Lines, latest_stream_cursor, read_lines};
+use krill_core::{screen, status::AgentState};
 use krill_protocol::api::{
-    DEFAULT_TERM_WAIT_TIMEOUT_MS, TermReadParams, TermReadResult, TermWaitParams, TermWaitResult,
-    WaitFor,
+    DEFAULT_TERM_WAIT_TIMEOUT_MS, TermReadParams, TermReadResult, TermReadSource, TermWaitParams,
+    TermWaitResult, WaitFor,
 };
 use krill_protocol::errors;
 use krill_protocol::rpc::RpcError;
@@ -17,14 +17,33 @@ use super::{rpc_error, term_info, value};
 pub(super) fn read(runtime: &Runtime, params: TermReadParams) -> Result<Value, RpcError> {
     let (info, tail) = runtime.output_snapshot(TermId(params.id))?;
     let limit = params.limit.unwrap_or(120).min(2_000) as usize;
-    let page = if let Some(start) = params.cursor {
+    let (source, page) = if let Some(start) = params.cursor {
         let offset = usize::try_from(start.saturating_sub(tail.start)).unwrap_or(usize::MAX);
-        read_lines(&tail.bytes, offset, limit)
+        (
+            TermReadSource::Stream,
+            read_lines(&tail.bytes, offset, limit),
+        )
     } else {
-        latest_lines(&tail.bytes, limit)
+        let rendered =
+            screen::replay(&tail.bytes, info.rows, info.cols, limit).ok_or_else(|| {
+                RpcError::with_next(
+                    -32602,
+                    errors::INVALID_PARAMS,
+                    "Read the output with --cursor instead; the screen is too large to replay.",
+                )
+            })?;
+        (
+            TermReadSource::Screen,
+            Lines {
+                lines: rendered.lines,
+                next: latest_stream_cursor(&tail.bytes),
+                limited: rendered.limited,
+            },
+        )
     };
     value(TermReadResult {
         state: term_info(info).state,
+        source,
         lines: page.lines,
         next_cursor: tail.start + page.next as u64,
         oldest_cursor: tail.start,

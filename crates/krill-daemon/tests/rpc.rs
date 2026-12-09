@@ -1085,6 +1085,7 @@ fn terminal_read_continues_from_raw_byte_cursor() {
     let channel = client.attach(&id);
     let _output = client.output(channel, b"partial");
     let first = client.call("term.read", json!({"id": id, "cursor": 0, "limit": 1}));
+    assert_eq!(first["source"], "stream");
     assert_eq!(first["lines"], json!(["alpha"]));
     assert_eq!(first["limited"], true);
     assert_eq!(first["truncated"], false);
@@ -1134,7 +1135,8 @@ fn cursorless_read_returns_latest_lines() {
     let channel = client.attach(&id);
     let _output = client.output(channel, b"partial");
     let latest = client.call("term.read", json!({"id": id, "limit": 2}));
-    assert_eq!(latest["lines"], json!(["beta", "gamma"]));
+    assert_eq!(latest["source"], "screen");
+    assert_eq!(latest["lines"], json!(["gamma", "partial"]));
     assert_eq!(latest["limited"], true);
     assert_eq!(latest["next_cursor"], "alpha\r\nbeta\r\ngamma\r\n".len());
 
@@ -1145,7 +1147,26 @@ fn cursorless_read_returns_latest_lines() {
         json!({"id": id, "cursor": latest["next_cursor"]}),
     );
     assert_eq!(resumed["lines"], json!(["partial done"]));
+    assert_eq!(resumed["source"], "stream");
     assert_eq!(resumed["limited"], false);
+}
+
+#[test]
+fn cursorless_read_renders_positioned_alt_screen_without_newlines() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let id = daemon.run(
+        &mut client,
+        r"stty -echo; printf '\033[?1049h\033[?2026h\033[1;1HCodex\033[3;4Hready\033[?2026lEND'; read -r line",
+    );
+    let channel = client.attach(&id);
+    let _output = client.output(channel, b"END");
+    let page = client.call("term.read", json!({"id": id}));
+    assert_eq!(page["source"], "screen");
+    assert_eq!(page["lines"], json!(["Codex", "", "   readyEND"]));
+    let stream = client.call("term.read", json!({"id": id, "cursor": 0}));
+    assert_eq!(stream["source"], "stream");
+    assert_eq!(stream["lines"], json!([]));
 }
 
 #[test]

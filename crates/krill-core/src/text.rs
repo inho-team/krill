@@ -23,12 +23,10 @@ pub fn read_lines(bytes: &[u8], start: usize, limit: usize) -> Lines {
     collect_lines(bytes, Some(start), limit)
 }
 
-/// Reads the most recent complete lines in stream order.
-///
-/// The next cursor follows the latest complete line even when older lines were skipped.
+/// Gets the offset after the last complete stream line in retained output.
 #[must_use]
-pub fn latest_lines(bytes: &[u8], limit: usize) -> Lines {
-    collect_lines(bytes, None, limit)
+pub fn latest_stream_cursor(bytes: &[u8]) -> usize {
+    collect_lines(bytes, None, 0).next
 }
 
 fn collect_lines(bytes: &[u8], cursor: Option<usize>, limit: usize) -> Lines {
@@ -46,7 +44,7 @@ fn collect_lines(bytes: &[u8], cursor: Option<usize>, limit: usize) -> Lines {
             continue;
         }
         if !matches!(byte, b'\r' | b'\n') {
-            if visible_byte(byte, line.is_empty()) {
+            if limit != 0 && visible_byte(byte, line.is_empty()) {
                 line.push(byte);
             }
             continue;
