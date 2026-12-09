@@ -38,7 +38,7 @@
 - **덮어쓰기:** 충돌 뒤 "내 내용으로 덮어쓰기"는 `EditorDocument.saveOverwrite`, 곧 `doc.save { base_hash: Some(충돌 때 읽은 디스크 해시) }` 한 번이다(계약 2). 모바일은 `fs.write`를 보내지 않는다.
 - **테스트 플랫폼:** re_editor의 `kIsAndroid`는 처음 읽힐 때 고정되는 전역 `final`이다. re_editor를 건드리는 모바일 테스트 파일은 `main()` 첫 줄에서 `debugDefaultTargetPlatformOverride`를 정하고, Android 파일과 iOS 파일을 나눈다. 데스크톱(계획 4) 테스트와 한 파일에 섞지 않는다.
 - **품질·커밋:** `flutter analyze` 경고 0, `flutter test` 통과, Dart 주석은 영어. 커밋은 `feat(app): 한국어 요약`(문서는 `docs(…)`) + `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
-- **기기 확인(전역 지침):** 사용자는 주로 폰에서 제어한다. `localhost` 안내를 하지 않는다. Android APK는 `devshare apk`로 만든 테일넷 주소(`http://<머신>.tail611bf8.ts.net:<포트>`)로 준다. iOS는 GUI 계획 6과 같이 사용자가 Xcode에서 무료 개인 팀으로 기기에 설치하고, 실행자는 시뮬레이터 빌드까지만 한다.
+- **기기 확인(전역 지침):** 사용자는 주로 폰에서 제어한다. `localhost` 안내를 하지 않는다. Android APK는 `devshare apk`로 만든 테일넷 주소(`http://<머신>.<tailnet>.ts.net:<포트>`)로 준다. iOS는 GUI 계획 6과 같이 사용자가 Xcode에서 무료 개인 팀으로 기기에 설치하고, 실행자는 시뮬레이터 빌드까지만 한다.
 
 ## 관문과 두 갈래
 
