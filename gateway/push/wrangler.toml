@@ -1,0 +1,23 @@
+name = "krill-push"
+main = "src/index.ts"
+compatibility_date = "2026-03-10"
+compatibility_flags = ["nodejs_compat"]
+
+[secrets]
+required = ["FCM_SERVICE_ACCOUNT"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "krill-push"
+database_id = "e9689a1e-0234-4250-8bd2-7d7b93df82fb"
+migrations_dir = "migrations"
+
+[[ratelimits]]
+name = "REGISTER_RATE_LIMIT"
+namespace_id = "41001"
+simple = { limit = 10, period = 60 }
+
+[[ratelimits]]
+name = "SEND_RATE_LIMIT"
+namespace_id = "41002"
+simple = { limit = 60, period = 60 }

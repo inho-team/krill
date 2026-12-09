@@ -10,6 +10,8 @@ use serde::Serialize;
 use uuid::Uuid;
 
 use super::{Error, RPC_TIMEOUT, options, run, worktree};
+
+mod update;
 use crate::{
     agents::{Agent, config},
     output, platform,
@@ -21,6 +23,8 @@ pub(super) enum Action {
     Launch(Launch),
     #[command(about = "PATH에서 실행할 수 있는 에이전트를 확인합니다.")]
     Installed,
+    #[command(about = "에이전트 CLI의 새 버전을 확인하고 업데이트합니다.")]
+    Update(update::Update),
 }
 
 #[derive(Args)]
@@ -87,6 +91,7 @@ pub(super) fn execute(action: Action, json: bool) -> Result<(), Error> {
     match action {
         Action::Launch(args) => launch(args, json),
         Action::Installed => installed(json),
+        Action::Update(args) => update::execute(args, json),
     }
 }
 

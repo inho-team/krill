@@ -36,10 +36,13 @@ pub(crate) struct Server {
     projects: Mutex<()>,
     receipted_runs: Mutex<()>,
     browser: crate::browser::Browser,
+    pub(crate) agent_updates: crate::agent_update::AgentUpdates,
     build_id: String,
     stopping: Arc<AtomicBool>,
     #[cfg(unix)]
-    remote: crate::remote::Remote,
+    remote: Arc<crate::remote::Remote>,
+    #[cfg(unix)]
+    push: Arc<crate::push::Push>,
 }
 
 /// Runs the session's core until an OS signal or RPC requests shutdown.
@@ -79,10 +82,20 @@ pub fn serve(build_id: Option<String>) -> Result<(), Box<dyn Error>> {
         let server = Arc::new_cyclic(|server| {
             #[cfg(not(unix))]
             let _ = server;
+            let store = Arc::clone(&runtime.store);
+            #[cfg(unix)]
+            let remote = Arc::new(crate::remote::Remote::new(paths.clone(), server.clone()));
+            #[cfg(unix)]
+            let push = Arc::new(crate::push::Push::new(
+                Arc::clone(&remote),
+                Arc::clone(&store),
+                paths.remote_push_key(),
+            ));
             Server {
                 computer: crate::computer::Computer::new(&paths.root),
                 browser: crate::browser::Browser::start(&paths, &runtime),
-                store: Arc::clone(&runtime.store),
+                agent_updates: crate::agent_update::AgentUpdates::new(&runtime),
+                store,
                 runtime,
                 projects: Mutex::new(()),
                 wake,
@@ -90,16 +103,12 @@ pub fn serve(build_id: Option<String>) -> Result<(), Box<dyn Error>> {
                 build_id,
                 stopping,
                 #[cfg(unix)]
-                remote: crate::remote::Remote::new(paths.clone(), server.clone()),
+                remote,
+                #[cfg(unix)]
+                push,
             }
         });
-        if paths.db().is_file() {
-            methods::orch::restore(&server);
-        }
-        #[cfg(unix)]
-        if let Err(error) = server.remote.restore() {
-            diagnostic(format_args!("cannot restore remote listener: {error}"));
-        }
+        restore_services(&server, &paths);
         let mut connections = Vec::new();
         let outcome = accept(&server, &listener, &mut connections);
         (server, connections, outcome)
@@ -120,6 +129,19 @@ pub fn serve(build_id: Option<String>) -> Result<(), Box<dyn Error>> {
         .ok_or_else(|| io::Error::other("wake engine still owns runtime"))?
         .shutdown();
     Ok(outcome?)
+}
+
+fn restore_services(server: &Server, paths: &SessionPaths) {
+    if paths.db().is_file() {
+        methods::orch::restore(server);
+    }
+    #[cfg(unix)]
+    {
+        if let Err(error) = server.remote.restore() {
+            diagnostic(format_args!("cannot restore remote listener: {error}"));
+        }
+        server.runtime.push_on_status(Arc::clone(&server.push));
+    }
 }
 
 pub(crate) struct Connection {
@@ -185,11 +207,20 @@ fn accept_until(
     Ok(())
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ConnectionOrigin {
     Local,
     #[cfg(unix)]
-    Remote,
+    Remote(String),
+}
+
+impl ConnectionOrigin {
+    #[cfg(unix)]
+    fn remote_device(&self) -> Option<&str> {
+        match self {
+            Self::Local => None,
+            Self::Remote(device) => Some(device),
+        }
+    }
 }
 
 pub(crate) fn start_connection(

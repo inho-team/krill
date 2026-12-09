@@ -8,6 +8,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
     (3, REMOTE_SCHEMA),
     (4, PAIR_OFFER_OWNER),
     (5, SHARED_LAYOUT),
+    (6, PUSH_HANDLE),
 ];
 
 pub(super) fn apply(connection: &mut Connection) -> Result<(), StoreError> {
@@ -184,6 +185,8 @@ CREATE TABLE layout (
     doc TEXT NOT NULL
 ) STRICT;
 ";
+
+const PUSH_HANDLE: &str = "ALTER TABLE devices ADD COLUMN push_handle TEXT;";
 
 #[cfg(test)]
 mod tests {

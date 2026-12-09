@@ -58,6 +58,11 @@ impl SessionPaths {
         self.remote_dir().join("identity")
     }
 
+    /// Returns the path to the daemon's push signing seed.
+    pub fn remote_push_key(&self) -> PathBuf {
+        self.remote_dir().join("push_key")
+    }
+
     /// Returns the path to the remote listener configuration.
     pub fn remote_config(&self) -> PathBuf {
         self.remote_dir().join("config.toml")
