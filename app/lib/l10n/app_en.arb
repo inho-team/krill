@@ -551,5 +551,9 @@
   "m5_remove_confirm": "Remove this computer from this phone?",
   "m5_machine_name": "Computer name",
   "m5_save": "Save",
-  "m5_cancel": "Cancel"
+  "m5_cancel": "Cancel",
+  "m2_card_changed": "Already answered or changed",
+  "m2_reply_pending": "Answer the request above first.",
+  "m2_history_terminal": "See earlier messages in the terminal",
+  "m2_history_unavailable": "Couldn’t open the conversation history"
 }

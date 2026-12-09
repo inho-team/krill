@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../l10n/app_localizations.dart';
+import 'chat_screen.dart';
 import 'first_connection.dart';
 import 'fleet.dart';
 import 'machine_management.dart';
@@ -61,8 +62,16 @@ class _MobileSessionsState extends State<_MobileSessions> {
       fleet: _fleet,
       onOpen: (session) => Navigator.of(context).push<void>(
         MaterialPageRoute(
-          builder: (_) =>
-              Scaffold(appBar: AppBar(title: MobileTitle(session.title))),
+          builder: (context) => ChatScreen(
+            fleet: _fleet,
+            session: session,
+            onTerminal: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) =>
+                    Scaffold(appBar: AppBar(title: MobileTitle(session.title))),
+              ),
+            ),
+          ),
         ),
       ),
       onMachines: () => Navigator.of(context).push<void>(

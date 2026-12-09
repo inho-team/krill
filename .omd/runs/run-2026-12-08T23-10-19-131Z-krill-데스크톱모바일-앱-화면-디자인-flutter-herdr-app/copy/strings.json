@@ -268,5 +268,9 @@
 "m5.machine_name": {"ko": "컴퓨터 이름", "en": "Computer name"},
 "m5.save": {"ko": "저장", "en": "Save"},
 "m5.cancel": {"ko": "취소", "en": "Cancel"},
-"m1.unpin": {"ko": "고정 해제", "en": "Unpin"}
+"m1.unpin": {"ko": "고정 해제", "en": "Unpin"},
+"m2.card_changed": {"ko": "이미 답했거나 바뀌었어요", "en": "Already answered or changed"},
+"m2.reply_pending": {"ko": "위 카드에서 먼저 답해 주세요.", "en": "Answer the request above first."},
+"m2.history_terminal": {"ko": "이전 대화는 터미널에서 보세요", "en": "See earlier messages in the terminal"},
+"m2.history_unavailable": {"ko": "대화 기록을 열지 못했어요", "en": "Couldn’t open the conversation history"}
 }
