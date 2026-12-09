@@ -2,6 +2,7 @@
 
 pub mod agent_cli;
 pub mod browser;
+pub mod editor;
 pub mod git;
 pub mod holder;
 pub mod orch;
