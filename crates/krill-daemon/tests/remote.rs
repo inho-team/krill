@@ -107,6 +107,30 @@ fn same_device_can_retry_pairing() {
 }
 
 #[test]
+fn device_name_is_truncated_by_character() {
+    let (_daemon, local) = Daemon::start_new(10_000);
+    let _status = enable(&local);
+    let valid = offer(&local);
+    let expected = "한".repeat(64);
+    let name = format!("{expected}잘림");
+    let _paired = Client::pair(&valid, &name, KeyPair::generate().unwrap(), TIMEOUT).unwrap();
+    let listed: api::RemoteDevicesResult = local.call(api::REMOTE_DEVICES, &Empty {}).unwrap();
+    assert_eq!(listed.devices.first().unwrap().name, expected);
+}
+
+#[test]
+fn device_name_rejects_controls_even_beyond_the_limit() {
+    let (_daemon, local) = Daemon::start_new(10_000);
+    let _status = enable(&local);
+    let valid = offer(&local);
+    let name = format!("{}\n", "한".repeat(64));
+    assert!(
+        matches!(Client::pair(&valid, &name, KeyPair::generate().unwrap(), TIMEOUT), Err(ClientError::Rejected(reason)) if reason == "invalid_device_name")
+    );
+    assert!(Client::pair(&valid, "fixture", KeyPair::generate().unwrap(), TIMEOUT).is_ok());
+}
+
+#[test]
 fn offer_locks_after_failures() {
     let (_daemon, local) = Daemon::start_new(10_000);
     let _status = enable(&local);

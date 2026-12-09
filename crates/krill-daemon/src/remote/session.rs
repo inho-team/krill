@@ -26,6 +26,7 @@ const MAX_MESSAGE: usize = MAX_PLAINTEXT + 16;
 const UPGRADE_TIMEOUT: Duration = Duration::from_secs(2);
 const FAILURE_WINDOW: Duration = Duration::from_mins(1);
 const MAX_TRACKED_IPS: usize = 4096;
+const MAX_DEVICE_NAME_CHARS: usize = 64;
 
 pub(super) fn handle(
     tcp: TcpStream,
@@ -123,6 +124,9 @@ fn authorize(
                 let Some(secret) = decode_secret(&secret) else {
                     return Ok(rejected("unknown_offer"));
                 };
+                let Some(device_name) = validate_device_name(device_name) else {
+                    return Ok(rejected("invalid_device_name"));
+                };
                 let (source, mut failures) = reservation.pairing();
                 let attempt = Instant::now();
                 if failures.limited(source, attempt) {
@@ -150,6 +154,16 @@ fn authorize(
             )),
         })
         .map_err(io::Error::other)
+}
+
+fn validate_device_name(mut name: String) -> Option<String> {
+    if name.chars().any(char::is_control) {
+        return None;
+    }
+    if let Some((end, _)) = name.char_indices().nth(MAX_DEVICE_NAME_CHARS) {
+        name.truncate(end);
+    }
+    Some(name)
 }
 
 #[derive(Default)]
