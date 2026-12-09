@@ -1,0 +1,24 @@
+#!/bin/sh
+# Scans every commit about to be pushed, including ones made with --no-verify.
+# Enable once per clone: git config core.hooksPath .githooks
+set -eu
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "gitleaks가 없어 푸시를 막았습니다. 설치: brew install gitleaks (Windows: winget install gitleaks)" >&2
+  exit 1
+fi
+
+zero=0000000000000000000000000000000000000000
+while read -r _local_ref local_sha _remote_ref remote_sha; do
+  # Deleting a remote ref pushes no commits.
+  [ "$local_sha" = "$zero" ] && continue
+  if [ "$remote_sha" = "$zero" ]; then
+    range="$local_sha --not --remotes"
+  else
+    range="$remote_sha..$local_sha"
+  fi
+  if ! gitleaks git --log-opts="$range" --redact --no-banner -v; then
+    echo "푸시할 커밋에 비밀값으로 보이는 내용이 있습니다. 푸시를 막았습니다." >&2
+    exit 1
+  fi
+done
