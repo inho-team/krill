@@ -21,13 +21,14 @@ void main() {
     await live;
     final second = state.terms[2];
 
-    session.terms = [_term(1, 'blocked'), _term(2, 'done')];
-    final updated = _when(
-      state,
-      () => state.terms[1]?.status == AgentStatus.blocked,
-    );
+    session.terms = [
+      _term(1, 'blocked')..['label'] = 'Updated',
+      _term(2, 'done'),
+    ];
+    final updated = _when(state, () => state.terms[1]?.label == 'Updated');
     session.publish({'type': 'status', 'id': 1, 'status': 'blocked', 'seq': 2});
     await updated;
+    expect(state.terms[1]?.status, AgentStatus.blocked);
     expect(state.terms[2], same(second));
     expect(session.calls, ['layout.get', 'ls']);
   });
@@ -57,6 +58,41 @@ void main() {
     session.publish({'type': 'status', 'id': 1, 'status': 'blocked', 'seq': 2});
     await _when(state, () => state.terms[1]?.status == AgentStatus.blocked);
     expect(state.session, same(session));
+  });
+
+  test('event_burst_coalesces_ls_and_keeps_latest_status', () async {
+    final session = _Session();
+    final state = MachineState(open: () async => session);
+    addTearDown(state.dispose);
+    await state.start();
+    session.publish({
+      'type': 'snapshot',
+      'terms': [_term(1, 'idle')],
+    });
+    await _when(state, () => state.phase == ConnectionPhase.live);
+
+    final stale = Completer<List<Map<String, dynamic>>>();
+    session.listResponse = stale.future;
+    session.publish({'type': 'size', 'id': 1});
+    await Future<void>.delayed(Duration.zero);
+    expect(session.calls.where((call) => call == 'ls'), hasLength(1));
+
+    for (var i = 0; i < 100; i++) {
+      session.publish({'type': 'size', 'id': 1});
+    }
+    session.publish({'type': 'status', 'id': 1, 'status': 'blocked', 'seq': 4});
+    await Future<void>.delayed(Duration.zero);
+    expect(state.terms[1]?.status, AgentStatus.blocked);
+    expect(state.terms[1]?.statusSeq, 4);
+    expect(session.calls.where((call) => call == 'ls'), hasLength(1));
+
+    session.terms = [_term(1, 'working')..['status_seq'] = 3];
+    session.listResponse = null;
+    stale.complete([_term(1, 'done')..['status_seq'] = 4]);
+    await Future<void>.delayed(Duration.zero);
+    expect(session.calls.where((call) => call == 'ls'), hasLength(2));
+    expect(state.terms[1]?.status, AgentStatus.blocked);
+    expect(state.terms[1]?.statusSeq, 4);
   });
 
   test('group_order_and_idle_excluded_shells', () {
@@ -108,6 +144,7 @@ class _Session implements Session {
   final calls = <String>[];
   List<Map<String, dynamic>> terms = [];
   bool failList = false;
+  Future<List<Map<String, dynamic>>>? listResponse;
 
   void publish(Map<String, dynamic> event) => stream.add(jsonEncode(event));
 
@@ -120,7 +157,7 @@ class _Session implements Session {
     if (method == 'ls' && failList) throw TimeoutException('ls');
     return jsonEncode(switch (method) {
       'layout.get' => {'rev': 0, 'spaces': []},
-      'ls' => {'terms': terms},
+      'ls' => {'terms': await (listResponse ?? Future.value(terms))},
       _ => throw StateError(method),
     });
   }

@@ -132,14 +132,14 @@ class TermInfo {
   final Prompt? prompt;
   final DateTime? statusChangedAt;
 
-  TermInfo withStatusTime(DateTime? time) => TermInfo(
+  TermInfo withStatus(AgentStatus? status, int seq, DateTime? time) => TermInfo(
     id: id,
     label: label,
     agent: agent,
     cwd: cwd,
     state: state,
     status: status,
-    statusSeq: statusSeq,
+    statusSeq: seq,
     cols: cols,
     rows: rows,
     size: size,
@@ -163,18 +163,29 @@ enum EventKind {
 }
 
 class Event {
-  const Event({required this.kind, this.id, this.rev, this.terms = const []});
+  const Event({
+    required this.kind,
+    this.id,
+    this.rev,
+    this.status,
+    this.seq,
+    this.terms = const [],
+  });
 
   factory Event.fromJson(JsonObject json) => Event(
     kind: _enumByName(EventKind.values, json['type']) ?? EventKind.other,
     id: json['id'] as int?,
     rev: json['rev'] as int?,
+    status: _enumByName(AgentStatus.values, json['status']),
+    seq: json['seq'] as int?,
     terms: _objects(json['terms'], TermInfo.fromJson),
   );
 
   final EventKind kind;
   final int? id;
   final int? rev;
+  final AgentStatus? status;
+  final int? seq;
   final List<TermInfo> terms;
 }
 
