@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:xterm_plus/xterm_plus.dart' as vt;
@@ -415,7 +416,9 @@ class _TerminalPaneState extends State<TerminalPane> {
         readOnly: widget.inputBlocked,
         onKeyEvent: widget.onKeyEvent,
         padding: const EdgeInsets.all(KrillSpace.sheetInset),
-        shortcuts: _clipboardShortcuts,
+        shortcuts: defaultTargetPlatform == TargetPlatform.windows
+            ? _windowsClipboardShortcuts
+            : _metaClipboardShortcuts,
       ),
       if (_reconnecting || widget.connectionInterrupted)
         Positioned(
@@ -485,10 +488,22 @@ class _TerminalTextSink implements Sink<String> {
   void close() {}
 }
 
-const _clipboardShortcuts = <ShortcutActivator, Intent>{
+const _metaClipboardShortcuts = <ShortcutActivator, Intent>{
   SingleActivator(LogicalKeyboardKey.keyC, meta: true):
       CopySelectionTextIntent.copy,
   SingleActivator(LogicalKeyboardKey.keyV, meta: true): PasteTextIntent(
+    SelectionChangedCause.keyboard,
+  ),
+};
+
+const _windowsClipboardShortcuts = <ShortcutActivator, Intent>{
+  SingleActivator(LogicalKeyboardKey.keyC, control: true, shift: true):
+      CopySelectionTextIntent.copy,
+  SingleActivator(LogicalKeyboardKey.insert, control: true):
+      CopySelectionTextIntent.copy,
+  SingleActivator(LogicalKeyboardKey.keyV, control: true, shift: true):
+      PasteTextIntent(SelectionChangedCause.keyboard),
+  SingleActivator(LogicalKeyboardKey.insert, shift: true): PasteTextIntent(
     SelectionChangedCause.keyboard,
   ),
 };
