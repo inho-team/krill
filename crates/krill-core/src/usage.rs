@@ -8,6 +8,8 @@ use std::time::UNIX_EPOCH;
 use krill_protocol::usage::{LimitWindow, ProviderLimits, UsageProvider};
 use serde_json::Value;
 
+pub mod analytics;
+
 /// Only the end of a rollout is read; token counts are logged after every turn.
 const TAIL_BYTES: u64 = 256 * 1024;
 /// Recent rollouts searched when the newest one has no limits yet.

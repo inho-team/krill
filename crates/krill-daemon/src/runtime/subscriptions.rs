@@ -35,6 +35,8 @@ pub enum RuntimeEvent {
     Exited(TermId, ExitInfo),
     /// The visible agent status changed.
     Status(StatusEvent),
+    /// An index pass over session logs finished.
+    UsageIndexed,
     /// A provider's known rate limits changed.
     Usage {
         /// Provider whose limits changed.

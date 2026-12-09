@@ -96,7 +96,7 @@ pub fn serve(build_id: Option<String>) -> Result<(), Box<dyn Error>> {
                 computer: crate::computer::Computer::new(&paths.root),
                 browser: crate::browser::Browser::start(&paths, &runtime),
                 agent_updates: crate::agent_update::AgentUpdates::new(&runtime),
-                usage: crate::usage::Usage::new(&runtime),
+                usage: crate::usage::Usage::new(&runtime, paths.root.join("usage.sqlite")),
                 store,
                 runtime,
                 projects: Mutex::new(()),

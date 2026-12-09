@@ -7,6 +7,8 @@ use krill_protocol::api::Empty;
 use krill_protocol::usage::{LIMITS, LimitWindow, LimitsResult, ProviderLimits, UsageProvider};
 
 use super::{Error, call, options};
+
+pub(super) mod stats;
 use crate::output;
 
 pub(super) fn execute(json: bool) -> Result<(), Error> {

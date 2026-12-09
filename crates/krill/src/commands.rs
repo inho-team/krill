@@ -48,6 +48,12 @@ pub(crate) struct Cli {
 }
 
 #[derive(Subcommand)]
+enum UsageAction {
+    #[command(about = "프로젝트·모델·훅·도구별 AI 사용량을 세션 기록에서 집계합니다.")]
+    Stats(usage::stats::Stats),
+}
+
+#[derive(Subcommand)]
 enum Command {
     #[command(about = "에이전트를 실행하고 설치 상태를 확인합니다.")]
     Agent {
@@ -65,7 +71,10 @@ enum Command {
         mode: Option<caffeinate::Mode>,
     },
     #[command(about = "Claude·Codex 구독 한도를 얼마나 썼는지 표시합니다.")]
-    Usage,
+    Usage {
+        #[command(subcommand)]
+        action: Option<UsageAction>,
+    },
     #[command(about = "데몬의 원격 연결과 페어링 기기를 관리합니다.")]
     Remote {
         #[command(subcommand)]
@@ -154,7 +163,10 @@ pub(crate) fn execute(cli: Cli) -> Result<(), Error> {
         Command::Agent { action } => agent::execute(action, json),
         Command::Repo { action } => repo::execute(action, json),
         Command::Caffeinate { mode } => caffeinate::execute(mode, json),
-        Command::Usage => usage::execute(json),
+        Command::Usage { action: None } => usage::execute(json),
+        Command::Usage {
+            action: Some(UsageAction::Stats(args)),
+        } => usage::stats::execute(&args, json),
         Command::Remote { action } => remote::execute(action, json),
         Command::Worktree { action } => worktree::execute(action, json),
         Command::Computer { action } => computer::execute(action, json),

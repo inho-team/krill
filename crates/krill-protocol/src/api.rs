@@ -147,6 +147,7 @@ pub const METHODS: &[&str] = &[
     crate::agent_update::RUN,
     crate::usage::LIMITS,
     crate::usage::REPORT,
+    crate::usage::STATS,
 ];
 
 /// A terminal identifier scoped to one session and stable across daemon generations.
@@ -576,6 +577,9 @@ pub enum Event {
         /// Height in rows.
         rows: u16,
     },
+    /// An index pass over session logs finished.
+    #[serde(rename = "usage_indexed")]
+    UsageIndexed,
     /// A provider's known rate limits changed.
     Usage {
         /// Provider whose limits changed.
