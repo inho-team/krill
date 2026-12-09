@@ -3,3 +3,4 @@ native/*/.build/
 .DS_Store
 /app/.dart_tool/
 /app/build/
+/app/lib/l10n/app_localizations*.dart

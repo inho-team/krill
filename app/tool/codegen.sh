@@ -17,3 +17,4 @@ if removed != 1:
     raise SystemExit('unexpected Flutter Rust Bridge lint header')
 path.write_text(source)
 PY
+rustfmt --edition 2024 ../crates/krill-bridge/src/frb_generated.rs

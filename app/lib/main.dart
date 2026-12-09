@@ -1,0 +1,42 @@
+import 'dart:io';
+
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'l10n/app_localizations.dart';
+import 'src/rust/frb_generated.dart';
+import 'theme/theme.dart';
+
+Future<void> initializeBridge() {
+  if (!Platform.isMacOS) return RustLib.init();
+  final contents = File(Platform.resolvedExecutable).parent.parent.path;
+  return RustLib.init(
+    externalLibrary: ExternalLibrary.open(
+      '$contents/Frameworks/libkrill_bridge.dylib',
+    ),
+  );
+}
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await initializeBridge();
+  runApp(const KrillApp());
+}
+
+class KrillApp extends StatelessWidget {
+  const KrillApp({super.key, this.home = const Scaffold()});
+
+  final Widget home;
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'Krill',
+    debugShowCheckedModeBanner: false,
+    theme: krillTheme(),
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
+    localeResolutionCallback: (locale, supported) =>
+        locale?.languageCode == 'ko' ? const Locale('ko') : const Locale('en'),
+    home: home,
+  );
+}
