@@ -562,6 +562,7 @@
   "d1_machine_pair_uri": "페어링 URI",
   "d1_machine_name": "컴퓨터 이름",
   "d1_machine_pair_failed": "컴퓨터 목록을 바꾸지 못했어요",
+  "d1_machine_pair_storage_failed": "원격 컴퓨터에 이 기기가 등록됐어요. 이 컴퓨터에 인증 정보를 저장하지 못했어요. 원격 컴퓨터에서 이 기기 등록을 해제한 뒤 새 URI로 다시 연결하세요.",
   "d1_machine_forget": "{name} 연결 지우기",
   "@d1_machine_forget": {
     "placeholders": {

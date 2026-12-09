@@ -107,6 +107,23 @@ fn pair_and_connect_remote() {
 }
 
 #[test]
+fn paired_device_reports_recovery_when_local_storage_fails() {
+    isolated(
+        "paired_device_reports_recovery_when_local_storage_fails",
+        |home| {
+            let uri = offer(home);
+            fs::write(Path::new(home).join("keys"), b"not a directory").unwrap();
+            let error =
+                add_machine(home.into(), uri, "server".into(), "desktop".into()).unwrap_err();
+            assert_eq!(error.to_string(), "pairing_registered_local_store_failed");
+            let devices = rpc(&local(home), "remote.devices", &json!({}));
+            assert_eq!(devices["devices"].as_array().unwrap().len(), 1);
+            assert_eq!(machines(home.into()).unwrap().len(), 1);
+        },
+    );
+}
+
+#[test]
 fn remove_machine_deletes_key() {
     isolated("remove_machine_deletes_key", |home| {
         let machine =

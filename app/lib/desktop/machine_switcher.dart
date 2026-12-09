@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter_rust_bridge/flutter_rust_bridge.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
@@ -83,6 +84,14 @@ class _DesktopHomeState extends State<DesktopHome> {
       if (!mounted) return;
       setState(() => _machines = [..._machines, info]);
       _select(info);
+    } on AnyhowException catch (error) {
+      if (mounted) {
+        _error(
+          registeredWithoutStorage:
+              error.message.split('\n').first.trim() ==
+              'pairing_registered_local_store_failed',
+        );
+      }
     } on Exception {
       if (mounted) _error();
     }
@@ -125,14 +134,18 @@ class _DesktopHomeState extends State<DesktopHome> {
     }
   }
 
-  void _error() => unawaited(
+  void _error({bool registeredWithoutStorage = false}) => unawaited(
     showDialog<void>(
       context: context,
       animationStyle: AnimationStyle.noAnimation,
       builder: (context) {
         final l10n = AppLocalizations.of(context);
         return AlertDialog(
-          content: Text(l10n.d1_machine_pair_failed),
+          content: Text(
+            registeredWithoutStorage
+                ? l10n.d1_machine_pair_storage_failed
+                : l10n.d1_machine_pair_failed,
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),

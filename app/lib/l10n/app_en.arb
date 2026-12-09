@@ -562,6 +562,7 @@
   "d1_machine_pair_uri": "Pairing URI",
   "d1_machine_name": "Machine name",
   "d1_machine_pair_failed": "Could not update the machine list",
+  "d1_machine_pair_storage_failed": "The remote computer registered this device. Krill could not save its credentials here. Revoke the device on the remote computer and pair again with a new URI.",
   "d1_machine_forget": "Forget {name}",
   "@d1_machine_forget": {
     "placeholders": {
