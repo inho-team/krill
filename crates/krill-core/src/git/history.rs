@@ -15,7 +15,7 @@ const COMMIT_FORMAT: &str = "--format=%H%x00%h%x00%s%x00%an%x00%ct%x00%P%x1e";
 
 /// Lists commits reachable from `rev` (default HEAD), newest first.
 ///
-/// `limit` is clamped to 1..=[`LOG_LIMIT`]. A branch with no commits yields an empty list.
+/// `limit` is clamped to 1..=200. A branch with no commits yields an empty list.
 ///
 /// # Errors
 ///
