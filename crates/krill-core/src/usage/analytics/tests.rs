@@ -125,6 +125,8 @@ fn tokens_tools_and_hooks_are_aggregated_once() {
     );
     let days = stats(&analytics, StatsKind::Tokens, StatsBy::Day);
     assert_eq!(days[0].key, "2026-12-09");
+    // Windows refuses to delete a database file that is still open.
+    drop(analytics);
     fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -146,6 +148,8 @@ fn later_passes_read_only_new_complete_lines() {
     assert_eq!(index_all(&mut analytics, &dir), 1);
     let models = stats(&analytics, StatsKind::Tokens, StatsBy::Model);
     assert_eq!((models[0].input, models[0].responses), (Some(11), Some(2)));
+    // Windows refuses to delete a database file that is still open.
+    drop(analytics);
     fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -168,5 +172,7 @@ fn unsupported_groupings_are_rejected_and_dates_parse() {
     assert_eq!(days_from_date("1970-01-01"), Some(0));
     assert_eq!(days_from_date("2026-12-09"), Some(20_796));
     assert_eq!(days_from_date("2026-13-01"), None);
+    // Windows refuses to delete a database file that is still open.
+    drop(analytics);
     fs::remove_dir_all(&dir).unwrap();
 }
