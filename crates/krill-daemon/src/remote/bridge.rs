@@ -3,12 +3,13 @@ use std::io::{self, Read, Write};
 use std::os::unix::net::UnixStream;
 
 use krill_protocol::remote::SecureChannel;
-use krill_protocol::wire::MAX_PENDING;
 use rustix::event::{PollFd, PollFlags, poll};
 use rustix::io::Errno;
 use tungstenite::{Error, Message, WebSocket};
 
 use super::session::Transport;
+
+pub(super) const PENDING_HIGH_WATER: usize = 1 << 20;
 
 pub(super) fn run(
     socket: WebSocket<Transport>,
@@ -68,21 +69,32 @@ impl Pump {
     }
 
     fn wait(&self) -> io::Result<()> {
-        let mut web_flags = PollFlags::IN;
+        let mut web_flags = PollFlags::empty();
+        web_flags.set(PollFlags::IN, self.can_read_web());
         web_flags.set(PollFlags::OUT, self.web_pending);
         let mut local_flags = PollFlags::empty();
-        local_flags.set(PollFlags::IN, !self.local_eof);
+        local_flags.set(PollFlags::IN, self.can_read_local());
         local_flags.set(PollFlags::OUT, !self.to_local.is_empty());
         let web = PollFd::new(&self.socket.get_ref().tcp, web_flags);
-        let result = if local_flags.is_empty() {
-            poll(&mut [web], None)
-        } else {
-            poll(&mut [web, PollFd::new(&self.unix, local_flags)], None)
+        let local = PollFd::new(&self.unix, local_flags);
+        let result = match (web_flags.is_empty(), local_flags.is_empty()) {
+            (false, false) => poll(&mut [web, local], None),
+            (false, true) => poll(&mut [web], None),
+            (true, false) => poll(&mut [local], None),
+            (true, true) => return Err(io::Error::other("remote bridge has no I/O to wait for")),
         };
         match result {
             Ok(_) | Err(Errno::INTR) => Ok(()),
             Err(error) => Err(error.into()),
         }
+    }
+
+    fn can_read_local(&self) -> bool {
+        !self.local_eof && !self.web_pending
+    }
+
+    fn can_read_web(&self) -> bool {
+        !self.local_eof && self.to_local.len() < PENDING_HIGH_WATER
     }
 
     fn flush_web(&mut self) -> io::Result<bool> {
@@ -110,7 +122,7 @@ impl Pump {
     }
 
     fn read_local(&mut self, bytes: &mut [u8]) -> io::Result<Transfer> {
-        if self.local_eof {
+        if !self.can_read_local() {
             return Ok(Transfer::Idle);
         }
         let count = match self.unix.read(bytes) {
@@ -130,12 +142,12 @@ impl Pump {
     }
 
     fn read_web(&mut self) -> io::Result<Transfer> {
+        if !self.can_read_web() {
+            return Ok(Transfer::Idle);
+        }
         match self.socket.read() {
             Ok(Message::Binary(message)) => {
                 let bytes = self.channel.open(&message).map_err(io::Error::other)?;
-                if self.to_local.len() + bytes.len() > MAX_PENDING {
-                    return Err(io::Error::other("remote socket write queue is full"));
-                }
                 self.to_local.extend(bytes);
                 Ok(Transfer::Moved)
             }

@@ -10,7 +10,6 @@ use krill_core::remote::Redeem;
 use krill_protocol::remote::{
     Intro, IntroReply, KeyPair, MAX_OFFER_FAILURES, MAX_PLAINTEXT, respond,
 };
-use krill_protocol::wire::MAX_PENDING;
 use tungstenite::handshake::server::{ErrorResponse, Request, Response};
 use tungstenite::http::StatusCode;
 use tungstenite::protocol::WebSocketConfig;
@@ -76,7 +75,7 @@ fn upgrade(tcp: TcpStream) -> io::Result<WebSocket<Transport>> {
     let config = WebSocketConfig::default()
         .read_buffer_size(8 * 1024)
         .write_buffer_size(0)
-        .max_write_buffer_size(MAX_PENDING)
+        .max_write_buffer_size(bridge::PENDING_HIGH_WATER)
         .max_message_size(Some(MAX_MESSAGE))
         .max_frame_size(Some(MAX_MESSAGE));
     accept_hdr_with_config(

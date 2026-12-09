@@ -81,6 +81,9 @@ impl Read for Pipe {
             })
             .unwrap_or_else(PoisonError::into_inner);
         let count = state.bytes.read(buf)?;
+        if count != 0 {
+            direction.changed.notify_all();
+        }
         if count == 0
             && let Some(failure) = state.failure.take()
         {
@@ -126,12 +129,18 @@ impl Peer {
     }
 
     pub(super) fn push(&self, bytes: Vec<u8>) -> io::Result<()> {
-        let mut incoming = self.incoming.lock();
+        if bytes.len() > MAX_PENDING {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        let mut incoming = self
+            .incoming
+            .changed
+            .wait_while(self.incoming.lock(), |state| {
+                !state.closed && state.bytes.len() + bytes.len() > MAX_PENDING
+            })
+            .unwrap_or_else(PoisonError::into_inner);
         if incoming.closed {
             return Err(io::ErrorKind::BrokenPipe.into());
-        }
-        if incoming.bytes.len() + bytes.len() > MAX_PENDING {
-            return Err(io::Error::other("remote read pipe is full"));
         }
         incoming.bytes.extend(bytes);
         self.incoming.changed.notify_all();
@@ -175,5 +184,42 @@ impl Direction {
             state.failure = failure;
             self.changed.notify_all();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MAX_PENDING, Pipe};
+    use std::io::Read;
+    use std::sync::mpsc;
+    use std::thread;
+    use std::time::Duration;
+
+    #[test]
+    fn slow_consumer_receives_all_bytes_without_disconnect() {
+        let (mut pipe, peer) = Pipe::pair();
+        let (full, filled) = mpsc::channel();
+        let (sent, completed) = mpsc::channel();
+        let writer = thread::spawn(move || {
+            peer.push(vec![1; MAX_PENDING]).unwrap();
+            full.send(()).unwrap();
+            sent.send(peer.push(vec![2; 2])).unwrap();
+        });
+        filled.recv_timeout(Duration::from_secs(2)).unwrap();
+        assert!(matches!(
+            completed.recv_timeout(Duration::from_millis(40)),
+            Err(mpsc::RecvTimeoutError::Timeout)
+        ));
+        let mut first = vec![0; MAX_PENDING];
+        pipe.read_exact(&mut first).unwrap();
+        assert!(first.iter().all(|&value| value == 1));
+        completed
+            .recv_timeout(Duration::from_secs(2))
+            .unwrap()
+            .unwrap();
+        let mut last = [0; 2];
+        pipe.read_exact(&mut last).unwrap();
+        assert_eq!(last, [2; 2]);
+        writer.join().unwrap();
     }
 }
