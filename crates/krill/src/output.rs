@@ -144,6 +144,10 @@ pub(crate) fn event(event: &Event, as_json: bool) -> Result<(), Error> {
             power_mode(*mode),
             if *active { "켜짐" } else { "꺼짐" }
         )),
+        Event::Ticket { id } => line(format_args!("티켓 {id} 변경")),
+        Event::Inbox { id } => line(format_args!("Inbox {id} 변경")),
+        Event::Job { id, run, status } => line(format_args!("작업 {id} · 실행 {run} · {status}")),
+        Event::Bot { name } => line(format_args!("봇 {name} 변경")),
         Event::Exited {
             id,
             exit_code,

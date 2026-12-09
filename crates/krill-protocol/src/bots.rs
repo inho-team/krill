@@ -1,0 +1,1153 @@
+//! Bot, ticket, agenda, job and inbox RPC methods and payloads.
+//!
+//! Wire types mirror the daemon-side domain types field for field. Enums
+//! serialize as `snake_case` strings, parties as `"me"` or a bot name, and times
+//! as Unix milliseconds.
+
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+
+use crate::orch::RequestKey;
+
+/// RPC method for bot create.
+pub const BOT_CREATE: &str = "bots.bot_create";
+/// RPC method for bot list.
+pub const BOT_LIST: &str = "bots.bot_list";
+/// RPC method for bot show.
+pub const BOT_SHOW: &str = "bots.bot_show";
+/// RPC method for bot update.
+pub const BOT_SET: &str = "bots.bot_set";
+/// RPC method for bot archive.
+pub const BOT_ARCHIVE: &str = "bots.bot_archive";
+/// RPC method for bot Home Chat open.
+pub const BOT_OPEN: &str = "bots.bot_open";
+/// RPC method for bot message send.
+pub const BOT_SEND: &str = "bots.bot_send";
+/// RPC method for ticket create.
+pub const TICKET_CREATE: &str = "bots.ticket_create";
+/// RPC method for ticket list.
+pub const TICKET_LIST: &str = "bots.ticket_list";
+/// RPC method for ticket show.
+pub const TICKET_SHOW: &str = "bots.ticket_show";
+/// RPC method for ticket update.
+pub const TICKET_UPDATE: &str = "bots.ticket_update";
+/// RPC method for ticket assign.
+pub const TICKET_ASSIGN: &str = "bots.ticket_assign";
+/// RPC method for ticket watch.
+pub const TICKET_WATCH: &str = "bots.ticket_watch";
+/// RPC method for ticket unwatch.
+pub const TICKET_UNWATCH: &str = "bots.ticket_unwatch";
+/// RPC method for ticket comment.
+pub const TICKET_COMMENT: &str = "bots.ticket_comment";
+/// RPC method for ticket orchestration run link.
+pub const TICKET_LINK_RUN: &str = "bots.ticket_link_run";
+/// RPC method for agenda add.
+pub const AGENDA_ADD: &str = "bots.agenda_add";
+/// RPC method for agenda list.
+pub const AGENDA_LIST: &str = "bots.agenda_list";
+/// RPC method for agenda show.
+pub const AGENDA_SHOW: &str = "bots.agenda_show";
+/// RPC method for agenda update.
+pub const AGENDA_UPDATE: &str = "bots.agenda_update";
+/// RPC method for agenda remove.
+pub const AGENDA_RM: &str = "bots.agenda_rm";
+/// RPC method for job create.
+pub const JOB_CREATE: &str = "bots.job_create";
+/// RPC method for job list.
+pub const JOB_LIST: &str = "bots.job_list";
+/// RPC method for job show.
+pub const JOB_SHOW: &str = "bots.job_show";
+/// RPC method for job pause.
+pub const JOB_PAUSE: &str = "bots.job_pause";
+/// RPC method for job resume.
+pub const JOB_RESUME: &str = "bots.job_resume";
+/// RPC method for job run now.
+pub const JOB_RUN: &str = "bots.job_run";
+/// RPC method for job remove.
+pub const JOB_RM: &str = "bots.job_rm";
+/// RPC method for job run history.
+pub const JOB_RUNS: &str = "bots.job_runs";
+/// RPC method for job pause all.
+pub const JOB_PAUSE_ALL: &str = "bots.job_pause_all";
+/// RPC method for inbox list.
+pub const INBOX_LIST: &str = "bots.inbox_list";
+/// RPC method for inbox show.
+pub const INBOX_SHOW: &str = "bots.inbox_show";
+/// RPC method for inbox done.
+pub const INBOX_DONE: &str = "bots.inbox_done";
+/// RPC method for inbox resend.
+pub const INBOX_RESEND: &str = "bots.inbox_resend";
+/// RPC method for user notification.
+pub const NOTIFY: &str = "bots.notify";
+
+/// A nullable field update: leave unchanged, clear, or set.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub enum Patch<T> {
+    /// Leave the field unchanged (field absent on the wire).
+    #[default]
+    Keep,
+    /// Clear the field (explicit null on the wire).
+    Clear,
+    /// Replace the field.
+    Set(T),
+}
+
+impl<T> Patch<T> {
+    /// Returns whether the field is left unchanged.
+    pub const fn is_keep(&self) -> bool {
+        matches!(self, Self::Keep)
+    }
+}
+
+impl<T: Serialize> Serialize for Patch<T> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Keep | Self::Clear => serializer.serialize_none(),
+            Self::Set(value) => value.serialize(serializer),
+        }
+    }
+}
+
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for Patch<T> {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(Option::<T>::deserialize(deserializer)?.map_or(Self::Clear, Self::Set))
+    }
+}
+
+/// Wire name of the human party.
+pub const PARTY_ME: &str = "me";
+
+/// A bot's role.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WireBotRole {
+    /// The single coordinating bot.
+    Secretary,
+    /// An ordinary bot.
+    Member,
+}
+
+/// The agent program a bot runs.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WireBotAgent {
+    /// Claude.
+    Claude,
+    /// Codex.
+    Codex,
+}
+
+/// Ticket lifecycle status.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WireTicketStatus {
+    /// Not started.
+    Open,
+    /// Being worked on.
+    InProgress,
+    /// Waiting on something.
+    Blocked,
+    /// Finished.
+    Done,
+    /// Abandoned.
+    Cancelled,
+}
+
+/// Ticket priority.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WirePriority {
+    /// Low.
+    Low,
+    /// Normal.
+    #[default]
+    Normal,
+    /// High.
+    High,
+}
+
+/// Kind of a ticket history entry.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WireEventKind {
+    /// A comment.
+    Comment,
+    /// A status change.
+    Status,
+    /// An assignee change.
+    Assign,
+    /// A watcher change.
+    Watch,
+    /// A title, body or other edit.
+    Edit,
+}
+
+/// Agenda entry kind.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WireAgendaKind {
+    /// A calendar event.
+    Event,
+    /// A deadline.
+    Deadline,
+    /// A reminder.
+    Reminder,
+}
+
+/// When a finished job notifies the user.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WireNotify {
+    /// After every run.
+    Always,
+    /// Only after a failed run.
+    OnFailure,
+    /// Never.
+    Never,
+}
+
+/// Status of one job run.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WireRunStatus {
+    /// Finished successfully.
+    Ok,
+    /// Finished with a failure.
+    Failed,
+    /// Skipped.
+    Skipped,
+    /// The scheduled time passed without a run.
+    Missed,
+    /// Still running.
+    Running,
+}
+
+/// Kind of a user inbox item.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WireInboxKind {
+    /// A bot notification.
+    Notify,
+    /// A ticket became blocked.
+    TicketBlocked,
+    /// A ticket was handed to the user.
+    TicketToMe,
+    /// An agenda reminder.
+    Reminder,
+    /// A job run failed.
+    JobFailed,
+    /// A job was disabled after repeated failures.
+    JobDisabled,
+    /// A job could not run.
+    JobBlocked,
+    /// A bot-to-bot message exceeded the hop limit.
+    HopRefused,
+    /// Required environment variables are missing.
+    EnvMissing,
+}
+
+/// A bot as seen on the wire.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct WireBot {
+    /// Bot identifier.
+    pub id: i64,
+    /// Unique registry name.
+    pub name: String,
+    /// Display name.
+    pub display_name: String,
+    /// Role.
+    pub role: WireBotRole,
+    /// Agent program.
+    pub agent: WireBotAgent,
+    /// Model override.
+    pub model: Option<String>,
+    /// Home folder.
+    pub home: PathBuf,
+    /// Home Chat terminal, if running.
+    pub home_terminal: Option<i64>,
+    /// Home Chat session identifier.
+    pub home_session: Option<String>,
+    /// Environment snapshot.
+    pub env: Option<Vec<(String, String)>>,
+    /// Creation time in Unix milliseconds.
+    pub created_at: i64,
+    /// Archive time in Unix milliseconds.
+    pub archived_at: Option<i64>,
+}
+
+/// A ticket as seen on the wire.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct WireTicket {
+    /// Ticket identifier.
+    pub id: i64,
+    /// Title.
+    pub title: String,
+    /// Body.
+    pub body: String,
+    /// Status.
+    pub status: WireTicketStatus,
+    /// Assignee party.
+    pub assignee: Option<String>,
+    /// Creator party.
+    pub created_by: String,
+    /// Due time in Unix milliseconds.
+    pub due_at: Option<i64>,
+    /// Priority.
+    pub priority: WirePriority,
+    /// Why the ticket is blocked.
+    pub blocked_reason: Option<String>,
+    /// Watching parties.
+    pub watchers: Vec<String>,
+    /// Creation time in Unix milliseconds.
+    pub created_at: i64,
+    /// Last update time in Unix milliseconds.
+    pub updated_at: i64,
+    /// Close time in Unix milliseconds.
+    pub closed_at: Option<i64>,
+}
+
+/// One ticket history entry.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct WireTicketEvent {
+    /// Event identifier.
+    pub id: i64,
+    /// Owning ticket.
+    pub ticket_id: i64,
+    /// Time in Unix milliseconds.
+    pub at: i64,
+    /// Acting party.
+    pub actor: String,
+    /// Entry kind.
+    pub kind: WireEventKind,
+    /// Comment text or detail.
+    pub body: Option<String>,
+    /// Previous value.
+    pub from: Option<String>,
+    /// New value.
+    pub to: Option<String>,
+}
+
+/// An agenda entry as seen on the wire.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct WireAgendaItem {
+    /// Entry identifier.
+    pub id: Option<i64>,
+    /// Title.
+    pub title: String,
+    /// Kind.
+    pub kind: WireAgendaKind,
+    /// Start time in Unix milliseconds.
+    pub starts_at: i64,
+    /// End time in Unix milliseconds.
+    pub ends_at: Option<i64>,
+    /// Whether the entry spans whole days.
+    pub all_day: bool,
+    /// Reminder offsets in milliseconds before the start.
+    pub reminders: Vec<i64>,
+    /// Linked ticket.
+    pub ticket_id: Option<i64>,
+    /// Free-form note.
+    pub note: Option<String>,
+    /// Creator party.
+    pub created_by: String,
+    /// Origin of the entry.
+    pub source: String,
+}
+
+/// A scheduled job as seen on the wire.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct WireJob {
+    /// Job identifier.
+    pub id: i64,
+    /// Owning bot name.
+    pub bot: String,
+    /// Job name.
+    pub name: String,
+    /// Schedule as written by the creator.
+    pub schedule_text: String,
+    /// Prompt sent to the bot.
+    pub prompt: String,
+    /// Working directory override.
+    pub cwd: Option<String>,
+    /// Whether the job is scheduled.
+    pub enabled: bool,
+    /// Next run time in Unix milliseconds.
+    pub next_run_at: Option<i64>,
+    /// Last run time in Unix milliseconds.
+    pub last_run_at: Option<i64>,
+    /// Status of the last run.
+    pub last_status: Option<WireRunStatus>,
+    /// Consecutive failures.
+    pub failure_streak: u32,
+    /// Whether missed runs are made up.
+    pub catch_up: bool,
+    /// Notification policy.
+    pub notify: WireNotify,
+    /// Creator party.
+    pub created_by: String,
+}
+
+/// One job run record.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct WireJobRun {
+    /// Run identifier.
+    pub id: i64,
+    /// Owning job.
+    pub job_id: i64,
+    /// Start time in Unix milliseconds.
+    pub started_at: i64,
+    /// End time in Unix milliseconds.
+    pub ended_at: Option<i64>,
+    /// Run status.
+    pub status: WireRunStatus,
+    /// Terminal that executed the run.
+    pub terminal: Option<i64>,
+    /// Outcome summary.
+    pub summary: Option<String>,
+}
+
+/// A user inbox item as seen on the wire.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct WireInboxItem {
+    /// Item identifier.
+    pub id: i64,
+    /// Kind.
+    pub kind: WireInboxKind,
+    /// Title.
+    pub title: String,
+    /// Body.
+    pub body: String,
+    /// Related ticket.
+    pub ticket_id: Option<i64>,
+    /// Related job.
+    pub job_id: Option<i64>,
+    /// Related agenda entry.
+    pub agenda_id: Option<i64>,
+    /// Related message.
+    pub message_id: Option<i64>,
+    /// Related bot name.
+    pub bot: Option<String>,
+    /// Creation time in Unix milliseconds.
+    pub created_at: i64,
+    /// Completion time in Unix milliseconds.
+    pub done_at: Option<i64>,
+}
+
+/// Request for `bots.bot_create`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct BotCreate {
+    /// Mutation identity.
+    pub key: RequestKey,
+    /// Registry name.
+    pub name: String,
+    /// Display name, defaulting to the name.
+    pub display_name: Option<String>,
+    /// Role, defaulting to member.
+    pub role: Option<WireBotRole>,
+    /// Agent program.
+    pub agent: WireBotAgent,
+    /// Model override.
+    pub model: Option<String>,
+    /// Home folder, defaulting to the managed location.
+    pub home: Option<PathBuf>,
+    /// Initial SOUL.md text written by the daemon.
+    pub soul: Option<String>,
+    /// Environment snapshot.
+    pub env: Option<Vec<(String, String)>>,
+}
+
+/// Request for `bots.bot_list`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct BotList {
+    /// Include archived bots.
+    pub include_archived: bool,
+}
+
+/// Request naming one bot, for `bots.bot_show`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct BotName {
+    /// Bot name.
+    pub name: String,
+}
+
+/// Request for `bots.bot_set`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct BotSet {
+    /// Mutation identity.
+    pub key: RequestKey,
+    /// Bot name.
+    pub name: String,
+    /// New display name.
+    pub display_name: Option<String>,
+    /// New agent program.
+    pub agent: Option<WireBotAgent>,
+    /// New model.
+    pub model: Option<String>,
+    /// New SOUL.md text written by the daemon.
+    pub soul: Option<String>,
+    /// New environment snapshot.
+    pub env: Option<Vec<(String, String)>>,
+}
+
+/// Request for `bots.bot_archive`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct BotArchive {
+    /// Mutation identity.
+    pub key: RequestKey,
+    /// Bot name.
+    pub name: String,
+}
+
+/// Request for `bots.bot_open`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct BotOpen {
+    /// Mutation identity.
+    pub key: RequestKey,
+    /// Bot name.
+    pub name: String,
+}
+
+/// Request for `bots.bot_send`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct BotSend {
+    /// Mutation identity.
+    pub key: RequestKey,
+    /// Recipient bot name.
+    pub to: String,
+    /// Message text.
+    pub body: String,
+}
+
+/// Result carrying one bot.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct BotResult {
+    /// The bot.
+    pub bot: WireBot,
+    /// Suggested follow-up command.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+}
+
+/// Result of `bots.bot_list`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct BotListResult {
+    /// Bots in name order.
+    pub bots: Vec<WireBot>,
+    /// Suggested follow-up command.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+}
+
+/// Result of `bots.bot_send`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct BotSendResult {
+    /// Delivered message sequence.
+    pub message_id: i64,
+    /// Hop count of the message.
+    pub hop: u32,
+    /// Suggested follow-up command.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+}
+
+/// Request for `bots.ticket_create`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct TicketCreate {
+    /// Mutation identity.
+    pub key: RequestKey,
+    /// Title.
+    pub title: String,
+    /// Body.
+    pub body: Option<String>,
+    /// Assignee party.
+    pub assignee: Option<String>,
+    /// Due time in Unix milliseconds.
+    pub due_at: Option<i64>,
+    /// Priority.
+    pub priority: Option<WirePriority>,
+    /// Watching parties.
+    pub watchers: Vec<String>,
+}
+
+/// Request for `bots.ticket_list`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct TicketList {
+    /// Only this status.
+    pub status: Option<WireTicketStatus>,
+    /// Only this assignee.
+    pub assignee: Option<String>,
+    /// Only this watcher.
+    pub watcher: Option<String>,
+    /// Include done and cancelled tickets.
+    pub include_closed: bool,
+}
+
+/// Request naming one ticket, for `bots.ticket_show`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct TicketId {
+    /// Ticket identifier.
+    pub id: i64,
+}
+
+/// Request for `bots.ticket_update`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct TicketUpdate {
+    /// Mutation identity.
+    pub key: RequestKey,
+    /// Ticket identifier.
+    pub id: i64,
+    /// New title.
+    pub title: Option<String>,
+    /// New body.
+    pub body: Option<String>,
+    /// New status.
+    pub status: Option<WireTicketStatus>,
+    /// Why the ticket is blocked.
+    pub blocked_reason: Option<String>,
+    /// New due time; `Clear` removes it.
+    #[serde(default, skip_serializing_if = "Patch::is_keep")]
+    pub due_at: Patch<i64>,
+    /// New priority.
+    pub priority: Option<WirePriority>,
+}
+
+/// Request for `bots.ticket_assign`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct TicketAssign {
+    /// Mutation identity.
+    pub key: RequestKey,
+    /// Ticket identifier.
+    pub id: i64,
+    /// New assignee; none unassigns.
+    pub assignee: Option<String>,
+}
+
+/// Request for `bots.ticket_watch` and `bots.ticket_unwatch`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct TicketWatch {
+    /// Mutation identity.
+    pub key: RequestKey,
+    /// Ticket identifier.
+    pub id: i64,
+    /// Watcher, defaulting to the caller.
+    pub party: Option<String>,
+}
+
+/// Request for `bots.ticket_comment`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct TicketComment {
+    /// Mutation identity.
+    pub key: RequestKey,
+    /// Ticket identifier.
+    pub id: i64,
+    /// Comment text.
+    pub body: String,
+}
+
+/// Request for `bots.ticket_link_run`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct TicketLinkRun {
+    /// Mutation identity.
+    pub key: RequestKey,
+    /// Ticket identifier.
+    pub id: i64,
+    /// Orchestration run to link.
+    pub run_id: i64,
+}
+
+/// Result carrying one ticket, with history in show.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct TicketResult {
+    /// The ticket.
+    pub ticket: WireTicket,
+    /// History, filled by show.
+    pub events: Vec<WireTicketEvent>,
+    /// Suggested follow-up command.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+}
+
+/// Result of `bots.ticket_list`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct TicketListResult {
+    /// Matching tickets.
+    pub tickets: Vec<WireTicket>,
+    /// Suggested follow-up command.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+}
+
+/// Request for `bots.agenda_add`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct AgendaAdd {
+    /// Mutation identity.
+    pub key: RequestKey,
+    /// Title.
+    pub title: String,
+    /// Kind, defaulting to event.
+    pub kind: Option<WireAgendaKind>,
+    /// Start time in Unix milliseconds.
+    pub starts_at: i64,
+    /// End time in Unix milliseconds.
+    pub ends_at: Option<i64>,
+    /// Whole-day entry.
+    pub all_day: bool,
+    /// Reminder offsets in milliseconds.
+    pub reminders: Vec<i64>,
+    /// Linked ticket.
+    pub ticket_id: Option<i64>,
+    /// Note.
+    pub note: Option<String>,
+}
+
+/// Request for `bots.agenda_list`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct AgendaList {
+    /// Range start in Unix milliseconds.
+    pub from: i64,
+    /// Range end in Unix milliseconds.
+    pub to: i64,
+}
+
+/// Request naming one agenda entry, for `bots.agenda_show`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct AgendaId {
+    /// Entry identifier.
+    pub id: i64,
+}
+
+/// Request for `bots.agenda_update`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct AgendaUpdate {
+    /// Mutation identity.
+    pub key: RequestKey,
+    /// Entry identifier.
+    pub id: i64,
+    /// New title.
+    pub title: Option<String>,
+    /// New kind.
+    pub kind: Option<WireAgendaKind>,
+    /// New start time.
+    pub starts_at: Option<i64>,
+    /// New end time; `Clear` removes it.
+    #[serde(default, skip_serializing_if = "Patch::is_keep")]
+    pub ends_at: Patch<i64>,
+    /// New whole-day flag.
+    pub all_day: Option<bool>,
+    /// New note.
+    pub note: Option<String>,
+    /// New reminder offsets.
+    pub reminders: Option<Vec<i64>>,
+}
+
+/// Request for `bots.agenda_rm`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct AgendaRm {
+    /// Mutation identity.
+    pub key: RequestKey,
+    /// Entry identifier.
+    pub id: i64,
+}
+
+/// Result carrying one agenda entry.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct AgendaResult {
+    /// The entry.
+    pub item: WireAgendaItem,
+    /// Suggested follow-up command.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+}
+
+/// Result of `bots.agenda_list`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct AgendaListResult {
+    /// Entries in start order.
+    pub items: Vec<WireAgendaItem>,
+    /// Suggested follow-up command.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+}
+
+/// Request for `bots.job_create`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct JobCreate {
+    /// Mutation identity.
+    pub key: RequestKey,
+    /// Owning bot, defaulting to the caller's bot.
+    pub bot: Option<String>,
+    /// Job name.
+    pub name: String,
+    /// Schedule text such as `every 5m`, a cron line, `at <time>` or `in <duration>`.
+    pub schedule: String,
+    /// Prompt sent to the bot.
+    pub prompt: String,
+    /// Working directory override.
+    pub cwd: Option<String>,
+    /// Make up missed runs.
+    pub catch_up: bool,
+    /// Notification policy.
+    pub notify: Option<WireNotify>,
+}
+
+/// Request for `bots.job_list`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct JobList {
+    /// Only this bot's jobs.
+    pub bot: Option<String>,
+}
+
+/// Request naming one job, for show, pause, resume, run and rm.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct JobId {
+    /// Mutation identity.
+    pub key: RequestKey,
+    /// Job identifier.
+    pub id: i64,
+}
+
+/// Request for `bots.job_runs`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct JobRuns {
+    /// Job identifier.
+    pub id: i64,
+    /// Maximum number of runs.
+    pub limit: Option<u32>,
+}
+
+/// Request for `bots.job_pause_all`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct JobPauseAll {
+    /// Mutation identity.
+    pub key: RequestKey,
+}
+
+/// Result carrying one job.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct JobResult {
+    /// The job.
+    pub job: WireJob,
+    /// Suggested follow-up command.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+}
+
+/// Result of `bots.job_list`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct JobListResult {
+    /// Matching jobs.
+    pub jobs: Vec<WireJob>,
+    /// Suggested follow-up command.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+}
+
+/// Result of `bots.job_runs`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct JobRunsResult {
+    /// Runs, newest first.
+    pub runs: Vec<WireJobRun>,
+    /// Suggested follow-up command.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+}
+
+/// Result of `bots.job_run`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct JobRunResult {
+    /// Started run.
+    pub run_id: i64,
+    /// Suggested follow-up command.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+}
+
+/// Result of `bots.job_pause_all`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct JobPauseAllResult {
+    /// Number of jobs paused.
+    pub paused: u32,
+    /// Suggested follow-up command.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+}
+
+/// Request for `bots.inbox_list`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct InboxList {
+    /// Include completed items.
+    pub include_done: bool,
+}
+
+/// Request naming one inbox item, for show, done and resend.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct InboxId {
+    /// Mutation identity.
+    pub key: RequestKey,
+    /// Item identifier.
+    pub id: i64,
+}
+
+/// Request for `bots.notify`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Notify {
+    /// Mutation identity.
+    pub key: RequestKey,
+    /// Title.
+    pub title: String,
+    /// Body.
+    pub body: Option<String>,
+    /// Related ticket.
+    pub ticket_id: Option<i64>,
+}
+
+/// Result carrying one inbox item.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct InboxResult {
+    /// The item.
+    pub item: WireInboxItem,
+    /// Suggested follow-up command.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+}
+
+/// Result of `bots.inbox_list`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct InboxListResult {
+    /// Items, newest first.
+    pub items: Vec<WireInboxItem>,
+    /// Suggested follow-up command.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+}
+
+/// Result of a mutation that returns nothing.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Empty {
+    /// Suggested follow-up command.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::orch::Caller;
+
+    fn key() -> RequestKey {
+        RequestKey {
+            caller: Caller { terminal: 0 },
+            request_id: "r1".to_owned(),
+        }
+    }
+
+    fn round_trip<T: Serialize + for<'de> Deserialize<'de> + PartialEq + std::fmt::Debug>(
+        value: &T,
+    ) {
+        let text = serde_json::to_string(value).unwrap();
+        let back: T = serde_json::from_str(&text).unwrap();
+        assert_eq!(&back, value);
+    }
+
+    #[test]
+    fn payloads_round_trip_json() {
+        round_trip(&BotCreate {
+            key: key(),
+            name: "web".into(),
+            display_name: None,
+            role: Some(WireBotRole::Secretary),
+            agent: WireBotAgent::Codex,
+            model: None,
+            home: None,
+            soul: Some("s".into()),
+            env: Some(vec![("A".into(), "b".into())]),
+        });
+        round_trip(&BotList {
+            include_archived: true,
+        });
+        round_trip(&BotName { name: "web".into() });
+        round_trip(&BotSet {
+            key: key(),
+            name: "web".into(),
+            display_name: Some("W".into()),
+            agent: None,
+            model: None,
+            soul: None,
+            env: None,
+        });
+        round_trip(&BotArchive {
+            key: key(),
+            name: "web".into(),
+        });
+        round_trip(&BotOpen {
+            key: key(),
+            name: "web".into(),
+        });
+        round_trip(&BotSend {
+            key: key(),
+            to: "web".into(),
+            body: "hi".into(),
+        });
+    }
+
+    #[test]
+    fn ticket_agenda_payloads_round_trip_json() {
+        round_trip(&TicketCreate {
+            key: key(),
+            title: "t".into(),
+            body: None,
+            assignee: Some("me".into()),
+            due_at: Some(1),
+            priority: Some(WirePriority::High),
+            watchers: vec![],
+        });
+        round_trip(&TicketList {
+            status: Some(WireTicketStatus::InProgress),
+            assignee: None,
+            watcher: None,
+            include_closed: false,
+        });
+        round_trip(&TicketId { id: 1 });
+        round_trip(&TicketUpdate {
+            key: key(),
+            id: 1,
+            title: None,
+            body: None,
+            status: Some(WireTicketStatus::Blocked),
+            blocked_reason: Some("x".into()),
+            due_at: Patch::Clear,
+            priority: None,
+        });
+        round_trip(&TicketAssign {
+            key: key(),
+            id: 1,
+            assignee: None,
+        });
+        round_trip(&TicketWatch {
+            key: key(),
+            id: 1,
+            party: None,
+        });
+        round_trip(&TicketComment {
+            key: key(),
+            id: 1,
+            body: "c".into(),
+        });
+        round_trip(&TicketLinkRun {
+            key: key(),
+            id: 1,
+            run_id: 2,
+        });
+        round_trip(&AgendaAdd {
+            key: key(),
+            title: "a".into(),
+            kind: Some(WireAgendaKind::Deadline),
+            starts_at: 1,
+            ends_at: None,
+            all_day: false,
+            reminders: vec![60_000],
+            ticket_id: None,
+            note: None,
+        });
+        round_trip(&AgendaList { from: 0, to: 9 });
+        round_trip(&AgendaId { id: 1 });
+        round_trip(&AgendaUpdate {
+            key: key(),
+            id: 1,
+            title: None,
+            kind: None,
+            starts_at: None,
+            ends_at: Patch::Set(5),
+            all_day: None,
+            note: None,
+            reminders: None,
+        });
+        round_trip(&AgendaRm { key: key(), id: 1 });
+    }
+
+    #[test]
+    fn job_inbox_payloads_round_trip_json() {
+        round_trip(&JobCreate {
+            key: key(),
+            bot: None,
+            name: "j".into(),
+            schedule: "every 5m".into(),
+            prompt: "p".into(),
+            cwd: None,
+            catch_up: true,
+            notify: Some(WireNotify::OnFailure),
+        });
+        round_trip(&JobList { bot: None });
+        round_trip(&JobId { key: key(), id: 1 });
+        round_trip(&JobRuns {
+            id: 1,
+            limit: Some(5),
+        });
+        round_trip(&JobPauseAll { key: key() });
+        round_trip(&InboxList {
+            include_done: false,
+        });
+        round_trip(&InboxId { key: key(), id: 1 });
+        round_trip(&Notify {
+            key: key(),
+            title: "t".into(),
+            body: None,
+            ticket_id: None,
+        });
+        round_trip(&Empty {
+            next: Some("krill".into()),
+        });
+    }
+
+    #[test]
+    fn enums_use_snake_case_strings() {
+        assert_eq!(
+            serde_json::to_string(&WireTicketStatus::InProgress).unwrap(),
+            "\"in_progress\""
+        );
+        assert_eq!(
+            serde_json::to_string(&WireNotify::OnFailure).unwrap(),
+            "\"on_failure\""
+        );
+        assert_eq!(
+            serde_json::to_string(&WireInboxKind::TicketBlocked).unwrap(),
+            "\"ticket_blocked\""
+        );
+        assert_eq!(
+            serde_json::to_string(&WireBotRole::Secretary).unwrap(),
+            "\"secretary\""
+        );
+    }
+
+    #[test]
+    fn next_is_omitted_when_none() {
+        let text = serde_json::to_string(&Empty { next: None }).unwrap();
+        assert_eq!(text, "{}");
+    }
+
+    #[test]
+    fn event_variants_serialize_with_kind_tag() {
+        use crate::api::Event;
+        let cases = [
+            (Event::Ticket { id: 3 }, r#"{"type":"ticket","id":3}"#),
+            (Event::Inbox { id: 4 }, r#"{"type":"inbox","id":4}"#),
+            (
+                Event::Job {
+                    id: 5,
+                    run: 6,
+                    status: "ok".into(),
+                },
+                r#"{"type":"job","id":5,"run":6,"status":"ok"}"#,
+            ),
+            (
+                Event::Bot { name: "web".into() },
+                r#"{"type":"bot","name":"web"}"#,
+            ),
+        ];
+        for (event, text) in cases {
+            assert_eq!(serde_json::to_string(&event).unwrap(), text);
+            assert_eq!(serde_json::from_str::<Event>(text).unwrap(), event);
+        }
+    }
+}

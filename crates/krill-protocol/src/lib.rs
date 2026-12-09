@@ -2,6 +2,7 @@
 
 pub mod agent;
 pub mod api;
+pub mod bots;
 pub mod browser;
 pub mod computer;
 pub mod errors;

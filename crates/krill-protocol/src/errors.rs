@@ -65,3 +65,51 @@ pub const TERMINAL_UNAVAILABLE: &str = "terminal_unavailable";
 
 /// The client and daemon use different protocol versions.
 pub const PROTOCOL_MISMATCH: &str = "protocol_mismatch";
+
+/// The bot name is invalid or reserved.
+pub const BOT_NAME_INVALID: &str = "bot_name_invalid";
+
+/// A bot with this name already exists.
+pub const BOT_EXISTS: &str = "bot_exists";
+
+/// The bot does not exist.
+pub const BOT_NOT_FOUND: &str = "bot_not_found";
+
+/// A secretary bot already exists.
+pub const SECRETARY_EXISTS: &str = "secretary_exists";
+
+/// The ticket does not exist.
+pub const TICKET_NOT_FOUND: &str = "ticket_not_found";
+
+/// The caller may not change this ticket.
+pub const TICKET_FORBIDDEN: &str = "ticket_forbidden";
+
+/// A blocked ticket needs a reason.
+pub const BLOCKED_REASON_REQUIRED: &str = "blocked_reason_required";
+
+/// The ticket arguments are invalid.
+pub const TICKET_INVALID: &str = "ticket_invalid";
+
+/// The agenda entry does not exist.
+pub const AGENDA_NOT_FOUND: &str = "agenda_not_found";
+
+/// The agenda arguments are invalid.
+pub const AGENDA_INVALID: &str = "agenda_invalid";
+
+/// The inbox item does not exist.
+pub const INBOX_NOT_FOUND: &str = "inbox_not_found";
+
+/// The job schedule text is invalid.
+pub const SCHEDULE_INVALID: &str = "schedule_invalid";
+
+/// The job does not exist.
+pub const JOB_NOT_FOUND: &str = "job_not_found";
+
+/// The caller may not change this job.
+pub const JOB_FORBIDDEN: &str = "job_forbidden";
+
+/// The caller may not message this bot.
+pub const BOT_SEND_FORBIDDEN: &str = "bot_send_forbidden";
+
+/// The caller may not notify the user.
+pub const NOTIFY_FORBIDDEN: &str = "notify_forbidden";
