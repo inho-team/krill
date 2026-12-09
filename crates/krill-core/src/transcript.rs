@@ -50,13 +50,36 @@ impl Reader {
     /// Returns an error if the path cannot be opened as a regular file.
     pub fn open(path: &Path, agent: AgentKind, from: u64) -> io::Result<Self> {
         drop(open_regular(path)?);
-        Ok(Self {
+        Ok(Self::at(path, agent, from))
+    }
+
+    /// Opens a window at the end of a transcript, starting on a line boundary.
+    ///
+    /// The boolean indicates that the window reached the start of the file.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the transcript cannot be opened, positioned, or read.
+    pub fn open_tail_window(path: &Path, agent: AgentKind, bytes: u64) -> io::Result<(Self, bool)> {
+        let mut file = open_regular(path)?;
+        let len = file.metadata()?.len();
+        let start = len.saturating_sub(bytes);
+        if start == 0 {
+            return Ok((Self::at(path, agent, 0), true));
+        }
+        let _position = file.seek(SeekFrom::Start(start))?;
+        let skipped = BufReader::new(file.take(len - start)).skip_until(b'\n')?;
+        Ok((Self::at(path, agent, start + skipped as u64), false))
+    }
+
+    fn at(path: &Path, agent: AgentKind, from: u64) -> Self {
+        Self {
             path: path.to_owned(),
             agent,
             offset: from,
             partial: Vec::new(),
             oversized: false,
-        })
+        }
     }
 
     /// Reads complete lines until caught up or at least `limit` entries were produced.

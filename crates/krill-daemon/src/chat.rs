@@ -16,6 +16,7 @@ use crate::runtime::{EventSub, Runtime, RuntimeEvent, TermId};
 use crate::server::{Buffered, Next};
 
 const TAIL: usize = 200;
+const TAIL_WINDOW: u64 = 4 << 20;
 const BATCH: usize = 32;
 const POLL: Duration = Duration::from_secs(2);
 
@@ -53,6 +54,19 @@ impl Transcript {
     fn reader(&self, from: u64) -> io::Result<Reader> {
         Reader::open(Path::new(&self.path), self.agent, from)
     }
+
+    fn tail(&self) -> io::Result<(Reader, VecDeque<ChatEntry>)> {
+        let mut window = TAIL_WINDOW;
+        loop {
+            let (mut reader, from_start) =
+                Reader::open_tail_window(Path::new(&self.path), self.agent, window)?;
+            let entries = tail(&mut reader)?;
+            if from_start || entries.len() == TAIL {
+                return Ok((reader, entries));
+            }
+            window = window.saturating_mul(2);
+        }
+    }
 }
 
 impl<'a> Chat<'a> {
@@ -65,13 +79,12 @@ impl<'a> Chat<'a> {
         let (session, events) = runtime.agent_and_subscribe(id, wake.clone())?;
         let transcript = Transcript::from_session(session).ok_or_else(no_transcript)?;
         let path = transcript.path.clone();
-        let mut reader = transcript
-            .reader(params.cursor.unwrap_or(0))
-            .map_err(|_| no_transcript())?;
-        let pending = if params.cursor.is_none() {
-            tail(&mut reader).map_err(|_| no_transcript())?
-        } else {
-            VecDeque::new()
+        let (reader, pending) = match params.cursor {
+            Some(cursor) => (
+                transcript.reader(cursor).map_err(|_| no_transcript())?,
+                VecDeque::new(),
+            ),
+            None => transcript.tail().map_err(|_| no_transcript())?,
         };
         Ok((
             Self {

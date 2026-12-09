@@ -73,6 +73,52 @@ fn subscribe_sends_tail_then_caught_up() {
 }
 
 #[test]
+fn subscribe_seeks_past_large_metadata_prefix() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let id = daemon.run(&mut client, "read -r line");
+    let path = daemon.home.join("large-chat.jsonl");
+    let mut file = fs::File::create(&path).unwrap();
+    let metadata = "{\"type\":\"system\"}\n".repeat(65_536);
+    for _ in 0..48 {
+        file.write_all(metadata.as_bytes()).unwrap();
+    }
+    for n in 0..250 {
+        file.write_all(line(&n.to_string()).as_bytes()).unwrap();
+    }
+    drop(file);
+    register(&mut client, &id, &path, "large");
+    let start = Instant::now();
+    let channel = subscribe(&mut client, &id, &path);
+    for n in 50..250 {
+        expect_entry(&mut client, channel, &n.to_string());
+    }
+    assert_eq!(client.event(channel), json!({"type":"caught_up"}));
+    assert!(
+        start.elapsed() < Duration::from_secs(1),
+        "{:?}",
+        start.elapsed()
+    );
+}
+
+#[test]
+fn subscribe_widens_window_to_find_older_entries() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let content = format!(
+        "{}{}\n{}",
+        line("before"),
+        "x".repeat(5 << 20),
+        line("after")
+    );
+    let (id, path) = transcript(&daemon, &mut client, &content);
+    let channel = subscribe(&mut client, &id, &path);
+    expect_entry(&mut client, channel, "before");
+    expect_entry(&mut client, channel, "after");
+    assert_eq!(client.event(channel), json!({"type":"caught_up"}));
+}
+
+#[test]
 fn appended_lines_arrive_after_status_event() {
     let mut daemon = Daemon::new();
     let mut client = daemon.client();
