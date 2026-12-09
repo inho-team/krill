@@ -20,27 +20,23 @@ pub(crate) enum InputDisposition {
 
 impl Runtime {
     pub(crate) fn chat_input(&self, id: TermId, bytes: &[u8]) -> Result<bool, RuntimeError> {
-        self.ordered_input(
+        let result = self.ordered_input(
             id,
             bytes,
             true,
             |state| {
-                let blocked = state.book.get(id.0).and_then(|status| status.display)
-                    == Some(AgentState::Blocked);
-                let has_prompt = state
-                    .saved
-                    .terminals
-                    .get(&id)
-                    .is_some_and(|term| term.prompt.is_some());
-                if blocked || has_prompt {
+                if chat_pending(state, id) {
                     InputDisposition::Deferred
                 } else {
                     InputDisposition::Written
                 }
             },
             |_| {},
-        )
-        .map(|disposition| disposition == InputDisposition::Written)
+        );
+        match result {
+            Err(RuntimeError::Disconnected) if chat_pending(&self.shared.lock(), id) => Ok(false),
+            result => result.map(|disposition| disposition == InputDisposition::Written),
+        }
     }
 
     pub(crate) fn orchestration_events(&self, wake: Weak<Wake>) -> EventSub {
@@ -109,6 +105,15 @@ impl Runtime {
     }
 }
 
+fn chat_pending(state: &State, id: TermId) -> bool {
+    state.book.get(id.0).and_then(|status| status.display) == Some(AgentState::Blocked)
+        || state
+            .saved
+            .terminals
+            .get(&id)
+            .is_some_and(|term| term.prompt.is_some())
+}
+
 impl InputDisposition {
     fn defer_write(self) -> Self {
         match self {
@@ -162,6 +167,35 @@ mod tests {
     use crate::runtime::RunRequest;
     use crate::runtime::connection::Link;
     use crate::runtime::terminals::Record;
+
+    #[test]
+    fn chat_input_reports_prompt_pending_when_holder_is_unreachable() {
+        let directory =
+            std::env::temp_dir().join(format!("krill-chat-unreachable-{}", std::process::id()));
+        let paths = SessionPaths::at(directory.clone(), "unreachable");
+        let runtime = Runtime::start(paths, "test".into()).unwrap();
+        let id = TermId(1);
+        let request = RunRequest {
+            argv: Vec::new(),
+            cwd: directory.clone(),
+            env: Vec::new(),
+            label: None,
+            agent: Some(AgentKind::Codex),
+            cols: 80,
+            rows: 24,
+        };
+        {
+            let mut state = runtime.shared.lock();
+            let mut record = Record::new(&request, 0, None);
+            record.holder_socket = Some(directory.join("absent-holder.sock"));
+            let _previous = state.saved.terminals.insert(id, record);
+            state.started(id, 1);
+        }
+        runtime.report_status(id, b"state=blocked").unwrap();
+        assert!(!runtime.chat_input(id, b"reply").unwrap());
+        runtime.shutdown();
+        fs::remove_dir_all(directory).unwrap();
+    }
 
     #[test]
     fn guarded_input_checks_status_after_waiting_for_holder_writer() {
