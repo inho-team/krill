@@ -35,6 +35,7 @@ pub(crate) struct Server {
     pub(crate) store: Arc<crate::store_handle::StoreHandle>,
     pub(crate) wake: crate::orch::WakeEngine,
     pub(crate) bot_launches: crate::bots::home_chat::LaunchLocks,
+    pub(crate) clock: crate::bots::clock::Clock,
     projects: Mutex<()>,
     receipted_runs: Mutex<()>,
     browser: crate::browser::Browser,
@@ -78,6 +79,10 @@ pub fn serve(build_id: Option<String>) -> Result<(), Box<dyn Error>> {
             &runtime,
             Arc::new(methods::orch::DatabaseMailbox(Arc::clone(&runtime.store))),
         );
+        let clock = crate::bots::clock::Clock::new(
+            Arc::clone(&runtime.store),
+            crate::bots::clock::on_due(Arc::clone(&runtime.store), Arc::downgrade(&runtime)),
+        );
         let server = Arc::new_cyclic(|server| {
             #[cfg(not(unix))]
             let _ = server;
@@ -90,6 +95,7 @@ pub fn serve(build_id: Option<String>) -> Result<(), Box<dyn Error>> {
                 wake,
                 receipted_runs: Mutex::new(()),
                 bot_launches: crate::bots::home_chat::LaunchLocks::default(),
+                clock,
                 build_id,
                 stopping,
                 #[cfg(unix)]
@@ -98,6 +104,7 @@ pub fn serve(build_id: Option<String>) -> Result<(), Box<dyn Error>> {
         });
         if paths.db().is_file() {
             methods::orch::restore(&server);
+            server.clock.rearm();
         }
         #[cfg(unix)]
         if let Err(error) = server.remote.restore() {
@@ -109,6 +116,7 @@ pub fn serve(build_id: Option<String>) -> Result<(), Box<dyn Error>> {
     };
     server.runtime.cancel_terminal_waits();
     server.wake.shutdown();
+    server.clock.shutdown();
     #[cfg(unix)]
     server.remote.shutdown();
     for connection in &connections {

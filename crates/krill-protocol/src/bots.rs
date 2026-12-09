@@ -343,7 +343,7 @@ pub struct WireAgendaItem {
     pub ends_at: Option<i64>,
     /// Whether the entry spans whole days.
     pub all_day: bool,
-    /// Reminder offsets in milliseconds before the start.
+    /// Absolute reminder times in Unix milliseconds.
     pub reminders: Vec<i64>,
     /// Linked ticket.
     pub ticket_id: Option<i64>,
@@ -694,7 +694,7 @@ pub struct AgendaAdd {
     pub ends_at: Option<i64>,
     /// Whole-day entry.
     pub all_day: bool,
-    /// Reminder offsets in milliseconds.
+    /// Absolute reminder times in Unix milliseconds.
     pub reminders: Vec<i64>,
     /// Linked ticket.
     pub ticket_id: Option<i64>,
@@ -738,7 +738,7 @@ pub struct AgendaUpdate {
     pub all_day: Option<bool>,
     /// New note.
     pub note: Option<String>,
-    /// New reminder offsets.
+    /// New absolute reminder times in Unix milliseconds.
     pub reminders: Option<Vec<i64>>,
 }
 

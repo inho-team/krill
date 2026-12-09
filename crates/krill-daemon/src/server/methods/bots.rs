@@ -2,10 +2,12 @@
 
 use std::io;
 
+mod agenda;
+mod inbox;
 mod tickets;
 
 use krill_core::bots::hop;
-use krill_core::bots::inbox::{self, InboxKind, NewInbox};
+use krill_core::bots::inbox::{self as core_inbox, InboxKind, NewInbox};
 use krill_core::bots::registry::{self, Bot, BotPatch, BotRole, NewBot};
 use krill_core::orch::messages::{self, Address, NewMessage};
 use krill_core::store::StoreError;
@@ -30,6 +32,9 @@ pub(super) fn call(server: &Server, method: &str, args: Value) -> Result<Value, 
         wire::BOT_OPEN => open(server, &params(args)?),
         wire::BOT_SEND => send(server, &params(args)?),
         method if method.starts_with("bots.ticket_") => tickets::call(server, method, args),
+        method if method.starts_with("bots.agenda_") => agenda::call(server, method, args),
+        wire::NOTIFY => inbox::call(server, method, args),
+        method if method.starts_with("bots.inbox_") => inbox::call(server, method, args),
         _ => Err(rpc_error(-32601, "method_not_found")),
     }
 }
@@ -255,7 +260,7 @@ fn refuse(
     hop: u32,
 ) -> Result<Value, StoreError> {
     let title = format!("Message to bot {} stopped at hop {hop}", request.to);
-    let item = inbox::push(
+    let item = core_inbox::push(
         tx,
         &NewInbox {
             kind: InboxKind::HopRefused,

@@ -678,3 +678,185 @@ fn job_session_ticket_change_wakes_at_hop_zero() {
         .unwrap();
     assert_eq!(hop, 0);
 }
+
+fn unix_ms() -> i64 {
+    i64::try_from(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis(),
+    )
+    .unwrap()
+}
+
+fn inbox_items(client: &mut Client, include_done: bool) -> Vec<Value> {
+    client
+        .call("bots.inbox_list", json!({"include_done": include_done}))
+        .get("items")
+        .and_then(Value::as_array)
+        .unwrap()
+        .clone()
+}
+
+#[test]
+fn reminder_creates_inbox_once() {
+    let mut daemon = Daemon::stopped();
+    let mut client = start(&mut daemon);
+    let now = unix_ms();
+    let added = client.call(
+        "bots.agenda_add",
+        json!({"key": user_key("a"), "title": "Dentist", "kind": null,
+            "starts_at": now + 60_000, "ends_at": null, "all_day": false,
+            "reminders": [now + 1_000], "ticket_id": null, "note": "bring card"}),
+    );
+    assert_eq!(added["item"]["created_by"], "me");
+    let id = added["item"]["id"].as_i64().unwrap();
+    let shown = client.call("bots.agenda_show", json!({"id": id}));
+    assert_eq!(shown["item"]["title"], "Dentist");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(2_500);
+    while inbox_items(&mut client, false).is_empty() {
+        assert!(std::time::Instant::now() < deadline, "no reminder arrived");
+        thread::sleep(std::time::Duration::from_millis(20));
+    }
+    thread::sleep(std::time::Duration::from_millis(1_500));
+    let items = inbox_items(&mut client, false);
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["kind"], "reminder");
+    assert_eq!(items[0]["title"], "Dentist");
+    assert_eq!(items[0]["body"], "bring card");
+    assert_eq!(items[0]["agenda_id"], id);
+}
+
+#[test]
+fn removed_agenda_item_never_fires() {
+    let mut daemon = Daemon::stopped();
+    let mut client = start(&mut daemon);
+    let now = unix_ms();
+    let added = client.call(
+        "bots.agenda_add",
+        json!({"key": user_key("a"), "title": "Gone", "kind": "reminder",
+            "starts_at": now + 60_000, "ends_at": null, "all_day": false,
+            "reminders": [now + 1_000], "ticket_id": null, "note": null}),
+    );
+    let id = added["item"]["id"].as_i64().unwrap();
+    let _removed = client.call("bots.agenda_rm", json!({"key": user_key("b"), "id": id}));
+    thread::sleep(std::time::Duration::from_secs(2));
+    assert!(inbox_items(&mut client, true).is_empty());
+    let listed = client.call("bots.agenda_list", json!({"from": 0, "to": now + 120_000}));
+    assert!(listed["items"].as_array().unwrap().is_empty());
+}
+
+fn notify_call(client: &mut Client, caller: u64, id: &str) -> Result<Value, RpcError> {
+    client.request(
+        "bots.notify",
+        json!({"key": {"caller": {"terminal": caller}, "request_id": id},
+            "title": "Heads up", "body": "details", "ticket_id": null}),
+    )
+}
+
+#[test]
+fn member_notify_is_forbidden() {
+    let mut fixture = Launcher::start();
+    fixture.create("web", "member");
+    let (terminal, _input) = fixture.agent_terminal("web");
+    assert_eq!(fixture.open("web"), terminal);
+    let error = notify_call(&mut fixture.client, terminal, "n1").unwrap_err();
+    assert_eq!(error.message, "notify_forbidden");
+    let error = notify_call(&mut fixture.client, PERSON, "n2").unwrap_err();
+    assert_eq!(error.message, "notify_forbidden");
+    assert!(inbox_items(&mut fixture.client, true).is_empty());
+}
+
+#[test]
+fn secretary_notify_reaches_inbox() {
+    let mut fixture = Launcher::start();
+    fixture.create("sec", "secretary");
+    let (terminal, _input) = fixture.agent_terminal("sec");
+    assert_eq!(fixture.open("sec"), terminal);
+    let events = super::channel_id(&fixture.client.call("events.subscribe", json!({})));
+    let _snapshot = fixture.client.event(events);
+    let sent = notify_call(&mut fixture.client, terminal, "n1").unwrap();
+    assert_eq!(sent["item"]["kind"], "notify");
+    assert_eq!(sent["item"]["bot"], "sec");
+    let id = sent["item"]["id"].as_i64().unwrap();
+    assert_eq!(
+        next_event(&mut fixture.client, events, "inbox"),
+        json!({"type": "inbox", "id": id})
+    );
+    let done = fixture
+        .client
+        .call("bots.inbox_done", json!({"key": user_key("d"), "id": id}));
+    assert!(done["item"]["done_at"].is_number());
+    assert!(inbox_items(&mut fixture.client, false).is_empty());
+    assert_eq!(inbox_items(&mut fixture.client, true).len(), 1);
+}
+
+#[test]
+fn job_session_notify_is_allowed() {
+    let mut fixture = Launcher::start();
+    fixture.create("alpha", "member");
+    let (job_terminal, _input) = fixture.agent_terminal("job");
+    let mut store = krill_core::store::Store::open(&fixture.daemon.paths.db()).unwrap();
+    store
+        .write(|tx| {
+            let _rows = tx.execute(
+                "INSERT INTO jobs (bot, name, schedule, prompt, created_by, created_at)
+                 VALUES ('alpha', 'look', 'in 1h', 'look around', 'me', 0)",
+                [],
+            )?;
+            let _rows = tx.execute(
+                "INSERT INTO job_runs (job_id, started_at, status, terminal)
+                 VALUES (last_insert_rowid(), 0, 'running', ?1)",
+                [i64::try_from(job_terminal).unwrap()],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    let sent = notify_call(&mut fixture.client, job_terminal, "n1").unwrap();
+    assert_eq!(sent["item"]["bot"], "alpha");
+    assert!(sent["item"]["job_id"].is_number());
+}
+
+#[test]
+fn resend_restarts_hop_at_zero() {
+    let mut fixture = Launcher::start();
+    fixture.create("sec", "secretary");
+    let (terminal, _input) = fixture.agent_terminal("sec");
+    assert_eq!(fixture.open("sec"), terminal);
+    let _first = send(&mut fixture.client, PERSON, "h0", "sec", "start").unwrap();
+    wait_read(&mut fixture.client, 1);
+    for hop in 1..=4 {
+        let id = format!("h{hop}");
+        let _sent = send(&mut fixture.client, terminal, &id, "sec", "again").unwrap();
+        wait_read(&mut fixture.client, hop + 1);
+    }
+    let refused = send(&mut fixture.client, terminal, "h5", "sec", "too far").unwrap();
+    let inbox = refused["inbox_id"].as_i64().unwrap();
+    let resent = fixture.client.call(
+        "bots.inbox_resend",
+        json!({"key": user_key("r"), "id": inbox}),
+    );
+    assert!(resent["item"]["done_at"].is_number());
+    wait_read(&mut fixture.client, 6);
+    let mut store = krill_core::store::Store::open(&fixture.daemon.paths.db()).unwrap();
+    let (hop, body): (u32, String) = store
+        .tx(|tx| {
+            Ok(tx.query_row(
+                "SELECT hop, body FROM messages ORDER BY sequence DESC LIMIT 1",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )?)
+        })
+        .unwrap();
+    assert_eq!((hop, body.as_str()), (0, "too far"));
+    // Only a refused message can be re-sent.
+    let note = notify_call(&mut fixture.client, terminal, "n1").unwrap();
+    let error = fixture
+        .client
+        .request(
+            "bots.inbox_resend",
+            json!({"key": user_key("r2"), "id": note["item"]["id"]}),
+        )
+        .unwrap_err();
+    assert_eq!(error.message, "invalid_params");
+}

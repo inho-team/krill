@@ -1,0 +1,284 @@
+//! The daemon's wall-clock timer for agenda reminders and scheduled jobs.
+//!
+//! The timer thread exists only while something is pending: [`Clock::rearm`] starts it, and it
+//! ends itself as soon as no reminder or enabled job is waiting. While it runs it sleeps at
+//! most [`MAX_SLEEP`] at a time and then compares against the wall clock again, so a suspended
+//! machine or a changed system time cannot make it oversleep by more than that.
+
+use std::io;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use krill_core::bots::inbox::{self, InboxKind, NewInbox};
+use krill_core::bots::{agenda, jobs};
+use krill_core::store::StoreError;
+
+use crate::platform::{Wake, WakeReader};
+use crate::runtime::{DomainEvent, Runtime, diagnostic};
+use crate::store_handle::StoreHandle;
+
+/// Longest single sleep, after which the wall clock is compared again.
+const MAX_SLEEP: Duration = Duration::from_mins(15);
+/// Pause before handling the same overdue time again when the handler did not consume it.
+const RETRY_DELAY: Duration = Duration::from_secs(5);
+
+/// Callback run with the current Unix time in milliseconds when something has become due.
+pub(crate) type OnDue = Arc<dyn Fn(i64) + Send + Sync>;
+
+/// Returns how long to sleep before the next due time, or `None` when nothing is due.
+///
+/// The result is capped at 15 minutes and is zero for a time that has already passed.
+pub(crate) fn sleep_for(next_due: Option<i64>, now: i64) -> Option<Duration> {
+    let due = next_due?;
+    let wait = u64::try_from(due.saturating_sub(now)).unwrap_or(0);
+    Some(Duration::from_millis(wait).min(MAX_SLEEP))
+}
+
+fn wall_ms() -> i64 {
+    i64::try_from(
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis(),
+    )
+    .unwrap_or(i64::MAX)
+}
+
+/// What the timer thread does next.
+enum Tick {
+    Exit,
+    Fire(i64),
+    Sleep(Duration),
+}
+
+#[derive(Default)]
+struct State {
+    signal: Option<Arc<Wake>>,
+    worker: Option<JoinHandle<()>>,
+    stopping: bool,
+}
+
+struct Inner {
+    store: Arc<StoreHandle>,
+    on_due: OnDue,
+    state: Mutex<State>,
+}
+
+/// Owns the timer thread that fires due reminders and jobs.
+pub(crate) struct Clock {
+    inner: Arc<Inner>,
+}
+
+impl Clock {
+    /// Creates a clock without starting its thread; call [`Clock::rearm`] to start it.
+    pub(crate) fn new(store: Arc<StoreHandle>, on_due: OnDue) -> Self {
+        Self {
+            inner: Arc::new(Inner {
+                store,
+                on_due,
+                state: Mutex::new(State::default()),
+            }),
+        }
+    }
+
+    /// Re-reads the next due time, starting the thread or waking it when something is pending.
+    ///
+    /// Call it after every agenda or job change and once at daemon start, never from inside a
+    /// store transaction.
+    pub(crate) fn rearm(&self) {
+        let mut state = self.inner.lock();
+        if state.stopping {
+            return;
+        }
+        if let Some(signal) = &state.signal {
+            signal.notify();
+            return;
+        }
+        if matches!(self.inner.next_due(), Ok(None)) {
+            return;
+        }
+        if let Some(finished) = state.worker.take() {
+            drop(finished.join());
+        }
+        match self.spawn() {
+            Ok((signal, worker)) => {
+                state.signal = Some(signal);
+                state.worker = Some(worker);
+            }
+            Err(error) => diagnostic(format_args!("cannot start the daemon clock: {error}")),
+        }
+    }
+
+    fn spawn(&self) -> io::Result<(Arc<Wake>, JoinHandle<()>)> {
+        let (reader, signal) = WakeReader::pair()?;
+        let inner = Arc::clone(&self.inner);
+        let worker = thread::Builder::new()
+            .name("bots-clock".into())
+            .spawn(move || inner.run(reader))?;
+        Ok((signal, worker))
+    }
+
+    /// Stops the thread and waits for it to finish.
+    pub(crate) fn shutdown(&self) {
+        let worker = {
+            let mut state = self.inner.lock();
+            state.stopping = true;
+            if let Some(signal) = &state.signal {
+                signal.notify();
+            }
+            state.worker.take()
+        };
+        if let Some(worker) = worker {
+            drop(worker.join());
+        }
+    }
+}
+
+impl Inner {
+    fn lock(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn next_due(&self) -> Result<Option<i64>, StoreError> {
+        self.store.with(|store| {
+            store.tx(|tx| {
+                let reminder = agenda::next_reminder_at(tx)?;
+                let job = jobs::next_due_at(tx)?;
+                Ok([reminder, job].into_iter().flatten().min())
+            })
+        })
+    }
+
+    fn run(&self, mut reader: WakeReader) {
+        let mut retrying = false;
+        loop {
+            reader.clear();
+            let delay = match self.tick(&mut retrying) {
+                Tick::Exit => return,
+                Tick::Fire(now) => {
+                    (self.on_due)(now);
+                    continue;
+                }
+                Tick::Sleep(delay) => delay,
+            };
+            if let Err(error) = reader.wait_timeout(delay) {
+                diagnostic(format_args!("daemon clock wait: {error}"));
+                self.lock().signal = None;
+                return;
+            }
+        }
+    }
+
+    /// Decides the next step while holding the state lock, so a concurrent `rearm` either sees
+    /// this thread still running or finds it gone.
+    fn tick(&self, retrying: &mut bool) -> Tick {
+        let mut state = self.lock();
+        if state.stopping {
+            state.signal = None;
+            return Tick::Exit;
+        }
+        let next = match self.next_due() {
+            Ok(Some(next)) => next,
+            Ok(None) => {
+                state.signal = None;
+                return Tick::Exit;
+            }
+            Err(error) => {
+                diagnostic(format_args!("daemon clock cannot read due times: {error}"));
+                return Tick::Sleep(MAX_SLEEP);
+            }
+        };
+        let now = wall_ms();
+        if next > now {
+            *retrying = false;
+            return Tick::Sleep(sleep_for(Some(next), now).unwrap_or(MAX_SLEEP));
+        }
+        if *retrying {
+            *retrying = false;
+            return Tick::Sleep(RETRY_DELAY);
+        }
+        *retrying = true;
+        Tick::Fire(now)
+    }
+}
+
+/// Builds the callback that handles everything due: reminders now, scheduled jobs later.
+pub(crate) fn on_due(store: Arc<StoreHandle>, runtime: Weak<Runtime>) -> OnDue {
+    Arc::new(move |now| {
+        let Some(runtime) = runtime.upgrade() else {
+            return;
+        };
+        fire_reminders(&store, &runtime, now);
+        // The job runner joins this callback in the scheduled-jobs task.
+    })
+}
+
+/// Turns every reminder due by `now` into a user Inbox item, once.
+///
+/// Items and sent marks are written in one transaction; events go out after it commits.
+fn fire_reminders(store: &StoreHandle, runtime: &Runtime, now: i64) {
+    let fired = store.with(|store| {
+        store.write(|tx| {
+            let mut created = Vec::new();
+            for (reminder, item) in agenda::due_reminders(tx, now)? {
+                let pushed = inbox::push(
+                    tx,
+                    &NewInbox {
+                        kind: InboxKind::Reminder,
+                        title: &item.title,
+                        body: item.note.as_deref().unwrap_or_default(),
+                        ticket_id: item.ticket_id,
+                        job_id: None,
+                        agenda_id: item.id,
+                        message_id: None,
+                        bot: None,
+                    },
+                    now,
+                )?;
+                agenda::mark_reminded(tx, reminder, now)?;
+                created.push(pushed.id);
+            }
+            Ok(created)
+        })
+    });
+    match fired {
+        Ok(ids) => {
+            for id in ids {
+                runtime.publish_domain(DomainEvent::Inbox { id });
+            }
+        }
+        Err(error) => diagnostic(format_args!("cannot fire reminders: {error}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::sleep_for;
+
+    #[test]
+    fn sleep_is_capped_at_fifteen_minutes() {
+        let now = 1_000;
+        let three_hours = 3 * 60 * 60 * 1_000;
+        assert_eq!(
+            sleep_for(Some(now + three_hours), now),
+            Some(Duration::from_mins(15))
+        );
+    }
+
+    #[test]
+    fn no_due_means_no_thread() {
+        assert_eq!(sleep_for(None, 5), None);
+    }
+
+    #[test]
+    fn overdue_sleeps_zero_and_near_due_sleeps_exactly() {
+        assert_eq!(sleep_for(Some(10), 20), Some(Duration::ZERO));
+        assert_eq!(
+            sleep_for(Some(1_500), 1_000),
+            Some(Duration::from_millis(500))
+        );
+    }
+}

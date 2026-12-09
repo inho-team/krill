@@ -1,10 +1,12 @@
 //! Conversions between core bot types and their wire forms.
 
+use krill_core::bots::agenda::{AgendaItem, AgendaKind};
+use krill_core::bots::inbox::{InboxItem, InboxKind};
 use krill_core::bots::registry::{Bot, BotAgent, BotRole};
 use krill_core::bots::tickets::{EventKind, Priority, Ticket, TicketEvent, TicketStatus};
 use krill_protocol::bots::{
-    WireBot, WireBotAgent, WireBotRole, WireEventKind, WirePriority, WireTicket, WireTicketEvent,
-    WireTicketStatus,
+    WireAgendaItem, WireAgendaKind, WireBot, WireBotAgent, WireBotRole, WireEventKind,
+    WireInboxItem, WireInboxKind, WirePriority, WireTicket, WireTicketEvent, WireTicketStatus,
 };
 
 pub(crate) const fn core_role(role: WireBotRole) -> BotRole {
@@ -126,5 +128,67 @@ pub(crate) fn wire_ticket_event(event: TicketEvent) -> WireTicketEvent {
         body: event.body,
         from: event.from,
         to: event.to,
+    }
+}
+
+pub(crate) const fn core_agenda_kind(kind: WireAgendaKind) -> AgendaKind {
+    match kind {
+        WireAgendaKind::Event => AgendaKind::Event,
+        WireAgendaKind::Deadline => AgendaKind::Deadline,
+        WireAgendaKind::Reminder => AgendaKind::Reminder,
+    }
+}
+
+const fn wire_agenda_kind(kind: AgendaKind) -> WireAgendaKind {
+    match kind {
+        AgendaKind::Event => WireAgendaKind::Event,
+        AgendaKind::Deadline => WireAgendaKind::Deadline,
+        AgendaKind::Reminder => WireAgendaKind::Reminder,
+    }
+}
+
+pub(crate) fn wire_agenda_item(item: AgendaItem) -> WireAgendaItem {
+    WireAgendaItem {
+        id: item.id,
+        title: item.title,
+        kind: wire_agenda_kind(item.kind),
+        starts_at: item.starts_at,
+        ends_at: item.ends_at,
+        all_day: item.all_day,
+        reminders: item.reminders,
+        ticket_id: item.ticket_id,
+        note: item.note,
+        created_by: item.created_by.to_string(),
+        source: item.source,
+    }
+}
+
+const fn wire_inbox_kind(kind: InboxKind) -> WireInboxKind {
+    match kind {
+        InboxKind::Notify => WireInboxKind::Notify,
+        InboxKind::TicketBlocked => WireInboxKind::TicketBlocked,
+        InboxKind::TicketToMe => WireInboxKind::TicketToMe,
+        InboxKind::Reminder => WireInboxKind::Reminder,
+        InboxKind::JobFailed => WireInboxKind::JobFailed,
+        InboxKind::JobDisabled => WireInboxKind::JobDisabled,
+        InboxKind::JobBlocked => WireInboxKind::JobBlocked,
+        InboxKind::HopRefused => WireInboxKind::HopRefused,
+        InboxKind::EnvMissing => WireInboxKind::EnvMissing,
+    }
+}
+
+pub(crate) fn wire_inbox_item(item: InboxItem) -> WireInboxItem {
+    WireInboxItem {
+        id: item.id,
+        kind: wire_inbox_kind(item.kind),
+        title: item.title,
+        body: item.body,
+        ticket_id: item.ticket_id,
+        job_id: item.job_id,
+        agenda_id: item.agenda_id,
+        message_id: item.message_id,
+        bot: item.bot,
+        created_at: item.created_at,
+        done_at: item.done_at,
     }
 }

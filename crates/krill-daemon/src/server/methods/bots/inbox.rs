@@ -1,0 +1,189 @@
+//! User Inbox and notify RPC handlers.
+
+use krill_core::bots::inbox::{self, InboxItem, InboxKind, NewInbox};
+use krill_core::bots::jobs;
+use krill_core::bots::registry::{self, BotRole};
+use krill_core::orch::messages::{self, Address, NewMessage};
+use krill_core::store::{StoreError, Transaction};
+use krill_protocol::bots::{self as wire, InboxListResult, InboxResult};
+use krill_protocol::errors;
+use krill_protocol::rpc::RpcError;
+use serde_json::Value;
+
+use super::{deliver, live};
+use crate::bots::convert::wire_inbox_item;
+use crate::runtime::{DomainEvent, diagnostic};
+use crate::server::Server;
+use crate::server::methods::orch::{Receipt, now, read, reject};
+use crate::server::methods::{params, rpc_error};
+
+pub(super) fn call(server: &Server, method: &str, args: Value) -> Result<Value, RpcError> {
+    match method {
+        wire::INBOX_LIST => list(server, &params(args)?),
+        wire::INBOX_SHOW => show(server, &params(args)?),
+        wire::INBOX_DONE => done(server, &params(args)?),
+        wire::INBOX_RESEND => resend(server, &params(args)?),
+        wire::NOTIFY => notify(server, &params(args)?),
+        _ => Err(rpc_error(-32601, "method_not_found")),
+    }
+}
+
+fn result(item: InboxItem, next: &str) -> Result<Value, StoreError> {
+    serde_json::to_value(InboxResult {
+        item: wire_inbox_item(item),
+        next: Some(next.into()),
+    })
+    .map_err(StoreError::from)
+}
+
+fn missing(id: i64) -> StoreError {
+    reject(
+        errors::INBOX_NOT_FOUND,
+        format!("inbox item {id} was not found"),
+    )
+}
+
+fn published(
+    server: &Server,
+    id: i64,
+    outcome: Result<Value, RpcError>,
+) -> Result<Value, RpcError> {
+    if outcome.is_ok() {
+        server.runtime.publish_domain(DomainEvent::Inbox { id });
+    }
+    outcome
+}
+
+fn list(server: &Server, request: &wire::InboxList) -> Result<Value, RpcError> {
+    read(server, |tx| {
+        let items = inbox::list(tx, request.include_done)?;
+        serde_json::to_value(InboxListResult {
+            items: items.into_iter().map(wire_inbox_item).collect(),
+            next: Some("Show one with krill inbox show ID.".into()),
+        })
+        .map_err(StoreError::from)
+    })
+}
+
+fn show(server: &Server, request: &wire::InboxId) -> Result<Value, RpcError> {
+    read(server, |tx| {
+        let item = inbox::get(tx, request.id)?.ok_or_else(|| missing(request.id))?;
+        result(item, "Dismiss it with krill inbox done ID.")
+    })
+}
+
+fn done(server: &Server, request: &wire::InboxId) -> Result<Value, RpcError> {
+    let outcome =
+        Receipt::for_user(wire::INBOX_DONE, &request.key, request)?.mutate(server, |tx| {
+            result(
+                inbox::done(tx, request.id, now())?,
+                "List the rest with krill inbox list.",
+            )
+        });
+    published(server, request.id, outcome)
+}
+
+/// Re-sends the message a hop-limit refusal stopped, as a fresh chain from the user.
+fn resend(server: &Server, request: &wire::InboxId) -> Result<Value, RpcError> {
+    let mut target = None;
+    let outcome =
+        Receipt::for_user(wire::INBOX_RESEND, &request.key, request)?.mutate(server, |tx| {
+            let item = inbox::get(tx, request.id)?.ok_or_else(|| missing(request.id))?;
+            let bot = resendable(&item)?;
+            let _live = live(tx, &bot)?;
+            let message = NewMessage {
+                sender: Address::User,
+                recipient: Address::Bot(bot.clone()),
+                run_id: None,
+                kind: "note",
+                subject: "",
+                body: &item.body,
+                thread: None,
+                payload: None,
+                hop: 0,
+                wake: true,
+            };
+            let _sequence = messages::insert_pending(tx, &message, now())?;
+            target = Some(bot);
+            result(
+                inbox::done(tx, request.id, now())?,
+                "The bot reads it in its Home Chat.",
+            )
+        });
+    if let (Ok(_), Some(bot)) = (&outcome, &target)
+        && let Err(error) = deliver(server, bot)
+    {
+        // The message is stored either way; it reaches the Home Chat once it starts.
+        diagnostic(format_args!(
+            "cannot start Home Chat of {bot}: {}",
+            error.message
+        ));
+    }
+    published(server, request.id, outcome)
+}
+
+/// Returns the recipient of a refused message, or rejects items that cannot be re-sent.
+fn resendable(item: &InboxItem) -> Result<String, StoreError> {
+    match (&item.kind, &item.bot) {
+        (InboxKind::HopRefused, Some(bot)) => Ok(bot.clone()),
+        _ => Err(reject(
+            errors::INVALID_PARAMS,
+            format!("inbox item {} is not a refused message", item.id),
+        )),
+    }
+}
+
+/// Names the bot and job behind a terminal allowed to notify the user.
+///
+/// Only the secretary's Home Chat and a terminal running a scheduled job qualify.
+fn notifier(
+    tx: &Transaction<'_>,
+    terminal: u32,
+) -> Result<Option<(String, Option<i64>)>, StoreError> {
+    let terminal = i64::from(terminal);
+    if let Some(bot) = registry::by_home_terminal(tx, terminal)? {
+        return Ok((bot.role == BotRole::Secretary).then_some((bot.name, None)));
+    }
+    for (_run, job, run_terminal) in jobs::running(tx)? {
+        if run_terminal == Some(terminal)
+            && let Some(job) = jobs::get(tx, job)?
+        {
+            return Ok(Some((job.bot, Some(job.id))));
+        }
+    }
+    Ok(None)
+}
+
+fn notify(server: &Server, request: &wire::Notify) -> Result<Value, RpcError> {
+    let caller = request.key.caller.terminal;
+    let mut pushed = 0;
+    let outcome = Receipt::for_user(wire::NOTIFY, &request.key, request)?.mutate(server, |tx| {
+        let Some((bot, job)) = notifier(tx, caller)? else {
+            return Err(reject(
+                errors::NOTIFY_FORBIDDEN,
+                "only the secretary or a scheduled job may notify the user",
+            ));
+        };
+        let item = inbox::push(
+            tx,
+            &NewInbox {
+                kind: InboxKind::Notify,
+                title: &request.title,
+                body: request.body.as_deref().unwrap_or_default(),
+                ticket_id: request.ticket_id,
+                job_id: job,
+                agenda_id: None,
+                message_id: None,
+                bot: Some(&bot),
+            },
+            now(),
+        )?;
+        pushed = item.id;
+        result(item, "The user sees it in their Inbox.")
+    });
+    // A replayed request pushed nothing, so there is nothing to announce.
+    if pushed == 0 {
+        return outcome;
+    }
+    published(server, pushed, outcome)
+}
