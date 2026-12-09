@@ -10,6 +10,7 @@ use std::time::Duration;
 use krill_protocol::errors::{GIT_FAILED, NOT_A_REPOSITORY, OPERATION_IN_PROGRESS};
 
 mod capture;
+mod forge;
 mod history;
 mod pick;
 mod porcelain;
@@ -17,6 +18,7 @@ mod push;
 mod status;
 mod write;
 
+pub use forge::{NewPr, find_gh, github_repo, pr_create, pr_view};
 pub use history::{branches, log, show};
 pub use pick::{PickKind, pick, sequence};
 pub use porcelain::GitWorktree;

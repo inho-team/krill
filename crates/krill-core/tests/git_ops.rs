@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+#[path = "git_ops/forge.rs"]
+mod forge;
 #[path = "git_ops/history.rs"]
 mod history;
 #[path = "git_ops/pick.rs"]
