@@ -15,7 +15,7 @@ fi
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features --locked
-cargo test --workspace --all-features --locked
+cargo test --workspace --all-features --locked --no-fail-fast
 
 # CI runs cargo-deny in its own Linux job (the action is Linux-only), so it may be absent here.
 if [[ "${SKIP_CARGO_DENY:-}" == "1" ]]; then

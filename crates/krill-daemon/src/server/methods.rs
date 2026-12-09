@@ -15,6 +15,11 @@ use krill_protocol::agent::{
 use krill_protocol::api::{self, Empty};
 use krill_protocol::git::{GIT_DIFF, GIT_STATUS};
 use krill_protocol::hello::PROTOCOL;
+#[cfg(unix)]
+use krill_protocol::push::{
+    PUSH_GATEWAY_SET, PUSH_INFO, PUSH_REGISTER, PUSH_TEST, PUSH_UNREGISTER, PushGatewaySetParams,
+    PushRegisterParams,
+};
 use krill_protocol::rpc::{Request, RpcError};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -26,9 +31,10 @@ use crate::platform::{TERMINATE_SIGNAL, Wake};
 use crate::runtime::{HolderInfo, Runtime, RuntimeError, TermId, TermInfo, TermState};
 use crate::viewers::Viewer;
 
-use super::Server;
 use super::streams::Channel;
+use super::{ConnectionOrigin, Server};
 
+mod agent_update;
 mod bots;
 mod git;
 mod layout;
@@ -45,12 +51,17 @@ pub(super) struct Reply<'a> {
     pub(super) stop: bool,
 }
 
-pub(super) fn dispatch(
-    server: &Server,
+pub(super) fn dispatch<'a>(
+    server: &'a Server,
+    #[cfg_attr(
+        not(unix),
+        expect(unused_variables, reason = "Push RPCs use the remote device on Unix")
+    )]
+    origin: &ConnectionOrigin,
     request: Request,
     next_channel: Option<u32>,
     wake: Weak<Wake>,
-) -> Reply<'_> {
+) -> Reply<'a> {
     let mut reply = Reply {
         result: Ok(Value::Null),
         channel: None,
@@ -86,9 +97,55 @@ pub(super) fn dispatch(
         | api::REMOTE_PAIR_OFFER
         | api::REMOTE_DEVICES
         | api::REMOTE_REVOKE => remote_call(server, &request.method, request.params),
+        #[cfg(unix)]
+        PUSH_INFO | PUSH_REGISTER | PUSH_UNREGISTER | PUSH_TEST | PUSH_GATEWAY_SET => {
+            push_call(server, origin, &request.method, request.params)
+        }
         _ => call(server, &request.method, request.params),
     };
     reply
+}
+
+#[cfg(unix)]
+fn push_call(
+    server: &Server,
+    origin: &ConnectionOrigin,
+    method: &str,
+    args: Value,
+) -> Result<Value, RpcError> {
+    match method {
+        PUSH_INFO => {
+            let _: Empty = params(args)?;
+            value(server.push.info()?)
+        }
+        PUSH_GATEWAY_SET => {
+            let PushGatewaySetParams { url } = params(args)?;
+            server.remote.set_push_gateway(url)?;
+            value(Empty {})
+        }
+        _ => {
+            let device = origin
+                .remote_device()
+                .ok_or_else(|| rpc_error(-32000, "remote_only"))?;
+            match method {
+                PUSH_REGISTER => {
+                    let PushRegisterParams { handle } = params(args)?;
+                    server.push.set_handle(device, Some(&handle))?;
+                    value(Empty {})
+                }
+                PUSH_UNREGISTER => {
+                    let _: Empty = params(args)?;
+                    server.push.set_handle(device, None)?;
+                    value(Empty {})
+                }
+                PUSH_TEST => {
+                    let _: Empty = params(args)?;
+                    value(server.push.test(device)?)
+                }
+                _ => Err(rpc_error(-32601, "method_not_found")),
+            }
+        }
+    }
 }
 
 fn open_channel<'a>(
@@ -285,6 +342,26 @@ fn call_more(server: &Server, method: &str, args: Value) -> Result<Value, RpcErr
         | krill_protocol::bots::INBOX_DONE
         | krill_protocol::bots::INBOX_RESEND
         | krill_protocol::bots::NOTIFY => bots::call(server, method, args),
+        krill_protocol::agent_update::CHECK | krill_protocol::agent_update::RUN => {
+            agent_update::call(&server.agent_updates, method, args)
+        }
+        krill_protocol::usage::LIMITS => {
+            params::<Empty>(args).and_then(|_| value(server.usage.limits()))
+        }
+        krill_protocol::usage::STATS => params(args).and_then(|query| {
+            server
+                .usage
+                .stats(&query)
+                .map_err(|message| rpc_error(-32602, message))
+                .and_then(value)
+        }),
+        krill_protocol::usage::REPORT => params(args).and_then(|report| {
+            if server.usage.report(report) {
+                value(Empty {})
+            } else {
+                Err(rpc_error(-32602, "only Claude limits are reported"))
+            }
+        }),
         _ => orch::call(server, method, args),
     }
 }

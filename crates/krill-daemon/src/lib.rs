@@ -1,5 +1,6 @@
 //! Daemon runtime and local session management.
 
+mod agent_update;
 mod bots;
 mod browser;
 mod chat;
@@ -16,5 +17,8 @@ mod computer;
 mod events;
 mod platform;
 #[cfg(unix)]
+mod push;
+#[cfg(unix)]
 mod remote;
+mod usage;
 mod viewers;

@@ -59,8 +59,8 @@ pub(super) fn handle(
     socket.get_mut().make_nonblocking()?;
     let (unix, rpc) = UnixStream::pair()?;
     unix.set_nonblocking(true)?;
-    reservation.authenticate(&key, &server.store, &rpc)?;
-    let connection = start_connection(rpc, server, ConnectionOrigin::Remote)?;
+    let device = reservation.authenticate(&key, &server.store, &rpc)?;
+    let connection = start_connection(rpc, server, ConnectionOrigin::Remote(device))?;
     let result = bridge::run(socket, channel, unix, first);
     reservation.finish_rpc(connection.stop());
     result

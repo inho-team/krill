@@ -1,6 +1,6 @@
 [package]
 name = "krill-core"
-version = "0.2.0"
+version = "0.3.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -12,6 +12,9 @@ vte = "=0.15.0"
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"
 base64 = "=0.22.1"
+ed25519-dalek = "=3.0.0"
+getrandom = "=0.4.4"
+zeroize = "=1.9.2"
 krill-protocol = { path = "../krill-protocol" }
 sha2 = { version = "=0.11.3", default-features = false }
 rusqlite = { version = "=0.43.0", features = ["bundled"] }

@@ -1,0 +1,195 @@
+//! Runs bridge calls against a daemon in a private session.
+#![cfg(unix)]
+#![expect(
+    clippy::unwrap_used,
+    reason = "Test failures identify the failed operation"
+)]
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use krill_bridge::api::machines::{add_machine, machines, remove_machine};
+use krill_bridge::api::session::{Session, connect};
+use serde_json::{Value, json};
+
+const TIMEOUT: Duration = Duration::from_secs(10);
+static NEXT: AtomicUsize = AtomicUsize::new(0);
+
+#[test]
+fn local_connect_call_ls() {
+    isolated("local_connect_call_ls", |home| {
+        assert_eq!(machines(home.into()).unwrap().first().unwrap().id, "local");
+        assert_eq!(rpc(&local(home), "ls", &json!({})), json!({"terms": []}));
+    });
+}
+
+#[test]
+fn attach_reports_replay_and_streams_output() {
+    isolated("attach_reports_replay_and_streams_output", |home| {
+        let session = local(home);
+        let id = rpc(
+            &session,
+            "run",
+            &json!({"argv": ["/bin/sh", "-c", "stty -echo; echo ready; read -r line; sh -c \"$line\"; read -r line"],
+                "cwd": home, "cols": 80, "rows": 24, "env": []}),
+        )["id"].as_u64().unwrap();
+        let id = u32::try_from(id).unwrap();
+        let initial = wait_for(|| {
+            let screen = rpc(&session, "term.read", &json!({"id": id}));
+            (screen["lines"] == json!(["ready"])).then_some(screen)
+        });
+        let terminal = session.attach(id, 80, 24, None).unwrap();
+        assert_eq!(
+            terminal.info().replay_bytes,
+            initial["next_cursor"].as_u64().unwrap()
+        );
+        terminal.write(b"echo hi\r".to_vec()).unwrap();
+        drop(wait_for(|| {
+            let screen = rpc(&session, "term.read", &json!({"id": id}));
+            (screen["lines"] == json!(["ready", "hi"])).then_some(screen)
+        }));
+        terminal.detach();
+        drop(rpc(&session, "kill", &json!({"id": id})));
+    });
+}
+
+#[test]
+fn pair_and_connect_remote() {
+    isolated("pair_and_connect_remote", |home| {
+        let machine =
+            add_machine(home.into(), offer(home), "server".into(), "desktop".into()).unwrap();
+        let remote = connect(home.into(), machine.id.clone(), None).unwrap();
+        assert_eq!(rpc(&remote, "ls", &json!({})), json!({"terms": []}));
+        let key = Path::new(home).join("keys").join(machine.id);
+        assert_eq!(
+            fs::metadata(key).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+    });
+}
+
+#[test]
+fn remove_machine_deletes_key() {
+    isolated("remove_machine_deletes_key", |home| {
+        let machine =
+            add_machine(home.into(), offer(home), "server".into(), "desktop".into()).unwrap();
+        let key = Path::new(home).join("keys").join(&machine.id);
+        assert!(key.is_file());
+        remove_machine(home.into(), machine.id).unwrap();
+        assert!(!key.exists());
+        assert_eq!(machines(home.into()).unwrap().len(), 1);
+    });
+}
+
+#[test]
+fn rpc_error_string_format() {
+    isolated("rpc_error_string_format", |home| {
+        let error = local(home).call("made.up".into(), "{}".into()).unwrap_err();
+        assert!(error.to_string().starts_with("rpc:-32601:"));
+    });
+}
+
+fn offer(home: &str) -> String {
+    let session = local(home);
+    drop(rpc(
+        &session,
+        "remote.enable",
+        &json!({"listen": "127.0.0.1:0"}),
+    ));
+    rpc(&session, "remote.pairOffer", &json!({}))
+        .get("uri")
+        .unwrap()
+        .as_str()
+        .unwrap()
+        .into()
+}
+
+fn rpc(session: &Session, method: &str, params: &Value) -> Value {
+    let response = session.call(method.into(), params.to_string()).unwrap();
+    serde_json::from_str(&response).unwrap()
+}
+
+fn local(home: &str) -> Session {
+    connect(
+        home.into(),
+        "local".into(),
+        Some(daemon_exe().to_string_lossy().into_owned()),
+    )
+    .unwrap()
+}
+
+fn daemon_exe() -> PathBuf {
+    std::env::current_exe()
+        .unwrap()
+        .ancestors()
+        .nth(2)
+        .unwrap()
+        .join("krill-daemon")
+}
+
+fn isolated(name: &str, test: impl FnOnce(&str)) {
+    if let Ok(home) = std::env::var("KRILL_BRIDGE_TEST_HOME") {
+        test(&home);
+        return;
+    }
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let home = PathBuf::from(format!("/tmp/kbr-{}-{n}", std::process::id()));
+    fs::create_dir(&home).unwrap();
+    let mut daemon = Daemon { home, child: None };
+    daemon.child = Some(
+        Command::new(daemon_exe())
+            .arg("serve")
+            .env("KRILL_HOME", &daemon.home)
+            .env("KRILL_SESSION", "default")
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let socket = daemon.home.join("sessions/default/core.sock");
+    wait_for(|| socket.exists().then_some(()));
+    let status = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", name, "--nocapture"])
+        .env("KRILL_BRIDGE_TEST_HOME", &daemon.home)
+        .env("KRILL_HOME", &daemon.home)
+        .env("KRILL_SESSION", "default")
+        .status()
+        .unwrap();
+    assert!(status.success());
+}
+
+fn wait_for<T>(mut check: impl FnMut() -> Option<T>) -> T {
+    let deadline = Instant::now() + TIMEOUT;
+    loop {
+        if let Some(value) = check() {
+            return value;
+        }
+        assert!(Instant::now() < deadline, "fixture timed out");
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+struct Daemon {
+    home: PathBuf,
+    child: Option<Child>,
+}
+
+impl Drop for Daemon {
+    fn drop(&mut self) {
+        if let Some(child) = &mut self.child
+            && matches!(child.try_wait(), Ok(None))
+        {
+            drop(
+                Command::new("/bin/kill")
+                    .args(["-TERM", &child.id().to_string()])
+                    .status(),
+            );
+            let _exit = wait_for(|| child.try_wait().unwrap());
+        }
+        drop(fs::remove_dir_all(&self.home));
+    }
+}

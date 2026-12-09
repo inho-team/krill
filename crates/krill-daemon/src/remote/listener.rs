@@ -437,7 +437,7 @@ impl Reservation {
         key: &[u8; 32],
         store: &StoreHandle,
         rpc: &UnixStream,
-    ) -> io::Result<()> {
+    ) -> io::Result<String> {
         let rpc = rpc.try_clone()?;
         let mut registry = self.peers.registry();
         if registry.closed {
@@ -457,9 +457,9 @@ impl Reservation {
             })
             .map_err(io::Error::other)?
             .ok_or(io::ErrorKind::PermissionDenied)?;
-        entry.device = Some(device.id);
+        entry.device = Some(device.id.clone());
         entry.rpc = Some(rpc);
-        Ok(())
+        Ok(device.id)
     }
 
     pub(super) fn finish_rpc(&self, worker: JoinHandle<()>) {

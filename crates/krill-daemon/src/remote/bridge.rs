@@ -1,15 +1,18 @@
 use std::collections::VecDeque;
 use std::io::{self, Read, Write};
 use std::os::unix::net::UnixStream;
+use std::time::{Duration, Instant};
 
 use krill_protocol::remote::SecureChannel;
-use rustix::event::{PollFd, PollFlags, poll};
+use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::io::Errno;
 use tungstenite::{Error, Message, WebSocket};
 
 use super::session::Transport;
 
 pub(super) const PENDING_HIGH_WATER: usize = 1 << 20;
+const PING_INTERVAL: Duration = Duration::from_secs(30);
+const IDLE_TIMEOUT: Duration = Duration::from_secs(75);
 
 pub(super) fn run(
     socket: WebSocket<Transport>,
@@ -17,6 +20,8 @@ pub(super) fn run(
     unix: UnixStream,
     first: Vec<u8>,
 ) -> io::Result<()> {
+    let now = Instant::now();
+    let (ping_interval, idle_timeout) = heartbeat_periods();
     let mut pump = Pump {
         socket,
         channel,
@@ -24,6 +29,10 @@ pub(super) fn run(
         to_local: first.into(),
         web_pending: false,
         local_eof: false,
+        ping_interval,
+        idle_timeout,
+        next_ping: now + ping_interval,
+        last_received: now,
     };
     let mut bytes = [0; 16 * 1024];
     loop {
@@ -40,6 +49,10 @@ struct Pump {
     to_local: VecDeque<u8>,
     web_pending: bool,
     local_eof: bool,
+    ping_interval: Duration,
+    idle_timeout: Duration,
+    next_ping: Instant,
+    last_received: Instant,
 }
 
 #[derive(PartialEq, Eq)]
@@ -61,10 +74,31 @@ impl Pump {
         if from_web == Transfer::Closed {
             return Ok(false);
         }
-        if !wrote_web && !wrote_local && from_local == Transfer::Idle && from_web == Transfer::Idle
+        let now = Instant::now();
+        if from_web == Transfer::Moved {
+            self.last_received = now;
+        }
+        if now.duration_since(self.last_received) >= self.idle_timeout {
+            return Ok(false);
+        }
+        let pinged = self.ping(now)?;
+        if !wrote_web
+            && !wrote_local
+            && !pinged
+            && from_local == Transfer::Idle
+            && from_web == Transfer::Idle
         {
             self.wait()?;
         }
+        Ok(true)
+    }
+
+    fn ping(&mut self, now: Instant) -> io::Result<bool> {
+        if self.web_pending || now < self.next_ping {
+            return Ok(false);
+        }
+        self.next_ping = now + self.ping_interval;
+        self.web_pending = !web_write(self.socket.send(Message::Ping(Vec::new().into())))?;
         Ok(true)
     }
 
@@ -77,10 +111,18 @@ impl Pump {
         local_flags.set(PollFlags::OUT, !self.to_local.is_empty());
         let web = PollFd::new(&self.socket.get_ref().tcp, web_flags);
         let local = PollFd::new(&self.unix, local_flags);
+        let idle = self.last_received + self.idle_timeout;
+        let deadline = if self.web_pending {
+            idle
+        } else {
+            idle.min(self.next_ping)
+        };
+        let timeout = Timespec::try_from(deadline.saturating_duration_since(Instant::now()))
+            .map_err(io::Error::other)?;
         let result = match (web_flags.is_empty(), local_flags.is_empty()) {
-            (false, false) => poll(&mut [web, local], None),
-            (false, true) => poll(&mut [web], None),
-            (true, false) => poll(&mut [local], None),
+            (false, false) => poll(&mut [web, local], Some(&timeout)),
+            (false, true) => poll(&mut [web], Some(&timeout)),
+            (true, false) => poll(&mut [local], Some(&timeout)),
             (true, true) => return Err(io::Error::other("remote bridge has no I/O to wait for")),
         };
         match result {
@@ -164,6 +206,19 @@ impl Pump {
             Ok(_) => Err(io::ErrorKind::InvalidData.into()),
         }
     }
+}
+
+fn heartbeat_periods() -> (Duration, Duration) {
+    #[cfg(debug_assertions)]
+    if let Some(ms) = std::env::var("KRILL_REMOTE_PING_MS")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .filter(|ms| (1..=30_000).contains(ms))
+    {
+        let interval = Duration::from_millis(ms);
+        return (interval, interval * 5 / 2);
+    }
+    (PING_INTERVAL, IDLE_TIMEOUT)
 }
 
 fn web_write(result: tungstenite::Result<()>) -> io::Result<bool> {

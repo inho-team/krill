@@ -1,6 +1,6 @@
 [package]
 name = "krill-daemon"
-version = "0.2.0"
+version = "0.3.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -16,11 +16,13 @@ serde_json = "=1.0.157"
 sha2 = { version = "=0.11.3", default-features = false }
 
 [target.'cfg(unix)'.dependencies]
+getrandom = "=0.4.4"
 if-addrs = "=0.16.0"
 rustix = { version = "=1.1.6", features = ["event", "fs"] }
 signal-hook = { version = "=0.4.6", default-features = false }
 toml = { version = "=1.1.8", default-features = false, features = ["std", "parse", "serde", "display"] }
 tungstenite = "=0.30.0"
+ureq = { version = "=3.6.0", default-features = false, features = ["native-tls-no-default"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "=0.2.191"
@@ -29,7 +31,9 @@ libc = "=0.2.191"
 windows-sys = { version = "=0.61.2", features = ["Win32_System_Power"] }
 
 [target.'cfg(unix)'.dev-dependencies]
+ed25519-dalek = "=3.0.0"
 krill-client = { path = "../krill-client" }
+sha2 = { version = "=0.11.3", default-features = false }
 
 [lints]
 workspace = true

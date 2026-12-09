@@ -1,0 +1,12 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  exclude:
+    - lib/l10n/app_localizations*.dart
+    - lib/src/rust/**
+    - build/**
+    - macos/**
+
+linter:
+  rules:
+    prefer_const_constructors: true

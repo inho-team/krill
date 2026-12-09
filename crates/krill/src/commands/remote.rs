@@ -6,7 +6,9 @@ use krill_protocol::api::{
     self, Empty, RemoteDevicesResult, RemoteEnableParams, RemotePairOfferResult,
     RemoteRevokeParams, RemoteStatusResult,
 };
+use krill_protocol::push::{PUSH_GATEWAY_SET, PUSH_INFO, PushGatewaySetParams, PushInfoResult};
 use qrcode::{QrCode, render::unicode::Dense1x2};
+use serde::Serialize;
 
 use super::{Error, call, options};
 use crate::output;
@@ -31,6 +33,13 @@ pub(super) enum Action {
     Devices,
     #[command(about = "기기의 페어링을 해제하고 연결을 끊습니다.")]
     Revoke { id: String },
+    #[command(about = "Android 푸시 게이트웨이 주소를 설정하거나 지웁니다.")]
+    PushGateway {
+        #[arg(value_name = "URL", required_unless_present = "clear")]
+        url: Option<String>,
+        #[arg(long, conflicts_with = "url")]
+        clear: bool,
+    },
 }
 
 pub(super) fn execute(action: Action, json: bool) -> Result<(), Error> {
@@ -47,7 +56,7 @@ pub(super) fn execute(action: Action, json: bool) -> Result<(), Error> {
             }
             output::line(format_args!("원격 연결을 껐습니다."))
         }
-        Action::Status => show_status(&call(&client, api::REMOTE_STATUS, &Empty {})?, json),
+        Action::Status => status(&client, json),
         Action::Pair => show_offer(&call(&client, api::REMOTE_PAIR_OFFER, &Empty {})?, json),
         Action::Devices => show_devices(&call(&client, api::REMOTE_DEVICES, &Empty {})?, json),
         Action::Revoke { id } => {
@@ -58,6 +67,50 @@ pub(super) fn execute(action: Action, json: bool) -> Result<(), Error> {
             }
             output::line(format_args!("{} 기기의 페어링을 해제했습니다.", params.id))
         }
+        Action::PushGateway { url, .. } => set_push_gateway(&client, url, json),
+    }
+}
+
+fn status(client: &Client, json: bool) -> Result<(), Error> {
+    #[derive(Serialize)]
+    struct Status<'a> {
+        #[serde(flatten)]
+        remote: &'a RemoteStatusResult,
+        push_gateway: Option<&'a str>,
+    }
+
+    let remote = call(client, api::REMOTE_STATUS, &Empty {})?;
+    let push: PushInfoResult = call(client, PUSH_INFO, &Empty {})?;
+    let gateway = push.gateway.as_deref();
+    if json {
+        return output::ok(
+            &Status {
+                remote: &remote,
+                push_gateway: gateway,
+            },
+            true,
+        );
+    }
+    show_status(&remote, false)?;
+    output::line(format_args!("푸시 게이트웨이 {}", gateway.unwrap_or("-")))
+}
+
+fn set_push_gateway(client: &Client, url: Option<String>, json: bool) -> Result<(), Error> {
+    if url
+        .as_deref()
+        .is_some_and(|url| !url.starts_with("https://"))
+    {
+        return Err(Error::usage("푸시 게이트웨이 주소는 HTTPS여야 합니다."));
+    }
+    let params = PushGatewaySetParams { url };
+    let result: Empty = call(client, PUSH_GATEWAY_SET, &params)?;
+    if json {
+        return output::ok(&result, true);
+    }
+    if let Some(url) = params.url {
+        output::line(format_args!("푸시 게이트웨이를 {url}(으)로 설정했습니다."))
+    } else {
+        output::line(format_args!("푸시 게이트웨이 주소를 지웠습니다."))
     }
 }
 
@@ -96,7 +149,7 @@ fn show_devices(result: &RemoteDevicesResult, json: bool) -> Result<(), Error> {
     if json {
         return output::ok(result, true);
     }
-    output::line(format_args!("ID\t이름\t마지막 접속(Unix 초)\t연결"))?;
+    output::line(format_args!("ID\t이름\t마지막 접속(Unix 초)\t연결\t푸시"))?;
     for device in &result.devices {
         let name = terminal_name(&device.name);
         let last_seen = device
@@ -107,8 +160,13 @@ fn show_devices(result: &RemoteDevicesResult, json: bool) -> Result<(), Error> {
         } else {
             "연결 안 됨"
         };
+        let push = if device.push {
+            "등록됨"
+        } else {
+            "미등록"
+        };
         output::line(format_args!(
-            "{}\t{name}\t{last_seen}\t{connected}",
+            "{}\t{name}\t{last_seen}\t{connected}\t{push}",
             device.id
         ))?;
     }

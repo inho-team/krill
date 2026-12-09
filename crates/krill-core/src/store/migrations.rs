@@ -8,7 +8,8 @@ const MIGRATIONS: &[(i64, &str)] = &[
     (3, REMOTE_SCHEMA),
     (4, PAIR_OFFER_OWNER),
     (5, SHARED_LAYOUT),
-    (6, BOTS_SCHEMA),
+    (6, PUSH_HANDLE),
+    (7, BOTS_SCHEMA),
 ];
 
 pub(super) fn apply(connection: &mut Connection) -> Result<(), StoreError> {
@@ -185,6 +186,8 @@ CREATE TABLE layout (
     doc TEXT NOT NULL
 ) STRICT;
 ";
+
+const PUSH_HANDLE: &str = "ALTER TABLE devices ADD COLUMN push_handle TEXT;";
 
 const BOTS_SCHEMA: &str = "
 -- Registered bots; the home chat terminal and session are NULL while none exists.
@@ -392,7 +395,7 @@ mod tests {
     }
 
     #[test]
-    fn migration_six_defaults_message_hop_and_wake() -> Result<(), super::StoreError> {
+    fn migration_seven_defaults_message_hop_and_wake() -> Result<(), super::StoreError> {
         let mut connection = Connection::open_in_memory()?;
         connection.execute_batch(INITIAL_SCHEMA)?;
         connection.execute_batch(ORCHESTRATION_SCHEMA)?;
@@ -408,7 +411,7 @@ mod tests {
             })?;
         assert_eq!(row, (0, 1));
         let version: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        assert_eq!(version, 6);
+        assert_eq!(version, 7);
         Ok(())
     }
 }

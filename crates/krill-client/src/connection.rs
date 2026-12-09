@@ -111,15 +111,26 @@ impl Connection {
         timeout: Option<Duration>,
         opens_channel: bool,
     ) -> Result<Reply, ClientError> {
+        self.call_json(
+            method.into(),
+            serde_json::to_value(params)?,
+            timeout,
+            opens_channel,
+        )
+    }
+
+    pub(crate) fn call_json(
+        self: &Arc<Self>,
+        method: String,
+        params: Value,
+        timeout: Option<Duration>,
+        opens_channel: bool,
+    ) -> Result<Reply, ClientError> {
         let id = self
             .next_id
             .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
             .map_err(|_| ClientError::Protocol("request identifiers exhausted".into()))?;
-        let request = Request {
-            id,
-            method: method.into(),
-            params: serde_json::to_value(params)?,
-        };
+        let request = Request { id, method, params };
         let (reply, response) = mpsc::channel();
         let payload = serde_json::to_vec(&request)?;
         {
@@ -177,6 +188,11 @@ impl Connection {
             .failure
             .as_ref()
             .map_or(ClientError::DaemonExited, Failure::error)
+    }
+
+    pub(crate) fn close(&self) {
+        lock(&self.routes).finish(Failure::Exited);
+        drop(lock(&self.writer).shutdown(Shutdown::Both));
     }
 }
 

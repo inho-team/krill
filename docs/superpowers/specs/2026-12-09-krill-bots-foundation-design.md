@@ -45,7 +45,8 @@
 - **에이전트(내 판단):** 이 단계는 Claude·Codex만 받는다. krill에 Antigravity 통합(상태 감지, trust, transcript)이 아직 없어서다. Antigravity는 에이전트 통합이 생기면 더한다.
 - **홈 폴더:** `~/krill/bots/<name>/`. worktree 경로(`~/krill/worktrees/…`)와 같은 뿌리를 쓴다.
   - `SOUL.md`: 역할과 성격. 사용자가 쓰고 고친다.
-  - `MEMORY.md`, `USER.md`: 빈 파일로 만든다. 채우는 규칙은 2번 문서에서 정한다.
+  - `MEMORY.md`: 빈 파일로 만든다. 채우는 규칙은 나중에 정한다.
+  - `USER.md`는 만들지 않는다. 사용자 정보는 [위키 설계](2026-12-09-krill-wiki-design.md)의 `pages/profile.md`를 모든 봇이 함께 본다(2026-12-09 사용자 결정).
   - `skills/`: 빈 폴더로 만든다. 3번 문서에서 정한다.
   - `CLAUDE.md`, `AGENTS.md`: 데몬이 만드는 파일이다. 맨 위에 "krill이 만든 파일, 고치지 말 것" 주석을 둔다. 내용은 orca preamble 순서(신원 → 규칙 → 쓸 수 있는 명령 → 작업 방식)를 따른다([O/src/main/bots/bot-session-instructions.ts#L31-L63](https://github.com/stablyai/orca/blob/4eaacae04356849f4e104fa013bbd31551631ed6/src/main/bots/bot-session-instructions.ts#L31-L63)). SOUL.md 본문을 포함하고, 비서에게는 비서용 규칙 절을 더한다. 봇 설정이나 SOUL.md가 바뀌면 Home Chat이 다음에 시작될 때 다시 만든다.
 - **명령:** `krill bot create <name> [--agent claude] [--role member|secretary] [--soul-file <path>]`, `list`, `show`, `set`(display_name·agent·model), `archive`(홈 폴더는 지우지 않는다), `open`(Home Chat 터미널을 띄우거나 그 id를 돌려준다).

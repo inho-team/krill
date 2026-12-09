@@ -57,7 +57,7 @@ fn isolated(test: &str, body: impl FnOnce(&Path)) {
 )]
 fn command(repo: &Path, args: &[&str]) {
     let output = Command::new("git")
-        .current_dir(repo)
+        .current_dir(git::git_path(repo))
         .args(args)
         .output()
         .expect("system git");
@@ -160,7 +160,7 @@ fn git_prefers_origin_head_and_fetches_its_tracking_branch() {
                     "remote",
                     "add",
                     "origin",
-                    origin.to_str().expect("origin path"),
+                    git::git_path(&origin).to_str().expect("origin path"),
                 ],
             );
             assert!(git::fetch(&repo, "stable").is_none());

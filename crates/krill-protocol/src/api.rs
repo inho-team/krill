@@ -102,6 +102,11 @@ pub const METHODS: &[&str] = &[
     REMOTE_PAIR_OFFER,
     REMOTE_DEVICES,
     REMOTE_REVOKE,
+    crate::push::PUSH_INFO,
+    crate::push::PUSH_REGISTER,
+    crate::push::PUSH_UNREGISTER,
+    crate::push::PUSH_TEST,
+    crate::push::PUSH_GATEWAY_SET,
     COMPUTER_CALL,
     BROWSER_EXEC,
     BROWSER_CLOSE,
@@ -138,6 +143,11 @@ pub const METHODS: &[&str] = &[
     crate::size::SET_POLICY,
     crate::power::STATUS,
     crate::power::SET_MODE,
+    crate::agent_update::CHECK,
+    crate::agent_update::RUN,
+    crate::usage::LIMITS,
+    crate::usage::REPORT,
+    crate::usage::STATS,
 ];
 
 /// A terminal identifier scoped to one session and stable across daemon generations.
@@ -206,6 +216,9 @@ pub struct RemoteDevice {
     pub last_seen_at: Option<u64>,
     /// Whether any live connection belongs to this device.
     pub connected: bool,
+    /// Whether the device has registered a push handle.
+    #[serde(default)]
+    pub push: bool,
 }
 
 /// Authorized remote devices in registration order.
@@ -563,6 +576,22 @@ pub enum Event {
         cols: u16,
         /// Height in rows.
         rows: u16,
+    },
+    /// An index pass over session logs finished.
+    #[serde(rename = "usage_indexed")]
+    UsageIndexed,
+    /// A provider's known rate limits changed.
+    Usage {
+        /// Provider whose limits changed.
+        provider: crate::usage::UsageProvider,
+    },
+    /// An agent CLI update started or finished.
+    #[serde(rename = "agent_update")]
+    AgentUpdate {
+        /// Agent being updated.
+        agent: crate::agent_update::UpdateAgent,
+        /// Whether the update is still running.
+        running: bool,
     },
     /// Sleep prevention mode or state changed.
     Power {

@@ -40,10 +40,14 @@ pub(crate) struct Server {
     projects: Mutex<()>,
     receipted_runs: Mutex<()>,
     browser: crate::browser::Browser,
+    pub(crate) agent_updates: crate::agent_update::AgentUpdates,
+    usage: crate::usage::Usage,
     build_id: String,
     stopping: Arc<AtomicBool>,
     #[cfg(unix)]
-    remote: crate::remote::Remote,
+    remote: Arc<crate::remote::Remote>,
+    #[cfg(unix)]
+    push: Arc<crate::push::Push>,
 }
 
 /// Runs the session's core until an OS signal or RPC requests shutdown.
@@ -76,15 +80,7 @@ pub fn serve(build_id: Option<String>) -> Result<(), Box<dyn Error>> {
             }
         };
         let server = build(&paths, runtime, build_id, stopping);
-        if paths.db().is_file() {
-            methods::orch::restore(&server);
-            crate::bots::jobs::recover(&server);
-            server.clock.rearm();
-        }
-        #[cfg(unix)]
-        if let Err(error) = server.remote.restore() {
-            diagnostic(format_args!("cannot restore remote listener: {error}"));
-        }
+        restore_services(&server, &paths);
         let mut connections = Vec::new();
         let outcome = accept(&server, &listener, &mut connections);
         (server, connections, outcome)
@@ -122,8 +118,9 @@ fn build(
         Arc::new(methods::orch::DatabaseMailbox(Arc::clone(&runtime.store))),
     );
     Arc::new_cyclic(|server: &Weak<Server>| {
+        let store = Arc::clone(&runtime.store);
         let clock = crate::bots::clock::Clock::new(
-            Arc::clone(&runtime.store),
+            Arc::clone(&store),
             crate::bots::clock::on_due(server.clone()),
         );
         let jobs = crate::bots::jobs::Runner::new(
@@ -131,10 +128,20 @@ fn build(
             crate::bots::jobs::krill_home(&paths.root),
             crate::bots::jobs::JobTimings::from_env(),
         );
+        #[cfg(unix)]
+        let remote = Arc::new(crate::remote::Remote::new(paths.clone(), server.clone()));
+        #[cfg(unix)]
+        let push = Arc::new(crate::push::Push::new(
+            Arc::clone(&remote),
+            Arc::clone(&store),
+            paths.remote_push_key(),
+        ));
         Server {
             computer: crate::computer::Computer::new(&paths.root),
             browser: crate::browser::Browser::start(paths, &runtime),
-            store: Arc::clone(&runtime.store),
+            agent_updates: crate::agent_update::AgentUpdates::new(&runtime),
+            usage: crate::usage::Usage::new(&runtime, paths.root.join("usage.sqlite")),
+            store,
             runtime,
             projects: Mutex::new(()),
             wake,
@@ -145,9 +152,27 @@ fn build(
             build_id,
             stopping,
             #[cfg(unix)]
-            remote: crate::remote::Remote::new(paths.clone(), server.clone()),
+            remote,
+            #[cfg(unix)]
+            push,
         }
     })
+}
+
+/// Restores persisted orchestration, bot jobs and remote services after [`build`].
+fn restore_services(server: &Server, paths: &SessionPaths) {
+    if paths.db().is_file() {
+        methods::orch::restore(server);
+        crate::bots::jobs::recover(server);
+        server.clock.rearm();
+    }
+    #[cfg(unix)]
+    {
+        if let Err(error) = server.remote.restore() {
+            diagnostic(format_args!("cannot restore remote listener: {error}"));
+        }
+        server.runtime.push_on_status(Arc::clone(&server.push));
+    }
 }
 
 pub(crate) struct Connection {
@@ -213,11 +238,20 @@ fn accept_until(
     Ok(())
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ConnectionOrigin {
     Local,
     #[cfg(unix)]
-    Remote,
+    Remote(String),
+}
+
+impl ConnectionOrigin {
+    #[cfg(unix)]
+    fn remote_device(&self) -> Option<&str> {
+        match self {
+            Self::Local => None,
+            Self::Remote(device) => Some(device),
+        }
+    }
 }
 
 pub(crate) fn start_connection(

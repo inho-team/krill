@@ -1,3 +1,10 @@
 /target/
+/gateway/push/node_modules/
+/gateway/push/.dev.vars*
+/gateway/push/.env*
+.wrangler/
 native/*/.build/
 .DS_Store
+/app/.dart_tool/
+/app/build/
+/app/lib/l10n/app_localizations*.dart

@@ -38,3 +38,23 @@ krill remote disable
 ```
 
 `devices`에서 해제할 기기의 ID를 확인한 뒤 `revoke`에 전달하세요. 해당 기기의 연결이 끊기며 다시 접속하려면 페어링해야 합니다. `disable`은 리스너를 닫고 모든 원격 연결을 종료합니다.
+
+## Android 푸시
+
+[게이트웨이 배포 안내](../../gateway/push/README.md)에 따라 Worker를 배포한 뒤 데몬이 실행되는 컴퓨터에서 HTTPS 주소를 설정하세요.
+
+```sh
+krill remote push-gateway https://push.example.com
+krill remote status
+krill remote devices
+```
+
+`status`에는 게이트웨이 주소가, `devices`의 푸시 열에는 기기별 등록 여부가 표시됩니다. 푸시를 등록한 Android 기기가 원격 연결을 끊은 상태에서 에이전트가 응답을 기다리거나 작업을 마치면 알림이 전송됩니다. 연결 중인 기기에는 앱이 화면 안에서 알립니다.
+
+게이트웨이에 전송하는 세션 정보는 알림 종류(`kind`)와 터미널 ID뿐입니다. FCM 서비스 계정 키는 Worker secret에 보관합니다.
+
+데몬의 푸시 발송을 끄려면 주소를 지우세요.
+
+```sh
+krill remote push-gateway --clear
+```
