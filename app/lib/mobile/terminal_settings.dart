@@ -66,11 +66,12 @@ class _TerminalSettingsState extends State<TerminalSettings> {
   Future<void> _sync(String id) async {
     final machine = _fleet.machines[id];
     if (machine == null || !_busy.add(id)) return;
+    final writing = _pending.containsKey(id);
+    final value = _pending[id];
     try {
-      if (_pending.containsKey(id)) {
-        final value = _pending[id];
+      if (writing) {
         await machine.call('term.size.set_policy', sizePolicyPayload(value));
-        _pending.remove(id);
+        if (_pending[id] == value) _pending.remove(id);
         _policy[id] = value;
       } else {
         final result = await machine.call('term.size.policy');
@@ -81,7 +82,14 @@ class _TerminalSettingsState extends State<TerminalSettings> {
       if (_fleet.online(id)) _errors.add(id);
     } finally {
       _busy.remove(id);
-      if (mounted) setState(() {});
+      if (mounted) {
+        setState(() {});
+        if (_fleet.online(id) &&
+            _pending.containsKey(id) &&
+            (!writing || _pending[id] != value)) {
+          unawaited(_sync(id));
+        }
+      }
     }
   }
 
@@ -172,7 +180,7 @@ class _TerminalSettingsState extends State<TerminalSettings> {
                     ? copy.policy_keep_desc
                     : copy.policy_after_desc(value),
               ].join(' · '),
-              onTap: !phonePolicyOptions.contains(value) || _busy.contains(id)
+              onTap: !phonePolicyOptions.contains(value)
                   ? null
                   : () => _choose(id, value),
             ),

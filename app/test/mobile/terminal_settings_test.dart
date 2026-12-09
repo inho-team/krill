@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:krill_app/l10n/app_localizations.dart';
 import 'package:krill_app/mobile/fleet.dart';
@@ -10,9 +12,12 @@ import 'package:krill_app/src/rust/api/machines.dart';
 import 'package:material_ui/material_ui.dart';
 
 class _Machine extends MachineState {
-  _Machine(this.minutes) : super(open: () async => throw StateError('fixture'));
+  _Machine(this.minutes, {this.readGate, this.firstWriteGate})
+    : super(open: () async => throw StateError('fixture'));
 
   int? minutes;
+  final Future<void>? readGate;
+  final Future<void>? firstWriteGate;
   final writes = <JsonObject>[];
 
   @override
@@ -25,8 +30,11 @@ class _Machine extends MachineState {
   Future<JsonObject> call(String method, [JsonObject params = const {}]) async {
     if (method == 'term.size.set_policy') {
       writes.add(params);
+      if (writes.length == 1) await firstWriteGate;
       minutes =
           (params['policy'] as JsonObject)['restore_after_minutes'] as int?;
+    } else {
+      await readGate;
     }
     return {
       'effective': {'restore_after_minutes': minutes},
@@ -100,6 +108,37 @@ void main() {
     await tester.ensureVisible(custom);
     expect(tester.widget<ListTile>(custom).onTap, isNull);
     expect(alpha.writes, isEmpty);
+  });
+
+  testWidgets('policy choices made during a read or write are sent', (
+    tester,
+  ) async {
+    final read = Completer<void>();
+    final write = Completer<void>();
+    final machine = _Machine(
+      30,
+      readGate: read.future,
+      firstWriteGate: write.future,
+    );
+    await _mount(tester, [machine]);
+    await tester.tap(find.text('Restore after 1 minute'));
+    expect(machine.writes, isEmpty);
+
+    read.complete();
+    await tester.pumpAndSettle();
+    expect(machine.writes, hasLength(1));
+    await tester.tap(find.text('Restore after 5 minutes'));
+    write.complete();
+    await tester.pumpAndSettle();
+    expect(machine.writes, [
+      {
+        'policy': {'restore_after_minutes': 1},
+      },
+      {
+        'policy': {'restore_after_minutes': 5},
+      },
+    ]);
+    expect(machine.minutes, 5);
   });
 
   testWidgets('text_size_reflects_pinch_value', (tester) async {
