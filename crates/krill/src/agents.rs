@@ -69,7 +69,7 @@ impl Agent {
             }
             Self::Codex => {
                 let home = codex::prepare_home(&dir)?;
-                write_json(&home.join("hooks.json"), &codex::hooks_json(&executable))?;
+                codex::install_hooks(&home, &executable)?;
                 set_env(env, "CODEX_HOME", utf8(&home)?);
                 argv.extend(["-c".into(), "cli_auth_credentials_store=\"file\"".into()]);
             }

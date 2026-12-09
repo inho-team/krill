@@ -43,6 +43,50 @@ fn isolated(test: &str, body: impl FnOnce(&Path)) {
 }
 
 #[test]
+fn codex_hook_approval_preserves_other_tables_and_is_idempotent() {
+    isolated(
+        "codex_hook_approval_preserves_other_tables_and_is_idempotent",
+        |home| {
+            let config = home.join("config.toml");
+            let unrelated = concat!(
+                "# Keep CLI preferences and other approvals.\n",
+                "[projects.\"/work\"]\ntrust_level = 'trusted'\n",
+                "[hooks.state.\"/work/.codex/hooks.json:stop:0:0\"]\n",
+                "trusted_hash = 'sha256:other'\nenabled = false\n",
+            );
+            let key = "/private/krill/hooks.json:stop:0:0";
+            let old = format!(
+                "{unrelated}[hooks.state.\"{key}\"]\ntrusted_hash = 'sha256:old'\nenabled = false\n"
+            );
+            fs::write(&config, old).expect("Codex configuration");
+            let approvals = [
+                (key.into(), "sha256:current".into()),
+                (
+                    "/private/krill/hooks.json:interrupt:0:0".into(),
+                    "sha256:added".into(),
+                ),
+            ];
+            assert!(super::codex_hooks(home, &approvals).expect("hook trust update"));
+            let updated = fs::read_to_string(&config).expect("updated configuration");
+            assert!(updated.starts_with(unrelated));
+            let config_doc: toml::Value = toml::from_str(&updated).expect("valid TOML");
+            let state = &config_doc["hooks"]["state"];
+            assert_eq!(state[key]["trusted_hash"].as_str(), Some("sha256:current"));
+            assert_eq!(state[key]["enabled"].as_bool(), Some(false));
+            assert_eq!(
+                state["/private/krill/hooks.json:interrupt:0:0"]["trusted_hash"].as_str(),
+                Some("sha256:added")
+            );
+            assert!(!super::codex_hooks(home, &approvals).expect("unchanged hook approvals"));
+            assert_eq!(
+                fs::read_to_string(config).expect("unchanged configuration"),
+                updated
+            );
+        },
+    );
+}
+
+#[test]
 fn claude_trust_preserves_other_keys() {
     isolated("claude_trust_preserves_other_keys", |home| {
         let project = home.join("one");

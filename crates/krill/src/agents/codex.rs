@@ -1,11 +1,13 @@
+use std::fmt::Write;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::{env, fs, path};
 
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
+use sha2::{Digest, Sha256};
 
-use super::command_hook;
+use super::{command_hook, trust, write_json};
 use crate::commands::Error;
 use crate::platform;
 
@@ -128,22 +130,73 @@ fn auth_store(home: &Path) -> Result<Option<String>, Error> {
     Ok(parsed.cli_auth_credentials_store)
 }
 
-pub(super) fn hooks_json(krill_exe: &Path) -> Value {
-    let hooks: Map<_, _> = [
-        "UserPromptSubmit",
-        "PreToolUse",
-        "PostToolUse",
-        "SubagentStart",
-        "PermissionRequest",
-        "Stop",
-        "Interrupt",
-        "SessionStart",
-    ]
-    .into_iter()
-    .map(|event| {
-        let command = command_hook(krill_exe, &format!("{event} --agent codex"));
-        (event.into(), json!([{"hooks": [command]}]))
-    })
-    .collect();
-    json!({"hooks": hooks})
+const EVENTS: [(&str, &str); 8] = [
+    ("UserPromptSubmit", "user_prompt_submit"),
+    ("PreToolUse", "pre_tool_use"),
+    ("PostToolUse", "post_tool_use"),
+    ("SubagentStart", "subagent_start"),
+    ("PermissionRequest", "permission_request"),
+    ("Stop", "stop"),
+    ("Interrupt", "interrupt"),
+    ("SessionStart", "session_start"),
+];
+
+pub(super) fn install_hooks(home: &Path, krill_exe: &Path) -> io::Result<()> {
+    let path = home.canonicalize()?.join("hooks.json");
+    let source = path
+        .to_str()
+        .ok_or_else(|| io::Error::other("Codex hook path must be UTF-8"))?;
+    let mut hooks = Map::new();
+    let mut approvals = Vec::new();
+    for (event, label) in EVENTS {
+        let handler = command_hook(krill_exe, &format!("{event} --agent codex"));
+        drop(hooks.insert(event.into(), json!([{"hooks": [&handler]}])));
+        approvals.push((hook_key(source, label), trusted_hash(label, handler)?));
+    }
+    // Approve only the definitions generated here, before making them discoverable.
+    let _ = trust::codex_hooks(home, &approvals)?;
+    write_json(&path, &json!({"hooks": hooks}))
+}
+
+fn hook_key(source: &str, event: &str) -> String {
+    format!("{source}:{event}:0:0")
+}
+
+fn trusted_hash(event: &str, mut handler: Value) -> io::Result<String> {
+    // Codex hashes the sorted, compact JSON for the normalized hook.
+    let object = handler
+        .as_object_mut()
+        .ok_or_else(|| io::Error::other("Codex hook handler must be a JSON object"))?;
+    drop(object.insert("async".into(), json!(false)));
+    let mut identity = json!({"event_name": event, "hooks": [handler]});
+    identity.sort_all_objects();
+    let mut hash = String::from("sha256:");
+    for byte in Sha256::digest(identity.to_string().as_bytes()) {
+        let _ = write!(hash, "{byte:02x}");
+    }
+    Ok(hash)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{hook_key, json, trusted_hash};
+
+    #[test]
+    fn trust_key_and_hash_match_codex_0_174_hook_listing() {
+        let key = hook_key("/tmp/probe/hooks.json", "interrupt");
+        assert_eq!(key, "/tmp/probe/hooks.json:interrupt:0:0");
+        let hash = trusted_hash(
+            "interrupt",
+            json!({
+                "type": "command",
+                "command": "'/tmp/krill test' hook Test --agent codex",
+                "timeout": 2,
+            }),
+        )
+        .expect("hook hash");
+        assert_eq!(
+            hash,
+            "sha256:a7c1114b581f9e37d97e1aeac338b5e4fe5c82c27d029009a2994b33d1971a91"
+        );
+    }
 }

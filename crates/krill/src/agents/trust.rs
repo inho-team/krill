@@ -8,6 +8,9 @@ use std::{env, fs};
 use serde_json::value::RawValue;
 
 mod atomic;
+mod codex_hooks;
+
+pub(super) use codex_hooks::approve as codex_hooks;
 
 const ACCEPTED: &str = "hasTrustDialogAccepted";
 
