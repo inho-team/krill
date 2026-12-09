@@ -72,7 +72,7 @@ export async function sendFcm(credentials: string, token: string, key: string, k
       message: {
         token,
         android: { priority: "high" },
-        data: { v: "1", kind, term, daemon: key.slice(0, 8) },
+        data: { v: "1", kind, term, daemon: key.slice(0, 22) },
       },
     }),
   });

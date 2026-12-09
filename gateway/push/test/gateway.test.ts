@@ -33,6 +33,20 @@ const sendPath = "/v1/projects/test-project/messages:send";
 let serviceAccount: string;
 let privatePem: string;
 let testId = 0;
+const sourceIp = "192.0.2.1";
+
+function fakeRateLimit(maximum: number) {
+  const counts = new Map<string, number>();
+  return {
+    async limit({ key }: { key: string }) {
+      const count = (counts.get(key) ?? 0) + 1;
+      counts.set(key, count);
+      return { success: count <= maximum };
+    },
+  };
+}
+
+let rates: { REGISTER_RATE_LIMIT: ReturnType<typeof fakeRateLimit>; SEND_RATE_LIMIT: ReturnType<typeof fakeRateLimit> };
 
 beforeAll(async () => {
   await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
@@ -41,6 +55,7 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
+  rates = { REGISTER_RATE_LIMIT: fakeRateLimit(10), SEND_RATE_LIMIT: fakeRateLimit(60) };
   vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
   serviceAccount = JSON.stringify({
     client_email: `test-${testId++}@example.invalid`,
@@ -60,13 +75,15 @@ afterEach(() => {
   }
 });
 
-function request(path: string, init: RequestInit) {
-  const req = new Request(new URL(path, "https://gateway.example.invalid"), init);
-  return worker.fetch(req, { DB: env.DB, FCM_SERVICE_ACCOUNT: serviceAccount });
+function request(path: string, init: RequestInit, ip = sourceIp) {
+  const headers = new Headers(init.headers);
+  headers.set("CF-Connecting-IP", ip);
+  const req = new Request(new URL(path, "https://gateway.example.invalid"), { ...init, headers });
+  return worker.fetch(req, { DB: env.DB, FCM_SERVICE_ACCOUNT: serviceAccount, ...rates });
 }
 
-function register(token = "test-token", daemon_key = primary.publicKey, platform = "android") {
-  return request("/v1/handles", { method: "POST", body: JSON.stringify({ platform, token, daemon_key }) });
+function register(token = "test-token", daemon_key = primary.publicKey, platform = "android", ip = sourceIp) {
+  return request("/v1/handles", { method: "POST", body: JSON.stringify({ platform, token, daemon_key }) }, ip);
 }
 
 async function registered(token?: string): Promise<string> {
@@ -87,6 +104,7 @@ function send(handle: string, options: {
   time?: number;
   nonce?: string;
   signature?: string;
+  ip?: string;
 } = {}) {
   const { signer = primary, time = unixTime(), nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64url") } = options;
   const body = JSON.stringify({ handle, kind: "blocked", term: "term_1" });
@@ -99,7 +117,7 @@ function send(handle: string, options: {
       "X-Krill-Nonce": nonce,
       "X-Krill-Signature": options.signature ?? signBody(body, time, nonce, signer),
     },
-  });
+  }, options.ip);
 }
 
 function mockOAuth() {
@@ -123,6 +141,59 @@ test("register_rejects_bad_key_and_platform", async () => {
   expect((await register("test-token", Buffer.alloc(31).toString("base64url"))).status).toBe(400);
 });
 
+test("register_enforces_token_alphabet_and_byte_limit", async () => {
+  for (const token of ["", "a".repeat(4097), "a/b", "a\n", "é"]) {
+    expect((await register(token)).status).toBe(400);
+  }
+  expect((await register("a".repeat(4092) + "0:_-")).status).toBe(201);
+});
+
+test("register_limit_is_per_source_ip", async () => {
+  for (let i = 0; i < 10; i++) expect((await register()).status).toBe(201);
+  expect((await register()).status).toBe(429);
+  expect((await register("test-token", primary.publicKey, "android", "192.0.2.2")).status).toBe(201);
+});
+
+test("send_limit_is_per_source_ip_before_nonce_recording", async () => {
+  const handle = await registered();
+  for (let i = 0; i < 60; i++) {
+    expect((await send(handle, { signature: vectorSignature })).status).toBe(401);
+  }
+  const nonce = Buffer.alloc(16, 42).toString("base64url");
+  expect((await send(handle, { nonce })).status).toBe(429);
+  mockOAuth();
+  mockDelivery();
+  expect((await send(handle, { nonce, ip: "192.0.2.2" })).status).toBe(202);
+});
+
+test("global_limit_rejects_a_new_daemon_without_recording_nonce", async () => {
+  const handle = await registered();
+  const window = Math.floor(unixTime() / 3600);
+  await env.DB.prepare("INSERT INTO counters VALUES ('global', ?, 4999)").bind(window).run();
+  mockOAuth();
+  mockDelivery();
+  expect((await send(handle)).status).toBe(202);
+  const response = await register("other-token", other.publicKey);
+  const { handle: otherHandle } = await response.json<{ handle: string }>();
+  const nonce = Buffer.alloc(16, 43).toString("base64url");
+  expect((await send(otherHandle, { signer: other, nonce })).status).toBe(429);
+  expect(await env.DB.prepare("SELECT nonce FROM nonces WHERE nonce = ?").bind(nonce).first()).toBeNull();
+});
+
+test("expired_handles_are_pruned_and_active_sends_refresh_last_used", async () => {
+  const expired = await registered("expired-token");
+  const active = await registered("active-token");
+  const now = unixTime();
+  const day = 86400;
+  await env.DB.prepare("UPDATE handles SET last_used_at = ? WHERE handle = ?").bind(now - 31 * day, expired).run();
+  await env.DB.prepare("UPDATE handles SET last_used_at = ? WHERE handle = ?").bind(now - 30 * day, active).run();
+  mockOAuth();
+  mockDelivery();
+  expect((await send(active)).status).toBe(202);
+  expect((await send(expired)).status).toBe(404);
+  expect(await env.DB.prepare("SELECT last_used_at FROM handles WHERE handle = ?").bind(active).first("last_used_at")).toBe(now);
+});
+
 test("send_signed_request_calls_fcm_with_data_only", async () => {
   const handle = await registered();
   mockOAuth();
@@ -135,7 +206,7 @@ test("send_signed_request_calls_fcm_with_data_only", async () => {
       message: {
         token: "test-token",
         android: { priority: "high" },
-        data: { v: "1", kind: "blocked", term: "term_1", daemon: primary.publicKey.slice(0, 8) },
+        data: { v: "1", kind: "blocked", term: "term_1", daemon: primary.publicKey.slice(0, 22) },
       },
     });
     return { statusCode: 200, data: {} };
@@ -170,6 +241,7 @@ test("replayed_nonce_rejected", async () => {
   mockDelivery();
   const statuses = await Promise.all([send(handle, { nonce }), send(handle, { nonce })]);
   expect(statuses.map(({ status }) => status).sort()).toEqual([202, 409]);
+  expect(await env.DB.prepare("SELECT count FROM counters WHERE key = ?").bind(`handle:${handle}`).first("count")).toBe(1);
 });
 
 test("per_handle_limit_returns_429", async () => {
@@ -184,8 +256,8 @@ test("per_daemon_limit_returns_429", async () => {
   const handles = await Promise.all([0, 1, 2, 3, 4].map((i) => registered(`token-${i}`)));
   mockOAuth();
   mockDelivery(120);
-  for (const handle of handles.slice(0, 4)) {
-    for (let i = 0; i < 30; i++) expect((await send(handle)).status).toBe(202);
+  for (const [index, handle] of handles.slice(0, 4).entries()) {
+    for (let i = 0; i < 30; i++) expect((await send(handle, { ip: `192.0.2.${index + 2}` })).status).toBe(202);
   }
   expect((await send(handles[4])).status).toBe(429);
 });

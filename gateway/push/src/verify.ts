@@ -29,11 +29,3 @@ export async function verify(headers: Headers, body: Uint8Array<ArrayBuffer>, no
     return null;
   }
 }
-
-export async function recordNonce(db: D1Database, nonce: string, now: number): Promise<boolean> {
-  const [, insertion] = await db.batch([
-    db.prepare("DELETE FROM nonces WHERE seen_at < ?").bind(now - 600),
-    db.prepare("INSERT INTO nonces (nonce, seen_at) VALUES (?, ?) ON CONFLICT DO NOTHING").bind(nonce, now),
-  ]);
-  return insertion.meta.changes === 1;
-}
