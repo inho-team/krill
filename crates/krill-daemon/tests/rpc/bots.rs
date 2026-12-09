@@ -389,6 +389,111 @@ fn orchestration_mail_cannot_reach_a_bot() {
     assert!(sent["sequence"].as_i64().is_some());
 }
 
+/// A terminal standing for an orchestration worker; mail does not need it to exist.
+const WORKER: u64 = 777;
+
+/// Records a run coordinated by `coordinator` with one dispatch bound to [`WORKER`].
+fn bind_worker_run(fixture: &Launcher, coordinator: u64) -> (i64, i64) {
+    use krill_core::orch::{dispatches, runs, tasks};
+    let coordinator = u32::try_from(coordinator).unwrap();
+    let mut store = krill_core::store::Store::open(&fixture.daemon.paths.db()).unwrap();
+    store
+        .tx(|tx| {
+            let run = runs::create(tx, coordinator, "objective", 1)?;
+            let task = tasks::create(
+                tx,
+                &tasks::NewTask {
+                    run_id: run.id,
+                    title: "t",
+                    spec: "s",
+                    deps: &[],
+                },
+                1,
+            )?;
+            let dispatch = dispatches::create(
+                tx,
+                &dispatches::NewDispatch {
+                    task_id: task.id,
+                    agent: krill_protocol::api::AgentKind::Claude,
+                    retry_of: None,
+                    keep_open: false,
+                    spec: "s",
+                },
+                1,
+            )?;
+            let worker = dispatches::WorkerIdentity {
+                terminal_id: u32::try_from(WORKER).unwrap(),
+                holder_pid: 1,
+            };
+            let bound = dispatches::bind_worker(tx, dispatch.id, worker, None, 1)?;
+            Ok((run.id, bound.id))
+        })
+        .unwrap()
+}
+
+fn worker_mail(client: &mut Client, id: &str, kind: &str) -> Result<Value, RpcError> {
+    client.request(
+        "orch.send",
+        json!({"key": orch_key(WORKER, id), "to": null, "kind": kind, "subject": "s",
+            "body": "b", "task_id": null, "dispatch_id": null, "outcome": null}),
+    )
+}
+
+#[test]
+fn worker_mail_reaches_a_coordinating_bot() {
+    let mut fixture = Launcher::start();
+    fixture.create("web", "member");
+    let (terminal, _input) = fixture.agent_terminal("web");
+    assert_eq!(fixture.open("web"), terminal);
+    let (run, dispatch) = bind_worker_run(&fixture, terminal);
+    let client = &mut fixture.client;
+    for (id, kind) in [("w1", "status"), ("w2", "escalation")] {
+        let sent = worker_mail(client, id, kind).unwrap();
+        assert!(sent["sequence"].as_i64().is_some(), "{kind}: {sent}");
+    }
+    let explicit = orch_send(client, WORKER, "w3", &format!("run:{run}")).unwrap();
+    assert!(explicit["sequence"].as_i64().is_some());
+    let asked = client
+        .request(
+            "orch.ask",
+            json!({"key": orch_key(WORKER, "w4"), "question": "q", "to": null}),
+        )
+        .unwrap();
+    assert!(asked["sequence"].as_i64().is_some());
+    // The bot asks its worker, and the worker's answer goes back into the Home Chat.
+    let question = client.call(
+        "orch.ask",
+        json!({"key": orch_key(terminal, "b1"), "question": "q",
+            "to": format!("dispatch:{dispatch}")}),
+    );
+    let id = question["sequence"].as_i64().unwrap();
+    let answer = client
+        .request(
+            "orch.reply",
+            json!({"key": orch_key(WORKER, "w5"), "id": id, "body": "answer"}),
+        )
+        .unwrap();
+    assert!(answer["sequence"].as_i64().is_some());
+    // Naming the bot itself still has to go through `bot send`.
+    assert_bot_send_hint(orch_send(client, WORKER, "w6", "bot:web"));
+}
+
+#[test]
+fn bot_run_does_not_open_the_home_chat_to_others() {
+    let mut fixture = Launcher::start();
+    fixture.create("web", "member");
+    let (terminal, _input) = fixture.agent_terminal("web");
+    assert_eq!(fixture.open("web"), terminal);
+    let (run, _dispatch) = bind_worker_run(&fixture, terminal);
+    let client = &mut fixture.client;
+    assert_bot_send_hint(orch_send(client, PERSON, "p1", &format!("term:{terminal}")));
+    assert_bot_send_hint(orch_send(client, PERSON, "p2", &format!("run:{run}")));
+    assert_bot_send_hint(client.request(
+        "orch.ask",
+        json!({"key": orch_key(PERSON, "p3"), "question": "q", "to": format!("run:{run}")}),
+    ));
+}
+
 #[test]
 fn hop_over_limit_goes_to_inbox() {
     let mut fixture = Launcher::start();
