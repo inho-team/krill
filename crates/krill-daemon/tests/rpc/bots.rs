@@ -51,6 +51,43 @@ fn bot_create_list_show_over_rpc() {
 }
 
 #[test]
+fn bot_env_values_stay_in_daemon() {
+    let mut daemon = Daemon::stopped();
+    let mut client = start(&mut daemon);
+    let create = json!({"key": key("env"), "name": "web", "display_name": null,
+        "role": null, "agent": "claude", "model": null, "soul": null,
+        "env": [["ZED", "z"], ["PATH", "/usr/bin"], ["TOKEN", "secret-value-1"]]});
+    let created = client.call("bots.bot_create", create.clone());
+    assert_eq!(created["bot"]["env_names"], json!(["PATH", "TOKEN", "ZED"]));
+    assert!(created["bot"].get("env").is_none());
+    // A replay comes from the receipts table, which must not hold the values either.
+    let replayed = client.call("bots.bot_create", create);
+    let shown = client.call("bots.bot_show", json!({"name": "web"}));
+    let listed = client.call("bots.bot_list", json!({"include_archived": true}));
+    for result in [&created, &replayed, &shown, &listed] {
+        assert!(!result.to_string().contains("secret-value-1"), "{result}");
+    }
+
+    let mut store = krill_core::store::Store::open(&daemon.paths.db()).unwrap();
+    let (stored, receipts) = store
+        .tx(|tx| {
+            let bot = krill_core::bots::registry::get(tx, "web")?.unwrap();
+            let receipts: Vec<String> = tx
+                .prepare("SELECT result FROM receipts")?
+                .query_map([], |row| row.get(0))?
+                .collect::<Result<_, _>>()?;
+            Ok((bot.env, receipts))
+        })
+        .unwrap();
+    assert!(
+        stored
+            .unwrap()
+            .contains(&("TOKEN".into(), "secret-value-1".into()))
+    );
+    assert!(receipts.iter().all(|row| !row.contains("secret-value-1")));
+}
+
+#[test]
 fn bot_set_and_archive_over_rpc() {
     let mut daemon = Daemon::stopped();
     let mut client = start(&mut daemon);

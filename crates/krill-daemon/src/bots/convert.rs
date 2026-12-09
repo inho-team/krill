@@ -50,10 +50,22 @@ pub(crate) fn wire_bot(bot: Bot) -> WireBot {
         home: bot.home,
         home_terminal: bot.home_terminal,
         home_session: bot.home_session,
-        env: bot.env,
+        env_names: env_names(bot.env.as_deref()),
         created_at: bot.created_at,
         archived_at: bot.archived_at,
     }
+}
+
+/// Lists the snapshot's variable names in order; the values stay in the daemon.
+fn env_names(env: Option<&[(String, String)]>) -> Vec<String> {
+    let mut names: Vec<String> = env
+        .unwrap_or_default()
+        .iter()
+        .map(|(name, _)| name.clone())
+        .collect();
+    names.sort_unstable();
+    names.dedup();
+    names
 }
 
 pub(crate) const fn core_status(status: WireTicketStatus) -> TicketStatus {

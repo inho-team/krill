@@ -42,26 +42,36 @@ fn fake_claude(f: &Fixture) -> String {
 
 #[test]
 fn bot_create_sends_env_snapshot() {
+    const SECRET: &str = "snapshot-secret-7f3a";
     let f = Fixture::new();
-    let created: BotResult = json_result(&text(
+    let created = text(
         bot(&f)
-            .env("KRILL_SNAPSHOT_TEST", "captured")
+            .env("KRILL_SNAPSHOT_TEST", SECRET)
             .args(["create", "helper", "--display-name", "도우미", "--json"])
             .output()
             .unwrap(),
-    ));
-    assert_eq!(created.bot.display_name, "도우미");
-    let env = show(&f, "helper").bot.env.unwrap();
-    assert!(env.iter().any(|(name, _)| name == "PATH"));
-    assert!(
-        env.iter()
-            .any(|(name, value)| name == "KRILL_SNAPSHOT_TEST" && value == "captured")
     );
+    let created_bot: BotResult = json_result(&created);
+    assert_eq!(created_bot.bot.display_name, "도우미");
+    let names = show(&f, "helper").bot.env_names;
+    assert!(names.iter().any(|name| name == "PATH"), "{names:?}");
+    assert!(names.iter().any(|name| name == "KRILL_SNAPSHOT_TEST"));
+    let mut sorted = names.clone();
+    sorted.sort();
+    assert_eq!(names, sorted);
 
-    let _refreshed = text(
+    let refreshed = text(
         bot(&f)
-            .env("KRILL_SNAPSHOT_TEST", "refreshed")
-            .args(["set", "helper", "--refresh-env", "--model", "opus"])
+            .env("KRILL_SNAPSHOT_TEST", SECRET)
+            .env("KRILL_SNAPSHOT_NEW", "added")
+            .args([
+                "set",
+                "helper",
+                "--refresh-env",
+                "--model",
+                "opus",
+                "--json",
+            ])
             .output()
             .unwrap(),
     );
@@ -69,11 +79,21 @@ fn bot_create_sends_env_snapshot() {
     assert_eq!(shown.model.as_deref(), Some("opus"));
     assert!(
         shown
-            .env
-            .unwrap()
+            .env_names
             .iter()
-            .any(|(name, value)| name == "KRILL_SNAPSHOT_TEST" && value == "refreshed")
+            .any(|name| name == "KRILL_SNAPSHOT_NEW")
     );
+
+    let outputs = [
+        created,
+        refreshed,
+        run(&f, &["show", "helper", "--json"]),
+        run(&f, &["show", "helper"]),
+        run(&f, &["list", "--json"]),
+    ];
+    for output in outputs {
+        assert!(!output.contains(SECRET), "{output}");
+    }
 }
 
 #[test]
@@ -93,6 +113,16 @@ fn bot_list_suggests_secretary() {
     let listed = run(&f, &["list"]);
     assert!(listed.contains("secretary"), "{listed}");
     assert!(!listed.contains(SECRETARY_NEXT), "{listed}");
+}
+
+#[test]
+fn bot_list_suggests_secretary_when_only_archived() {
+    let f = Fixture::new();
+    let _secretary = run(&f, &["create", "secretary", "--role", "secretary"]);
+    let _archived = run(&f, &["archive", "secretary"]);
+    let listed = run(&f, &["list", "--all"]);
+    assert!(listed.contains("secretary\t"), "{listed}");
+    assert!(listed.trim_end().ends_with(SECRETARY_NEXT), "{listed}");
 }
 
 #[test]
@@ -131,6 +161,13 @@ fn bot_set_without_changes_is_usage_error() {
     let f = Fixture::new();
     let output = bot(&f).args(["set", "helper"]).output().unwrap();
     assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        stderr.contains("바꿀 항목을 하나 이상 지정하세요"),
+        "{stderr}"
+    );
+    // The daemon creates its session root on start, so its absence shows none was started.
+    assert!(!f.paths.root.exists());
 }
 
 #[test]
@@ -153,6 +190,7 @@ fn bot_open_send_and_archive() {
     );
     let terminal: i64 = opened.trim().parse().unwrap();
     assert_eq!(show(&f, "helper").bot.home_terminal, Some(terminal));
+    assert_open_refresh(&f, &path, terminal);
 
     let sent: BotSendResult = json_result(&run(&f, &["send", "helper", "안녕", "--json"]));
     assert!(sent.message_id > 0);
@@ -162,4 +200,33 @@ fn bot_open_send_and_archive() {
     assert!(archived.contains("Next: "), "{archived}");
     let listed: Value = json_result(&run(&f, &["list", "--json"]));
     assert_eq!(listed["bots"], Value::Array(Vec::new()));
+}
+
+/// Inside an agent session `open` keeps the snapshot; from a user shell it refreshes it.
+fn assert_open_refresh(f: &Fixture, path: &str, terminal: i64) {
+    let open = |inside: bool| {
+        let mut command = bot(f);
+        let _ = command
+            .env("PATH", path)
+            .env("KRILL_OPEN_MARKER", "1")
+            .args(["open", "helper"]);
+        if inside {
+            let _ = command.env("KRILL_TERMINAL_ID", terminal.to_string());
+        }
+        text(command.output().unwrap())
+            .trim()
+            .parse::<i64>()
+            .unwrap()
+    };
+    let has_marker = || {
+        show(f, "helper")
+            .bot
+            .env_names
+            .iter()
+            .any(|name| name == "KRILL_OPEN_MARKER")
+    };
+    assert_eq!(open(true), terminal);
+    assert!(!has_marker());
+    assert_eq!(open(false), terminal);
+    assert!(has_marker());
 }

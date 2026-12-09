@@ -268,8 +268,10 @@ pub struct WireBot {
     pub home_terminal: Option<i64>,
     /// Home Chat session identifier.
     pub home_session: Option<String>,
-    /// Environment snapshot.
-    pub env: Option<Vec<(String, String)>>,
+    /// Sorted names of the variables in the environment snapshot, empty when none is saved.
+    ///
+    /// Values never leave the daemon because a snapshot can hold secrets.
+    pub env_names: Vec<String>,
     /// Creation time in Unix milliseconds.
     pub created_at: i64,
     /// Archive time in Unix milliseconds.

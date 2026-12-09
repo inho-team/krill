@@ -19,7 +19,10 @@ use super::{Error, RPC_TIMEOUT, options, run};
 use crate::{agents::Agent, output};
 
 /// Opening or messaging a bot may start its Home Chat agent, which takes longer than a plain RPC.
-const LAUNCH_TIMEOUT: Duration = Duration::from_secs(30);
+///
+/// The daemon's worst case is a failed resume launch (30 s launcher timeout), the 3 s resume
+/// grace and a fresh launch (another 30 s), so the client waits a little longer than 63 s.
+const LAUNCH_TIMEOUT: Duration = Duration::from_secs(70);
 const SECRETARY_NEXT: &str = "krill bot create secretary --role secretary";
 
 #[derive(Subcommand)]
@@ -199,18 +202,22 @@ fn read_soul(path: Option<&Path>) -> Result<Option<String>, Error> {
     .transpose()
 }
 
-/// Refreshes the environment snapshot, then starts or finds the Home Chat.
+/// Starts or finds the Home Chat, first refreshing the environment snapshot from a user shell.
 fn open(name: String, json: bool) -> Result<(), Error> {
-    let refresh = wire::BotSet {
-        key: key(),
-        name: name.clone(),
-        display_name: None,
-        agent: None,
-        model: None,
-        soul: None,
-        env: Some(run::environment()?),
-    };
-    let _refreshed: BotResult = call(wire::BOT_SET, &refresh, RPC_TIMEOUT)?;
+    // Inside a Krill terminal the environment is an agent session's, not the user's shell, so
+    // it must not replace the snapshot that scheduled launches rely on.
+    if env::var_os("KRILL_TERMINAL_ID").is_none() {
+        let refresh = wire::BotSet {
+            key: key(),
+            name: name.clone(),
+            display_name: None,
+            agent: None,
+            model: None,
+            soul: None,
+            env: Some(run::environment()?),
+        };
+        let _refreshed: BotResult = call(wire::BOT_SET, &refresh, RPC_TIMEOUT)?;
+    }
     let request = wire::BotOpen { key: key(), name };
     let result: BotResult = call(wire::BOT_OPEN, &request, LAUNCH_TIMEOUT)?;
     if json {
@@ -264,8 +271,7 @@ fn show_bot(result: &BotResult, json: bool) -> Result<(), Error> {
     writeln!(out, "model={}", bot.model.as_deref().unwrap_or("-"))?;
     writeln!(out, "home={}", bot.home.display())?;
     writeln!(out, "home_terminal={}", optional(bot.home_terminal))?;
-    // Values are left out because the snapshot can hold secrets.
-    writeln!(out, "env={}", bot.env.as_ref().map_or(0, Vec::len))?;
+    writeln!(out, "env_names={}", bot.env_names.join(","))?;
     writeln!(out, "archived_at={}", optional(bot.archived_at))?;
     writeln!(out, "Next: {}", result.next.as_deref().unwrap_or_default())?;
     out.flush()?;
