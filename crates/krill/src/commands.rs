@@ -29,6 +29,7 @@ mod repo;
 mod run;
 mod skills;
 mod terminal;
+mod update;
 mod worktree;
 
 const RPC_TIMEOUT: Duration = Duration::from_secs(10);
@@ -123,6 +124,8 @@ enum Command {
         #[command(subcommand)]
         action: daemon::Action,
     },
+    #[command(about = "GitHub 릴리스에서 krill을 최신 버전으로 업데이트합니다.")]
+    Update(update::Update),
     #[command(about = "데몬과 holder의 상태를 점검합니다.")]
     Doctor {
         #[arg(long, help = "core와 holder의 메모리 사용량을 표시합니다.")]
@@ -149,6 +152,7 @@ pub(crate) fn execute(cli: Cli) -> Result<(), Error> {
             agents::agent_exec(agent, argv)
         }
         Command::Daemon { action } => daemon::execute(options()?, action, json),
+        Command::Update(args) => update::execute(&args, json),
         Command::Doctor { memory } => daemon::doctor(options()?, memory, json),
         Command::Terminal { action } => terminal::execute(action, json),
         Command::Run(args) => terminal::execute(Action::Create(args), json),
