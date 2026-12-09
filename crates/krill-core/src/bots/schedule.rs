@@ -583,6 +583,15 @@ mod tests {
     }
 
     #[test]
+    fn leap_day_cron_skips_non_leap_century() {
+        // 2100 is not a leap year, so the next February 29 after 2097 is in 2104.
+        assert_eq!(
+            next_after(&cron("0 0 29 2 *"), at("2097-03-01T00:00:00Z"), &utc()),
+            Some(at("2104-02-29T00:00:00Z"))
+        );
+    }
+
+    #[test]
     fn daily_time_survives_dst() {
         let spec = cron("30 8 * * *");
         let ny = zone("America/New_York");

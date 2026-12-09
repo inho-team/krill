@@ -360,23 +360,50 @@ pub fn list(tx: &Transaction<'_>, bot: Option<&str>) -> Result<Vec<Job>, StoreEr
     Ok(query.query_map([bot], read)?.collect::<Result<_, _>>()?)
 }
 
+/// Returns the first occurrence strictly after `now` for a job being resumed.
+///
+/// Intervals keep the phase of the stored occurrence. A one-shot whose time has passed, or a
+/// stored schedule that no longer parses, gets `None`.
+fn resumed_next(job: &Job, now: i64, tz: &TimeZone) -> Option<i64> {
+    let parsed = schedule::parse(&job.schedule_text, now).ok()?;
+    match (parsed, job.next_run_at) {
+        (Schedule::Every(_) | Schedule::Cron(_), Some(next)) => {
+            schedule::following(&parsed, next, now, tz)
+        }
+        _ => schedule::next_after(&parsed, now, tz),
+    }
+}
+
 /// Enables or disables a job; enabling also clears its failure streak.
 ///
-/// A job re-enabled after its occurrence passed is handled by [`claim_due`] like any late job.
+/// Enabling a disabled job moves its next occurrence to the first one strictly after `now`, so
+/// occurrences that passed while it was paused are neither run nor recorded as missed. A
+/// one-shot job whose time has passed is left with no next occurrence. Enabling a job that is
+/// already enabled keeps its next occurrence.
 ///
 /// # Errors
 ///
 /// Returns `job_not_found` for an unknown id, or a database error.
-pub fn set_enabled(tx: &Transaction<'_>, id: i64, enabled: bool) -> Result<Job, StoreError> {
-    let changed = tx.execute(
-        "UPDATE jobs SET enabled = ?2,
+pub fn set_enabled(
+    tx: &Transaction<'_>,
+    id: i64,
+    enabled: bool,
+    now: i64,
+    tz: &TimeZone,
+) -> Result<Job, StoreError> {
+    let job = get(tx, id)?.ok_or_else(|| not_found(id))?;
+    let next_run_at = if enabled && !job.enabled {
+        resumed_next(&job, now, tz)
+    } else {
+        job.next_run_at
+    };
+    tx.execute(
+        "UPDATE jobs SET enabled = ?2, next_run_at = ?3,
                          failure_streak = CASE WHEN ?2 = 1 THEN 0 ELSE failure_streak END
          WHERE id = ?1",
-        (id, i64::from(enabled)),
-    )?;
-    if changed == 0 {
-        return Err(not_found(id));
-    }
+        (id, i64::from(enabled), next_run_at),
+    )
+    .map(drop)?;
     get(tx, id)?.ok_or_else(|| not_found(id))
 }
 
@@ -522,6 +549,7 @@ fn start_claimed(
     missed: u32,
     now: i64,
 ) -> Result<Option<Claim>, StoreError> {
+    record_missed(tx, job_id, missed, now)?;
     if is_running(tx, job_id)? {
         record_closed(
             tx,
@@ -533,7 +561,6 @@ fn start_claimed(
         set_last_status(tx, job_id, RunStatus::Skipped)?;
         return Ok(None);
     }
-    record_missed(tx, job_id, missed, now)?;
     let run_id = start_run(tx, job_id, now)?;
     let job = get(tx, job_id)?.ok_or_else(|| not_found(job_id))?;
     Ok(Some(Claim {
@@ -815,7 +842,7 @@ mod tests {
                 remove(tx, a.id)?;
                 assert_eq!(get(tx, a.id)?, None);
                 assert_code(remove(tx, a.id), JOB_NOT_FOUND);
-                assert_code(set_enabled(tx, a.id, false), JOB_NOT_FOUND);
+                assert_code(set_enabled(tx, a.id, false, T0, &tz), JOB_NOT_FOUND);
                 Ok(())
             })
             .unwrap();
@@ -902,7 +929,7 @@ mod tests {
             let tz = utc();
             let a = create(tx, &new_job("web", "a", "every 60m"), T0, &tz)?;
             let b = create(tx, &new_job("ops", "b", "every 60m"), T0, &tz)?;
-            assert!(!set_enabled(tx, a.id, false)?.enabled);
+            assert!(!set_enabled(tx, a.id, false, T0, &tz)?.enabled);
             assert_eq!(claim_due(tx, T0 + HOUR, &tz)?.len(), 1);
             assert_eq!(pause_all(tx)?, 1);
             assert!(!get(tx, b.id)?.unwrap().enabled);
@@ -919,11 +946,29 @@ mod tests {
             let tz = utc();
             let job = create(tx, &new_job("web", "a", "every 60m"), T0, &tz)?;
             assert_eq!(claim_due(tx, T0 + HOUR, &tz)?.len(), 1);
-            assert!(claim_due(tx, T0 + 2 * HOUR, &tz)?.is_empty());
+            // Occurrences at 2h, 3h, and 4h elapsed while the first run is still going.
+            assert!(claim_due(tx, T0 + 5 * HOUR, &tz)?.is_empty());
             let after = get(tx, job.id)?.unwrap();
             assert_eq!(after.last_status, Some(RunStatus::Skipped));
-            assert_eq!(after.next_run_at, Some(T0 + 3 * HOUR));
+            assert_eq!(after.next_run_at, Some(T0 + 6 * HOUR));
             assert_eq!(running(tx)?.len(), 1);
+            let mut query = tx.prepare(
+                "SELECT status, summary FROM job_runs WHERE job_id = ?1 AND status != 'running'
+                 ORDER BY id",
+            )?;
+            let closed: Vec<(String, Option<String>)> = query
+                .query_map([job.id], |row| Ok((row.get(0)?, row.get(1)?)))?
+                .collect::<Result<_, _>>()?;
+            assert_eq!(
+                closed,
+                vec![
+                    ("missed".to_owned(), Some("2 missed runs".to_owned())),
+                    (
+                        "skipped".to_owned(),
+                        Some("previous run still going".to_owned())
+                    ),
+                ]
+            );
             Ok(())
         })
     }
@@ -985,8 +1030,47 @@ mod tests {
             assert!(!after.enabled);
             assert_eq!(after.last_status, Some(RunStatus::Failed));
             assert!(claim_due(tx, T0 + 9 * HOUR, &tz)?.is_empty());
-            let resumed = set_enabled(tx, job.id, true)?;
+            let resumed = set_enabled(tx, job.id, true, T0 + 9 * HOUR, &tz)?;
             assert_eq!(resumed.failure_streak, 0);
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn resume_does_not_catch_up_paused_period() -> Result<(), StoreError> {
+        let (_dir, mut store) = setup();
+        store.write(|tx| {
+            let tz = utc();
+            let job = create(tx, &new_job("web", "a", "every 60m"), T0, &tz)?;
+            drop(set_enabled(tx, job.id, false, T0 + MIN, &tz)?);
+            let now = T0 + 6 * HOUR + 10 * MIN;
+            let resumed = set_enabled(tx, job.id, true, now, &tz)?;
+            assert!(resumed.enabled);
+            assert_eq!(resumed.next_run_at, Some(T0 + 7 * HOUR));
+            assert!(claim_due(tx, now, &tz)?.is_empty());
+            assert!(get(tx, job.id)?.unwrap().next_run_at.unwrap() > now);
+            // Enabling a job that is already enabled leaves its due occurrence alone.
+            let due = create(tx, &new_job("web", "b", "every 60m"), T0, &tz)?;
+            let again = set_enabled(tx, due.id, true, T0 + 2 * HOUR, &tz)?;
+            assert_eq!(again.next_run_at, Some(T0 + HOUR));
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn resume_of_passed_one_shot_clears_next_run() -> Result<(), StoreError> {
+        let (_dir, mut store) = setup();
+        store.write(|tx| {
+            let tz = utc();
+            let job = create(tx, &new_job("web", "once", "in 30m"), T0, &tz)?;
+            drop(set_enabled(tx, job.id, false, T0, &tz)?);
+            let resumed = set_enabled(tx, job.id, true, T0 + HOUR, &tz)?;
+            assert_eq!(resumed.next_run_at, None);
+            assert!(claim_due(tx, T0 + HOUR, &tz)?.is_empty());
+            let early = create(tx, &new_job("web", "later", "in 2h"), T0, &tz)?;
+            drop(set_enabled(tx, early.id, false, T0, &tz)?);
+            let resumed = set_enabled(tx, early.id, true, T0 + HOUR, &tz)?;
+            assert_eq!(resumed.next_run_at, Some(T0 + 2 * HOUR));
             Ok(())
         })
     }
