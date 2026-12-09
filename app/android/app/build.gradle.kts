@@ -11,7 +11,7 @@ if (firebaseConfigured) {
 
 android {
     namespace = "dev.krill.app"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     buildFeatures {
