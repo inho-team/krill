@@ -46,7 +46,7 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - name: Install bridge generator
-        run: |
-          cargo install --locked --version 2.13.0 flutter_rust_bridge_codegen
-          cargo install --locked --version 1.0.129 cargo-expand
+        run: cargo install --locked --version 2.13.0 flutter_rust_bridge_codegen
       - run: app/tool/build.sh
+      - name: Verify generated bindings
+        run: git diff --exit-code
