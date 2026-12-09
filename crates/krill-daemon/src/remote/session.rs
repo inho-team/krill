@@ -21,6 +21,7 @@ use super::listener::Reservation;
 use super::now;
 
 const MAX_MESSAGE: usize = MAX_PLAINTEXT + 16;
+const UPGRADE_TIMEOUT: Duration = Duration::from_secs(2);
 
 pub(super) fn handle(
     tcp: TcpStream,
@@ -29,7 +30,8 @@ pub(super) fn handle(
     reservation: &Reservation,
     timeout: Duration,
 ) -> io::Result<()> {
-    let mut socket = upgrade(tcp, timeout)?;
+    let mut socket = upgrade(tcp)?;
+    socket.get_mut().deadline = Some((Instant::now(), timeout));
     let (responder, key, intro) =
         respond(daemon, &binary(&mut socket)?).map_err(io::Error::other)?;
     let server = server.upgrade().ok_or(io::ErrorKind::NotConnected)?;
@@ -59,12 +61,12 @@ pub(super) fn handle(
     result
 }
 
-fn upgrade(tcp: TcpStream, timeout: Duration) -> io::Result<WebSocket<Transport>> {
+fn upgrade(tcp: TcpStream) -> io::Result<WebSocket<Transport>> {
     tcp.set_nonblocking(false)?;
     tcp.set_nodelay(true)?;
     let transport = Transport {
         tcp,
-        deadline: Some((Instant::now(), timeout)),
+        deadline: Some((Instant::now(), UPGRADE_TIMEOUT)),
     };
     let config = WebSocketConfig::default()
         .read_buffer_size(8 * 1024)

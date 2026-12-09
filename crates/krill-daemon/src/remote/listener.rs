@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 use std::io::{self, Read, Write};
-use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::net::{IpAddr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::os::unix::net::UnixStream;
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::thread::{self, JoinHandle};
@@ -17,6 +17,7 @@ use crate::store_handle::StoreHandle;
 use super::{lock, now, session};
 
 const MAX_HANDSHAKES: usize = 8;
+const MAX_HANDSHAKES_PER_IP: usize = 2;
 const MAX_SESSIONS: usize = 256;
 const HANDSHAKE_MS: u64 = 10_000;
 
@@ -34,7 +35,6 @@ pub(super) struct Retired {
 }
 
 struct Pump {
-    id: u64,
     worker: JoinHandle<()>,
 }
 
@@ -157,7 +157,7 @@ impl Acceptor {
             return Err(io::Error::other("remote listening socket closed"));
         }
         if !listener.is_empty()
-            && let Some(pump) = self.accept_one()?
+            && let Some(pump) = self.accept_one(pumps.len())?
         {
             pumps.push(pump);
         }
@@ -179,13 +179,13 @@ impl Acceptor {
 
     fn reap(&self, pumps: &mut Vec<Pump>) {
         let mut registry = self.peers.registry();
-        pumps.retain(|pump| registry.entries.contains_key(&pump.id));
+        pumps.retain(|pump| !pump.worker.is_finished());
         registry.rpc_workers.retain(|worker| !worker.is_finished());
     }
 
-    fn accept_one(&self) -> io::Result<Option<Pump>> {
-        let socket = match self.listener.accept() {
-            Ok((socket, _)) => socket,
+    fn accept_one(&self, pump_count: usize) -> io::Result<Option<Pump>> {
+        let (socket, source) = match self.listener.accept() {
+            Ok(pair) => pair,
             Err(error)
                 if matches!(
                     error.kind(),
@@ -198,11 +198,17 @@ impl Acceptor {
             }
             Err(error) => return Err(error),
         };
-        let Some(reservation) = self.peers.reserve(&socket, &self.wake)? else {
+        if pump_count >= MAX_SESSIONS {
+            drop(socket.shutdown(Shutdown::Both));
+            return Ok(None);
+        }
+        let Some(reservation) =
+            self.peers
+                .reserve(&socket, source.ip().to_canonical(), &self.wake)?
+        else {
             drop(socket.shutdown(Shutdown::Both));
             return Ok(None);
         };
-        let id = reservation.id;
         let (identity, server, timeout) = (
             Arc::clone(&self.identity),
             self.server.clone(),
@@ -221,7 +227,7 @@ impl Acceptor {
                 drop(reservation);
             });
         match worker {
-            Ok(worker) => Ok(Some(Pump { id, worker })),
+            Ok(worker) => Ok(Some(Pump { worker })),
             Err(error) => {
                 diagnostic(format_args!("cannot start remote connection: {error}"));
                 Ok(None)
@@ -243,6 +249,7 @@ pub(super) struct Registry {
 
 struct Entry {
     socket: TcpStream,
+    source: IpAddr,
     device: Option<String>,
 }
 
@@ -260,28 +267,28 @@ impl Peers {
     fn reserve(
         self: &Arc<Self>,
         socket: &TcpStream,
+        source: IpAddr,
         wake: &Arc<UnixStream>,
     ) -> io::Result<Option<Reservation>> {
         let mut registry = self.registry();
-        let handshakes = registry
-            .entries
-            .values()
-            .filter(|entry| entry.device.is_none())
-            .count();
-        if registry.closed
-            || handshakes >= MAX_HANDSHAKES
-            || registry.entries.len() + registry.rpc_workers.len() >= MAX_SESSIONS
-        {
+        if registry.closed || registry.entries.len() + registry.rpc_workers.len() >= MAX_SESSIONS {
             return Ok(None);
         }
+        let socket = socket.try_clone()?;
         let id = registry.next_id;
         registry.next_id = id
             .checked_add(1)
             .ok_or_else(|| io::Error::other("remote connection IDs exhausted"))?;
+        if let Some(oldest) = registry.displaced_by(source)
+            && let Some(entry) = registry.entries.remove(&oldest)
+        {
+            drop(entry.socket.shutdown(Shutdown::Both));
+        }
         let _old = registry.entries.insert(
             id,
             Entry {
-                socket: socket.try_clone()?,
+                socket,
+                source,
                 device: None,
             },
         );
@@ -294,6 +301,21 @@ impl Peers {
 }
 
 impl Registry {
+    fn displaced_by(&self, source: IpAddr) -> Option<u64> {
+        let pending = self
+            .entries
+            .iter()
+            .filter(|(_, entry)| entry.device.is_none());
+        let mut same_ip = pending.clone().filter(|(_, entry)| entry.source == source);
+        let oldest_same_ip = same_ip.next();
+        if same_ip.count() + usize::from(oldest_same_ip.is_some()) >= MAX_HANDSHAKES_PER_IP {
+            oldest_same_ip.map(|(&id, _)| id)
+        } else if pending.clone().count() >= MAX_HANDSHAKES {
+            pending.map(|(&id, _)| id).next()
+        } else {
+            None
+        }
+    }
     pub(super) fn active_count(&self) -> u32 {
         let count = self
             .entries
@@ -333,6 +355,10 @@ impl Reservation {
         if registry.closed {
             return Err(io::ErrorKind::BrokenPipe.into());
         }
+        let entry = registry
+            .entries
+            .get_mut(&self.id)
+            .ok_or(io::ErrorKind::NotConnected)?;
         let device = store
             .with(|db| {
                 let device = db.device_by_key(key)?;
@@ -343,10 +369,6 @@ impl Reservation {
             })
             .map_err(io::Error::other)?
             .ok_or(io::ErrorKind::PermissionDenied)?;
-        let entry = registry
-            .entries
-            .get_mut(&self.id)
-            .ok_or(io::ErrorKind::NotConnected)?;
         entry.device = Some(device.id);
         Ok(())
     }

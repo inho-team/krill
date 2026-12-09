@@ -162,18 +162,33 @@ fn dropped_tcp_releases_connection() {
 }
 
 #[test]
-fn handshake_slots_are_limited() {
-    let (_daemon, local) = Daemon::start_new(300);
+fn stalled_peers_yield_slots_to_resume() {
+    let (_daemon, local) = Daemon::start_new(10_000);
     let listen = enable(&local).listen.unwrap();
+    let mut paired = pair(&local);
+    paired.target.connect_timeout = Duration::from_millis(500);
     let mut stalled: Vec<_> = (0..8)
         .map(|_| TcpStream::connect(&listen).unwrap())
         .collect();
-    let mut overflow = TcpStream::connect(&listen).unwrap();
-    assert_tcp_closed(&mut overflow, Duration::from_millis(200));
-    for socket in &mut stalled {
-        assert_tcp_closed(socket, Duration::from_millis(650));
+    for socket in stalled.iter_mut().take(6) {
+        assert_tcp_closed(socket, Duration::from_millis(500));
     }
-    let _paired = pair(&local);
+    let remote = Client::connect_remote(&paired.target).unwrap();
+    assert!(remote.call::<_, LsResult>(api::LS, &Empty {}).is_ok());
+}
+
+#[test]
+fn http_upgrade_has_its_own_deadline() {
+    let (_daemon, local) = Daemon::start_new(150);
+    let listen = enable(&local).listen.unwrap();
+    let mut stalled = TcpStream::connect(&listen).unwrap();
+    stalled
+        .set_read_timeout(Some(Duration::from_millis(400)))
+        .unwrap();
+    assert!(
+        matches!(stalled.read(&mut [0]), Err(error) if matches!(error.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut))
+    );
+    assert_tcp_closed(&mut stalled, Duration::from_secs(3));
 }
 
 fn assert_tcp_closed(socket: &mut TcpStream, timeout: Duration) {
