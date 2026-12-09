@@ -5,6 +5,8 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+use crate::agent::AgentSession;
+
 pub use crate::browser::{BROWSER_CLOSE, BROWSER_EXEC};
 pub use crate::computer::COMPUTER_CALL;
 pub use crate::size::{TermSize, ViewerRole};
@@ -82,6 +84,7 @@ pub const METHODS: &[&str] = &[
     STATUS,
     ACK,
     STATUS_REPORT,
+    crate::agent::AGENT_SESSION_REPORT,
     EVENTS_SUBSCRIBE,
     crate::layout::LAYOUT_GET,
     crate::layout::LAYOUT_SET,
@@ -280,6 +283,9 @@ pub struct TermInfo {
     /// Agent selected by the launcher, when known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<AgentKind>,
+    /// Current agent session reported by the hook.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<AgentSession>,
     /// Working directory at spawn, if known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cwd: Option<PathBuf>,
@@ -494,6 +500,11 @@ pub struct EventsSubscribeResult {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum Event {
+    /// Agent session or response card changed.
+    Agent {
+        /// Terminal whose agent metadata changed.
+        id: TermId,
+    },
     /// The shared layout changed.
     Layout {
         /// Newly committed revision.

@@ -21,6 +21,7 @@ use crate::lock::{CoreLock, LockError};
 use crate::paths::{self, SessionPaths};
 use crate::platform::Wake;
 
+mod agent_session;
 mod connection;
 mod controls;
 mod error;

@@ -84,6 +84,7 @@ fn line(event: &Event) -> serde_json::Result<Vec<u8>> {
 
 fn convert(event: RuntimeEvent) -> Event {
     match event {
+        RuntimeEvent::Agent { id } => Event::Agent { id: id.0 },
         RuntimeEvent::Layout { rev } => Event::Layout { rev },
         RuntimeEvent::Created(id) => Event::Created { id: id.0 },
         RuntimeEvent::Status(status) => Event::Status {

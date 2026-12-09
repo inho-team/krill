@@ -22,6 +22,8 @@ use krill_protocol::rpc::{Request, Response, RpcError};
 use krill_protocol::wire::{Frame, FrameReader, Kind, MAX_PENDING, WINDOW, encode};
 use serde_json::{Value, json};
 
+#[path = "rpc/agent.rs"]
+mod agent;
 #[path = "rpc/browser.rs"]
 mod browser;
 #[path = "rpc/layout.rs"]

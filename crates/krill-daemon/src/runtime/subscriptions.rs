@@ -18,6 +18,11 @@ use super::TermId;
 /// A change to the terminal registry or the visible agent state.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RuntimeEvent {
+    /// Agent session or response card changed.
+    Agent {
+        /// Terminal whose agent metadata changed.
+        id: TermId,
+    },
     /// The shared layout document changed.
     Layout {
         /// Newly committed revision.

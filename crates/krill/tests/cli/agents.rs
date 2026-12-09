@@ -330,6 +330,44 @@ fn hook_reports_blocked_on_permission_request() {
 }
 
 #[test]
+fn hook_reports_claude_session() {
+    let f = Fixture::new();
+    let id = f.run("exec /bin/sh");
+    assert!(run_hook_with_input(
+        &mut hook(&f, &id, "UserPromptSubmit"),
+        &json!({"session_id":"abc","transcript_path":"/tmp/x.jsonl"}),
+    ));
+    let listing: Value = super::fixture::json_result(&f.ok(&["ls", "--json"]));
+    assert_eq!(
+        listing["terms"][0]["session"],
+        json!({
+            "agent":"claude","session_id":"abc","transcript":"/tmp/x.jsonl"
+        })
+    );
+}
+
+#[test]
+fn hook_with_bad_json_still_reports_state() {
+    let f = Fixture::new();
+    let id = f.run("exec /bin/sh");
+    let mut child = ChildGuard(
+        hook(&f, &id, "UserPromptSubmit")
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    child
+        .0
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"not json")
+        .unwrap();
+    assert!(child.wait().success());
+    assert_eq!(status(&f, &id), Some(AgentState::Working));
+}
+
+#[test]
 fn hook_reports_done_on_claude_stop_failure() {
     assert_hook_transition(
         "claude",

@@ -7,6 +7,7 @@ use std::time::Instant;
 use krill_core::platform::ExitInfo;
 use krill_core::status::AgentState;
 use krill_core::tail::{TAIL_BYTES, Tail, TailSlice};
+use krill_protocol::agent::AgentSession;
 use krill_protocol::api::AgentKind;
 use krill_protocol::holder::{HeldTerm, SpawnReq};
 use krill_protocol::size::{SizePolicy, TermSize};
@@ -76,6 +77,8 @@ pub struct TermInfo {
     pub label: Option<String>,
     /// Agent selected by the launcher, when known.
     pub agent: Option<AgentKind>,
+    /// Current agent session reported by the hook.
+    pub session: Option<AgentSession>,
     /// Initial working directory, if known.
     pub cwd: Option<PathBuf>,
     /// Innermost managed worktree when the terminal was started.
@@ -116,6 +119,8 @@ pub(super) struct Record {
     pub(super) label: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) agent: Option<AgentKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) session: Option<AgentSession>,
     pub(super) argv: Vec<String>,
     #[serde(default)]
     pub(super) cwd: PathBuf,
@@ -152,6 +157,7 @@ impl Record {
         Self {
             label: req.label.clone(),
             agent: req.agent,
+            session: None,
             argv: req.argv.clone(),
             cwd: req.cwd.clone(),
             worktree,
@@ -200,6 +206,7 @@ impl Record {
             pid: self.pid,
             label: self.label.clone(),
             agent: self.agent,
+            session: self.session.clone(),
             cwd: (!self.cwd.as_os_str().is_empty()).then(|| self.cwd.clone()),
             worktree: self.worktree,
             cols: self.cols,

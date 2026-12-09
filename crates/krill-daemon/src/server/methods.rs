@@ -7,6 +7,7 @@ use std::sync::Weak;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use krill_core::status::AgentState;
+use krill_protocol::agent::{AGENT_SESSION_REPORT, AgentSessionReportParams};
 use krill_protocol::api::{self, Empty};
 use krill_protocol::hello::PROTOCOL;
 use krill_protocol::rpc::{Request, RpcError};
@@ -50,6 +51,7 @@ pub(super) fn dispatch(
         api::ATTACH | api::EVENTS_SUBSCRIBE => {
             open_channel(server, request, next_channel, &mut reply.channel, wake)
         }
+        AGENT_SESSION_REPORT => report_session(&server.runtime, params(request.params)),
         krill_protocol::layout::LAYOUT_GET => {
             params::<Empty>(request.params).and_then(|_| layout::get(&server.runtime))
         }
@@ -92,6 +94,17 @@ fn open_channel<'a>(
         *channel = Some(Channel::events(events));
         value(api::EventsSubscribeResult { channel: id })
     }
+}
+
+fn report_session(
+    runtime: &Runtime,
+    params: Result<AgentSessionReportParams, RpcError>,
+) -> Result<Value, RpcError> {
+    let AgentSessionReportParams { id, session } = params?;
+    if !session.is_valid() {
+        return Err(rpc_error(-32602, "invalid_params"));
+    }
+    empty(runtime.report_session(TermId(id), session))
 }
 
 fn call(server: &Server, method: &str, args: Value) -> Result<Value, RpcError> {
@@ -278,6 +291,7 @@ pub(crate) fn term_info(term: TermInfo) -> api::TermInfo {
         pid: term.pid,
         label: term.label,
         agent: term.agent,
+        session: term.session,
         cwd: term.cwd,
         worktree: term.worktree,
         cols: term.cols,
