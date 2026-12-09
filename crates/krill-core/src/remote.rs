@@ -56,7 +56,7 @@ impl Store {
         Ok(expires_at)
     }
 
-    /// Consume an unused offer and register or reactivate the device atomically.
+    /// Redeem an offer atomically or return the active device that already redeemed it.
     ///
     /// # Errors
     /// Returns an error if the database cannot read or update the offer and device.
@@ -72,23 +72,28 @@ impl Store {
         let tx = Transaction::new_unchecked(self.connection(), TransactionBehavior::Immediate)?;
         let offer = tx
             .query_row(
-                "SELECT expires_at, used_at IS NOT NULL FROM pair_offers WHERE secret_hash = ?1",
+                "SELECT expires_at, used_at IS NOT NULL, used_by FROM pair_offers WHERE secret_hash = ?1",
                 [hash],
-                |row| Ok((row.get::<_, i64>(0)?, row.get::<_, bool>(1)?)),
+                |row| Ok((row.get::<_, i64>(0)?, row.get::<_, bool>(1)?, row.get::<_, Option<[u8; 32]>>(2)?)),
             )
             .optional()?;
-        let Some((expires, used)) = offer else {
+        let Some((expires, used, owner)) = offer else {
             return Ok(Redeem::Rejected("unknown_offer"));
         };
         if used {
+            if owner.as_ref() == Some(public_key)
+                && let Some(device) = self.device_by_key(public_key)?
+            {
+                return Ok(Redeem::Paired(device));
+            }
             return Ok(Redeem::Rejected("used"));
         }
         if expires <= now {
             return Ok(Redeem::Rejected("expired"));
         }
         let _rows = tx.execute(
-            "UPDATE pair_offers SET used_at = ?2 WHERE secret_hash = ?1",
-            params![hash, now],
+            "UPDATE pair_offers SET used_at = ?2, used_by = ?3 WHERE secret_hash = ?1",
+            params![hash, now, public_key],
         )?;
         let id = format!("d_{}", key_prefix(public_key));
         let device = tx.query_row(

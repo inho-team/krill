@@ -55,6 +55,24 @@ fn pair_with_used_offer_fails() {
 }
 
 #[test]
+fn same_device_can_retry_pairing() {
+    let (_daemon, local) = Daemon::start_new(10_000);
+    let _status = enable(&local);
+    let consumed = offer(&local);
+    let device = KeyPair::generate().unwrap();
+    let public = device.public;
+    let private = device.private;
+    let first = Client::pair(&consumed, "fixture", device, TIMEOUT).unwrap();
+    let fresh = offer(&local);
+    for _ in 0..5 {
+        let retry = KeyPair { public, private };
+        let replied = Client::pair(&consumed, "fixture", retry, TIMEOUT).unwrap();
+        assert_eq!(first.device_id, replied.device_id);
+    }
+    assert!(Client::pair(&fresh, "new fixture", KeyPair::generate().unwrap(), TIMEOUT).is_ok());
+}
+
+#[test]
 fn offer_locks_after_failures() {
     let (_daemon, local) = Daemon::start_new(10_000);
     let _status = enable(&local);

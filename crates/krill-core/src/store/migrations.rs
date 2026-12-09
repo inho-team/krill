@@ -6,6 +6,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
     (1, INITIAL_SCHEMA),
     (2, ORCHESTRATION_SCHEMA),
     (3, REMOTE_SCHEMA),
+    (4, PAIR_OFFER_OWNER),
 ];
 
 pub(super) fn apply(connection: &mut Connection) -> Result<(), StoreError> {
@@ -170,10 +171,33 @@ CREATE TABLE pair_offers (
 ) STRICT;
 ";
 
+const PAIR_OFFER_OWNER: &str = r"
+ALTER TABLE pair_offers ADD COLUMN used_by BLOB;
+ALTER TABLE pair_offers DROP COLUMN failures;
+";
+
 #[cfg(test)]
 mod tests {
-    use super::{INITIAL_SCHEMA, apply};
+    use super::{INITIAL_SCHEMA, REMOTE_SCHEMA, apply};
     use rusqlite::Connection;
+
+    #[test]
+    fn migration_four_preserves_consumed_offers_without_an_owner() -> Result<(), super::StoreError>
+    {
+        let mut connection = Connection::open_in_memory()?;
+        connection.execute_batch(REMOTE_SCHEMA)?;
+        connection.execute_batch(
+            "PRAGMA user_version = 3;
+            INSERT INTO pair_offers VALUES (X'01', 300, 100, 5);",
+        )?;
+        apply(&mut connection)?;
+        let pair: (i64, Option<Vec<u8>>) =
+            connection.query_row("SELECT used_at, used_by FROM pair_offers", [], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })?;
+        assert_eq!(pair, (100, None));
+        Ok(())
+    }
 
     #[test]
     fn migration_two_preserves_v1_rows_and_backfills_mailboxes() -> Result<(), super::StoreError> {

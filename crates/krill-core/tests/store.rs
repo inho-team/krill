@@ -21,7 +21,7 @@ fn empty_database_creates_schema_and_configures_sqlite() {
         let cache: i64 = tx.pragma_query_value(None, "cache_size", |row| row.get(0))?;
         let busy: i64 = tx.pragma_query_value(None, "busy_timeout", |row| row.get(0))?;
         let foreign_keys: i64 = tx.pragma_query_value(None, "foreign_keys", |row| row.get(0))?;
-        assert_eq!((version, mode.as_str(), cache, busy, foreign_keys), (3, "wal", -2048, 5000, 1));
+        assert_eq!((version, mode.as_str(), cache, busy, foreign_keys), (4, "wal", -2048, 5000, 1));
         let mut query = tx.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")?;
         let names = query.query_map([], |row| row.get::<_, String>(0))?
             .collect::<Result<Vec<_>, _>>()?;
@@ -46,7 +46,7 @@ fn reopening_preserves_schema_version_and_data() {
         .tx(|tx| {
             let version: i64 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
             let path: String = tx.query_row("SELECT path FROM repos", [], |row| row.get(0))?;
-            assert_eq!((version, path.as_str()), (3, "/repo"));
+            assert_eq!((version, path.as_str()), (4, "/repo"));
             Ok(())
         })
         .unwrap();
@@ -75,10 +75,10 @@ fn transaction_rolls_back_when_callback_returns_error() {
 fn newer_schema_is_rejected() {
     let file = Database::new();
     let conn = Connection::open(&file.path).unwrap();
-    conn.pragma_update(None, "user_version", 4).unwrap();
+    conn.pragma_update(None, "user_version", 5).unwrap();
     assert!(matches!(
         Store::open(&file.path),
-        Err(StoreError::UnsupportedVersion(4))
+        Err(StoreError::UnsupportedVersion(5))
     ));
 }
 

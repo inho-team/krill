@@ -40,9 +40,34 @@ fn offer_redeems_once() {
     let device = pair(&store, &SECRET);
     assert_eq!(store.device_by_key(&KEY).unwrap().unwrap().id, device.id);
     assert!(matches!(
-        store.redeem_offer(&SECRET, &KEY, "phone", NOW),
+        store.redeem_offer(&SECRET, &[3; 32], "other phone", NOW),
         Ok(Redeem::Rejected("used"))
     ));
+}
+
+#[test]
+fn retrying_used_offer_keeps_the_original_device_without_reactivating_it() {
+    let dir = Scratch::new();
+    let store = dir.store();
+    let expires = store.create_offer(&SECRET, NOW).unwrap();
+    let original = pair(&store, &SECRET);
+    drop(store);
+    let store = dir.store();
+    let Redeem::Paired(retry) = store
+        .redeem_offer(&SECRET, &KEY, "new name", expires + 1)
+        .unwrap()
+    else {
+        unreachable!("the original device can retry registration");
+    };
+    assert_eq!(retry.id, original.id);
+    assert_eq!(retry.name, original.name);
+    assert_eq!(store.devices().unwrap().len(), 1);
+    assert!(store.revoke_device(&retry.id, expires + 2).unwrap());
+    assert!(matches!(
+        store.redeem_offer(&SECRET, &KEY, "phone", expires + 3),
+        Ok(Redeem::Rejected("used"))
+    ));
+    assert!(store.device_by_key(&KEY).unwrap().is_none());
 }
 
 #[test]
