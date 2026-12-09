@@ -6,6 +6,7 @@ pub mod holder;
 pub mod orch;
 pub mod platform;
 pub mod receipts;
+pub mod remote;
 pub mod screen;
 pub mod status;
 pub mod store;

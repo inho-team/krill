@@ -18,6 +18,10 @@ pub struct Store {
 }
 
 impl Store {
+    pub(crate) fn connection(&self) -> &Connection {
+        &self.connection
+    }
+
     /// Opens a session database and applies pending migrations.
     ///
     /// # Errors

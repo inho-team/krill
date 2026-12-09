@@ -48,6 +48,21 @@ impl SessionPaths {
         self.root.join("krill.db")
     }
 
+    /// Returns the remote transport's private configuration directory.
+    pub fn remote_dir(&self) -> PathBuf {
+        self.root.join("remote")
+    }
+
+    /// Returns the path to the daemon's persistent remote identity.
+    pub fn remote_identity(&self) -> PathBuf {
+        self.remote_dir().join("identity")
+    }
+
+    /// Returns the path to the remote listener configuration.
+    pub fn remote_config(&self) -> PathBuf {
+        self.remote_dir().join("config.toml")
+    }
+
     /// Computes paths for an explicit data home and session.
     ///
     /// Use a session name already known to satisfy `[A-Za-z0-9_-]{1,64}`.

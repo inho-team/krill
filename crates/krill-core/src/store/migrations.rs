@@ -2,7 +2,11 @@ use rusqlite::{Connection, TransactionBehavior};
 
 use super::StoreError;
 
-const MIGRATIONS: &[(i64, &str)] = &[(1, INITIAL_SCHEMA), (2, ORCHESTRATION_SCHEMA)];
+const MIGRATIONS: &[(i64, &str)] = &[
+    (1, INITIAL_SCHEMA),
+    (2, ORCHESTRATION_SCHEMA),
+    (3, REMOTE_SCHEMA),
+];
 
 pub(super) fn apply(connection: &mut Connection) -> Result<(), StoreError> {
     // Serialize the version check and migration with other openers of the database.
@@ -145,6 +149,25 @@ UPDATE messages SET run_id = COALESCE(
 
 CREATE INDEX messages_terminal_fifo ON messages(recipient_terminal_id, sequence);
 CREATE INDEX messages_terminal_unread ON messages(recipient_terminal_id, sequence) WHERE read = 0;
+";
+
+const REMOTE_SCHEMA: &str = r"
+-- Remote timestamps store Unix seconds.
+CREATE TABLE devices (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    public_key BLOB NOT NULL UNIQUE,
+    created_at INTEGER NOT NULL,
+    last_seen_at INTEGER,
+    revoked_at INTEGER
+) STRICT;
+
+CREATE TABLE pair_offers (
+    secret_hash BLOB PRIMARY KEY,
+    expires_at INTEGER NOT NULL,
+    used_at INTEGER,
+    failures INTEGER NOT NULL DEFAULT 0
+) STRICT;
 ";
 
 #[cfg(test)]
