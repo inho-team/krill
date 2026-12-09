@@ -9,3 +9,5 @@ pub use error::EditorError;
 
 #[cfg(test)]
 mod tests;
+
+pub mod semantic;
