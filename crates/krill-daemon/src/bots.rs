@@ -4,4 +4,5 @@ pub(crate) mod clock;
 pub(crate) mod convert;
 pub(crate) mod home;
 pub(crate) mod home_chat;
+pub(crate) mod jobs;
 pub(crate) mod launcher;

@@ -16,6 +16,7 @@ use krill_core::store::StoreError;
 
 use crate::platform::{Wake, WakeReader};
 use crate::runtime::{DomainEvent, Runtime, diagnostic};
+use crate::server::Server;
 use crate::store_handle::StoreHandle;
 
 /// Longest single sleep, after which the wall clock is compared again.
@@ -35,7 +36,8 @@ pub(crate) fn sleep_for(next_due: Option<i64>, now: i64) -> Option<Duration> {
     Some(Duration::from_millis(wait).min(MAX_SLEEP))
 }
 
-fn wall_ms() -> i64 {
+/// Returns the current Unix time in milliseconds.
+pub(crate) fn wall_ms() -> i64 {
     i64::try_from(
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -203,14 +205,14 @@ impl Inner {
     }
 }
 
-/// Builds the callback that handles everything due: reminders now, scheduled jobs later.
-pub(crate) fn on_due(store: Arc<StoreHandle>, runtime: Weak<Runtime>) -> OnDue {
+/// Builds the callback that handles everything due: reminders, then scheduled jobs.
+pub(crate) fn on_due(server: Weak<Server>) -> OnDue {
     Arc::new(move |now| {
-        let Some(runtime) = runtime.upgrade() else {
+        let Some(server) = server.upgrade() else {
             return;
         };
-        fire_reminders(&store, &runtime, now);
-        // The job runner joins this callback in the scheduled-jobs task.
+        fire_reminders(&server.store, &server.runtime, now);
+        super::jobs::run_due(&server, now);
     })
 }
 

@@ -186,20 +186,26 @@ fn wake(server: &Server, terminal: i64, moved: u64) {
     }
 }
 
+/// Returns the daemon's session routing variables, so a launched agent reaches this daemon.
+pub(crate) fn session_env() -> Vec<(String, String)> {
+    SESSION_ENV
+        .iter()
+        .filter_map(|name| Some(((*name).to_owned(), std::env::var(name).ok()?)))
+        .collect()
+}
+
 /// Launches the Home Chat; the flag is true when the saved conversation was abandoned.
 fn start(server: &Server, bot: &Bot) -> Result<(i64, bool), RpcError> {
     let env = bot.env.as_deref().unwrap_or_default();
     let mut spec = LaunchSpec {
         agent: bot.agent,
         cwd: bot.home.clone(),
+        worktree: None,
         label: format!("bot:{}", bot.name),
         resume: bot.home_session.clone(),
         prompt: None,
         model: bot.model.clone(),
-        extra_env: SESSION_ENV
-            .iter()
-            .filter_map(|name| Some(((*name).to_owned(), std::env::var(name).ok()?)))
-            .collect(),
+        extra_env: session_env(),
     };
     if spec.resume.is_none() {
         return launched(bot, launcher::launch(&spec, env)).map(|id| (id, false));

@@ -20,6 +20,8 @@ use crate::store::StoreError;
 pub const JOB_NOT_FOUND: &str = "job_not_found";
 /// Error code for a job change the caller may not make.
 pub const JOB_FORBIDDEN: &str = "job_forbidden";
+/// Error code for starting a job whose previous run is still going.
+pub const JOB_RUNNING: &str = "job_running";
 
 /// Consecutive failures after which a job is disabled.
 const FAILURE_LIMIT: u32 = 3;
@@ -661,6 +663,83 @@ pub fn running(tx: &Transaction<'_>) -> Result<Vec<(i64, i64, Option<i64>)>, Sto
         .collect::<Result<_, _>>()?)
 }
 
+/// One recorded run of a job.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct JobRun {
+    /// Database identifier.
+    pub id: i64,
+    /// The job that ran.
+    pub job_id: i64,
+    /// When the run started.
+    pub started_at: i64,
+    /// When the run ended; `None` while it is going.
+    pub ended_at: Option<i64>,
+    /// How the run ended, or [`RunStatus::Running`].
+    pub status: RunStatus,
+    /// The terminal the run used.
+    pub terminal: Option<i64>,
+    /// The agent's summary or the failure reason.
+    pub summary: Option<String>,
+}
+
+fn read_run(row: &Row<'_>) -> rusqlite::Result<JobRun> {
+    Ok(JobRun {
+        id: row.get(0)?,
+        job_id: row.get(1)?,
+        started_at: row.get(2)?,
+        ended_at: row.get(3)?,
+        status: parse_column(row, 4)?,
+        terminal: row.get(5)?,
+        summary: row.get(6)?,
+    })
+}
+
+/// Lists a job's runs, newest first, at most `limit` of them.
+///
+/// # Errors
+///
+/// Returns `job_not_found` for an unknown job, or a database error.
+pub fn runs(tx: &Transaction<'_>, job_id: i64, limit: u32) -> Result<Vec<JobRun>, StoreError> {
+    if get(tx, job_id)?.is_none() {
+        return Err(not_found(job_id));
+    }
+    let mut query = tx.prepare(
+        "SELECT id, job_id, started_at, ended_at, status, terminal, summary
+         FROM job_runs WHERE job_id = ?1 ORDER BY id DESC LIMIT ?2",
+    )?;
+    Ok(query
+        .query_map((job_id, i64::from(limit)), read_run)?
+        .collect::<Result<_, _>>()?)
+}
+
+/// Starts a run of a job right away, outside its schedule.
+///
+/// The schedule and the `enabled` flag are left alone, so a paused job can still be run by
+/// hand.
+///
+/// # Errors
+///
+/// Returns `job_not_found` for an unknown job, `job_running` when its previous run is still
+/// going, or a database error.
+pub fn start_now(tx: &Transaction<'_>, job_id: i64, now: i64) -> Result<Claim, StoreError> {
+    if get(tx, job_id)?.is_none() {
+        return Err(not_found(job_id));
+    }
+    if is_running(tx, job_id)? {
+        return Err(rejected(
+            JOB_RUNNING,
+            format!("job {job_id} is still running"),
+        ));
+    }
+    let run_id = start_run(tx, job_id, now)?;
+    let job = get(tx, job_id)?.ok_or_else(|| not_found(job_id))?;
+    Ok(Claim {
+        job,
+        run_id,
+        missed: 0,
+    })
+}
+
 /// Records the terminal a running run uses.
 ///
 /// # Errors
@@ -997,6 +1076,35 @@ mod tests {
                 JOB_NOT_FOUND,
             );
             assert_code(set_run_terminal(tx, 999, 1), JOB_NOT_FOUND);
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn start_now_runs_paused_job_once_and_lists_runs() -> Result<(), StoreError> {
+        let (_dir, mut store) = setup();
+        store.write(|tx| {
+            let tz = utc();
+            let job = create(tx, &new_job("web", "a", "every 60m"), T0, &tz)?;
+            let job = set_enabled(tx, job.id, false, T0, &tz)?;
+            let claim = start_now(tx, job.id, T0 + MIN)?;
+            assert_eq!(claim.missed, 0);
+            assert_eq!(claim.job.next_run_at, job.next_run_at);
+            assert!(!claim.job.enabled);
+            assert_code(start_now(tx, job.id, T0 + 2 * MIN), JOB_RUNNING);
+            assert_code(start_now(tx, 999, T0), JOB_NOT_FOUND);
+            let _finish = finish_run(tx, claim.run_id, RunStatus::Ok, Some("fine"), T0 + 3 * MIN)?;
+            let second = start_now(tx, job.id, T0 + 4 * MIN)?;
+            let listed = runs(tx, job.id, 10)?;
+            assert_eq!(
+                listed.iter().map(|run| run.id).collect::<Vec<_>>(),
+                [second.run_id, claim.run_id]
+            );
+            assert_eq!(listed[1].status, RunStatus::Ok);
+            assert_eq!(listed[1].summary.as_deref(), Some("fine"));
+            assert_eq!(listed[1].ended_at, Some(T0 + 3 * MIN));
+            assert_eq!(runs(tx, job.id, 1)?.len(), 1);
+            assert_code(runs(tx, 999, 1), JOB_NOT_FOUND);
             Ok(())
         })
     }

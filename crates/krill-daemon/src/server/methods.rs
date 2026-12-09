@@ -271,6 +271,15 @@ fn call_more(server: &Server, method: &str, args: Value) -> Result<Value, RpcErr
         | krill_protocol::bots::AGENDA_SHOW
         | krill_protocol::bots::AGENDA_UPDATE
         | krill_protocol::bots::AGENDA_RM
+        | krill_protocol::bots::JOB_CREATE
+        | krill_protocol::bots::JOB_LIST
+        | krill_protocol::bots::JOB_SHOW
+        | krill_protocol::bots::JOB_PAUSE
+        | krill_protocol::bots::JOB_RESUME
+        | krill_protocol::bots::JOB_RUN
+        | krill_protocol::bots::JOB_RM
+        | krill_protocol::bots::JOB_RUNS
+        | krill_protocol::bots::JOB_PAUSE_ALL
         | krill_protocol::bots::INBOX_LIST
         | krill_protocol::bots::INBOX_SHOW
         | krill_protocol::bots::INBOX_DONE

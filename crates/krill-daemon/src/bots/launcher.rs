@@ -31,8 +31,10 @@ static NEXT_PROMPT: AtomicU64 = AtomicU64::new(0);
 pub(crate) struct LaunchSpec {
     /// Agent program.
     pub(crate) agent: BotAgent,
-    /// Working directory of the new terminal.
+    /// Working directory of the new terminal, unless `worktree` is given.
     pub(crate) cwd: PathBuf,
+    /// Managed worktree selector the CLI resolves into the working directory instead of `cwd`.
+    pub(crate) worktree: Option<String>,
     /// Terminal label.
     pub(crate) label: String,
     /// Agent conversation to resume.
@@ -129,16 +131,18 @@ fn program() -> io::Result<PathBuf> {
 
 /// Builds the `krill agent launch` arguments.
 fn arguments(spec: &LaunchSpec, prompt_file: Option<&Path>) -> Vec<OsString> {
+    let place: [OsString; 2] = match &spec.worktree {
+        Some(selector) => ["--worktree".into(), selector.into()],
+        None => ["--cwd".into(), spec.cwd.clone().into()],
+    };
     let mut args: Vec<OsString> = vec![
         "agent".into(),
         "launch".into(),
         "--agent".into(),
         spec.agent.as_str().into(),
-        "--cwd".into(),
-        spec.cwd.clone().into(),
-        "--label".into(),
-        spec.label.clone().into(),
     ];
+    args.extend(place);
+    args.extend(["--label".into(), spec.label.clone().into()]);
     if let Some(session) = &spec.resume {
         args.extend(["--resume".into(), session.into()]);
     }
@@ -265,6 +269,7 @@ mod tests {
         LaunchSpec {
             agent: BotAgent::Codex,
             cwd: PathBuf::from("/home/bots/web"),
+            worktree: None,
             label: "bot:web".into(),
             resume: Some("abc".into()),
             prompt: None,
@@ -299,6 +304,32 @@ mod tests {
                 "m",
                 "--prompt-file",
                 "/tmp/p",
+                "--json"
+            ]
+        );
+    }
+
+    #[test]
+    fn worktree_selector_replaces_cwd() {
+        let spec = LaunchSpec {
+            worktree: Some("branch:fix".into()),
+            resume: None,
+            model: None,
+            ..spec()
+        };
+        let args = arguments(&spec, None);
+        let args: Vec<_> = args.iter().map(|arg| arg.to_str().unwrap()).collect();
+        assert_eq!(
+            args,
+            [
+                "agent",
+                "launch",
+                "--agent",
+                "codex",
+                "--worktree",
+                "branch:fix",
+                "--label",
+                "bot:web",
                 "--json"
             ]
         );

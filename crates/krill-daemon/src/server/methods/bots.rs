@@ -4,6 +4,7 @@ use std::io;
 
 mod agenda;
 mod inbox;
+mod jobs;
 mod tickets;
 
 use krill_core::bots::hop;
@@ -33,6 +34,7 @@ pub(super) fn call(server: &Server, method: &str, args: Value) -> Result<Value, 
         wire::BOT_SEND => send(server, &params(args)?),
         method if method.starts_with("bots.ticket_") => tickets::call(server, method, args),
         method if method.starts_with("bots.agenda_") => agenda::call(server, method, args),
+        method if method.starts_with("bots.job_") => jobs::call(server, method, args),
         wire::NOTIFY => inbox::call(server, method, args),
         method if method.starts_with("bots.inbox_") => inbox::call(server, method, args),
         _ => Err(rpc_error(-32601, "method_not_found")),

@@ -2,11 +2,13 @@
 
 use krill_core::bots::agenda::{AgendaItem, AgendaKind};
 use krill_core::bots::inbox::{InboxItem, InboxKind};
+use krill_core::bots::jobs::{Job, JobRun, Notify, RunStatus};
 use krill_core::bots::registry::{Bot, BotAgent, BotRole};
 use krill_core::bots::tickets::{EventKind, Priority, Ticket, TicketEvent, TicketStatus};
 use krill_protocol::bots::{
     WireAgendaItem, WireAgendaKind, WireBot, WireBotAgent, WireBotRole, WireEventKind,
-    WireInboxItem, WireInboxKind, WirePriority, WireTicket, WireTicketEvent, WireTicketStatus,
+    WireInboxItem, WireInboxKind, WireJob, WireJobRun, WireNotify, WirePriority, WireRunStatus,
+    WireTicket, WireTicketEvent, WireTicketStatus,
 };
 
 pub(crate) const fn core_role(role: WireBotRole) -> BotRole {
@@ -190,5 +192,62 @@ pub(crate) fn wire_inbox_item(item: InboxItem) -> WireInboxItem {
         bot: item.bot,
         created_at: item.created_at,
         done_at: item.done_at,
+    }
+}
+
+pub(crate) const fn core_notify(notify: WireNotify) -> Notify {
+    match notify {
+        WireNotify::Always => Notify::Always,
+        WireNotify::OnFailure => Notify::OnFailure,
+        WireNotify::Never => Notify::Never,
+    }
+}
+
+const fn wire_notify(notify: Notify) -> WireNotify {
+    match notify {
+        Notify::Always => WireNotify::Always,
+        Notify::OnFailure => WireNotify::OnFailure,
+        Notify::Never => WireNotify::Never,
+    }
+}
+
+const fn wire_run_status(status: RunStatus) -> WireRunStatus {
+    match status {
+        RunStatus::Ok => WireRunStatus::Ok,
+        RunStatus::Failed => WireRunStatus::Failed,
+        RunStatus::Skipped => WireRunStatus::Skipped,
+        RunStatus::Missed => WireRunStatus::Missed,
+        RunStatus::Running => WireRunStatus::Running,
+    }
+}
+
+pub(crate) fn wire_job(job: Job) -> WireJob {
+    WireJob {
+        id: job.id,
+        bot: job.bot,
+        name: job.name,
+        schedule_text: job.schedule_text,
+        prompt: job.prompt,
+        cwd: job.cwd,
+        enabled: job.enabled,
+        next_run_at: job.next_run_at,
+        last_run_at: job.last_run_at,
+        last_status: job.last_status.map(wire_run_status),
+        failure_streak: job.failure_streak,
+        catch_up: job.catch_up,
+        notify: wire_notify(job.notify),
+        created_by: job.created_by.to_string(),
+    }
+}
+
+pub(crate) fn wire_job_run(run: JobRun) -> WireJobRun {
+    WireJobRun {
+        id: run.id,
+        job_id: run.job_id,
+        started_at: run.started_at,
+        ended_at: run.ended_at,
+        status: wire_run_status(run.status),
+        terminal: run.terminal,
+        summary: run.summary,
     }
 }

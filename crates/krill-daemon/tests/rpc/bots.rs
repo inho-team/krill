@@ -8,6 +8,9 @@ use serde_json::Value;
 
 use super::{Client, Daemon, json, wait_for};
 
+#[path = "jobs.rs"]
+mod jobs;
+
 fn key(id: &str) -> Value {
     json!({"caller": {"terminal": 1}, "request_id": id})
 }
@@ -144,18 +147,32 @@ impl Launcher {
         );
         fs::write(&script, body).unwrap();
         fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
-        daemon.start_configured("rpc-test", |command, home| {
-            let _command = command
-                .env("KRILL_BOTS_DIR", home.join("bots"))
-                .env("KRILL_TEST_LAUNCHER", &script);
-        });
-        let client = daemon.client();
+        let client = Self::serve(&mut daemon);
         Self {
             daemon,
             client,
             log,
             next_id,
         }
+    }
+
+    /// Starts the daemon with the fake launcher and one-second job grace.
+    fn serve(daemon: &mut Daemon) -> Client {
+        let script = daemon.home.join("fake-krill");
+        daemon.start_configured("rpc-test", |command, home| {
+            let _command = command
+                .env("KRILL_BOTS_DIR", home.join("bots"))
+                .env("KRILL_TEST_LAUNCHER", &script)
+                .env("KRILL_TEST_JOB_TIMINGS", "1000,60000");
+        });
+        daemon.client()
+    }
+
+    /// Stops the daemon and starts it again in the same home.
+    fn restart(&mut self) {
+        self.daemon.sigterm();
+        self.daemon.wait();
+        self.client = Self::serve(&mut self.daemon);
     }
 
     fn create(&mut self, name: &str, role: &str) {

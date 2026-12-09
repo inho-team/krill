@@ -5,7 +5,7 @@ use std::error::Error;
 use std::io;
 use std::net::Shutdown;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, UNIX_EPOCH};
 use std::{env, fs};
@@ -36,6 +36,7 @@ pub(crate) struct Server {
     pub(crate) wake: crate::orch::WakeEngine,
     pub(crate) bot_launches: crate::bots::home_chat::LaunchLocks,
     pub(crate) clock: crate::bots::clock::Clock,
+    pub(crate) jobs: crate::bots::jobs::Runner,
     projects: Mutex<()>,
     receipted_runs: Mutex<()>,
     browser: crate::browser::Browser,
@@ -74,36 +75,10 @@ pub fn serve(build_id: Option<String>) -> Result<(), Box<dyn Error>> {
                 return Err(error.into());
             }
         };
-        let runtime = Arc::new(runtime);
-        let wake = crate::orch::WakeEngine::new(
-            &runtime,
-            Arc::new(methods::orch::DatabaseMailbox(Arc::clone(&runtime.store))),
-        );
-        let clock = crate::bots::clock::Clock::new(
-            Arc::clone(&runtime.store),
-            crate::bots::clock::on_due(Arc::clone(&runtime.store), Arc::downgrade(&runtime)),
-        );
-        let server = Arc::new_cyclic(|server| {
-            #[cfg(not(unix))]
-            let _ = server;
-            Server {
-                computer: crate::computer::Computer::new(&paths.root),
-                browser: crate::browser::Browser::start(&paths, &runtime),
-                store: Arc::clone(&runtime.store),
-                runtime,
-                projects: Mutex::new(()),
-                wake,
-                receipted_runs: Mutex::new(()),
-                bot_launches: crate::bots::home_chat::LaunchLocks::default(),
-                clock,
-                build_id,
-                stopping,
-                #[cfg(unix)]
-                remote: crate::remote::Remote::new(paths.clone(), server.clone()),
-            }
-        });
+        let server = build(&paths, runtime, build_id, stopping);
         if paths.db().is_file() {
             methods::orch::restore(&server);
+            crate::bots::jobs::recover(&server);
             server.clock.rearm();
         }
         #[cfg(unix)]
@@ -117,6 +92,7 @@ pub fn serve(build_id: Option<String>) -> Result<(), Box<dyn Error>> {
     server.runtime.cancel_terminal_waits();
     server.wake.shutdown();
     server.clock.shutdown();
+    server.jobs.shutdown();
     #[cfg(unix)]
     server.remote.shutdown();
     for connection in &connections {
@@ -131,6 +107,47 @@ pub fn serve(build_id: Option<String>) -> Result<(), Box<dyn Error>> {
         .ok_or_else(|| io::Error::other("wake engine still owns runtime"))?
         .shutdown();
     Ok(outcome?)
+}
+
+/// Assembles the server around a started runtime; nothing runs until the caller rearms.
+fn build(
+    paths: &SessionPaths,
+    runtime: Runtime,
+    build_id: String,
+    stopping: Arc<AtomicBool>,
+) -> Arc<Server> {
+    let runtime = Arc::new(runtime);
+    let wake = crate::orch::WakeEngine::new(
+        &runtime,
+        Arc::new(methods::orch::DatabaseMailbox(Arc::clone(&runtime.store))),
+    );
+    Arc::new_cyclic(|server: &Weak<Server>| {
+        let clock = crate::bots::clock::Clock::new(
+            Arc::clone(&runtime.store),
+            crate::bots::clock::on_due(server.clone()),
+        );
+        let jobs = crate::bots::jobs::Runner::new(
+            server.clone(),
+            crate::bots::jobs::krill_home(&paths.root),
+            crate::bots::jobs::JobTimings::from_env(),
+        );
+        Server {
+            computer: crate::computer::Computer::new(&paths.root),
+            browser: crate::browser::Browser::start(paths, &runtime),
+            store: Arc::clone(&runtime.store),
+            runtime,
+            projects: Mutex::new(()),
+            wake,
+            receipted_runs: Mutex::new(()),
+            bot_launches: crate::bots::home_chat::LaunchLocks::default(),
+            clock,
+            jobs,
+            build_id,
+            stopping,
+            #[cfg(unix)]
+            remote: crate::remote::Remote::new(paths.clone(), server.clone()),
+        }
+    })
 }
 
 pub(crate) struct Connection {

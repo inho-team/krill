@@ -205,6 +205,15 @@ impl Runtime {
             .ok_or(RuntimeError::UnknownTerminal(id))
     }
 
+    /// Returns the absolute offset just past the terminal's latest output, without copying it.
+    pub(crate) fn output_end(&self, id: TermId) -> Option<u64> {
+        self.shared
+            .lock()
+            .output
+            .get(&id)
+            .and_then(terminals::Output::end_offset)
+    }
+
     pub(crate) fn output_snapshot(
         &self,
         id: TermId,
