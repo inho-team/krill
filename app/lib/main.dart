@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'desktop/machine_switcher.dart';
 import 'l10n/app_localizations.dart';
 import 'mobile/mobile_home.dart';
 import 'src/rust/frb_generated.dart';
@@ -30,7 +31,7 @@ Future<void> main() async {
   await initializeBridge();
   final home = Platform.isIOS || Platform.isAndroid
       ? await createMobileHome()
-      : const Scaffold();
+      : const DesktopHome();
   runApp(KrillApp(home: home));
 }
 

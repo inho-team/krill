@@ -4,8 +4,10 @@ on:
   pull_request:
     paths: ['app/**', 'crates/**', 'Cargo.*', 'rust-toolchain.toml', '.github/workflows/app.yml']
   push:
-    branches: [main]
     paths: ['app/**', 'crates/**', 'Cargo.*', 'rust-toolchain.toml', '.github/workflows/app.yml']
+
+permissions:
+  contents: read
 
 jobs:
   android:
@@ -15,7 +17,7 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.50.2'
@@ -38,3 +40,28 @@ jobs:
           cache: true
       - run: rustup target add aarch64-apple-ios-sim x86_64-apple-ios
       - run: app/tool/build_ios_sim.sh
+
+  macos:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.2'
+          channel: stable
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+        working-directory: app
+      - run: flutter gen-l10n
+        working-directory: app
+      - run: flutter analyze
+        working-directory: app
+      - run: flutter test
+        working-directory: app
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Install bridge generator
+        run: cargo install --locked --version 2.13.0 flutter_rust_bridge_codegen
+      - run: app/tool/build.sh
+      - name: Verify generated bindings
+        run: git diff --exit-code

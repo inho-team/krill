@@ -16,6 +16,7 @@ use super::session::RPC_TIMEOUT;
 
 pub(super) const LOCAL_ID: &str = "local";
 const REGISTRY: &str = "machines.json";
+const REGISTERED_WITHOUT_STORAGE: &str = "pairing_registered_local_store_failed";
 static NEXT_FILE: AtomicU64 = AtomicU64::new(0);
 
 /// How the application reaches the machine.
@@ -91,8 +92,8 @@ pub fn add_machine(
         kind: MachineKind::Remote,
         addresses: target.addresses,
     };
-    let key = key_path(app_dir, &info.id)?;
-    atomic_write(&key, &target.device.private)?;
+    let key = key_path(app_dir, &info.id).context(REGISTERED_WITHOUT_STORAGE)?;
+    atomic_write(&key, &target.device.private).context(REGISTERED_WITHOUT_STORAGE)?;
     registry.push(StoredMachine {
         info: info.clone(),
         daemon_key: target.daemon_key,
@@ -100,7 +101,7 @@ pub fn add_machine(
     });
     if let Err(error) = write_registry(app_dir, &registry) {
         drop(fs::remove_file(key));
-        return Err(error);
+        return Err(error.context(REGISTERED_WITHOUT_STORAGE));
     }
     Ok(info)
 }

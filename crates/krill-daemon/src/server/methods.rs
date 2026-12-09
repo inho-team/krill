@@ -13,6 +13,7 @@ use krill_protocol::agent::{
     ChatSubscribeResult, PROMPT_ANSWER, PromptAnswerParams,
 };
 use krill_protocol::api::{self, Empty};
+use krill_protocol::fs::FS_LIST;
 use krill_protocol::git::{GIT_DIFF, GIT_STATUS};
 use krill_protocol::hello::PROTOCOL;
 #[cfg(unix)]
@@ -35,6 +36,7 @@ use super::streams::Channel;
 use super::{ConnectionOrigin, Server};
 
 mod agent_update;
+mod fs;
 mod git;
 mod layout;
 pub(super) mod orch;
@@ -71,6 +73,7 @@ pub(super) fn dispatch<'a>(
             open_channel(server, request, next_channel, &mut reply.channel, wake)
         }
         AGENT_SESSION_REPORT => report_session(&server.runtime, params(request.params)),
+        FS_LIST => params(request.params).and_then(|params| fs::list(&params)),
         GIT_STATUS => params(request.params).and_then(|params| git::status(&params)),
         GIT_DIFF => params(request.params).and_then(|params| git::diff(&params)),
         CHAT_REPLY => {
@@ -309,6 +312,23 @@ fn call_more(server: &Server, method: &str, args: Value) -> Result<Value, RpcErr
         krill_protocol::agent_update::CHECK | krill_protocol::agent_update::RUN => {
             agent_update::call(&server.agent_updates, method, args)
         }
+        krill_protocol::usage::LIMITS => {
+            params::<Empty>(args).and_then(|_| value(server.usage.limits()))
+        }
+        krill_protocol::usage::STATS => params(args).and_then(|query| {
+            server
+                .usage
+                .stats(&query)
+                .map_err(|message| rpc_error(-32602, message))
+                .and_then(value)
+        }),
+        krill_protocol::usage::REPORT => params(args).and_then(|report| {
+            if server.usage.report(report) {
+                value(Empty {})
+            } else {
+                Err(rpc_error(-32602, "only Claude limits are reported"))
+            }
+        }),
         _ => orch::call(server, method, args),
     }
 }

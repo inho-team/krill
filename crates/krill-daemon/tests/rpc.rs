@@ -30,6 +30,8 @@ mod agent_update;
 mod browser;
 #[path = "rpc/chat.rs"]
 mod chat;
+#[path = "rpc/fs.rs"]
+mod files;
 #[path = "rpc/git.rs"]
 mod git;
 #[path = "rpc/layout.rs"]
@@ -38,6 +40,8 @@ mod layout;
 mod power;
 #[path = "rpc/size.rs"]
 mod size;
+#[path = "rpc/usage.rs"]
+mod usage;
 
 // Keep fixture deadlines above the daemon's five-second holder operations.
 const TIMEOUT: Duration = Duration::from_secs(30);

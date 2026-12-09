@@ -115,7 +115,8 @@ class _TerminalPaneState extends State<TerminalPane> {
   String? _transformedInput;
 
   FocusNode get _focus => widget.focusNode ?? _localFocus;
-  bool get _waitingForReplay => _opening || _gate.replaying || _renderingReplay;
+  bool get _waitingForReplay =>
+      _opening || _reconnecting || _gate.replaying || _renderingReplay;
   bool get _canAttach =>
       _foreground && (widget.session != null || widget.connector != null);
 
@@ -197,6 +198,7 @@ class _TerminalPaneState extends State<TerminalPane> {
       if (_reconnecting) setState(() => _reconnecting = false);
       if (_cols != cols || _rows != rows) port.resize(_cols, _rows);
       if (!_gate.replaying) _finishReplay();
+      if (!_current(generation)) return;
       _output = port.read().listen(
         (bytes) {
           if (_current(generation)) _receive(bytes);
@@ -251,6 +253,7 @@ class _TerminalPaneState extends State<TerminalPane> {
       );
       _gate.consumed(replayCount);
       if (!_gate.replaying) _finishReplay();
+      if (_port == null) return;
     }
     if (replayCount < bytes.length) {
       _decoder.addSlice(bytes, replayCount, bytes.length, false);

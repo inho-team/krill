@@ -1,4 +1,5 @@
 use std::env;
+use std::fs;
 use std::io::{self, Read};
 use std::sync::mpsc;
 use std::thread;
@@ -8,6 +9,7 @@ use clap::Args;
 use krill_client::Client;
 use krill_protocol::agent::{AGENT_SESSION_REPORT, AgentSession, AgentSessionReportParams};
 use krill_protocol::api::{self, Empty, StatusReportParams, TermId};
+use krill_protocol::usage::{self, LimitWindow, ReportParams, UsageProvider};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -17,6 +19,11 @@ use crate::agents::Agent;
 // Leave room for process startup within the caller's two-second timeout.
 const BUDGET: Duration = Duration::from_millis(1250);
 const MAX_INPUT: u64 = 1 << 20;
+/// Hook event name for Claude's status line command.
+const STATUS_LINE: &str = "statusline";
+/// Claude refreshes its status line several times a second; report at most this often.
+const STATUS_LINE_INTERVAL: Duration = Duration::from_secs(15);
+const STATUS_LINE_STAMP: &str = "claude-statusline.stamp";
 
 #[derive(Args)]
 pub(super) struct Hook {
@@ -37,7 +44,11 @@ pub(super) fn execute(args: Hook) {
     // A blocked stdin read or socket operation must not keep the CLI process alive.
     if thread::Builder::new()
         .spawn(move || {
-            report(&args, id, deadline);
+            if args.event == STATUS_LINE {
+                statusline(deadline);
+            } else {
+                report(&args, id, deadline);
+            }
             let _ = send.send(());
         })
         .is_ok()
@@ -115,5 +126,79 @@ fn status(event: &str, payload: Option<&Value>) -> Option<(&'static str, &'stati
         "Stop" | "StopFailure" => Some(("done", "")),
         "SessionStart" | "Interrupt" => Some(("idle", "")),
         _ => None,
+    }
+}
+
+fn statusline(deadline: Instant) {
+    let Some(windows) = payload().as_ref().and_then(claude_windows) else {
+        return;
+    };
+    let Ok(mut options) = options() else { return };
+    let stamp = options.paths.root.join(STATUS_LINE_STAMP);
+    let recent = fs::metadata(&stamp)
+        .and_then(|metadata| metadata.modified())
+        .ok()
+        .and_then(|modified| modified.elapsed().ok())
+        .is_some_and(|age| age < STATUS_LINE_INTERVAL);
+    if recent || fs::write(&stamp, b"").is_err() {
+        return;
+    }
+    options.autostart = false;
+    options.connect_timeout = deadline.saturating_duration_since(Instant::now());
+    let Ok(client) = Client::connect(&options) else {
+        return;
+    };
+    let report = ReportParams {
+        provider: UsageProvider::Claude,
+        windows,
+        plan: None,
+    };
+    send(&client, usage::REPORT, &report, deadline);
+}
+
+/// Reads `rate_limits` from Claude's status line input, as Claude 2.1.80 and later send it.
+fn claude_windows(payload: &Value) -> Option<Vec<LimitWindow>> {
+    let limits = payload.get("rate_limits")?;
+    let windows: Vec<LimitWindow> = [("five_hour", 300), ("seven_day", 10_080)]
+        .into_iter()
+        .filter_map(|(key, window_minutes)| {
+            let window = limits.get(key)?;
+            let used_percent = window
+                .get("used_percentage")
+                .or_else(|| window.get("utilization"))?
+                .as_f64()?;
+            Some(LimitWindow {
+                window_minutes,
+                used_percent,
+                resets_at: window.get("resets_at").and_then(Value::as_u64),
+            })
+        })
+        .collect();
+    (!windows.is_empty()).then_some(windows)
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::claude_windows;
+
+    #[test]
+    fn claude_status_line_limits_become_windows() {
+        let payload = json!({"rate_limits": {
+            "five_hour": {"used_percentage": 42.5, "resets_at": 1_797_000_000},
+            "seven_day": {"utilization": 10}
+        }});
+        let windows = claude_windows(&payload).unwrap();
+        assert_eq!(windows.len(), 2);
+        assert_eq!(
+            (windows[0].window_minutes, windows[0].resets_at),
+            (300, Some(1_797_000_000))
+        );
+        assert_eq!(
+            (windows[1].window_minutes, windows[1].resets_at),
+            (10_080, None)
+        );
+        assert!(claude_windows(&json!({"model": {}})).is_none());
     }
 }

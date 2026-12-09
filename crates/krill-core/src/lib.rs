@@ -17,4 +17,5 @@ pub mod store;
 pub mod tail;
 pub mod text;
 pub mod transcript;
+pub mod usage;
 pub mod worktree;
