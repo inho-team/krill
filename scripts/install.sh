@@ -228,14 +228,23 @@ for binary in "${binaries[@]}"; do
   run mv -f "$stage/$binary" "$install_dir/$binary"
 done
 
+restarted=0
 if [[ "$os" == Darwin ]]; then
   service="gui/$(id -u)/dev.krill.daemon"
   if [[ "$dry_run" == 1 ]] || launchctl print "$service" >/dev/null 2>&1; then
     run launchctl kickstart -k "$service"
+    restarted=1
   fi
 else
   if [[ "$dry_run" == 1 ]] ||
     [[ "$(systemctl --user show krill.service --property=LoadState --value 2>/dev/null)" == loaded ]]; then
     run systemctl --user restart krill
+    restarted=1
   fi
+fi
+
+# A daemon started on demand has no service to restart, so hand it over to the new build
+# while keeping its terminals. `daemon info` fails without starting one when none runs.
+if [[ "$restarted" == 0 ]] && "$install_dir/krill" daemon info >/dev/null 2>&1; then
+  run "$install_dir/krill" daemon restart
 fi
