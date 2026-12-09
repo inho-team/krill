@@ -7,11 +7,19 @@ use std::time::{Duration, Instant};
 
 use crate::platform::git;
 
-const STDOUT_LIMIT: usize = 1024 * 1024;
+pub(super) const STDOUT_LIMIT: usize = 1024 * 1024;
 const STDERR_LIMIT: usize = 64 * 1024;
 const POLL: Duration = Duration::from_millis(10);
 
-pub(super) fn run(mut command: Command, timeout: Duration) -> io::Result<Output> {
+pub(super) fn run(command: Command, timeout: Duration) -> io::Result<Output> {
+    let (output, limited) = run_bounded(command, timeout)?;
+    if output.status.success() && limited {
+        return Err(io::Error::other("git standard output exceeded 1 MiB"));
+    }
+    Ok(output)
+}
+
+pub(super) fn run_bounded(mut command: Command, timeout: Duration) -> io::Result<(Output, bool)> {
     git::isolate(&mut command);
     let mut child = command
         .stdout(Stdio::piped())
@@ -26,14 +34,14 @@ pub(super) fn run(mut command: Command, timeout: Duration) -> io::Result<Output>
     };
     let stdout = join(stdout)?;
     let stderr = join(stderr)?;
-    if status.success() && stdout.overflow {
-        return Err(io::Error::other("git standard output exceeded 1 MiB"));
-    }
-    Ok(Output {
-        status,
-        stdout: stdout.bytes,
-        stderr: stderr.bytes,
-    })
+    Ok((
+        Output {
+            status,
+            stdout: stdout.bytes,
+            stderr: stderr.bytes,
+        },
+        stdout.overflow,
+    ))
 }
 
 struct Captured {

@@ -28,6 +28,8 @@ mod agent;
 mod browser;
 #[path = "rpc/chat.rs"]
 mod chat;
+#[path = "rpc/git.rs"]
+mod git;
 #[path = "rpc/layout.rs"]
 mod layout;
 #[path = "rpc/size.rs"]

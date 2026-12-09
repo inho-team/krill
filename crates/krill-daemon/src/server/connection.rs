@@ -19,7 +19,7 @@ use super::writer::{self, AfterReply, Packet};
 use super::{ConnectionOrigin, Server};
 
 const REQUEST_BYTES: usize = 2 * wire::MAX_PAYLOAD;
-const RESPONSE_BYTES: usize = 1 << 20;
+pub(super) const RESPONSE_BYTES: usize = 1 << 20;
 const MAX_CHANNELS: usize = 64;
 
 pub(super) fn serve(mut socket: Stream, server: &Server, origin: ConnectionOrigin) {

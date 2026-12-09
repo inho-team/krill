@@ -7,27 +7,42 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::time::Duration;
 
-use krill_protocol::errors::GIT_FAILED;
+use krill_protocol::errors::{GIT_FAILED, NOT_A_REPOSITORY};
 
 mod capture;
 mod porcelain;
+mod status;
 
 pub use porcelain::GitWorktree;
+pub use status::{diff, status};
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 
 /// A system Git command or its output failed.
 #[derive(Debug)]
-pub struct GitError(String);
+pub struct GitError {
+    message: String,
+    code: &'static str,
+}
 
 impl GitError {
     /// Stable error code for CLI and RPC mapping.
     pub fn code(&self) -> &'static str {
-        GIT_FAILED
+        self.code
     }
 
     pub(crate) fn message(message: impl Into<String>) -> Self {
-        Self(message.into())
+        Self {
+            message: message.into(),
+            code: GIT_FAILED,
+        }
+    }
+
+    fn not_a_repository() -> Self {
+        Self {
+            message: "not a Git working tree".into(),
+            code: NOT_A_REPOSITORY,
+        }
     }
 
     fn from_output(output: &Output) -> Self {
@@ -43,7 +58,7 @@ impl GitError {
 
 impl fmt::Display for GitError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
+        f.write_str(&self.message)
     }
 }
 
@@ -61,7 +76,10 @@ impl From<io::Error> for GitError {
 ///
 /// Returns a Git error when the directory is outside a working tree.
 pub fn toplevel(path: &Path) -> Result<PathBuf, GitError> {
-    let mut bytes = checked(path, ["rev-parse", "--show-toplevel"])?;
+    decode_root(checked(path, ["rev-parse", "--show-toplevel"])?)
+}
+
+fn decode_root(mut bytes: Vec<u8>) -> Result<PathBuf, GitError> {
     if bytes.last() == Some(&b'\n') {
         let _newline = bytes.pop();
     }
@@ -257,6 +275,10 @@ fn checked_output(output: Output) -> Result<Vec<u8>, GitError> {
 }
 
 fn run(repo: &Path, args: impl IntoIterator<Item = impl AsRef<OsStr>>) -> Result<Output, GitError> {
+    Ok(capture::run(command(repo, args), TIMEOUT)?)
+}
+
+fn command(repo: &Path, args: impl IntoIterator<Item = impl AsRef<OsStr>>) -> Command {
     let mut command = Command::new("git");
     let _command = command
         .current_dir(repo)
@@ -268,5 +290,5 @@ fn run(repo: &Path, args: impl IntoIterator<Item = impl AsRef<OsStr>>) -> Result
         .env_remove("GIT_WORK_TREE")
         .env_remove("GIT_INDEX_FILE")
         .stdin(Stdio::null());
-    Ok(capture::run(command, TIMEOUT)?)
+    command
 }

@@ -88,6 +88,8 @@ pub const METHODS: &[&str] = &[
     crate::agent::PROMPT_ANSWER,
     crate::agent::CHAT_SUBSCRIBE,
     crate::agent::CHAT_REPLY,
+    crate::git::GIT_STATUS,
+    crate::git::GIT_DIFF,
     EVENTS_SUBSCRIBE,
     crate::layout::LAYOUT_GET,
     crate::layout::LAYOUT_SET,
@@ -147,6 +149,9 @@ pub const PROMPT_CHANGED: i32 = -32012;
 
 /// The terminal does not have a readable agent transcript.
 pub const NO_TRANSCRIPT: i32 = -32013;
+
+/// The directory is outside a Git working tree.
+pub const NOT_A_REPOSITORY: i32 = -32014;
 
 /// Params or result for a method with no fields.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]

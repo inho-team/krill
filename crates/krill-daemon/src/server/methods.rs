@@ -13,6 +13,7 @@ use krill_protocol::agent::{
     ChatSubscribeResult, PROMPT_ANSWER, PromptAnswerParams,
 };
 use krill_protocol::api::{self, Empty};
+use krill_protocol::git::{GIT_DIFF, GIT_STATUS};
 use krill_protocol::hello::PROTOCOL;
 use krill_protocol::rpc::{Request, RpcError};
 use serde::Serialize;
@@ -28,6 +29,7 @@ use crate::viewers::Viewer;
 use super::Server;
 use super::streams::Channel;
 
+mod git;
 mod layout;
 pub(super) mod orch;
 mod projects;
@@ -57,6 +59,8 @@ pub(super) fn dispatch(
             open_channel(server, request, next_channel, &mut reply.channel, wake)
         }
         AGENT_SESSION_REPORT => report_session(&server.runtime, params(request.params)),
+        GIT_STATUS => params(request.params).and_then(|params| git::status(&params)),
+        GIT_DIFF => params(request.params).and_then(|params| git::diff(&params)),
         CHAT_REPLY => {
             params(request.params).and_then(|params| chat_reply(&server.runtime, &params))
         }

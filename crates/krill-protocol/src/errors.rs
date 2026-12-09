@@ -48,6 +48,9 @@ pub const COMPUTER_ERROR: &str = "computer_error";
 /// The Git command failed.
 pub const GIT_FAILED: &str = "git_failed";
 
+/// The directory is outside a Git working tree.
+pub const NOT_A_REPOSITORY: &str = "not_a_repository";
+
 /// The request arguments are invalid.
 pub const INVALID_PARAMS: &str = "invalid_params";
 
