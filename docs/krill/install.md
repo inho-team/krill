@@ -4,6 +4,56 @@
 
 다른 기기에서 데몬에 접속하려면 [원격 연결과 기기 페어링](remote.md)을 참고하세요.
 
+## 모바일 앱 설치
+
+### Android
+
+Android 8.0 이상에서 APK를 설치할 수 있습니다. 저장소에서 디버그 서명한 릴리스 APK를 빌드하려면 Flutter와 Android SDK 37.0, NDK가 필요합니다.
+
+```sh
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+cd app
+flutter build apk --release
+devshare apk build/app/outputs/flutter-apk/app-release.apk
+```
+
+테일넷에 연결된 폰에서 출력된 주소를 열어 APK를 설치하세요. Android가 설치를 차단하면 APK를 연 앱의 알 수 없는 앱 설치 권한을 확인하세요. 푸시 설정과 파일 위치는 [Android 푸시](remote.md#android-푸시)에 있습니다.
+
+### iOS
+
+iOS 15 이상 기기에 설치할 수 있습니다. Mac에서 Flutter, Xcode, CocoaPods를 준비하고 저장소 루트에서 실행하세요.
+
+```sh
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+cd app
+flutter pub get
+(cd ios && pod install)
+open ios/Runner.xcworkspace
+```
+
+1. Xcode에서 **Runner → Signing & Capabilities**를 열고 자동 서명을 활성화한 뒤 Apple 계정의 **Personal Team**을 선택하세요.
+2. iPhone을 Mac에 연결해 신뢰를 승인하고, Xcode에서 그 기기를 실행 대상으로 선택하세요.
+3. **Product → Run**으로 설치하세요. 기기에서 개발자 모드를 요청하면 안내에 따라 켜세요.
+
+설치 뒤 컴퓨터에서 만든 `krill remote pair` QR을 앱으로 찍으면 첫 연결을 시작합니다.
+
+### 모바일 확인과 메모리 측정
+
+iOS 26.5 시뮬레이터의 `bridge_smoke_test.dart`가 Rust 브리지를 불러와 앱 데이터 폴더의 머신 목록을 읽는 것을 확인했습니다.
+
+Android에서는 세션 세 개가 보이는 목록과 그중 하나의 터미널에서 각각 `TOTAL PSS`를 기록합니다.
+
+```sh
+adb shell dumpsys meminfo dev.krill.app
+```
+
+Android 15 ARM64 에뮬레이터에서 푸시를 비활성화한 디버그 APK를 측정했습니다.
+
+| 화면 | TOTAL PSS |
+| --- | ---: |
+| 세션 목록(M1), 세션 3개 | 370,558 KiB |
+| 같은 세션 목록에서 터미널(M3) 하나를 폰 크기로 열었을 때 | 398,279 KiB |
+
 ## macOS 서명
 
 설치 스크립트는 기본으로 CLI, 데몬, 컴퓨터 사용 앱을 인증서 없이(ad-hoc) 서명합니다. 식별자는 각각 `dev.krill.krill`, `dev.krill.krill-daemon`, `dev.krill.computer-use`입니다.
