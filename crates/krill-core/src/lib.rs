@@ -7,6 +7,7 @@ pub mod orch;
 pub mod platform;
 pub mod receipts;
 pub mod remote;
+pub mod replay;
 pub mod screen;
 pub mod status;
 pub mod store;

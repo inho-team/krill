@@ -6,7 +6,7 @@ use std::fmt::{self, Display, Formatter};
 use serde::{Deserialize, Serialize};
 
 /// Protocol version spoken by this crate.
-pub const PROTOCOL: u32 = 1;
+pub const PROTOCOL: u32 = 2;
 
 /// Protocol version, build identity, and methods advertised by a peer.
 #[derive(Debug, Deserialize, Eq, PartialEq, Serialize)]

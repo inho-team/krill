@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 pub use crate::browser::{BROWSER_CLOSE, BROWSER_EXEC};
 pub use crate::computer::COMPUTER_CALL;
+pub use crate::size::{TermSize, ViewerRole};
 pub use crate::worktree::{
     REPO_ADD, REPO_LIST, REPO_SET_BASE, REPO_SHOW, WORKTREE_CREATE, WORKTREE_LIST, WORKTREE_RM,
     WORKTREE_SET, WORKTREE_SHOW,
@@ -121,6 +122,10 @@ pub const METHODS: &[&str] = &[
     crate::orch::WORKER_READ,
     crate::orch::WORKER_STOP,
     crate::orch::REQUEST_SHOW,
+    crate::size::RECLAIM,
+    crate::size::RESTORE_ALL,
+    crate::size::POLICY,
+    crate::size::SET_POLICY,
 ];
 
 /// A terminal identifier scoped to one session and stable across daemon generations.
@@ -280,6 +285,9 @@ pub struct TermInfo {
     pub cols: u16,
     /// Height in rows.
     pub rows: u16,
+    /// Which client decides the size.
+    #[serde(default)]
+    pub size: TermSize,
     /// Terminal lifecycle.
     pub state: TermState,
     /// Exit code, if the program exited with a code.
@@ -413,6 +421,12 @@ pub struct AttachParams {
     pub cols: u16,
     /// Height in rows.
     pub rows: u16,
+    /// Absolute output offset the client already shows; replay starts there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resume: Option<u64>,
+    /// Kind of client, which decides how its resize requests apply.
+    #[serde(default)]
+    pub role: ViewerRole,
 }
 
 /// Stream identity and its position in the terminal output.
@@ -424,6 +438,12 @@ pub struct AttachResult {
     pub tail_start: u64,
     /// Whether output before `tail_start` has been discarded.
     pub lost: bool,
+    /// Bytes of replay sent before live output, after terminal queries are removed.
+    #[serde(default)]
+    pub replay_bytes: u64,
+    /// Absolute offset of the first live byte, just after the replayed output.
+    #[serde(default)]
+    pub live_start: u64,
 }
 
 /// Restricts a status query to one terminal when supplied.
@@ -489,6 +509,17 @@ pub enum Event {
         status: Option<AgentState>,
         /// Latest report sequence at the time of the event.
         seq: u64,
+    },
+    /// Size ownership or geometry changed.
+    Size {
+        /// Terminal whose size changed.
+        id: TermId,
+        /// New size ownership.
+        size: TermSize,
+        /// Width in columns.
+        cols: u16,
+        /// Height in rows.
+        rows: u16,
     },
     /// A program exited.
     Exited {

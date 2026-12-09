@@ -138,22 +138,23 @@ impl Worker<'_, '_> {
             self.connection.remove_channel(frame.channel);
             return;
         }
-        let id = {
+        let (id, viewer) = {
             let mut channels = lock(&self.connection.channels);
             let Some(channel) = channels.get_mut(&frame.channel) else {
                 return;
             };
-            let Some(id) = channel.viewer_id() else {
+            let Some(identity) = channel.viewer_id() else {
                 channel.close("read_only");
                 self.connection.wake.notify();
                 return;
             };
-            id
+            identity
         };
         let result = match (frame.kind, frame.payload.as_slice()) {
             (Kind::Data, bytes) => self.server.runtime.input_human(id, bytes),
-            (Kind::Resize, &[c0, c1, r0, r1]) => self.server.runtime.resize_viewer(
+            (Kind::Resize, &[c0, c1, r0, r1]) => self.server.runtime.viewer_resize(
                 id,
+                viewer,
                 u16::from_le_bytes([c0, c1]),
                 u16::from_le_bytes([r0, r1]),
             ),

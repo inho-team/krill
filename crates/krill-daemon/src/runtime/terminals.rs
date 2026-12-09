@@ -9,6 +9,7 @@ use krill_core::status::AgentState;
 use krill_core::tail::{TAIL_BYTES, Tail, TailSlice};
 use krill_protocol::api::AgentKind;
 use krill_protocol::holder::{HeldTerm, SpawnReq};
+use krill_protocol::size::{SizePolicy, TermSize};
 use serde::{Deserialize, Serialize};
 
 use crate::platform::Wake;
@@ -83,6 +84,8 @@ pub struct TermInfo {
     pub cols: u16,
     /// Height in rows.
     pub rows: u16,
+    /// Which client decides the size.
+    pub size: TermSize,
     /// Terminal lifecycle.
     pub state: TermState,
     /// Current agent status, if one is visible.
@@ -135,6 +138,13 @@ pub(super) struct Record {
     pub(super) seen_seq: u64,
     #[serde(skip)]
     pub(super) last_human_input: Option<Instant>,
+    #[serde(default)]
+    pub(super) size: TermSize,
+    /// Size requested by desktop viewers while a phone size is in effect.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) desktop_size: Option<(u16, u16)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) size_policy: Option<SizePolicy>,
 }
 
 impl Record {
@@ -158,6 +168,9 @@ impl Record {
             status_seq: 0,
             seen_seq: 0,
             last_human_input: None,
+            size: TermSize::default(),
+            desktop_size: None,
+            size_policy: None,
         }
     }
 
@@ -191,6 +204,7 @@ impl Record {
             worktree: self.worktree,
             cols: self.cols,
             rows: self.rows,
+            size: self.size,
             state: match self.exited {
                 Some(exit) => TermState::Exited(exit.into()),
                 None if self.pid > 0 => TermState::Running,

@@ -7,6 +7,7 @@ use krill_protocol::api::{
     AgentState, DaemonInfoResult, DaemonMemoryResult, Event, LsResult, ProcessMemory, StatusResult,
     TermInfo, TermState,
 };
+use krill_protocol::size::SizeMode;
 use serde::Serialize;
 use std::process::ExitCode;
 
@@ -126,6 +127,15 @@ pub(crate) fn event(event: &Event, as_json: bool) -> Result<(), Error> {
         Event::Status { id, status, seq } => line(format_args!(
             "{id} · 에이전트 상태 {} ({seq})",
             agent_state(*status)
+        )),
+        Event::Size {
+            id,
+            size,
+            cols,
+            rows,
+        } => line(format_args!(
+            "{id} · 크기 {cols}x{rows} ({})",
+            size_mode(size.mode)
         )),
         Event::Exited {
             id,
@@ -272,4 +282,12 @@ fn agent_state(state: Option<AgentState>) -> &'static str {
 
 fn optional_number(value: Option<i32>) -> String {
     value.map_or_else(|| "-".into(), |number| number.to_string())
+}
+
+fn size_mode(mode: SizeMode) -> &'static str {
+    match mode {
+        SizeMode::Desktop => "데스크톱",
+        SizeMode::PhoneDriving => "폰 조작 중",
+        SizeMode::PhoneSized => "폰 크기",
+    }
 }

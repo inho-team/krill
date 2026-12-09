@@ -28,6 +28,8 @@ mod launch;
 mod orchestration;
 pub(crate) use orchestration::InputDisposition;
 mod persistence;
+mod size;
+pub(crate) use size::ViewerKey;
 mod spawn;
 mod state;
 mod subscriptions;

@@ -4,15 +4,16 @@ use std::thread::{self, JoinHandle};
 use krill_protocol::holder::Msg;
 
 use super::connection::Link;
+use super::size::{self, ViewerKey};
 use super::state::{Shared, State};
-use super::{RuntimeError, TermId, diagnostic};
+use super::{RuntimeError, TermId, diagnostic, now_ms};
 
 #[derive(Default)]
 pub(super) struct Control {
     viewers: u32,
     pub(super) size: Option<(u16, u16)>,
     redraw: bool,
-    pending: bool,
+    pub(super) pending: bool,
 }
 
 impl Control {
@@ -76,23 +77,17 @@ impl Shared {
         Ok(())
     }
 
+    /// Applies a desktop resize that is not tied to one attachment.
     pub(super) fn resize_viewer(
         &self,
         id: TermId,
         cols: u16,
         rows: u16,
     ) -> Result<(), RuntimeError> {
-        let mut state = self.lock();
-        let term = state
-            .saved
-            .terminals
-            .get_mut(&id)
-            .ok_or(RuntimeError::UnknownTerminal(id))?;
-        if term.exited.is_none() {
-            (term.cols, term.rows) = (cols, rows);
-            let entry = state.controls.entry(id).or_default();
-            entry.size = Some((cols, rows));
-            entry.pending = true;
+        let changed = self
+            .lock()
+            .viewer_size(id, ViewerKey::DESKTOP, (cols, rows), false)?;
+        if changed {
             self.saver.dirty();
             self.controls_changed.notify_one();
         }
@@ -110,6 +105,12 @@ impl Shared {
     fn next_control(&self) -> Option<(TermId, Arc<Link>)> {
         let mut state = self.lock();
         while !state.closing {
+            // Restore deadlines ride on this thread instead of a dedicated timer.
+            let now = now_ms();
+            let (restored, deadline) = state.restore_due(now);
+            if restored {
+                self.saver.dirty();
+            }
             if let Some(target) = state
                 .controls
                 .iter()
@@ -118,10 +119,18 @@ impl Shared {
             {
                 return Some(target);
             }
-            state = self
-                .controls_changed
-                .wait(state)
-                .unwrap_or_else(PoisonError::into_inner);
+            state = match deadline {
+                Some(deadline) => {
+                    self.controls_changed
+                        .wait_timeout(state, size::until(deadline, now))
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .0
+                }
+                None => self
+                    .controls_changed
+                    .wait(state)
+                    .unwrap_or_else(PoisonError::into_inner),
+            };
         }
         None
     }

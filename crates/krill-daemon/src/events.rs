@@ -90,6 +90,17 @@ fn convert(event: RuntimeEvent) -> Event {
             status: agent_state(status.display),
             seq: status.seq,
         },
+        RuntimeEvent::Size {
+            id,
+            size,
+            cols,
+            rows,
+        } => Event::Size {
+            id: id.0,
+            size,
+            cols,
+            rows,
+        },
         RuntimeEvent::Exited(id, exit) => Event::Exited {
             id: id.0,
             exit_code: exit.code,

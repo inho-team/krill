@@ -41,6 +41,8 @@ pub(super) struct State {
     pub(super) links: BTreeMap<PathBuf, Arc<Link>>,
     pub(super) output: BTreeMap<TermId, Output>,
     pub(super) controls: BTreeMap<TermId, Control>,
+    /// Phone viewer that owns each terminal's size; not persisted.
+    pub(super) phone_owners: BTreeMap<TermId, u64>,
     pub(super) book: Book,
     pub(super) pending: Option<PendingSpawn>,
     pub(super) closing: bool,
@@ -55,6 +57,7 @@ pub(super) struct PendingSpawn {
 
 impl State {
     pub(super) fn new(mut saved: Saved) -> Self {
+        super::size::settle_after_restart(&mut saved, super::now_ms());
         let mut book = Book::default();
         for (&id, record) in &mut saved.terminals {
             if record.exited.is_some() {
@@ -72,6 +75,7 @@ impl State {
             links: BTreeMap::new(),
             output: BTreeMap::new(),
             controls: BTreeMap::new(),
+            phone_owners: BTreeMap::new(),
             book,
             pending: None,
             closing: false,
