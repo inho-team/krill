@@ -167,3 +167,6 @@ fn bad_json_argument_is_error() {
         Err(EditorError::Json(_))
     ));
 }
+
+#[path = "lsp/response.rs"]
+mod response;
