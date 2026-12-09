@@ -716,8 +716,7 @@ fn secretary_failed_launch_saves_no_digest() {
     assert!(!home.join(".look-around.digest").exists());
     // With no saved digest the next run is tried again rather than skipped.
     make_due(&mut fixture, look, unix_ms() - 1000);
-    wait_for(|| statuses(&mut fixture, look).len() == 2);
-    assert_eq!(statuses(&mut fixture, look), ["failed", "failed"]);
+    wait_for(|| statuses(&mut fixture, look) == ["failed", "failed"]);
     assert_eq!(fixture.launches(), 0);
 }
 

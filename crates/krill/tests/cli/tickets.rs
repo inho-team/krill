@@ -5,8 +5,8 @@ use std::os::unix::fs::PermissionsExt;
 use std::process::{Command, Output};
 
 use krill_protocol::bots::{
-    AgendaListResult, BotResult, InboxListResult, InboxResult, JobResult, JobRunsResult,
-    TicketListResult, TicketResult, WireEventKind,
+    AgendaListResult, AgendaResult, BotResult, InboxListResult, InboxResult, JobResult,
+    JobRunsResult, TicketListResult, TicketResult, WireEventKind,
 };
 use serde_json::Value;
 
@@ -108,11 +108,90 @@ fn ticket_create_assign_comment_flow() {
     assert!(human.contains("빌드 고치기"), "{human}");
     assert!(human.contains("먼저 로그를 보자"), "{human}");
 
+    // Assigning a bot wakes it, so it runs the stand-in agent rather than a real one.
+    create_bot(&f, &fake_claude(&f), &["helper"]);
+    let other: TicketResult = json_result(&run(
+        &f,
+        &[
+            "ticket",
+            "create",
+            "--title",
+            "남의 일",
+            "--assignee",
+            "helper",
+            "--json",
+        ],
+    ));
     let mine: TicketListResult = json_result(&run(&f, &["ticket", "list", "--mine", "--json"]));
-    assert_eq!(mine.tickets.len(), 1);
+    let ids: Vec<_> = mine.tickets.iter().map(|ticket| ticket.id).collect();
+    assert_eq!(ids, [created.ticket.id]);
     let _done = run(&f, &["ticket", "update", &id, "--status", "done"]);
     let open: TicketListResult = json_result(&run(&f, &["ticket", "list", "--json"]));
-    assert!(open.tickets.is_empty());
+    let ids: Vec<_> = open.tickets.iter().map(|ticket| ticket.id).collect();
+    assert_eq!(ids, [other.ticket.id]);
+}
+
+#[test]
+fn times_use_configured_zone() {
+    const ZONE: &str = "Pacific/Kiritimati";
+    let f = Fixture::new();
+    fs::write(
+        f.home.join("config.toml"),
+        format!("[user]\ntimezone = \"{ZONE}\"\n"),
+    )
+    .unwrap();
+    let with_utc = |args: &[&str]| text(krill(&f).env("TZ", "UTC").args(args).output().unwrap());
+    let created: TicketResult = json_result(&with_utc(&[
+        "ticket",
+        "create",
+        "--title",
+        "시간대",
+        "--due",
+        "today 10:00",
+        "--json",
+    ]));
+    let zone = jiff::tz::TimeZone::get(ZONE).unwrap();
+    let today = jiff::Timestamp::now()
+        .to_zoned_datetime(zone.clone())
+        .date();
+    let expected = today
+        .at(10, 0, 0, 0)
+        .to_zoned_datetime(zone)
+        .unwrap()
+        .timestamp()
+        .as_millisecond();
+    assert_eq!(created.ticket.due_at, Some(expected));
+    let shown = with_utc(&["ticket", "show", &created.ticket.id.to_string()]);
+    assert!(shown.contains(&format!("due={today} 10:00")), "{shown}");
+}
+
+#[test]
+fn agenda_update_moves_reminders_with_start() {
+    let f = Fixture::new();
+    let added: AgendaResult = json_result(&run(
+        &f,
+        &[
+            "agenda",
+            "add",
+            "--title",
+            "회의",
+            "--at",
+            "tomorrow 10:00",
+            "--remind",
+            "-15m",
+            "--json",
+        ],
+    ));
+    let id = added.item.id.unwrap().to_string();
+    let moved: AgendaResult = json_result(&run(
+        &f,
+        &["agenda", "update", &id, "--at", "tomorrow 11:00", "--json"],
+    ));
+    assert_eq!(moved.item.starts_at, added.item.starts_at + 60 * 60 * 1000);
+    assert_eq!(
+        moved.item.reminders,
+        [moved.item.starts_at - 15 * 60 * 1000]
+    );
 }
 
 #[test]
@@ -144,7 +223,7 @@ fn agenda_today_lists_ticket_deadline() {
             "--json",
         ],
     );
-    let added: krill_protocol::bots::AgendaResult = json_result(&added);
+    let added: AgendaResult = json_result(&added);
     assert_eq!(
         added.item.reminders,
         [added.item.starts_at - 15 * 60 * 1000]

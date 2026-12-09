@@ -162,7 +162,7 @@ fn list_request(args: &List, now: &ZonedDateTime) -> Result<wire::AgendaList, Er
     };
     let to = match &args.to {
         Some(to) => parse(to, now)?,
-        None => from.saturating_add(DEFAULT_DAYS * 24 * 60 * 60 * 1000),
+        None => when::days_after(from, DEFAULT_DAYS)?,
     };
     Ok(wire::AgendaList { from, to })
 }

@@ -63,7 +63,7 @@ pub(super) struct List {
     assignee: Option<String>,
     #[arg(long, help = "이 참조자의 티켓만 표시합니다.")]
     watching: Option<String>,
-    #[arg(long, help = "내가 담당한 티켓만 표시합니다.")]
+    #[arg(long, help = "사용자(me)가 담당한 티켓만 표시합니다.")]
     mine: bool,
     #[arg(long, help = "끝났거나 취소한 티켓도 표시합니다.")]
     all: bool,

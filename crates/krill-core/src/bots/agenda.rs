@@ -284,6 +284,8 @@ pub fn get(tx: &Transaction<'_>, id: i64) -> Result<Option<AgendaItem>, StoreErr
 
 /// Changes an agenda item.
 ///
+/// A new start without new reminders shifts the existing reminders by the same amount.
+///
 /// # Errors
 ///
 /// Returns `agenda_not_found` for an unknown id, `agenda_invalid` for a blank title or an end
@@ -318,6 +320,14 @@ pub fn update(
     .map(drop)?;
     if let Some(reminders) = patch.reminders {
         replace_reminders(tx, id, reminders)?;
+    } else if starts_at != current.starts_at {
+        // Reminders are stored as absolute times but mean "this long before the start", so
+        // moving the start moves them too. Sent reminders keep their sent mark.
+        tx.execute(
+            "UPDATE agenda_reminders SET at = at + ?2 WHERE agenda_id = ?1",
+            (id, starts_at.saturating_sub(current.starts_at)),
+        )
+        .map(drop)?;
     }
     get(tx, id)?.ok_or_else(|| not_found(id))
 }
@@ -610,6 +620,35 @@ mod tests {
                 assert!(get(tx, id)?.is_none());
                 assert_code(remove(tx, id), AGENDA_NOT_FOUND);
                 assert_code(update(tx, id, &AgendaPatch::default()), AGENDA_NOT_FOUND);
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    #[test]
+    fn moving_start_moves_reminders() {
+        let (_dir, mut store) = setup();
+        store
+            .write(|tx| {
+                let item = add(tx, &new_item("a", 10_000, &[4_000, 9_000]), 1)?;
+                let id = item.id.unwrap();
+                let moved = AgendaPatch {
+                    starts_at: Some(15_000),
+                    ..AgendaPatch::default()
+                };
+                assert_eq!(update(tx, id, &moved)?.reminders, vec![9_000, 14_000]);
+                // Reminders given with the new start are taken as they are.
+                let both = AgendaPatch {
+                    starts_at: Some(20_000),
+                    reminders: Some(&[1_000]),
+                    ..AgendaPatch::default()
+                };
+                assert_eq!(update(tx, id, &both)?.reminders, vec![1_000]);
+                let title = AgendaPatch {
+                    title: Some("b"),
+                    ..AgendaPatch::default()
+                };
+                assert_eq!(update(tx, id, &title)?.reminders, vec![1_000]);
                 Ok(())
             })
             .unwrap();

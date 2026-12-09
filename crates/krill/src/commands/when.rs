@@ -1,10 +1,17 @@
 //! Time arguments for the ticket, agenda and job commands.
 //!
-//! Times are read and shown in the user's time zone, which is the system time zone of the
-//! machine running the CLI (`TZ` overrides it).
+//! Times are read and shown in the user's time zone, the one the daemon uses: `[user] timezone`
+//! in the krill home's `config.toml`, or the system time zone.
+
+use std::fs;
+use std::path::Path;
+use std::sync::OnceLock;
 
 use jiff::civil::{Date, DateTime, Time};
+use jiff::tz::TimeZone;
 use jiff::{Span, Timestamp, ZonedDateTime};
+use krill_protocol::paths::SessionPaths;
+use serde::Deserialize;
 
 use super::Error;
 
@@ -13,7 +20,49 @@ const FORMS: &str = "예: 2026-12-10T15:00, today 15:00, tomorrow 9am";
 
 /// Returns the current time in the user's time zone.
 pub(super) fn now() -> ZonedDateTime {
-    ZonedDateTime::now()
+    Timestamp::now().to_zoned_datetime(zone())
+}
+
+/// Returns the user's time zone, read once per process.
+///
+/// The CLI talks to the daemon of the same krill home, so it reads the same `config.toml`.
+pub(super) fn zone() -> TimeZone {
+    static ZONE: OnceLock<TimeZone> = OnceLock::new();
+    ZONE.get_or_init(|| {
+        SessionPaths::resolve()
+            .ok()
+            .and_then(|paths| configured_zone(&paths.root))
+            .unwrap_or_else(TimeZone::system)
+    })
+    .clone()
+}
+
+/// Reads `[user] timezone` from the `config.toml` two levels above a session root.
+fn configured_zone(session_root: &Path) -> Option<TimeZone> {
+    let home = session_root
+        .parent()
+        .and_then(Path::parent)
+        .unwrap_or(session_root);
+    zone_from(&fs::read_to_string(home.join("config.toml")).ok()?)
+}
+
+/// Parses the time zone the way the daemon's `bots::config` does; anything unreadable means
+/// the system time zone there, so it gives `None` here.
+fn zone_from(text: &str) -> Option<TimeZone> {
+    #[derive(Default, Deserialize)]
+    #[serde(default)]
+    struct File {
+        user: User,
+    }
+
+    #[derive(Default, Deserialize)]
+    #[serde(default)]
+    struct User {
+        timezone: Option<String>,
+    }
+
+    let file: File = toml::from_str(text).ok()?;
+    TimeZone::get(file.user.timezone.as_deref()?).ok()
 }
 
 /// Parses an absolute time argument into Unix milliseconds.
@@ -77,6 +126,20 @@ pub(super) fn parse_remind(text: &str, start: i64, now: &ZonedDateTime) -> Resul
         .ok_or_else(|| invalid(text))
 }
 
+/// Returns the same wall-clock time `days` calendar days after `at`, in the user's time zone.
+pub(super) fn days_after(at: i64, days: i64) -> Result<i64, Error> {
+    Timestamp::from_millisecond(at)
+        .ok()
+        .and_then(|stamp| {
+            stamp
+                .to_zoned_datetime(zone())
+                .checked_add(Span::new().days(days))
+                .ok()
+        })
+        .map(|later| later.timestamp().as_millisecond())
+        .ok_or_else(|| Error::failure("날짜 범위를 계산하지 못했습니다"))
+}
+
 /// Returns the start of the day `days` after today, in Unix milliseconds.
 pub(super) fn day_start(now: &ZonedDateTime, days: i64) -> Result<i64, Error> {
     day(now, days)
@@ -94,7 +157,7 @@ pub(super) fn show(at: i64) -> String {
     let Ok(stamp) = Timestamp::from_millisecond(at) else {
         return at.to_string();
     };
-    let local = now().time_zone().to_datetime(stamp);
+    let local = zone().to_datetime(stamp);
     format!(
         "{:04}-{:02}-{:02} {:02}:{:02}",
         local.year(),
@@ -149,7 +212,7 @@ fn invalid(text: &str) -> Error {
 mod tests {
     use jiff::ZonedDateTime;
 
-    use super::{parse_remind, parse_when};
+    use super::{parse_remind, parse_when, zone_from};
 
     const MINUTE: i64 = 60 * 1000;
 
@@ -187,6 +250,45 @@ mod tests {
             "today 9xm",
         ] {
             assert!(parse_when(invalid, &now()).is_err(), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn parse_when_across_daylight_saving() {
+        let new_york: ZonedDateTime = "2026-03-07T12:00:00-05:00[America/New_York]"
+            .parse()
+            .unwrap();
+        // 02:30 does not exist on 2026-03-08; it resolves forward by the gap, to 03:30 EDT.
+        for text in ["tomorrow 2:30am", "2026-03-08T02:30"] {
+            assert_eq!(
+                parse_when(text, &new_york).ok(),
+                Some(at("2026-03-08T07:30:00Z")),
+                "{text}"
+            );
+        }
+        assert_eq!(
+            parse_when("tomorrow 9am", &new_york).ok(),
+            Some(at("2026-03-08T13:00:00Z"))
+        );
+        // 01:30 happens twice on 2026-11-01; the earlier instant (EDT) wins.
+        assert_eq!(
+            parse_when("2026-11-01T01:30", &new_york).ok(),
+            Some(at("2026-11-01T05:30:00Z"))
+        );
+    }
+
+    #[test]
+    fn zone_from_reads_user_timezone_only() {
+        let zone = zone_from("[user]\ntimezone = \"Asia/Seoul\"\nquiet_hours = \"23:00-07:00\"\n");
+        assert_eq!(zone.unwrap().iana_name(), Some("Asia/Seoul"));
+        for text in [
+            "",
+            "[user]\n",
+            "[user]\ntimezone = \"Mars/Base\"\n",
+            "[user]\ntimezone = 9\n",
+            "not toml",
+        ] {
+            assert!(zone_from(text).is_none(), "{text}");
         }
     }
 
