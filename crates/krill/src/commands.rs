@@ -19,6 +19,7 @@ use crate::{agents::Agent, output, platform};
 mod agent;
 mod agents;
 mod attach;
+mod bot;
 mod browser;
 mod caffeinate;
 mod computer;
@@ -67,6 +68,11 @@ enum Command {
     Remote {
         #[command(subcommand)]
         action: remote::Action,
+    },
+    #[command(about = "봇과 봇의 Home Chat을 관리합니다.")]
+    Bot {
+        #[command(subcommand)]
+        action: bot::Action,
     },
     #[command(about = "Git worktree를 만들고 관리합니다.")]
     Worktree {
@@ -152,6 +158,7 @@ pub(crate) fn execute(cli: Cli) -> Result<(), Error> {
         Command::Repo { action } => repo::execute(action, json),
         Command::Caffeinate { mode } => caffeinate::execute(mode, json),
         Command::Remote { action } => remote::execute(action, json),
+        Command::Bot { action } => bot::execute(action, json),
         Command::Worktree { action } => worktree::execute(action, json),
         Command::Computer { action } => computer::execute(action, json),
         Command::Browser(args) => browser::execute(args, json),

@@ -124,7 +124,7 @@ fn trust_folder(agent: Agent, cwd: &Path, env: &[(String, String)]) -> Result<()
     Ok(())
 }
 
-fn environment() -> Result<Vec<(String, String)>, Error> {
+pub(super) fn environment() -> Result<Vec<(String, String)>, Error> {
     let mut env = Vec::new();
     for (name, value) in env::vars_os() {
         match (name.into_string(), value.into_string()) {

@@ -7,6 +7,8 @@
 
 #[path = "cli/agents.rs"]
 mod agents;
+#[path = "cli/bots.rs"]
+mod bots;
 #[path = "cli/fixture.rs"]
 mod fixture;
 #[path = "cli/orchestration.rs"]
