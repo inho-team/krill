@@ -31,7 +31,7 @@ B의 Flutter `FrameTiming` 122개에서 build의 p95와 최대는 8.66 / 14.82 m
 
 Vim 읽기 전용 TUI에서 줄 번호와 상태 줄이 나왔고, 숫자만 있는 줄과 한글이 섞인 줄의 오른쪽 `|`가 같은 열에 맞았다. [A Vim 스크린샷](screenshots/a-vim.png) · [B Vim 스크린샷](screenshots/b-vim.png)
 
-Release `.app`은 **42.5 MiB (44,570,939바이트)**였다. 앱 하나에 두 렌더러와 FRB 라이브러리, 로컬 웹 자산을 넣었고, 로컬에서 별도로 빌드한 krill 데몬과 CLI는 크기에 포함되지 않는다. macOS에서 `codesign --verify --deep --strict`를 통과했다.
+Release `.app`은 **42.5 MiB (44,570,939바이트)**였다. 앱 하나에 두 렌더러와 FRB 라이브러리, 로컬 웹 자산을 넣었고, 로컬에서 별도로 빌드한 krill 데몬과 CLI는 크기에 포함되지 않는다. macOS에서 `codesign --verify --deep --strict`를 통과했고 Release 실행에서 A와 B 모두 PTY 프롬프트를 표시했다. `flutter analyze`는 Flutter 3.50.2의 `material.dart` 지원 중단 예정 안내 한 건을 보고했다.
 
 ## 입력
 
@@ -67,4 +67,4 @@ Windows는 공식 `webview_flutter`의 지원 대상에서 빠져 있고, 별도
 
 ## 다른 Mac 재현
 
-MacBook의 Flutter cask 3.50.1 / Xcode 27.2에서 빌드·실행 결과는 확인 중이다. [빌드 및 실행 절차](README.md#빌드와-실행)
+MacBook의 Flutter cask 3.50.1 / Xcode 27.2 빌드·실행은 미검증이다. Mac mini의 Orca에서 해당 MacBook을 원격 실행 대상으로 선택할 수 없었고, MacBook 측 재현 결과도 받지 못했다. 표의 수치는 모두 Mac mini에서 얻었다. [빌드 및 실행 절차](README.md#빌드와-실행)
