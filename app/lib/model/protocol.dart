@@ -1,0 +1,337 @@
+typedef JsonObject = Map<String, dynamic>;
+typedef JsonRpc = Future<JsonObject> Function(String method, JsonObject params);
+
+class RpcFailure implements Exception {
+  const RpcFailure(this.code, this.message);
+
+  final int code;
+  final String message;
+
+  static RpcFailure? parse(String error) {
+    final match = RegExp(r'^rpc:(-?\d+):(.*)$', dotAll: true).firstMatch(error);
+    return match == null ? null : RpcFailure(int.parse(match[1]!), match[2]!);
+  }
+
+  @override
+  String toString() => 'rpc:$code:$message';
+}
+
+enum AgentStatus { blocked, done, working, idle }
+
+enum TermState { starting, running, exited, unreachable }
+
+enum SizeMode { desktop, phoneDriving, phoneSized }
+
+class TermSize {
+  const TermSize({this.mode = SizeMode.desktop, this.restoreAt});
+
+  factory TermSize.fromJson(JsonObject json) {
+    final time = json['restore_at_ms'] as int?;
+    return TermSize(
+      mode: switch (json['mode']) {
+        'phone_driving' => SizeMode.phoneDriving,
+        'phone_sized' => SizeMode.phoneSized,
+        _ => SizeMode.desktop,
+      },
+      restoreAt: time == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(time, isUtc: true),
+    );
+  }
+
+  final SizeMode mode;
+  final DateTime? restoreAt;
+}
+
+class PromptOption {
+  const PromptOption({required this.index, required this.label});
+
+  factory PromptOption.fromJson(JsonObject json) =>
+      PromptOption(index: json['index'] as int, label: json['label'] as String);
+
+  final int index;
+  final String label;
+}
+
+class Prompt {
+  const Prompt({
+    required this.kind,
+    required this.title,
+    required this.body,
+    required this.options,
+    required this.fingerprint,
+  });
+
+  factory Prompt.fromJson(JsonObject json) => Prompt(
+    kind: json['kind'] as String,
+    title: json['title'] as String,
+    body: List.unmodifiable((json['body'] as List<dynamic>).cast<String>()),
+    options: _objects(json['options'], PromptOption.fromJson),
+    fingerprint: json['fingerprint'] as String,
+  );
+
+  final String kind;
+  final String title;
+  final List<String> body;
+  final List<PromptOption> options;
+  final String fingerprint;
+}
+
+class TermInfo {
+  const TermInfo({
+    required this.id,
+    this.label,
+    this.agent,
+    this.cwd,
+    this.state = TermState.running,
+    this.status,
+    this.statusSeq = 0,
+    this.cols = 80,
+    this.rows = 24,
+    this.size = const TermSize(),
+    this.exitCode,
+    this.exitSignal,
+    this.prompt,
+    this.statusChangedAt,
+  });
+
+  factory TermInfo.fromJson(JsonObject json) {
+    final prompt = json['prompt'] as JsonObject?;
+    return TermInfo(
+      id: json['id'] as int,
+      label: json['label'] as String?,
+      agent:
+          json['agent'] as String? ??
+          (json['session'] as JsonObject?)?['agent'] as String?,
+      cwd: json['cwd'] as String?,
+      state:
+          _enumByName(TermState.values, json['state']) ?? TermState.unreachable,
+      status: _enumByName(AgentStatus.values, json['status']),
+      statusSeq: json['status_seq'] as int? ?? 0,
+      cols: json['cols'] as int? ?? 80,
+      rows: json['rows'] as int? ?? 24,
+      size: TermSize.fromJson(json['size'] as JsonObject? ?? const {}),
+      exitCode: json['exit_code'] as int?,
+      exitSignal: json['exit_signal'] as int?,
+      prompt: prompt == null ? null : Prompt.fromJson(prompt),
+    );
+  }
+
+  final int id;
+  final String? label;
+  final String? agent;
+  final String? cwd;
+  final TermState state;
+  final AgentStatus? status;
+  final int statusSeq;
+  final int cols;
+  final int rows;
+  final TermSize size;
+  final int? exitCode;
+  final int? exitSignal;
+  final Prompt? prompt;
+  final DateTime? statusChangedAt;
+
+  TermInfo withStatusTime(DateTime? time) => TermInfo(
+    id: id,
+    label: label,
+    agent: agent,
+    cwd: cwd,
+    state: state,
+    status: status,
+    statusSeq: statusSeq,
+    cols: cols,
+    rows: rows,
+    size: size,
+    exitCode: exitCode,
+    exitSignal: exitSignal,
+    prompt: prompt,
+    statusChangedAt: time,
+  );
+}
+
+enum EventKind {
+  snapshot,
+  missed,
+  created,
+  status,
+  size,
+  exited,
+  agent,
+  layout,
+  other,
+}
+
+class Event {
+  const Event({required this.kind, this.id, this.rev, this.terms = const []});
+
+  factory Event.fromJson(JsonObject json) => Event(
+    kind: _enumByName(EventKind.values, json['type']) ?? EventKind.other,
+    id: json['id'] as int?,
+    rev: json['rev'] as int?,
+    terms: _objects(json['terms'], TermInfo.fromJson),
+  );
+
+  final EventKind kind;
+  final int? id;
+  final int? rev;
+  final List<TermInfo> terms;
+}
+
+class Layout {
+  const Layout({this.rev = 0, this.spaces = const []});
+
+  factory Layout.fromJson(JsonObject json) => Layout(
+    rev: json['rev'] as int,
+    spaces: _objects(json['spaces'], Space.fromJson),
+  );
+
+  final int rev;
+  final List<Space> spaces;
+
+  JsonObject toJson() => {
+    'rev': rev,
+    'spaces': spaces.map((space) => space.toJson()).toList(),
+  };
+
+  Layout withSpaces(Iterable<Space> value) =>
+      Layout(rev: rev, spaces: List.unmodifiable(value));
+}
+
+class Space {
+  const Space({
+    required this.id,
+    required this.name,
+    required this.path,
+    this.worktree,
+    this.tabs = const [],
+  });
+
+  factory Space.fromJson(JsonObject json) => Space(
+    id: json['id'] as String,
+    name: json['name'] as String,
+    path: json['path'] as String,
+    worktree: json['worktree'] as int?,
+    tabs: _objects(json['tabs'], LayoutTab.fromJson),
+  );
+
+  final String id;
+  final String name;
+  final String path;
+  final int? worktree;
+  final List<LayoutTab> tabs;
+
+  Space withTabs(Iterable<LayoutTab> value) => Space(
+    id: id,
+    name: name,
+    path: path,
+    worktree: worktree,
+    tabs: List.unmodifiable(value),
+  );
+
+  JsonObject toJson() => {
+    'id': id,
+    'name': name,
+    'path': path,
+    'worktree': worktree,
+    'tabs': tabs.map((tab) => tab.toJson()).toList(),
+  };
+}
+
+class LayoutTab {
+  const LayoutTab({required this.id, this.title, required this.root});
+
+  factory LayoutTab.fromJson(JsonObject json) => LayoutTab(
+    id: json['id'] as String,
+    title: json['title'] as String?,
+    root: Node.fromJson(json['root'] as JsonObject),
+  );
+
+  final String id;
+  final String? title;
+  final Node root;
+
+  LayoutTab withRoot(Node node) => LayoutTab(id: id, title: title, root: node);
+
+  JsonObject toJson() => {'id': id, 'title': title, 'root': root.toJson()};
+}
+
+enum SplitDir { row, column }
+
+sealed class Node {
+  const Node();
+
+  factory Node.fromJson(JsonObject json) => switch (json['type']) {
+    'pane' => PaneNode(json['term'] as int?),
+    'split' => SplitNode(
+      dir: SplitDir.values.byName(json['dir'] as String),
+      ratio: (json['ratio'] as num).toDouble(),
+      a: Node.fromJson(json['a'] as JsonObject),
+      b: Node.fromJson(json['b'] as JsonObject),
+    ),
+    _ => throw const FormatException('Unknown layout node'),
+  };
+
+  Iterable<PaneNode> get panes;
+  int get depth;
+  JsonObject toJson();
+}
+
+class PaneNode extends Node {
+  const PaneNode(this.term);
+
+  final int? term;
+
+  @override
+  Iterable<PaneNode> get panes => [this];
+
+  @override
+  int get depth => 1;
+
+  @override
+  JsonObject toJson() => {'type': 'pane', 'term': term};
+}
+
+class SplitNode extends Node {
+  const SplitNode({
+    required this.dir,
+    this.ratio = .5,
+    required this.a,
+    required this.b,
+  });
+
+  final SplitDir dir;
+  final double ratio;
+  final Node a;
+  final Node b;
+
+  @override
+  Iterable<PaneNode> get panes sync* {
+    yield* a.panes;
+    yield* b.panes;
+  }
+
+  @override
+  int get depth {
+    final left = a.depth;
+    final right = b.depth;
+    return 1 + (left > right ? left : right);
+  }
+
+  @override
+  JsonObject toJson() => {
+    'type': 'split',
+    'dir': dir.name,
+    'ratio': ratio,
+    'a': a.toJson(),
+    'b': b.toJson(),
+  };
+}
+
+List<T> _objects<T>(Object? raw, T Function(JsonObject) decode) =>
+    List.unmodifiable(
+      (raw as List<dynamic>? ?? const []).cast<JsonObject>().map(decode),
+    );
+
+T? _enumByName<T extends Enum>(List<T> values, Object? name) =>
+    values.where((value) => value.name == name).firstOrNull;
