@@ -19,39 +19,42 @@ class KrillIconButton extends StatelessWidget {
   final bool selected;
 
   @override
-  Widget build(BuildContext context) => IconButton(
-    focusNode: focusNode,
-    tooltip: label,
-    onPressed: onPressed,
-    iconSize: KrillSizes.icon,
-    icon: Icon(icon),
-    style: ButtonStyle(
-      padding: const WidgetStatePropertyAll(EdgeInsets.zero),
-      minimumSize: const WidgetStatePropertyAll(
-        Size.square(KrillSizes.control),
-      ),
-      maximumSize: const WidgetStatePropertyAll(
-        Size.square(KrillSizes.control),
-      ),
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      shape: const WidgetStatePropertyAll(
-        RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(KrillRadius.row)),
+  Widget build(BuildContext context) => Tooltip(
+    message: label,
+    excludeFromSemantics: true,
+    child: IconButton(
+      focusNode: focusNode,
+      onPressed: onPressed,
+      iconSize: KrillSizes.icon,
+      icon: Icon(icon, semanticLabel: label),
+      style: ButtonStyle(
+        padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+        minimumSize: const WidgetStatePropertyAll(
+          Size.square(KrillSizes.control),
         ),
-      ),
-      foregroundColor: WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.disabled)
-            ? KrillColors.textDim
-            : KrillColors.textMuted,
-      ),
-      backgroundColor: WidgetStatePropertyAll(
-        selected ? KrillColors.overlaySelected : Colors.transparent,
-      ),
-      overlayColor: const WidgetStatePropertyAll(KrillColors.overlayHover),
-      side: WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.focused)
-            ? const BorderSide(color: KrillColors.focusRing)
-            : BorderSide.none,
+        maximumSize: const WidgetStatePropertyAll(
+          Size.square(KrillSizes.control),
+        ),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        shape: const WidgetStatePropertyAll(
+          RoundedRectangleBorder(
+            borderRadius: BorderRadius.all(Radius.circular(KrillRadius.row)),
+          ),
+        ),
+        foregroundColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.disabled)
+              ? KrillColors.textDim
+              : KrillColors.textMuted,
+        ),
+        backgroundColor: WidgetStatePropertyAll(
+          selected ? KrillColors.overlaySelected : Colors.transparent,
+        ),
+        overlayColor: const WidgetStatePropertyAll(KrillColors.overlayHover),
+        side: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.focused)
+              ? const BorderSide(color: KrillColors.focusRing)
+              : BorderSide.none,
+        ),
       ),
     ),
   );

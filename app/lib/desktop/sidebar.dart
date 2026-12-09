@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:window_manager/window_manager.dart' show DragToMoveArea;
 
 import '../l10n/app_localizations.dart';
 import '../model/agents.dart';
 import '../model/protocol.dart';
+import '../platform/window_chrome.dart';
 import '../theme/tokens.dart';
 import '../widgets/icon_button.dart';
 import '../widgets/status_mark.dart';
@@ -54,6 +56,7 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final windows = currentDesktopPlatform() == DesktopPlatform.windows;
     return SizedBox(
       width: widget.width,
       child: Material(
@@ -65,13 +68,22 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
               children: [
                 SizedBox(
                   height: KrillSizes.barTop,
-                  child: Align(
-                    alignment: Alignment.centerRight,
-                    child: KrillIconButton(
-                      icon: Icons.chevron_left,
-                      label: l10n.d1_sidebar_collapse,
-                      onPressed: widget.onCollapse,
-                    ),
+                  child: Row(
+                    children: [
+                      if (windows)
+                        const Expanded(
+                          child: DragToMoveArea(child: SizedBox.expand()),
+                        )
+                      else ...[
+                        const WindowChrome(),
+                        const Spacer(),
+                      ],
+                      KrillIconButton(
+                        icon: Icons.chevron_left,
+                        label: l10n.d1_sidebar_collapse,
+                        onPressed: widget.onCollapse,
+                      ),
+                    ],
                   ),
                 ),
                 Padding(

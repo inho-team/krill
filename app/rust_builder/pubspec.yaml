@@ -1,5 +1,5 @@
 name: rust_lib_krill
-description: Builds Krill's Rust bridge for Android and iOS.
+description: Builds Krill's Rust bridge for Android, iOS and Windows.
 version: 0.0.1
 publish_to: none
 
@@ -13,4 +13,6 @@ flutter:
       android:
         ffiPlugin: true
       ios:
+        ffiPlugin: true
+      windows:
         ffiPlugin: true

@@ -130,6 +130,10 @@
     }
   },
   "d1_machine_this": "이 컴퓨터",
+  "window_minimize": "창 최소화",
+  "window_maximize": "창 최대화",
+  "window_restore": "창 크기 복원",
+  "window_close": "창 닫기",
   "d1_machine_add": "컴퓨터 추가",
   "d1_machine_manage": "컴퓨터 관리",
   "d1_machine_error_a11y": "{machine}, 연결이 끊겼어요",

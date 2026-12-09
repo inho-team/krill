@@ -9,6 +9,7 @@ analyzer:
     - rust_builder/cargokit/**
     - android/**
     - ios/**
+    - windows/**
 
 linter:
   rules:

@@ -1,8 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart'
-    show defaultTargetPlatform, TargetPlatform;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -11,6 +10,7 @@ import '../model/agents.dart';
 import '../model/layout_editor.dart';
 import '../model/machine_state.dart';
 import '../model/protocol.dart';
+import '../platform/window_chrome.dart';
 import '../theme/tokens.dart';
 import 'goto_picker.dart';
 import 'palette.dart';
@@ -98,7 +98,7 @@ class _DesktopShellState extends State<DesktopShell> {
       (id, term) => MapEntry(id, term.status),
     );
     _machine.addListener(_changed);
-    HardwareKeyboard.instance.addHandler(_onShortcut);
+    FocusManager.instance.addEarlyKeyEventHandler(_onShortcut);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_loadBranch());
     });
@@ -457,9 +457,10 @@ class _DesktopShellState extends State<DesktopShell> {
     }
   });
 
-  bool _onShortcut(KeyEvent event) {
-    if (event is! KeyDownEvent || event.logicalKey != LogicalKeyboardKey.keyP) {
-      return false;
+  KeyEventResult _onShortcut(KeyEvent event) {
+    if (event.logicalKey != LogicalKeyboardKey.keyP ||
+        (event is! KeyDownEvent && event is! KeyRepeatEvent)) {
+      return KeyEventResult.ignored;
     }
     final keys = HardwareKeyboard.instance;
     final mac = defaultTargetPlatform == TargetPlatform.macOS;
@@ -467,10 +468,10 @@ class _DesktopShellState extends State<DesktopShell> {
         ? keys.isMetaPressed && !keys.isControlPressed
         : keys.isControlPressed && !keys.isMetaPressed;
     if (!keys.isShiftPressed || keys.isAltPressed || !appropriateModifier) {
-      return false;
+      return KeyEventResult.ignored;
     }
-    unawaited(_showPalette());
-    return true;
+    if (event is KeyDownEvent) unawaited(_showPalette());
+    return KeyEventResult.handled;
   }
 
   Future<void> _showPalette() async {
@@ -790,7 +791,7 @@ class _DesktopShellState extends State<DesktopShell> {
   @override
   void dispose() {
     _machine.removeListener(_changed);
-    HardwareKeyboard.instance.removeHandler(_onShortcut);
+    FocusManager.instance.removeEarlyKeyEventHandler(_onShortcut);
     _searchFocus.dispose();
     _tabFocus.dispose();
     _panelFocus.dispose();
@@ -854,37 +855,27 @@ class _DesktopShellState extends State<DesktopShell> {
             0.0,
             remaining.clamp(0.0, KrillSizes.panelMax),
           );
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: Column(
-                  children: [
-                    DesktopTabRow(
-                      tabs: space?.tabs ?? const [],
-                      terms: terms,
-                      active: tab?.id,
-                      onSelect: _chooseTab,
-                      onRename: _rename,
-                      onClose: _close,
-                      focusNode: _tabFocus,
-                      onNewTab: space == null ? null : _newTab,
-                      panel: kind,
-                      onPanel: space == null
-                          ? null
-                          : (kind) => _togglePanel(space, kind),
-                      onReorder: (id, newIndex) {
-                        if (space != null) {
-                          unawaited(_apply(moveTab(space.id, id, newIndex)));
-                        }
-                      },
-                    ),
-                    Expanded(child: _workArea(space, tab, terms)),
-                  ],
-                ),
-              ),
-              if (space != null && kind != null && width >= KrillSizes.panelMin)
-                SizedBox(
+          final tabRow = DesktopTabRow(
+            tabs: space?.tabs ?? const [],
+            terms: terms,
+            active: tab?.id,
+            onSelect: _chooseTab,
+            onRename: _rename,
+            onClose: _close,
+            focusNode: _tabFocus,
+            onNewTab: space == null ? null : _newTab,
+            panel: kind,
+            onPanel: space == null ? null : (kind) => _togglePanel(space, kind),
+            onReorder: (id, newIndex) {
+              if (space != null) {
+                unawaited(_apply(moveTab(space.id, id, newIndex)));
+              }
+            },
+          );
+          final work = Expanded(child: _workArea(space, tab, terms));
+          final panel =
+              space != null && kind != null && width >= KrillSizes.panelMin
+              ? SizedBox(
                   width: width,
                   child: SidePanel(
                     key: ValueKey('${space.id}:${kind.name}'),
@@ -902,7 +893,26 @@ class _DesktopShellState extends State<DesktopShell> {
                       ),
                     ),
                   ),
+                )
+              : null;
+          if (currentDesktopPlatform() == DesktopPlatform.windows) {
+            return Column(
+              children: [
+                tabRow,
+                Expanded(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [work, ?panel],
+                  ),
                 ),
+              ],
+            );
+          }
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: Column(children: [tabRow, work])),
+              ?panel,
             ],
           );
         },

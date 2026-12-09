@@ -7,6 +7,7 @@ import 'desktop/machine_switcher.dart';
 import 'l10n/app_localizations.dart';
 import 'l10n/delegates.dart';
 import 'mobile/mobile_home.dart';
+import 'platform/window_chrome.dart';
 import 'src/rust/frb_generated.dart';
 import 'theme/theme.dart';
 
@@ -15,6 +16,14 @@ Future<void> initializeBridge() {
     return RustLib.init(
       externalLibrary: ExternalLibrary.open(
         'rust_lib_krill.framework/rust_lib_krill',
+      ),
+    );
+  }
+  if (Platform.isWindows) {
+    final executable = File(Platform.resolvedExecutable).parent.uri;
+    return RustLib.init(
+      externalLibrary: ExternalLibrary.open(
+        executable.resolve('krill_bridge.dll').toFilePath(),
       ),
     );
   }
@@ -29,6 +38,7 @@ Future<void> initializeBridge() {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (Platform.isWindows) await initializeWindowsWindow();
   await initializeBridge();
   final home = Platform.isIOS || Platform.isAndroid
       ? await createMobileHome()

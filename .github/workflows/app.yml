@@ -9,6 +9,9 @@ on:
 permissions:
   contents: read
 
+env:
+  CARGO_BUILD_JOBS: 4
+
 jobs:
   android:
     runs-on: ubuntu-latest
@@ -23,7 +26,10 @@ jobs:
           flutter-version: '3.50.2'
           cache: true
       - run: rustup target add armv7-linux-androideabi aarch64-linux-android x86_64-linux-android
-      - run: sdkmanager 'platforms;android-36' 'platforms;android-37.0' 'ndk;28.2.13676358'
+      - name: Install Android SDK packages
+        run: >-
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          'platforms;android-36' 'platforms;android-37.0' 'ndk;28.2.13676358'
       - run: app/tool/build_android.sh
       - uses: actions/upload-artifact@v7
         with:
@@ -65,3 +71,25 @@ jobs:
       - run: app/tool/build.sh
       - name: Verify generated bindings
         run: git diff --exit-code
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.2'
+          cache: true
+      - run: rustup toolchain install
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter gen-l10n
+      - run: flutter test --no-pub
+      - run: flutter build windows --release --no-pub
+      - name: Verify the app bundle
+        run: |
+          Get-Item build/windows/x64/runner/Release/Krill.exe, `
+            build/windows/x64/runner/Release/krill_bridge.dll, `
+            build/windows/x64/runner/Release/data/flutter_assets | Out-Null

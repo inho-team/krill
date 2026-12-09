@@ -100,6 +100,16 @@ cargo build --release --locked -p krill -p krill-daemon
 python3 app/tool/measure.py
 ```
 
+## Windows 데스크톱 앱
+
+Windows x64에서 Krill 데스크톱 앱으로 같은 네트워크나 VPN에 있는 원격 Krill 데몬에 연결할 수 있습니다.
+
+앱을 실행하려면 Microsoft Visual C++ 재배포 패키지(x64)가 필요합니다. Microsoft에서 `vc_redist.x64.exe`를 내려받아 설치하세요. [Microsoft 공식 x64 다운로드](https://aka.ms/vc14/vc_redist.x64.exe)
+
+1. 릴리스에서 `krill-app-windows-x64.zip`과 `SHA256SUMS`를 내려받으세요. PowerShell에서 `Get-FileHash .\krill-app-windows-x64.zip -Algorithm SHA256`을 실행하고 릴리스의 체크섬과 대조하세요. [Krill 릴리스](https://github.com/inho-team/krill/releases)
+2. zip 전체를 한 폴더에 풀고 `Krill.exe`를 실행하세요. 배포 파일은 서명되어 있지 않아 Microsoft Defender SmartScreen 경고가 표시될 수 있습니다. 다운로드 출처와 체크섬을 확인했다면 **추가 정보 → 실행**을 선택할 수 있습니다.
+3. 원격 컴퓨터에서 `krill remote pair`로 페어링 URI를 발급하세요. 앱의 **컴퓨터 추가** 화면에서 URI와 표시할 컴퓨터 이름을 입력하고 **컴퓨터 추가**를 누르세요. 이후에는 사이드바 아래의 컴퓨터 메뉴에서 원격 컴퓨터를 전환하거나 추가할 수 있습니다. [페어링 URI 발급 방법](remote.md)
+
 ## macOS에서 컴퓨터 사용 권한 부여하기
 
 설치 스크립트는 Swift가 있는 macOS에서 `~/.krill/apps/Krill Computer Use.app`도 설치합니다.
@@ -169,9 +179,9 @@ args = ["--dangerously-bypass-approvals-and-sandbox"]
 
 ### 릴리스 만들기
 
-1. `crates/krill/Cargo.toml`과 나머지 크레이트의 `version`을 새 버전으로 올리고 커밋합니다.
+1. `crates/krill/Cargo.toml`, 나머지 크레이트, `app/pubspec.yaml`의 `version`을 새 버전으로 올리고 커밋합니다.
 2. `git tag vX.Y.Z && git push origin vX.Y.Z`로 태그를 푸시합니다.
-3. `.github/workflows/release.yml`이 태그와 크레이트 버전이 같은지 확인한 뒤, macOS는 `scripts/install.sh --adhoc --universal --stage-to`로 유니버설 바이너리를, Windows는 `cargo build`로 빌드합니다. 모두 성공하면 압축 파일과 `SHA256SUMS`를 올리고 릴리스를 공개합니다.
+3. `.github/workflows/release.yml`이 태그와 크레이트 및 앱 버전을 확인한 뒤 macOS 유니버설 바이너리, Windows CLI 번들, `krill-app-windows-x64.zip`을 빌드합니다. 모두 성공하면 압축 파일과 `SHA256SUMS`를 올리고 릴리스를 공개합니다. 워크플로를 수동으로 실행하면 Windows 데스크톱 앱 zip을 Actions 산출물로 받을 수 있습니다.
 
 ### 소스로 업데이트
 
