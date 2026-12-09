@@ -293,7 +293,8 @@ fn local(at: i64, tz: &TimeZone) -> String {
     )
 }
 
-fn one_line(text: &str) -> String {
+/// Flattens text to one line of at most [`SUMMARY_CHARS`] characters, marking a cut with `…`.
+pub(crate) fn one_line(text: &str) -> String {
     let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
     if flat.chars().count() <= SUMMARY_CHARS {
         return flat;

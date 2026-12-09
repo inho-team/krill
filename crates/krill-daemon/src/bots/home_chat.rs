@@ -11,8 +11,8 @@ use krill_core::store::{StoreError, Transaction};
 use krill_protocol::errors;
 use krill_protocol::rpc::RpcError;
 
-use super::home;
 use super::launcher::{self, LaunchError, LaunchSpec};
+use super::{home, look_around};
 use crate::runtime::{DomainEvent, TermId, TermState, diagnostic};
 use crate::server::{Server, reject, store_error};
 
@@ -117,14 +117,28 @@ pub(crate) fn persist_session(server: &Server, terminal: TermId) -> Option<Strin
     }
 }
 
+/// Most quiet notes shown at once; older ones are counted, not shown.
+const MAX_NOTES: usize = 20;
+
 /// Builds the text typed into a Home Chat: quiet notes first, then each message.
 ///
-/// Returns an empty string when there is nothing to deliver.
+/// Only the newest [`MAX_NOTES`] notes are shown, each cut to one short line; the caller
+/// still marks every note read. Returns an empty string when there is nothing to deliver.
 pub(crate) fn compose(notes: &[Message], mail: &[Message]) -> String {
     let mut blocks = Vec::with_capacity(mail.len().saturating_add(1));
     if !notes.is_empty() {
-        let bodies: Vec<&str> = notes.iter().map(|note| note.body.as_str()).collect();
-        blocks.push(format!("[since last time]\n{}", bodies.join("\n")));
+        let omitted = notes.len().saturating_sub(MAX_NOTES);
+        let mut lines: Vec<String> = Vec::with_capacity(MAX_NOTES.saturating_add(1));
+        if omitted > 0 {
+            lines.push(format!("({omitted} older notes omitted)"));
+        }
+        lines.extend(
+            notes
+                .iter()
+                .skip(omitted)
+                .map(|note| look_around::one_line(&note.body)),
+        );
+        blocks.push(format!("[since last time]\n{}", lines.join("\n")));
     }
     for message in mail {
         // Only `me` is the user; any other non-bot sender keeps its address so it cannot pose as them.
@@ -290,6 +304,29 @@ mod tests {
         );
         assert_eq!(compose(&[], &mail[1..]), "[from sec]\nand the footer");
         assert_eq!(compose(&[], &[]), "");
+    }
+
+    #[test]
+    fn compose_caps_quiet_notes() {
+        let long = "x".repeat(400);
+        let notes: Vec<Message> = (1..=25)
+            .map(|sequence| {
+                message(
+                    sequence,
+                    "bot:sec",
+                    &format!("note {sequence} {long}"),
+                    None,
+                )
+            })
+            .collect();
+        let text = compose(&notes, &[]);
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines.len(), 22, "{text}");
+        assert_eq!(lines[0], "[since last time]");
+        assert_eq!(lines[1], "(5 older notes omitted)");
+        assert!(lines[2].starts_with("note 6 x"));
+        assert!(lines[21].starts_with("note 25 x"));
+        assert!(lines[2..].iter().all(|line| line.chars().count() == 301));
     }
 
     #[test]

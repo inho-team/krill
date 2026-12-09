@@ -12,6 +12,7 @@ use krill_protocol::api::AgentKind;
 
 use super::write;
 use crate::bots::clock::wall_ms;
+use crate::bots::look_around::one_line;
 use crate::runtime::{DomainEvent, TermId, diagnostic};
 use crate::server::Server;
 
@@ -162,7 +163,7 @@ fn push(
 
 /// Leaves the summary in the bot's Home Chat as a quiet note that does not wake it.
 fn note(tx: &Transaction<'_>, job: &Job, status: RunStatus, text: &str) -> Result<(), StoreError> {
-    let body = format!("Job {} ({}): {text}", job.name, status.as_str());
+    let body = one_line(&format!("Job {} ({}): {text}", job.name, status.as_str()));
     let message = NewMessage {
         sender: Address::Bot(job.bot.clone()),
         recipient: Address::Bot(job.bot.clone()),
