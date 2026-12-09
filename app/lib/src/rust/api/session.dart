@@ -9,7 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'terminal.dart';
 
-// These functions are ignored because they are not marked as `pub`: `forward_lines`, `relay_lines`, `rpc_error`
+// These functions are ignored because they are not marked as `pub`: `attach_as`, `forward_lines`, `relay_lines`, `rpc_error`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `drop`
 
 /// Connects to a local or previously paired daemon.
@@ -34,6 +34,17 @@ abstract class Session implements RustOpaqueInterface {
   /// # Errors
   /// Returns an error if the terminal is unavailable or the attach request fails.
   Future<Terminal> attach({
+    required int id,
+    required int cols,
+    required int rows,
+    BigInt? resume,
+  });
+
+  /// Attaches a phone viewer and lets the daemon fit the terminal to its grid.
+  ///
+  /// # Errors
+  /// Returns an error if the terminal is unavailable or the attach request fails.
+  Future<Terminal> attachPhone({
     required int id,
     required int cols,
     required int rows,

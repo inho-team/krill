@@ -492,6 +492,8 @@
   "policy_keep": "Keep phone size",
   "policy_after_1": "Restore after 1 minute",
   "policy_after_5": "Restore after 5 minutes",
+  "policy_after_other": "Restore after {n} minutes",
+  "@policy_after_other": {"placeholders": {"n": {"type": "int"}}},
   "policy_after_30": "Restore after 30 minutes",
   "policy_keep_desc": "The desktop terminal stays narrow until you restore it. A bar at the top of the terminal has a restore button.",
   "policy_after_desc": "The desktop returns to its own size {n, plural, one {# minute} other {# minutes}} after you leave.",

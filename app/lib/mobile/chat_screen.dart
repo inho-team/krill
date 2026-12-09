@@ -155,8 +155,9 @@ class _ChatScreenState extends State<ChatScreen> {
           if (_items.length > 200) _items.removeFirst();
         });
         final preview = item['text'] as String? ?? item['summary'] as String?;
-        if (preview != null)
+        if (preview != null) {
           _fleet.cachePreview(_ref, preview.split('\n').first);
+        }
     }
   }
 
@@ -246,8 +247,9 @@ class _ChatScreenState extends State<ChatScreen> {
         try {
           await _call('chat.reply', {'text': text});
         } on Exception {
-          if (mounted && _draft.text.isEmpty)
+          if (mounted && _draft.text.isEmpty) {
             _draft.text = _queued.removeFirst();
+          }
           rethrow;
         }
         _queued.removeFirst();

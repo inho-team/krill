@@ -12,6 +12,7 @@ import 'fleet.dart';
 import 'machine_management.dart';
 import 'machines_store.dart';
 import 'session_list.dart';
+import 'terminal_screen.dart';
 
 Future<Widget> createMobileHome() async {
   final directory = await getApplicationSupportDirectory();
@@ -36,28 +37,42 @@ class _MobileSessions extends StatefulWidget {
 
 class _MobileSessionsState extends State<_MobileSessions> {
   late final Fleet _fleet = Fleet(store: widget.store);
-  late final AppLifecycleListener _lifecycle = AppLifecycleListener(
-    onResume: () => unawaited(_fleet.resume()),
-    onPause: _fleet.pause,
+  late final PhoneTextSize _textSize = PhoneTextSize(
+    file: File('${widget.store.appDir!}/mobile_terminal_font'),
   );
+  late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
-    _lifecycle;
+    _lifecycle = AppLifecycleListener(
+      onResume: () => unawaited(_fleet.resume()),
+      onPause: _fleet.pause,
+    );
     unawaited(_fleet.resume());
+    unawaited(_textSize.load());
   }
 
   @override
   void dispose() {
     _lifecycle.dispose();
     _fleet.dispose();
+    _textSize.dispose();
     super.dispose();
+  }
+
+  Future<void> _settings() {
+    final copy = AppLocalizations.of(context);
+    return Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) =>
+            Scaffold(appBar: AppBar(title: MobileTitle(copy.m4_title))),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final copy = AppLocalizations.of(context);
     return SessionList(
       fleet: _fleet,
       onOpen: (session) => Navigator.of(context).push<void>(
@@ -67,8 +82,13 @@ class _MobileSessionsState extends State<_MobileSessions> {
             session: session,
             onTerminal: () => Navigator.of(context).push<void>(
               MaterialPageRoute(
-                builder: (_) =>
-                    Scaffold(appBar: AppBar(title: MobileTitle(session.title))),
+                builder: (context) => TerminalScreen(
+                  fleet: _fleet,
+                  session: session,
+                  textSize: _textSize,
+                  onSettings: _settings,
+                  onChat: () => Navigator.pop(context),
+                ),
               ),
             ),
           ),
@@ -82,12 +102,7 @@ class _MobileSessionsState extends State<_MobileSessions> {
           ),
         ),
       ),
-      onSettings: () => Navigator.of(context).push<void>(
-        MaterialPageRoute(
-          builder: (_) =>
-              Scaffold(appBar: AppBar(title: MobileTitle(copy.m4_title))),
-        ),
-      ),
+      onSettings: _settings,
     );
   }
 }

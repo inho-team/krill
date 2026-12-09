@@ -59,6 +59,24 @@ fn attach_reports_replay_and_streams_output() {
 }
 
 #[test]
+fn attach_uses_phone_role() {
+    isolated("attach_uses_phone_role", |home| {
+        let session = local(home);
+        let created = rpc(
+            &session,
+            "run",
+            &json!({"argv": ["/bin/sh"], "cwd": home, "cols": 80, "rows": 24, "env": []}),
+        );
+        let id = u32::try_from(created["id"].as_u64().unwrap()).unwrap();
+        let terminal = session.attach_phone(id, 38, 28, None).unwrap();
+        let terms = rpc(&session, "ls", &json!({}));
+        assert_eq!(terms["terms"][0]["size"]["mode"], "phone_driving");
+        terminal.detach();
+        drop(rpc(&session, "kill", &json!({"id": id})));
+    });
+}
+
+#[test]
 fn pair_and_connect_remote() {
     isolated("pair_and_connect_remote", |home| {
         let machine =

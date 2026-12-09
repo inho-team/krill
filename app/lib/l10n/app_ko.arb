@@ -492,6 +492,8 @@
   "policy_keep": "폰 크기 유지",
   "policy_after_1": "1분 뒤 복원",
   "policy_after_5": "5분 뒤 복원",
+  "policy_after_other": "{n}분 뒤 복원",
+  "@policy_after_other": {"placeholders": {"n": {"type": "int"}}},
   "policy_after_30": "30분 뒤 복원",
   "policy_keep_desc": "직접 되돌릴 때까지 데스크톱 터미널은 좁은 채로 있고, 터미널 위쪽에 되돌리는 버튼이 보여요",
   "policy_after_desc": "떠나고 {n}분 뒤에 데스크톱이 원래 크기로 돌아와요",
