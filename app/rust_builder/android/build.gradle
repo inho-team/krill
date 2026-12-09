@@ -1,0 +1,15 @@
+apply plugin: 'com.android.library'
+
+android {
+    namespace 'dev.krill.app.rust'
+    compileSdkVersion 36
+    defaultConfig {
+        minSdkVersion 26
+    }
+}
+
+apply from: '../cargokit/gradle/plugin.gradle'
+cargokit {
+    manifestDir = '../../../crates/krill-bridge'
+    libname = 'krill_bridge'
+}

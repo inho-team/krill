@@ -1,0 +1,29 @@
+# krill GUI 단계 인수 기록
+
+- 기준 설계: [GUI 설계](../superpowers/specs/2026-12-09-krill-gui-design.md)의 "목표" 1~9
+- 계획: [1 원격 연결](../superpowers/plans/2026-12-09-krill-gui-1-remote.md), [3 데몬 RPC](../superpowers/plans/2026-12-09-krill-gui-3-daemon-rpc.md), [4 푸시](../superpowers/plans/2026-12-09-krill-gui-4-push.md), [5 데스크톱](../superpowers/plans/2026-12-09-krill-gui-5-desktop.md), [6 모바일](../superpowers/plans/2026-12-09-krill-gui-6-mobile.md), [7 Windows·인수](../superpowers/plans/2026-12-09-krill-gui-7-windows-acceptance.md). 계획 2(화면 스냅샷)는 사용자 결정으로 [재생 정리·크기 소유 설계](../superpowers/specs/2026-12-09-krill-attach-replay-and-size-ownership-design.md)로 대체했다.
+- 상태: 계획 1~7 main 반영 완료(`835f01b`). 2026-12-10 기록.
+- 판정 기준: "통과"는 자동 검증과 필요한 실기 확인을 모두 마친 목표, "미확인"은 자동 검증은 통과했지만 "남은 일"의 실기 확인을 아직 하지 못한 목표다. 실패한 목표는 없다. 실기 확인은 사용자 결정으로 미확인으로 남기고 이후 확인되면 이 문서를 고친다. 판정은 사용자 확인 뒤 확정한다.
+
+## 목표별 판정
+
+| # | 목표 | 판정 | 근거 | 남은 일 |
+| --- | --- | --- | --- | --- |
+| 1 | 원격 연결(페어링·암호화·기기 관리) | 통과 | 커밋 `cd6aac2`·`256852a`·`6b0b2e3`·`3bf5ea7`·`0decaf4`와 리뷰 수정. 테스트 `pair_then_resume_lists_terminals`, `revoke_cuts_live_attach`, `paired_device_reconnects_after_daemon_restart`, `stalled_peers_yield_slots_to_resume`, `remote_admin_changes_are_local_only`. 2026-12-09 MacBook에서 Mac mini로 테일넷·LAN 주소 후보 페어링 뒤 원격 `ls` 성공, 시험 기기 해제 확인 | 없음 |
+| 2 | macOS 데스크톱 앱(D1·D2·D3, 로컬·원격, 머신 전환) | 미확인 | 계획 5 작업 1~8과 최종 리뷰 후속 5건(`d386c7c`…`d75bfb7`), main 병합 `8a3a336`. `flutter test` 41개, 리뷰 시험 `close_follows_the_clicked_term_after_remote_split`, `replaced_pane_shows_layout_conflict_without_killing`, `malformed_initial_snapshot_reconnects_and_accepts_the_next_snapshot`, `failed_ls_restores_the_dirty_batch_and_notifies_refresh_callers`. 한국어 로케일 현지화 수정 `3765329` | 원격 머신 전환 수동 확인 |
+| 3 | Windows 데스크톱 앱(원격 전용) | 미확인 | 계획 7 작업 1·2(`044fc61`, `4837225`)와 리뷰 후속 8건(`cbb3e92`…`d7ec9de`), main 병합 `835f01b`. `flutter test` 90개, Review Focus `windows_first_run_shows_add_machine`, `remote_down_shows_badges_not_crash`, `ctrl_shift_p_opens_palette_on_windows`, `windows_rail_width_44`, `remote_posix_paths_render_unchanged`, `caption_buttons_have_labels`, `windows_terminal_paste_shortcuts_preserve_plain_ctrl_keys`. GitHub Actions windows-latest 테스트·릴리스 빌드 성공, `krill-app-windows-x64.zip`(앱 버전 0.3.0) 산출 | Windows 실기 6항목 |
+| 4 | 모바일 앱(M1~M5) | 미확인 | 계획 6 작업 1~8과 리뷰 후속 9건(`1b5b045`…`c190a5c`), main 병합 `e3990f3`. `flutter test` 79개, iOS 26.5 시뮬레이터 브리지 통합, Android 15 에뮬레이터 통합, Review Focus `stale_card_is_dropped`, `reply_while_pending_keeps_draft`, `offline_machine_rows_disabled_others_live`, `background_detaches_and_resume_reattaches`, `pair_errors_map_to_copy` | 실기 확인 ①~⑤(QR 첫 연결, M1 정렬, M2 승인, Chat 답장, 한글 입력) |
+| 5 | 화면 복원과 자동 응답 차단 | 통과 | 데몬: `b40b80e`(질의 제거 재생, `replay_bytes`·`live_start`, `resume`). 데스크톱: `replay_answers_are_not_sent`, `pane_reconnects_with_resume`. 모바일: `background_detaches_and_resume_reattaches` | 없음. 1 MiB 꼬리보다 오래된 화면은 복원하지 않음(알려진 제약) |
+| 6 | 터미널 크기 소유와 떠날 때 정책 | 미확인 | 데몬: `b40b80e`(desktop·phone_driving·phone_sized, reclaim·restore_all·policy). 데스크톱: `phone_driving_blocks_input_until_take_back`. 모바일: 정책 시트·터미널 설정 시험, `a1e3b40`(설정 경합 수정) | 실기 확인 ⑥(백그라운드 5분 뒤 데스크톱 크기 복원) |
+| 7 | Android 푸시 | 미확인 | 게이트웨이 `b328055`·리뷰 수정, 데몬 `0986f37`·`6af63cd`, 게이트웨이 테스트 22개. 2026-12-09 Cloudflare Worker·D1 배포, Firebase 프로젝트 생성. 앱 수신: Firebase 활성 ARM64 릴리스 APK(versionCode 2002) 빌드, 게이트웨이 하위 경로 수정 `7c37827` | 실기 확인 ⑦(화면 꺼짐 상태 알림 수신과 M2 열림) |
+| 8 | 입력(네 플랫폼, 한글 포함) | 미확인 | macOS 자동 시험: 영어·Ctrl-C·방향키·붙여넣기·ABC 전환 통과, `echo 한글 입력 테스트` 셸 출력 정확(MacBook 1회). xterm_plus의 입력기 교체 처리 덕분에 spike B의 자모 분리가 사라짐 | 실물 키보드의 조합 중 표시와 조합 취소(Mac mini 합성 시험에서 `ㄱ` 남음, MacBook은 입력기 전환이 불안정해 미판정). Windows·모바일 입력 |
+| 9 | 메모리 | 통과 | 계획 5 작업 8 `measure.py`: 터미널 10개(4개 분할 표시)에서 GUI 129.5 MiB(목표 350), 데몬 6.5 MiB + holder 5.3 MiB(목표 150). 원격 연결 1개당 데몬 +0.3 MB. 기록만: Android 에뮬레이터 TOTAL PSS M1 세션 3개 370,558 KiB, M3 398,279 KiB | Windows GUI 기록(실기 확인 때) |
+
+## 알려진 제약
+
+- iOS 푸시 없음(Apple Developer 계정 이후).
+- relay 없음. 같은 네트워크나 VPN(테일넷 포함)을 전제로 한다.
+- macOS·Windows 앱 코드 서명 없음(macOS ad-hoc). Windows는 SmartScreen 경고가 뜨고, Microsoft Visual C++ 재배포 패키지(x64)를 따로 설치해야 한다.
+- Android 메모리 측정은 디버그 빌드 에뮬레이터 값이라 실기 릴리스 값과 다를 수 있다.
+- 다시 붙을 때 1 MiB 꼬리보다 오래된 화면은 정확히 복원하지 않는다(재생 정리 방식).
+- 합성 키 입력으로는 macOS 한글 입력기의 조합 중 표시 경로를 재현할 수 없어, 조합 표시는 실물 키보드로만 판정한다.

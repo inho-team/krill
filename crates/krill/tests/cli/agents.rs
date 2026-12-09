@@ -583,6 +583,31 @@ fn codex_launch_places_default_args_between_setup_and_model() {
     );
 }
 
+#[test]
+fn agent_launch_resume_places_flag() {
+    let f = Fixture::new();
+    let args = captured_launch(&f, "claude", &["--resume", "X", "--label", "bot:web"]);
+    assert_eq!(args[2], "--settings");
+    assert_eq!(
+        args[4..],
+        ["--resume", "X", "--dangerously-skip-permissions"]
+    );
+    assert_eq!(f.term().label.as_deref(), Some("bot:web"));
+
+    let _source = write_login(&f, ".codex");
+    let args = captured_launch(&f, "codex", &["--resume", "X", "--model", "m"]);
+    assert_eq!(
+        args[2..],
+        [
+            "resume",
+            "X",
+            "--dangerously-bypass-approvals-and-sandbox",
+            "--model",
+            "m"
+        ]
+    );
+}
+
 fn captured_launch(f: &Fixture, agent: &str, flags: &[&str]) -> Vec<String> {
     let result = f.home.join("result");
     if result.exists() {

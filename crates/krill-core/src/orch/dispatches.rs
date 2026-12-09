@@ -363,6 +363,8 @@ pub fn settle(
             body: report.body,
             thread: None,
             payload: Some(&payload),
+            hop: 0,
+            wake: true,
         },
         now,
     )?;

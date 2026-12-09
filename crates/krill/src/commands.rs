@@ -16,22 +16,31 @@ use terminal::Action;
 
 use crate::{agents::Agent, output, platform};
 
+mod agenda;
 mod agent;
 mod agents;
 mod attach;
+mod bot;
 mod browser;
 mod caffeinate;
 mod computer;
 mod daemon;
 mod events;
 mod hook;
+mod inbox;
+mod job;
+mod notify;
 mod orchestration;
 mod remote;
 mod repo;
+mod request;
 mod run;
 mod skills;
 mod terminal;
+mod ticket;
 mod update;
+mod usage;
+mod when;
 mod worktree;
 
 const RPC_TIMEOUT: Duration = Duration::from_secs(10);
@@ -44,6 +53,12 @@ pub(crate) struct Cli {
     command: Command,
     #[arg(long, global = true, help = "결과를 JSON으로 출력합니다.")]
     pub(crate) json: bool,
+}
+
+#[derive(Subcommand)]
+enum UsageAction {
+    #[command(about = "프로젝트·모델·훅·도구별 AI 사용량을 세션 기록에서 집계합니다.")]
+    Stats(usage::stats::Stats),
 }
 
 #[derive(Subcommand)]
@@ -63,11 +78,43 @@ enum Command {
         #[arg(value_enum, help = "바꿀 모드입니다. 생략하면 현재 상태를 표시합니다.")]
         mode: Option<caffeinate::Mode>,
     },
+    #[command(about = "Claude·Codex 구독 한도를 얼마나 썼는지 표시합니다.")]
+    Usage {
+        #[command(subcommand)]
+        action: Option<UsageAction>,
+    },
     #[command(about = "데몬의 원격 연결과 페어링 기기를 관리합니다.")]
     Remote {
         #[command(subcommand)]
         action: remote::Action,
     },
+    #[command(about = "봇과 봇의 Home Chat을 관리합니다.")]
+    Bot {
+        #[command(subcommand)]
+        action: bot::Action,
+    },
+    #[command(about = "봇과 사람이 함께 쓰는 티켓을 관리합니다.")]
+    Ticket {
+        #[command(subcommand)]
+        action: ticket::Action,
+    },
+    #[command(about = "일정과 마감을 관리합니다.")]
+    Agenda {
+        #[command(subcommand)]
+        action: agenda::Action,
+    },
+    #[command(about = "봇의 예약 작업을 관리합니다.")]
+    Job {
+        #[command(subcommand)]
+        action: job::Action,
+    },
+    #[command(about = "사용자 Inbox를 확인하고 처리합니다.")]
+    Inbox {
+        #[command(subcommand)]
+        action: inbox::Action,
+    },
+    #[command(about = "사용자 Inbox에 알림을 올립니다. 비서와 예약 작업 세션만 쓸 수 있습니다.")]
+    Notify(notify::Notify),
     #[command(about = "Git worktree를 만들고 관리합니다.")]
     Worktree {
         #[command(subcommand)]
@@ -151,7 +198,17 @@ pub(crate) fn execute(cli: Cli) -> Result<(), Error> {
         Command::Agent { action } => agent::execute(action, json),
         Command::Repo { action } => repo::execute(action, json),
         Command::Caffeinate { mode } => caffeinate::execute(mode, json),
+        Command::Usage { action: None } => usage::execute(json),
+        Command::Usage {
+            action: Some(UsageAction::Stats(args)),
+        } => usage::stats::execute(&args, json),
         Command::Remote { action } => remote::execute(action, json),
+        Command::Bot { action } => bot::execute(action, json),
+        Command::Ticket { action } => ticket::execute(action, json),
+        Command::Agenda { action } => agenda::execute(action, json),
+        Command::Job { action } => job::execute(action, json),
+        Command::Inbox { action } => inbox::execute(&action, json),
+        Command::Notify(args) => notify::execute(args, json),
         Command::Worktree { action } => worktree::execute(action, json),
         Command::Computer { action } => computer::execute(action, json),
         Command::Browser(args) => browser::execute(args, json),

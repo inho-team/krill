@@ -46,9 +46,20 @@ impl Client {
     /// # Errors
     /// Returns an error if no address responds, authentication is rejected or hello fails.
     pub fn connect_remote(target: &RemoteTarget) -> Result<Self, ClientError> {
+        Self::connect_remote_as(target, None)
+    }
+
+    /// Connects remotely and optionally includes a client kind in the hello offer.
+    ///
+    /// # Errors
+    /// Returns the same errors as [`Self::connect_remote`].
+    pub fn connect_remote_as(
+        target: &RemoteTarget,
+        kind: Option<&str>,
+    ) -> Result<Self, ClientError> {
         try_addresses(target, |address, start| {
             let session = handshake(address, target, &Intro::Resume, start)?;
-            Self::negotiate(session.into_socket()?, start, target.connect_timeout)
+            Self::negotiate(session.into_socket()?, start, target.connect_timeout, kind)
         })
     }
 

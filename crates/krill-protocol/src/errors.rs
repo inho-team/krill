@@ -98,3 +98,80 @@ pub const WIKI_INDEX: &str = "wiki_index";
 
 /// The caller may not perform this wiki operation.
 pub const WIKI_FORBIDDEN: &str = "wiki_forbidden";
+/// The bot name is invalid or reserved.
+pub const BOT_NAME_INVALID: &str = "bot_name_invalid";
+
+/// A bot with this name already exists.
+pub const BOT_EXISTS: &str = "bot_exists";
+
+/// The bot does not exist.
+pub const BOT_NOT_FOUND: &str = "bot_not_found";
+
+/// A secretary bot already exists.
+pub const SECRETARY_EXISTS: &str = "secretary_exists";
+
+/// The ticket does not exist.
+pub const TICKET_NOT_FOUND: &str = "ticket_not_found";
+
+/// The caller may not change this ticket.
+pub const TICKET_FORBIDDEN: &str = "ticket_forbidden";
+
+/// A blocked ticket needs a reason.
+pub const BLOCKED_REASON_REQUIRED: &str = "blocked_reason_required";
+
+/// The ticket arguments are invalid.
+pub const TICKET_INVALID: &str = "ticket_invalid";
+
+/// The agenda entry does not exist.
+pub const AGENDA_NOT_FOUND: &str = "agenda_not_found";
+
+/// The agenda arguments are invalid.
+pub const AGENDA_INVALID: &str = "agenda_invalid";
+
+/// The inbox item does not exist.
+pub const INBOX_NOT_FOUND: &str = "inbox_not_found";
+
+/// The job schedule text is invalid.
+pub const SCHEDULE_INVALID: &str = "schedule_invalid";
+
+/// The job does not exist.
+pub const JOB_NOT_FOUND: &str = "job_not_found";
+
+/// The caller may not change this job.
+pub const JOB_FORBIDDEN: &str = "job_forbidden";
+
+/// The caller may not message this bot.
+pub const BOT_SEND_FORBIDDEN: &str = "bot_send_forbidden";
+
+/// The caller may not notify the user.
+pub const NOTIFY_FORBIDDEN: &str = "notify_forbidden";
+
+/// The file on disk differs from the expected hash.
+pub const FS_CONFLICT: &str = "fs_conflict";
+
+/// The file is outside the allowed project or worktree.
+pub const FS_FORBIDDEN: &str = "fs_forbidden";
+
+/// The file exceeds the read size limit.
+pub const FS_TOO_LARGE: &str = "fs_too_large";
+
+/// The file is binary and cannot be edited as text.
+pub const FS_BINARY: &str = "fs_binary";
+
+/// The document is not open for this connection.
+pub const DOC_NOT_OPEN: &str = "doc_not_open";
+
+/// The connection does not hold the document's editing lease.
+pub const DOC_NOT_LEASED: &str = "doc_not_leased";
+
+/// The document version differs from the expected version.
+pub const DOC_VERSION_MISMATCH: &str = "doc_version_mismatch";
+
+/// The edit conflicts with the working copy or open document.
+pub const EDIT_CONFLICT: &str = "edit_conflict";
+
+/// The range starts after it ends.
+pub const INVALID_RANGE: &str = "invalid_range";
+
+/// The daemon is already running the maximum number of searches.
+pub const SEARCH_TOO_MANY: &str = "search_too_many";

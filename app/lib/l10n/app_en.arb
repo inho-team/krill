@@ -1,0 +1,603 @@
+{
+  "@@locale": "en",
+  "common_status_blocked": "Needs you",
+  "common_status_blocked_compact": "!",
+  "common_status_blocked_compact_a11y": "Needs you",
+  "common_status_done": "Done",
+  "common_status_working": "Working",
+  "common_status_idle": "Idle",
+  "common_status_pinned": "Pinned",
+  "common_glyph_error": "Error",
+  "common_glyph_warning": "Warning",
+  "common_status_unread": "Unread",
+  "common_time_spoken_now": "just now",
+  "common_time_spoken_min": "{n} min ago",
+  "@common_time_spoken_min": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "common_time_spoken_hour": "{n} h ago",
+  "@common_time_spoken_hour": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "common_time_spoken_day": "{n} d ago",
+  "@common_time_spoken_day": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "common_back": "Back",
+  "common_more": "More",
+  "common_close": "Close",
+  "common_retry": "Try again",
+  "common_expand": "Expand",
+  "common_collapse": "Collapse",
+  "common_expanded": "Expanded",
+  "common_collapsed": "Collapsed",
+  "common_selected": "Selected",
+  "common_send_failed": "Couldn't send",
+  "conn_connecting": "Connecting…",
+  "conn_disconnected": "Disconnected",
+  "conn_reconnecting": "Reconnecting…",
+  "conn_reconnect": "Reconnect",
+  "conn_live_disconnected": "Disconnected",
+  "conn_live_restored": "Reconnected",
+  "d1_win_minimize": "Minimize",
+  "d1_win_maximize": "Maximize",
+  "d1_win_restore_down": "Restore down",
+  "d1_win_close": "Close window",
+  "d1_sidebar_collapse": "Collapse sidebar",
+  "d1_sidebar_expand": "Expand sidebar",
+  "d1_sidebar_search_placeholder": "Search or run",
+  "d1_sidebar_goto_a11y": "Go to…",
+  "d1_spaces_header": "Spaces",
+  "d1_spaces_new": "New space",
+  "d1_space_git_ahead": "{n} ahead",
+  "@d1_space_git_ahead": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "d1_space_git_behind": "{n} behind",
+  "@d1_space_git_behind": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "d1_agents_header": "Agents",
+  "d1_agents_sort": "Sort agents",
+  "d1_agents_sort_priority": "Priority",
+  "d1_agents_sort_grouped": "Grouped by space",
+  "d1_agents_goto_blocked": "Go to next agent that needs you",
+  "d1_agents_need_you_count": "{n, plural, one {# needs you} other {# need you}}",
+  "@d1_agents_need_you_count": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "d1_agents_section_a11y": "{status}, {n}",
+  "@d1_agents_section_a11y": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "d1_agents_empty": "Agents show up here once they report their status.",
+  "d1_agents_empty_tooltip": "Older versions and agents inside tmux may not report it.",
+  "d1_agent_row_a11y": "{title}, {status}, {elapsed}",
+  "@d1_agent_row_a11y": {
+    "placeholders": {
+      "elapsed": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      },
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "d1_agent_pin": "Pin",
+  "d1_rail_cell_a11y": "{name}, {status}",
+  "@d1_rail_cell_a11y": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "d1_machine_this": "This computer",
+  "window_minimize": "Minimize window",
+  "window_maximize": "Maximize window",
+  "window_restore": "Restore window",
+  "window_close": "Close window",
+  "d1_machine_add": "Add machine",
+  "d1_machine_manage": "Manage machines",
+  "d1_machine_error_a11y": "{machine}, disconnected",
+  "@d1_machine_error_a11y": {
+    "placeholders": {
+      "machine": {
+        "type": "String"
+      }
+    }
+  },
+  "d1_settings": "Settings",
+  "d1_tab_new": "New tab",
+  "d1_tab_close": "Close tab",
+  "d1_tab_default_name": "Terminal",
+  "d1_panel_files": "Files",
+  "d1_panel_changes": "Changes",
+  "d1_pane_split_right": "Split right",
+  "d1_pane_split_down": "Split down",
+  "d1_pane_zoom": "Zoom pane",
+  "d1_pane_unzoom": "Unzoom pane",
+  "d1_pane_close": "Close pane",
+  "d1_pane_zoomed_chip": "Zoomed · {n} panes",
+  "@d1_pane_zoomed_chip": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "d1_strip_driving_title": "Your phone is in control · Desktop typing is paused",
+  "d1_strip_take_back": "Take back",
+  "d1_strip_take_back_loading": "Taking back…",
+  "d1_strip_take_back_done": "Taken back",
+  "d1_strip_sized_title": "Still sized for your phone",
+  "d1_strip_restore": "Restore desktop size",
+  "d1_strip_restore_desc": "Restores only this pane to desktop size.",
+  "d1_strip_restore_all": "Restore all on this computer",
+  "d1_strip_restore_all_desc": "Restores every phone-sized pane on this computer to desktop size.",
+  "d1_strip_restore_loading": "Restoring…",
+  "d1_strip_restore_done": "Desktop size restored",
+  "d1_strip_restore_all_loading": "Restoring all…",
+  "d1_strip_restore_all_done": "All panes on this computer restored to desktop size",
+  "d1_strip_live_driving": "Your phone took control of this pane. Desktop typing is paused.",
+  "d1_strip_live_sized": "This pane is still sized for your phone. You can restore the desktop size.",
+  "d1_reconnect_badge": "Reconnecting…",
+  "d1_reconnect_live_lost": "Connection lost. Reconnecting.",
+  "d1_empty_space_title": "No space open",
+  "d1_empty_space_body": "A space keeps a folder, its terminals, and its agents together.",
+  "d1_empty_space_action": "New space",
+  "d1_toast_blocked_title": "Needs you · {agent}",
+  "@d1_toast_blocked_title": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "d1_toast_blocked_hint": "Opens that agent",
+  "d1_toast_blocked_a11y": "Needs you: {agent}, {space}",
+  "@d1_toast_blocked_a11y": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      },
+      "space": {
+        "type": "String"
+      }
+    }
+  },
+  "d1_toast_dismiss": "Dismiss notification",
+  "d2_palette_placeholder": "Type a command…",
+  "d2_palette_input_a11y": "Search commands",
+  "d2_palette_close": "Close palette",
+  "d2_escape_hint_mac": "To leave a terminal, press ⌘⇧P",
+  "d2_escape_hint_win": "To leave a terminal, press Ctrl+Shift+P",
+  "d2_group_recent": "Recent",
+  "d2_group_tab": "Tab",
+  "d2_group_pane": "Pane",
+  "d2_group_space": "Space",
+  "d2_group_agent": "Agent",
+  "d2_group_window": "Window",
+  "d2_group_app": "App",
+  "d2_cmd_new_tab": "New tab",
+  "d2_cmd_goto": "Go to…",
+  "d2_cmd_goto_sidebar": "Go to sidebar",
+  "d2_cmd_goto_tabbar": "Go to tab bar",
+  "d2_cmd_goto_panel": "Go to panel",
+  "d2_cmd_tab_item": "Tab: {name}",
+  "@d2_cmd_tab_item": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "d2_cmd_next_blocked": "Jump to next agent that needs you",
+  "d2_empty_palette": "No matching command. Find tabs, spaces and agents in Go to…",
+  "d2_live_results": "{n, plural, one {# result} other {# results}}",
+  "@d2_live_results": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "d2_live_none": "No matches",
+  "d2_goto_title": "Go to…",
+  "d2_goto_placeholder": "Go to a tab, space or agent…",
+  "d2_goto_input_a11y": "Search destinations",
+  "d2_goto_quiet_more": "Show {n} quiet spaces",
+  "@d2_goto_quiet_more": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "d2_goto_row_a11y": "{name}, {status}, {agent}",
+  "@d2_goto_row_a11y": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "d2_goto_empty": "No tab, space or agent matches",
+  "d3_panel_close": "Close panel",
+  "d3_panel_resize": "Resize panel",
+  "d3_panel_changes_title": "Changes {n}",
+  "@d3_panel_changes_title": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "d3_panel_no_folder_sub": "No folder",
+  "d3_loading_files": "Loading files…",
+  "d3_loading_changes": "Loading changes…",
+  "d3_empty_files": "No files",
+  "d3_empty_changes": "No uncommitted changes",
+  "d3_error_no_folder": "No folder",
+  "d3_tree_expand": "Expand folder",
+  "d3_tree_collapse": "Collapse folder",
+  "d3_change_status_m": "Modified",
+  "d3_change_status_a": "Added",
+  "d3_change_status_d": "Deleted",
+  "d3_change_added": "{n, plural, one {# line added} other {# lines added}}",
+  "@d3_change_added": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "d3_change_removed": "{n, plural, one {# line removed} other {# lines removed}}",
+  "@d3_change_removed": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "m1_title": "Agents",
+  "m1_sort_a11y": "Sort",
+  "m1_sort_priority": "Priority",
+  "m1_sort_grouped": "By space",
+  "m1_idle_collapsed": "{n} idle",
+  "@m1_idle_collapsed": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "m1_row_a11y": "{title}, {status}, {elapsed}, {space}, {machine}",
+  "@m1_row_a11y": {
+    "placeholders": {
+      "elapsed": {
+        "type": "String"
+      },
+      "machine": {
+        "type": "String"
+      },
+      "space": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      },
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "m1_unpin": "Unpin",
+  "m1_swipe_pin": "Pin",
+  "m1_swipe_read": "Read",
+  "m1_swipe_esc": "Send Esc",
+  "m1_action_read_a11y": "Mark as read",
+  "m1_row_sized": "Desktop at phone size",
+  "m1_row_restore": "Restore desktop size",
+  "m1_row_restore_loading": "Restoring…",
+  "m1_row_restore_done": "Desktop size restored",
+  "m1_row_restore_failed": "Couldn't restore desktop size",
+  "m1_row_restore_failed_a11y": "Error: Couldn't restore desktop size",
+  "m1_loading": "Loading agents…",
+  "m1_empty_no_computer_title": "No computer connected",
+  "m1_empty_no_computer_body": "Connect a computer and its agents show up here.",
+  "m1_empty_title": "No agents running",
+  "m1_empty_body": "Start an agent in a space on your computer and it shows up here.",
+  "m1_offline_title": "{machine} is offline",
+  "@m1_offline_title": {
+    "placeholders": {
+      "machine": {
+        "type": "String"
+      }
+    }
+  },
+  "m1_offline_body": "Reconnect it to open this agent.",
+  "m1_live_needs_you": "{agent} needs you",
+  "@m1_live_needs_you": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "m2_menu_terminal": "Switch to terminal",
+  "m2_menu_rename": "Rename",
+  "m2_user_a11y": "Your message",
+  "m2_agent_a11y": "Agent reply",
+  "m2_turn_working": "Working… {time}",
+  "@m2_turn_working": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "m2_turn_done": "Worked for {time}",
+  "@m2_turn_done": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "m2_turn_waiting": "Waiting for your answer: {question}",
+  "@m2_turn_waiting": {
+    "placeholders": {
+      "question": {
+        "type": "String"
+      }
+    }
+  },
+  "m2_turn_waiting_collapsed": "Waiting for your answer",
+  "m2_scroll_latest": "Scroll to latest",
+  "m2_card_title": "{agent} asks",
+  "@m2_card_title": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "m2_card_opt_yes": "Yes",
+  "m2_card_command_label": "Command to run",
+  "m2_card_command_a11y": "Command to run: {command}",
+  "@m2_card_command_a11y": {
+    "placeholders": {
+      "command": {
+        "type": "String"
+      }
+    }
+  },
+  "m2_card_opt_yes_hint": "Runs it this once",
+  "m2_card_opt_always": "Always allow this command",
+  "m2_card_opt_always_hint": "Runs it without asking from now on",
+  "m2_card_opt_no": "No",
+  "m2_card_later": "Not now",
+  "m2_card_later_hint": "Collapses the card. Nothing is sent to the agent.",
+  "m2_card_stop": "Stop",
+  "m2_card_stop_hint": "Ends this turn",
+  "m2_card_terminal": "Answer in terminal",
+  "m2_card_terminal_hint": "Switches to the terminal to answer",
+  "m2_card_loading": "Sending…",
+  "m2_card_live_arrived": "Needs your answer: {agent}",
+  "@m2_card_live_arrived": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "m2_card_live_sent": "Answer sent",
+  "m2_composer_placeholder": "Reply…",
+  "m2_composer_send": "Send",
+  "m2_composer_queued": "Queued",
+  "m2_composer_queued_note": "Sends when you're back online",
+  "m2_send_error_body": "Your text is still here.",
+  "m2_empty_title": "No messages yet",
+  "m3_chip_keep": "Phone size · stays when you leave",
+  "m3_chip_restore": "Phone size · restores {n} min after you leave",
+  "@m3_chip_restore": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "m3_chip_loading": "Fitting to phone…",
+  "m3_chip_a11y": "{chip}. Tap to change this session's setting.",
+  "@m3_chip_a11y": {
+    "placeholders": {
+      "chip": {
+        "type": "String"
+      }
+    }
+  },
+  "m3_menu_chat": "Switch to chat",
+  "m3_menu_desktop_size": "Restore desktop size",
+  "m3_preparing": "Waiting for terminal…",
+  "m3_terminal_a11y": "Terminal output",
+  "m3_key_esc": "esc",
+  "m3_key_ctrl": "ctrl",
+  "m3_key_alt": "alt",
+  "m3_key_tab": "tab",
+  "m3_key_up": "Up arrow",
+  "m3_key_down": "Down arrow",
+  "m3_key_left": "Left arrow",
+  "m3_key_right": "Right arrow",
+  "m3_key_paste": "Paste",
+  "m3_key_compose": "Compose",
+  "m3_key_keyboard_show": "Show keyboard",
+  "m3_key_keyboard_hide": "Hide keyboard",
+  "m3_key_enter": "Enter",
+  "m3_key_latch_next": "For the next key",
+  "m3_key_latch_locked": "Locked",
+  "m3_compose_title": "Compose",
+  "m3_compose_placeholder": "Write more than one line…",
+  "m3_compose_send": "Paste and Enter",
+  "m3_policy_title": "After you leave the app",
+  "m3_policy_change_default": "Change default",
+  "m3_policy_scope_session": "This session only",
+  "m3_policy_live_changed": "This session: {option}",
+  "@m3_policy_live_changed": {
+    "placeholders": {
+      "option": {
+        "type": "String"
+      }
+    }
+  },
+  "policy_keep": "Keep phone size",
+  "policy_after_1": "Restore after 1 minute",
+  "policy_after_5": "Restore after 5 minutes",
+  "policy_after_other": "Restore after {n} minutes",
+  "@policy_after_other": {"placeholders": {"n": {"type": "int"}}},
+  "policy_after_30": "Restore after 30 minutes",
+  "policy_keep_desc": "The desktop terminal stays narrow until you restore it. A bar at the top of the terminal has a restore button.",
+  "policy_after_desc": "The desktop returns to its own size {n, plural, one {# minute} other {# minutes}} after you leave.",
+  "@policy_after_desc": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "policy_explain": "Phone size means the desktop terminal is shrunk to fit your phone's screen.",
+  "policy_default_tag": "Default",
+  "m4_title": "Terminal settings",
+  "m4_group_title": "After you leave the app · {machine}",
+  "@m4_group_title": {
+    "placeholders": {
+      "machine": {
+        "type": "String"
+      }
+    }
+  },
+  "m4_offline": "Offline",
+  "m4_offline_note": "Saved on next connection",
+  "m4_text_size_title": "Text size",
+  "m4_text_size_value": "{n}pt",
+  "@m4_text_size_value": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "m4_text_size_scope": "This device only",
+  "m4_text_size_hint": "Pinch in a terminal to change the size.",
+  "m4_empty_title": "No computer connected",
+  "m4_empty_body": "Connect a computer to set this here.",
+  "m5_brand": "krill",
+  "m5_tagline": "Check your computer's agents and answer them from your phone.",
+  "m5_prereq": "Agents are AI coding tools running on your computer. krill must already be running on that computer to connect.",
+  "m5_connect": "Connect a computer",
+  "m5_connecting": "Connecting…",
+  "m5_connected": "Connected",
+  "m5_failed_title": "Couldn't connect",
+  "m5_live_connecting": "Connecting to your computer",
+  "m5_scan": "Scan QR code",
+  "m5_paste": "Paste address",
+  "m5_device_name": "Device name",
+  "m5_camera_unavailable": "Couldn’t open the camera. You can paste the pairing address.",
+  "m5_error_invalid": "This QR code isn’t a krill pairing code.",
+  "m5_error_expired": "This pairing code expired. Create a new one on your computer.",
+  "m5_error_used": "This pairing code has already been used.",
+  "m5_error_rate_limited": "Too many attempts. Create a new pairing code.",
+  "m5_error_invalid_device_name": "Enter a valid device name and try again.",
+  "m5_error_unreachable": "Couldn’t connect to the computer. Check that you’re on the same network.",
+  "m5_manage": "Manage computers",
+  "m5_rename": "Rename",
+  "m5_remove": "Remove computer",
+  "m5_remove_confirm": "Remove this computer from this phone?",
+  "m5_machine_name": "Computer name",
+  "m5_save": "Save",
+  "m5_cancel": "Cancel",
+  "m2_card_changed": "Already answered or changed",
+  "m2_reply_pending": "Answer the request above first.",
+  "m2_history_terminal": "See earlier messages in the terminal",
+  "m2_history_unavailable": "Couldn’t open the conversation history",
+  "d1_pane_exit_code": "Exit code {n}",
+  "@d1_pane_exit_code": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "d1_pane_exit_signal": "Exit signal {n}",
+  "@d1_pane_exit_signal": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "d1_layout_conflict": "Another device changed the layout. Try again.",
+  "d1_operation_failed": "Could not complete the action",
+  "d1_protocol_mismatch": "Update Krill and restart the daemon to connect.",
+  "d1_space_path": "Folder path",
+  "d1_space_pick_folder": "Choose a folder",
+  "d1_close_confirm": "Close the terminal and end any running program?",
+  "d1_cancel": "Cancel",
+  "d1_tab_rename": "Rename tab",
+  "d1_machine_pair_uri": "Pairing URI",
+  "d1_machine_name": "Machine name",
+  "d1_machine_pair_failed": "Could not update the machine list",
+  "d1_machine_pair_storage_failed": "The remote computer registered this device. Krill could not save its credentials here. Revoke the device on the remote computer and pair again with a new URI.",
+  "d1_machine_forget": "Forget {name}",
+  "@d1_machine_forget": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "d3_list_truncated": "Some entries are omitted"
+}

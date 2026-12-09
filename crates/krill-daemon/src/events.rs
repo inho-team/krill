@@ -8,7 +8,7 @@ use krill_protocol::api::Event;
 use krill_protocol::wire::{MAX_PENDING, WINDOW};
 
 use crate::platform::Wake;
-use crate::runtime::{EventSub, Runtime, RuntimeEvent, TermInfo};
+use crate::runtime::{DomainEvent, EventSub, Runtime, RuntimeEvent, TermInfo};
 use crate::server::{Buffered, Next, agent_state, term_info};
 
 pub(crate) struct Events<'a> {
@@ -84,10 +84,19 @@ fn line(event: &Event) -> serde_json::Result<Vec<u8>> {
 
 fn convert(event: RuntimeEvent) -> Event {
     match event {
+        RuntimeEvent::Domain(event) => match event {
+            DomainEvent::Bot { name } => Event::Bot { name },
+            DomainEvent::Ticket { id } => Event::Ticket { id },
+            DomainEvent::Inbox { id } => Event::Inbox { id },
+            DomainEvent::Job { id, run, status } => Event::Job { id, run, status },
+        },
         RuntimeEvent::Agent { id } => Event::Agent { id: id.0 },
         RuntimeEvent::Layout { rev } => Event::Layout { rev },
         RuntimeEvent::Created(id) => Event::Created { id: id.0 },
         RuntimeEvent::Power { mode, active } => Event::Power { mode, active },
+        RuntimeEvent::AgentUpdate { agent, running } => Event::AgentUpdate { agent, running },
+        RuntimeEvent::Usage { provider } => Event::Usage { provider },
+        RuntimeEvent::UsageIndexed => Event::UsageIndexed,
         RuntimeEvent::Status(status) => Event::Status {
             id: status.term,
             status: agent_state(status.display),

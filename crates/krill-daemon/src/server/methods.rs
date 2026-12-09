@@ -13,6 +13,7 @@ use krill_protocol::agent::{
     ChatSubscribeResult, PROMPT_ANSWER, PromptAnswerParams,
 };
 use krill_protocol::api::{self, Empty};
+use krill_protocol::fs::FS_LIST;
 use krill_protocol::git::{GIT_DIFF, GIT_STATUS};
 use krill_protocol::hello::PROTOCOL;
 #[cfg(unix)]
@@ -34,6 +35,9 @@ use crate::viewers::Viewer;
 use super::streams::Channel;
 use super::{ConnectionOrigin, Server};
 
+mod agent_update;
+mod bots;
+mod fs;
 mod git;
 mod layout;
 pub(super) mod orch;
@@ -70,6 +74,7 @@ pub(super) fn dispatch<'a>(
             open_channel(server, request, next_channel, &mut reply.channel, wake)
         }
         AGENT_SESSION_REPORT => report_session(&server.runtime, params(request.params)),
+        FS_LIST => params(request.params).and_then(|params| fs::list(&params)),
         GIT_STATUS => params(request.params).and_then(|params| git::status(&params)),
         GIT_DIFF => params(request.params).and_then(|params| git::diff(&params)),
         CHAT_REPLY => {
@@ -305,6 +310,61 @@ fn call_more(server: &Server, method: &str, args: Value) -> Result<Value, RpcErr
         krill_protocol::power::STATUS | krill_protocol::power::SET_MODE => {
             power::call(runtime, method, args)
         }
+        krill_protocol::bots::BOT_CREATE
+        | krill_protocol::bots::BOT_LIST
+        | krill_protocol::bots::BOT_SHOW
+        | krill_protocol::bots::BOT_SET
+        | krill_protocol::bots::BOT_ARCHIVE
+        | krill_protocol::bots::BOT_OPEN
+        | krill_protocol::bots::BOT_SEND
+        | krill_protocol::bots::TICKET_CREATE
+        | krill_protocol::bots::TICKET_LIST
+        | krill_protocol::bots::TICKET_SHOW
+        | krill_protocol::bots::TICKET_UPDATE
+        | krill_protocol::bots::TICKET_ASSIGN
+        | krill_protocol::bots::TICKET_WATCH
+        | krill_protocol::bots::TICKET_UNWATCH
+        | krill_protocol::bots::TICKET_COMMENT
+        | krill_protocol::bots::TICKET_LINK_RUN
+        | krill_protocol::bots::AGENDA_ADD
+        | krill_protocol::bots::AGENDA_LIST
+        | krill_protocol::bots::AGENDA_SHOW
+        | krill_protocol::bots::AGENDA_UPDATE
+        | krill_protocol::bots::AGENDA_RM
+        | krill_protocol::bots::JOB_CREATE
+        | krill_protocol::bots::JOB_LIST
+        | krill_protocol::bots::JOB_SHOW
+        | krill_protocol::bots::JOB_PAUSE
+        | krill_protocol::bots::JOB_RESUME
+        | krill_protocol::bots::JOB_RUN
+        | krill_protocol::bots::JOB_RM
+        | krill_protocol::bots::JOB_RUNS
+        | krill_protocol::bots::JOB_PAUSE_ALL
+        | krill_protocol::bots::INBOX_LIST
+        | krill_protocol::bots::INBOX_SHOW
+        | krill_protocol::bots::INBOX_DONE
+        | krill_protocol::bots::INBOX_RESEND
+        | krill_protocol::bots::NOTIFY => bots::call(server, method, args),
+        krill_protocol::agent_update::CHECK | krill_protocol::agent_update::RUN => {
+            agent_update::call(&server.agent_updates, method, args)
+        }
+        krill_protocol::usage::LIMITS => {
+            params::<Empty>(args).and_then(|_| value(server.usage.limits()))
+        }
+        krill_protocol::usage::STATS => params(args).and_then(|query| {
+            server
+                .usage
+                .stats(&query)
+                .map_err(|message| rpc_error(-32602, message))
+                .and_then(value)
+        }),
+        krill_protocol::usage::REPORT => params(args).and_then(|report| {
+            if server.usage.report(report) {
+                value(Empty {})
+            } else {
+                Err(rpc_error(-32602, "only Claude limits are reported"))
+            }
+        }),
         _ => orch::call(server, method, args),
     }
 }

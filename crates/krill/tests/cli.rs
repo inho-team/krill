@@ -7,6 +7,8 @@
 
 #[path = "cli/agents.rs"]
 mod agents;
+#[path = "cli/bots.rs"]
+mod bots;
 #[path = "cli/fixture.rs"]
 mod fixture;
 #[path = "cli/orchestration.rs"]
@@ -21,6 +23,8 @@ mod remote;
 mod skills;
 #[path = "cli/socket_limit.rs"]
 mod socket_limit;
+#[path = "cli/tickets.rs"]
+mod tickets;
 #[path = "cli/update.rs"]
 mod update;
 #[path = "cli/worktree.rs"]

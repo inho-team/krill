@@ -119,6 +119,7 @@ pub(crate) fn event(event: &Event, as_json: bool) -> Result<(), Error> {
         return ok(event, true);
     }
     match event {
+        Event::Doc { .. } | Event::SearchHits { .. } => Ok(()),
         Event::Snapshot { terms } => line(format_args!("초기 상태 · 터미널 {}개", terms.len())),
         Event::Missed => line(format_args!(
             "이벤트 일부를 놓쳤습니다. 전체 상태를 다시 받습니다."
@@ -139,11 +140,22 @@ pub(crate) fn event(event: &Event, as_json: bool) -> Result<(), Error> {
             "{id} · 크기 {cols}x{rows} ({})",
             size_mode(size.mode)
         )),
+        Event::UsageIndexed => line(format_args!("사용 기록 색인 완료")),
+        Event::Usage { provider } => line(format_args!("{provider:?} 사용 한도 갱신")),
+        Event::AgentUpdate { agent, running } => line(format_args!(
+            "{} 업데이트 {}",
+            agent.command(),
+            if *running { "시작" } else { "끝남" }
+        )),
         Event::Power { mode, active } => line(format_args!(
             "절전 방지 {} · {}",
             power_mode(*mode),
             if *active { "켜짐" } else { "꺼짐" }
         )),
+        Event::Ticket { id } => line(format_args!("티켓 {id} 변경")),
+        Event::Inbox { id } => line(format_args!("Inbox {id} 변경")),
+        Event::Job { id, run, status } => line(format_args!("작업 {id} · 실행 {run} · {status}")),
+        Event::Bot { name } => line(format_args!("봇 {name} 변경")),
         Event::Exited {
             id,
             exit_code,

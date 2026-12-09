@@ -24,10 +24,16 @@ use serde_json::{Value, json};
 
 #[path = "rpc/agent.rs"]
 mod agent;
+#[path = "rpc/agent_update.rs"]
+mod agent_update;
+#[path = "rpc/bots.rs"]
+mod bots;
 #[path = "rpc/browser.rs"]
 mod browser;
 #[path = "rpc/chat.rs"]
 mod chat;
+#[path = "rpc/fs.rs"]
+mod files;
 #[path = "rpc/git.rs"]
 mod git;
 #[path = "rpc/layout.rs"]
@@ -36,6 +42,8 @@ mod layout;
 mod power;
 #[path = "rpc/size.rs"]
 mod size;
+#[path = "rpc/usage.rs"]
+mod usage;
 
 // Keep fixture deadlines above the daemon's five-second holder operations.
 const TIMEOUT: Duration = Duration::from_secs(30);

@@ -1,0 +1,9 @@
+rust_root: ../crates/krill-bridge
+rust_input: crate::api
+dart_output: lib/src/rust
+add_mod_to_lib: false
+auto_upgrade_dependency: false
+build_runner: false
+deps_check: false
+dart_fix: false
+web: false

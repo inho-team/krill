@@ -44,7 +44,7 @@ use persistence::Saved;
 use state::{ReportSource, Shared, UNKNOWN_EXIT};
 
 pub use error::RuntimeError;
-pub use subscriptions::{EventSub, LiveOutput, OutputChunk, OutputSub, RuntimeEvent};
+pub use subscriptions::{DomainEvent, EventSub, LiveOutput, OutputChunk, OutputSub, RuntimeEvent};
 pub use terminals::{HolderInfo, RunRequest, TermId, TermInfo, TermState};
 
 /// Exclusive core generation for one session.
@@ -59,6 +59,13 @@ pub struct Runtime {
 }
 
 impl Runtime {
+    /// Publishes a domain event to every event subscriber.
+    ///
+    /// Call it after the change has committed, never inside a transaction.
+    pub(crate) fn publish_domain(&self, event: DomainEvent) {
+        self.shared.lock().notify(RuntimeEvent::Domain(event));
+    }
+
     #[cfg(unix)]
     pub(crate) fn push_on_status(&self, push: Arc<crate::push::Push>) {
         self.shared.lock().push = Some(push);
@@ -66,6 +73,24 @@ impl Runtime {
 
     pub(crate) fn layout_changed(&self, rev: u64) {
         self.shared.lock().notify(RuntimeEvent::Layout { rev });
+    }
+
+    pub(crate) fn usage_indexed(&self) {
+        self.shared.lock().notify(RuntimeEvent::UsageIndexed);
+    }
+
+    pub(crate) fn usage_changed(&self, provider: krill_protocol::usage::UsageProvider) {
+        self.shared.lock().notify(RuntimeEvent::Usage { provider });
+    }
+
+    pub(crate) fn agent_update_changed(
+        &self,
+        agent: krill_protocol::agent_update::UpdateAgent,
+        running: bool,
+    ) {
+        self.shared
+            .lock()
+            .notify(RuntimeEvent::AgentUpdate { agent, running });
     }
 
     /// Takes the core lock, starts a new generation, and adopts surviving holders.
@@ -201,6 +226,15 @@ impl Runtime {
             .lock()
             .terminal(id)
             .ok_or(RuntimeError::UnknownTerminal(id))
+    }
+
+    /// Returns the absolute offset just past the terminal's latest output, without copying it.
+    pub(crate) fn output_end(&self, id: TermId) -> Option<u64> {
+        self.shared
+            .lock()
+            .output
+            .get(&id)
+            .and_then(terminals::Output::end_offset)
     }
 
     pub(crate) fn output_snapshot(
@@ -477,7 +511,7 @@ pub(crate) fn diagnostic(message: fmt::Arguments<'_>) {
     drop(writeln!(io::stderr().lock(), "krill-daemon: {message}"));
 }
 
-fn now_ms() -> u64 {
+pub(crate) fn now_ms() -> u64 {
     let elapsed = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default();

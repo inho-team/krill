@@ -1,0 +1,16 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  exclude:
+    - lib/l10n/app_localizations*.dart
+    - lib/src/rust/**
+    - build/**
+    - macos/**
+    - rust_builder/cargokit/**
+    - android/**
+    - ios/**
+    - windows/**
+
+linter:
+  rules:
+    prefer_const_constructors: true
