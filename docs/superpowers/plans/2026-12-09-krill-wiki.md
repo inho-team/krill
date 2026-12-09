@@ -55,6 +55,7 @@
   - `pub fn pending_batch(tx) -> Result<Option<i64>, StoreError>`, `pub fn batch(tx, id) -> Result<Batch, StoreError>` (`Batch { id, status, created_at, inbox_id, changes: Vec<Change> }`)
   - `pub fn settle(tx, id, decisions: &[(i64 /*change*/, Decision)], commit: Option<&str>, now) -> Result<BatchStatus, StoreError>`: 근거 상태 규칙 — 적용된 변경의 근거 `Used`(다른 쪽이 무엇이든 `Used`가 이김), 뺀 변경의 근거 `Dropped`, 충돌 변경의 근거 `Pending`(batch_id 지움). 전부 적용 `Applied`, 일부 `Partial`, 적용 0이면 `Rejected`.
   - `pub fn reject(tx, id, now) -> Result<(), StoreError>`: 모든 근거 `Dropped`
+  - 한 근거가 충돌 변경과 제외 변경에 같이 쓰이면 `pending`(재료 보존)
   - 오류 코드: `wiki_batch_pending`, `wiki_batch_not_found`, `wiki_batch_closed`, `wiki_source_invalid`, `wiki_note_empty`
 
 - [ ] **Step 1: 실패하는 테스트 작성** — `only_one_pending_batch`(두 번째 `create_batch` → `wiki_batch_pending`), `applied_wins_over_excluded_for_shared_note`(노트 1이 변경 A(적용)·B(제외) 근거 → `Used`), `conflict_returns_material_to_pending`(다음 `pending_material`에 다시 나옴), `reject_drops_all_sources`, `used_note_cannot_be_reproposed`(`wiki_source_invalid`), `migration_eight_applies_on_v7`.
@@ -171,6 +172,7 @@
 **Files:**
 - Create: `crates/krill-daemon/src/wiki.rs`, `crates/krill-daemon/src/wiki/index_handle.rs`, `crates/krill-daemon/src/server/methods/wiki.rs`
 - Modify: `crates/krill-daemon/src/server.rs`(`Server`에 `wiki: WikiService`), `crates/krill-daemon/src/server/methods.rs`, `crates/krill-core/src/bots/inbox.rs`(`InboxKind::WikiBatch`, `InboxKind::WikiConflict`)
+- inbox kind 확장은 스키마 8에서 함(Task 1)
 - Test: `crates/krill-daemon/src/wiki/index_handle.rs` `mod tests`, `crates/krill-daemon/tests/wiki.rs`
 
 **Interfaces:**

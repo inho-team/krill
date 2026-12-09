@@ -13,7 +13,7 @@ use std::io;
 use std::str::FromStr;
 
 use krill_protocol::errors;
-use rusqlite::{ErrorCode, OptionalExtension, Row, Transaction, params};
+use rusqlite::{OptionalExtension, Row, Transaction, ffi, params};
 
 use super::model::{Change, ChangeOp, Decision};
 use crate::bots::Party;
@@ -475,7 +475,7 @@ fn insert_change(
         )
         .map_err(|error| match &error {
             rusqlite::Error::SqliteFailure(failure, _)
-                if failure.code == ErrorCode::ConstraintViolation =>
+                if failure.extended_code == ffi::SQLITE_CONSTRAINT_UNIQUE =>
             {
                 rejected(
                     errors::WIKI_PATH_INVALID,
@@ -920,6 +920,43 @@ mod tests {
             .unwrap_err();
         assert_eq!(code(&error), errors::WIKI_SOURCE_INVALID);
         assert_eq!(store.tx(pending_batch).unwrap(), None);
+    }
+
+    #[test]
+    fn repeated_path_is_path_invalid() {
+        let (_dir, mut store) = setup();
+        let changes = [
+            create("pages/a.md", &[], &[]),
+            create("pages/a.md", &[], &[]),
+        ];
+        let error = store
+            .write(|tx| create_batch(tx, &sec(), &changes, 20))
+            .unwrap_err();
+        assert_eq!(code(&error), errors::WIKI_PATH_INVALID);
+    }
+
+    #[test]
+    fn op_fields_are_checked_by_schema() {
+        let (_dir, mut store) = setup();
+        let mut based = create("pages/a.md", &[], &[]);
+        based.base_hash = Some("abc");
+        let error = store
+            .write(|tx| create_batch(tx, &sec(), &[based], 20))
+            .unwrap_err();
+        assert!(matches!(error, StoreError::Sqlite(_)), "{error:?}");
+        let mut delete = create("pages/a.md", &[], &[]);
+        delete.op = ChangeOp::Delete;
+        delete.base_hash = Some("abc");
+        let error = store
+            .write(|tx| create_batch(tx, &sec(), &[delete], 20))
+            .unwrap_err();
+        assert!(matches!(error, StoreError::Sqlite(_)), "{error:?}");
+        delete.content = None;
+        assert!(
+            store
+                .write(|tx| create_batch(tx, &sec(), &[delete], 20))
+                .is_ok()
+        );
     }
 
     #[test]

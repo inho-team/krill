@@ -333,6 +333,31 @@ ALTER TABLE messages ADD COLUMN wake INTEGER NOT NULL DEFAULT 1 CHECK (wake IN (
 ";
 
 const WIKI_SCHEMA: &str = "
+-- Rebuild the Inbox to admit wiki kinds; SQLite cannot alter a CHECK constraint in place.
+CREATE TABLE inbox_new (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL CHECK (kind IN ('notify', 'ticket_blocked', 'ticket_to_me', 'reminder',
+        'job_failed', 'job_disabled', 'job_blocked', 'hop_refused', 'env_missing',
+        'wiki_batch', 'wiki_conflict')),
+    title TEXT NOT NULL,
+    body TEXT NOT NULL DEFAULT '',
+    ticket_id INTEGER,
+    job_id INTEGER,
+    agenda_id INTEGER,
+    message_id INTEGER,
+    bot TEXT,
+    created_at INTEGER NOT NULL,
+    done_at INTEGER
+) STRICT;
+INSERT INTO inbox_new SELECT * FROM inbox;
+-- Carry the AUTOINCREMENT high-water mark so ids of deleted items are never reused.
+DELETE FROM sqlite_sequence WHERE name = 'inbox_new';
+INSERT INTO sqlite_sequence (name, seq) SELECT 'inbox_new', seq FROM sqlite_sequence
+    WHERE name = 'inbox';
+DROP TABLE inbox;
+ALTER TABLE inbox_new RENAME TO inbox;
+CREATE INDEX inbox_open ON inbox(id) WHERE done_at IS NULL;
+
 -- Change batches proposed by the secretary; at most one waits for review at a time.
 CREATE TABLE wiki_batches (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -382,6 +407,8 @@ CREATE TABLE wiki_changes (
     content TEXT,
     reason TEXT NOT NULL,
     decision TEXT CHECK (decision IS NULL OR decision IN ('applied', 'excluded', 'conflict')),
+    -- Mirrors the batch file rule: base_hash names an existing page, content a new one.
+    CHECK ((base_hash IS NULL) = (op = 'create') AND (content IS NULL) = (op = 'delete')),
     UNIQUE (batch_id, path)
 ) STRICT;
 
@@ -482,28 +509,58 @@ mod tests {
     #[test]
     fn migration_eight_applies_on_v7() -> Result<(), super::StoreError> {
         let mut connection = Connection::open_in_memory()?;
+        connection.pragma_update(None, "foreign_keys", true)?;
         for &(version, sql) in MIGRATIONS.iter().filter(|&&(version, _)| version <= 7) {
             connection.execute_batch(sql)?;
             connection.pragma_update(None, "user_version", version)?;
         }
         connection.execute_batch(
-            "INSERT INTO inbox (kind, title, created_at) VALUES ('notify', 'old', 100);",
+            "INSERT INTO inbox (kind, title, created_at) VALUES ('notify', 'old', 100);
+             INSERT INTO inbox (kind, title, created_at) VALUES ('reminder', 'kept', 101);
+             INSERT INTO inbox (kind, title, created_at) VALUES ('notify', 'gone', 102);
+             DELETE FROM inbox WHERE id = 3;",
         )?;
         apply(&mut connection)?;
         let version: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
         assert_eq!(version, 8);
-        let inbox: i64 =
-            connection.query_row("SELECT COUNT(*) FROM inbox", [], |row| row.get(0))?;
-        assert_eq!(inbox, 1);
+        let mut query = connection.prepare("SELECT id, kind FROM inbox ORDER BY id")?;
+        let items = query
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect::<rusqlite::Result<Vec<(i64, String)>>>()?;
+        assert_eq!(
+            items,
+            [(1, "notify".to_owned()), (2, "reminder".to_owned())]
+        );
+        let sequence: i64 = connection.query_row(
+            "SELECT seq FROM sqlite_sequence WHERE name = 'inbox'",
+            [],
+            |row| row.get(0),
+        )?;
+        assert_eq!(sequence, 3);
+        connection.execute_batch(
+            "INSERT INTO inbox (kind, title, created_at) VALUES ('wiki_batch', 'wiki', 103);
+             INSERT INTO inbox (kind, title, created_at) VALUES ('wiki_conflict', 'clash', 104);",
+        )?;
+        let fresh: i64 = connection.query_row(
+            "SELECT MIN(id) FROM inbox WHERE kind = 'wiki_batch'",
+            [],
+            |row| row.get(0),
+        )?;
+        assert_eq!(fresh, 4, "the id of a deleted item must not be reused");
         connection.execute_batch(
             "INSERT INTO wiki_notes (at, actor, body) VALUES (1, 'me', 'likes tea');
-             INSERT INTO wiki_batches (created_at, created_by) VALUES (2, 'sec');",
+             INSERT INTO wiki_batches (created_at, created_by, inbox_id) VALUES (2, 'sec', 4);",
         )?;
         let second = connection.execute(
             "INSERT INTO wiki_batches (created_at, created_by) VALUES (3, 'sec')",
             [],
         );
         assert!(second.is_err(), "a second pending batch must be refused");
+        let violations: i64 =
+            connection.query_row("SELECT COUNT(*) FROM pragma_foreign_key_check", [], |row| {
+                row.get(0)
+            })?;
+        assert_eq!(violations, 0);
         Ok(())
     }
 }
