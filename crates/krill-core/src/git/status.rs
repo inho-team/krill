@@ -38,6 +38,7 @@ pub fn status(path: &Path) -> Result<GitStatus, GitError> {
     if let Some(end) = bytes.iter().rposition(|&byte| byte == 0) {
         parse_status(&mut status, bytes.get(..end).unwrap_or_default());
     }
+    status.operation = super::operation(&root)?;
     Ok(status)
 }
 
@@ -72,7 +73,7 @@ pub fn diff(path: &Path, file: &str, staged: bool) -> Result<GitDiff, GitError> 
     Ok(patch(bytes, limited))
 }
 
-fn worktree_root(path: &Path) -> Result<PathBuf, GitError> {
+pub(super) fn worktree_root(path: &Path) -> Result<PathBuf, GitError> {
     match path.metadata() {
         Ok(meta) if meta.is_dir() => {}
         Ok(_) => return Err(GitError::not_a_repository()),
@@ -92,7 +93,7 @@ fn worktree_root(path: &Path) -> Result<PathBuf, GitError> {
     decode_root(checked_output(output)?)
 }
 
-fn query<'a>(
+pub(super) fn query<'a>(
     root: &Path,
     args: impl IntoIterator<Item = &'a str>,
 ) -> Result<(Output, bool), GitError> {
@@ -101,7 +102,7 @@ fn query<'a>(
     Ok(capture::run_bounded(command, TIMEOUT)?)
 }
 
-fn relative_file(path: &Path) -> bool {
+pub(super) fn relative_file(path: &Path) -> bool {
     path.components()
         .any(|component| matches!(component, Component::Normal(_)))
         && path
@@ -148,7 +149,7 @@ fn diff_untracked(root: &Path, file: &str) -> Result<GitDiff, GitError> {
     Ok(patch(bytes, limited))
 }
 
-fn patch(bytes: Vec<u8>, limited: bool) -> GitDiff {
+pub(super) fn patch(bytes: Vec<u8>, limited: bool) -> GitDiff {
     let captured = bytes.len();
     let mut text = String::from_utf8(bytes)
         .unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned());
@@ -185,6 +186,9 @@ fn parse_status(status: &mut GitStatus, bytes: &[u8]) {
             None
         };
         if let Some(entry) = entry(&row, orig) {
+            if row.starts_with("u ") {
+                status.conflicts.push(entry.path.clone());
+            }
             status.entries.push(entry);
         }
     }
