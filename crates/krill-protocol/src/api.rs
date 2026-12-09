@@ -145,6 +145,8 @@ pub const METHODS: &[&str] = &[
     crate::power::SET_MODE,
     crate::agent_update::CHECK,
     crate::agent_update::RUN,
+    crate::usage::LIMITS,
+    crate::usage::REPORT,
 ];
 
 /// A terminal identifier scoped to one session and stable across daemon generations.
@@ -573,6 +575,11 @@ pub enum Event {
         cols: u16,
         /// Height in rows.
         rows: u16,
+    },
+    /// A provider's known rate limits changed.
+    Usage {
+        /// Provider whose limits changed.
+        provider: crate::usage::UsageProvider,
     },
     /// An agent CLI update started or finished.
     #[serde(rename = "agent_update")]

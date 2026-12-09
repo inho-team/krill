@@ -32,6 +32,7 @@ mod run;
 mod skills;
 mod terminal;
 mod update;
+mod usage;
 mod worktree;
 
 const RPC_TIMEOUT: Duration = Duration::from_secs(10);
@@ -63,6 +64,8 @@ enum Command {
         #[arg(value_enum, help = "바꿀 모드입니다. 생략하면 현재 상태를 표시합니다.")]
         mode: Option<caffeinate::Mode>,
     },
+    #[command(about = "Claude·Codex 구독 한도를 얼마나 썼는지 표시합니다.")]
+    Usage,
     #[command(about = "데몬의 원격 연결과 페어링 기기를 관리합니다.")]
     Remote {
         #[command(subcommand)]
@@ -151,6 +154,7 @@ pub(crate) fn execute(cli: Cli) -> Result<(), Error> {
         Command::Agent { action } => agent::execute(action, json),
         Command::Repo { action } => repo::execute(action, json),
         Command::Caffeinate { mode } => caffeinate::execute(mode, json),
+        Command::Usage => usage::execute(json),
         Command::Remote { action } => remote::execute(action, json),
         Command::Worktree { action } => worktree::execute(action, json),
         Command::Computer { action } => computer::execute(action, json),

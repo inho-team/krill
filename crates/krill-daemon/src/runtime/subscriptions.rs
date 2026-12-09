@@ -35,6 +35,11 @@ pub enum RuntimeEvent {
     Exited(TermId, ExitInfo),
     /// The visible agent status changed.
     Status(StatusEvent),
+    /// A provider's known rate limits changed.
+    Usage {
+        /// Provider whose limits changed.
+        provider: krill_protocol::usage::UsageProvider,
+    },
     /// An agent CLI update started or finished.
     AgentUpdate {
         /// Agent being updated.

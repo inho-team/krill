@@ -96,6 +96,7 @@ impl Inner {
                 RuntimeEvent::Size { .. }
                 | RuntimeEvent::Power { .. }
                 | RuntimeEvent::AgentUpdate { .. }
+                | RuntimeEvent::Usage { .. }
                 | RuntimeEvent::Layout { .. }
                 | RuntimeEvent::Agent { .. } => continue,
             };

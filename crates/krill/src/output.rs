@@ -139,6 +139,7 @@ pub(crate) fn event(event: &Event, as_json: bool) -> Result<(), Error> {
             "{id} · 크기 {cols}x{rows} ({})",
             size_mode(size.mode)
         )),
+        Event::Usage { provider } => line(format_args!("{provider:?} 사용 한도 갱신")),
         Event::AgentUpdate { agent, running } => line(format_args!(
             "{} 업데이트 {}",
             agent.command(),
