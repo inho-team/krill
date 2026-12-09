@@ -4,7 +4,7 @@
 use std::error::Error;
 use std::io;
 use std::net::Shutdown;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, UNIX_EPOCH};
@@ -30,6 +30,8 @@ const MAX_CONNECTIONS: usize = 256;
 
 pub(crate) struct Server {
     computer: crate::computer::Computer,
+    pub(crate) editor: crate::editor::Editor,
+    next_conn: AtomicU64,
     runtime: Arc<Runtime>,
     pub(crate) store: Arc<crate::store_handle::StoreHandle>,
     wake: crate::orch::WakeEngine,
@@ -94,6 +96,8 @@ pub fn serve(build_id: Option<String>) -> Result<(), Box<dyn Error>> {
             ));
             Server {
                 computer: crate::computer::Computer::new(&paths.root),
+                editor: crate::editor::Editor::new(&paths),
+                next_conn: AtomicU64::new(1),
                 browser: crate::browser::Browser::start(&paths, &runtime),
                 agent_updates: crate::agent_update::AgentUpdates::new(&runtime),
                 usage: crate::usage::Usage::new(&runtime, paths.root.join("usage.sqlite")),

@@ -9,6 +9,7 @@ use krill_protocol::errors;
 use krill_protocol::rpc::{Response, RpcError};
 use krill_protocol::wire::{self, Frame, FrameReader, Kind};
 
+use crate::editor::{ConnId, Peer};
 use crate::platform::{Stream, Wake, WakeReader, wait_readable};
 use crate::runtime::diagnostic;
 
@@ -35,7 +36,9 @@ fn serve_connection(
     socket.set_nonblocking(true)?;
     let (wake_reader, wake) = WakeReader::pair()?;
     let connection = Connection::new(wake);
-    thread::scope(|scope| {
+    let conn = ConnId(server.next_conn.fetch_add(1, Ordering::Relaxed));
+    let peer = Peer { conn, origin };
+    let result = thread::scope(|scope| {
         let shared = &connection;
         let _writer = thread::Builder::new()
             .name("rpc-writer".into())
@@ -46,11 +49,13 @@ fn serve_connection(
             })?;
         let worker = thread::Builder::new()
             .name("rpc-worker".into())
-            .spawn_scoped(scope, || worker::run(&connection, server, origin));
+            .spawn_scoped(scope, || worker::run(&connection, server, peer));
         let result = worker.and_then(|_worker| read_frames(socket, &connection));
         connection.close();
         result
-    })
+    });
+    server.editor.disconnected(conn);
+    result
 }
 
 fn read_frames(socket: &mut Stream, connection: &Connection<'_>) -> io::Result<()> {
@@ -177,6 +182,7 @@ impl<'a> Connection<'a> {
                 },
                 None,
                 AfterReply::Continue,
+                RESPONSE_BYTES,
             );
         }
         if let Some(grant) = lock(&self.grants).get_mut(&frame.channel) {
@@ -237,10 +243,18 @@ impl<'a> Connection<'a> {
         response: &Response,
         activate: Option<u32>,
         after: AfterReply,
+        limit: usize,
     ) -> io::Result<()> {
-        let packet = bounded_packet(response, activate, after)?;
+        let packet = bounded_packet(response, activate, after, limit)?;
         let mut responses = lock(&self.responses);
-        if responses.bytes.saturating_add(packet.len()) > RESPONSE_BYTES {
+        let budget = if limit > RESPONSE_BYTES && responses.bytes <= RESPONSE_BYTES {
+            RESPONSE_BYTES
+                .saturating_add(limit)
+                .saturating_add(wire::HEADER)
+        } else {
+            RESPONSE_BYTES
+        };
+        if responses.bytes.saturating_add(packet.len()) > budget {
             return Err(io::Error::other("RPC response queue exceeded 1 MiB"));
         }
         responses.bytes += packet.len();
@@ -266,27 +280,32 @@ fn bounded_packet(
     response: &Response,
     activate: Option<u32>,
     after: AfterReply,
+    limit: usize,
 ) -> io::Result<Packet> {
-    let packet = Packet::response(response, activate, after)?;
-    if packet.len() <= RESPONSE_BYTES {
-        return Ok(packet);
+    let payload = serde_json::to_vec(response)?;
+    let size = if limit == wire::MAX_PAYLOAD {
+        payload.len()
+    } else {
+        payload.len() + wire::HEADER
+    };
+    if size <= limit {
+        return Packet::response(payload, activate, after);
     }
     let error = RpcError {
         code: -32000,
         message: errors::RESPONSE_TOO_LARGE.into(),
         data: Some(serde_json::json!({
             "detail": format!(
-                "응답이 {} 바이트로 상한 {RESPONSE_BYTES} 바이트를 넘었습니다",
-                packet.len()
+                "응답이 {size} 바이트로 상한 {limit} 바이트를 넘었습니다",
             ),
             "next": "범위를 좁혀 다시 요청하세요",
         })),
     };
     Packet::response(
-        &Response {
+        serde_json::to_vec(&Response {
             id: response.id,
             result: Err(error),
-        },
+        })?,
         // The client never learns the channel ID, so do not activate it.
         None,
         after,
@@ -307,6 +326,7 @@ mod tests {
     use serde_json::Value;
 
     use super::{AfterReply, Packet, RESPONSE_BYTES, bounded_packet};
+    use krill_protocol::wire::MAX_PAYLOAD;
 
     fn response(bytes: usize) -> Response {
         Response {
@@ -318,15 +338,34 @@ mod tests {
     #[test]
     fn small_response_is_kept() {
         let small = response(1024);
-        let packet = bounded_packet(&small, None, AfterReply::Continue).unwrap();
-        let plain = Packet::response(&small, None, AfterReply::Continue).unwrap();
+        let packet = bounded_packet(&small, None, AfterReply::Continue, RESPONSE_BYTES).unwrap();
+        let plain = Packet::response(
+            serde_json::to_vec(&small).unwrap(),
+            None,
+            AfterReply::Continue,
+        )
+        .unwrap();
         assert_eq!(packet.len(), plain.len());
     }
 
     #[test]
     fn oversized_response_becomes_bounded_error() {
         let large = response(RESPONSE_BYTES + 1);
-        let packet = bounded_packet(&large, Some(3), AfterReply::Continue).unwrap();
+        let packet = bounded_packet(&large, Some(3), AfterReply::Continue, RESPONSE_BYTES).unwrap();
+        assert!(packet.len() < 1024);
+    }
+
+    #[test]
+    fn text_reply_above_one_mib_is_admitted() {
+        let large = response(3 << 20);
+        let packet = bounded_packet(&large, None, AfterReply::Continue, MAX_PAYLOAD).unwrap();
+        assert!(packet.len() > 3 << 20);
+    }
+
+    #[test]
+    fn reply_exceeding_wire_budget_returns_a_small_error() {
+        let large = response(MAX_PAYLOAD);
+        let packet = bounded_packet(&large, None, AfterReply::Continue, MAX_PAYLOAD).unwrap();
         assert!(packet.len() < 1024);
     }
 }

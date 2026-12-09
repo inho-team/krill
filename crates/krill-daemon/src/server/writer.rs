@@ -3,7 +3,6 @@ use std::ops::Bound::{Excluded, Unbounded};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use krill_protocol::rpc::Response;
 use krill_protocol::wire::{self, Frame, Kind};
 
 use crate::platform::{Stream, WakeReader};
@@ -40,7 +39,7 @@ pub(super) struct Packet {
 
 impl Packet {
     pub(super) fn response(
-        response: &Response,
+        payload: Vec<u8>,
         activate: Option<u32>,
         after: AfterReply,
     ) -> io::Result<Self> {
@@ -48,7 +47,7 @@ impl Packet {
             &Frame {
                 channel: 0,
                 kind: Kind::Data,
-                payload: serde_json::to_vec(response)?,
+                payload,
             },
             Completion::Reply { activate, after },
         )

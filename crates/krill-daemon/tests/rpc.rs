@@ -30,6 +30,8 @@ mod agent_update;
 mod browser;
 #[path = "rpc/chat.rs"]
 mod chat;
+#[path = "rpc/editor.rs"]
+mod editor;
 #[path = "rpc/fs.rs"]
 mod files;
 #[path = "rpc/git.rs"]
