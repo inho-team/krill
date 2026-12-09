@@ -239,29 +239,26 @@ fn resolve_codex(session: &AgentSession) -> Option<String> {
 
 fn find_rollout(folder: &Path, id: &str, depth: usize, remaining: &mut usize) -> Option<String> {
     let entries = fs::read_dir(folder).ok()?;
-    for entry in entries.flatten() {
-        if *remaining == 0 {
-            return None;
-        }
+    let mut directories = Vec::new();
+    for entry in entries.take(*remaining).flatten() {
         *remaining -= 1;
         let Ok(kind) = entry.file_type() else {
             continue;
         };
         let path = entry.path();
-        if kind.is_dir()
-            && depth < MAX_DEPTH
-            && let Some(found) = find_rollout(&path, id, depth + 1, remaining)
+        if kind.is_dir() && depth < MAX_DEPTH {
+            directories.push(path);
+        } else if kind.is_file()
+            && rollout_name(&path, id)
+            && let Some(path) = path.to_str().filter(|path| path.len() <= 1024)
         {
-            return Some(found);
-        }
-        if kind.is_file() && rollout_name(&path, id) {
-            return path
-                .to_str()
-                .filter(|path| path.len() <= 1024)
-                .map(str::to_owned);
+            return Some(path.to_owned());
         }
     }
-    None
+    directories.sort_unstable_by(|a, b| b.cmp(a));
+    directories
+        .iter()
+        .find_map(|path| find_rollout(path, id, depth + 1, remaining))
 }
 
 fn rollout_name(path: &Path, id: &str) -> bool {

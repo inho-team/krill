@@ -37,6 +37,33 @@ fn codex_transcript_resolved_from_session_id() {
 }
 
 #[test]
+fn codex_prefers_newest_date_before_scan_limit() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let id = daemon.run(&mut client, "read -r line");
+    let home = daemon.home.join("codex");
+    let older = home.join("sessions/2026/01/01");
+    fs::create_dir_all(&older).unwrap();
+    for n in 0..6000 {
+        fs::write(older.join(format!("rollout-unrelated-{n}.jsonl")), "").unwrap();
+    }
+    let newer = home.join("sessions/2026/12/09");
+    fs::create_dir_all(&newer).unwrap();
+    let transcript = newer.join("rollout-2026-12-09T00-00-00-target.jsonl");
+    fs::write(&transcript, "").unwrap();
+    let _report = client.call(
+        AGENT_SESSION_REPORT,
+        json!({
+            "id":id, "session":{"agent":"codex","session_id":"target","codex_home":home}
+        }),
+    );
+    assert_eq!(
+        client.call("ls", json!({}))["terms"][0]["session"]["transcript"],
+        json!(transcript)
+    );
+}
+
+#[test]
 fn invalid_session_id_rejected() {
     let mut daemon = Daemon::new();
     let mut client = daemon.client();
