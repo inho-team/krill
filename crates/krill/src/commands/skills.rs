@@ -15,6 +15,7 @@ type EmbeddedFiles = &'static [(&'static str, &'static str)];
 const BUNDLES: &[(&str, EmbeddedFiles)] = &[
     ("krill-cli", CLI_FILES),
     ("krill-orchestration", ORCHESTRATION_FILES),
+    ("krill-bots", BOTS_FILES),
 ];
 
 const CLI_FILES: &[(&str, &str)] = &[
@@ -62,6 +63,11 @@ const ORCHESTRATION_FILES: &[(&str, &str)] = &[
         include_str!("../../../../skills/krill-orchestration/references/placement.md"),
     ),
 ];
+
+const BOTS_FILES: &[(&str, &str)] = &[(
+    "SKILL.md",
+    include_str!("../../../../skills/krill-bots/SKILL.md"),
+)];
 
 #[derive(Clone, Copy, Subcommand)]
 pub(super) enum Action {

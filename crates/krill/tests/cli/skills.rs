@@ -10,13 +10,21 @@ fn skills_lists_embedded_bundle_without_daemon() {
     let result: Value = json_result(&f.ok(&["--json", "skills", "list"]));
     assert_eq!(
         result,
-        json!({"skills": ["krill-cli", "krill-orchestration"]})
+        json!({"skills": ["krill-cli", "krill-orchestration", "krill-bots"]})
     );
     assert_eq!(
         f.ok(&["skills", "list"]).trim(),
-        "krill-cli\nkrill-orchestration"
+        "krill-cli\nkrill-orchestration\nkrill-bots"
     );
     assert!(!f.paths.root.exists());
+}
+
+#[test]
+fn skills_list_includes_krill_bots() {
+    let f = Fixture::new();
+    let result: Value = json_result(&f.ok(&["--json", "skills", "list"]));
+    let skills = result["skills"].as_array().unwrap();
+    assert!(skills.contains(&json!("krill-bots")), "{skills:?}");
 }
 
 #[test]
@@ -37,7 +45,7 @@ fn skills_installs_embedded_files_in_claude_and_private_codex_homes() {
     let result: Value = json_result(&super::fixture::text(output));
     assert_eq!(
         result["skills"],
-        json!(["krill-cli", "krill-orchestration"])
+        json!(["krill-cli", "krill-orchestration", "krill-bots"])
     );
     let roots = [claude, codex, numbered];
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills");
@@ -56,9 +64,11 @@ fn skills_installs_embedded_files_in_claude_and_private_codex_homes() {
         "references/recovery.md",
         "references/placement.md",
     ];
+    let bots_files = ["SKILL.md"];
     for (name, files) in [
         ("krill-cli", cli_files.as_slice()),
         ("krill-orchestration", orchestration_files.as_slice()),
+        ("krill-bots", bots_files.as_slice()),
     ] {
         for dir in &roots {
             let destination = dir.join(name);
