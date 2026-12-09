@@ -15,7 +15,7 @@ use sha2::{Digest, Sha256};
 
 use crate::store::{Store, StoreError};
 
-const DEVICE_COLUMNS: &str = "id, name, public_key, created_at, last_seen_at";
+const DEVICE_COLUMNS: &str = "id, name, public_key, created_at, last_seen_at, push_handle";
 
 /// An active device registered with the daemon.
 #[derive(Debug)]
@@ -30,6 +30,8 @@ pub struct Device {
     pub created_at: u64,
     /// Most recent authentication time in Unix seconds.
     pub last_seen_at: Option<u64>,
+    /// Opaque push gateway registration for this device.
+    pub push_handle: Option<String>,
 }
 
 /// The result of attempting to use a pairing offer.
@@ -140,9 +142,37 @@ impl Store {
     /// Returns an error if the database cannot update the device.
     pub fn revoke_device(&self, id: &str, now: u64) -> Result<bool, StoreError> {
         Ok(self.connection().execute(
-            "UPDATE devices SET revoked_at = ?2 WHERE id = ?1 AND revoked_at IS NULL",
+            "UPDATE devices SET revoked_at = ?2, push_handle = NULL WHERE id = ?1 AND revoked_at IS NULL",
             params![id, sql_time(now)?],
         )? != 0)
+    }
+
+    /// Set or clear the handle of an active device and report whether it was found.
+    ///
+    /// # Errors
+    /// Returns an error if the database cannot update the device.
+    pub fn set_push_handle(
+        &self,
+        device_id: &str,
+        handle: Option<&str>,
+    ) -> Result<bool, StoreError> {
+        Ok(self.connection().execute(
+            "UPDATE devices SET push_handle = ?2 WHERE id = ?1 AND revoked_at IS NULL",
+            params![device_id, handle],
+        )? != 0)
+    }
+
+    /// List active devices that have registered a push handle.
+    ///
+    /// # Errors
+    /// Returns an error if the database cannot enumerate the handles.
+    pub fn push_handles(&self) -> Result<Vec<(String, String)>, StoreError> {
+        let mut cursor = self.connection().prepare(
+            "SELECT id, push_handle FROM devices WHERE revoked_at IS NULL AND push_handle IS NOT NULL",
+        )?;
+        Ok(cursor
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect::<Result<_, _>>()?)
     }
 
     /// Record authentication time for an active device.
@@ -168,6 +198,7 @@ fn device_from_row(row: &Row<'_>) -> rusqlite::Result<Device> {
             .get::<_, Option<i64>>(4)?
             .map(|time| read_time(time, 4))
             .transpose()?,
+        push_handle: row.get(5)?,
     })
 }
 
@@ -216,33 +247,42 @@ fn read_identity(path: &Path) -> io::Result<KeyPair> {
 }
 
 fn create_identity(path: &Path) -> io::Result<KeyPair> {
+    let pair = KeyPair::generate().map_err(io::Error::other)?;
+    let name = format!(
+        ".identity-{}-{}",
+        std::process::id(),
+        key_prefix(&pair.public)
+    );
+    match publish_private_file(path, &name, |file| {
+        file.write_all(&pair.public)?;
+        file.write_all(&pair.private)
+    }) {
+        Ok(()) => Ok(pair),
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => read_identity(path),
+        Err(error) => Err(error),
+    }
+}
+
+pub(crate) fn publish_private_file(
+    path: &Path,
+    temporary_name: &str,
+    write: impl FnOnce(&mut File) -> io::Result<()>,
+) -> io::Result<()> {
     if let Some(parent) = path.parent().filter(|path| !path.as_os_str().is_empty()) {
         let mut builder = DirBuilder::new();
         #[cfg(unix)]
         let _builder = builder.mode(0o700);
         builder.recursive(true).create(parent)?;
     }
-    let pair = KeyPair::generate().map_err(io::Error::other)?;
-    let temporary = path.with_file_name(format!(
-        ".identity-{}-{}",
-        std::process::id(),
-        key_prefix(&pair.public)
-    ));
+    let temporary = path.with_file_name(temporary_name);
     let mut options = OpenOptions::new();
     #[cfg(unix)]
     let _options = options.mode(0o600);
     let mut file = options.create_new(true).write(true).open(&temporary)?;
-    let result = file
-        .write_all(&pair.public)
-        .and_then(|()| file.write_all(&pair.private))
-        .and_then(|()| file.sync_all());
+    let result = write(&mut file).and_then(|()| file.sync_all());
     drop(file);
     // A hard link publishes the complete key without replacing a concurrent winner.
     let result = result.and_then(|()| fs::hard_link(&temporary, path));
     let cleanup = fs::remove_file(&temporary);
-    match result {
-        Ok(()) => cleanup.map(|()| pair),
-        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => read_identity(path),
-        Err(error) => Err(error),
-    }
+    result.and(cleanup)
 }
