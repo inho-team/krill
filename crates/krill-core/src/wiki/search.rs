@@ -297,9 +297,11 @@ mod tests {
     fn schema_mismatch_rebuilds_file() {
         let root = fixture("schema");
         let db = root.join("index.db");
-        let conn = Connection::open(&db).expect("raw open");
-        conn.execute_batch("CREATE TABLE junk(x); PRAGMA user_version = 99;")
-            .expect("junk schema");
+        {
+            let conn = Connection::open(&db).expect("raw open");
+            conn.execute_batch("CREATE TABLE junk(x); PRAGMA user_version = 99;")
+                .expect("junk schema");
+        }
         write(&root, "a.md", "rebuilt content");
         let mut index = SearchIndex::open(&db).expect("open");
         let _count = index.refresh(&root).expect("refresh");
