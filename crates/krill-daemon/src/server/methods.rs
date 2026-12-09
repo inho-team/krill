@@ -256,7 +256,16 @@ fn call_more(server: &Server, method: &str, args: Value) -> Result<Value, RpcErr
         | krill_protocol::bots::BOT_SET
         | krill_protocol::bots::BOT_ARCHIVE
         | krill_protocol::bots::BOT_OPEN
-        | krill_protocol::bots::BOT_SEND => bots::call(server, method, args),
+        | krill_protocol::bots::BOT_SEND
+        | krill_protocol::bots::TICKET_CREATE
+        | krill_protocol::bots::TICKET_LIST
+        | krill_protocol::bots::TICKET_SHOW
+        | krill_protocol::bots::TICKET_UPDATE
+        | krill_protocol::bots::TICKET_ASSIGN
+        | krill_protocol::bots::TICKET_WATCH
+        | krill_protocol::bots::TICKET_UNWATCH
+        | krill_protocol::bots::TICKET_COMMENT
+        | krill_protocol::bots::TICKET_LINK_RUN => bots::call(server, method, args),
         _ => orch::call(server, method, args),
     }
 }

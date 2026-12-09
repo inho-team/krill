@@ -381,3 +381,195 @@ fn send_without_env_snapshot_is_queued() {
     assert!(sent.get("message_id").and_then(Value::as_i64).unwrap() > 0);
     assert_eq!(fixture.launches(), 0);
 }
+
+fn ticket_call(
+    client: &mut Client,
+    caller: u64,
+    (method, id): (&str, &str),
+    mut params: Value,
+) -> Result<Value, RpcError> {
+    let _key = params.as_object_mut().unwrap().insert(
+        "key".into(),
+        json!({"caller": {"terminal": caller}, "request_id": id}),
+    );
+    client.request(&format!("bots.{method}"), params)
+}
+
+fn new_ticket(client: &mut Client, caller: u64, id: &str, extra: &Value) -> Value {
+    let mut params = json!({"title": "Fix login", "body": null, "assignee": null,
+        "due_at": null, "priority": null, "watchers": []});
+    for (name, value) in extra.as_object().unwrap() {
+        let _old = params
+            .as_object_mut()
+            .unwrap()
+            .insert(name.clone(), value.clone());
+    }
+    ticket_call(client, caller, ("ticket_create", id), params).unwrap()
+}
+
+/// Waits until every message in the bot's mailbox is read and returns how many there are.
+fn settled(client: &mut Client, bot: &str) -> usize {
+    wait_for(|| {
+        let flags = read_flags(client, bot);
+        !flags.is_empty() && flags.iter().all(|read| *read)
+    });
+    read_flags(client, bot).len()
+}
+
+fn next_event(client: &mut Client, channel: u32, kind: &str) -> Value {
+    loop {
+        let event = client.event(channel);
+        if event.get("type").and_then(Value::as_str) == Some(kind) {
+            return event;
+        }
+    }
+}
+
+#[test]
+fn assigning_ticket_wakes_assignee_home_chat() {
+    let mut fixture = Launcher::start();
+    fixture.create("web", "member");
+    let (_terminal, input) = fixture.agent_terminal("web");
+    let created = new_ticket(&mut fixture.client, PERSON, "t", &json!({}));
+    assert_eq!(created["ticket"]["id"], 1);
+    let params = json!({"id": 1, "assignee": "web"});
+    let assigned = ticket_call(
+        &mut fixture.client,
+        PERSON,
+        ("ticket_assign", "a"),
+        params.clone(),
+    )
+    .unwrap();
+    assert_eq!(assigned["ticket"]["assignee"], "web");
+    wait_for(|| input_contains(&input, "[from me · ticket #1]"));
+    wait_for(|| read_flags(&mut fixture.client, "web") == [true]);
+    // A replayed request records nothing new.
+    let replay = ticket_call(&mut fixture.client, PERSON, ("ticket_assign", "a"), params).unwrap();
+    assert_eq!(replay, assigned);
+    assert_eq!(read_flags(&mut fixture.client, "web").len(), 1);
+}
+
+#[test]
+fn blocked_ticket_for_me_creates_inbox() {
+    let mut fixture = Launcher::start();
+    fixture.create("web", "member");
+    let (terminal, _input) = fixture.agent_terminal("web");
+    assert_eq!(fixture.open("web"), terminal);
+    let _created = new_ticket(
+        &mut fixture.client,
+        PERSON,
+        "t",
+        &json!({"assignee": "web"}),
+    );
+    let events = super::channel_id(&fixture.client.call("events.subscribe", json!({})));
+    let _snapshot = fixture.client.event(events);
+    let update = json!({"id": 1, "title": null, "body": null, "status": "blocked",
+        "blocked_reason": "needs a key", "priority": null});
+    let _blocked = ticket_call(
+        &mut fixture.client,
+        terminal,
+        ("ticket_update", "b"),
+        update,
+    )
+    .unwrap();
+    let inbox = next_event(&mut fixture.client, events, "inbox");
+    assert!(inbox["id"].as_i64().unwrap() > 0);
+}
+
+#[test]
+fn watcher_gets_quiet_note_for_plain_edit() {
+    let mut fixture = Launcher::start();
+    fixture.create("web", "member");
+    fixture.create("api", "member");
+    let (_terminal, input) = fixture.agent_terminal("api");
+    let _created = new_ticket(
+        &mut fixture.client,
+        PERSON,
+        "t",
+        &json!({"assignee": "web", "watchers": ["api"]}),
+    );
+    let launched = fixture.launches();
+    let edit = json!({"id": 1, "title": "Fix signup", "body": null, "status": null,
+        "blocked_reason": null, "priority": null});
+    let _edited = ticket_call(&mut fixture.client, PERSON, ("ticket_update", "e"), edit).unwrap();
+    thread::sleep(std::time::Duration::from_millis(500));
+    assert!(!input_contains(&input, "Fix signup"));
+    // Only the assignee's wake at creation launched anything; the quiet note launched nothing.
+    assert_eq!(fixture.launches(), launched);
+    let mention = json!({"id": 1, "body": "@api please look"});
+    let _commented = ticket_call(
+        &mut fixture.client,
+        PERSON,
+        ("ticket_comment", "c"),
+        mention,
+    )
+    .unwrap();
+    wait_for(|| input_contains(&input, "[since last time]"));
+    wait_for(|| input_contains(&input, "[from me · ticket #1]"));
+}
+
+#[test]
+fn bot_comment_chain_stops_at_hop_limit() {
+    let mut fixture = Launcher::start();
+    fixture.create("alpha", "member");
+    fixture.create("beta", "member");
+    let (alpha, _input) = fixture.agent_terminal("alpha");
+    assert_eq!(fixture.open("alpha"), alpha);
+    let (beta, _input) = fixture.agent_terminal("beta");
+    assert_eq!(fixture.open("beta"), beta);
+    let _created = new_ticket(
+        &mut fixture.client,
+        PERSON,
+        "t",
+        &json!({"assignee": "alpha", "watchers": ["beta"]}),
+    );
+    let events = super::channel_id(&fixture.client.call("events.subscribe", json!({})));
+    let _snapshot = fixture.client.event(events);
+    let say = |client: &mut Client, caller: u64, id: &str, body: &str| {
+        ticket_call(
+            client,
+            caller,
+            ("ticket_comment", id),
+            json!({"id": 1, "body": body}),
+        )
+        .unwrap()
+    };
+    // The person starts at hop 0 and wakes both bots; each bot reply adds one hop.
+    let _start = say(&mut fixture.client, PERSON, "h0", "@beta go");
+    let mut counts = [
+        settled(&mut fixture.client, "alpha"),
+        settled(&mut fixture.client, "beta"),
+    ];
+    let steps = [
+        (beta, "alpha", 0),
+        (alpha, "beta", 1),
+        (beta, "alpha", 0),
+        (alpha, "beta", 1),
+    ];
+    for (index, (speaker, listener, slot)) in steps.into_iter().enumerate() {
+        let body = format!("@{listener} again");
+        let _reply = say(&mut fixture.client, speaker, &format!("s{index}"), &body);
+        counts[slot] += 1;
+        let expected = counts[slot];
+        wait_for(|| read_flags(&mut fixture.client, listener) == vec![true; expected]);
+    }
+    let _refused = say(&mut fixture.client, beta, "s4", "@alpha too far");
+    let inbox = next_event(&mut fixture.client, events, "inbox");
+    assert!(inbox["id"].as_i64().unwrap() > 0);
+    assert_eq!(read_flags(&mut fixture.client, "alpha").len(), counts[0]);
+    assert_eq!(fixture.launches(), 2);
+}
+
+#[test]
+fn ticket_event_emitted() {
+    let mut fixture = Launcher::start();
+    let events = super::channel_id(&fixture.client.call("events.subscribe", json!({})));
+    let _snapshot = fixture.client.event(events);
+    let _created = new_ticket(&mut fixture.client, 0, "t", &json!({}));
+    assert_eq!(
+        next_event(&mut fixture.client, events, "ticket"),
+        json!({"type": "ticket", "id": 1})
+    );
+    let shown = fixture.client.call("bots.ticket_show", json!({"id": 1}));
+    assert_eq!(shown["events"].as_array().unwrap().len(), 1);
+}

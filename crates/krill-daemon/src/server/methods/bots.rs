@@ -2,6 +2,8 @@
 
 use std::io;
 
+mod tickets;
+
 use krill_core::bots::hop;
 use krill_core::bots::inbox::{self, InboxKind, NewInbox};
 use krill_core::bots::registry::{self, Bot, BotPatch, BotRole, NewBot};
@@ -27,6 +29,7 @@ pub(super) fn call(server: &Server, method: &str, args: Value) -> Result<Value, 
         wire::BOT_ARCHIVE => archive(server, &params(args)?),
         wire::BOT_OPEN => open(server, &params(args)?),
         wire::BOT_SEND => send(server, &params(args)?),
+        method if method.starts_with("bots.ticket_") => tickets::call(server, method, args),
         _ => Err(rpc_error(-32601, "method_not_found")),
     }
 }
