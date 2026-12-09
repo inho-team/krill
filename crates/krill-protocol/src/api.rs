@@ -136,6 +136,8 @@ pub const METHODS: &[&str] = &[
     crate::size::RESTORE_ALL,
     crate::size::POLICY,
     crate::size::SET_POLICY,
+    crate::power::STATUS,
+    crate::power::SET_MODE,
 ];
 
 /// A terminal identifier scoped to one session and stable across daemon generations.
@@ -561,6 +563,13 @@ pub enum Event {
         cols: u16,
         /// Height in rows.
         rows: u16,
+    },
+    /// Sleep prevention mode or state changed.
+    Power {
+        /// Selected mode.
+        mode: crate::power::PowerMode,
+        /// Whether idle system sleep is prevented right now.
+        active: bool,
     },
     /// A program exited.
     Exited {

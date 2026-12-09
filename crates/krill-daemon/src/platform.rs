@@ -6,6 +6,7 @@ use std::path::Path;
 use crate::memory::{MemError, MemSample};
 use crate::service::{self, Action};
 
+pub(crate) mod awake;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]

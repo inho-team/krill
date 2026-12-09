@@ -30,6 +30,7 @@ mod launch;
 mod orchestration;
 pub(crate) use orchestration::InputDisposition;
 mod persistence;
+mod power;
 mod size;
 pub(crate) use size::ViewerKey;
 mod spawn;

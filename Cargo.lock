@@ -650,6 +650,7 @@ dependencies = [
  "signal-hook",
  "toml",
  "tungstenite",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

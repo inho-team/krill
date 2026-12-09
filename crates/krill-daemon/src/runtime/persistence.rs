@@ -10,6 +10,7 @@ use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use krill_protocol::power::PowerMode;
 use krill_protocol::size::SizePolicy;
 use serde::{Deserialize, Serialize};
 
@@ -23,6 +24,8 @@ pub(super) struct Saved {
     pub(super) terminals: BTreeMap<TermId, Record>,
     #[serde(default)]
     pub(super) default_size_policy: SizePolicy,
+    #[serde(default)]
+    pub(super) power_mode: PowerMode,
 }
 
 impl Saved {
@@ -34,6 +37,7 @@ impl Saved {
                 generation: 0,
                 terminals: BTreeMap::new(),
                 default_size_policy: SizePolicy::DEFAULT,
+                power_mode: PowerMode::default(),
             }),
             Err(error) => Err(error),
         }

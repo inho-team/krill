@@ -43,6 +43,7 @@ fn saved() -> Saved {
         generation: 1,
         terminals: BTreeMap::from([(ID, record)]),
         default_size_policy: SizePolicy::DEFAULT,
+        power_mode: krill_protocol::power::PowerMode::Off,
     }
 }
 

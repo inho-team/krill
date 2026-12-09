@@ -32,6 +32,7 @@ use super::streams::Channel;
 mod git;
 mod layout;
 pub(super) mod orch;
+mod power;
 mod projects;
 mod run;
 mod size;
@@ -234,10 +235,20 @@ fn call(server: &Server, method: &str, args: Value) -> Result<Value, RpcError> {
         | api::WORKTREE_SHOW
         | api::WORKTREE_RM
         | api::WORKTREE_SET => projects::dispatch(server, method, args),
+        _ => call_more(server, method, args),
+    }
+}
+
+fn call_more(server: &Server, method: &str, args: Value) -> Result<Value, RpcError> {
+    let runtime = &server.runtime;
+    match method {
         krill_protocol::size::RECLAIM
         | krill_protocol::size::RESTORE_ALL
         | krill_protocol::size::POLICY
         | krill_protocol::size::SET_POLICY => size::call(runtime, method, args),
+        krill_protocol::power::STATUS | krill_protocol::power::SET_MODE => {
+            power::call(runtime, method, args)
+        }
         _ => orch::call(server, method, args),
     }
 }

@@ -116,10 +116,14 @@ impl Shared {
         while !state.closing {
             // Restore deadlines ride on this thread instead of a dedicated timer.
             let now = now_ms();
-            let (restored, deadline) = state.restore_due(now);
+            let (restored, restore_at) = state.restore_due(now);
             if restored {
                 self.saver.dirty();
             }
+            let deadline = match (restore_at, state.refresh_power(now)) {
+                (Some(a), Some(b)) => Some(a.min(b)),
+                (a, b) => a.or(b),
+            };
             let prompt = state
                 .prompt_due
                 .iter()

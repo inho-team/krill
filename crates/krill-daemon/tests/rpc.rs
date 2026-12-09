@@ -32,6 +32,8 @@ mod chat;
 mod git;
 #[path = "rpc/layout.rs"]
 mod layout;
+#[path = "rpc/power.rs"]
+mod power;
 #[path = "rpc/size.rs"]
 mod size;
 
@@ -812,8 +814,16 @@ fn events_arrive_in_order_after_snapshot() {
         client.event(events),
         json!({"type": "status", "id": id, "status": "working", "seq": 1})
     );
+    assert_eq!(
+        client.event(events),
+        json!({"type": "power", "mode": "agent", "active": true})
+    );
     let _killed = client.call("kill", json!({"id": id}));
     assert_eq!(client.event(events)["status"], Value::Null);
+    assert_eq!(
+        client.event(events),
+        json!({"type": "power", "mode": "agent", "active": false})
+    );
     let exited = client.event(events);
     assert_eq!(exited["type"], "exited");
     assert_eq!(exited["id"], id);

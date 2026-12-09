@@ -23,6 +23,9 @@ tungstenite = "=0.30.0"
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "=0.2.191"
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "=0.61.2", features = ["Win32_System_Power"] }
+
 [target.'cfg(unix)'.dev-dependencies]
 krill-client = { path = "../krill-client" }
 

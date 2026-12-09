@@ -139,6 +139,11 @@ pub(crate) fn event(event: &Event, as_json: bool) -> Result<(), Error> {
             "{id} · 크기 {cols}x{rows} ({})",
             size_mode(size.mode)
         )),
+        Event::Power { mode, active } => line(format_args!(
+            "절전 방지 {} · {}",
+            power_mode(*mode),
+            if *active { "켜짐" } else { "꺼짐" }
+        )),
         Event::Exited {
             id,
             exit_code,
@@ -291,5 +296,14 @@ fn size_mode(mode: SizeMode) -> &'static str {
         SizeMode::Desktop => "데스크톱",
         SizeMode::PhoneDriving => "폰 조작 중",
         SizeMode::PhoneSized => "폰 크기",
+    }
+}
+
+pub(crate) fn power_mode(mode: krill_protocol::power::PowerMode) -> &'static str {
+    use krill_protocol::power::PowerMode;
+    match mode {
+        PowerMode::On => "항상(on)",
+        PowerMode::Agent => "에이전트 작업 중(agent)",
+        PowerMode::Off => "끔(off)",
     }
 }

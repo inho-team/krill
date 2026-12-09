@@ -20,6 +20,7 @@ mod agent;
 mod agents;
 mod attach;
 mod browser;
+mod caffeinate;
 mod computer;
 mod daemon;
 mod events;
@@ -56,6 +57,11 @@ enum Command {
     Repo {
         #[command(subcommand)]
         action: repo::Action,
+    },
+    #[command(about = "에이전트가 작업하는 동안 머신이 잠들지 않게 합니다.")]
+    Caffeinate {
+        #[arg(value_enum, help = "바꿀 모드입니다. 생략하면 현재 상태를 표시합니다.")]
+        mode: Option<caffeinate::Mode>,
     },
     #[command(about = "데몬의 원격 연결과 페어링 기기를 관리합니다.")]
     Remote {
@@ -144,6 +150,7 @@ pub(crate) fn execute(cli: Cli) -> Result<(), Error> {
     match command {
         Command::Agent { action } => agent::execute(action, json),
         Command::Repo { action } => repo::execute(action, json),
+        Command::Caffeinate { mode } => caffeinate::execute(mode, json),
         Command::Remote { action } => remote::execute(action, json),
         Command::Worktree { action } => worktree::execute(action, json),
         Command::Computer { action } => computer::execute(action, json),

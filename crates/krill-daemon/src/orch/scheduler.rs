@@ -94,6 +94,7 @@ impl Inner {
                 }
                 RuntimeEvent::Status(status) => TermId(status.term),
                 RuntimeEvent::Size { .. }
+                | RuntimeEvent::Power { .. }
                 | RuntimeEvent::Layout { .. }
                 | RuntimeEvent::Agent { .. } => continue,
             };

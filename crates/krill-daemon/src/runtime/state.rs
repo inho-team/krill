@@ -45,6 +45,7 @@ pub(super) struct State {
     pub(super) prompt_due: BTreeMap<TermId, PromptRead>,
     /// Phone viewer that owns each terminal's size; not persisted.
     pub(super) phone_owners: BTreeMap<TermId, u64>,
+    pub(super) power: super::power::Power,
     pub(super) book: Book,
     pub(super) pending: Option<PendingSpawn>,
     pub(super) closing: bool,
@@ -78,19 +79,22 @@ impl State {
             }
             let _event = book.ack(id.0, u64::from(record.seen_seq == record.status_seq));
         }
-        Self {
+        let mut state = Self {
             saved,
             links: BTreeMap::new(),
             output: BTreeMap::new(),
             controls: BTreeMap::new(),
             prompt_due,
             phone_owners: BTreeMap::new(),
+            power: super::power::Power::default(),
             book,
             pending: None,
             closing: false,
             reconnecting: BTreeSet::new(),
             events: Vec::new(),
-        }
+        };
+        state.start_power(super::now_ms());
+        state
     }
 
     pub(super) fn is_connected(&self, link: &Link) -> bool {
@@ -108,6 +112,7 @@ impl State {
 
     pub(super) fn notify(&mut self, event: RuntimeEvent) {
         self.events.retain(|tx| tx.send(event));
+        self.observe_power(&event);
     }
 
     pub(super) fn subscribe(&mut self, wake: Option<Weak<Wake>>) -> EventSub {
@@ -503,7 +508,7 @@ impl Shared {
         let _previous = state.links.insert(link.path.clone(), Arc::clone(link));
         self.saver.dirty();
         self.changed.notify_all();
-        if !state.prompt_due.is_empty() {
+        if !state.prompt_due.is_empty() || state.power.has_leases() {
             self.controls_changed.notify_one();
         }
         Ok(release)

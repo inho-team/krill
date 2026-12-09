@@ -8,6 +8,7 @@ use std::time::Duration;
 use krill_core::platform::ExitInfo;
 use krill_core::status::book::StatusEvent;
 use krill_core::tail::TailSlice;
+use krill_protocol::power::PowerMode;
 use krill_protocol::size::TermSize;
 use krill_protocol::wire::MAX_PENDING;
 
@@ -34,6 +35,13 @@ pub enum RuntimeEvent {
     Exited(TermId, ExitInfo),
     /// The visible agent status changed.
     Status(StatusEvent),
+    /// Sleep prevention mode or state changed.
+    Power {
+        /// Selected mode.
+        mode: PowerMode,
+        /// Whether idle system sleep is prevented right now.
+        active: bool,
+    },
     /// Size ownership or geometry changed.
     Size {
         /// Terminal whose size changed.

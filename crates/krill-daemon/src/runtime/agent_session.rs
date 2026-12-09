@@ -141,7 +141,8 @@ impl Runtime {
 impl Shared {
     pub(super) fn persist_status(&self, state: &State) {
         self.saver.dirty();
-        if !state.prompt_due.is_empty() {
+        // The controls thread also times out working leases.
+        if !state.prompt_due.is_empty() || state.power.has_leases() {
             self.controls_changed.notify_one();
         }
     }
