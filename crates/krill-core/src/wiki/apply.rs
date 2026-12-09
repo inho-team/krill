@@ -92,8 +92,12 @@ fn create_parent(target: &Path, rel: &str) -> Result<(), WikiError> {
     Ok(())
 }
 
-/// Writes `content` to `target` through a temporary file in the same folder.
-fn write_atomic(target: &Path, content: &str) -> Result<(), WikiError> {
+/// Writes `content` to `target` through a hidden temporary file in the same folder.
+///
+/// # Errors
+///
+/// Returns [`WikiError::Io`] when the temporary file cannot be written or renamed.
+pub fn write_atomic(target: &Path, content: &str) -> Result<(), WikiError> {
     let name = target
         .file_name()
         .and_then(|name| name.to_str())
@@ -107,9 +111,20 @@ fn write_atomic(target: &Path, content: &str) -> Result<(), WikiError> {
 }
 
 /// Applies one non-excluded change, returning its decision.
+///
+/// A change whose result is already on disk counts as applied, so applying a batch again
+/// after its files were written (and committed) but before it was settled converges.
 fn apply_one(root: &Path, change: &Change) -> Result<Decision, WikiError> {
     let target = resolve_target(root, &change.path)?;
-    if hash_file(&target)? != change.base_hash {
+    let current = hash_file(&target)?;
+    let wanted = change
+        .content
+        .as_deref()
+        .map(|content| sha256_hex(content.as_bytes()));
+    if current == wanted {
+        return Ok(Decision::Applied);
+    }
+    if current != change.base_hash {
         return Ok(Decision::Conflict);
     }
     match change.op {
@@ -336,6 +351,34 @@ mod tests {
             fs::read_to_string(root.join("pages/b.md")).expect("read"),
             "new b"
         );
+        fs::remove_dir_all(&root).expect("cleanup");
+    }
+
+    #[test]
+    fn reapplying_written_changes_is_applied() {
+        let root = temp_root("reapply");
+        fs::write(root.join("pages/a.md"), "one").expect("write");
+        fs::write(root.join("pages/gone.md"), "bye").expect("write");
+        let a_hash = hash_file(&root.join("pages/a.md")).expect("hash");
+        let gone_hash = hash_file(&root.join("pages/gone.md")).expect("hash");
+        let changes = [
+            change(1, "pages/a.md", ChangeOp::Update, a_hash, Some("new a")),
+            change(2, "pages/new.md", ChangeOp::Create, None, Some("new")),
+            change(3, "pages/gone.md", ChangeOp::Delete, gone_hash, None),
+        ];
+        let applied = vec![
+            (1, Decision::Applied),
+            (2, Decision::Applied),
+            (3, Decision::Applied),
+        ];
+        assert_eq!(apply(&root, &changes, &[]).expect("first"), applied);
+        // Files written by an earlier attempt are already the wanted result, not conflicts.
+        assert_eq!(apply(&root, &changes, &[]).expect("again"), applied);
+        assert_eq!(
+            fs::read_to_string(root.join("pages/a.md")).expect("read"),
+            "new a"
+        );
+        assert!(!root.join("pages/gone.md").exists());
         fs::remove_dir_all(&root).expect("cleanup");
     }
 

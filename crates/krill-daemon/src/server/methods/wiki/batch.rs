@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::fs;
+use std::path::Path;
 
 use krill_core::bots::Party;
 use krill_core::bots::inbox::{self, InboxKind, NewInbox};
@@ -18,11 +19,11 @@ use krill_protocol::rpc::RpcError;
 use krill_protocol::wiki as wire;
 use serde_json::Value;
 
-use super::{Caller, caller_class, forbidden, readable, to_value};
+use super::{Caller, caller_class, forbidden, to_value};
 use crate::runtime::{DomainEvent, TermId, diagnostic};
 use crate::server::Server;
 use crate::server::methods::orch::{Receipt, invalid, now, read, reject, store_error};
-use crate::wiki::{diff, git_error, stamp, wiki_error};
+use crate::wiki::{Snapshot, diff, git_error, readable, stamp, wiki_error};
 
 fn publish_inbox(server: &Server, ids: &[i64]) {
     for &id in ids {
@@ -218,10 +219,14 @@ pub(super) fn apply(server: &Server, request: &wire::BatchApplyParams) -> Result
     let receipt = Receipt::for_user(wire::WIKI_BATCH_APPLY, &request.key, request)?;
     let tz = server.jobs.config().timezone;
     let wiki = server.wiki.open()?;
+    // A replay returns its recorded result, and a reused ID with other arguments fails,
+    // before any file is touched.
+    if let Some(result) = receipt.peek(server)? {
+        return Ok(result);
+    }
     let batch = read(server, |tx| ledger::batch(tx, request.id))?;
     if batch.status != BatchStatus::Pending {
-        // Nothing is written for a closed batch: the receipt replays the recorded result, or
-        // settling reports `wiki_batch_closed`.
+        // Nothing is written for a closed batch: settling reports `wiki_batch_closed`.
         return receipt.mutate(server, |tx| {
             ledger::settle(tx, request.id, &[], None, now()).map(|_| Value::Null)
         });
@@ -237,18 +242,26 @@ pub(super) fn apply(server: &Server, request: &wire::BatchApplyParams) -> Result
         ))));
     }
     let now = now();
+    // Edits the user made by hand are committed first, so the snapshot below is `HEAD`.
     let _synced = wiki.sync_direct_edits(now, &tz)?;
-    let decisions =
-        apply_changes(&wiki.root, &batch.changes, &request.exclude).map_err(wiki_error)?;
+    let mut paths: Vec<&str> = batch
+        .changes
+        .iter()
+        .map(|change| change.path.as_str())
+        .filter(|path| !request.exclude.iter().any(|excluded| excluded == path))
+        .collect();
+    paths.extend(["index.md", "log.md"]);
+    let snapshot = Snapshot::take(&wiki.root, paths);
+    let (decisions, commit) =
+        match write_batch(&wiki.root, &batch, &request.exclude, &stamp(now, &tz)) {
+            Ok(written) => written,
+            Err(error) => {
+                // Nothing was committed: put the working tree back and leave the batch pending.
+                snapshot.restore();
+                return Err(error);
+            }
+        };
     let counts = Counts::of(&decisions);
-    let heading = format!(
-        "batch #{} · 적용 {}, 제외 {}, 충돌 {}",
-        batch.id, counts.applied, counts.excluded, counts.conflict
-    );
-    let lines = log_lines(&batch.changes, &decisions);
-    append_log(&wiki.root, &log_entry(&stamp(now, &tz), &heading, &lines)).map_err(wiki_error)?;
-    let commit = commit_all(&wiki.root, &format!("위키 묶음 #{}", batch.id))
-        .map_err(|error| git_error(&error))?;
     let mut touched = Vec::new();
     let result = receipt.mutate(server, |tx| {
         let status = ledger::settle(tx, batch.id, &decisions, commit.as_deref(), now)?;
@@ -273,6 +286,29 @@ pub(super) fn apply(server: &Server, request: &wire::BatchApplyParams) -> Result
         diagnostic(format_args!("cannot refresh the wiki index: {error}"));
     }
     Ok(result)
+}
+
+/// Decision recorded for each change of a batch, by change id.
+type Decisions = Vec<(i64, Decision)>;
+
+/// Writes the batch's files and log entry and commits them; returns decisions and commit.
+fn write_batch(
+    root: &Path,
+    batch: &ledger::Batch,
+    exclude: &[String],
+    stamp: &str,
+) -> Result<(Decisions, Option<String>), RpcError> {
+    let decisions = apply_changes(root, &batch.changes, exclude).map_err(wiki_error)?;
+    let counts = Counts::of(&decisions);
+    let heading = format!(
+        "batch #{} · 적용 {}, 제외 {}, 충돌 {}",
+        batch.id, counts.applied, counts.excluded, counts.conflict
+    );
+    let lines = log_lines(&batch.changes, &decisions);
+    append_log(root, &log_entry(stamp, &heading, &lines)).map_err(wiki_error)?;
+    let commit =
+        commit_all(root, &format!("위키 묶음 #{}", batch.id)).map_err(|error| git_error(&error))?;
+    Ok((decisions, commit))
 }
 
 fn log_lines(changes: &[Change], decisions: &[(i64, Decision)]) -> Vec<String> {
@@ -338,9 +374,11 @@ pub(super) fn reject_batch(
     let receipt = Receipt::for_user(wire::WIKI_BATCH_REJECT, &request.key, request)?;
     let _wiki = server.wiki.open()?;
     let mut touched = None;
+    let mut rejected = false;
     let result = receipt.mutate(server, |tx| {
         let batch = ledger::batch(tx, request.id)?;
         ledger::reject(tx, request.id, now())?;
+        rejected = true;
         if let Some(id) = batch.inbox_id {
             let _item = inbox::done(tx, id, now())?;
             touched = Some(id);
@@ -350,5 +388,11 @@ pub(super) fn reject_batch(
         })
     })?;
     publish_inbox(server, touched.as_slice());
+    if rejected {
+        server.runtime.publish_domain(DomainEvent::Wiki {
+            kind: "rejected",
+            batch: request.id,
+        });
+    }
     Ok(result)
 }

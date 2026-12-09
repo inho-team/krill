@@ -685,9 +685,9 @@ pub enum Event {
         /// Exit signal if available.
         exit_signal: Option<i32>,
     },
-    /// The wiki has a batch ready for review or a batch was applied.
+    /// A wiki batch became ready for review, was applied or was rejected.
     Wiki {
-        /// Event kind: `batch_ready` or `applied`.
+        /// Event kind: `batch_ready`, `applied` or `rejected`.
         kind: String,
         /// Batch the event concerns, if any.
         batch: Option<i64>,

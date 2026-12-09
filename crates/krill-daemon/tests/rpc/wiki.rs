@@ -367,10 +367,18 @@ fn reject_closes_batch_and_inbox_item() {
         .unwrap();
     let again = propose(&mut fixture.client, sec, "p2", &changes).unwrap_err();
     assert_eq!(again.message, "wiki_batch_pending");
+    let events = super::super::channel_id(&fixture.client.call("events.subscribe", json!({})));
+    let _snapshot = fixture.client.event(events);
     let _rejected = fixture.client.call(
         "wiki.batch_reject",
         json!({"key": wiki_key(0, "r"), "id": batch}),
     );
+    assert_eq!(
+        next_event(&mut fixture.client, events, "wiki"),
+        json!({"type": "wiki", "kind": "rejected", "batch": batch})
+    );
+    let closed = apply(&mut fixture.client, 0, "a", batch).unwrap_err();
+    assert_eq!(closed.message, "wiki_batch_closed");
     assert_eq!(material_status(&fixture, note), MaterialStatus::Dropped);
     assert!(inbox_items(&mut fixture.client, false).is_empty());
     assert!(!root(&fixture).join("pages/a.md").exists());
@@ -416,4 +424,145 @@ fn add_stores_raw_sources() {
     assert!(text["path"].as_str().unwrap().ends_with("-memo.md"));
     // Stored sources are committed and leave the working tree clean.
     assert_eq!(git(&root, &["status", "--porcelain"]), "");
+}
+
+fn status(root: &Path) -> String {
+    git(root, &["status", "--porcelain"])
+}
+
+fn batch_status(client: &mut Client, batch: i64) -> Value {
+    let shown = client.call("wiki.batch_show", json!({"id": batch}));
+    shown.get("status").cloned().unwrap()
+}
+
+#[test]
+fn failed_commit_restores_tree_and_keeps_batch_pending() {
+    let (mut fixture, sec) = with_secretary();
+    let root = root(&fixture);
+    let note = note_id(&mut fixture.client, "n", "fact");
+    let changes = json!([create_change("pages/a.md", "a", &[note])]);
+    let batch = propose(&mut fixture.client, sec, "p", &changes).unwrap()["batch"]
+        .as_i64()
+        .unwrap();
+    let index = fs::read_to_string(root.join("index.md")).unwrap();
+    let before = commit_count(&root);
+    // Another Git process holding the index makes the batch commit fail.
+    fs::write(root.join(".git/index.lock"), "").unwrap();
+    let error = apply(&mut fixture.client, 0, "a", batch).unwrap_err();
+    assert_eq!(error.message, "git_failed", "{error:?}");
+    fs::remove_file(root.join(".git/index.lock")).unwrap();
+    assert!(!root.join("pages/a.md").exists());
+    assert!(!root.join("log.md").exists());
+    assert_eq!(fs::read_to_string(root.join("index.md")).unwrap(), index);
+    assert_eq!(status(&root), "");
+    assert_eq!(batch_status(&mut fixture.client, batch), "pending");
+    assert_eq!(material_status(&fixture, note), MaterialStatus::Pending);
+    // The same request succeeds once Git is free again.
+    let applied = apply(&mut fixture.client, 0, "a", batch).unwrap();
+    assert_eq!(applied["status"], "applied");
+    assert_eq!(commit_count(&root), before + 1);
+}
+
+#[test]
+fn failed_write_restores_tree_and_keeps_batch_pending() {
+    let (mut fixture, sec) = with_secretary();
+    let root = root(&fixture);
+    let note = note_id(&mut fixture.client, "n", "fact");
+    let changes = json!([
+        create_change("pages/a.md", "a", &[note]),
+        create_change("pages/b.md", "b", &[note]),
+    ]);
+    let batch = propose(&mut fixture.client, sec, "p", &changes).unwrap()["batch"]
+        .as_i64()
+        .unwrap();
+    // A folder where the second page should go fails the apply after the first page is written.
+    fs::create_dir_all(root.join("pages/b.md")).unwrap();
+    let before = commit_count(&root);
+    let error = apply(&mut fixture.client, 0, "a", batch).unwrap_err();
+    assert_eq!(error.message, "wiki_io", "{error:?}");
+    assert!(!root.join("pages/a.md").exists());
+    assert!(!root.join("log.md").exists());
+    assert_eq!(status(&root), "");
+    assert_eq!(commit_count(&root), before);
+    assert_eq!(batch_status(&mut fixture.client, batch), "pending");
+}
+
+#[test]
+fn reused_request_id_conflicts_before_writing() {
+    let (mut fixture, sec) = with_secretary();
+    let root = root(&fixture);
+    let first = note_id(&mut fixture.client, "n1", "one");
+    let changes = json!([create_change("pages/a.md", "a", &[first])]);
+    let batch = propose(&mut fixture.client, sec, "p1", &changes).unwrap()["batch"]
+        .as_i64()
+        .unwrap();
+    let applied = apply(&mut fixture.client, 0, "a", batch).unwrap();
+    assert_eq!(apply(&mut fixture.client, 0, "a", batch).unwrap(), applied);
+    let second = note_id(&mut fixture.client, "n2", "two");
+    let changes = json!([create_change("pages/b.md", "b", &[second])]);
+    let next = propose(&mut fixture.client, sec, "p2", &changes).unwrap()["batch"]
+        .as_i64()
+        .unwrap();
+    let before = commit_count(&root);
+    let error = apply(&mut fixture.client, 0, "a", next).unwrap_err();
+    assert_eq!(error.message, "request_conflict");
+    assert!(!root.join("pages/b.md").exists());
+    assert_eq!(commit_count(&root), before);
+    assert_eq!(batch_status(&mut fixture.client, next), "pending");
+}
+
+#[test]
+fn job_session_counts_as_bot() {
+    let (mut fixture, _sec) = with_secretary();
+    let created = fixture.client.call(
+        "bots.job_create",
+        json!({"key": wiki_key(0, "job"), "bot": "sec", "name": "curate",
+            "schedule": "every 60m", "prompt": "curate", "cwd": null, "catch_up": true,
+            "notify": "never"}),
+    );
+    let job = created.pointer("/job/id").and_then(Value::as_i64).unwrap();
+    let (terminal, _input) = fixture.agent_terminal("job");
+    Store::open(&fixture.daemon.paths.db())
+        .unwrap()
+        .write(|tx| {
+            let _rows = tx.execute(
+                "INSERT INTO job_runs (job_id, started_at, status, terminal)
+                 VALUES (?1, 0, 'running', ?2)",
+                (job, i64::try_from(terminal).unwrap()),
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    // As the secretary's job session the terminal may propose, which no other agent may.
+    let note = note_id_from(&mut fixture.client, terminal);
+    let changes = json!([create_change("pages/a.md", "a", &[note])]);
+    assert!(propose(&mut fixture.client, terminal, "p", &changes).is_ok());
+    let error = apply(&mut fixture.client, terminal, "a", 1).unwrap_err();
+    assert_eq!(error.message, "wiki_forbidden");
+}
+
+#[test]
+fn show_refuses_symlinked_files() {
+    let mut fixture = Launcher::start();
+    let root = root(&fixture);
+    let _listed = fixture.client.call("wiki.list", json!({}));
+    let outside = fixture.daemon.home.join("secret.md");
+    fs::write(&outside, "secret").unwrap();
+    std::os::unix::fs::symlink(&outside, root.join("pages/x.md")).unwrap();
+    fs::remove_file(root.join("index.md")).unwrap();
+    std::os::unix::fs::symlink(&outside, root.join("index.md")).unwrap();
+    for path in ["pages/x.md", "index.md"] {
+        for hash_only in [false, true] {
+            let error = fixture
+                .client
+                .request("wiki.show", json!({"path": path, "hash_only": hash_only}))
+                .unwrap_err();
+            assert_eq!(error.message, "wiki_path_invalid", "{path}");
+        }
+    }
+    let shown = fixture.client.call(
+        "wiki.show",
+        json!({"path": "pages/profile.md", "hash_only": false}),
+    );
+    assert!(shown["content"].as_str().unwrap().contains("Profile"));
 }

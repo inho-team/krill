@@ -158,5 +158,29 @@ fn receipt_conflict_on_different_payload() {
     );
 }
 
+#[test]
+fn receipt_peek_does_not_reserve() {
+    use krill_core::receipts::{Reservation, complete, payload_hash, peek, reserve};
+
+    let file = Database::new();
+    let mut store = Store::open(&file.path).unwrap();
+    let first = payload_hash("apply", &serde_json::json!({"id": 1}));
+    let second = payload_hash("apply", &serde_json::json!({"id": 2}));
+    let peeked = |store: &mut Store, hash| store.tx(|tx| peek(tx, "user", "req", hash)).unwrap();
+    assert_eq!(peeked(&mut store, &first), None);
+    assert_eq!(peeked(&mut store, &first), None);
+    assert_eq!(
+        reserve(&mut store, "user", "req", &first).unwrap(),
+        Reservation::New
+    );
+    assert_eq!(peeked(&mut store, &first), Some(Reservation::Pending));
+    complete(&mut store, "user", "req", &serde_json::json!(7)).unwrap();
+    assert_eq!(
+        peeked(&mut store, &first),
+        Some(Reservation::Replay(serde_json::json!(7)))
+    );
+    assert_eq!(peeked(&mut store, &second), Some(Reservation::Conflict));
+}
+
 #[path = "store/orchestration.rs"]
 mod orchestration;

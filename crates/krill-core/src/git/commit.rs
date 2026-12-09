@@ -22,6 +22,20 @@ pub fn init_if_missing(root: &Path) -> Result<bool, GitError> {
     Ok(true)
 }
 
+/// Hooks path that holds no hooks, so the user's Git hooks never run on wiki commits.
+const NO_HOOKS: &str = if cfg!(windows) { "NUL" } else { "/dev/null" };
+
+/// Reports whether the repository has at least one commit.
+///
+/// # Errors
+///
+/// Returns a Git error if `root` is not a repository or Git fails.
+pub fn has_commits(root: &Path) -> Result<bool, GitError> {
+    // `rev-list --all` succeeds with no output in a repository without commits.
+    let output = checked(root, ["rev-list", "--all", "--max-count=1"])?;
+    Ok(!output.is_empty())
+}
+
 /// Reports whether the working tree has staged, unstaged, or untracked changes.
 ///
 /// # Errors
@@ -74,6 +88,7 @@ pub fn commit_all(root: &Path, message: &str) -> Result<Option<String>, GitError
     if checked(root, ["status", "--porcelain"])?.is_empty() {
         return Ok(None);
     }
+    let hooks = format!("core.hooksPath={NO_HOOKS}");
     let name = format!("user.name={KRILL_NAME}");
     let email = format!("user.email={KRILL_EMAIL}");
     let _output = checked(
@@ -85,8 +100,11 @@ pub fn commit_all(root: &Path, message: &str) -> Result<Option<String>, GitError
             &email,
             "-c",
             "commit.gpgsign=false",
+            "-c",
+            &hooks,
             "commit",
             "--quiet",
+            "--no-verify",
             "-m",
             message,
         ],
@@ -157,6 +175,30 @@ mod tests {
         assert!(!is_dirty(&root).unwrap());
         fs::write(root.join("a.md"), "edited").unwrap();
         assert!(is_dirty(&root).unwrap());
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn commit_skips_user_hooks() {
+        let root = temp_root("hooks");
+        let _created = init_if_missing(&root).unwrap();
+        assert!(!has_commits(&root).unwrap());
+        let hooks = root.join(".git/hooks");
+        fs::create_dir_all(&hooks).unwrap();
+        let marker = root.join("hook-ran");
+        for hook in ["pre-commit", "commit-msg", "post-commit"] {
+            let script = format!("#!/bin/sh\ntouch '{}'\nexit 1\n", marker.display());
+            fs::write(hooks.join(hook), script).unwrap();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                fs::set_permissions(hooks.join(hook), fs::Permissions::from_mode(0o755)).unwrap();
+            }
+        }
+        fs::write(root.join("a.md"), "hi").unwrap();
+        assert!(commit_all(&root, "first").unwrap().is_some());
+        assert!(has_commits(&root).unwrap());
+        assert!(!marker.exists());
         fs::remove_dir_all(&root).unwrap();
     }
 

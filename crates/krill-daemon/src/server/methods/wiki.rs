@@ -4,7 +4,7 @@ mod batch;
 
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write as _};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -14,7 +14,7 @@ use krill_core::store::StoreError;
 use krill_core::wiki::WikiError;
 use krill_core::wiki::apply::hash_file;
 use krill_core::wiki::ledger::{self, RawKind};
-use krill_core::wiki::page::{scan, title_of, validate_path};
+use krill_core::wiki::page::{scan, title_of};
 use krill_protocol::errors;
 use krill_protocol::rpc::RpcError;
 use krill_protocol::wiki::{self as wire};
@@ -24,10 +24,12 @@ use super::bots::actor_of;
 use super::orch::{Receipt, invalid, now, read, reject, store_error};
 use super::{Server, params, rpc_error};
 use crate::runtime::{TermId, diagnostic};
-use crate::wiki::{io_error, raw_month, wiki_error};
+use crate::wiki::{io_error, raw_month, readable, wiki_error};
 
 /// Largest raw source the wiki stores, in bytes.
 const MAX_RAW_BYTES: usize = 20 << 20;
+/// Longest URL a link source may hold, in bytes.
+const MAX_URL_BYTES: usize = 8 << 10;
 /// Longest kept part of a raw source's file name.
 const MAX_NAME_CHARS: usize = 100;
 /// Most hits one search returns.
@@ -133,25 +135,30 @@ fn add(server: &Server, request: &wire::AddParams) -> Result<Value, RpcError> {
     let now = now();
     let _synced = wiki.sync_direct_edits(now, &tz)?;
     let folder = raw_month(now, &tz);
-    let mut stored = None;
-    let result = receipt.mutate(server, |tx| {
+    let mut written = None;
+    let outcome = receipt.mutate(server, |tx| {
         let id = ledger::add_raw(tx, raw.kind, &request.name, now)?;
         let path = format!("{folder}/{id}-{}", raw.name);
-        let file = wiki.root.join(&path);
-        write_new(&file, &raw.bytes).map_err(|error| io_error(&error))?;
-        // Inside the transaction: a failure here rolls the row back, so drop the file too.
-        if let Err(error) = ledger::set_raw_path(tx, id, &path) {
-            drop(fs::remove_file(&file));
-            return Err(error);
-        }
-        stored = Some(path.clone());
+        write_new(&wiki.root.join(&path), &raw.bytes).map_err(|error| io_error(&error))?;
+        written = Some(path.clone());
+        ledger::set_raw_path(tx, id, &path)?;
         to_value(wire::AddResult {
             id: id.to_string(),
             path,
             next: Some("The secretary folds it into the wiki at the next curation.".into()),
         })
-    })?;
-    if let Some(path) = stored
+    });
+    let result = match outcome {
+        Ok(result) => result,
+        Err(error) => {
+            // The transaction rolled the row back, so the file it was written for goes too.
+            if let Some(path) = written {
+                drop(fs::remove_file(wiki.root.join(path)));
+            }
+            return Err(error);
+        }
+    };
+    if let Some(path) = written
         && let Err(error) = commit_all(&wiki.root, &format!("원본 추가: {path}"))
     {
         // The source is stored either way; the next direct-edit sync commits it.
@@ -176,6 +183,9 @@ fn raw_file(request: &wire::AddParams) -> Result<RawFile, RpcError> {
         }
         wire::RawKind::Url => {
             let url = request.url.as_deref().ok_or_else(|| missing("url"))?;
+            if url.len() > MAX_URL_BYTES {
+                return Err(wiki_error(WikiError::TooLarge));
+            }
             let web = url.starts_with("http://") || url.starts_with("https://");
             if !web || url.chars().any(char::is_control) {
                 return Err(store_error(reject(
@@ -273,26 +283,6 @@ fn list(server: &Server, _request: &wire::ListParams) -> Result<Value, RpcError>
     })
 }
 
-/// Resolves a readable wiki file: `index.md`, `log.md` or a page, never through a symlink.
-pub(super) fn readable(root: &Path, path: &str) -> Result<PathBuf, WikiError> {
-    if path != "index.md" && path != "log.md" {
-        validate_path(path)?;
-    }
-    let mut current = root.to_path_buf();
-    for part in path.split('/') {
-        current.push(part);
-        match fs::symlink_metadata(&current) {
-            Ok(meta) if meta.file_type().is_symlink() => {
-                return Err(WikiError::PathInvalid(path.to_owned()));
-            }
-            Ok(_) => {}
-            Err(error) if error.kind() == io::ErrorKind::NotFound => break,
-            Err(error) => return Err(error.into()),
-        }
-    }
-    Ok(current)
-}
-
 fn show(server: &Server, request: &wire::ShowParams) -> Result<Value, RpcError> {
     let wiki = server.wiki.open()?;
     let file = readable(&wiki.root, &request.path).map_err(wiki_error)?;
@@ -363,6 +353,25 @@ mod tests {
             decode_limited("not base64!", 100),
             Err(WikiError::PathInvalid(_))
         ));
+    }
+
+    fn url_source(url: &str) -> wire::AddParams {
+        serde_json::from_value(serde_json::json!({
+            "key": {"caller": {"terminal": 0}, "request_id": "r"},
+            "kind": "url", "name": "n", "content_b64": null, "url": url, "text": null
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn url_sources_are_limited() {
+        let fits = format!("https://example.com/{}", "a".repeat(MAX_URL_BYTES - 20));
+        assert!(raw_file(&url_source(&fits)).is_ok());
+        let long = format!("https://example.com/{}", "a".repeat(MAX_URL_BYTES));
+        let error = raw_file(&url_source(&long)).err().unwrap();
+        assert_eq!(error.message, "wiki_too_large");
+        let error = raw_file(&url_source("file:///etc/passwd")).err().unwrap();
+        assert_eq!(error.message, "wiki_source_invalid");
     }
 
     #[test]

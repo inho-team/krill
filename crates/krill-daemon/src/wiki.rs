@@ -11,15 +11,16 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use krill_core::git::GitError;
-use krill_core::git::commit::{commit_all, dirty_paths, init_if_missing};
+use krill_core::git::commit::{commit_all, dirty_paths, has_commits, init_if_missing};
 use krill_core::store::StoreError;
 use krill_core::wiki::WikiError;
-use krill_core::wiki::apply::append_log;
+use krill_core::wiki::apply::{append_log, write_atomic};
 use krill_core::wiki::index::{log_entry, render_index};
-use krill_core::wiki::page::scan;
+use krill_core::wiki::page::{scan, validate_path};
 use krill_protocol::errors;
 use krill_protocol::rpc::RpcError;
 
+use crate::runtime::diagnostic;
 use crate::server::{reject, store_error};
 use index_handle::IndexHandle;
 
@@ -95,21 +96,106 @@ impl Wiki<'_> {
         if paths.is_empty() {
             return Ok(false);
         }
-        write_index(&self.root)?;
-        let lines: Vec<String> = paths.iter().map(|path| format!("- {path}")).collect();
-        append_log(&self.root, &log_entry(&stamp(now, tz), "직접 편집", &lines))
-            .map_err(wiki_error)?;
-        let _sha = commit_all(&self.root, "직접 편집").map_err(|error| git_error(&error))?;
-        Ok(true)
+        let snapshot = Snapshot::take(&self.root, ["index.md", "log.md"]);
+        let committed = (|| {
+            write_index(&self.root)?;
+            let lines: Vec<String> = paths.iter().map(|path| format!("- {path}")).collect();
+            append_log(&self.root, &log_entry(&stamp(now, tz), "직접 편집", &lines))
+                .map_err(wiki_error)?;
+            commit_all(&self.root, "직접 편집").map_err(|error| git_error(&error))
+        })();
+        if committed.is_err() {
+            // The user's own edits stay; only the index and log written here are undone.
+            snapshot.restore();
+        }
+        committed.map(|_sha| true)
     }
 }
 
-/// Creates the folder layout, and on the first run the repository, profile and index.
+/// Contents of the files a wiki step may change, taken before the step.
+///
+/// Restoring puts every file back as it was, so a step that fails before its commit leaves
+/// the working tree at `HEAD` again.
+pub(crate) struct Snapshot {
+    files: Vec<(PathBuf, Option<Vec<u8>>)>,
+}
+
+impl Snapshot {
+    /// Records the current contents of `paths` (relative to `root`); a missing file is `None`.
+    ///
+    /// Paths that are invalid or lead through a symbolic link are left out: the wiki never
+    /// writes through them, and restoring must not either.
+    pub(crate) fn take<'a>(root: &Path, paths: impl IntoIterator<Item = &'a str>) -> Self {
+        let files = paths
+            .into_iter()
+            .filter_map(|path| {
+                let file = readable(root, path).ok()?;
+                match fs::read(&file) {
+                    Ok(bytes) => Some((file, Some(bytes))),
+                    Err(error) if error.kind() == io::ErrorKind::NotFound => Some((file, None)),
+                    Err(_) => None,
+                }
+            })
+            .collect();
+        Self { files }
+    }
+
+    /// Puts every recorded file back, logging what cannot be restored.
+    pub(crate) fn restore(&self) {
+        for (file, before) in &self.files {
+            let now = fs::read(file).ok();
+            if now == *before {
+                continue;
+            }
+            let result = match before {
+                Some(bytes) => fs::write(file, bytes),
+                None => fs::remove_file(file),
+            };
+            if let Err(error) = result {
+                diagnostic(format_args!(
+                    "cannot restore wiki file {}: {error}",
+                    file.display()
+                ));
+            }
+        }
+    }
+}
+
+/// Resolves a wiki file: `index.md`, `log.md` or a page, never through a symbolic link.
+///
+/// # Errors
+///
+/// Returns [`WikiError::PathInvalid`] for any other path or one that leads through a
+/// symbolic link, and [`WikiError::Io`] when a component cannot be inspected.
+pub(crate) fn readable(root: &Path, path: &str) -> Result<PathBuf, WikiError> {
+    if path != "index.md" && path != "log.md" {
+        validate_path(path)?;
+    }
+    let mut current = root.to_path_buf();
+    for part in path.split('/') {
+        current.push(part);
+        match fs::symlink_metadata(&current) {
+            Ok(meta) if meta.file_type().is_symlink() => {
+                return Err(WikiError::PathInvalid(path.to_owned()));
+            }
+            Ok(_) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => break,
+            Err(error) => return Err(error.into()),
+        }
+    }
+    Ok(current)
+}
+
+/// Creates the folder layout, and until the first commit exists the repository, profile
+/// and index.
+///
+/// A run that stopped after `git init` but before the first commit is completed by the next.
 fn prepare(root: &Path) -> Result<(), RpcError> {
     let io = |error: io::Error| wiki_error(WikiError::Io(error));
     fs::create_dir_all(root.join("pages")).map_err(io)?;
     fs::create_dir_all(root.join("raw")).map_err(io)?;
-    if !init_if_missing(root).map_err(|error| git_error(&error))? {
+    let created = init_if_missing(root).map_err(|error| git_error(&error))?;
+    if !created && has_commits(root).map_err(|error| git_error(&error))? {
         return Ok(());
     }
     let profile = root.join("pages").join("profile.md");
@@ -128,18 +214,7 @@ fn prepare(root: &Path) -> Result<(), RpcError> {
 /// Returns `wiki_io` when the pages cannot be read or the index cannot be written.
 pub(crate) fn write_index(root: &Path) -> Result<(), RpcError> {
     let text = render_index(&scan(root).map_err(wiki_error)?);
-    write_replacing(&root.join("index.md"), text.as_bytes())
-        .map_err(|error| wiki_error(WikiError::Io(error)))
-}
-
-/// Writes `bytes` to `target` through a temporary file in the same folder.
-fn write_replacing(target: &Path, bytes: &[u8]) -> io::Result<()> {
-    let temp = target.with_extension(format!("tmp-{}", std::process::id()));
-    let result = fs::write(&temp, bytes).and_then(|()| fs::rename(&temp, target));
-    if result.is_err() {
-        drop(fs::remove_file(&temp));
-    }
-    result
+    write_atomic(&root.join("index.md"), &text).map_err(wiki_error)
 }
 
 fn local(now: i64, tz: &TimeZone) -> jiff::civil::DateTime {
@@ -185,7 +260,91 @@ pub(crate) fn io_error(error: &io::Error) -> StoreError {
 
 #[cfg(test)]
 mod tests {
+    use std::process::Command;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
     use super::*;
+
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+
+    fn temp_root() -> PathBuf {
+        let id = NEXT.fetch_add(1, Ordering::Relaxed);
+        let root =
+            std::env::temp_dir().join(format!("krill-wiki-prepare-{}-{id}", std::process::id()));
+        drop(fs::remove_dir_all(&root));
+        fs::create_dir_all(&root).unwrap();
+        root
+    }
+
+    fn git_init(root: &Path) {
+        let status = Command::new("git")
+            .args(["init", "--quiet"])
+            .current_dir(root)
+            .status()
+            .unwrap();
+        assert!(status.success());
+    }
+
+    #[test]
+    fn prepare_finishes_after_init_without_commit() {
+        let root = temp_root();
+        // A previous run created the repository and stopped before the first commit.
+        git_init(&root);
+        prepare(&root).unwrap();
+        assert!(has_commits(&root).unwrap());
+        assert!(root.join("pages/profile.md").is_file());
+        assert!(root.join("index.md").is_file());
+        assert!(dirty_paths(&root).unwrap().is_empty());
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn prepare_retries_failed_first_commit() {
+        let root = temp_root();
+        git_init(&root);
+        fs::write(root.join(".git/index.lock"), "").unwrap();
+        assert!(prepare(&root).is_err());
+        assert!(!has_commits(&root).unwrap());
+        fs::remove_file(root.join(".git/index.lock")).unwrap();
+        prepare(&root).unwrap();
+        assert!(has_commits(&root).unwrap());
+        assert!(dirty_paths(&root).unwrap().is_empty());
+        // Once committed, later calls change nothing.
+        prepare(&root).unwrap();
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn index_is_written_through_a_hidden_temporary_file() {
+        let root = temp_root();
+        fs::create_dir_all(root.join("pages")).unwrap();
+        write_index(&root).unwrap();
+        let names: Vec<String> = fs::read_dir(&root)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert!(names.iter().all(|name| !name.contains("tmp")), "{names:?}");
+        assert!(root.join("index.md").is_file());
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn snapshot_restores_written_and_created_files() {
+        let root = temp_root();
+        fs::create_dir_all(root.join("pages")).unwrap();
+        fs::write(root.join("index.md"), "old index").unwrap();
+        let snapshot = Snapshot::take(&root, ["index.md", "log.md", "pages/a.md"]);
+        fs::write(root.join("index.md"), "new index").unwrap();
+        fs::write(root.join("log.md"), "log").unwrap();
+        fs::write(root.join("pages/a.md"), "a").unwrap();
+        snapshot.restore();
+        assert_eq!(
+            fs::read_to_string(root.join("index.md")).unwrap(),
+            "old index"
+        );
+        assert!(!root.join("log.md").exists() && !root.join("pages/a.md").exists());
+        fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     fn stamps_use_the_time_zone() {

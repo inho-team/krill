@@ -3,7 +3,7 @@
 use std::fmt::Write as _;
 
 /// Above this many line pairs the diff skips matching and shows a full replacement.
-const MAX_CELLS: usize = 4_000_000;
+const MAX_CELLS: usize = 1_000_000;
 
 /// Renders a unified diff from `old` to `new` as one hunk covering the whole file.
 ///

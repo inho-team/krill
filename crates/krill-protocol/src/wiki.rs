@@ -347,16 +347,15 @@ mod tests {
 
     #[test]
     fn wiki_event_serializes_with_kind_tag() {
-        let event = Event::Wiki {
-            kind: "batch_ready".into(),
-            batch: Some(7),
-        };
-        let value = serde_json::to_value(&event).unwrap();
-        assert_eq!(
-            value,
-            json!({"type": "wiki", "kind": "batch_ready", "batch": 7})
-        );
-        let back: Event = serde_json::from_value(value).unwrap();
-        assert_eq!(back, event);
+        for kind in ["batch_ready", "applied", "rejected"] {
+            let event = Event::Wiki {
+                kind: kind.into(),
+                batch: Some(7),
+            };
+            let value = serde_json::to_value(&event).unwrap();
+            assert_eq!(value, json!({"type": "wiki", "kind": kind, "batch": 7}));
+            let back: Event = serde_json::from_value(value).unwrap();
+            assert_eq!(back, event);
+        }
     }
 }

@@ -46,9 +46,9 @@ pub enum DomainEvent {
         /// Run status name.
         status: String,
     },
-    /// A wiki change batch became ready for review or was applied.
+    /// A wiki change batch became ready for review, was applied or was rejected.
     Wiki {
-        /// Event kind: `batch_ready` or `applied`.
+        /// Event kind: `batch_ready`, `applied` or `rejected`.
         kind: &'static str,
         /// Batch the event concerns.
         batch: i64,
