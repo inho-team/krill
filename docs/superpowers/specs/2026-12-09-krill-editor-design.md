@@ -41,12 +41,12 @@ krill 앱 안에서 코드를 보고 고친다. 주 용도는 **에이전트가 
 | 위치 | 맡는 일 |
 | --- | --- |
 | 앱(Flutter, `app/`) | 편집기 화면: re_editor, 탭, diff 화면, 자동 완성·hover·진단·코드 액션 팝업, gutter, 검색 화면 |
-| 새 frontend 크레이트 `krill-editor`(내 판단) | 편집기의 Rust 로직: 문서 모델(버전·변경 묶음), LSP 메시지 조립·해석, 진단·심볼 캐시. `krill-bridge`가 frb로 앱에 낸다. 데스크톱과 모바일이 같은 코드를 쓴다 |
+| 새 client 계층 크레이트 `krill-editor`(사용자 결정 2026-12-10) | 편집기의 Rust 로직: 문서 모델(버전·변경 묶음), LSP 메시지 조립·해석, 진단·심볼 캐시. `krill-bridge`가 frb로 앱에 낸다. 데스크톱과 모바일이 같은 코드를 쓴다 |
 | `krill-protocol` | `fs.*`, `lsp.*`, `search.*`, `git.*` 확장 메서드와 이벤트 |
 | `krill-core` | 언어 서버 찾기·실행 규칙, 검색, git 명령 래퍼, 파일 저장 충돌 판정 |
 | `krill-daemon` | 언어 서버 프로세스 수명(유휴 종료·상한), LSP 세션 다중화, 열린 파일 감시 |
 
-계층 표는 바꾸지 않는다. `krill-editor`는 frontend 계층이라 `client`와 `protocol`만 쓴다.
+계층 표는 바꾸지 않는다. `krill-editor`는 client 계층에 등록해 `protocol`만 쓴다. frontend끼리는 의존할 수 없어서, frontend인 `krill-bridge`가 이 크레이트를 쓰려면 client 계층이어야 한다(사용자 결정 2026-12-10).
 
 ### 2. 파일 읽기와 저장
 
