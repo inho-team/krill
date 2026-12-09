@@ -82,6 +82,25 @@ args = ["--dangerously-bypass-approvals-and-sandbox"]
 
 ## 업그레이드
 
+### 릴리스로 업데이트
+
+`krill update --check`로 GitHub의 최신 릴리스를 확인하고, `krill update`로 설치합니다. 지원하는 플랫폼은 macOS(Apple Silicon)와 Windows x64입니다.
+
+- 릴리스의 압축 파일을 `SHA256SUMS`와 대조합니다. 체크섬이 다르면 아무것도 바꾸지 않습니다.
+- 실행 중인 `krill`과 같은 디렉터리에 있는 `krill`, `krill-daemon`을 교체합니다. 이전 바이너리는 남기지 않습니다. Windows에서는 실행 중인 파일을 `.old`로 옮겨 두었다가 다음 업데이트 때 지웁니다.
+- Krill Computer Use 앱은 소스 지문(`~/.krill/apps/.computer-use.hash`)이 달라졌을 때만 교체합니다. 교체되면 ad-hoc 서명에서는 권한이 풀리므로 [ad-hoc 설치에서 권한이 풀릴 때](#ad-hoc-설치에서-권한이-풀릴-때)를 따릅니다.
+- 데몬이 실행 중이었으면 새 CLI로 `krill daemon restart`를 실행합니다. 터미널은 유지됩니다.
+- 필요한 도구는 `curl`과 `tar`입니다. macOS와 Windows 10 이상에는 기본으로 있습니다.
+- 백그라운드에서 자동으로 확인하지 않습니다.
+
+### 릴리스 만들기
+
+1. `crates/krill/Cargo.toml`과 나머지 크레이트의 `version`을 새 버전으로 올리고 커밋합니다.
+2. `git tag vX.Y.Z && git push origin vX.Y.Z`로 태그를 푸시합니다.
+3. `.github/workflows/release.yml`이 태그와 크레이트 버전이 같은지 확인한 뒤, macOS는 `scripts/install.sh --adhoc --stage-to`로, Windows는 `cargo build`로 빌드합니다. 모두 성공하면 압축 파일과 `SHA256SUMS`를 올리고 릴리스를 공개합니다.
+
+### 소스로 업데이트
+
 소스를 업데이트한 뒤 `scripts/install.sh`를 다시 실행합니다. macOS에서는 임시 위치에 복사한 바이너리를 서명합니다. 스크립트는 각 바이너리를 원자적으로 교체하고 등록된 서비스를 재시작합니다.
 
 업그레이드 후 CLI와 실행 중인 데몬의 프로토콜 버전이 다르면 `krill daemon info`와 `krill doctor`가 데몬의 protocol, 빌드, PID를 표시합니다. `krill daemon restart`를 실행하면 기존 데몬을 종료하고 터미널을 유지한 채 새 데몬을 시작합니다. 기존 데몬만 종료하려면 `krill daemon stop`을 사용합니다.

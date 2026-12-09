@@ -1,0 +1,76 @@
+name: release
+
+# Pushing a vX.Y.Z tag builds every platform and publishes the release only
+# after all builds succeed, so `krill update` never sees a release without files.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check that the tag matches the krill crate version
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"$/\1/p' crates/krill/Cargo.toml | head -n 1)"
+          if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "태그 $GITHUB_REF_NAME 이(가) crates/krill 버전 v$version 과 다릅니다." >&2
+            exit 1
+          fi
+
+  macos:
+    needs: version
+    # macos-latest runs on Apple Silicon.
+    runs-on: macos-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install
+      - run: scripts/install.sh --adhoc --stage-to dist/stage
+      - run: >-
+          tar -czf "dist/krill-$GITHUB_REF_NAME-aarch64-apple-darwin.tar.gz"
+          -C dist/stage krill krill-daemon "Krill Computer Use.app" .computer-use.hash
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  windows:
+    needs: version
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install
+      - run: cargo build --release --locked -p krill -p krill-daemon
+      - shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Compress-Archive -Path target/release/krill.exe, target/release/krill-daemon.exe `
+            -DestinationPath "dist/krill-$env:GITHUB_REF_NAME-x86_64-pc-windows-msvc.zip"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: dist/*.zip
+          if-no-files-found: error
+
+  publish:
+    needs: [macos, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - run: cd dist && sha256sum -- * > SHA256SUMS
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release create "$GITHUB_REF_NAME" dist/*
+          --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes --verify-tag

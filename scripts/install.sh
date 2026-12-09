@@ -10,15 +10,24 @@ if [[ -n "${KRILL_SIGNING_IDENTITY:-}" ]]; then
   adhoc=0
 fi
 dry_run=0
-for arg in "$@"; do
-  case "$arg" in
+# Release builds stage signed files into this directory instead of installing them.
+stage_to=''
+usage() {
+  echo "usage: scripts/install.sh [--adhoc] [--dry-run] [--stage-to DIR]" >&2
+  exit 2
+}
+while (($#)); do
+  case "$1" in
     --adhoc) adhoc=1 ;;
     --dry-run) dry_run=1 ;;
-    *)
-      echo "usage: scripts/install.sh [--adhoc] [--dry-run]" >&2
-      exit 2
+    --stage-to)
+      [[ $# -ge 2 && -n "$2" ]] || usage
+      stage_to="$2"
+      shift
       ;;
+    *) usage ;;
   esac
+  shift
 done
 
 install_dir="$HOME/.krill/bin"
@@ -60,7 +69,8 @@ run() {
 fingerprint_computer_helper() {
   local package="$1"
   {
-    declare -f fingerprint_computer_helper install_computer_helper &&
+    # Hash the source text, since declare -f output differs between bash versions.
+    sed -n '/^fingerprint_computer_helper() {/,/^}/p;/^install_computer_helper() {/,/^}/p' scripts/install.sh &&
     shasum -a 256 "$package/Package.swift" "$package/Info.plist.in" THIRD_PARTY.md &&
     find "$package/Sources" -type f -print0 |
       LC_ALL=C sort -z |
@@ -91,7 +101,7 @@ install_computer_helper() {
 
   if [[ "$adhoc" == 1 && "$dry_run" == 0 ]]; then
     hash="$(fingerprint_computer_helper "$package")"
-    if [[ -f "$hash_file" && "$(<"$hash_file")" == "$hash" ]] &&
+    if [[ -z "$stage_to" && -f "$hash_file" && "$(<"$hash_file")" == "$hash" ]] &&
       codesign --verify --strict "$installed_app" 2>/dev/null; then
       echo 'Krill Computer Use에 변경 사항이 없어 빌드와 서명을 건너뜁니다.'
       return
@@ -108,6 +118,9 @@ install_computer_helper() {
   run cp "$package/Info.plist.in" "$staged_app/Contents/Info.plist"
   run cp THIRD_PARTY.md "$staged_app/Contents/Resources/THIRD_PARTY.md"
   run codesign --force --sign "$identity" --identifier dev.krill.computer-use "$staged_app"
+  if [[ -n "$stage_to" ]]; then
+    return
+  fi
   run mkdir -p "$apps_dir"
 
   # Invalidate the old digest before swapping in an app with a different signature.
@@ -145,7 +158,16 @@ fi
 
 run "${build[@]}"
 stage="$install_dir/.install.DRY_RUN"
-if [[ "$dry_run" == 0 ]]; then
+if [[ -n "$stage_to" ]]; then
+  stage="$stage_to"
+  if [[ "$dry_run" == 0 ]]; then
+    mkdir -p "$stage"
+    if [[ -n "$(ls -A "$stage")" ]]; then
+      echo "스테이징 디렉터리가 비어 있지 않습니다. $stage" >&2
+      exit 1
+    fi
+  fi
+elif [[ "$dry_run" == 0 ]]; then
   mkdir -p "$install_dir"
   stage="$(mktemp -d "$install_dir/.install.XXXXXXXX")"
   trap 'rm -rf -- "$stage"' EXIT
@@ -164,6 +186,11 @@ done
 
 if [[ "$os" == Darwin ]]; then
   install_computer_helper
+fi
+
+if [[ -n "$stage_to" ]]; then
+  echo "서명한 파일을 ${stage}에 두었습니다."
+  exit 0
 fi
 
 for binary in "${binaries[@]}"; do
