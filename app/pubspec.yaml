@@ -9,15 +9,20 @@ environment:
 
 dependencies:
   device_info_plus: 13.3.0
+  firebase_core: 4.15.2
+  firebase_messaging: 16.7.1
   flutter:
     sdk: flutter
+  flutter_local_notifications: 23.0.4
   flutter_localizations:
     sdk: flutter
   flutter_rust_bridge: 2.13.0
+  http: 1.6.0
   intl: 0.20.3
   material_ui: 1.12.0
   mobile_scanner: 7.5.0
   path_provider: 2.1.6
+  path_provider_foundation: 2.5.1
   rust_lib_krill:
     path: rust_builder
   xterm_plus: 4.1.0

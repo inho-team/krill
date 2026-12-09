@@ -175,6 +175,7 @@ class Fleet extends ChangeNotifier {
   }
 
   void markRead(SessionRef session) {
+    if (_seen[session.key] == session.term.statusSeq) return;
     _seen[session.key] = session.term.statusSeq;
     _savePrefs();
     notifyListeners();
