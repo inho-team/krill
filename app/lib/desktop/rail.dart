@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:window_manager/window_manager.dart' show DragToMoveArea;
 
 import '../l10n/app_localizations.dart';
 import '../model/protocol.dart';
@@ -43,7 +44,12 @@ class DesktopRail extends StatelessWidget {
         child: Column(
           children: [
             if (windows)
-              const SizedBox(height: KrillSizes.barTop)
+              const DragToMoveArea(
+                child: SizedBox(
+                  width: double.infinity,
+                  height: KrillSizes.barTop,
+                ),
+              )
             else
               const WindowChrome(),
             Flex(

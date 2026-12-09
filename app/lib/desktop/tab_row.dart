@@ -65,84 +65,36 @@ class DesktopTabRow extends StatelessWidget {
           builder: (context, size) => Row(
             children: [
               Expanded(
-                child: Align(
-                  alignment: Alignment.bottomLeft,
-                  child: SizedBox(
-                    height: KrillSizes.tab,
-                    child: ReorderableListView.builder(
-                      scrollDirection: Axis.horizontal,
-                      buildDefaultDragHandles: false,
-                      itemCount: tabs.length,
-                      proxyDecorator: (child, _, _) => child,
-                      onReorderItem: (oldIndex, newIndex) =>
-                          onReorder(tabs[oldIndex].id, newIndex),
-                      itemBuilder: (context, index) {
-                        final tab = tabs[index];
-                        final selected = tab.id == active;
-                        final status = tabStatus(tab, terms);
-                        return ReorderableDragStartListener(
-                          key: ValueKey(tab.id),
-                          index: index,
-                          child: Semantics(
-                            selected: selected,
-                            child: Ink(
-                              decoration: BoxDecoration(
-                                color: selected
-                                    ? KrillColors.surfaceSheet
-                                    : Colors.transparent,
-                                borderRadius: const BorderRadius.vertical(
-                                  top: Radius.circular(KrillRadius.tab),
-                                ),
-                              ),
-                              child: InkWell(
-                                focusNode: selected ? focusNode : null,
-                                onTap: () => onSelect(tab.id),
-                                onDoubleTap: () => onRename(tab),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: KrillSpace.rowX,
-                                  ),
-                                  child: Row(
-                                    spacing: KrillSpace.rowGap,
-                                    children: [
-                                      const Icon(
-                                        Icons.terminal,
-                                        size: KrillSizes.icon,
-                                        color: KrillColors.textMuted,
-                                      ),
-                                      ConstrainedBox(
-                                        constraints: const BoxConstraints(
-                                          maxWidth: KrillSizes.tabTitleMax,
-                                        ),
-                                        child: Text(
-                                          tabTitle(l10n, tab, terms),
-                                          style: KrillType.uiLabel,
-                                          overflow: TextOverflow.ellipsis,
-                                          maxLines: 1,
-                                        ),
-                                      ),
-                                      if (status != null)
-                                        StatusMark(
-                                          status,
-                                          compact: true,
-                                          highlighted: selected,
-                                        ),
-                                      if (selected)
-                                        KrillIconButton(
-                                          icon: Icons.close,
-                                          label: l10n.d1_tab_close,
-                                          onPressed: () => onClose(tab),
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (windows)
+                      const Expanded(
+                        child: DragToMoveArea(child: SizedBox.expand()),
+                      )
+                    else
+                      const Spacer(),
+                    SizedBox(
+                      height: KrillSizes.tab,
+                      child: CustomScrollView(
+                        scrollDirection: Axis.horizontal,
+                        slivers: [
+                          SliverReorderableList(
+                            itemCount: tabs.length,
+                            proxyDecorator: (child, _, _) => child,
+                            onReorderItem: (oldIndex, newIndex) =>
+                                onReorder(tabs[oldIndex].id, newIndex),
+                            itemBuilder: (_, index) => _tab(l10n, index),
                           ),
-                        );
-                      },
+                          if (windows)
+                            const SliverFillRemaining(
+                              hasScrollBody: false,
+                              child: DragToMoveArea(child: SizedBox.shrink()),
+                            ),
+                        ],
+                      ),
                     ),
-                  ),
+                  ],
                 ),
               ),
               KrillIconButton(
@@ -173,6 +125,64 @@ class DesktopTabRow extends StatelessWidget {
                 const WindowChrome(),
               ],
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _tab(AppLocalizations l10n, int index) {
+    final tab = tabs[index];
+    final selected = tab.id == active;
+    final status = tabStatus(tab, terms);
+    return ReorderableDragStartListener(
+      key: ValueKey(tab.id),
+      index: index,
+      child: Semantics(
+        selected: selected,
+        child: Ink(
+          decoration: BoxDecoration(
+            color: selected ? KrillColors.surfaceSheet : Colors.transparent,
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(KrillRadius.tab),
+            ),
+          ),
+          child: InkWell(
+            focusNode: selected ? focusNode : null,
+            onTap: () => onSelect(tab.id),
+            onDoubleTap: () => onRename(tab),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: KrillSpace.rowX),
+              child: Row(
+                spacing: KrillSpace.rowGap,
+                children: [
+                  const Icon(
+                    Icons.terminal,
+                    size: KrillSizes.icon,
+                    color: KrillColors.textMuted,
+                  ),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: KrillSizes.tabTitleMax,
+                    ),
+                    child: Text(
+                      tabTitle(l10n, tab, terms),
+                      style: KrillType.uiLabel,
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 1,
+                    ),
+                  ),
+                  if (status != null)
+                    StatusMark(status, compact: true, highlighted: selected),
+                  if (selected)
+                    KrillIconButton(
+                      icon: Icons.close,
+                      label: l10n.d1_tab_close,
+                      onPressed: () => onClose(tab),
+                    ),
+                ],
+              ),
+            ),
           ),
         ),
       ),

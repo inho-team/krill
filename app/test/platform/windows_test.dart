@@ -5,6 +5,7 @@ import 'package:krill_app/desktop/machine_switcher.dart';
 import 'package:krill_app/desktop/palette.dart';
 import 'package:krill_app/desktop/rail.dart';
 import 'package:krill_app/desktop/shell.dart';
+import 'package:krill_app/desktop/sidebar.dart';
 import 'package:krill_app/desktop/tab_row.dart';
 import 'package:krill_app/main.dart';
 import 'package:krill_app/model/machine_state.dart';
@@ -169,6 +170,35 @@ void main() {
     );
     expect(minimum.arguments, containsPair('width', 720.0));
     expect(minimum.arguments, containsPair('height', 480.0));
+  });
+
+  testWidgets('windows_blank_chrome_starts_window_drag', (tester) async {
+    final calls = <MethodCall>[];
+    await _showShell(tester, FakeDesktopMachine(), windowCalls: calls);
+
+    final sidebar = tester.getTopLeft(find.byType(DesktopSidebar));
+    final row = tester.getTopLeft(find.byType(DesktopTabRow));
+    final lastTab = tester.getRect(find.byKey(const ValueKey('second')));
+    final addTab = tester.getTopLeft(_tooltip('New tab'));
+    final tabGap = Offset((lastTab.right + addTab.dx) / 2, lastTab.center.dy);
+    for (final point in [
+      sidebar + const Offset(20, 10),
+      row + const Offset(20, 3),
+      tabGap,
+    ]) {
+      await tester.dragFrom(point, const Offset(75, 0));
+      expect(calls.removeLast().method, 'startDragging');
+    }
+
+    await tester.drag(find.text('Review tab'), const Offset(-50, 0));
+    expect(calls.map((call) => call.method), isNot(contains('startDragging')));
+
+    await tester.tap(_tooltip('Collapse sidebar'));
+    await tester.pumpAndSettle();
+    final rail = tester.getTopLeft(find.byType(DesktopRail));
+    await tester.dragFrom(rail + const Offset(20, 10), const Offset(75, 0));
+    await tester.pumpAndSettle();
+    expect(calls.last.method, 'startDragging');
   });
 
   testWidgets('remote_posix_paths_render_unchanged', (tester) async {
