@@ -331,6 +331,7 @@
       }
     }
   },
+  "m1_unpin": "고정 해제",
   "m1_swipe_pin": "고정",
   "m1_swipe_read": "읽음",
   "m1_swipe_esc": "Esc 보내기",

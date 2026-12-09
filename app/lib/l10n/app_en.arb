@@ -331,6 +331,7 @@
       }
     }
   },
+  "m1_unpin": "Unpin",
   "m1_swipe_pin": "Pin",
   "m1_swipe_read": "Read",
   "m1_swipe_esc": "Send Esc",

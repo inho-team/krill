@@ -267,5 +267,6 @@
 "m5.remove_confirm": {"ko": "이 폰에서 이 컴퓨터의 연결을 삭제할까요?", "en": "Remove this computer from this phone?"},
 "m5.machine_name": {"ko": "컴퓨터 이름", "en": "Computer name"},
 "m5.save": {"ko": "저장", "en": "Save"},
-"m5.cancel": {"ko": "취소", "en": "Cancel"}
+"m5.cancel": {"ko": "취소", "en": "Cancel"},
+"m1.unpin": {"ko": "고정 해제", "en": "Unpin"}
 }

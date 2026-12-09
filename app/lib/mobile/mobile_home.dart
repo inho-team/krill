@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:device_info_plus/device_info_plus.dart';
@@ -6,8 +7,10 @@ import 'package:path_provider/path_provider.dart';
 
 import '../l10n/app_localizations.dart';
 import 'first_connection.dart';
+import 'fleet.dart';
 import 'machine_management.dart';
 import 'machines_store.dart';
+import 'session_list.dart';
 
 Future<Widget> createMobileHome() async {
   final directory = await getApplicationSupportDirectory();
@@ -16,8 +19,68 @@ Future<Widget> createMobileHome() async {
   return MobileHome(
     store: store,
     deviceName: device,
-    sessions: (context) => MachineManagement(store: store, deviceName: device),
+    sessions: (context) => _MobileSessions(store: store, deviceName: device),
   );
+}
+
+class _MobileSessions extends StatefulWidget {
+  const _MobileSessions({required this.store, required this.deviceName});
+
+  final MachinesStore store;
+  final String deviceName;
+
+  @override
+  State<_MobileSessions> createState() => _MobileSessionsState();
+}
+
+class _MobileSessionsState extends State<_MobileSessions> {
+  late final Fleet _fleet = Fleet(store: widget.store);
+  late final AppLifecycleListener _lifecycle = AppLifecycleListener(
+    onResume: () => unawaited(_fleet.resume()),
+    onPause: _fleet.pause,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle;
+    unawaited(_fleet.resume());
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    _fleet.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final copy = AppLocalizations.of(context);
+    return SessionList(
+      fleet: _fleet,
+      onOpen: (session) => Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) =>
+              Scaffold(appBar: AppBar(title: MobileTitle(session.title))),
+        ),
+      ),
+      onMachines: () => Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => MachineManagement(
+            store: widget.store,
+            deviceName: widget.deviceName,
+          ),
+        ),
+      ),
+      onSettings: () => Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) =>
+              Scaffold(appBar: AppBar(title: MobileTitle(copy.m4_title))),
+        ),
+      ),
+    );
+  }
 }
 
 Future<String> _deviceModel() async {
