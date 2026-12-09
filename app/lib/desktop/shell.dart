@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -10,6 +12,8 @@ import '../model/layout_editor.dart';
 import '../model/machine_state.dart';
 import '../model/protocol.dart';
 import '../theme/tokens.dart';
+import 'goto_picker.dart';
+import 'palette.dart';
 import 'pane_frame.dart';
 import 'rail.dart';
 import 'sheet.dart';
@@ -42,6 +46,8 @@ class _DesktopShellState extends State<DesktopShell> {
   final _noticeTimers = <int, Timer>{};
   final _searchFocus = FocusNode(debugLabel: 'Sidebar search');
   final _tabFocus = FocusNode(debugLabel: 'Active tab');
+  final _recentCommands = <String>[];
+  bool _popupOpen = false;
   Map<int, AgentStatus?> _previousStatuses = {};
   bool _hasSnapshot = false;
   String? _spaceId;
@@ -85,6 +91,7 @@ class _DesktopShellState extends State<DesktopShell> {
       (id, term) => MapEntry(id, term.status),
     );
     _machine.addListener(_changed);
+    HardwareKeyboard.instance.addHandler(_onShortcut);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_loadBranch());
     });
@@ -405,6 +412,228 @@ class _DesktopShellState extends State<DesktopShell> {
     }
   });
 
+  bool _onShortcut(KeyEvent event) {
+    if (event is! KeyDownEvent || event.logicalKey != LogicalKeyboardKey.keyP) {
+      return false;
+    }
+    final keys = HardwareKeyboard.instance;
+    final mac = defaultTargetPlatform == TargetPlatform.macOS;
+    final appropriateModifier = mac
+        ? keys.isMetaPressed && !keys.isControlPressed
+        : keys.isControlPressed && !keys.isMetaPressed;
+    if (!keys.isShiftPressed || keys.isAltPressed || !appropriateModifier) {
+      return false;
+    }
+    unawaited(_showPalette());
+    return true;
+  }
+
+  Future<void> _showPalette() async {
+    if (_popupOpen || !mounted) return;
+    _popupOpen = true;
+    final previous = FocusManager.instance.primaryFocus;
+    final result = await showDesktopPopup<PaletteEntry>(
+      context,
+      (context) => CommandPalette(
+        entries: _paletteEntries(),
+        onClose: () => Navigator.pop(context),
+        onSelected: (entry) => Navigator.pop(context, entry),
+      ),
+    );
+    _popupOpen = false;
+    if (!mounted) return;
+    if (result == null) {
+      if (previous?.context != null) previous?.requestFocus();
+      return;
+    }
+    if (result.id case final String id) {
+      _recentCommands.remove(id);
+      _recentCommands.insert(0, id);
+      if (_recentCommands.length > 10) _recentCommands.removeLast();
+    }
+    await result.action();
+  }
+
+  List<PaletteEntry> _paletteEntries() {
+    final terms = _machine.terms;
+    final spaces = _machine.layout.spaces;
+    final rows = [
+      for (final space in spaces) ...[
+        for (final tab in space.tabs) ...[
+          PaletteEntry(
+            id: 'tab:${tab.id}',
+            group: PaletteGroup.tab,
+            title: tabTitle(_l10n, tab, terms),
+            action: () => _openTabIn(space, tab),
+          ),
+          for (final pane in tab.root.panes.where((pane) => pane.term != null))
+            PaletteEntry(
+              id: 'pane:${tab.id}:${pane.term}',
+              group: PaletteGroup.pane,
+              title: terminalTitle(_l10n, terms[pane.term]),
+              action: () => _openTabIn(space, tab, term: pane.term),
+            ),
+        ],
+        PaletteEntry(
+          id: 'space:${space.id}',
+          group: PaletteGroup.space,
+          title: space.name,
+          action: () => _chooseSpace(space.id),
+        ),
+      ],
+      for (final agent in groupAgents(
+        terms.values,
+        _pinned,
+      ).expand((group) => group.terms))
+        PaletteEntry(
+          id: 'agent:${agent.id}',
+          group: PaletteGroup.agent,
+          title: terminalTitle(_l10n, agent),
+          action: () => _chooseAgent(agent.id),
+        ),
+      PaletteEntry(
+        id: 'window',
+        group: PaletteGroup.window,
+        title: 'Krill',
+        action: () {
+          if (_focused case final int id) _requestPaneFocus(id);
+        },
+      ),
+      PaletteEntry(
+        id: 'goto',
+        group: PaletteGroup.app,
+        title: _l10n.d2_cmd_goto,
+        action: _showGoTo,
+      ),
+      PaletteEntry(
+        id: 'sidebar',
+        group: PaletteGroup.app,
+        title: _l10n.d2_cmd_goto_sidebar,
+        action: _searchFocus.requestFocus,
+      ),
+      PaletteEntry(
+        id: 'tabbar',
+        group: PaletteGroup.app,
+        title: _l10n.d2_cmd_goto_tabbar,
+        action: _tabFocus.requestFocus,
+      ),
+      PaletteEntry(
+        id: 'panel',
+        group: PaletteGroup.app,
+        title: _l10n.d2_cmd_goto_panel,
+        action: _focusSidePanel,
+      ),
+    ];
+    final known = {for (final entry in rows) entry.id: entry};
+    return [
+      for (final id in _recentCommands)
+        if (known[id] case final PaletteEntry entry)
+          PaletteEntry(
+            id: id,
+            group: PaletteGroup.recent,
+            title: entry.title,
+            action: entry.action,
+          ),
+      ...rows,
+    ];
+  }
+
+  void _openTabIn(Space space, LayoutTab tab, {int? term}) {
+    if (_space?.id != space.id) _chooseSpace(space.id);
+    _chooseTab(tab.id, term: term);
+  }
+
+  void _focusSidePanel() => _tabFocus.requestFocus();
+
+  Future<void> _showGoTo() async {
+    if (_popupOpen || !mounted) return;
+    _popupOpen = true;
+    await showDesktopPopup<void>(
+      context,
+      (context) => GoToPicker(
+        destinations: _goToDestinations(),
+        onClose: () => Navigator.pop(context),
+        onNewSpace: _newSpace,
+        onNewTab: _space == null ? null : _newTab,
+      ),
+    );
+    _popupOpen = false;
+  }
+
+  List<GoToDestination> _goToDestinations() {
+    final terms = _machine.terms;
+    final spaces = _machine.layout.spaces;
+    final placed = <int>{};
+    final destinations = <GoToDestination>[
+      for (final space in spaces) ...[
+        if (space.tabs.isEmpty)
+          GoToDestination(
+            spaceId: space.id,
+            space: space.name,
+            title: space.name,
+            status: AgentStatus.idle,
+            onSelect: () => _chooseSpace(space.id),
+          ),
+        for (final tab in space.tabs) ..._goToTab(space, tab, terms, placed),
+      ],
+    ];
+    for (final term in terms.values) {
+      if (term.agent == null || placed.contains(term.id)) continue;
+      final space = _space;
+      if (space == null) continue;
+      destinations.add(
+        GoToDestination(
+          spaceId: space.id,
+          space: space.name,
+          title: terminalTitle(_l10n, term),
+          status: term.status ?? AgentStatus.idle,
+          agent: term.agent,
+          onSelect: () => _chooseAgent(term.id),
+        ),
+      );
+    }
+    return destinations;
+  }
+
+  Iterable<GoToDestination> _goToTab(
+    Space space,
+    LayoutTab tab,
+    Map<int, TermInfo> terms,
+    Set<int> placed,
+  ) sync* {
+    final title = tabTitle(_l10n, tab, terms);
+    final status = tabStatus(tab, terms) ?? AgentStatus.idle;
+    final owners = tab.root.panes
+        .map((pane) => terms[pane.term])
+        .whereType<TermInfo>()
+        .toList();
+    final target =
+        owners.where((term) => term.status == status).firstOrNull ??
+        owners.firstOrNull;
+    yield GoToDestination(
+      spaceId: space.id,
+      space: space.name,
+      title: title,
+      status: status,
+      agent: target?.agent,
+      onSelect: () => _openTabIn(space, tab, term: target?.id),
+    );
+    for (final term in owners) {
+      if (term.agent == null || !placed.add(term.id)) continue;
+      final name = terminalTitle(_l10n, term);
+      if (name != title) {
+        yield GoToDestination(
+          spaceId: space.id,
+          space: space.name,
+          title: name,
+          status: term.status ?? AgentStatus.idle,
+          agent: term.agent,
+          onSelect: () => _openTabIn(space, tab, term: term.id),
+        );
+      }
+    }
+  }
+
   Widget _pane(Space space, LayoutTab tab, Map<int, TermInfo> terms, int? id) {
     final term = terms[id];
     final focus = id == null
@@ -448,6 +677,8 @@ class _DesktopShellState extends State<DesktopShell> {
         footer: footer,
         onChooseSpace: _chooseSpace,
         searchFocus: _searchFocus,
+        onSearch: _showPalette,
+        onGoTo: _showGoTo,
         onExpand: () => setState(() {
           _collapsed = false;
           _expandNarrow = true;
@@ -466,6 +697,8 @@ class _DesktopShellState extends State<DesktopShell> {
       onChooseAgent: _chooseAgent,
       onNewSpace: _newSpace,
       searchFocus: _searchFocus,
+      onSearch: _showPalette,
+      onGoTo: _showGoTo,
       onPin: (id) => setState(() {
         if (!_pinned.remove(id)) _pinned.add(id);
       }),
@@ -485,6 +718,7 @@ class _DesktopShellState extends State<DesktopShell> {
   @override
   void dispose() {
     _machine.removeListener(_changed);
+    HardwareKeyboard.instance.removeHandler(_onShortcut);
     _searchFocus.dispose();
     _tabFocus.dispose();
     for (final focus in _focusNodes.values) {
