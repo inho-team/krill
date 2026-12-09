@@ -87,6 +87,24 @@ pub fn toplevel(path: &Path) -> Result<PathBuf, GitError> {
     decode_root(checked(path, ["rev-parse", "--show-toplevel"])?)
 }
 
+/// Returns the main working tree of the repository that contains `path`, following linked worktrees.
+///
+/// # Errors
+///
+/// Returns a Git error when the directory is outside a repository.
+pub fn main_worktree(path: &Path) -> Result<PathBuf, GitError> {
+    let common = decode_root(checked(
+        path,
+        ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+    )?)?;
+    // A normal repository keeps its objects in `<root>/.git`; a bare one is the root itself.
+    Ok(if common.file_name().is_some_and(|name| name == ".git") {
+        common.parent().map_or(common.clone(), Path::to_path_buf)
+    } else {
+        common
+    })
+}
+
 fn decode_root(mut bytes: Vec<u8>) -> Result<PathBuf, GitError> {
     if bytes.last() == Some(&b'\n') {
         let _newline = bytes.pop();

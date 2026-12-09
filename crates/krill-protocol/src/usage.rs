@@ -91,6 +91,8 @@ pub enum StatsBy {
     /// Working directory recorded by the session.
     #[default]
     Project,
+    /// Main working tree of the repository containing the project, merging its worktrees.
+    Repo,
     /// Model name; tokens only.
     Model,
     /// Agent CLI; tokens and tools only.

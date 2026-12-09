@@ -29,7 +29,7 @@ pub(in crate::commands) struct Stats {
     #[arg(
         long,
         value_enum,
-        help = "묶을 기준입니다. 기본값은 토큰 project, 도구 tool, 훅 hook입니다."
+        help = "묶을 기준입니다. repo는 worktree를 원래 저장소로 합칩니다. 기본값은 토큰 project, 도구 tool, 훅 hook입니다."
     )]
     by: Option<By>,
     #[arg(
@@ -61,6 +61,7 @@ enum Kind {
 #[derive(Clone, Copy, ValueEnum)]
 enum By {
     Project,
+    Repo,
     Model,
     Agent,
     Session,
@@ -90,6 +91,7 @@ impl Stats {
         };
         let by = self.by.map_or(default, |by| match by {
             By::Project => StatsBy::Project,
+            By::Repo => StatsBy::Repo,
             By::Model => StatsBy::Model,
             By::Agent => StatsBy::Agent,
             By::Session => StatsBy::Session,

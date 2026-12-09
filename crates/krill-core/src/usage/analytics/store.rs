@@ -18,7 +18,12 @@ CREATE TABLE IF NOT EXISTS files (
     offset INTEGER NOT NULL,
     project TEXT NOT NULL,
     session TEXT NOT NULL,
-    last_message TEXT NOT NULL
+    last_message TEXT NOT NULL,
+    model TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS repos (
+    project TEXT PRIMARY KEY,
+    repo TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS pending_tools (
     path TEXT NOT NULL,
@@ -65,9 +70,21 @@ CREATE TABLE IF NOT EXISTS hooks (
 );
 ";
 
+/// Bumped whenever parsing or tables change; an older index is rebuilt from the logs.
+const VERSION: i64 = 2;
+
 pub(super) fn init(conn: &Connection) -> rusqlite::Result<()> {
     conn.busy_timeout(std::time::Duration::from_secs(5))?;
-    conn.execute_batch(SCHEMA)
+    let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version != VERSION {
+        conn.execute_batch(
+            "DROP TABLE IF EXISTS files; DROP TABLE IF EXISTS pending_tools;
+             DROP TABLE IF EXISTS tokens; DROP TABLE IF EXISTS tools;
+             DROP TABLE IF EXISTS hooks; DROP TABLE IF EXISTS repos;",
+        )?;
+    }
+    conn.execute_batch(SCHEMA)?;
+    conn.pragma_update(None, "user_version", VERSION)
 }
 
 pub(super) fn agent_name(agent: UsageProvider) -> &'static str {
@@ -89,7 +106,7 @@ pub(super) fn offsets(conn: &Connection) -> rusqlite::Result<BTreeMap<String, u6
 pub(super) fn file(conn: &Connection, path: &str) -> rusqlite::Result<(u64, Context)> {
     let found = conn
         .query_row(
-            "SELECT offset, project, session, last_message FROM files WHERE path = ?1",
+            "SELECT offset, project, session, last_message, model FROM files WHERE path = ?1",
             [path],
             |row| {
                 Ok((
@@ -98,6 +115,7 @@ pub(super) fn file(conn: &Connection, path: &str) -> rusqlite::Result<(u64, Cont
                         project: row.get(1)?,
                         session: row.get(2)?,
                         last_message: row.get(3)?,
+                        model: row.get(4)?,
                     },
                 ))
             },
@@ -203,8 +221,9 @@ fn save_file(
     agent: &str,
 ) -> rusqlite::Result<()> {
     let _rows = tx.execute(
-        "INSERT INTO files VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-         ON CONFLICT DO UPDATE SET offset = ?3, project = ?4, session = ?5, last_message = ?6",
+        "INSERT INTO files VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+         ON CONFLICT DO UPDATE SET offset = ?3, project = ?4, session = ?5, last_message = ?6,
+         model = ?7",
         params![
             commit.path,
             agent,
@@ -212,6 +231,7 @@ fn save_file(
             commit.context.project,
             commit.context.session,
             commit.context.last_message,
+            commit.context.model,
         ],
     )?;
     let _rows = tx.execute("DELETE FROM pending_tools WHERE path = ?1", [commit.path])?;

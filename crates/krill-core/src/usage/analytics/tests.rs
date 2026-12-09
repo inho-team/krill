@@ -176,3 +176,40 @@ fn unsupported_groupings_are_rejected_and_dates_parse() {
     drop(analytics);
     fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn old_codex_records_take_the_model_from_the_turn() {
+    let dir = home("codex-model");
+    let lines = [
+        r#"{"timestamp":"2026-12-09T02:00:00.000Z","type":"turn_context","payload":{"cwd":"/work/b","model":"gpt-old"}}"#,
+        r#"{"timestamp":"2026-12-09T02:00:01.000Z","type":"token_usage_record","payload":{"session_id":"c1","usage":{"input_tokens":5,"output_tokens":1}}}"#,
+    ];
+    append(
+        &dir.join("codex/2026/12/09/rollout-old.jsonl"),
+        &(lines.join("\n") + "\n"),
+    );
+    let mut analytics = Analytics::open(&dir.join("usage.sqlite")).unwrap();
+    assert_eq!(index_all(&mut analytics, &dir), 1);
+    let models = stats(&analytics, StatsKind::Tokens, StatsBy::Model);
+    assert_eq!(models[0].key, "gpt-old");
+    drop(analytics);
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn removed_worktrees_fold_into_their_repository() {
+    use super::query::repo_of;
+
+    assert_eq!(
+        repo_of("/gone/repo/.claude/worktrees/feature"),
+        "/gone/repo"
+    );
+    assert_eq!(repo_of("/gone/repo/.omd/runs/run-1"), "/gone/repo");
+    assert_eq!(repo_of("/gone/elsewhere"), "/gone/elsewhere");
+    let here = env!("CARGO_MANIFEST_DIR");
+    let root = Path::new(here).parent().unwrap().parent().unwrap();
+    assert_eq!(
+        Path::new(&repo_of(here)).canonicalize().unwrap(),
+        root.canonicalize().unwrap()
+    );
+}

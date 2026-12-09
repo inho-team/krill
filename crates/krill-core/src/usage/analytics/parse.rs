@@ -13,6 +13,8 @@ pub(super) struct Context {
     pub(super) project: String,
     pub(super) session: String,
     pub(super) last_message: String,
+    /// Model named by the session settings, for logs whose token records omit it.
+    pub(super) model: String,
 }
 
 /// A tool call whose result has not been seen yet.
@@ -95,8 +97,9 @@ const CLAUDE_MARKERS: [&str; 4] = [
     "\"tool_result\"",
     "\"hookName\"",
 ];
-const CODEX_MARKERS: [&str; 5] = [
+const CODEX_MARKERS: [&str; 6] = [
     "\"token_usage_record\"",
+    "\"thread_settings_applied\"",
     "\"turn_context\"",
     "\"session_meta\"",
     "call\"",
@@ -232,6 +235,17 @@ impl FileScan<'_> {
                 if let Some(cwd) = text(payload, "cwd") {
                     cwd.clone_into(&mut self.context.project);
                 }
+                if let Some(model) = text(payload, "model") {
+                    model.clone_into(&mut self.context.model);
+                }
+            }
+            Some("event_msg") => {
+                if let Some(model) = payload
+                    .get("thread_settings")
+                    .and_then(|settings| text(settings, "model"))
+                {
+                    model.clone_into(&mut self.context.model);
+                }
             }
             Some("token_usage_record") => self.codex_tokens(payload, at_ms),
             Some("response_item") => self.codex_item(payload, at_ms),
@@ -246,9 +260,14 @@ impl FileScan<'_> {
         if let Some(session) = text(payload, "session_id") {
             session.clone_into(&mut self.context.session);
         }
-        let model = text(payload, "model").unwrap_or("unknown");
+        // Older Codex builds left the model out of token records.
+        let fallback = (!self.context.model.is_empty()).then_some(self.context.model.as_str());
+        let model = text(payload, "model")
+            .or(fallback)
+            .unwrap_or("unknown")
+            .to_owned();
         let cached = number(usage, "cached_input_tokens");
-        let sum = self.token_sum(at_ms, model);
+        let sum = self.token_sum(at_ms, &model);
         sum.input += number(usage, "input_tokens").saturating_sub(cached);
         sum.cache_read += cached;
         sum.cache_write += number(usage, "cache_write_input_tokens");
