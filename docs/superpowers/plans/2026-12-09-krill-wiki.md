@@ -4,7 +4,7 @@
 
 **Goal:** 전역 위키 `~/krill/wiki/`(마크다운 + git)에 사용자 정보와 지식을 모으고, 봇 노트와 사용자가 넣은 원본을 비서가 하루 한 번 변경 묶음으로 정리해 사용자 승인 뒤 반영한다.
 
-**Architecture:** 페이지 형식·목차 생성·묶음 적용·검색 색인 같은 순수 규칙과 파일 연산은 `krill-core::wiki`에, 노트·원본·묶음 장부는 `krill.db` 스키마 7에 둔다. 데몬은 위키 뿌리 결정, 호출자 권한, 색인 유휴 닫기, Inbox 연결, `wiki-curate` 예약 작업 준비를 맡는다. 색인은 `krill.db`와 별개인 SQLite 파일(FTS5 `trigram`)이고 지워도 다시 만든다.
+**Architecture:** 페이지 형식·목차 생성·묶음 적용·검색 색인 같은 순수 규칙과 파일 연산은 `krill-core::wiki`에, 노트·원본·묶음 장부는 `krill.db` 스키마 8에 둔다. 데몬은 위키 뿌리 결정, 호출자 권한, 색인 유휴 닫기, Inbox 연결, `wiki-curate` 예약 작업 준비를 맡는다. 색인은 `krill.db`와 별개인 SQLite 파일(FTS5 `trigram`)이고 지워도 다시 만든다.
 
 **Tech Stack:** Rust 1.96.1, rusqlite(bundled, FTS5), toml(앞머리), sha2(변경 기준 해시), git CLI. 새 외부 의존성 없음.
 
@@ -19,7 +19,7 @@
 - 위키 뿌리는 `KRILL_WIKI_DIR` 또는 `~/krill/wiki`. 테스트·측정은 반드시 `KRILL_WIKI_DIR`을 임시 폴더로 둔다.
 - 폴더: `index.md`, `log.md`, `pages/**.md`, `raw/YYYY/MM/<id>-<name>`. 위키 폴더는 git 저장소이고 원격을 두지 않는다. 커밋 작성자는 `krill <krill@localhost>`.
 - 페이지 앞머리는 TOML(`+++` 줄로 감쌈): `title`, `summary`, `updated`(Unix 밀리초), `sources`(문자열 배열, `note:<id>`·`raw:<id>`). `index.md`·`log.md`는 데몬만 만든다.
-- 타임스탬프 열은 Unix 밀리초. 스키마 버전은 7(봇 계획이 6).
+- 타임스탬프 열은 Unix 밀리초. 스키마 버전은 8(봇이 7, `BOTS_SCHEMA`).
 - `wiki-curate`: 비서 작업, `0 21 * * *`(사용자 시간대), notify `on_failure`. 승인 대기 묶음이 있거나 미처리 재료가 없으면 띄우지 않고 `skipped`.
 - 색인 DB는 `<세션 폴더>/wiki-index.db`, 5분 유휴 시 닫는다. 파일 감시자와 주기 깨우기를 두지 않는다.
 - `raw/`에 넣는 파일 상한 20 MiB(내 판단). 원본은 지우지 않는다.
@@ -34,10 +34,10 @@
 
 ---
 
-### Task 1: 스키마 7과 위키 장부
+### Task 1: 스키마 8과 위키 장부
 
 **Files:**
-- Modify: `crates/krill-core/src/store/migrations.rs` (`(7, WIKI_SCHEMA)`)
+- Modify: `crates/krill-core/src/store/migrations.rs` (`(8, WIKI_SCHEMA)`)
 - Create: `crates/krill-core/src/wiki.rs`, `crates/krill-core/src/wiki/ledger.rs`
 - Modify: `crates/krill-core/src/lib.rs` (`pub mod wiki;`)
 - Test: `crates/krill-core/src/wiki/ledger.rs` `mod tests`
@@ -57,11 +57,11 @@
   - `pub fn reject(tx, id, now) -> Result<(), StoreError>`: 모든 근거 `Dropped`
   - 오류 코드: `wiki_batch_pending`, `wiki_batch_not_found`, `wiki_batch_closed`, `wiki_source_invalid`, `wiki_note_empty`
 
-- [ ] **Step 1: 실패하는 테스트 작성** — `only_one_pending_batch`(두 번째 `create_batch` → `wiki_batch_pending`), `applied_wins_over_excluded_for_shared_note`(노트 1이 변경 A(적용)·B(제외) 근거 → `Used`), `conflict_returns_material_to_pending`(다음 `pending_material`에 다시 나옴), `reject_drops_all_sources`, `used_note_cannot_be_reproposed`(`wiki_source_invalid`), `migration_seven_applies_on_v6`.
+- [ ] **Step 1: 실패하는 테스트 작성** — `only_one_pending_batch`(두 번째 `create_batch` → `wiki_batch_pending`), `applied_wins_over_excluded_for_shared_note`(노트 1이 변경 A(적용)·B(제외) 근거 → `Used`), `conflict_returns_material_to_pending`(다음 `pending_material`에 다시 나옴), `reject_drops_all_sources`, `used_note_cannot_be_reproposed`(`wiki_source_invalid`), `migration_eight_applies_on_v7`.
 - [ ] **Step 2: 실패 확인** — `cargo test -p krill-core wiki::ledger` → 컴파일 실패
 - [ ] **Step 3: 구현** — 각 함수는 위 시그니처. `settle`은 한 트랜잭션에서 변경 `decision`, 근거 상태, 묶음 상태를 함께 쓴다.
 - [ ] **Step 4: 통과 확인** — 같은 명령 → PASS
-- [ ] **Step 5: 커밋** — `feat(core): 위키 노트·원본·변경 묶음 장부와 스키마 7 추가`
+- [ ] **Step 5: 커밋** — `feat(core): 위키 노트·원본·변경 묶음 장부와 스키마 8 추가`
 
 ### Task 2: 페이지 형식과 목차·로그 생성
 
