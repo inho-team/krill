@@ -50,7 +50,20 @@ fn subscribe(client: &mut Client, id: &Value, path: &Path) -> u32 {
 }
 
 fn expect_entry(client: &mut Client, channel: u32, text: &str) {
-    let data = client.event(channel);
+    assert_entry(&client.event(channel), text);
+}
+
+// The daemon may observe the file between truncation and the new write, so a
+// `caught_up` for the empty file can precede the first entry after a reset.
+fn expect_entry_after_reset(client: &mut Client, channel: u32, text: &str) {
+    let mut data = client.event(channel);
+    while data == json!({"type":"caught_up"}) {
+        data = client.event(channel);
+    }
+    assert_entry(&data, text);
+}
+
+fn assert_entry(data: &Value, text: &str) {
     assert_eq!(data.get("type"), Some(&json!("entry")));
     assert_eq!(
         data.get("item"),
@@ -163,7 +176,7 @@ fn truncated_file_sends_reset() {
     assert_eq!(client.event(channel), json!({"type":"caught_up"}));
     fs::write(&path, line("new")).unwrap();
     assert_eq!(client.event(channel), json!({"type":"reset"}));
-    expect_entry(&mut client, channel, "new");
+    expect_entry_after_reset(&mut client, channel, "new");
 }
 
 #[test]
@@ -178,7 +191,7 @@ fn session_change_sends_reset_and_reads_new_file() {
     fs::write(&replacement, line("replacement")).unwrap();
     register(&mut client, &id, &replacement, "second");
     assert_eq!(client.event(channel), json!({"type":"reset"}));
-    expect_entry(&mut client, channel, "replacement");
+    expect_entry_after_reset(&mut client, channel, "replacement");
 }
 
 #[test]

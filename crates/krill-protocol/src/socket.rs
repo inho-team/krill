@@ -29,7 +29,16 @@ impl std::error::Error for SocketPathTooLong {}
 /// # Errors
 ///
 /// Returns an error if the path exceeds the Unix socket address limit.
-pub fn validate_path(path: &Path) -> Result<(), SocketPathTooLong> {
+pub fn validate_path(
+    #[cfg_attr(
+        not(unix),
+        expect(
+            unused_variables,
+            reason = "Only Unix socket addresses limit the path length"
+        )
+    )]
+    path: &Path,
+) -> Result<(), SocketPathTooLong> {
     #[cfg(unix)]
     {
         use std::mem::{offset_of, size_of};
@@ -42,8 +51,6 @@ pub fn validate_path(path: &Path) -> Result<(), SocketPathTooLong> {
             return Err(SocketPathTooLong { bytes, limit });
         }
     }
-    #[cfg(not(unix))]
-    let _path = path;
     Ok(())
 }
 
