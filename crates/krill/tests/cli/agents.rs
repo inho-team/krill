@@ -333,15 +333,17 @@ fn hook_reports_blocked_on_permission_request() {
 fn hook_reports_claude_session() {
     let f = Fixture::new();
     let id = f.run("exec /bin/sh");
+    let transcript = f.home.join("x.jsonl");
+    fs::write(&transcript, "").unwrap();
     assert!(run_hook_with_input(
         &mut hook(&f, &id, "UserPromptSubmit"),
-        &json!({"session_id":"abc","transcript_path":"/tmp/x.jsonl"}),
+        &json!({"session_id":"abc","transcript_path":transcript}),
     ));
     let listing: Value = super::fixture::json_result(&f.ok(&["ls", "--json"]));
     assert_eq!(
         listing["terms"][0]["session"],
         json!({
-            "agent":"claude","session_id":"abc","transcript":"/tmp/x.jsonl"
+            "agent":"claude","session_id":"abc","transcript":transcript
         })
     );
 }

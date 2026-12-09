@@ -94,7 +94,7 @@ fn query<'a>(
     root: &Path,
     args: impl IntoIterator<Item = &'a str>,
 ) -> Result<(Output, bool), GitError> {
-    let mut command = command(root, args);
+    let mut command = command(root, ["-c", "core.fsmonitor=false"].into_iter().chain(args));
     let _read_only = command.env("GIT_OPTIONAL_LOCKS", "0");
     Ok(capture::run_bounded(command, TIMEOUT)?)
 }

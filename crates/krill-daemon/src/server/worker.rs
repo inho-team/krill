@@ -65,7 +65,10 @@ impl Worker<'_, '_> {
         if self.origin != ConnectionOrigin::Local
             && matches!(
                 request.method.as_str(),
-                api::REMOTE_ENABLE | api::REMOTE_DISABLE | api::REMOTE_PAIR_OFFER
+                api::REMOTE_ENABLE
+                    | api::REMOTE_DISABLE
+                    | api::REMOTE_PAIR_OFFER
+                    | krill_protocol::agent::AGENT_SESSION_REPORT
             )
         {
             return self.reply(

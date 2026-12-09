@@ -78,6 +78,20 @@ fn remote_admin_changes_are_local_only() {
 }
 
 #[test]
+fn remote_agent_session_report_is_local_only() {
+    let (_daemon, local) = Daemon::start_new(10_000);
+    let _status = enable(&local);
+    let paired = pair(&local);
+    let remote = Client::connect_remote(&paired.target).unwrap();
+    let result = remote.call::<_, Empty>(
+        krill_protocol::agent::AGENT_SESSION_REPORT,
+        &json!({"id":1,"session":{"agent":"claude","session_id":"remote"}}),
+    );
+    assert!(matches!(result, Err(ClientError::Rpc(error))
+        if error.code == -32000 && error.message == "local_only"));
+}
+
+#[test]
 fn pair_with_used_offer_fails() {
     let (_daemon, local) = Daemon::start_new(10_000);
     let _status = enable(&local);

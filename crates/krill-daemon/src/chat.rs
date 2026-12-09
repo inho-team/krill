@@ -12,7 +12,7 @@ use krill_protocol::api::{AgentKind, NO_TRANSCRIPT};
 use krill_protocol::rpc::RpcError;
 
 use crate::platform::Wake;
-use crate::runtime::{EventSub, Runtime, RuntimeEvent, TermId};
+use crate::runtime::{EventSub, Runtime, RuntimeEvent, TermId, valid_agent_transcript};
 use crate::server::{Buffered, Next};
 
 const TAIL: usize = 200;
@@ -44,6 +44,9 @@ struct Transcript {
 impl Transcript {
     fn from_session(session: Option<AgentSession>) -> Option<Self> {
         let session = session?;
+        if !valid_agent_transcript(&session) {
+            return None;
+        }
         Some(Self {
             agent: session.agent,
             session: session.session_id,

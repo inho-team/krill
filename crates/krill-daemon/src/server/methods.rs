@@ -145,7 +145,7 @@ fn report_session(
     params: Result<AgentSessionReportParams, RpcError>,
 ) -> Result<Value, RpcError> {
     let AgentSessionReportParams { id, session } = params?;
-    if !session.is_valid() {
+    if !session.is_valid() || !crate::runtime::valid_agent_transcript(&session) {
         return Err(rpc_error(-32602, "invalid_params"));
     }
     empty(runtime.report_session(TermId(id), session))

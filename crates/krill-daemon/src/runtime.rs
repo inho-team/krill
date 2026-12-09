@@ -22,6 +22,7 @@ use crate::paths::{self, SessionPaths};
 use crate::platform::Wake;
 
 mod agent_session;
+pub(crate) use agent_session::valid_agent_transcript;
 mod connection;
 mod controls;
 mod error;

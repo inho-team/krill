@@ -9,7 +9,55 @@ use serde_json::{Value, json};
 use super::{Client, Daemon, channel_id};
 
 fn session(id: &Value, session_id: &str) -> Value {
-    json!({"id": id, "session": {"agent":"claude","session_id":session_id,"transcript":"/tmp/s.jsonl"}})
+    json!({"id": id, "session": {"agent":"claude","session_id":session_id}})
+}
+
+#[test]
+fn agent_session_rejects_invalid_claude_transcript_paths() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let id = daemon.run(&mut client, "read -r line");
+    let wrong_type = daemon.home.join("messages.txt");
+    let directory = daemon.home.join("directory.jsonl");
+    let missing = daemon.home.join("missing.jsonl");
+    fs::write(&wrong_type, "").unwrap();
+    fs::create_dir(&directory).unwrap();
+    for path in [&wrong_type, &directory, &missing] {
+        let err = client
+            .request(
+                AGENT_SESSION_REPORT,
+                json!({
+                    "id":id, "session":{"agent":"claude","session_id":"valid","transcript":path}
+                }),
+            )
+            .unwrap_err();
+        assert_eq!(err.code, -32602);
+    }
+}
+
+#[test]
+fn agent_session_confines_codex_paths_to_sessions_directory() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let id = daemon.run(&mut client, "read -r line");
+    let home = daemon.home.join("codex");
+    let sessions = home.join("sessions");
+    fs::create_dir_all(&sessions).unwrap();
+    let outside = daemon.home.join("outside.jsonl");
+    fs::write(&outside, "").unwrap();
+    let escaped = sessions.join("escape");
+    std::os::unix::fs::symlink(&daemon.home, &escaped).unwrap();
+    for path in [&outside, &escaped.join("outside.jsonl")] {
+        let err = client.request(AGENT_SESSION_REPORT, json!({
+            "id":id, "session":{"agent":"codex","session_id":"valid","codex_home":home,"transcript":path}
+        })).unwrap_err();
+        assert_eq!(err.code, -32602);
+    }
+    let inside = sessions.join("inside.jsonl");
+    fs::write(&inside, "").unwrap();
+    assert_eq!(client.call(AGENT_SESSION_REPORT, json!({
+        "id":id, "session":{"agent":"codex","session_id":"valid","codex_home":home,"transcript":inside}
+    })), json!({}));
 }
 
 #[test]
@@ -221,9 +269,9 @@ fn blocked_prompt_retries_after_empty_screen() {
     let mut client = daemon.client();
     let id = daemon.run(
         &mut client,
-        r#"stty -echo; echo ready; read -r line
+        r"stty -echo; echo ready; read -r line
         printf 'Bash command\n  echo late\nDo you want to proceed?\n  1. Yes\n  2. No\n'
-        read -r line"#,
+        read -r line",
     );
     let pty = client.attach(&id);
     let _ready = client.output(pty, b"ready");

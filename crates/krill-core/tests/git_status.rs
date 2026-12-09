@@ -175,3 +175,55 @@ fn binary_diff_flagged() {
     assert!(patch.binary);
     assert!(!patch.truncated);
 }
+
+#[cfg(unix)]
+#[test]
+fn status_and_diff_disable_repository_fsmonitor() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let repo = Repo::new();
+    repo.put("tracked", "old\n");
+    repo.initial_commit();
+    let hook = repo.0.join(".git/fixture-monitor");
+    repo.put(
+        ".git/fixture-monitor",
+        "#!/bin/sh\n: > .git/monitor-ran\nexit 1\n",
+    );
+    fs::set_permissions(&hook, fs::Permissions::from_mode(0o700)).unwrap();
+    repo.git(&["config", "core.fsmonitor", hook.to_str().unwrap()]);
+    repo.put("tracked", "new\n");
+    assert_eq!(status(&repo.0).unwrap().entries.len(), 1);
+    assert!(
+        diff(&repo.0, "tracked", false)
+            .unwrap()
+            .text
+            .contains("+new")
+    );
+    assert!(!repo.0.join(".git/monitor-ran").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn diff_disables_repository_textconv() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let repo = Repo::new();
+    repo.put(".gitattributes", "tracked diff=fixture\n");
+    repo.put("tracked", "old\n");
+    repo.initial_commit();
+    let hook = repo.0.join(".git/fixture-converter");
+    repo.put(
+        ".git/fixture-converter",
+        "#!/bin/sh\n: > .git/converter-ran\nprintf 'filtered\\n'\n",
+    );
+    fs::set_permissions(&hook, fs::Permissions::from_mode(0o700)).unwrap();
+    repo.git(&["config", "diff.fixture.textconv", hook.to_str().unwrap()]);
+    repo.put("tracked", "new\n");
+    assert!(
+        diff(&repo.0, "tracked", false)
+            .unwrap()
+            .text
+            .contains("+new")
+    );
+    assert!(!repo.0.join(".git/converter-ran").exists());
+}

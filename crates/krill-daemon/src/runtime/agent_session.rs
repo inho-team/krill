@@ -1,5 +1,5 @@
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Weak;
 use std::time::{Duration, Instant};
 
@@ -242,6 +242,7 @@ impl Runtime {
                 && previous.session_id == session.session_id
                 && previous.codex_home == session.codex_home
                 && previous.transcript.is_some()
+                && valid_agent_transcript(&previous)
             {
                 return Ok(());
             }
@@ -264,6 +265,7 @@ impl Runtime {
 
 fn resolve_codex(session: &AgentSession) -> Option<String> {
     let home = Path::new(session.codex_home.as_ref()?);
+    let _validated = codex_sessions(home)?;
     let mut remaining = MAX_FILES;
     find_rollout(
         &home.join("sessions"),
@@ -271,6 +273,35 @@ fn resolve_codex(session: &AgentSession) -> Option<String> {
         1,
         &mut remaining,
     )
+}
+
+pub(crate) fn valid_agent_transcript(session: &AgentSession) -> bool {
+    let Some(path) = session.transcript.as_deref().map(Path::new) else {
+        return true;
+    };
+    if path.extension().is_none_or(|ext| ext != "jsonl")
+        || !path.symlink_metadata().is_ok_and(|meta| meta.is_file())
+    {
+        return false;
+    }
+    if session.agent == AgentKind::Claude {
+        return true;
+    }
+    let Some(sessions) = session
+        .codex_home
+        .as_deref()
+        .and_then(|home| codex_sessions(Path::new(home)))
+    else {
+        return false;
+    };
+    path.canonicalize()
+        .is_ok_and(|actual| actual.starts_with(sessions))
+}
+
+fn codex_sessions(home: &Path) -> Option<PathBuf> {
+    let home = home.canonicalize().ok()?;
+    let sessions = home.join("sessions").canonicalize().ok()?;
+    (sessions.is_dir() && sessions.starts_with(&home) && sessions != home).then_some(sessions)
 }
 
 fn find_rollout(folder: &Path, id: &str, depth: usize, remaining: &mut usize) -> Option<String> {
