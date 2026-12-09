@@ -42,6 +42,30 @@ pub(super) fn call(server: &Server, method: &str, args: Value) -> Result<Value, 
     }
 }
 
+/// Names the bot a caller terminal speaks for: its Home Chat or a running job session.
+///
+/// Terminal `0` and any other terminal speak for no bot.
+fn caller_bot(
+    tx: &krill_core::store::Transaction<'_>,
+    caller: u32,
+) -> Result<Option<String>, StoreError> {
+    if caller == 0 {
+        return Ok(None);
+    }
+    let terminal = i64::from(caller);
+    if let Some(bot) = registry::by_home_terminal(tx, terminal)? {
+        return Ok(Some(bot.name));
+    }
+    for (_run, job, run_terminal) in core_jobs::running(tx)? {
+        if run_terminal == Some(terminal)
+            && let Some(job) = core_jobs::get(tx, job)?
+        {
+            return Ok(Some(job.bot));
+        }
+    }
+    Ok(None)
+}
+
 fn io_error(error: &io::Error) -> StoreError {
     reject(errors::COMMAND_FAILED, format!("bot home files: {error}"))
 }
@@ -192,7 +216,10 @@ fn send(server: &Server, request: &wire::BotSend) -> Result<Value, RpcError> {
     let stored =
         Receipt::for_user(wire::BOT_SEND, &request.key, request)?.mutate(server, |tx| {
             let target = live(tx, &request.to)?;
-            let sender = registry::by_home_terminal(tx, i64::from(caller))?;
+            let sender = match caller_bot(tx, caller)? {
+                Some(name) => registry::get(tx, &name)?.filter(|bot| bot.archived_at.is_none()),
+                None => None,
+            };
             // Until bot-to-bot rules exist, an ordinary bot may only talk to the secretary.
             if sender
                 .as_ref()
@@ -204,6 +231,7 @@ fn send(server: &Server, request: &wire::BotSend) -> Result<Value, RpcError> {
                     format!("a bot may only message the secretary, not {}", target.name),
                 ));
             }
+            // A job session's terminal is no Home Chat, so it starts at hop 0 (R8).
             let hop = hop::next_hop(tx, (caller != 0).then_some(i64::from(caller)))?;
             if !hop::admit(hop) {
                 return refuse(tx, request, hop);

@@ -7,7 +7,7 @@ use krill_core::bots::inbox::{self, InboxKind, NewInbox};
 use krill_core::bots::tickets::{
     self, Change, NewTicket, Priority, TicketFilter, TicketPatch, WakeReason, WakeTarget,
 };
-use krill_core::bots::{Party, hop, jobs, registry};
+use krill_core::bots::{Party, hop, registry};
 use krill_core::orch::messages::{self, Address, NewMessage};
 use krill_core::store::{StoreError, Transaction};
 use krill_protocol::bots::{self as wire, Patch, TicketResult};
@@ -51,18 +51,7 @@ pub(crate) fn actor_of(server: &Server, caller: TermId) -> Result<Party, RpcErro
         return Ok(Party::Me);
     }
     read(server, |tx| {
-        let terminal = i64::from(caller.0);
-        if let Some(bot) = registry::by_home_terminal(tx, terminal)? {
-            return Ok(Party::Bot(bot.name));
-        }
-        for (_run, job, run_terminal) in jobs::running(tx)? {
-            if run_terminal == Some(terminal)
-                && let Some(job) = jobs::get(tx, job)?
-            {
-                return Ok(Party::Bot(job.bot));
-            }
-        }
-        Ok(Party::Me)
+        Ok(super::caller_bot(tx, caller.0)?.map_or(Party::Me, Party::Bot))
     })
 }
 

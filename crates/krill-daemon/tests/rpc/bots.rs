@@ -901,27 +901,59 @@ fn secretary_notify_reaches_inbox() {
     assert_eq!(inbox_items(&mut fixture.client, true).len(), 1);
 }
 
-#[test]
-fn job_session_notify_is_allowed() {
-    let mut fixture = Launcher::start();
-    fixture.create("alpha", "member");
-    let (job_terminal, _input) = fixture.agent_terminal("job");
+/// Records a running job of `bot` whose session is `terminal`.
+fn fake_running_job(fixture: &Launcher, bot: &str, terminal: u64) {
     let mut store = krill_core::store::Store::open(&fixture.daemon.paths.db()).unwrap();
     store
         .write(|tx| {
             let _rows = tx.execute(
                 "INSERT INTO jobs (bot, name, schedule, prompt, created_by, created_at)
-                 VALUES ('alpha', 'look', 'in 1h', 'look around', 'me', 0)",
-                [],
+                 VALUES (?1, 'look', 'in 1h', 'look around', 'me', 0)",
+                [bot],
             )?;
             let _rows = tx.execute(
                 "INSERT INTO job_runs (job_id, started_at, status, terminal)
                  VALUES (last_insert_rowid(), 0, 'running', ?1)",
-                [i64::try_from(job_terminal).unwrap()],
+                [i64::try_from(terminal).unwrap()],
             )?;
             Ok(())
         })
         .unwrap();
+}
+
+#[test]
+fn job_session_bot_send_speaks_for_its_bot() {
+    let mut fixture = Launcher::start();
+    fixture.create("sec", "secretary");
+    fixture.create("alpha", "member");
+    fixture.create("web", "member");
+    let (sec_terminal, _sec_input) = fixture.agent_terminal("sec");
+    assert_eq!(fixture.open("sec"), sec_terminal);
+    let (job_terminal, _input) = fixture.agent_terminal("job");
+    fake_running_job(&fixture, "alpha", job_terminal);
+    let error = send(&mut fixture.client, job_terminal, "j1", "web", "hi").unwrap_err();
+    assert_eq!(error.message, "bot_send_forbidden");
+    let sent = send(&mut fixture.client, job_terminal, "j2", "sec", "report").unwrap();
+    assert_eq!(sent["hop"], 0);
+    let mut store = krill_core::store::Store::open(&fixture.daemon.paths.db()).unwrap();
+    let (sender, hop): (String, u32) = store
+        .tx(|tx| {
+            Ok(tx.query_row(
+                "SELECT sender, hop FROM messages WHERE body = 'report'",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )?)
+        })
+        .unwrap();
+    assert_eq!((sender.as_str(), hop), ("bot:alpha", 0));
+}
+
+#[test]
+fn job_session_notify_is_allowed() {
+    let mut fixture = Launcher::start();
+    fixture.create("alpha", "member");
+    let (job_terminal, _input) = fixture.agent_terminal("job");
+    fake_running_job(&fixture, "alpha", job_terminal);
     let sent = notify_call(&mut fixture.client, job_terminal, "n1").unwrap();
     assert_eq!(sent["item"]["bot"], "alpha");
     assert!(sent["item"]["job_id"].is_number());
