@@ -14,6 +14,7 @@ use crate::text::Change;
 
 use self::doc::Document;
 use self::kind::Kind;
+pub(crate) use self::lines::normalize_cr;
 use self::paint::{Rendered, Syntax};
 
 /// Maximum source bytes eligible for highlighting.

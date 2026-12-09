@@ -57,7 +57,7 @@ pub(crate) struct GrammarQueries {
 }
 
 impl Grammar {
-    fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Rust => "rust",
             Self::TypeScript => "typescript",
@@ -71,6 +71,10 @@ impl Grammar {
             Self::Python => "python",
             Self::Go => "go",
         }
+    }
+
+    pub(crate) fn language(self) -> Language {
+        self.grammar().0
     }
 
     fn grammar(self) -> (Language, &'static [&'static str]) {

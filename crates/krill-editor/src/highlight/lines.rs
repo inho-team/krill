@@ -7,7 +7,7 @@ pub(super) fn point_of(lines: &LineIndex, text: &str, offset: usize) -> Point {
     Point::new(line as usize, offset.saturating_sub(start))
 }
 
-pub(super) fn normalize_cr(source: String) -> String {
+pub(crate) fn normalize_cr(source: String) -> String {
     if !source.as_bytes().contains(&b'\r') {
         return source;
     }

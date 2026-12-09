@@ -3,6 +3,7 @@
 pub mod error;
 pub mod highlight;
 pub mod lang;
+pub mod run;
 pub mod text;
 
 pub use error::EditorError;
