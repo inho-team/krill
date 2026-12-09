@@ -2,6 +2,7 @@
 
 pub mod index;
 pub mod page;
+pub mod search;
 
 use std::fmt;
 use std::io;
@@ -21,6 +22,8 @@ pub enum WikiError {
     TooLarge,
     /// The session store rejected an operation.
     Store(StoreError),
+    /// The search index database failed.
+    Index(rusqlite::Error),
 }
 
 impl WikiError {
@@ -32,6 +35,7 @@ impl WikiError {
             Self::Conflict(_) => "wiki_conflict",
             Self::TooLarge => "wiki_too_large",
             Self::Store(_) => "wiki_store",
+            Self::Index(_) => "wiki_index",
         }
     }
 }
@@ -44,6 +48,7 @@ impl fmt::Display for WikiError {
             Self::Conflict(path) => write!(formatter, "wiki page changed concurrently: {path}"),
             Self::TooLarge => formatter.write_str("wiki content is too large"),
             Self::Store(error) => write!(formatter, "wiki store: {error}"),
+            Self::Index(error) => write!(formatter, "wiki index: {error}"),
         }
     }
 }
@@ -53,6 +58,7 @@ impl std::error::Error for WikiError {
         match self {
             Self::Io(error) => Some(error),
             Self::Store(error) => Some(error),
+            Self::Index(error) => Some(error),
             _ => None,
         }
     }
@@ -67,5 +73,11 @@ impl From<io::Error> for WikiError {
 impl From<StoreError> for WikiError {
     fn from(error: StoreError) -> Self {
         Self::Store(error)
+    }
+}
+
+impl From<rusqlite::Error> for WikiError {
+    fn from(error: rusqlite::Error) -> Self {
+        Self::Index(error)
     }
 }
