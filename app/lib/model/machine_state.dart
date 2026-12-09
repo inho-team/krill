@@ -76,8 +76,12 @@ class MachineState extends ChangeNotifier {
           .events()
           .asyncMap((line) async {
             if (!_current(generation)) return;
-            final event = Event.fromJson(jsonDecode(line) as JsonObject);
-            await _handle(connected, generation, event);
+            try {
+              final event = Event.fromJson(jsonDecode(line) as JsonObject);
+              await _handle(connected, generation, event);
+            } catch (error) {
+              if (_current(generation)) _lastError = error;
+            }
           })
           .listen(
             (_) {},
@@ -91,16 +95,22 @@ class MachineState extends ChangeNotifier {
 
   Future<void> _handle(Session session, int generation, Event event) async {
     if (event.kind == EventKind.snapshot) {
-      final result = await _call(session, 'layout.get', const {});
+      Layout? layout;
+      Object? layoutError;
+      try {
+        layout = Layout.fromJson(await _call(session, 'layout.get', const {}));
+      } catch (error) {
+        layoutError = error;
+      }
       if (!_current(generation)) return;
       final fresh = {for (final term in event.terms) term.id: _timestamp(term)};
       _terms
         ..clear()
         ..addAll(fresh);
-      _layout = Layout.fromJson(result);
+      if (layout != null && layout.rev >= _layout.rev) _layout = layout;
       _phase = ConnectionPhase.live;
       _waitingForSnapshot = false;
-      _lastError = null;
+      _lastError = layoutError;
       notifyListeners();
       return;
     }

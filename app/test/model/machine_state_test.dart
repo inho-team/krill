@@ -32,6 +32,33 @@ void main() {
     expect(session.calls, ['layout.get', 'ls']);
   });
 
+  test('event_processing_failure_keeps_the_session_live', () async {
+    final session = _Session();
+    final state = MachineState(open: () async => session);
+    addTearDown(state.dispose);
+    await state.start();
+    final live = _when(state, () => state.phase == ConnectionPhase.live);
+    session.publish({
+      'type': 'snapshot',
+      'terms': [_term(1, 'idle')],
+    });
+    await live;
+
+    session.stream.add('{invalid JSON');
+    session.failList = true;
+    session.publish({'type': 'size', 'id': 1});
+    await Future<void>.delayed(Duration.zero);
+    expect(state.phase, ConnectionPhase.live);
+    expect(state.terms[1]?.status, AgentStatus.idle);
+    expect(session.calls, ['layout.get', 'ls']);
+
+    session.failList = false;
+    session.terms = [_term(1, 'blocked')];
+    session.publish({'type': 'status', 'id': 1, 'status': 'blocked', 'seq': 2});
+    await _when(state, () => state.terms[1]?.status == AgentStatus.blocked);
+    expect(state.session, same(session));
+  });
+
   test('group_order_and_idle_excluded_shells', () {
     final terms = [
       TermInfo.fromJson(_term(1, 'working')),
@@ -80,6 +107,7 @@ class _Session implements Session {
   final stream = StreamController<String>();
   final calls = <String>[];
   List<Map<String, dynamic>> terms = [];
+  bool failList = false;
 
   void publish(Map<String, dynamic> event) => stream.add(jsonEncode(event));
 
@@ -89,6 +117,7 @@ class _Session implements Session {
     required String paramsJson,
   }) async {
     calls.add(method);
+    if (method == 'ls' && failList) throw TimeoutException('ls');
     return jsonEncode(switch (method) {
       'layout.get' => {'rev': 0, 'spaces': []},
       'ls' => {'terms': terms},
