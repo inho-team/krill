@@ -68,6 +68,14 @@ impl Runtime {
         self.shared.lock().notify(RuntimeEvent::Layout { rev });
     }
 
+    pub(crate) fn usage_indexed(&self) {
+        self.shared.lock().notify(RuntimeEvent::UsageIndexed);
+    }
+
+    pub(crate) fn usage_changed(&self, provider: krill_protocol::usage::UsageProvider) {
+        self.shared.lock().notify(RuntimeEvent::Usage { provider });
+    }
+
     pub(crate) fn agent_update_changed(
         &self,
         agent: krill_protocol::agent_update::UpdateAgent,

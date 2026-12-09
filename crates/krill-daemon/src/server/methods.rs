@@ -312,6 +312,23 @@ fn call_more(server: &Server, method: &str, args: Value) -> Result<Value, RpcErr
         krill_protocol::agent_update::CHECK | krill_protocol::agent_update::RUN => {
             agent_update::call(&server.agent_updates, method, args)
         }
+        krill_protocol::usage::LIMITS => {
+            params::<Empty>(args).and_then(|_| value(server.usage.limits()))
+        }
+        krill_protocol::usage::STATS => params(args).and_then(|query| {
+            server
+                .usage
+                .stats(&query)
+                .map_err(|message| rpc_error(-32602, message))
+                .and_then(value)
+        }),
+        krill_protocol::usage::REPORT => params(args).and_then(|report| {
+            if server.usage.report(report) {
+                value(Empty {})
+            } else {
+                Err(rpc_error(-32602, "only Claude limits are reported"))
+            }
+        }),
         _ => orch::call(server, method, args),
     }
 }

@@ -19,4 +19,5 @@ mod platform;
 mod push;
 #[cfg(unix)]
 mod remote;
+mod usage;
 mod viewers;

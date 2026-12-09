@@ -32,6 +32,7 @@ mod run;
 mod skills;
 mod terminal;
 mod update;
+mod usage;
 mod worktree;
 
 const RPC_TIMEOUT: Duration = Duration::from_secs(10);
@@ -44,6 +45,12 @@ pub(crate) struct Cli {
     command: Command,
     #[arg(long, global = true, help = "결과를 JSON으로 출력합니다.")]
     pub(crate) json: bool,
+}
+
+#[derive(Subcommand)]
+enum UsageAction {
+    #[command(about = "프로젝트·모델·훅·도구별 AI 사용량을 세션 기록에서 집계합니다.")]
+    Stats(usage::stats::Stats),
 }
 
 #[derive(Subcommand)]
@@ -62,6 +69,11 @@ enum Command {
     Caffeinate {
         #[arg(value_enum, help = "바꿀 모드입니다. 생략하면 현재 상태를 표시합니다.")]
         mode: Option<caffeinate::Mode>,
+    },
+    #[command(about = "Claude·Codex 구독 한도를 얼마나 썼는지 표시합니다.")]
+    Usage {
+        #[command(subcommand)]
+        action: Option<UsageAction>,
     },
     #[command(about = "데몬의 원격 연결과 페어링 기기를 관리합니다.")]
     Remote {
@@ -151,6 +163,10 @@ pub(crate) fn execute(cli: Cli) -> Result<(), Error> {
         Command::Agent { action } => agent::execute(action, json),
         Command::Repo { action } => repo::execute(action, json),
         Command::Caffeinate { mode } => caffeinate::execute(mode, json),
+        Command::Usage { action: None } => usage::execute(json),
+        Command::Usage {
+            action: Some(UsageAction::Stats(args)),
+        } => usage::stats::execute(&args, json),
         Command::Remote { action } => remote::execute(action, json),
         Command::Worktree { action } => worktree::execute(action, json),
         Command::Computer { action } => computer::execute(action, json),
