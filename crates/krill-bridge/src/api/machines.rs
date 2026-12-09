@@ -173,6 +173,12 @@ pub fn add_machine(
         addresses: target.addresses,
     };
     let key = key_path(app_dir, &info.id).map_err(|_| Code::RegisteredLocalStoreFailed)?;
+    let previous_keys = registry
+        .extract_if(.., |machine| machine.daemon_key == target.daemon_key)
+        .filter(|machine| machine.info.id != info.id)
+        .map(|machine| key_path(app_dir, &machine.info.id))
+        .collect::<Result<Vec<_>>>()
+        .map_err(|_| Code::RegisteredLocalStoreFailed)?;
     #[cfg(target_os = "ios")]
     protect_key_directory(app_dir).map_err(|_| Code::RegisteredLocalStoreFailed)?;
     atomic_write(&key, &target.device.private).map_err(|_| Code::RegisteredLocalStoreFailed)?;
@@ -184,6 +190,9 @@ pub fn add_machine(
     if write_registry(app_dir, &registry).is_err() {
         drop(fs::remove_file(key));
         return Err(Code::RegisteredLocalStoreFailed.into());
+    }
+    for previous_key in previous_keys {
+        remove_key(&previous_key).map_err(|_| Code::RegisteredLocalStoreFailed)?;
     }
     Ok(info)
 }
@@ -204,8 +213,12 @@ pub fn remove_machine(app_dir: String, id: String) -> Result<()> {
     if registry.len() != before {
         write_registry(app_dir, &registry)?;
     }
+    Ok(remove_key(&key)?)
+}
+
+fn remove_key(key: &Path) -> std::io::Result<()> {
     match fs::remove_file(key) {
-        Err(error) if error.kind() != ErrorKind::NotFound => Err(error.into()),
+        Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
         _ => Ok(()),
     }
 }

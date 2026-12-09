@@ -54,6 +54,10 @@ class MachinesStore extends ChangeNotifier {
       final raw = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
       _names = Map<String, String>.from(raw);
     }
+    _replaceMachines(entries);
+  }
+
+  void _replaceMachines(List<MachineInfo> entries) {
     _machines
       ..clear()
       ..addEntries(
@@ -65,9 +69,8 @@ class MachinesStore extends ChangeNotifier {
   }
 
   Future<void> pair(String uri, String device) async {
-    final machine = await _add(uri, device);
-    _machines[machine.id] = machine;
-    notifyListeners();
+    await _add(uri, device);
+    _replaceMachines(await _list());
   }
 
   Future<void> rename(String id, String name) async {

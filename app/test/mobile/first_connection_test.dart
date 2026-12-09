@@ -24,11 +24,18 @@ const _uri = 'krill://pair?v=1';
 MachinesStore _store({
   List<MachineInfo> entries = const [],
   Future<MachineInfo> Function(String uri, String device)? pair,
-}) => MachinesStore(
-  list: () async => entries,
-  add: pair ?? (uri, device) async => _remote,
-  forget: (id) async {},
-);
+}) {
+  final machines = [...entries];
+  return MachinesStore(
+    list: () async => machines,
+    add: (uri, device) async {
+      final machine = pair == null ? _remote : await pair(uri, device);
+      machines.add(machine);
+      return machine;
+    },
+    forget: (id) async => machines.removeWhere((machine) => machine.id == id),
+  );
+}
 
 Widget _app(Widget home) => MaterialApp(
   locale: const Locale('ko'),
@@ -119,5 +126,27 @@ void main() {
     addTearDown(store.dispose);
     await store.load();
     expect(store.machines, [_remote]);
+  });
+
+  test('pairing reloads the registry and drops the replaced machine', () async {
+    var entries = [_remote];
+    const replacement = MachineInfo(
+      id: 'replacement',
+      name: 'Server',
+      kind: MachineKind.remote,
+      addresses: [],
+    );
+    final store = MachinesStore(
+      list: () async => entries,
+      add: (uri, device) async {
+        entries = [replacement];
+        return replacement;
+      },
+      forget: (id) async {},
+    );
+    addTearDown(store.dispose);
+    await store.load();
+    await store.pair(_uri, 'Phone');
+    expect(store.machines, [replacement]);
   });
 }

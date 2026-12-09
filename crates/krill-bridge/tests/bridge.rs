@@ -223,6 +223,29 @@ fn remove_machine_deletes_key() {
 }
 
 #[test]
+fn repairing_same_daemon_replaces_registry_entry_and_deletes_key() {
+    isolated(
+        "repairing_same_daemon_replaces_registry_entry_and_deletes_key",
+        |home| {
+            let previous =
+                add_machine(home.into(), offer(home), "before".into(), "phone".into()).unwrap();
+            let previous_key = Path::new(home).join("keys").join(&previous.id);
+            assert!(previous_key.is_file());
+
+            let replacement =
+                add_machine(home.into(), offer(home), "after".into(), "phone".into()).unwrap();
+            let entries = machines(home.into()).unwrap();
+            assert_eq!(entries.len(), 2);
+            assert_eq!(entries[1].id, replacement.id);
+            assert_eq!(entries[1].name, "after");
+            assert!(!previous_key.exists());
+            let session = connect(home.into(), replacement.id, None).unwrap();
+            assert_eq!(rpc(&session, "ls", &json!({})), json!({"terms": []}));
+        },
+    );
+}
+
+#[test]
 fn rpc_error_string_format() {
     isolated("rpc_error_string_format", |home| {
         let error = local(home).call("made.up".into(), "{}".into()).unwrap_err();

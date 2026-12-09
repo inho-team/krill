@@ -80,8 +80,9 @@ class _DesktopHomeState extends State<DesktopHome> {
         name: result.$2,
         deviceName: Platform.localHostname,
       );
+      final machines = await bridge.machines(appDir: _appDir);
       if (!mounted) return;
-      setState(() => _machines = [..._machines, info]);
+      setState(() => _machines = machines);
       _select(info);
     } on bridge.PairingError catch (error) {
       if (mounted) {
