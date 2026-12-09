@@ -123,8 +123,8 @@ impl Shared {
             let prompt = state
                 .prompt_due
                 .iter()
-                .min_by_key(|(_, deadline)| *deadline)
-                .map(|(&id, &deadline)| (id, deadline));
+                .map(|(&id, read)| (id, read.deadline()))
+                .min_by_key(|&(_, deadline)| deadline);
             let tick = Instant::now();
             if let Some((id, deadline)) = prompt
                 && deadline <= tick

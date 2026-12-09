@@ -1,4 +1,6 @@
 use std::fs;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use krill_protocol::agent::{AGENT_SESSION_REPORT, PROMPT_ANSWER};
 use krill_protocol::wire::Kind;
@@ -171,4 +173,61 @@ fn answer_consumes_prompt_before_a_second_answer() {
             .pointer("/terms/0/prompt")
             .is_none()
     );
+}
+
+#[test]
+fn repeated_blocked_report_refreshes_dialog() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let (id, pty, _events) = blocked_prompt(&daemon, &mut client);
+    let first = fingerprint(&mut client);
+    client.send(pty, Kind::Data, b"d".to_vec());
+    let _changed = client.output(pty, b"echo second");
+    let _report = client.call("status.report", json!({"id":id,"body":"state=blocked"}));
+    wait_for_prompt(&mut client, "echo second");
+    assert_ne!(fingerprint(&mut client), first);
+}
+
+#[test]
+fn blocked_prompt_retries_after_empty_screen() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let id = daemon.run(
+        &mut client,
+        r#"stty -echo; echo ready; read -r line
+        printf 'Bash command\n  echo late\nDo you want to proceed?\n  1. Yes\n  2. No\n'
+        read -r line"#,
+    );
+    let pty = client.attach(&id);
+    let _ready = client.output(pty, b"ready");
+    let _report = client.call(
+        "status.report",
+        json!({"id":id,"body":"state=blocked:app=claude-code"}),
+    );
+    thread::sleep(Duration::from_millis(500));
+    assert!(
+        client
+            .call("ls", json!({}))
+            .pointer("/terms/0/prompt")
+            .is_none()
+    );
+    client.send(pty, Kind::Data, b"draw\n".to_vec());
+    let _dialog = client.output(pty, b"2. No");
+    wait_for_prompt(&mut client, "echo late");
+}
+
+fn wait_for_prompt(client: &mut Client, command: &str) {
+    let deadline = Instant::now() + Duration::from_secs(4);
+    loop {
+        let listing = client.call("ls", json!({}));
+        if listing
+            .pointer("/terms/0/prompt/body")
+            .and_then(Value::as_array)
+            .is_some_and(|body| body.iter().any(|line| line.as_str() == Some(command)))
+        {
+            return;
+        }
+        assert!(Instant::now() < deadline, "prompt never showed {command}");
+        thread::sleep(Duration::from_millis(25));
+    }
 }

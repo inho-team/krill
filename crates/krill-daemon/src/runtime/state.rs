@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use krill_core::platform::ExitInfo;
 use krill_core::status::book::Book;
@@ -13,7 +13,7 @@ use krill_protocol::paths::SessionPaths;
 
 use crate::platform::Wake;
 
-use super::agent_session::PROMPT_DELAY;
+use super::agent_session::PromptRead;
 use super::connection::{Link, Replay, WAIT};
 use super::controls::Control;
 use super::persistence::{SaveQueue, Saved};
@@ -42,7 +42,7 @@ pub(super) struct State {
     pub(super) links: BTreeMap<PathBuf, Arc<Link>>,
     pub(super) output: BTreeMap<TermId, Output>,
     pub(super) controls: BTreeMap<TermId, Control>,
-    pub(super) prompt_due: BTreeMap<TermId, Instant>,
+    pub(super) prompt_due: BTreeMap<TermId, PromptRead>,
     /// Phone viewer that owns each terminal's size; not persisted.
     pub(super) phone_owners: BTreeMap<TermId, u64>,
     pub(super) book: Book,
@@ -74,7 +74,7 @@ impl State {
                 .report(id.0, report)
                 .is_some_and(|event| event.display == Some(AgentState::Blocked))
             {
-                let _previous = prompt_due.insert(id, Instant::now() + PROMPT_DELAY);
+                let _previous = prompt_due.insert(id, PromptRead::new());
             }
             let _event = book.ack(id.0, u64::from(record.seen_seq == record.status_seq));
         }
@@ -275,8 +275,8 @@ impl State {
         if let Some(mut event) = self.book.report(id.0, report) {
             event.seq = record.status_seq;
             self.notify(RuntimeEvent::Status(event));
-            self.prompt_status(id, event.display);
         }
+        self.prompt_status(id, self.book.get(id.0).and_then(|status| status.display));
         true
     }
 

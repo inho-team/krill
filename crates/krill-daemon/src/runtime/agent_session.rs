@@ -14,7 +14,34 @@ use super::{EventSub, InputDisposition, Runtime, RuntimeError, RuntimeEvent, Ter
 
 const MAX_DEPTH: usize = 4;
 const MAX_FILES: usize = 5000;
-pub(super) const PROMPT_DELAY: Duration = Duration::from_millis(300);
+const PROMPT_DELAYS: &[Duration] = &[
+    Duration::from_millis(300),
+    Duration::from_secs(1),
+    Duration::from_secs(3),
+];
+#[derive(Clone, Copy)]
+pub(super) struct PromptRead {
+    reported: Instant,
+    delays: &'static [Duration],
+}
+
+impl PromptRead {
+    pub(super) fn new() -> Self {
+        Self {
+            reported: Instant::now(),
+            delays: PROMPT_DELAYS,
+        }
+    }
+
+    pub(super) fn deadline(self) -> Instant {
+        self.reported + self.delays.first().copied().unwrap_or_default()
+    }
+
+    fn retry(self) -> Option<Self> {
+        let (_, delays) = self.delays.split_first()?;
+        (!delays.is_empty()).then_some(Self { delays, ..self })
+    }
+}
 
 struct PromptScreen {
     agent: AgentKind,
@@ -95,10 +122,22 @@ impl Shared {
         let screen = self.lock().prompt_screen(id);
         let prompt = screen.and_then(|screen| screen.read());
         let mut state = self.lock();
-        if state.prompt_due.get(&id) == Some(&deadline) {
+        let Some(read) = state
+            .prompt_due
+            .get(&id)
+            .copied()
+            .filter(|read| read.deadline() == deadline)
+        else {
+            return;
+        };
+        if prompt.is_none()
+            && let Some(retry) = read.retry()
+        {
+            let _previous = state.prompt_due.insert(id, retry);
+        } else {
             let _removed = state.prompt_due.remove(&id);
-            state.set_prompt(id, prompt);
         }
+        state.set_prompt(id, prompt);
     }
 }
 
@@ -113,7 +152,7 @@ impl State {
 
     pub(super) fn prompt_status(&mut self, id: TermId, display: Option<AgentState>) {
         if display == Some(AgentState::Blocked) {
-            let _previous = self.prompt_due.insert(id, Instant::now() + PROMPT_DELAY);
+            let _previous = self.prompt_due.insert(id, PromptRead::new());
         } else {
             let _previous = self.prompt_due.remove(&id);
             self.set_prompt(id, None);
