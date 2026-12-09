@@ -9,6 +9,8 @@ use std::str::FromStr;
 
 use crate::store::StoreError;
 
+pub mod agenda;
+pub mod inbox;
 pub mod registry;
 pub mod tickets;
 
