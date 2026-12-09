@@ -1,6 +1,9 @@
 //! Global wiki: page format, index generation and shared error type.
 
+pub mod apply;
+pub mod batch_file;
 pub mod index;
+pub mod model;
 pub mod page;
 pub mod search;
 
