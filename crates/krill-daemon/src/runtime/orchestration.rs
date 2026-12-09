@@ -20,20 +20,26 @@ pub(crate) enum InputDisposition {
 
 impl Runtime {
     pub(crate) fn chat_input(&self, id: TermId, bytes: &[u8]) -> Result<bool, RuntimeError> {
-        self.ordered_input(id, bytes, true, |state| {
-            let blocked =
-                state.book.get(id.0).and_then(|status| status.display) == Some(AgentState::Blocked);
-            let has_prompt = state
-                .saved
-                .terminals
-                .get(&id)
-                .is_some_and(|term| term.prompt.is_some());
-            if blocked || has_prompt {
-                InputDisposition::Deferred
-            } else {
-                InputDisposition::Written
-            }
-        })
+        self.ordered_input(
+            id,
+            bytes,
+            true,
+            |state| {
+                let blocked = state.book.get(id.0).and_then(|status| status.display)
+                    == Some(AgentState::Blocked);
+                let has_prompt = state
+                    .saved
+                    .terminals
+                    .get(&id)
+                    .is_some_and(|term| term.prompt.is_some());
+                if blocked || has_prompt {
+                    InputDisposition::Deferred
+                } else {
+                    InputDisposition::Written
+                }
+            },
+            |_| {},
+        )
         .map(|disposition| disposition == InputDisposition::Written)
     }
 
@@ -51,7 +57,13 @@ impl Runtime {
         bytes: &[u8],
         waiting: bool,
     ) -> Result<InputDisposition, RuntimeError> {
-        match self.ordered_input(id, bytes, false, |state| disposition(state, id, waiting)) {
+        match self.ordered_input(
+            id,
+            bytes,
+            false,
+            |state| disposition(state, id, waiting),
+            |_| {},
+        ) {
             Err(RuntimeError::Disconnected | RuntimeError::UnknownTerminal(_)) => {
                 Ok(disposition(&self.shared.lock(), id, waiting).defer_write())
             }
@@ -65,6 +77,7 @@ impl Runtime {
         bytes: &[u8],
         human: bool,
         guard: impl FnOnce(&State) -> InputDisposition,
+        after_write: impl FnOnce(&mut State),
     ) -> Result<InputDisposition, RuntimeError> {
         let link = self.link_for(id)?;
         link.with_writer(|send| {
@@ -84,6 +97,7 @@ impl Runtime {
                 bytes: bytes.to_vec(),
             });
             send(messages)?;
+            after_write(&mut state);
             if human
                 && !bytes.is_empty()
                 && let Some(term) = state.saved.terminals.get_mut(&id)

@@ -62,6 +62,8 @@ pub struct Prompt {
     pub body: Vec<String>,
     /// Numbered choices, empty when the screen cannot be read reliably.
     pub options: Vec<PromptOption>,
+    /// First 16 lowercase SHA-256 hex digits of the serialized dialog fields.
+    pub fingerprint: String,
 }
 
 /// Type of a waiting dialog.
@@ -90,7 +92,7 @@ pub struct PromptAnswerParams {
     pub id: TermId,
     /// Number of the selected choice.
     pub index: u8,
-    /// Label displayed when the caller picked the choice.
+    /// Fingerprint displayed when the caller picked the choice.
     pub expect: String,
 }
 

@@ -1,7 +1,10 @@
 //! Conservative response card parsing from a rendered terminal screen.
 
+use std::fmt::Write as _;
+
 use krill_protocol::agent::{Prompt, PromptKind, PromptOption};
 use krill_protocol::api::AgentKind;
+use sha2::{Digest, Sha256};
 
 const LINES: usize = 30;
 const BODY_LINES: usize = 12;
@@ -20,12 +23,12 @@ pub fn read(agent: AgentKind, screen: &str) -> Option<Prompt> {
         .enumerate()
         .rev()
         .find_map(|(index, _)| heading(agent, &lines, index).map(|kind| (index, kind)))?;
-    let title = lines.get(index)?.chars().take(BODY_CHARS).collect();
+    let title: String = lines.get(index)?.chars().take(BODY_CHARS).collect();
     let following = lines.get(index + 1..)?;
     let option_start = following.iter().position(|line| number_like(line));
     let start = body_start(agent, kind, lines.get(..index)?);
     let preceding = lines.get(start..index)?.iter();
-    let body = preceding
+    let body: Vec<String> = preceding
         .chain(
             following
                 .iter()
@@ -40,11 +43,17 @@ pub fn read(agent: AgentKind, screen: &str) -> Option<Prompt> {
         .and_then(|start| following.get(start..))
         .and_then(|rows| options(rows, kind))
         .unwrap_or_default();
+    let dialog = serde_json::to_vec(&(kind, &title, &body, &options)).ok()?;
+    let mut fingerprint = String::with_capacity(16);
+    for byte in Sha256::digest(dialog).iter().take(8) {
+        write!(fingerprint, "{byte:02x}").ok()?;
+    }
     Some(Prompt {
         kind,
         title,
         body,
         options,
+        fingerprint,
     })
 }
 

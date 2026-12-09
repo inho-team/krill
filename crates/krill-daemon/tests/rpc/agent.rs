@@ -64,10 +64,12 @@ fn session_change_emits_agent_event() {
 fn blocked_prompt(daemon: &Daemon, client: &mut Client) -> (Value, u32, u32) {
     let mut params = daemon.run_params(
         r#"stty -echo -icanon min 1 time 0
-        printf 'Do you want to proceed?\n  1. Yes\n  2. No\n'
+        printf 'Bash command\n  echo first\nDo you want to proceed?\n  1. Yes\n  2. No\n'
         while digit=$(dd bs=1 count=1 2>/dev/null) && [ -n "$digit" ]; do
             if [ "$digit" = c ]; then
                 printf '\033[2J\033[HDo you want to proceed?\n  1. Yes\n  2. Changed\n'
+            elif [ "$digit" = d ]; then
+                printf '\033[2J\033[HBash command\n  echo second\nDo you want to proceed?\n  1. Yes\n  2. No\n'
             else
                 printf '<%s>\n' "$digit"
             fi
@@ -95,18 +97,21 @@ fn blocked_prompt(daemon: &Daemon, client: &mut Client) -> (Value, u32, u32) {
 }
 
 #[test]
-fn answer_sends_digit_when_label_matches() {
+fn answer_sends_digit_when_fingerprint_matches() {
     let mut daemon = Daemon::new();
     let mut client = daemon.client();
     let (id, pty, events) = blocked_prompt(&daemon, &mut client);
+    let expect = fingerprint(&mut client);
+    assert_eq!(expect.len(), 16);
+    assert!(expect.bytes().all(|byte| byte.is_ascii_hexdigit()));
     assert_eq!(
-        client.call(PROMPT_ANSWER, json!({"id":id,"index":2,"expect":"No"})),
+        client.call(PROMPT_ANSWER, json!({"id":id,"index":2,"expect":expect})),
         json!({})
     );
     let _output = client.output(pty, b"<2>");
+    assert_eq!(client.event(events), json!({"type":"agent","id":id}));
     let _working = client.call("status.report", json!({"id":id,"body":"state=working"}));
     assert_eq!(client.event(events)["type"], "status");
-    assert_eq!(client.event(events), json!({"type":"agent","id":id}));
     assert!(client.call("ls", json!({}))["terms"][0]["prompt"].is_null());
 }
 
@@ -115,13 +120,55 @@ fn answer_rejects_changed_prompt() {
     let mut daemon = Daemon::new();
     let mut client = daemon.client();
     let (id, pty, _events) = blocked_prompt(&daemon, &mut client);
+    let expect = fingerprint(&mut client);
     client.send(pty, Kind::Data, b"c".to_vec());
     let _changed = client.output(pty, b"2. Changed");
     let err = client
-        .request(PROMPT_ANSWER, json!({"id":id,"index":2,"expect":"No"}))
+        .request(PROMPT_ANSWER, json!({"id":id,"index":2,"expect":expect}))
         .unwrap_err();
     assert_eq!((err.code, err.message.as_str()), (-32012, "prompt_changed"));
     client.send(pty, Kind::Data, b"x".to_vec());
     let output = client.output(pty, b"<x>");
     assert!(!output.windows(3).any(|bytes| bytes == b"<2>"));
+}
+
+fn fingerprint(client: &mut Client) -> String {
+    client
+        .call("ls", json!({}))
+        .pointer("/terms/0/prompt/fingerprint")
+        .and_then(Value::as_str)
+        .unwrap_or("No")
+        .to_owned()
+}
+
+#[test]
+fn answer_rejects_new_command_with_same_labels() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let (id, pty, _events) = blocked_prompt(&daemon, &mut client);
+    let expect = fingerprint(&mut client);
+    client.send(pty, Kind::Data, b"d".to_vec());
+    let _changed = client.output(pty, b"echo second");
+    let error = client
+        .request(PROMPT_ANSWER, json!({"id":id,"index":2,"expect":expect}))
+        .unwrap_err();
+    assert_eq!(error.code, -32012);
+}
+
+#[test]
+fn answer_consumes_prompt_before_a_second_answer() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let (id, _pty, _events) = blocked_prompt(&daemon, &mut client);
+    let expect = fingerprint(&mut client);
+    let answer = json!({"id":id,"index":2,"expect":expect});
+    assert_eq!(client.call(PROMPT_ANSWER, answer.clone()), json!({}));
+    let error = client.request(PROMPT_ANSWER, answer).unwrap_err();
+    assert_eq!(error.code, -32012);
+    assert!(
+        client
+            .call("ls", json!({}))
+            .pointer("/terms/0/prompt")
+            .is_none()
+    );
 }

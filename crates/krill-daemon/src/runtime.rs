@@ -237,7 +237,7 @@ impl Runtime {
     ///
     /// Returns an error if forwarding the input to the holder fails.
     pub fn input_human(&self, id: TermId, bytes: &[u8]) -> Result<(), RuntimeError> {
-        self.ordered_input(id, bytes, true, |_| InputDisposition::Written)
+        self.ordered_input(id, bytes, true, |_| InputDisposition::Written, |_| {})
             .map(|_| ())
     }
 

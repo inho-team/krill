@@ -52,22 +52,33 @@ impl Runtime {
         }
         let id = TermId(params.id);
         let key = b'0' + params.index;
-        self.ordered_input(id, &[key], true, |state| {
-            let matches = state
-                .prompt_screen(id)
-                .and_then(|screen| screen.read())
-                .is_some_and(|prompt| {
-                    prompt
-                        .options
-                        .iter()
-                        .any(|option| option.index == params.index && option.label == params.expect)
-                });
-            if matches {
-                InputDisposition::Written
-            } else {
-                InputDisposition::Deferred
-            }
-        })
+        self.ordered_input(
+            id,
+            &[key],
+            true,
+            |state| {
+                let matches = state.has_prompt(id, &params.expect)
+                    && state
+                        .prompt_screen(id)
+                        .and_then(|screen| screen.read())
+                        .is_some_and(|prompt| {
+                            prompt.fingerprint == params.expect
+                                && prompt
+                                    .options
+                                    .iter()
+                                    .any(|option| option.index == params.index)
+                        });
+                if matches {
+                    InputDisposition::Written
+                } else {
+                    InputDisposition::Deferred
+                }
+            },
+            |state| {
+                let _deadline = state.prompt_due.remove(&id);
+                state.set_prompt(id, None);
+            },
+        )
         .map(|disposition| disposition == InputDisposition::Written)
     }
 }
@@ -92,6 +103,14 @@ impl Shared {
 }
 
 impl State {
+    fn has_prompt(&self, id: TermId, fingerprint: &str) -> bool {
+        self.saved
+            .terminals
+            .get(&id)
+            .and_then(|term| term.prompt.as_ref())
+            .is_some_and(|prompt| prompt.fingerprint == fingerprint)
+    }
+
     pub(super) fn prompt_status(&mut self, id: TermId, display: Option<AgentState>) {
         if display == Some(AgentState::Blocked) {
             let _previous = self.prompt_due.insert(id, Instant::now() + PROMPT_DELAY);
