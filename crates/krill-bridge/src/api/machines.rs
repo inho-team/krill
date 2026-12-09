@@ -184,6 +184,10 @@ fn lock_registry(root: &Path) -> Result<File> {
         .create(true)
         .truncate(false)
         .open(root.join(".machines.lock"))?;
+    // File::lock is unavailable on Android; flock locks until file is dropped.
+    #[cfg(target_os = "android")]
+    rustix::fs::flock(&file, rustix::fs::FlockOperation::LockExclusive)?;
+    #[cfg(not(target_os = "android"))]
     file.lock()?;
     Ok(file)
 }

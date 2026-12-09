@@ -7,7 +7,7 @@ import 'package:path_provider/path_provider.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('loads the Rust bridge and reads the app machine registry', (
+  testWidgets('loads the Rust bridge and locks the app machine registry', (
     tester,
   ) async {
     await initializeBridge();
@@ -16,6 +16,7 @@ void main() {
     final directory = await support.createTemp('bridge-smoke-');
     addTearDown(() => directory.delete(recursive: true));
 
+    await removeMachine(appDir: directory.path, id: '0' * 64);
     final registered = await machines(appDir: directory.path);
     expect(
       registered.where((machine) => machine.kind == MachineKind.remote),

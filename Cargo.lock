@@ -998,6 +998,7 @@ dependencies = [
  "krill-client",
  "krill-daemon",
  "krill-protocol",
+ "rustix",
  "serde",
  "serde_json",
 ]
