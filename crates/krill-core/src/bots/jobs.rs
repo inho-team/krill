@@ -532,11 +532,13 @@ fn claim_one(
         return Ok(None);
     }
     // At-most-once: the next occurrence is stored before any run is recorded.
-    set_next(
-        tx,
-        job.id,
-        schedule::following(&parsed, next_run_at, now, tz),
-    )?;
+    let following = schedule::following(&parsed, next_run_at, now, tz);
+    set_next(tx, job.id, following)?;
+    if following.is_none() {
+        // A one-shot job has nothing left to run, so it reads as finished, not enabled.
+        tx.execute("UPDATE jobs SET enabled = 0 WHERE id = ?1", [job.id])
+            .map(drop)?;
+    }
     let missed = match verdict {
         Due::Run { missed } => missed,
         Due::Skip { missed } => {
@@ -1065,7 +1067,9 @@ mod tests {
             let job = create(tx, &new_job("web", "once", "in 30m"), T0, &tz)?;
             let claims = claim_due(tx, T0 + 30 * MIN, &tz)?;
             assert_eq!(claims.len(), 1);
-            assert_eq!(get(tx, job.id)?.unwrap().next_run_at, None);
+            let after = get(tx, job.id)?.unwrap();
+            assert_eq!(after.next_run_at, None);
+            assert!(!after.enabled);
             assert_eq!(next_due_at(tx)?, None);
             assert!(claim_due(tx, T0 + 2 * HOUR, &tz)?.is_empty());
             Ok(())
