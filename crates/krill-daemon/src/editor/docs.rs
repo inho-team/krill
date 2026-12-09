@@ -15,7 +15,7 @@ use krill_protocol::{errors, wire};
 
 use crate::runtime::diagnostic;
 
-use super::apply::{self, Step};
+use super::apply::{self, DocUpdate, Step};
 use super::outbox::event_size;
 use super::recovery::{Recovered, Recovery, timestamp};
 use super::{Actor, ConnId, EditorError, Outbox};
@@ -30,10 +30,6 @@ pub(crate) trait DocObserver: Send + Sync {
     fn changed(&self, path: &Path, version: i64, changes: &[Change]);
     fn closed(&self, path: &Path);
     fn saved(&self, path: &Path);
-    #[expect(
-        dead_code,
-        reason = "Resource edits add rename notifications in a later task"
-    )]
     fn renamed(&self, from: &Path, to: &Path);
     fn attached(&self, path: &Path, conn: ConnId);
 }
@@ -68,7 +64,7 @@ pub(super) struct Doc {
     pub(super) version: i64,
     disk_hash: Option<String>,
     observed_hash: Option<String>,
-    dirty: bool,
+    pub(super) dirty: bool,
     pub(super) read_only: bool,
     pub(super) lease: Option<(ConnId, Holder)>,
     openers: BTreeSet<ConnId>,
@@ -94,29 +90,93 @@ impl DocStore {
         steps: &[Step],
     ) -> Result<EditApplyResult, EditorError> {
         let mut state = self.lock();
-        let State { docs, observers } = &mut *state;
-        let applied = apply::execute(conn, steps, docs)?;
-        for (path, draft) in applied.buffers {
-            let Some(doc) = docs.get_mut(&path) else {
-                continue;
-            };
-            doc.text = draft.text;
-            doc.version += 1;
-            doc.dirty = true;
-            for observer in observers.iter() {
-                observer.changed(&path, doc.version, &draft.changes);
-            }
-            self.send(
-                doc,
-                &path,
-                DocEventKind::Changed,
-                Some(&draft.changes),
-                Some(conn),
-            );
+        let applied = apply::execute(conn, steps, &state.docs)?;
+        for update in applied.updates {
+            self.apply_update(&mut state, conn, update);
         }
         Ok(applied.result)
     }
 
+    fn apply_update(&self, state: &mut State, conn: ConnId, update: DocUpdate) {
+        let State { docs, observers } = state;
+        match update {
+            DocUpdate::Text {
+                path,
+                text,
+                changes,
+            } => {
+                let Some(doc) = docs.get_mut(&path) else {
+                    return;
+                };
+                doc.text = text;
+                doc.version += 1;
+                doc.dirty = true;
+                for observer in observers {
+                    observer.changed(&path, doc.version, &changes);
+                }
+                self.send(
+                    doc,
+                    &path,
+                    DocEventKind::Changed,
+                    Some(&changes),
+                    Some(conn),
+                );
+            }
+            DocUpdate::Rename { from, to } => self.rename_open(state, &from, &to),
+            DocUpdate::Delete(path) => {
+                for (path, doc) in docs.iter_mut().filter(|(open, _)| open.starts_with(&path)) {
+                    doc.disk_hash = None;
+                    doc.observed_hash = None;
+                    self.send(doc, path, DocEventKind::Disk, None, None);
+                }
+            }
+        }
+    }
+
+    fn rename_open(&self, state: &mut State, from: &Path, to: &Path) {
+        let moved: Vec<_> = state
+            .docs
+            .keys()
+            .filter_map(|path| {
+                let tail = path.strip_prefix(from).ok()?;
+                let target = if tail.as_os_str().is_empty() {
+                    to.to_path_buf()
+                } else {
+                    to.join(tail)
+                };
+                Some((path.clone(), target))
+            })
+            .collect();
+        for (old, new) in moved {
+            let Some(doc) = state.docs.remove(&old) else {
+                continue;
+            };
+            if !doc.openers.is_empty() {
+                self.notify_rename(&doc, &old, &new, &state.observers);
+            }
+            let _prior = state.docs.insert(new, doc);
+        }
+    }
+
+    fn notify_rename(&self, doc: &Doc, old: &Path, new: &Path, observers: &[Arc<dyn DocObserver>]) {
+        self.watch.unwatch(old);
+        self.watch.watch(new);
+        for observer in observers {
+            observer.renamed(old, new);
+        }
+        self.outbox.send_all(
+            doc.openers.iter().copied(),
+            &Event::Doc {
+                path: old.to_string_lossy().into_owned(),
+                kind: DocEventKind::Renamed,
+                version: doc.version,
+                changes: None,
+                holder: doc.holder().cloned(),
+                disk_hash: doc.observed_hash.clone(),
+                new_path: Some(new.to_string_lossy().into_owned()),
+            },
+        );
+    }
     #[cfg_attr(
         not(test),
         expect(

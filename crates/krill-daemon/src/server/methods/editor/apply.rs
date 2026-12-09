@@ -5,7 +5,7 @@ use krill_protocol::editor::{EditApplyParams, EditApplyResult, EditConflict, Edi
 use krill_protocol::rpc::RpcError;
 use serde_json::Value;
 
-use crate::editor::{EditorError, Peer, apply::Step, scope};
+use crate::editor::{Peer, apply::Step, scope};
 
 use super::{Server, editor_params, value};
 
@@ -24,7 +24,9 @@ pub(super) fn call(
             let roots = scope::roots(&server.store)?;
             let mut resolved = Resolved::default();
             for step in steps {
-                resolved.push(&roots, step)?;
+                if let Some(step) = resolved.step(&roots, step) {
+                    resolved.steps.push(step);
+                }
             }
             if !resolved.conflicts.is_empty() {
                 return value(EditApplyResult {
@@ -50,25 +52,63 @@ struct Resolved {
 }
 
 impl Resolved {
-    fn push(&mut self, roots: &[PathBuf], step: EditStep) -> Result<(), EditorError> {
-        let EditStep::Text {
-            path,
-            base,
-            changes,
-        } = step
-        else {
-            return Err(EditorError::Invalid(
-                "resource edits are unavailable".into(),
-            ));
-        };
-        if let Some(path) = self.path(roots, path) {
-            self.steps.push(Step::Text {
+    fn step(&mut self, roots: &[PathBuf], step: EditStep) -> Option<Step> {
+        Some(match step {
+            EditStep::Text {
                 path,
                 base,
                 changes,
+            } => Step::Text {
+                path: self.path(roots, path)?,
+                base,
+                changes,
+            },
+            EditStep::Create {
+                path,
+                overwrite,
+                ignore_if_exists,
+            } => Step::Create {
+                path: self.resource_path(roots, path)?,
+                overwrite,
+                ignore_if_exists,
+            },
+            EditStep::Rename {
+                from,
+                to,
+                overwrite,
+                ignore_if_exists,
+            } => {
+                let from = self.resource_path(roots, from);
+                let to = self.resource_path(roots, to);
+                Step::Rename {
+                    from: from?,
+                    to: to?,
+                    overwrite,
+                    ignore_if_exists,
+                }
+            }
+            EditStep::Delete {
+                path,
+                recursive,
+                ignore_if_not_exists,
+            } => Step::Delete {
+                path: self.resource_path(roots, path)?,
+                recursive,
+                ignore_if_not_exists,
+            },
+        })
+    }
+
+    fn resource_path(&mut self, roots: &[PathBuf], original: String) -> Option<PathBuf> {
+        let path = self.path(roots, original.clone())?;
+        if roots.iter().any(|root| root.starts_with(&path)) {
+            self.conflicts.push(EditConflict {
+                path: original,
+                reason: "forbidden".into(),
             });
+            return None;
         }
-        Ok(())
+        Some(path)
     }
 
     fn path(&mut self, roots: &[PathBuf], original: String) -> Option<PathBuf> {

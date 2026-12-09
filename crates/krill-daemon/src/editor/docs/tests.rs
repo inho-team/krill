@@ -66,6 +66,7 @@ impl Fixture {
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
         let dir = std::env::temp_dir().join(format!("kd-doc-{}-{id}", std::process::id()));
         fs::create_dir(&dir).unwrap();
+        let dir = dir.canonicalize().unwrap();
         let path = dir.join("document");
         fs::write(&path, "old").unwrap();
         let outbox = Arc::new(Outbox::default());
@@ -90,8 +91,12 @@ impl Fixture {
         actor
     }
 
-    fn subscriber(&self, id: ConnId) -> OutboxSub {
+    pub(in crate::editor) fn subscriber(&self, id: ConnId) -> OutboxSub {
         self.outbox.register(id, Weak::new())
+    }
+
+    pub(in crate::editor) fn observed(&self) -> Vec<&'static str> {
+        self.observer.0.lock().unwrap().clone()
     }
 }
 

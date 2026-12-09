@@ -138,3 +138,28 @@ fn forbidden_path_conflicts() {
     );
     assert_eq!(fs::read(&allowed).unwrap(), b"old");
 }
+
+#[test]
+fn resource_rename_updates_the_wire_path() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let project = project(&daemon, &mut client).canonicalize().unwrap();
+    let from = project.join("old");
+    let to = project.join("new");
+    fs::write(&from, "on disk").unwrap();
+    let _open = client.call("doc.open", json!({"path":from}));
+    let channel = subscribe(&mut client);
+    let result = client.call(
+        "edit.apply",
+        json!({"key":{"request_id":"rename"},"steps":[{"kind":"rename","from":from,"to":to}]}),
+    );
+    assert_eq!(result["applied"], true);
+    let event = client.event(channel);
+    assert_eq!(event["kind"], "renamed");
+    assert_eq!(event["path"], json!(from));
+    assert_eq!(event["new_path"], json!(to));
+    assert_eq!(
+        client.call("doc.open", json!({"path":to}))["text"],
+        "on disk"
+    );
+}
