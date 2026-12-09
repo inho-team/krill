@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use anyhow::{Context as _, Result, ensure};
-use krill_client::{Client, RemoteTarget};
+use krill_client::{Client, ClientError, RemoteTarget};
 use krill_protocol::remote::{KeyPair, PairOffer};
 use serde::{Deserialize, Serialize};
 
@@ -16,7 +16,6 @@ use super::session::RPC_TIMEOUT;
 
 pub(super) const LOCAL_ID: &str = "local";
 const REGISTRY: &str = "machines.json";
-const REGISTERED_WITHOUT_STORAGE: &str = "pairing_registered_local_store_failed";
 static NEXT_FILE: AtomicU64 = AtomicU64::new(0);
 
 /// How the application reaches the machine.
@@ -39,6 +38,79 @@ pub struct MachineInfo {
     pub kind: MachineKind,
     /// Candidate remote addresses in connection order.
     pub addresses: Vec<String>,
+}
+
+/// A pairing failure that the application can translate for the user.
+#[derive(Debug)]
+pub struct PairingError {
+    /// The reason pairing did not complete.
+    pub code: PairingErrorCode,
+}
+
+/// Stable pairing errors exposed by the bridge.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PairingErrorCode {
+    /// The pairing URI could not be parsed.
+    InvalidUri,
+    /// The daemon did not recognize the offer.
+    UnknownOffer,
+    /// The daemon rejected the device name.
+    InvalidDeviceName,
+    /// The daemon has already redeemed the offer.
+    Used,
+    /// The offer has expired.
+    Expired,
+    /// The daemon is limiting attempts from this device's address.
+    RateLimited,
+    /// The app could not complete authentication with the daemon.
+    Unreachable,
+    /// The daemon registered the device but the app could not save it locally.
+    RegisteredLocalStoreFailed,
+}
+
+impl From<PairingErrorCode> for PairingError {
+    fn from(code: PairingErrorCode) -> Self {
+        Self { code }
+    }
+}
+
+fn pairing_error(error: ClientError) -> PairingError {
+    use PairingErrorCode as Code;
+
+    let code = match error {
+        ClientError::Rejected(reason) => match reason.as_str() {
+            "unknown_offer" => Code::UnknownOffer,
+            "invalid_device_name" => Code::InvalidDeviceName,
+            "used" => Code::Used,
+            "expired" => Code::Expired,
+            "rate_limited" => Code::RateLimited,
+            _ => Code::Unreachable,
+        },
+        _ => Code::Unreachable,
+    };
+    code.into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ClientError, PairingErrorCode as Code, pairing_error};
+
+    #[test]
+    fn daemon_pair_reasons_map_to_typed_codes() {
+        for (reason, code) in [
+            ("rate_limited", Code::RateLimited),
+            ("unknown_offer", Code::UnknownOffer),
+            ("invalid_device_name", Code::InvalidDeviceName),
+            ("used", Code::Used),
+            ("expired", Code::Expired),
+            ("future_reason", Code::Unreachable),
+        ] {
+            assert_eq!(
+                pairing_error(ClientError::Rejected(reason.into())).code,
+                code
+            );
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -79,15 +151,19 @@ pub fn add_machine(
     pair_uri: String,
     name: String,
     device_name: String,
-) -> Result<MachineInfo> {
+) -> Result<MachineInfo, PairingError> {
+    use PairingErrorCode as Code;
+
     let path = PathBuf::from(app_dir);
     let app_dir = path.as_path();
-    let offer = PairOffer::parse(pair_uri.trim())?;
+    let offer = PairOffer::parse(pair_uri.trim()).map_err(|_| Code::InvalidUri)?;
     drop(pair_uri);
-    let device = KeyPair::generate()?;
-    let _lock = lock_registry(app_dir)?;
-    let mut registry = read_registry(app_dir)?;
-    let target = Client::pair(&offer, &device_name, device, RPC_TIMEOUT)?.target;
+    let device = KeyPair::generate().map_err(|_| Code::Unreachable)?;
+    let _lock = lock_registry(app_dir).map_err(|_| Code::Unreachable)?;
+    let mut registry = read_registry(app_dir).map_err(|_| Code::Unreachable)?;
+    let target = Client::pair(&offer, &device_name, device, RPC_TIMEOUT)
+        .map_err(pairing_error)?
+        .target;
     drop(device_name);
     let info = MachineInfo {
         id: machine_id(&target.device.public),
@@ -95,18 +171,18 @@ pub fn add_machine(
         kind: MachineKind::Remote,
         addresses: target.addresses,
     };
-    let key = key_path(app_dir, &info.id).context(REGISTERED_WITHOUT_STORAGE)?;
+    let key = key_path(app_dir, &info.id).map_err(|_| Code::RegisteredLocalStoreFailed)?;
     #[cfg(target_os = "ios")]
-    protect_key_directory(app_dir).context(REGISTERED_WITHOUT_STORAGE)?;
-    atomic_write(&key, &target.device.private).context(REGISTERED_WITHOUT_STORAGE)?;
+    protect_key_directory(app_dir).map_err(|_| Code::RegisteredLocalStoreFailed)?;
+    atomic_write(&key, &target.device.private).map_err(|_| Code::RegisteredLocalStoreFailed)?;
     registry.push(StoredMachine {
         info: info.clone(),
         daemon_key: target.daemon_key,
         device_key: target.device.public,
     });
-    if let Err(error) = write_registry(app_dir, &registry) {
+    if write_registry(app_dir, &registry).is_err() {
         drop(fs::remove_file(key));
-        return Err(error.context(REGISTERED_WITHOUT_STORAGE));
+        return Err(Code::RegisteredLocalStoreFailed.into());
     }
     Ok(info)
 }

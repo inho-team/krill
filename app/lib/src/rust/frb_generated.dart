@@ -639,7 +639,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_machine_info,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_pairing_error,
         ),
         constMeta: kCrateApiMachinesAddMachineConstMeta,
         argValues: [appDir, pairUri, name, deviceName],
@@ -966,6 +966,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  PairingError dco_decode_pairing_error(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 1)
+      throw Exception('unexpected arr length: expect 1 but see ${arr.length}');
+    return PairingError(code: dco_decode_pairing_error_code(arr[0]));
+  }
+
+  @protected
+  PairingErrorCode dco_decode_pairing_error_code(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return PairingErrorCode.values[raw as int];
+  }
+
+  @protected
   int dco_decode_u_16(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as int;
@@ -1242,6 +1257,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     } else {
       return null;
     }
+  }
+
+  @protected
+  PairingError sse_decode_pairing_error(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_code = sse_decode_pairing_error_code(deserializer);
+    return PairingError(code: var_code);
+  }
+
+  @protected
+  PairingErrorCode sse_decode_pairing_error_code(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return PairingErrorCode.values[inner];
   }
 
   @protected
@@ -1530,6 +1559,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     if (self != null) {
       sse_encode_box_autoadd_u_64(self, serializer);
     }
+  }
+
+  @protected
+  void sse_encode_pairing_error(PairingError self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_pairing_error_code(self.code, serializer);
+  }
+
+  @protected
+  void sse_encode_pairing_error_code(
+    PairingErrorCode self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
   }
 
   @protected

@@ -73,16 +73,19 @@ void main() {
   testWidgets('pair_errors_map_to_copy', (tester) async {
     const cases = [
       (null, '이 QR은 krill 연결 코드가 아니에요'),
-      ('expired', '연결 코드가 만료됐어요. 컴퓨터에서 새로 만들어 주세요'),
-      ('used', '이미 쓴 연결 코드예요'),
-      ('locked', '시도가 너무 많아요. 새 코드를 만들어 주세요'),
-      ('network', '컴퓨터에 연결하지 못했어요. 같은 네트워크인지 확인해 주세요'),
+      (PairingErrorCode.invalidUri, '이 QR은 krill 연결 코드가 아니에요'),
+      (PairingErrorCode.expired, '연결 코드가 만료됐어요. 컴퓨터에서 새로 만들어 주세요'),
+      (PairingErrorCode.unknownOffer, '연결 코드가 만료됐어요. 컴퓨터에서 새로 만들어 주세요'),
+      (PairingErrorCode.used, '이미 쓴 연결 코드예요'),
+      (PairingErrorCode.rateLimited, '시도가 너무 많아요. 새 코드를 만들어 주세요'),
+      (PairingErrorCode.invalidDeviceName, '기기 이름을 확인하고 다시 시도해 주세요'),
+      (PairingErrorCode.unreachable, '컴퓨터에 연결하지 못했어요. 같은 네트워크인지 확인해 주세요'),
     ];
     for (final (reason, message) in cases) {
       _clipboard(tester, reason == null ? 'https://example.test' : _uri);
       final store = _store(
         pair: (uri, name) async {
-          throw Exception('remote authentication rejected: $reason');
+          throw PairingError(code: reason!);
         },
       );
       await tester.pumpWidget(_app(_home(store)));

@@ -14,7 +14,7 @@ use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use krill_bridge::api::machines::{add_machine, machines, remove_machine};
+use krill_bridge::api::machines::{PairingErrorCode, add_machine, machines, remove_machine};
 use krill_bridge::api::session::{Session, connect};
 use serde_json::{Value, json};
 
@@ -133,12 +133,47 @@ fn paired_device_reports_recovery_when_local_storage_fails() {
             fs::write(Path::new(home).join("keys"), b"not a directory").unwrap();
             let error =
                 add_machine(home.into(), uri, "server".into(), "desktop".into()).unwrap_err();
-            assert_eq!(error.to_string(), "pairing_registered_local_store_failed");
+            assert_eq!(error.code, PairingErrorCode::RegisteredLocalStoreFailed);
             let devices = rpc(&local(home), "remote.devices", &json!({}));
             assert_eq!(devices["devices"].as_array().unwrap().len(), 1);
             assert_eq!(machines(home.into()).unwrap().len(), 1);
         },
     );
+}
+
+#[test]
+fn rejected_pairing_returns_daemon_error_code() {
+    use krill_protocol::remote::{MAX_OFFER_FAILURES, PairOffer};
+
+    isolated("rejected_pairing_returns_daemon_error_code", |home| {
+        let uri = offer(home);
+        let pair = |uri: &str, name: &str| {
+            add_machine(home.into(), uri.into(), "server".into(), name.into())
+        };
+        assert_eq!(
+            pair(&uri, "invalid\nname").unwrap_err().code,
+            PairingErrorCode::InvalidDeviceName
+        );
+        drop(pair(&uri, "phone").unwrap());
+        assert_eq!(
+            pair(&uri, "phone").unwrap_err().code,
+            PairingErrorCode::Used
+        );
+
+        let mut unknown = PairOffer::parse(&uri).unwrap();
+        unknown.secret[0] ^= 1;
+        let unknown = unknown.to_uri();
+        for _ in 0..MAX_OFFER_FAILURES {
+            assert_eq!(
+                pair(&unknown, "phone").unwrap_err().code,
+                PairingErrorCode::UnknownOffer
+            );
+        }
+        assert_eq!(
+            pair(&unknown, "phone").unwrap_err().code,
+            PairingErrorCode::RateLimited
+        );
+    });
 }
 
 #[test]

@@ -708,17 +708,15 @@ fn wire__crate__api__machines__add_machine_impl(
             let api_device_name = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::machines::add_machine(
-                            api_app_dir,
-                            api_pair_uri,
-                            api_name,
-                            api_device_name,
-                        )?;
-                        std::result::Result::Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::machines::PairingError>((move || {
+                    let output_ok = crate::api::machines::add_machine(
+                        api_app_dir,
+                        api_pair_uri,
+                        api_name,
+                        api_device_name,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
             }
         },
     )
@@ -1048,6 +1046,32 @@ impl SseDecode for Option<u64> {
     }
 }
 
+impl SseDecode for crate::api::machines::PairingError {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_code = <crate::api::machines::PairingErrorCode>::sse_decode(deserializer);
+        return crate::api::machines::PairingError { code: var_code };
+    }
+}
+
+impl SseDecode for crate::api::machines::PairingErrorCode {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::machines::PairingErrorCode::InvalidUri,
+            1 => crate::api::machines::PairingErrorCode::UnknownOffer,
+            2 => crate::api::machines::PairingErrorCode::InvalidDeviceName,
+            3 => crate::api::machines::PairingErrorCode::Used,
+            4 => crate::api::machines::PairingErrorCode::Expired,
+            5 => crate::api::machines::PairingErrorCode::RateLimited,
+            6 => crate::api::machines::PairingErrorCode::Unreachable,
+            7 => crate::api::machines::PairingErrorCode::RegisteredLocalStoreFailed,
+            _ => unreachable!("Invalid variant for PairingErrorCode: {}", inner),
+        };
+    }
+}
+
 impl SseDecode for u16 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1244,6 +1268,50 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::machines::MachineKind>
         self
     }
 }
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::machines::PairingError {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [self.code.into_into_dart().into_dart()].into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::machines::PairingError
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::machines::PairingError>
+    for crate::api::machines::PairingError
+{
+    fn into_into_dart(self) -> crate::api::machines::PairingError {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::machines::PairingErrorCode {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::InvalidUri => 0.into_dart(),
+            Self::UnknownOffer => 1.into_dart(),
+            Self::InvalidDeviceName => 2.into_dart(),
+            Self::Used => 3.into_dart(),
+            Self::Expired => 4.into_dart(),
+            Self::RateLimited => 5.into_dart(),
+            Self::Unreachable => 6.into_dart(),
+            Self::RegisteredLocalStoreFailed => 7.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::machines::PairingErrorCode
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::machines::PairingErrorCode>
+    for crate::api::machines::PairingErrorCode
+{
+    fn into_into_dart(self) -> crate::api::machines::PairingErrorCode {
+        self
+    }
+}
 
 impl SseEncode for flutter_rust_bridge::for_generated::anyhow::Error {
     // Codec=Sse (Serialization based), see doc to use other codecs
@@ -1414,6 +1482,35 @@ impl SseEncode for Option<u64> {
         if let Some(value) = self {
             <u64>::sse_encode(value, serializer);
         }
+    }
+}
+
+impl SseEncode for crate::api::machines::PairingError {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::machines::PairingErrorCode>::sse_encode(self.code, serializer);
+    }
+}
+
+impl SseEncode for crate::api::machines::PairingErrorCode {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::machines::PairingErrorCode::InvalidUri => 0,
+                crate::api::machines::PairingErrorCode::UnknownOffer => 1,
+                crate::api::machines::PairingErrorCode::InvalidDeviceName => 2,
+                crate::api::machines::PairingErrorCode::Used => 3,
+                crate::api::machines::PairingErrorCode::Expired => 4,
+                crate::api::machines::PairingErrorCode::RateLimited => 5,
+                crate::api::machines::PairingErrorCode::Unreachable => 6,
+                crate::api::machines::PairingErrorCode::RegisteredLocalStoreFailed => 7,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
     }
 }
 

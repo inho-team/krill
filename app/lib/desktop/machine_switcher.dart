@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter_rust_bridge/flutter_rust_bridge.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
@@ -84,12 +83,11 @@ class _DesktopHomeState extends State<DesktopHome> {
       if (!mounted) return;
       setState(() => _machines = [..._machines, info]);
       _select(info);
-    } on AnyhowException catch (error) {
+    } on bridge.PairingError catch (error) {
       if (mounted) {
         _error(
           registeredWithoutStorage:
-              error.message.split('\n').first.trim() ==
-              'pairing_registered_local_store_failed',
+              error.code == bridge.PairingErrorCode.registeredLocalStoreFailed,
         );
       }
     } on Exception {

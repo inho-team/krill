@@ -1,13 +1,11 @@
 import 'package:flutter/services.dart';
-import 'package:flutter_rust_bridge/flutter_rust_bridge.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
+import '../src/rust/api/machines.dart' show PairingError, PairingErrorCode;
 import '../theme/tokens.dart';
 import 'machines_store.dart';
 import 'pair_scanner.dart';
-
-enum _PairError { invalid, expired, used, locked, unreachable }
 
 class FirstConnection extends StatefulWidget {
   const FirstConnection({
@@ -31,7 +29,7 @@ class _FirstConnectionState extends State<FirstConnection> {
   );
   bool _busy = false;
   bool _fromCamera = false;
-  _PairError? _error;
+  PairingErrorCode? _error;
 
   Future<void> _attempt({required bool camera}) async {
     if (_busy) return;
@@ -50,14 +48,16 @@ class _FirstConnectionState extends State<FirstConnection> {
       if (!mounted || raw == null) return;
       final code = raw.trim();
       if (!code.startsWith('krill://pair?')) {
-        setState(() => _error = _PairError.invalid);
+        setState(() => _error = PairingErrorCode.invalidUri);
         return;
       }
       final name = _device.text.trim();
       await widget.store.pair(code, name.isEmpty ? widget.deviceName : name);
       if (mounted) widget.onPaired?.call();
-    } on Exception catch (error) {
-      if (mounted) setState(() => _error = _pairError(error));
+    } on PairingError catch (error) {
+      if (mounted) setState(() => _error = error.code);
+    } on Exception {
+      if (mounted) setState(() => _error = PairingErrorCode.unreachable);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -73,11 +73,14 @@ class _FirstConnectionState extends State<FirstConnection> {
   Widget build(BuildContext context) {
     final copy = AppLocalizations.of(context);
     final error = switch (_error) {
-      _PairError.invalid => copy.m5_error_invalid,
-      _PairError.expired => copy.m5_error_expired,
-      _PairError.used => copy.m5_error_used,
-      _PairError.locked => copy.m5_error_locked,
-      _PairError.unreachable => copy.m5_error_unreachable,
+      PairingErrorCode.invalidUri => copy.m5_error_invalid,
+      PairingErrorCode.invalidDeviceName => copy.m5_error_invalid_device_name,
+      PairingErrorCode.expired ||
+      PairingErrorCode.unknownOffer => copy.m5_error_expired,
+      PairingErrorCode.used => copy.m5_error_used,
+      PairingErrorCode.rateLimited => copy.m5_error_rate_limited,
+      PairingErrorCode.unreachable ||
+      PairingErrorCode.registeredLocalStoreFailed => copy.m5_error_unreachable,
       null => null,
     };
     return Scaffold(
@@ -177,13 +180,4 @@ class MobileTitle extends StatelessWidget {
       child: Text(title, style: KrillType.uiTitle, textAlign: align),
     ),
   );
-}
-
-_PairError _pairError(Exception error) {
-  final message = error is AnyhowException ? error.message : error.toString();
-  if (message.contains('invalid pairing URI')) return _PairError.invalid;
-  if (message.endsWith('rejected: expired')) return _PairError.expired;
-  if (message.endsWith('rejected: used')) return _PairError.used;
-  if (message.endsWith('rejected: locked')) return _PairError.locked;
-  return _PairError.unreachable;
 }
