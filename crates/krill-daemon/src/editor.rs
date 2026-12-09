@@ -16,11 +16,13 @@ use crate::server::ConnectionOrigin;
 pub(crate) mod docs;
 mod outbox;
 mod receipts;
+mod recovery;
 pub(crate) mod scope;
 
-use docs::{DocStore, NoWatch, Recovery};
+use docs::{DocStore, NoWatch};
 pub(crate) use outbox::{Outbox, OutboxSub};
 use receipts::Receipts;
+use recovery::Recovery;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(crate) struct ConnId(pub(crate) u64);
@@ -69,7 +71,8 @@ pub(crate) struct Editor {
 impl Editor {
     pub(crate) fn new(paths: &SessionPaths) -> Self {
         let outbox = Arc::new(Outbox::default());
-        let docs = DocStore::new(Recovery, Arc::clone(&outbox), Arc::new(NoWatch));
+        let recovery = Recovery::new(paths.editor_recovery());
+        let docs = DocStore::new(recovery, Arc::clone(&outbox), Arc::new(NoWatch));
         Self {
             outbox,
             docs,

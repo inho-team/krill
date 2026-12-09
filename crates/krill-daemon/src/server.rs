@@ -165,6 +165,7 @@ fn build(
 
 /// Restores persisted orchestration, bot jobs and remote services after [`build`].
 fn restore_services(server: &Server, paths: &SessionPaths) {
+    server.editor.docs.sweep_recovery();
     if paths.db().is_file() {
         methods::orch::restore(server);
         crate::bots::jobs::recover(server);

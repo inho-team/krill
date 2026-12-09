@@ -14,6 +14,7 @@ use krill_protocol::{errors, wire};
 use crate::runtime::diagnostic;
 
 use super::outbox::event_size;
+use super::recovery::{Recovered, Recovery, timestamp};
 use super::{Actor, ConnId, EditorError, Outbox};
 
 pub(crate) const DOC_EVENT_BYTES: usize = wire::MAX_PENDING;
@@ -46,12 +47,11 @@ impl Watch for NoWatch {
     fn unwatch(&self, _path: &Path) {}
 }
 
-pub(crate) struct Recovery;
-
 pub(crate) struct DocStore {
     state: Mutex<State>,
     outbox: Arc<Outbox>,
     watch: Arc<dyn Watch>,
+    recovery: Recovery,
 }
 
 #[derive(Default)]
@@ -72,15 +72,12 @@ struct Doc {
 }
 
 impl DocStore {
-    pub(crate) fn new(
-        _recovery: Recovery,
-        outbox: Arc<Outbox>,
-        watch: Arc<dyn Watch>,
-    ) -> Arc<Self> {
+    pub(crate) fn new(recovery: Recovery, outbox: Arc<Outbox>, watch: Arc<dyn Watch>) -> Arc<Self> {
         Arc::new(Self {
             state: Mutex::default(),
             outbox,
             watch,
+            recovery,
         })
     }
 
@@ -147,24 +144,42 @@ impl DocStore {
 
     pub(crate) fn open(&self, actor: &Actor, path: &Path) -> Result<DocOpenResult, EditorError> {
         let mut state = self.lock();
+        self.recovery.sweep_now();
         let State { docs, observers } = &mut *state;
         if !docs.contains_key(path) {
             if docs.len() >= MAX_OPEN_DOCS {
                 return Err(EditorError::TooMany);
             }
-            let doc = Doc::load(path)?;
+            let doc = self.load(path)?;
+            let _prior = docs.insert(path.to_path_buf(), doc);
+        }
+        let doc = docs.get_mut(path).ok_or_else(not_open)?;
+        if doc.openers.is_empty() {
             self.watch.watch(path);
             for observer in observers.iter() {
                 observer.opened(path, doc.version, &doc.text);
             }
-            let _prior = docs.insert(path.to_path_buf(), doc);
         }
-        let doc = docs.get_mut(path).ok_or_else(not_open)?;
         let _added = doc.openers.insert(actor.conn);
         for observer in observers {
             observer.attached(path, actor.conn);
         }
         Ok(doc.opened(actor))
+    }
+
+    fn load(&self, path: &Path) -> Result<Doc, EditorError> {
+        match self.recovery.take(path, timestamp()) {
+            Ok(Some(recovered)) => Ok(Doc::recovered(recovered)),
+            Ok(None) => Doc::load(path),
+            Err(error) => {
+                diagnostic(format_args!("cannot load editor recovery file: {error}"));
+                Doc::load(path)
+            }
+        }
+    }
+
+    pub(crate) fn sweep_recovery(&self) {
+        self.recovery.sweep_now();
     }
 
     pub(crate) fn close(&self, conn: ConnId, path: &Path) -> Result<(), EditorError> {
@@ -180,21 +195,32 @@ impl DocStore {
             .map(|(path, _)| path.clone())
             .collect();
         for path in opened {
-            let _result = self.detach(&mut state, conn, &path);
+            if let Err(error) = self.detach(&mut state, conn, &path) {
+                self.retain_unsaved(&mut state, conn, &path);
+                diagnostic(format_args!("cannot store editor recovery file: {error:?}"));
+            }
+        }
+    }
+
+    fn retain_unsaved(&self, state: &mut State, conn: ConnId, path: &Path) {
+        if let Some(doc) = state.docs.get_mut(path) {
+            let _removed = doc.openers.remove(&conn);
+            doc.lease = None;
+            self.stop_watching(path, &state.observers);
         }
     }
 
     fn detach(&self, state: &mut State, conn: ConnId, path: &Path) -> Result<(), EditorError> {
         let doc = state.docs.get_mut(path).ok_or_else(not_open)?;
-        if !doc.openers.remove(&conn) {
-            return Err(not_open());
+        doc.require_open(conn)?;
+        if doc.openers.len() == 1 && doc.dirty {
+            self.recovery
+                .store(path, doc.disk_hash.as_deref(), &doc.text, timestamp())?;
         }
+        let _removed = doc.openers.remove(&conn);
         if doc.openers.is_empty() {
-            self.watch.unwatch(path);
             let _removed = state.docs.remove(path);
-            for observer in &state.observers {
-                observer.closed(path);
-            }
+            self.stop_watching(path, &state.observers);
             return Ok(());
         }
         if doc
@@ -206,6 +232,13 @@ impl DocStore {
             self.send(doc, path, DocEventKind::Lease, None, None);
         }
         Ok(())
+    }
+
+    fn stop_watching(&self, path: &Path, observers: &[Arc<dyn DocObserver>]) {
+        self.watch.unwatch(path);
+        for observer in observers {
+            observer.closed(path);
+        }
     }
 
     pub(crate) fn lease(&self, actor: &Actor, path: &Path) -> Result<DocLeaseResult, EditorError> {
@@ -431,6 +464,19 @@ impl Doc {
             lease: None,
             openers: BTreeSet::new(),
         })
+    }
+
+    fn recovered(recovered: Recovered) -> Self {
+        Self {
+            read_only: file::exceeds_edit_limit(&recovered.text),
+            text: recovered.text,
+            version: 1,
+            observed_hash: recovered.disk_hash.clone(),
+            disk_hash: recovered.disk_hash,
+            dirty: true,
+            lease: None,
+            openers: BTreeSet::new(),
+        }
     }
 
     fn opened(&self, actor: &Actor) -> DocOpenResult {

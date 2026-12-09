@@ -71,7 +71,8 @@ impl Fixture {
         let outbox = Arc::new(Outbox::default());
         let observer = Arc::new(Recorder::default());
         let watch = Arc::new(Recorder::default());
-        let docs = DocStore::new(Recovery, outbox.clone(), watch.clone());
+        let recovery = Recovery::new(dir.join("editor-recovery"));
+        let docs = DocStore::new(recovery, outbox.clone(), watch.clone());
         docs.add_observer(observer.clone());
         Self {
             dir,
@@ -391,4 +392,50 @@ fn disk_change_reloads_clean_and_flags_dirty() {
         })
     ));
     assert_eq!(f.docs.text(&f.path), Some((3, "unsaved".into())));
+}
+
+#[test]
+fn closing_dirty_doc_writes_recovery_and_reopen_restores() {
+    let f = Fixture::new();
+    let first = f.opener(1);
+    let _lease = f.docs.lease(&first, &f.path).unwrap();
+    let _version = f
+        .docs
+        .change(first.conn, &f.path, 1, &[replacement("unsaved 한글😀")])
+        .unwrap();
+    f.docs.close(first.conn, &f.path).unwrap();
+    let recovery = f.dir.join("editor-recovery");
+    assert_eq!(fs::read_dir(&recovery).unwrap().count(), 1);
+    let restored = f.docs.open(&actor(2), &f.path).unwrap();
+    assert!(restored.dirty);
+    assert_eq!(restored.text, "unsaved 한글😀");
+    assert_eq!(restored.disk_hash, Some(hash(b"old")));
+    assert_eq!(fs::read_dir(&recovery).unwrap().count(), 0);
+}
+
+#[test]
+fn recovered_buffer_conflicts_when_disk_moved_on() {
+    let f = Fixture::new();
+    let first = f.opener(1);
+    let _lease = f.docs.lease(&first, &f.path).unwrap();
+    let _version = f
+        .docs
+        .change(first.conn, &f.path, 1, &[replacement("unsaved")])
+        .unwrap();
+    f.docs.disconnect(first.conn);
+    fs::write(&f.path, "agent").unwrap();
+    let second = f.opener(2);
+    let lease = f.docs.lease(&second, &f.path).unwrap();
+    assert_eq!(lease.text, "unsaved");
+    assert!(
+        matches!(f.docs.save(second.conn, &f.path, None), Err(EditorError::Conflict { disk_hash: Some(sum) }) if sum == hash(b"agent"))
+    );
+}
+
+#[test]
+fn clean_close_writes_nothing() {
+    let f = Fixture::new();
+    let first = f.opener(1);
+    f.docs.close(first.conn, &f.path).unwrap();
+    assert!(!f.dir.join("editor-recovery").exists());
 }
