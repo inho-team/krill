@@ -136,7 +136,13 @@ struct Launcher {
 
 impl Launcher {
     fn start() -> Self {
+        Self::start_with_timings("1000,60000")
+    }
+
+    /// Starts with job timings `grace_ms,inactivity_ms`, kept across restarts.
+    fn start_with_timings(timings: &str) -> Self {
         let mut daemon = Daemon::stopped();
+        fs::write(daemon.home.join("job-timings"), timings).unwrap();
         let log = daemon.home.join("launches");
         let next_id = daemon.home.join("next-id");
         let script = daemon.home.join("fake-krill");
@@ -156,14 +162,15 @@ impl Launcher {
         }
     }
 
-    /// Starts the daemon with the fake launcher and one-second job grace.
+    /// Starts the daemon with the fake launcher and the saved job timings.
     fn serve(daemon: &mut Daemon) -> Client {
         let script = daemon.home.join("fake-krill");
+        let timings = fs::read_to_string(daemon.home.join("job-timings")).unwrap();
         daemon.start_configured("rpc-test", |command, home| {
             let _command = command
                 .env("KRILL_BOTS_DIR", home.join("bots"))
                 .env("KRILL_TEST_LAUNCHER", &script)
-                .env("KRILL_TEST_JOB_TIMINGS", "1000,60000");
+                .env("KRILL_TEST_JOB_TIMINGS", &timings);
         });
         daemon.client()
     }

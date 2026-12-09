@@ -91,12 +91,12 @@ impl Watched {
     fn status(&mut self, status: Option<AgentState>, now: Instant) {
         match status {
             Some(AgentState::Done | AgentState::Idle) => {
+                self.unblock(now);
                 let _since = self.settled.get_or_insert(now);
             }
             Some(AgentState::Working) => {
+                self.unblock(now);
                 self.settled = None;
-                self.blocked = false;
-                self.blocked_reported = false;
             }
             Some(AgentState::Blocked) => {
                 self.settled = None;
@@ -104,6 +104,15 @@ impl Watched {
             }
             None => {}
         }
+    }
+
+    /// Leaves the blocked state; the inactivity limit starts over from here.
+    fn unblock(&mut self, now: Instant) {
+        if self.blocked {
+            self.activity = now;
+        }
+        self.blocked = false;
+        self.blocked_reported = false;
     }
 
     fn observe(&mut self, info: &TermInfo, output_end: Option<u64>, now: Instant) {
@@ -147,6 +156,10 @@ impl Watched {
             }
             return (Verdict::Running, TICK);
         }
+        if self.blocked {
+            // A blocked agent waits for the person; silence while it waits is not a failure.
+            self.activity = now;
+        }
         let finished_at = self.settled.map(|since| since + self.timings.grace);
         let silent_at = self.activity + self.timings.inactivity;
         if finished_at.is_some_and(|at| at <= now) {
@@ -166,7 +179,8 @@ impl Watched {
 
 fn inactive_reason(limit: Duration) -> String {
     let minutes = limit.as_secs().div_ceil(60);
-    format!("no output or status change for {minutes} minutes")
+    let unit = if minutes == 1 { "minute" } else { "minutes" };
+    format!("no output or status change for {minutes} {unit}")
 }
 
 /// Results of one pass over every watched terminal.
@@ -300,6 +314,18 @@ mod tests {
         watched.blocked_reported = true;
         watched.status(Some(AgentState::Working), now);
         assert!(!watched.blocked && !watched.blocked_reported);
+    }
+
+    #[test]
+    fn leaving_blocked_restarts_inactivity_clock() {
+        let mut watched = watched();
+        let start = watched.activity;
+        watched.status(Some(AgentState::Blocked), start);
+        let later = start + Duration::from_mins(45);
+        watched.status(Some(AgentState::Idle), later);
+        assert_eq!(watched.activity, later);
+        assert!(!watched.blocked);
+        assert_eq!(watched.settled, Some(later));
     }
 
     #[test]

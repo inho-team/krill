@@ -45,6 +45,14 @@ impl Outcome {
         }
     }
 
+    /// A run that never started; it leaves the failure streak alone and posts nothing.
+    pub(crate) fn skipped(reason: impl Into<String>) -> Self {
+        Self {
+            status: RunStatus::Skipped,
+            ..Self::failed(reason)
+        }
+    }
+
     /// A failure because the bot has no captured shell environment.
     pub(crate) fn env_missing() -> Self {
         Self {
@@ -193,7 +201,9 @@ fn record(
         return Ok(closed);
     };
     let silent = outcome.status == RunStatus::Ok && reply == Some(SILENT);
-    if let Some(text) = text.as_deref().filter(|_| !silent) {
+    // A skipped run never started, so the bot has nothing to read about it.
+    let quiet = silent || outcome.status == RunStatus::Skipped;
+    if let Some(text) = text.as_deref().filter(|_| !quiet) {
         note(tx, &job, outcome.status, text)?;
     }
     let body = text.as_deref().unwrap_or_default();

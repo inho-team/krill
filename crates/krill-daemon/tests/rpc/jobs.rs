@@ -279,12 +279,63 @@ fn restart_closes_orphaned_runs() {
             Ok(())
         })
         .unwrap();
+    let dead_job = create_job(&mut fixture, "dead", "never");
+    let dead = fixture.daemon.run(&mut fixture.client, "exit 0");
+    let dead = dead.as_u64().unwrap();
+    wait_for(|| exited(&mut fixture, dead));
+    store(&fixture)
+        .write(|tx| {
+            let _rows = tx.execute(
+                "INSERT INTO job_runs (job_id, started_at, status, terminal)
+                 VALUES (?1, 0, 'running', ?2)",
+                (dead_job, i64::try_from(dead).unwrap()),
+            )?;
+            Ok(())
+        })
+        .unwrap();
     fixture.restart();
-    let listed = runs(&mut fixture, job);
+    // A run without a terminal never started: skipped, with no failure counted.
     assert_eq!(
-        listed,
-        [("failed".into(), None, Some("daemon restarted".into()))]
+        runs(&mut fixture, job),
+        [("skipped".into(), None, Some("daemon restarted".into()))]
     );
+    let shown = fixture
+        .client
+        .call("bots.job_show", json!({"key": user_key("s"), "id": job}));
+    assert_eq!(shown["job"]["failure_streak"], 0);
+    assert_eq!(
+        runs(&mut fixture, dead_job),
+        [("failed".into(), Some(dead), Some("daemon restarted".into()))]
+    );
+    assert!(inbox_items(&mut fixture.client, true).is_empty());
+}
+
+#[test]
+fn shutdown_skips_queued_runs() {
+    let mut fixture = Launcher::start();
+    write_config(&fixture.daemon.home, "[jobs]\nmax_parallel = 1\n");
+    fixture.create("alpha", "member");
+    let (terminal, _input, _ready) = fixture.silent_agent("first");
+    let first = create_job(&mut fixture, "first", "on_failure");
+    let second = create_job(&mut fixture, "second", "on_failure");
+    let due = unix_ms() - 1000;
+    store(&fixture)
+        .write(|tx| {
+            let _rows = tx.execute("UPDATE jobs SET next_run_at = ?1", [due])?;
+            Ok(())
+        })
+        .unwrap();
+    make_due(&mut fixture, first, due);
+    wait_for(|| runs(&mut fixture, first).first().and_then(|run| run.1) == Some(terminal));
+    assert_eq!(statuses(&mut fixture, second), ["running"]);
+    fixture.restart();
+    assert_eq!(
+        runs(&mut fixture, second),
+        [("skipped".into(), None, Some("daemon stopping".into()))]
+    );
+    // The started run survives the restart and is watched again.
+    assert_eq!(statuses(&mut fixture, first), ["running"]);
+    assert!(inbox_items(&mut fixture.client, true).is_empty());
 }
 
 #[test]
@@ -368,7 +419,8 @@ fn done_status_terminates_after_grace() {
 
 #[test]
 fn blocked_job_reaches_inbox_without_stopping() {
-    let mut fixture = Launcher::start();
+    // Inactivity is 2 s; staying blocked for longer must not end the session.
+    let mut fixture = Launcher::start_with_timings("1000,2000");
     fixture.create("alpha", "member");
     let (terminal, _input, _ready) = fixture.silent_agent("job");
     let job = create_job(&mut fixture, "hourly", "never");
@@ -376,11 +428,67 @@ fn blocked_job_reaches_inbox_without_stopping() {
     wait_for(|| runs(&mut fixture, job).first().and_then(|run| run.1) == Some(terminal));
     report(&mut fixture, terminal, "state=blocked");
     wait_for(|| !inbox_items(&mut fixture.client, false).is_empty());
-    let items = inbox_items(&mut fixture.client, false);
-    assert_eq!(items[0]["kind"], "job_blocked");
-    thread::sleep(Duration::from_millis(1500));
+    thread::sleep(Duration::from_millis(3500));
     assert!(!exited(&mut fixture, terminal));
     assert_eq!(statuses(&mut fixture, job), ["running"]);
+    let items = inbox_items(&mut fixture.client, false);
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["kind"], "job_blocked");
+    report(&mut fixture, terminal, "state=done");
+    wait_for(|| statuses(&mut fixture, job) == ["ok"]);
+    wait_for(|| exited(&mut fixture, terminal));
+}
+
+#[test]
+fn inactive_job_fails() {
+    let mut fixture = Launcher::start_with_timings("60000,1000");
+    fixture.create("alpha", "member");
+    let (terminal, _input, _ready) = fixture.silent_agent("job");
+    let job = create_job(&mut fixture, "hourly", "on_failure");
+    make_due(&mut fixture, job, unix_ms() - 1000);
+    wait_for(|| statuses(&mut fixture, job) == ["failed"]);
+    let listed = runs(&mut fixture, job);
+    assert_eq!(listed[0].1, Some(terminal));
+    assert_eq!(
+        listed[0].2.as_deref(),
+        Some("no output or status change for 1 minute")
+    );
+    wait_for(|| exited(&mut fixture, terminal));
+    let items = inbox_items(&mut fixture.client, false);
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["kind"], "job_failed");
+}
+
+#[test]
+fn exit_without_done_fails() {
+    let mut fixture = Launcher::start();
+    fixture.create("alpha", "member");
+    let stop = fixture.daemon.home.join("stop-job");
+    let script = format!(
+        "while [ ! -f '{}' ]; do /bin/sleep 0.05; done",
+        stop.display()
+    );
+    let mut params = fixture.daemon.run_params(&script);
+    let _agent = params
+        .as_object_mut()
+        .unwrap()
+        .insert("agent".into(), json!("claude"));
+    let terminal = fixture
+        .client
+        .call("run", params)
+        .get("id")
+        .and_then(Value::as_u64)
+        .unwrap();
+    fs::write(&fixture.next_id, terminal.to_string()).unwrap();
+    let job = create_job(&mut fixture, "hourly", "never");
+    make_due(&mut fixture, job, unix_ms() - 1000);
+    wait_for(|| runs(&mut fixture, job).first().and_then(|run| run.1) == Some(terminal));
+    fs::write(&stop, "").unwrap();
+    wait_for(|| statuses(&mut fixture, job) == ["failed"]);
+    assert_eq!(
+        runs(&mut fixture, job)[0].2.as_deref(),
+        Some("the agent exited before finishing")
+    );
 }
 
 #[test]

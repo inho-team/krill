@@ -243,6 +243,8 @@ impl Runner {
     /// Stops the watch thread and waits for launches in progress.
     ///
     /// A launch can take up to the launcher's 30-second limit.
+    ///
+    /// Runs still waiting for a slot never started, so they end as skipped.
     pub(crate) fn shutdown(&self) {
         let (watcher, launches) = {
             let mut state = self.lock();
@@ -254,6 +256,13 @@ impl Runner {
         }
         for launch in launches {
             drop(launch.join());
+        }
+        let queued = mem::take(&mut self.lock().queue);
+        if let Some(server) = self.server.upgrade() {
+            let skipped = Outcome::skipped("daemon stopping");
+            for claim in queued {
+                finish::close(&server, claim.run_id, claim.job.id, &skipped);
+            }
         }
     }
 }
@@ -284,7 +293,8 @@ pub(crate) fn run_due(server: &Server, now: i64) {
 
 /// Closes runs left `running` by an earlier daemon and keeps watching live ones.
 ///
-/// A run whose terminal is missing or has exited ends as failed with "daemon restarted".
+/// A run that never got a terminal was still queued and ends as skipped; one whose terminal
+/// has exited or disappeared ends as failed. Both carry the summary "daemon restarted".
 pub(crate) fn recover(server: &Server) {
     let running = server.store.with(|store| store.tx(jobs::running));
     let running = match running {
@@ -295,10 +305,16 @@ pub(crate) fn recover(server: &Server) {
         }
     };
     for (run, job, terminal) in running {
-        match terminal.and_then(|id| live_terminal(server, id)) {
-            Some(terminal) => server.jobs.watch(run, job, terminal, false),
-            None => finish::close(server, run, job, &Outcome::failed("daemon restarted")),
-        }
+        let outcome = match terminal.map(|id| live_terminal(server, id)) {
+            Some(Some(terminal)) => {
+                server.jobs.watch(run, job, terminal, false);
+                continue;
+            }
+            // A run without a terminal was still queued and never started.
+            None => Outcome::skipped("daemon restarted"),
+            Some(None) => Outcome::failed("daemon restarted"),
+        };
+        finish::close(server, run, job, &outcome);
     }
 }
 
@@ -380,15 +396,23 @@ fn launch_run(server: &Server, claim: &Claim) {
             let recorded = write(server, |tx| jobs::set_run_terminal(tx, run, terminal));
             match (recorded, u32::try_from(terminal)) {
                 (Ok(()), Ok(id)) => server.jobs.watch(run, job, TermId(id), true),
-                (recorded, _) => {
+                (recorded, id) => {
                     diagnostic(format_args!(
-                        "job {job} run {run} ended before terminal {terminal} started: {:?}",
-                        recorded.err()
+                        "job {job} run {run} cannot use terminal {terminal}: {:?}",
+                        recorded.as_ref().err()
                     ));
-                    if let Ok(id) = u32::try_from(terminal) {
+                    if let Ok(id) = id {
                         drop(server.runtime.signal(TermId(id), TERMINATE_SIGNAL));
                     }
                     server.jobs.launch_failed();
+                    // A removed run has nothing left to close; any other failure would leave
+                    // the row `running` until the next restart.
+                    if !matches!(recorded, Err(StoreError::Orchestration { code, .. })
+                        if code == jobs::JOB_NOT_FOUND)
+                    {
+                        let reason = format!("cannot record terminal {terminal} for the run");
+                        finish::close(server, run, job, &Outcome::failed(reason));
+                    }
                 }
             }
         }
