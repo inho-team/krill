@@ -8,7 +8,7 @@ use std::path::Path;
 #[cfg(unix)]
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 
-use krill_protocol::remote::{KeyPair, MAX_OFFER_FAILURES, OFFER_TTL_SECS};
+use krill_protocol::remote::{KeyPair, OFFER_TTL_SECS};
 use rusqlite::types::Type;
 use rusqlite::{OptionalExtension, Row, Transaction, TransactionBehavior, params};
 use sha2::{Digest, Sha256};
@@ -72,18 +72,12 @@ impl Store {
         let tx = Transaction::new_unchecked(self.connection(), TransactionBehavior::Immediate)?;
         let offer = tx
             .query_row(
-                "SELECT expires_at, used_at IS NOT NULL, failures FROM pair_offers WHERE secret_hash = ?1",
+                "SELECT expires_at, used_at IS NOT NULL FROM pair_offers WHERE secret_hash = ?1",
                 [hash],
-                |row| {
-                    Ok((
-                        row.get::<_, i64>(0)?,
-                        row.get::<_, bool>(1)?,
-                        row.get::<_, i64>(2)?,
-                    ))
-                },
+                |row| Ok((row.get::<_, i64>(0)?, row.get::<_, bool>(1)?)),
             )
             .optional()?;
-        let Some((expires, used, failures)) = offer else {
+        let Some((expires, used)) = offer else {
             return Ok(Redeem::Rejected("unknown_offer"));
         };
         if used {
@@ -91,9 +85,6 @@ impl Store {
         }
         if expires <= now {
             return Ok(Redeem::Rejected("expired"));
-        }
-        if failures >= i64::from(MAX_OFFER_FAILURES) {
-            return Ok(Redeem::Rejected("locked"));
         }
         let _rows = tx.execute(
             "UPDATE pair_offers SET used_at = ?2 WHERE secret_hash = ?1",
@@ -111,18 +102,6 @@ impl Store {
         )?;
         tx.commit()?;
         Ok(Redeem::Paired(device))
-    }
-
-    /// Charge a failed pairing attempt to every still-redeemable offer.
-    ///
-    /// # Errors
-    /// Returns an error if the database cannot update the offers.
-    pub fn record_offer_failure(&self, now: u64) -> Result<(), StoreError> {
-        let _rows = self.connection().execute(
-            "UPDATE pair_offers SET failures = failures + 1 WHERE expires_at > ?1 AND used_at IS NULL",
-            [sql_time(now)?],
-        )?;
-        Ok(())
     }
 
     /// Look up an active device by its authentication key.

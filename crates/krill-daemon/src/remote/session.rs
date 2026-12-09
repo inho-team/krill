@@ -1,12 +1,15 @@
+use std::collections::{BTreeMap, VecDeque};
 use std::io::{self, Read, Write};
-use std::net::TcpStream;
+use std::net::{IpAddr, TcpStream};
 use std::os::unix::net::UnixStream;
 use std::sync::Weak;
 use std::time::{Duration, Instant};
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use krill_core::remote::Redeem;
-use krill_protocol::remote::{Intro, IntroReply, KeyPair, MAX_PLAINTEXT, respond};
+use krill_protocol::remote::{
+    Intro, IntroReply, KeyPair, MAX_OFFER_FAILURES, MAX_PLAINTEXT, respond,
+};
 use krill_protocol::wire::MAX_PENDING;
 use tungstenite::handshake::server::{ErrorResponse, Request, Response};
 use tungstenite::http::StatusCode;
@@ -22,6 +25,8 @@ use super::now;
 
 const MAX_MESSAGE: usize = MAX_PLAINTEXT + 16;
 const UPGRADE_TIMEOUT: Duration = Duration::from_secs(2);
+const FAILURE_WINDOW: Duration = Duration::from_mins(1);
+const MAX_TRACKED_IPS: usize = 4096;
 
 pub(super) fn handle(
     tcp: TcpStream,
@@ -36,7 +41,7 @@ pub(super) fn handle(
         respond(daemon, &binary(&mut socket)?).map_err(io::Error::other)?;
     let server = server.upgrade().ok_or(io::ErrorKind::NotConnected)?;
     let pairing = matches!(intro, Intro::Pair { .. });
-    let decision = authorize(&server.store, &key, intro)?;
+    let decision = authorize(&server.store, &key, intro, reservation)?;
     let resume = !pairing && matches!(decision, IntroReply::Accepted { .. });
     let (mut channel, response) = responder.finish(&decision).map_err(io::Error::other)?;
     socket
@@ -104,29 +109,38 @@ fn binary(socket: &mut WebSocket<Transport>) -> io::Result<Bytes> {
     }
 }
 
-fn authorize(store: &StoreHandle, key: &[u8; 32], intro: Intro) -> io::Result<IntroReply> {
-    let now = now();
+fn authorize(
+    store: &StoreHandle,
+    key: &[u8; 32],
+    intro: Intro,
+    reservation: &Reservation,
+) -> io::Result<IntroReply> {
     store
         .with(|db| match intro {
             Intro::Pair {
                 secret,
                 device_name,
             } => {
-                let outcome = match decode_secret(&secret) {
-                    Some(secret) => db.redeem_offer(&secret, key, &device_name, now)?,
-                    None => Redeem::Rejected("unknown_offer"),
+                let Some(secret) = decode_secret(&secret) else {
+                    return Ok(rejected("unknown_offer"));
                 };
-                match outcome {
+                let (source, mut failures) = reservation.pairing();
+                let attempt = Instant::now();
+                if failures.limited(source, attempt) {
+                    return Ok(rejected("rate_limited"));
+                }
+                let now = now();
+                match db.redeem_offer(&secret, key, &device_name, now)? {
                     Redeem::Paired(device) => {
                         db.touch_device(&device.id, now)?;
                         Ok(IntroReply::Accepted {
                             device_id: device.id,
                         })
                     }
-                    Redeem::Rejected(reason) => {
-                        db.record_offer_failure(now)?;
-                        Ok(rejected(reason))
+                    Redeem::Rejected("unknown_offer") if !failures.record(source, attempt) => {
+                        Ok(rejected("rate_limited"))
                     }
+                    Redeem::Rejected(reason) => Ok(rejected(reason)),
                 }
             }
             Intro::Resume => Ok(db.device_by_key(key)?.map_or_else(
@@ -137,6 +151,34 @@ fn authorize(store: &StoreHandle, key: &[u8; 32], intro: Intro) -> io::Result<In
             )),
         })
         .map_err(io::Error::other)
+}
+
+#[derive(Default)]
+pub(super) struct PairFailures(BTreeMap<IpAddr, VecDeque<Instant>>);
+
+impl PairFailures {
+    fn limited(&mut self, source: IpAddr, now: Instant) -> bool {
+        self.0.retain(|_, attempts| {
+            while attempts
+                .front()
+                .is_some_and(|time| now.saturating_duration_since(*time) >= FAILURE_WINDOW)
+            {
+                let _expired = attempts.pop_front();
+            }
+            !attempts.is_empty()
+        });
+        self.0
+            .get(&source)
+            .is_some_and(|attempts| attempts.len() >= MAX_OFFER_FAILURES as usize)
+    }
+
+    fn record(&mut self, source: IpAddr, now: Instant) -> bool {
+        if self.0.len() >= MAX_TRACKED_IPS && !self.0.contains_key(&source) {
+            return false;
+        }
+        self.0.entry(source).or_default().push_back(now);
+        true
+    }
 }
 
 fn rejected(reason: &str) -> IntroReply {
@@ -192,5 +234,28 @@ impl Write for Transport {
 
     fn flush(&mut self) -> io::Result<()> {
         self.tcp.flush()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{FAILURE_WINDOW, MAX_OFFER_FAILURES, PairFailures};
+    use std::net::IpAddr;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn pairing_rate_window_is_per_ip_and_expires() {
+        let first = IpAddr::from([127, 0, 0, 1]);
+        let second = IpAddr::from([127, 0, 0, 2]);
+        let start = Instant::now();
+        let mut rates = PairFailures::default();
+        for offset in 0..MAX_OFFER_FAILURES {
+            let time = start + Duration::from_secs(u64::from(offset));
+            assert!(!rates.limited(first, time));
+            assert!(rates.record(first, time));
+        }
+        assert!(rates.limited(first, start + Duration::from_secs(5)));
+        assert!(!rates.limited(second, start + Duration::from_secs(5)));
+        assert!(!rates.limited(first, start + FAILURE_WINDOW));
     }
 }

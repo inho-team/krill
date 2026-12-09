@@ -55,6 +55,38 @@ fn pair_with_used_offer_fails() {
 }
 
 #[test]
+fn offer_locks_after_failures() {
+    let (_daemon, local) = Daemon::start_new(10_000);
+    let _status = enable(&local);
+    let valid = offer(&local);
+    let mut unknown = PairOffer::parse(&valid.to_uri()).unwrap();
+    *unknown.secret.first_mut().unwrap() ^= 1;
+    for _ in 0..5 {
+        assert!(
+            matches!(Client::pair(&unknown, "fixture", KeyPair::generate().unwrap(), TIMEOUT), Err(ClientError::Rejected(reason)) if reason == "unknown_offer")
+        );
+    }
+    assert!(
+        matches!(Client::pair(&valid, "fixture", KeyPair::generate().unwrap(), TIMEOUT), Err(ClientError::Rejected(reason)) if reason == "rate_limited")
+    );
+}
+
+#[test]
+fn used_pair_attempts_leave_a_new_offer_available() {
+    let (_daemon, local) = Daemon::start_new(10_000);
+    let _status = enable(&local);
+    let used = offer(&local);
+    let _paired = Client::pair(&used, "fixture", KeyPair::generate().unwrap(), TIMEOUT).unwrap();
+    let valid = offer(&local);
+    for _ in 0..5 {
+        assert!(
+            matches!(Client::pair(&used, "fixture", KeyPair::generate().unwrap(), TIMEOUT), Err(ClientError::Rejected(reason)) if reason == "used")
+        );
+    }
+    assert!(Client::pair(&valid, "fixture", KeyPair::generate().unwrap(), TIMEOUT).is_ok());
+}
+
+#[test]
 fn unknown_device_is_rejected() {
     let (_daemon, local) = Daemon::start_new(10_000);
     let _status = enable(&local);

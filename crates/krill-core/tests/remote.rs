@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use krill_core::remote::{Device, Redeem, load_or_create_identity};
 use krill_core::store::Store;
-use krill_protocol::remote::{MAX_OFFER_FAILURES, OFFER_TTL_SECS};
+use krill_protocol::remote::OFFER_TTL_SECS;
 
 const NOW: u64 = 1000;
 const SECRET: [u8; 32] = [37; 32];
@@ -53,24 +53,6 @@ fn offer_expires() {
     assert!(matches!(
         store.redeem_offer(&SECRET, &KEY, "phone", expires + 1),
         Ok(Redeem::Rejected("expired"))
-    ));
-}
-
-#[test]
-fn offer_locks_after_failures() {
-    let dir = Scratch::new();
-    let store = dir.store();
-    let _expires = store.create_offer(&SECRET, NOW).unwrap();
-    for _ in 0..MAX_OFFER_FAILURES {
-        assert!(matches!(
-            store.redeem_offer(&[0; 32], &KEY, "phone", NOW),
-            Ok(Redeem::Rejected("unknown_offer"))
-        ));
-        store.record_offer_failure(NOW).unwrap();
-    }
-    assert!(matches!(
-        store.redeem_offer(&SECRET, &KEY, "phone", NOW),
-        Ok(Redeem::Rejected("locked"))
     ));
 }
 

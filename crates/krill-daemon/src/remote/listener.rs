@@ -237,7 +237,10 @@ impl Acceptor {
 }
 
 #[derive(Default)]
-pub(super) struct Peers(Mutex<Registry>);
+pub(super) struct Peers {
+    registry: Mutex<Registry>,
+    pairing: Mutex<session::PairFailures>,
+}
 
 #[derive(Default)]
 pub(super) struct Registry {
@@ -257,11 +260,12 @@ pub(super) struct Reservation {
     peers: Arc<Peers>,
     wake: Arc<UnixStream>,
     id: u64,
+    source: IpAddr,
 }
 
 impl Peers {
     pub(super) fn registry(&self) -> MutexGuard<'_, Registry> {
-        lock(&self.0)
+        lock(&self.registry)
     }
 
     fn reserve(
@@ -296,6 +300,7 @@ impl Peers {
             peers: Arc::clone(self),
             wake: Arc::clone(wake),
             id,
+            source,
         }))
     }
 }
@@ -350,6 +355,10 @@ impl Registry {
 }
 
 impl Reservation {
+    pub(super) fn pairing(&self) -> (IpAddr, MutexGuard<'_, session::PairFailures>) {
+        (self.source, lock(&self.peers.pairing))
+    }
+
     pub(super) fn authenticate(&self, key: &[u8; 32], store: &StoreHandle) -> io::Result<()> {
         let mut registry = self.peers.registry();
         if registry.closed {
