@@ -241,6 +241,31 @@ impl Runner {
         }
     }
 
+    /// Ends an archived bot's work: queued runs close as skipped, running sessions stop.
+    ///
+    /// `owned` lists the bot's job ids, read before the call so no store lock is taken here.
+    pub(crate) fn cancel_bot(&self, server: &Server, owned: &[i64]) {
+        let dropped: VecDeque<Claim> = {
+            let mut state = self.lock();
+            let (dropped, kept) = mem::take(&mut state.queue)
+                .into_iter()
+                .partition(|claim| owned.contains(&claim.job.id));
+            state.queue = kept;
+            for watched in state
+                .watched
+                .values_mut()
+                .filter(|watched| owned.contains(&watched.job))
+            {
+                watched.stop(&server.runtime, watch::Stop::Removed);
+            }
+            dropped
+        };
+        let skipped = Outcome::skipped("bot archived");
+        for claim in dropped {
+            finish::close(server, claim.run_id, claim.job.id, &skipped);
+        }
+    }
+
     /// Stops the watch thread and waits for launches in progress.
     ///
     /// A launch can take up to the launcher's 30-second limit.

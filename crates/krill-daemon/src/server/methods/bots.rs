@@ -22,6 +22,7 @@ use super::orch::{Receipt, now, read, reject, store_error};
 use super::{Server, params, rpc_error};
 use crate::bots::convert::{core_agent, core_role, wire_bot};
 use crate::bots::{home, home_chat, look_around};
+use crate::platform::TERMINATE_SIGNAL;
 use crate::runtime::{DomainEvent, TermId, diagnostic};
 
 pub(super) fn call(server: &Server, method: &str, args: Value) -> Result<Value, RpcError> {
@@ -183,8 +184,15 @@ fn set(server: &Server, request: &wire::BotSet) -> Result<Value, RpcError> {
 }
 
 fn archive(server: &Server, request: &wire::BotArchive) -> Result<Value, RpcError> {
+    let mut home_terminal = None;
+    let mut owned_jobs = Vec::new();
     let outcome =
         Receipt::for_user(wire::BOT_ARCHIVE, &request.key, request)?.mutate(server, |tx| {
+            home_terminal = registry::get(tx, &request.name)?.and_then(|bot| bot.home_terminal);
+            owned_jobs = core_jobs::list(tx, Some(&request.name))?
+                .into_iter()
+                .map(|job| job.id)
+                .collect();
             registry::archive(tx, &request.name, now())?;
             let bot = registry::get(tx, &request.name)?.ok_or_else(|| {
                 reject(
@@ -194,7 +202,22 @@ fn archive(server: &Server, request: &wire::BotArchive) -> Result<Value, RpcErro
             })?;
             result(bot, "Its home folder was kept.")
         });
+    if outcome.is_ok() {
+        retire(server, &request.name, home_terminal, &owned_jobs);
+    }
     published(server, request.name.as_str(), outcome)
+}
+
+/// Ends what an archived bot left running: its Home Chat and its scheduled runs.
+fn retire(server: &Server, name: &str, home_terminal: Option<i64>, jobs: &[i64]) {
+    if let Some(id) = home_terminal.and_then(|id| u32::try_from(id).ok())
+        && let Err(error) = server.runtime.signal(TermId(id), TERMINATE_SIGNAL)
+    {
+        diagnostic(format_args!(
+            "cannot stop Home Chat {id} of archived bot {name}: {error}"
+        ));
+    }
+    server.jobs.cancel_bot(server, jobs);
 }
 
 /// Starts the bot's Home Chat when needed and returns the bot with its terminal.

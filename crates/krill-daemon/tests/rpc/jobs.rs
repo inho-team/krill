@@ -226,6 +226,38 @@ fn parallel_limit_queues_extra_runs() {
 }
 
 #[test]
+fn archiving_stops_home_chat_and_jobs() {
+    let mut fixture = Launcher::start();
+    write_config(&fixture.daemon.home, "[jobs]\nmax_parallel = 1\n");
+    fixture.create("alpha", "member");
+    let (home, _home_input) = fixture.agent_terminal("home");
+    assert_eq!(fixture.open("alpha"), home);
+    let (running, _input, _ready) = fixture.silent_agent("first");
+    let first = create_job(&mut fixture, "first", "on_failure");
+    let second = create_job(&mut fixture, "second", "on_failure");
+    let due = unix_ms() - 1000;
+    store(&fixture)
+        .write(|tx| {
+            let _rows = tx.execute("UPDATE jobs SET next_run_at = ?1", [due])?;
+            Ok(())
+        })
+        .unwrap();
+    make_due(&mut fixture, first, due);
+    wait_for(|| runs(&mut fixture, first).first().and_then(|run| run.1) == Some(running));
+    assert_eq!(statuses(&mut fixture, second), ["running"]);
+    let archived = fixture.client.call(
+        "bots.bot_archive",
+        json!({"key": user_key("archive"), "name": "alpha"}),
+    );
+    assert!(archived["bot"]["archived_at"].is_number());
+    wait_for(|| exited(&mut fixture, home));
+    wait_for(|| exited(&mut fixture, running));
+    wait_for(|| statuses(&mut fixture, second).first().map(String::as_str) == Some("skipped"));
+    wait_for(|| statuses(&mut fixture, first).first().map(String::as_str) != Some("running"));
+    assert_eq!(fixture.launches(), 2);
+}
+
+#[test]
 fn silent_result_is_not_posted() {
     let mut fixture = Launcher::start();
     fixture.create("alpha", "member");
