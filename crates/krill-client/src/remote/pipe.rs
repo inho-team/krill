@@ -4,7 +4,11 @@ use std::net::Shutdown;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use krill_protocol::remote::MAX_PLAINTEXT;
 use krill_protocol::wire::MAX_PENDING;
+use mio::Waker;
+
+const RESUME_RECEIVE_AT: usize = MAX_PENDING - MAX_PLAINTEXT;
 
 #[derive(Clone)]
 pub(crate) struct Pipe {
@@ -21,10 +25,10 @@ impl Drop for ClientEnd {
     }
 }
 
-#[derive(Default)]
 pub(super) struct Peer {
     incoming: Direction,
     outgoing: Direction,
+    wake: Waker,
 }
 
 #[derive(Default)]
@@ -42,8 +46,12 @@ struct Buffer {
 }
 
 impl Pipe {
-    pub(super) fn pair() -> (Self, Arc<Peer>) {
-        let peer = Arc::new(Peer::default());
+    pub(super) fn pair(wake: Waker) -> (Self, Arc<Peer>) {
+        let peer = Arc::new(Peer {
+            incoming: Direction::default(),
+            outgoing: Direction::default(),
+            wake,
+        });
         let client = Arc::new(ClientEnd {
             peer: Arc::clone(&peer),
         });
@@ -65,6 +73,7 @@ impl Pipe {
         if matches!(how, Shutdown::Write | Shutdown::Both) {
             self.client.peer.outgoing.close(None);
         }
+        self.client.peer.notify();
     }
 }
 
@@ -80,9 +89,13 @@ impl Read for Pipe {
                 state.bytes.is_empty() && !state.closed
             })
             .unwrap_or_else(PoisonError::into_inner);
+        let paused = state.bytes.len() > RESUME_RECEIVE_AT;
         let count = state.bytes.read(buf)?;
         if count != 0 {
             direction.changed.notify_all();
+        }
+        if paused && state.bytes.len() <= RESUME_RECEIVE_AT {
+            self.client.peer.notify();
         }
         if count == 0
             && let Some(failure) = state.failure.take()
@@ -104,7 +117,12 @@ impl Write for Pipe {
             return Err(io::Error::other("remote write pipe closed"));
         }
         let count = bytes.len().min(MAX_PENDING - state.bytes.len());
+        let was_empty = state.bytes.is_empty();
         state.bytes.extend(bytes.iter().take(count));
+        drop(state);
+        if was_empty {
+            self.client.peer.notify();
+        }
         Ok(count)
     }
 
@@ -114,6 +132,13 @@ impl Write for Pipe {
 }
 
 impl Peer {
+    fn notify(&self) {
+        drop(self.wake.wake());
+    }
+
+    pub(super) fn can_receive(&self) -> bool {
+        self.incoming.lock().bytes.len() <= RESUME_RECEIVE_AT
+    }
     pub(super) fn active(&self) -> bool {
         !self.outgoing.lock().closed && !self.incoming.lock().closed
     }
@@ -150,6 +175,7 @@ impl Peer {
     pub(super) fn finish(&self, failure: Option<String>) {
         self.incoming.close(failure);
         self.outgoing.close(None);
+        self.notify();
     }
 }
 
@@ -190,6 +216,7 @@ impl Direction {
 #[cfg(test)]
 mod tests {
     use super::{MAX_PENDING, Pipe};
+    use mio::{Poll, Token, Waker};
     use std::io::Read;
     use std::sync::mpsc;
     use std::thread;
@@ -197,7 +224,8 @@ mod tests {
 
     #[test]
     fn slow_consumer_receives_all_bytes_without_disconnect() {
-        let (mut pipe, peer) = Pipe::pair();
+        let poll = Poll::new().unwrap();
+        let (mut pipe, peer) = Pipe::pair(Waker::new(poll.registry(), Token(0)).unwrap());
         let (full, filled) = mpsc::channel();
         let (sent, completed) = mpsc::channel();
         let writer = thread::spawn(move || {

@@ -124,9 +124,10 @@ fn handshake(
     }
     let tcp = TcpStream::connect_timeout(&address, timeout)?;
     tcp.set_nodelay(true)?;
-    let transport = Transport {
+    let transport = Transport::Handshake {
         tcp,
-        deadline: Some((start, target.connect_timeout)),
+        start,
+        timeout: target.connect_timeout,
     };
     let config = WebSocketConfig::default()
         .read_buffer_size(8 * 1024)
@@ -160,42 +161,87 @@ fn remote_error(error: impl std::fmt::Display) -> ClientError {
     ClientError::Remote(error.to_string())
 }
 
-struct Transport {
-    tcp: TcpStream,
-    deadline: Option<(Instant, Duration)>,
+enum Transport {
+    Handshake {
+        tcp: TcpStream,
+        start: Instant,
+        timeout: Duration,
+    },
+    Ready(mio::net::TcpStream),
 }
 
 impl Transport {
-    fn remaining(&self) -> io::Result<Option<Duration>> {
-        let remaining = self
-            .deadline
-            .map(|(start, timeout)| timeout.saturating_sub(start.elapsed()));
-        if remaining == Some(Duration::ZERO) {
-            return Err(io::ErrorKind::TimedOut.into());
+    fn register(&mut self, registry: &mio::Registry, token: mio::Token) -> io::Result<()> {
+        let Self::Handshake { tcp, .. } = self else {
+            return Err(io::ErrorKind::AlreadyExists.into());
+        };
+        tcp.set_read_timeout(None)?;
+        tcp.set_write_timeout(None)?;
+        tcp.set_nonblocking(true)?;
+        let mut socket = mio::net::TcpStream::from_std(tcp.try_clone()?);
+        registry.register(
+            &mut socket,
+            token,
+            mio::Interest::READABLE | mio::Interest::WRITABLE,
+        )?;
+        *self = Self::Ready(socket);
+        Ok(())
+    }
+}
+
+fn remaining(start: Instant, timeout: Duration) -> io::Result<Duration> {
+    let remaining = timeout.saturating_sub(start.elapsed());
+    if remaining.is_zero() {
+        return Err(io::ErrorKind::TimedOut.into());
+    }
+    Ok(remaining)
+}
+
+fn retry_interrupted<T>(mut operation: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    loop {
+        match operation() {
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+            result => return result,
         }
-        Ok(remaining)
     }
 }
 
 impl Read for Transport {
     fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
-        if let Some(timeout) = self.remaining()? {
-            self.tcp.set_read_timeout(Some(timeout))?;
+        match self {
+            Self::Handshake {
+                tcp,
+                start,
+                timeout,
+            } => {
+                tcp.set_read_timeout(Some(remaining(*start, *timeout)?))?;
+                tcp.read(out)
+            }
+            Self::Ready(tcp) => retry_interrupted(|| tcp.read(out)),
         }
-        self.tcp.read(out)
     }
 }
 
 impl Write for Transport {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        if let Some(timeout) = self.remaining()? {
-            self.tcp.set_write_timeout(Some(timeout))?;
+        match self {
+            Self::Handshake {
+                tcp,
+                start,
+                timeout,
+            } => {
+                tcp.set_write_timeout(Some(remaining(*start, *timeout)?))?;
+                tcp.write(bytes)
+            }
+            Self::Ready(tcp) => retry_interrupted(|| tcp.write(bytes)),
         }
-        self.tcp.write(bytes)
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        self.tcp.flush()
+        match self {
+            Self::Handshake { tcp, .. } => tcp.flush(),
+            Self::Ready(tcp) => retry_interrupted(|| tcp.flush()),
+        }
     }
 }
 
@@ -203,17 +249,16 @@ impl Write for Transport {
 mod tests {
     use std::io::{Read, Write};
     use std::net::TcpListener;
-    use std::thread;
+    use std::thread::{self, JoinHandle};
     use std::time::{Duration, Instant};
 
     use krill_protocol::remote::{Intro, IntroReply, KeyPair, respond};
     use krill_protocol::wire::{self, Frame, Kind};
     use tungstenite::Message;
 
-    use super::{RemoteTarget, handshake};
+    use super::{RemoteTarget, Session, Transport, handshake};
 
-    #[test]
-    fn remote_pipe_echoes_frames() {
+    fn echo_session() -> (Session, JoinHandle<()>) {
         let daemon = KeyPair::generate().unwrap();
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap().to_string();
@@ -225,10 +270,28 @@ mod tests {
         };
         let worker = thread::spawn(move || serve_echo(&listener, &daemon));
 
-        let mut socket = handshake(&address, &target, &Intro::Resume, Instant::now())
-            .unwrap()
-            .into_socket()
-            .unwrap();
+        let session = handshake(&address, &target, &Intro::Resume, Instant::now()).unwrap();
+        (session, worker)
+    }
+
+    #[test]
+    fn remote_pump_clears_idle_read_timeout() {
+        let (session, worker) = echo_session();
+        let Transport::Handshake { tcp, .. } = session.socket.get_ref() else {
+            unreachable!("handshake transport expected")
+        };
+        let observer = tcp.try_clone().unwrap();
+        let pipe = session.into_socket().unwrap();
+        assert_eq!(observer.read_timeout().unwrap(), None);
+        drop(observer);
+        drop(pipe);
+        worker.join().unwrap();
+    }
+
+    #[test]
+    fn remote_pipe_echoes_frames() {
+        let (session, worker) = echo_session();
+        let mut socket = session.into_socket().unwrap();
         let expected: Vec<u8> = [(1, 4), (2, 4096), (3, 100 * 1024)]
             .into_iter()
             .flat_map(|(id, len)| {
