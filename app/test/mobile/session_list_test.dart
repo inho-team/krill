@@ -31,6 +31,13 @@ class _Machine extends MachineState {
   @override
   Future<void> start() async {}
 
+  void snapshot(List<TermInfo> terms) {
+    rows
+      ..clear()
+      ..addAll(terms);
+    notifyListeners();
+  }
+
   @override
   Future<JsonObject> call(String method, [JsonObject params = const {}]) async {
     calls.add((method, params));
@@ -85,6 +92,32 @@ Future<Fleet> _mount(
 }
 
 void main() {
+  testWidgets('live snapshots prune missing sessions and cap previews', (
+    tester,
+  ) async {
+    final a = _Machine([_row(1, 'Alpha session', AgentStatus.working)]);
+    final b = _Machine([_row(1, 'Bravo session', AgentStatus.working)]);
+    final fleet = await _mount(tester, a, b);
+    final [alpha, bravo] = fleet.sessions();
+    for (final session in [alpha, bravo]) {
+      fleet.togglePin(session);
+      fleet.markRead(session);
+      fleet.cachePreview(session, '${'🧑‍💻' * 120}truncated');
+      expect(fleet.preview(session), '🧑‍💻' * 120);
+    }
+
+    a.snapshot([]);
+    fleet.cachePreview(alpha, 'late preview');
+    a.snapshot([alpha.term]);
+    expect(fleet.pinned(alpha), isFalse);
+    expect(fleet.unread(alpha), isTrue);
+    expect(fleet.preview(alpha), isNull);
+    expect(fleet.pinned(bravo), isTrue);
+    expect(fleet.unread(bravo), isFalse);
+    expect(fleet.preview(bravo), '🧑‍💻' * 120);
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('groups_and_order_across_machines', (tester) async {
     await _mount(
       tester,

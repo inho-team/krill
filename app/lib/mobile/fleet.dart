@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show StringCharacters;
 
 import '../model/agents.dart';
 import '../model/machine_state.dart';
@@ -39,6 +40,7 @@ class Fleet extends ChangeNotifier {
   final MachinesStore store;
   final MachineState Function(MachineInfo) _create;
   final Map<String, MachineState> _machines = {};
+  final Map<String, VoidCallback> _listeners = {};
   final Map<String, List<SessionRef>> _cachedSessions = {};
   final Set<SessionKey> _pinned = {};
   final Map<SessionKey, int> _seen = {};
@@ -57,7 +59,7 @@ class Fleet extends ChangeNotifier {
       _seen[session.key] != session.term.statusSeq;
   String? preview(SessionRef session) =>
       session.term.status == AgentStatus.blocked
-      ? session.term.prompt?.title
+      ? session.term.prompt?.title.characters.take(120).toString()
       : _previews[session.key];
 
   Future<void> resume() async {
@@ -85,16 +87,23 @@ class Fleet extends ChangeNotifier {
     for (final id in _machines.keys.where((id) => !ids.contains(id)).toList()) {
       _remove(id);
       _cachedSessions.remove(id);
-      _pinned.removeWhere((key) => key.$1 == id);
-      _seen.removeWhere((key, _) => key.$1 == id);
-      _previews.removeWhere((key, _) => key.$1 == id);
+      _pruneSessions(id, const {});
     }
     final pending = <Future<void>>[];
     for (final machine in store.machines) {
       if (_machines.containsKey(machine.id)) continue;
       final state = _create(machine);
-      _machines[machine.id] = state;
-      state.addListener(notifyListeners);
+      final id = machine.id;
+      void changed() {
+        if (state.phase == ConnectionPhase.live) {
+          _pruneSessions(id, state.terms);
+        }
+        notifyListeners();
+      }
+
+      _machines[id] = state;
+      _listeners[id] = changed;
+      state.addListener(changed);
       pending.add(state.start());
     }
     notifyListeners();
@@ -107,8 +116,17 @@ class Fleet extends ChangeNotifier {
     if (state.phase == ConnectionPhase.live || state.terms.isNotEmpty) {
       _cachedSessions[id] = _entries(id, state).toList();
     }
-    state.removeListener(notifyListeners);
+    state.removeListener(_listeners.remove(id)!);
     state.dispose();
+  }
+
+  void _pruneSessions(String id, Map<int, TermInfo> terms) {
+    bool stale(SessionKey key) => key.$1 == id && !terms.containsKey(key.$2);
+    final preferences = _pinned.length + _seen.length;
+    _pinned.removeWhere(stale);
+    _seen.removeWhere((key, _) => stale(key));
+    _previews.removeWhere((key, _) => stale(key));
+    if (preferences != _pinned.length + _seen.length) _savePrefs();
   }
 
   Iterable<SessionRef> _entries(String id, MachineState state) sync* {
@@ -182,7 +200,9 @@ class Fleet extends ChangeNotifier {
   }
 
   void cachePreview(SessionRef session, String content) {
-    _previews[session.key] = content;
+    final state = _machines[session.machineId];
+    if (state == null || !state.terms.containsKey(session.term.id)) return;
+    _previews[session.key] = content.characters.take(120).toString();
     notifyListeners();
   }
 
