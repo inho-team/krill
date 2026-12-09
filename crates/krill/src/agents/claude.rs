@@ -12,6 +12,7 @@ pub(super) fn settings_json(krill_exe: &Path) -> Value {
         "Notification",
         "PermissionRequest",
         "Stop",
+        "StopFailure",
         "SessionStart",
     ]
     .into_iter()

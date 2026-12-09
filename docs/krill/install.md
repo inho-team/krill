@@ -64,7 +64,7 @@ tccutil reset ScreenCapture dev.krill.computer-use
 
 `krill run --agent codex`는 실행 환경의 `CODEX_HOME` 또는 기본값인 `~/.codex`에 저장된 파일 로그인을 사용합니다. 로그인 정보가 없다면 같은 환경에서 먼저 `codex login`을 실행하세요.
 
-Codex의 인증 저장 방식이 `keyring` 또는 `auto`라면 원본 홈의 `config.toml`에서 `cli_auth_credentials_store = "file"`로 설정한 뒤 `codex login`을 실행하세요. Krill은 별도 홈에 훅을 설치합니다. 필요하면 Krill에서 띄운 Codex의 `/hooks`에서 훅을 확인하고 승인하세요.
+Codex의 인증 저장 방식이 `keyring` 또는 `auto`라면 원본 홈의 `config.toml`에서 `cli_auth_credentials_store = "file"`로 설정한 뒤 `codex login`을 실행하세요. Krill은 전용 Codex 홈에 훅을 설치하고 그 홈의 `config.toml`에 파일 인증 방식을 설정합니다. Codex의 공유 백그라운드 서버는 홈별로 실행됩니다. 필요하면 Krill에서 띄운 Codex의 `/hooks`에서 훅을 확인하고 승인하세요.
 
 ## 에이전트 기본 인자 설정
 

@@ -6,8 +6,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use krill_protocol::api::{
-    self, AttachParams, AttachResult, DaemonInfoResult, DaemonMemoryResult, HolderInfo,
-    HolderMemory, MemSample, ProcessMemory, StatusReportParams, UnversionedDaemonInfoResult,
+    self, AttachParams, AttachResult, DaemonInfoResult, DaemonMemoryResult, Event,
+    EventsSubscribeResult, HolderInfo, HolderMemory, MemSample, ProcessMemory, StatusReportParams,
+    UnversionedDaemonInfoResult,
 };
 use krill_protocol::hello::{Hello, PROTOCOL};
 use krill_protocol::rpc::{Request, Response, RpcError};
@@ -263,6 +264,38 @@ fn doctor_reports_protocol_mismatch() {
         assert!(error.contains(&format!("CLI {PROTOCOL}")));
         assert!(error.contains("`krill daemon restart`"));
     }
+}
+
+#[test]
+fn events_stops_on_protocol_mismatch() {
+    let f = Fixture::new();
+    let listener = listen(&f);
+    let mut cli = piped_cli(&f, &["events", "--json"]);
+    let output = Lines::new(cli.0.stdout.take().unwrap());
+    let mut peer = Peer::accept(&listener);
+    let request = peer.request(api::EVENTS_SUBSCRIBE);
+    peer.success(request.id, &EventsSubscribeResult { channel: 1 });
+    peer.write(
+        1,
+        Kind::Data,
+        b"{\"type\":\"snapshot\",\"terms\":[]}\n".to_vec(),
+    );
+    assert_eq!(
+        json_result::<Event>(&output.next()),
+        Event::Snapshot { terms: vec![] }
+    );
+    drop(peer);
+
+    reject_hello(&listener);
+    // JSON mode reports the failure on stdout in the error envelope.
+    let error = json::<serde_json::Value>(&output.next());
+    assert_eq!(error["ok"], false);
+    let message = error["error"]["message"].as_str().unwrap_or_default();
+    assert!(
+        message.contains("데몬과 프로토콜 버전이 다릅니다"),
+        "{error}"
+    );
+    assert_eq!(cli.wait().code(), Some(1));
 }
 
 #[test]

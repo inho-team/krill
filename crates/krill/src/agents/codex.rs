@@ -1,5 +1,6 @@
-use std::fmt::Write;
-use std::io;
+use std::fmt::Write as _;
+use std::fs::File;
+use std::io::{self, Read, Write as _};
 use std::path::{Path, PathBuf};
 use std::{env, fs, path};
 
@@ -7,7 +8,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
-use super::{command_hook, trust, write_json};
+use super::{command_hook, trust, write_atomically, write_json};
 use crate::commands::Error;
 use crate::platform;
 
@@ -16,7 +17,7 @@ const LOGIN_REQUIRED: &str = "Codex에 먼저 로그인하세요: `codex login`"
 
 #[derive(Deserialize)]
 struct AuthConfig {
-    cli_auth_credentials_store: Option<String>,
+    cli_auth_credentials_store: Option<toml::Spanned<String>>,
 }
 
 pub(super) fn prepare_home(agents: &Path) -> Result<PathBuf, Error> {
@@ -125,9 +126,38 @@ fn auth_store(home: &Path) -> Result<Option<String>, Error> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error.into()),
     };
-    let parsed: AuthConfig = toml::from_str(&config)
+    Ok(auth_config(&config)?.map(toml::Spanned::into_inner))
+}
+
+fn auth_config(config: &str) -> Result<Option<toml::Spanned<String>>, Error> {
+    let parsed: AuthConfig = toml::from_str(config)
         .map_err(|_| Error::failure("Codex 홈의 config.toml을 읽을 수 없습니다"))?;
     Ok(parsed.cli_auth_credentials_store)
+}
+
+pub(super) fn ensure_file_auth(home: &Path) -> Result<(), Error> {
+    let path = home.join("config.toml");
+    let mut config = String::new();
+    let permissions = match File::open(&path) {
+        Ok(mut file) => {
+            let _bytes = file.read_to_string(&mut config)?;
+            Some(file.metadata()?.permissions())
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error.into()),
+    };
+    match auth_config(&config)? {
+        Some(value) if value.get_ref() == "file" => return Ok(()),
+        Some(value) => config.replace_range(value.span(), "\"file\""),
+        None => config.insert_str(0, "cli_auth_credentials_store = \"file\"\n"),
+    }
+    write_atomically(&path, |file| {
+        if let Some(permissions) = permissions {
+            file.set_permissions(permissions)?;
+        }
+        file.write_all(config.as_bytes())
+    })?;
+    Ok(())
 }
 
 const EVENTS: [(&str, &str); 8] = [

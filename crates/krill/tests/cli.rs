@@ -24,11 +24,13 @@ mod worktree;
 
 use std::fs;
 use std::io::Write;
+use std::os::unix::process::ExitStatusExt;
 use std::process::Stdio;
 use std::time::Duration;
 
 use krill_daemon::lock::CoreLock;
 use krill_protocol::api::{Event, LsResult, StatusResult, TermState};
+use rustix::process::{Pid, Signal, kill_process};
 
 use fixture::{Fixture, Lines, json, json_result, text, until};
 
@@ -189,6 +191,61 @@ fn json_output_matches_api_types() {
             terms: listed.terms
         }
     );
+}
+
+#[test]
+fn events_reconnect_after_daemon_restart() {
+    let f = Fixture::new();
+    let id = f.run("exec /bin/cat");
+    let old = f.info();
+    let mut events = fixture::ChildGuard(
+        f.cli()
+            .args(["events", "--json"])
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let output = Lines::new(events.0.stdout.take().unwrap());
+    assert_eq!(
+        json_result::<Event>(&output.next()),
+        Event::Snapshot {
+            terms: vec![f.term()]
+        }
+    );
+
+    let _stopped = f.ok(&["daemon", "stop"]);
+    assert_eq!(
+        json_result::<serde_json::Value>(&output.next()),
+        serde_json::json!({"type": "reconnected"})
+    );
+    let Event::Snapshot { terms } = json_result(&output.next()) else {
+        unreachable!("expected a snapshot after reconnect");
+    };
+    assert_eq!(terms.len(), 1);
+    assert_eq!(terms.first().unwrap().id.to_string(), id);
+    assert_ne!(old.pid, f.info().pid);
+
+    let created = f.run("exec /bin/cat").parse().unwrap();
+    assert_eq!(
+        json_result::<Event>(&output.next()),
+        Event::Created { id: created }
+    );
+
+    let pid = Pid::from_child(&events.0);
+    kill_process(pid, Signal::INT).unwrap();
+    assert_eq!(events.wait().signal(), Some(Signal::INT.as_raw()));
+}
+
+#[test]
+fn kill_defaults_to_hangup() {
+    let f = Fixture::new();
+    let id = f.run("trap '' TERM; printf 'ready for HUP\\n'; read -r line");
+    let mut attach = f.attach(&id);
+    Lines::new(attach.0.stdout.take().unwrap()).wait_for("ready for HUP");
+
+    let _output = f.ok(&["kill", &id]);
+    until(|| f.term().state == TermState::Exited);
+    assert_eq!(f.term().exit_signal, Some(Signal::HUP.as_raw()));
 }
 
 #[test]

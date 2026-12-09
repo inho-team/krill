@@ -6,6 +6,11 @@ mod unix;
 mod windows;
 
 #[cfg(unix)]
+pub(crate) const DEFAULT_KILL_SIGNAL: &str = "HUP";
+#[cfg(not(unix))]
+pub(crate) const DEFAULT_KILL_SIGNAL: &str = "TERM";
+
+#[cfg(unix)]
 pub(crate) use unix::{
     Terminal, core_locked, exec_agent, is_executable, link_codex_auth, process_exists, size,
 };

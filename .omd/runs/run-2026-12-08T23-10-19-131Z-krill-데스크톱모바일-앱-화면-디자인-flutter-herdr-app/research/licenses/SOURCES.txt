@@ -1,0 +1,2 @@
+source: https://github.com/orioncactus/pretendard/blob/main/LICENSE (fetched 2026-12-08T23:49:52Z); release v1.3.9 2023-11-05
+source: ~/orca/external/herdr-app@4db83ff assets/fonts/OFL.txt, OFL-JetBrainsMono.txt

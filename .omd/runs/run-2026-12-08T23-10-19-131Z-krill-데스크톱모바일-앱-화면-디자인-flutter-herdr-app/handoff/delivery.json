@@ -1,0 +1,166 @@
+{
+  "schema": "omd-delivery-v1",
+  "run_id": "run-2026-12-08T23-10-19-131Z-krill-데스크톱모바일-앱-화면-디자인-flutter-herdr-app",
+  "delivery_intent": "design-only",
+  "original_task": "krill 데스크톱·모바일 앱 화면 디자인 (Flutter, herdr-app 스타일)",
+  "consumer_route": null,
+  "implementation_owner": null,
+  "implementation_note": "design-only. 제품 코드는 바뀌지 않았다. 구현은 설계 승인 후 별도 계획(task.md).",
+  "acceptance": {
+    "design_system": {
+      "path": "DESIGN.md",
+      "version": "v6",
+      "sha256": "3b42a244cdb333d4eccb75af085bf3da75ba8d67935fea8f33b97e2de8059742",
+      "system_dir": ".omd/system/",
+      "adoption_transaction": "99690209393dcbc9",
+      "approval_receipt": "~/orca/projects/melody/.omd/runs/run-2026-12-08T23-10-19-131Z-krill-데스크톱모바일-앱-화면-디자인-flutter-herdr-app/system/approval-v6.json",
+      "checkpoint_receipt": "~/orca/projects/melody/.omd/runs/run-2026-12-08T23-10-19-131Z-krill-데스크톱모바일-앱-화면-디자인-flutter-herdr-app/system/checkpoint-v6.json",
+      "validate": "omd design-md validate: valid (structure/binding only)"
+    },
+    "screens": [
+      "D1 데스크톱 메인 창",
+      "D2 명령 팔레트·이동 창",
+      "D3 Files·Changes 패널",
+      "M1 모바일 세션 목록",
+      "M2 모바일 Chat UI",
+      "M3 모바일 터미널",
+      "M4 모바일 터미널 설정",
+      "M5 모바일 첫 연결"
+    ],
+    "checkpoints": [
+      "plan-review",
+      "ia-screens(#1)",
+      "design-md-preview·font-reconfirm(#2)",
+      "ship-gate(#3)",
+      "iter1-decisions",
+      "design-md-v4",
+      "ship-gate-2",
+      "design-md-v5",
+      "ship-gate-3",
+      "design-md-v6",
+      "final-ship-gate"
+    ],
+    "final_decision": "문서 정합만 맞추고 design-only로 마감"
+  },
+  "protected_behaviors": [
+    "모바일은 에이전트 세션을 Chat UI로 기본 표시, 세션별 원시 터미널 전환",
+    "모바일 터미널은 데스크톱 터미널을 폰 크기로 resize, 앱을 떠난 뒤 정책(폰 크기 유지 / 1·5·30분 뒤 복원, 기본 5분), 데스크톱에 복원 막대",
+    "상태 4종 working/blocked/done/idle, 정렬 blocked>done>working>idle",
+    "상주 메모리를 늘리는 시각 효과 금지(블러·겹친 반투명·장식 애니메이션 없음)",
+    "평범한 Ctrl+글자는 항상 터미널로, 앱 단축키는 ⌘⇧P / Ctrl+Shift+P 하나"
+  ],
+  "evidence": {
+    "references": "~/orca/projects/melody/.omd/runs/run-2026-12-08T23-10-19-131Z-krill-데스크톱모바일-앱-화면-디자인-flutter-herdr-app/references-cited.md",
+    "research": [
+      "~/orca/projects/melody/.omd/runs/run-2026-12-08T23-10-19-131Z-krill-데스크톱모바일-앱-화면-디자인-flutter-herdr-app/research/cluster-a-desktop.md",
+      "~/orca/projects/melody/.omd/runs/run-2026-12-08T23-10-19-131Z-krill-데스크톱모바일-앱-화면-디자인-flutter-herdr-app/research/cluster-b-mobile.md",
+      "~/orca/projects/melody/.omd/runs/run-2026-12-08T23-10-19-131Z-krill-데스크톱모바일-앱-화면-디자인-flutter-herdr-app/research/licenses/"
+    ],
+    "contrast": "~/orca/projects/melody/.omd/runs/run-2026-12-08T23-10-19-131Z-krill-데스크톱모바일-앱-화면-디자인-flutter-herdr-app/system/contrast-check.md",
+    "a11y": [
+      "~/orca/projects/melody/.omd/runs/run-2026-12-08T23-10-19-131Z-krill-데스크톱모바일-앱-화면-디자인-flutter-herdr-app/eval/a11y-report.md",
+      "~/orca/projects/melody/.omd/runs/run-2026-12-08T23-10-19-131Z-krill-데스크톱모바일-앱-화면-디자인-flutter-herdr-app/eval/a11y-report-iter1.md",
+      "~/orca/projects/melody/.omd/runs/run-2026-12-08T23-10-19-131Z-krill-데스크톱모바일-앱-화면-디자인-flutter-herdr-app/eval/a11y-report-iter2.md",
+      "~/orca/projects/melody/.omd/runs/run-2026-12-08T23-10-19-131Z-krill-데스크톱모바일-앱-화면-디자인-flutter-herdr-app/eval/a11y-report-iter3.md"
+    ],
+    "personas": "~/orca/projects/melody/.omd/runs/run-2026-12-08T23-10-19-131Z-krill-데스크톱모바일-앱-화면-디자인-flutter-herdr-app/persona-feedback/",
+    "critique": "~/orca/projects/melody/.omd/runs/run-2026-12-08T23-10-19-131Z-krill-데스크톱모바일-앱-화면-디자인-flutter-herdr-app/critique.md",
+    "trace": "~/orca/projects/melody/.omd/runs/run-2026-12-08T23-10-19-131Z-krill-데스크톱모바일-앱-화면-디자인-flutter-herdr-app/trace.jsonl"
+  },
+  "artifacts": {
+    "plan": "~/orca/projects/melody/.omd/runs/run-2026-12-08T23-10-19-131Z-krill-데스크톱모바일-앱-화면-디자인-flutter-herdr-app/OMD-PLAN.md",
+    "screens": "~/orca/projects/melody/.omd/runs/run-2026-12-08T23-10-19-131Z-krill-데스크톱모바일-앱-화면-디자인-flutter-herdr-app/screens.md",
+    "journey": "~/orca/projects/melody/.omd/runs/run-2026-12-08T23-10-19-131Z-krill-데스크톱모바일-앱-화면-디자인-flutter-herdr-app/journey.mmd",
+    "wireframes": "~/orca/projects/melody/.omd/runs/run-2026-12-08T23-10-19-131Z-krill-데스크톱모바일-앱-화면-디자인-flutter-herdr-app/wireframes/",
+    "components": [
+      "~/orca/projects/melody/.omd/runs/run-2026-12-08T23-10-19-131Z-krill-데스크톱모바일-앱-화면-디자인-flutter-herdr-app/components/manifest.md",
+      "~/orca/projects/melody/.omd/runs/run-2026-12-08T23-10-19-131Z-krill-데스크톱모바일-앱-화면-디자인-flutter-herdr-app/components/manifest.json"
+    ],
+    "copy": [
+      "~/orca/projects/melody/.omd/runs/run-2026-12-08T23-10-19-131Z-krill-데스크톱모바일-앱-화면-디자인-flutter-herdr-app/copy/microcopy.md",
+      "~/orca/projects/melody/.omd/runs/run-2026-12-08T23-10-19-131Z-krill-데스크톱모바일-앱-화면-디자인-flutter-herdr-app/copy/strings.json"
+    ],
+    "graph_generator": "~/orca/projects/melody/.omd/runs/run-2026-12-08T23-10-19-131Z-krill-데스크톱모바일-앱-화면-디자인-flutter-herdr-app/system/build_graph.py",
+    "snapshots": "~/orca/projects/melody/.omd/runs/run-2026-12-08T23-10-19-131Z-krill-데스크톱모바일-앱-화면-디자인-flutter-herdr-app/snapshots/",
+    "bundle": "~/orca/projects/melody/.omd/runs/run-2026-12-08T23-10-19-131Z-krill-데스크톱모바일-앱-화면-디자인-flutter-herdr-app/handoff/krill-design-handoff.zip"
+  },
+  "unknowns": [
+    {
+      "id": "a11y-idle-popover",
+      "kind": "accessibility",
+      "detail": "대기(idle) 표시가 팝오버(이동 창) 기본 바탕 위 2.77:1로 그래픽 대비 3:1 미달. v6 규칙은 hover·선택 바탕만 다룸. 그래프 변경 필요"
+    },
+    {
+      "id": "phone-sized-indicator-desktop",
+      "kind": "ux",
+      "detail": "데스크톱 사이드바·이동 창 행에 어느 페인이 폰 크기인지 표시가 없어 페인을 하나씩 열어 봐야 함"
+    },
+    {
+      "id": "selected-row-contrast-pairs",
+      "kind": "accessibility",
+      "detail": "팝오버 선택 행 글자(primary 9.8:1) 규칙은 있으나 contrast_pairs에 선언되지 않음; 규칙 문구 '4.78:1 이상'은 하한이 아님(popover 3.98, raised 3.59)"
+    },
+    {
+      "id": "shortcuts",
+      "kind": "deferred",
+      "detail": "전역 단축키(⌘⇧P 외), 탭 행·페인 구역 안 이동 키, 팔레트 복원 명령"
+    },
+    {
+      "id": "screen-reader-structure",
+      "kind": "deferred",
+      "detail": "화면 리더 읽기 구조(역할, 방송 중복 억제, 동작 뒤 포커스) 미선언"
+    },
+    {
+      "id": "always-allow-scope",
+      "kind": "deferred",
+      "detail": "'이 명령은 항상 허용'의 범위(명령/접두/세션/영구) — 에이전트 권한 모델에 달림"
+    },
+    {
+      "id": "escape-key-priority",
+      "kind": "deferred",
+      "detail": "⌘⇧P / Ctrl+Shift+P와 터미널 프로그램 키가 겹칠 때 우선순위"
+    },
+    {
+      "id": "new-space-result",
+      "kind": "deferred",
+      "detail": "'새 space 만들기'를 누른 뒤 동작(폴더 선택 등)"
+    },
+    {
+      "id": "m5-transport",
+      "kind": "deferred",
+      "detail": "M5 연결 방법·실패 원인·연결 중 취소 — 전송 방식 결정 뒤(docs/analysis/03)"
+    },
+    {
+      "id": "icon-set",
+      "kind": "deferred",
+      "detail": "UI 아이콘 세트 미정(경고 삼각형 안에 '!' 금지 조건 포함)"
+    },
+    {
+      "id": "phone-terminal-feedback",
+      "kind": "deferred",
+      "detail": "폰 터미널 ^C 도달 표시, 복원까지 남은 시간, 복원 뒤 크기 칩 상태"
+    },
+    {
+      "id": "daemon-api",
+      "kind": "requirement",
+      "detail": "세션별 터미널 크기 소유 상태(데스크톱/폰, 폰 크기 잔류) 조회·구독 + 복원 RPC(세션 하나 / 이 컴퓨터 전부)"
+    },
+    {
+      "id": "project-validator-decision-file",
+      "kind": "tooling",
+      "detail": "독립 프로젝트 검증기가 .omd/design-system-decision.json(Autopilot 전용)을 요구해 실패. harness 공식 체인은 이 파일을 만들지 않으며 adopt 내부 증명은 통과. 파일은 만들지 않음"
+    },
+    {
+      "id": "cross-family-jury",
+      "kind": "validation-gap",
+      "detail": "교차 모델 심사 미실행(다른 모델 계열 없음)"
+    },
+    {
+      "id": "consumer-route",
+      "kind": "verification",
+      "detail": "구현 전이라 실제 앱 경로·뷰포트 검증 없음(consumer_route=null)"
+    }
+  ],
+  "verification_plan": "구현 단계에서 같은 화면·뷰포트·상태로 검증: (1) Flutter 화면을 macOS·Windows·iOS·Android에서 띄워 DESIGN.md v6 토큰·대비를 실제 렌더로 재측정 (2) 키보드: ⌘⇧P/Ctrl+Shift+P 탈출과 구역 순서·진입 위치 (3) VoiceOver/TalkBack/Narrator로 권한 카드 착지·상태 읽기 (4) 폰 크기 resize·복원 흐름을 데몬 API로 왕복 확인 (5) 페르소나 4명 과제를 실제 빌드로 재실행",
+  "created_at": "2026-12-09T02:16:43Z"
+}

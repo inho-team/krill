@@ -5,7 +5,6 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use clap::{Subcommand, ValueEnum};
 use krill_client::Client;
-use krill_client::events::Events;
 use krill_protocol::api::{
     self, DEFAULT_TERM_WAIT_TIMEOUT_MS, Empty, KillParams, LsResult, RmParams, SendParams,
     StatusParams, StatusResult, TermId, TermReadParams, TermReadResult, TermWaitParams,
@@ -14,7 +13,7 @@ use krill_protocol::api::{
 use krill_protocol::errors;
 
 use super::{Error, attach, call, empty, options, require_text, run, terminal_not_found};
-use crate::output;
+use crate::{output, platform};
 
 #[derive(Subcommand)]
 pub(super) enum Action {
@@ -57,8 +56,8 @@ pub(super) enum Action {
     Close {
         #[arg(long, value_name = "ID")]
         terminal: Option<TermId>,
-        #[arg(long, value_parser = parse_signal, help = "TERM, INT, HUP, KILL 또는 시그널 번호를 지정합니다.")]
-        signal: Option<i32>,
+        #[arg(long, value_parser = parse_signal, default_value = platform::DEFAULT_KILL_SIGNAL, help = "TERM, INT, HUP, KILL 또는 시그널 번호를 지정합니다.")]
+        signal: i32,
     },
     #[command(about = "종료된 터미널을 목록에서 제거합니다.")]
     Rm {
@@ -126,6 +125,7 @@ pub(super) fn execute(action: Action, json: bool) -> Result<(), Error> {
         Action::Create(args) => run::execute(&options()?, args, json),
         Action::Close { terminal, signal } => {
             let id = resolve(terminal)?;
+            let signal = Some(signal);
             empty(&connect()?, api::KILL, &KillParams { id, signal }, json)
         }
         Action::Rm { terminal } => {
@@ -138,7 +138,7 @@ pub(super) fn execute(action: Action, json: bool) -> Result<(), Error> {
             attach::execute(connect()?, id, no_raw)
         }
         Action::Status { terminal } => status(Some(resolve(terminal)?), json),
-        Action::Events => events(json),
+        Action::Events => super::events::execute(&options()?, json),
     }
 }
 
@@ -205,13 +205,6 @@ fn wait(params: TermWaitParams, json: bool) -> Result<(), Error> {
 pub(super) fn status(id: Option<TermId>, json: bool) -> Result<(), Error> {
     let result: StatusResult = call(&connect()?, api::STATUS, &StatusParams { id })?;
     output::status(&result, json)
-}
-
-fn events(json: bool) -> Result<(), Error> {
-    let mut events = Events::subscribe(&connect()?)?;
-    loop {
-        output::event(&events.next()?, json)?;
-    }
 }
 
 pub(super) fn parse_signal(value: &str) -> Result<i32, &'static str> {

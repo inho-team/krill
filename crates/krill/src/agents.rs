@@ -69,9 +69,9 @@ impl Agent {
             }
             Self::Codex => {
                 let home = codex::prepare_home(&dir)?;
+                codex::ensure_file_auth(&home)?;
                 codex::install_hooks(&home, &executable)?;
                 set_env(env, "CODEX_HOME", utf8(&home)?);
-                argv.extend(["-c".into(), "cli_auth_credentials_store=\"file\"".into()]);
             }
         }
         Ok(argv)
@@ -104,14 +104,22 @@ fn command_hook(executable: &Path, args: &str) -> Value {
 }
 
 fn write_json(path: &Path, contents: &Value) -> io::Result<()> {
+    write_atomically(path, |file| {
+        serde_json::to_writer_pretty(&mut *file, contents).map_err(io::Error::other)?;
+        file.write_all(b"\n")
+    })
+}
+
+fn write_atomically(
+    path: &Path,
+    write: impl FnOnce(&mut File) -> io::Result<()>,
+) -> io::Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
     let temp = path.with_extension(format!("{}.tmp", process::id()));
     let mut file = File::create_new(&temp)?;
-    let result = serde_json::to_writer_pretty(&mut file, contents)
-        .map_err(io::Error::other)
-        .and_then(|()| file.write_all(b"\n"));
+    let result = write(&mut file);
     drop(file);
     let result = result.and_then(|()| fs::rename(&temp, path));
     if result.is_err() {

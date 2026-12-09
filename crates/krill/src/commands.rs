@@ -14,7 +14,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use terminal::Action;
 
-use crate::{agents::Agent, output};
+use crate::{agents::Agent, output, platform};
 
 mod agent;
 mod agents;
@@ -22,6 +22,7 @@ mod attach;
 mod browser;
 mod computer;
 mod daemon;
+mod events;
 mod hook;
 mod orchestration;
 mod repo;
@@ -108,8 +109,8 @@ enum Command {
     #[command(hide = true)]
     Kill {
         id: TermId,
-        #[arg(long, value_parser = terminal::parse_signal, help = "TERM, INT, HUP, KILL 또는 시그널 번호를 지정합니다.")]
-        signal: Option<i32>,
+        #[arg(long, value_parser = terminal::parse_signal, default_value = platform::DEFAULT_KILL_SIGNAL, help = "TERM, INT, HUP, KILL 또는 시그널 번호를 지정합니다.")]
+        signal: i32,
     },
     #[command(hide = true)]
     Rm { id: TermId },
