@@ -570,5 +570,6 @@
         "type": "String"
       }
     }
-  }
+  },
+  "d3_list_truncated": "일부 항목은 생략됐어요"
 }

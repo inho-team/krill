@@ -88,6 +88,7 @@ pub const METHODS: &[&str] = &[
     crate::agent::PROMPT_ANSWER,
     crate::agent::CHAT_SUBSCRIBE,
     crate::agent::CHAT_REPLY,
+    crate::fs::FS_LIST,
     crate::git::GIT_STATUS,
     crate::git::GIT_DIFF,
     EVENTS_SUBSCRIBE,

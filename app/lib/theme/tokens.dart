@@ -80,6 +80,7 @@ abstract final class KrillSpace {
   static const sheetInset = 8.0;
   static const toastInset = 16.0;
   static const paletteTop = 60.0;
+  static const fileIndent = 12.0;
 }
 
 abstract final class KrillMotion {

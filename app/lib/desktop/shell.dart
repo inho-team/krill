@@ -18,6 +18,7 @@ import 'pane_frame.dart';
 import 'rail.dart';
 import 'sheet.dart';
 import 'sidebar.dart';
+import 'side_panel.dart';
 import 'tab_row.dart';
 import 'toasts.dart';
 
@@ -47,6 +48,12 @@ class _DesktopShellState extends State<DesktopShell> {
   final _searchFocus = FocusNode(debugLabel: 'Sidebar search');
   final _tabFocus = FocusNode(debugLabel: 'Active tab');
   final _recentCommands = <String>[];
+  final _openPanels = <String, DesktopPanelKind>{};
+  final _lastPanels = <String, DesktopPanelKind>{};
+  final _panelFocus = FocusNode(debugLabel: 'First panel row');
+  double _panelWidth = KrillSizes.panelSide;
+  int _panelRefresh = 0;
+  ConnectionPhase? _previousPhase;
   bool _popupOpen = false;
   Map<int, AgentStatus?> _previousStatuses = {};
   bool _hasSnapshot = false;
@@ -112,6 +119,13 @@ class _DesktopShellState extends State<DesktopShell> {
 
   void _changed() {
     final terms = _machine.terms;
+    final phase = _machine.phase;
+    if (_previousPhase == ConnectionPhase.reconnecting &&
+        phase == ConnectionPhase.live) {
+      _panelRefresh++;
+      _loadedBranchSpace = null;
+    }
+    _previousPhase = phase;
     final alerts = <TermInfo>[];
     for (final term in terms.values) {
       if (_hasSnapshot &&
@@ -545,7 +559,28 @@ class _DesktopShellState extends State<DesktopShell> {
     _chooseTab(tab.id, term: term);
   }
 
-  void _focusSidePanel() => _tabFocus.requestFocus();
+  void _focusSidePanel() {
+    final space = _space;
+    if (space == null) return;
+    setState(
+      () => _openPanels.putIfAbsent(
+        space.id,
+        () => _lastPanels[space.id] ?? DesktopPanelKind.files,
+      ),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _space?.id == space.id) _panelFocus.requestFocus();
+    });
+  }
+
+  void _togglePanel(Space space, DesktopPanelKind kind) => setState(() {
+    if (_openPanels[space.id] == kind) {
+      _openPanels.remove(space.id);
+    } else {
+      _openPanels[space.id] = kind;
+      _lastPanels[space.id] = kind;
+    }
+  });
 
   Future<void> _showGoTo() async {
     if (_popupOpen || !mounted) return;
@@ -729,6 +764,7 @@ class _DesktopShellState extends State<DesktopShell> {
     HardwareKeyboard.instance.removeHandler(_onShortcut);
     _searchFocus.dispose();
     _tabFocus.dispose();
+    _panelFocus.dispose();
     for (final focus in _focusNodes.values) {
       focus.dispose();
     }
@@ -760,30 +796,7 @@ class _DesktopShellState extends State<DesktopShell> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _sidebar(space, terms, rail),
-                  Expanded(
-                    child: Column(
-                      children: [
-                        DesktopTabRow(
-                          tabs: space?.tabs ?? const [],
-                          terms: terms,
-                          active: tab?.id,
-                          onSelect: _chooseTab,
-                          onRename: _rename,
-                          onClose: _close,
-                          focusNode: _tabFocus,
-                          onNewTab: space == null ? null : _newTab,
-                          onReorder: (id, newIndex) {
-                            if (space != null) {
-                              unawaited(
-                                _apply(moveTab(space.id, id, newIndex)),
-                              );
-                            }
-                          },
-                        ),
-                        Expanded(child: _workArea(space, tab, terms)),
-                      ],
-                    ),
-                  ),
+                  Expanded(child: _workColumn(space, tab, terms)),
                 ],
               ),
               if (_notices.isNotEmpty)
@@ -802,6 +815,69 @@ class _DesktopShellState extends State<DesktopShell> {
       ),
     );
   }
+
+  Widget _workColumn(Space? space, LayoutTab? tab, Map<int, TermInfo> terms) =>
+      LayoutBuilder(
+        builder: (context, constraints) {
+          final kind = _openPanels[space?.id];
+          final remaining = constraints.maxWidth - KrillSizes.panelMin;
+          final width = _panelWidth.clamp(
+            0.0,
+            remaining.clamp(0.0, KrillSizes.panelMax),
+          );
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: Column(
+                  children: [
+                    DesktopTabRow(
+                      tabs: space?.tabs ?? const [],
+                      terms: terms,
+                      active: tab?.id,
+                      onSelect: _chooseTab,
+                      onRename: _rename,
+                      onClose: _close,
+                      focusNode: _tabFocus,
+                      onNewTab: space == null ? null : _newTab,
+                      panel: kind,
+                      onPanel: space == null
+                          ? null
+                          : (kind) => _togglePanel(space, kind),
+                      onReorder: (id, newIndex) {
+                        if (space != null) {
+                          unawaited(_apply(moveTab(space.id, id, newIndex)));
+                        }
+                      },
+                    ),
+                    Expanded(child: _workArea(space, tab, terms)),
+                  ],
+                ),
+              ),
+              if (space != null && kind != null && width >= KrillSizes.panelMin)
+                SizedBox(
+                  width: width,
+                  child: SidePanel(
+                    key: ValueKey('${space.id}:${kind.name}'),
+                    kind: kind,
+                    space: space,
+                    call: _machine.call,
+                    branch: _branch,
+                    firstFocus: _panelFocus,
+                    refresh: _panelRefresh,
+                    onClose: () => _togglePanel(space, kind),
+                    onResize: (delta) => setState(
+                      () => _panelWidth = (width + delta).clamp(
+                        KrillSizes.panelMin,
+                        KrillSizes.panelMax,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
+      );
 
   Widget _workArea(Space? space, LayoutTab? tab, Map<int, TermInfo> terms) {
     if (space != null && tab != null) {

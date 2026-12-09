@@ -6,6 +6,7 @@ pub mod api;
 pub mod browser;
 pub mod computer;
 pub mod errors;
+pub mod fs;
 pub mod git;
 pub mod hello;
 pub mod holder;
