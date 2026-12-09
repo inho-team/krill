@@ -24,6 +24,7 @@ pub(crate) struct Receipts {
 struct Receipt {
     id: String,
     fingerprint: PayloadHash,
+    completed: bool,
     result: Option<Value>,
 }
 
@@ -35,6 +36,17 @@ impl Receipts {
         key: &EditKey,
         params: &Value,
         f: impl FnOnce() -> Result<Value, RpcError>,
+    ) -> Result<Value, RpcError> {
+        self.run_with_replay(conn, method, key, params, |_| f())
+    }
+
+    pub(crate) fn run_with_replay(
+        &self,
+        conn: ConnId,
+        method: &str,
+        key: &EditKey,
+        params: &Value,
+        f: impl FnOnce(bool) -> Result<Value, RpcError>,
     ) -> Result<Value, RpcError> {
         let mut payload = params.clone();
         if let Some(object) = payload.as_object_mut() {
@@ -56,6 +68,7 @@ impl Receipts {
         let mut receipt = prior.unwrap_or_else(|| Receipt {
             id: key.request_id.clone(),
             fingerprint,
+            completed: false,
             result: None,
         });
         if receipt.fingerprint != fingerprint {
@@ -66,11 +79,17 @@ impl Receipts {
             )
             .into());
         }
-        let result = receipt.result.clone().map_or_else(f, Ok);
-        if let Ok(value) = &result
-            && serde_json::to_vec(value).is_ok_and(|bytes| bytes.len() <= MAX_RESULT_BYTES)
+        let result = receipt
+            .result
+            .clone()
+            .map_or_else(|| f(receipt.completed), Ok);
+        if !receipt.completed
+            && let Ok(value) = &result
         {
-            receipt.result = Some(value.clone());
+            if serde_json::to_vec(value).is_ok_and(|bytes| bytes.len() <= MAX_RESULT_BYTES) {
+                receipt.result = Some(value.clone());
+            }
+            receipt.completed = true;
         }
         receipts.push_back(receipt);
         if receipts.len() > MAX_ENTRIES {

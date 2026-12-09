@@ -76,10 +76,6 @@ impl Outbox {
             .is_some_and(|queue| queue.push(Arc::new(event), size))
     }
 
-    #[expect(
-        dead_code,
-        reason = "Document event producers are added in a later task"
-    )]
     pub(crate) fn send_all(&self, conns: impl IntoIterator<Item = ConnId>, event: &Event) {
         let size = event_size(event);
         let mut queues = self.queues.lock().unwrap_or_else(PoisonError::into_inner);
@@ -184,20 +180,18 @@ impl Write for Size {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
+    use std::sync::Weak;
 
     use krill_protocol::api::Event;
 
     use super::Outbox;
     use crate::editor::ConnId;
-    use crate::platform::WakeReader;
 
     #[test]
     fn send_reaches_only_the_registered_connection() {
         let outbox = Outbox::default();
-        let (_reader, wake) = WakeReader::pair().unwrap();
-        let one = outbox.register(ConnId(1), Arc::downgrade(&wake));
-        let two = outbox.register(ConnId(2), Arc::downgrade(&wake));
+        let one = outbox.register(ConnId(1), Weak::new());
+        let two = outbox.register(ConnId(2), Weak::new());
         assert!(outbox.send(ConnId(1), Event::Missed));
         assert!(matches!(one.try_recv(), Some(Event::Missed)));
         assert!(two.try_recv().is_none());
@@ -211,8 +205,7 @@ mod tests {
     #[test]
     fn overflow_marks_missed() {
         let outbox = Outbox::default();
-        let (_reader, wake) = WakeReader::pair().unwrap();
-        let sub = outbox.register(ConnId(1), Arc::downgrade(&wake));
+        let sub = outbox.register(ConnId(1), Weak::new());
         for _ in 0..1024 {
             assert!(outbox.send(ConnId(1), Event::Missed));
         }
@@ -226,8 +219,7 @@ mod tests {
     #[test]
     fn dropping_sub_unregisters() {
         let outbox = Outbox::default();
-        let (_reader, wake) = WakeReader::pair().unwrap();
-        let sub = outbox.register(ConnId(1), Arc::downgrade(&wake));
+        let sub = outbox.register(ConnId(1), Weak::new());
         drop(sub);
         assert!(!outbox.send(ConnId(1), Event::Missed));
     }

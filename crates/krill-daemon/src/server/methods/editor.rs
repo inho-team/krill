@@ -3,7 +3,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use krill_core::editor::file::{self, FileError, Loaded};
+use krill_core::editor::file::{self, Loaded};
 use krill_core::editor::{project, settings};
 use krill_protocol::editor::{
     EDITOR_SETTINGS, EditorSettingsParams, EditorSettingsResult, FS_PROJECT_DIR, FS_READ, FS_WRITE,
@@ -15,10 +15,13 @@ use krill_protocol::rpc::RpcError;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
+use crate::editor::docs::disk_hash;
 use crate::editor::{EditorError, Peer, scope};
 use crate::runtime::diagnostic;
 
 use super::{Server, value};
+
+mod documents;
 
 pub(super) fn call(
     server: &Server,
@@ -38,7 +41,7 @@ pub(super) fn call(
         }),
         FS_PROJECT_DIR => editor_params(args).and_then(|params| project_dir(server, &params)),
         EDITOR_SETTINGS => editor_params(args).and_then(|params| run_templates(server, &params)),
-        _ => return None,
+        _ => return documents::call(server, peer, method, args),
     })
 }
 
@@ -96,17 +99,10 @@ fn write(server: &Server, params: &FsWriteParams) -> Result<Value, RpcError> {
         }
         return Err(EditorError::Io(error).into());
     }
+    server.editor.docs.disk_changed(&path);
     value(HashResult {
         hash: file::hash(bytes),
     })
-}
-
-fn disk_hash(path: &Path) -> Result<Option<String>, EditorError> {
-    match file::load(path) {
-        Ok(Loaded::Text { hash, .. } | Loaded::Binary { hash }) => Ok(Some(hash)),
-        Err(FileError::NotFound) => Ok(None),
-        Err(error) => Err(error.into()),
-    }
 }
 
 fn project_dir(server: &Server, params: &FsProjectDirParams) -> Result<Value, RpcError> {

@@ -13,10 +13,12 @@ use serde_json::json;
 use crate::paths::SessionPaths;
 use crate::server::ConnectionOrigin;
 
+pub(crate) mod docs;
 mod outbox;
 mod receipts;
 pub(crate) mod scope;
 
+use docs::{DocStore, NoWatch, Recovery};
 pub(crate) use outbox::{Outbox, OutboxSub};
 use receipts::Receipts;
 
@@ -29,10 +31,6 @@ pub(crate) struct Peer {
 }
 
 impl Peer {
-    #[expect(
-        dead_code,
-        reason = "Document RPCs use the peer holder in a later task"
-    )]
     pub(crate) fn holder(&self) -> Holder {
         let device = match &self.origin {
             ConnectionOrigin::Local => "local".into(),
@@ -46,8 +44,23 @@ impl Peer {
     }
 }
 
+pub(crate) struct Actor {
+    pub(crate) conn: ConnId,
+    pub(crate) holder: Holder,
+}
+
+impl From<&Peer> for Actor {
+    fn from(peer: &Peer) -> Self {
+        Self {
+            conn: peer.conn,
+            holder: peer.holder(),
+        }
+    }
+}
+
 pub(crate) struct Editor {
     pub(crate) outbox: Arc<Outbox>,
+    pub(crate) docs: Arc<DocStore>,
     pub(crate) receipts: Receipts,
     pub(crate) home: PathBuf,
     disk_writes: Mutex<()>,
@@ -55,8 +68,11 @@ pub(crate) struct Editor {
 
 impl Editor {
     pub(crate) fn new(paths: &SessionPaths) -> Self {
+        let outbox = Arc::new(Outbox::default());
+        let docs = DocStore::new(Recovery, Arc::clone(&outbox), Arc::new(NoWatch));
         Self {
-            outbox: Arc::new(Outbox::default()),
+            outbox,
+            docs,
             receipts: Receipts::default(),
             home: crate::bots::jobs::krill_home(&paths.root),
             disk_writes: Mutex::default(),
@@ -71,20 +87,15 @@ impl Editor {
 
     pub(crate) fn disconnected(&self, conn: ConnId) {
         self.receipts.forget(conn);
+        self.docs.disconnect(conn);
     }
 }
 
 #[derive(Debug)]
 pub(crate) enum EditorError {
-    Code {
-        code: &'static str,
-        detail: String,
-    },
-    Conflict {
-        disk_hash: Option<String>,
-    },
+    Code { code: &'static str, detail: String },
+    Conflict { disk_hash: Option<String> },
     NotFound,
-    #[expect(dead_code, reason = "The document limit is added in a later task")]
     TooMany,
     Invalid(String),
     Io(io::Error),
