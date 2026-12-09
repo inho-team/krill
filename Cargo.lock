@@ -994,6 +994,7 @@ name = "krill-bridge"
 version = "0.3.0"
 dependencies = [
  "anyhow",
+ "core-foundation",
  "flutter_rust_bridge",
  "krill-client",
  "krill-daemon",

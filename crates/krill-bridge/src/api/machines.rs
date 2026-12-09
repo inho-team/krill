@@ -54,7 +54,10 @@ struct StoredMachine {
 /// # Errors
 /// Returns an error if the registry cannot be read or decoded.
 pub fn machines(app_dir: String) -> Result<Vec<MachineInfo>> {
-    let stored = read_registry(&PathBuf::from(app_dir))?;
+    let app_dir = PathBuf::from(app_dir);
+    #[cfg(target_os = "ios")]
+    protect_key_directory(&app_dir)?;
+    let stored = read_registry(&app_dir)?;
     let local = MachineInfo {
         id: LOCAL_ID.into(),
         name: "this_computer".into(),
@@ -93,6 +96,8 @@ pub fn add_machine(
         addresses: target.addresses,
     };
     let key = key_path(app_dir, &info.id).context(REGISTERED_WITHOUT_STORAGE)?;
+    #[cfg(target_os = "ios")]
+    protect_key_directory(app_dir).context(REGISTERED_WITHOUT_STORAGE)?;
     atomic_write(&key, &target.device.private).context(REGISTERED_WITHOUT_STORAGE)?;
     registry.push(StoredMachine {
         info: info.clone(),
@@ -164,6 +169,35 @@ fn key_path(app_dir: &Path, id: &str) -> Result<PathBuf> {
         "invalid remote machine identifier"
     );
     Ok(app_dir.join("keys").join(id))
+}
+
+#[cfg(target_os = "ios")]
+#[expect(
+    unsafe_code,
+    reason = "Core Foundation exposes backup exclusion through C FFI"
+)]
+fn protect_key_directory(app_dir: &Path) -> Result<()> {
+    use core_foundation::base::TCFType as _;
+    use core_foundation::boolean::CFBoolean;
+    use core_foundation::url::{
+        CFURL, CFURLSetResourcePropertyForKey, kCFURLIsExcludedFromBackupKey,
+    };
+
+    let directory = app_dir.join("keys");
+    fs::create_dir_all(&directory)?;
+    let url = CFURL::from_path(&directory, true).context("invalid key directory URL")?;
+    // SAFETY: The URL and Boolean are live Core Foundation objects. The key
+    // is a framework constant and the optional error output can be null.
+    let excluded = unsafe {
+        CFURLSetResourcePropertyForKey(
+            url.as_concrete_TypeRef(),
+            kCFURLIsExcludedFromBackupKey,
+            CFBoolean::true_value().as_CFTypeRef(),
+            std::ptr::null_mut(),
+        )
+    };
+    ensure!(excluded != 0, "could not exclude device keys from backup");
+    Ok(())
 }
 
 fn read_registry(root: &Path) -> Result<Vec<StoredMachine>> {
