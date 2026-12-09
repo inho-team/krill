@@ -1,0 +1,23 @@
+name: krill_flutter_spike
+description: Disposable desktop terminal renderer comparison for Krill.
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: '>=3.9.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_rust_bridge: 2.13.0
+  webview_flutter: 4.14.1
+  xterm: 4.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/web/
+  fonts:
+    - family: JetBrains Mono
+      fonts:
+        - asset: assets/web/JetBrainsMono-Medium.ttf

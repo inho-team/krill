@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="xterm.css">
+<style>
+  @font-face { font-family: JetBrains; src: url(JetBrainsMono-Medium.ttf); font-weight: 500; }
+  html, body, #terminal { height: 100%; margin: 0; overflow: hidden; background: #17191d; }
+</style>
+<div id="terminal"></div>
+<script src="xterm.js"></script>
+<script src="addon-fit.js"></script>
+<script>
+  const send = (type, fields = {}) => Spike.postMessage(JSON.stringify({type, ...fields}));
+  const terminal = new Terminal({
+    fontFamily: 'JetBrains, monospace', fontWeight: 500, fontSize: 14,
+    lineHeight: 1, scrollback: 10000, cursorBlink: false,
+    theme: {background: '#17191d', foreground: '#d2d4d9', cursor: '#d2d4d9'},
+  });
+  const fit = new FitAddon.FitAddon();
+  const afterPaint = (fn) => requestAnimationFrame(() => requestAnimationFrame(fn));
+  window.spike = {
+    write(text, ack) {
+      terminal.write(text,
+        ack ? () => afterPaint(() => send('paint', {ack})) : undefined);
+    },
+    scroll() {
+      let first, previous;
+      const intervals = [];
+      function step(now) {
+        first ??= now;
+        if (previous !== undefined) intervals.push(now - previous);
+        previous = now;
+        if (now - first >= 2000) {
+          terminal.scrollToBottom();
+          send('scroll', {intervals});
+          return;
+        }
+        terminal.scrollLines(-3);
+        requestAnimationFrame(step);
+      }
+      requestAnimationFrame(step);
+    },
+    focus() { terminal.focus(); },
+    paste(text) { terminal.paste(text); },
+    screen() {
+      const buffer = terminal.buffer.active;
+      return Array.from({length: terminal.rows}, (_, row) =>
+        buffer.getLine(buffer.viewportY + row)?.translateToString(true) ?? '').join('\n');
+    },
+  };
+  terminal.onData((data) => send('input', {data}));
+  terminal.onResize(({cols, rows}) => send('size', {cols, rows}));
+  for (const event of ['compositionstart', 'compositionupdate', 'compositionend']) {
+    document.addEventListener(event, (e) => send('composition', {event, data: e.data}), true);
+  }
+  document.fonts.load('500 14px JetBrains').then(() => {
+    terminal.loadAddon(fit);
+    terminal.open(document.getElementById('terminal'));
+    fit.fit();
+    new ResizeObserver(() => fit.fit()).observe(document.body);
+    send('ready', {cols: terminal.cols, rows: terminal.rows});
+  }).catch((error) => send('error', {message: String(error)}));
+</script>
+</html>

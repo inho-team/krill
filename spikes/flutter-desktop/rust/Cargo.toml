@@ -1,0 +1,18 @@
+[package]
+name = "krill_flutter_spike"
+version = "0.1.0"
+edition = "2024"
+
+[workspace]
+
+[lib]
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[dependencies]
+anyhow = "1"
+flutter_rust_bridge = "=2.13.0"
+krill-client = { path = "../../../crates/krill-client" }
+krill-protocol = { path = "../../../crates/krill-protocol" }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }

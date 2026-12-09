@@ -1,0 +1,11 @@
+.build/
+build/
+.dart_tool/
+.flutter-plugins-dependencies
+.idea/
+*.iml
+macos/Pods/
+macos/Flutter/ephemeral/
+macos/Runner.xcworkspace/xcuserdata/
+macos/Runner.xcodeproj/xcuserdata/
+rust/target/
