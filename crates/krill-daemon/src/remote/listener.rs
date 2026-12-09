@@ -4,12 +4,13 @@ use std::net::{IpAddr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::os::unix::net::UnixStream;
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use krill_protocol::remote::KeyPair;
-use rustix::event::{PollFd, PollFlags, poll};
+use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::io::Errno;
 
+use crate::platform::listener_unusable;
 use crate::runtime::diagnostic;
 use crate::server::Server;
 use crate::store_handle::StoreHandle;
@@ -20,6 +21,8 @@ const MAX_HANDSHAKES: usize = 8;
 const MAX_HANDSHAKES_PER_IP: usize = 2;
 const MAX_SESSIONS: usize = 256;
 const HANDSHAKE_MS: u64 = 10_000;
+const ACCEPT_BACKOFF: Duration = Duration::from_millis(100);
+const MAX_ACCEPT_BACKOFF: Duration = Duration::from_secs(1);
 
 pub(super) struct Active {
     pub(super) address: SocketAddr,
@@ -65,6 +68,7 @@ impl Active {
             identity,
             server,
             timeout: handshake_timeout(),
+            backoff: AcceptBackoff::default(),
         };
         let accept = thread::Builder::new()
             .name("krill-remote-accept".into())
@@ -119,6 +123,33 @@ struct Acceptor {
     identity: Arc<KeyPair>,
     server: Weak<Server>,
     timeout: Duration,
+    backoff: AcceptBackoff,
+}
+
+struct AcceptBackoff(Duration);
+
+impl Default for AcceptBackoff {
+    fn default() -> Self {
+        Self(ACCEPT_BACKOFF)
+    }
+}
+
+impl AcceptBackoff {
+    fn reset(&mut self) {
+        self.0 = ACCEPT_BACKOFF;
+    }
+
+    fn retry(&mut self, error: io::Error) -> io::Result<Duration> {
+        if listener_unusable(&error) {
+            return Err(error);
+        }
+        let delay = self.0;
+        self.0 = (delay * 2).min(MAX_ACCEPT_BACKOFF);
+        diagnostic(format_args!(
+            "remote accept failed: {error}; retrying in {delay:?}"
+        ));
+        Ok(delay)
+    }
 }
 
 impl Acceptor {
@@ -156,12 +187,45 @@ impl Acceptor {
         if listener.intersects(PollFlags::ERR | PollFlags::HUP | PollFlags::NVAL) {
             return Err(io::Error::other("remote listening socket closed"));
         }
-        if !listener.is_empty()
-            && let Some(pump) = self.accept_one(pumps.len())?
-        {
+        if listener.is_empty() {
+            return Ok(true);
+        }
+        let result = self.accept_one(pumps.len());
+        let pump = match result {
+            Ok(pump) => {
+                self.backoff.reset();
+                pump
+            }
+            Err(error) => {
+                let delay = self.backoff.retry(error)?;
+                return self.pause(delay);
+            }
+        };
+        if let Some(pump) = pump {
             pumps.push(pump);
         }
         Ok(true)
+    }
+
+    fn pause(&mut self, delay: Duration) -> io::Result<bool> {
+        let start = Instant::now();
+        loop {
+            let remaining = delay.saturating_sub(start.elapsed());
+            if remaining.is_zero() {
+                return Ok(true);
+            }
+            let timeout = Timespec::try_from(remaining).map_err(io::Error::other)?;
+            let mut wake = [PollFd::new(&self.changes, PollFlags::IN)];
+            let ready = match poll(&mut wake, Some(&timeout)) {
+                Ok(0) => return Ok(true),
+                Ok(_) => true,
+                Err(Errno::INTR) => false,
+                Err(error) => return Err(error.into()),
+            };
+            if ready && !self.clear_wake()? {
+                return Ok(false);
+            }
+        }
     }
 
     fn clear_wake(&mut self) -> io::Result<bool> {
@@ -189,9 +253,7 @@ impl Acceptor {
             Err(error)
                 if matches!(
                     error.kind(),
-                    io::ErrorKind::WouldBlock
-                        | io::ErrorKind::Interrupted
-                        | io::ErrorKind::ConnectionAborted
+                    io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted
                 ) =>
             {
                 return Ok(None);
@@ -402,4 +464,35 @@ fn handshake_timeout() -> Duration {
         .filter(|ms| (1..=HANDSHAKE_MS).contains(ms))
         .unwrap_or(HANDSHAKE_MS);
     Duration::from_millis(ms)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::AcceptBackoff;
+    use rustix::io::Errno;
+    use std::time::Duration;
+
+    #[test]
+    fn transient_accept_errors_back_off_until_socket_failure() {
+        let mut backoff = AcceptBackoff::default();
+        let delays = [
+            Errno::MFILE,
+            Errno::NFILE,
+            Errno::NOBUFS,
+            Errno::CONNABORTED,
+            Errno::MFILE,
+            Errno::NFILE,
+        ]
+        .map(|error| backoff.retry(error.into()).unwrap());
+        assert_eq!(
+            delays,
+            [100, 200, 400, 800, 1000, 1000].map(Duration::from_millis)
+        );
+        backoff.reset();
+        assert_eq!(
+            backoff.retry(Errno::MFILE.into()).unwrap(),
+            Duration::from_millis(100)
+        );
+        assert!(backoff.retry(Errno::BADF.into()).is_err());
+    }
 }
