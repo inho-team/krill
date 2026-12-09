@@ -5,10 +5,18 @@ import 'package:material_ui/material_ui.dart';
 
 import 'desktop/machine_switcher.dart';
 import 'l10n/app_localizations.dart';
+import 'mobile/mobile_home.dart';
 import 'src/rust/frb_generated.dart';
 import 'theme/theme.dart';
 
 Future<void> initializeBridge() {
+  if (Platform.isIOS) {
+    return RustLib.init(
+      externalLibrary: ExternalLibrary.open(
+        'rust_lib_krill.framework/rust_lib_krill',
+      ),
+    );
+  }
   if (!Platform.isMacOS) return RustLib.init();
   final contents = File(Platform.resolvedExecutable).parent.parent.path;
   return RustLib.init(
@@ -21,7 +29,10 @@ Future<void> initializeBridge() {
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeBridge();
-  runApp(const KrillApp(home: DesktopHome()));
+  final home = Platform.isIOS || Platform.isAndroid
+      ? await createMobileHome()
+      : const DesktopHome();
+  runApp(KrillApp(home: home));
 }
 
 class KrillApp extends StatelessWidget {

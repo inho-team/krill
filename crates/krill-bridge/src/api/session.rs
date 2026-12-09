@@ -94,12 +94,23 @@ impl Session {
     /// # Errors
     /// Returns an error if the terminal is unavailable or the attach request fails.
     pub fn attach(&self, id: u32, cols: u16, rows: u16, resume: Option<u64>) -> Result<Terminal> {
+        self.attach_as(id, cols, rows, resume, ViewerRole::Desktop)
+    }
+
+    pub(super) fn attach_as(
+        &self,
+        id: u32,
+        cols: u16,
+        rows: u16,
+        resume: Option<u64>,
+        role: ViewerRole,
+    ) -> Result<Terminal> {
         let params = AttachParams {
             id,
             cols,
             rows,
             resume,
-            role: ViewerRole::Desktop,
+            role,
         };
         let stream =
             Stream::open_with(&self.client, &params, Some(RPC_TIMEOUT)).map_err(rpc_error)?;

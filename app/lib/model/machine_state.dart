@@ -11,10 +11,13 @@ import 'protocol.dart';
 enum ConnectionPhase { connecting, live, reconnecting }
 
 class MachineState extends ChangeNotifier {
-  MachineState({required Future<Session> Function() open})
-    : _openSession = open;
+  MachineState({
+    required Future<Session> Function() open,
+    this.retryDelay = const Duration(seconds: 1),
+  }) : _openSession = open;
 
   final Future<Session> Function() _openSession;
+  final Duration retryDelay;
   final Map<int, TermInfo> _terms = {};
   final Set<int> _dirtyTerms = {};
   Future<void>? _termRefresh;
@@ -43,6 +46,13 @@ class MachineState extends ChangeNotifier {
     if (_started || _disposed) return;
     _started = true;
     await _subscribe();
+  }
+
+  void reconnect() {
+    if (_phase != ConnectionPhase.reconnecting || _retry == null) return;
+    _retry?.cancel();
+    _retry = null;
+    unawaited(_subscribe());
   }
 
   Future<JsonObject> call(String method, [JsonObject params = const {}]) async {
@@ -271,7 +281,7 @@ class MachineState extends ChangeNotifier {
     _phase = ConnectionPhase.reconnecting;
     notifyListeners();
     _retry?.cancel();
-    _retry = Timer(const Duration(seconds: 1), () => unawaited(_subscribe()));
+    _retry = Timer(retryDelay, reconnect);
   }
 
   @override

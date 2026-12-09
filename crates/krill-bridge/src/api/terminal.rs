@@ -6,7 +6,9 @@ use std::thread;
 use anyhow::Result;
 use flutter_rust_bridge::frb;
 use krill_client::attach::{Stream, StreamEvent};
+use krill_protocol::api::ViewerRole;
 
+use crate::api::session::Session;
 use crate::frb_generated::StreamSink;
 
 /// Replay metadata needed to render and resume a terminal attachment.
@@ -19,10 +21,26 @@ pub struct AttachInfo {
     pub lost: bool,
 }
 
-/// A desktop viewer attached to one daemon terminal.
+/// A viewer attached to one daemon terminal.
 #[frb(opaque)]
 pub struct Terminal {
     stream: Arc<Stream>,
+}
+
+impl Session {
+    /// Attaches a phone viewer and lets the daemon fit the terminal to its grid.
+    ///
+    /// # Errors
+    /// Returns an error if the terminal is unavailable or the attach request fails.
+    pub fn attach_phone(
+        &self,
+        id: u32,
+        cols: u16,
+        rows: u16,
+        resume: Option<u64>,
+    ) -> Result<Terminal> {
+        self.attach_as(id, cols, rows, resume, ViewerRole::Phone)
+    }
 }
 
 impl Terminal {

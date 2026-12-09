@@ -17,7 +17,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1797170861;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -375860704;
 
 // Section: executor
 
@@ -73,6 +73,67 @@ fn wire__crate__api__session__Session_attach_impl(
                         }
                         let api_that_guard = api_that_guard.unwrap();
                         let output_ok = crate::api::session::Session::attach(
+                            &*api_that_guard,
+                            api_id,
+                            api_cols,
+                            api_rows,
+                            api_resume,
+                        )?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__session__Session_attach_phone_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "Session_attach_phone",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Session>,
+            >>::sse_decode(&mut deserializer);
+            let api_id = <u32>::sse_decode(&mut deserializer);
+            let api_cols = <u16>::sse_decode(&mut deserializer);
+            let api_rows = <u16>::sse_decode(&mut deserializer);
+            let api_resume = <Option<u64>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let mut api_that_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_that, 0, false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok = crate::api::session::Session::attach_phone(
                             &*api_that_guard,
                             api_id,
                             api_cols,
@@ -647,17 +708,15 @@ fn wire__crate__api__machines__add_machine_impl(
             let api_device_name = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::machines::add_machine(
-                            api_app_dir,
-                            api_pair_uri,
-                            api_name,
-                            api_device_name,
-                        )?;
-                        std::result::Result::Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::machines::PairingError>((move || {
+                    let output_ok = crate::api::machines::add_machine(
+                        api_app_dir,
+                        api_pair_uri,
+                        api_name,
+                        api_device_name,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
             }
         },
     )
@@ -987,6 +1046,32 @@ impl SseDecode for Option<u64> {
     }
 }
 
+impl SseDecode for crate::api::machines::PairingError {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_code = <crate::api::machines::PairingErrorCode>::sse_decode(deserializer);
+        return crate::api::machines::PairingError { code: var_code };
+    }
+}
+
+impl SseDecode for crate::api::machines::PairingErrorCode {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::machines::PairingErrorCode::InvalidUri,
+            1 => crate::api::machines::PairingErrorCode::UnknownOffer,
+            2 => crate::api::machines::PairingErrorCode::InvalidDeviceName,
+            3 => crate::api::machines::PairingErrorCode::Used,
+            4 => crate::api::machines::PairingErrorCode::Expired,
+            5 => crate::api::machines::PairingErrorCode::RateLimited,
+            6 => crate::api::machines::PairingErrorCode::Unreachable,
+            7 => crate::api::machines::PairingErrorCode::RegisteredLocalStoreFailed,
+            _ => unreachable!("Invalid variant for PairingErrorCode: {}", inner),
+        };
+    }
+}
+
 impl SseDecode for u16 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1037,18 +1122,21 @@ fn pde_ffi_dispatcher_primary_impl(
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
         1 => wire__crate__api__session__Session_attach_impl(port, ptr, rust_vec_len, data_len),
-        2 => wire__crate__api__session__Session_call_impl(port, ptr, rust_vec_len, data_len),
-        3 => wire__crate__api__session__Session_chat_impl(port, ptr, rust_vec_len, data_len),
-        4 => wire__crate__api__session__Session_events_impl(port, ptr, rust_vec_len, data_len),
-        5 => wire__crate__api__session__Subscription_close_impl(port, ptr, rust_vec_len, data_len),
-        6 => wire__crate__api__session__Subscription_next_impl(port, ptr, rust_vec_len, data_len),
-        7 => wire__crate__api__terminal__Terminal_detach_impl(port, ptr, rust_vec_len, data_len),
-        8 => wire__crate__api__terminal__Terminal_info_impl(port, ptr, rust_vec_len, data_len),
-        9 => wire__crate__api__terminal__Terminal_output_impl(port, ptr, rust_vec_len, data_len),
-        12 => wire__crate__api__machines__add_machine_impl(port, ptr, rust_vec_len, data_len),
-        13 => wire__crate__api__session__connect_impl(port, ptr, rust_vec_len, data_len),
-        14 => wire__crate__api__machines__machines_impl(port, ptr, rust_vec_len, data_len),
-        15 => wire__crate__api__machines__remove_machine_impl(port, ptr, rust_vec_len, data_len),
+        2 => {
+            wire__crate__api__session__Session_attach_phone_impl(port, ptr, rust_vec_len, data_len)
+        }
+        3 => wire__crate__api__session__Session_call_impl(port, ptr, rust_vec_len, data_len),
+        4 => wire__crate__api__session__Session_chat_impl(port, ptr, rust_vec_len, data_len),
+        5 => wire__crate__api__session__Session_events_impl(port, ptr, rust_vec_len, data_len),
+        6 => wire__crate__api__session__Subscription_close_impl(port, ptr, rust_vec_len, data_len),
+        7 => wire__crate__api__session__Subscription_next_impl(port, ptr, rust_vec_len, data_len),
+        8 => wire__crate__api__terminal__Terminal_detach_impl(port, ptr, rust_vec_len, data_len),
+        9 => wire__crate__api__terminal__Terminal_info_impl(port, ptr, rust_vec_len, data_len),
+        10 => wire__crate__api__terminal__Terminal_output_impl(port, ptr, rust_vec_len, data_len),
+        13 => wire__crate__api__machines__add_machine_impl(port, ptr, rust_vec_len, data_len),
+        14 => wire__crate__api__session__connect_impl(port, ptr, rust_vec_len, data_len),
+        15 => wire__crate__api__machines__machines_impl(port, ptr, rust_vec_len, data_len),
+        16 => wire__crate__api__machines__remove_machine_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -1061,8 +1149,8 @@ fn pde_ffi_dispatcher_sync_impl(
 ) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        10 => wire__crate__api__terminal__Terminal_resize_impl(ptr, rust_vec_len, data_len),
-        11 => wire__crate__api__terminal__Terminal_write_impl(ptr, rust_vec_len, data_len),
+        11 => wire__crate__api__terminal__Terminal_resize_impl(ptr, rust_vec_len, data_len),
+        12 => wire__crate__api__terminal__Terminal_write_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -1177,6 +1265,50 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::machines::MachineKind>
     for crate::api::machines::MachineKind
 {
     fn into_into_dart(self) -> crate::api::machines::MachineKind {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::machines::PairingError {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [self.code.into_into_dart().into_dart()].into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::machines::PairingError
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::machines::PairingError>
+    for crate::api::machines::PairingError
+{
+    fn into_into_dart(self) -> crate::api::machines::PairingError {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::machines::PairingErrorCode {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::InvalidUri => 0.into_dart(),
+            Self::UnknownOffer => 1.into_dart(),
+            Self::InvalidDeviceName => 2.into_dart(),
+            Self::Used => 3.into_dart(),
+            Self::Expired => 4.into_dart(),
+            Self::RateLimited => 5.into_dart(),
+            Self::Unreachable => 6.into_dart(),
+            Self::RegisteredLocalStoreFailed => 7.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::machines::PairingErrorCode
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::machines::PairingErrorCode>
+    for crate::api::machines::PairingErrorCode
+{
+    fn into_into_dart(self) -> crate::api::machines::PairingErrorCode {
         self
     }
 }
@@ -1350,6 +1482,35 @@ impl SseEncode for Option<u64> {
         if let Some(value) = self {
             <u64>::sse_encode(value, serializer);
         }
+    }
+}
+
+impl SseEncode for crate::api::machines::PairingError {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::machines::PairingErrorCode>::sse_encode(self.code, serializer);
+    }
+}
+
+impl SseEncode for crate::api::machines::PairingErrorCode {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::machines::PairingErrorCode::InvalidUri => 0,
+                crate::api::machines::PairingErrorCode::UnknownOffer => 1,
+                crate::api::machines::PairingErrorCode::InvalidDeviceName => 2,
+                crate::api::machines::PairingErrorCode::Used => 3,
+                crate::api::machines::PairingErrorCode::Expired => 4,
+                crate::api::machines::PairingErrorCode::RateLimited => 5,
+                crate::api::machines::PairingErrorCode::Unreachable => 6,
+                crate::api::machines::PairingErrorCode::RegisteredLocalStoreFailed => 7,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
     }
 }
 

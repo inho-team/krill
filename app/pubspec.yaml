@@ -1,5 +1,5 @@
 name: krill_app
-description: The Krill desktop application.
+description: The Krill desktop and mobile application.
 publish_to: none
 version: 0.2.0+1
 
@@ -8,24 +8,39 @@ environment:
   flutter: '>=3.50.0'
 
 dependencies:
+  device_info_plus: 13.3.0
+  firebase_core: 4.15.2
+  firebase_messaging: 16.7.1
   flutter:
     sdk: flutter
+  flutter_local_notifications: 23.0.4
   flutter_localizations:
     sdk: flutter
   flutter_rust_bridge: 2.13.0
+  http: 1.6.0
   intl: 0.20.3
   material_ui: 1.12.0
+  mobile_scanner: 7.5.0
+  path_provider: 2.1.6
+  path_provider_foundation: 2.5.1
+  rust_lib_krill:
+    path: rust_builder
   xterm_plus: 4.1.0
 
 dev_dependencies:
   flutter_lints: 6.0.0
   flutter_test:
     sdk: flutter
+  integration_test:
+    sdk: flutter
 
 flutter:
   generate: true
   uses-material-design: true
+  config:
+    enable-swift-package-manager: false
   assets:
+    - assets/brand/mark.png
     - assets/fonts/Geist-OFL.txt
     - assets/fonts/Pretendard-OFL.txt
     - assets/fonts/JetBrainsMono-OFL.txt

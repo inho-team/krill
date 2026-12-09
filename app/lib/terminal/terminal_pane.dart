@@ -29,6 +29,25 @@ typedef TerminalConnector = Future<TerminalPort> Function(
   BigInt? resume,
 );
 
+class PhoneTerminalControls {
+  _TerminalPaneState? _pane;
+
+  void key(vt.TerminalKey key, {bool ctrl = false, bool alt = false}) =>
+      _pane?._sendKey(key, ctrl: ctrl, alt: alt);
+
+  void paste(String text) => _pane?._paste(text);
+
+  void toggleKeyboard() {
+    final view = _pane?._view.currentState;
+    if (view == null) return;
+    if (view.hasInputConnection) {
+      view.closeKeyboard();
+    } else {
+      view.requestKeyboard();
+    }
+  }
+}
+
 class TerminalPane extends StatefulWidget {
   const TerminalPane({
     super.key,
@@ -42,9 +61,13 @@ class TerminalPane extends StatefulWidget {
     this.onInput,
     this.onKeyEvent,
     this.connectionInterrupted = false,
+    this.phone = false,
+    this.controls,
+    this.fontSize,
+    this.transformInput,
   });
 
-  final Session session;
+  final Session? session;
   final int termId;
   final bool inputBlocked;
   final VoidCallback? onFocus;
@@ -54,6 +77,10 @@ class TerminalPane extends StatefulWidget {
   final ValueChanged<String>? onInput;
   final FocusOnKeyEventCallback? onKeyEvent;
   final bool connectionInterrupted;
+  final bool phone;
+  final PhoneTerminalControls? controls;
+  final double? fontSize;
+  final String Function(String)? transformInput;
 
   @override
   State<TerminalPane> createState() => _TerminalPaneState();
@@ -65,6 +92,7 @@ class _TerminalPaneState extends State<TerminalPane> {
 
   late final vt.Terminal _terminal;
   final FocusNode _localFocus = FocusNode();
+  final _view = GlobalKey<vt.TerminalViewState>();
   final Queue<String> _pending = Queue();
   final BytesBuilder _replay = BytesBuilder(copy: false);
   late ByteConversionSink _decoder;
@@ -81,10 +109,16 @@ class _TerminalPaneState extends State<TerminalPane> {
   TerminalPort? _port;
   StreamSubscription<List<int>>? _output;
   Timer? _retry;
+  AppLifecycleListener? _lifecycle;
+  bool _foreground = true;
+  bool _directInput = false;
+  String? _transformedInput;
 
   FocusNode get _focus => widget.focusNode ?? _localFocus;
   bool get _waitingForReplay =>
       _opening || _reconnecting || _gate.replaying || _renderingReplay;
+  bool get _canAttach =>
+      _foreground && (widget.session != null || widget.connector != null);
 
   @override
   void initState() {
@@ -96,12 +130,20 @@ class _TerminalPaneState extends State<TerminalPane> {
     )..addInputListener(_queueInput);
     _decoder = _newDecoder();
     _focus.addListener(_focused);
+    widget.controls?._pane = this;
+    if (widget.phone) {
+      _lifecycle = AppLifecycleListener(onPause: _pause, onResume: _resume);
+    }
     _openAfterFrame();
   }
 
   @override
   void didUpdateWidget(TerminalPane oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.controls != oldWidget.controls) {
+      oldWidget.controls?._pane = null;
+      widget.controls?._pane = this;
+    }
     if (widget.focusNode != oldWidget.focusNode) {
       (oldWidget.focusNode ?? _localFocus).removeListener(_focused);
       _focus.addListener(_focused);
@@ -113,6 +155,7 @@ class _TerminalPaneState extends State<TerminalPane> {
       _resetTerminal();
     }
     if (widget.session != oldWidget.session ||
+        widget.phone != oldWidget.phone ||
         widget.termId != oldWidget.termId) {
       _invalidateAttachment();
       _opening = true;
@@ -128,6 +171,7 @@ class _TerminalPaneState extends State<TerminalPane> {
   }
 
   Future<void> _attach() async {
+    if (!_canAttach) return;
     final generation = ++_generation;
     final cols = _cols;
     final rows = _rows;
@@ -173,9 +217,31 @@ class _TerminalPaneState extends State<TerminalPane> {
     int cols,
     int rows,
     BigInt? resume,
-  ) async => _RustPort(
-    await widget.session.attach(id: id, cols: cols, rows: rows, resume: resume),
-  );
+  ) async {
+    final session = widget.session;
+    if (session == null) throw StateError('Terminal session is unavailable');
+    final terminal = widget.phone
+        ? await session.attachPhone(
+            id: id,
+            cols: cols,
+            rows: rows,
+            resume: resume,
+          )
+        : await session.attach(id: id, cols: cols, rows: rows, resume: resume);
+    return _RustPort(terminal);
+  }
+
+  void _pause() {
+    _foreground = false;
+    _invalidateAttachment();
+  }
+
+  void _resume() {
+    if (_foreground) return;
+    _foreground = true;
+    setState(() => _opening = true);
+    _openAfterFrame();
+  }
 
   bool _current(int generation) => mounted && generation == _generation;
 
@@ -214,13 +280,21 @@ class _TerminalPaneState extends State<TerminalPane> {
 
   void _queueInput(String text) {
     // The emulator's user-input listener never receives automatic replies.
-    if (!_waitingForReplay || widget.inputBlocked || text.isEmpty) return;
-    if (_pendingUnits + text.length > _maxPendingUnits) return;
-    _pending.addLast(text);
-    _pendingUnits += text.length;
+    if (widget.inputBlocked || text.isEmpty) return;
+    final transformed = _directInput ? text : widget.transformInput?.call(text);
+    if (!_waitingForReplay) {
+      _transformedInput = transformed;
+      return;
+    }
+    final input = transformed ?? text;
+    if (_pendingUnits + input.length > _maxPendingUnits) return;
+    _pending.addLast(input);
+    _pendingUnits += input.length;
   }
 
   void _sendOutput(String text) {
+    text = _transformedInput ?? text;
+    _transformedInput = null;
     final port = _port;
     if (port == null || widget.inputBlocked || _waitingForReplay) return;
     try {
@@ -228,6 +302,24 @@ class _TerminalPaneState extends State<TerminalPane> {
       widget.onInput?.call(text);
     } on Exception {
       _lost(_generation);
+    }
+  }
+
+  void _sendKey(vt.TerminalKey key, {required bool ctrl, required bool alt}) {
+    _directInput = true;
+    try {
+      _terminal.keyInput(key, ctrl: ctrl, alt: alt);
+    } finally {
+      _directInput = false;
+    }
+  }
+
+  void _paste(String text) {
+    _directInput = true;
+    try {
+      _terminal.paste(text);
+    } finally {
+      _directInput = false;
     }
   }
 
@@ -296,6 +388,8 @@ class _TerminalPaneState extends State<TerminalPane> {
 
   @override
   void dispose() {
+    _lifecycle?.dispose();
+    widget.controls?._pane = null;
     _invalidateAttachment();
     _focus.removeListener(_focused);
     _localFocus.dispose();
@@ -309,8 +403,13 @@ class _TerminalPaneState extends State<TerminalPane> {
     children: [
       vt.TerminalView(
         _terminal,
+        key: _view,
         theme: _terminalTheme,
-        textStyle: _terminalStyle,
+        textStyle: widget.fontSize == null
+            ? _terminalStyle
+            : vt.TerminalStyle.fromTextStyle(
+                KrillType.mobileTerminal.copyWith(fontSize: widget.fontSize),
+              ),
         focusNode: _focus,
         autofocus: widget.autofocus,
         readOnly: widget.inputBlocked,

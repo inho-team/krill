@@ -6,6 +6,7 @@
 )]
 
 use std::fs;
+use std::net::TcpListener;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -14,8 +15,9 @@ use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use krill_bridge::api::machines::{add_machine, machines, remove_machine};
+use krill_bridge::api::machines::{PairingErrorCode, add_machine, machines, remove_machine};
 use krill_bridge::api::session::{Session, connect};
+use krill_protocol::remote::{MAX_OFFER_FAILURES, PairOffer};
 use serde_json::{Value, json};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -54,6 +56,24 @@ fn attach_reports_replay_and_streams_output() {
             let screen = rpc(&session, "term.read", &json!({"id": id}));
             (screen["lines"] == json!(["ready", "hi"])).then_some(screen)
         }));
+        terminal.detach();
+        drop(rpc(&session, "kill", &json!({"id": id})));
+    });
+}
+
+#[test]
+fn attach_uses_phone_role() {
+    isolated("attach_uses_phone_role", |home| {
+        let session = local(home);
+        let created = rpc(
+            &session,
+            "run",
+            &json!({"argv": ["/bin/sh"], "cwd": home, "cols": 80, "rows": 24, "env": []}),
+        );
+        let id = u32::try_from(created["id"].as_u64().unwrap()).unwrap();
+        let terminal = session.attach_phone(id, 38, 28, None).unwrap();
+        let terms = rpc(&session, "ls", &json!({}));
+        assert_eq!(terms["terms"][0]["size"]["mode"], "phone_driving");
         terminal.detach();
         drop(rpc(&session, "kill", &json!({"id": id})));
     });
@@ -115,12 +135,78 @@ fn paired_device_reports_recovery_when_local_storage_fails() {
             fs::write(Path::new(home).join("keys"), b"not a directory").unwrap();
             let error =
                 add_machine(home.into(), uri, "server".into(), "desktop".into()).unwrap_err();
-            assert_eq!(error.to_string(), "pairing_registered_local_store_failed");
+            assert_eq!(error.code, PairingErrorCode::RegisteredLocalStoreFailed);
             let devices = rpc(&local(home), "remote.devices", &json!({}));
             assert_eq!(devices["devices"].as_array().unwrap().len(), 1);
             assert_eq!(machines(home.into()).unwrap().len(), 1);
         },
     );
+}
+
+#[test]
+fn rejected_pairing_returns_daemon_error_code() {
+    isolated("rejected_pairing_returns_daemon_error_code", |home| {
+        let uri = offer(home);
+        let pair = |uri: &str, name: &str| {
+            add_machine(home.into(), uri.into(), "server".into(), name.into())
+        };
+        assert_eq!(
+            pair(&uri, "invalid\nname").unwrap_err().code,
+            PairingErrorCode::InvalidDeviceName
+        );
+        drop(pair(&uri, "phone").unwrap());
+        assert_eq!(
+            pair(&uri, "phone").unwrap_err().code,
+            PairingErrorCode::Used
+        );
+
+        let mut unknown = PairOffer::parse(&uri).unwrap();
+        unknown.secret[0] ^= 1;
+        let unknown = unknown.to_uri();
+        for _ in 0..MAX_OFFER_FAILURES {
+            assert_eq!(
+                pair(&unknown, "phone").unwrap_err().code,
+                PairingErrorCode::UnknownOffer
+            );
+        }
+        assert_eq!(
+            pair(&unknown, "phone").unwrap_err().code,
+            PairingErrorCode::RateLimited
+        );
+    });
+}
+
+#[test]
+fn slow_pairing_leaves_registry_available() {
+    isolated("slow_pairing_leaves_registry_available", |home| {
+        let machine =
+            add_machine(home.into(), offer(home), "server".into(), "phone".into()).unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let mut slow_offer = PairOffer::parse(&offer(home)).unwrap();
+        slow_offer.addresses = vec![listener.local_addr().unwrap().to_string()];
+
+        thread::scope(|scope| {
+            let pair = scope.spawn(|| {
+                add_machine(
+                    home.into(),
+                    slow_offer.to_uri(),
+                    "slow".into(),
+                    "phone".into(),
+                )
+            });
+            let (connection, _) = wait_for(|| listener.accept().ok());
+            let (send, receive) = mpsc::channel();
+            let _remove = scope.spawn(move || {
+                let _sent = send.send(remove_machine(home.into(), machine.id));
+            });
+            let removed = receive.recv_timeout(Duration::from_secs(2));
+            drop(connection);
+            assert!(pair.join().unwrap().is_err());
+            removed.unwrap().unwrap();
+            assert_eq!(machines(home.into()).unwrap().len(), 1);
+        });
+    });
 }
 
 #[test]
@@ -134,6 +220,29 @@ fn remove_machine_deletes_key() {
         assert!(!key.exists());
         assert_eq!(machines(home.into()).unwrap().len(), 1);
     });
+}
+
+#[test]
+fn repairing_same_daemon_replaces_registry_entry_and_deletes_key() {
+    isolated(
+        "repairing_same_daemon_replaces_registry_entry_and_deletes_key",
+        |home| {
+            let previous =
+                add_machine(home.into(), offer(home), "before".into(), "phone".into()).unwrap();
+            let previous_key = Path::new(home).join("keys").join(&previous.id);
+            assert!(previous_key.is_file());
+
+            let replacement =
+                add_machine(home.into(), offer(home), "after".into(), "phone".into()).unwrap();
+            let entries = machines(home.into()).unwrap();
+            assert_eq!(entries.len(), 2);
+            assert_eq!(entries[1].id, replacement.id);
+            assert_eq!(entries[1].name, "after");
+            assert!(!previous_key.exists());
+            let session = connect(home.into(), replacement.id, None).unwrap();
+            assert_eq!(rpc(&session, "ls", &json!({})), json!({"terms": []}));
+        },
+    );
 }
 
 #[test]
