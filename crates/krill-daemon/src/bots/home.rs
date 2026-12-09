@@ -1,0 +1,178 @@
+//! Creation of a bot's home folder and its generated instruction files.
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use krill_core::bots::registry::{Bot, BotRole};
+
+const SECRETARY_SOUL: &str = include_str!("../../../../assets/bots/secretary-SOUL.md");
+const MEMBER_SOUL: &str = include_str!("../../../../assets/bots/member-SOUL.md");
+const RULES: &str = include_str!("../../../../assets/bots/rules.md");
+const SECRETARY_RULES: &str = include_str!("../../../../assets/bots/secretary-rules.md");
+
+const HEADER: &str = "<!-- krill이 만든 파일입니다. 고치지 마세요. SOUL.md를 고치세요. -->";
+const SOUL_FILE: &str = "SOUL.md";
+const MEMORY_FILE: &str = "MEMORY.md";
+const SKILLS_DIR: &str = "skills";
+
+/// Returns the folder that holds managed bot homes.
+///
+/// # Errors
+///
+/// Returns an error when neither `KRILL_BOTS_DIR` nor the user's home directory is known.
+pub(crate) fn bots_root() -> io::Result<PathBuf> {
+    if let Some(dir) = std::env::var_os("KRILL_BOTS_DIR").filter(|dir| !dir.is_empty()) {
+        return Ok(PathBuf::from(dir));
+    }
+    let home = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .filter(|home| !home.is_empty())
+        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "home directory is unknown"))?;
+    Ok(PathBuf::from(home).join("krill").join("bots"))
+}
+
+/// Creates the home folder files that are missing; existing files are left untouched.
+///
+/// # Errors
+///
+/// Returns an error when a folder or file cannot be created.
+pub(crate) fn ensure_home(bot: &Bot) -> io::Result<()> {
+    fs::create_dir_all(bot.home.join(SKILLS_DIR))?;
+    let soul = match bot.role {
+        BotRole::Secretary => SECRETARY_SOUL,
+        BotRole::Member => MEMBER_SOUL,
+    };
+    create_new(&bot.home.join(SOUL_FILE), soul)?;
+    create_new(&bot.home.join(MEMORY_FILE), "")
+}
+
+fn create_new(path: &Path, content: &str) -> io::Result<()> {
+    match fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+    {
+        Ok(mut file) => io::Write::write_all(&mut file, content.as_bytes()),
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(()),
+        Err(error) => Err(error),
+    }
+}
+
+/// Overwrites `SOUL.md` with the given text.
+///
+/// # Errors
+///
+/// Returns an error when the file cannot be written.
+pub(crate) fn write_soul(bot: &Bot, soul: &str) -> io::Result<()> {
+    fs::create_dir_all(&bot.home)?;
+    fs::write(bot.home.join(SOUL_FILE), soul)
+}
+
+/// Rewrites `CLAUDE.md` and `AGENTS.md` from the bot's identity, `SOUL.md` and the rules.
+///
+/// # Errors
+///
+/// Returns an error when `SOUL.md` cannot be read or an instruction file cannot be written.
+pub(crate) fn write_instructions(bot: &Bot) -> io::Result<()> {
+    let soul = fs::read_to_string(bot.home.join(SOUL_FILE))?;
+    let text = render(bot, &soul);
+    fs::write(bot.home.join("CLAUDE.md"), &text)?;
+    fs::write(bot.home.join("AGENTS.md"), &text)
+}
+
+fn render(bot: &Bot, soul: &str) -> String {
+    let mut text = format!(
+        "{HEADER}\n\n# {}\n\nYou are the krill bot `{}` (role: {}, agent: {}).\n\n{}\n\n{}\n",
+        bot.display_name,
+        bot.name,
+        bot.role.as_str(),
+        bot.agent.as_str(),
+        soul.trim_end(),
+        RULES.trim_end(),
+    );
+    if bot.role == BotRole::Secretary {
+        text.push('\n');
+        text.push_str(SECRETARY_RULES.trim_end());
+        text.push('\n');
+    }
+    text
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use krill_core::bots::registry::BotAgent;
+
+    use super::*;
+
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+
+    fn bot(role: BotRole) -> Bot {
+        let home = std::env::temp_dir().join(format!(
+            "krill-home-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        Bot {
+            id: 1,
+            name: "web".into(),
+            display_name: "Web".into(),
+            role,
+            agent: BotAgent::Claude,
+            model: None,
+            home,
+            home_terminal: None,
+            home_session: None,
+            env: None,
+            created_at: 0,
+            archived_at: None,
+        }
+    }
+
+    #[test]
+    fn ensure_home_creates_files_once() {
+        let bot = bot(BotRole::Member);
+        ensure_home(&bot).unwrap();
+        assert!(bot.home.join("skills").is_dir());
+        assert!(!bot.home.join("USER.md").exists());
+        assert_eq!(fs::read_to_string(bot.home.join("MEMORY.md")).unwrap(), "");
+        fs::write(bot.home.join("SOUL.md"), "mine").unwrap();
+        fs::write(bot.home.join("MEMORY.md"), "notes").unwrap();
+        ensure_home(&bot).unwrap();
+        assert_eq!(
+            fs::read_to_string(bot.home.join("SOUL.md")).unwrap(),
+            "mine"
+        );
+        assert_eq!(
+            fs::read_to_string(bot.home.join("MEMORY.md")).unwrap(),
+            "notes"
+        );
+        fs::remove_dir_all(&bot.home).unwrap();
+    }
+
+    #[test]
+    fn instructions_include_soul_and_role_rules() {
+        let member = bot(BotRole::Member);
+        ensure_home(&member).unwrap();
+        write_soul(&member, "# Custom soul").unwrap();
+        write_instructions(&member).unwrap();
+        let text = fs::read_to_string(member.home.join("CLAUDE.md")).unwrap();
+        assert!(text.starts_with(HEADER));
+        assert!(text.contains("`web`") && text.contains("# Custom soul"));
+        assert!(text.contains("## Rules") && !text.contains("## Secretary duties"));
+        assert_eq!(
+            text,
+            fs::read_to_string(member.home.join("AGENTS.md")).unwrap()
+        );
+        fs::remove_dir_all(&member.home).unwrap();
+
+        let secretary = bot(BotRole::Secretary);
+        ensure_home(&secretary).unwrap();
+        write_instructions(&secretary).unwrap();
+        let text = fs::read_to_string(secretary.home.join("CLAUDE.md")).unwrap();
+        assert!(text.contains("## Secretary duties"));
+        fs::remove_dir_all(&secretary.home).unwrap();
+    }
+}

@@ -29,6 +29,7 @@ use crate::viewers::Viewer;
 use super::Server;
 use super::streams::Channel;
 
+mod bots;
 mod git;
 mod layout;
 pub(super) mod orch;
@@ -249,6 +250,11 @@ fn call_more(server: &Server, method: &str, args: Value) -> Result<Value, RpcErr
         krill_protocol::power::STATUS | krill_protocol::power::SET_MODE => {
             power::call(runtime, method, args)
         }
+        krill_protocol::bots::BOT_CREATE
+        | krill_protocol::bots::BOT_LIST
+        | krill_protocol::bots::BOT_SHOW
+        | krill_protocol::bots::BOT_SET
+        | krill_protocol::bots::BOT_ARCHIVE => bots::call(server, method, args),
         _ => orch::call(server, method, args),
     }
 }

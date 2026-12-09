@@ -1,5 +1,6 @@
 //! Daemon runtime and local session management.
 
+mod bots;
 mod browser;
 mod chat;
 pub mod lock;

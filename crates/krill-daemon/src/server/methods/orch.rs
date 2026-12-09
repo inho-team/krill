@@ -141,7 +141,7 @@ fn request_show(server: &Server, key: &wire::RequestKey) -> Result<Value, RpcErr
     })
 }
 
-fn now() -> i64 {
+pub(in crate::server) fn now() -> i64 {
     i64::try_from(
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -151,7 +151,7 @@ fn now() -> i64 {
     .unwrap_or(i64::MAX)
 }
 
-fn read<T>(
+pub(in crate::server) fn read<T>(
     server: &Server,
     op: impl FnOnce(&Transaction<'_>) -> Result<T, StoreError>,
 ) -> Result<T, RpcError> {
@@ -168,14 +168,14 @@ fn write<T>(
         .map_err(store_error)
 }
 
-fn reject(code: &'static str, message: impl Into<String>) -> StoreError {
+pub(in crate::server) fn reject(code: &'static str, message: impl Into<String>) -> StoreError {
     StoreError::Orchestration {
         code,
         message: message.into(),
     }
 }
 
-fn invalid(message: impl Into<String>) -> StoreError {
+pub(in crate::server) fn invalid(message: impl Into<String>) -> StoreError {
     reject(errors::INVALID_PARAMS, message)
 }
 
@@ -183,7 +183,7 @@ fn missing(entity: &str, id: i64) -> StoreError {
     reject(errors::NOT_FOUND, format!("{entity} {id} was not found"))
 }
 
-fn store_error(error: StoreError) -> RpcError {
+pub(in crate::server) fn store_error(error: StoreError) -> RpcError {
     match error {
         StoreError::Orchestration { code, message } => RpcError {
             code: -32003,
@@ -201,14 +201,14 @@ fn receipt_id(operation: &str, request: &str) -> String {
     }
 }
 
-struct Receipt {
+pub(in crate::server) struct Receipt {
     caller: String,
     id: String,
     hash: receipts::PayloadHash,
 }
 
 impl Receipt {
-    fn new(
+    pub(in crate::server) fn new(
         method: &str,
         key: &wire::RequestKey,
         request: &impl Serialize,
@@ -252,7 +252,7 @@ impl Receipt {
         }
     }
 
-    fn mutate(
+    pub(in crate::server) fn mutate(
         &self,
         server: &Server,
         op: impl FnOnce(&Transaction<'_>) -> Result<Value, StoreError>,
