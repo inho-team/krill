@@ -1,0 +1,2 @@
+# Test fixtures compare byte-for-byte, so Windows checkouts must keep LF.
+*.snapshot text eol=lf
