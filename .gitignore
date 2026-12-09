@@ -1,3 +1,7 @@
 /target/
+/gateway/push/node_modules/
+/gateway/push/.dev.vars*
+/gateway/push/.env*
+.wrangler/
 native/*/.build/
 .DS_Store

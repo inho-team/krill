@@ -1,0 +1,13 @@
+name = "krill-push"
+main = "src/index.ts"
+compatibility_date = "2026-03-10"
+compatibility_flags = ["nodejs_compat"]
+
+[secrets]
+required = ["FCM_SERVICE_ACCOUNT"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "krill-push"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "migrations"
