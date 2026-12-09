@@ -2,8 +2,8 @@
 """Run the disposable macOS spike and report kernel footprints without saving PIDs."""
 
 import argparse
-import collections
 import ctypes
+import fcntl
 import json
 import math
 import os
@@ -21,9 +21,6 @@ BIN = BUILD / 'daemon/release'
 APP = 'krill_flutter_spike'
 LIB = ctypes.CDLL('/usr/lib/libSystem.B.dylib', use_errno=True)
 LIB.proc_pid_rusage.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_void_p]
-LIB.proc_pidpath.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32]
-LIB.proc_listallpids.argtypes = [ctypes.c_void_p, ctypes.c_int]
-LIB.responsibility_get_pid_responsible_for_pid.argtypes = [ctypes.c_int]
 
 
 class RUsageV0(ctypes.Structure):
@@ -42,24 +39,11 @@ def footprint(pid):
     return usage.phys_footprint / (1024 ** 2)
 
 
-def web_footprints(owner):
-    candidates = (ctypes.c_int * 8192)()
-    count = LIB.proc_listallpids(candidates, ctypes.sizeof(candidates))
-    helpers = collections.defaultdict(float)
-    for pid in candidates[:count]:
-        if LIB.responsibility_get_pid_responsible_for_pid(pid) != owner:
-            continue
-        path = ctypes.create_string_buffer(4096)
-        if LIB.proc_pidpath(pid, path, len(path)) <= 0:
-            continue
-        name = os.path.basename(os.fsdecode(path.value))
-        if not name.startswith('com.apple.WebKit.'):
-            continue
-        try:
-            helpers[name.rsplit('.', 1)[-1]] += footprint(pid)
-        except ProcessLookupError:
-            continue
-    return dict(helpers)
+def web_footprints(app):
+    record = app.wait('webProcesses', since=app.command('webProcesses'))['processes']
+    if not record.get('WebContent'):
+        raise RuntimeError('WebKit process pool did not expose any WebContent process')
+    return {role: sum(footprint(pid) for pid in set(pids)) for role, pids in record.items() if pids}
 
 
 def krill(home, *args, check=True):
@@ -87,13 +71,26 @@ def cleanup(home):
         else:
             raise RuntimeError('isolated holder still running; retaining the fixture directory')
         krill(home, 'daemon', 'stop')
-    shutil.rmtree(home)
+    lock = home / 'sessions/flutter/core.lock'
+    if not lock.exists():
+        shutil.rmtree(home)
+        return
+    with lock.open('rb+') as guard:
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            try:
+                fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                shutil.rmtree(home)
+                return
+            except BlockingIOError:
+                time.sleep(.05)
+    raise RuntimeError('isolated core still holds its lock; retaining the fixture directory')
 
 
 def measure(app, mode):
     samples = []
     for _ in range(3):
-        helpers = web_footprints(app.process.pid)
+        helpers = web_footprints(app) if mode == 'A' else {}
         core = holder = 0
         if mode != 'empty':
             daemon = json.loads(krill(app.home, 'doctor', '--memory', '--json').stdout)
@@ -203,6 +200,9 @@ def input_test(app, renderer):
 
     try:
         app.wait('focused', since=app.command('focus'))
+        start = app.command('watch', text='INPUT_CHECK')
+        app.command('send', text='printf "\\033[H\\033[2JINPUT_%s\\n" CHECK\r')
+        app.wait('watch', since=start)
         call('select', 'com.apple.keylayout.ABC')
         output['english'] = keys(0, 11, 8) == 'abc'
         output['control_c'] = keys('ctrl:8') == '\x03'
@@ -211,10 +211,10 @@ def input_test(app, renderer):
         start = len(app.refresh())
         call('paste', pid, 'paste-ok')
         output['paste'] = 'paste-ok' in observe(start)
-        keys('ctrl:8')
+        app.command('send', text='\x03')
         call('select', 'com.apple.inputmethod.Korean.2SetKorean')
         start = len(app.refresh())
-        call('keyboard', pid, '4', '5', '45')  # gks → 한, still marked
+        call('keyboard', pid, '5', '40', '1')  # gks → 한, still marked
         time.sleep(.25)
         app.capture(f'{renderer.lower()}-ime.png')
         output['composition_events'] = [r['text'] for r in app.refresh()[start:] if r['event'] == 'composition']
@@ -223,6 +223,8 @@ def input_test(app, renderer):
         start = len(app.refresh())
         call('keyboard', pid, '15', '40', '51', '51')  # rk → 가, delete both jamo
         output['cancel'] = observe(start) == ''
+        output['phrase'] = keys(5, 40, 1, 15, 46, 3, 49, 2, 37, 12, 3, 32, 15, 49,
+                                7, 35, 17, 46, 7, 46, 49) == '한글 입력 테스트 '
         call('select', 'com.apple.keylayout.ABC')
         output['switch_to_english'] = keys(0, 11, 8) == 'abc'
         keys('ctrl:8')
@@ -234,7 +236,7 @@ def input_test(app, renderer):
     return output
 
 
-def run(renderer, mode, repetitions, check_input):
+def run(renderer, mode, repetitions, check_input, input_only):
     home = Path(tempfile.mkdtemp(prefix='kfs.', dir='/tmp'))
     (home / '.krill-flutter-spike').touch()
     try:
@@ -243,9 +245,11 @@ def run(renderer, mode, repetitions, check_input):
             time.sleep(1.5)
             if renderer == 'empty':
                 return {'baseline': measure(app, renderer)}
-            app.wait('ready', slot=0)
             attach = app.wait('attach', slot=0)
             app.wait('focused', since=app.command('focus'))
+            app.wait('ready', slot=0)
+            if input_only:
+                return {'input': input_test(app, renderer)}
             time.sleep(1.5)
             idle = measure(app, renderer)
             floods = []
@@ -270,6 +274,7 @@ def run(renderer, mode, repetitions, check_input):
             time.sleep(.3)
             if check_input:
                 result['input'] = input_test(app, renderer)
+                app.command('send', text='\x03')
             start = app.command('watch', text='SPIKE_REATTACH_OK')
             app.command('send', text='printf "\\nSPIKE_%s_OK\\n" REATTACH\r')
             app.wait('watch', since=start)
@@ -280,10 +285,14 @@ def run(renderer, mode, repetitions, check_input):
             result['four'] = measure(app, renderer)
         with App(renderer, home, mode) as replay:
             reattach = replay.wait('attach', slot=0)
+            replay.wait('focused', since=replay.command('focus'))
             replay.wait('ready', slot=0)
             time.sleep(.4)
+            text = replay.text()
+            last = next((line for line in reversed(text.splitlines()) if line.strip()), '')
             result['replay'] = {'same_id': attach['id'] == reattach['id'],
-                                'marker': 'SPIKE_REATTACH_OK' in replay.text(),
+                                'marker': 'SPIKE_REATTACH_OK' in text,
+                                'clean_prompt': last.strip() in ('spike%', 'spike#'),
                                 'tail_lost': reattach['lost']}
         return result
     finally:
@@ -296,6 +305,7 @@ def main():
     parser.add_argument('--renderer', choices=('A', 'B', 'empty'), action='append')
     parser.add_argument('--repetitions', type=int, default=3)
     parser.add_argument('--input', action='store_true', help='send keyboard events to the spike window')
+    parser.add_argument('--input-only', action='store_true', help='exercise the keyboard and skip performance sampling')
     parser.add_argument('--cleanup', type=Path)
     args = parser.parse_args()
     if args.cleanup:
@@ -304,8 +314,8 @@ def main():
     if args.repetitions < 1:
         parser.error('--repetitions must be positive')
     (ROOT / 'screenshots').mkdir(exist_ok=True)
-    for renderer in args.renderer or ('empty', 'A', 'B'):
-        print(json.dumps({renderer: run(renderer, args.mode, args.repetitions, args.input)},
+    for renderer in args.renderer or (('A', 'B') if args.input_only else ('empty', 'A', 'B')):
+        print(json.dumps({renderer: run(renderer, args.mode, args.repetitions, args.input, args.input_only)},
                          ensure_ascii=False), flush=True)
 
 

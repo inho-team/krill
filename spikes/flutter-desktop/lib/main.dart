@@ -124,6 +124,10 @@ class _SpikeState extends State<Spike> {
           emit('screen', {'text': await pane!.screen()});
         case 'capture':
           await pane!.capture(value['file'] as String);
+        case 'webProcesses':
+          emit('webProcesses', {
+            'processes': await nativeWindow.invokeMethod('webProcesses'),
+          });
         case 'focus':
           await pane!.focus();
         case 'close':

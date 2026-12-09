@@ -1,5 +1,6 @@
 import Cocoa
 import FlutterMacOS
+import ObjectiveC
 import WebKit
 
 class MainFlutterWindow: NSWindow {
@@ -26,6 +27,8 @@ class MainFlutterWindow: NSWindow {
         let web = self.webView(in: self.contentView)
         self.makeFirstResponder(web)
         reply(nil)
+      case "webProcesses":
+        reply(self.webProcesses())
       case "captureWeb":
         guard let path = call.arguments as? String, let web = self.webView(in: self.contentView) else {
           return reply(FlutterError(code: "capture", message: "WebView is unavailable", details: nil))
@@ -53,5 +56,23 @@ class MainFlutterWindow: NSWindow {
   private func webView(in view: NSView?) -> WKWebView? {
     if let web = view as? WKWebView { return web }
     return view?.subviews.lazy.compactMap { self.webView(in: $0) }.first
+  }
+
+  private func webProcesses() -> [String: [Int]] {
+    // WebKit's process pool SPI includes cached WebContent processes as well as visible views.
+    let selectors = ["WebContent": "_webContentProcessInfo", "Networking": "_networkingProcessInfo",
+                     "GPU": "_gpuProcessInfo"]
+    return selectors.compactMapValues { name in
+      let selector = NSSelectorFromString(name)
+      guard let method = class_getClassMethod(WKProcessPool.self, selector) else { return nil }
+      typealias Query = @convention(c) (AnyClass, Selector) -> Unmanaged<AnyObject>?
+      let query = unsafeBitCast(method_getImplementation(method), to: Query.self)
+      guard let value = query(WKProcessPool.self, selector)?.takeUnretainedValue() else { return [] }
+      let infos = (value as? [NSObject]) ?? (value as? NSObject).map { [$0] } ?? []
+      return infos.compactMap { info in
+        guard info.responds(to: NSSelectorFromString("pid")) else { return nil }
+        return (info.value(forKey: "pid") as? NSNumber)?.intValue
+      }
+    }
   }
 }

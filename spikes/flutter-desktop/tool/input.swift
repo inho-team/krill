@@ -43,6 +43,12 @@ do {
           app.bundleIdentifier == "dev.krill.krillFlutterSpike" else {
       throw InputError("target spike or macOS event permission unavailable")
     }
+    func post(_ event: CGEvent) throws {
+      guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else {
+        throw InputError("keyboard test stopped because the spike lost focus")
+      }
+      event.post(tap: .cghidEventTap)
+    }
     var restore: (() -> Void)?
     var keys = Array(args.dropFirst(2))
     if args.first == "paste" {
@@ -70,12 +76,22 @@ do {
       let parts = token.split(separator: ":")
       guard let code = UInt16(parts.last ?? "") else { throw InputError("invalid keycode") }
       let flag: CGEventFlags = parts.count == 1 ? [] : parts[0] == "ctrl" ? .maskControl : .maskCommand
+      let modifier: CGKeyCode = flag == .maskControl ? 59 : 55
+      func flagsChanged(down: Bool) throws {
+        let event = CGEvent(keyboardEventSource: nil, virtualKey: modifier, keyDown: down)!
+        event.type = .flagsChanged
+        event.flags = down ? flag : []
+        try post(event)
+        usleep(40_000)
+      }
+      if !flag.isEmpty { try flagsChanged(down: true) }
       for down in [true, false] {
         let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)!
         event.flags = flag
-        event.postToPid(pid)
-        usleep(35_000)
+        try post(event)
+        usleep(65_000)
       }
+      if !flag.isEmpty { try flagsChanged(down: false) }
     }
     if restore != nil { usleep(400_000) }
   default:
