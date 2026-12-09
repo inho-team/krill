@@ -1,0 +1,12 @@
+{"type":"session_meta","payload":{},"timestamp":"2026-12-09T00:00:00.000Z"}
+{"type":"turn_context","payload":{},"timestamp":"2026-12-09T00:00:01.000Z"}
+{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"[user 1]"}]},"timestamp":"2026-12-09T00:00:02.000Z"}
+{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"[assistant 1]"}]},"timestamp":"2026-12-09T00:00:03.000Z"}
+{"type":"response_item","payload":{"type":"custom_tool_call","call_id":"fixture_tool_1","name":"exec","input":"text(await tools.exec_command({cmd:\"[command 1]\"}))\n"},"timestamp":"2026-12-09T00:00:04.000Z"}
+{"type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"fixture_tool_1","output":[{"type":"input_text","text":"[tool metadata]"},{"type":"input_text","text":"{\"chunk_id\":\"[id]\",\"wall_time_seconds\":0.0,\"exit_code\":0,\"original_token_count\":0,\"output\":\"[result 1]\"}"}]},"timestamp":"2026-12-09T00:00:05.000Z"}
+{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"[assistant 2]"}]},"timestamp":"2026-12-09T00:00:06.000Z"}
+{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"[user 2]"}]},"timestamp":"2026-12-09T00:00:07.000Z"}
+{"type":"response_item","payload":{"type":"custom_tool_call","call_id":"fixture_tool_2","name":"exec","input":"text(await tools.exec_command({cmd:'[command 2]',sandbox_permissions:\"require_escalated\",justification:\"[reason]\"}))\n"},"timestamp":"2026-12-09T00:00:08.000Z"}
+{"type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"fixture_tool_2","output":"aborted by user"},"timestamp":"2026-12-09T00:00:09.000Z"}
+{"type":"response_item","payload":{"type":"function_call","call_id":"fixture_tool_3","name":"request_user_input","arguments":"{\"questions\":[]}"},"timestamp":"2026-12-09T00:00:10.000Z"}
+{"type":"response_item","payload":{"type":"function_call_output","call_id":"fixture_tool_3","output":"aborted by user"},"timestamp":"2026-12-09T00:00:11.000Z"}

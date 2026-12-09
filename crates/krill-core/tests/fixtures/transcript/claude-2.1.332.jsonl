@@ -1,0 +1,12 @@
+{"type":"mode"}
+{"type":"user","message":{"role":"user","content":"[user 1]"},"timestamp":"2026-12-09T00:00:01.000Z"}
+{"type":"mode"}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"fixture_tool_1","name":"Read","input":{"file_path":"[file]"}}]},"timestamp":"2026-12-09T00:00:03.000Z"}
+{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"fixture_tool_1","content":"[result 1]"}]},"timestamp":"2026-12-09T00:00:04.000Z"}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"[assistant 1]"}]},"timestamp":"2026-12-09T00:00:05.000Z"}
+{"type":"user","message":{"role":"user","content":"[user 2]"},"timestamp":"2026-12-09T00:00:06.000Z"}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"fixture_tool_2","name":"Bash","input":{"command":"[command]","description":"[description]"}}]},"timestamp":"2026-12-09T00:00:07.000Z"}
+{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"fixture_tool_2","content":"[result 2]","is_error":true}]},"timestamp":"2026-12-09T00:00:08.000Z"}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"fixture_tool_3","name":"AskUserQuestion","input":{"questions":[]}}]},"timestamp":"2026-12-09T00:00:09.000Z"}
+{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"fixture_tool_3","content":"[result 3]"}]},"timestamp":"2026-12-09T00:00:10.000Z"}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"[assistant 2]"}]},"timestamp":"2026-12-09T00:00:11.000Z"}

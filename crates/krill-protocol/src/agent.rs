@@ -93,3 +93,53 @@ pub struct PromptAnswerParams {
     /// Label displayed when the caller picked the choice.
     pub expect: String,
 }
+
+/// A normalized item in an agent conversation.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ChatItem {
+    /// Text from a user or assistant.
+    Message {
+        /// Who wrote the message.
+        role: ChatRole,
+        /// Bounded message text.
+        text: String,
+    },
+    /// An assistant called a tool.
+    ToolCall {
+        /// Tool name reported by the agent.
+        name: String,
+        /// Bounded description of the call.
+        summary: String,
+    },
+    /// A tool returned a result.
+    ToolResult {
+        /// Tool name, if included in the result.
+        name: Option<String>,
+        /// Bounded result text.
+        summary: String,
+        /// Whether the tool failed or was canceled.
+        error: bool,
+    },
+}
+
+/// Author of a chat message.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChatRole {
+    /// User input.
+    User,
+    /// Agent output.
+    Assistant,
+}
+
+/// One chat item with its transcript position.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct ChatEntry {
+    /// Byte offset immediately after the source line.
+    pub cursor: u64,
+    /// Timestamp reported by the agent, if present.
+    pub at: Option<String>,
+    /// Normalized transcript item.
+    pub item: ChatItem,
+}
