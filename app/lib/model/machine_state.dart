@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart';
 
+import '../bridge/subscription.dart';
 import '../src/rust/api/session.dart';
 import 'protocol.dart';
 
@@ -82,8 +83,7 @@ class MachineState extends ChangeNotifier {
       _session = connected;
       if (!identical(old, connected)) old?.dispose();
       _waitingForSnapshot = true;
-      _events = connected
-          .events()
+      _events = subscriptionLines(connected.events)
           .asyncMap((line) async {
             if (!_current(generation)) return;
             final event = Event.fromJson(jsonDecode(line) as JsonObject);

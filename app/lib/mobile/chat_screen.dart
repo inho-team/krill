@@ -5,6 +5,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../bridge/subscription.dart';
 import '../l10n/app_localizations.dart';
 import '../model/protocol.dart';
 import '../src/rust/api/session.dart' show Session;
@@ -135,8 +136,12 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Future<ChatFeed> _nativeFeed(Session? session, BigInt? cursor) async {
-    final lines = session?.chat(id: _ref.term.id, cursor: cursor);
-    return ChatFeed(lines ?? const Stream.empty(), () async {});
+    final lines = session == null
+        ? const Stream<String>.empty()
+        : subscriptionLines(
+            () => session.chat(id: _ref.term.id, cursor: cursor),
+          );
+    return ChatFeed(lines, () async {});
   }
 
   void _receive(String line) {

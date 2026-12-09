@@ -1,11 +1,11 @@
 //! Daemon connections, RPCs and event subscriptions exported to Flutter.
 
 use std::path::PathBuf;
-use std::thread;
+use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context as _, Result, anyhow};
-use flutter_rust_bridge::frb;
+use flutter_rust_bridge::{frb, spawn_blocking_with};
 use krill_client::attach::Stream;
 use krill_client::events::EventLines;
 use krill_client::{Client, ClientError, ConnectOptions};
@@ -15,7 +15,6 @@ use serde_json::Value;
 
 use crate::api::machines::{self, LOCAL_ID};
 use crate::api::terminal::Terminal;
-use crate::frb_generated::StreamSink;
 
 pub(super) const RPC_TIMEOUT: Duration = Duration::from_secs(5);
 const CLIENT_KIND: Option<&str> = Some("desktop");
@@ -69,19 +68,23 @@ impl Session {
     /// Opens a stream of daemon event lines, including the initial snapshot.
     ///
     /// # Errors
-    /// Returns an error if the subscription cannot be opened or its reader cannot start.
-    pub fn events(&self, sink: StreamSink<String>) -> Result<()> {
+    /// Returns an error if the subscription cannot be opened.
+    pub fn events(&self) -> Result<Subscription> {
         let lines = EventLines::events(&self.client, Some(RPC_TIMEOUT)).map_err(rpc_error)?;
-        forward_lines(lines, sink)
+        Ok(Subscription {
+            lines: Arc::new(lines),
+        })
     }
 
     /// Opens a stream of chat transcript events, optionally starting at a cursor.
     ///
     /// # Errors
-    /// Returns an error if the subscription cannot be opened or its reader cannot start.
-    pub fn chat(&self, id: u32, cursor: Option<u64>, sink: StreamSink<String>) -> Result<()> {
+    /// Returns an error if the subscription cannot be opened.
+    pub fn chat(&self, id: u32, cursor: Option<u64>) -> Result<Subscription> {
         let lines = EventLines::chat(&self.client, id, cursor, RPC_TIMEOUT).map_err(rpc_error)?;
-        forward_lines(lines, sink)
+        Ok(Subscription {
+            lines: Arc::new(lines),
+        })
     }
 
     /// Attaches a desktop viewer, receiving replay followed by live terminal output.
@@ -119,25 +122,28 @@ impl Drop for Session {
     }
 }
 
-fn forward_lines(lines: EventLines, sink: StreamSink<String>) -> Result<()> {
-    let _reader = thread::Builder::new()
-        .name("krill-bridge-events".into())
-        .spawn(move || relay_lines(lines, &sink))?;
-    Ok(())
+/// A cancellable reader for one daemon event or chat channel.
+#[frb(opaque)]
+pub struct Subscription {
+    lines: Arc<EventLines>,
 }
 
-fn relay_lines(mut lines: EventLines, sink: &StreamSink<String>) {
-    loop {
-        let line = match lines.next_line() {
-            Ok(line) => line,
-            Err(error) => {
-                drop(sink.add_error(format!("closed:{error}")));
-                break;
-            }
-        };
-        if sink.add(line).is_err() {
-            break;
-        }
+impl Subscription {
+    /// Waits for one line on the channel.
+    ///
+    /// # Errors
+    /// Returns an error if the reader fails or the channel is closed.
+    pub async fn next(&self) -> Result<String> {
+        let lines = Arc::clone(&self.lines);
+        // The native runtime delegates blocking reads to its blocking pool.
+        spawn_blocking_with(move || lines.next_line(), ())
+            .await?
+            .map_err(|error| anyhow!("closed:{error}"))
+    }
+
+    /// Closes the channel without closing its session.
+    pub fn close(&self) {
+        self.lines.close();
     }
 }
 
