@@ -882,9 +882,17 @@ pub fn comment(
 ///
 /// # Errors
 ///
-/// Returns `ticket_not_found` or a database error, including when the run does not exist.
+/// Returns `ticket_not_found`, `ticket_invalid` when the run does not exist, or a database
+/// error.
 pub fn link_run(tx: &Transaction<'_>, id: i64, run_id: i64) -> Result<(), StoreError> {
     drop(require(tx, id)?);
+    let run_exists = tx
+        .query_row("SELECT 1 FROM runs WHERE id = ?1", [run_id], |_| Ok(()))
+        .optional()?
+        .is_some();
+    if !run_exists {
+        return Err(invalid(format!("run {run_id} does not exist")));
+    }
     run(
         tx,
         "INSERT OR IGNORE INTO ticket_runs (ticket_id, run_id) VALUES (?1, ?2)",
@@ -1494,5 +1502,6 @@ mod tests {
             .unwrap();
         assert_eq!(count, 1);
         assert_code(store.write(|tx| link_run(tx, 99, run.id)), TICKET_NOT_FOUND);
+        assert_code(store.write(|tx| link_run(tx, id, 999)), TICKET_INVALID);
     }
 }

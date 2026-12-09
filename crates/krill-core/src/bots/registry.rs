@@ -18,6 +18,8 @@ pub const BOT_NOT_FOUND: &str = "bot_not_found";
 pub const SECRETARY_EXISTS: &str = "secretary_exists";
 
 const MAX_NAME_LEN: usize = 64;
+/// Stands for the human user in tickets and messages, so no bot may take it.
+const RESERVED_NAME: &str = "me";
 
 const COLUMNS: &str = "id, name, display_name, role, agent, model, home, home_terminal, \
                        home_session, env, created_at, archived_at";
@@ -202,7 +204,8 @@ fn read(row: &Row<'_>) -> rusqlite::Result<Bot> {
 ///
 /// # Errors
 ///
-/// Returns `bot_name_invalid` when the name is empty, too long, or has other characters.
+/// Returns `bot_name_invalid` when the name is empty, too long, reserved (`me`), or has other
+/// characters.
 pub fn validate_name(name: &str) -> Result<(), StoreError> {
     let mut bytes = name.bytes();
     let head_ok = bytes
@@ -210,7 +213,7 @@ pub fn validate_name(name: &str) -> Result<(), StoreError> {
         .is_some_and(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit());
     let rest_ok =
         bytes.all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
-    if head_ok && rest_ok && name.len() <= MAX_NAME_LEN {
+    if head_ok && rest_ok && name.len() <= MAX_NAME_LEN && name != RESERVED_NAME {
         Ok(())
     } else {
         Err(rejected(
@@ -470,7 +473,7 @@ mod tests {
 
     #[test]
     fn rejects_unsafe_bot_names() {
-        for name in ["", "../x", "a/b", "A", "x y", "-x", &"a".repeat(65)] {
+        for name in ["", "me", "../x", "a/b", "A", "x y", "-x", &"a".repeat(65)] {
             assert!(validate_name(name).is_err(), "{name}");
         }
         assert!(validate_name("secretary").is_ok());
