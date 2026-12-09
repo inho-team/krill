@@ -8,7 +8,7 @@
 
 ### Android
 
-Android 8.0 이상에서 APK를 설치할 수 있습니다. 저장소에서 디버그 서명한 릴리스 APK를 빌드하려면 Flutter와 Android SDK 37.0, NDK가 필요합니다.
+Android 8.0 이상에서 APK를 설치할 수 있습니다. 저장소에서 디버그 서명한 릴리스 APK를 빌드하려면 Flutter, JDK 21, Android SDK 37.0, NDK가 필요합니다. 빌드 셸의 `JAVA_HOME`을 JDK 21 경로로 설정하세요.
 
 ```sh
 rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
