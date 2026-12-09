@@ -12,10 +12,10 @@ use krill_protocol::text::{Change, Position, Range};
 use super::{Actor, ConnId, DocObserver, DocStore, EditorError, Recovery, Watch};
 use crate::editor::{Outbox, OutboxSub};
 
-pub(super) struct Fixture {
-    pub(super) dir: PathBuf,
-    pub(super) path: PathBuf,
-    pub(super) docs: Arc<DocStore>,
+pub(in crate::editor) struct Fixture {
+    pub(in crate::editor) dir: PathBuf,
+    pub(in crate::editor) path: PathBuf,
+    pub(in crate::editor) docs: Arc<DocStore>,
     outbox: Arc<Outbox>,
     observer: Arc<Recorder>,
     watch: Arc<Recorder>,
@@ -61,7 +61,7 @@ impl Watch for Recorder {
 }
 
 impl Fixture {
-    pub(super) fn new() -> Self {
+    pub(in crate::editor) fn new() -> Self {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
         let dir = std::env::temp_dir().join(format!("kd-doc-{}-{id}", std::process::id()));
@@ -84,7 +84,7 @@ impl Fixture {
         }
     }
 
-    pub(super) fn opener(&self, id: u64) -> Actor {
+    pub(in crate::editor) fn opener(&self, id: u64) -> Actor {
         let actor = actor(id);
         let _opened = self.docs.open(&actor, &self.path).unwrap();
         actor
@@ -101,7 +101,7 @@ impl Drop for Fixture {
     }
 }
 
-pub(super) fn actor(id: u64) -> Actor {
+pub(in crate::editor) fn actor(id: u64) -> Actor {
     Actor {
         conn: ConnId(id),
         holder: Holder {
@@ -111,7 +111,7 @@ pub(super) fn actor(id: u64) -> Actor {
     }
 }
 
-pub(super) fn replacement(text: &str) -> Change {
+pub(in crate::editor) fn replacement(text: &str) -> Change {
     Change {
         range: None,
         text: text.into(),

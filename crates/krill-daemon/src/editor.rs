@@ -13,6 +13,7 @@ use serde_json::json;
 use crate::paths::SessionPaths;
 use crate::server::ConnectionOrigin;
 
+pub(crate) mod apply;
 pub(crate) mod docs;
 mod outbox;
 mod receipts;

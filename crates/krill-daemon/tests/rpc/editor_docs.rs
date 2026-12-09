@@ -118,3 +118,23 @@ fn fs_write_to_open_doc_acts_like_external_write() {
     assert_eq!(event["version"], 2);
     assert_eq!(event["changes"], json!([{"text":"written"}]));
 }
+
+#[test]
+fn forbidden_path_conflicts() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let project = project(&daemon, &mut client);
+    let allowed = project.join("a");
+    let outside = daemon.home.join("outside");
+    fs::write(&allowed, "old").unwrap();
+    let read = client.call("fs.read", json!({"path":allowed}));
+    let result = client.call("edit.apply", json!({"key":{"request_id":"apply"},"steps":[
+        {"kind":"text","path":allowed,"base":{"hash":read["hash"]},"changes":[{"text":"wrong"}]},
+        {"kind":"text","path":outside,"base":{"hash":"x"},"changes":[{"text":"wrong"}]},
+    ]}));
+    assert_eq!(
+        result,
+        json!({"applied":false,"conflicts":[{"path":outside,"reason":"forbidden"}]})
+    );
+    assert_eq!(fs::read(&allowed).unwrap(), b"old");
+}

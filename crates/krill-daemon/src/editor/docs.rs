@@ -7,12 +7,15 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use krill_core::editor::MAX_OPEN_DOCS;
 use krill_core::editor::file::{self, FileError, Loaded, StagedWrite};
 use krill_protocol::api::Event;
-use krill_protocol::editor::{DocEventKind, DocLeaseResult, DocOpenResult, DocTextResult, Holder};
+use krill_protocol::editor::{
+    DocEventKind, DocLeaseResult, DocOpenResult, DocTextResult, EditApplyResult, Holder,
+};
 use krill_protocol::text::{self, Change, TextError};
 use krill_protocol::{errors, wire};
 
 use crate::runtime::diagnostic;
 
+use super::apply::{self, Step};
 use super::outbox::event_size;
 use super::recovery::{Recovered, Recovery, timestamp};
 use super::{Actor, ConnId, EditorError, Outbox};
@@ -60,14 +63,14 @@ struct State {
     observers: Vec<Arc<dyn DocObserver>>,
 }
 
-struct Doc {
-    text: String,
-    version: i64,
+pub(super) struct Doc {
+    pub(super) text: String,
+    pub(super) version: i64,
     disk_hash: Option<String>,
     observed_hash: Option<String>,
     dirty: bool,
-    read_only: bool,
-    lease: Option<(ConnId, Holder)>,
+    pub(super) read_only: bool,
+    pub(super) lease: Option<(ConnId, Holder)>,
     openers: BTreeSet<ConnId>,
 }
 
@@ -83,6 +86,35 @@ impl DocStore {
 
     fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn apply(
+        &self,
+        conn: ConnId,
+        steps: &[Step],
+    ) -> Result<EditApplyResult, EditorError> {
+        let mut state = self.lock();
+        let State { docs, observers } = &mut *state;
+        let applied = apply::execute(conn, steps, docs)?;
+        for (path, draft) in applied.buffers {
+            let Some(doc) = docs.get_mut(&path) else {
+                continue;
+            };
+            doc.text = draft.text;
+            doc.version += 1;
+            doc.dirty = true;
+            for observer in observers.iter() {
+                observer.changed(&path, doc.version, &draft.changes);
+            }
+            self.send(
+                doc,
+                &path,
+                DocEventKind::Changed,
+                Some(&draft.changes),
+                Some(conn),
+            );
+        }
+        Ok(applied.result)
     }
 
     #[cfg_attr(
@@ -580,4 +612,4 @@ fn text_error(error: TextError) -> EditorError {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

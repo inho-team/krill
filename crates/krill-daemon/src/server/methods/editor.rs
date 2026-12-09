@@ -21,6 +21,7 @@ use crate::runtime::diagnostic;
 
 use super::{Server, value};
 
+mod apply;
 mod documents;
 
 pub(super) fn call(
@@ -30,6 +31,7 @@ pub(super) fn call(
     args: &Value,
 ) -> Option<Result<Value, RpcError>> {
     Some(match method {
+        krill_protocol::editor::EDIT_APPLY => apply::call(server, peer, method, args),
         FS_READ => editor_params(args).and_then(|params| read(server, &params)),
         FS_WRITE => editor_params(args).and_then(|params: FsWriteParams| {
             server
@@ -54,6 +56,7 @@ pub(super) fn resolve(server: &Server, path: &str) -> Result<PathBuf, EditorErro
 }
 
 fn read(server: &Server, params: &FsReadParams) -> Result<Value, RpcError> {
+    let _mutation = server.editor.lock_disk();
     let path = resolve(server, &params.path)?;
     let loaded = file::load(&path).map_err(EditorError::from)?;
     value(match loaded {
