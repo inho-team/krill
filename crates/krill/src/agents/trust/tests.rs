@@ -189,3 +189,25 @@ fn codex_trust_is_idempotent_and_preserves_existing_project_tables() {
         },
     );
 }
+
+#[test]
+fn edit_retries_after_a_concurrent_writer() {
+    let dir = env::temp_dir().join(format!("krill-trust-retry-{}", std::process::id()));
+    fs::create_dir_all(&dir).expect("test dir");
+    let home = TestHome(dir);
+    let file = home.0.join("settings.json");
+    fs::write(&file, "a").expect("seed");
+    let calls = std::cell::Cell::new(0);
+    let changed = super::atomic::edit(&file, false, |text| {
+        calls.set(calls.get() + 1);
+        if calls.get() == 1 {
+            // Simulates another program saving between Krill's read and rename.
+            fs::write(&file, "b").expect("concurrent write");
+        }
+        Ok(Some(format!("{text}+krill")))
+    })
+    .expect("edit succeeds on retry");
+    assert!(changed);
+    assert_eq!(calls.get(), 2);
+    assert_eq!(fs::read_to_string(&file).expect("read"), "b+krill");
+}
