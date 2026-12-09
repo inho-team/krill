@@ -310,7 +310,7 @@ fn third_failure_disables_job() -> Result<(), StoreError> { /* finish_run Failed
 - Consumes: Task 1 `registry`, Task 6 페이로드
 - Produces:
   - `pub(crate) fn bots_root() -> io::Result<PathBuf>` (`KRILL_BOTS_DIR` 또는 `~/krill/bots`)
-  - `pub(crate) fn ensure_home(bot: &Bot) -> io::Result<()>`: 없으면 `SOUL.md`(역할별 asset 복사), 빈 `MEMORY.md`·`USER.md`, `skills/`를 만든다. 있는 파일은 건드리지 않는다.
+  - `pub(crate) fn ensure_home(bot: &Bot) -> io::Result<()>`: 없으면 `SOUL.md`(역할별 asset 복사), 빈 `MEMORY.md`, `skills/`를 만든다. `USER.md`는 만들지 않는다(사용자 정보는 [위키 설계](../specs/2026-12-09-krill-wiki-design.md)의 `pages/profile.md`가 맡는다). 있는 파일은 건드리지 않는다.
   - `pub(crate) fn write_instructions(bot: &Bot) -> io::Result<()>`: `CLAUDE.md`와 `AGENTS.md`를 같은 내용으로 다시 쓴다. 순서: 첫 줄 `<!-- krill이 만든 파일입니다. 고치지 마세요. SOUL.md를 고치세요. -->` → 신원(이름·역할) → `SOUL.md` 본문 → `rules.md`(티켓·Inbox·홉 규칙과 `krill ticket …` 명령 요약) → 비서면 `secretary-rules.md`.
   - RPC: `BOT_CREATE`(비서를 만들면 Task 12의 기본 작업도 만든다 — Task 12가 그 함수를 채운다), `BOT_LIST`, `BOT_SHOW`, `BOT_SET`, `BOT_ARCHIVE`, `BOT_OPEN`(Task 8의 `ensure_home_chat` 호출 결과 터미널 id 반환)
 - [ ] **Step 1: 실패하는 테스트 작성** — `ensure_home_creates_files_once`(두 번 불러도 사용자가 고친 `SOUL.md`가 남음), `instructions_include_soul_and_role_rules`(비서는 secretary-rules 절 포함, 일반 봇은 미포함), `bot_create_list_show_over_rpc`(통합: 데몬 픽스처에서 생성 → 목록 → 상세).
