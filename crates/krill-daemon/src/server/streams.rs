@@ -1,7 +1,7 @@
 use krill_protocol::wire::{Frame, Kind, WINDOW};
 
 use crate::events::Events;
-use crate::runtime::TermId;
+use crate::runtime::{TermId, ViewerKey};
 use crate::viewers::Viewer;
 
 const FRAME_CHUNK: usize = 16 * 1024;
@@ -86,9 +86,9 @@ impl<'a> Channel<'a> {
         }
     }
 
-    pub(super) fn viewer_id(&self) -> Option<TermId> {
+    pub(super) fn viewer_id(&self) -> Option<(TermId, ViewerKey)> {
         match &self.source {
-            Some(Source::Viewer(viewer)) => Some(viewer.id()),
+            Some(Source::Viewer(viewer)) => Some((viewer.id(), viewer.key())),
             _ => None,
         }
     }

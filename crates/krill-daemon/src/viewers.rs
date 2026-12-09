@@ -2,23 +2,48 @@
 //! Viewer registration and PTY replay followed by live output.
 
 use std::sync::Weak;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::TryRecvError;
 
+use krill_core::replay::strip_queries;
+use krill_core::tail::TailSlice;
 use krill_protocol::api::{AttachParams, AttachResult};
 
 use crate::platform::Wake;
-use crate::runtime::{LiveOutput, Runtime, RuntimeError, TermId};
+use crate::runtime::{LiveOutput, Runtime, RuntimeError, TermId, ViewerKey};
 use crate::server::{Buffered, Next};
+
+/// Source of viewer keys; zero is reserved for requests not tied to one viewer.
+static NEXT_VIEWER: AtomicU64 = AtomicU64::new(1);
 
 struct Registration<'a> {
     runtime: &'a Runtime,
     id: TermId,
+    viewer: ViewerKey,
 }
 
 impl Drop for Registration<'_> {
     fn drop(&mut self) {
+        self.runtime.viewer_left(self.id, self.viewer);
         self.runtime.remove_viewer(self.id);
     }
+}
+
+/// Replay bytes after `resume`, with terminal queries removed, and whether output was lost.
+fn replay(tail: &TailSlice, resume: Option<u64>) -> (u64, bool, Vec<u8>) {
+    let end = tail.start + tail.bytes.len() as u64;
+    let (start, lost) = match resume {
+        Some(resume) if resume >= tail.start => (resume.min(end), false),
+        Some(_) => (tail.start, true),
+        None => (tail.start, tail.lost),
+    };
+    let skip = usize::try_from(start - tail.start).unwrap_or(tail.bytes.len());
+    let bytes = tail
+        .bytes
+        .get(skip..)
+        .map(strip_queries)
+        .unwrap_or_default();
+    (start, lost, bytes)
 }
 
 pub(crate) struct Viewer<'a> {
@@ -38,20 +63,32 @@ impl<'a> Viewer<'a> {
         let id = TermId(params.id);
         let output = runtime.subscribe_viewer(id, wake)?;
         runtime.add_viewer(id)?;
-        let registration = Registration { runtime, id };
-        match runtime.resize(id, params.cols, params.rows) {
+        let viewer = ViewerKey {
+            role: params.role,
+            key: NEXT_VIEWER.fetch_add(1, Ordering::Relaxed),
+        };
+        let registration = Registration {
+            runtime,
+            id,
+            viewer,
+        };
+        match runtime.attach_size(id, viewer, params.cols, params.rows) {
             Ok(()) | Err(RuntimeError::Disconnected) => {}
             Err(error) => return Err(error),
         }
         runtime.ack(id, runtime.terminal(id)?.status_seq);
+        let live_start = output.tail.start + output.tail.bytes.len() as u64;
+        let (tail_start, lost, bytes) = replay(&output.tail, params.resume);
         let result = AttachResult {
             channel,
-            tail_start: output.tail.start,
-            lost: output.tail.lost,
+            tail_start,
+            lost,
+            replay_bytes: bytes.len() as u64,
+            live_start,
         };
         let viewer = Self {
             registration,
-            buffered: Buffered::new(output.tail.bytes),
+            buffered: Buffered::new(bytes),
             live: output.live,
             replaying: params.rows > 1,
         };
@@ -60,6 +97,10 @@ impl<'a> Viewer<'a> {
 
     pub(crate) fn id(&self) -> TermId {
         self.registration.id
+    }
+
+    pub(crate) fn key(&self) -> ViewerKey {
+        self.registration.viewer
     }
 
     pub(crate) fn lagged(&self) -> bool {

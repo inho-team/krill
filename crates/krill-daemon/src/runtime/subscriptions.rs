@@ -8,6 +8,7 @@ use std::time::Duration;
 use krill_core::platform::ExitInfo;
 use krill_core::status::book::StatusEvent;
 use krill_core::tail::TailSlice;
+use krill_protocol::size::TermSize;
 use krill_protocol::wire::MAX_PENDING;
 
 use crate::platform::Wake;
@@ -23,6 +24,17 @@ pub enum RuntimeEvent {
     Exited(TermId, ExitInfo),
     /// The visible agent status changed.
     Status(StatusEvent),
+    /// Size ownership or geometry changed.
+    Size {
+        /// Terminal whose size changed.
+        id: TermId,
+        /// New size ownership.
+        size: TermSize,
+        /// Width in columns.
+        cols: u16,
+        /// Height in rows.
+        rows: u16,
+    },
 }
 
 /// A bounded stream of events, disconnected when 1,000 unread events accumulate.

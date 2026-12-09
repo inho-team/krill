@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use krill_protocol::api::{
     self, AttachParams, AttachResult, DaemonInfoResult, DaemonMemoryResult, Event,
     EventsSubscribeResult, HolderInfo, HolderMemory, MemSample, ProcessMemory, StatusReportParams,
-    UnversionedDaemonInfoResult,
+    UnversionedDaemonInfoResult, ViewerRole,
 };
 use krill_protocol::hello::{Hello, PROTOCOL};
 use krill_protocol::rpc::{Request, Response, RpcError};
@@ -114,10 +114,10 @@ fn reattach_after_lagged_does_not_duplicate_output() {
     let listener = listen(&f);
     let mut cli = f.attach("7");
     let mut peer = Peer::accept(&listener);
-    peer.attach_at(1, 50);
+    assert_eq!(peer.attach_at(1, 50), None);
     peer.write(1, Kind::Data, b"before\n".to_vec());
     peer.close(1, "lagged");
-    peer.attach_at(2, 53);
+    assert_eq!(peer.attach_at(2, 53), Some(57));
     peer.write(2, Kind::Data, b"ore".to_vec());
     peer.write(2, Kind::Data, b"\nafter\n".to_vec());
     peer.close(2, "eof");
@@ -131,10 +131,10 @@ fn reattach_reports_missing_output() {
     let listener = listen(&f);
     let mut cli = f.attach("7");
     let mut peer = Peer::accept(&listener);
-    peer.attach_at(1, 50);
+    let _first = peer.attach_at(1, 50);
     peer.write(1, Kind::Data, b"before\n".to_vec());
     peer.close(1, "lagged");
-    peer.attach_at(2, 70);
+    let _second = peer.attach_at(2, 70);
     peer.write(2, Kind::Data, b"after\n".to_vec());
     peer.close(2, "eof");
     assert!(cli.wait().success());
@@ -657,19 +657,17 @@ impl Peer {
     }
 
     fn attach(&mut self, channel: u32) {
-        self.attach_at(channel, 0);
+        let _resume = self.attach_at(channel, 0);
     }
 
-    fn attach_at(&mut self, channel: u32, tail_start: u64) {
+    /// Answers an attach whose stream carries only live output from `tail_start`,
+    /// returning the resume offset the CLI requested.
+    fn attach_at(&mut self, channel: u32, tail_start: u64) -> Option<u64> {
         let request = self.request(api::ATTACH);
         let params: AttachParams = serde_json::from_value(request.params).unwrap();
         assert_eq!(
-            params,
-            AttachParams {
-                id: 7,
-                cols: 80,
-                rows: 24
-            }
+            (params.id, params.cols, params.rows, params.role),
+            (7, 80, 24, ViewerRole::Desktop)
         );
         self.success(
             request.id,
@@ -677,8 +675,11 @@ impl Peer {
                 channel,
                 tail_start,
                 lost: false,
+                replay_bytes: 0,
+                live_start: tail_start,
             },
         );
+        params.resume
     }
 
     fn close(&mut self, channel: u32, reason: &str) {

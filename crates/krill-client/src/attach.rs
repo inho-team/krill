@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use krill_protocol::api::{self, AttachParams, AttachResult, TermId};
+use krill_protocol::api::{self, AttachParams, AttachResult, TermId, ViewerRole};
 use krill_protocol::wire::{Kind, MAX_PAYLOAD};
 
 use crate::connection::{Channel, ChannelEvent};
@@ -21,6 +21,16 @@ pub enum StreamEvent {
     },
 }
 
+fn desktop(id: TermId, cols: u16, rows: u16) -> AttachParams {
+    AttachParams {
+        id,
+        cols,
+        rows,
+        resume: None,
+        role: ViewerRole::Desktop,
+    }
+}
+
 /// An attached terminal delivering replayed output followed by live output.
 ///
 /// The attachment keeps its connection alive and detaches when dropped.
@@ -36,7 +46,7 @@ impl Stream {
     /// Returns [`ClientError::Unavailable`] when the terminal may be ready
     /// on a later attempt, or another error on RPC or transport failure.
     pub fn open(client: &Client, id: TermId, cols: u16, rows: u16) -> Result<Self, ClientError> {
-        Self::open_inner(client, id, cols, rows, None)
+        Self::open_with(client, &desktop(id, cols, rows), None)
     }
 
     /// Opens an attachment with a time limit for the daemon's response.
@@ -52,18 +62,19 @@ impl Stream {
         rows: u16,
         timeout: Duration,
     ) -> Result<Self, ClientError> {
-        Self::open_inner(client, id, cols, rows, Some(timeout))
+        Self::open_with(client, &desktop(id, cols, rows), Some(timeout))
     }
 
-    fn open_inner(
+    /// Attaches with every attach parameter, such as a resume offset or a phone role.
+    ///
+    /// # Errors
+    /// Returns the same errors as [`Self::open_with_timeout`].
+    pub fn open_with(
         client: &Client,
-        id: TermId,
-        cols: u16,
-        rows: u16,
+        params: &AttachParams,
         timeout: Option<Duration>,
     ) -> Result<Self, ClientError> {
-        let (attachment, channel) =
-            client.open_inner(api::ATTACH, &AttachParams { id, cols, rows }, timeout)?;
+        let (attachment, channel) = client.open_inner(api::ATTACH, params, timeout)?;
         Ok(Self {
             attachment,
             channel,

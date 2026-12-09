@@ -25,6 +25,7 @@ use super::streams::Channel;
 pub(super) mod orch;
 mod projects;
 mod run;
+mod size;
 mod terminal;
 
 pub(super) struct Reply<'a> {
@@ -154,6 +155,10 @@ fn call(server: &Server, method: &str, args: Value) -> Result<Value, RpcError> {
         | api::WORKTREE_SHOW
         | api::WORKTREE_RM
         | api::WORKTREE_SET => projects::dispatch(server, method, args),
+        krill_protocol::size::RECLAIM
+        | krill_protocol::size::RESTORE_ALL
+        | krill_protocol::size::POLICY
+        | krill_protocol::size::SET_POLICY => size::call(runtime, method, args),
         _ => orch::call(server, method, args),
     }
 }
@@ -229,6 +234,7 @@ pub(crate) fn term_info(term: TermInfo) -> api::TermInfo {
         worktree: term.worktree,
         cols: term.cols,
         rows: term.rows,
+        size: term.size,
         state,
         exit_code,
         exit_signal,

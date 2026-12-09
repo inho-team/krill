@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use krill_client::attach::{Stream, StreamEvent};
 use krill_client::{Client, ClientError};
-use krill_protocol::api::TermId;
+use krill_protocol::api::{AttachParams, TermId, ViewerRole};
 
 use super::Error;
 use crate::platform::{self, Terminal};
@@ -33,7 +33,7 @@ pub(super) fn execute(client: Client, id: TermId, no_raw: bool) -> Result<(), Er
     let client = Arc::new(client);
     let mut input = Input::default();
     let mut displayed_end = None;
-    while let Some(stream) = open(&client, id, &terminal, &mut input)? {
+    while let Some(stream) = open(&client, id, &terminal, &mut input, displayed_end)? {
         let stream = Arc::new(stream);
         let start = stream.attachment().tail_start;
         let resume = displayed_end.unwrap_or(start);
@@ -81,9 +81,10 @@ fn open(
     id: TermId,
     terminal: &Terminal,
     input: &mut Input,
+    resume: Option<u64>,
 ) -> Result<Option<Stream>, Error> {
     for attempt in 0..=ATTACH_RETRIES {
-        let Some(result) = open_attempt(Arc::clone(client), id, terminal, input)? else {
+        let Some(result) = open_attempt(Arc::clone(client), id, terminal, input, resume)? else {
             return Ok(None);
         };
         match result {
@@ -103,6 +104,7 @@ fn open_attempt(
     id: TermId,
     terminal: &Terminal,
     input: &mut Input,
+    resume: Option<u64>,
 ) -> Result<Option<Result<Stream, ClientError>>, Error> {
     if terminal.interrupted() {
         return Ok(None);
@@ -113,13 +115,14 @@ fn open_attempt(
     let _opener = thread::Builder::new()
         .name("krill-attach-open".into())
         .spawn(move || {
-            drop(send.send(Stream::open_with_timeout(
-                &client,
+            let params = AttachParams {
                 id,
                 cols,
                 rows,
-                ATTACH_TIMEOUT,
-            )));
+                resume,
+                role: ViewerRole::Desktop,
+            };
+            drop(send.send(Stream::open_with(&client, &params, Some(ATTACH_TIMEOUT))));
         })?;
     loop {
         if terminal.interrupted() {
@@ -289,7 +292,14 @@ impl Drop for Output {
 }
 
 fn read_output(stream: &Stream, mut displayed_end: u64, active: &AtomicBool) -> Result<End, Error> {
-    let mut cursor = stream.attachment().tail_start;
+    let attachment = stream.attachment();
+    // Replay has queries removed, so its length says nothing about raw offsets.
+    // The daemon already started it at the resume offset, and live output begins at `live_start`.
+    let mut replay_left = attachment.replay_bytes;
+    let mut cursor = attachment.live_start;
+    if replay_left == 0 {
+        displayed_end = displayed_end.max(cursor);
+    }
     loop {
         let bytes = match stream.read()? {
             StreamEvent::Output(bytes) => bytes,
@@ -301,10 +311,16 @@ fn read_output(stream: &Stream, mut displayed_end: u64, active: &AtomicBool) -> 
             }
         };
         let len = bytes.len() as u64;
-        let skip = displayed_end.saturating_sub(cursor).min(len);
-        cursor = cursor
-            .checked_add(len)
-            .ok_or_else(|| Error::failure("터미널 출력 위치가 범위를 벗어났습니다"))?;
+        let skip = if replay_left > 0 {
+            replay_left = replay_left.saturating_sub(len);
+            0
+        } else {
+            let skip = displayed_end.saturating_sub(cursor).min(len);
+            cursor = cursor
+                .checked_add(len)
+                .ok_or_else(|| Error::failure("터미널 출력 위치가 범위를 벗어났습니다"))?;
+            skip
+        };
         let mut out = io::stdout().lock();
         if !active.load(Ordering::Acquire) {
             return Ok(End::Detached);
@@ -314,7 +330,9 @@ fn read_output(stream: &Stream, mut displayed_end: u64, active: &AtomicBool) -> 
         if !new.is_empty() {
             out.write_all(new)?;
             out.flush()?;
-            displayed_end = cursor;
+            if replay_left == 0 {
+                displayed_end = cursor;
+            }
         }
     }
 }

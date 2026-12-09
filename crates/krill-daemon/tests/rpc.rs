@@ -24,6 +24,8 @@ use serde_json::{Value, json};
 
 #[path = "rpc/browser.rs"]
 mod browser;
+#[path = "rpc/size.rs"]
+mod size;
 
 // Keep fixture deadlines above the daemon's five-second holder operations.
 const TIMEOUT: Duration = Duration::from_secs(30);

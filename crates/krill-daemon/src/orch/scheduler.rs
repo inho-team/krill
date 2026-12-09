@@ -93,6 +93,7 @@ impl Inner {
                     id
                 }
                 RuntimeEvent::Status(status) => TermId(status.term),
+                RuntimeEvent::Size { .. } => continue,
             };
             if let Some(job) = state.pending.get_mut(&terminal) {
                 job.expedite(now);
