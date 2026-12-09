@@ -200,7 +200,6 @@ fn create(client: &Client, opts: &ConnectOptions, args: Create, json: bool) -> R
                 agent,
                 Some(created.worktree.path.clone()),
                 agent_argv,
-                true,
                 format!("worktree-agent:{request_id}"),
             )
             .map(|run| run.id)

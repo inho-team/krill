@@ -66,9 +66,6 @@ pub(super) fn start(session: &Session, args: Start) -> Result<Value, Error> {
         run::Run::for_agent(Some(placement), args.agent, arguments),
         None,
     )?;
-    if args.worktree != "current" || prepared.worktree.is_some() {
-        agent::trust_worktree(args.agent, &run)?;
-    }
     session.mutation_with_timeout(
         wire::WORKER_SPAWN,
         &wire::WorkerSpawn {

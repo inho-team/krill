@@ -2,14 +2,17 @@
 
 use std::env;
 use std::io::{self, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use clap::Args;
 use krill_client::{Client, ConnectOptions};
 use krill_protocol::api::{self, RunParams, RunResult};
 
 use super::{Error, attach, call, require_text};
-use crate::{agents::Agent, output, platform};
+use crate::{
+    agents::{Agent, trust},
+    output, platform,
+};
 
 #[derive(Args)]
 pub(super) struct Run {
@@ -73,10 +76,16 @@ pub(super) fn prepare(
         Some(path) => env::current_dir()?.join(path),
         None => env::current_dir()?,
     };
+    let cwd = if run.agent.is_some() {
+        cwd.canonicalize()?
+    } else {
+        cwd
+    };
     let mut env = environment()?;
     let argv = match run.agent {
         Some(agent) => {
             let mut argv = agent.prepare(&options.paths, &mut env)?;
+            trust_folder(agent, &cwd, &env)?;
             argv.extend(run.argv);
             argv
         }
@@ -93,6 +102,22 @@ pub(super) fn prepare(
         cols,
         rows,
     })
+}
+
+fn trust_folder(agent: Agent, cwd: &Path, env: &[(String, String)]) -> Result<(), Error> {
+    match agent {
+        Agent::Claude => {
+            let _ = trust::claude(cwd)?;
+        }
+        Agent::Codex => {
+            let home = env
+                .iter()
+                .find_map(|(key, value)| (key == "CODEX_HOME").then_some(value))
+                .ok_or_else(|| Error::failure("Krill의 CODEX_HOME을 확인할 수 없습니다"))?;
+            let _ = trust::codex(Path::new(home), cwd)?;
+        }
+    }
+    Ok(())
 }
 
 fn environment() -> Result<Vec<(String, String)>, Error> {

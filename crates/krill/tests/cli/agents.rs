@@ -377,6 +377,67 @@ fn agent_launch_passes_model_and_prompt_file_after_setup_flags() {
 }
 
 #[test]
+fn claude_launch_trusts_canonical_cwd() {
+    let f = Fixture::new();
+    let (alias, canonical) = project_alias(&f);
+    let config = f.home.join(".claude.json");
+    let original = r#"{ "untouched": 1.20e+30, "projects": {} }"#;
+    fs::write(&config, original).unwrap();
+    fs::set_permissions(&config, fs::Permissions::from_mode(0o600)).unwrap();
+
+    let _args = captured_launch(&f, "claude", &["--cwd", alias.to_str().unwrap()]);
+    let edited = fs::read_to_string(&config).unwrap();
+    let key = serde_json::to_string(&canonical).unwrap();
+    assert_eq!(
+        edited,
+        original.replace(
+            "{}",
+            &format!(r#"{{{key}:{{"hasTrustDialogAccepted":true}}}}"#)
+        )
+    );
+    assert_eq!(
+        fs::metadata(&config).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    assert_eq!(f.term().cwd, Some(canonical));
+}
+
+#[test]
+fn codex_launch_trusts_implicit_cwd_in_private_home() {
+    let f = Fixture::new();
+    let (alias, canonical) = project_alias(&f);
+    let source = write_login(&f, ".codex").join("config.toml");
+    let original = "# leave this comment intact\n";
+    fs::write(&source, original).unwrap();
+    let private = f.home.join("agents/codex-home");
+    fs::create_dir_all(&private).unwrap();
+    fs::write(private.join("config.toml"), original).unwrap();
+
+    let _id = text(
+        fake_agent(&f, "codex")
+            .current_dir(&alias)
+            .args(["agent", "launch", "--agent", "codex"])
+            .output()
+            .unwrap(),
+    );
+    let key = serde_json::to_string(&canonical).unwrap();
+    assert_eq!(fs::read_to_string(source).unwrap(), original);
+    assert_eq!(
+        fs::read_to_string(private.join("config.toml")).unwrap(),
+        format!("{original}[projects.{key}]\ntrust_level = \"trusted\"\n")
+    );
+    assert_eq!(f.term().cwd, Some(canonical));
+}
+
+fn project_alias(f: &Fixture) -> (PathBuf, PathBuf) {
+    let project = f.home.join("project");
+    fs::create_dir(&project).unwrap();
+    let alias = f.home.join("shortcut");
+    std::os::unix::fs::symlink(&project, &alias).unwrap();
+    (alias, project.canonicalize().unwrap())
+}
+
+#[test]
 fn codex_launch_places_default_args_between_setup_and_model() {
     let f = Fixture::new();
     let _source = write_login(&f, ".codex");

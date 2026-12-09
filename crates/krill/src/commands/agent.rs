@@ -1,6 +1,6 @@
 use std::env;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use clap::{Args, Subcommand};
 use krill_client::{Client, ClientError, ConnectOptions};
@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use super::{Error, RPC_TIMEOUT, options, run, worktree};
 use crate::{
-    agents::{Agent, config, trust},
+    agents::{Agent, config},
     output, platform,
 };
 
@@ -117,7 +117,6 @@ impl AgentOptions {
 fn launch(settings: Launch, json: bool) -> Result<(), Error> {
     let options = options()?;
     let argv = settings.options.argv(&options, Some(settings.agent))?;
-    let set_trust = settings.worktree.is_some();
     let cwd = match settings.worktree {
         Some(selector) => Some(worktree::lookup(&Client::connect(&options)?, &selector)?.path),
         None => settings.cwd,
@@ -127,7 +126,6 @@ fn launch(settings: Launch, json: bool) -> Result<(), Error> {
         settings.agent,
         cwd,
         argv,
-        set_trust,
         Uuid::new_v4().to_string(),
     )?;
     run::show_result(result, json)
@@ -138,14 +136,10 @@ pub(super) fn spawn(
     agent: Agent,
     cwd: Option<PathBuf>,
     argv: Vec<String>,
-    set_trust: bool,
     request_id: String,
 ) -> Result<RunResult, Error> {
     let run = run::Run::for_agent(cwd, agent, argv);
     let params = run::prepare(options, run, Some(request_id))?;
-    if set_trust {
-        trust_worktree(agent, &params)?;
-    }
     let result = match call_launch(options, &params) {
         Err(ClientError::Io(_) | ClientError::Timeout | ClientError::DaemonExited) => {
             call_launch(options, &params)
@@ -160,23 +154,6 @@ pub(super) fn spawn(
         },
         error => error.into(),
     })
-}
-
-pub(super) fn trust_worktree(agent: Agent, params: &RunParams) -> Result<(), Error> {
-    match agent {
-        Agent::Claude => {
-            let _ = trust::claude(&params.cwd)?;
-        }
-        Agent::Codex => {
-            let home = params
-                .env
-                .iter()
-                .find_map(|(key, value)| (key == "CODEX_HOME").then_some(value))
-                .ok_or_else(|| Error::failure("Krill의 CODEX_HOME을 확인할 수 없습니다"))?;
-            let _ = trust::codex(Path::new(home), &params.cwd)?;
-        }
-    }
-    Ok(())
 }
 
 fn call_launch(options: &ConnectOptions, params: &RunParams) -> Result<RunResult, ClientError> {
