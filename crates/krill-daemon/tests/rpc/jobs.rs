@@ -451,8 +451,9 @@ fn done_status_terminates_after_grace() {
 
 #[test]
 fn blocked_job_reaches_inbox_without_stopping() {
-    // Inactivity is 2 s; staying blocked for longer must not end the session.
-    let mut fixture = Launcher::start_with_timings("1000,2000");
+    // Inactivity is 3 s; staying blocked for longer must not end the session. The margin
+    // leaves time to report `blocked` after the launch under a loaded machine.
+    let mut fixture = Launcher::start_with_timings("1000,3000");
     fixture.create("alpha", "member");
     let (terminal, _input, _ready) = fixture.silent_agent("job");
     let job = create_job(&mut fixture, "hourly", "never");
@@ -460,7 +461,7 @@ fn blocked_job_reaches_inbox_without_stopping() {
     wait_for(|| runs(&mut fixture, job).first().and_then(|run| run.1) == Some(terminal));
     report(&mut fixture, terminal, "state=blocked");
     wait_for(|| !inbox_items(&mut fixture.client, false).is_empty());
-    thread::sleep(Duration::from_millis(3500));
+    thread::sleep(Duration::from_millis(4500));
     assert!(!exited(&mut fixture, terminal));
     assert_eq!(statuses(&mut fixture, job), ["running"]);
     let items = inbox_items(&mut fixture.client, false);
@@ -678,7 +679,8 @@ fn secretary_look_around_writes_material_then_skips_unchanged() {
     wait_for(|| statuses(&mut fixture, look) == ["ok"]);
 
     make_due(&mut fixture, look, unix_ms() - 1000);
-    wait_for(|| statuses(&mut fixture, look).len() == 2);
+    // The new run is listed as running before the skip is recorded, so wait for the skip.
+    wait_for(|| statuses(&mut fixture, look) == ["skipped", "ok"]);
     let listed = runs(&mut fixture, look);
     assert_eq!(listed[0].0, "skipped", "{listed:?}");
     assert_eq!(
@@ -716,8 +718,7 @@ fn secretary_manual_look_around_runs_when_unchanged() {
     let (first, _input, _ready) = fixture.silent_agent("first");
     run_to_ok(&mut fixture, look, first, 0);
     make_due(&mut fixture, look, unix_ms() - 1000);
-    wait_for(|| statuses(&mut fixture, look).len() == 2);
-    assert_eq!(statuses(&mut fixture, look), ["skipped", "ok"]);
+    wait_for(|| statuses(&mut fixture, look) == ["skipped", "ok"]);
     // Nothing changed, but a run started by hand always starts its session.
     let (second, _input, _ready) = fixture.silent_agent("second");
     let _started = job_call(
