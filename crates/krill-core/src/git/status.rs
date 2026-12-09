@@ -32,6 +32,8 @@ pub fn status(path: &Path) -> Result<GitStatus, GitError> {
         behind: 0,
         entries: Vec::new(),
         truncated: limited,
+        operation: None,
+        conflicts: Vec::new(),
     };
     if let Some(end) = bytes.iter().rposition(|&byte| byte == 0) {
         parse_status(&mut status, bytes.get(..end).unwrap_or_default());

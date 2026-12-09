@@ -90,6 +90,20 @@ pub const METHODS: &[&str] = &[
     crate::agent::CHAT_REPLY,
     crate::git::GIT_STATUS,
     crate::git::GIT_DIFF,
+    crate::git::GIT_LOG,
+    crate::git::GIT_SHOW,
+    crate::git::GIT_BRANCHES,
+    crate::git::GIT_STAGE,
+    crate::git::GIT_UNSTAGE,
+    crate::git::GIT_COMMIT,
+    crate::git::GIT_PUSH,
+    crate::git::GIT_CHECKOUT,
+    crate::git::GIT_CHERRY_PICK,
+    crate::git::GIT_REVERT,
+    crate::git::GIT_SEQUENCE,
+    crate::git::GIT_PR,
+    crate::git::GIT_PR_CREATE,
+    crate::git::GIT_JOB,
     EVENTS_SUBSCRIBE,
     crate::layout::LAYOUT_GET,
     crate::layout::LAYOUT_SET,
@@ -599,6 +613,20 @@ pub enum Event {
         mode: crate::power::PowerMode,
         /// Whether idle system sleep is prevented right now.
         active: bool,
+    },
+    /// A Git write changed a worktree's status, branches, or history.
+    #[serde(rename = "git_changed")]
+    GitChanged {
+        /// Worktree root.
+        root: String,
+    },
+    /// A git job finished; read it with `git.job`.
+    #[serde(rename = "git_job")]
+    GitJob {
+        /// Job number.
+        job: u64,
+        /// Worktree root.
+        root: String,
     },
     /// A ticket changed.
     Ticket {
