@@ -16,7 +16,7 @@ pub struct FrontMatter {
     /// One-line description shown in the index.
     #[serde(default)]
     pub summary: String,
-    /// Last update time as Unix seconds.
+    /// Last update time as Unix milliseconds.
     #[serde(default)]
     pub updated: i64,
     /// Where the page's facts came from.
