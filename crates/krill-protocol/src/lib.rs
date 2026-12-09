@@ -8,6 +8,7 @@ pub mod hello;
 pub mod holder;
 pub mod orch;
 pub mod paths;
+pub mod remote;
 pub mod rpc;
 pub mod socket;
 pub mod wire;
