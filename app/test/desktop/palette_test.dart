@@ -29,6 +29,23 @@ void main() {
     expect(find.byType(CommandPalette), findsNothing);
   });
 
+  testWidgets('ctrl_shift_p_opens_palette_on_linux', (tester) async {
+    await _shell(tester, platform: TargetPlatform.linux);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyP);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.pump();
+    expect(find.byType(CommandPalette), findsNothing);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyP);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pump();
+    expect(find.byType(CommandPalette), findsOneWidget);
+  });
+
   testWidgets('ctrl_letters_still_reach_terminal', (tester) async {
     final machine = await _shell(tester);
     await tester.tap(find.byType(TerminalPane));
@@ -111,8 +128,11 @@ void main() {
   });
 }
 
-Future<FakeDesktopMachine> _shell(WidgetTester tester) async {
-  debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+Future<FakeDesktopMachine> _shell(
+  WidgetTester tester, {
+  TargetPlatform platform = TargetPlatform.macOS,
+}) async {
+  debugDefaultTargetPlatformOverride = platform;
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(1280, 800);
   final machine = FakeDesktopMachine();

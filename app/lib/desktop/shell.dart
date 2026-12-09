@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -461,7 +462,7 @@ class _DesktopShellState extends State<DesktopShell> {
       return false;
     }
     final keys = HardwareKeyboard.instance;
-    final mac = currentDesktopPlatform() == DesktopPlatform.macos;
+    final mac = defaultTargetPlatform == TargetPlatform.macOS;
     final appropriateModifier = mac
         ? keys.isMetaPressed && !keys.isControlPressed
         : keys.isControlPressed && !keys.isMetaPressed;
