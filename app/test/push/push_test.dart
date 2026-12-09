@@ -42,6 +42,29 @@ class _Harness {
 }
 
 void main() {
+  test('gateway registration and deletion preserve the base path', () async {
+    final requests = <http.Request>[];
+    final client = GatewayClient(
+      client: MockClient((request) async {
+        requests.add(request);
+        return request.method == 'POST'
+            ? http.Response('{"handle":"h1"}', 201)
+            : http.Response('', 204);
+      }),
+    );
+    for (final base in ['/_krill/push', '/_krill/push/']) {
+      final url = Uri.parse('$_gateway$base');
+      final handle = await client.register(url, 'token', _keyA);
+      await client.delete(url, handle);
+    }
+    expect(requests.map((request) => request.url.path), [
+      '/_krill/push/v1/handles',
+      '/_krill/push/v1/handles/h1',
+      '/_krill/push/v1/handles',
+      '/_krill/push/v1/handles/h1',
+    ]);
+  });
+
   test('registers_once_per_token_and_daemon', () async {
     final h = _Harness();
     final machine = h.machine('a', _keyA);

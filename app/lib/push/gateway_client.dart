@@ -13,8 +13,11 @@ class GatewayClient {
         gateway.userInfo.isNotEmpty) {
       throw const FormatException('Invalid push gateway');
     }
-    return gateway.resolve(
-      '/v1/handles${handle == null ? '' : '/${Uri.encodeComponent(handle)}'}',
+    final base = gateway.path.endsWith('/')
+        ? gateway
+        : gateway.replace(pathSegments: [...gateway.pathSegments, '']);
+    return base.resolve(
+      'v1/handles${handle == null ? '' : '/${Uri.encodeComponent(handle)}'}',
     );
   }
 
