@@ -98,7 +98,7 @@ class _DesktopShellState extends State<DesktopShell> {
       (id, term) => MapEntry(id, term.status),
     );
     _machine.addListener(_changed);
-    HardwareKeyboard.instance.addHandler(_onShortcut);
+    FocusManager.instance.addEarlyKeyEventHandler(_onShortcut);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_loadBranch());
     });
@@ -457,9 +457,10 @@ class _DesktopShellState extends State<DesktopShell> {
     }
   });
 
-  bool _onShortcut(KeyEvent event) {
-    if (event is! KeyDownEvent || event.logicalKey != LogicalKeyboardKey.keyP) {
-      return false;
+  KeyEventResult _onShortcut(KeyEvent event) {
+    if (event.logicalKey != LogicalKeyboardKey.keyP ||
+        (event is! KeyDownEvent && event is! KeyRepeatEvent)) {
+      return KeyEventResult.ignored;
     }
     final keys = HardwareKeyboard.instance;
     final mac = defaultTargetPlatform == TargetPlatform.macOS;
@@ -467,10 +468,10 @@ class _DesktopShellState extends State<DesktopShell> {
         ? keys.isMetaPressed && !keys.isControlPressed
         : keys.isControlPressed && !keys.isMetaPressed;
     if (!keys.isShiftPressed || keys.isAltPressed || !appropriateModifier) {
-      return false;
+      return KeyEventResult.ignored;
     }
-    unawaited(_showPalette());
-    return true;
+    if (event is KeyDownEvent) unawaited(_showPalette());
+    return KeyEventResult.handled;
   }
 
   Future<void> _showPalette() async {
@@ -790,7 +791,7 @@ class _DesktopShellState extends State<DesktopShell> {
   @override
   void dispose() {
     _machine.removeListener(_changed);
-    HardwareKeyboard.instance.removeHandler(_onShortcut);
+    FocusManager.instance.removeEarlyKeyEventHandler(_onShortcut);
     _searchFocus.dispose();
     _tabFocus.dispose();
     _panelFocus.dispose();

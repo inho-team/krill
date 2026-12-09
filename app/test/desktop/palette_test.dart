@@ -59,6 +59,32 @@ void main() {
     expect(find.byType(CommandPalette), findsNothing);
   });
 
+  testWidgets('palette_shortcut_repeat_is_consumed_without_reopening', (
+    tester,
+  ) async {
+    final machine = await _shell(tester, platform: TargetPlatform.linux);
+    await tester.tap(find.byType(TerminalPane));
+    await tester.pump();
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.keyP);
+    await tester.pumpAndSettle();
+    expect(find.byType(CommandPalette), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byType(CommandPalette), findsNothing);
+    expect(await tester.sendKeyRepeatEvent(LogicalKeyboardKey.keyP), isTrue);
+    await tester.pumpAndSettle();
+    expect(find.byType(CommandPalette), findsNothing);
+    expect(machine.inputs, isEmpty);
+
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyP);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+  });
+
   testWidgets('goto_lists_blocked_first', (tester) async {
     await tester.pumpWidget(
       KrillApp(
