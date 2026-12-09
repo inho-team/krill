@@ -1,7 +1,7 @@
 //! Wiki page parsing, path validation and directory scanning.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use serde::Deserialize;
 
@@ -94,10 +94,13 @@ pub fn title_of(page: &Page) -> String {
 ///
 /// Returns [`WikiError::PathInvalid`] unless the path starts with `pages/`,
 /// ends with `.md`, uses only `/` separators and has no empty, `.`-prefixed
-/// (including `..`) or NUL-containing component.
+/// (including `..`) or NUL-containing component. Windows-reserved characters
+/// (`<>:"|?*`) are rejected too, which also blocks drive prefixes and NTFS
+/// alternate data streams. Each component must be a single normal path component.
 pub fn validate_path(path: &str) -> Result<(), WikiError> {
     let invalid = || WikiError::PathInvalid(path.to_owned());
-    if path.contains('\\') || path.contains('\0') || path.strip_suffix(".md").is_none() {
+    let reserved = |c: char| c == '\\' || c == '\0' || "<>:\"|?*".contains(c);
+    if path.contains(reserved) || path.strip_suffix(".md").is_none() {
         return Err(invalid());
     }
     let mut parts = path.split('/');
@@ -106,7 +109,10 @@ pub fn validate_path(path: &str) -> Result<(), WikiError> {
     }
     let mut count = 0;
     for part in parts {
-        if part.is_empty() || part.starts_with('.') {
+        let mut components = Path::new(part).components();
+        let single_normal =
+            matches!(components.next(), Some(Component::Normal(_))) && components.next().is_none();
+        if part.is_empty() || part.starts_with('.') || !single_normal {
             return Err(invalid());
         }
         count += 1;
@@ -202,6 +208,9 @@ mod tests {
             "pages\\a.md",
             "pages/.md",
             "pages//a.md",
+            "pages/C:/x.md",
+            "pages/a.md:s.md",
+            "pages/a?.md",
             "pages/",
         ] {
             assert!(

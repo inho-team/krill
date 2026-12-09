@@ -102,6 +102,8 @@ mod tests {
             "pages/a.txt",
             "pages/.hidden.md",
             "pages\\a.md",
+            "pages/C:/x.md",
+            "pages/a.md:s.md",
         ] {
             let text = batch(&format!(
                 r#"{{"path":{bad:?},"op":"create","base_hash":null,"content":"x","reason":"r"}}"#

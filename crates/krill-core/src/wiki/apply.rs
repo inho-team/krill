@@ -36,9 +36,10 @@ pub fn hash_file(path: &Path) -> Result<Option<String>, WikiError> {
 
 /// Resolves a page path to a file path inside `root/pages`, refusing symlinks.
 ///
-/// Every existing component below `root/pages`, including the target itself,
-/// must not be a symbolic link. Missing components are allowed (they are
-/// created on write) and are re-checked by [`ensure_parent_inside`].
+/// Every existing component from `root/pages` down to the target must not be
+/// a symbolic link, and the target's nearest existing ancestor must resolve
+/// (canonically) inside `root/pages`. Nothing is created here, so this is
+/// safe to run for every change before the first write.
 fn resolve_target(root: &Path, rel: &str) -> Result<PathBuf, WikiError> {
     validate_path(rel)?;
     let invalid = || WikiError::PathInvalid(rel.to_owned());
@@ -52,20 +53,43 @@ fn resolve_target(root: &Path, rel: &str) -> Result<PathBuf, WikiError> {
             Err(error) => return Err(error.into()),
         }
     }
-    Ok(current)
-}
-
-/// Creates the parent folders of `target` and verifies they resolve inside `root/pages`.
-fn ensure_parent_inside(root: &Path, target: &Path, rel: &str) -> Result<(), WikiError> {
-    let invalid = || WikiError::PathInvalid(rel.to_owned());
-    let parent = target.parent().ok_or_else(invalid)?;
-    fs::create_dir_all(parent)?;
-    let pages = fs::canonicalize(root.join("pages"))?;
-    if fs::canonicalize(parent)?.starts_with(&pages) {
-        Ok(())
+    let pages = match fs::canonicalize(root.join("pages")) {
+        Ok(pages) => pages,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            fs::canonicalize(root)?.join("pages")
+        }
+        Err(error) => return Err(error.into()),
+    };
+    let mut ancestor = current.parent().ok_or_else(invalid)?;
+    let mut missing = Vec::new();
+    let canonical = loop {
+        match fs::canonicalize(ancestor) {
+            Ok(path) => break path,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                missing.push(ancestor.file_name().ok_or_else(invalid)?);
+                ancestor = ancestor.parent().ok_or_else(invalid)?;
+            }
+            Err(error) => return Err(error.into()),
+        }
+    };
+    let resolved = missing
+        .iter()
+        .rev()
+        .fold(canonical, |path, part| path.join(part));
+    if resolved.starts_with(&pages) {
+        Ok(current)
     } else {
         Err(invalid())
     }
+}
+
+/// Creates the parent folders of an already checked `target`.
+fn create_parent(target: &Path, rel: &str) -> Result<(), WikiError> {
+    let parent = target
+        .parent()
+        .ok_or_else(|| WikiError::PathInvalid(rel.to_owned()))?;
+    fs::create_dir_all(parent)?;
+    Ok(())
 }
 
 /// Writes `content` to `target` through a temporary file in the same folder.
@@ -95,7 +119,7 @@ fn apply_one(root: &Path, change: &Change) -> Result<Decision, WikiError> {
                 .content
                 .as_deref()
                 .ok_or_else(|| WikiError::PathInvalid(change.path.clone()))?;
-            ensure_parent_inside(root, &target, &change.path)?;
+            create_parent(&target, &change.path)?;
             write_atomic(&target, content)?;
         }
     }
@@ -237,6 +261,54 @@ mod tests {
         assert!(!outside.join("new.md").exists());
         fs::remove_dir_all(&root).expect("cleanup");
         fs::remove_dir_all(&outside).expect("cleanup");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn delete_through_symlinked_dir_is_rejected() {
+        let root = temp_root("delete-link");
+        let outside = temp_root("delete-link-outside");
+        fs::write(outside.join("victim.md"), "v").expect("write");
+        std::os::unix::fs::symlink(&outside, root.join("pages/dir")).expect("dirlink");
+        let hash = hash_file(&outside.join("victim.md")).expect("hash");
+        let delete = change(1, "pages/dir/victim.md", ChangeOp::Delete, hash, None);
+        assert_eq!(
+            apply(&root, &[delete], &[]).expect_err("delete").code(),
+            "wiki_path_invalid"
+        );
+        assert!(outside.join("victim.md").exists());
+        fs::remove_dir_all(&root).expect("cleanup");
+        fs::remove_dir_all(&outside).expect("cleanup");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn pages_dir_symlink_is_rejected() {
+        let root = temp_root("pages-link");
+        let outside = temp_root("pages-link-outside");
+        fs::remove_dir_all(root.join("pages")).expect("rm pages");
+        std::os::unix::fs::symlink(&outside, root.join("pages")).expect("link");
+        let create = change(1, "pages/new/a.md", ChangeOp::Create, None, Some("x"));
+        assert_eq!(
+            apply(&root, &[create], &[]).expect_err("create").code(),
+            "wiki_path_invalid"
+        );
+        assert!(!outside.join("new").exists());
+        fs::remove_file(root.join("pages")).expect("cleanup");
+        fs::remove_dir_all(&root).expect("cleanup");
+        fs::remove_dir_all(&outside).expect("cleanup");
+    }
+
+    #[test]
+    fn bad_later_path_writes_nothing() {
+        let root = temp_root("atomic");
+        let changes = [
+            change(1, "pages/a.md", ChangeOp::Create, None, Some("x")),
+            change(2, "pages/C:/x.md", ChangeOp::Create, None, Some("x")),
+        ];
+        assert!(apply(&root, &changes, &[]).is_err());
+        assert!(!root.join("pages/a.md").exists());
+        fs::remove_dir_all(&root).expect("cleanup");
     }
 
     #[test]
