@@ -39,11 +39,16 @@ pub struct Change {
 pub enum TextError {
     /// The range starts after it ends, before either position is clamped.
     InvalidRange,
+    /// The line index was built for different text, so its offsets do not fit this text.
+    IndexMismatch,
 }
 
 impl fmt::Display for TextError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(errors::INVALID_RANGE)
+        match self {
+            Self::InvalidRange => formatter.write_str(errors::INVALID_RANGE),
+            Self::IndexMismatch => formatter.write_str("line index does not match the text"),
+        }
     }
 }
 
@@ -156,11 +161,9 @@ pub fn apply(text: &mut String, changes: &[Change]) -> Result<(), TextError> {
 ///
 /// # Errors
 ///
-/// Returns [`TextError::InvalidRange`] for an inverted range and leaves the text and index unchanged.
-///
-/// # Panics
-///
-/// May panic if the index was built for different text and supplies inverted byte offsets.
+/// Returns [`TextError::InvalidRange`] for an inverted range and
+/// [`TextError::IndexMismatch`] when the index was built for different text.
+/// Either way the text and index stay unchanged.
 pub fn apply_change(
     text: &mut String,
     index: &mut LineIndex,
@@ -173,6 +176,9 @@ pub fn apply_change(
             index.offset(text, range.end),
         )
     });
+    if start > old_end || !text.is_char_boundary(start) || !text.is_char_boundary(old_end) {
+        return Err(TextError::IndexMismatch);
+    }
     text.replace_range(start..old_end, &change.text);
     let edit = ByteEdit {
         start,
@@ -288,6 +294,15 @@ mod tests {
         ByteEdit, Change, LineIndex, Position, Range, TextError, apply, apply_change,
         byte_to_utf16, offset_of, position_of, utf16_len, utf16_to_byte,
     };
+
+    #[test]
+    fn stale_index_is_an_error_not_a_panic() {
+        let mut index = LineIndex::new("ab\ncd\nef");
+        let mut text = String::from("a한bcdefg");
+        let result = apply_change(&mut text, &mut index, &change((0, 0), (2, 0), "x"));
+        assert_eq!(result, Err(TextError::IndexMismatch));
+        assert_eq!(text, "a한bcdefg");
+    }
 
     #[test]
     fn utf16_columns_count_surrogate_pairs() {
