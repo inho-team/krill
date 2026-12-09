@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use ed25519_dalek::{Signature, VerifyingKey};
-use krill_client::{Client, ClientError, ConnectOptions};
+use krill_client::{Client, ClientError, ConnectOptions, Paired, RemoteTarget};
 use krill_protocol::api::{
     self, Empty, RemoteDevicesResult, RemotePairOfferResult, RemoteStatusResult, RunResult,
 };
@@ -24,6 +24,10 @@ use krill_protocol::push::PushInfoResult;
 use krill_protocol::remote::{KeyPair, PairOffer};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+use tungstenite::Message;
+
+#[path = "support/remote_socket.rs"]
+mod remote_socket;
 
 const TIMEOUT: Duration = Duration::from_secs(5);
 const RECEIVE: Duration = Duration::from_secs(2);
@@ -68,6 +72,38 @@ fn connected_device_gets_no_push() {
     let term = fixture.run("read answer");
     fixture.report(term, "state=blocked");
     assert!(gateway.receive(QUIET).is_none());
+}
+
+#[test]
+fn unresponsive_remote_connection_expires_and_receives_push() {
+    let mut fixture = Fixture::with_heartbeat(Some("300"));
+    let gateway = Gateway::new();
+    fixture.configure(&gateway);
+    let phone = fixture.pair_phone();
+    drop(Fixture::register_phone(&phone.target));
+    assert!(eventually(RECEIVE, || fixture.connections() == 0));
+    let mut silent =
+        remote_socket::raw_remote(phone.target.addresses.first().unwrap(), &phone.target);
+    assert_eq!(fixture.connections(), 1);
+    silent.get_ref().set_read_timeout(Some(RECEIVE)).unwrap();
+    assert!(matches!(silent.read().unwrap(), Message::Ping(_)));
+    // Tungstenite queues a Pong here. Leave it unwritten to simulate a dead peer.
+    assert!(eventually(RECEIVE, || fixture.connections() == 0));
+
+    let term = fixture.run("read answer");
+    fixture.report(term, "state=blocked");
+    gateway.receive(RECEIVE).unwrap().respond(202);
+    drop(silent);
+}
+
+#[test]
+fn idle_remote_client_stays_connected_by_answering_ping() {
+    let fixture = Fixture::with_heartbeat(Some("300"));
+    let remote = fixture.phone();
+    thread::sleep(Duration::from_millis(1400));
+    assert_eq!(fixture.connections(), 1);
+    let status: RemoteStatusResult = remote.call(api::REMOTE_STATUS, &Empty {}).unwrap();
+    assert_eq!(status.connections, 1);
 }
 
 #[test]
@@ -167,17 +203,24 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Self {
+        Self::with_heartbeat(None)
+    }
+
+    fn with_heartbeat(ping_ms: Option<&str>) -> Self {
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
         let home = PathBuf::from(format!("/tmp/kpush-{}-{n}", process::id()));
         fs::create_dir(&home).unwrap();
         let exe = PathBuf::from(env!("CARGO_BIN_EXE_krill-daemon"));
-        let mut child = Command::new(&exe)
+        let mut command = Command::new(&exe);
+        let _command = command
             .arg("serve")
             .env("KRILL_HOME", &home)
             .env("KRILL_SESSION", "fixture")
-            .env("KRILL_PUSH_ALLOW_HTTP", "1")
-            .spawn()
-            .unwrap();
+            .env("KRILL_PUSH_ALLOW_HTTP", "1");
+        if let Some(ms) = ping_ms {
+            let _command = command.env("KRILL_REMOTE_PING_MS", ms);
+        }
+        let mut child = command.spawn().unwrap();
         let mut options = ConnectOptions::new(SessionPaths::at(home.clone(), "fixture"), exe);
         options.autostart = false;
         let mut local = None;
@@ -213,6 +256,10 @@ impl Fixture {
     }
 
     fn phone(&self) -> Client {
+        Self::register_phone(&self.pair_phone().target)
+    }
+
+    fn pair_phone(&self) -> Paired {
         let _status: RemoteStatusResult = self
             .local
             .call(
@@ -224,14 +271,17 @@ impl Fixture {
             .unwrap();
         let offer: RemotePairOfferResult =
             self.local.call(api::REMOTE_PAIR_OFFER, &Empty {}).unwrap();
-        let pair = Client::pair(
+        Client::pair(
             &PairOffer::parse(&offer.uri).unwrap(),
             "phone",
             KeyPair::generate().unwrap(),
             TIMEOUT,
         )
-        .unwrap();
-        let remote = Client::connect_remote(&pair.target).unwrap();
+        .unwrap()
+    }
+
+    fn register_phone(target: &RemoteTarget) -> Client {
+        let remote = Client::connect_remote(target).unwrap();
         let _: Empty = remote
             .call("push.register", &json!({"handle": HANDLE}))
             .unwrap();
@@ -240,11 +290,12 @@ impl Fixture {
 
     fn offline_phone(&self) {
         drop(self.phone());
-        assert!(eventually(RECEIVE, || {
-            let status: RemoteStatusResult =
-                self.local.call(api::REMOTE_STATUS, &Empty {}).unwrap();
-            status.connections == 0
-        }));
+        assert!(eventually(RECEIVE, || self.connections() == 0));
+    }
+
+    fn connections(&self) -> u32 {
+        let status: RemoteStatusResult = self.local.call(api::REMOTE_STATUS, &Empty {}).unwrap();
+        status.connections
     }
 
     fn has_handle(&self) -> bool {
