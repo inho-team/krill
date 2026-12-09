@@ -15,6 +15,8 @@ mod orchestration;
 mod peer;
 #[path = "cli/raw.rs"]
 mod raw;
+#[path = "cli/remote.rs"]
+mod remote;
 #[path = "cli/skills.rs"]
 mod skills;
 #[path = "cli/socket_limit.rs"]

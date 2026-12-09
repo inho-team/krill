@@ -25,6 +25,7 @@ mod daemon;
 mod events;
 mod hook;
 mod orchestration;
+mod remote;
 mod repo;
 mod run;
 mod skills;
@@ -55,6 +56,11 @@ enum Command {
     Repo {
         #[command(subcommand)]
         action: repo::Action,
+    },
+    #[command(about = "데몬의 원격 연결과 페어링 기기를 관리합니다.")]
+    Remote {
+        #[command(subcommand)]
+        action: remote::Action,
     },
     #[command(about = "Git worktree를 만들고 관리합니다.")]
     Worktree {
@@ -138,6 +144,7 @@ pub(crate) fn execute(cli: Cli) -> Result<(), Error> {
     match command {
         Command::Agent { action } => agent::execute(action, json),
         Command::Repo { action } => repo::execute(action, json),
+        Command::Remote { action } => remote::execute(action, json),
         Command::Worktree { action } => worktree::execute(action, json),
         Command::Computer { action } => computer::execute(action, json),
         Command::Browser(args) => browser::execute(args, json),

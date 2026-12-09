@@ -2,6 +2,8 @@
 
 저장소 루트에서 실행하세요. macOS와 systemd가 있는 Linux를 지원합니다.
 
+다른 기기에서 데몬에 접속하려면 [원격 연결과 기기 페어링](remote.md)을 참고하세요.
+
 ## macOS 서명
 
 설치 스크립트는 기본으로 CLI, 데몬, 컴퓨터 사용 앱을 인증서 없이(ad-hoc) 서명합니다. 식별자는 각각 `dev.krill.krill`, `dev.krill.krill-daemon`, `dev.krill.computer-use`입니다.
