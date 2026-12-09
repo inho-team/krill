@@ -163,10 +163,31 @@ class _Session implements Session {
   }
 
   @override
-  Stream<String> events() => stream.stream;
+  Future<Subscription> events() async => _Subscription(stream.stream);
 
   @override
   void dispose() => unawaited(stream.close());
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Subscription implements Subscription {
+  _Subscription(Stream<String> stream) : _lines = StreamIterator(stream);
+
+  final StreamIterator<String> _lines;
+
+  @override
+  Future<String> next() async {
+    if (await _lines.moveNext()) return _lines.current;
+    throw StateError('closed');
+  }
+
+  @override
+  Future<void> close() => _lines.cancel();
+
+  @override
+  void dispose() {}
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
