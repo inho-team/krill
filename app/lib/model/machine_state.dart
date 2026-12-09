@@ -148,14 +148,23 @@ class MachineState extends ChangeNotifier {
   }
 
   Future<void> _queueTermRefresh(int id) {
-    if (!_refreshAll) {
-      _dirtyTerms.add(id);
-      if (_dirtyTerms.length >= 4096) {
-        _refreshAll = true;
-        _dirtyTerms.clear();
-      }
+    _markDirtyTerms([id]);
+    if (_termRefresh case final current?) return current;
+
+    final refresh = Future<void>.microtask(_drainTermRefreshes);
+    _termRefresh = refresh;
+    // Event-driven refreshes may have no caller awaiting the result.
+    unawaited(refresh.then<void>((_) {}, onError: (Object _, StackTrace _) {}));
+    return refresh;
+  }
+
+  void _markDirtyTerms(Iterable<int> ids) {
+    if (_refreshAll) return;
+    _dirtyTerms.addAll(ids);
+    if (_dirtyTerms.length >= 4096) {
+      _refreshAll = true;
+      _dirtyTerms.clear();
     }
-    return _termRefresh ??= Future<void>.microtask(_drainTermRefreshes);
   }
 
   Future<void> _drainTermRefreshes() async {
@@ -199,7 +208,15 @@ class MachineState extends ChangeNotifier {
           }
           notifyListeners();
         } catch (error) {
-          if (_current(generation)) _lastError = error;
+          if (!_current(generation) || epoch != _snapshotEpoch) continue;
+          _lastError = error;
+          _refreshAll = _refreshAll || all;
+          if (_refreshAll) {
+            _dirtyTerms.clear();
+          } else {
+            _markDirtyTerms(pending);
+          }
+          rethrow;
         }
       }
     } finally {

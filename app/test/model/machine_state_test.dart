@@ -128,6 +128,50 @@ void main() {
     expect(state.terms[1]?.statusSeq, 4);
   });
 
+  test(
+    "failed_ls_restores_the_dirty_batch_and_notifies_refresh_callers",
+    () async {
+      final session = _Session();
+      final state = MachineState(open: () async => session);
+      addTearDown(state.dispose);
+      await state.start();
+      session.publish({
+        "type": "snapshot",
+        "terms": [_term(1, "idle"), _term(2, "idle"), _term(3, "idle")],
+      });
+      await _when(state, () => state.phase == ConnectionPhase.live);
+
+      final first = Completer<List<Map<String, dynamic>>>();
+      session.listResponse = first.future;
+      session.publish({"type": "size", "id": 1});
+      await Future<void>.delayed(Duration.zero);
+      expect(session.calls.where((method) => method == "ls"), hasLength(1));
+      final failure = expectLater(
+        state.refreshTerm(2),
+        throwsA(isA<TimeoutException>()),
+      );
+      session.publish({"type": "size", "id": 3});
+      await Future<void>.delayed(Duration.zero);
+
+      session.listResponse = null;
+      first.completeError(TimeoutException("ls"));
+      await failure;
+      expect(session.calls.where((method) => method == "ls"), hasLength(1));
+      expect(state.phase, ConnectionPhase.live);
+
+      session.terms = [
+        for (final id in [1, 2, 3]) _term(id, "idle")..["label"] = "Updated",
+      ];
+      session.publish({"type": "size", "id": 3});
+      await _when(state, () => state.terms[3]?.label == "Updated");
+      expect(
+        state.terms.values.map((term) => term.label),
+        everyElement("Updated"),
+      );
+      expect(session.calls.where((method) => method == "ls"), hasLength(2));
+    },
+  );
+
   test('group_order_and_idle_excluded_shells', () {
     final terms = [
       TermInfo.fromJson(_term(1, 'working')),
