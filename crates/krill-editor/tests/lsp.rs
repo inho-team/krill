@@ -170,3 +170,6 @@ fn bad_json_argument_is_error() {
 
 #[path = "lsp/response.rs"]
 mod response;
+
+#[path = "lsp/workspace.rs"]
+mod workspace;
