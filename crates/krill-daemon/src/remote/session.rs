@@ -55,10 +55,10 @@ pub(super) fn handle(
     let first = channel
         .open(&binary(&mut socket)?)
         .map_err(io::Error::other)?;
-    reservation.authenticate(&key, &server.store)?;
     socket.get_mut().make_nonblocking()?;
     let (unix, rpc) = UnixStream::pair()?;
     unix.set_nonblocking(true)?;
+    reservation.authenticate(&key, &server.store, &rpc)?;
     let connection = start_connection(rpc, server)?;
     let result = bridge::run(socket, channel, unix, first);
     reservation.finish_rpc(connection.stop());

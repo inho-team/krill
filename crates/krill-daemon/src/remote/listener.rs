@@ -316,6 +316,16 @@ struct Entry {
     socket: TcpStream,
     source: IpAddr,
     device: Option<String>,
+    rpc: Option<UnixStream>,
+}
+
+impl Entry {
+    fn shutdown(&self) {
+        if let Some(rpc) = &self.rpc {
+            drop(rpc.shutdown(Shutdown::Both));
+        }
+        drop(self.socket.shutdown(Shutdown::Both));
+    }
 }
 
 pub(super) struct Reservation {
@@ -348,7 +358,7 @@ impl Peers {
         if let Some(oldest) = registry.displaced_by(source)
             && let Some(entry) = registry.entries.remove(&oldest)
         {
-            drop(entry.socket.shutdown(Shutdown::Both));
+            entry.shutdown();
         }
         let _old = registry.entries.insert(
             id,
@@ -356,6 +366,7 @@ impl Peers {
                 socket,
                 source,
                 device: None,
+                rpc: None,
             },
         );
         Ok(Some(Reservation {
@@ -404,14 +415,14 @@ impl Registry {
             .values()
             .filter(|entry| entry.device.as_deref() == Some(id))
         {
-            drop(entry.socket.shutdown(Shutdown::Both));
+            entry.shutdown();
         }
     }
 
     fn close(&mut self) {
         self.closed = true;
         for entry in self.entries.values() {
-            drop(entry.socket.shutdown(Shutdown::Both));
+            entry.shutdown();
         }
     }
 }
@@ -421,7 +432,13 @@ impl Reservation {
         (self.source, lock(&self.peers.pairing))
     }
 
-    pub(super) fn authenticate(&self, key: &[u8; 32], store: &StoreHandle) -> io::Result<()> {
+    pub(super) fn authenticate(
+        &self,
+        key: &[u8; 32],
+        store: &StoreHandle,
+        rpc: &UnixStream,
+    ) -> io::Result<()> {
+        let rpc = rpc.try_clone()?;
         let mut registry = self.peers.registry();
         if registry.closed {
             return Err(io::ErrorKind::BrokenPipe.into());
@@ -441,6 +458,7 @@ impl Reservation {
             .map_err(io::Error::other)?
             .ok_or(io::ErrorKind::PermissionDenied)?;
         entry.device = Some(device.id);
+        entry.rpc = Some(rpc);
         Ok(())
     }
 
@@ -468,8 +486,11 @@ fn handshake_timeout() -> Duration {
 
 #[cfg(test)]
 mod tests {
-    use super::AcceptBackoff;
+    use super::{AcceptBackoff, Entry, Registry};
     use rustix::io::Errno;
+    use std::io::Read;
+    use std::net::{TcpListener, TcpStream};
+    use std::os::unix::net::UnixStream;
     use std::time::Duration;
 
     #[test]
@@ -494,5 +515,28 @@ mod tests {
             Duration::from_millis(100)
         );
         assert!(backoff.retry(Errno::BADF.into()).is_err());
+    }
+
+    #[test]
+    fn revocation_closes_rpc_socket_directly() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let _network_peer = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (socket, source) = listener.accept().unwrap();
+        let (rpc, mut bridge) = UnixStream::pair().unwrap();
+        bridge
+            .set_read_timeout(Some(Duration::from_millis(250)))
+            .unwrap();
+        let mut registry = Registry::default();
+        let _old = registry.entries.insert(
+            0,
+            Entry {
+                socket,
+                source: source.ip(),
+                device: Some("fixture".into()),
+                rpc: Some(rpc),
+            },
+        );
+        registry.disconnect("fixture");
+        assert_eq!(bridge.read(&mut [0]).unwrap(), 0);
     }
 }
