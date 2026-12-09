@@ -16,6 +16,7 @@ use terminal::Action;
 
 use crate::{agents::Agent, output, platform};
 
+mod agenda;
 mod agent;
 mod agents;
 mod attach;
@@ -26,13 +27,19 @@ mod computer;
 mod daemon;
 mod events;
 mod hook;
+mod inbox;
+mod job;
+mod notify;
 mod orchestration;
 mod remote;
 mod repo;
+mod request;
 mod run;
 mod skills;
 mod terminal;
+mod ticket;
 mod update;
+mod when;
 mod worktree;
 
 const RPC_TIMEOUT: Duration = Duration::from_secs(10);
@@ -74,6 +81,28 @@ enum Command {
         #[command(subcommand)]
         action: bot::Action,
     },
+    #[command(about = "봇과 사람이 함께 쓰는 티켓을 관리합니다.")]
+    Ticket {
+        #[command(subcommand)]
+        action: ticket::Action,
+    },
+    #[command(about = "일정과 마감을 관리합니다.")]
+    Agenda {
+        #[command(subcommand)]
+        action: agenda::Action,
+    },
+    #[command(about = "봇의 예약 작업을 관리합니다.")]
+    Job {
+        #[command(subcommand)]
+        action: job::Action,
+    },
+    #[command(about = "사용자 Inbox를 확인하고 처리합니다.")]
+    Inbox {
+        #[command(subcommand)]
+        action: inbox::Action,
+    },
+    #[command(about = "사용자 Inbox에 알림을 올립니다. 비서와 예약 작업 세션만 쓸 수 있습니다.")]
+    Notify(notify::Notify),
     #[command(about = "Git worktree를 만들고 관리합니다.")]
     Worktree {
         #[command(subcommand)]
@@ -159,6 +188,11 @@ pub(crate) fn execute(cli: Cli) -> Result<(), Error> {
         Command::Caffeinate { mode } => caffeinate::execute(mode, json),
         Command::Remote { action } => remote::execute(action, json),
         Command::Bot { action } => bot::execute(action, json),
+        Command::Ticket { action } => ticket::execute(action, json),
+        Command::Agenda { action } => agenda::execute(action, json),
+        Command::Job { action } => job::execute(action, json),
+        Command::Inbox { action } => inbox::execute(&action, json),
+        Command::Notify(args) => notify::execute(args, json),
         Command::Worktree { action } => worktree::execute(action, json),
         Command::Computer { action } => computer::execute(action, json),
         Command::Browser(args) => browser::execute(args, json),

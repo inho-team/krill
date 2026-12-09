@@ -639,6 +639,7 @@ version = "0.2.0"
 dependencies = [
  "base64",
  "clap",
+ "jiff",
  "krill-client",
  "krill-daemon",
  "krill-protocol",
