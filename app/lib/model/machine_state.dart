@@ -84,7 +84,11 @@ class MachineState extends ChangeNotifier {
           try {
             _handle(generation, Event.fromJson(jsonDecode(line) as JsonObject));
           } catch (error) {
-            _lastError = error;
+            if (_waitingForSnapshot) {
+              _lost(generation, error);
+            } else {
+              _lastError = error;
+            }
           }
         },
         onError: (Object error) => _lost(generation, error),

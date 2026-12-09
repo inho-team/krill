@@ -8,6 +8,39 @@ import 'package:krill_app/model/protocol.dart';
 import 'package:krill_app/src/rust/api/session.dart';
 
 void main() {
+  testWidgets(
+    "malformed_initial_snapshot_reconnects_and_accepts_the_next_snapshot",
+    (tester) async {
+      final first = _Session();
+      final second = _Session();
+      var opens = 0;
+      final state = MachineState(
+        open: () async => opens++ == 0 ? first : second,
+      );
+      addTearDown(state.dispose);
+      await state.start();
+
+      first.publish({
+        "type": "snapshot",
+        "terms": [
+          {"state": "running"},
+        ],
+      });
+      await tester.pump();
+      expect(state.phase, ConnectionPhase.reconnecting);
+
+      await tester.pump(const Duration(seconds: 1));
+      expect(opens, 2);
+      second.publish({
+        "type": "snapshot",
+        "terms": [_term(9, "idle")],
+      });
+      await tester.pump();
+      expect(state.phase, ConnectionPhase.live);
+      expect(state.terms.keys, [9]);
+    },
+  );
+
   test('snapshot_then_status_updates_term', () async {
     final session = _Session();
     final state = MachineState(open: () async => session);
