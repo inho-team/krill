@@ -52,9 +52,11 @@ krill bot show web
 - `--agent codex`로 Codex 봇을 만들 수 있습니다. 기본은 Claude입니다.
 - `krill bot open`은 Home Chat 터미널을 띄우고 터미널 ID를 출력합니다. `krill attach <ID>`로 붙습니다.
 - `krill bot send`로 보낸 말은 Home Chat 입력에 `[from me]` 머리말과 함께 들어갑니다. Home Chat이 꺼져 있으면 이전 대화를 이어서 다시 띄웁니다.
-- `krill bot set web --model <모델>`, `--display-name`, `--soul-file`로 설정을 바꿉니다. `krill bot archive web`은 봇을 보관하고 홈 폴더는 남깁니다.
+- `krill bot set web --model <모델>`, `--display-name`, `--soul-file`로 설정을 바꿉니다. `krill bot archive web`은 봇을 보관하고 홈 폴더는 남깁니다. 보관하면 Home Chat 터미널과 그 봇의 실행 중이거나 대기 중인 예약 작업도 끝냅니다.
 
-일반 봇은 비서에게만 메시지를 보낼 수 있습니다. 사용자에게는 Home Chat 답이나 티켓(`blocked`, 담당자 `me`)으로 알립니다. 사용자 Inbox에 직접 알림을 보내는 것은 비서와 예약 작업뿐입니다.
+일반 봇은 비서에게만 메시지를 보낼 수 있습니다. 사용자에게는 Home Chat 답이나 티켓(담당자 `me`, 또는 사용자가 참조하는 티켓의 `blocked`)으로 알립니다. 사용자 Inbox에 직접 알림을 보내는 것은 비서와 예약 작업뿐입니다.
+
+봇에게 보내는 메시지는 `krill bot send`로만 보냅니다. `krill orchestration send`·`ask`·`reply`는 홉 수를 세지 않고 보낸 터미널을 발신자로 남기므로, 받는 쪽이 `bot:<이름>`이거나 봇 Home Chat 터미널(`term:<ID>`)이면 `krill bot send`를 쓰라는 오류로 거절합니다.
 
 ## 티켓
 
@@ -106,8 +108,8 @@ krill job rm 3
 krill job pause-all
 ```
 
-- 일정 문법: `every 30m`, `every 2h`, 5필드 cron, ISO 시각(1회), `in 30m`(1회). cron은 사용자 시간대로 읽습니다.
-- 정한 시각에 봇 홈(또는 `--cwd`)에서 새 에이전트 터미널(`job:<봇>:<작업>`)이 뜨고, 에이전트가 끝나거나 유휴가 된 뒤 30초 안에 내려갑니다. 출력 없이 30분이 지나면 실패로 끝냅니다.
+- 일정 문법: `every 30m`, `every 2h`, 5필드 cron, ISO 시각(1회), `in 30m`(1회). cron은 사용자 시간대로 읽습니다. 1회 일정은 실행되면 꺼집니다.
+- 정한 시각에 봇 홈(또는 `--cwd`)에서 새 에이전트 터미널(`job:<봇>:<작업>`)이 뜨고, 에이전트가 끝나거나 유휴가 되고 약 30초 뒤에 내려갑니다. 출력 없이 30분이 지나면 실패로 끝냅니다.
 - 마지막 답이 실행 기록의 요약이 됩니다. 알릴 것이 없으면 봇이 `[SILENT]`만 답하고, 그때는 Home Chat 메모나 알림을 남기지 않습니다.
 - `--notify`는 `always`, `on-failure`(기본), `never`입니다.
 - 같은 작업이 아직 돌고 있으면 그 회차는 `skipped`, 맥이 잠든 동안 놓친 회차는 하나로 합쳐 실행합니다(`--no-catch-up`이면 실행하지 않습니다). 세 번 연속 실패하면 작업을 끄고 Inbox에 알립니다.
