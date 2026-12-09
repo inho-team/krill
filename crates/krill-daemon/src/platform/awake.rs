@@ -62,7 +62,7 @@ mod imp {
 #[expect(unsafe_code, reason = "SetThreadExecutionState is a Win32 FFI call")]
 mod imp {
     use std::io;
-    use std::sync::mpsc::{self, Sender};
+    use std::sync::mpsc::{self, Receiver, Sender};
     use std::thread::{self, JoinHandle};
 
     use windows_sys::Win32::System::Power::{
@@ -81,18 +81,7 @@ mod imp {
             // The execution state belongs to the calling thread, so one thread holds it.
             let thread = thread::Builder::new()
                 .name("core-awake".into())
-                .spawn(move || {
-                    // SAFETY: SetThreadExecutionState only reads its flag argument.
-                    let previous =
-                        unsafe { SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED) };
-                    let held = previous != 0;
-                    drop(ready.send(held));
-                    if held {
-                        drop(stopped.recv());
-                        // SAFETY: as above; clears this thread's requirement.
-                        let _cleared = unsafe { SetThreadExecutionState(ES_CONTINUOUS) };
-                    }
-                })?;
+                .spawn(move || hold_until_stopped(&ready, &stopped))?;
             if started.recv().unwrap_or(false) {
                 Ok(Self {
                     stop: Some(stop),
@@ -108,6 +97,19 @@ mod imp {
         pub(super) fn is_alive(&mut self) -> bool {
             true
         }
+    }
+
+    fn hold_until_stopped(ready: &Sender<bool>, stopped: &Receiver<()>) {
+        // SAFETY: SetThreadExecutionState only reads its flag argument.
+        let previous = unsafe { SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED) };
+        let held = previous != 0;
+        if ready.send(held).is_err() || !held {
+            return;
+        }
+        // Nothing is ever sent; dropping the sender is the stop signal.
+        while stopped.recv().is_ok() {}
+        // SAFETY: as above; clears this thread's requirement.
+        let _cleared = unsafe { SetThreadExecutionState(ES_CONTINUOUS) };
     }
 
     impl Drop for Inner {
