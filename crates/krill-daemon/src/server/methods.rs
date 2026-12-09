@@ -203,6 +203,11 @@ impl From<RuntimeError> for RpcError {
             RuntimeError::UnknownTerminal(_) => rpc_error(-32001, "unknown_terminal"),
             RuntimeError::TerminalActive(_) => rpc_error(-32002, "terminal_active"),
             RuntimeError::TerminalUnavailable => rpc_error(-32004, "terminal_unavailable"),
+            RuntimeError::SocketPathTooLong(error) => RpcError {
+                code: -32003,
+                message: krill_protocol::errors::SOCKET_PATH_TOO_LONG.into(),
+                data: Some(serde_json::json!({"detail": error.to_string()})),
+            },
             _ => rpc_error(-32003, error.to_string()),
         }
     }

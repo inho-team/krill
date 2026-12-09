@@ -27,10 +27,14 @@ pub(super) struct Fixture {
 
 impl Fixture {
     pub(super) fn new() -> Self {
+        Self::with_session(None)
+    }
+
+    pub(super) fn with_session(session: Option<String>) -> Self {
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
         let home = PathBuf::from(format!("/tmp/kcli-{}-{n}", process::id()));
         fs::create_dir(&home).unwrap();
-        let session = format!("cli-{n}");
+        let session = session.unwrap_or_else(|| format!("cli-{n}"));
         let paths = SessionPaths::at(home.clone(), &session);
         let wrapper = home.join("serve");
         fs::write(

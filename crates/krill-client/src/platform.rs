@@ -19,6 +19,7 @@ mod imp {
     pub(crate) type Child = Box<dyn process_wrap::std::ChildWrapper>;
 
     pub(crate) fn connect(path: &Path) -> Result<Socket, ClientError> {
+        krill_protocol::socket::validate_path(path).map_err(ClientError::SocketPathTooLong)?;
         Ok(Socket::connect(path)?)
     }
 

@@ -51,6 +51,7 @@ pub fn serve(build_id: Option<String>) -> Result<(), Box<dyn Error>> {
     let stopping = Arc::new(AtomicBool::new(false));
     let _signals = platform::install_shutdown(&stopping)?;
     let paths = SessionPaths::resolve()?;
+    krill_protocol::socket::validate_path(&paths.core_sock)?;
     paths::ensure(&paths)?;
     let build_id = build_id.map_or_else(executable_build_id, Ok)?;
     let Some(runtime) = Runtime::start_serving(paths.clone(), build_id.clone(), &stopping)? else {

@@ -17,6 +17,8 @@ mod peer;
 mod raw;
 #[path = "cli/skills.rs"]
 mod skills;
+#[path = "cli/socket_limit.rs"]
+mod socket_limit;
 #[path = "cli/worktree.rs"]
 mod worktree;
 

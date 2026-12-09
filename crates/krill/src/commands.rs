@@ -264,6 +264,10 @@ impl From<ClientError> for Error {
     fn from(error: ClientError) -> Self {
         match error {
             ClientError::Rpc(ref rpc) => rpc_failure(rpc),
+            ClientError::SocketPathTooLong(error) => Self {
+                kind: errors::SOCKET_PATH_TOO_LONG.into(),
+                ..Self::failure(error.to_string())
+            },
             ClientError::Unavailable => {
                 Self::failure("터미널에 연결할 수 없습니다. 잠시 후 다시 시도하세요")
             }

@@ -6,6 +6,9 @@ pub const NOT_FOUND: &str = "not_found";
 /// The operation exceeded its time limit.
 pub const TIMEOUT: &str = "timeout";
 
+/// A local Unix socket path exceeds the platform limit.
+pub const SOCKET_PATH_TOO_LONG: &str = "socket_path_too_long";
+
 /// A terminal identifier is required.
 pub const TERMINAL_REQUIRED: &str = "terminal_required";
 

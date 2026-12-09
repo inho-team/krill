@@ -13,7 +13,13 @@ use krill_core::platform::Listener;
 
 fn main() -> ExitCode {
     if let Err(error) = run() {
-        drop(writeln!(io::stderr().lock(), "krill-daemon: {error}"));
+        let mut stderr = io::stderr().lock();
+        if error.is::<krill_protocol::socket::SocketPathTooLong>() {
+            let code = krill_protocol::errors::SOCKET_PATH_TOO_LONG;
+            drop(writeln!(stderr, "krill-daemon: {code}: {error}"));
+        } else {
+            drop(writeln!(stderr, "krill-daemon: {error}"));
+        }
         return ExitCode::FAILURE;
     }
     ExitCode::SUCCESS
@@ -49,6 +55,7 @@ fn hold(mut args: impl Iterator<Item = OsString>) -> Result<(), Box<dyn Error>> 
         (Some(flag), Some(path), None) if flag == "--socket" => PathBuf::from(path),
         _ => return Err("usage: krill-daemon hold --socket <path>".into()),
     };
+    krill_protocol::socket::validate_path(&socket)?;
     let listener = Listener::bind(&socket)?;
     let _exit = holder::run(
         listener,

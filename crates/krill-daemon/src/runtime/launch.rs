@@ -21,6 +21,7 @@ pub(super) fn launch(
     executable: &Path,
 ) -> Result<(Worker, Arc<Link>), RuntimeError> {
     let path = holder_path(shared);
+    krill_protocol::socket::validate_path(&path).map_err(RuntimeError::SocketPathTooLong)?;
     let (reap, child) = mpsc::channel::<Child>();
     let _reaper = thread::Builder::new()
         .name("core-reap-holder".into())

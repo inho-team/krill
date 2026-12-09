@@ -12,6 +12,8 @@ use super::TermId;
 pub enum RuntimeError {
     /// The session data or holder connection could not be accessed.
     Io(io::Error),
+    /// A holder socket path exceeds the platform limit.
+    SocketPathTooLong(krill_protocol::socket::SocketPathTooLong),
     /// Another core held the session lock, or locking was unavailable.
     Lock(LockError),
     /// The holder frame failed to encode or decode.
@@ -38,6 +40,7 @@ impl fmt::Display for RuntimeError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Io(error) => fmt::Display::fmt(error, formatter),
+            Self::SocketPathTooLong(error) => fmt::Display::fmt(error, formatter),
             Self::Lock(error) => fmt::Display::fmt(error, formatter),
             Self::Wire(error) => fmt::Display::fmt(error, formatter),
             Self::Protocol(error) => write!(formatter, "holder protocol: {error}"),
@@ -60,6 +63,7 @@ impl std::error::Error for RuntimeError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Io(error) => Some(error),
+            Self::SocketPathTooLong(error) => Some(error),
             Self::Lock(error) => Some(error),
             Self::Wire(error) => Some(error),
             _ => None,

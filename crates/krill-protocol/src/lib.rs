@@ -9,5 +9,6 @@ pub mod holder;
 pub mod orch;
 pub mod paths;
 pub mod rpc;
+pub mod socket;
 pub mod wire;
 pub mod worktree;

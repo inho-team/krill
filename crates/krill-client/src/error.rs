@@ -9,6 +9,8 @@ use krill_protocol::rpc::RpcError;
 pub enum ClientError {
     /// A local operating system or socket operation failed.
     Io(io::Error),
+    /// A local Unix socket path exceeds the platform limit.
+    SocketPathTooLong(krill_protocol::socket::SocketPathTooLong),
     /// A frame or JSON payload did not satisfy the wire contract.
     Protocol(String),
     /// A method or RPC-layer error.
@@ -34,6 +36,7 @@ impl Display for ClientError {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match self {
             Self::Io(error) => write!(f, "{error}"),
+            Self::SocketPathTooLong(error) => write!(f, "{error}"),
             Self::Protocol(message) => write!(f, "protocol error: {message}"),
             Self::Rpc(error) => write!(f, "RPC error {}: {}", error.code, error.message),
             Self::Mismatch {
@@ -66,6 +69,7 @@ impl Error for ClientError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Io(error) => Some(error),
+            Self::SocketPathTooLong(error) => Some(error),
             _ => None,
         }
     }
