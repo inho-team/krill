@@ -124,11 +124,20 @@ fn open_channel<'a>(
 }
 
 fn chat_reply(runtime: &Runtime, params: &ChatReplyParams) -> Result<Value, RpcError> {
-    if params.text.len() > MAX_TEXT {
+    if params.text.len() > MAX_TEXT
+        || params
+            .text
+            .bytes()
+            .any(|byte| matches!(byte, 0..=8 | 11..=31 | 127))
+    {
         return Err(rpc_error(-32602, "invalid_params"));
     }
     let input = format!("\x1b[200~{}\x1b[201~\r", params.text);
-    empty(runtime.input_human(TermId(params.id), input.as_bytes()))
+    if runtime.chat_input(TermId(params.id), input.as_bytes())? {
+        value(Empty {})
+    } else {
+        Err(rpc_error(api::PROMPT_PENDING, "prompt_pending"))
+    }
 }
 
 fn report_session(

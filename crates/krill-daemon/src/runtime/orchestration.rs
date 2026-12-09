@@ -2,6 +2,7 @@ use std::sync::Weak;
 use std::time::Instant;
 
 use krill_core::orch::delivery::{Decision, TermSnapshot, decide};
+use krill_core::status::AgentState;
 use krill_protocol::api::TermState as WireState;
 use krill_protocol::holder::Msg;
 
@@ -18,6 +19,24 @@ pub(crate) enum InputDisposition {
 }
 
 impl Runtime {
+    pub(crate) fn chat_input(&self, id: TermId, bytes: &[u8]) -> Result<bool, RuntimeError> {
+        self.ordered_input(id, bytes, true, |state| {
+            let blocked =
+                state.book.get(id.0).and_then(|status| status.display) == Some(AgentState::Blocked);
+            let has_prompt = state
+                .saved
+                .terminals
+                .get(&id)
+                .is_some_and(|term| term.prompt.is_some());
+            if blocked || has_prompt {
+                InputDisposition::Deferred
+            } else {
+                InputDisposition::Written
+            }
+        })
+        .map(|disposition| disposition == InputDisposition::Written)
+    }
+
     pub(crate) fn orchestration_events(&self, wake: Weak<Wake>) -> EventSub {
         self.shared.lock().subscribe(Some(wake))
     }

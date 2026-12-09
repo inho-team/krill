@@ -165,3 +165,31 @@ fn no_session_is_error() {
         (-32013, "no_transcript")
     );
 }
+
+#[test]
+fn reply_rejects_blocked_terminal() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let id = daemon.run(&mut client, "read -r line");
+    let _status = client.call("status.report", json!({"id":id,"body":"state=blocked"}));
+    let error = client
+        .request(CHAT_REPLY, json!({"id":id,"text":"1"}))
+        .unwrap_err();
+    assert_eq!(
+        (error.code, error.message.as_str()),
+        (-32015, "prompt_pending")
+    );
+}
+
+#[test]
+fn reply_rejects_paste_terminator_and_control_characters() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let id = daemon.run(&mut client, "read -r line");
+    for text in ["\x1b[201~1", "\r", "\0", "\x7f"] {
+        let error = client
+            .request(CHAT_REPLY, json!({"id":id,"text":text}))
+            .unwrap_err();
+        assert_eq!(error.code, -32602);
+    }
+}

@@ -147,6 +147,9 @@ pub const STALE_REV: i32 = -32009;
 /// A requested choice no longer matches the terminal dialog.
 pub const PROMPT_CHANGED: i32 = -32012;
 
+/// A chat reply cannot be sent while the agent is blocked or showing a prompt.
+pub const PROMPT_PENDING: i32 = -32015;
+
 /// The terminal does not have a readable agent transcript.
 pub const NO_TRANSCRIPT: i32 = -32013;
 
