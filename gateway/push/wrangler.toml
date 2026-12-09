@@ -9,7 +9,7 @@ required = ["FCM_SERVICE_ACCOUNT"]
 [[d1_databases]]
 binding = "DB"
 database_name = "krill-push"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "e9689a1e-0234-4250-8bd2-7d7b93df82fb"
 migrations_dir = "migrations"
 
 [[ratelimits]]
