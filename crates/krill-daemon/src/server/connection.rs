@@ -5,7 +5,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
-use krill_protocol::rpc::Response;
+use krill_protocol::errors;
+use krill_protocol::rpc::{Response, RpcError};
 use krill_protocol::wire::{self, Frame, FrameReader, Kind};
 
 use crate::platform::{Stream, Wake, WakeReader, wait_readable};
@@ -233,7 +234,7 @@ impl<'a> Connection<'a> {
         activate: Option<u32>,
         after: AfterReply,
     ) -> io::Result<()> {
-        let packet = Packet::response(response, activate, after)?;
+        let packet = bounded_packet(response, activate, after)?;
         let mut responses = lock(&self.responses);
         if responses.bytes.saturating_add(packet.len()) > RESPONSE_BYTES {
             return Err(io::Error::other("RPC response queue exceeded 1 MiB"));
@@ -253,10 +254,75 @@ impl<'a> Connection<'a> {
     }
 }
 
+/// Builds a reply packet, replacing a response larger than the queue budget with an error.
+///
+/// Closing the connection would hide the cause, so the caller gets `response_too_large`
+/// and can ask for a narrower range.
+fn bounded_packet(
+    response: &Response,
+    activate: Option<u32>,
+    after: AfterReply,
+) -> io::Result<Packet> {
+    let packet = Packet::response(response, activate, after)?;
+    if packet.len() <= RESPONSE_BYTES {
+        return Ok(packet);
+    }
+    let error = RpcError {
+        code: -32000,
+        message: errors::RESPONSE_TOO_LARGE.into(),
+        data: Some(serde_json::json!({
+            "detail": format!(
+                "응답이 {} 바이트로 상한 {RESPONSE_BYTES} 바이트를 넘었습니다",
+                packet.len()
+            ),
+            "next": "범위를 좁혀 다시 요청하세요",
+        })),
+    };
+    Packet::response(
+        &Response {
+            id: response.id,
+            result: Err(error),
+        },
+        // The client never learns the channel ID, so do not activate it.
+        None,
+        after,
+    )
+}
+
 fn request_charge(frame: &Frame) -> usize {
     frame.payload.len() + size_of::<Frame>()
 }
 
 pub(super) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[cfg(test)]
+mod tests {
+    use krill_protocol::rpc::Response;
+    use serde_json::Value;
+
+    use super::{AfterReply, Packet, RESPONSE_BYTES, bounded_packet};
+
+    fn response(bytes: usize) -> Response {
+        Response {
+            id: 7,
+            result: Ok(Value::String("x".repeat(bytes))),
+        }
+    }
+
+    #[test]
+    fn small_response_is_kept() {
+        let small = response(1024);
+        let packet = bounded_packet(&small, None, AfterReply::Continue).unwrap();
+        let plain = Packet::response(&small, None, AfterReply::Continue).unwrap();
+        assert_eq!(packet.len(), plain.len());
+    }
+
+    #[test]
+    fn oversized_response_becomes_bounded_error() {
+        let large = response(RESPONSE_BYTES + 1);
+        let packet = bounded_packet(&large, Some(3), AfterReply::Continue).unwrap();
+        assert!(packet.len() < 1024);
+    }
 }

@@ -9,6 +9,9 @@ pub const TIMEOUT: &str = "timeout";
 /// A local Unix socket path exceeds the platform limit.
 pub const SOCKET_PATH_TOO_LONG: &str = "socket_path_too_long";
 
+/// The response exceeded the daemon's per-connection reply budget.
+pub const RESPONSE_TOO_LARGE: &str = "response_too_large";
+
 /// A terminal identifier is required.
 pub const TERMINAL_REQUIRED: &str = "terminal_required";
 
