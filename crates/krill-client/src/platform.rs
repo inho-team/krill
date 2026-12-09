@@ -1,5 +1,73 @@
 // Ported from herdr-core v0.1.23 (d214843) crates/herdr-core/src/client.rs, Apache-2.0.
 
+use std::io::{self, Read, Write};
+use std::net::Shutdown;
+use std::path::Path;
+use std::time::Duration;
+
+use crate::ClientError;
+use crate::remote::Pipe;
+
+pub(crate) enum Socket {
+    Local(LocalSocket),
+    Remote(Pipe),
+}
+
+pub(crate) fn connect(path: &Path) -> Result<Socket, ClientError> {
+    imp::connect(path).map(Socket::Local)
+}
+
+impl Socket {
+    pub(crate) fn try_clone(&self) -> io::Result<Self> {
+        match self {
+            Self::Local(socket) => socket.try_clone().map(Self::Local),
+            Self::Remote(pipe) => Ok(Self::Remote(pipe.clone())),
+        }
+    }
+
+    pub(crate) fn set_write_timeout(&self, timeout: Option<Duration>) -> io::Result<()> {
+        match self {
+            Self::Local(socket) => socket.set_write_timeout(timeout),
+            Self::Remote(pipe) => pipe.set_write_timeout(timeout),
+        }
+    }
+
+    pub(crate) fn shutdown(&self, how: Shutdown) -> io::Result<()> {
+        match self {
+            Self::Local(socket) => socket.shutdown(how),
+            Self::Remote(pipe) => {
+                pipe.shutdown(how);
+                Ok(())
+            }
+        }
+    }
+}
+
+impl Read for Socket {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        match self {
+            Self::Local(socket) => socket.read(buf),
+            Self::Remote(pipe) => pipe.read(buf),
+        }
+    }
+}
+
+impl Write for Socket {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        match self {
+            Self::Local(socket) => socket.write(buf),
+            Self::Remote(pipe) => pipe.write(buf),
+        }
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        match self {
+            Self::Local(socket) => socket.flush(),
+            Self::Remote(pipe) => pipe.flush(),
+        }
+    }
+}
+
 #[cfg(unix)]
 mod imp {
     use std::fs::{DirBuilder, File, OpenOptions};
@@ -15,12 +83,12 @@ mod imp {
 
     use crate::ClientError;
 
-    pub(crate) type Socket = UnixStream;
+    pub(crate) type LocalSocket = UnixStream;
     pub(crate) type Child = Box<dyn process_wrap::std::ChildWrapper>;
 
-    pub(crate) fn connect(path: &Path) -> Result<Socket, ClientError> {
+    pub(super) fn connect(path: &Path) -> Result<LocalSocket, ClientError> {
         krill_protocol::socket::validate_path(path).map_err(ClientError::SocketPathTooLong)?;
-        Ok(Socket::connect(path)?)
+        Ok(LocalSocket::connect(path)?)
     }
 
     pub(crate) fn create_session_dir(path: &Path) -> io::Result<()> {
@@ -86,11 +154,11 @@ mod imp {
 
     use crate::ClientError;
 
-    pub(crate) enum Socket {}
+    pub(crate) enum LocalSocket {}
     #[derive(Clone, Copy)]
     pub(crate) enum Child {}
 
-    pub(crate) fn connect(_: &Path) -> Result<Socket, ClientError> {
+    pub(super) fn connect(_: &Path) -> Result<LocalSocket, ClientError> {
         Err(ClientError::Unsupported)
     }
 
@@ -122,7 +190,7 @@ mod imp {
         match child {}
     }
 
-    impl Socket {
+    impl LocalSocket {
         pub(crate) fn try_clone(&self) -> io::Result<Self> {
             match *self {}
         }
@@ -136,13 +204,13 @@ mod imp {
         }
     }
 
-    impl Read for Socket {
+    impl Read for LocalSocket {
         fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
             match *self {}
         }
     }
 
-    impl Write for Socket {
+    impl Write for LocalSocket {
         fn write(&mut self, _: &[u8]) -> io::Result<usize> {
             match *self {}
         }
@@ -154,5 +222,5 @@ mod imp {
 }
 
 pub(crate) use imp::{
-    Child, Socket, cancel, connect, create_session_dir, exited, launch, lock_file, try_lock, wait,
+    Child, LocalSocket, cancel, create_session_dir, exited, launch, lock_file, try_lock, wait,
 };

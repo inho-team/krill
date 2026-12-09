@@ -11,7 +11,8 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::connection::{Channel, Connection};
-use crate::{platform, startup};
+use crate::platform::{self, Socket};
+use crate::startup;
 
 pub use crate::error::ClientError;
 
@@ -55,13 +56,21 @@ impl Client {
     pub fn connect(options: &ConnectOptions) -> Result<Self, ClientError> {
         let start = Instant::now();
         let socket = startup::connect(options, start)?;
+        Self::negotiate(socket, start, options.connect_timeout)
+    }
+
+    pub(crate) fn negotiate(
+        socket: Socket,
+        start: Instant,
+        timeout: Duration,
+    ) -> Result<Self, ClientError> {
         let connection = Connection::new(socket)?;
         let offer = Hello {
             protocol: hello::PROTOCOL,
             build_id: env!("CARGO_PKG_VERSION").into(),
             methods: Vec::new(),
         };
-        let remaining = options.connect_timeout.saturating_sub(start.elapsed());
+        let remaining = timeout.saturating_sub(start.elapsed());
         let result = connection.call(api::HELLO, &offer, Some(remaining), false);
         let (reply, _) = result.map_err(|error| match error {
             ClientError::Rpc(ref rpc)

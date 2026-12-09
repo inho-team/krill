@@ -1,4 +1,4 @@
-//! Connects frontends to a local Krill daemon.
+//! Connects frontends to a local or paired remote Krill daemon.
 
 pub mod attach;
 pub mod connect;
@@ -7,6 +7,8 @@ pub mod events;
 mod connection;
 mod error;
 mod platform;
+mod remote;
 mod startup;
 
 pub use connect::{Client, ClientError, ConnectOptions};
+pub use remote::{Paired, RemoteTarget};

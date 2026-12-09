@@ -7,8 +7,12 @@ use krill_protocol::rpc::RpcError;
 /// A failed connection, call, or stream operation.
 #[derive(Debug)]
 pub enum ClientError {
-    /// A local operating system or socket operation failed.
+    /// An operating system or socket operation failed.
     Io(io::Error),
+    /// The authenticated daemon rejected the remote device or pairing offer.
+    Rejected(String),
+    /// The remote WebSocket or Noise protocol failed.
+    Remote(String),
     /// A local Unix socket path exceeds the platform limit.
     SocketPathTooLong(krill_protocol::socket::SocketPathTooLong),
     /// A frame or JSON payload did not satisfy the wire contract.
@@ -36,6 +40,8 @@ impl Display for ClientError {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match self {
             Self::Io(error) => write!(f, "{error}"),
+            Self::Rejected(reason) => write!(f, "remote authentication rejected: {reason}"),
+            Self::Remote(message) => write!(f, "remote transport: {message}"),
             Self::SocketPathTooLong(error) => write!(f, "{error}"),
             Self::Protocol(message) => write!(f, "protocol error: {message}"),
             Self::Rpc(error) => write!(f, "RPC error {}: {}", error.code, error.message),

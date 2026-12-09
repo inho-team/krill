@@ -7,9 +7,11 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+base64 = "=0.22.1"
 krill-protocol = { path = "../krill-protocol" }
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"
+tungstenite = "=0.30.0"
 
 [target.'cfg(unix)'.dependencies]
 process-wrap = { version = "=11.0.0", default-features = false, features = ["std", "process-session"] }
