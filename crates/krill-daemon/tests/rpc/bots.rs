@@ -340,6 +340,55 @@ fn member_cannot_message_member() {
     assert_eq!(error.message, "bot_send_forbidden");
 }
 
+fn orch_key(caller: u64, id: &str) -> Value {
+    json!({"caller": {"terminal": caller}, "request_id": id})
+}
+
+fn orch_send(client: &mut Client, caller: u64, id: &str, to: &str) -> Result<Value, RpcError> {
+    client.request(
+        "orch.send",
+        json!({"key": orch_key(caller, id), "to": to, "kind": "note", "subject": "s",
+            "body": "b", "task_id": null, "dispatch_id": null, "outcome": null}),
+    )
+}
+
+fn assert_bot_send_hint(result: Result<Value, RpcError>) {
+    let error = result.unwrap_err();
+    assert_eq!(error.message, "invalid_params");
+    let detail = error.data.as_ref().and_then(|data| data["detail"].as_str());
+    assert!(
+        detail.is_some_and(|detail| detail.contains("krill bot send web")),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn orchestration_mail_cannot_reach_a_bot() {
+    let mut fixture = Launcher::start();
+    fixture.create("web", "member");
+    let (terminal, _input) = fixture.agent_terminal("web");
+    assert_eq!(fixture.open("web"), terminal);
+    let client = &mut fixture.client;
+    assert_bot_send_hint(orch_send(client, PERSON, "s1", "bot:web"));
+    assert_bot_send_hint(orch_send(client, PERSON, "s2", &format!("term:{terminal}")));
+    assert_bot_send_hint(client.request(
+        "orch.ask",
+        json!({"key": orch_key(PERSON, "a1"), "question": "q", "to": format!("term:{terminal}")}),
+    ));
+    // A question the Home Chat asked over orchestration cannot be answered back into it.
+    let asked = client.call(
+        "orch.ask",
+        json!({"key": orch_key(terminal, "a2"), "question": "q", "to": format!("term:{PERSON}")}),
+    );
+    let id = asked["sequence"].as_i64().unwrap();
+    assert_bot_send_hint(client.request(
+        "orch.reply",
+        json!({"key": orch_key(PERSON, "r1"), "id": id, "body": "answer"}),
+    ));
+    let sent = orch_send(client, terminal, "s3", &format!("term:{PERSON}")).unwrap();
+    assert!(sent["sequence"].as_i64().is_some());
+}
+
 #[test]
 fn hop_over_limit_goes_to_inbox() {
     let mut fixture = Launcher::start();

@@ -127,7 +127,11 @@ pub(crate) fn compose(notes: &[Message], mail: &[Message]) -> String {
         blocks.push(format!("[since last time]\n{}", bodies.join("\n")));
     }
     for message in mail {
-        let sender = message.sender.strip_prefix("bot:").unwrap_or("me");
+        // Only `me` is the user; any other non-bot sender keeps its address so it cannot pose as them.
+        let sender = message
+            .sender
+            .strip_prefix("bot:")
+            .unwrap_or(&message.sender);
         let ticket = message
             .payload
             .as_ref()
@@ -275,7 +279,7 @@ mod tests {
     fn compose_prefixes_quiet_notes_and_sender_lines() {
         let notes = [message(1, "bot:sec", "job finished", None)];
         let mail = [
-            message(2, "term:3", "please fix login", Some(12)),
+            message(2, "me", "please fix login", Some(12)),
             message(3, "bot:sec", "and the footer", None),
         ];
         assert_eq!(
@@ -286,5 +290,17 @@ mod tests {
         );
         assert_eq!(compose(&[], &mail[1..]), "[from sec]\nand the footer");
         assert_eq!(compose(&[], &[]), "");
+    }
+
+    #[test]
+    fn compose_keeps_other_senders_distinct_from_the_user() {
+        let mail = [
+            message(1, "term:5", "hi", None),
+            message(2, "dispatch:4", "done", None),
+        ];
+        assert_eq!(
+            compose(&[], &mail),
+            "[from term:5]\nhi\n\n[from dispatch:4]\ndone"
+        );
     }
 }

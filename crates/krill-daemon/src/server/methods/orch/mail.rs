@@ -2,6 +2,7 @@ use std::io;
 use std::sync::PoisonError;
 use std::time::{Duration, Instant};
 
+use krill_core::bots::registry;
 use krill_core::orch::messages::{Address, Batch, NewMessage};
 use krill_core::orch::{dispatches, messages};
 use krill_core::receipts;
@@ -179,14 +180,35 @@ fn send_message(
     message: &NewMessage<'_>,
     effects: &mut Effects,
 ) -> Result<Value, StoreError> {
+    let terminal = bot_mail_guard(tx, &message.recipient)?;
     let sequence = messages::insert(tx, message, now())?;
-    effects.wake = Some(messages::resolve_address(tx, &message.recipient)?);
+    effects.wake = Some(terminal);
     let next = match message.kind {
         "question" => "End your turn. Krill wakes you when the answer arrives.",
         "escalation" => "Wait for the coordinator with krill orchestration check --wait.",
         _ => "Use krill orchestration check to read new messages.",
     };
     Ok(json!({"sequence":sequence, "next":next}))
+}
+
+/// Resolves the recipient and refuses bots, whose mail must go through `bot send`.
+///
+/// Orchestration mail carries hop 0 and the caller's terminal as sender, so letting it
+/// reach a bot would skip the bot hop limit and let any terminal pose as the user.
+fn bot_mail_guard(tx: &Transaction<'_>, recipient: &Address) -> Result<u32, StoreError> {
+    let refuse = |name: &str| {
+        invalid(format!(
+            "orchestration mail cannot reach bot {name} ({recipient}); use `krill bot send {name} <text>`"
+        ))
+    };
+    if let Address::Bot(name) = recipient {
+        return Err(refuse(name));
+    }
+    let terminal = messages::resolve_address(tx, recipient)?;
+    if let Some(bot) = registry::by_home_terminal(tx, i64::from(terminal))? {
+        return Err(refuse(&bot.name));
+    }
+    Ok(terminal)
 }
 
 pub(super) fn ask(server: &Server, request: &wire::Ask) -> Result<Value, RpcError> {
