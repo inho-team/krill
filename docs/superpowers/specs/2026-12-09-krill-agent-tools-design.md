@@ -26,6 +26,17 @@
 | worktree | `~/krill/worktrees/<repo>/<name>`, 브랜치 이름 = `<name>`(접두사 없음), base는 `origin/<기본 브랜치>`(없으면 로컬 기본 브랜치), setup은 저장소의 `krill.toml`, 새 worktree에 Claude·Codex trust를 미리 쓴다 |
 | Windows | macOS 먼저. Windows는 빌드·CI만 유지하고 computer use는 `unsupported` 오류를 낸다 |
 
+### 구현 중 추가 결정 (2026-12-09)
+
+스모크에서 드러난 문제를 보고 사용자가 정했다.
+
+| 항목 | 결정 |
+| --- | --- |
+| 에이전트 권한 인자 | `<KRILL_HOME>/config.toml`의 `[agents.<이름>] args`. 파일이 없으면 orca와 같이 Claude `--dangerously-skip-permissions`, Codex `--dangerously-bypass-approvals-and-sandbox`. 실행마다 `--agent-arg`·`--no-agent-args`로 바꾼다 |
+| 화면 읽기 | `terminal read`를 호출할 때만 보관된 꼬리를 VT 해석기(`vt100`)로 재생한다. 해석 상태를 상주시키지 않는다. 아래 비목표의 "화면 읽기" 항목을 이 방식으로 대체한다 |
+| 폴더 trust | worktree가 아닌 폴더에서 띄울 때도 그 폴더(정규화 경로)의 Claude·Codex trust를 미리 쓴다 |
+| Codex 훅 신뢰 | krill이 넣는 훅을 krill 전용 Codex 설정에 신뢰 상태로 미리 쓴다(사용자 결정이 아니라 동작에 필요한 수정) |
+
 ## 감사에서 확인한 사실
 
 - orca의 orchestration DAG 루프(`coordinator-start`/`run`)는 이 커밋에서 은퇴했다. 지금은 `orchestration_migration_required`만 돌려준다([O/src/cli/orchestration/dispatches/dispatch-handlers.ts#L86-L100](https://github.com/stablyai/orca/blob/4eaacae04356849f4e104fa013bbd31551631ed6/src/cli/orchestration/dispatches/dispatch-handlers.ts#L86-L100)). 코디네이터 에이전트가 깨어날 때 `task-list --ready`를 보고 직접 시작한다. 02-orca의 "2초 tick" 설명은 현재 동작이 아니다.
