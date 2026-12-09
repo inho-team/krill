@@ -1,0 +1,374 @@
+use std::collections::BTreeMap;
+use std::io::{self, Read, Write};
+use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::os::unix::net::UnixStream;
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
+use std::thread::{self, JoinHandle};
+use std::time::Duration;
+
+use krill_protocol::remote::KeyPair;
+use rustix::event::{PollFd, PollFlags, poll};
+use rustix::io::Errno;
+
+use crate::runtime::diagnostic;
+use crate::server::Server;
+use crate::store_handle::StoreHandle;
+
+use super::{lock, now, session};
+
+const MAX_HANDSHAKES: usize = 8;
+const MAX_SESSIONS: usize = 256;
+const HANDSHAKE_MS: u64 = 10_000;
+
+pub(super) struct Active {
+    pub(super) address: SocketAddr,
+    pub(super) public_key: [u8; 32],
+    pub(super) peers: Arc<Peers>,
+    wake: Arc<UnixStream>,
+    accept: JoinHandle<Vec<Pump>>,
+}
+
+pub(super) struct Retired {
+    peers: Arc<Peers>,
+    pumps: Vec<Pump>,
+}
+
+struct Pump {
+    id: u64,
+    worker: JoinHandle<()>,
+}
+
+impl Active {
+    pub(super) fn running(&self) -> bool {
+        !self.accept.is_finished()
+    }
+
+    pub(super) fn start(
+        listen: SocketAddr,
+        identity: Arc<KeyPair>,
+        server: Weak<Server>,
+    ) -> io::Result<Self> {
+        let listener = TcpListener::bind(listen)?;
+        listener.set_nonblocking(true)?;
+        let address = listener.local_addr()?;
+        let public_key = identity.public;
+        let (wake, changes) = UnixStream::pair()?;
+        wake.set_nonblocking(true)?;
+        changes.set_nonblocking(true)?;
+        let wake = Arc::new(wake);
+        let peers = Arc::new(Peers::default());
+        let acceptor = Acceptor {
+            listener,
+            changes,
+            wake: Arc::clone(&wake),
+            peers: Arc::clone(&peers),
+            identity,
+            server,
+            timeout: handshake_timeout(),
+        };
+        let accept = thread::Builder::new()
+            .name("krill-remote-accept".into())
+            .spawn(move || acceptor.run())?;
+        Ok(Self {
+            address,
+            public_key,
+            peers,
+            wake,
+            accept,
+        })
+    }
+
+    pub(super) fn stop(self) -> Retired {
+        self.peers.registry().close();
+        drop(self.wake.shutdown(Shutdown::Both));
+        let pumps = self.accept.join().unwrap_or_default();
+        Retired {
+            peers: self.peers,
+            pumps,
+        }
+    }
+}
+
+impl Retired {
+    pub(super) fn join(self) {
+        for pump in self.pumps {
+            drop(pump.worker.join());
+        }
+        let rpc_workers = std::mem::take(&mut self.peers.registry().rpc_workers);
+        for worker in rpc_workers {
+            drop(worker.join());
+        }
+    }
+
+    pub(super) fn finished(&self) -> bool {
+        self.pumps.iter().all(|pump| pump.worker.is_finished())
+            && self
+                .peers
+                .registry()
+                .rpc_workers
+                .iter()
+                .all(JoinHandle::is_finished)
+    }
+}
+
+struct Acceptor {
+    listener: TcpListener,
+    changes: UnixStream,
+    wake: Arc<UnixStream>,
+    peers: Arc<Peers>,
+    identity: Arc<KeyPair>,
+    server: Weak<Server>,
+    timeout: Duration,
+}
+
+impl Acceptor {
+    fn run(mut self) -> Vec<Pump> {
+        let mut pumps = Vec::new();
+        loop {
+            match self.step(&mut pumps) {
+                Ok(true) => {}
+                Ok(false) => break,
+                Err(error) => {
+                    diagnostic(format_args!("remote listener stopped: {error}"));
+                    self.peers.registry().close();
+                    break;
+                }
+            }
+        }
+        pumps
+    }
+
+    fn step(&mut self, pumps: &mut Vec<Pump>) -> io::Result<bool> {
+        let mut descriptors = [
+            PollFd::new(&self.changes, PollFlags::IN),
+            PollFd::new(&self.listener, PollFlags::IN),
+        ];
+        match poll(&mut descriptors, None) {
+            Ok(_) => {}
+            Err(Errno::INTR) => return Ok(true),
+            Err(error) => return Err(error.into()),
+        }
+        let [wake, listener] = descriptors.map(|descriptor| descriptor.revents());
+        if !wake.is_empty() && !self.clear_wake()? {
+            return Ok(false);
+        }
+        self.reap(pumps);
+        if listener.intersects(PollFlags::ERR | PollFlags::HUP | PollFlags::NVAL) {
+            return Err(io::Error::other("remote listening socket closed"));
+        }
+        if !listener.is_empty()
+            && let Some(pump) = self.accept_one()?
+        {
+            pumps.push(pump);
+        }
+        Ok(true)
+    }
+
+    fn clear_wake(&mut self) -> io::Result<bool> {
+        let mut bytes = [0; 128];
+        loop {
+            match self.changes.read(&mut bytes) {
+                Ok(0) => return Ok(false),
+                Ok(_) => {}
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(true),
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                Err(error) => return Err(error),
+            }
+        }
+    }
+
+    fn reap(&self, pumps: &mut Vec<Pump>) {
+        let mut registry = self.peers.registry();
+        pumps.retain(|pump| registry.entries.contains_key(&pump.id));
+        registry.rpc_workers.retain(|worker| !worker.is_finished());
+    }
+
+    fn accept_one(&self) -> io::Result<Option<Pump>> {
+        let socket = match self.listener.accept() {
+            Ok((socket, _)) => socket,
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::WouldBlock
+                        | io::ErrorKind::Interrupted
+                        | io::ErrorKind::ConnectionAborted
+                ) =>
+            {
+                return Ok(None);
+            }
+            Err(error) => return Err(error),
+        };
+        let Some(reservation) = self.peers.reserve(&socket, &self.wake)? else {
+            drop(socket.shutdown(Shutdown::Both));
+            return Ok(None);
+        };
+        let id = reservation.id;
+        let (identity, server, timeout) = (
+            Arc::clone(&self.identity),
+            self.server.clone(),
+            self.timeout,
+        );
+        let worker = thread::Builder::new()
+            .name("krill-remote-pump".into())
+            .spawn(move || {
+                drop(session::handle(
+                    socket,
+                    &identity,
+                    &server,
+                    &reservation,
+                    timeout,
+                ));
+                drop(reservation);
+            });
+        match worker {
+            Ok(worker) => Ok(Some(Pump { id, worker })),
+            Err(error) => {
+                diagnostic(format_args!("cannot start remote connection: {error}"));
+                Ok(None)
+            }
+        }
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Peers(Mutex<Registry>);
+
+#[derive(Default)]
+pub(super) struct Registry {
+    entries: BTreeMap<u64, Entry>,
+    next_id: u64,
+    closed: bool,
+    rpc_workers: Vec<JoinHandle<()>>,
+}
+
+struct Entry {
+    socket: TcpStream,
+    device: Option<String>,
+}
+
+pub(super) struct Reservation {
+    peers: Arc<Peers>,
+    wake: Arc<UnixStream>,
+    id: u64,
+}
+
+impl Peers {
+    pub(super) fn registry(&self) -> MutexGuard<'_, Registry> {
+        lock(&self.0)
+    }
+
+    fn reserve(
+        self: &Arc<Self>,
+        socket: &TcpStream,
+        wake: &Arc<UnixStream>,
+    ) -> io::Result<Option<Reservation>> {
+        let mut registry = self.registry();
+        let handshakes = registry
+            .entries
+            .values()
+            .filter(|entry| entry.device.is_none())
+            .count();
+        if registry.closed
+            || handshakes >= MAX_HANDSHAKES
+            || registry.entries.len() + registry.rpc_workers.len() >= MAX_SESSIONS
+        {
+            return Ok(None);
+        }
+        let id = registry.next_id;
+        registry.next_id = id
+            .checked_add(1)
+            .ok_or_else(|| io::Error::other("remote connection IDs exhausted"))?;
+        let _old = registry.entries.insert(
+            id,
+            Entry {
+                socket: socket.try_clone()?,
+                device: None,
+            },
+        );
+        Ok(Some(Reservation {
+            peers: Arc::clone(self),
+            wake: Arc::clone(wake),
+            id,
+        }))
+    }
+}
+
+impl Registry {
+    pub(super) fn active_count(&self) -> u32 {
+        let count = self
+            .entries
+            .values()
+            .filter(|entry| entry.device.is_some())
+            .count();
+        u32::try_from(count).unwrap_or(u32::MAX)
+    }
+
+    pub(super) fn connected(&self, id: &str) -> bool {
+        self.entries
+            .values()
+            .any(|entry| entry.device.as_deref() == Some(id))
+    }
+
+    pub(super) fn disconnect(&self, id: &str) {
+        for entry in self
+            .entries
+            .values()
+            .filter(|entry| entry.device.as_deref() == Some(id))
+        {
+            drop(entry.socket.shutdown(Shutdown::Both));
+        }
+    }
+
+    fn close(&mut self) {
+        self.closed = true;
+        for entry in self.entries.values() {
+            drop(entry.socket.shutdown(Shutdown::Both));
+        }
+    }
+}
+
+impl Reservation {
+    pub(super) fn authenticate(&self, key: &[u8; 32], store: &StoreHandle) -> io::Result<()> {
+        let mut registry = self.peers.registry();
+        if registry.closed {
+            return Err(io::ErrorKind::BrokenPipe.into());
+        }
+        let device = store
+            .with(|db| {
+                let device = db.device_by_key(key)?;
+                if let Some(device) = &device {
+                    db.touch_device(&device.id, now())?;
+                }
+                Ok(device)
+            })
+            .map_err(io::Error::other)?
+            .ok_or(io::ErrorKind::PermissionDenied)?;
+        let entry = registry
+            .entries
+            .get_mut(&self.id)
+            .ok_or(io::ErrorKind::NotConnected)?;
+        entry.device = Some(device.id);
+        Ok(())
+    }
+
+    pub(super) fn finish_rpc(&self, worker: JoinHandle<()>) {
+        self.peers.registry().rpc_workers.push(worker);
+    }
+}
+
+impl Drop for Reservation {
+    fn drop(&mut self) {
+        let entry = self.peers.registry().entries.remove(&self.id);
+        drop(entry);
+        drop(self.wake.as_ref().write(&[1]));
+    }
+}
+
+fn handshake_timeout() -> Duration {
+    let ms = std::env::var("KRILL_REMOTE_HANDSHAKE_MS")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .filter(|ms| (1..=HANDSHAKE_MS).contains(ms))
+        .unwrap_or(HANDSHAKE_MS);
+    Duration::from_millis(ms)
+}

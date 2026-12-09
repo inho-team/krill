@@ -52,6 +52,13 @@ pub(super) fn dispatch(
             reply.stop = true;
             value(empty)
         }),
+        #[cfg(unix)]
+        api::REMOTE_STATUS
+        | api::REMOTE_ENABLE
+        | api::REMOTE_DISABLE
+        | api::REMOTE_PAIR_OFFER
+        | api::REMOTE_DEVICES
+        | api::REMOTE_REVOKE => remote_call(server, &request.method, request.params),
         _ => call(server, &request.method, request.params),
     };
     reply
@@ -155,6 +162,40 @@ fn call(server: &Server, method: &str, args: Value) -> Result<Value, RpcError> {
         | api::WORKTREE_RM
         | api::WORKTREE_SET => projects::dispatch(server, method, args),
         _ => orch::call(server, method, args),
+    }
+}
+
+#[cfg(unix)]
+fn remote_call(server: &Server, method: &str, args: Value) -> Result<Value, RpcError> {
+    let remote = &server.remote;
+    match method {
+        api::REMOTE_STATUS => {
+            let _: Empty = params(args)?;
+            value(remote.status(&server.store)?)
+        }
+        api::REMOTE_ENABLE => {
+            let api::RemoteEnableParams { listen } = params(args)?;
+            value(remote.enable(listen.as_deref(), &server.store)?)
+        }
+        api::REMOTE_DISABLE => {
+            let empty: Empty = params(args)?;
+            remote.disable()?;
+            value(empty)
+        }
+        api::REMOTE_PAIR_OFFER => {
+            let _: Empty = params(args)?;
+            value(remote.offer(&server.store)?)
+        }
+        api::REMOTE_DEVICES => {
+            let _: Empty = params(args)?;
+            value(remote.devices(&server.store)?)
+        }
+        api::REMOTE_REVOKE => {
+            let api::RemoteRevokeParams { id } = params(args)?;
+            remote.revoke(&server.store, &id)?;
+            value(Empty {})
+        }
+        _ => Err(rpc_error(-32601, "method_not_found")),
     }
 }
 

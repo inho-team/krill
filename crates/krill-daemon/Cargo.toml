@@ -14,11 +14,17 @@ serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"
 
 [target.'cfg(unix)'.dependencies]
+if-addrs = "=0.16.0"
 rustix = { version = "=1.1.6", features = ["event", "fs"] }
 signal-hook = { version = "=0.4.6", default-features = false }
+toml = { version = "=1.1.8", default-features = false, features = ["std", "parse", "serde", "display"] }
+tungstenite = "=0.30.0"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "=0.2.191"
+
+[target.'cfg(unix)'.dev-dependencies]
+krill-client = { path = "../krill-client" }
 
 [lints]
 workspace = true

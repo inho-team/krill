@@ -28,16 +28,18 @@ const ACCEPT_BACKOFF: Duration = Duration::from_millis(100);
 const MAX_ACCEPT_BACKOFF: Duration = Duration::from_secs(1);
 const MAX_CONNECTIONS: usize = 256;
 
-struct Server {
+pub(crate) struct Server {
     computer: crate::computer::Computer,
     runtime: Arc<Runtime>,
-    store: Arc<crate::store_handle::StoreHandle>,
+    pub(crate) store: Arc<crate::store_handle::StoreHandle>,
     wake: crate::orch::WakeEngine,
     projects: Mutex<()>,
     receipted_runs: Mutex<()>,
     browser: crate::browser::Browser,
     build_id: String,
     stopping: Arc<AtomicBool>,
+    #[cfg(unix)]
+    remote: crate::remote::Remote,
 }
 
 /// Runs the session's core until an OS signal or RPC requests shutdown.
@@ -74,19 +76,29 @@ pub fn serve(build_id: Option<String>) -> Result<(), Box<dyn Error>> {
             &runtime,
             Arc::new(methods::orch::DatabaseMailbox(Arc::clone(&runtime.store))),
         );
-        let server = Arc::new(Server {
-            computer: crate::computer::Computer::new(&paths.root),
-            browser: crate::browser::Browser::start(&paths, &runtime),
-            store: Arc::clone(&runtime.store),
-            runtime,
-            projects: Mutex::new(()),
-            wake,
-            receipted_runs: Mutex::new(()),
-            build_id,
-            stopping,
+        let server = Arc::new_cyclic(|server| {
+            #[cfg(not(unix))]
+            let _ = server;
+            Server {
+                computer: crate::computer::Computer::new(&paths.root),
+                browser: crate::browser::Browser::start(&paths, &runtime),
+                store: Arc::clone(&runtime.store),
+                runtime,
+                projects: Mutex::new(()),
+                wake,
+                receipted_runs: Mutex::new(()),
+                build_id,
+                stopping,
+                #[cfg(unix)]
+                remote: crate::remote::Remote::new(paths.clone(), server.clone()),
+            }
         });
         if paths.db().is_file() {
             methods::orch::restore(&server);
+        }
+        #[cfg(unix)]
+        if let Err(error) = server.remote.restore() {
+            diagnostic(format_args!("cannot restore remote listener: {error}"));
         }
         let mut connections = Vec::new();
         let outcome = accept(&server, &listener, &mut connections);
@@ -94,6 +106,8 @@ pub fn serve(build_id: Option<String>) -> Result<(), Box<dyn Error>> {
     };
     server.runtime.cancel_terminal_waits();
     server.wake.shutdown();
+    #[cfg(unix)]
+    server.remote.shutdown();
     for connection in &connections {
         drop(connection.socket.shutdown(Shutdown::Both));
     }
@@ -108,9 +122,17 @@ pub fn serve(build_id: Option<String>) -> Result<(), Box<dyn Error>> {
     Ok(outcome?)
 }
 
-struct Connection {
+pub(crate) struct Connection {
     socket: Stream,
     worker: JoinHandle<()>,
+}
+
+#[cfg(unix)]
+impl Connection {
+    pub(crate) fn stop(self) -> JoinHandle<()> {
+        drop(self.socket.shutdown(Shutdown::Both));
+        self.worker
+    }
 }
 
 fn accept(
@@ -163,7 +185,7 @@ fn accept_until(
     Ok(())
 }
 
-fn start_connection(socket: Stream, server: Arc<Server>) -> io::Result<Connection> {
+pub(crate) fn start_connection(socket: Stream, server: Arc<Server>) -> io::Result<Connection> {
     let reader = socket.try_clone()?;
     let worker = thread::Builder::new()
         .name("rpc-reader".into())

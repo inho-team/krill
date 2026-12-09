@@ -54,6 +54,18 @@ pub const DAEMON_MEMORY: &str = "daemon.memory";
 /// This method uses a fixed wire contract across protocol versions. It takes
 /// an empty params object and returns an empty result object before shutting down.
 pub const DAEMON_STOP: &str = "daemon.stop";
+/// Reports the configuration and usage of the remote listener.
+pub const REMOTE_STATUS: &str = "remote.status";
+/// Enables the remote listener and persists its bind address.
+pub const REMOTE_ENABLE: &str = "remote.enable";
+/// Disables the remote listener and disconnects remote devices.
+pub const REMOTE_DISABLE: &str = "remote.disable";
+/// Issues a short-lived pairing offer for the enabled listener.
+pub const REMOTE_PAIR_OFFER: &str = "remote.pairOffer";
+/// Lists the devices authorized to connect remotely.
+pub const REMOTE_DEVICES: &str = "remote.devices";
+/// Revokes one device and closes its active remote connections.
+pub const REMOTE_REVOKE: &str = "remote.revoke";
 
 /// Methods available after the hello exchange, advertised in the daemon's response.
 pub const METHODS: &[&str] = &[
@@ -73,6 +85,12 @@ pub const METHODS: &[&str] = &[
     DAEMON_INFO,
     DAEMON_MEMORY,
     DAEMON_STOP,
+    REMOTE_STATUS,
+    REMOTE_ENABLE,
+    REMOTE_DISABLE,
+    REMOTE_PAIR_OFFER,
+    REMOTE_DEVICES,
+    REMOTE_REVOKE,
     COMPUTER_CALL,
     BROWSER_EXEC,
     BROWSER_CLOSE,
@@ -111,6 +129,66 @@ pub type TermId = u32;
 /// Params or result for a method with no fields.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 pub struct Empty {}
+
+/// Current configuration and usage of the remote listener.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct RemoteStatusResult {
+    /// Whether the listener is enabled.
+    pub enabled: bool,
+    /// Actual bound address, including the assigned port.
+    pub listen: Option<String>,
+    /// Number of authenticated remote connections.
+    pub connections: u32,
+    /// Number of devices authorized to connect.
+    pub devices: u32,
+}
+
+/// Options for enabling remote access.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct RemoteEnableParams {
+    /// Bind address, defaulting to all IPv4 interfaces on port 7731.
+    pub listen: Option<String>,
+}
+
+/// A one-time offer issued by the remote listener.
+#[derive(Deserialize, Serialize)]
+pub struct RemotePairOfferResult {
+    /// Pairing URI containing the daemon identity and one-time secret.
+    pub uri: String,
+    /// Candidate socket addresses in connection order.
+    pub addresses: Vec<String>,
+    /// Expiration time in Unix seconds.
+    pub expires_at: u64,
+}
+
+/// Device authorization and connection status visible to the caller.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct RemoteDevice {
+    /// Stable device identifier.
+    pub id: String,
+    /// User-facing device name.
+    pub name: String,
+    /// Registration time in Unix seconds.
+    pub created_at: u64,
+    /// Most recent authentication time in Unix seconds.
+    pub last_seen_at: Option<u64>,
+    /// Whether any live connection belongs to this device.
+    pub connected: bool,
+}
+
+/// Authorized remote devices in registration order.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct RemoteDevicesResult {
+    /// Devices currently authorized to connect.
+    pub devices: Vec<RemoteDevice>,
+}
+
+/// Identifier of the device to revoke.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct RemoteRevokeParams {
+    /// Stable device identifier.
+    pub id: String,
+}
 
 /// Supported agent selected by the terminal launcher.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
