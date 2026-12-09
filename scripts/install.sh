@@ -81,12 +81,19 @@ run() {
   fi
 }
 
+# Only the helper's own notice goes into its bundle, so unrelated notices do not re-sign it.
+computer_helper_notice() {
+  printf '# Third-party notices\n\n'
+  awk '/^## /{inside = ($0 == "## Orca")} inside' THIRD_PARTY.md
+}
+
 fingerprint_computer_helper() {
   local package="$1"
   {
     # Hash the source text, since declare -f output differs between bash versions.
-    sed -n '/^fingerprint_computer_helper() {/,/^}/p;/^install_computer_helper() {/,/^}/p' scripts/install.sh &&
-    shasum -a 256 "$package/Package.swift" "$package/Info.plist.in" THIRD_PARTY.md &&
+    sed -n '/^computer_helper_notice() {/,/^}/p;/^fingerprint_computer_helper() {/,/^}/p;/^install_computer_helper() {/,/^}/p' scripts/install.sh &&
+    shasum -a 256 "$package/Package.swift" "$package/Info.plist.in" &&
+    computer_helper_notice | shasum -a 256 &&
     find "$package/Sources" -type f -print0 |
       LC_ALL=C sort -z |
       xargs -0 shasum -a 256
@@ -131,7 +138,11 @@ install_computer_helper() {
   run mkdir -p "$staged_app/Contents/MacOS" "$staged_app/Contents/Resources"
   run install -m 755 "$swift_bin_dir/$executable" "$staged_app/Contents/MacOS/$executable"
   run cp "$package/Info.plist.in" "$staged_app/Contents/Info.plist"
-  run cp THIRD_PARTY.md "$staged_app/Contents/Resources/THIRD_PARTY.md"
+  if [[ "$dry_run" == 1 ]]; then
+    echo "computer_helper_notice > $staged_app/Contents/Resources/THIRD_PARTY.md"
+  else
+    computer_helper_notice > "$staged_app/Contents/Resources/THIRD_PARTY.md"
+  fi
   run codesign --force --sign "$identity" --identifier dev.krill.computer-use "$staged_app"
   if [[ -n "$stage_to" ]]; then
     return
