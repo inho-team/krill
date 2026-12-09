@@ -18,22 +18,46 @@ pub(super) fn list(params: &FsListParams) -> Result<Value, RpcError> {
     let mut truncated = false;
     let listing = fs::read_dir(&params.path).map_err(|error| io_error(&error))?;
     for item in listing {
-        let item = item.map_err(|error| io_error(&error))?;
-        let Ok(name) = item.file_name().into_string() else {
-            truncated = true;
-            continue;
+        let entry = match item.and_then(|item| read_entry(&item)) {
+            Ok(Some(entry)) => entry,
+            Ok(None) => continue,
+            Err(_) => {
+                truncated = true;
+                continue;
+            }
         };
-        if name == ".git" {
-            continue;
-        }
-        let dir = item.file_type().map_err(|error| io_error(&error))?.is_dir();
-        names.push((name, dir));
+        names.push(entry);
         if names.len() > MAX_ENTRIES {
             drop(names.pop());
             truncated = true;
         }
     }
     value(bound_result(names, truncated)?)
+}
+
+fn read_entry(item: &fs::DirEntry) -> io::Result<Option<(String, bool)>> {
+    let name = item
+        .file_name()
+        .into_string()
+        .map_err(|_| io::Error::from(ErrorKind::InvalidData))?;
+    if name == ".git" {
+        return Ok(None);
+    }
+    let kind = item.file_type()?;
+    let dir = if kind.is_symlink() {
+        match fs::metadata(item.path()) {
+            Ok(target) => target.is_dir(),
+            Err(error)
+                if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) =>
+            {
+                false
+            }
+            Err(error) => return Err(error),
+        }
+    } else {
+        kind.is_dir()
+    };
+    Ok(Some((name, dir)))
 }
 
 fn bound_result(
