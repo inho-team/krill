@@ -13,6 +13,7 @@ import 'machine_management.dart';
 import 'machines_store.dart';
 import 'session_list.dart';
 import 'terminal_screen.dart';
+import 'terminal_settings.dart';
 
 Future<Widget> createMobileHome() async {
   final directory = await getApplicationSupportDirectory();
@@ -61,15 +62,11 @@ class _MobileSessionsState extends State<_MobileSessions> {
     super.dispose();
   }
 
-  Future<void> _settings() {
-    final copy = AppLocalizations.of(context);
-    return Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) =>
-            Scaffold(appBar: AppBar(title: MobileTitle(copy.m4_title))),
-      ),
-    );
-  }
+  Future<void> _settings() => Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) => TerminalSettings(fleet: _fleet, textSize: _textSize),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
