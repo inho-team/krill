@@ -973,11 +973,15 @@ fn status_wake(before: &Ticket, after: &Ticket) -> Vec<WakeTarget> {
         TicketStatus::Done => WakeReason::Done,
         _ => return Vec::new(),
     };
+    // The user hears only about blocked tickets they are on; done goes to watcher bots alone.
+    let me_is_on =
+        after.assignee.as_ref() == Some(&Party::Me) || after.watchers.contains(&Party::Me);
+    let me = (reason == WakeReason::Blocked && me_is_on).then_some(&Party::Me);
     after
         .watchers
         .iter()
         .filter(|watcher| **watcher != Party::Me)
-        .chain([&Party::Me])
+        .chain(me)
         .map(|who| WakeTarget {
             who: who.clone(),
             reason,
@@ -989,7 +993,8 @@ fn status_wake(before: &Ticket, after: &Ticket) -> Vec<WakeTarget> {
 ///
 /// - Creation or assignment wakes the new assignee (`HandedToMe` for the user).
 /// - A comment wakes the assignee, and watchers that the comment mentions with `@name`.
-/// - A ticket turning blocked or done wakes its watchers and the user.
+/// - A ticket turning blocked or done wakes its watchers; the user is woken only when it
+///   turns blocked and they are its assignee or a watcher.
 ///
 /// `before` is `None` for a newly created ticket.
 #[must_use]
@@ -1401,8 +1406,28 @@ mod tests {
             .write(|tx| update(tx, id, &status_patch(TicketStatus::Done), &bot("web"), 30))
             .unwrap();
         assert_eq!(done.ticket.closed_at, Some(30));
-        assert_eq!(done.wake.len(), 2);
-        assert!(done.wake.iter().all(|t| t.reason == WakeReason::Done));
+        assert_eq!(
+            done.wake,
+            vec![WakeTarget {
+                who: bot("qa"),
+                reason: WakeReason::Done
+            }]
+        );
+    }
+
+    #[test]
+    fn blocked_skips_me_when_not_on_the_ticket() {
+        let (_dir, mut store) = setup();
+        let id = open_ticket(&mut store, Some(&bot("web")), &[bot("qa")]);
+        let patch = TicketPatch {
+            status: Some(TicketStatus::Blocked),
+            blocked_reason: Some("stuck"),
+            ..TicketPatch::default()
+        };
+        let blocked = store
+            .write(|tx| update(tx, id, &patch, &bot("web"), 20))
+            .unwrap();
+        assert!(blocked.wake.iter().all(|t| t.who != Party::Me));
     }
 
     #[test]

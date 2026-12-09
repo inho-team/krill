@@ -212,6 +212,8 @@ fn fan_out(
     actor: &Party,
     caller: u32,
 ) -> Result<Fanout, StoreError> {
+    // A job session is not a Home Chat, so `next_hop` gives its changes hop 0: a scheduled run
+    // is a fresh chain by design.
     let hop = hop::next_hop(tx, (caller != 0).then_some(i64::from(caller)))?;
     let fan = Fan { change, actor, hop };
     let admitted = hop::admit(hop);
@@ -221,7 +223,12 @@ fn fan_out(
     };
     for target in &change.wake {
         match &target.who {
-            Party::Me => out.inbox.push(fan.for_user(tx, target)?),
+            Party::Me => {
+                // Only a handover or a block reaches the user's Inbox in this phase.
+                if matches!(target.reason, WakeReason::HandedToMe | WakeReason::Blocked) {
+                    out.inbox.push(fan.for_user(tx, target)?);
+                }
+            }
             Party::Bot(name) if !is_live(tx, name)? => {}
             Party::Bot(name) if admitted => {
                 let reason = serde_json::to_value(target.reason)?;

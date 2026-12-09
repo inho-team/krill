@@ -459,7 +459,7 @@ fn blocked_ticket_for_me_creates_inbox() {
         &mut fixture.client,
         PERSON,
         "t",
-        &json!({"assignee": "web"}),
+        &json!({"assignee": "web", "watchers": ["me"]}),
     );
     let events = super::channel_id(&fixture.client.call("events.subscribe", json!({})));
     let _snapshot = fixture.client.event(events);
@@ -572,4 +572,109 @@ fn ticket_event_emitted() {
     );
     let shown = fixture.client.call("bots.ticket_show", json!({"id": 1}));
     assert_eq!(shown["events"].as_array().unwrap().len(), 1);
+}
+
+fn inbox_kinds(fixture: &Launcher) -> Vec<String> {
+    let mut store = krill_core::store::Store::open(&fixture.daemon.paths.db()).unwrap();
+    store
+        .tx(|tx| {
+            let mut query = tx.prepare("SELECT kind FROM inbox ORDER BY id")?;
+            let kinds = query
+                .query_map([], |row| row.get(0))?
+                .collect::<Result<_, _>>()?;
+            Ok(kinds)
+        })
+        .unwrap()
+}
+
+/// Has the assigned `web` set the ticket's status while the given parties watch it.
+fn set_status(watchers: &Value, status: &str) -> Vec<String> {
+    let mut fixture = Launcher::start();
+    fixture.create("web", "member");
+    let (terminal, _input) = fixture.agent_terminal("web");
+    assert_eq!(fixture.open("web"), terminal);
+    let _created = new_ticket(
+        &mut fixture.client,
+        PERSON,
+        "t",
+        &json!({"assignee": "web", "watchers": watchers}),
+    );
+    let update = json!({"id": 1, "title": null, "body": null, "status": status,
+        "blocked_reason": "needs a key", "priority": null});
+    let _changed = ticket_call(
+        &mut fixture.client,
+        terminal,
+        ("ticket_update", "u"),
+        update,
+    )
+    .unwrap();
+    inbox_kinds(&fixture)
+}
+
+#[test]
+fn blocked_ticket_user_is_not_on_creates_no_inbox() {
+    assert!(set_status(&json!([]), "blocked").is_empty());
+}
+
+#[test]
+fn done_ticket_with_me_watching_creates_no_inbox() {
+    assert!(set_status(&json!(["me"]), "done").is_empty());
+}
+
+#[test]
+fn blocked_ticket_with_me_watching_creates_one_inbox_item() {
+    assert_eq!(
+        set_status(&json!(["me"]), "blocked"),
+        vec!["ticket_blocked".to_owned()]
+    );
+}
+
+#[test]
+fn job_session_ticket_change_wakes_at_hop_zero() {
+    let mut fixture = Launcher::start();
+    fixture.create("alpha", "member");
+    fixture.create("beta", "member");
+    let (_beta, _input) = fixture.agent_terminal("beta");
+    let _created = new_ticket(
+        &mut fixture.client,
+        PERSON,
+        "t",
+        &json!({"assignee": "beta"}),
+    );
+    // Started after beta's Home Chat, which took the launcher's pending terminal id.
+    let (job_terminal, _job_input) = fixture.agent_terminal("job");
+    let mut store = krill_core::store::Store::open(&fixture.daemon.paths.db()).unwrap();
+    store
+        .write(|tx| {
+            let _rows = tx.execute(
+                "INSERT INTO jobs (bot, name, schedule, prompt, created_by, created_at)
+                 VALUES ('alpha', 'look', 'in 1h', 'look around', 'me', 0)",
+                [],
+            )?;
+            let _rows = tx.execute(
+                "INSERT INTO job_runs (job_id, started_at, status, terminal)
+                 VALUES (last_insert_rowid(), 0, 'running', ?1)",
+                [i64::try_from(job_terminal).unwrap()],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    let _commented = ticket_call(
+        &mut fixture.client,
+        job_terminal,
+        ("ticket_comment", "j"),
+        json!({"id": 1, "body": "found it"}),
+    )
+    .unwrap();
+    let hop: u32 = store
+        .tx(|tx| {
+            Ok(tx.query_row(
+                "SELECT hop FROM messages WHERE sender = 'bot:alpha'
+                 ORDER BY sequence DESC LIMIT 1",
+                [],
+                |row| row.get(0),
+            )?)
+        })
+        .unwrap();
+    assert_eq!(hop, 0);
 }
