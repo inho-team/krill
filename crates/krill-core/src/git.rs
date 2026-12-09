@@ -7,16 +7,18 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::time::Duration;
 
-use krill_protocol::errors::{GIT_FAILED, NOT_A_REPOSITORY};
+use krill_protocol::errors::{GIT_FAILED, NOT_A_REPOSITORY, OPERATION_IN_PROGRESS};
 
 mod capture;
 mod history;
 mod porcelain;
 mod status;
+mod write;
 
 pub use history::{branches, log, show};
 pub use porcelain::GitWorktree;
 pub use status::{diff, status};
+pub use write::{checkout, commit, ensure_committable, stage, unstage};
 
 use krill_protocol::git::GitOperation;
 
@@ -33,6 +35,13 @@ impl GitError {
     /// Stable error code for CLI and RPC mapping.
     pub fn code(&self) -> &'static str {
         self.code
+    }
+
+    pub(crate) fn coded(code: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            code,
+        }
     }
 
     pub(crate) fn message(message: impl Into<String>) -> Self {
@@ -353,6 +362,30 @@ fn checked_output(output: Output) -> Result<Vec<u8>, GitError> {
 
 fn run(repo: &Path, args: impl IntoIterator<Item = impl AsRef<OsStr>>) -> Result<Output, GitError> {
     Ok(capture::run(command(repo, args), TIMEOUT)?)
+}
+
+/// Runs a Git command that may take longer than [`TIMEOUT`], such as one with hooks.
+fn checked_within(
+    repo: &Path,
+    args: impl IntoIterator<Item = impl AsRef<OsStr>>,
+    timeout: Duration,
+) -> Result<Vec<u8>, GitError> {
+    checked_output(capture::run(command(repo, args), timeout)?)
+}
+
+/// Refuses writes while a cherry-pick, revert, merge, or rebase waits for the user.
+fn ensure_idle(root: &Path) -> Result<(), GitError> {
+    match operation(root)? {
+        Some(operation) => Err(GitError::coded(
+            OPERATION_IN_PROGRESS,
+            format!("a {operation:?} is in progress"),
+        )),
+        None => Ok(()),
+    }
+}
+
+fn has_head(root: &Path) -> Result<bool, GitError> {
+    Ok(optional_text(root, ["rev-parse", "--verify", "--quiet", "HEAD"])?.is_some())
 }
 
 fn command(repo: &Path, args: impl IntoIterator<Item = impl AsRef<OsStr>>) -> Command {

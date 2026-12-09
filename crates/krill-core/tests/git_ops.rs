@@ -11,6 +11,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[path = "git_ops/history.rs"]
 mod history;
+#[path = "git_ops/write.rs"]
+mod write;
 
 /// A throwaway repository on `main`, removed on drop.
 struct Repo(PathBuf);
