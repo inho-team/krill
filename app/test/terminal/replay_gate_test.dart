@@ -70,6 +70,44 @@ void main() {
     expect(find.text('Reconnecting…'), findsNothing);
     expect(terminal.terminal.buffer.lines[0].getText().trim(), 'tailabc');
   });
+
+  testWidgets('failed_typeahead_flush_does_not_read_the_old_port', (
+    tester,
+  ) async {
+    final opening = Completer<TerminalPort>();
+    final port = _Port(failWrite: true);
+    await _showPane(tester, (_, _, _, _) => opening.future);
+    final terminal = tester.widget<TerminalView>(find.byType(TerminalView));
+    terminal.terminal.textInput('queued');
+    opening.complete(port);
+    await tester.pump();
+    expect(port.reads, 0);
+    await tester.pump();
+    expect(find.text('Reconnecting…'), findsOneWidget);
+    await tester.pumpWidget(const KrillApp());
+  });
+
+  testWidgets('reconnect_delay_buffers_typeahead', (tester) async {
+    final first = _Port();
+    final resumed = _Port(replay: 3);
+    var connects = 0;
+    await _showPane(
+      tester,
+      (_, _, _, _) async => connects++ == 0 ? first : resumed,
+    );
+    final terminal = tester.widget<TerminalView>(find.byType(TerminalView));
+
+    unawaited(first.output.close());
+    await tester.pump();
+    terminal.terminal.textInput('during the delay');
+    await tester.pump(const Duration(seconds: 1));
+    terminal.terminal.textInput('during replay');
+    expect(resumed.input, isEmpty);
+
+    resumed.output.add(utf8.encode('old'));
+    await tester.pump();
+    expect(resumed.input, ['during the delay', 'during replay']);
+  });
 }
 
 Future<void> _showPane(WidgetTester tester, TerminalConnector connect) async {
@@ -91,8 +129,10 @@ class _UnusedSession implements Session {
 }
 
 class _Port implements TerminalPort {
-  _Port({this.replay = 0, this.liveStart = 0});
+  _Port({this.replay = 0, this.liveStart = 0, this.failWrite = false});
 
+  final bool failWrite;
+  int reads = 0;
   final int replay;
   final int liveStart;
   final output = StreamController<List<int>>();
@@ -106,13 +146,19 @@ class _Port implements TerminalPort {
   );
 
   @override
-  Stream<List<int>> read() => output.stream;
+  Stream<List<int>> read() {
+    reads++;
+    return output.stream;
+  }
 
   @override
   void resize(int cols, int rows) {}
 
   @override
-  void write(List<int> bytes) => input.add(utf8.decode(bytes));
+  void write(List<int> bytes) {
+    if (failWrite) throw Exception('attachment closed');
+    input.add(utf8.decode(bytes));
+  }
 
   @override
   Future<void> detach() => output.close();

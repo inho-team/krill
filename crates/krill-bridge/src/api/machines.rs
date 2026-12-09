@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use anyhow::{Context as _, Result, ensure};
-use krill_client::{Client, RemoteTarget};
+use krill_client::{Client, ClientError, RemoteTarget};
 use krill_protocol::remote::{KeyPair, PairOffer};
 use serde::{Deserialize, Serialize};
 
@@ -40,6 +40,79 @@ pub struct MachineInfo {
     pub addresses: Vec<String>,
 }
 
+/// A pairing failure that the application can translate for the user.
+#[derive(Debug)]
+pub struct PairingError {
+    /// The reason pairing did not complete.
+    pub code: PairingErrorCode,
+}
+
+/// Stable pairing errors exposed by the bridge.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PairingErrorCode {
+    /// The pairing URI could not be parsed.
+    InvalidUri,
+    /// The daemon did not recognize the offer.
+    UnknownOffer,
+    /// The daemon rejected the device name.
+    InvalidDeviceName,
+    /// The daemon has already redeemed the offer.
+    Used,
+    /// The offer has expired.
+    Expired,
+    /// The daemon is limiting attempts from this device's address.
+    RateLimited,
+    /// The app could not complete authentication with the daemon.
+    Unreachable,
+    /// The daemon registered the device but the app could not save it locally.
+    RegisteredLocalStoreFailed,
+}
+
+impl From<PairingErrorCode> for PairingError {
+    fn from(code: PairingErrorCode) -> Self {
+        Self { code }
+    }
+}
+
+fn pairing_error(error: ClientError) -> PairingError {
+    use PairingErrorCode as Code;
+
+    let code = match error {
+        ClientError::Rejected(reason) => match reason.as_str() {
+            "unknown_offer" => Code::UnknownOffer,
+            "invalid_device_name" => Code::InvalidDeviceName,
+            "used" => Code::Used,
+            "expired" => Code::Expired,
+            "rate_limited" => Code::RateLimited,
+            _ => Code::Unreachable,
+        },
+        _ => Code::Unreachable,
+    };
+    code.into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ClientError, PairingErrorCode as Code, pairing_error};
+
+    #[test]
+    fn daemon_pair_reasons_map_to_typed_codes() {
+        for (reason, code) in [
+            ("rate_limited", Code::RateLimited),
+            ("unknown_offer", Code::UnknownOffer),
+            ("invalid_device_name", Code::InvalidDeviceName),
+            ("used", Code::Used),
+            ("expired", Code::Expired),
+            ("future_reason", Code::Unreachable),
+        ] {
+            assert_eq!(
+                pairing_error(ClientError::Rejected(reason.into())).code,
+                code
+            );
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 struct StoredMachine {
     #[serde(flatten)]
@@ -53,7 +126,10 @@ struct StoredMachine {
 /// # Errors
 /// Returns an error if the registry cannot be read or decoded.
 pub fn machines(app_dir: String) -> Result<Vec<MachineInfo>> {
-    let stored = read_registry(&PathBuf::from(app_dir))?;
+    let app_dir = PathBuf::from(app_dir);
+    #[cfg(target_os = "ios")]
+    protect_key_directory(&app_dir)?;
+    let stored = read_registry(&app_dir)?;
     let local = MachineInfo {
         id: LOCAL_ID.into(),
         name: "this_computer".into(),
@@ -75,32 +151,48 @@ pub fn add_machine(
     pair_uri: String,
     name: String,
     device_name: String,
-) -> Result<MachineInfo> {
+) -> Result<MachineInfo, PairingError> {
+    use PairingErrorCode as Code;
+
     let path = PathBuf::from(app_dir);
     let app_dir = path.as_path();
-    let offer = PairOffer::parse(pair_uri.trim())?;
+    let offer = PairOffer::parse(pair_uri.trim()).map_err(|_| Code::InvalidUri)?;
     drop(pair_uri);
-    let device = KeyPair::generate()?;
-    let _lock = lock_registry(app_dir)?;
-    let mut registry = read_registry(app_dir)?;
-    let target = Client::pair(&offer, &device_name, device, RPC_TIMEOUT)?.target;
+    let device = KeyPair::generate().map_err(|_| Code::Unreachable)?;
+    let target = Client::pair(&offer, &device_name, device, RPC_TIMEOUT)
+        .map_err(pairing_error)?
+        .target;
     drop(device_name);
+
+    let _lock = lock_registry(app_dir).map_err(|_| Code::RegisteredLocalStoreFailed)?;
+    let mut registry = read_registry(app_dir).map_err(|_| Code::RegisteredLocalStoreFailed)?;
     let info = MachineInfo {
         id: machine_id(&target.device.public),
         name,
         kind: MachineKind::Remote,
         addresses: target.addresses,
     };
-    let key = key_path(app_dir, &info.id)?;
-    atomic_write(&key, &target.device.private)?;
+    let key = key_path(app_dir, &info.id).map_err(|_| Code::RegisteredLocalStoreFailed)?;
+    let previous_keys = registry
+        .extract_if(.., |machine| machine.daemon_key == target.daemon_key)
+        .filter(|machine| machine.info.id != info.id)
+        .map(|machine| key_path(app_dir, &machine.info.id))
+        .collect::<Result<Vec<_>>>()
+        .map_err(|_| Code::RegisteredLocalStoreFailed)?;
+    #[cfg(target_os = "ios")]
+    protect_key_directory(app_dir).map_err(|_| Code::RegisteredLocalStoreFailed)?;
+    atomic_write(&key, &target.device.private).map_err(|_| Code::RegisteredLocalStoreFailed)?;
     registry.push(StoredMachine {
         info: info.clone(),
         daemon_key: target.daemon_key,
         device_key: target.device.public,
     });
-    if let Err(error) = write_registry(app_dir, &registry) {
+    if write_registry(app_dir, &registry).is_err() {
         drop(fs::remove_file(key));
-        return Err(error);
+        return Err(Code::RegisteredLocalStoreFailed.into());
+    }
+    for previous_key in previous_keys {
+        remove_key(&previous_key).map_err(|_| Code::RegisteredLocalStoreFailed)?;
     }
     Ok(info)
 }
@@ -121,8 +213,12 @@ pub fn remove_machine(app_dir: String, id: String) -> Result<()> {
     if registry.len() != before {
         write_registry(app_dir, &registry)?;
     }
+    Ok(remove_key(&key)?)
+}
+
+fn remove_key(key: &Path) -> std::io::Result<()> {
     match fs::remove_file(key) {
-        Err(error) if error.kind() != ErrorKind::NotFound => Err(error.into()),
+        Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
         _ => Ok(()),
     }
 }
@@ -165,6 +261,35 @@ fn key_path(app_dir: &Path, id: &str) -> Result<PathBuf> {
     Ok(app_dir.join("keys").join(id))
 }
 
+#[cfg(target_os = "ios")]
+#[expect(
+    unsafe_code,
+    reason = "Core Foundation exposes backup exclusion through C FFI"
+)]
+fn protect_key_directory(app_dir: &Path) -> Result<()> {
+    use core_foundation::base::TCFType as _;
+    use core_foundation::boolean::CFBoolean;
+    use core_foundation::url::{
+        CFURL, CFURLSetResourcePropertyForKey, kCFURLIsExcludedFromBackupKey,
+    };
+
+    let directory = app_dir.join("keys");
+    fs::create_dir_all(&directory)?;
+    let url = CFURL::from_path(&directory, true).context("invalid key directory URL")?;
+    // SAFETY: The URL and Boolean are live Core Foundation objects. The key
+    // is a framework constant and the optional error output can be null.
+    let excluded = unsafe {
+        CFURLSetResourcePropertyForKey(
+            url.as_concrete_TypeRef(),
+            kCFURLIsExcludedFromBackupKey,
+            CFBoolean::true_value().as_CFTypeRef(),
+            std::ptr::null_mut(),
+        )
+    };
+    ensure!(excluded != 0, "could not exclude device keys from backup");
+    Ok(())
+}
+
 fn read_registry(root: &Path) -> Result<Vec<StoredMachine>> {
     match File::open(root.join(REGISTRY)) {
         Ok(file) => Ok(serde_json::from_reader(file)?),
@@ -184,6 +309,10 @@ fn lock_registry(root: &Path) -> Result<File> {
         .create(true)
         .truncate(false)
         .open(root.join(".machines.lock"))?;
+    // File::lock is unavailable on Android; flock locks until file is dropped.
+    #[cfg(target_os = "android")]
+    rustix::fs::flock(&file, rustix::fs::FlockOperation::LockExclusive)?;
+    #[cfg(not(target_os = "android"))]
     file.lock()?;
     Ok(file)
 }

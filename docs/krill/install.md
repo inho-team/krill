@@ -4,6 +4,56 @@
 
 다른 기기에서 데몬에 접속하려면 [원격 연결과 기기 페어링](remote.md)을 참고하세요.
 
+## 모바일 앱 설치
+
+### Android
+
+Android 8.0 이상에서 APK를 설치할 수 있습니다. 저장소에서 디버그 서명한 릴리스 APK를 빌드하려면 Flutter, JDK 21, Android SDK 37.0, NDK가 필요합니다. 빌드 셸의 `JAVA_HOME`을 JDK 21 경로로 설정하세요.
+
+```sh
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+cd app
+flutter build apk --release
+devshare apk build/app/outputs/flutter-apk/app-release.apk
+```
+
+테일넷에 연결된 폰에서 출력된 주소를 열어 APK를 설치하세요. Android가 설치를 차단하면 APK를 연 앱의 알 수 없는 앱 설치 권한을 확인하세요. 푸시 설정과 파일 위치는 [Android 푸시](remote.md#android-푸시)에 있습니다.
+
+### iOS
+
+iOS 15 이상 기기에 설치할 수 있습니다. Mac에서 Flutter, Xcode, CocoaPods를 준비하고 저장소 루트에서 실행하세요.
+
+```sh
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+cd app
+flutter pub get
+(cd ios && pod install)
+open ios/Runner.xcworkspace
+```
+
+1. Xcode에서 **Runner → Signing & Capabilities**를 열고 자동 서명을 활성화한 뒤 Apple 계정의 **Personal Team**을 선택하세요.
+2. iPhone을 Mac에 연결해 신뢰를 승인하고, Xcode에서 그 기기를 실행 대상으로 선택하세요.
+3. **Product → Run**으로 설치하세요. 기기에서 개발자 모드를 요청하면 안내에 따라 켜세요.
+
+설치 뒤 컴퓨터에서 만든 `krill remote pair` QR을 앱으로 찍으면 첫 연결을 시작합니다.
+
+### 모바일 확인과 메모리 측정
+
+iOS 26.5 시뮬레이터의 `bridge_smoke_test.dart`가 Rust 브리지를 불러와 앱 데이터 폴더의 머신 목록을 읽는 것을 확인했습니다.
+
+Android에서는 세션 세 개가 보이는 목록과 그중 하나의 터미널에서 각각 `TOTAL PSS`를 기록합니다.
+
+```sh
+adb shell dumpsys meminfo dev.krill.app
+```
+
+Android 15 ARM64 에뮬레이터에서 푸시를 비활성화한 디버그 APK를 측정했습니다.
+
+| 화면 | TOTAL PSS |
+| --- | ---: |
+| 세션 목록(M1), 세션 3개 | 370,558 KiB |
+| 같은 세션 목록에서 터미널(M3) 하나를 폰 크기로 열었을 때 | 398,279 KiB |
+
 ## macOS 서명
 
 설치 스크립트는 기본으로 CLI, 데몬, 컴퓨터 사용 앱을 인증서 없이(ad-hoc) 서명합니다. 식별자는 각각 `dev.krill.krill`, `dev.krill.krill-daemon`, `dev.krill.computer-use`입니다.
@@ -27,6 +77,38 @@ scripts/install.sh
 macOS에서는 `~/Library/LaunchAgents/dev.krill.daemon.plist`를 현재 사용자의 Aqua 세션에 등록합니다. 로그는 `~/.krill/logs/daemon.log`에 기록됩니다. Mac mini에서 재부팅 후 화면에 직접 로그인하지 않고 SSH로 접속할 경우 자동 로그인으로 해당 사용자의 GUI 세션을 시작해야 LaunchAgent가 올라옵니다. 자동 로그인 옵션은 **시스템 설정 → 사용자 및 그룹**에 있습니다. FileVault가 켜져 있으면 macOS에서 자동 로그인을 사용할 수 없습니다. [Apple의 자동 로그인 안내](https://support.apple.com/en-gb/102316)
 
 Linux에서는 `~/.config/systemd/user/krill.service`를 활성화합니다. 로그아웃 뒤에도 서비스가 유지되어야 하며 설치 중 linger 안내가 표시되면 안내된 `loginctl enable-linger` 명령을 실행하세요.
+
+## macOS 데스크톱 앱
+
+macOS 12 이상에서 Krill 데스크톱 앱을 실행할 수 있습니다. 빌드에는 Flutter 3.50.2, Xcode, 저장소의 `rust-toolchain.toml`에 지정된 Rust가 필요합니다. 저장소 루트에서 실행하세요.
+
+```sh
+export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"
+rustup toolchain install
+cargo install --locked --version 2.13.0 flutter_rust_bridge_codegen
+cargo install --locked --version 1.0.129 cargo-expand
+app/tool/build.sh
+open app/build/macos/Build/Products/Release/Krill.app
+```
+
+앱의 **이 컴퓨터** 항목은 설치된 로컬 데몬에 연결합니다. 원격 컴퓨터를 추가하려면 원격 컴퓨터에서 페어링 URI를 발급한 뒤 앱의 컴퓨터 선택 메뉴에서 **컴퓨터 추가**를 열고 URI를 붙여넣으세요. [페어링 URI 발급 방법](remote.md)
+
+앱 메모리를 측정하려면 같은 체크아웃에서 CLI와 데몬의 release 바이너리를 빌드하고 측정 스크립트를 실행하세요. 스크립트는 임시 세션에서 셸 10개의 출력을 채우고 앱, 데몬, holder의 footprint를 MiB로 출력합니다.
+
+```sh
+cargo build --release --locked -p krill -p krill-daemon
+python3 app/tool/measure.py
+```
+
+## Windows 데스크톱 앱
+
+Windows x64에서 Krill 데스크톱 앱으로 같은 네트워크나 VPN에 있는 원격 Krill 데몬에 연결할 수 있습니다.
+
+앱을 실행하려면 Microsoft Visual C++ 재배포 패키지(x64)가 필요합니다. Microsoft에서 `vc_redist.x64.exe`를 내려받아 설치하세요. [Microsoft 공식 x64 다운로드](https://aka.ms/vc14/vc_redist.x64.exe)
+
+1. 릴리스에서 `krill-app-windows-x64.zip`과 `SHA256SUMS`를 내려받으세요. PowerShell에서 `Get-FileHash .\krill-app-windows-x64.zip -Algorithm SHA256`을 실행하고 릴리스의 체크섬과 대조하세요. [Krill 릴리스](https://github.com/inho-team/krill/releases)
+2. zip 전체를 한 폴더에 풀고 `Krill.exe`를 실행하세요. 배포 파일은 서명되어 있지 않아 Microsoft Defender SmartScreen 경고가 표시될 수 있습니다. 다운로드 출처와 체크섬을 확인했다면 **추가 정보 → 실행**을 선택할 수 있습니다.
+3. 원격 컴퓨터에서 `krill remote pair`로 페어링 URI를 발급하세요. 앱의 **컴퓨터 추가** 화면에서 URI와 표시할 컴퓨터 이름을 입력하고 **컴퓨터 추가**를 누르세요. 이후에는 사이드바 아래의 컴퓨터 메뉴에서 원격 컴퓨터를 전환하거나 추가할 수 있습니다. [페어링 URI 발급 방법](remote.md)
 
 ## macOS에서 컴퓨터 사용 권한 부여하기
 
@@ -97,9 +179,9 @@ args = ["--dangerously-bypass-approvals-and-sandbox"]
 
 ### 릴리스 만들기
 
-1. `crates/krill/Cargo.toml`과 나머지 크레이트의 `version`을 새 버전으로 올리고 커밋합니다.
+1. `crates/krill/Cargo.toml`, 나머지 크레이트, `app/pubspec.yaml`의 `version`을 새 버전으로 올리고 커밋합니다.
 2. `git tag vX.Y.Z && git push origin vX.Y.Z`로 태그를 푸시합니다.
-3. `.github/workflows/release.yml`이 태그와 크레이트 버전이 같은지 확인한 뒤, macOS는 `scripts/install.sh --adhoc --universal --stage-to`로 유니버설 바이너리를, Windows는 `cargo build`로 빌드합니다. 모두 성공하면 압축 파일과 `SHA256SUMS`를 올리고 릴리스를 공개합니다.
+3. `.github/workflows/release.yml`이 태그와 크레이트 및 앱 버전을 확인한 뒤 macOS 유니버설 바이너리, Windows CLI 번들, `krill-app-windows-x64.zip`을 빌드합니다. 모두 성공하면 압축 파일과 `SHA256SUMS`를 올리고 릴리스를 공개합니다. 워크플로를 수동으로 실행하면 Windows 데스크톱 앱 zip을 Actions 산출물로 받을 수 있습니다.
 
 ### 소스로 업데이트
 

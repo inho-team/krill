@@ -13,6 +13,7 @@ use krill_protocol::agent::{
     ChatSubscribeResult, PROMPT_ANSWER, PromptAnswerParams,
 };
 use krill_protocol::api::{self, Empty};
+use krill_protocol::fs::FS_LIST;
 use krill_protocol::git::{GIT_DIFF, GIT_STATUS};
 use krill_protocol::hello::PROTOCOL;
 #[cfg(unix)]
@@ -36,6 +37,7 @@ use super::{ConnectionOrigin, Server};
 
 mod agent_update;
 mod bots;
+mod fs;
 mod git;
 mod layout;
 pub(super) mod orch;
@@ -72,6 +74,7 @@ pub(super) fn dispatch<'a>(
             open_channel(server, request, next_channel, &mut reply.channel, wake)
         }
         AGENT_SESSION_REPORT => report_session(&server.runtime, params(request.params)),
+        FS_LIST => params(request.params).and_then(|params| fs::list(&params)),
         GIT_STATUS => params(request.params).and_then(|params| git::status(&params)),
         GIT_DIFF => params(request.params).and_then(|params| git::diff(&params)),
         CHAT_REPLY => {

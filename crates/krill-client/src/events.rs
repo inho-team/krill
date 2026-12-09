@@ -1,12 +1,13 @@
 //! Subscribes to daemon snapshots and changes.
 
+use std::sync::Mutex;
 use std::time::Duration;
 
 use krill_protocol::agent::{CHAT_SUBSCRIBE, ChatSubscribeParams, ChatSubscribeResult};
 use krill_protocol::api::{self, Empty, Event, EventsSubscribeResult, TermId};
 use krill_protocol::wire::MAX_PAYLOAD;
 
-use crate::connection::{Channel, ChannelEvent};
+use crate::connection::{Channel, ChannelEvent, lock};
 use crate::{Client, ClientError};
 
 /// A subscription delivering a snapshot followed by lifecycle and status events.
@@ -44,6 +45,11 @@ impl Events {
 /// A subscription to the daemon's newline-delimited event or chat messages.
 pub struct EventLines {
     channel: Channel,
+    read: Mutex<ReadBuffer>,
+}
+
+#[derive(Default)]
+struct ReadBuffer {
     chunk: Vec<u8>,
     offset: usize,
 }
@@ -78,8 +84,7 @@ impl EventLines {
     fn new(channel: Channel) -> Self {
         Self {
             channel,
-            chunk: Vec::new(),
-            offset: 0,
+            read: Mutex::default(),
         }
     }
 
@@ -87,20 +92,21 @@ impl EventLines {
     ///
     /// # Errors
     /// Returns an error if the stream closes, the line is too large, or UTF-8 is invalid.
-    pub fn next_line(&mut self) -> Result<String, ClientError> {
+    pub fn next_line(&self) -> Result<String, ClientError> {
+        let mut read = lock(&self.read);
         let mut line = Vec::new();
         loop {
-            if self.offset == self.chunk.len() {
-                self.refill()?;
+            if read.offset == read.chunk.len() {
+                self.refill(&mut read)?;
             }
-            let pending = self
+            let pending = read
                 .chunk
-                .get(self.offset..)
+                .get(read.offset..)
                 .ok_or_else(|| ClientError::Protocol("invalid event buffer offset".into()))?;
             let newline = pending.iter().position(|&byte| byte == b'\n');
             let len = newline.unwrap_or(pending.len());
             if line.len() + len > MAX_PAYLOAD {
-                drop(self.channel.detach());
+                self.close();
                 return Err(ClientError::Protocol(
                     "event exceeds the wire payload limit".into(),
                 ));
@@ -110,7 +116,7 @@ impl EventLines {
             };
             line.extend_from_slice(bytes);
             let consumed = len + usize::from(newline.is_some());
-            self.offset += consumed;
+            read.offset += consumed;
             self.channel.consume(consumed);
             if newline.is_some() {
                 return String::from_utf8(line)
@@ -119,11 +125,16 @@ impl EventLines {
         }
     }
 
-    fn refill(&mut self) -> Result<(), ClientError> {
+    /// Detaches the channel and wakes a reader waiting for data.
+    pub fn close(&self) {
+        drop(self.channel.detach());
+    }
+
+    fn refill(&self, read: &mut ReadBuffer) -> Result<(), ClientError> {
         match self.channel.receive()? {
             ChannelEvent::Data(bytes) => {
-                self.chunk = bytes;
-                self.offset = 0;
+                read.chunk = bytes;
+                read.offset = 0;
                 Ok(())
             }
             ChannelEvent::Closed(reason) => {

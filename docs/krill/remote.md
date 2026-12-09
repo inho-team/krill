@@ -49,6 +49,16 @@ krill remote status
 krill remote devices
 ```
 
+`krill`이 운영하는 게이트웨이를 쓰려면 주소로 `https://krill-push.krill-push-gateway.workers.dev`를 설정하세요. 직접 배포한 게이트웨이를 쓰는 경우 앱과 게이트웨이를 같은 Firebase 프로젝트에 연결하세요.
+
+푸시가 들어간 앱을 빌드하려면 Firebase 프로젝트 `krill-bb581`의 Android 앱 `dev.krill.app`에 해당하는 `google-services.json`을 `app/android/app/`에 두고 APK를 빌드하세요.
+
+```sh
+app/tool/build_android.sh
+```
+
+설정 파일이 없으면 페어링과 세션 화면을 사용할 수 있는 푸시 비활성 APK를 빌드합니다. 설정 파일은 Git에서 제외됩니다. 설정이 있는 Android 앱은 첫 컴퓨터 연결 뒤 알림 권한을 요청합니다. 알림을 누르면 해당 세션의 채팅이 열립니다.
+
 `status`에는 게이트웨이 주소가, `devices`의 푸시 열에는 기기별 등록 여부가 표시됩니다. 푸시를 등록한 Android 기기가 원격 연결을 끊은 상태에서 에이전트가 응답을 기다리거나 작업을 마치면 알림이 전송됩니다. 연결 중인 기기에는 앱이 화면 안에서 알립니다.
 
 게이트웨이에 전송하는 세션 정보는 알림 종류(`kind`)와 터미널 ID뿐입니다. FCM 서비스 계정 키는 Worker secret에 보관합니다.

@@ -9,7 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'terminal.dart';
 
-// These functions are ignored because they are not marked as `pub`: `forward_lines`, `relay_lines`, `rpc_error`
+// These functions are ignored because they are not marked as `pub`: `attach_as`, `installed_daemon`, `rpc_error`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `drop`
 
 /// Connects to a local or previously paired daemon.
@@ -40,6 +40,17 @@ abstract class Session implements RustOpaqueInterface {
     BigInt? resume,
   });
 
+  /// Attaches a phone viewer and lets the daemon fit the terminal to its grid.
+  ///
+  /// # Errors
+  /// Returns an error if the terminal is unavailable or the attach request fails.
+  Future<Terminal> attachPhone({
+    required int id,
+    required int cols,
+    required int rows,
+    BigInt? resume,
+  });
+
   /// Invokes a method with JSON parameters and returns the JSON result.
   ///
   /// # Errors
@@ -49,12 +60,24 @@ abstract class Session implements RustOpaqueInterface {
   /// Opens a stream of chat transcript events, optionally starting at a cursor.
   ///
   /// # Errors
-  /// Returns an error if the subscription cannot be opened or its reader cannot start.
-  Stream<String> chat({required int id, BigInt? cursor});
+  /// Returns an error if the subscription cannot be opened.
+  Future<Subscription> chat({required int id, BigInt? cursor});
 
   /// Opens a stream of daemon event lines, including the initial snapshot.
   ///
   /// # Errors
-  /// Returns an error if the subscription cannot be opened or its reader cannot start.
-  Stream<String> events();
+  /// Returns an error if the subscription cannot be opened.
+  Future<Subscription> events();
+}
+
+// Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Subscription>>
+abstract class Subscription implements RustOpaqueInterface {
+  /// Closes the channel without closing its session.
+  Future<void> close();
+
+  /// Waits for one line on the channel.
+  ///
+  /// # Errors
+  /// Returns an error if the reader fails or the channel is closed.
+  Future<String> next();
 }

@@ -7,9 +7,9 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `atomic_write`, `key_path`, `lock_registry`, `machine_id`, `read_registry`, `target`, `write_registry`
+// These functions are ignored because they are not marked as `pub`: `atomic_write`, `key_path`, `lock_registry`, `machine_id`, `pairing_error`, `read_registry`, `remove_key`, `target`, `write_registry`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `StoredMachine`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `eq`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 
 /// Returns the local machine followed by all paired machines.
 ///
@@ -85,4 +85,49 @@ enum MachineKind {
 
   /// The daemon accepts encrypted remote connections.
   remote,
+}
+
+/// A pairing failure that the application can translate for the user.
+class PairingError implements FrbException {
+  /// The reason pairing did not complete.
+  final PairingErrorCode code;
+
+  const PairingError({required this.code});
+
+  @override
+  int get hashCode => code.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PairingError &&
+          runtimeType == other.runtimeType &&
+          code == other.code;
+}
+
+/// Stable pairing errors exposed by the bridge.
+enum PairingErrorCode {
+  /// The pairing URI could not be parsed.
+  invalidUri,
+
+  /// The daemon did not recognize the offer.
+  unknownOffer,
+
+  /// The daemon rejected the device name.
+  invalidDeviceName,
+
+  /// The daemon has already redeemed the offer.
+  used,
+
+  /// The offer has expired.
+  expired,
+
+  /// The daemon is limiting attempts from this device's address.
+  rateLimited,
+
+  /// The app could not complete authentication with the daemon.
+  unreachable,
+
+  /// The daemon registered the device but the app could not save it locally.
+  registeredLocalStoreFailed,
 }
