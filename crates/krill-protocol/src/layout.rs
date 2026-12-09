@@ -1,0 +1,159 @@
+//! Shared space, tab, and split layout.
+
+use std::collections::HashSet;
+
+use serde::{Deserialize, Serialize};
+
+use crate::api::TermId;
+
+/// Reads the current layout.
+pub const LAYOUT_GET: &str = "layout.get";
+/// Replaces the layout if its revision is current.
+pub const LAYOUT_SET: &str = "layout.set";
+/// Maximum number of spaces.
+pub const MAX_SPACES: usize = 64;
+/// Maximum number of tabs in a space.
+pub const MAX_TABS: usize = 32;
+/// Maximum number of panes in a tab.
+pub const MAX_PANES: usize = 16;
+const MAX_DEPTH: usize = 8;
+
+/// A shared layout and its database revision.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+pub struct Layout {
+    /// Zero for a new layout, incremented after each replacement.
+    pub rev: u64,
+    /// Spaces in display order.
+    pub spaces: Vec<Space>,
+}
+
+/// The tabs for one project folder.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Space {
+    /// Stable space identifier.
+    pub id: String,
+    /// User-facing space name.
+    pub name: String,
+    /// Project folder.
+    pub path: String,
+    /// Managed worktree identifier, if any.
+    pub worktree: Option<i64>,
+    /// Tabs in display order.
+    pub tabs: Vec<Tab>,
+}
+
+/// A group of panes with a shared split tree.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Tab {
+    /// Stable tab identifier.
+    pub id: String,
+    /// Optional user-facing tab title.
+    pub title: Option<String>,
+    /// Root of the split tree.
+    pub root: Node,
+}
+
+/// A pane or a split between two nodes.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Node {
+    /// A pane with an optional terminal, including terminals that have exited.
+    Pane {
+        /// Terminal shown in this pane.
+        term: Option<TermId>,
+    },
+    /// A pair of children with a shared axis.
+    Split {
+        /// Direction along which the children are laid out.
+        dir: SplitDir,
+        /// Fraction assigned to the first child.
+        ratio: f32,
+        /// First child.
+        a: Box<Node>,
+        /// Second child.
+        b: Box<Node>,
+    },
+}
+
+/// Direction of a split.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SplitDir {
+    /// Children are side by side.
+    Row,
+    /// Children are stacked vertically.
+    Column,
+}
+
+/// A conditional replacement of the layout.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct LayoutSetParams {
+    /// Revision read by the caller before editing.
+    pub expect_rev: u64,
+    /// Complete replacement document.
+    pub spaces: Vec<Space>,
+}
+
+/// A layout violates a structural limit.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct LayoutError(&'static str);
+
+impl std::fmt::Display for LayoutError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.0)
+    }
+}
+
+impl std::error::Error for LayoutError {}
+
+impl Layout {
+    /// Validates space names, unique identifiers, and split tree limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first violated limit or a duplicate identifier error.
+    pub fn validate(&self) -> Result<(), LayoutError> {
+        if self.spaces.len() > MAX_SPACES {
+            return Err(LayoutError("too many spaces"));
+        }
+        let mut spaces = HashSet::new();
+        for space in &self.spaces {
+            if !spaces.insert(&space.id) {
+                return Err(LayoutError("duplicate space id"));
+            }
+            if !(1..=80).contains(&space.name.chars().take(81).count()) {
+                return Err(LayoutError("space name must contain 1 to 80 characters"));
+            }
+            if space.tabs.len() > MAX_TABS {
+                return Err(LayoutError("too many tabs"));
+            }
+        }
+        let mut tabs = HashSet::new();
+        for tab in self.spaces.iter().flat_map(|space| &space.tabs) {
+            if !tabs.insert(&tab.id) {
+                return Err(LayoutError("duplicate tab id"));
+            }
+            if tab.root.panes(1)? > MAX_PANES {
+                return Err(LayoutError("too many panes"));
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Node {
+    fn panes(&self, depth: usize) -> Result<usize, LayoutError> {
+        if depth > MAX_DEPTH {
+            return Err(LayoutError("split tree is too deep"));
+        }
+        match self {
+            Self::Pane { .. } => Ok(1),
+            Self::Split { ratio, a, b, .. } => {
+                if !(0.1..=0.9).contains(ratio) {
+                    return Err(LayoutError("split ratio must be between 0.1 and 0.9"));
+                }
+                Ok(a.panes(depth + 1)? + b.panes(depth + 1)?)
+            }
+        }
+    }
+}

@@ -18,6 +18,11 @@ use super::TermId;
 /// A change to the terminal registry or the visible agent state.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RuntimeEvent {
+    /// The shared layout document changed.
+    Layout {
+        /// Newly committed revision.
+        rev: u64,
+    },
     /// A program was started for this terminal.
     Created(TermId),
     /// The terminal reached its final state.

@@ -124,6 +124,7 @@ pub(crate) fn event(event: &Event, as_json: bool) -> Result<(), Error> {
             "이벤트 일부를 놓쳤습니다. 전체 상태를 다시 받습니다."
         )),
         Event::Created { id } => line(format_args!("{id} · 터미널 생성")),
+        Event::Layout { rev } => line(format_args!("공유 레이아웃 변경 ({rev})")),
         Event::Status { id, status, seq } => line(format_args!(
             "{id} · 에이전트 상태 {} ({seq})",
             agent_state(*status)

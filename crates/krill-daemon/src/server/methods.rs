@@ -22,6 +22,7 @@ use crate::viewers::Viewer;
 use super::Server;
 use super::streams::Channel;
 
+mod layout;
 pub(super) mod orch;
 mod projects;
 mod run;
@@ -48,6 +49,12 @@ pub(super) fn dispatch(
     reply.result = match request.method.as_str() {
         api::ATTACH | api::EVENTS_SUBSCRIBE => {
             open_channel(server, request, next_channel, &mut reply.channel, wake)
+        }
+        krill_protocol::layout::LAYOUT_GET => {
+            params::<Empty>(request.params).and_then(|_| layout::get(&server.runtime))
+        }
+        krill_protocol::layout::LAYOUT_SET => {
+            params(request.params).and_then(|params| layout::set(&server.runtime, params))
         }
         api::DAEMON_STOP => params::<Empty>(request.params).and_then(|empty| {
             reply.stop = true;

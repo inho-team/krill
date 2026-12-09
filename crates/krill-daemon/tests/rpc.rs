@@ -24,6 +24,8 @@ use serde_json::{Value, json};
 
 #[path = "rpc/browser.rs"]
 mod browser;
+#[path = "rpc/layout.rs"]
+mod layout;
 #[path = "rpc/size.rs"]
 mod size;
 

@@ -56,6 +56,10 @@ pub struct Runtime {
 }
 
 impl Runtime {
+    pub(crate) fn layout_changed(&self, rev: u64) {
+        self.shared.lock().notify(RuntimeEvent::Layout { rev });
+    }
+
     /// Takes the core lock, starts a new generation, and adopts surviving holders.
     ///
     /// Waits indefinitely for the previous core. New holders use the current executable.

@@ -9,6 +9,7 @@ use rusqlite::{Connection, TransactionBehavior};
 /// Transaction passed to storage operations.
 pub use rusqlite::Transaction;
 
+mod layout;
 mod migrations;
 mod projects;
 
@@ -68,11 +69,11 @@ impl Store {
     }
 
     fn transaction<T>(
-        &mut self,
+        &self,
         behavior: TransactionBehavior,
         f: impl FnOnce(&Transaction<'_>) -> Result<T, StoreError>,
     ) -> Result<T, StoreError> {
-        let transaction = self.connection.transaction_with_behavior(behavior)?;
+        let transaction = Transaction::new_unchecked(&self.connection, behavior)?;
         let value = f(&transaction)?;
         transaction.commit()?;
         Ok(value)

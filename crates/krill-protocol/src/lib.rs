@@ -6,6 +6,7 @@ pub mod computer;
 pub mod errors;
 pub mod hello;
 pub mod holder;
+pub mod layout;
 pub mod orch;
 pub mod paths;
 pub mod remote;

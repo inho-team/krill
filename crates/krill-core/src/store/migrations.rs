@@ -7,6 +7,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
     (2, ORCHESTRATION_SCHEMA),
     (3, REMOTE_SCHEMA),
     (4, PAIR_OFFER_OWNER),
+    (5, SHARED_LAYOUT),
 ];
 
 pub(super) fn apply(connection: &mut Connection) -> Result<(), StoreError> {
@@ -174,6 +175,14 @@ CREATE TABLE pair_offers (
 const PAIR_OFFER_OWNER: &str = r"
 ALTER TABLE pair_offers ADD COLUMN used_by BLOB;
 ALTER TABLE pair_offers DROP COLUMN failures;
+";
+
+const SHARED_LAYOUT: &str = "
+CREATE TABLE layout (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    rev INTEGER NOT NULL,
+    doc TEXT NOT NULL
+) STRICT;
 ";
 
 #[cfg(test)]

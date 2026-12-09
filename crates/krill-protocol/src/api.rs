@@ -83,6 +83,8 @@ pub const METHODS: &[&str] = &[
     ACK,
     STATUS_REPORT,
     EVENTS_SUBSCRIBE,
+    crate::layout::LAYOUT_GET,
+    crate::layout::LAYOUT_SET,
     DAEMON_INFO,
     DAEMON_MEMORY,
     DAEMON_STOP,
@@ -130,6 +132,9 @@ pub const METHODS: &[&str] = &[
 
 /// A terminal identifier scoped to one session and stable across daemon generations.
 pub type TermId = u32;
+
+/// A layout replacement was based on an older revision.
+pub const STALE_REV: i32 = -32009;
 
 /// Params or result for a method with no fields.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
@@ -489,6 +494,11 @@ pub struct EventsSubscribeResult {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum Event {
+    /// The shared layout changed.
+    Layout {
+        /// Newly committed revision.
+        rev: u64,
+    },
     /// State at subscription time or after missing events.
     Snapshot {
         /// Current terminal registry in identifier order.
