@@ -26,6 +26,7 @@ class _Machine extends MachineState {
   final List<PromptOption> options;
   final RpcFailure? failure;
   bool online;
+  int statusSeq = 1;
   final calls = <(String, JsonObject)>[];
 
   TermInfo get term => TermInfo(
@@ -33,6 +34,7 @@ class _Machine extends MachineState {
     label: 'My session',
     agent: 'claude',
     status: AgentStatus.blocked,
+    statusSeq: statusSeq,
     prompt: Prompt(
       kind: 'permission',
       title: 'Run the command?',
@@ -54,6 +56,11 @@ class _Machine extends MachineState {
 
   void goOnline() {
     online = true;
+    notifyListeners();
+  }
+
+  void repeatPrompt() {
+    statusSeq += 2;
     notifyListeners();
   }
 
@@ -126,6 +133,29 @@ void main() {
     expect(find.text('Yes'), findsNothing);
     expect(find.text('Already answered or changed'), findsOneWidget);
     expect(machine.calls, hasLength(1));
+  });
+
+  testWidgets('same fingerprint reappears for a new blocked status', (
+    tester,
+  ) async {
+    final machine = _Machine(_options);
+    await _mount(tester, machine);
+    await tester.ensureVisible(find.text('Not now'));
+    await tester.tap(find.text('Not now'));
+    await tester.pumpAndSettle();
+    expect(find.text('Yes'), findsNothing);
+
+    machine.repeatPrompt();
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Yes'));
+    await tester.tap(find.text('Yes'));
+    await tester.pumpAndSettle();
+    expect(machine.calls.single.$2['expect'], 'fingerprint');
+    expect(find.text('Yes'), findsNothing);
+
+    machine.repeatPrompt();
+    await tester.pumpAndSettle();
+    expect(find.text('Yes'), findsOneWidget);
   });
 
   testWidgets('reply_while_pending_keeps_draft', (tester) async {

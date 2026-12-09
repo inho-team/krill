@@ -47,7 +47,7 @@ class _ChatScreenState extends State<ChatScreen> {
   final _command = FocusNode(debugLabel: 'prompt command');
   final _items = Queue<JsonObject>();
   final _queued = Queue<String>();
-  final _hidden = <String>{};
+  final _hidden = <(String, int)>{};
   StreamSubscription<String>? _subscription;
   ChatFeed? _feed;
   Session? _native;
@@ -74,6 +74,10 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   void _changed() {
+    final term = _term;
+    _hidden.removeWhere(
+      (key) => term.status != AgentStatus.blocked || key.$2 != term.statusSeq,
+    );
     final online = _fleet.online(_ref.machineId);
     final native = _fleet.machines[_ref.machineId]?.session;
     if (online != _online || !identical(native, _native)) {
@@ -172,7 +176,15 @@ class _ChatScreenState extends State<ChatScreen> {
     await connected.call(method, {'id': _ref.term.id, ...params});
   }
 
-  Future<void> _answer(Prompt prompt, int index) async {
+  void _hidePrompt(Prompt prompt, int statusSeq) {
+    if (mounted &&
+        _term.status == AgentStatus.blocked &&
+        _term.statusSeq == statusSeq) {
+      setState(() => _hidden.add((prompt.fingerprint, statusSeq)));
+    }
+  }
+
+  Future<void> _answer(Prompt prompt, int index, int statusSeq) async {
     final copy = AppLocalizations.of(context);
     setState(() {
       _answering = true;
@@ -183,11 +195,11 @@ class _ChatScreenState extends State<ChatScreen> {
         'index': index,
         'expect': prompt.fingerprint,
       });
-      if (mounted) setState(() => _hidden.add(prompt.fingerprint));
+      _hidePrompt(prompt, statusSeq);
     } on RpcFailure catch (error) {
       if (!mounted) return;
       if (error.code == -32012) {
-        setState(() => _hidden.add(prompt.fingerprint));
+        _hidePrompt(prompt, statusSeq);
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(copy.m2_card_changed)));
       } else {
@@ -281,8 +293,10 @@ class _ChatScreenState extends State<ChatScreen> {
   Widget build(BuildContext context) {
     final copy = AppLocalizations.of(context);
     final term = _term;
-    final prompt = term.prompt;
-    final showPrompt = prompt != null && !_hidden.contains(prompt.fingerprint);
+    final prompt = term.status == AgentStatus.blocked ? term.prompt : null;
+    final showPrompt =
+        prompt != null &&
+        !_hidden.contains((prompt.fingerprint, term.statusSeq));
     final machine = _fleet.store[_ref.machineId];
     final details = [
       ?_ref.space,
@@ -350,10 +364,9 @@ class _ChatScreenState extends State<ChatScreen> {
                     focusCommand: _focusCommand,
                     sending: _answering,
                     onAnswer: _online && !_answering
-                        ? (index) => _answer(prompt, index)
+                        ? (index) => _answer(prompt, index, term.statusSeq)
                         : null,
-                    onLater: () =>
-                        setState(() => _hidden.add(prompt.fingerprint)),
+                    onLater: () => _hidePrompt(prompt, term.statusSeq),
                     onStop: _online ? _stop : null,
                     onTerminal: widget.onTerminal,
                   ),
