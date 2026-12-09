@@ -47,6 +47,8 @@ pub(super) struct State {
     pub(super) phone_owners: BTreeMap<TermId, u64>,
     pub(super) power: super::power::Power,
     pub(super) book: Book,
+    #[cfg(unix)]
+    pub(super) push: Option<Arc<crate::push::Push>>,
     pub(super) pending: Option<PendingSpawn>,
     pub(super) closing: bool,
     reconnecting: BTreeSet<PathBuf>,
@@ -88,6 +90,8 @@ impl State {
             phone_owners: BTreeMap::new(),
             power: super::power::Power::default(),
             book,
+            #[cfg(unix)]
+            push: None,
             pending: None,
             closing: false,
             reconnecting: BTreeSet::new(),
@@ -113,6 +117,10 @@ impl State {
     pub(super) fn notify(&mut self, event: RuntimeEvent) {
         self.events.retain(|tx| tx.send(event));
         self.observe_power(&event);
+        #[cfg(unix)]
+        if let (Some(push), RuntimeEvent::Status(status)) = (&self.push, event) {
+            push.schedule(status);
+        }
     }
 
     pub(super) fn subscribe(&mut self, wake: Option<Weak<Wake>>) -> EventSub {

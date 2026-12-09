@@ -62,12 +62,13 @@ impl Worker<'_, '_> {
             let (result, after) = self.hello(request.params);
             return self.reply(id, result, None, after);
         }
-        if self.origin != ConnectionOrigin::Local
+        if !matches!(self.origin, ConnectionOrigin::Local)
             && matches!(
                 request.method.as_str(),
                 api::REMOTE_ENABLE
                     | api::REMOTE_DISABLE
                     | api::REMOTE_PAIR_OFFER
+                    | krill_protocol::push::PUSH_GATEWAY_SET
                     | krill_protocol::agent::AGENT_SESSION_REPORT
             )
         {
@@ -94,6 +95,7 @@ impl Worker<'_, '_> {
             stop,
         } = methods::dispatch(
             self.server,
+            &self.origin,
             request,
             channel_id,
             Arc::downgrade(&self.connection.wake),

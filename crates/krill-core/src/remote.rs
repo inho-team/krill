@@ -162,6 +162,34 @@ impl Store {
         )? != 0)
     }
 
+    /// Clear the handle if it still matches a completed send.
+    ///
+    /// # Errors
+    /// Returns an error if the database cannot update the device.
+    pub fn clear_push_handle_if(&self, device_id: &str, handle: &str) -> Result<(), StoreError> {
+        let _rows = self.connection().execute(
+            "UPDATE devices SET push_handle = NULL WHERE id = ?1 AND push_handle = ?2",
+            params![device_id, handle],
+        )?;
+        Ok(())
+    }
+
+    /// Look up a push handle on a single active device.
+    ///
+    /// # Errors
+    /// Returns an error if the database cannot read the device.
+    pub fn push_handle(&self, device_id: &str) -> Result<Option<String>, StoreError> {
+        Ok(self
+            .connection()
+            .query_row(
+                "SELECT push_handle FROM devices WHERE id = ?1 AND revoked_at IS NULL",
+                [device_id],
+                |row| row.get(0),
+            )
+            .optional()?
+            .flatten())
+    }
+
     /// List active devices that have registered a push handle.
     ///
     /// # Errors

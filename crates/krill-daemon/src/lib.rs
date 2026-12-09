@@ -15,5 +15,7 @@ mod computer;
 mod events;
 mod platform;
 #[cfg(unix)]
+mod push;
+#[cfg(unix)]
 mod remote;
 mod viewers;

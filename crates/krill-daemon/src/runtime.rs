@@ -59,6 +59,11 @@ pub struct Runtime {
 }
 
 impl Runtime {
+    #[cfg(unix)]
+    pub(crate) fn push_on_status(&self, push: Arc<crate::push::Push>) {
+        self.shared.lock().push = Some(push);
+    }
+
     pub(crate) fn layout_changed(&self, rev: u64) {
         self.shared.lock().notify(RuntimeEvent::Layout { rev });
     }

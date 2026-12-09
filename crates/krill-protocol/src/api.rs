@@ -102,6 +102,11 @@ pub const METHODS: &[&str] = &[
     REMOTE_PAIR_OFFER,
     REMOTE_DEVICES,
     REMOTE_REVOKE,
+    crate::push::PUSH_INFO,
+    crate::push::PUSH_REGISTER,
+    crate::push::PUSH_UNREGISTER,
+    crate::push::PUSH_TEST,
+    crate::push::PUSH_GATEWAY_SET,
     COMPUTER_CALL,
     BROWSER_EXEC,
     BROWSER_CLOSE,
@@ -206,6 +211,9 @@ pub struct RemoteDevice {
     pub last_seen_at: Option<u64>,
     /// Whether any live connection belongs to this device.
     pub connected: bool,
+    /// Whether the device has registered a push handle.
+    #[serde(default)]
+    pub push: bool,
 }
 
 /// Authorized remote devices in registration order.

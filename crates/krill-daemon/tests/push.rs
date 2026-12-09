@@ -1,0 +1,427 @@
+//! Push RPCs and delivery against a local HTTP gateway.
+#![cfg(all(unix, debug_assertions))]
+#![expect(clippy::unwrap_used, reason = "Tests fail at the operation that broke")]
+
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+use std::fs;
+use std::io::{self, BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::PathBuf;
+use std::process::{self, Child, Command};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+use ed25519_dalek::{Signature, VerifyingKey};
+use krill_client::{Client, ClientError, ConnectOptions};
+use krill_protocol::api::{
+    self, Empty, RemoteDevicesResult, RemotePairOfferResult, RemoteStatusResult, RunResult,
+};
+use krill_protocol::paths::SessionPaths;
+use krill_protocol::push::PushInfoResult;
+use krill_protocol::remote::{KeyPair, PairOffer};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+
+const TIMEOUT: Duration = Duration::from_secs(5);
+const RECEIVE: Duration = Duration::from_secs(2);
+const QUIET: Duration = Duration::from_millis(400);
+const HANDLE: &str = "AAAAAAAAAAAAAAAAAAAAAA";
+static NEXT: AtomicUsize = AtomicUsize::new(0);
+
+#[test]
+fn register_requires_remote_connection() {
+    let fixture = Fixture::new();
+    let result = fixture
+        .local
+        .call::<_, Empty>("push.register", &json!({"handle": HANDLE}));
+    assert!(matches!(result, Err(ClientError::Rpc(error))
+        if error.code == -32000 && error.message == "remote_only"));
+}
+
+#[test]
+fn blocked_sends_signed_request_when_device_offline() {
+    let mut fixture = Fixture::new();
+    let gateway = Gateway::new();
+    fixture.configure(&gateway);
+    fixture.offline_phone();
+    let term = fixture.run("read answer");
+    fixture.report(term, "state=blocked:title=cHJpdmF0ZSB0aXRsZQ");
+    let request = gateway.receive(RECEIVE).unwrap();
+    assert_eq!(
+        request.body(),
+        json!({"handle": HANDLE, "kind": "blocked", "term": term.to_string()})
+    );
+    request.verify(&fixture.signing_key());
+    request.respond(202);
+    assert!(gateway.receive(QUIET).is_none());
+}
+
+#[test]
+fn connected_device_gets_no_push() {
+    let mut fixture = Fixture::new();
+    let gateway = Gateway::new();
+    fixture.configure(&gateway);
+    let _phone = fixture.phone();
+    let term = fixture.run("read answer");
+    fixture.report(term, "state=blocked");
+    assert!(gateway.receive(QUIET).is_none());
+}
+
+#[test]
+fn repeated_blocked_is_debounced() {
+    let mut fixture = Fixture::new();
+    let gateway = Gateway::new();
+    fixture.configure(&gateway);
+    fixture.offline_phone();
+    let term = fixture.run("read answer");
+    fixture.report(term, "state=blocked");
+    gateway.receive(RECEIVE).unwrap().respond(202);
+    fixture.report(term, "state=working");
+    fixture.report(term, "state=blocked");
+    assert!(gateway.receive(QUIET).is_none());
+}
+
+#[test]
+fn gone_handle_is_cleared() {
+    let mut fixture = Fixture::new();
+    let gateway = Gateway::new();
+    fixture.configure(&gateway);
+    fixture.offline_phone();
+    assert!(fixture.has_handle());
+    let term = fixture.run("read answer");
+    fixture.report(term, "state=blocked");
+    gateway.receive(RECEIVE).unwrap().respond(410);
+    assert!(eventually(RECEIVE, || !fixture.has_handle()));
+}
+
+#[test]
+fn gateway_down_does_not_block_status() {
+    let mut fixture = Fixture::new();
+    let gateway = Gateway::new();
+    fixture.configure(&gateway);
+    fixture.offline_phone();
+    let term = fixture.run("read answer");
+    let begin = Instant::now();
+    fixture.report(term, "state=blocked");
+    assert!(begin.elapsed() < Duration::from_millis(200));
+    let stalled = gateway.receive(RECEIVE).unwrap();
+    let begin = Instant::now();
+    fixture.report(term, "state=done");
+    assert!(begin.elapsed() < Duration::from_millis(200));
+    stalled.respond(503);
+    let failed = gateway.receive(RECEIVE).unwrap();
+    assert_eq!(failed.body().get("kind"), Some(&json!("done")));
+    failed.respond(503);
+}
+
+#[test]
+fn holder_done_sends_push() {
+    let mut fixture = Fixture::new();
+    let gateway = Gateway::new();
+    fixture.configure(&gateway);
+    fixture.offline_phone();
+    let term = fixture.run("printf '\\033]7501;state=done\\007'; read answer");
+    let request = gateway.receive(RECEIVE).unwrap();
+    assert_eq!(
+        request.body(),
+        json!({"handle": HANDLE, "kind": "done", "term": term.to_string()})
+    );
+    request.respond(202);
+}
+
+#[test]
+fn push_test_targets_the_calling_device_and_returns_status() {
+    let fixture = Fixture::new();
+    let gateway = Gateway::new();
+    let phone = fixture.phone();
+    let disabled = phone.call::<_, Value>("push.test", &Empty {});
+    assert!(matches!(disabled, Err(ClientError::Rpc(error))
+        if error.code == -32000 && error.message == "push_disabled"));
+    fixture.configure(&gateway);
+    assert!(matches!(
+        phone.call::<_, Empty>("push.gateway.set", &json!({"url": null})),
+        Err(ClientError::Rpc(error)) if error.code == -32000 && error.message == "local_only"
+    ));
+    thread::scope(|scope| {
+        let test = scope.spawn(|| phone.call::<_, Value>("push.test", &Empty {}).unwrap());
+        let request = gateway.receive(RECEIVE).unwrap();
+        let body = request.body();
+        assert_eq!(body.get("kind"), Some(&json!("test")));
+        assert_eq!(body.get("handle"), Some(&json!(HANDLE)));
+        request.respond(202);
+        assert_eq!(test.join().unwrap(), json!({"status": 202}));
+    });
+    let _: Empty = phone.call("push.unregister", &Empty {}).unwrap();
+    assert!(!fixture.has_handle());
+}
+
+struct Fixture {
+    home: PathBuf,
+    child: Child,
+    local: Client,
+    term: Option<u32>,
+}
+
+impl Fixture {
+    fn new() -> Self {
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let home = PathBuf::from(format!("/tmp/kpush-{}-{n}", process::id()));
+        fs::create_dir(&home).unwrap();
+        let exe = PathBuf::from(env!("CARGO_BIN_EXE_krill-daemon"));
+        let mut child = Command::new(&exe)
+            .arg("serve")
+            .env("KRILL_HOME", &home)
+            .env("KRILL_SESSION", "fixture")
+            .env("KRILL_PUSH_ALLOW_HTTP", "1")
+            .spawn()
+            .unwrap();
+        let mut options = ConnectOptions::new(SessionPaths::at(home.clone(), "fixture"), exe);
+        options.autostart = false;
+        let mut local = None;
+        if !eventually(TIMEOUT, || {
+            local = Client::connect(&options).ok();
+            local.is_some()
+        }) {
+            terminate(&mut child);
+        }
+        Self {
+            home,
+            child,
+            local: local.unwrap(),
+            term: None,
+        }
+    }
+
+    fn configure(&self, gateway: &Gateway) {
+        let url = format!("http://{}", gateway.0.local_addr().unwrap());
+        let _: Empty = self
+            .local
+            .call("push.gateway.set", &json!({"url": url}))
+            .unwrap();
+        let info: PushInfoResult = self.local.call("push.info", &Empty {}).unwrap();
+        assert_eq!(info.gateway.as_deref(), Some(url.as_str()));
+    }
+
+    fn signing_key(&self) -> String {
+        self.local
+            .call::<_, PushInfoResult>("push.info", &Empty {})
+            .unwrap()
+            .signing_key
+    }
+
+    fn phone(&self) -> Client {
+        let _status: RemoteStatusResult = self
+            .local
+            .call(
+                api::REMOTE_ENABLE,
+                &api::RemoteEnableParams {
+                    listen: Some("127.0.0.1:0".into()),
+                },
+            )
+            .unwrap();
+        let offer: RemotePairOfferResult =
+            self.local.call(api::REMOTE_PAIR_OFFER, &Empty {}).unwrap();
+        let pair = Client::pair(
+            &PairOffer::parse(&offer.uri).unwrap(),
+            "phone",
+            KeyPair::generate().unwrap(),
+            TIMEOUT,
+        )
+        .unwrap();
+        let remote = Client::connect_remote(&pair.target).unwrap();
+        let _: Empty = remote
+            .call("push.register", &json!({"handle": HANDLE}))
+            .unwrap();
+        remote
+    }
+
+    fn offline_phone(&self) {
+        drop(self.phone());
+        assert!(eventually(RECEIVE, || {
+            let status: RemoteStatusResult =
+                self.local.call(api::REMOTE_STATUS, &Empty {}).unwrap();
+            status.connections == 0
+        }));
+    }
+
+    fn has_handle(&self) -> bool {
+        let result: RemoteDevicesResult = self.local.call(api::REMOTE_DEVICES, &Empty {}).unwrap();
+        result.devices.first().unwrap().push
+    }
+
+    fn run(&mut self, script: &str) -> u32 {
+        let params = json!({"argv": ["/bin/sh", "-c", script], "cwd": self.home, "env": [], "cols": 80, "rows": 24, "label": "private title"});
+        let term = self
+            .local
+            .call::<_, RunResult>(api::RUN, &params)
+            .unwrap()
+            .id;
+        self.term = Some(term);
+        term
+    }
+
+    fn report(&self, id: u32, body: &str) {
+        let _: Empty = self
+            .local
+            .call(
+                api::STATUS_REPORT,
+                &api::StatusReportParams {
+                    id,
+                    body: body.into(),
+                },
+            )
+            .unwrap();
+    }
+}
+
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        if let Some(id) = self.term {
+            drop(self.local.call::<_, Empty>(
+                api::SEND,
+                &api::SendParams {
+                    id,
+                    bytes_b64: "Cg==".into(),
+                },
+            ));
+            drop(self.local.call::<_, api::TermWaitResult>(
+                api::TERM_WAIT,
+                &json!({"id": id, "timeout_ms": 1000, "for": "exit"}),
+            ));
+        }
+        drop(self.local.daemon_stop_unversioned(TIMEOUT));
+        if !eventually(TIMEOUT, || self.child.try_wait().unwrap().is_some()) {
+            terminate(&mut self.child);
+        }
+        drop(self.child.wait());
+        drop(fs::remove_dir_all(&self.home));
+    }
+}
+
+fn terminate(child: &mut Child) {
+    if matches!(child.try_wait(), Ok(None)) {
+        drop(
+            Command::new("/bin/kill")
+                .args(["-TERM", &child.id().to_string()])
+                .status(),
+        );
+    }
+}
+
+fn eventually(timeout: Duration, mut f: impl FnMut() -> bool) -> bool {
+    let start = Instant::now();
+    while !f() {
+        if start.elapsed() >= timeout {
+            return false;
+        }
+        thread::sleep(Duration::from_millis(5));
+    }
+    true
+}
+
+struct Gateway(TcpListener);
+
+impl Gateway {
+    fn new() -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        Self(listener)
+    }
+
+    fn receive(&self, timeout: Duration) -> Option<Delivery> {
+        let mut accepted = None;
+        eventually(timeout, || match self.0.accept() {
+            Ok((stream, _)) => {
+                accepted = Some(stream);
+                true
+            }
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => false,
+            Err(error) => unreachable!("accept failed: {error}"),
+        })
+        .then(|| Delivery::read(accepted.unwrap()))
+    }
+}
+
+struct Delivery {
+    stream: TcpStream,
+    headers: BTreeMap<String, String>,
+    body: Vec<u8>,
+}
+
+impl Delivery {
+    fn read(stream: TcpStream) -> Self {
+        stream.set_nonblocking(false).unwrap();
+        stream.set_read_timeout(Some(RECEIVE)).unwrap();
+        let mut reader = BufReader::new(stream);
+        let mut line = String::new();
+        assert_ne!(reader.read_line(&mut line).unwrap(), 0);
+        assert_eq!(line.trim_end(), "POST /v1/send HTTP/1.1");
+        let mut headers = BTreeMap::new();
+        loop {
+            line.clear();
+            assert_ne!(reader.read_line(&mut line).unwrap(), 0);
+            if line == "\r\n" {
+                break;
+            }
+            let (name, value) = line.split_once(':').unwrap();
+            let _previous = headers.insert(name.to_ascii_lowercase(), value.trim().to_owned());
+        }
+        let length = headers
+            .get("content-length")
+            .and_then(|value| value.parse().ok())
+            .unwrap();
+        let mut body = vec![0; length];
+        reader.read_exact(&mut body).unwrap();
+        Self {
+            stream: reader.into_inner(),
+            headers,
+            body,
+        }
+    }
+
+    fn body(&self) -> Value {
+        serde_json::from_slice(&self.body).unwrap()
+    }
+
+    fn verify(&self, key: &str) {
+        assert_eq!(
+            self.headers.get("x-krill-key").map(String::as_str),
+            Some(key)
+        );
+        let time = self.header("x-krill-time").parse::<u64>().unwrap();
+        let nonce = self.header("x-krill-nonce");
+        assert_eq!(URL_SAFE_NO_PAD.decode(nonce).unwrap().len(), 16);
+        let mut message = format!("krill-push-v1\n{time}\n{nonce}\n");
+        for byte in Sha256::digest(&self.body) {
+            write!(message, "{byte:02x}").unwrap();
+        }
+        let key =
+            VerifyingKey::from_bytes(&URL_SAFE_NO_PAD.decode(key).unwrap().try_into().unwrap())
+                .unwrap();
+        let signature = Signature::from_slice(
+            &URL_SAFE_NO_PAD
+                .decode(self.header("x-krill-signature"))
+                .unwrap(),
+        )
+        .unwrap();
+        key.verify_strict(message.as_bytes(), &signature).unwrap();
+    }
+
+    fn header(&self, name: &str) -> &str {
+        let Some(value) = self.headers.get(name) else {
+            unreachable!("missing {name} header");
+        };
+        value
+    }
+
+    fn respond(mut self, code: u16) {
+        write!(
+            self.stream,
+            "HTTP/1.1 {code} Test\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        )
+        .unwrap();
+    }
+}
