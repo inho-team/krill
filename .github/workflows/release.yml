@@ -93,7 +93,7 @@ jobs:
         run: |
           $bundle = 'app/build/windows/x64/runner/Release'
           Get-Item "$bundle/Krill.exe", "$bundle/krill_bridge.dll", `
-            "$bundle/flutter_windows.dll", "$bundle/msvcp140.dll", `
+            "$bundle/flutter_windows.dll", `
             "$bundle/data/app.so", "$bundle/data/flutter_assets" | Out-Null
           New-Item -ItemType Directory -Force dist | Out-Null
           Compress-Archive -Path "$bundle/*" -DestinationPath dist/krill-app-windows-x64.zip
