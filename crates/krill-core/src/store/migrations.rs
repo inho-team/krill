@@ -8,6 +8,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
     (3, REMOTE_SCHEMA),
     (4, PAIR_OFFER_OWNER),
     (5, SHARED_LAYOUT),
+    (6, BOTS_SCHEMA),
 ];
 
 pub(super) fn apply(connection: &mut Connection) -> Result<(), StoreError> {
@@ -185,15 +186,159 @@ CREATE TABLE layout (
 ) STRICT;
 ";
 
+const BOTS_SCHEMA: &str = "
+-- Registered bots; the home chat terminal and session are NULL while none exists.
+CREATE TABLE bots (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE,
+    display_name TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('secretary', 'member')),
+    agent TEXT NOT NULL CHECK (agent IN ('claude', 'codex')),
+    model TEXT,
+    home TEXT NOT NULL,
+    home_terminal INTEGER,
+    home_session TEXT,
+    env TEXT CHECK (env IS NULL OR (json_valid(env) AND json_type(env) = 'array')),
+    created_at INTEGER NOT NULL,
+    archived_at INTEGER
+) STRICT;
+CREATE UNIQUE INDEX bots_one_secretary ON bots(role)
+    WHERE role = 'secretary' AND archived_at IS NULL;
+CREATE INDEX bots_home_terminal ON bots(home_terminal) WHERE home_terminal IS NOT NULL;
+
+-- Tickets are assigned to a bot name or 'me'.
+CREATE TABLE tickets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'open'
+        CHECK (status IN ('open', 'in_progress', 'blocked', 'done', 'cancelled')),
+    assignee TEXT,
+    created_by TEXT NOT NULL,
+    due_at INTEGER,
+    priority TEXT NOT NULL DEFAULT 'normal' CHECK (priority IN ('low', 'normal', 'high')),
+    blocked_reason TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    closed_at INTEGER,
+    CHECK (status <> 'blocked' OR blocked_reason IS NOT NULL)
+) STRICT;
+CREATE INDEX tickets_assignee ON tickets(assignee, status);
+
+CREATE TABLE ticket_watchers (
+    ticket_id INTEGER NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+    watcher TEXT NOT NULL,
+    PRIMARY KEY (ticket_id, watcher)
+) STRICT, WITHOUT ROWID;
+
+-- Comments and change history; from_value and to_value hold the old and new values.
+CREATE TABLE ticket_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ticket_id INTEGER NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+    at INTEGER NOT NULL,
+    actor TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('comment', 'status', 'assign', 'watch', 'edit')),
+    body TEXT NOT NULL DEFAULT '',
+    from_value TEXT,
+    to_value TEXT
+) STRICT;
+CREATE INDEX ticket_events_ticket ON ticket_events(ticket_id, id);
+
+CREATE TABLE ticket_runs (
+    ticket_id INTEGER NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+    run_id INTEGER NOT NULL REFERENCES runs(id),
+    PRIMARY KEY (ticket_id, run_id)
+) STRICT, WITHOUT ROWID;
+
+-- Krill's own agenda; start and end times are Unix milliseconds in UTC.
+CREATE TABLE agenda (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'event' CHECK (kind IN ('event', 'deadline', 'reminder')),
+    starts_at INTEGER NOT NULL,
+    ends_at INTEGER,
+    all_day INTEGER NOT NULL DEFAULT 0 CHECK (all_day IN (0, 1)),
+    ticket_id INTEGER REFERENCES tickets(id) ON DELETE SET NULL,
+    note TEXT NOT NULL DEFAULT '',
+    created_by TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT 'krill',
+    created_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX agenda_starts ON agenda(starts_at);
+
+CREATE TABLE agenda_reminders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    agenda_id INTEGER NOT NULL REFERENCES agenda(id) ON DELETE CASCADE,
+    at INTEGER NOT NULL,
+    sent_at INTEGER
+) STRICT;
+CREATE INDEX agenda_reminders_due ON agenda_reminders(at) WHERE sent_at IS NULL;
+
+-- Scheduled jobs that run a prompt in a bot's agent session.
+CREATE TABLE jobs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    bot TEXT NOT NULL,
+    name TEXT NOT NULL,
+    schedule TEXT NOT NULL,
+    prompt TEXT NOT NULL,
+    cwd TEXT,
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+    next_run_at INTEGER,
+    last_run_at INTEGER,
+    last_status TEXT CHECK (last_status IN ('ok', 'failed', 'skipped', 'missed')),
+    failure_streak INTEGER NOT NULL DEFAULT 0,
+    catch_up INTEGER NOT NULL DEFAULT 1 CHECK (catch_up IN (0, 1)),
+    notify TEXT NOT NULL DEFAULT 'on_failure' CHECK (notify IN ('always', 'on_failure', 'never')),
+    created_by TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    UNIQUE (bot, name)
+) STRICT;
+CREATE INDEX jobs_due ON jobs(next_run_at) WHERE enabled = 1;
+
+CREATE TABLE job_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    job_id INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+    started_at INTEGER NOT NULL,
+    ended_at INTEGER,
+    status TEXT NOT NULL CHECK (status IN ('running', 'ok', 'failed', 'skipped', 'missed')),
+    terminal INTEGER,
+    summary TEXT
+) STRICT;
+CREATE INDEX job_runs_job ON job_runs(job_id, id);
+
+-- Items that need the user's attention.
+CREATE TABLE inbox (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL CHECK (kind IN ('notify', 'ticket_blocked', 'ticket_to_me', 'reminder',
+        'job_failed', 'job_disabled', 'job_blocked', 'hop_refused', 'env_missing')),
+    title TEXT NOT NULL,
+    body TEXT NOT NULL DEFAULT '',
+    ticket_id INTEGER,
+    job_id INTEGER,
+    agenda_id INTEGER,
+    message_id INTEGER,
+    bot TEXT,
+    created_at INTEGER NOT NULL,
+    done_at INTEGER
+) STRICT;
+CREATE INDEX inbox_open ON inbox(id) WHERE done_at IS NULL;
+
+-- Conversation depth of a message, and whether delivery should wake the recipient.
+ALTER TABLE messages ADD COLUMN hop INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE messages ADD COLUMN wake INTEGER NOT NULL DEFAULT 1 CHECK (wake IN (0, 1));
+";
+
 #[cfg(test)]
 mod tests {
-    use super::{INITIAL_SCHEMA, REMOTE_SCHEMA, apply};
+    use super::{INITIAL_SCHEMA, ORCHESTRATION_SCHEMA, REMOTE_SCHEMA, apply};
     use rusqlite::Connection;
 
     #[test]
     fn migration_four_preserves_consumed_offers_without_an_owner() -> Result<(), super::StoreError>
     {
         let mut connection = Connection::open_in_memory()?;
+        connection.execute_batch(INITIAL_SCHEMA)?;
+        connection.execute_batch(ORCHESTRATION_SCHEMA)?;
         connection.execute_batch(REMOTE_SCHEMA)?;
         connection.execute_batch(
             "PRAGMA user_version = 3;
@@ -243,6 +388,27 @@ mod tests {
                 (None, 23, None)
             ]
         );
+        Ok(())
+    }
+
+    #[test]
+    fn migration_six_defaults_message_hop_and_wake() -> Result<(), super::StoreError> {
+        let mut connection = Connection::open_in_memory()?;
+        connection.execute_batch(INITIAL_SCHEMA)?;
+        connection.execute_batch(ORCHESTRATION_SCHEMA)?;
+        connection.execute_batch(
+            "PRAGMA user_version = 2;
+             INSERT INTO messages (sender, recipient, type, subject, body, created_at)
+                 VALUES ('term:1', 'term:2', 'status', 'old', 'body', 100);",
+        )?;
+        apply(&mut connection)?;
+        let row: (i64, i64) =
+            connection.query_row("SELECT hop, wake FROM messages", [], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })?;
+        assert_eq!(row, (0, 1));
+        let version: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        assert_eq!(version, 6);
         Ok(())
     }
 }

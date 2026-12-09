@@ -1,5 +1,6 @@
 //! Daemon-side domain logic for krill.
 
+pub mod bots;
 pub mod browser;
 pub mod git;
 pub mod holder;
