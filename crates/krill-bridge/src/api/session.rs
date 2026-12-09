@@ -1,6 +1,6 @@
 //! Daemon connections, RPCs and event subscriptions exported to Flutter.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -35,12 +35,14 @@ pub fn connect(app_dir: String, machine_id: String, daemon_exe: Option<String>) 
         let paths = SessionPaths::resolve()?;
         let executable = match daemon_exe {
             Some(exe) => PathBuf::from(exe),
-            None => paths
-                .root
-                .ancestors()
-                .nth(2)
-                .context("missing Krill home")?
-                .join("bin/krill-daemon"),
+            None => installed_daemon(
+                paths
+                    .root
+                    .ancestors()
+                    .nth(2)
+                    .context("missing Krill home")?,
+                std::env::consts::EXE_SUFFIX,
+            ),
         };
         Client::connect_as(&ConnectOptions::new(paths, executable), CLIENT_KIND)?
     } else {
@@ -136,10 +138,32 @@ impl Subscription {
     }
 }
 
+fn installed_daemon(home: &Path, executable_suffix: &str) -> PathBuf {
+    home.join("bin")
+        .join(format!("krill-daemon{executable_suffix}"))
+}
+
 fn rpc_error(error: ClientError) -> anyhow::Error {
     match error {
         ClientError::Rpc(error) => anyhow!("rpc:{}:{}", error.code, error.message),
         ClientError::Unavailable => anyhow!("rpc:-32004:unavailable"),
         other => other.into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::installed_daemon;
+
+    #[test]
+    fn installed_daemon_path_includes_the_platform_executable_suffix() {
+        let home = Path::new("krill-home");
+        assert_eq!(installed_daemon(home, ""), home.join("bin/krill-daemon"));
+        assert_eq!(
+            installed_daemon(home, ".exe"),
+            home.join("bin/krill-daemon.exe")
+        );
     }
 }
