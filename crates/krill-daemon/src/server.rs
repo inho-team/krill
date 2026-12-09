@@ -149,7 +149,7 @@ fn accept(
                 drop(stream.shutdown(Shutdown::Both));
                 return Ok(());
             }
-            match start_connection(stream, Arc::clone(server)) {
+            match start_connection(stream, Arc::clone(server), ConnectionOrigin::Local) {
                 Ok(connection) => connections.push(connection),
                 Err(error) => diagnostic(format_args!("cannot start RPC connection: {error}")),
             }
@@ -185,11 +185,22 @@ fn accept_until(
     Ok(())
 }
 
-pub(crate) fn start_connection(socket: Stream, server: Arc<Server>) -> io::Result<Connection> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ConnectionOrigin {
+    Local,
+    #[cfg(unix)]
+    Remote,
+}
+
+pub(crate) fn start_connection(
+    socket: Stream,
+    server: Arc<Server>,
+    origin: ConnectionOrigin,
+) -> io::Result<Connection> {
     let reader = socket.try_clone()?;
     let worker = thread::Builder::new()
         .name("rpc-reader".into())
-        .spawn(move || connection::serve(reader, &server))?;
+        .spawn(move || connection::serve(reader, &server, origin))?;
     Ok(Connection { socket, worker })
 }
 

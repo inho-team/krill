@@ -44,6 +44,40 @@ fn pair_then_resume_lists_terminals() {
 }
 
 #[test]
+fn remote_admin_changes_are_local_only() {
+    let (_daemon, local) = Daemon::start_new(10_000);
+    let listen = enable(&local).listen;
+    let paired = pair(&local);
+    let second = pair(&local);
+    let remote = Client::connect_remote(&paired.target).unwrap();
+    let changes = [
+        remote.call::<_, serde_json::Value>(api::REMOTE_ENABLE, &RemoteEnableParams { listen }),
+        remote.call(api::REMOTE_PAIR_OFFER, &Empty {}),
+    ];
+    for change in changes {
+        assert!(
+            matches!(change, Err(ClientError::Rpc(error)) if error.code == -32000 && error.message == "local_only")
+        );
+    }
+    assert!(
+        matches!(remote.call::<_, Empty>(api::REMOTE_DISABLE, &Empty {}), Err(ClientError::Rpc(error)) if error.code == -32000 && error.message == "local_only")
+    );
+    assert!(status(&remote).enabled);
+    let before: api::RemoteDevicesResult = remote.call(api::REMOTE_DEVICES, &Empty {}).unwrap();
+    assert_eq!(before.devices.len(), 2);
+    let _: Empty = remote
+        .call(
+            api::REMOTE_REVOKE,
+            &RemoteRevokeParams {
+                id: second.device_id,
+            },
+        )
+        .unwrap();
+    let after: api::RemoteDevicesResult = remote.call(api::REMOTE_DEVICES, &Empty {}).unwrap();
+    assert_eq!(after.devices.len(), 1);
+}
+
+#[test]
 fn pair_with_used_offer_fails() {
     let (_daemon, local) = Daemon::start_new(10_000);
     let _status = enable(&local);

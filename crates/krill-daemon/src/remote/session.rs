@@ -15,7 +15,7 @@ use tungstenite::http::StatusCode;
 use tungstenite::protocol::WebSocketConfig;
 use tungstenite::{Bytes, Message, WebSocket, accept_hdr_with_config};
 
-use crate::server::{Server, start_connection};
+use crate::server::{ConnectionOrigin, Server, start_connection};
 use crate::store_handle::StoreHandle;
 
 use super::bridge;
@@ -59,7 +59,7 @@ pub(super) fn handle(
     let (unix, rpc) = UnixStream::pair()?;
     unix.set_nonblocking(true)?;
     reservation.authenticate(&key, &server.store, &rpc)?;
-    let connection = start_connection(rpc, server)?;
+    let connection = start_connection(rpc, server, ConnectionOrigin::Remote)?;
     let result = bridge::run(socket, channel, unix, first);
     reservation.finish_rpc(connection.stop());
     result

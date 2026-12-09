@@ -12,21 +12,25 @@ use krill_protocol::wire::{self, Frame, FrameReader, Kind};
 use crate::platform::{Stream, Wake, WakeReader, wait_readable};
 use crate::runtime::diagnostic;
 
-use super::Server;
 use super::methods::rpc_error;
 use super::streams::Channel;
 use super::worker::{self, request_id};
 use super::writer::{self, AfterReply, Packet};
+use super::{ConnectionOrigin, Server};
 
 const REQUEST_BYTES: usize = 2 * wire::MAX_PAYLOAD;
 const RESPONSE_BYTES: usize = 1 << 20;
 const MAX_CHANNELS: usize = 64;
 
-pub(super) fn serve(mut socket: Stream, server: &Server) {
-    drop(serve_connection(&mut socket, server));
+pub(super) fn serve(mut socket: Stream, server: &Server, origin: ConnectionOrigin) {
+    drop(serve_connection(&mut socket, server, origin));
 }
 
-fn serve_connection(socket: &mut Stream, server: &Server) -> io::Result<()> {
+fn serve_connection(
+    socket: &mut Stream,
+    server: &Server,
+    origin: ConnectionOrigin,
+) -> io::Result<()> {
     let mut output = socket.try_clone()?;
     socket.set_nonblocking(true)?;
     let (wake_reader, wake) = WakeReader::pair()?;
@@ -42,7 +46,7 @@ fn serve_connection(socket: &mut Stream, server: &Server) -> io::Result<()> {
             })?;
         let worker = thread::Builder::new()
             .name("rpc-worker".into())
-            .spawn_scoped(scope, || worker::run(&connection, server));
+            .spawn_scoped(scope, || worker::run(&connection, server, origin));
         let result = worker.and_then(|_worker| read_frames(socket, &connection));
         connection.close();
         result

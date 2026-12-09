@@ -9,15 +9,16 @@ use serde_json::Value;
 
 use crate::runtime::diagnostic;
 
-use super::Server;
 use super::connection::{Connection, lock};
 use super::methods::{self, Reply, rpc_error};
 use super::writer::AfterReply;
+use super::{ConnectionOrigin, Server};
 
-pub(super) fn run<'a>(connection: &Connection<'a>, server: &'a Server) {
+pub(super) fn run<'a>(connection: &Connection<'a>, server: &'a Server, origin: ConnectionOrigin) {
     let mut worker = Worker {
         connection,
         server,
+        origin,
         greeted: false,
         next_channel: 1,
     };
@@ -41,6 +42,7 @@ pub(super) fn run<'a>(connection: &Connection<'a>, server: &'a Server) {
 struct Worker<'a, 'b> {
     connection: &'b Connection<'a>,
     server: &'a Server,
+    origin: ConnectionOrigin,
     greeted: bool,
     next_channel: u32,
 }
@@ -59,6 +61,19 @@ impl Worker<'_, '_> {
         if request.method == api::HELLO {
             let (result, after) = self.hello(request.params);
             return self.reply(id, result, None, after);
+        }
+        if self.origin != ConnectionOrigin::Local
+            && matches!(
+                request.method.as_str(),
+                api::REMOTE_ENABLE | api::REMOTE_DISABLE | api::REMOTE_PAIR_OFFER
+            )
+        {
+            return self.reply(
+                id,
+                Err(rpc_error(-32000, "local_only")),
+                None,
+                AfterReply::Continue,
+            );
         }
         if !self.greeted && !matches!(request.method.as_str(), api::DAEMON_INFO | api::DAEMON_STOP)
         {
