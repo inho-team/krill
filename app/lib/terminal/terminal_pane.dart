@@ -9,6 +9,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:xterm_plus/xterm_plus.dart' as vt;
 
+import '../editor/desktop/open_editor.dart';
+import '../editor/desktop/path_links.dart';
 import '../l10n/app_localizations.dart';
 import '../src/rust/api/session.dart';
 import '../src/rust/api/terminal.dart' as bridge;
@@ -54,6 +56,7 @@ class TerminalPane extends StatefulWidget {
     super.key,
     required this.session,
     required this.termId,
+    this.cwd,
     this.inputBlocked = false,
     this.onFocus,
     this.focusNode,
@@ -70,6 +73,7 @@ class TerminalPane extends StatefulWidget {
 
   final Session? session;
   final int termId;
+  final String? cwd;
   final bool inputBlocked;
   final VoidCallback? onFocus;
   final FocusNode? focusNode;
@@ -415,6 +419,31 @@ class _TerminalPaneState extends State<TerminalPane> {
         autofocus: widget.autofocus,
         readOnly: widget.inputBlocked,
         onKeyEvent: widget.onKeyEvent,
+        onTapUp: widget.cwd == null
+            ? null
+            : (details, cell) {
+                final keyboard = HardwareKeyboard.instance;
+                final modifier = defaultTargetPlatform == TargetPlatform.macOS
+                    ? keyboard.isMetaPressed
+                    : keyboard.isControlPressed;
+                if (!modifier ||
+                    cell.y < 0 ||
+                    cell.y >= _terminal.buffer.lines.length) {
+                  return;
+                }
+                final line = _terminal.buffer.lines[cell.y];
+                final offset = line.getText(0, cell.x, false).length;
+                final link = parsePathLink(line.getText(), offset, widget.cwd!);
+                if (link == null) return;
+                unawaited(
+                  openEditor(
+                    context,
+                    link.path,
+                    line: link.line - 1,
+                    character: link.column == null ? null : link.column! - 1,
+                  ),
+                );
+              },
         padding: const EdgeInsets.all(KrillSpace.sheetInset),
         shortcuts: defaultTargetPlatform == TargetPlatform.windows
             ? _windowsClipboardShortcuts

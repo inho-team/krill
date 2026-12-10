@@ -17,6 +17,9 @@ class SidePanel extends StatefulWidget {
     this.onResize,
     this.firstFocus,
     this.refresh = 0,
+    this.onOpenFile,
+    this.onOpenChange,
+    this.onGitRoot,
   });
 
   final DesktopPanelKind kind;
@@ -27,6 +30,7 @@ class SidePanel extends StatefulWidget {
   final String? branch;
   final FocusNode? firstFocus;
   final int refresh;
+  final ValueChanged<String>? onOpenFile, onOpenChange, onGitRoot;
 
   @override
   State<SidePanel> createState() => _SidePanelState();
@@ -70,7 +74,12 @@ class _SidePanelState extends State<SidePanel> {
 
   Future<JsonObject> _changes(String path) async {
     try {
-      return await widget.call('git.status', {'path': path});
+      final status = await widget.call('git.status', {'path': path});
+      final root = status['root'];
+      if (mounted && widget.space.path == path && root is String) {
+        widget.onGitRoot?.call(root);
+      }
+      return status;
     } on RpcFailure catch (error) {
       if (error.code != -32014 && error.code != -32003) rethrow;
       await _list(path);
@@ -232,6 +241,7 @@ class _SidePanelState extends State<SidePanel> {
           ),
           onTap: () => setState(() {
             _selection = path;
+            if (!dir) widget.onOpenFile?.call(path);
             if (dir) {
               if (children == null) {
                 _opened[path] = _list(path);
@@ -311,6 +321,10 @@ class _SidePanelState extends State<SidePanel> {
               ),
               onTap: () => setState(() {
                 _selection = file;
+                if (widget.onOpenChange case final open?) {
+                  open(file);
+                  return;
+                }
                 _diff = widget.call('git.diff', {
                   'path': widget.space.path,
                   'file': file,
