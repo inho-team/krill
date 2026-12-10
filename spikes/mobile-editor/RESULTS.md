@@ -26,9 +26,9 @@ iOS의 P1–P3는 위 AOT Release 시뮬레이터 구성의 참고값이다.
 | --- | --- |
 | B1 iOS 시뮬레이터 | 맥미니의 `aarch64-apple-ios-sim` 시험에서 앱 빌드와 스모크 3개를 통과했다. Rust, Kotlin, C# 파일에서 모두 비어 있지 않은 span을 반환했고, 정적 라이브러리에 arm64와 x86_64 슬라이스가 있었다. [맥미니 결과](https://github.com/inho-team/krill/blob/dac450d75942d6acf084e4a5c9eacb873fef0072/spikes/mobile-editor/RESULTS.md#b1-브리지). |
 | B1 기기용 iOS | 열 가지 문법을 포함한 `aarch64-apple-ios` 릴리스 정적 라이브러리 빌드 통과. `lipo -archs`로 arm64를 확인했다. `c5a1a91`의 기기용 Runner 패키징도 `--release --no-codesign`으로 통과했다. |
-| B1 Android | `aarch64-linux-android`, `x86_64-linux-android` 릴리스 브리지 교차 빌드 통과. NDK 28.2, API 26 링커로 만든 ELF의 아키텍처를 각각 확인했다. 제품 APK 패키징과 Gboard 에뮬레이터 강조 스모크는 진행 중이다. |
+| B1 Android | `aarch64-linux-android`, `x86_64-linux-android` 릴리스 브리지 교차 빌드 통과. NDK 28.2, API 26 링커로 만든 ELF의 아키텍처를 각각 확인했다. 제품 APK에 arm64-v8a와 x86_64 브리지를 포함했다. Play arm64 에뮬레이터에서 `editor_bridge_smoke_test.dart`의 Rust·Kotlin·C# 강조 스모크 3개를 모두 통과했다. |
 | B2 iOS 앱 크기 | `c5a1a91^` → `c5a1a91`, 기기용 `Runner.app` 34,936 → 58,632 KiB(**+23,696 KiB, +23.14 MiB**). 실행 파일 301,592 → 301,592바이트, 증가 0바이트. 앱 증가량은 계약 4의 약 +20 MiB 추정보다 3.14 MiB 크다. [측정 JSON](evidence/ios-bridge-sizes.json). |
-| B2 Android 앱 크기 | 같은 두 커밋의 arm64 분리 릴리스 APK를 재빌드 중이다. 첫 실행은 Gradle 캐시 잠금과 겹쳐 중단됐다. |
+| B2 Android 앱 크기 | 같은 두 커밋의 arm64 분리 릴리스 APK 크기는 미측정이다. 첫 실행은 Gradle 캐시 잠금과 겹쳤고, `--no-pub`로 다시 시도했을 때 릴리스의 생성된 플러그인 목록에 `integration_test`가 남아 Java 컴파일이 실패했다. 기본 pub 갱신을 켠 재시도는 기준 커밋의 arm64 브리지 빌드 중 맥북 이전으로 중단했다. |
 
 ## 입력과 선택
 
@@ -83,4 +83,11 @@ re_editor의 `_CodeInputController.updateEditingValueWithDeltas`는 모바일 �
 
 **`reviewOnly` 확정(사용자 확인 2026-12-10).** 사용자가 실기 대신 시뮬레이터와 에뮬레이터에서 진행하도록 지시했다. 실기는 미확인이다. iOS에서 다시 시험한 S3을 포함한 필수 항목과 양쪽 M1은 기준을 충족했다. Android 에뮬레이터의 참고값 P1·P2·P3는 기준을 넘었고, X3에서 줄바꿈이 사라지는 현상을 재현했다. 편집 기능을 다시 열 때 고칠 항목은 iOS X1 조합 밑줄, Android X2 전체 선택, Android X3 커서 이동 중 줄바꿈 삭제다. 작업 2와 8은 이번 갈래에서 건너뛴다.
 
-Android S3 도구 막대의 복사, iOS 실기, Samsung Keyboard, iOS X4, 제품 Android APK 스모크와 Android B2가 남아 있다. iOS에서 I5와 X2는 대상이 아니다.
+Android S3 도구 막대의 복사와 Android B2는 미확인이다. 사용자 결정에 따라 iOS와 Android 실기는 미확인으로 남긴다. Samsung Keyboard와 iOS X4도 미확인이다. iOS에서 I5와 X2는 대상이 아니다.
+
+## 맥북 이전 시 이어서 확인할 항목
+
+- B1은 iOS와 Android에서 강조 스모크 각각 3개를 통과했다. Android 제품 APK에서 arm64-v8a와 x86_64 브리지를 확인했다. iOS 기기용 Runner와 제품 iOS 시뮬레이터 빌드도 통과했다.
+- B2는 iOS 값을 위 표와 JSON에 보관했다. Android는 `c5a1a91^`와 `c5a1a91`을 각각 꺼내 `flutter pub get && flutter gen-l10n` 뒤 `flutter build apk --release --split-per-abi --target-platform android-arm64`로 비교한다. 릴리스 플러그인 목록이 갱신되도록 pub 실행을 켠다.
+- 제품 앱 작업 9는 별도 Play AVD에서 Debug APK를 실행하고 격리 데몬에 짝지어 시험 Chat까지 열었다. 변경 메뉴 이후의 화면 확인과 제품 앱 PSS 표본을 이어서 잰다. 위 Android RSS와 PSS 수치는 독립 관문 시험 앱의 값이다.
+- 맥미니의 시험 AVD를 종료하고 삭제했다. Play API 35 arm64 이미지 리비전 9는 남겼다. 맥북에서는 별도 AVD와 격리 데몬을 준비하고 새 페어링을 발급한다.
