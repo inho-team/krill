@@ -256,3 +256,67 @@ fn agent_write_reloads_clean_doc_and_flags_dirty_doc() {
     assert_eq!(removed["kind"], "disk");
     assert!(removed["disk_hash"].is_null());
 }
+
+#[test]
+fn case_only_rename_moves_open_document_and_on_disk_name() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let root = project(&daemon, &mut client).canonicalize().unwrap();
+    let upper = root.join("Foo.rs");
+    let lower = root.join("foo.rs");
+    fs::write(&upper, "target text").unwrap();
+    let _open = client.call("doc.open", json!({"path":upper}));
+    let _lease = client.call(
+        "doc.lease",
+        json!({"key":{"request_id":"lease"},"path":upper}),
+    );
+    let _version = client.call("doc.change", json!({"key":{"request_id":"change"},"path":upper,"version":1,"changes":[{"text":"unsaved"}]}));
+    let events = subscribe(&mut client);
+    let renamed = client.call(
+        "edit.apply",
+        json!({"key":{"request_id":"case-rename"},"steps":[{"kind":"rename","from":upper,"to":lower}]}),
+    );
+    assert_eq!(renamed, json!({"applied":true,"conflicts":[]}));
+    let names: Vec<_> = fs::read_dir(&root)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert!(names.iter().any(|name| name == "foo.rs"));
+    assert!(!names.iter().any(|name| name == "Foo.rs"));
+    let event = client.event(events);
+    assert_eq!(event["kind"], "renamed");
+    assert_eq!(event["path"], json!(upper));
+    assert_eq!(event["new_path"], json!(lower));
+    assert_eq!(
+        client.call("doc.open", json!({"path":lower}))["text"],
+        "unsaved"
+    );
+}
+
+#[test]
+fn resource_delete_with_case_alias_preserves_dirty_document() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let root = project(&daemon, &mut client);
+    let path = root.join("Foo.rs");
+    let alias = root.join("foo.rs");
+    fs::write(&path, "original").unwrap();
+    if !alias.exists() {
+        return;
+    }
+    let _open = client.call("doc.open", json!({"path":path}));
+    let _lease = client.call(
+        "doc.lease",
+        json!({"key":{"request_id":"lease"},"path":path}),
+    );
+    let _version = client.call("doc.change", json!({"key":{"request_id":"change"},"path":path,"version":1,"changes":[{"text":"unsaved"}]}));
+    let result = client.call(
+        "edit.apply",
+        json!({"key":{"request_id":"delete-alias"},"steps":[{"kind":"delete","path":alias}]}),
+    );
+    assert_eq!(
+        result,
+        json!({"applied":false,"conflicts":[{"path":alias,"reason":"dirty"}]})
+    );
+    assert_eq!(fs::read(&path).unwrap(), b"original");
+}

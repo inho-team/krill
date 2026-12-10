@@ -9,8 +9,8 @@ use super::{DocAction, Step};
 use crate::editor::{ConnId, EditorError, docs::Doc};
 
 mod view;
-pub(super) use view::Resource;
 use view::{Entry, View, io_error, with_suffix};
+pub(super) use view::{Resource, has_exact_name};
 
 pub(super) struct Draft {
     pub(super) text: String,
@@ -132,11 +132,17 @@ impl<'a> Plan<'a> {
         if matches!(entry, Entry::Dir(_)) {
             return Err(Rejected::Conflict("exists"));
         }
-        if self.open.keys().any(|open| open.starts_with(path)) {
+        let document_path = self.resources.document_path(path, &entry)?;
+        if self
+            .open
+            .keys()
+            .any(|open| open.starts_with(&document_path))
+        {
             return Err(Rejected::Conflict("open"));
         }
         let parents = self.resources.missing_parents(path)?;
-        self.drafts.retain(|draft, _| !draft.starts_with(path));
+        self.drafts
+            .retain(|draft, _| !draft.starts_with(&document_path));
         self.resources.push(Resource::Create {
             path: path.to_path_buf(),
             parents,
@@ -160,25 +166,31 @@ impl<'a> Plan<'a> {
         if from == to {
             return Ok(());
         }
-        if from.starts_with(to) || to.starts_with(from) {
+        let from_key = self
+            .resources
+            .document_path(from, &source)
+            .map_err(|error| (from, error))?;
+        let case_only = same_name_ignoring_case(from, to);
+        if case_only && from_key == to {
+            return Ok(());
+        }
+        if from_key.starts_with(to) || to.starts_with(&from_key) {
             return Err((to, Rejected::Conflict("forbidden")));
         }
-        let exists = self
-            .resources
-            .entry(to)
-            .map_err(|error| (to, error))?
-            .exists();
-        if exists && !overwrite {
+        let (to_key, replace) = self
+            .rename_destination(to, case_only)
+            .map_err(|error| (to, error))?;
+        if replace && !overwrite {
             return if ignore {
                 Ok(())
             } else {
                 Err((to, Rejected::Conflict("exists")))
             };
         }
-        if self.open.keys().any(|open| open.starts_with(to)) {
+        if self.open.keys().any(|open| open.starts_with(&to_key)) {
             return Err((to, Rejected::Conflict("open")));
         }
-        self.check_open(conn, from, false)
+        self.check_open(conn, &from_key, false)
             .map_err(|error| (from, error))?;
         if let Some(parent) = to.parent() {
             let entry = self.resources.entry(parent).map_err(|error| (to, error))?;
@@ -186,19 +198,36 @@ impl<'a> Plan<'a> {
                 return Err((to, Rejected::Conflict("not_found")));
             }
         }
-        self.drafts.retain(|path, _| !path.starts_with(to));
-        move_keys(&mut self.drafts, from, to);
-        move_keys(&mut self.open, from, to);
+        self.drafts.retain(|path, _| !path.starts_with(&to_key));
+        move_keys(&mut self.drafts, &from_key, to);
+        move_keys(&mut self.open, &from_key, to);
         self.doc_actions.push(DocAction::Rename {
-            from: from.to_path_buf(),
+            from: from_key.into_owned(),
             to: to.to_path_buf(),
         });
         self.resources.push(Resource::Rename {
             from: from.to_path_buf(),
             to: to.to_path_buf(),
-            replace: exists,
+            replace,
+            case_only,
         });
         Ok(())
+    }
+
+    fn rename_destination<'p>(
+        &self,
+        to: &'p Path,
+        case_only: bool,
+    ) -> Result<(std::borrow::Cow<'p, Path>, bool), Rejected> {
+        let entry = self.resources.entry(to)?;
+        let replace = entry.exists()
+            && (!case_only
+                || self.resources.touched(to)
+                || has_exact_name(to).map_err(io_error)?);
+        if replace {
+            return Ok((self.resources.document_path(to, &entry)?, true));
+        }
+        Ok((std::borrow::Cow::Borrowed(to), false))
     }
 
     fn delete(
@@ -216,15 +245,18 @@ impl<'a> Plan<'a> {
                 Err(Rejected::Conflict("not_found"))
             };
         }
-        if let Entry::Dir(origin) = entry
+        if let Entry::Dir(origin) = &entry
             && !recursive
             && self.resources.not_empty(path, origin.as_deref())?
         {
             return Err(Rejected::Conflict("not_empty"));
         }
-        self.check_open(conn, path, true)?;
-        self.drafts.retain(|draft, _| !draft.starts_with(path));
-        self.doc_actions.push(DocAction::Delete(path.to_path_buf()));
+        let document_path = self.resources.document_path(path, &entry)?;
+        self.check_open(conn, &document_path, true)?;
+        self.drafts
+            .retain(|draft, _| !draft.starts_with(&document_path));
+        self.doc_actions
+            .push(DocAction::Delete(document_path.into_owned()));
         self.resources.push(Resource::Delete {
             path: path.to_path_buf(),
             recursive,
@@ -247,6 +279,21 @@ impl<'a> Plan<'a> {
         }
         Ok(())
     }
+}
+
+fn same_name_ignoring_case(from: &Path, to: &Path) -> bool {
+    if from.parent() != to.parent() {
+        return false;
+    }
+    let (Some(from), Some(to)) = (from.file_name(), to.file_name()) else {
+        return false;
+    };
+    from.eq_ignore_ascii_case(to)
+        || ((!from.is_ascii() || !to.is_ascii())
+            && from
+                .to_str()
+                .zip(to.to_str())
+                .is_some_and(|(from, to)| from.to_lowercase() == to.to_lowercase()))
 }
 
 fn move_keys<T>(entries: &mut BTreeMap<PathBuf, T>, from: &Path, to: &Path) {

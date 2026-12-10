@@ -8,7 +8,7 @@ use krill_core::editor::file::StagedWrite;
 use crate::editor::{EditorError, docs::disk_hash};
 use crate::runtime::diagnostic;
 
-use super::plan::{Plan, Resource};
+use super::plan::{Plan, Resource, has_exact_name};
 
 pub(super) fn commit(plan: &Plan<'_>) -> Result<Option<PathBuf>, EditorError> {
     let mut journal = Journal::default();
@@ -68,7 +68,12 @@ impl Journal {
                 parents,
                 replace,
             } => self.create(path, parents, *replace),
-            Resource::Rename { from, to, replace } => self.rename(from, to, *replace),
+            Resource::Rename {
+                from,
+                to,
+                replace,
+                case_only,
+            } => self.rename(from, to, *replace, *case_only),
             Resource::Delete { path, recursive } => self.delete(path, *recursive),
         }
     }
@@ -88,8 +93,15 @@ impl Journal {
         Ok(())
     }
 
-    fn rename(&mut self, from: &Path, to: &Path, replace: bool) -> io::Result<()> {
-        check_exists(to, replace)?;
+    fn rename(&mut self, from: &Path, to: &Path, replace: bool, case_only: bool) -> io::Result<()> {
+        if case_only && !replace {
+            // A case-insensitive lookup sees the source even when this spelling is new.
+            if has_exact_name(to)? {
+                return Err(io::ErrorKind::AlreadyExists.into());
+            }
+        } else {
+            check_exists(to, replace)?;
+        }
         if replace {
             self.backup(to, Backup::Move)?;
         }

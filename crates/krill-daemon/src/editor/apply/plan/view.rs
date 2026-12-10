@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::fs;
 use std::io;
@@ -16,6 +17,7 @@ pub(in crate::editor::apply) enum Resource {
         from: PathBuf,
         to: PathBuf,
         replace: bool,
+        case_only: bool,
     },
     Delete {
         path: PathBuf,
@@ -43,6 +45,18 @@ impl Entry {
 }
 
 impl View {
+    pub(super) fn document_path<'p>(
+        &self,
+        path: &'p Path,
+        entry: &Entry,
+    ) -> Result<Cow<'p, Path>, Rejected> {
+        // Open document keys use the on-disk spelling, even for an aliased resource path.
+        if matches!(entry, Entry::Dir(Some(_)) | Entry::File(Some(_))) && !self.touched(path) {
+            return path.canonicalize().map(Cow::Owned).map_err(io_error);
+        }
+        Ok(Cow::Borrowed(path))
+    }
+
     pub(super) fn entry(&self, path: &Path) -> Result<Entry, Rejected> {
         let mut original = path.to_path_buf();
         for step in self.steps.iter().rev() {
@@ -170,6 +184,18 @@ fn actual_entry(path: PathBuf) -> Result<Entry, Rejected> {
 
 pub(super) fn io_error(error: io::Error) -> Rejected {
     Rejected::Error(EditorError::Io(error))
+}
+
+pub(in crate::editor::apply) fn has_exact_name(path: &Path) -> io::Result<bool> {
+    let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+        return Ok(false);
+    };
+    for entry in fs::read_dir(parent)? {
+        if entry?.file_name() == name {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 pub(in crate::editor::apply) fn with_suffix(path: &Path, suffix: &Path) -> PathBuf {
