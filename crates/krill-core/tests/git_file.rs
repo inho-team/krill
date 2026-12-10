@@ -19,6 +19,7 @@ impl Repo {
         fs::create_dir(&path).unwrap();
         let repo = Self(path.canonicalize().unwrap());
         let _output = repo.git(&["init"]);
+        let _config = repo.git(&["config", "core.autocrlf", "false"]);
         repo
     }
 
@@ -32,8 +33,6 @@ impl Repo {
                 "user.email=fixture@example.invalid",
                 "-c",
                 "commit.gpgsign=false",
-                "-c",
-                "core.autocrlf=false",
             ])
             .args(args)
             .output()

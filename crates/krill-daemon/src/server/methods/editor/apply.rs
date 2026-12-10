@@ -152,7 +152,7 @@ mod tests {
     fn rename_of_watched_document_parent_keeps_watching() {
         let home = std::env::temp_dir().join(format!("krill-watch-rename-{}", std::process::id()));
         let paths = SessionPaths::at(home.clone(), "watch-rename");
-        crate::paths::ensure(&paths).unwrap();
+        fs::create_dir_all(&paths.root).unwrap();
         let project = home.canonicalize().unwrap().join("project");
         let from = project.join("before");
         let to = project.join("after");
