@@ -1,0 +1,255 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show GlobalKey;
+import 'package:re_editor/re_editor.dart' show CodeEditorState;
+
+import '../../model/protocol.dart';
+import '../comments.dart';
+import '../document.dart';
+import '../registry.dart';
+import 'diff_view.dart';
+
+sealed class EditorTabKind {
+  const EditorTabKind(this.path);
+  final String path;
+  EditorTabKind at(String path);
+  Object get identity => (runtimeType, path);
+}
+
+class FileTab extends EditorTabKind {
+  const FileTab(super.path);
+  @override
+  EditorTabKind at(String path) => FileTab(path);
+}
+
+class DiffTab extends EditorTabKind {
+  const DiffTab(super.path);
+  @override
+  EditorTabKind at(String path) => DiffTab(path);
+}
+
+class HistoryTab extends EditorTabKind {
+  const HistoryTab(super.path, this.commit);
+  final String commit;
+  @override
+  Object get identity => (runtimeType, path, commit);
+  @override
+  EditorTabKind at(String path) => HistoryTab(path, commit);
+}
+
+sealed class EditorSplit {}
+
+class EditorLeaf extends EditorSplit {
+  EditorLeaf(this.kind);
+  final editorKey = GlobalKey<CodeEditorState>();
+  EditorTabKind kind;
+}
+
+class EditorBranch extends EditorSplit {
+  EditorBranch(this.direction, this.first, this.second);
+  final SplitDir direction;
+  double ratio = .5;
+  EditorSplit first, second;
+}
+
+class EditorTab {
+  EditorTab(this.id, this.kind) : root = EditorLeaf(kind);
+  final String id;
+  EditorTabKind kind;
+  EditorSplit root;
+  EditorDocument? doc;
+  int? line, character;
+  int reveal = 0;
+  DiffMode mode = DiffMode.sideBySide;
+  bool showBlame = false;
+  CommentDrafts? _drafts;
+  CommentDrafts get drafts => _drafts ??= CommentDrafts();
+}
+
+enum EditorCloseChoice { save, discard, cancel }
+
+class EditorTabs extends ChangeNotifier {
+  EditorTabs({required this.registry}) {
+    registry.onRename = renamePath;
+  }
+  final DocRegistry registry;
+  final _tabs = <String, List<EditorTab>>{};
+  final _active = <String, String>{};
+  final commentTargetBySpace = <String, int>{};
+  final _notices = <EditorTab, StreamSubscription<EditorNotice>>{};
+  final _opening = <EditorTab, Future<void>>{};
+  final _closing = <EditorTab>{};
+  int _nextId = 0;
+  bool _disposed = false;
+
+  Future<EditorCloseChoice> Function(EditorTab)? confirmClose;
+  Future<bool> Function(EditorTab)? save;
+  void Function(EditorNotice)? onNotice;
+  void Function(Object)? onError;
+
+  List<EditorTab> tabsOf(String spaceId) =>
+      List.unmodifiable(_tabs[spaceId] ?? const []);
+  bool get hasTabs => _tabs.values.any((tabs) => tabs.isNotEmpty);
+  String? activeOf(String spaceId) => _active[spaceId];
+  EditorTab? activeTab(String spaceId) =>
+      _tabs[spaceId]?.where((tab) => tab.id == activeOf(spaceId)).firstOrNull;
+  Iterable<EditorTab> get dirtyTabs => _tabs.values
+      .expand((tabs) => tabs)
+      .where((tab) => _ownsDirtyDocument(tab.doc));
+
+  bool _ownsDirtyDocument(EditorDocument? doc) =>
+      doc != null && doc.leasedByMe && doc.hasUnsavedChanges;
+
+  bool _isLastView(EditorTab tab) => !_tabs.values
+      .expand((tabs) => tabs)
+      .any(
+        (other) =>
+            other != tab &&
+            other.kind is! HistoryTab &&
+            other.kind.path == tab.kind.path,
+      );
+
+  void activate(String spaceId, String? id) {
+    if (id == null) {
+      _active.remove(spaceId);
+    } else {
+      _active[spaceId] = id;
+    }
+    _changed();
+  }
+
+  Future<void> open(
+    String spaceId,
+    EditorTabKind kind, {
+    int? line,
+    int? character,
+  }) async {
+    final tabs = _tabs.putIfAbsent(spaceId, () => []);
+    var tab = tabs
+        .where((tab) => tab.kind.identity == kind.identity)
+        .firstOrNull;
+    if (tab == null) {
+      tab = EditorTab('editor-${++_nextId}', kind);
+      tabs.add(tab);
+      _opening[tab] = _load(tab);
+    }
+    if (line != null) {
+      tab.line = line;
+      tab.character = character;
+      tab.reveal++;
+    }
+    activate(spaceId, tab.id);
+    await _opening[tab];
+  }
+
+  Future<void> _load(EditorTab tab) async {
+    try {
+      if (tab.kind is HistoryTab) return;
+      final doc = await registry.acquire(tab.kind.path);
+      if (_disposed) {
+        await registry.release(doc);
+        return;
+      }
+      tab.doc = doc;
+      doc.addListener(_changed);
+      _notices[tab] = doc.notices.listen((notice) => onNotice?.call(notice));
+      _changed();
+    } catch (error) {
+      if (!_disposed) onError?.call(error);
+    } finally {
+      _opening.remove(tab);
+    }
+  }
+
+  Future<bool> close(String spaceId, String tabId) async {
+    final tabs = _tabs[spaceId];
+    final tab = tabs?.where((tab) => tab.id == tabId).firstOrNull;
+    if (tab == null || !_closing.add(tab)) return false;
+    try {
+      await _opening[tab];
+      final doc = tab.doc;
+      if (doc != null && _ownsDirtyDocument(doc) && _isLastView(tab)) {
+        switch (await confirmClose?.call(tab) ?? EditorCloseChoice.cancel) {
+          case EditorCloseChoice.save:
+            if (await save?.call(tab) != true) return false;
+          case EditorCloseChoice.discard:
+            if (doc.leasedByMe && _isLastView(tab)) {
+              if (doc.recoveryRemoteText case final remote?) {
+                if (!doc.resolveRecovery(remote)) return false;
+              } else {
+                await doc.revert();
+              }
+            }
+          case EditorCloseChoice.cancel:
+            return false;
+        }
+      }
+      final index = tabs!.indexOf(tab);
+      tabs.removeAt(index);
+      if (_active[spaceId] == tabId) {
+        activate(
+          spaceId,
+          tabs.isEmpty ? null : tabs[index.clamp(0, tabs.length - 1)].id,
+        );
+      }
+      await _release(tab);
+      _changed();
+      return true;
+    } catch (error) {
+      onError?.call(error);
+      return false;
+    } finally {
+      _closing.remove(tab);
+    }
+  }
+
+  Future<void> _release(EditorTab tab) async {
+    tab._drafts?.dispose();
+    await _notices.remove(tab)?.cancel();
+    if (tab.doc case final doc?) {
+      doc.removeListener(_changed);
+      await registry.release(doc);
+    }
+  }
+
+  void split(String spaceId, String tabId, SplitDir direction) {
+    final tab = _tabs[spaceId]?.where((tab) => tab.id == tabId).firstOrNull;
+    if (tab == null) return;
+    tab.root = EditorBranch(direction, tab.root, EditorLeaf(tab.kind));
+    _changed();
+  }
+
+  void renamePath(String from, String to) {
+    for (final tab in _tabs.values.expand((tabs) => tabs)) {
+      if (tab.kind.path == from) {
+        tab.kind = tab.kind.at(to);
+        _rename(tab.root, to);
+      }
+    }
+    _changed();
+  }
+
+  void _rename(EditorSplit split, String path) {
+    switch (split) {
+      case EditorLeaf():
+        split.kind = split.kind.at(path);
+      case EditorBranch():
+        _rename(split.first, path);
+        _rename(split.second, path);
+    }
+  }
+
+  void _changed() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    for (final tab in _tabs.values.expand((tabs) => tabs)) {
+      unawaited(_release(tab).catchError((Object _) {}));
+    }
+    super.dispose();
+  }
+}

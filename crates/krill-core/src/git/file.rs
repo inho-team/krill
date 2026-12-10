@@ -250,14 +250,15 @@ pub fn log_file(file: &Path, limit: u32) -> Result<Vec<FileCommit>, GitError> {
     Ok(commits)
 }
 
-/// Read an exact blob from the index, HEAD, or a hexadecimal commit identifier.
+/// Read an exact blob from the index, HEAD, a commit ID, or its first parent.
 ///
 /// # Errors
 /// Returns an error for an invalid revision, a missing blob, or a Git or size failure.
 pub fn show(file: &Path, commit: &str) -> Result<Vec<u8>, GitError> {
+    let commit_id = commit.strip_suffix('^').unwrap_or(commit);
     if !(matches!(commit, "HEAD" | "INDEX")
-        || (4..=40).contains(&commit.len())
-            && commit
+        || (4..=40).contains(&commit_id.len())
+            && commit_id
                 .bytes()
                 .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)))
     {

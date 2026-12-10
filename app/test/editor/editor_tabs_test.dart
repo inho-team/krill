@@ -1,0 +1,103 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:krill_app/editor/desktop/editor_tabs.dart';
+import 'package:krill_app/editor/registry.dart';
+import 'package:krill_app/model/protocol.dart';
+
+import 'document_test.dart' show FakeEditorRpc, other, path;
+
+void main() {
+  test(
+    'same_file_twice_activates_existing_and_split_shares_document',
+    () async {
+      final rpc = FakeEditorRpc();
+      final tabs = EditorTabs(registry: DocRegistry(rpc: rpc));
+      await tabs.open('space', const FileTab(path));
+      await tabs.open('space', const FileTab(path), line: 40, character: 3);
+      final tab = tabs.tabsOf('space').single;
+      expect(tab.line, 40);
+      expect(tab.character, 3);
+      tabs.split('space', tab.id, SplitDir.row);
+      expect(tab.root, isA<EditorBranch>());
+      expect(rpc.called('doc.open'), hasLength(1));
+      expect(rpc.called('layout.set'), isEmpty);
+      await tabs.close('space', tab.id);
+      tabs.dispose();
+    },
+  );
+
+  test('close_dirty_asks_and_cancel_keeps_tab', () async {
+    final rpc = FakeEditorRpc();
+    final tabs = EditorTabs(registry: DocRegistry(rpc: rpc));
+    await tabs.open('space', const FileTab(path));
+    final tab = tabs.activeTab('space')!;
+    tab.doc!.controller.replaceSelection('x');
+    var asked = 0;
+    tabs.confirmClose = (tab) async {
+      asked++;
+      return EditorCloseChoice.cancel;
+    };
+    expect(await tabs.close('space', tab.id), isFalse);
+    expect(asked, 1);
+    expect(tabs.activeTab('space'), tab);
+    tabs.dispose();
+  });
+
+  test('closing_file_view_preserves_shared_diff_document', () async {
+    final rpc = FakeEditorRpc();
+    final tabs = EditorTabs(registry: DocRegistry(rpc: rpc));
+    addTearDown(tabs.dispose);
+    await tabs.open('file', const FileTab(path));
+    await tabs.open('diff', const DiffTab(path));
+    final file = tabs.activeTab('file')!;
+    final diff = tabs.activeTab('diff')!;
+    expect(file.doc, same(diff.doc));
+    file.doc!.controller.replaceSelection('local');
+    var confirmations = 0;
+    tabs.confirmClose = (_) async {
+      confirmations++;
+      return EditorCloseChoice.cancel;
+    };
+    expect(await tabs.close('file', file.id), isTrue);
+    expect(confirmations, 0);
+    expect(diff.doc!.controller.text, 'localabc');
+    expect(rpc.called('doc.revert'), isEmpty);
+    expect(await tabs.close('diff', diff.id), isFalse);
+    expect(confirmations, 1);
+  });
+
+  test('simultaneous_closes_only_confirm_the_last_shared_view', () async {
+    final rpc = FakeEditorRpc();
+    final tabs = EditorTabs(registry: DocRegistry(rpc: rpc));
+    addTearDown(tabs.dispose);
+    await tabs.open('space', const FileTab(path));
+    await tabs.open('space', const DiffTab(path));
+    final [file, diff] = tabs.tabsOf('space');
+    file.doc!.controller.replaceSelection('local');
+    var confirmations = 0;
+    tabs.confirmClose = (_) async {
+      confirmations++;
+      return EditorCloseChoice.cancel;
+    };
+    expect(
+      await Future.wait([
+        tabs.close('space', file.id),
+        tabs.close('space', diff.id),
+      ]),
+      [true, false],
+    );
+    expect(confirmations, 1);
+  });
+
+  test('dirty_document_with_remote_lease_closes_without_prompt', () async {
+    final rpc = FakeEditorRpc()
+      ..lease = other
+      ..dirty = true;
+    final tabs = EditorTabs(registry: DocRegistry(rpc: rpc));
+    addTearDown(tabs.dispose);
+    await tabs.open('space', const FileTab(path));
+    final tab = tabs.activeTab('space')!;
+    expect(tabs.dirtyTabs, isEmpty);
+    expect(await tabs.close('space', tab.id), isTrue);
+    expect(rpc.called('doc.revert'), isEmpty);
+  });
+}

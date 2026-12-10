@@ -1,5 +1,12 @@
 # Third-party notices
 
+## re_editor
+
+The editor source in `app/third_party/re_editor/` is vendored from
+[reqable/re-editor at 7426377](https://github.com/reqable/re-editor/tree/7426377f685778e7e9711f71e3a3077d64e44a31).
+It is distributed under the [MIT license](app/third_party/re_editor/LICENSE).
+Local changes are listed in [PATCHES.md](app/third_party/re_editor/PATCHES.md).
+
 ## herdr-core
 
 Krill adapts protocol, terminal, and daemon runtime code from [herdr-core v0.1.23](https://github.com/herdrdev/herdr-core/tree/d21484342a1431b018f41e753b328ad049983649), commit `d21484342a1431b018f41e753b328ad049983649`.

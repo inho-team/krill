@@ -599,5 +599,63 @@
       }
     }
   },
-  "d3_list_truncated": "일부 항목은 생략됐어요"
+  "d3_list_truncated": "일부 항목은 생략됐어요",
+  "editor_readonly_large": "파일이 커서 읽기 전용으로 열었어요",
+  "editor_binary": "바이너리 파일은 열 수 없어요",
+  "editor_leased_by": "{device}에서 편집 중이에요",
+  "editor_no_lease": "임대 없음",
+  "editor_recovery_conflict": "내 편집 내용이 데몬 버전과 달라요",
+  "editor_compare_remote": "버전 비교",
+  "editor_use_remote": "데몬 버전 쓰기",
+  "editor_edit_rejected": "편집 내용을 동기화하지 못했어요",
+  "editor_finish_composing": "글자 조합을 끝낸 뒤 저장하세요",
+  "editor_take_lease": "여기서 편집",
+  "editor_disk_changed": "디스크의 파일이 바뀌었어요",
+  "editor_disk_deleted": "디스크에서 파일이 지워졌어요",
+  "editor_compare_disk": "디스크 버전과 비교",
+  "editor_use_disk": "디스크 버전 쓰기",
+  "editor_keep_mine": "내 버전으로 저장",
+  "editor_unsaved_close": "저장하지 않은 변경이 있어요",
+  "editor_save": "저장",
+  "editor_discard": "버리기",
+  "editor_cancel": "취소",
+  "editor_reloaded_remote": "연결이 끊긴 동안 다른 기기가 고쳐서 그 내용을 불러왔어요",
+  "editor_lease_lost": "다른 기기가 편집을 가져갔어요",
+  "diff_side_by_side": "나란히",
+  "diff_inline": "한 줄",
+  "comment_add": "메모",
+  "comment_send": "메모 {count}개 보내기",
+  "comment_target": "받을 에이전트",
+  "comment_prompt_pending": "에이전트가 질문에 대한 답을 기다리고 있어요",
+  "comment_too_long": "메모가 너무 길어요(16 KiB까지)",
+  "comment_target_gone": "받을 터미널이 끝났어요",
+  "hunk_revert": "되돌리기",
+  "hunk_stage": "스테이징",
+  "hunk_stage_needs_save": "저장한 뒤 스테이징할 수 있어요",
+  "blame_toggle": "blame",
+  "blame_uncommitted": "커밋 안 됨",
+  "history_title": "파일 이력",
+  "@editor_leased_by": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "@comment_send": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "editor_find": "찾기",
+  "editor_replace": "바꾸기",
+  "editor_replace_all": "모두 바꾸기",
+  "editor_match_case": "대소문자 구분",
+  "editor_regex": "정규식",
+  "editor_save_all": "모두 저장",
+  "editor_dont_save": "저장 안 함",
+  "editor_blame_after_save": "저장한 뒤 다시 보여요",
+  "editor_empty_history": "이 파일의 커밋이 없어요"
 }

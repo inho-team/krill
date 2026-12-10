@@ -24,6 +24,8 @@ dependencies:
   mobile_scanner: 7.5.0
   path_provider: 2.1.6
   path_provider_foundation: 2.5.1
+  re_editor:
+    path: third_party/re_editor
   rust_lib_krill:
     path: rust_builder
   window_manager: 0.5.1

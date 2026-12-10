@@ -123,6 +123,26 @@ fn show_reads_head_index_and_old_renamed_path() {
 }
 
 #[test]
+fn show_reads_first_parent_and_maps_missing_parent() {
+    let (repo, file) = Repo::fixture();
+    let initial = repo.git(&["rev-parse", "HEAD"]);
+    assert_eq!(
+        show(&file, &format!("{initial}^")).unwrap_err().code(),
+        "not_found"
+    );
+    fs::write(&file, "changed\n").unwrap();
+    let second = repo.commit("change");
+    assert_eq!(
+        show(&file, &format!("{second}^")).unwrap(),
+        b"one\ntwo\nthree\n"
+    );
+    assert_eq!(
+        show(&file, &format!("{second}^2")).unwrap_err().code(),
+        "invalid_params"
+    );
+}
+
+#[test]
 fn show_reports_missing_objects_and_rejects_options() {
     let (repo, file) = Repo::fixture();
     assert_eq!(show(&file, "deadbeef").unwrap_err().code(), "not_found");
