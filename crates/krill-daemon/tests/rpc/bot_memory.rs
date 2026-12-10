@@ -417,6 +417,72 @@ fn partial_decision_keeps_inbox_open() {
 }
 
 #[test]
+fn rpc_log_31st_line_creates_month_archive() {
+    let (mut fixture, terminal) = fixture();
+    let entries: Vec<_> = (1..=31)
+        .map(|index| {
+            fixture.client.call(
+                LOG,
+                log_request(
+                    terminal,
+                    &format!("log-{index}"),
+                    None,
+                    &format!("work entry {index:02}"),
+                ),
+            )
+        })
+        .collect();
+    let first = entries[0]["line"].as_str().unwrap();
+    let month = first.strip_prefix("- ").unwrap().get(..7).unwrap();
+    let archive = memory(&fixture)
+        .with_file_name("memory")
+        .join(format!("log-{month}.md"));
+    assert_eq!(fs::read_to_string(archive).unwrap(), format!("{first}\n"));
+    assert_eq!(entries[30]["archived"], 1);
+    let current = show(&mut fixture, terminal, None);
+    let current = current["text"].as_str().unwrap();
+    let lines: Vec<_> = current
+        .lines()
+        .filter(|line| line.starts_with("- "))
+        .collect();
+    let expected: Vec<_> = entries[1..]
+        .iter()
+        .map(|entry| entry["line"].as_str().unwrap())
+        .collect();
+    assert_eq!(lines, expected);
+}
+
+#[test]
+fn rpc_propose_over_cap_is_rejected() {
+    let (mut fixture, terminal) = fixture();
+    let seed = format!("- {}\n", "가".repeat(300)).repeat(7);
+    let remainder = "나".repeat(100);
+    let document =
+        format!("# 업무 선호도\n{seed}- {remainder}\n\n# 업무 프로세스\n\n# 작업 기록\n");
+    let path = memory(&fixture);
+    fs::write(&path, &document).unwrap();
+
+    let error = fixture
+        .client
+        .request(PROPOSE, proposal(terminal, "p", None, "다"))
+        .unwrap_err();
+    assert_eq!(error.message, "bot_memory_too_long");
+    assert_eq!(fs::read_to_string(path).unwrap(), document);
+    let mut store = krill_core::store::Store::open(&fixture.daemon.paths.db()).unwrap();
+    let count: i64 = store
+        .tx(|tx| {
+            Ok(
+                tx.query_row("SELECT count(*) FROM bot_memory_proposals", [], |row| {
+                    row.get(0)
+                })?,
+            )
+        })
+        .unwrap();
+    assert_eq!(count, 0);
+    assert!(inbox_items(&mut fixture.client, true).is_empty());
+}
+
+#[test]
 fn recall_is_scoped_to_caller_bot() {
     let (mut fixture, terminal) = fixture();
     fixture.create("api", "member");
