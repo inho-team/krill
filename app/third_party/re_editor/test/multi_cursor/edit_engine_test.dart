@@ -4,6 +4,71 @@ import 'package:re_editor/re_editor.dart';
 import 'support.dart';
 
 void main() {
+  test(
+    'line-preserving edit keeps uneven segment boundaries and undo state',
+    () {
+      final original = CodeLines([
+        for (final (prefix, size) in [('한', 11), ('😀', 17), ('bc', 9)])
+          CodeLineSegment.of(
+            codeLines: [for (var i = 0; i < size; i++) CodeLine('$prefix$i')],
+          ),
+      ]);
+      final c = CodeLineEditingController(codeLines: original);
+      c.setSelections([
+        caret(2, 1),
+        sel(25, 3, 25, 2),
+        caret(25, 0),
+      ], primaryIndex: 1);
+      final before = c.value;
+      final originalText = c.text;
+      c.replaceSelection('X');
+      expect(c.text, applySequential(originalText, c.lastEditBatch!.edits));
+      expect(c.codeLines[2].text, '한X2');
+      expect(c.codeLines[25].text, 'X😀X4');
+      expect(c.selections.items, [caret(2, 2), caret(25, 1), caret(25, 4)]);
+      expect(c.selections.primaryIndex, 2);
+      expect(c.codeLines.segments.map((s) => s.length), [11, 17, 9]);
+      expect(
+        c.codeLines.segments.last.codeLines,
+        same(original.segments.last.codeLines),
+      );
+      final after = c.text;
+      c.undo();
+      expect(c.value, before);
+      expect(applySequential(after, c.lastEditBatch!.edits), originalText);
+    },
+  );
+
+  test('100 scattered carets preserve text and selection on insert and delete', () {
+    final text = List.generate(10000, (i) => '    let 수$i = "😀";').join('\n');
+    final c = mc(text);
+    final selections = [for (var i = 50; i < 10000; i += 100) caret(i, 4)];
+    c.setSelections(selections);
+    final inserted = <int>[];
+    final deleted = <int>[];
+    for (var i = 0; i < 81; i++) {
+      final watch = Stopwatch()..start();
+      c.replaceSelection('x');
+      watch.stop();
+      if (i >= 20) inserted.add(watch.elapsedMicroseconds);
+      watch
+        ..reset()
+        ..start();
+      c.deleteBackward();
+      watch.stop();
+      if (i >= 20) deleted.add(watch.elapsedMicroseconds);
+    }
+    inserted.sort();
+    deleted.sort();
+    // ignore: avoid_print
+    print(
+      '100 caret medians: insert ${inserted[30]} µs, delete ${deleted[30]} µs',
+    );
+    expect(c.text, text);
+    expect(c.selections.items, selections);
+    expect(c.lastEditBatch!.edits, hasLength(100));
+  });
+
   test('insert_at_three_carets_same_and_other_lines', () {
     final c = mc('a|b|c\nd¦e');
     c.replaceSelection('X');
