@@ -33,6 +33,7 @@ import '../model/layout_editor.dart';
 import '../model/machine_state.dart';
 import '../model/protocol.dart';
 import '../platform/window_chrome.dart';
+import '../scm/scm_model.dart';
 import '../theme/tokens.dart';
 import 'goto_picker.dart';
 import 'palette.dart';
@@ -658,6 +659,11 @@ class _DesktopShellState extends State<DesktopShell> {
     } on Object {
       if (mounted) _toast(_l10n.d1_operation_failed, kind: ToastKind.error);
     }
+  }
+
+  void _showScmNotice(ScmNotice notice) {
+    final (title, body, kind) = scmToast(_l10n, notice);
+    _toast(title, body: body, kind: kind);
   }
 
   void _toast(
@@ -1287,6 +1293,9 @@ class _DesktopShellState extends State<DesktopShell> {
                 branch: _branch,
                 firstFocus: _panelFocus,
                 refresh: _panelRefresh,
+                rawEvents: _machine.rawEvents,
+                reconnected: _machine.reconnected,
+                onScmNotice: _showScmNotice,
                 editorBody: switch ((kind, _intel)) {
                   (DesktopPanelKind.search, final intel?) => _workspaceSearch(
                     context,

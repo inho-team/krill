@@ -897,5 +897,110 @@
   "inbox_agenda": "일정 #{id}",
   "@inbox_agenda": {"placeholders": {"id": {"type": "int"}}},
   "inbox_message": "메시지 #{id}",
-  "@inbox_message": {"placeholders": {"id": {"type": "int"}}}
+  "@inbox_message": {"placeholders": {"id": {"type": "int"}}},
+  "scm_source_control": "소스 컨트롤",
+  "scm_branch": "브랜치",
+  "scm_detached": "분리된 HEAD",
+  "scm_staged": "스테이지됨",
+  "scm_changes": "변경",
+  "scm_conflicts": "충돌",
+  "scm_stage_all": "모두 담기",
+  "scm_unstage_all": "모두 빼기",
+  "scm_stage_file": "{file} 스테이지",
+  "scm_unstage_file": "{file} 스테이지에서 빼기",
+  "scm_commit_message": "커밋 메시지",
+  "scm_commit": "커밋",
+  "scm_committing": "커밋 중…",
+  "scm_push": "푸시",
+  "scm_push_origin": "origin에 올리기",
+  "scm_confirm_push": "원격 브랜치에 커밋을 올릴까요?",
+  "scm_create_pr": "PR 만들기",
+  "scm_pr_open": "열림",
+  "scm_pr_closed": "닫힘",
+  "scm_pr_merged": "병합됨",
+  "scm_external_link_error": "PR 링크를 열지 못했어요.",
+  "scm_recent_commits": "최근 커밋",
+  "scm_open_log": "기록 열기",
+  "scm_operation": "{name} 진행 중",
+  "scm_conflict_count": "충돌 {count}개",
+  "scm_continue": "계속",
+  "scm_skip": "건너뛰기",
+  "scm_abort": "중단",
+  "scm_confirm_abort": "진행 중인 Git 작업을 중단할까요?",
+  "scm_finish_terminal": "터미널에서 끝내 주세요.",
+  "scm_find_branch": "브랜치 검색",
+  "scm_new_branch": "새 브랜치…",
+  "scm_branch_name": "브랜치 이름",
+  "scm_branch_start": "시작점(선택)",
+  "scm_create_branch": "브랜치 만들기",
+  "scm_checkout": "브랜치 전환",
+  "scm_confirm_checkout": "{name} 브랜치로 전환할까요?",
+  "scm_pr_title": "제목",
+  "scm_pr_body": "본문",
+  "scm_pr_base": "대상 브랜치(선택)",
+  "scm_pr_draft": "초안",
+  "scm_commit_done": "변경 사항을 커밋했어요.",
+  "scm_push_done": "커밋을 올렸어요.",
+  "scm_pr_created": "PR을 만들었어요.",
+  "scm_push_rejected": "원격이 앞서 있어요. 터미널에서 pull 후 다시 올려 주세요.",
+  "scm_pick_conflict": "소스 컨트롤에서 충돌을 해결해 주세요.",
+  "scm_cherry_pick": "Cherry-pick",
+  "scm_revert": "Revert",
+  "scm_confirm_pick": "{branch} 브랜치에 {commit} 커밋을 적용할까요?",
+  "scm_confirm_revert": "{branch} 브랜치에서 {commit} 커밋을 되돌릴까요?",
+  "@scm_stage_file": {
+    "placeholders": {
+      "file": {
+        "type": "String"
+      }
+    }
+  },
+  "@scm_unstage_file": {
+    "placeholders": {
+      "file": {
+        "type": "String"
+      }
+    }
+  },
+  "@scm_operation": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@scm_conflict_count": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@scm_confirm_checkout": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@scm_confirm_pick": {
+    "placeholders": {
+      "commit": {
+        "type": "String"
+      },
+      "branch": {
+        "type": "String"
+      }
+    }
+  },
+  "@scm_confirm_revert": {
+    "placeholders": {
+      "commit": {
+        "type": "String"
+      },
+      "branch": {
+        "type": "String"
+      }
+    }
+  }
 }

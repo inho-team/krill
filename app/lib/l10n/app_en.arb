@@ -897,5 +897,110 @@
   "inbox_agenda": "Agenda #{id}",
   "@inbox_agenda": {"placeholders": {"id": {"type": "int"}}},
   "inbox_message": "Message #{id}",
-  "@inbox_message": {"placeholders": {"id": {"type": "int"}}}
+  "@inbox_message": {"placeholders": {"id": {"type": "int"}}},
+  "scm_source_control": "Source control",
+  "scm_branch": "Branch",
+  "scm_detached": "Detached HEAD",
+  "scm_staged": "Staged",
+  "scm_changes": "Changes",
+  "scm_conflicts": "Conflicts",
+  "scm_stage_all": "Stage all",
+  "scm_unstage_all": "Unstage all",
+  "scm_stage_file": "Stage {file}",
+  "@scm_stage_file": {
+    "placeholders": {
+      "file": {
+        "type": "String"
+      }
+    }
+  },
+  "scm_unstage_file": "Unstage {file}",
+  "@scm_unstage_file": {
+    "placeholders": {
+      "file": {
+        "type": "String"
+      }
+    }
+  },
+  "scm_commit_message": "Commit message",
+  "scm_commit": "Commit",
+  "scm_committing": "Committing…",
+  "scm_push": "Push",
+  "scm_push_origin": "Publish to origin",
+  "scm_confirm_push": "Push commits to the remote branch?",
+  "scm_create_pr": "Create PR",
+  "scm_pr_open": "Open",
+  "scm_pr_closed": "Closed",
+  "scm_pr_merged": "Merged",
+  "scm_external_link_error": "Could not open the PR link.",
+  "scm_recent_commits": "Recent commits",
+  "scm_open_log": "Open history",
+  "scm_operation": "{name} in progress",
+  "@scm_operation": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "scm_conflict_count": "{count} conflicts",
+  "@scm_conflict_count": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "scm_continue": "Continue",
+  "scm_skip": "Skip",
+  "scm_abort": "Abort",
+  "scm_confirm_abort": "Abort the current Git operation?",
+  "scm_finish_terminal": "Finish in the terminal.",
+  "scm_find_branch": "Search branches",
+  "scm_new_branch": "New branch…",
+  "scm_branch_name": "Branch name",
+  "scm_branch_start": "Start point (optional)",
+  "scm_create_branch": "Create branch",
+  "scm_checkout": "Switch branch",
+  "scm_confirm_checkout": "Switch to {name}?",
+  "@scm_confirm_checkout": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "scm_pr_title": "Title",
+  "scm_pr_body": "Description",
+  "scm_pr_base": "Base branch (optional)",
+  "scm_pr_draft": "Draft",
+  "scm_commit_done": "Changes committed.",
+  "scm_push_done": "Commits pushed.",
+  "scm_pr_created": "Pull request created.",
+  "scm_push_rejected": "The remote branch is ahead. Pull in the terminal, then push again.",
+  "scm_pick_conflict": "Resolve the conflicts in Source control.",
+  "scm_cherry_pick": "Cherry-pick",
+  "scm_revert": "Revert",
+  "scm_confirm_pick": "Apply {commit} to {branch}?",
+  "@scm_confirm_pick": {
+    "placeholders": {
+      "commit": {
+        "type": "String"
+      },
+      "branch": {
+        "type": "String"
+      }
+    }
+  },
+  "scm_confirm_revert": "Revert {commit} on {branch}?",
+  "@scm_confirm_revert": {
+    "placeholders": {
+      "commit": {
+        "type": "String"
+      },
+      "branch": {
+        "type": "String"
+      }
+    }
+  }
 }

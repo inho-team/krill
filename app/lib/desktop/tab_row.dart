@@ -23,7 +23,7 @@ enum DesktopPanelKind {
 
   (IconData, String) presentation(AppLocalizations l10n) => switch (this) {
     files => (Icons.folder_outlined, l10n.d1_panel_files),
-    changes => (Icons.difference_outlined, l10n.d1_panel_changes),
+    changes => (Icons.account_tree_outlined, l10n.scm_source_control),
     search => (Icons.search, l10n.editor_search),
     problems => (Icons.error_outline, l10n.editor_problems),
     references => (Icons.find_in_page_outlined, l10n.editor_references),

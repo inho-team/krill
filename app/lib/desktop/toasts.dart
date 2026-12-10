@@ -2,11 +2,41 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
 import '../model/protocol.dart';
+import '../model/rpc_text.dart';
+import '../scm/scm_model.dart';
 import '../theme/tokens.dart';
 import '../widgets/icon_button.dart';
 import '../widgets/status_mark.dart';
 
 enum ToastKind { info, blocked, warning, error, success }
+
+(String, String?, ToastKind) scmToast(
+  AppLocalizations l10n,
+  ScmNotice notice,
+) => switch (notice) {
+  ScmCommitDone(:final commit) => (
+    l10n.scm_commit_done,
+    commit['subject'] as String?,
+    ToastKind.success,
+  ),
+  ScmPushDone() => (l10n.scm_push_done, null, ToastKind.success),
+  ScmPrCreated(:final pr) => (
+    l10n.scm_pr_created,
+    pr['title'] as String?,
+    ToastKind.success,
+  ),
+  ScmPushRejected(:final message) => (
+    l10n.scm_push_rejected,
+    message,
+    ToastKind.warning,
+  ),
+  ScmFailed(:final error) => (rpcText(l10n, error), null, ToastKind.error),
+  ScmPickConflict(:final files) => (
+    l10n.scm_pick_conflict,
+    files.join('\n'),
+    ToastKind.warning,
+  ),
+};
 
 class ToastNotice {
   const ToastNotice({
