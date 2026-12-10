@@ -619,6 +619,8 @@
   "editor_save": "Save",
   "editor_discard": "Discard",
   "editor_cancel": "Cancel",
+  "editor_problems": "Problems",
+  "editor_problems_empty": "No problems in this file",
   "editor_reloaded_remote": "Loaded changes from another device made while you were disconnected",
   "editor_lease_lost": "Another device took over editing",
   "diff_side_by_side": "Side by side",

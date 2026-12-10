@@ -355,7 +355,11 @@ class _EditorViewState extends State<EditorView> {
                 commentFormatter: commentFormatterFor(
                   editorLanguage(_doc.path),
                 ),
-                indicatorBuilder: editorIndicatorBuilder(_doc, widget.gutter),
+                indicatorBuilder: editorIndicatorBuilder(
+                  _doc,
+                  widget.gutter,
+                  extra: _intelligence?.gutterColumns ?? const [],
+                ),
                 lineBackground: widget.lineBackground == null
                     ? null
                     : (line) => widget.lineBackground!(_doc.docLineOf(line)),

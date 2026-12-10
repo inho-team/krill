@@ -619,6 +619,8 @@
   "editor_save": "저장",
   "editor_discard": "버리기",
   "editor_cancel": "취소",
+  "editor_problems": "문제",
+  "editor_problems_empty": "이 파일에 문제가 없어요",
   "editor_reloaded_remote": "연결이 끊긴 동안 다른 기기가 고쳐서 그 내용을 불러왔어요",
   "editor_lease_lost": "다른 기기가 편집을 가져갔어요",
   "diff_side_by_side": "나란히",

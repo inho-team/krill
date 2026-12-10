@@ -11,7 +11,7 @@ import '../widgets/icon_button.dart';
 import '../widgets/status_mark.dart';
 import 'pane_frame.dart';
 
-enum DesktopPanelKind { files, changes }
+enum DesktopPanelKind { files, changes, problems }
 
 String tabTitle(
   AppLocalizations l10n,
@@ -41,6 +41,7 @@ class DesktopTabRow extends StatelessWidget {
     this.focusNode,
     this.panel,
     this.onPanel,
+    this.showProblems = false,
     this.editorTabs = const [],
     this.activeEditor,
     this.onEditorSelect,
@@ -59,6 +60,7 @@ class DesktopTabRow extends StatelessWidget {
   final FocusNode? focusNode;
   final DesktopPanelKind? panel;
   final ValueChanged<DesktopPanelKind>? onPanel;
+  final bool showProblems;
   final List<EditorTab> editorTabs;
   final String? activeEditor;
   final ValueChanged<String>? onEditorSelect, onEditorClose;
@@ -131,6 +133,12 @@ class DesktopTabRow extends StatelessWidget {
                   DesktopPanelKind.changes,
                   size.maxWidth < KrillSizes.palette,
                 ),
+                if (showProblems)
+                  _toggle(
+                    l10n,
+                    DesktopPanelKind.problems,
+                    size.maxWidth < KrillSizes.palette,
+                  ),
               ],
               if (windows) ...[
                 const DragToMoveArea(
@@ -276,12 +284,14 @@ class DesktopTabRow extends StatelessWidget {
 
   Widget _toggle(AppLocalizations l10n, DesktopPanelKind kind, bool compact) {
     final selected = panel == kind;
-    final icon = kind == DesktopPanelKind.files
-        ? Icons.folder_outlined
-        : Icons.difference_outlined;
-    final label = kind == DesktopPanelKind.files
-        ? l10n.d1_panel_files
-        : l10n.d1_panel_changes;
+    final (icon, label) = switch (kind) {
+      DesktopPanelKind.files => (Icons.folder_outlined, l10n.d1_panel_files),
+      DesktopPanelKind.changes => (
+        Icons.difference_outlined,
+        l10n.d1_panel_changes,
+      ),
+      DesktopPanelKind.problems => (Icons.error_outline, l10n.editor_problems),
+    };
     final handler = onPanel;
     if (compact) {
       return KrillIconButton(

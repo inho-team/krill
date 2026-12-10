@@ -12,6 +12,7 @@ import '../../lsp/capabilities.dart';
 import '../../lsp/lsp_client.dart';
 import '../../lsp/lsp_events.dart';
 import '../../lsp/lsp_status_model.dart';
+import 'editor_intel_pane.dart';
 
 class DesktopIntelSession {
   DesktopIntelSession({
@@ -29,6 +30,11 @@ class DesktopIntelSession {
       requests: const NullServerRequests(),
       status: status,
       acceptNotifications: () => _visible,
+      onRefresh: (lang, root, method) {
+        for (final pane in _panes) {
+          pane.refreshLsp(lang, root, method);
+        }
+      },
       onShowMessage: (_, _, message, type) {
         if (_visible) onMessage?.call(message, type);
       },
@@ -45,6 +51,22 @@ class DesktopIntelSession {
   final _attached = <EditorDocument, ({int count, VoidCallback detach})>{};
   bool _visible = false;
   bool _disposed = false;
+  final _panes = <EditorIntelPane>{};
+  EditorIntelPane? _activePane;
+
+  EditorIntelPane? get activePane =>
+      _visible ? _activePane ?? _panes.firstOrNull : null;
+
+  void activatePane(EditorIntelPane pane) {
+    if (_panes.contains(pane)) _activePane = pane;
+  }
+
+  void registerPane(EditorIntelPane pane) => _panes.add(pane);
+
+  void unregisterPane(EditorIntelPane pane) {
+    _panes.remove(pane);
+    if (_activePane == pane) _activePane = null;
+  }
 
   void setVisible(bool visible) {
     if (_disposed || _visible == visible) return;
@@ -89,6 +111,8 @@ class DesktopIntelSession {
       entry.detach();
     }
     _attached.clear();
+    _panes.clear();
+    _activePane = null;
     status.dispose();
     diagnostics.dispose();
     caps.dispose();

@@ -69,6 +69,29 @@ class ReEditorGeometry implements EditorGeometry {
     return rangeRect(DocRange(pos, pos))?.left;
   }
 
+  void reveal(Pos at) {
+    final state = key.currentState;
+    if (state == null) return;
+    final line = at.line.clamp(0, doc.controller.lineCount - 1);
+    var display = doc.displayLineOf(line);
+    while (display >= 0 &&
+        doc.docLineOf(display) != line &&
+        doc.controller.codeLines[display].chunkParent) {
+      doc.controller.expandChunk(display);
+      display = doc.displayLineOf(line);
+    }
+    if (display < 0) return;
+    final column = utf16Column(
+      doc.controller.codeLines[display].text,
+      at.character,
+    );
+    doc.controller.selection = CodeLineSelection.collapsed(
+      index: display,
+      offset: column,
+    );
+    state.reveal(CodeLinePosition(index: display, offset: column));
+  }
+
   @override
   Rect get bounds {
     final render = key.currentContext?.findRenderObject();

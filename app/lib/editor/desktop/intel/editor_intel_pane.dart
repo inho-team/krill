@@ -10,11 +10,15 @@ import '../../document.dart';
 import '../../intel/intel_document.dart';
 import '../../intel/line_decorations.dart';
 import '../../intel/markup_view.dart';
+import '../../intel/pull_diagnostics.dart';
 import '../../intel/word_range.dart';
+import '../../lsp/capabilities.dart';
 import '../../protocol.dart';
+import '../gutter.dart';
 import 'completion_controller.dart';
 import 'completion_overlay.dart';
 import 'desktop_intel_session.dart';
+import 'diagnostic_gutter.dart';
 import 'editor_geometry.dart';
 import 'hover_controller.dart';
 import 'popup_layer.dart';
@@ -64,6 +68,25 @@ class EditorIntelPane {
       status: session.status,
     );
     hover.state.addListener(_showHover);
+    pullDiagnostics = PullDiagnostics(
+      doc: doc,
+      bridge: session.bridge,
+      diagnostics: session.diagnostics,
+      client: session.client,
+      caps: session.caps,
+      status: session.status,
+    );
+    gutterColumns = [
+      diagnosticGutterColumn(
+        session.diagnostics,
+        doc,
+        popups,
+        geometry: geometry,
+        reveal: reveal,
+      ),
+    ];
+    session.registerPane(this);
+    if (focus.hasFocus) session.activatePane(this);
     _changes = doc.changes.listen(_edited);
     document.controller.addListener(_selectionChanged);
     _caretRevision = doc.revision;
@@ -76,10 +99,12 @@ class EditorIntelPane {
   final EditorDocument document;
   final IntelDocument doc;
   final FocusNode focus;
-  final EditorGeometry geometry;
+  final ReEditorGeometry geometry;
   late final CompletionController completion;
   late final SignatureHelpController signature;
   late final HoverController hover;
+  late final PullDiagnostics pullDiagnostics;
+  late final List<GutterColumn> gutterColumns;
   late final IntelDecorations decorations;
   late final PopupLayer popups;
   late final VoidCallback detach;
@@ -117,10 +142,26 @@ class EditorIntelPane {
   }
 
   void _focusChanged() {
-    if (!focus.hasFocus) {
+    if (focus.hasFocus) {
+      session.activatePane(this);
+    } else {
       completion.dismiss();
       signature.dismiss();
       hover.dismiss();
+    }
+  }
+
+  void reveal(Pos at) {
+    geometry.reveal(at);
+    focus.requestFocus();
+  }
+
+  void refreshLsp(String lang, String root, String method) {
+    final language = doc.lang;
+    if (language != null &&
+        serverLanguage(language) == lang &&
+        method == 'workspace/diagnostic/refresh') {
+      pullDiagnostics.refresh();
     }
   }
 
@@ -247,6 +288,8 @@ class EditorIntelPane {
   }
 
   void dispose() {
+    session.unregisterPane(this);
+    pullDiagnostics.dispose();
     FocusManager.instance.removeEarlyKeyEventHandler(_onKey);
     focus.removeListener(_focusChanged);
     document.controller.removeListener(_selectionChanged);

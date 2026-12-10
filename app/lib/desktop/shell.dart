@@ -10,6 +10,7 @@ import '../editor/desktop/conflict_view.dart';
 import '../editor/desktop/editor_tab_view.dart';
 import '../editor/desktop/editor_tabs.dart';
 import '../editor/desktop/intel/desktop_intel_session.dart';
+import '../editor/desktop/intel/problems_view.dart';
 import '../editor/desktop/open_editor.dart';
 import '../editor/desktop/path_links.dart';
 import '../editor/document.dart';
@@ -1073,6 +1074,7 @@ class _DesktopShellState extends State<DesktopShell> {
             active: editor == null ? tab?.id : null,
             editorTabs: space == null ? const [] : _editorTabs.tabsOf(space.id),
             activeEditor: editor?.id,
+            showProblems: editor?.doc != null && _intel != null,
             onEditorSelect: space == null
                 ? null
                 : (id) => _editorTabs.activate(space.id, id),
@@ -1130,6 +1132,14 @@ class _DesktopShellState extends State<DesktopShell> {
                     branch: _branch,
                     firstFocus: _panelFocus,
                     refresh: _panelRefresh,
+                    editorBody:
+                        kind == DesktopPanelKind.problems && _intel != null
+                        ? ProblemsView(
+                            diagnostics: _intel!.diagnostics,
+                            path: editor?.doc?.path,
+                            onNavigate: (at) => _intel?.activePane?.reveal(at),
+                          )
+                        : null,
                     onOpenFile: (path) =>
                         unawaited(_editorTabs.open(space.id, FileTab(path))),
                     onOpenChange: (path) => unawaited(

@@ -31,8 +31,9 @@ class GutterModel extends ChangeNotifier {
 
 CodeIndicatorBuilder editorIndicatorBuilder(
   EditorDocument doc,
-  GutterModel? gutter,
-) =>
+  GutterModel? gutter, {
+  List<GutterColumn> extra = const [],
+}) =>
     (context, editing, chunks, notifier) => Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -76,6 +77,7 @@ CodeIndicatorBuilder editorIndicatorBuilder(
                       ),
                     ),
                   ...gutter.columns,
+                  ...extra,
                   if (gutter.blame != null)
                     GutterColumn(
                       id: 'blame',
