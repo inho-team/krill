@@ -37,6 +37,51 @@ class _Bridge extends FakeIntelBridge {
 }
 
 void main() {
+  testWidgets('accepted_server_edit_does_not_expire_during_apply', (
+    tester,
+  ) async {
+    final bridge = _Bridge()
+      ..steps = [
+        const fx.EditStep.create(
+          path: '/p/new.rs',
+          overwrite: false,
+          ignoreIfExists: false,
+        ),
+      ];
+    final preview = Completer<Set<int>?>();
+    final applying = Completer<JsonObject>();
+    var attempts = 0;
+    var notices = 0;
+    final applier = EditApplier(
+      bridge: bridge,
+      call: (method, _) async {
+        if (method == 'edit.apply') {
+          attempts++;
+          return applying.future;
+        }
+        return {'dir': '/p'};
+      },
+      newKey: nextEditKey,
+      openDoc: (_) => null,
+      preview: (_) => preview.future,
+    );
+    final requests = DesktopServerRequests(
+      bridge: bridge,
+      applier: () => applier,
+      onExpired: () => notices++,
+    );
+    final reply = requests.handle('workspace/applyEdit', {});
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 54));
+    preview.complete({0});
+    await tester.pump();
+    expect(attempts, 1);
+    await tester.pump(const Duration(seconds: 2));
+    applying.complete({'applied': true});
+    expect(await reply, {'applied': true});
+    expect(notices, 0);
+  });
+
   testWidgets('server_edit_expiry_closes_preview_and_prevents_late_apply', (
     tester,
   ) async {

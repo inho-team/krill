@@ -43,6 +43,7 @@ class DesktopServerRequests implements ServerRequestHandler {
         edit.editJson,
         label: edit.label,
         cancellation: cancellation,
+        onApplyStarted: deadline.cancel,
       );
       return switch (result) {
         EditApplied() => {'applied': true},

@@ -21,6 +21,13 @@
 - 봇 장기 메모리(설계 중)
 - 보류: Linux 검증, macOS Developer ID 서명
 
+## 2026-12-10 편집기 계획 5 재리뷰 후속
+
+- 숨긴 탭을 닫아 문서의 마지막 참조가 해제되면 정규 경로의 진단을 지운다. 단순 화면 전환 중에는 진단을 보존한다. `diagnostics_are_removed_when_the_hidden_document_closes`
+- 서버발 편집이 실제 적용을 시작하면 55초 만료 타이머를 해제한다. 마감 직전에 선택한 편집이 진행 중일 때 재실행 안내가 뜨지 않는다. `accepted_server_edit_does_not_expire_during_apply`
+
+`origin/main`의 `8c979f4`를 작업 브랜치에 반영했다. `flutter analyze`는 문제 0건, 릴리스 브리지를 사용한 `flutter test`는 324개 통과였다.
+
 ## 2026-12-10 편집기 계획 5 리뷰 후속
 
 [계획 5](../superpowers/plans/2026-12-09-krill-editor-5-desktop-intelligence.md)의 독립 리뷰에서 확인한 다섯 건을 수정했다. 변경 전에 새 회귀 시험의 실패를 확인했다.
