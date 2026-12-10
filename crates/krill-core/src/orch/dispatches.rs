@@ -324,7 +324,12 @@ fn require(tx: &Transaction<'_>, id: i64) -> Result<Dispatch, StoreError> {
     get(tx, id)?.ok_or_else(|| missing("dispatch", id))
 }
 
-fn latest_worker(tx: &Transaction<'_>, task_id: i64) -> Result<Option<Dispatch>, StoreError> {
+/// Returns the latest worker attempt for a task, excluding coordinator takeovers.
+///
+/// # Errors
+///
+/// Returns a database error if lookup fails.
+pub fn latest_worker(tx: &Transaction<'_>, task_id: i64) -> Result<Option<Dispatch>, StoreError> {
     Ok(tx
         .query_row(
             &format!(

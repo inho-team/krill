@@ -12,7 +12,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::orch::{Mailbox, MailboxState};
-use crate::runtime::{TermId, diagnostic};
+use crate::runtime::{TermId, TermInfo, diagnostic};
 use crate::store_handle::StoreHandle;
 
 use super::{Server, params, rpc_error};
@@ -119,9 +119,11 @@ pub(super) fn call(server: &Server, method: &str, args: Value) -> Result<Value, 
         wire::RUN_CREATE => task::run_create(server, &params(args)?),
         wire::RUN_CURRENT => task::run_current(server, &params(args)?),
         wire::RUN_LIST => task::run_list(server, params(args)?),
+        wire::RUN_CONTRACT => task::run_contract(server, &params(args)?),
         wire::TASK_CREATE => task::task_create(server, &params(args)?),
         wire::TASK_LIST => task::task_list(server, &params(args)?),
         wire::TASK_UPDATE => task::task_update(server, &params(args)?),
+        wire::TASK_TAKEOVER => task::task_takeover(server, &params(args)?),
         wire::WORKER_PREPARE => worker::prepare(server, &params(args)?),
         wire::WORKER_SPAWN => worker::spawn(server, params(args)?),
         wire::SEND => mail::send(server, &params(args)?),
@@ -176,12 +178,7 @@ pub(in crate::server) fn restore(server: &Server) {
     }
 }
 
-fn restore_terminal(
-    server: &Server,
-    terminal: &crate::runtime::TermInfo,
-    unannounced: bool,
-    close: Option<i64>,
-) {
+fn restore_terminal(server: &Server, terminal: &TermInfo, unannounced: bool, close: Option<i64>) {
     if unannounced {
         notify(server, terminal.id.0);
     }
@@ -404,6 +401,13 @@ fn coordinator_run(
 
 fn required_dispatch(tx: &Transaction<'_>, id: i64) -> Result<dispatches::Dispatch, StoreError> {
     dispatches::get(tx, id)?.ok_or_else(|| missing("dispatch", id))
+}
+
+fn required_terminal(server: &Server, id: u32) -> Result<TermInfo, StoreError> {
+    server
+        .runtime
+        .terminal(TermId(id))
+        .map_err(|_| missing("terminal", i64::from(id)))
 }
 
 pub(crate) fn close_worker(server: &Server, worker: dispatches::WorkerIdentity) {

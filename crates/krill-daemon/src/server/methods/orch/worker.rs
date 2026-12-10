@@ -1,6 +1,8 @@
+use std::path::{Path, PathBuf};
 use std::sync::PoisonError;
 
-use krill_core::orch::{dispatches, preamble, runs, tasks};
+use krill_core::git;
+use krill_core::orch::{dispatches, fence, preamble, runs, tasks};
 use krill_core::receipts::{self, Reservation};
 use krill_core::store::{StoreError, Transaction};
 use krill_protocol::api::TermReadParams;
@@ -9,25 +11,32 @@ use krill_protocol::{errors, orch as wire};
 use serde_json::{Value, json};
 
 use crate::platform::TERMINATE_SIGNAL;
-use crate::runtime::{RunRequest, RuntimeError, TermId};
+use crate::runtime::{RunRequest, RuntimeError, TermId, TermInfo};
 
 use super::{
     Receipt, Server, coordinator_run, invalid, missing, now, read as query, receipt_id, reject,
-    required_dispatch, store_error, task, write,
+    required_dispatch, required_terminal, store_error, task, write,
 };
+
+const SKIPPED_PATH_LIMIT: usize = 20;
 
 pub(super) fn prepare(server: &Server, request: &wire::WorkerPrepare) -> Result<Value, RpcError> {
     let receipt = Receipt::new(wire::WORKER_PREPARE, &request.key, request)?;
     receipt.mutate(server, |tx| {
         let caller = request.key.caller.terminal;
-        let terminal = server
-            .runtime
-            .terminal(TermId(caller))
-            .map_err(|_| missing("terminal", i64::from(caller)))?;
+        if request.kind.is_some() || request.fence.is_some() {
+            task::guard_fence_change(tx, caller)?;
+        }
+        let terminal = required_terminal(server, caller)?;
         let cwd = terminal
             .cwd
             .ok_or_else(|| missing("terminal working directory", i64::from(caller)))?;
-        let task = choose_task(tx, request)?;
+        let task = choose_task(tx, request, &cwd)?;
+        let fenced = task
+            .fence
+            .as_ref()
+            .is_some_and(|rules| rules.fence.is_active());
+        let launch = prepare_placement(tx, request, task.run_id, &cwd, fenced)?;
         let spec = request.spec.as_deref().unwrap_or(&task.spec);
         let dispatch = dispatches::create(
             tx,
@@ -37,10 +46,10 @@ pub(super) fn prepare(server: &Server, request: &wire::WorkerPrepare) -> Result<
                 retry_of: request.retry_of,
                 keep_open: request.keep_open,
                 spec,
-                kind: None,
-                slot: None,
-                slot_index: None,
-                promote: false,
+                kind: request.kind,
+                slot: request.slot.as_deref(),
+                slot_index: request.slot_index,
+                promote: request.promote,
                 promote_allowed: request.promote_allowed,
                 mode: dispatches::Mode::Worker,
             },
@@ -59,17 +68,73 @@ pub(super) fn prepare(server: &Server, request: &wire::WorkerPrepare) -> Result<
             preamble,
             cwd,
             worktree: terminal.worktree,
-            base_commit: None,
-            skipped_uncommitted: Vec::new(),
-            skipped_total: 0,
-            fenced: false,
+            base_commit: launch.base_commit,
+            skipped_uncommitted: launch.skipped_uncommitted,
+            skipped_total: launch.skipped_total,
+            fenced,
         })?)
     })
+}
+
+#[derive(Default)]
+struct PreparedPlacement {
+    base_commit: Option<String>,
+    skipped_uncommitted: Vec<PathBuf>,
+    skipped_total: u32,
+}
+
+fn prepare_placement(
+    tx: &Transaction<'_>,
+    request: &wire::WorkerPrepare,
+    run_id: i64,
+    cwd: &Path,
+    fenced: bool,
+) -> Result<PreparedPlacement, StoreError> {
+    if !fenced {
+        return Ok(PreparedPlacement::default());
+    }
+    if request.placement == "current" {
+        return Err(fence_requires_worktree());
+    }
+    if request.placement != "new" {
+        return Ok(PreparedPlacement::default());
+    }
+    let root = git::toplevel(cwd).map_err(|error| task::git_invalid(cwd, &error))?;
+    let head = git::head(&root).map_err(|error| task::git_invalid(&root, &error))?;
+    let dirty = git::dirty_paths(&root).map_err(|error| task::git_invalid(&root, &error))?;
+    let contract = runs::contract(tx, run_id)?;
+    let conflicts = fence::contract_paths(&contract, &dirty)?;
+    if !conflicts.is_empty() {
+        return Err(reject(
+            errors::CONTRACT_DIRTY,
+            format!(
+                "커밋하지 않은 계약 파일이 있습니다\n{}",
+                conflicts.join("\n")
+            ),
+        ));
+    }
+    Ok(PreparedPlacement {
+        base_commit: Some(head),
+        skipped_total: u32::try_from(dirty.len()).unwrap_or(u32::MAX),
+        skipped_uncommitted: dirty
+            .into_iter()
+            .take(SKIPPED_PATH_LIMIT)
+            .map(PathBuf::from)
+            .collect(),
+    })
+}
+
+fn fence_requires_worktree() -> StoreError {
+    reject(
+        errors::FENCE_REQUIRES_WORKTREE,
+        "울타리가 설정된 작업은 코디네이터와 다른 워크트리에서 시작해야 합니다",
+    )
 }
 
 fn choose_task(
     tx: &Transaction<'_>,
     request: &wire::WorkerPrepare,
+    cwd: &Path,
 ) -> Result<tasks::Task, StoreError> {
     let terminal = request.key.caller.terminal;
     let retry_task = request
@@ -96,6 +161,12 @@ fn choose_task(
     } else {
         runs::create(tx, terminal, task::default_title(spec), now())?
     };
+    let fence = request
+        .fence
+        .as_ref()
+        .filter(|fence| fence.is_active())
+        .map(|fence| task::snapshot(cwd, fence, &run.contract))
+        .transpose()?;
     tasks::create(
         tx,
         &tasks::NewTask {
@@ -103,8 +174,8 @@ fn choose_task(
             title: task::default_title(spec),
             spec,
             deps: &[],
-            kind: None,
-            fence: None,
+            kind: request.kind,
+            fence: fence.as_ref(),
         },
         now(),
     )
@@ -116,15 +187,25 @@ pub(super) fn spawn(server: &Server, request: wire::WorkerSpawn) -> Result<Value
         .receipted_runs
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
-    if let Some(result) = write(server, |tx| reserve_spawn(tx, &receipt, &request))? {
-        return decode_spawn(result);
-    }
+    let prepared = match write(server, |tx| reserve_spawn(tx, &receipt, &request))? {
+        Ok(prepared) => prepared,
+        Err(replay) => return decode_spawn(replay),
+    };
     let dispatch_id = request.dispatch_id;
     let run = request.run;
+    let base_commit = match spawn_base(&prepared, &run.cwd) {
+        Ok(base) => base,
+        Err(error) => return fail_spawn(server, &receipt, dispatch_id, store_error(error)),
+    };
+    let placement = dispatches::Placement {
+        workdir: &run.cwd,
+        base_commit: base_commit.as_deref(),
+        env: &run.env,
+    };
     let terminal = server.runtime.spawn(RunRequest {
         argv: run.argv,
         cwd: run.cwd.clone(),
-        env: run.env,
+        env: run.env.clone(),
         label: run.label,
         agent: run.agent,
         cols: run.cols,
@@ -142,43 +223,102 @@ pub(super) fn spawn(server: &Server, request: wire::WorkerSpawn) -> Result<Value
                         holder_pid: info.holder_pid,
                     },
                     info.worktree,
-                    &dispatches::Placement::default(),
+                    &placement,
                     now(),
                 )?;
-                let result = Ok(
-                    json!({"dispatch_id":dispatch.id,"task_id":dispatch.task_id,"run_id":dispatch.run_id,
-                    "terminal":id.0,"holder_pid":info.holder_pid,"cwd":run.cwd,"worktree":info.worktree,
-                    "next":"End your turn while the worker runs, or use krill orchestration check --wait."}),
-                );
+                let result = Ok(spawn_result(&dispatch, &info, &prepared, &run.cwd));
                 let stored = serde_json::to_value::<Result<Value, RpcError>>(result)?;
                 receipt.complete(tx, &stored)?;
                 Ok(stored)
             })?
         }
         Err(error @ RuntimeError::SpawnUnconfirmed(_)) => return Err(error.into()),
-        Err(error) => write(server, |tx| {
-            let _dispatch = dispatches::fail_start(
-                tx,
-                dispatch_id,
-                &error.to_string(),
-                &dispatches::Policy::default(),
-                now(),
-            )?;
-            let stored = serde_json::to_value(Result::<Value, _>::Err(RpcError::from(error)))?;
-            receipt.complete(tx, &stored)?;
-            Ok(stored)
-        })?,
+        Err(error) => return fail_spawn(server, &receipt, dispatch_id, error.into()),
     };
     decode_spawn(result)
+}
+
+fn spawn_base(
+    prepared: &wire::PreparedWorker,
+    workdir: &Path,
+) -> Result<Option<String>, StoreError> {
+    if !prepared.fenced {
+        return Ok(git::head(workdir).ok());
+    }
+    let canonical = |path: &Path| {
+        path.canonicalize()
+            .map_err(|error| invalid(format!("{}: {error}", path.display())))
+    };
+    let workdir = canonical(workdir)?;
+    if workdir == canonical(&prepared.cwd)? {
+        return Err(fence_requires_worktree());
+    }
+    let root = git::toplevel(&workdir).map_err(|error| task::git_invalid(&workdir, &error))?;
+    if git::toplevel(&prepared.cwd)
+        .as_ref()
+        .is_ok_and(|cwd_root| cwd_root == &root)
+    {
+        return Err(fence_requires_worktree());
+    }
+    if let Some(base) = &prepared.base_commit {
+        return Ok(Some(base.clone()));
+    }
+    let base = git::head(&root).map_err(|error| task::git_invalid(&root, &error))?;
+    Ok(Some(base))
+}
+
+fn spawn_result(
+    dispatch: &dispatches::Dispatch,
+    terminal: &TermInfo,
+    prepared: &wire::PreparedWorker,
+    cwd: &Path,
+) -> Value {
+    let mut result = json!({
+        "dispatch_id":dispatch.id,"task_id":dispatch.task_id,"run_id":dispatch.run_id,
+        "terminal":terminal.id.0,"holder_pid":terminal.holder_pid,"cwd":cwd,"worktree":terminal.worktree,
+        "next":"End your turn while the worker runs, or use krill orchestration check --wait."
+    });
+    if prepared.skipped_total != 0
+        && let Some(fields) = result.as_object_mut()
+    {
+        let _paths = fields.insert(
+            "skipped_uncommitted".into(),
+            json!(prepared.skipped_uncommitted),
+        );
+        let _total = fields.insert("skipped_total".into(), json!(prepared.skipped_total));
+    }
+    result
+}
+
+fn fail_spawn(
+    server: &Server,
+    receipt: &Receipt,
+    dispatch: i64,
+    error: RpcError,
+) -> Result<Value, RpcError> {
+    let stored = write(server, |tx| {
+        let reason = error
+            .data
+            .as_ref()
+            .and_then(|data| data.get("detail"))
+            .and_then(Value::as_str)
+            .unwrap_or(&error.message);
+        let _dispatch =
+            dispatches::fail_start(tx, dispatch, reason, &dispatches::Policy::default(), now())?;
+        let stored = serde_json::to_value(Result::<Value, _>::Err(error))?;
+        receipt.complete(tx, &stored)?;
+        Ok(stored)
+    })?;
+    decode_spawn(stored)
 }
 
 fn reserve_spawn(
     tx: &Transaction<'_>,
     receipt: &Receipt,
     request: &wire::WorkerSpawn,
-) -> Result<Option<Value>, StoreError> {
+) -> Result<Result<wire::PreparedWorker, Value>, StoreError> {
     if let Some(result) = Receipt::existing(receipt.reserve(tx)?)? {
-        return Ok(Some(result));
+        return Ok(Err(result));
     }
     let prepare_id = receipt_id(wire::WORKER_PREPARE, &request.key.request_id);
     let Some(Reservation::Replay(stored)) = receipts::lookup(tx, &receipt.caller, &prepare_id)?
@@ -198,7 +338,7 @@ fn reserve_spawn(
             "worker launch does not match the prepared dispatch",
         ));
     }
-    Ok(None)
+    Ok(Ok(prepared))
 }
 
 fn decode_spawn(result: Value) -> Result<Value, RpcError> {

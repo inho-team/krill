@@ -149,6 +149,23 @@ impl Patterns {
     }
 }
 
+/// Returns the changed paths covered by a run's contract, in input order.
+///
+/// # Errors
+///
+/// Returns `invalid_params` if a contract glob is malformed.
+pub fn contract_paths<'a>(
+    contract: &[String],
+    paths: &'a [String],
+) -> Result<Vec<&'a str>, StoreError> {
+    let patterns = Patterns::build(contract)?;
+    Ok(paths
+        .iter()
+        .map(String::as_str)
+        .filter(|path| patterns.matches(Path::new(path)))
+        .collect())
+}
+
 /// One violated fence rule.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Violation {

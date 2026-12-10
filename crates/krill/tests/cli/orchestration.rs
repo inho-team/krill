@@ -3,13 +3,19 @@ use std::io::{BufRead, BufReader, Read};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use krill_core::orch::{dispatches, tasks};
-use krill_core::store::Store;
-use krill_protocol::api::{self, AgentKind, Empty, LsResult, RunParams};
+use krill_client::{Client, ClientError};
+use krill_protocol::api::{self, AgentKind, Empty, LsResult, RunParams, RunResult};
+use krill_protocol::errors;
 use krill_protocol::orch as wire;
-use serde_json::Value;
+use krill_protocol::rpc::RpcError;
+use krill_protocol::worktree::{
+    RepoSelector, SetupMode, WorktreeCreateParams, WorktreeCreateResult,
+};
+use serde::Serialize;
+use serde_json::{Value, json as value};
 
 use super::fixture::{ChildGuard, Fixture, json, json_result, text, until};
 
@@ -446,9 +452,7 @@ fn check_wait_wakes_on_send_and_suppresses_pointer() {
 }
 const FENCE_WORKER: &str = r#"#!/bin/sh
 printf '\033]7501;state=working\007'
-work="$HOME/fence-$KRILL_TERMINAL_ID"
-while [ ! -f "$work/.git/report" ]; do /bin/sleep 0.02; done
-cd "$work" || exit
+while [ ! -f .git/report ]; do /bin/sleep 0.02; done
 printf 'ok\n' > src/ok
 if [ -f .git/bounce ]; then printf 'changed\n' > Cargo.lock; fi
 "$HOME/fence-cli" orchestration send --type worker_done --subject Done --body completed --outcome succeeded --json || exit
@@ -462,6 +466,8 @@ exec /bin/cat
 
 const GATED_CHECK: &str =
     "touch .git/check-started; while [ ! -f .git/release ]; do sleep 0.02; done";
+
+static NEXT_FENCE_WORKER: AtomicUsize = AtomicUsize::new(0);
 
 struct FencedWorker {
     terminal: String,
@@ -477,35 +483,37 @@ impl FencedWorker {
     }
 
     fn prepare(f: &Fixture, coordinator: &str, commands: &[&str], bounce: bool) -> Self {
-        let created = call(f, coordinator, &["task-create", "--spec", "Create src/ok"]);
-        let task = created.pointer("/task/id").and_then(Value::as_i64).unwrap();
+        let name = format!(
+            "fenced-{}",
+            NEXT_FENCE_WORKER.fetch_add(1, Ordering::Relaxed)
+        );
+        let client = f.client().unwrap();
+        let task = create_task(&client, coordinator, &name, Some(source_fence(commands)));
         let launcher = f.home.join("fence-cli");
         if !launcher.exists() {
             std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_krill"), launcher).unwrap();
         }
-        let terminal = start_agent(f, &install(f, FENCE_WORKER));
-        let workdir = f.home.join(format!("fence-{terminal}"));
-        let base = fence_repo(&workdir);
+        let workdir = f.home.join(&name);
+        drop(fence_repo(&workdir));
         if bounce {
             fs::write(workdir.join(".git/bounce"), "").unwrap();
         }
-        let term_id = terminal.parse().unwrap();
-        let terms: LsResult = f.client().unwrap().call(api::LS, &Empty {}).unwrap();
-        let holder = terms.terms.iter().find(|term| term.id == term_id).unwrap();
-        let dispatch = bind_fenced_worker(
-            f,
-            task,
-            dispatches::WorkerIdentity {
-                terminal_id: term_id,
-                holder_pid: holder.holder_pid,
-            },
-            &workdir,
-            &base,
-            commands,
+        let mut req = prepare_request(
+            coordinator,
+            &format!("spawn-{name}"),
+            workdir.to_str().unwrap(),
         );
+        req.task_id = task.pointer("/task/id").and_then(Value::as_i64);
+        let prepared = client.call(wire::WORKER_PREPARE, &req).unwrap();
+        let spawned: Value = client
+            .call(
+                wire::WORKER_SPAWN,
+                &spawn_request(f, &req, &prepared, &workdir, FENCE_WORKER),
+            )
+            .unwrap();
         Self {
-            terminal,
-            dispatch: dispatch.to_string(),
+            terminal: id(spawned.get("terminal").unwrap()),
+            dispatch: id(spawned.get("dispatch_id").unwrap()),
             workdir,
         }
     }
@@ -532,90 +540,48 @@ impl FencedWorker {
 }
 
 fn fence_repo(workdir: &Path) -> String {
-    let git = |args: &[&str]| {
-        text(
-            Command::new("/usr/bin/git")
-                .args(args)
-                .current_dir(workdir)
-                .output()
-                .unwrap(),
-        )
-    };
     fs::create_dir_all(workdir.join("src")).unwrap();
-    drop(git(&["init", "-q"]));
+    fs::create_dir_all(workdir.join("tests")).unwrap();
+    drop(git_at(workdir, &["init", "-q"]));
     fs::write(workdir.join("Cargo.lock"), "original\n").unwrap();
     fs::write(workdir.join("src/base"), "base\n").unwrap();
-    drop(git(&["add", "."]));
-    drop(git(&[
-        "-c",
-        "user.name=Krill Test",
-        "-c",
-        "user.email=krill@example.test",
-        "-c",
-        "commit.gpgsign=false",
-        "commit",
-        "-qm",
-        "base",
-    ]));
-    git(&["rev-parse", "HEAD"]).trim().into()
+    fs::write(workdir.join("tests/smoke"), "test\n").unwrap();
+    commit_all(workdir, "base")
 }
 
-fn bind_fenced_worker(
-    f: &Fixture,
-    task: i64,
-    worker: dispatches::WorkerIdentity,
-    workdir: &Path,
-    base: &str,
-    commands: &[&str],
-) -> i64 {
-    let fence = wire::FenceSnapshot {
-        fence: wire::Fence {
-            allow: vec!["src/**".into()],
-            done_cmds: commands.iter().map(|cmd| (*cmd).to_owned()).collect(),
-            ..wire::Fence::default()
-        },
-        ..wire::FenceSnapshot::default()
-    };
-    let mut store = Store::open(&f.paths.db()).unwrap();
-    store
-        .write(|tx| {
-            let _task = tasks::set_fence(tx, task, None, Some(&fence), 10)?;
-            let attempt = dispatches::create(
-                tx,
-                &dispatches::NewDispatch {
-                    task_id: task,
-                    agent: AgentKind::Claude,
-                    retry_of: None,
-                    keep_open: true,
-                    spec: "Create src/ok",
-                    kind: None,
-                    slot: None,
-                    slot_index: None,
-                    promote: false,
-                    promote_allowed: false,
-                    mode: dispatches::Mode::Worker,
-                },
-                11,
-            )?;
-            let placement = dispatches::Placement {
-                workdir,
-                base_commit: Some(base),
-                env: &[("PATH".into(), "/usr/bin:/bin".into())],
-            };
-            let dispatch = dispatches::bind_worker(tx, attempt.id, worker, None, &placement, 12)?;
-            Ok(dispatch.id)
-        })
-        .unwrap()
+fn git_at(workdir: &Path, args: &[&str]) -> String {
+    text(
+        Command::new("/usr/bin/git")
+            .args(args)
+            .current_dir(workdir)
+            .output()
+            .unwrap(),
+    )
+}
+
+fn commit_all(workdir: &Path, subject: &str) -> String {
+    drop(git_at(workdir, &["add", "."]));
+    drop(git_at(
+        workdir,
+        &[
+            "-c",
+            "user.name=Krill Test",
+            "-c",
+            "user.email=krill@example.test",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-qm",
+            subject,
+        ],
+    ));
+    git_at(workdir, &["rev-parse", "HEAD"]).trim().into()
 }
 
 fn fence_coordinator(f: &Fixture) -> String {
-    let coordinator = start_agent(f, &install(f, COORDINATOR));
-    let _run = call(
-        f,
-        &coordinator,
-        &["run-create", "--objective", "Verify fenced reports"],
-    );
-    coordinator
+    let root = f.home.join("coordinator");
+    drop(fence_repo(&root));
+    coordinator_at(f, &root)
 }
 
 fn fence_report(f: &Fixture, coordinator: &str) -> Value {
@@ -750,4 +716,718 @@ fn orchestration_parallel_check_limit_queues_and_reports_count() {
     let report = fence_report(&f, &coordinator);
     assert_eq!(report["sender"], format!("dispatch:{}", second.dispatch));
     assert_eq!(report["payload"]["queued_checks"], 0);
+}
+
+fn request_key(terminal: &str, request_id: &str) -> wire::RequestKey {
+    wire::RequestKey {
+        caller: wire::Caller {
+            terminal: terminal.parse().unwrap(),
+        },
+        request_id: request_id.into(),
+    }
+}
+
+fn create_task(
+    client: &Client,
+    caller: &str,
+    request_id: &str,
+    fence: Option<wire::Fence>,
+) -> Value {
+    client
+        .call(
+            wire::TASK_CREATE,
+            &wire::TaskCreate {
+                key: request_key(caller, request_id),
+                run_id: None,
+                title: None,
+                spec: "Create src/ok".into(),
+                deps: Vec::new(),
+                kind: fence.as_ref().map(|_| wire::TaskKind::Logic),
+                fence,
+            },
+        )
+        .unwrap()
+}
+
+fn source_fence(commands: &[&str]) -> wire::Fence {
+    wire::Fence {
+        allow: vec!["src/**".into()],
+        done_cmds: commands.iter().map(|cmd| (*cmd).to_owned()).collect(),
+        ..wire::Fence::default()
+    }
+}
+
+fn prepare_request(terminal: &str, name: &str, placement: &str) -> wire::WorkerPrepare {
+    wire::WorkerPrepare {
+        key: request_key(terminal, name),
+        agent: AgentKind::Claude,
+        task_id: None,
+        run_id: None,
+        retry_of: None,
+        spec: Some("Create src/ok".into()),
+        keep_open: true,
+        placement: placement.into(),
+        model: None,
+        agent_args: Vec::new(),
+        kind: None,
+        slot: None,
+        slot_index: None,
+        promote: false,
+        promote_allowed: false,
+        fence: None,
+    }
+}
+
+fn spawn_request(
+    f: &Fixture,
+    prepare: &wire::WorkerPrepare,
+    prepared: &wire::PreparedWorker,
+    workdir: &Path,
+    command: &str,
+) -> wire::WorkerSpawn {
+    let mut env: Vec<_> = f
+        .cli()
+        .get_envs()
+        .filter_map(|(key, val)| Some((key.to_str()?.into(), val?.to_str()?.into())))
+        .collect();
+    env.push(("PATH".into(), "/usr/bin:/bin".into()));
+    wire::WorkerSpawn {
+        key: prepare.key.clone(),
+        dispatch_id: prepared.dispatch_id,
+        run: RunParams {
+            request_id: None,
+            agent: Some(prepare.agent),
+            cwd: workdir.to_path_buf(),
+            argv: vec![
+                "/bin/sh".into(),
+                "-c".into(),
+                command.into(),
+                prepared.preamble.clone(),
+            ],
+            env,
+            label: None,
+            cols: 80,
+            rows: 24,
+        },
+    }
+}
+
+fn rpc_error(client: &Client, method: &str, args: &impl Serialize, code: &str) -> RpcError {
+    let error = match client.call::<_, Value>(method, args).unwrap_err() {
+        ClientError::Rpc(error) => Ok(error),
+        other => Err(other),
+    }
+    .unwrap();
+    assert_eq!(error.message, code, "{error:?}");
+    error
+}
+
+fn coordinator_at(f: &Fixture, cwd: &Path) -> String {
+    let coordinator: RunResult = json_result(&text(
+        f.cli()
+            .current_dir(cwd)
+            .env("KRILL_WORKTREES", f.home.join("worktrees"))
+            .env("PATH", install(f, COORDINATOR))
+            .args(["agent", "launch", "--agent", "claude", "--json"])
+            .output()
+            .unwrap(),
+    ));
+    let coordinator = coordinator.id.to_string();
+    let _run = call(
+        f,
+        &coordinator,
+        &["run-create", "--objective", "Fenced RPCs"],
+    );
+    coordinator
+}
+
+fn contract_request(coordinator: &str, patterns: &[&str]) -> wire::RunContract {
+    wire::RunContract {
+        key: request_key(coordinator, "contract"),
+        run_id: None,
+        add: patterns.iter().map(|pattern| (*pattern).into()).collect(),
+        remove: Vec::new(),
+    }
+}
+
+#[test]
+fn fenced_task_rejects_current_worktree() {
+    let f = Fixture::new();
+    let root = f.home.join("repo");
+    drop(fence_repo(&root));
+    let coordinator = coordinator_at(&f, &root);
+    let client = f.client().unwrap();
+    let task = create_task(&client, &coordinator, "create", Some(source_fence(&[])));
+    let mut req = prepare_request(&coordinator, "current", "current");
+    req.task_id = task["task"]["id"].as_i64();
+    let _error = rpc_error(
+        &client,
+        wire::WORKER_PREPARE,
+        &req,
+        errors::FENCE_REQUIRES_WORKTREE,
+    );
+
+    req.key = request_key(&coordinator, "inline-current");
+    req.task_id = None;
+    req.fence = Some(source_fence(&[]));
+    let _error = rpc_error(
+        &client,
+        wire::WORKER_PREPARE,
+        &req,
+        errors::FENCE_REQUIRES_WORKTREE,
+    );
+}
+
+#[test]
+fn fenced_spawn_rejects_an_alias_of_coordinator_cwd() {
+    let f = Fixture::new();
+    let root = f.home.join("repo");
+    drop(fence_repo(&root));
+    let coordinator = coordinator_at(&f, &root);
+    let client = f.client().unwrap();
+    let alias = f.home.join("alias");
+    std::os::unix::fs::symlink(&root, &alias).unwrap();
+    let mut req = prepare_request(&coordinator, "alias", alias.to_str().unwrap());
+    req.fence = Some(source_fence(&[]));
+    let prepared: wire::PreparedWorker = client.call(wire::WORKER_PREPARE, &req).unwrap();
+    let spawn = spawn_request(&f, &req, &prepared, &alias, "exec /bin/cat");
+    let rejected = rpc_error(
+        &client,
+        wire::WORKER_SPAWN,
+        &spawn,
+        errors::FENCE_REQUIRES_WORKTREE,
+    );
+    assert_eq!(
+        rpc_error(
+            &client,
+            wire::WORKER_SPAWN,
+            &spawn,
+            errors::FENCE_REQUIRES_WORKTREE
+        ),
+        rejected
+    );
+    let shown: Value = client
+        .call(
+            wire::WORKER_SHOW,
+            &wire::WorkerId {
+                id: prepared.dispatch_id,
+            },
+        )
+        .unwrap();
+    assert_eq!(shown["dispatch"]["status"], "failed");
+    let terminals: LsResult = client.call(api::LS, &Empty {}).unwrap();
+    assert_eq!(terminals.terms.len(), 1);
+}
+
+#[test]
+fn new_worktree_starts_from_coordinator_head_and_reports_skipped() {
+    let f = Fixture::new();
+    let root = f.home.join("repo");
+    let previous = fence_repo(&root);
+    let coordinator = coordinator_at(&f, &root.join("src"));
+    let client = f.client().unwrap();
+    fs::write(root.join("src/api.rs"), "contract\n").unwrap();
+    let head = commit_all(&root, "contract");
+    assert_ne!(head, previous);
+    fs::write(root.join("src/base"), "dirty\n").unwrap();
+    let contract: Value = client
+        .call(
+            wire::RUN_CONTRACT,
+            &contract_request(&coordinator, &["src/api.rs"]),
+        )
+        .unwrap();
+    assert_eq!(contract["contract"], value!(["src/api.rs"]));
+    let mut req = prepare_request(&coordinator, "new", "new");
+    req.fence = Some(source_fence(&[]));
+    req.kind = Some(wire::TaskKind::Logic);
+    req.slot = Some("heavy".into());
+    req.slot_index = Some(2);
+    req.promote_allowed = true;
+    let prepared: wire::PreparedWorker = client.call(wire::WORKER_PREPARE, &req).unwrap();
+    assert!(prepared.fenced);
+    assert_eq!(prepared.base_commit.as_deref(), Some(head.as_str()));
+    assert_eq!(prepared.skipped_total, 1);
+    assert_eq!(prepared.skipped_uncommitted, [PathBuf::from("src/base")]);
+    let created = create_worker_worktree(&f, &client, &root, &req, &prepared);
+    let spawned: Value = client
+        .call(
+            wire::WORKER_SPAWN,
+            &spawn_request(&f, &req, &prepared, &created.worktree.path, "exec /bin/cat"),
+        )
+        .unwrap();
+    assert_eq!(spawned["dispatch_id"], prepared.dispatch_id);
+    assert_eq!(spawned["skipped_total"], 1);
+    assert_eq!(spawned["skipped_uncommitted"], value!(["src/base"]));
+    assert_checkout(&created.worktree.path, &head);
+    let shown = show_dispatch(&client, prepared.dispatch_id);
+    assert_eq!(shown["dispatch"]["base_commit"], head);
+    assert_eq!(shown["dispatch"]["kind"], "logic");
+    assert_eq!(shown["dispatch"]["slot"], "heavy");
+    assert_eq!(shown["dispatch"]["slot_index"], 2);
+    assert_eq!(shown["dispatch"]["promote_allowed"], true);
+}
+
+fn assert_checkout(workdir: &Path, head: &str) {
+    assert_eq!(git_at(workdir, &["rev-parse", "HEAD"]).trim(), head);
+    assert_eq!(
+        fs::read_to_string(workdir.join("src/api.rs")).unwrap(),
+        "contract\n"
+    );
+    assert_eq!(
+        fs::read_to_string(workdir.join("src/base")).unwrap(),
+        "base\n"
+    );
+}
+
+fn create_worker_worktree(
+    f: &Fixture,
+    client: &Client,
+    root: &Path,
+    req: &wire::WorkerPrepare,
+    prepared: &wire::PreparedWorker,
+) -> WorktreeCreateResult {
+    drop(text(
+        f.cli()
+            .current_dir(root)
+            .args(["repo", "add", "."])
+            .output()
+            .unwrap(),
+    ));
+    client
+        .call(
+            api::WORKTREE_CREATE,
+            &WorktreeCreateParams {
+                repo: RepoSelector {
+                    selector: None,
+                    cwd: prepared.cwd.clone(),
+                },
+                name: "fenced-worker".into(),
+                base: prepared.base_commit.clone(),
+                parent: None,
+                setup: SetupMode::Run,
+                caller: Some(req.key.caller.terminal),
+                request_id: Some("worktree".into()),
+            },
+        )
+        .unwrap()
+}
+
+#[test]
+fn dirty_contract_is_refused() {
+    let f = Fixture::new();
+    let root = f.home.join("repo");
+    drop(fence_repo(&root));
+    let coordinator = coordinator_at(&f, &root);
+    let client = f.client().unwrap();
+    let mut contract = contract_request(&coordinator, &["src/**"]);
+    drop(
+        client
+            .call::<_, Value>(wire::RUN_CONTRACT, &contract)
+            .unwrap(),
+    );
+    contract.key = request_key(&coordinator, "contract-edit");
+    contract.remove = vec!["src/**".into()];
+    contract.add = vec!["src/base".into()];
+    let edited: Value = client.call(wire::RUN_CONTRACT, &contract).unwrap();
+    assert_eq!(edited["contract"], value!(["src/base"]));
+    fs::write(root.join("src/base"), "dirty\n").unwrap();
+    fs::write(root.join("src/unrelated"), "dirty\n").unwrap();
+    let mut req = prepare_request(&coordinator, "dirty", "new");
+    req.fence = Some(source_fence(&[]));
+    let rejected = rpc_error(&client, wire::WORKER_PREPARE, &req, errors::CONTRACT_DIRTY);
+    let detail = rejected.data.unwrap()["detail"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(detail.contains("src/base"), "{detail}");
+    assert!(!detail.contains("src/unrelated"), "{detail}");
+    drop(git_at(&root, &["restore", "src/base"]));
+    let prepared: wire::PreparedWorker = client.call(wire::WORKER_PREPARE, &req).unwrap();
+    assert_eq!(
+        prepared.skipped_uncommitted,
+        [PathBuf::from("src/unrelated")]
+    );
+}
+
+#[test]
+fn worker_cannot_set_fence_or_contract() {
+    let f = Fixture::new();
+    let coordinator = fence_coordinator(&f);
+    let worker = start_worker(
+        &f,
+        &coordinator,
+        &install(&f, IDLE_WORKER),
+        &["--spec", "Worker"],
+    );
+    let terminal = id(&worker["terminal"]);
+    let _run = call(&f, &terminal, &["run-create", "--objective", "Nested run"]);
+    let client = f.client().unwrap();
+    let mut create = wire::TaskCreate {
+        key: request_key(&terminal, "forbidden-task"),
+        run_id: None,
+        title: None,
+        spec: "Child task".into(),
+        deps: Vec::new(),
+        kind: Some(wire::TaskKind::Logic),
+        fence: None,
+    };
+    let _error = rpc_error(&client, wire::TASK_CREATE, &create, errors::FENCE_FORBIDDEN);
+    create.key = request_key(&terminal, "forbidden-fenced-task");
+    create.kind = None;
+    create.fence = Some(source_fence(&[]));
+    let _error = rpc_error(&client, wire::TASK_CREATE, &create, errors::FENCE_FORBIDDEN);
+    let mut req = prepare_request(&terminal, "forbidden-inline", "new");
+    req.fence = create.fence;
+    let _error = rpc_error(&client, wire::WORKER_PREPARE, &req, errors::FENCE_FORBIDDEN);
+    let _error = rpc_error(
+        &client,
+        wire::RUN_CONTRACT,
+        &contract_request(&terminal, &["src/**"]),
+        errors::FENCE_FORBIDDEN,
+    );
+    let task = create_task(&client, &terminal, "plain-task", None);
+    let _error = rpc_error(
+        &client,
+        wire::TASK_UPDATE,
+        &wire::TaskUpdate {
+            key: request_key(&terminal, "forbidden-status"),
+            id: task["task"]["id"].as_i64(),
+            status: Some("completed".into()),
+            note: None,
+        },
+        errors::INVALID_PARAMS,
+    );
+}
+
+fn message(terminal: &str, name: &str, kind: wire::MessageType) -> wire::Send {
+    wire::Send {
+        key: request_key(terminal, name),
+        to: None,
+        kind,
+        subject: "Report".into(),
+        body: "Progress".into(),
+        task_id: None,
+        dispatch_id: None,
+        outcome: None,
+        reason: None,
+    }
+}
+
+#[test]
+fn worker_cannot_mail_me_or_other_runs() {
+    let f = Fixture::new();
+    let coordinator = fence_coordinator(&f);
+    let worker = start_worker(
+        &f,
+        &coordinator,
+        &install(&f, IDLE_WORKER),
+        &["--spec", "Worker"],
+    );
+    let terminal = id(&worker["terminal"]);
+    let other = f.run("exec /bin/cat");
+    let other_run = call(&f, &other, &["run-create", "--objective", "Other run"]);
+    let other_run = format!("run:{}", id(&other_run["run"]["id"]));
+    let client = f.client().unwrap();
+    for (index, to) in ["me", other_run.as_str()].into_iter().enumerate() {
+        let ask = wire::Ask {
+            key: request_key(&terminal, &format!("ask-{index}")),
+            question: "Can I proceed?".into(),
+            to: Some(to.into()),
+        };
+        let rejected = rpc_error(&client, wire::ASK, &ask, errors::INVALID_PARAMS);
+        assert_eq!(
+            rejected.data.unwrap()["detail"],
+            "워커는 코디네이터에게만 보낼 수 있습니다"
+        );
+        for kind in [
+            wire::MessageType::Question,
+            wire::MessageType::Escalation,
+            wire::MessageType::Status,
+        ] {
+            let mut send = message(&terminal, &format!("send-{index}-{}", kind.as_str()), kind);
+            send.to = Some(to.into());
+            let _error = rpc_error(&client, wire::SEND, &send, errors::INVALID_PARAMS);
+        }
+    }
+    let mut send = message(&terminal, "explicit-run", wire::MessageType::Status);
+    send.to = Some(format!("run:{}", id(&worker["run_id"])));
+    let response: Value = client.call(wire::SEND, &send).unwrap();
+    assert!(response["sequence"].is_i64());
+}
+
+#[test]
+fn escalation_reason_is_in_payload() {
+    let f = Fixture::new();
+    let coordinator = fence_coordinator(&f);
+    let worker = start_worker(
+        &f,
+        &coordinator,
+        &install(&f, IDLE_WORKER),
+        &["--spec", "Worker"],
+    );
+    let client = f.client().unwrap();
+    let mut report = message(
+        &id(&worker["terminal"]),
+        "escalate",
+        wire::MessageType::Escalation,
+    );
+    report.reason = Some(wire::EscalationReason::QuestionUnanswerable);
+    drop(client.call::<_, Value>(wire::SEND, &report).unwrap());
+    report.key.request_id = "escalate-default".into();
+    report.reason = None;
+    drop(client.call::<_, Value>(wire::SEND, &report).unwrap());
+    let checked = call(&f, &coordinator, &["check", "--types", "escalation"]);
+    let reasons: Vec<_> = checked["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|msg| &msg["payload"]["reason"])
+        .collect();
+    assert_eq!(reasons, ["question_unanswerable", "blocked"]);
+}
+
+fn show_dispatch(client: &Client, dispatch: i64) -> Value {
+    client
+        .call(wire::WORKER_SHOW, &wire::WorkerId { id: dispatch })
+        .unwrap()
+}
+
+fn send_completion(
+    client: &Client,
+    terminal: &str,
+    dispatch: i64,
+    outcome: wire::WorkerOutcome,
+) -> Value {
+    let mut report = message(terminal, "report", wire::MessageType::WorkerDone);
+    report.dispatch_id = Some(dispatch);
+    report.outcome = Some(outcome);
+    client.call(wire::SEND, &report).unwrap()
+}
+
+fn spawn_on_path(f: &Fixture, client: &Client, workdir: &Path, req: &wire::WorkerPrepare) -> Value {
+    let prepared: wire::PreparedWorker = client.call(wire::WORKER_PREPARE, req).unwrap();
+    client
+        .call(
+            wire::WORKER_SPAWN,
+            &spawn_request(f, req, &prepared, workdir, "exec /bin/cat"),
+        )
+        .unwrap()
+}
+
+#[test]
+fn worker_edit_of_krill_toml_does_not_change_checks() {
+    let f = Fixture::new();
+    let root = f.home.join("repo");
+    drop(fence_repo(&root));
+    fs::write(
+        root.join("krill.toml"),
+        "[orch]\ndone_cmds = ['printf snapshotted']\n",
+    )
+    .unwrap();
+    drop(commit_all(&root, "repo rules"));
+    let coordinator = coordinator_at(&f, &root.join("src"));
+    let client = f.client().unwrap();
+    let task = create_task(&client, &coordinator, "create", Some(source_fence(&[])));
+    assert_eq!(
+        task["task"]["fence"]["fence"]["done_cmds"],
+        value!(["printf snapshotted"])
+    );
+    let workdir = f.home.join("worker");
+    drop(git_at(
+        &root,
+        &["worktree", "add", "--detach", workdir.to_str().unwrap()],
+    ));
+    let mut req = prepare_request(&coordinator, "existing", workdir.to_str().unwrap());
+    req.task_id = task["task"]["id"].as_i64();
+    let worker = spawn_on_path(&f, &client, &workdir, &req);
+    let dispatch = worker["dispatch_id"].as_i64().unwrap();
+    let terminal = id(&worker["terminal"]);
+    fs::write(workdir.join("krill.toml"), "[orch]\ndone_cmds = ['true']\n").unwrap();
+    let report = send_completion(&client, &terminal, dispatch, wire::WorkerOutcome::Succeeded);
+    assert_eq!(report["dispatch"]["status"], "verifying");
+    until(|| {
+        !show_dispatch(&client, dispatch)["checks"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    });
+    let shown = show_dispatch(&client, dispatch);
+    let checks = shown["checks"].as_array().unwrap();
+    assert!(
+        checks
+            .iter()
+            .any(|check| check["check_key"] == "path:krill.toml" && check["ok"] == false)
+    );
+    assert!(
+        checks
+            .iter()
+            .filter(|check| check["check_key"] == "cmd:1")
+            .all(|check| check["output_tail"] == "snapshotted")
+    );
+}
+
+#[test]
+fn takeover_runs_commands_and_warns_on_tests_and_packages() {
+    let f = Fixture::new();
+    let root = f.home.join("repo");
+    drop(fence_repo(&root));
+    let coordinator = coordinator_at(&f, &root);
+    let client = f.client().unwrap();
+    let workdir = f.home.join("worker");
+    let base = fence_repo(&workdir);
+    let mut req = prepare_request(&coordinator, "prior", workdir.to_str().unwrap());
+    req.fence = Some(source_fence(&["printf '%s' \"$TAKEOVER_CHECK\""]));
+    let worker = spawn_on_path(&f, &client, &workdir, &req);
+    let task_id = worker["task_id"].as_i64().unwrap();
+    let _report = send_completion(
+        &client,
+        &id(&worker["terminal"]),
+        worker["dispatch_id"].as_i64().unwrap(),
+        wire::WorkerOutcome::Failed,
+    );
+    assert_eq!(
+        fence_report(&f, &coordinator)["payload"]["outcome"],
+        "failed"
+    );
+    fs::remove_file(workdir.join("tests/smoke")).unwrap();
+    fs::write(workdir.join("Cargo.lock"), "changed\n").unwrap();
+    drop(commit_all(&workdir, "worker changes"));
+    let takeover: Value = client
+        .call(
+            wire::TASK_TAKEOVER,
+            &wire::TaskTakeover {
+                key: request_key(&coordinator, "takeover"),
+                task_id,
+                workdir: None,
+                env: vec![("TAKEOVER_CHECK".into(), "coordinator-env".into())],
+            },
+        )
+        .unwrap();
+    let dispatch = &takeover["dispatch"];
+    assert_eq!(dispatch["mode"], "takeover");
+    assert_eq!(dispatch["agent"], "claude");
+    assert_eq!(dispatch["keep_open"], true);
+    assert_eq!(dispatch["base_commit"], base);
+    assert_eq!(dispatch["workdir"], workdir.to_str().unwrap());
+    let dispatch = dispatch["id"].as_i64().unwrap();
+    let report = send_completion(
+        &client,
+        &coordinator,
+        dispatch,
+        wire::WorkerOutcome::Succeeded,
+    );
+    assert_eq!(report["dispatch"]["status"], "verifying");
+    let report = fence_report(&f, &coordinator);
+    assert_eq!(report["sender"], format!("dispatch:{dispatch}"));
+    assert_takeover_checks(&client, dispatch, &report);
+}
+
+fn assert_takeover_checks(client: &Client, dispatch: i64, report: &Value) {
+    let warnings = report
+        .pointer("/payload/verification/warnings")
+        .and_then(Value::as_array)
+        .unwrap();
+    assert_eq!(warnings.len(), 2);
+    let shown = show_dispatch(client, dispatch);
+    assert_eq!(shown.pointer("/dispatch/status").unwrap(), "completed");
+    let checks = shown.get("checks").and_then(Value::as_array).unwrap();
+    assert_eq!(checks.len(), 3);
+    for key in ["tests", "packages"] {
+        assert!(
+            warnings
+                .iter()
+                .any(|warning| warning.get("check_key").and_then(Value::as_str) == Some(key))
+        );
+        let check = checks
+            .iter()
+            .find(|check| check.get("check_key").and_then(Value::as_str) == Some(key))
+            .unwrap();
+        assert_eq!(check.get("ok").unwrap(), true);
+        assert_eq!(check.get("warning").unwrap(), true);
+    }
+    let cmd = checks
+        .iter()
+        .find(|check| check.get("check_key").and_then(Value::as_str) == Some("cmd:1"))
+        .unwrap();
+    assert_eq!(cmd.get("ok").unwrap(), true);
+    assert_eq!(cmd.get("warning").unwrap(), false);
+    assert_eq!(cmd.get("output_tail").unwrap(), "coordinator-env");
+}
+
+#[test]
+fn ready_takeover_uses_workdir_head_and_reports_dirty_paths() {
+    let f = Fixture::new();
+    let root = f.home.join("repo");
+    let head = fence_repo(&root);
+    let coordinator = coordinator_at(&f, &root);
+    let client = f.client().unwrap();
+    let task = create_task(
+        &client,
+        &coordinator,
+        "ready",
+        Some(source_fence(&["test -f Cargo.lock"])),
+    );
+    fs::write(root.join("src/base"), "uncommitted\n").unwrap();
+    let mut req = wire::TaskTakeover {
+        key: request_key(&coordinator, "ready-takeover"),
+        task_id: task["task"]["id"].as_i64().unwrap(),
+        workdir: Some(f.home.clone()),
+        env: Vec::new(),
+    };
+    let rejected = rpc_error(&client, wire::TASK_TAKEOVER, &req, errors::INVALID_PARAMS);
+    assert!(
+        rejected.data.unwrap()["detail"]
+            .as_str()
+            .unwrap()
+            .contains("git")
+    );
+    req.workdir = None;
+    let takeover: Value = client.call(wire::TASK_TAKEOVER, &req).unwrap();
+    assert_eq!(takeover["dispatch"]["base_commit"], head);
+    assert_eq!(
+        takeover["dispatch"]["workdir"],
+        root.canonicalize().unwrap().to_str().unwrap()
+    );
+    assert_eq!(takeover["dirty_paths"], value!(["src/base"]));
+    assert!(!takeover["warnings"].as_array().unwrap().is_empty());
+    let dispatch = takeover["dispatch"]["id"].as_i64().unwrap();
+    let report = send_completion(
+        &client,
+        &coordinator,
+        dispatch,
+        wire::WorkerOutcome::Succeeded,
+    );
+    assert_eq!(report["dispatch"]["status"], "verifying");
+    assert_eq!(
+        fence_report(&f, &coordinator)["payload"]["outcome"],
+        "succeeded"
+    );
+}
+
+#[test]
+fn takeover_rejects_a_coordinator_without_an_agent() {
+    let f = Fixture::new();
+    let coordinator = f.run("exec /bin/cat");
+    let _run = call(
+        &f,
+        &coordinator,
+        &["run-create", "--objective", "Non-agent coordinator"],
+    );
+    let client = f.client().unwrap();
+    let task = create_task(&client, &coordinator, "ready", None);
+    let rejected = rpc_error(
+        &client,
+        wire::TASK_TAKEOVER,
+        &wire::TaskTakeover {
+            key: request_key(&coordinator, "no-agent"),
+            task_id: task["task"]["id"].as_i64().unwrap(),
+            workdir: None,
+            env: Vec::new(),
+        },
+        errors::INVALID_PARAMS,
+    );
+    assert_eq!(
+        rejected.data.unwrap()["detail"],
+        "코디네이터 터미널이 에이전트가 아님"
+    );
 }
