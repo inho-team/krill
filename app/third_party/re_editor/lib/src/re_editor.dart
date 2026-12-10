@@ -35,6 +35,8 @@ part '_code_multi_input.dart';
 part '_code_multi_paint.dart';
 // KRILL(multi-cursor): Find literal occurrences across unfolded document text.
 part '_code_multi_occurrence.dart';
+// KRILL(multi-cursor): Project desktop column gestures through paragraph geometry.
+part '_code_multi_gesture.dart';
 part '_code_paragraph.dart';
 part '_code_scroll.dart';
 part '_code_selection.dart';

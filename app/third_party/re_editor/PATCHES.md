@@ -37,5 +37,6 @@
 | `re_editor.dart`, `_code_line.dart` | 입력 델타 분기, 조합 전 편집 값과 기록 | 주 커서의 조합은 임시 표시하고 확정 글만 여러 커서에 적용 |
 | `re_editor.dart`, `_code_editable.dart`, `_code_field.dart` | 선택 목록 전달, 선택·캐럿 painter | 보이는 줄만 그리며 유휴 전환과 깜박임 위상 공유 |
 | `re_editor.dart`, `code_line.dart`, `_code_line.dart`, `code_shortcuts.dart`, `_code_shortcuts.dart` | ⌘D·⌘⇧L·Esc와 Ctrl 대응 키 | 접힌 문서에서도 리터럴 일치를 찾아 읽기 전용 뷰에서 선택 |
+| `re_editor.dart`, `_code_selection.dart` | Alt 탭과 세로 끌기, 자동 스크롤 | 문단의 픽셀 좌표에서 커서와 줄별 범위를 계산 |
 
-표시 주석은 현재 97개다. 사본 루트에서 `grep -rc "KRILL(multi-cursor)" lib/src | grep -v ':0'`으로 확인한다.
+표시 주석은 현재 106개다. 사본 루트에서 `grep -rc "KRILL(multi-cursor)" lib/src | grep -v ':0'`으로 확인한다.
