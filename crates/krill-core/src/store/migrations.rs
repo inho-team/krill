@@ -512,6 +512,8 @@ ALTER TABLE dispatches ADD COLUMN verify_started_at INTEGER;
 ALTER TABLE dispatches ADD COLUMN pending_report TEXT
     CHECK (pending_report IS NULL OR json_valid(pending_report));
 ALTER TABLE dispatches ADD COLUMN promoted INTEGER NOT NULL DEFAULT 0 CHECK (promoted IN (0, 1));
+ALTER TABLE dispatches ADD COLUMN promote_allowed INTEGER NOT NULL DEFAULT 0
+    CHECK (promote_allowed IN (0, 1));
 
 CREATE TABLE dispatch_checks (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -763,6 +765,17 @@ mod tests {
                 "dispatched".into(),
                 "kept".into()
             )
+        );
+        let promote_allowed: bool = connection.query_row(
+            "SELECT promote_allowed FROM dispatches WHERE id = 1",
+            [],
+            |row| row.get(0),
+        )?;
+        assert!(!promote_allowed);
+        assert!(
+            connection
+                .execute("UPDATE dispatches SET promote_allowed = 2", [])
+                .is_err()
         );
         assert_decision_rows(&connection)?;
         let violations: i64 =

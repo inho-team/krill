@@ -246,6 +246,7 @@ fn worker_start_retry_spawns_once() {
         slot: None,
         slot_index: None,
         promote: false,
+        promote_allowed: false,
         fence: None,
     };
     let prepared: wire::PreparedWorker = client.call(wire::WORKER_PREPARE, &req).unwrap();

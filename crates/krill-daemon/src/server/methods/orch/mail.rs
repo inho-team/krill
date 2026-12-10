@@ -124,6 +124,7 @@ fn settle(
             body: &request.body,
             payload: None,
         },
+        &dispatches::Policy::default(),
         now(),
     )?;
     if dispatch.status == "dispatched" {

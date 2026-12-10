@@ -37,6 +37,12 @@ pub(super) fn prepare(server: &Server, request: &wire::WorkerPrepare) -> Result<
                 retry_of: request.retry_of,
                 keep_open: request.keep_open,
                 spec,
+                kind: None,
+                slot: None,
+                slot_index: None,
+                promote: false,
+                promote_allowed: request.promote_allowed,
+                mode: dispatches::Mode::Worker,
             },
             now(),
         )?;
@@ -136,6 +142,7 @@ pub(super) fn spawn(server: &Server, request: wire::WorkerSpawn) -> Result<Value
                         holder_pid: info.holder_pid,
                     },
                     info.worktree,
+                    &dispatches::Placement::default(),
                     now(),
                 )?;
                 let result = Ok(
@@ -150,7 +157,13 @@ pub(super) fn spawn(server: &Server, request: wire::WorkerSpawn) -> Result<Value
         }
         Err(error @ RuntimeError::SpawnUnconfirmed(_)) => return Err(error.into()),
         Err(error) => write(server, |tx| {
-            let _dispatch = dispatches::fail_start(tx, dispatch_id, &error.to_string(), now())?;
+            let _dispatch = dispatches::fail_start(
+                tx,
+                dispatch_id,
+                &error.to_string(),
+                &dispatches::Policy::default(),
+                now(),
+            )?;
             let stored = serde_json::to_value(Result::<Value, _>::Err(RpcError::from(error)))?;
             receipt.complete(tx, &stored)?;
             Ok(stored)
@@ -254,7 +267,8 @@ pub(super) fn stop(server: &Server, request: &wire::WorkerStop) -> Result<Value,
     let stored = write(server, |tx| {
         let result = match outcome {
             Ok(()) => {
-                let stopped = dispatches::stop(tx, request.id, now())?;
+                let stopped =
+                    dispatches::stop(tx, request.id, &dispatches::Policy::default(), now())?;
                 Ok(
                     json!({"dispatch":stopped,"next":"Read its final output with krill orchestration worker-read."}),
                 )

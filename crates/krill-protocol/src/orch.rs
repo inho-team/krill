@@ -408,6 +408,9 @@ pub struct WorkerPrepare {
     /// Whether this retry moves to a higher slot.
     #[serde(default, skip_serializing_if = "is_default")]
     pub promote: bool,
+    /// Whether a repeated failure may recommend the next higher slot.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub promote_allowed: bool,
     /// Optional fence for an inline task.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fence: Option<Fence>,

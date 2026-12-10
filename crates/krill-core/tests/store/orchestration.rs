@@ -1,4 +1,6 @@
-use krill_core::orch::dispatches::{Dispatch, NewDispatch, Outcome, WorkerIdentity, WorkerReport};
+use krill_core::orch::dispatches::{
+    Dispatch, Mode, NewDispatch, Outcome, Placement, Policy, WorkerIdentity, WorkerReport,
+};
 use krill_core::orch::messages::{Address, Batch, NewMessage, PointerState};
 use krill_core::orch::tasks::{NewTask, Task, TaskStatus};
 use krill_core::orch::{dispatches, messages, runs, tasks};
@@ -42,6 +44,12 @@ fn attempt(tx: &Transaction<'_>, task_id: i64, retry_of: Option<i64>) -> Dispatc
             retry_of,
             keep_open: true,
             spec: "instructions",
+            kind: None,
+            slot: None,
+            slot_index: None,
+            promote: false,
+            promote_allowed: false,
+            mode: Mode::Worker,
         },
         11,
     )
@@ -211,7 +219,8 @@ fn identity_mismatch_rejected() {
             let job = task(tx, run, &[]);
             let dispatch = attempt(tx, job.id, None);
             assert!(dispatches::check_identity(&dispatch, WORKER).is_err());
-            let _bound = dispatches::bind_worker(tx, dispatch.id, WORKER, None, 12)?;
+            let _bound =
+                dispatches::bind_worker(tx, dispatch.id, WORKER, None, &Placement::default(), 12)?;
             for wrong in [
                 WorkerIdentity {
                     terminal_id: 13,
@@ -230,7 +239,7 @@ fn identity_mismatch_rejected() {
                     payload: None,
                 };
                 assert!(matches!(
-                    dispatches::settle(tx, dispatch.id, &report, 13),
+                    dispatches::settle(tx, dispatch.id, &report, &Policy::default(), 13),
                     Err(StoreError::Orchestration {
                         code: errors::WORKER_IDENTITY_CHANGED,
                         ..
@@ -259,7 +268,8 @@ fn worker_report_settles_task_and_inserts_mail_once() {
             let dispatch = attempt(tx, job.id, None);
             let prepared = dispatches::set_preamble(tx, dispatch.id, "worker instructions", 11)?;
             assert_eq!(prepared.preamble, "worker instructions");
-            let _bound = dispatches::bind_worker(tx, dispatch.id, WORKER, None, 12)?;
+            let _bound =
+                dispatches::bind_worker(tx, dispatch.id, WORKER, None, &Placement::default(), 12)?;
             let report = WorkerReport {
                 worker: WORKER,
                 outcome: Outcome::Succeeded,
@@ -267,8 +277,11 @@ fn worker_report_settles_task_and_inserts_mail_once() {
                 body: "body",
                 payload: None,
             };
-            let settled = dispatches::settle(tx, dispatch.id, &report, 13)?;
-            assert_eq!(dispatches::settle(tx, dispatch.id, &report, 14)?, settled);
+            let settled = dispatches::settle(tx, dispatch.id, &report, &Policy::default(), 13)?;
+            assert_eq!(
+                dispatches::settle(tx, dispatch.id, &report, &Policy::default(), 14)?,
+                settled
+            );
             let ready = tasks::list(tx, run, true)?;
             assert_eq!(ready.first().unwrap().id, dependent.id);
             assert_eq!(
@@ -299,12 +312,14 @@ fn circuit_breaker_after_three_failures() {
             let first = attempt(tx, job.id, None);
             assert_eq!(first.attempt, 1);
             assert_eq!(
-                dispatches::fail_start(tx, first.id, "spawn failed", 12)?.status,
+                dispatches::fail_start(tx, first.id, "spawn failed", &Policy::default(), 12)?
+                    .status,
                 "failed"
             );
             let second = attempt(tx, job.id, Some(first.id));
             assert_eq!(second.attempt, 2);
-            let _bound = dispatches::bind_worker(tx, second.id, WORKER, None, 13)?;
+            let _bound =
+                dispatches::bind_worker(tx, second.id, WORKER, None, &Placement::default(), 13)?;
             let report = WorkerReport {
                 worker: WORKER,
                 outcome: Outcome::Failed,
@@ -313,13 +328,14 @@ fn circuit_breaker_after_three_failures() {
                 payload: None,
             };
             assert_eq!(
-                dispatches::settle(tx, second.id, &report, 14)?.status,
+                dispatches::settle(tx, second.id, &report, &Policy::default(), 14)?.status,
                 "failed"
             );
             let third = attempt(tx, job.id, Some(second.id));
             assert_eq!(third.attempt, 3);
             assert_eq!(third.retry_of, Some(second.id));
-            let broken = dispatches::fail_start(tx, third.id, "spawn failed", 15)?;
+            let broken =
+                dispatches::fail_start(tx, third.id, "spawn failed", &Policy::default(), 15)?;
             assert_eq!(broken.status, "circuit_broken");
             let retry = NewDispatch {
                 task_id: job.id,
@@ -327,6 +343,12 @@ fn circuit_breaker_after_three_failures() {
                 retry_of: Some(third.id),
                 keep_open: false,
                 spec: "",
+                kind: None,
+                slot: None,
+                slot_index: None,
+                promote: false,
+                promote_allowed: false,
+                mode: Mode::Worker,
             };
             assert!(dispatches::create(tx, &retry, 16).is_err());
             assert_eq!(tasks::get(tx, job.id)?.unwrap().status, TaskStatus::Failed);
@@ -351,7 +373,8 @@ fn address_resolution() {
             assert_eq!(messages::resolve_address(tx, &"term:9".parse()?)?, 9);
             assert_eq!(messages::resolve_address(tx, &Address::Run(run))?, 9);
             assert!(messages::resolve_address(tx, &Address::Dispatch(dispatch.id)).is_err());
-            let _bound = dispatches::bind_worker(tx, dispatch.id, WORKER, None, 12)?;
+            let _bound =
+                dispatches::bind_worker(tx, dispatch.id, WORKER, None, &Placement::default(), 12)?;
             let address: Address = format!("dispatch:{}", dispatch.id).parse()?;
             assert_eq!(messages::resolve_address(tx, &address)?, WORKER.terminal_id);
             let sequence = mail(tx, address.clone(), "question");

@@ -11,7 +11,9 @@ use crate::store::StoreError;
 
 pub mod delivery;
 pub mod dispatches;
+mod escalation;
 pub mod fence;
+pub mod handover;
 pub mod messages;
 pub mod preamble;
 pub mod repo_rules;

@@ -422,6 +422,12 @@ fn bind_worker_run(fixture: &Launcher, coordinator: u64) -> (i64, i64) {
                     retry_of: None,
                     keep_open: false,
                     spec: "s",
+                    kind: None,
+                    slot: None,
+                    slot_index: None,
+                    promote: false,
+                    promote_allowed: false,
+                    mode: dispatches::Mode::Worker,
                 },
                 1,
             )?;
@@ -429,7 +435,14 @@ fn bind_worker_run(fixture: &Launcher, coordinator: u64) -> (i64, i64) {
                 terminal_id: u32::try_from(WORKER).unwrap(),
                 holder_pid: 1,
             };
-            let bound = dispatches::bind_worker(tx, dispatch.id, worker, None, 1)?;
+            let bound = dispatches::bind_worker(
+                tx,
+                dispatch.id,
+                worker,
+                None,
+                &dispatches::Placement::default(),
+                1,
+            )?;
             Ok((run.id, bound.id))
         })
         .unwrap()

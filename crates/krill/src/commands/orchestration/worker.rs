@@ -57,6 +57,7 @@ pub(super) fn start(session: &Session, args: Start) -> Result<Value, Error> {
             slot: None,
             slot_index: None,
             promote: false,
+            promote_allowed: false,
             fence: None,
         },
         RPC_TIMEOUT,
