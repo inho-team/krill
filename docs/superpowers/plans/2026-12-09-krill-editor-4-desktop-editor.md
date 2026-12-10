@@ -769,19 +769,19 @@
 
 **Interfaces:**
 - Consumes: Task 4 `MacImeSimulator`, GUI 계획 5 Task 8 `app/tool/measure.py`의 `footprint()`·앱 실행 함수(import해서 쓴다)
-- `editor_measure.py`는 기본 3회 반복한다. `--runs`에 양의 정수를 주면 회차를 바꿀 수 있다. 회차마다 각 시나리오에서 새 앱과 격리된 데몬을 띄운다. 각 footprint는 시나리오가 안정된 뒤 0.4초 간격으로 찍은 표본 3개의 중앙값이다.
-  - `baseline`은 임시 `KRILL_HOME`에 Git 저장소 space 하나와 셸 터미널 하나를 띄운다. 편집기를 열지 않고 셸 연결 후 1.5초 기다려 잰다. `previous_baseline`은 같은 시나리오를 `--previous`로 지정한 이전 Profile 앱에서 실행한다.
+- `editor_measure.py`는 시작 상태를 기본 6쌍, 나머지 편집기 시나리오를 기본 3회 측정한다. `--baseline-pairs`와 `--runs`에 양의 정수를 주면 각각 횟수를 바꿀 수 있다. 시나리오마다 새 앱과 격리된 데몬을 띄운다. 각 footprint는 시나리오가 안정된 뒤 0.4초 간격으로 찍은 표본 3개의 중앙값이다.
+  - 시작 상태는 임시 `KRILL_HOME`에 Git 저장소 space 하나와 셸 터미널 하나를 띄운다. 편집기를 열지 않고 셸 연결 후 1.5초 기다려 잰다. 한 쌍은 `--previous`의 이전 Profile 앱과 현재 Profile 앱을 연달아 실행한다. 첫 쌍은 이전 앱부터 실행하고, 다음 쌍부터는 먼저 실행하는 앱을 매번 바꾼다. 차이는 쌍마다 현재 앱에서 이전 앱을 뺀 값이다.
   - `diff10k`는 같은 환경에서 `gen_fixture.py`로 만든 1만 줄 파일을 커밋하고 합성 변경을 적용한다. `KRILL_MEASURE_OPEN=diff:<path>`로 나란히 diff를 연다. 편집기 표시와 첫 문법 강조가 끝난 뒤 입력 없이 6.5초 기다려 잰다. 캐럿은 5초 후 켜진 채로 깜박임을 멈추며, 나머지 1.5초 동안 Flutter가 백 버퍼를 정리한다.
   - `closed`는 `diff10k`와 같은 조건으로 열고 같은 유휴 시간을 기다린다. 탭을 닫은 뒤 별도로 5초 기다려 잰다.
   - `open50k`: 5만 줄 파일을 `file:`로 열고 다음을 잰다.
     - 첫 프레임 시간
     - 2초 스크롤(매 프레임 +40 px)의 build·raster p95
     - 5만 줄은 읽기 전용 경계 바로 아래라 편집 가능해야 한다.
-  - JSON은 `runs`에 회차별 값, `median`에 각 지표의 중앙값, `pass`에 종합 판정을 담는다. 각 회차와 중앙값에는 `baseline_mib`, `previous_baseline_mib`, `diff10k_mib`, `closed_mib`, `open50k`가 들어간다. `open50k`의 항목은 `first_frame_ms`, `build_p95_ms`, `raster_p95_ms`, `editable`이다. 편집 가능 여부는 과반을 기준으로 하며 동률은 실패다.
+  - JSON은 `baseline_pairs`에 쌍별 실행 순서(`order`)와 `baseline_mib`, `previous_baseline_mib`, `delta_mib`를 담는다. `runs`에는 회차별 `diff10k_mib`, `closed_mib`, `open50k`가 들어간다. `open50k`의 항목은 `first_frame_ms`, `build_p95_ms`, `raster_p95_ms`, `editable`이다. `median`에는 지표별 중앙값과 쌍별 `delta_mib`의 중앙값인 `baseline_delta_mib`를, `pass`에는 종합 판정을 담는다. 편집 가능 여부는 과반을 기준으로 하며 동률은 실패다.
   - 중앙값으로 다음 조건을 모두 판단한다.
     - `diff10k − baseline ≤ 100`
     - `closed − baseline ≤ 10`(내 판단)
-    - `baseline`과 이전 Profile 앱에서 측정한 `previous_baseline`의 차이가 ±3 MiB 이내
+    - 쌍별 시작 상태 차이의 중앙값(`baseline_delta_mib`)이 ±3 MiB 이내
     - `open50k`가 편집 가능하고 build·raster p95가 각각 8.33 ms 이하
 
 - [ ] **Step 1: 실패하는 테스트 작성**(`ime_regression_test.dart`, 실제 `EditorView` + 가짜 RPC)

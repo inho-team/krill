@@ -205,4 +205,41 @@ void main() {
     expect(_field(), isNot(paints..rrect(color: cursor)));
     await tester.pumpWidget(const SizedBox());
   }, variant: const TargetPlatformVariant({TargetPlatform.macOS}));
+
+  testWidgets('p13_pointer_motion_keeps_caret_blink_phase', (tester) async {
+    const cursor = Color(0xfffa1705);
+    final controller = CodeLineEditingController.fromText('text');
+    final focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    await _pumpEditor(
+      tester,
+      CodeEditor(
+        controller: controller,
+        focusNode: focus,
+        style: const CodeEditorStyle(cursorColor: cursor),
+      ),
+    );
+    focus.requestFocus();
+    final center = tester.getCenter(_field());
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: center);
+    await tester.pump();
+
+    const quarterSecond = Duration(milliseconds: 250);
+    await tester.pump(quarterSecond);
+    await mouse.moveBy(const Offset(3, 0));
+    await tester.pump(quarterSecond);
+    expect(_field(), isNot(paints..rrect(color: cursor)));
+    await mouse.moveBy(const Offset(3, 0));
+    await tester.pump(quarterSecond);
+    expect(_field(), isNot(paints..rrect(color: cursor)));
+    await mouse.removePointer();
+
+    await tester.pump(const Duration(milliseconds: 4750));
+    expect(_field(), isNot(paints..rrect(color: cursor)));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(_field(), paints..rrect(color: cursor));
+    await tester.pumpWidget(const SizedBox());
+  }, variant: const TargetPlatformVariant({TargetPlatform.macOS}));
 }

@@ -14,17 +14,17 @@ class EditorMeasurement {
   final EditorTabs tabs;
   final String spaceId;
   static const _definition = String.fromEnvironment('KRILL_MEASURE_OPEN');
+  static final _target = _definition == 'env'
+      ? Platform.environment['KRILL_MEASURE_OPEN'] ?? ''
+      : _definition;
   // The caret stops after 5 s. Give Flutter another 1.5 s to release back buffers.
   static const _diffIdleSettle = Duration(milliseconds: 6500);
 
-  static bool get enabled => !kReleaseMode && _definition.isNotEmpty;
+  static bool get enabled => !kReleaseMode && _target.isNotEmpty;
 
   Future<void> run() async {
     if (!enabled) return;
-    final target = _definition == 'env'
-        ? Platform.environment['KRILL_MEASURE_OPEN'] ?? ''
-        : _definition;
-    if (target.isEmpty) return;
+    final target = _target;
     final separator = target.indexOf(':');
     if (separator < 0) return;
     final mode = target.substring(0, separator);

@@ -301,11 +301,11 @@ class _CodeEditableState extends State<_CodeEditable> with AutomaticKeepAliveCli
         child: Listener(
           onPointerDown: _onPointerActivity,
           onPointerUp: _onPointerActivity,
-          onPointerMove: _onPointerActivity,
-          onPointerHover: _onPointerActivity,
+          onPointerMove: _onPointerMotion,
+          onPointerHover: _onPointerMotion,
           onPointerSignal: _onPointerActivity,
           onPointerPanZoomStart: _onPointerActivity,
-          onPointerPanZoomUpdate: _onPointerActivity,
+          onPointerPanZoomUpdate: _onPointerMotion,
           child: child,
         )
       )
@@ -435,11 +435,19 @@ class _CodeEditableState extends State<_CodeEditable> with AutomaticKeepAliveCli
     if (widget.focusNode.hasFocus) _updateCursorState();
   }
 
-  void _updateCursorState() {
+  void _onPointerMotion(PointerEvent event) {
+    if (widget.focusNode.hasFocus) _updateCursorState(restartBlink: false);
+  }
+
+  void _updateCursorState({bool restartBlink = true}) {
     if (widget.focusNode.hasFocus &&
         (!widget.readOnly || widget.showCursorWhenReadOnly) &&
         widget.floatingCursorController.floatingCursorOffset == null) {
-      _cursorController.startBlink();
+      if (restartBlink) {
+        _cursorController.startBlink();
+      } else {
+        _cursorController.extendIdleDeadline();
+      }
     } else {
       _cursorController.stopBlink();
     }
@@ -502,11 +510,13 @@ class _CodeCursorBlinkController extends ValueNotifier<bool> {
 
   Timer? _timer;
   Timer? _showTimer;
+  int _idleFromTick = 0;
 
   _CodeCursorBlinkController() : super(false);
 
   void startBlink() {
     _cancelTimers();
+    _idleFromTick = 0;
     _timer = Timer.periodic(_kCursorBlinkHalfPeriod, _cursorTick);
     if (kIsAndroid || kIsIOS) {
       // Wait selection position to update
@@ -516,6 +526,16 @@ class _CodeCursorBlinkController extends ValueNotifier<bool> {
       });
     } else {
       value = true;
+    }
+  }
+
+  void extendIdleDeadline() {
+    final timer = _timer;
+    if (timer == null) {
+      startBlink();
+    } else {
+      // Measure from the next tick to allow the full idle interval after motion.
+      _idleFromTick = timer.tick + 1;
     }
   }
 
@@ -532,7 +552,7 @@ class _CodeCursorBlinkController extends ValueNotifier<bool> {
   }
 
   void _cursorTick(Timer timer) {
-    if (_kCursorBlinkHalfPeriod * timer.tick >= _kCursorIdleTimeout) {
+    if (_kCursorBlinkHalfPeriod * (timer.tick - _idleFromTick) >= _kCursorIdleTimeout) {
       _cancelTimers();
       value = true;
       return;

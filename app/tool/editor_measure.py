@@ -97,7 +97,8 @@ def scenario(app, binary_dir, name):
                         if mode:
                             phase = "frames" if name == "open50k" else name
                             try:
-                                wait_for(phase, lambda: marker(log, phase), processes, timeout=40)
+                                # Allow two app readiness waits, idle settling, and launch.
+                                wait_for(phase, lambda: marker(log, phase), processes, timeout=60)
                             except RuntimeError as error:
                                 raise RuntimeError(f"{error}\n{log.read_text()[-1600:]}") from error
                             if name == "open50k":
@@ -123,21 +124,31 @@ def scenario(app, binary_dir, name):
                 stop(daemon)
 
 
-def measure_run(app, previous, binary_dir):
+def measure_baseline_pair(app, previous, binary_dir, previous_first):
+    apps = {"previous": previous, "current": app}
+    order = ("previous", "current") if previous_first else ("current", "previous")
+    values = {key: scenario(apps[key], binary_dir, "baseline") for key in order}
+    return {"order": order, "previous_baseline_mib": values["previous"],
+            "baseline_mib": values["current"],
+            "delta_mib": values["current"] - values["previous"]}
+
+
+def measure_run(app, binary_dir):
     return {
-        "baseline_mib": scenario(app, binary_dir, "baseline"),
-        "previous_baseline_mib": scenario(previous, binary_dir, "baseline"),
         "diff10k_mib": scenario(app, binary_dir, "diff10k"),
         "closed_mib": scenario(app, binary_dir, "closed"),
         "open50k": scenario(app, binary_dir, "open50k"),
     }
 
 
-def summarize(runs):
-    measurements = ("baseline_mib", "previous_baseline_mib", "diff10k_mib", "closed_mib")
+def summarize(baseline_pairs, runs):
     median = {
-        key: statistics.median(run[key] for run in runs) for key in measurements
+        key: statistics.median(pair[key] for pair in baseline_pairs)
+        for key in ("baseline_mib", "previous_baseline_mib")
     }
+    median["baseline_delta_mib"] = statistics.median(pair["delta_mib"] for pair in baseline_pairs)
+    for key in ("diff10k_mib", "closed_mib"):
+        median[key] = statistics.median(run[key] for run in runs)
     frame_times = ("first_frame_ms", "build_p95_ms", "raster_p95_ms")
     frames = {
         key: statistics.median(run["open50k"][key] for run in runs)
@@ -145,12 +156,14 @@ def summarize(runs):
     }
     frames["editable"] = statistics.median(run["open50k"]["editable"] for run in runs) == 1
     median["open50k"] = frames
-    baseline, previous, diff, closed = (median[key] for key in measurements)
+    baseline = median["baseline_mib"]
     passed = (
-        abs(baseline - previous) <= 3 and diff - baseline <= 100 and closed - baseline <= 10
+        abs(median["baseline_delta_mib"]) <= 3
+        and median["diff10k_mib"] - baseline <= 100
+        and median["closed_mib"] - baseline <= 10
         and frames["editable"] and max(frames["build_p95_ms"], frames["raster_p95_ms"]) <= 8.33
     )
-    return {"runs": runs, "median": median, "pass": passed}
+    return {"baseline_pairs": baseline_pairs, "runs": runs, "median": median, "pass": passed}
 
 
 def main():
@@ -159,12 +172,21 @@ def main():
     cli.add_argument("--previous", type=Path, required=True,
                      help="profile executable built before the editor changes")
     cli.add_argument("--bin", type=Path, default=ROOT / "target/release")
+    cli.add_argument("--baseline-pairs", type=int, default=6,
+                     help="number of paired baseline runs (default: 6)")
     cli.add_argument("--runs", type=int, default=3,
-                     help="number of complete measurement runs (default: 3)")
+                     help="number of diff10k, closed, and open50k runs (default: 3)")
     args = cli.parse_args()
+    if args.baseline_pairs < 1:
+        cli.error("--baseline-pairs must be a positive integer")
     if args.runs < 1:
         cli.error("--runs must be a positive integer")
-    result = summarize([measure_run(args.app, args.previous, args.bin) for _ in range(args.runs)])
+    baseline_pairs = [
+        measure_baseline_pair(args.app, args.previous, args.bin, previous_first=i % 2 == 0)
+        for i in range(args.baseline_pairs)
+    ]
+    runs = [measure_run(args.app, args.bin) for _ in range(args.runs)]
+    result = summarize(baseline_pairs, runs)
     print(json.dumps(result))
     return 0 if result["pass"] else 1
 
