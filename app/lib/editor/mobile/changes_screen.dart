@@ -8,6 +8,8 @@ import '../../mobile/fleet.dart';
 import '../../model/protocol.dart';
 import '../../theme/tokens.dart';
 import '../rpc.dart';
+import '../syntax.dart';
+import 'diff_screen.dart';
 
 class GitEntry {
   const GitEntry({
@@ -72,14 +74,13 @@ class ChangesScreen extends StatefulWidget {
     required this.machineId,
     required this.root,
     required this.origin,
-    this.onEntry,
+    this.syntax = rustSyntaxHighlighter,
   });
 
   final Fleet fleet;
   final String machineId, root;
   final SessionRef origin;
-  final void Function(BuildContext context, String root, GitEntry entry)?
-  onEntry;
+  final SyntaxHighlighterFactory syntax;
 
   @override
   State<ChangesScreen> createState() => _ChangesScreenState();
@@ -174,9 +175,18 @@ class _ChangesScreenState extends State<ChangesScreen> {
                     final entry = GitEntry.fromJson(entries[index]);
                     return _ChangeTile(
                       entry: entry,
-                      onTap: widget.onEntry == null
-                          ? null
-                          : () => widget.onEntry!(context, root, entry),
+                      onTap: () => Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                          builder: (_) => DiffScreen(
+                            fleet: widget.fleet,
+                            machineId: widget.machineId,
+                            root: root,
+                            entry: entry,
+                            origin: widget.origin,
+                            syntax: widget.syntax,
+                          ),
+                        ),
+                      ),
                     );
                   },
                 ),

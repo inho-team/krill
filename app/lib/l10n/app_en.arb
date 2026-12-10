@@ -760,5 +760,18 @@
   "editor_m_not_repo": "This is not a Git repository",
   "editor_m_changes_truncated": "Only the first 2,000 changes are shown",
   "editor_m_changes_error": "Could not load changes. Pull down to try again.",
-  "editor_m_staged": "Staged"
+  "editor_m_staged": "Staged",
+  "editor_m_binary": "Binary files cannot be opened",
+  "editor_m_diff_truncated": "Only the beginning of this large diff is shown",
+  "editor_m_dirty_elsewhere": "There are unsaved changes on another device",
+  "editor_m_diff_error": "Could not load the diff",
+  "editor_m_diff_empty": "There is no text diff to show",
+  "editor_m_fold": "{n} lines folded",
+  "@editor_m_fold": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  }
 }

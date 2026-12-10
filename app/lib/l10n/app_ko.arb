@@ -760,5 +760,18 @@
   "editor_m_not_repo": "git 저장소가 아니에요",
   "editor_m_changes_truncated": "변경이 많아 2000개까지만 보여요",
   "editor_m_changes_error": "변경을 불러오지 못했어요. 당겨서 다시 시도해 주세요.",
-  "editor_m_staged": "스테이징됨"
+  "editor_m_staged": "스테이징됨",
+  "editor_m_binary": "바이너리 파일은 열 수 없어요",
+  "editor_m_diff_truncated": "diff가 커서 앞부분만 보여요",
+  "editor_m_dirty_elsewhere": "다른 기기에 저장하지 않은 변경이 있어요",
+  "editor_m_diff_error": "diff를 불러오지 못했어요",
+  "editor_m_diff_empty": "표시할 텍스트 diff가 없어요",
+  "editor_m_fold": "{n}줄 접힘",
+  "@editor_m_fold": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  }
 }
