@@ -135,6 +135,36 @@ fn deferred_reply_does_not_block_next_request() {
 }
 
 #[test]
+fn did_change_uses_normalized_sequential_utf16_ranges() {
+    let (daemon, mut client, path) = setup("", false);
+    fs::write(&path, "a😀z\nlast").unwrap();
+    let version = open(&mut client, &path);
+    let _lease = client.call(
+        "doc.lease",
+        json!({"key": {"request_id": "lease"}, "path": path}),
+    );
+    let changes = json!([
+        {"range": {"start": {"line": 0, "character": 2}, "end": {"line": 0, "character": 99}}, "text": "Z\nxy"},
+        {"range": {"start": {"line": 1, "character": 99}, "end": {"line": 99, "character": 99}}, "text": "!"}
+    ]);
+    let reply = client.call("doc.change", json!({"key": {"request_id": "edit"}, "path": path, "version": version, "changes": changes}));
+    assert_eq!(reply["version"], version + 1);
+    let find = || {
+        messages(&daemon)
+            .into_iter()
+            .find(|m| m["method"] == "textDocument/didChange")
+    };
+    wait_until(|| find().is_some());
+    assert_eq!(
+        find().unwrap()["params"]["contentChanges"],
+        json!([
+            {"range": {"start": {"line": 0, "character": 1}, "end": {"line": 0, "character": 4}}, "text": "Z\nxy"},
+            {"range": {"start": {"line": 1, "character": 2}, "end": {"line": 2, "character": 4}}, "text": "!"}
+        ])
+    );
+}
+
+#[test]
 fn cancel_from_same_connection_while_pending() {
     let (daemon, mut client, path) = setup("slow", false);
     let _version = open(&mut client, &path);

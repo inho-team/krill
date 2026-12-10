@@ -133,7 +133,7 @@ pub fn did_open(uri: &str, language_id: &str, version: i64, text: &str) -> Value
     json!({"textDocument": {"uri": uri, "languageId": language_id, "version": version, "text": text}})
 }
 
-/// Builds parameters for sequential incremental edits.
+/// Builds parameters for sequential incremental edits with ranges normalized against each pre-edit document.
 pub fn did_change(uri: &str, version: i64, changes: &[Change]) -> Value {
     let changes: Vec<_> = changes
         .iter()

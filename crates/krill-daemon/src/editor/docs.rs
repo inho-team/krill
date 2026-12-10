@@ -10,7 +10,7 @@ use krill_protocol::api::Event;
 use krill_protocol::editor::{
     DocEventKind, DocLeaseResult, DocOpenResult, DocTextResult, EditApplyResult, Holder,
 };
-use krill_protocol::text::{self, Change, TextError};
+use krill_protocol::text::{self, Change, LineIndex, Range, TextError};
 use krill_protocol::{errors, wire};
 
 use crate::runtime::diagnostic;
@@ -425,7 +425,12 @@ impl DocStore {
             ));
         }
         let mut updated = doc.text.clone();
-        text::apply(&mut updated, changes).map_err(text_error)?;
+        let observed = if observers.is_empty() {
+            text::apply(&mut updated, changes).map_err(text_error)?;
+            Vec::new()
+        } else {
+            apply_observed_changes(&mut updated, changes).map_err(text_error)?
+        };
         if file::exceeds_edit_limit(&updated) {
             return Err(too_large());
         }
@@ -433,7 +438,7 @@ impl DocStore {
         doc.version += 1;
         doc.dirty = true;
         for observer in observers {
-            observer.changed(path, doc.version, changes);
+            observer.changed(path, doc.version, &observed);
         }
         self.send(doc, path, DocEventKind::Changed, Some(changes), Some(conn));
         Ok(doc.version)
@@ -590,6 +595,24 @@ impl DocStore {
         }
         self.outbox.send_all(openers, &event);
     }
+}
+
+fn apply_observed_changes(text: &mut String, changes: &[Change]) -> Result<Vec<Change>, TextError> {
+    let mut index = LineIndex::new(text);
+    changes
+        .iter()
+        .map(|change| {
+            let range = change.range.map(|range| Range {
+                start: index.position(text, index.offset(text, range.start)),
+                end: index.position(text, index.offset(text, range.end)),
+            });
+            let _edit = text::apply_change(text, &mut index, change)?;
+            Ok(Change {
+                range,
+                text: change.text.clone(),
+            })
+        })
+        .collect()
 }
 
 impl Doc {
