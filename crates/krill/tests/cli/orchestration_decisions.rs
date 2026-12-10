@@ -720,6 +720,7 @@ fn register_offline_device(f: &Fixture) {
 
 #[cfg(debug_assertions)]
 fn read_push(mut connection: &TcpStream) -> Value {
+    connection.set_nonblocking(false).unwrap();
     connection
         .set_read_timeout(Some(std::time::Duration::from_secs(5)))
         .unwrap();
@@ -745,6 +746,25 @@ fn read_push(mut connection: &TcpStream) -> Value {
         .write_all(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
         .unwrap();
     serde_json::from_slice(&body).unwrap()
+}
+
+#[cfg(debug_assertions)]
+#[test]
+fn push_fixture_waits_for_a_delayed_request() {
+    let gateway = TcpListener::bind("127.0.0.1:0").unwrap();
+    let mut client = TcpStream::connect(gateway.local_addr().unwrap()).unwrap();
+    let (connection, _) = gateway.accept().unwrap();
+    connection.set_nonblocking(true).unwrap();
+    std::thread::scope(|scope| {
+        let sender = scope.spawn(|| {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            client
+                .write_all(b"POST /v1/send HTTP/1.1\r\nContent-Length: 2\r\n\r\n{}")
+                .unwrap();
+        });
+        assert_eq!(read_push(&connection), value!({}));
+        sender.join().unwrap();
+    });
 }
 
 #[cfg(debug_assertions)]

@@ -30,14 +30,17 @@
 - 코디네이터는 사용자에게 물을 항목을 결정 묶음으로 올린다. `decide`는 `--file`, `--append <id> --file`, `--cancel <id>` 세 형태를 받는다. `decision-list`는 요약을 반환하며 `--limit`, `--before`, `next_before`로 페이지를 이동한다. 에이전트 터미널(어느 run이든 코디네이터, 활성 워커, 봇 Home Chat)은 `decision-show`와 `decide-answer`를 호출할 수 없다. 사용자는 `--pick N=KEY`, `--text N=TEXT`, 또는 `--recommended`로 답한다. 결정 하나는 전체 512 KiB, 텍스트 필드 하나는 16 KiB까지 저장할 수 있다.
 - 스킬에 코디네이터와 워커 절차를 추가하고, 울타리·넘겨받기·결정 참조 문서가 함께 설치되도록 포함 목록과 설치 테스트를 갱신했다.
 - 푸시 게이트웨이에 `decision` 종류를 받는 버전을 2026-12-10에 배포했다(Version ID `a2eea208-98fb-4c75-8be9-a7a42b9f1e38`). 앱의 결정 화면과 결정 푸시 처리는 GUI 작업에 남아 있다. Windows 실기기에서 Job Object 기반 검사 실행기를 검증하는 일도 남아 있다.
+- 브랜치 리뷰 후속 수정에서 하위 디렉터리에서도 저장소 전체의 변경을 검사하도록 했다. 재시작할 때 일부 터미널을 읽을 수 없어도 검사 대기열을 복원한다. 내부 검사 오류는 실패로 기록하고, 기록에 실패하면 다음 검사 요청에서 재시도한다. 코디네이터는 검사 중에도 dispatch를 멈출 수 있다.
+- 워커 실패 보고, 시작 실패, 중단에 설정한 넘겨받기 기준을 적용한다. 명시한 에이전트가 슬롯과 다르면 해당 슬롯의 인자·모델·메타데이터를 제외한다.
 
 ### 검증
 
-- 첫 Rust 전체 검사에서는 `append_does_not_push_again` 테스트가 HTTP 요청 첫 줄을 읽는 중 `WouldBlock`으로 실패했다. 단독 실행과 두 번째 전체 검사에서는 이 테스트가 통과했다. macOS에서 수락한 소켓이 리스너의 nonblocking 설정을 상속하므로, 테스트의 수락 소켓을 blocking 모드로 바꾸는 작업을 후속 묶음에 남겼다.
+- 첫 Rust 전체 검사에서는 `append_does_not_push_again` 테스트가 HTTP 요청 첫 줄을 읽는 중 `WouldBlock`으로 실패했다. 단독 실행과 두 번째 전체 검사에서는 이 테스트가 통과했다. 후속 수정에서 수락 소켓을 blocking 모드로 전환하고, 요청이 늦게 도착하는 경우를 회귀 시험에 추가했다.
 - 두 번째 전체 검사에서는 위키 CLI 테스트 네 건이 실패했다. 이 중 두 건에서 데몬 응답 시간 초과가 발생했다.
 - `RUST_TEST_THREADS=4 CARGO_BUILD_JOBS=4 scripts/check-rust.sh`는 종료 코드 0으로 완료됐다. Rust 테스트 1,457개가 통과했고, 실패는 0개였으며, 6개는 기존 설정에 따라 건너뛰었다. Clippy와 rustdoc은 경고 없이 통과했다. `cargo deny`도 통과했다. 중복 버전 8건과 `allo-isolate`의 라이선스 선언 누락 1건은 `main`에도 있는 기존 의존성 경고다.
 - `CARGO_BUILD_JOBS=4 cargo build --release`가 경고 없이 통과했다.
 - 푸시 게이트웨이의 `npm test`에서 테스트 23개가 통과했다.
+- 리뷰 후속 수정은 `RUST_TEST_THREADS=2 CARGO_BUILD_JOBS=4 scripts/check-rust.sh`에서 Rust 테스트 1,482개가 통과했고, 실패 0개, 기존 제외 6개를 확인했다. Clippy·rustdoc과 `CARGO_BUILD_JOBS=4 cargo build --release --locked`는 경고 없이 통과했다. `cargo deny`는 기존 의존성 경고 9건을 보고했다. `append_does_not_push_again`은 20회 연속 통과했다.
 
 ## 2026-12-10 봇 장기 메모리
 
