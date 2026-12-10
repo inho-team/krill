@@ -1,5 +1,24 @@
 # krill 개발 상태
 
+## 전체 현황
+
+이 절은 짧게 유지한다. 작업별 기록은 아래 날짜별 절에 쌓는다. 기준: 2026-12-10, 버전 0.3.0.
+
+**크레이트:** `krill-protocol`(와이어 타입), `krill-core`(데몬 도메인 로직), `krill-daemon`(데몬·holder 바이너리), `krill-client`(데몬 연결), `krill-editor`(프런트엔드 공용 편집기 로직), `krill`(CLI), `krill-bridge`(Flutter 브리지). 앱은 `app/`(Flutter, macOS·Windows·iOS·Android)에 있다.
+
+**main에 들어간 계획:**
+
+- 1단계 데몬·holder·CLI, 에이전트 도구(cli·orchestration·browser use·computer use), 자체 업데이트, 봇 기반
+- GUI 계획 1·3–7([인수 기록](gui-acceptance.md)에 실기 미확인 항목이 남아 있다)
+- 편집기 계획 1–4(데몬 파일, LSP, `krill-editor` 크레이트, 데스크톱 편집기. 메모리 기준은 시작 객체 0개·교차 중앙값 ±5 MiB로 통과)
+- 위키(앱 승인 화면은 아직 없음)
+
+**남은 계획:**
+
+- 편집기 계획 5–7(데스크톱 코드 분석, 여러 커서, 모바일)
+- git 소스 컨트롤(구현은 `feat/git-source-control`에 있고 main 통합 전), 봇 장기 메모리(설계 중)
+- 보류: Linux 검증, macOS Developer ID 서명
+
 ## 2026-12-10 편집기 계획 4 시작 메모리 통과 판정
 
 사용자가 시작 메모리 기준을 승인했다. 시작 시 GC 후 편집기 인스턴스가 0개이고, 이전 앱과 현재 앱의 교차 쌍별 footprint 차이 중앙값이 ±5 MiB 이내면 시작 메모리를 통과한 것으로 본다. 지연 초기화 후에도 AOT 코드 관련 객체와 상주 코드·상수 페이지가 약 2 MiB 늘었고, 실행 간 footprint도 달랐다. macOS용 Flutter는 Dart 코드 지연 로드를 지원하지 않아 인스턴스 수와 footprint 기준을 함께 적용한다. [계획 4](../superpowers/plans/2026-12-09-krill-editor-4-desktop-editor.md)

@@ -11,7 +11,7 @@ Rust로 만드는 가벼운 ADE(Agent Development Environment)다. 구조와 사
 
 ## 현재 상태
 
-구현 전 분석 단계다. orca와 herdr의 구조를 분석한 문서는 [docs/analysis](docs/analysis/README.md)에 있다.
+구현 중이다(버전 0.3.0). 데몬·CLI, 원격 연결, 데스크톱(macOS·Windows)·모바일(iOS·Android) 앱, 편집기 기본 기능이 들어가 있다. 진행된 계획과 남은 계획은 [docs/krill/status.md](docs/krill/status.md)에 있다. orca와 herdr를 분석한 문서는 [docs/analysis](docs/analysis/README.md)에 있다.
 
 ## 브랜드 에셋
 
