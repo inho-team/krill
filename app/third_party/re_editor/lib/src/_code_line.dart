@@ -13,7 +13,8 @@ const List<String> _kClosureAndQuates = ['{}', '[]', '()', '\'\'', '""', '``'];
 class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue> implements CodeLineEditingController {
 
   @override
-  final CodeLineOptions options;
+  CodeLineOptions get options => _options;
+  CodeLineOptions _options;
   final CodeLineSpanBuilder? spanBuilder;
   late final _CodeLineEditingCache _cache;
   late int _preEditLineIndex;
@@ -25,9 +26,9 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   _CodeLineEditingControllerImpl({
     required CodeLines codeLines,
-    required this.options,
+    required CodeLineOptions options,
     this.spanBuilder,
-  }) : super(CodeLineEditingValue(codeLines: codeLines)) {
+  }) : _options = options, super(CodeLineEditingValue(codeLines: codeLines)) {
     _cache = _CodeLineEditingCache(this);
     _preEditLineIndex = -1;
   }
@@ -93,13 +94,31 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
   }
 
   @override
-  void applyExternalEdits(List<CodeTextEdit> edits) {
-    if (edits.isEmpty) return;
-    final next = _valueAfterEdits(codeLines, edits, lineBreak, null);
+  void applyExternalEdits(
+    List<CodeTextEdit> edits, {
+    TextLineBreak? lineBreak,
+    bool preserveSelection = false,
+  }) {
+    final newlineChanged = lineBreak != null && lineBreak != this.lineBreak;
+    if (edits.isEmpty && !newlineChanged) return;
+    final separator = lineBreak ?? this.lineBreak;
+    final beforeEdits = <CodeLineEditingValue>[];
+    var next = value;
+    for (final edit in edits) {
+      beforeEdits.add(next);
+      next = _valueAfterEdits(next.codeLines, [edit], separator, null);
+    }
+    if (preserveSelection) next = _keepSelection(value, next);
     _applyingExternal = true;
     try {
+      for (var i = 0; i < edits.length; i++) {
+        _cache.rebase(beforeEdits[i], edits[i], separator);
+      }
+      if (newlineChanged) _options = options.copyWith(lineBreak: separator);
+      final unchanged = next == value;
       value = next;
-      _cache.clear();
+      _cache.finishExternalEdit(next);
+      if (unchanged && newlineChanged) notifyListeners();
     } finally {
       _applyingExternal = false;
     }
@@ -2060,7 +2079,7 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
 class _CodeLineEditingCache {
 
-  final CodeLineEditingController controller;
+  final _CodeLineEditingControllerImpl controller;
   late _CodeLineEditingCacheNode _node;
   late bool _markNewRecord;
 
@@ -2093,6 +2112,47 @@ class _CodeLineEditingCache {
     _markNewRecord = false;
   }
 
+  void rebase(
+    CodeLineEditingValue before,
+    CodeTextEdit edit,
+    TextLineBreak lineBreak,
+  ) {
+    for (final undo in [true, false]) {
+      var node = _node;
+      while (true) {
+        final previous = undo ? node.pre : node.next;
+        if (previous == null) break;
+        final delta = CodeEditBatch.between(
+          before.codeLines,
+          previous.value.codeLines,
+          lineBreak: lineBreak,
+        )?.edits.single;
+        final translated = delta == null ? edit : _translateEdit(edit, delta);
+        if (translated == null) {
+          if (undo) {
+            node.pre = null;
+          } else {
+            node.next = null;
+          }
+          break;
+        }
+        final updated = _valueAfterEdits(
+          previous.value.codeLines,
+          [translated],
+          lineBreak,
+          null,
+        );
+        previous.value = _keepSelection(previous.value, updated);
+        node = previous;
+      }
+    }
+  }
+
+  void finishExternalEdit(CodeLineEditingValue value) {
+    _node.value = value;
+    _markNewRecord = false;
+  }
+
   void dispose() {
     controller.removeListener(_onValueChanged);
   }
@@ -2102,7 +2162,7 @@ class _CodeLineEditingCache {
   }
 
   void _onValueChanged() {
-    if (_node.value == controller.value) {
+    if (controller._applyingExternal || _node.value == controller.value) {
       return;
     }
     if (_node.isInitial) {
@@ -2186,7 +2246,15 @@ class _CodeLineEditingControllerDelegate implements CodeLineEditingController {
   int displayLineOf(int docLine) => _delegate.displayLineOf(docLine);
 
   @override
-  void applyExternalEdits(List<CodeTextEdit> edits) => _delegate.applyExternalEdits(edits);
+  void applyExternalEdits(
+    List<CodeTextEdit> edits, {
+    TextLineBreak? lineBreak,
+    bool preserveSelection = false,
+  }) => _delegate.applyExternalEdits(
+    edits,
+    lineBreak: lineBreak,
+    preserveSelection: preserveSelection,
+  );
 
   @override
   void applyLocalEdits(List<CodeTextEdit> edits, {({int line, int character})? caretAfter}) =>

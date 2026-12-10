@@ -44,7 +44,7 @@ class EditorDocument extends ChangeNotifier {
   String? diskHash;
   DiskState diskState = DiskState.inSync;
   OpenFailure? failure;
-  late CodeLineEditingController controller;
+  late final CodeLineEditingController controller;
   SyntaxHighlighter? highlighter;
   SpanCache? spanCache;
   int _syntaxVersion = 0;
@@ -612,27 +612,29 @@ class EditorDocument extends ChangeNotifier {
   }
 
   void _replaceText(String text, {bool updateSyntax = true}) {
-    final old = controller;
-    final line = old.docLineOf(old.selection.extentIndex);
-    final column = old.selection.extentOffset;
     final lineBreak = text.contains('\r\n')
         ? TextLineBreak.crlf
         : TextLineBreak.lf;
-    if (old.text != text || old.options.lineBreak != lineBreak) {
-      final next = CodeLineEditingController.fromText(
-        text,
-        old.options.copyWith(lineBreak: lineBreak),
+    final previous = controller.text;
+    if (previous != text || controller.options.lineBreak != lineBreak) {
+      // Narrow the full snapshot to the changed range so unchanged folds and
+      // compatible undo entries can survive the replacement.
+      final batch = CodeEditBatch.between(
+        CodeLines.fromText(previous),
+        CodeLines.fromText(text),
+        lineBreak: lineBreak,
       );
-      final index = line.clamp(0, next.codeLines.length - 1);
-      next.selection = CodeLineSelection.collapsed(
-        index: index,
-        offset: column.clamp(0, next.codeLines[index].length),
-      );
-      old.removeListener(_edited);
-      controller = next..addListener(_edited);
-      _lastObservedValue = next.value;
-      // An attached CodeEditor may still be listening until the next build.
-      scheduleMicrotask(old.dispose);
+      final wasUpdating = _updating;
+      _updating = true;
+      try {
+        controller.applyExternalEdits(
+          batch?.edits ?? const [],
+          lineBreak: lineBreak,
+          preserveSelection: true,
+        );
+      } finally {
+        _updating = wasUpdating;
+      }
       if (updateSyntax) _highlight([Change(text: text)]);
     }
     _confirmed = controller.value;

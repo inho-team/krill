@@ -24,6 +24,57 @@ Future<void> _pump(WidgetTester tester, EditorView editor) async {
 }
 
 void main() {
+  testWidgets('full_snapshot_keeps_controller_undo_fold_and_scroll', (
+    tester,
+  ) async {
+    final lines = List.generate(100, (line) => 'line $line');
+    final rpc = FakeEditorRpc()..text = lines.join('\n');
+    final doc = EditorDocument(path: path, rpc: rpc);
+    await tester.runAsync(doc.open);
+    final scroll = CodeScrollController();
+    await _pump(tester, EditorView(doc: doc, scrollController: scroll));
+    final controller = doc.controller;
+    controller.replaceSelection('local ');
+    await tester.pump();
+    controller.collapseChunk(2, 6);
+    await tester.pump();
+    expect(doc.displayLineOf(4), 2);
+    scroll.verticalScroller.jumpTo(500);
+    await tester.pump();
+    final offset = scroll.verticalScroller.offset;
+    expect(offset, greaterThan(0));
+
+    lines[0] = 'local line 0';
+    lines[99] = 'remote last line';
+    doc.applyEvent(
+      DocEvent(
+        path: path,
+        kind: DocEventKind.changed,
+        version: doc.version + 1,
+        dirty: false,
+        diskHash: 'new',
+        changes: [Change(text: lines.join('\r\n'))],
+      ),
+    );
+    await tester.pump();
+
+    expect(doc.controller, same(controller));
+    expect(doc.displayLineOf(4), 2);
+    expect(scroll.verticalScroller.offset, offset);
+    expect(controller.text, lines.join('\r\n'));
+    controller.undo();
+    lines[0] = 'line 0';
+    expect(controller.text, lines.join('\r\n'));
+    controller.redo();
+    lines[0] = 'local line 0';
+    expect(controller.text, lines.join('\r\n'));
+    await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 10));
+    scroll.dispose();
+    await tester.runAsync(doc.close);
+    doc.dispose();
+  }, variant: _mac);
+
   testWidgets('dirty_document_displays_disk_change_banner', (tester) async {
     final doc = EditorDocument(path: path, rpc: FakeEditorRpc());
     await tester.runAsync(doc.open);

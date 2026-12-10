@@ -42,7 +42,11 @@ abstract class CodeLineEditingController extends ValueNotifier<CodeLineEditingVa
   CodeEditBatch? get lastEditBatch;
   int docLineOf(int displayLine);
   int displayLineOf(int docLine);
-  void applyExternalEdits(List<CodeTextEdit> edits);
+  void applyExternalEdits(
+    List<CodeTextEdit> edits, {
+    TextLineBreak? lineBreak,
+    bool preserveSelection = false,
+  });
   void applyLocalEdits(List<CodeTextEdit> edits, {({int line, int character})? caretAfter});
   void duplicateSelectionLines({bool down = true});
 

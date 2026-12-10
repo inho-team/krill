@@ -80,6 +80,67 @@ int _clampColumn(String text, int column, bool endOfDocument) {
   return CodeEditBatch._splitsCharacter(text, offset) ? offset - 1 : offset;
 }
 
+CodeLineEditingValue _keepSelection(
+  CodeLineEditingValue before,
+  CodeLineEditingValue after,
+) {
+  int displayIndex(int index) {
+    final line = before.codeLines.index2lineIndex(index);
+    return after.codeLines
+        .lineIndex2Index(min(line, after.codeLines.lineCount - 1))
+        .index;
+  }
+
+  final selection = before.selection;
+  final base = displayIndex(selection.baseIndex);
+  final extent = displayIndex(selection.extentIndex);
+  return after.copyWith(
+    selection: selection.copyWith(
+      baseIndex: base,
+      baseOffset: _clampColumn(
+        after.codeLines[base].text,
+        selection.baseOffset,
+        false,
+      ),
+      extentIndex: extent,
+      extentOffset: _clampColumn(
+        after.codeLines[extent].text,
+        selection.extentOffset,
+        false,
+      ),
+    ),
+  );
+}
+
+// Translate a remote edit onto a history snapshot. Drop history at an overlap
+// where undo could otherwise overwrite the remote edit.
+CodeTextEdit? _translateEdit(CodeTextEdit edit, CodeTextEdit delta) {
+  final start = (edit.startLine, edit.startCharacter);
+  final end = (edit.endLine, edit.endCharacter);
+  final deltaStart = (delta.startLine, delta.startCharacter);
+  final deltaEnd = (delta.endLine, delta.endCharacter);
+  bool before((int, int) a, (int, int) b) =>
+      a.$1 < b.$1 || (a.$1 == b.$1 && a.$2 < b.$2);
+
+  if (start == end && start == deltaStart && start == deltaEnd) return null;
+  if (end == deltaStart || before(end, deltaStart)) return edit;
+  if (before(start, deltaEnd)) return null;
+
+  final replacement = delta.text.codeLines;
+  final lineShift = delta.startLine + replacement.length - 1 - delta.endLine;
+  final endColumn =
+      replacement.last.length +
+      (replacement.length == 1 ? delta.startCharacter : 0);
+  final columnShift = endColumn - delta.endCharacter;
+  return CodeTextEdit(
+    edit.startLine + lineShift,
+    edit.startCharacter + (edit.startLine == delta.endLine ? columnShift : 0),
+    edit.endLine + lineShift,
+    edit.endCharacter + (edit.endLine == delta.endLine ? columnShift : 0),
+    edit.text,
+  );
+}
+
 /// A replacement expressed in unfolded document lines and UTF-16 columns.
 class CodeTextEdit {
   final int startLine, startCharacter, endLine, endCharacter;
