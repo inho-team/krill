@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../bridge/subscription.dart';
+import '../editor/mobile/changes_screen.dart';
 import '../l10n/app_localizations.dart';
 import '../model/protocol.dart';
 import '../src/rust/api/session.dart' show Session;
@@ -319,13 +320,16 @@ class _ChatScreenState extends State<ChatScreen> {
           PopupMenuButton<String>(
             tooltip: copy.common_more,
             onSelected: (action) {
-              if (action == 'terminal') {
+              if (action == 'changes') {
+                openChanges(context, widget.fleet, _ref, term.cwd);
+              } else if (action == 'terminal') {
                 widget.onTerminal();
               } else {
                 _reclaim();
               }
             },
             itemBuilder: (_) => [
+              changesMenuItem(copy, term.cwd),
               PopupMenuItem(
                 value: 'terminal',
                 child: Text(copy.m2_menu_terminal),

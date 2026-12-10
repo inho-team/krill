@@ -752,5 +752,66 @@
   "editor_save_all": "모두 저장",
   "editor_dont_save": "저장 안 함",
   "editor_blame_after_save": "저장한 뒤 다시 보여요",
-  "editor_empty_history": "이 파일의 커밋이 없어요"
+  "editor_empty_history": "이 파일의 커밋이 없어요",
+  "editor_m_changes": "변경",
+  "editor_m_view_changes": "변경 보기",
+  "editor_m_no_folder": "이 세션은 폴더를 알 수 없어요",
+  "editor_m_changes_empty": "커밋하지 않은 변경이 없어요",
+  "editor_m_not_repo": "git 저장소가 아니에요",
+  "editor_m_changes_truncated": "변경이 많아 2000개까지만 보여요",
+  "editor_m_changes_error": "변경을 불러오지 못했어요. 당겨서 다시 시도해 주세요.",
+  "editor_m_staged": "스테이징됨",
+  "editor_m_binary": "바이너리 파일은 열 수 없어요",
+  "editor_m_diff_truncated": "diff가 커서 앞부분만 보여요",
+  "editor_m_dirty_elsewhere": "다른 기기에 저장하지 않은 변경이 있어요",
+  "editor_m_diff_error": "diff를 불러오지 못했어요",
+  "editor_m_diff_empty": "표시할 텍스트 diff가 없어요",
+  "editor_m_fold": "{n}줄 접힘",
+  "editor_m_view_file": "파일 보기",
+  "editor_m_lease_other": "{device}에서 편집 중이에요",
+  "editor_m_edit_here": "여기서 편집",
+  "editor_m_edit": "편집",
+  "editor_m_too_large": "파일이 커서 읽기 전용으로 열었어요",
+  "editor_m_cannot_open_large": "파일이 너무 커서 열 수 없어요",
+  "editor_m_forbidden": "이 폴더 밖의 파일은 열 수 없어요",
+  "editor_m_deleted_on_disk": "디스크에서 파일이 지워졌어요",
+  "editor_m_review_only": "폰에서는 읽기만 해요",
+  "editor_m_file_error": "파일을 열지 못했어요",
+  "editor_m_diag_chip": "오류 {e} · 경고 {w}",
+  "editor_m_diagnostics": "진단",
+  "editor_m_comment_title": "메모 보내기",
+  "editor_m_comment_hint": "에이전트에게 남길 메모",
+  "editor_m_comment_sent": "메모를 보냈어요",
+  "editor_m_comment_failed": "보내지 못했어요. 다시 시도해 주세요",
+  "editor_m_comment_blocked": "이 에이전트가 응답을 기다리고 있어요. 그래도 보낼까요?",
+  "editor_m_comment_above": "위로 한 줄",
+  "editor_m_comment_below": "아래로 한 줄",
+  "editor_m_comment_target": "받는 터미널을 골라요",
+  "editor_m_comment_cancel": "취소",
+  "editor_m_comment_send": "보내기",
+  "editor_m_comment_send_confirm": "그래도 보내기",
+  "@editor_m_fold": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "@editor_m_lease_other": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "@editor_m_diag_chip": {
+    "placeholders": {
+      "e": {
+        "type": "int"
+      },
+      "w": {
+        "type": "int"
+      }
+    }
+  }
 }

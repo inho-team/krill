@@ -1,0 +1,545 @@
+{
+  "device": "KrillEditorGate, iOS 27.2",
+  "build": "Xcode Release, ARM64 AOT product Runner with simulator-adapted device Release engine",
+  "checkpoints": {
+    "baseline": {
+      "samples": [
+        {
+          "rss_kib": 314352,
+          "phys_footprint_bytes": 43223560
+        },
+        {
+          "rss_kib": 314336,
+          "phys_footprint_bytes": 43223560
+        },
+        {
+          "rss_kib": 314736,
+          "phys_footprint_bytes": 43207176
+        }
+      ],
+      "median_rss_kib": 314352,
+      "median_phys_footprint_bytes": 43223560,
+      "lsp_document_closes": 0
+    },
+    "baseline-changes": {
+      "samples": [
+        {
+          "rss_kib": 299344,
+          "phys_footprint_bytes": 43846176
+        },
+        {
+          "rss_kib": 299680,
+          "phys_footprint_bytes": 43797024
+        },
+        {
+          "rss_kib": 290688,
+          "phys_footprint_bytes": 43780640
+        }
+      ],
+      "median_rss_kib": 299344,
+      "median_phys_footprint_bytes": 43797024,
+      "lsp_document_closes": 0
+    },
+    "diff-1": {
+      "samples": [
+        {
+          "rss_kib": 323584,
+          "phys_footprint_bytes": 70978104
+        },
+        {
+          "rss_kib": 323584,
+          "phys_footprint_bytes": 70961720
+        },
+        {
+          "rss_kib": 318800,
+          "phys_footprint_bytes": 70863416
+        }
+      ],
+      "median_rss_kib": 323584,
+      "median_phys_footprint_bytes": 70961720,
+      "lsp_document_closes": 0
+    },
+    "file-1": {
+      "samples": [
+        {
+          "rss_kib": 301760,
+          "phys_footprint_bytes": 80448032
+        },
+        {
+          "rss_kib": 300448,
+          "phys_footprint_bytes": 80398880
+        },
+        {
+          "rss_kib": 297792,
+          "phys_footprint_bytes": 80349728
+        }
+      ],
+      "median_rss_kib": 300448,
+      "median_phys_footprint_bytes": 80398880,
+      "lsp_document_closes": 0
+    },
+    "closed-1": {
+      "samples": [
+        {
+          "rss_kib": 290768,
+          "phys_footprint_bytes": 53119520
+        },
+        {
+          "rss_kib": 290112,
+          "phys_footprint_bytes": 53135904
+        },
+        {
+          "rss_kib": 289776,
+          "phys_footprint_bytes": 53119520
+        }
+      ],
+      "median_rss_kib": 290112,
+      "median_phys_footprint_bytes": 53119520,
+      "lsp_document_closes": 1
+    },
+    "diff-2": {
+      "samples": [
+        {
+          "rss_kib": 315488,
+          "phys_footprint_bytes": 76401208
+        },
+        {
+          "rss_kib": 314544,
+          "phys_footprint_bytes": 76352056
+        },
+        {
+          "rss_kib": 314960,
+          "phys_footprint_bytes": 76302904
+        }
+      ],
+      "median_rss_kib": 314960,
+      "median_phys_footprint_bytes": 76352056,
+      "lsp_document_closes": 1
+    },
+    "file-2": {
+      "samples": [
+        {
+          "rss_kib": 313920,
+          "phys_footprint_bytes": 83216952
+        },
+        {
+          "rss_kib": 271936,
+          "phys_footprint_bytes": 84052536
+        },
+        {
+          "rss_kib": 264320,
+          "phys_footprint_bytes": 84085304
+        }
+      ],
+      "median_rss_kib": 271936,
+      "median_phys_footprint_bytes": 84052536,
+      "lsp_document_closes": 1
+    },
+    "closed-2": {
+      "samples": [
+        {
+          "rss_kib": 294096,
+          "phys_footprint_bytes": 57657912
+        },
+        {
+          "rss_kib": 290912,
+          "phys_footprint_bytes": 57674296
+        },
+        {
+          "rss_kib": 270672,
+          "phys_footprint_bytes": 57690680
+        }
+      ],
+      "median_rss_kib": 290912,
+      "median_phys_footprint_bytes": 57674296,
+      "lsp_document_closes": 2
+    },
+    "diff-3": {
+      "samples": [
+        {
+          "rss_kib": 295088,
+          "phys_footprint_bytes": 80923192
+        },
+        {
+          "rss_kib": 285232,
+          "phys_footprint_bytes": 80939576
+        },
+        {
+          "rss_kib": 284768,
+          "phys_footprint_bytes": 80792120
+        }
+      ],
+      "median_rss_kib": 285232,
+      "median_phys_footprint_bytes": 80923192,
+      "lsp_document_closes": 2
+    },
+    "file-3": {
+      "samples": [
+        {
+          "rss_kib": 254816,
+          "phys_footprint_bytes": 75778616
+        },
+        {
+          "rss_kib": 251584,
+          "phys_footprint_bytes": 75844152
+        },
+        {
+          "rss_kib": 237104,
+          "phys_footprint_bytes": 75844152
+        }
+      ],
+      "median_rss_kib": 251584,
+      "median_phys_footprint_bytes": 75844152,
+      "lsp_document_closes": 2
+    },
+    "closed-3": {
+      "samples": [
+        {
+          "rss_kib": 247392,
+          "phys_footprint_bytes": 64457272
+        },
+        {
+          "rss_kib": 247184,
+          "phys_footprint_bytes": 64457272
+        },
+        {
+          "rss_kib": 247200,
+          "phys_footprint_bytes": 64457272
+        }
+      ],
+      "median_rss_kib": 247200,
+      "median_phys_footprint_bytes": 64457272,
+      "lsp_document_closes": 3
+    },
+    "diff-4": {
+      "samples": [
+        {
+          "rss_kib": 274160,
+          "phys_footprint_bytes": 84527672
+        },
+        {
+          "rss_kib": 266080,
+          "phys_footprint_bytes": 84494904
+        },
+        {
+          "rss_kib": 259664,
+          "phys_footprint_bytes": 84412984
+        }
+      ],
+      "median_rss_kib": 266080,
+      "median_phys_footprint_bytes": 84494904,
+      "lsp_document_closes": 3
+    },
+    "file-4": {
+      "samples": [
+        {
+          "rss_kib": 249648,
+          "phys_footprint_bytes": 78383672
+        },
+        {
+          "rss_kib": 249984,
+          "phys_footprint_bytes": 78350880
+        },
+        {
+          "rss_kib": 246816,
+          "phys_footprint_bytes": 78350880
+        }
+      ],
+      "median_rss_kib": 249648,
+      "median_phys_footprint_bytes": 78350880,
+      "lsp_document_closes": 3
+    },
+    "closed-4": {
+      "samples": [
+        {
+          "rss_kib": 233696,
+          "phys_footprint_bytes": 51726904
+        },
+        {
+          "rss_kib": 233584,
+          "phys_footprint_bytes": 51743288
+        },
+        {
+          "rss_kib": 233248,
+          "phys_footprint_bytes": 51710520
+        }
+      ],
+      "median_rss_kib": 233584,
+      "median_phys_footprint_bytes": 51726904,
+      "lsp_document_closes": 4
+    },
+    "diff-5": {
+      "samples": [
+        {
+          "rss_kib": 261760,
+          "phys_footprint_bytes": 75663928
+        },
+        {
+          "rss_kib": 261760,
+          "phys_footprint_bytes": 75663928
+        },
+        {
+          "rss_kib": 261936,
+          "phys_footprint_bytes": 75581984
+        }
+      ],
+      "median_rss_kib": 261760,
+      "median_phys_footprint_bytes": 75663928,
+      "lsp_document_closes": 4
+    },
+    "file-5": {
+      "samples": [
+        {
+          "rss_kib": 238720,
+          "phys_footprint_bytes": 82463264
+        },
+        {
+          "rss_kib": 238288,
+          "phys_footprint_bytes": 82463264
+        },
+        {
+          "rss_kib": 224192,
+          "phys_footprint_bytes": 82463264
+        }
+      ],
+      "median_rss_kib": 238288,
+      "median_phys_footprint_bytes": 82463264,
+      "lsp_document_closes": 4
+    },
+    "closed-5": {
+      "samples": [
+        {
+          "rss_kib": 233200,
+          "phys_footprint_bytes": 55249464
+        },
+        {
+          "rss_kib": 232016,
+          "phys_footprint_bytes": 55249464
+        },
+        {
+          "rss_kib": 226192,
+          "phys_footprint_bytes": 55282232
+        }
+      ],
+      "median_rss_kib": 232016,
+      "median_phys_footprint_bytes": 55249464,
+      "lsp_document_closes": 5
+    }
+  },
+  "sample_interval_seconds": 1.5,
+  "settle_seconds_open": 1.0,
+  "settle_seconds_closed": 2.0,
+  "repeat_count": 5,
+  "xctest": {
+    "release_passed": 1,
+    "debug_heap_passed": 1
+  },
+  "source_commit": "32a92c4b3e921a225ca55f33ebc0501412e6867b",
+  "xcode": "27.2 (27B52)",
+  "flutter": "3.50.1 (ae9b586f34)",
+  "flutter_engine": "51379e6df48ea8ee7205623b90fe66491cad8df3",
+  "fixture": {
+    "lines": 10000,
+    "current_file_bytes": 351325,
+    "changed_lines": 1,
+    "current_file_sha256": "9747f3f568a8fab45fa1ba17a5867db34e8a86840e0f4caa82b95c281d495c07"
+  },
+  "rss_baseline_checkpoint": "baseline-changes",
+  "rss_budgets_mib": {
+    "file": 80,
+    "diff": 100,
+    "return_to_baseline_tolerance": 5
+  },
+  "debug_gc": {
+    "method": "Dart VM service getAllocationProfile(gc=true)",
+    "instance_counts": {
+      "baseline": {
+        "EditorDocument": 0,
+        "MobileDiagnostics": 0,
+        "MobileDiagnosticsFeed": 0,
+        "MobileDoc": 0,
+        "MobileEditorRpc": 0,
+        "SpanCache": 0,
+        "_DiffScreenState": 0,
+        "_FileScreenState": 0,
+        "_RustSyntax": 0
+      },
+      "baseline-changes": {
+        "EditorDocument": 0,
+        "MobileDiagnostics": 0,
+        "MobileDiagnosticsFeed": 0,
+        "MobileDoc": 0,
+        "MobileEditorRpc": 0,
+        "SpanCache": 0,
+        "_DiffScreenState": 0,
+        "_FileScreenState": 0,
+        "_RustSyntax": 0
+      },
+      "diff-1": {
+        "EditorDocument": 1,
+        "MobileDiagnostics": 1,
+        "MobileDiagnosticsFeed": 1,
+        "MobileDoc": 1,
+        "MobileEditorRpc": 2,
+        "SpanCache": 2,
+        "_DiffScreenState": 1,
+        "_FileScreenState": 0,
+        "_RustSyntax": 2
+      },
+      "file-1": {
+        "EditorDocument": 1,
+        "MobileDiagnostics": 1,
+        "MobileDiagnosticsFeed": 1,
+        "MobileDoc": 1,
+        "MobileEditorRpc": 2,
+        "SpanCache": 2,
+        "_DiffScreenState": 1,
+        "_FileScreenState": 1,
+        "_RustSyntax": 2
+      },
+      "closed-1": {
+        "EditorDocument": 0,
+        "MobileDiagnostics": 0,
+        "MobileDiagnosticsFeed": 0,
+        "MobileDoc": 0,
+        "MobileEditorRpc": 0,
+        "SpanCache": 0,
+        "_DiffScreenState": 0,
+        "_FileScreenState": 0,
+        "_RustSyntax": 0
+      },
+      "diff-2": {
+        "EditorDocument": 1,
+        "MobileDiagnostics": 1,
+        "MobileDiagnosticsFeed": 1,
+        "MobileDoc": 1,
+        "MobileEditorRpc": 2,
+        "SpanCache": 2,
+        "_DiffScreenState": 1,
+        "_FileScreenState": 0,
+        "_RustSyntax": 2
+      },
+      "file-2": {
+        "EditorDocument": 1,
+        "MobileDiagnostics": 1,
+        "MobileDiagnosticsFeed": 1,
+        "MobileDoc": 1,
+        "MobileEditorRpc": 2,
+        "SpanCache": 2,
+        "_DiffScreenState": 1,
+        "_FileScreenState": 1,
+        "_RustSyntax": 2
+      },
+      "closed-2": {
+        "EditorDocument": 0,
+        "MobileDiagnostics": 0,
+        "MobileDiagnosticsFeed": 0,
+        "MobileDoc": 0,
+        "MobileEditorRpc": 0,
+        "SpanCache": 0,
+        "_DiffScreenState": 0,
+        "_FileScreenState": 0,
+        "_RustSyntax": 0
+      },
+      "diff-3": {
+        "EditorDocument": 1,
+        "MobileDiagnostics": 1,
+        "MobileDiagnosticsFeed": 1,
+        "MobileDoc": 1,
+        "MobileEditorRpc": 2,
+        "SpanCache": 2,
+        "_DiffScreenState": 1,
+        "_FileScreenState": 0,
+        "_RustSyntax": 2
+      },
+      "file-3": {
+        "EditorDocument": 1,
+        "MobileDiagnostics": 1,
+        "MobileDiagnosticsFeed": 1,
+        "MobileDoc": 1,
+        "MobileEditorRpc": 2,
+        "SpanCache": 2,
+        "_DiffScreenState": 1,
+        "_FileScreenState": 1,
+        "_RustSyntax": 2
+      },
+      "closed-3": {
+        "EditorDocument": 0,
+        "MobileDiagnostics": 0,
+        "MobileDiagnosticsFeed": 0,
+        "MobileDoc": 0,
+        "MobileEditorRpc": 0,
+        "SpanCache": 0,
+        "_DiffScreenState": 0,
+        "_FileScreenState": 0,
+        "_RustSyntax": 0
+      },
+      "diff-4": {
+        "EditorDocument": 1,
+        "MobileDiagnostics": 1,
+        "MobileDiagnosticsFeed": 1,
+        "MobileDoc": 1,
+        "MobileEditorRpc": 2,
+        "SpanCache": 2,
+        "_DiffScreenState": 1,
+        "_FileScreenState": 0,
+        "_RustSyntax": 2
+      },
+      "file-4": {
+        "EditorDocument": 1,
+        "MobileDiagnostics": 1,
+        "MobileDiagnosticsFeed": 1,
+        "MobileDoc": 1,
+        "MobileEditorRpc": 2,
+        "SpanCache": 2,
+        "_DiffScreenState": 1,
+        "_FileScreenState": 1,
+        "_RustSyntax": 2
+      },
+      "closed-4": {
+        "EditorDocument": 0,
+        "MobileDiagnostics": 0,
+        "MobileDiagnosticsFeed": 0,
+        "MobileDoc": 0,
+        "MobileEditorRpc": 0,
+        "SpanCache": 0,
+        "_DiffScreenState": 0,
+        "_FileScreenState": 0,
+        "_RustSyntax": 0
+      },
+      "diff-5": {
+        "EditorDocument": 1,
+        "MobileDiagnostics": 1,
+        "MobileDiagnosticsFeed": 1,
+        "MobileDoc": 1,
+        "MobileEditorRpc": 2,
+        "SpanCache": 2,
+        "_DiffScreenState": 1,
+        "_FileScreenState": 0,
+        "_RustSyntax": 2
+      },
+      "file-5": {
+        "EditorDocument": 1,
+        "MobileDiagnostics": 1,
+        "MobileDiagnosticsFeed": 1,
+        "MobileDoc": 1,
+        "MobileEditorRpc": 2,
+        "SpanCache": 2,
+        "_DiffScreenState": 1,
+        "_FileScreenState": 1,
+        "_RustSyntax": 2
+      },
+      "closed-5": {
+        "EditorDocument": 0,
+        "MobileDiagnostics": 0,
+        "MobileDiagnosticsFeed": 0,
+        "MobileDoc": 0,
+        "MobileEditorRpc": 0,
+        "SpanCache": 0,
+        "_DiffScreenState": 0,
+        "_FileScreenState": 0,
+        "_RustSyntax": 0
+      }
+    }
+  }
+}

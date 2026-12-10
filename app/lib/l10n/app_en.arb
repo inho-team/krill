@@ -752,5 +752,66 @@
   "editor_save_all": "Save all",
   "editor_dont_save": "Don’t save",
   "editor_blame_after_save": "Blame will return after saving",
-  "editor_empty_history": "No commits for this file"
+  "editor_empty_history": "No commits for this file",
+  "editor_m_changes": "Changes",
+  "editor_m_view_changes": "View changes",
+  "editor_m_no_folder": "The folder for this session is unknown",
+  "editor_m_changes_empty": "There are no uncommitted changes",
+  "editor_m_not_repo": "This is not a Git repository",
+  "editor_m_changes_truncated": "Only the first 2,000 changes are shown",
+  "editor_m_changes_error": "Could not load changes. Pull down to try again.",
+  "editor_m_staged": "Staged",
+  "editor_m_binary": "Binary files cannot be opened",
+  "editor_m_diff_truncated": "Only the beginning of this large diff is shown",
+  "editor_m_dirty_elsewhere": "There are unsaved changes on another device",
+  "editor_m_diff_error": "Could not load the diff",
+  "editor_m_diff_empty": "There is no text diff to show",
+  "editor_m_fold": "{n} lines folded",
+  "@editor_m_fold": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "editor_m_view_file": "View file",
+  "editor_m_lease_other": "{device} is editing this file",
+  "editor_m_edit_here": "Edit here",
+  "editor_m_edit": "Edit",
+  "editor_m_too_large": "This large file opened in read-only mode",
+  "editor_m_cannot_open_large": "This file is too large to open",
+  "editor_m_forbidden": "Files outside this folder cannot be opened",
+  "editor_m_deleted_on_disk": "This file was deleted from disk",
+  "editor_m_review_only": "Read only on your phone",
+  "editor_m_file_error": "Could not open the file",
+  "@editor_m_lease_other": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "editor_m_diag_chip": "Errors {e} · Warnings {w}",
+  "editor_m_diagnostics": "Diagnostics",
+  "@editor_m_diag_chip": {
+    "placeholders": {
+      "e": {
+        "type": "int"
+      },
+      "w": {
+        "type": "int"
+      }
+    }
+  },
+  "editor_m_comment_title": "Send a comment",
+  "editor_m_comment_hint": "Leave a comment for the agent",
+  "editor_m_comment_sent": "Comment sent",
+  "editor_m_comment_failed": "Could not send the comment. Try again.",
+  "editor_m_comment_blocked": "This agent is waiting for a response. Send anyway?",
+  "editor_m_comment_above": "Add line above",
+  "editor_m_comment_below": "Add line below",
+  "editor_m_comment_target": "Choose an agent terminal",
+  "editor_m_comment_cancel": "Cancel",
+  "editor_m_comment_send": "Send",
+  "editor_m_comment_send_confirm": "Send anyway"
 }
