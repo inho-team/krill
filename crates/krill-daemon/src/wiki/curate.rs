@@ -15,7 +15,7 @@ use jiff::tz::TimeZone;
 use krill_core::bots::Party;
 use krill_core::bots::jobs::{self, NewJob, Notify};
 use krill_core::bots::registry::{self, Bot};
-use krill_core::store::{StoreError, Transaction};
+use krill_core::store::{StoreError, Transaction, kv};
 use krill_core::wiki::WikiError;
 use krill_core::wiki::ledger::{self, Material, Note, Raw, one_line_name};
 use krill_protocol::errors;
@@ -33,6 +33,8 @@ const CURATE_PROMPT: &str = "Read wiki-curate.md in your home folder, then submi
 /// Daily at 21:00 in the user's time zone.
 const CURATE_SCHEDULE: &str = "0 21 * * *";
 const MATERIAL_FILE: &str = "wiki-curate.md";
+/// Store key marking that the secretary was given its curate job once.
+const CURATE_SEEDED: &str = "wiki.curate_job_seeded";
 
 /// The person, who creates the secretary and so its curate job.
 static USER: Party = Party::Me;
@@ -102,7 +104,23 @@ pub(crate) fn ensure_curate_job(
     Ok(true)
 }
 
-/// Adds the curate job to a live secretary made before the wiki existed.
+/// Records that this database's secretary has been given its curate job once.
+///
+/// Call it whenever the curate job is created, so the job is never added a second time
+/// after the user removed it.
+///
+/// # Errors
+///
+/// Returns a database error.
+pub(crate) fn mark_seeded(tx: &Transaction<'_>) -> Result<(), StoreError> {
+    kv::set(tx, CURATE_SEEDED, "1")
+}
+
+/// Adds the curate job to a live secretary made before the wiki existed, once per database.
+///
+/// The first start with the wiki adds the job when the secretary lacks it and leaves a mark
+/// in the store; later starts see the mark and add nothing, so a curate job the user removed
+/// stays removed. A secretary made later gets the job from its default jobs instead.
 ///
 /// Returns `true` when a job was added. The daemon start rearms the job clock afterwards
 /// either way, so callers need not act on the result. An archived secretary gets nothing.
@@ -114,9 +132,16 @@ pub(crate) fn ensure_on_start(server: &Server) -> Result<bool, StoreError> {
     let tz = server.jobs.config().timezone;
     let now = wall_ms();
     server.store.with(|store| {
-        store.write(|tx| match registry::secretary(tx)? {
-            Some(secretary) => ensure_curate_job(tx, &secretary.name, now, &tz),
-            None => Ok(false),
+        store.write(|tx| {
+            if kv::get(tx, CURATE_SEEDED)?.is_some() {
+                return Ok(false);
+            }
+            let added = match registry::secretary(tx)? {
+                Some(secretary) => ensure_curate_job(tx, &secretary.name, now, &tz)?,
+                None => false,
+            };
+            mark_seeded(tx)?;
+            Ok(added)
         })
     })
 }

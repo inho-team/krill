@@ -420,6 +420,12 @@ CREATE TABLE wiki_change_sources (
     CHECK ((note_id IS NULL) <> (raw_id IS NULL))
 ) STRICT;
 CREATE INDEX wiki_change_sources_change ON wiki_change_sources(change_id);
+
+-- Small named facts kept across restarts, such as one-time setup steps already done.
+CREATE TABLE kv (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+) STRICT;
 ";
 
 #[cfg(test)]
@@ -556,6 +562,7 @@ mod tests {
             [],
         );
         assert!(second.is_err(), "a second pending batch must be refused");
+        connection.execute_batch("INSERT INTO kv (key, value) VALUES ('k', 'v');")?;
         let violations: i64 =
             connection.query_row("SELECT COUNT(*) FROM pragma_foreign_key_check", [], |row| {
                 row.get(0)

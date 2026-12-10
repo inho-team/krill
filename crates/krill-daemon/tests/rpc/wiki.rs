@@ -704,28 +704,65 @@ fn secretary_gets_curate_job() {
     assert!(!member.contains("## Wiki curation"));
 }
 
-#[test]
-fn startup_adds_missing_curate_job() {
-    let mut fixture = Launcher::start();
-    fixture.create("sec", "secretary");
-    let job = curate_job(&mut fixture);
-    // A secretary made before the wiki existed has no curate job.
-    store(&fixture)
+/// Removes the secretary's curate job, as the user may do.
+fn remove_curate_job(fixture: &mut Launcher) {
+    let job = curate_job(fixture);
+    store(fixture)
         .write(|tx| {
             let _rows = tx.execute("DELETE FROM jobs WHERE id = ?1", [job])?;
             Ok(())
         })
         .unwrap();
-    assert_eq!(bot_jobs(&mut fixture, "sec").len(), 2);
-    fixture.restart();
-    let names: Vec<String> = bot_jobs(&mut fixture, "sec")
+}
+
+/// Makes the database look like one from before the wiki: no mark that the curate job was
+/// ever given.
+fn forget_curate_seeding(fixture: &Launcher) {
+    store(fixture)
+        .write(|tx| {
+            let _rows = tx.execute("DELETE FROM kv WHERE key = 'wiki.curate_job_seeded'", [])?;
+            Ok(())
+        })
+        .unwrap();
+}
+
+fn job_names(fixture: &mut Launcher) -> Vec<String> {
+    bot_jobs(fixture, "sec")
         .into_iter()
         .map(|(name, _)| name)
-        .collect();
-    assert_eq!(names, ["look-around", "briefing", "wiki-curate"]);
+        .collect()
+}
+
+#[test]
+fn startup_adds_missing_curate_job() {
+    let mut fixture = Launcher::start();
+    fixture.create("sec", "secretary");
+    // A secretary made before the wiki existed has no curate job and no mark.
+    remove_curate_job(&mut fixture);
+    forget_curate_seeding(&fixture);
+    assert_eq!(bot_jobs(&mut fixture, "sec").len(), 2);
+    fixture.restart();
+    assert_eq!(
+        job_names(&mut fixture),
+        ["look-around", "briefing", "wiki-curate"]
+    );
     // Starting again finds the job in place and adds nothing.
     fixture.restart();
     assert_eq!(bot_jobs(&mut fixture, "sec").len(), 3);
+    // Once given, a curate job the user removed stays removed.
+    remove_curate_job(&mut fixture);
+    fixture.restart();
+    assert_eq!(job_names(&mut fixture), ["look-around", "briefing"]);
+}
+
+#[test]
+fn removed_curate_job_of_new_secretary_stays_removed() {
+    let mut fixture = Launcher::start();
+    // The secretary is made after the wiki, so its default jobs bring the curate job.
+    fixture.create("sec", "secretary");
+    remove_curate_job(&mut fixture);
+    fixture.restart();
+    assert_eq!(job_names(&mut fixture), ["look-around", "briefing"]);
 }
 
 /// Whether the secretary `sec` has a `wiki-curate` job, read from the database so archived
@@ -763,13 +800,8 @@ fn restart_keeps_paused_curate_job() {
 fn startup_skips_archived_secretary() {
     let mut fixture = Launcher::start();
     fixture.create("sec", "secretary");
-    let job = curate_job(&mut fixture);
-    store(&fixture)
-        .write(|tx| {
-            let _rows = tx.execute("DELETE FROM jobs WHERE id = ?1", [job])?;
-            Ok(())
-        })
-        .unwrap();
+    remove_curate_job(&mut fixture);
+    forget_curate_seeding(&fixture);
     let _archived = fixture.client.call(
         "bots.bot_archive",
         json!({"key": wiki_key(0, "archive"), "name": "sec"}),
