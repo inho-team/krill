@@ -1,5 +1,8 @@
 //! RPC handlers for reading and updating bot memory.
 
+mod decide;
+pub(in crate::server::methods) use decide::decide;
+
 use krill_core::bots::memory::store::{NewProposal, Proposal, ProposalOp, ProposalStatus};
 use krill_core::bots::memory::{MemoryDoc, MemoryError, MemoryOp, Section, store};
 use krill_core::bots::registry::{self, Bot};

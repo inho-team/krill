@@ -5,7 +5,7 @@ use std::io;
 mod agenda;
 mod inbox;
 mod jobs;
-mod memory;
+pub(super) mod memory;
 mod tickets;
 
 pub(super) use tickets::actor_of;

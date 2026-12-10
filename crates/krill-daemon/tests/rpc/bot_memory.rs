@@ -206,3 +206,160 @@ fn outside_edit_is_reported() {
             .contains("krill 밖에서 바뀌었습니다")
     );
 }
+
+const DECIDE: &str = "bots.memory_decide";
+
+fn desktop(fixture: &mut Launcher) -> crate::Client {
+    let mut client = fixture.daemon.connect();
+    let _hello = client.call(
+        "hello",
+        json!({
+            "protocol": krill_protocol::hello::PROTOCOL,
+            "build_id": "test-app", "methods": [], "client_kind": "desktop",
+        }),
+    );
+    client
+}
+
+fn propose_rule(fixture: &mut Launcher, terminal: u64, id: &str, text: &str) -> i64 {
+    fixture
+        .client
+        .call(PROPOSE, proposal(terminal, id, None, text))
+        .pointer("/proposal/id")
+        .and_then(Value::as_i64)
+        .unwrap()
+}
+
+fn decision(id: &str, choices: &[(i64, &str)]) -> Value {
+    json!({"key": key(0, id), "decisions": choices})
+}
+
+fn notes(fixture: &Launcher) -> Vec<(String, i64)> {
+    let mut store = krill_core::store::Store::open(&fixture.daemon.paths.db()).unwrap();
+    store.tx(|tx| {
+        let mut query = tx.prepare("SELECT body, wake FROM messages WHERE type = 'note' AND recipient = 'bot:web' ORDER BY sequence")?;
+        Ok(query.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?.collect::<Result<_, _>>()?)
+    }).unwrap()
+}
+
+#[test]
+fn cli_connection_cannot_decide() {
+    let (mut fixture, terminal) = fixture();
+    let id = propose_rule(&mut fixture, terminal, "p", "rule");
+    let args = decision("d", &[(id, "approve")]);
+    assert_eq!(
+        fixture
+            .client
+            .request(DECIDE, args.clone())
+            .unwrap_err()
+            .message,
+        FORBIDDEN
+    );
+    let mut desktop = desktop(&mut fixture);
+    let mut bot_args = args;
+    bot_args["key"] = key(terminal, "bot-d");
+    assert_eq!(
+        desktop.request(DECIDE, bot_args).unwrap_err().message,
+        FORBIDDEN
+    );
+    assert_eq!(
+        show(&mut fixture, 0, Some("web"))["pending"][0]["status"],
+        "pending"
+    );
+}
+
+#[test]
+fn desktop_connection_approves_and_closes_inbox() {
+    let (mut fixture, terminal) = fixture();
+    let id = propose_rule(&mut fixture, terminal, "p", "승인할 규칙을 전달합니다.");
+    let args = decision("d", &[(id, "approve")]);
+    let mut desktop = desktop(&mut fixture);
+    let result = desktop.call(DECIDE, args.clone());
+    assert_eq!(result["proposals"][0]["status"], "approved");
+    assert_eq!(desktop.call(DECIDE, args), result);
+    let text = fs::read_to_string(memory(&fixture)).unwrap();
+    assert_eq!(text.matches("- 승인할 규칙을 전달합니다.").count(), 1);
+    assert!(inbox_items(&mut fixture.client, false).is_empty());
+    assert!(inbox_items(&mut fixture.client, true)[0]["done_at"].is_number());
+    let recorded = notes(&fixture);
+    assert_eq!(recorded.len(), 1);
+    assert_eq!(recorded[0].1, 0);
+    assert!(recorded[0].0.contains("업무 선호도"));
+    assert!(recorded[0].0.contains("승인할 규칙을 전달합니다."));
+}
+
+#[test]
+fn decide_conflicts_when_target_changed() {
+    let (mut fixture, terminal) = fixture();
+    let path = memory(&fixture);
+    let document =
+        |text: &str| format!("# 업무 선호도\r\n- {text}\r\n\r\n# 업무 프로세스\n\n# 작업 기록\n");
+    fs::write(&path, document("original")).unwrap();
+    let mut ids = Vec::new();
+    for (op, text) in [("replace", Some("replacement")), ("remove", None)] {
+        let proposal = fixture.client.call(
+            PROPOSE,
+            json!({
+                "key": key(terminal, op), "section": "pref", "op": op, "index": 1, "text": text,
+            }),
+        );
+        assert_eq!(proposal["proposal"]["target_text"], "original");
+        ids.push((proposal["proposal"]["id"].as_i64().unwrap(), "approve"));
+    }
+    let edited = document("edited by user");
+    fs::write(&path, &edited).unwrap();
+    let result = desktop(&mut fixture).call(DECIDE, decision("d", &ids));
+    for result in result["proposals"].as_array().unwrap() {
+        assert_eq!(result["status"], "conflict");
+        assert!(result["reason"].as_str().unwrap().contains("바뀌었습니다"));
+    }
+    assert_eq!(fs::read_to_string(path).unwrap(), edited);
+    assert_eq!(notes(&fixture).len(), 1);
+}
+
+#[test]
+fn cap_rechecked_at_decide() {
+    let (mut fixture, terminal) = fixture();
+    let path = memory(&fixture);
+    let seed = format!("- {}\n", "가".repeat(300)).repeat(7);
+    fs::write(
+        &path,
+        format!("# 업무 선호도\n{seed}\n# 업무 프로세스\n\n# 작업 기록\n"),
+    )
+    .unwrap();
+    let text = "나".repeat(60);
+    let first = propose_rule(&mut fixture, terminal, "p1", &text);
+    let second = propose_rule(&mut fixture, terminal, "p2", &text);
+    let result = desktop(&mut fixture).call(
+        DECIDE,
+        decision("d", &[(first, "approve"), (second, "approve")]),
+    );
+    assert_eq!(result["proposals"][0]["status"], "approved");
+    assert_eq!(result["proposals"][1]["status"], "conflict");
+    assert!(
+        result["proposals"][1]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("2200")
+    );
+    assert_eq!(fs::read_to_string(path).unwrap().matches(&text).count(), 1);
+}
+
+#[test]
+fn partial_decision_keeps_inbox_open() {
+    let (mut fixture, terminal) = fixture();
+    let first = propose_rule(&mut fixture, terminal, "p1", "one");
+    let second = propose_rule(&mut fixture, terminal, "p2", "two");
+    let before = inbox_items(&mut fixture.client, false);
+    let result = desktop(&mut fixture).call(DECIDE, decision("d", &[(first, "reject")]));
+    assert_eq!(result["proposals"][0]["status"], "rejected");
+    assert_eq!(
+        show(&mut fixture, 0, Some("web"))["pending"][0]["id"],
+        second
+    );
+    let after = inbox_items(&mut fixture.client, false);
+    assert_eq!(after.len(), 1);
+    assert_eq!(after[0]["id"], before[0]["id"]);
+    assert!(after[0]["body"].as_str().unwrap().contains('1'));
+    assert_eq!(fs::read_to_string(memory(&fixture)).unwrap(), "");
+}

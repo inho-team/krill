@@ -123,6 +123,10 @@ pub(super) fn dispatch<'a>(
             let approver = approval_connection(&peer.origin, desktop);
             wiki::decide(server, approver, &request.method, request.params)
         }
+        krill_protocol::bots::BOT_MEMORY_DECIDE => {
+            let approver = approval_connection(&peer.origin, desktop);
+            bots::memory::decide(server, approver, request.params)
+        }
         CHAT_REPLY => {
             params(request.params).and_then(|params| chat_reply(&server.runtime, &params))
         }
