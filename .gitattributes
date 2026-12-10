@@ -1,2 +1,4 @@
 # Test fixtures compare byte-for-byte, so Windows checkouts must keep LF.
 *.snapshot text eol=lf
+# Bot rules are embedded with include_str!, so Windows builds must see LF too.
+assets/bots/*.md text eol=lf
