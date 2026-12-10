@@ -1183,7 +1183,8 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
         chunkParent: _codes[line].chunkParent,
         chunkLongText: paragraph.trucated,
       ));
-      maxWidth = max(maxWidth, paragraph.width);
+      // KRILL(multi-cursor): Lines with gaps only need widths for horizontal scrolling.
+      if (_horizontalViewport != null) maxWidth = max(maxWidth, paragraph.width);
     }
     if (_horizontalViewport case final horizontal?) {
       _horizontalViewportSize = max(0, maxWidth + _padding.horizontal - size.width);

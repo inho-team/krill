@@ -45,6 +45,7 @@ pub(crate) struct Server {
     pub(crate) store: Arc<crate::store_handle::StoreHandle>,
     pub(crate) wake: crate::orch::WakeEngine,
     pub(crate) bot_launches: crate::bots::home_chat::LaunchLocks,
+    pub(crate) bot_memory: Arc<Mutex<()>>,
     pub(crate) clock: crate::bots::clock::Clock,
     pub(crate) jobs: crate::bots::jobs::Runner,
     pub(crate) wiki: crate::wiki::WikiService,
@@ -171,6 +172,7 @@ fn build(
             wake,
             receipted_runs: Mutex::new(()),
             bot_launches: crate::bots::home_chat::LaunchLocks::default(),
+            bot_memory: Arc::new(Mutex::new(())),
             clock,
             jobs,
             wiki: crate::wiki::WikiService::new(paths.root.join("wiki-index.db")),
@@ -189,6 +191,7 @@ fn restore_services(server: &Server, paths: &SessionPaths) {
     server.editor.docs.sweep_recovery();
     if paths.db().is_file() {
         methods::orch::restore(server);
+        crate::bots::memory::recover(server);
         crate::bots::jobs::recover(server);
         // A secretary made before the wiki existed gets its curate job here.
         if let Err(error) = crate::wiki::curate::ensure_on_start(server) {

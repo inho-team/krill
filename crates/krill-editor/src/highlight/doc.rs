@@ -1,4 +1,4 @@
-use krill_protocol::text::{LineIndex, apply_change};
+use krill_protocol::text::{ByteEdit, LineIndex, apply_change};
 use tree_sitter::{InputEdit, Point};
 
 use crate::text::Change;
@@ -8,9 +8,11 @@ use super::{MAX_HIGHLIGHT_BYTES, MAX_HIGHLIGHT_LINES};
 
 const MAX_PENDING_EDITS: usize = 1_024;
 
+#[derive(Clone)]
 pub(super) struct Text {
     pub(super) source: String,
     pub(super) lines: LineIndex,
+    has_bare_cr: bool,
 }
 
 pub(super) struct Update {
@@ -30,7 +32,12 @@ pub(super) struct Document {
 impl Text {
     fn new(source: String) -> Self {
         let lines = LineIndex::new(&source);
-        Self { source, lines }
+        let has_bare_cr = contains_bare_cr(&source);
+        Self {
+            source,
+            lines,
+            has_bare_cr,
+        }
     }
 
     fn is_plain(&self) -> bool {
@@ -100,10 +107,7 @@ impl Document {
         Some(Update {
             version: self.version,
             line_count: text.lines.line_count(),
-            text: (!text.is_plain()).then(|| Text {
-                source: text.source.clone(),
-                lines: text.lines.clone(),
-            }),
+            text: (!text.is_plain()).then(|| text.clone()),
             edits: self.edits.replace(Vec::new()),
         })
     }
@@ -130,12 +134,21 @@ fn apply_changes(text: &mut Text, edits: &mut Option<Vec<InputEdit>>, changes: &
             return false;
         }
     }
+    if text.has_bare_cr || changes.iter().any(|change| change.text.contains('\r')) {
+        text.has_bare_cr = contains_bare_cr(&text.source);
+    }
     true
 }
 
+fn contains_bare_cr(source: &str) -> bool {
+    source
+        .match_indices('\r')
+        .any(|(index, _)| source.as_bytes().get(index + 1) != Some(&b'\n'))
+}
+
 fn apply_descending_line_edits(text: &mut Text, changes: &[Change]) -> Option<Vec<InputEdit>> {
-    // With LF endings and no edited line breaks, original positions survive edits to their right.
-    if text.source.as_bytes().contains(&b'\r') {
+    // A bare CR could pair with an existing LF after deleting text between them.
+    if text.has_bare_cr {
         return None;
     }
     let edits: Vec<_> = changes
@@ -158,7 +171,16 @@ fn apply_descending_line_edits(text: &mut Text, changes: &[Change]) -> Option<Ve
         .iter()
         .any(|edit| edit.new_end_byte != edit.old_end_byte)
     {
-        text.lines = LineIndex::new(&source);
+        text.lines.shift_after_lines(edits.iter().rev().map(|edit| {
+            (
+                edit.start_position.row,
+                ByteEdit {
+                    start: edit.start_byte,
+                    old_end: edit.old_end_byte,
+                    new_end: edit.new_end_byte,
+                },
+            )
+        }));
     }
     text.source = source;
     Some(edits)
@@ -285,6 +307,25 @@ mod tests {
         assert_eq!(batch.source, sequential.source);
         assert_eq!(batch.lines, sequential.lines);
         assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn descending_crlf_batch_shifts_existing_line_starts() {
+        let source = "a한😀z\r\n".repeat(100);
+        let mut batch = Text::new(source.clone());
+        let mut sequential = Text::new(source);
+        let changes: Vec<_> = (10..90)
+            .rev()
+            .flat_map(|line| [replace(line, 4, 5, "xx"), replace(line, 1, 4, "")])
+            .collect();
+        let mut expected = Some(Vec::new());
+        for change in &changes {
+            assert!(apply_edit(&mut sequential, &mut expected, change));
+        }
+        let actual = apply_descending_line_edits(&mut batch, &changes);
+        assert_eq!(actual, expected);
+        assert_eq!(batch.source, sequential.source);
+        assert_eq!(batch.lines, sequential.lines);
     }
 
     #[test]

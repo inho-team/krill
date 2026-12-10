@@ -35,25 +35,56 @@ typedef _SelectionAfterEdit = CodeLineSelection Function(
   CodeLines lines,
 );
 
+typedef _OrderedCursorEdit = ({
+  int owner,
+  _CursorEdit edit,
+  CodeLinePosition start,
+  bool multiline,
+});
+
 _MultiEditResult _applyCursorEdits(
   CodeLineEditingValue value,
   List<List<_CursorEdit>> perCursor,
   TextLineBreak lineBreak, {
   _SelectionAfterEdit? adjustSelection,
 }) {
-  final ordered = [
-    for (var i = 0; i < perCursor.length; i++)
-      for (final edit in perCursor[i])
-        (owner: i, edit: edit, start: edit.range.start),
-  ];
-  ordered.sort((a, b) {
-    final start = _comparePositions(a.start, b.start);
-    return start == 0 ? a.owner.compareTo(b.owner) : start;
-  });
   final lines = value.codeLines;
   final length = lines.length;
   final folded = length != lines.lineCount;
-  final writer = _MultiEditWriter(lines.segments, length, folded: folded);
+  final ordered = <_OrderedCursorEdit>[];
+  var needsSort = false;
+  var preserveSegments = !folded;
+  for (var owner = 0; owner < perCursor.length; owner++) {
+    for (final edit in perCursor[owner]) {
+      final start = edit.range.start;
+      final multiline = edit.text.isMultiline;
+      if (!needsSort && ordered.isNotEmpty) {
+        final previous = ordered.last;
+        final order = _comparePositions(start, previous.start);
+        needsSort = order < 0 || order == 0 && owner == previous.owner;
+      }
+      preserveSegments =
+          preserveSegments && edit.range.isSameLine && !multiline;
+      ordered.add((
+        owner: owner,
+        edit: edit,
+        start: start,
+        multiline: multiline,
+      ));
+    }
+  }
+  if (needsSort) {
+    ordered.sort((a, b) {
+      final start = _comparePositions(a.start, b.start);
+      return start == 0 ? a.owner.compareTo(b.owner) : start;
+    });
+  }
+  final writer = _MultiEditWriter(
+    lines.segments,
+    length,
+    folded: folded,
+    preserveSegments: preserveSegments,
+  );
   final docLines = <int, int>{};
   int docLine(int index) => folded
       ? docLines.putIfAbsent(index, () => lines.index2lineIndex(index))
@@ -62,15 +93,17 @@ _MultiEditResult _applyCursorEdits(
   final edits = <CodeTextEdit>[];
   final inverse = <CodeTextEdit>[];
   final applied = <_AppliedEdit>[];
-  final placements = <int, CodeLineSelection>{};
+  final current = value.selections;
+  final items = current.items;
+  final placements = List<CodeLineSelection?>.filled(items.length, null);
   for (var i = 0; i < ordered.length; i++) {
-    final (owner: owner, edit: edit, start: start) = ordered[i];
+    final (:owner, :edit, :start, :multiline) = ordered[i];
     var end = edit.range.end;
     if (i + 1 < ordered.length && end.isAfter(ordered[i + 1].start)) {
       end = ordered[i + 1].start;
     }
     if (_comparePositions(start, end) == 0 && edit.text.isEmpty) continue;
-    final parts = edit.text.isMultiline ? edit.text.textLines : [edit.text];
+    final parts = multiline ? edit.text.textLines : [edit.text];
     final placement = writer.replace(start, end, parts);
     applied.add(placement);
     if (!edit.keepSelection) {
@@ -84,7 +117,7 @@ _MultiEditResult _applyCursorEdits(
     final removed = start.index == end.index
         ? writer.sourceLine(start.index).substring(start.offset, end.offset)
         : _rangeText(lines, start, end, lineBreak);
-    final inserted = parts.join(lineBreak.value);
+    final inserted = multiline ? parts.join(lineBreak.value) : edit.text;
     if (removed == inserted) continue;
     final startLine = docLine(start.index);
     final updatedLine = startLine + placement.newStart.index - start.index;
@@ -107,8 +140,6 @@ _MultiEditResult _applyCursorEdits(
       ),
     );
   }
-  final current = value.selections;
-  final items = current.items;
   final revised = edits.isEmpty ? lines : writer.finish();
   CodeLineSelection map(int index) {
     final selection = items[index];
@@ -132,14 +163,27 @@ _MultiEditResult _applyCursorEdits(
 }
 
 class _MultiEditWriter {
-  _MultiEditWriter(this._sourceSegments, this._sourceLength, {required bool folded})
-    : _folded = folded;
+  _MultiEditWriter(
+    this._sourceSegments,
+    this._sourceLength, {
+    required bool folded,
+    required bool preserveSegments,
+  }) : _folded = folded,
+       _preserveSegments = preserveSegments;
 
   final List<CodeLineSegment> _sourceSegments;
   final int _sourceLength;
   final bool _folded;
+  final bool _preserveSegments;
   final List<CodeLineSegment> _output = [];
-  List<CodeLine> _pending = _newSegment();
+  late final List<CodeLineSegment> _sameLineOutput = [
+    for (final segment in _sourceSegments)
+      segment.dirty
+          ? segment
+          : _CodeLineSegmentQuckLineCount.unfolded(segment.codeLines),
+  ];
+  var _copiedSegmentIndex = -1;
+  late List<CodeLine> _pending = _newSegment();
   var _pendingLength = 0;
   var _segmentIndex = 0;
   var _segmentStart = 0;
@@ -187,7 +231,13 @@ class _MultiEditWriter {
   void _flushPartialLine() {
     final partial = _partial;
     if (partial == null) return;
-    _append(CodeLine(partial + sourceLine(_line).substring(_column)));
+    final previous = sourceLine(_line);
+    final text = partial + previous.substring(_column);
+    if (_preserveSegments) {
+      if (text != previous.text) _writeSameLine(CodeLine(text));
+    } else {
+      _append(CodeLine(text));
+    }
     _partial = null;
     _line++;
     _column = 0;
@@ -196,12 +246,24 @@ class _MultiEditWriter {
 
   CodeLines finish() {
     _flushPartialLine();
+    if (_preserveSegments) return CodeLines(_sameLineOutput);
     _appendFrom(_line, _sourceLength);
     _flushSegment();
     return CodeLines(_output);
   }
 
   CodeLine sourceLine(int index) => _segmentAt(index)[index - _segmentStart];
+
+  void _writeSameLine(CodeLine line) {
+    if (_segmentIndex != _copiedSegmentIndex) {
+      final copy = List<CodeLine>.of(_sourceSegments[_segmentIndex].codeLines);
+      _sameLineOutput[_segmentIndex] = _CodeLineSegmentQuckLineCount.unfolded(
+        copy,
+      );
+      _copiedSegmentIndex = _segmentIndex;
+    }
+    _sameLineOutput[_segmentIndex].codeLines[_line - _segmentStart] = line;
+  }
 
   CodeLineSegment _segmentAt(int index) {
     var segment = _sourceSegments[_segmentIndex];
@@ -235,6 +297,7 @@ class _MultiEditWriter {
   }
 
   void _appendFrom(int first, int end) {
+    if (_preserveSegments) return;
     while (first < end) {
       final segment = _segmentAt(first);
       final segmentEnd = _segmentStart + segment.length;

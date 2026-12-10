@@ -32,15 +32,25 @@ class CodeLineSelections {
     }
     if (items.length == 1) return CodeLineSelections.single(items.single);
     primaryIndex = primaryIndex.clamp(0, items.length - 1);
-    final order = List<int>.generate(items.length, (index) => index);
-    order.sort((a, b) {
-      final byStart = _comparePositions(items[a].start, items[b].start);
-      return byStart == 0 ? a.compareTo(b) : byStart;
-    });
+    List<int>? order;
+    var previousStart = items.first.start;
+    for (var i = 1; i < items.length; i++) {
+      final start = items[i].start;
+      if (start.isBefore(previousStart)) {
+        order = List<int>.generate(items.length, (index) => index)
+          ..sort((a, b) {
+            final byStart = _comparePositions(items[a].start, items[b].start);
+            return byStart == 0 ? a.compareTo(b) : byStart;
+          });
+        break;
+      }
+      previousStart = start;
+    }
     final merged = <CodeLineSelection>[];
     var primary = 0;
     var lastIsPrimary = false;
-    for (final index in order) {
+    for (var i = 0; i < items.length; i++) {
+      final index = order?[i] ?? i;
       final selection = items[index];
       final isPrimary = index == primaryIndex;
       if (merged.isNotEmpty && _selectionsOverlap(merged.last, selection)) {

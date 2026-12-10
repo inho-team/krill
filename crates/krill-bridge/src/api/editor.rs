@@ -256,6 +256,34 @@ impl Highlighter {
         self.0.edit(&into_changes(changes), new_version);
     }
 
+    /// Queues triples of line, start column, and end column with one replacement.
+    ///
+    /// Columns use UTF-16. A payload with an incomplete triple is ignored.
+    #[frb(sync)]
+    pub fn edit_same_line(&self, ranges: Vec<u32>, text: String, new_version: i64) {
+        let (ranges, remainder) = ranges.as_chunks::<3>();
+        if !remainder.is_empty() {
+            return;
+        }
+        let changes: Vec<_> = ranges
+            .iter()
+            .map(|&[line, start, end]| text::Change {
+                range: Some(text::Range {
+                    start: text::Position {
+                        line,
+                        character: start,
+                    },
+                    end: text::Position {
+                        line,
+                        character: end,
+                    },
+                }),
+                text: text.clone(),
+            })
+            .collect();
+        self.0.edit(&changes, new_version);
+    }
+
     /// Returns highlights for the inclusive viewport, subject to request ordering.
     pub fn spans(&self, seq: u64, first_line: u32, last_line: u32) -> Spans {
         self.0.spans(seq, first_line, last_line).into()
