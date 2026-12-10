@@ -445,9 +445,9 @@ fn wiki_failure(error: &RpcError) -> String {
     }
 }
 
-/// Whether the run is the secretary's own wiki curation.
+/// Whether the run is the secretary's own wiki curation; `bot` is the job's own bot.
 fn is_curate(bot: &Bot, claim: &Claim) -> bool {
-    bot.role == BotRole::Secretary && claim.job.bot == bot.name && claim.job.name == CURATE_JOB
+    bot.role == BotRole::Secretary && claim.job.name == CURATE_JOB
 }
 
 /// Body of a launch thread.

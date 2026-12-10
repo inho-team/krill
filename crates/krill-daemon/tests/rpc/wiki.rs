@@ -728,6 +728,71 @@ fn startup_adds_missing_curate_job() {
     assert_eq!(bot_jobs(&mut fixture, "sec").len(), 3);
 }
 
+/// Whether the secretary `sec` has a `wiki-curate` job, read from the database so archived
+/// bots count too.
+fn has_curate_job(fixture: &Launcher) -> bool {
+    store(fixture)
+        .tx(|tx| {
+            Ok(tx.query_row(
+                "SELECT EXISTS (SELECT 1 FROM jobs WHERE bot = 'sec' AND name = 'wiki-curate')",
+                [],
+                |row| row.get(0),
+            )?)
+        })
+        .unwrap()
+}
+
+#[test]
+fn restart_keeps_paused_curate_job() {
+    let mut fixture = Launcher::start();
+    fixture.create("sec", "secretary");
+    let job = curate_job(&mut fixture);
+    let _paused = fixture.client.call(
+        "bots.job_pause",
+        json!({"key": wiki_key(0, "pause"), "id": job}),
+    );
+    fixture.restart();
+    let shown = fixture
+        .client
+        .call("bots.job_show", json!({"key": wiki_key(0, "s"), "id": job}));
+    assert_eq!(shown["job"]["enabled"], false);
+    assert_eq!(bot_jobs(&mut fixture, "sec").len(), 3);
+}
+
+#[test]
+fn startup_skips_archived_secretary() {
+    let mut fixture = Launcher::start();
+    fixture.create("sec", "secretary");
+    let job = curate_job(&mut fixture);
+    store(&fixture)
+        .write(|tx| {
+            let _rows = tx.execute("DELETE FROM jobs WHERE id = ?1", [job])?;
+            Ok(())
+        })
+        .unwrap();
+    let _archived = fixture.client.call(
+        "bots.bot_archive",
+        json!({"key": wiki_key(0, "archive"), "name": "sec"}),
+    );
+    fixture.restart();
+    assert!(!has_curate_job(&fixture));
+}
+
+#[test]
+fn failed_prepare_is_recorded_as_failed() {
+    let mut fixture = Launcher::start();
+    fixture.create("sec", "secretary");
+    let _note = note_id(&mut fixture.client, "n", "likes tea");
+    // A file where the wiki folder should be makes preparing the wiki fail.
+    fs::write(root(&fixture), "not a folder").unwrap();
+    let job = curate_job(&mut fixture);
+    let (status, summary) = run_curate(&mut fixture, job, 0);
+    assert_eq!(status, "failed");
+    let summary = summary.unwrap();
+    assert!(summary.starts_with("wiki: wiki_io"), "{summary}");
+    assert_eq!(fixture.launches(), 0);
+}
+
 #[test]
 fn curate_skips_when_batch_pending() {
     let (mut fixture, sec) = with_secretary();
@@ -748,6 +813,9 @@ fn curate_skips_without_material_but_still_syncs_edits() {
     let root = root(&fixture);
     let _listed = fixture.client.call("wiki.list", json!({}));
     fs::write(root.join("pages/hand.md"), page("Hand", "by hand", "body")).unwrap();
+    // Material from an earlier run must not linger on a skipped day.
+    let home = fixture.daemon.home.join("bots/sec");
+    fs::write(home.join("wiki-curate.md"), "old material").unwrap();
     let job = curate_job(&mut fixture);
     let (status, summary) = run_curate(&mut fixture, job, 0);
     assert_eq!(status, "skipped");
@@ -759,7 +827,6 @@ fn curate_skips_without_material_but_still_syncs_edits() {
             .contains("pages/hand.md")
     );
     assert_eq!(fixture.launches(), 0);
-    let home = fixture.daemon.home.join("bots/sec");
     assert!(!home.join("wiki-curate.md").exists());
 }
 

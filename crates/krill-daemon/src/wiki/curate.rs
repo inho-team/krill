@@ -8,6 +8,7 @@
 
 use std::fmt::Write as _;
 use std::fs;
+use std::io;
 use std::path::Path;
 
 use jiff::tz::TimeZone;
@@ -17,11 +18,13 @@ use krill_core::bots::registry::{self, Bot};
 use krill_core::store::{StoreError, Transaction};
 use krill_core::wiki::WikiError;
 use krill_core::wiki::ledger::{self, Material, Note, Raw, one_line_name};
+use krill_protocol::errors;
 use krill_protocol::rpc::RpcError;
 
-use super::{io_error, readable, wiki_error};
+use super::{readable, wiki_error};
 use crate::bots::clock::wall_ms;
-use crate::server::{Server, store_error};
+use crate::runtime::diagnostic;
+use crate::server::{Server, reject, store_error};
 
 /// Name of the secretary's daily wiki curation job.
 pub(crate) const CURATE_JOB: &str = "wiki-curate";
@@ -101,7 +104,8 @@ pub(crate) fn ensure_curate_job(
 
 /// Adds the curate job to a live secretary made before the wiki existed.
 ///
-/// Returns `true` when a job was added, so the caller can rearm the clock.
+/// Returns `true` when a job was added. The daemon start rearms the job clock afterwards
+/// either way, so callers need not act on the result. An archived secretary gets nothing.
 ///
 /// # Errors
 ///
@@ -125,7 +129,8 @@ pub(crate) fn ensure_on_start(server: &Server) -> Result<bool, StoreError> {
 ///
 /// # Errors
 ///
-/// Returns `wiki_io`, a Git error code or a database error when a step fails.
+/// Returns `wiki_io` or a Git error code when the wiki folder fails, `command_failed` when
+/// `wiki-curate.md` cannot be written to the secretary's home, or a database error.
 pub(crate) fn prepare(server: &Server, secretary: &Bot) -> Result<Prepared, RpcError> {
     let tz = server.jobs.config().timezone;
     let wiki = server.wiki.open()?;
@@ -136,18 +141,35 @@ pub(crate) fn prepare(server: &Server, secretary: &Bot) -> Result<Prepared, RpcE
             store.tx(|tx| Ok((ledger::pending_batch(tx)?, ledger::pending_material(tx)?)))
         })
         .map_err(store_error)?;
-    if batch.is_some() {
-        return Ok(Prepared::Skip("batch pending"));
-    }
-    if material.notes.is_empty() && material.raw.is_empty() {
-        return Ok(Prepared::Skip("no material"));
+    let skip = if batch.is_some() {
+        Some("batch pending")
+    } else if material.notes.is_empty() && material.raw.is_empty() {
+        Some("no material")
+    } else {
+        None
+    };
+    let file = secretary.home.join(MATERIAL_FILE);
+    if let Some(reason) = skip {
+        // An old file would show the secretary material that has since been decided.
+        match fs::remove_file(&file) {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => diagnostic(format_args!("cannot remove {}: {error}", file.display())),
+        }
+        return Ok(Prepared::Skip(reason));
     }
     let index = readable(&wiki.root, "index.md")
         .and_then(|path| fs::read_to_string(path).map_err(WikiError::Io))
         .map_err(wiki_error)?;
     let text = render_curate(&material, &index, &wiki.root);
-    fs::write(secretary.home.join(MATERIAL_FILE), text)
-        .map_err(|error| store_error(io_error(&error)))?;
+    // The file lives in the bot's home, not the wiki folder, so a failure is a bot home
+    // failure like any other.
+    fs::write(&file, text).map_err(|error| {
+        store_error(reject(
+            errors::COMMAND_FAILED,
+            format!("bot home files: {error}"),
+        ))
+    })?;
     Ok(Prepared::Launch)
 }
 
