@@ -391,6 +391,11 @@ fn conflict_creates_inbox_item() {
     assert_eq!(material_status(&fixture, clash), MaterialStatus::Pending);
     let shown = fixture.client.call("wiki.batch_show", json!({"id": batch}));
     assert_eq!(shown["changes"][1]["decision"], "conflict");
+    // A conflict notice is dismissed with `inbox done`.
+    let conflict = items[0]["id"].as_i64().unwrap();
+    let done = inbox_done(&mut fixture.client, "d", conflict).unwrap();
+    assert!(done["item"]["done_at"].is_number());
+    assert!(inbox_items(&mut fixture.client, false).is_empty());
 }
 
 fn propose_file(
@@ -490,6 +495,60 @@ fn reject_closes_batch_and_inbox_item() {
     assert!(!root(&fixture).join("pages/a.md").exists());
     let error = propose(&mut fixture.client, sec, "p3", &changes).unwrap_err();
     assert_eq!(error.message, "wiki_source_invalid");
+}
+
+fn inbox_done(client: &mut Client, id: &str, item: i64) -> Result<Value, RpcError> {
+    client.request(
+        "bots.inbox_done",
+        json!({"key": wiki_key(0, id), "id": item}),
+    )
+}
+
+#[test]
+fn inbox_done_refuses_pending_batch_item() {
+    let (mut fixture, sec) = with_secretary();
+    let batch = pending_batch(&mut fixture, sec);
+    let items = inbox_items(&mut fixture.client, false);
+    let item = items[0]["id"].as_i64().unwrap();
+    assert_eq!(items[0]["kind"], "wiki_batch");
+
+    let shown = fixture.client.call(
+        "bots.inbox_show",
+        json!({"key": wiki_key(0, "s"), "id": item}),
+    );
+    let next = shown["next"].as_str().unwrap();
+    assert!(
+        next.contains(&format!("krill wiki batch show {batch}")),
+        "{next}"
+    );
+    assert!(!next.contains("krill inbox done"), "{next}");
+
+    let error = inbox_done(&mut fixture.client, "d1", item).unwrap_err();
+    assert_eq!(error.message, "wiki_batch_pending");
+    let detail = error.data.as_ref().and_then(|data| data["detail"].as_str());
+    assert!(
+        detail.is_some_and(|detail| detail.contains("앱이나 기기에서 적용하거나 거절하세요")),
+        "{error:?}"
+    );
+    assert_eq!(inbox_items(&mut fixture.client, false).len(), 1);
+    assert_eq!(batch_status(&mut fixture.client, batch), "pending");
+
+    // Once the batch is closed the item may be dismissed as before.
+    let _rejected = desktop(&mut fixture.daemon).call(
+        "wiki.batch_reject",
+        json!({"key": wiki_key(0, "r"), "id": batch}),
+    );
+    let done = inbox_done(&mut fixture.client, "d2", item).unwrap();
+    assert!(done["item"]["done_at"].is_number());
+    let shown = fixture.client.call(
+        "bots.inbox_show",
+        json!({"key": wiki_key(0, "s"), "id": item}),
+    );
+    let next = shown["next"].as_str().unwrap();
+    assert!(
+        next.contains(&format!("krill wiki batch show {batch}")),
+        "{next}"
+    );
 }
 
 #[test]

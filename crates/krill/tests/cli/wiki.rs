@@ -236,6 +236,8 @@ fn wiki_batch_show_points_to_app() {
         "{listed}"
     );
 
+    assert_inbox_keeps_batch(&f, &id);
+
     for decision in ["apply", "reject"] {
         let output = wiki(&f).args(["batch", decision, &id]).output().unwrap();
         assert_eq!(output.status.code(), Some(2), "{decision}: {output:?}");
@@ -245,6 +247,38 @@ fn wiki_batch_show_points_to_app() {
         !help.contains("apply") && !help.contains("reject"),
         "{help}"
     );
+}
+
+/// The batch's Inbox item points to `batch show` and cannot be dismissed while it waits.
+fn assert_inbox_keeps_batch(f: &Fixture, batch: &str) {
+    let listed = text(krill(f).args(["inbox", "list"]).output().unwrap());
+    let item = listed
+        .lines()
+        .find(|line| line.contains("\twiki_batch\t"))
+        .and_then(|line| line.split('\t').next())
+        .unwrap()
+        .to_owned();
+    let shown = text(krill(f).args(["inbox", "show", &item]).output().unwrap());
+    assert!(
+        last_line(&shown).contains(&format!("krill wiki batch show {batch}")),
+        "{shown}"
+    );
+    let done = krill(f).args(["inbox", "done", &item]).output().unwrap();
+    assert_eq!(done.status.code(), Some(1), "{done:?}");
+    assert!(
+        String::from_utf8_lossy(&done.stderr).contains("앱이나 기기에서 적용하거나 거절하세요"),
+        "{done:?}"
+    );
+    let json = krill(f)
+        .args(["inbox", "done", &item, "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(
+        error_code(&json),
+        krill_protocol::errors::WIKI_BATCH_PENDING
+    );
+    let listed = text(krill(f).args(["inbox", "list"]).output().unwrap());
+    assert!(listed.contains("\twiki_batch\t"), "{listed}");
 }
 
 #[test]

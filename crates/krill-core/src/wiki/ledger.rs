@@ -740,6 +740,26 @@ pub fn set_batch_inbox(tx: &Transaction<'_>, id: i64, inbox_id: i64) -> Result<(
     Ok(())
 }
 
+/// Returns the batch the Inbox item `inbox_id` announced, with its status.
+///
+/// Returns `None` when no batch names that item.
+///
+/// # Errors
+///
+/// Returns a database error.
+pub fn batch_by_inbox(
+    tx: &Transaction<'_>,
+    inbox_id: i64,
+) -> Result<Option<(i64, BatchStatus)>, StoreError> {
+    Ok(tx
+        .query_row(
+            "SELECT id, status FROM wiki_batches WHERE inbox_id = ?1",
+            [inbox_id],
+            |row| Ok((row.get(0)?, parse_column(row, 1)?)),
+        )
+        .optional()?)
+}
+
 /// Records the outcome of applying a pending batch.
 ///
 /// Every change must get exactly one decision. Cited material becomes `used` when any applied
@@ -996,6 +1016,41 @@ mod tests {
             })
             .unwrap_err();
         assert_eq!(code(&error), errors::WIKI_BATCH_PENDING);
+    }
+
+    #[test]
+    fn batch_found_by_its_inbox_item() {
+        let (_dir, mut store) = setup();
+        let first = note(&mut store, "likes tea");
+        let (id, item) = store
+            .write(|tx| {
+                let id = create_batch(
+                    tx,
+                    &sec(),
+                    &only(&[create("pages/a.md", &[first], &[])]),
+                    20,
+                )?;
+                let item = crate::bots::inbox::push(
+                    tx,
+                    &crate::bots::inbox::NewInbox {
+                        kind: crate::bots::inbox::InboxKind::WikiBatch,
+                        title: "wiki",
+                        body: "",
+                        ticket_id: None,
+                        job_id: None,
+                        agenda_id: None,
+                        message_id: None,
+                        bot: Some("sec"),
+                    },
+                    20,
+                )?;
+                set_batch_inbox(tx, id, item.id)?;
+                Ok((id, item.id))
+            })
+            .unwrap();
+        let found = store.tx(|tx| batch_by_inbox(tx, item)).unwrap();
+        assert_eq!(found, Some((id, BatchStatus::Pending)));
+        assert_eq!(store.tx(|tx| batch_by_inbox(tx, item + 1)).unwrap(), None);
     }
 
     #[test]

@@ -96,7 +96,7 @@ krill wiki batch show 3
 
 `batch show`는 변경마다 종류(`create`·`update`·`delete`), 경로, 이유, 현재 파일과의 diff를 보여 줍니다. 버릴 노트가 있으면 끝에 `- note:<id>`·`- raw:<id>`와 첫 줄을 함께 보여 줍니다. 승인을 기다리는 묶음이 있으면 `krill wiki list` 끝에도 `krill wiki batch show <id>` 안내가 나옵니다.
 
-**승인과 거절은 데스크톱 앱이나 페어링한 기기에서만 합니다.** CLI에는 승인·거절 명령이 없고, `batch show`는 "앱이나 기기에서 승인하세요"라고 안내합니다. 봇과 에이전트 세션은 묶음을 승인하거나 거절할 수 없습니다. 기기 페어링은 [원격 연결 안내](remote.md)를 보세요.
+**승인과 거절은 데스크톱 앱이나 페어링한 기기에서만 합니다.** CLI에는 승인·거절 명령이 없고, `batch show`는 "앱이나 기기에서 승인하세요"라고 안내합니다. `wiki_batch` 항목도 `krill inbox show`에서 `krill wiki batch show <id>`를 안내합니다. 승인을 기다리는 묶음의 항목은 `krill inbox done`으로 닫을 수 없습니다. 닫으려 하면 `wiki_batch_pending` 오류와 함께 앱이나 기기에서 적용하거나 거절하라고 안내합니다. 묶음을 적용하거나 거절하면 항목은 저절로 닫힙니다. 봇과 에이전트 세션은 묶음을 승인하거나 거절할 수 없습니다. 기기 페어링은 [원격 연결 안내](remote.md)를 보세요.
 
 ### 승인과 일부 제외
 

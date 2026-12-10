@@ -132,6 +132,8 @@ krill inbox resend 5
 
 Inbox에는 비서의 알림(`notify`), 일정 알림(`reminder`), 티켓 알림(`ticket_blocked`, `ticket_to_me`), 예약 작업 문제(`job_failed`, `job_disabled`, `job_blocked`, `env_missing`), 홉 제한(`hop_refused`), 위키 변경 묶음(`wiki_batch`)과 묶음 충돌(`wiki_conflict`)이 올라옵니다. 푸시 게이트웨이가 있으면 폰에도 알림이 갑니다.
 
+`krill inbox done`은 항목을 완료로 바꿉니다. 다만 승인을 기다리는 위키 묶음의 `wiki_batch` 항목은 닫을 수 없고, 묶음을 앱이나 기기에서 적용하거나 거절하면 저절로 닫힙니다([위키 안내](wiki.md)). `wiki_conflict` 항목은 확인한 뒤 `done`으로 닫습니다.
+
 ## 환경 스냅샷 새로 고치기
 
 데몬이 혼자 에이전트를 띄울 때(예약 작업, 꺼진 Home Chat 재시작)는 launchd의 좁은 PATH 대신 봇에 저장한 셸 환경을 씁니다. 이 환경은 사용자가 셸에서 `krill bot create`, `krill bot open`을 실행할 때 저장됩니다. 봇 세션 안에서 실행한 명령은 환경을 바꾸지 않습니다.
