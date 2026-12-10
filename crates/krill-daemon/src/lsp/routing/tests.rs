@@ -206,6 +206,53 @@ fn apply_edit_goes_to_requesting_connection() {
 }
 
 #[test]
+fn apply_edit_prefers_execute_command_over_newer_request() {
+    let s = Session::setup("apply_edit,defer_edit,slow", &[A, B]);
+    let command = ReplySink::new(Weak::new());
+    let later = ReplySink::new(Weak::new());
+    s.instance.request(
+        A,
+        "execute",
+        "workspace/executeCommand",
+        json!({}),
+        command.defer(1).unwrap(),
+    );
+    s.instance.request(
+        B,
+        "later",
+        "test/slow",
+        json!({"ms": 60000}),
+        later.defer(1).unwrap(),
+    );
+    let flush = ReplySink::new(Weak::new());
+    s.instance.request(
+        B,
+        "flush",
+        "test/flushApplyEdit",
+        json!({}),
+        flush.defer(1).unwrap(),
+    );
+    let _reply = wait_reply(&flush);
+    let events = s.events.for_conn(A);
+    let [
+        Event::Lsp {
+            method,
+            token: Some(token),
+            ..
+        },
+    ] = events.as_slice()
+    else {
+        panic!("expected applyEdit for executeCommand, got {events:?}");
+    };
+    assert_eq!(method, "workspace/applyEdit");
+    assert!(s.events.for_conn(B).is_empty());
+    s.router
+        .reply(A, token, Some(json!({"applied": true})), None)
+        .unwrap();
+    assert_eq!(wait_reply(&command)["result"], json!({"applied": true}));
+}
+
+#[test]
 fn reply_error_reaches_server() {
     let s = Session::setup("apply_edit", &[A]);
     let (_sink, token) = s.execute();

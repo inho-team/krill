@@ -69,7 +69,12 @@ def handle_request(message, method, params):
         next_edit += 1
         token = f"apply-{next_edit}"
         pending_edits[token] = request_id
-        send({"id": token, "method": "workspace/applyEdit", "params": {"edit": {"changes": {}}}})
+        if "defer_edit" not in modes:
+            send_apply_edit(token)
+    elif method == "test/flushApplyEdit":
+        for token in pending_edits:
+            send_apply_edit(token)
+        send({"id": request_id, "result": None})
     elif method == "test/pauseReads":
         time.sleep(params["ms"] / 1000)
         send({"id": request_id, "result": None})
@@ -82,6 +87,10 @@ def handle_request(message, method, params):
         threading.Thread(target=slow, daemon=True).start()
     else:
         send({"id": request_id, "result": {"echo": method, "params": params}})
+
+
+def send_apply_edit(token):
+    send({"id": token, "method": "workspace/applyEdit", "params": {"edit": {"changes": {}}}})
 
 
 def initialized():

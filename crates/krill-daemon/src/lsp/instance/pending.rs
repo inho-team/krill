@@ -74,7 +74,7 @@ impl Pending {
         self.entries
             .iter()
             .filter(|(_, entry)| entry.sent)
-            .max_by_key(|(id, entry)| (entry.deadline, entry.prefer_apply_edit, **id))
+            .max_by_key(|(id, entry)| (entry.prefer_apply_edit, entry.deadline, **id))
             .map(|(_, entry)| entry.key.0)
     }
 }
