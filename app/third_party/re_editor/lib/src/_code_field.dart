@@ -799,8 +799,13 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
     }
   }
 
-  void forceRepaint() {
-    _paragraphs.clearCache();
+  // KRILL(multi-cursor): Let pending text and syntax reach the render object together.
+  void forceRepaint({bool clearCache = true}) {
+    if (!clearCache && !_codes.equals(_paragraphs.controller.codeLines)) {
+      markNeedsLayout();
+      return;
+    }
+    if (clearCache) _paragraphs.clearCache();
     _displayParagraphs.clear();
     _updateDisplayRenderParagraphs();
     markNeedsPaint();

@@ -404,8 +404,8 @@ class CodeEditorState extends State<CodeEditor> {
   /// Rebuilds this editor's rendered lines after external spans change.
   void refreshSpans() {
     final render = _editorKey.render;
-    // KRILL(multi-cursor): Coalesce syntax updates with the next text layout.
-    if (render != null && render.hasSize) render.markNeedsLayout();
+    // KRILL(multi-cursor): Keep cached paragraphs when external spans refresh.
+    if (render != null && render.hasSize) render.forceRepaint(clearCache: false);
   }
 
   void foldAtCursor() => _chunkController.collapse(_editingController.selection.extentIndex);

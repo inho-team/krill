@@ -41,10 +41,10 @@
 | `re_editor.dart`, `code_line.dart`, `_code_line.dart`, `code_shortcuts.dart`, `_code_shortcuts.dart` | ⌘D·⌘⇧L·Esc와 Ctrl 대응 키 | 접힌 문서에서도 리터럴 일치를 찾아 읽기 전용 뷰에서 선택 |
 | `re_editor.dart`, `_code_selection.dart` | Alt 탭과 세로 끌기, 자동 스크롤 | 문단의 픽셀 좌표에서 커서와 줄별 범위를 계산 |
 | `_code_multi_edit.dart`, `_code_multi_occurrence.dart`, `code_lines.dart` | 줄 묶음 직접 순회, 일치 검색 인덱스, 접히지 않은 줄 변환 | 연속 입력과 전체 일치 선택의 복사 및 줄 변환 비용 감소 |
-| `code_editor.dart`, `_code_paragraph.dart` | 강조 갱신을 다음 배치에 합치고 문단 캐시 최대 256개와 장식 없는 네이티브 스타일 재사용 | 연속 입력 중 중복 배치와 스타일 생성 감소 |
+| `code_editor.dart`, `_code_field.dart`, `_code_paragraph.dart` | 대기 중인 편집과 강조 갱신을 함께 배치하고 문단 캐시 최대 256개와 장식 없는 네이티브 스타일 재사용 | 연속 입력 중 중복 배치와 스타일 생성 감소 |
 | `_code_multi_edit.dart`, `_code_lines.dart`, `code_line.dart` | 접힘 없는 줄 묶음의 문서 줄 수 재사용, 편집 값 비교 순서 변경 | 편집 도중 줄 순회 감소 |
 
-표시 주석은 `re_editor.dart` 6개, `_code_line.dart` 60개, `code_line.dart` 8개, `_code_editable.dart` 1개, `_code_field.dart` 15개, `_code_selection.dart` 8개, `_code_shortcuts.dart` 3개, `code_shortcuts.dart` 5개, `_code_paragraph.dart` 7개, `code_editor.dart` 1개, `code_lines.dart` 2개, `_code_lines.dart` 1개로 총 117개다. 사본 루트에서 `rg -c 'KRILL\(multi-cursor\)' lib/src`로 확인한다.
+표시 주석은 `re_editor.dart` 6개, `_code_line.dart` 60개, `code_line.dart` 8개, `_code_editable.dart` 1개, `_code_field.dart` 16개, `_code_selection.dart` 8개, `_code_shortcuts.dart` 3개, `code_shortcuts.dart` 5개, `_code_paragraph.dart` 7개, `code_editor.dart` 1개, `code_lines.dart` 2개, `_code_lines.dart` 1개로 총 118개다. 사본 루트에서 `rg -c 'KRILL\(multi-cursor\)' lib/src`로 확인한다.
 
 사본 시험은 `test/multi_cursor/`의 `selection_model_test.dart`, `edit_engine_test.dart`, `line_ops_test.dart`, `clipboard_test.dart`, `movement_test.dart`, `ime_multi_test.dart`, `render_test.dart`, `occurrence_test.dart`, `gesture_shortcut_test.dart`에 있다. 앱의 RPC·강조·읽기 전용 시험은 `app/test/editor/multi_cursor_document_test.dart`에 있다.
 
