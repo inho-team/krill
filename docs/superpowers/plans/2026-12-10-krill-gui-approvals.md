@@ -64,7 +64,7 @@
 | `app/lib/scm/scm_model.dart` | 소스 컨트롤 상태·동작·버튼 허용 |
 | `app/lib/scm/scm_panel.dart`, `branch_picker.dart`, `pr_sheet.dart` | 소스 컨트롤 본문(데스크톱 패널·폰 화면 공용) |
 | `app/lib/scm/git_log_view.dart` | 커밋 기록·상세(데스크톱 탭, 폰 화면) |
-| `app/lib/scm/scm_screen.dart` | 폰 소스 컨트롤 화면 |
+| `app/lib/editor/mobile/changes_screen.dart`(계획 7) | 폰 소스 컨트롤 화면으로 확장 |
 
 시험은 `app/test/{model,widgets,inbox,wiki,scm,desktop,mobile,push}/` 아래에 둔다. 위젯 시험은 가짜 `JsonRpc`(메서드·인자 기록 + 미리 정한 응답)와 가짜 이벤트 `StreamController<JsonObject>`를 쓴다. 공용 가짜는 작업 3에서 `app/test/support/fake_rpc.dart`로 만든다.
 
@@ -279,7 +279,7 @@
 
 **Interfaces:**
 - Consumes: `ScmModel`, `PatchView`.
-- Produces: `ScmPanel({required ScmModel model, ValueChanged<String>? onOpenFile, VoidCallback? onOpenLog, bool phone = false})` — 진행 중 작업 띠(cherry-pick·revert: [계속][건너뛰기][중단], merge·rebase: "터미널에서 끝내 주세요"), 스테이지됨·변경·충돌 묶음과 체크박스, 메시지 칸 + [커밋], [푸시](upstream 없으면 "origin에 올리기"), PR 링크 또는 [PR 만들기], 최근 커밋 10개 + [기록 열기]. 파일 행은 `onOpenFile`(데스크톱 `DiffTab`, 폰은 작업 16의 패치 화면).
+- Produces: `ScmPanel({required ScmModel model, ValueChanged<String>? onOpenFile, VoidCallback? onOpenLog, bool phone = false})` — 진행 중 작업 띠(cherry-pick·revert: [계속][건너뛰기][중단], merge·rebase: "터미널에서 끝내 주세요"), 스테이지됨·변경·충돌 묶음과 체크박스, 메시지 칸 + [커밋], [푸시](upstream 없으면 "origin에 올리기"), PR 링크 또는 [PR 만들기], 최근 커밋 10개 + [기록 열기]. 파일 행은 `onOpenFile`(데스크톱 `DiffTab`, 폰은 작업 16에서 계획 7의 `DiffScreen`).
 - Produces: `Future<void> showBranchPicker(BuildContext, ScmModel)` — `git.branches`를 열 때 부름, 검색, 다른 worktree 브랜치는 흐리게·끔, "새 브랜치…". `Future<void> showPrSheet(BuildContext, ScmModel)`.
 - 패널을 열 때만 `ScmModel`을 만들고 닫으면 `dispose`.
 
@@ -318,20 +318,23 @@
 - [ ] **Step 2–4:** FAIL → 구현 → PASS
 - [ ] **Step 5:** 커밋 `feat(app): 폰 Inbox 화면과 알림 이동 추가`
 
-### 작업 16: 폰 소스 컨트롤
+### 작업 16: 폰 소스 컨트롤 (계획 7 "변경 사항" 화면 확장)
+
+2026-12-10 수정: 편집기 계획 7(main `f944253e`)이 폰 Chat·터미널 메뉴에 "변경 사항"(`changesMenuItem`, `openChanges`)과 `ChangesScreen`·`DiffScreen`을 넣었다. 새 메뉴·화면을 만들지 않고 이것을 넓힌다(메인 세션 동의).
 
 **Files:**
-- Create: `app/lib/scm/scm_screen.dart`
-- Modify: `app/lib/mobile/session_list.dart`(space 묶음 머리 메뉴 "소스 컨트롤"), `app/lib/mobile/chat_screen.dart`·`terminal_screen.dart`(메뉴 항목)
-- Test: `app/test/mobile/scm_screen_test.dart`
+- Modify: `app/lib/editor/mobile/changes_screen.dart`(본문을 `ScmPanel(phone: true)`로, 파일 탭은 기존 `DiffScreen` push, 커밋 기록 push), 필요하면 `app/lib/scm/scm_panel.dart`(파일 행 탭 콜백에 `GitEntry` 전달)
+- Test: 계획 7의 `ChangesScreen` 시험 갱신(파일 탭 → `DiffScreen` 흐름 유지), `app/test/mobile/scm_screen_test.dart`
 
 **Interfaces:**
-- Consumes: `ScmModel`, `ScmPanel(phone: true)`, `GitLogView(phone: true)`, `PatchView(wrap: true)`.
-- Produces: `ScmScreen({required MachineState machine, required String path})` — 파일을 누르면 `git.diff {path, file, staged}`를 `PatchView`로 보이는 push 화면, 기록은 `GitLogView` push 화면. 폰에서는 push·checkout·cherry-pick·revert·sequence abort 전에 확인 대화상자(`phone: true`일 때 `ScmPanel`·`GitLogView`가 띄움).
+- Consumes: `ScmModel`, `ScmPanel(phone: true)`, `GitLogView(phone: true)`, 계획 7의 `DiffScreen({fleet, machineId, root, entry, origin})`, `GitEntry`.
+- `ChangesScreen`의 생성자와 `openChanges` 시그니처는 바꾸지 않는다(Chat·터미널 메뉴가 그대로 부른다). 화면 제목은 "소스 컨트롤 / Source control"로 바꾼다.
+- 폰에서는 push·checkout·cherry-pick·revert·sequence abort 전에 확인 대화상자(`phone: true`일 때 `ScmPanel`·`GitLogView`가 띄움).
+- space 묶음 머리 메뉴 진입은 만들지 않는다(`DiffScreen` 줄 댓글에 `origin` 세션이 필요).
 
-- [ ] **Step 1: 실패하는 시험 작성** — `space_menu_opens_scm`, `file_tap_shows_patch`, `phone_confirms_push_checkout_pick_revert_abort`(다섯 동작 모두 확인 전 RPC 없음), `session_menu_opens_scm_for_space_path`.
+- [ ] **Step 1: 실패하는 시험 작성** — `changes_menu_opens_scm_panel`(기존 메뉴 → stage 체크박스·커밋 칸이 보임), `file_tap_opens_plan7_diff_screen`, `phone_confirms_push_checkout_pick_revert_abort`(다섯 동작 모두 확인 전 RPC 없음), `history_opens_git_log_view`. 계획 7의 기존 `ChangesScreen` 시험은 통과를 유지하도록 갱신.
 - [ ] **Step 2–4:** FAIL → 구현 → PASS
-- [ ] **Step 5:** 커밋 `feat(app): 폰 소스 컨트롤 화면 추가`
+- [ ] **Step 5:** 커밋 `feat(app): 폰 변경 사항 화면을 소스 컨트롤로 확장`
 
 ### 작업 17: Android 공유로 위키에 넣기
 

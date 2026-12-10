@@ -185,7 +185,7 @@ people/kim        …
 - **M1 머리:** AppBar에 Inbox 아이콘 버튼(48px, 모든 머신 합산 배지)을 더한다. 하단 탭 바는 만들지 않는다. 누르면 Inbox 화면을 push한다.
 - **Inbox 화면:** 머신마다 `bots.inbox_list`를 불러 합친 목록. 행에 머신 이름을 흐리게 붙인다(머신이 하나면 생략). 오프라인 머신은 "연결 안 됨" 행 하나(M1과 같은 방식). AppBar 아래에 [Inbox | 위키] 두 갈래. 위키 갈래는 머신이 둘 이상이면 머신 선택 칩을 둔다(위키는 머신마다 따로다).
 - **검토 상세:** 데스크톱과 같은 내용을 한 열로. 행동 줄은 화면 아래 안전 영역 안에 고정한다. PatchView는 가로 스크롤 없이 줄을 접는다(200% 확대 규칙).
-- **소스 컨트롤 화면:** M1의 space 묶음 머리 메뉴와 세션 화면(Chat·터미널) 메뉴에 "소스 컨트롤"을 더한다. 데스크톱 패널과 같은 내용을 한 열로 보이고, 파일을 누르면 `git.diff {file, staged}`를 PatchView로 보인다. 커밋 기록·상세도 push 화면으로. push·cherry-pick·revert·checkout·중단은 모두 확인 대화상자를 거친다(실패 조건).
+- **소스 컨트롤 화면(2026-12-10 수정, 메인 세션 동의):** 편집기 계획 7이 main에 넣은 폰 "변경 사항" 진입점(Chat·터미널 메뉴의 `changesMenuItem`·`openChanges`)과 `ChangesScreen`을 넓힌다. 새 메뉴·화면을 만들지 않는다. `ChangesScreen` 본문을 데스크톱 패널과 같은 소스 컨트롤 내용(`ScmPanel(phone: true)`)으로 바꾸고, 파일을 누르면 계획 7의 `DiffScreen`(한 줄 diff·줄 댓글)을 그대로 연다. `DiffScreen`의 줄 댓글은 보낼 세션(`origin`)이 있어야 하므로 space 묶음 머리 메뉴 진입은 두지 않는다. 커밋 기록·상세는 push 화면으로. push·cherry-pick·revert·checkout·중단은 모두 확인 대화상자를 거친다(실패 조건). PatchView는 폰에서 커밋 상세와 위키 묶음 diff에만 쓴다(작업 트리 밖 내용이라 `DiffScreen`으로 보일 수 없다).
 - **푸시 탭:** `PushTap`의 `term`이 숫자면 지금처럼 세션, `d<id>`면 그 머신에서 `bots.inbox_list`로 `decision_id`가 같은 항목을 찾아, `i<id>`면 그 Inbox 항목의 상세를 연다. 머신이 아직 연결되지 않았으면 지금의 `_pendingTap`처럼 연결을 기다린다. 항목이 이미 처리됐으면 Inbox 목록을 연다.
 - **Android 공유 받기:** `AndroidManifest.xml`에 `ACTION_SEND`(text/plain, `*/*`) intent-filter를 더하고, Kotlin `MethodChannel`이 공유된 텍스트·URL·파일(content URI를 읽어 12 MB(`MAX_RAW_BYTES`) 이하일 때 base64)을 넘긴다. 앱은 "위키에 넣기" 시트를 연다: 머신 선택(둘 이상이면), 이름, 미리보기 → `wiki.add`(텍스트는 `text`, http(s)로 시작하는 한 줄은 `url`, 파일은 `file`). 크기를 넘으면 "12 MB까지 넣을 수 있어요".
 
