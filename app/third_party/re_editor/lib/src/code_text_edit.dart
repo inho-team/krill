@@ -4,8 +4,9 @@ CodeLineEditingValue _valueAfterEdits(
   CodeLines lines,
   List<CodeTextEdit> edits,
   TextLineBreak lineBreak,
-  ({int line, int character})? caretAfter,
-) {
+  ({int line, int character})? caretAfter, {
+  CodeLineSelections? selections,
+}) {
   var cursorLine = 0;
   var cursorColumn = 0;
   for (final edit in edits) {
@@ -58,21 +59,67 @@ CodeLineEditingValue _valueAfterEdits(
     next.addFrom(unfolded, end + 1 - startOfFirst);
     next.addFrom(lines, last + 1);
     cursorLine = start + replacement.length - 1;
+    if (selections != null) {
+      final from = CodeLinePosition(index: start, offset: startColumn);
+      final mapping = _AppliedEdit(
+        from,
+        CodeLinePosition(index: end, offset: endColumn),
+        from,
+        CodeLinePosition(index: cursorLine, offset: cursorColumn),
+      );
+      selections = _mapDocumentSelections(selections, lines, next, mapping);
+    }
     lines = next;
   }
   final line = (caretAfter?.line ?? cursorLine).clamp(0, lines.lineCount - 1);
   final display = lines.lineIndex2Index(line).index;
-  return CodeLineEditingValue(
-    codeLines: lines,
-    selection: CodeLineSelection.collapsed(
-      index: display,
-      offset: _clampColumn(
-        lines[display].text,
-        caretAfter?.character ?? cursorColumn,
-        false,
-      ),
+  final caret = CodeLineSelection.collapsed(
+    index: display,
+    offset: _clampColumn(
+      lines[display].text,
+      caretAfter?.character ?? cursorColumn,
+      false,
     ),
   );
+  if (selections != null && caretAfter != null) {
+    selections = CodeLineSelections.normalize(
+      [...selections.items]..[selections.primaryIndex] = caret,
+      selections.primaryIndex,
+    );
+  }
+  return CodeLineEditingValue(
+    codeLines: lines,
+    selection: caret,
+    selections: selections,
+  );
+}
+
+CodeLineSelections _mapDocumentSelections(
+  CodeLineSelections selections,
+  CodeLines before,
+  CodeLines after,
+  _AppliedEdit? edit,
+) {
+  final last = after.lineCount - 1;
+  final beforeFolded = before.length != before.lineCount;
+  final afterFolded = after.length != after.lineCount;
+  final edits = edit == null ? const <_AppliedEdit>[] : [edit];
+  CodeLinePosition map(CodeLinePosition point) {
+    final doc = beforeFolded
+        ? point.copyWith(index: before.index2lineIndex(point.index))
+        : point;
+    final mapped = _mapPosition(doc, edits);
+    final line = mapped.index.clamp(0, last);
+    final index = afterFolded ? after.lineIndex2Index(line).index : line;
+    return mapped.copyWith(
+      index: index,
+      offset: _clampColumn(after[index].text, mapped.offset, false),
+    );
+  }
+
+  return CodeLineSelections.normalize([
+    for (final selection in selections.items) _remapSelection(selection, map),
+  ], selections.primaryIndex);
 }
 
 int _clampColumn(String text, int column, bool endOfDocument) {
@@ -84,30 +131,12 @@ CodeLineEditingValue _keepSelection(
   CodeLineEditingValue before,
   CodeLineEditingValue after,
 ) {
-  int displayIndex(int index) {
-    final line = before.codeLines.index2lineIndex(index);
-    return after.codeLines
-        .lineIndex2Index(min(line, after.codeLines.lineCount - 1))
-        .index;
-  }
-
-  final selection = before.selection;
-  final base = displayIndex(selection.baseIndex);
-  final extent = displayIndex(selection.extentIndex);
   return after.copyWith(
-    selection: selection.copyWith(
-      baseIndex: base,
-      baseOffset: _clampColumn(
-        after.codeLines[base].text,
-        selection.baseOffset,
-        false,
-      ),
-      extentIndex: extent,
-      extentOffset: _clampColumn(
-        after.codeLines[extent].text,
-        selection.extentOffset,
-        false,
-      ),
+    selections: _mapDocumentSelections(
+      before.selections,
+      before.codeLines,
+      after.codeLines,
+      null,
     ),
   );
 }

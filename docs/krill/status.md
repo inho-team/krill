@@ -32,6 +32,57 @@
 
 병합 기준 `75a2957`과 구현 브랜치의 유휴 데몬 상주량, 검색 후 회복량은 측정하지 않았다. 기존 `krill-daemon measure`는 셸 터미널의 출력 버퍼를 채우기 전후만 비교하며, 검색 실행과 종료 후 회복을 확인하는 시나리오가 없다. 오류 발생 시 데몬 종료에 `Child::kill()`을 사용하는 경로도 있어 이번 측정 조건에 맞지 않는다. 유휴 상주량 증가 1 MB 이내와 검색 후 회복 기준은 미확인이다.
 
+## 2026-12-10 편집기 계획 6
+
+`dev-inho/krill-ed-multi`에 여러 커서와 여러 선택을 구현했다. ⌘D로 다음 일치를 추가하고 ⌘⇧L로 모든 일치를 선택하며 Esc로 주 선택을 남긴다. Alt-클릭으로 커서를 추가하거나 제거하고 Alt-끌기로 줄마다 세로 범위를 선택한다. 선택은 최대 10,000개다. 한 번의 편집은 문서 줄과 UTF-16 열 기준으로 묶어 `doc.change`와 증분 문법 강조에 각각 한 번 보낸다. [계획 6](../superpowers/plans/2026-12-09-krill-editor-6-multi-cursor.md)
+
+| 작업 | 변경 | 커밋 |
+| --- | --- | --- |
+| 1 | 상류 고정 커밋 확인과 사본 분석 정리 | `eb6a6ff` |
+| 2 | 정렬된 선택 목록과 주 선택 | `8d7ea54` |
+| 3 | 일괄 편집 엔진과 역변경 기록 | `503dd5e` |
+| 4 | 줄바꿈·들여쓰기·주석·이동·복제·삭제 | `6d7e037` |
+| 5 | 여러 선택 복사·잘라내기·붙여넣기 | `996b237` |
+| 6 | 여러 커서 이동과 선택 확장 | `7bd2634` |
+| 7 | 주 커서 한글 조합과 확정 글 복제 | `deb69e9` |
+| 8 | 화면 범위 그리기와 캐럿 유휴 전환 | `0ecffba` |
+| 9 | ⌘D·⌘⇧L·Esc | `d139ba2` |
+| 10 | Alt-클릭과 Alt-끌기 | `da273d8` |
+| 11 | 정규 경로의 문서 변경·강조 갱신 | `d78e811` |
+| 12 | 100개 커서 프로필 측정과 편집·강조 최적화 | `49f2d49` |
+| 후속 | 계획 5가 들어간 main 병합 | `fec166a` |
+| 후속 | 편집과 문단 배치 비용 절감, 분할 뷰 강조 갱신 확인 | `db7ac46`, `918095e` |
+
+| 검토 항목 | 통과한 시험 |
+| --- | --- |
+| 닿은 접힘만 열고 문서 줄로 편집 | `fold_touch_expands_only_touched_chunk` |
+| 여러 커서에서 이모지와 겹친 삭제 처리 | `backspace_after_emoji_at_each_cursor`, `overlapping_deletes_on_same_line_clip` |
+| 끝 줄바꿈이 있는 CRLF 클립보드 분배 | `paste_crlf_with_trailing_break_per_cursor` |
+| 임대·크기 제한 문서의 선택과 편집 차단 | `read_only_allows_selection_blocks_edit`, `large_document_allows_selection_blocks_edit` |
+| 한글 표시와 취소, 받침 이동, 확정 묶음 | `korean_composition_primary_only_then_replicated`, `korean_backspace_cancel_leaves_no_jamo_anywhere`, `korean_batchim_moves_to_next_syllable`, `korean_commit_sends_only_final_syllable_in_one_batch` |
+| RPC·강조 갱신 횟수, 진행 중 변경과 역변경 | `multi_cursor_edit_sends_one_doc_change`, `multi_cursor_edit_calls_highlighter_edit_once`, `batches_coalesce_sequentially_while_in_flight`, `undo_sends_inverse_as_one_doc_change` |
+| 원격 편집, 완성 수락과 여러 선택 | `remote_changes_keep_secondary_carets`, `remote_full_replacement_keeps_only_the_primary`, `completion_accept_applies_to_primary_only` |
+| 보이는 선택만 그림, 5초 유휴 후 캐럿 고정 | `paints_only_visible_selections`, `multiple_carets_share_the_idle_blink_timer`, `p13_pointer_motion_keeps_caret_blink_phase` |
+| Rust 강조의 일괄 처리와 순차 적용이 같은 결과 | `descending_line_batch_matches_sequential_tree_edits`, `descending_line_batch_preserves_fallback_inputs`, `descending_line_batch_clamps_against_each_current_line` |
+
+상류 HEAD와 고정 커밋 `7426377`이 같았다. 사본 단독 `flutter analyze`에서 발견한 기존 14건은 색과 키 API 이관, 미사용 코드 제거로 해결했다. Cupertino 선택 핸들은 `material_ui`가 이미 가져오는 `cupertino_ui`를 쓴다. Profile 드라이버는 기존 전이 SDK 의존성 `flutter_driver`를 직접 개발 의존성으로 선언했다. [사본 패치](../../app/third_party/re_editor/PATCHES.md)
+
+편집 엔진은 변경 사이의 줄을 한 번 순회하고, 손대지 않은 전체 줄 묶음은 재사용한다. 1,000개 캐럿을 쓰는 디버그 회귀 시험은 워밍업 뒤 세 번의 조작 시간 중앙값을 50 ms 기준으로 확인한다. 단어 경계 이동은 방향 이름과 실제 바인딩 방향이 다른 상류 메서드를 기존 키와 함께 쓴다. 세로 선택은 두 x 좌표가 모두 줄 끝을 넘을 때만 끝에 접힌 캐럿을 둔다.
+
+성능 측정에 맞춰 여러 커서 편집에서 줄 목록의 임시 사본을 없애고, 강조 갱신에서 기존 문단을 최대 256개까지 재사용한다. 큰 내림차순 단일 줄 변경 묶음은 Rust 강조기에서 한 번에 적용한다. Rust 회귀 시험 세 개가 일반 순차 적용과 같은 텍스트·줄 인덱스·tree-sitter 편집을 확인한다. 순서가 다르거나 줄바꿈을 건드리는 변경과 현재 줄에서 UTF-16 위치 보정이 필요한 변경은 기존 순차 적용 경로를 쓴다.
+
+계획 5가 들어간 `origin/main` `ad5aa28`을 `fec166a`로 병합했다. 충돌한 상태 문서는 main의 전체 현황과 계획 6의 기록을 모두 보존했다. 사본은 계획 4의 패치 위에서 계획 5가 사용하는 API와 P-MC를 유지한다.
+
+Mac mini M1에서 병합 직후 타임라인을 기록했다. B의 화면에는 편집 대상 46줄이 들어왔다. 입력마다 본문 위젯 하나를 빌드하고 문단 46개를 배치했다. 화면의 같은 46줄을 조회한 A에서는 편집된 한 줄만 배치했다. B의 span 빌더 호출 합계 p95는 0.170 ms, 문단 배치 합계는 6.061 ms였다. Stopwatch 내에서 가장 큰 구간은 A의 편집 엔진과 B의 네이티브 강조 갱신이었다. 강조 갱신을 대기 중인 텍스트 편집과 함께 배치하고, 접힘 없는 줄 묶음의 줄 수와 장식 없는 문단의 네이티브 글자 스타일을 재사용했다. [계측 방법과 패치 접점](../../app/third_party/re_editor/PATCHES.md#p-mc-여러-커서)
+
+`flutter pub get`과 `flutter gen-l10n`을 실행했다. 최종 `flutter analyze`는 앱과 사본 모두 진단 0건이었다. `flutter test`는 앱 330개 통과·4개 제외, re_editor 사본 90개 통과였다. 앞선 두 Rust 실행에서 데몬 시작, CLI, holder, 브라우저, 오케스트레이션 시험 중 일부가 실패했다. Flutter 검사와 Profile을 마친 뒤 실행한 `CARGO_BUILD_JOBS=4 RUST_TEST_THREADS=1 scripts/check-rust.sh`는 Rust 시험 1,284개를 통과했고 6개를 제외했다. `CARGO_BUILD_JOBS=4 cargo build --release --locked`도 성공했다.
+
+수정 후 컴파일러가 관측되지 않은 두 Profile 실행의 A 연산/Build/Raster p95는 15.420/16.523/4.762 ms와 7.065/11.134/2.896 ms였다. B는 4.386/30.826/1.601 ms와 4.373/61.325/2.281 ms였다. 두 실행 모두 각 250회 편집과 250프레임을 수집했다. A·B 연산과 Build는 기준을 초과했다. A·B Raster, 전체 일치 100개 선택·입력, Undo·Redo는 기준을 충족했다. Profile 실행과 별개로 Rust 통합 시험은 진행 중이었다. [두 실행의 전체 수치와 추가 최적화 범위](../../app/third_party/re_editor/PATCHES.md#수정-후-profile-두-번)
+
+2026-12-10 사용자 결정: 기능과 시험이 모두 통과해 성능 기준 미달인 채로 main에 병합했다. 두 측정은 다른 빌드가 함께 도는 Mac mini에서 잰 값이라 서로 두 배씩 차이가 났다. 한가한 기기에서 다시 측정하는 일과, 줄바꿈 없는 문단 배치·세그먼트 복사·강조 FFI 최적화는 후속 작업으로 남긴다. 합격선은 바꾸지 않았다.
+
+macOS 두벌식 실기 확인은 대기 중이다. Alt-클릭으로 커서 두 개를 놓고 받침이 다음 음절로 이동할 때 확정된 음절은 두 곳에 들어가고 새 조합은 주 커서에만 표시되는지 확인한다. Backspace로 조합을 취소한 뒤 자모가 남는지와 후보 창이 주 커서를 따라가는지도 확인한다.
+
 ## 2026-12-10 편집기 계획 5 재리뷰 후속
 
 - 숨긴 탭을 닫아 문서의 마지막 참조가 해제되면 정규 경로의 진단을 지운다. 단순 화면 전환 중에는 진단을 보존한다. `diagnostics_are_removed_when_the_hidden_document_closes`
