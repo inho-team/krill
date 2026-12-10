@@ -1,5 +1,17 @@
 # krill 개발 상태
 
+## 2026-12-10 macOS 27 브리지 로딩
+
+수정 전 release 빌드에서 Cargo 1.96.1은 rustc에 `-C strip=debuginfo`를 전달했다. 이때 Rust에 포함된 LLVM 22.1.2가 Mach-O의 `__LINKEDIT`를 다시 쓰면서 홀수 개의 간접 심볼 뒤에 오는 문자열 표를 8바이트 경계에 맞추지 않았다. macOS 27.2.1의 dyld는 macOS 27.2 SDK로 빌드한 dylib의 해당 배치를 거부했다. [Rust 이슈 #157750](https://github.com/rust-lang/rust/issues/157750), [LLVM 수정 #203680](https://github.com/llvm/llvm-project/pull/203680)
+
+`krill-bridge`의 release 프로필에서 strip을 끄고 Apple 링커가 만든 배치를 유지한다. `app/tool/build.sh`는 원본을 검사하고 Xcode는 복사와 서명이 끝난 번들 사본을 검사한다. 검사는 각 Mach-O 아키텍처의 `LC_SYMTAB`과 `LC_DYSYMTAB` 오프셋이 8의 배수가 아니면 빌드를 실패시킨다. macOS 앱 CI는 두 검사를 실행하고, 릴리스 워크플로는 arm64와 x86_64 브리지를 각각 빌드해 검사한다.
+
+M3 Pro와 Apple ld 27106.1에서 `cargo build --locked --release -p krill-bridge`로 빌드한 arm64 브리지의 `stroff`는 25,042,668에서 25,097,312로 바뀌었다. 간접 심볼은 수정 전후 모두 303개였으며, 수정 후 간접 심볼 표와 문자열 표 사이에 4바이트 패딩이 생겼다. 수정 전에는 정렬 검사와 `ctypes.CDLL`이 실패했고 수정 후에는 모두 통과했다. `LC_DYSYMTAB.indirectsymoff`를 4바이트 옮긴 파일과 정렬이 어긋난 슬라이스를 포함한 유니버설 dylib도 정렬 검사가 거부했다.
+
+워크스페이스 전체를 release 빌드하고 `flutter build macos --profile`로 번들에 넣은 브리지는 `stroff`가 25,300,104였으며, 서명 검증과 정렬 검사, `ctypes.CDLL`을 통과했다. 로컬 데몬과 분리한 환경에서 앱 창이 열리고 해당 PID가 번들 dylib를 로드했으며 앱 로그에 브리지 초기화 오류가 없었다. 확인 뒤 해당 PID만 `SIGTERM`으로 종료했다. arm64와 x86_64 교차 빌드 및 두 아키텍처를 합친 dylib의 정렬 검사도 통과했다.
+
+`CARGO_BUILD_JOBS=6 scripts/check-rust.sh`는 테스트 988개를 통과했고 5개는 기존 설정에 따라 제외했다. `cargo build --release`는 경고 없이 통과했다. Flutter 3.50.1에서 `flutter analyze`는 진단 0건이었으며, Profile 번들의 dylib를 지정한 `flutter test`는 네이티브 브리지 테스트를 포함해 91개를 통과했다. `app/tool/build.sh`로 만든 Release 번들도 서명 검증, 정렬 검사, `ctypes.CDLL`을 통과했다. Xcode는 두 앱 빌드에서 플러그인의 지원 중단 예정 API와 툴체인 검색 경로에 관한 경고를 출력했다.
+
 ## 2026-12-10 편집기 계획 1
 
 ### 독립 리뷰 후속
