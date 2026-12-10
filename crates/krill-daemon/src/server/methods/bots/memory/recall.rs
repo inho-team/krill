@@ -17,7 +17,7 @@ use crate::server::methods::{CallContext, Reply};
 use crate::server::{Server, reject};
 use crate::store_handle::StoreHandle;
 
-const MAX_RECALLS: usize = 4;
+const MAX_RECALLS: usize = 2;
 static ACTIVE: AtomicUsize = AtomicUsize::new(0);
 
 struct Slot;
@@ -29,7 +29,12 @@ impl Slot {
                 (count < MAX_RECALLS).then_some(count + 1)
             })
             .map(|_| Self)
-            .map_err(|_| rpc_error(-32005, "too_many"))
+            .map_err(|_| {
+                rpc_error(
+                    -32005,
+                    "다른 검색이 진행 중입니다. 잠시 뒤 다시 시도하세요.",
+                )
+            })
     }
 }
 
@@ -142,5 +147,25 @@ fn persist(db: &StoreHandle, bot_id: i64, moved: &[Relocated]) {
         diagnostic(format_args!(
             "cannot save relocated transcripts for bot {bot_id}: {error}"
         ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recall_rejects_a_third_concurrent_search() {
+        let first = Slot::acquire().unwrap();
+        let second = Slot::acquire().unwrap();
+        assert!(matches!(
+            Slot::acquire(),
+            Err(error) if error.code == -32005
+                && error.message == "다른 검색이 진행 중입니다. 잠시 뒤 다시 시도하세요."
+        ));
+        drop(first);
+        let replacement = Slot::acquire().unwrap();
+        assert!(Slot::acquire().is_err());
+        drop((second, replacement));
     }
 }
