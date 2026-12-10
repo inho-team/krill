@@ -25,6 +25,7 @@ class LspEventRouter {
     required this._status,
     this.onShowMessage,
     this.onRefresh,
+    this.acceptNotifications,
   }) {
     _subscription = events.listen(_route);
   }
@@ -33,6 +34,7 @@ class LspEventRouter {
   final EditorDiagnostics _diagnostics;
   final ServerRequestHandler _requests;
   final LspStatusModel _status;
+  final bool Function()? acceptNotifications;
   final void Function(String lang, String root, String message, int type)?
   onShowMessage;
   final void Function(String lang, String root, String method)? onRefresh;
@@ -48,6 +50,7 @@ class LspEventRouter {
       unawaited(_reply(token, method, raw));
       return;
     }
+    if (acceptNotifications?.call() == false) return;
     final lang = event['lang'] as String? ?? '';
     final root = event['root'] as String? ?? '';
     final params = raw is JsonObject ? raw : const <String, dynamic>{};

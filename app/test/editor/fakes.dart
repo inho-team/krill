@@ -1,4 +1,10 @@
+import 'dart:async';
+
+import 'package:krill_app/editor/document.dart';
 import 'package:krill_app/editor/intel/intel_bridge.dart';
+import 'package:krill_app/editor/intel/intel_document.dart';
+import 'package:krill_app/editor/lsp/lsp_client.dart';
+import 'package:krill_app/editor/protocol.dart' as doc;
 
 class FakeIntelBridge implements IntelBridge {
   SemanticLegend? legend;
@@ -91,3 +97,49 @@ Diagnostic fakeDiagnostic(
   tags: tags,
   rawJson: '{}',
 );
+
+class FakeIntelDocument implements IntelDocument {
+  @override
+  String path = '/p/a.rs';
+  @override
+  String? lang = 'rust';
+  @override
+  var version = 1;
+  @override
+  var revision = 1;
+  @override
+  var text = '';
+  @override
+  var editable = true;
+  @override
+  var caret = const doc.Pos(0, 0);
+  @override
+  doc.DocRange? selection;
+  @override
+  int get lineCount => text.split('\n').length;
+  @override
+  LspTarget get target => LspTarget.path(path);
+
+  final batches = StreamController<DocChangeBatch>.broadcast();
+  final applied = <List<doc.Change>>[];
+  doc.Pos? appliedCaret;
+
+  @override
+  Stream<DocChangeBatch> get changes => batches.stream;
+
+  @override
+  String lineText(int docLine) =>
+      text.split('\n').elementAtOrNull(docLine) ?? '';
+
+  @override
+  Future<bool> synchronizeEdits() async => true;
+
+  @override
+  Future<void> applyLocalEdits(
+    List<doc.Change> changes, {
+    doc.Pos? caretAfter,
+  }) async {
+    applied.add(changes);
+    appliedCaret = caretAfter;
+  }
+}

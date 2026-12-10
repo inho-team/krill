@@ -14,7 +14,9 @@ import '../languages.dart';
 import '../syntax.dart';
 import 'find_bar.dart';
 import 'gutter.dart';
+import 'intel/editor_intel_pane.dart';
 import 'lease_banner.dart';
+import 'open_editor.dart';
 
 class EditorView extends StatefulWidget {
   EditorView({
@@ -59,6 +61,7 @@ class _EditorViewState extends State<EditorView> {
   SpanCache? _cache;
   CodeFindController? _find;
   CodeLineEditingController? _configuredController;
+  EditorIntelPane? _intelligence;
   late final _ownedFocus = FocusNode(debugLabel: 'Editor');
 
   EditorDocument get _doc => widget.doc;
@@ -71,6 +74,12 @@ class _EditorViewState extends State<EditorView> {
     _doc.addListener(_changed);
     widget.decorations?.addListener(_repaint);
     _configure();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    EditorTabsScope.watchIntelligence(context);
     _afterBuild();
   }
 
@@ -123,6 +132,7 @@ class _EditorViewState extends State<EditorView> {
       if (!mounted) return;
       final state = widget.editorKey.currentState;
       if (state == null) return;
+      _configureIntelligence();
       if (_visible != state.visibleLinesListenable) {
         _visible?.removeListener(_request);
         _visible = state.visibleLinesListenable..addListener(_request);
@@ -149,6 +159,32 @@ class _EditorViewState extends State<EditorView> {
     });
   }
 
+  void _configureIntelligence() {
+    final wanted = widget.forceReadOnly || !_doc.isAttached
+        ? null
+        : EditorTabsScope.maybeOf(context)?.intelligence;
+    final previous = _intelligence;
+    if (previous?.session == wanted &&
+        (previous == null || previous.document == _doc)) {
+      return;
+    }
+    previous?.decorations.removeListener(_repaint);
+    previous?.dispose();
+    final overlay = Overlay.maybeOf(context);
+    setState(() {
+      _intelligence = wanted == null || wanted.disposed || overlay == null
+          ? null
+          : EditorIntelPane(
+              session: wanted,
+              document: _doc,
+              focus: _focus,
+              editorKey: widget.editorKey,
+              overlay: overlay,
+            );
+    });
+    _intelligence?.decorations.addListener(_repaint);
+  }
+
   void _request() {
     if (_visible?.value case (final first, final last)) {
       _cache?.request(_doc.docLineOf(first), _doc.docLineOf(last));
@@ -163,6 +199,8 @@ class _EditorViewState extends State<EditorView> {
     _visible?.removeListener(_request);
     _cache?.removeListener(_repaint);
     widget.decorations?.removeListener(_repaint);
+    _intelligence?.decorations.removeListener(_repaint);
+    _intelligence?.dispose();
     _find?.dispose();
     _ownedFocus.dispose();
     super.dispose();
@@ -209,6 +247,7 @@ class _EditorViewState extends State<EditorView> {
       );
     }
     final state = widget.editorKey;
+    final decorations = widget.decorations ?? _intelligence?.decorations;
     final commands = <ShortcutActivator, VoidCallback>{
       if (widget.onSave case final save?)
         _platform(EditorShortcuts.save): () {
@@ -302,11 +341,11 @@ class _EditorViewState extends State<EditorView> {
                 doc: _doc,
                 cache: _cache,
                 styles: _styles,
-                extra: widget.decorations == null
+                extra: decorations == null
                     ? widget.extra
                     : (line) => [
                         ...?widget.extra?.call(line),
-                        ...widget.decorations!.extraFor(line),
+                        ...decorations.extraFor(line),
                       ],
               ),
               commentFormatter: commentFormatterFor(editorLanguage(_doc.path)),

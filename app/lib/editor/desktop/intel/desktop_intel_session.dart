@@ -1,0 +1,96 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../../../model/machine_state.dart';
+import '../../../model/protocol.dart';
+import '../../diagnostics.dart';
+import '../../document.dart';
+import '../../intel/intel_bridge.dart';
+import '../../intel/intel_document.dart';
+import '../../lsp/capabilities.dart';
+import '../../lsp/lsp_client.dart';
+import '../../lsp/lsp_events.dart';
+import '../../lsp/lsp_status_model.dart';
+
+class DesktopIntelSession {
+  DesktopIntelSession({
+    required MachineState machine,
+    this.bridge = const RustIntelBridge(),
+    void Function(String message, int type)? onMessage,
+  }) : _machine = machine,
+       client = LspClient(call: machine.call, newKey: nextEditKey) {
+    status = LspStatusModel(client: client, caps: caps, bridge: bridge);
+    diagnostics = EditorDiagnostics(bridge.newDiagnostics());
+    _router = LspEventRouter(
+      events: machine.rawEvents,
+      client: client,
+      diagnostics: diagnostics,
+      requests: const NullServerRequests(),
+      status: status,
+      acceptNotifications: () => _visible,
+      onShowMessage: (_, _, message, type) {
+        if (_visible) onMessage?.call(message, type);
+      },
+    );
+  }
+
+  final MachineState _machine;
+  final IntelBridge bridge;
+  final LspClient client;
+  final caps = CapabilityRegistry();
+  late final LspStatusModel status;
+  late final EditorDiagnostics diagnostics;
+  late final LspEventRouter _router;
+  final _attached = <EditorDocument, ({int count, VoidCallback detach})>{};
+  bool _visible = false;
+  bool _disposed = false;
+
+  void setVisible(bool visible) {
+    if (_disposed || _visible == visible) return;
+    _visible = visible;
+    status.setVisible(visible);
+    if (!visible) diagnostics.clear();
+  }
+
+  JsonRpc get call => _machine.call;
+  bool get disposed => _disposed;
+
+  VoidCallback attach(EditorDocument doc, IntelDocument intel) {
+    final current = _attached[doc];
+    _attached[doc] = (
+      count: (current?.count ?? 0) + 1,
+      detach: current?.detach ?? diagnostics.attach(intel),
+    );
+    final lang = intel.lang;
+    status.setVisibleLanguages({
+      for (final open in _attached.keys) ?bridge.langOf(path: open.path),
+    });
+    if (lang != null) status.refresh();
+    return () {
+      final entry = _attached[doc];
+      if (entry == null) return;
+      if (entry.count > 1) {
+        _attached[doc] = (count: entry.count - 1, detach: entry.detach);
+      } else {
+        _attached.remove(doc);
+        entry.detach();
+      }
+      status.setVisibleLanguages({
+        for (final open in _attached.keys) ?bridge.langOf(path: open.path),
+      });
+    };
+  }
+
+  void dispose() {
+    _disposed = true;
+    unawaited(_router.close());
+    for (final entry in _attached.values) {
+      entry.detach();
+    }
+    _attached.clear();
+    status.dispose();
+    diagnostics.dispose();
+    caps.dispose();
+  }
+}

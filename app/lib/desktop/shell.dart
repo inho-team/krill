@@ -9,10 +9,12 @@ import '../editor/desktop/comment_composer.dart';
 import '../editor/desktop/conflict_view.dart';
 import '../editor/desktop/editor_tab_view.dart';
 import '../editor/desktop/editor_tabs.dart';
+import '../editor/desktop/intel/desktop_intel_session.dart';
 import '../editor/desktop/open_editor.dart';
 import '../editor/desktop/path_links.dart';
 import '../editor/document.dart';
 import '../editor/editor_measurement.dart';
+import '../editor/intel/intel_bridge.dart' show RustIntelBridge;
 import '../editor/protocol.dart' show EditorErrors;
 import '../editor/registry.dart';
 import '../editor/rpc.dart';
@@ -69,6 +71,7 @@ EditorTabs createDesktopEditorTabs(MachineState machine) => EditorTabs(
 
 class _DesktopShellState extends State<DesktopShell> {
   late EditorTabs _editorTabs;
+  DesktopIntelSession? _intel;
 
   void _attachEditors() {
     _editorTabs = widget.editorTabs ?? createDesktopEditorTabs(_machine);
@@ -90,7 +93,36 @@ class _DesktopShellState extends State<DesktopShell> {
   }
 
   void _editorTabsChanged() {
-    if (mounted) setState(() {});
+    if (mounted) {
+      _updateIntelligence();
+      setState(() {});
+    }
+  }
+
+  void _updateIntelligence() {
+    final space = _space;
+    final tab = space == null ? null : _editorTabs.activeTab(space.id);
+    final visible =
+        _machine.phase == ConnectionPhase.live &&
+        tab != null &&
+        tab.kind is! HistoryTab;
+    if (visible && RustIntelBridge.available) {
+      _intel ??= DesktopIntelSession(
+        machine: _machine,
+        onMessage: (message, type) {
+          if (!mounted) return;
+          _toast(
+            message,
+            kind: switch (type) {
+              1 => ToastKind.error,
+              2 => ToastKind.warning,
+              _ => ToastKind.info,
+            },
+          );
+        },
+      );
+    }
+    _intel?.setVisible(visible);
   }
 
   void _detachEditors({required bool owned}) {
@@ -257,7 +289,10 @@ class _DesktopShellState extends State<DesktopShell> {
     _measureEditorIfReady();
     FocusManager.instance.addEarlyKeyEventHandler(_onShortcut);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_loadBranch());
+      if (mounted) {
+        _updateIntelligence();
+        unawaited(_loadBranch());
+      }
     });
   }
 
@@ -270,6 +305,8 @@ class _DesktopShellState extends State<DesktopShell> {
       _attachEditors();
     }
     if (oldWidget.machine == _machine) return;
+    _intel?.dispose();
+    _intel = null;
     oldWidget.machine.removeListener(_changed);
     _machine.addListener(_changed);
     _loadedBranchSpace = null;
@@ -277,6 +314,7 @@ class _DesktopShellState extends State<DesktopShell> {
     _previousStatuses = _machine.terms.map(
       (id, term) => MapEntry(id, term.status),
     );
+    _updateIntelligence();
   }
 
   void _changed() {
@@ -300,6 +338,7 @@ class _DesktopShellState extends State<DesktopShell> {
     _previousStatuses = terms.map((id, term) => MapEntry(id, term.status));
     _hasSnapshot |= _machine.phase == ConnectionPhase.live;
     _refreshSelection();
+    _updateIntelligence();
     _measureEditorIfReady();
     setState(() {});
     for (final term in alerts) {
@@ -346,6 +385,7 @@ class _DesktopShellState extends State<DesktopShell> {
       _zoomed = null;
       _branch = null;
     });
+    _updateIntelligence();
     unawaited(_loadBranch());
   }
 
@@ -954,6 +994,7 @@ class _DesktopShellState extends State<DesktopShell> {
 
   @override
   void dispose() {
+    _intel?.dispose();
     _detachEditors(owned: widget.editorTabs == null);
     _machine.removeListener(_changed);
     FocusManager.instance.removeEarlyKeyEventHandler(_onShortcut);
@@ -977,6 +1018,7 @@ class _DesktopShellState extends State<DesktopShell> {
     return EditorTabsScope(
       tabs: _editorTabs,
       spaceId: space?.id,
+      intelligence: _intel,
       child: Scaffold(
         body: LayoutBuilder(
           builder: (context, constraints) {
