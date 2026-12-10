@@ -53,6 +53,11 @@ pub(super) fn start(session: &Session, args: Start) -> Result<Value, Error> {
             placement: args.worktree.clone(),
             model: args.model.clone(),
             agent_args: arguments.clone(),
+            kind: None,
+            slot: None,
+            slot_index: None,
+            promote: false,
+            fence: None,
         },
         RPC_TIMEOUT,
     )?;

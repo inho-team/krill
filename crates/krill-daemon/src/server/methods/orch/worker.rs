@@ -53,6 +53,10 @@ pub(super) fn prepare(server: &Server, request: &wire::WorkerPrepare) -> Result<
             preamble,
             cwd,
             worktree: terminal.worktree,
+            base_commit: None,
+            skipped_uncommitted: Vec::new(),
+            skipped_total: 0,
+            fenced: false,
         })?)
     })
 }

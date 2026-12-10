@@ -101,6 +101,7 @@ pub(super) fn send(session: &Session, args: Send) -> Result<Value, Error> {
             task_id: args.task_id,
             dispatch_id: args.dispatch_id,
             outcome: args.outcome,
+            reason: None,
         },
         &key,
     )

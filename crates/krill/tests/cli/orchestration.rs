@@ -242,6 +242,11 @@ fn worker_start_retry_spawns_once() {
         placement: "current".into(),
         model: None,
         agent_args: Vec::new(),
+        kind: None,
+        slot: None,
+        slot_index: None,
+        promote: false,
+        fence: None,
     };
     let prepared: wire::PreparedWorker = client.call(wire::WORKER_PREPARE, &req).unwrap();
     let repeated: wire::PreparedWorker = client.call(wire::WORKER_PREPARE, &req).unwrap();

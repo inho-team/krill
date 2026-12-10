@@ -305,6 +305,8 @@ fn create_task(session: &Session, args: TaskCreate) -> Result<Value, Error> {
             title: args.title,
             spec,
             deps: args.deps.unwrap_or_default().0,
+            kind: None,
+            fence: None,
         },
         &key,
     )

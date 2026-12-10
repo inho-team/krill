@@ -1,6 +1,7 @@
 //! Orchestration RPC methods and request payloads.
 
 use std::path::PathBuf;
+use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 
@@ -42,9 +43,264 @@ pub const WORKER_READ: &str = "orch.worker_read";
 pub const WORKER_STOP: &str = "orch.worker_stop";
 /// RPC method for orchestration request show.
 pub const REQUEST_SHOW: &str = "orch.request_show";
+/// RPC method for listing or editing the run contract.
+pub const RUN_CONTRACT: &str = "orch.run_contract";
+/// RPC method for a coordinator to take over a task.
+pub const TASK_TAKEOVER: &str = "orch.task_takeover";
+/// RPC method for opening, appending to, or cancelling a decision.
+pub const DECIDE: &str = "orch.decide";
+/// RPC method for recording answers to a decision.
+pub const DECISION_ANSWER: &str = "orch.decision_answer";
+/// RPC method for listing decisions.
+pub const DECISION_LIST: &str = "orch.decision_list";
 
 /// Default check wait duration in milliseconds.
 pub const DEFAULT_WAIT_MS: u64 = 120_000;
+
+/// Work categories with fixed grades for slot selection.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TaskKind {
+    /// Routine scaffolding.
+    Boilerplate,
+    /// Test authoring.
+    Test,
+    /// User interface work.
+    Ui,
+    /// Business or application logic.
+    Logic,
+    /// Defect diagnosis and repair.
+    Bugfix,
+}
+
+impl TaskKind {
+    /// Returns the fixed grade associated with this category.
+    pub const fn grade(self) -> u8 {
+        match self {
+            Self::Boilerplate | Self::Test => 1,
+            Self::Ui => 2,
+            Self::Logic | Self::Bugfix => 3,
+        }
+    }
+
+    /// Returns the protocol name.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Boilerplate => "boilerplate",
+            Self::Test => "test",
+            Self::Ui => "ui",
+            Self::Logic => "logic",
+            Self::Bugfix => "bugfix",
+        }
+    }
+}
+
+impl FromStr for TaskKind {
+    type Err = ();
+
+    fn from_str(name: &str) -> Result<Self, Self::Err> {
+        [
+            Self::Boilerplate,
+            Self::Test,
+            Self::Ui,
+            Self::Logic,
+            Self::Bugfix,
+        ]
+        .into_iter()
+        .find(|kind| kind.as_str() == name)
+        .ok_or(())
+    }
+}
+
+/// Task-specific limits and completion commands.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(default)]
+pub struct Fence {
+    /// Worktree-relative globs allowing changes.
+    pub allow: Vec<String>,
+    /// Worktree-relative globs forbidding changes.
+    pub deny: Vec<String>,
+    /// Commands run in order after the path checks pass.
+    pub done_cmds: Vec<String>,
+    /// Optional verification time limit in seconds.
+    pub verify_timeout_secs: Option<u32>,
+}
+
+impl Fence {
+    /// Returns whether an allow list or completion commands enable verification.
+    pub fn is_active(&self) -> bool {
+        !self.allow.is_empty() || !self.done_cmds.is_empty()
+    }
+}
+
+/// Fence settings captured when a task is created.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub struct FenceSnapshot {
+    /// Effective task fence.
+    pub fence: Fence,
+    /// Protected paths from repository configuration.
+    pub protected: Vec<String>,
+    /// Additional globs identifying test files.
+    pub test_patterns: Vec<String>,
+    /// Additional globs identifying package files.
+    pub package_patterns: Vec<String>,
+}
+
+/// Reason a worker needs coordinator intervention.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EscalationReason {
+    /// Verification failed.
+    FenceViolation,
+    /// The task has failed repeatedly.
+    RepeatedFailure,
+    /// A blocker prevents further work.
+    Blocked,
+    /// The worker cannot resolve a question.
+    QuestionUnanswerable,
+}
+
+impl EscalationReason {
+    /// Returns the protocol name.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::FenceViolation => "fence_violation",
+            Self::RepeatedFailure => "repeated_failure",
+            Self::Blocked => "blocked",
+            Self::QuestionUnanswerable => "question_unanswerable",
+        }
+    }
+}
+
+/// An offered answer to one decision item.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct DecisionOption {
+    /// Key used to select this answer.
+    pub key: String,
+    /// Display label.
+    pub label: String,
+    /// Optional consequence of selecting this answer.
+    pub tradeoff: Option<String>,
+}
+
+/// One question in a decision bundle.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct DecisionItem {
+    /// Question for the user.
+    pub question: String,
+    /// Background for answering the question.
+    pub context: Option<String>,
+    /// Offered answers, if any.
+    #[serde(default)]
+    pub options: Vec<DecisionOption>,
+    /// Key of the recommended answer, if any.
+    pub recommended: Option<String>,
+    /// Task identifiers waiting for this answer.
+    #[serde(default)]
+    pub tasks: Vec<i64>,
+    /// Sequence of the worker question that prompted this item.
+    pub question_seq: Option<i64>,
+}
+
+/// A decision bundle before it is persisted.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct DecisionDraft {
+    /// Bundle title.
+    pub title: String,
+    /// Questions in display order.
+    pub items: Vec<DecisionItem>,
+}
+
+/// An answer to one item in a decision bundle.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum DecisionPick {
+    /// Select an offered answer.
+    Choice {
+        /// Item number.
+        item: u32,
+        /// Selected option key.
+        key: String,
+    },
+    /// Provide a free-form answer.
+    Text {
+        /// Item number.
+        item: u32,
+        /// User's answer.
+        text: String,
+    },
+}
+
+/// Request to list or edit the contract paths for a run.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct RunContract {
+    /// Mutation identity.
+    pub key: RequestKey,
+    /// Run override.
+    pub run_id: Option<i64>,
+    /// Patterns to add.
+    #[serde(default)]
+    pub add: Vec<String>,
+    /// Patterns to remove.
+    #[serde(default)]
+    pub remove: Vec<String>,
+}
+
+/// Request for the coordinator to take over a task.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct TaskTakeover {
+    /// Mutation identity.
+    pub key: RequestKey,
+    /// Task to take over.
+    pub task_id: i64,
+    /// Verification directory override.
+    pub workdir: Option<PathBuf>,
+    /// Coordinator environment for verification commands.
+    #[serde(default)]
+    pub env: Vec<(String, String)>,
+}
+
+/// Request to open, append to, or cancel a decision bundle.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct Decide {
+    /// Mutation identity.
+    pub key: RequestKey,
+    /// New questions and title.
+    pub draft: Option<DecisionDraft>,
+    /// Existing decision to append to.
+    pub append_to: Option<i64>,
+    /// Existing decision to cancel.
+    pub cancel: Option<i64>,
+}
+
+/// Request to record answers to a decision bundle.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct DecisionAnswer {
+    /// Terminal mutation identity when the caller has a terminal.
+    pub key: Option<RequestKey>,
+    /// Idempotency key for the answer.
+    pub request_id: String,
+    /// Decision identifier.
+    pub id: i64,
+    /// Apply the recommended options.
+    #[serde(default)]
+    pub recommended: bool,
+    /// Answers chosen by the user.
+    #[serde(default)]
+    pub picks: Vec<DecisionPick>,
+}
+
+/// Request to list a run's decisions.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct DecisionList {
+    /// Caller used to discover its run.
+    pub caller: Caller,
+    /// Run override.
+    pub run_id: Option<i64>,
+    /// Include answered and cancelled decisions.
+    #[serde(default)]
+    pub include_closed: bool,
+}
 
 /// Wire payload for orchestration `Caller`.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -84,6 +340,12 @@ pub struct TaskCreate {
     pub spec: String,
     /// Task prerequisites.
     pub deps: Vec<i64>,
+    /// Optional work category.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<TaskKind>,
+    /// Optional task fence.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fence: Option<Fence>,
 }
 
 /// Wire payload for orchestration `TaskList`.
@@ -134,6 +396,25 @@ pub struct WorkerPrepare {
     /// Effective extra agent arguments included in the prepare receipt.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub agent_args: Vec<String>,
+    /// Optional work category.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<TaskKind>,
+    /// Selected slot name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slot: Option<String>,
+    /// Selected slot's position in the slot order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slot_index: Option<u32>,
+    /// Whether this retry moves to a higher slot.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub promote: bool,
+    /// Optional fence for an inline task.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fence: Option<Fence>,
+}
+
+fn is_default<T: Default + PartialEq>(value: &T) -> bool {
+    *value == T::default()
 }
 
 /// Wire payload for orchestration `PreparedWorker`.
@@ -151,6 +432,18 @@ pub struct PreparedWorker {
     pub cwd: PathBuf,
     /// Managed caller worktree, if any.
     pub worktree: Option<i64>,
+    /// Commit from which a fenced worktree starts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_commit: Option<String>,
+    /// Sample of uncommitted paths left in the coordinator's worktree.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skipped_uncommitted: Vec<PathBuf>,
+    /// Total uncommitted paths left in the coordinator's worktree.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub skipped_total: u32,
+    /// Whether the worker is subject to fence verification.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub fenced: bool,
 }
 
 /// Wire payload for orchestration `WorkerSpawn`.
@@ -183,6 +476,9 @@ pub struct Send {
     pub dispatch_id: Option<i64>,
     /// Required outcome for worker completion.
     pub outcome: Option<WorkerOutcome>,
+    /// Optional reason for escalating to the coordinator.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<EscalationReason>,
 }
 
 /// Wire payload for orchestration `Ask`.
@@ -287,6 +583,8 @@ pub enum MessageType {
     Answer,
     /// Note.
     Note,
+    /// Decision bundle recorded in the coordinator's mailbox.
+    Decision,
 }
 
 impl MessageType {
@@ -299,6 +597,7 @@ impl MessageType {
             Self::Question => "question",
             Self::Answer => "answer",
             Self::Note => "note",
+            Self::Decision => "decision",
         }
     }
 }
@@ -320,5 +619,70 @@ impl WorkerOutcome {
             Self::Succeeded => "succeeded",
             Self::Failed => "failed",
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Fence, TaskKind, WorkerPrepare};
+
+    #[test]
+    fn task_kind_grades_are_fixed() {
+        for (name, kind, grade) in [
+            ("boilerplate", TaskKind::Boilerplate, 1),
+            ("test", TaskKind::Test, 1),
+            ("ui", TaskKind::Ui, 2),
+            ("logic", TaskKind::Logic, 3),
+            ("bugfix", TaskKind::Bugfix, 3),
+        ] {
+            assert_eq!(kind.grade(), grade);
+            assert_eq!(kind.as_str(), name);
+            assert_eq!(name.parse(), Ok(kind));
+            assert_eq!(serde_json::to_value(kind).unwrap(), name);
+        }
+        assert!("dto".parse::<TaskKind>().is_err());
+    }
+
+    #[test]
+    fn worker_prepare_without_tier_fields_serializes_as_before() {
+        let legacy = serde_json::json!({
+            "key": { "caller": { "terminal": 1 }, "request_id": "prepare" },
+            "agent": "claude",
+            "task_id": null,
+            "run_id": null,
+            "retry_of": null,
+            "spec": "test",
+            "keep_open": false,
+            "placement": "current",
+            "model": null
+        });
+        let request: WorkerPrepare = serde_json::from_value(legacy.clone()).unwrap();
+        assert_eq!(serde_json::to_value(request).unwrap(), legacy);
+    }
+
+    #[test]
+    fn fence_is_active_only_with_allow_or_commands() {
+        assert!(!Fence::default().is_active());
+        assert!(
+            !Fence {
+                deny: vec!["a".into()],
+                ..Fence::default()
+            }
+            .is_active()
+        );
+        assert!(
+            Fence {
+                allow: vec!["src/**".into()],
+                ..Fence::default()
+            }
+            .is_active()
+        );
+        assert!(
+            Fence {
+                done_cmds: vec!["cargo test".into()],
+                ..Fence::default()
+            }
+            .is_active()
+        );
     }
 }
