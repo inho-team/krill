@@ -1,6 +1,6 @@
 ---
 name: krill-bots
-description: Use when you run as a Krill bot (a Home Chat in ~/krill/bots/<name>/ or a scheduled job session with KRILL_JOB_ID) or when you manage Krill tickets, agenda items, scheduled jobs, or the user's Inbox. Covers the commands bots use and the rules the daemon enforces.
+description: Use when you run as a Krill bot (a Home Chat in ~/krill/bots/<name>/ or a scheduled job session with KRILL_JOB_ID) or when you manage Krill tickets, agenda items, scheduled jobs, the user's Inbox, or the user's wiki. Covers the commands bots use and the rules the daemon enforces.
 ---
 
 # Krill bots
@@ -78,8 +78,27 @@ krill inbox show <id>
 
 `krill bot send` prints the message's hop; when it prints `inbox_id`, the message was refused at the hop limit. `inbox done` and `inbox resend` are for the user.
 
+## Wiki
+
+The user's wiki (`~/krill/wiki/`, or `KRILL_WIKI_DIR`) holds what krill knows about the user and their work. `pages/profile.md` is the user's profile. The generated `CLAUDE.md`/`AGENTS.md` in your home give the actual path.
+
+```sh
+krill wiki note <text>
+krill wiki add <file|url> | --text <memo>
+krill wiki list
+krill wiki show <path> [--hash]
+krill wiki search <query> [--limit <n>]
+krill wiki batch show <id>
+```
+
+- **Read the index first.** Before you judge anything about the user, read `index.md` in the wiki folder, then open only the pages you need. Do not read the whole wiki.
+- **Leave notes, not edits.** When you learn a fact about the user or knowledge worth keeping, run `krill wiki note "<text>"`: one fact per note, written to make sense on its own, at most 16 KiB. The secretary folds notes into the wiki at the daily curation.
+- **Never touch wiki files.** Do not create, edit, move or delete anything in the wiki folder, `index.md` and `log.md` included. The daemon writes pages only after the user approves a batch, and it commits any other change as the user's own edit.
+- **Bots cannot approve.** The user approves or rejects a change batch in the Krill desktop app or on a paired device. The CLI has no `apply` or `reject`, and the daemon refuses a decision from any agent terminal. Only the secretary may `krill wiki propose`.
+
 ## Secretary only
 
 - During a look-around run, read `look-around.md` in your home first. It lists unassigned, stalled and blocked tickets, today's and tomorrow's agenda, bot states, and recent job results.
 - Assign unassigned tickets and wake the assignee with `krill bot send`. Ask the assignee of a stalled ticket for its status.
 - Send the daily briefing and anything that needs the user's decision with `krill notify`.
+- During a `wiki-curate` run, read `wiki-curate.md` in your home first and follow the wiki curation rules in your `CLAUDE.md`/`AGENTS.md`. Submit at most one batch with `krill wiki propose --file <path>`.
