@@ -16,6 +16,8 @@ pub mod store_handle;
 mod computer;
 mod editor;
 mod events;
+#[cfg(unix)]
+mod lsp;
 mod platform;
 #[cfg(unix)]
 mod push;

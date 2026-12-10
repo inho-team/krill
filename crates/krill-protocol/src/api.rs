@@ -105,6 +105,12 @@ pub const METHODS: &[&str] = &[
     crate::editor::SEARCH_FILES,
     crate::editor::FS_PROJECT_DIR,
     crate::editor::EDITOR_SETTINGS,
+    crate::lsp::LSP_REQUEST,
+    crate::lsp::LSP_CANCEL,
+    crate::lsp::LSP_NOTIFY,
+    crate::lsp::LSP_REPLY,
+    crate::lsp::LSP_STATUS,
+    crate::lsp::LSP_STOP,
     crate::git::GIT_STATUS,
     crate::git::GIT_DIFF,
     crate::git::GIT_BLAME,
@@ -586,6 +592,21 @@ pub enum Event {
         done: bool,
         /// Whether additional matches were omitted.
         truncated: bool,
+    },
+    /// A language server notification or replyable request.
+    #[serde(rename = "lsp")]
+    Lsp {
+        /// Server language ID.
+        lang: String,
+        /// Absolute workspace root.
+        root: String,
+        /// Original LSP method.
+        method: String,
+        /// Original LSP parameters.
+        params: serde_json::Value,
+        /// Connection-local reply token for server requests.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        token: Option<String>,
     },
     /// Agent session or response card changed.
     Agent {

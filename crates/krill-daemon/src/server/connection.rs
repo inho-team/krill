@@ -13,6 +13,7 @@ use crate::editor::{ConnId, Peer};
 use crate::platform::{Stream, Wake, WakeReader, wait_readable};
 use crate::runtime::diagnostic;
 
+use super::deferred::ReplySink;
 use super::methods::rpc_error;
 use super::streams::Channel;
 use super::worker::{self, request_id};
@@ -55,6 +56,8 @@ fn serve_connection(
         result
     });
     server.editor.disconnected(conn);
+    #[cfg(unix)]
+    server.lsp.conn_closed(conn);
     result
 }
 
@@ -82,6 +85,7 @@ fn read_frames(socket: &mut Stream, connection: &Connection<'_>) -> io::Result<(
 
 pub(super) struct Connection<'a> {
     pub(super) wake: Arc<Wake>,
+    pub(super) sink: Arc<ReplySink>,
     pub(super) channels: Mutex<BTreeMap<u32, Channel<'a>>>,
     requests: Mutex<Requests>,
     request_ready: Condvar,
@@ -119,6 +123,7 @@ struct Grant {
 impl<'a> Connection<'a> {
     fn new(wake: Arc<Wake>) -> Self {
         Self {
+            sink: ReplySink::new(Arc::downgrade(&wake)),
             wake,
             channels: Mutex::default(),
             requests: Mutex::default(),
@@ -139,6 +144,7 @@ impl<'a> Connection<'a> {
         let _requests = lock(&self.requests);
         let _responses = lock(&self.responses);
         self.closed.store(true, Ordering::Release);
+        self.sink.close();
         self.request_ready.notify_one();
         self.response_drained.notify_one();
         self.wake.notify();
@@ -289,8 +295,17 @@ impl<'a> Connection<'a> {
             .unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub(super) fn next_reply(&self) -> Option<Packet> {
-        lock(&self.responses).packets.pop_front()
+    pub(super) fn next_reply(&self) -> io::Result<Option<Packet>> {
+        let mut responses = lock(&self.responses);
+        if let Some(packet) = responses.packets.pop_front() {
+            return Ok(Some(packet));
+        }
+        let Some(response) = self.sink.next() else {
+            return Ok(None);
+        };
+        let packet = bounded_packet(&response, None, AfterReply::Continue, RESPONSE_BYTES)?;
+        responses.bytes += packet.len();
+        Ok(Some(packet))
     }
 
     pub(super) fn replied(&self, bytes: usize) {
@@ -318,25 +333,27 @@ fn bounded_packet(
     if size <= limit {
         return Packet::response(payload, activate, after);
     }
-    let error = RpcError {
-        code: -32000,
-        message: errors::RESPONSE_TOO_LARGE.into(),
-        data: Some(serde_json::json!({
-            "detail": format!(
-                "응답이 {size} 바이트로 상한 {limit} 바이트를 넘었습니다",
-            ),
-            "next": "범위를 좁혀 다시 요청하세요",
-        })),
-    };
     Packet::response(
-        serde_json::to_vec(&Response {
-            id: response.id,
-            result: Err(error),
-        })?,
+        serde_json::to_vec(&oversized_response(response.id, size, limit))?,
         // The client never learns the channel ID, so do not activate it.
         None,
         after,
     )
+}
+
+pub(super) fn oversized_response(id: u64, size: usize, limit: usize) -> Response {
+    let error = RpcError {
+        code: -32000,
+        message: errors::RESPONSE_TOO_LARGE.into(),
+        data: Some(serde_json::json!({
+            "detail": format!("응답이 {size} 바이트로 상한 {limit} 바이트를 넘었습니다"),
+            "next": "범위를 좁혀 다시 요청하세요",
+        })),
+    };
+    Response {
+        id,
+        result: Err(error),
+    }
 }
 
 fn request_charge(frame: &Frame) -> usize {

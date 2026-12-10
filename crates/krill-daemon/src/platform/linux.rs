@@ -33,3 +33,20 @@ fn counter(rollup: &str, name: &str) -> io::Result<u64> {
             )
         })
 }
+
+pub(super) fn group_members(pgid: u32) -> io::Result<Vec<u32>> {
+    Ok(fs::read_dir("/proc")?
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let pid = entry.file_name().to_str()?.parse::<u32>().ok()?;
+            let stat = fs::read_to_string(entry.path().join("stat")).ok()?;
+            let (_, fields) = stat.rsplit_once(')')?;
+            let group = fields
+                .split_ascii_whitespace()
+                .nth(2)?
+                .parse::<u32>()
+                .ok()?;
+            (group == pgid).then_some(pid)
+        })
+        .collect())
+}

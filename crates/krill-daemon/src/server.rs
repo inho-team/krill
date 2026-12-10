@@ -15,6 +15,11 @@ use crate::platform::{self, Listener, Stream};
 use crate::runtime::{Runtime, diagnostic};
 
 mod connection;
+mod deferred;
+#[cfg(unix)]
+pub(crate) use deferred::DeferredReply;
+#[cfg(all(unix, test))]
+pub(crate) use deferred::ReplySink;
 mod methods;
 mod streams;
 mod worker;
@@ -33,6 +38,8 @@ const RECOVERY_SWEEP_INTERVAL: Duration = Duration::from_mins(5);
 pub(crate) struct Server {
     computer: crate::computer::Computer,
     pub(crate) editor: crate::editor::Editor,
+    #[cfg(unix)]
+    pub(crate) lsp: Arc<crate::lsp::manager::Manager>,
     next_conn: AtomicU64,
     pub(crate) runtime: Arc<Runtime>,
     pub(crate) store: Arc<crate::store_handle::StoreHandle>,
@@ -102,6 +109,8 @@ pub fn serve(build_id: Option<String>) -> Result<(), Box<dyn Error>> {
     for connection in connections {
         drop(connection.worker.join());
     }
+    #[cfg(unix)]
+    server.lsp.stop_all();
     let server =
         Arc::into_inner(server).ok_or_else(|| io::Error::other("connection still owns server"))?;
     Arc::into_inner(server.runtime)
@@ -141,9 +150,14 @@ fn build(
             Arc::clone(&store),
             paths.remote_push_key(),
         ));
+        let editor = crate::editor::Editor::new(paths);
+        #[cfg(unix)]
+        let lsp = methods::lsp::create(paths, &editor);
         Server {
             computer: crate::computer::Computer::new(&paths.root),
-            editor: crate::editor::Editor::new(paths),
+            editor,
+            #[cfg(unix)]
+            lsp,
             next_conn: AtomicU64::new(1),
             browser: crate::browser::Browser::start(paths, &runtime),
             agent_updates: crate::agent_update::AgentUpdates::new(&runtime),

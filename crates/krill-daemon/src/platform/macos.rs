@@ -26,3 +26,23 @@ pub(super) fn sample(pid: u32) -> Result<MemSample, MemError> {
         pss_kib: None,
     })
 }
+
+pub(super) fn group_members(pgid: u32) -> io::Result<Vec<u32>> {
+    const PROC_PGRP_ONLY: u32 = 2;
+    // SAFETY: A null buffer with size zero queries the required buffer size.
+    let bytes = unsafe { libc::proc_listpids(PROC_PGRP_ONLY, pgid, std::ptr::null_mut(), 0) };
+    let size = usize::try_from(bytes).map_err(|_| io::Error::last_os_error())?;
+    let mut pids = vec![0_i32; size / size_of::<i32>() + 16];
+    let capacity = i32::try_from(pids.len() * size_of::<i32>()).map_err(io::Error::other)?;
+    // SAFETY: The buffer is aligned and writable for the stated byte capacity.
+    let used =
+        unsafe { libc::proc_listpids(PROC_PGRP_ONLY, pgid, pids.as_mut_ptr().cast(), capacity) };
+    pids.truncate(
+        usize::try_from(used).map_err(|_| io::Error::last_os_error())? / size_of::<i32>(),
+    );
+    Ok(pids
+        .into_iter()
+        .filter(|pid| *pid > 0)
+        .filter_map(|pid| u32::try_from(pid).ok())
+        .collect())
+}

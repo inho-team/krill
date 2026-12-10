@@ -44,6 +44,8 @@ mod files;
 mod git;
 #[path = "rpc/layout.rs"]
 mod layout;
+#[path = "rpc/lsp.rs"]
+mod lsp;
 #[path = "rpc/power.rs"]
 mod power;
 #[path = "rpc/search.rs"]
