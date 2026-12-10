@@ -15,11 +15,12 @@ class EditorTabView extends StatefulWidget {
     required this.tab,
     required this.onClose,
     this.onSave,
+    this.onCompareDisk,
   });
 
   final EditorTab tab;
   final VoidCallback onClose;
-  final VoidCallback? onSave;
+  final VoidCallback? onSave, onCompareDisk;
 
   @override
   State<EditorTabView> createState() => _EditorTabViewState();
@@ -67,6 +68,7 @@ class _EditorTabViewState extends State<EditorTabView> {
           base: base,
           mode: tab.mode,
           onSave: onSave,
+          onCompareDisk: widget.onCompareDisk,
           onClose: onClose,
         );
       },
@@ -128,8 +130,10 @@ class _EditorTabViewState extends State<EditorTabView> {
       doc: tab.doc!,
       revealLine: tab.line,
       revealCharacter: tab.character,
+      revealTick: tab.reveal,
       onClose: onClose,
       onSave: onSave,
+      onCompareDisk: widget.onCompareDisk,
     ),
     EditorBranch() => Flex(
       direction: split.direction == SplitDir.row

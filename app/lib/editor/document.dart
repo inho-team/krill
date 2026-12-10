@@ -8,7 +8,10 @@ import '../model/protocol.dart';
 import 'edit_batch.dart';
 import 'protocol.dart';
 import 'rpc.dart';
+import 'save.dart';
 import 'syntax.dart';
+
+export 'save.dart';
 
 enum ReadOnlyReason { tooLarge, leasedElsewhere }
 
@@ -62,10 +65,24 @@ class EditorDocument extends ChangeNotifier {
   bool _tooLarge = false;
   bool _leaseLost = false;
   bool _offline = false;
+  bool _saveBarrier = false;
+  bool _standalone = false;
+  bool _standaloneEditable = false;
+  Future<SaveResult>? _saving;
+  void Function(String from, String to)? onRename;
   int _epoch = 0;
 
   bool get leasedByMe => you != null && leaseHolder == you;
-  bool get readOnly => _tooLarge || !leasedByMe;
+  bool get readOnly =>
+      _standalone ? !_standaloneEditable : _tooLarge || !leasedByMe;
+
+  void initializeSnapshot(String text, {bool editable = false}) {
+    assert(!_attached);
+    _standalone = true;
+    _standaloneEditable = editable;
+    _replaceText(text);
+  }
+
   ReadOnlyReason? get readOnlyReason => _tooLarge
       ? ReadOnlyReason.tooLarge
       : (_leaseLost || (leaseHolder != null && !leasedByMe))
@@ -207,6 +224,7 @@ class EditorDocument extends ChangeNotifier {
     version = result['version'] as int;
     _replaceText(result['text'] as String);
     dirty = false;
+    diskState = DiskState.inSync;
     notifyListeners();
   }
 
@@ -234,6 +252,10 @@ class EditorDocument extends ChangeNotifier {
     if (batch == null) return;
     final changes = changesFromBatch(batch);
     _highlight(changes);
+    if (_standalone) {
+      notifyListeners();
+      return;
+    }
     _pending.add((changes, current));
     dirty = true;
     _pump();
@@ -245,6 +267,7 @@ class EditorDocument extends ChangeNotifier {
         _sending != null ||
         _syncing != null ||
         _offline ||
+        _saveBarrier ||
         _closed ||
         !leasedByMe) {
       return;
@@ -284,6 +307,76 @@ class EditorDocument extends ChangeNotifier {
     }
   }
 
+  Future<SaveResult> save() => _save();
+
+  Future<SaveResult> saveOverwrite(SaveConflict conflict, {String? text}) =>
+      _save(overwrite: conflict, text: text);
+
+  Future<SaveResult> _save({SaveConflict? overwrite, String? text}) =>
+      _saving ??= _saveOnce(overwrite, text).whenComplete(() => _saving = null);
+
+  Future<SaveResult> _saveOnce(SaveConflict? overwrite, String? text) async {
+    if (!leasedByMe || _closed) {
+      return const SaveFailed(EditorErrors.docNotLeased);
+    }
+    if (controller.isComposing) return const SaveFailed('composing');
+    if (text != null && text != controller.text) {
+      final lines = controller.codeLines;
+      final current = lines.asString(controller.options.lineBreak);
+      final last = CodeLines.fromText(current).last;
+      controller.applyLocalEdits([
+        CodeTextEdit(0, 0, controller.lineCount - 1, last.length, text),
+      ]);
+    }
+    while (_sending != null) {
+      await _sending;
+    }
+    if (!leasedByMe || _closed) {
+      return const SaveFailed(EditorErrors.docNotLeased);
+    }
+    if (_pending.isNotEmpty || _offline) return const SaveFailed('unavailable');
+    _saveBarrier = true;
+    try {
+      final reply = await _mutate('doc.save', {
+        'base_hash': ?overwrite?.diskHash,
+        if (overwrite != null
+            ? overwrite.diskHash == null
+            : diskState == DiskState.deletedOnDisk)
+          'expect_missing': true,
+      });
+      final hash = reply['hash'] as String;
+      if (!_closed) {
+        dirty = _pending.isNotEmpty;
+        diskHash = hash;
+        diskState = DiskState.inSync;
+        notifyListeners();
+      }
+      return Saved(hash);
+    } catch (error) {
+      final code = EditorErrors.code(error);
+      return code == EditorErrors.fsConflict
+          ? await readConflict()
+          : SaveFailed(code);
+    } finally {
+      _saveBarrier = false;
+      _pump();
+    }
+  }
+
+  Future<SaveResult> readConflict() async {
+    try {
+      final result = await rpc.call('fs.read', {'path': path});
+      final text = result['text'] as String?;
+      if (text == null) return const SaveFailed(EditorErrors.fsBinary);
+      return SaveConflict(text, result['hash'] as String);
+    } catch (error) {
+      final code = EditorErrors.code(error);
+      return code == EditorErrors.notFound
+          ? const SaveConflict('', null)
+          : SaveFailed(code);
+    }
+  }
+
   void applyEvent(DocEvent event) {
     if (_closed || event.path != path) return;
     switch (event.kind) {
@@ -310,8 +403,38 @@ class EditorDocument extends ChangeNotifier {
         version = event.version;
         dirty = true;
         notifyListeners();
-      case DocEventKind.disk || DocEventKind.saved || DocEventKind.renamed:
-        break;
+      case DocEventKind.disk:
+        diskHash = event.diskHash;
+        if (event.diskHash == null) {
+          diskState = DiskState.deletedOnDisk;
+        } else if (dirty) {
+          diskState = DiskState.changedOnDisk;
+        } else if (event.changes case final changes?) {
+          _dropComposition();
+          _applyExternal(changes);
+          version = event.version;
+          diskState = DiskState.inSync;
+        } else {
+          unawaited(_recover());
+        }
+        notifyListeners();
+      case DocEventKind.saved:
+        diskHash = event.diskHash;
+        dirty = _pending.isNotEmpty || _sending != null;
+        diskState = DiskState.inSync;
+        notifyListeners();
+      case DocEventKind.renamed:
+        if (event.newPath case final next?) {
+          final from = path;
+          path = next;
+          onRename?.call(from, next);
+          unawaited(
+            initializeSyntax().then((_) {
+              if (!_closed) notifyListeners();
+            }),
+          );
+          notifyListeners();
+        }
     }
   }
 

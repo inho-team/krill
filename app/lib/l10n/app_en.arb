@@ -647,5 +647,7 @@
   "editor_replace": "Replace",
   "editor_replace_all": "Replace all",
   "editor_match_case": "Match case",
-  "editor_regex": "Regular expression"
+  "editor_regex": "Regular expression",
+  "editor_save_all": "Save all",
+  "editor_dont_save": "Don’t save"
 }

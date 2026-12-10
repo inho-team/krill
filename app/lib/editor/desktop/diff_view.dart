@@ -20,6 +20,7 @@ class DiffView extends StatefulWidget {
     required this.mode,
     this.onComment,
     this.onSave,
+    this.onCompareDisk,
     this.onClose,
     this.readOnly = false,
     this.gutter,
@@ -30,7 +31,7 @@ class DiffView extends StatefulWidget {
   final String base;
   final DiffMode mode;
   final void Function(int startLine, int endLine)? onComment;
-  final VoidCallback? onSave, onClose;
+  final VoidCallback? onSave, onClose, onCompareDisk;
   final bool readOnly;
   final GutterModel? gutter;
   final GlobalKey<CodeEditorState>? rightEditorKey;
@@ -205,6 +206,7 @@ class _DiffViewState extends State<DiffView> {
       scrollController: _rightScroll,
       gutter: widget.gutter,
       onSave: widget.onSave,
+      onCompareDisk: widget.onCompareDisk,
       onClose: widget.onClose,
       lineBackground: (line) =>
           _color(inline ? _inline?.kinds[line] : _layout?.rightKinds[line]),

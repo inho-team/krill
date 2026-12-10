@@ -25,8 +25,10 @@ class EditorView extends StatefulWidget {
     this.focusNode,
     this.revealLine,
     this.revealCharacter,
+    this.revealTick,
     this.scrollController,
     this.onSave,
+    this.onCompareDisk,
     this.onClose,
     this.extra,
     GlobalKey<CodeEditorState>? editorKey,
@@ -38,10 +40,10 @@ class EditorView extends StatefulWidget {
   final CodeLineGaps? gaps;
   final Color? Function(int docLine)? lineBackground;
   final FocusNode? focusNode;
-  final int? revealLine, revealCharacter;
+  final int? revealLine, revealCharacter, revealTick;
   final CodeScrollController? scrollController;
   final GlobalKey<CodeEditorState> editorKey;
-  final VoidCallback? onSave, onClose;
+  final VoidCallback? onSave, onClose, onCompareDisk;
   final List<RangeStyle> Function(int docLine)? extra;
   final bool forceReadOnly;
 
@@ -79,6 +81,7 @@ class _EditorViewState extends State<EditorView> {
     if (oldWidget.doc != _doc ||
         oldWidget.revealLine != widget.revealLine ||
         oldWidget.revealCharacter != widget.revealCharacter ||
+        oldWidget.revealTick != widget.revealTick ||
         oldWidget.editorKey != widget.editorKey) {
       _afterBuild();
     }
@@ -200,6 +203,34 @@ class _EditorViewState extends State<EditorView> {
     };
     return Column(
       children: [
+        if (_doc.diskState != DiskState.inSync && !widget.forceReadOnly)
+          ColoredBox(
+            color: KrillColors.surfaceRaised,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: KrillSpace.rowX),
+              child: Row(
+                spacing: KrillSpace.rowGap,
+                children: [
+                  const Icon(
+                    Icons.warning_amber,
+                    size: KrillSizes.icon,
+                    color: KrillColors.feedbackWarning,
+                  ),
+                  Expanded(
+                    child: Text(
+                      _doc.diskState == DiskState.deletedOnDisk
+                          ? l10n.editor_disk_deleted
+                          : l10n.editor_disk_changed,
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: widget.onCompareDisk,
+                    child: Text(l10n.editor_compare_disk),
+                  ),
+                ],
+              ),
+            ),
+          ),
         if (!widget.forceReadOnly && _doc.readOnlyReason != null)
           LeaseBanner(
             doc: _doc,

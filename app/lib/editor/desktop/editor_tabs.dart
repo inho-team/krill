@@ -62,7 +62,9 @@ class EditorTab {
 enum EditorCloseChoice { save, discard, cancel }
 
 class EditorTabs extends ChangeNotifier {
-  EditorTabs({required this.registry});
+  EditorTabs({required this.registry}) {
+    registry.onRename = renamePath;
+  }
   final DocRegistry registry;
   final _tabs = <String, List<EditorTab>>{};
   final _active = <String, String>{};

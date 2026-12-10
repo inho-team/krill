@@ -18,6 +18,7 @@ class DocRegistry {
   final SyntaxHighlighterFactory? syntax;
   final Future<String?> Function(String path)? readConfig;
   final _entries = <String, _Entry>{};
+  void Function(String from, String to)? onRename;
 
   Future<EditorDocument> acquire(String path) async {
     final entry = _entries.putIfAbsent(path, () => _Entry(_open(path)));
@@ -38,6 +39,10 @@ class DocRegistry {
         useTabs: config.useTabs,
       ),
     );
+    doc.onRename = (from, to) {
+      rekey(from, to);
+      onRename?.call(from, to);
+    };
     await doc.open();
     return doc;
   }

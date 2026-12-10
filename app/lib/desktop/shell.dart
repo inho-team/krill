@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../editor/desktop/conflict_view.dart';
 import '../editor/desktop/editor_tab_view.dart';
 import '../editor/desktop/editor_tabs.dart';
 import '../editor/desktop/open_editor.dart';
@@ -70,6 +71,7 @@ class _DesktopShellState extends State<DesktopShell> {
     _editorTabs = widget.editorTabs ?? createDesktopEditorTabs(_machine);
     _editorTabs
       ..confirmClose = _confirmEditorClose
+      ..save = _saveEditor
       ..onNotice = (notice) {
         if (!mounted) return;
         _toast(switch (notice) {
@@ -91,9 +93,39 @@ class _DesktopShellState extends State<DesktopShell> {
     _editorTabs.removeListener(_editorTabsChanged);
     _editorTabs
       ..confirmClose = null
+      ..save = null
       ..onNotice = null
       ..onError = null;
     if (owned) _editorTabs.dispose();
+  }
+
+  Future<bool> _saveEditor(EditorTab tab) async {
+    final doc = tab.doc;
+    if (doc == null || doc.readOnly) return false;
+    return _showSaveResult(doc, await doc.save());
+  }
+
+  Future<void> _compareEditor(EditorTab tab) async {
+    final doc = tab.doc;
+    if (doc != null) await _showSaveResult(doc, await doc.readConflict());
+  }
+
+  Future<bool> _showSaveResult(EditorDocument doc, SaveResult result) async {
+    if (!mounted) return false;
+    switch (result) {
+      case Saved():
+        setState(() => _panelRefresh++);
+        return true;
+      case SaveConflict():
+        return await showDialog<bool>(
+              context: context,
+              builder: (context) => ConflictView(doc: doc, conflict: result),
+            ) ==
+            true;
+      case SaveFailed():
+        _toast(_l10n.d1_operation_failed, kind: ToastKind.error);
+        return false;
+    }
   }
 
   Future<EditorCloseChoice> _confirmEditorClose(EditorTab tab) async =>
@@ -984,6 +1016,8 @@ class _DesktopShellState extends State<DesktopShell> {
                 : EditorTabView(
                     key: ValueKey(editor.id),
                     tab: editor,
+                    onSave: () => unawaited(_saveEditor(editor)),
+                    onCompareDisk: () => unawaited(_compareEditor(editor)),
                     onClose: () =>
                         unawaited(_editorTabs.close(space.id, editor.id)),
                   ),

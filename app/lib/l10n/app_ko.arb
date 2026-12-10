@@ -647,5 +647,7 @@
   "editor_replace": "바꾸기",
   "editor_replace_all": "모두 바꾸기",
   "editor_match_case": "대소문자 구분",
-  "editor_regex": "정규식"
+  "editor_regex": "정규식",
+  "editor_save_all": "모두 저장",
+  "editor_dont_save": "저장 안 함"
 }
