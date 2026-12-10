@@ -105,6 +105,7 @@ class _DesktopShellState extends State<DesktopShell> {
   }
 
   void _listenToEditors(EditorTabs tabs) {
+    tabs.registry.onClose = (path) => _intel?.diagnostics.remove(path);
     tabs
       ..confirmClose = _confirmEditorClose
       ..save = _saveEditor
@@ -168,6 +169,7 @@ class _DesktopShellState extends State<DesktopShell> {
   }
 
   void _detachEditors({required bool owned}) {
+    _editorTabs?.registry.onClose = null;
     _editorTabs
       ?..removeListener(_editorTabsChanged)
       ..confirmClose = null

@@ -23,6 +23,7 @@ class DocRegistry {
   final _aliases = <String, String>{};
   Future<void> _operations = Future.value();
   void Function(String from, String to)? onRename;
+  void Function(String path)? onClose;
 
   String canonicalPath(String path) => _aliases[path] ?? path;
 
@@ -102,18 +103,21 @@ class DocRegistry {
   }
 
   Future<void> release(EditorDocument doc) => _serialize(() async {
-    if (!_failedOpens.remove(doc)) {
-      final entry = _entries[doc.path];
+    final path = doc.path;
+    final wasOpen = !_failedOpens.remove(doc);
+    if (wasOpen) {
+      final entry = _entries[path];
       if (entry == null || !identical(entry.doc, doc) || --entry.refs > 0) {
         return;
       }
-      _entries.remove(doc.path);
-      _aliases.removeWhere((_, canonical) => canonical == doc.path);
+      _entries.remove(path);
+      _aliases.removeWhere((_, canonical) => canonical == path);
     }
     try {
       await doc.close();
     } finally {
       doc.dispose();
+      if (wasOpen) onClose?.call(path);
     }
   });
 

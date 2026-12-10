@@ -65,9 +65,14 @@ pub struct LineIndex {
 impl LineIndex {
     /// Indexes LF, CRLF, and bare CR line breaks without changing the text.
     pub fn new(text: &str) -> Self {
-        Self {
-            starts: document_line_starts(text).collect(),
-        }
+        let starts = if text.as_bytes().contains(&b'\r') {
+            document_line_starts(text).collect()
+        } else {
+            std::iter::once(0)
+                .chain(text.match_indices('\n').map(|(index, _)| index + 1))
+                .collect()
+        };
+        Self { starts }
     }
 
     /// Returns the number of lines, including any empty line at the end.

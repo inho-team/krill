@@ -39,6 +39,22 @@ typedef CodeLineSpanBuilder = TextSpan Function({
 /// needed. This will ensure we discard any resources used by the object.
 ///
 abstract class CodeLineEditingController extends ValueNotifier<CodeLineEditingValue> {
+  // KRILL(multi-cursor): Expose all selections alongside the primary selection.
+  CodeLineSelections get selections;
+  bool get hasMultipleSelections;
+  void setSelections(List<CodeLineSelection> items, {int primaryIndex = 0});
+  void addSelection(CodeLineSelection selection);
+  bool toggleCaretAt(CodeLinePosition position);
+  void collapseToPrimary();
+
+  // KRILL(multi-cursor): Make literal occurrence selection available in read-only views.
+  bool addNextOccurrence();
+  int selectAllOccurrences();
+
+  // KRILL(multi-cursor): Exercise single-range parity through the batch engine.
+  @visibleForTesting
+  void debugRunMultiEngine(VoidCallback operation);
+
   CodeEditBatch? get lastEditBatch;
   int docLineOf(int displayLine);
   int displayLineOf(int docLine);
@@ -49,6 +65,8 @@ abstract class CodeLineEditingController extends ValueNotifier<CodeLineEditingVa
   });
   void applyLocalEdits(List<CodeTextEdit> edits, {({int line, int character})? caretAfter});
   void duplicateSelectionLines({bool down = true});
+  // KRILL(multi-cursor): Apply comment formatting across all selected blocks.
+  void toggleComment(CodeCommentFormatter formatter, bool single);
 
   /// Creates a controller for an editor field.
   ///
@@ -518,11 +536,13 @@ class CodeLineEditingValue {
   ///
   /// The default value of [selection] is `CodeLineSelection.zero()`.
   /// This indicates that there is no selection at all.
+  // KRILL(multi-cursor): Retain a const constructor for single-selection callers.
   const CodeLineEditingValue({
     required this.codeLines,
-    this.selection = const CodeLineSelection.zero(),
+    CodeLineSelection selection = const CodeLineSelection.zero(),
+    CodeLineSelections? selections,
     this.composing = TextRange.empty,
-  });
+  }) : _selection = selection, _selections = selections;
 
   const CodeLineEditingValue.empty() : this(
     codeLines: _kInitialCodeLines
@@ -531,12 +551,20 @@ class CodeLineEditingValue {
   /// The current codes being edited.
   final CodeLines codeLines;
 
-  /// The range of codes that is currently selected.
+  // KRILL(multi-cursor): Derive the legacy selection from the primary range.
+  final CodeLineSelection _selection;
+  final CodeLineSelections? _selections;
+  CodeLineSelections? get _multipleSelections =>
+      _selections?.isMultiple == true ? _selections : null;
+
+  CodeLineSelections get selections => _selections ?? CodeLineSelections.single(_selection);
+
+  /// The primary range of codes that is currently selected.
   ///
   /// When [selection] is a [CodeLineSelection] that has the same
   /// `base` and `extent` position, the [selection] property represents the
   /// caret position.
-  final CodeLineSelection selection;
+  CodeLineSelection get selection => _selections?.primary ?? _selection;
 
   /// The range of text that is still being composed.
   ///
@@ -561,33 +589,38 @@ class CodeLineEditingValue {
   /// text is not currently being composed.
   final TextRange composing;
 
+  // KRILL(multi-cursor): A legacy selection assignment replaces the list.
   CodeLineEditingValue copyWith({
     CodeLines? codeLines,
     CodeLineSelection? selection,
+    CodeLineSelections? selections,
     TextRange? composing,
   }) {
     return CodeLineEditingValue(
       codeLines: codeLines ?? this.codeLines,
       selection: selection ?? this.selection,
+      selections: selections ?? (selection == null ? _selections : null),
       composing: composing ?? this.composing
     );
   }
 
   bool get isInitial => codeLines == _kInitialCodeLines;
 
+  // KRILL(multi-cursor): Compare the selections before walking the document.
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) {
       return true;
     }
     return other is CodeLineEditingValue
-        && other.codeLines.equals(codeLines)
         && other.selection == selection
-        && other.composing == composing;
+        && other._multipleSelections == _multipleSelections
+        && other.composing == composing
+        && other.codeLines.equals(codeLines);
   }
 
   @override
-  int get hashCode => Object.hash(codeLines, selection, composing);
+  int get hashCode => Object.hash(codeLines, selection, _multipleSelections, composing);
 
   @override
   String toString() {

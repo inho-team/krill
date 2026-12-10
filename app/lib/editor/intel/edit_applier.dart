@@ -102,6 +102,7 @@ class EditApplier {
     String? label,
     bool forcePreview = false,
     EditCancellation? cancellation,
+    VoidCallback? onApplyStarted,
   }) async {
     try {
       final origin = currentDocument?.call();
@@ -193,6 +194,7 @@ class EditApplier {
         if (cancellation?.cancelled ?? false) {
           return const ApplyOutcome.cancelled();
         }
+        onApplyStarted?.call();
         await origin.applyLocalEdits(changes.map(fx.fromFxChange).toList());
         return const ApplyOutcome.applied();
       }
@@ -217,6 +219,7 @@ class EditApplier {
           },
         ),
         snapshots,
+        onApplyStarted: onApplyStarted,
       );
     } on fx.IntelBridgeError catch (error) {
       return ApplyOutcome.invalid(error.code);
@@ -292,8 +295,9 @@ class EditApplier {
 
   Future<ApplyOutcome> _confirm(
     EditPreviewRequest request,
-    Map<String, _Snapshot> snapshots,
-  ) async {
+    Map<String, _Snapshot> snapshots, {
+    VoidCallback? onApplyStarted,
+  }) async {
     if (request.cancelled ||
         (request.steps.isEmpty &&
             request.blocked.isEmpty &&
@@ -321,6 +325,7 @@ class EditApplier {
     ];
     if (stale.isNotEmpty) return ApplyOutcome.conflicts(stale);
     try {
+      onApplyStarted?.call();
       final result = await call('edit.apply', {
         'key': newKey().toJson(),
         'steps': steps.map(fx.editStepToJson).toList(),

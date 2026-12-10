@@ -195,9 +195,13 @@ class _ParagraphImpl extends IParagraph {
 
 class _CodeParagraphProvider {
 
-  final Map<TextSpan, _ParagraphImpl> _cachedParagraphs;
+  // KRILL(multi-cursor): Key by source text and compare spans only on a hit.
+  final Map<String, (TextSpan, _ParagraphImpl)> _cachedParagraphs;
 
-  ui.TextStyle? _style;
+  // KRILL(multi-cursor): Compare the Flutter style before creating a native style.
+  TextStyle? _style;
+  // KRILL(multi-cursor): Reuse the engine style on plain lines.
+  ui.TextStyle? _baseTextStyle;
   ui.ParagraphConstraints? _constraints;
   ui.ParagraphStyle? _paragraphStyle;
   double? _preferredLineHeight;
@@ -206,8 +210,7 @@ class _CodeParagraphProvider {
   _CodeParagraphProvider() : _cachedParagraphs = {};
 
   void updateBaseStyle(TextStyle style) {
-    final ui.TextStyle uiStyle = style.getTextStyle();
-    if (uiStyle == _style) {
+    if (style == _style) {
       return;
     }
     _paragraphStyle = style.getParagraphStyle(
@@ -220,7 +223,8 @@ class _CodeParagraphProvider {
         forceStrutHeight: true,
       )
     );
-    _style = uiStyle;
+    _style = style;
+    _baseTextStyle = style.getTextStyle();
     final TextPainter painter = TextPainter(
       textDirection: TextDirection.ltr,
     );
@@ -229,6 +233,7 @@ class _CodeParagraphProvider {
       style: style
     );
     _preferredLineHeight = painter.preferredLineHeight;
+    painter.dispose();
     clearCache();
   }
 
@@ -240,27 +245,32 @@ class _CodeParagraphProvider {
     clearCache();
   }
 
-  IParagraph build(TextSpan span, double maxWidth) {
+  // KRILL(multi-cursor): The original plain span already has the source text.
+  IParagraph build(String lineText, TextSpan span, double maxWidth, {required bool isBaseSpan}) {
     if (maxWidth != _constraints?.width) {
       _constraints = ui.ParagraphConstraints(
         width: maxWidth
       );
       clearCache();
     }
-    final _ParagraphImpl? cache = _cachedParagraphs[span];
-    if (cache != null) {
-      return cache;
+    final cached = _cachedParagraphs[lineText];
+    if (cached != null && cached.$1 == span) {
+      return cached.$2;
     }
     final _ParagraphImpl impl;
     // Trucate the span if it's too long.
-    final String plainText = span.toPlainText();
+    final String plainText = isBaseSpan ? lineText : span.toPlainText();
     final int? renderingLength = _maxLengthSingleLineRendering;
     if (renderingLength != null && plainText.length > renderingLength) {
-      impl = _build(trucate(span, renderingLength), plainText.substring(0, renderingLength), true);
+      impl = _build(trucate(span, renderingLength), plainText.substring(0, renderingLength), true, isBaseSpan);
     } else {
-      impl = _build(span, plainText, false);
+      impl = _build(span, plainText, false, isBaseSpan);
     }
-    _cachedParagraphs[span] = impl;
+    // KRILL(multi-cursor): Bound the cache independently of syntax refreshes.
+    if (cached == null && _cachedParagraphs.length >= 256) {
+      _cachedParagraphs.remove(_cachedParagraphs.keys.first);
+    }
+    _cachedParagraphs[lineText] = (span, impl);
     return impl;
   }
 
@@ -305,13 +315,26 @@ class _CodeParagraphProvider {
     _cachedParagraphs.clear();
   }
 
-  _ParagraphImpl _build(TextSpan span, String plainText, bool trucated) {
+  _ParagraphImpl _build(TextSpan span, String plainText, bool trucated, bool isBaseSpan) {
     final ui.ParagraphStyle? style = _paragraphStyle;
     if (style == null) {
       throw AssertionError('Must call updateBaseStyle before build Paragraph.');
     }
-    final ui.ParagraphBuilder builder = ui.ParagraphBuilder(style);
-    span.build(builder);
+    var builder = ui.ParagraphBuilder(style);
+    // KRILL(multi-cursor): Build the undecorated span with its cached native style.
+    if (isBaseSpan) {
+      builder.pushStyle(_baseTextStyle!);
+      try {
+        builder.addText(plainText);
+        builder.pop();
+      } on ArgumentError {
+        // TextSpan reports malformed text and substitutes a replacement glyph.
+        builder = ui.ParagraphBuilder(style);
+        span.build(builder);
+      }
+    } else {
+      span.build(builder);
+    }
     final ui.Paragraph paragraph = builder.build();
     paragraph.layout(_constraints!);
     return _ParagraphImpl(
@@ -352,7 +375,8 @@ class _CodeParagraphs {
       textSpan: base,
       style: style,
     );
-    return _provider.build(span, maxWidth);
+    // KRILL(multi-cursor): Custom spans retain the standard Flutter build path.
+    return _provider.build(line.text, span, maxWidth, isBaseSpan: identical(span, base));
   }
 
   void clearCache() => _provider.clearCache();

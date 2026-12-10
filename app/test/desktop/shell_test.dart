@@ -19,10 +19,10 @@ import '../editor/document_test.dart' show FakeEditorRpc;
 import 'desktop_fixture.dart';
 
 void main() {
+  final dylib = Platform.environment['KRILL_BRIDGE_DYLIB'];
   testWidgets('terminal_shell_allocates_editor_tabs_on_first_open', (
     tester,
   ) async {
-    final dylib = Platform.environment['KRILL_BRIDGE_DYLIB'];
     if (dylib != null) {
       await tester.runAsync(
         () => RustLib.init(externalLibrary: ExternalLibrary.open(dylib)),
@@ -73,6 +73,40 @@ void main() {
     await tester.pump(const Duration(seconds: 31));
     expect(machine.statusRequests, afterClose);
   });
+
+  testWidgets('diagnostics_are_removed_when_the_hidden_document_closes', (
+    tester,
+  ) async {
+    await tester.runAsync(
+      () => RustLib.init(externalLibrary: ExternalLibrary.open(dylib!)),
+    );
+    addTearDown(RustLib.dispose);
+    final machine = _EditorMachine();
+    final editors = DesktopEditorSession(machine);
+    addTearDown(editors.dispose);
+    await _show(tester, machine, editorSession: editors);
+
+    const path = '/project/file.txt';
+    final terminal = tester.element(find.byType(TerminalPane));
+    await tester.runAsync(() => openEditor(terminal, path));
+    await tester.pump();
+    final session = tester
+        .widget<EditorTabsScope>(find.byType(EditorTabsScope))
+        .intelligence!;
+    final tabs = editors.tabs!;
+    final file = tabs.activeTab('space')!;
+    machine.publishDiagnostic(path);
+    await tester.pump();
+    expect(session.diagnostics.countsFor(path).errors, 1);
+
+    tester.widget<DesktopTabRow>(find.byType(DesktopTabRow)).onSelect('first');
+    await tester.pump();
+    expect(session.diagnostics.countsFor(path).errors, 1);
+    await tester.runAsync(() => tabs.close('space', file.id));
+    await tester.pump();
+    expect(session.diagnostics.forPath(path), isEmpty);
+    expect(session.diagnostics.totals.errors, 0);
+  }, skip: dylib == null);
 
   testWidgets("close_follows_the_clicked_term_after_remote_split", (
     tester,
@@ -288,14 +322,44 @@ PaneFrame _firstPane(WidgetTester tester) => tester
 
 class _EditorMachine extends FakeDesktopMachine {
   final editorRpc = FakeEditorRpc();
+  final _events = StreamController<JsonObject>.broadcast();
   int get statusRequests =>
       calls.where((call) => call.$1 == 'lsp.status').length;
+
+  @override
+  Stream<JsonObject> get rawEvents => _events.stream;
+
+  void publishDiagnostic(String path) {
+    _events.add({
+      'type': 'lsp',
+      'method': 'textDocument/publishDiagnostics',
+      'params': {
+        'uri': Uri.file(path).toString(),
+        'diagnostics': [
+          {
+            'message': 'A diagnostic from the open file',
+            'severity': 1,
+            'range': {
+              'start': {'line': 0, 'character': 0},
+              'end': {'line': 0, 'character': 1},
+            },
+          },
+        ],
+      },
+    });
+  }
 
   @override
   Future<JsonObject> call(String method, [JsonObject params = const {}]) =>
       method.startsWith('doc.')
       ? editorRpc.call(method, params)
       : super.call(method, params);
+
+  @override
+  void dispose() {
+    unawaited(_events.close());
+    super.dispose();
+  }
 }
 
 class _EditingMachine extends FakeDesktopMachine {
