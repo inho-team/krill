@@ -56,11 +56,14 @@ pub fn parse_semantic_tokens(
                 TokenPayload::Full { data } => data,
                 TokenPayload::Delta { edits } => apply_delta(edits, previous)?,
             };
-            data.truncate(MAX_SEMANTIC_TOKENS * 5);
-            Ok(SemanticTokens {
-                result_id: response.result_id,
-                data,
-            })
+            let limit = MAX_SEMANTIC_TOKENS * 5;
+            let result_id = if data.len() > limit {
+                data.truncate(limit);
+                None
+            } else {
+                response.result_id
+            };
+            Ok(SemanticTokens { result_id, data })
         })
         .transpose()
 }

@@ -1,4 +1,4 @@
-use krill_protocol::text::utf16_len;
+use krill_protocol::text::{utf16_len, utf16_to_byte};
 use lsp_types::{
     HoverContents, InlayHintKind, InlayHintLabel, MarkedString, ParameterLabel,
     PrepareRenameResponse,
@@ -122,23 +122,29 @@ pub fn parse_signature_help(response: &str) -> Result<Option<SignatureHelp>, Edi
 }
 
 fn signature(signature: lsp_types::SignatureInformation) -> Signature {
+    let label = &signature.label;
+    let mut next = label.find('(').map_or(0, |open| open + 1);
     let parameters = signature
         .parameters
         .into_iter()
         .flatten()
         .map(|parameter| match parameter.label {
-            ParameterLabel::LabelOffsets([start, end]) => ParamRange { start, end },
-            ParameterLabel::Simple(label) => signature
-                .label
-                .find(&label)
-                .and_then(|offset| signature.label.get(..offset))
-                .map_or(ParamRange { start: 0, end: 0 }, |prefix| {
-                    let start = utf16_len(prefix);
-                    ParamRange {
-                        start,
-                        end: start.saturating_add(utf16_len(&label)),
-                    }
-                }),
+            ParameterLabel::LabelOffsets([start, end]) => {
+                next = next.max(utf16_to_byte(label, end));
+                ParamRange { start, end }
+            }
+            ParameterLabel::Simple(parameter) => {
+                let Some(offset) = label.get(next..).and_then(|rest| rest.find(&parameter)) else {
+                    return ParamRange { start: 0, end: 0 };
+                };
+                let start_byte = next + offset;
+                next = start_byte + parameter.len();
+                let start = utf16_len(label.get(..start_byte).unwrap_or_default());
+                ParamRange {
+                    start,
+                    end: start.saturating_add(utf16_len(&parameter)),
+                }
+            }
         })
         .collect();
     Signature {

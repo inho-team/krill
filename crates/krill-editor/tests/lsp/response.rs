@@ -80,6 +80,22 @@ fn completion_capped_at_1000_sorted() {
 }
 
 #[test]
+fn completion_truncation_marks_response_incomplete() {
+    let mut entries = vec![json!({"label":"a"}); 1_000];
+    let exact = parse_completion(&response(json!(entries))).unwrap();
+    assert!(!exact.incomplete);
+    entries.push(json!({"label":"b"}));
+    for value in [
+        json!(entries),
+        json!({"isIncomplete":false,"items":entries}),
+    ] {
+        let capped = parse_completion(&response(value)).unwrap();
+        assert_eq!(capped.items.len(), 1_000);
+        assert!(capped.incomplete);
+    }
+}
+
+#[test]
 fn hover_variants_become_markdown() {
     let variants = [
         (json!("one"), "one"),
@@ -122,6 +138,33 @@ fn signature_param_labels_as_offsets_or_strings() {
             ParamRange { start: 2, end: 4 },
             ParamRange { start: 6, end: 11 },
             ParamRange { start: 0, end: 0 }
+        ]
+    );
+}
+
+#[test]
+fn signature_string_labels_follow_open_paren_and_previous_parameter() {
+    let item = parse_signature_help(&response(json!({
+        "signatures":[
+            {"label":"max(a, b)","parameters":[{"label":"a"},{"label":"b"}]},
+            {"label":"🦀f(a, a, a)","parameters":[{"label":"a"},{"label":[7,8]},{"label":"a"}]}
+        ]
+    })))
+    .unwrap()
+    .unwrap();
+    assert_eq!(
+        item.signatures[0].parameters,
+        [
+            ParamRange { start: 4, end: 5 },
+            ParamRange { start: 7, end: 8 }
+        ]
+    );
+    assert_eq!(
+        item.signatures[1].parameters,
+        [
+            ParamRange { start: 4, end: 5 },
+            ParamRange { start: 7, end: 8 },
+            ParamRange { start: 10, end: 11 }
         ]
     );
 }
@@ -286,6 +329,30 @@ fn semantic_full_and_delta() {
         parse_semantic_tokens(&response(Value::Null), &previous).unwrap(),
         None
     );
+}
+
+#[test]
+fn semantic_truncation_discards_result_id() {
+    let limit = krill_editor::semantic::MAX_SEMANTIC_TOKENS * 5;
+    let previous = vec![0; limit];
+    let exact = parse_semantic_tokens(&response(json!({"resultId":"full","data":previous})), &[])
+        .unwrap()
+        .unwrap();
+    assert_eq!(exact.result_id.as_deref(), Some("full"));
+    let full = parse_semantic_tokens(
+        &response(json!({"resultId":"full","data":vec![0; limit + 5]})),
+        &[],
+    )
+    .unwrap()
+    .unwrap();
+    let delta = parse_semantic_tokens(
+        &response(json!({"resultId":"delta","edits":[{"start":limit,"deleteCount":0,"data":[0,0,0,0,0]}]})),
+        &previous,
+    ).unwrap().unwrap();
+    for tokens in [full, delta] {
+        assert_eq!(tokens.data.len(), limit);
+        assert_eq!(tokens.result_id, None);
+    }
 }
 
 #[test]

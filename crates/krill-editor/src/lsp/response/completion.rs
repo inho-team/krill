@@ -97,6 +97,7 @@ pub fn parse_completion(response: &str) -> Result<CompletionList, EditorError> {
     items.sort_by(|left, right| {
         (&left.sort_text, &left.label).cmp(&(&right.sort_text, &right.label))
     });
+    let incomplete = incomplete || items.len() > LIMIT;
     items.truncate(LIMIT);
     Ok(CompletionList { incomplete, items })
 }
