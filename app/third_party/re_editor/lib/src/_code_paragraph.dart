@@ -324,3 +324,31 @@ class _CodeParagraphProvider {
   }
 
 }
+
+class _CodeParagraphs {
+  final _provider = _CodeParagraphProvider();
+
+  BuildContext context;
+  CodeLineEditingController controller;
+
+  _CodeParagraphs(this.context, this.controller);
+
+  IParagraph build({
+    required int index,
+    required TextStyle style,
+    required double maxWidth,
+    int? maxLengthSingleLineRendering,
+  }) {
+    _provider.updateBaseStyle(style);
+    _provider.updateMaxLengthSingleLineRendering(maxLengthSingleLineRendering);
+    final span = controller.buildTextSpan(
+      context: context,
+      index: index,
+      textSpan: TextSpan(text: controller.codeLines[index].text, style: style),
+      style: style,
+    );
+    return _provider.build(span, maxWidth);
+  }
+
+  void clearCache() => _provider.clearCache();
+}

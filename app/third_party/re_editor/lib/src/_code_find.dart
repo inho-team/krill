@@ -3,7 +3,7 @@ part of re_editor;
 class _CodeFindControllerImpl extends ValueNotifier<CodeFindValue?> implements CodeFindController {
 
   late final CodeLineEditingController _controller;
-  late final _IsolateTasker<_CodeFindPayload, CodeFindResult?> _tasker;
+  late final _CodeCompute<_CodeFindPayload, CodeFindResult?> _tasker;
   late final TextEditingController _findInputController;
   late final FocusNode _findInputFocusNode;
   late final TextEditingController _replaceInputController;
@@ -14,7 +14,7 @@ class _CodeFindControllerImpl extends ValueNotifier<CodeFindValue?> implements C
   _CodeFindControllerImpl(CodeLineEditingController controller, [CodeFindValue? value]) : super(value) {
     _controller = controller is _CodeLineEditingControllerDelegate ? controller.delegate : controller;
     _controller.addListener(_updateResult);
-    _tasker = _IsolateTasker<_CodeFindPayload, CodeFindResult?>('CodeFind', _run);
+    _tasker = _CodeCompute<_CodeFindPayload, CodeFindResult?>('CodeFind', _run);
     _findInputController = TextEditingController();
     _findInputController.addListener(_onFindPatternChanged);
     _findInputFocusNode = FocusNode();

@@ -242,12 +242,10 @@ abstract class DefaultCodeAutocompletePromptsBuilder implements CodeAutocomplete
 
   /// Constructs the builder with defined prompts.
   factory DefaultCodeAutocompletePromptsBuilder({
-    Mode? language,
     List<CodeKeywordPrompt> keywordPrompts = const [],
     List<CodePrompt> directPrompts = const [],
     Map<String, List<CodePrompt>> relatedPrompts = const {},
   }) => _DefaultCodeAutocompletePromptsBuilder(
-    language: language,
     keywordPrompts: keywordPrompts,
     directPrompts: directPrompts,
     relatedPrompts: relatedPrompts,
@@ -267,7 +265,6 @@ abstract class DefaultCodeAutocompletePromptsBuilder implements CodeAutocomplete
 ///     // TODO build the options list widget.
 ///   },
 ///   promptsBuilder: DefaultCodeAutocompletePromptsBuilder(
-///     language: langDart,
 ///     directPrompts: [
 ///       CodeFieldPrompt(
 ///         word: 'foo',

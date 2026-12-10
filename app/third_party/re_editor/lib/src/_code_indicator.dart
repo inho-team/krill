@@ -120,7 +120,7 @@ class CodeLineNumberRenderObject extends RenderBox {
       style: _textStyle,
     );
     _textPainter.layout();
-    size = Size(_textPainter.width, constraints.maxHeight);
+    size = constraints.constrain(Size(_textPainter.width, constraints.maxHeight));
   }
 
   @override

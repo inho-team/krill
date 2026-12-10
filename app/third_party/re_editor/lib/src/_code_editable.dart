@@ -35,7 +35,7 @@ class _CodeEditable extends StatefulWidget {
   final CodeLineEditingController controller;
   final _CodeInputController inputController;
   final _CodeFloatingCursorController floatingCursorController;
-  final CodeHighlightTheme? codeTheme;
+  final Color? composingUnderlineColor;
   final bool readOnly;
   final bool autofocus;
   final bool wordWrap;
@@ -76,7 +76,7 @@ class _CodeEditable extends StatefulWidget {
     required this.controller,
     required this.inputController,
     required this.floatingCursorController,
-    required this.codeTheme,
+    required this.composingUnderlineColor,
     required this.readOnly,
     required this.autofocus,
     required this.wordWrap,
@@ -102,7 +102,7 @@ class _CodeEditableState extends State<_CodeEditable> with AutomaticKeepAliveCli
 
   late AnimationController _floatingCursorAnimationController;
 
-  late _CodeHighlighter _highlighter;
+  late final _CodeParagraphs _paragraphs;
   late CodeIndicatorValueNotifier _codeIndicatorValueNotifier;
 
   @override
@@ -116,11 +116,7 @@ class _CodeEditableState extends State<_CodeEditable> with AutomaticKeepAliveCli
     widget.controller.addListener(_onCodeInputChanged);
     widget.inputController.addListener(_onCodeUserInputChanged);
 
-    _highlighter = _CodeHighlighter(
-      context: context,
-      controller: widget.controller,
-      theme: widget.codeTheme,
-    );
+    _paragraphs = _CodeParagraphs(context, widget.controller);
 
     _codeIndicatorValueNotifier = CodeIndicatorValueNotifier(null);
 
@@ -138,7 +134,8 @@ class _CodeEditableState extends State<_CodeEditable> with AutomaticKeepAliveCli
   @override
   void didUpdateWidget(covariant _CodeEditable oldWidget) {
     if (oldWidget.controller != widget.controller) {
-      _highlighter.controller = widget.controller;
+      _paragraphs.controller = widget.controller;
+      _paragraphs.clearCache();
       oldWidget.controller.removeListener(_onCodeInputChanged);
       widget.controller.addListener(_onCodeInputChanged);
     }
@@ -153,9 +150,6 @@ class _CodeEditableState extends State<_CodeEditable> with AutomaticKeepAliveCli
     if (oldWidget.findController != widget.findController) {
       oldWidget.findController.removeListener(_onCodeFindChanged);
       widget.findController.addListener(_onCodeFindChanged);
-    }
-    if (oldWidget.codeTheme != widget.codeTheme) {
-      _highlighter.theme = widget.codeTheme;
     }
     super.didUpdateWidget(oldWidget);
   }
@@ -177,7 +171,6 @@ class _CodeEditableState extends State<_CodeEditable> with AutomaticKeepAliveCli
   void dispose() {
     widget.controller.removeListener(_onCodeInputChanged);
     widget.inputController.removeListener(_onCodeUserInputChanged);
-    _highlighter.dispose();
     _codeIndicatorValueNotifier.dispose();
     _cursorController.dispose();
     _floatingCursorAnimationController.dispose();
@@ -253,7 +246,15 @@ class _CodeEditableState extends State<_CodeEditable> with AutomaticKeepAliveCli
                 child: RepaintBoundary(
                   child: CompositedTransformTarget(
                     link: widget.toolbarLayerLink,
-                    child: codeField
+                    child: _CodeSelectionGestureDetector(
+                      controller: widget.controller,
+                      inputController: widget.inputController,
+                      chunkController: widget.chunkController,
+                      selectionOverlayController: widget.selectionOverlayController,
+                      behavior: HitTestBehavior.translucent,
+                      editorKey: widget.editorKey,
+                      child: codeField,
+                    ),
                   ),
                 ),
               )
@@ -291,7 +292,9 @@ class _CodeEditableState extends State<_CodeEditable> with AutomaticKeepAliveCli
       codes: widget.controller.codeLines,
       textStyle: widget.textStyle,
       hasFocus: widget.focusNode.hasFocus,
-      highlighter: _highlighter,
+      paragraphs: _paragraphs,
+      composing: widget.controller.composing,
+      composingUnderlineColor: widget.composingUnderlineColor,
       showCursorNotifier: _cursorController,
       floatingCursorNotifier: widget.floatingCursorController,
       onRenderParagraphsChanged: (paragraphs) {

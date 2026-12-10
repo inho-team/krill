@@ -11,7 +11,9 @@ class _CodeField extends SingleChildRenderObjectWidget {
   final List<CodeLineSelection>? highlightSelections;
   final TextStyle textStyle;
   final bool hasFocus;
-  final _CodeHighlighter highlighter;
+  final _CodeParagraphs paragraphs;
+  final TextRange composing;
+  final Color? composingUnderlineColor;
   final ValueNotifier<bool> showCursorNotifier;
   final ValueNotifier<_FloatingCursorState> floatingCursorNotifier;
   final ValueChanged<List<CodeLineRenderParagraph>> onRenderParagraphsChanged;
@@ -40,7 +42,9 @@ class _CodeField extends SingleChildRenderObjectWidget {
     required this.highlightSelections,
     required this.textStyle,
     required this.hasFocus,
-    required this.highlighter,
+    required this.paragraphs,
+    required this.composing,
+    this.composingUnderlineColor,
     required this.showCursorNotifier,
     required this.floatingCursorNotifier,
     required this.onRenderParagraphsChanged,
@@ -73,7 +77,9 @@ class _CodeField extends SingleChildRenderObjectWidget {
     highlightSelections: highlightSelections,
     textStyle: textStyle,
     hasFocus: hasFocus,
-    highlighter: highlighter,
+    paragraphs: paragraphs,
+    composing: composing,
+    composingUnderlineColor: composingUnderlineColor,
     showCursorNotifier: showCursorNotifier,
     floatingCursorNotifier: floatingCursorNotifier,
     onRenderParagraphsChanged: onRenderParagraphsChanged,
@@ -104,7 +110,9 @@ class _CodeField extends SingleChildRenderObjectWidget {
       ..highlightSelections = highlightSelections
       ..textStyle = textStyle
       ..hasFocus = hasFocus
-      ..highlighter = highlighter
+      ..paragraphs = paragraphs
+      ..composing = composing
+      ..composingUnderlineColor = composingUnderlineColor
       ..showCursorNotifier = showCursorNotifier
       ..floatingCursorNotifier = floatingCursorNotifier
       ..onRenderParagraphsChanged = onRenderParagraphsChanged
@@ -137,7 +145,9 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
   CodeLineSelection _selection;
   TextStyle _textStyle;
   bool _hasFocus;
-  _CodeHighlighter _highlighter;
+  _CodeParagraphs _paragraphs;
+  TextRange _composing;
+  Color? _composingUnderlineColor;
   ValueNotifier<bool> _showCursorNotifier;
   ValueNotifier<_FloatingCursorState> _floatingCursorNotifier;
   ValueChanged<List<CodeLineRenderParagraph>> _onRenderParagraphsChanged;
@@ -167,7 +177,9 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
     required List<CodeLineSelection>? highlightSelections,
     required TextStyle textStyle,
     required bool hasFocus,
-    required _CodeHighlighter highlighter,
+    required _CodeParagraphs paragraphs,
+    required TextRange composing,
+    Color? composingUnderlineColor,
     required ValueNotifier<bool> showCursorNotifier,
     required ValueNotifier<_FloatingCursorState> floatingCursorNotifier,
     required ValueChanged<List<CodeLineRenderParagraph>> onRenderParagraphsChanged,
@@ -192,7 +204,9 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
     _selection = selection,
     _textStyle = textStyle,
     _hasFocus = hasFocus,
-    _highlighter = highlighter,
+    _paragraphs = paragraphs,
+    _composing = composing,
+    _composingUnderlineColor = composingUnderlineColor,
     _showCursorNotifier = showCursorNotifier,
     _floatingCursorNotifier = floatingCursorNotifier,
     _onRenderParagraphsChanged = onRenderParagraphsChanged,
@@ -331,18 +345,22 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
     markNeedsPaint();
   }
 
-  set highlighter(_CodeHighlighter value) {
-    if (_highlighter == value) {
-      return;
-    }
-    if (attached) {
-      _highlighter.removeListener(markNeedsLayout);
-    }
-    _highlighter = value;
-    if (attached) {
-      markNeedsLayout();
-      _highlighter.addListener(markNeedsLayout);
-    }
+  set paragraphs(_CodeParagraphs value) {
+    if (_paragraphs == value) return;
+    _paragraphs = value;
+    markNeedsLayout();
+  }
+
+  set composing(TextRange value) {
+    if (_composing == value) return;
+    _composing = value;
+    markNeedsPaint();
+  }
+
+  set composingUnderlineColor(Color? value) {
+    if (_composingUnderlineColor == value) return;
+    _composingUnderlineColor = value;
+    markNeedsPaint();
   }
 
   set showCursorNotifier(ValueNotifier<bool> value) {
@@ -732,7 +750,7 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
   }
 
   void forceRepaint() {
-    _highlighter.clearCache();
+    _paragraphs.clearCache();
     _displayParagraphs.clear();
     _updateDisplayRenderParagraphs();
     markNeedsPaint();
@@ -901,7 +919,6 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
     _backgroundRender.attach(owner);
     _verticalViewport.addListener(markNeedsLayout);
     _horizontalViewport?.addListener(markNeedsPaint);
-    _highlighter.addListener(markNeedsLayout);
     _showCursorNotifier.addListener(_onCursorVisibleChanged);
     _floatingCursorNotifier.addListener(_onFloatingCursorChanged);
   }
@@ -910,7 +927,6 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
   void detach() {
     _verticalViewport.removeListener(markNeedsLayout);
     _horizontalViewport?.removeListener(markNeedsPaint);
-    _highlighter.removeListener(markNeedsLayout);
     _showCursorNotifier.removeListener(_onCursorVisibleChanged);
     _floatingCursorNotifier.removeListener(_onFloatingCursorChanged);
     super.detach();
@@ -1150,9 +1166,30 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
     for (final CodeLineRenderParagraph paragraph in _displayParagraphs) {
       final Offset drawOffset = paragraph.offset - paintOffset;
       paragraph.draw(canvas, drawOffset);
+      if (paragraph.index == _selection.extentIndex &&
+          _composing.isValid && !_composing.isCollapsed) {
+        _drawComposingUnderline(canvas, paragraph, drawOffset);
+      }
       _drawChunkIndicatorIfNeeded(canvas, paragraph, drawOffset);
     }
     canvas.restore();
+  }
+
+  void _drawComposingUnderline(
+    Canvas canvas,
+    CodeLineRenderParagraph paragraph,
+    Offset offset,
+  ) {
+    final color = _composingUnderlineColor ?? _textStyle.color;
+    if (color == null || _composing.start >= paragraph.length) return;
+    final paint = Paint()..color = color..strokeWidth = 2;
+    final range = TextRange(
+      start: _composing.start,
+      end: min(_composing.end, paragraph.length),
+    );
+    for (final rect in paragraph.getRangeRects(range)) {
+      canvas.drawLine(rect.bottomLeft + offset, rect.bottomRight + offset, paint);
+    }
   }
 
   void _drawChunkIndicatorIfNeeded(Canvas canvas, CodeLineRenderParagraph paragraph, Offset offset) {
@@ -1350,7 +1387,7 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
   }
 
   IParagraph _buildParagraph(int index, [double? maxWidth]) {
-    return _highlighter.build(
+    return _paragraphs.build(
       index: index,
       style: _textStyle,
       maxWidth: maxWidth ?? (_horizontalViewport == null ? size.width - padding.horizontal : double.infinity),

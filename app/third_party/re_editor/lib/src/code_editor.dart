@@ -18,7 +18,7 @@ class CodeEditorStyle {
     this.cursorWidth,
     this.cursorLineColor,
     this.chunkIndicatorColor,
-    this.codeTheme,
+    this.composingUnderlineColor,
   }) : assert(fontSize == null || fontSize > 0),
     assert(fontHeight == null || fontHeight >= 1.0),
     assert(cursorWidth == null || cursorWidth > 0);
@@ -145,8 +145,8 @@ class CodeEditorStyle {
   /// The color of the chunked indicator at the end of the line.
   final Color? chunkIndicatorColor;
 
-  /// The code syntax highlighting rules and styles.
-  final CodeHighlightTheme? codeTheme;
+  /// Color of the IME composing underline. Defaults to the text color.
+  final Color? composingUnderlineColor;
 
 }
 
@@ -534,7 +534,7 @@ class _CodeEditorState extends State<CodeEditor> {
       margin:  widget.margin ?? EdgeInsets.zero,
       controller: _editingController,
       inputController: _inputController,
-      codeTheme: widget.style?.codeTheme,
+      composingUnderlineColor: widget.style?.composingUnderlineColor,
       readOnly: readOnly,
       autofocus: autofocus,
       wordWrap: wordWrap,
@@ -547,15 +547,6 @@ class _CodeEditorState extends State<CodeEditor> {
       endHandleLayerLink: _endHandleLayerLink,
       toolbarLayerLink: _toolbarLayerLink,
       selectionOverlayController: _selectionOverlayController,
-    );
-    final Widget detector = _CodeSelectionGestureDetector(
-      controller: _editingController,
-      inputController: _inputController,
-      chunkController: _chunkController,
-      selectionOverlayController: _selectionOverlayController,
-      behavior: HitTestBehavior.translucent,
-      editorKey: _editorKey,
-      child: editable
     );
     final Widget child;
     if (kIsAndroid || kIsIOS) {
@@ -574,7 +565,7 @@ class _CodeEditorState extends State<CodeEditor> {
         },
         includeSemantics: false,
         debugLabel: 'CodeEditor',
-        child: detector
+        child: editable
       );
     } else {
       child = _CodeShortcuts(
@@ -591,7 +582,7 @@ class _CodeEditorState extends State<CodeEditor> {
             focusNode: _focusNode,
             includeSemantics: false,
             debugLabel: 'CodeEditor',
-            child: detector
+            child: editable
           )
         ),
       );

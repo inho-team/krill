@@ -5,14 +5,14 @@ class CodeChunkController extends ValueNotifier<List<CodeChunk>> {
   late final CodeLineEditingController _controller;
   final CodeChunkAnalyzer _analyzer;
 
-  late final _IsolateTasker<_CodeChunkAnalyzePayload, _CodeChunkAnalyzeResult> _tasker;
+  late final _CodeCompute<_CodeChunkAnalyzePayload, _CodeChunkAnalyzeResult> _tasker;
 
   late bool _shouldNotUpdateChunks;
 
   CodeChunkController(CodeLineEditingController controller, this._analyzer) : super(const []) {
     _controller = controller is _CodeLineEditingControllerDelegate ? controller.delegate : controller;
     _controller.addListener(_onCodeChanged);
-    _tasker = _IsolateTasker<_CodeChunkAnalyzePayload, _CodeChunkAnalyzeResult>('CodeChunk', _run);
+    _tasker = _CodeCompute<_CodeChunkAnalyzePayload, _CodeChunkAnalyzeResult>('CodeChunk', _run);
     _shouldNotUpdateChunks = false;
     _runChunkAnalyzeTask();
   }

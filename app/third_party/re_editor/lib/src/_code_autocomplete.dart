@@ -2,7 +2,6 @@ part of re_editor;
 
 class _DefaultCodeAutocompletePromptsBuilder implements DefaultCodeAutocompletePromptsBuilder {
 
-  final Mode? language;
   final List<CodeKeywordPrompt> keywordPrompts;
   final List<CodePrompt> directPrompts;
   final Map<String, List<CodePrompt>> relatedPrompts;
@@ -10,40 +9,13 @@ class _DefaultCodeAutocompletePromptsBuilder implements DefaultCodeAutocompleteP
   final Set<CodePrompt> _allKeywordPrompts = {};
 
   _DefaultCodeAutocompletePromptsBuilder({
-    this.language,
     required this.keywordPrompts,
     required this.directPrompts,
     required this.relatedPrompts
   }) {
     _allKeywordPrompts.addAll(keywordPrompts);
     _allKeywordPrompts.addAll(directPrompts);
-    final dynamic keywords = language?.keywords;
-    if (keywords is Map) {
-      final dynamic keywordList = keywords['keyword'];
-      if (keywordList is List) {
-        _allKeywordPrompts.addAll(keywordList.map(
-          (keyword) => CodeKeywordPrompt(word: keyword))
-        );
-      }
-      final dynamic builtInList = keywords['built_in'];
-      if (builtInList is List) {
-        _allKeywordPrompts.addAll(builtInList.map(
-          (keyword) => CodeKeywordPrompt(word: keyword))
-        );
-      }
-      final dynamic literalList = keywords['literal'];
-      if (literalList is List) {
-        _allKeywordPrompts.addAll(literalList.map(
-          (keyword) => CodeKeywordPrompt(word: keyword))
-        );
-      }
-      final dynamic typeList = keywords['type'];
-      if (typeList is List) {
-        _allKeywordPrompts.addAll(typeList.map(
-          (keyword) => CodeKeywordPrompt(word: keyword))
-        );
-      }
-    }
+
   }
 
   @override
