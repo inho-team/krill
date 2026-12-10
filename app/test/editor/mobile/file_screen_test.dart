@@ -96,6 +96,14 @@ void main() {
     expect(find.text('MacBook is editing this file'), findsOneWidget);
   });
 
+  testWidgets('local_lease_names_the_paired_computer', (tester) async {
+    final daemon = diffDaemon();
+    daemon.replies['doc.open'] = (_) =>
+        documentReply(lease: {'conn': '3', 'device': 'local'});
+    await mountFile(tester, daemon);
+    expect(find.text('Server is editing this file'), findsOneWidget);
+  });
+
   testWidgets('same_device_name_other_conn_shows_banner', (tester) async {
     final daemon = diffDaemon();
     daemon.replies['doc.open'] = (_) =>

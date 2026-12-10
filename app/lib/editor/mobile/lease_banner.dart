@@ -34,9 +34,15 @@ class EditorBanner extends StatelessWidget {
 }
 
 class LeaseBanner extends StatelessWidget {
-  const LeaseBanner({super.key, required this.document, this.onTakeover});
+  const LeaseBanner({
+    super.key,
+    required this.document,
+    this.localDeviceName,
+    this.onTakeover,
+  });
 
   final EditorDocument document;
+  final String? localDeviceName;
   final VoidCallback? onTakeover;
 
   @override
@@ -44,8 +50,11 @@ class LeaseBanner extends StatelessWidget {
     final holder = document.leaseHolder;
     if (holder == null || document.leasedByMe) return const SizedBox.shrink();
     final copy = AppLocalizations.of(context);
+    final device = holder.device == 'local'
+        ? localDeviceName ?? holder.device
+        : holder.device;
     return EditorBanner(
-      copy.editor_m_lease_other(holder.device),
+      copy.editor_m_lease_other(device),
       action: onTakeover == null
           ? null
           : TextButton(

@@ -144,6 +144,7 @@ class _FileScreenState extends State<FileScreen> {
       final copy = AppLocalizations.of(context);
       final mobile = _doc;
       final document = mobile?.doc;
+      final machine = widget.fleet.store[widget.machineId];
       final absolute = document?.path ?? widget.path;
       final path = mobileRelativePath(widget.root, absolute);
       final diagnostics = _diagnostics;
@@ -188,6 +189,9 @@ class _FileScreenState extends State<FileScreen> {
               if (document != null)
                 LeaseBanner(
                   document: document,
+                  localDeviceName: machine == null
+                      ? null
+                      : widget.fleet.store.nameOf(machine),
                   onTakeover: canEdit ? _edit : null,
                 ),
               if (large) EditorBanner(copy.editor_m_too_large),
