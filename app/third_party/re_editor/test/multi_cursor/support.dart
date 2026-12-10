@@ -85,3 +85,21 @@ String marked(CodeLineEditingController controller) {
   }
   return lines.join(controller.options.lineBreak.value);
 }
+
+String applySequential(String text, List<CodeTextEdit> edits) {
+  for (final edit in edits) {
+    final lines = text.split('\n');
+    int offset(int line, int column) {
+      return lines
+          .take(line)
+          .fold<int>(column, (total, line) => total + line.length + 1);
+    }
+
+    text = text.replaceRange(
+      offset(edit.startLine, edit.startCharacter),
+      offset(edit.endLine, edit.endCharacter),
+      edit.text,
+    );
+  }
+  return text;
+}

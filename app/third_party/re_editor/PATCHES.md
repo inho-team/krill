@@ -29,5 +29,7 @@
 | `re_editor.dart` | 선택 모델 part | 라이브러리 공개 API에 포함 |
 | `code_line.dart` | 컨트롤러 API, 편집 값·복사·동등성 | 정렬된 선택 목록과 주 선택 노출 |
 | `_code_line.dart` | 선택 목록 갱신, 기록, 위임자 | 텍스트와 실행 취소 기록을 유지하며 선택 변경 |
+| `_code_line.dart`, `code_line.dart`, `re_editor.dart` | 문자 편집 분기, 엔진 part와 검증 훅, 원격·로컬 편집과 실행 취소 기록 | 변경과 역변경을 문서 줄 기준 묶음으로 기록하고 선택을 사상 |
+| `code_text_edit.dart` | 순차 편집과 스냅샷의 선택 사상 | 로컬 편집과 원격 동기화 뒤 보조 선택 유지 |
 
-표시 주석은 현재 9개다. 사본 루트에서 `grep -rc "KRILL(multi-cursor)" lib/src | grep -v ':0'`으로 확인한다.
+표시 주석은 현재 27개다. 사본 루트에서 `grep -rc "KRILL(multi-cursor)" lib/src | grep -v ':0'`으로 확인한다.

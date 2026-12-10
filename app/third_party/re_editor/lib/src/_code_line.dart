@@ -23,6 +23,21 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
   CodeEditBatch? _lastEditBatch;
   CodeEditBatch? _plannedBatch;
   bool _applyingExternal = false;
+  // KRILL(multi-cursor): Keep the reverse batch and allow forced parity tests.
+  CodeEditBatch? _plannedInverse;
+  bool _forceMultiEngine = false;
+  bool get _useMultiEngine => _forceMultiEngine || hasMultipleSelections;
+
+  @override
+  void debugRunMultiEngine(VoidCallback operation) {
+    final previous = _forceMultiEngine;
+    _forceMultiEngine = true;
+    try {
+      operation();
+    } finally {
+      _forceMultiEngine = previous;
+    }
+  }
 
   _CodeLineEditingControllerImpl({
     required CodeLines codeLines,
@@ -106,7 +121,9 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
     var next = value;
     for (final edit in edits) {
       beforeEdits.add(next);
-      next = _valueAfterEdits(next.codeLines, [edit], separator, null);
+      // KRILL(multi-cursor): Rebase every selection through the sequential changes.
+      next = _valueAfterEdits(next.codeLines, [edit], separator, null,
+          selections: preserveSelection ? null : next._multipleSelections);
     }
     if (preserveSelection) next = _keepSelection(value, next);
     _applyingExternal = true;
@@ -127,12 +144,17 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
   @override
   void applyLocalEdits(List<CodeTextEdit> edits, {({int line, int character})? caretAfter}) {
     if (edits.isEmpty) return;
-    final next = _valueAfterEdits(codeLines, edits, lineBreak, caretAfter);
+    // KRILL(multi-cursor): Map secondary selections through caller-supplied edits.
+    final next = _valueAfterEdits(codeLines, edits, lineBreak, caretAfter,
+        selections: value._multipleSelections);
     _plannedBatch = CodeEditBatch(edits);
+    _plannedInverse = hasMultipleSelections
+        ? CodeEditBatch.between(next.codeLines, codeLines, lineBreak: lineBreak) : null;
     try {
       runRevocableOp(() => value = next);
     } finally {
       _plannedBatch = null;
+      _plannedInverse = null;
     }
     makeCursorCenterIfInvisible();
   }
@@ -1025,26 +1047,36 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void deleteSelection() {
+    // KRILL(multi-cursor): Delete every selected range in one edit.
+    if (_useMultiEngine) return _applyCursorOperation(_CursorOperation.deleteSelection);
     runRevocableOp(_deleteSelection);
   }
 
   @override
   void deleteBackward() {
+    // KRILL(multi-cursor): Generate the backward deletion for each caret.
+    if (_useMultiEngine) return _applyCursorOperation(_CursorOperation.backward);
     runRevocableOp(_deleteBackward);
   }
 
   @override
   void deleteForward() {
+    // KRILL(multi-cursor): Generate the forward deletion for each caret.
+    if (_useMultiEngine) return _applyCursorOperation(_CursorOperation.forward);
     runRevocableOp(_deleteForward);
   }
 
   @override
   void deleteWordBackward() {
+    // KRILL(multi-cursor): Delete to each caret's preceding word boundary.
+    if (_useMultiEngine) return _applyCursorOperation(_CursorOperation.wordBackward);
     runRevocableOp(_deleteWordBackward);
   }
 
   @override
   void deleteWordForward() {
+    // KRILL(multi-cursor): Delete to each caret's following word boundary.
+    if (_useMultiEngine) return _applyCursorOperation(_CursorOperation.wordForward);
     runRevocableOp(_deleteWordForward);
   }
 
@@ -1065,11 +1097,15 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void transposeCharacters() {
+    // KRILL(multi-cursor): Swap graphemes at every eligible caret.
+    if (_useMultiEngine) return _applyCursorOperation(_CursorOperation.transpose);
     runRevocableOp(_transposeCharacters);
   }
 
   @override
   void replaceSelection(String replacement, [CodeLineSelection? range]) {
+    // KRILL(multi-cursor): Replace all selections or one explicit range.
+    if (_useMultiEngine) return _replaceAtSelections(replacement, range);
     runRevocableOp(() {
       _replaceRange(replacement, range);
     });
@@ -2146,17 +2182,28 @@ class _CodeLineEditingCache {
 
   bool get canRedo => _node.next != null;
 
+  // KRILL(multi-cursor): Replay the recorded edit batch when restoring history.
   void undo() {
     if (_node.pre != null) {
+      final inverse = _node.inverse;
       _node = _node.pre!;
-      controller.value = _node.value;
+      _restore(inverse);
     }
   }
 
   void redo() {
     if (_node.next != null) {
       _node = _node.next!;
+      _restore(_node.edits);
+    }
+  }
+
+  void _restore(CodeEditBatch? batch) {
+    controller._plannedBatch = batch;
+    try {
       controller.value = _node.value;
+    } finally {
+      controller._plannedBatch = null;
     }
   }
 
@@ -2170,6 +2217,8 @@ class _CodeLineEditingCache {
     CodeTextEdit edit,
     TextLineBreak lineBreak,
   ) {
+    // KRILL(multi-cursor): Recompute history deltas after moving the snapshots.
+    _node.edits = _node.inverse = null;
     for (final undo in [true, false]) {
       var node = _node;
       while (true) {
@@ -2194,8 +2243,11 @@ class _CodeLineEditingCache {
           [translated],
           lineBreak,
           null,
+          selections: previous.value._multipleSelections,
         );
-        previous.value = _keepSelection(previous.value, updated);
+        previous.value = previous.value._multipleSelections == null
+            ? _keepSelection(previous.value, updated) : updated;
+        previous.edits = previous.inverse = null;
         node = previous;
       }
     }
@@ -2238,11 +2290,23 @@ class _CodeLineEditingCache {
       _appendNewNode();
       return;
     }
+    // KRILL(multi-cursor): Coalesce edits in commit order and inverses in undo order.
     _node.value = controller.value;
+    final edits = controller._plannedBatch;
+    final inverse = controller._plannedInverse;
+    if (_node.edits != null && _node.inverse != null && edits != null && inverse != null) {
+      _node.edits = CodeEditBatch([..._node.edits!.edits, ...edits.edits]);
+      _node.inverse = CodeEditBatch([...inverse.edits, ..._node.inverse!.edits]);
+    } else {
+      _node.edits = _node.inverse = null;
+    }
   }
 
   void _appendNewNode() {
     final _CodeLineEditingCacheNode newNode = _CodeLineEditingCacheNode(controller.value);
+    // KRILL(multi-cursor): Save the deltas together with the editing value.
+    newNode.edits = controller._plannedBatch;
+    newNode.inverse = controller._plannedInverse;
     if (_node.next != null) {
       _node.next!.pre = null;
     }
@@ -2258,6 +2322,9 @@ class _CodeLineEditingCacheNode {
   _CodeLineEditingCacheNode? pre;
   _CodeLineEditingCacheNode? next;
   CodeLineEditingValue value;
+  // KRILL(multi-cursor): Keep exact forward and reverse history batches.
+  CodeEditBatch? edits;
+  CodeEditBatch? inverse;
 
   _CodeLineEditingCacheNode(this.value);
 
@@ -2315,6 +2382,10 @@ class _CodeLineEditingControllerDelegate implements CodeLineEditingController {
 
   @override
   void collapseToPrimary() => _delegate.collapseToPrimary();
+
+  // KRILL(multi-cursor): Forward the engine parity test hook.
+  @override
+  void debugRunMultiEngine(VoidCallback operation) => _delegate.debugRunMultiEngine(operation);
 
   @override
   CodeEditBatch? get lastEditBatch => _delegate.lastEditBatch;

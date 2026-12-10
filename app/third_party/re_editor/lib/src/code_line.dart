@@ -47,6 +47,10 @@ abstract class CodeLineEditingController extends ValueNotifier<CodeLineEditingVa
   bool toggleCaretAt(CodeLinePosition position);
   void collapseToPrimary();
 
+  // KRILL(multi-cursor): Exercise single-range parity through the batch engine.
+  @visibleForTesting
+  void debugRunMultiEngine(VoidCallback operation);
+
   CodeEditBatch? get lastEditBatch;
   int docLineOf(int displayLine);
   int displayLineOf(int docLine);
