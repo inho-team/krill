@@ -363,6 +363,41 @@ fn cap_rechecked_at_decide() {
 }
 
 #[test]
+fn decide_marks_only_broken_bot_proposals_conflict() {
+    let (mut fixture, web_terminal) = fixture();
+    fixture.create("api", "member");
+    let (api_terminal, _) = fixture.agent_terminal("api");
+    assert_eq!(fixture.open("api"), api_terminal);
+    let broken_id = propose_rule(&mut fixture, web_terminal, "web-rule", "broken bot rule");
+    let healthy_id = propose_rule(&mut fixture, api_terminal, "api-rule", "healthy bot rule");
+    let path = memory(&fixture);
+    let broken = "# 업무 선호도\n# 작업 기록\n";
+    fs::write(&path, broken).unwrap();
+
+    let result = desktop(&mut fixture).call(
+        DECIDE,
+        decision("d", &[(healthy_id, "approve"), (broken_id, "approve")]),
+    );
+
+    let healthy = &result["proposals"][0];
+    let failed = &result["proposals"][1];
+    assert_eq!(healthy["id"], healthy_id);
+    assert_eq!(healthy["status"], "approved");
+    assert_eq!(failed["id"], broken_id);
+    assert_eq!(failed["status"], "conflict");
+    assert_eq!(
+        failed["reason"],
+        "MEMORY.md에 '# 업무 프로세스' 제목이 없습니다."
+    );
+    assert_eq!(fs::read_to_string(path).unwrap(), broken);
+    assert_eq!(
+        fs::read_to_string(fixture.daemon.home.join("bots/api/MEMORY.md")).unwrap(),
+        "# 업무 선호도\n- healthy bot rule\n\n# 업무 프로세스\n\n# 작업 기록\n"
+    );
+    assert!(inbox_items(&mut fixture.client, false).is_empty());
+}
+
+#[test]
 fn partial_decision_keeps_inbox_open() {
     let (mut fixture, terminal) = fixture();
     let first = propose_rule(&mut fixture, terminal, "p1", "one");

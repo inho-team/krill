@@ -14,7 +14,7 @@ use serde_json::Value;
 use super::super::super::orch::{Receipt, invalid, now, read, store_error};
 use super::super::super::wiki::{Caller, caller_class};
 use super::{Server, forbidden, params, to_value, wire_proposal, write_error};
-use crate::bots::memory::{self, Changes, Published, Snapshot};
+use crate::bots::memory::{self, Changes, MemoryWriteError, Published, Snapshot};
 use crate::runtime::TermId;
 
 struct Review {
@@ -165,8 +165,17 @@ fn prepare<'a>(
             .map_err(store_error)?;
         let snapshot = Snapshot::read(bot).map_err(|error| write_error(error.into()))?;
         let (edit, results) =
-            memory::prepare_ops(&server.store, bot, snapshot, &ops, apply_reviewed, now)
-                .map_err(write_error)?;
+            match memory::prepare_ops(&server.store, bot, snapshot, &ops, apply_reviewed, now) {
+                Ok(prepared) => prepared,
+                Err(MemoryWriteError::Broken(error)) => {
+                    let reason = error.to_string();
+                    for review in approved {
+                        review.conflict = Some(reason.clone());
+                    }
+                    continue;
+                }
+                Err(error) => return Err(write_error(error)),
+            };
         for (review, result) in approved.into_iter().zip(results) {
             review.conflict = result.err();
         }
