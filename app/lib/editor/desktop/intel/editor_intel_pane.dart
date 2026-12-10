@@ -25,6 +25,7 @@ import '../../intel/semantic_controller.dart';
 import '../../intel/symbols.dart';
 import '../../intel/word_range.dart';
 import '../../lsp/capabilities.dart';
+import '../../lsp/lsp_client.dart' show LspWorkspaceTarget;
 import '../../protocol.dart';
 import '../gutter.dart';
 import '../open_editor.dart';
@@ -33,11 +34,14 @@ import '../run_gutter.dart';
 import 'code_actions.dart';
 import 'completion_controller.dart';
 import 'completion_overlay.dart';
+import 'context_menu.dart';
 import 'desktop_intel_session.dart';
 import 'diagnostic_gutter.dart';
 import 'edit_preview.dart';
 import 'editor_geometry.dart';
+import 'editor_shortcuts.dart';
 import 'hover_controller.dart';
+import 'intel_commands.dart';
 import 'locations_view.dart';
 import 'popup_layer.dart';
 import 'rename.dart';
@@ -64,6 +68,11 @@ class EditorIntelPane {
       ),
     );
     popups = PopupLayer(overlay: overlay, geometry: geometry, focus: focus);
+    contextMenu = IntelSelectionToolbar(
+      popups: popups,
+      commands: () => commands,
+      onOpen: _contextMenuAt,
+    );
     applier = EditApplier(
       call: session.call,
       bridge: session.bridge,
@@ -261,6 +270,7 @@ class EditorIntelPane {
   late final List<GutterColumn> gutterColumns;
   late final IntelDecorations decorations;
   late final PopupLayer popups;
+  late final IntelSelectionToolbar contextMenu;
   late final VoidCallback detach;
   late final StreamSubscription<DocChangeBatch> _changes;
   VoidCallback? _closePicker;
@@ -328,6 +338,95 @@ class EditorIntelPane {
   void reveal(Pos at) {
     geometry.reveal(at);
     focus.requestFocus();
+  }
+
+  List<IntelCommand> get commands {
+    if (!context.mounted || session.disposed) return const [];
+    final lang = doc.lang;
+    return intelCommands(
+      IntelContext(
+        l10n: AppLocalizations.of(context),
+        editable: doc.editable,
+        serverInstalled:
+            lang == null ||
+            !session.status.notInstalled.containsKey(serverLanguage(lang)),
+        supports: _supportsCommand,
+        actions: {
+          IntelAction.completion: completion.triggerManually,
+          IntelAction.signature: signature.triggerManually,
+          IntelAction.hover: hover.showAtCaret,
+          IntelAction.definition: () =>
+              unawaited(navigation.goTo(LspFeature.definition)),
+          IntelAction.implementation: () =>
+              unawaited(navigation.goTo(LspFeature.implementation)),
+          IntelAction.typeDefinition: () =>
+              unawaited(navigation.goTo(LspFeature.typeDefinition)),
+          IntelAction.references: () => unawaited(navigation.findReferences()),
+          IntelAction.rename: () => unawaited(rename.start()),
+          IntelAction.codeAction: () => unawaited(codeActions.openMenu()),
+          IntelAction.formatting: () => unawaited(format()),
+          IntelAction.documentSymbols: () =>
+              unawaited(showSymbols(SymbolPickerMode.document)),
+          IntelAction.workspaceSymbols: () =>
+              unawaited(showSymbols(SymbolPickerMode.workspace)),
+          IntelAction.callHierarchy: () => showHierarchy(HierarchyKind.calls),
+          IntelAction.typeHierarchy: () => showHierarchy(HierarchyKind.types),
+          IntelAction.quickOpen: () => unawaited(showQuickOpen()),
+          IntelAction.search: showSearch,
+          IntelAction.nextProblem: () => _moveProblem(forward: true),
+          IntelAction.previousProblem: () => _moveProblem(forward: false),
+        },
+      ),
+    );
+  }
+
+  bool _supportsCommand(LspFeature feature) {
+    if (feature == LspFeature.formatting &&
+        doc.selection != null &&
+        navigation.supports(LspFeature.rangeFormatting)) {
+      return true;
+    }
+    if (feature == LspFeature.workspaceSymbol) {
+      final root = session.workspaceRoot?.call();
+      if (root == null) return false;
+      final targets = workspaceTargets(session.status.servers, root);
+      if (targets.isNotEmpty) {
+        return targets.whereType<LspWorkspaceTarget>().any(
+          (target) => session.caps.supports(target.lang, feature),
+        );
+      }
+    }
+    return navigation.supports(feature);
+  }
+
+  void _contextMenuAt(Offset point) {
+    focus.requestFocus();
+    final at = geometry.positionAt(point);
+    if (at == null) return;
+    final selected = doc.selection;
+    if (selected != null &&
+        comparePositions(at, selected.start) >= 0 &&
+        comparePositions(at, selected.end) <= 0) {
+      return;
+    }
+    final line = document.displayLineOf(at.line);
+    if (line >= 0) {
+      document.controller.selection = CodeLineSelection.collapsed(
+        index: line,
+        offset: at.character,
+      );
+    }
+  }
+
+  void _moveProblem({required bool forward}) {
+    final at = nextProblemPosition(
+      session.diagnostics
+          .forPath(doc.path)
+          .map((d) => fx.fromFxPos(d.range.start)),
+      doc.caret,
+      forward: forward,
+    );
+    if (at != null) reveal(at);
   }
 
   void showSearch() {
@@ -576,7 +675,7 @@ class EditorIntelPane {
 
   KeyEventResult _onKey(KeyEvent event) {
     if (!_definitionModifier) decorations.setDefinitionLink(null);
-    if (!focus.hasFocus ||
+    if (!focus.hasPrimaryFocus ||
         event is KeyUpEvent ||
         document.controller.isComposing ||
         session.disposed) {
@@ -584,13 +683,18 @@ class EditorIntelPane {
     }
     final key = event.logicalKey;
     final keyboard = HardwareKeyboard.instance;
-    if (doc.editable &&
-        ((key == LogicalKeyboardKey.space && keyboard.isControlPressed) ||
-            (key == LogicalKeyboardKey.keyI &&
-                (defaultTargetPlatform == TargetPlatform.macOS
-                    ? keyboard.isMetaPressed
-                    : keyboard.isControlPressed)))) {
-      completion.triggerManually();
+    final command = intelCommandForEvent(
+      () => commands,
+      event,
+      keyboard,
+      editorFocused: focus.hasPrimaryFocus,
+    );
+    if (command != null) {
+      command.run();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.escape && popups.contains('menu')) {
+      popups.hide('menu');
       return KeyEventResult.handled;
     }
     if (completion.state.value == null) {

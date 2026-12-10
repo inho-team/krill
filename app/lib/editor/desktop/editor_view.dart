@@ -362,6 +362,7 @@ class _EditorViewState extends State<EditorView> {
                     findController: _find,
                     shortcutsActivatorsBuilder: const _EditorActivators(),
                     focusNode: _focus,
+                    toolbarController: _intelligence?.contextMenu,
                     readOnly: _readOnly,
                     autofocus: !widget.forceReadOnly,
                     wordWrap: false,

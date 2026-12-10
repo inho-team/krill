@@ -770,6 +770,19 @@ class _DesktopShellState extends State<DesktopShell> {
           if (_focused case final int id) _requestPaneFocus(id);
         },
       ),
+      for (final command in _intel?.activePane?.commands ?? const [])
+        PaletteEntry(
+          id: 'editor:${command.id}',
+          group: PaletteGroup.editor,
+          title: command.label,
+          hint: command.hint,
+          action: () {
+            _intel?.activePane?.commands
+                .where((candidate) => candidate.id == command.id)
+                .firstOrNull
+                ?.run();
+          },
+        ),
       PaletteEntry(
         id: 'goto',
         group: PaletteGroup.app,
@@ -803,6 +816,7 @@ class _DesktopShellState extends State<DesktopShell> {
             id: id,
             group: PaletteGroup.recent,
             title: entry.title,
+            hint: entry.hint,
             action: entry.action,
           ),
       ...rows,
