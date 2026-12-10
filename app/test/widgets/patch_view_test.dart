@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:krill_app/main.dart';
 import 'package:krill_app/widgets/patch_view.dart';
@@ -94,5 +95,82 @@ Binary files a/docs/한글 파일.png and b/docs/한글 파일.png differ
     expect(find.byType(SingleChildScrollView), findsNothing);
     expect(tester.widget<Text>(find.text('−before')).softWrap, isTrue);
     expect(find.text('Some entries are omitted'), findsOneWidget);
+  });
+
+  testWidgets('content_width_layouts_do_not_scale_with_lines', (tester) async {
+    final patch = '@@ -0,0 +1,5000 @@\n${'+line\n' * 5000}';
+    await tester.pumpWidget(KrillApp(home: PatchView(patch: patch)));
+
+    var layouts = 0;
+    final state = tester.state<PatchViewState>(find.byType(PatchView));
+    state.measureContentWidth((text, style) {
+      layouts++;
+      return text.length.toDouble();
+    });
+    expect(layouts, inInclusiveRange(2, 3));
+  });
+
+  testWidgets('wide_hangul_line_is_not_clipped', (tester) async {
+    final line = '+${'한글Ａ界' * 180}끝';
+    await tester.pumpWidget(
+      KrillApp(home: PatchView(patch: '@@ -0,0 +1 @@\n$line\n')),
+    );
+
+    final viewport = find.byType(SingleChildScrollView);
+    final position = tester
+        .state<ScrollableState>(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is Scrollable &&
+                widget.axisDirection == AxisDirection.right,
+          ),
+        )
+        .position;
+    final paragraph = tester.renderObject<RenderParagraph>(
+      find.descendant(of: find.text(line), matching: find.byType(RichText)),
+    );
+    final lastGlyph = paragraph
+        .getBoxesForSelection(
+          TextSelection(baseOffset: line.length - 1, extentOffset: line.length),
+        )
+        .single
+        .toRect();
+    final viewportRect = tester.getRect(viewport);
+    final end = paragraph.localToGlobal(lastGlyph.bottomRight).dx;
+    expect(end, greaterThan(viewportRect.right));
+    final offset = end - viewportRect.right + 1;
+    expect(position.maxScrollExtent, greaterThanOrEqualTo(offset));
+    position.jumpTo(offset);
+    await tester.pump();
+    expect(
+      viewportRect.contains(paragraph.localToGlobal(lastGlyph.center)),
+      isTrue,
+    );
+  });
+
+  testWidgets('rebuild_with_same_patch_does_not_reparse', (tester) async {
+    const firstPatch = '@@ -0,0 +1 @@\n+before\n';
+    await tester.pumpWidget(const KrillApp(home: PatchView(patch: firstPatch)));
+    final state = tester.state<PatchViewState>(find.byType(PatchView));
+    final originalRows = state.debugRowCache;
+
+    await tester.pumpWidget(
+      const KrillApp(home: PatchView(patch: firstPatch, wrap: true)),
+    );
+    expect(state.debugRowCache, same(originalRows));
+    await tester.pumpWidget(
+      const KrillApp(
+        home: PatchView(patch: firstPatch, wrap: true, truncated: true),
+      ),
+    );
+    expect(state.debugRowCache, same(originalRows));
+    expect(find.text('Some entries are omitted'), findsOneWidget);
+
+    await tester.pumpWidget(
+      const KrillApp(home: PatchView(patch: '@@ -0,0 +1 @@\n+after\n')),
+    );
+    expect(state.debugRowCache, isNot(same(originalRows)));
+    expect(find.text('+after'), findsOneWidget);
+    expect(find.text('+before'), findsNothing);
   });
 }
