@@ -19,6 +19,7 @@ class DocRegistry {
   final SyntaxHighlighterFactory? syntax;
   final Future<String?> Function(String path)? readConfig;
   final _entries = <String, _Entry>{};
+  final _failedOpens = <EditorDocument>{};
   final _aliases = <String, String>{};
   Future<void> _operations = Future.value();
   void Function(String from, String to)? onRename;
@@ -78,8 +79,13 @@ class DocRegistry {
         redundant = doc;
         return existing;
       }
+      final entry = _Entry(doc);
+      if (!doc.isAttached) {
+        _failedOpens.add(doc);
+        return entry;
+      }
       if (path != doc.path) _aliases[path] = doc.path;
-      return _entries[doc.path] = _Entry(doc);
+      return _entries[doc.path] = entry;
     });
     if (redundant case final doc?) {
       try {
@@ -93,12 +99,14 @@ class DocRegistry {
   }
 
   Future<void> release(EditorDocument doc) => _serialize(() async {
-    final entry = _entries[doc.path];
-    if (entry == null || !identical(entry.doc, doc) || --entry.refs > 0) {
-      return;
+    if (!_failedOpens.remove(doc)) {
+      final entry = _entries[doc.path];
+      if (entry == null || !identical(entry.doc, doc) || --entry.refs > 0) {
+        return;
+      }
+      _entries.remove(doc.path);
+      _aliases.removeWhere((_, canonical) => canonical == doc.path);
     }
-    _entries.remove(doc.path);
-    _aliases.removeWhere((_, canonical) => canonical == doc.path);
     try {
       await doc.close();
     } finally {

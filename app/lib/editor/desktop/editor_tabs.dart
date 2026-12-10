@@ -61,6 +61,7 @@ class EditorTab {
   EditorDocument? doc;
   int? line, character;
   int reveal = 0;
+  int _revealOrder = 0;
   DiffMode mode = DiffMode.sideBySide;
   bool showBlame = false;
   CommentDrafts? _drafts;
@@ -81,6 +82,7 @@ class EditorTabs extends ChangeNotifier {
   final _opening = <EditorTab, Future<void>>{};
   final _closing = <EditorTab>{};
   int _nextId = 0;
+  int _nextReveal = 0;
   bool _disposed = false;
 
   Future<EditorCloseChoice> Function(EditorTab)? confirmClose;
@@ -107,7 +109,9 @@ class EditorTabs extends ChangeNotifier {
         (other) =>
             other != tab &&
             other.kind is! HistoryTab &&
-            other.kind.path == tab.kind.path,
+            (other.doc == null
+                ? registry.canonicalPath(other.kind.path) == tab.kind.path
+                : identical(other.doc, tab.doc)),
       );
 
   void activate(String spaceId, String? id) {
@@ -127,9 +131,12 @@ class EditorTabs extends ChangeNotifier {
   }) async {
     if (kind is! HistoryTab) kind = kind.at(registry.canonicalPath(kind.path));
     final tabs = _tabs.putIfAbsent(spaceId, () => []);
-    var tab = tabs
-        .where((tab) => tab.kind.identity == kind.identity)
-        .firstOrNull;
+    final matching = tabs.where(
+      (tab) => !_closing.contains(tab) && tab.kind.identity == kind.identity,
+    );
+    var tab =
+        matching.where((tab) => tab.doc?.failure == null).firstOrNull ??
+        matching.firstOrNull;
     if (tab == null) {
       tab = EditorTab('editor-${++_nextId}', kind);
       tabs.add(tab);
@@ -139,6 +146,7 @@ class EditorTabs extends ChangeNotifier {
       tab.line = line;
       tab.character = character;
       tab.reveal++;
+      tab._revealOrder = ++_nextReveal;
     }
     activate(spaceId, tab.id);
     await _opening[tab];
@@ -157,32 +165,40 @@ class EditorTabs extends ChangeNotifier {
         return;
       }
       tab.kind = tab.kind.at(doc.path);
-      final existing = tabs
-          .where(
-            (other) =>
-                other.doc != null && other.kind.identity == tab.kind.identity,
-          )
-          .firstOrNull;
-      if (existing != null) {
-        tabs.remove(tab);
-        tab._drafts?.dispose();
-        if (tab.line != null) {
-          existing.line = tab.line;
-          existing.character = tab.character;
-          existing.reveal++;
-        }
-        if (_active[spaceId] == tab.id) {
-          activate(spaceId, existing.id);
-        } else {
-          _changed();
-        }
-        await registry.release(doc);
-        return;
-      }
       tab.doc = doc;
       _rename(tab.root, doc.path);
       doc.addListener(_changed);
       _notices[tab] = doc.notices.listen((notice) => onNotice?.call(notice));
+      final existing = _closing.contains(tab)
+          ? null
+          : tabs
+                .where(
+                  (other) =>
+                      other != tab &&
+                      !_closing.contains(other) &&
+                      identical(other.doc, doc) &&
+                      other.kind.identity == tab.kind.identity,
+                )
+                .firstOrNull;
+      if (existing != null) {
+        final (keep, remove) = tabs.indexOf(tab) < tabs.indexOf(existing)
+            ? (tab, existing)
+            : (existing, tab);
+        tabs.remove(remove);
+        if (remove._revealOrder > keep._revealOrder) {
+          keep.line = remove.line;
+          keep.character = remove.character;
+          keep.reveal++;
+          keep._revealOrder = remove._revealOrder;
+        }
+        if (_active[spaceId] == remove.id) {
+          activate(spaceId, keep.id);
+        } else {
+          _changed();
+        }
+        await _release(remove);
+        return;
+      }
       _changed();
     } catch (error) {
       if (!_disposed) onError?.call(error);

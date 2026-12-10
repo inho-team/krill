@@ -70,6 +70,7 @@ class FakeEditorRpc implements EditorRpc {
       ),
       'doc.change' when changeError != null => throw changeError!,
       'doc.change' => {'version': ++version},
+      'doc.revert' => {'version': ++version, 'text': text},
       'doc.close' when closeError != null => throw closeError!,
       'doc.close' => {},
       _ => throw StateError(method),
@@ -422,6 +423,75 @@ void main() {
     await registry.release(canonical);
     expect(rpc.called('doc.close').single['path'], path);
   });
+
+  test('registry_alias_can_open_after_the_canonical_open_fails', () async {
+    final registry = DocRegistry(rpc: rpc);
+    rpc.openError = const RpcFailure(-1, 'not_found');
+    final failed = await registry.acquire(path);
+    expect(failed.failure, OpenFailure.notFound);
+
+    rpc.openError = null;
+    rpc.canonicalPath = path;
+    final opened = await registry.acquire('/alias/file.rs');
+    expect(opened, isNot(same(failed)));
+    expect(opened.failure, isNull);
+    expect(opened.controller.text, 'abc');
+    expect(await registry.acquire(path), same(opened));
+    expect(rpc.called('doc.open'), hasLength(2));
+
+    await registry.release(failed);
+    await registry.release(opened);
+    expect(rpc.called('doc.close'), isEmpty);
+    await registry.release(opened);
+    expect(rpc.called('doc.close').single['path'], path);
+  });
+
+  for (final releaseFirst in [false, true]) {
+    test(
+      'registry serializes alias open and release (release first: $releaseFirst)',
+      () async {
+        rpc.canonicalPath = path;
+        final registry = DocRegistry(rpc: rpc);
+        final original = await registry.acquire(path);
+        final gate = rpc.openGate = Completer<void>();
+        const alias = '/alias/file.rs';
+        Future<void>? releasing;
+        if (releaseFirst) releasing = registry.release(original);
+        final opening = registry.acquire(alias);
+        try {
+          await flush();
+          expect(rpc.called('doc.open').last['path'], alias);
+          if (!releaseFirst) {
+            releasing = registry.release(original);
+            await flush();
+          }
+          expect(rpc.called('doc.close'), hasLength(releaseFirst ? 1 : 0));
+          expect(
+            rpc.calls
+                .where((call) => call.$1 != 'doc.lease')
+                .map((call) => (call.$1, call.$2['path'])),
+            [
+              ('doc.open', path),
+              if (releaseFirst) ('doc.close', path),
+              ('doc.open', alias),
+            ],
+          );
+        } finally {
+          gate.complete();
+        }
+
+        final reopened = await opening;
+        await releasing;
+        expect(reopened, releaseFirst ? isNot(same(original)) : same(original));
+        expect(rpc.called('doc.close'), hasLength(releaseFirst ? 1 : 0));
+        await registry.release(reopened);
+        expect(rpc.called('doc.close').map((args) => args['path']), [
+          if (releaseFirst) path,
+          path,
+        ]);
+      },
+    );
+  }
 
   test('registry_config_and_syntax_do_not_block_other_documents', () async {
     final config = Completer<String?>();

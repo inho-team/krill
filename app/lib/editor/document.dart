@@ -77,6 +77,7 @@ class EditorDocument extends ChangeNotifier {
   int _epoch = 0;
   int _editRejections = 0;
 
+  bool get isAttached => _attached && !_closed;
   bool get leasedByMe => you != null && leaseHolder == you;
   bool get hasUnsavedChanges {
     if (dirty) return true;
@@ -128,7 +129,9 @@ class EditorDocument extends ChangeNotifier {
   }
 
   Future<void> attach({bool Function(String canonicalPath)? claimPath}) async {
-    _docEvents ??= rpc.docEvents.listen(applyEvent);
+    _docEvents ??= rpc.docEvents.listen((event) {
+      if (_attached) applyEvent(event);
+    });
     _reconnected ??= rpc.reconnected.listen(
       (_) => unawaited(_recover(reconnect: true)),
     );
@@ -174,6 +177,7 @@ class EditorDocument extends ChangeNotifier {
     final previous = path;
     final canonical = result.path;
     final next = canonical == null || canonical.isEmpty ? previous : canonical;
+    // A rejected claim leaves the connection's attachment with the owner.
     if (!_closed && claimPath != null && !claimPath(next)) return null;
     path = next;
     _attached = true;
