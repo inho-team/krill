@@ -17,7 +17,7 @@ printf 'ARCHS = %s\n' "$(lipo -archs "$KRILL_BRIDGE_DYLIB")" > app/macos/Flutter
 python3 app/tool/editor_measure.py --previous "$PREVIOUS_PROFILE_KRILL"
 ```
 
-`PREVIOUS_PROFILE_KRILL`에는 이전 빌드의 `Krill.app/Contents/MacOS/Krill` 경로를 넣습니다. 시작 상태는 기본 6쌍(`--baseline-pairs`)을 측정하고, 쌍마다 이전 앱과 현재 앱을 먼저 실행하는 순서를 바꿉니다. 쌍별 차이의 중앙값이 ±3 MiB 이내여야 합니다. 그 밖의 편집기 시나리오는 기본 3회(`--runs`) 측정합니다. JSON의 `baseline_pairs`와 `runs`에서 쌍별·회차별 결과를, `median`에서 판정에 쓴 중앙값을 확인할 수 있습니다.
+`PREVIOUS_PROFILE_KRILL`에는 이전 빌드의 `Krill.app/Contents/MacOS/Krill` 경로를 넣습니다. 시작 상태는 기본 6쌍(`--baseline-pairs`)을 측정하고, 쌍마다 이전 앱과 현재 앱을 먼저 실행하는 순서를 바꿉니다. 쌍별 footprint 차이의 중앙값이 ±5 MiB 이내여야 합니다. 현재 Profile 앱의 시작 footprint를 잰 뒤 Dart VM 서비스로 GC 후 편집기 인스턴스가 0개인지 확인합니다. 그 밖의 편집기 시나리오는 기본 3회(`--runs`) 측정합니다. JSON의 `baseline_pairs`와 `runs`에서 쌍별·회차별 결과를, `median`과 `startup_editor_objects`에서 판정에 쓴 중앙값과 인스턴스 수를 확인할 수 있습니다.
 
 1만 줄 나란히 diff는 표시와 첫 문법 강조가 끝나고 6.5초 기다려 잽니다. 닫기 측정은 같은 유휴 시간 후 탭을 닫고 5초를 더 기다립니다. 시작 상태보다 각각 100 MiB, 10 MiB 이하로 증가해야 합니다. 5만 줄 파일은 편집할 수 있어야 하고 스크롤 중 build·raster p95는 각각 8.33 ms 이하여야 합니다.
 

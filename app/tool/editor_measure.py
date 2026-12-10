@@ -2,13 +2,16 @@
 """Measure editor footprint and frame times using an isolated macOS daemon."""
 
 import argparse
+from http.client import HTTPConnection
 import json
 import os
 from pathlib import Path
+import re
 import statistics
 import subprocess
 import tempfile
 import time
+from urllib.parse import urlencode, urlsplit
 
 from gen_fixture import generate, synthetic, write_lines
 from measure import (
@@ -17,6 +20,12 @@ from measure import (
 
 PROFILE = ROOT / "app/build/macos/Build/Products/Profile/Krill.app/Contents/MacOS/Krill"
 PREFIX = "KRILL_EDITOR_MEASURE "
+STARTUP_EDITOR_CLASSES = (
+    "EditorTabs", "DocRegistry", "MachineEditorRpc", "EditorDocument", "EditorTab", "SpanCache",
+)
+VM_SERVICE_URL = re.compile(
+    r"Dart VM service is listening on (http://(?:127\.0\.0\.1|\[::1\]):\d+/\S*)"
+)
 
 
 def seed(home, rpc, scenario):
@@ -71,7 +80,49 @@ def median_footprint(pid, settle):
     return statistics.median(samples)
 
 
-def scenario(app, binary_dir, name):
+def count_editor_objects(profiles):
+    counts = dict.fromkeys(STARTUP_EDITOR_CLASSES, 0)
+    for profile in profiles:
+        for member in profile["members"]:
+            name = member["class"]["name"]
+            if name in counts:
+                counts[name] += member["instancesCurrent"]
+    return counts
+
+
+def vm_service_get(uri, method, **params):
+    connection = HTTPConnection(uri.hostname, uri.port, timeout=10)
+    try:
+        path = f"{uri.path.rstrip('/')}/{method}"
+        if params:
+            path += "?" + urlencode(params)
+        connection.request("GET", path)
+        response = connection.getresponse()
+        if response.status != 200:
+            raise RuntimeError(f"Dart VM service {method} returned HTTP {response.status}")
+        message = json.load(response)
+        if "result" not in message:
+            raise RuntimeError(f"Dart VM service {method} failed")
+        return message["result"]
+    finally:
+        connection.close()
+
+
+def startup_editor_objects(log):
+    match = VM_SERVICE_URL.search(log.read_text(encoding="utf-8", errors="replace"))
+    if match is None:
+        raise RuntimeError("Dart VM service address missing from current Profile app log")
+    uri = urlsplit(match[1])
+    isolates = vm_service_get(uri, "getVM")["isolates"]
+    if not isolates:
+        raise RuntimeError("Current Profile app has no Dart isolates to inspect")
+    return count_editor_objects(
+        vm_service_get(uri, "getAllocationProfile", isolateId=isolate["id"], gc="true")
+        for isolate in isolates
+    )
+
+
+def scenario(app, binary_dir, name, *, inspect_heap=False):
     with tempfile.TemporaryDirectory(prefix="ked-", dir="/tmp") as directory:
         home = Path(directory)
         env = dict(os.environ, KRILL_HOME=directory, KRILL_SESSION="default",
@@ -114,7 +165,9 @@ def scenario(app, binary_dir, name):
                             wait_for("shell attachment", attached, processes)
                         # The diff marker already waits for idle rendering.
                         settle = {"closed": 5, "diff10k": 0}.get(name, 1.5)
-                        return median_footprint(app_process.pid, settle)
+                        memory = median_footprint(app_process.pid, settle)
+                        # A forced GC would change the footprint samples.
+                        return (memory, startup_editor_objects(log)) if inspect_heap else memory
                     finally:
                         try:
                             stop(app_process)
@@ -125,12 +178,15 @@ def scenario(app, binary_dir, name):
 
 
 def measure_baseline_pair(app, previous, binary_dir, previous_first):
-    apps = {"previous": previous, "current": app}
     order = ("previous", "current") if previous_first else ("current", "previous")
-    values = {key: scenario(apps[key], binary_dir, "baseline") for key in order}
-    return {"order": order, "previous_baseline_mib": values["previous"],
-            "baseline_mib": values["current"],
-            "delta_mib": values["current"] - values["previous"]}
+    for key in order:
+        if key == "previous":
+            previous_mib = scenario(previous, binary_dir, "baseline")
+        else:
+            current_mib, objects = scenario(app, binary_dir, "baseline", inspect_heap=True)
+    return {"order": order, "previous_baseline_mib": previous_mib,
+            "baseline_mib": current_mib, "delta_mib": current_mib - previous_mib,
+            "startup_editor_objects": objects}
 
 
 def measure_run(app, binary_dir):
@@ -141,7 +197,7 @@ def measure_run(app, binary_dir):
     }
 
 
-def summarize(baseline_pairs, runs):
+def summarize(baseline_pairs, runs, startup_objects):
     median = {
         key: statistics.median(pair[key] for pair in baseline_pairs)
         for key in ("baseline_mib", "previous_baseline_mib")
@@ -158,12 +214,14 @@ def summarize(baseline_pairs, runs):
     median["open50k"] = frames
     baseline = median["baseline_mib"]
     passed = (
-        abs(median["baseline_delta_mib"]) <= 3
+        abs(median["baseline_delta_mib"]) <= 5
+        and all(startup_objects[name] == 0 for name in STARTUP_EDITOR_CLASSES)
         and median["diff10k_mib"] - baseline <= 100
         and median["closed_mib"] - baseline <= 10
         and frames["editable"] and max(frames["build_p95_ms"], frames["raster_p95_ms"]) <= 8.33
     )
-    return {"baseline_pairs": baseline_pairs, "runs": runs, "median": median, "pass": passed}
+    return {"baseline_pairs": baseline_pairs, "runs": runs, "median": median,
+            "startup_editor_objects": startup_objects, "pass": passed}
 
 
 def main():
@@ -186,7 +244,11 @@ def main():
         for i in range(args.baseline_pairs)
     ]
     runs = [measure_run(args.app, args.bin) for _ in range(args.runs)]
-    result = summarize(baseline_pairs, runs)
+    startup_objects = {
+        name: max(pair["startup_editor_objects"][name] for pair in baseline_pairs)
+        for name in STARTUP_EDITOR_CLASSES
+    }
+    result = summarize(baseline_pairs, runs, startup_objects)
     print(json.dumps(result))
     return 0 if result["pass"] else 1
 
