@@ -1,0 +1,253 @@
+//! Wiki commands: notes, sources, reading, search and change batches.
+
+use std::fmt::Write as _;
+use std::fs;
+use std::path::PathBuf;
+use std::process::Command;
+
+use krill_protocol::bots::BotResult;
+use krill_protocol::wiki::{AddResult, ListResult, ProposeResult, ShowResult};
+use sha2::{Digest, Sha256};
+
+use super::fixture::{Fixture, json_result, text};
+use super::tickets::{create_bot, error_code, fake_claude, krill};
+
+/// Largest raw source the CLI sends: 12 MiB.
+const MAX_RAW_BYTES: u64 = 12 << 20;
+
+fn wiki_dir(f: &Fixture) -> PathBuf {
+    f.home.join("wiki")
+}
+
+/// Runs `krill wiki` as the user with the test's own wiki folder.
+fn wiki(f: &Fixture) -> Command {
+    let mut cli = krill(f);
+    let _ = cli.env("KRILL_WIKI_DIR", wiki_dir(f)).arg("wiki");
+    cli
+}
+
+fn run(f: &Fixture, args: &[&str]) -> String {
+    text(wiki(f).args(args).output().unwrap())
+}
+
+fn last_line(output: &str) -> &str {
+    output.lines().last().unwrap()
+}
+
+#[test]
+fn wiki_add_file_and_list() {
+    let f = Fixture::new();
+    let source = f.home.join("회의 메모.txt");
+    fs::write(&source, "맥미니에서 데몬을 돌린다").unwrap();
+    let added: AddResult = json_result(&run(&f, &["add", source.to_str().unwrap(), "--json"]));
+    assert!(added.path.starts_with("raw/"), "{added:?}");
+    let extension = std::path::Path::new(&added.path).extension();
+    assert_eq!(extension, Some("txt".as_ref()), "{added:?}");
+    let stored = fs::read_to_string(wiki_dir(&f).join(&added.path)).unwrap();
+    assert_eq!(stored, "맥미니에서 데몬을 돌린다");
+
+    let human = run(&f, &["add", source.to_str().unwrap()]);
+    assert!(human.contains("path=raw/"), "{human}");
+    assert!(last_line(&human).starts_with("Next: "), "{human}");
+
+    let noted = run(&f, &["note", "사용자는 아침에 일한다"]);
+    assert!(noted.contains("id="), "{noted}");
+
+    let listed = run(&f, &["list"]);
+    assert!(listed.contains("pages/profile.md\tProfile"), "{listed}");
+    assert_eq!(last_line(&listed), "Next: ", "{listed}");
+    let listed: ListResult = json_result(&run(&f, &["list", "--json"]));
+    assert_eq!(listed.pending_batch, None);
+}
+
+#[test]
+fn wiki_add_url_detected() {
+    let f = Fixture::new();
+    let added: AddResult =
+        json_result(&run(&f, &["add", "https://example.com/rust?x=1", "--json"]));
+    assert!(added.path.ends_with("-link.md"), "{added:?}");
+    let stored = fs::read_to_string(wiki_dir(&f).join(&added.path)).unwrap();
+    assert_eq!(stored, "url = \"https://example.com/rust?x=1\"\n");
+
+    let memo: AddResult = json_result(&run(&f, &["add", "--text", "짧은 메모", "--json"]));
+    assert!(memo.path.ends_with("-memo.md"), "{memo:?}");
+    let stored = fs::read_to_string(wiki_dir(&f).join(&memo.path)).unwrap();
+    assert_eq!(stored, "짧은 메모");
+
+    let missing = wiki(&f)
+        .args(["add", "no-such-file.txt", "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(missing.status.code(), Some(1), "{missing:?}");
+    let both = wiki(&f)
+        .args(["add", "https://example.com", "--text", "x"])
+        .output()
+        .unwrap();
+    assert_eq!(both.status.code(), Some(2), "{both:?}");
+}
+
+#[test]
+fn wiki_add_size_limit_is_checked_before_sending() {
+    let f = Fixture::new();
+    let over = f.home.join("over.bin");
+    fs::File::create(&over)
+        .unwrap()
+        .set_len(MAX_RAW_BYTES + 1)
+        .unwrap();
+    let output = wiki(&f)
+        .args(["add", over.to_str().unwrap(), "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(error_code(&output), krill_protocol::errors::WIKI_TOO_LARGE);
+    let human = wiki(&f)
+        .args(["add", over.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert_eq!(human.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&human.stderr).contains("12 MiB"),
+        "{human:?}"
+    );
+    // Exactly 12 MiB passes the source limit, but its base64 form overflows one RPC frame.
+    let exact = f.home.join("exact.bin");
+    fs::File::create(&exact)
+        .unwrap()
+        .set_len(MAX_RAW_BYTES)
+        .unwrap();
+    let output = wiki(&f)
+        .args(["add", exact.to_str().unwrap(), "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(error_code(&output), krill_protocol::errors::WIKI_TOO_LARGE);
+    // Nothing was sent, so no daemon was started for the oversize sources.
+    assert!(!f.paths.root.exists());
+
+    // A source this close to the limit still fits one RPC frame once base64-encoded.
+    let near = f.home.join("near.bin");
+    let size = MAX_RAW_BYTES - 1024;
+    fs::File::create(&near).unwrap().set_len(size).unwrap();
+    let added: AddResult = json_result(&run(&f, &["add", near.to_str().unwrap(), "--json"]));
+    let stored = fs::metadata(wiki_dir(&f).join(&added.path)).unwrap();
+    assert_eq!(stored.len(), size);
+}
+
+#[test]
+fn wiki_show_hash_matches_sha256() {
+    let f = Fixture::new();
+    let shown = run(&f, &["show", "pages/profile.md"]);
+    assert!(shown.contains("title = \"Profile\""), "{shown}");
+
+    let hashed = run(&f, &["show", "pages/profile.md", "--hash"]);
+    let bytes = fs::read(wiki_dir(&f).join("pages/profile.md")).unwrap();
+    let digest = Sha256::digest(&bytes);
+    let hex = digest.iter().fold(String::new(), |mut hex, byte| {
+        write!(hex, "{byte:02x}").unwrap();
+        hex
+    });
+    let expected = format!("{hex}\n");
+    assert_eq!(hashed, expected);
+
+    let missing = wiki(&f)
+        .args(["show", "pages/none.md", "--hash"])
+        .output()
+        .unwrap();
+    assert_eq!(missing.status.code(), Some(1), "{missing:?}");
+    assert!(missing.stdout.is_empty(), "{missing:?}");
+    assert!(
+        String::from_utf8_lossy(&missing.stderr).contains("위키 페이지가 없습니다"),
+        "{missing:?}"
+    );
+    let raw: ShowResult = json_result(&run(&f, &["show", "pages/none.md", "--hash", "--json"]));
+    assert_eq!(raw.hash, None);
+}
+
+#[test]
+fn wiki_batch_show_points_to_app() {
+    let f = Fixture::new();
+    let path = fake_claude(&f);
+    create_bot(&f, &path, &["secretary", "--role", "secretary"]);
+    let opened: BotResult = json_result(&text(
+        krill(&f)
+            .env("PATH", &path)
+            .args(["bot", "open", "secretary", "--json"])
+            .output()
+            .unwrap(),
+    ));
+    let home = opened.bot.home_terminal.unwrap().to_string();
+    let batch = f.home.join("batch.json");
+    fs::write(
+        &batch,
+        serde_json::json!({"changes": [{
+            "path": "pages/rust.md",
+            "op": "create",
+            "base_hash": null,
+            "content": "+++\ntitle = \"Rust\"\n+++\n소유권을 배운다\n",
+            "reason": "새 지식",
+        }]})
+        .to_string(),
+    )
+    .unwrap();
+
+    let forbidden = wiki(&f)
+        .args(["propose", "--file", batch.to_str().unwrap(), "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(
+        error_code(&forbidden),
+        krill_protocol::errors::WIKI_FORBIDDEN
+    );
+    let proposed: ProposeResult = json_result(&text(
+        wiki(&f)
+            .env("KRILL_TERMINAL_ID", &home)
+            .args(["propose", "--file", batch.to_str().unwrap(), "--json"])
+            .output()
+            .unwrap(),
+    ));
+    assert_eq!(proposed.changes, 1);
+    let id = proposed.batch.to_string();
+
+    let shown = run(&f, &["batch", "show", &id]);
+    assert!(shown.contains("pages/rust.md"), "{shown}");
+    assert!(shown.contains("대기"), "{shown}");
+    assert!(shown.contains("새 지식"), "{shown}");
+    assert!(shown.contains("+소유권을 배운다"), "{shown}");
+    assert!(
+        last_line(&shown).contains("앱이나 기기에서 승인하세요"),
+        "{shown}"
+    );
+
+    let listed = run(&f, &["list"]);
+    assert_eq!(
+        last_line(&listed),
+        format!("Next: krill wiki batch show {id}"),
+        "{listed}"
+    );
+
+    for decision in ["apply", "reject"] {
+        let output = wiki(&f).args(["batch", decision, &id]).output().unwrap();
+        assert_eq!(output.status.code(), Some(2), "{decision}: {output:?}");
+    }
+    let help = run(&f, &["batch", "--help"]);
+    assert!(
+        !help.contains("apply") && !help.contains("reject"),
+        "{help}"
+    );
+}
+
+#[test]
+fn wiki_search_prints_hits() {
+    let f = Fixture::new();
+    let _listed = run(&f, &["list"]);
+    fs::write(
+        wiki_dir(&f).join("pages/rust.md"),
+        "+++\ntitle = \"Rust 메모\"\nsummary = \"언어\"\n+++\nThe borrow checker enforces ownership.\n",
+    )
+    .unwrap();
+
+    let found = run(&f, &["search", "borrow checker"]);
+    assert!(found.contains("pages/rust.md\tRust 메모"), "{found}");
+    assert!(last_line(&found).starts_with("Next: "), "{found}");
+
+    let none = run(&f, &["search", "zebra crossing", "--limit", "5"]);
+    assert!(!none.contains("pages/"), "{none}");
+}
