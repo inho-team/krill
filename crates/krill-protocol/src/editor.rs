@@ -141,6 +141,9 @@ pub struct DocOpenResult {
     pub text: String,
     /// Last known disk hash, if available.
     pub disk_hash: Option<String>,
+    /// Whether the observed disk contents differ from the buffer's save base.
+    #[serde(default)]
+    pub disk_changed: bool,
     /// Whether the buffer has unsaved changes.
     pub dirty: bool,
     /// Current editing lease holder, if any.

@@ -24,6 +24,8 @@ class FakeEditorRpc implements EditorRpc {
   bool disconnectEdits = false;
   bool binary = false;
   bool dirty = false;
+  String? diskHash = 'old';
+  bool? diskChanged;
   Object? changeError;
 
   @override
@@ -40,7 +42,8 @@ class FakeEditorRpc implements EditorRpc {
       'doc.open' => {
         'version': version,
         'text': text,
-        'disk_hash': 'old',
+        'disk_hash': diskHash,
+        'disk_changed': diskChanged,
         'dirty': dirty,
         'lease': lease?.toJson(),
         'you': you.toJson(),
@@ -296,6 +299,38 @@ void main() {
     expect(rpc.called('doc.open'), hasLength(2));
     expect(doc.controller.text, 'clean');
     expect(doc.dirty, isFalse);
+  });
+
+  test('version_mismatch_reports_discarded_local_edit', () async {
+    final notices = <EditorNotice>[];
+    final sub = doc.notices.listen(notices.add);
+    addTearDown(sub.cancel);
+    await doc.open();
+    rpc.changeError = const RpcFailure(-1, 'doc_version_mismatch');
+    rpc.version = 5;
+    rpc.text = 'remote';
+    doc.controller.replaceSelection('local');
+    await flush();
+    expect(doc.controller.text, 'remote');
+    expect(doc.version, 5);
+    expect(notices.map((notice) => notice.name), contains('editRejected'));
+  });
+
+  test('resync_recalculates_deleted_changed_and_clean_disk_state', () async {
+    rpc.dirty = true;
+    rpc.diskChanged = true;
+    await doc.open();
+    expect(doc.diskState, DiskState.changedOnDisk);
+    rpc.diskHash = null;
+    rpc.reconnect(recoveredText: 'abc');
+    await flush();
+    expect(doc.diskState, DiskState.deletedOnDisk);
+    rpc.diskHash = 'new';
+    rpc.diskChanged = false;
+    rpc.dirty = false;
+    rpc.reconnect(recoveredText: 'fresh');
+    await flush();
+    expect(doc.diskState, DiskState.inSync);
   });
 
   test('registry_opens_once_per_path', () async {

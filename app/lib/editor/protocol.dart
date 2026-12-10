@@ -64,6 +64,7 @@ class DocOpenResult {
     required this.version,
     required this.text,
     required this.diskHash,
+    this.diskChanged,
     required this.dirty,
     required this.lease,
     required this.you,
@@ -74,6 +75,7 @@ class DocOpenResult {
     version: json['version'] as int,
     text: json['text'] as String,
     diskHash: json['disk_hash'] as String?,
+    diskChanged: json['disk_changed'] as bool?,
     dirty: json['dirty'] as bool,
     lease: _holder(json['lease']),
     you: Holder.fromJson(json['you'] as JsonObject),
@@ -83,6 +85,7 @@ class DocOpenResult {
   final int version;
   final String text;
   final String? diskHash;
+  final bool? diskChanged;
   final bool dirty;
   final Holder? lease;
   final Holder you;
@@ -92,6 +95,7 @@ class DocOpenResult {
     'version': version,
     'text': text,
     'disk_hash': diskHash,
+    'disk_changed': ?diskChanged,
     'dirty': dirty,
     'lease': lease?.toJson(),
     'you': you.toJson(),

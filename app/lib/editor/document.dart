@@ -73,6 +73,7 @@ class EditorDocument extends ChangeNotifier {
   Future<SaveResult>? _saving;
   void Function(String from, String to)? onRename;
   int _epoch = 0;
+  int _editRejections = 0;
 
   bool get leasedByMe => you != null && leaseHolder == you;
   bool get readOnly => _standalone
@@ -148,7 +149,17 @@ class EditorDocument extends ChangeNotifier {
     version = result.version;
     you = result.you;
     leaseHolder = result.lease;
+    final diskChanged =
+        result.diskChanged ??
+        (result.dirty &&
+            (diskState == DiskState.changedOnDisk ||
+                (diskHash != null && diskHash != result.diskHash)));
     diskHash = result.diskHash;
+    diskState = diskHash == null
+        ? DiskState.deletedOnDisk
+        : diskChanged
+        ? DiskState.changedOnDisk
+        : DiskState.inSync;
     dirty = result.dirty || (keepBuffer && _pending.isNotEmpty);
     _tooLarge = result.readOnly || _sizeRejected;
     failure = null;
@@ -335,10 +346,10 @@ class EditorDocument extends ChangeNotifier {
         _offline = true;
         return;
       }
+      _editRejections++;
       if (code == EditorErrors.docNotLeased) {
         _loseLease(null);
-      } else if (code != EditorErrors.docVersionMismatch &&
-          code != EditorErrors.fsTooLarge) {
+      } else if (code != EditorErrors.fsTooLarge) {
         _notices.add(EditorNotice.editRejected);
       }
       unawaited(_recoverAfterError(code));
@@ -367,6 +378,7 @@ class EditorDocument extends ChangeNotifier {
       return const SaveFailed(EditorErrors.docNotLeased);
     }
     if (controller.isComposing) return const SaveFailed('composing');
+    final editRejections = _editRejections;
     if (text != null && text != controller.text) {
       final lines = controller.codeLines;
       final current = lines.asString(controller.options.lineBreak);
@@ -375,11 +387,14 @@ class EditorDocument extends ChangeNotifier {
         CodeTextEdit(0, 0, controller.lineCount - 1, last.length, text),
       ]);
     }
-    while (_sending != null) {
-      await _sending;
+    while (_sending != null || _syncing != null) {
+      await (_sending ?? _syncing);
     }
     if (!leasedByMe || _closed) {
       return const SaveFailed(EditorErrors.docNotLeased);
+    }
+    if (editRejections != _editRejections || _recoveryRemoteText != null) {
+      return const SaveFailed(EditorErrors.editConflict);
     }
     if (_pending.isNotEmpty || _offline) {
       return const SaveFailed(EditorErrors.unavailable);
@@ -458,6 +473,12 @@ class EditorDocument extends ChangeNotifier {
         _applyExternal(event.changes!);
         version = event.version;
         dirty = event.dirty!;
+        if (!dirty) {
+          diskHash = event.diskHash;
+          diskState = diskHash == null
+              ? DiskState.deletedOnDisk
+              : DiskState.inSync;
+        }
         notifyListeners();
       case DocEventKind.disk:
         diskHash = event.diskHash;

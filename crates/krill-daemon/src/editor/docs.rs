@@ -620,6 +620,7 @@ impl Doc {
             version: self.version,
             text: self.text.clone(),
             disk_hash: self.observed_hash.clone(),
+            disk_changed: self.observed_hash != self.disk_hash,
             dirty: self.dirty,
             lease: self.holder().cloned(),
             you: actor.holder.clone(),
