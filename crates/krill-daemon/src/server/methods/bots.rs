@@ -48,6 +48,33 @@ pub(super) fn call(server: &Server, method: &str, args: Value) -> Result<Value, 
     }
 }
 
+/// Saves reported sessions only for terminals already assigned to a bot.
+pub(super) fn persist_reported_session(server: &Server, terminal: TermId) {
+    let id = i64::from(terminal.0);
+    let bindings = server.store.with(|store| {
+        store.tx(|tx| {
+            let home = registry::by_home_terminal(tx, id)?.is_some();
+            let job = core_jobs::running(tx)?
+                .into_iter()
+                .any(|(_, _, terminal)| terminal == Some(id));
+            Ok((home, job))
+        })
+    });
+    match bindings {
+        Ok((home, job)) => {
+            if home {
+                let _changed = home_chat::persist_session(server, terminal);
+            }
+            if job {
+                crate::bots::jobs::persist_session(server, terminal);
+            }
+        }
+        Err(error) => diagnostic(format_args!(
+            "cannot check bot session bindings for terminal {id}: {error}"
+        )),
+    }
+}
+
 /// Names the bot a caller terminal speaks for: its Home Chat or a running job session.
 ///
 /// Terminal `0` and any other terminal speak for no bot.

@@ -295,8 +295,7 @@ fn report_session(
     }
     let terminal = TermId(id);
     server.runtime.report_session(terminal, session)?;
-    let _changed = crate::bots::home_chat::persist_session(server, terminal);
-    crate::bots::jobs::persist_session(server, terminal);
+    bots::persist_reported_session(server, terminal);
     value(Empty {})
 }
 
