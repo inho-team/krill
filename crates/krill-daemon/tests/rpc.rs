@@ -44,6 +44,8 @@ mod git;
 mod layout;
 #[path = "rpc/power.rs"]
 mod power;
+#[path = "rpc/search.rs"]
+mod search;
 #[path = "rpc/size.rs"]
 mod size;
 #[path = "rpc/usage.rs"]

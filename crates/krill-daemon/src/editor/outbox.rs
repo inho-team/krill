@@ -28,10 +28,16 @@ pub(crate) struct OutboxSub {
     id: u64,
 }
 
+pub(crate) struct PausedOutbox {
+    queues: Arc<Queues>,
+    conn: ConnId,
+}
+
 struct Queue {
     wake: Weak<Wake>,
     events: VecDeque<(Arc<Event>, usize)>,
     bytes: usize,
+    paused: bool,
     cursor: BTreeMap<u64, Cursor>,
 }
 
@@ -48,6 +54,7 @@ impl Outbox {
             wake,
             events: VecDeque::new(),
             bytes: 0,
+            paused: false,
             cursor: BTreeMap::new(),
         });
         let _previous = queue.cursor.insert(
@@ -64,16 +71,21 @@ impl Outbox {
         }
     }
 
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "Editor event producers are added in later tasks")
-    )]
     pub(crate) fn send(&self, conn: ConnId, event: Event) -> bool {
         let size = event_size(&event);
         let mut queues = self.queues.lock().unwrap_or_else(PoisonError::into_inner);
         queues
             .get_mut(&conn)
             .is_some_and(|queue| queue.push(Arc::new(event), size))
+    }
+
+    pub(crate) fn pause(&self, conn: ConnId) -> Option<PausedOutbox> {
+        let mut queues = self.queues.lock().unwrap_or_else(PoisonError::into_inner);
+        queues.get_mut(&conn)?.paused = true;
+        Some(PausedOutbox {
+            queues: Arc::clone(&self.queues),
+            conn,
+        })
     }
 
     pub(crate) fn send_all(&self, conns: impl IntoIterator<Item = ConnId>, event: &Event) {
@@ -128,7 +140,7 @@ impl Queue {
 impl OutboxSub {
     pub(crate) fn try_recv(&self) -> Option<Event> {
         let mut queues = self.queues.lock().unwrap_or_else(PoisonError::into_inner);
-        let queue = queues.get_mut(&self.conn)?;
+        let queue = queues.get_mut(&self.conn).filter(|queue| !queue.paused)?;
         let cursor = queue.cursor.get_mut(&self.id)?;
         let event = Arc::clone(&queue.events.get(cursor.index)?.0);
         cursor.index += 1;
@@ -141,8 +153,22 @@ impl OutboxSub {
         let mut queues = self.queues.lock().unwrap_or_else(PoisonError::into_inner);
         queues
             .get_mut(&self.conn)
+            .filter(|queue| !queue.paused)
             .and_then(|queue| queue.cursor.get_mut(&self.id))
             .is_some_and(|cursor| std::mem::take(&mut cursor.missed))
+    }
+}
+
+impl Drop for PausedOutbox {
+    fn drop(&mut self) {
+        let mut queues = self.queues.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(queue) = queues.get_mut(&self.conn) else {
+            return;
+        };
+        queue.paused = false;
+        if let Some(wake) = queue.wake.upgrade() {
+            wake.notify();
+        }
     }
 }
 

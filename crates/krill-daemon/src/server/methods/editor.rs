@@ -23,6 +23,7 @@ use super::{Server, value};
 
 mod apply;
 mod documents;
+mod search;
 
 pub(super) fn call(
     server: &Server,
@@ -43,7 +44,10 @@ pub(super) fn call(
         }),
         FS_PROJECT_DIR => editor_params(args).and_then(|params| project_dir(server, &params)),
         EDITOR_SETTINGS => editor_params(args).and_then(|params| run_templates(server, &params)),
-        _ => return documents::call(server, peer, method, args),
+        _ => {
+            return documents::call(server, peer, method, args)
+                .or_else(|| search::call(server, peer, method, args));
+        }
     })
 }
 

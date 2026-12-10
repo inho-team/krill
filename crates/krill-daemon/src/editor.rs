@@ -19,12 +19,14 @@ mod outbox;
 mod receipts;
 mod recovery;
 pub(crate) mod scope;
+pub(crate) mod search;
 pub(crate) mod watch;
 
 use docs::DocStore;
 pub(crate) use outbox::{Outbox, OutboxSub};
 use receipts::Receipts;
 use recovery::Recovery;
+use search::Searches;
 use watch::FileWatcher;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -68,6 +70,7 @@ pub(crate) struct Editor {
     pub(crate) docs: Arc<DocStore>,
     pub(crate) receipts: Receipts,
     pub(crate) home: PathBuf,
+    pub(crate) searches: Searches,
     watcher: Arc<FileWatcher>,
     disk_writes: Mutex<()>,
 }
@@ -90,6 +93,7 @@ impl Editor {
             docs,
             receipts: Receipts::default(),
             home: crate::bots::jobs::krill_home(&paths.root),
+            searches: Searches::default(),
             watcher,
             disk_writes: Mutex::default(),
         }
@@ -102,6 +106,7 @@ impl Editor {
     }
 
     pub(crate) fn disconnected(&self, conn: ConnId) {
+        self.searches.cancel_conn(conn);
         self.receipts.forget(conn);
         self.docs.disconnect(conn);
     }
@@ -111,7 +116,7 @@ impl Editor {
         expect(dead_code, reason = "Editor lifecycle checks use the idle diagnostic")
     )]
     pub(crate) fn idle(&self) -> bool {
-        self.docs.open_count() == 0 && !self.watcher.is_running()
+        self.docs.open_count() == 0 && !self.watcher.is_running() && self.searches.is_empty()
     }
 }
 
@@ -206,6 +211,43 @@ mod tests {
         for id in [1, 2] {
             editor.docs.close(actor(id).conn, &fixture.path).unwrap();
         }
+        let deadline = Instant::now() + Duration::from_secs(1);
+        while !editor.idle() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(editor.idle());
+    }
+
+    #[test]
+    fn disconnect_cancels_searches() {
+        use krill_core::search::TextQuery;
+        use std::fs;
+        use std::sync::Arc;
+
+        let fixture = Fixture::new();
+        let editor = Editor::new(&SessionPaths::at(fixture.dir.clone(), "test"));
+        for index in 0..128 {
+            fs::File::create(fixture.dir.join(index.to_string()))
+                .unwrap()
+                .set_len(1 << 20)
+                .unwrap();
+        }
+        let conn = actor(1).conn;
+        let query = TextQuery {
+            root: fixture.dir.clone(),
+            query: "absent".into(),
+            regex: false,
+            case: true,
+            word: false,
+            include: Vec::new(),
+            exclude: Vec::new(),
+        };
+        let _id = editor
+            .searches
+            .start(conn, query, Arc::clone(&editor.outbox))
+            .unwrap();
+        assert!(!editor.idle());
+        editor.disconnected(conn);
         let deadline = Instant::now() + Duration::from_secs(1);
         while !editor.idle() && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(5));

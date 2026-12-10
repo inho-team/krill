@@ -135,7 +135,10 @@ impl Sink for Matches<'_, '_> {
         let mut running = self.batch.running();
         self.matcher
             .find_iter_at(group.buffer(), range.start, |hit| {
-                if !running || hit.start() >= range.end {
+                if !running
+                    || hit.start() > range.end
+                    || (hit.start() == range.end && range.end < group.buffer().len())
+                {
                     return false;
                 }
                 let start = offset + hit.start() - range.start;

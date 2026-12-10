@@ -78,7 +78,7 @@ fn walk(root: &Path, include: &[String], exclude: &[String]) -> Result<Walk, Sea
         .hidden(false)
         .git_ignore(true)
         .require_git(false)
-        .filter_entry(|entry| entry.depth() == 0 || entry.file_name() != ".git")
+        .filter_entry(|entry| entry.depth() == 0 || !entry.file_name().eq_ignore_ascii_case(".git"))
         .sort_by_file_name(std::ffi::OsStr::cmp)
         .overrides(globs.build().map_err(|error| invalid_glob(&error))?)
         .build())

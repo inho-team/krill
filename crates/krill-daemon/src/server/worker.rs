@@ -94,6 +94,9 @@ impl Worker<'_, '_> {
         }
         let channel_id = self.connection.allocate_channel(self.next_channel);
         let limit = methods::reply_limit(&request.method);
+        // A fast search may finish while its start response is being queued.
+        let _pending_search_reply = (request.method == krill_protocol::editor::SEARCH_TEXT)
+            .then(|| self.server.editor.outbox.pause(self.peer.conn));
         let Reply {
             result,
             channel,
