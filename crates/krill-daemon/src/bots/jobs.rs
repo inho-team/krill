@@ -514,12 +514,14 @@ mod tests {
     #[test]
     fn place_reads_paths_and_worktree_selectors() {
         let home = Path::new("/bots/web");
+        let absolute = if cfg!(windows) {
+            r"C:\src\app"
+        } else {
+            "/src/app"
+        };
         assert_eq!(place(None, home), (home.to_path_buf(), None));
         assert_eq!(place(Some("  "), home), (home.to_path_buf(), None));
-        assert_eq!(
-            place(Some("/src/app"), home),
-            (PathBuf::from("/src/app"), None)
-        );
+        assert_eq!(place(Some(absolute), home), (PathBuf::from(absolute), None));
         assert_eq!(
             place(Some("branch:fix"), home),
             (home.to_path_buf(), Some("branch:fix".into()))

@@ -17,21 +17,26 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   flutter_rust_bridge: 2.13.0
+  freezed_annotation: 3.1.0
   http: 1.6.0
   intl: 0.20.3
   material_ui: 1.12.0
   mobile_scanner: 7.5.0
   path_provider: 2.1.6
   path_provider_foundation: 2.5.1
+  re_editor:
+    path: third_party/re_editor
   rust_lib_krill:
     path: rust_builder
   window_manager: 0.5.1
   xterm_plus: 4.1.0
 
 dev_dependencies:
+  build_runner: 2.17.1
   flutter_lints: 6.0.0
   flutter_test:
     sdk: flutter
+  freezed: 4.0.3
   integration_test:
     sdk: flutter
 

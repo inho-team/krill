@@ -32,14 +32,24 @@ mod bots;
 mod browser;
 #[path = "rpc/chat.rs"]
 mod chat;
+#[path = "rpc/editor.rs"]
+mod editor;
+#[path = "rpc/editor_docs.rs"]
+mod editor_docs;
+#[path = "rpc/editor_resources.rs"]
+mod editor_resources;
 #[path = "rpc/fs.rs"]
 mod files;
 #[path = "rpc/git.rs"]
 mod git;
 #[path = "rpc/layout.rs"]
 mod layout;
+#[path = "rpc/lsp.rs"]
+mod lsp;
 #[path = "rpc/power.rs"]
 mod power;
+#[path = "rpc/search.rs"]
+mod search;
 #[path = "rpc/size.rs"]
 mod size;
 #[path = "rpc/usage.rs"]

@@ -4,6 +4,39 @@
 
 다른 기기에서 데몬에 접속하려면 [원격 연결과 기기 페어링](remote.md)을 참고하세요.
 
+## macOS 편집기 측정
+
+같은 Mac에서 편집기 변경 전과 현재의 profile 앱을 준비하세요. 두 빌드의 Flutter 버전과 앱 구조를 맞춥니다. 측정 도구는 임시 Git 저장소와 그 저장소 전용 Krill 세션을 만들고 실행한 프로세스를 종료합니다.
+
+```bash
+CARGO_BUILD_JOBS=4 cargo build --release --locked
+export KRILL_BRIDGE_DYLIB="$(pwd)/target/release/libkrill_bridge.dylib"
+mkdir -p app/macos/Flutter/ephemeral
+printf 'ARCHS = %s\n' "$(lipo -archs "$KRILL_BRIDGE_DYLIB")" > app/macos/Flutter/ephemeral/KrillBridge.xcconfig
+(cd app && flutter build macos --profile --dart-define=KRILL_MEASURE_OPEN=env)
+python3 app/tool/editor_measure.py --previous "$PREVIOUS_PROFILE_KRILL"
+```
+
+`PREVIOUS_PROFILE_KRILL`에는 이전 빌드의 `Krill.app/Contents/MacOS/Krill` 경로를 넣습니다. 결과의 footprint 단위는 MiB입니다. 기준과 비교할 때 1만 줄 나란히 diff는 100 MiB, 닫고 5초 지난 상태는 10 MiB 이하로 증가해야 합니다. 5만 줄 파일은 편집할 수 있어야 하고 스크롤 중 build·raster p95는 각각 8.33 ms 이하여야 합니다.
+
+### 실제 한글 입력 확인
+
+빌드한 앱을 `open app/build/macos/Build/Products/Profile/Krill.app`으로 실행하고 Files에서 편집할 시험 파일을 엽니다. macOS 두벌식 입력기로 아래 동작을 확인하세요.
+
+1. 줄 가운데서 `한글`을 입력해 앞뒤 글자가 그대로인지 확인합니다.
+2. 아무 줄 끝에 한글을 입력합니다.
+3. 조합 중인 글자 아래 밑줄이 보이고 확정하면 사라지는지 확인합니다.
+4. 조합 중 Backspace로 글자를 모두 지우고 자모가 남지 않는지 확인합니다.
+5. `한글 입력 테스트`처럼 공백을 넣어 여러 단어를 이어 씁니다.
+6. 한글을 확정한 뒤 ABC 입력기로 바꿔 영문을 이어 씁니다.
+7. 조합을 확정하고 Enter를 눌러 다음 줄에서 입력합니다.
+8. 방향키로 다른 줄에 이동해 입력 위치를 확인합니다.
+9. 선택한 문자열을 한글로 바꿉니다.
+10. 탭을 바꾸고 돌아와 확정된 텍스트가 유지되는지 확인합니다.
+11. 확정 뒤 실행 취소·다시 실행으로 글자를 확인합니다.
+12. Changes에서 나란히 diff를 열고 오른쪽에서도 같은 조합을 확인합니다.
+13. 조합 중 ⌘S를 눌러 조합이 이어지는지 확인한 뒤, 확정하고 다시 저장합니다.
+
 ## 모바일 앱 설치
 
 ### Android

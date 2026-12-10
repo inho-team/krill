@@ -9,9 +9,11 @@ use krill_protocol::errors;
 use krill_protocol::rpc::{Response, RpcError};
 use krill_protocol::wire::{self, Frame, FrameReader, Kind};
 
+use crate::editor::{ConnId, Peer};
 use crate::platform::{Stream, Wake, WakeReader, wait_readable};
 use crate::runtime::diagnostic;
 
+use super::deferred::ReplySink;
 use super::methods::rpc_error;
 use super::streams::Channel;
 use super::worker::{self, request_id};
@@ -35,7 +37,9 @@ fn serve_connection(
     socket.set_nonblocking(true)?;
     let (wake_reader, wake) = WakeReader::pair()?;
     let connection = Connection::new(wake);
-    thread::scope(|scope| {
+    let conn = ConnId(server.next_conn.fetch_add(1, Ordering::Relaxed));
+    let peer = Peer { conn, origin };
+    let result = thread::scope(|scope| {
         let shared = &connection;
         let _writer = thread::Builder::new()
             .name("rpc-writer".into())
@@ -46,11 +50,15 @@ fn serve_connection(
             })?;
         let worker = thread::Builder::new()
             .name("rpc-worker".into())
-            .spawn_scoped(scope, || worker::run(&connection, server, origin));
+            .spawn_scoped(scope, || worker::run(&connection, server, peer));
         let result = worker.and_then(|_worker| read_frames(socket, &connection));
         connection.close();
         result
-    })
+    });
+    server.editor.disconnected(conn);
+    #[cfg(unix)]
+    server.lsp.conn_closed(conn);
+    result
 }
 
 fn read_frames(socket: &mut Stream, connection: &Connection<'_>) -> io::Result<()> {
@@ -77,10 +85,12 @@ fn read_frames(socket: &mut Stream, connection: &Connection<'_>) -> io::Result<(
 
 pub(super) struct Connection<'a> {
     pub(super) wake: Arc<Wake>,
+    pub(super) sink: Arc<ReplySink>,
     pub(super) channels: Mutex<BTreeMap<u32, Channel<'a>>>,
     requests: Mutex<Requests>,
     request_ready: Condvar,
     responses: Mutex<Responses>,
+    response_drained: Condvar,
     grants: Mutex<BTreeMap<u32, Grant>>,
     closed: AtomicBool,
 }
@@ -97,6 +107,13 @@ struct Responses {
     bytes: usize,
 }
 
+impl Responses {
+    fn push(&mut self, packet: Packet) {
+        self.bytes += packet.len();
+        self.packets.push_back(packet);
+    }
+}
+
 #[derive(Default)]
 struct Grant {
     bytes: usize,
@@ -106,11 +123,13 @@ struct Grant {
 impl<'a> Connection<'a> {
     fn new(wake: Arc<Wake>) -> Self {
         Self {
+            sink: ReplySink::new(Arc::downgrade(&wake)),
             wake,
             channels: Mutex::default(),
             requests: Mutex::default(),
             request_ready: Condvar::new(),
             responses: Mutex::default(),
+            response_drained: Condvar::new(),
             grants: Mutex::default(),
             closed: AtomicBool::new(false),
         }
@@ -121,10 +140,13 @@ impl<'a> Connection<'a> {
     }
 
     pub(super) fn close(&self) {
-        // Synchronize with the worker's empty-queue check before waking it.
+        // Synchronize with both queue predicates before waking the worker.
         let _requests = lock(&self.requests);
+        let _responses = lock(&self.responses);
         self.closed.store(true, Ordering::Release);
+        self.sink.close();
         self.request_ready.notify_one();
+        self.response_drained.notify_one();
         self.wake.notify();
     }
 
@@ -170,14 +192,23 @@ impl<'a> Connection<'a> {
     fn reject(&self, frame: &Frame) -> io::Result<()> {
         if frame.channel == 0 {
             let result = Err(rpc_error(-32005, "too_many"));
-            return self.reply(
+            let packet = bounded_packet(
                 &Response {
                     id: request_id(&frame.payload),
                     result,
                 },
                 None,
                 AfterReply::Continue,
-            );
+                RESPONSE_BYTES,
+            )?;
+            // The reader must remain free to process stream credits and disconnects.
+            let mut responses = lock(&self.responses);
+            if responses.bytes + packet.len() > RESPONSE_BYTES {
+                return Err(io::Error::other("RPC overload response queue is full"));
+            }
+            responses.push(packet);
+            self.wake.notify();
+            return Ok(());
         }
         if let Some(grant) = lock(&self.grants).get_mut(&frame.channel) {
             grant.closing = Some("lagged");
@@ -218,6 +249,8 @@ impl<'a> Connection<'a> {
     }
 
     pub(super) fn next_request(&self) -> Option<Frame> {
+        // Leave pipelined requests queued while a large reply is still in flight.
+        drop(self.wait_for_response_room(RESPONSE_BYTES - 1));
         let mut requests = self
             .request_ready
             .wait_while(lock(&self.requests), |requests| {
@@ -237,24 +270,47 @@ impl<'a> Connection<'a> {
         response: &Response,
         activate: Option<u32>,
         after: AfterReply,
+        limit: usize,
     ) -> io::Result<()> {
-        let packet = bounded_packet(response, activate, after)?;
-        let mut responses = lock(&self.responses);
-        if responses.bytes.saturating_add(packet.len()) > RESPONSE_BYTES {
-            return Err(io::Error::other("RPC response queue exceeded 1 MiB"));
+        let packet = bounded_packet(response, activate, after, limit)?;
+        let room = if packet.len() > RESPONSE_BYTES {
+            RESPONSE_BYTES
+        } else {
+            RESPONSE_BYTES - packet.len()
+        };
+        let mut responses = self.wait_for_response_room(room);
+        if self.closed() {
+            return Err(io::ErrorKind::BrokenPipe.into());
         }
-        responses.bytes += packet.len();
-        responses.packets.push_back(packet);
+        responses.push(packet);
         self.wake.notify();
         Ok(())
     }
 
-    pub(super) fn next_reply(&self) -> Option<Packet> {
-        lock(&self.responses).packets.pop_front()
+    fn wait_for_response_room(&self, max_pending: usize) -> MutexGuard<'_, Responses> {
+        self.response_drained
+            .wait_while(lock(&self.responses), |responses| {
+                responses.bytes > max_pending && !self.closed()
+            })
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(super) fn next_reply(&self) -> io::Result<Option<Packet>> {
+        let mut responses = lock(&self.responses);
+        if let Some(packet) = responses.packets.pop_front() {
+            return Ok(Some(packet));
+        }
+        let Some(response) = self.sink.next() else {
+            return Ok(None);
+        };
+        let packet = bounded_packet(&response, None, AfterReply::Continue, RESPONSE_BYTES)?;
+        responses.bytes += packet.len();
+        Ok(Some(packet))
     }
 
     pub(super) fn replied(&self, bytes: usize) {
         lock(&self.responses).bytes -= bytes;
+        self.response_drained.notify_one();
     }
 }
 
@@ -266,31 +322,38 @@ fn bounded_packet(
     response: &Response,
     activate: Option<u32>,
     after: AfterReply,
+    limit: usize,
 ) -> io::Result<Packet> {
-    let packet = Packet::response(response, activate, after)?;
-    if packet.len() <= RESPONSE_BYTES {
-        return Ok(packet);
-    }
-    let error = RpcError {
-        code: -32000,
-        message: errors::RESPONSE_TOO_LARGE.into(),
-        data: Some(serde_json::json!({
-            "detail": format!(
-                "응답이 {} 바이트로 상한 {RESPONSE_BYTES} 바이트를 넘었습니다",
-                packet.len()
-            ),
-            "next": "범위를 좁혀 다시 요청하세요",
-        })),
+    let payload = serde_json::to_vec(response)?;
+    let size = if limit == wire::MAX_PAYLOAD {
+        payload.len()
+    } else {
+        payload.len() + wire::HEADER
     };
+    if size <= limit {
+        return Packet::response(payload, activate, after);
+    }
     Packet::response(
-        &Response {
-            id: response.id,
-            result: Err(error),
-        },
+        serde_json::to_vec(&oversized_response(response.id, size, limit))?,
         // The client never learns the channel ID, so do not activate it.
         None,
         after,
     )
+}
+
+pub(super) fn oversized_response(id: u64, size: usize, limit: usize) -> Response {
+    let error = RpcError {
+        code: -32000,
+        message: errors::RESPONSE_TOO_LARGE.into(),
+        data: Some(serde_json::json!({
+            "detail": format!("응답이 {size} 바이트로 상한 {limit} 바이트를 넘었습니다"),
+            "next": "범위를 좁혀 다시 요청하세요",
+        })),
+    };
+    Response {
+        id,
+        result: Err(error),
+    }
 }
 
 fn request_charge(frame: &Frame) -> usize {
@@ -307,6 +370,7 @@ mod tests {
     use serde_json::Value;
 
     use super::{AfterReply, Packet, RESPONSE_BYTES, bounded_packet};
+    use krill_protocol::wire::MAX_PAYLOAD;
 
     fn response(bytes: usize) -> Response {
         Response {
@@ -318,15 +382,34 @@ mod tests {
     #[test]
     fn small_response_is_kept() {
         let small = response(1024);
-        let packet = bounded_packet(&small, None, AfterReply::Continue).unwrap();
-        let plain = Packet::response(&small, None, AfterReply::Continue).unwrap();
+        let packet = bounded_packet(&small, None, AfterReply::Continue, RESPONSE_BYTES).unwrap();
+        let plain = Packet::response(
+            serde_json::to_vec(&small).unwrap(),
+            None,
+            AfterReply::Continue,
+        )
+        .unwrap();
         assert_eq!(packet.len(), plain.len());
     }
 
     #[test]
     fn oversized_response_becomes_bounded_error() {
         let large = response(RESPONSE_BYTES + 1);
-        let packet = bounded_packet(&large, Some(3), AfterReply::Continue).unwrap();
+        let packet = bounded_packet(&large, Some(3), AfterReply::Continue, RESPONSE_BYTES).unwrap();
+        assert!(packet.len() < 1024);
+    }
+
+    #[test]
+    fn text_reply_above_one_mib_is_admitted() {
+        let large = response(3 << 20);
+        let packet = bounded_packet(&large, None, AfterReply::Continue, MAX_PAYLOAD).unwrap();
+        assert!(packet.len() > 3 << 20);
+    }
+
+    #[test]
+    fn reply_exceeding_wire_budget_returns_a_small_error() {
+        let large = response(MAX_PAYLOAD);
+        let packet = bounded_packet(&large, None, AfterReply::Continue, MAX_PAYLOAD).unwrap();
         assert!(packet.len() < 1024);
     }
 }

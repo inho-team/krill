@@ -55,11 +55,11 @@
 | --- | --- | --- |
 | `fs.read` | `{ path }` → `{ text: Option<String>, binary: bool, hash, read_only: bool }` | 1 |
 | `fs.write` | `{ key, path, text, base_hash: Option<String> }` → `{ hash }` / `fs_conflict` | 1 |
-| `doc.open` | `{ path }` → `DocOpen { version: i64, text, disk_hash: Option<String>, dirty: bool, lease: Option<Holder>, you: Holder, read_only: bool }` | 1 |
+| `doc.open` | `{ path }` → `DocOpen { path: String, version: i64, text, disk_hash: Option<String>, dirty: bool, lease: Option<Holder>, you: Holder, read_only: bool }` | 1 |
 | `doc.close` | `{ path }` → `{}` | 1 |
 | `doc.change` | `{ key, path, version, changes: Vec<Change> }` → `{ version }` / `doc_not_leased`·`doc_version_mismatch` | 1 |
 | `doc.lease` | `{ key, path }` → `{ version, text, you: Holder }` (임대 가져오기, 미저장 내용 포함) | 1 |
-| `doc.save` | `{ key, path, base_hash: Option<String> }` → `{ hash }` / `fs_conflict` | 1 |
+| `doc.save` | `{ key, path, base_hash: Option<String>, expect_missing?: bool }` → `{ hash }` / `fs_conflict` | 1 |
 | `doc.revert` | `{ key, path }` → `{ version, text }` | 1 |
 | `edit.apply` | `{ key, steps: Vec<EditStep> }` → `{ applied: bool, conflicts: Vec<{ path, reason }> }` | 1 |
 | `search.text` | `{ key, root, query, regex, case, word, include, exclude }` → `{ id }` + 이벤트 | 1 |
@@ -82,8 +82,9 @@
 
 - `Holder { conn: String, device: String }`. `conn`은 연결 id의 10진 문자열, `device`는 로컬이면 `"local"`, 원격이면 기기 ID. **자기 임대 판별은 `you`와 `Holder` 전체 비교**로 한다. (1-2, 4-2, 7-1)
 - `doc.open`은 **임대를 자동으로 잡지 않는다.** 편집하려면 `doc.lease`를 부른다. 같은 연결이 이미 연 문서에 `doc.open`을 다시 부르면 현재 상태를 돌려주는 재동기화다(열기 횟수는 늘지 않는다). (1-2, 7-4)
+- `doc.open` 응답의 `path`는 데몬이 정규화한 절대 경로다. Windows의 `\\?\` 접두사는 벗기고 UNC 경로의 선행 `\\`는 유지한다. 앱은 응답과 `Doc` 이벤트의 `path`에 공통으로 쓰이는 이 문자열을 문서 키로 사용한다. Windows에서는 이 접두사를 벗긴 경로에 마침표나 공백으로 끝나는 이름 또는 예약 이름(`con` 등)이 있으면 원래 파일에 다시 접근하지 못할 수 있다.
 - 모든 연결이 닫은 뒤 남은 복구 파일은 다음 `doc.open`이 버퍼로 다시 불러오고 `dirty: true`로 돌려준다. (4-6)
-- `doc.save`의 `base_hash`: `None`이면 디스크 해시가 버퍼의 `disk_hash`와 같을 때만 쓴다(다르면 `fs_conflict`). `Some(h)`이면 현재 디스크 해시가 `h`일 때 덮어쓴다(사용자가 충돌 화면에서 "내 버전으로 저장"을 고른 경우). 성공하면 `Doc{kind:"saved"}`. 앱은 덮어쓰기에 `fs.write`를 쓰지 않는다. (1-5, 4-5, 7-5)
+- `doc.save`의 `expect_missing` 기본값은 `false`다. 기본 저장에서 `base_hash: None`이면 디스크 해시가 버퍼의 `disk_hash`와 같을 때만 쓰고, `Some(h)`면 디스크 해시가 `h`일 때만 덮어쓴다. 해시가 다르면 `fs_conflict`를 반환한다. `expect_missing: true`면 디스크에 경로가 없을 때 버퍼 내용으로 새 파일을 만들고, 이미 파일이 있으면 `fs_conflict`를 반환한다. 이 경우 `base_hash`는 사용하지 않는다. 디스크 파일이 읽기 상한을 넘으면 `fs_too_large`를 반환한다. 성공하면 `Doc{kind:"saved"}`. 앱은 덮어쓰기에 `fs.write`를 쓰지 않는다. (1-5, 4-5, 7-5)
 - `EditStep`(LSP `documentChanges`와 같은 순서로 차례 적용):
   - `Text { path, base: Base, changes: Vec<Change> }`, `Base = Version(i64) | Hash(String)`
   - `Create { path, overwrite: bool, ignore_if_exists: bool }`
@@ -158,7 +159,7 @@
   - `edit(&self, changes: Vec<Change>, new_version: i64)`: `#[frb(sync)]`. 변경을 대기열에 넣기만 하고 바로 돌아온다. `new_version`은 이전보다 커야 한다(같거나 작으면 무시). (3-4, 6-2)
   - `spans(&self, seq: u64, first_line: u32, last_line: u32) -> Spans { seq, version, lines: Vec<LineSpans> }`: 비동기. 대기열의 변경으로 다시 파싱한 뒤 범위의 강조를 돌려준다. 뒤에 더 새 `spans` 호출이 와 있으면 계산하지 않고 `lines`를 빈 목록으로 돌려준다. **앱은 자기가 마지막으로 보낸 `seq`의 응답만 적용한다.** (3-5, 4-4)
   - `LineSpans { line, spans: Vec<{ start, end, kind: String }> }`. `kind`는 열두 개로 닫는다: `keyword string comment type function variable number operator punctuation constant property attribute`. (3-2)
-  - `dispose(&self)`: 파스 트리를 바로 버린다. Dart 객체가 사라질 때도 풀리지만 탭을 닫을 때 명시적으로 부른다. (7-7)
+  - `release(&self)`: 파스 트리와 문서 자원을 바로 버린다. 탭을 닫을 때 Dart의 `HighlighterLifecycle.close()`가 `release()`와 frb 핸들의 `dispose()`를 차례로 부른다. (7-7)
   - `run_targets(lang: String, path: String, root: String, cwd: String, text: String, templates: Vec<RunTemplate>) -> Vec<RunTarget>`. `RunTarget { line, kind: "test"|"main", name, command: String, cwd: String }`. 데몬이 다른 머신일 수 있으므로 `cwd`는 앱이 계산하지 않고 데몬의 `fs.project_dir`(계약 2)로 받아 넘긴다. `templates`는 `config.toml [editor.run.<lang>]` 덮어쓰기이고, 계획 5가 `editor.settings`로 받아 넘긴다. (3-3, 5-7)
   - `semantic_legend(capabilities_json: String, lang: String) -> Option<SemanticLegend>`, `decode_semantic(legend, data: Vec<u32>) -> Vec<LineSpans>`.
   - `expand_replacement(pattern: String, case: bool, matched: String, replacement: String) -> Result<String>`.

@@ -7,18 +7,19 @@ use krill_protocol::rpc::{Request, Response, RpcError};
 use krill_protocol::wire::{Frame, Kind};
 use serde_json::Value;
 
+use crate::editor::Peer;
 use crate::runtime::diagnostic;
 
-use super::connection::{Connection, lock};
-use super::methods::{self, Reply, rpc_error};
+use super::connection::{Connection, RESPONSE_BYTES, lock};
+use super::methods::{self, CallContext, Reply, rpc_error};
 use super::writer::AfterReply;
 use super::{ConnectionOrigin, Server};
 
-pub(super) fn run<'a>(connection: &Connection<'a>, server: &'a Server, origin: ConnectionOrigin) {
+pub(super) fn run<'a>(connection: &Connection<'a>, server: &'a Server, peer: Peer) {
     let mut worker = Worker {
         connection,
         server,
-        origin,
+        peer,
         greeted: false,
         desktop: false,
         next_channel: 1,
@@ -32,7 +33,9 @@ pub(super) fn run<'a>(connection: &Connection<'a>, server: &'a Server, origin: C
             Ok(AfterReply::Continue) => {}
             Ok(AfterReply::Close | AfterReply::Stop) => break,
             Err(error) => {
-                diagnostic(format_args!("cannot queue RPC response: {error}"));
+                if !connection.closed() {
+                    diagnostic(format_args!("cannot queue RPC response: {error}"));
+                }
                 connection.close();
                 break;
             }
@@ -43,7 +46,7 @@ pub(super) fn run<'a>(connection: &Connection<'a>, server: &'a Server, origin: C
 struct Worker<'a, 'b> {
     connection: &'b Connection<'a>,
     server: &'a Server,
-    origin: ConnectionOrigin,
+    peer: Peer,
     greeted: bool,
     /// The peer introduced itself as the desktop app (`client_kind` in its hello).
     ///
@@ -60,14 +63,15 @@ impl Worker<'_, '_> {
                 Err(rpc_error(-32700, "parse_error")),
                 None,
                 AfterReply::Continue,
+                RESPONSE_BYTES,
             );
         };
         let id = request.id;
         if request.method == api::HELLO {
             let (result, after) = self.hello(request.params);
-            return self.reply(id, result, None, after);
+            return self.reply(id, result, None, after, RESPONSE_BYTES);
         }
-        if !matches!(self.origin, ConnectionOrigin::Local)
+        if !matches!(self.peer.origin, ConnectionOrigin::Local)
             && matches!(
                 request.method.as_str(),
                 api::REMOTE_ENABLE
@@ -82,6 +86,7 @@ impl Worker<'_, '_> {
                 Err(rpc_error(-32000, "local_only")),
                 None,
                 AfterReply::Continue,
+                RESPONSE_BYTES,
             );
         }
         if !self.greeted && !matches!(request.method.as_str(), api::DAEMON_INFO | api::DAEMON_STOP)
@@ -91,20 +96,38 @@ impl Worker<'_, '_> {
                 Err(rpc_error(-32000, "hello_required")),
                 None,
                 AfterReply::Continue,
+                RESPONSE_BYTES,
             );
         }
+        self.dispatch_request(request)
+    }
+
+    fn dispatch_request(&mut self, request: Request) -> io::Result<AfterReply> {
+        let id = request.id;
         let channel_id = self.connection.allocate_channel(self.next_channel);
+        let limit = methods::reply_limit(&request.method);
+        // A fast search may finish while its start response is being queued.
+        let _pending_search_reply = (request.method == krill_protocol::editor::SEARCH_TEXT)
+            .then(|| self.server.editor.outbox.pause(self.peer.conn));
         let Reply {
             result,
             channel,
             stop,
+            deferred,
         } = methods::dispatch(
             self.server,
-            (&self.origin, self.desktop),
+            CallContext {
+                peer: &self.peer,
+                desktop: self.desktop,
+                sink: &self.connection.sink,
+                next_channel: channel_id,
+                wake: Arc::downgrade(&self.connection.wake),
+            },
             request,
-            channel_id,
-            Arc::downgrade(&self.connection.wake),
         );
+        if deferred {
+            return Ok(AfterReply::Continue);
+        }
         let activate = if let (Some(id), Some(channel)) = (channel_id, channel) {
             self.connection.insert_channel(id, channel);
             self.next_channel = id.checked_add(1).unwrap_or(0);
@@ -121,6 +144,7 @@ impl Worker<'_, '_> {
             } else {
                 AfterReply::Continue
             },
+            limit,
         )
     }
 
@@ -130,9 +154,10 @@ impl Worker<'_, '_> {
         result: Result<Value, RpcError>,
         activate: Option<u32>,
         after: AfterReply,
+        limit: usize,
     ) -> io::Result<AfterReply> {
         self.connection
-            .reply(&Response { id, result }, activate, after)?;
+            .reply(&Response { id, result }, activate, after, limit)?;
         Ok(after)
     }
 

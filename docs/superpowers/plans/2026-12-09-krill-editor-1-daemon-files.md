@@ -50,8 +50,8 @@
   - `Holder { conn: String, device: String }`
   - `FsReadParams { path }` → `FsReadResult { text: Option<String>, binary: bool, hash: String, read_only: bool }`
   - `FsWriteParams { key: EditKey, path, text, base_hash: Option<String> }` → `HashResult { hash }`
-  - `DocPathParams { path }`(`doc.open`·`doc.close`), `DocKeyParams { key, path }`(`doc.lease`·`doc.revert`), `DocSaveParams { key, path, base_hash: Option<String> }`, `DocChangeParams { key, path, version: i64, changes: Vec<Change> }`
-  - `DocOpenResult { version: i64, text: String, disk_hash: Option<String>, dirty: bool, lease: Option<Holder>, you: Holder, read_only: bool }`, `DocLeaseResult { version, text, you: Holder }`, `DocVersionResult { version }`, `DocTextResult { version, text }`(`doc.revert`)
+  - `DocPathParams { path }`(`doc.open`·`doc.close`), `DocKeyParams { key, path }`(`doc.lease`·`doc.revert`), `DocSaveParams { key, path, base_hash: Option<String>, expect_missing?: bool }`, `DocChangeParams { key, path, version: i64, changes: Vec<Change> }`
+  - `DocOpenResult { path: String, version: i64, text: String, disk_hash: Option<String>, dirty: bool, lease: Option<Holder>, you: Holder, read_only: bool }`, `DocLeaseResult { version, text, you: Holder }`, `DocVersionResult { version }`, `DocTextResult { version, text }`(`doc.revert`)
   - `Base`: `#[serde(rename_all = "lowercase")] enum { Version(i64), Hash(String) }` → JSON `{"version":3}` / `{"hash":"…"}`
   - `EditStep`: `#[serde(tag = "kind", rename_all = "lowercase")] enum { Text { path, base: Base, changes: Vec<Change> }, Create { path, overwrite: bool, ignore_if_exists: bool }, Rename { from, to, overwrite: bool, ignore_if_exists: bool }, Delete { path, recursive: bool, ignore_if_not_exists: bool } }`. `bool` 필드는 `#[serde(default)]`(없으면 `false`).
   - `EditApplyParams { key, steps: Vec<EditStep> }`, `EditConflict { path, reason: String }`, `EditApplyResult { applied: bool, conflicts: Vec<EditConflict> }`
@@ -157,7 +157,7 @@ fn run_template_fields_default_to_none() {
 - 줄 길이를 넘는 `character`는 줄 끝(줄바꿈 앞), 마지막 줄을 넘는 `line`은 문서 끝으로 잘라 낸다. 서러게이트 쌍 가운데는 그 글자 앞으로 내린다. 바이트 offset이 글자 경계가 아니면 앞 경계로 내린다.
 - 뒤집힌 범위는 자르기 전 원래 위치로 판정한다: `range.start > range.end`(`Position`의 `Ord`)면 `InvalidRange`. 자르기와 내리기는 순서를 보존하므로 판정을 통과한 범위는 자른 뒤에도 뒤집히지 않는다. `apply`는 모든 변경의 범위를 먼저 판정하고, 통과하면 차례로 적용한다(그래서 실패 시 `text`가 그대로다).
 - `apply_change`의 색인 갱신: 시작 줄의 시작점부터 새 텍스트 끝 다음 한 글자까지 다시 훑고(`\r` 뒤 `\n` 결합을 잡으려고), 옛 `old_end` 뒤의 줄 시작점은 `new_end - old_end`만큼 옮긴다.
-- URI: 경로가 `X:\` 또는 `X:/`(Windows 드라이브)로 시작하면 `\`를 `/`로 바꾸고 앞에 `/`를 붙인다. 그 뒤 `A–Z a–z 0–9 - . _ ~ /`와 드라이브 뒤 `:` 밖의 바이트는 대문자 `%XX`로 바꾸고 앞에 `file://`를 붙인다. `path_of`는 `file://` 뒤 authority가 비었거나 `localhost`인 것만 받고, 대소문자 hex를 모두 풀며, 풀린 결과가 UTF-8이 아니거나 `%2F`·`%00`이 있으면 `None`. `/X:/…`는 `X:\…`로 되돌린다.
+- URI: 경로가 `X:\` 또는 `X:/`(Windows 드라이브)로 시작하면 `\`를 `/`로 바꾸고 앞에 `/`를 붙인다. 그 뒤 `A–Z a–z 0–9 - . _ ~ /`와 드라이브 뒤 `:` 밖의 바이트는 대문자 `%XX`로 바꾸고 앞에 `file://`를 붙인다. `path_of`는 `file://` 뒤 authority가 비었거나 `localhost`인 것만 받고, 대소문자 hex를 모두 풀며, 풀린 결과가 UTF-8이 아니거나 `%2F`·`%00`이 있으면 `None`. `/X:/…`는 `X:\…`로 되돌린다. (2026-12-10 보강) 드라이브 문자는 양쪽 모두 대문자로 맞추고, `path_of`는 디코딩한 뒤 드라이브를 찾아 `file:///c%3A/…`도 같은 경로로 읽는다. `file_uri`는 `\\?\` 접두사를 벗기고 UNC 경로(`\\srv\share\…`, `\\?\UNC\…`)를 `file://srv/share/…`로 만들며, `path_of`는 다른 authority를 UNC 경로로 되돌린다. 루트 바로 아래 `X:` 폴더라는 POSIX 해석은 버린다.
 - 확장자(소문자 비교): `rs`; `ts mts cts tsx` → `typescript`; `js mjs cjs jsx` → `javascript`; `dart`; `java`; `kt kts` → `kotlin`; `cs` → `csharp`; `c h` → `c`; `py pyi` → `python`; `go`. `id()`는 계약 1의 열 개 문자열이다.
 
 - [ ] **Step 1: 실패하는 테스트 작성**
@@ -566,15 +566,16 @@ fn editor_settings_reads_run_table() {
   - 읽기 메서드(계약 3, 계획 2가 잠금 밖에서 부름. 잠금을 잠깐 쥐고 복사해 돌려준다): `openers(&self, path: &Path) -> Vec<ConnId>`, `open_paths(&self) -> Vec<PathBuf>`, `text(&self, path: &Path) -> Option<(i64, String)>`
   - `pub(crate) trait Watch: Send + Sync { fn watch(&self, path: &Path); fn unwatch(&self, path: &Path); }`(Task 11이 실제 구현)
   - `DocStore::new(recovery: Recovery, outbox: Arc<Outbox>, watch: Arc<dyn Watch>) -> Arc<Self>`, `add_observer(&self, observer: Arc<dyn DocObserver>)`
-  - `open(&self, actor: &Actor, path: &Path) -> Result<DocOpenResult, EditorError>`, `close(&self, conn: ConnId, path: &Path) -> Result<(), EditorError>`, `change(&self, conn, path, version: i64, changes: &[Change]) -> Result<i64, EditorError>`, `lease(&self, actor: &Actor, path) -> Result<DocLeaseResult, EditorError>`, `save(&self, conn, path, base_hash: Option<&str>) -> Result<String, EditorError>`, `revert(&self, conn, path) -> Result<DocTextResult, EditorError>`, `disconnect(&self, conn: ConnId)`, `disk_changed(&self, path: &Path)`, `is_dirty(&self, path: &Path) -> bool`, `open_count(&self) -> usize`
+  - `open(&self, actor: &Actor, path: &Path) -> Result<DocOpenResult, EditorError>`, `close(&self, conn: ConnId, path: &Path) -> Result<(), EditorError>`, `change(&self, conn, path, version: i64, changes: &[Change]) -> Result<i64, EditorError>`, `lease(&self, actor: &Actor, path) -> Result<DocLeaseResult, EditorError>`, `save(&self, conn, path, base_hash: Option<&str>, expect_missing: bool) -> Result<String, EditorError>`, `revert(&self, conn, path) -> Result<DocTextResult, EditorError>`, `disconnect(&self, conn: ConnId)`, `disk_changed(&self, path: &Path)`, `is_dirty(&self, path: &Path) -> bool`, `open_count(&self) -> usize`
   - `pub(crate) struct Actor { conn: ConnId, holder: Holder }`
   - `DOC_EVENT_BYTES: usize = wire::MAX_PENDING`(4 MiB)
   - 규칙(계약 2):
     - 버전은 처음 열 때 1, 버퍼가 바뀔 때마다 +1. `doc.change`의 `version`은 변경을 적용할 기준 버전이고 응답은 새 버전이다.
     - `doc.open`은 임대를 잡지 않는다. 응답의 `you`는 `actor.holder`, `lease`는 지금 임대 보유자다. 같은 연결이 이미 연 문서에 다시 부르면 현재 상태를 돌려주는 재동기화다(열기 목록은 그대로, `attached`만 다시 불림). 편집하려면 `doc.lease`를 부른다(임대 시간 제한 없음, 닫기·끊김·가져오기로만 바뀜).
+    - `doc.open` 응답의 `path`는 데몬이 정규화한 절대 경로다. Windows의 `\\?\` 접두사는 벗기고 UNC 경로의 선행 `\\`는 유지한다. 앱은 응답과 `Doc` 이벤트의 `path`에 공통으로 쓰이는 이 문자열을 문서 키로 사용한다. Windows에서는 이 접두사를 벗긴 경로에 마침표나 공백으로 끝나는 이름 또는 예약 이름(`con` 등)이 있으면 원래 파일에 다시 접근하지 못할 수 있다.
     - `doc.lease`는 연 연결만(`doc_not_open`). 임대를 옮기고 미저장 내용을 포함한 `{ version, text, you }`를 돌려주며, 다른 연 연결에 `lease` 이벤트(`holder: Some(새 보유자)`)를 보낸다. 읽기 전용 문서는 `fs_too_large`.
     - `doc.change`·`doc.save`·`doc.revert`는 임대 보유 연결만(`doc_not_leased`), 연 적 없는 연결은 `doc_not_open`, 버전 불일치는 `doc_version_mismatch`, 뒤집힌 범위는 `invalid_range`, 결과가 편집 상한을 넘으면 `fs_too_large`. 바이너리의 `doc.open`은 `fs_binary`, 읽기 상한 초과는 `fs_too_large`. 201번째 경로는 `too_many`.
-    - `doc.save`의 `base_hash`: `None`이면 지금 디스크 해시가 버퍼의 `disk_hash`와 같을 때만 쓰고, 다르면 `fs_conflict{disk_hash}`. `Some(h)`면 지금 디스크 해시가 `h`일 때 덮어쓴다(충돌 화면의 "내 버전으로 저장"). 디스크 파일이 지워진 상태의 `base_hash: None` 저장은 버퍼 `disk_hash`도 `None`일 때만 된다. 성공하면 `disk_hash` 갱신, `dirty = false`, `saved` 관찰자, 다른 연 연결에 `saved` 이벤트(`disk_hash: Some(새 해시)`).
+    - `doc.save`의 `expect_missing` 기본값은 `false`다. 기본 저장에서 `base_hash: None`이면 디스크 해시가 버퍼의 `disk_hash`와 같을 때만 쓰고, `Some(h)`면 디스크 해시가 `h`일 때만 덮어쓴다. 해시가 다르면 `fs_conflict{disk_hash}`를 반환한다. `expect_missing: true`면 `base_hash` 대신 디스크에 파일이 없을 것을 기대한다. 파일이 없으면 원자적으로 새 파일을 만들고, 이미 있으면 `fs_conflict`를 반환한다. 복구 파일에서 연 문서에도 적용한다. 디스크 파일이 읽기 상한을 넘으면 기존과 같이 `fs_too_large`를 반환한다. 성공하면 `disk_hash` 갱신, `dirty = false`, `saved` 관찰자, 다른 연 연결에 `saved` 이벤트(`disk_hash: Some(새 해시)`).
     - `doc.revert`는 디스크를 다시 읽어 버퍼를 바꾸고(버전 +1, `dirty = false`), 다른 연 연결에 `changed`(전체 교체)를 보낸다.
     - `fs.write`는 `DocStore`를 거치지 않고 디스크에 쓴다. 쓴 경로가 열린 문서면 `methods/editor.rs`가 쓰기 직후 `disk_changed`를 불러 바깥 변경과 같게 처리한다.
     - 이벤트는 그 문서를 연 연결 중 원인 연결을 뺀 곳에 보낸다(`disk`는 전부). 직렬화 크기 추정(변경 텍스트 합 + 변경당 256바이트)이 `DOC_EVENT_BYTES`를 넘으면 `changes: None`으로 보낸다. **`changes: None`이면 받는 쪽은 `doc.open`으로 재동기화한다.**
@@ -667,7 +668,7 @@ fn fs_write_to_open_doc_acts_like_external_write() {
   - `store(&self, path: &Path, disk_hash: Option<&str>, text: &str, now_ms: i64) -> io::Result<()>` — 파일 이름 `sha256(path).json`, 내용 `{ path, disk_hash, text, saved_at_ms }`, 유닉스 권한 0600
   - `take(&self, path: &Path, now_ms: i64) -> io::Result<Option<Recovered>>` — 꺼내면 지운다, 만료분은 지우고 `None`; `Recovered { disk_hash: Option<String>, text: String }`
   - `sweep(&self, now_ms: i64) -> io::Result<usize>` — 만료 파일을 지운 개수
-  - 복원 규칙(계약 2): `doc.open`에서 버퍼가 없고 복구본이 있으면 버퍼 = 복구 텍스트, `dirty = true`, 버퍼 `disk_hash` = 복구본의 `disk_hash`, 응답 `dirty: true`. `opened` 관찰자에는 복구 텍스트를 넘긴다. 디스크가 그 사이 바뀌었으면 `doc.save { base_hash: None }`이 `fs_conflict`를 낸다(조용히 덮지 않음). `sweep`은 데몬 시작과 `doc.open` 때만 돈다(타이머 없음).
+  - 복원 규칙(계약 2): `doc.open`에서 버퍼가 없고 복구본이 있으면 버퍼 = 복구 텍스트, `dirty = true`, 버퍼 `disk_hash` = 복구본의 `disk_hash`, 응답 `dirty: true`. `opened` 관찰자에는 복구 텍스트를 넘긴다. 디스크가 그 사이 바뀌었으면 기본 `doc.save`는 `fs_conflict`를 반환한다. 파일이 삭제됐다면 `doc.save { expect_missing: true }`로 다시 만들 수 있다. 복구 기록은 저장하거나 되돌릴 때까지 유지하며, 만료 정리는 데몬 시작 시와 5분마다 실행한다.
 
 - [ ] **Step 1: 실패하는 테스트 작성** — `store_then_take_round_trips`, `take_ignores_and_deletes_expired`(`now = saved + TTL + 1`), `sweep_counts_only_expired`, `closing_dirty_doc_writes_recovery_and_reopen_restores`(마지막 연결이 닫음 → 파일 1개, 다시 열면 `dirty: true`, 텍스트 같음, 파일 0개), `recovered_buffer_conflicts_when_disk_moved_on`(복구 뒤 디스크가 바뀌었으면 `save(None)` → `Conflict`), `clean_close_writes_nothing`.
 - [ ] **Step 2: 실패 확인** — `cargo test -p krill-daemon --lib editor::recovery` → 컴파일 실패
@@ -860,7 +861,7 @@ fn closing_editor_releases_watch_and_buffers() {
 - 계획 2: `DocStore::add_observer`로 붙는다. `DocObserver`는 계약 3의 여섯 메서드(`renamed`·`attached` 포함)이고 `DocStore` 잠금 안에서 불리므로 관찰자 안에서 `DocStore`를 다시 부르지 않는다. 잠금 밖에서는 `openers`·`open_paths`·`text`를 쓴다(Task 7이 만들었으니 계획 2 Task 10은 더하지 않는다). 서버발 이벤트(`Event::Lsp`)는 `Editor.outbox.send`/`send_all`로 보낸다. `Peer`·`ConnId`·`Actor`·`EditorError`·`Receipts`를 재사용한다. 언어 표는 `krill_protocol::lsp::{Lang, lang_of, server_lang, language_id}`와 `Lang`의 `FromStr`(Task 2)을 쓰고 같은 파일에 `lsp.*` 타입만 더한다. 파일 URI는 `krill_protocol::uri`를 쓴다(`krill-core::lsp::uri`를 따로 두지 않는다).
 - 계획 3: `krill_protocol::text`(`apply`·`offset_of`·`position_of`·`LineIndex`·`ByteEdit`·`apply_change`·UTF-16 도우미)와 `uri`는 Task 2가 만들었으니 재수출만 한다. 뒤집힌 범위는 `apply_change`도 `InvalidRange`로 돌려준다(계획 3 초안의 "그 자리 삽입"과 다르다). `RunTemplate`은 `krill_protocol::editor`(Task 1)에 있으니 재수출해 쓴다. `run_targets`의 `cwd`는 `fs.project_dir`(Task 6)가 계산하므로 `krill-editor`는 표지를 찾지 않는다.
 - 계획 5: 실행 ▶의 `cwd`는 `fs.project_dir { path }`의 `dir`, `templates`는 `editor.settings { lang }`의 `run_templates`를 그대로 `run_targets`에 넘긴다.
-- 계획 4·7(앱): `doc.open`은 임대를 주지 않으니 편집하려면 `doc.lease`를 부른다. 자기 임대는 `you`와 `Holder` 전체 비교로 안다. 같은 연결의 `doc.open` 재호출은 재동기화다. `Doc` 이벤트의 `changes: null`과 이벤트 스트림의 `missed`는 `doc.open`으로 다시 받으라는 뜻이다. 충돌 뒤 "내 버전으로 저장"은 `doc.save { base_hash: 충돌 오류의 data.disk_hash }`이고 `fs.write`를 쓰지 않는다. `disk` 이벤트의 `disk_hash: null`은 디스크에서 지워짐이다. `renamed` 이벤트를 받으면 탭 경로를 `new_path`로 바꾼다.
+- 계획 4·7(앱): `doc.open`은 임대를 주지 않으니 편집하려면 `doc.lease`를 부른다. 자기 임대는 `you`와 `Holder` 전체 비교로 안다. 같은 연결의 `doc.open` 재호출은 재동기화다. `Doc` 이벤트의 `changes: null`과 이벤트 스트림의 `missed`는 `doc.open`으로 다시 받으라는 뜻이다. 덮어쓰기 충돌 뒤 "내 버전으로 저장"은 `doc.save { base_hash: 충돌 오류의 data.disk_hash }`를 사용한다. 디스크에서 삭제된 파일을 다시 만드는 경우 `doc.save { expect_missing: true }`를 사용한다. `disk` 이벤트의 `disk_hash: null`은 디스크에서 지워짐이다. `renamed` 이벤트를 받으면 탭 경로를 `new_path`로 바꾼다.
 
 ## 자체 검토
 

@@ -114,6 +114,9 @@ pub struct DocSaveParams {
     pub path: String,
     /// Expected disk hash, or absent to use the buffer's last known disk hash.
     pub base_hash: Option<String>,
+    /// Only create a missing file, regardless of the buffer or supplied base hash.
+    #[serde(default)]
+    pub expect_missing: bool,
 }
 
 /// Arguments for changing a leased document.
@@ -132,12 +135,18 @@ pub struct DocChangeParams {
 /// Current document on open or resynchronization.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct DocOpenResult {
+    /// Canonical daemon path in the same spelling used by document events.
+    #[serde(default)]
+    pub path: String,
     /// Document version.
     pub version: i64,
     /// Current document text.
     pub text: String,
     /// Last known disk hash, if available.
     pub disk_hash: Option<String>,
+    /// Whether the observed disk contents differ from the buffer's save base.
+    #[serde(default)]
+    pub disk_changed: bool,
     /// Whether the buffer has unsaved changes.
     pub dirty: bool,
     /// Current editing lease holder, if any.
@@ -456,6 +465,7 @@ mod tests {
             path: "/r/a".into(),
             kind: DocEventKind::Renamed,
             version: 2,
+            dirty: None,
             changes: None,
             holder: None,
             disk_hash: None,

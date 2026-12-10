@@ -1,6 +1,6 @@
 //! Captures both streams without allowing unbounded Git output or wait times.
 
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::process::{Child, Command, Output, Stdio};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -19,13 +19,25 @@ pub(super) fn run(command: Command, timeout: Duration) -> io::Result<Output> {
     Ok(output)
 }
 
-pub(super) fn run_bounded(mut command: Command, timeout: Duration) -> io::Result<(Output, bool)> {
+pub(super) fn run_bounded(command: Command, timeout: Duration) -> io::Result<(Output, bool)> {
+    run_limited(command, timeout, STDOUT_LIMIT, None)
+}
+
+pub(super) fn run_limited(
+    mut command: Command,
+    timeout: Duration,
+    limit: usize,
+    input: Option<&[u8]>,
+) -> io::Result<(Output, bool)> {
     git::isolate(&mut command);
+    if input.is_some() {
+        let _command = command.stdin(Stdio::piped());
+    }
     let mut child = command
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
-    let (status, stdout, stderr) = match collect(&mut child, timeout) {
+    let (status, stdout, stderr) = match collect(&mut child, timeout, limit, input) {
         Ok(collected) => collected,
         Err(error) => {
             git::terminate(&mut child);
@@ -54,15 +66,19 @@ type Reader = JoinHandle<io::Result<Captured>>;
 fn collect(
     child: &mut Child,
     timeout: Duration,
+    limit: usize,
+    input: Option<&[u8]>,
 ) -> io::Result<(std::process::ExitStatus, Reader, Reader)> {
     let deadline = Instant::now() + timeout;
-    let stdout = reader(child.stdout.take(), STDOUT_LIMIT)?;
+    let stdout = reader(child.stdout.take(), limit)?;
     let stderr = reader(child.stderr.take(), STDERR_LIMIT)?;
+    let stdin = input.map(|input| writer(child, input)).transpose()?;
     let status = loop {
         // Do not reap the process before the pipes close. Its PID remains
         // reserved if a descendant inherits a pipe and the group must be killed.
         if stdout.is_finished()
             && stderr.is_finished()
+            && stdin.as_ref().is_none_or(JoinHandle::is_finished)
             && let Some(status) = child.try_wait()?
         {
             break status;
@@ -76,7 +92,25 @@ fn collect(
         }
         thread::sleep(remaining.min(POLL));
     };
+    if let Some(stdin) = stdin
+        && status.success()
+    {
+        stdin
+            .join()
+            .map_err(|_| io::Error::other("git input writer failed"))??;
+    }
     Ok((status, stdout, stderr))
+}
+
+fn writer(child: &mut Child, input: &[u8]) -> io::Result<JoinHandle<io::Result<()>>> {
+    let mut pipe = child
+        .stdin
+        .take()
+        .ok_or_else(|| io::Error::other("git input pipe is unavailable"))?;
+    let input = input.to_vec();
+    thread::Builder::new()
+        .name("git-input".into())
+        .spawn(move || pipe.write_all(&input))
 }
 
 fn reader(stream: Option<impl Read + Send + 'static>, limit: usize) -> io::Result<Reader> {

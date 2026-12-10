@@ -68,9 +68,17 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Install bridge generator
         run: cargo install --locked --version 2.13.0 flutter_rust_bridge_codegen
-      - run: app/tool/build.sh
+      - name: Build and verify the macOS app bridge
+        run: app/tool/build.sh
+      - name: Test native highlighter disposal
+        working-directory: app
+        env:
+          KRILL_BRIDGE_DYLIB: build/macos/Build/Products/Release/Krill.app/Contents/Frameworks/libkrill_bridge.dylib
+        run: flutter test --no-pub test/bridge_bindings_test.dart
       - name: Verify generated bindings
-        run: git diff --exit-code
+        run: |
+          git diff --exit-code
+          test -z "$(git status --porcelain)"
 
   windows:
     runs-on: windows-latest

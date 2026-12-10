@@ -4,8 +4,8 @@
 use std::error::Error;
 use std::io;
 use std::net::Shutdown;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, Weak, mpsc};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, UNIX_EPOCH};
 use std::{env, fs};
@@ -15,6 +15,11 @@ use crate::platform::{self, Listener, Stream};
 use crate::runtime::{Runtime, diagnostic};
 
 mod connection;
+mod deferred;
+#[cfg(unix)]
+pub(crate) use deferred::DeferredReply;
+#[cfg(all(unix, test))]
+pub(crate) use deferred::ReplySink;
 mod methods;
 mod streams;
 mod worker;
@@ -28,9 +33,14 @@ const ACCEPT_INTERVAL: Duration = Duration::from_millis(10);
 const ACCEPT_BACKOFF: Duration = Duration::from_millis(100);
 const MAX_ACCEPT_BACKOFF: Duration = Duration::from_secs(1);
 const MAX_CONNECTIONS: usize = 256;
+const RECOVERY_SWEEP_INTERVAL: Duration = Duration::from_mins(5);
 
 pub(crate) struct Server {
     computer: crate::computer::Computer,
+    pub(crate) editor: crate::editor::Editor,
+    #[cfg(unix)]
+    pub(crate) lsp: Arc<crate::lsp::manager::Manager>,
+    next_conn: AtomicU64,
     pub(crate) runtime: Arc<Runtime>,
     pub(crate) store: Arc<crate::store_handle::StoreHandle>,
     pub(crate) wake: crate::orch::WakeEngine,
@@ -59,6 +69,8 @@ pub(crate) struct Server {
 ///
 /// Returns an error if the socket, session runtime, or signal handling cannot be initialized.
 pub fn serve(build_id: Option<String>) -> Result<(), Box<dyn Error>> {
+    #[cfg(target_os = "macos")]
+    crate::editor::watch::reserve_descriptors();
     let stopping = Arc::new(AtomicBool::new(false));
     let _signals = platform::install_shutdown(&stopping)?;
     let paths = SessionPaths::resolve()?;
@@ -83,7 +95,7 @@ pub fn serve(build_id: Option<String>) -> Result<(), Box<dyn Error>> {
         let server = build(&paths, runtime, build_id, stopping);
         restore_services(&server, &paths);
         let mut connections = Vec::new();
-        let outcome = accept(&server, &listener, &mut connections);
+        let outcome = accept_with_recovery(&server, &listener, &mut connections);
         (server, connections, outcome)
     };
     server.runtime.cancel_terminal_waits();
@@ -98,6 +110,8 @@ pub fn serve(build_id: Option<String>) -> Result<(), Box<dyn Error>> {
     for connection in connections {
         drop(connection.worker.join());
     }
+    #[cfg(unix)]
+    server.lsp.stop_all();
     let server =
         Arc::into_inner(server).ok_or_else(|| io::Error::other("connection still owns server"))?;
     Arc::into_inner(server.runtime)
@@ -137,8 +151,15 @@ fn build(
             Arc::clone(&store),
             paths.remote_push_key(),
         ));
+        let editor = crate::editor::Editor::new(paths);
+        #[cfg(unix)]
+        let lsp = methods::lsp::create(paths, &editor);
         Server {
             computer: crate::computer::Computer::new(&paths.root),
+            editor,
+            #[cfg(unix)]
+            lsp,
+            next_conn: AtomicU64::new(1),
             browser: crate::browser::Browser::start(paths, &runtime),
             agent_updates: crate::agent_update::AgentUpdates::new(&runtime),
             usage: crate::usage::Usage::new(&runtime, paths.root.join("usage.sqlite")),
@@ -163,6 +184,7 @@ fn build(
 
 /// Restores persisted orchestration, bot jobs and remote services after [`build`].
 fn restore_services(server: &Server, paths: &SessionPaths) {
+    server.editor.docs.sweep_recovery();
     if paths.db().is_file() {
         methods::orch::restore(server);
         crate::bots::jobs::recover(server);
@@ -192,6 +214,28 @@ impl Connection {
         drop(self.socket.shutdown(Shutdown::Both));
         self.worker
     }
+}
+
+fn accept_with_recovery(
+    server: &Arc<Server>,
+    listener: &Listener,
+    connections: &mut Vec<Connection>,
+) -> io::Result<()> {
+    thread::scope(|scope| {
+        let (stop, wait) = mpsc::channel::<()>();
+        let _sweep = thread::Builder::new()
+            .name("editor-recovery".into())
+            .spawn_scoped(scope, move || {
+                while wait.recv_timeout(RECOVERY_SWEEP_INTERVAL)
+                    == Err(mpsc::RecvTimeoutError::Timeout)
+                {
+                    server.editor.docs.sweep_recovery();
+                }
+            })?;
+        let result = accept(server, listener, connections);
+        drop(stop);
+        result
+    })
 }
 
 fn accept(

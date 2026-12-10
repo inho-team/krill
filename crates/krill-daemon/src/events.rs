@@ -7,6 +7,7 @@ use std::sync::mpsc::TryRecvError;
 use krill_protocol::api::Event;
 use krill_protocol::wire::{MAX_PENDING, WINDOW};
 
+use crate::editor::OutboxSub;
 use crate::platform::Wake;
 use crate::runtime::{DomainEvent, EventSub, Runtime, RuntimeEvent, TermInfo};
 use crate::server::{Buffered, Next, agent_state, term_info};
@@ -14,17 +15,23 @@ use crate::server::{Buffered, Next, agent_state, term_info};
 pub(crate) struct Events<'a> {
     runtime: &'a Runtime,
     sub: EventSub,
+    outbox: OutboxSub,
     buffered: Buffered,
     snapshot: Option<Vec<u8>>,
     wake: Weak<Wake>,
 }
 
 impl<'a> Events<'a> {
-    pub(crate) fn subscribe(runtime: &'a Runtime, wake: Weak<Wake>) -> serde_json::Result<Self> {
+    pub(crate) fn subscribe(
+        runtime: &'a Runtime,
+        outbox: OutboxSub,
+        wake: Weak<Wake>,
+    ) -> serde_json::Result<Self> {
         let (terms, sub) = runtime.snapshot_and_subscribe(wake.clone());
         Ok(Self {
             runtime,
             sub,
+            outbox,
             buffered: Buffered::new(snapshot(terms)?),
             snapshot: None,
             wake,
@@ -36,17 +43,10 @@ impl<'a> Events<'a> {
             return Ok(Next::Idle);
         }
         if self.buffered.is_empty() {
-            if let Some(snapshot) = self.snapshot.take() {
-                self.buffered = Buffered::new(snapshot);
-            } else if self.sub.missed() {
-                self.recover()?;
-            } else {
-                match self.sub.try_recv() {
-                    Ok(event) => self.buffered = Buffered::new(line(&convert(event))?),
-                    Err(TryRecvError::Empty) => return Ok(Next::Idle),
-                    Err(TryRecvError::Disconnected) => self.recover()?,
-                }
-            }
+            self.fill()?;
+        }
+        if self.buffered.is_empty() {
+            return Ok(Next::Idle);
         }
         if self.buffered.len() > MAX_PENDING {
             return Ok(Next::Close("lagged"));
@@ -59,6 +59,25 @@ impl<'a> Events<'a> {
             return Ok(Next::Idle);
         }
         Ok(self.buffered.take(credit))
+    }
+
+    fn fill(&mut self) -> serde_json::Result<()> {
+        if let Some(snapshot) = self.snapshot.take() {
+            self.buffered = Buffered::new(snapshot);
+            return Ok(());
+        }
+        if self.outbox.missed() || self.sub.missed() {
+            return self.recover();
+        }
+        let event = match self.sub.try_recv() {
+            Ok(event) => Some(convert(event)),
+            Err(TryRecvError::Empty) => self.outbox.try_recv(),
+            Err(TryRecvError::Disconnected) => return self.recover(),
+        };
+        if let Some(event) = event {
+            self.buffered = Buffered::new(line(&event)?);
+        }
+        Ok(())
     }
 
     fn recover(&mut self) -> serde_json::Result<()> {

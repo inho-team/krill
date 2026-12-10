@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:window_manager/window_manager.dart';
 
 import 'desktop/machine_switcher.dart';
 import 'l10n/app_localizations.dart';
@@ -39,10 +40,11 @@ Future<void> initializeBridge() {
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   if (Platform.isWindows) await initializeWindowsWindow();
+  if (Platform.isMacOS) await windowManager.ensureInitialized();
   await initializeBridge();
   final home = Platform.isIOS || Platform.isAndroid
       ? await createMobileHome()
-      : const DesktopHome();
+      : const DesktopHome(windowCloseGuard: true);
   runApp(KrillApp(home: home));
 }
 

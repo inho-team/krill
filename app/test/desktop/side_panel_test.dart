@@ -3,12 +3,36 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:krill_app/desktop/shell.dart';
 import 'package:krill_app/desktop/side_panel.dart';
 import 'package:krill_app/desktop/tab_row.dart';
+import 'package:krill_app/editor/desktop/path_links.dart';
 import 'package:krill_app/main.dart';
 import 'package:krill_app/model/protocol.dart';
 
 import 'desktop_fixture.dart';
 
 void main() {
+  testWidgets('files_path_matches_diff_path_for_windows_root', (tester) async {
+    const space = Space(id: 'windows', path: r'C:\repo', name: 'Windows');
+    String? opened;
+    await tester.pumpWidget(
+      KrillApp(
+        home: SidePanel(
+          kind: DesktopPanelKind.files,
+          space: space,
+          call: (_, _) async => {
+            'entries': [
+              {'name': 'file.rs', 'dir': false},
+            ],
+          },
+          onOpenFile: (path) => opened = path,
+          onClose: () {},
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.text('file.rs'));
+    expect(opened, resolveEditorPath(space.path, 'file.rs'));
+  });
+
   testWidgets('changes_empty_state_text', (tester) async {
     await tester.pumpWidget(
       KrillApp(
