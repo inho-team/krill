@@ -21,7 +21,7 @@
 
 - **선행:** 계획 1·2·3(Task 12–14 포함)·4가 합쳐진 뒤 시작한다. GUI 계획 5의 Task 6(`app/lib/desktop/fuzzy.dart`, `palette.dart`)과 Task 7(`app/lib/desktop/side_panel.dart`, `toasts.dart`)을 재사용한다.
 - **상한(개요 공통 제약 그대로):** 검색 결과 1만 개, 언어 서버 동시 3개, 유휴 10분, 열린 문서 200개, 편집 상한 5만 줄 또는 5 MB(넘으면 읽기 전용).
-- **메모리:** 편집기 탭이 하나도 보이지 않으면 이 계획의 타이머·조회·캐시는 모두 멈추거나 비운다. 캐시는 열린 문서 단위(의미 토큰·인레이 힌트·▶ 위치), 언어별 capabilities와 legend, 빠른 열기 경로 목록 1개(루트 하나, 30초)뿐이다. 진단은 Rust `Diagnostics`의 상한(파일당 1,000개, 파일 2,000개)을 따른다.
+- **메모리:** 편집기 탭이 하나도 보이지 않으면 이 계획의 타이머·조회·캐시는 모두 멈추거나 비운다. 캐시는 열린 문서 단위(의미 토큰·인레이 힌트·▶ 위치), 언어별 capabilities와 legend, 빠른 열기 경로 목록 1개(루트 하나, 30초)뿐이다. 진단은 Rust `Diagnostics`의 상한(파일당 1,000개, 파일 2,000개, 전체 2만 개)을 따른다.
 - **LSP JSON 금지:** `lsp.request`의 `params`는 `IntelBridge.*Params`가 만든 문자열을 `jsonDecode`해 싣는다. resolve 계열(`completionItem/resolve`, `codeAction/resolve`)의 params는 해석 결과의 `rawJson` 그대로다(계획 3 Task 8). 응답은 `jsonEncode(응답 객체)`(= `{"result": …}`)를 `parse*`에 넘긴다. Dart가 직접 읽는 LSP JSON은 두 가지뿐이다: capabilities의 제공자 플래그·트리거 문자(계획 3에 해석 함수가 없음, Task 2)와 `Lsp` 이벤트의 `method`·`params.kind`(진행률 끝 판별, Task 3).
 - **언어 id:** `rust|typescript|javascript|dart|java|kotlin|csharp|c|python|go` 열 개만 쓴다. 경로 → 언어는 `IntelBridge.langOf`(계약 4)다. `javascript` 문서의 서버는 `lang: "typescript"`로 `lsp.status`에 나온다(계약 2).
 - **위치:** 프로토콜 위치는 계획 4 `Pos`·`DocRange`(문서 줄, UTF-16)다. frb `Position`·`Range`·`Change`와는 `intel_bridge.dart`의 변환 함수로만 바꾼다. re_editor 줄은 화면 줄이므로 `EditorDocument.docLineOf`/`displayLineOf`를 거친다(계약 1). 서로게이트 쌍 가운데를 가리키는 위치는 쌍 앞으로 내린다(계약 1).
@@ -611,7 +611,7 @@
 - Consumes: Task 2 `codeActionParams`·`executeCommandParams`·`parseCodeActions`·`parseCodeAction`·`parseApplyEditRequest`, Task 3 `ServerRequestHandler`·`EditorDiagnostics`, Task 5 `PopupLayer` 슬롯 `menu`, Task 12 `EditApplier`, frb `CodeAction { title, kind, preferred, disabledReason, editJson, command, needsResolve, rawJson }`·`Command { title, command, argumentsJson }`·`ApplyEditRequest { label, editJson }`
 - Produces:
   - `class CodeActionsController`:
-    - `Future<void> openMenu()`: 캐럿 또는 선택 범위에 `textDocument/codeAction`을 보낸다. params는 `codeActionParams(path, 범위, 겹치는 진단들의 rawJson, [])`.
+    - `Future<void> openMenu()`: 캐럿 또는 선택 범위에 `textDocument/codeAction`을 보낸다. params는 `codeActionParams(path, 범위, 겹치는 진단 목록, [])`.
     - `ValueListenable<bool> bulbVisible`: 캐럿 줄에 진단이 있을 때만 캐럿 이동 300 ms 뒤 조용히 요청(앞 요청 취소)해, 결과가 있으면 거터에 전구 표시를 켠다. 진단 없는 줄에서는 요청하지 않는다(내 판단, 요청 수 억제).
   - 메뉴:
     - 순서는 `preferred` → `kind`가 `quickfix`로 시작 → `refactor` → `source` → 그 밖(`kind == null`인 Command 포함)이다. 묶음 사이에 구분선을 둔다.

@@ -3,6 +3,8 @@
 
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
+import 'api/editor.dart';
+import 'api/editor/lsp.dart';
 import 'api/machines.dart';
 import 'api/session.dart';
 import 'api/terminal.dart';
@@ -69,7 +71,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -375860704;
+  int get rustContentHash => -515399591;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -81,6 +83,77 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
 }
 
 abstract class RustLibApi extends BaseApi {
+  String? crateApiEditorLspDiagnosticsApplyPublish({
+    required Diagnostics that,
+    required String paramsJson,
+  });
+
+  bool crateApiEditorLspDiagnosticsApplyPull({
+    required Diagnostics that,
+    required String path,
+    required String response,
+  });
+
+  void crateApiEditorLspDiagnosticsClear({required Diagnostics that});
+
+  DiagnosticCounts crateApiEditorLspDiagnosticsCounts({
+    required Diagnostics that,
+  });
+
+  Future<Diagnostics> crateApiEditorLspDiagnosticsDefault();
+
+  List<Diagnostic> crateApiEditorLspDiagnosticsForPath({
+    required Diagnostics that,
+    required String path,
+  });
+
+  Diagnostics crateApiEditorLspDiagnosticsNew();
+
+  void crateApiEditorLspDiagnosticsRemove({
+    required Diagnostics that,
+    required String path,
+  });
+
+  String? crateApiEditorLspDiagnosticsResultId({
+    required Diagnostics that,
+    required String path,
+  });
+
+  void crateApiEditorLspDiagnosticsShift({
+    required Diagnostics that,
+    required String path,
+    required List<Change> changes,
+  });
+
+  List<PathSummary> crateApiEditorLspDiagnosticsSummary({
+    required Diagnostics that,
+  });
+
+  void crateApiEditorHighlighterEdit({
+    required Highlighter that,
+    required List<Change> changes,
+    required PlatformInt64 newVersion,
+  });
+
+  Future<Highlighter?> crateApiEditorHighlighterForPath({
+    required String path,
+    required String text,
+  });
+
+  Future<Highlighter> crateApiEditorHighlighterNew({
+    required String lang,
+    required String text,
+  });
+
+  void crateApiEditorHighlighterRelease({required Highlighter that});
+
+  Future<Spans> crateApiEditorHighlighterSpans({
+    required Highlighter that,
+    required BigInt seq,
+    required int firstLine,
+    required int lastLine,
+  });
+
   Future<Terminal> crateApiSessionSessionAttach({
     required Session that,
     required int id,
@@ -139,18 +212,212 @@ abstract class RustLibApi extends BaseApi {
     required String deviceName,
   });
 
+  String crateApiEditorLspCodeActionParams({
+    required String path,
+    required Range range,
+    required List<Diagnostic> diagnostics,
+    required List<String> only,
+  });
+
+  String crateApiEditorLspCompletionParams({
+    required String path,
+    required Position position,
+    String? trigger,
+  });
+
   Future<Session> crateApiSessionConnect({
     required String appDir,
     required String machineId,
     String? daemonExe,
   });
 
+  Future<List<LineSpans>> crateApiEditorDecodeSemantic({
+    required SemanticLegend legend,
+    required List<int> data,
+  });
+
+  String crateApiEditorLspDocumentDiagnosticParams({
+    required String path,
+    String? previousResultId,
+  });
+
+  String crateApiEditorLspDocumentParams({required String path});
+
+  String crateApiEditorLspExecuteCommandParams({
+    required String command,
+    required String argumentsJson,
+  });
+
+  String crateApiEditorExpandReplacement({
+    required String pattern,
+    required bool case_,
+    required String matched,
+    required String replacement,
+  });
+
+  String crateApiEditorLspFormattingParams({
+    required String path,
+    required int tabSize,
+    required bool insertSpaces,
+  });
+
+  String crateApiEditorLspHierarchyItemParams({required String itemJson});
+
+  String? crateApiEditorLangOf({required String path});
+
   Future<List<MachineInfo>> crateApiMachinesMachines({required String appDir});
+
+  Future<ApplyEditRequest> crateApiEditorLspParseApplyEditRequest({
+    required String paramsJson,
+  });
+
+  Future<List<CallSite>> crateApiEditorLspParseCalls({
+    required String response,
+    required bool incoming,
+  });
+
+  Future<CodeAction> crateApiEditorLspParseCodeAction({
+    required String response,
+  });
+
+  Future<List<CodeAction>> crateApiEditorLspParseCodeActions({
+    required String response,
+  });
+
+  Future<CodeLens> crateApiEditorLspParseCodeLens({required String response});
+
+  Future<List<CodeLens>> crateApiEditorLspParseCodeLenses({
+    required String response,
+  });
+
+  Future<CompletionList> crateApiEditorLspParseCompletion({
+    required String response,
+  });
+
+  Future<CompletionItem> crateApiEditorLspParseCompletionItem({
+    required String response,
+  });
+
+  Future<List<HierarchyItem>> crateApiEditorLspParseHierarchyItems({
+    required String response,
+  });
+
+  Future<Hover?> crateApiEditorLspParseHover({required String response});
+
+  Future<List<InlayHint>> crateApiEditorLspParseInlayHints({
+    required String response,
+  });
+
+  Future<List<Location>> crateApiEditorLspParseLocations({
+    required String response,
+  });
+
+  Future<PrepareRename?> crateApiEditorLspParsePrepareRename({
+    required String response,
+  });
+
+  Future<String?> crateApiEditorLspParseRename({required String response});
+
+  Future<SemanticTokens?> crateApiEditorLspParseSemanticTokens({
+    required String response,
+    required List<int> previous,
+  });
+
+  Future<SignatureHelp?> crateApiEditorLspParseSignatureHelp({
+    required String response,
+  });
+
+  Future<List<Symbol>> crateApiEditorLspParseSymbols({
+    required String response,
+  });
+
+  Future<List<TextEdit>> crateApiEditorLspParseTextEdits({
+    required String response,
+  });
+
+  String crateApiEditorLspPositionParams({
+    required String path,
+    required Position position,
+  });
+
+  String crateApiEditorLspRangeFormattingParams({
+    required String path,
+    required Range range,
+    required int tabSize,
+    required bool insertSpaces,
+  });
+
+  String crateApiEditorLspRangeParams({
+    required String path,
+    required Range range,
+  });
+
+  String crateApiEditorLspReferencesParams({
+    required String path,
+    required Position position,
+    required bool includeDeclaration,
+  });
 
   Future<void> crateApiMachinesRemoveMachine({
     required String appDir,
     required String id,
   });
+
+  String crateApiEditorLspRenameParams({
+    required String path,
+    required Position position,
+    required String newName,
+  });
+
+  Future<List<RunTarget>> crateApiEditorRunTargets({
+    required String lang,
+    required String path,
+    required String root,
+    required String cwd,
+    required String text,
+    required List<RunTemplate> templates,
+  });
+
+  SemanticLegend? crateApiEditorSemanticLegend({
+    required String capabilitiesJson,
+    required String lang,
+  });
+
+  String crateApiEditorLspSemanticTokensDeltaParams({
+    required String path,
+    required String previousResultId,
+  });
+
+  Future<List<Change>> crateApiEditorLspTextEditsToChanges({
+    required List<TextEdit> edits,
+  });
+
+  Future<List<String>> crateApiEditorLspWorkspaceEditNeedsBase({
+    required String editJson,
+  });
+
+  Future<List<EditStep>> crateApiEditorLspWorkspaceEditToSteps({
+    required String editJson,
+    required List<PathBase> bases,
+  });
+
+  String crateApiEditorLspWorkspaceSymbolParams({required String query});
+
+  RustArcIncrementStrongCountFnType
+  get rust_arc_increment_strong_count_Diagnostics;
+
+  RustArcDecrementStrongCountFnType
+  get rust_arc_decrement_strong_count_Diagnostics;
+
+  CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_DiagnosticsPtr;
+
+  RustArcIncrementStrongCountFnType
+  get rust_arc_increment_strong_count_Highlighter;
+
+  RustArcDecrementStrongCountFnType
+  get rust_arc_decrement_strong_count_Highlighter;
+
+  CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_HighlighterPtr;
 
   RustArcIncrementStrongCountFnType get rust_arc_increment_strong_count_Session;
 
@@ -184,6 +451,516 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   });
 
   @override
+  String? crateApiEditorLspDiagnosticsApplyPublish({
+    required Diagnostics that,
+    required String paramsJson,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDiagnostics(
+            that,
+            serializer,
+          );
+          sse_encode_String(paramsJson, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 1)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_String,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiEditorLspDiagnosticsApplyPublishConstMeta,
+        argValues: [that, paramsJson],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspDiagnosticsApplyPublishConstMeta =>
+      const TaskConstMeta(
+        debugName: "Diagnostics_apply_publish",
+        argNames: ["that", "paramsJson"],
+      );
+
+  @override
+  bool crateApiEditorLspDiagnosticsApplyPull({
+    required Diagnostics that,
+    required String path,
+    required String response,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDiagnostics(
+            that,
+            serializer,
+          );
+          sse_encode_String(path, serializer);
+          sse_encode_String(response, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 2)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiEditorLspDiagnosticsApplyPullConstMeta,
+        argValues: [that, path, response],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspDiagnosticsApplyPullConstMeta =>
+      const TaskConstMeta(
+        debugName: "Diagnostics_apply_pull",
+        argNames: ["that", "path", "response"],
+      );
+
+  @override
+  void crateApiEditorLspDiagnosticsClear({required Diagnostics that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDiagnostics(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 3)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiEditorLspDiagnosticsClearConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspDiagnosticsClearConstMeta =>
+      const TaskConstMeta(debugName: "Diagnostics_clear", argNames: ["that"]);
+
+  @override
+  DiagnosticCounts crateApiEditorLspDiagnosticsCounts({
+    required Diagnostics that,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDiagnostics(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 4)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_diagnostic_counts,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiEditorLspDiagnosticsCountsConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspDiagnosticsCountsConstMeta =>
+      const TaskConstMeta(debugName: "Diagnostics_counts", argNames: ["that"]);
+
+  @override
+  Future<Diagnostics> crateApiEditorLspDiagnosticsDefault() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 5,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDiagnostics,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiEditorLspDiagnosticsDefaultConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspDiagnosticsDefaultConstMeta =>
+      const TaskConstMeta(debugName: "Diagnostics_default", argNames: []);
+
+  @override
+  List<Diagnostic> crateApiEditorLspDiagnosticsForPath({
+    required Diagnostics that,
+    required String path,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDiagnostics(
+            that,
+            serializer,
+          );
+          sse_encode_String(path, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 6)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_diagnostic,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiEditorLspDiagnosticsForPathConstMeta,
+        argValues: [that, path],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspDiagnosticsForPathConstMeta =>
+      const TaskConstMeta(
+        debugName: "Diagnostics_for_path",
+        argNames: ["that", "path"],
+      );
+
+  @override
+  Diagnostics crateApiEditorLspDiagnosticsNew() {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 7)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDiagnostics,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiEditorLspDiagnosticsNewConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspDiagnosticsNewConstMeta =>
+      const TaskConstMeta(debugName: "Diagnostics_new", argNames: []);
+
+  @override
+  void crateApiEditorLspDiagnosticsRemove({
+    required Diagnostics that,
+    required String path,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDiagnostics(
+            that,
+            serializer,
+          );
+          sse_encode_String(path, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 8)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiEditorLspDiagnosticsRemoveConstMeta,
+        argValues: [that, path],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspDiagnosticsRemoveConstMeta =>
+      const TaskConstMeta(
+        debugName: "Diagnostics_remove",
+        argNames: ["that", "path"],
+      );
+
+  @override
+  String? crateApiEditorLspDiagnosticsResultId({
+    required Diagnostics that,
+    required String path,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDiagnostics(
+            that,
+            serializer,
+          );
+          sse_encode_String(path, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 9)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiEditorLspDiagnosticsResultIdConstMeta,
+        argValues: [that, path],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspDiagnosticsResultIdConstMeta =>
+      const TaskConstMeta(
+        debugName: "Diagnostics_result_id",
+        argNames: ["that", "path"],
+      );
+
+  @override
+  void crateApiEditorLspDiagnosticsShift({
+    required Diagnostics that,
+    required String path,
+    required List<Change> changes,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDiagnostics(
+            that,
+            serializer,
+          );
+          sse_encode_String(path, serializer);
+          sse_encode_list_change(changes, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 10)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiEditorLspDiagnosticsShiftConstMeta,
+        argValues: [that, path, changes],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspDiagnosticsShiftConstMeta =>
+      const TaskConstMeta(
+        debugName: "Diagnostics_shift",
+        argNames: ["that", "path", "changes"],
+      );
+
+  @override
+  List<PathSummary> crateApiEditorLspDiagnosticsSummary({
+    required Diagnostics that,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDiagnostics(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 11)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_path_summary,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiEditorLspDiagnosticsSummaryConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspDiagnosticsSummaryConstMeta =>
+      const TaskConstMeta(debugName: "Diagnostics_summary", argNames: ["that"]);
+
+  @override
+  void crateApiEditorHighlighterEdit({
+    required Highlighter that,
+    required List<Change> changes,
+    required PlatformInt64 newVersion,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHighlighter(
+            that,
+            serializer,
+          );
+          sse_encode_list_change(changes, serializer);
+          sse_encode_i_64(newVersion, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 12)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiEditorHighlighterEditConstMeta,
+        argValues: [that, changes, newVersion],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorHighlighterEditConstMeta =>
+      const TaskConstMeta(
+        debugName: "Highlighter_edit",
+        argNames: ["that", "changes", "newVersion"],
+      );
+
+  @override
+  Future<Highlighter?> crateApiEditorHighlighterForPath({
+    required String path,
+    required String text,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(path, serializer);
+          sse_encode_String(text, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 13,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHighlighter,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiEditorHighlighterForPathConstMeta,
+        argValues: [path, text],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorHighlighterForPathConstMeta =>
+      const TaskConstMeta(
+        debugName: "Highlighter_for_path",
+        argNames: ["path", "text"],
+      );
+
+  @override
+  Future<Highlighter> crateApiEditorHighlighterNew({
+    required String lang,
+    required String text,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(lang, serializer);
+          sse_encode_String(text, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 14,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHighlighter,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiEditorHighlighterNewConstMeta,
+        argValues: [lang, text],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorHighlighterNewConstMeta =>
+      const TaskConstMeta(
+        debugName: "Highlighter_new",
+        argNames: ["lang", "text"],
+      );
+
+  @override
+  void crateApiEditorHighlighterRelease({required Highlighter that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHighlighter(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 15)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiEditorHighlighterReleaseConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorHighlighterReleaseConstMeta =>
+      const TaskConstMeta(debugName: "Highlighter_release", argNames: ["that"]);
+
+  @override
+  Future<Spans> crateApiEditorHighlighterSpans({
+    required Highlighter that,
+    required BigInt seq,
+    required int firstLine,
+    required int lastLine,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHighlighter(
+            that,
+            serializer,
+          );
+          sse_encode_u_64(seq, serializer);
+          sse_encode_u_32(firstLine, serializer);
+          sse_encode_u_32(lastLine, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 16,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_spans,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiEditorHighlighterSpansConstMeta,
+        argValues: [that, seq, firstLine, lastLine],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorHighlighterSpansConstMeta =>
+      const TaskConstMeta(
+        debugName: "Highlighter_spans",
+        argNames: ["that", "seq", "firstLine", "lastLine"],
+      );
+
+  @override
   Future<Terminal> crateApiSessionSessionAttach({
     required Session that,
     required int id,
@@ -206,7 +983,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 1,
+            funcId: 17,
             port: port_,
           );
         },
@@ -251,7 +1028,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 2,
+            funcId: 18,
             port: port_,
           );
         },
@@ -292,7 +1069,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 3,
+            funcId: 19,
             port: port_,
           );
         },
@@ -331,7 +1108,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 4,
+            funcId: 20,
             port: port_,
           );
         },
@@ -365,7 +1142,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 5,
+            funcId: 21,
             port: port_,
           );
         },
@@ -397,7 +1174,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 6,
+            funcId: 22,
             port: port_,
           );
         },
@@ -428,7 +1205,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 7,
+            funcId: 23,
             port: port_,
           );
         },
@@ -459,7 +1236,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 8,
+            funcId: 24,
             port: port_,
           );
         },
@@ -490,7 +1267,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 9,
+            funcId: 25,
             port: port_,
           );
         },
@@ -524,7 +1301,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 10,
+              funcId: 26,
               port: port_,
             );
           },
@@ -563,7 +1340,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_u_16(cols, serializer);
           sse_encode_u_16(rows, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 11)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 27)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -596,7 +1373,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_list_prim_u_8_loose(bytes, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 12)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 28)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -633,7 +1410,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 13,
+            funcId: 29,
             port: port_,
           );
         },
@@ -654,6 +1431,72 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
+  String crateApiEditorLspCodeActionParams({
+    required String path,
+    required Range range,
+    required List<Diagnostic> diagnostics,
+    required List<String> only,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(path, serializer);
+          sse_encode_box_autoadd_range(range, serializer);
+          sse_encode_list_diagnostic(diagnostics, serializer);
+          sse_encode_list_String(only, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 30)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiEditorLspCodeActionParamsConstMeta,
+        argValues: [path, range, diagnostics, only],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspCodeActionParamsConstMeta =>
+      const TaskConstMeta(
+        debugName: "code_action_params",
+        argNames: ["path", "range", "diagnostics", "only"],
+      );
+
+  @override
+  String crateApiEditorLspCompletionParams({
+    required String path,
+    required Position position,
+    String? trigger,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(path, serializer);
+          sse_encode_box_autoadd_position(position, serializer);
+          sse_encode_opt_String(trigger, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 31)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiEditorLspCompletionParamsConstMeta,
+        argValues: [path, position, trigger],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspCompletionParamsConstMeta =>
+      const TaskConstMeta(
+        debugName: "completion_params",
+        argNames: ["path", "position", "trigger"],
+      );
+
+  @override
   Future<Session> crateApiSessionConnect({
     required String appDir,
     required String machineId,
@@ -669,7 +1512,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 14,
+            funcId: 32,
             port: port_,
           );
         },
@@ -691,6 +1534,239 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
+  Future<List<LineSpans>> crateApiEditorDecodeSemantic({
+    required SemanticLegend legend,
+    required List<int> data,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_semantic_legend(legend, serializer);
+          sse_encode_list_prim_u_32_loose(data, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 33,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_line_spans,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiEditorDecodeSemanticConstMeta,
+        argValues: [legend, data],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorDecodeSemanticConstMeta =>
+      const TaskConstMeta(
+        debugName: "decode_semantic",
+        argNames: ["legend", "data"],
+      );
+
+  @override
+  String crateApiEditorLspDocumentDiagnosticParams({
+    required String path,
+    String? previousResultId,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(path, serializer);
+          sse_encode_opt_String(previousResultId, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 34)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiEditorLspDocumentDiagnosticParamsConstMeta,
+        argValues: [path, previousResultId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspDocumentDiagnosticParamsConstMeta =>
+      const TaskConstMeta(
+        debugName: "document_diagnostic_params",
+        argNames: ["path", "previousResultId"],
+      );
+
+  @override
+  String crateApiEditorLspDocumentParams({required String path}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(path, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 35)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiEditorLspDocumentParamsConstMeta,
+        argValues: [path],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspDocumentParamsConstMeta =>
+      const TaskConstMeta(debugName: "document_params", argNames: ["path"]);
+
+  @override
+  String crateApiEditorLspExecuteCommandParams({
+    required String command,
+    required String argumentsJson,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(command, serializer);
+          sse_encode_String(argumentsJson, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 36)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiEditorLspExecuteCommandParamsConstMeta,
+        argValues: [command, argumentsJson],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspExecuteCommandParamsConstMeta =>
+      const TaskConstMeta(
+        debugName: "execute_command_params",
+        argNames: ["command", "argumentsJson"],
+      );
+
+  @override
+  String crateApiEditorExpandReplacement({
+    required String pattern,
+    required bool case_,
+    required String matched,
+    required String replacement,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(pattern, serializer);
+          sse_encode_bool(case_, serializer);
+          sse_encode_String(matched, serializer);
+          sse_encode_String(replacement, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 37)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiEditorExpandReplacementConstMeta,
+        argValues: [pattern, case_, matched, replacement],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorExpandReplacementConstMeta =>
+      const TaskConstMeta(
+        debugName: "expand_replacement",
+        argNames: ["pattern", "case_", "matched", "replacement"],
+      );
+
+  @override
+  String crateApiEditorLspFormattingParams({
+    required String path,
+    required int tabSize,
+    required bool insertSpaces,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(path, serializer);
+          sse_encode_u_32(tabSize, serializer);
+          sse_encode_bool(insertSpaces, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 38)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiEditorLspFormattingParamsConstMeta,
+        argValues: [path, tabSize, insertSpaces],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspFormattingParamsConstMeta =>
+      const TaskConstMeta(
+        debugName: "formatting_params",
+        argNames: ["path", "tabSize", "insertSpaces"],
+      );
+
+  @override
+  String crateApiEditorLspHierarchyItemParams({required String itemJson}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(itemJson, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 39)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiEditorLspHierarchyItemParamsConstMeta,
+        argValues: [itemJson],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspHierarchyItemParamsConstMeta =>
+      const TaskConstMeta(
+        debugName: "hierarchy_item_params",
+        argNames: ["itemJson"],
+      );
+
+  @override
+  String? crateApiEditorLangOf({required String path}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(path, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 40)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiEditorLangOfConstMeta,
+        argValues: [path],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLangOfConstMeta =>
+      const TaskConstMeta(debugName: "lang_of", argNames: ["path"]);
+
+  @override
   Future<List<MachineInfo>> crateApiMachinesMachines({required String appDir}) {
     return handler.executeNormal(
       NormalTask(
@@ -700,7 +1776,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 15,
+            funcId: 41,
             port: port_,
           );
         },
@@ -719,6 +1795,709 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "machines", argNames: ["appDir"]);
 
   @override
+  Future<ApplyEditRequest> crateApiEditorLspParseApplyEditRequest({
+    required String paramsJson,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(paramsJson, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 42,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_apply_edit_request,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiEditorLspParseApplyEditRequestConstMeta,
+        argValues: [paramsJson],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspParseApplyEditRequestConstMeta =>
+      const TaskConstMeta(
+        debugName: "parse_apply_edit_request",
+        argNames: ["paramsJson"],
+      );
+
+  @override
+  Future<List<CallSite>> crateApiEditorLspParseCalls({
+    required String response,
+    required bool incoming,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(response, serializer);
+          sse_encode_bool(incoming, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 43,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_call_site,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiEditorLspParseCallsConstMeta,
+        argValues: [response, incoming],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspParseCallsConstMeta =>
+      const TaskConstMeta(
+        debugName: "parse_calls",
+        argNames: ["response", "incoming"],
+      );
+
+  @override
+  Future<CodeAction> crateApiEditorLspParseCodeAction({
+    required String response,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(response, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 44,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_code_action,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiEditorLspParseCodeActionConstMeta,
+        argValues: [response],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspParseCodeActionConstMeta =>
+      const TaskConstMeta(
+        debugName: "parse_code_action",
+        argNames: ["response"],
+      );
+
+  @override
+  Future<List<CodeAction>> crateApiEditorLspParseCodeActions({
+    required String response,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(response, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 45,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_code_action,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiEditorLspParseCodeActionsConstMeta,
+        argValues: [response],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspParseCodeActionsConstMeta =>
+      const TaskConstMeta(
+        debugName: "parse_code_actions",
+        argNames: ["response"],
+      );
+
+  @override
+  Future<CodeLens> crateApiEditorLspParseCodeLens({required String response}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(response, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 46,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_code_lens,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiEditorLspParseCodeLensConstMeta,
+        argValues: [response],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspParseCodeLensConstMeta =>
+      const TaskConstMeta(debugName: "parse_code_lens", argNames: ["response"]);
+
+  @override
+  Future<List<CodeLens>> crateApiEditorLspParseCodeLenses({
+    required String response,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(response, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 47,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_code_lens,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiEditorLspParseCodeLensesConstMeta,
+        argValues: [response],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspParseCodeLensesConstMeta =>
+      const TaskConstMeta(
+        debugName: "parse_code_lenses",
+        argNames: ["response"],
+      );
+
+  @override
+  Future<CompletionList> crateApiEditorLspParseCompletion({
+    required String response,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(response, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 48,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_completion_list,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiEditorLspParseCompletionConstMeta,
+        argValues: [response],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspParseCompletionConstMeta =>
+      const TaskConstMeta(
+        debugName: "parse_completion",
+        argNames: ["response"],
+      );
+
+  @override
+  Future<CompletionItem> crateApiEditorLspParseCompletionItem({
+    required String response,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(response, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 49,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_completion_item,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiEditorLspParseCompletionItemConstMeta,
+        argValues: [response],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspParseCompletionItemConstMeta =>
+      const TaskConstMeta(
+        debugName: "parse_completion_item",
+        argNames: ["response"],
+      );
+
+  @override
+  Future<List<HierarchyItem>> crateApiEditorLspParseHierarchyItems({
+    required String response,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(response, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 50,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_hierarchy_item,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiEditorLspParseHierarchyItemsConstMeta,
+        argValues: [response],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspParseHierarchyItemsConstMeta =>
+      const TaskConstMeta(
+        debugName: "parse_hierarchy_items",
+        argNames: ["response"],
+      );
+
+  @override
+  Future<Hover?> crateApiEditorLspParseHover({required String response}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(response, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 51,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_hover,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiEditorLspParseHoverConstMeta,
+        argValues: [response],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspParseHoverConstMeta =>
+      const TaskConstMeta(debugName: "parse_hover", argNames: ["response"]);
+
+  @override
+  Future<List<InlayHint>> crateApiEditorLspParseInlayHints({
+    required String response,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(response, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 52,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_inlay_hint,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiEditorLspParseInlayHintsConstMeta,
+        argValues: [response],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspParseInlayHintsConstMeta =>
+      const TaskConstMeta(
+        debugName: "parse_inlay_hints",
+        argNames: ["response"],
+      );
+
+  @override
+  Future<List<Location>> crateApiEditorLspParseLocations({
+    required String response,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(response, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 53,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_location,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiEditorLspParseLocationsConstMeta,
+        argValues: [response],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspParseLocationsConstMeta =>
+      const TaskConstMeta(debugName: "parse_locations", argNames: ["response"]);
+
+  @override
+  Future<PrepareRename?> crateApiEditorLspParsePrepareRename({
+    required String response,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(response, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 54,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_prepare_rename,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiEditorLspParsePrepareRenameConstMeta,
+        argValues: [response],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspParsePrepareRenameConstMeta =>
+      const TaskConstMeta(
+        debugName: "parse_prepare_rename",
+        argNames: ["response"],
+      );
+
+  @override
+  Future<String?> crateApiEditorLspParseRename({required String response}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(response, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 55,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_String,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiEditorLspParseRenameConstMeta,
+        argValues: [response],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspParseRenameConstMeta =>
+      const TaskConstMeta(debugName: "parse_rename", argNames: ["response"]);
+
+  @override
+  Future<SemanticTokens?> crateApiEditorLspParseSemanticTokens({
+    required String response,
+    required List<int> previous,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(response, serializer);
+          sse_encode_list_prim_u_32_loose(previous, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 56,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_semantic_tokens,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiEditorLspParseSemanticTokensConstMeta,
+        argValues: [response, previous],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspParseSemanticTokensConstMeta =>
+      const TaskConstMeta(
+        debugName: "parse_semantic_tokens",
+        argNames: ["response", "previous"],
+      );
+
+  @override
+  Future<SignatureHelp?> crateApiEditorLspParseSignatureHelp({
+    required String response,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(response, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 57,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_signature_help,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiEditorLspParseSignatureHelpConstMeta,
+        argValues: [response],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspParseSignatureHelpConstMeta =>
+      const TaskConstMeta(
+        debugName: "parse_signature_help",
+        argNames: ["response"],
+      );
+
+  @override
+  Future<List<Symbol>> crateApiEditorLspParseSymbols({
+    required String response,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(response, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 58,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_symbol,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiEditorLspParseSymbolsConstMeta,
+        argValues: [response],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspParseSymbolsConstMeta =>
+      const TaskConstMeta(debugName: "parse_symbols", argNames: ["response"]);
+
+  @override
+  Future<List<TextEdit>> crateApiEditorLspParseTextEdits({
+    required String response,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(response, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 59,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_text_edit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiEditorLspParseTextEditsConstMeta,
+        argValues: [response],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspParseTextEditsConstMeta =>
+      const TaskConstMeta(
+        debugName: "parse_text_edits",
+        argNames: ["response"],
+      );
+
+  @override
+  String crateApiEditorLspPositionParams({
+    required String path,
+    required Position position,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(path, serializer);
+          sse_encode_box_autoadd_position(position, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 60)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiEditorLspPositionParamsConstMeta,
+        argValues: [path, position],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspPositionParamsConstMeta =>
+      const TaskConstMeta(
+        debugName: "position_params",
+        argNames: ["path", "position"],
+      );
+
+  @override
+  String crateApiEditorLspRangeFormattingParams({
+    required String path,
+    required Range range,
+    required int tabSize,
+    required bool insertSpaces,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(path, serializer);
+          sse_encode_box_autoadd_range(range, serializer);
+          sse_encode_u_32(tabSize, serializer);
+          sse_encode_bool(insertSpaces, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 61)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiEditorLspRangeFormattingParamsConstMeta,
+        argValues: [path, range, tabSize, insertSpaces],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspRangeFormattingParamsConstMeta =>
+      const TaskConstMeta(
+        debugName: "range_formatting_params",
+        argNames: ["path", "range", "tabSize", "insertSpaces"],
+      );
+
+  @override
+  String crateApiEditorLspRangeParams({
+    required String path,
+    required Range range,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(path, serializer);
+          sse_encode_box_autoadd_range(range, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 62)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiEditorLspRangeParamsConstMeta,
+        argValues: [path, range],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspRangeParamsConstMeta =>
+      const TaskConstMeta(
+        debugName: "range_params",
+        argNames: ["path", "range"],
+      );
+
+  @override
+  String crateApiEditorLspReferencesParams({
+    required String path,
+    required Position position,
+    required bool includeDeclaration,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(path, serializer);
+          sse_encode_box_autoadd_position(position, serializer);
+          sse_encode_bool(includeDeclaration, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 63)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiEditorLspReferencesParamsConstMeta,
+        argValues: [path, position, includeDeclaration],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspReferencesParamsConstMeta =>
+      const TaskConstMeta(
+        debugName: "references_params",
+        argNames: ["path", "position", "includeDeclaration"],
+      );
+
+  @override
   Future<void> crateApiMachinesRemoveMachine({
     required String appDir,
     required String id,
@@ -732,7 +2511,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 16,
+            funcId: 64,
             port: port_,
           );
         },
@@ -752,6 +2531,283 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         debugName: "remove_machine",
         argNames: ["appDir", "id"],
       );
+
+  @override
+  String crateApiEditorLspRenameParams({
+    required String path,
+    required Position position,
+    required String newName,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(path, serializer);
+          sse_encode_box_autoadd_position(position, serializer);
+          sse_encode_String(newName, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 65)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiEditorLspRenameParamsConstMeta,
+        argValues: [path, position, newName],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspRenameParamsConstMeta =>
+      const TaskConstMeta(
+        debugName: "rename_params",
+        argNames: ["path", "position", "newName"],
+      );
+
+  @override
+  Future<List<RunTarget>> crateApiEditorRunTargets({
+    required String lang,
+    required String path,
+    required String root,
+    required String cwd,
+    required String text,
+    required List<RunTemplate> templates,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(lang, serializer);
+          sse_encode_String(path, serializer);
+          sse_encode_String(root, serializer);
+          sse_encode_String(cwd, serializer);
+          sse_encode_String(text, serializer);
+          sse_encode_list_run_template(templates, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 66,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_run_target,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiEditorRunTargetsConstMeta,
+        argValues: [lang, path, root, cwd, text, templates],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorRunTargetsConstMeta => const TaskConstMeta(
+    debugName: "run_targets",
+    argNames: ["lang", "path", "root", "cwd", "text", "templates"],
+  );
+
+  @override
+  SemanticLegend? crateApiEditorSemanticLegend({
+    required String capabilitiesJson,
+    required String lang,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(capabilitiesJson, serializer);
+          sse_encode_String(lang, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 67)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_semantic_legend,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiEditorSemanticLegendConstMeta,
+        argValues: [capabilitiesJson, lang],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorSemanticLegendConstMeta =>
+      const TaskConstMeta(
+        debugName: "semantic_legend",
+        argNames: ["capabilitiesJson", "lang"],
+      );
+
+  @override
+  String crateApiEditorLspSemanticTokensDeltaParams({
+    required String path,
+    required String previousResultId,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(path, serializer);
+          sse_encode_String(previousResultId, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 68)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiEditorLspSemanticTokensDeltaParamsConstMeta,
+        argValues: [path, previousResultId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspSemanticTokensDeltaParamsConstMeta =>
+      const TaskConstMeta(
+        debugName: "semantic_tokens_delta_params",
+        argNames: ["path", "previousResultId"],
+      );
+
+  @override
+  Future<List<Change>> crateApiEditorLspTextEditsToChanges({
+    required List<TextEdit> edits,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_text_edit(edits, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 69,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_change,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiEditorLspTextEditsToChangesConstMeta,
+        argValues: [edits],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspTextEditsToChangesConstMeta =>
+      const TaskConstMeta(
+        debugName: "text_edits_to_changes",
+        argNames: ["edits"],
+      );
+
+  @override
+  Future<List<String>> crateApiEditorLspWorkspaceEditNeedsBase({
+    required String editJson,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(editJson, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 70,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_String,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiEditorLspWorkspaceEditNeedsBaseConstMeta,
+        argValues: [editJson],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspWorkspaceEditNeedsBaseConstMeta =>
+      const TaskConstMeta(
+        debugName: "workspace_edit_needs_base",
+        argNames: ["editJson"],
+      );
+
+  @override
+  Future<List<EditStep>> crateApiEditorLspWorkspaceEditToSteps({
+    required String editJson,
+    required List<PathBase> bases,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(editJson, serializer);
+          sse_encode_list_path_base(bases, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 71,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_edit_step,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiEditorLspWorkspaceEditToStepsConstMeta,
+        argValues: [editJson, bases],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspWorkspaceEditToStepsConstMeta =>
+      const TaskConstMeta(
+        debugName: "workspace_edit_to_steps",
+        argNames: ["editJson", "bases"],
+      );
+
+  @override
+  String crateApiEditorLspWorkspaceSymbolParams({required String query}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(query, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 72)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiEditorLspWorkspaceSymbolParamsConstMeta,
+        argValues: [query],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorLspWorkspaceSymbolParamsConstMeta =>
+      const TaskConstMeta(
+        debugName: "workspace_symbol_params",
+        argNames: ["query"],
+      );
+
+  RustArcIncrementStrongCountFnType
+  get rust_arc_increment_strong_count_Diagnostics => wire
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDiagnostics;
+
+  RustArcDecrementStrongCountFnType
+  get rust_arc_decrement_strong_count_Diagnostics => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDiagnostics;
+
+  RustArcIncrementStrongCountFnType
+  get rust_arc_increment_strong_count_Highlighter => wire
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHighlighter;
+
+  RustArcDecrementStrongCountFnType
+  get rust_arc_decrement_strong_count_Highlighter => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHighlighter;
 
   RustArcIncrementStrongCountFnType
   get rust_arc_increment_strong_count_Session => wire
@@ -784,6 +2840,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Diagnostics
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDiagnostics(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return DiagnosticsImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  Highlighter
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHighlighter(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return HighlighterImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
   Session
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
     dynamic raw,
@@ -811,6 +2885,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Diagnostics
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDiagnostics(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return DiagnosticsImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  Highlighter
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHighlighter(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return HighlighterImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
   Session
   dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
     dynamic raw,
@@ -835,6 +2927,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return TerminalImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  Diagnostics
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDiagnostics(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return DiagnosticsImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  Highlighter
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHighlighter(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return HighlighterImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
@@ -879,6 +2989,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ApplyEditRequest dco_decode_apply_edit_request(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return ApplyEditRequest(
+      label: dco_decode_opt_String(arr[0]),
+      editJson: dco_decode_String(arr[1]),
+    );
+  }
+
+  @protected
   AttachInfo dco_decode_attach_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -892,9 +3014,99 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Base dco_decode_base(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    switch (raw[0]) {
+      case 0:
+        return Base_Version(dco_decode_i_64(raw[1]));
+      case 1:
+        return Base_Hash(dco_decode_String(raw[1]));
+      default:
+        throw Exception("unreachable");
+    }
+  }
+
+  @protected
   bool dco_decode_bool(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as bool;
+  }
+
+  @protected
+  Highlighter
+  dco_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHighlighter(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHighlighter(
+      raw,
+    );
+  }
+
+  @protected
+  Base dco_decode_box_autoadd_base(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_base(raw);
+  }
+
+  @protected
+  Command dco_decode_box_autoadd_command(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_command(raw);
+  }
+
+  @protected
+  Hover dco_decode_box_autoadd_hover(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_hover(raw);
+  }
+
+  @protected
+  Position dco_decode_box_autoadd_position(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_position(raw);
+  }
+
+  @protected
+  PrepareRename dco_decode_box_autoadd_prepare_rename(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_prepare_rename(raw);
+  }
+
+  @protected
+  Range dco_decode_box_autoadd_range(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_range(raw);
+  }
+
+  @protected
+  SemanticLegend dco_decode_box_autoadd_semantic_legend(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_semantic_legend(raw);
+  }
+
+  @protected
+  SemanticTokens dco_decode_box_autoadd_semantic_tokens(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_semantic_tokens(raw);
+  }
+
+  @protected
+  SignatureHelp dco_decode_box_autoadd_signature_help(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_signature_help(raw);
+  }
+
+  @protected
+  TextEdit dco_decode_box_autoadd_text_edit(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_text_edit(raw);
+  }
+
+  @protected
+  int dco_decode_box_autoadd_u_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as int;
   }
 
   @protected
@@ -904,9 +3116,238 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  CallSite dco_decode_call_site(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return CallSite(
+      item: dco_decode_hierarchy_item(arr[0]),
+      ranges: dco_decode_list_range(arr[1]),
+    );
+  }
+
+  @protected
+  Change dco_decode_change(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return Change(
+      range: dco_decode_opt_box_autoadd_range(arr[0]),
+      text: dco_decode_String(arr[1]),
+    );
+  }
+
+  @protected
+  CodeAction dco_decode_code_action(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    return CodeAction(
+      title: dco_decode_String(arr[0]),
+      kind: dco_decode_opt_String(arr[1]),
+      preferred: dco_decode_bool(arr[2]),
+      disabledReason: dco_decode_opt_String(arr[3]),
+      editJson: dco_decode_opt_String(arr[4]),
+      command: dco_decode_opt_box_autoadd_command(arr[5]),
+      needsResolve: dco_decode_bool(arr[6]),
+      rawJson: dco_decode_String(arr[7]),
+    );
+  }
+
+  @protected
+  CodeLens dco_decode_code_lens(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return CodeLens(
+      range: dco_decode_range(arr[0]),
+      command: dco_decode_opt_box_autoadd_command(arr[1]),
+      rawJson: dco_decode_String(arr[2]),
+    );
+  }
+
+  @protected
+  Command dco_decode_command(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return Command(
+      title: dco_decode_String(arr[0]),
+      command: dco_decode_String(arr[1]),
+      argumentsJson: dco_decode_String(arr[2]),
+    );
+  }
+
+  @protected
+  CompletionItem dco_decode_completion_item(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 12)
+      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
+    return CompletionItem(
+      label: dco_decode_String(arr[0]),
+      detail: dco_decode_opt_String(arr[1]),
+      kind: dco_decode_opt_String(arr[2]),
+      documentation: dco_decode_opt_String(arr[3]),
+      insertText: dco_decode_String(arr[4]),
+      isSnippet: dco_decode_bool(arr[5]),
+      edit: dco_decode_opt_box_autoadd_text_edit(arr[6]),
+      additionalEdits: dco_decode_list_text_edit(arr[7]),
+      sortText: dco_decode_String(arr[8]),
+      filterText: dco_decode_String(arr[9]),
+      preselect: dco_decode_bool(arr[10]),
+      rawJson: dco_decode_String(arr[11]),
+    );
+  }
+
+  @protected
+  CompletionList dco_decode_completion_list(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return CompletionList(
+      incomplete: dco_decode_bool(arr[0]),
+      items: dco_decode_list_completion_item(arr[1]),
+    );
+  }
+
+  @protected
+  Diagnostic dco_decode_diagnostic(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    return Diagnostic(
+      range: dco_decode_range(arr[0]),
+      severity: dco_decode_String(arr[1]),
+      message: dco_decode_String(arr[2]),
+      source: dco_decode_opt_String(arr[3]),
+      code: dco_decode_opt_String(arr[4]),
+      tags: dco_decode_list_String(arr[5]),
+      rawJson: dco_decode_String(arr[6]),
+    );
+  }
+
+  @protected
+  DiagnosticCounts dco_decode_diagnostic_counts(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return DiagnosticCounts(
+      errors: dco_decode_u_32(arr[0]),
+      warnings: dco_decode_u_32(arr[1]),
+      information: dco_decode_u_32(arr[2]),
+      hints: dco_decode_u_32(arr[3]),
+    );
+  }
+
+  @protected
+  EditStep dco_decode_edit_step(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    switch (raw[0]) {
+      case 0:
+        return EditStep_Text(
+          path: dco_decode_String(raw[1]),
+          base: dco_decode_box_autoadd_base(raw[2]),
+          changes: dco_decode_list_change(raw[3]),
+        );
+      case 1:
+        return EditStep_Create(
+          path: dco_decode_String(raw[1]),
+          overwrite: dco_decode_bool(raw[2]),
+          ignoreIfExists: dco_decode_bool(raw[3]),
+        );
+      case 2:
+        return EditStep_Rename(
+          from: dco_decode_String(raw[1]),
+          to: dco_decode_String(raw[2]),
+          overwrite: dco_decode_bool(raw[3]),
+          ignoreIfExists: dco_decode_bool(raw[4]),
+        );
+      case 3:
+        return EditStep_Delete(
+          path: dco_decode_String(raw[1]),
+          recursive: dco_decode_bool(raw[2]),
+          ignoreIfNotExists: dco_decode_bool(raw[3]),
+        );
+      default:
+        throw Exception("unreachable");
+    }
+  }
+
+  @protected
+  HierarchyItem dco_decode_hierarchy_item(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    return HierarchyItem(
+      name: dco_decode_String(arr[0]),
+      kind: dco_decode_String(arr[1]),
+      detail: dco_decode_opt_String(arr[2]),
+      path: dco_decode_String(arr[3]),
+      range: dco_decode_range(arr[4]),
+      selectionRange: dco_decode_range(arr[5]),
+      rawJson: dco_decode_String(arr[6]),
+    );
+  }
+
+  @protected
+  Hover dco_decode_hover(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return Hover(
+      markdown: dco_decode_String(arr[0]),
+      range: dco_decode_opt_box_autoadd_range(arr[1]),
+    );
+  }
+
+  @protected
   int dco_decode_i_32(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as int;
+  }
+
+  @protected
+  PlatformInt64 dco_decode_i_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dcoDecodeI64(raw);
+  }
+
+  @protected
+  InlayHint dco_decode_inlay_hint(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return InlayHint(
+      position: dco_decode_position(arr[0]),
+      label: dco_decode_String(arr[1]),
+      kind: dco_decode_opt_String(arr[2]),
+      paddingLeft: dco_decode_bool(arr[3]),
+      paddingRight: dco_decode_bool(arr[4]),
+    );
+  }
+
+  @protected
+  LineSpans dco_decode_line_spans(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return LineSpans(
+      line: dco_decode_u_32(arr[0]),
+      spans: dco_decode_list_span(arr[1]),
+    );
   }
 
   @protected
@@ -916,9 +3357,105 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<CallSite> dco_decode_list_call_site(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_call_site).toList();
+  }
+
+  @protected
+  List<Change> dco_decode_list_change(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_change).toList();
+  }
+
+  @protected
+  List<CodeAction> dco_decode_list_code_action(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_code_action).toList();
+  }
+
+  @protected
+  List<CodeLens> dco_decode_list_code_lens(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_code_lens).toList();
+  }
+
+  @protected
+  List<CompletionItem> dco_decode_list_completion_item(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_completion_item).toList();
+  }
+
+  @protected
+  List<Diagnostic> dco_decode_list_diagnostic(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_diagnostic).toList();
+  }
+
+  @protected
+  List<EditStep> dco_decode_list_edit_step(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_edit_step).toList();
+  }
+
+  @protected
+  List<HierarchyItem> dco_decode_list_hierarchy_item(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_hierarchy_item).toList();
+  }
+
+  @protected
+  List<InlayHint> dco_decode_list_inlay_hint(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_inlay_hint).toList();
+  }
+
+  @protected
+  List<LineSpans> dco_decode_list_line_spans(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_line_spans).toList();
+  }
+
+  @protected
+  List<Location> dco_decode_list_location(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_location).toList();
+  }
+
+  @protected
   List<MachineInfo> dco_decode_list_machine_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_machine_info).toList();
+  }
+
+  @protected
+  List<ParamRange> dco_decode_list_param_range(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_param_range).toList();
+  }
+
+  @protected
+  List<PathBase> dco_decode_list_path_base(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_path_base).toList();
+  }
+
+  @protected
+  List<PathSummary> dco_decode_list_path_summary(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_path_summary).toList();
+  }
+
+  @protected
+  List<int> dco_decode_list_prim_u_32_loose(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as List<int>;
+  }
+
+  @protected
+  Uint32List dco_decode_list_prim_u_32_strict(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as Uint32List;
   }
 
   @protected
@@ -931,6 +3468,60 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as Uint8List;
+  }
+
+  @protected
+  List<Range> dco_decode_list_range(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_range).toList();
+  }
+
+  @protected
+  List<RunTarget> dco_decode_list_run_target(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_run_target).toList();
+  }
+
+  @protected
+  List<RunTemplate> dco_decode_list_run_template(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_run_template).toList();
+  }
+
+  @protected
+  List<Signature> dco_decode_list_signature(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_signature).toList();
+  }
+
+  @protected
+  List<Span> dco_decode_list_span(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_span).toList();
+  }
+
+  @protected
+  List<Symbol> dco_decode_list_symbol(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_symbol).toList();
+  }
+
+  @protected
+  List<TextEdit> dco_decode_list_text_edit(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_text_edit).toList();
+  }
+
+  @protected
+  Location dco_decode_location(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return Location(
+      path: dco_decode_String(arr[0]),
+      range: dco_decode_range(arr[1]),
+    );
   }
 
   @protected
@@ -960,6 +3551,73 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Highlighter?
+  dco_decode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHighlighter(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null
+        ? null
+        : dco_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHighlighter(
+            raw,
+          );
+  }
+
+  @protected
+  Command? dco_decode_opt_box_autoadd_command(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_command(raw);
+  }
+
+  @protected
+  Hover? dco_decode_opt_box_autoadd_hover(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_hover(raw);
+  }
+
+  @protected
+  PrepareRename? dco_decode_opt_box_autoadd_prepare_rename(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_prepare_rename(raw);
+  }
+
+  @protected
+  Range? dco_decode_opt_box_autoadd_range(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_range(raw);
+  }
+
+  @protected
+  SemanticLegend? dco_decode_opt_box_autoadd_semantic_legend(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_semantic_legend(raw);
+  }
+
+  @protected
+  SemanticTokens? dco_decode_opt_box_autoadd_semantic_tokens(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_semantic_tokens(raw);
+  }
+
+  @protected
+  SignatureHelp? dco_decode_opt_box_autoadd_signature_help(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_signature_help(raw);
+  }
+
+  @protected
+  TextEdit? dco_decode_opt_box_autoadd_text_edit(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_text_edit(raw);
+  }
+
+  @protected
+  int? dco_decode_opt_box_autoadd_u_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_u_32(raw);
+  }
+
+  @protected
   BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_u_64(raw);
@@ -978,6 +3636,213 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PairingErrorCode dco_decode_pairing_error_code(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return PairingErrorCode.values[raw as int];
+  }
+
+  @protected
+  ParamRange dco_decode_param_range(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return ParamRange(
+      start: dco_decode_u_32(arr[0]),
+      end: dco_decode_u_32(arr[1]),
+    );
+  }
+
+  @protected
+  PathBase dco_decode_path_base(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return PathBase(
+      path: dco_decode_String(arr[0]),
+      base: dco_decode_base(arr[1]),
+    );
+  }
+
+  @protected
+  PathSummary dco_decode_path_summary(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return PathSummary(
+      path: dco_decode_String(arr[0]),
+      errors: dco_decode_u_32(arr[1]),
+      warnings: dco_decode_u_32(arr[2]),
+    );
+  }
+
+  @protected
+  Position dco_decode_position(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return Position(
+      line: dco_decode_u_32(arr[0]),
+      character: dco_decode_u_32(arr[1]),
+    );
+  }
+
+  @protected
+  PrepareRename dco_decode_prepare_rename(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return PrepareRename(
+      range: dco_decode_opt_box_autoadd_range(arr[0]),
+      placeholder: dco_decode_opt_String(arr[1]),
+    );
+  }
+
+  @protected
+  Range dco_decode_range(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return Range(
+      start: dco_decode_position(arr[0]),
+      end: dco_decode_position(arr[1]),
+    );
+  }
+
+  @protected
+  RunTarget dco_decode_run_target(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return RunTarget(
+      line: dco_decode_u_32(arr[0]),
+      kind: dco_decode_String(arr[1]),
+      name: dco_decode_String(arr[2]),
+      command: dco_decode_String(arr[3]),
+      cwd: dco_decode_String(arr[4]),
+    );
+  }
+
+  @protected
+  RunTemplate dco_decode_run_template(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return RunTemplate(
+      lang: dco_decode_String(arr[0]),
+      test: dco_decode_opt_String(arr[1]),
+      main: dco_decode_opt_String(arr[2]),
+    );
+  }
+
+  @protected
+  SemanticLegend dco_decode_semantic_legend(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return SemanticLegend(
+      lang: dco_decode_String(arr[0]),
+      tokenTypes: dco_decode_list_String(arr[1]),
+      tokenModifiers: dco_decode_list_String(arr[2]),
+    );
+  }
+
+  @protected
+  SemanticTokens dco_decode_semantic_tokens(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return SemanticTokens(
+      resultId: dco_decode_opt_String(arr[0]),
+      data: dco_decode_list_prim_u_32_strict(arr[1]),
+    );
+  }
+
+  @protected
+  Signature dco_decode_signature(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return Signature(
+      label: dco_decode_String(arr[0]),
+      documentation: dco_decode_opt_String(arr[1]),
+      parameters: dco_decode_list_param_range(arr[2]),
+    );
+  }
+
+  @protected
+  SignatureHelp dco_decode_signature_help(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return SignatureHelp(
+      signatures: dco_decode_list_signature(arr[0]),
+      activeSignature: dco_decode_u_32(arr[1]),
+      activeParameter: dco_decode_opt_box_autoadd_u_32(arr[2]),
+    );
+  }
+
+  @protected
+  Span dco_decode_span(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return Span(
+      start: dco_decode_u_32(arr[0]),
+      end: dco_decode_u_32(arr[1]),
+      kind: dco_decode_String(arr[2]),
+    );
+  }
+
+  @protected
+  Spans dco_decode_spans(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return Spans(
+      seq: dco_decode_u_64(arr[0]),
+      version: dco_decode_i_64(arr[1]),
+      lines: dco_decode_list_line_spans(arr[2]),
+    );
+  }
+
+  @protected
+  Symbol dco_decode_symbol(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    return Symbol(
+      name: dco_decode_String(arr[0]),
+      detail: dco_decode_opt_String(arr[1]),
+      kind: dco_decode_String(arr[2]),
+      path: dco_decode_opt_String(arr[3]),
+      range: dco_decode_range(arr[4]),
+      selectionRange: dco_decode_range(arr[5]),
+      depth: dco_decode_u_32(arr[6]),
+    );
+  }
+
+  @protected
+  TextEdit dco_decode_text_edit(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return TextEdit(
+      range: dco_decode_range(arr[0]),
+      newText: dco_decode_String(arr[1]),
+    );
   }
 
   @protected
@@ -1024,6 +3889,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Diagnostics
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDiagnostics(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return DiagnosticsImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
+  Highlighter
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHighlighter(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return HighlighterImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
   Session
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
     SseDeserializer deserializer,
@@ -1060,6 +3949,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Diagnostics
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDiagnostics(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return DiagnosticsImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
+  Highlighter
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHighlighter(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return HighlighterImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
   Session
   sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
     SseDeserializer deserializer,
@@ -1090,6 +4003,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return TerminalImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
+  Diagnostics
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDiagnostics(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return DiagnosticsImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
+  Highlighter
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHighlighter(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return HighlighterImpl.frbInternalSseDecode(
       sse_decode_usize(deserializer),
       sse_decode_i_32(deserializer),
     );
@@ -1147,6 +4084,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ApplyEditRequest sse_decode_apply_edit_request(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_label = sse_decode_opt_String(deserializer);
+    var var_editJson = sse_decode_String(deserializer);
+    return ApplyEditRequest(label: var_label, editJson: var_editJson);
+  }
+
+  @protected
   AttachInfo sse_decode_attach_info(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_replayBytes = sse_decode_u_64(deserializer);
@@ -1160,9 +4105,111 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Base sse_decode_base(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var tag_ = sse_decode_i_32(deserializer);
+    switch (tag_) {
+      case 0:
+        var var_field0 = sse_decode_i_64(deserializer);
+        return Base_Version(var_field0);
+      case 1:
+        var var_field0 = sse_decode_String(deserializer);
+        return Base_Hash(var_field0);
+      default:
+        throw UnimplementedError('');
+    }
+  }
+
+  @protected
   bool sse_decode_bool(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getUint8() != 0;
+  }
+
+  @protected
+  Highlighter
+  sse_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHighlighter(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHighlighter(
+      deserializer,
+    ));
+  }
+
+  @protected
+  Base sse_decode_box_autoadd_base(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_base(deserializer));
+  }
+
+  @protected
+  Command sse_decode_box_autoadd_command(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_command(deserializer));
+  }
+
+  @protected
+  Hover sse_decode_box_autoadd_hover(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_hover(deserializer));
+  }
+
+  @protected
+  Position sse_decode_box_autoadd_position(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_position(deserializer));
+  }
+
+  @protected
+  PrepareRename sse_decode_box_autoadd_prepare_rename(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_prepare_rename(deserializer));
+  }
+
+  @protected
+  Range sse_decode_box_autoadd_range(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_range(deserializer));
+  }
+
+  @protected
+  SemanticLegend sse_decode_box_autoadd_semantic_legend(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_semantic_legend(deserializer));
+  }
+
+  @protected
+  SemanticTokens sse_decode_box_autoadd_semantic_tokens(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_semantic_tokens(deserializer));
+  }
+
+  @protected
+  SignatureHelp sse_decode_box_autoadd_signature_help(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_signature_help(deserializer));
+  }
+
+  @protected
+  TextEdit sse_decode_box_autoadd_text_edit(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_text_edit(deserializer));
+  }
+
+  @protected
+  int sse_decode_box_autoadd_u_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_u_32(deserializer));
   }
 
   @protected
@@ -1172,9 +4219,258 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  CallSite sse_decode_call_site(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_item = sse_decode_hierarchy_item(deserializer);
+    var var_ranges = sse_decode_list_range(deserializer);
+    return CallSite(item: var_item, ranges: var_ranges);
+  }
+
+  @protected
+  Change sse_decode_change(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_range = sse_decode_opt_box_autoadd_range(deserializer);
+    var var_text = sse_decode_String(deserializer);
+    return Change(range: var_range, text: var_text);
+  }
+
+  @protected
+  CodeAction sse_decode_code_action(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_title = sse_decode_String(deserializer);
+    var var_kind = sse_decode_opt_String(deserializer);
+    var var_preferred = sse_decode_bool(deserializer);
+    var var_disabledReason = sse_decode_opt_String(deserializer);
+    var var_editJson = sse_decode_opt_String(deserializer);
+    var var_command = sse_decode_opt_box_autoadd_command(deserializer);
+    var var_needsResolve = sse_decode_bool(deserializer);
+    var var_rawJson = sse_decode_String(deserializer);
+    return CodeAction(
+      title: var_title,
+      kind: var_kind,
+      preferred: var_preferred,
+      disabledReason: var_disabledReason,
+      editJson: var_editJson,
+      command: var_command,
+      needsResolve: var_needsResolve,
+      rawJson: var_rawJson,
+    );
+  }
+
+  @protected
+  CodeLens sse_decode_code_lens(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_range = sse_decode_range(deserializer);
+    var var_command = sse_decode_opt_box_autoadd_command(deserializer);
+    var var_rawJson = sse_decode_String(deserializer);
+    return CodeLens(
+      range: var_range,
+      command: var_command,
+      rawJson: var_rawJson,
+    );
+  }
+
+  @protected
+  Command sse_decode_command(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_title = sse_decode_String(deserializer);
+    var var_command = sse_decode_String(deserializer);
+    var var_argumentsJson = sse_decode_String(deserializer);
+    return Command(
+      title: var_title,
+      command: var_command,
+      argumentsJson: var_argumentsJson,
+    );
+  }
+
+  @protected
+  CompletionItem sse_decode_completion_item(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_label = sse_decode_String(deserializer);
+    var var_detail = sse_decode_opt_String(deserializer);
+    var var_kind = sse_decode_opt_String(deserializer);
+    var var_documentation = sse_decode_opt_String(deserializer);
+    var var_insertText = sse_decode_String(deserializer);
+    var var_isSnippet = sse_decode_bool(deserializer);
+    var var_edit = sse_decode_opt_box_autoadd_text_edit(deserializer);
+    var var_additionalEdits = sse_decode_list_text_edit(deserializer);
+    var var_sortText = sse_decode_String(deserializer);
+    var var_filterText = sse_decode_String(deserializer);
+    var var_preselect = sse_decode_bool(deserializer);
+    var var_rawJson = sse_decode_String(deserializer);
+    return CompletionItem(
+      label: var_label,
+      detail: var_detail,
+      kind: var_kind,
+      documentation: var_documentation,
+      insertText: var_insertText,
+      isSnippet: var_isSnippet,
+      edit: var_edit,
+      additionalEdits: var_additionalEdits,
+      sortText: var_sortText,
+      filterText: var_filterText,
+      preselect: var_preselect,
+      rawJson: var_rawJson,
+    );
+  }
+
+  @protected
+  CompletionList sse_decode_completion_list(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_incomplete = sse_decode_bool(deserializer);
+    var var_items = sse_decode_list_completion_item(deserializer);
+    return CompletionList(incomplete: var_incomplete, items: var_items);
+  }
+
+  @protected
+  Diagnostic sse_decode_diagnostic(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_range = sse_decode_range(deserializer);
+    var var_severity = sse_decode_String(deserializer);
+    var var_message = sse_decode_String(deserializer);
+    var var_source = sse_decode_opt_String(deserializer);
+    var var_code = sse_decode_opt_String(deserializer);
+    var var_tags = sse_decode_list_String(deserializer);
+    var var_rawJson = sse_decode_String(deserializer);
+    return Diagnostic(
+      range: var_range,
+      severity: var_severity,
+      message: var_message,
+      source: var_source,
+      code: var_code,
+      tags: var_tags,
+      rawJson: var_rawJson,
+    );
+  }
+
+  @protected
+  DiagnosticCounts sse_decode_diagnostic_counts(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_errors = sse_decode_u_32(deserializer);
+    var var_warnings = sse_decode_u_32(deserializer);
+    var var_information = sse_decode_u_32(deserializer);
+    var var_hints = sse_decode_u_32(deserializer);
+    return DiagnosticCounts(
+      errors: var_errors,
+      warnings: var_warnings,
+      information: var_information,
+      hints: var_hints,
+    );
+  }
+
+  @protected
+  EditStep sse_decode_edit_step(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var tag_ = sse_decode_i_32(deserializer);
+    switch (tag_) {
+      case 0:
+        var var_path = sse_decode_String(deserializer);
+        var var_base = sse_decode_box_autoadd_base(deserializer);
+        var var_changes = sse_decode_list_change(deserializer);
+        return EditStep_Text(
+          path: var_path,
+          base: var_base,
+          changes: var_changes,
+        );
+      case 1:
+        var var_path = sse_decode_String(deserializer);
+        var var_overwrite = sse_decode_bool(deserializer);
+        var var_ignoreIfExists = sse_decode_bool(deserializer);
+        return EditStep_Create(
+          path: var_path,
+          overwrite: var_overwrite,
+          ignoreIfExists: var_ignoreIfExists,
+        );
+      case 2:
+        var var_from = sse_decode_String(deserializer);
+        var var_to = sse_decode_String(deserializer);
+        var var_overwrite = sse_decode_bool(deserializer);
+        var var_ignoreIfExists = sse_decode_bool(deserializer);
+        return EditStep_Rename(
+          from: var_from,
+          to: var_to,
+          overwrite: var_overwrite,
+          ignoreIfExists: var_ignoreIfExists,
+        );
+      case 3:
+        var var_path = sse_decode_String(deserializer);
+        var var_recursive = sse_decode_bool(deserializer);
+        var var_ignoreIfNotExists = sse_decode_bool(deserializer);
+        return EditStep_Delete(
+          path: var_path,
+          recursive: var_recursive,
+          ignoreIfNotExists: var_ignoreIfNotExists,
+        );
+      default:
+        throw UnimplementedError('');
+    }
+  }
+
+  @protected
+  HierarchyItem sse_decode_hierarchy_item(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_name = sse_decode_String(deserializer);
+    var var_kind = sse_decode_String(deserializer);
+    var var_detail = sse_decode_opt_String(deserializer);
+    var var_path = sse_decode_String(deserializer);
+    var var_range = sse_decode_range(deserializer);
+    var var_selectionRange = sse_decode_range(deserializer);
+    var var_rawJson = sse_decode_String(deserializer);
+    return HierarchyItem(
+      name: var_name,
+      kind: var_kind,
+      detail: var_detail,
+      path: var_path,
+      range: var_range,
+      selectionRange: var_selectionRange,
+      rawJson: var_rawJson,
+    );
+  }
+
+  @protected
+  Hover sse_decode_hover(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_markdown = sse_decode_String(deserializer);
+    var var_range = sse_decode_opt_box_autoadd_range(deserializer);
+    return Hover(markdown: var_markdown, range: var_range);
+  }
+
+  @protected
   int sse_decode_i_32(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getInt32();
+  }
+
+  @protected
+  PlatformInt64 sse_decode_i_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getPlatformInt64();
+  }
+
+  @protected
+  InlayHint sse_decode_inlay_hint(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_position = sse_decode_position(deserializer);
+    var var_label = sse_decode_String(deserializer);
+    var var_kind = sse_decode_opt_String(deserializer);
+    var var_paddingLeft = sse_decode_bool(deserializer);
+    var var_paddingRight = sse_decode_bool(deserializer);
+    return InlayHint(
+      position: var_position,
+      label: var_label,
+      kind: var_kind,
+      paddingLeft: var_paddingLeft,
+      paddingRight: var_paddingRight,
+    );
+  }
+
+  @protected
+  LineSpans sse_decode_line_spans(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_line = sse_decode_u_32(deserializer);
+    var var_spans = sse_decode_list_span(deserializer);
+    return LineSpans(line: var_line, spans: var_spans);
   }
 
   @protected
@@ -1185,6 +4481,142 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <String>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_String(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<CallSite> sse_decode_list_call_site(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <CallSite>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_call_site(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<Change> sse_decode_list_change(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <Change>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_change(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<CodeAction> sse_decode_list_code_action(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <CodeAction>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_code_action(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<CodeLens> sse_decode_list_code_lens(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <CodeLens>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_code_lens(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<CompletionItem> sse_decode_list_completion_item(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <CompletionItem>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_completion_item(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<Diagnostic> sse_decode_list_diagnostic(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <Diagnostic>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_diagnostic(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<EditStep> sse_decode_list_edit_step(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <EditStep>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_edit_step(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<HierarchyItem> sse_decode_list_hierarchy_item(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <HierarchyItem>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_hierarchy_item(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<InlayHint> sse_decode_list_inlay_hint(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <InlayHint>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_inlay_hint(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<LineSpans> sse_decode_list_line_spans(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <LineSpans>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_line_spans(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<Location> sse_decode_list_location(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <Location>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_location(deserializer));
     }
     return ans_;
   }
@@ -1202,6 +4634,56 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<ParamRange> sse_decode_list_param_range(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <ParamRange>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_param_range(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<PathBase> sse_decode_list_path_base(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <PathBase>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_path_base(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<PathSummary> sse_decode_list_path_summary(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <PathSummary>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_path_summary(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<int> sse_decode_list_prim_u_32_loose(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var len_ = sse_decode_i_32(deserializer);
+    return deserializer.buffer.getUint32List(len_);
+  }
+
+  @protected
+  Uint32List sse_decode_list_prim_u_32_strict(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var len_ = sse_decode_i_32(deserializer);
+    return deserializer.buffer.getUint32List(len_);
+  }
+
+  @protected
   List<int> sse_decode_list_prim_u_8_loose(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var len_ = sse_decode_i_32(deserializer);
@@ -1213,6 +4695,98 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var len_ = sse_decode_i_32(deserializer);
     return deserializer.buffer.getUint8List(len_);
+  }
+
+  @protected
+  List<Range> sse_decode_list_range(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <Range>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_range(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<RunTarget> sse_decode_list_run_target(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <RunTarget>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_run_target(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<RunTemplate> sse_decode_list_run_template(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <RunTemplate>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_run_template(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<Signature> sse_decode_list_signature(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <Signature>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_signature(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<Span> sse_decode_list_span(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <Span>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_span(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<Symbol> sse_decode_list_symbol(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <Symbol>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_symbol(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<TextEdit> sse_decode_list_text_edit(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <TextEdit>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_text_edit(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  Location sse_decode_location(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_path = sse_decode_String(deserializer);
+    var var_range = sse_decode_range(deserializer);
+    return Location(path: var_path, range: var_range);
   }
 
   @protected
@@ -1249,6 +4823,129 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Highlighter?
+  sse_decode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHighlighter(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHighlighter(
+        deserializer,
+      ));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  Command? sse_decode_opt_box_autoadd_command(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_command(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  Hover? sse_decode_opt_box_autoadd_hover(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_hover(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  PrepareRename? sse_decode_opt_box_autoadd_prepare_rename(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_prepare_rename(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  Range? sse_decode_opt_box_autoadd_range(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_range(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  SemanticLegend? sse_decode_opt_box_autoadd_semantic_legend(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_semantic_legend(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  SemanticTokens? sse_decode_opt_box_autoadd_semantic_tokens(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_semantic_tokens(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  SignatureHelp? sse_decode_opt_box_autoadd_signature_help(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_signature_help(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  TextEdit? sse_decode_opt_box_autoadd_text_edit(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_text_edit(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_u_32(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -1271,6 +4968,179 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
     return PairingErrorCode.values[inner];
+  }
+
+  @protected
+  ParamRange sse_decode_param_range(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_start = sse_decode_u_32(deserializer);
+    var var_end = sse_decode_u_32(deserializer);
+    return ParamRange(start: var_start, end: var_end);
+  }
+
+  @protected
+  PathBase sse_decode_path_base(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_path = sse_decode_String(deserializer);
+    var var_base = sse_decode_base(deserializer);
+    return PathBase(path: var_path, base: var_base);
+  }
+
+  @protected
+  PathSummary sse_decode_path_summary(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_path = sse_decode_String(deserializer);
+    var var_errors = sse_decode_u_32(deserializer);
+    var var_warnings = sse_decode_u_32(deserializer);
+    return PathSummary(
+      path: var_path,
+      errors: var_errors,
+      warnings: var_warnings,
+    );
+  }
+
+  @protected
+  Position sse_decode_position(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_line = sse_decode_u_32(deserializer);
+    var var_character = sse_decode_u_32(deserializer);
+    return Position(line: var_line, character: var_character);
+  }
+
+  @protected
+  PrepareRename sse_decode_prepare_rename(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_range = sse_decode_opt_box_autoadd_range(deserializer);
+    var var_placeholder = sse_decode_opt_String(deserializer);
+    return PrepareRename(range: var_range, placeholder: var_placeholder);
+  }
+
+  @protected
+  Range sse_decode_range(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_start = sse_decode_position(deserializer);
+    var var_end = sse_decode_position(deserializer);
+    return Range(start: var_start, end: var_end);
+  }
+
+  @protected
+  RunTarget sse_decode_run_target(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_line = sse_decode_u_32(deserializer);
+    var var_kind = sse_decode_String(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_command = sse_decode_String(deserializer);
+    var var_cwd = sse_decode_String(deserializer);
+    return RunTarget(
+      line: var_line,
+      kind: var_kind,
+      name: var_name,
+      command: var_command,
+      cwd: var_cwd,
+    );
+  }
+
+  @protected
+  RunTemplate sse_decode_run_template(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_lang = sse_decode_String(deserializer);
+    var var_test = sse_decode_opt_String(deserializer);
+    var var_main = sse_decode_opt_String(deserializer);
+    return RunTemplate(lang: var_lang, test: var_test, main: var_main);
+  }
+
+  @protected
+  SemanticLegend sse_decode_semantic_legend(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_lang = sse_decode_String(deserializer);
+    var var_tokenTypes = sse_decode_list_String(deserializer);
+    var var_tokenModifiers = sse_decode_list_String(deserializer);
+    return SemanticLegend(
+      lang: var_lang,
+      tokenTypes: var_tokenTypes,
+      tokenModifiers: var_tokenModifiers,
+    );
+  }
+
+  @protected
+  SemanticTokens sse_decode_semantic_tokens(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_resultId = sse_decode_opt_String(deserializer);
+    var var_data = sse_decode_list_prim_u_32_strict(deserializer);
+    return SemanticTokens(resultId: var_resultId, data: var_data);
+  }
+
+  @protected
+  Signature sse_decode_signature(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_label = sse_decode_String(deserializer);
+    var var_documentation = sse_decode_opt_String(deserializer);
+    var var_parameters = sse_decode_list_param_range(deserializer);
+    return Signature(
+      label: var_label,
+      documentation: var_documentation,
+      parameters: var_parameters,
+    );
+  }
+
+  @protected
+  SignatureHelp sse_decode_signature_help(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_signatures = sse_decode_list_signature(deserializer);
+    var var_activeSignature = sse_decode_u_32(deserializer);
+    var var_activeParameter = sse_decode_opt_box_autoadd_u_32(deserializer);
+    return SignatureHelp(
+      signatures: var_signatures,
+      activeSignature: var_activeSignature,
+      activeParameter: var_activeParameter,
+    );
+  }
+
+  @protected
+  Span sse_decode_span(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_start = sse_decode_u_32(deserializer);
+    var var_end = sse_decode_u_32(deserializer);
+    var var_kind = sse_decode_String(deserializer);
+    return Span(start: var_start, end: var_end, kind: var_kind);
+  }
+
+  @protected
+  Spans sse_decode_spans(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_seq = sse_decode_u_64(deserializer);
+    var var_version = sse_decode_i_64(deserializer);
+    var var_lines = sse_decode_list_line_spans(deserializer);
+    return Spans(seq: var_seq, version: var_version, lines: var_lines);
+  }
+
+  @protected
+  Symbol sse_decode_symbol(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_name = sse_decode_String(deserializer);
+    var var_detail = sse_decode_opt_String(deserializer);
+    var var_kind = sse_decode_String(deserializer);
+    var var_path = sse_decode_opt_String(deserializer);
+    var var_range = sse_decode_range(deserializer);
+    var var_selectionRange = sse_decode_range(deserializer);
+    var var_depth = sse_decode_u_32(deserializer);
+    return Symbol(
+      name: var_name,
+      detail: var_detail,
+      kind: var_kind,
+      path: var_path,
+      range: var_range,
+      selectionRange: var_selectionRange,
+      depth: var_depth,
+    );
+  }
+
+  @protected
+  TextEdit sse_decode_text_edit(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_range = sse_decode_range(deserializer);
+    var var_newText = sse_decode_String(deserializer);
+    return TextEdit(range: var_range, newText: var_newText);
   }
 
   @protected
@@ -1319,6 +5189,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDiagnostics(
+    Diagnostics self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as DiagnosticsImpl).frbInternalSseEncode(move: true),
+      serializer,
+    );
+  }
+
+  @protected
+  void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHighlighter(
+    Highlighter self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as HighlighterImpl).frbInternalSseEncode(move: true),
+      serializer,
+    );
+  }
+
+  @protected
+  void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
     Session self,
     SseSerializer serializer,
@@ -1358,6 +5254,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDiagnostics(
+    Diagnostics self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as DiagnosticsImpl).frbInternalSseEncode(move: false),
+      serializer,
+    );
+  }
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHighlighter(
+    Highlighter self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as HighlighterImpl).frbInternalSseEncode(move: false),
+      serializer,
+    );
+  }
+
+  @protected
+  void
   sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
     Session self,
     SseSerializer serializer,
@@ -1391,6 +5313,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
       (self as TerminalImpl).frbInternalSseEncode(move: false),
+      serializer,
+    );
+  }
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDiagnostics(
+    Diagnostics self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as DiagnosticsImpl).frbInternalSseEncode(move: null),
+      serializer,
+    );
+  }
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHighlighter(
+    Highlighter self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as HighlighterImpl).frbInternalSseEncode(move: null),
       serializer,
     );
   }
@@ -1458,11 +5406,34 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_apply_edit_request(
+    ApplyEditRequest self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_String(self.label, serializer);
+    sse_encode_String(self.editJson, serializer);
+  }
+
+  @protected
   void sse_encode_attach_info(AttachInfo self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_u_64(self.replayBytes, serializer);
     sse_encode_u_64(self.liveStart, serializer);
     sse_encode_bool(self.lost, serializer);
+  }
+
+  @protected
+  void sse_encode_base(Base self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    switch (self) {
+      case Base_Version(field0: final field0):
+        sse_encode_i_32(0, serializer);
+        sse_encode_i_64(field0, serializer);
+      case Base_Hash(field0: final field0):
+        sse_encode_i_32(1, serializer);
+        sse_encode_String(field0, serializer);
+    }
   }
 
   @protected
@@ -1472,9 +5443,267 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void
+  sse_encode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHighlighter(
+    Highlighter self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHighlighter(
+      self,
+      serializer,
+    );
+  }
+
+  @protected
+  void sse_encode_box_autoadd_base(Base self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_base(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_command(Command self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_command(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_hover(Hover self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_hover(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_position(
+    Position self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_position(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_prepare_rename(
+    PrepareRename self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_prepare_rename(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_range(Range self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_range(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_semantic_legend(
+    SemanticLegend self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_semantic_legend(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_semantic_tokens(
+    SemanticTokens self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_semantic_tokens(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_signature_help(
+    SignatureHelp self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_signature_help(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_text_edit(
+    TextEdit self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_text_edit(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_u_64(self, serializer);
+  }
+
+  @protected
+  void sse_encode_call_site(CallSite self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_hierarchy_item(self.item, serializer);
+    sse_encode_list_range(self.ranges, serializer);
+  }
+
+  @protected
+  void sse_encode_change(Change self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_box_autoadd_range(self.range, serializer);
+    sse_encode_String(self.text, serializer);
+  }
+
+  @protected
+  void sse_encode_code_action(CodeAction self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.title, serializer);
+    sse_encode_opt_String(self.kind, serializer);
+    sse_encode_bool(self.preferred, serializer);
+    sse_encode_opt_String(self.disabledReason, serializer);
+    sse_encode_opt_String(self.editJson, serializer);
+    sse_encode_opt_box_autoadd_command(self.command, serializer);
+    sse_encode_bool(self.needsResolve, serializer);
+    sse_encode_String(self.rawJson, serializer);
+  }
+
+  @protected
+  void sse_encode_code_lens(CodeLens self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_range(self.range, serializer);
+    sse_encode_opt_box_autoadd_command(self.command, serializer);
+    sse_encode_String(self.rawJson, serializer);
+  }
+
+  @protected
+  void sse_encode_command(Command self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.title, serializer);
+    sse_encode_String(self.command, serializer);
+    sse_encode_String(self.argumentsJson, serializer);
+  }
+
+  @protected
+  void sse_encode_completion_item(
+    CompletionItem self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.label, serializer);
+    sse_encode_opt_String(self.detail, serializer);
+    sse_encode_opt_String(self.kind, serializer);
+    sse_encode_opt_String(self.documentation, serializer);
+    sse_encode_String(self.insertText, serializer);
+    sse_encode_bool(self.isSnippet, serializer);
+    sse_encode_opt_box_autoadd_text_edit(self.edit, serializer);
+    sse_encode_list_text_edit(self.additionalEdits, serializer);
+    sse_encode_String(self.sortText, serializer);
+    sse_encode_String(self.filterText, serializer);
+    sse_encode_bool(self.preselect, serializer);
+    sse_encode_String(self.rawJson, serializer);
+  }
+
+  @protected
+  void sse_encode_completion_list(
+    CompletionList self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bool(self.incomplete, serializer);
+    sse_encode_list_completion_item(self.items, serializer);
+  }
+
+  @protected
+  void sse_encode_diagnostic(Diagnostic self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_range(self.range, serializer);
+    sse_encode_String(self.severity, serializer);
+    sse_encode_String(self.message, serializer);
+    sse_encode_opt_String(self.source, serializer);
+    sse_encode_opt_String(self.code, serializer);
+    sse_encode_list_String(self.tags, serializer);
+    sse_encode_String(self.rawJson, serializer);
+  }
+
+  @protected
+  void sse_encode_diagnostic_counts(
+    DiagnosticCounts self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.errors, serializer);
+    sse_encode_u_32(self.warnings, serializer);
+    sse_encode_u_32(self.information, serializer);
+    sse_encode_u_32(self.hints, serializer);
+  }
+
+  @protected
+  void sse_encode_edit_step(EditStep self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    switch (self) {
+      case EditStep_Text(
+        path: final path,
+        base: final base,
+        changes: final changes,
+      ):
+        sse_encode_i_32(0, serializer);
+        sse_encode_String(path, serializer);
+        sse_encode_box_autoadd_base(base, serializer);
+        sse_encode_list_change(changes, serializer);
+      case EditStep_Create(
+        path: final path,
+        overwrite: final overwrite,
+        ignoreIfExists: final ignoreIfExists,
+      ):
+        sse_encode_i_32(1, serializer);
+        sse_encode_String(path, serializer);
+        sse_encode_bool(overwrite, serializer);
+        sse_encode_bool(ignoreIfExists, serializer);
+      case EditStep_Rename(
+        from: final from,
+        to: final to,
+        overwrite: final overwrite,
+        ignoreIfExists: final ignoreIfExists,
+      ):
+        sse_encode_i_32(2, serializer);
+        sse_encode_String(from, serializer);
+        sse_encode_String(to, serializer);
+        sse_encode_bool(overwrite, serializer);
+        sse_encode_bool(ignoreIfExists, serializer);
+      case EditStep_Delete(
+        path: final path,
+        recursive: final recursive,
+        ignoreIfNotExists: final ignoreIfNotExists,
+      ):
+        sse_encode_i_32(3, serializer);
+        sse_encode_String(path, serializer);
+        sse_encode_bool(recursive, serializer);
+        sse_encode_bool(ignoreIfNotExists, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_hierarchy_item(HierarchyItem self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.name, serializer);
+    sse_encode_String(self.kind, serializer);
+    sse_encode_opt_String(self.detail, serializer);
+    sse_encode_String(self.path, serializer);
+    sse_encode_range(self.range, serializer);
+    sse_encode_range(self.selectionRange, serializer);
+    sse_encode_String(self.rawJson, serializer);
+  }
+
+  @protected
+  void sse_encode_hover(Hover self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.markdown, serializer);
+    sse_encode_opt_box_autoadd_range(self.range, serializer);
   }
 
   @protected
@@ -1484,11 +5713,160 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putPlatformInt64(self);
+  }
+
+  @protected
+  void sse_encode_inlay_hint(InlayHint self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_position(self.position, serializer);
+    sse_encode_String(self.label, serializer);
+    sse_encode_opt_String(self.kind, serializer);
+    sse_encode_bool(self.paddingLeft, serializer);
+    sse_encode_bool(self.paddingRight, serializer);
+  }
+
+  @protected
+  void sse_encode_line_spans(LineSpans self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.line, serializer);
+    sse_encode_list_span(self.spans, serializer);
+  }
+
+  @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_String(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_call_site(
+    List<CallSite> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_call_site(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_change(List<Change> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_change(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_code_action(
+    List<CodeAction> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_code_action(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_code_lens(
+    List<CodeLens> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_code_lens(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_completion_item(
+    List<CompletionItem> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_completion_item(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_diagnostic(
+    List<Diagnostic> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_diagnostic(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_edit_step(
+    List<EditStep> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_edit_step(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_hierarchy_item(
+    List<HierarchyItem> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_hierarchy_item(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_inlay_hint(
+    List<InlayHint> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_inlay_hint(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_line_spans(
+    List<LineSpans> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_line_spans(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_location(List<Location> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_location(item, serializer);
     }
   }
 
@@ -1502,6 +5880,64 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     for (final item in self) {
       sse_encode_machine_info(item, serializer);
     }
+  }
+
+  @protected
+  void sse_encode_list_param_range(
+    List<ParamRange> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_param_range(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_path_base(
+    List<PathBase> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_path_base(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_path_summary(
+    List<PathSummary> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_path_summary(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_prim_u_32_loose(
+    List<int> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    serializer.buffer.putUint32List(
+      self is Uint32List ? self : Uint32List.fromList(self),
+    );
+  }
+
+  @protected
+  void sse_encode_list_prim_u_32_strict(
+    Uint32List self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    serializer.buffer.putUint32List(self);
   }
 
   @protected
@@ -1524,6 +5960,88 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     serializer.buffer.putUint8List(self);
+  }
+
+  @protected
+  void sse_encode_list_range(List<Range> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_range(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_run_target(
+    List<RunTarget> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_run_target(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_run_template(
+    List<RunTemplate> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_run_template(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_signature(
+    List<Signature> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_signature(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_span(List<Span> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_span(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_symbol(List<Symbol> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_symbol(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_text_edit(
+    List<TextEdit> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_text_edit(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_location(Location self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.path, serializer);
+    sse_encode_range(self.range, serializer);
   }
 
   @protected
@@ -1552,6 +6070,131 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void
+  sse_encode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHighlighter(
+    Highlighter? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHighlighter(
+        self,
+        serializer,
+      );
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_command(
+    Command? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_command(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_hover(Hover? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_hover(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_prepare_rename(
+    PrepareRename? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_prepare_rename(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_range(Range? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_range(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_semantic_legend(
+    SemanticLegend? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_semantic_legend(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_semantic_tokens(
+    SemanticTokens? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_semantic_tokens(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_signature_help(
+    SignatureHelp? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_signature_help(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_text_edit(
+    TextEdit? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_text_edit(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_u_32(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -1574,6 +6217,139 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_param_range(ParamRange self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.start, serializer);
+    sse_encode_u_32(self.end, serializer);
+  }
+
+  @protected
+  void sse_encode_path_base(PathBase self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.path, serializer);
+    sse_encode_base(self.base, serializer);
+  }
+
+  @protected
+  void sse_encode_path_summary(PathSummary self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.path, serializer);
+    sse_encode_u_32(self.errors, serializer);
+    sse_encode_u_32(self.warnings, serializer);
+  }
+
+  @protected
+  void sse_encode_position(Position self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.line, serializer);
+    sse_encode_u_32(self.character, serializer);
+  }
+
+  @protected
+  void sse_encode_prepare_rename(PrepareRename self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_box_autoadd_range(self.range, serializer);
+    sse_encode_opt_String(self.placeholder, serializer);
+  }
+
+  @protected
+  void sse_encode_range(Range self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_position(self.start, serializer);
+    sse_encode_position(self.end, serializer);
+  }
+
+  @protected
+  void sse_encode_run_target(RunTarget self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.line, serializer);
+    sse_encode_String(self.kind, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_String(self.command, serializer);
+    sse_encode_String(self.cwd, serializer);
+  }
+
+  @protected
+  void sse_encode_run_template(RunTemplate self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.lang, serializer);
+    sse_encode_opt_String(self.test, serializer);
+    sse_encode_opt_String(self.main, serializer);
+  }
+
+  @protected
+  void sse_encode_semantic_legend(
+    SemanticLegend self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.lang, serializer);
+    sse_encode_list_String(self.tokenTypes, serializer);
+    sse_encode_list_String(self.tokenModifiers, serializer);
+  }
+
+  @protected
+  void sse_encode_semantic_tokens(
+    SemanticTokens self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_String(self.resultId, serializer);
+    sse_encode_list_prim_u_32_strict(self.data, serializer);
+  }
+
+  @protected
+  void sse_encode_signature(Signature self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.label, serializer);
+    sse_encode_opt_String(self.documentation, serializer);
+    sse_encode_list_param_range(self.parameters, serializer);
+  }
+
+  @protected
+  void sse_encode_signature_help(SignatureHelp self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_signature(self.signatures, serializer);
+    sse_encode_u_32(self.activeSignature, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.activeParameter, serializer);
+  }
+
+  @protected
+  void sse_encode_span(Span self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.start, serializer);
+    sse_encode_u_32(self.end, serializer);
+    sse_encode_String(self.kind, serializer);
+  }
+
+  @protected
+  void sse_encode_spans(Spans self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_64(self.seq, serializer);
+    sse_encode_i_64(self.version, serializer);
+    sse_encode_list_line_spans(self.lines, serializer);
+  }
+
+  @protected
+  void sse_encode_symbol(Symbol self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.name, serializer);
+    sse_encode_opt_String(self.detail, serializer);
+    sse_encode_String(self.kind, serializer);
+    sse_encode_opt_String(self.path, serializer);
+    sse_encode_range(self.range, serializer);
+    sse_encode_range(self.selectionRange, serializer);
+    sse_encode_u_32(self.depth, serializer);
+  }
+
+  @protected
+  void sse_encode_text_edit(TextEdit self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_range(self.range, serializer);
+    sse_encode_String(self.newText, serializer);
   }
 
   @protected
@@ -1610,6 +6386,127 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putBigUint64(self);
   }
+}
+
+@sealed
+class DiagnosticsImpl extends RustOpaque implements Diagnostics {
+  // Not to be used by end users
+  DiagnosticsImpl.frbInternalDcoDecode(List<dynamic> wire)
+    : super.frbInternalDcoDecode(wire, _kStaticData);
+
+  // Not to be used by end users
+  DiagnosticsImpl.frbInternalSseDecode(BigInt ptr, int externalSizeOnNative)
+    : super.frbInternalSseDecode(ptr, externalSizeOnNative, _kStaticData);
+
+  static final _kStaticData = RustArcStaticData(
+    rustArcIncrementStrongCount:
+        RustLib.instance.api.rust_arc_increment_strong_count_Diagnostics,
+    rustArcDecrementStrongCount:
+        RustLib.instance.api.rust_arc_decrement_strong_count_Diagnostics,
+    rustArcDecrementStrongCountPtr:
+        RustLib.instance.api.rust_arc_decrement_strong_count_DiagnosticsPtr,
+  );
+
+  /// Applies published diagnostics and returns the accepted file path.
+  ///
+  /// # Errors
+  ///
+  /// Returns a JSON error for malformed notification parameters.
+  String? applyPublish({required String paramsJson}) =>
+      RustLib.instance.api.crateApiEditorLspDiagnosticsApplyPublish(
+        that: this,
+        paramsJson: paramsJson,
+      );
+
+  /// Updates a file from a pull result.
+  ///
+  /// # Errors
+  ///
+  /// Returns a JSON error for a malformed response.
+  bool applyPull({required String path, required String response}) =>
+      RustLib.instance.api.crateApiEditorLspDiagnosticsApplyPull(
+        that: this,
+        path: path,
+        response: response,
+      );
+
+  /// Removes all diagnostics and result metadata.
+  void clear() =>
+      RustLib.instance.api.crateApiEditorLspDiagnosticsClear(that: this);
+
+  /// Counts diagnostics across all stored paths.
+  DiagnosticCounts counts() =>
+      RustLib.instance.api.crateApiEditorLspDiagnosticsCounts(that: this);
+
+  /// Lists the retained diagnostics for a path.
+  List<Diagnostic> forPath({required String path}) => RustLib.instance.api
+      .crateApiEditorLspDiagnosticsForPath(that: this, path: path);
+
+  /// Drops a file's diagnostics and result metadata.
+  void remove({required String path}) => RustLib.instance.api
+      .crateApiEditorLspDiagnosticsRemove(that: this, path: path);
+
+  /// Returns the stored pull result ID for a path.
+  String? resultId({required String path}) => RustLib.instance.api
+      .crateApiEditorLspDiagnosticsResultId(that: this, path: path);
+
+  /// Moves diagnostics through an edit batch and removes intersecting entries.
+  void shift({required String path, required List<Change> changes}) =>
+      RustLib.instance.api.crateApiEditorLspDiagnosticsShift(
+        that: this,
+        path: path,
+        changes: changes,
+      );
+
+  /// Returns error and warning counts in path order.
+  List<PathSummary> summary() =>
+      RustLib.instance.api.crateApiEditorLspDiagnosticsSummary(that: this);
+}
+
+@sealed
+class HighlighterImpl extends RustOpaque implements Highlighter {
+  // Not to be used by end users
+  HighlighterImpl.frbInternalDcoDecode(List<dynamic> wire)
+    : super.frbInternalDcoDecode(wire, _kStaticData);
+
+  // Not to be used by end users
+  HighlighterImpl.frbInternalSseDecode(BigInt ptr, int externalSizeOnNative)
+    : super.frbInternalSseDecode(ptr, externalSizeOnNative, _kStaticData);
+
+  static final _kStaticData = RustArcStaticData(
+    rustArcIncrementStrongCount:
+        RustLib.instance.api.rust_arc_increment_strong_count_Highlighter,
+    rustArcDecrementStrongCount:
+        RustLib.instance.api.rust_arc_decrement_strong_count_Highlighter,
+    rustArcDecrementStrongCountPtr:
+        RustLib.instance.api.rust_arc_decrement_strong_count_HighlighterPtr,
+  );
+
+  /// Queues edits without waiting for a parse.
+  void edit({
+    required List<Change> changes,
+    required PlatformInt64 newVersion,
+  }) => RustLib.instance.api.crateApiEditorHighlighterEdit(
+    that: this,
+    changes: changes,
+    newVersion: newVersion,
+  );
+
+  /// Releases the document text, tree, and query ownership.
+  void release() =>
+      RustLib.instance.api.crateApiEditorHighlighterRelease(that: this);
+
+  /// Returns highlights for the inclusive viewport, subject to request ordering.
+  Future<Spans> spans({
+    required BigInt seq,
+    required int firstLine,
+    required int lastLine,
+  }) => RustLib.instance.api.crateApiEditorHighlighterSpans(
+    that: this,
+    seq: seq,
+    firstLine: firstLine,
+    lastLine: lastLine,
+  );
 }
 
 @sealed
