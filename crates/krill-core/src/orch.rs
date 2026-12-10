@@ -11,6 +11,7 @@ use crate::store::StoreError;
 
 pub mod delivery;
 pub mod dispatches;
+pub mod fence;
 pub mod messages;
 pub mod preamble;
 pub mod runs;
