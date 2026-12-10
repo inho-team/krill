@@ -29,9 +29,9 @@ pub(super) fn call(server: &Server, method: &str, args: Value) -> Result<Value, 
     }
 }
 
-fn result(item: InboxItem, next: &str) -> Result<Value, StoreError> {
+fn result(item: InboxItem, wiki_batch: Option<i64>, next: &str) -> Result<Value, StoreError> {
     serde_json::to_value(InboxResult {
-        item: wire_inbox_item(item),
+        item: wire_inbox_item(item, wiki_batch),
         next: Some(next.into()),
     })
     .map_err(StoreError::from)
@@ -58,8 +58,20 @@ fn published(
 fn list(server: &Server, request: &wire::InboxList) -> Result<Value, RpcError> {
     read(server, |tx| {
         let items = inbox::list(tx, request.include_done)?;
+        let wiki_items: Vec<_> = items
+            .iter()
+            .filter(|item| item.kind == InboxKind::WikiBatch)
+            .map(|item| item.id)
+            .collect();
+        let batches = ledger::batches_by_inbox(tx, &wiki_items)?;
         serde_json::to_value(InboxListResult {
-            items: items.into_iter().map(wire_inbox_item).collect(),
+            items: items
+                .into_iter()
+                .map(|item| {
+                    let batch = batches.get(&item.id).copied();
+                    wire_inbox_item(item, batch)
+                })
+                .collect(),
             next: Some("Show one with krill inbox show ID.".into()),
         })
         .map_err(StoreError::from)
@@ -80,7 +92,8 @@ fn announced_batch(
 fn show(server: &Server, request: &wire::InboxId) -> Result<Value, RpcError> {
     read(server, |tx| {
         let item = inbox::get(tx, request.id)?.ok_or_else(|| missing(request.id))?;
-        let next = match announced_batch(tx, &item)? {
+        let batch = announced_batch(tx, &item)?;
+        let next = match batch {
             Some((batch, BatchStatus::Pending)) => format!(
                 "Review it with krill wiki batch show {batch}, \
                  then apply or reject it in the app or on a paired device."
@@ -88,7 +101,7 @@ fn show(server: &Server, request: &wire::InboxId) -> Result<Value, RpcError> {
             Some((batch, _)) => format!("See the outcome with krill wiki batch show {batch}."),
             None => "Dismiss it with krill inbox done ID.".into(),
         };
-        result(item, &next)
+        result(item, batch.map(|(id, _)| id), &next)
     })
 }
 
@@ -96,8 +109,9 @@ fn done(server: &Server, request: &wire::InboxId) -> Result<Value, RpcError> {
     let outcome =
         Receipt::for_user(wire::INBOX_DONE, &request.key, request)?.mutate(server, |tx| {
             let item = inbox::get(tx, request.id)?.ok_or_else(|| missing(request.id))?;
+            let batch = announced_batch(tx, &item)?;
             // Dismissing the item would hide a batch that still blocks the next curation.
-            if let Some((batch, BatchStatus::Pending)) = announced_batch(tx, &item)? {
+            if let Some((batch, BatchStatus::Pending)) = batch {
                 return Err(reject(
                     errors::WIKI_BATCH_PENDING,
                     format!(
@@ -108,6 +122,7 @@ fn done(server: &Server, request: &wire::InboxId) -> Result<Value, RpcError> {
             }
             result(
                 inbox::done(tx, request.id, now())?,
+                batch.map(|(id, _)| id),
                 "List the rest with krill inbox list.",
             )
         });
@@ -138,6 +153,7 @@ fn resend(server: &Server, request: &wire::InboxId) -> Result<Value, RpcError> {
             target = Some(bot);
             result(
                 inbox::done(tx, request.id, now())?,
+                None,
                 "The bot reads it in its Home Chat.",
             )
         });
@@ -210,7 +226,7 @@ fn notify(server: &Server, request: &wire::Notify) -> Result<Value, RpcError> {
             now(),
         )?;
         pushed = item.id;
-        result(item, "The user sees it in their Inbox.")
+        result(item, None, "The user sees it in their Inbox.")
     });
     // A replayed request pushed nothing, so there is nothing to announce.
     if pushed == 0 {

@@ -456,6 +456,9 @@ pub struct WireInboxItem {
     pub message_id: Option<i64>,
     /// Related bot name.
     pub bot: Option<String>,
+    /// Identifier of the wiki batch announced by this item, when present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wiki_batch: Option<i64>,
     /// Creation time in Unix milliseconds.
     pub created_at: i64,
     /// Completion time in Unix milliseconds.
@@ -1464,6 +1467,20 @@ mod tests {
         round_trip(&Empty {
             next: Some("krill".into()),
         });
+    }
+
+    #[test]
+    fn inbox_item_wiki_batch_is_optional() {
+        let mut json = serde_json::json!({
+            "id": 1, "kind": "wiki_batch", "title": "Review", "body": "", "created_at": 100
+        });
+        let item: WireInboxItem = serde_json::from_value(json.clone()).unwrap();
+        let encoded = serde_json::to_value(item).unwrap();
+        assert!(encoded.get("wiki_batch").is_none());
+
+        json["wiki_batch"] = 7.into();
+        let item: WireInboxItem = serde_json::from_value(json).unwrap();
+        assert_eq!(serde_json::to_value(item).unwrap()["wiki_batch"], 7);
     }
 
     #[test]
