@@ -51,6 +51,7 @@ class EditorDocument extends ChangeNotifier {
   final _pending = <(List<Change>, CodeLineEditingValue)>[];
   CodeLineEditingValue? _confirmed;
   CodeLineEditingValue? _preComposition;
+  CodeLineEditingValue? _lastObservedValue;
   StreamSubscription<DocEvent>? _docEvents;
   StreamSubscription<void>? _reconnected;
   Future<void>? _sending;
@@ -213,8 +214,10 @@ class EditorDocument extends ChangeNotifier {
       rpc.call(method, {'key': requestKey().toJson(), 'path': path, ...params});
 
   void _edited() {
-    if (_closed || _updating || readOnly) return;
     final current = controller.value;
+    if (identical(_lastObservedValue, current)) return;
+    _lastObservedValue = current;
+    if (_closed || _updating || readOnly) return;
     if (controller.isComposing) {
       _preComposition ??= controller.preValue;
       return;
@@ -399,6 +402,7 @@ class EditorDocument extends ChangeNotifier {
       );
       old.removeListener(_edited);
       controller = next..addListener(_edited);
+      _lastObservedValue = next.value;
       // An attached CodeEditor may still be listening until the next build.
       scheduleMicrotask(old.dispose);
       if (updateSyntax) _highlight([Change(text: text)]);

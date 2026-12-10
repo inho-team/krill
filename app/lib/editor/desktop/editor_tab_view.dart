@@ -3,10 +3,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../l10n/app_localizations.dart';
 import '../../model/protocol.dart';
 import '../../theme/tokens.dart';
+import '../document.dart';
+import '../protocol.dart';
+import 'diff_view.dart';
 import 'editor_tabs.dart';
 import 'editor_view.dart';
 
-class EditorTabView extends StatelessWidget {
+class EditorTabView extends StatefulWidget {
   const EditorTabView({
     super.key,
     required this.tab,
@@ -19,6 +22,78 @@ class EditorTabView extends StatelessWidget {
   final VoidCallback? onSave;
 
   @override
+  State<EditorTabView> createState() => _EditorTabViewState();
+}
+
+class _EditorTabViewState extends State<EditorTabView> {
+  EditorTab get tab => widget.tab;
+  VoidCallback get onClose => widget.onClose;
+  VoidCallback? get onSave => widget.onSave;
+  Future<String>? _base;
+  String? _basePath;
+
+  Future<String> _loadBase(EditorDocument doc) async {
+    try {
+      return (await doc.rpc.call('git.show', {
+            'path': doc.path,
+            'commit': 'HEAD',
+          }))['text']
+          as String;
+    } catch (error) {
+      if (EditorErrors.code(error) == EditorErrors.notFound) return '';
+      rethrow;
+    }
+  }
+
+  Widget _diff() {
+    final doc = tab.doc!;
+    if (_basePath != doc.path) {
+      _basePath = doc.path;
+      _base = _loadBase(doc);
+    }
+    return FutureBuilder<String>(
+      future: _base,
+      builder: (context, snapshot) {
+        final l10n = AppLocalizations.of(context);
+        if (snapshot.hasError) {
+          return Center(child: Text(l10n.d1_operation_failed));
+        }
+        final base = snapshot.data;
+        if (base == null) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        return DiffView(
+          right: doc,
+          base: base,
+          mode: tab.mode,
+          onSave: onSave,
+          onClose: onClose,
+        );
+      },
+    );
+  }
+
+  Widget _modes(AppLocalizations l10n) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      for (final mode in DiffMode.values)
+        TextButton(
+          style: TextButton.styleFrom(
+            backgroundColor: mode == tab.mode
+                ? KrillColors.overlaySelected
+                : Colors.transparent,
+          ),
+          onPressed: () => setState(() => tab.mode = mode),
+          child: Text(
+            mode == DiffMode.sideBySide
+                ? l10n.diff_side_by_side
+                : l10n.diff_inline,
+          ),
+        ),
+    ],
+  );
+
+  @override
   Widget build(BuildContext context) {
     if (tab.doc == null) {
       return const Center(child: CircularProgressIndicator());
@@ -27,6 +102,11 @@ class EditorTabView extends StatelessWidget {
       color: KrillColors.surfaceSheet,
       child: Column(
         children: [
+          if (tab.kind is DiffTab)
+            Align(
+              alignment: Alignment.centerRight,
+              child: _modes(AppLocalizations.of(context)),
+            ),
           if (onSave != null)
             Align(
               alignment: Alignment.centerRight,
@@ -42,6 +122,7 @@ class EditorTabView extends StatelessWidget {
   }
 
   Widget _view(EditorSplit split) => switch (split) {
+    EditorLeaf() when tab.kind is DiffTab => _diff(),
     EditorLeaf() => EditorView(
       key: ObjectKey(split),
       doc: tab.doc!,

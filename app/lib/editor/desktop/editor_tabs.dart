@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../../model/protocol.dart';
 import '../document.dart';
 import '../registry.dart';
+import 'diff_view.dart';
 
 sealed class EditorTabKind {
   const EditorTabKind(this.path);
@@ -55,6 +56,7 @@ class EditorTab {
   EditorDocument? doc;
   int? line, character;
   int reveal = 0;
+  DiffMode mode = DiffMode.sideBySide;
 }
 
 enum EditorCloseChoice { save, discard, cancel }
