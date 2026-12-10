@@ -160,6 +160,9 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
   _CodeParagraphs _paragraphs;
   TextRange _composing;
   CodeLineGaps? _gaps;
+  final _foldedGaps = CodeLineGaps();
+  CodeLines? _gapProjectionCodes;
+  Map<int, int>? _gapProjectionRows;
   Color? Function(int line)? _lineBackground;
   ValueChanged<(int, int)?> onVisibleLines;
   Color? _composingUnderlineColor;
@@ -1041,12 +1044,39 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
   void dispose() {
     _foregroundRender.dispose();
     _backgroundRender.dispose();
+    _foldedGaps.dispose();
     super.dispose();
+  }
+
+  int _gapDocLine(int index) => index == _codes.length
+      ? _codes.lineCount
+      : _codes.index2lineIndex(index);
+
+  CodeLineGaps? get _displayGaps {
+    final gaps = _gaps;
+    if (gaps == null || _codes.length == _codes.lineCount) return gaps;
+    final rows = gaps.rowsBefore;
+    if (!identical(_gapProjectionCodes, _codes) ||
+        !identical(_gapProjectionRows, rows)) {
+      _gapProjectionCodes = _codes;
+      _gapProjectionRows = rows;
+      final shown = <int, int>{};
+      for (final entry in rows.entries) {
+        final line = entry.key;
+        if (line > _codes.lineCount) break;
+        final index = line == _codes.lineCount
+            ? _codes.length
+            : _codes.lineIndex2Index(line).index;
+        if (_gapDocLine(index) == line) shown[index] = entry.value;
+      }
+      _foldedGaps.rowsBefore = shown;
+    }
+    return _foldedGaps;
   }
 
   CodeLinePosition? calculateTextPosition(Offset localPosition) {
     final Offset offset = localPosition + paintOffset;
-    if (_gaps case final gaps?) {
+    if (_displayGaps case final gaps?) {
       final row = (offset.dy - paddingTop) / _preferredLineHeight;
       final line = _firstLineAtRow(row.floor(), gaps);
       final rows = gaps.rowsBefore[line] ?? 0;
@@ -1089,7 +1119,7 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
   }
 
   void reveal(CodeLinePosition position) {
-    final row = position.index + (_gaps?._through(position.index) ?? 0);
+    final row = position.index + (_displayGaps?._through(position.index) ?? 0);
     _jumpVerticallyTo(max(0, row * _preferredLineHeight - size.height / 2));
     makePositionVisible(position);
   }
@@ -1164,7 +1194,7 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
     if (cycle > _kMaxLayoutCycles) {
       return;
     }
-    if (_gaps case final gaps?) {
+    if (_displayGaps case final gaps?) {
       _layoutWithGaps(gaps);
       return;
     }
@@ -1279,8 +1309,8 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
 
   void _paintLineBackgrounds(Canvas canvas, Offset offset) {
     final background = _lineBackground;
-    final gaps = _gaps;
-    final paintGap = gaps?.paint;
+    final gaps = _displayGaps;
+    final paintGap = _gaps?.paint;
     if (background == null && paintGap == null) return;
     final top = _verticalViewport.pixels;
     final bottom = top + size.height;
@@ -1306,7 +1336,7 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
         for (var row = firstRow; row < endRow; row++) {
           paintGap(canvas, Rect.fromLTWH(offset.dx,
               offset.dy + start - top + row * _preferredLineHeight,
-              size.width, _preferredLineHeight), line, row);
+              size.width, _preferredLineHeight), _gapDocLine(line), row);
         }
       }
     }

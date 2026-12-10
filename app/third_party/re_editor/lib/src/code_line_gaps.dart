@@ -1,6 +1,6 @@
 part of re_editor;
 
-/// Additional fixed-height rows anchored before displayed text lines.
+/// Additional fixed-height rows anchored before unfolded document lines.
 class CodeLineGaps extends ChangeNotifier {
   final List<int> _lines = [];
   final List<int> _totals = [];

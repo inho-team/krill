@@ -96,4 +96,33 @@ void main() {
     );
     expect(field, paints..rect(color: color));
   }, variant: _mac);
+
+  testWidgets('folded_diff_gaps_follow_document_lines', (tester) async {
+    final key = GlobalKey<CodeEditorState>();
+    final controller = CodeLineEditingController.fromText('0\n1\n2\n3\n4\n5');
+    final painted = <int>[];
+    final gaps = CodeLineGaps()
+      ..rowsBefore = {2: 1, 4: 2, 6: 1}
+      ..paint = (_, _, line, _) => painted.add(line);
+    controller.collapseChunk(1, 4);
+    await _pump(tester, CodeEditor(
+      key: key,
+      controller: controller,
+      gaps: gaps,
+      wordWrap: false,
+    ));
+    final editor = key.currentState!;
+    const header = CodeLinePosition(index: 1, offset: 0);
+    const afterFold = CodeLinePosition(index: 2, offset: 0);
+    final before = editor.caretRect(header)!;
+    final after = editor.caretRect(afterFold)!;
+    expect(after.top - before.top, closeTo(3 * before.height, 0.01));
+    expect(painted.toSet(), {4, 6});
+    expect(painted.where((line) => line == 4), hasLength(2 * painted.where((line) => line == 6).length));
+    final hit = editor.positionAt(after.center - Offset(0, before.height))!;
+    expect((hit.index, hit.offset), (2, 0));
+    await tester.pumpWidget(const SizedBox());
+    controller.dispose();
+    gaps.dispose();
+  }, variant: _mac);
 }
