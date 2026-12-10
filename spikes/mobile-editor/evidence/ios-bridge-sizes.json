@@ -1,0 +1,16 @@
+{
+  "before": {
+    "commit": "ce93239aeaeb620df5c85cc1a941ebc3b8e4468b",
+    "app_kbytes": 34936,
+    "exe_bytes": 301592
+  },
+  "after": {
+    "commit": "c5a1a915857f91b0a3d2ea3648a870c5dd635106",
+    "app_kbytes": 58632,
+    "exe_bytes": 301592
+  },
+  "delta": {
+    "app_kbytes": 23696,
+    "exe_bytes": 0
+  }
+}
