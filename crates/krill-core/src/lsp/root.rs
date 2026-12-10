@@ -5,22 +5,21 @@ use std::path::{Path, PathBuf};
 
 use krill_protocol::lsp::Lang;
 
-/// Finds a language server workspace for a document without crossing its nearest Git root.
+/// Finds a language server workspace within its nearest Git root and below home or its ancestors.
 pub fn workspace_root(file: &Path, lang: Lang, home: &Path) -> PathBuf {
     let dir = file.parent().unwrap_or(file);
-    let git = dir
+    let mut scope = Vec::new();
+    let mut git = None;
+    for ancestor in dir
         .ancestors()
-        .find(|ancestor| ancestor.join(".git").exists());
-    let scope: Vec<_> = dir
-        .ancestors()
-        .take_while(|ancestor| {
-            if let Some(git) = git {
-                ancestor.starts_with(git)
-            } else {
-                *ancestor != home && ancestor.parent().is_some()
-            }
-        })
-        .collect();
+        .take_while(|ancestor| !home.starts_with(ancestor) && ancestor.parent().is_some())
+    {
+        scope.push(ancestor);
+        if ancestor.join(".git").exists() {
+            git = Some(ancestor);
+            break;
+        }
+    }
     marker_root(lang, &scope)
         .or(git)
         .unwrap_or(dir)
@@ -218,6 +217,26 @@ mod tests {
         assert_eq!(
             workspace_root(&home.0.join("nested/x.py"), Lang::Python, &home.0),
             home.0.join("nested")
+        );
+    }
+
+    #[test]
+    fn ignores_git_at_home_and_markers_above_it() {
+        let dir = fixture(&[(".git", "gitdir: unused"), ("pyproject.toml", "")]);
+        let file = dir.0.join("nested/src/x.py");
+        for home in [&dir.0, &dir.0.join("nested")] {
+            assert_eq!(
+                workspace_root(&file, Lang::Python, home),
+                file.parent().unwrap()
+            );
+        }
+        assert_eq!(
+            workspace_root(
+                &dir.0.join("nested/x.py"),
+                Lang::Python,
+                &dir.0.join("nested/src")
+            ),
+            dir.0.join("nested")
         );
     }
 }
