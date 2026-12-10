@@ -11,6 +11,8 @@ import '../model/machine_state.dart';
 import '../push/android_push.dart';
 import '../push/push_service.dart';
 import '../src/rust/api/session.dart' show Session;
+import '../wiki/share_intake.dart';
+import '../wiki/wiki_add_sheet.dart' show WikiDestination, WikiDraft;
 import 'chat_screen.dart';
 import 'first_connection.dart';
 import 'fleet.dart';
@@ -64,12 +66,16 @@ class _MobileSessionsState extends State<MobileSessions> {
   final _registeredConnections = <String, Session>{};
   StreamSubscription<PushTap>? _notifications;
   TapTarget? _pendingTap;
+  ShareIntake? _shareIntake;
+  StreamSubscription<WikiDraft>? _shares;
+  late Future<void> _fleetReady;
+  Future<void> _shareQueue = Future.value();
 
   @override
   void initState() {
     super.initState();
     _lifecycle = AppLifecycleListener(
-      onResume: () => unawaited(_fleet.resume()),
+      onResume: _resumeFleet,
       onPause: _fleet.pause,
     );
     if (widget.push case final push?) {
@@ -77,13 +83,20 @@ class _MobileSessionsState extends State<MobileSessions> {
       _notifications = push.taps.listen(_notificationTap);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        unawaited(push.requestPermissionOnce());
+        if (widget.store.machines.isNotEmpty) {
+          unawaited(push.requestPermissionOnce());
+        }
         if (push.takeInitialTap() case final tap?) {
           unawaited(_notificationTap(tap));
         }
       });
     }
-    unawaited(_fleet.resume());
+    _resumeFleet();
+    if (Platform.isAndroid) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _startShareIntake();
+      });
+    }
     unawaited(_textSize.load());
   }
 
@@ -91,6 +104,8 @@ class _MobileSessionsState extends State<MobileSessions> {
   void dispose() {
     _lifecycle.dispose();
     unawaited(_notifications?.cancel());
+    unawaited(_shares?.cancel());
+    _shareIntake?.dispose();
     _fleet.removeListener(_pushChanged);
     for (final id in _registeredConnections.keys) {
       widget.push?.service.disconnected(id);
@@ -98,6 +113,45 @@ class _MobileSessionsState extends State<MobileSessions> {
     _fleet.dispose();
     _textSize.dispose();
     super.dispose();
+  }
+
+  void _resumeFleet() {
+    _fleetReady = _fleet.resume();
+  }
+
+  void _startShareIntake() {
+    final intake = ShareIntake(() {
+      if (mounted) showShareLimit(context);
+    });
+    _shareIntake = intake;
+    // Reserve the first place in the queue for the launch intent.
+    _shareQueue = intake
+        .initial()
+        .then((draft) async {
+          if (draft != null) await _openShare(draft);
+        })
+        .catchError((Object error) {
+          debugPrint('Unable to receive Android launch share: $error');
+        });
+    _shares = intake.drafts.listen((draft) {
+      _shareQueue = _shareQueue.then((_) => _openShare(draft));
+    });
+  }
+
+  Future<void> _openShare(WikiDraft draft) async {
+    // A share can arrive while the app is resuming from the Android chooser.
+    await WidgetsBinding.instance.endOfFrame;
+    await _fleetReady;
+    if (!mounted) return;
+    final destinations = <WikiDestination>[
+      for (final machine in widget.store.machines)
+        if (_fleet.online(machine.id))
+          (
+            name: widget.store.nameOf(machine),
+            call: _fleet.machines[machine.id]!.call,
+          ),
+    ];
+    await showSharedWikiDraft(context, draft, destinations);
   }
 
   Future<void> _settings() => Navigator.of(context).push<void>(
@@ -218,6 +272,22 @@ class _MobileSessionsState extends State<MobileSessions> {
 
   @override
   Widget build(BuildContext context) {
+    if (Platform.isAndroid) {
+      return ListenableBuilder(
+        listenable: widget.store,
+        builder: (context, _) => widget.store.machines.isEmpty
+            ? FirstConnection(
+                store: widget.store,
+                deviceName: widget.deviceName,
+                onPaired: () => unawaited(widget.push?.requestPermissionOnce()),
+              )
+            : _sessionList(),
+      );
+    }
+    return _sessionList();
+  }
+
+  Widget _sessionList() {
     return SessionList(
       fleet: _fleet,
       onOpen: _openChat,
@@ -283,6 +353,8 @@ class _MobileHomeState extends State<MobileHome> {
       if (snapshot.connectionState != ConnectionState.done) {
         return const Scaffold(body: Center(child: CircularProgressIndicator()));
       }
+      // Android keeps its share handler mounted on the first connection screen.
+      if (Platform.isAndroid) return widget.sessions(context);
       return ListenableBuilder(
         listenable: widget.store,
         builder: (context, child) => widget.store.machines.isEmpty

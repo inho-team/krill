@@ -1045,5 +1045,19 @@
         "type": "String"
       }
     }
+  },
+  "share_too_large": "You can add up to 12 MB",
+  "share_no_machine": "No computers are connected",
+  "share_pick_machine": "Choose a computer",
+  "share_file_preview": "{name} ({bytes} bytes)",
+  "@share_file_preview": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "bytes": {
+        "type": "int"
+      }
+    }
   }
 }

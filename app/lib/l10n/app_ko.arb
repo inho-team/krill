@@ -1045,5 +1045,19 @@
         "type": "String"
       }
     }
+  },
+  "share_too_large": "12 MB까지 넣을 수 있어요",
+  "share_no_machine": "연결된 컴퓨터가 없어요",
+  "share_pick_machine": "컴퓨터 선택",
+  "share_file_preview": "{name} ({bytes}바이트)",
+  "@share_file_preview": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "bytes": {
+        "type": "int"
+      }
+    }
   }
 }
