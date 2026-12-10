@@ -190,6 +190,7 @@ const fn wire_inbox_kind(kind: InboxKind) -> WireInboxKind {
         InboxKind::EnvMissing => WireInboxKind::EnvMissing,
         InboxKind::WikiBatch => WireInboxKind::WikiBatch,
         InboxKind::WikiConflict => WireInboxKind::WikiConflict,
+        InboxKind::Decision => WireInboxKind::Decision,
     }
 }
 
@@ -206,6 +207,7 @@ pub(crate) fn wire_inbox_item(item: InboxItem) -> WireInboxItem {
         bot: item.bot,
         created_at: item.created_at,
         done_at: item.done_at,
+        decision_id: item.decision_id,
     }
 }
 

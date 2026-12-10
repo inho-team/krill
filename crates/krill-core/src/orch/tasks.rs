@@ -281,8 +281,12 @@ pub(super) fn set_status(
     )?;
     if target == TaskStatus::Completed && current.status != target {
         let _changed = tx.execute(
-            "UPDATE tasks SET status = 'ready', updated_at = ?3
-             WHERE run_id = ?1 AND status = 'pending'
+            "UPDATE tasks
+             SET status = CASE WHEN status = 'pending' THEN 'ready' ELSE status END,
+                 resume_status = CASE WHEN status = 'waiting_user' THEN 'ready' ELSE resume_status END,
+                 updated_at = ?3
+             WHERE run_id = ?1 AND (status = 'pending'
+                    OR (status = 'waiting_user' AND resume_status = 'pending'))
                AND EXISTS (SELECT 1 FROM json_each(tasks.deps) WHERE value = ?2)
                AND NOT EXISTS (
                    SELECT 1 FROM json_each(tasks.deps) requested

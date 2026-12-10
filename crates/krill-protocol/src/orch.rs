@@ -217,14 +217,14 @@ pub struct DecisionDraft {
 pub enum DecisionPick {
     /// Select an offered answer.
     Choice {
-        /// Item number.
+        /// One-based item number.
         item: u32,
         /// Selected option key.
         key: String,
     },
     /// Provide a free-form answer.
     Text {
-        /// Item number.
+        /// One-based item number.
         item: u32,
         /// User's answer.
         text: String,

@@ -9,6 +9,7 @@ use rusqlite::{Row, Statement};
 
 use crate::store::StoreError;
 
+pub mod decisions;
 pub mod delivery;
 pub mod dispatches;
 mod escalation;

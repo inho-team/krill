@@ -155,6 +155,7 @@ impl Fan<'_> {
         Ok(inbox::push(
             tx,
             &NewInbox {
+                decision_id: None,
                 kind,
                 title: &title,
                 body: &body,
@@ -179,6 +180,7 @@ impl Fan<'_> {
         Ok(inbox::push(
             tx,
             &NewInbox {
+                decision_id: None,
                 kind: InboxKind::HopRefused,
                 title: &title,
                 body: &body,
