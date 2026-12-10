@@ -62,6 +62,7 @@ Widget testApp(Widget home) => MaterialApp(
 );
 
 Future<void> mountChanges(WidgetTester tester, FakeEditorDaemon daemon) async {
+  stubScmReads(daemon);
   final fleet = await testFleet(daemon);
   await tester.pumpWidget(
     testApp(
@@ -80,28 +81,36 @@ Map<String, Object> status([List<JsonObject> entries = const []]) => {
   'root': '/workspace',
   'branch': 'topic',
   'entries': entries,
+  'ahead': 0,
+  'behind': 0,
 };
 
+void stubScmReads(FakeEditorDaemon daemon) {
+  daemon.replies['git.log'] = (_) => {'commits': []};
+  daemon.replies['git.branches'] = (_) => {'local': [], 'remote': []};
+  daemon.replies['git.pr'] = (_) => {'pr': null};
+}
+
 void main() {
-  testWidgets('lists_entries_with_status_letter_and_folder', (tester) async {
+  testWidgets('lists_entries_with_status_letter_and_path', (tester) async {
     final daemon = FakeEditorDaemon();
     daemon.replies['git.status'] = (_) => status([
       {'path': 'src/a.rs', 'index': '.', 'worktree': 'M'},
       {'path': 'lib/b.rs', 'index': 'A', 'worktree': '.'},
       {'path': 'c.rs', 'index': '.', 'worktree': 'D'},
-    ]);
+    ])..['truncated'] = true;
     await mountChanges(tester, daemon);
     for (final text in [
       'M',
       'A',
       'D',
-      'a.rs',
-      'b.rs',
+      'src/a.rs',
+      'lib/b.rs',
       'c.rs',
-      'src',
-      'lib',
-      'Staged',
-      'Workspace · Server · topic',
+      'Staged (1)',
+      'Workspace · Server',
+      'topic  ↑0 ↓0',
+      'Some entries are omitted',
     ]) {
       expect(find.text(text), findsOneWidget);
     }
@@ -111,7 +120,7 @@ void main() {
     final daemon = FakeEditorDaemon();
     daemon.replies['git.status'] = (_) => status();
     await mountChanges(tester, daemon);
-    expect(find.text('There are no uncommitted changes'), findsOneWidget);
+    expect(find.text('No uncommitted changes'), findsOneWidget);
     daemon.replies['git.status'] = (_) =>
         throw const RpcFailure(-32014, 'not_a_repository');
     await tester.drag(find.byType(ListView), const Offset(0, 400));
@@ -125,11 +134,8 @@ void main() {
     await mountChanges(tester, daemon);
     await tester.drag(find.byType(ListView), const Offset(0, 400));
     await tester.pumpAndSettle();
-    expect(daemon.calls.map((call) => call.$1), ['git.status', 'git.status']);
-    expect(daemon.calls.map((call) => call.$2['path']), [
-      '/workspace',
-      '/workspace',
-    ]);
+    final reads = daemon.calls.where((call) => call.$1 == 'git.status');
+    expect(reads.map((call) => call.$2['path']), ['/workspace', '/workspace']);
   });
 
   testWidgets('menu_entry_disabled_without_cwd', (tester) async {
