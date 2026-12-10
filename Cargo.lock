@@ -1066,6 +1066,7 @@ dependencies = [
  "flutter_rust_bridge",
  "krill-client",
  "krill-daemon",
+ "krill-editor",
  "krill-protocol",
  "rustix",
  "serde",
