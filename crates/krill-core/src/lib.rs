@@ -22,3 +22,6 @@ pub mod text;
 pub mod transcript;
 pub mod usage;
 pub mod worktree;
+
+/// Language server protocol and discovery helpers.
+pub mod lsp;
