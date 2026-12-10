@@ -144,10 +144,19 @@ void main() {
   test('engine_1000_carets_10k_lines_under_50ms', () {
     final c = mc(List.filled(10000, 'abc').join('\n'));
     c.setSelections([for (var i = 0; i < 10000; i += 10) caret(i, 1)]);
-    final watch = Stopwatch()..start();
+    // Warm the debug VM and use the median to avoid sampling a scheduler pause.
     c.replaceSelection('x');
-    watch.stop();
-    expect(c.lastEditBatch?.edits, hasLength(1000));
-    expect(watch.elapsedMilliseconds, lessThanOrEqualTo(50));
+    c.undo();
+    final samples = <int>[];
+    for (var i = 0; i < 3; i++) {
+      final watch = Stopwatch()..start();
+      c.replaceSelection('x');
+      watch.stop();
+      samples.add(watch.elapsedMilliseconds);
+      expect(c.lastEditBatch?.edits, hasLength(1000));
+      c.undo();
+    }
+    samples.sort();
+    expect(samples[1], lessThanOrEqualTo(50), reason: 'Milliseconds: $samples');
   });
 }

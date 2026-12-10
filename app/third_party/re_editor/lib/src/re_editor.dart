@@ -31,6 +31,8 @@ part '_code_multi_edit.dart';
 part '_code_multi_ops.dart';
 // KRILL(multi-cursor): Keep marked text on the primary caret until commit.
 part '_code_multi_input.dart';
+// KRILL(multi-cursor): Share viewport culling and geometry with paint tests.
+part '_code_multi_paint.dart';
 part '_code_paragraph.dart';
 part '_code_scroll.dart';
 part '_code_selection.dart';
