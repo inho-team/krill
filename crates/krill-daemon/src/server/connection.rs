@@ -86,6 +86,7 @@ pub(super) struct Connection<'a> {
     requests: Mutex<Requests>,
     request_ready: Condvar,
     responses: Mutex<Responses>,
+    response_drained: Condvar,
     grants: Mutex<BTreeMap<u32, Grant>>,
     closed: AtomicBool,
 }
@@ -102,6 +103,13 @@ struct Responses {
     bytes: usize,
 }
 
+impl Responses {
+    fn push(&mut self, packet: Packet) {
+        self.bytes += packet.len();
+        self.packets.push_back(packet);
+    }
+}
+
 #[derive(Default)]
 struct Grant {
     bytes: usize,
@@ -116,6 +124,7 @@ impl<'a> Connection<'a> {
             requests: Mutex::default(),
             request_ready: Condvar::new(),
             responses: Mutex::default(),
+            response_drained: Condvar::new(),
             grants: Mutex::default(),
             closed: AtomicBool::new(false),
         }
@@ -126,10 +135,12 @@ impl<'a> Connection<'a> {
     }
 
     pub(super) fn close(&self) {
-        // Synchronize with the worker's empty-queue check before waking it.
+        // Synchronize with both queue predicates before waking the worker.
         let _requests = lock(&self.requests);
+        let _responses = lock(&self.responses);
         self.closed.store(true, Ordering::Release);
         self.request_ready.notify_one();
+        self.response_drained.notify_one();
         self.wake.notify();
     }
 
@@ -175,7 +186,7 @@ impl<'a> Connection<'a> {
     fn reject(&self, frame: &Frame) -> io::Result<()> {
         if frame.channel == 0 {
             let result = Err(rpc_error(-32005, "too_many"));
-            return self.reply(
+            let packet = bounded_packet(
                 &Response {
                     id: request_id(&frame.payload),
                     result,
@@ -183,7 +194,15 @@ impl<'a> Connection<'a> {
                 None,
                 AfterReply::Continue,
                 RESPONSE_BYTES,
-            );
+            )?;
+            // The reader must remain free to process stream credits and disconnects.
+            let mut responses = lock(&self.responses);
+            if responses.bytes + packet.len() > RESPONSE_BYTES {
+                return Err(io::Error::other("RPC overload response queue is full"));
+            }
+            responses.push(packet);
+            self.wake.notify();
+            return Ok(());
         }
         if let Some(grant) = lock(&self.grants).get_mut(&frame.channel) {
             grant.closing = Some("lagged");
@@ -224,6 +243,8 @@ impl<'a> Connection<'a> {
     }
 
     pub(super) fn next_request(&self) -> Option<Frame> {
+        // Leave pipelined requests queued while a large reply is still in flight.
+        drop(self.wait_for_response_room(RESPONSE_BYTES - 1));
         let mut requests = self
             .request_ready
             .wait_while(lock(&self.requests), |requests| {
@@ -246,21 +267,26 @@ impl<'a> Connection<'a> {
         limit: usize,
     ) -> io::Result<()> {
         let packet = bounded_packet(response, activate, after, limit)?;
-        let mut responses = lock(&self.responses);
-        let budget = if limit > RESPONSE_BYTES && responses.bytes <= RESPONSE_BYTES {
+        let room = if packet.len() > RESPONSE_BYTES {
             RESPONSE_BYTES
-                .saturating_add(limit)
-                .saturating_add(wire::HEADER)
         } else {
-            RESPONSE_BYTES
+            RESPONSE_BYTES - packet.len()
         };
-        if responses.bytes.saturating_add(packet.len()) > budget {
-            return Err(io::Error::other("RPC response queue exceeded 1 MiB"));
+        let mut responses = self.wait_for_response_room(room);
+        if self.closed() {
+            return Err(io::ErrorKind::BrokenPipe.into());
         }
-        responses.bytes += packet.len();
-        responses.packets.push_back(packet);
+        responses.push(packet);
         self.wake.notify();
         Ok(())
+    }
+
+    fn wait_for_response_room(&self, max_pending: usize) -> MutexGuard<'_, Responses> {
+        self.response_drained
+            .wait_while(lock(&self.responses), |responses| {
+                responses.bytes > max_pending && !self.closed()
+            })
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     pub(super) fn next_reply(&self) -> Option<Packet> {
@@ -269,6 +295,7 @@ impl<'a> Connection<'a> {
 
     pub(super) fn replied(&self, bytes: usize) {
         lock(&self.responses).bytes -= bytes;
+        self.response_drained.notify_one();
     }
 }
 

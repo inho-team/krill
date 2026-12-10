@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use super::{Client, Daemon, Kind, channel_id, editor::project};
+use super::{Client, Daemon, Kind, Response, channel_id, editor::project};
 
 pub(super) fn subscribe(client: &mut Client) -> u32 {
     let channel = channel_id(&client.call("events.subscribe", json!({})));
@@ -77,6 +77,33 @@ fn disconnect_keeps_buffer_and_frees_lease() {
     let lease = phone.call("doc.lease", json!({"key":{"request_id":"1"},"path":file}));
     assert_eq!(lease["text"], "unsaved 한글😀");
     assert_ne!(lease["you"], opened["you"]);
+}
+
+#[test]
+fn pipelined_large_open_and_lease_survive_a_slow_reader() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let path = project(&daemon, &mut client).join("large");
+    let text = "x".repeat(3 << 20);
+    fs::write(&path, &text).unwrap();
+    let open = client.queue_request("doc.open", json!({"path":path}));
+    let lease = client.queue_request(
+        "doc.lease",
+        json!({"key":{"request_id":"lease"},"path":path}),
+    );
+    let mut header = [0; krill_protocol::wire::HEADER];
+    std::io::Read::read_exact(&mut client.stream, &mut header).unwrap();
+    client.reader.push(&header);
+    // Hold the first response in flight while the pipelined lease is pending.
+    std::thread::sleep(Duration::from_secs(1));
+    for id in [open, lease] {
+        let frame = client.channel(0);
+        assert_eq!(frame.kind, Kind::Data);
+        let response: Response = serde_json::from_slice(&frame.payload).unwrap();
+        assert_eq!(response.id, id);
+        assert_eq!(response.result.unwrap()["text"], text.as_str());
+    }
+    let _info = client.call("daemon.info", json!({}));
 }
 
 #[test]

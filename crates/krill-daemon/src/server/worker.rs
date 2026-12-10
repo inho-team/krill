@@ -32,7 +32,9 @@ pub(super) fn run<'a>(connection: &Connection<'a>, server: &'a Server, peer: Pee
             Ok(AfterReply::Continue) => {}
             Ok(AfterReply::Close | AfterReply::Stop) => break,
             Err(error) => {
-                diagnostic(format_args!("cannot queue RPC response: {error}"));
+                if !connection.closed() {
+                    diagnostic(format_args!("cannot queue RPC response: {error}"));
+                }
                 connection.close();
                 break;
             }
