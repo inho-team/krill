@@ -10,14 +10,18 @@ import '../editor/desktop/conflict_view.dart';
 import '../editor/desktop/editor_tab_view.dart';
 import '../editor/desktop/editor_tabs.dart';
 import '../editor/desktop/intel/desktop_intel_session.dart';
+import '../editor/desktop/intel/edit_preview.dart';
 import '../editor/desktop/intel/hierarchy_view.dart';
 import '../editor/desktop/intel/locations_view.dart';
 import '../editor/desktop/intel/problems_view.dart';
 import '../editor/desktop/open_editor.dart';
 import '../editor/desktop/path_links.dart';
+import '../editor/desktop/search_view.dart';
 import '../editor/document.dart';
 import '../editor/editor_measurement.dart';
 import '../editor/intel/intel_bridge.dart' show RustIntelBridge;
+import '../editor/intel/edit_applier.dart';
+import '../editor/intel/intel_document.dart';
 import '../editor/protocol.dart' show EditorErrors;
 import '../editor/registry.dart';
 import '../editor/rpc.dart';
@@ -115,6 +119,7 @@ class _DesktopShellState extends State<DesktopShell> {
         onLocations: () => _showEditorPanel(DesktopPanelKind.references),
         onHierarchy: () => _showEditorPanel(DesktopPanelKind.hierarchy),
         onProblems: () => _showEditorPanel(DesktopPanelKind.problems),
+        onSearch: _showSearch,
         workspaceRoot: () => _space?.path,
         onMessage: (message, type) {
           if (!mounted) return;
@@ -219,6 +224,8 @@ class _DesktopShellState extends State<DesktopShell> {
   final _tabFocus = FocusNode(debugLabel: 'Active tab');
   final _recentCommands = <String>[];
   final _openPanels = <String, DesktopPanelKind>{};
+  String _searchSeed = '';
+  int _searchReveal = 0;
   final _lastPanels = <String, DesktopPanelKind>{};
   final _panelFocus = FocusNode(debugLabel: 'First panel row');
   double _panelWidth = KrillSizes.panelSide;
@@ -386,7 +393,10 @@ class _DesktopShellState extends State<DesktopShell> {
   }
 
   void _chooseSpace(String id) {
-    if (id != _space?.id) _intel?.locations.clear();
+    if (id != _space?.id) {
+      _intel?.locations.clear();
+      _searchSeed = '';
+    }
     setState(() {
       _spaceId = id;
       _focused = _tab?.root.panes.firstOrNull?.term;
@@ -816,6 +826,7 @@ class _DesktopShellState extends State<DesktopShell> {
   }
 
   void _togglePanel(Space space, DesktopPanelKind kind) => setState(() {
+    if (kind == DesktopPanelKind.search) _searchSeed = '';
     if (_openPanels[space.id] == kind) {
       _openPanels.remove(space.id);
     } else {
@@ -831,6 +842,54 @@ class _DesktopShellState extends State<DesktopShell> {
       _openPanels[space.id] = kind;
       _lastPanels[space.id] = kind;
     });
+  }
+
+  void _showSearch(String seed) {
+    _searchSeed = seed;
+    _searchReveal++;
+    _showEditorPanel(DesktopPanelKind.search);
+  }
+
+  Widget _workspaceSearch(
+    BuildContext context,
+    Space space,
+    DesktopIntelSession intel,
+  ) {
+    IntelDocument? openDoc(String path) {
+      final doc = _editorTabs.registry.openDocument(path);
+      return doc == null ? null : EditorDocumentIntel(doc, intel.bridge);
+    }
+
+    final navigator = DesktopNavigator(context);
+    return SearchView(
+      key: ValueKey('search-${space.id}-$_searchReveal'),
+      root: space.path,
+      call: _machine.call,
+      events: _machine.rawEvents,
+      bridge: intel.bridge,
+      initialQuery: _searchSeed,
+      openDoc: openDoc,
+      onOpen: (path, at) {
+        unawaited(
+          navigator.open(path, at: at).catchError((Object error) {
+            if (!context.mounted) return;
+            _toast(
+              EditorErrors.code(error) == EditorErrors.fsForbidden
+                  ? _l10n.editor_location_forbidden
+                  : _l10n.d1_operation_failed,
+              kind: ToastKind.warning,
+            );
+          }),
+        );
+      },
+      applier: EditApplier(
+        bridge: intel.bridge,
+        call: _machine.call,
+        newKey: nextEditKey,
+        openDoc: openDoc,
+        preview: (request) => showEditPreview(context, request),
+      ),
+    );
   }
 
   Future<void> _showGoTo() async {
@@ -1080,13 +1139,18 @@ class _DesktopShellState extends State<DesktopShell> {
     Map<int, TermInfo> terms,
   ) => LayoutBuilder(
     builder: (context, constraints) {
-      final kind = _openPanels[space?.id];
+      final editor = space == null ? null : _editorTabs.activeTab(space.id);
+      final remembered = _openPanels[space?.id];
+      final kind =
+          remembered?.isEditorPanel == true &&
+              (editor?.doc == null || _machine.phase != ConnectionPhase.live)
+          ? null
+          : remembered;
       final remaining = constraints.maxWidth - KrillSizes.panelMin;
       final width = _panelWidth.clamp(
         0.0,
         remaining.clamp(0.0, KrillSizes.panelMax),
       );
-      final editor = space == null ? null : _editorTabs.activeTab(space.id);
       final tabRow = DesktopTabRow(
         tabs: space?.tabs ?? const [],
         terms: terms,
@@ -1152,6 +1216,11 @@ class _DesktopShellState extends State<DesktopShell> {
                 firstFocus: _panelFocus,
                 refresh: _panelRefresh,
                 editorBody: switch ((kind, _intel)) {
+                  (DesktopPanelKind.search, final intel?) => _workspaceSearch(
+                    context,
+                    space,
+                    intel,
+                  ),
                   (DesktopPanelKind.problems, final intel?) => ProblemsView(
                     diagnostics: intel.diagnostics,
                     path: editor?.doc?.path,

@@ -321,6 +321,11 @@ class EditorIntelPane {
     focus.requestFocus();
   }
 
+  void showSearch() {
+    final selected = document.controller.selectedText;
+    session.onSearch?.call(selected.length <= 4096 ? selected : '');
+  }
+
   Future<void> format() async {
     final options = document.controller.options;
     await formatting.format(
