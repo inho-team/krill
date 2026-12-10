@@ -40,6 +40,8 @@ class EditorDocument extends ChangeNotifier {
   OpenFailure? failure;
   CodeLineEditingController controller = CodeLineEditingController();
   SyntaxHighlighter? highlighter;
+  SpanCache? spanCache;
+  int _syntaxVersion = 0;
 
   final _notices = StreamController<EditorNotice>.broadcast();
   Stream<EditorNotice> get notices => _notices.stream;
@@ -90,6 +92,7 @@ class EditorDocument extends ChangeNotifier {
       if (autoLease && result.lease == null && !result.readOnly) {
         await takeLease();
       }
+      await initializeSyntax();
     } catch (error) {
       if (_closed) return;
       failure = switch (EditorErrors.code(error)) {
@@ -125,6 +128,37 @@ class EditorDocument extends ChangeNotifier {
     if (!keepBuffer) _replaceText(result.text);
   }
 
+  Future<void> initializeSyntax() async {
+    final factory = syntax;
+    if (factory == null || _closed || failure != null) return;
+    final initial = controller.text;
+    final initialPath = path;
+    try {
+      final next = await factory(initialPath, initial);
+      if (next == null) return;
+      if (_closed || initialPath != path) {
+        next.dispose();
+        return;
+      }
+      spanCache?.dispose();
+      highlighter = next;
+      spanCache = SpanCache(next);
+      _syntaxVersion = 0;
+      if (controller.text != initial) {
+        _highlight([Change(text: controller.text)]);
+      }
+    } catch (_) {
+      // Syntax coloring is optional.
+    }
+  }
+
+  void _highlight(List<Change> changes) {
+    if (highlighter case final parser?) {
+      parser.edit(changes, ++_syntaxVersion);
+      spanCache?.onChanges(changes, version: _syntaxVersion);
+    }
+  }
+
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
@@ -138,7 +172,8 @@ class EditorDocument extends ChangeNotifier {
     } on RpcFailure catch (error) {
       if (EditorErrors.code(error) != 'unavailable') rethrow;
     } finally {
-      highlighter?.dispose();
+      spanCache?.dispose();
+      spanCache = null;
       highlighter = null;
     }
   }
@@ -192,6 +227,7 @@ class EditorDocument extends ChangeNotifier {
           );
     if (batch == null) return;
     final changes = changesFromBatch(batch);
+    _highlight(changes);
     _pending.add((changes, current));
     dirty = true;
     _pump();
@@ -279,7 +315,10 @@ class EditorDocument extends ChangeNotifier {
     _leaseLost = true;
     _epoch++;
     _pending.clear();
-    if (_confirmed case final confirmed?) _setValue(confirmed);
+    if (_confirmed case final confirmed?) {
+      _setValue(confirmed);
+      _highlight([Change(text: controller.text)]);
+    }
     _notices.add(EditorNotice.leaseLost);
   }
 
@@ -338,7 +377,7 @@ class EditorDocument extends ChangeNotifier {
     }
   }
 
-  void _replaceText(String text) {
+  void _replaceText(String text, {bool updateSyntax = true}) {
     final old = controller;
     final line = old.docLineOf(old.selection.extentIndex);
     final column = old.selection.extentOffset;
@@ -359,6 +398,7 @@ class EditorDocument extends ChangeNotifier {
       controller = next..addListener(_edited);
       // An attached CodeEditor may still be listening until the next build.
       scheduleMicrotask(old.dispose);
+      if (updateSyntax) _highlight([Change(text: text)]);
     }
     _confirmed = controller.value;
   }
@@ -368,12 +408,13 @@ class EditorDocument extends ChangeNotifier {
     try {
       for (final change in changes) {
         if (change.range == null) {
-          _replaceText(change.text);
+          _replaceText(change.text, updateSyntax: false);
         } else {
           controller.applyExternalEdits(editsFromChanges([change]));
         }
       }
       _confirmed = controller.value;
+      _highlight(changes);
     } finally {
       _updating = false;
     }
