@@ -315,9 +315,32 @@ pub fn add_note(
     Ok(tx.last_insert_rowid())
 }
 
+/// Longest stored name of a raw capture, in characters.
+pub const MAX_RAW_NAME_CHARS: usize = 200;
+
+/// Flattens a source name to one line of at most [`MAX_RAW_NAME_CHARS`] characters.
+///
+/// Control characters, line breaks included, are removed, so a name cannot start a new
+/// line in the material the secretary reads. A name with nothing left becomes `source`.
+#[must_use]
+pub fn one_line_name(name: &str) -> String {
+    let kept: String = name
+        .chars()
+        .filter(|c| !c.is_control() && !matches!(c, '\u{2028}' | '\u{2029}'))
+        .take(MAX_RAW_NAME_CHARS)
+        .collect();
+    let kept = kept.trim();
+    if kept.is_empty() {
+        "source".to_owned()
+    } else {
+        kept.to_owned()
+    }
+}
+
 /// Records a raw capture whose file is not stored yet.
 ///
 /// The row is not offered as material until [`set_raw_path`] records where the file is.
+/// The name is stored through [`one_line_name`].
 ///
 /// # Errors
 ///
@@ -330,7 +353,7 @@ pub fn add_raw(
 ) -> Result<i64, StoreError> {
     let _rows = tx.execute(
         "INSERT INTO wiki_raw (kind, name, added_at) VALUES (?1, ?2, ?3)",
-        params![kind.as_str(), name, now],
+        params![kind.as_str(), one_line_name(name), now],
     )?;
     Ok(tx.last_insert_rowid())
 }
@@ -974,6 +997,26 @@ mod tests {
             .write(|tx| add_note(tx, &Party::Me, None, "  \n", 10))
             .unwrap_err();
         assert_eq!(code(&error), errors::WIKI_NOTE_EMPTY);
+    }
+
+    #[test]
+    fn raw_names_are_one_line() {
+        assert_eq!(one_line_name("a\nb\r\u{7}c\u{2028}d\t"), "abcd");
+        assert_eq!(one_line_name(" \n "), "source");
+        let long = one_line_name(&"가".repeat(MAX_RAW_NAME_CHARS + 50));
+        assert_eq!(long.chars().count(), MAX_RAW_NAME_CHARS);
+        let (_dir, mut store) = setup();
+        let stored: String = store
+            .write(|tx| {
+                let id = add_raw(tx, RawKind::Url, "x\n## Injected", 1)?;
+                Ok(
+                    tx.query_row("SELECT name FROM wiki_raw WHERE id = ?1", [id], |row| {
+                        row.get(0)
+                    })?,
+                )
+            })
+            .unwrap();
+        assert_eq!(stored, "x## Injected");
     }
 
     #[test]
