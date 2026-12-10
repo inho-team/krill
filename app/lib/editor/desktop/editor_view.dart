@@ -326,45 +326,52 @@ class _EditorViewState extends State<EditorView> {
         Expanded(
           child: CallbackShortcuts(
             bindings: commands,
-            child: CodeEditor(
-              key: state,
-              controller: _doc.controller,
-              findController: _find,
-              shortcutsActivatorsBuilder: const _EditorActivators(),
-              focusNode: _focus,
-              readOnly: _readOnly,
-              autofocus: !widget.forceReadOnly,
-              wordWrap: false,
-              scrollController: widget.scrollController,
-              gaps: widget.gaps,
-              spanBuilder: editorSpanBuilder(
-                doc: _doc,
-                cache: _cache,
-                styles: _styles,
-                extra: decorations == null
-                    ? widget.extra
-                    : (line) => [
-                        ...?widget.extra?.call(line),
-                        ...decorations.extraFor(line),
-                      ],
-              ),
-              commentFormatter: commentFormatterFor(editorLanguage(_doc.path)),
-              indicatorBuilder: editorIndicatorBuilder(_doc, widget.gutter),
-              lineBackground: widget.lineBackground == null
-                  ? null
-                  : (line) => widget.lineBackground!(_doc.docLineOf(line)),
-              findBuilder: (context, controller, readOnly) =>
-                  EditorFindBar(controller: controller, readOnly: readOnly),
-              style: CodeEditorStyle(
-                fontSize: KrillType.editor.fontSize,
-                fontFamily: KrillType.editor.fontFamily,
-                fontFamilyFallback: KrillType.editor.fontFamilyFallback,
-                fontWeight: KrillType.editor.fontWeight,
-                fontHeight: KrillType.editor.height,
-                textColor: KrillType.editor.color,
-                backgroundColor: KrillColors.surfaceSheet,
-                composingUnderlineColor: KrillEditorColors.composingUnderline,
-                selectionColor: KrillColors.selectionTerminal,
+            child: MouseRegion(
+              onHover: (event) =>
+                  _intelligence?.hover.pointerMoved(event.position),
+              onExit: (_) => _intelligence?.hover.pointerExited(),
+              child: CodeEditor(
+                key: state,
+                controller: _doc.controller,
+                findController: _find,
+                shortcutsActivatorsBuilder: const _EditorActivators(),
+                focusNode: _focus,
+                readOnly: _readOnly,
+                autofocus: !widget.forceReadOnly,
+                wordWrap: false,
+                scrollController: widget.scrollController,
+                gaps: widget.gaps,
+                spanBuilder: editorSpanBuilder(
+                  doc: _doc,
+                  cache: _cache,
+                  styles: _styles,
+                  extra: decorations == null
+                      ? widget.extra
+                      : (line) => [
+                          ...?widget.extra?.call(line),
+                          ...decorations.extraFor(line),
+                        ],
+                ),
+                commentFormatter: commentFormatterFor(
+                  editorLanguage(_doc.path),
+                ),
+                indicatorBuilder: editorIndicatorBuilder(_doc, widget.gutter),
+                lineBackground: widget.lineBackground == null
+                    ? null
+                    : (line) => widget.lineBackground!(_doc.docLineOf(line)),
+                findBuilder: (context, controller, readOnly) =>
+                    EditorFindBar(controller: controller, readOnly: readOnly),
+                style: CodeEditorStyle(
+                  fontSize: KrillType.editor.fontSize,
+                  fontFamily: KrillType.editor.fontFamily,
+                  fontFamilyFallback: KrillType.editor.fontFamilyFallback,
+                  fontWeight: KrillType.editor.fontWeight,
+                  fontHeight: KrillType.editor.height,
+                  textColor: KrillType.editor.color,
+                  backgroundColor: KrillColors.surfaceSheet,
+                  composingUnderlineColor: KrillEditorColors.composingUnderline,
+                  selectionColor: KrillColors.selectionTerminal,
+                ),
               ),
             ),
           ),

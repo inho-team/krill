@@ -81,7 +81,9 @@ class SignatureHelpController {
 
   bool move(int step, {required bool completionOpen}) {
     final current = _state.value;
-    if (completionOpen || current == null || current.help.signatures.length < 2) {
+    if (completionOpen ||
+        current == null ||
+        current.help.signatures.length < 2) {
       return false;
     }
     _state.value = SignatureState(

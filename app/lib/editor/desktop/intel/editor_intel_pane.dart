@@ -9,12 +9,14 @@ import '../../../theme/tokens.dart';
 import '../../document.dart';
 import '../../intel/intel_document.dart';
 import '../../intel/line_decorations.dart';
+import '../../intel/markup_view.dart';
 import '../../intel/word_range.dart';
 import '../../protocol.dart';
 import 'completion_controller.dart';
 import 'completion_overlay.dart';
 import 'desktop_intel_session.dart';
 import 'editor_geometry.dart';
+import 'hover_controller.dart';
 import 'popup_layer.dart';
 import 'signature_help.dart';
 
@@ -52,6 +54,16 @@ class EditorIntelPane {
       status: session.status,
     );
     signature.state.addListener(_showSignature);
+    hover = HoverController(
+      doc: doc,
+      bridge: session.bridge,
+      geometry: geometry,
+      diagnostics: session.diagnostics,
+      client: session.client,
+      caps: session.caps,
+      status: session.status,
+    );
+    hover.state.addListener(_showHover);
     _changes = doc.changes.listen(_edited);
     document.controller.addListener(_selectionChanged);
     _caretRevision = doc.revision;
@@ -67,6 +79,7 @@ class EditorIntelPane {
   final EditorGeometry geometry;
   late final CompletionController completion;
   late final SignatureHelpController signature;
+  late final HoverController hover;
   late final IntelDecorations decorations;
   late final PopupLayer popups;
   late final VoidCallback detach;
@@ -75,6 +88,7 @@ class EditorIntelPane {
   late Pos _previousCaret;
 
   void _edited(DocChangeBatch batch) {
+    hover.dismiss();
     if (!focus.hasFocus || !batch.local || batch.changes.length != 1) {
       completion.dismiss();
       signature.dismiss();
@@ -106,7 +120,32 @@ class EditorIntelPane {
     if (!focus.hasFocus) {
       completion.dismiss();
       signature.dismiss();
+      hover.dismiss();
     }
+  }
+
+  void _showHover() {
+    final state = hover.state.value;
+    final anchor = state == null ? null : geometry.rangeRect(state.range);
+    if (state == null || anchor == null) {
+      popups.hide('hover');
+      return;
+    }
+    popups.show(
+      'hover',
+      anchor,
+      MouseRegion(
+        onEnter: (_) => hover.popupEntered(),
+        onExit: (_) => hover.popupExited(),
+        child: MarkupView(
+          blocks: [
+            for (final diagnostic in state.diagnostics)
+              DiagnosticMarkup(diagnostic.severity, diagnostic.message),
+            ...state.blocks,
+          ],
+        ),
+      ),
+    );
   }
 
   void _showSignature() {
@@ -127,6 +166,7 @@ class EditorIntelPane {
       return;
     }
     final onLeft =
+        state.documentation != null &&
         anchor.left + 780 > geometry.bounds.right &&
         anchor.left - 360 >= geometry.bounds.left;
     popups.show(
@@ -215,6 +255,8 @@ class EditorIntelPane {
     completion.dispose();
     signature.state.removeListener(_showSignature);
     signature.dispose();
+    hover.state.removeListener(_showHover);
+    hover.dispose();
     popups.dispose();
     decorations.dispose();
     detach();

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../desktop/fuzzy.dart';
 import '../../../theme/tokens.dart';
+import '../../intel/markup_view.dart';
 import 'completion_controller.dart';
 
 class CompletionOverlay extends StatefulWidget {
@@ -58,10 +59,7 @@ class _CompletionOverlayState extends State<CompletionOverlay> {
             ? SizedBox(
                 width: docsWidth,
                 height: math.min(280, constraints.maxHeight),
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(KrillSpace.rowX),
-                  child: SelectableText(documentation, style: KrillType.uiMeta),
-                ),
+                child: MarkupView(blocks: parseMarkdown(documentation)),
               )
             : null;
         return Row(
