@@ -35,7 +35,8 @@ String resolveEditorPath(String directory, String relative) {
       parts.add(segment);
     }
   }
-  return '${base.startsWith('/') ? '/' : ''}${parts.join('/')}';
+  final root = base.startsWith('//') ? '//' : (base.startsWith('/') ? '/' : '');
+  return '$root${parts.join('/')}';
 }
 
 String editorBasename(String path) =>
