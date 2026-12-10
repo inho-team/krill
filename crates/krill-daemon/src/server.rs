@@ -166,6 +166,10 @@ fn restore_services(server: &Server, paths: &SessionPaths) {
     if paths.db().is_file() {
         methods::orch::restore(server);
         crate::bots::jobs::recover(server);
+        // A secretary made before the wiki existed gets its curate job here.
+        if let Err(error) = crate::wiki::curate::ensure_on_start(server) {
+            diagnostic(format_args!("cannot add the wiki curate job: {error}"));
+        }
         server.clock.rearm();
     }
     #[cfg(unix)]

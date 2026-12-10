@@ -1,5 +1,6 @@
 //! The global wiki folder: where it lives, first-use setup, direct edits and the search index.
 
+pub(crate) mod curate;
 pub(crate) mod diff;
 pub(crate) mod index_handle;
 

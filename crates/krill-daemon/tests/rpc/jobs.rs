@@ -44,12 +44,12 @@ fn create_job(fixture: &mut Launcher, name: &str, notify: &str) -> i64 {
     created.pointer("/job/id").and_then(Value::as_i64).unwrap()
 }
 
-fn store(fixture: &Launcher) -> Store {
+pub(super) fn store(fixture: &Launcher) -> Store {
     Store::open(&fixture.daemon.paths.db()).unwrap()
 }
 
 /// Moves a job's next occurrence to `at` and makes the daemon re-read due times.
-fn make_due(fixture: &mut Launcher, job: i64, at: i64) {
+pub(super) fn make_due(fixture: &mut Launcher, job: i64, at: i64) {
     store(fixture)
         .write(|tx| {
             let _rows = tx.execute("UPDATE jobs SET next_run_at = ?2 WHERE id = ?1", (job, at))?;
@@ -67,7 +67,7 @@ fn make_due(fixture: &mut Launcher, job: i64, at: i64) {
 }
 
 /// Returns `(status, terminal, summary)` for each run of a job, newest first.
-fn runs(fixture: &mut Launcher, job: i64) -> Vec<(String, Option<u64>, Option<String>)> {
+pub(super) fn runs(fixture: &mut Launcher, job: i64) -> Vec<(String, Option<u64>, Option<String>)> {
     let listed = fixture
         .client
         .call("bots.job_runs", json!({"id": job, "limit": null}));
@@ -91,7 +91,7 @@ fn runs(fixture: &mut Launcher, job: i64) -> Vec<(String, Option<u64>, Option<St
         .collect()
 }
 
-fn statuses(fixture: &mut Launcher, job: i64) -> Vec<String> {
+pub(super) fn statuses(fixture: &mut Launcher, job: i64) -> Vec<String> {
     runs(fixture, job)
         .into_iter()
         .map(|(status, _, _)| status)
@@ -614,7 +614,7 @@ fn run_now_launches_paused_job() {
 }
 
 /// Returns `(name, id)` for each job of a bot, in id order.
-fn bot_jobs(fixture: &mut Launcher, bot: &str) -> Vec<(String, i64)> {
+pub(super) fn bot_jobs(fixture: &mut Launcher, bot: &str) -> Vec<(String, i64)> {
     let listed = fixture.client.call("bots.job_list", json!({"bot": bot}));
     listed
         .get("jobs")
@@ -631,14 +631,14 @@ fn bot_jobs(fixture: &mut Launcher, bot: &str) -> Vec<(String, i64)> {
 }
 
 #[test]
-fn creating_secretary_adds_two_jobs() {
+fn creating_secretary_adds_three_jobs() {
     let mut fixture = Launcher::start();
     fixture.create("sec", "secretary");
     fixture.create("alpha", "member");
     assert!(bot_jobs(&mut fixture, "alpha").is_empty());
     let jobs = bot_jobs(&mut fixture, "sec");
     let names: Vec<&str> = jobs.iter().map(|(name, _)| name.as_str()).collect();
-    assert_eq!(names, ["look-around", "briefing"]);
+    assert_eq!(names, ["look-around", "briefing", "wiki-curate"]);
     let look = fixture.client.call(
         "bots.job_show",
         json!({"key": user_key("l"), "id": jobs[0].1}),

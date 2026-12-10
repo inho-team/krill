@@ -11,7 +11,9 @@ use serde_json::{Value, json};
 
 use krill_protocol::hello::PROTOCOL;
 
-use super::{Launcher, PERSON, inbox_items, next_event};
+use super::jobs::{bot_jobs, make_due, runs, store};
+use super::{Launcher, PERSON, inbox_items, next_event, unix_ms};
+use crate::wait_for;
 use crate::{Client, Daemon};
 
 fn wiki_key(caller: u64, id: &str) -> Value {
@@ -647,4 +649,148 @@ fn unknown_or_session_terminal_cannot_decide() {
     let error = apply(&mut app, shell.as_u64().unwrap(), "a2", batch).unwrap_err();
     assert_eq!(error.message, "wiki_forbidden");
     assert_eq!(batch_status(&mut app, batch), "pending");
+}
+
+/// Returns the id of the secretary's `wiki-curate` job.
+fn curate_job(fixture: &mut Launcher) -> i64 {
+    bot_jobs(fixture, "sec")
+        .into_iter()
+        .find_map(|(name, id)| (name == "wiki-curate").then_some(id))
+        .unwrap()
+}
+
+/// Makes the curate job due and waits until its newest run is no longer running.
+fn run_curate(fixture: &mut Launcher, job: i64, runs_before: usize) -> (String, Option<String>) {
+    make_due(fixture, job, unix_ms() - 1000);
+    wait_for(|| {
+        let listed = runs(fixture, job);
+        listed.len() == runs_before + 1 && listed.first().is_some_and(|run| run.0 != "running")
+    });
+    let (status, _terminal, summary) = runs(fixture, job).remove(0);
+    (status, summary)
+}
+
+#[test]
+fn secretary_gets_curate_job() {
+    let mut fixture = Launcher::start();
+    fixture.create("sec", "secretary");
+    let job = curate_job(&mut fixture);
+    let shown = fixture
+        .client
+        .call("bots.job_show", json!({"key": wiki_key(0, "s"), "id": job}));
+    assert_eq!(shown["job"]["schedule_text"], "0 21 * * *");
+    assert_eq!(shown["job"]["notify"], "on_failure");
+    assert!(
+        shown["job"]["prompt"]
+            .as_str()
+            .unwrap()
+            .contains("wiki-curate.md")
+    );
+    // Every bot's instructions carry the wiki rules; only the secretary gets curation rules.
+    fixture.create("web", "member");
+    let bots = fixture.daemon.home.join("bots");
+    let secretary = fs::read_to_string(bots.join("sec/CLAUDE.md")).unwrap();
+    let member = fs::read_to_string(bots.join("web/CLAUDE.md")).unwrap();
+    let wiki = root(&fixture);
+    for text in [&secretary, &member] {
+        assert!(text.contains("## Wiki"), "{text}");
+        assert!(text.contains("krill wiki note"), "{text}");
+        assert!(text.contains(&wiki.join("index.md").display().to_string()));
+    }
+    assert!(secretary.contains("## Wiki curation"));
+    assert!(!member.contains("## Wiki curation"));
+}
+
+#[test]
+fn startup_adds_missing_curate_job() {
+    let mut fixture = Launcher::start();
+    fixture.create("sec", "secretary");
+    let job = curate_job(&mut fixture);
+    // A secretary made before the wiki existed has no curate job.
+    store(&fixture)
+        .write(|tx| {
+            let _rows = tx.execute("DELETE FROM jobs WHERE id = ?1", [job])?;
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(bot_jobs(&mut fixture, "sec").len(), 2);
+    fixture.restart();
+    let names: Vec<String> = bot_jobs(&mut fixture, "sec")
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    assert_eq!(names, ["look-around", "briefing", "wiki-curate"]);
+    // Starting again finds the job in place and adds nothing.
+    fixture.restart();
+    assert_eq!(bot_jobs(&mut fixture, "sec").len(), 3);
+}
+
+#[test]
+fn curate_skips_when_batch_pending() {
+    let (mut fixture, sec) = with_secretary();
+    let _batch = pending_batch(&mut fixture, sec);
+    let _more = note_id(&mut fixture.client, "m", "another fact");
+    let launches = fixture.launches();
+    let job = curate_job(&mut fixture);
+    let (status, summary) = run_curate(&mut fixture, job, 0);
+    assert_eq!(status, "skipped");
+    assert_eq!(summary.as_deref(), Some("batch pending"));
+    assert_eq!(fixture.launches(), launches);
+}
+
+#[test]
+fn curate_skips_without_material_but_still_syncs_edits() {
+    let mut fixture = Launcher::start();
+    fixture.create("sec", "secretary");
+    let root = root(&fixture);
+    let _listed = fixture.client.call("wiki.list", json!({}));
+    fs::write(root.join("pages/hand.md"), page("Hand", "by hand", "body")).unwrap();
+    let job = curate_job(&mut fixture);
+    let (status, summary) = run_curate(&mut fixture, job, 0);
+    assert_eq!(status, "skipped");
+    assert_eq!(summary.as_deref(), Some("no material"));
+    assert_eq!(subjects(&root, 1), ["직접 편집"]);
+    assert!(
+        fs::read_to_string(root.join("index.md"))
+            .unwrap()
+            .contains("pages/hand.md")
+    );
+    assert_eq!(fixture.launches(), 0);
+    let home = fixture.daemon.home.join("bots/sec");
+    assert!(!home.join("wiki-curate.md").exists());
+}
+
+#[test]
+fn curate_writes_material_and_launches() {
+    let mut fixture = Launcher::start();
+    fixture.create("sec", "secretary");
+    let note = note_id(&mut fixture.client, "n", "likes green tea");
+    let added = fixture.client.call(
+        "wiki.add",
+        json!({"key": wiki_key(0, "a"), "kind": "text", "name": "memo",
+            "content_b64": null, "url": null, "text": "read later"}),
+    );
+    let raw_path = added["path"].as_str().unwrap().to_owned();
+    let (terminal, _input, _ready) = fixture.silent_agent("curate");
+    let job = curate_job(&mut fixture);
+    make_due(&mut fixture, job, unix_ms() - 1000);
+    wait_for(|| runs(&mut fixture, job).first().and_then(|run| run.1) == Some(terminal));
+    let material = fs::read_to_string(fixture.daemon.home.join("bots/sec/wiki-curate.md")).unwrap();
+    for section in [
+        "## Notes",
+        "## New sources",
+        "## Current index",
+        "## Batch file format",
+    ] {
+        assert!(material.contains(section), "{material}");
+    }
+    assert!(material.contains(&format!("note:{note}")), "{material}");
+    assert!(material.contains("likes green tea"), "{material}");
+    assert!(material.contains(&raw_path), "{material}");
+    assert!(
+        material.contains("- [Profile](pages/profile.md)"),
+        "{material}"
+    );
+    let args = fs::read_to_string(&fixture.log).unwrap();
+    assert!(args.contains("--label job:sec:wiki-curate"), "{args}");
 }

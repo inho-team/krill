@@ -18,8 +18,9 @@ use std::time::Duration;
 
 use krill_core::bots::config::{self, BotsConfig};
 use krill_core::bots::jobs::{self, Claim};
-use krill_core::bots::registry::{self, Bot};
+use krill_core::bots::registry::{self, Bot, BotRole};
 use krill_core::store::{StoreError, Transaction};
+use krill_protocol::rpc::RpcError;
 
 use super::home;
 use super::home_chat::session_env;
@@ -28,6 +29,7 @@ use super::look_around::{self, LookKind};
 use crate::platform::TERMINATE_SIGNAL;
 use crate::runtime::{DomainEvent, TermId, TermState, diagnostic};
 use crate::server::Server;
+use crate::wiki::curate::{self, CURATE_JOB, Prepared};
 
 pub(crate) use finish::{Outcome, SILENT};
 
@@ -407,6 +409,13 @@ fn start_session(server: &Server, claim: &Claim) -> Result<i64, Outcome> {
         .and_then(|()| home::write_instructions(&bot))
         .map_err(|error| Outcome::failed(format!("bot home files: {error}")))?;
     // The secretary's own jobs read material the daemon writes first, and may be skipped.
+    if is_curate(&bot, claim) {
+        match curate::prepare(server, &bot) {
+            Ok(Prepared::Launch) => {}
+            Ok(Prepared::Skip(reason)) => return Err(Outcome::skipped(reason)),
+            Err(error) => return Err(Outcome::failed(wiki_failure(&error))),
+        }
+    }
     let digest = match LookKind::of(&bot, &claim.job) {
         Some(kind) => look_around::prepare(server, &bot, claim, kind)?,
         None => None,
@@ -421,6 +430,24 @@ fn start_session(server: &Server, claim: &Claim) -> Result<i64, Outcome> {
         look_around::save_digest(&bot.home, &digest);
     }
     Ok(terminal)
+}
+
+/// The run summary for a curate run whose preparation failed: the error code and its detail.
+fn wiki_failure(error: &RpcError) -> String {
+    let detail = error
+        .data
+        .as_ref()
+        .and_then(|data| data.get("detail"))
+        .and_then(|detail| detail.as_str());
+    match detail {
+        Some(detail) => format!("wiki: {} ({detail})", error.message),
+        None => format!("wiki: {}", error.message),
+    }
+}
+
+/// Whether the run is the secretary's own wiki curation.
+fn is_curate(bot: &Bot, claim: &Claim) -> bool {
+    bot.role == BotRole::Secretary && claim.job.bot == bot.name && claim.job.name == CURATE_JOB
 }
 
 /// Body of a launch thread.
