@@ -1,8 +1,10 @@
 //! Language server discovery and LSP client helpers.
 
+pub mod client;
 pub mod config;
 pub mod discover;
 pub mod jsonrpc;
+pub mod root;
 pub mod servers;
 
 #[cfg(test)]
