@@ -43,7 +43,8 @@
 - 커밋 메시지 형식: `영역(범위): 한국어 요약`과 `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 - 각 커밋 전에 해당 크레이트 시험을 돌린다. 마지막 작업에서 `scripts/check-rust.sh`와 `cargo build --release`를 돌린다.
 - **설계에서 바꾼 점 하나:** 설계는 "CLI가 `krill.toml [orch]`를 읽어 스냅샷한다"고 적었다. 프런트엔드는 git·worktree 도우미(core)를 쓸 수 없으므로, 데몬이 task를 만드는 트랜잭션에서 코디네이터 터미널 cwd의 저장소 루트 `krill.toml`을 읽어 스냅샷한다. 보장은 같다(코디네이터 쪽 값, 생성 시점 고정). Task 13에서 설계 문서의 해당 줄을 고친다.
-- **마이그레이션 번호:** 지금 마지막은 8(`WIKI_SCHEMA`)이다. 실행 시작 전에 `origin/main`을 병합하고, 그때 비어 있는 다음 번호를 쓴다. 아래에서는 `N`으로 적는다.
+- **마이그레이션 번호:** 지금 마지막은 8(`WIKI_SCHEMA`)이고, 봇 메모리 브랜치(`feat/bot-memory`)도 9를 계획에 잡아 두었다. main에 먼저 들어가는 브랜치가 9를 쓰고, 나중 브랜치는 main에 넣기 직전에 `origin/main`을 병합해 다음 빈 번호로 바꾼다(메인 세션 규칙). 아래에서는 `N`으로 적는다. 시험은 번호를 하드코딩하지 않는다. `MIGRATIONS`의 마지막 버전을 기준으로 이 마이그레이션 직전 상태와 적용 뒤 상태를 확인한다.
+- **실행 방식(메인 세션 결정):** 작업 묶음마다 Codex 워커가 구현하고, 설계 세션이 작업마다 리뷰한 뒤 마지막에 브랜치 전체를 리뷰한다. 사용자 최종 승인 전에는 시작하지 않는다.
 
 ## 검토 초점
 
@@ -145,9 +146,9 @@ fn fence_is_active_only_with_allow_or_commands() {
   - `decision_tasks(decision_id, task_id, item_index, PRIMARY KEY(decision_id, task_id, item_index))`
   - `inbox`는 다시 만든다. kind CHECK에 `decision`을 넣고 `decision_id INTEGER` 열을 더한다.
 
-- [ ] **Step 1: 실패하는 시험**: `migrates_wiki_schema_to_orch_tiers`. 버전 N-1 DB에 task·dispatch·inbox 행을 넣고 `apply`를 부른 뒤 다음을 확인한다.
+- [ ] **Step 1: 실패하는 시험**: `migrates_to_orch_tiers_from_previous_version`. 이 마이그레이션 직전 버전 DB(`MIGRATIONS`에서 이 항목 앞까지만 적용)에 task·dispatch·inbox 행을 넣고 `apply`를 부른 뒤 다음을 확인한다.
   - 행이 그대로 남는다.
-  - `user_version == N`이다.
+  - `user_version`이 `MIGRATIONS`의 마지막 버전과 같다(숫자를 하드코딩하지 않음).
   - `INSERT ... status='waiting_user'`가 성공한다.
   - 같은 run에 open decision을 두 번 넣으면 UNIQUE 위반이다.
   - inbox `kind='decision'` INSERT가 성공한다.
