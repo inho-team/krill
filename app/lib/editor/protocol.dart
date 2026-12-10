@@ -61,6 +61,7 @@ class EditKey {
 
 class DocOpenResult {
   const DocOpenResult({
+    this.path,
     required this.version,
     required this.text,
     required this.diskHash,
@@ -72,6 +73,7 @@ class DocOpenResult {
   });
 
   factory DocOpenResult.fromJson(JsonObject json) => DocOpenResult(
+    path: json['path'] as String?,
     version: json['version'] as int,
     text: json['text'] as String,
     diskHash: json['disk_hash'] as String?,
@@ -82,6 +84,7 @@ class DocOpenResult {
     readOnly: json['read_only'] as bool,
   );
 
+  final String? path;
   final int version;
   final String text;
   final String? diskHash;
@@ -92,6 +95,7 @@ class DocOpenResult {
   final bool readOnly;
 
   JsonObject toJson() => {
+    'path': ?path,
     'version': version,
     'text': text,
     'disk_hash': diskHash,
