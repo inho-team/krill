@@ -23,7 +23,7 @@ const CLIENT_KIND: Option<&str> = Some("desktop");
 /// A negotiated connection to one local or paired daemon.
 #[frb(opaque)]
 pub struct Session {
-    client: Client,
+    client: Arc<Client>,
 }
 
 /// Connects to a local or previously paired daemon.
@@ -51,7 +51,9 @@ pub fn connect(app_dir: String, machine_id: String, daemon_exe: Option<String>) 
         drop(machine_id);
         Client::connect_remote_as(&target, CLIENT_KIND)?
     };
-    Ok(Session { client })
+    Ok(Session {
+        client: Arc::new(client),
+    })
 }
 
 impl Session {
@@ -60,12 +62,13 @@ impl Session {
     /// # Errors
     /// Returns `rpc:<code>:<message>` on rejection, with an optional JSON `data:` line.
     /// Also returns an error if JSON or transport fails.
-    pub fn call(&self, method: String, params_json: String) -> Result<String> {
+    pub async fn call(&self, method: String, params_json: String) -> Result<String> {
         let params: Value = serde_json::from_slice(&params_json.into_bytes())?;
         let timeout = rpc_timeout(&method);
-        let response = self
-            .client
-            .call_json(method, params, timeout)
+        let client = Arc::clone(&self.client);
+        // Waiting for a deferred LSP reply must leave the bridge's workers free.
+        let response = spawn_blocking_with(move || client.call_json(method, params, timeout), ())
+            .await?
             .map_err(rpc_error)?;
         Ok(serde_json::to_string(&response)?)
     }
@@ -225,5 +228,117 @@ mod tests {
             installed_daemon(home, ".exe"),
             home.join("bin/krill-daemon.exe")
         );
+    }
+}
+
+#[cfg(all(test, unix))]
+mod multiplex_tests {
+    use std::fs;
+    use std::future::{Future, poll_fn};
+    use std::io::{Read, Write};
+    use std::os::unix::net::{UnixListener, UnixStream};
+    use std::path::PathBuf;
+    use std::pin::pin;
+    use std::sync::{Arc, mpsc};
+    use std::task::Poll;
+    use std::thread;
+    use std::time::Duration;
+
+    use anyhow::{Context as _, Result, ensure};
+    use flutter_rust_bridge::for_generated::SimpleAsyncRuntime;
+    use krill_client::{Client, ConnectOptions};
+    use krill_protocol::paths::SessionPaths;
+    use krill_protocol::rpc::{Request, Response};
+    use krill_protocol::wire::{self, Frame, FrameReader, Kind};
+    use serde_json::{Value, json};
+
+    use super::Session;
+
+    #[test]
+    fn delayed_lsp_does_not_block_document_updates_or_cancellation() {
+        let home = PathBuf::from(format!("/tmp/krill-bridge-rpc-{}", std::process::id()));
+        let paths = SessionPaths::at(home.clone(), "test");
+        fs::create_dir_all(&paths.root).unwrap();
+        let listener = UnixListener::bind(&paths.core_sock).unwrap();
+        let (entered, started) = mpsc::channel();
+        let server = thread::spawn(move || hold_lsp_until_change_and_cancel(&listener, &entered));
+        let client =
+            Client::connect_unversioned(&ConnectOptions::new(paths, PathBuf::new())).unwrap();
+        let session = Session {
+            client: Arc::new(client),
+        };
+        let runtime = SimpleAsyncRuntime::default();
+        runtime.0.block_on(async {
+            let mut lsp = pin!(session.call("lsp.request".into(), "{}".into()));
+            assert!(poll_fn(|context| Poll::Ready(lsp.as_mut().poll(context).is_pending())).await);
+            started.recv_timeout(Duration::from_secs(5)).unwrap();
+            let changed = session
+                .call("doc.change".into(), "{}".into())
+                .await
+                .unwrap();
+            assert_eq!(
+                serde_json::from_str::<Value>(&changed).unwrap(),
+                json!({"version": 2})
+            );
+            let cancel = session
+                .call("lsp.cancel".into(), "{}".into())
+                .await
+                .unwrap();
+            assert_eq!(
+                serde_json::from_str::<Value>(&cancel).unwrap(),
+                json!({"cancelled": true})
+            );
+            assert_eq!(
+                serde_json::from_str::<Value>(&lsp.await.unwrap()).unwrap(),
+                json!({"result": "finished"})
+            );
+        });
+        server.join().unwrap().unwrap();
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    fn hold_lsp_until_change_and_cancel(
+        listener: &UnixListener,
+        entered: &mpsc::Sender<()>,
+    ) -> Result<()> {
+        let (mut socket, _) = listener.accept()?;
+        socket.set_read_timeout(Some(Duration::from_secs(5)))?;
+        let mut frames = FrameReader::new();
+        let lsp = read_request(&mut socket, &mut frames)?;
+        assert_eq!(lsp.method, "lsp.request");
+        entered.send(())?;
+        let change = read_request(&mut socket, &mut frames)?;
+        assert_eq!(change.method, "doc.change");
+        reply(&mut socket, change.id, json!({"version": 2}))?;
+        let cancel = read_request(&mut socket, &mut frames)?;
+        assert_eq!(cancel.method, "lsp.cancel");
+        reply(&mut socket, cancel.id, json!({"cancelled": true}))?;
+        reply(&mut socket, lsp.id, json!({"result": "finished"}))
+    }
+
+    fn read_request(socket: &mut UnixStream, frames: &mut FrameReader) -> Result<Request> {
+        let mut bytes = [0; 4096];
+        loop {
+            if let Some(frame) = frames.next()? {
+                return Ok(serde_json::from_slice(&frame.payload)?);
+            }
+            let count = socket.read(&mut bytes)?;
+            ensure!(count != 0, "bridge closed before finishing its requests");
+            frames.push(bytes.get(..count).context("read exceeds the buffer")?);
+        }
+    }
+
+    fn reply(socket: &mut UnixStream, id: u64, result: Value) -> Result<()> {
+        let payload = serde_json::to_vec(&Response {
+            id,
+            result: Ok(result),
+        })?;
+        let frame = Frame {
+            channel: 0,
+            kind: Kind::Data,
+            payload,
+        };
+        socket.write_all(&wire::encode(&frame)?)?;
+        Ok(())
     }
 }
