@@ -422,6 +422,10 @@ fn call_more(server: &Server, peer: &Peer, method: &str, args: Value) -> Result<
         | krill_protocol::bots::INBOX_SHOW
         | krill_protocol::bots::INBOX_DONE
         | krill_protocol::bots::INBOX_RESEND
+        | krill_protocol::bots::BOT_MEMORY_SHOW
+        | krill_protocol::bots::BOT_MEMORY_LOG
+        | krill_protocol::bots::BOT_MEMORY_PROPOSE
+        | krill_protocol::bots::BOT_RECALL
         | krill_protocol::bots::NOTIFY => bots::call(server, method, args),
         krill_protocol::agent_update::CHECK | krill_protocol::agent_update::RUN => {
             agent_update::call(&server.agent_updates, method, args)

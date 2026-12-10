@@ -1,0 +1,377 @@
+//! Bot memory documents and queued work entries.
+
+mod db;
+mod file;
+#[cfg(test)]
+mod tests;
+
+use std::io;
+use std::path::PathBuf;
+use std::sync::MutexGuard;
+
+use base64::{Engine, engine::general_purpose::STANDARD};
+use krill_core::bots::memory::{self, Archived, MemoryDoc, MemoryError, MemoryOp};
+use krill_core::bots::registry::Bot;
+use krill_core::store::{StoreError, Transaction};
+use krill_protocol::bots::MemoryLogResult;
+use sha2::{Digest, Sha256};
+
+pub(crate) use db::sync_proposal_item;
+pub(crate) use file::Published;
+use file::{FileChange, archives, read_file};
+
+use crate::runtime::{DomainEvent, diagnostic};
+use crate::server::Server;
+use crate::store_handle::StoreHandle;
+
+const QUEUE_KEEP: usize = 500;
+
+pub(crate) enum MemoryWriteError {
+    Broken(MemoryError),
+    Item(MemoryError),
+    Io(io::Error),
+    Db(StoreError),
+}
+
+impl From<io::Error> for MemoryWriteError {
+    fn from(error: io::Error) -> Self {
+        Self::Io(error)
+    }
+}
+
+impl From<StoreError> for MemoryWriteError {
+    fn from(error: StoreError) -> Self {
+        Self::Db(error)
+    }
+}
+
+impl std::fmt::Display for MemoryWriteError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Broken(error) | Self::Item(error) => error.fmt(f),
+            Self::Io(error) => error.fmt(f),
+            Self::Db(error) => error.fmt(f),
+        }
+    }
+}
+
+impl std::fmt::Debug for MemoryWriteError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self, f)
+    }
+}
+
+pub(crate) struct Snapshot {
+    path: PathBuf,
+    bytes: Option<Vec<u8>>,
+}
+
+impl Snapshot {
+    pub(crate) fn read(bot: &Bot) -> io::Result<Self> {
+        let path = bot.home.join("MEMORY.md");
+        let bytes = read_file(&path)?;
+        Ok(Self { path, bytes })
+    }
+
+    pub(crate) fn text(&self) -> io::Result<&str> {
+        std::str::from_utf8(self.bytes.as_deref().unwrap_or_default()).map_err(io::Error::other)
+    }
+
+    pub(crate) fn parse(&self) -> Result<MemoryDoc, MemoryWriteError> {
+        memory::parse(self.text()?).map_err(MemoryWriteError::Broken)
+    }
+}
+
+enum Queue {
+    Keep,
+    Drain,
+    Add(String),
+}
+
+pub(crate) struct Changes<'a> {
+    bot: &'a Bot,
+    now: i64,
+    queue: Queue,
+    hash: Option<(String, String)>,
+    files: Vec<FileChange>,
+}
+
+pub(crate) fn lock(server: &Server) -> MutexGuard<'_, ()> {
+    server
+        .bot_memory
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+pub(crate) fn notify(server: &Server, ids: Vec<i64>) {
+    for id in ids {
+        server.runtime.publish_domain(DomainEvent::Inbox { id });
+    }
+}
+
+fn hash(bytes: &[u8]) -> String {
+    STANDARD.encode(Sha256::digest(bytes))
+}
+
+impl<'a> Changes<'a> {
+    fn new(bot: &'a Bot, now: i64, queue: Queue) -> Self {
+        Self {
+            bot,
+            now,
+            queue,
+            hash: None,
+            files: Vec::new(),
+        }
+    }
+
+    fn rendered(&mut self, snapshot: Snapshot, doc: &MemoryDoc) {
+        let replacement = doc.render().into_bytes();
+        let original = snapshot.bytes.as_deref().unwrap_or_default();
+        if original != replacement {
+            self.hash = Some((hash(original), hash(&replacement)));
+            self.files.push(FileChange {
+                path: snapshot.path,
+                original: snapshot.bytes,
+                replacement,
+            });
+        }
+    }
+
+    pub(crate) fn publish<'b>(
+        &'b self,
+        published: &mut Published<'b>,
+    ) -> Result<(), MemoryWriteError> {
+        Ok(published.extend(&self.files)?)
+    }
+
+    pub(crate) fn finish(&self, tx: &Transaction<'_>) -> Result<Vec<i64>, StoreError> {
+        db::finish(self, tx)
+    }
+}
+
+fn commit(store: &StoreHandle, changes: &Changes<'_>) -> Result<Vec<i64>, MemoryWriteError> {
+    let mut published = Published::default();
+    changes.publish(&mut published)?;
+    let ids = store.with(|db| db.write(|tx| changes.finish(tx)))?;
+    published.confirm();
+    Ok(ids)
+}
+
+fn split_line(line: &str) -> io::Result<(&str, &str)> {
+    if let Some((stamp, body)) = line
+        .strip_prefix("- ")
+        .and_then(|text| text.split_at_checked(16))
+        && let Some(body) = body.strip_prefix(' ')
+        && let Some(month) = stamp.get(..7)
+        && matches!(
+            month.as_bytes(),
+            [
+                b'0'..=b'9',
+                b'0'..=b'9',
+                b'0'..=b'9',
+                b'0'..=b'9',
+                b'-',
+                b'0'..=b'9',
+                b'0'..=b'9'
+            ]
+        )
+    {
+        return Ok((stamp, body));
+    }
+    Err(io::Error::new(
+        io::ErrorKind::InvalidData,
+        "대기 중인 작업 기록의 시각을 읽을 수 없습니다.",
+    ))
+}
+
+fn collect_queue(doc: &mut MemoryDoc, queued: &[String]) -> io::Result<Vec<Archived>> {
+    let mut archived = Vec::new();
+    for line in queued {
+        let (stamp, text) = split_line(line)?;
+        archived.extend(doc.append_log(stamp, text));
+    }
+    Ok(archived)
+}
+
+pub(crate) fn stamp() -> String {
+    jiff::tz::TimeZone::system()
+        .to_datetime(jiff::Timestamp::now())
+        .strftime("%Y-%m-%d %H:%M")
+        .to_string()
+}
+
+pub(crate) fn prepare_log<'a>(
+    store: &StoreHandle,
+    bot: &'a Bot,
+    stamp: &str,
+    text: &str,
+    auto: bool,
+    now: i64,
+) -> Result<(Changes<'a>, MemoryLogResult), MemoryWriteError> {
+    let fitted;
+    let text = if auto {
+        fitted = memory::fit_line(text);
+        &fitted
+    } else {
+        let _ = memory::validate_line(text).map_err(MemoryWriteError::Item)?;
+        text
+    };
+    let line = format!("- {stamp} {text}");
+    let snapshot = Snapshot::read(bot)?;
+    let queued = db::queued(store, bot.id)?;
+    let mut doc = match snapshot.parse() {
+        Ok(doc) => doc,
+        Err(MemoryWriteError::Broken(_)) if auto => {
+            return prepare_queue(bot, now, &queued, line);
+        }
+        Err(error) => return Err(error),
+    };
+    let mut archived = collect_queue(&mut doc, &queued)?;
+    archived.extend(doc.append_log(stamp, text));
+    let count = archive_count(&archived);
+    let mut changes = Changes::new(bot, now, Queue::Drain);
+    changes.files = archives(&bot.home, archived)?;
+    changes.rendered(snapshot, &doc);
+    Ok((
+        changes,
+        MemoryLogResult {
+            line,
+            archived: count,
+        },
+    ))
+}
+
+fn archive_count(lines: &[Archived]) -> u32 {
+    u32::try_from(lines.len()).unwrap_or(u32::MAX)
+}
+
+fn prepare_queue<'a>(
+    bot: &'a Bot,
+    now: i64,
+    queued: &[String],
+    line: String,
+) -> Result<(Changes<'a>, MemoryLogResult), MemoryWriteError> {
+    let overflow = (queued.len() + 1).saturating_sub(QUEUE_KEEP);
+    let archived = queued
+        .iter()
+        .take(overflow)
+        .map(|queued_line| {
+            let (stamp, _) = split_line(queued_line)?;
+            let month = stamp.get(..7).ok_or(io::ErrorKind::InvalidData)?.to_owned();
+            Ok(Archived {
+                month,
+                line: queued_line.clone(),
+            })
+        })
+        .collect::<io::Result<Vec<_>>>()?;
+    let count = archive_count(&archived);
+    let mut changes = Changes::new(bot, now, Queue::Add(line.clone()));
+    changes.files = archives(&bot.home, archived)?;
+    Ok((
+        changes,
+        MemoryLogResult {
+            line,
+            archived: count,
+        },
+    ))
+}
+
+fn prepare_flush<'a>(
+    store: &StoreHandle,
+    bot: &'a Bot,
+    now: i64,
+) -> Result<Option<Changes<'a>>, MemoryWriteError> {
+    let queued = db::queued(store, bot.id)?;
+    if queued.is_empty() {
+        return Ok(None);
+    }
+    let snapshot = Snapshot::read(bot)?;
+    let mut doc = match snapshot.parse() {
+        Ok(doc) => doc,
+        Err(MemoryWriteError::Broken(_)) => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    let archived = collect_queue(&mut doc, &queued)?;
+    let mut changes = Changes::new(bot, now, Queue::Drain);
+    changes.files = archives(&bot.home, archived)?;
+    changes.rendered(snapshot, &doc);
+    Ok(Some(changes))
+}
+
+pub(crate) fn prepare_ops<'a>(
+    store: &StoreHandle,
+    bot: &'a Bot,
+    snapshot: Snapshot,
+    ops: &[MemoryOp],
+    now: i64,
+) -> Result<(Changes<'a>, Vec<Result<(), MemoryError>>), MemoryWriteError> {
+    let mut doc = snapshot.parse()?;
+    let results: Vec<_> = ops.iter().map(|op| doc.apply(op)).collect();
+    if !results.iter().any(Result::is_ok) {
+        return Ok((Changes::new(bot, now, Queue::Keep), results));
+    }
+    let queued = db::queued(store, bot.id)?;
+    let archived = collect_queue(&mut doc, &queued)?;
+    let mut changes = Changes::new(bot, now, Queue::Drain);
+    changes.files = archives(&bot.home, archived)?;
+    changes.rendered(snapshot, &doc);
+    Ok((changes, results))
+}
+
+fn now() -> i64 {
+    jiff::Timestamp::now().as_millisecond()
+}
+
+/// Records a work entry, queuing automatic entries while the document is malformed.
+#[expect(
+    dead_code,
+    reason = "Automatic producers are connected by the next task"
+)]
+pub(crate) fn append_log(
+    server: &Server,
+    bot: &Bot,
+    text: &str,
+    auto: bool,
+) -> Result<String, MemoryWriteError> {
+    let _guard = lock(server);
+    let (changes, result) = prepare_log(&server.store, bot, &stamp(), text, auto, now())?;
+    notify(server, commit(&server.store, &changes)?);
+    Ok(result.line)
+}
+
+/// Flushes queued entries into a repaired document.
+#[expect(
+    dead_code,
+    reason = "Startup queue recovery is connected by the next task"
+)]
+pub(crate) fn flush_queue(server: &Server, bot: &Bot) {
+    let _guard = lock(server);
+    let result = prepare_flush(&server.store, bot, now()).and_then(|changes| {
+        if let Some(changes) = changes {
+            notify(server, commit(&server.store, &changes)?);
+        }
+        Ok(())
+    });
+    if let Err(error) = result {
+        diagnostic(format_args!(
+            "cannot flush memory queue for {}: {error}",
+            bot.name
+        ));
+    }
+}
+
+/// Applies memory edits and returns each operation's result in the original order.
+#[expect(
+    dead_code,
+    reason = "RPCs stage operations separately to commit their receipts with the database changes"
+)]
+pub(crate) fn apply_ops(
+    server: &Server,
+    bot: &Bot,
+    ops: &[MemoryOp],
+) -> Result<Vec<Result<(), MemoryError>>, MemoryWriteError> {
+    let _guard = lock(server);
+    let (changes, results) = prepare_ops(&server.store, bot, Snapshot::read(bot)?, ops, now())?;
+    notify(server, commit(&server.store, &changes)?);
+    Ok(results)
+}

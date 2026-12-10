@@ -7,7 +7,7 @@ mod parse;
 
 pub mod store;
 
-pub use edit::fit_line;
+pub use edit::{fit_line, validate_line};
 pub use parse::parse;
 
 /// Combined character limit for preferences and processes.

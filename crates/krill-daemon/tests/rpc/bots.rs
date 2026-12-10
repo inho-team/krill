@@ -8,6 +8,8 @@ use serde_json::Value;
 
 use super::{Client, Daemon, json, wait_for};
 
+#[path = "bot_memory.rs"]
+mod bot_memory;
 #[path = "jobs.rs"]
 mod jobs;
 #[path = "wiki.rs"]

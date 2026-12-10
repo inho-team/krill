@@ -12,6 +12,25 @@ pub fn fit_line(text: &str) -> String {
         .collect()
 }
 
+/// Checks that an item body is nonempty, fits the character limit, and has no line break.
+///
+/// # Errors
+///
+/// Returns the validation error when the body cannot be stored.
+pub fn validate_line(text: &str) -> Result<usize, MemoryError> {
+    if text.contains(['\r', '\n']) {
+        return Err(MemoryError::Multiline);
+    }
+    if text.trim().is_empty() {
+        return Err(MemoryError::EmptyLine);
+    }
+    let size = text.chars().count();
+    if size > LINE_LIMIT {
+        return Err(MemoryError::TooLong { limit: LINE_LIMIT });
+    }
+    Ok(size)
+}
+
 impl MemoryDoc {
     /// Appends a stamped work entry and returns the oldest excess entries in document order.
     ///
@@ -85,16 +104,7 @@ impl MemoryDoc {
         text: &str,
         replaced: usize,
     ) -> Result<(), MemoryError> {
-        if text.contains(['\r', '\n']) {
-            return Err(MemoryError::Multiline);
-        }
-        if text.trim().is_empty() {
-            return Err(MemoryError::EmptyLine);
-        }
-        let size = text.chars().count();
-        if size > LINE_LIMIT {
-            return Err(MemoryError::TooLong { limit: LINE_LIMIT });
-        }
+        let size = validate_line(text)?;
         if section != Section::Log && self.rule_chars().saturating_sub(replaced) + size > RULE_LIMIT
         {
             return Err(MemoryError::TooLong { limit: RULE_LIMIT });
