@@ -444,3 +444,26 @@ fn clean_close_writes_nothing() {
     f.docs.close(first.conn, &f.path).unwrap();
     assert!(!f.dir.join("editor-recovery").exists());
 }
+
+#[test]
+#[cfg(unix)]
+fn watched_path_replaced_by_symlink_does_not_load_target() {
+    let f = Fixture::new();
+    let a = f.opener(1);
+    let events = f.subscriber(a.conn);
+    let target = f.dir.join("other");
+    fs::write(&target, "unrelated disk contents").unwrap();
+    fs::remove_file(&f.path).unwrap();
+    std::os::unix::fs::symlink(target, &f.path).unwrap();
+    f.docs.disk_changed(&f.path);
+    assert_eq!(f.docs.text(&f.path), Some((1, "old".into())));
+    assert!(matches!(
+        events.try_recv(),
+        Some(Event::Doc {
+            kind: DocEventKind::Disk,
+            changes: None,
+            disk_hash: None,
+            ..
+        })
+    ));
+}

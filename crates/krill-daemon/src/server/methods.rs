@@ -14,7 +14,9 @@ use krill_protocol::agent::{
 };
 use krill_protocol::api::{self, Empty};
 use krill_protocol::fs::FS_LIST;
-use krill_protocol::git::{GIT_DIFF, GIT_STATUS};
+use krill_protocol::git::{
+    GIT_BLAME, GIT_DIFF, GIT_LOG_FILE, GIT_REVERT_HUNK, GIT_SHOW, GIT_STAGE_HUNK, GIT_STATUS,
+};
 use krill_protocol::hello::PROTOCOL;
 #[cfg(unix)]
 use krill_protocol::push::{
@@ -82,6 +84,9 @@ pub(super) fn dispatch<'a>(
         FS_LIST => params(request.params).and_then(|params| fs::list(&params)),
         GIT_STATUS => params(request.params).and_then(|params| git::status(&params)),
         GIT_DIFF => params(request.params).and_then(|params| git::diff(&params)),
+        GIT_BLAME | GIT_LOG_FILE | GIT_SHOW | GIT_STAGE_HUNK | GIT_REVERT_HUNK => {
+            git::editor_call(server, peer, &request.method, &request.params)
+        }
         CHAT_REPLY => {
             params(request.params).and_then(|params| chat_reply(&server.runtime, &params))
         }
@@ -115,14 +120,14 @@ pub(super) fn dispatch<'a>(
 }
 
 pub(super) fn reply_limit(method: &str) -> usize {
-    use krill_protocol::{editor, git, wire};
+    use krill_protocol::{editor, wire};
     match method {
         editor::FS_READ
         | editor::DOC_OPEN
         | editor::DOC_LEASE
         | editor::DOC_REVERT
-        | git::GIT_SHOW
-        | git::GIT_BLAME => wire::MAX_PAYLOAD,
+        | GIT_SHOW
+        | GIT_BLAME => wire::MAX_PAYLOAD,
         _ => super::connection::RESPONSE_BYTES,
     }
 }

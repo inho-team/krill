@@ -51,7 +51,7 @@ pub(super) fn call(
     })
 }
 
-fn editor_params<T: DeserializeOwned>(args: &Value) -> Result<T, RpcError> {
+pub(super) fn editor_params<T: DeserializeOwned>(args: &Value) -> Result<T, RpcError> {
     T::deserialize(args).map_err(|error| EditorError::Invalid(error.to_string()).into())
 }
 

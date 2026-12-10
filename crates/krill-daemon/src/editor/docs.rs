@@ -442,12 +442,32 @@ impl DocStore {
     }
 
     pub(crate) fn disk_changed(&self, path: &Path) {
+        self.disk_changed_locked(&mut self.lock(), path);
+    }
+
+    pub(crate) fn edit_clean_disk(
+        &self,
+        path: &Path,
+        edit: impl FnOnce() -> Result<(), EditorError>,
+    ) -> Result<(), EditorError> {
         let mut state = self.lock();
-        let State { docs, observers } = &mut *state;
+        if state.docs.get(path).is_some_and(|doc| doc.dirty) {
+            return Err(EditorError::code(
+                errors::EDIT_CONFLICT,
+                "document has unsaved changes",
+            ));
+        }
+        edit()?;
+        self.disk_changed_locked(&mut state, path);
+        Ok(())
+    }
+
+    fn disk_changed_locked(&self, state: &mut State, path: &Path) {
+        let State { docs, observers } = state;
         let Some(doc) = docs.get_mut(path) else {
             return;
         };
-        let disk = match file::load(path) {
+        let disk = match load_watched(path) {
             Ok(Loaded::Text {
                 text,
                 hash,
@@ -615,6 +635,23 @@ impl Doc {
         self.dirty = false;
         self.read_only = read_only;
         self.version += 1;
+    }
+}
+
+fn load_watched(path: &Path) -> Result<Loaded, FileError> {
+    // A path can become a symlink after the original RPC scope check.
+    match path.canonicalize() {
+        Ok(current) if current == path => file::load(path),
+        Ok(_) => Err(FileError::NotFound),
+        Err(error)
+            if matches!(
+                error.kind(),
+                std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+            ) =>
+        {
+            Err(FileError::NotFound)
+        }
+        Err(error) => Err(FileError::Io(error)),
     }
 }
 
