@@ -15,6 +15,7 @@ use crate::platform::{self, Listener, Stream};
 use crate::runtime::{Runtime, diagnostic};
 
 mod connection;
+mod deferred;
 mod methods;
 mod streams;
 mod worker;

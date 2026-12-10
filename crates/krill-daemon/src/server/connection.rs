@@ -13,6 +13,7 @@ use crate::editor::{ConnId, Peer};
 use crate::platform::{Stream, Wake, WakeReader, wait_readable};
 use crate::runtime::diagnostic;
 
+use super::deferred::ReplySink;
 use super::methods::rpc_error;
 use super::streams::Channel;
 use super::worker::{self, request_id};
@@ -82,6 +83,7 @@ fn read_frames(socket: &mut Stream, connection: &Connection<'_>) -> io::Result<(
 
 pub(super) struct Connection<'a> {
     pub(super) wake: Arc<Wake>,
+    pub(super) sink: Arc<ReplySink>,
     pub(super) channels: Mutex<BTreeMap<u32, Channel<'a>>>,
     requests: Mutex<Requests>,
     request_ready: Condvar,
@@ -119,6 +121,7 @@ struct Grant {
 impl<'a> Connection<'a> {
     fn new(wake: Arc<Wake>) -> Self {
         Self {
+            sink: ReplySink::new(Arc::downgrade(&wake)),
             wake,
             channels: Mutex::default(),
             requests: Mutex::default(),
@@ -139,6 +142,7 @@ impl<'a> Connection<'a> {
         let _requests = lock(&self.requests);
         let _responses = lock(&self.responses);
         self.closed.store(true, Ordering::Release);
+        self.sink.close();
         self.request_ready.notify_one();
         self.response_drained.notify_one();
         self.wake.notify();
@@ -289,8 +293,17 @@ impl<'a> Connection<'a> {
             .unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub(super) fn next_reply(&self) -> Option<Packet> {
-        lock(&self.responses).packets.pop_front()
+    pub(super) fn next_reply(&self) -> io::Result<Option<Packet>> {
+        let mut responses = lock(&self.responses);
+        if let Some(packet) = responses.packets.pop_front() {
+            return Ok(Some(packet));
+        }
+        let Some(response) = self.sink.next() else {
+            return Ok(None);
+        };
+        let packet = bounded_packet(&response, None, AfterReply::Continue, RESPONSE_BYTES)?;
+        responses.bytes += packet.len();
+        Ok(Some(packet))
     }
 
     pub(super) fn replied(&self, bytes: usize) {

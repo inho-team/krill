@@ -156,7 +156,7 @@ impl Writer<'_, '_> {
         self.refresh_streams();
         let partial_stream = self.stream.as_ref().is_some_and(|packet| packet.offset > 0);
         if self.reply.is_none() && !partial_stream {
-            self.reply = self.connection.next_reply();
+            self.reply = self.connection.next_reply()?;
         }
         if self.reply.is_none() && self.stream.is_none() {
             self.prepare_stream()?;
@@ -210,7 +210,7 @@ impl Writer<'_, '_> {
             self.last_channel = frame.channel;
             self.stream = Some(Packet::stream(&frame)?);
             // A worker may have published a reply while the data frame was being prepared.
-            self.reply = self.connection.next_reply();
+            self.reply = self.connection.next_reply()?;
         }
         Ok(())
     }
