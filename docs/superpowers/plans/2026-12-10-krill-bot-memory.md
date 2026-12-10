@@ -216,7 +216,7 @@
 
 - [ ] **Step 1: 실패하는 시험 작성**
   - 단위: `matches_requires_all_terms_case_insensitive`, `excerpt_respects_char_boundaries`(한글 문장 가운데 맞음 → 패닉 없음, 앞뒤 300 스칼라 이내).
-  - 단위(임시 폴더에 Claude·Codex 형식 transcript 픽스처 — `krill-core/src/transcript/{claude,codex}.rs` 시험의 줄 형식을 복사): `recall_finds_claude_and_codex_messages`, `recall_skips_tool_output`, `recall_searches_log_and_archive`, `recall_reports_expired_sessions`(NULL 경로 1 + 없는 파일 1 → `expired.sessions == 2`), `recall_stops_at_session_cap`(세션 201개 → `truncated`).
+  - 단위(임시 폴더에 Claude·Codex 형식 transcript 픽스처 — `krill-core/src/transcript/{claude,codex}.rs` 시험의 줄 형식을 복사): `recall_finds_claude_and_codex_messages`, `recall_skips_tool_output`, `recall_searches_log_and_archive`, `recall_reports_expired_sessions`(NULL 경로 1 + 없는 파일 1 → `expired.sessions == 2`), `recall_finds_archived_codex_rollout`(기록 경로에는 없고 `<codex_home>/archived_sessions/` 아래 같은 이름이 있으면 읽고 만료로 세지 않으며 새 경로를 돌려준다 — 설계 8절 "Codex 보관 세션"; 보관 폴더 상한 10,000개), `recall_stops_at_session_cap`(세션 201개 → `truncated`).
   - RPC: `recall_is_scoped_to_caller_bot`.
 - [ ] **Step 2:** FAIL → **Step 3:** 구현 → **Step 4:** 통과.
 - [ ] **Step 5:** 검사 후 커밋 `feat(daemon): 봇 과거 대화 검색 추가`.

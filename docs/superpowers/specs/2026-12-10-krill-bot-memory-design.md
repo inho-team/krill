@@ -178,10 +178,22 @@ Home Chat은 자동으로 끝나지 않으므로(봇 기반 설계 2절) "세션
 - **읽기 상한:** 세션 200개 또는 원문 합계 256 MB 중 먼저 닿는 쪽. 결과는 기본 10개, 최대 50개. 상한에 닿으면 결과 끝에 "더 오래된 세션은 읽지 않음(--since로 좁히기)"을 붙인다.
 - **맞춤:** 대소문자 무시 부분 문자열. 검색어가 여러 단어면 한 메시지 안에 모두 들어 있어야 맞는다(내 판단: 정규식·형태소 분석은 넣지 않는다). 읽기는 기존 `krill_core::transcript::Reader`로 user·assistant 메시지만 본다(도구 출력은 제외, 내 판단: 크기와 잡음을 줄인다).
 - **결과 한 건:** 시각, 종류(`home`·`job <이름>`·`log`), 세션 id, 맞은 메시지 앞뒤 300자 발췌. 봇은 필요하면 `krill bot recall --session <id> --around <시각>`으로 앞뒤 메시지 몇 개를 더 본다.
-- **원문 만료:** transcript 파일이 없으면 결과 목록 맨 뒤에 "원문 만료(보관본만 있음): N개 세션, 가장 최근 <날짜>"로 표시한다. 조용히 빠뜨리지 않는다(메인 세션 요청).
+- **Codex 보관 세션:** Codex는 세션을 보관(archive)하면 rollout 파일을 `<CODEX_HOME>/archived_sessions/` 아래로 옮긴다(9절 확인 결과). 그래서 Codex 세션의 기록 경로에 파일이 없으면, recall 한 번에 한 번만 `archived_sessions/`를 훑어 파일 이름 → 경로 표를 만들고(항목 10,000개 상한) 같은 이름의 파일을 찾아 읽는다. 찾으면 `bot_sessions.transcript`를 새 경로로 고친다.
+- **원문 만료:** transcript 파일이 없으면(Codex는 보관 폴더에서도 못 찾으면) 결과 목록 맨 뒤에 "원문 만료(보관본만 있음): N개 세션, 가장 최근 <날짜>"로 표시한다. 조용히 빠뜨리지 않는다(메인 세션 요청).
 - **동시성:** recall은 데몬 RPC 처리 스레드를 오래 잡지 않도록 기존 무거운 요청과 같은 방식(별도 스레드, 끝나면 응답)으로 돈다. 구현 때 현재 RPC 서버가 긴 요청을 어떻게 다루는지 보고 맞춘다.
 
 ### 9. 구현 전 확인할 것
+
+**확인 결과(2026-12-10)**
+
+| 항목 | 결과 | 설계 영향 |
+| --- | --- | --- |
+| Claude `cleanupPeriodDays` | 공식 문서 기준 기본 30일, 최솟값 1(0은 오류). 기간이 지난 `projects/<project>/<session>.jsonl`과 옆의 `subagents/`·`tool-results/`, `file-history/` 등을 지운다. 실행 시점(모든 시작인지)과 기준 시각(수정 시각인지)은 문서에 없다. `claude -p --bare`는 정리를 건너뛴다. 정리는 `~/.claude/projects/` 전체가 대상이라 봇 실행에만 값을 바꿔서는 봇 기록을 지킬 수 없다([claude-directory](https://code.claude.com/docs/en/claude-directory.md), [sessions](https://code.claude.com/docs/en/sessions.md)). 이 머신의 가장 오래된 기록은 2026-11-24라 30일 정리를 직접 관찰하지는 못했다 | 없음(A안 그대로) |
+| Codex 자체 정리 | 공식 문서에서 자동 삭제·보존 기간 설정을 찾지 못했다. 이 머신의 `~/.codex/sessions`에도 지워진 흔적은 없다. 다만 Codex의 보관(archive) 기능이 rollout 파일을 `archived_sessions/`로 옮긴다는 제3자 자료가 있다(공식 문서로는 확인 못 함, (추정)). krill 전용 `CODEX_HOME`에서도 같은 기능이 동작할 수 있다 | 8절에 보관 폴더 재탐색 추가 |
+| `--resume` 때 지시 파일 재로딩 | Claude: 문서상 CLAUDE.md는 "session start(launch)"에 읽고, `/compact` 뒤에는 다시 읽는다. resume이 디스크에서 다시 읽는다는 명시는 없다(새 프로세스 launch이므로 다시 읽을 것으로 봄, (추정)). Codex: 확인하지 못했다. 실험은 하지 않았다 | 없음. 승인 결과는 메모로도 닿는다(6절) |
+| 예약 작업 transcript 경로 | 에이전트 훅이 보고한 `AgentSession.transcript`를 `runtime.terminal(t).session`에서 얻는다(`finish.rs`의 `session_reply`). 보고 때 `valid_agent_transcript`가 확장자 `.jsonl`·일반 파일인지, Codex면 `CODEX_HOME/sessions` 아래인지 검사한다(`crates/krill-daemon/src/runtime/agent_session.rs`) | 없음. `bot_sessions`에는 검사를 통과한 경로만 들어간다 |
+
+**처음 적은 확인 목록**
 
 - Claude Code `cleanupPeriodDays`(문서상 기본 30일)가 실제로 `~/.claude/projects/` 대화 기록을 지우는 조건. 결과를 이 문서에 적는다.
 - Codex가 krill 전용 `CODEX_HOME` 아래 세션 기록을 스스로 지우는지.
