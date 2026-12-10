@@ -339,6 +339,7 @@ class _CodeEditableState extends State<_CodeEditable> with AutomaticKeepAliveCli
     if (!mounted) {
       return;
     }
+    if (widget.focusNode.hasFocus) widget.controller.bindEditor(widget.editorKey);
     _updateCursorState();
     _updateAutoCompleteState(false);
     updateKeepAlive();

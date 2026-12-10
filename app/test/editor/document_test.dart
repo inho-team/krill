@@ -93,6 +93,16 @@ void main() {
     expect(doc.readOnlyReason, ReadOnlyReason.leasedElsewhere);
   });
 
+  test('released_remote_lease_keeps_take_lease_available', () async {
+    rpc.lease = other;
+    await doc.open();
+    doc.applyEvent(
+      const DocEvent(path: path, kind: DocEventKind.lease, version: 1),
+    );
+    expect(doc.leaseHolder, isNull);
+    expect(doc.readOnlyReason, ReadOnlyReason.leasedElsewhere);
+  });
+
   test('binary_open_sets_failure', () async {
     rpc.binary = true;
     await doc.open();

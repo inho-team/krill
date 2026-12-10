@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../desktop/sheet.dart';
 import '../../l10n/app_localizations.dart';
 import '../../model/machine_state.dart';
 import '../../model/protocol.dart';
@@ -318,7 +319,7 @@ class _EditorTabViewState extends State<EditorTabView> {
     }
   }
 
-  Widget _diff() {
+  Widget _diff(EditorLeaf leaf) {
     final doc = tab.doc!;
     if (_basePath != doc.path) {
       _basePath = doc.path;
@@ -343,6 +344,7 @@ class _EditorTabViewState extends State<EditorTabView> {
           onCompareDisk: widget.onCompareDisk,
           onComment: _addComment,
           gutter: _diffGutter,
+          rightEditorKey: leaf.editorKey,
           onClose: onClose,
         );
       },
@@ -427,10 +429,29 @@ class _EditorTabViewState extends State<EditorTabView> {
     );
   }
 
+  Node _sheetNode(EditorSplit split) => switch (split) {
+    EditorLeaf() => const PaneNode(null),
+    EditorBranch() => SplitNode(
+      dir: split.direction,
+      ratio: split.ratio,
+      a: _sheetNode(split.first),
+      b: _sheetNode(split.second),
+    ),
+  };
+
+  EditorSplit _splitAt(EditorSplit split, List<int> path) {
+    for (final branch in path) {
+      final splitBranch = split as EditorBranch;
+      split = branch == 0 ? splitBranch.first : splitBranch.second;
+    }
+    return split;
+  }
+
   Widget _view(EditorSplit split) => switch (split) {
-    EditorLeaf() when tab.kind is DiffTab => _diff(),
-    EditorLeaf() => EditorView(
-      key: ObjectKey(split),
+    EditorLeaf leaf when tab.kind is DiffTab => _diff(leaf),
+    EditorLeaf leaf => EditorView(
+      key: ObjectKey(leaf),
+      editorKey: leaf.editorKey,
       doc: tab.doc!,
       gutter: _fileMarks(tab.doc!),
       revealLine: tab.line,
@@ -440,15 +461,14 @@ class _EditorTabViewState extends State<EditorTabView> {
       onSave: onSave,
       onCompareDisk: widget.onCompareDisk,
     ),
-    EditorBranch() => Flex(
-      direction: split.direction == SplitDir.row
-          ? Axis.horizontal
-          : Axis.vertical,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(child: _view(split.first)),
-        Expanded(child: _view(split.second)),
-      ],
+    EditorBranch() => Sheet(
+      root: _sheetNode(split),
+      paneBuilder: (_, path) => _view(_splitAt(split, path)),
+      onRatioChanged: (path, ratio) {
+        if (_splitAt(split, path) case final EditorBranch branch) {
+          setState(() => branch.ratio = ratio);
+        }
+      },
     ),
   };
 }

@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show GlobalKey;
+import 'package:re_editor/re_editor.dart' show CodeEditorState;
 
 import '../../model/protocol.dart';
 import '../comments.dart';
@@ -40,12 +42,14 @@ sealed class EditorSplit {}
 
 class EditorLeaf extends EditorSplit {
   EditorLeaf(this.kind);
+  final editorKey = GlobalKey<CodeEditorState>();
   EditorTabKind kind;
 }
 
 class EditorBranch extends EditorSplit {
   EditorBranch(this.direction, this.first, this.second);
   final SplitDir direction;
+  double ratio = .5;
   EditorSplit first, second;
 }
 

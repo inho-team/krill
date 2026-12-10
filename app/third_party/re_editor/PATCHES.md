@@ -10,7 +10,7 @@
 | P3 | _code_indicator.dart | 부모 너비 제약을 따르고 줄 번호를 오른쪽에 맞춤 | 고정 너비 거터에서 레이아웃 오류 방지 | 예 |
 | P4 | code_editor.dart, _code_editable.dart | 선택 제스처 감지를 본문으로 옮김 | 거터 탭이 편집기 선택과 경합하는 문제 방지 | 예 |
 | P5 | code_editor.dart, _code_editable.dart, _code_field.dart | 조합 중인 문자열에 2px 밑줄 | 한글 입력 확정 전 범위 표시 | 아니요 |
-| P6 | code_editor.dart, _code_editable.dart, _code_field.dart, _code_paragraph.dart | 위치·캐럿·보이는 줄과 뷰별 spanBuilder 공개 | 강조·거터·diff 연동 | 예 |
+| P6 | code_editor.dart, _code_editable.dart, _code_field.dart, _code_paragraph.dart | 위치·캐럿·보이는 줄, 세로 스크롤러, 뷰별 spanBuilder 공개와 분할 포커스 연결 | 강조·거터·diff 연동과 화면 측정 | 예 |
 | P7 | code_editor.dart, _code_editable.dart, _code_field.dart | 글자 뒤 전체 너비 줄 배경 | 변경한 줄 표시 | 아니요 |
 | P8 | code_editor.dart, code_line_gaps.dart, _code_editable.dart, _code_field.dart | 가상 행과 선택 시 인접 줄 경계 | diff 양쪽 맞춤과 한 줄 삭제 표시 | 아니요 |
 | P9 | code_line.dart, _code_line.dart | 탭 들여쓰기·내어쓰기 | .editorconfig 지원 | 아니요 |

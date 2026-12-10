@@ -385,8 +385,9 @@ class EditorDocument extends ChangeNotifier {
           _loseLease(event.holder);
           unawaited(_recover());
         } else {
+          final previouslyLeased = leaseHolder != null || _leaseLost;
           leaseHolder = event.holder;
-          _leaseLost = leaseHolder != null && !leasedByMe;
+          _leaseLost = !leasedByMe && (leaseHolder != null || previouslyLeased);
         }
         notifyListeners();
       case DocEventKind.changed:

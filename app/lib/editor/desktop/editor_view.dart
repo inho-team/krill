@@ -179,10 +179,23 @@ class _EditorViewState extends State<EditorView> {
     final l10n = AppLocalizations.of(context);
     if (_doc.failure case final failure?) {
       return Center(
-        child: Text(
-          failure == OpenFailure.binary
-              ? l10n.editor_binary
-              : l10n.d1_operation_failed,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: KrillSpace.rowGap,
+          children: [
+            const Icon(
+              Icons.error_outline,
+              size: KrillSizes.icon,
+              color: KrillColors.feedbackError,
+            ),
+            Flexible(
+              child: Text(
+                failure == OpenFailure.binary
+                    ? l10n.editor_binary
+                    : l10n.d1_operation_failed,
+              ),
+            ),
+          ],
         ),
       );
     }

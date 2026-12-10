@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:krill_app/editor/desktop/editor_view.dart';
 import 'package:krill_app/editor/document.dart';
+import 'package:krill_app/editor/protocol.dart';
 import 'package:krill_app/l10n/app_localizations.dart';
 import 'package:krill_app/l10n/delegates.dart';
 import 'package:material_ui/material_ui.dart';
@@ -23,6 +24,28 @@ Future<void> _pump(WidgetTester tester, EditorView editor) async {
 }
 
 void main() {
+  testWidgets('dirty_document_displays_disk_change_banner', (tester) async {
+    final doc = EditorDocument(path: path, rpc: FakeEditorRpc());
+    await tester.runAsync(doc.open);
+    await _pump(tester, EditorView(doc: doc));
+    doc.controller.replaceSelection('local');
+    doc.applyEvent(
+      const DocEvent(
+        path: path,
+        kind: DocEventKind.disk,
+        version: 1,
+        diskHash: 'external',
+      ),
+    );
+    await tester.pump();
+    expect(find.text('The file changed on disk'), findsOneWidget);
+    expect(find.text('Compare with disk'), findsOneWidget);
+    expect(doc.controller.text, 'localabc');
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(milliseconds: 10));
+    await tester.runAsync(doc.close);
+    doc.dispose();
+  }, variant: _mac);
   testWidgets('read_only_banner_take_lease', (tester) async {
     final rpc = FakeEditorRpc()..lease = other;
     final doc = EditorDocument(path: path, rpc: rpc);

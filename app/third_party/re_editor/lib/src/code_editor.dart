@@ -353,6 +353,8 @@ class CodeEditorState extends State<CodeEditor> {
   (int, int)? _pendingVisible;
   bool _visibilityScheduled = false;
 
+  ScrollController get verticalScroller => _scrollController.verticalScroller;
+
   ValueListenable<(int, int)?> get visibleLinesListenable => _visible;
   (int first, int last)? get visibleLines => _pendingVisible;
 

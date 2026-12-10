@@ -12,6 +12,7 @@ import '../editor/desktop/editor_tabs.dart';
 import '../editor/desktop/open_editor.dart';
 import '../editor/desktop/path_links.dart';
 import '../editor/document.dart';
+import '../editor/editor_measurement.dart';
 import '../editor/registry.dart';
 import '../editor/rpc.dart';
 import '../editor/syntax.dart';
@@ -167,6 +168,29 @@ class _DesktopShellState extends State<DesktopShell> {
   final _panelFocus = FocusNode(debugLabel: 'First panel row');
   double _panelWidth = KrillSizes.panelSide;
   int _panelRefresh = 0;
+  bool _startedEditorMeasurement = false;
+
+  void _measureEditorIfReady() {
+    if (!EditorMeasurement.enabled ||
+        _startedEditorMeasurement ||
+        _machine.phase != ConnectionPhase.live) {
+      return;
+    }
+    final space = _space;
+    if (space == null) return;
+    _startedEditorMeasurement = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(
+        EditorMeasurement(_editorTabs, space.id).run().catchError((
+          Object error,
+        ) {
+          debugPrint('Editor measurement failed: $error');
+        }),
+      );
+    });
+  }
+
   final _changeRoots = <String, String>{};
   ConnectionPhase? _previousPhase;
   bool _popupOpen = false;
@@ -214,6 +238,7 @@ class _DesktopShellState extends State<DesktopShell> {
       (id, term) => MapEntry(id, term.status),
     );
     _machine.addListener(_changed);
+    _measureEditorIfReady();
     FocusManager.instance.addEarlyKeyEventHandler(_onShortcut);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_loadBranch());
@@ -259,6 +284,7 @@ class _DesktopShellState extends State<DesktopShell> {
     _previousStatuses = terms.map((id, term) => MapEntry(id, term.status));
     _hasSnapshot |= _machine.phase == ConnectionPhase.live;
     _refreshSelection();
+    _measureEditorIfReady();
     setState(() {});
     for (final term in alerts) {
       _toast(
