@@ -1020,6 +1020,7 @@ class _DesktopShellState extends State<DesktopShell> {
                     machine: _machine,
                     space: space,
                     gitRoot: _changeRoots[space.id],
+                    onStage: () => setState(() => _panelRefresh++),
                     commentTargetBySpace: _editorTabs.commentTargetBySpace,
                     onCommentFeedback: (result) {
                       final message = commentSendMessage(_l10n, result);

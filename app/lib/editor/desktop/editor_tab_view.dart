@@ -10,6 +10,8 @@ import 'comment_composer.dart';
 import 'gutter.dart';
 import '../../theme/tokens.dart';
 import '../document.dart';
+import '../git_gutter.dart';
+import 'hunk_popup.dart';
 import '../protocol.dart';
 import 'diff_view.dart';
 import 'editor_tabs.dart';
@@ -27,6 +29,7 @@ class EditorTabView extends StatefulWidget {
     this.gitRoot,
     this.onCommentFeedback,
     this.commentTargetBySpace,
+    this.onStage,
   });
 
   final EditorTab tab;
@@ -37,6 +40,7 @@ class EditorTabView extends StatefulWidget {
   final String? gitRoot;
   final ValueChanged<CommentSendResult>? onCommentFeedback;
   final Map<String, int>? commentTargetBySpace;
+  final VoidCallback? onStage;
 
   @override
   State<EditorTabView> createState() => _EditorTabViewState();
@@ -49,6 +53,44 @@ class _EditorTabViewState extends State<EditorTabView> {
   Future<String>? _base;
   String? _basePath;
   final _diffGutter = GutterModel();
+  final _fileGutter = GutterModel();
+  GitGutter? _git;
+
+  GutterModel _fileMarks(EditorDocument doc) {
+    if (_git?.doc != doc) {
+      _git?.dispose();
+      final git = _git = GitGutter(doc, _fileGutter);
+      _fileGutter.onMarkTap = (line) => unawaited(_showHunk(git, line));
+      unawaited(git.start());
+    }
+    return _fileGutter;
+  }
+
+  Future<void> _showHunk(GitGutter git, int line) async {
+    final hunk = git.hunkAt(line);
+    if (hunk == null) return;
+    var root = widget.gitRoot;
+    if (root == null) {
+      try {
+        root =
+            (await git.doc.rpc.call('git.status', {
+                  'path': widget.space?.path ?? git.doc.path,
+                }))['root']
+                as String?;
+      } catch (_) {
+        if (mounted) widget.onCommentFeedback?.call(CommentSendResult.failed);
+        return;
+      }
+    }
+    if (!mounted || root == null) return;
+    final staged = await showDialog<bool>(
+      context: context,
+      builder: (context) =>
+          HunkPopup(git: git, hunk: hunk, line: line, root: root!),
+    );
+    if (mounted && staged == true) widget.onStage?.call();
+  }
+
   bool _sendingComments = false;
 
   @override
@@ -65,6 +107,8 @@ class _EditorTabViewState extends State<EditorTabView> {
   void dispose() {
     if (tab.kind is DiffTab) tab.drafts.removeListener(_draftsChanged);
     _diffGutter.dispose();
+    _git?.dispose();
+    _fileGutter.dispose();
     super.dispose();
   }
 
@@ -239,6 +283,7 @@ class _EditorTabViewState extends State<EditorTabView> {
     EditorLeaf() => EditorView(
       key: ObjectKey(split),
       doc: tab.doc!,
+      gutter: _fileMarks(tab.doc!),
       revealLine: tab.line,
       revealCharacter: tab.character,
       revealTick: tab.reveal,
