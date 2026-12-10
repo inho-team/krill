@@ -140,6 +140,11 @@ class EditorTabs extends ChangeNotifier {
     if (tab == null) {
       tab = EditorTab('editor-${++_nextId}', kind);
       tabs.add(tab);
+    }
+    final doc = tab.doc;
+    if (tab.kind is! HistoryTab &&
+        !_opening.containsKey(tab) &&
+        (doc == null || doc.failure != null)) {
       _opening[tab] = _load(spaceId, tabs, tab);
     }
     if (line != null) {
@@ -158,7 +163,12 @@ class EditorTabs extends ChangeNotifier {
     EditorTab tab,
   ) async {
     try {
-      if (tab.kind is HistoryTab) return;
+      if (tab.doc != null) {
+        final release = _releaseDocument(tab);
+        tab.doc = null;
+        await release;
+        if (_disposed) return;
+      }
       final doc = await registry.acquire(tab.kind.path);
       if (_disposed) {
         await registry.release(doc);
@@ -169,37 +179,11 @@ class EditorTabs extends ChangeNotifier {
       _rename(tab.root, doc.path);
       doc.addListener(_changed);
       _notices[tab] = doc.notices.listen((notice) => onNotice?.call(notice));
-      final existing = _closing.contains(tab)
-          ? null
-          : tabs
-                .where(
-                  (other) =>
-                      other != tab &&
-                      !_closing.contains(other) &&
-                      identical(other.doc, doc) &&
-                      other.kind.identity == tab.kind.identity,
-                )
-                .firstOrNull;
-      if (existing != null) {
-        final (keep, remove) = tabs.indexOf(tab) < tabs.indexOf(existing)
-            ? (tab, existing)
-            : (existing, tab);
-        tabs.remove(remove);
-        if (remove._revealOrder > keep._revealOrder) {
-          keep.line = remove.line;
-          keep.character = remove.character;
-          keep.reveal++;
-          keep._revealOrder = remove._revealOrder;
-        }
-        if (_active[spaceId] == remove.id) {
-          activate(spaceId, keep.id);
-        } else {
-          _changed();
-        }
-        await _release(remove);
-        return;
+      if (_mergeDuplicate(spaceId, tabs, tab) case final merge?) {
+        await merge;
+      } else {
+        _changed();
       }
-      _changed();
     } catch (error) {
       if (!_disposed) onError?.call(error);
     } finally {
@@ -207,13 +191,47 @@ class EditorTabs extends ChangeNotifier {
     }
   }
 
+  Future<void>? _mergeDuplicate(
+    String spaceId,
+    List<EditorTab> tabs,
+    EditorTab tab,
+  ) {
+    final doc = tab.doc;
+    if (doc == null || _closing.contains(tab)) return null;
+    final existing = tabs
+        .where(
+          (other) =>
+              other != tab &&
+              !_closing.contains(other) &&
+              identical(other.doc, doc) &&
+              other.kind.identity == tab.kind.identity,
+        )
+        .firstOrNull;
+    if (existing == null) return null;
+
+    final (keep, remove) = tabs.indexOf(tab) < tabs.indexOf(existing)
+        ? (tab, existing)
+        : (existing, tab);
+    tabs.remove(remove);
+    if (remove._revealOrder > keep._revealOrder) {
+      keep.line = remove.line;
+      keep.character = remove.character;
+      keep.reveal++;
+      keep._revealOrder = remove._revealOrder;
+    }
+    if (_active[spaceId] == remove.id) _active[spaceId] = keep.id;
+    _changed();
+    return _release(remove);
+  }
+
   Future<bool> close(String spaceId, String tabId) async {
     final tabs = _tabs[spaceId];
-    final tab = tabs?.where((tab) => tab.id == tabId).firstOrNull;
+    if (tabs == null) return false;
+    final tab = tabs.where((tab) => tab.id == tabId).firstOrNull;
     if (tab == null || !_closing.add(tab)) return false;
     try {
       await _opening[tab];
-      if (!tabs!.contains(tab)) return true;
+      if (!tabs.contains(tab)) return true;
       final doc = tab.doc;
       if (doc != null && _ownsDirtyDocument(doc) && _isLastView(tab)) {
         switch (await confirmClose?.call(tab) ?? EditorCloseChoice.cancel) {
@@ -247,13 +265,26 @@ class EditorTabs extends ChangeNotifier {
       return false;
     } finally {
       _closing.remove(tab);
+      // An open during confirmation may have created a second view.
+      if (!_disposed && tabs.contains(tab)) {
+        try {
+          await _mergeDuplicate(spaceId, tabs, tab);
+        } catch (error) {
+          onError?.call(error);
+        }
+      }
     }
   }
 
   Future<void> _release(EditorTab tab) async {
     tab._drafts?.dispose();
+    await _releaseDocument(tab);
+  }
+
+  Future<void> _releaseDocument(EditorTab tab) async {
+    final doc = tab.doc;
     await _notices.remove(tab)?.cancel();
-    if (tab.doc case final doc?) {
+    if (doc != null) {
       doc.removeListener(_changed);
       await registry.release(doc);
     }

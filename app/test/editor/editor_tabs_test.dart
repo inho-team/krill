@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:krill_app/editor/desktop/editor_tabs.dart';
+import 'package:krill_app/editor/document.dart' show OpenFailure;
 import 'package:krill_app/editor/registry.dart';
 import 'package:krill_app/model/protocol.dart';
 
@@ -146,6 +147,66 @@ void main() {
     expect(tab.kind.path, path);
     expect((tab.line, tab.character, tab.reveal), (40, 3, 1));
     expect(rpc.called('doc.close'), isEmpty);
+  });
+
+  for (final reopenedPath in [path, '/alias/link.rs']) {
+    test('canceling close merges the tab opened at $reopenedPath', () async {
+      final rpc = FakeEditorRpc()..canonicalPath = path;
+      final tabs = EditorTabs(registry: DocRegistry(rpc: rpc));
+      addTearDown(tabs.dispose);
+      await tabs.open('space', const FileTab(path), line: 10, character: 2);
+      final original = tabs.activeTab('space')!;
+      final doc = original.doc!;
+      doc.controller.replaceSelection('local');
+      final confirming = Completer<void>();
+      final choice = Completer<EditorCloseChoice>();
+      tabs.confirmClose = (_) {
+        confirming.complete();
+        return choice.future;
+      };
+      final closing = tabs.close('space', original.id);
+      await confirming.future;
+
+      await tabs.open('space', FileTab(reopenedPath), line: 40, character: 3);
+      expect(tabs.activeOf('space'), 'editor-2');
+      choice.complete(EditorCloseChoice.cancel);
+
+      expect(await closing, isFalse);
+      expect(tabs.tabsOf('space'), [original]);
+      expect(tabs.activeTab('space'), same(original));
+      expect((original.line, original.character, original.reveal), (40, 3, 2));
+      expect(original.doc, same(doc));
+      expect(doc.controller.text, 'localabc');
+      expect(rpc.called('doc.close'), isEmpty);
+      tabs.confirmClose = (_) async => EditorCloseChoice.discard;
+      expect(await tabs.close('space', original.id), isTrue);
+      expect(rpc.called('doc.close').single['path'], path);
+    });
+  }
+
+  test('reopening a failed path retries in the same tab', () async {
+    final rpc = FakeEditorRpc()..openError = const RpcFailure(-1, 'not_found');
+    final tabs = EditorTabs(registry: DocRegistry(rpc: rpc));
+    addTearDown(tabs.dispose);
+    await tabs.open('space', const FileTab(path));
+    final tab = tabs.activeTab('space')!;
+    expect(tab.doc!.failure, OpenFailure.notFound);
+
+    rpc.openError = null;
+    await Future.wait([
+      tabs.open('space', const FileTab(path)),
+      tabs.open('space', const FileTab(path), line: 40, character: 3),
+    ]);
+
+    expect(rpc.called('doc.open').map((args) => args['path']), [path, path]);
+    expect(tabs.tabsOf('space'), [tab]);
+    expect(tabs.activeTab('space'), same(tab));
+    expect(tab.doc!.failure, isNull);
+    expect(tab.doc!.controller.text, 'abc');
+    expect((tab.line, tab.character, tab.reveal), (40, 3, 1));
+    expect(rpc.called('doc.close'), isEmpty);
+    expect(await tabs.close('space', tab.id), isTrue);
+    expect(rpc.called('doc.close').single['path'], path);
   });
 
   test('a failed tab cannot shadow a successful alias open', () async {
