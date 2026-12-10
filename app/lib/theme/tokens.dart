@@ -1,6 +1,8 @@
 import 'dart:ui' show Color, FontFeature, FontWeight;
 
 import 'package:flutter/painting.dart' show TextStyle;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter/widgets.dart' show SingleActivator;
 
 abstract final class KrillColors {
   static const accentBase = Color(0xff96b2d7);
@@ -29,6 +31,106 @@ abstract final class KrillColors {
   static const textMuted = Color(0xff98999b);
   static const textPrimary = Color(0xffeeeeef);
   static const textTerminal = Color(0xffd2d4d9);
+}
+
+abstract final class KrillEditorColors {
+  static const diffAdded = Color(0x24a8c49a);
+  static const diffRemoved = Color(0x24dc8c95);
+  static const diffModified = Color(0x2496b2d7);
+  static const diffGap = Color(0x09ffffff);
+  static const gitAdded = Color(0xffa8c49a);
+  static const gitModified = KrillColors.accentBase;
+  static const gitDeleted = KrillColors.feedbackError;
+  static const composingUnderline = KrillColors.textTerminal;
+  static const lineNumber = KrillColors.textMuted;
+  static const lineNumberActive = KrillColors.textPrimary;
+  static const gitMarkerWidth = 3.0;
+  static const gitDeletionSize = 6.0;
+  static const syntax = {
+    'keyword': Color(0xffb5a2ce),
+    'string': Color(0xffa6bd91),
+    'comment': Color(0xff818793),
+    'type': Color(0xffd8be87),
+    'function': Color(0xff96b2d7),
+    'variable': Color(0xfff0f0f2),
+    'number': Color(0xfff0a5ad),
+    'operator': Color(0xff8cbdc3),
+    'punctuation': Color(0xffd2d4d9),
+    'constant': Color(0xffead2a1),
+    'property': Color(0xffb0cbef),
+    'attribute': Color(0xffcbb7e6),
+  };
+}
+
+abstract final class EditorShortcuts {
+  static const save = SingleActivator(LogicalKeyboardKey.keyS, meta: true);
+  static const find = SingleActivator(LogicalKeyboardKey.keyF, meta: true);
+  static const replace = SingleActivator(
+    LogicalKeyboardKey.keyF,
+    meta: true,
+    alt: true,
+  );
+  static const undo = SingleActivator(LogicalKeyboardKey.keyZ, meta: true);
+  static const redo = SingleActivator(
+    LogicalKeyboardKey.keyZ,
+    meta: true,
+    shift: true,
+  );
+  static const toggleComment = SingleActivator(
+    LogicalKeyboardKey.slash,
+    meta: true,
+  );
+  static const moveLineUp = SingleActivator(
+    LogicalKeyboardKey.arrowUp,
+    alt: true,
+  );
+  static const moveLineDown = SingleActivator(
+    LogicalKeyboardKey.arrowDown,
+    alt: true,
+  );
+  static const duplicateLineUp = SingleActivator(
+    LogicalKeyboardKey.arrowUp,
+    alt: true,
+    shift: true,
+  );
+  static const duplicateLineDown = SingleActivator(
+    LogicalKeyboardKey.arrowDown,
+    alt: true,
+    shift: true,
+  );
+  static const deleteLine = SingleActivator(
+    LogicalKeyboardKey.keyK,
+    meta: true,
+    shift: true,
+  );
+  static const fold = SingleActivator(
+    LogicalKeyboardKey.bracketLeft,
+    meta: true,
+    alt: true,
+  );
+  static const unfold = SingleActivator(
+    LogicalKeyboardKey.bracketRight,
+    meta: true,
+    alt: true,
+  );
+  static const close = SingleActivator(LogicalKeyboardKey.keyW, meta: true);
+
+  static const all = [
+    save,
+    find,
+    replace,
+    undo,
+    redo,
+    toggleComment,
+    moveLineUp,
+    moveLineDown,
+    duplicateLineUp,
+    duplicateLineDown,
+    deleteLine,
+    fold,
+    unfold,
+    close,
+  ];
 }
 
 abstract final class KrillSizes {
@@ -148,6 +250,15 @@ abstract final class KrillType {
     fontSize: 14,
     fontWeight: FontWeight.w500,
     height: 1,
+    color: KrillColors.textTerminal,
+  );
+  static const editor = TextStyle(
+    fontFamily: terminalFamily,
+    fontFamilyFallback: fallback,
+    fontFeatures: tabular,
+    fontSize: 13,
+    fontWeight: FontWeight.w500,
+    height: 1.4,
     color: KrillColors.textTerminal,
   );
   static const mobileBody = TextStyle(

@@ -599,5 +599,48 @@
       }
     }
   },
-  "d3_list_truncated": "Some entries are omitted"
+  "d3_list_truncated": "Some entries are omitted",
+  "editor_readonly_large": "This file is large, so it opened read-only",
+  "editor_binary": "Binary files can’t be opened",
+  "editor_leased_by": "Editing on {device}",
+  "editor_take_lease": "Edit here",
+  "editor_disk_changed": "The file changed on disk",
+  "editor_disk_deleted": "The file was deleted from disk",
+  "editor_compare_disk": "Compare with disk",
+  "editor_use_disk": "Use disk version",
+  "editor_keep_mine": "Save my version",
+  "editor_unsaved_close": "You have unsaved changes",
+  "editor_save": "Save",
+  "editor_discard": "Discard",
+  "editor_cancel": "Cancel",
+  "editor_reloaded_remote": "Loaded changes from another device made while you were disconnected",
+  "editor_lease_lost": "Another device took over editing",
+  "diff_side_by_side": "Side by side",
+  "diff_inline": "Inline",
+  "comment_add": "Comment",
+  "comment_send": "{count, plural, one{Send 1 comment} other{Send {count} comments}}",
+  "comment_target": "Recipient agent",
+  "comment_prompt_pending": "The agent is waiting for an answer to its question",
+  "comment_too_long": "Comments are too long (16 KiB maximum)",
+  "comment_target_gone": "The recipient terminal has ended",
+  "hunk_revert": "Revert",
+  "hunk_stage": "Stage",
+  "hunk_stage_needs_save": "Save before staging",
+  "blame_toggle": "Blame",
+  "blame_uncommitted": "Uncommitted",
+  "history_title": "File history",
+  "@editor_leased_by": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "@comment_send": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

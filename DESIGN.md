@@ -61,6 +61,28 @@
 - **color.border.default**: `{"alpha":0.094,"base":"#ffffff"}` — 구분선·카드 테두리 1px
 - **color.border.input**: `{"alpha":0.141,"base":"#ffffff"}` — 입력칸 테두리, 하위 행 트리 선
 - **color.brand.coral**: `#f07455` — 로고 마크·앱 아이콘 전용. UI 강조에 쓰지 않는다
+- **color.editor.diff.added**: `{"alpha":0.14,"base":"#a8c49a"}` — 추가한 줄 배경
+- **color.editor.diff.removed**: `{"alpha":0.14,"base":"#dc8c95"}` — 삭제한 줄 배경
+- **color.editor.diff.modified**: `{"alpha":0.14,"base":"#96b2d7"}` — 수정한 줄 배경
+- **color.editor.diff.gap**: `{"alpha":0.035,"base":"#ffffff"}` — 높이만 맞추는 가상 줄 배경
+- **color.editor.git.added**: `#a8c49a` — 추가한 줄 표시, 3px 막대
+- **color.editor.git.modified**: `#96b2d7` — 수정한 줄 표시, 3px 막대
+- **color.editor.git.deleted**: `#dc8c95` — 삭제 위치 표시, 6px 삼각형
+- **color.editor.composing**: `#d2d4d9` — 입력기 조합 범위, 2px 밑줄
+- **color.editor.line-number**: `#98999b` — 줄 번호
+- **color.editor.line-number-active**: `#eeeeef` — 현재 줄 번호
+- **color.editor.syntax.keyword**: `#b5a2ce` — 문법 강조 keyword
+- **color.editor.syntax.string**: `#a6bd91` — 문법 강조 string
+- **color.editor.syntax.comment**: `#818793` — 문법 강조 comment
+- **color.editor.syntax.type**: `#d8be87` — 문법 강조 type
+- **color.editor.syntax.function**: `#96b2d7` — 문법 강조 function
+- **color.editor.syntax.variable**: `#f0f0f2` — 문법 강조 variable
+- **color.editor.syntax.number**: `#f0a5ad` — 문법 강조 number
+- **color.editor.syntax.operator**: `#8cbdc3` — 문법 강조 operator
+- **color.editor.syntax.punctuation**: `#d2d4d9` — 문법 강조 punctuation
+- **color.editor.syntax.constant**: `#ead2a1` — 문법 강조 constant
+- **color.editor.syntax.property**: `#b0cbef` — 문법 강조 property
+- **color.editor.syntax.attribute**: `#cbb7e6` — 문법 강조 attribute
 - **color.feedback.error**: `#dc8c95` — 실패·오류 아이콘과 글자(graphite ANSI 빨강). 응답 필요 배지와 섞지 않고 항상 아이콘+문구와 함께
 - **color.feedback.warning**: `#d8be87` — 경고·연결 끊김 아이콘과 글자(graphite ANSI 노랑). 항상 아이콘+문구와 함께
 - **color.focus.ring**: `#aeaeb0` — 키보드 포커스 링
@@ -136,6 +158,8 @@
 - color.feedback.error on color.surface.chrome: minimum 4.5:1
 - color.feedback.warning on color.surface.raised: minimum 4.5:1
 
+- 모든 color.editor.syntax.*는 color.surface.sheet 위에서 4.5:1 이상이다.
+
 ### Reduced motion
 
 Required.
@@ -178,6 +202,7 @@ Required.
 | ui-chip | 응답 필요 배지 | Geist | 10.5px | 600 | 1.2 |
 | ui-title | 빈 상태 제목 | Geist | 16px | 600 | 1.3 |
 | terminal | 데스크톱 터미널 | JetBrains Mono | 14px | 500 | 1 |
+| editor | 코드 편집기(한글 대체 Pretendard) | JetBrains Mono | 13px | 500 | 1.4 |
 | mobile-body | 모바일 본문·채팅·행 제목 | Geist | 15px | 400 | 1.45 |
 | mobile-meta | 모바일 보조 줄·시간 | Geist | 13px | 400 | 1.35 |
 | mobile-terminal | 모바일 터미널 기본(핀치로 기기별 조절, 최소 8pt) | JetBrains Mono | 13px | 500 | 1 |
@@ -781,6 +806,27 @@ Required.
 - 앱 단축키는 터미널 탈출용 하나만 둔다: ⌘⇧P(macOS) / Ctrl+Shift+P(Windows)로 명령 팔레트를 연다(herdr-app app.palette 기본 키와 같음). 나머지 전역 단축키는 후속 과제다.
 
 - 모든 동작은 보이는 UI로도 닿는다: 팔레트는 사이드바 검색 필드, 이동 창은 팔레트의 ‘이동…’과 사이드바 상단 버튼, 다음 응답 필요는 응답 필요 묶음 제목의 이동 버튼.
+
+### 편집기 단축키
+
+편집기에 포커스가 있을 때 쓴다. Windows에서는 ⌘ 대신 Ctrl, ⌥ 대신 Alt를 쓴다.
+
+| 키(macOS) | 동작 |
+| --- | --- |
+| ⌘S | 저장 |
+| ⌘F | 찾기 |
+| ⌘⌥F | 바꾸기 |
+| ⌘Z | 실행 취소 |
+| ⌘⇧Z | 다시 실행 |
+| ⌘/ | 줄 주석 토글 |
+| ⌥↑ | 줄 위로 이동 |
+| ⌥↓ | 줄 아래로 이동 |
+| ⌥⇧↑ | 줄 위로 복제 |
+| ⌥⇧↓ | 줄 아래로 복제 |
+| ⌘⇧K | 줄 삭제 |
+| ⌘⌥[ | 접기 |
+| ⌘⌥] | 펴기 |
+| ⌘W | 편집기 탭 닫기 |
 
 ### Platform: macos
 
