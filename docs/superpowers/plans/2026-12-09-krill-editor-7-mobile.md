@@ -86,6 +86,8 @@ Apple M3 Pro 맥북에서 `app/tool/build_ios_sim.sh`로 만든 제품 앱을 iP
 
 XCUITest의 제품 검토 흐름 1개가 통과했다. 시험을 마친 뒤 격리 데몬과 시뮬레이터를 종료했다. 스크린샷은 맥북 워크트리의 `target/plan7-ios/screenshots/`에 보관했다. [수신 메모와 메모리 원시값](../../krill/editor-plan-7-ios.json).
 
+제품 앱의 메모리 재측정은 관문과 같은 iOS AOT Release 구성에서 진행했다. [Release 측정과 화면 종료 확인](../../krill/status.md#ios-release-메모리-재측정).
+
 ## Review Focus
 
 1. **다른 기기에 저장 안 한 변경이 있는 문서의 diff:** `git.diff`는 디스크 기준인데 진단은 버퍼 기준이다. `doc.open`의 `dirty == true`면 diff 위에 `editor_m_dirty_elsewhere` 띠를 보이고 diff의 진단 표시를 숨겨야 한다(줄 번호가 어긋난 밑줄 금지). Task 4 `dirty_elsewhere_hides_diagnostics_and_shows_banner`가 고정한다.
@@ -444,7 +446,7 @@ unified diff 해석기는 만들지 않는다. 계획 4 Task 11의 `app/lib/edit
 
 **Files:**
 - Modify: `docs/krill/status.md`와 이 계획의 "관문 결과" 절
-- Create: `docs/krill/editor-plan-7-ios.json`
+- Create: `docs/krill/editor-plan-7-ios.json`, `docs/krill/editor-plan-7-ios-release.json`
 
 맥북에서는 iOS 시뮬레이터의 제품 앱으로 아래 1–4번을 확인했다. 검토 전용이므로 5–7번은 범위에서 제외했다. 아래 체크리스트의 Android 항목은 외장 SAMSUNG 드라이브를 연결한 뒤 진행한다. [iOS 동작과 근거](#맥북-ios-시뮬레이터-확인).
 
@@ -460,7 +462,7 @@ Debug 제품 앱의 Runner 프로세스에서 각 화면마다 0.2초 간격으�
 | 10,000줄 파일 보기 | 623.45 | +82.70 | 265.10 | +57.45 |
 | 화면을 닫고 돌아온 Chat | 621.67 | +80.92 | 240.96 | +33.31 |
 
-diff 증가분은 두 지표 모두 100 MiB 이하였다. 파일 보기 증가분은 물리 메모리 기준 80 MiB 이하였다. RSS는 80 MiB 기준을 2.70 MiB 넘겼고, 화면을 닫은 뒤 두 지표 모두 Chat 기준 ±5 MiB로 돌아오지 않았다. Android TOTAL PSS는 외장 드라이브 연결 후 측정한다.
+이 값은 동작 확인 중에 수집했다. 1만 줄 파일 보기와 diff의 메모리 기준은 Release 앱의 재측정에 적용했다. Android TOTAL PSS는 외장 드라이브를 연결한 뒤 측정한다. [iOS Release 메모리 재측정](../../krill/status.md#ios-release-메모리-재측정).
 
 - [ ] **Step 1: 빌드** — `app/tool/build_android.sh`(GUI 계획 6)로 APK를 만들고 `devshare apk <apk 경로>`로 테일넷 설치 주소를 만든다. iOS는 GUI 계획 6 Task 8과 같은 절차(`open app/ios/Runner.xcworkspace` → 개인 팀 서명 → 기기 실행)를 보고에 적는다. 실행자는 iOS 시뮬레이터 빌드까지만 한다.
 - [ ] **Step 2: 메모리 기록** — Android에서 M1 상태와, 1만 줄 파일(Task 1 픽스처를 테스트 저장소에 커밋한 것)의 diff 화면을 연 상태의 `adb shell dumpsys meminfo dev.krill.app` TOTAL PSS를 잰다(무선 디버깅이 안 되면 에뮬레이터). 통과 조건: 1만 줄 열기(M1 상태) 증가 80 MiB 이하(개요 공통 제약), diff 화면 증가 100 MiB 이하(이 계획 Global Constraints). 편집 갈래면 같은 파일 편집 화면도 잰다(기록만). 화면을 닫은 뒤 M1 값으로 돌아오는지(±5 MiB) 확인한다.

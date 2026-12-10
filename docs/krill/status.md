@@ -59,11 +59,35 @@ B1은 iOS와 Android에서 Rust·Kotlin·C# 강조 스모크 각각 3개를 통�
 
 작업 9의 iOS 제품 앱을 iPhone 18 Pro Max(iOS 27.2)에서 검증했다. XCUITest 1개가 변경 목록, 1만 줄 파일 diff, 줄 메모 수신, 진단 칩·밑줄·시트, 읽기 전용 파일과 원격 임대 띠 및 미저장 변경 반영을 확인했다. 제품 Rust 브리지에서 등록한 페어링 정보를 앱에 넣고, 데스크톱 쪽 편집은 로컬 RPC로 재현했다. 격리 데몬과 시뮬레이터는 종료했다. [iOS 동작 확인](../superpowers/plans/2026-12-09-krill-editor-7-mobile.md#맥북-ios-시뮬레이터-확인), [수신 메모와 메모리 원시값](editor-plan-7-ios.json).
 
-iOS Debug 앱에서 변경 목록을 열기 전 Chat과 비교해 diff의 RSS는 49.28 MiB, 물리 메모리는 20.97 MiB 증가했다. 파일 보기에서는 각각 82.70 MiB와 57.45 MiB 증가했다. 파일 보기의 RSS는 80 MiB 기준을 넘겼고 화면을 닫은 뒤 두 지표 모두 ±5 MiB 기준을 넘겼다. [화면별 메모리 측정](../superpowers/plans/2026-12-09-krill-editor-7-mobile.md#ios-앱-메모리).
+iOS Debug 앱에서 변경 목록을 열기 전 Chat과 비교해 diff의 RSS는 49.28 MiB, 물리 메모리는 20.97 MiB 증가했다. 파일 보기에서는 각각 82.70 MiB와 57.45 MiB 증가했다. 이 값은 동작 확인 중에 수집했고 메모리 기준은 Release 앱의 재측정에 적용했다. [iOS Debug 메모리 측정](../superpowers/plans/2026-12-09-krill-editor-7-mobile.md#ios-앱-메모리).
 
 맥북에서 `CARGO_BUILD_JOBS=4 RUST_TEST_THREADS=1 scripts/check-rust.sh`가 통과했다. Rust 시험은 1,358개 통과, 실패 0개, 기본 제외 6개였다. 첫 병렬 실행에서 제한 시간을 넘긴 `chat::subscribe_seeks_past_large_metadata_prefix`도 단일 스레드에서 통과했다. `CARGO_BUILD_JOBS=4 cargo build --release`가 통과했고, `flutter analyze`는 진단 0건, 릴리스 Rust 브리지를 사용한 `flutter test`는 384개 통과였다.
 
 작업 9의 Android는 제품 APK를 Play 에뮬레이터에 설치하고 격리 데몬에서 시험 Chat을 열었다. 제품 APK의 변경 목록 이후 검토와 TOTAL PSS 측정, B2(`c5a1a91^` 대 `c5a1a91`), S3 복사 독립 확인은 외장 SAMSUNG 드라이브를 연결한 뒤 진행한다. 검토 전용 판정에 따라 작업 2·8은 제외한다. [작업 9 확인 기록](../superpowers/plans/2026-12-09-krill-editor-7-mobile.md#task-9-실기-확인과-측정-기록).
+
+### iOS Release 메모리 재측정
+
+Apple M3 Pro 맥북과 iPhone 18 Pro Max 시뮬레이터(iOS 27.2)에서 제품 앱 `32a92c4b`를 측정했다. Xcode 27.2의 Release 설정에서 arm64 AOT 스냅샷을 빌드했다. 관문과 같은 방식으로 스냅샷과 Flutter 3.50.1 기기용 Release 엔진의 Mach-O 대상을 `IOSSIMULATOR`로 바꾸고, 시뮬레이터용 Metal 셰이더 세 개를 사용했다. 시뮬레이터 번들에서만 광색역을 껐다. [관문 빌드 절차](https://github.com/inho-team/krill/blob/spike/editor-mobile/spikes/mobile-editor/RESULTS.md#ios-빌드와-측정).
+
+격리 데몬에 연결한 한 Runner에서 10,000줄 `review.rs`의 한 줄 변경을 열었다. 예비 실행에서 변경 목록을 다시 불러오는 데 실패해, 최종 측정에서는 같은 목록에서 diff와 파일 보기를 차례로 열고 두 화면을 닫아 목록으로 돌아오는 흐름을 다섯 번 반복했다. 화면을 연 뒤 1초, 닫은 뒤 2초부터 `proc_pid_rusage`의 RSS와 물리 메모리를 각각 1.5초 간격으로 세 번 읽어 중앙값을 구했다. [측정 표본](editor-plan-7-ios-release.json).
+
+첫 변경 목록의 기준값은 RSS 292.33 MiB, 물리 메모리 41.77 MiB였다. 표에서 괄호는 이 기준값과 RSS의 차이다. 최초 Chat의 RSS는 306.98 MiB였다.
+
+| 회차 | diff RSS (MiB) | 파일 보기 RSS (MiB) | 닫은 뒤 RSS (MiB) | 닫은 뒤 물리 메모리 (MiB) | LSP `didClose` 누계 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 316.00 (+23.67) | 293.41 (+1.08) | 283.31 (−9.02) | 50.66 | 1 |
+| 2 | 307.58 (+15.25) | 265.56 (−26.77) | 284.09 (−8.23) | 55.00 | 2 |
+| 3 | 278.55 (−13.78) | 245.69 (−46.64) | 241.41 (−50.92) | 61.47 | 3 |
+| 4 | 259.84 (−32.48) | 243.80 (−48.53) | 228.11 (−64.22) | 49.33 | 4 |
+| 5 | 255.62 (−36.70) | 232.70 (−59.62) | 226.58 (−65.75) | 52.69 | 5 |
+
+첫 변경 목록 또는 직전 회차에서 화면을 닫은 직후의 값과 비교하면, diff의 RSS는 최대 27.52 MiB, 파일 보기의 RSS는 최대 4.59 MiB 늘었다. 각각 100 MiB와 80 MiB 기준을 충족했다. 두 화면을 닫은 뒤의 RSS는 매번 초기 기준값보다 5 MiB 이상 낮아 초기 기준의 ±5 MiB 범위에 들지 않았다. 닫은 뒤 물리 메모리는 초기보다 7.56–19.70 MiB 높았고, 다섯 번째에는 초기보다 10.92 MiB 높았다. 닫은 뒤의 RSS와 물리 메모리 모두 다섯 회차 동안 누적 증가하지 않았다. 이 결과는 편집기 사용 뒤 할당자나 런타임이 일부 페이지를 상주시키는 양상과 일치한다. 남은 페이지의 소유자는 이번 측정에서 따로 확인하지 않았다.
+
+기존 위젯 시험은 `doc.close` 한 번과 이전·현재 버전 구문 강조기의 `dispose`가 각각 한 번 호출되는 것을 확인한다. 파일 보기는 diff의 `MobileDoc`을 공유한다. 파일 보기를 닫을 때 화면의 구독을 해제하고, diff까지 닫으면 `MobileDoc`이 연결과 문서 변경 구독을 취소한다. `EditorDocument`는 문서 이벤트 구독을 취소하고 `doc.close`를 보낸 뒤 `SpanCache`와 구문 강조기를 해제한다. `MobileEditorRpc`는 연결과 이벤트 구독을 취소하고, 진단은 마지막 화면이 닫힐 때 구독과 저장소가 함께 해제된다.
+
+별도 Debug 실행에서 Dart VM 서비스의 `getAllocationProfile(gc=true)`로 아홉 클래스의 인스턴스를 셌다. 화면을 열었을 때 `MobileDoc` 1개, `EditorDocument` 1개, `SpanCache` 2개, `_RustSyntax` 2개가 확인됐다. 두 화면을 닫을 때마다 이 객체와 RPC, 진단 구독, 두 화면의 상태 객체가 GC 뒤 각각 0개였다. 두 실행에 쓴 격리 데몬과 시뮬레이터는 종료했다. [GC 후 클래스별 인스턴스 수](editor-plan-7-ios-release.json).
+
+Release와 Debug에서 XCUITest를 한 개씩 통과했다. `flutter analyze`는 진단 0건이었고, 릴리스 Rust 브리지로 실행한 `flutter test`는 모바일 diff·파일 위젯 시험 20개를 포함해 384개를 통과했다.
 
 
 ## 2026-12-10 봇 장기 메모리
