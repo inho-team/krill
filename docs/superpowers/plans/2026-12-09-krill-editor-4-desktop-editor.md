@@ -307,7 +307,7 @@
 - Test: `app/test/editor/syntax_test.dart`, `app/test/editor/decorations_test.dart`
 
 **Interfaces:**
-- Consumes: 계약 4의 `Highlighter::for_path(path, text) -> Option<Highlighter>`, `edit(changes: Vec<Change>, new_version)`(`#[frb(sync)]`), `spans(seq, first_line, last_line) -> Spans { seq, version, lines }`(비동기), `dispose()`(frb 생성 `app/lib/src/rust/api/editor.dart`)
+- Consumes: 계약 4의 `Highlighter::for_path(path, text) -> Option<Highlighter>`, `edit(changes: Vec<Change>, new_version)`(`#[frb(sync)]`), `spans(seq, first_line, last_line) -> Spans { seq, version, lines }`(비동기), `HighlighterLifecycle.close()`(`app/lib/bridge/highlighter.dart`)
 - Produces:
   - `syntax.dart`
     - `class SyntaxSpan { final int start, end; final String kind; }`
@@ -316,7 +316,7 @@
     - `abstract interface class SyntaxHighlighter { void edit(List<Change> changes, int version); Future<SpansResult> spans(int seq, int first, int last); void dispose(); }`
       - `edit`는 동기이고 대기열에 넣기만 한다. 한 사용자 편집의 묶음 전체를 한 번에 넘긴다.
     - `typedef SyntaxHighlighterFactory = Future<SyntaxHighlighter?> Function(String path, String text)`
-    - `Future<SyntaxHighlighter?> rustSyntaxHighlighter(String path, String text)`: `Highlighter.forPath`가 `null`이면 `null`. frb 호출은 이 파일 안에만 둔다.
+    - `Future<SyntaxHighlighter?> rustSyntaxHighlighter(String path, String text)`: `Highlighter.forPath`가 `null`이면 `null`. `SyntaxHighlighter.dispose`는 `HighlighterLifecycle.close()`를 부른다. frb 호출은 이 파일 안에만 둔다.
   - `class SpanCache extends ChangeNotifier`
     - `SpanCache(SyntaxHighlighter h)`
     - `void onChanges(List<Change> changes)`: 변경마다 바뀐 줄 범위의 캐시를 지우고, 그 아래 줄은 줄 수 차이만큼 옮긴다. `EditorDocument`가 `highlighter.edit`와 같은 묶음으로 부른다.

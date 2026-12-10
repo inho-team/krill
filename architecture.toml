@@ -23,7 +23,7 @@ description = "The daemon binary: wires core to sockets, services and OS integra
 may_use = ["core", "protocol"]
 
 [layers.client]
-description = "Connection library used by every front end to talk to the daemon."
+description = "Connection library used by every front end to talk to the daemon, and editor helpers shared by front ends."
 may_use = ["protocol"]
 
 [layers.frontend]
@@ -42,3 +42,4 @@ krill-daemon = "daemon"
 krill-client = "client"
 krill = "frontend"
 krill-bridge = "frontend"
+krill-editor = "client"
