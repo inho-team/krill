@@ -51,6 +51,8 @@ pub const TASK_TAKEOVER: &str = "orch.task_takeover";
 pub const DECIDE: &str = "orch.decide";
 /// RPC method for recording answers to a decision.
 pub const DECISION_ANSWER: &str = "orch.decision_answer";
+/// RPC method for reading one decision and its answers.
+pub const DECISION_SHOW: &str = "orch.decision_show";
 /// RPC method for listing decisions.
 pub const DECISION_LIST: &str = "orch.decision_list";
 
@@ -278,7 +280,7 @@ pub struct Decide {
 pub struct DecisionAnswer {
     /// Terminal mutation identity when the caller has a terminal.
     pub key: Option<RequestKey>,
-    /// Idempotency key for the answer.
+    /// Idempotency key for answers without a terminal mutation identity.
     pub request_id: String,
     /// Decision identifier.
     pub id: i64,
@@ -288,6 +290,15 @@ pub struct DecisionAnswer {
     /// Answers chosen by the user.
     #[serde(default)]
     pub picks: Vec<DecisionPick>,
+}
+
+/// Request to read a decision bundle.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct DecisionShow {
+    /// Calling terminal, when the client has one.
+    pub caller: Option<Caller>,
+    /// Decision identifier.
+    pub id: i64,
 }
 
 /// Request to list a run's decisions.
@@ -300,6 +311,10 @@ pub struct DecisionList {
     /// Include answered and cancelled decisions.
     #[serde(default)]
     pub include_closed: bool,
+    /// Return decisions with IDs lower than this cursor.
+    pub before: Option<i64>,
+    /// Page size, defaulting to 50 and capped at 200.
+    pub limit: Option<u32>,
 }
 
 /// Wire payload for orchestration `Caller`.

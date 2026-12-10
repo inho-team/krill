@@ -17,6 +17,7 @@ use crate::store_handle::StoreHandle;
 
 use super::{Server, params, rpc_error};
 
+mod decision;
 mod mail;
 mod task;
 mod worker;
@@ -124,6 +125,10 @@ pub(super) fn call(server: &Server, method: &str, args: Value) -> Result<Value, 
         wire::TASK_LIST => task::task_list(server, &params(args)?),
         wire::TASK_UPDATE => task::task_update(server, &params(args)?),
         wire::TASK_TAKEOVER => task::task_takeover(server, &params(args)?),
+        wire::DECIDE => decision::decide(server, &params(args)?),
+        wire::DECISION_ANSWER => decision::answer(server, &params(args)?),
+        wire::DECISION_SHOW => decision::show(server, &params(args)?),
+        wire::DECISION_LIST => decision::list(server, &params(args)?),
         wire::WORKER_PREPARE => worker::prepare(server, &params(args)?),
         wire::WORKER_SPAWN => worker::spawn(server, params(args)?),
         wire::SEND => mail::send(server, &params(args)?),
@@ -365,7 +370,17 @@ impl Receipt {
         server: &Server,
         op: impl FnOnce(&Transaction<'_>) -> Result<Value, StoreError>,
     ) -> Result<Value, RpcError> {
+        self.mutate_checked(server, |_| Ok(()), op)
+    }
+
+    fn mutate_checked(
+        &self,
+        server: &Server,
+        check: impl FnOnce(&Transaction<'_>) -> Result<(), StoreError>,
+        op: impl FnOnce(&Transaction<'_>) -> Result<Value, StoreError>,
+    ) -> Result<Value, RpcError> {
         write(server, |tx| {
+            check(tx)?;
             if let Some(result) = Self::existing(self.reserve(tx)?)? {
                 return Ok(result);
             }

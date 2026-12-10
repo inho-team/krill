@@ -146,6 +146,7 @@ fn validate_item(item: &DecisionItem) -> Result<(), StoreError> {
     }
     let mut keys = HashSet::new();
     for option in &item.options {
+        valid_text(&option.key, "option key")?;
         valid_text(&option.label, "option label")?;
         valid_text(
             option.tradeoff.as_deref().unwrap_or_default(),
@@ -158,12 +159,13 @@ fn validate_item(item: &DecisionItem) -> Result<(), StoreError> {
             )));
         }
     }
-    if let Some(key) = &item.recommended
-        && !keys.contains(key.as_str())
-    {
-        return Err(invalid(format!(
-            "recommended decision option {key} does not exist"
-        )));
+    if let Some(key) = &item.recommended {
+        valid_text(key, "recommended option key")?;
+        if !keys.contains(key.as_str()) {
+            return Err(invalid(format!(
+                "recommended decision option {key} does not exist"
+            )));
+        }
     }
     Ok(())
 }
@@ -491,13 +493,12 @@ fn read_pick(items: &[DecisionItem], pick: &DecisionPick) -> Result<(u32, Answer
         .and_then(|index| items.get(index))
         .ok_or_else(|| invalid(format!("unknown decision item {number}")))?;
     let answer = match pick {
-        DecisionPick::Choice { key, .. }
-            if item.options.iter().any(|option| option.key == *key) =>
-        {
-            Answer::Choice(key.clone())
-        }
         DecisionPick::Choice { key, .. } => {
-            return Err(invalid(format!("unknown option {key} for item {number}")));
+            valid_text(key, "answer option key")?;
+            if !item.options.iter().any(|option| option.key == *key) {
+                return Err(invalid(format!("unknown option {key} for item {number}")));
+            }
+            Answer::Choice(key.clone())
         }
         DecisionPick::Text { text, .. } => {
             valid_text(text, "answer")?;
@@ -582,6 +583,54 @@ pub fn list(
                    AND (?2 OR status = 'open') ORDER BY id DESC"
     ))?;
     collect(&mut query, (run_id, include_closed), read)
+}
+
+/// A decision row for the coordinator's list, with a shortened title and no answers.
+#[derive(Debug, serde::Serialize)]
+pub struct DecisionSummary {
+    /// Database identifier, also used as a page cursor.
+    pub id: i64,
+    run_id: i64,
+    status: DecisionStatus,
+    title: String,
+    item_count: u32,
+    created_at: i64,
+    closed_at: Option<i64>,
+}
+
+/// Reads one page of decision summaries, most recent first and older than the cursor.
+///
+/// # Errors
+///
+/// Returns a storage error if the query fails.
+pub fn summaries(
+    tx: &Transaction<'_>,
+    run_id: i64,
+    include_closed: bool,
+    before: Option<i64>,
+    limit: u32,
+) -> Result<Vec<DecisionSummary>, StoreError> {
+    let mut query = tx.prepare(
+        "SELECT id, run_id, status,
+                COALESCE(NULLIF(title, ''), json_extract(items, '$[0].question'), ''),
+                json_array_length(items), created_at,
+                CASE WHEN status <> 'open' THEN updated_at END
+           FROM decisions
+          WHERE run_id = ?1 AND (?2 OR status = 'open') AND (?3 IS NULL OR id < ?3)
+          ORDER BY id DESC LIMIT ?4",
+    )?;
+    collect(&mut query, (run_id, include_closed, before, limit), |row| {
+        let title: String = row.get(3)?;
+        Ok(DecisionSummary {
+            id: row.get(0)?,
+            run_id: row.get(1)?,
+            status: row.get(2)?,
+            title: title.chars().take(160).collect(),
+            item_count: row.get(4)?,
+            created_at: row.get(5)?,
+            closed_at: row.get(6)?,
+        })
+    })
 }
 
 #[cfg(test)]

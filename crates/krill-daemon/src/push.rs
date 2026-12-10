@@ -28,11 +28,12 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 #[serde(rename_all = "lowercase")]
 enum Kind {
     Blocked,
+    Decision,
     Done,
     Test,
 }
 
-type Notice = (u32, Kind);
+type Notice = (i64, Kind);
 
 pub(crate) struct Push {
     remote: Arc<Remote>,
@@ -97,10 +98,17 @@ impl Push {
             Some(AgentState::Done) => Kind::Done,
             _ => return,
         };
+        self.schedule_offline((i64::from(event.term), kind));
+    }
+
+    pub(crate) fn schedule_decision(self: &Arc<Self>, id: i64) {
+        self.schedule_offline((id, Kind::Decision));
+    }
+
+    fn schedule_offline(self: &Arc<Self>, notice: Notice) {
         let Some(gateway) = self.remote.push_gateway() else {
             return;
         };
-        let notice = (event.term, kind);
         let mut recent = self.recent();
         recent.retain(|_, sent| sent.is_none_or(|at| at.elapsed() < DEBOUNCE));
         let Entry::Vacant(entry) = recent.entry(notice) else {
@@ -137,7 +145,11 @@ impl Push {
             return Ok(false);
         }
         let sender = Sender::new(gateway, &self.key_path)?;
-        let term = notice.0.to_string();
+        let term = if notice.1 == Kind::Decision {
+            format!("d{}", notice.0)
+        } else {
+            notice.0.to_string()
+        };
         let mut sent = false;
         for (id, handle) in offline {
             if self.remote.push_gateway().as_deref() != Some(gateway) {

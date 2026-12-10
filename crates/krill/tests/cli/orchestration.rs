@@ -19,6 +19,9 @@ use serde_json::{Value, json as value};
 
 use super::fixture::{ChildGuard, Fixture, json, json_result, text, until};
 
+#[path = "orchestration_decisions.rs"]
+mod decisions;
+
 const COORDINATOR: &str = r#"#!/bin/sh
 stty -echo
 printf '\033]7501;state=idle\007'
@@ -813,7 +816,7 @@ fn spawn_request(
 }
 
 fn rpc_error(client: &Client, method: &str, args: &impl Serialize, code: &str) -> RpcError {
-    let error = match client.call::<_, Value>(method, args).unwrap_err() {
+    let error = match client.call::<_, Value>(method, args).map(drop).unwrap_err() {
         ClientError::Rpc(error) => Ok(error),
         other => Err(other),
     }
