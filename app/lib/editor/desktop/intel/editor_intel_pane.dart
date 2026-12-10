@@ -10,11 +10,13 @@ import '../../document.dart';
 import '../../intel/intel_document.dart';
 import '../../intel/line_decorations.dart';
 import '../../intel/word_range.dart';
+import '../../protocol.dart';
 import 'completion_controller.dart';
 import 'completion_overlay.dart';
 import 'desktop_intel_session.dart';
 import 'editor_geometry.dart';
 import 'popup_layer.dart';
+import 'signature_help.dart';
 
 class EditorIntelPane {
   EditorIntelPane({
@@ -42,9 +44,18 @@ class EditorIntelPane {
       doc: doc,
     );
     completion.state.addListener(_showCompletion);
+    signature = SignatureHelpController(
+      doc: doc,
+      client: session.client,
+      bridge: session.bridge,
+      caps: session.caps,
+      status: session.status,
+    );
+    signature.state.addListener(_showSignature);
     _changes = doc.changes.listen(_edited);
     document.controller.addListener(_selectionChanged);
     _caretRevision = doc.revision;
+    _previousCaret = doc.caret;
     focus.addListener(_focusChanged);
     FocusManager.instance.addEarlyKeyEventHandler(_onKey);
   }
@@ -55,21 +66,25 @@ class EditorIntelPane {
   final FocusNode focus;
   final EditorGeometry geometry;
   late final CompletionController completion;
+  late final SignatureHelpController signature;
   late final IntelDecorations decorations;
   late final PopupLayer popups;
   late final VoidCallback detach;
   late final StreamSubscription<DocChangeBatch> _changes;
   late int _caretRevision;
+  late Pos _previousCaret;
 
   void _edited(DocChangeBatch batch) {
     if (!focus.hasFocus || !batch.local || batch.changes.length != 1) {
       completion.dismiss();
+      signature.dismiss();
       return;
     }
     final change = batch.changes.single;
     final range = change.range;
     if (range != null && comparePositions(range.start, range.end) == 0) {
       completion.onUserInput(change.text);
+      signature.onUserInput(change.text);
     } else {
       completion.dismiss();
     }
@@ -77,12 +92,31 @@ class EditorIntelPane {
 
   void _selectionChanged() {
     final revision = doc.revision;
-    if (revision == _caretRevision) completion.caretMoved();
+    final caret = doc.caret;
+    if (revision == _caretRevision &&
+        comparePositions(caret, _previousCaret) != 0) {
+      completion.caretMoved();
+      signature.caretMoved();
+    }
+    _previousCaret = caret;
     _caretRevision = revision;
   }
 
   void _focusChanged() {
-    if (!focus.hasFocus) completion.dismiss();
+    if (!focus.hasFocus) {
+      completion.dismiss();
+      signature.dismiss();
+    }
+  }
+
+  void _showSignature() {
+    final state = signature.state.value;
+    final anchor = geometry.caretRect();
+    if (state == null || anchor == null || !focus.hasFocus) {
+      popups.hide('signature');
+    } else {
+      popups.show('signature', anchor, SignaturePopup(state: state));
+    }
   }
 
   void _showCompletion() {
@@ -135,7 +169,22 @@ class EditorIntelPane {
       completion.triggerManually();
       return KeyEventResult.handled;
     }
-    if (completion.state.value == null) return KeyEventResult.ignored;
+    if (completion.state.value == null) {
+      if (key == LogicalKeyboardKey.escape && signature.state.value != null) {
+        signature.dismiss();
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.arrowUp ||
+          key == LogicalKeyboardKey.arrowDown) {
+        if (signature.move(
+          key == LogicalKeyboardKey.arrowUp ? -1 : 1,
+          completionOpen: false,
+        )) {
+          return KeyEventResult.handled;
+        }
+      }
+      return KeyEventResult.ignored;
+    }
     if (keyboard.isAltPressed ||
         keyboard.isMetaPressed ||
         keyboard.isControlPressed) {
@@ -164,6 +213,8 @@ class EditorIntelPane {
     unawaited(_changes.cancel());
     completion.state.removeListener(_showCompletion);
     completion.dispose();
+    signature.state.removeListener(_showSignature);
+    signature.dispose();
     popups.dispose();
     decorations.dispose();
     detach();
