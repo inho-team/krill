@@ -14,6 +14,7 @@ pub mod receipts;
 pub mod remote;
 pub mod replay;
 pub mod screen;
+pub mod search;
 pub mod status;
 pub mod store;
 pub mod tail;
