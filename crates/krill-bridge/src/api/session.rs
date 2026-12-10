@@ -57,7 +57,8 @@ impl Session {
     /// Invokes a method with JSON parameters and returns the JSON result.
     ///
     /// # Errors
-    /// Returns `rpc:<code>:<message>` on RPC rejection, or an error if JSON or transport fails.
+    /// Returns `rpc:<code>:<message>` on rejection, with an optional JSON `data:` line.
+    /// Also returns an error if JSON or transport fails.
     pub fn call(&self, method: String, params_json: String) -> Result<String> {
         let params: Value = serde_json::from_slice(&params_json.into_bytes())?;
         let response = self
@@ -156,7 +157,10 @@ fn installed_daemon(home: &Path, executable_suffix: &str) -> PathBuf {
 
 fn rpc_error(error: ClientError) -> anyhow::Error {
     match error {
-        ClientError::Rpc(error) => anyhow!("rpc:{}:{}", error.code, error.message),
+        ClientError::Rpc(error) => match error.data {
+            Some(data) => anyhow!("rpc:{}:{}\ndata:{data}", error.code, error.message),
+            None => anyhow!("rpc:{}:{}", error.code, error.message),
+        },
         ClientError::Unavailable => anyhow!("rpc:-32004:unavailable"),
         other => other.into(),
     }
@@ -166,7 +170,33 @@ fn rpc_error(error: ClientError) -> anyhow::Error {
 mod tests {
     use std::path::Path;
 
-    use super::installed_daemon;
+    use krill_protocol::rpc::RpcError;
+    use serde_json::json;
+
+    use super::{ClientError, installed_daemon, rpc_error};
+
+    #[test]
+    fn rpc_error_appends_data_line() {
+        let message = "lsp_not_installed".to_owned();
+        let error = RpcError {
+            code: -32003,
+            message: message.clone(),
+            data: Some(json!({"install": "rustup component add rust-analyzer"})),
+        };
+        assert_eq!(
+            rpc_error(ClientError::Rpc(error)).to_string(),
+            "rpc:-32003:lsp_not_installed\ndata:{\"install\":\"rustup component add rust-analyzer\"}"
+        );
+        let error = RpcError {
+            code: -32003,
+            message,
+            data: None,
+        };
+        assert_eq!(
+            rpc_error(ClientError::Rpc(error)).to_string(),
+            "rpc:-32003:lsp_not_installed"
+        );
+    }
 
     #[test]
     fn installed_daemon_path_includes_the_platform_executable_suffix() {
