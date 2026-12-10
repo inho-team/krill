@@ -1,6 +1,7 @@
 //! Connection-scoped replies that can complete from another thread.
 
 use std::collections::VecDeque;
+use std::io::{self, Write};
 use std::sync::{Arc, Mutex, Weak};
 
 use krill_protocol::{
@@ -11,7 +12,7 @@ use serde_json::{Value, json};
 
 use crate::platform::Wake;
 
-use super::connection::lock;
+use super::connection::{RESPONSE_BYTES, lock, oversized_response};
 
 const MAX_PENDING: usize = 64;
 
@@ -36,8 +37,11 @@ impl ReplySink {
     }
 
     #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "used when the LSP RPC is registered")
+        not(any(test, unix)),
+        expect(
+            dead_code,
+            reason = "language server processes are only supported on Unix"
+        )
     )]
     pub(crate) fn defer(self: &Arc<Self>, id: u64) -> Option<DeferredReply> {
         let mut state = lock(&self.state);
@@ -65,16 +69,40 @@ impl ReplySink {
     }
 
     fn send(&self, id: u64, result: Result<Value, RpcError>) {
+        let response = bounded_response(Response { id, result });
         let mut state = lock(&self.state);
         state.pending -= 1;
         if state.closed {
             return;
         }
-        state.responses.push_back(Response { id, result });
+        state.responses.push_back(response);
         drop(state);
         if let Some(wake) = self.wake.upgrade() {
             wake.notify();
         }
+    }
+}
+
+fn bounded_response(response: Response) -> Response {
+    let mut size = ResponseSize(krill_protocol::wire::HEADER);
+    // Count the wire payload before retaining a potentially large result in the queue.
+    if serde_json::to_writer(&mut size, &response).is_ok() && size.0 > RESPONSE_BYTES {
+        oversized_response(response.id, size.0, RESPONSE_BYTES)
+    } else {
+        response
+    }
+}
+
+struct ResponseSize(usize);
+
+impl Write for ResponseSize {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0 = self.0.saturating_add(bytes.len());
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
     }
 }
 

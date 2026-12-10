@@ -56,6 +56,8 @@ fn serve_connection(
         result
     });
     server.editor.disconnected(conn);
+    #[cfg(unix)]
+    server.lsp.conn_closed(conn);
     result
 }
 
@@ -331,25 +333,27 @@ fn bounded_packet(
     if size <= limit {
         return Packet::response(payload, activate, after);
     }
-    let error = RpcError {
-        code: -32000,
-        message: errors::RESPONSE_TOO_LARGE.into(),
-        data: Some(serde_json::json!({
-            "detail": format!(
-                "응답이 {size} 바이트로 상한 {limit} 바이트를 넘었습니다",
-            ),
-            "next": "범위를 좁혀 다시 요청하세요",
-        })),
-    };
     Packet::response(
-        serde_json::to_vec(&Response {
-            id: response.id,
-            result: Err(error),
-        })?,
+        serde_json::to_vec(&oversized_response(response.id, size, limit))?,
         // The client never learns the channel ID, so do not activate it.
         None,
         after,
     )
+}
+
+pub(super) fn oversized_response(id: u64, size: usize, limit: usize) -> Response {
+    let error = RpcError {
+        code: -32000,
+        message: errors::RESPONSE_TOO_LARGE.into(),
+        data: Some(serde_json::json!({
+            "detail": format!("응답이 {size} 바이트로 상한 {limit} 바이트를 넘었습니다"),
+            "next": "범위를 좁혀 다시 요청하세요",
+        })),
+    };
+    Response {
+        id,
+        result: Err(error),
+    }
 }
 
 fn request_charge(frame: &Frame) -> usize {

@@ -90,6 +90,7 @@ impl ServerProcess {
         self.child.try_wait()
     }
 
+    #[cfg(test)]
     pub(crate) fn footprint_bytes(&self) -> u64 {
         footprint_bytes(self.pid())
     }

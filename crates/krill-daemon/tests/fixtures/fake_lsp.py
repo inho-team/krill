@@ -61,6 +61,8 @@ def handle_request(message, method, params):
             }}})
     elif method == "shutdown":
         send({"id": request_id, "result": None})
+    elif method == "test/large":
+        send({"id": request_id, "result": "x" * (2 << 20)})
     elif method == "test/serverCancelled":
         send({"id": request_id, "error": {"code": -32800, "message": "cancelled"}})
     elif method == "workspace/executeCommand" and "apply_edit" in modes:

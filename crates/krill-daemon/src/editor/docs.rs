@@ -172,10 +172,10 @@ impl DocStore {
         );
     }
     #[cfg_attr(
-        not(test),
+        not(any(test, unix)),
         expect(
             dead_code,
-            reason = "Language servers will register a document observer"
+            reason = "Language server processes are only supported on Unix"
         )
     )]
     pub(crate) fn add_observer(&self, observer: Arc<dyn DocObserver>) {
@@ -183,8 +183,11 @@ impl DocStore {
     }
 
     #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "Language servers will use the opener list")
+        not(any(test, unix)),
+        expect(
+            dead_code,
+            reason = "Language server processes are only supported on Unix"
+        )
     )]
     pub(crate) fn openers(&self, path: &Path) -> Vec<ConnId> {
         self.lock()
@@ -194,16 +197,22 @@ impl DocStore {
     }
 
     #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "Language servers will use the open path list")
+        not(any(test, unix)),
+        expect(
+            dead_code,
+            reason = "Language server processes are only supported on Unix"
+        )
     )]
     pub(crate) fn open_paths(&self) -> Vec<PathBuf> {
         self.lock().docs.keys().cloned().collect()
     }
 
     #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "Language servers will use the document text")
+        not(any(test, unix)),
+        expect(
+            dead_code,
+            reason = "Language server processes are only supported on Unix"
+        )
     )]
     pub(crate) fn text(&self, path: &Path) -> Option<(i64, String)> {
         self.lock()

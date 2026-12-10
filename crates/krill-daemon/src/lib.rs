@@ -17,7 +17,6 @@ mod computer;
 mod editor;
 mod events;
 #[cfg(unix)]
-#[expect(dead_code, reason = "Internal LSP types are used by later RPC wiring")]
 mod lsp;
 mod platform;
 #[cfg(unix)]

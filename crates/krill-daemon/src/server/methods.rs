@@ -47,6 +47,7 @@ mod editor;
 mod fs;
 mod git;
 mod layout;
+pub(super) mod lsp;
 pub(super) mod orch;
 mod power;
 mod projects;
@@ -73,7 +74,17 @@ pub(super) fn dispatch<'a>(
     context: CallContext<'_>,
     request: Request,
 ) -> Reply<'a> {
-    // The delayed request path uses the sink when LSP dispatch is connected.
+    if matches!(
+        request.method.as_str(),
+        krill_protocol::lsp::LSP_REQUEST
+            | krill_protocol::lsp::LSP_CANCEL
+            | krill_protocol::lsp::LSP_NOTIFY
+            | krill_protocol::lsp::LSP_REPLY
+            | krill_protocol::lsp::LSP_STATUS
+            | krill_protocol::lsp::LSP_STOP
+    ) {
+        return lsp::dispatch(server, &context, request);
+    }
     let CallContext {
         peer,
         sink: _sink,
