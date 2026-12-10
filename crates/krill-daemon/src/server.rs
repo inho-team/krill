@@ -60,6 +60,8 @@ pub(crate) struct Server {
 ///
 /// Returns an error if the socket, session runtime, or signal handling cannot be initialized.
 pub fn serve(build_id: Option<String>) -> Result<(), Box<dyn Error>> {
+    #[cfg(target_os = "macos")]
+    crate::editor::watch::reserve_descriptors();
     let stopping = Arc::new(AtomicBool::new(false));
     let _signals = platform::install_shutdown(&stopping)?;
     let paths = SessionPaths::resolve()?;

@@ -39,13 +39,6 @@ pub(crate) trait Watch: Send + Sync {
     fn unwatch(&self, path: &Path);
 }
 
-pub(super) struct NoWatch;
-
-impl Watch for NoWatch {
-    fn watch(&self, _path: &Path) {}
-    fn unwatch(&self, _path: &Path) {}
-}
-
 pub(crate) struct DocStore {
     state: Mutex<State>,
     outbox: Arc<Outbox>,
@@ -226,10 +219,6 @@ impl DocStore {
         self.lock().docs.get(path).is_some_and(|doc| doc.dirty)
     }
 
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "The watcher will report idle state")
-    )]
     pub(crate) fn open_count(&self) -> usize {
         self.lock().docs.len()
     }

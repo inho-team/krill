@@ -2,7 +2,7 @@
 
 use std::io;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 
 use krill_core::editor::file::FileError;
 use krill_protocol::editor::Holder;
@@ -19,11 +19,13 @@ mod outbox;
 mod receipts;
 mod recovery;
 pub(crate) mod scope;
+pub(crate) mod watch;
 
-use docs::{DocStore, NoWatch};
+use docs::DocStore;
 pub(crate) use outbox::{Outbox, OutboxSub};
 use receipts::Receipts;
 use recovery::Recovery;
+use watch::FileWatcher;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(crate) struct ConnId(pub(crate) u64);
@@ -66,6 +68,7 @@ pub(crate) struct Editor {
     pub(crate) docs: Arc<DocStore>,
     pub(crate) receipts: Receipts,
     pub(crate) home: PathBuf,
+    watcher: Arc<FileWatcher>,
     disk_writes: Mutex<()>,
 }
 
@@ -73,12 +76,21 @@ impl Editor {
     pub(crate) fn new(paths: &SessionPaths) -> Self {
         let outbox = Arc::new(Outbox::default());
         let recovery = Recovery::new(paths.editor_recovery());
-        let docs = DocStore::new(recovery, Arc::clone(&outbox), Arc::new(NoWatch));
+        let target = Arc::new(OnceLock::<Weak<DocStore>>::new());
+        let callback_target = Arc::clone(&target);
+        let watcher = FileWatcher::new(Box::new(move |path| {
+            if let Some(docs) = callback_target.get().and_then(Weak::upgrade) {
+                docs.disk_changed(path);
+            }
+        }));
+        let docs = DocStore::new(recovery, Arc::clone(&outbox), watcher.clone());
+        let _target = target.set(Arc::downgrade(&docs));
         Self {
             outbox,
             docs,
             receipts: Receipts::default(),
             home: crate::bots::jobs::krill_home(&paths.root),
+            watcher,
             disk_writes: Mutex::default(),
         }
     }
@@ -92,6 +104,14 @@ impl Editor {
     pub(crate) fn disconnected(&self, conn: ConnId) {
         self.receipts.forget(conn);
         self.docs.disconnect(conn);
+    }
+
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "Editor lifecycle checks use the idle diagnostic")
+    )]
+    pub(crate) fn idle(&self) -> bool {
+        self.docs.open_count() == 0 && !self.watcher.is_running()
     }
 }
 
@@ -164,5 +184,32 @@ impl From<EditorError> for RpcError {
             message: message.into(),
             data: Some(data),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, Instant};
+
+    use super::Editor;
+    use super::docs::tests::{Fixture, actor};
+    use crate::paths::SessionPaths;
+
+    #[test]
+    fn closing_editor_releases_watch_and_buffers() {
+        let fixture = Fixture::new();
+        let editor = Editor::new(&SessionPaths::at(fixture.dir.clone(), "test"));
+        for id in [1, 2] {
+            let _opened = editor.docs.open(&actor(id), &fixture.path).unwrap();
+        }
+        assert!(!editor.idle());
+        for id in [1, 2] {
+            editor.docs.close(actor(id).conn, &fixture.path).unwrap();
+        }
+        let deadline = Instant::now() + Duration::from_secs(1);
+        while !editor.idle() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(editor.idle());
     }
 }

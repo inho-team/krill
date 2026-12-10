@@ -163,3 +163,69 @@ fn resource_rename_updates_the_wire_path() {
         "on disk"
     );
 }
+
+#[test]
+fn own_save_does_not_raise_disk_event() {
+    let mut daemon = Daemon::new();
+    let mut writer = daemon.client();
+    let path = project(&daemon, &mut writer).join("watched");
+    fs::write(&path, "old").unwrap();
+    let mut subscriber = daemon.client();
+    let _open = writer.call("doc.open", json!({"path":path}));
+    let _lease = writer.call(
+        "doc.lease",
+        json!({"key":{"request_id":"lease"},"path":path}),
+    );
+    let _open = subscriber.call("doc.open", json!({"path":path}));
+    let events = subscribe(&mut subscriber);
+    let _version = writer.call(
+        "doc.change",
+        json!({"key":{"request_id":"change"},"path":path,"version":1,"changes":[{"text":"saved"}]}),
+    );
+    assert_eq!(subscriber.event(events)["kind"], "changed");
+    let _saved = writer.call("doc.save", json!({"key":{"request_id":"save"},"path":path}));
+    assert_eq!(subscriber.event(events)["kind"], "saved");
+    assert!(event_with_timeout(&mut subscriber, events, Duration::from_millis(500)).is_none());
+}
+
+#[test]
+fn agent_write_reloads_clean_doc_and_flags_dirty_doc() {
+    let mut daemon = Daemon::new();
+    let mut a = daemon.client();
+    let path = project(&daemon, &mut a).join("watched");
+    fs::write(&path, "old").unwrap();
+    let mut b = daemon.client();
+    let _open = a.call("doc.open", json!({"path":path}));
+    let _lease = a.call(
+        "doc.lease",
+        json!({"key":{"request_id":"lease"},"path":path}),
+    );
+    let _open = b.call("doc.open", json!({"path":path}));
+    let events = subscribe(&mut b);
+    krill_core::editor::file::write_atomic(&path, b"fresh").unwrap();
+    let disk = b.event(events);
+    assert_eq!(disk["kind"], "disk");
+    assert_eq!(disk["version"], 2);
+    assert_eq!(disk["changes"], json!([{"text":"fresh"}]));
+    let _version = a.call("doc.change", json!({"key":{"request_id":"change"},"path":path,"version":2,"changes":[{"text":"unsaved"}]}));
+    assert_eq!(b.event(events)["kind"], "changed");
+    fs::write(&path, "external").unwrap();
+    let disk = b.event(events);
+    assert_eq!(disk["kind"], "disk");
+    assert_eq!(disk["version"], 3);
+    assert!(disk["changes"].is_null());
+    assert_eq!(
+        disk["disk_hash"],
+        krill_core::editor::file::hash(b"external")
+    );
+    assert_eq!(
+        a.request("doc.save", json!({"key":{"request_id":"save"},"path":path}))
+            .unwrap_err()
+            .message,
+        "fs_conflict"
+    );
+    fs::remove_file(&path).unwrap();
+    let removed = b.event(events);
+    assert_eq!(removed["kind"], "disk");
+    assert!(removed["disk_hash"].is_null());
+}
