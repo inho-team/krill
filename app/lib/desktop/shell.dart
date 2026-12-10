@@ -114,6 +114,7 @@ class _DesktopShellState extends State<DesktopShell> {
         machine: _machine,
         onLocations: () => _showEditorPanel(DesktopPanelKind.references),
         onHierarchy: () => _showEditorPanel(DesktopPanelKind.hierarchy),
+        workspaceRoot: () => _space?.path,
         onMessage: (message, type) {
           if (!mounted) return;
           _toast(

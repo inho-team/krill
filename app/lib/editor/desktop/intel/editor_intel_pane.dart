@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:re_editor/re_editor.dart';
 
 import '../../../theme/tokens.dart';
+import '../../../desktop/palette.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../document.dart';
 import '../../intel/edit_applier.dart';
@@ -17,6 +18,7 @@ import '../../intel/line_decorations.dart';
 import '../../intel/markup_view.dart';
 import '../../intel/navigation.dart';
 import '../../intel/pull_diagnostics.dart';
+import '../../intel/symbols.dart';
 import '../../intel/word_range.dart';
 import '../../lsp/capabilities.dart';
 import '../../protocol.dart';
@@ -34,6 +36,7 @@ import 'locations_view.dart';
 import 'popup_layer.dart';
 import 'rename.dart';
 import 'signature_help.dart';
+import 'symbol_picker.dart';
 
 class EditorIntelPane {
   EditorIntelPane({
@@ -285,6 +288,38 @@ class EditorIntelPane {
   void reveal(Pos at) {
     geometry.reveal(at);
     focus.requestFocus();
+  }
+
+  Future<void> showSymbols(SymbolPickerMode mode) async {
+    final root = session.workspaceRoot?.call();
+    if (root == null || !context.mounted) return;
+    final model = SymbolPickerModel(
+      mode: mode,
+      doc: doc,
+      client: session.client,
+      bridge: session.bridge,
+      caps: session.caps,
+      status: session.status,
+      spacePath: root,
+    );
+    try {
+      final selected = await showDesktopPopup<SymbolEntry>(
+        context,
+        (_) => SymbolPicker(model: model),
+      );
+      if (selected != null && context.mounted) {
+        final symbol = selected.symbol;
+        await navigation.open(
+          fx.Location(
+            path: symbol.path ?? doc.path,
+            range: symbol.selectionRange,
+          ),
+        );
+      }
+    } finally {
+      model.dispose();
+      if (context.mounted && focus.context != null) focus.requestFocus();
+    }
   }
 
   void reportEditOutcome(ApplyOutcome outcome, {VoidCallback? onRecompute}) {

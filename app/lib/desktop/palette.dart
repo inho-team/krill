@@ -202,6 +202,7 @@ class SearchPopup extends StatelessWidget {
     required this.body,
     this.title,
     this.footer,
+    this.inputEnabled = true,
   });
 
   final VoidCallback onClose;
@@ -214,6 +215,7 @@ class SearchPopup extends StatelessWidget {
   final Widget body;
   final String? title;
   final String? footer;
+  final bool inputEnabled;
 
   @override
   Widget build(BuildContext context) => ConstrainedBox(
@@ -270,6 +272,7 @@ class SearchPopup extends StatelessWidget {
                       label: inputLabel,
                       child: TextField(
                         autofocus: true,
+                        enabled: inputEnabled,
                         style: KrillType.uiBody,
                         onChanged: onChanged,
                         onSubmitted: (_) => onAccept(),

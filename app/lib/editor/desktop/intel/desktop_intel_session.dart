@@ -23,6 +23,7 @@ class DesktopIntelSession {
     this.onMessage,
     this.onLocations,
     this.onHierarchy,
+    this.workspaceRoot,
   }) : _machine = machine,
        client = LspClient(call: machine.call, newKey: nextEditKey) {
     status = LspStatusModel(client: client, caps: caps, bridge: bridge);
@@ -56,6 +57,7 @@ class DesktopIntelSession {
   final void Function(String message, int type)? onMessage;
   final VoidCallback? onLocations;
   final VoidCallback? onHierarchy;
+  final String? Function()? workspaceRoot;
   final caps = CapabilityRegistry();
   late final LspStatusModel status;
   late final EditorDiagnostics diagnostics;
