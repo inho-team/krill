@@ -157,7 +157,7 @@ pub(crate) fn wait_pipe(fd: &impl AsFd, flags: PollFlags, wait: Duration) -> io:
 fn drain_stderr(mut input: impl Read + AsFd, mut log: File, stop: &AtomicBool) -> io::Result<()> {
     let mut bytes = [0; 8192];
     let mut remaining = MAX_LOG_BYTES;
-    while !stop.load(Ordering::Acquire) {
+    loop {
         match input.read(&mut bytes) {
             Ok(0) => return Ok(()),
             Ok(size) => {
@@ -166,15 +166,20 @@ fn drain_stderr(mut input: impl Read + AsFd, mut log: File, stop: &AtomicBool) -
                     // A failed log must not prevent the child from writing stderr.
                     remaining = log.write_all(bytes).map_or(0, |()| remaining - count);
                 }
+                if remaining == 0 && stop.load(Ordering::Acquire) {
+                    return Ok(());
+                }
             }
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                if stop.load(Ordering::Acquire) {
+                    return Ok(());
+                }
                 wait_pipe(&input, PollFlags::IN, Duration::from_millis(100))?;
             }
             Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
             Err(error) => return Err(error),
         }
     }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -183,7 +188,7 @@ mod tests {
     use std::os::unix::fs::PermissionsExt as _;
     use std::time::Duration;
 
-    use super::spawn;
+    use super::{drain_stderr, set_nonblocking, spawn};
     use crate::lsp::tests::{Fixture, alive, until};
     use crate::platform::group_members;
 
@@ -206,6 +211,21 @@ mod tests {
         process.terminate(Duration::from_secs(2));
         assert!(!alive(pid));
         assert!(!alive(child));
+    }
+
+    #[test]
+    fn stderr_already_buffered_is_kept_on_shutdown() {
+        use std::io::Write as _;
+        use std::os::unix::net::UnixStream;
+        use std::sync::atomic::AtomicBool;
+
+        let fixture = Fixture::new();
+        let (reader, mut writer) = UnixStream::pair().unwrap();
+        set_nonblocking(&reader).unwrap();
+        writer.write_all(b"startup failed").unwrap();
+        let log = fs::File::create(fixture.stderr()).unwrap();
+        drain_stderr(reader, log, &AtomicBool::new(true)).unwrap();
+        assert_eq!(fs::read(fixture.stderr()).unwrap(), b"startup failed");
     }
 
     #[test]
