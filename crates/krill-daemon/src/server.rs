@@ -63,6 +63,16 @@ pub(crate) struct Server {
     push: Arc<crate::push::Push>,
 }
 
+impl Server {
+    /// Schedules delivery for a newly committed Inbox item on platforms with push support.
+    pub(crate) fn schedule_inbox(&self, item: i64) {
+        #[cfg(unix)]
+        self.push.schedule_inbox(item);
+        #[cfg(not(unix))]
+        let _ = item;
+    }
+}
+
 /// Runs the session's core until an OS signal or RPC requests shutdown.
 ///
 /// The session lock is held from runtime startup through socket removal and shutdown.

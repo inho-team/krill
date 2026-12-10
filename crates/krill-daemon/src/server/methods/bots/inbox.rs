@@ -227,10 +227,13 @@ fn notify(server: &Server, request: &wire::Notify) -> Result<Value, RpcError> {
         )?;
         pushed = item.id;
         result(item, None, "The user sees it in their Inbox.")
-    });
+    })?;
     // A replayed request pushed nothing, so there is nothing to announce.
-    if pushed == 0 {
-        return outcome;
+    if pushed != 0 {
+        server.schedule_inbox(pushed);
+        server
+            .runtime
+            .publish_domain(DomainEvent::Inbox { id: pushed });
     }
-    published(server, pushed, outcome)
+    Ok(outcome)
 }

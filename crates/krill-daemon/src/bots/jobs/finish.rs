@@ -257,6 +257,7 @@ pub(crate) fn close(server: &Server, run: i64, job: i64, outcome: &Outcome) {
                 status: outcome.status.as_str().into(),
             });
             for id in closed.inbox {
+                server.schedule_inbox(id);
                 server.runtime.publish_domain(DomainEvent::Inbox { id });
             }
             if closed.disabled {
@@ -281,7 +282,10 @@ pub(crate) fn report_blocked(server: &Server, job_id: i64, terminal: TermId) {
         push(tx, &job, InboxKind::JobBlocked, &body, wall_ms()).map(Some)
     });
     match pushed {
-        Ok(Some(id)) => server.runtime.publish_domain(DomainEvent::Inbox { id }),
+        Ok(Some(id)) => {
+            server.schedule_inbox(id);
+            server.runtime.publish_domain(DomainEvent::Inbox { id });
+        }
         Ok(None) => {}
         Err(error) => diagnostic(format_args!("cannot report blocked job {job_id}: {error}")),
     }

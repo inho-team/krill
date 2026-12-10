@@ -119,13 +119,15 @@ function signBody(body: string, time: number, nonce: string, signer = primary) {
 
 function send(handle: string, options: {
   signer?: typeof primary;
+  kind?: string;
+  term?: string;
   time?: number;
   nonce?: string;
   signature?: string;
   ip?: string;
 } = {}) {
   const { signer = primary, time = unixTime(), nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64url") } = options;
-  const body = JSON.stringify({ handle, kind: "blocked", term: "term_1" });
+  const body = JSON.stringify({ handle, kind: options.kind ?? "blocked", term: options.term ?? "term_1" });
   return request("/v1/send", {
     method: "POST",
     body,
@@ -237,6 +239,23 @@ test("send_signed_request_calls_fcm_with_data_only", async () => {
     return Response.json({});
   });
   expect((await send(handle)).status).toBe(202);
+});
+
+test("accepts_inbox_kind", async () => {
+  const handle = await registered();
+  mockOAuth();
+  expectOutbound(fcm + sendPath, async (request) => {
+    expect(await request.json()).toMatchObject({
+      message: { data: { kind: "inbox", term: "i42" } },
+    });
+    return Response.json({});
+  });
+  expect((await send(handle, { kind: "inbox", term: "i42" })).status).toBe(202);
+});
+
+test("rejects_unknown_kind", async () => {
+  expect((await send(await registered(), { kind: "unknown" })).status).toBe(400);
+  expect(outbound).not.toHaveBeenCalled();
 });
 
 test("signature_matches_gateway_vector", () => {

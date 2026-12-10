@@ -70,6 +70,7 @@ pub(super) fn propose(server: &Server, request: &wire::ProposeParams) -> Result<
         })
     })?;
     if let Some((batch, item)) = ready {
+        server.schedule_inbox(item);
         publish_inbox(server, &[item]);
         server.runtime.publish_domain(DomainEvent::Wiki {
             kind: "batch_ready",
@@ -320,10 +321,10 @@ pub(super) fn apply(server: &Server, request: &wire::BatchApplyParams) -> Result
             }
         };
     let counts = Counts::of(&decisions);
-    let mut touched = Vec::new();
+    let mut conflict_item = None;
     let result = receipt.mutate(server, |tx| {
         let status = ledger::settle(tx, batch.id, &decisions, commit.as_deref(), now)?;
-        touched = settle_inbox(tx, &batch, &decisions, now)?;
+        conflict_item = settle_inbox(tx, &batch, &decisions, now)?;
         to_value(wire::BatchApplyResult {
             status: wire_status(status),
             applied: counts.applied,
@@ -336,7 +337,11 @@ pub(super) fn apply(server: &Server, request: &wire::BatchApplyParams) -> Result
             }),
         })
     })?;
-    publish_inbox(server, &touched);
+    if let Some(id) = conflict_item {
+        server.schedule_inbox(id);
+    }
+    publish_inbox(server, conflict_item.as_slice());
+    publish_inbox(server, batch.inbox_id.as_slice());
     server.runtime.publish_domain(DomainEvent::Wiki {
         kind: "applied",
         batch: batch.id,
@@ -392,21 +397,22 @@ fn log_lines(changes: &[Change], decisions: &[(i64, Decision)]) -> Vec<String> {
         .collect()
 }
 
-/// Reports conflicts and closes the batch's Inbox item; returns the Inbox items touched.
+/// Closes the batch's Inbox item and returns the ID of any new conflict item.
 fn settle_inbox(
     tx: &Transaction<'_>,
     batch: &ledger::Batch,
     decisions: &[(i64, Decision)],
     now: i64,
-) -> Result<Vec<i64>, StoreError> {
-    let mut touched = Vec::new();
+) -> Result<Option<i64>, StoreError> {
     let conflicts: Vec<&str> = batch
         .changes
         .iter()
         .filter(|change| decisions.contains(&(change.id, Decision::Conflict)))
         .map(|change| change.path.as_str())
         .collect();
-    if !conflicts.is_empty() {
+    let conflict = if conflicts.is_empty() {
+        None
+    } else {
         let title = format!("위키 묶음 #{} 충돌 {}건", batch.id, conflicts.len());
         let body = format!(
             "These pages changed after the proposal and were left as they are:\n{}",
@@ -426,13 +432,12 @@ fn settle_inbox(
             },
             now,
         )?;
-        touched.push(item.id);
-    }
+        Some(item.id)
+    };
     if let Some(id) = batch.inbox_id {
         let _item = inbox::done(tx, id, now)?;
-        touched.push(id);
     }
-    Ok(touched)
+    Ok(conflict)
 }
 
 pub(super) fn reject_batch(

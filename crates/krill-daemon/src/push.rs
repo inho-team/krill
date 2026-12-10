@@ -30,9 +30,14 @@ enum Kind {
     Blocked,
     Done,
     Test,
+    Inbox,
 }
 
-type Notice = (u32, Kind);
+#[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
+enum Notice {
+    Term(u32, Kind),
+    Inbox(i64),
+}
 
 pub(crate) struct Push {
     remote: Arc<Remote>,
@@ -97,10 +102,18 @@ impl Push {
             Some(AgentState::Done) => Kind::Done,
             _ => return,
         };
+        self.schedule_notice(Notice::Term(event.term, kind));
+    }
+
+    /// Schedules delivery for a newly committed Inbox item.
+    pub(crate) fn schedule_inbox(self: &Arc<Self>, item: i64) {
+        self.schedule_notice(Notice::Inbox(item));
+    }
+
+    fn schedule_notice(self: &Arc<Self>, notice: Notice) {
         let Some(gateway) = self.remote.push_gateway() else {
             return;
         };
-        let notice = (event.term, kind);
         let mut recent = self.recent();
         recent.retain(|_, sent| sent.is_none_or(|at| at.elapsed() < DEBOUNCE));
         let Entry::Vacant(entry) = recent.entry(notice) else {
@@ -137,7 +150,10 @@ impl Push {
             return Ok(false);
         }
         let sender = Sender::new(gateway, &self.key_path)?;
-        let term = notice.0.to_string();
+        let (kind, term) = match notice {
+            Notice::Term(id, kind) => (kind, id.to_string()),
+            Notice::Inbox(id) => (Kind::Inbox, format!("i{id}")),
+        };
         let mut sent = false;
         for (id, handle) in offline {
             if self.remote.push_gateway().as_deref() != Some(gateway) {
@@ -150,7 +166,7 @@ impl Push {
                 let _pending = self.recent().insert(notice, Some(Instant::now()));
                 sent = true;
             }
-            match self.deliver(&sender, &id, &handle, notice.1, &term) {
+            match self.deliver(&sender, &id, &handle, kind, &term) {
                 Ok(202 | 403 | 404 | 410) => {}
                 Ok(status) => diagnostic(format_args!("push gateway returned HTTP {status}")),
                 Err(error) => diagnostic(format_args!("push delivery failed: {error}")),

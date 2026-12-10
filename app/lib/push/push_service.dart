@@ -9,9 +9,13 @@ String? notificationText(String kind, String language) =>
       ('blocked', true) => '응답이 필요해요',
       ('done', true) => '끝났어요',
       ('test', true) => '알림 시험이에요',
+      ('inbox', true) => '검토할 항목이 있어요',
+      ('decision', true) => '결정이 필요해요',
       ('blocked', false) => 'Needs you',
       ('done', false) => 'Done',
       ('test', false) => 'This is a test notification',
+      ('inbox', false) => 'Something to review',
+      ('decision', false) => 'Decision needed',
       _ => null,
     };
 

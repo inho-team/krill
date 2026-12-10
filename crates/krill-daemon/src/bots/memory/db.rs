@@ -3,7 +3,7 @@ use krill_core::bots::memory::store;
 use krill_core::bots::registry::{self, Bot};
 use krill_core::store::{StoreError, Transaction};
 
-use super::{Changes, QUEUE_KEEP, Queue};
+use super::{Changes, InboxChange, QUEUE_KEEP, Queue};
 use crate::store_handle::StoreHandle;
 
 pub(super) fn queued_bots(db: &StoreHandle) -> Result<Vec<Bot>, StoreError> {
@@ -34,21 +34,24 @@ pub(super) fn queued(db: &StoreHandle, bot_id: i64) -> Result<Vec<String>, Store
     })
 }
 
-pub(super) fn finish(changes: &Changes<'_>, tx: &Transaction<'_>) -> Result<Vec<i64>, StoreError> {
+pub(super) fn finish(
+    changes: &Changes<'_>,
+    tx: &Transaction<'_>,
+) -> Result<Vec<InboxChange>, StoreError> {
     let mut ids = Vec::new();
     if let Some((before, after)) = &changes.hash {
         let bot = &changes.bot.name;
         let stored = store::last_hash(tx, changes.bot.id)?;
         if stored.is_some_and(|hash| hash != *before) {
             let title = format!("봇 {bot}의 MEMORY.md가 krill 밖에서 바뀌었습니다.");
-            ids.push(push(
+            ids.push(InboxChange::Created(push(
                 tx,
                 InboxKind::Notify,
                 Some(bot),
                 &title,
                 "",
                 changes.now,
-            )?);
+            )?));
         }
         store::set_last_hash(tx, changes.bot.id, after)?;
     }
@@ -58,7 +61,10 @@ pub(super) fn finish(changes: &Changes<'_>, tx: &Transaction<'_>) -> Result<Vec<
     Ok(ids)
 }
 
-fn finish_queue(changes: &Changes<'_>, tx: &Transaction<'_>) -> Result<Option<i64>, StoreError> {
+fn finish_queue(
+    changes: &Changes<'_>,
+    tx: &Transaction<'_>,
+) -> Result<Option<InboxChange>, StoreError> {
     let bot = changes.bot;
     let body = match &changes.queue {
         Queue::Keep => return Ok(None),
@@ -90,7 +96,7 @@ fn finish_queue(changes: &Changes<'_>, tx: &Transaction<'_>) -> Result<Option<i6
 pub(crate) fn sync_proposal_item(
     tx: &Transaction<'_>,
     now: i64,
-) -> Result<Option<i64>, StoreError> {
+) -> Result<Option<InboxChange>, StoreError> {
     let count: i64 = tx.query_row(
         "SELECT count(*) FROM bot_memory_proposals WHERE status = 'pending'",
         [],
@@ -114,7 +120,7 @@ fn sync_item(
     title: &str,
     body: Option<&str>,
     now: i64,
-) -> Result<Option<i64>, StoreError> {
+) -> Result<Option<InboxChange>, StoreError> {
     let mut query = tx.prepare(
         "SELECT id FROM inbox WHERE kind = ?1 AND bot IS ?2 AND done_at IS NULL ORDER BY id DESC LIMIT 1",
     )?;
@@ -126,13 +132,15 @@ fn sync_item(
         (Some(id), Some(body)) => {
             tx.execute("UPDATE inbox SET body = ?1 WHERE id = ?2", (body, id))
                 .map(drop)?;
-            Ok(Some(id))
+            Ok(Some(InboxChange::Updated(id)))
         }
         (Some(id), None) => {
             let _item = inbox::done(tx, id, now)?;
-            Ok(Some(id))
+            Ok(Some(InboxChange::Updated(id)))
         }
-        (None, Some(body)) => push(tx, kind, bot, title, body, now).map(Some),
+        (None, Some(body)) => {
+            push(tx, kind, bot, title, body, now).map(|id| Some(InboxChange::Created(id)))
+        }
         (None, None) => Ok(None),
     }
 }

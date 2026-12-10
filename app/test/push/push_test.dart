@@ -114,6 +114,13 @@ void main() {
     expect(notificationText('unknown', 'ko'), isNull);
   });
 
+  test('notification_text_for_inbox_and_decision', () {
+    expect(notificationText('inbox', 'ko'), '검토할 항목이 있어요');
+    expect(notificationText('inbox', 'en'), 'Something to review');
+    expect(notificationText('decision', 'ko'), '결정이 필요해요');
+    expect(notificationText('decision', 'en'), 'Decision needed');
+  });
+
   test('tap_opens_matching_session_or_list', () async {
     final h = _Harness();
     await h.service.connected('a', h.machine('a', _keyA));
