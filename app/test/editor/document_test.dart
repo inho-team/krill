@@ -23,6 +23,7 @@ class FakeEditorRpc implements EditorRpc {
   int version = 1;
   bool disconnectEdits = false;
   bool binary = false;
+  Object? changeError;
 
   @override
   Stream<DocEvent> get docEvents => events.stream;
@@ -53,6 +54,7 @@ class FakeEditorRpc implements EditorRpc {
         -1,
         'unavailable',
       ),
+      'doc.change' when changeError != null => throw changeError!,
       'doc.change' => {'version': ++version},
       'doc.close' => {},
       _ => throw StateError(method),
@@ -214,6 +216,47 @@ void main() {
 
     expect(doc.leasedByMe, isTrue);
     expect(doc.controller.text, 'remote');
+  });
+
+  test('too_large_edit_resyncs_and_marks_document_read_only', () async {
+    await doc.open();
+    rpc.changeError = const RpcFailure(-1, 'fs_too_large');
+    doc.controller.replaceSelection('x');
+    await flush();
+    expect(rpc.called('doc.open'), hasLength(2));
+    expect(doc.readOnlyReason, ReadOnlyReason.tooLarge);
+    expect(doc.controller.text, 'abc');
+  });
+
+  test('non_transport_edit_rejections_resync_and_notify', () async {
+    final notices = <EditorNotice>[];
+    final sub = doc.notices.listen(notices.add);
+    addTearDown(sub.cancel);
+    await doc.open();
+    for (final error in [
+      const RpcFailure(-1, 'invalid_range'),
+      ArgumentError(),
+    ]) {
+      rpc.changeError = error;
+      doc.controller.replaceSelection('x');
+      await flush();
+      expect(doc.controller.text, 'abc');
+    }
+    expect(rpc.called('doc.open'), hasLength(3));
+    expect(notices.map((notice) => notice.name), [
+      'editRejected',
+      'editRejected',
+    ]);
+  });
+
+  test('close_attempts_rpc_while_offline', () async {
+    await doc.open();
+    rpc.disconnectEdits = true;
+    doc.controller.replaceSelection('x');
+    await flush();
+    expect(rpc.called('doc.open'), hasLength(1));
+    await doc.close();
+    expect(rpc.called('doc.close'), hasLength(1));
   });
 
   test('registry_opens_once_per_path', () async {

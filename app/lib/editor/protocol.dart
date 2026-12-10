@@ -202,6 +202,7 @@ class BlameLine {
 }
 
 abstract final class EditorErrors {
+  static const unavailable = 'unavailable';
   static const fsConflict = 'fs_conflict';
   static const fsForbidden = 'fs_forbidden';
   static const fsTooLarge = 'fs_too_large';
@@ -221,7 +222,7 @@ abstract final class EditorErrors {
 
   static String code(Object error) => error is RpcFailure
       ? error.message.split(RegExp(r'[:\s]')).first
-      : 'unavailable';
+      : 'unexpected_error';
 }
 
 class FileCommit {

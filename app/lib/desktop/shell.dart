@@ -79,6 +79,7 @@ class _DesktopShellState extends State<DesktopShell> {
         _toast(switch (notice) {
           EditorNotice.reloadedRemote => _l10n.editor_reloaded_remote,
           EditorNotice.leaseLost => _l10n.editor_lease_lost,
+          EditorNotice.editRejected => _l10n.editor_edit_rejected,
         }, kind: ToastKind.warning);
       }
       ..onError = (_) {

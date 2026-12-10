@@ -19,7 +19,7 @@ enum DiskState { inSync, changedOnDisk, deletedOnDisk }
 
 enum OpenFailure { binary, forbidden, notFound, other }
 
-enum EditorNotice { reloadedRemote, leaseLost }
+enum EditorNotice { reloadedRemote, leaseLost, editRejected }
 
 class EditorDocument extends ChangeNotifier {
   EditorDocument({
@@ -63,6 +63,7 @@ class EditorDocument extends ChangeNotifier {
   bool _closed = false;
   bool _updating = false;
   bool _tooLarge = false;
+  bool _sizeRejected = false;
   bool _offline = false;
   String? _recoveryRemoteText;
   bool _recoveryRemoteDirty = false;
@@ -149,7 +150,7 @@ class EditorDocument extends ChangeNotifier {
     leaseHolder = result.lease;
     diskHash = result.diskHash;
     dirty = result.dirty || (keepBuffer && _pending.isNotEmpty);
-    _tooLarge = result.readOnly;
+    _tooLarge = result.readOnly || _sizeRejected;
     failure = null;
     if (!keepBuffer) _replaceText(result.text);
   }
@@ -194,9 +195,9 @@ class EditorDocument extends ChangeNotifier {
     await _reconnected?.cancel();
     try {
       await _sending;
-      if (_attached && !_offline) await rpc.call('doc.close', {'path': path});
+      if (_attached) await rpc.call('doc.close', {'path': path});
     } on RpcFailure catch (error) {
-      if (EditorErrors.code(error) != 'unavailable') rethrow;
+      if (EditorErrors.code(error) != EditorErrors.unavailable) rethrow;
     } finally {
       spanCache?.dispose();
       spanCache = null;
@@ -252,6 +253,7 @@ class EditorDocument extends ChangeNotifier {
     if (_closed) return;
     _pending.clear();
     _recoveryRemoteText = null;
+    _sizeRejected = false;
     version = result['version'] as int;
     _replaceText(result['text'] as String);
     dirty = false;
@@ -301,7 +303,7 @@ class EditorDocument extends ChangeNotifier {
         _recoveryRemoteText != null ||
         _saveBarrier ||
         _closed ||
-        !leasedByMe) {
+        readOnly) {
       return;
     }
     _sending = _send().whenComplete(() {
@@ -328,15 +330,27 @@ class EditorDocument extends ChangeNotifier {
     } catch (error) {
       if (_epoch != epoch || _closed) return;
       final code = EditorErrors.code(error);
-      if (code == EditorErrors.docVersionMismatch ||
-          code == EditorErrors.docNotLeased) {
-        if (code == EditorErrors.docNotLeased) _loseLease(null);
-        unawaited(_recover());
-      } else {
+      if (code == EditorErrors.unavailable) {
         _pending.insertAll(0, batch);
         _offline = true;
+        return;
       }
+      if (code == EditorErrors.docNotLeased) {
+        _loseLease(null);
+      } else if (code != EditorErrors.docVersionMismatch &&
+          code != EditorErrors.fsTooLarge) {
+        _notices.add(EditorNotice.editRejected);
+      }
+      unawaited(_recoverAfterError(code));
     }
+  }
+
+  Future<void> _recoverAfterError(String code) {
+    if (code == EditorErrors.fsTooLarge) {
+      _tooLarge = _sizeRejected = true;
+      notifyListeners();
+    }
+    return _recover();
   }
 
   Future<SaveResult> save() => _save();
@@ -367,7 +381,9 @@ class EditorDocument extends ChangeNotifier {
     if (!leasedByMe || _closed) {
       return const SaveFailed(EditorErrors.docNotLeased);
     }
-    if (_pending.isNotEmpty || _offline) return const SaveFailed('unavailable');
+    if (_pending.isNotEmpty || _offline) {
+      return const SaveFailed(EditorErrors.unavailable);
+    }
     _saveBarrier = true;
     try {
       final reply = await _mutate('doc.save', {
@@ -387,9 +403,15 @@ class EditorDocument extends ChangeNotifier {
       return Saved(hash);
     } catch (error) {
       final code = EditorErrors.code(error);
-      return code == EditorErrors.fsConflict
-          ? await readConflict()
-          : SaveFailed(code);
+      if (code == EditorErrors.fsConflict) return await readConflict();
+      if (!_closed) {
+        if (code == EditorErrors.unavailable) {
+          _offline = true;
+        } else {
+          await _recoverAfterError(code);
+        }
+      }
+      return SaveFailed(code);
     } finally {
       _saveBarrier = false;
       _pump();
@@ -502,6 +524,7 @@ class EditorDocument extends ChangeNotifier {
       final confirmed = _confirmed?.codeLines.asString(lineBreak);
       final result = await _openRpc();
       if (_closed) return;
+      if (reconnect) _sizeRejected = false;
       _applySnapshot(result, keepBuffer: true);
       _offline = false;
       var remote = result.text;
@@ -540,8 +563,13 @@ class EditorDocument extends ChangeNotifier {
       dirty = result.dirty;
       _replaceText(remote);
       if (!_closed) notifyListeners();
-    } catch (_) {
-      _offline = true;
+    } catch (error) {
+      if (_closed) return;
+      _offline = EditorErrors.code(error) == EditorErrors.unavailable;
+      if (!_offline) {
+        _pending.clear();
+        _notices.add(EditorNotice.editRejected);
+      }
     }
   }
 

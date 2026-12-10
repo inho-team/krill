@@ -607,6 +607,7 @@
   "editor_recovery_conflict": "내 편집 내용이 데몬 버전과 달라요",
   "editor_compare_remote": "버전 비교",
   "editor_use_remote": "데몬 버전 쓰기",
+  "editor_edit_rejected": "편집 내용을 동기화하지 못했어요",
   "editor_take_lease": "여기서 편집",
   "editor_disk_changed": "디스크의 파일이 바뀌었어요",
   "editor_disk_deleted": "디스크에서 파일이 지워졌어요",

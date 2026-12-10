@@ -607,6 +607,7 @@
   "editor_recovery_conflict": "Your edits differ from the version on the daemon",
   "editor_compare_remote": "Compare versions",
   "editor_use_remote": "Use daemon version",
+  "editor_edit_rejected": "The editor could not sync your changes",
   "editor_take_lease": "Edit here",
   "editor_disk_changed": "The file changed on disk",
   "editor_disk_deleted": "The file was deleted from disk",
