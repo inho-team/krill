@@ -815,6 +815,7 @@
   "editor_m_comment_send": "Send",
   "editor_m_comment_send_confirm": "Send anyway",
   "review_approval_forbidden": "This connection can't approve. Open it in the Krill app or on a paired device.",
+  "review_binary_file": "Binary file",
   "scm_git_busy": "Wait for the other Git operation to finish, then try again.",
   "scm_nothing_to_commit": "No changes are staged. Stage your changes before committing.",
   "scm_branch_not_pushed": "Push the current branch before opening a pull request.",
