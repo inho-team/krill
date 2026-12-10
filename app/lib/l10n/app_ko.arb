@@ -777,6 +777,8 @@
   "editor_m_deleted_on_disk": "디스크에서 파일이 지워졌어요",
   "editor_m_review_only": "폰에서는 읽기만 해요",
   "editor_m_file_error": "파일을 열지 못했어요",
+  "editor_m_diag_chip": "오류 {e} · 경고 {w}",
+  "editor_m_diagnostics": "진단",
   "@editor_m_fold": {
     "placeholders": {
       "n": {
@@ -788,6 +790,16 @@
     "placeholders": {
       "device": {
         "type": "String"
+      }
+    }
+  },
+  "@editor_m_diag_chip": {
+    "placeholders": {
+      "e": {
+        "type": "int"
+      },
+      "w": {
+        "type": "int"
       }
     }
   }

@@ -8,11 +8,15 @@ import '../../mobile/first_connection.dart';
 import '../../mobile/fleet.dart';
 import '../../theme/tokens.dart';
 import '../desktop/path_links.dart';
+import '../diagnostics.dart';
 import '../document.dart';
 import '../protocol.dart';
 import '../syntax.dart';
+import '../intel/intel_bridge.dart' show Diagnostic;
 import '../unified_diff.dart';
 import 'code_view.dart';
+import 'diagnostics_feed.dart';
+import 'diagnostics_sheet.dart';
 import 'inline_diff.dart';
 import 'lease_banner.dart';
 import 'mobile_doc.dart';
@@ -33,6 +37,7 @@ class FileScreen extends StatefulWidget {
     required this.origin,
     this.initialLine,
     this.document,
+    this.diagnostics,
     this.onEdit,
     this.syntax = rustSyntaxHighlighter,
   });
@@ -42,6 +47,7 @@ class FileScreen extends StatefulWidget {
   final SessionRef origin;
   final int? initialLine;
   final MobileDoc? document;
+  final EditorDiagnostics? diagnostics;
   final OpenMobileEdit? onEdit;
   final SyntaxHighlighterFactory syntax;
 
@@ -52,6 +58,9 @@ class FileScreen extends StatefulWidget {
 class _FileScreenState extends State<FileScreen> {
   final _code = MobileCodeController();
   MobileEditorRpc? _rpc;
+  MobileDiagnostics? _retainedDiagnostics;
+  EditorDiagnostics? get _diagnostics =>
+      widget.diagnostics ?? _retainedDiagnostics?.diagnostics;
   MobileDoc? _doc;
   bool _ready = false;
   int? _visibleLine;
@@ -60,6 +69,13 @@ class _FileScreenState extends State<FileScreen> {
   void initState() {
     super.initState();
     _doc = widget.document;
+    if (_doc == null) {
+      _retainedDiagnostics = MobileDiagnostics.retain(
+        widget.fleet,
+        widget.machineId,
+      );
+    }
+    _diagnostics?.addListener(_diagnosticsChanged);
     if (_doc == null) {
       unawaited(_open());
     } else {
@@ -80,10 +96,13 @@ class _FileScreenState extends State<FileScreen> {
       widget.path,
       rpc: rpc,
       syntax: widget.syntax,
+      shift: _diagnostics?.shift,
+      removeDiagnostics: _diagnostics?.remove,
     );
     if (!mounted) {
       await opened.close();
       rpc.dispose();
+      _retainedDiagnostics?.release();
       return;
     }
     setState(() {
@@ -100,9 +119,18 @@ class _FileScreenState extends State<FileScreen> {
 
   @override
   void dispose() {
+    _diagnostics?.removeListener(_diagnosticsChanged);
     _code.dispose();
+    if (widget.document == null && _rpc == null) {
+      _retainedDiagnostics?.release();
+    }
     if (_doc case final doc? when widget.document == null) {
-      unawaited(doc.close().whenComplete(() => _rpc?.dispose()));
+      unawaited(
+        doc.close().whenComplete(() {
+          _rpc?.dispose();
+          _retainedDiagnostics?.release();
+        }),
+      );
     }
     super.dispose();
   }
@@ -116,6 +144,7 @@ class _FileScreenState extends State<FileScreen> {
       final document = mobile?.doc;
       final absolute = document?.path ?? widget.path;
       final path = mobileRelativePath(widget.root, absolute);
+      final diagnostics = _diagnostics;
       final large = document?.readOnlyReason == ReadOnlyReason.tooLarge;
       final canEdit =
           widget.onEdit != null &&
@@ -128,6 +157,12 @@ class _FileScreenState extends State<FileScreen> {
         appBar: AppBar(
           title: MobileTitle(editorBasename(path)),
           actions: [
+            if (diagnostics != null && document?.isAttached == true)
+              MobileDiagnosticsChip(
+                diagnostics: diagnostics,
+                path: absolute,
+                onLine: _jumpToLine,
+              ),
             if (canEdit && localLease)
               IconButton(
                 tooltip: copy.editor_m_edit,
@@ -166,6 +201,25 @@ class _FileScreenState extends State<FileScreen> {
     },
   );
 
+  void _diagnosticsChanged() {
+    if (_diagnostics?.lastChangedPath == _doc?.doc.path && mounted) {
+      setState(() {});
+    }
+  }
+
+  void _jumpToLine(int line) => _code.jumpToRow(line - 1);
+
+  Future<void> _lineDiagnostics(int line, List<Diagnostic> diagnostics) async {
+    final highlighted = diagnostics
+        .where(
+          (item) =>
+              item.range.start.line < line && line <= item.range.end.line + 1,
+        )
+        .toList();
+    final selected = await showMobileDiagnostics(context, highlighted);
+    if (mounted && selected != null) _jumpToLine(selected);
+  }
+
   Widget _body(AppLocalizations copy, MobileDoc? mobile) {
     final doc = mobile?.doc;
     if (!_ready) return const Center(child: CircularProgressIndicator());
@@ -180,6 +234,7 @@ class _FileScreenState extends State<FileScreen> {
     if (error != null) return Center(child: Text(error));
     final cache = doc!.spanCache;
     final lines = doc.controller.codeLines;
+    final diagnostics = _diagnostics?.forPath(doc.path) ?? const <Diagnostic>[];
     return ListenableBuilder(
       listenable: Listenable.merge([cache]),
       builder: (context, _) => MobileCodeView(
@@ -189,6 +244,9 @@ class _FileScreenState extends State<FileScreen> {
         rowBuilder: (index) =>
             CodeRow(PatchLineKind.context, null, index + 1, lines[index].text),
         syntaxFor: (row) => cache?.line(row.newLine! - 1),
+        underlinesFor: (row) =>
+            underlinesForLine(diagnostics, row.newLine! - 1, row.text),
+        onDiagnosticTap: (row) => _lineDiagnostics(row.newLine!, diagnostics),
         onVisibleLines: (first, last) {
           _visibleLine = first;
           cache?.request(first - 1, last - 1);

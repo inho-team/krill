@@ -10,13 +10,17 @@ import '../../mobile/fleet.dart';
 import '../../model/protocol.dart';
 import '../../theme/tokens.dart';
 import '../desktop/path_links.dart';
+import '../diagnostics.dart';
 import '../document.dart';
 import '../protocol.dart';
 import '../rpc.dart';
 import '../syntax.dart';
+import '../intel/intel_bridge.dart' show Diagnostic;
 import '../unified_diff.dart';
 import 'changes_screen.dart';
 import 'code_view.dart';
+import 'diagnostics_feed.dart';
+import 'diagnostics_sheet.dart';
 import 'file_screen.dart';
 import 'inline_diff.dart';
 import 'lease_banner.dart';
@@ -50,6 +54,8 @@ class _DiffScreenState extends State<DiffScreen> {
   StreamSubscription<DocEvent>? _events;
   StreamSubscription<void>? _reconnected;
   late final MobileEditorRpc _rpc;
+  MobileDiagnostics? _retainedDiagnostics;
+  EditorDiagnostics? get _diagnostics => _retainedDiagnostics?.diagnostics;
   MobileDoc? _mobile;
   Future<MobileDoc>? _opening;
   EditorDocument? get _doc => _mobile?.doc;
@@ -70,6 +76,11 @@ class _DiffScreenState extends State<DiffScreen> {
   void initState() {
     super.initState();
     _rpc = MobileEditorRpc(widget.fleet, widget.machineId);
+    _retainedDiagnostics = MobileDiagnostics.retain(
+      widget.fleet,
+      widget.machineId,
+    );
+    _diagnostics?.addListener(_diagnosticsChanged);
     _rpc.addListener(_documentChanged);
     _events = _rpc.docEvents.listen(_onDocEvent);
     _reconnected = _rpc.reconnected.listen((_) => _scheduleRefresh());
@@ -150,6 +161,8 @@ class _DiffScreenState extends State<DiffScreen> {
             _absolute,
             rpc: rpc,
             syntax: widget.syntax,
+            shift: _diagnostics?.shift,
+            removeDiagnostics: _diagnostics?.remove,
           );
           mobile = await opening;
           if (!mounted || request != _request) return;
@@ -295,6 +308,7 @@ class _DiffScreenState extends State<DiffScreen> {
     unawaited(_events?.cancel());
     unawaited(_reconnected?.cancel());
     _oldCache?.dispose();
+    _diagnostics?.removeListener(_diagnosticsChanged);
     _rpc.removeListener(_documentChanged);
     _mobile?.removeListener(_documentChanged);
     unawaited(_close());
@@ -309,6 +323,7 @@ class _DiffScreenState extends State<DiffScreen> {
       await mobile?.close();
     } finally {
       _rpc.dispose();
+      _retainedDiagnostics?.release();
     }
   }
 
@@ -326,6 +341,7 @@ class _DiffScreenState extends State<DiffScreen> {
             origin: widget.origin,
             initialLine: _topLine,
             document: mobile,
+            diagnostics: _diagnostics,
             onEdit: widget.onEdit,
           ),
         ),
@@ -333,14 +349,54 @@ class _DiffScreenState extends State<DiffScreen> {
     );
   }
 
+  void _diagnosticsChanged() {
+    if (_diagnostics?.lastChangedPath == _doc?.path) _documentChanged();
+  }
+
+  void _jumpToLine(int line) {
+    var index = _rowForLine(line);
+    if (index < 0) return;
+    if (_rows[index] is FoldRow) {
+      _expand(index);
+      index = _rowForLine(line);
+    }
+    if (index >= 0) _code.jumpToRow(index);
+  }
+
+  Future<void> _lineDiagnostics(
+    CodeRow row,
+    List<Diagnostic> diagnostics,
+  ) async {
+    final line = row.newLine!;
+    final highlighted = diagnostics
+        .where(
+          (item) =>
+              item.range.start.line < line && line <= item.range.end.line + 1,
+        )
+        .toList();
+    final selected = await showMobileDiagnostics(context, highlighted);
+    if (mounted && selected != null) _jumpToLine(selected);
+  }
+
   @override
   Widget build(BuildContext context) {
     final copy = AppLocalizations.of(context);
     final failure = _doc?.failure == OpenFailure.binary;
+    final path = _doc?.path;
+    final diagnostics = _doc?.dirty == true || path == null || _binary
+        ? null
+        : _diagnostics;
+    final all = diagnostics?.forPath(path!) ?? const <Diagnostic>[];
     return Scaffold(
       appBar: AppBar(
         title: MobileTitle(editorBasename(_relative)),
         actions: [
+          if (diagnostics != null)
+            MobileDiagnosticsChip(
+              diagnostics: diagnostics,
+              path: path!,
+              onLine: _jumpToLine,
+            ),
           if (_mobile != null && !_binary && !failure)
             IconButton(
               tooltip: copy.editor_m_view_file,
@@ -387,6 +443,10 @@ class _DiffScreenState extends State<DiffScreen> {
                     onViewportChanged: _viewport,
                     onFoldTap: _lines.isEmpty ? null : _expand,
                     syntaxFor: _syntaxFor,
+                    underlinesFor: (row) => row.newLine == null
+                        ? const []
+                        : underlinesForLine(all, row.newLine! - 1, row.text),
+                    onDiagnosticTap: (row) => _lineDiagnostics(row, all),
                   ),
                 ),
               },

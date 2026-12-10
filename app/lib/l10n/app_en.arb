@@ -790,5 +790,17 @@
         "type": "String"
       }
     }
+  },
+  "editor_m_diag_chip": "Errors {e} · Warnings {w}",
+  "editor_m_diagnostics": "Diagnostics",
+  "@editor_m_diag_chip": {
+    "placeholders": {
+      "e": {
+        "type": "int"
+      },
+      "w": {
+        "type": "int"
+      }
+    }
   }
 }

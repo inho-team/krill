@@ -10,6 +10,8 @@ import '../protocol.dart';
 import '../rpc.dart';
 import '../syntax.dart';
 
+typedef DiagnosticsShift = void Function(String path, List<Change> changes);
+
 /// Preserves the editor's subscriptions when Fleet replaces a paused connection.
 class MobileEditorRpc extends ChangeNotifier implements EditorRpc {
   MobileEditorRpc(this.fleet, this.machineId) {
@@ -92,6 +94,8 @@ class MobileDoc extends ChangeNotifier {
     String path, {
     MobileEditorRpc? rpc,
     SyntaxHighlighterFactory syntax = rustSyntaxHighlighter,
+    DiagnosticsShift? shift,
+    void Function(String path)? removeDiagnostics,
   }) async {
     final wire = _DocumentRpc(rpc ?? MachineEditorRpc(machine));
     final doc = EditorDocument(
@@ -101,7 +105,14 @@ class MobileDoc extends ChangeNotifier {
       autoLease: false,
     );
     final mobile = MobileDoc._(doc, machine, rpc);
+    mobile._removeDiagnostics = removeDiagnostics;
+    doc.onRename = (from, _) => removeDiagnostics?.call(from);
     await doc.open();
+    if (shift != null) {
+      mobile._batches = doc.changeBatches.listen(
+        (batch) => shift(doc.path, batch.changes),
+      );
+    }
     return mobile;
   }
 
@@ -110,6 +121,8 @@ class MobileDoc extends ChangeNotifier {
   final MobileEditorRpc? _stable;
   late final StreamSubscription<void> _reconnected;
   Future<void>? _closing;
+  StreamSubscription<DocChangeBatch>? _batches;
+  void Function(String path)? _removeDiagnostics;
   void Function(int version, Holder? lease)? onReopened;
 
   bool get connected =>
@@ -135,9 +148,11 @@ class MobileDoc extends ChangeNotifier {
     doc.removeListener(_changed);
     (_stable ?? _machine).removeListener(_changed);
     await _reconnected.cancel();
+    await _batches?.cancel();
     try {
       await doc.close();
     } finally {
+      _removeDiagnostics?.call(doc.path);
       doc.dispose();
       dispose();
     }
