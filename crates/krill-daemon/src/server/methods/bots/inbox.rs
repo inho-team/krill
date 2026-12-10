@@ -198,6 +198,7 @@ fn notify(server: &Server, request: &wire::Notify) -> Result<Value, RpcError> {
         let item = inbox::push(
             tx,
             &NewInbox {
+                decision_id: None,
                 kind: InboxKind::Notify,
                 title: &request.title,
                 body: request.body.as_deref().unwrap_or_default(),

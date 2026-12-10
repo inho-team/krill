@@ -9,6 +9,7 @@ use crate::platform::Wake;
 use crate::runtime::{Runtime, TermId, diagnostic};
 
 mod scheduler;
+pub mod verify;
 mod waiter;
 
 pub use waiter::Waiter;

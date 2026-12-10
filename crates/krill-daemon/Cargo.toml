@@ -32,7 +32,7 @@ libc = "=0.2.191"
 notify = "=8.2.2"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "=0.61.2", features = ["Win32_System_Power"] }
+windows-sys = { version = "=0.61.2", features = ["Win32_System_Power", "Win32_System_JobObjects"] }
 
 [target.'cfg(unix)'.dev-dependencies]
 ed25519-dalek = "=3.0.0"

@@ -618,6 +618,7 @@ mod tests {
                         agenda_id: None,
                         message_id: None,
                         bot: Some("web"),
+                        decision_id: None,
                     },
                     10,
                 )?;

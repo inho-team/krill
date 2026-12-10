@@ -1,6 +1,6 @@
 import { b64url } from "./verify";
 
-export type PushKind = "blocked" | "done" | "test";
+export type PushKind = "blocked" | "decision" | "done" | "test";
 
 interface AccessToken {
   value: string;

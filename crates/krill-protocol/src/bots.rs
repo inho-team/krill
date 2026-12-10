@@ -270,6 +270,8 @@ pub enum WireInboxKind {
     BotMemory,
     /// A malformed bot memory document is holding queued work entries.
     BotMemoryBroken,
+    /// A decision bundle is awaiting answers.
+    Decision,
 }
 
 /// A bot as seen on the wire.
@@ -460,6 +462,9 @@ pub struct WireInboxItem {
     pub created_at: i64,
     /// Completion time in Unix milliseconds.
     pub done_at: Option<i64>,
+    /// Related decision bundle.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decision_id: Option<i64>,
 }
 
 /// Request for `bots.bot_create`.

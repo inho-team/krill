@@ -7,6 +7,7 @@ use std::process;
 use clap::ValueEnum;
 use krill_protocol::api::AgentKind;
 use krill_protocol::paths::SessionPaths;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::commands::Error;
@@ -14,9 +15,11 @@ use crate::commands::Error;
 mod claude;
 pub(crate) mod codex;
 pub(crate) mod config;
+pub(crate) mod slots;
 pub(crate) mod trust;
 
-#[derive(Clone, Copy, ValueEnum)]
+#[derive(Clone, Copy, Deserialize, PartialEq, Serialize, ValueEnum)]
+#[serde(rename_all = "lowercase")]
 pub(crate) enum Agent {
     Claude,
     Codex,

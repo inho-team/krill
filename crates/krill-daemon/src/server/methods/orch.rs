@@ -12,11 +12,12 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::orch::{Mailbox, MailboxState};
-use crate::runtime::{TermId, diagnostic};
+use crate::runtime::{TermId, TermInfo, diagnostic};
 use crate::store_handle::StoreHandle;
 
 use super::{Server, params, rpc_error};
 
+mod decision;
 mod mail;
 mod task;
 mod worker;
@@ -119,9 +120,15 @@ pub(super) fn call(server: &Server, method: &str, args: Value) -> Result<Value, 
         wire::RUN_CREATE => task::run_create(server, &params(args)?),
         wire::RUN_CURRENT => task::run_current(server, &params(args)?),
         wire::RUN_LIST => task::run_list(server, params(args)?),
+        wire::RUN_CONTRACT => task::run_contract(server, &params(args)?),
         wire::TASK_CREATE => task::task_create(server, &params(args)?),
         wire::TASK_LIST => task::task_list(server, &params(args)?),
         wire::TASK_UPDATE => task::task_update(server, &params(args)?),
+        wire::TASK_TAKEOVER => task::task_takeover(server, &params(args)?),
+        wire::DECIDE => decision::decide(server, &params(args)?),
+        wire::DECISION_ANSWER => decision::answer(server, &params(args)?),
+        wire::DECISION_SHOW => decision::show(server, &params(args)?),
+        wire::DECISION_LIST => decision::list(server, &params(args)?),
         wire::WORKER_PREPARE => worker::prepare(server, &params(args)?),
         wire::WORKER_SPAWN => worker::spawn(server, params(args)?),
         wire::SEND => mail::send(server, &params(args)?),
@@ -147,28 +154,33 @@ pub(in crate::server) fn restore(server: &Server) {
     {
         let state = read(server, |tx| {
             let mail = messages::pointer_state(tx, terminal.id.0)?;
-            let close = dispatches::auto_close_at(tx, terminal.id.0, terminal.holder_pid)?;
+            let verifying = dispatches::current(tx, terminal.id.0)?
+                .is_some_and(|dispatch| dispatch.status == "verifying");
+            let close = if verifying {
+                None
+            } else {
+                dispatches::auto_close_at(tx, terminal.id.0, terminal.holder_pid)?
+            };
             Ok((mail.unread != 0 && !mail.pointer_outstanding, close))
         });
         match state {
             Ok((unannounced, close)) => restore_terminal(server, &terminal, unannounced, close),
-            Err(error) => {
-                diagnostic(format_args!(
-                    "cannot restore orchestration state: {}",
-                    error.message
-                ));
-                return;
-            }
+            Err(error) => diagnostic(format_args!(
+                "cannot restore orchestration state for terminal {}: {}",
+                terminal.id.0, error.message
+            )),
         }
+    }
+    match write(server, dispatches::clear_verify_claims) {
+        Ok(_) => server.kick_verifier(),
+        Err(error) => diagnostic(format_args!(
+            "cannot restore the verification queue: {}",
+            error.message
+        )),
     }
 }
 
-fn restore_terminal(
-    server: &Server,
-    terminal: &crate::runtime::TermInfo,
-    unannounced: bool,
-    close: Option<i64>,
-) {
+fn restore_terminal(server: &Server, terminal: &TermInfo, unannounced: bool, close: Option<i64>) {
     if unannounced {
         notify(server, terminal.id.0);
     }
@@ -205,7 +217,7 @@ fn request_show(server: &Server, key: &wire::RequestKey) -> Result<Value, RpcErr
     })
 }
 
-pub(in crate::server) fn now() -> i64 {
+pub(crate) fn now() -> i64 {
     i64::try_from(
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -355,7 +367,17 @@ impl Receipt {
         server: &Server,
         op: impl FnOnce(&Transaction<'_>) -> Result<Value, StoreError>,
     ) -> Result<Value, RpcError> {
+        self.mutate_checked(server, |_| Ok(()), op)
+    }
+
+    fn mutate_checked(
+        &self,
+        server: &Server,
+        check: impl FnOnce(&Transaction<'_>) -> Result<(), StoreError>,
+        op: impl FnOnce(&Transaction<'_>) -> Result<Value, StoreError>,
+    ) -> Result<Value, RpcError> {
         write(server, |tx| {
+            check(tx)?;
             if let Some(result) = Self::existing(self.reserve(tx)?)? {
                 return Ok(result);
             }
@@ -366,7 +388,7 @@ impl Receipt {
     }
 }
 
-fn notify(server: &Server, terminal: u32) {
+pub(crate) fn notify(server: &Server, terminal: u32) {
     if let Err(error) = server.wake.notify(TermId(terminal)) {
         diagnostic(format_args!("cannot wake terminal {terminal}: {error}"));
     }
@@ -393,7 +415,14 @@ fn required_dispatch(tx: &Transaction<'_>, id: i64) -> Result<dispatches::Dispat
     dispatches::get(tx, id)?.ok_or_else(|| missing("dispatch", id))
 }
 
-fn close_worker(server: &Server, worker: dispatches::WorkerIdentity) {
+fn required_terminal(server: &Server, id: u32) -> Result<TermInfo, StoreError> {
+    server
+        .runtime
+        .terminal(TermId(id))
+        .map_err(|_| missing("terminal", i64::from(id)))
+}
+
+pub(crate) fn close_worker(server: &Server, worker: dispatches::WorkerIdentity) {
     if let Err(error) = server.wake.close_worker_later(
         TermId(worker.terminal_id),
         worker.holder_pid,

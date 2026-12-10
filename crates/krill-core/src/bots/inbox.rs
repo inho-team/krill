@@ -14,7 +14,7 @@ use crate::store::StoreError;
 pub const INBOX_NOT_FOUND: &str = "inbox_not_found";
 
 const COLUMNS: &str = "id, kind, title, body, ticket_id, job_id, agenda_id, message_id, bot, \
-                       created_at, done_at";
+                       created_at, done_at, decision_id";
 
 fn rejected(code: &'static str, message: impl Into<String>) -> StoreError {
     StoreError::Orchestration {
@@ -57,6 +57,8 @@ pub enum InboxKind {
     BotMemory,
     /// A malformed bot memory document is holding queued work entries.
     BotMemoryBroken,
+    /// A decision bundle is awaiting answers.
+    Decision,
 }
 
 impl InboxKind {
@@ -77,6 +79,7 @@ impl InboxKind {
             Self::WikiConflict => "wiki_conflict",
             Self::BotMemory => "bot_memory",
             Self::BotMemoryBroken => "bot_memory_broken",
+            Self::Decision => "decision",
         }
     }
 }
@@ -99,6 +102,7 @@ impl FromStr for InboxKind {
             "wiki_conflict" => Ok(Self::WikiConflict),
             "bot_memory" => Ok(Self::BotMemory),
             "bot_memory_broken" => Ok(Self::BotMemoryBroken),
+            "decision" => Ok(Self::Decision),
             other => Err(rejected(
                 errors::INVALID_PARAMS,
                 format!("unknown inbox kind {other}"),
@@ -132,6 +136,9 @@ pub struct InboxItem {
     pub created_at: i64,
     /// When the user dismissed it.
     pub done_at: Option<i64>,
+    /// The related decision bundle.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decision_id: Option<i64>,
 }
 
 /// Fields for a new Inbox item.
@@ -153,6 +160,8 @@ pub struct NewInbox<'a> {
     pub message_id: Option<i64>,
     /// The bot that caused the item.
     pub bot: Option<&'a str>,
+    /// The related decision bundle.
+    pub decision_id: Option<i64>,
 }
 
 fn read(row: &Row<'_>) -> rusqlite::Result<InboxItem> {
@@ -172,6 +181,7 @@ fn read(row: &Row<'_>) -> rusqlite::Result<InboxItem> {
         bot: row.get(8)?,
         created_at: row.get(9)?,
         done_at: row.get(10)?,
+        decision_id: row.get(11)?,
     })
 }
 
@@ -183,8 +193,8 @@ fn read(row: &Row<'_>) -> rusqlite::Result<InboxItem> {
 pub fn push(tx: &Transaction<'_>, new: &NewInbox<'_>, now: i64) -> Result<InboxItem, StoreError> {
     let sql = format!(
         "INSERT INTO inbox (kind, title, body, ticket_id, job_id, agenda_id, message_id, bot,
-                            created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) RETURNING {COLUMNS}"
+                            created_at, decision_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) RETURNING {COLUMNS}"
     );
     Ok(tx.query_row(
         &sql,
@@ -198,9 +208,17 @@ pub fn push(tx: &Transaction<'_>, new: &NewInbox<'_>, now: i64) -> Result<InboxI
             new.message_id,
             new.bot,
             now,
+            new.decision_id,
         ),
         read,
     )?)
+}
+
+pub(crate) fn update_body(tx: &Transaction<'_>, id: i64, body: &str) -> Result<(), StoreError> {
+    if tx.execute("UPDATE inbox SET body = ?2 WHERE id = ?1", (id, body))? == 0 {
+        return Err(not_found(id));
+    }
+    Ok(())
 }
 
 /// Lists items newest first, hiding dismissed ones unless requested.
@@ -280,6 +298,7 @@ mod tests {
 
     fn new_item(kind: InboxKind, title: &str) -> NewInbox<'_> {
         NewInbox {
+            decision_id: None,
             kind,
             title,
             body: "",

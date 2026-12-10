@@ -12,13 +12,7 @@ use std::{fs, io::ErrorKind};
 ///
 /// Returns an error for unreadable files, invalid TOML, or an invalid setup value.
 pub fn read(repo: &Path) -> io::Result<Option<String>> {
-    let source = match fs::read_to_string(repo.join("krill.toml")) {
-        Ok(source) => source,
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(error),
-    };
-    let config: toml::Table =
-        toml::from_str(&source).map_err(|error| io::Error::new(ErrorKind::InvalidData, error))?;
+    let config = read_config(repo)?;
     let Some(worktree) = config.get("worktree") else {
         return Ok(None);
     };
@@ -33,4 +27,13 @@ pub fn read(repo: &Path) -> io::Result<Option<String>> {
             })
         })
         .transpose()
+}
+
+pub(crate) fn read_config(repo: &Path) -> io::Result<toml::Table> {
+    let source = match fs::read_to_string(repo.join("krill.toml")) {
+        Ok(source) => source,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(toml::Table::new()),
+        Err(error) => return Err(error),
+    };
+    toml::from_str(&source).map_err(|error| io::Error::new(ErrorKind::InvalidData, error))
 }

@@ -147,6 +147,7 @@ fn push(
     let item = inbox::push(
         tx,
         &NewInbox {
+            decision_id: None,
             kind,
             title: &inbox_title(kind, job),
             body,

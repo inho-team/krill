@@ -63,6 +63,9 @@ fn skills_installs_embedded_files_in_claude_and_private_codex_homes() {
         "references/task-dags.md",
         "references/recovery.md",
         "references/placement.md",
+        "references/fences.md",
+        "references/handover.md",
+        "references/decisions.md",
     ];
     let bots_files = ["SKILL.md"];
     for (name, files) in [

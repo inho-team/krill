@@ -356,6 +356,7 @@ fn refuse(
     let item = core_inbox::push(
         tx,
         &NewInbox {
+            decision_id: None,
             kind: InboxKind::HopRefused,
             title: &title,
             body: &request.body,

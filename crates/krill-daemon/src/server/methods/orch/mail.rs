@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use krill_core::bots::registry;
 use krill_core::orch::messages::{Address, Batch, NewMessage};
-use krill_core::orch::{dispatches, messages, runs};
+use krill_core::orch::{dispatches, messages, runs, tasks};
 use krill_core::receipts;
 use krill_core::store::{StoreError, Transaction};
 use krill_protocol::rpc::RpcError;
@@ -25,6 +25,7 @@ const MAX_WAIT_MS: u64 = 30 * 60 * 1000;
 struct Effects {
     wake: Option<u32>,
     close: Option<dispatches::WorkerIdentity>,
+    verify: bool,
 }
 
 impl Effects {
@@ -34,6 +35,9 @@ impl Effects {
         }
         if let Some(worker) = self.close {
             close_worker(server, worker);
+        }
+        if self.verify {
+            server.kick_verifier();
         }
     }
 }
@@ -52,30 +56,56 @@ pub(super) fn send(server: &Server, request: &wire::Send) -> Result<Value, RpcEr
         if request.outcome.is_some() {
             return Err(invalid("--outcome is only valid with worker_done"));
         }
-        let caller = request.key.caller.terminal;
-        let dispatch = caller_dispatch(tx, caller, request.dispatch_id)?;
-        if request
-            .task_id
-            .is_some_and(|task| dispatch.as_ref().is_none_or(|d| d.task_id != task))
-        {
-            return Err(invalid("task does not match the caller dispatch"));
-        }
-        let message = NewMessage {
-            sender: sender(caller, dispatch.as_ref()),
-            recipient: destination(request.to.as_deref(), dispatch.as_ref())?,
-            run_id: None,
-            kind: request.kind.as_str(),
-            subject: &request.subject,
-            body: &request.body,
-            thread: None,
-            payload: None,
-            hop: 0,
-            wake: true,
-        };
-        send_message(tx, &message, dispatch.as_ref(), &mut effects)
+        send_ordinary(tx, request, &mut effects)
     })?;
     effects.apply(server);
     Ok(result)
+}
+
+fn send_ordinary(
+    tx: &Transaction<'_>,
+    request: &wire::Send,
+    effects: &mut Effects,
+) -> Result<Value, StoreError> {
+    let caller = request.key.caller.terminal;
+    let active = dispatches::current(tx, caller)?;
+    let explicit = if request.dispatch_id.is_some() {
+        caller_dispatch(tx, caller, request.dispatch_id)?
+    } else {
+        None
+    };
+    let dispatch = explicit.as_ref().or(active.as_ref());
+    if request
+        .task_id
+        .is_some_and(|task| dispatch.is_none_or(|d| d.task_id != task))
+    {
+        return Err(invalid("task does not match the caller dispatch"));
+    }
+    let fixed = match request.kind {
+        wire::MessageType::Question | wire::MessageType::Escalation | wire::MessageType::Status => {
+            active.as_ref()
+        }
+        _ => None,
+    };
+    let recipient = match fixed {
+        Some(worker) => worker_destination(tx, request.to.as_deref(), worker)?,
+        None => destination(request.to.as_deref(), dispatch)?,
+    };
+    let payload = (request.kind == wire::MessageType::Escalation)
+        .then(|| json!({"reason": request.reason.unwrap_or(wire::EscalationReason::Blocked)}));
+    let message = NewMessage {
+        sender: sender(caller, dispatch),
+        recipient,
+        run_id: None,
+        kind: request.kind.as_str(),
+        subject: &request.subject,
+        body: &request.body,
+        thread: None,
+        payload: payload.as_ref(),
+        hop: 0,
+        wake: true,
+    };
+    send_message(tx, &message, fixed.or(dispatch), effects)
 }
 
 fn settle(
@@ -114,16 +144,28 @@ fn settle(
         Some(wire::WorkerOutcome::Failed) => dispatches::Outcome::Failed,
         None => return Err(invalid("worker_done requires --outcome")),
     };
+    let report = dispatches::WorkerReport {
+        worker,
+        outcome,
+        subject: &request.subject,
+        body: &request.body,
+        payload: None,
+    };
+    if outcome == dispatches::Outcome::Succeeded
+        && dispatch.status == "dispatched"
+        && verify_completion(tx, &dispatch)?
+    {
+        let verifying = dispatches::begin_verify(tx, dispatch.id, &report, now())?;
+        effects.verify = true;
+        return Ok(
+            json!({"sequence":null,"dispatch":verifying,"next":"End your turn and return to an idle prompt."}),
+        );
+    }
     let settled = dispatches::settle(
         tx,
         dispatch.id,
-        &dispatches::WorkerReport {
-            worker,
-            outcome,
-            subject: &request.subject,
-            body: &request.body,
-            payload: None,
-        },
+        &report,
+        &server.verifier.settings().policy(),
         now(),
     )?;
     if dispatch.status == "dispatched" {
@@ -133,6 +175,16 @@ fn settle(
     Ok(
         json!({"sequence":settled.report_sequence,"dispatch":settled,"next":"End your turn and return to an idle prompt."}),
     )
+}
+
+fn verify_completion(
+    tx: &Transaction<'_>,
+    dispatch: &dispatches::Dispatch,
+) -> Result<bool, StoreError> {
+    Ok(dispatch.mode == dispatches::Mode::Takeover
+        || tasks::get(tx, dispatch.task_id)?
+            .and_then(|task| task.fence)
+            .is_some_and(|snapshot| snapshot.fence.is_active()))
 }
 
 fn worker_changed() -> StoreError {
@@ -173,6 +225,29 @@ fn destination(
     dispatch
         .map(|d| Address::Run(d.run_id))
         .ok_or_else(|| invalid("supply --to or send from a worker"))
+}
+
+fn worker_destination(
+    tx: &Transaction<'_>,
+    explicit: Option<&str>,
+    worker: &dispatches::Dispatch,
+) -> Result<Address, StoreError> {
+    let coordinator = Address::Run(worker.run_id);
+    let Some(explicit) = explicit else {
+        return Ok(coordinator);
+    };
+    let refuse = || invalid("워커는 코디네이터에게만 보낼 수 있습니다");
+    let recipient: Address = explicit.parse().map_err(|_| refuse())?;
+    if recipient == coordinator {
+        return Ok(recipient);
+    }
+    if let Address::Terminal(terminal) = recipient
+        && coordinates(tx, terminal, Some(worker))?
+        && registry::by_home_terminal(tx, i64::from(terminal))?.is_some()
+    {
+        return Ok(recipient);
+    }
+    Err(refuse())
 }
 
 fn send_message(
@@ -242,11 +317,15 @@ pub(super) fn ask(server: &Server, request: &wire::Ask) -> Result<Value, RpcErro
     let result = Receipt::new(wire::ASK, &request.key, request)?.mutate(server, |tx| {
         let caller = request.key.caller.terminal;
         let dispatch = dispatches::current(tx, caller)?;
+        let recipient = match dispatch.as_ref() {
+            Some(worker) => worker_destination(tx, request.to.as_deref(), worker)?,
+            None => destination(request.to.as_deref(), None)?,
+        };
         send_message(
             tx,
             &NewMessage {
                 sender: sender(caller, dispatch.as_ref()),
-                recipient: destination(request.to.as_deref(), dispatch.as_ref())?,
+                recipient,
                 run_id: None,
                 kind: "question",
                 subject: "Question",

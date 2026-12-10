@@ -123,9 +123,11 @@ function send(handle: string, options: {
   nonce?: string;
   signature?: string;
   ip?: string;
+  kind?: string;
+  term?: string;
 } = {}) {
   const { signer = primary, time = unixTime(), nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64url") } = options;
-  const body = JSON.stringify({ handle, kind: "blocked", term: "term_1" });
+  const body = JSON.stringify({ handle, kind: options.kind ?? "blocked", term: options.term ?? "term_1" });
   return request("/v1/send", {
     method: "POST",
     body,
@@ -237,6 +239,22 @@ test("send_signed_request_calls_fcm_with_data_only", async () => {
     return Response.json({});
   });
   expect((await send(handle)).status).toBe(202);
+});
+
+test("accepts decision kind", async () => {
+  const handle = await registered();
+  mockOAuth();
+  expectOutbound(fcm + sendPath, async (request) => {
+    const { message } = await request.json<{ message: { data: Record<string, string> } }>();
+    expect(message.data).toEqual({
+      v: "1",
+      kind: "decision",
+      term: "d42",
+      daemon: primary.publicKey.slice(0, 22),
+    });
+    return Response.json({});
+  });
+  expect((await send(handle, { kind: "decision", term: "d42" })).status).toBe(202);
 });
 
 test("signature_matches_gateway_vector", () => {
