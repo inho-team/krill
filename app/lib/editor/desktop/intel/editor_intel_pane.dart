@@ -9,6 +9,7 @@ import 'package:re_editor/re_editor.dart';
 import '../../../theme/tokens.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../document.dart';
+import '../../intel/edit_applier.dart';
 import '../../intel/hierarchy.dart';
 import '../../intel/intel_bridge.dart' as fx;
 import '../../intel/intel_document.dart';
@@ -20,10 +21,12 @@ import '../../intel/word_range.dart';
 import '../../lsp/capabilities.dart';
 import '../../protocol.dart';
 import '../gutter.dart';
+import '../open_editor.dart';
 import 'completion_controller.dart';
 import 'completion_overlay.dart';
 import 'desktop_intel_session.dart';
 import 'diagnostic_gutter.dart';
+import 'edit_preview.dart';
 import 'editor_geometry.dart';
 import 'hover_controller.dart';
 import 'locations_view.dart';
@@ -49,6 +52,19 @@ class EditorIntelPane {
       ),
     );
     popups = PopupLayer(overlay: overlay, geometry: geometry, focus: focus);
+    applier = EditApplier(
+      call: session.call,
+      bridge: session.bridge,
+      newKey: nextEditKey,
+      currentDocument: () => doc,
+      openDoc: (path) {
+        if (!context.mounted) return null;
+        final open = EditorTabsScope.maybeOf(context)?.tabs.registry
+            .openDocument(path);
+        return open == null ? null : EditorDocumentIntel(open, session.bridge);
+      },
+      preview: (request) => showEditPreview(context, request),
+    );
     completion = CompletionController(
       client: session.client,
       bridge: session.bridge,
@@ -140,6 +156,7 @@ class EditorIntelPane {
   late final HoverController hover;
   late final NavigationActions navigation;
   late final HierarchyModel hierarchy;
+  late final EditApplier applier;
   late final PullDiagnostics pullDiagnostics;
   late final List<GutterColumn> gutterColumns;
   late final IntelDecorations decorations;
@@ -191,6 +208,31 @@ class EditorIntelPane {
   void reveal(Pos at) {
     geometry.reveal(at);
     focus.requestFocus();
+  }
+
+  void reportEditOutcome(ApplyOutcome outcome, {VoidCallback? onRecompute}) {
+    if (!context.mounted) return;
+    final l10n = AppLocalizations.of(context);
+    switch (outcome) {
+      case EditConflicts(:final issues):
+        unawaited(
+          showDialog<void>(
+            context: context,
+            animationStyle: AnimationStyle.noAnimation,
+            builder: (_) =>
+                ConflictsDialog(issues: issues, onRecompute: onRecompute),
+          ),
+        );
+      case InvalidEdit(:final code):
+        session.onMessage?.call(
+          code == 'unsupported_uri'
+              ? l10n.editor_edit_unsupported_uri
+              : l10n.editor_edit_invalid,
+          2,
+        );
+      case EditApplied() || EditCancelled() || EditBlocked():
+        break;
+    }
   }
 
   void showHierarchy(HierarchyKind kind) {
