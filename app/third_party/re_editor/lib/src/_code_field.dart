@@ -163,6 +163,8 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
   final _foldedGaps = CodeLineGaps();
   CodeLines? _gapProjectionCodes;
   Map<int, int>? _gapProjectionRows;
+  int _gapProjectionDocCount = 0;
+  bool _gapProjectionFolded = false;
   Color? Function(int line)? _lineBackground;
   ValueChanged<(int, int)?> onVisibleLines;
   Color? _composingUnderlineColor;
@@ -1048,30 +1050,36 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
     super.dispose();
   }
 
-  int _gapDocLine(int index) => index == _codes.length
-      ? _codes.lineCount
-      : _codes.index2lineIndex(index);
+  int _gapDocLine(int index) {
+    if (!_gapProjectionFolded) return index;
+    return index == _codes.length
+        ? _gapProjectionDocCount
+        : _codes.index2lineIndex(index);
+  }
 
   CodeLineGaps? get _displayGaps {
     final gaps = _gaps;
-    if (gaps == null || _codes.length == _codes.lineCount) return gaps;
+    if (gaps == null) return null;
     final rows = gaps.rowsBefore;
     if (!identical(_gapProjectionCodes, _codes) ||
         !identical(_gapProjectionRows, rows)) {
       _gapProjectionCodes = _codes;
       _gapProjectionRows = rows;
+      _gapProjectionDocCount = _codes.lineCount;
+      _gapProjectionFolded = _codes.length != _gapProjectionDocCount;
+      if (!_gapProjectionFolded) return gaps;
       final shown = <int, int>{};
       for (final entry in rows.entries) {
         final line = entry.key;
-        if (line > _codes.lineCount) break;
-        final index = line == _codes.lineCount
+        if (line > _gapProjectionDocCount) break;
+        final index = line == _gapProjectionDocCount
             ? _codes.length
             : _codes.lineIndex2Index(line).index;
         if (_gapDocLine(index) == line) shown[index] = entry.value;
       }
       _foldedGaps.rowsBefore = shown;
     }
-    return _foldedGaps;
+    return _gapProjectionFolded ? _foldedGaps : gaps;
   }
 
   CodeLinePosition? calculateTextPosition(Offset localPosition) {
