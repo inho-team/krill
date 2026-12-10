@@ -1,5 +1,23 @@
 # krill 개발 상태
 
+## 전체 현황
+
+이 절은 짧게 유지한다. 작업별 기록은 아래 날짜별 절에 쌓는다. 기준: 2026-12-10, 버전 0.3.0.
+
+**크레이트:** `krill-protocol`(와이어 타입), `krill-core`(데몬 도메인 로직), `krill-daemon`(데몬·holder 바이너리), `krill-client`(데몬 연결), `krill-editor`(프런트엔드 공용 편집기 로직), `krill`(CLI), `krill-bridge`(Flutter 브리지). 앱은 `app/`(Flutter, macOS·Windows·iOS·Android)에 있다.
+
+**main에 들어간 계획:**
+
+- 1단계 데몬·holder·CLI, 에이전트 도구(cli·orchestration·browser use·computer use), 자체 업데이트, 봇 기반
+- GUI 계획 1·3–7([인수 기록](gui-acceptance.md)에 실기 미확인 항목이 남아 있다)
+- 편집기 계획 1–4(데몬 파일, LSP, `krill-editor` 크레이트, 데스크톱 편집기)
+
+**남은 계획:**
+
+- 편집기 계획 5–7(데스크톱 코드 분석, 여러 커서, 모바일)
+- 위키(계획만 있음), git 소스 컨트롤(설계만 있음)
+- 보류: Linux 검증, macOS Developer ID 서명
+
 ## 2026-12-10 편집기 정규 경로 계약 3차 리뷰 후속 수정
 
 `1684480`의 리뷰 후속 수정을 `dev-inho/krill-ed-desktop`에 반영했다.
