@@ -2,7 +2,7 @@
 
 # 모바일 편집기 관문 결과
 
-2026-12-10에 Apple M3 Pro 맥북의 iPhone 18 Pro Max 시뮬레이터에서 시험했다. iOS 27.2(24B8117), Xcode 27.2(27B52), Flutter 3.50.1(프레임워크 `ae9b586f34`)을 사용했다. 최초 시험 앱은 `164b9bdd`에서 빌드했다. 시뮬레이터의 `AppleKeyboards` 설정에 iOS 기본 한국어 두벌식을 추가했다. Android는 맥미니 에뮬레이터 대기 상태다. 이 맥북에는 Android 시스템 이미지를 내려받지 않았다.
+2026-12-10에 Apple M3 Pro 맥북의 iPhone 18 Pro Max 시뮬레이터에서 시험했다. iOS 27.2(24B8117), Xcode 27.2(27B52), Flutter 3.50.1(프레임워크 `ae9b586f34`)을 사용했다. 최초 시험 앱은 `164b9bdd`에서 빌드했다. 시뮬레이터의 `AppleKeyboards` 설정에 iOS 기본 한국어 두벌식을 추가했다.
 
 ## iOS 빌드와 측정
 
@@ -12,44 +12,55 @@ Flutter CLI의 `flutter build ios --simulator --release`와 기본 Xcode Release
 
 | 항목 | iOS 시뮬레이터 | Android |
 | --- | --- | --- |
-| M1 앱 RSS | 307.19 → 369.14 MiB, **+61.95 MiB**. iOS에서 80 MiB 기준을 충족했다. | |
-| M1 호스트 footprint | 33.06 → 58.25 MiB, **+25.19 MiB**. `phys_footprint` 증가분도 25.19 MiB였다. | |
-| P1 열기 | 64.845 ms | |
-| P2 스크롤 | 빌드 p95 2.083 ms, 래스터 p95 1.086 ms, 예산의 2배를 넘은 프레임 0/296(0%). 앱이 보고한 주사율은 60 Hz였다. | |
-| P3 입력 | p95 4.636 ms, 200자 | |
+| M1 앱 RSS | 307.19 → 369.14 MiB, **+61.95 MiB**. iOS에서 80 MiB 기준을 충족했다. | 216.94 → 234.38 MiB, **+17.43 MiB**. 80 MiB 기준을 충족했다. |
+| M1 호스트 footprint | 33.06 → 58.25 MiB, **+25.19 MiB**. `phys_footprint` 증가분도 25.19 MiB였다. | TOTAL PSS 120.64 → 132.09 MiB, **+11.46 MiB**. |
+| P1 열기 | 64.845 ms | **1,566.262 ms**, 500 ms 기준 초과 |
+| P2 스크롤 | 빌드 p95 2.083 ms, 래스터 p95 1.086 ms, 예산의 2배를 넘은 프레임 0/296(0%). 앱이 보고한 주사율은 60 Hz였다. | 빌드 p95 8.290 ms, 래스터 p95 **22.008 ms**, 예산의 2배를 넘은 프레임 **22/282(7.80%)**. 60 Hz 예산은 16.667 ms다. |
+| P3 입력 | p95 4.636 ms, 200자 | p95 **33.969 ms**, 200자. 예산의 두 배인 33.333 ms를 초과했다. |
 
-P1–P3는 위 AOT Release 시뮬레이터 구성의 참고값이다.
+iOS의 P1–P3는 위 AOT Release 시뮬레이터 구성의 참고값이다.
 
 ## 브리지와 앱 크기
 
 | 항목 | 확인 결과 |
 | --- | --- |
 | B1 iOS 시뮬레이터 | 맥미니의 `aarch64-apple-ios-sim` 시험에서 앱 빌드와 스모크 3개를 통과했다. Rust, Kotlin, C# 파일에서 모두 비어 있지 않은 span을 반환했고, 정적 라이브러리에 arm64와 x86_64 슬라이스가 있었다. [맥미니 결과](https://github.com/inho-team/krill/blob/dac450d75942d6acf084e4a5c9eacb873fef0072/spikes/mobile-editor/RESULTS.md#b1-브리지). |
-| B1 기기용 iOS와 Android | 맥미니 결과 대기. 남은 타깃은 `aarch64-apple-ios`, `aarch64-linux-android`, `x86_64-linux-android`다. |
-| B2 앱 크기 | 맥미니 결과 대기. `c5a1a91^`와 `c5a1a91`의 크기 비교가 Gradle 캐시 잠금 때문에 끝나지 않았다. [맥미니 결과](https://github.com/inho-team/krill/blob/dac450d75942d6acf084e4a5c9eacb873fef0072/spikes/mobile-editor/RESULTS.md#b2-앱-크기). |
+| B1 기기용 iOS | 열 가지 문법을 포함한 `aarch64-apple-ios` 릴리스 정적 라이브러리 빌드 통과. `lipo -archs`로 arm64를 확인했다. 기기용 Runner 패키징은 재시험 중이다. |
+| B1 Android | `aarch64-linux-android`, `x86_64-linux-android` 릴리스 브리지 교차 빌드 통과. NDK 28.2, API 26 링커로 만든 ELF의 아키텍처를 각각 확인했다. 제품 APK 패키징과 Gboard 에뮬레이터 강조 스모크는 진행 중이다. |
+| B2 앱 크기 | `c5a1a91^`와 `c5a1a91`을 비교한다. 첫 시도에서 Android 빌드가 Gradle 캐시 잠금과 겹쳐 중단됐고, iOS 기기용 빌드는 `--no-codesign`을 사용한 실행에서 서명 팀 오류가 발생했다. 크기 차이는 대기 중이다. |
 
 ## 입력과 선택
 
 XCUITest로 iOS 기본 한국어 두벌식 소프트 키보드의 키를 눌렀다. 이 시험에만 편집기 컨트롤러의 커서, 선택 범위와 인접 줄 내용을 기록하는 별도 빌드를 썼다. [입력·선택 근거 JSON](evidence/ios-input.json)의 줄 번호는 1부터, UTF-16 오프셋은 0부터 센다. 마지막 빈 줄을 포함하면 편집기에서 센 픽스처는 10,001줄이다. 표에서 괄호로 표시한 이름은 JSON의 기록 이름이다. 화면 캡처는 작업 폴더의 `spikes/mobile-editor/build/gate-ios/screenshots/`에 두었다.
 
-| 항목 | iOS 기본 한국어 두벌식 | Android |
+| 항목 | iOS 기본 한국어 두벌식 | Android Gboard 한국어 두벌식 |
 | --- | --- | --- |
-| I1 5,000번째 줄과 문자열 리터럴 | 통과. 5,000번째 줄의 오프셋 24와 `let s = "";`의 따옴표 사이에 각각 `한글 입력 테스트`가 정확히 들어갔다(`I1-exact-middle-before/after`, `I1-literal-before/after`). | |
-| I2 조합 중 Backspace | 통과. `한 → 하 → ㅎ → 빈 문자열` 순으로 바뀌었다(`I2-han` 및 `I2-backspace-1/2/3`). | |
-| I3 조합 중 다른 줄 탭 | 통과. 커서는 5,000번째 줄에서 탭한 4,989번째 줄로 옮겨 갔다. 원래 줄에는 `한`이 한 번 남았다(`I3-before-tap`, `I3-after-tap`, `I3-original-after-tap`). | |
-| I4 조합 중 Enter | 통과. `한`은 한 번 남고 줄이 한 줄 늘었다. 커서는 새 줄로 옮겨 갔다(`I4-before-return`, `I4-after-return`). | |
-| I5 추천 단어 탭 | 자동화 불가. Gboard와 Samsung Keyboard 대상이다. | |
-| I6 영어 키보드 전환 | 통과. 두벌식으로 `한`을 넣고 영어 키보드로 바꾸자 문자열이 `한abc`가 됐다(`I6-after-abc`). | |
-| S1 탭으로 커서 놓기 | 통과. 영문과 한글이 섞인 5번째 줄의 `픽\|스` 경계를 탭하자 커서가 해당 경계(오프셋 53)에 놓였다(`S1-mixed-tap`). | |
-| S2 선택 핸들 끌기 | 통과. `keeps`를 길게 눌러 선택하고 끝 핸들을 화면 아래에 두자 자동 스크롤로 선택이 5번째 줄에서 52번째 줄까지 늘어났다. 도구 막대도 새 선택 끝에 맞춰 다시 나타났다. | |
-| S3 선택 도구 막대 | **통과(재시험).** 단어 복사·잘라내기·붙여넣기와 여러 줄 붙여넣기 결과가 일치했다. 도구 막대는 단어 위와 여러 줄 선택의 끝에 표시됐으며, 두 위치 모두 키보드 위였다. | |
-| S4 키보드 위에서 아래쪽 줄 편집 | 통과. 화면 아래의 34번째 줄을 탭하자 키보드가 열렸다. 키보드가 열린 직후 캡처에서는 줄이 가려졌고, `한`을 입력하자 편집기가 스크롤되어 편집한 줄과 커서가 키보드 위에 보였다(`S4-final-before-tap`, `S4-final-focused`, `S4-final-after-edit`). | |
-| X1 조합 밑줄 | **실패.** 밑줄을 켠 채 소프트 키보드로 `한`을 입력했을 때 밑줄이 보이지 않았다. 이때 편집기가 기록한 조합 범위는 `[-1, -1]`이었다(`X1-X4-underlining`). | |
-| X2 전체 선택 | 자동화 불가. Android 대상이다. | |
-| X3 스페이스를 이용한 커서 이동 | 통과. 한국어 소프트 키보드에서 스페이스를 길게 누른 뒤 끌자 커서가 5,000번째 줄에서 4,997번째 줄로 이동했다. 화면에서 기존 `한`과 주위 텍스트가 그대로였다(`X3-confirmed-before/after`). | |
-| X4 후보 창 위치 | 자동화 불가. 두벌식 소프트 키보드로 `한`을 입력하는 동안 후보 창이 표시되지 않아 위치를 평가할 수 없었다(`X1-X4-underlining`). | |
+| I1 5,000번째 줄과 문자열 리터럴 | 통과. 5,000번째 줄의 오프셋 24와 `let s = "";`의 따옴표 사이에 각각 `한글 입력 테스트`가 정확히 들어갔다(`I1-exact-middle-before/after`, `I1-literal-before/after`). | 통과. 5,000번째 줄 가운데와 5,001번째 줄의 따옴표 사이에 각각 `한글 입력 테스트`가 한 번 들어갔다. |
+| I2 조합 중 Backspace | 통과. `한 → 하 → ㅎ → 빈 문자열` 순으로 바뀌었다(`I2-han` 및 `I2-backspace-1/2/3`). | 통과. `한 → 하 → ㅎ → 빈 문자열` 순으로 바뀌었다. |
+| I3 조합 중 다른 줄 탭 | 통과. 커서는 5,000번째 줄에서 탭한 4,989번째 줄로 옮겨 갔다. 원래 줄에는 `한`이 한 번 남았다(`I3-before-tap`, `I3-after-tap`, `I3-original-after-tap`). | 통과. 5,002번째 줄에서 `한`을 조합한 뒤 5,005번째 줄을 탭하자 `한`이 한 번 남고 커서가 탭한 줄로 갔다. |
+| I4 조합 중 Enter | 통과. `한`은 한 번 남고 줄이 한 줄 늘었다. 커서는 새 줄로 옮겨 갔다(`I4-before-return`, `I4-after-return`). | 통과. 5,005번째 줄의 `한`을 한 번 확정하고 줄을 하나 추가했다. |
+| I5 추천 단어 탭 | 자동화 불가. Gboard와 Samsung Keyboard 대상이다. | 통과. 추천 줄에서 `텍스트`를 누르자 `테스트`를 한 번 치환했다. |
+| I6 영어 키보드 전환 | 통과. 두벌식으로 `한`을 넣고 영어 키보드로 바꾸자 문자열이 `한abc`가 됐다(`I6-after-abc`). | 통과. 한국어로 `한`을 넣고 영어로 바꿔 입력한 결과는 `한abc`였다. |
+| S1 탭으로 커서 놓기 | 통과. 영문과 한글이 섞인 5번째 줄의 `픽\|스` 경계를 탭하자 커서가 해당 경계(오프셋 53)에 놓였다(`S1-mixed-tap`). | 통과. 영문이 섞인 5,000번째 줄에서 `글\| 입력`을 탭해 글자 경계에 캐럿을 놓았다. |
+| S2 선택 핸들 끌기 | 통과. `keeps`를 길게 눌러 선택하고 끝 핸들을 화면 아래에 두자 자동 스크롤로 선택이 5번째 줄에서 52번째 줄까지 늘어났다. 도구 막대도 새 선택 끝에 맞춰 다시 나타났다. | 대기 중. |
+| S3 선택 도구 막대 | **통과(재시험).** 단어 복사·잘라내기·붙여넣기와 여러 줄 붙여넣기 결과가 일치했다. 도구 막대는 단어 위와 여러 줄 선택의 끝에 표시됐으며, 두 위치 모두 키보드 위였다. | 도구 막대 연결 빌드 확인 대기 중. |
+| S4 키보드 위에서 아래쪽 줄 편집 | 통과. 화면 아래의 34번째 줄을 탭하자 키보드가 열렸다. 키보드가 열린 직후 캡처에서는 줄이 가려졌고, `한`을 입력하자 편집기가 스크롤되어 편집한 줄과 커서가 키보드 위에 보였다(`S4-final-before-tap`, `S4-final-focused`, `S4-final-after-edit`). | 대기 중. |
+| X1 조합 밑줄 | **실패.** 밑줄을 켠 채 소프트 키보드로 `한`을 입력했을 때 밑줄이 보이지 않았다. 이때 편집기가 기록한 조합 범위는 `[-1, -1]`이었다(`X1-X4-underlining`). | 통과. 한국어로 조합 중인 `한`과 `테스트`에 밑줄이 보였다. |
+| X2 전체 선택 | 자동화 불가. Android 대상이다. | 대기 중. |
+| X3 스페이스를 이용한 커서 이동 | 통과. 한국어 소프트 키보드에서 스페이스를 길게 누른 뒤 끌자 커서가 5,000번째 줄에서 4,997번째 줄로 이동했다. 화면에서 기존 `한`과 주위 텍스트가 그대로였다(`X3-confirmed-before/after`). | **실패.** 줄 시작에서 스페이스바를 왼쪽으로 밀자 앞 줄과 현재 줄이 합쳐졌다. 한국어 키보드 전환 없이 재현했다. |
+| X4 후보 창 위치 | 자동화 불가. 두벌식 소프트 키보드로 `한`을 입력하는 동안 후보 창이 표시되지 않아 위치를 평가할 수 없었다(`X1-X4-underlining`). | Gboard 추천어는 키보드 바로 위에 표시됐다. 커서 근처의 별도 후보 창은 표시되지 않았다. |
 
-Android는 맥미니 에뮬레이터 대기 상태다. Samsung Keyboard는 미확인이다. 맥북에 내려받은 Android 시스템 이미지는 없다. 맥미니가 준비한 이미지는 `system-images;android-35;google_apis_playstore;arm64-v8a`(리비전 9)이며, 기존 기록에 크기는 없다. [맥미니 환경 기록](https://github.com/inho-team/krill/blob/dac450d75942d6acf084e4a5c9eacb873fef0072/spikes/mobile-editor/RESULTS.md).
+## Android 빌드와 측정
+
+Apple M1 맥미니에서 Flutter 3.50.2로 최초 시험 앱(`164b9bdd`와 동일 소스)의 Profile APK(67,576,280바이트)를 빌드했다. Gradle 기본 AAPT2 데몬 시작 실패 후 Android SDK Build Tools 36.0.0의 AAPT2를 지정했다. Google Play arm64 Android 15(API 35) 리비전 9(다운로드 1,789,211,399바이트)를 WorkDrive에 설치하고 Pixel 7 프로필을 썼다. 첫 부팅이 ADB 오프라인 상태로 끝나 같은 AVD를 재시작했다. 측정 부팅은 4 GiB RAM과 코어 4개, 호스트 OpenGL ES 렌더러로 실행했다. 수동 입력은 Gboard `14.2.09.629370537-preload-arm64-v8a`에 한국어 두벌식을 추가해 소프트 키를 ADB 좌표 탭으로 눌렀다.
+
+앱의 네 측정 버튼을 `adb shell input tap`으로 눌렀다. 첫 측정은 AVD 부팅 직후였고, 이 실행 직후 Digital Wellbeing 응답 지연 대화 상자가 표시됐다. P1–P3는 이 에뮬레이터 구성에서 관찰된 값이다. 별도로 동일 편집기 앱 프로세스의 빈 영역과 10,000줄 상태에서 `adb shell dumpsys meminfo dev.krill.mobile_editor_spike`의 TOTAL PSS를 각각 세 번 재고 중앙값을 냈다. [앱 측정 JSON](evidence/android-measurements.json), [PSS 표본 JSON](evidence/android-pss.json).
+
+## Android X3 재현
+
+한국어 Gboard에서 5,002번째 줄의 맨 앞을 탭한 뒤 스페이스바 안에서 오른쪽에서 왼쪽으로 끌었다. 5,001번째 줄의 `let s = "한글 입력 텍스트";` 뒤에 5,002번째 줄의 `detach_attach`가 붙고 아래 줄 번호가 하나씩 당겨졌다. [밀기 전 화면](evidence/android-x3-before.png), [밀기 후 화면](evidence/android-x3-after.png).
+
+re_editor의 `_CodeInputController.updateEditingValueWithDeltas`는 모바일 입력의 새 선택이 오프셋 0에 접혀 있으면 델타가 텍스트 삭제인지 검사하기 전에 `deleteBackward()`를 호출한다. 이 분기가 줄바꿈을 지운 경로 후보다. Android 입력 델타의 종류는 이 시험 앱에서 기록하지 않았다. [입력 델타 처리](../../app/third_party/re_editor/lib/src/_code_input.dart#L138).
 
 ## iOS 선택 도구 막대 재시험
 
@@ -67,8 +78,8 @@ Android는 맥미니 에뮬레이터 대기 상태다. Samsung Keyboard는 미�
 
 **크기 S 추정.** `_CodeInputController.updateEditingValueWithDeltas`에서 iOS가 보낸 조합 범위가 있는지 확인한다. 유효 범위가 들어오면 접두 문자 제거 때 UTF-16 범위를 원래 줄의 좌표로 되돌리고, `CodeLineEditingController.edit`를 거쳐 렌더러에 전달될 때까지 범위를 보존한다. 모의 IME로 조합 중인 구간의 밑줄과 확정 뒤 밑줄 제거를 재현한다. iOS가 처음부터 조합 범위를 보내지 않는 경우에는 Flutter 입력 연결까지 조사해 범위를 다시 산정해야 한다. [델타 수신](../../app/third_party/re_editor/lib/src/_code_input.dart#L138), [접두 문자 보정](../../app/third_party/re_editor/lib/src/_code_input.dart#L729), [줄 편집 값 반영](../../app/third_party/re_editor/lib/src/_code_line.dart#L282).
 
-## 판정 초안
+## 관문 판정
 
-**`full` 후보(iOS 시뮬레이터 기준).** 필수 항목 S3 재시험을 통과했고, iOS에서 시험한 다른 필수 항목도 통과했다. iOS 앱 RSS 증가량은 80 MiB 이하였다. X1은 Task 2의 패치 대상으로 남긴다.
+**`reviewOnly` 확정(사용자 확인 2026-12-10).** 사용자가 실기 대신 시뮬레이터와 에뮬레이터에서 진행하도록 지시했다. 실기는 미확인이다. iOS에서 다시 시험한 S3을 포함한 필수 항목과 양쪽 M1은 기준을 충족했다. Android 에뮬레이터의 참고값 P1·P2·P3는 기준을 넘었고, X3에서 줄바꿈이 사라지는 현상을 재현했다. 편집 기능을 다시 열 때 고칠 항목은 iOS X1 조합 밑줄과 Android X3 커서 이동 중 줄바꿈 삭제다. 작업 2와 8은 이번 갈래에서 건너뛴다.
 
-Android 에뮬레이터와 남은 B1은 맥미니 결과 대기 상태다. iOS 실기, Samsung Keyboard, iOS X4와 B2도 미확인이다. iOS에서 I5와 X2는 대상이 아니다. P1–P3는 시뮬레이터 참고값이다.
+Android의 S2–S4 및 X2, iOS 실기, Samsung Keyboard, iOS X4, 남은 B1과 B2가 미확인이다. iOS에서 I5와 X2는 대상이 아니다.

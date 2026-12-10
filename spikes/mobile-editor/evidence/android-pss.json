@@ -1,0 +1,19 @@
+{
+  "empty": {
+    "samples_kib": [
+      123583,
+      123531,
+      123531
+    ],
+    "median_kib": 123531
+  },
+  "opened_10k": {
+    "samples_kib": [
+      135488,
+      135264,
+      135260
+    ],
+    "median_kib": 135264
+  },
+  "delta_kib": 11733
+}
