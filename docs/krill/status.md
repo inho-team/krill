@@ -1,5 +1,24 @@
 # krill 개발 상태
 
+## 2026-12-10 편집기 계획 4 독립 리뷰 후속 수정
+
+`dev-inho/krill-ed-desktop`에서 `origin/main`(`e507acc`)을 병합 확인한 뒤 아래 회귀 시험이 먼저 실패하는 것을 재현하고 수정했다. 경로 항목은 Files와 Changes에서 쓰는 앱의 경로 조합만 통일했다. 데몬과 앱 사이의 경로 식별 계약은 별도로 결정한다.
+
+| 수정 | 커밋 | 회귀 시험 |
+| --- | --- | --- |
+| 재연결 시 확인된 텍스트 기준 재전송, 로컬 충돌 보존, 빈 임대 다시 획득 | `5bfd69d` | `reconnect_replays_on_matching_text_after_version_reset`, `reconnect_preserves_local_text_when_remote_text_differs`, `reconnect_skips_edit_already_present_on_daemon`, `reconnect_auto_leases_free_document_after_remote_update`, `released_remote_lease_keeps_take_lease_available` |
+| 전송 불가·파일 크기·일반 오류 처리와 연결이 끊긴 문서 닫기 | `48805d2`, `1217b36` | `too_large_edit_resyncs_and_marks_document_read_only`, `non_transport_edit_rejections_resync_and_notify`, `close_attempts_rpc_while_offline`, `closing_after_daemon_forgot_document_succeeds`, `reconnect_arriving_during_resync_reacquires_lease`, `failed_resync_blocks_edits_until_snapshot_recovers` |
+| Files와 DiffTab의 경로 조합 통일 및 Windows 공유 루트 유지 | `5ed8c65`, `c376a8f` | `files_path_matches_diff_path_for_windows_root`, `editor_path_join_preserves_network_share_root` |
+| 내 임대의 미저장 문서는 마지막 탭에서만 닫기 확인, 데몬 dirty 반영 | `9810963` | `closing_file_view_preserves_shared_diff_document`, `simultaneous_closes_only_confirm_the_last_shared_view`, `dirty_document_with_remote_lease_closes_without_prompt`, `changed_event_uses_explicit_clean_state`, `legacy_changed_event_uses_snapshot_dirty_state`, `second_device_sees_live_changes` |
+| 버전 불일치로 편집을 버릴 때 알림, 스냅샷으로 디스크 상태 복구 | `2a28ad1` | `version_mismatch_reports_discarded_local_edit`, `resync_recalculates_deleted_changed_and_clean_disk_state` |
+| 같은 컨트롤러에서 스냅샷 교체, 겹치지 않는 실행 취소·접기와 스크롤 유지 | `7d5ad60` | `full_snapshot_keeps_controller_undo_fold_and_scroll` |
+| 현재 코드 줄로 계산한 Git hunk만 되돌리기 | `6791c47` | `revert_rejects_hunk_from_before_latest_edit` |
+| 접기 뒤 diff 간격과 히트 테스트에 문서 줄 좌표 사용 | `5c62b45`, `8ce3a75` | `folded_diff_gaps_follow_document_lines` |
+| 공유 문서의 편집기마다 문법 강조 갱신 | `27312bf` | `syntax_update_repaints_both_views_of_shared_document` |
+| 한글 조합 중 저장 안내, 조합 글자가 있는 탭 닫기 확인 | `406b91b` | `cmd_s_explains_why_composing_text_is_not_saved`, `cmd_w_confirms_when_only_marked_text_is_unsaved` |
+
+macOS에서 `CARGO_BUILD_JOBS=4 scripts/check-rust.sh`를 통과했다. Rust 시험 1,000개 통과, 실패 0개, 기본 제외 5개를 확인했다. 아키텍처·주석 검사, Rust 포맷·Clippy·rustdoc, `cargo deny check`도 통과했다. `CARGO_BUILD_JOBS=4 cargo build --release --locked`의 빌드 경고는 0건이다. `flutter analyze --no-pub` 결과는 0건이다. 릴리스 브리지로 실행한 앱의 `flutter test --no-pub`는 164개, `re_editor` 사본의 같은 검사는 15개가 통과했다.
+
 ## 2026-12-10 편집기 계획 4
 
 [데스크톱 편집기 계획](../superpowers/plans/2026-12-09-krill-editor-4-desktop-editor.md)의 작업 1–13을 `dev-inho/krill-ed-desktop`에 구현했다. Files·Changes·터미널 경로에서 로컬 편집기 탭을 열고 문서를 공유할 수 있다. 편집 임대, 명시적 저장과 충돌 비교, 문법 강조, 줄 메모의 에이전트 전송과 Git hunk 작업·blame·이력을 연결했다.
@@ -26,7 +45,7 @@ macOS에서 `CARGO_BUILD_JOBS=4 scripts/check-rust.sh`를 통과했다. Rust 테
 
 | 검토 항목 | 통과한 테스트 |
 | --- | --- |
-| 다시 붙을 때 데몬 버전이 같을 때만 미전송 편집 재전송 | `reconnect_resends_pending_only_if_version_unchanged` |
+| 다시 붙을 때 확인된 텍스트를 기준으로 미전송 편집 재전송 | `reconnect_replays_on_matching_text_after_version_reset` |
 | 임대 상실·원격 변경 때 미확정 한글 폐기 | `lease_lost_while_composing_drops_marked_text` |
 | 외부 변경 배너가 미저장 텍스트 보존 | `disk_change_when_dirty_shows_banner_keeps_text`, `dirty_document_displays_disk_change_banner` |
 | 가상 행을 편집·저장 텍스트에서 제외하고 오른쪽 diff 편집 후 재정렬 | `gaps_are_not_text_and_not_caret_targets`, `editing_right_side_keeps_alignment_and_text` |
