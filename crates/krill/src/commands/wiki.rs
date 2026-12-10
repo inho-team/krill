@@ -12,8 +12,8 @@ use base64::engine::general_purpose::STANDARD;
 use clap::{Args, Subcommand};
 use krill_protocol::errors;
 use krill_protocol::wiki::{
-    self as wire, AddResult, BatchShowResult, BatchStatus, Decision, ListResult, NoteResult,
-    ProposeResult, SearchResult, ShowResult,
+    self as wire, AddResult, BatchShowResult, BatchStatus, Decision, ListResult, MAX_NOTE_BYTES,
+    NoteResult, ProposeResult, SearchResult, ShowResult,
 };
 use krill_protocol::wire::MAX_PAYLOAD;
 
@@ -30,7 +30,7 @@ const APPROVE_IN_APP: &str = "앱이나 기기에서 승인하세요";
 #[derive(Subcommand)]
 pub(super) enum Action {
     #[command(
-        about = "위키에 남길 사실이나 지식을 노트로 남깁니다. 비서가 다음 정리 때 반영합니다."
+        about = "위키에 남길 사실이나 지식을 노트로 남깁니다(16 KiB까지). 비서가 다음 정리 때 반영합니다."
     )]
     Note {
         #[arg(allow_hyphen_values = true)]
@@ -89,6 +89,12 @@ pub(super) fn execute(action: Action, json: bool) -> Result<(), Error> {
     // Requests are built before connecting so that a bad or oversize source never starts a daemon.
     match action {
         Action::Note { text } => {
+            if text.len() > MAX_NOTE_BYTES {
+                return Err(Error {
+                    kind: errors::WIKI_TOO_LARGE.into(),
+                    ..Error::failure("노트가 16 KiB 상한을 넘어 보내지 않았습니다. 나눠서 남기세요")
+                });
+            }
             let request = wire::NoteParams {
                 key: key(),
                 body: text,

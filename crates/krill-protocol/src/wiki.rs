@@ -23,6 +23,9 @@ pub const WIKI_BATCH_APPLY: &str = "wiki.batch_apply";
 /// RPC method for rejecting a change batch.
 pub const WIKI_BATCH_REJECT: &str = "wiki.batch_reject";
 
+/// Largest note body the daemon stores, in bytes; larger notes get `wiki_too_large`.
+pub const MAX_NOTE_BYTES: usize = 16 << 10;
+
 /// Kind of a raw wiki source.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]

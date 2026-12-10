@@ -13,6 +13,7 @@ use std::io;
 use std::str::FromStr;
 
 use krill_protocol::errors;
+use krill_protocol::wiki::MAX_NOTE_BYTES;
 use rusqlite::{OptionalExtension, Row, Transaction, ffi, params};
 
 use super::model::{Change, ChangeOp, Decision};
@@ -289,7 +290,8 @@ fn batch_not_found(id: i64) -> StoreError {
 ///
 /// # Errors
 ///
-/// Returns `wiki_note_empty` when `body` is blank, or a database error.
+/// Returns `wiki_note_empty` when `body` is blank, `wiki_too_large` when it is longer than
+/// [`MAX_NOTE_BYTES`], or a database error.
 pub fn add_note(
     tx: &Transaction<'_>,
     actor: &Party,
@@ -299,6 +301,12 @@ pub fn add_note(
 ) -> Result<i64, StoreError> {
     if body.trim().is_empty() {
         return Err(rejected(errors::WIKI_NOTE_EMPTY, "wiki note is empty"));
+    }
+    if body.len() > MAX_NOTE_BYTES {
+        return Err(rejected(
+            errors::WIKI_TOO_LARGE,
+            format!("wiki note is longer than {MAX_NOTE_BYTES} bytes"),
+        ));
     }
     let _rows = tx.execute(
         "INSERT INTO wiki_notes (at, actor, source, body) VALUES (?1, ?2, ?3, ?4)",
@@ -966,6 +974,22 @@ mod tests {
             .write(|tx| add_note(tx, &Party::Me, None, "  \n", 10))
             .unwrap_err();
         assert_eq!(code(&error), errors::WIKI_NOTE_EMPTY);
+    }
+
+    #[test]
+    fn long_note_is_too_large() {
+        let (_dir, mut store) = setup();
+        let fits = "a".repeat(MAX_NOTE_BYTES);
+        assert!(
+            store
+                .write(|tx| add_note(tx, &Party::Me, None, &fits, 10))
+                .is_ok()
+        );
+        let over = "a".repeat(MAX_NOTE_BYTES + 1);
+        let error = store
+            .write(|tx| add_note(tx, &Party::Me, None, &over, 10))
+            .unwrap_err();
+        assert_eq!(code(&error), errors::WIKI_TOO_LARGE);
     }
 
     #[test]

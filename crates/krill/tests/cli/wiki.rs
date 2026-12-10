@@ -132,6 +132,22 @@ fn wiki_add_size_limit_is_checked_before_sending() {
 }
 
 #[test]
+fn wiki_note_size_limit_is_checked_before_sending() {
+    let f = Fixture::new();
+    let long = "가".repeat(krill_protocol::wiki::MAX_NOTE_BYTES / 3 + 1);
+    let output = wiki(&f).args(["note", &long, "--json"]).output().unwrap();
+    assert_eq!(error_code(&output), krill_protocol::errors::WIKI_TOO_LARGE);
+    let human = wiki(&f).args(["note", &long]).output().unwrap();
+    assert_eq!(human.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&human.stderr).contains("16 KiB"),
+        "{human:?}"
+    );
+    // Nothing was sent, so no daemon was started.
+    assert!(!f.paths.root.exists());
+}
+
+#[test]
 fn wiki_show_hash_matches_sha256() {
     let f = Fixture::new();
     let shown = run(&f, &["show", "pages/profile.md"]);

@@ -6,6 +6,7 @@
 //! the new sources and the current index. A run is skipped while a batch waits for review or
 //! when there is nothing to fold in, so an idle day spends no tokens.
 
+use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 
@@ -150,6 +151,39 @@ pub(crate) fn prepare(server: &Server, secretary: &Bot) -> Result<Prepared, RpcE
     Ok(Prepared::Launch)
 }
 
+/// Largest `wiki-curate.md` the daemon writes, in bytes.
+const MAX_CURATE_BYTES: usize = 256 << 10;
+/// Largest part of `index.md` copied into `wiki-curate.md`, in bytes.
+const MAX_INDEX_BYTES: usize = 64 << 10;
+/// Room kept for the `(none)` and deferral lines of the material sections.
+const SECTION_RESERVE: usize = 256;
+
+/// Entries that fit the remaining budget, and how many were left for the next run.
+struct Fitted {
+    kept: Vec<String>,
+    deferred: usize,
+}
+
+/// Keeps entries in order until one does not fit, then defers it and every later entry.
+///
+/// Entries are never shortened: a note cut in half could be read as a different fact.
+fn fit(entries: impl Iterator<Item = String>, budget: &mut usize) -> Fitted {
+    let mut fitted = Fitted {
+        kept: Vec::new(),
+        deferred: 0,
+    };
+    for entry in entries {
+        let cost = entry.len() + 1;
+        if fitted.deferred == 0 && cost <= *budget {
+            *budget -= cost;
+            fitted.kept.push(entry);
+        } else {
+            fitted.deferred += 1;
+        }
+    }
+    fitted
+}
+
 fn section(text: &mut String, title: &str, lines: &[String]) {
     text.push_str("\n## ");
     text.push_str(title);
@@ -160,6 +194,18 @@ fn section(text: &mut String, title: &str, lines: &[String]) {
     for line in lines {
         text.push_str(line);
         text.push('\n');
+    }
+}
+
+fn material_section(text: &mut String, title: &str, fitted: &Fitted, what: &str) {
+    section(text, title, &fitted.kept);
+    if fitted.deferred > 0 {
+        let _written = write!(
+            text,
+            "\n- {} more {what} are deferred to the next run because this file is full. \
+             Leave them out of this batch.\n",
+            fitted.deferred
+        );
     }
 }
 
@@ -187,22 +233,46 @@ fn raw_line(raw: &Raw) -> String {
     )
 }
 
+/// Returns `index.md`, cut at a line end with a notice when it is longer than the limit.
+fn index_excerpt(index_md: &str) -> String {
+    let index = index_md.trim_end();
+    if index.len() <= MAX_INDEX_BYTES {
+        return index.to_owned();
+    }
+    let head = index
+        .get(..index.floor_char_boundary(MAX_INDEX_BYTES))
+        .unwrap_or_default();
+    let kept = head
+        .rfind('\n')
+        .and_then(|end| head.get(..end))
+        .unwrap_or(head);
+    format!(
+        "{kept}\n\n(index.md is truncated here: {} of {} bytes shown. \
+         Read `index.md` in the wiki folder for the rest.)",
+        kept.len(),
+        index.len()
+    )
+}
+
 /// Renders `wiki-curate.md` from the open material and the current `index.md`.
+///
+/// The file stays within 256 KiB. The index is cut first, at 64 KiB; then notes and sources
+/// are taken oldest first until the next one does not fit, and the rest are counted as
+/// deferred. They stay open material, so a later run picks them up.
 pub(crate) fn render_curate(material: &Material, index_md: &str, root: &Path) -> String {
     let mut text = format!(
         "# Wiki curation\n\nThe wiki folder is `{}`. Paths below are relative to it.\n",
         root.display()
     );
-    let notes: Vec<String> = material.notes.iter().map(note_entry).collect();
-    section(&mut text, "Notes", &notes);
-    let raw: Vec<String> = material.raw.iter().map(raw_line).collect();
-    section(&mut text, "New sources", &raw);
-    section(
-        &mut text,
-        "Current index",
-        &[index_md.trim_end().to_owned()],
-    );
-    section(&mut text, "Batch file format", &[BATCH_FORMAT.to_owned()]);
+    let mut tail = String::new();
+    section(&mut tail, "Current index", &[index_excerpt(index_md)]);
+    section(&mut tail, "Batch file format", &[BATCH_FORMAT.to_owned()]);
+    let mut budget = MAX_CURATE_BYTES.saturating_sub(text.len() + tail.len() + 2 * SECTION_RESERVE);
+    let notes = fit(material.notes.iter().map(note_entry), &mut budget);
+    let raw = fit(material.raw.iter().map(raw_line), &mut budget);
+    material_section(&mut text, "Notes", &notes, "notes");
+    material_section(&mut text, "New sources", &raw, "sources");
+    text.push_str(&tail);
     text
 }
 
@@ -339,5 +409,66 @@ mod tests {
             Path::new("/w"),
         );
         assert_eq!(empty.matches("- (none)").count(), 2, "{empty}");
+    }
+
+    fn note(id: i64, body: String) -> Note {
+        Note {
+            id,
+            at: 0,
+            actor: Party::Me,
+            source: None,
+            body,
+        }
+    }
+
+    #[test]
+    fn render_curate_defers_notes_past_the_limit() {
+        // Thirty notes of 15 KiB each are far more than one file holds.
+        let notes: Vec<Note> = (1..=30)
+            .map(|id| note(id, format!("{id:02}{}", "x".repeat(15 << 10))))
+            .collect();
+        let text = render_curate(
+            &Material {
+                notes: notes.clone(),
+                raw: vec![],
+            },
+            "# Index\n",
+            Path::new("/w"),
+        );
+        assert!(text.len() <= MAX_CURATE_BYTES, "{}", text.len());
+        let kept: Vec<&Note> = notes
+            .iter()
+            .filter(|note| text.contains(&format!("### note:{} ", note.id)))
+            .collect();
+        assert!(kept.len() > 10 && kept.len() < 30, "{}", kept.len());
+        // The oldest notes are kept whole and the rest wait for the next run.
+        for (position, note) in kept.iter().enumerate() {
+            assert_eq!(note.id, i64::try_from(position).unwrap() + 1);
+            assert!(text.contains(&note.body));
+        }
+        let deferred = 30 - kept.len();
+        assert!(
+            text.contains(&format!(
+                "- {deferred} more notes are deferred to the next run"
+            )),
+            "{deferred}"
+        );
+        assert!(text.contains("## Batch file format"));
+    }
+
+    #[test]
+    fn render_curate_truncates_a_long_index() {
+        let mut index = String::new();
+        for line in 0..4000 {
+            writeln!(index, "- [Page {line}](pages/p{line}.md) - summary").unwrap();
+        }
+        assert!(index.len() > MAX_INDEX_BYTES);
+        let text = render_curate(&Material::default(), &index, Path::new("/w"));
+        assert!(text.len() <= MAX_CURATE_BYTES);
+        assert!(text.contains("- [Page 0](pages/p0.md)"));
+        assert!(!text.contains("- [Page 3999]"));
+        assert!(text.contains("(index.md is truncated here:"), "{text}");
+        let short = render_curate(&Material::default(), "# Index\n", Path::new("/w"));
+        assert!(!short.contains("truncated"));
     }
 }

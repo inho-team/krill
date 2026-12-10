@@ -182,7 +182,7 @@
   - `pub(crate) struct IndexHandle`: `store_handle`과 같은 방식으로 첫 검색 때 `SearchIndex::open`, 5분 유휴 시 닫기. `with_timeout`으로 테스트에서 줄인다.
   - `pub(crate) fn sync_direct_edits(server: &Server) -> Result<bool, RpcError>`: `is_dirty`면 목차 재생성 → `log.md`에 `직접 편집` 항목(바뀐 경로 목록) → `commit_all("직접 편집")` 한 번. 바뀐 것이 있으면 `true`.
   - 호출자 규칙 `pub(crate) fn caller_class(server, caller: TermId) -> Caller`, `enum Caller { Human, Bot(String), OtherAgent }`: 0 또는 `TermInfo.agent`가 없는 터미널은 `Human`, 봇 Home Chat·작업 세션은 `Bot`(봇 계획 `actor_of`), 그 밖에 `TermInfo.agent`가 있으면 `OtherAgent`.
-    - `NOTE`: `OtherAgent`면 `wiki_forbidden`
+    - `NOTE`: `OtherAgent`면 `wiki_forbidden`. 본문이 16 KiB(`MAX_NOTE_BYTES`)를 넘으면 장부 `add_note`가 `wiki_too_large`를 내고, CLI도 보내기 전에 같은 상한을 검사한다
     - `ADD`: `Human`과 `Bot`. 12 MiB 넘으면 `wiki_too_large`. 저장 경로 `raw/YYYY/MM/<id>-<name>`(이름은 `[A-Za-z0-9._-]`만 남기고 나머지 `_`). URL은 `<id>-link.md`에 `url = "…"` 한 줄, 텍스트는 `<id>-memo.md`.
     - `PROPOSE`: 비서(봇 `role = secretary`)만. `parse_batch_file` → `create_batch` → Inbox `WikiBatch`(제목 `위키 변경 N건`) → `Event::Wiki { kind: "batch_ready" }`
     - `BATCH_APPLY`·`BATCH_REJECT`: 데스크톱 앱(hello의 `client_kind = "desktop"`)이나 페어링한 기기(`Remote`) 연결에서, 호출 터미널이 `Human`일 때만 받는다. 둘 중 하나라도 아니면 `wiki_forbidden`(사용자 결정, 2026-12-10). 0이 아닌데 데몬이 모르는 터미널 ID와, 훅이 에이전트 session을 보고한 터미널도 사람으로 보지 않는다. 한계: `client_kind`는 클라이언트가 스스로 밝히는 값이라 고의로 위조하는 로컬 프로세스는 막지 못한다(약한 차단, 페어링 확인은 원격 제어 보안 작업에서 따로 설계). 적용 순서: `sync_direct_edits` → `apply` → `log.md` 항목(`batch #<id> · 적용 a, 제외 b, 충돌 c`) → `commit_all("위키 묶음 #<id>")` → `settle`(커밋 SHA) → 충돌이 있으면 Inbox `WikiConflict` → 묶음 Inbox 항목 `done` → `Event::Wiki { kind: "applied" }` → 색인 `refresh`
@@ -215,6 +215,7 @@
   - `pub(crate) fn ensure_curate_job(tx, secretary: &str, now, tz) -> Result<bool, StoreError>` (없으면 만든다. 비서 생성과 데몬 시작 때 부른다)
   - `pub(crate) fn prepare(server: &Server, claim: &Claim) -> Result<Prepared, RpcError>`, `enum Prepared { Skip(&'static str), Launch }`: 항상 먼저 `sync_direct_edits`. 그다음 `pending_batch`가 있으면 `Skip("batch pending")`, 재료가 없으면 `Skip("no material")`, 아니면 비서 홈에 `wiki-curate.md`를 쓰고 `Launch`.
   - `pub(crate) fn render_curate(material: &Material, index_md: &str, root: &Path) -> String`: 절 `## Notes`(노트 id·actor·본문), `## New sources`(원본 id와 위키 기준 상대 경로), `## Current index`(index.md 본문), `## Batch file format`(Task 3 JSON 형식과 `base_hash`는 `krill wiki show <path> --hash`로 얻는다는 안내)
+  - 크기: 파일 전체 256 KiB 상한. `index.md`는 64 KiB를 넘으면 줄 끝에서 자르고 잘렸다고 적는다. 노트·원본은 오래된 순으로 넣다가 다음 것이 들어가지 않으면 멈추고 "N개는 다음 실행으로 미룸"을 적는다. 노트 본문은 줄이지 않는다(노트 하나는 16 KiB 이하)
   - `wiki-rules.md`(모든 봇): 사용자에 관한 판단 전 `~/krill/wiki/index.md`를 먼저 읽고 필요한 페이지만 열 것, 위키 파일을 직접 고치지 말 것, 남길 사실·지식은 `krill wiki note "<text>"`로 남길 것(위키 뿌리는 실제 `wiki_root()` 경로로 채움)
   - `wiki-curate-rules.md`(비서만): 같은 페이지 노트는 변경 하나로 합칠 것, 근거 id를 빠짐없이 달 것, 페이지마다 앞머리 `summary` 한 줄을 쓸 것, URL 원본은 자기 도구로 읽을 것
 - [ ] **Step 1: 실패하는 테스트 작성** — `skips_when_batch_pending`, `skips_without_material_but_still_syncs_edits`(재료 없음 + 더러운 작업 트리 → `Skip`이고 "직접 편집" 커밋 생김), `render_curate_has_fixed_sections`, `secretary_gets_curate_job`(비서 생성 → 작업 3개), `startup_adds_missing_curate_job`, `instructions_include_wiki_rules`.

@@ -203,6 +203,9 @@ fn other_agent_cannot_note() {
     assert_eq!(unknown.message, "wiki_forbidden");
     let empty = note(&mut fixture.client, 0, "n3", "  ").unwrap_err();
     assert_eq!(empty.message, "wiki_note_empty");
+    let long = "a".repeat(krill_protocol::wiki::MAX_NOTE_BYTES + 1);
+    let large = note(&mut fixture.client, 0, "n5", &long).unwrap_err();
+    assert_eq!(large.message, "wiki_too_large");
 }
 
 #[test]
