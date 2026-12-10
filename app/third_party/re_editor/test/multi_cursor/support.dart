@@ -4,6 +4,32 @@ import 'package:re_editor/re_editor.dart';
 
 const macOS = TargetPlatformVariant({TargetPlatform.macOS});
 
+Future<GlobalKey<CodeEditorState>> pumpEditor(
+  WidgetTester tester,
+  CodeLineEditingController controller, {
+  Size size = const Size(600, 400),
+}) async {
+  final key = GlobalKey<CodeEditorState>();
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Align(
+        alignment: Alignment.topLeft,
+        child: SizedBox.fromSize(
+          size: size,
+          child: CodeEditor(
+            key: key,
+            controller: controller,
+            autofocus: true,
+            wordWrap: false,
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pump();
+  return key;
+}
+
 CodeLineSelection sel(int bi, int bo, int ei, int eo) => CodeLineSelection(
   baseIndex: bi,
   baseOffset: bo,

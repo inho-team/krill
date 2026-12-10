@@ -29,6 +29,8 @@ part '_code_lines.dart';
 // KRILL(multi-cursor): Include the batch engine and character operations.
 part '_code_multi_edit.dart';
 part '_code_multi_ops.dart';
+// KRILL(multi-cursor): Keep marked text on the primary caret until commit.
+part '_code_multi_input.dart';
 part '_code_paragraph.dart';
 part '_code_scroll.dart';
 part '_code_selection.dart';

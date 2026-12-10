@@ -34,5 +34,6 @@
 | `_code_line.dart`, `code_line.dart`, `_code_shortcuts.dart` | 줄바꿈·들여쓰기·주석·이동·복제·삭제 | 여러 선택이 덮는 줄을 블록으로 묶어 한 번에 처리 |
 | `_code_line.dart` | 복사·잘라내기·붙여넣기 | 문서 순서로 복사하고 클립보드 줄 수가 맞으면 커서별로 붙여넣기 |
 | `_code_line.dart` | 방향·단어·줄 경계 이동과 선택 확장, 페이지 이동 | 선택마다 상류 이동을 계산하고 주 커서만 화면에 표시 |
+| `re_editor.dart`, `_code_line.dart` | 입력 델타 분기, 조합 전 편집 값과 기록 | 주 커서의 조합은 임시 표시하고 확정 글만 여러 커서에 적용 |
 
-표시 주석은 현재 63개다. 사본 루트에서 `grep -rc "KRILL(multi-cursor)" lib/src | grep -v ':0'`으로 확인한다.
+표시 주석은 현재 69개다. 사본 루트에서 `grep -rc "KRILL(multi-cursor)" lib/src | grep -v ':0'`으로 확인한다.

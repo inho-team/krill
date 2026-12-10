@@ -58,13 +58,20 @@ extension _MultiCursorOperations on _CodeLineEditingControllerImpl {
     );
   }
 
-  void _publishCursorEdits(_MultiEditResult result) {
-    _plannedBatch = result.batch.edits.isEmpty ? null : result.batch;
+  void _publishCursorEdits(
+    _MultiEditResult result, {
+    TextRange composing = TextRange.empty,
+    bool newRecord = true,
+  }) {
+    _plannedBatch = composing.isCollapsed ? result.batch : CodeEditBatch([]);
     _plannedInverse = result.inverse.edits.isEmpty ? null : result.inverse;
     try {
-      runRevocableOp(
-        () => value = result.value.copyWith(composing: TextRange.empty),
-      );
+      final next = result.value.copyWith(composing: composing);
+      if (newRecord) {
+        runRevocableOp(() => value = next);
+      } else {
+        value = next;
+      }
     } finally {
       _plannedBatch = null;
       _plannedInverse = null;

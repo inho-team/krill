@@ -27,6 +27,8 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
   CodeEditBatch? _plannedInverse;
   bool _forceMultiEngine = false;
   bool get _useMultiEngine => _forceMultiEngine || hasMultipleSelections;
+  // KRILL(multi-cursor): Retain the value from before provisional IME updates.
+  CodeLineEditingValue? _imeComposeBase;
 
   @override
   void debugRunMultiEngine(VoidCallback operation) {
@@ -83,7 +85,9 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
       return;
     }
     _preValue = super.value;
-    _lastEditBatch = _applyingExternal ? null : _plannedBatch ??
+    // KRILL(multi-cursor): An explicit empty batch suppresses provisional text changes.
+    if (!value.composing.isValid) _imeComposeBase = null;
+    _lastEditBatch = _applyingExternal || _plannedBatch?.edits.isEmpty == true ? null : _plannedBatch ??
         CodeEditBatch.between(super.value.codeLines, value.codeLines, lineBreak: lineBreak);
     super.value = value;
   }
@@ -394,6 +398,8 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void edit(TextEditingValue newValue) {
+    // KRILL(multi-cursor): Process the IME's primary-line delta against all selections.
+    if (hasMultipleSelections || _imeComposeBase != null) return _editMultiInput(newValue);
     if (newValue.text.isMultiline) {
       final String replacement;
       final String beforeText = _codeTextBefore(selection.start);
@@ -1356,6 +1362,8 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void clearComposing() {
+    // KRILL(multi-cursor): Focus loss commits marked text through the same batch path.
+    if (_imeComposeBase != null) return _commitMarkedText();
     value = value.copyWith(
       composing: TextRange.empty
     );
@@ -2364,6 +2372,8 @@ class _CodeLineEditingCache {
   }
 
   void _onValueChanged() {
+    // KRILL(multi-cursor): Marked text never becomes a history snapshot.
+    if (controller._imeComposeBase != null) return;
     if (controller._applyingExternal || _node.value == controller.value) {
       return;
     }
