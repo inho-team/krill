@@ -51,8 +51,9 @@ _MultiEditResult _applyCursorEdits(
     return start == 0 ? a.owner.compareTo(b.owner) : start;
   });
   final lines = value.codeLines;
-  final writer = _MultiEditWriter(lines);
-  final folded = lines.length != lines.lineCount;
+  final length = lines.length;
+  final folded = length != lines.lineCount;
+  final writer = _MultiEditWriter(lines.segments, length, folded: folded);
   final docLines = <int, int>{};
   int docLine(int index) => folded
       ? docLines.putIfAbsent(index, () => lines.index2lineIndex(index))
@@ -131,12 +132,12 @@ _MultiEditResult _applyCursorEdits(
 }
 
 class _MultiEditWriter {
-  _MultiEditWriter(CodeLines source)
-    : _sourceSegments = source.segments,
-      _sourceLength = source.length;
+  _MultiEditWriter(this._sourceSegments, this._sourceLength, {required bool folded})
+    : _folded = folded;
 
   final List<CodeLineSegment> _sourceSegments;
   final int _sourceLength;
+  final bool _folded;
   final List<CodeLineSegment> _output = [];
   List<CodeLine> _pending = _newSegment();
   var _pendingLength = 0;
@@ -224,7 +225,11 @@ class _MultiEditWriter {
     final lines = _pendingLength == _pending.length
         ? _pending
         : _pending.sublist(0, _pendingLength);
-    _output.add(CodeLineSegment.of(codeLines: lines, dirty: true));
+    _output.add(
+      _folded
+          ? CodeLineSegment.of(codeLines: lines, dirty: true)
+          : _CodeLineSegmentQuckLineCount.unfolded(lines),
+    );
     _pending = _newSegment();
     _pendingLength = 0;
   }

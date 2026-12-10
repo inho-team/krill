@@ -24,6 +24,8 @@
 
 고정 커밋은 상류 HEAD와 같은 `7426377`이다. 이 패치부터 상류 추적을 멈추고 상류 수정은 체리픽으로 가져온다. 새 로직은 `_code_multi_*.dart`, `code_multi_selection.dart`, `code_text_edit.dart`에 둔다. 상류 파일에는 연결 분기와 필드를 더하며 각 변경 지점 바로 앞에 `// KRILL(multi-cursor): <reason>`을 붙인다. 상류 파일에는 `dart format`을 실행하지 않는다.
 
+재적용 순서는 계획 4의 P1–P13, 계획 5, 계획 6의 P14와 P-MC다. 계획 5의 편집 지능 변경은 앱에서 사본의 기존 API를 사용한다. `origin/main`의 `ad5aa28`을 병합할 때 사본에 별도로 재적용할 계획 5 변경은 없었다.
+
 | 파일 | 변경 지점 | 이유 |
 | --- | --- | --- |
 | `re_editor.dart` | 선택 모델 part | 라이브러리 공개 API에 포함 |
@@ -39,9 +41,10 @@
 | `re_editor.dart`, `code_line.dart`, `_code_line.dart`, `code_shortcuts.dart`, `_code_shortcuts.dart` | ⌘D·⌘⇧L·Esc와 Ctrl 대응 키 | 접힌 문서에서도 리터럴 일치를 찾아 읽기 전용 뷰에서 선택 |
 | `re_editor.dart`, `_code_selection.dart` | Alt 탭과 세로 끌기, 자동 스크롤 | 문단의 픽셀 좌표에서 커서와 줄별 범위를 계산 |
 | `_code_multi_edit.dart`, `_code_multi_occurrence.dart`, `code_lines.dart` | 줄 묶음 직접 순회, 일치 검색 인덱스, 접히지 않은 줄 변환 | 연속 입력과 전체 일치 선택의 복사 및 줄 변환 비용 감소 |
-| `code_editor.dart`, `_code_field.dart`, `_code_paragraph.dart` | 강조 갱신에서 문단 캐시 재사용, 원문으로 문단 조회, 캐시 상한 | 연속 입력 중 문단 배치와 스타일 비교 비용 감소 |
+| `code_editor.dart`, `_code_paragraph.dart` | 강조 갱신을 다음 배치에 합치고 문단 캐시 최대 256개와 장식 없는 네이티브 스타일 재사용 | 연속 입력 중 중복 배치와 스타일 생성 감소 |
+| `_code_multi_edit.dart`, `_code_lines.dart`, `code_line.dart` | 접힘 없는 줄 묶음의 문서 줄 수 재사용, 편집 값 비교 순서 변경 | 편집 도중 줄 순회 감소 |
 
-표시 주석은 `re_editor.dart` 6개, `_code_line.dart` 60개, `code_line.dart` 8개, `_code_editable.dart` 1개, `_code_field.dart` 16개, `_code_selection.dart` 8개, `_code_shortcuts.dart` 3개, `code_shortcuts.dart` 5개, `_code_paragraph.dart` 3개, `code_editor.dart` 1개, `code_lines.dart` 2개로 총 113개다. 사본 루트에서 `grep -rc "KRILL(multi-cursor)" lib/src | grep -v ':0'`으로 확인한다.
+표시 주석은 `re_editor.dart` 6개, `_code_line.dart` 60개, `code_line.dart` 8개, `_code_editable.dart` 1개, `_code_field.dart` 15개, `_code_selection.dart` 8개, `_code_shortcuts.dart` 3개, `code_shortcuts.dart` 5개, `_code_paragraph.dart` 7개, `code_editor.dart` 1개, `code_lines.dart` 2개, `_code_lines.dart` 1개로 총 117개다. 사본 루트에서 `rg -c 'KRILL\(multi-cursor\)' lib/src`로 확인한다.
 
 사본 시험은 `test/multi_cursor/`의 `selection_model_test.dart`, `edit_engine_test.dart`, `line_ops_test.dart`, `clipboard_test.dart`, `movement_test.dart`, `ime_multi_test.dart`, `render_test.dart`, `occurrence_test.dart`, `gesture_shortcut_test.dart`에 있다. 앱의 RPC·강조·읽기 전용 시험은 `app/test/editor/multi_cursor_document_test.dart`에 있다.
 
@@ -68,3 +71,9 @@ Mac mini M1, macOS 26.5.2, Flutter 3.50.2에서 빌드를 마친 arm64 앱에 Pr
 | D 되돌리기·다시 실행 | undo 1.626, redo 0.574 | | | 통과 |
 
 같은 빌드의 다른 실행에서는 A 연산 p95 4.908, B 연산 p95 2.178, B Build p95 14.595였다. 공유 호스트의 반복 측정 편차가 있었으며 A 연산과 B Build 기준은 해당 두 실행에서 모두 초과했다.
+
+### main 병합 후 타임라인
+
+A와 B에서 각각 마지막 입력 20회와 첫 Backspace 20회를 기록했다. 줄마다 위젯을 만드는 구조는 없고, 입력마다 편집기 본문 위젯 하나가 다시 빌드됐다. B에서 화면에 들어온 46줄은 모두 편집 대상이었다. 입력마다 46줄의 span 빌더와 문단을 조회했고, 46개 문단에 `ui.Paragraph.layout`이 실행됐다. Backspace에서는 캐시 적중에 따라 0–46개를 배치했다. span 빌더는 강조 캐시가 비어 있으면 원문 span을 돌려준다. B의 입력 한 번에서 span 빌더 호출 시간 합계 p95는 0.170 ms, 문단 배치 합계 p95는 6.061 ms, 문단 생성·조회·배치 합계 p95는 10.658 ms였다. A는 같은 46줄을 조회했고 입력마다 실제로 바뀐 한 줄만 배치했다.
+
+A의 Stopwatch 구간 중 여러 커서 편집 엔진 p95가 입력 3.000 ms, Backspace 2.124 ms로 가장 컸다. B에서는 네이티브 강조 편집 호출 p95가 입력 1.779 ms, Backspace 0.877 ms로 가장 컸다. 강조 편집은 조작당 한 번이었다. 타임라인 수치에는 계측 비용이 포함된다.

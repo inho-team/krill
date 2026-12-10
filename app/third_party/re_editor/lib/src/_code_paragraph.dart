@@ -200,6 +200,8 @@ class _CodeParagraphProvider {
 
   // KRILL(multi-cursor): Compare the Flutter style before creating a native style.
   TextStyle? _style;
+  // KRILL(multi-cursor): Reuse the engine style on plain lines.
+  ui.TextStyle? _baseTextStyle;
   ui.ParagraphConstraints? _constraints;
   ui.ParagraphStyle? _paragraphStyle;
   double? _preferredLineHeight;
@@ -222,6 +224,7 @@ class _CodeParagraphProvider {
       )
     );
     _style = style;
+    _baseTextStyle = style.getTextStyle();
     final TextPainter painter = TextPainter(
       textDirection: TextDirection.ltr,
     );
@@ -242,7 +245,8 @@ class _CodeParagraphProvider {
     clearCache();
   }
 
-  IParagraph build(String lineText, TextSpan span, double maxWidth) {
+  // KRILL(multi-cursor): The original plain span already has the source text.
+  IParagraph build(String lineText, TextSpan span, double maxWidth, {required bool isBaseSpan}) {
     if (maxWidth != _constraints?.width) {
       _constraints = ui.ParagraphConstraints(
         width: maxWidth
@@ -255,12 +259,12 @@ class _CodeParagraphProvider {
     }
     final _ParagraphImpl impl;
     // Trucate the span if it's too long.
-    final String plainText = span.toPlainText();
+    final String plainText = isBaseSpan ? lineText : span.toPlainText();
     final int? renderingLength = _maxLengthSingleLineRendering;
     if (renderingLength != null && plainText.length > renderingLength) {
-      impl = _build(trucate(span, renderingLength), plainText.substring(0, renderingLength), true);
+      impl = _build(trucate(span, renderingLength), plainText.substring(0, renderingLength), true, isBaseSpan);
     } else {
-      impl = _build(span, plainText, false);
+      impl = _build(span, plainText, false, isBaseSpan);
     }
     // KRILL(multi-cursor): Bound the cache independently of syntax refreshes.
     if (cached == null && _cachedParagraphs.length >= 256) {
@@ -311,13 +315,26 @@ class _CodeParagraphProvider {
     _cachedParagraphs.clear();
   }
 
-  _ParagraphImpl _build(TextSpan span, String plainText, bool trucated) {
+  _ParagraphImpl _build(TextSpan span, String plainText, bool trucated, bool isBaseSpan) {
     final ui.ParagraphStyle? style = _paragraphStyle;
     if (style == null) {
       throw AssertionError('Must call updateBaseStyle before build Paragraph.');
     }
-    final ui.ParagraphBuilder builder = ui.ParagraphBuilder(style);
-    span.build(builder);
+    var builder = ui.ParagraphBuilder(style);
+    // KRILL(multi-cursor): Build the undecorated span with its cached native style.
+    if (isBaseSpan) {
+      builder.pushStyle(_baseTextStyle!);
+      try {
+        builder.addText(plainText);
+        builder.pop();
+      } on ArgumentError {
+        // TextSpan reports malformed text and substitutes a replacement glyph.
+        builder = ui.ParagraphBuilder(style);
+        span.build(builder);
+      }
+    } else {
+      span.build(builder);
+    }
     final ui.Paragraph paragraph = builder.build();
     paragraph.layout(_constraints!);
     return _ParagraphImpl(
@@ -358,7 +375,8 @@ class _CodeParagraphs {
       textSpan: base,
       style: style,
     );
-    return _provider.build(line.text, span, maxWidth);
+    // KRILL(multi-cursor): Custom spans retain the standard Flutter build path.
+    return _provider.build(line.text, span, maxWidth, isBaseSpan: identical(span, base));
   }
 
   void clearCache() => _provider.clearCache();

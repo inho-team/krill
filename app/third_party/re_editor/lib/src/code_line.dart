@@ -606,17 +606,17 @@ class CodeLineEditingValue {
 
   bool get isInitial => codeLines == _kInitialCodeLines;
 
-  // KRILL(multi-cursor): Changes restricted to secondary ranges still notify.
+  // KRILL(multi-cursor): Compare the selections before walking the document.
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) {
       return true;
     }
     return other is CodeLineEditingValue
-        && other.codeLines.equals(codeLines)
         && other.selection == selection
         && other._multipleSelections == _multipleSelections
-        && other.composing == composing;
+        && other.composing == composing
+        && other.codeLines.equals(codeLines);
   }
 
   @override

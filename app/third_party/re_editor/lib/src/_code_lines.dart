@@ -11,6 +11,11 @@ class _CodeLineSegmentQuckLineCount extends CodeLineSegment {
     _lineCount = super.lineCount;
   }
 
+  // KRILL(multi-cursor): The writer already knows the length of an unfolded segment.
+  _CodeLineSegmentQuckLineCount.unfolded(List<CodeLine> lines)
+    : _lineCount = lines.length,
+      super(codeLines: lines, dirty: true);
+
   @override
   int get lineCount => _lineCount;
 
