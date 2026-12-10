@@ -61,11 +61,19 @@ Task 1의 판정이 이 계획의 범위를 정한다.
 | 환경 | 확인 결과 |
 | --- | --- |
 | iPhone 18 Pro Max 시뮬레이터, iOS 27.2 기본 한국어 두벌식 | I1–I4·I6와 S1–S4 통과(S3는 도구 막대 연결 후 재시험). X1 조합 밑줄 실패, X3 통과. 앱 RSS +61.95 MiB로 M1 통과. |
-| Pixel 7 Play arm64 에뮬레이터, Android 15와 Gboard 14.2.09 한국어 두벌식 | I1–I6·S1·X1 통과. X3 실패. 앱 RSS +17.43 MiB, TOTAL PSS +11.46 MiB로 M1 통과. Profile P1 1,566.262 ms, P2 빌드·래스터 p95 8.290·22.008 ms 및 예산 2배 초과 7.80%, P3 33.969 ms는 에뮬레이터 참고값이다. |
-| B1 브리지 | iOS 시뮬레이터에서 Rust·Kotlin·C# 스모크 3개 통과. iOS 기기용 arm64와 Android arm64·x86_64 네이티브 릴리스 교차 빌드 통과. 제품 APK 스모크 및 기기용 iOS Runner 패키징은 진행 중이다. |
-| B2 앱 크기 | 정확한 전후 비교 대기 중이다. |
+| Pixel 7 Play arm64 에뮬레이터, Android 15와 Gboard 14.2.09 한국어 두벌식 | I1–I6·S1·S2·S4·X1 통과. S3에서 여러 줄 잘라내기와 붙여넣기 확인. X2와 X3 실패. 앱 RSS +17.43 MiB, TOTAL PSS +11.46 MiB로 M1 통과. Profile P1 1,566.262 ms, P2 빌드·래스터 p95 8.290·22.008 ms 및 예산 2배 초과 7.80%, P3 33.969 ms는 에뮬레이터 참고값이다. |
+| B1 브리지 | iOS 시뮬레이터에서 Rust·Kotlin·C# 스모크 3개 통과. iOS 기기용 arm64와 Android arm64·x86_64 네이티브 릴리스 교차 빌드 통과. 기기용 iOS Runner 패키징과 Android arm64·x86_64 APK 패키징 통과. Android Play arm64 에뮬레이터에서 Rust·Kotlin·C# 스모크 3개 통과. |
+| B2 앱 크기 | iOS `Runner.app` +23,696 KiB(+23.14 MiB), 실행 파일 +0바이트. Android 분리 릴리스 APK 비교는 맥북 이전으로 중단했다. 전후 APK 크기는 미측정이다. |
 
 Android X3은 한국어 Gboard가 열린 상태에서 줄 시작을 탭하고 스페이스바 안에서 오른쪽에서 왼쪽으로 끌면 재현된다. 앞 줄과 현재 줄 사이의 줄바꿈이 사라졌다. 편집을 다시 열 때 re_editor의 `_CodeInputController.updateEditingValueWithDeltas`에서 텍스트 변경 없는 오프셋 0 이동과 실제 Backspace를 구별하고, iOS X1의 조합 범위 전달도 점검한다. [입력·성능·브리지 시험 기록](https://github.com/inho-team/krill/blob/spike/editor-mobile/spikes/mobile-editor/RESULTS.md).
+
+### 제품 앱 에뮬레이터 확인
+
+2026-12-10에 제품 Android Debug APK의 arm64·x86_64 브리지와 iOS 시뮬레이터 Runner 빌드를 확인했다. Android Play AVD의 제품 앱을 격리 데몬에 페어링하고 10,000줄 Git 픽스처의 시험 터미널 Chat을 열었다. 사용자의 맥북 이전 지시로 변경 메뉴를 열기 전에 중단했다.
+
+- 작업 9에서 남은 확인은 Chat의 변경 목록과 diff, 줄 메모 수신, 진단 표시, 데스크톱 변경·임대 띠다. 제품 앱의 빈 상태, 10,000줄 파일 보기와 diff, 화면을 닫은 뒤 상태의 TOTAL PSS를 이어서 잰다. 제품 앱 PSS 표본은 아직 없다.
+- `spike/editor-mobile`의 10,000줄 픽스처를 별도 Git 저장소에 커밋하고 한 줄을 바꿔 사용했다. 맥북에서도 별도의 `KRILL_HOME`을 쓰고 새 에뮬레이터를 페어링한다. 메모 수신 시험에는 실제 에이전트를 호출하지 않고, 에이전트 메타데이터가 있는 표준 입력 기록용 테스트 터미널을 준비했다.
+- 코드 검증은 계획 6 병합 뒤 Rust 1,295개 통과 및 제외 6개, 릴리스 빌드 통과, Flutter 분석 0건·시험 381개 통과였다. Review Focus와 메모 전송 관련 시험 7개를 개별 재실행해 통과했다.
 
 ## Review Focus
 

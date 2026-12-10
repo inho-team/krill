@@ -21,6 +21,40 @@
 - 봇 장기 메모리(설계 중)
 - 보류: Linux 검증, macOS Developer ID 서명
 
+## 2026-12-10 편집기 계획 7 공통 검토 기능
+
+[모바일 편집기 계획](../superpowers/plans/2026-12-09-krill-editor-7-mobile.md) 작업 3–7을 `dev-inho/krill-ed-mobile`에 구현했다. 모바일 Chat과 터미널에서 변경 목록, 한 줄 diff, 파일 보기, 진단과 줄 메모를 사용할 수 있다. 편집 진입과 임대 가져오기는 관문 판정 뒤 연결할 수 있도록 화면 콜백으로 두었다. 현재는 검토 전용으로 연다.
+
+| 작업 | 커밋 | Flutter 전체 통과 |
+| --- | --- | --- |
+| 3 변경 목록 | `eed73bf` | 327 |
+| 4 한 줄 diff와 코드 보기 | `0af40fa` | 340 |
+| 5 파일 보기와 편집 임대 표시 | `b94df6a` | 351 |
+| 6 진단 표시 | `fb885f1` | 359 |
+| 7 줄 메모와 터미널 전송 | `a5b9871` | 369 |
+
+작업 3–7에서 구현 전 시험 실패를 확인했고 각 커밋의 `flutter analyze`는 진단 0건이다. 최종 시험은 릴리스 Rust 브리지로 실행했다. `review_only_never_sends_mutations`는 변경 목록부터 파일 보기와 메모 전송까지 통과하고 편집 RPC를 보내지 않는 것을 확인한다.
+
+| Review Focus | 시험과 결과 |
+| --- | --- |
+| 미저장 버퍼와 디스크 diff에서 진단 숨김 | `dirty_elsewhere_hides_diagnostics_and_shows_banner` 및 실제 브리지 `diff_underlines_only_on_new_side_rows` 통과 |
+| 조합 중 임대 상실 | `lease_lost_mid_edit_switches_read_only` 검토 전용 판정으로 작업 8 제외 |
+| 재연결 버전과 임대 재획득 | `reconnect_reacquires_only_when_version_matches` 검토 전용 판정으로 작업 8 제외. 검토 전용 재연결 `pause_sends_nothing_resume_reopens` 통과 |
+| 파일 삭제 띠와 열린 버퍼 | `disk_deleted_shows_banner` 통과 |
+| 한글·이모지 진단의 UTF-16 경계 | `diagnostic_range_clamps_surrogates_and_line_end` 실제 브리지 통과 |
+
+가변 높이 코드 행과 접힌 줄로 바로 이동할 수 있도록 중심을 지정한 가상 Sliver 목록을 썼다. 파일 보기와 diff는 열린 문서를 공유하며 앱을 백그라운드로 보내 `Fleet` 연결이 교체되면 기존 `EditorDocument`가 다시 연다. 작업 트리 diff가 빈 스테이징 항목은 index diff를 조회한다. 줄 메모의 받는 터미널은 최신 `Fleet` 상태에서 같은 머신·space로 제한하고, 터미널 작성 시트의 기존 붙여넣기 모드를 유지하면서 전송 순서를 공용화했다. 강조 성능 시험은 프로덕션 번들에서 픽스처를 제외하고 시험 코드에 동일한 351,293바이트 픽스처를 압축해 둔다.
+
+`CARGO_BUILD_JOBS=4 cargo build --release`를 통과했다. `scripts/check-rust.sh` 두 실행은 각각 1,279개 통과, 2개 실패, 기본 제외 6개였다. 첫 실행에서 CLI의 에이전트 실행 시험 두 개가 실패했고 단일 시험 스레드 재실행에서는 두 시험이 통과했다. 재실행에서 실패한 `chat::subscribe_seeks_past_large_metadata_prefix`와 `orchestration::pointer_held_after_human_input`는 개별 재실행에서 통과했다. 아키텍처, 포맷, Clippy, rustdoc 검사와 별도로 실행한 `cargo deny --all-features check`를 통과했다.
+
+계획 6이 포함된 `origin/main`의 `798c16d`를 병합하고 릴리스 시점의 Rust 브리지를 다시 빌드했다. 병합 후 `scripts/check-rust.sh`는 1,295개 통과, 실패 0개, 기본 제외 6개를 기록했다. `CARGO_BUILD_JOBS=4 cargo build --release`를 통과했고, `flutter analyze`는 진단 0건, `flutter test`는 381개 통과였다. re_editor 사본의 P14와 P-MC를 반영했다.
+
+사용자가 2026-12-10에 iOS 시뮬레이터와 Android 에뮬레이터 기준으로 검토 전용 갈래를 확정했다. X3 Gboard 스페이스바 커서 이동 중 줄바꿈 삭제는 편집을 다시 열 때 고칠 항목이다. iOS M1 앱 RSS는 +61.95 MiB, Android는 앱 RSS +17.43 MiB와 TOTAL PSS +11.46 MiB였다. 실기는 미확인이다. [입력·성능·브리지 결과](https://github.com/inho-team/krill/blob/spike/editor-mobile/spikes/mobile-editor/RESULTS.md).
+
+B1은 iOS와 Android에서 Rust·Kotlin·C# 강조 스모크 각각 3개를 통과했다. iOS 기기용 Runner·제품 시뮬레이터 Runner·제품 Android APK 빌드를 확인했다. B2 iOS 증가량은 +23.14 MiB였다. 맥북 이전 지시로 Android B2 재빌드를 중단했다.
+
+작업 9는 제품 APK를 Android Play 에뮬레이터에 설치하고 격리 데몬에 연결해 시험 Chat을 여는 데까지 진행했다. 변경 목록 이후의 화면 검토와 제품 앱 TOTAL PSS 측정이 남아 있다. 검토 전용 판정에 따라 작업 2·8은 제외한다. [작업 9 확인 기록](../superpowers/plans/2026-12-09-krill-editor-7-mobile.md#제품-앱-에뮬레이터-확인).
+
 ## 2026-12-10 편집기 계획 6
 
 `dev-inho/krill-ed-multi`에 여러 커서와 여러 선택을 구현했다. ⌘D로 다음 일치를 추가하고 ⌘⇧L로 모든 일치를 선택하며 Esc로 주 선택을 남긴다. Alt-클릭으로 커서를 추가하거나 제거하고 Alt-끌기로 줄마다 세로 범위를 선택한다. 선택은 최대 10,000개다. 한 번의 편집은 문서 줄과 UTF-16 열 기준으로 묶어 `doc.change`와 증분 문법 강조에 각각 한 번 보낸다. [계획 6](../superpowers/plans/2026-12-09-krill-editor-6-multi-cursor.md)
