@@ -1,7 +1,13 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../../model/machine_state.dart';
 import '../../model/protocol.dart';
+import '../comments.dart';
+import 'comment_composer.dart';
+import 'gutter.dart';
 import '../../theme/tokens.dart';
 import '../document.dart';
 import '../protocol.dart';
@@ -16,11 +22,21 @@ class EditorTabView extends StatefulWidget {
     required this.onClose,
     this.onSave,
     this.onCompareDisk,
+    this.machine,
+    this.space,
+    this.gitRoot,
+    this.onCommentFeedback,
+    this.commentTargetBySpace,
   });
 
   final EditorTab tab;
   final VoidCallback onClose;
   final VoidCallback? onSave, onCompareDisk;
+  final MachineState? machine;
+  final Space? space;
+  final String? gitRoot;
+  final ValueChanged<CommentSendResult>? onCommentFeedback;
+  final Map<String, int>? commentTargetBySpace;
 
   @override
   State<EditorTabView> createState() => _EditorTabViewState();
@@ -32,6 +48,94 @@ class _EditorTabViewState extends State<EditorTabView> {
   VoidCallback? get onSave => widget.onSave;
   Future<String>? _base;
   String? _basePath;
+  final _diffGutter = GutterModel();
+  bool _sendingComments = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _diffGutter.onAddComment = _commentAt;
+    if (tab.kind is DiffTab) tab.drafts.addListener(_draftsChanged);
+    if (tab.kind is DiffTab) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _draftsChanged());
+    }
+  }
+
+  @override
+  void dispose() {
+    if (tab.kind is DiffTab) tab.drafts.removeListener(_draftsChanged);
+    _diffGutter.dispose();
+    super.dispose();
+  }
+
+  void _draftsChanged() {
+    if (!mounted) return;
+    _diffGutter.commentLines = {
+      for (final note in tab.drafts.items)
+        for (var line = note.startLine - 1; line < note.endLine; line++) line,
+    };
+    _diffGutter.refresh();
+    setState(() {});
+  }
+
+  void _commentAt(int line) {
+    final doc = tab.doc;
+    if (doc == null) return;
+    final selection = doc.controller.selection;
+    final start = doc.docLineOf(selection.startIndex);
+    final end = doc.docLineOf(selection.endIndex);
+    if (!selection.isCollapsed && line >= start && line <= end) {
+      unawaited(_addComment(start, end));
+    } else {
+      unawaited(_addComment(line, line));
+    }
+  }
+
+  Future<void> _addComment(int start, int end) async {
+    final root = (widget.gitRoot ?? widget.space?.path)?.replaceAll('\\', '/');
+    if (root == null) return;
+    final base = root.replaceFirst(RegExp(r'/+$'), '');
+    final path = tab.kind.path.replaceAll('\\', '/');
+    if (!path.startsWith('$base/')) return;
+    final body = await composeLineComment(context);
+    if (!mounted || body == null) return;
+    tab.drafts.add(
+      LineComment(path.substring(base.length + 1), start + 1, end + 1, body),
+    );
+  }
+
+  Future<void> _sendComments() async {
+    final state = widget.machine;
+    final space = widget.space;
+    if (_sendingComments || state == null || space == null) return;
+    final targets = agentTargets(state.layout, state.terms, space.id);
+    if (targets.isEmpty) {
+      widget.onCommentFeedback?.call(CommentSendResult.targetGone);
+      return;
+    }
+    final target = await chooseCommentTarget(
+      context,
+      targets,
+      widget.commentTargetBySpace?[space.id],
+    );
+    if (!mounted || target == null) return;
+    if (!agentTargets(
+      state.layout,
+      state.terms,
+      space.id,
+    ).any((term) => term.id == target)) {
+      widget.onCommentFeedback?.call(CommentSendResult.targetGone);
+      return;
+    }
+    widget.commentTargetBySpace?[space.id] = target;
+    setState(() => _sendingComments = true);
+    try {
+      final result = await sendLineComments(tab.drafts, target, state.call);
+      if (mounted) widget.onCommentFeedback?.call(result);
+    } finally {
+      if (mounted) setState(() => _sendingComments = false);
+    }
+  }
 
   Future<String> _loadBase(EditorDocument doc) async {
     try {
@@ -69,6 +173,8 @@ class _EditorTabViewState extends State<EditorTabView> {
           mode: tab.mode,
           onSave: onSave,
           onCompareDisk: widget.onCompareDisk,
+          onComment: _addComment,
+          gutter: _diffGutter,
           onClose: onClose,
         );
       },
@@ -78,6 +184,11 @@ class _EditorTabViewState extends State<EditorTabView> {
   Widget _modes(AppLocalizations l10n) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
+      if (tab.kind is DiffTab && tab.drafts.items.isNotEmpty)
+        TextButton(
+          onPressed: _sendingComments ? null : _sendComments,
+          child: Text(l10n.comment_send(tab.drafts.items.length)),
+        ),
       for (final mode in DiffMode.values)
         TextButton(
           style: TextButton.styleFrom(

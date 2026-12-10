@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../../model/protocol.dart';
+import '../comments.dart';
 import '../document.dart';
 import '../registry.dart';
 import 'diff_view.dart';
@@ -57,6 +58,8 @@ class EditorTab {
   int? line, character;
   int reveal = 0;
   DiffMode mode = DiffMode.sideBySide;
+  CommentDrafts? _drafts;
+  CommentDrafts get drafts => _drafts ??= CommentDrafts();
 }
 
 enum EditorCloseChoice { save, discard, cancel }
@@ -68,6 +71,7 @@ class EditorTabs extends ChangeNotifier {
   final DocRegistry registry;
   final _tabs = <String, List<EditorTab>>{};
   final _active = <String, String>{};
+  final commentTargetBySpace = <String, int>{};
   final _notices = <EditorTab, StreamSubscription<EditorNotice>>{};
   final _opening = <EditorTab, Future<void>>{};
   final _closing = <EditorTab>{};
@@ -178,6 +182,7 @@ class EditorTabs extends ChangeNotifier {
   }
 
   Future<void> _release(EditorTab tab) async {
+    tab._drafts?.dispose();
     await _notices.remove(tab)?.cancel();
     if (tab.doc case final doc?) {
       doc.removeListener(_changed);

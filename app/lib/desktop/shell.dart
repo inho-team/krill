@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../editor/desktop/comment_composer.dart';
 import '../editor/desktop/conflict_view.dart';
 import '../editor/desktop/editor_tab_view.dart';
 import '../editor/desktop/editor_tabs.dart';
@@ -1016,6 +1017,16 @@ class _DesktopShellState extends State<DesktopShell> {
                 : EditorTabView(
                     key: ValueKey(editor.id),
                     tab: editor,
+                    machine: _machine,
+                    space: space,
+                    gitRoot: _changeRoots[space.id],
+                    commentTargetBySpace: _editorTabs.commentTargetBySpace,
+                    onCommentFeedback: (result) {
+                      final message = commentSendMessage(_l10n, result);
+                      if (message != null) {
+                        _toast(message, kind: ToastKind.error);
+                      }
+                    },
                     onSave: () => unawaited(_saveEditor(editor)),
                     onCompareDisk: () => unawaited(_compareEditor(editor)),
                     onClose: () =>

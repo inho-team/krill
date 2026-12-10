@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:re_editor/re_editor.dart';
 
+import '../../l10n/app_localizations.dart';
 import '../../theme/tokens.dart';
 import '../document.dart';
 import '../protocol.dart';
@@ -20,6 +21,7 @@ class GutterColumn {
 
 class GutterModel extends ChangeNotifier {
   Map<int, GitMark> git = {};
+  Set<int> commentLines = {};
   Map<int, BlameLine>? blame;
   void Function(int docLine)? onMarkTap, onAddComment;
   final List<GutterColumn> columns = [];
@@ -64,6 +66,15 @@ CodeIndicatorBuilder editorIndicatorBuilder(
                     width: KrillEditorColors.gitDeletionSize,
                     build: (context, line) => _mark(gutter, line),
                   ),
+                  if (gutter.onAddComment != null)
+                    GutterColumn(
+                      id: 'comments',
+                      width: KrillSizes.pointerMin,
+                      build: (context, line) => _CommentMark(
+                        present: gutter.commentLines.contains(line),
+                        onTap: () => gutter.onAddComment?.call(line),
+                      ),
+                    ),
                   ...gutter.columns,
                   if (gutter.blame != null)
                     GutterColumn(
@@ -130,6 +141,42 @@ Widget? _mark(GutterModel gutter, int line) {
         ? null
         : CustomPaint(painter: _GitPainter(color, mark!)),
   );
+}
+
+class _CommentMark extends StatefulWidget {
+  const _CommentMark({required this.present, required this.onTap});
+  final bool present;
+  final VoidCallback onTap;
+
+  @override
+  State<_CommentMark> createState() => _CommentMarkState();
+}
+
+class _CommentMarkState extends State<_CommentMark> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: Semantics(
+        label: l10n.comment_add,
+        button: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: _hover || widget.present
+              ? Icon(
+                  widget.present ? Icons.chat_bubble_outline : Icons.add,
+                  size: KrillSizes.icon,
+                )
+              : const SizedBox.expand(),
+        ),
+      ),
+    );
+  }
 }
 
 class _GitPainter extends CustomPainter {
