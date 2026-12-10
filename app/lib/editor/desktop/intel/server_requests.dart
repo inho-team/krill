@@ -9,7 +9,7 @@ class DesktopServerRequests implements ServerRequestHandler {
 
   final IntelBridge bridge;
   final EditApplier? Function() applier;
-  final _pending = <EditCancellation>{};
+  final _pending = <EditCancellation, EditApplier>{};
 
   @override
   Future<Object?> handle(String method, Object? params) async {
@@ -17,7 +17,7 @@ class DesktopServerRequests implements ServerRequestHandler {
     final current = applier();
     if (current == null) return _failed('cancelled');
     final cancellation = EditCancellation();
-    _pending.add(cancellation);
+    _pending[cancellation] = current;
     try {
       final edit = await bridge.parseApplyEditRequest(
         paramsJson: jsonEncode(params),
@@ -54,9 +54,11 @@ class DesktopServerRequests implements ServerRequestHandler {
     'failureReason': reason,
   };
 
-  void cancelPending() {
-    for (final request in _pending.toList()) {
-      request.cancel();
+  void cancelPending({EditApplier? owner}) {
+    for (final request in _pending.entries.toList()) {
+      if (owner == null || identical(request.value, owner)) {
+        request.key.cancel();
+      }
     }
   }
 }

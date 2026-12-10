@@ -105,7 +105,7 @@ class DesktopIntelSession {
   }
 
   void unregisterPane(EditorIntelPane pane) {
-    if (activePane == pane) requests.cancelPending();
+    requests.cancelPending(owner: pane.applier);
     _panes.remove(pane);
     if (_activePane == pane) _activePane = null;
   }

@@ -110,6 +110,54 @@ void main() {
     diagnostics.dispose();
   });
 
+  test('closing_a_pane_cancels_only_its_server_edit', () async {
+    final bridge = _Bridge()
+      ..steps = [
+        const fx.EditStep.create(
+          path: '/p/new.rs',
+          overwrite: false,
+          ignoreIfExists: false,
+        ),
+      ];
+    final firstShown = Completer<void>();
+    final secondShown = Completer<void>();
+    EditApplier pane(Completer<void> shown) => EditApplier(
+      bridge: bridge,
+      call: (_, _) async => const {},
+      newKey: nextEditKey,
+      openDoc: (_) => null,
+      preview: (request) {
+        final wait = Completer<Set<int>?>();
+        request.cancellation!.addListener(() => wait.complete(null));
+        shown.complete();
+        return wait.future;
+      },
+    );
+    final first = pane(firstShown);
+    final second = pane(secondShown);
+    var active = first;
+    final requests = DesktopServerRequests(
+      bridge: bridge,
+      applier: () => active,
+    );
+    final firstReply = requests.handle('workspace/applyEdit', {});
+    await firstShown.future;
+    active = second;
+    var secondReplied = false;
+    final secondReply = requests.handle('workspace/applyEdit', {}).then((
+      reply,
+    ) {
+      secondReplied = true;
+      return reply;
+    });
+    await secondShown.future;
+    requests.cancelPending(owner: first);
+    expect(await firstReply, {'applied': false, 'failureReason': 'cancelled'});
+    expect(secondReplied, isFalse);
+    requests.cancelPending();
+    expect(await secondReply, {'applied': false, 'failureReason': 'cancelled'});
+  });
+
   test(
     'server_apply_edit_single_current_file_applies_and_replies_true',
     () async {
