@@ -1094,6 +1094,43 @@ fn orchestration_restart_requeues_verifying_once() {
 }
 
 #[test]
+fn orchestration_restart_requeues_verifying_after_terminal_read_error() {
+    let f = Fixture::new();
+    let coordinator = fence_coordinator(&f);
+    let unreadable = FencedWorker::prepare(&f, &coordinator, &[], false);
+    let worker = FencedWorker::launch(&f, &coordinator, &[GATED_CHECK], false);
+    worker.wait_for_check();
+    assert!(worker.show(&f, &coordinator)["dispatch"]["verify_started_at"].is_i64());
+    let mut store = krill_core::store::Store::open(&f.paths.db()).unwrap();
+    store
+        .write(|tx| {
+            assert_eq!(
+                tx.execute(
+                    "UPDATE dispatches SET env = '{}' WHERE id = ?1",
+                    [&unreadable.dispatch],
+                )?,
+                1
+            );
+            assert!(
+                krill_core::orch::dispatches::current(tx, unreadable.terminal.parse().unwrap())
+                    .is_err()
+            );
+            Ok(())
+        })
+        .unwrap();
+    drop(store);
+    let generation = f.info().generation;
+    drop(f.ok(&["daemon", "restart"]));
+    assert_ne!(f.info().generation, generation);
+    worker.release_check();
+    let report = fence_report(&f, &coordinator);
+    assert_eq!(report["sender"], format!("dispatch:{}", worker.dispatch));
+    let shown = worker.show(&f, &coordinator);
+    assert_eq!(shown["dispatch"]["status"], "completed");
+    assert_eq!(shown["checks"].as_array().unwrap().len(), 1);
+}
+
+#[test]
 fn orchestration_parallel_check_limit_queues_and_reports_count() {
     let f = Fixture::new();
     let coordinator = fence_coordinator(&f);

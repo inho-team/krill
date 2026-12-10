@@ -165,13 +165,10 @@ pub(in crate::server) fn restore(server: &Server) {
         });
         match state {
             Ok((unannounced, close)) => restore_terminal(server, &terminal, unannounced, close),
-            Err(error) => {
-                diagnostic(format_args!(
-                    "cannot restore orchestration state: {}",
-                    error.message
-                ));
-                return;
-            }
+            Err(error) => diagnostic(format_args!(
+                "cannot restore orchestration state for terminal {}: {}",
+                terminal.id.0, error.message
+            )),
         }
     }
     match write(server, dispatches::clear_verify_claims) {
