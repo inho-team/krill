@@ -10,6 +10,7 @@ import '../model/protocol.dart';
 import '../model/rpc_text.dart';
 import '../theme/tokens.dart';
 import '../widgets/status_mark.dart';
+import 'bot_memory_review.dart';
 import 'inbox_model.dart';
 import 'wiki_batch_review.dart';
 
@@ -125,16 +126,27 @@ class _InboxDetailState extends State<InboxDetail> {
       batch: _item.wikiBatch!,
       call: widget.call,
       raw: widget.raw,
-      header: _wikiHeader(context),
+      header: _reviewHeader(context),
+    ),
+    'bot_memory' => BotMemoryReview(
+      call: widget.call,
+      raw: widget.raw,
+      inboxId: _item.id,
+      header: _reviewHeader(context),
+    ),
+    'bot_memory_broken' when _item.bot != null => BotMemoryReview(
+      call: widget.call,
+      raw: widget.raw,
+      inboxId: _item.id,
+      brokenBot: _item.bot,
     ),
     'wiki_batch' ||
-    'bot_memory' ||
     'bot_memory_broken' ||
     'decision' => _buildSummary(context, allowDone: false),
     _ => _buildSummary(context, allowDone: true),
   };
 
-  Widget _wikiHeader(BuildContext context) {
+  Widget _reviewHeader(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final time = DateFormat.yMMMd(l10n.localeName)
         .add_jm()
