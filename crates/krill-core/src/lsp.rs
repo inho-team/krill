@@ -7,6 +7,8 @@ pub mod jsonrpc;
 pub mod root;
 pub mod servers;
 
+pub use discover::load_shell_env;
+
 #[cfg(test)]
 mod tests {
     use std::path::Path;

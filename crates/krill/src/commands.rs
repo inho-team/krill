@@ -25,6 +25,7 @@ mod browser;
 mod caffeinate;
 mod computer;
 mod daemon;
+mod editor;
 mod events;
 mod hook;
 mod inbox;
@@ -63,6 +64,11 @@ enum UsageAction {
 
 #[derive(Subcommand)]
 enum Command {
+    #[command(about = "편집기에서 사용할 셸 환경을 관리합니다.")]
+    Editor {
+        #[command(subcommand)]
+        action: editor::Action,
+    },
     #[command(about = "에이전트를 실행하고 설치 상태를 확인합니다.")]
     Agent {
         #[command(subcommand)]
@@ -195,6 +201,7 @@ enum Command {
 pub(crate) fn execute(cli: Cli) -> Result<(), Error> {
     let Cli { command, json } = cli;
     match command {
+        Command::Editor { action } => editor::execute(&action, json),
         Command::Agent { action } => agent::execute(action, json),
         Command::Repo { action } => repo::execute(action, json),
         Command::Caffeinate { mode } => caffeinate::execute(mode, json),
