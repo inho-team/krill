@@ -27,6 +27,8 @@ class FakeEditorRpc implements EditorRpc {
   String? diskHash = 'old';
   bool? diskChanged;
   Object? changeError;
+  RpcFailure? openError, closeError;
+  Completer<void>? openGate;
 
   @override
   Stream<DocEvent> get docEvents => events.stream;
@@ -37,7 +39,13 @@ class FakeEditorRpc implements EditorRpc {
   @override
   Future<JsonObject> call(String method, JsonObject params) async {
     calls.add((method, params));
+    if (method == 'doc.open' && openGate != null) {
+      final gate = openGate!;
+      openGate = null;
+      await gate.future;
+    }
     return switch (method) {
+      'doc.open' when openError != null => throw openError!,
       'doc.open' when binary => throw const RpcFailure(-1, 'fs_binary'),
       'doc.open' => {
         'version': version,
@@ -60,6 +68,7 @@ class FakeEditorRpc implements EditorRpc {
       ),
       'doc.change' when changeError != null => throw changeError!,
       'doc.change' => {'version': ++version},
+      'doc.close' when closeError != null => throw closeError!,
       'doc.close' => {},
       _ => throw StateError(method),
     };
@@ -261,6 +270,41 @@ void main() {
     expect(rpc.called('doc.open'), hasLength(1));
     await doc.close();
     expect(rpc.called('doc.close'), hasLength(1));
+  });
+
+  test('closing_after_daemon_forgot_document_succeeds', () async {
+    await doc.open();
+    rpc.closeError = const RpcFailure(-1, 'doc_not_open');
+    await doc.close();
+    expect(rpc.called('doc.close'), hasLength(1));
+  });
+
+  test('reconnect_arriving_during_resync_reacquires_lease', () async {
+    await doc.open();
+    final gate = rpc.openGate = Completer<void>();
+    rpc.changeError = const RpcFailure(-1, 'invalid_range');
+    doc.controller.replaceSelection('x');
+    await flush();
+    expect(rpc.called('doc.open'), hasLength(2));
+    rpc.reconnect(recoveredText: 'abc');
+    await flush();
+    gate.complete();
+    await flush();
+    expect(doc.leasedByMe, isTrue);
+  });
+
+  test('failed_resync_blocks_edits_until_snapshot_recovers', () async {
+    await doc.open();
+    rpc.changeError = const RpcFailure(-1, 'invalid_range');
+    rpc.openError = const RpcFailure(-1, 'fs_forbidden');
+    doc.controller.replaceSelection('x');
+    await flush();
+    expect(doc.readOnly, isTrue);
+    rpc.openError = null;
+    rpc.reconnect(recoveredText: 'abc');
+    await flush();
+    expect(doc.readOnly, isFalse);
+    expect(doc.controller.text, 'abc');
   });
 
   test('changed_event_uses_explicit_clean_state', () async {

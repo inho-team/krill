@@ -65,6 +65,8 @@ class EditorDocument extends ChangeNotifier {
   bool _tooLarge = false;
   bool _sizeRejected = false;
   bool _offline = false;
+  bool _awaitingSnapshot = false;
+  bool _reconnectPending = false;
   String? _recoveryRemoteText;
   bool _recoveryRemoteDirty = false;
   bool _saveBarrier = false;
@@ -87,7 +89,10 @@ class EditorDocument extends ChangeNotifier {
 
   bool get readOnly => _standalone
       ? !_standaloneEditable
-      : _tooLarge || !leasedByMe || _recoveryRemoteText != null;
+      : _tooLarge ||
+            !leasedByMe ||
+            _awaitingSnapshot ||
+            _recoveryRemoteText != null;
   String? get recoveryRemoteText => _recoveryRemoteText;
 
   void initializeSnapshot(String text, {bool editable = false}) {
@@ -169,7 +174,9 @@ class EditorDocument extends ChangeNotifier {
         : diskChanged
         ? DiskState.changedOnDisk
         : DiskState.inSync;
-    dirty = result.dirty || (keepBuffer && _pending.isNotEmpty);
+    dirty =
+        result.dirty ||
+        (keepBuffer && (_pending.isNotEmpty || _recoveryRemoteText != null));
     _tooLarge = result.readOnly || _sizeRejected;
     failure = null;
     if (!keepBuffer) _replaceText(result.text);
@@ -217,7 +224,10 @@ class EditorDocument extends ChangeNotifier {
       await _sending;
       if (_attached) await rpc.call('doc.close', {'path': path});
     } on RpcFailure catch (error) {
-      if (EditorErrors.code(error) != EditorErrors.unavailable) rethrow;
+      final code = EditorErrors.code(error);
+      if (code != EditorErrors.unavailable && code != EditorErrors.docNotOpen) {
+        rethrow;
+      }
     } finally {
       spanCache?.dispose();
       spanCache = null;
@@ -229,7 +239,9 @@ class EditorDocument extends ChangeNotifier {
     if (_tooLarge || _closed) return;
     final result = await _takeLease();
     if (result == null) return;
-    if (_recoveryRemoteText != null) {
+    if (_awaitingSnapshot) {
+      await _recover(reconnect: true);
+    } else if (_recoveryRemoteText != null) {
       _recoveryRemoteText = result.text;
     } else {
       _replaceText(result.text);
@@ -383,7 +395,10 @@ class EditorDocument extends ChangeNotifier {
       _saving ??= _saveOnce(overwrite, text).whenComplete(() => _saving = null);
 
   Future<SaveResult> _saveOnce(SaveConflict? overwrite, String? text) async {
-    if (_recoveryRemoteText != null) return const SaveFailed('edit_conflict');
+    if (_recoveryRemoteText != null) {
+      return const SaveFailed(EditorErrors.editConflict);
+    }
+    if (_awaitingSnapshot) return const SaveFailed(EditorErrors.docNotOpen);
     if (!leasedByMe || _closed) {
       return const SaveFailed(EditorErrors.docNotLeased);
     }
@@ -406,6 +421,7 @@ class EditorDocument extends ChangeNotifier {
     if (editRejections != _editRejections || _recoveryRemoteText != null) {
       return const SaveFailed(EditorErrors.editConflict);
     }
+    if (_awaitingSnapshot) return const SaveFailed(EditorErrors.docNotOpen);
     if (_pending.isNotEmpty || _offline) {
       return const SaveFailed(EditorErrors.unavailable);
     }
@@ -541,11 +557,21 @@ class EditorDocument extends ChangeNotifier {
     _notices.add(EditorNotice.leaseLost);
   }
 
-  Future<void> _recover({bool reconnect = false}) =>
-      _syncing ??= _resync(reconnect).whenComplete(() {
-        _syncing = null;
+  Future<void> _recover({bool reconnect = false}) {
+    if (_syncing case final active?) {
+      _reconnectPending = _reconnectPending || reconnect;
+      return active;
+    }
+    return _syncing = _resync(reconnect).whenComplete(() {
+      _syncing = null;
+      if (_reconnectPending && !_closed) {
+        _reconnectPending = false;
+        unawaited(_recover(reconnect: true));
+      } else {
         _pump();
-      });
+      }
+    });
+  }
 
   Future<void> _resync(bool reconnect) async {
     try {
@@ -555,16 +581,17 @@ class EditorDocument extends ChangeNotifier {
       final lineBreak = controller.options.lineBreak;
       final confirmed = _confirmed?.codeLines.asString(lineBreak);
       final result = await _openRpc();
-      if (_closed) return;
+      if (_closed || _reconnectPending) return;
       if (reconnect) _sizeRejected = false;
       _applySnapshot(result, keepBuffer: true);
       _offline = false;
       var remote = result.text;
       if (reconnect && autoLease && leaseHolder == null && !_tooLarge) {
         final leased = await _takeLease();
-        if (leased == null) return;
+        if (leased == null || _reconnectPending) return;
         remote = leased.text;
       }
+      _awaitingSnapshot = false;
       final local = controller.text;
       if ((reconnect || _recoveryRemoteText != null) && local != remote) {
         final acknowledged = _pending.lastIndexWhere(
@@ -597,11 +624,10 @@ class EditorDocument extends ChangeNotifier {
       if (!_closed) notifyListeners();
     } catch (error) {
       if (_closed) return;
+      _awaitingSnapshot = true;
       _offline = EditorErrors.code(error) == EditorErrors.unavailable;
-      if (!_offline) {
-        _pending.clear();
-        _notices.add(EditorNotice.editRejected);
-      }
+      if (!_offline) _notices.add(EditorNotice.editRejected);
+      notifyListeners();
     }
   }
 

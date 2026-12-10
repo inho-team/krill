@@ -9,15 +9,13 @@ class ConflictView extends StatefulWidget {
   const ConflictView({
     super.key,
     required this.doc,
-    required SaveConflict conflict,
-  }) : conflict = conflict,
-       remoteText = null;
+    required SaveConflict this.conflict,
+  }) : remoteText = null;
   const ConflictView.recovery({
     super.key,
     required this.doc,
-    required String remoteText,
-  }) : remoteText = remoteText,
-       conflict = null;
+    required String this.remoteText,
+  }) : conflict = null;
   final EditorDocument doc;
   final SaveConflict? conflict;
   final String? remoteText;
