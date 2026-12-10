@@ -28,6 +28,7 @@ import '../../lsp/capabilities.dart';
 import '../../protocol.dart';
 import '../gutter.dart';
 import '../open_editor.dart';
+import '../quick_open.dart';
 import 'code_actions.dart';
 import 'completion_controller.dart';
 import 'completion_overlay.dart';
@@ -255,6 +256,7 @@ class EditorIntelPane {
   late final PopupLayer popups;
   late final VoidCallback detach;
   late final StreamSubscription<DocChangeBatch> _changes;
+  VoidCallback? _closePicker;
   late int _caretRevision;
   late Pos _previousCaret;
 
@@ -326,6 +328,21 @@ class EditorIntelPane {
     session.onSearch?.call(selected.length <= 4096 ? selected : '');
   }
 
+  Future<void> showQuickOpen() async {
+    final root = session.workspaceRoot?.call();
+    if (root == null || !context.mounted || _closePicker != null) return;
+    unawaited(session.quickOpen.open(root));
+    final selected = await _pick<QuickOpenChoice>(
+      QuickOpen(model: session.quickOpen),
+    );
+    if (selected == null || !context.mounted) return;
+    final line = selected.line;
+    await navigation.openPath(
+      selected.path,
+      at: line == null ? null : Pos(line, selected.column ?? 0),
+    );
+  }
+
   Future<void> format() async {
     final options = document.controller.options;
     await formatting.format(
@@ -343,7 +360,7 @@ class EditorIntelPane {
 
   Future<void> showSymbols(SymbolPickerMode mode) async {
     final root = session.workspaceRoot?.call();
-    if (root == null || !context.mounted) return;
+    if (root == null || !context.mounted || _closePicker != null) return;
     final model = SymbolPickerModel(
       mode: mode,
       doc: doc,
@@ -354,10 +371,7 @@ class EditorIntelPane {
       spacePath: root,
     );
     try {
-      final selected = await showDesktopPopup<SymbolEntry>(
-        context,
-        (_) => SymbolPicker(model: model),
-      );
+      final selected = await _pick<SymbolEntry>(SymbolPicker(model: model));
       if (selected != null && context.mounted) {
         final symbol = selected.symbol;
         await navigation.open(
@@ -369,7 +383,35 @@ class EditorIntelPane {
       }
     } finally {
       model.dispose();
-      if (context.mounted && focus.context != null) focus.requestFocus();
+    }
+  }
+
+  Future<T?> _pick<T>(Widget child) async {
+    ModalRoute<Object?>? route;
+    var closed = false;
+    void removeRoute() {
+      final current = route;
+      if (current != null && current.isActive) {
+        current.navigator?.removeRoute(current);
+      }
+    }
+
+    _closePicker = () {
+      closed = true;
+      scheduleMicrotask(removeRoute);
+    };
+    try {
+      final selected = await showDesktopPopup<T>(context, (popupContext) {
+        route = ModalRoute.of(popupContext);
+        if (closed) scheduleMicrotask(removeRoute);
+        return child;
+      });
+      return closed ? null : selected;
+    } finally {
+      _closePicker = null;
+      if (!closed && context.mounted && focus.context != null) {
+        focus.requestFocus();
+      }
     }
   }
 
@@ -582,6 +624,7 @@ class EditorIntelPane {
   }
 
   void dispose() {
+    _closePicker?.call();
     session.unregisterPane(this);
     rename.cancel();
     renamePopup.cancel();

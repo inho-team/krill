@@ -14,6 +14,7 @@ import '../../lsp/capabilities.dart';
 import '../../lsp/lsp_client.dart';
 import '../../lsp/lsp_events.dart';
 import '../../lsp/lsp_status_model.dart';
+import '../quick_open.dart';
 import 'editor_intel_pane.dart';
 import 'lsp_status_bar.dart';
 import 'server_requests.dart';
@@ -33,6 +34,7 @@ class DesktopIntelSession {
     status = LspStatusModel(client: client, caps: caps, bridge: bridge);
     diagnostics = EditorDiagnostics(bridge.newDiagnostics());
     locations = LocationsModel(call);
+    quickOpen = QuickOpenModel(call);
     requests = DesktopServerRequests(
       bridge: bridge,
       applier: () => activePane?.applier,
@@ -68,6 +70,7 @@ class DesktopIntelSession {
   late final LspStatusModel status;
   late final EditorDiagnostics diagnostics;
   late final LocationsModel locations;
+  late final QuickOpenModel quickOpen;
   late final LspEventRouter _router;
   late final DesktopServerRequests requests;
   final _attached = <EditorDocument, ({int count, VoidCallback detach})>{};
@@ -108,6 +111,7 @@ class DesktopIntelSession {
       requests.cancelPending();
       diagnostics.clear();
       locations.clear();
+      quickOpen.clear();
     }
   }
 
@@ -115,6 +119,7 @@ class DesktopIntelSession {
   bool get disposed => _disposed;
 
   VoidCallback attach(EditorDocument doc, IntelDocument intel) {
+    quickOpen.remember(doc.path);
     final current = _attached[doc];
     _attached[doc] = (
       count: (current?.count ?? 0) + 1,
@@ -170,6 +175,7 @@ class DesktopIntelSession {
     status.dispose();
     diagnostics.dispose();
     locations.dispose();
+    quickOpen.dispose();
     caps.dispose();
   }
 }

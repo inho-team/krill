@@ -96,12 +96,12 @@ class NavigationActions {
     }
   }
 
-  Future<void> open(fx.Location location) async {
+  Future<void> open(fx.Location location) =>
+      openPath(location.path, at: fx.fromFxPos(location.range.start));
+
+  Future<void> openPath(String path, {Pos? at}) async {
     try {
-      await navigator.open(
-        location.path,
-        at: fx.fromFxPos(location.range.start),
-      );
+      await navigator.open(path, at: at);
     } on RpcFailure catch (error) {
       onMessage(
         EditorErrors.code(error) == EditorErrors.fsForbidden

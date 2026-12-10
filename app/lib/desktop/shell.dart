@@ -395,6 +395,7 @@ class _DesktopShellState extends State<DesktopShell> {
   void _chooseSpace(String id) {
     if (id != _space?.id) {
       _intel?.locations.clear();
+      _intel?.quickOpen.clear();
       _searchSeed = '';
     }
     setState(() {
