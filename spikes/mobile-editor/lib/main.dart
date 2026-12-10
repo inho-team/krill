@@ -17,6 +17,7 @@ class SpikeEditor extends StatefulWidget {
 
 class _SpikeEditorState extends State<SpikeEditor> {
   final _scroll = CodeScrollController();
+  final _toolbar = MobileSelectionToolbarController(builder: _buildToolbar);
   CodeLineEditingController? _document;
   Measurements? _measurements;
   bool _measuring = false;
@@ -30,6 +31,7 @@ class _SpikeEditorState extends State<SpikeEditor> {
 
   @override
   void dispose() {
+    _toolbar.hide(context);
     _document?.dispose();
     _scroll.dispose();
     super.dispose();
@@ -41,6 +43,7 @@ class _SpikeEditorState extends State<SpikeEditor> {
       return;
     }
     final previous = _document;
+    _toolbar.hide(context);
     setState(() => _document = document);
     await SchedulerBinding.instance.endOfFrame;
     previous?.dispose();
@@ -92,6 +95,39 @@ class _SpikeEditorState extends State<SpikeEditor> {
     } finally {
       if (mounted) setState(() => _measuring = false);
     }
+  }
+
+  static Widget _buildToolbar({
+    required BuildContext context,
+    required TextSelectionToolbarAnchors anchors,
+    required CodeLineEditingController controller,
+    required VoidCallback onDismiss,
+    required VoidCallback onRefresh,
+  }) {
+    VoidCallback action(VoidCallback edit) => () {
+      edit();
+      onDismiss();
+    };
+
+    return AdaptiveTextSelectionToolbar.buttonItems(
+      anchors: anchors,
+      buttonItems: [
+        if (!controller.selection.isCollapsed) ...[
+          ContextMenuButtonItem(
+            type: ContextMenuButtonType.cut,
+            onPressed: action(controller.cut),
+          ),
+          ContextMenuButtonItem(
+            type: ContextMenuButtonType.copy,
+            onPressed: action(controller.copy),
+          ),
+        ],
+        ContextMenuButtonItem(
+          type: ContextMenuButtonType.paste,
+          onPressed: action(controller.paste),
+        ),
+      ],
+    );
   }
 
   TextSpan _span({
@@ -219,6 +255,7 @@ class _SpikeEditorState extends State<SpikeEditor> {
                       key: ObjectKey(doc),
                       controller: doc,
                       scrollController: _scroll,
+                      toolbarController: kIsAndroid || kIsIOS ? _toolbar : null,
                       spanBuilder: _span,
                       wordWrap: false,
                       indicatorBuilder:

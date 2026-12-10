@@ -1,0 +1,223 @@
+{
+  "platform": "iOS 27.2, iPhone 18 Pro Max Simulator",
+  "build": "Debug, focused XCUITest with line snapshots",
+  "selection_units": [
+    "base_line_1_based",
+    "base_offset_utf16",
+    "extent_line_1_based",
+    "extent_offset_utf16"
+  ],
+  "local_screenshot_directory": "build/gate-ios/s3-retest/screenshots",
+  "toolbar_positions": {
+    "S3-word-toolbar": {
+      "selection": [
+        5,
+        18,
+        5,
+        23
+      ],
+      "keyboard_top_y_pt": 653,
+      "buttons_xywh_pt": {
+        "Cut": [
+          67.67774963378906,
+          229,
+          56.488957722981766,
+          54
+        ],
+        "Copy": [
+          124.50004069010417,
+          229,
+          68.00644938151042,
+          54
+        ],
+        "Paste": [
+          192.8398234049479,
+          229,
+          70.44921874999997,
+          54
+        ]
+      },
+      "local_screenshot": "S3-word-toolbar.png"
+    },
+    "S3-paste-caret-menu": {
+      "selection": [
+        5,
+        18,
+        5,
+        18
+      ],
+      "keyboard_top_y_pt": 653,
+      "buttons_xywh_pt": {
+        "Paste": [
+          130.2587890625,
+          229,
+          70.44921875,
+          54
+        ]
+      },
+      "local_screenshot": "S3-paste-caret-menu.png"
+    },
+    "S2-toolbar-before-drag": {
+      "selection": [
+        5,
+        18,
+        5,
+        23
+      ],
+      "keyboard_top_y_pt": 653,
+      "buttons_xywh_pt": {
+        "Copy": [
+          124.50004069010417,
+          229,
+          68.00644938151042,
+          54
+        ],
+        "Cut": [
+          67.67774963378906,
+          229,
+          56.488957722981766,
+          54
+        ],
+        "Paste": [
+          192.8398234049479,
+          229,
+          70.44921874999997,
+          54
+        ]
+      },
+      "local_screenshot": "S2-toolbar-before-drag.png"
+    },
+    "S2-toolbar-after-drag": {
+      "selection": [
+        5,
+        18,
+        52,
+        0
+      ],
+      "keyboard_top_y_pt": 653,
+      "buttons_xywh_pt": {
+        "Copy": [
+          64.82229614257812,
+          550,
+          68.00644938151044,
+          54
+        ],
+        "Cut": [
+          8,
+          550,
+          56.48896280924478,
+          54
+        ],
+        "Paste": [
+          133.16207885742188,
+          550,
+          70.44920857747397,
+          54
+        ]
+      },
+      "local_screenshot": "S2-toolbar-after-drag.png"
+    }
+  },
+  "S2_drag": {
+    "start": [
+      5,
+      18,
+      5,
+      23
+    ],
+    "end": [
+      5,
+      18,
+      52,
+      0
+    ],
+    "extent_lines": [
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      24,
+      26,
+      28,
+      30,
+      32,
+      34,
+      36,
+      38,
+      40,
+      42,
+      44,
+      46,
+      48,
+      50,
+      52
+    ]
+  },
+  "S3_word": {
+    "selection": [
+      5,
+      18,
+      5,
+      23
+    ],
+    "clipboard_after_copy": "keeps",
+    "clipboard_after_cut": "keeps",
+    "source_line_before": "/// BranchHolder0 keeps the state for one tail (생성된 픽스처 0).",
+    "source_line_after_copy": "/// BranchHolder0 keeps the state for one tail (생성된 픽스처 0).",
+    "source_line_after_cut": "/// BranchHolder0  the state for one tail (생성된 픽스처 0).",
+    "destination_line": 5,
+    "line_before_paste": "/// BranchHolder0  the state for one tail (생성된 픽스처 0).",
+    "line_after_paste": "/// BranchHolder0 keeps the state for one tail (생성된 픽스처 0).",
+    "selection_after_paste": [
+      5,
+      23,
+      5,
+      23
+    ]
+  },
+  "S3_multiline": {
+    "source_selection": [
+      5,
+      18,
+      52,
+      0
+    ],
+    "clipboard_bytes": 1609,
+    "clipboard_line_breaks": 47,
+    "clipboard_sha256": "0e21c978e28b8949aad2fc15e706416cd5c03ba4465fb29ee99f34e92b704d94",
+    "clipboard_matches_selected_fixture_range": true,
+    "source_document_lines": 10001,
+    "destination_document_lines_after_paste": 10048,
+    "destination_caret_before_paste": [
+      1,
+      0,
+      1,
+      0
+    ],
+    "destination_lines_verified_against_clipboard": [
+      1,
+      48
+    ],
+    "destination_sha256": "0e21c978e28b8949aad2fc15e706416cd5c03ba4465fb29ee99f34e92b704d94",
+    "selection_after_paste": [
+      48,
+      0,
+      48,
+      0
+    ]
+  }
+}
