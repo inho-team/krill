@@ -235,3 +235,200 @@ fn assert_open_refresh(f: &Fixture, path: &str, terminal: i64) {
     assert_eq!(open(None, "KRILL_FROM_USER"), terminal);
     assert!(has("KRILL_FROM_USER"));
 }
+
+#[test]
+fn bot_memory_log_and_show() {
+    let f = Fixture::new();
+    let _created = run(&f, &["create", "helper"]);
+    let logged = run(
+        &f,
+        &["memory", "log", "검사를 마쳤습니다.", "--bot", "helper"],
+    );
+    assert!(logged.contains("검사를 마쳤습니다."), "{logged}");
+    let bot = show(&f, "helper").bot;
+    let proposal = krill_core::store::Store::open(&f.paths.db())
+        .unwrap()
+        .write(|tx| {
+            use krill_core::bots::memory::{Section, store};
+            store::insert_proposal(
+                tx,
+                &store::NewProposal {
+                    bot_id: bot.id,
+                    section: Section::Pref,
+                    op: store::ProposalOp::Add,
+                    index: None,
+                    target_text: None,
+                    text: Some("결과를 먼저 씁니다."),
+                },
+                1,
+            )
+        })
+        .unwrap();
+    let displayed = run(&f, &["memory", "show", "--bot", "helper"]);
+    assert!(displayed.contains("# 작업 기록"));
+    let (body, pending) = displayed.split_once("대기 중인 제안").unwrap();
+    assert!(body.contains("검사를 마쳤습니다."));
+    assert!(pending.contains(&format!("#{}", proposal.id)));
+    assert!(pending.contains("결과를 먼저 씁니다."));
+}
+
+#[test]
+fn bot_memory_propose_requires_one_op() {
+    let f = Fixture::new();
+    let help = run(&f, &["memory", "propose", "--help"]);
+    assert!(help.contains("--add") && help.contains("--replace") && help.contains("--remove"));
+    for ops in [&[][..], &["--add", "새 규칙", "--remove", "1"]] {
+        let output = bot(&f)
+            .args(["memory", "propose", "--section", "pref", "--bot", "helper"])
+            .args(ops)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2));
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        assert!(
+            stderr.contains("명령 또는 인자가 올바르지 않습니다"),
+            "{stderr}"
+        );
+    }
+    assert!(!f.paths.root.exists());
+}
+
+#[test]
+fn bot_recall_prints_expired_notice() {
+    let f = Fixture::new();
+    let _created = run(&f, &["create", "helper"]);
+    seed_session(&f, None);
+    let displayed = run(&f, &["recall", "검사", "--bot", "helper"]);
+    assert!(
+        displayed.contains("원문 만료(보관본만 있음): 1개 세션, 가장 최근 2026-12-10"),
+        "{displayed}"
+    );
+}
+
+fn seed_session(f: &Fixture, transcript: Option<&str>) {
+    use krill_core::bots::memory::store;
+    let id = show(f, "helper").bot.id;
+    let at = "2026-12-10T15:00:00Z"
+        .parse::<jiff::Timestamp>()
+        .unwrap()
+        .as_millisecond();
+    let _session = krill_core::store::Store::open(&f.paths.db())
+        .unwrap()
+        .write(|tx| {
+            store::upsert_session(
+                tx,
+                &store::NewSession {
+                    bot_id: id,
+                    agent: "claude",
+                    session_id: "helper-session",
+                    transcript,
+                    kind: store::SessionKind::Home,
+                    job_run_id: None,
+                },
+                at,
+            )
+        })
+        .unwrap();
+}
+
+#[test]
+fn bot_memory_json_output() {
+    use krill_protocol::bots::{MemoryLogResult, MemoryShowResult, RecallResult};
+    let f = Fixture::new();
+    let _created = run(&f, &["create", "helper"]);
+    let logged: MemoryLogResult = json_result(&run(
+        &f,
+        &[
+            "memory",
+            "log",
+            "빌드를 확인했습니다.",
+            "--bot",
+            "helper",
+            "--json",
+        ],
+    ));
+    let shown: MemoryShowResult =
+        json_result(&run(&f, &["memory", "show", "--bot", "helper", "--json"]));
+    assert!(shown.text.contains(&logged.line));
+    assert_eq!(shown.bot, "helper");
+    let found: RecallResult = json_result(&run(
+        &f,
+        &[
+            "recall",
+            "빌드 확인",
+            "--bot",
+            "helper",
+            "--limit",
+            "1",
+            "--since",
+            "1h",
+            "--json",
+        ],
+    ));
+    assert_eq!(found.hits.len(), 1);
+    assert_eq!(found.hits[0].excerpt, "빌드를 확인했습니다.");
+}
+
+#[test]
+fn bot_memory_propose_executes_each_operation() {
+    use krill_protocol::bots::MemoryProposeResult;
+    let f = Fixture::new();
+    let _created = run(&f, &["create", "helper"]);
+    for ops in [
+        &["--add", "첫 규칙"][..],
+        &["--replace", "1", "고친 규칙"],
+        &["--remove", "1"],
+    ] {
+        let result: MemoryProposeResult = json_result(&text(
+            bot(&f)
+                .args([
+                    "memory",
+                    "propose",
+                    "--section",
+                    "process",
+                    "--bot",
+                    "helper",
+                    "--json",
+                ])
+                .args(ops)
+                .output()
+                .unwrap(),
+        ));
+        assert!(result.applied);
+    }
+    let shown = run(&f, &["memory", "show", "--bot", "helper"]);
+    assert!(!shown.contains("규칙"));
+}
+
+#[test]
+fn bot_recall_accepts_context_timestamps_without_query() {
+    use krill_protocol::bots::RecallResult;
+    let f = Fixture::new();
+    let _created = run(&f, &["create", "helper"]);
+    let transcript = f.home.join("context.jsonl");
+    fs::write(&transcript, "{\"type\":\"user\",\"timestamp\":\"2026-12-10T15:00:00Z\",\"message\":{\"content\":\"대화 내용\"}}\n").unwrap();
+    seed_session(&f, transcript.to_str());
+    let iso = "2026-12-10T15:00:00Z";
+    let millis = iso
+        .parse::<jiff::Timestamp>()
+        .unwrap()
+        .as_millisecond()
+        .to_string();
+    for at in [iso, &millis] {
+        let result: RecallResult = json_result(&run(
+            &f,
+            &[
+                "recall",
+                "--session",
+                "helper-session",
+                "--around",
+                at,
+                "--bot",
+                "helper",
+                "--json",
+            ],
+        ));
+        assert_eq!(result.hits.len(), 1);
+        assert_eq!(result.hits[0].excerpt, "대화 내용");
+    }
+}
