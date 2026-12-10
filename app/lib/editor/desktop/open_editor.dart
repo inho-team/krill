@@ -6,10 +6,12 @@ class EditorTabsScope extends InheritedWidget {
   const EditorTabsScope({
     super.key,
     required this.tabs,
+    required this.openTabs,
     required this.spaceId,
     required super.child,
   });
-  final EditorTabs tabs;
+  final EditorTabs? tabs;
+  final EditorTabs Function() openTabs;
   final String? spaceId;
 
   static EditorTabsScope? maybeOf(BuildContext context) =>
@@ -17,7 +19,9 @@ class EditorTabsScope extends InheritedWidget {
 
   @override
   bool updateShouldNotify(EditorTabsScope oldWidget) =>
-      tabs != oldWidget.tabs || spaceId != oldWidget.spaceId;
+      tabs != oldWidget.tabs ||
+      openTabs != oldWidget.openTabs ||
+      spaceId != oldWidget.spaceId;
 }
 
 Future<void> openEditor(
@@ -28,7 +32,7 @@ Future<void> openEditor(
 }) async {
   final scope = EditorTabsScope.maybeOf(context);
   if (scope?.spaceId case final space?) {
-    await scope!.tabs.open(
+    await scope!.openTabs().open(
       space,
       FileTab(path),
       line: line,

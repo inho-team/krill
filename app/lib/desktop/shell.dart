@@ -39,40 +39,62 @@ class DesktopShell extends StatefulWidget {
     super.key,
     required this.machine,
     this.local = true,
-    this.editorTabs,
+    this.editorSession,
     this.footer,
   });
 
   final MachineState machine;
   final bool local;
-  final EditorTabs? editorTabs;
+  final DesktopEditorSession? editorSession;
   final Widget Function(bool compact)? footer;
 
   @override
   State<DesktopShell> createState() => _DesktopShellState();
 }
 
-EditorTabs createDesktopEditorTabs(MachineState machine) => EditorTabs(
-  registry: DocRegistry(
-    rpc: MachineEditorRpc(machine),
-    syntax: rustSyntaxHighlighter,
-    readConfig: (path) async {
-      try {
-        return (await machine.call('fs.read', {'path': path}))['text']
-            as String?;
-      } on RpcFailure {
-        return null;
-      }
-    },
-  ),
-);
+class DesktopEditorSession {
+  DesktopEditorSession(this.machine);
+
+  final MachineState machine;
+  EditorTabs? _tabs;
+  EditorTabs? get tabs => _tabs;
+
+  EditorTabs openTabs() => _tabs ??= EditorTabs(
+    registry: DocRegistry(
+      rpc: MachineEditorRpc(machine),
+      syntax: rustSyntaxHighlighter,
+      readConfig: (path) async {
+        try {
+          return (await machine.call('fs.read', {'path': path}))['text']
+              as String?;
+        } on RpcFailure {
+          return null;
+        }
+      },
+    ),
+  );
+
+  void dispose() => _tabs?.dispose();
+}
 
 class _DesktopShellState extends State<DesktopShell> {
-  late EditorTabs _editorTabs;
+  late DesktopEditorSession _editorSession;
+  EditorTabs? get _editorTabs => _editorSession.tabs;
 
   void _attachEditors() {
-    _editorTabs = widget.editorTabs ?? createDesktopEditorTabs(_machine);
-    _editorTabs
+    _editorSession = widget.editorSession ?? DesktopEditorSession(_machine);
+    if (_editorTabs case final tabs?) _listenToEditors(tabs);
+  }
+
+  EditorTabs _openEditorTabs() {
+    if (_editorTabs case final tabs?) return tabs;
+    final tabs = _editorSession.openTabs();
+    _listenToEditors(tabs);
+    return tabs;
+  }
+
+  void _listenToEditors(EditorTabs tabs) {
+    tabs
       ..confirmClose = _confirmEditorClose
       ..save = _saveEditor
       ..onNotice = (notice) {
@@ -94,13 +116,13 @@ class _DesktopShellState extends State<DesktopShell> {
   }
 
   void _detachEditors({required bool owned}) {
-    _editorTabs.removeListener(_editorTabsChanged);
     _editorTabs
+      ?..removeListener(_editorTabsChanged)
       ..confirmClose = null
       ..save = null
       ..onNotice = null
       ..onError = null;
-    if (owned) _editorTabs.dispose();
+    if (owned) _editorSession.dispose();
   }
 
   Future<bool> _saveEditor(EditorTab tab) async {
@@ -198,7 +220,7 @@ class _DesktopShellState extends State<DesktopShell> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       unawaited(
-        EditorMeasurement(_editorTabs, space.id).run().catchError((
+        EditorMeasurement(_openEditorTabs(), space.id).run().catchError((
           Object error,
         ) {
           debugPrint('Editor measurement failed: $error');
@@ -264,9 +286,9 @@ class _DesktopShellState extends State<DesktopShell> {
   @override
   void didUpdateWidget(DesktopShell oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.editorTabs != widget.editorTabs ||
-        (oldWidget.machine != _machine && widget.editorTabs == null)) {
-      _detachEditors(owned: oldWidget.editorTabs == null);
+    if (oldWidget.editorSession != widget.editorSession ||
+        (oldWidget.machine != _machine && widget.editorSession == null)) {
+      _detachEditors(owned: oldWidget.editorSession == null);
       _attachEditors();
     }
     if (oldWidget.machine == _machine) return;
@@ -352,7 +374,7 @@ class _DesktopShellState extends State<DesktopShell> {
   void _chooseTab(String id, {int? term}) {
     final space = _space;
     if (space == null) return;
-    _editorTabs.activate(space.id, null);
+    _editorTabs?.activate(space.id, null);
     setState(() {
       _tabBySpace[space.id] = id;
       _focused = term ?? _tab?.root.panes.firstOrNull?.term;
@@ -954,7 +976,7 @@ class _DesktopShellState extends State<DesktopShell> {
 
   @override
   void dispose() {
-    _detachEditors(owned: widget.editorTabs == null);
+    _detachEditors(owned: widget.editorSession == null);
     _machine.removeListener(_changed);
     FocusManager.instance.removeEarlyKeyEventHandler(_onShortcut);
     _searchFocus.dispose();
@@ -976,6 +998,7 @@ class _DesktopShellState extends State<DesktopShell> {
     final terms = _machine.terms;
     return EditorTabsScope(
       tabs: _editorTabs,
+      openTabs: _openEditorTabs,
       spaceId: space?.id,
       child: Scaffold(
         body: LayoutBuilder(
@@ -1024,22 +1047,25 @@ class _DesktopShellState extends State<DesktopShell> {
             0.0,
             remaining.clamp(0.0, KrillSizes.panelMax),
           );
-          final editor = space == null ? null : _editorTabs.activeTab(space.id);
+          final tabs = _editorTabs;
+          final editor = space == null ? null : tabs?.activeTab(space.id);
           final tabRow = DesktopTabRow(
             tabs: space?.tabs ?? const [],
             terms: terms,
             active: editor == null ? tab?.id : null,
-            editorTabs: space == null ? const [] : _editorTabs.tabsOf(space.id),
+            editorTabs: space == null
+                ? const []
+                : tabs?.tabsOf(space.id) ?? const [],
             activeEditor: editor?.id,
-            onEditorSelect: space == null
+            onEditorSelect: space == null || tabs == null
                 ? null
-                : (id) => _editorTabs.activate(space.id, id),
-            onEditorClose: space == null
+                : (id) => tabs.activate(space.id, id),
+            onEditorClose: space == null || tabs == null
                 ? null
-                : (id) => unawaited(_editorTabs.close(space.id, id)),
-            onEditorSplit: space == null
+                : (id) => unawaited(tabs.close(space.id, id)),
+            onEditorSplit: space == null || tabs == null
                 ? null
-                : (id, direction) => _editorTabs.split(space.id, id, direction),
+                : (id, direction) => tabs.split(space.id, id, direction),
             onSelect: _chooseTab,
             onRename: _rename,
             onClose: _close,
@@ -1054,7 +1080,7 @@ class _DesktopShellState extends State<DesktopShell> {
             },
           );
           final work = Expanded(
-            child: editor == null || space == null
+            child: editor == null || space == null || tabs == null
                 ? _workArea(space, tab, terms)
                 : EditorTabView(
                     key: ValueKey(editor.id),
@@ -1063,7 +1089,7 @@ class _DesktopShellState extends State<DesktopShell> {
                     space: space,
                     gitRoot: _changeRoots[space.id],
                     onStage: () => setState(() => _panelRefresh++),
-                    commentTargetBySpace: _editorTabs.commentTargetBySpace,
+                    commentTargetBySpace: tabs.commentTargetBySpace,
                     onCommentFeedback: (result) {
                       final message = commentSendMessage(_l10n, result);
                       if (message != null) {
@@ -1072,8 +1098,7 @@ class _DesktopShellState extends State<DesktopShell> {
                     },
                     onSave: () => unawaited(_saveEditor(editor)),
                     onCompareDisk: () => unawaited(_compareEditor(editor)),
-                    onClose: () =>
-                        unawaited(_editorTabs.close(space.id, editor.id)),
+                    onClose: () => unawaited(tabs.close(space.id, editor.id)),
                   ),
           );
           final panel =
@@ -1088,10 +1113,11 @@ class _DesktopShellState extends State<DesktopShell> {
                     branch: _branch,
                     firstFocus: _panelFocus,
                     refresh: _panelRefresh,
-                    onOpenFile: (path) =>
-                        unawaited(_editorTabs.open(space.id, FileTab(path))),
+                    onOpenFile: (path) => unawaited(
+                      _openEditorTabs().open(space.id, FileTab(path)),
+                    ),
                     onOpenChange: (path) => unawaited(
-                      _editorTabs.open(
+                      _openEditorTabs().open(
                         space.id,
                         DiffTab(
                           resolveEditorPath(
