@@ -11,7 +11,7 @@ use std::sync::MutexGuard;
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use krill_core::bots::memory::{self, Archived, MemoryDoc, MemoryError, MemoryOp};
-use krill_core::bots::registry::Bot;
+use krill_core::bots::registry::{self, Bot};
 use krill_core::store::{StoreError, Transaction};
 use krill_protocol::bots::MemoryLogResult;
 use sha2::{Digest, Sha256};
@@ -323,10 +323,6 @@ fn now() -> i64 {
 }
 
 /// Records a work entry, queuing automatic entries while the document is malformed.
-#[expect(
-    dead_code,
-    reason = "Automatic producers are connected by the next task"
-)]
 pub(crate) fn append_log(
     server: &Server,
     bot: &Bot,
@@ -339,12 +335,35 @@ pub(crate) fn append_log(
     Ok(result.line)
 }
 
+/// Records a committed ticket or job change without affecting its outcome.
+pub(crate) fn record_auto(server: &Server, name: &str, text: &str) {
+    match server.store.with(|db| db.tx(|tx| registry::get(tx, name))) {
+        Ok(Some(bot)) => {
+            if let Err(error) = append_log(server, &bot, text, true) {
+                diagnostic(format_args!("cannot record work for bot {name}: {error}"));
+            }
+        }
+        Ok(None) => diagnostic(format_args!("cannot record work for missing bot {name}")),
+        Err(error) => diagnostic(format_args!(
+            "cannot load bot {name} to record its work: {error}"
+        )),
+    }
+}
+
+/// Recovers pending work on startup, visiting only bots with queued entries.
+pub(crate) fn recover(server: &Server) {
+    match db::queued_bots(&server.store) {
+        Ok(bots) => {
+            for bot in &bots {
+                flush_queue(server, bot);
+            }
+        }
+        Err(error) => diagnostic(format_args!("cannot read bot memory queues: {error}")),
+    }
+}
+
 /// Flushes queued entries into a repaired document.
-#[expect(
-    dead_code,
-    reason = "Startup queue recovery is connected by the next task"
-)]
-pub(crate) fn flush_queue(server: &Server, bot: &Bot) {
+fn flush_queue(server: &Server, bot: &Bot) {
     let _guard = lock(server);
     let result = prepare_flush(&server.store, bot, now()).and_then(|changes| {
         if let Some(changes) = changes {

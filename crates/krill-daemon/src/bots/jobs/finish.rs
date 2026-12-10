@@ -13,6 +13,7 @@ use krill_protocol::api::AgentKind;
 use super::write;
 use crate::bots::clock::wall_ms;
 use crate::bots::look_around::one_line;
+use crate::bots::memory;
 use crate::runtime::{DomainEvent, TermId, diagnostic};
 use crate::server::Server;
 
@@ -183,6 +184,7 @@ fn note(tx: &Transaction<'_>, job: &Job, status: RunStatus, text: &str) -> Resul
 struct Closed {
     inbox: Vec<i64>,
     disabled: bool,
+    work_log: Option<(String, String)>,
 }
 
 fn record(
@@ -197,6 +199,7 @@ fn record(
     let mut closed = Closed {
         inbox: Vec::new(),
         disabled: finish.disabled,
+        work_log: None,
     };
     let Some(job) = jobs::get(tx, job_id)? else {
         return Ok(closed);
@@ -217,6 +220,13 @@ fn record(
             .inbox
             .push(push(tx, &job, InboxKind::JobDisabled, &resume, now)?);
     }
+    if !quiet
+        && reply != Some(SILENT)
+        && let Some(first) = body.lines().next()
+    {
+        let line = format!("[job {}] {first}", job.name);
+        closed.work_log = Some((job.bot, line));
+    }
     Ok(closed)
 }
 
@@ -231,6 +241,9 @@ pub(crate) fn close(server: &Server, run: i64, job: i64, outcome: &Outcome) {
         record(tx, (run, job), outcome, reply.as_deref())
     }) {
         Ok(closed) => {
+            if let Some((bot, line)) = closed.work_log {
+                memory::record_auto(server, &bot, &line);
+            }
             server.runtime.publish_domain(DomainEvent::Job {
                 id: job,
                 run,

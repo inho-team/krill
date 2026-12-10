@@ -257,6 +257,55 @@ fn archiving_stops_home_chat_and_jobs() {
     assert_eq!(fixture.launches(), 2);
 }
 
+fn run_for_work_log(summary: &str) -> Launcher {
+    let mut fixture = Launcher::start();
+    fixture.create("alpha", "member");
+    let (terminal, _, _) = fixture.silent_agent("job");
+    let job = create_job(&mut fixture, "report", "never");
+    let events = super::super::channel_id(&fixture.client.call("events.subscribe", json!({})));
+    let _snapshot = fixture.client.event(events);
+    make_due(&mut fixture, job, unix_ms() - 1000);
+    wait_for(|| runs(&mut fixture, job).first().and_then(|run| run.1) == Some(terminal));
+    transcript(&mut fixture, terminal, summary);
+    report(&mut fixture, terminal, "state=done");
+    wait_for_job_completion(&mut fixture, events, job);
+    let finished = runs(&mut fixture, job);
+    assert_eq!(
+        finished.first().and_then(|run| run.2.as_deref()),
+        Some(summary)
+    );
+    fixture
+}
+
+fn wait_for_job_completion(fixture: &mut Launcher, events: u32, job: i64) {
+    loop {
+        let event = next_event(&mut fixture.client, events, "job");
+        if event.get("id").and_then(Value::as_i64) == Some(job)
+            && event.get("status").and_then(Value::as_str) != Some("running")
+        {
+            assert_eq!(event.get("status").and_then(Value::as_str), Some("ok"));
+            return;
+        }
+    }
+}
+
+#[test]
+fn job_summary_lands_in_work_log() {
+    let fixture = run_for_work_log("Build is green.\nSecond line is detail.");
+    let log = fs::read_to_string(fixture.daemon.home.join("bots/alpha/MEMORY.md")).unwrap();
+    assert_eq!(
+        log.lines().last().and_then(|line| line.get(19..)),
+        Some("[job report] Build is green."),
+    );
+}
+
+#[test]
+fn silent_job_leaves_no_work_log() {
+    let fixture = run_for_work_log("[SILENT]");
+    let log = fs::read_to_string(fixture.daemon.home.join("bots/alpha/MEMORY.md")).unwrap();
+    assert!(log.is_empty());
+}
+
 #[test]
 fn silent_result_is_not_posted() {
     let mut fixture = Launcher::start();

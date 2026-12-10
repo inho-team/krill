@@ -1,9 +1,26 @@
 use krill_core::bots::inbox::{self, InboxKind, NewInbox};
 use krill_core::bots::memory::store;
+use krill_core::bots::registry::{self, Bot};
 use krill_core::store::{StoreError, Transaction};
 
 use super::{Changes, QUEUE_KEEP, Queue};
 use crate::store_handle::StoreHandle;
+
+pub(super) fn queued_bots(db: &StoreHandle) -> Result<Vec<Bot>, StoreError> {
+    db.with(|db| db.tx(|tx| {
+        let mut query = tx.prepare(
+            "SELECT DISTINCT bots.name FROM bot_memory_queue JOIN bots ON bots.id = bot_memory_queue.bot_id",
+        )?;
+        let names = query.query_map([], |row| row.get::<_, String>(0))?;
+        let mut bots = Vec::new();
+        for name in names {
+            if let Some(bot) = registry::get(tx, &name?)? {
+                bots.push(bot);
+            }
+        }
+        Ok(bots)
+    }))
+}
 
 pub(super) fn queued(db: &StoreHandle, bot_id: i64) -> Result<Vec<String>, StoreError> {
     db.with(|db| {
