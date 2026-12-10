@@ -436,7 +436,58 @@ fn closing_dirty_doc_writes_recovery_and_reopen_restores() {
     assert!(restored.dirty);
     assert_eq!(restored.text, "unsaved 한글😀");
     assert_eq!(restored.disk_hash, Some(hash(b"old")));
-    assert_eq!(fs::read_dir(&recovery).unwrap().count(), 0);
+    assert_eq!(fs::read_dir(&recovery).unwrap().count(), 1);
+}
+
+#[test]
+fn restored_recovery_survives_another_restart_until_save_or_revert() {
+    for save in [true, false] {
+        let f = Fixture::new();
+        let first = f.opener(1);
+        let _lease = f.docs.lease(&first, &f.path).unwrap();
+        let _version = f
+            .docs
+            .change(first.conn, &f.path, 1, &[replacement("unsaved")])
+            .unwrap();
+        f.docs.close(first.conn, &f.path).unwrap();
+        assert_eq!(f.docs.open(&actor(2), &f.path).unwrap().text, "unsaved");
+        // A second process has no in-memory buffer to fall back to.
+        let dir = f.dir.join("editor-recovery");
+        let restarted = DocStore::new(
+            Recovery::new(dir.clone()),
+            f.outbox.clone(),
+            f.watch.clone(),
+        );
+        let second = actor(3);
+        assert_eq!(restarted.open(&second, &f.path).unwrap().text, "unsaved");
+        let _lease = restarted.lease(&second, &f.path).unwrap();
+        if save {
+            let _hash = restarted.save(second.conn, &f.path, None).unwrap();
+        } else {
+            let _text = restarted.revert(second.conn, &f.path).unwrap();
+        }
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
+    }
+}
+
+#[test]
+fn recovery_sweep_retries_unsaved_disconnects() {
+    let f = Fixture::new();
+    let a = f.opener(1);
+    let _lease = f.docs.lease(&a, &f.path).unwrap();
+    let _version = f
+        .docs
+        .change(a.conn, &f.path, 1, &[replacement("unsaved")])
+        .unwrap();
+    let dir = f.dir.join("editor-recovery");
+    fs::write(&dir, b"obstruction").unwrap();
+    f.docs.disconnect(a.conn);
+    assert_eq!(f.docs.open_count(), 1);
+    assert!(f.docs.openers(&f.path).is_empty());
+    fs::remove_file(&dir).unwrap();
+    f.docs.sweep_recovery();
+    assert_eq!(f.docs.open_count(), 0);
+    assert_eq!(f.docs.open(&actor(2), &f.path).unwrap().text, "unsaved");
 }
 
 #[test]

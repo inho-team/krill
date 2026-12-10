@@ -57,6 +57,7 @@ pub(super) struct Doc {
     pub(super) version: i64,
     disk_hash: Option<String>,
     observed_hash: Option<String>,
+    recovery_origin: Option<PathBuf>,
     pub(super) dirty: bool,
     pub(super) read_only: bool,
     pub(super) lease: Option<(ConnId, Holder)>,
@@ -244,8 +245,8 @@ impl DocStore {
     }
 
     fn load(&self, path: &Path) -> Result<Doc, EditorError> {
-        match self.recovery.take(path, timestamp()) {
-            Ok(Some(recovered)) => Ok(Doc::recovered(recovered)),
+        match self.recovery.load(path, timestamp()) {
+            Ok(Some(recovered)) => Ok(Doc::recovered(path, recovered)),
             Ok(None) => Doc::load(path),
             Err(error) => {
                 diagnostic(format_args!("cannot load editor recovery file: {error}"));
@@ -256,6 +257,32 @@ impl DocStore {
 
     pub(crate) fn sweep_recovery(&self) {
         self.recovery.sweep_now();
+        let retained: Vec<_> = self
+            .lock()
+            .docs
+            .iter()
+            .filter(|(_, doc)| doc.openers.is_empty())
+            .map(|(path, _)| path.clone())
+            .collect();
+        for path in retained {
+            self.retry_unsaved(&path);
+        }
+    }
+
+    fn retry_unsaved(&self, path: &Path) {
+        let mut state = self.lock();
+        let Some(doc) = state
+            .docs
+            .get_mut(path)
+            .filter(|doc| doc.openers.is_empty())
+        else {
+            return;
+        };
+        if let Err(error) = self.persist_unsaved(path, doc) {
+            diagnostic(format_args!("cannot retry editor recovery file: {error}"));
+            return;
+        }
+        let _removed = state.docs.remove(path);
     }
 
     pub(crate) fn close(&self, conn: ConnId, path: &Path) -> Result<(), EditorError> {
@@ -290,8 +317,7 @@ impl DocStore {
         let doc = state.docs.get_mut(path).ok_or_else(not_open)?;
         doc.require_open(conn)?;
         if doc.openers.len() == 1 && doc.dirty {
-            self.recovery
-                .store(path, doc.disk_hash.as_deref(), &doc.text, timestamp())?;
+            self.persist_unsaved(path, doc)?;
         }
         let _removed = doc.openers.remove(&conn);
         if doc.openers.is_empty() {
@@ -308,6 +334,26 @@ impl DocStore {
             self.send(doc, path, DocEventKind::Lease, None, None);
         }
         Ok(())
+    }
+
+    fn persist_unsaved(&self, path: &Path, doc: &mut Doc) -> std::io::Result<()> {
+        self.recovery
+            .store(path, doc.disk_hash.as_deref(), &doc.text, timestamp())?;
+        if doc.recovery_origin.as_deref() == Some(path) {
+            self.recovery.unpin(path);
+            doc.recovery_origin = None;
+        } else {
+            self.discard_recovery(doc);
+        }
+        Ok(())
+    }
+
+    fn discard_recovery(&self, doc: &mut Doc) {
+        if let Some(origin) = doc.recovery_origin.take()
+            && let Err(error) = self.recovery.discard(&origin)
+        {
+            diagnostic(format_args!("cannot discard editor recovery file: {error}"));
+        }
     }
 
     fn stop_watching(&self, path: &Path, observers: &[Arc<dyn DocObserver>]) {
@@ -415,6 +461,7 @@ impl DocStore {
         doc.disk_hash = Some(hash.clone());
         doc.observed_hash.clone_from(&doc.disk_hash);
         doc.dirty = false;
+        self.discard_recovery(doc);
         for observer in observers {
             observer.saved(path);
         }
@@ -429,6 +476,7 @@ impl DocStore {
         doc.require_lease(conn)?;
         let (text, hash, read_only) = load_text(path)?;
         doc.reload(text, hash, read_only);
+        self.discard_recovery(doc);
         self.notify_reload(doc, path, observers, DocEventKind::Changed, Some(conn));
         Ok(DocTextResult {
             version: doc.version,
@@ -538,6 +586,7 @@ impl Doc {
             version: 1,
             disk_hash: Some(hash.clone()),
             observed_hash: Some(hash),
+            recovery_origin: None,
             dirty: false,
             read_only,
             lease: None,
@@ -545,13 +594,14 @@ impl Doc {
         })
     }
 
-    fn recovered(recovered: Recovered) -> Self {
+    fn recovered(path: &Path, recovered: Recovered) -> Self {
         Self {
             read_only: file::exceeds_edit_limit(&recovered.text),
             text: recovered.text,
             version: 1,
             observed_hash: recovered.disk_hash.clone(),
             disk_hash: recovered.disk_hash,
+            recovery_origin: Some(path.to_path_buf()),
             dirty: true,
             lease: None,
             openers: BTreeSet::new(),

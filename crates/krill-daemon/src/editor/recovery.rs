@@ -1,9 +1,12 @@
 //! Session-owned recovery for unsaved documents.
 
+use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::UNIX_EPOCH;
 
 use krill_core::editor::{EDIT_MAX_BYTES, file};
 use serde::{Deserialize, Serialize};
@@ -15,6 +18,7 @@ const RECOVERY_BYTES: u64 = (6 * EDIT_MAX_BYTES + 65_536) as u64;
 
 pub(crate) struct Recovery {
     dir: PathBuf,
+    pinned: Mutex<BTreeSet<PathBuf>>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -32,7 +36,10 @@ pub(crate) struct Recovered {
 
 impl Recovery {
     pub(crate) fn new(dir: PathBuf) -> Self {
-        Self { dir }
+        Self {
+            dir,
+            pinned: Mutex::default(),
+        }
     }
 
     pub(crate) fn store(
@@ -56,15 +63,22 @@ impl Recovery {
             .and_then(|()| output.flush())
             .and_then(|()| output.sync_all());
         drop(output);
-        let result = written.and_then(|()| fs::rename(&temp, path));
+        let result = written.and_then(|()| {
+            let _pinned = self.pinned();
+            fs::rename(&temp, path)
+        });
         if result.is_err() {
             let _removed = fs::remove_file(temp);
         }
         result
     }
 
-    pub(crate) fn take(&self, path: &Path, now_ms: i64) -> io::Result<Option<Recovered>> {
+    pub(crate) fn load(&self, path: &Path, now_ms: i64) -> io::Result<Option<Recovered>> {
         let file = self.record_path(path);
+        let mut pinned = self.pinned();
+        if pinned.contains(&file) {
+            return Ok(None);
+        }
         let record = match read(&file) {
             Ok(record) => record,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -76,14 +90,30 @@ impl Recovery {
                 "recovery path mismatch",
             ));
         }
-        fs::remove_file(&file)?;
-        if expired(&record, now_ms) {
+        if expired(record.saved_at_ms, now_ms) {
+            let _removed = remove(&file)?;
             return Ok(None);
         }
+        let _pinned = pinned.insert(file);
         Ok(Some(Recovered {
             disk_hash: record.disk_hash,
             text: record.text,
         }))
+    }
+
+    pub(crate) fn discard(&self, path: &Path) -> io::Result<()> {
+        let file = self.record_path(path);
+        let mut pinned = self.pinned();
+        let _removed = pinned.remove(&file);
+        remove(&file).map(|_| ())
+    }
+
+    pub(crate) fn unpin(&self, path: &Path) {
+        let _removed = self.pinned().remove(&self.record_path(path));
+    }
+
+    fn pinned(&self) -> MutexGuard<'_, BTreeSet<PathBuf>> {
+        self.pinned.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub(crate) fn sweep(&self, now_ms: i64) -> io::Result<usize> {
@@ -95,16 +125,37 @@ impl Recovery {
         let mut count = 0;
         for entry in entries {
             let entry = entry?;
-            if !entry.file_type()?.is_file() || !is_record_name(&entry.file_name()) {
+            if !is_record_name(&entry.file_name()) {
                 continue;
             }
-            let path = entry.path();
-            if read(&path).is_ok_and(|record| expired(&record, now_ms)) {
-                fs::remove_file(&path)?;
+            if self.remove_expired(&entry.path(), now_ms)? {
                 count += 1;
             }
         }
         Ok(count)
+    }
+
+    fn remove_expired(&self, file: &Path, now_ms: i64) -> io::Result<bool> {
+        // Keep the metadata check and removal atomic with publication of new records.
+        let pinned = self.pinned();
+        if pinned.contains(file) {
+            return Ok(false);
+        }
+        let metadata = match fs::symlink_metadata(file) {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+            Err(error) => return Err(error),
+        };
+        if metadata.is_file()
+            && let Ok(modified) = metadata.modified()?.duration_since(UNIX_EPOCH)
+            && expired(
+                i64::try_from(modified.as_millis()).unwrap_or(i64::MAX),
+                now_ms,
+            )
+        {
+            return remove(file);
+        }
+        Ok(false)
     }
 
     pub(crate) fn sweep_now(&self) {
@@ -137,8 +188,16 @@ fn read(path: &Path) -> io::Result<Record> {
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
 }
 
-fn expired(record: &Record, now_ms: i64) -> bool {
-    now_ms.saturating_sub(record.saved_at_ms) >= RECOVERY_TTL_MS
+fn expired(saved_at_ms: i64, now_ms: i64) -> bool {
+    now_ms.saturating_sub(saved_at_ms) >= RECOVERY_TTL_MS
+}
+
+fn remove(path: &Path) -> io::Result<bool> {
+    match fs::remove_file(path) {
+        Ok(()) => Ok(true),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    }
 }
 
 fn is_record_name(name: &std::ffi::OsStr) -> bool {
@@ -190,7 +249,7 @@ mod tests {
     }
 
     #[test]
-    fn store_then_take_round_trips() {
+    fn store_then_load_round_trips_and_pins_record() {
         let (dir, recovery) = fixture("roundtrip");
         let path = dir.join("document");
         recovery.store(&path, Some("base"), "한글😀", 100).unwrap();
@@ -203,23 +262,26 @@ mod tests {
                 0o600
             );
         }
-        let restored = recovery.take(&path, 101).unwrap().unwrap();
+        let restored = recovery.load(&path, 101).unwrap().unwrap();
         assert_eq!(
             (restored.disk_hash.as_deref(), restored.text.as_str()),
             (Some("base"), "한글😀")
         );
-        assert!(recovery.take(&path, 102).unwrap().is_none());
+        assert!(recovery.load(&path, 102).unwrap().is_none());
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+        recovery.discard(&path).unwrap();
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
         fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
-    fn take_ignores_and_deletes_expired() {
+    fn load_ignores_and_deletes_expired() {
         let (dir, recovery) = fixture("take");
         let path = dir.join("document");
         recovery.store(&path, None, "old", 100).unwrap();
         assert!(
             recovery
-                .take(&path, 100 + RECOVERY_TTL_MS + 1)
+                .load(&path, 100 + RECOVERY_TTL_MS + 1)
                 .unwrap()
                 .is_none()
         );
@@ -231,15 +293,20 @@ mod tests {
     fn sweep_counts_only_expired() {
         let (dir, recovery) = fixture("sweep");
         let now = 100 + RECOVERY_TTL_MS;
-        recovery
-            .store(&dir.join("expired"), None, "old", 0)
+        let expired = dir.join("expired");
+        recovery.store(&expired, None, "old", 0).unwrap();
+        fs::File::options()
+            .write(true)
+            .open(recovery.record_path(&expired))
+            .unwrap()
+            .set_modified(std::time::UNIX_EPOCH)
             .unwrap();
         recovery.store(&dir.join("live"), None, "new", now).unwrap();
         fs::write(dir.join("other.json"), b"other").unwrap();
         assert_eq!(recovery.sweep(now).unwrap(), 1);
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 2);
         assert_eq!(
-            recovery.take(&dir.join("live"), now).unwrap().unwrap().text,
+            recovery.load(&dir.join("live"), now).unwrap().unwrap().text,
             "new"
         );
         fs::remove_dir_all(dir).unwrap();
