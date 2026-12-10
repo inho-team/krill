@@ -49,6 +49,23 @@ Future<List<LineSpans>> decodeSemantic({
 String? langOf({required String path}) =>
     RustLib.instance.api.crateApiEditorLangOf(path: path);
 
+/// Expands the replacement for one complete regular-expression search match.
+///
+/// # Errors
+///
+/// Returns a search error if the pattern is invalid or cannot match the text completely.
+String expandReplacement({
+  required String pattern,
+  required bool case_,
+  required String matched,
+  required String replacement,
+}) => RustLib.instance.api.crateApiEditorExpandReplacement(
+  pattern: pattern,
+  case_: case_,
+  matched: matched,
+  replacement: replacement,
+);
+
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Highlighter>>
 abstract class Highlighter implements RustOpaqueInterface {
   /// Releases the document text, tree, and query ownership.

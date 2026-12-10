@@ -260,3 +260,15 @@ fn semantic_tokens_delta_through_bridge() {
     assert_eq!(result.result_id.as_deref(), Some("second"));
     assert_eq!(result.data, [0, 0, 1, 0, 0, 2, 0, 1, 0, 0]);
 }
+
+#[test]
+fn expand_replacement_through_bridge() {
+    use krill_bridge::api::editor::expand_replacement;
+
+    assert_eq!(
+        expand_replacement(r"(\w+)@(\w+)".into(), true, "a@b".into(), "$2@$1".into()).unwrap(),
+        "b@a"
+    );
+    let error = expand_replacement("(".into(), true, "x".into(), String::new()).unwrap_err();
+    assert!(error.to_string().starts_with("search:invalid_pattern:"));
+}

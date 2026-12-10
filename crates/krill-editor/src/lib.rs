@@ -6,6 +6,7 @@ pub mod lang;
 pub mod lsp;
 
 pub mod run;
+pub mod search;
 pub mod text;
 
 pub use error::EditorError;

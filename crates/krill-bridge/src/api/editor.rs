@@ -308,3 +308,23 @@ pub fn decode_semantic(legend: SemanticLegend, data: Vec<u32>) -> Vec<LineSpans>
 pub fn lang_of(path: String) -> Option<String> {
     lang::lang_of(&path)
 }
+
+/// Expands the replacement for one complete regular-expression search match.
+///
+/// # Errors
+///
+/// Returns a search error if the pattern is invalid or cannot match the text completely.
+#[frb(sync)]
+pub fn expand_replacement(
+    pattern: String,
+    case: bool,
+    matched: String,
+    replacement: String,
+) -> Result<String> {
+    Ok(krill_editor::search::expand_replacement(
+        &pattern,
+        case,
+        &matched,
+        &replacement,
+    )?)
+}

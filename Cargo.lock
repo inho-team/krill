@@ -1139,6 +1139,7 @@ version = "0.3.0"
 dependencies = [
  "krill-protocol",
  "lsp-types",
+ "regex",
  "serde",
  "serde_json",
  "streaming-iterator",
