@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../l10n/app_localizations.dart';
 import '../theme/tokens.dart';
 import 'first_connection.dart';
+import 'paste_send.dart';
 
 class ComposeSheet extends StatefulWidget {
   const ComposeSheet({
@@ -23,10 +24,13 @@ class ComposeSheet extends StatefulWidget {
 class _ComposeSheetState extends State<ComposeSheet> {
   final _text = TextEditingController();
 
-  void _send(String text) {
-    widget.onPaste(text);
-    widget.onEnter();
-    widget.onSubmitted?.call();
+  Future<void> _send(String text) async {
+    await pasteThenEnter(
+      text: text,
+      paste: widget.onPaste,
+      enter: widget.onEnter,
+    );
+    if (mounted) widget.onSubmitted?.call();
   }
 
   @override

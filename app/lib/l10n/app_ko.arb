@@ -779,6 +779,17 @@
   "editor_m_file_error": "파일을 열지 못했어요",
   "editor_m_diag_chip": "오류 {e} · 경고 {w}",
   "editor_m_diagnostics": "진단",
+  "editor_m_comment_title": "메모 보내기",
+  "editor_m_comment_hint": "에이전트에게 남길 메모",
+  "editor_m_comment_sent": "메모를 보냈어요",
+  "editor_m_comment_failed": "보내지 못했어요. 다시 시도해 주세요",
+  "editor_m_comment_blocked": "이 에이전트가 응답을 기다리고 있어요. 그래도 보낼까요?",
+  "editor_m_comment_above": "위로 한 줄",
+  "editor_m_comment_below": "아래로 한 줄",
+  "editor_m_comment_target": "받는 터미널을 골라요",
+  "editor_m_comment_cancel": "취소",
+  "editor_m_comment_send": "보내기",
+  "editor_m_comment_send_confirm": "그래도 보내기",
   "@editor_m_fold": {
     "placeholders": {
       "n": {

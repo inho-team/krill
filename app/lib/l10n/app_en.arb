@@ -802,5 +802,16 @@
         "type": "int"
       }
     }
-  }
+  },
+  "editor_m_comment_title": "Send a comment",
+  "editor_m_comment_hint": "Leave a comment for the agent",
+  "editor_m_comment_sent": "Comment sent",
+  "editor_m_comment_failed": "Could not send the comment. Try again.",
+  "editor_m_comment_blocked": "This agent is waiting for a response. Send anyway?",
+  "editor_m_comment_above": "Add line above",
+  "editor_m_comment_below": "Add line below",
+  "editor_m_comment_target": "Choose an agent terminal",
+  "editor_m_comment_cancel": "Cancel",
+  "editor_m_comment_send": "Send",
+  "editor_m_comment_send_confirm": "Send anyway"
 }

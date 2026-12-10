@@ -24,6 +24,8 @@ import 'diagnostics_sheet.dart';
 import 'file_screen.dart';
 import 'inline_diff.dart';
 import 'lease_banner.dart';
+import 'line_comment.dart';
+import 'line_comment_sheet.dart';
 import 'mobile_doc.dart';
 
 class DiffScreen extends StatefulWidget {
@@ -363,6 +365,22 @@ class _DiffScreenState extends State<DiffScreen> {
     if (index >= 0) _code.jumpToRow(index);
   }
 
+  Future<void> _comment(int index) {
+    final lines = _lines;
+    return openLineComment(
+      context,
+      fleet: widget.fleet,
+      origin: widget.origin,
+      relative: _relative,
+      range: commentRangeForRows(
+        _rows,
+        index,
+        newLineCount: lines.length,
+        newTextAt: (line) => lines.elementAtOrNull(line - 1),
+      ),
+    );
+  }
+
   Future<void> _lineDiagnostics(
     CodeRow row,
     List<Diagnostic> diagnostics,
@@ -443,6 +461,7 @@ class _DiffScreenState extends State<DiffScreen> {
                     onViewportChanged: _viewport,
                     onFoldTap: _lines.isEmpty ? null : _expand,
                     syntaxFor: _syntaxFor,
+                    onGutterTap: _comment,
                     underlinesFor: (row) => row.newLine == null
                         ? const []
                         : underlinesForLine(all, row.newLine! - 1, row.text),

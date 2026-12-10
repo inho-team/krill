@@ -197,7 +197,16 @@ void main() {
   });
 
   testWidgets('review_only_never_sends_mutations', (tester) async {
-    final daemon = diffDaemon();
+    final daemon = diffDaemon(
+      terms: {
+        5: const TermInfo(
+          id: 5,
+          label: 'Session',
+          agent: 'claude',
+          cwd: '/workspace/Workspace',
+        ),
+      },
+    );
     daemon.replies['git.status'] = (_) => status([
       {'path': 'src/code.rs', 'index': '.', 'worktree': 'M'},
     ]);
@@ -221,6 +230,14 @@ void main() {
     expect(find.text('Read only on your phone'), findsOneWidget);
     expect(find.byTooltip('Edit'), findsNothing);
     expect(find.text('Edit here'), findsNothing);
+    await tester.tap(find.text('1'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Review note');
+    await tester.pump();
+    await tester.tap(find.text('Send'));
+    await tester.pumpAndSettle();
+    expect(daemon.calls.where((call) => call.$1 == 'send'), hasLength(2));
+
     await tester.pageBack();
     await tester.pumpAndSettle();
     await tester.runAsync(() async {

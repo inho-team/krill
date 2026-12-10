@@ -43,7 +43,8 @@ class MobileCodeView extends StatefulWidget {
   final List<SyntaxSpan>? Function(CodeRow row)? syntaxFor;
   final List<UnderlineRange> Function(CodeRow row)? underlinesFor;
   final Future<void> Function(CodeRow row)? onDiagnosticTap;
-  final ValueChanged<int>? onFoldTap, onGutterTap;
+  final ValueChanged<int>? onFoldTap;
+  final Future<void> Function(int index)? onGutterTap;
   final void Function(int first, int last)? onViewportChanged, onVisibleLines;
 
   @override
@@ -214,7 +215,7 @@ class _CodeCell extends StatelessWidget {
   final double gutterWidth;
   final List<UnderlineRange> underlines;
   final Future<void> Function()? onDiagnosticTap;
-  final VoidCallback? onTap;
+  final Future<void> Function()? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -239,8 +240,8 @@ class _CodeCell extends StatelessWidget {
         children: [
           SizedBox(
             width: gutterWidth,
-            child: InkWell(
-              onTap: onTap,
+            child: _CommentGutterButton(
+              action: onTap,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 48),
                 child: Align(
@@ -333,5 +334,37 @@ class _DiagnosticGutterButtonState extends State<_DiagnosticGutterButton> {
         color: diagnosticColor(widget.severity),
       ),
     ),
+  );
+}
+
+class _CommentGutterButton extends StatefulWidget {
+  const _CommentGutterButton({required this.action, required this.child});
+
+  final Future<void> Function()? action;
+  final Widget child;
+
+  @override
+  State<_CommentGutterButton> createState() => _CommentGutterButtonState();
+}
+
+class _CommentGutterButtonState extends State<_CommentGutterButton> {
+  final _focus = FocusNode();
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    focusNode: _focus,
+    onTap: widget.action == null
+        ? null
+        : () async {
+            await widget.action?.call();
+            if (mounted) _focus.requestFocus();
+          },
+    child: widget.child,
   );
 }

@@ -19,6 +19,8 @@ import 'diagnostics_feed.dart';
 import 'diagnostics_sheet.dart';
 import 'inline_diff.dart';
 import 'lease_banner.dart';
+import 'line_comment.dart';
+import 'line_comment_sheet.dart';
 import 'mobile_doc.dart';
 
 typedef OpenMobileEdit = void Function(
@@ -209,6 +211,24 @@ class _FileScreenState extends State<FileScreen> {
 
   void _jumpToLine(int line) => _code.jumpToRow(line - 1);
 
+  Future<void> _comment(int index) async {
+    final doc = _doc?.doc;
+    if (doc == null) return;
+    final lines = doc.controller.codeLines;
+    await openLineComment(
+      context,
+      fleet: widget.fleet,
+      origin: widget.origin,
+      relative: mobileRelativePath(widget.root, doc.path),
+      range: CommentRange(
+        selected: index + 1,
+        first: 1,
+        last: lines.length,
+        textAt: (line) => lines[line - 1].text,
+      ),
+    );
+  }
+
   Future<void> _lineDiagnostics(int line, List<Diagnostic> diagnostics) async {
     final highlighted = diagnostics
         .where(
@@ -244,6 +264,7 @@ class _FileScreenState extends State<FileScreen> {
         rowBuilder: (index) =>
             CodeRow(PatchLineKind.context, null, index + 1, lines[index].text),
         syntaxFor: (row) => cache?.line(row.newLine! - 1),
+        onGutterTap: _comment,
         underlinesFor: (row) =>
             underlinesForLine(diagnostics, row.newLine! - 1, row.text),
         onDiagnosticTap: (row) => _lineDiagnostics(row.newLine!, diagnostics),
