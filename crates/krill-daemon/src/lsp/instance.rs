@@ -107,10 +107,20 @@ enum Job {
 }
 
 impl Instance {
+    #[cfg(test)]
     pub(crate) fn start(
+        key: InstanceKey,
+        spec: StartSpec,
+        hooks: Arc<dyn Hooks>,
+    ) -> io::Result<Arc<Self>> {
+        Self::start_after(key, spec, hooks, Vec::new())
+    }
+
+    pub(crate) fn start_after(
         key: InstanceKey,
         mut spec: StartSpec,
         hooks: Arc<dyn Hooks>,
+        retiring: Vec<Arc<Self>>,
     ) -> io::Result<Arc<Self>> {
         static SERIAL: AtomicU64 = AtomicU64::new(1);
         let instance = Arc::new(Self {
@@ -126,7 +136,13 @@ impl Instance {
         let worker = Arc::clone(&instance);
         let _writer = thread::Builder::new()
             .name("lsp-writer".into())
-            .spawn(move || worker.run(&spec))?;
+            .spawn(move || {
+                // The new process may start only after each evicted process is reaped.
+                for instance in retiring {
+                    instance.wait_finished();
+                }
+                worker.run(&spec);
+            })?;
         Ok(instance)
     }
 
@@ -174,7 +190,7 @@ impl Instance {
             reply.send(Err(unavailable("server_exited")));
             return;
         }
-        if state.queue.len() >= QUEUE_LIMIT {
+        if state.full() {
             reply.send(Err(unavailable("busy")));
             return;
         }
@@ -250,7 +266,7 @@ impl Instance {
         if state.phase != Phase::Active {
             return;
         }
-        if state.queue.len() < QUEUE_LIMIT {
+        if !state.full() {
             state.queue.push_back(job);
         } else if matches!(job, Job::Document(_)) {
             state.discard_queue();
@@ -375,6 +391,10 @@ impl Instance {
 
     pub(crate) fn shutdown(&self) {
         self.begin_shutdown();
+        self.wait_finished();
+    }
+
+    fn wait_finished(&self) {
         let _state = self
             .wake
             .wait_while(self.session(), |state| state.phase != Phase::Finished)
@@ -402,15 +422,23 @@ impl Instance {
 }
 
 impl Session {
+    fn full(&self) -> bool {
+        self.queue.len() + self.control.len() >= QUEUE_LIMIT
+    }
+
     fn control(&mut self, message: Value) {
         if self.phase != Phase::Active {
             return;
         }
-        if self.control.len() >= QUEUE_LIMIT {
-            self.phase = Phase::Aborting;
-        } else {
-            self.control.push_back(message);
+        if self.full() {
+            if self.queue.is_empty() {
+                self.phase = Phase::Aborting;
+                return;
+            }
+            self.discard_queue();
+            self.resync = true;
         }
+        self.control.push_back(message);
     }
 
     fn cancel(&mut self, id: i64, error: RpcError) {

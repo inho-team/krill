@@ -12,6 +12,9 @@ import urllib.parse
 
 modes = set(os.environ.get("FAKE_LSP_MODE", "").split(","))
 log_path = os.environ.get("FAKE_LSP_LOG")
+if len(sys.argv) == 3:
+    modes = set(sys.argv[1].split(","))
+    log_path = sys.argv[2]
 lock = threading.Lock()
 pending_edits = {}
 next_edit = 0

@@ -44,6 +44,9 @@ impl Documents {
             },
         );
     }
+    pub(in crate::lsp) fn remove(&self, path: &Path) {
+        let _old = self.0.lock().unwrap().remove(path);
+    }
 }
 
 impl DocSource for Documents {
