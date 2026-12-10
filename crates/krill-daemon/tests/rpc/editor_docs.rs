@@ -320,3 +320,95 @@ fn resource_delete_with_case_alias_preserves_dirty_document() {
     );
     assert_eq!(fs::read(&path).unwrap(), b"original");
 }
+
+#[test]
+fn save_after_disk_delete_needs_expect_missing() {
+    for from_recovery in [false, true] {
+        let mut daemon = Daemon::new();
+        let mut client = daemon.client();
+        let path = project(&daemon, &mut client).join("deleted");
+        fs::write(&path, "on disk").unwrap();
+        let _open = client.call("doc.open", json!({"path":path}));
+        let _lease = client.call(
+            "doc.lease",
+            json!({"key":{"request_id":"lease"},"path":path}),
+        );
+        let _version = client.call("doc.change", json!({"key":{"request_id":"change"},"path":path,"version":1,"changes":[{"text":"unsaved"}]}));
+        fs::remove_file(&path).unwrap();
+        if from_recovery {
+            let _close = client.call("doc.close", json!({"path":path}));
+            let restored = client.call("doc.open", json!({"path":path}));
+            assert_eq!(restored["text"], "unsaved");
+            assert_eq!(restored["dirty"], true);
+            let _lease = client.call(
+                "doc.lease",
+                json!({"key":{"request_id":"re-lease"},"path":path}),
+            );
+        }
+        let error = client
+            .request(
+                "doc.save",
+                json!({"key":{"request_id":"save-default"},"path":path}),
+            )
+            .unwrap_err();
+        assert_eq!(error.message, "fs_conflict");
+        assert_eq!(error.data.unwrap().get("disk_hash"), Some(&Value::Null));
+        assert!(!path.exists());
+        let saved = client.call(
+            "doc.save",
+            json!({"key":{"request_id":"create"},"path":path,"expect_missing":true}),
+        );
+        assert_eq!(saved["hash"], krill_core::editor::file::hash(b"unsaved"));
+        assert_eq!(fs::read(&path).unwrap(), b"unsaved");
+        if from_recovery {
+            assert_eq!(
+                fs::read_dir(daemon.paths.editor_recovery())
+                    .unwrap()
+                    .count(),
+                0
+            );
+        }
+    }
+}
+
+#[test]
+fn expect_missing_conflicts_when_file_exists() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let path = project(&daemon, &mut client).join("existing");
+    fs::write(&path, "on disk").unwrap();
+    let _open = client.call("doc.open", json!({"path":path}));
+    let _lease = client.call(
+        "doc.lease",
+        json!({"key":{"request_id":"lease"},"path":path}),
+    );
+    let _version = client.call("doc.change", json!({"key":{"request_id":"change"},"path":path,"version":1,"changes":[{"text":"unsaved"}]}));
+    for (id, bytes) in [("text", b"replacement".as_slice()), ("binary", b"\0binary")] {
+        fs::write(&path, bytes).unwrap();
+        let hash = krill_core::editor::file::hash(bytes);
+        let error = client
+            .request(
+                "doc.save",
+                json!({"key":{"request_id":id},"path":path,"base_hash":hash,"expect_missing":true}),
+            )
+            .unwrap_err();
+        assert_eq!(error.message, "fs_conflict");
+        assert_eq!(error.data.unwrap()["disk_hash"], hash);
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+    }
+    fs::File::options()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_len(9 << 20)
+        .unwrap();
+    for (id, expect_missing) in [("large-default", false), ("large-missing", true)] {
+        let error = client
+            .request(
+                "doc.save",
+                json!({"key":{"request_id":id},"path":path,"expect_missing":expect_missing}),
+            )
+            .unwrap_err();
+        assert_eq!(error.message, "fs_too_large");
+    }
+}

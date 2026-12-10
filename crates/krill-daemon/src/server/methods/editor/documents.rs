@@ -46,7 +46,12 @@ pub(super) fn call(
                 .run(peer.conn, method, &params.key, args, || {
                     let _mutation = server.editor.lock_disk();
                     let path = resolve(server, &params.path)?;
-                    let hash = docs.save(peer.conn, &path, params.base_hash.as_deref())?;
+                    let hash = docs.save(
+                        peer.conn,
+                        &path,
+                        params.base_hash.as_deref(),
+                        params.expect_missing,
+                    )?;
                     value(HashResult { hash })
                 })
         }),

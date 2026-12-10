@@ -280,7 +280,7 @@ fn save_conflicts_when_disk_moved() {
     let _lease = f.docs.lease(&a, &f.path).unwrap();
     fs::write(&f.path, "agent").unwrap();
     assert!(
-        matches!(f.docs.save(a.conn, &f.path, None), Err(EditorError::Conflict { disk_hash: Some(sum) }) if sum == hash(b"agent"))
+        matches!(f.docs.save(a.conn, &f.path, None, false), Err(EditorError::Conflict { disk_hash: Some(sum) }) if sum == hash(b"agent"))
     );
 }
 
@@ -297,10 +297,13 @@ fn save_with_base_hash_overwrites_after_conflict() {
     let events = f.subscriber(b.conn);
     fs::write(&f.path, "agent").unwrap();
     assert!(matches!(
-        f.docs.save(a.conn, &f.path, None),
+        f.docs.save(a.conn, &f.path, None, false),
         Err(EditorError::Conflict { .. })
     ));
-    let result = f.docs.save(a.conn, &f.path, Some(&hash(b"agent"))).unwrap();
+    let result = f
+        .docs
+        .save(a.conn, &f.path, Some(&hash(b"agent")), false)
+        .unwrap();
     assert!(!f.docs.is_dirty(&f.path));
     assert_eq!(fs::read(&f.path).unwrap(), b"save me");
     assert!(
@@ -308,7 +311,7 @@ fn save_with_base_hash_overwrites_after_conflict() {
     );
     fs::write(&f.path, "again").unwrap();
     assert!(matches!(
-        f.docs.save(a.conn, &f.path, Some(&hash(b"agent"))),
+        f.docs.save(a.conn, &f.path, Some(&hash(b"agent")), false),
         Err(EditorError::Conflict { .. })
     ));
 }
@@ -322,7 +325,7 @@ fn observer_sees_calls_in_order() {
         .docs
         .change(a.conn, &f.path, 1, &[replacement("updated")])
         .unwrap();
-    let _saved = f.docs.save(a.conn, &f.path, None).unwrap();
+    let _saved = f.docs.save(a.conn, &f.path, None, false).unwrap();
     f.docs.close(a.conn, &f.path).unwrap();
     assert_eq!(
         *f.observer.0.lock().unwrap(),
@@ -404,7 +407,7 @@ fn disk_change_reloads_clean_and_flags_dirty() {
         matches!(seen.try_recv(), Some(Event::Doc {kind: DocEventKind::Disk, version: 3, changes: None, disk_hash: Some(sum), ..}) if sum == hash(b"again"))
     );
     assert!(matches!(
-        f.docs.save(a.conn, &f.path, None),
+        f.docs.save(a.conn, &f.path, None, false),
         Err(EditorError::Conflict { .. })
     ));
     fs::remove_file(&f.path).unwrap();
@@ -462,7 +465,7 @@ fn restored_recovery_survives_another_restart_until_save_or_revert() {
         assert_eq!(restarted.open(&second, &f.path).unwrap().text, "unsaved");
         let _lease = restarted.lease(&second, &f.path).unwrap();
         if save {
-            let _hash = restarted.save(second.conn, &f.path, None).unwrap();
+            let _hash = restarted.save(second.conn, &f.path, None, false).unwrap();
         } else {
             let _text = restarted.revert(second.conn, &f.path).unwrap();
         }
@@ -505,7 +508,7 @@ fn recovered_buffer_conflicts_when_disk_moved_on() {
     let lease = f.docs.lease(&second, &f.path).unwrap();
     assert_eq!(lease.text, "unsaved");
     assert!(
-        matches!(f.docs.save(second.conn, &f.path, None), Err(EditorError::Conflict { disk_hash: Some(sum) }) if sum == hash(b"agent"))
+        matches!(f.docs.save(second.conn, &f.path, None, false), Err(EditorError::Conflict { disk_hash: Some(sum) }) if sum == hash(b"agent"))
     );
 }
 

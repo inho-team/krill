@@ -59,7 +59,7 @@
 | `doc.close` | `{ path }` → `{}` | 1 |
 | `doc.change` | `{ key, path, version, changes: Vec<Change> }` → `{ version }` / `doc_not_leased`·`doc_version_mismatch` | 1 |
 | `doc.lease` | `{ key, path }` → `{ version, text, you: Holder }` (임대 가져오기, 미저장 내용 포함) | 1 |
-| `doc.save` | `{ key, path, base_hash: Option<String> }` → `{ hash }` / `fs_conflict` | 1 |
+| `doc.save` | `{ key, path, base_hash: Option<String>, expect_missing?: bool }` → `{ hash }` / `fs_conflict` | 1 |
 | `doc.revert` | `{ key, path }` → `{ version, text }` | 1 |
 | `edit.apply` | `{ key, steps: Vec<EditStep> }` → `{ applied: bool, conflicts: Vec<{ path, reason }> }` | 1 |
 | `search.text` | `{ key, root, query, regex, case, word, include, exclude }` → `{ id }` + 이벤트 | 1 |
@@ -83,7 +83,7 @@
 - `Holder { conn: String, device: String }`. `conn`은 연결 id의 10진 문자열, `device`는 로컬이면 `"local"`, 원격이면 기기 ID. **자기 임대 판별은 `you`와 `Holder` 전체 비교**로 한다. (1-2, 4-2, 7-1)
 - `doc.open`은 **임대를 자동으로 잡지 않는다.** 편집하려면 `doc.lease`를 부른다. 같은 연결이 이미 연 문서에 `doc.open`을 다시 부르면 현재 상태를 돌려주는 재동기화다(열기 횟수는 늘지 않는다). (1-2, 7-4)
 - 모든 연결이 닫은 뒤 남은 복구 파일은 다음 `doc.open`이 버퍼로 다시 불러오고 `dirty: true`로 돌려준다. (4-6)
-- `doc.save`의 `base_hash`: `None`이면 디스크 해시가 버퍼의 `disk_hash`와 같을 때만 쓴다(다르면 `fs_conflict`). `Some(h)`이면 현재 디스크 해시가 `h`일 때 덮어쓴다(사용자가 충돌 화면에서 "내 버전으로 저장"을 고른 경우). 성공하면 `Doc{kind:"saved"}`. 앱은 덮어쓰기에 `fs.write`를 쓰지 않는다. (1-5, 4-5, 7-5)
+- `doc.save`의 `expect_missing` 기본값은 `false`다. 기본 저장에서 `base_hash: None`이면 디스크 해시가 버퍼의 `disk_hash`와 같을 때만 쓰고, `Some(h)`면 디스크 해시가 `h`일 때만 덮어쓴다. 해시가 다르면 `fs_conflict`를 반환한다. `expect_missing: true`면 디스크에 경로가 없을 때 버퍼 내용으로 새 파일을 만들고, 이미 파일이 있으면 `fs_conflict`를 반환한다. 이 경우 `base_hash`는 사용하지 않는다. 디스크 파일이 읽기 상한을 넘으면 `fs_too_large`를 반환한다. 성공하면 `Doc{kind:"saved"}`. 앱은 덮어쓰기에 `fs.write`를 쓰지 않는다. (1-5, 4-5, 7-5)
 - `EditStep`(LSP `documentChanges`와 같은 순서로 차례 적용):
   - `Text { path, base: Base, changes: Vec<Change> }`, `Base = Version(i64) | Hash(String)`
   - `Create { path, overwrite: bool, ignore_if_exists: bool }`

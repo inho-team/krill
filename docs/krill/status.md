@@ -10,6 +10,8 @@ Git hunk 되돌리기는 실행 전에 미저장 여부를 확인하고 실행 �
 
 Windows Rust CI에 실제 파일 감시를 사용하는 상위 폴더 이름 변경 시험을 추가했다. [검증용 초안 PR](https://github.com/inho-team/krill/pull/1)
 
+`doc.save { expect_missing: true }`는 디스크에서 삭제된 파일을 미저장 버퍼의 내용으로 다시 만든다. 경로에 파일이 생기면 충돌을 반환한다. 복구 기록으로 다시 연 문서에도 동일하게 적용한다.
+
 ### 작업 3–14
 
 [편집기 계획 1](../superpowers/plans/2026-12-09-krill-editor-1-daemon-files.md)의 작업 3–14를 `dev-inho/krill-ed-daemon`에 구현했다. 클라이언트는 데몬의 파일·설정 RPC, 공유 문서 버퍼와 편집 임대, 24시간 복구, 여러 파일 편집, 열린 문서 감시, 검색 스트리밍과 Git 파일 단위 RPC를 사용할 수 있다.

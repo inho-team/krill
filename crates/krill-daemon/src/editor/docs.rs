@@ -435,6 +435,7 @@ impl DocStore {
         conn: ConnId,
         path: &Path,
         base_hash: Option<&str>,
+        expect_missing: bool,
     ) -> Result<String, EditorError> {
         let mut state = self.lock();
         let State { docs, observers } = &mut *state;
@@ -443,7 +444,11 @@ impl DocStore {
         doc.require_editable()?;
         let staged = StagedWrite::new(path, doc.text.as_bytes())?;
         let current = disk_hash(path)?;
-        let expected = base_hash.or(doc.disk_hash.as_deref());
+        let expected = if expect_missing {
+            None
+        } else {
+            base_hash.or(doc.disk_hash.as_deref())
+        };
         if current.as_deref() != expected {
             return Err(EditorError::Conflict { disk_hash: current });
         }
