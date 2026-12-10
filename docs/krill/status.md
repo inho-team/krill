@@ -19,7 +19,25 @@
 
 - 편집기 계획 6–7(여러 커서, 모바일)
 - 봇 장기 메모리(데몬·CLI 구현 브랜치 검증, GUI와 원문 보관 후속)
+- orchestration 등급 슬롯·계약 울타리·넘겨받기·위임 사슬(main 통합, 앱 결정 화면·푸시 처리, Windows 실기 검증)
 - 보류: Linux 검증, macOS Developer ID 서명
+
+## 2026-12-10 orchestration 등급 슬롯·계약 울타리·넘겨받기·위임 사슬
+
+- CLI는 설정의 슬롯과 작업 종류를 연결한다. 기존 task를 시작하거나 재시도할 때는 task에 저장된 종류를 사용하며, `--kind`로 이번 dispatch에만 다른 종류를 적용할 수 있다. 슬롯 없이 실행하려면 `--agent`를 지정한다. 슬롯 설정이 비었을 때 `--slot`을 지정하면 오류가 발생한다.
+- 데몬은 task를 생성할 때 코디네이터 저장소 루트의 `krill.toml [orch]`를 읽어 울타리 설정을 저장한다. 울타리가 있는 워커는 코디네이터와 다른 Git 워크트리에서 시작한다. 데몬은 성공 보고를 받은 뒤 기준 커밋과 변경 사항을 비교하고 저장된 완료 기준 명령을 실행한다.
+- 반복 실패로 일반 재시도가 막히면 코디네이터가 직접 맡거나 승격할 수 있다. CLI는 현재 슬롯이 `on_repeat = "promote"`이고 상위 슬롯이 있으면 `promote_allowed`를 설정한다. 이전 기준 커밋이 있으면 워커의 미커밋 변경도 이어받는 작업 결과로 보고 검사한다. 이전 기준 커밋이 없으면 작업 경로의 HEAD를 사용하고, 작업 시작 전에 있던 미커밋 변경을 검사에 포함하며 경고로 알린다.
+- 코디네이터는 사용자에게 물을 항목을 결정 묶음으로 올린다. `decide`는 `--file`, `--append <id> --file`, `--cancel <id>` 세 형태를 받는다. `decision-list`는 요약을 반환하며 `--limit`, `--before`, `next_before`로 페이지를 이동한다. 에이전트 터미널(어느 run이든 코디네이터, 활성 워커, 봇 Home Chat)은 `decision-show`와 `decide-answer`를 호출할 수 없다. 사용자는 `--pick N=KEY`, `--text N=TEXT`, 또는 `--recommended`로 답한다. 결정 하나는 전체 512 KiB, 텍스트 필드 하나는 16 KiB까지 저장할 수 있다.
+- 스킬에 코디네이터와 워커 절차를 추가하고, 울타리·넘겨받기·결정 참조 문서가 함께 설치되도록 포함 목록과 설치 테스트를 갱신했다.
+- 푸시 게이트웨이에 `decision` 종류를 받는 버전을 2026-12-10에 배포했다(Version ID `a2eea208-98fb-4c75-8be9-a7a42b9f1e38`). 앱의 결정 화면과 결정 푸시 처리는 GUI 작업에 남아 있다. Windows 실기기에서 Job Object 기반 검사 실행기를 검증하는 일도 남아 있다.
+
+### 검증
+
+- 첫 Rust 전체 검사에서는 `append_does_not_push_again` 테스트가 HTTP 요청 첫 줄을 읽는 중 `WouldBlock`으로 실패했다. 단독 실행과 두 번째 전체 검사에서는 이 테스트가 통과했다. macOS에서 수락한 소켓이 리스너의 nonblocking 설정을 상속하므로, 테스트의 수락 소켓을 blocking 모드로 바꾸는 작업을 후속 묶음에 남겼다.
+- 두 번째 전체 검사에서는 위키 CLI 테스트 네 건이 실패했다. 이 중 두 건에서 데몬 응답 시간 초과가 발생했다.
+- `RUST_TEST_THREADS=4 CARGO_BUILD_JOBS=4 scripts/check-rust.sh`는 종료 코드 0으로 완료됐다. Rust 테스트 1,457개가 통과했고, 실패는 0개였으며, 6개는 기존 설정에 따라 건너뛰었다. Clippy와 rustdoc은 경고 없이 통과했다. `cargo deny`도 통과했다. 중복 버전 8건과 `allo-isolate`의 라이선스 선언 누락 1건은 `main`에도 있는 기존 의존성 경고다.
+- `CARGO_BUILD_JOBS=4 cargo build --release`가 경고 없이 통과했다.
+- 푸시 게이트웨이의 `npm test`에서 테스트 23개가 통과했다.
 
 ## 2026-12-10 봇 장기 메모리
 

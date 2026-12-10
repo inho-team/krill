@@ -30,3 +30,5 @@ krill --json orchestration worker-start --agent codex --retry-of 7 --worktree cu
 ```
 
 Krill opens the circuit after three failures in the retry chain, including recorded launch failures. The last dispatch has status `circuit_broken`, the task stays failed, and further retries are refused with `invalid_params`. Report the failures and get a decision about how to proceed.
+
+Fenced or slotted tasks can require handover before the circuit opens. For `handover_required`, follow [Handover and takeover](handover.md).

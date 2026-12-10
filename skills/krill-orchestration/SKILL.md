@@ -1,6 +1,6 @@
 ---
 name: krill-orchestration
-description: Use when coordinating work across Krill worker agents or when a Krill dispatch preamble gives you a Task ID and Dispatch ID. Covers worker launch, task dependencies, and coordinator and worker messages.
+description: Use when coordinating work across Krill worker agents or when a Krill dispatch preamble gives you a Task ID and Dispatch ID. Covers worker launch, task dependencies, contract fences, handover, user decisions, and coordinator and worker messages.
 ---
 
 # Krill orchestration
@@ -31,7 +31,15 @@ krill --json orchestration worker-read --dispatch 7 --limit 50
 
 Run `worker-read` without a cursor for a fresh rendered view of an agent's terminal (`result.source` is `screen`). For line-oriented output, pass `result.next_cursor` to `worker-read --cursor` to page the raw text stream (`result.source` is `stream`). For multiline messages, `send` and `reply` accept `--body-file <path>` in place of `--body`. Recipient addresses are `dispatch:<id>` for a worker, `run:<id>` for a run's coordinator, and `term:<id>` for a terminal. A worker can omit `--to` to reach its own coordinator.
 
-`worker_done` settles the dispatch and task. Read `payload.outcome` on the message. Successful tasks can unblock dependents. If a report is missing, inspect the dispatch with `worker-show` and follow the recovery reference. A terminal normally closes about two minutes after settlement. Choose `--keep-open` at launch when it should stay open.
+`worker_done` reports an outcome. A successful report on a fenced task starts verification before settlement. Read `payload.outcome` on the delivered report. Successful tasks can unblock dependents. If a report is missing, inspect the dispatch with `worker-show` and follow the recovery reference. A terminal normally closes about two minutes after settlement. Choose `--keep-open` at launch when it should stay open.
+
+## Coordinator recipe for fenced work
+
+1. Commit the shared types, APIs, or schemas. Add the paths to the run contract with `krill orchestration run-contract --add 'src/shared/**'`.
+2. Run `krill orchestration slots` to review the mapping. Split the work into small tasks and assign a kind to each.
+3. Dispatch to a separate worktree with explicit edit and verification criteria. With a slot configured for `ui`, run `krill orchestration worker-start --kind ui --allow 'src/ui/**' --done-cmd 'npm test' --worktree new --spec-file ui.md`. For an existing task, save the fence on `task-create` and pass `worker-start --task <id>`.
+4. Read the failures when a handover escalation arrives. Use `krill orchestration task-takeover --task 12` to take over or use the higher-slot promotion when available. Review the workdir and base commit before editing.
+5. Resolve questions within your authority. Group the remaining questions for the user with `krill orchestration decide --file decision.json`. If the run already has an open decision, use `decide --append <id> --file follow-up.json`.
 
 ## Dispatched worker recipe
 
@@ -51,8 +59,15 @@ krill orchestration send --type worker_done --subject 'Search regression investi
 
 After `worker_done`, end your turn and return to an idle prompt. Krill closes the terminal about two minutes later unless it was started with `--keep-open`. Do not start more work or poll. Use the new Task and Dispatch IDs if a new preamble arrives later.
 
+- Follow the preamble's `CONTRACT` section and run the listed checks before reporting. Escalate a contract obstacle with `send --type escalation --reason fence_violation` and your task and dispatch IDs.
+- Send questions and escalations to your coordinator. Omit `--to` to use the dispatch's coordinator route.
+- If Krill wakes you with a check failure note, fix the reported issue within the fence and send a new `worker_done`.
+
 ## References
 
 - [Task DAGs](references/task-dags.md) covers runs, task dependencies, and dispatching ready work.
 - [Recovery](references/recovery.md) covers request receipts, the retry limit, and stopping workers.
 - [Worktree placement](references/placement.md) covers `current`, directory paths, and `new`.
+- [Contract fences and slots](references/fences.md) covers slot selection, contract paths, and verification.
+- [Handover and takeover](references/handover.md) covers repeated failures, promotion, and coordinator takeover.
+- [User decisions](references/decisions.md) covers decision files, linked tasks, and answers.
