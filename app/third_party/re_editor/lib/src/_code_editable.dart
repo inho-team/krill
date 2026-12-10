@@ -39,6 +39,10 @@ class _CodeEditable extends StatefulWidget {
   final bool readOnly;
   final bool autofocus;
   final bool wordWrap;
+  final CodeLineGaps? gaps;
+  final Color? Function(int line)? lineBackground;
+  final CodeLineSpanBuilder? spanBuilder;
+  final ValueChanged<(int, int)?> onVisibleLines;
   final int? maxLengthSingleLineRendering;
   final CodeFindController findController;
   final CodeScrollController scrollController;
@@ -80,6 +84,10 @@ class _CodeEditable extends StatefulWidget {
     required this.readOnly,
     required this.autofocus,
     required this.wordWrap,
+    required this.gaps,
+    required this.lineBackground,
+    required this.spanBuilder,
+    required this.onVisibleLines,
     this.maxLengthSingleLineRendering,
     required this.findController,
     required this.scrollController,
@@ -117,6 +125,7 @@ class _CodeEditableState extends State<_CodeEditable> with AutomaticKeepAliveCli
     widget.inputController.addListener(_onCodeUserInputChanged);
 
     _paragraphs = _CodeParagraphs(context, widget.controller);
+    _paragraphs.spanBuilder = widget.spanBuilder;
 
     _codeIndicatorValueNotifier = CodeIndicatorValueNotifier(null);
 
@@ -133,6 +142,11 @@ class _CodeEditableState extends State<_CodeEditable> with AutomaticKeepAliveCli
 
   @override
   void didUpdateWidget(covariant _CodeEditable oldWidget) {
+    if (oldWidget.spanBuilder != widget.spanBuilder) {
+      _paragraphs.spanBuilder = widget.spanBuilder;
+      _paragraphs.clearCache();
+      widget.editorKey.render?.markNeedsLayout();
+    }
     if (oldWidget.controller != widget.controller) {
       _paragraphs.controller = widget.controller;
       _paragraphs.clearCache();
@@ -295,6 +309,9 @@ class _CodeEditableState extends State<_CodeEditable> with AutomaticKeepAliveCli
       paragraphs: _paragraphs,
       composing: widget.controller.composing,
       composingUnderlineColor: widget.composingUnderlineColor,
+      gaps: widget.gaps,
+      lineBackground: widget.lineBackground,
+      onVisibleLines: widget.onVisibleLines,
       showCursorNotifier: _cursorController,
       floatingCursorNotifier: widget.floatingCursorController,
       onRenderParagraphsChanged: (paragraphs) {

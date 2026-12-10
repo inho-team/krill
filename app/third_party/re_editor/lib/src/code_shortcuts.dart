@@ -15,6 +15,8 @@ enum CodeShortcutType {
   lineDeleteBackward,
   lineMoveUp,
   lineMoveDown,
+  lineDuplicateUp,
+  lineDuplicateDown,
   cursorMoveUp,
   cursorMoveDown,
   cursorMoveForward,
@@ -112,6 +114,11 @@ class ShortcutLineDeleteIntent extends CodeShortcutEditableIntent {
 class ShortcutLineMoveIntent extends CodeShortcutEditableIntent {
   final VerticalDirection direction;
   const ShortcutLineMoveIntent(this.direction);
+}
+
+class ShortcutLineDuplicateIntent extends CodeShortcutEditableIntent {
+  final bool down;
+  const ShortcutLineDuplicateIntent(this.down);
 }
 
 class ShortcutLineDeleteDirectionIntent extends CodeShortcutEditableIntent {
@@ -234,6 +241,8 @@ const Map<CodeShortcutType, Intent> kCodeShortcutIntents = {
   CodeShortcutType.lineDeleteBackward: ShortcutLineDeleteDirectionIntent(false),
   CodeShortcutType.lineMoveUp: ShortcutLineMoveIntent(VerticalDirection.up),
   CodeShortcutType.lineMoveDown: ShortcutLineMoveIntent(VerticalDirection.down),
+  CodeShortcutType.lineDuplicateUp: ShortcutLineDuplicateIntent(false),
+  CodeShortcutType.lineDuplicateDown: ShortcutLineDuplicateIntent(true),
   CodeShortcutType.cursorMoveUp: CodeShortcutCursorMoveIntent(AxisDirection.up),
   CodeShortcutType.cursorMoveDown: CodeShortcutCursorMoveIntent(AxisDirection.down),
   CodeShortcutType.cursorMoveForward: CodeShortcutCursorMoveIntent(AxisDirection.right),
@@ -303,7 +312,7 @@ const Map<CodeShortcutType, List<ShortcutActivator>> _kDefaultMacCodeShortcutsAc
     SingleActivator(LogicalKeyboardKey.keyL, meta: true)
   ],
   CodeShortcutType.lineDelete: [
-    SingleActivator(LogicalKeyboardKey.keyD, meta: true)
+    SingleActivator(LogicalKeyboardKey.keyK, meta: true, shift: true)
   ],
   CodeShortcutType.lineDeleteForward: [
     SingleActivator(LogicalKeyboardKey.delete, meta: true)
@@ -316,6 +325,12 @@ const Map<CodeShortcutType, List<ShortcutActivator>> _kDefaultMacCodeShortcutsAc
   ],
   CodeShortcutType.lineMoveDown: [
     SingleActivator(LogicalKeyboardKey.arrowDown, alt: true)
+  ],
+  CodeShortcutType.lineDuplicateUp: [
+    SingleActivator(LogicalKeyboardKey.arrowUp, alt: true, shift: true),
+  ],
+  CodeShortcutType.lineDuplicateDown: [
+    SingleActivator(LogicalKeyboardKey.arrowDown, alt: true, shift: true),
   ],
   CodeShortcutType.cursorMoveUp: [
     SingleActivator(LogicalKeyboardKey.arrowUp)
@@ -482,7 +497,7 @@ const Map<CodeShortcutType, List<ShortcutActivator>> _kDefaultCommonCodeShortcut
     SingleActivator(LogicalKeyboardKey.keyL, control: true)
   ],
   CodeShortcutType.lineDelete: [
-    SingleActivator(LogicalKeyboardKey.keyD, control: true)
+    SingleActivator(LogicalKeyboardKey.keyK, control: true, shift: true)
   ],
   CodeShortcutType.lineDeleteForward: [
     SingleActivator(LogicalKeyboardKey.delete, shift: true),
@@ -500,6 +515,12 @@ const Map<CodeShortcutType, List<ShortcutActivator>> _kDefaultCommonCodeShortcut
     SingleActivator(LogicalKeyboardKey.arrowDown, alt: true),
   // NumLockedSingleActivator(LogicalKeyboardKey.numpad2, shift: true, alt: true),
   // NumUnlockedSingleActivator(LogicalKeyboardKey.numpad2, alt: true),
+  ],
+  CodeShortcutType.lineDuplicateUp: [
+    SingleActivator(LogicalKeyboardKey.arrowUp, alt: true, shift: true),
+  ],
+  CodeShortcutType.lineDuplicateDown: [
+    SingleActivator(LogicalKeyboardKey.arrowDown, alt: true, shift: true),
   ],
   CodeShortcutType.cursorMoveUp: [
     SingleActivator(LogicalKeyboardKey.arrowUp),

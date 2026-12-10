@@ -330,6 +330,7 @@ class _CodeParagraphs {
 
   BuildContext context;
   CodeLineEditingController controller;
+  CodeLineSpanBuilder? spanBuilder;
 
   _CodeParagraphs(this.context, this.controller);
 
@@ -341,10 +342,14 @@ class _CodeParagraphs {
   }) {
     _provider.updateBaseStyle(style);
     _provider.updateMaxLengthSingleLineRendering(maxLengthSingleLineRendering);
-    final span = controller.buildTextSpan(
+    final line = controller.codeLines[index];
+    final base = TextSpan(text: line.text, style: style);
+    final span = spanBuilder?.call(
+      context: context, index: index, codeLine: line, textSpan: base, style: style,
+    ) ?? controller.buildTextSpan(
       context: context,
       index: index,
-      textSpan: TextSpan(text: controller.codeLines[index].text, style: style),
+      textSpan: base,
       style: style,
     );
     return _provider.build(span, maxWidth);

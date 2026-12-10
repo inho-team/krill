@@ -39,6 +39,12 @@ typedef CodeLineSpanBuilder = TextSpan Function({
 /// needed. This will ensure we discard any resources used by the object.
 ///
 abstract class CodeLineEditingController extends ValueNotifier<CodeLineEditingValue> {
+  CodeEditBatch? get lastEditBatch;
+  int docLineOf(int displayLine);
+  int displayLineOf(int docLine);
+  void applyExternalEdits(List<CodeTextEdit> edits);
+  void applyLocalEdits(List<CodeTextEdit> edits, {({int line, int character})? caretAfter});
+  void duplicateSelectionLines({bool down = true});
 
   /// Creates a controller for an editor field.
   ///
@@ -1000,7 +1006,8 @@ class CodeLineOptions {
 
   const CodeLineOptions({
     this.lineBreak = TextLineBreak.lf,
-    this.indentSize = _defaultIndentSize
+    this.indentSize = _defaultIndentSize,
+    this.useTabs = false,
   });
 
   /// Line break symbols, like LF, CRLF.
@@ -1010,19 +1017,22 @@ class CodeLineOptions {
 
   /// Indent length, default value is 2.
   final int indentSize;
+  final bool useTabs;
 
   CodeLineOptions copyWith({
     TextLineBreak? lineBreak,
     int? indentSize,
+    bool? useTabs,
   }) {
     return CodeLineOptions(
       lineBreak: lineBreak ?? this.lineBreak,
       indentSize: indentSize ?? this.indentSize,
+      useTabs: useTabs ?? this.useTabs,
     );
   }
 
   @override
-  int get hashCode => Object.hash(lineBreak, indentSize);
+  int get hashCode => Object.hash(lineBreak, indentSize, useTabs);
 
   @override
   bool operator ==(Object other) {
@@ -1031,10 +1041,11 @@ class CodeLineOptions {
     }
     return other is CodeLineOptions
         && other.lineBreak == lineBreak
-        && other.indentSize == indentSize;
+        && other.indentSize == indentSize
+        && other.useTabs == useTabs;
   }
 
-  String get indent => ' ' * indentSize;
+  String get indent => useTabs ? '\t' : ' ' * indentSize;
 
 }
 

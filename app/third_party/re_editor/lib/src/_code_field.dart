@@ -13,6 +13,9 @@ class _CodeField extends SingleChildRenderObjectWidget {
   final bool hasFocus;
   final _CodeParagraphs paragraphs;
   final TextRange composing;
+  final CodeLineGaps? gaps;
+  final Color? Function(int line)? lineBackground;
+  final ValueChanged<(int, int)?> onVisibleLines;
   final Color? composingUnderlineColor;
   final ValueNotifier<bool> showCursorNotifier;
   final ValueNotifier<_FloatingCursorState> floatingCursorNotifier;
@@ -44,6 +47,9 @@ class _CodeField extends SingleChildRenderObjectWidget {
     required this.hasFocus,
     required this.paragraphs,
     required this.composing,
+    required this.gaps,
+    required this.lineBackground,
+    required this.onVisibleLines,
     this.composingUnderlineColor,
     required this.showCursorNotifier,
     required this.floatingCursorNotifier,
@@ -79,6 +85,9 @@ class _CodeField extends SingleChildRenderObjectWidget {
     hasFocus: hasFocus,
     paragraphs: paragraphs,
     composing: composing,
+    gaps: gaps,
+    lineBackground: lineBackground,
+    onVisibleLines: onVisibleLines,
     composingUnderlineColor: composingUnderlineColor,
     showCursorNotifier: showCursorNotifier,
     floatingCursorNotifier: floatingCursorNotifier,
@@ -112,6 +121,9 @@ class _CodeField extends SingleChildRenderObjectWidget {
       ..hasFocus = hasFocus
       ..paragraphs = paragraphs
       ..composing = composing
+      ..gaps = gaps
+      ..lineBackground = lineBackground
+      ..onVisibleLines = onVisibleLines
       ..composingUnderlineColor = composingUnderlineColor
       ..showCursorNotifier = showCursorNotifier
       ..floatingCursorNotifier = floatingCursorNotifier
@@ -147,6 +159,9 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
   bool _hasFocus;
   _CodeParagraphs _paragraphs;
   TextRange _composing;
+  CodeLineGaps? _gaps;
+  Color? Function(int line)? _lineBackground;
+  ValueChanged<(int, int)?> onVisibleLines;
   Color? _composingUnderlineColor;
   ValueNotifier<bool> _showCursorNotifier;
   ValueNotifier<_FloatingCursorState> _floatingCursorNotifier;
@@ -179,6 +194,9 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
     required bool hasFocus,
     required _CodeParagraphs paragraphs,
     required TextRange composing,
+    required CodeLineGaps? gaps,
+    required Color? Function(int line)? lineBackground,
+    required this.onVisibleLines,
     Color? composingUnderlineColor,
     required ValueNotifier<bool> showCursorNotifier,
     required ValueNotifier<_FloatingCursorState> floatingCursorNotifier,
@@ -206,6 +224,8 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
     _hasFocus = hasFocus,
     _paragraphs = paragraphs,
     _composing = composing,
+    _gaps = gaps,
+    _lineBackground = lineBackground,
     _composingUnderlineColor = composingUnderlineColor,
     _showCursorNotifier = showCursorNotifier,
     _floatingCursorNotifier = floatingCursorNotifier,
@@ -342,6 +362,20 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
       return;
     }
     _hasFocus = value;
+    markNeedsPaint();
+  }
+
+  set gaps(CodeLineGaps? value) {
+    if (_gaps == value) return;
+    if (attached) _gaps?.removeListener(markNeedsLayout);
+    _gaps = value;
+    if (attached) _gaps?.addListener(markNeedsLayout);
+    markNeedsLayout();
+  }
+
+  set lineBackground(Color? Function(int line)? value) {
+    if (_lineBackground == value) return;
+    _lineBackground = value;
     markNeedsPaint();
   }
 
@@ -918,6 +952,7 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
     _foregroundRender.attach(owner);
     _backgroundRender.attach(owner);
     _verticalViewport.addListener(markNeedsLayout);
+    _gaps?.addListener(markNeedsLayout);
     _horizontalViewport?.addListener(markNeedsPaint);
     _showCursorNotifier.addListener(_onCursorVisibleChanged);
     _floatingCursorNotifier.addListener(_onFloatingCursorChanged);
@@ -926,6 +961,7 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
   @override
   void detach() {
     _verticalViewport.removeListener(markNeedsLayout);
+    _gaps?.removeListener(markNeedsLayout);
     _horizontalViewport?.removeListener(markNeedsPaint);
     _showCursorNotifier.removeListener(_onCursorVisibleChanged);
     _floatingCursorNotifier.removeListener(_onFloatingCursorChanged);
@@ -977,6 +1013,7 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
   @override
   void paint(PaintingContext context, Offset offset) {
     // _Trace.begin('CodeField paint');
+    _paintLineBackgrounds(context.canvas, offset);
     context.paintChild(_backgroundRender, offset);
 
     final Canvas canvas = context.canvas;
@@ -1009,6 +1046,21 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
 
   CodeLinePosition? calculateTextPosition(Offset localPosition) {
     final Offset offset = localPosition + paintOffset;
+    if (_gaps case final gaps?) {
+      final row = (offset.dy - paddingTop) / _preferredLineHeight;
+      final line = _firstLineAtRow(row.floor(), gaps);
+      final rows = gaps.rowsBefore[line] ?? 0;
+      final textRow = line + gaps._through(line);
+      if (row < textRow && rows > 0) {
+        if (line > 0 && (line == _codes.length || row < textRow - rows / 2)) {
+          return CodeLinePosition(index: line - 1, offset: _codes[line - 1].length);
+        }
+        return CodeLinePosition(index: line, offset: 0);
+      }
+      if (line == _codes.length) {
+        return CodeLinePosition(index: line - 1, offset: _codes.last.length);
+      }
+    }
     final CodeLineRenderParagraph? target = _findDisplayRenderParagraph(offset, true);
     if (target == null) {
       return null;
@@ -1036,6 +1088,60 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
     return null;
   }
 
+  void reveal(CodeLinePosition position) {
+    final row = position.index + (_gaps?._through(position.index) ?? 0);
+    _jumpVerticallyTo(max(0, row * _preferredLineHeight - size.height / 2));
+    makePositionVisible(position);
+  }
+
+  int _firstLineAtRow(int row, CodeLineGaps gaps) {
+    var low = 0;
+    var high = _codes.length;
+    while (low < high) {
+      final mid = (low + high) ~/ 2;
+      if (mid + gaps._through(mid) < row) {
+        low = mid + 1;
+      } else {
+        high = mid;
+      }
+    }
+    return low;
+  }
+
+  void _layoutWithGaps(CodeLineGaps gaps) {
+    final count = _codes.length;
+    final total = (count + gaps._through(count)) * _preferredLineHeight +
+        paddingTop + paddingBottom;
+    _verticalViewportSize = max(0, total - size.height);
+    if (_verticalViewport.pixels > _verticalViewportSize!) {
+      _verticalViewport.correctBy(_verticalViewportSize! - _verticalViewport.pixels);
+    }
+    _verticalViewport.applyContentDimensions(0, _verticalViewportSize!);
+    final top = _verticalViewport.pixels;
+    final first = _firstLineAtRow(((top - paddingTop) / _preferredLineHeight).floor(), gaps);
+    final bottom = top + size.height;
+    _displayParagraphs.clear();
+    var maxWidth = 0.0;
+    for (var line = first; line < count; line++) {
+      final y = paddingTop + (line + gaps._through(line)) * _preferredLineHeight;
+      if (y >= bottom) break;
+      final paragraph = _buildParagraph(line, double.infinity);
+      _displayParagraphs.add(CodeLineRenderParagraph(
+        index: line,
+        paragraph: paragraph,
+        offset: Offset(paddingLeft, y),
+        chunkParent: _codes[line].chunkParent,
+        chunkLongText: paragraph.trucated,
+      ));
+      maxWidth = max(maxWidth, paragraph.width);
+    }
+    if (_horizontalViewport case final horizontal?) {
+      _horizontalViewportSize = max(0, maxWidth + _padding.horizontal - size.width);
+      horizontal.applyContentDimensions(0, _horizontalViewportSize!);
+    }
+    _reportVisibleParagraphs();
+  }
+
   /// Bounds the number of layout cycles, the way `RenderViewport` does with
   /// `_maxLayoutCycles`.
   static const int _kMaxLayoutCycles = 10;
@@ -1056,6 +1162,10 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
   /// starts from the corrected offset and settles.
   void _updateDisplayRenderParagraphs([int cycle = 0]) {
     if (cycle > _kMaxLayoutCycles) {
+      return;
+    }
+    if (_gaps case final gaps?) {
+      _layoutWithGaps(gaps);
       return;
     }
     final double effectiveWidth;
@@ -1152,9 +1262,55 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
       return;
     }
 
-    _onRenderParagraphsChanged(_displayParagraphs.map((e) => e.copyWith(
+    _reportVisibleParagraphs();
+  }
+
+  void _reportVisibleParagraphs() {
+    final top = _verticalViewport.pixels;
+    final bottom = top + size.height;
+    final visible = _displayParagraphs.where((paragraph) =>
+      paragraph.bottom > top && paragraph.top < bottom
+    ).toList();
+    onVisibleLines(visible.isEmpty ? null : (visible.first.index, visible.last.index));
+    _onRenderParagraphsChanged(visible.map((e) => e.copyWith(
       offset: Offset(e.offset.dx - (_horizontalViewport?.pixels ?? 0) , e.offset.dy - _verticalViewport.pixels)
     )).toList());
+  }
+
+  void _paintLineBackgrounds(Canvas canvas, Offset offset) {
+    final background = _lineBackground;
+    final gaps = _gaps;
+    final paintGap = gaps?.paint;
+    if (background == null && paintGap == null) return;
+    final top = _verticalViewport.pixels;
+    final bottom = top + size.height;
+    canvas.save();
+    canvas.clipRect(offset & size);
+    if (background != null) {
+      for (final paragraph in _displayParagraphs) {
+        final color = background(paragraph.index);
+        if (color == null) continue;
+        _paint.color = color;
+        canvas.drawRect(Rect.fromLTWH(offset.dx, offset.dy + paragraph.top - top,
+            size.width, paragraph.bottom - paragraph.top), _paint);
+      }
+    }
+    if (gaps != null && paintGap != null) {
+      final first = _firstLineAtRow(((top - paddingTop) / _preferredLineHeight).floor(), gaps);
+      final last = _firstLineAtRow(((bottom - paddingTop) / _preferredLineHeight).floor(), gaps);
+      for (var line = first; line <= last; line++) {
+        final rows = gaps.rowsBefore[line] ?? 0;
+        final start = paddingTop + (line + gaps._through(line) - rows) * _preferredLineHeight;
+        final firstRow = max(0, ((top - start) / _preferredLineHeight).floor());
+        final endRow = min(rows, ((bottom - start) / _preferredLineHeight).ceil());
+        for (var row = firstRow; row < endRow; row++) {
+          paintGap(canvas, Rect.fromLTWH(offset.dx,
+              offset.dy + start - top + row * _preferredLineHeight,
+              size.width, _preferredLineHeight), line, row);
+        }
+      }
+    }
+    canvas.restore();
   }
 
   void _drawText(Canvas canvas, Offset offset) {

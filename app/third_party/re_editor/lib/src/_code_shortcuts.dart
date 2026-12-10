@@ -158,6 +158,11 @@ class _CodeShortcutActions extends StatelessWidget {
     CodeShortcutIndentIntent: (intent, actions) {
       actions.editingController.applyIndent();
     },
+    ShortcutLineDuplicateIntent: (intent, actions) {
+      actions.editingController.duplicateSelectionLines(
+        down: (intent as ShortcutLineDuplicateIntent).down,
+      );
+    },
     CodeShortcutOutdentIntent: (intent, actions) {
       actions.editingController.applyOutdent();
     },

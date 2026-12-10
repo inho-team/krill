@@ -5,6 +5,7 @@ class CodeEditorStyle {
 
   /// Creates a code editor style.
   const CodeEditorStyle({
+    this.fontWeight,
     this.fontSize,
     this.fontFamily,
     this.fontFamilyFallback,
@@ -147,6 +148,7 @@ class CodeEditorStyle {
 
   /// Color of the IME composing underline. Defaults to the text color.
   final Color? composingUnderlineColor;
+  final FontWeight? fontWeight;
 
 }
 
@@ -181,6 +183,9 @@ class CodeEditorStyle {
 class CodeEditor extends StatefulWidget {
 
   const CodeEditor({
+    this.lineBackground,
+    this.gaps,
+    this.spanBuilder,
     super.key,
     this.controller,
     this.scrollController,
@@ -335,11 +340,68 @@ class CodeEditor extends StatefulWidget {
   final CodeCommentFormatter? commentFormatter;
 
   @override
-  State<StatefulWidget> createState() => _CodeEditorState();
+  State<CodeEditor> createState() => CodeEditorState();
+
+  final Color? Function(int line)? lineBackground;
+  final CodeLineGaps? gaps;
+  final CodeLineSpanBuilder? spanBuilder;
 
 }
 
-class _CodeEditorState extends State<CodeEditor> {
+class CodeEditorState extends State<CodeEditor> {
+  final _visible = ValueNotifier<(int, int)?>(null);
+  (int, int)? _pendingVisible;
+  bool _visibilityScheduled = false;
+
+  ValueListenable<(int, int)?> get visibleLinesListenable => _visible;
+  (int first, int last)? get visibleLines => _pendingVisible;
+
+  void _updateVisible((int, int)? lines) {
+    _pendingVisible = lines;
+    if (_visibilityScheduled || _visible.value == lines) return;
+    _visibilityScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _visibilityScheduled = false;
+      if (mounted) _visible.value = _pendingVisible;
+    });
+  }
+
+  CodeLinePosition? positionAt(Offset global) {
+    final render = _editorKey.render;
+    if (render == null || !render.hasSize) return null;
+    final local = render.globalToLocal(global);
+    if (!(Offset.zero & render.size).contains(local)) return null;
+    return render.calculateTextPosition(local);
+  }
+
+  Rect? caretRect(CodeLinePosition position) {
+    final render = _editorKey.render;
+    final start = render?.calculateTextPositionScreenOffset(position, false);
+    if (render == null || start == null) return null;
+    return Rect.fromLTWH(start.dx, start.dy, 0, render.lineHeight);
+  }
+
+  List<Rect> rangeRects(int line, TextRange range) {
+    final render = _editorKey.render;
+    final paragraph = render?.findDisplayParagraphByLineIndex(line);
+    if (render == null || paragraph == null || !range.isValid) return const [];
+    final offset = paragraph.offset - render.paintOffset;
+    return [
+      for (final rect in paragraph.getRangeRects(range))
+        Rect.fromPoints(render.localToGlobal(offset + rect.topLeft),
+            render.localToGlobal(offset + rect.bottomRight)),
+    ];
+  }
+
+  void reveal(CodeLinePosition position) {
+    final render = _editorKey.render;
+    if (render == null || !render.hasSize) return;
+    render.reveal(position);
+  }
+
+  void foldAtCursor() => _chunkController.collapse(_editingController.selection.extentIndex);
+
+  void unfoldAtCursor() => _chunkController.expand(_editingController.selection.extentIndex);
 
   late final GlobalKey _editorKey;
   late FocusNode _focusNode;
@@ -423,6 +485,7 @@ class _CodeEditorState extends State<CodeEditor> {
 
   @override
   void dispose() {
+    _visible.dispose();
     _findController.removeListener(_updateWidget);
     if (widget.focusNode == null) {
       _focusNode.dispose();
@@ -497,6 +560,7 @@ class _CodeEditorState extends State<CodeEditor> {
       fontSize: widget.style?.fontSize ?? _kDefaultTextSize,
       fontFamily: widget.style?.fontFamily,
       fontFamilyFallback: widget.style?.fontFamilyFallback,
+      fontWeight: widget.style?.fontWeight,
       height: widget.style?.fontHeight ?? _kDefaultFontHeight,
     );
     final bool readOnly = widget.readOnly ?? false;
@@ -537,7 +601,11 @@ class _CodeEditorState extends State<CodeEditor> {
       composingUnderlineColor: widget.style?.composingUnderlineColor,
       readOnly: readOnly,
       autofocus: autofocus,
-      wordWrap: wordWrap,
+      wordWrap: wordWrap && widget.gaps == null,
+      gaps: widget.gaps,
+      lineBackground: widget.lineBackground,
+      spanBuilder: widget.spanBuilder,
+      onVisibleLines: _updateVisible,
       maxLengthSingleLineRendering: widget.maxLengthSingleLineRendering,
       findController: _findController,
       scrollController: _scrollController,

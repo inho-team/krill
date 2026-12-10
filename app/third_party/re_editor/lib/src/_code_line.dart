@@ -19,6 +19,9 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
   late int _preEditLineIndex;
   CodeLineEditingValue? _preValue;
   GlobalKey? _editorKey;
+  CodeEditBatch? _lastEditBatch;
+  CodeEditBatch? _plannedBatch;
+  bool _applyingExternal = false;
 
   _CodeLineEditingControllerImpl({
     required CodeLines codeLines,
@@ -54,7 +57,65 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
   @override
   set value(CodeLineEditingValue value) {
     _preValue = super.value;
+    _lastEditBatch = _applyingExternal ? null : _plannedBatch ??
+        CodeEditBatch.between(super.value.codeLines, value.codeLines, lineBreak: lineBreak);
     super.value = value;
+  }
+
+  @override
+  CodeEditBatch? get lastEditBatch => _lastEditBatch;
+
+  @override
+  int docLineOf(int displayLine) => codeLines.index2lineIndex(displayLine);
+
+  @override
+  int displayLineOf(int docLine) => codeLines.lineIndex2Index(docLine).index;
+
+  @override
+  void duplicateSelectionLines({bool down = true}) {
+    final first = selection.startIndex;
+    final last = selection.endIndex;
+    final at = down ? last + 1 : first;
+    final next = codeLines.sublines(0, at);
+    next.addFrom(codeLines, first, last + 1);
+    next.addFrom(codeLines, at);
+    final shift = down ? last - first + 1 : 0;
+    runRevocableOp(() {
+      value = CodeLineEditingValue(
+        codeLines: next,
+        selection: selection.copyWith(
+          baseIndex: selection.baseIndex + shift,
+          extentIndex: selection.extentIndex + shift,
+        ),
+      );
+    });
+    makeCursorCenterIfInvisible();
+  }
+
+  @override
+  void applyExternalEdits(List<CodeTextEdit> edits) {
+    if (edits.isEmpty) return;
+    final next = _valueAfterEdits(codeLines, edits, lineBreak, null);
+    _applyingExternal = true;
+    try {
+      value = next;
+      _cache.clear();
+    } finally {
+      _applyingExternal = false;
+    }
+  }
+
+  @override
+  void applyLocalEdits(List<CodeTextEdit> edits, {({int line, int character})? caretAfter}) {
+    if (edits.isEmpty) return;
+    final next = _valueAfterEdits(codeLines, edits, lineBreak, caretAfter);
+    _plannedBatch = CodeEditBatch(edits);
+    try {
+      runRevocableOp(() => value = next);
+    } finally {
+      _plannedBatch = null;
+    }
+    makeCursorCenterIfInvisible();
   }
 
   @override
@@ -1572,15 +1633,16 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
     if (selection.isSameLine) {
       if (selection.isCollapsed || selection.startOffset != 0 || selection.endOffset != endLine.length) {
         final String textBefore = _codeTextBefore(selection.start);
-        final int indentLength = indent.length - textBefore.length % indent.length;
+        final String insertion = options.useTabs
+          ? indent : ' ' * (indent.length - textBefore.length % indent.length);
         newCodeLines[selection.extentIndex] = extentLine.copyWith(
-          text: textBefore + ' ' * indentLength + _codeTextAfter(selection.end)
+          text: textBefore + insertion + _codeTextAfter(selection.end)
         );
         value = value.copyWith(
           codeLines: newCodeLines,
           selection: CodeLineSelection.collapsed(
             index: selection.startIndex,
-            offset: selection.startOffset + indentLength
+            offset: selection.startOffset + insertion.length
           )
         );
       } else {
@@ -1883,12 +1945,14 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
   }
 
   String _applyTextIndent(String text) {
+    if (options.useTabs) return indent + text;
     // Indent the mod count of whitespace
     final int mod = _prefixWhitespaceCount(text) % indent.length;
     return ' ' * (mod == 0 ? indent.length : mod) + text;
   }
 
   String _applyTextOutdent(String text) {
+    if (options.useTabs && text.startsWith('\t')) return text.substring(1);
     final int index = _prefixWhitespaceCount(text);
     if (index == 0) {
       return text;
@@ -2112,6 +2176,24 @@ extension _StringExtension on String {
 }
 
 class _CodeLineEditingControllerDelegate implements CodeLineEditingController {
+  @override
+  CodeEditBatch? get lastEditBatch => _delegate.lastEditBatch;
+
+  @override
+  int docLineOf(int displayLine) => _delegate.docLineOf(displayLine);
+
+  @override
+  int displayLineOf(int docLine) => _delegate.displayLineOf(docLine);
+
+  @override
+  void applyExternalEdits(List<CodeTextEdit> edits) => _delegate.applyExternalEdits(edits);
+
+  @override
+  void applyLocalEdits(List<CodeTextEdit> edits, {({int line, int character})? caretAfter}) =>
+      _delegate.applyLocalEdits(edits, caretAfter: caretAfter);
+
+  @override
+  void duplicateSelectionLines({bool down = true}) => _delegate.duplicateSelectionLines(down: down);
 
   late CodeLineEditingController _delegate;
   final List<ui.VoidCallback> _listeners = [];
