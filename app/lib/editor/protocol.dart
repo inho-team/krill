@@ -170,6 +170,19 @@ class DocEvent {
 Holder? _holder(Object? json) =>
     json == null ? null : Holder.fromJson(json as JsonObject);
 
+class BlameLine {
+  const BlameLine({
+    required this.line,
+    required this.commit,
+    required this.author,
+    required this.time,
+    required this.summary,
+  });
+  final int line;
+  final String commit, author, summary;
+  final DateTime time;
+}
+
 abstract final class EditorErrors {
   static const fsConflict = 'fs_conflict';
   static const fsForbidden = 'fs_forbidden';

@@ -1,34 +1,55 @@
+import 'package:re_editor/re_editor.dart';
+
 import 'document.dart';
+import 'editorconfig.dart';
 import 'rpc.dart';
 import 'syntax.dart';
 
 class _Entry {
-  _Entry(this.doc) : opening = doc.open();
-  final EditorDocument doc;
-  final Future<void> opening;
+  _Entry(this.opening);
+  final Future<EditorDocument> opening;
   int refs = 0;
 }
 
 class DocRegistry {
-  DocRegistry({required this.rpc, this.syntax});
+  DocRegistry({required this.rpc, this.syntax, this.readConfig});
 
   final EditorRpc rpc;
   final SyntaxHighlighterFactory? syntax;
+  final Future<String?> Function(String path)? readConfig;
   final _entries = <String, _Entry>{};
 
   Future<EditorDocument> acquire(String path) async {
-    final entry = _entries.putIfAbsent(
-      path,
-      () => _Entry(EditorDocument(path: path, rpc: rpc, syntax: syntax)),
-    );
+    final entry = _entries.putIfAbsent(path, () => _Entry(_open(path)));
     entry.refs++;
-    await entry.opening;
-    return entry.doc;
+    return entry.opening;
+  }
+
+  Future<EditorDocument> _open(String path) async {
+    final config = readConfig == null
+        ? const EditorConfig()
+        : await resolveEditorConfig(path, readConfig!);
+    final doc = EditorDocument(
+      path: path,
+      rpc: rpc,
+      syntax: syntax,
+      codeOptions: CodeLineOptions(
+        indentSize: config.indentSize,
+        useTabs: config.useTabs,
+      ),
+    );
+    await doc.open();
+    return doc;
   }
 
   Future<void> release(EditorDocument doc) async {
     final entry = _entries[doc.path];
-    if (entry == null || !identical(entry.doc, doc) || --entry.refs > 0) return;
+    if (entry == null ||
+        !identical(await entry.opening, doc) ||
+        !identical(_entries[doc.path], entry) ||
+        --entry.refs > 0) {
+      return;
+    }
     _entries.remove(doc.path);
     try {
       await doc.close();

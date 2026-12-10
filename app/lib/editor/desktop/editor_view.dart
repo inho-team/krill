@@ -1,0 +1,275 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart'
+    show ValueListenable, defaultTargetPlatform;
+import 'package:material_ui/material_ui.dart';
+import 'package:re_editor/re_editor.dart';
+
+import '../../l10n/app_localizations.dart';
+import '../../theme/tokens.dart';
+import '../decorations.dart';
+import '../document.dart';
+import '../languages.dart';
+import '../syntax.dart';
+import 'find_bar.dart';
+import 'gutter.dart';
+import 'lease_banner.dart';
+
+class EditorView extends StatefulWidget {
+  EditorView({
+    super.key,
+    required this.doc,
+    this.gutter,
+    this.gaps,
+    this.lineBackground,
+    this.focusNode,
+    this.revealLine,
+    this.revealCharacter,
+    this.scrollController,
+    this.onSave,
+    this.onClose,
+    this.extra,
+    GlobalKey<CodeEditorState>? editorKey,
+    this.forceReadOnly = false,
+  }) : editorKey = editorKey ?? GlobalKey<CodeEditorState>();
+
+  final EditorDocument doc;
+  final GutterModel? gutter;
+  final CodeLineGaps? gaps;
+  final Color? Function(int docLine)? lineBackground;
+  final FocusNode? focusNode;
+  final int? revealLine, revealCharacter;
+  final CodeScrollController? scrollController;
+  final GlobalKey<CodeEditorState> editorKey;
+  final VoidCallback? onSave, onClose;
+  final List<RangeStyle> Function(int docLine)? extra;
+  final bool forceReadOnly;
+
+  @override
+  State<EditorView> createState() => _EditorViewState();
+}
+
+class _EditorViewState extends State<EditorView> {
+  ValueListenable<(int, int)?>? _visible;
+  SpanCache? _cache;
+  CodeFindController? _find;
+  CodeLineEditingController? _configuredController;
+  late final _ownedFocus = FocusNode(debugLabel: 'Editor');
+
+  EditorDocument get _doc => widget.doc;
+  FocusNode get _focus => widget.focusNode ?? _ownedFocus;
+  bool get _readOnly => widget.forceReadOnly || _doc.readOnly;
+
+  @override
+  void initState() {
+    super.initState();
+    _doc.addListener(_changed);
+    _configure();
+    _afterBuild();
+  }
+
+  @override
+  void didUpdateWidget(EditorView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.doc != _doc) {
+      oldWidget.doc.removeListener(_changed);
+      _doc.addListener(_changed);
+      _configure();
+    }
+    if (oldWidget.doc != _doc ||
+        oldWidget.revealLine != widget.revealLine ||
+        oldWidget.revealCharacter != widget.revealCharacter ||
+        oldWidget.editorKey != widget.editorKey) {
+      _afterBuild();
+    }
+  }
+
+  void _configure() {
+    if (_cache != _doc.spanCache) {
+      _cache?.removeListener(_repaint);
+      _cache = _doc.spanCache;
+      _cache?.addListener(_repaint);
+    }
+    if (_configuredController != _doc.controller) {
+      final previous = _find;
+      _configuredController = _doc.controller;
+      _find = CodeFindController(_doc.controller);
+      if (previous != null) scheduleMicrotask(previous.dispose);
+    }
+  }
+
+  void _changed() {
+    if (!mounted) return;
+    final refresh =
+        _cache != _doc.spanCache || _configuredController != _doc.controller;
+    _configure();
+    setState(() {});
+    if (refresh) _afterBuild();
+  }
+
+  void _afterBuild() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final state = widget.editorKey.currentState;
+      if (state == null) return;
+      if (_visible != state.visibleLinesListenable) {
+        _visible?.removeListener(_request);
+        _visible = state.visibleLinesListenable..addListener(_request);
+      }
+      if (widget.revealLine case final line?) {
+        final controller = _doc.controller;
+        final display = _doc.displayLineOf(
+          line.clamp(0, controller.lineCount - 1),
+        );
+        if (display >= 0) {
+          final column = (widget.revealCharacter ?? 0).clamp(
+            0,
+            controller.codeLines[display].length,
+          );
+          controller.selection = CodeLineSelection.collapsed(
+            index: display,
+            offset: column,
+          );
+          state.reveal(CodeLinePosition(index: display, offset: column));
+          _focus.requestFocus();
+        }
+      }
+      _request();
+    });
+  }
+
+  void _request() {
+    if (_visible?.value case (final first, final last)) {
+      _cache?.request(_doc.docLineOf(first), _doc.docLineOf(last));
+    }
+  }
+
+  void _repaint() => _doc.controller.forceRepaint();
+
+  @override
+  void dispose() {
+    _doc.removeListener(_changed);
+    _visible?.removeListener(_request);
+    _cache?.removeListener(_repaint);
+    _find?.dispose();
+    _ownedFocus.dispose();
+    super.dispose();
+  }
+
+  static final _styles = KrillEditorColors.syntax.map(
+    (kind, color) => MapEntry(kind, TextStyle(color: color)),
+  );
+
+  SingleActivator _platform(SingleActivator key) {
+    if (defaultTargetPlatform == TargetPlatform.macOS || !key.meta) return key;
+    return SingleActivator(
+      key.trigger,
+      control: true,
+      shift: key.shift,
+      alt: key.alt,
+      includeRepeats: key.includeRepeats,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    if (_doc.failure case final failure?) {
+      return Center(
+        child: Text(
+          failure == OpenFailure.binary
+              ? l10n.editor_binary
+              : l10n.d1_operation_failed,
+        ),
+      );
+    }
+    final state = widget.editorKey;
+    final commands = <ShortcutActivator, VoidCallback>{
+      if (widget.onSave case final save?)
+        _platform(EditorShortcuts.save): () {
+          if (!_readOnly && !_doc.controller.isComposing) save();
+        },
+      _platform(EditorShortcuts.close): ?widget.onClose,
+      if (_find case final find?)
+        _platform(EditorShortcuts.find): find.findMode,
+      if (!_readOnly && _find != null)
+        _platform(EditorShortcuts.replace): _find!.replaceMode,
+      _platform(EditorShortcuts.fold): () => state.currentState?.foldAtCursor(),
+      _platform(EditorShortcuts.unfold): () =>
+          state.currentState?.unfoldAtCursor(),
+    };
+    return Column(
+      children: [
+        if (!widget.forceReadOnly && _doc.readOnlyReason != null)
+          LeaseBanner(
+            doc: _doc,
+            onTakeLease: () async {
+              try {
+                await _doc.takeLease();
+                if (mounted) _focus.requestFocus();
+              } catch (_) {
+                if (context.mounted) {
+                  ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                    SnackBar(content: Text(l10n.d1_operation_failed)),
+                  );
+                }
+              }
+            },
+          ),
+        Expanded(
+          child: CallbackShortcuts(
+            bindings: commands,
+            child: CodeEditor(
+              key: state,
+              controller: _doc.controller,
+              findController: _find,
+              shortcutsActivatorsBuilder: const _EditorActivators(),
+              focusNode: _focus,
+              readOnly: _readOnly,
+              autofocus: !widget.forceReadOnly,
+              wordWrap: false,
+              scrollController: widget.scrollController,
+              gaps: widget.gaps,
+              spanBuilder: editorSpanBuilder(
+                doc: _doc,
+                cache: _cache,
+                styles: _styles,
+                extra: widget.extra,
+              ),
+              commentFormatter: commentFormatterFor(editorLanguage(_doc.path)),
+              indicatorBuilder: editorIndicatorBuilder(_doc, widget.gutter),
+              lineBackground: widget.lineBackground == null
+                  ? null
+                  : (line) => widget.lineBackground!(_doc.docLineOf(line)),
+              findBuilder: (context, controller, readOnly) =>
+                  EditorFindBar(controller: controller, readOnly: readOnly),
+              style: CodeEditorStyle(
+                fontSize: KrillType.editor.fontSize,
+                fontFamily: KrillType.editor.fontFamily,
+                fontFamilyFallback: KrillType.editor.fontFamilyFallback,
+                fontWeight: KrillType.editor.fontWeight,
+                fontHeight: KrillType.editor.height,
+                textColor: KrillType.editor.color,
+                backgroundColor: KrillColors.surfaceSheet,
+                composingUnderlineColor: KrillEditorColors.composingUnderline,
+                selectionColor: KrillColors.selectionTerminal,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _EditorActivators extends DefaultCodeShortcutsActivatorsBuilder {
+  const _EditorActivators();
+
+  @override
+  List<ShortcutActivator>? build(CodeShortcutType type) => switch (type) {
+    CodeShortcutType.save ||
+    CodeShortcutType.find ||
+    CodeShortcutType.replace => null,
+    _ => super.build(type),
+  };
+}

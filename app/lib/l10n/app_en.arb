@@ -642,5 +642,10 @@
         "type": "int"
       }
     }
-  }
+  },
+  "editor_find": "Find",
+  "editor_replace": "Replace",
+  "editor_replace_all": "Replace all",
+  "editor_match_case": "Match case",
+  "editor_regex": "Regular expression"
 }

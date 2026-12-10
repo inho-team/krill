@@ -24,7 +24,9 @@ class EditorDocument extends ChangeNotifier {
     required this.rpc,
     this.syntax,
     this.autoLease = true,
+    this.codeOptions = const CodeLineOptions(indentSize: 4),
   }) {
+    controller = CodeLineEditingController(options: codeOptions);
     controller.addListener(_edited);
   }
 
@@ -32,13 +34,14 @@ class EditorDocument extends ChangeNotifier {
   final EditorRpc rpc;
   final SyntaxHighlighterFactory? syntax;
   final bool autoLease;
+  final CodeLineOptions codeOptions;
   int version = 0;
   Holder? leaseHolder, you;
   bool dirty = false;
   String? diskHash;
   DiskState diskState = DiskState.inSync;
   OpenFailure? failure;
-  CodeLineEditingController controller = CodeLineEditingController();
+  late CodeLineEditingController controller;
   SyntaxHighlighter? highlighter;
   SpanCache? spanCache;
   int _syntaxVersion = 0;

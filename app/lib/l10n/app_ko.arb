@@ -642,5 +642,10 @@
         "type": "int"
       }
     }
-  }
+  },
+  "editor_find": "찾기",
+  "editor_replace": "바꾸기",
+  "editor_replace_all": "모두 바꾸기",
+  "editor_match_case": "대소문자 구분",
+  "editor_regex": "정규식"
 }
