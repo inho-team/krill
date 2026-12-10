@@ -31,6 +31,7 @@ import 'editor_geometry.dart';
 import 'hover_controller.dart';
 import 'locations_view.dart';
 import 'popup_layer.dart';
+import 'rename.dart';
 import 'signature_help.dart';
 
 class EditorIntelPane {
@@ -64,6 +65,28 @@ class EditorIntelPane {
         return open == null ? null : EditorDocumentIntel(open, session.bridge);
       },
       preview: (request) => showEditPreview(context, request),
+    );
+    renamePopup = RenamePopup(popups: popups, geometry: geometry, focus: focus);
+    rename = RenameFlow(
+      doc: doc,
+      bridge: session.bridge,
+      client: session.client,
+      caps: session.caps,
+      status: session.status,
+      applier: applier,
+      prompt: renamePopup.open,
+      onMessage: (message) {
+        if (!context.mounted) return;
+        final l10n = AppLocalizations.of(context);
+        session.onMessage?.call(
+          message == RenameMessage.cannotRename
+              ? l10n.editor_rename_unavailable
+              : l10n.editor_rename_no_edits,
+          2,
+        );
+      },
+      onOutcome: (outcome, recompute) =>
+          reportEditOutcome(outcome, onRecompute: recompute),
     );
     completion = CompletionController(
       client: session.client,
@@ -157,6 +180,8 @@ class EditorIntelPane {
   late final NavigationActions navigation;
   late final HierarchyModel hierarchy;
   late final EditApplier applier;
+  late final RenamePopup renamePopup;
+  late final RenameFlow rename;
   late final PullDiagnostics pullDiagnostics;
   late final List<GutterColumn> gutterColumns;
   late final IntelDecorations decorations;
@@ -412,6 +437,8 @@ class EditorIntelPane {
 
   void dispose() {
     session.unregisterPane(this);
+    rename.cancel();
+    renamePopup.cancel();
     navigation.dispose();
     hierarchy.dispose();
     pullDiagnostics.dispose();
