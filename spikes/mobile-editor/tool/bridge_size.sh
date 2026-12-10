@@ -6,6 +6,7 @@ if [[ $# -ne 2 ]]; then
   exit 2
 fi
 root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
+mkdir -p "$root/spikes/mobile-editor/build"
 scratch=$(mktemp -d "$root/spikes/mobile-editor/build/bridge-size.XXXXXX")
 checkout="$scratch/checkout"
 cleanup() {
