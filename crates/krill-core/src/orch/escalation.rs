@@ -28,6 +28,17 @@ pub(super) fn send(
     failure: &Failure<'_>,
     now: i64,
 ) -> Result<i64, StoreError> {
+    send_with_queue(tx, dispatch, reason, failure, now, None)
+}
+
+pub(super) fn send_with_queue(
+    tx: &Transaction<'_>,
+    dispatch: &Dispatch,
+    reason: EscalationReason,
+    failure: &Failure<'_>,
+    now: i64,
+    queued_checks: Option<u32>,
+) -> Result<i64, StoreError> {
     let mut last_failures = handover::last_failures(tx, dispatch.id)?;
     if let Some(latest) = last_failures
         .first_mut()
@@ -54,10 +65,15 @@ pub(super) fn send(
             dispatch.task_id, dispatch.id
         ));
     }
-    let payload = serde_json::json!({
+    let mut payload = serde_json::json!({
         "reason": reason.as_str(), "check_key": failure.key, "last_failures": last_failures,
         "base_commit": dispatch.base_commit, "workdir": dispatch.workdir, "recommended": recommended,
     });
+    if let Some(queued_checks) = queued_checks
+        && let Some(fields) = payload.as_object_mut()
+    {
+        let _previous = fields.insert("queued_checks".into(), queued_checks.into());
+    }
     let subject = match reason {
         EscalationReason::RepeatedFailure => "Task has failed repeatedly",
         _ => "Task verification failed",

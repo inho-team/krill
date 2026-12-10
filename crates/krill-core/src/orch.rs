@@ -19,6 +19,7 @@ pub mod messages;
 pub mod preamble;
 pub mod repo_rules;
 pub mod runs;
+pub mod settings;
 pub mod tasks;
 
 fn invalid(message: impl Into<String>) -> StoreError {

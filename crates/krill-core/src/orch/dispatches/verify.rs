@@ -30,6 +30,64 @@ pub struct NewCheck<'a> {
     pub output_tail: &'a str,
 }
 
+/// One verification result in a dispatch's persisted check history.
+#[derive(serde::Serialize)]
+pub struct CheckResult {
+    /// Zero-based verification round.
+    pub round: u32,
+    /// Stable check identifier.
+    pub check_key: String,
+    /// Whether this check permits completion.
+    pub ok: bool,
+    /// Whether a passing check recorded a warning.
+    pub warning: bool,
+    /// Process exit status, if any.
+    pub exit_code: Option<i32>,
+    /// Execution duration in milliseconds, if recorded.
+    pub duration_ms: Option<i64>,
+    /// Bounded end of the check output, if recorded.
+    pub output_tail: Option<String>,
+    /// When the check was recorded, in Unix milliseconds.
+    pub created_at: i64,
+}
+
+/// Counts reports awaiting a verification claim.
+///
+/// # Errors
+///
+/// Returns a storage error if the count cannot be read.
+pub fn queued_checks(tx: &Transaction<'_>) -> Result<u32, StoreError> {
+    Ok(tx.query_row(
+        "SELECT COUNT(*) FROM dispatches WHERE status = 'verifying' AND verify_started_at IS NULL",
+        [],
+        |row| row.get(0),
+    )?)
+}
+
+/// Reads a dispatch's checks in execution order, including earlier rounds.
+///
+/// # Errors
+///
+/// Returns a storage error if the history cannot be read.
+pub fn checks(tx: &Transaction<'_>, id: i64) -> Result<Vec<CheckResult>, StoreError> {
+    let mut query = tx.prepare(
+        "SELECT round, check_key, ok, warning, exit_code, duration_ms, output_tail, created_at
+         FROM dispatch_checks WHERE dispatch_id = ?1 ORDER BY id",
+    )?;
+    crate::orch::collect(&mut query, [id], |row| {
+        Ok(CheckResult {
+            round: row.get(0)?,
+            check_key: row.get(1)?,
+            ok: row.get(2)?,
+            warning: row.get(3)?,
+            exit_code: row.get(4)?,
+            duration_ms: row.get(5)?,
+            output_tail: row.get(6)?,
+            created_at: row.get(7)?,
+        })
+    })
+}
+
 /// Verification results that control the final dispatch transition.
 pub enum Verdict<'a> {
     /// All required checks passed.
@@ -271,7 +329,8 @@ fn finish_failure(
     } else {
         EscalationReason::FenceViolation
     };
-    let escalation = escalation::send(tx, dispatch, reason, failure, now)?;
+    let escalation =
+        escalation::send_with_queue(tx, dispatch, reason, failure, now, Some(queued_checks(tx)?))?;
     let _done = finish(
         tx,
         dispatch,
@@ -351,6 +410,7 @@ fn finish_report(
     let payload = serde_json::json!({
         "outcome": outcome.as_str(), "details": pending.payload,
         "verification": { "summary": summary, "warnings": warnings },
+        "queued_checks": queued_checks(tx)?,
     });
     let report = record_report(tx, dispatch, &pending.subject, &body, &payload, now)?;
     let _done = finish(

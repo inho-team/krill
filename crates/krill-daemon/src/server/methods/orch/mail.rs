@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use krill_core::bots::registry;
 use krill_core::orch::messages::{Address, Batch, NewMessage};
-use krill_core::orch::{dispatches, messages, runs};
+use krill_core::orch::{dispatches, messages, runs, tasks};
 use krill_core::receipts;
 use krill_core::store::{StoreError, Transaction};
 use krill_protocol::rpc::RpcError;
@@ -25,6 +25,7 @@ const MAX_WAIT_MS: u64 = 30 * 60 * 1000;
 struct Effects {
     wake: Option<u32>,
     close: Option<dispatches::WorkerIdentity>,
+    verify: bool,
 }
 
 impl Effects {
@@ -34,6 +35,9 @@ impl Effects {
         }
         if let Some(worker) = self.close {
             close_worker(server, worker);
+        }
+        if self.verify {
+            server.kick_verifier();
         }
     }
 }
@@ -114,16 +118,27 @@ fn settle(
         Some(wire::WorkerOutcome::Failed) => dispatches::Outcome::Failed,
         None => return Err(invalid("worker_done requires --outcome")),
     };
+    let report = dispatches::WorkerReport {
+        worker,
+        outcome,
+        subject: &request.subject,
+        body: &request.body,
+        payload: None,
+    };
+    if outcome == dispatches::Outcome::Succeeded
+        && dispatch.status == "dispatched"
+        && verify_completion(tx, &dispatch)?
+    {
+        let verifying = dispatches::begin_verify(tx, dispatch.id, &report, now())?;
+        effects.verify = true;
+        return Ok(
+            json!({"sequence":null,"dispatch":verifying,"next":"End your turn and return to an idle prompt."}),
+        );
+    }
     let settled = dispatches::settle(
         tx,
         dispatch.id,
-        &dispatches::WorkerReport {
-            worker,
-            outcome,
-            subject: &request.subject,
-            body: &request.body,
-            payload: None,
-        },
+        &report,
         &dispatches::Policy::default(),
         now(),
     )?;
@@ -134,6 +149,16 @@ fn settle(
     Ok(
         json!({"sequence":settled.report_sequence,"dispatch":settled,"next":"End your turn and return to an idle prompt."}),
     )
+}
+
+fn verify_completion(
+    tx: &Transaction<'_>,
+    dispatch: &dispatches::Dispatch,
+) -> Result<bool, StoreError> {
+    Ok(dispatch.mode == dispatches::Mode::Takeover
+        || tasks::get(tx, dispatch.task_id)?
+            .and_then(|task| task.fence)
+            .is_some_and(|snapshot| snapshot.fence.is_active()))
 }
 
 fn worker_changed() -> StoreError {

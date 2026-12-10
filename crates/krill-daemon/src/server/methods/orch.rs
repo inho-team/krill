@@ -147,7 +147,13 @@ pub(in crate::server) fn restore(server: &Server) {
     {
         let state = read(server, |tx| {
             let mail = messages::pointer_state(tx, terminal.id.0)?;
-            let close = dispatches::auto_close_at(tx, terminal.id.0, terminal.holder_pid)?;
+            let verifying = dispatches::current(tx, terminal.id.0)?
+                .is_some_and(|dispatch| dispatch.status == "verifying");
+            let close = if verifying {
+                None
+            } else {
+                dispatches::auto_close_at(tx, terminal.id.0, terminal.holder_pid)?
+            };
             Ok((mail.unread != 0 && !mail.pointer_outstanding, close))
         });
         match state {
@@ -160,6 +166,13 @@ pub(in crate::server) fn restore(server: &Server) {
                 return;
             }
         }
+    }
+    match write(server, dispatches::clear_verify_claims) {
+        Ok(_) => server.kick_verifier(),
+        Err(error) => diagnostic(format_args!(
+            "cannot restore the verification queue: {}",
+            error.message
+        )),
     }
 }
 
@@ -205,7 +218,7 @@ fn request_show(server: &Server, key: &wire::RequestKey) -> Result<Value, RpcErr
     })
 }
 
-pub(in crate::server) fn now() -> i64 {
+pub(crate) fn now() -> i64 {
     i64::try_from(
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -366,7 +379,7 @@ impl Receipt {
     }
 }
 
-fn notify(server: &Server, terminal: u32) {
+pub(crate) fn notify(server: &Server, terminal: u32) {
     if let Err(error) = server.wake.notify(TermId(terminal)) {
         diagnostic(format_args!("cannot wake terminal {terminal}: {error}"));
     }
@@ -393,7 +406,7 @@ fn required_dispatch(tx: &Transaction<'_>, id: i64) -> Result<dispatches::Dispat
     dispatches::get(tx, id)?.ok_or_else(|| missing("dispatch", id))
 }
 
-fn close_worker(server: &Server, worker: dispatches::WorkerIdentity) {
+pub(crate) fn close_worker(server: &Server, worker: dispatches::WorkerIdentity) {
     if let Err(error) = server.wake.close_worker_later(
         TermId(worker.terminal_id),
         worker.holder_pid,

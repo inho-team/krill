@@ -1,9 +1,12 @@
 use std::fs;
 use std::io::{BufRead, BufReader, Read};
 use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+use krill_core::orch::{dispatches, tasks};
+use krill_core::store::Store;
 use krill_protocol::api::{self, AgentKind, Empty, LsResult, RunParams};
 use krill_protocol::orch as wire;
 use serde_json::Value;
@@ -440,4 +443,311 @@ fn check_wait_wakes_on_send_and_suppresses_pointer() {
         !f.ok(&["terminal", "read", "--terminal", &terminal])
             .contains("krill orchestration message(s)")
     );
+}
+const FENCE_WORKER: &str = r#"#!/bin/sh
+printf '\033]7501;state=working\007'
+work="$HOME/fence-$KRILL_TERMINAL_ID"
+while [ ! -f "$work/.git/report" ]; do /bin/sleep 0.02; done
+cd "$work" || exit
+printf 'ok\n' > src/ok
+if [ -f .git/bounce ]; then printf 'changed\n' > Cargo.lock; fi
+"$HOME/fence-cli" orchestration send --type worker_done --subject Done --body completed --outcome succeeded --json || exit
+if [ -f .git/bounce ]; then
+    "$HOME/fence-cli" orchestration check --wait --types note --timeout-ms 8000 --json || exit
+    /usr/bin/git restore Cargo.lock || exit
+    "$HOME/fence-cli" orchestration send --type worker_done --subject Fixed --body completed --outcome succeeded --json || exit
+fi
+exec /bin/cat
+"#;
+
+const GATED_CHECK: &str =
+    "touch .git/check-started; while [ ! -f .git/release ]; do sleep 0.02; done";
+
+struct FencedWorker {
+    terminal: String,
+    dispatch: String,
+    workdir: PathBuf,
+}
+
+impl FencedWorker {
+    fn launch(f: &Fixture, coordinator: &str, commands: &[&str], bounce: bool) -> Self {
+        let worker = Self::prepare(f, coordinator, commands, bounce);
+        worker.report();
+        worker
+    }
+
+    fn prepare(f: &Fixture, coordinator: &str, commands: &[&str], bounce: bool) -> Self {
+        let created = call(f, coordinator, &["task-create", "--spec", "Create src/ok"]);
+        let task = created.pointer("/task/id").and_then(Value::as_i64).unwrap();
+        let launcher = f.home.join("fence-cli");
+        if !launcher.exists() {
+            std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_krill"), launcher).unwrap();
+        }
+        let terminal = start_agent(f, &install(f, FENCE_WORKER));
+        let workdir = f.home.join(format!("fence-{terminal}"));
+        let base = fence_repo(&workdir);
+        if bounce {
+            fs::write(workdir.join(".git/bounce"), "").unwrap();
+        }
+        let term_id = terminal.parse().unwrap();
+        let terms: LsResult = f.client().unwrap().call(api::LS, &Empty {}).unwrap();
+        let holder = terms.terms.iter().find(|term| term.id == term_id).unwrap();
+        let dispatch = bind_fenced_worker(
+            f,
+            task,
+            dispatches::WorkerIdentity {
+                terminal_id: term_id,
+                holder_pid: holder.holder_pid,
+            },
+            &workdir,
+            &base,
+            commands,
+        );
+        Self {
+            terminal,
+            dispatch: dispatch.to_string(),
+            workdir,
+        }
+    }
+
+    fn report(&self) {
+        fs::write(self.workdir.join(".git/report"), "").unwrap();
+    }
+
+    fn show(&self, f: &Fixture, coordinator: &str) -> Value {
+        call(
+            f,
+            coordinator,
+            &["worker-show", "--dispatch", &self.dispatch],
+        )
+    }
+
+    fn release_check(&self) {
+        fs::write(self.workdir.join(".git/release"), "").unwrap();
+    }
+
+    fn wait_for_check(&self) {
+        until(|| self.workdir.join(".git/check-started").exists());
+    }
+}
+
+fn fence_repo(workdir: &Path) -> String {
+    let git = |args: &[&str]| {
+        text(
+            Command::new("/usr/bin/git")
+                .args(args)
+                .current_dir(workdir)
+                .output()
+                .unwrap(),
+        )
+    };
+    fs::create_dir_all(workdir.join("src")).unwrap();
+    drop(git(&["init", "-q"]));
+    fs::write(workdir.join("Cargo.lock"), "original\n").unwrap();
+    fs::write(workdir.join("src/base"), "base\n").unwrap();
+    drop(git(&["add", "."]));
+    drop(git(&[
+        "-c",
+        "user.name=Krill Test",
+        "-c",
+        "user.email=krill@example.test",
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "-qm",
+        "base",
+    ]));
+    git(&["rev-parse", "HEAD"]).trim().into()
+}
+
+fn bind_fenced_worker(
+    f: &Fixture,
+    task: i64,
+    worker: dispatches::WorkerIdentity,
+    workdir: &Path,
+    base: &str,
+    commands: &[&str],
+) -> i64 {
+    let fence = wire::FenceSnapshot {
+        fence: wire::Fence {
+            allow: vec!["src/**".into()],
+            done_cmds: commands.iter().map(|cmd| (*cmd).to_owned()).collect(),
+            ..wire::Fence::default()
+        },
+        ..wire::FenceSnapshot::default()
+    };
+    let mut store = Store::open(&f.paths.db()).unwrap();
+    store
+        .write(|tx| {
+            let _task = tasks::set_fence(tx, task, None, Some(&fence), 10)?;
+            let attempt = dispatches::create(
+                tx,
+                &dispatches::NewDispatch {
+                    task_id: task,
+                    agent: AgentKind::Claude,
+                    retry_of: None,
+                    keep_open: true,
+                    spec: "Create src/ok",
+                    kind: None,
+                    slot: None,
+                    slot_index: None,
+                    promote: false,
+                    promote_allowed: false,
+                    mode: dispatches::Mode::Worker,
+                },
+                11,
+            )?;
+            let placement = dispatches::Placement {
+                workdir,
+                base_commit: Some(base),
+                env: &[("PATH".into(), "/usr/bin:/bin".into())],
+            };
+            let dispatch = dispatches::bind_worker(tx, attempt.id, worker, None, &placement, 12)?;
+            Ok(dispatch.id)
+        })
+        .unwrap()
+}
+
+fn fence_coordinator(f: &Fixture) -> String {
+    let coordinator = start_agent(f, &install(f, COORDINATOR));
+    let _run = call(
+        f,
+        &coordinator,
+        &["run-create", "--objective", "Verify fenced reports"],
+    );
+    coordinator
+}
+
+fn fence_report(f: &Fixture, coordinator: &str) -> Value {
+    let result = call(
+        f,
+        coordinator,
+        &[
+            "check",
+            "--wait",
+            "--types",
+            "worker_done",
+            "--limit",
+            "1",
+            "--timeout-ms",
+            "8000",
+        ],
+    );
+    result.pointer("/messages/0").unwrap().clone()
+}
+
+#[test]
+fn orchestration_fenced_worker_passes_checks_and_completes() {
+    let f = Fixture::new();
+    let coordinator = fence_coordinator(&f);
+    let worker = FencedWorker::launch(&f, &coordinator, &["test -f src/ok"], false);
+    let report = fence_report(&f, &coordinator);
+    assert_eq!(report["payload"]["outcome"], "succeeded");
+    assert_eq!(report["payload"]["queued_checks"], 0);
+    let shown = worker.show(&f, &coordinator);
+    assert_eq!(shown["dispatch"]["status"], "completed");
+    let check = shown["checks"].as_array().unwrap().first().unwrap();
+    assert_eq!(check["check_key"], "cmd:1");
+    assert_eq!(check["ok"], true);
+}
+
+#[test]
+fn orchestration_fenced_violation_bounces_then_passes() {
+    let f = Fixture::new();
+    let coordinator = fence_coordinator(&f);
+    let worker = FencedWorker::launch(&f, &coordinator, &["test -f src/ok"], true);
+    let report = fence_report(&f, &coordinator);
+    assert_eq!(report["subject"], "Fixed");
+    let shown = worker.show(&f, &coordinator);
+    assert_eq!(shown["dispatch"]["status"], "completed");
+    assert_eq!(shown["bounce_count"], 1);
+    let checks = shown["checks"].as_array().unwrap();
+    assert_eq!(checks.len(), 2);
+    assert_eq!(checks.first().unwrap()["check_key"], "path:Cargo.lock");
+    assert_eq!(checks.first().unwrap()["ok"], false);
+    assert_eq!(checks.last().unwrap()["ok"], true);
+}
+
+#[test]
+fn orchestration_second_worker_done_while_verifying_is_rejected() {
+    let f = Fixture::new();
+    let coordinator = fence_coordinator(&f);
+    let worker = FencedWorker::launch(&f, &coordinator, &[GATED_CHECK], false);
+    worker.wait_for_check();
+    assert_eq!(
+        worker.show(&f, &coordinator)["dispatch"]["status"],
+        "verifying"
+    );
+    let second = orch(&f, &worker.terminal)
+        .args([
+            "send",
+            "--type",
+            "worker_done",
+            "--subject",
+            "Second",
+            "--body",
+            "duplicate",
+            "--outcome",
+            "succeeded",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(!second.status.success());
+    let display = format!(
+        "{}{}",
+        String::from_utf8_lossy(&second.stdout),
+        String::from_utf8_lossy(&second.stderr)
+    );
+    assert!(display.contains("being verified"), "{display}");
+    worker.release_check();
+    assert_eq!(fence_report(&f, &coordinator)["subject"], "Done");
+}
+
+#[test]
+fn orchestration_restart_requeues_verifying_once() {
+    let f = Fixture::new();
+    let coordinator = fence_coordinator(&f);
+    let worker = FencedWorker::launch(&f, &coordinator, &["test -f src/ok", GATED_CHECK], false);
+    worker.wait_for_check();
+    let shown = worker.show(&f, &coordinator);
+    assert!(shown["dispatch"]["verify_started_at"].is_i64());
+    assert_eq!(shown["checks"].as_array().unwrap().len(), 1);
+    let generation = f.info().generation;
+    drop(f.ok(&["daemon", "restart"]));
+    assert_ne!(f.info().generation, generation);
+    worker.release_check();
+    assert_eq!(fence_report(&f, &coordinator)["subject"], "Done");
+    let shown = worker.show(&f, &coordinator);
+    let checks = shown["checks"].as_array().unwrap();
+    assert_eq!(checks.len(), 2);
+    assert_eq!(checks.first().unwrap()["check_key"], "cmd:1");
+    assert_eq!(checks.last().unwrap()["check_key"], "cmd:2");
+}
+
+#[test]
+fn orchestration_parallel_check_limit_queues_and_reports_count() {
+    let f = Fixture::new();
+    let coordinator = fence_coordinator(&f);
+    let first = FencedWorker::prepare(&f, &coordinator, &[GATED_CHECK], false);
+    let second = FencedWorker::prepare(&f, &coordinator, &["test -f src/ok"], false);
+    fs::write(
+        f.home.join("config.toml"),
+        "[orch]\nmax_parallel_checks = 1\n",
+    )
+    .unwrap();
+    first.report();
+    first.wait_for_check();
+    second.report();
+    until(|| second.show(&f, &coordinator)["dispatch"]["status"] == "verifying");
+    let shown = second.show(&f, &coordinator);
+    assert_eq!(shown["queued"], 1);
+    assert!(shown["dispatch"]["verify_started_at"].is_null());
+    first.release_check();
+    let report = fence_report(&f, &coordinator);
+    assert_eq!(report["sender"], format!("dispatch:{}", first.dispatch));
+    assert_eq!(report["payload"]["queued_checks"], 1);
+    let report = fence_report(&f, &coordinator);
+    assert_eq!(report["sender"], format!("dispatch:{}", second.dispatch));
+    assert_eq!(report["payload"]["queued_checks"], 0);
 }

@@ -4,6 +4,7 @@ use std::os::windows::ffi::OsStrExt;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::path::PathBuf;
 use std::ptr::{NonNull, null, null_mut};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Instant;
 
@@ -60,6 +61,7 @@ pub(super) fn run(
     reader: PipeReader,
     writer: PipeWriter,
     started: Instant,
+    cancelled: &AtomicBool,
 ) -> io::Result<CommandResult> {
     let shell = std::env::var_os("SystemRoot")
         .map(PathBuf::from)
@@ -72,7 +74,7 @@ pub(super) fn run(
         cwd: nul_terminated(spec.cwd.as_os_str().encode_wide())?,
         env: environment(spec)?,
     };
-    launch_and_wait(launch, reader, writer, started, spec)
+    launch_and_wait(launch, reader, writer, started, spec, cancelled)
 }
 
 fn environment(spec: &CommandSpec<'_>) -> io::Result<Vec<u16>> {
@@ -139,6 +141,7 @@ fn startup(
 
 fn wait_for_job(
     deadline: Instant,
+    cancelled: &AtomicBool,
     mut get_exit: impl FnMut() -> io::Result<Option<i32>>,
     terminate: impl FnOnce() -> io::Result<()>,
 ) -> io::Result<(Option<i32>, bool)> {
@@ -147,7 +150,7 @@ fn wait_for_job(
             return Ok((Some(code), false));
         }
         let remaining = deadline.saturating_duration_since(Instant::now());
-        if remaining.is_zero() {
+        if remaining.is_zero() || cancelled.load(Ordering::Acquire) {
             terminate()?;
             return Ok((None, true));
         }
@@ -196,6 +199,7 @@ fn launch_and_wait(
     writer: PipeWriter,
     started: Instant,
     spec: &CommandSpec<'_>,
+    cancelled: &AtomicBool,
 ) -> io::Result<CommandResult> {
     let streams = StdioHandles::new(writer)?;
     let inherited = streams.handles();
@@ -261,6 +265,7 @@ fn launch_and_wait(
         collect(reader, started, spec.timeout, move |deadline| {
             wait_for_job(
                 deadline,
+                cancelled,
                 || {
                     let mut accounting = JOBOBJECT_BASIC_ACCOUNTING_INFORMATION::default();
                     checked(QueryInformationJobObject(

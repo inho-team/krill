@@ -55,14 +55,24 @@ pub struct CommandResult {
 ///
 /// Returns an error if the process or output pipe cannot be opened or monitored.
 pub fn run(spec: &CommandSpec<'_>) -> io::Result<CommandResult> {
+    run_cancellable(spec, &AtomicBool::new(false))
+}
+
+pub(super) fn run_cancellable(
+    spec: &CommandSpec<'_>,
+    cancelled: &AtomicBool,
+) -> io::Result<CommandResult> {
     #[cfg(unix)]
     use unix as platform;
     #[cfg(windows)]
     use windows as platform;
 
+    if cancelled.load(Ordering::Acquire) {
+        return Err(io::ErrorKind::Interrupted.into());
+    }
     let started = Instant::now();
     let (reader, writer) = io::pipe()?;
-    platform::run(spec, reader, writer, started)
+    platform::run(spec, reader, writer, started, cancelled)
 }
 
 fn record_environment(env: &[(String, String)]) -> impl Iterator<Item = (&str, &str)> {

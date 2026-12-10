@@ -209,12 +209,15 @@ fn decode_spawn(result: Value) -> Result<Value, RpcError> {
 pub(super) fn show(server: &Server, request: &wire::WorkerId) -> Result<Value, RpcError> {
     query(server, |tx| {
         let dispatch = required_dispatch(tx, request.id)?;
+        let checks = dispatches::checks(tx, dispatch.id)?;
+        let queued = dispatches::queued_checks(tx)?;
         let terminal = dispatch
             .terminal_id
             .and_then(|id| server.runtime.terminal(TermId(id)).ok())
             .map(super::super::term_info);
         Ok(
-            json!({"dispatch":dispatch,"terminal":terminal, "next":"Use krill orchestration worker-read --id to read its output."}),
+            json!({"dispatch":dispatch,"terminal":terminal,"checks":checks,"queued":queued,
+                "bounce_count":dispatch.bounce_count,"next":"Use krill orchestration worker-read --id to read its output."}),
         )
     })
 }

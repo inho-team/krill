@@ -1,6 +1,7 @@
 use std::io::{self, PipeReader, PipeWriter};
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Instant;
 
@@ -14,6 +15,7 @@ pub(super) fn run(
     reader: PipeReader,
     writer: PipeWriter,
     started: Instant,
+    cancelled: &AtomicBool,
 ) -> io::Result<CommandResult> {
     fcntl_setfl(&reader, fcntl_getfl(&reader)? | OFlags::NONBLOCK)?;
     let mut command = Command::new("/bin/sh");
@@ -30,7 +32,7 @@ pub(super) fn run(
     drop(command);
     let mut waited = false;
     let result = collect(reader, started, spec.timeout, |deadline| {
-        let result = wait(&mut child, deadline);
+        let result = wait(&mut child, deadline, cancelled);
         if result.is_err() {
             reap(&mut child);
         }
@@ -43,12 +45,20 @@ pub(super) fn run(
     result
 }
 
-fn wait(child: &mut Child, deadline: Instant) -> io::Result<(Option<i32>, bool)> {
+fn wait(
+    child: &mut Child,
+    deadline: Instant,
+    cancelled: &AtomicBool,
+) -> io::Result<(Option<i32>, bool)> {
     let mut force_at = None;
     loop {
         let now = Instant::now();
         if finished(child)? {
             return Ok((child.wait()?.code(), force_at.is_some()));
+        }
+        if cancelled.load(Ordering::Acquire) {
+            signal(child, Signal::KILL)?;
+            return Ok((child.wait()?.code(), true));
         }
         if let Some(force_at) = force_at {
             if now >= force_at {
