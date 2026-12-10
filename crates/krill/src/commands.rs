@@ -27,6 +27,7 @@ mod computer;
 mod daemon;
 mod editor;
 mod events;
+mod git;
 mod hook;
 mod inbox;
 mod job;
@@ -75,6 +76,10 @@ enum Command {
         #[command(subcommand)]
         action: agent::Action,
     },
+    #[command(
+        about = "worktree의 git 현황을 보고 커밋·push·PR·checkout·cherry-pick·revert를 합니다."
+    )]
+    Git(git::Git),
     #[command(about = "등록한 Git 저장소를 관리합니다.")]
     Repo {
         #[command(subcommand)]
@@ -209,6 +214,7 @@ pub(crate) fn execute(cli: Cli) -> Result<(), Error> {
     match command {
         Command::Editor { action } => editor::execute(&action, json),
         Command::Agent { action } => agent::execute(action, json),
+        Command::Git(args) => git::execute(args, json),
         Command::Repo { action } => repo::execute(action, json),
         Command::Caffeinate { mode } => caffeinate::execute(mode, json),
         Command::Usage { action: None } => usage::execute(json),

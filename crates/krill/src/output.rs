@@ -154,6 +154,8 @@ pub(crate) fn event(event: &Event, as_json: bool) -> Result<(), Error> {
         )),
         Event::Ticket { id } => line(format_args!("티켓 {id} 변경")),
         Event::Inbox { id } => line(format_args!("Inbox {id} 변경")),
+        Event::GitChanged { root } => line(format_args!("git 변경 · {root}")),
+        Event::GitJob { job, root } => line(format_args!("git 작업 {job} 끝남 · {root}")),
         Event::Job { id, run, status } => line(format_args!("작업 {id} · 실행 {run} · {status}")),
         Event::Bot { name } => line(format_args!("봇 {name} 변경")),
         Event::Exited {

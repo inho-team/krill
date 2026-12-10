@@ -1,5 +1,26 @@
 # krill 개발 상태
 
+## 전체 현황
+
+이 절은 짧게 유지한다. 작업별 기록은 아래 날짜별 절에 쌓는다. 기준: 2026-12-10, 버전 0.3.0.
+
+**크레이트:** `krill-protocol`(와이어 타입), `krill-core`(데몬 도메인 로직), `krill-daemon`(데몬·holder 바이너리), `krill-client`(데몬 연결), `krill-editor`(프런트엔드 공용 편집기 로직), `krill`(CLI), `krill-bridge`(Flutter 브리지). 앱은 `app/`(Flutter, macOS·Windows·iOS·Android)에 있다.
+
+**main에 들어간 계획:**
+
+- 1단계 데몬·holder·CLI, 에이전트 도구(cli·orchestration·browser use·computer use), 자체 업데이트, 봇 기반
+- GUI 계획 1·3–7([인수 기록](gui-acceptance.md)에 실기 미확인 항목이 남아 있다)
+- 편집기 계획 1–4(데몬 파일, LSP, `krill-editor` 크레이트, 데스크톱 편집기. 메모리 기준은 시작 객체 0개·교차 중앙값 ±5 MiB로 통과)
+- 편집기 계획 5(데스크톱 코드 분석, 저장소 검색·바꾸기, 빠른 열기와 실행. 실기 확인 대기)
+- 위키(앱 승인 화면은 아직 없음)
+- git 소스 컨트롤(데몬 RPC·`krill git` CLI. GUI 연동은 아직 없음)
+
+**남은 계획:**
+
+- 편집기 계획 6–7(여러 커서, 모바일)
+- 봇 장기 메모리(설계 중)
+- 보류: Linux 검증, macOS Developer ID 서명
+
 ## 2026-12-10 편집기 계획 6
 
 `dev-inho/krill-ed-multi`에 여러 커서와 여러 선택을 구현했다. ⌘D로 다음 일치를 추가하고 ⌘⇧L로 모든 일치를 선택하며 Esc로 주 선택을 남긴다. Alt-클릭으로 커서를 추가하거나 제거하고 Alt-끌기로 줄마다 세로 범위를 선택한다. 선택은 최대 10,000개다. 한 번의 편집은 문서 줄과 UTF-16 열 기준으로 묶어 `doc.change`와 증분 문법 강조에 각각 한 번 보낸다. [계획 6](../superpowers/plans/2026-12-09-krill-editor-6-multi-cursor.md)
@@ -42,6 +63,116 @@
 Mac mini M1의 마지막 Profile 실행에서 A 연산 p95는 4.841 ms, B 연산 p95는 4.235 ms, B Build p95는 17.399 ms였다. 각각 4 ms와 8.33 ms 기준을 초과했다. A Build와 A·B Raster, 전체 일치 100개 선택·입력, 되돌리기·다시 실행은 기준을 통과했다. 고정된 합격선은 테스트에 유지했다. [측정 방법과 전체 수치](../../app/third_party/re_editor/PATCHES.md#p-mc-여러-커서)
 
 macOS 두벌식 실기 확인은 대기 중이다. Alt-클릭으로 커서 두 개를 놓고 받침이 다음 음절로 이동할 때 확정된 음절은 두 곳에 들어가고 새 조합은 주 커서에만 표시되는지 확인한다. Backspace로 조합을 취소한 뒤 자모가 남는지와 후보 창이 주 커서를 따라가는지도 확인한다.
+
+## 2026-12-10 편집기 계획 5 재리뷰 후속
+
+- 숨긴 탭을 닫아 문서의 마지막 참조가 해제되면 정규 경로의 진단을 지운다. 단순 화면 전환 중에는 진단을 보존한다. `diagnostics_are_removed_when_the_hidden_document_closes`
+- 서버발 편집이 실제 적용을 시작하면 55초 만료 타이머를 해제한다. 마감 직전에 선택한 편집이 진행 중일 때 재실행 안내가 뜨지 않는다. `accepted_server_edit_does_not_expire_during_apply`
+
+`origin/main`의 `8c979f4`를 작업 브랜치에 반영했다. `flutter analyze`는 문제 0건, 릴리스 브리지를 사용한 `flutter test`는 324개 통과였다.
+
+## 2026-12-10 편집기 계획 5 리뷰 후속
+
+[계획 5](../superpowers/plans/2026-12-09-krill-editor-5-desktop-intelligence.md)의 독립 리뷰에서 확인한 다섯 건을 수정했다. 변경 전에 새 회귀 시험의 실패를 확인했다.
+
+| 항목 | 수정과 회귀 시험 |
+| --- | --- |
+| 지연 LSP 응답 | 브리지의 RPC 소켓 대기를 Tokio의 블로킹 풀로 이동했다. Rust·Dart 바인딩을 재생성했고 새 의존성은 없다. `delayed_lsp_does_not_block_document_updates_or_cancellation`에서 가짜 서버가 LSP 응답을 보류해도 `doc.change`와 `lsp.cancel`이 먼저 끝난다. |
+| Enter 완성 | 기존 목록을 거른 뒤 Enter는 현재 캐럿까지 치환하고 Tab은 식별자 끝까지 바꾼다. `enter_replaces_the_typed_prefix_and_keeps_the_suffix` |
+| 탭 전환과 진단 | 편집기 숨김 중에도 진단을 보관 상한 안에 유지하고 새 진단을 받는다. 상태 조회는 화면이 숨겨지면 멈춘다. `diagnostics_survive_hidden_editor_and_accept_new_publications` |
+| 이름 바꾸기 다시 계산 | 원래 식별자 위치에 문서 변경을 반영한다. 식별자가 바뀌었거나 위치를 확인할 수 없으면 이름을 다시 묻는다. `recompute_follows_the_original_identifier_across_edits`, `recompute_prompts_again_when_the_original_identifier_was_replaced` |
+| 서버발 편집 만료 | 앱에서 요청을 받은 뒤 55초에 미리보기를 닫고 적용 실패와 안내를 보낸다. 데몬의 60초 제한 전에 답할 여유를 둔다. `server_edit_expiry_closes_preview_and_prevents_late_apply` |
+
+리뷰 수정 후 격리 macOS Profile 앱에서 시작 시 GC 객체 수를 다시 검사했다. 계획 4의 편집기 클래스와 계획 5의 코드 분석 클래스 등 검사한 16개 클래스가 각각 0개였다.
+
+`752b19c`에서 main을 병합하고 `b0dbaa4`에서 브리지 블로킹 호출을 분리했다. 최종 `CARGO_BUILD_JOBS=4 scripts/check-rust.sh`에서 Rust 1,281개 통과, 실패 0개, 기본 제외 6개를 확인했다. `cargo build --release`가 통과했고 `flutter analyze`는 문제 0건, 릴리스 브리지를 사용한 `flutter test`는 322개 모두 통과했다.
+
+## 2026-12-10 편집기 계획 5와 main 병합
+
+`origin/main`의 `96a71fc`를 편집기 계획 5 브랜치에 병합했다. 파일·변경 열기는 첫 사용자 동작에서 `DesktopEditorSession.openTabs`를 호출한다. 코드 분석 세션과 상태 조회는 연결이 살아 있고 활성 편집기 문서가 붙었을 때 시작한다. 첫 파일을 여는 시험에서 발견한 거터 갱신 오류는 렌더 레이아웃이 끝난 뒤 보이는 줄을 반영하도록 고쳤다.
+
+`flutter analyze` 문제 0건, 릴리스 Rust 브리지를 사용한 앱 시험 317개, 사본의 P13 유휴 캐럿 시험 2개가 통과했다. Rust 전체 검사는 1,280개 통과, 실패 0개, 기본 제외 6개다. 릴리스 빌드를 완료했고 위키와 편집기의 `git.show`, 소스 컨트롤의 `git.show_commit`을 함께 검증했다.
+
+격리한 macOS Profile 앱을 시작하고 VM 서비스에서 GC 후 확인한 편집기 클래스 16개의 인스턴스가 모두 0개였다. `EditorTabs`, `DocRegistry`, `MachineEditorRpc`, `DesktopIntelSession`, `CapabilityRegistry`, `LspStatusModel`과 진단·빠른 열기·실행 캐시를 포함했다.
+
+## 2026-12-10 편집기 계획 5
+
+`origin/main`의 `80fb58b` 위에서 [편집기 계획 5](../superpowers/plans/2026-12-09-krill-editor-5-desktop-intelligence.md)의 작업 1–21을 `dev-inho/krill-ed-intel`에 구현했다. 작업마다 관련 시험이 실패하는 것을 확인한 뒤 구현했고, 커밋 전에 Flutter 분석과 전체 시험을 통과시켰다.
+
+| 작업 | 내용 | 커밋 | Flutter 통과 |
+| --- | --- | --- | --- |
+| 1 | RPC 오류 데이터 | `68f8e3f` | 181, 제외 2 |
+| 2 | LSP 클라이언트와 편집기 어댑터 | `8563e11` | 202, 제외 3 |
+| 3 | 진단 저장소와 LSP 이벤트 | `1d09b53` | 216 |
+| 4 | 진단 밑줄과 의미 강조 | `e2b91d9` | 222 |
+| 5 | 좌표 변환과 팝업 배치 | `8bf9f51` | 228 |
+| 6 | 비동기 자동 완성 | `8dae41a` | 237 |
+| 7 | 시그니처 도움말 | `6f32f34` | 241 |
+| 8 | hover 설명 | `a6c1aff` | 246 |
+| 9 | 진단 거터와 문제 목록 | `d65b28a` | 249 |
+| 10 | 정의 이동과 사용처 | `6d4d728` | 254 |
+| 11 | 호출·타입 계층 | `540899a` | 258 |
+| 12 | 여러 파일 편집의 미리보기와 원자 적용 | `5fc4acb` | 266 |
+| 13 | 이름 바꾸기 | `adedc8d` | 271 |
+| 14 | 코드 액션과 서버발 편집 요청 | `f0d5a7a` | 276 |
+| 15 | 문서·작업 공간 심볼 | `0905750` | 280 |
+| 16 | 서식과 인레이 힌트 | `14a6cb2` | 284 |
+| 17 | 언어 서버 상태와 설치 안내 | `77c395f` | 288 |
+| 18 | 저장소 검색·바꾸기 | `2cabfc2` | 295 |
+| 19 | 빠른 열기 | `5db1232` | 300 |
+| 20 | 테스트·main 거터 실행 | `69e2ee4` | 306 |
+| 21 | 단축키·명령 팔레트·문맥 메뉴 | `3a3088e` | 313 |
+| 후속 | 닫는 분할 창이 받은 서버발 편집만 취소 | `d5609b9` | 315 |
+
+### 검증
+
+macOS에서 `CARGO_BUILD_JOBS=4 scripts/check-rust.sh`가 통과했다. Rust 시험 1,100개 통과, 실패 0개, 기본 제외 6개다. 저장소 구조 검사, 포맷, Clippy, rustdoc, Cargo 보안·라이선스·출처 검사와 `CARGO_BUILD_JOBS=4 cargo build --release`도 통과했다. `flutter analyze`는 문제 0건이었고, 릴리스 Rust 브리지를 사용하는 `flutter test`는 315개 모두 통과했다. 작업 14의 첫 Rust 전체 검사에서 CLI 시험 네 개가 시간 초과됐으며, 시험 스레드를 두 개로 제한한 재실행과 최종 검사에서 모두 통과했다.
+
+| 검토 항목 | 통과한 시험 |
+| --- | --- |
+| 서버발 편집 미리보기 닫기와 알 수 없는 토큰 요청에 응답 | `apply_edit_preview_closed_replies_not_applied`, `unknown_server_request_with_token_replies_null`, `closing_a_pane_cancels_only_its_server_edit`, `closing_preview_owner_during_unmount_dismisses_route` |
+| 늦은 완성·hover 응답 폐기와 요청 취소 | `stale_completion_for_previous_generation_dropped`, `new_request_cancels_previous`, `hover_response_after_pointer_moved_is_dropped`, `workspace_mode_debounces_150ms_and_cancels_previous` |
+| 한글과 이모지가 섞인 줄의 UTF-16 열 | `underline_with_hangul_and_emoji_uses_utf16_columns` |
+| 프로젝트 밖 탐색과 편집 차단 | `location_outside_project_shows_message`, `forbidden_file_in_preview_blocks_apply` |
+| 검색 뒤 바뀐 파일의 치환 제외 | `file_changed_since_search_is_excluded` |
+| 상태 조회와 단축키의 가시성·포커스 | `status_timers_stop_when_not_visible`, `shortcuts_only_when_editor_focused_terminal_gets_keys`, `not_installed_hides_all_lsp_commands_but_keeps_search_and_quick_open` |
+| 실행 인자·작업 폴더·새 탭과 충돌 처리 | `launch_calls_run_with_shell_wrapped_command_and_target_cwd_and_adds_tab`, `layout_conflict_keeps_terminal_and_shows_toast` |
+
+### 구현 조정
+
+- `doc.open`이 돌려주는 정규 경로를 문서 레지스트리, 진단과 파일 탐색에 사용한다. 기존 앱의 데스크톱 팝업·편집기·거터와 `appLocalizationsDelegates`를 연결하고 영어·한국어 현지화 코드를 재생성했다.
+- 데몬이 최대 30초 뒤에 돌려주는 LSP 결과나 오류를 앱이 받을 수 있도록, Rust 브리지에서 `lsp.request`의 전송 대기 시간을 5초에서 35초로 늘렸다. 데몬 RPC의 요청·응답 형태와 오류 코드는 기존 계약을 따른다.
+- 빠른 열기는 루트 하나의 경로 목록과 최대 20개의 최근 파일을 보관한다. 편집기 탭이 화면에서 사라지면 경로 목록과 사용처 캐시를 비우고 LSP 상태 조회를 멈춘다. 진단은 리뷰 후속에서 보관 상한 안에 유지하도록 바꿨다. 실행 대상 위치와 작업 폴더 조회는 같은 문서의 분할 창이 공유한다.
+
+### 실기 확인
+
+`app/tool/editor_servers.sh`의 이 워크트리 PATH 확인 결과다. 언어별 GUI 시험과 설치 명령 표시 확인은 사용자 실기 확인에 남겨 두었다.
+
+| 언어 | PATH | GUI |
+| --- | --- | --- |
+| Rust | ok | 12개 항목과 `std::` 완성, `crates/krill-editor` 실행 확인 대기 |
+| TypeScript·JavaScript | missing | 기능 시험 건너뜀, 설치 안내 확인 대기 |
+| Dart | ok | 12개 항목 확인 대기 |
+| Java·Kotlin·C# | missing | 기능 시험 건너뜀, 설치 안내 확인 대기 |
+| C | ok | 지원 기능과 흐린 실행 버튼 확인 대기 |
+| Python·Go | missing | 기능 시험 건너뜀, 설치 안내 확인 대기 |
+
+서버 네 번째 실행 시 오래된 서버 종료, 상태줄의 서버 끄기, 파일 이동 리팩터링 미리보기, 참조 재요청 취소 로그, 모든 편집기 탭을 닫은 뒤 조회 중단도 GUI에서 확인할 항목이다.
+
+## 2026-12-10 Git 소스 컨트롤
+
+[설계](../superpowers/specs/2026-12-10-krill-git-source-control-design.md)·[계획](../superpowers/plans/2026-12-10-krill-git-source-control.md)대로 데몬 RPC와 `krill git` CLI를 추가했다. GitHub만 지원하고 GUI 연동은 이후 GUI 작업에서 한다.
+
+- RPC: `git.log`, `git.show_commit`, `git.branches`, `git.stage`, `git.unstage`, `git.commit`, `git.push`, `git.checkout`, `git.cherry_pick`, `git.revert`, `git.sequence`, `git.pr`, `git.pr_create`, `git.job`. 이벤트는 `git_changed`, `git_job`.
+- `git.status`에 진행 중인 작업(`operation`)과 충돌 파일(`conflicts`)을 추가했다.
+- 쓰기는 저장소마다 하나씩 실행하고(`git_busy`), 같은 `request_id`로 다시 보내면 첫 결과를 돌려준다. commit·push·PR 생성은 백그라운드 작업이다.
+- 편집기의 `git.show`(커밋 시점 파일 내용)와 이름이 겹쳐 커밋 상세 RPC는 `git.show_commit`으로 정했다. CLI 명령은 `krill git show`다.
+
+미룬 작은 문제: 작업 패닉 시 잠금이 남음, 30초 시간 초과가 `git_failed`로 보고됨, 끊긴 checkout의 `index.lock` 안내 없음, 이미 적용된 커밋의 cherry-pick이 파일 없는 충돌로 보고됨, `--path`를 준 stage 경로가 현재 디렉터리 기준임, `gh auth status`의 모든 실패를 로그인 문제로 안내함.
+
+검증: 편집기 계획 1–4·LSP·위키가 들어간 `origin/main`(`8057d85`)과 병합한 뒤 `scripts/check-rust.sh` 통과(테스트 1287개 통과, 실패 0, ignored 6), `cargo build --release --locked` 통과. 병합 충돌은 데몬의 모듈 선언·이벤트 변환·RPC 분기(위키와 git 양쪽 유지)와 이 문서였다. 앱(`app/`)은 바꾸지 않았다.
+
+Windows 확인: 이벤트 `root` 표기를 검증하던 `stage_commit_job_and_events`는 `tests/rpc.rs`의 `#![cfg(unix)]` 아래에 있어 Windows CI에서 돌지 않았다. 그래서 플랫폼 조건 없는 단위 시험 `git_ops::tests::target_root_matches_status_root`를 추가해 이벤트에 쓰는 root와 `git.status`의 root가 같은지 Windows CI에서도 확인한다. 위키 병합(`d866625`) 뒤 main의 Windows CI가 `bots::home::tests::instructions_include_wiki_rules`에서 실패했다. 원인은 Windows 체크아웃(`core.autocrlf=true`)이 `include_str!`로 넣는 `assets/bots/*.md`를 CRLF로 바꾼 것이다. macOS에서 `core.autocrlf=true`로 클론해 같은 실패를 재현했다. `.gitattributes`에서 이 파일들을 `eol=lf`로 고정해, 같은 클론에서 시험이 통과하는 것을 확인했다. 위키 문구와 동작은 바꾸지 않았다.
 
 ## 2026-12-10 편집기 계획 4 시작 메모리 통과 판정
 

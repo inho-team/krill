@@ -8,7 +8,7 @@ import '../theme/tokens.dart';
 import '../widgets/icon_button.dart';
 import 'fuzzy.dart';
 
-enum PaletteGroup { recent, tab, pane, space, agent, window, app }
+enum PaletteGroup { recent, tab, pane, space, agent, window, editor, app }
 
 class PaletteEntry {
   const PaletteEntry({
@@ -16,12 +16,14 @@ class PaletteEntry {
     required this.title,
     required this.action,
     this.id,
+    this.hint,
   });
 
   final PaletteGroup group;
   final String title;
   final FutureOr<void> Function() action;
   final String? id;
+  final String? hint;
 }
 
 Future<T?> showDesktopPopup<T>(
@@ -152,6 +154,8 @@ class _CommandPaletteState extends State<CommandPalette> {
                       row as (PaletteEntry, FuzzyMatch, int);
                   return PopupResultRow(
                     title: entry.title,
+                    detail: entry.hint,
+                    detailColor: KrillColors.textMuted,
                     match: match,
                     selected: current == position,
                     onTap: () => _select(entry),
@@ -172,6 +176,7 @@ String _groupName(AppLocalizations l10n, PaletteGroup group) => switch (group) {
   PaletteGroup.space => l10n.d2_group_space,
   PaletteGroup.agent => l10n.d2_group_agent,
   PaletteGroup.window => l10n.d2_group_window,
+  PaletteGroup.editor => l10n.editor_group,
   PaletteGroup.app => l10n.d2_group_app,
 };
 
@@ -202,6 +207,7 @@ class SearchPopup extends StatelessWidget {
     required this.body,
     this.title,
     this.footer,
+    this.inputEnabled = true,
   });
 
   final VoidCallback onClose;
@@ -214,6 +220,7 @@ class SearchPopup extends StatelessWidget {
   final Widget body;
   final String? title;
   final String? footer;
+  final bool inputEnabled;
 
   @override
   Widget build(BuildContext context) => ConstrainedBox(
@@ -270,6 +277,7 @@ class SearchPopup extends StatelessWidget {
                       label: inputLabel,
                       child: TextField(
                         autofocus: true,
+                        enabled: inputEnabled,
                         style: KrillType.uiBody,
                         onChanged: onChanged,
                         onSubmitted: (_) => onAccept(),

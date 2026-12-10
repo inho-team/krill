@@ -1,10 +1,10 @@
 import 'package:re_editor/re_editor.dart';
 
-import '../src/rust/api/editor.dart' as rust;
+import 'intel/intel_bridge.dart';
 
 String? editorLanguage(String path) {
   try {
-    return rust.langOf(path: path);
+    return const RustIntelBridge().langOf(path: path);
   } on StateError {
     return null;
   }

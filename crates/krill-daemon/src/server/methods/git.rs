@@ -1,21 +1,34 @@
 use std::path::Path;
 
-use krill_core::git::{self, GitError, HunkTarget};
+use std::time::Duration;
+
+use krill_core::git::{self, GitError, HunkTarget, NewPr, PickKind};
 use krill_protocol::api::{Empty, NOT_A_REPOSITORY};
 use krill_protocol::errors;
 use krill_protocol::git::{
-    GIT_BLAME, GIT_LOG_FILE, GIT_REVERT_HUNK, GIT_SHOW, GitBlameResult, GitDiffParams,
-    GitHunkParams, GitLogFileParams, GitLogFileResult, GitPathParams, GitShowParams, GitShowResult,
-    GitStatusParams,
+    CheckoutParams, CommitParams, FilesParams, GIT_BLAME, GIT_BRANCHES, GIT_CHECKOUT,
+    GIT_CHERRY_PICK, GIT_COMMIT, GIT_JOB, GIT_LOG, GIT_LOG_FILE, GIT_PR, GIT_PR_CREATE, GIT_PUSH,
+    GIT_REVERT, GIT_REVERT_HUNK, GIT_SEQUENCE, GIT_SHOW, GIT_SHOW_COMMIT, GIT_STAGE, GIT_UNSTAGE,
+    GitBlameResult, GitDiffParams, GitHunkParams, GitLogFileParams, GitLogFileResult,
+    GitPathParams, GitShowParams, GitShowResult, GitStatusParams, JobKind, JobOutcome, JobParams,
+    LogParams, LogResult, PickParams, PrCreateParams, PrResult, PushParams, SequenceParams,
+    ShowParams,
 };
 use krill_protocol::rpc::RpcError;
 use serde::Serialize;
 use serde_json::Value;
 
 use crate::editor::{EditorError, Peer};
+use crate::git_ops::{Failure, GitOps};
 use crate::server::connection::RESPONSE_BYTES;
 
-use super::{Server, editor, rpc_error, value};
+use super::{Server, editor, params, rpc_error, value};
+
+const DEFAULT_LOG: u32 = 50;
+/// Commit hooks such as linters or test runs may take minutes.
+const COMMIT_TIMEOUT: Duration = Duration::from_mins(10);
+const PUSH_TIMEOUT: Duration = Duration::from_mins(3);
+const PR_TIMEOUT: Duration = Duration::from_mins(2);
 
 // The response includes the frame header, RPC identifier, and fixed result fields.
 const RESULT_BUDGET: usize = RESPONSE_BYTES - 128;
@@ -72,7 +85,167 @@ fn git_error(error: &GitError) -> RpcError {
             EditorError::code(error.code(), error.to_string()).into()
         }
         errors::RESPONSE_TOO_LARGE => rpc_error(-32000, errors::RESPONSE_TOO_LARGE),
-        _ => rpc_error(-32003, error.to_string()),
+        errors::GIT_FAILED => rpc_error(-32003, error.to_string()),
+        // Coded failures such as `git_busy` travel as their stable code.
+        code => rpc_error(-32003, code),
+    }
+}
+
+/// Git methods beyond status and diff.
+pub(super) fn call(server: &Server, method: &str, args: Value) -> Result<Value, RpcError> {
+    match method {
+        GIT_LOG => params(args).and_then(|p: LogParams| {
+            let limit = p.limit.unwrap_or(DEFAULT_LOG);
+            let commits = git::log(
+                Path::new(&p.path),
+                p.rev.as_deref(),
+                limit,
+                p.skip.unwrap_or(0),
+            );
+            value(LogResult {
+                commits: commits.map_err(|error| git_error(&error))?,
+            })
+        }),
+        GIT_SHOW_COMMIT => params(args).and_then(|p: ShowParams| {
+            let mut shown =
+                git::show_commit(Path::new(&p.path), &p.commit).map_err(|e| git_error(&e))?;
+            shown.truncated |= truncate(&mut shown.patch);
+            value(shown)
+        }),
+        GIT_BRANCHES => params(args).and_then(|p: GitStatusParams| {
+            value(git::branches(Path::new(&p.path)).map_err(|error| git_error(&error))?)
+        }),
+        GIT_PR => params(args).and_then(|p: GitStatusParams| {
+            let gh = gh()?;
+            let pr = git::pr_view(Path::new(&p.path), &gh).map_err(|error| git_error(&error))?;
+            value(PrResult { pr })
+        }),
+        GIT_JOB => params(args).and_then(|p: JobParams| match server.git_ops.job(p.job) {
+            Some(job) => value(job),
+            None => Err(rpc_error(-32003, errors::NOT_FOUND)),
+        }),
+        GIT_COMMIT | GIT_PUSH | GIT_PR_CREATE => start_job(&server.git_ops, method, args),
+        _ => write(&server.git_ops, method, args),
+    }
+}
+
+fn write(ops: &GitOps, method: &str, args: Value) -> Result<Value, RpcError> {
+    let reply = match method {
+        GIT_STAGE | GIT_UNSTAGE => {
+            let p: FilesParams = params(args)?;
+            let stage = method == GIT_STAGE;
+            ops.write(Path::new(&p.path), p.request_id.as_deref(), |root| {
+                if stage {
+                    git::stage(root, &p.files)
+                } else {
+                    git::unstage(root, &p.files)
+                }
+                .map(|()| Value::Null)
+            })
+        }
+        GIT_CHECKOUT => {
+            let p: CheckoutParams = params(args)?;
+            ops.write(Path::new(&p.path), p.request_id.as_deref(), |root| {
+                git::checkout(root, &p.branch, p.create, p.start.as_deref()).and_then(json)
+            })
+        }
+        GIT_CHERRY_PICK | GIT_REVERT => {
+            let p: PickParams = params(args)?;
+            let kind = if method == GIT_REVERT {
+                PickKind::Revert
+            } else {
+                PickKind::CherryPick
+            };
+            ops.write(Path::new(&p.path), p.request_id.as_deref(), |root| {
+                git::pick(root, kind, &p.commits).and_then(json)
+            })
+        }
+        GIT_SEQUENCE => {
+            let p: SequenceParams = params(args)?;
+            ops.write(Path::new(&p.path), p.request_id.as_deref(), |root| {
+                git::sequence(root, p.action).and_then(json)
+            })
+        }
+        _ => return Err(rpc_error(-32601, "method_not_found")),
+    };
+    reply.map_err(|failure| failure_error(&failure))
+}
+
+fn start_job(ops: &GitOps, method: &str, args: Value) -> Result<Value, RpcError> {
+    let reply = match method {
+        GIT_COMMIT => {
+            let p: CommitParams = params(args)?;
+            ops.start_job(
+                Path::new(&p.path),
+                p.request_id.as_deref(),
+                JobKind::Commit,
+                git::ensure_committable,
+                move |root| {
+                    git::commit(root, &p.message, COMMIT_TIMEOUT)
+                        .map(|commit| JobOutcome::Commit { commit })
+                },
+            )
+        }
+        GIT_PUSH => {
+            let p: PushParams = params(args)?;
+            ops.start_job(
+                Path::new(&p.path),
+                p.request_id.as_deref(),
+                JobKind::Push,
+                |_: &Path| Ok(()),
+                |root| git::push(root, PUSH_TIMEOUT).map(JobOutcome::Push),
+            )
+        }
+        _ => {
+            let p: PrCreateParams = params(args)?;
+            let gh = gh()?;
+            ops.start_job(
+                Path::new(&p.path),
+                p.request_id.as_deref(),
+                JobKind::PrCreate,
+                |_: &Path| Ok(()),
+                move |root| {
+                    let pr = NewPr {
+                        title: &p.title,
+                        body: &p.body,
+                        base: p.base.as_deref(),
+                        draft: p.draft,
+                    };
+                    git::pr_create(root, &gh, &pr, PR_TIMEOUT).map(|pr| JobOutcome::PrCreate { pr })
+                },
+            )
+        }
+    };
+    reply.map_err(|failure| failure_error(&failure))
+}
+
+fn gh() -> Result<std::path::PathBuf, RpcError> {
+    git::find_gh(None).ok_or_else(|| rpc_error(-32003, errors::GH_UNAVAILABLE))
+}
+
+fn json(result: impl Serialize) -> Result<Value, GitError> {
+    serde_json::to_value(result).map_err(|error| GitError::from(std::io::Error::other(error)))
+}
+
+fn truncate(text: &mut String) -> bool {
+    let mut bytes = 0;
+    let end = text.char_indices().find_map(|(offset, c)| {
+        bytes += quoted_size(c);
+        (bytes > RESULT_BUDGET).then_some(offset)
+    });
+    end.is_some_and(|end| {
+        text.truncate(end);
+        true
+    })
+}
+
+fn failure_error(failure: &Failure) -> RpcError {
+    if failure.code == errors::NOT_A_REPOSITORY {
+        rpc_error(NOT_A_REPOSITORY, errors::NOT_A_REPOSITORY)
+    } else if failure.code == errors::GIT_FAILED {
+        rpc_error(-32003, failure.message.clone())
+    } else {
+        rpc_error(-32003, failure.code.clone())
     }
 }
 

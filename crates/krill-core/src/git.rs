@@ -7,17 +7,29 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::time::Duration;
 
-use krill_protocol::errors::{GIT_FAILED, NOT_A_REPOSITORY};
+use krill_protocol::errors::{GIT_FAILED, NOT_A_REPOSITORY, OPERATION_IN_PROGRESS};
 
 mod capture;
 pub mod commit;
 mod file;
+mod forge;
+mod history;
+mod pick;
 mod porcelain;
+mod push;
 mod status;
+mod write;
 
 pub use file::{HunkTarget, apply_hunk, blame, log_file, patch_paths, show};
+pub use forge::{NewPr, find_gh, github_repo, pr_create, pr_view};
+pub use history::{branches, log, show_commit};
+pub use pick::{PickKind, pick, sequence};
 pub use porcelain::GitWorktree;
+pub use push::push;
 pub use status::{diff, status};
+pub use write::{checkout, commit, ensure_committable, stage, unstage};
+
+use krill_protocol::git::GitOperation;
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -34,15 +46,15 @@ impl GitError {
         self.code
     }
 
-    pub(crate) fn message(message: impl Into<String>) -> Self {
-        Self::coded(GIT_FAILED, message)
-    }
-
-    fn coded(code: &'static str, message: impl Into<String>) -> Self {
+    pub(crate) fn coded(code: &'static str, message: impl Into<String>) -> Self {
         Self {
             message: message.into(),
             code,
         }
+    }
+
+    pub(crate) fn message(message: impl Into<String>) -> Self {
+        Self::coded(GIT_FAILED, message)
     }
 
     fn not_a_repository() -> Self {
@@ -110,6 +122,52 @@ pub fn main_worktree(path: &Path) -> Result<PathBuf, GitError> {
     } else {
         common
     })
+}
+
+/// Returns the directory shared by every worktree of the repository that contains `path`.
+///
+/// # Errors
+///
+/// Returns a Git error when the directory is outside a repository.
+pub fn common_dir(path: &Path) -> Result<PathBuf, GitError> {
+    decode_root(checked(
+        path,
+        ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+    )?)
+}
+
+/// Reports the multi-step operation stopped in the worktree at `root`.
+///
+/// # Errors
+///
+/// Returns a Git error if the Git directory cannot be found.
+pub fn operation(root: &Path) -> Result<Option<GitOperation>, GitError> {
+    let dir = decode_root(checked(root, ["rev-parse", "--absolute-git-dir"])?)?;
+    Ok([
+        ("CHERRY_PICK_HEAD", GitOperation::CherryPick),
+        ("REVERT_HEAD", GitOperation::Revert),
+        ("MERGE_HEAD", GitOperation::Merge),
+        ("rebase-merge", GitOperation::Rebase),
+        ("rebase-apply", GitOperation::Rebase),
+    ]
+    .into_iter()
+    .find_map(|(marker, operation)| dir.join(marker).exists().then_some(operation)))
+}
+
+/// Resolves a revision to a full commit name without letting it act as an option.
+pub(crate) fn verify_commit(root: &Path, rev: &str) -> Result<String, GitError> {
+    let commit = format!("{rev}^{{commit}}");
+    optional_text(
+        root,
+        [
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "--end-of-options",
+            &commit,
+        ],
+    )?
+    .ok_or_else(|| GitError::message(format!("unknown revision: {rev}")))
 }
 
 fn decode_root(mut bytes: Vec<u8>) -> Result<PathBuf, GitError> {
@@ -312,6 +370,38 @@ fn run(repo: &Path, args: impl IntoIterator<Item = impl AsRef<OsStr>>) -> Result
     Ok(capture::run(command(repo, args), TIMEOUT)?)
 }
 
+/// Runs a Git command that may take longer than [`TIMEOUT`], such as one with hooks.
+fn checked_within(
+    repo: &Path,
+    args: impl IntoIterator<Item = impl AsRef<OsStr>>,
+    timeout: Duration,
+) -> Result<Vec<u8>, GitError> {
+    checked_output(run_within(repo, args, timeout)?)
+}
+
+fn run_within(
+    repo: &Path,
+    args: impl IntoIterator<Item = impl AsRef<OsStr>>,
+    timeout: Duration,
+) -> Result<Output, GitError> {
+    Ok(capture::run(command(repo, args), timeout)?)
+}
+
+/// Refuses writes while a cherry-pick, revert, merge, or rebase waits for the user.
+fn ensure_idle(root: &Path) -> Result<(), GitError> {
+    match operation(root)? {
+        Some(operation) => Err(GitError::coded(
+            OPERATION_IN_PROGRESS,
+            format!("a {operation:?} is in progress"),
+        )),
+        None => Ok(()),
+    }
+}
+
+fn has_head(root: &Path) -> Result<bool, GitError> {
+    Ok(optional_text(root, ["rev-parse", "--verify", "--quiet", "HEAD"])?.is_some())
+}
+
 fn command(repo: &Path, args: impl IntoIterator<Item = impl AsRef<OsStr>>) -> Command {
     let mut command = Command::new("git");
     let _command = command
@@ -319,6 +409,9 @@ fn command(repo: &Path, args: impl IntoIterator<Item = impl AsRef<OsStr>>) -> Co
         .args(args)
         .env("LC_ALL", "C")
         .env("GIT_TERMINAL_PROMPT", "0")
+        // Never wait for an editor; messages come from arguments or Git's defaults.
+        .env("GIT_EDITOR", "true")
+        .env("GIT_SEQUENCE_EDITOR", "true")
         .env_remove("GIT_DIR")
         .env_remove("GIT_COMMON_DIR")
         .env_remove("GIT_WORK_TREE")

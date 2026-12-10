@@ -16,6 +16,7 @@ pub mod store_handle;
 mod computer;
 mod editor;
 mod events;
+mod git_ops;
 #[cfg(unix)]
 mod lsp;
 mod platform;
