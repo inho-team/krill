@@ -27,6 +27,7 @@ import '../editor/registry.dart';
 import '../editor/rpc.dart';
 import '../editor/run/run_launcher.dart';
 import '../editor/syntax.dart';
+import '../inbox/inbox_view.dart';
 import '../l10n/app_localizations.dart';
 import '../model/agents.dart';
 import '../model/layout_editor.dart';
@@ -289,6 +290,7 @@ class _DesktopShellState extends State<DesktopShell> {
   final _changeRoots = <String, String>{};
   ConnectionPhase? _previousPhase;
   bool _popupOpen = false;
+  InboxView? _inbox;
   Map<int, AgentStatus?> _previousStatuses = {};
   bool _hasSnapshot = false;
   String? _spaceId;
@@ -350,6 +352,7 @@ class _DesktopShellState extends State<DesktopShell> {
       _attachEditors();
     }
     if (oldWidget.machine != _machine) {
+      _inbox = null;
       _intel?.dispose();
       _intel = null;
       oldWidget.machine.removeListener(_changed);
@@ -429,6 +432,7 @@ class _DesktopShellState extends State<DesktopShell> {
       _intel?.locations.clear();
       _intel?.quickOpen.clear();
       _searchSeed = '';
+      _inbox = null;
     }
     setState(() {
       _spaceId = id;
@@ -717,7 +721,33 @@ class _DesktopShellState extends State<DesktopShell> {
     }
   });
 
+  void openInbox({InboxTab tab = InboxTab.inbox, int? item}) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _inbox = InboxView(
+        key: UniqueKey(),
+        machine: _machine,
+        initial: tab,
+        openItem: item,
+        onClose: _closeInbox,
+      );
+    });
+  }
+
+  void _closeInbox() {
+    setState(() => _inbox = null);
+    if (_focused case final int id) _requestPaneFocus(id);
+  }
+
   KeyEventResult _onShortcut(KeyEvent event) {
+    if (_inbox != null &&
+        !_popupOpen &&
+        (ModalRoute.of(context)?.isCurrent ?? true) &&
+        event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.escape) {
+      _closeInbox();
+      return KeyEventResult.handled;
+    }
     if (event.logicalKey != LogicalKeyboardKey.keyP ||
         (event is! KeyDownEvent && event is! KeyRepeatEvent)) {
       return KeyEventResult.ignored;
@@ -818,6 +848,18 @@ class _DesktopShellState extends State<DesktopShell> {
                 ?.run();
           },
         ),
+      PaletteEntry(
+        id: 'inbox',
+        group: PaletteGroup.app,
+        title: _l10n.inbox_open,
+        action: openInbox,
+      ),
+      PaletteEntry(
+        id: 'wiki',
+        group: PaletteGroup.app,
+        title: _l10n.inbox_open_wiki,
+        action: () => openInbox(tab: InboxTab.wiki),
+      ),
       PaletteEntry(
         id: 'goto',
         group: PaletteGroup.app,
@@ -1104,6 +1146,8 @@ class _DesktopShellState extends State<DesktopShell> {
         terms: terms,
         footer: footer,
         onChooseSpace: _chooseSpace,
+        inboxCount: _machine.inboxBadge?.open ?? 0,
+        onInbox: openInbox,
         searchFocus: _searchFocus,
         onSearch: _showPalette,
         onGoTo: _showGoTo,
@@ -1122,6 +1166,8 @@ class _DesktopShellState extends State<DesktopShell> {
       footer: footer,
       branch: _branch,
       onChooseSpace: _chooseSpace,
+      inboxCount: _machine.inboxBadge?.open ?? 0,
+      onInbox: openInbox,
       onChooseAgent: _chooseAgent,
       onNewSpace: _newSpace,
       searchFocus: _searchFocus,
@@ -1259,32 +1305,46 @@ class _DesktopShellState extends State<DesktopShell> {
           }
         },
       );
+      final workContent = editor == null || space == null || tabs == null
+          ? _workArea(space, tab, terms)
+          : EditorTabView(
+              key: ValueKey(editor.id),
+              tab: editor,
+              machine: _machine,
+              space: space,
+              gitRoot: _changeRoots[space.id],
+              onGitLogConflict: () => setState(() {
+                _openPanels[space.id] = DesktopPanelKind.changes;
+                _lastPanels[space.id] = DesktopPanelKind.changes;
+                _panelRefresh++;
+              }),
+              onStage: () => setState(() => _panelRefresh++),
+              commentTargetBySpace: tabs.commentTargetBySpace,
+              onCommentFeedback: (result) {
+                final message = commentSendMessage(_l10n, result);
+                if (message != null) {
+                  _toast(message, kind: ToastKind.error);
+                }
+              },
+              onSave: () => unawaited(_saveEditor(editor)),
+              onCompareDisk: () => unawaited(_compareEditor(editor)),
+              onClose: () => unawaited(tabs.close(space.id, editor.id)),
+            );
       final work = Expanded(
-        child: editor == null || space == null || tabs == null
-            ? _workArea(space, tab, terms)
-            : EditorTabView(
-                key: ValueKey(editor.id),
-                tab: editor,
-                machine: _machine,
-                space: space,
-                gitRoot: _changeRoots[space.id],
-                onGitLogConflict: () => setState(() {
-                  _openPanels[space.id] = DesktopPanelKind.changes;
-                  _lastPanels[space.id] = DesktopPanelKind.changes;
-                  _panelRefresh++;
-                }),
-                onStage: () => setState(() => _panelRefresh++),
-                commentTargetBySpace: tabs.commentTargetBySpace,
-                onCommentFeedback: (result) {
-                  final message = commentSendMessage(_l10n, result);
-                  if (message != null) {
-                    _toast(message, kind: ToastKind.error);
-                  }
-                },
-                onSave: () => unawaited(_saveEditor(editor)),
-                onCompareDisk: () => unawaited(_compareEditor(editor)),
-                onClose: () => unawaited(tabs.close(space.id, editor.id)),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Offstage(
+              offstage: _inbox != null,
+              child: ExcludeFocus(
+                excluding: _inbox != null,
+                child: workContent,
               ),
+            ),
+            if (_inbox case final inbox?)
+              FocusScope(autofocus: true, child: inbox),
+          ],
+        ),
       );
       final panel =
           space != null && kind != null && width >= KrillSizes.panelMin

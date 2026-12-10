@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:krill_app/inbox/inbox_badge.dart';
 import 'package:krill_app/model/machine_state.dart';
 import 'package:krill_app/model/protocol.dart';
 import 'package:krill_app/src/rust/api/session.dart';
@@ -138,4 +139,67 @@ class _FakeTerminal implements Terminal {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class InboxDesktopMachine extends FakeDesktopMachine {
+  InboxDesktopMachine({this.includeBatch = true, bool badge = false}) {
+    if (badge) {
+      inboxBadge = InboxBadge(call, const Stream.empty(), const Stream.empty());
+    }
+  }
+
+  final bool includeBatch;
+  final events = StreamController<JsonObject>.broadcast();
+  static const item = <String, Object?>{
+    'id': 7,
+    'kind': 'wiki_batch',
+    'title': 'Profile proposal',
+    'body': '',
+    'created_at': 1,
+    'wiki_batch': 19,
+  };
+
+  @override
+  InboxBadge? inboxBadge;
+
+  @override
+  Stream<JsonObject> get rawEvents => events.stream;
+
+  @override
+  Layout get layout => Layout(
+    spaces: [
+      ...super.layout.spaces,
+      const Space(
+        id: 'another',
+        name: 'Another space',
+        path: '/another',
+        tabs: [],
+      ),
+    ],
+  );
+
+  @override
+  Future<JsonObject> call(String method, [JsonObject params = const {}]) async {
+    switch (method) {
+      case 'bots.inbox_list':
+        return {
+          'items': includeBatch ? [item] : [],
+        };
+      case 'bots.inbox_show':
+        return {'item': item};
+      case 'wiki.list':
+        return {'pages': [], 'pending_batch': 19};
+      case 'wiki.batch_show':
+        return {'status': 'pending', 'changes': []};
+      default:
+        return super.call(method, params);
+    }
+  }
+
+  @override
+  void dispose() {
+    inboxBadge?.dispose();
+    unawaited(events.close());
+    super.dispose();
+  }
 }

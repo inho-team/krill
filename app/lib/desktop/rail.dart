@@ -20,6 +20,8 @@ class DesktopRail extends StatelessWidget {
     required this.onExpand,
     this.onSearch,
     this.onGoTo,
+    this.onInbox,
+    this.inboxCount = 0,
     this.searchFocus,
   });
 
@@ -31,6 +33,8 @@ class DesktopRail extends StatelessWidget {
   final VoidCallback onExpand;
   final VoidCallback? onSearch;
   final VoidCallback? onGoTo;
+  final VoidCallback? onInbox;
+  final int inboxCount;
   final FocusNode? searchFocus;
 
   @override
@@ -69,6 +73,8 @@ class DesktopRail extends StatelessWidget {
                 ),
               ],
             ),
+            if (onInbox case final openInbox?)
+              DesktopInboxButton(count: inboxCount, onPressed: openInbox),
             KrillIconButton(
               icon: Icons.chevron_right,
               label: l10n.d1_sidebar_expand,
