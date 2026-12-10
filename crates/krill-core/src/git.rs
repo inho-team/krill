@@ -111,12 +111,15 @@ pub fn head(root: &Path) -> Result<String, GitError> {
 
 /// Returns committed, staged, unstaged, and untracked changes relative to a base.
 ///
-/// Renames appear as a deletion and an addition. Paths are sorted by name.
+/// Paths are relative to the worktree root and sorted by name. Renames appear as a deletion
+/// and an addition.
 ///
 /// # Errors
 ///
 /// Returns a Git error if the base is missing, Git fails, or a path cannot be decoded.
 pub fn changes_since(root: &Path, base: &str) -> Result<Vec<Change>, GitError> {
+    let root = toplevel(root)?;
+    let root = root.as_path();
     let base = verify_commit(root, base)?;
     let diff = path_output(checked(
         root,
@@ -168,7 +171,7 @@ pub fn changes_since(root: &Path, base: &str) -> Result<Vec<Change>, GitError> {
 
 /// Lists changed worktree paths, including both sides of renames.
 ///
-/// Paths are sorted by name, and files ignored by Git are omitted.
+/// Paths are relative to the worktree root and sorted by name. Files ignored by Git are omitted.
 ///
 /// # Errors
 ///
@@ -612,6 +615,40 @@ mod tests {
                 change("d", ChangeKind::Deleted),
             ]
         );
+    }
+
+    #[test]
+    fn changes_since_subdirectory_include_all_repository_paths() {
+        let repo = Repo::new("changes-subdirectory");
+        let subdir = repo.0.join("src");
+        fs::create_dir(&subdir).unwrap();
+        repo.write("src/tracked", "original");
+        repo.write("tracked", "original");
+        let base = repo.commit();
+        for path in ["src/tracked", "tracked", "src/new", "new"] {
+            repo.write(path, "changed");
+        }
+        assert_eq!(
+            changes_since(&subdir, &base).unwrap(),
+            [
+                change("new", ChangeKind::Added),
+                change("src/new", ChangeKind::Added),
+                change("src/tracked", ChangeKind::Modified),
+                change("tracked", ChangeKind::Modified),
+            ]
+        );
+    }
+
+    #[test]
+    fn dirty_paths_from_subdirectory_are_repository_relative() {
+        let repo = Repo::new("dirty-subdirectory");
+        let subdir = repo.0.join("src");
+        fs::create_dir(&subdir).unwrap();
+        repo.write("src/tracked", "original");
+        let _base = repo.commit();
+        repo.write("src/new", "untracked");
+        repo.write("new", "untracked");
+        assert_eq!(dirty_paths(&subdir).unwrap(), ["new", "src/new"]);
     }
 
     #[test]

@@ -1773,6 +1773,56 @@ fn assert_takeover_checks(client: &Client, dispatch: i64, report: &Value) {
 }
 
 #[test]
+fn takeover_from_subdirectory_warns_on_untracked_root_package_files() {
+    let f = Fixture::new();
+    let root = f.home.join("repo");
+    drop(fence_repo(&root));
+    let coordinator = coordinator_at(&f, &root);
+    let client = f.client().unwrap();
+    let task = create_task(
+        &client,
+        &coordinator,
+        "nested",
+        Some(source_fence(&["test -f base"])),
+    );
+    let subdir = root.join("src");
+    fs::write(root.join("package.json"), "{}\n").unwrap();
+    fs::write(subdir.join("go.mod"), "module example.test\n").unwrap();
+    let takeover: Value = client
+        .call(
+            wire::TASK_TAKEOVER,
+            &wire::TaskTakeover {
+                key: request_key(&coordinator, "nested-takeover"),
+                task_id: task["task"]["id"].as_i64().unwrap(),
+                workdir: Some(subdir.clone()),
+                env: Vec::new(),
+            },
+        )
+        .unwrap();
+    assert_eq!(takeover["dispatch"]["workdir"], subdir.to_str().unwrap());
+    assert_eq!(
+        takeover["dirty_paths"],
+        value!(["package.json", "src/go.mod"])
+    );
+    let _report = send_completion(
+        &client,
+        &coordinator,
+        takeover["dispatch"]["id"].as_i64().unwrap(),
+        wire::WorkerOutcome::Succeeded,
+    );
+    let report = fence_report(&f, &coordinator);
+    assert_eq!(report["payload"]["outcome"], "succeeded");
+    let warnings = report["payload"]["verification"]["warnings"]
+        .as_array()
+        .unwrap();
+    let paths: Vec<_> = warnings
+        .iter()
+        .map(|warning| warning["output_tail"].as_str().unwrap())
+        .collect();
+    assert_eq!(paths, ["package.json", "src/go.mod"]);
+}
+
+#[test]
 fn ready_takeover_uses_workdir_head_and_reports_dirty_paths() {
     let f = Fixture::new();
     let root = f.home.join("repo");
