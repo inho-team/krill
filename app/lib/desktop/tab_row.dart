@@ -15,7 +15,8 @@ enum DesktopPanelKind {
   files,
   changes,
   problems,
-  references;
+  references,
+  hierarchy;
 
   bool get isEditorPanel => this != files && this != changes;
 
@@ -24,6 +25,7 @@ enum DesktopPanelKind {
     changes => (Icons.difference_outlined, l10n.d1_panel_changes),
     problems => (Icons.error_outline, l10n.editor_problems),
     references => (Icons.find_in_page_outlined, l10n.editor_references),
+    hierarchy => (Icons.account_tree_outlined, l10n.editor_hierarchy),
   };
 }
 

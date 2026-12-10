@@ -9,6 +9,8 @@ import 'package:re_editor/re_editor.dart';
 import '../../../theme/tokens.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../document.dart';
+import '../../intel/hierarchy.dart';
+import '../../intel/intel_bridge.dart' as fx;
 import '../../intel/intel_document.dart';
 import '../../intel/line_decorations.dart';
 import '../../intel/markup_view.dart';
@@ -101,6 +103,13 @@ class EditorIntelPane {
       caps: session.caps,
       status: session.status,
     );
+    hierarchy = HierarchyModel(
+      doc: doc,
+      client: session.client,
+      caps: session.caps,
+      status: session.status,
+      bridge: session.bridge,
+    );
     gutterColumns = [
       diagnosticGutterColumn(
         session.diagnostics,
@@ -130,6 +139,7 @@ class EditorIntelPane {
   late final SignatureHelpController signature;
   late final HoverController hover;
   late final NavigationActions navigation;
+  late final HierarchyModel hierarchy;
   late final PullDiagnostics pullDiagnostics;
   late final List<GutterColumn> gutterColumns;
   late final IntelDecorations decorations;
@@ -182,6 +192,19 @@ class EditorIntelPane {
     geometry.reveal(at);
     focus.requestFocus();
   }
+
+  void showHierarchy(HierarchyKind kind) {
+    final feature = kind == HierarchyKind.calls
+        ? LspFeature.callHierarchy
+        : LspFeature.typeHierarchy;
+    if (!navigation.supports(feature)) return;
+    unawaited(hierarchy.start(kind));
+    session.onHierarchy?.call();
+  }
+
+  void openHierarchyItem(fx.HierarchyItem item) => unawaited(
+    navigation.open(fx.Location(path: item.path, range: item.selectionRange)),
+  );
 
   bool get _definitionModifier => defaultTargetPlatform == TargetPlatform.macOS
       ? HardwareKeyboard.instance.isMetaPressed
@@ -348,6 +371,7 @@ class EditorIntelPane {
   void dispose() {
     session.unregisterPane(this);
     navigation.dispose();
+    hierarchy.dispose();
     pullDiagnostics.dispose();
     FocusManager.instance.removeEarlyKeyEventHandler(_onKey);
     focus.removeListener(_focusChanged);

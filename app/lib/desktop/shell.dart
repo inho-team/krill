@@ -10,6 +10,7 @@ import '../editor/desktop/conflict_view.dart';
 import '../editor/desktop/editor_tab_view.dart';
 import '../editor/desktop/editor_tabs.dart';
 import '../editor/desktop/intel/desktop_intel_session.dart';
+import '../editor/desktop/intel/hierarchy_view.dart';
 import '../editor/desktop/intel/locations_view.dart';
 import '../editor/desktop/intel/problems_view.dart';
 import '../editor/desktop/open_editor.dart';
@@ -112,6 +113,7 @@ class _DesktopShellState extends State<DesktopShell> {
       _intel ??= DesktopIntelSession(
         machine: _machine,
         onLocations: () => _showEditorPanel(DesktopPanelKind.references),
+        onHierarchy: () => _showEditorPanel(DesktopPanelKind.hierarchy),
         onMessage: (message, type) {
           if (!mounted) return;
           _toast(
@@ -1160,6 +1162,12 @@ class _DesktopShellState extends State<DesktopShell> {
                       if (pane != null) unawaited(pane.navigation.open(hit));
                     },
                   ),
+                  (DesktopPanelKind.hierarchy, final intel?)
+                      when intel.activePane != null =>
+                    HierarchyView(
+                      model: intel.activePane!.hierarchy,
+                      onOpen: intel.activePane!.openHierarchyItem,
+                    ),
                   _ => null,
                 },
                 onOpenFile: (path) =>

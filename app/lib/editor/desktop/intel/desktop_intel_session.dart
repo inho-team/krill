@@ -21,6 +21,7 @@ class DesktopIntelSession {
     this.bridge = const RustIntelBridge(),
     this.onMessage,
     this.onLocations,
+    this.onHierarchy,
   }) : _machine = machine,
        client = LspClient(call: machine.call, newKey: nextEditKey) {
     status = LspStatusModel(client: client, caps: caps, bridge: bridge);
@@ -49,6 +50,7 @@ class DesktopIntelSession {
   final LspClient client;
   final void Function(String message, int type)? onMessage;
   final VoidCallback? onLocations;
+  final VoidCallback? onHierarchy;
   final caps = CapabilityRegistry();
   late final LspStatusModel status;
   late final EditorDiagnostics diagnostics;

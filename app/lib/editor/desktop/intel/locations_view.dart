@@ -63,6 +63,7 @@ class LocationsView extends StatelessWidget {
                 in model.byFile.entries)
               ExpansionTile(
                 key: PageStorageKey(path),
+                expansionAnimationStyle: AnimationStyle.noAnimation,
                 initiallyExpanded: model.byFile.keys.first == path,
                 title: Tooltip(
                   message: path,
