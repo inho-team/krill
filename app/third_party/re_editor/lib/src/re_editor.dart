@@ -33,6 +33,8 @@ part '_code_multi_ops.dart';
 part '_code_multi_input.dart';
 // KRILL(multi-cursor): Share viewport culling and geometry with paint tests.
 part '_code_multi_paint.dart';
+// KRILL(multi-cursor): Find literal occurrences across unfolded document text.
+part '_code_multi_occurrence.dart';
 part '_code_paragraph.dart';
 part '_code_scroll.dart';
 part '_code_selection.dart';

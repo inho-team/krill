@@ -47,6 +47,10 @@ abstract class CodeLineEditingController extends ValueNotifier<CodeLineEditingVa
   bool toggleCaretAt(CodeLinePosition position);
   void collapseToPrimary();
 
+  // KRILL(multi-cursor): Make literal occurrence selection available in read-only views.
+  bool addNextOccurrence();
+  int selectAllOccurrences();
+
   // KRILL(multi-cursor): Exercise single-range parity through the batch engine.
   @visibleForTesting
   void debugRunMultiEngine(VoidCallback operation);

@@ -1,8 +1,27 @@
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:re_editor/re_editor.dart';
 
 const macOS = TargetPlatformVariant({TargetPlatform.macOS});
+
+Future<void> sendChord(
+  WidgetTester tester,
+  List<LogicalKeyboardKey> modifiers,
+  LogicalKeyboardKey key,
+) async {
+  for (final modifier in modifiers) {
+    await tester.sendKeyDownEvent(modifier);
+  }
+  try {
+    await tester.sendKeyEvent(key);
+  } finally {
+    for (final modifier in modifiers.reversed) {
+      await tester.sendKeyUpEvent(modifier);
+    }
+  }
+  await tester.pump();
+}
 
 Future<GlobalKey<CodeEditorState>> pumpEditor(
   WidgetTester tester,

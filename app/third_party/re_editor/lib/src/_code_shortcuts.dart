@@ -273,9 +273,18 @@ class _CodeShortcutActions extends StatelessWidget {
     CodeShortcutReplaceIntent: (intent, actions) {
       actions.findController?.replaceMode();
     },
+    // KRILL(multi-cursor): Dispatch occurrence selection and keep Esc local to the editor.
+    CodeShortcutAddNextOccurrenceIntent: (intent, actions) {
+      actions.editingController.addNextOccurrence();
+    },
+    CodeShortcutSelectAllOccurrencesIntent: (intent, actions) {
+      actions.editingController.selectAllOccurrences();
+    },
     CodeShortcutEscIntent: (intent, actions) {
       if (actions.findController?.value != null) {
         actions.findController?.close();
+      } else if (actions.editingController.hasMultipleSelections) {
+        actions.editingController.collapseToPrimary();
       } else {
         actions.editingController.cancelSelection();
       }
@@ -339,7 +348,8 @@ class _EscCallbackAction<T extends Intent> extends CallbackAction<T> {
 
   @override
   bool isEnabled(T intent) {
+    // KRILL(multi-cursor): Esc can collapse multiple carets without a selected range.
     return !controller.isComposing &&
-        (findController?.value != null || !controller.selection.isCollapsed);
+        (findController?.value != null || controller.hasMultipleSelections || !controller.selection.isCollapsed);
   }
 }

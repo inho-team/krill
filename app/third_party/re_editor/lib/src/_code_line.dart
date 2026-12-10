@@ -270,6 +270,13 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
     if (hasMultipleSelections) value = value.copyWith(selection: selection);
   }
 
+  // KRILL(multi-cursor): Route occurrence commands to the selection model.
+  @override
+  bool addNextOccurrence() => _addNextOccurrence();
+
+  @override
+  int selectAllOccurrences() => _selectAllOccurrences();
+
   // KRILL(multi-cursor): Publish one normalized update after all movements.
   void _moveEachSelection(VoidCallback operation) {
     final current = selections;
@@ -2379,7 +2386,7 @@ class _CodeLineEditingCache {
     }
     // KRILL(multi-cursor): Navigation updates the snapshot without adding undo history.
     final before = controller.preValue;
-    if (identical(before?.codeLines, controller.codeLines) &&
+    if (controller.lastEditBatch == null &&
         before?.composing == controller.composing) {
       _node.value = controller.value;
       return;
@@ -2489,6 +2496,13 @@ class _CodeLineEditingControllerDelegate implements CodeLineEditingController {
 
   @override
   void collapseToPrimary() => _delegate.collapseToPrimary();
+
+  // KRILL(multi-cursor): Forward matching commands in a delegated view.
+  @override
+  bool addNextOccurrence() => _delegate.addNextOccurrence();
+
+  @override
+  int selectAllOccurrences() => _delegate.selectAllOccurrences();
 
   // KRILL(multi-cursor): Forward the engine parity test hook.
   @override
