@@ -28,7 +28,7 @@ class LeaseBanner extends StatelessWidget {
                 tooLarge
                     ? l10n.editor_readonly_large
                     : holder == null
-                    ? ''
+                    ? l10n.editor_no_lease
                     : l10n.editor_leased_by(holder.device),
               ),
             ),

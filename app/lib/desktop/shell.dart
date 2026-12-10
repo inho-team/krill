@@ -109,7 +109,16 @@ class _DesktopShellState extends State<DesktopShell> {
 
   Future<void> _compareEditor(EditorTab tab) async {
     final doc = tab.doc;
-    if (doc != null) await _showSaveResult(doc, await doc.readConflict());
+    if (doc == null) return;
+    if (doc.recoveryRemoteText case final remote?) {
+      await showDialog<bool>(
+        context: context,
+        builder: (context) =>
+            ConflictView.recovery(doc: doc, remoteText: remote),
+      );
+    } else {
+      await _showSaveResult(doc, await doc.readConflict());
+    }
   }
 
   Future<bool> _showSaveResult(EditorDocument doc, SaveResult result) async {

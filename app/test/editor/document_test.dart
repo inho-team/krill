@@ -63,6 +63,15 @@ class FakeEditorRpc implements EditorRpc {
     for (final (name, args) in calls)
       if (name == method) args,
   ];
+
+  void reconnect({required String recoveredText}) {
+    version = 1;
+    lease = null;
+    you = other;
+    text = recoveredText;
+    disconnectEdits = false;
+    reconnects.add(null);
+  }
 }
 
 Future<void> flush() => Future<void>.delayed(Duration.zero);
@@ -100,7 +109,7 @@ void main() {
       const DocEvent(path: path, kind: DocEventKind.lease, version: 1),
     );
     expect(doc.leaseHolder, isNull);
-    expect(doc.readOnlyReason, ReadOnlyReason.leasedElsewhere);
+    expect(doc.readOnlyReason?.name, 'noLease');
   });
 
   test('binary_open_sets_failure', () async {
@@ -147,26 +156,64 @@ void main() {
     expect(rpc.called('doc.change'), isEmpty);
   });
 
-  test('reconnect_resends_pending_only_if_version_unchanged', () async {
+  test('reconnect_replays_on_matching_text_after_version_reset', () async {
     await doc.open();
-    for (final changed in [false, true]) {
-      rpc.disconnectEdits = true;
-      doc.controller.replaceSelection('한');
-      await flush();
-      final attempts = rpc.called('doc.change').length;
-      rpc.lease = null;
-      rpc.you = other;
-      if (changed) {
-        rpc.version++;
-        rpc.text = 'remote';
-      }
-      rpc.disconnectEdits = false;
-      rpc.reconnects.add(null);
-      await flush();
-      expect(rpc.called('doc.change'), hasLength(attempts + (changed ? 0 : 1)));
-      expect(doc.you, other);
-      if (changed) expect(doc.controller.text, 'remote');
-    }
+    doc.controller.replaceSelection('x');
+    await flush();
+    expect(doc.version, 2);
+    rpc.disconnectEdits = true;
+    doc.controller.replaceSelection('한');
+    await flush();
+
+    rpc.reconnect(recoveredText: 'xabc');
+    await flush();
+
+    expect(rpc.called('doc.change').map((call) => call['version']), [1, 2, 1]);
+    expect(doc.controller.text, 'x한abc');
+    expect(doc.leasedByMe, isTrue);
+    expect(doc.you, other);
+  });
+
+  test('reconnect_preserves_local_text_when_remote_text_differs', () async {
+    await doc.open();
+    rpc.disconnectEdits = true;
+    doc.controller.replaceSelection('한');
+    await flush();
+
+    rpc.reconnect(recoveredText: 'remote');
+    await flush();
+
+    expect(rpc.called('doc.change'), hasLength(1));
+    expect(doc.controller.text, '한abc');
+    expect(doc.dirty, isTrue);
+    expect(doc.leasedByMe, isTrue);
+    expect(doc.readOnly, isTrue);
+  });
+
+  test('reconnect_skips_edit_already_present_on_daemon', () async {
+    await doc.open();
+    rpc.disconnectEdits = true;
+    doc.controller.replaceSelection('한');
+    await flush();
+
+    rpc.reconnect(recoveredText: '한abc');
+    await flush();
+
+    expect(rpc.called('doc.change'), hasLength(1));
+    expect(doc.controller.text, '한abc');
+    expect(doc.leasedByMe, isTrue);
+  });
+
+  test('reconnect_auto_leases_free_document_after_remote_update', () async {
+    await doc.open();
+    doc.controller.replaceSelection('x');
+    await flush();
+
+    rpc.reconnect(recoveredText: 'remote');
+    await flush();
+
+    expect(doc.leasedByMe, isTrue);
+    expect(doc.controller.text, 'remote');
   });
 
   test('registry_opens_once_per_path', () async {

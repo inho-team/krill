@@ -216,7 +216,9 @@ class _EditorViewState extends State<EditorView> {
     };
     return Column(
       children: [
-        if (_doc.diskState != DiskState.inSync && !widget.forceReadOnly)
+        if ((_doc.recoveryRemoteText != null ||
+                _doc.diskState != DiskState.inSync) &&
+            !widget.forceReadOnly)
           ColoredBox(
             color: KrillColors.surfaceRaised,
             child: Padding(
@@ -231,14 +233,20 @@ class _EditorViewState extends State<EditorView> {
                   ),
                   Expanded(
                     child: Text(
-                      _doc.diskState == DiskState.deletedOnDisk
+                      _doc.recoveryRemoteText != null
+                          ? l10n.editor_recovery_conflict
+                          : _doc.diskState == DiskState.deletedOnDisk
                           ? l10n.editor_disk_deleted
                           : l10n.editor_disk_changed,
                     ),
                   ),
                   TextButton(
                     onPressed: widget.onCompareDisk,
-                    child: Text(l10n.editor_compare_disk),
+                    child: Text(
+                      _doc.recoveryRemoteText != null
+                          ? l10n.editor_compare_remote
+                          : l10n.editor_compare_disk,
+                    ),
                   ),
                 ],
               ),

@@ -6,16 +6,28 @@ import '../document.dart';
 import 'diff_view.dart';
 
 class ConflictView extends StatefulWidget {
-  const ConflictView({super.key, required this.doc, required this.conflict});
+  const ConflictView({
+    super.key,
+    required this.doc,
+    required SaveConflict conflict,
+  }) : conflict = conflict,
+       remoteText = null;
+  const ConflictView.recovery({
+    super.key,
+    required this.doc,
+    required String remoteText,
+  }) : remoteText = remoteText,
+       conflict = null;
   final EditorDocument doc;
-  final SaveConflict conflict;
+  final SaveConflict? conflict;
+  final String? remoteText;
 
   @override
   State<ConflictView> createState() => _ConflictViewState();
 }
 
 class _ConflictViewState extends State<ConflictView> {
-  late SaveConflict _conflict = widget.conflict;
+  late SaveConflict? _conflict = widget.conflict;
   late final EditorDocument _draft = EditorDocument(
     path: widget.doc.path,
     rpc: widget.doc.rpc,
@@ -31,6 +43,10 @@ class _ConflictViewState extends State<ConflictView> {
   }
 
   Future<void> _useDisk() async {
+    if (widget.remoteText case final remote?) {
+      _resolveRemote(remote);
+      return;
+    }
     setState(() => _busy = true);
     try {
       await widget.doc.revert();
@@ -46,9 +62,13 @@ class _ConflictViewState extends State<ConflictView> {
   }
 
   Future<void> _useMine() async {
+    if (widget.remoteText case final remote?) {
+      _resolveRemote(remote, localText: _draft.controller.text);
+      return;
+    }
     setState(() => _busy = true);
     final result = await widget.doc.saveOverwrite(
-      _conflict,
+      _conflict!,
       text: _draft.controller.text,
     );
     if (!mounted) return;
@@ -60,6 +80,14 @@ class _ConflictViewState extends State<ConflictView> {
         _failed = result is SaveFailed;
         if (result is SaveConflict) _conflict = result;
       });
+    }
+  }
+
+  void _resolveRemote(String remote, {String? localText}) {
+    if (widget.doc.resolveRecovery(remote, localText: localText)) {
+      Navigator.pop(context, true);
+    } else {
+      setState(() => _failed = true);
     }
   }
 
@@ -78,10 +106,14 @@ class _ConflictViewState extends State<ConflictView> {
               children: [
                 TextButton(
                   onPressed: _busy ? null : _useDisk,
-                  child: Text(l10n.editor_use_disk),
+                  child: Text(
+                    widget.remoteText == null
+                        ? l10n.editor_use_disk
+                        : l10n.editor_use_remote,
+                  ),
                 ),
                 TextButton(
-                  onPressed: _busy ? null : _useMine,
+                  onPressed: _busy || !widget.doc.leasedByMe ? null : _useMine,
                   child: Text(l10n.editor_keep_mine),
                 ),
                 TextButton(
@@ -104,7 +136,7 @@ class _ConflictViewState extends State<ConflictView> {
             Expanded(
               child: DiffView(
                 right: _draft,
-                base: _conflict.diskText,
+                base: widget.remoteText ?? _conflict!.diskText,
                 mode: DiffMode.sideBySide,
               ),
             ),

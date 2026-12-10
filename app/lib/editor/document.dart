@@ -13,7 +13,7 @@ import 'syntax.dart';
 
 export 'save.dart';
 
-enum ReadOnlyReason { tooLarge, leasedElsewhere }
+enum ReadOnlyReason { tooLarge, leasedElsewhere, noLease }
 
 enum DiskState { inSync, changedOnDisk, deletedOnDisk }
 
@@ -63,8 +63,9 @@ class EditorDocument extends ChangeNotifier {
   bool _closed = false;
   bool _updating = false;
   bool _tooLarge = false;
-  bool _leaseLost = false;
   bool _offline = false;
+  String? _recoveryRemoteText;
+  bool _recoveryRemoteDirty = false;
   bool _saveBarrier = false;
   bool _standalone = false;
   bool _standaloneEditable = false;
@@ -73,8 +74,10 @@ class EditorDocument extends ChangeNotifier {
   int _epoch = 0;
 
   bool get leasedByMe => you != null && leaseHolder == you;
-  bool get readOnly =>
-      _standalone ? !_standaloneEditable : _tooLarge || !leasedByMe;
+  bool get readOnly => _standalone
+      ? !_standaloneEditable
+      : _tooLarge || !leasedByMe || _recoveryRemoteText != null;
+  String? get recoveryRemoteText => _recoveryRemoteText;
 
   void initializeSnapshot(String text, {bool editable = false}) {
     assert(!_attached);
@@ -83,11 +86,13 @@ class EditorDocument extends ChangeNotifier {
     _replaceText(text);
   }
 
-  ReadOnlyReason? get readOnlyReason => _tooLarge
-      ? ReadOnlyReason.tooLarge
-      : (_leaseLost || (leaseHolder != null && !leasedByMe))
-      ? ReadOnlyReason.leasedElsewhere
-      : null;
+  ReadOnlyReason? get readOnlyReason {
+    if (_tooLarge) return ReadOnlyReason.tooLarge;
+    if (you == null || leasedByMe) return null;
+    return leaseHolder == null
+        ? ReadOnlyReason.noLease
+        : ReadOnlyReason.leasedElsewhere;
+  }
 
   static final _random = Random.secure();
   static final _prefix = List.generate(
@@ -201,19 +206,44 @@ class EditorDocument extends ChangeNotifier {
 
   Future<void> takeLease() async {
     if (_tooLarge || _closed) return;
-    await _takeLease(keepBuffer: false);
+    final result = await _takeLease();
+    if (result == null) return;
+    if (_recoveryRemoteText != null) {
+      _recoveryRemoteText = result.text;
+    } else {
+      _replaceText(result.text);
+    }
     if (!_closed) notifyListeners();
   }
 
-  Future<bool> _takeLease({required bool keepBuffer}) async {
+  Future<DocLeaseResult?> _takeLease() async {
     final result = DocLeaseResult.fromJson(await _mutate('doc.lease'));
-    if (_closed) return false;
-    final sameVersion = version == result.version;
+    if (_closed) return null;
     you = leaseHolder = result.you;
     version = result.version;
-    _leaseLost = false;
-    if (!sameVersion || !keepBuffer) _replaceText(result.text);
-    return sameVersion;
+    return result;
+  }
+
+  bool resolveRecovery(String remoteText, {String? localText}) {
+    if (_closed ||
+        _syncing != null ||
+        remoteText != _recoveryRemoteText ||
+        (localText != null && (_tooLarge || !leasedByMe))) {
+      return false;
+    }
+    _recoveryRemoteText = null;
+    _replaceText(remoteText);
+    dirty = _recoveryRemoteDirty;
+    if (localText != null && localText != remoteText) {
+      final confirmed = _confirmed;
+      _replaceText(localText);
+      _confirmed = confirmed;
+      _pending.add(([Change(text: localText)], controller.value));
+      dirty = true;
+      _pump();
+    }
+    notifyListeners();
+    return true;
   }
 
   Future<void> revert() async {
@@ -221,6 +251,7 @@ class EditorDocument extends ChangeNotifier {
     final result = await _mutate('doc.revert');
     if (_closed) return;
     _pending.clear();
+    _recoveryRemoteText = null;
     version = result['version'] as int;
     _replaceText(result['text'] as String);
     dirty = false;
@@ -267,6 +298,7 @@ class EditorDocument extends ChangeNotifier {
         _sending != null ||
         _syncing != null ||
         _offline ||
+        _recoveryRemoteText != null ||
         _saveBarrier ||
         _closed ||
         !leasedByMe) {
@@ -316,6 +348,7 @@ class EditorDocument extends ChangeNotifier {
       _saving ??= _saveOnce(overwrite, text).whenComplete(() => _saving = null);
 
   Future<SaveResult> _saveOnce(SaveConflict? overwrite, String? text) async {
+    if (_recoveryRemoteText != null) return const SaveFailed('edit_conflict');
     if (!leasedByMe || _closed) {
       return const SaveFailed(EditorErrors.docNotLeased);
     }
@@ -385,15 +418,14 @@ class EditorDocument extends ChangeNotifier {
           _loseLease(event.holder);
           unawaited(_recover());
         } else {
-          final previouslyLeased = leaseHolder != null || _leaseLost;
           leaseHolder = event.holder;
-          _leaseLost = !leasedByMe && (leaseHolder != null || previouslyLeased);
         }
         notifyListeners();
       case DocEventKind.changed:
         if (event.version <= version) return;
         _dropComposition();
-        if (_pending.isNotEmpty ||
+        if (_recoveryRemoteText != null ||
+            _pending.isNotEmpty ||
             _sending != null ||
             event.changes == null ||
             event.version != version + 1) {
@@ -421,7 +453,11 @@ class EditorDocument extends ChangeNotifier {
         notifyListeners();
       case DocEventKind.saved:
         diskHash = event.diskHash;
-        dirty = _pending.isNotEmpty || _sending != null;
+        _recoveryRemoteDirty = false;
+        dirty =
+            _recoveryRemoteText != null ||
+            _pending.isNotEmpty ||
+            _sending != null;
         diskState = DiskState.inSync;
         notifyListeners();
       case DocEventKind.renamed:
@@ -442,10 +478,9 @@ class EditorDocument extends ChangeNotifier {
   void _loseLease(Holder? holder) {
     _dropComposition();
     leaseHolder = holder;
-    _leaseLost = true;
     _epoch++;
     _pending.clear();
-    if (_confirmed case final confirmed?) {
+    if ((_recoveryRemoteText, _confirmed) case (null, final confirmed?)) {
       _setValue(confirmed);
       _highlight([Change(text: controller.text)]);
     }
@@ -463,28 +498,47 @@ class EditorDocument extends ChangeNotifier {
       await _sending;
       if (_closed || !_attached) return;
       _dropComposition();
-      final old = version;
-      final wasOwner = leasedByMe;
+      final lineBreak = controller.options.lineBreak;
+      final confirmed = _confirmed?.codeLines.asString(lineBreak);
       final result = await _openRpc();
       if (_closed) return;
-      final replay =
-          reconnect &&
-          result.version == old &&
-          !result.readOnly &&
-          result.lease == null &&
-          (wasOwner || _pending.isNotEmpty);
-      final hadPending = _pending.isNotEmpty;
-      _applySnapshot(result, keepBuffer: replay);
+      _applySnapshot(result, keepBuffer: true);
       _offline = false;
-      if (replay && !await _takeLease(keepBuffer: true)) {
-        _pending.clear();
-        _notices.add(EditorNotice.reloadedRemote);
-      } else if (!replay) {
-        _pending.clear();
-        if (reconnect && (hadPending || old != result.version)) {
-          _notices.add(EditorNotice.reloadedRemote);
-        }
+      var remote = result.text;
+      if (reconnect && autoLease && leaseHolder == null && !_tooLarge) {
+        final leased = await _takeLease();
+        if (leased == null) return;
+        remote = leased.text;
       }
+      final local = controller.text;
+      if ((reconnect || _recoveryRemoteText != null) && local != remote) {
+        final acknowledged = _pending.lastIndexWhere(
+          (edit) => edit.$2.codeLines.asString(lineBreak) == remote,
+        );
+        if (acknowledged >= 0) {
+          _confirmed = _pending[acknowledged].$2;
+          _pending.removeRange(0, acknowledged + 1);
+        }
+        if (_recoveryRemoteText != null || _pending.isNotEmpty) {
+          final canReplay =
+              leasedByMe &&
+              !_tooLarge &&
+              (confirmed == remote || acknowledged >= 0);
+          if (_recoveryRemoteText != null || !canReplay) {
+            _pending.clear();
+            _recoveryRemoteText = remote;
+            _recoveryRemoteDirty = result.dirty;
+          }
+          dirty = true;
+          notifyListeners();
+          return;
+        }
+        _notices.add(EditorNotice.reloadedRemote);
+      }
+      _pending.clear();
+      _recoveryRemoteText = null;
+      dirty = result.dirty;
+      _replaceText(remote);
       if (!_closed) notifyListeners();
     } catch (_) {
       _offline = true;
