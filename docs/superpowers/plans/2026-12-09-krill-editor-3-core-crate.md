@@ -20,7 +20,7 @@
 - 위치는 `{ line: u32, character: u32 }`, `character`는 UTF-16 코드 단위, `line`은 문서 줄이다. 변경은 `{ range: Option<Range>, text: String }`, range가 없으면 전체 교체이고, 한 목록의 변경은 순차 적용한다(계약 1). 위치 변환과 적용은 `krill-protocol::text` 함수만 쓰고 따로 구현하지 않는다.
 - 언어 id는 `rust|typescript|javascript|dart|java|kotlin|csharp|c|python|go` 열 개로 고정한다(계약 1). 확장자 판별은 `krill_protocol::lsp::lang_of`에 위임한다.
 - 강조 kind는 열두 개로 닫는다: `keyword|string|comment|type|function|variable|number|operator|punctuation|constant|property|attribute`(계약 4).
-- 상한: 강조·실행 대상 찾기는 5 MiB(5,242,880바이트) 또는 5만 줄을 넘으면 하지 않는다(설계 §2 편집 상한과 같다). 한 번의 `spans` 요청은 최대 1,000줄, 쌓인 `InputEdit`가 1,024개를 넘으면 전체 다시 파싱으로 접는다. 완성 항목 1,000개, 심볼 1만 개, 진단은 파일당 1,000개·파일 2,000개, 의미 토큰 20만 개.
+- 상한: 강조·실행 대상 찾기는 5 MiB(5,242,880바이트) 또는 5만 줄을 넘으면 하지 않는다(설계 §2 편집 상한과 같다). 한 번의 `spans` 요청은 최대 1,000줄, 쌓인 `InputEdit`가 1,024개를 넘으면 전체 다시 파싱으로 접는다. 완성 항목 1,000개, 심볼 1만 개, 진단은 파일당 1,000개·파일 2,000개·전체 2만 개이며 `message`와 `raw_json`은 각각 4 KiB까지 보관한다. 의미 토큰은 20만 개까지 보관한다.
 - 성능 목표: 개발 머신(M3 Pro) release 빌드에서 1만 줄 파일 한 글자 편집 후 화면 60줄 강조까지 p95 ≤ 8.33 ms(120 Hz 한 프레임).
 - 메모리: 편집기를 열지 않으면 아무것도 상주하지 않는다. 문법 쿼리는 마지막 `Highlighter`가 사라지면 해제한다(전역 캐시는 `Weak`만 든다). `dispose`는 트리와 텍스트를 바로 버린다. 상주 스레드를 만들지 않는다.
 - 새 외부 의존성은 아래 표가 전부다. 버전은 `=x.y.z`로 고정하고 `cargo deny check`를 통과시킨다.
@@ -223,7 +223,7 @@ fn query_cache_is_released_after_last_user() {
 - `Lines`의 줄바꿈은 계약 1과 같은 `\n`·`\r\n`·`\r`이다. `update`는 시작 줄의 시작점부터 새 텍스트 끝 다음 한 글자까지 다시 훑고(`\r` 뒤 `\n` 결합을 잡으려고), 옛 `old_end` 뒤의 줄 시작점은 `new_end - old_end`만큼 옮긴다. UTF-16 계산은 하지 않는다(그건 `krill-protocol::text`가 한다).
 - `spans` 흐름: `latest_seq.fetch_max(seq)`의 이전 값이 `seq`보다 크면 바로 빈 `lines`. `parse`를 잡은 뒤 `latest_seq`를 한 번 더 확인해 밀렸으면 빈 `lines`. `doc`을 잠깐 잡아 쌓인 편집을 꺼내고, 버전이 바뀌었을 때만 텍스트·`Lines`를 복제한다. 트리에 `tree.edit`를 차례로 적용하고 옛 트리로 다시 파싱한다("전체 다시"면 옛 트리 없이). `QueryCursor::set_byte_range`를 요청 줄의 시작~끝 바이트로 두고 캡처를 모은다. 돌려주는 `version`은 이번에 파싱한 텍스트의 버전이다(밀린 응답은 마지막으로 파싱한 버전).
 - 줄 범위: `first_line > last_line`이면 빈 목록. `last_line`은 문서 마지막 줄과 `first_line + MAX_SPAN_LINES - 1` 중 작은 값으로 줄인다. 범위 안의 **모든 줄을** span이 없어도 결과에 넣는다(앱이 옛 색을 지우도록). 그래서 빈 `lines`는 "밀린 요청" 또는 "범위가 비었음"뿐이고, 앱은 자기가 마지막으로 보낸 `seq`의 응답만 적용한다(계약 4).
-- 칠하기(`paint.rs`): 같은 바이트 범위의 캡처가 여럿이면 **패턴 index가 가장 큰 것**만 남긴다. 상류 쿼리는 일반 패턴(`(identifier) @variable`)을 앞에, 구체 패턴을 뒤에 둔다. 남은 캡처를 (시작 오름차순, 끝 내림차순, 패턴 오름차순)으로 정렬해 차례로 칠하고 뒤에 칠한 것이 앞을 덮는다(안쪽 노드가 이긴다). 줄마다 자르고, 줄바꿈 바이트는 빼고, 이웃한 같은 kind는 합친다. 열은 그 줄 조각에 `position_of(line_text, byte_in_line).character`를 불러 UTF-16으로 바꾼다.
+- 칠하기(`paint.rs`): 같은 바이트 범위에선 대부분의 문법이 뒤 패턴을 우선한다. Go와 Rust는 앞 패턴을 우선하며, Rust의 `field_identifier`에서는 메서드 패턴이 일반 필드 패턴 뒤에 있어 뒤 패턴을 우선한다. 캡처를 시작 오름차순, 끝 내림차순, 패턴 우선순위 순으로 정렬해 칠한다. 줄마다 자르고, 줄바꿈 바이트는 빼고, 이웃한 같은 kind는 합친다. 열은 UTF-16 단위다.
 
 - [ ] **Step 1: 실패하는 테스트 작성** (`tests/highlight.rs`, 도우미 `fn spans_of(h: &Highlighter, first: u32, last: u32) -> Vec<LineSpans>`는 테스트 전역 카운터로 증가하는 `seq`를 넘겨 `spans`를 부르고 `lines`를 돌려준다)
 
@@ -510,14 +510,14 @@ fn rust_tests_and_main() {
 | 이름 | 값 |
 | --- | --- |
 | `{name}` | 테스트·함수 이름 그대로 |
-| `{qualified}` | Rust `모듈경로::scopes::name`, Python `{file}::클래스::name`, Dart·TS·JS scopes와 이름을 공백으로 이음, Java·Kotlin `package.바깥$안쪽.name`, C# `namespace.바깥+안쪽.name`, Go `name`, main은 감싼 클래스 이름(JVM·C#) |
+| `{qualified}` | Rust `모듈경로::scopes::name`, Python `{file}::바깥클래스::안쪽클래스::name`, Dart·TS·JS scopes와 이름을 공백으로 이음, Java·Kotlin `package.바깥$안쪽.name`, C# `namespace.바깥+안쪽.name`, Go `name`, main은 감싼 클래스 이름(JVM·C#) |
 | `{qualified_re}` | `{qualified}`의 정규식 메타문자(`\ . + * ? ( ) [ ] { } ^ $ |`)를 `\`로 이스케이프 |
 | `{file}` | `cwd` 기준 상대 경로. `cwd` 밖이면 절대 경로 |
 | `{dir}` | `{file}`의 디렉터리에 `./`를 붙인 값, `cwd` 자체면 `.`, `cwd` 밖이면 절대 디렉터리 |
 | `{stem}` | 파일 이름에서 확장자를 뺀 값 |
-| `{target}` | Rust 전용. `…/tests/<stem>.rs`면 `--test <stem>`, `…/src/bin/<stem>.rs`면 `--bin <stem>`, 그 밖은 빈 문자열 |
+| `{target}` | Rust 전용. 크레이트 기준 상대 경로가 `tests/`로 시작하면 `--test <stem>`, `src/bin/<stem>.rs`면 `--bin <stem>`, 그 밖은 빈 문자열 |
 
-Rust 모듈 경로: 마지막 `/src/` 뒤를 `::`로 잇고 `.rs`를 뗀다. `lib`·`main`·`bin/*`는 빈 경로, `foo/mod.rs`는 `foo`, `tests/` 파일은 빈 경로다.
+Rust 모듈 경로는 크레이트의 `src/` 뒤를 `::`로 잇고 `.rs`를 뗀다. `src/lib.rs`·`src/main.rs`·`src/bin/*`는 빈 경로, `src/foo/mod.rs`는 `foo`, 최상위 `tests/` 파일은 빈 경로다.
 
 기본 템플릿(설계 §4):
 
@@ -621,7 +621,7 @@ fn unknown_lang_has_no_targets() { /* run_targets("cobol", ..) → [] */ }
 | `completion_params(path: &str, position: Position, trigger: Option<&str>) -> String` | `textDocument/completion` | trigger가 있으면 `context:{triggerKind:2, triggerCharacter}`, 없으면 `{triggerKind:1}` |
 | `references_params(path: &str, position: Position, include_declaration: bool) -> String` | `textDocument/references` | `context:{includeDeclaration}` |
 | `rename_params(path: &str, position: Position, new_name: &str) -> String` | `textDocument/rename` | `newName` |
-| `code_action_params(path: &str, range: Range, diagnostics_json: &[String], only: &[String]) -> Result<String, EditorError>` | `textDocument/codeAction` | `context:{diagnostics:[원문…], only?}`. `diagnostics_json`은 Task 11 `Diagnostic.raw_json`. `only`가 비면 키를 뺀다 |
+| `code_action_params<'a>(path: &str, range: Range, diagnostics: impl IntoIterator<Item = (Range, &'a str)>, only: &[String]) -> Result<String, EditorError>` | `textDocument/codeAction` | `context:{diagnostics:[진단…], only?}`. 각 `Diagnostic.raw_json`의 `range`를 현재 `Diagnostic.range`로 바꾼다. `only`가 비면 키를 뺀다 |
 | `execute_command_params(command: &str, arguments_json: &str) -> Result<String, EditorError>` | `workspace/executeCommand` | `{command, arguments}`. `arguments_json`은 Task 9 `Command.arguments_json` |
 | `document_params(path: &str) -> String` | `textDocument/documentSymbol`·`semanticTokens/full`·`codeLens` | `{textDocument:{uri}}` |
 | `semantic_tokens_delta_params(path: &str, previous_result_id: &str) -> String` | `textDocument/semanticTokens/full/delta` | `previousResultId` |
@@ -664,15 +664,15 @@ fn unknown_lang_has_no_targets() { /* run_targets("cobol", ..) → [] */ }
   - `pub struct SemanticTokens { pub result_id: Option<String>, pub data: Vec<u32> }`, `pub fn parse_semantic_tokens(response: &str, previous: &[u32]) -> Result<Option<SemanticTokens>, EditorError>` — full·range 결과(`data`)와 delta 결과(`edits`를 `previous`에 적용)를 모두 받는다. `null`이면 `None`
 
 결정:
-- 완성: 배열이면 `incomplete = false`. `textEdit`가 있으면 그것이 `insert_text`(InsertReplaceEdit는 `insert` 범위), 없으면 `insertText`, 그것도 없으면 `label`. `insertTextFormat == 2`면 `is_snippet`. `sortText`·`filterText`가 없으면 `label`. (sort_text, label)로 정렬해 1,000개에서 자른다. `kind`·심볼 kind는 LSP 명세 이름을 소문자 camelCase로 쓴다(`function`, `typeParameter`).
+- 완성: 서버 응답이 불완전하거나 정렬한 결과를 1,000개로 줄였으면 `incomplete = true`다. `textEdit`가 있으면 그것이 `insert_text`(InsertReplaceEdit는 `insert` 범위), 없으면 `insertText`, 그것도 없으면 `label`. `insertTextFormat == 2`면 `is_snippet`. `sortText`·`filterText`가 없으면 `label`. 정렬 기준은 (sort_text, label)이다. `kind`·심볼 kind는 LSP 명세 이름을 소문자 camelCase로 쓴다(`function`, `typeParameter`).
 - 설명: 문자열은 그대로, `{language, value}`는 ```` ```{language}\n{value}\n``` ````, 배열은 `"\n\n"`로 잇고, `plaintext` MarkupContent는 ```` ```text ```` 울타리로 감싼다. `null`이면 `None`.
-- 시그니처: 매개변수 label이 `[start, end]`면 그대로, 문자열이면 시그니처 label 안 첫 등장 위치(UTF-16), 없으면 (0, 0).
+- 시그니처: 매개변수 label이 `[start, end]`면 그대로 쓴다. 문자열이면 여는 괄호 다음부터 찾기 시작해 앞 매개변수의 끝에서 이어 찾는다. 위치는 UTF-16 단위이며, 찾지 못하면 (0, 0)이다.
 - 위치: `null`·Location·Location[]·LocationLink[](`targetUri` + `targetSelectionRange`). `file:`이 아닌 URI는 건너뛴다.
 - 심볼: DocumentSymbol 트리는 전위 순회로 펴서 `depth`를 매기고 `path: None`. SymbolInformation·WorkspaceSymbol은 `depth: 0`에 경로를 넣는다. range 없는 WorkspaceSymbol은 (0,0)–(0,0). 1만 개에서 자른다.
 - 인레이: label 조각은 이어 붙이고, kind 1→`"type"`, 2→`"parameter"`.
 - prepareRename: `null`이면 `None`, `{defaultBehavior: true}`면 range·placeholder 모두 `None`.
 - 호출 계층: incoming은 `from`+`fromRanges`, outgoing은 `to`+`fromRanges`.
-- 의미 토큰 delta: `edits`를 `start` 내림차순으로 `previous` 복사본에 적용한다(`deleteCount`만큼 지우고 `data` 삽입). 범위를 벗어나면 `EditorError::Lsp { code: "bad_semantic_delta", .. }`(앱은 full로 다시 요청한다). 결과는 20만 토큰(100만 정수)에서 자른다.
+- 의미 토큰 delta: `edits`를 `start` 내림차순으로 `previous` 복사본에 적용한다(`deleteCount`만큼 지우고 `data` 삽입). 범위를 벗어나면 `EditorError::Lsp { code: "bad_semantic_delta", .. }`(앱은 full로 다시 요청한다). full·delta 결과를 20만 토큰(100만 정수)으로 줄였으면 `result_id`를 비운다.
 
 - [ ] **Step 1: 실패하는 테스트 작성** — `completion_accepts_array_and_list`, `completion_text_edit_wins_over_insert_text`, `insert_replace_edit_uses_insert_range`, `snippet_flag_from_insert_text_format`, `completion_capped_at_1000_sorted`, `completion_resolve_single_item`, `hover_variants_become_markdown`(5가지 + `null`), `signature_param_labels_as_offsets_or_strings`, `locations_accept_single_array_and_links`, `non_file_locations_are_skipped`, `document_symbols_flatten_with_depth`, `symbol_information_has_path`, `inlay_label_parts_concatenate`, `prepare_rename_variants`, `formatting_null_is_empty`, `call_hierarchy_incoming_uses_from`, `code_lens_with_and_without_command`, `semantic_full_and_delta`(`previous [0,0,1,0,0, 1,0,1,0,0]`, delta `{start:5, deleteCount:5, data:[2,0,1,0,0]}` → `[0,0,1,0,0, 2,0,1,0,0]`, `resultId` 유지), `bad_semantic_delta_is_error`, `missing_result_is_error`. 각 테스트는 LSP 명세 예시 모양의 JSON 원문과 기대 구조체 전체를 비교한다.
 - [ ] **Step 2: 실패 확인** — `cargo test -p krill-editor --test lsp` → 컴파일 실패
@@ -738,7 +738,7 @@ fn unknown_lang_has_no_targets() { /* run_targets("cobol", ..) → [] */ }
 - Consumes: 계획 1 Task 2 `path_of`·`Change`·`Range`, Task 9 `result_of`
 - Produces:
   - `pub enum Severity { Error, Warning, Information, Hint }` (`as_str`: 소문자 `"error"`·`"warning"`·`"information"`·`"hint"`. frb `Diagnostic.severity` 문자열이 이 값이다)
-  - `pub struct Diagnostic { pub range: Range, pub severity: Severity, pub message: String, pub source: Option<String>, pub code: Option<String>, pub tags: Vec<String>, pub raw_json: String }` (`tags`: `"unnecessary"`·`"deprecated"`, `raw_json`은 `code_action_params`로 되돌려 보낼 원문. `shift`가 범위를 옮기면 원문의 `range`도 같이 고친다)
+  - `pub struct Diagnostic { pub range: Range, pub severity: Severity, pub message: String, pub source: Option<String>, pub code: Option<String>, pub tags: Vec<String>, pub raw_json: String }` (`tags`: `"unnecessary"`·`"deprecated"`, `raw_json`은 `code_action_params`로 보낼 서버 데이터다. `shift`는 `Diagnostic.range`만 옮기고, 요청을 만들 때 `raw_json`의 `range`를 현재 범위로 바꾼다)
   - `pub struct PathSummary { pub path: String, pub errors: u32, pub warnings: u32 }`
   - `pub struct DiagnosticCounts { pub errors: u32, pub warnings: u32, pub information: u32, pub hints: u32 }`
   - `pub struct Diagnostics`:
@@ -751,17 +751,19 @@ fn unknown_lang_has_no_targets() { /* run_targets("cobol", ..) → [] */ }
     - `summary(&self) -> Vec<PathSummary>`
     - `shift(&mut self, path: &str, changes: &[Change])` — 순차 적용
     - `remove(&mut self, path: &str)`, `clear(&mut self)`
-  - `pub const MAX_DIAGNOSTICS_PER_FILE: usize = 1_000; pub const MAX_DIAGNOSTIC_FILES: usize = 2_000;`
+  - `pub const MAX_DIAGNOSTICS_PER_FILE: usize = 1_000; pub const MAX_DIAGNOSTIC_FILES: usize = 2_000; pub const MAX_DIAGNOSTICS_TOTAL: usize = 20_000;`
 
-결정: 키는 경로다(URI는 `path_of`로 바꾼다. 계약 1). 빈 목록은 경로를 지운다. severity가 없으면 Error. 같은 경로의 `version`이 저장된 것보다 작으면 무시한다(같으면 받는다. 데몬이 `doc.open` 뒤 마지막 진단을 다시 보내기 때문). 파일당 상한은 심각한 것 먼저, 같으면 위치 순으로 남긴다. 파일 수 상한을 넘으면 가장 오래 갱신되지 않은 경로를 지운다. pull 응답이 `unchanged`면 그대로 두고 `false`, `full`이면 바꾸고 `resultId`를 저장한다. `for_path`는 (시작 위치, 심각도)로 정렬하고, `summary`는 경로순이다. `file:`이 아닌 URI는 무시한다.
+결정: 키는 경로다(URI는 `path_of`로 바꾼다. 계약 1). 빈 목록은 경로를 지운다. severity가 없으면 Error. 같은 경로의 `version`이 저장된 것보다 작으면 무시한다(같으면 받는다. 데몬이 `doc.open` 뒤 마지막 진단을 다시 보내기 때문). 파일당 상한은 심각한 것 먼저, 같으면 위치 순으로 남긴다. 파일 수 상한을 넘으면 가장 오래 갱신되지 않은 경로를 지운다. 전체 진단 수 상한을 넘으면 진단이 있는 경로 중 가장 오래 갱신되지 않은 경로부터 지운다. `raw_json`을 줄일 때도 유효한 JSON 객체와 필수 필드를 유지한다. pull 응답이 `unchanged`면 그대로 두고 `false`, `full`이면 바꾸고 `resultId`를 저장한다. `for_path`는 (시작 위치, 심각도)로 정렬하고, `summary`는 경로순이다. `file:`이 아닌 URI는 무시한다.
 
 `shift` 규칙(변경마다 차례로): range 없는 변경은 그 경로의 진단을 모두 지운다. range 있는 변경 `[s, e)`를 새 텍스트(줄 수 `n`, 마지막 줄 UTF-16 길이 `w`)로 바꿀 때, 진단 끝이 `s` 이하인 것은 그대로, 진단 범위가 `[s, e)`와 겹치거나 `s == e`인 삽입 위치를 안쪽에 품은 것은 지운다(삽입 위치가 진단 시작이나 끝에 딱 붙으면 지우지 않고 옮긴다), 진단 시작이 `e` 이상인 것은 옮긴다: `e.line`보다 뒤 줄은 줄만 `n - 1 - (e.line - s.line)`만큼, `e.line`과 같은 줄의 위치는 줄을 `s.line + n - 1`로, 열을 `(n == 1이면 s.character + w, 아니면 w) + (원래 열 - e.character)`로. 진단 끝도 같은 규칙으로 옮긴다.
 
-- [ ] **Step 1: 실패하는 테스트 작성** — `publish_replaces_and_empty_removes`, `missing_severity_is_error`, `older_version_ignored_same_version_accepted`, `per_file_cap_keeps_most_severe`, `file_cap_evicts_least_recent`, `pull_unchanged_keeps_previous`, `counts_and_summary`, `non_file_uri_ignored`, `shift_moves_and_drops_diagnostics`(줄 0·2·3 진단; `(1,0)` 삽입 `"a\nb"` → 줄 2·3 진단이 3·4로; 줄 2 진단과 겹치는 삭제 → 사라짐; 같은 줄 뒤쪽 진단은 열이 넣은 폭만큼; `raw_json`의 range도 같음), `shift_full_replace_clears_path`, `shift_is_sequential`(두 변경 목록 = 한 번씩 두 번).
+- [ ] **Step 1: 실패하는 테스트 작성** — `publish_replaces_and_empty_removes`, `missing_severity_is_error`, `older_version_ignored_same_version_accepted`, `per_file_cap_keeps_most_severe`, `file_cap_evicts_least_recent`, `pull_unchanged_keeps_previous`, `counts_and_summary`, `non_file_uri_ignored`, `shift_moves_and_drops_diagnostics`(줄 0·2·3 진단; `(1,0)` 삽입 `"a\nb"` → 줄 2·3 진단이 3·4로; 줄 2 진단과 겹치는 삭제 → 사라짐; 같은 줄 뒤쪽 진단은 열이 넣은 폭만큼 옮긴다), `shift_full_replace_clears_path`, `shift_is_sequential`(두 변경 목록 = 한 번씩 두 번).
 - [ ] **Step 2: 실패 확인** — `cargo test -p krill-editor diagnostics` → 컴파일 실패
 - [ ] **Step 3: 구현**
 - [ ] **Step 4: 통과 확인** — `cargo test -p krill-editor diagnostics` → PASS, `scripts/check-rust.sh` → OK
 - [ ] **Step 5: 커밋** — `feat(editor): 경로별 진단 저장소와 편집 따라 옮기기 추가`
+
+리뷰 후 macOS arm64 릴리스 시험 `shift_1000_diagnostics_keeps_original_payloads`에서 진단 1,000개(각각 약 2 KiB)의 범위를 한 줄씩 옮기는 데 6.9 µs가 걸렸다. 진단 등록과 결과 검증은 측정에서 제외했다.
 
 ### Task 12: 브리지 — 강조·실행·의미 토큰·언어 API
 
@@ -779,13 +781,13 @@ fn unknown_lang_has_no_targets() { /* run_targets("cobol", ..) → [] */ }
     - `pub fn for_path(path: String, text: String) -> Option<Highlighter>` — `.tsx`·`.jsx` 구분, 모르는 확장자는 `None`
     - `#[frb(sync)] pub fn edit(&self, changes: Vec<Change>, new_version: i64)` — 대기열에 넣기만 한다
     - `pub fn spans(&self, seq: u64, first_line: u32, last_line: u32) -> Spans` — 비동기. 밀린 요청은 빈 `lines`
-    - `#[frb(sync)] pub fn dispose(&self)`
+    - `#[frb(sync)] pub fn release(&self)` — Dart의 `HighlighterLifecycle.close()`가 이 메서드를 호출한 뒤 frb 핸들을 `dispose()`한다.
   - `pub fn run_targets(lang: String, path: String, root: String, cwd: String, text: String, templates: Vec<RunTemplate>) -> Vec<RunTarget>` — 비동기. `cwd`는 앱이 데몬 `fs.project_dir`로 받은 `dir`(계약 4), `templates`는 `editor.settings`의 `run_templates`
   - `#[frb(sync)] pub fn semantic_legend(capabilities_json: String, lang: String) -> Option<SemanticLegend>` — `capabilities_json`은 `lsp.status`의 `LspServer.capabilities` 원문. JSON이 아니면 `None`
   - `pub fn decode_semantic(legend: SemanticLegend, data: Vec<u32>) -> Vec<LineSpans>` — 비동기
   - `#[frb(sync)] pub fn lang_of(path: String) -> Option<String>`
 
-`new`·`for_path`·`spans`·`run_targets`·`decode_semantic`는 큰 문서에서 수 ms를 넘을 수 있어 비동기(기본)로 둔다. `edit`·`dispose`는 동기여야 호출 순서가 지켜진다(비동기 호출은 스레드 풀에서 순서가 바뀔 수 있다). `edit`이 `&self`라 frb opaque의 쓰기 잠금을 잡지 않으므로 진행 중인 `spans` 뒤에서 UI 스레드가 막히지 않는다.
+`new`·`for_path`·`spans`·`run_targets`·`decode_semantic`는 큰 문서에서 수 ms를 넘을 수 있어 비동기(기본)로 둔다. `edit`·`release`는 동기여야 호출 순서가 지켜진다(비동기 호출은 스레드 풀에서 순서가 바뀔 수 있다). `edit`이 `&self`라 frb opaque의 쓰기 잠금을 잡지 않으므로 진행 중인 `spans` 뒤에서 UI 스레드가 막히지 않는다.
 
 - [ ] **Step 1: 실패하는 테스트 작성** (`tests/editor.rs`, `cfg(unix)` 없이)
 
@@ -812,7 +814,7 @@ fn for_path_uses_tsx_grammar() { /* "const a = <div/>;" in x.tsx → some span k
 fn older_seq_gets_empty_lines() { /* spans(5, ..) then spans(4, ..) → lines empty, seq 4 */ }
 
 #[test]
-fn dispose_then_spans_is_empty() {}
+fn release_then_spans_is_empty() {}
 
 #[test]
 fn lang_of_returns_contract_ids() { /* "/a/b.kt" → Some("kotlin"), "/a/b" → None */ }
@@ -868,7 +870,7 @@ fn semantic_legend_and_decode() {
 | `completion_params` | `completionParams` | sync | `(path, Position, trigger: String?)` → `String` |
 | `references_params` | `referencesParams` | sync | `(path, Position, includeDeclaration)` → `String` |
 | `rename_params` | `renameParams` | sync | `(path, Position, newName)` → `String` |
-| `code_action_params` | `codeActionParams` | sync | `(path, Range, diagnosticsJson: List<String>, only: List<String>)` → `String` (오류 `json:`) |
+| `code_action_params` | `codeActionParams` | sync | `(path, Range, diagnostics: List<Diagnostic>, only: List<String>)` → `String` (오류 `json:`) |
 | `execute_command_params` | `executeCommandParams` | sync | `(command, argumentsJson)` → `String` (오류 `json:`) |
 | `document_params` | `documentParams` | sync | `(path)` → `String` |
 | `semantic_tokens_delta_params` | `semanticTokensDeltaParams` | sync | `(path, previousResultId)` → `String` |
@@ -910,7 +912,7 @@ fn semantic_legend_and_decode() {
 | `Diagnostics::remove` | `remove` | sync | `(path)` |
 | `Diagnostics::clear` | `clear` | sync | — |
 
-강조·실행·의미 토큰·언어 API(`app/lib/src/rust/api/editor.dart`, Task 12): `Highlighter.newInstance`(비동기 `new`는 생성자가 될 수 없어 frb가 정적 메서드로 낸다. 생성물의 실제 이름이 다르면 Step 5에서 이 줄을 생성물에 맞춘다)·`Highlighter.forPath`·`edit`·`spans`·`dispose`, `runTargets`, `semanticLegend`, `decodeSemantic`, `langOf`, 그리고 Task 14의 `expandReplacement`.
+강조·실행·의미 토큰·언어 API(`app/lib/src/rust/api/editor.dart`, Task 12): `Highlighter.newInstance`(비동기 `new`는 생성자가 될 수 없어 frb가 정적 메서드로 낸다. 생성물의 실제 이름이 다르면 Step 5에서 이 줄을 생성물에 맞춘다)·`Highlighter.forPath`·`edit`·`spans`·`release`, Dart 정리는 `HighlighterLifecycle.close()`, `runTargets`, `semanticLegend`, `decodeSemantic`, `langOf`, 그리고 Task 14의 `expandReplacement`.
 
 ### Task 14: 정규식 치환 문자열 전개
 
@@ -989,7 +991,7 @@ fn invalid_pattern_is_error() { /* "(" → Search { code: "invalid_pattern" } */
 9. **처음 버전(3-10):** 0.
 10. **LSP 도우미(5-3, 7-3):** Task 8–11·13은 유지했다. params 조립은 계약 4의 `*_params(...) -> String` 모양으로 바꿨고, `WorkspaceEdit`와 코드 액션의 `edit`는 `EditStep`(Text/Create/Rename/Delete, `Base`)으로 바꾸며 파일 연산을 지원한다. 진단 저장소 이름은 `Diagnostics`이고 `apply_publish`·`for_path`·`counts`·`shift`를 갖는다. 정확한 frb 이름은 Task 13 끝의 표에 있다.
 11. **치환 전개(5-5):** Task 14가 `search::expand_replacement`를 더한다. 번호는 개요가 가리키는 Task 5·12·13을 지키려고 끝에 붙였다.
-12. **dispose(7-7):** `Highlighter::dispose`를 더했다. 문법 크레이트 크기는 Task 5(예제)와 Task 12 Step 6(브리지 dylib)이 잰다.
+12. **dispose(7-7):** Rust 코어의 `Highlighter::dispose`를 브리지에서 `release`로 노출했다. Dart에서는 `HighlighterLifecycle.close()`로 문서 자원과 frb 핸들을 해제한다. 문법 크레이트 크기는 Task 5(예제)와 Task 12 Step 6(브리지 dylib)이 잰다.
 
 계약과 다르거나 이 계획이 가정한 것(개요 담당 확인 필요):
 

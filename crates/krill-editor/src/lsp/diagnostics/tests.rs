@@ -110,6 +110,51 @@ fn file_cap_evicts_least_recent() {
 }
 
 #[test]
+fn total_cap_evicts_least_recent_and_tracks_removals() {
+    let mut store = Diagnostics::new();
+    let items: Vec<_> = (0..1_000).map(|line| diagnostic(line, None)).collect();
+    for i in 0..20 {
+        let _changed = publish(&mut store, &format!("/r/{i}.rs"), None, &items);
+    }
+    let _changed = publish(&mut store, "/r/0.rs", None, &items);
+    assert_eq!(store.counts().errors, 20_000);
+    let _changed = publish(&mut store, "/r/20.rs", None, &items);
+    assert_eq!(store.counts().errors, 20_000);
+    assert_eq!(store.for_path("/r/0.rs").len(), 1_000);
+    assert!(store.for_path("/r/1.rs").is_empty());
+
+    store.shift("/r/2.rs", &[change(position(0, 0), position(1_000, 0), "")]);
+    store.remove("/r/3.rs");
+    let _changed = publish(&mut store, "/r/21.rs", None, &items);
+    let _changed = publish(&mut store, "/r/22.rs", None, &items);
+    assert_eq!(store.counts().errors, 20_000);
+    assert_eq!(store.for_path("/r/4.rs").len(), 1_000);
+    store.clear();
+    let _changed = publish(&mut store, PATH, None, &items);
+    assert_eq!(store.counts().errors, 1_000);
+}
+
+#[test]
+fn oversized_diagnostic_fields_keep_utf8_and_valid_json() {
+    let mut store = Diagnostics::new();
+    let message = "한😀\"\n\u{0001}".repeat(800);
+    let mut entry = diagnostic(0, None);
+    entry["message"] = json!(&message);
+    entry["data"] = json!("x".repeat(8_192));
+    let _changed = publish(&mut store, PATH, None, &[entry]);
+    let retained = store.for_path(PATH).pop().unwrap();
+    assert!(retained.message.len() <= 4_096);
+    assert!(retained.message.len() >= 4_093);
+    assert!(message.starts_with(&retained.message));
+    assert!(retained.raw_json.len() <= 4_096);
+    let raw = serde_json::from_str::<Value>(&retained.raw_json).unwrap();
+    assert_eq!(raw["range"], json!(retained.range));
+    let wire_message = raw["message"].as_str().unwrap();
+    assert!(!wire_message.is_empty() && message.starts_with(wire_message));
+    assert_eq!(raw["code"], 17);
+}
+
+#[test]
 fn pull_unchanged_keeps_previous() {
     let mut store = Diagnostics::new();
     let full =
@@ -224,10 +269,30 @@ fn shift_moves_and_drops_diagnostics() {
             end: position(4, 8)
         }
     );
-    assert_eq!(
-        serde_json::from_str::<Value>(&got[1].raw_json).unwrap()["range"],
-        json!(got[1].range)
-    );
+}
+
+#[test]
+fn shift_1000_diagnostics_keeps_original_payloads() {
+    let mut store = Diagnostics::new();
+    let items: Vec<_> = (1..=1_000)
+        .map(|line| {
+            let mut entry = diagnostic(line, None);
+            entry["data"] = json!({"context":"x".repeat(2_048),"id":line});
+            entry
+        })
+        .collect();
+    let _changed = publish(&mut store, PATH, None, &items);
+    let before = store.for_path(PATH);
+    let edits = [change(position(0, 0), position(0, 0), "\n")];
+    let started = std::time::Instant::now();
+    store.shift(PATH, &edits);
+    eprintln!("Shifted 1,000 diagnostics in {:?}", started.elapsed());
+    let after = store.for_path(PATH);
+    assert_eq!(after.len(), 1_000);
+    for (old, new) in before.iter().zip(&after) {
+        assert_eq!(new.range.start.line, old.range.start.line + 1);
+        assert_eq!(new.raw_json, old.raw_json);
+    }
 }
 
 #[test]

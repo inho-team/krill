@@ -52,23 +52,29 @@ pub fn rename_params(path: &str, position: Position, new_name: &str) -> String {
     )
 }
 
-/// Builds code action parameters, preserving the language server's diagnostics.
+/// Builds code action parameters with each diagnostic's current range and server data.
 ///
 /// # Errors
 ///
-/// Returns a JSON error for a malformed diagnostic.
-pub fn code_action_params(
+/// Returns a JSON error if a diagnostic payload is not a JSON object.
+pub fn code_action_params<'a>(
     path: &str,
     range: Range,
-    diagnostics_json: &[String],
+    diagnostics: impl IntoIterator<Item = (Range, &'a str)>,
     only: &[String],
 ) -> Result<String, EditorError> {
-    let diagnostics = diagnostics_json
-        .iter()
-        .map(|value| read_json(value))
+    let diagnostics = diagnostics
+        .into_iter()
+        .map(|(range, raw)| {
+            let Value::Object(mut diagnostic) = read_json(raw)? else {
+                return Err(EditorError::Json("expected a diagnostic object".into()));
+            };
+            let _previous = diagnostic.insert("range".into(), json!(range));
+            Ok(Value::Object(diagnostic))
+        })
         .collect::<Result<Vec<_>, _>>()?;
     let mut context = Map::new();
-    let _previous = context.insert("diagnostics".into(), json!(diagnostics));
+    let _previous = context.insert("diagnostics".into(), Value::Array(diagnostics));
     if !only.is_empty() {
         let _previous = context.insert("only".into(), json!(only));
     }

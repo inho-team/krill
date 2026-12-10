@@ -158,7 +158,7 @@
   - `edit(&self, changes: Vec<Change>, new_version: i64)`: `#[frb(sync)]`. 변경을 대기열에 넣기만 하고 바로 돌아온다. `new_version`은 이전보다 커야 한다(같거나 작으면 무시). (3-4, 6-2)
   - `spans(&self, seq: u64, first_line: u32, last_line: u32) -> Spans { seq, version, lines: Vec<LineSpans> }`: 비동기. 대기열의 변경으로 다시 파싱한 뒤 범위의 강조를 돌려준다. 뒤에 더 새 `spans` 호출이 와 있으면 계산하지 않고 `lines`를 빈 목록으로 돌려준다. **앱은 자기가 마지막으로 보낸 `seq`의 응답만 적용한다.** (3-5, 4-4)
   - `LineSpans { line, spans: Vec<{ start, end, kind: String }> }`. `kind`는 열두 개로 닫는다: `keyword string comment type function variable number operator punctuation constant property attribute`. (3-2)
-  - `dispose(&self)`: 파스 트리를 바로 버린다. Dart 객체가 사라질 때도 풀리지만 탭을 닫을 때 명시적으로 부른다. (7-7)
+  - `release(&self)`: 파스 트리와 문서 자원을 바로 버린다. 탭을 닫을 때 Dart의 `HighlighterLifecycle.close()`가 `release()`와 frb 핸들의 `dispose()`를 차례로 부른다. (7-7)
   - `run_targets(lang: String, path: String, root: String, cwd: String, text: String, templates: Vec<RunTemplate>) -> Vec<RunTarget>`. `RunTarget { line, kind: "test"|"main", name, command: String, cwd: String }`. 데몬이 다른 머신일 수 있으므로 `cwd`는 앱이 계산하지 않고 데몬의 `fs.project_dir`(계약 2)로 받아 넘긴다. `templates`는 `config.toml [editor.run.<lang>]` 덮어쓰기이고, 계획 5가 `editor.settings`로 받아 넘긴다. (3-3, 5-7)
   - `semantic_legend(capabilities_json: String, lang: String) -> Option<SemanticLegend>`, `decode_semantic(legend, data: Vec<u32>) -> Vec<LineSpans>`.
   - `expand_replacement(pattern: String, case: bool, matched: String, replacement: String) -> Result<String>`.

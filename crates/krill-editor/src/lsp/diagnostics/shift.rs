@@ -1,5 +1,3 @@
-use serde_json::{Value, json};
-
 use crate::text::{Position, Range, position_of};
 
 use super::Diagnostic;
@@ -24,13 +22,10 @@ pub(super) fn apply(items: &mut Vec<Diagnostic>, edited: Range, text: &str) {
         if item.range.start < edited.end {
             return false;
         }
-        let moved = Range {
+        item.range = Range {
             start: translate(item.range.start, edited.end, new_end),
             end: translate(item.range.end, edited.end, new_end),
         };
-        if moved != item.range {
-            replace_range(item, moved);
-        }
         true
     });
 }
@@ -47,12 +42,4 @@ fn translate(position: Position, old_end: Position, new_end: Position) -> Positi
         position.character
     };
     Position { line, character }
-}
-
-fn replace_range(diagnostic: &mut Diagnostic, moved: Range) {
-    if let Ok(Value::Object(mut object)) = serde_json::from_str(&diagnostic.raw_json) {
-        let _original = object.insert("range".into(), json!(moved));
-        diagnostic.raw_json = Value::Object(object).to_string();
-    }
-    diagnostic.range = moved;
 }

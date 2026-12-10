@@ -11,6 +11,7 @@ use crate::text::{Change, Range};
 
 use super::response::{decode, local_path, range, result_of};
 
+mod payload;
 mod shift;
 
 #[cfg(test)]
@@ -20,6 +21,8 @@ mod tests;
 pub const MAX_DIAGNOSTICS_PER_FILE: usize = 1_000;
 /// Maximum files whose diagnostics or pull result ID are retained.
 pub const MAX_DIAGNOSTIC_FILES: usize = 2_000;
+/// Maximum diagnostics retained across all files.
+pub const MAX_DIAGNOSTICS_TOTAL: usize = 20_000;
 
 /// The severity of a language server diagnostic.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -61,7 +64,7 @@ pub struct Diagnostic {
     pub code: Option<String>,
     /// Recognized diagnostic tags.
     pub tags: Vec<String>,
-    /// Original diagnostic JSON, with its range kept current after edits.
+    /// Bounded server payload with the original range, for code action requests.
     pub raw_json: String,
 }
 
@@ -93,6 +96,7 @@ pub struct DiagnosticCounts {
 #[derive(Default)]
 pub struct Diagnostics {
     files: BTreeMap<String, File>,
+    item_count: usize,
     sequence: u64,
 }
 
@@ -224,12 +228,14 @@ impl Diagnostics {
         let Some(file) = self.files.get_mut(path) else {
             return;
         };
+        let previous_count = file.items.len();
         for change in changes {
             if let Some(range) = change.range {
                 shift::apply(&mut file.items, range, &change.text);
             }
         }
         file.counts = tally(&file.items);
+        self.item_count -= previous_count - file.items.len();
         if file.items.is_empty() && file.result_id.is_none() {
             self.remove(path);
         }
@@ -237,12 +243,15 @@ impl Diagnostics {
 
     /// Removes diagnostics and pull metadata for a closed or invalidated path.
     pub fn remove(&mut self, path: &str) {
-        drop(self.files.remove(path));
+        if let Some(file) = self.files.remove(path) {
+            self.item_count -= file.items.len();
+        }
     }
 
     /// Removes all stored diagnostics and pull metadata.
     pub fn clear(&mut self) {
         self.files.clear();
+        self.item_count = 0;
         self.sequence = 0;
     }
 
@@ -265,11 +274,21 @@ impl Diagnostics {
             result_id,
             updated: self.sequence,
         };
-        let _previous = self.files.insert(path.into(), file);
-        if self.files.len() > MAX_DIAGNOSTIC_FILES
-            && let Some((oldest, _)) = self.files.iter().min_by_key(|(_, file)| file.updated)
-        {
-            let oldest = oldest.clone();
+        self.item_count += file.items.len();
+        if let Some(previous) = self.files.insert(path.into(), file) {
+            self.item_count -= previous.items.len();
+        }
+        while self.files.len() > MAX_DIAGNOSTIC_FILES || self.item_count > MAX_DIAGNOSTICS_TOTAL {
+            let over_file_cap = self.files.len() > MAX_DIAGNOSTIC_FILES;
+            let Some(oldest) = self
+                .files
+                .iter()
+                .filter(|(_, file)| over_file_cap || !file.items.is_empty())
+                .min_by_key(|(_, file)| file.updated)
+                .map(|(path, _)| path.clone())
+            else {
+                break;
+            };
             self.remove(&oldest);
         }
     }
@@ -321,15 +340,18 @@ fn diagnostic(raw: &Value) -> Result<Diagnostic, EditorError> {
         .collect();
     let code = item.code.map(|code| match code {
         NumberOrString::Number(number) => number.to_string(),
-        NumberOrString::String(text) => text,
+        NumberOrString::String(text) => payload::cap_text(text),
     });
+    let range = range(item.range);
+    let message = payload::cap_text(item.message);
+    let raw_json = payload::raw_json(raw, range, &message);
     Ok(Diagnostic {
-        range: range(item.range),
+        range,
         severity,
-        message: item.message,
-        source: item.source,
+        message,
+        source: item.source.map(payload::cap_text),
         code,
         tags,
-        raw_json: raw.to_string(),
+        raw_json,
     })
 }

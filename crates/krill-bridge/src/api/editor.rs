@@ -263,7 +263,7 @@ impl Highlighter {
 
     /// Releases the document text, tree, and query ownership.
     #[frb(sync)]
-    pub fn dispose(&self) {
+    pub fn release(&self) {
         self.0.dispose();
     }
 }

@@ -65,10 +65,10 @@ fn older_seq_gets_empty_lines() {
 }
 
 #[test]
-fn dispose_then_spans_is_empty() {
+fn release_then_spans_is_empty() {
     let highlighter = Highlighter::new("rust".into(), "fn a() {}".into()).unwrap();
     assert_eq!(highlighter.spans(1, 0, 0).lines.len(), 1);
-    highlighter.dispose();
+    highlighter.release();
     assert!(highlighter.spans(2, 0, 0).lines.is_empty());
 }
 
@@ -120,8 +120,8 @@ fn semantic_legend_and_decode() {
 }
 
 use krill_bridge::api::editor::lsp::{
-    Base, Diagnostics, EditStep, PathBase, TextEdit, completion_params, parse_completion,
-    parse_semantic_tokens, text_edits_to_changes, workspace_edit_to_steps,
+    Base, Diagnostics, EditStep, PathBase, TextEdit, code_action_params, completion_params,
+    parse_completion, parse_semantic_tokens, text_edits_to_changes, workspace_edit_to_steps,
 };
 
 #[test]
@@ -222,9 +222,11 @@ fn overlapping_edits_error_string() {
 
 #[test]
 fn diagnostics_publish_shift_counts() {
+    use serde_json::{Value, json};
+
     let store = Diagnostics::new();
     let params = r#"{"uri":"file:///a.rs","version":1,"diagnostics":[
-        {"range":{"start":{"line":2,"character":0},"end":{"line":2,"character":4}},"message":"one"},
+        {"range":{"start":{"line":2,"character":0},"end":{"line":2,"character":4}},"message":"one","data":{"fixId":3}},
         {"range":{"start":{"line":3,"character":0},"end":{"line":3,"character":4}},"message":"two"}
     ]}"#;
     assert_eq!(
@@ -245,6 +247,12 @@ fn diagnostics_publish_shift_counts() {
         (shifted[0].range.start.line, shifted[1].range.start.line),
         (3, 4)
     );
+    let params = code_action_params("/a.rs".into(), range(3, 1, 2), shifted, vec![]).unwrap();
+    let params: Value = serde_json::from_str(&params).unwrap();
+    let first = &params["context"]["diagnostics"][0];
+    assert_eq!(first["range"]["start"], json!({"line":3,"character":0}));
+    assert_eq!(first["range"]["end"], json!({"line":3,"character":4}));
+    assert_eq!(first["data"], json!({"fixId":3}));
     let _updated = store
         .apply_publish(r#"{"uri":"file:///a.rs","diagnostics":[]}"#.into())
         .unwrap();

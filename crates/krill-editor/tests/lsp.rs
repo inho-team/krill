@@ -91,16 +91,34 @@ fn rename_carries_new_name() {
 
 #[test]
 fn code_action_passes_diagnostics_and_only() {
-    let diagnostic = json!({"range":RANGE,"message":"fix me"});
-    let input = vec![diagnostic.to_string()];
+    let diagnostic_range = Range {
+        start: Position {
+            line: 3,
+            character: 5,
+        },
+        end: RANGE.end,
+    };
+    let server_data = json!({"id":123});
+    let raw = json!({"range":RANGE,"message":"fix me","data":server_data}).to_string();
     assert_eq!(
-        wire(&code_action_params(PATH, RANGE, &input, &["quickfix".into()]).unwrap()),
+        wire(
+            &code_action_params(
+                PATH,
+                RANGE,
+                [(diagnostic_range, raw.as_str())],
+                &["quickfix".into()]
+            )
+            .unwrap()
+        ),
         json!({
-            "textDocument":document(),"range":RANGE,"context":{"diagnostics":[diagnostic],"only":["quickfix"]}
+            "textDocument":document(),"range":RANGE,"context":{
+                "diagnostics":[{"range":diagnostic_range,"message":"fix me","data":server_data}],
+                "only":["quickfix"]
+            }
         })
     );
     assert_eq!(
-        wire(&code_action_params(PATH, RANGE, &[], &[]).unwrap()),
+        wire(&code_action_params(PATH, RANGE, [], &[]).unwrap()),
         json!({
             "textDocument":document(),"range":RANGE,"context":{"diagnostics":[]}
         })
@@ -163,7 +181,7 @@ fn bad_json_argument_is_error() {
         Err(EditorError::Json(_))
     ));
     assert!(matches!(
-        code_action_params(PATH, RANGE, &["{".into()], &[]),
+        code_action_params(PATH, RANGE, [(RANGE, "{")], &[]),
         Err(EditorError::Json(_))
     ));
 }

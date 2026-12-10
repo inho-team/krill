@@ -71,7 +71,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 1406047553;
+  int get rustContentHash => -515399591;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -129,8 +129,6 @@ abstract class RustLibApi extends BaseApi {
     required Diagnostics that,
   });
 
-  void crateApiEditorHighlighterDispose({required Highlighter that});
-
   void crateApiEditorHighlighterEdit({
     required Highlighter that,
     required List<Change> changes,
@@ -146,6 +144,8 @@ abstract class RustLibApi extends BaseApi {
     required String lang,
     required String text,
   });
+
+  void crateApiEditorHighlighterRelease({required Highlighter that});
 
   Future<Spans> crateApiEditorHighlighterSpans({
     required Highlighter that,
@@ -215,7 +215,7 @@ abstract class RustLibApi extends BaseApi {
   String crateApiEditorLspCodeActionParams({
     required String path,
     required Range range,
-    required List<String> diagnosticsJson,
+    required List<Diagnostic> diagnostics,
     required List<String> only,
   });
 
@@ -786,32 +786,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "Diagnostics_summary", argNames: ["that"]);
 
   @override
-  void crateApiEditorHighlighterDispose({required Highlighter that}) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHighlighter(
-            that,
-            serializer,
-          );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 12)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiEditorHighlighterDisposeConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiEditorHighlighterDisposeConstMeta =>
-      const TaskConstMeta(debugName: "Highlighter_dispose", argNames: ["that"]);
-
-  @override
   void crateApiEditorHighlighterEdit({
     required Highlighter that,
     required List<Change> changes,
@@ -827,7 +801,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_list_change(changes, serializer);
           sse_encode_i_64(newVersion, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 13)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 12)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -860,7 +834,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 14,
+            funcId: 13,
             port: port_,
           );
         },
@@ -896,7 +870,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 15,
+            funcId: 14,
             port: port_,
           );
         },
@@ -917,6 +891,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         debugName: "Highlighter_new",
         argNames: ["lang", "text"],
       );
+
+  @override
+  void crateApiEditorHighlighterRelease({required Highlighter that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHighlighter(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 15)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiEditorHighlighterReleaseConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiEditorHighlighterReleaseConstMeta =>
+      const TaskConstMeta(debugName: "Highlighter_release", argNames: ["that"]);
 
   @override
   Future<Spans> crateApiEditorHighlighterSpans({
@@ -1434,7 +1434,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   String crateApiEditorLspCodeActionParams({
     required String path,
     required Range range,
-    required List<String> diagnosticsJson,
+    required List<Diagnostic> diagnostics,
     required List<String> only,
   }) {
     return handler.executeSync(
@@ -1443,7 +1443,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(path, serializer);
           sse_encode_box_autoadd_range(range, serializer);
-          sse_encode_list_String(diagnosticsJson, serializer);
+          sse_encode_list_diagnostic(diagnostics, serializer);
           sse_encode_list_String(only, serializer);
           return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 30)!;
         },
@@ -1452,7 +1452,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_AnyhowException,
         ),
         constMeta: kCrateApiEditorLspCodeActionParamsConstMeta,
-        argValues: [path, range, diagnosticsJson, only],
+        argValues: [path, range, diagnostics, only],
         apiImpl: this,
       ),
     );
@@ -1461,7 +1461,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiEditorLspCodeActionParamsConstMeta =>
       const TaskConstMeta(
         debugName: "code_action_params",
-        argNames: ["path", "range", "diagnosticsJson", "only"],
+        argNames: ["path", "range", "diagnostics", "only"],
       );
 
   @override
@@ -6482,10 +6482,6 @@ class HighlighterImpl extends RustOpaque implements Highlighter {
         RustLib.instance.api.rust_arc_decrement_strong_count_HighlighterPtr,
   );
 
-  /// Releases the document text, tree, and query ownership.
-  void dispose() =>
-      RustLib.instance.api.crateApiEditorHighlighterDispose(that: this);
-
   /// Queues edits without waiting for a parse.
   void edit({
     required List<Change> changes,
@@ -6495,6 +6491,10 @@ class HighlighterImpl extends RustOpaque implements Highlighter {
     changes: changes,
     newVersion: newVersion,
   );
+
+  /// Releases the document text, tree, and query ownership.
+  void release() =>
+      RustLib.instance.api.crateApiEditorHighlighterRelease(that: this);
 
   /// Returns highlights for the inclusive viewport, subject to request ordering.
   Future<Spans> spans({

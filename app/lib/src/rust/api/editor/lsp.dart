@@ -61,12 +61,12 @@ String renameParams({
 String codeActionParams({
   required String path,
   required Range range,
-  required List<String> diagnosticsJson,
+  required List<Diagnostic> diagnostics,
   required List<String> only,
 }) => RustLib.instance.api.crateApiEditorLspCodeActionParams(
   path: path,
   range: range,
-  diagnosticsJson: diagnosticsJson,
+  diagnostics: diagnostics,
   only: only,
 );
 
@@ -689,7 +689,7 @@ class Diagnostic {
   /// Recognized diagnostic tags.
   final List<String> tags;
 
-  /// Original diagnostic for code action requests.
+  /// Bounded server payload for code action requests, with the original range.
   final String rawJson;
 
   const Diagnostic({

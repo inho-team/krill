@@ -255,7 +255,7 @@ pub struct Diagnostic {
     pub code: Option<String>,
     /// Recognized diagnostic tags.
     pub tags: Vec<String>,
-    /// Original diagnostic for code action requests.
+    /// Bounded server payload for code action requests, with the original range.
     pub raw_json: String,
 }
 
@@ -316,13 +316,15 @@ pub fn rename_params(path: String, position: Position, new_name: String) -> Stri
 pub fn code_action_params(
     path: String,
     range: Range,
-    diagnostics_json: Vec<String>,
+    diagnostics: Vec<Diagnostic>,
     only: Vec<String>,
 ) -> Result<String> {
     Ok(request::code_action_params(
         &path,
         range.into(),
-        &diagnostics_json,
+        diagnostics
+            .iter()
+            .map(|item| (item.range.into(), item.raw_json.as_str())),
         &only,
     )?)
 }

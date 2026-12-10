@@ -68,9 +68,6 @@ String expandReplacement({
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Highlighter>>
 abstract class Highlighter implements RustOpaqueInterface {
-  /// Releases the document text, tree, and query ownership.
-  void dispose();
-
   /// Queues edits without waiting for a parse.
   void edit({required List<Change> changes, required PlatformInt64 newVersion});
 
@@ -94,6 +91,9 @@ abstract class Highlighter implements RustOpaqueInterface {
     required String text,
   }) =>
       RustLib.instance.api.crateApiEditorHighlighterNew(lang: lang, text: text);
+
+  /// Releases the document text, tree, and query ownership.
+  void release();
 
   /// Returns highlights for the inclusive viewport, subject to request ordering.
   Future<Spans> spans({
