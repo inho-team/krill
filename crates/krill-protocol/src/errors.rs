@@ -51,6 +51,27 @@ pub const GIT_FAILED: &str = "git_failed";
 /// The directory is outside a Git working tree.
 pub const NOT_A_REPOSITORY: &str = "not_a_repository";
 
+/// Another Git write is running in the same repository.
+pub const GIT_BUSY: &str = "git_busy";
+
+/// No changes are staged.
+pub const NOTHING_TO_COMMIT: &str = "nothing_to_commit";
+
+/// The branch has no upstream or has commits the upstream lacks.
+pub const BRANCH_NOT_PUSHED: &str = "branch_not_pushed";
+
+/// A cherry-pick, revert, merge, or rebase is stopped in the worktree.
+pub const OPERATION_IN_PROGRESS: &str = "operation_in_progress";
+
+/// The GitHub CLI was not found.
+pub const GH_UNAVAILABLE: &str = "gh_unavailable";
+
+/// The GitHub CLI is not signed in.
+pub const GH_AUTH: &str = "gh_auth";
+
+/// The remote is not hosted on github.com.
+pub const UNSUPPORTED_FORGE: &str = "unsupported_forge";
+
 /// The request arguments are invalid.
 pub const INVALID_PARAMS: &str = "invalid_params";
 

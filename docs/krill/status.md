@@ -1,5 +1,18 @@
 # krill 개발 상태
 
+## 2026-12-10 Git 소스 컨트롤
+
+[설계](../superpowers/specs/2026-12-10-krill-git-source-control-design.md)·[계획](../superpowers/plans/2026-12-10-krill-git-source-control.md)대로 데몬 RPC와 `krill git` CLI를 추가했다. GitHub만 지원하고 GUI 연동은 이후 GUI 작업에서 한다.
+
+- RPC: `git.log`, `git.show_commit`, `git.branches`, `git.stage`, `git.unstage`, `git.commit`, `git.push`, `git.checkout`, `git.cherry_pick`, `git.revert`, `git.sequence`, `git.pr`, `git.pr_create`, `git.job`. 이벤트는 `git_changed`, `git_job`.
+- `git.status`에 진행 중인 작업(`operation`)과 충돌 파일(`conflicts`)을 추가했다.
+- 쓰기는 저장소마다 하나씩 실행하고(`git_busy`), 같은 `request_id`로 다시 보내면 첫 결과를 돌려준다. commit·push·PR 생성은 백그라운드 작업이다.
+- 편집기의 `git.show`(커밋 시점 파일 내용)와 이름이 겹쳐 커밋 상세 RPC는 `git.show_commit`으로 정했다. CLI 명령은 `krill git show`다.
+
+미룬 작은 문제: 작업 패닉 시 잠금이 남음, 30초 시간 초과가 `git_failed`로 보고됨, 끊긴 checkout의 `index.lock` 안내 없음, 이미 적용된 커밋의 cherry-pick이 파일 없는 충돌로 보고됨, `--path`를 준 stage 경로가 현재 디렉터리 기준임, `gh auth status`의 모든 실패를 로그인 문제로 안내함.
+
+검증: 병합 뒤 `scripts/check-rust.sh` 통과(테스트 1056개 통과, 실패 0, ignored 5), `cargo build --release --locked` 통과. macOS에서 실행했으며 Windows는 CI에서 확인한다.
+
 ## 2026-12-10 편집기 계획 1
 
 ### 독립 리뷰 후속
