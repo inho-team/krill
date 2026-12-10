@@ -5,6 +5,8 @@
     reason = "Flutter Rust Bridge passes owned arguments"
 )]
 
+pub mod lsp;
+
 use anyhow::Result;
 use flutter_rust_bridge::frb;
 use krill_editor::{highlight as syntax, lang, run, semantic, text};
