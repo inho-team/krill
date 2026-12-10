@@ -7,18 +7,19 @@ use krill_protocol::rpc::{Request, Response, RpcError};
 use krill_protocol::wire::{Frame, Kind};
 use serde_json::Value;
 
+use crate::editor::Peer;
 use crate::runtime::diagnostic;
 
-use super::connection::{Connection, lock};
+use super::connection::{Connection, RESPONSE_BYTES, lock};
 use super::methods::{self, Reply, rpc_error};
 use super::writer::AfterReply;
 use super::{ConnectionOrigin, Server};
 
-pub(super) fn run<'a>(connection: &Connection<'a>, server: &'a Server, origin: ConnectionOrigin) {
+pub(super) fn run<'a>(connection: &Connection<'a>, server: &'a Server, peer: Peer) {
     let mut worker = Worker {
         connection,
         server,
-        origin,
+        peer,
         greeted: false,
         next_channel: 1,
     };
@@ -31,7 +32,9 @@ pub(super) fn run<'a>(connection: &Connection<'a>, server: &'a Server, origin: C
             Ok(AfterReply::Continue) => {}
             Ok(AfterReply::Close | AfterReply::Stop) => break,
             Err(error) => {
-                diagnostic(format_args!("cannot queue RPC response: {error}"));
+                if !connection.closed() {
+                    diagnostic(format_args!("cannot queue RPC response: {error}"));
+                }
                 connection.close();
                 break;
             }
@@ -42,7 +45,7 @@ pub(super) fn run<'a>(connection: &Connection<'a>, server: &'a Server, origin: C
 struct Worker<'a, 'b> {
     connection: &'b Connection<'a>,
     server: &'a Server,
-    origin: ConnectionOrigin,
+    peer: Peer,
     greeted: bool,
     next_channel: u32,
 }
@@ -55,14 +58,15 @@ impl Worker<'_, '_> {
                 Err(rpc_error(-32700, "parse_error")),
                 None,
                 AfterReply::Continue,
+                RESPONSE_BYTES,
             );
         };
         let id = request.id;
         if request.method == api::HELLO {
             let (result, after) = self.hello(request.params);
-            return self.reply(id, result, None, after);
+            return self.reply(id, result, None, after, RESPONSE_BYTES);
         }
-        if !matches!(self.origin, ConnectionOrigin::Local)
+        if !matches!(self.peer.origin, ConnectionOrigin::Local)
             && matches!(
                 request.method.as_str(),
                 api::REMOTE_ENABLE
@@ -77,6 +81,7 @@ impl Worker<'_, '_> {
                 Err(rpc_error(-32000, "local_only")),
                 None,
                 AfterReply::Continue,
+                RESPONSE_BYTES,
             );
         }
         if !self.greeted && !matches!(request.method.as_str(), api::DAEMON_INFO | api::DAEMON_STOP)
@@ -86,16 +91,21 @@ impl Worker<'_, '_> {
                 Err(rpc_error(-32000, "hello_required")),
                 None,
                 AfterReply::Continue,
+                RESPONSE_BYTES,
             );
         }
         let channel_id = self.connection.allocate_channel(self.next_channel);
+        let limit = methods::reply_limit(&request.method);
+        // A fast search may finish while its start response is being queued.
+        let _pending_search_reply = (request.method == krill_protocol::editor::SEARCH_TEXT)
+            .then(|| self.server.editor.outbox.pause(self.peer.conn));
         let Reply {
             result,
             channel,
             stop,
         } = methods::dispatch(
             self.server,
-            &self.origin,
+            &self.peer,
             request,
             channel_id,
             Arc::downgrade(&self.connection.wake),
@@ -116,6 +126,7 @@ impl Worker<'_, '_> {
             } else {
                 AfterReply::Continue
             },
+            limit,
         )
     }
 
@@ -125,9 +136,10 @@ impl Worker<'_, '_> {
         result: Result<Value, RpcError>,
         activate: Option<u32>,
         after: AfterReply,
+        limit: usize,
     ) -> io::Result<AfterReply> {
         self.connection
-            .reply(&Response { id, result }, activate, after)?;
+            .reply(&Response { id, result }, activate, after, limit)?;
         Ok(after)
     }
 

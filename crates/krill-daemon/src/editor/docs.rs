@@ -1,0 +1,734 @@
+//! Document buffers, their editing leases, and ordered observer notifications.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use krill_core::editor::MAX_OPEN_DOCS;
+use krill_core::editor::file::{self, FileError, Loaded, StagedWrite};
+use krill_protocol::api::Event;
+use krill_protocol::editor::{
+    DocEventKind, DocLeaseResult, DocOpenResult, DocTextResult, EditApplyResult, Holder,
+};
+use krill_protocol::text::{self, Change, TextError};
+use krill_protocol::{errors, wire};
+
+use crate::runtime::diagnostic;
+
+use super::apply::{self, DocUpdate, Step};
+use super::outbox::event_size;
+use super::recovery::{Recovered, Recovery, timestamp};
+use super::{Actor, ConnId, EditorError, Outbox};
+
+pub(crate) const DOC_EVENT_BYTES: usize = wire::MAX_PENDING;
+
+/// Receives document changes in lock order.
+///
+/// Callbacks run under the document lock and must not reenter `DocStore`.
+pub(crate) trait DocObserver: Send + Sync {
+    fn opened(&self, path: &Path, version: i64, text: &str);
+    fn changed(&self, path: &Path, version: i64, changes: &[Change]);
+    fn closed(&self, path: &Path);
+    fn saved(&self, path: &Path);
+    fn renamed(&self, from: &Path, to: &Path);
+    fn attached(&self, path: &Path, conn: ConnId);
+}
+
+pub(crate) trait Watch: Send + Sync {
+    fn watch(&self, path: &Path);
+    fn unwatch(&self, path: &Path);
+}
+
+pub(crate) struct DocStore {
+    state: Mutex<State>,
+    outbox: Arc<Outbox>,
+    watch: Arc<dyn Watch>,
+    recovery: Recovery,
+}
+
+#[derive(Default)]
+struct State {
+    docs: BTreeMap<PathBuf, Doc>,
+    observers: Vec<Arc<dyn DocObserver>>,
+}
+
+pub(super) struct Doc {
+    pub(super) text: String,
+    pub(super) version: i64,
+    disk_hash: Option<String>,
+    observed_hash: Option<String>,
+    recovery_origin: Option<PathBuf>,
+    pub(super) dirty: bool,
+    pub(super) read_only: bool,
+    pub(super) lease: Option<(ConnId, Holder)>,
+    openers: BTreeSet<ConnId>,
+}
+
+impl DocStore {
+    pub(crate) fn new(recovery: Recovery, outbox: Arc<Outbox>, watch: Arc<dyn Watch>) -> Arc<Self> {
+        Arc::new(Self {
+            state: Mutex::default(),
+            outbox,
+            watch,
+            recovery,
+        })
+    }
+
+    fn lock(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn apply(
+        &self,
+        conn: ConnId,
+        steps: &[Step],
+    ) -> Result<EditApplyResult, EditorError> {
+        let mut state = self.lock();
+        let applied = apply::execute(conn, steps, &state.docs)?;
+        for update in applied.updates {
+            self.apply_update(&mut state, conn, update);
+        }
+        Ok(applied.result)
+    }
+
+    fn apply_update(&self, state: &mut State, conn: ConnId, update: DocUpdate) {
+        let State { docs, observers } = state;
+        match update {
+            DocUpdate::Text {
+                path,
+                text,
+                changes,
+            } => {
+                let Some(doc) = docs.get_mut(&path) else {
+                    return;
+                };
+                doc.text = text;
+                doc.version += 1;
+                doc.dirty = true;
+                for observer in observers {
+                    observer.changed(&path, doc.version, &changes);
+                }
+                self.send(
+                    doc,
+                    &path,
+                    DocEventKind::Changed,
+                    Some(&changes),
+                    Some(conn),
+                );
+            }
+            DocUpdate::Rename { from, to } => self.rename_open(state, &from, &to),
+            DocUpdate::Delete(path) => {
+                for (path, doc) in docs.iter_mut().filter(|(open, _)| open.starts_with(&path)) {
+                    doc.disk_hash = None;
+                    doc.observed_hash = None;
+                    self.send(doc, path, DocEventKind::Disk, None, None);
+                }
+            }
+        }
+    }
+
+    fn rename_open(&self, state: &mut State, from: &Path, to: &Path) {
+        let moved: Vec<_> = state
+            .docs
+            .keys()
+            .filter_map(|path| {
+                let tail = path.strip_prefix(from).ok()?;
+                let target = if tail.as_os_str().is_empty() {
+                    to.to_path_buf()
+                } else {
+                    to.join(tail)
+                };
+                Some((path.clone(), target))
+            })
+            .collect();
+        for (old, new) in moved {
+            let Some(doc) = state.docs.remove(&old) else {
+                continue;
+            };
+            if !doc.openers.is_empty() {
+                self.notify_rename(&doc, &old, &new, &state.observers);
+            }
+            let _prior = state.docs.insert(new, doc);
+        }
+    }
+
+    fn notify_rename(&self, doc: &Doc, old: &Path, new: &Path, observers: &[Arc<dyn DocObserver>]) {
+        self.watch.unwatch(old);
+        self.watch.watch(new);
+        for observer in observers {
+            observer.renamed(old, new);
+        }
+        self.outbox.send_all(
+            doc.openers.iter().copied(),
+            &Event::Doc {
+                path: old.to_string_lossy().into_owned(),
+                kind: DocEventKind::Renamed,
+                version: doc.version,
+                changes: None,
+                holder: doc.holder().cloned(),
+                disk_hash: doc.observed_hash.clone(),
+                new_path: Some(new.to_string_lossy().into_owned()),
+            },
+        );
+    }
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "Language servers will register a document observer"
+        )
+    )]
+    pub(crate) fn add_observer(&self, observer: Arc<dyn DocObserver>) {
+        self.lock().observers.push(observer);
+    }
+
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "Language servers will use the opener list")
+    )]
+    pub(crate) fn openers(&self, path: &Path) -> Vec<ConnId> {
+        self.lock()
+            .docs
+            .get(path)
+            .map_or_else(Vec::new, |doc| doc.openers.iter().copied().collect())
+    }
+
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "Language servers will use the open path list")
+    )]
+    pub(crate) fn open_paths(&self) -> Vec<PathBuf> {
+        self.lock().docs.keys().cloned().collect()
+    }
+
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "Language servers will use the document text")
+    )]
+    pub(crate) fn text(&self, path: &Path) -> Option<(i64, String)> {
+        self.lock()
+            .docs
+            .get(path)
+            .map(|doc| (doc.version, doc.text.clone()))
+    }
+
+    pub(crate) fn is_dirty(&self, path: &Path) -> bool {
+        self.lock().docs.get(path).is_some_and(|doc| doc.dirty)
+    }
+
+    pub(crate) fn open_count(&self) -> usize {
+        self.lock().docs.len()
+    }
+
+    pub(crate) fn open(&self, actor: &Actor, path: &Path) -> Result<DocOpenResult, EditorError> {
+        let mut state = self.lock();
+        let State { docs, observers } = &mut *state;
+        if !docs.contains_key(path) {
+            if docs.len() >= MAX_OPEN_DOCS {
+                return Err(EditorError::TooMany);
+            }
+            let doc = self.load(path)?;
+            let _prior = docs.insert(path.to_path_buf(), doc);
+        }
+        let doc = docs.get_mut(path).ok_or_else(not_open)?;
+        if doc.openers.is_empty() {
+            self.watch.watch(path);
+            for observer in observers.iter() {
+                observer.opened(path, doc.version, &doc.text);
+            }
+        }
+        let _added = doc.openers.insert(actor.conn);
+        for observer in observers {
+            observer.attached(path, actor.conn);
+        }
+        Ok(doc.opened(actor))
+    }
+
+    fn load(&self, path: &Path) -> Result<Doc, EditorError> {
+        match self.recovery.load(path, timestamp()) {
+            Ok(Some(recovered)) => Ok(Doc::recovered(path, recovered)),
+            Ok(None) => Doc::load(path),
+            Err(error) => {
+                diagnostic(format_args!("cannot load editor recovery file: {error}"));
+                Doc::load(path)
+            }
+        }
+    }
+
+    pub(crate) fn sweep_recovery(&self) {
+        self.recovery.sweep_now();
+        let retained: Vec<_> = self
+            .lock()
+            .docs
+            .iter()
+            .filter(|(_, doc)| doc.openers.is_empty())
+            .map(|(path, _)| path.clone())
+            .collect();
+        for path in retained {
+            self.retry_unsaved(&path);
+        }
+    }
+
+    fn retry_unsaved(&self, path: &Path) {
+        let mut state = self.lock();
+        let Some(doc) = state
+            .docs
+            .get_mut(path)
+            .filter(|doc| doc.openers.is_empty())
+        else {
+            return;
+        };
+        if let Err(error) = self.persist_unsaved(path, doc) {
+            diagnostic(format_args!("cannot retry editor recovery file: {error}"));
+            return;
+        }
+        let _removed = state.docs.remove(path);
+    }
+
+    pub(crate) fn close(&self, conn: ConnId, path: &Path) -> Result<(), EditorError> {
+        self.detach(&mut self.lock(), conn, path)
+    }
+
+    pub(crate) fn disconnect(&self, conn: ConnId) {
+        let mut state = self.lock();
+        let opened: Vec<_> = state
+            .docs
+            .iter()
+            .filter(|(_, doc)| doc.openers.contains(&conn))
+            .map(|(path, _)| path.clone())
+            .collect();
+        for path in opened {
+            if let Err(error) = self.detach(&mut state, conn, &path) {
+                self.retain_unsaved(&mut state, conn, &path);
+                diagnostic(format_args!("cannot store editor recovery file: {error:?}"));
+            }
+        }
+    }
+
+    fn retain_unsaved(&self, state: &mut State, conn: ConnId, path: &Path) {
+        if let Some(doc) = state.docs.get_mut(path) {
+            let _removed = doc.openers.remove(&conn);
+            doc.lease = None;
+            self.stop_watching(path, &state.observers);
+        }
+    }
+
+    fn detach(&self, state: &mut State, conn: ConnId, path: &Path) -> Result<(), EditorError> {
+        let doc = state.docs.get_mut(path).ok_or_else(not_open)?;
+        doc.require_open(conn)?;
+        if doc.openers.len() == 1 && doc.dirty {
+            self.persist_unsaved(path, doc)?;
+        }
+        let _removed = doc.openers.remove(&conn);
+        if doc.openers.is_empty() {
+            let _removed = state.docs.remove(path);
+            self.stop_watching(path, &state.observers);
+            return Ok(());
+        }
+        if doc
+            .lease
+            .as_ref()
+            .is_some_and(|(leased, _)| *leased == conn)
+        {
+            doc.lease = None;
+            self.send(doc, path, DocEventKind::Lease, None, None);
+        }
+        Ok(())
+    }
+
+    fn persist_unsaved(&self, path: &Path, doc: &mut Doc) -> std::io::Result<()> {
+        self.recovery
+            .store(path, doc.disk_hash.as_deref(), &doc.text, timestamp())?;
+        if doc.recovery_origin.as_deref() == Some(path) {
+            self.recovery.unpin(path);
+            doc.recovery_origin = None;
+        } else {
+            self.discard_recovery(doc);
+        }
+        Ok(())
+    }
+
+    fn discard_recovery(&self, doc: &mut Doc) {
+        if let Some(origin) = doc.recovery_origin.take()
+            && let Err(error) = self.recovery.discard(&origin)
+        {
+            diagnostic(format_args!("cannot discard editor recovery file: {error}"));
+        }
+    }
+
+    fn stop_watching(&self, path: &Path, observers: &[Arc<dyn DocObserver>]) {
+        self.watch.unwatch(path);
+        for observer in observers {
+            observer.closed(path);
+        }
+    }
+
+    pub(crate) fn lease(&self, actor: &Actor, path: &Path) -> Result<DocLeaseResult, EditorError> {
+        let mut state = self.lock();
+        let doc = state.docs.get_mut(path).ok_or_else(not_open)?;
+        doc.require_open(actor.conn)?;
+        doc.require_editable()?;
+        if doc
+            .lease
+            .as_ref()
+            .is_none_or(|(conn, _)| *conn != actor.conn)
+        {
+            doc.lease = Some((actor.conn, actor.holder.clone()));
+            self.send(doc, path, DocEventKind::Lease, None, Some(actor.conn));
+        }
+        Ok(DocLeaseResult {
+            version: doc.version,
+            text: doc.text.clone(),
+            you: actor.holder.clone(),
+        })
+    }
+
+    pub(crate) fn leased_text(
+        &self,
+        conn: ConnId,
+        path: &Path,
+    ) -> Result<DocTextResult, EditorError> {
+        let state = self.lock();
+        let doc = state.docs.get(path).ok_or_else(not_open)?;
+        doc.require_lease(conn)?;
+        Ok(DocTextResult {
+            version: doc.version,
+            text: doc.text.clone(),
+        })
+    }
+
+    pub(crate) fn change(
+        &self,
+        conn: ConnId,
+        path: &Path,
+        version: i64,
+        changes: &[Change],
+    ) -> Result<i64, EditorError> {
+        let mut state = self.lock();
+        let State { docs, observers } = &mut *state;
+        let doc = docs.get_mut(path).ok_or_else(not_open)?;
+        doc.require_lease(conn)?;
+        doc.require_editable()?;
+        if version != doc.version {
+            return Err(EditorError::code(
+                errors::DOC_VERSION_MISMATCH,
+                "document version changed",
+            ));
+        }
+        let mut updated = doc.text.clone();
+        text::apply(&mut updated, changes).map_err(text_error)?;
+        if file::exceeds_edit_limit(&updated) {
+            return Err(too_large());
+        }
+        doc.text = updated;
+        doc.version += 1;
+        doc.dirty = true;
+        for observer in observers {
+            observer.changed(path, doc.version, changes);
+        }
+        self.send(doc, path, DocEventKind::Changed, Some(changes), Some(conn));
+        Ok(doc.version)
+    }
+
+    pub(crate) fn save(
+        &self,
+        conn: ConnId,
+        path: &Path,
+        base_hash: Option<&str>,
+        expect_missing: bool,
+    ) -> Result<String, EditorError> {
+        let mut state = self.lock();
+        let State { docs, observers } = &mut *state;
+        let doc = docs.get_mut(path).ok_or_else(not_open)?;
+        doc.require_lease(conn)?;
+        doc.require_editable()?;
+        let staged = StagedWrite::new(path, doc.text.as_bytes())?;
+        let current = disk_hash(path)?;
+        let expected = if expect_missing {
+            None
+        } else {
+            base_hash.or(doc.disk_hash.as_deref())
+        };
+        if current.as_deref() != expected {
+            return Err(EditorError::Conflict { disk_hash: current });
+        }
+        if current.is_some() {
+            staged.replace(path)?;
+        } else if let Err(error) = staged.create(path) {
+            if error.kind() == std::io::ErrorKind::AlreadyExists {
+                return Err(EditorError::Conflict {
+                    disk_hash: disk_hash(path)?,
+                });
+            }
+            return Err(error.into());
+        }
+        let hash = file::hash(doc.text.as_bytes());
+        doc.disk_hash = Some(hash.clone());
+        doc.observed_hash.clone_from(&doc.disk_hash);
+        doc.dirty = false;
+        self.discard_recovery(doc);
+        for observer in observers {
+            observer.saved(path);
+        }
+        self.send(doc, path, DocEventKind::Saved, None, Some(conn));
+        Ok(hash)
+    }
+
+    pub(crate) fn revert(&self, conn: ConnId, path: &Path) -> Result<DocTextResult, EditorError> {
+        let mut state = self.lock();
+        let State { docs, observers } = &mut *state;
+        let doc = docs.get_mut(path).ok_or_else(not_open)?;
+        doc.require_lease(conn)?;
+        let (text, hash, read_only) = load_text(path)?;
+        doc.reload(text, hash, read_only);
+        self.discard_recovery(doc);
+        self.notify_reload(doc, path, observers, DocEventKind::Changed, Some(conn));
+        Ok(DocTextResult {
+            version: doc.version,
+            text: doc.text.clone(),
+        })
+    }
+
+    pub(crate) fn disk_changed(&self, path: &Path) {
+        self.disk_changed_locked(&mut self.lock(), path);
+    }
+
+    fn disk_changed_locked(&self, state: &mut State, path: &Path) {
+        let State { docs, observers } = state;
+        let Some(doc) = docs.get_mut(path) else {
+            return;
+        };
+        let disk = match load_watched(path) {
+            Ok(Loaded::Text {
+                text,
+                hash,
+                read_only,
+            }) => Some((text, hash, read_only)),
+            Ok(Loaded::Binary { .. })
+            | Err(FileError::NotFound | FileError::NotAFile | FileError::TooLarge) => None,
+            Err(FileError::Io(error)) => {
+                diagnostic(format_args!(
+                    "cannot reread watched editor document: {error}"
+                ));
+                return;
+            }
+        };
+        let hash = disk.as_ref().map(|(_, hash, _)| hash.as_str());
+        if hash == doc.observed_hash.as_deref() {
+            return;
+        }
+        doc.observed_hash = hash.map(str::to_owned);
+        if !doc.dirty
+            && let Some((text, hash, read_only)) = disk
+        {
+            doc.reload(text, hash, read_only);
+            self.notify_reload(doc, path, observers, DocEventKind::Disk, None);
+        } else {
+            if !doc.dirty {
+                doc.disk_hash = None;
+            }
+            self.send(doc, path, DocEventKind::Disk, None, None);
+        }
+    }
+
+    fn notify_reload(
+        &self,
+        doc: &Doc,
+        path: &Path,
+        observers: &[Arc<dyn DocObserver>],
+        kind: DocEventKind,
+        except: Option<ConnId>,
+    ) {
+        let change = Change {
+            range: None,
+            text: doc.text.clone(),
+        };
+        for observer in observers {
+            observer.changed(path, doc.version, std::slice::from_ref(&change));
+        }
+        self.send(doc, path, kind, Some(std::slice::from_ref(&change)), except);
+    }
+
+    fn send(
+        &self,
+        doc: &Doc,
+        path: &Path,
+        kind: DocEventKind,
+        changes: Option<&[Change]>,
+        except: Option<ConnId>,
+    ) {
+        let openers = doc
+            .openers
+            .iter()
+            .copied()
+            .filter(|conn| Some(*conn) != except);
+        if openers.clone().next().is_none() {
+            return;
+        }
+        let mut event = Event::Doc {
+            path: path.to_string_lossy().into_owned(),
+            kind,
+            version: doc.version,
+            changes: changes.map(<[Change]>::to_vec),
+            holder: doc.holder().cloned(),
+            disk_hash: doc.observed_hash.clone(),
+            new_path: None,
+        };
+        if event_size(&event) > DOC_EVENT_BYTES
+            && let Event::Doc { changes, .. } = &mut event
+        {
+            *changes = None;
+        }
+        self.outbox.send_all(openers, &event);
+    }
+}
+
+impl Doc {
+    fn load(path: &Path) -> Result<Self, EditorError> {
+        let (text, hash, read_only) = load_text(path)?;
+        Ok(Self {
+            text,
+            version: 1,
+            disk_hash: Some(hash.clone()),
+            observed_hash: Some(hash),
+            recovery_origin: None,
+            dirty: false,
+            read_only,
+            lease: None,
+            openers: BTreeSet::new(),
+        })
+    }
+
+    fn recovered(path: &Path, recovered: Recovered) -> Self {
+        Self {
+            read_only: file::exceeds_edit_limit(&recovered.text),
+            text: recovered.text,
+            version: 1,
+            observed_hash: recovered.disk_hash.clone(),
+            disk_hash: recovered.disk_hash,
+            recovery_origin: Some(path.to_path_buf()),
+            dirty: true,
+            lease: None,
+            openers: BTreeSet::new(),
+        }
+    }
+
+    fn opened(&self, actor: &Actor) -> DocOpenResult {
+        DocOpenResult {
+            version: self.version,
+            text: self.text.clone(),
+            disk_hash: self.observed_hash.clone(),
+            dirty: self.dirty,
+            lease: self.holder().cloned(),
+            you: actor.holder.clone(),
+            read_only: self.read_only,
+        }
+    }
+
+    fn holder(&self) -> Option<&Holder> {
+        self.lease.as_ref().map(|(_, holder)| holder)
+    }
+
+    fn require_open(&self, conn: ConnId) -> Result<(), EditorError> {
+        if self.openers.contains(&conn) {
+            Ok(())
+        } else {
+            Err(not_open())
+        }
+    }
+
+    fn require_lease(&self, conn: ConnId) -> Result<(), EditorError> {
+        self.require_open(conn)?;
+        if self
+            .lease
+            .as_ref()
+            .is_some_and(|(leased, _)| *leased == conn)
+        {
+            Ok(())
+        } else {
+            Err(EditorError::code(
+                errors::DOC_NOT_LEASED,
+                "connection does not hold the editing lease",
+            ))
+        }
+    }
+
+    fn require_editable(&self) -> Result<(), EditorError> {
+        if self.read_only {
+            Err(too_large())
+        } else {
+            Ok(())
+        }
+    }
+
+    fn reload(&mut self, text: String, hash: String, read_only: bool) {
+        self.text = text;
+        self.disk_hash = Some(hash.clone());
+        self.observed_hash = Some(hash);
+        self.dirty = false;
+        self.read_only = read_only;
+        self.version += 1;
+    }
+}
+
+fn load_watched(path: &Path) -> Result<Loaded, FileError> {
+    // A path can become a symlink after the original RPC scope check.
+    match path.canonicalize() {
+        Ok(current) if current == path => file::load(path),
+        Ok(_) => Err(FileError::NotFound),
+        Err(error)
+            if matches!(
+                error.kind(),
+                std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+            ) =>
+        {
+            Err(FileError::NotFound)
+        }
+        Err(error) => Err(FileError::Io(error)),
+    }
+}
+
+fn not_open() -> EditorError {
+    EditorError::code(
+        errors::DOC_NOT_OPEN,
+        "document is not open for this connection",
+    )
+}
+
+fn too_large() -> EditorError {
+    EditorError::code(errors::FS_TOO_LARGE, "text exceeds the editing limit")
+}
+
+fn load_text(path: &Path) -> Result<(String, String, bool), EditorError> {
+    match file::load(path)? {
+        Loaded::Text {
+            text,
+            hash,
+            read_only,
+        } => Ok((text, hash, read_only)),
+        Loaded::Binary { .. } => Err(EditorError::code(
+            errors::FS_BINARY,
+            "binary file cannot be opened as a document",
+        )),
+    }
+}
+
+pub(crate) fn disk_hash(path: &Path) -> Result<Option<String>, EditorError> {
+    match file::load(path) {
+        Ok(Loaded::Text { hash, .. } | Loaded::Binary { hash }) => Ok(Some(hash)),
+        Err(FileError::NotFound) => Ok(None),
+        Err(error) => Err(error.into()),
+    }
+}
+
+fn text_error(error: TextError) -> EditorError {
+    match error {
+        TextError::InvalidRange => EditorError::code(errors::INVALID_RANGE, error.to_string()),
+        TextError::IndexMismatch => {
+            EditorError::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, error))
+        }
+    }
+}
+
+#[cfg(test)]
+pub(super) mod tests;

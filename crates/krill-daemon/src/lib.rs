@@ -14,6 +14,7 @@ pub mod service;
 pub mod store_handle;
 
 mod computer;
+mod editor;
 mod events;
 mod platform;
 #[cfg(unix)]

@@ -10,9 +10,11 @@ use std::time::Duration;
 use krill_protocol::errors::{GIT_FAILED, NOT_A_REPOSITORY};
 
 mod capture;
+mod file;
 mod porcelain;
 mod status;
 
+pub use file::{HunkTarget, apply_hunk, blame, log_file, patch_paths, show};
 pub use porcelain::GitWorktree;
 pub use status::{diff, status};
 
@@ -32,9 +34,13 @@ impl GitError {
     }
 
     pub(crate) fn message(message: impl Into<String>) -> Self {
+        Self::coded(GIT_FAILED, message)
+    }
+
+    fn coded(code: &'static str, message: impl Into<String>) -> Self {
         Self {
             message: message.into(),
-            code: GIT_FAILED,
+            code,
         }
     }
 

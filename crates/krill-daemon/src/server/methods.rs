@@ -14,7 +14,9 @@ use krill_protocol::agent::{
 };
 use krill_protocol::api::{self, Empty};
 use krill_protocol::fs::FS_LIST;
-use krill_protocol::git::{GIT_DIFF, GIT_STATUS};
+use krill_protocol::git::{
+    GIT_BLAME, GIT_DIFF, GIT_LOG_FILE, GIT_REVERT_HUNK, GIT_SHOW, GIT_STAGE_HUNK, GIT_STATUS,
+};
 use krill_protocol::hello::PROTOCOL;
 #[cfg(unix)]
 use krill_protocol::push::{
@@ -27,16 +29,20 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use crate::chat::Chat;
+use crate::editor::Peer;
 use crate::events::Events;
 use crate::platform::{TERMINATE_SIGNAL, Wake};
 use crate::runtime::{HolderInfo, Runtime, RuntimeError, TermId, TermInfo, TermState};
 use crate::viewers::Viewer;
 
+#[cfg(unix)]
+use super::ConnectionOrigin;
+use super::Server;
 use super::streams::Channel;
-use super::{ConnectionOrigin, Server};
 
 mod agent_update;
 mod bots;
+mod editor;
 mod fs;
 mod git;
 mod layout;
@@ -55,11 +61,7 @@ pub(super) struct Reply<'a> {
 
 pub(super) fn dispatch<'a>(
     server: &'a Server,
-    #[cfg_attr(
-        not(unix),
-        expect(unused_variables, reason = "Push RPCs use the remote device on Unix")
-    )]
-    origin: &ConnectionOrigin,
+    peer: &Peer,
     request: Request,
     next_channel: Option<u32>,
     wake: Weak<Wake>,
@@ -70,13 +72,21 @@ pub(super) fn dispatch<'a>(
         stop: false,
     };
     reply.result = match request.method.as_str() {
-        api::ATTACH | api::EVENTS_SUBSCRIBE | CHAT_SUBSCRIBE => {
-            open_channel(server, request, next_channel, &mut reply.channel, wake)
-        }
+        api::ATTACH | api::EVENTS_SUBSCRIBE | CHAT_SUBSCRIBE => open_channel(
+            server,
+            peer,
+            request,
+            next_channel,
+            &mut reply.channel,
+            wake,
+        ),
         AGENT_SESSION_REPORT => report_session(&server.runtime, params(request.params)),
         FS_LIST => params(request.params).and_then(|params| fs::list(&params)),
         GIT_STATUS => params(request.params).and_then(|params| git::status(&params)),
         GIT_DIFF => params(request.params).and_then(|params| git::diff(&params)),
+        GIT_BLAME | GIT_LOG_FILE | GIT_SHOW | GIT_STAGE_HUNK | GIT_REVERT_HUNK => {
+            git::editor_call(server, peer, &request.method, &request.params)
+        }
         CHAT_REPLY => {
             params(request.params).and_then(|params| chat_reply(&server.runtime, &params))
         }
@@ -102,11 +112,24 @@ pub(super) fn dispatch<'a>(
         | api::REMOTE_REVOKE => remote_call(server, &request.method, request.params),
         #[cfg(unix)]
         PUSH_INFO | PUSH_REGISTER | PUSH_UNREGISTER | PUSH_TEST | PUSH_GATEWAY_SET => {
-            push_call(server, origin, &request.method, request.params)
+            push_call(server, &peer.origin, &request.method, request.params)
         }
-        _ => call(server, &request.method, request.params),
+        _ => call(server, peer, &request.method, request.params),
     };
     reply
+}
+
+pub(super) fn reply_limit(method: &str) -> usize {
+    use krill_protocol::{editor, wire};
+    match method {
+        editor::FS_READ
+        | editor::DOC_OPEN
+        | editor::DOC_LEASE
+        | editor::DOC_REVERT
+        | GIT_SHOW
+        | GIT_BLAME => wire::MAX_PAYLOAD,
+        _ => super::connection::RESPONSE_BYTES,
+    }
 }
 
 #[cfg(unix)]
@@ -153,6 +176,7 @@ fn push_call(
 
 fn open_channel<'a>(
     server: &'a Server,
+    peer: &Peer,
     request: Request,
     id: Option<u32>,
     channel: &mut Option<Channel<'a>>,
@@ -177,7 +201,8 @@ fn open_channel<'a>(
         }
         _ => {
             let _: Empty = params(request.params)?;
-            let events = Events::subscribe(&server.runtime, wake)
+            let outbox = server.editor.outbox.register(peer.conn, wake.clone());
+            let events = Events::subscribe(&server.runtime, outbox, wake)
                 .map_err(|error| rpc_error(-32003, error.to_string()))?;
             *channel = Some(Channel::events(events));
             value(api::EventsSubscribeResult { channel: id })
@@ -221,7 +246,7 @@ fn answer_prompt(runtime: &Runtime, params: &PromptAnswerParams) -> Result<Value
     }
 }
 
-fn call(server: &Server, method: &str, args: Value) -> Result<Value, RpcError> {
+fn call(server: &Server, peer: &Peer, method: &str, args: Value) -> Result<Value, RpcError> {
     let runtime = &server.runtime;
     match method {
         api::COMPUTER_CALL => server.computer.call(&params(args)?),
@@ -296,11 +321,11 @@ fn call(server: &Server, method: &str, args: Value) -> Result<Value, RpcError> {
         | api::WORKTREE_SHOW
         | api::WORKTREE_RM
         | api::WORKTREE_SET => projects::dispatch(server, method, args),
-        _ => call_more(server, method, args),
+        _ => call_more(server, peer, method, args),
     }
 }
 
-fn call_more(server: &Server, method: &str, args: Value) -> Result<Value, RpcError> {
+fn call_more(server: &Server, peer: &Peer, method: &str, args: Value) -> Result<Value, RpcError> {
     let runtime = &server.runtime;
     match method {
         krill_protocol::size::RECLAIM
@@ -365,7 +390,8 @@ fn call_more(server: &Server, method: &str, args: Value) -> Result<Value, RpcErr
                 Err(rpc_error(-32602, "only Claude limits are reported"))
             }
         }),
-        _ => orch::call(server, method, args),
+        _ => editor::call(server, peer, method, &args)
+            .unwrap_or_else(|| orch::call(server, method, args)),
     }
 }
 

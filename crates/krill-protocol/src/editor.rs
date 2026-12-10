@@ -114,6 +114,9 @@ pub struct DocSaveParams {
     pub path: String,
     /// Expected disk hash, or absent to use the buffer's last known disk hash.
     pub base_hash: Option<String>,
+    /// Only create a missing file, regardless of the buffer or supplied base hash.
+    #[serde(default)]
+    pub expect_missing: bool,
 }
 
 /// Arguments for changing a leased document.

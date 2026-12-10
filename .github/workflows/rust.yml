@@ -17,6 +17,7 @@ jobs:
       run:
         shell: bash
     env:
+      CARGO_BUILD_JOBS: "4"
       SKIP_CARGO_DENY: "1"
     steps:
       - uses: actions/checkout@v7
