@@ -3,8 +3,155 @@
 use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::editor::EditKey;
 
 use crate::uri::has_drive;
+
+/// Forwards a request to a language server.
+pub const LSP_REQUEST: &str = "lsp.request";
+/// Cancels a forwarded request.
+pub const LSP_CANCEL: &str = "lsp.cancel";
+/// Forwards a notification to a language server.
+pub const LSP_NOTIFY: &str = "lsp.notify";
+/// Answers a request from a language server.
+pub const LSP_REPLY: &str = "lsp.reply";
+/// Lists language server status.
+pub const LSP_STATUS: &str = "lsp.status";
+/// Stops a language server.
+pub const LSP_STOP: &str = "lsp.stop";
+
+/// Identifies an open document or an active language workspace.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum LspTarget {
+    /// Address the server for an open document.
+    Path {
+        /// Absolute document path.
+        path: String,
+    },
+    /// Address a server by language and workspace root.
+    Workspace {
+        /// Editor language ID.
+        lang: String,
+        /// Absolute workspace root.
+        root: String,
+    },
+}
+
+/// Forwards an LSP request and assigns a connection-local cancellation ID.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct LspRequestParams {
+    /// Connection-local request ID.
+    pub request_id: String,
+    /// Open document or workspace to address.
+    pub target: LspTarget,
+    /// LSP method name.
+    pub method: String,
+    /// Original LSP request parameters.
+    pub params: Value,
+}
+
+/// Contains the original result of a forwarded LSP request.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct LspRequestResult {
+    /// Result returned by the language server.
+    pub result: Value,
+}
+
+/// Cancels a pending request on the calling connection.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct LspCancelParams {
+    /// Connection-local request ID to cancel.
+    pub request_id: String,
+}
+
+/// Forwards an LSP notification.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct LspNotifyParams {
+    /// Open document or workspace to address.
+    pub target: LspTarget,
+    /// LSP notification name.
+    pub method: String,
+    /// Original LSP notification parameters.
+    pub params: Value,
+}
+
+/// Answers a server request previously delivered as an event.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct LspReplyParams {
+    /// Reply token from the event.
+    pub token: String,
+    /// Successful result, when supplied.
+    pub result: Option<Value>,
+    /// LSP error, when the request failed.
+    pub error: Option<LspReplyError>,
+}
+
+/// Carries an error to the language server.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct LspReplyError {
+    /// JSON-RPC error code.
+    pub code: i64,
+    /// JSON-RPC error message.
+    pub message: String,
+}
+
+/// Stops a language server for a workspace.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct LspStopParams {
+    /// Connection-local idempotency key.
+    pub key: EditKey,
+    /// Editor language ID.
+    pub lang: String,
+    /// Absolute workspace root.
+    pub root: String,
+}
+
+/// Lists the tracked language servers.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct LspStatusResult {
+    /// Current server status entries.
+    pub servers: Vec<LspServer>,
+}
+
+/// Describes one language server and its workspace.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct LspServer {
+    /// Server language ID.
+    pub lang: String,
+    /// Absolute workspace root.
+    pub root: String,
+    /// Display name of the executable.
+    pub server: String,
+    /// Process ID, when a process exists.
+    pub pid: Option<u32>,
+    /// Measured memory footprint of the server and its subprocesses.
+    pub footprint_bytes: u64,
+    /// Current lifecycle state.
+    pub state: LspState,
+    /// Most recent use in Unix milliseconds.
+    pub last_used: i64,
+    /// Initialize capabilities, available while running.
+    pub capabilities: Option<Value>,
+}
+
+/// Lifecycle of a language server.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LspState {
+    /// Waiting for initialization.
+    Starting,
+    /// Ready to handle requests.
+    Running,
+    /// Waiting to restart after an exit.
+    Restarting,
+    /// Restart attempts are exhausted.
+    Failed,
+    /// Shutting down.
+    Stopping,
+}
 
 /// Language supported by the editor.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
@@ -194,5 +341,90 @@ mod tests {
             assert_eq!(Lang::language_id(path), Some(id), "{path}");
         }
         assert_eq!(language_id("Makefile"), None);
+    }
+}
+
+#[cfg(test)]
+mod wire_tests {
+    use serde_json::json;
+
+    use super::{LspReplyParams, LspServer, LspState, LspTarget};
+    use crate::api::{Event, METHODS};
+
+    #[test]
+    fn lsp_event_wire_shape() {
+        let event = Event::Lsp {
+            lang: "rust".into(),
+            root: "/r".into(),
+            method: "$/progress".into(),
+            params: json!({"token": 1}),
+            token: None,
+        };
+        assert_eq!(
+            serde_json::to_value(event).unwrap(),
+            json!({"type": "lsp",
+            "lang": "rust", "root": "/r", "method": "$/progress", "params": {"token": 1}})
+        );
+    }
+
+    #[test]
+    fn target_is_path_or_workspace() {
+        assert_eq!(
+            serde_json::from_value::<LspTarget>(json!({"path": "/r/a.rs"})).unwrap(),
+            LspTarget::Path {
+                path: "/r/a.rs".into()
+            }
+        );
+        assert_eq!(
+            serde_json::from_value::<LspTarget>(json!({"lang": "go", "root": "/r"})).unwrap(),
+            LspTarget::Workspace {
+                lang: "go".into(),
+                root: "/r".into()
+            }
+        );
+        assert!(serde_json::from_value::<LspTarget>(json!({"root": "/r"})).is_err());
+    }
+
+    #[test]
+    fn reply_carries_result_or_error() {
+        let p: LspReplyParams = serde_json::from_value(
+            json!({"token": "1:1", "error": {"code": -32800, "message": "no"}}),
+        )
+        .unwrap();
+        assert_eq!((p.result, p.error.map(|e| e.code)), (None, Some(-32800)));
+    }
+
+    #[test]
+    fn status_server_wire_shape() {
+        let server = LspServer {
+            lang: "rust".into(),
+            root: "/r".into(),
+            server: "rust-analyzer".into(),
+            pid: None,
+            footprint_bytes: 0,
+            state: LspState::Restarting,
+            last_used: 5,
+            capabilities: None,
+        };
+        assert_eq!(
+            serde_json::to_value(server).unwrap(),
+            json!({"lang": "rust", "root": "/r",
+            "server": "rust-analyzer", "pid": null, "footprint_bytes": 0, "state": "restarting",
+            "last_used": 5, "capabilities": null})
+        );
+    }
+
+    #[test]
+    fn every_lsp_method_is_advertised() {
+        for method in [
+            "lsp.request",
+            "lsp.cancel",
+            "lsp.notify",
+            "lsp.reply",
+            "lsp.status",
+            "lsp.stop",
+        ] {
+            assert!(METHODS.contains(&method), "{method}");
+        }
     }
 }

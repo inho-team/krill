@@ -143,3 +143,15 @@ pub const INVALID_RANGE: &str = "invalid_range";
 
 /// The daemon is already running the maximum number of searches.
 pub const SEARCH_TOO_MANY: &str = "search_too_many";
+
+/// The requested language server is unavailable.
+pub const LSP_UNAVAILABLE: &str = "lsp_unavailable";
+
+/// No executable was found for the language server.
+pub const LSP_NOT_INSTALLED: &str = "lsp_not_installed";
+
+/// The language server request failed.
+pub const LSP_ERROR: &str = "lsp_error";
+
+/// The language server request was cancelled.
+pub const LSP_CANCELLED: &str = "lsp_cancelled";
