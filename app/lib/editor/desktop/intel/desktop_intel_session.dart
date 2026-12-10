@@ -6,6 +6,7 @@ import '../../../model/machine_state.dart';
 import '../../../model/protocol.dart';
 import '../../diagnostics.dart';
 import '../../document.dart';
+import '../../intel/document_request.dart';
 import '../../intel/intel_bridge.dart';
 import '../../intel/intel_document.dart';
 import '../../intel/navigation.dart';
@@ -14,6 +15,7 @@ import '../../lsp/lsp_client.dart';
 import '../../lsp/lsp_events.dart';
 import '../../lsp/lsp_status_model.dart';
 import 'editor_intel_pane.dart';
+import 'lsp_status_bar.dart';
 import 'server_requests.dart';
 
 class DesktopIntelSession {
@@ -24,6 +26,7 @@ class DesktopIntelSession {
     this.onLocations,
     this.onHierarchy,
     this.workspaceRoot,
+    this.onProblems,
   }) : _machine = machine,
        client = LspClient(call: machine.call, newKey: nextEditKey) {
     status = LspStatusModel(client: client, caps: caps, bridge: bridge);
@@ -58,6 +61,7 @@ class DesktopIntelSession {
   final VoidCallback? onLocations;
   final VoidCallback? onHierarchy;
   final String? Function()? workspaceRoot;
+  final VoidCallback? onProblems;
   final caps = CapabilityRegistry();
   late final LspStatusModel status;
   late final EditorDiagnostics diagnostics;
@@ -69,6 +73,7 @@ class DesktopIntelSession {
   bool _disposed = false;
   final _panes = <EditorIntelPane>{};
   final inlayEnabled = ValueNotifier<bool>(true);
+  static final dismissedInstallLanguages = <String>{};
   EditorIntelPane? _activePane;
 
   EditorIntelPane? get activePane =>
@@ -114,11 +119,27 @@ class DesktopIntelSession {
       detach: current?.detach ?? diagnostics.attach(intel),
     );
     final lang = intel.lang;
+    DocumentLspRequest? probe;
+    if (current == null &&
+        lang != null &&
+        _visible &&
+        serverForDocument(status.servers, lang, intel.path) == null) {
+      probe = DocumentLspRequest(intel, client, caps, status);
+      unawaited(
+        probe.run(
+          LspFeature.documentSymbol,
+          'textDocument/documentSymbol',
+          () => bridge.documentParams(path: intel.path),
+          (response) async => response,
+        ),
+      );
+    }
     status.setVisibleLanguages({
       for (final open in _attached.keys) ?bridge.langOf(path: open.path),
     });
     if (lang != null) status.refresh();
     return () {
+      probe?.cancel();
       final entry = _attached[doc];
       if (entry == null) return;
       if (entry.count > 1) {
