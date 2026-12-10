@@ -35,7 +35,9 @@ class _ParagraphImpl extends IParagraph {
   }
 
   @override
-  double get width => _applyFloatingPointHack(max(0, paragraph.longestLine));
+  // KRILL(multi-cursor): Measure horizontal extent lazily, once per layout.
+  // Round up to avoid inconsistent viewport calculations at fractional pixels.
+  late final double width = max(0, paragraph.longestLine).ceilToDouble();
 
   @override
   double get height => lineCount * preferredLineHeight;
@@ -179,24 +181,12 @@ class _ParagraphImpl extends IParagraph {
   bool _isUnicodeDirectionality(int value) {
     return value == 0x200F || value == 0x200E;
   }
-
-  // Unfortunately, using full precision floating point here causes bad layouts
-  // because floating point math isn't associative. If we add and subtract
-  // padding, for example, we'll get different values when we estimate sizes and
-  // when we actually compute layout because the operations will end up associated
-  // differently. To work around this problem for now, we round fractional pixel
-  // values up to the nearest whole pixel value. The right long-term fix is to do
-  // layout using fixed precision arithmetic.
-  double _applyFloatingPointHack(double layoutValue) {
-    return layoutValue.ceilToDouble();
-  }
-
 }
 
 class _CodeParagraphProvider {
 
-  // KRILL(multi-cursor): Key by source text and compare spans only on a hit.
-  final Map<String, (TextSpan, _ParagraphImpl)> _cachedParagraphs;
+  // KRILL(multi-cursor): Keep plain and decorated variants of the same text.
+  final Map<(String, TextSpan?), _ParagraphImpl> _cachedParagraphs;
 
   // KRILL(multi-cursor): Compare the Flutter style before creating a native style.
   TextStyle? _style;
@@ -253,9 +243,10 @@ class _CodeParagraphProvider {
       );
       clearCache();
     }
-    final cached = _cachedParagraphs[lineText];
-    if (cached != null && cached.$1 == span) {
-      return cached.$2;
+    final key = (lineText, isBaseSpan ? null : span);
+    final cached = _cachedParagraphs[key];
+    if (cached != null) {
+      return cached;
     }
     final _ParagraphImpl impl;
     // Trucate the span if it's too long.
@@ -267,10 +258,10 @@ class _CodeParagraphProvider {
       impl = _build(span, plainText, false, isBaseSpan);
     }
     // KRILL(multi-cursor): Bound the cache independently of syntax refreshes.
-    if (cached == null && _cachedParagraphs.length >= 256) {
+    if (_cachedParagraphs.length >= 256) {
       _cachedParagraphs.remove(_cachedParagraphs.keys.first);
     }
-    _cachedParagraphs[lineText] = (span, impl);
+    _cachedParagraphs[key] = impl;
     return impl;
   }
 
