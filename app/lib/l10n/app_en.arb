@@ -1002,5 +1002,37 @@
         "type": "String"
       }
     }
+  },
+  "scm_log_title": "History · {folder}",
+  "@scm_log_title": {
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+  "scm_log_empty": "No commits yet.",
+  "scm_log_select_commit": "Select a commit to see its changes.",
+  "scm_log_confirm_pick": "Cherry-pick {count, plural, one{1 commit} other{{count} commits}} onto the current branch {branch}?",
+  "@scm_log_confirm_pick": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "branch": {
+        "type": "String"
+      }
+    }
+  },
+  "scm_log_confirm_revert": "Revert {count, plural, one{1 commit} other{{count} commits}} on the current branch {branch}?",
+  "@scm_log_confirm_revert": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "branch": {
+        "type": "String"
+      }
+    }
   }
 }

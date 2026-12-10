@@ -1268,6 +1268,11 @@ class _DesktopShellState extends State<DesktopShell> {
                 machine: _machine,
                 space: space,
                 gitRoot: _changeRoots[space.id],
+                onGitLogConflict: () => setState(() {
+                  _openPanels[space.id] = DesktopPanelKind.changes;
+                  _lastPanels[space.id] = DesktopPanelKind.changes;
+                  _panelRefresh++;
+                }),
                 onStage: () => setState(() => _panelRefresh++),
                 commentTargetBySpace: tabs.commentTargetBySpace,
                 onCommentFeedback: (result) {
@@ -1336,6 +1341,13 @@ class _DesktopShellState extends State<DesktopShell> {
                   ),
                 ),
                 onGitRoot: (root) => _changeRoots[space.id] = root,
+                onOpenLog: () {
+                  if (_changeRoots[space.id] case final root?) {
+                    unawaited(
+                      _openEditorTabs().open(space.id, GitLogTab(root)),
+                    );
+                  }
+                },
                 onClose: () => _togglePanel(space, kind),
                 onResize: (delta) => setState(
                   () => _panelWidth = (width + delta).clamp(

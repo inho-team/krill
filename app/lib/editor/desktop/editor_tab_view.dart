@@ -6,6 +6,8 @@ import '../../desktop/sheet.dart';
 import '../../l10n/app_localizations.dart';
 import '../../model/machine_state.dart';
 import '../../model/protocol.dart';
+import '../../scm/git_log_view.dart';
+import '../../scm/scm_model.dart';
 import '../comments.dart';
 import '../intel/intel_document.dart';
 import 'comment_composer.dart';
@@ -38,6 +40,7 @@ class EditorTabView extends StatefulWidget {
     this.onCommentFeedback,
     this.commentTargetBySpace,
     this.onStage,
+    this.onGitLogConflict,
   });
 
   final EditorTab tab;
@@ -48,7 +51,7 @@ class EditorTabView extends StatefulWidget {
   final String? gitRoot;
   final ValueChanged<CommentSendResult>? onCommentFeedback;
   final Map<String, int>? commentTargetBySpace;
-  final VoidCallback? onStage;
+  final VoidCallback? onStage, onGitLogConflict;
 
   @override
   State<EditorTabView> createState() => _EditorTabViewState();
@@ -68,6 +71,7 @@ class _EditorTabViewState extends State<EditorTabView> {
   EditorDocument? _historyDoc;
   Future<String>? _historyBase;
   Object? _historyIdentity;
+  ScmModel? _logScm;
 
   void _watchBlame(EditorDocument doc) {
     if (_blameDoc == doc) return;
@@ -225,6 +229,7 @@ class _EditorTabViewState extends State<EditorTabView> {
   @override
   void initState() {
     super.initState();
+    _initLogScm();
     _diffGutter.onAddComment = _commentAt;
     if (tab.kind is DiffTab) tab.drafts.addListener(_draftsChanged);
     if (tab.kind is DiffTab) {
@@ -232,8 +237,32 @@ class _EditorTabViewState extends State<EditorTabView> {
     }
   }
 
+  void _initLogScm() {
+    final machine = widget.machine;
+    final kind = tab.kind;
+    if (machine != null && kind is GitLogTab) {
+      _logScm = ScmModel(
+        call: machine.call,
+        raw: machine.rawEvents,
+        path: kind.path,
+        reconnected: machine.reconnected,
+      );
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant EditorTabView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.machine != widget.machine || oldWidget.tab != tab) {
+      _logScm?.dispose();
+      _logScm = null;
+      _initLogScm();
+    }
+  }
+
   @override
   void dispose() {
+    _logScm?.dispose();
     if (tab.kind is DiffTab) tab.drafts.removeListener(_draftsChanged);
     _diffGutter.dispose();
     _git?.dispose();
@@ -384,6 +413,18 @@ class _EditorTabViewState extends State<EditorTabView> {
 
   @override
   Widget build(BuildContext context) {
+    if (tab.kind case final GitLogTab log) {
+      final machine = widget.machine;
+      if (machine == null) return const SizedBox.shrink();
+      return GitLogView(
+        key: ObjectKey(_logScm),
+        call: machine.call,
+        raw: machine.rawEvents,
+        path: log.path,
+        model: _logScm,
+        onConflict: widget.onGitLogConflict,
+      );
+    }
     if (tab.kind case final HistoryTab history) return _history(history);
     if (tab.doc == null) {
       return const Center(child: CircularProgressIndicator());

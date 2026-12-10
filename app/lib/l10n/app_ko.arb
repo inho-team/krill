@@ -1002,5 +1002,37 @@
         "type": "String"
       }
     }
+  },
+  "scm_log_title": "기록 · {folder}",
+  "scm_log_empty": "아직 커밋이 없어요.",
+  "scm_log_select_commit": "커밋을 고르면 변경 내용을 볼 수 있어요.",
+  "scm_log_confirm_pick": "커밋 {count}개를 현재 브랜치 {branch}에 cherry-pick해요.",
+  "scm_log_confirm_revert": "커밋 {count}개를 현재 브랜치 {branch}에서 revert해요.",
+  "@scm_log_title": {
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+  "@scm_log_confirm_pick": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "branch": {
+        "type": "String"
+      }
+    }
+  },
+  "@scm_log_confirm_revert": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "branch": {
+        "type": "String"
+      }
+    }
   }
 }

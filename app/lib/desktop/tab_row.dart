@@ -235,7 +235,10 @@ class DesktopTabRow extends StatelessWidget {
 
   Widget _editorTab(AppLocalizations l10n, EditorTab tab) {
     final selected = tab.id == activeEditor;
-    final title = editorBasename(tab.kind.path);
+    final basename = editorBasename(tab.kind.path);
+    final title = tab.kind is GitLogTab
+        ? l10n.scm_log_title(basename)
+        : basename;
     final dirty = tab.doc?.dirty == true;
     return Semantics(
       selected: selected,
