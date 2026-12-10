@@ -89,6 +89,8 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void duplicateSelectionLines({bool down = true}) {
+    // KRILL(multi-cursor): Duplicate each selected block once.
+    if (hasMultipleSelections) return _duplicateLineBlocks(down: down);
     final first = selection.startIndex;
     final last = selection.endIndex;
     final at = down ? last + 1 : first;
@@ -106,6 +108,14 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
       );
     });
     makeCursorCenterIfInvisible();
+  }
+
+  // KRILL(multi-cursor): Use the formatter independently for each selected block.
+  @override
+  void toggleComment(CodeCommentFormatter formatter, bool single) {
+    if (hasMultipleSelections) return _toggleLineBlockComments(formatter, single);
+    final formatted = formatter.format(value, indent, single);
+    runRevocableOp(() => value = formatted);
   }
 
   @override
@@ -473,11 +483,15 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void moveSelectionLinesUp() {
+    // KRILL(multi-cursor): Move each block with the adjacent row above it.
+    if (hasMultipleSelections) return _moveLineBlocks(down: false);
     runRevocableOp(_moveSelectionLinesUp);
   }
 
   @override
   void moveSelectionLinesDown() {
+    // KRILL(multi-cursor): Move each block with the adjacent row below it.
+    if (hasMultipleSelections) return _moveLineBlocks(down: true);
     runRevocableOp(_moveSelectionLinesDown);
   }
 
@@ -1030,16 +1044,22 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void deleteLineForward() {
+    // KRILL(multi-cursor): Delete to the end of each caret's line.
+    if (hasMultipleSelections) return _applyCursorOperation(_CursorOperation.lineForward);
     runRevocableOp(_deleteLineForward);
   }
 
   @override
   void deleteLineBackward() {
+    // KRILL(multi-cursor): Delete to the start of each caret's line.
+    if (hasMultipleSelections) return _applyCursorOperation(_CursorOperation.lineBackward);
     runRevocableOp(_deleteLineBackward);
   }
 
   @override
   void deleteSelectionLines([bool keepExtentOffset = true]) {
+    // KRILL(multi-cursor): Delete the union of selected line blocks.
+    if (hasMultipleSelections) return _deleteLineBlocks(keepExtentOffset);
     runRevocableOp(() {
       _deleteSelectionLines(keepExtentOffset);
     });
@@ -1082,16 +1102,22 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void applyNewLine() {
+    // KRILL(multi-cursor): Compute indentation and bracket placement per caret.
+    if (hasMultipleSelections) return _newLineAtSelections();
     runRevocableOp(_applyNewLine);
   }
 
   @override
   void applyIndent() {
+    // KRILL(multi-cursor): Insert per-caret tabs or indent the selected blocks.
+    if (hasMultipleSelections) return _indentAtSelections(outdent: false);
     runRevocableOp(_applyIndent);
   }
 
   @override
   void applyOutdent() {
+    // KRILL(multi-cursor): Outdent each selected row once.
+    if (hasMultipleSelections) return _indentAtSelections(outdent: true);
     runRevocableOp(_applyOutdent);
   }
 
@@ -2413,6 +2439,10 @@ class _CodeLineEditingControllerDelegate implements CodeLineEditingController {
 
   @override
   void duplicateSelectionLines({bool down = true}) => _delegate.duplicateSelectionLines(down: down);
+
+  // KRILL(multi-cursor): Forward block comment operations to the shared controller.
+  @override
+  void toggleComment(CodeCommentFormatter formatter, bool single) => _delegate.toggleComment(formatter, single);
 
   late CodeLineEditingController _delegate;
   final List<ui.VoidCallback> _listeners = [];

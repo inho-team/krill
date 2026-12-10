@@ -1,10 +1,17 @@
 part of re_editor;
 
 class _CursorEdit {
-  const _CursorEdit(this.range, this.text);
+  const _CursorEdit(
+    this.range,
+    this.text, {
+    this.caret,
+    this.keepSelection = false,
+  });
 
   final CodeLineSelection range;
   final String text;
+  final int? caret;
+  final bool keepSelection;
 }
 
 class _AppliedEdit {
@@ -29,10 +36,11 @@ _MultiEditResult _applyCursorEdits(
 ) {
   final ordered = [
     for (var i = 0; i < perCursor.length; i++)
-      for (final edit in perCursor[i]) (owner: i, edit: edit),
+      for (final edit in perCursor[i])
+        (owner: i, edit: edit, start: edit.range.start),
   ];
   ordered.sort((a, b) {
-    final start = _comparePositions(a.edit.range.start, b.edit.range.start);
+    final start = _comparePositions(a.start, b.start);
     return start == 0 ? a.owner.compareTo(b.owner) : start;
   });
   final lines = value.codeLines;
@@ -48,21 +56,26 @@ _MultiEditResult _applyCursorEdits(
   final applied = <_AppliedEdit>[];
   final placements = <int, CodeLineSelection>{};
   for (var i = 0; i < ordered.length; i++) {
-    final (owner: owner, edit: edit) = ordered[i];
-    final start = edit.range.start;
+    final (owner: owner, edit: edit, start: start) = ordered[i];
     var end = edit.range.end;
-    if (i + 1 < ordered.length &&
-        end.isAfter(ordered[i + 1].edit.range.start)) {
-      end = ordered[i + 1].edit.range.start;
+    if (i + 1 < ordered.length && end.isAfter(ordered[i + 1].start)) {
+      end = ordered[i + 1].start;
     }
     if (_comparePositions(start, end) == 0 && edit.text.isEmpty) continue;
     final parts = edit.text.isMultiline ? edit.text.textLines : [edit.text];
     final placement = writer.replace(start, end, parts);
     applied.add(placement);
-    placements[owner] = CodeLineSelection.fromPosition(
-      position: placement.newEnd.copyWith(affinity: edit.range.extentAffinity),
-    );
-    final removed = _rangeText(lines, start, end, lineBreak);
+    if (!edit.keepSelection) {
+      final caret = edit.caret == null
+          ? placement.newEnd
+          : _positionInReplacement(placement.newStart, parts, edit.caret!);
+      placements[owner] = CodeLineSelection.fromPosition(
+        position: caret.copyWith(affinity: edit.range.extentAffinity),
+      );
+    }
+    final removed = start.index == end.index
+        ? writer.sourceLine(start.index).substring(start.offset, end.offset)
+        : _rangeText(lines, start, end, lineBreak);
     final inserted = parts.join(lineBreak.value);
     if (removed == inserted) continue;
     final startLine = docLine(start.index);
@@ -107,10 +120,16 @@ _MultiEditResult _applyCursorEdits(
 }
 
 class _MultiEditWriter {
-  _MultiEditWriter(this.source);
+  _MultiEditWriter(CodeLines source)
+    : _source = source.toList(),
+      _sourceSegments = source.segments;
 
-  final CodeLines source;
-  final CodeLines _output = CodeLines.empty();
+  final List<CodeLine> _source;
+  final List<CodeLineSegment> _sourceSegments;
+  final List<CodeLineSegment> _output = [];
+  List<CodeLine> _pending = [];
+  var _segmentIndex = 0;
+  var _segmentStart = 0;
   var _line = 0;
   var _column = 0;
   var _written = 0;
@@ -124,20 +143,20 @@ class _MultiEditWriter {
     if (start.index != _line) {
       _flushPartialLine();
       if (_line < start.index) {
-        _output.addFrom(source, _line, start.index);
+        _appendFrom(_line, start.index);
         _written += start.index - _line;
       }
       _line = start.index;
     }
     final prefix =
-        (_partial ?? '') + source[_line].substring(_column, start.offset);
+        (_partial ?? '') + _source[_line].substring(_column, start.offset);
     final newStart = CodeLinePosition(index: _written, offset: prefix.length);
     if (parts.length == 1) {
       _partial = prefix + parts.first;
     } else {
-      _output.add(CodeLine(prefix + parts.first));
+      _append(CodeLine(prefix + parts.first));
       for (var i = 1; i < parts.length - 1; i++) {
-        _output.add(CodeLine(parts[i]));
+        _append(CodeLine(parts[i]));
       }
       _written += parts.length - 1;
       _partial = parts.last;
@@ -155,7 +174,7 @@ class _MultiEditWriter {
   void _flushPartialLine() {
     final partial = _partial;
     if (partial == null) return;
-    _output.add(CodeLine(partial + source[_line].substring(_column)));
+    _append(CodeLine(partial + _source[_line].substring(_column)));
     _partial = null;
     _line++;
     _column = 0;
@@ -164,9 +183,62 @@ class _MultiEditWriter {
 
   CodeLines finish() {
     _flushPartialLine();
-    _output.addFrom(source, _line);
-    return _output;
+    _appendFrom(_line, _source.length);
+    _flushSegment();
+    return CodeLines(_output);
   }
+
+  CodeLine sourceLine(int index) => _source[index];
+
+  void _append(CodeLine line) {
+    _pending.add(line);
+    if (_pending.length == _kCodeLineSegamentDefaultSize) _flushSegment();
+  }
+
+  void _flushSegment() {
+    if (_pending.isEmpty) return;
+    _output.add(CodeLineSegment.of(codeLines: _pending, dirty: true));
+    _pending = [];
+  }
+
+  void _appendFrom(int first, int end) {
+    while (first < end) {
+      final segment = _sourceSegments[_segmentIndex];
+      final segmentEnd = _segmentStart + segment.length;
+      if (first >= segmentEnd) {
+        _segmentIndex++;
+        _segmentStart = segmentEnd;
+        continue;
+      }
+      if (first == _segmentStart && segmentEnd <= end) {
+        _flushSegment();
+        _output.add(segment.dirty ? segment : segment.copyWith(dirty: true));
+        first = segmentEnd;
+      } else {
+        final limit = min(end, segmentEnd);
+        while (first < limit) {
+          _append(_source[first++]);
+        }
+      }
+    }
+  }
+}
+
+CodeLinePosition _positionInReplacement(
+  CodeLinePosition start,
+  List<String> parts,
+  int offset,
+) {
+  var line = 0;
+  while (line < parts.length - 1 && offset > parts[line].length) {
+    offset -= parts[line].length + 1;
+    line++;
+  }
+  return CodeLinePosition(
+    index: start.index + line,
+    offset:
+        (line == 0 ? start.offset : 0) + offset.clamp(0, parts[line].length),
+  );
 }
 
 String _rangeText(

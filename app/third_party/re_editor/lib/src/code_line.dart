@@ -61,6 +61,8 @@ abstract class CodeLineEditingController extends ValueNotifier<CodeLineEditingVa
   });
   void applyLocalEdits(List<CodeTextEdit> edits, {({int line, int character})? caretAfter});
   void duplicateSelectionLines({bool down = true});
+  // KRILL(multi-cursor): Apply comment formatting across all selected blocks.
+  void toggleComment(CodeCommentFormatter formatter, bool single);
 
   /// Creates a controller for an editor field.
   ///

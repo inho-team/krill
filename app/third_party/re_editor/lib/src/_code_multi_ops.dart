@@ -4,6 +4,8 @@ enum _CursorOperation {
   deleteSelection,
   backward,
   forward,
+  lineBackward,
+  lineForward,
   wordBackward,
   wordForward,
   transpose,
@@ -97,6 +99,10 @@ extension _MultiCursorOperations on _CodeLineEditingControllerImpl {
         return _deleteEarlier(lines, position, text);
       case _CursorOperation.backward:
         return _deleteEarlier(lines, position, text);
+      case _CursorOperation.lineBackward:
+        return column == 0
+            ? _deleteEarlier(lines, position, text)
+            : _deleteBetween(position.copyWith(offset: 0), position);
       case _CursorOperation.wordForward:
         if (column < text.length)
           return _deleteBetween(
@@ -106,6 +112,10 @@ extension _MultiCursorOperations on _CodeLineEditingControllerImpl {
         return _deleteLater(lines, position, text);
       case _CursorOperation.forward:
         return _deleteLater(lines, position, text);
+      case _CursorOperation.lineForward:
+        return column == text.length
+            ? _deleteLater(lines, position, text)
+            : _deleteBetween(position, position.copyWith(offset: text.length));
     }
   }
 
@@ -235,3 +245,350 @@ extension _MultiCursorOperations on _CodeLineEditingControllerImpl {
 
 _CursorEdit _deleteBetween(CodeLinePosition start, CodeLinePosition end) =>
     _CursorEdit(_selectionBetween(start, end), '');
+
+class _LineBlock {
+  _LineBlock(this.first, this.last, int owner) : owners = [owner];
+
+  final int first;
+  int last;
+  final List<int> owners;
+  int get length => last - first + 1;
+}
+
+List<_LineBlock> _lineBlocks(List<CodeLineSelection> selections) {
+  final blocks = <_LineBlock>[];
+  for (var i = 0; i < selections.length; i++) {
+    final selection = selections[i];
+    final first = selection.startIndex;
+    final last =
+        selection.endIndex -
+        (selection.endIndex > first && selection.endOffset == 0 ? 1 : 0);
+    if (blocks.isEmpty || first > blocks.last.last + 1) {
+      blocks.add(_LineBlock(first, last, i));
+    } else {
+      final block = blocks.last;
+      block.last = max(block.last, last);
+      block.owners.add(i);
+    }
+  }
+  return blocks;
+}
+
+extension _MultiLineOperations on _CodeLineEditingControllerImpl {
+  CodeLineEditingValue get _lineEditValue =>
+      _expandFoldsForRanges(value, selections.items);
+
+  void _newLineAtSelections() {
+    final working = _lineEditValue;
+    final lines = working.codeLines;
+    _publishCursorEdits(
+      _applyCursorEdits(working, [
+        for (final selection in working.selections.items)
+          [_newLineEdit(lines, selection)],
+      ], lineBreak),
+    );
+  }
+
+  _CursorEdit _newLineEdit(CodeLines lines, CodeLineSelection selection) {
+    final before = lines[selection.startIndex].substring(
+      0,
+      selection.startOffset,
+    );
+    final after = lines[selection.endIndex].substring(selection.endOffset);
+    final align = RegExp(r'^[ \t]*').stringMatch(before)!;
+    final left = before.trimRight();
+    final right = after.trimLeft();
+    if (left.isEmpty ||
+        right.isEmpty ||
+        !_kClosures.contains(left[left.length - 1] + right[0])) {
+      return _CursorEdit(selection, '\n$align');
+    }
+    return _CursorEdit(
+      selection,
+      '\n$align$indent\n$align',
+      caret: 1 + align.length + indent.length,
+    );
+  }
+
+  void _indentAtSelections({required bool outdent}) {
+    final working = _lineEditValue;
+    final lines = working.codeLines;
+    final items = working.selections.items;
+    final inline =
+        !outdent &&
+        items.every(
+          (selection) =>
+              selection.isSameLine &&
+              (selection.isCollapsed ||
+                  selection.startOffset != 0 ||
+                  selection.endOffset != lines[selection.endIndex].length),
+        );
+    if (inline) {
+      _publishCursorEdits(
+        _applyCursorEdits(working, [
+          for (final selection in items)
+            [
+              _CursorEdit(
+                selection,
+                options.useTabs
+                    ? indent
+                    : ' ' *
+                          (indent.length -
+                              selection.startOffset % indent.length),
+              ),
+            ],
+        ], lineBreak),
+      );
+      return;
+    }
+    final edits = <(int, _CursorEdit)>[];
+    for (final block in _lineBlocks(items)) {
+      for (var line = block.first; line <= block.last; line++) {
+        final length = !outdent
+            ? 0
+            : options.useTabs && lines[line].text.startsWith('\t')
+            ? 1
+            : min(indent.length, lines[line].text.indentLength);
+        edits.add((
+          block.owners.first,
+          _CursorEdit(
+            _lineRange(line, 0, line, length),
+            outdent ? '' : indent,
+            keepSelection: true,
+          ),
+        ));
+      }
+    }
+    _publishCursorEdits(_applyOwnedCursorEdits(working, edits, lineBreak));
+  }
+
+  void _moveLineBlocks({required bool down}) {
+    final working = _lineEditValue;
+    final lines = working.codeLines;
+    final blocks = _lineBlocks(working.selections.items);
+    if (down ? blocks.last.last == lines.length - 1 : blocks.first.first == 0)
+      return;
+    final edits = <(int, _CursorEdit)>[];
+    for (final block in blocks) {
+      final first = down ? block.first : block.first - 1;
+      final last = down ? block.last + 1 : block.last;
+      final neighbor = lines[down ? last : first].text;
+      final text = lines
+          .sublines(block.first, block.last + 1)
+          .asString(lineBreak);
+      final replacement = down ? '$neighbor\n$text' : '$text\n$neighbor';
+      edits.add((
+        block.owners.first,
+        _CursorEdit(
+          _lineRange(first, 0, last, lines[last].length),
+          replacement,
+        ),
+      ));
+    }
+    final result = _applyOwnedCursorEdits(working, edits, lineBreak);
+    _publishWithBlockCarets(result, working, [
+      for (final selection in working.selections.items)
+        _shiftSelectionLines(selection, down ? 1 : -1, result.value.codeLines),
+    ]);
+  }
+
+  void _duplicateLineBlocks({required bool down}) {
+    final working = _lineEditValue;
+    final lines = working.codeLines;
+    final items = working.selections.items;
+    final edits = <(int, _CursorEdit)>[];
+    final shifts = List<int>.filled(items.length, 0);
+    var added = 0;
+    for (final block in _lineBlocks(items)) {
+      final text =
+          '\n${lines.sublines(block.first, block.last + 1).asString(lineBreak)}';
+      final end = CodeLineSelection.collapsed(
+        index: block.last,
+        offset: lines[block.last].length,
+      );
+      edits.add((block.owners.first, _CursorEdit(end, text)));
+      for (final owner in block.owners) {
+        shifts[owner] = added + (down ? block.length : 0);
+      }
+      added += block.length;
+    }
+    final result = _applyOwnedCursorEdits(working, edits, lineBreak);
+    _publishWithBlockCarets(result, working, [
+      for (var i = 0; i < items.length; i++)
+        _shiftSelectionLines(items[i], shifts[i], result.value.codeLines),
+    ]);
+  }
+
+  void _deleteLineBlocks(bool keepExtentOffset) {
+    final working = _lineEditValue;
+    final items = working.selections.items;
+    final blocks = _lineBlocks(items);
+    final edits = _lineDeletionEdits(working.codeLines, blocks);
+    final result = _applyOwnedCursorEdits(working, edits, lineBreak);
+    final lines = result.value.codeLines;
+    final carets = [...items];
+    var removed = 0;
+    for (final block in blocks) {
+      final target = min(block.first - removed, lines.length - 1);
+      for (final owner in block.owners) {
+        carets[owner] = CodeLineSelection.collapsed(
+          index: target,
+          offset: keepExtentOffset
+              ? min(items[owner].extentOffset, lines[target].length)
+              : 0,
+        );
+      }
+      removed += block.length;
+    }
+    _publishWithBlockCarets(result, working, carets);
+  }
+
+  void _toggleLineBlockComments(CodeCommentFormatter formatter, bool single) {
+    final working = _lineEditValue;
+    final lines = working.codeLines;
+    final items = working.selections.items;
+    final edits = <(int, _CursorEdit)>[];
+    final mapped = [...items];
+    var shift = 0;
+    for (final block in _lineBlocks(items)) {
+      final original = lines.sublines(block.first, block.last + 1);
+      final scratch = CodeLineEditingValue(
+        codeLines: original,
+        selection: _lineRange(0, 0, original.length - 1, original.last.length),
+      );
+      final updated = formatter.format(scratch, indent, single).codeLines;
+      edits.add((
+        block.owners.first,
+        _CursorEdit(
+          _lineRange(block.first, 0, block.last, lines[block.last].length),
+          updated.asString(lineBreak),
+        ),
+      ));
+      for (final owner in block.owners) {
+        mapped[owner] = _remapSelection(
+          items[owner],
+          (point) => _positionAfterComment(
+            point,
+            block.first,
+            shift,
+            original,
+            updated,
+          ),
+        );
+      }
+      shift += updated.length - original.length;
+    }
+    _publishWithBlockCarets(
+      _applyOwnedCursorEdits(working, edits, lineBreak),
+      working,
+      mapped,
+    );
+  }
+
+  void _publishWithBlockCarets(
+    _MultiEditResult result,
+    CodeLineEditingValue working,
+    List<CodeLineSelection> items,
+  ) {
+    _publishCursorEdits((
+      value: result.value.copyWith(
+        selections: CodeLineSelections.normalize(
+          items,
+          working.selections.primaryIndex,
+        ),
+      ),
+      batch: result.batch,
+      inverse: result.inverse,
+    ));
+  }
+}
+
+List<(int, _CursorEdit)> _lineDeletionEdits(
+  CodeLines lines,
+  List<_LineBlock> blocks,
+) {
+  final edits = <(int, _CursorEdit)>[];
+  for (final block in blocks) {
+    final length = lines.length;
+    final CodeLineSelection range;
+    if (block.last < length - 1) {
+      range = _lineRange(block.first, 0, block.last + 1, 0);
+    } else if (block.first > 0) {
+      range = _lineRange(
+        block.first - 1,
+        lines[block.first - 1].length,
+        block.last,
+        lines.last.length,
+      );
+    } else {
+      range = _lineRange(0, 0, block.last, lines.last.length);
+    }
+    edits.add((block.owners.first, _CursorEdit(range, '')));
+  }
+  return edits;
+}
+
+_MultiEditResult _applyOwnedCursorEdits(
+  CodeLineEditingValue value,
+  List<(int, _CursorEdit)> edits,
+  TextLineBreak lineBreak,
+) {
+  final perCursor = List.generate(
+    value.selections.items.length,
+    (_) => <_CursorEdit>[],
+  );
+  for (final (owner, edit) in edits) {
+    perCursor[owner].add(edit);
+  }
+  return _applyCursorEdits(value, perCursor, lineBreak);
+}
+
+CodeLineSelection _lineRange(
+  int line,
+  int column,
+  int endLine,
+  int endColumn,
+) => _selectionBetween(
+  CodeLinePosition(index: line, offset: column),
+  CodeLinePosition(index: endLine, offset: endColumn),
+);
+
+CodeLineSelection _shiftSelectionLines(
+  CodeLineSelection selection,
+  int shift,
+  CodeLines lines,
+) => _remapSelection(selection, (point) {
+  final index = point.index + shift;
+  return index < lines.length
+      ? point.copyWith(index: index)
+      : point.copyWith(index: lines.length - 1, offset: lines.last.length);
+});
+
+CodeLinePosition _positionAfterComment(
+  CodeLinePosition point,
+  int first,
+  int shift,
+  CodeLines before,
+  CodeLines after,
+) {
+  final offset = point.index - first;
+  if (offset >= before.length)
+    return point.copyWith(
+      index: point.index + shift + after.length - before.length,
+    );
+  final line = min(offset, after.length - 1);
+  final original = before[offset].text;
+  final updated = after[line].text;
+  var prefix = 0;
+  while (prefix < min(original.length, updated.length) &&
+      original.codeUnitAt(prefix) == updated.codeUnitAt(prefix)) {
+    prefix++;
+  }
+  final column = point.offset <= prefix
+      ? point.offset
+      : (point.offset + updated.length - original.length).clamp(
+          prefix,
+          updated.length,
+        );
+  return point.copyWith(index: first + shift + line, offset: column);
+}

@@ -167,6 +167,12 @@ class _CodeShortcutActions extends StatelessWidget {
       actions.editingController.applyOutdent();
     },
     CodeShortcutCommentIntent: (intent, actions) {
+      // KRILL(multi-cursor): Format each selected block in one undo step.
+      final formatter = actions.commentFormatter;
+      if (formatter != null && actions.editingController.hasMultipleSelections) {
+        actions.editingController.toggleComment(formatter, (intent as CodeShortcutCommentIntent).single);
+        return;
+      }
       final CodeLineEditingValue? value = actions.commentFormatter?.format(
           actions.editingController.value,
           actions.editingController.options.indent,
