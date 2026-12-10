@@ -25,6 +25,45 @@ void main() {
     },
   );
 
+  test('opening_an_alias_reuses_the_existing_file_tab', () async {
+    final rpc = FakeEditorRpc()..canonicalPath = path;
+    final tabs = EditorTabs(registry: DocRegistry(rpc: rpc));
+    addTearDown(tabs.dispose);
+    await tabs.open('space', const FileTab(path));
+    final original = tabs.activeTab('space')!;
+
+    await tabs.open(
+      'space',
+      const FileTab('/alias/link.rs'),
+      line: 40,
+      character: 3,
+    );
+
+    expect(tabs.tabsOf('space'), [original]);
+    expect(tabs.activeTab('space'), same(original));
+    expect((original.line, original.character, original.reveal), (40, 3, 1));
+    expect(await tabs.close('space', original.id), isTrue);
+    expect(rpc.called('doc.close').single['path'], path);
+  });
+
+  test('opening_two_aliases_concurrently_keeps_one_file_tab', () async {
+    final rpc = FakeEditorRpc()..canonicalPath = path;
+    final tabs = EditorTabs(registry: DocRegistry(rpc: rpc));
+    addTearDown(tabs.dispose);
+
+    await Future.wait([
+      tabs.open('space', const FileTab('/alias/link.rs')),
+      tabs.open('space', const FileTab('/another/file.rs')),
+    ]);
+
+    final tab = tabs.tabsOf('space').single;
+    expect(tab.kind.path, path);
+    expect(tabs.activeTab('space'), same(tab));
+    expect(rpc.called('doc.close'), isEmpty);
+    expect(await tabs.close('space', tab.id), isTrue);
+    expect(rpc.called('doc.close').single['path'], path);
+  });
+
   test('close_dirty_asks_and_cancel_keeps_tab', () async {
     final rpc = FakeEditorRpc();
     final tabs = EditorTabs(registry: DocRegistry(rpc: rpc));

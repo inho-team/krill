@@ -8,6 +8,7 @@ import 'syntax.dart';
 class _Entry {
   _Entry(this.doc);
   final EditorDocument doc;
+  late final Future<void> ready = doc.finishOpen();
   int refs = 1;
 }
 
@@ -35,45 +36,61 @@ class DocRegistry {
     return result;
   }
 
-  Future<EditorDocument> acquire(String path) => _serialize(() async {
-    if (_entries[canonicalPath(path)] case final entry?) {
-      entry.refs++;
-      return entry.doc;
+  _Entry? _retain(String canonical) {
+    final entry = _entries[canonical];
+    if (entry != null) entry.refs++;
+    return entry;
+  }
+
+  Future<EditorDocument> acquire(String path) async {
+    if (_retain(canonicalPath(path)) case final cached?) {
+      await cached.ready;
+      return cached.doc;
     }
     final config = readConfig == null
         ? const EditorConfig()
         : await resolveEditorConfig(path, readConfig!);
-    final doc = EditorDocument(
-      path: path,
-      rpc: rpc,
-      syntax: syntax,
-      codeOptions: CodeLineOptions(
-        indentSize: config.indentSize,
-        useTabs: config.useTabs,
-      ),
-    );
-    doc.onRename = (from, to) {
-      rekey(from, to);
-      onRename?.call(from, to);
-    };
-    _Entry? shared;
-    await doc.open(
-      claimPath: (canonical) {
-        shared = _entries[canonical];
-        return shared == null;
-      },
-    );
-    if (shared case final entry?) {
-      _aliases[path] = entry.doc.path;
-      entry.refs++;
-      await doc.close();
-      doc.dispose();
-      return entry.doc;
+    EditorDocument? redundant;
+    final entry = await _serialize(() async {
+      if (_retain(canonicalPath(path)) case final cached?) return cached;
+      final doc = EditorDocument(
+        path: path,
+        rpc: rpc,
+        syntax: syntax,
+        codeOptions: CodeLineOptions(
+          indentSize: config.indentSize,
+          useTabs: config.useTabs,
+        ),
+      );
+      doc.onRename = (from, to) {
+        rekey(from, to);
+        onRename?.call(from, to);
+      };
+      _Entry? shared;
+      await doc.attach(
+        claimPath: (canonical) {
+          shared = _retain(canonical);
+          return shared == null;
+        },
+      );
+      if (shared case final existing?) {
+        _aliases[path] = existing.doc.path;
+        redundant = doc;
+        return existing;
+      }
+      if (path != doc.path) _aliases[path] = doc.path;
+      return _entries[doc.path] = _Entry(doc);
+    });
+    if (redundant case final doc?) {
+      try {
+        await doc.close();
+      } finally {
+        doc.dispose();
+      }
     }
-    _entries[doc.path] = _Entry(doc);
-    if (path != doc.path) _aliases[path] = doc.path;
-    return doc;
-  });
+    await entry.ready;
+    return entry.doc;
+  }
 
   Future<void> release(EditorDocument doc) => _serialize(() async {
     final entry = _entries[doc.path];

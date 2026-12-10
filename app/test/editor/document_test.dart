@@ -422,4 +422,47 @@ void main() {
     await registry.release(canonical);
     expect(rpc.called('doc.close').single['path'], path);
   });
+
+  test('registry_config_and_syntax_do_not_block_other_documents', () async {
+    final config = Completer<String?>();
+    final syntax = Completer<void>();
+    final syntaxStarted = Completer<void>();
+    final registry = DocRegistry(
+      rpc: rpc,
+      readConfig: (name) async =>
+          name == '/slow/.editorconfig' ? config.future : null,
+      syntax: (name, _) async {
+        if (name == '/slow/file.rs') {
+          syntaxStarted.complete();
+          await syntax.future;
+        }
+        return null;
+      },
+    );
+    final existing = await registry.acquire(path);
+    final slow = registry.acquire('/slow/file.rs');
+    final other = registry.acquire('/other/file.rs');
+    try {
+      await flush();
+      expect(rpc.called('doc.open').map((args) => args['path']), [
+        path,
+        '/other/file.rs',
+      ]);
+      config.complete(null);
+      await syntaxStarted.future;
+
+      final released = registry.release(existing);
+      final next = registry.acquire('/next/file.rs');
+      await flush();
+      expect(rpc.called('doc.close').single['path'], path);
+      expect(rpc.called('doc.open').last['path'], '/next/file.rs');
+      await released;
+      await registry.release(await next);
+    } finally {
+      if (!config.isCompleted) config.complete(null);
+      syntax.complete();
+      await registry.release(await slow);
+      await registry.release(await other);
+    }
+  });
 }

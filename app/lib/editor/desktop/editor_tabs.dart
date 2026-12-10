@@ -133,7 +133,7 @@ class EditorTabs extends ChangeNotifier {
     if (tab == null) {
       tab = EditorTab('editor-${++_nextId}', kind);
       tabs.add(tab);
-      _opening[tab] = _load(tab);
+      _opening[tab] = _load(spaceId, tabs, tab);
     }
     if (line != null) {
       tab.line = line;
@@ -144,7 +144,11 @@ class EditorTabs extends ChangeNotifier {
     await _opening[tab];
   }
 
-  Future<void> _load(EditorTab tab) async {
+  Future<void> _load(
+    String spaceId,
+    List<EditorTab> tabs,
+    EditorTab tab,
+  ) async {
     try {
       if (tab.kind is HistoryTab) return;
       final doc = await registry.acquire(tab.kind.path);
@@ -152,8 +156,30 @@ class EditorTabs extends ChangeNotifier {
         await registry.release(doc);
         return;
       }
-      tab.doc = doc;
       tab.kind = tab.kind.at(doc.path);
+      final existing = tabs
+          .where(
+            (other) =>
+                other.doc != null && other.kind.identity == tab.kind.identity,
+          )
+          .firstOrNull;
+      if (existing != null) {
+        tabs.remove(tab);
+        tab._drafts?.dispose();
+        if (tab.line != null) {
+          existing.line = tab.line;
+          existing.character = tab.character;
+          existing.reveal++;
+        }
+        if (_active[spaceId] == tab.id) {
+          activate(spaceId, existing.id);
+        } else {
+          _changed();
+        }
+        await registry.release(doc);
+        return;
+      }
+      tab.doc = doc;
       _rename(tab.root, doc.path);
       doc.addListener(_changed);
       _notices[tab] = doc.notices.listen((notice) => onNotice?.call(notice));
@@ -171,6 +197,7 @@ class EditorTabs extends ChangeNotifier {
     if (tab == null || !_closing.add(tab)) return false;
     try {
       await _opening[tab];
+      if (!tabs!.contains(tab)) return true;
       final doc = tab.doc;
       if (doc != null && _ownsDirtyDocument(doc) && _isLastView(tab)) {
         switch (await confirmClose?.call(tab) ?? EditorCloseChoice.cancel) {
@@ -188,7 +215,7 @@ class EditorTabs extends ChangeNotifier {
             return false;
         }
       }
-      final index = tabs!.indexOf(tab);
+      final index = tabs.indexOf(tab);
       tabs.removeAt(index);
       if (_active[spaceId] == tabId) {
         activate(

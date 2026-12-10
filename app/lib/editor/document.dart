@@ -121,8 +121,13 @@ class EditorDocument extends ChangeNotifier {
   int docLineOf(int displayLine) => controller.docLineOf(displayLine);
   int displayLineOf(int docLine) => controller.displayLineOf(docLine);
 
-  Future<void> open({bool Function(String canonicalPath)? claimPath}) async {
+  Future<void> open() async {
     if (_closed || _attached) return;
+    await attach();
+    await finishOpen();
+  }
+
+  Future<void> attach({bool Function(String canonicalPath)? claimPath}) async {
     _docEvents ??= rpc.docEvents.listen(applyEvent);
     _reconnected ??= rpc.reconnected.listen(
       (_) => unawaited(_recover(reconnect: true)),
@@ -131,20 +136,32 @@ class EditorDocument extends ChangeNotifier {
       final result = await _openRpc(claimPath: claimPath);
       if (_closed || result == null) return;
       _applySnapshot(result);
-      if (autoLease && result.lease == null && !result.readOnly) {
-        await takeLease();
-      }
-      await initializeSyntax();
     } catch (error) {
-      if (_closed) return;
-      failure = switch (EditorErrors.code(error)) {
-        EditorErrors.fsBinary => OpenFailure.binary,
-        EditorErrors.fsForbidden => OpenFailure.forbidden,
-        EditorErrors.notFound => OpenFailure.notFound,
-        _ => OpenFailure.other,
-      };
+      _recordOpenFailure(error);
+    }
+  }
+
+  Future<void> finishOpen() async {
+    if (_closed) return;
+    try {
+      if (failure == null && _attached) {
+        if (autoLease && leaseHolder == null && !_tooLarge) await takeLease();
+        await initializeSyntax();
+      }
+    } catch (error) {
+      _recordOpenFailure(error);
     }
     if (!_closed) notifyListeners();
+  }
+
+  void _recordOpenFailure(Object error) {
+    if (_closed) return;
+    failure = switch (EditorErrors.code(error)) {
+      EditorErrors.fsBinary => OpenFailure.binary,
+      EditorErrors.fsForbidden => OpenFailure.forbidden,
+      EditorErrors.notFound => OpenFailure.notFound,
+      _ => OpenFailure.other,
+    };
   }
 
   Future<DocOpenResult?> _openRpc({
