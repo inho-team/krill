@@ -9,6 +9,7 @@ import '../../l10n/app_localizations.dart';
 import '../../theme/tokens.dart';
 import '../decorations.dart';
 import '../document.dart';
+import '../intel/line_decorations.dart';
 import '../languages.dart';
 import '../syntax.dart';
 import 'find_bar.dart';
@@ -31,6 +32,7 @@ class EditorView extends StatefulWidget {
     this.onCompareDisk,
     this.onClose,
     this.extra,
+    this.decorations,
     GlobalKey<CodeEditorState>? editorKey,
     this.forceReadOnly = false,
   }) : editorKey = editorKey ?? GlobalKey<CodeEditorState>();
@@ -45,6 +47,7 @@ class EditorView extends StatefulWidget {
   final GlobalKey<CodeEditorState> editorKey;
   final VoidCallback? onSave, onClose, onCompareDisk;
   final List<RangeStyle> Function(int docLine)? extra;
+  final IntelDecorations? decorations;
   final bool forceReadOnly;
 
   @override
@@ -66,6 +69,7 @@ class _EditorViewState extends State<EditorView> {
   void initState() {
     super.initState();
     _doc.addListener(_changed);
+    widget.decorations?.addListener(_repaint);
     _configure();
     _afterBuild();
   }
@@ -73,6 +77,10 @@ class _EditorViewState extends State<EditorView> {
   @override
   void didUpdateWidget(EditorView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.decorations != widget.decorations) {
+      oldWidget.decorations?.removeListener(_repaint);
+      widget.decorations?.addListener(_repaint);
+    }
     if (oldWidget.doc != _doc) {
       oldWidget.doc.removeListener(_changed);
       _doc.addListener(_changed);
@@ -154,6 +162,7 @@ class _EditorViewState extends State<EditorView> {
     _doc.removeListener(_changed);
     _visible?.removeListener(_request);
     _cache?.removeListener(_repaint);
+    widget.decorations?.removeListener(_repaint);
     _find?.dispose();
     _ownedFocus.dispose();
     super.dispose();
@@ -293,7 +302,12 @@ class _EditorViewState extends State<EditorView> {
                 doc: _doc,
                 cache: _cache,
                 styles: _styles,
-                extra: widget.extra,
+                extra: widget.decorations == null
+                    ? widget.extra
+                    : (line) => [
+                        ...?widget.extra?.call(line),
+                        ...widget.decorations!.extraFor(line),
+                      ],
               ),
               commentFormatter: commentFormatterFor(editorLanguage(_doc.path)),
               indicatorBuilder: editorIndicatorBuilder(_doc, widget.gutter),
