@@ -1,0 +1,148 @@
+{
+  "date": "2026-12-10",
+  "simulator": "iPhone 18 Pro Max (iOS 27.2)",
+  "build": "dev.krill.app (Debug)",
+  "fixture_lines": 10000,
+  "ui_test": {
+    "passed": 1,
+    "failed": 0
+  },
+  "memory_source": "macOS proc_pid_rusage (RUSAGE_INFO_V2), Runner",
+  "local_evidence_directory": "target/plan7-ios/screenshots",
+  "checks": {
+    "empty": {
+      "screenshot": "empty.png",
+      "memory": {
+        "samples": [
+          {
+            "rss_kib": 607040,
+            "phys_footprint_bytes": 194120512
+          },
+          {
+            "rss_kib": 607040,
+            "phys_footprint_bytes": 194120512
+          },
+          {
+            "rss_kib": 607040,
+            "phys_footprint_bytes": 194120512
+          }
+        ],
+        "median_rss_kib": 607040,
+        "median_phys_footprint_bytes": 194120512
+      },
+      "paired_devices": [
+        {
+          "name": "Plan 7 iOS Simulator",
+          "connected": true
+        }
+      ]
+    },
+    "chat": {
+      "screenshot": "chat.png",
+      "memory": {
+        "samples": [
+          {
+            "rss_kib": 555008,
+            "phys_footprint_bytes": 216304472
+          },
+          {
+            "rss_kib": 553728,
+            "phys_footprint_bytes": 217729880
+          },
+          {
+            "rss_kib": 553568,
+            "phys_footprint_bytes": 217729880
+          }
+        ],
+        "median_rss_kib": 553728,
+        "median_phys_footprint_bytes": 217729880
+      }
+    },
+    "changes": {
+      "screenshot": "changes.png"
+    },
+    "diff": {
+      "screenshot": "diff.png",
+      "memory": {
+        "samples": [
+          {
+            "rss_kib": 604192,
+            "phys_footprint_bytes": 239717256
+          },
+          {
+            "rss_kib": 604192,
+            "phys_footprint_bytes": 239717256
+          },
+          {
+            "rss_kib": 604192,
+            "phys_footprint_bytes": 239717256
+          }
+        ],
+        "median_rss_kib": 604192,
+        "median_phys_footprint_bytes": 239717256
+      }
+    },
+    "diagnostic-underline": {
+      "screenshot": "diagnostic-underline.png"
+    },
+    "diagnostics": {
+      "screenshot": "diagnostics.png"
+    },
+    "comment": {
+      "screenshot": "comment.png",
+      "received": "File: review.rs\nLine: 2\nUser comment: \"Plan 7 simulator line review\""
+    },
+    "file": {
+      "screenshot": "file.png",
+      "memory": {
+        "samples": [
+          {
+            "rss_kib": 638416,
+            "phys_footprint_bytes": 277973968
+          },
+          {
+            "rss_kib": 638416,
+            "phys_footprint_bytes": 277973968
+          },
+          {
+            "rss_kib": 638416,
+            "phys_footprint_bytes": 277973968
+          }
+        ],
+        "median_rss_kib": 638416,
+        "median_phys_footprint_bytes": 277973968
+      }
+    },
+    "request-lease": {
+      "screenshot": "request-lease.png",
+      "rpc": {
+        "version": 2,
+        "holder": "local"
+      }
+    },
+    "lease": {
+      "screenshot": "lease.png"
+    },
+    "closed": {
+      "screenshot": "closed.png",
+      "memory": {
+        "samples": [
+          {
+            "rss_kib": 636592,
+            "phys_footprint_bytes": 252660688
+          },
+          {
+            "rss_kib": 636592,
+            "phys_footprint_bytes": 252660688
+          },
+          {
+            "rss_kib": 632496,
+            "phys_footprint_bytes": 252677072
+          }
+        ],
+        "median_rss_kib": 636592,
+        "median_phys_footprint_bytes": 252660688
+      }
+    }
+  }
+}
