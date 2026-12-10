@@ -752,5 +752,13 @@
   "editor_save_all": "Save all",
   "editor_dont_save": "Don’t save",
   "editor_blame_after_save": "Blame will return after saving",
-  "editor_empty_history": "No commits for this file"
+  "editor_empty_history": "No commits for this file",
+  "editor_m_changes": "Changes",
+  "editor_m_view_changes": "View changes",
+  "editor_m_no_folder": "The folder for this session is unknown",
+  "editor_m_changes_empty": "There are no uncommitted changes",
+  "editor_m_not_repo": "This is not a Git repository",
+  "editor_m_changes_truncated": "Only the first 2,000 changes are shown",
+  "editor_m_changes_error": "Could not load changes. Pull down to try again.",
+  "editor_m_staged": "Staged"
 }

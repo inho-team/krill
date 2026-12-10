@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:xterm_plus/xterm_plus.dart' show TerminalKey;
 
+import '../editor/mobile/changes_screen.dart';
 import '../l10n/app_localizations.dart';
 import '../model/machine_state.dart';
 import '../terminal/terminal_pane.dart';
@@ -213,9 +214,17 @@ class _TerminalScreenState extends State<TerminalScreen> {
           MobileStatusMark(term.status),
           PopupMenuButton<String>(
             tooltip: copy.common_more,
-            onSelected: (action) =>
-                action == 'chat' ? widget.onChat() : _restore(),
+            onSelected: (action) {
+              if (action == 'changes') {
+                openChanges(context, widget.fleet, widget.session, term.cwd);
+              } else if (action == 'chat') {
+                widget.onChat();
+              } else {
+                _restore();
+              }
+            },
             itemBuilder: (_) => [
+              changesMenuItem(copy, term.cwd),
               PopupMenuItem(value: 'chat', child: Text(copy.m3_menu_chat)),
               PopupMenuItem(
                 value: 'restore',
