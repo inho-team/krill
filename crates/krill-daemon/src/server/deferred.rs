@@ -36,13 +36,6 @@ impl ReplySink {
         })
     }
 
-    #[cfg_attr(
-        not(any(test, unix)),
-        expect(
-            dead_code,
-            reason = "language server processes are only supported on Unix"
-        )
-    )]
     pub(crate) fn defer(self: &Arc<Self>, id: u64) -> Option<DeferredReply> {
         let mut state = lock(&self.state);
         if state.closed
@@ -112,13 +105,6 @@ pub(crate) struct DeferredReply {
 }
 
 impl DeferredReply {
-    #[cfg_attr(
-        not(any(test, unix)),
-        expect(
-            dead_code,
-            reason = "language server processes are only supported on Unix"
-        )
-    )]
     pub(crate) fn send(mut self, result: Result<Value, RpcError>) {
         if let Some(id) = self.id.take() {
             self.sink.send(id, result);

@@ -24,7 +24,15 @@ fn empty_database_creates_schema_and_configures_sqlite() {
         let mut query = tx.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")?;
         let names = query.query_map([], |row| row.get::<_, String>(0))?
             .collect::<Result<Vec<_>, _>>()?;
-        assert_eq!(names, ["agenda", "agenda_reminders", "bots", "decision_tasks", "decisions", "devices", "dispatch_checks", "dispatches", "inbox", "job_runs", "jobs", "kv", "layout", "messages", "pair_offers", "receipts", "repos", "runs", "tasks", "ticket_events", "ticket_runs", "ticket_watchers", "tickets", "wiki_batches", "wiki_change_sources", "wiki_changes", "wiki_dismissals", "wiki_notes", "wiki_raw", "worktrees"]);
+        assert_eq!(names, [
+            "agenda", "agenda_reminders", "bot_memory_proposals", "bot_memory_queue",
+            "bot_memory_state", "bot_sessions", "bots", "decision_tasks", "decisions", "devices",
+            "dispatch_checks", "dispatches", "inbox",
+            "job_runs", "jobs", "kv", "layout", "messages", "pair_offers", "receipts", "repos",
+            "runs", "tasks", "ticket_events", "ticket_runs", "ticket_watchers", "tickets",
+            "wiki_batches", "wiki_change_sources", "wiki_changes", "wiki_dismissals",
+            "wiki_notes", "wiki_raw", "worktrees",
+        ]);
         Ok(())
     }).unwrap();
 }
@@ -32,12 +40,11 @@ fn empty_database_creates_schema_and_configures_sqlite() {
 #[test]
 fn reopening_preserves_schema_version_and_data() {
     let file = Database::new();
-    let original_version: i64 = Store::open(&file.path)
+    let initial_version: i64 = Store::open(&file.path)
         .unwrap()
         .tx(|tx| {
             let _rows = tx.execute(ADD_REPO, [])?;
-            let version = tx.pragma_query_one(None, "user_version")?;
-            Ok(version)
+            Ok(tx.pragma_query_value(None, "user_version", |row| row.get(0))?)
         })
         .unwrap();
 
@@ -46,7 +53,7 @@ fn reopening_preserves_schema_version_and_data() {
         .tx(|tx| {
             let version: i64 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
             let path: String = tx.query_row("SELECT path FROM repos", [], |row| row.get(0))?;
-            assert_eq!((version, path.as_str()), (original_version, "/repo"));
+            assert_eq!((version, path.as_str()), (initial_version, "/repo"));
             Ok(())
         })
         .unwrap();
@@ -76,7 +83,10 @@ fn newer_schema_is_rejected() {
     let file = Database::new();
     drop(Store::open(&file.path).unwrap());
     let conn = Connection::open(&file.path).unwrap();
-    let newer = conn.pragma_query_one::<i64>(None, "user_version").unwrap() + 1;
+    let current: i64 = conn
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .unwrap();
+    let newer = current + 1;
     conn.pragma_update(None, "user_version", newer).unwrap();
     assert!(matches!(
         Store::open(&file.path),

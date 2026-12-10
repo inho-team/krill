@@ -23,6 +23,23 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
   CodeEditBatch? _lastEditBatch;
   CodeEditBatch? _plannedBatch;
   bool _applyingExternal = false;
+  // KRILL(multi-cursor): Keep the reverse batch and allow forced parity tests.
+  CodeEditBatch? _plannedInverse;
+  bool _forceMultiEngine = false;
+  bool get _useMultiEngine => _forceMultiEngine || hasMultipleSelections;
+  // KRILL(multi-cursor): Retain the value from before provisional IME updates.
+  CodeLineEditingValue? _imeComposeBase;
+
+  @override
+  void debugRunMultiEngine(VoidCallback operation) {
+    final previous = _forceMultiEngine;
+    _forceMultiEngine = true;
+    try {
+      operation();
+    } finally {
+      _forceMultiEngine = previous;
+    }
+  }
 
   _CodeLineEditingControllerImpl({
     required CodeLines codeLines,
@@ -55,10 +72,22 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
     return controller;
   }
 
+  // KRILL(multi-cursor): Reuse movement methods against scratch selections.
+  CodeLineEditingValue? _movementValue;
+
+  @override
+  CodeLineEditingValue get value => _movementValue ?? super.value;
+
   @override
   set value(CodeLineEditingValue value) {
+    if (_movementValue != null) {
+      _movementValue = value;
+      return;
+    }
     _preValue = super.value;
-    _lastEditBatch = _applyingExternal ? null : _plannedBatch ??
+    // KRILL(multi-cursor): An explicit empty batch suppresses provisional text changes.
+    if (!value.composing.isValid) _imeComposeBase = null;
+    _lastEditBatch = _applyingExternal || _plannedBatch?.edits.isEmpty == true ? null : _plannedBatch ??
         CodeEditBatch.between(super.value.codeLines, value.codeLines, lineBreak: lineBreak);
     super.value = value;
   }
@@ -74,6 +103,8 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void duplicateSelectionLines({bool down = true}) {
+    // KRILL(multi-cursor): Duplicate each selected block once.
+    if (hasMultipleSelections) return _duplicateLineBlocks(down: down);
     final first = selection.startIndex;
     final last = selection.endIndex;
     final at = down ? last + 1 : first;
@@ -93,6 +124,14 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
     makeCursorCenterIfInvisible();
   }
 
+  // KRILL(multi-cursor): Use the formatter independently for each selected block.
+  @override
+  void toggleComment(CodeCommentFormatter formatter, bool single) {
+    if (hasMultipleSelections) return _toggleLineBlockComments(formatter, single);
+    final formatted = formatter.format(value, indent, single);
+    runRevocableOp(() => value = formatted);
+  }
+
   @override
   void applyExternalEdits(
     List<CodeTextEdit> edits, {
@@ -106,7 +145,9 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
     var next = value;
     for (final edit in edits) {
       beforeEdits.add(next);
-      next = _valueAfterEdits(next.codeLines, [edit], separator, null);
+      // KRILL(multi-cursor): Rebase every selection through the sequential changes.
+      next = _valueAfterEdits(next.codeLines, [edit], separator, null,
+          selections: preserveSelection ? null : next._multipleSelections);
     }
     if (preserveSelection) next = _keepSelection(value, next);
     _applyingExternal = true;
@@ -127,12 +168,17 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
   @override
   void applyLocalEdits(List<CodeTextEdit> edits, {({int line, int character})? caretAfter}) {
     if (edits.isEmpty) return;
-    final next = _valueAfterEdits(codeLines, edits, lineBreak, caretAfter);
+    // KRILL(multi-cursor): Map secondary selections through caller-supplied edits.
+    final next = _valueAfterEdits(codeLines, edits, lineBreak, caretAfter,
+        selections: value._multipleSelections);
     _plannedBatch = CodeEditBatch(edits);
+    _plannedInverse = hasMultipleSelections
+        ? CodeEditBatch.between(next.codeLines, codeLines, lineBreak: lineBreak) : null;
     try {
       runRevocableOp(() => value = next);
     } finally {
       _plannedBatch = null;
+      _plannedInverse = null;
     }
     makeCursorCenterIfInvisible();
   }
@@ -170,6 +216,85 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   CodeLineSelection get selection => value.selection;
+
+  // KRILL(multi-cursor): Selection-only updates preserve the document and history.
+  @override
+  CodeLineSelections get selections => value.selections;
+
+  @override
+  bool get hasMultipleSelections => value._multipleSelections != null;
+
+  @override
+  void setSelections(List<CodeLineSelection> items, {int primaryIndex = 0}) {
+    if (items.length > kCodeMaxSelections) {
+      primaryIndex = primaryIndex.clamp(0, items.length - 1);
+      final primary = items[primaryIndex];
+      items = items.sublist(0, kCodeMaxSelections);
+      if (primaryIndex >= kCodeMaxSelections) {
+        primaryIndex = items.length - 1;
+        items[primaryIndex] = primary;
+      }
+    }
+    value = value.copyWith(selections: CodeLineSelections.normalize(items, primaryIndex));
+  }
+
+  @override
+  void addSelection(CodeLineSelection selection) {
+    final items = selections.items;
+    if (items.length < kCodeMaxSelections) {
+      setSelections([...items, selection], primaryIndex: items.length);
+    }
+  }
+
+  @override
+  bool toggleCaretAt(CodeLinePosition position) {
+    final current = selections;
+    if (current.isMultiple) {
+      final items = current.items;
+      final index = items.indexWhere((item) =>
+          item.isCollapsed && _comparePositions(item.base, position) == 0);
+      if (index >= 0) {
+        final primary = current.primaryIndex;
+        setSelections([...items]..removeAt(index),
+            primaryIndex: primary > index ? primary - 1 : primary);
+        return false;
+      }
+      if (items.length >= kCodeMaxSelections) return false;
+    }
+    addSelection(CodeLineSelection.fromPosition(position: position));
+    return true;
+  }
+
+  @override
+  void collapseToPrimary() {
+    if (hasMultipleSelections) value = value.copyWith(selection: selection);
+  }
+
+  // KRILL(multi-cursor): Route occurrence commands to the selection model.
+  @override
+  bool addNextOccurrence() => _addNextOccurrence();
+
+  @override
+  int selectAllOccurrences() => _selectAllOccurrences();
+
+  // KRILL(multi-cursor): Publish one normalized update after all movements.
+  void _moveEachSelection(VoidCallback operation) {
+    final current = selections;
+    setSelections([
+      for (final selection in current.items) _replayForSelection(selection, operation),
+    ], primaryIndex: current.primaryIndex);
+    makeCursorVisible();
+  }
+
+  CodeLineSelection _replayForSelection(CodeLineSelection selection, VoidCallback operation) {
+    _movementValue = value.copyWith(selection: selection);
+    try {
+      operation();
+      return _movementValue!.selection;
+    } finally {
+      _movementValue = null;
+    }
+  }
 
   @override
   TextRange get composing => value.composing;
@@ -280,6 +405,8 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void edit(TextEditingValue newValue) {
+    // KRILL(multi-cursor): Process the IME's primary-line delta against all selections.
+    if (hasMultipleSelections || _imeComposeBase != null) return _editMultiInput(newValue);
     if (newValue.text.isMultiline) {
       final String replacement;
       final String beforeText = _codeTextBefore(selection.start);
@@ -398,16 +525,22 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void moveSelectionLinesUp() {
+    // KRILL(multi-cursor): Move each block with the adjacent row above it.
+    if (hasMultipleSelections) return _moveLineBlocks(down: false);
     runRevocableOp(_moveSelectionLinesUp);
   }
 
   @override
   void moveSelectionLinesDown() {
+    // KRILL(multi-cursor): Move each block with the adjacent row below it.
+    if (hasMultipleSelections) return _moveLineBlocks(down: true);
     runRevocableOp(_moveSelectionLinesDown);
   }
 
   @override
   void moveCursor(AxisDirection direction) {
+    // KRILL(multi-cursor): Replay this movement for each selection.
+    if (hasMultipleSelections) return _moveEachSelection(() => moveCursor(direction));
     switch (direction) {
       case AxisDirection.left:
         if (!selection.isCollapsed) {
@@ -517,6 +650,8 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void moveCursorToLineStart() {
+    // KRILL(multi-cursor): Replay this movement for each selection.
+    if (hasMultipleSelections) return _moveEachSelection(moveCursorToLineStart);
     final String current = extentLine.text;
     final int prefixWhitespaceCount = _prefixWhitespaceCount(current);
     final int offset;
@@ -538,6 +673,8 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void moveCursorToLineEnd() {
+    // KRILL(multi-cursor): Replay this movement for each selection.
+    if (hasMultipleSelections) return _moveEachSelection(moveCursorToLineEnd);
     selection = CodeLineSelection.collapsed(
       index: selection.extentIndex,
       offset: extentLine.length
@@ -547,6 +684,8 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void moveCursorToPageStart() {
+    // KRILL(multi-cursor): Use the primary range for document and page jumps.
+    collapseToPrimary();
     selection = const CodeLineSelection.collapsed(
       index: 0,
       offset: 0
@@ -556,6 +695,8 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void moveCursorToPageEnd() {
+    // KRILL(multi-cursor): Use the primary range for document and page jumps.
+    collapseToPrimary();
     selection = CodeLineSelection.collapsed(
       index: codeLines.length - 1,
       offset: codeLines.last.length
@@ -565,11 +706,15 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void moveCursorToPageUp() {
+    // KRILL(multi-cursor): Use the primary range for document and page jumps.
+    collapseToPrimary();
     _moveCursorByPage(false);
   }
 
   @override
   void moveCursorToPageDown() {
+    // KRILL(multi-cursor): Use the primary range for document and page jumps.
+    collapseToPrimary();
     _moveCursorByPage(true);
   }
 
@@ -601,6 +746,8 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void moveCursorToWordBoundaryBackward() {
+    // KRILL(multi-cursor): Replay this movement for each selection.
+    if (hasMultipleSelections) return _moveEachSelection(moveCursorToWordBoundaryBackward);
     if (selection.extentOffset == 0) {
       final int newIndex = selection.extentIndex - 1;
 
@@ -661,6 +808,8 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void moveCursorToWordBoundaryForward() {
+    // KRILL(multi-cursor): Replay this movement for each selection.
+    if (hasMultipleSelections) return _moveEachSelection(moveCursorToWordBoundaryForward);
     if (selection.extentOffset == extentLine.text.length) {
       final int newIndex = selection.extentIndex + 1;
 
@@ -715,6 +864,8 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void extendSelection(AxisDirection direction) {
+    // KRILL(multi-cursor): Replay this movement for each selection.
+    if (hasMultipleSelections) return _moveEachSelection(() => extendSelection(direction));
     switch (direction) {
       case AxisDirection.left:
         if (selection.extentIndex != 0 || selection.extentOffset != 0) {
@@ -806,6 +957,8 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void extendSelectionToLineStart() {
+    // KRILL(multi-cursor): Replay this movement for each selection.
+    if (hasMultipleSelections) return _moveEachSelection(extendSelectionToLineStart);
     selection = selection.copyWith(
       extentOffset: 0
     );
@@ -814,6 +967,8 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void extendSelectionToLineEnd() {
+    // KRILL(multi-cursor): Replay this movement for each selection.
+    if (hasMultipleSelections) return _moveEachSelection(extendSelectionToLineEnd);
     selection = selection.copyWith(
       extentIndex: selection.extentIndex,
       extentOffset: extentLine.length
@@ -823,6 +978,8 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void extendSelectionToPageStart() {
+    // KRILL(multi-cursor): Use the primary range for document and page jumps.
+    collapseToPrimary();
     selection = selection.copyWith(
       extentIndex: 0,
       extentOffset: 0
@@ -832,6 +989,8 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void extendSelectionToPageEnd() {
+    // KRILL(multi-cursor): Use the primary range for document and page jumps.
+    collapseToPrimary();
     selection = selection.copyWith(
       extentIndex: codeLines.length - 1,
       extentOffset: codeLines.last.length
@@ -841,6 +1000,8 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void extendSelectionToWordBoundaryForward() {
+    // KRILL(multi-cursor): Replay this movement for each selection.
+    if (hasMultipleSelections) return _moveEachSelection(extendSelectionToWordBoundaryForward);
     if (selection.extentOffset == 0) {
       final int newIndex = selection.extentIndex - 1;
 
@@ -901,6 +1062,8 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void extendSelectionToWordBoundaryBackward() {
+    // KRILL(multi-cursor): Replay this movement for each selection.
+    if (hasMultipleSelections) return _moveEachSelection(extendSelectionToWordBoundaryBackward);
     if (selection.extentOffset == extentLine.text.length) {
       final int newIndex = selection.extentIndex + 1;
 
@@ -955,16 +1118,22 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void deleteLineForward() {
+    // KRILL(multi-cursor): Delete to the end of each caret's line.
+    if (hasMultipleSelections) return _applyCursorOperation(_CursorOperation.lineForward);
     runRevocableOp(_deleteLineForward);
   }
 
   @override
   void deleteLineBackward() {
+    // KRILL(multi-cursor): Delete to the start of each caret's line.
+    if (hasMultipleSelections) return _applyCursorOperation(_CursorOperation.lineBackward);
     runRevocableOp(_deleteLineBackward);
   }
 
   @override
   void deleteSelectionLines([bool keepExtentOffset = true]) {
+    // KRILL(multi-cursor): Delete the union of selected line blocks.
+    if (hasMultipleSelections) return _deleteLineBlocks(keepExtentOffset);
     runRevocableOp(() {
       _deleteSelectionLines(keepExtentOffset);
     });
@@ -972,51 +1141,71 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void deleteSelection() {
+    // KRILL(multi-cursor): Delete every selected range in one edit.
+    if (_useMultiEngine) return _applyCursorOperation(_CursorOperation.deleteSelection);
     runRevocableOp(_deleteSelection);
   }
 
   @override
   void deleteBackward() {
+    // KRILL(multi-cursor): Generate the backward deletion for each caret.
+    if (_useMultiEngine) return _applyCursorOperation(_CursorOperation.backward);
     runRevocableOp(_deleteBackward);
   }
 
   @override
   void deleteForward() {
+    // KRILL(multi-cursor): Generate the forward deletion for each caret.
+    if (_useMultiEngine) return _applyCursorOperation(_CursorOperation.forward);
     runRevocableOp(_deleteForward);
   }
 
   @override
   void deleteWordBackward() {
+    // KRILL(multi-cursor): Delete to each caret's preceding word boundary.
+    if (_useMultiEngine) return _applyCursorOperation(_CursorOperation.wordBackward);
     runRevocableOp(_deleteWordBackward);
   }
 
   @override
   void deleteWordForward() {
+    // KRILL(multi-cursor): Delete to each caret's following word boundary.
+    if (_useMultiEngine) return _applyCursorOperation(_CursorOperation.wordForward);
     runRevocableOp(_deleteWordForward);
   }
 
   @override
   void applyNewLine() {
+    // KRILL(multi-cursor): Compute indentation and bracket placement per caret.
+    if (hasMultipleSelections) return _newLineAtSelections();
     runRevocableOp(_applyNewLine);
   }
 
   @override
   void applyIndent() {
+    // KRILL(multi-cursor): Insert per-caret tabs or indent the selected blocks.
+    if (hasMultipleSelections) return _indentAtSelections(outdent: false);
     runRevocableOp(_applyIndent);
   }
 
   @override
   void applyOutdent() {
+    // KRILL(multi-cursor): Outdent each selected row once.
+    if (hasMultipleSelections) return _indentAtSelections(outdent: true);
     runRevocableOp(_applyOutdent);
   }
 
   @override
   void transposeCharacters() {
+    // KRILL(multi-cursor): Swap graphemes at every eligible caret.
+    if (_useMultiEngine) return _applyCursorOperation(_CursorOperation.transpose);
     runRevocableOp(_transposeCharacters);
   }
 
   @override
   void replaceSelection(String replacement, [CodeLineSelection? range]) {
+    // KRILL(multi-cursor): Replace all selections or one explicit range.
+    if (_useMultiEngine) return _replaceAtSelections(replacement, range);
     runRevocableOp(() {
       _replaceRange(replacement, range);
     });
@@ -1037,6 +1226,8 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   Future<void> copy() {
+    // KRILL(multi-cursor): Copy all ranges in document order.
+    if (hasMultipleSelections) return _copySelections();
     if (selection.isCollapsed) {
       return Clipboard.setData(ClipboardData(text: extentLine.text + lineBreak.value));
     } else {
@@ -1046,6 +1237,8 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void cut() {
+    // KRILL(multi-cursor): Cut selected text and line blocks together.
+    if (hasMultipleSelections) return _cutSelections();
     copy();
     if (selection.isCollapsed) {
       deleteSelectionLines(true);
@@ -1061,6 +1254,8 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
       if (text == null || text.isEmpty) {
         return;
       }
+      // KRILL(multi-cursor): Distribute clipboard lines when selection counts match.
+      if (hasMultipleSelections) return _pasteAtSelections(text);
       replaceSelection(text);
     });
   }
@@ -1174,6 +1369,8 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void clearComposing() {
+    // KRILL(multi-cursor): Focus loss commits marked text through the same batch path.
+    if (_imeComposeBase != null) return _commitMarkedText();
     value = value.copyWith(
       composing: TextRange.empty
     );
@@ -1192,11 +1389,15 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void makeCursorCenterIfInvisible() {
+    // KRILL(multi-cursor): Scroll only after the primary movement is published.
+    if (_movementValue != null) return;
     _render?.makePositionCenterIfInvisible(selection.extent);
   }
 
   @override
   void makeCursorVisible() {
+    // KRILL(multi-cursor): Scratch movement leaves the viewport alone.
+    if (_movementValue != null) return;
     _render?.makePositionVisible(selection.extent);
   }
 
@@ -2093,17 +2294,28 @@ class _CodeLineEditingCache {
 
   bool get canRedo => _node.next != null;
 
+  // KRILL(multi-cursor): Replay the recorded edit batch when restoring history.
   void undo() {
     if (_node.pre != null) {
+      final inverse = _node.inverse;
       _node = _node.pre!;
-      controller.value = _node.value;
+      _restore(inverse);
     }
   }
 
   void redo() {
     if (_node.next != null) {
       _node = _node.next!;
+      _restore(_node.edits);
+    }
+  }
+
+  void _restore(CodeEditBatch? batch) {
+    controller._plannedBatch = batch;
+    try {
       controller.value = _node.value;
+    } finally {
+      controller._plannedBatch = null;
     }
   }
 
@@ -2117,6 +2329,8 @@ class _CodeLineEditingCache {
     CodeTextEdit edit,
     TextLineBreak lineBreak,
   ) {
+    // KRILL(multi-cursor): Recompute history deltas after moving the snapshots.
+    _node.edits = _node.inverse = null;
     for (final undo in [true, false]) {
       var node = _node;
       while (true) {
@@ -2141,8 +2355,11 @@ class _CodeLineEditingCache {
           [translated],
           lineBreak,
           null,
+          selections: previous.value._multipleSelections,
         );
-        previous.value = _keepSelection(previous.value, updated);
+        previous.value = previous.value._multipleSelections == null
+            ? _keepSelection(previous.value, updated) : updated;
+        previous.edits = previous.inverse = null;
         node = previous;
       }
     }
@@ -2162,7 +2379,16 @@ class _CodeLineEditingCache {
   }
 
   void _onValueChanged() {
+    // KRILL(multi-cursor): Marked text never becomes a history snapshot.
+    if (controller._imeComposeBase != null) return;
     if (controller._applyingExternal || _node.value == controller.value) {
+      return;
+    }
+    // KRILL(multi-cursor): Navigation updates the snapshot without adding undo history.
+    final before = controller.preValue;
+    if (controller.lastEditBatch == null &&
+        before?.composing == controller.composing) {
+      _node.value = controller.value;
       return;
     }
     if (_node.isInitial) {
@@ -2178,11 +2404,23 @@ class _CodeLineEditingCache {
       _appendNewNode();
       return;
     }
+    // KRILL(multi-cursor): Coalesce edits in commit order and inverses in undo order.
     _node.value = controller.value;
+    final edits = controller._plannedBatch;
+    final inverse = controller._plannedInverse;
+    if (_node.edits != null && _node.inverse != null && edits != null && inverse != null) {
+      _node.edits = CodeEditBatch([..._node.edits!.edits, ...edits.edits]);
+      _node.inverse = CodeEditBatch([...inverse.edits, ..._node.inverse!.edits]);
+    } else {
+      _node.edits = _node.inverse = null;
+    }
   }
 
   void _appendNewNode() {
     final _CodeLineEditingCacheNode newNode = _CodeLineEditingCacheNode(controller.value);
+    // KRILL(multi-cursor): Save the deltas together with the editing value.
+    newNode.edits = controller._plannedBatch;
+    newNode.inverse = controller._plannedInverse;
     if (_node.next != null) {
       _node.next!.pre = null;
     }
@@ -2198,6 +2436,9 @@ class _CodeLineEditingCacheNode {
   _CodeLineEditingCacheNode? pre;
   _CodeLineEditingCacheNode? next;
   CodeLineEditingValue value;
+  // KRILL(multi-cursor): Keep exact forward and reverse history batches.
+  CodeEditBatch? edits;
+  CodeEditBatch? inverse;
 
   _CodeLineEditingCacheNode(this.value);
 
@@ -2236,6 +2477,37 @@ extension _StringExtension on String {
 }
 
 class _CodeLineEditingControllerDelegate implements CodeLineEditingController {
+  // KRILL(multi-cursor): Share selection updates with delegated editor views.
+  @override
+  CodeLineSelections get selections => _delegate.selections;
+
+  @override
+  bool get hasMultipleSelections => _delegate.hasMultipleSelections;
+
+  @override
+  void setSelections(List<CodeLineSelection> items, {int primaryIndex = 0}) =>
+      _delegate.setSelections(items, primaryIndex: primaryIndex);
+
+  @override
+  void addSelection(CodeLineSelection selection) => _delegate.addSelection(selection);
+
+  @override
+  bool toggleCaretAt(CodeLinePosition position) => _delegate.toggleCaretAt(position);
+
+  @override
+  void collapseToPrimary() => _delegate.collapseToPrimary();
+
+  // KRILL(multi-cursor): Forward matching commands in a delegated view.
+  @override
+  bool addNextOccurrence() => _delegate.addNextOccurrence();
+
+  @override
+  int selectAllOccurrences() => _delegate.selectAllOccurrences();
+
+  // KRILL(multi-cursor): Forward the engine parity test hook.
+  @override
+  void debugRunMultiEngine(VoidCallback operation) => _delegate.debugRunMultiEngine(operation);
+
   @override
   CodeEditBatch? get lastEditBatch => _delegate.lastEditBatch;
 
@@ -2262,6 +2534,10 @@ class _CodeLineEditingControllerDelegate implements CodeLineEditingController {
 
   @override
   void duplicateSelectionLines({bool down = true}) => _delegate.duplicateSelectionLines(down: down);
+
+  // KRILL(multi-cursor): Forward block comment operations to the shared controller.
+  @override
+  void toggleComment(CodeCommentFormatter formatter, bool single) => _delegate.toggleComment(formatter, single);
 
   late CodeLineEditingController _delegate;
   final List<ui.VoidCallback> _listeners = [];

@@ -78,16 +78,17 @@ pub(super) fn dispatch<'a>(
     context: CallContext<'_>,
     request: Request,
 ) -> Reply<'a> {
-    if matches!(
-        request.method.as_str(),
+    match request.method.as_str() {
+        krill_protocol::bots::BOT_RECALL => {
+            return bots::memory::recall_dispatch(server, &context, request);
+        }
         krill_protocol::lsp::LSP_REQUEST
-            | krill_protocol::lsp::LSP_CANCEL
-            | krill_protocol::lsp::LSP_NOTIFY
-            | krill_protocol::lsp::LSP_REPLY
-            | krill_protocol::lsp::LSP_STATUS
-            | krill_protocol::lsp::LSP_STOP
-    ) {
-        return lsp::dispatch(server, &context, request);
+        | krill_protocol::lsp::LSP_CANCEL
+        | krill_protocol::lsp::LSP_NOTIFY
+        | krill_protocol::lsp::LSP_REPLY
+        | krill_protocol::lsp::LSP_STATUS
+        | krill_protocol::lsp::LSP_STOP => return lsp::dispatch(server, &context, request),
+        _ => {}
     }
     let CallContext {
         peer,
@@ -111,7 +112,7 @@ pub(super) fn dispatch<'a>(
             &mut reply.channel,
             wake,
         ),
-        AGENT_SESSION_REPORT => report_session(&server.runtime, params(request.params)),
+        AGENT_SESSION_REPORT => report_session(server, params(request.params)),
         FS_LIST => params(request.params).and_then(|params| fs::list(&params)),
         GIT_STATUS => params(request.params).and_then(|params| git::status(&params)),
         GIT_DIFF => params(request.params).and_then(|params| git::diff(&params)),
@@ -122,6 +123,10 @@ pub(super) fn dispatch<'a>(
         krill_protocol::wiki::WIKI_BATCH_APPLY | krill_protocol::wiki::WIKI_BATCH_REJECT => {
             let approver = approval_connection(&peer.origin, desktop);
             wiki::decide(server, approver, &request.method, request.params)
+        }
+        krill_protocol::bots::BOT_MEMORY_DECIDE => {
+            let approver = approval_connection(&peer.origin, desktop);
+            bots::memory::decide(server, approver, request.params)
         }
         CHAT_REPLY => {
             params(request.params).and_then(|params| chat_reply(&server.runtime, &params))
@@ -281,14 +286,17 @@ fn chat_reply(runtime: &Runtime, params: &ChatReplyParams) -> Result<Value, RpcE
 }
 
 fn report_session(
-    runtime: &Runtime,
+    server: &Server,
     params: Result<AgentSessionReportParams, RpcError>,
 ) -> Result<Value, RpcError> {
     let AgentSessionReportParams { id, session } = params?;
     if !session.is_valid() || !crate::runtime::valid_agent_transcript(&session) {
         return Err(rpc_error(-32602, "invalid_params"));
     }
-    empty(runtime.report_session(TermId(id), session))
+    let terminal = TermId(id);
+    server.runtime.report_session(terminal, session)?;
+    bots::persist_reported_session(server, terminal);
+    value(Empty {})
 }
 
 fn answer_prompt(runtime: &Runtime, params: &PromptAnswerParams) -> Result<Value, RpcError> {
@@ -422,6 +430,9 @@ fn call_more(server: &Server, peer: &Peer, method: &str, args: Value) -> Result<
         | krill_protocol::bots::INBOX_SHOW
         | krill_protocol::bots::INBOX_DONE
         | krill_protocol::bots::INBOX_RESEND
+        | krill_protocol::bots::BOT_MEMORY_SHOW
+        | krill_protocol::bots::BOT_MEMORY_LOG
+        | krill_protocol::bots::BOT_MEMORY_PROPOSE
         | krill_protocol::bots::NOTIFY => bots::call(server, method, args),
         krill_protocol::agent_update::CHECK | krill_protocol::agent_update::RUN => {
             agent_update::call(&server.agent_updates, method, args)

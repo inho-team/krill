@@ -7,7 +7,8 @@ class _CodeField extends SingleChildRenderObjectWidget {
   final double verticalScrollbarWidth;
   final double horizontalScrollbarHeight;
   final CodeLines codes;
-  final CodeLineSelection selection;
+  // KRILL(multi-cursor): Hold the normalized selections for the render object.
+  final CodeLineSelections selections;
   final List<CodeLineSelection>? highlightSelections;
   final TextStyle textStyle;
   final bool hasFocus;
@@ -41,7 +42,8 @@ class _CodeField extends SingleChildRenderObjectWidget {
     required this.verticalScrollbarWidth,
     required this.horizontalScrollbarHeight,
     required this.codes,
-    required this.selection,
+    // KRILL(multi-cursor): Pass the selection model through widget construction.
+    required this.selections,
     required this.highlightSelections,
     required this.textStyle,
     required this.hasFocus,
@@ -79,7 +81,8 @@ class _CodeField extends SingleChildRenderObjectWidget {
     verticalScrollbarWidth: verticalScrollbarWidth,
     horizontalScrollbarHeight: horizontalScrollbarHeight,
     codes: codes,
-    selection: selection,
+    // KRILL(multi-cursor): Initialize painters with the full selection list.
+    selections: selections,
     highlightSelections: highlightSelections,
     textStyle: textStyle,
     hasFocus: hasFocus,
@@ -115,7 +118,8 @@ class _CodeField extends SingleChildRenderObjectWidget {
       ..verticalScrollbarWidth = verticalScrollbarWidth
       ..horizontalScrollbarHeight = horizontalScrollbarHeight
       ..codes = codes
-      ..selection = selection
+      // KRILL(multi-cursor): Refresh carets and selections together.
+      ..selections = selections
       ..highlightSelections = highlightSelections
       ..textStyle = textStyle
       ..hasFocus = hasFocus
@@ -154,6 +158,8 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
   double _verticalScrollbarWidth;
   double _horizontalScrollbarHeight;
   CodeLines _codes;
+  // KRILL(multi-cursor): Keep primary geometry alongside the visible range list.
+  CodeLineSelections _selections;
   CodeLineSelection _selection;
   TextStyle _textStyle;
   bool _hasFocus;
@@ -193,7 +199,8 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
     required double verticalScrollbarWidth,
     required double horizontalScrollbarHeight,
     required CodeLines codes,
-    required CodeLineSelection selection,
+    // KRILL(multi-cursor): Receive the normalized selections in the renderer.
+    required CodeLineSelections selections,
     required List<CodeLineSelection>? highlightSelections,
     required TextStyle textStyle,
     required bool hasFocus,
@@ -224,7 +231,9 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
     _verticalScrollbarWidth = verticalScrollbarWidth,
     _horizontalScrollbarHeight = horizontalScrollbarHeight,
     _codes = codes,
-    _selection = selection,
+    // KRILL(multi-cursor): Use the primary selection for IME and line decorations.
+    _selections = selections,
+    _selection = selections.primary,
     _textStyle = textStyle,
     _hasFocus = hasFocus,
     _paragraphs = paragraphs,
@@ -248,7 +257,8 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
     _backgroundRender = _CodeFieldExtraRender(
       painters: [
         _CodeCursorLinePainter(cursorLineColor, _selection),
-        _CodeFieldSelectionPainter(selectionColor, _selection),
+        // KRILL(multi-cursor): Paint the visible portion of the selection list.
+        _CodeFieldSelectionPainter(selectionColor, selections.items),
         _CodeFieldHighlightPainter(highlightColor, highlightSelections ?? const [])
       ]
     );
@@ -256,7 +266,8 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
     _foregroundRender = _CodeFieldExtraRender(
       painters: [
         _CodeFieldCursorPainter(
-          position: _selection.extent,
+          // KRILL(multi-cursor): Reuse the existing blink notifier across all carets.
+          selections: selections,
           color: cursorColor,
           width: cursorWidth,
           height: 0.0,
@@ -326,18 +337,18 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
     markNeedsLayout();
   }
 
-  set selection(CodeLineSelection value) {
-    if (_selection == value) {
-      return;
+  // KRILL(multi-cursor): Update secondary geometry without relaying out the primary.
+  set selections(CodeLineSelections value) {
+    if (_selections == value) return;
+    _selections = value;
+    _backgroundRender.find<_CodeFieldSelectionPainter>().selections = value.items;
+    _foregroundRender.find<_CodeFieldCursorPainter>().selections = value;
+    final primary = value.primary;
+    if (_selection != primary) {
+      _selection = primary;
+      _backgroundRender.find<_CodeCursorLinePainter>().selection = primary;
+      markNeedsLayout();
     }
-    _selection = value;
-    _backgroundRender.find<_CodeCursorLinePainter>().selection = value;
-    _backgroundRender.find<_CodeFieldSelectionPainter>().selection = value;
-    _foregroundRender.find<_CodeFieldCursorPainter>().position = value.extent;
-    if (kIsAndroid || kIsIOS) {
-      _foregroundRender.find<_CodeFieldCursorPainter>().willDraw = _selection.isCollapsed;
-    }
-    markNeedsLayout();
   }
 
   set highlightSelections(List<CodeLineSelection>? value) {
@@ -788,8 +799,13 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
     }
   }
 
-  void forceRepaint() {
-    _paragraphs.clearCache();
+  // KRILL(multi-cursor): Let pending text and syntax reach the render object together.
+  void forceRepaint({bool clearCache = true}) {
+    if (!clearCache && !_codes.equals(_paragraphs.controller.codeLines)) {
+      markNeedsLayout();
+      return;
+    }
+    if (clearCache) _paragraphs.clearCache();
     _displayParagraphs.clear();
     _updateDisplayRenderParagraphs();
     markNeedsPaint();
@@ -999,7 +1015,6 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
 
   @override
   void performLayout() {
-    // _Trace.begin('CodeField performLayout');
     assert(constraints.maxWidth > 0 && constraints.maxWidth != double.infinity,
       '_CodeField should have an explicit width.');
     assert(constraints.maxHeight > 0 && constraints.maxHeight != double.infinity,
@@ -1012,12 +1027,10 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
     }
     _verticalViewport.applyViewportDimension(size.height);
     _updateDisplayRenderParagraphs();
-    // _Trace.end('CodeField performLayout');
   }
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    // _Trace.begin('CodeField paint');
     _paintLineBackgrounds(context.canvas, offset);
     context.paintChild(_backgroundRender, offset);
 
@@ -1039,7 +1052,6 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
     if (endHandlePosition != null) {
       _drawHandleLayer(context, _endHandleLayerLink, endHandlePosition, offset + Offset(0, _preferredLineHeight));
     }
-    // _Trace.end('CodeField paint');
   }
 
   @override
@@ -1171,7 +1183,8 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
         chunkParent: _codes[line].chunkParent,
         chunkLongText: paragraph.trucated,
       ));
-      maxWidth = max(maxWidth, paragraph.width);
+      // KRILL(multi-cursor): Lines with gaps only need widths for horizontal scrolling.
+      if (_horizontalViewport != null) maxWidth = max(maxWidth, paragraph.width);
     }
     if (_horizontalViewport case final horizontal?) {
       _horizontalViewportSize = max(0, maxWidth + _padding.horizontal - size.width);
@@ -1627,7 +1640,6 @@ class _CodeFieldExtraRender extends RenderBox {
   void paint(PaintingContext context, Offset offset) {
     final _CodeFieldRender? parent = this.parent;
     assert(parent != null);
-    // _Trace.begin('CodeField ExtraRender');
     final Canvas canvas = context.canvas;
     canvas.save();
     canvas.clipRect(Rect.fromLTWH(offset.dx, offset.dy, size.width, size.height));
@@ -1635,7 +1647,6 @@ class _CodeFieldExtraRender extends RenderBox {
       painter.paint(context.canvas, size, parent!);
     }
     canvas.restore();
-    // _Trace.end('CodeField ExtraRender');
   }
 
   @override
@@ -1700,7 +1711,7 @@ class _CodeCursorLinePainter extends _CodeFieldExtraPainter {
 
   @override
   void paint(Canvas canvas, Size size, _CodeFieldRender render) {
-    if (_color == null || _color == Colors.transparent || _color!.alpha == 0) {
+    if (_color == null || _color == Colors.transparent || _color!.a == 0) {
       return;
     }
     if (!_selection.isCollapsed) {
@@ -1734,7 +1745,12 @@ abstract class _CodeFieldSelectionsPainter extends _CodeFieldExtraPainter {
   Color _color;
   List<CodeLineSelection> _selections;
 
-  _CodeFieldSelectionsPainter(this._color, this._selections) : _paint = Paint();
+  // KRILL(multi-cursor): Only normalized editor selections can be searched by line.
+  final bool _ordered;
+  int _lastPaintedSelectionCount = 0;
+
+  _CodeFieldSelectionsPainter(this._color, this._selections, {bool ordered = false})
+    : _ordered = ordered, _paint = Paint();
 
   set color(Color value) {
     if (_color == value) {
@@ -1752,16 +1768,23 @@ abstract class _CodeFieldSelectionsPainter extends _CodeFieldExtraPainter {
     notifyListeners();
   }
 
+  // KRILL(multi-cursor): Use the same viewport-filtered geometry for paint and tests.
   @override
   void paint(Canvas canvas, Size size, _CodeFieldRender render) {
-    if (_color == Colors.transparent || _color.alpha == 0) {
-      return;
+    _lastPaintedSelectionCount = 0;
+    _paint.color = _color;
+    for (final rect in rects(render, countPaint: true)) {
+      canvas.drawRect(rect, _paint);
     }
-    final List<CodeLineRenderParagraph> paragraphs = render.displayParagraphs;
-    if (paragraphs.isEmpty) {
-      return;
-    }
-    for (final CodeLineSelection selection in _selections) {
+  }
+
+  Iterable<Rect> rects(_CodeFieldRender render, {bool countPaint = false}) sync* {
+    if (_color == Colors.transparent || _color.a == 0) return;
+    final paragraphs = render.displayParagraphs;
+    if (paragraphs.isEmpty) return;
+    final visible = _ordered ? _visibleSelections(_selections, paragraphs) : _selections;
+    for (final selection in visible) {
+      if (countPaint) _lastPaintedSelectionCount++;
       if (selection.isCollapsed) {
         continue;
       }
@@ -1804,31 +1827,23 @@ abstract class _CodeFieldSelectionsPainter extends _CodeFieldExtraPainter {
         }
         for (final Rect rect in rects) {
           if (rect == rects.last && paragraph.index < end.index) {
-            _drawRect(canvas, Rect.fromPoints(rect.topLeft, rect.bottomRight + _newLinePadding),
-              paragraph.offset - render.paintOffset);
+            yield Rect.fromPoints(rect.topLeft, rect.bottomRight + _newLinePadding)
+                .shift(paragraph.offset - render.paintOffset);
           } else if (!rect.isEmpty) {
-            _drawRect(canvas, rect, paragraph.offset - render.paintOffset);
+            yield rect.shift(paragraph.offset - render.paintOffset);
           }
         }
       }
     }
   }
 
-  void _drawRect(Canvas canvas, Rect rect, Offset offset) {
-    _paint.color = _color;
-    canvas.drawRect(Rect.fromPoints(rect.topLeft + offset, rect.bottomRight + offset), _paint);
-  }
-
 }
 
 class _CodeFieldSelectionPainter extends _CodeFieldSelectionsPainter {
 
-  _CodeFieldSelectionPainter(Color color, CodeLineSelection selection) :
-    super(color, [selection]);
-
-  set selection(CodeLineSelection value) {
-    selections = [value];
-  }
+  // KRILL(multi-cursor): Editor ranges are sorted and do not overlap.
+  _CodeFieldSelectionPainter(Color color, List<CodeLineSelection> selections) :
+    super(color, selections, ordered: true);
 
 }
 
@@ -1840,33 +1855,30 @@ class _CodeFieldHighlightPainter extends _CodeFieldSelectionsPainter {
 
 class _CodeFieldCursorPainter extends _CodeFieldExtraPainter {
 
+  // KRILL(multi-cursor): Resolve only the visible extents on each paint.
   final Paint _paint;
-  CodeLinePosition _position;
+  CodeLineSelections _selections;
   Color _color;
   double _width;
   double _height;
   bool _visible;
-  bool _willDraw;
 
   _CodeFieldCursorPainter({
-    required CodeLinePosition position,
+    required CodeLineSelections selections,
     required Color color,
     required double width,
     required double height,
     required bool visible,
-  }) : _position = position,
+  }) : _selections = selections,
     _color = color,
     _width = width,
     _height = height,
     _visible = visible,
-    _willDraw = true,
     _paint = Paint();
 
-  set position(CodeLinePosition value) {
-    if (_position == value) {
-      return;
-    }
-    _position = value;
+  set selections(CodeLineSelections value) {
+    if (_selections == value) return;
+    _selections = value;
     notifyListeners();
   }
 
@@ -1904,37 +1916,28 @@ class _CodeFieldCursorPainter extends _CodeFieldExtraPainter {
     notifyListeners();
   }
 
-  set willDraw(bool value) {
-    if (_willDraw == value) {
-      return;
-    }
-    _willDraw = value;
-    notifyListeners();
-  }
-
+  // KRILL(multi-cursor): Draw all visible carets on the same blink phase.
   @override
   void paint(Canvas canvas, Size size, _CodeFieldRender render) {
-    if (!_visible || !_willDraw || _color == Colors.transparent || _color.alpha == 0) {
-      return;
+    _paint.color = _color;
+    for (final rect in rects(size, render)) {
+      canvas.drawRRect(RRect.fromRectXY(rect, _width / 2, _width / 2), _paint);
     }
-    final CodeLineRenderParagraph? paragraph = render.findDisplayParagraphByLineIndex(_position.index);
-    if (paragraph == null) {
-      return;
-    }
-    Offset? offset = paragraph.getOffset(_position);
-    if (offset == null) {
-      return;
-    }
-    offset += paragraph.offset - render.paintOffset;
-    if (offset.dx + _width < 0 || offset.dx >= size.width || offset.dy + _height < 0 || offset.dy >= size.height) {
-      return;
-    }
-    _drawCaret(canvas, offset, size);
   }
 
-  void _drawCaret(Canvas canvas, Offset offset, Size size) {
-    _paint.color = _color;
-    canvas.drawRRect(RRect.fromRectXY(Rect.fromLTWH(offset.dx - _width / 2, offset.dy, _width, _height), _width / 2, _width / 2), _paint);
+  Iterable<Rect> rects(Size size, _CodeFieldRender render) sync* {
+    if (!_visible || _color == Colors.transparent || _color.a == 0) return;
+    if (!_selections.isMultiple && !_selections.primary.isCollapsed) return;
+    for (final selection in _visibleSelections(_selections.items, render.displayParagraphs)) {
+      final position = selection.extent;
+      final paragraph = render.findDisplayParagraphByLineIndex(position.index);
+      final target = paragraph?.getOffset(position);
+      if (paragraph == null || target == null) continue;
+      final offset = target + paragraph.offset - render.paintOffset;
+      if (offset.dx + _width < 0 || offset.dx >= size.width ||
+          offset.dy + _height < 0 || offset.dy >= size.height) continue;
+      yield Rect.fromLTWH(offset.dx - _width / 2, offset.dy, _width, _height);
+    }
   }
 
 }
@@ -1996,7 +1999,7 @@ class _CodeFieldFloatingCursorPainter extends _CodeFieldExtraPainter {
 
   @override
   void paint(Canvas canvas, Size size, _CodeFieldRender render) {
-    if (!_position.isActive() || _color == Colors.transparent || _color.alpha == 0) {
+    if (!_position.isActive() || _color == Colors.transparent || _color.a == 0) {
       return;
     }
     _drawFloatingCaret(canvas, _position.floatingCursorOffset!, size);

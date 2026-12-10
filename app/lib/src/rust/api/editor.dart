@@ -71,6 +71,15 @@ abstract class Highlighter implements RustOpaqueInterface {
   /// Queues edits without waiting for a parse.
   void edit({required List<Change> changes, required PlatformInt64 newVersion});
 
+  /// Queues triples of line, start column, and end column with one replacement.
+  ///
+  /// Columns use UTF-16. A payload with an incomplete triple is ignored.
+  void editSameLine({
+    required List<int> ranges,
+    required String text,
+    required PlatformInt64 newVersion,
+  });
+
   /// Creates a version-zero highlighter using the file's syntax.
   static Future<Highlighter?> forPath({
     required String path,

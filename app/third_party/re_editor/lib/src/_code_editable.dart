@@ -319,7 +319,8 @@ class _CodeEditableState extends State<_CodeEditable> with AutomaticKeepAliveCli
       horizontalViewport: horizontal,
       verticalScrollbarWidth: widget.verticalScrollbarWidth ?? _kScrollbarThickness,
       horizontalScrollbarHeight: widget.horizontalScrollbarHeight ?? _kScrollbarThickness,
-      selection: widget.controller.selection,
+      // KRILL(multi-cursor): Send every selection to the field renderer.
+      selections: widget.controller.selections,
       highlightSelections: widget.findController.allMatchSelections,
       codes: widget.controller.codeLines,
       textStyle: widget.textStyle,

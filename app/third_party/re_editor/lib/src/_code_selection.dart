@@ -33,6 +33,8 @@ class _CodeSelectionGestureDetectorState extends State<_CodeSelectionGestureDete
   bool? _handleByNextEvent;
   bool _longPressOnSelection = false;
   CodeLineSelection? _anchorSelection;
+  // KRILL(multi-cursor): Track a column-drag anchor separately from ordinary taps.
+  ({int line, double x})? _columnAnchor;
 
   _CodeFieldRender get render => widget.editorKey.render!;
 
@@ -142,7 +144,8 @@ class _CodeSelectionGestureDetectorState extends State<_CodeSelectionGestureDete
             _tapping = render.isValidPointer2(event.position);
             // A trick, delay the focus request here to avoid loss.
             Future(widget.inputController.ensureInput);
-            _onDesktopTapDown(event.position);
+            // KRILL(multi-cursor): Only the primary pointer button starts a column gesture.
+            _onDesktopTapDown(event.position, event.buttons == kPrimaryButton);
           },
           onPointerUp: (event) {
             _tapping = false;
@@ -150,6 +153,8 @@ class _CodeSelectionGestureDetectorState extends State<_CodeSelectionGestureDete
           },
           onPointerCancel: (event) {
             _tapping = false;
+            // KRILL(multi-cursor): Clear column state after a cancelled pointer.
+            _columnAnchor = null;
             _handleByNextEvent = false;
             _pointerTapTimestamp = null;
             _pointerTapPosition = null;
@@ -209,10 +214,12 @@ class _CodeSelectionGestureDetectorState extends State<_CodeSelectionGestureDete
     widget.selectionOverlayController.hideToolbar();
   }
 
-  void _onDesktopTapDown(Offset position) {
+  // KRILL(multi-cursor): Alt-taps toggle a caret without entering double-click detection.
+  void _onDesktopTapDown(Offset position, bool primary) {
     if (widget.controller.isComposing) {
       return;
     }
+    if (primary && _isAltPressed) return _onAltTapDown(position);
     final DateTime now = DateTime.now();
     if (_pointerTapTimestamp != null && (now.millisecondsSinceEpoch - _pointerTapTimestamp!.millisecondsSinceEpoch) <
       kDoubleTapTimeout.inMilliseconds && _pointerTapPosition != null && _pointerTapPosition!.isSamePosition(position)) {
@@ -231,6 +238,13 @@ class _CodeSelectionGestureDetectorState extends State<_CodeSelectionGestureDete
   }
 
   void _onDesktopTapUp(Offset position) {
+    // KRILL(multi-cursor): Complete Alt-drag without dispatching a plain tap.
+    if (_columnAnchor != null) {
+      if (_dragPosition != null) _onAltDrag(position);
+      _columnAnchor = null;
+      return;
+    }
+    if (widget.controller.isComposing) return;
     _anchorSelection = null;
     if (_dragPosition != null) {
       return;
@@ -282,6 +296,8 @@ class _CodeSelectionGestureDetectorState extends State<_CodeSelectionGestureDete
       return;
     }
     _dragPosition = details.globalPosition;
+    // KRILL(multi-cursor): Build a column range for each row under an Alt-drag.
+    if (_columnAnchor != null) return _onAltDrag(details.globalPosition);
     _extendSelection(details.globalPosition, _SelectionChangedCause.drag);
   }
 
@@ -342,7 +358,8 @@ class _CodeSelectionGestureDetectorState extends State<_CodeSelectionGestureDete
     if (selection == null) {
       return;
     }
-    if (widget.controller.selection == selection) {
+    // KRILL(multi-cursor): A plain click on the primary caret still dismisses the others.
+    if (!widget.controller.hasMultipleSelections && widget.controller.selection == selection) {
       return;
     }
 
@@ -388,7 +405,12 @@ class _CodeSelectionGestureDetectorState extends State<_CodeSelectionGestureDete
           return;
         }
         render.autoScrollWhenDragging(_dragPosition!);
-        _extendSelection(_dragPosition!, _SelectionChangedCause.drag);
+        // KRILL(multi-cursor): Continue a column drag as the viewport scrolls.
+        if (_columnAnchor != null) {
+          _onAltDrag(_dragPosition!);
+        } else {
+          _extendSelection(_dragPosition!, _SelectionChangedCause.drag);
+        }
       }
       _autoScrollWhenDragging();
     }));

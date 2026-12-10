@@ -397,7 +397,7 @@ class EditorDocument extends ChangeNotifier {
     }
     final composition = _preComposition;
     _preComposition = null;
-    final batch = composition == null
+    final batch = composition == null || composition.selections.isMultiple
         ? controller.lastEditBatch
         : CodeEditBatch.between(
             composition.codeLines,
@@ -771,6 +771,7 @@ class EditorDocument extends ChangeNotifier {
       for (final change in changes) {
         if (change.range == null) {
           _replaceText(change.text, updateSyntax: false);
+          controller.collapseToPrimary();
         } else {
           controller.applyExternalEdits(editsFromChanges([change]));
         }

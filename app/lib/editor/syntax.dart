@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
@@ -55,13 +56,48 @@ class _RustSyntax implements SyntaxHighlighter {
 
   @override
   void edit(List<Change> changes, int version) {
+    final newVersion = PlatformInt64Util.from(version);
+    if (_repeatedLineRanges(changes) case final ranges?) {
+      _native.editSameLine(
+        ranges: ranges,
+        text: changes.first.text,
+        newVersion: newVersion,
+      );
+      return;
+    }
     _native.edit(
       changes: [
         for (final change in changes)
           rust.Change(range: _range(change.range), text: change.text),
       ],
-      newVersion: PlatformInt64Util.from(version),
+      newVersion: newVersion,
     );
+  }
+
+  static Uint32List? _repeatedLineRanges(List<Change> changes) {
+    if (changes.length < 16) return null;
+    final text = changes.first.text;
+    if (text.contains('\n') || text.contains('\r')) return null;
+    const maxU32 = 0xffffffff;
+    final ranges = Uint32List(changes.length * 3);
+    var offset = 0;
+    for (final change in changes) {
+      final range = change.range;
+      if (range == null || change.text != text) return null;
+      final DocRange(:start, :end) = range;
+      if (start.line != end.line ||
+          start.line < 0 ||
+          start.line > maxU32 ||
+          start.character < 0 ||
+          start.character > end.character ||
+          end.character > maxU32) {
+        return null;
+      }
+      ranges[offset++] = start.line;
+      ranges[offset++] = start.character;
+      ranges[offset++] = end.character;
+    }
+    return ranges;
   }
 
   static rust.Range? _range(DocRange? range) => range == null
@@ -97,6 +133,7 @@ class SpanCache extends ChangeNotifier {
   int _version = 0;
   bool _disposed = false;
   (int, int)? _viewport;
+  (int, int, int)? _requested;
   bool _editRequestScheduled = false;
 
   List<SyntaxSpan>? line(int docLine) => _lines[docLine];
@@ -107,6 +144,10 @@ class SpanCache extends ChangeNotifier {
       final range = change.range;
       if (range == null) {
         _lines.clear();
+        continue;
+      }
+      if (range.start.line == range.end.line && !change.text.contains('\n')) {
+        _lines.remove(range.start.line);
         continue;
       }
       final inserted = '\n'.allMatches(change.text).length;
@@ -132,26 +173,31 @@ class SpanCache extends ChangeNotifier {
   void request(int first, int last) {
     if (_disposed) return;
     _viewport = (first, last);
-    unawaited(_fetch(++_seq, first, last));
+    final request = (_version, max(0, first - 50), last + 50);
+    if (_requested == request) return;
+    _requested = request;
+    unawaited(_fetch(++_seq, request.$2, request.$3));
   }
 
   Future<void> _fetch(int seq, int first, int last) async {
     try {
-      final response = await _highlighter.spans(
-        seq,
-        max(0, first - 50),
-        last + 50,
-      );
-      if (_disposed || response.seq != _seq) return;
+      final response = await _highlighter.spans(seq, first, last);
+      if (_disposed || seq != _seq) return;
+      if (response.seq != seq) {
+        _requested = null;
+        return;
+      }
       if (response.version < _version) {
+        _requested = null;
         _editRequestScheduled = false;
-        request(first, last);
+        if (_viewport case (final first, final last)) request(first, last);
         return;
       }
       _lines = {for (final line in response.lines) line.line: line.spans};
       notifyListeners();
     } catch (_) {
       // Parsing is optional and a closed document can abandon a request.
+      if (seq == _seq) _requested = null;
     }
   }
 

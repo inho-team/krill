@@ -65,14 +65,47 @@ pub struct LineIndex {
 impl LineIndex {
     /// Indexes LF, CRLF, and bare CR line breaks without changing the text.
     pub fn new(text: &str) -> Self {
-        Self {
-            starts: document_line_starts(text).collect(),
-        }
+        let starts = if text.as_bytes().contains(&b'\r') {
+            document_line_starts(text).collect()
+        } else {
+            std::iter::once(0)
+                .chain(text.match_indices('\n').map(|(index, _)| index + 1))
+                .collect()
+        };
+        Self { starts }
     }
 
     /// Returns the number of lines, including any empty line at the end.
     pub fn line_count(&self) -> u32 {
         as_u32(self.starts.len())
+    }
+
+    /// Shifts existing line starts after same-line edits that preserve all line breaks.
+    ///
+    /// Pass the edits in ascending zero-based line order, including repeated
+    /// lines, with byte boundaries in the original document's coordinates.
+    pub fn shift_after_lines(&mut self, edits: impl IntoIterator<Item = (usize, ByteEdit)>) {
+        let mut first = 0;
+        let mut delta = 0_isize;
+        for (line, edit) in edits {
+            let next = line.saturating_add(1).min(self.starts.len());
+            self.shift_line_starts(first..next, delta);
+            let old_end = isize::try_from(edit.old_end).unwrap_or(isize::MAX);
+            let new_end = isize::try_from(edit.new_end).unwrap_or(isize::MAX);
+            delta = delta.saturating_add(new_end - old_end);
+            first = next;
+        }
+        self.shift_line_starts(first..self.starts.len(), delta);
+    }
+
+    fn shift_line_starts(&mut self, range: std::ops::Range<usize>, delta: isize) {
+        if delta != 0
+            && let Some(starts) = self.starts.get_mut(range)
+        {
+            for start in starts {
+                *start = start.saturating_add_signed(delta);
+            }
+        }
     }
 
     /// Returns the byte range of a line in the indexed text, excluding its line break.

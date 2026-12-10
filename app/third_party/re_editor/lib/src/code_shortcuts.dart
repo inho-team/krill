@@ -53,6 +53,9 @@ enum CodeShortcutType {
   replace,
   save,
   esc,
+  // KRILL(multi-cursor): Add occurrence commands without changing existing enum indices.
+  addNextOccurrence,
+  selectAllOccurrences,
 }
 
 abstract class CodeShortcutsActivatorsBuilder {
@@ -226,6 +229,15 @@ class CodeShortcutEscIntent extends Intent {
   const CodeShortcutEscIntent();
 }
 
+// KRILL(multi-cursor): Occurrence selection is available without an editing lease.
+class CodeShortcutAddNextOccurrenceIntent extends Intent {
+  const CodeShortcutAddNextOccurrenceIntent();
+}
+
+class CodeShortcutSelectAllOccurrencesIntent extends Intent {
+  const CodeShortcutSelectAllOccurrencesIntent();
+}
+
 const Map<CodeShortcutType, Intent> kCodeShortcutIntents = {
   CodeShortcutType.selectAll: CodeShortcutSelectAllIntent(),
   CodeShortcutType.cut: CodeShortcutCutIntent(),
@@ -279,9 +291,15 @@ const Map<CodeShortcutType, Intent> kCodeShortcutIntents = {
   CodeShortcutType.replace: CodeShortcutReplaceIntent(),
   CodeShortcutType.save: CodeShortcutSaveIntent(),
   CodeShortcutType.esc: CodeShortcutEscIntent(),
+  // KRILL(multi-cursor): Map both occurrence shortcut types to selection intents.
+  CodeShortcutType.addNextOccurrence: CodeShortcutAddNextOccurrenceIntent(),
+  CodeShortcutType.selectAllOccurrences: CodeShortcutSelectAllOccurrencesIntent(),
 };
 
 const Map<CodeShortcutType, List<ShortcutActivator>> _kDefaultMacCodeShortcutsActivators = {
+  // KRILL(multi-cursor): Use the document's macOS occurrence shortcuts.
+  CodeShortcutType.addNextOccurrence: [SingleActivator(LogicalKeyboardKey.keyD, meta: true)],
+  CodeShortcutType.selectAllOccurrences: [SingleActivator(LogicalKeyboardKey.keyL, meta: true, shift: true)],
   CodeShortcutType.selectAll: [
     SingleActivator(LogicalKeyboardKey.keyA, meta: true)
   ],
@@ -462,6 +480,9 @@ const Map<CodeShortcutType, List<ShortcutActivator>> _kDefaultMacCodeShortcutsAc
 };
 
 const Map<CodeShortcutType, List<ShortcutActivator>> _kDefaultCommonCodeShortcutsActivators = {
+  // KRILL(multi-cursor): Use the Ctrl equivalents outside macOS.
+  CodeShortcutType.addNextOccurrence: [SingleActivator(LogicalKeyboardKey.keyD, control: true)],
+  CodeShortcutType.selectAllOccurrences: [SingleActivator(LogicalKeyboardKey.keyL, control: true, shift: true)],
   CodeShortcutType.selectAll: [
     SingleActivator(LogicalKeyboardKey.keyA, control: true)
   ],

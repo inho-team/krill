@@ -112,6 +112,40 @@ fn codex_prefers_newest_date_before_scan_limit() {
 }
 
 #[test]
+fn non_bot_session_report_does_not_write_bot_sessions() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let id = daemon.run(&mut client, "read -r line");
+    // Open the daemon's lazy database connection before another process holds the writer lock.
+    let _bots = client.call("bots.bot_list", json!({"include_archived": false}));
+    let mut store = krill_core::store::Store::open(&daemon.paths.db()).unwrap();
+    let (send, receive) = std::sync::mpsc::channel();
+
+    // A separate writer prevents BEGIN IMMEDIATE, but WAL readers can still classify the terminal.
+    let reported = thread::scope(|scope| {
+        store
+            .write(|_| {
+                let _report = scope.spawn(move || {
+                    let result = client.request(AGENT_SESSION_REPORT, session(&id, "non-bot"));
+                    send.send(result).unwrap();
+                });
+                Ok(receive.recv_timeout(Duration::from_secs(3)))
+            })
+            .unwrap()
+    });
+    assert_eq!(
+        reported
+            .expect("the session report waited for the database writer")
+            .unwrap(),
+        json!({})
+    );
+    let rows: i64 = store
+        .tx(|tx| Ok(tx.query_row("SELECT count(*) FROM bot_sessions", [], |row| row.get(0))?))
+        .unwrap();
+    assert_eq!(rows, 0);
+}
+
+#[test]
 fn invalid_session_id_rejected() {
     let mut daemon = Daemon::new();
     let mut client = daemon.client();

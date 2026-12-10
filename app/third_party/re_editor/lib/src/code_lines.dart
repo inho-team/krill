@@ -157,6 +157,8 @@ class CodeLines {
   }
 
   bool equals(CodeLines? codeLines) {
+    // KRILL(multi-cursor): Selection-only updates share the same document.
+    if (identical(this, codeLines)) return true;
     if (codeLines == null) {
       return false;
     }
@@ -281,6 +283,8 @@ class CodeLines {
         offset += segment.length;
         lineIndex += segment.lineCount;
       } else {
+        // KRILL(multi-cursor): Unfolded segments need no per-line projection.
+        if (segment.length == segment.lineCount) return lineIndex + index - offset;
         for (int j = 0; j < index - offset; j++) {
           lineIndex += segment[j].lineCount;
         }

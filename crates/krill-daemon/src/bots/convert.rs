@@ -190,6 +190,8 @@ const fn wire_inbox_kind(kind: InboxKind) -> WireInboxKind {
         InboxKind::EnvMissing => WireInboxKind::EnvMissing,
         InboxKind::WikiBatch => WireInboxKind::WikiBatch,
         InboxKind::WikiConflict => WireInboxKind::WikiConflict,
+        InboxKind::BotMemory => WireInboxKind::BotMemory,
+        InboxKind::BotMemoryBroken => WireInboxKind::BotMemoryBroken,
         InboxKind::Decision => WireInboxKind::Decision,
     }
 }

@@ -167,6 +167,12 @@ class _CodeShortcutActions extends StatelessWidget {
       actions.editingController.applyOutdent();
     },
     CodeShortcutCommentIntent: (intent, actions) {
+      // KRILL(multi-cursor): Format each selected block in one undo step.
+      final formatter = actions.commentFormatter;
+      if (formatter != null && actions.editingController.hasMultipleSelections) {
+        actions.editingController.toggleComment(formatter, (intent as CodeShortcutCommentIntent).single);
+        return;
+      }
       final CodeLineEditingValue? value = actions.commentFormatter?.format(
           actions.editingController.value,
           actions.editingController.options.indent,
@@ -267,9 +273,18 @@ class _CodeShortcutActions extends StatelessWidget {
     CodeShortcutReplaceIntent: (intent, actions) {
       actions.findController?.replaceMode();
     },
+    // KRILL(multi-cursor): Dispatch occurrence selection and keep Esc local to the editor.
+    CodeShortcutAddNextOccurrenceIntent: (intent, actions) {
+      actions.editingController.addNextOccurrence();
+    },
+    CodeShortcutSelectAllOccurrencesIntent: (intent, actions) {
+      actions.editingController.selectAllOccurrences();
+    },
     CodeShortcutEscIntent: (intent, actions) {
       if (actions.findController?.value != null) {
         actions.findController?.close();
+      } else if (actions.editingController.hasMultipleSelections) {
+        actions.editingController.collapseToPrimary();
       } else {
         actions.editingController.cancelSelection();
       }
@@ -333,7 +348,8 @@ class _EscCallbackAction<T extends Intent> extends CallbackAction<T> {
 
   @override
   bool isEnabled(T intent) {
+    // KRILL(multi-cursor): Esc can collapse multiple carets without a selected range.
     return !controller.isComposing &&
-        (findController?.value != null || !controller.selection.isCollapsed);
+        (findController?.value != null || controller.hasMultipleSelections || !controller.selection.isCollapsed);
   }
 }

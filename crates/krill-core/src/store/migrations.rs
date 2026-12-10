@@ -11,10 +11,11 @@ const MIGRATIONS: &[(i64, &str)] = &[
     (6, PUSH_HANDLE),
     (7, BOTS_SCHEMA),
     (8, WIKI_SCHEMA),
+    (9, BOT_MEMORY_SCHEMA),
     (ORCH_TIERS_VERSION, ORCH_TIERS_SCHEMA),
 ];
 
-const ORCH_TIERS_VERSION: i64 = 9;
+const ORCH_TIERS_VERSION: i64 = 10;
 
 pub(super) fn apply(connection: &mut Connection) -> Result<(), StoreError> {
     let current = connection.pragma_query_one::<i64>(None, "user_version")?;
@@ -471,6 +472,86 @@ CREATE TABLE kv (
 ) STRICT;
 ";
 
+const BOT_MEMORY_SCHEMA: &str = r#"
+CREATE TABLE bot_sessions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    bot_id INTEGER NOT NULL REFERENCES bots(id),
+    agent TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    transcript TEXT,
+    kind TEXT NOT NULL CHECK (kind IN ('home', 'job')),
+    job_run_id INTEGER REFERENCES job_runs(id) ON DELETE SET NULL,
+    started_at INTEGER NOT NULL,
+    last_seen_at INTEGER NOT NULL,
+    UNIQUE (bot_id, session_id)
+) STRICT;
+CREATE INDEX bot_sessions_recent ON bot_sessions(bot_id, last_seen_at DESC, id DESC);
+
+CREATE TABLE bot_memory_proposals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    bot_id INTEGER NOT NULL REFERENCES bots(id),
+    section TEXT NOT NULL CHECK (section IN ('pref', 'process')),
+    op TEXT NOT NULL CHECK (op IN ('add', 'replace', 'remove')),
+    "index" INTEGER,
+    target_text TEXT,
+    text TEXT,
+    status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'approved', 'rejected', 'conflict')),
+    reason TEXT,
+    created_at INTEGER NOT NULL,
+    decided_at INTEGER
+) STRICT;
+CREATE INDEX bot_memory_proposals_pending ON bot_memory_proposals(id) WHERE status = 'pending';
+
+CREATE TABLE bot_memory_state (
+    bot_id INTEGER PRIMARY KEY REFERENCES bots(id),
+    last_hash TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE bot_memory_queue (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    bot_id INTEGER NOT NULL REFERENCES bots(id),
+    line TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX bot_memory_queue_bot ON bot_memory_queue(bot_id, id);
+
+-- Rebuilding the Inbox fires ON DELETE SET NULL on links from existing wiki batches.
+CREATE TEMP TABLE wiki_inbox_links AS
+    SELECT id, inbox_id FROM wiki_batches WHERE inbox_id IS NOT NULL;
+
+CREATE TABLE inbox_new (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL CHECK (kind IN ('notify', 'ticket_blocked', 'ticket_to_me', 'reminder',
+        'job_failed', 'job_disabled', 'job_blocked', 'hop_refused', 'env_missing',
+        'wiki_batch', 'wiki_conflict', 'bot_memory', 'bot_memory_broken')),
+    title TEXT NOT NULL,
+    body TEXT NOT NULL DEFAULT '',
+    ticket_id INTEGER,
+    job_id INTEGER,
+    agenda_id INTEGER,
+    message_id INTEGER,
+    bot TEXT,
+    created_at INTEGER NOT NULL,
+    done_at INTEGER
+) STRICT;
+INSERT INTO inbox_new SELECT * FROM inbox;
+DELETE FROM sqlite_sequence WHERE name = 'inbox_new';
+INSERT INTO sqlite_sequence (name, seq) SELECT 'inbox_new', seq FROM sqlite_sequence
+    WHERE name = 'inbox';
+DROP TABLE inbox;
+ALTER TABLE inbox_new RENAME TO inbox;
+CREATE INDEX inbox_open ON inbox(id) WHERE done_at IS NULL;
+
+UPDATE wiki_batches SET inbox_id = wiki_inbox_links.inbox_id
+    FROM wiki_inbox_links WHERE wiki_batches.id = wiki_inbox_links.id;
+DROP TABLE wiki_inbox_links;
+
+INSERT INTO bot_sessions (bot_id, agent, session_id, transcript, kind, job_run_id, started_at, last_seen_at)
+    SELECT id, agent, home_session, NULL, 'home', NULL, created_at, created_at
+    FROM bots WHERE home_session IS NOT NULL;
+"#;
+
 const ORCH_TIERS_SCHEMA: &str = r"
 -- Rebuild tasks so suspended decisions can hold a task in waiting_user.
 CREATE TABLE tasks_new (
@@ -555,7 +636,7 @@ CREATE TABLE inbox_new (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     kind TEXT NOT NULL CHECK (kind IN ('notify', 'ticket_blocked', 'ticket_to_me', 'reminder',
         'job_failed', 'job_disabled', 'job_blocked', 'hop_refused', 'env_missing',
-        'wiki_batch', 'wiki_conflict', 'decision')),
+        'wiki_batch', 'wiki_conflict', 'bot_memory', 'bot_memory_broken', 'decision')),
     title TEXT NOT NULL,
     body TEXT NOT NULL DEFAULT '',
     ticket_id INTEGER,
@@ -660,6 +741,67 @@ mod tests {
         assert_eq!(row, (0, 1));
         let version: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
         assert_eq!(Some(version), MIGRATIONS.last().map(|&(latest, _)| latest));
+        Ok(())
+    }
+
+    #[test]
+    fn migrates_bots_home_session_into_bot_sessions() -> Result<(), super::StoreError> {
+        let mut connection = Connection::open_in_memory()?;
+        connection.pragma_update(None, "foreign_keys", true)?;
+        let previous = MIGRATIONS.iter().take_while(|&&(version, _)| version < 9);
+        for &(version, sql) in previous {
+            connection.execute_batch(sql)?;
+            connection.pragma_update(None, "user_version", version)?;
+        }
+        connection.execute_batch(
+            "INSERT INTO bots (name, display_name, role, agent, home, home_session, created_at, archived_at)
+                VALUES ('web', 'Web', 'member', 'claude', '/web', 's1', 50, 70),
+                       ('api', 'API', 'member', 'codex', '/api', NULL, 51, NULL);
+             INSERT INTO inbox (id, kind, title, created_at) VALUES (2, 'notify', 'old', 100);
+             INSERT INTO inbox (id, kind, title, created_at) VALUES (7, 'notify', 'removed', 101);
+             DELETE FROM inbox WHERE id = 7;",
+        )?;
+        connection.execute_batch(
+            "INSERT INTO wiki_batches (created_at, created_by, inbox_id) VALUES (100, 'sec', 2);",
+        )?;
+        apply(&mut connection)?;
+        apply(&mut connection)?;
+        let sessions: i64 =
+            connection.query_row("SELECT COUNT(*) FROM bot_sessions", [], |row| row.get(0))?;
+        assert_eq!(sessions, 1);
+        let session = connection.query_row(
+            "SELECT bot_id, agent, session_id, transcript, kind, job_run_id, started_at, last_seen_at
+             FROM bot_sessions",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?,
+                      row.get(5)?, row.get(6)?, row.get(7)?)),
+        )?;
+        assert_eq!(
+            session,
+            (
+                1_i64,
+                "claude".to_owned(),
+                "s1".to_owned(),
+                None::<String>,
+                "home".to_owned(),
+                None::<i64>,
+                50_i64,
+                50_i64
+            )
+        );
+        let inbox = connection.query_row("SELECT id, kind FROM inbox", [], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })?;
+        assert_eq!(inbox, (2_i64, "notify".to_owned()));
+        let linked: Option<i64> =
+            connection.query_row("SELECT inbox_id FROM wiki_batches", [], |row| row.get(0))?;
+        assert_eq!(linked, Some(2));
+        let fresh: i64 = connection.query_row(
+            "INSERT INTO inbox (kind, title, created_at) VALUES ('bot_memory', 'new', 102) RETURNING id",
+            [],
+            |row| row.get(0),
+        )?;
+        assert_eq!(fresh, 8);
         Ok(())
     }
 
