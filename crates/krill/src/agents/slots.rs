@@ -92,10 +92,10 @@ pub(crate) fn pick<'a>(
     slot: Option<&str>,
     promote_from: Option<u32>,
 ) -> Result<Option<(usize, &'a Slot)>, Error> {
-    if config.slots.is_empty() && promote_from.is_none() {
+    if config.slots.is_empty() && promote_from.is_none() && slot.is_none() {
         return Ok(None);
     }
-    if let Some(name) = slot.filter(|_| !config.slots.is_empty()) {
+    if let Some(name) = slot {
         return named(config, name).map(Some);
     }
     if let Some(from) = promote_from {
@@ -278,6 +278,17 @@ mod tests {
         assert_eq!(selected(None, Some(0)), 1);
         assert_eq!(selected(Some("light"), Some(0)), 0);
         assert!(pick(&config, None, Some("missing"), None).is_err());
+    }
+
+    #[test]
+    fn named_slot_without_slots_is_an_error() {
+        let config = OrchConfig::default();
+        assert!(pick(&config, None, Some("core"), None).is_err());
+        assert!(
+            pick(&config, Some(TaskKind::Ui), None, None)
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[test]
