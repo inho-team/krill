@@ -1,0 +1,47 @@
+{
+  "tool": "footprint --format bytes --noCategories -p <Runner PID>",
+  "samples": {
+    "empty": [
+      {
+        "footprint_bytes": 34671088,
+        "phys_footprint_bytes": 34753008
+      },
+      {
+        "footprint_bytes": 34654704,
+        "phys_footprint_bytes": 34736624
+      },
+      {
+        "footprint_bytes": 35932656,
+        "phys_footprint_bytes": 36014576
+      }
+    ],
+    "loaded": [
+      {
+        "footprint_bytes": 61098576,
+        "phys_footprint_bytes": 61180496
+      },
+      {
+        "footprint_bytes": 61082192,
+        "phys_footprint_bytes": 61164112
+      },
+      {
+        "footprint_bytes": 61082192,
+        "phys_footprint_bytes": 61164112
+      }
+    ]
+  },
+  "medians": {
+    "empty": {
+      "footprint_bytes": 34671088,
+      "phys_footprint_bytes": 34753008
+    },
+    "loaded": {
+      "footprint_bytes": 61082192,
+      "phys_footprint_bytes": 61164112
+    }
+  },
+  "delta_bytes": {
+    "footprint_bytes": 26411104,
+    "phys_footprint_bytes": 26411104
+  }
+}

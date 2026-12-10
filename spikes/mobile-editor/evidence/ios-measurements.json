@@ -1,0 +1,16 @@
+{
+  "open_ms": 64.845,
+  "scroll": {
+    "build_p95": 2.083,
+    "raster_p95": 1.086,
+    "over_budget_ratio": 0.0,
+    "frames": 296
+  },
+  "type": {
+    "p95": 4.636,
+    "samples": 200
+  },
+  "rss_empty": 322109440,
+  "rss_10k": 387072000,
+  "refresh_rate": 60.0
+}
