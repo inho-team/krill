@@ -29,6 +29,7 @@ import '../../protocol.dart';
 import '../gutter.dart';
 import '../open_editor.dart';
 import '../quick_open.dart';
+import '../run_gutter.dart';
 import 'code_actions.dart';
 import 'completion_controller.dart';
 import 'completion_overlay.dart';
@@ -53,7 +54,8 @@ class EditorIntelPane {
     required OverlayState overlay,
   }) : doc = EditorDocumentIntel(document, session.bridge),
        geometry = ReEditorGeometry(editorKey, document) {
-    detach = session.attach(document, doc);
+    final attachment = session.attach(document, doc);
+    detach = attachment.detach;
     decorations = IntelDecorations(
       doc: doc,
       diagnostics: session.diagnostics,
@@ -194,6 +196,11 @@ class EditorIntelPane {
       bridge: session.bridge,
     );
     gutterColumns = [
+      if (attachment.run case final run?)
+        runGutterColumn(
+          run,
+          (target) => unawaited(session.onRun?.call(target)),
+        ),
       diagnosticGutterColumn(
         session.diagnostics,
         doc,

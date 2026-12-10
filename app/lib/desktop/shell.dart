@@ -19,12 +19,13 @@ import '../editor/desktop/path_links.dart';
 import '../editor/desktop/search_view.dart';
 import '../editor/document.dart';
 import '../editor/editor_measurement.dart';
-import '../editor/intel/intel_bridge.dart' show RustIntelBridge;
+import '../editor/intel/intel_bridge.dart' show RunTarget, RustIntelBridge;
 import '../editor/intel/edit_applier.dart';
 import '../editor/intel/intel_document.dart';
 import '../editor/protocol.dart' show EditorErrors;
 import '../editor/registry.dart';
 import '../editor/rpc.dart';
+import '../editor/run/run_launcher.dart';
 import '../editor/syntax.dart';
 import '../l10n/app_localizations.dart';
 import '../model/agents.dart';
@@ -120,6 +121,7 @@ class _DesktopShellState extends State<DesktopShell> {
         onHierarchy: () => _showEditorPanel(DesktopPanelKind.hierarchy),
         onProblems: () => _showEditorPanel(DesktopPanelKind.problems),
         onSearch: _showSearch,
+        onRun: _runEditorTarget,
         workspaceRoot: () => _space?.path,
         onMessage: (message, type) {
           if (!mounted) return;
@@ -849,6 +851,29 @@ class _DesktopShellState extends State<DesktopShell> {
     _searchSeed = seed;
     _searchReveal++;
     _showEditorPanel(DesktopPanelKind.search);
+  }
+
+  Future<void> _runEditorTarget(RunTarget target) async {
+    final space = _space;
+    if (space == null) return;
+    try {
+      await launchRunTarget(
+        target: target,
+        space: space,
+        call: _machine.call,
+        layout: _editor,
+        onActivate: (id) {
+          if (mounted && _space?.id == space.id) _chooseTab(id);
+        },
+        onConflict: () {
+          if (mounted) {
+            _toast(_l10n.editor_run_layout_conflict, kind: ToastKind.warning);
+          }
+        },
+      );
+    } catch (_) {
+      if (mounted) _toast(_l10n.d1_operation_failed, kind: ToastKind.error);
+    }
   }
 
   Widget _workspaceSearch(

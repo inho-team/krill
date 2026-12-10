@@ -14,6 +14,7 @@ import '../../lsp/capabilities.dart';
 import '../../lsp/lsp_client.dart';
 import '../../lsp/lsp_events.dart';
 import '../../lsp/lsp_status_model.dart';
+import '../../run/run_targets_model.dart';
 import '../quick_open.dart';
 import 'editor_intel_pane.dart';
 import 'lsp_status_bar.dart';
@@ -29,6 +30,7 @@ class DesktopIntelSession {
     this.workspaceRoot,
     this.onProblems,
     this.onSearch,
+    this.onRun,
   }) : _machine = machine,
        client = LspClient(call: machine.call, newKey: nextEditKey) {
     status = LspStatusModel(client: client, caps: caps, bridge: bridge);
@@ -66,6 +68,7 @@ class DesktopIntelSession {
   final String? Function()? workspaceRoot;
   final VoidCallback? onProblems;
   final ValueChanged<String>? onSearch;
+  final Future<void> Function(RunTarget)? onRun;
   final caps = CapabilityRegistry();
   late final LspStatusModel status;
   late final EditorDiagnostics diagnostics;
@@ -73,7 +76,11 @@ class DesktopIntelSession {
   late final QuickOpenModel quickOpen;
   late final LspEventRouter _router;
   late final DesktopServerRequests requests;
-  final _attached = <EditorDocument, ({int count, VoidCallback detach})>{};
+  final _attached =
+      <
+        EditorDocument,
+        ({int count, RunTargetsModel? run, VoidCallback detach})
+      >{};
   bool _visible = false;
   bool _disposed = false;
   final _panes = <EditorIntelPane>{};
@@ -118,12 +125,28 @@ class DesktopIntelSession {
   JsonRpc get call => _machine.call;
   bool get disposed => _disposed;
 
-  VoidCallback attach(EditorDocument doc, IntelDocument intel) {
+  ({RunTargetsModel? run, VoidCallback detach}) attach(
+    EditorDocument doc,
+    IntelDocument intel,
+  ) {
     quickOpen.remember(doc.path);
     final current = _attached[doc];
+    final run = current == null ? _watchRunTargets(doc, intel) : current.run;
+    final disposeDiagnostics = current == null
+        ? diagnostics.attach(intel)
+        : null;
     _attached[doc] = (
       count: (current?.count ?? 0) + 1,
-      detach: current?.detach ?? diagnostics.attach(intel),
+      run: run,
+      detach:
+          current?.detach ??
+          () {
+            disposeDiagnostics?.call();
+            if (run != null) {
+              doc.removeListener(run.updatePath);
+              run.dispose();
+            }
+          },
     );
     final lang = intel.lang;
     DocumentLspRequest? probe;
@@ -145,20 +168,41 @@ class DesktopIntelSession {
       for (final open in _attached.keys) ?bridge.langOf(path: open.path),
     });
     if (lang != null) status.refresh();
-    return () {
-      probe?.cancel();
-      final entry = _attached[doc];
-      if (entry == null) return;
-      if (entry.count > 1) {
-        _attached[doc] = (count: entry.count - 1, detach: entry.detach);
-      } else {
-        _attached.remove(doc);
-        entry.detach();
-      }
-      status.setVisibleLanguages({
-        for (final open in _attached.keys) ?bridge.langOf(path: open.path),
-      });
-    };
+    return (
+      run: run,
+      detach: () {
+        probe?.cancel();
+        final entry = _attached[doc];
+        if (entry == null) return;
+        if (entry.count > 1) {
+          _attached[doc] = (
+            count: entry.count - 1,
+            run: entry.run,
+            detach: entry.detach,
+          );
+        } else {
+          _attached.remove(doc);
+          entry.detach();
+        }
+        status.setVisibleLanguages({
+          for (final open in _attached.keys) ?bridge.langOf(path: open.path),
+        });
+      },
+    );
+  }
+
+  RunTargetsModel? _watchRunTargets(EditorDocument doc, IntelDocument intel) {
+    final root = workspaceRoot?.call();
+    if (root == null || onRun == null) return null;
+    final model = RunTargetsModel(
+      doc: intel,
+      bridge: bridge,
+      call: call,
+      root: root,
+      tooLarge: () => doc.readOnlyReason == ReadOnlyReason.tooLarge,
+    );
+    doc.addListener(model.updatePath);
+    return model;
   }
 
   void dispose() {
