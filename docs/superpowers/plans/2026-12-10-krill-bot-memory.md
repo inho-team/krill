@@ -80,7 +80,7 @@
 ### Task 2: 마이그레이션 9와 저장 함수
 
 **Files:**
-- Modify: `crates/krill-core/src/store/migrations.rs`(`(9, BOT_MEMORY_SCHEMA)`), `crates/krill-core/src/bots/inbox.rs`(`InboxKind::BotMemory`·`BotMemoryBroken`, 문자열 `bot_memory`·`bot_memory_broken`)
+- Modify: `crates/krill-core/src/store/migrations.rs`(`(9, BOT_MEMORY_SCHEMA)`, 번호는 아래 규칙), `crates/krill-core/src/bots/inbox.rs`(`InboxKind::BotMemory`·`BotMemoryBroken`, 문자열 `bot_memory`·`bot_memory_broken`)
 - Create: `crates/krill-core/src/bots/memory/store.rs`
 
 **Interfaces:**
@@ -91,9 +91,10 @@
   - `insert_proposal(tx, …) -> Proposal`, `pending_proposals(tx, bot_id: Option<i64>) -> Vec<Proposal>`, `decide_proposal(tx, id, status, reason: Option<&str>, now) -> Proposal`
   - `last_hash(tx, bot_id) -> Option<String>`, `set_last_hash(tx, bot_id, &str)`
   - `queue_push(tx, bot_id, line, now) -> usize /* 남은 길이 */`, `queue_take_overflow(tx, bot_id, keep: usize) -> Vec<String>`(오래된 순), `queue_drain(tx, bot_id) -> Vec<String>`(오래된 순)
+- **마이그레이션 번호 규칙(메인 세션):** `feat/orch-tiers`도 9번을 잡아 두었다. main에 먼저 들어가는 브랜치가 9를 쓰고, 나중 브랜치는 자기 병합 직전에 origin/main을 병합해 다음 빈 번호로 옮긴다. 시험은 번호를 하드코딩하지 않는다. "마지막 버전"(`MIGRATIONS.last()`)과 "그 직전 버전"을 기준으로 쓴다(예: 직전 버전까지 적용한 DB에 마지막 마이그레이션을 적용).
 - 스키마는 설계 7절 그대로. `bot_sessions`에 `UNIQUE(bot_id, session_id)`, `proposals`에 `index` 열 추가(설계 7절 표에 없는 `--replace <n>` 번호 보관용, 내 판단). Inbox CHECK 확장은 `WIKI_SCHEMA`와 같은 `inbox_new` 재구성(시퀀스 보존 포함). 마이그레이션 끝에 `INSERT INTO bot_sessions … SELECT id, agent, home_session, NULL, 'home', … FROM bots WHERE home_session IS NOT NULL`.
 
-- [ ] **Step 1: 실패하는 시험 작성**: `migrations.rs` 기존 시험 패턴으로 `migrates_bots_home_session_into_bot_sessions`(버전 8 DB에 봇 1개·`home_session='s1'` → 9 적용 후 `bot_sessions` 1행, transcript NULL, inbox 기존 행·id 유지) 그리고 최신 버전 단언을 9로. `memory/store.rs`에 `upsert_session_updates_last_seen`, `queue_overflow_returns_oldest_first`(510줄 push → `queue_take_overflow(keep=500)`이 첫 10줄을 순서대로), `inbox_accepts_bot_memory_kinds`.
+- [ ] **Step 1: 실패하는 시험 작성**: `migrations.rs` 기존 시험 패턴으로 `migrates_bots_home_session_into_bot_sessions`(마지막 직전 버전까지 적용한 DB에 봇 1개·`home_session='s1'` → 마지막 마이그레이션 적용 후 `bot_sessions` 1행, transcript NULL, inbox 기존 행·id 유지). 기존 최신 버전 단언(`assert_eq!(version, 8)` 등)은 `MIGRATIONS.last()` 기준으로 바꾼다. `memory/store.rs`에 `upsert_session_updates_last_seen`, `queue_overflow_returns_oldest_first`(510줄 push → `queue_take_overflow(keep=500)`이 첫 10줄을 순서대로), `inbox_accepts_bot_memory_kinds`.
 - [ ] **Step 2:** `cargo test -p krill-core store::migrations bots::memory::store` FAIL 확인.
 - [ ] **Step 3:** 구현.
 - [ ] **Step 4:** 통과 확인.
