@@ -363,3 +363,71 @@ fn partial_decision_keeps_inbox_open() {
     assert!(after[0]["body"].as_str().unwrap().contains('1'));
     assert_eq!(fs::read_to_string(memory(&fixture)).unwrap(), "");
 }
+
+#[test]
+fn recall_is_scoped_to_caller_bot() {
+    let (mut fixture, terminal) = fixture();
+    fixture.create("api", "member");
+    for (bot, suffix) in [("web", "own"), ("api", "other")] {
+        let line = format!("deployment {suffix}");
+        let _logged = fixture
+            .client
+            .call(LOG, log_request(0, suffix, Some(bot), &line));
+    }
+    let own = fixture.client.call(
+        "bots.recall",
+        json!({"key": key(terminal, "r"), "query": "deployment"}),
+    );
+    let hits = own["hits"].as_array().unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0]["excerpt"], "deployment own");
+    assert_eq!(
+        fixture
+            .client
+            .request(
+                "bots.recall",
+                json!({"key": key(terminal, "other"), "bot": "api", "query": "deployment"}),
+            )
+            .unwrap_err()
+            .message,
+        FORBIDDEN
+    );
+    let human = fixture.client.call(
+        "bots.recall",
+        json!({"key": key(0, "inspect"), "bot": "api", "query": "deployment"}),
+    );
+    assert_eq!(human["hits"][0]["excerpt"], "deployment other");
+}
+
+#[test]
+fn recall_persists_valid_archived_codex_path() {
+    let (mut fixture, terminal) = fixture();
+    let home = fixture.daemon.home.join("codex");
+    let original = home.join("sessions/2026/12/10/rollout-dev.jsonl");
+    let archived = home.join("archived_sessions/rollout-dev.jsonl");
+    fs::create_dir_all(original.parent().unwrap()).unwrap();
+    fs::create_dir_all(archived.parent().unwrap()).unwrap();
+    fs::write(
+        &original,
+        "{\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"role\":\"user\",\"content\":\"archived rollout\"}}\n",
+    )
+    .unwrap();
+    let _session = fixture.client.call(
+        "agent.session.report",
+        json!({"id": terminal, "session": {"agent":"codex", "session_id":"dev",
+            "codex_home": home, "transcript": original}}),
+    );
+    fs::rename(&original, &archived).unwrap();
+    let result = fixture.client.call(
+        "bots.recall",
+        json!({"key": key(terminal, "recall"), "query": "rollout"}),
+    );
+    assert!(result.get("expired").is_none());
+    assert_eq!(result["hits"][0]["session"], "dev");
+    assert_eq!(result["hits"][0]["excerpt"], "archived rollout");
+    let recorded = super::known_bot_sessions(&fixture, "web");
+    assert_eq!(
+        recorded[0].transcript.as_deref(),
+        archived.canonicalize().unwrap().to_str()
+    );
+}

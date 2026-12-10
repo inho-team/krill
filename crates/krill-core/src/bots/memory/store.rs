@@ -276,6 +276,47 @@ pub fn recent_sessions(
         .collect::<Result<_, _>>()?)
 }
 
+/// Looks up a specific session owned by this bot, including older sessions.
+///
+/// # Errors
+///
+/// Returns a database error if the query fails.
+pub fn get_session(
+    tx: &Transaction<'_>,
+    bot_id: i64,
+    session: &str,
+) -> Result<Option<BotSession>, StoreError> {
+    Ok(tx
+        .query_row(
+            &format!(
+                "SELECT {SESSION_COLUMNS} FROM bot_sessions WHERE bot_id = ?1 AND session_id = ?2"
+            ),
+            (bot_id, session),
+            read_session,
+        )
+        .optional()?)
+}
+
+/// Replaces a transcript path if it still matches the path previously recorded.
+///
+/// # Errors
+///
+/// Returns a database error if the update fails.
+pub fn relocate_transcript(
+    tx: &Transaction<'_>,
+    bot_id: i64,
+    id: i64,
+    previous: &str,
+    path: &str,
+) -> Result<(), StoreError> {
+    tx.execute(
+        "UPDATE bot_sessions SET transcript = ?1 WHERE bot_id = ?2 AND id = ?3 AND transcript = ?4",
+        (path, bot_id, id, previous),
+    )
+    .map(drop)?;
+    Ok(())
+}
+
 /// Stores a pending change to a bot's preferences or processes.
 ///
 /// # Errors

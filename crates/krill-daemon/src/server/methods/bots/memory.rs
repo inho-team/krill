@@ -1,7 +1,9 @@
 //! RPC handlers for reading and updating bot memory.
 
 mod decide;
+mod recall;
 pub(in crate::server::methods) use decide::decide;
+pub(in crate::server::methods) use recall::dispatch as recall_dispatch;
 
 use krill_core::bots::memory::store::{NewProposal, Proposal, ProposalOp, ProposalStatus};
 use krill_core::bots::memory::{MemoryDoc, MemoryError, MemoryOp, Section, store};
@@ -23,11 +25,6 @@ pub(super) fn call(server: &Server, method: &str, args: Value) -> Result<Value, 
         wire::BOT_MEMORY_SHOW => show(server, &params(args)?),
         wire::BOT_MEMORY_LOG => log(server, &params(args)?),
         wire::BOT_MEMORY_PROPOSE => propose(server, &params(args)?),
-        wire::BOT_RECALL => {
-            let args: wire::Recall = params(args)?;
-            let _target = target(server, args.key.caller.terminal, args.bot.as_deref(), false)?;
-            Err(rpc_error(-32601, "method_not_found"))
-        }
         _ => Err(rpc_error(-32601, "method_not_found")),
     }
 }

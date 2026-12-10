@@ -43,9 +43,7 @@ pub(super) fn call(server: &Server, method: &str, args: Value) -> Result<Value, 
         method if method.starts_with("bots.job_") => jobs::call(server, method, args),
         wire::NOTIFY => inbox::call(server, method, args),
         method if method.starts_with("bots.inbox_") => inbox::call(server, method, args),
-        method if method.starts_with("bots.memory_") || method == wire::BOT_RECALL => {
-            memory::call(server, method, args)
-        }
+        method if method.starts_with("bots.memory_") => memory::call(server, method, args),
         _ => Err(rpc_error(-32601, "method_not_found")),
     }
 }

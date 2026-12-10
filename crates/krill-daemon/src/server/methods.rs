@@ -78,16 +78,17 @@ pub(super) fn dispatch<'a>(
     context: CallContext<'_>,
     request: Request,
 ) -> Reply<'a> {
-    if matches!(
-        request.method.as_str(),
+    match request.method.as_str() {
+        krill_protocol::bots::BOT_RECALL => {
+            return bots::memory::recall_dispatch(server, &context, request);
+        }
         krill_protocol::lsp::LSP_REQUEST
-            | krill_protocol::lsp::LSP_CANCEL
-            | krill_protocol::lsp::LSP_NOTIFY
-            | krill_protocol::lsp::LSP_REPLY
-            | krill_protocol::lsp::LSP_STATUS
-            | krill_protocol::lsp::LSP_STOP
-    ) {
-        return lsp::dispatch(server, &context, request);
+        | krill_protocol::lsp::LSP_CANCEL
+        | krill_protocol::lsp::LSP_NOTIFY
+        | krill_protocol::lsp::LSP_REPLY
+        | krill_protocol::lsp::LSP_STATUS
+        | krill_protocol::lsp::LSP_STOP => return lsp::dispatch(server, &context, request),
+        _ => {}
     }
     let CallContext {
         peer,
@@ -433,7 +434,6 @@ fn call_more(server: &Server, peer: &Peer, method: &str, args: Value) -> Result<
         | krill_protocol::bots::BOT_MEMORY_SHOW
         | krill_protocol::bots::BOT_MEMORY_LOG
         | krill_protocol::bots::BOT_MEMORY_PROPOSE
-        | krill_protocol::bots::BOT_RECALL
         | krill_protocol::bots::NOTIFY => bots::call(server, method, args),
         krill_protocol::agent_update::CHECK | krill_protocol::agent_update::RUN => {
             agent_update::call(&server.agent_updates, method, args)
