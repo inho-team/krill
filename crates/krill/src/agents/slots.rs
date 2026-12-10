@@ -171,7 +171,8 @@ pub(crate) fn assemble(
     picked: Option<(usize, &Slot)>,
 ) -> Result<Resolved, Error> {
     let agent = launch_agent(explicit_agent, picked)?;
-    if let Some((_, slot)) = picked.filter(|(_, slot)| slot.agent == agent) {
+    let picked = picked.filter(|(_, slot)| slot.agent == agent);
+    if let Some((_, slot)) = picked {
         base.extend(slot_args.unwrap_or_else(|| slot.args.clone()));
     }
     let model = explicit_model.or_else(|| picked.and_then(|(_, slot)| slot.model.clone()));
@@ -243,7 +244,19 @@ mod tests {
             ]
         );
         let r = assemble(vec![], Some(Agent::Claude), None, None, Some((1, &slot))).unwrap();
-        assert_eq!(r.argv, ["--model", "gpt-6.2-sol"]);
+        assert!(r.argv.is_empty());
+        assert_eq!(r.slot, None);
+        assert_eq!(r.model, None);
+        let r = assemble(
+            vec![],
+            Some(Agent::Claude),
+            Some("claude-x".into()),
+            Some(vec!["-c".into()]),
+            Some((1, &slot)),
+        )
+        .unwrap();
+        assert_eq!(r.argv, ["--model", "claude-x"]);
+        assert_eq!(r.slot, None);
         let r = assemble(
             vec![],
             None,

@@ -96,12 +96,16 @@ fn id(value: &Value) -> String {
 }
 
 fn write_slots(f: &Fixture) {
+    write_slots_with_threshold(f, 2);
+}
+
+fn write_slots_with_threshold(f: &Fixture, handover_after: u32) {
     fs::write(
         f.home.join("config.toml"),
-        concat!(
-            "[orch]\nhandover_after = 2\nmax_parallel_checks = 2\n",
-            "[[orch.slots]]\nname = 'light'\nagent = 'claude'\non_repeat = 'promote'\n",
-            "[[orch.slots]]\nname = 'core'\nagent = 'claude'\nmodel = 'm'\n",
+        format!(
+            "[orch]\nhandover_after = {handover_after}\nmax_parallel_checks = 2\n\
+             [[orch.slots]]\nname = 'light'\nagent = 'claude'\non_repeat = 'promote'\n\
+             [[orch.slots]]\nname = 'core'\nagent = 'claude'\nmodel = 'm'\n",
         ),
     )
     .unwrap();
@@ -260,6 +264,34 @@ fn worker_start_overrides_kind_for_dispatch_only() {
 }
 
 #[test]
+fn explicit_foreign_agent_leaves_no_slot_metadata() {
+    let f = Fixture::new();
+    write_slots(&f);
+    let config = f.home.join("config.toml");
+    let settings =
+        fs::read_to_string(&config)
+            .unwrap()
+            .replacen("agent = 'claude'", "agent = 'codex'", 1);
+    fs::write(config, settings).unwrap();
+    let coordinator = f.run("exec /bin/cat");
+    let worker = start_worker(
+        &f,
+        &coordinator,
+        &install(&f, IDLE_WORKER),
+        &["--spec", "Use Claude", "--slot", "light"],
+    );
+    let shown = show_dispatch(
+        &f.client().unwrap(),
+        worker["dispatch_id"].as_i64().unwrap(),
+    );
+    let dispatch = &shown["dispatch"];
+    assert_eq!(dispatch["agent"], "claude");
+    assert!(dispatch["slot"].is_null());
+    assert!(dispatch["slot_index"].is_null());
+    assert!(!dispatch["promote_allowed"].as_bool().unwrap_or_default());
+}
+
+#[test]
 fn worker_start_requires_agent_when_slots_are_unconfigured() {
     let f = Fixture::new();
     let terminal = f.run("exec /bin/cat");
@@ -348,6 +380,106 @@ fn worker_start_retry_reads_stored_kind_and_promotes_one_slot() {
     let promoted = show_dispatch(&client, third["dispatch_id"].as_i64().unwrap());
     assert_eq!(promoted["dispatch"]["slot"], "core");
     assert_eq!(promoted["dispatch"]["promoted"], true);
+}
+
+#[test]
+fn configured_handover_threshold_applies_to_worker_failure() {
+    assert_second_failure_uses_config(SecondFailure::Report, "failed");
+}
+
+#[test]
+fn configured_handover_threshold_applies_to_worker_stop() {
+    assert_second_failure_uses_config(SecondFailure::Stop, "stopped");
+}
+
+#[test]
+fn configured_handover_threshold_applies_to_start_failure() {
+    assert_second_failure_uses_config(SecondFailure::Start, "failed");
+}
+
+#[derive(Clone, Copy)]
+enum SecondFailure {
+    Report,
+    Stop,
+    Start,
+}
+
+fn assert_second_failure_uses_config(second_event: SecondFailure, expected: &str) {
+    let f = Fixture::new();
+    let coordinator = fence_coordinator(&f);
+    write_slots_with_threshold(&f, 3);
+    let path = install(&f, IDLE_WORKER);
+    let first = start_worker(
+        &f,
+        &coordinator,
+        &path,
+        &["--spec", "Retry policy", "--slot", "light"],
+    );
+    let client = f.client().unwrap();
+    let dispatch_id = |worker: &Value| worker.get("dispatch_id").and_then(Value::as_i64).unwrap();
+    let fail = |worker: &Value| {
+        send_completion(
+            &client,
+            &id(worker.get("terminal").unwrap()),
+            dispatch_id(worker),
+            wire::WorkerOutcome::Failed,
+        )
+    };
+    let stop = |worker: &Value| {
+        call(
+            &f,
+            &coordinator,
+            &[
+                "worker-stop",
+                "--dispatch",
+                &dispatch_id(worker).to_string(),
+            ],
+        )
+    };
+    let first_id = dispatch_id(&first);
+    let retry = || {
+        start_worker(
+            &f,
+            &coordinator,
+            &path,
+            &["--retry-of", &first_id.to_string(), "--slot", "light"],
+        )
+    };
+    let second = match second_event {
+        SecondFailure::Report => {
+            assert_eq!(stop(&first).pointer("/dispatch/status").unwrap(), "stopped");
+            let next = retry();
+            drop(fail(&next));
+            dispatch_id(&next)
+        }
+        SecondFailure::Stop => {
+            assert_eq!(fail(&first).pointer("/dispatch/status").unwrap(), "failed");
+            let next = retry();
+            drop(stop(&next));
+            dispatch_id(&next)
+        }
+        SecondFailure::Start => {
+            assert_eq!(fail(&first).pointer("/dispatch/status").unwrap(), "failed");
+            failed_retry_start(&f, &client, &coordinator, first_id)
+        }
+    };
+    assert_eq!(
+        show_dispatch(&client, second)
+            .pointer("/dispatch/status")
+            .unwrap(),
+        expected
+    );
+}
+
+fn failed_retry_start(f: &Fixture, client: &Client, coordinator: &str, previous: i64) -> i64 {
+    let mut request = prepare_request(coordinator, "failed-start", "current");
+    request.retry_of = Some(previous);
+    request.slot = Some("light".into());
+    request.slot_index = Some(0);
+    let prepared: wire::PreparedWorker = client.call(wire::WORKER_PREPARE, &request).unwrap();
+    let run = spawn_request(f, &request, &prepared, &f.home.join("missing"), "true");
+    assert!(client.call::<_, Value>(wire::WORKER_SPAWN, &run).is_err());
+    prepared.dispatch_id
 }
 
 #[test]
@@ -1128,6 +1260,198 @@ fn orchestration_restart_requeues_verifying_after_terminal_read_error() {
     let shown = worker.show(&f, &coordinator);
     assert_eq!(shown["dispatch"]["status"], "completed");
     assert_eq!(shown["checks"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn worker_stop_supersedes_an_in_progress_verification() {
+    let f = Fixture::new();
+    let coordinator = fence_coordinator(&f);
+    fs::write(
+        f.home.join("config.toml"),
+        "[orch]\nmax_parallel_checks = 1\n",
+    )
+    .unwrap();
+    let worker = FencedWorker::launch(&f, &coordinator, &[GATED_CHECK], false);
+    worker.wait_for_check();
+    let stopped = call(
+        &f,
+        &coordinator,
+        &["worker-stop", "--dispatch", &worker.dispatch],
+    );
+    assert_eq!(stopped["dispatch"]["status"], "stopped");
+    let next = FencedWorker::launch(&f, &coordinator, &["true"], false);
+    worker.release_check();
+    let report = fence_report(&f, &coordinator);
+    assert_eq!(report["sender"], format!("dispatch:{}", next.dispatch));
+    let shown = worker.show(&f, &coordinator);
+    assert_eq!(shown["dispatch"]["status"], "stopped");
+    assert!(shown["dispatch"]["report_sequence"].is_null());
+    let checks = shown["checks"].as_array().unwrap();
+    assert_eq!(checks.len(), 1);
+    assert_eq!(checks[0]["check_key"], "stopped");
+}
+
+#[test]
+fn worker_stop_preserves_the_coordinator_for_a_verifying_takeover() {
+    let f = Fixture::new();
+    let coordinator = fence_coordinator(&f);
+    let client = f.client().unwrap();
+    let task = create_task(
+        &client,
+        &coordinator,
+        "cancel-takeover",
+        Some(source_fence(&[GATED_CHECK])),
+    );
+    let takeover: Value = client
+        .call(
+            wire::TASK_TAKEOVER,
+            &wire::TaskTakeover {
+                key: request_key(&coordinator, "takeover-for-stop"),
+                task_id: task["task"]["id"].as_i64().unwrap(),
+                workdir: None,
+                env: Vec::new(),
+            },
+        )
+        .unwrap();
+    let takeover_id = takeover["dispatch"]["id"].as_i64().unwrap();
+    let _report = send_completion(
+        &client,
+        &coordinator,
+        takeover_id,
+        wire::WorkerOutcome::Succeeded,
+    );
+    let git = f.home.join("coordinator/.git");
+    until(|| git.join("check-started").exists());
+    let stopped = call(
+        &f,
+        &coordinator,
+        &["worker-stop", "--dispatch", &takeover_id.to_string()],
+    );
+    assert_eq!(stopped["dispatch"]["status"], "stopped");
+    fs::write(git.join("release"), "").unwrap();
+    let next = FencedWorker::launch(&f, &coordinator, &["true"], false);
+    assert_eq!(
+        fence_report(&f, &coordinator)["sender"],
+        format!("dispatch:{}", next.dispatch)
+    );
+    let shown = show_dispatch(&client, takeover_id);
+    assert_eq!(shown["dispatch"]["status"], "stopped");
+    assert_eq!(shown["terminal"]["agent"], "claude");
+    assert!(shown["checks"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn internal_verifier_errors_settle_the_dispatch() {
+    for (table, condition) in [
+        ("dispatch_checks", "NEW.check_key = 'cmd:1'"),
+        ("messages", "NEW.type = 'worker_done'"),
+    ] {
+        let f = Fixture::new();
+        let coordinator = fence_coordinator(&f);
+        let worker = FencedWorker::prepare(&f, &coordinator, &["true"], false);
+        write_test_db(
+            &f,
+            &format!(
+                "CREATE TRIGGER fail_verify BEFORE INSERT ON {table} WHEN {condition}
+                 BEGIN SELECT RAISE(FAIL, 'injected verifier error'); END;"
+            ),
+        );
+        worker.report();
+        until(|| worker.show(&f, &coordinator)["dispatch"]["status"] == "failed");
+        let shown = worker.show(&f, &coordinator);
+        assert!(shown["dispatch"]["verify_started_at"].is_null());
+        let checks = shown["checks"].as_array().unwrap();
+        let failure = checks
+            .iter()
+            .find(|check| check["check_key"] == "internal")
+            .unwrap();
+        assert_eq!(failure["ok"], false);
+        assert!(
+            failure["output_tail"]
+                .as_str()
+                .unwrap()
+                .contains("injected verifier error")
+        );
+    }
+}
+
+#[test]
+fn unsettled_internal_failure_releases_claim_until_next_kick() {
+    let f = Fixture::new();
+    let coordinator = fence_coordinator(&f);
+    let worker = FencedWorker::prepare(
+        &f,
+        &coordinator,
+        &["echo attempted >> .git/attempts"],
+        false,
+    );
+    write_test_db(
+        &f,
+        "CREATE TRIGGER reject_checks BEFORE INSERT ON dispatch_checks
+         BEGIN SELECT RAISE(FAIL, 'injected persistent storage error'); END;",
+    );
+    worker.report();
+    until(|| worker.workdir.join(".git/attempts").exists());
+    until(|| {
+        let shown = worker.show(&f, &coordinator);
+        shown["dispatch"]["status"] == "verifying"
+            && shown["dispatch"]["verify_started_at"].is_null()
+    });
+    write_test_db(&f, "DROP TRIGGER reject_checks;");
+    let next = FencedWorker::launch(&f, &coordinator, &["true"], false);
+    until(|| worker.show(&f, &coordinator)["dispatch"]["status"] == "completed");
+    until(|| next.show(&f, &coordinator)["dispatch"]["status"] == "completed");
+    let shown = worker.show(&f, &coordinator);
+    assert_eq!(shown["checks"].as_array().unwrap().len(), 1);
+    let attempts = fs::read_to_string(worker.workdir.join(".git/attempts")).unwrap();
+    assert_eq!(attempts.lines().count(), 2);
+}
+
+#[test]
+fn claim_release_error_is_retried_on_the_next_kick() {
+    let f = Fixture::new();
+    let coordinator = fence_coordinator(&f);
+    fs::write(
+        f.home.join("config.toml"),
+        "[orch]\nmax_parallel_checks = 1\n",
+    )
+    .unwrap();
+    let worker = FencedWorker::prepare(&f, &coordinator, &[GATED_CHECK], false);
+    write_test_db(
+        &f,
+        &format!(
+            "CREATE TRIGGER reject_checks BEFORE INSERT ON dispatch_checks WHEN NEW.dispatch_id = {id}
+             BEGIN SELECT RAISE(FAIL, 'injected check error'); END;
+             CREATE TRIGGER reject_release BEFORE UPDATE OF verify_started_at ON dispatches
+             WHEN OLD.id = {id} AND OLD.verify_started_at IS NOT NULL AND NEW.verify_started_at IS NULL
+             BEGIN SELECT RAISE(FAIL, 'injected claim release error'); END;",
+            id = worker.dispatch,
+        ),
+    );
+    worker.report();
+    worker.wait_for_check();
+    let next = FencedWorker::launch(&f, &coordinator, &["true"], false);
+    worker.release_check();
+    until(|| next.show(&f, &coordinator)["dispatch"]["status"] == "completed");
+    assert!(worker.show(&f, &coordinator)["dispatch"]["verify_started_at"].is_i64());
+
+    write_test_db(
+        &f,
+        "DROP TRIGGER reject_checks; DROP TRIGGER reject_release;",
+    );
+    let third = FencedWorker::launch(&f, &coordinator, &["true"], false);
+    until(|| worker.show(&f, &coordinator)["dispatch"]["status"] == "completed");
+    until(|| third.show(&f, &coordinator)["dispatch"]["status"] == "completed");
+}
+
+fn write_test_db(f: &Fixture, sql: &str) {
+    krill_core::store::Store::open(&f.paths.db())
+        .unwrap()
+        .write(|tx| {
+            tx.execute_batch(sql)?;
+            Ok(())
+        })
+        .unwrap();
 }
 
 #[test]

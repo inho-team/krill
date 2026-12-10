@@ -18,7 +18,8 @@ use crate::store::StoreError;
 mod verify;
 pub use verify::{
     CheckResult, Conclusion, NewCheck, Verdict, begin_verify, checks, claim_verify,
-    clear_verify_claims, conclude_verify, queued_checks, record_check,
+    claim_verify_excluding, clear_verify_claims, conclude_verify, queued_checks, record_check,
+    release_verify_claim,
 };
 
 const COLUMNS: &str = "id, run_id, task_id, terminal_id, worktree_id, agent, attempt, retry_of,

@@ -55,7 +55,7 @@ pub(crate) struct Server {
     pub(crate) jobs: crate::bots::jobs::Runner,
     pub(crate) wiki: crate::wiki::WikiService,
     projects: Mutex<()>,
-    receipted_runs: Mutex<()>,
+    pub(crate) receipted_runs: Mutex<()>,
     browser: crate::browser::Browser,
     pub(crate) agent_updates: crate::agent_update::AgentUpdates,
     pub(crate) git_ops: crate::git_ops::GitOps,

@@ -126,13 +126,14 @@ fn prepare_request(
         None
     };
     let picked = slots::pick(orch, kind, args.slot.as_deref(), promote_from)?;
-    let promote_allowed = picked.is_some_and(|(index, slot)| {
-        slot.on_repeat == OnRepeat::Promote && index + 1 < orch.slots.len()
-    });
     let agent = slots::launch_agent(args.agent, picked)?;
     let base = args.arguments.with_config(config, agent);
     let slot_args = (!args.slot_arg.is_empty()).then_some(args.slot_arg);
     let mut resolved = slots::assemble(base, args.agent, args.model, slot_args, picked)?;
+    let promote_allowed = resolved.slot.is_some()
+        && picked.is_some_and(|(index, slot)| {
+            slot.on_repeat == OnRepeat::Promote && index + 1 < orch.slots.len()
+        });
     let (slot, slot_index) = resolved.slot.take().unzip();
     let request = wire::WorkerPrepare {
         key: key.clone(),

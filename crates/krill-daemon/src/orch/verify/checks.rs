@@ -231,6 +231,14 @@ impl Check {
         )
     }
 
+    pub(super) fn internal(error: &StoreError) -> Self {
+        Self::failure(
+            "internal",
+            "An internal error interrupted verification.",
+            error.to_string(),
+        )
+    }
+
     fn violation(violation: Violation) -> Self {
         let key = violation.check_key();
         let (summary, path) = match violation {

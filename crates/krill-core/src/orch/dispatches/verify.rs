@@ -174,18 +174,62 @@ pub fn begin_verify(
 ///
 /// Returns a storage error if the claim fails.
 pub fn claim_verify(tx: &Transaction<'_>, now: i64) -> Result<Option<Dispatch>, StoreError> {
+    claim_verify_excluding(tx, now, &[])
+}
+
+/// Claims the oldest queued verification that was not deferred by the verifier.
+///
+/// # Errors
+///
+/// Returns a storage error if the claim fails.
+pub fn claim_verify_excluding(
+    tx: &Transaction<'_>,
+    now: i64,
+    deferred: &[i64],
+) -> Result<Option<Dispatch>, StoreError> {
     Ok(tx
         .query_row(
             &format!(
                 "UPDATE dispatches SET verify_started_at = ?1 WHERE id = (
                     SELECT id FROM dispatches WHERE status = 'verifying'
-                      AND verify_started_at IS NULL ORDER BY updated_at, id LIMIT 1
+                      AND verify_started_at IS NULL AND id NOT IN (SELECT value FROM json_each(?2))
+                    ORDER BY updated_at, id LIMIT 1
                   ) RETURNING {COLUMNS}"
             ),
-            [now],
+            (now, serde_json::to_string(deferred)?),
             read,
         )
         .optional()?)
+}
+
+/// Requeues a verification if its original claim is still active.
+///
+/// # Errors
+///
+/// Returns a storage error if the claim or provisional results cannot be cleared.
+pub fn release_verify_claim(
+    tx: &Transaction<'_>,
+    id: i64,
+    round: u32,
+    started_at: i64,
+) -> Result<(), StoreError> {
+    let changed = tx.execute(
+        "UPDATE dispatches SET verify_started_at = NULL WHERE id = ?1 AND status = 'verifying'
+           AND verify_started_at = ?2 AND bounce_count = ?3",
+        (id, started_at, round),
+    )?;
+    if changed != 0 {
+        clear_round(tx, id, round)?;
+    }
+    Ok(())
+}
+
+fn clear_round(tx: &Transaction<'_>, id: i64, round: u32) -> Result<(), StoreError> {
+    let _removed = tx.execute(
+        "DELETE FROM dispatch_checks WHERE dispatch_id = ?1 AND round = ?2",
+        (id, round),
+    )?;
+    Ok(())
 }
 
 /// Requeues claimed work after a restart, removing the interrupted round's provisional results.
@@ -287,6 +331,10 @@ pub fn conclude_verify(
             summary,
             output_tail,
         } => {
+            if *check_key == "internal" {
+                // An incomplete round counts as one internal failure, even if a check had failed.
+                clear_round(tx, dispatch.id, dispatch.bounce_count)?;
+            }
             let failure = escalation::Failure {
                 key: check_key,
                 summary,

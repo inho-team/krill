@@ -165,7 +165,7 @@ fn settle(
         tx,
         dispatch.id,
         &report,
-        &dispatches::Policy::default(),
+        &server.verifier.settings().policy(),
         now(),
     )?;
     if dispatch.status == "dispatched" {

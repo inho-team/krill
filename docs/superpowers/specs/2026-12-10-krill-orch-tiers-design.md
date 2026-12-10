@@ -143,17 +143,18 @@ ui = "light"
 
 ```
 에이전트 = --agent  >  슬롯.agent
+적용 슬롯 = 에이전트가 슬롯의 agent와 같으면 선택한 슬롯, 다르면 없음
 argv     = 기본 인자  +  슬롯 인자  +  ["--model", 모델]  +  ["--", preamble]
   기본 인자 = 기존 규칙 그대로: --no-agent-args → 없음, --agent-arg 반복 → 그것, 아니면 config [agents.<agent>].args 또는 권한 우회 기본값
-  슬롯 인자 = --slot-arg 반복 → 그것, 아니면 슬롯.args
-  모델      = --model  >  슬롯.model  >  없음
+  슬롯 인자 = 적용 슬롯이 있을 때 --slot-arg 반복 → 그것, 아니면 적용 슬롯의 args
+  모델      = --model  >  적용 슬롯의 model  >  없음
 ```
 
 - `--slot`으로 슬롯을 직접 고를 수 있다. 그러면 `--kind`보다 우선한다.
 - 슬롯을 설정하지 않았거나 `--kind`·`--slot`이 모두 없으면 지금과 똑같이 `--agent`(필수)와 `--model`로 동작한다.
 - `--kind`나 `--slot`을 줬는데 슬롯 설정이 없으면, `--agent`가 있을 때 슬롯 없이 진행하고 종류만 기록한다. `--agent`도 없으면 거부한다.
-- 명시한 `--agent`가 슬롯의 agent와 다르면 슬롯 `args`는 붙이지 않는다. 다른 에이전트의 옵션이 섞이지 않게 하려는 것이다(내 판단).
-- 해석된 에이전트·모델·인자는 기존대로 `WorkerPrepare` receipt에 들어간다. dispatch에는 `kind`, `slot`(이름), `slot_index`를 기록한다. 데몬은 config를 읽지 않는다.
+- 명시한 `--agent`가 슬롯의 agent와 다르면 슬롯의 인자·모델을 제외하고, 명시한 `--model`은 사용한다. 이때 dispatch의 `slot`과 `slot_index`는 비운다.
+- 해석된 에이전트·모델·인자는 기존대로 `WorkerPrepare` receipt에 들어간다. dispatch에는 `kind`를 기록하고, 적용 슬롯이 있으면 `slot`(이름)과 `slot_index`도 기록한다. 슬롯 설정은 CLI가 해석한다.
 - `krill orchestration slots`는 해석된 슬롯 표와 종류→슬롯 표를 보여 준다. 코디네이터가 고르기 전에 쓴다.
 
 ### 2. 계약 울타리

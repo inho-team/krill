@@ -5,6 +5,8 @@ use std::path::Path;
 
 use serde::Deserialize;
 
+use super::dispatches::Policy;
+
 /// Limits used when verifying a worker report.
 #[derive(Deserialize)]
 #[serde(default)]
@@ -20,6 +22,15 @@ impl Default for OrchSettings {
         Self {
             max_parallel_checks: 2,
             handover_after: 2,
+        }
+    }
+}
+
+impl OrchSettings {
+    /// Returns the failure policy for this configuration.
+    pub fn policy(&self) -> Policy {
+        Policy {
+            handover_after: self.handover_after,
         }
     }
 }

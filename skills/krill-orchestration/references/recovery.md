@@ -21,6 +21,8 @@ krill --json orchestration worker-read --dispatch 7 --limit 50
 
 Silence alone does not establish that a worker exited. Inspect `worker-show` and recent output first. To cancel an active dispatch from its coordinator terminal, use `krill orchestration worker-stop --dispatch <id>`. A successful stop records `result.dispatch.status` as `stopped` and fails the task. Verify the terminal's state in `worker-show` before starting a replacement.
 
+`worker-stop` also accepts a dispatch in `verifying`. The verifier discards results that arrive after the stop. Stopping a takeover leaves the coordinator terminal open.
+
 If a stop or completion report returns `worker_identity_changed`, Krill could not match the worker terminal or its holder to the dispatch. Inspect the recorded dispatch and the terminal identity. Do not try another terminal ID to force the operation through.
 
 After confirming that the previous attempt has ended and deciding a retry is warranted, start a new attempt using `--retry-of` with the latest failed or stopped Dispatch ID and a fresh request ID. This uses the same task. Pass a revised `--spec` or `--spec-file` when needed.

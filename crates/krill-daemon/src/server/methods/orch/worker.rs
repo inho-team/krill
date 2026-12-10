@@ -326,6 +326,7 @@ fn fail_spawn(
     dispatch: i64,
     error: RpcError,
 ) -> Result<Value, RpcError> {
+    let policy = server.verifier.settings().policy();
     let stored = write(server, |tx| {
         let reason = error
             .data
@@ -333,8 +334,7 @@ fn fail_spawn(
             .and_then(|data| data.get("detail"))
             .and_then(Value::as_str)
             .unwrap_or(&error.message);
-        let _dispatch =
-            dispatches::fail_start(tx, dispatch, reason, &dispatches::Policy::default(), now())?;
+        let _dispatch = dispatches::fail_start(tx, dispatch, reason, &policy, now())?;
         let stored = serde_json::to_value(Result::<Value, _>::Err(error))?;
         receipt.complete(tx, &stored)?;
         Ok(stored)
@@ -427,7 +427,9 @@ pub(super) fn stop(server: &Server, request: &wire::WorkerStop) -> Result<Value,
         }
         let dispatch = required_dispatch(tx, request.id)?;
         let _run = coordinator_run(tx, request.key.caller.terminal, Some(dispatch.run_id))?;
-        if dispatch.status != "dispatched" || dispatch.terminal_id.is_none() {
+        if !matches!(dispatch.status.as_str(), "dispatched" | "verifying")
+            || dispatch.terminal_id.is_none()
+        {
             return Err(invalid("dispatch is not active"));
         }
         Ok(Ok(dispatch))
@@ -436,12 +438,16 @@ pub(super) fn stop(server: &Server, request: &wire::WorkerStop) -> Result<Value,
         Ok(dispatch) => dispatch,
         Err(replay) => return decode_spawn(replay),
     };
-    let outcome = signal(server, &dispatch);
+    let outcome = if dispatch.mode == dispatches::Mode::Worker {
+        signal(server, &dispatch)
+    } else {
+        Ok(())
+    };
+    let policy = server.verifier.settings().policy();
     let stored = write(server, |tx| {
         let result = match outcome {
             Ok(()) => {
-                let stopped =
-                    dispatches::stop(tx, request.id, &dispatches::Policy::default(), now())?;
+                let stopped = dispatches::stop(tx, request.id, &policy, now())?;
                 Ok(
                     json!({"dispatch":stopped,"next":"Read its final output with krill orchestration worker-read."}),
                 )

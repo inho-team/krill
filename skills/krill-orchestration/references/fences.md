@@ -12,7 +12,7 @@ Run `krill orchestration slots` to view slots and kind mappings from `$KRILL_HOM
 
 Use `[orch.kinds]` to map a kind to a named slot. Otherwise grades 1 to 3 map to the lowest, middle, and highest slot, rounding up at the midpoint. `--slot` explicitly selects a slot. `worker-start --task` and `--retry-of` use the stored task kind unless you pass `--kind` for that dispatch. With no selected slot, supply `--agent`. With no slots configured, `--slot` is an error.
 
-The launcher adds slot arguments after base agent arguments. Repeat `--slot-arg=<value>` to replace the slot arguments. An explicit `--agent` overrides the slot agent and drops slot arguments if the agents differ. `--model` overrides the slot model.
+The launcher adds slot arguments after base agent arguments. Repeat `--slot-arg=<value>` to replace the slot arguments. If `--agent` names a different agent, the launcher omits the slot arguments, slot model, and dispatch slot metadata. An explicit `--model` always takes priority.
 
 ## Define the contract
 
