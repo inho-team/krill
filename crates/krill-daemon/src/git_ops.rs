@@ -248,3 +248,35 @@ fn target(path: &Path) -> Result<Target, Failure> {
     let key = git::common_dir(&root).map_err(outside)?;
     Ok(Target { key, root })
 }
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::process::Command;
+
+    use super::*;
+
+    fn git(dir: &Path, args: &[&str]) {
+        let status = Command::new("git")
+            .args(args)
+            .current_dir(dir)
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {args:?}");
+    }
+
+    // Event roots come from `target`; a client matches them against `git.status`,
+    // so the two must be spelled the same on every platform (Windows included).
+    #[test]
+    fn target_root_matches_status_root() {
+        let dir = std::env::temp_dir().join(format!("krill-git-ops-root-{}", std::process::id()));
+        drop(fs::remove_dir_all(&dir));
+        let sub = dir.join("sub dir");
+        fs::create_dir_all(&sub).unwrap();
+        git(&dir, &["init", "--quiet"]);
+        let target = target(&sub).unwrap();
+        let status = git::status(&sub).unwrap();
+        assert_eq!(target.root.to_string_lossy(), status.root);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+}

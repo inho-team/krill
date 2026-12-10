@@ -31,7 +31,9 @@
 
 미룬 작은 문제: 작업 패닉 시 잠금이 남음, 30초 시간 초과가 `git_failed`로 보고됨, 끊긴 checkout의 `index.lock` 안내 없음, 이미 적용된 커밋의 cherry-pick이 파일 없는 충돌로 보고됨, `--path`를 준 stage 경로가 현재 디렉터리 기준임, `gh auth status`의 모든 실패를 로그인 문제로 안내함.
 
-검증: 편집기 계획 1–4·LSP·위키가 들어간 `origin/main`(`8057d85`)과 병합한 뒤 `scripts/check-rust.sh` 통과(테스트 1287개 통과, 실패 0, ignored 6), `cargo build --release --locked` 통과. 병합 충돌은 데몬의 모듈 선언·이벤트 변환·RPC 분기(위키와 git 양쪽 유지)와 이 문서였다. 앱(`app/`)은 바꾸지 않았다. macOS에서 실행했으며 Windows는 CI에서 확인한다.
+검증: 편집기 계획 1–4·LSP·위키가 들어간 `origin/main`(`8057d85`)과 병합한 뒤 `scripts/check-rust.sh` 통과(테스트 1287개 통과, 실패 0, ignored 6), `cargo build --release --locked` 통과. 병합 충돌은 데몬의 모듈 선언·이벤트 변환·RPC 분기(위키와 git 양쪽 유지)와 이 문서였다. 앱(`app/`)은 바꾸지 않았다.
+
+Windows 확인: 이벤트 `root` 표기를 검증하던 `stage_commit_job_and_events`는 `tests/rpc.rs`의 `#![cfg(unix)]` 아래에 있어 Windows CI에서 돌지 않았다. 그래서 플랫폼 조건 없는 단위 시험 `git_ops::tests::target_root_matches_status_root`를 추가해 이벤트에 쓰는 root와 `git.status`의 root가 같은지 Windows CI에서도 확인한다. 위키 병합(`d866625`) 뒤 main의 Windows CI가 `bots::home::tests::instructions_include_wiki_rules`에서 실패했다. 원인은 Windows 체크아웃(`core.autocrlf=true`)이 `include_str!`로 넣는 `assets/bots/*.md`를 CRLF로 바꾼 것이다. macOS에서 `core.autocrlf=true`로 클론해 같은 실패를 재현했다. `.gitattributes`에서 이 파일들을 `eol=lf`로 고정해, 같은 클론에서 시험이 통과하는 것을 확인했다. 위키 문구와 동작은 바꾸지 않았다.
 
 ## 2026-12-10 편집기 계획 4 시작 메모리 통과 판정
 
