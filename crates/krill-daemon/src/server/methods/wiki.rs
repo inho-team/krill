@@ -44,6 +44,33 @@ pub(super) fn call(server: &Server, method: &str, args: Value) -> Result<Value, 
         wire::WIKI_SEARCH => search(server, &params(args)?),
         wire::WIKI_PROPOSE => batch::propose(server, &params(args)?),
         wire::WIKI_BATCH_SHOW => batch::show(server, &params(args)?),
+        // Approvals arrive only through `decide`, which knows the connection.
+        _ => Err(rpc_error(-32601, "method_not_found")),
+    }
+}
+
+/// Applies or rejects a wiki batch for a connection that may or may not approve.
+///
+/// Only a paired device or a local connection whose hello named the desktop app may decide;
+/// the CLI can only look. This is a weak block: the client kind is self-declared, so a local
+/// process that deliberately claims to be the desktop app is not stopped. The caller terminal
+/// must also pass [`caller_class`] as a person.
+///
+/// # Errors
+///
+/// Returns `wiki_forbidden` for other connections or callers, or the handler's error.
+pub(super) fn decide(
+    server: &Server,
+    approver: bool,
+    method: &str,
+    args: Value,
+) -> Result<Value, RpcError> {
+    if !approver {
+        return Err(forbidden(
+            "approve or reject wiki batches in the Krill app or on a paired device",
+        ));
+    }
+    match method {
         wire::WIKI_BATCH_APPLY => batch::apply(server, &params(args)?),
         wire::WIKI_BATCH_REJECT => batch::reject_batch(server, &params(args)?),
         _ => Err(rpc_error(-32601, "method_not_found")),
@@ -53,11 +80,11 @@ pub(super) fn call(server: &Server, method: &str, args: Value) -> Result<Value, 
 /// Who is calling a wiki method, as far as the daemon can tell.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Caller {
-    /// Terminal `0`, or a terminal the daemon knows no agent in.
+    /// Terminal `0`, or a known terminal with no agent in it.
     Human,
     /// A bot's Home Chat or one of its scheduled job sessions.
     Bot(String),
-    /// Any other terminal running an agent.
+    /// Any other terminal running an agent, or a terminal the daemon does not know.
     OtherAgent,
 }
 
@@ -73,13 +100,12 @@ pub(crate) fn caller_class(server: &Server, caller: TermId) -> Result<Caller, Rp
     if let Party::Bot(name) = actor_of(server, caller)? {
         return Ok(Caller::Bot(name));
     }
-    // A terminal that has exited or was never known runs no agent the daemon can see.
-    let agent = server
-        .runtime
-        .terminal(caller)
-        .ok()
-        .and_then(|terminal| terminal.agent);
-    Ok(if agent.is_some() {
+    // Fail closed: an unknown terminal ID may be made up, so it gets no person's rights.
+    let Ok(terminal) = server.runtime.terminal(caller) else {
+        return Ok(Caller::OtherAgent);
+    };
+    // A launched agent, or one whose hook reported a session, both count as agents.
+    Ok(if terminal.agent.is_some() || terminal.session.is_some() {
         Caller::OtherAgent
     } else {
         Caller::Human

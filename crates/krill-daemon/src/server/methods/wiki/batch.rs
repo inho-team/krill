@@ -167,13 +167,8 @@ pub(super) fn show(server: &Server, request: &wire::BatchShowParams) -> Result<V
             }
         })
         .collect();
-    let next = (batch.status == BatchStatus::Pending).then(|| {
-        format!(
-            "Apply it with krill wiki batch apply {0} [--exclude PATH,...] \
-             or reject it with krill wiki batch reject {0}.",
-            batch.id
-        )
-    });
+    let next = (batch.status == BatchStatus::Pending)
+        .then(|| "Approve or reject it in the Krill app or on a paired device.".to_owned());
     crate::server::methods::value(wire::BatchShowResult {
         id: batch.id,
         status: wire_status(batch.status),

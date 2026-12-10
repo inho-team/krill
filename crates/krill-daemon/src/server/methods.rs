@@ -54,13 +54,11 @@ pub(super) struct Reply<'a> {
     pub(super) stop: bool,
 }
 
+/// Routes one request from a connection with the given origin that did or did not claim to
+/// be the desktop app.
 pub(super) fn dispatch<'a>(
     server: &'a Server,
-    #[cfg_attr(
-        not(unix),
-        expect(unused_variables, reason = "Push RPCs use the remote device on Unix")
-    )]
-    origin: &ConnectionOrigin,
+    (origin, desktop): (&ConnectionOrigin, bool),
     request: Request,
     next_channel: Option<u32>,
     wake: Weak<Wake>,
@@ -78,6 +76,10 @@ pub(super) fn dispatch<'a>(
         FS_LIST => params(request.params).and_then(|params| fs::list(&params)),
         GIT_STATUS => params(request.params).and_then(|params| git::status(&params)),
         GIT_DIFF => params(request.params).and_then(|params| git::diff(&params)),
+        krill_protocol::wiki::WIKI_BATCH_APPLY | krill_protocol::wiki::WIKI_BATCH_REJECT => {
+            let approver = approval_connection(origin, desktop);
+            wiki::decide(server, approver, &request.method, request.params)
+        }
         CHAT_REPLY => {
             params(request.params).and_then(|params| chat_reply(&server.runtime, &params))
         }
@@ -108,6 +110,23 @@ pub(super) fn dispatch<'a>(
         _ => call(server, &request.method, request.params),
     };
     reply
+}
+
+/// Reports whether a connection may approve or reject wiki batches: a paired device, or a
+/// local connection whose hello named the desktop app.
+fn approval_connection(
+    #[cfg_attr(
+        not(unix),
+        expect(unused_variables, reason = "Remote devices connect on Unix only")
+    )]
+    origin: &ConnectionOrigin,
+    desktop: bool,
+) -> bool {
+    #[cfg(unix)]
+    if origin.remote_device().is_some() {
+        return true;
+    }
+    desktop
 }
 
 #[cfg(unix)]

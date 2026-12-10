@@ -9,11 +9,27 @@ use krill_core::wiki::ledger::{self, MaterialStatus};
 use krill_protocol::rpc::RpcError;
 use serde_json::{Value, json};
 
+use krill_protocol::hello::PROTOCOL;
+
 use super::{Launcher, PERSON, inbox_items, next_event};
-use crate::Client;
+use crate::{Client, Daemon};
 
 fn wiki_key(caller: u64, id: &str) -> Value {
     json!({"caller": {"terminal": caller}, "request_id": id})
+}
+
+/// Opens a connection that introduces itself with `client_kind`.
+fn connect_as(daemon: &mut Daemon, kind: Option<&str>) -> Client {
+    let mut client = daemon.connect();
+    let hello = json!({"protocol": PROTOCOL, "build_id": "test-app", "methods": [],
+        "client_kind": kind});
+    let _hello = client.request("hello", hello).unwrap();
+    client
+}
+
+/// Opens a connection that introduces itself as the desktop app, which may approve batches.
+fn desktop(daemon: &mut Daemon) -> Client {
+    connect_as(daemon, Some("desktop"))
 }
 
 fn root(fixture: &Launcher) -> PathBuf {
@@ -138,10 +154,15 @@ fn agent_terminal_cannot_apply() {
         .unwrap();
     let (other, _input) = fixture.agent_terminal("other");
     for caller in [sec, other] {
-        let error = apply(&mut fixture.client, caller, &format!("a{caller}"), batch).unwrap_err();
+        let error = apply(
+            &mut desktop(&mut fixture.daemon),
+            caller,
+            &format!("a{caller}"),
+            batch,
+        )
+        .unwrap_err();
         assert_eq!(error.message, "wiki_forbidden");
-        let error = fixture
-            .client
+        let error = desktop(&mut fixture.daemon)
             .request(
                 "wiki.batch_reject",
                 json!({"key": wiki_key(caller, &format!("r{caller}")), "id": batch}),
@@ -169,8 +190,15 @@ fn other_agent_cannot_note() {
         )
         .unwrap_err();
     assert_eq!(error.message, "wiki_forbidden");
-    // A shell the daemon knows no agent in is the person.
-    assert!(note(&mut fixture.client, PERSON, "n2", "x").is_ok());
+    // A shell the daemon knows no agent in is the person; an unknown terminal is not.
+    let shell = fixture
+        .daemon
+        .run(&mut fixture.client, "cat")
+        .as_u64()
+        .unwrap();
+    assert!(note(&mut fixture.client, shell, "n2", "x").is_ok());
+    let unknown = note(&mut fixture.client, PERSON, "n4", "x").unwrap_err();
+    assert_eq!(unknown.message, "wiki_forbidden");
     let empty = note(&mut fixture.client, 0, "n3", "  ").unwrap_err();
     assert_eq!(empty.message, "wiki_note_empty");
 }
@@ -222,7 +250,7 @@ fn propose_apply_commits_once() {
     assert_create_diff(&mut fixture.client, batch);
 
     let before = commit_count(&root);
-    let applied = apply(&mut fixture.client, 0, "a", batch).unwrap();
+    let applied = apply(&mut desktop(&mut fixture.daemon), 0, "a", batch).unwrap();
     assert_eq!(applied["status"], "applied");
     assert_eq!(
         (applied["applied"].clone(), applied["conflict"].clone()),
@@ -243,8 +271,11 @@ fn propose_apply_commits_once() {
     assert!(inbox_items(&mut fixture.client, false).is_empty());
 
     // The same request replays its result; a new one finds the batch closed.
-    assert_eq!(apply(&mut fixture.client, 0, "a", batch).unwrap(), applied);
-    let closed = apply(&mut fixture.client, 0, "a2", batch).unwrap_err();
+    assert_eq!(
+        apply(&mut desktop(&mut fixture.daemon), 0, "a", batch).unwrap(),
+        applied
+    );
+    let closed = apply(&mut desktop(&mut fixture.daemon), 0, "a2", batch).unwrap_err();
     assert_eq!(closed.message, "wiki_batch_closed");
     assert_eq!(commit_count(&root), before + 1);
     assert_search(&mut fixture.client);
@@ -301,7 +332,7 @@ fn direct_edit_committed_before_apply() {
         page("Profile", "Me", "edited by hand"),
     )
     .unwrap();
-    let _applied = apply(&mut fixture.client, 0, "a", batch).unwrap();
+    let _applied = apply(&mut desktop(&mut fixture.daemon), 0, "a", batch).unwrap();
     assert_eq!(
         subjects(&root, 2),
         [format!("위키 묶음 #{batch}"), "직접 편집".to_owned()]
@@ -332,7 +363,7 @@ fn conflict_creates_inbox_item() {
         .as_i64()
         .unwrap();
     fs::write(root.join("pages/profile.md"), "edited meanwhile").unwrap();
-    let applied = apply(&mut fixture.client, 0, "a", batch).unwrap();
+    let applied = apply(&mut desktop(&mut fixture.daemon), 0, "a", batch).unwrap();
     assert_eq!(applied["status"], "partial");
     assert_eq!(
         (applied["applied"].clone(), applied["conflict"].clone()),
@@ -369,7 +400,7 @@ fn reject_closes_batch_and_inbox_item() {
     assert_eq!(again.message, "wiki_batch_pending");
     let events = super::super::channel_id(&fixture.client.call("events.subscribe", json!({})));
     let _snapshot = fixture.client.event(events);
-    let _rejected = fixture.client.call(
+    let _rejected = desktop(&mut fixture.daemon).call(
         "wiki.batch_reject",
         json!({"key": wiki_key(0, "r"), "id": batch}),
     );
@@ -377,7 +408,7 @@ fn reject_closes_batch_and_inbox_item() {
         next_event(&mut fixture.client, events, "wiki"),
         json!({"type": "wiki", "kind": "rejected", "batch": batch})
     );
-    let closed = apply(&mut fixture.client, 0, "a", batch).unwrap_err();
+    let closed = apply(&mut desktop(&mut fixture.daemon), 0, "a", batch).unwrap_err();
     assert_eq!(closed.message, "wiki_batch_closed");
     assert_eq!(material_status(&fixture, note), MaterialStatus::Dropped);
     assert!(inbox_items(&mut fixture.client, false).is_empty());
@@ -448,7 +479,7 @@ fn failed_commit_restores_tree_and_keeps_batch_pending() {
     let before = commit_count(&root);
     // Another Git process holding the index makes the batch commit fail.
     fs::write(root.join(".git/index.lock"), "").unwrap();
-    let error = apply(&mut fixture.client, 0, "a", batch).unwrap_err();
+    let error = apply(&mut desktop(&mut fixture.daemon), 0, "a", batch).unwrap_err();
     assert_eq!(error.message, "git_failed", "{error:?}");
     fs::remove_file(root.join(".git/index.lock")).unwrap();
     assert!(!root.join("pages/a.md").exists());
@@ -458,7 +489,7 @@ fn failed_commit_restores_tree_and_keeps_batch_pending() {
     assert_eq!(batch_status(&mut fixture.client, batch), "pending");
     assert_eq!(material_status(&fixture, note), MaterialStatus::Pending);
     // The same request succeeds once Git is free again.
-    let applied = apply(&mut fixture.client, 0, "a", batch).unwrap();
+    let applied = apply(&mut desktop(&mut fixture.daemon), 0, "a", batch).unwrap();
     assert_eq!(applied["status"], "applied");
     assert_eq!(commit_count(&root), before + 1);
 }
@@ -478,7 +509,7 @@ fn failed_write_restores_tree_and_keeps_batch_pending() {
     // A folder where the second page should go fails the apply after the first page is written.
     fs::create_dir_all(root.join("pages/b.md")).unwrap();
     let before = commit_count(&root);
-    let error = apply(&mut fixture.client, 0, "a", batch).unwrap_err();
+    let error = apply(&mut desktop(&mut fixture.daemon), 0, "a", batch).unwrap_err();
     assert_eq!(error.message, "wiki_io", "{error:?}");
     assert!(!root.join("pages/a.md").exists());
     assert!(!root.join("log.md").exists());
@@ -496,15 +527,18 @@ fn reused_request_id_conflicts_before_writing() {
     let batch = propose(&mut fixture.client, sec, "p1", &changes).unwrap()["batch"]
         .as_i64()
         .unwrap();
-    let applied = apply(&mut fixture.client, 0, "a", batch).unwrap();
-    assert_eq!(apply(&mut fixture.client, 0, "a", batch).unwrap(), applied);
+    let applied = apply(&mut desktop(&mut fixture.daemon), 0, "a", batch).unwrap();
+    assert_eq!(
+        apply(&mut desktop(&mut fixture.daemon), 0, "a", batch).unwrap(),
+        applied
+    );
     let second = note_id(&mut fixture.client, "n2", "two");
     let changes = json!([create_change("pages/b.md", "b", &[second])]);
     let next = propose(&mut fixture.client, sec, "p2", &changes).unwrap()["batch"]
         .as_i64()
         .unwrap();
     let before = commit_count(&root);
-    let error = apply(&mut fixture.client, 0, "a", next).unwrap_err();
+    let error = apply(&mut desktop(&mut fixture.daemon), 0, "a", next).unwrap_err();
     assert_eq!(error.message, "request_conflict");
     assert!(!root.join("pages/b.md").exists());
     assert_eq!(commit_count(&root), before);
@@ -537,7 +571,7 @@ fn job_session_counts_as_bot() {
     let note = note_id_from(&mut fixture.client, terminal);
     let changes = json!([create_change("pages/a.md", "a", &[note])]);
     assert!(propose(&mut fixture.client, terminal, "p", &changes).is_ok());
-    let error = apply(&mut fixture.client, terminal, "a", 1).unwrap_err();
+    let error = apply(&mut desktop(&mut fixture.daemon), terminal, "a", 1).unwrap_err();
     assert_eq!(error.message, "wiki_forbidden");
 }
 
@@ -565,4 +599,52 @@ fn show_refuses_symlinked_files() {
         json!({"path": "pages/profile.md", "hash_only": false}),
     );
     assert!(shown["content"].as_str().unwrap().contains("Profile"));
+}
+
+fn pending_batch(fixture: &mut Launcher, sec: u64) -> i64 {
+    let note = note_id(&mut fixture.client, "n", "fact");
+    let changes = json!([create_change("pages/a.md", "a", &[note])]);
+    let proposed = propose(&mut fixture.client, sec, "p", &changes).unwrap();
+    proposed.get("batch").and_then(Value::as_i64).unwrap()
+}
+
+#[test]
+fn cli_connection_cannot_decide() {
+    let (mut fixture, sec) = with_secretary();
+    let batch = pending_batch(&mut fixture, sec);
+    let mut cli = connect_as(&mut fixture.daemon, Some("cli"));
+    for client in [&mut fixture.client, &mut cli] {
+        let error = apply(client, 0, "a", batch).unwrap_err();
+        assert_eq!(error.message, "wiki_forbidden");
+        let error = client
+            .request(
+                "wiki.batch_reject",
+                json!({"key": wiki_key(0, "r"), "id": batch}),
+            )
+            .unwrap_err();
+        assert_eq!(error.message, "wiki_forbidden");
+    }
+    // The CLI may still look at the batch.
+    assert_eq!(batch_status(&mut cli, batch), "pending");
+    assert!(!root(&fixture).join("pages/a.md").exists());
+    let applied = apply(&mut desktop(&mut fixture.daemon), 0, "a", batch).unwrap();
+    assert_eq!(applied["status"], "applied");
+}
+
+#[test]
+fn unknown_or_session_terminal_cannot_decide() {
+    let (mut fixture, sec) = with_secretary();
+    let batch = pending_batch(&mut fixture, sec);
+    let mut app = desktop(&mut fixture.daemon);
+    let error = apply(&mut app, PERSON, "a1", batch).unwrap_err();
+    assert_eq!(error.message, "wiki_forbidden");
+    // A plain shell becomes an agent terminal once its hook reports a session.
+    let shell = fixture.daemon.run(&mut fixture.client, "cat");
+    let _reported = fixture.client.call(
+        "agent.session.report",
+        json!({"id": shell, "session": {"agent": "claude", "session_id": "s1"}}),
+    );
+    let error = apply(&mut app, shell.as_u64().unwrap(), "a2", batch).unwrap_err();
+    assert_eq!(error.message, "wiki_forbidden");
+    assert_eq!(batch_status(&mut app, batch), "pending");
 }

@@ -20,6 +20,7 @@ pub(super) fn run<'a>(connection: &Connection<'a>, server: &'a Server, origin: C
         server,
         origin,
         greeted: false,
+        desktop: false,
         next_channel: 1,
     };
     while let Some(frame) = connection.next_request() {
@@ -44,6 +45,10 @@ struct Worker<'a, 'b> {
     server: &'a Server,
     origin: ConnectionOrigin,
     greeted: bool,
+    /// The peer introduced itself as the desktop app (`client_kind` in its hello).
+    ///
+    /// Self-declared, so any local process can claim it; see `methods::wiki::decide`.
+    desktop: bool,
     next_channel: u32,
 }
 
@@ -95,7 +100,7 @@ impl Worker<'_, '_> {
             stop,
         } = methods::dispatch(
             self.server,
-            &self.origin,
+            (&self.origin, self.desktop),
             request,
             channel_id,
             Arc::downgrade(&self.connection.wake),
@@ -132,6 +137,7 @@ impl Worker<'_, '_> {
     }
 
     fn hello(&mut self, params: Value) -> (Result<Value, RpcError>, AfterReply) {
+        self.desktop = params.get("client_kind").and_then(Value::as_str) == Some("desktop");
         let server = Hello {
             protocol: hello::PROTOCOL,
             build_id: self.server.build_id.clone(),
