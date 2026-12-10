@@ -29,6 +29,25 @@ class _GitRpc extends FakeEditorRpc {
 }
 
 void main() {
+  test('revert_rejects_hunk_from_before_latest_edit', () async {
+    final rpc = _GitRpc()..text = 'zero\nnew one\nsame\nnew two';
+    final doc = EditorDocument(path: path, rpc: rpc);
+    await doc.open();
+    final model = GutterModel();
+    final gutter = GitGutter(doc, model);
+    addTearDown(() async {
+      gutter.dispose();
+      model.dispose();
+      await doc.close();
+      doc.dispose();
+    });
+    await gutter.start();
+    final oldHunk = gutter.hunkAt(1)!;
+    doc.controller.replaceSelection('inserted\n');
+    expect(gutter.revert(oldHunk), isFalse);
+    expect(doc.controller.text, 'inserted\nzero\nnew one\nsame\nnew two');
+  });
+
   test('revert_is_undoable_editor_edit', () async {
     final rpc = _GitRpc()..text = 'zero\nnew one\nsame\nnew two';
     final doc = EditorDocument(path: path, rpc: rpc);

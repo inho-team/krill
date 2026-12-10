@@ -46,7 +46,8 @@ class GitGutter {
   List<String>? _head;
   List<DiffHunk> hunks = [];
   Timer? _delay;
-  CodeLines? _lastCodes;
+  CodeLines? _observedCodes;
+  CodeLines? _hunkCodes;
   int _revision = 0;
   bool _disposed = false;
 
@@ -55,7 +56,7 @@ class GitGutter {
       final head = await gitShow(doc, 'HEAD', missingAsEmpty: true);
       if (_disposed) return;
       _head = editorLines(head);
-      doc.addListener(_changed);
+      doc.controller.addListener(_changed);
       await _recompute();
     } catch (_) {
       // A file can open outside a Git repository.
@@ -63,9 +64,10 @@ class GitGutter {
   }
 
   void _changed() {
+    if (doc.controller.isComposing) return;
     final lines = doc.controller.codeLines;
-    if (identical(_lastCodes, lines)) return;
-    _lastCodes = lines;
+    if (identical(_observedCodes, lines)) return;
+    _observedCodes = lines;
     _revision++;
     _delay?.cancel();
     _delay = Timer(
@@ -78,10 +80,11 @@ class GitGutter {
     final head = _head;
     if (head == null) return;
     final revision = ++_revision;
-    _lastCodes = doc.controller.codeLines;
+    final codes = _observedCodes = doc.controller.codeLines;
     final right = editorLines(doc.controller.text);
     final changed = await lineDiffAsync(head, right);
     if (_disposed || revision != _revision) return;
+    _hunkCodes = codes;
     hunks = changed;
     model.git = gitMarks(changed, lineCount: right.length);
     model.refresh();
@@ -104,7 +107,7 @@ class GitGutter {
   bool revert(DiffHunk hunk) {
     if (doc.readOnly ||
         doc.controller.isComposing ||
-        !identical(doc.controller.codeLines, _lastCodes) ||
+        !identical(doc.controller.codeLines, _hunkCodes) ||
         !hunks.contains(hunk)) {
       return false;
     }
@@ -158,6 +161,6 @@ class GitGutter {
   void dispose() {
     _disposed = true;
     _delay?.cancel();
-    doc.removeListener(_changed);
+    doc.controller.removeListener(_changed);
   }
 }
