@@ -14,6 +14,7 @@ pub mod config;
 pub mod hop;
 pub mod inbox;
 pub mod jobs;
+pub mod memory;
 pub mod registry;
 pub mod schedule;
 pub mod tickets;
