@@ -30,9 +30,19 @@ pub struct OwnedChange {
     pub raw: Vec<i64>,
 }
 
-#[derive(Deserialize)]
-struct BatchFile {
-    changes: Vec<OwnedChange>,
+/// A parsed batch file: page changes and the material it proposes to drop.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BatchFile {
+    /// Page changes in file order.
+    #[serde(default)]
+    pub changes: Vec<OwnedChange>,
+    /// Ids of notes that belong on no page.
+    #[serde(default)]
+    pub dismiss: Vec<i64>,
+    /// Ids of raw captures that belong on no page.
+    #[serde(default)]
+    pub dismiss_raw: Vec<i64>,
 }
 
 /// Checks the `base_hash` and `content` presence rules for the change's op.
@@ -51,12 +61,16 @@ fn validate_fields(change: &OwnedChange) -> Result<(), WikiError> {
 
 /// Parses and validates a batch file.
 ///
+/// `changes`, `dismiss` and `dismiss_raw` are each optional, so a batch may only dismiss
+/// material. Whether the batch holds anything at all, and whether the ids are open material,
+/// is checked when it is stored.
+///
 /// # Errors
 ///
-/// Returns [`WikiError::PathInvalid`] when the JSON is malformed, any path
-/// fails [`validate_path`], a path repeats, or an entry's `base_hash` and
-/// `content` do not match its op. One bad entry rejects the whole batch.
-pub fn parse_batch_file(text: &str) -> Result<Vec<OwnedChange>, WikiError> {
+/// Returns [`WikiError::PathInvalid`] when the JSON is malformed or has unknown fields, any
+/// path fails [`validate_path`], a path repeats, or an entry's `base_hash` and `content` do
+/// not match its op. One bad entry rejects the whole batch.
+pub fn parse_batch_file(text: &str) -> Result<BatchFile, WikiError> {
     let file: BatchFile = serde_json::from_str(text)
         .map_err(|error| WikiError::PathInvalid(format!("batch file: {error}")))?;
     let mut seen = HashSet::new();
@@ -67,7 +81,7 @@ pub fn parse_batch_file(text: &str) -> Result<Vec<OwnedChange>, WikiError> {
             return Err(WikiError::PathInvalid(change.path.clone()));
         }
     }
-    Ok(file.changes)
+    Ok(file)
 }
 
 #[cfg(test)]
@@ -85,7 +99,7 @@ mod tests {
                {"path":"pages/b.md","op":"update","base_hash":"abc","content":"y","reason":"r","notes":[],"raw":[]},
                {"path":"pages/c.md","op":"delete","base_hash":"abc","content":null,"reason":"r"}"#,
         );
-        let changes = parse_batch_file(&text).expect("parse");
+        let changes = parse_batch_file(&text).expect("parse").changes;
         assert_eq!(changes.len(), 3);
         assert_eq!(changes[0].notes, vec![1]);
         assert_eq!(changes[0].raw, vec![2]);
@@ -145,5 +159,21 @@ mod tests {
             assert!(parse_batch_file(&batch(bad)).is_err(), "{bad}");
         }
         assert!(parse_batch_file("not json").is_err());
+    }
+
+    #[test]
+    fn parses_dismissals() {
+        let only = parse_batch_file(r#"{"dismiss":[3,4],"dismiss_raw":[5]}"#).expect("parse");
+        assert!(only.changes.is_empty());
+        assert_eq!((only.dismiss, only.dismiss_raw), (vec![3, 4], vec![5]));
+        let both = parse_batch_file(&format!(
+            r#"{{"changes":[{}],"dismiss":[1]}}"#,
+            r#"{"path":"pages/a.md","op":"create","base_hash":null,"content":"x","reason":"r"}"#
+        ))
+        .expect("parse");
+        assert_eq!((both.changes.len(), both.dismiss), (1, vec![1]));
+        assert!(both.dismiss_raw.is_empty());
+        // A misspelled field is refused rather than silently ignored.
+        assert!(parse_batch_file(r#"{"dismissed":[1]}"#).is_err());
     }
 }

@@ -25,7 +25,7 @@ fn empty_database_creates_schema_and_configures_sqlite() {
         let mut query = tx.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")?;
         let names = query.query_map([], |row| row.get::<_, String>(0))?
             .collect::<Result<Vec<_>, _>>()?;
-        assert_eq!(names, ["agenda", "agenda_reminders", "bots", "devices", "dispatches", "inbox", "job_runs", "jobs", "kv", "layout", "messages", "pair_offers", "receipts", "repos", "runs", "tasks", "ticket_events", "ticket_runs", "ticket_watchers", "tickets", "wiki_batches", "wiki_change_sources", "wiki_changes", "wiki_notes", "wiki_raw", "worktrees"]);
+        assert_eq!(names, ["agenda", "agenda_reminders", "bots", "devices", "dispatches", "inbox", "job_runs", "jobs", "kv", "layout", "messages", "pair_offers", "receipts", "repos", "runs", "tasks", "ticket_events", "ticket_runs", "ticket_watchers", "tickets", "wiki_batches", "wiki_change_sources", "wiki_changes", "wiki_dismissals", "wiki_notes", "wiki_raw", "worktrees"]);
         Ok(())
     }).unwrap();
 }

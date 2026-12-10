@@ -10,9 +10,9 @@ use krill_core::bots::registry::{self, BotRole};
 use krill_core::git::commit::commit_all;
 use krill_core::store::{StoreError, Transaction};
 use krill_core::wiki::apply::{append_log, apply as apply_changes};
-use krill_core::wiki::batch_file::{OwnedChange, parse_batch_file};
+use krill_core::wiki::batch_file::{BatchFile, parse_batch_file};
 use krill_core::wiki::index::log_entry;
-use krill_core::wiki::ledger::{self, BatchStatus, NewChange};
+use krill_core::wiki::ledger::{self, BatchStatus, NewBatch, NewChange};
 use krill_core::wiki::model::{Change, ChangeOp, Decision};
 use krill_protocol::errors;
 use krill_protocol::rpc::RpcError;
@@ -44,7 +44,7 @@ pub(super) fn propose(server: &Server, request: &wire::ProposeParams) -> Result<
     let Caller::Bot(bot) = caller_class(server, TermId(request.key.caller.terminal))? else {
         return Err(forbidden("only the secretary may propose wiki changes"));
     };
-    let changes = parse_batch_file(&request.batch).map_err(wiki_error)?;
+    let file = parse_batch_file(&request.batch).map_err(wiki_error)?;
     let receipt = Receipt::for_user(wire::WIKI_PROPOSE, &request.key, request)?;
     let _wiki = server.wiki.open()?;
     let mut ready = None;
@@ -57,11 +57,11 @@ pub(super) fn propose(server: &Server, request: &wire::ProposeParams) -> Result<
                 "only the secretary may propose wiki changes",
             ));
         }
-        let (id, item) = store_batch(tx, &bot, &changes)?;
+        let (id, item) = store_batch(tx, &bot, &file)?;
         ready = Some((id, item));
         to_value(wire::ProposeResult {
             batch: id,
-            changes: u32::try_from(changes.len()).unwrap_or(u32::MAX),
+            changes: u32::try_from(file.changes.len()).unwrap_or(u32::MAX),
             next: Some("The user reviews it from their Inbox.".into()),
         })
     })?;
@@ -79,8 +79,9 @@ pub(super) fn propose(server: &Server, request: &wire::ProposeParams) -> Result<
 fn store_batch(
     tx: &Transaction<'_>,
     bot: &str,
-    changes: &[OwnedChange],
+    file: &BatchFile,
 ) -> Result<(i64, i64), StoreError> {
+    let changes = &file.changes;
     let new: Vec<NewChange<'_>> = changes
         .iter()
         .map(|change| NewChange {
@@ -93,7 +94,12 @@ fn store_batch(
             raw: &change.raw,
         })
         .collect();
-    let id = ledger::create_batch(tx, &Party::Bot(bot.to_owned()), &new, now())?;
+    let batch = NewBatch {
+        changes: &new,
+        dismiss: &file.dismiss,
+        dismiss_raw: &file.dismiss_raw,
+    };
+    let id = ledger::create_batch(tx, &Party::Bot(bot.to_owned()), &batch, now())?;
     let title = format!("위키 변경 {}건", changes.len());
     let mut body: Vec<String> = changes
         .iter()

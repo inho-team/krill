@@ -45,13 +45,15 @@
 **Interfaces:**
 - Consumes: 봇 계획 `bots::tickets::Party`
 - Produces:
-  - `WIKI_SCHEMA`(`STRICT`): `wiki_notes(id, at, actor, source, body, status, batch_id)`, `wiki_raw(id, path, kind, name, added_at, status, batch_id)`, `wiki_batches(id, created_at, created_by, status, inbox_id, commit_sha, decided_at)`, `wiki_changes(id, batch_id, path, op, base_hash, content, reason, decision)`, `wiki_change_sources(change_id, note_id, raw_id)`, `kv(key, value)`(재시작 뒤에도 남길 작은 사실, 예: 한 번만 하는 준비를 마쳤다는 표시). `wiki_batches`에 `CREATE UNIQUE INDEX wiki_one_pending ON wiki_batches(status) WHERE status = 'pending'`.
+  - `WIKI_SCHEMA`(`STRICT`): `wiki_notes(id, at, actor, source, body, status, batch_id)`, `wiki_raw(id, path, kind, name, added_at, status, batch_id)`, `wiki_batches(id, created_at, created_by, status, inbox_id, commit_sha, decided_at)`, `wiki_changes(id, batch_id, path, op, base_hash, content, reason, decision)`, `wiki_change_sources(change_id, note_id, raw_id)`, `wiki_dismissals(batch_id, note_id, raw_id)`, `kv(key, value)`(재시작 뒤에도 남길 작은 사실, 예: 한 번만 하는 준비를 마쳤다는 표시). `wiki_batches`에 `CREATE UNIQUE INDEX wiki_one_pending ON wiki_batches(status) WHERE status = 'pending'`.
   - `pub enum MaterialStatus { Pending, Used, Dropped }`, `pub enum RawKind { File, Url, Text }`, `pub enum ChangeOp { Create, Update, Delete }`, `pub enum Decision { Applied, Excluded, Conflict }`, `pub enum BatchStatus { Pending, Applied, Partial, Rejected }` (모두 `as_str`/`FromStr`)
   - `pub fn add_note(tx, actor: &Party, source: Option<&str>, body: &str, now) -> Result<i64, StoreError>`
   - `pub fn add_raw(tx, kind: RawKind, name: &str, now) -> Result<i64, StoreError>`, `pub fn set_raw_path(tx, id, path: &str)`
   - `pub struct Material { notes: Vec<Note>, raw: Vec<Raw> }`, `pub fn pending_material(tx) -> Result<Material, StoreError>`
   - `pub struct NewChange<'a> { path: &'a str, op: ChangeOp, base_hash: Option<&'a str>, content: Option<&'a str>, reason: &'a str, notes: &'a [i64], raw: &'a [i64] }`
-  - `pub fn create_batch(tx, by: &Party, changes: &[NewChange<'_>], now) -> Result<i64, StoreError>` (근거 id가 `pending`이 아니면 `wiki_source_invalid`)
+  - `pub struct NewBatch<'a> { changes: &'a [NewChange<'a>], dismiss: &'a [i64], dismiss_raw: &'a [i64] }`
+  - `pub fn create_batch(tx, by: &Party, batch: &NewBatch<'_>, now) -> Result<i64, StoreError>` (근거 id가 `pending`이 아니면 `wiki_source_invalid`. 변경과 dismiss가 모두 비면 `invalid_params`)
+  - 버릴 노트(사용자 결정, 2026-12-10): `create_batch`는 dismiss 대상(노트 `dismiss`, 원본 `dismiss_raw`)도 근거와 같은 pending 검사로 이 묶음에 걸어 두고, 같은 묶음의 근거이면서 dismiss인 것은 거절한다. 묶음이 적용(`settle`)되면 dismiss 대상은 `Dropped`, 거절(`reject`)되면 사용자가 버리기를 거절한 것이니 `pending`으로 돌아가 다음 정리 때 다시 판단한다. 변경 0개에 dismiss만 있는 묶음도 허용하고, 적용되면 `Applied`다
   - `pub fn pending_batch(tx) -> Result<Option<i64>, StoreError>`, `pub fn batch(tx, id) -> Result<Batch, StoreError>` (`Batch { id, status, created_at, inbox_id, changes: Vec<Change> }`)
   - `pub fn settle(tx, id, decisions: &[(i64 /*change*/, Decision)], commit: Option<&str>, now) -> Result<BatchStatus, StoreError>`: 근거 상태 규칙 — 적용된 변경의 근거 `Used`(다른 쪽이 무엇이든 `Used`가 이김), 뺀 변경의 근거 `Dropped`, 충돌 변경의 근거 `Pending`(batch_id 지움). 전부 적용 `Applied`, 일부 `Partial`, 적용 0이면 `Rejected`.
   - `pub fn reject(tx, id, now) -> Result<(), StoreError>`: 모든 근거 `Dropped`
@@ -97,8 +99,8 @@
 **Interfaces:**
 - Consumes: Task 1 `NewChange`·`Change`·`Decision`, Task 2 `validate_path`·`scan`·`render_index`·`log_entry`
 - Produces:
-  - 묶음 파일(JSON): `{"changes":[{"path":"pages/…md","op":"create|update|delete","base_hash":"<sha256 hex>"|null,"content":"…"|null,"reason":"…","notes":[1],"raw":[2]}]}`. `create`는 `base_hash: null`·`content` 필수, `update`는 둘 다 필수, `delete`는 `base_hash` 필수·`content: null`. 같은 `path`가 두 번 나오면 거절.
-  - `pub fn parse_batch_file(text: &str) -> Result<Vec<OwnedChange>, WikiError>` (모든 경로 `validate_path`; 하나라도 틀리면 전체 거절)
+  - 묶음 파일(JSON): `{"changes":[{"path":"pages/…md","op":"create|update|delete","base_hash":"<sha256 hex>"|null,"content":"…"|null,"reason":"…","notes":[1],"raw":[2]}],"dismiss":[3],"dismiss_raw":[4]}`. 세 필드 모두 생략할 수 있고(dismiss만 있는 묶음 허용), 모르는 필드는 거절한다. `create`는 `base_hash: null`·`content` 필수, `update`는 둘 다 필수, `delete`는 `base_hash` 필수·`content: null`. 같은 `path`가 두 번 나오면 거절.
+  - `pub fn parse_batch_file(text: &str) -> Result<BatchFile, WikiError>` (`BatchFile { changes: Vec<OwnedChange>, dismiss: Vec<i64>, dismiss_raw: Vec<i64> }`) (모든 경로 `validate_path`; 하나라도 틀리면 전체 거절)
   - `pub fn hash_file(path: &Path) -> Result<Option<String>, WikiError>` (없으면 `None`, sha256 소문자 hex)
   - `pub fn apply(root: &Path, changes: &[Change], excluded: &[String]) -> Result<Vec<(i64, Decision)>, WikiError>`: 제외 목록은 `Excluded`. 나머지는 현재 해시가 `base_hash`와 다르면(create는 파일이 이미 있으면) `Conflict`, 같으면 쓰기·삭제 후 `Applied`. 쓰기는 같은 폴더 임시 파일 → rename. 적용 뒤 `index.md`를 `scan` 결과로 다시 쓴다.
   - `pub fn append_log(root: &Path, entry: &str) -> Result<(), WikiError>`

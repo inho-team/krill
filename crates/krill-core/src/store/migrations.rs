@@ -421,6 +421,15 @@ CREATE TABLE wiki_change_sources (
 ) STRICT;
 CREATE INDEX wiki_change_sources_change ON wiki_change_sources(change_id);
 
+-- Notes and raw sources a batch proposes to drop without a page change; one of the two per row.
+CREATE TABLE wiki_dismissals (
+    batch_id INTEGER NOT NULL REFERENCES wiki_batches(id),
+    note_id INTEGER REFERENCES wiki_notes(id),
+    raw_id INTEGER REFERENCES wiki_raw(id),
+    CHECK ((note_id IS NULL) <> (raw_id IS NULL))
+) STRICT;
+CREATE INDEX wiki_dismissals_batch ON wiki_dismissals(batch_id);
+
 -- Small named facts kept across restarts, such as one-time setup steps already done.
 CREATE TABLE kv (
     key TEXT PRIMARY KEY,

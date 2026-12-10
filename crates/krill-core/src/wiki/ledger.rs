@@ -4,8 +4,9 @@
 //! mutations. Timestamps are Unix milliseconds supplied by the caller.
 //!
 //! Notes and raw captures are *material*. A material row is open while its status is
-//! `pending` and no batch cites it. Proposing a batch claims the cited material; settling or
-//! rejecting the batch marks it `used`, `dropped`, or releases it back to `pending`.
+//! `pending` and no batch cites it. Proposing a batch claims the cited material and the
+//! material it dismisses; settling or rejecting the batch marks it `used`, `dropped`, or
+//! releases it back to `pending`.
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -204,6 +205,40 @@ pub struct NewChange<'a> {
     pub raw: &'a [i64],
 }
 
+/// A batch being proposed: page changes and the material to drop without a page change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NewBatch<'a> {
+    /// Page changes in proposal order.
+    pub changes: &'a [NewChange<'a>],
+    /// Ids of notes that belong on no page.
+    pub dismiss: &'a [i64],
+    /// Ids of raw captures that belong on no page.
+    pub dismiss_raw: &'a [i64],
+}
+
+/// Which material table a row comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MaterialKind {
+    /// A note.
+    Note,
+    /// A raw capture.
+    Raw,
+}
+
+/// A note or raw capture a batch proposes to drop.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Dismissed {
+    /// Which table the row is in.
+    pub kind: MaterialKind,
+    /// Ledger row id.
+    pub id: i64,
+    /// The note's first line, or the raw capture's name, cut to 200 characters.
+    pub first_line: String,
+}
+
+/// Longest [`Dismissed::first_line`], in characters.
+const FIRST_LINE_CHARS: usize = 200;
+
 /// A stored change batch.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Batch {
@@ -219,6 +254,8 @@ pub struct Batch {
     pub changes: Vec<Change>,
     /// Decisions recorded for changes, as `(change id, decision)` in proposal order.
     pub decisions: Vec<(i64, Decision)>,
+    /// Material the batch proposes to drop, notes first, each in id order.
+    pub dismissed: Vec<Dismissed>,
 }
 
 /// The two material tables share one claim and settle procedure.
@@ -450,23 +487,27 @@ pub fn pending_batch(tx: &Transaction<'_>) -> Result<Option<i64>, StoreError> {
         .optional()?)
 }
 
-/// Stores a proposed batch and claims the material its changes cite.
+/// Stores a proposed batch and claims the material its changes cite and it dismisses.
+///
+/// Dismissed material passes the same check as cited material: it must be open. A row may be
+/// cited or dismissed, not both. A batch with no changes but some dismissals is allowed.
 ///
 /// # Errors
 ///
-/// Returns `invalid_params` when `changes` is empty, `wiki_batch_pending` when another batch
-/// is waiting for review, `wiki_path_invalid` when a path repeats, `wiki_source_invalid`
-/// when a cited note or raw capture is missing or no longer pending, or a database error.
+/// Returns `invalid_params` when the batch has neither changes nor dismissals,
+/// `wiki_batch_pending` when another batch is waiting for review, `wiki_path_invalid` when a
+/// path repeats, `wiki_source_invalid` when a cited or dismissed note or raw capture is
+/// missing, no longer pending, or both cited and dismissed, or a database error.
 pub fn create_batch(
     tx: &Transaction<'_>,
     by: &Party,
-    changes: &[NewChange<'_>],
+    batch: &NewBatch<'_>,
     now: i64,
 ) -> Result<i64, StoreError> {
-    if changes.is_empty() {
+    if batch.changes.is_empty() && batch.dismiss.is_empty() && batch.dismiss_raw.is_empty() {
         return Err(rejected(
             errors::INVALID_PARAMS,
-            "a wiki batch needs at least one change",
+            "a wiki batch needs at least one change or dismissal",
         ));
     }
     if let Some(open) = pending_batch(tx)? {
@@ -480,10 +521,58 @@ pub fn create_batch(
         params![now, by.to_string()],
     )?;
     let id = tx.last_insert_rowid();
-    for change in changes {
+    for change in batch.changes {
         insert_change(tx, id, change)?;
     }
+    for (source, ids) in [
+        (Source::Note, batch.dismiss),
+        (Source::Raw, batch.dismiss_raw),
+    ] {
+        for &material in ids.iter().collect::<BTreeSet<_>>() {
+            dismiss(tx, source, material, id)?;
+        }
+    }
     Ok(id)
+}
+
+// Unlike a citation, a dismissal needs material no change of this batch already claimed.
+fn dismiss(tx: &Transaction<'_>, source: Source, id: i64, batch_id: i64) -> Result<(), StoreError> {
+    let rows = tx.execute(
+        &format!(
+            "UPDATE {} SET batch_id = ?1 WHERE id = ?2 AND status = 'pending'
+             AND batch_id IS NULL{}",
+            source.table(),
+            source.ready()
+        ),
+        params![batch_id, id],
+    )?;
+    if rows == 0 {
+        let cited: bool = tx.query_row(
+            &format!(
+                "SELECT EXISTS (SELECT 1 FROM {} WHERE id = ?1 AND batch_id = ?2)",
+                source.table()
+            ),
+            params![id, batch_id],
+            |row| row.get(0),
+        )?;
+        let why = if cited {
+            "is cited by a change and cannot also be dismissed"
+        } else {
+            "is not pending material"
+        };
+        return Err(rejected(
+            errors::WIKI_SOURCE_INVALID,
+            format!("{} {id} {why}", source.label()),
+        ));
+    }
+    let _rows = tx.execute(
+        &format!(
+            "INSERT INTO wiki_dismissals (batch_id, {}) VALUES (?1, ?2)",
+            source.column()
+        ),
+        params![batch_id, id],
+    )?;
+    Ok(())
 }
 
 fn insert_change(
@@ -585,7 +674,38 @@ pub fn batch(tx: &Transaction<'_>, id: i64) -> Result<Batch, StoreError> {
         inbox_id,
         changes,
         decisions,
+        dismissed: dismissed(tx, id)?,
     })
+}
+
+fn dismissed(tx: &Transaction<'_>, batch_id: i64) -> Result<Vec<Dismissed>, StoreError> {
+    let mut query = tx.prepare(
+        "SELECT d.note_id, n.body, d.raw_id, r.name FROM wiki_dismissals d
+         LEFT JOIN wiki_notes n ON n.id = d.note_id
+         LEFT JOIN wiki_raw r ON r.id = d.raw_id
+         WHERE d.batch_id = ?1 ORDER BY d.note_id IS NULL, d.note_id, d.raw_id",
+    )?;
+    let rows = query.query_map([batch_id], |row| {
+        let note: Option<i64> = row.get(0)?;
+        Ok(match note {
+            Some(id) => (MaterialKind::Note, id, row.get::<_, String>(1)?),
+            None => (MaterialKind::Raw, row.get(2)?, row.get::<_, String>(3)?),
+        })
+    })?;
+    rows.map(|row| {
+        let (kind, id, text) = row?;
+        let line = text.lines().map(str::trim).find(|line| !line.is_empty());
+        Ok(Dismissed {
+            kind,
+            id,
+            first_line: line
+                .unwrap_or_default()
+                .chars()
+                .take(FIRST_LINE_CHARS)
+                .collect(),
+        })
+    })
+    .collect()
 }
 
 fn read_change(row: &Row<'_>) -> rusqlite::Result<(Change, Option<Decision>)> {
@@ -624,8 +744,9 @@ pub fn set_batch_inbox(tx: &Transaction<'_>, id: i64, inbox_id: i64) -> Result<(
 ///
 /// Every change must get exactly one decision. Cited material becomes `used` when any applied
 /// change cites it, otherwise `pending` again when a conflicting change cites it, otherwise
-/// `dropped`. The batch becomes `applied` when every change was applied, `rejected` when none
-/// was, and `partial` otherwise.
+/// `dropped`. Dismissed material becomes `dropped`. The batch becomes `applied` when every
+/// change was applied (or it has none), `rejected` when it has changes and none was applied,
+/// and `partial` otherwise.
 ///
 /// # Errors
 ///
@@ -666,7 +787,7 @@ pub fn settle(
             format!("{undecided} changes of wiki batch {id} have no decision"),
         ));
     }
-    let status = if applied == 0 {
+    let status = if applied == 0 && !decisions.is_empty() {
         BatchStatus::Rejected
     } else if applied == decisions.len() {
         BatchStatus::Applied
@@ -679,12 +800,26 @@ pub fn settle(
 
 /// Rejects a pending batch: every change is excluded and all cited material is dropped.
 ///
+/// Dismissed material returns to `pending`: the user refused to drop it, so the next
+/// curation decides about it again.
+///
 /// # Errors
 ///
 /// Returns `wiki_batch_not_found` or `wiki_batch_closed` when the batch is missing or no
 /// longer pending, or a database error.
 pub fn reject(tx: &Transaction<'_>, id: i64, now: i64) -> Result<(), StoreError> {
     ensure_open(tx, id)?;
+    for source in Source::ALL {
+        let _rows = tx.execute(
+            &format!(
+                "UPDATE {table} SET batch_id = NULL WHERE batch_id = ?1 AND id IN
+                     (SELECT {column} FROM wiki_dismissals WHERE batch_id = ?1)",
+                table = source.table(),
+                column = source.column()
+            ),
+            [id],
+        )?;
+    }
     let _rows = tx.execute(
         "UPDATE wiki_changes SET decision = ?1 WHERE batch_id = ?2",
         params![Decision::Excluded.as_str(), id],
@@ -821,6 +956,14 @@ mod tests {
             .unwrap()
     }
 
+    fn only<'a>(changes: &'a [NewChange<'a>]) -> NewBatch<'a> {
+        NewBatch {
+            changes,
+            dismiss: &[],
+            dismiss_raw: &[],
+        }
+    }
+
     fn change_ids(store: &mut Store, batch_id: i64) -> Vec<i64> {
         let found = store.tx(|tx| batch(tx, batch_id)).unwrap();
         found.changes.iter().map(|change| change.id).collect()
@@ -832,11 +975,25 @@ mod tests {
         let first = note(&mut store, "likes tea");
         let second = note(&mut store, "lives in Seoul");
         let id = store
-            .write(|tx| create_batch(tx, &sec(), &[create("pages/a.md", &[first], &[])], 20))
+            .write(|tx| {
+                create_batch(
+                    tx,
+                    &sec(),
+                    &only(&[create("pages/a.md", &[first], &[])]),
+                    20,
+                )
+            })
             .unwrap();
         assert_eq!(store.tx(pending_batch).unwrap(), Some(id));
         let error = store
-            .write(|tx| create_batch(tx, &sec(), &[create("pages/b.md", &[second], &[])], 21))
+            .write(|tx| {
+                create_batch(
+                    tx,
+                    &sec(),
+                    &only(&[create("pages/b.md", &[second], &[])]),
+                    21,
+                )
+            })
             .unwrap_err();
         assert_eq!(code(&error), errors::WIKI_BATCH_PENDING);
     }
@@ -850,7 +1007,7 @@ mod tests {
             create("pages/b.md", &shared, &[]),
         ];
         let id = store
-            .write(|tx| create_batch(tx, &sec(), &changes, 20))
+            .write(|tx| create_batch(tx, &sec(), &only(&changes), 20))
             .unwrap();
         let ids = change_ids(&mut store, id);
         let decisions = [(ids[0], Decision::Applied), (ids[1], Decision::Excluded)];
@@ -878,7 +1035,7 @@ mod tests {
             create("pages/b.md", &[], &captures),
         ];
         let id = store
-            .write(|tx| create_batch(tx, &sec(), &changes, 20))
+            .write(|tx| create_batch(tx, &sec(), &only(&changes), 20))
             .unwrap();
         let claimed = store.tx(pending_material).unwrap();
         assert!(claimed.notes.is_empty() && claimed.raw.is_empty());
@@ -894,7 +1051,7 @@ mod tests {
         assert_eq!(material.notes[0].actor, sec());
         assert!(material.raw.is_empty());
         let next = store
-            .write(|tx| create_batch(tx, &sec(), &[create("pages/a.md", &[fact], &[])], 40))
+            .write(|tx| create_batch(tx, &sec(), &only(&[create("pages/a.md", &[fact], &[])]), 40))
             .unwrap();
         assert_ne!(next, id);
     }
@@ -905,7 +1062,14 @@ mod tests {
         let fact = note(&mut store, "likes tea");
         let capture = raw(&mut store);
         let id = store
-            .write(|tx| create_batch(tx, &sec(), &[create("pages/a.md", &[fact], &[capture])], 20))
+            .write(|tx| {
+                create_batch(
+                    tx,
+                    &sec(),
+                    &only(&[create("pages/a.md", &[fact], &[capture])]),
+                    20,
+                )
+            })
             .unwrap();
         store.write(|tx| reject(tx, id, 30)).unwrap();
         assert_eq!(
@@ -939,7 +1103,7 @@ mod tests {
         let (_dir, mut store) = setup();
         let fact = note(&mut store, "likes tea");
         let id = store
-            .write(|tx| create_batch(tx, &sec(), &[create("pages/a.md", &[fact], &[])], 20))
+            .write(|tx| create_batch(tx, &sec(), &only(&[create("pages/a.md", &[fact], &[])]), 20))
             .unwrap();
         let ids = change_ids(&mut store, id);
         let status = store
@@ -947,7 +1111,7 @@ mod tests {
             .unwrap();
         assert_eq!(status, BatchStatus::Applied);
         let error = store
-            .write(|tx| create_batch(tx, &sec(), &[create("pages/b.md", &[fact], &[])], 40))
+            .write(|tx| create_batch(tx, &sec(), &only(&[create("pages/b.md", &[fact], &[])]), 40))
             .unwrap_err();
         assert_eq!(code(&error), errors::WIKI_SOURCE_INVALID);
         assert_eq!(store.tx(pending_batch).unwrap(), None);
@@ -961,7 +1125,7 @@ mod tests {
             create("pages/a.md", &[], &[]),
         ];
         let error = store
-            .write(|tx| create_batch(tx, &sec(), &changes, 20))
+            .write(|tx| create_batch(tx, &sec(), &only(&changes), 20))
             .unwrap_err();
         assert_eq!(code(&error), errors::WIKI_PATH_INVALID);
     }
@@ -972,20 +1136,20 @@ mod tests {
         let mut based = create("pages/a.md", &[], &[]);
         based.base_hash = Some("abc");
         let error = store
-            .write(|tx| create_batch(tx, &sec(), &[based], 20))
+            .write(|tx| create_batch(tx, &sec(), &only(&[based]), 20))
             .unwrap_err();
         assert!(matches!(error, StoreError::Sqlite(_)), "{error:?}");
         let mut delete = create("pages/a.md", &[], &[]);
         delete.op = ChangeOp::Delete;
         delete.base_hash = Some("abc");
         let error = store
-            .write(|tx| create_batch(tx, &sec(), &[delete], 20))
+            .write(|tx| create_batch(tx, &sec(), &only(&[delete]), 20))
             .unwrap_err();
         assert!(matches!(error, StoreError::Sqlite(_)), "{error:?}");
         delete.content = None;
         assert!(
             store
-                .write(|tx| create_batch(tx, &sec(), &[delete], 20))
+                .write(|tx| create_batch(tx, &sec(), &only(&[delete]), 20))
                 .is_ok()
         );
     }
@@ -997,6 +1161,171 @@ mod tests {
             .write(|tx| add_note(tx, &Party::Me, None, "  \n", 10))
             .unwrap_err();
         assert_eq!(code(&error), errors::WIKI_NOTE_EMPTY);
+    }
+
+    fn raw_status(store: &mut Store, id: i64) -> String {
+        store
+            .tx(|tx| {
+                Ok(
+                    tx.query_row("SELECT status FROM wiki_raw WHERE id = ?1", [id], |row| {
+                        row.get(0)
+                    })?,
+                )
+            })
+            .unwrap()
+    }
+
+    #[test]
+    fn applied_batch_drops_dismissed_material() {
+        let (_dir, mut store) = setup();
+        let kept = note(&mut store, "likes tea");
+        let noise = note(&mut store, "  \nok, thanks\nsecond line");
+        let capture = raw(&mut store);
+        let cited = [kept];
+        let changes = [create("pages/a.md", &cited, &[])];
+        let id = store
+            .write(|tx| {
+                create_batch(
+                    tx,
+                    &sec(),
+                    &NewBatch {
+                        changes: &changes,
+                        dismiss: &[noise, noise],
+                        dismiss_raw: &[capture],
+                    },
+                    20,
+                )
+            })
+            .unwrap();
+        // Dismissed material is claimed like cited material.
+        let open = store.tx(pending_material).unwrap();
+        assert!(open.notes.is_empty() && open.raw.is_empty());
+        let shown = store.tx(|tx| batch(tx, id)).unwrap();
+        assert_eq!(
+            shown.dismissed,
+            [
+                Dismissed {
+                    kind: MaterialKind::Note,
+                    id: noise,
+                    first_line: "ok, thanks".into(),
+                },
+                Dismissed {
+                    kind: MaterialKind::Raw,
+                    id: capture,
+                    first_line: "memo".into(),
+                },
+            ]
+        );
+        let ids = change_ids(&mut store, id);
+        let status = store
+            .write(|tx| settle(tx, id, &[(ids[0], Decision::Applied)], Some("abc"), 30))
+            .unwrap();
+        assert_eq!(status, BatchStatus::Applied);
+        assert_eq!(
+            store.tx(|tx| note_status(tx, kept)).unwrap(),
+            MaterialStatus::Used
+        );
+        assert_eq!(
+            store.tx(|tx| note_status(tx, noise)).unwrap(),
+            MaterialStatus::Dropped
+        );
+        assert_eq!(raw_status(&mut store, capture), "dropped");
+    }
+
+    #[test]
+    fn dismiss_only_batch_is_applied() {
+        let (_dir, mut store) = setup();
+        let noise = note(&mut store, "ok");
+        let id = store
+            .write(|tx| {
+                create_batch(
+                    tx,
+                    &sec(),
+                    &NewBatch {
+                        changes: &[],
+                        dismiss: &[noise],
+                        dismiss_raw: &[],
+                    },
+                    20,
+                )
+            })
+            .unwrap();
+        let status = store.write(|tx| settle(tx, id, &[], None, 30)).unwrap();
+        assert_eq!(status, BatchStatus::Applied);
+        assert_eq!(
+            store.tx(|tx| note_status(tx, noise)).unwrap(),
+            MaterialStatus::Dropped
+        );
+        let error = store
+            .write(|tx| create_batch(tx, &sec(), &only(&[]), 40))
+            .unwrap_err();
+        assert_eq!(code(&error), errors::INVALID_PARAMS);
+    }
+
+    #[test]
+    fn rejected_batch_returns_dismissed_material() {
+        let (_dir, mut store) = setup();
+        let fact = note(&mut store, "likes tea");
+        let noise = note(&mut store, "ok");
+        let capture = raw(&mut store);
+        let cited = [fact];
+        let changes = [create("pages/a.md", &cited, &[])];
+        let id = store
+            .write(|tx| {
+                create_batch(
+                    tx,
+                    &sec(),
+                    &NewBatch {
+                        changes: &changes,
+                        dismiss: &[noise],
+                        dismiss_raw: &[capture],
+                    },
+                    20,
+                )
+            })
+            .unwrap();
+        store.write(|tx| reject(tx, id, 30)).unwrap();
+        assert_eq!(
+            store.tx(|tx| note_status(tx, fact)).unwrap(),
+            MaterialStatus::Dropped
+        );
+        // The user refused to drop them, so the next curation sees them again.
+        let open = store.tx(pending_material).unwrap();
+        let notes: Vec<i64> = open.notes.iter().map(|item| item.id).collect();
+        let raw: Vec<i64> = open.raw.iter().map(|item| item.id).collect();
+        assert_eq!((notes, raw), (vec![noise], vec![capture]));
+    }
+
+    #[test]
+    fn dismissed_material_must_be_open_and_not_cited() {
+        let (_dir, mut store) = setup();
+        let fact = note(&mut store, "likes tea");
+        let cited = [fact];
+        let changes = [create("pages/a.md", &cited, &[])];
+        let both = NewBatch {
+            changes: &changes,
+            dismiss: &[fact],
+            dismiss_raw: &[],
+        };
+        let error = store
+            .write(|tx| create_batch(tx, &sec(), &both, 20))
+            .unwrap_err();
+        assert_eq!(code(&error), errors::WIKI_SOURCE_INVALID);
+        assert!(
+            error.to_string().contains("cannot also be dismissed"),
+            "{error}"
+        );
+        let missing = NewBatch {
+            changes: &[],
+            dismiss: &[],
+            dismiss_raw: &[999],
+        };
+        let error = store
+            .write(|tx| create_batch(tx, &sec(), &missing, 20))
+            .unwrap_err();
+        assert_eq!(code(&error), errors::WIKI_SOURCE_INVALID);
+        // The failed proposals left the note open.
+        assert_eq!(store.tx(pending_material).unwrap().notes.len(), 1);
     }
 
     #[test]
