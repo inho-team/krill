@@ -25,5 +25,6 @@ pub mod socket;
 pub mod text;
 pub mod uri;
 pub mod usage;
+pub mod wiki;
 pub mod wire;
 pub mod worktree;

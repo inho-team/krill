@@ -29,6 +29,8 @@ mod socket_limit;
 mod tickets;
 #[path = "cli/update.rs"]
 mod update;
+#[path = "cli/wiki.rs"]
+mod wiki;
 #[path = "cli/worktree.rs"]
 mod worktree;
 

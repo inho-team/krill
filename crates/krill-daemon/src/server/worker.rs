@@ -11,7 +11,7 @@ use crate::editor::Peer;
 use crate::runtime::diagnostic;
 
 use super::connection::{Connection, RESPONSE_BYTES, lock};
-use super::methods::{self, Reply, rpc_error};
+use super::methods::{self, CallContext, Reply, rpc_error};
 use super::writer::AfterReply;
 use super::{ConnectionOrigin, Server};
 
@@ -21,6 +21,7 @@ pub(super) fn run<'a>(connection: &Connection<'a>, server: &'a Server, peer: Pee
         server,
         peer,
         greeted: false,
+        desktop: false,
         next_channel: 1,
     };
     while let Some(frame) = connection.next_request() {
@@ -47,6 +48,10 @@ struct Worker<'a, 'b> {
     server: &'a Server,
     peer: Peer,
     greeted: bool,
+    /// The peer introduced itself as the desktop app (`client_kind` in its hello).
+    ///
+    /// Self-declared, so any local process can claim it; see `methods::wiki::decide`.
+    desktop: bool,
     next_channel: u32,
 }
 
@@ -94,6 +99,11 @@ impl Worker<'_, '_> {
                 RESPONSE_BYTES,
             );
         }
+        self.dispatch_request(request)
+    }
+
+    fn dispatch_request(&mut self, request: Request) -> io::Result<AfterReply> {
+        let id = request.id;
         let channel_id = self.connection.allocate_channel(self.next_channel);
         let limit = methods::reply_limit(&request.method);
         // A fast search may finish while its start response is being queued.
@@ -103,13 +113,21 @@ impl Worker<'_, '_> {
             result,
             channel,
             stop,
+            deferred,
         } = methods::dispatch(
             self.server,
-            &self.peer,
+            CallContext {
+                peer: &self.peer,
+                desktop: self.desktop,
+                sink: &self.connection.sink,
+                next_channel: channel_id,
+                wake: Arc::downgrade(&self.connection.wake),
+            },
             request,
-            channel_id,
-            Arc::downgrade(&self.connection.wake),
         );
+        if deferred {
+            return Ok(AfterReply::Continue);
+        }
         let activate = if let (Some(id), Some(channel)) = (channel_id, channel) {
             self.connection.insert_channel(id, channel);
             self.next_channel = id.checked_add(1).unwrap_or(0);
@@ -144,6 +162,7 @@ impl Worker<'_, '_> {
     }
 
     fn hello(&mut self, params: Value) -> (Result<Value, RpcError>, AfterReply) {
+        self.desktop = params.get("client_kind").and_then(Value::as_str) == Some("desktop");
         let server = Hello {
             protocol: hello::PROTOCOL,
             build_id: self.server.build_id.clone(),

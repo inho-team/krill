@@ -17,6 +17,8 @@ mod computer;
 mod editor;
 mod events;
 mod git_ops;
+#[cfg(unix)]
+mod lsp;
 mod platform;
 #[cfg(unix)]
 mod push;
@@ -24,3 +26,4 @@ mod push;
 mod remote;
 mod usage;
 mod viewers;
+mod wiki;

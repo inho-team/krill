@@ -10,7 +10,7 @@ use krill_protocol::api::Event;
 use krill_protocol::editor::{
     DocEventKind, DocLeaseResult, DocOpenResult, DocTextResult, EditApplyResult, Holder,
 };
-use krill_protocol::text::{self, Change, TextError};
+use krill_protocol::text::{self, Change, LineIndex, Range, TextError};
 use krill_protocol::{errors, wire};
 
 use crate::runtime::diagnostic;
@@ -21,6 +21,15 @@ use super::recovery::{Recovered, Recovery, timestamp};
 use super::{Actor, ConnId, EditorError, Outbox};
 
 pub(crate) const DOC_EVENT_BYTES: usize = wire::MAX_PENDING;
+
+pub(super) fn wire_path(path: &Path) -> String {
+    let path = path.to_string_lossy();
+    if cfg!(windows) {
+        krill_protocol::uri::strip_windows_verbatim_prefix(&path).into_owned()
+    } else {
+        path.into_owned()
+    }
+}
 
 /// Receives document changes in lock order.
 ///
@@ -161,21 +170,22 @@ impl DocStore {
         self.outbox.send_all(
             doc.openers.iter().copied(),
             &Event::Doc {
-                path: old.to_string_lossy().into_owned(),
+                path: wire_path(old),
                 kind: DocEventKind::Renamed,
                 version: doc.version,
+                dirty: Some(doc.dirty),
                 changes: None,
                 holder: doc.holder().cloned(),
                 disk_hash: doc.observed_hash.clone(),
-                new_path: Some(new.to_string_lossy().into_owned()),
+                new_path: Some(wire_path(new)),
             },
         );
     }
     #[cfg_attr(
-        not(test),
+        not(any(test, unix)),
         expect(
             dead_code,
-            reason = "Language servers will register a document observer"
+            reason = "Language server processes are only supported on Unix"
         )
     )]
     pub(crate) fn add_observer(&self, observer: Arc<dyn DocObserver>) {
@@ -183,8 +193,11 @@ impl DocStore {
     }
 
     #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "Language servers will use the opener list")
+        not(any(test, unix)),
+        expect(
+            dead_code,
+            reason = "Language server processes are only supported on Unix"
+        )
     )]
     pub(crate) fn openers(&self, path: &Path) -> Vec<ConnId> {
         self.lock()
@@ -194,16 +207,22 @@ impl DocStore {
     }
 
     #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "Language servers will use the open path list")
+        not(any(test, unix)),
+        expect(
+            dead_code,
+            reason = "Language server processes are only supported on Unix"
+        )
     )]
     pub(crate) fn open_paths(&self) -> Vec<PathBuf> {
         self.lock().docs.keys().cloned().collect()
     }
 
     #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "Language servers will use the document text")
+        not(any(test, unix)),
+        expect(
+            dead_code,
+            reason = "Language server processes are only supported on Unix"
+        )
     )]
     pub(crate) fn text(&self, path: &Path) -> Option<(i64, String)> {
         self.lock()
@@ -241,7 +260,7 @@ impl DocStore {
         for observer in observers {
             observer.attached(path, actor.conn);
         }
-        Ok(doc.opened(actor))
+        Ok(doc.opened(actor, path))
     }
 
     fn load(&self, path: &Path) -> Result<Doc, EditorError> {
@@ -416,7 +435,12 @@ impl DocStore {
             ));
         }
         let mut updated = doc.text.clone();
-        text::apply(&mut updated, changes).map_err(text_error)?;
+        let observed = if observers.is_empty() {
+            text::apply(&mut updated, changes).map_err(text_error)?;
+            Vec::new()
+        } else {
+            apply_observed_changes(&mut updated, changes).map_err(text_error)?
+        };
         if file::exceeds_edit_limit(&updated) {
             return Err(too_large());
         }
@@ -424,7 +448,7 @@ impl DocStore {
         doc.version += 1;
         doc.dirty = true;
         for observer in observers {
-            observer.changed(path, doc.version, changes);
+            observer.changed(path, doc.version, &observed);
         }
         self.send(doc, path, DocEventKind::Changed, Some(changes), Some(conn));
         Ok(doc.version)
@@ -566,9 +590,10 @@ impl DocStore {
             return;
         }
         let mut event = Event::Doc {
-            path: path.to_string_lossy().into_owned(),
+            path: wire_path(path),
             kind,
             version: doc.version,
+            dirty: Some(doc.dirty),
             changes: changes.map(<[Change]>::to_vec),
             holder: doc.holder().cloned(),
             disk_hash: doc.observed_hash.clone(),
@@ -581,6 +606,24 @@ impl DocStore {
         }
         self.outbox.send_all(openers, &event);
     }
+}
+
+fn apply_observed_changes(text: &mut String, changes: &[Change]) -> Result<Vec<Change>, TextError> {
+    let mut index = LineIndex::new(text);
+    changes
+        .iter()
+        .map(|change| {
+            let range = change.range.map(|range| Range {
+                start: index.position(text, index.offset(text, range.start)),
+                end: index.position(text, index.offset(text, range.end)),
+            });
+            let _edit = text::apply_change(text, &mut index, change)?;
+            Ok(Change {
+                range,
+                text: change.text.clone(),
+            })
+        })
+        .collect()
 }
 
 impl Doc {
@@ -613,11 +656,13 @@ impl Doc {
         }
     }
 
-    fn opened(&self, actor: &Actor) -> DocOpenResult {
+    fn opened(&self, actor: &Actor, path: &Path) -> DocOpenResult {
         DocOpenResult {
+            path: wire_path(path),
             version: self.version,
             text: self.text.clone(),
             disk_hash: self.observed_hash.clone(),
+            disk_changed: self.observed_hash != self.disk_hash,
             dirty: self.dirty,
             lease: self.holder().cloned(),
             you: actor.holder.clone(),

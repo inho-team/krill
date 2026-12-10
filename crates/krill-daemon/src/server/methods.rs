@@ -2,7 +2,7 @@
 // Ported from herdr-core v0.1.23 (d214843) crates/herdr-core/src/api/run.rs, Apache-2.0.
 
 use std::process;
-use std::sync::Weak;
+use std::sync::{Arc, Weak};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -35,9 +35,9 @@ use crate::platform::{TERMINATE_SIGNAL, Wake};
 use crate::runtime::{HolderInfo, Runtime, RuntimeError, TermId, TermInfo, TermState};
 use crate::viewers::Viewer;
 
-#[cfg(unix)]
 use super::ConnectionOrigin;
 use super::Server;
+use super::deferred::ReplySink;
 use super::streams::Channel;
 
 mod agent_update;
@@ -46,30 +46,61 @@ mod editor;
 mod fs;
 mod git;
 mod layout;
+pub(super) mod lsp;
 pub(super) mod orch;
 mod power;
 mod projects;
 mod run;
 mod size;
 mod terminal;
+mod wiki;
 
 pub(super) struct Reply<'a> {
     pub(super) result: Result<Value, RpcError>,
     pub(super) channel: Option<Channel<'a>>,
     pub(super) stop: bool,
+    pub(super) deferred: bool,
 }
 
+pub(super) struct CallContext<'c> {
+    pub(super) peer: &'c Peer,
+    /// The peer introduced itself as the desktop app in its hello.
+    pub(super) desktop: bool,
+    pub(super) sink: &'c Arc<ReplySink>,
+    pub(super) next_channel: Option<u32>,
+    pub(super) wake: Weak<Wake>,
+}
+
+/// Routes one request from a connection with the given origin that did or did not claim to
+/// be the desktop app.
 pub(super) fn dispatch<'a>(
     server: &'a Server,
-    peer: &Peer,
+    context: CallContext<'_>,
     request: Request,
-    next_channel: Option<u32>,
-    wake: Weak<Wake>,
 ) -> Reply<'a> {
+    if matches!(
+        request.method.as_str(),
+        krill_protocol::lsp::LSP_REQUEST
+            | krill_protocol::lsp::LSP_CANCEL
+            | krill_protocol::lsp::LSP_NOTIFY
+            | krill_protocol::lsp::LSP_REPLY
+            | krill_protocol::lsp::LSP_STATUS
+            | krill_protocol::lsp::LSP_STOP
+    ) {
+        return lsp::dispatch(server, &context, request);
+    }
+    let CallContext {
+        peer,
+        desktop,
+        sink: _sink,
+        next_channel,
+        wake,
+    } = context;
     let mut reply = Reply {
         result: Ok(Value::Null),
         channel: None,
         stop: false,
+        deferred: false,
     };
     reply.result = match request.method.as_str() {
         api::ATTACH | api::EVENTS_SUBSCRIBE | CHAT_SUBSCRIBE => open_channel(
@@ -88,6 +119,10 @@ pub(super) fn dispatch<'a>(
             git::editor_call(server, peer, &request.method, &request.params)
         }
         method if method.starts_with("git.") => git::call(server, method, request.params),
+        krill_protocol::wiki::WIKI_BATCH_APPLY | krill_protocol::wiki::WIKI_BATCH_REJECT => {
+            let approver = approval_connection(&peer.origin, desktop);
+            wiki::decide(server, approver, &request.method, request.params)
+        }
         CHAT_REPLY => {
             params(request.params).and_then(|params| chat_reply(&server.runtime, &params))
         }
@@ -131,6 +166,23 @@ pub(super) fn reply_limit(method: &str) -> usize {
         | GIT_BLAME => wire::MAX_PAYLOAD,
         _ => super::connection::RESPONSE_BYTES,
     }
+}
+
+/// Reports whether a connection may approve or reject wiki batches: a paired device, or a
+/// local connection whose hello named the desktop app.
+fn approval_connection(
+    #[cfg_attr(
+        not(unix),
+        expect(unused_variables, reason = "Remote devices connect on Unix only")
+    )]
+    origin: &ConnectionOrigin,
+    desktop: bool,
+) -> bool {
+    #[cfg(unix)]
+    if origin.remote_device().is_some() {
+        return true;
+    }
+    desktop
 }
 
 #[cfg(unix)]
@@ -391,6 +443,7 @@ fn call_more(server: &Server, peer: &Peer, method: &str, args: Value) -> Result<
                 Err(rpc_error(-32602, "only Claude limits are reported"))
             }
         }),
+        method if method.starts_with("wiki.") => wiki::call(server, method, args),
         _ => editor::call(server, peer, method, &args)
             .unwrap_or_else(|| orch::call(server, method, args)),
     }

@@ -44,6 +44,8 @@ mod files;
 mod git;
 #[path = "rpc/layout.rs"]
 mod layout;
+#[path = "rpc/lsp.rs"]
+mod lsp;
 #[path = "rpc/power.rs"]
 mod power;
 #[path = "rpc/search.rs"]
@@ -94,7 +96,9 @@ impl Daemon {
         let _command = command
             .args(["serve", "--build-id", build_id])
             .env("KRILL_HOME", &self.home)
-            .env("KRILL_SESSION", &self.session);
+            .env("KRILL_SESSION", &self.session)
+            // Keeps every fixture away from the user's real wiki.
+            .env("KRILL_WIKI_DIR", self.home.join("wiki"));
         configure(&mut command, &self.home);
         self.child = Some(command.spawn().unwrap());
     }

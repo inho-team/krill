@@ -1,5 +1,25 @@
 # krill 개발 상태
 
+## 전체 현황
+
+이 절은 짧게 유지한다. 작업별 기록은 아래 날짜별 절에 쌓는다. 기준: 2026-12-10, 버전 0.3.0.
+
+**크레이트:** `krill-protocol`(와이어 타입), `krill-core`(데몬 도메인 로직), `krill-daemon`(데몬·holder 바이너리), `krill-client`(데몬 연결), `krill-editor`(프런트엔드 공용 편집기 로직), `krill`(CLI), `krill-bridge`(Flutter 브리지). 앱은 `app/`(Flutter, macOS·Windows·iOS·Android)에 있다.
+
+**main에 들어간 계획:**
+
+- 1단계 데몬·holder·CLI, 에이전트 도구(cli·orchestration·browser use·computer use), 자체 업데이트, 봇 기반
+- GUI 계획 1·3–7([인수 기록](gui-acceptance.md)에 실기 미확인 항목이 남아 있다)
+- 편집기 계획 1–4(데몬 파일, LSP, `krill-editor` 크레이트, 데스크톱 편집기. 메모리 기준은 시작 객체 0개·교차 중앙값 ±5 MiB로 통과)
+- 위키(앱 승인 화면은 아직 없음)
+- git 소스 컨트롤(데몬 RPC·`krill git` CLI. GUI 연동은 아직 없음)
+
+**남은 계획:**
+
+- 편집기 계획 5–7(데스크톱 코드 분석, 여러 커서, 모바일)
+- 봇 장기 메모리(설계 중)
+- 보류: Linux 검증, macOS Developer ID 서명
+
 ## 2026-12-10 Git 소스 컨트롤
 
 [설계](../superpowers/specs/2026-12-10-krill-git-source-control-design.md)·[계획](../superpowers/plans/2026-12-10-krill-git-source-control.md)대로 데몬 RPC와 `krill git` CLI를 추가했다. GitHub만 지원하고 GUI 연동은 이후 GUI 작업에서 한다.
@@ -11,7 +31,339 @@
 
 미룬 작은 문제: 작업 패닉 시 잠금이 남음, 30초 시간 초과가 `git_failed`로 보고됨, 끊긴 checkout의 `index.lock` 안내 없음, 이미 적용된 커밋의 cherry-pick이 파일 없는 충돌로 보고됨, `--path`를 준 stage 경로가 현재 디렉터리 기준임, `gh auth status`의 모든 실패를 로그인 문제로 안내함.
 
-검증: 병합 뒤 `scripts/check-rust.sh` 통과(테스트 1056개 통과, 실패 0, ignored 5), `cargo build --release --locked` 통과. macOS에서 실행했으며 Windows는 CI에서 확인한다.
+검증: 편집기 계획 1–4·LSP·위키가 들어간 `origin/main`(`8057d85`)과 병합한 뒤 `scripts/check-rust.sh` 통과(테스트 1287개 통과, 실패 0, ignored 6), `cargo build --release --locked` 통과. 병합 충돌은 데몬의 모듈 선언·이벤트 변환·RPC 분기(위키와 git 양쪽 유지)와 이 문서였다. 앱(`app/`)은 바꾸지 않았다. macOS에서 실행했으며 Windows는 CI에서 확인한다.
+
+## 2026-12-10 편집기 계획 4 시작 메모리 통과 판정
+
+사용자가 시작 메모리 기준을 승인했다. 시작 시 GC 후 편집기 인스턴스가 0개이고, 이전 앱과 현재 앱의 교차 쌍별 footprint 차이 중앙값이 ±5 MiB 이내면 시작 메모리를 통과한 것으로 본다. 지연 초기화 후에도 AOT 코드 관련 객체와 상주 코드·상수 페이지가 약 2 MiB 늘었고, 실행 간 footprint도 달랐다. macOS용 Flutter는 Dart 코드 지연 로드를 지원하지 않아 인스턴스 수와 footprint 기준을 함께 적용한다. [계획 4](../superpowers/plans/2026-12-09-krill-editor-4-desktop-editor.md)
+
+아래의 기존 교차 footprint 6쌍과 편집기 시나리오 3회의 원본 JSON에 새 판정식을 적용했다. GC 후 객체 수는 같은 최종 빌드를 대상으로 이전에 따로 저장한 시작 상태 VM 서비스 스냅샷에서 확인했다. 새 스크립트는 이후 측정에서 각 현재 앱의 footprint 표본을 먼저 채취하고 VM 서비스에 GC와 객체 수를 요청한다.
+
+```json
+{
+  "median": {
+    "baseline_delta_mib": 3.359375,
+    "diff10k_mib": 186.00121307373047,
+    "closed_mib": 137.54808807373047,
+    "open50k": {
+      "first_frame_ms": 306.348,
+      "build_p95_ms": 4.235,
+      "raster_p95_ms": 1.556,
+      "editable": true
+    }
+  },
+  "startup_editor_objects": {
+    "EditorTabs": 0,
+    "DocRegistry": 0,
+    "MachineEditorRpc": 0,
+    "EditorDocument": 0,
+    "EditorTab": 0,
+    "SpanCache": 0
+  },
+  "pass": true
+}
+```
+
+시작 footprint 차이는 +3.36 MiB로 새 기준을 통과했다. 1만 줄 diff는 시작 상태보다 56.14 MiB, 탭을 닫은 뒤에는 7.69 MiB 늘었다. 5만 줄 파일의 편집 가능 여부와 두 프레임 p95도 기존 기준을 통과했다. `flutter analyze`는 문제 0건, 릴리스 브리지를 사용한 앱 `flutter test`는 181개가 통과했다.
+
+## 2026-12-10 편집기 시작 메모리 지연 초기화와 교차 측정
+
+정규 경로와 탭 수정이 포함된 `origin/main`(`80fb58b`)을 병합했다. 파일·변경·터미널 링크로 편집기를 처음 열 때 `EditorTabs`, `DocRegistry`, 문서 RPC 연결 객체와 콜백을 만든다. 문서 이벤트와 재연결 스트림은 구독을 요청할 때 만든다. 기기를 바꿔도 탭이 남아 있는 기기의 편집 상태는 유지한다. 편집기를 열지 않는 Profile 측정에서는 편집기 자동화도 시작하지 않는다.
+
+EditorConfig 탐색과 문법 강조 파서·span 캐시는 이미 문서를 처음 열 때 생성하므로 시작 경로에서 추가로 줄일 할당이 없었다. 편집기 문구는 공용 현지화 클래스의 문자열 접근자이며 독립적인 시작 초기화가 없다. Rust 브리지는 앱 시작 때 기기 목록과 세션 연결에 쓰이며, 생성된 브리지에 편집기 전용 초기화 호출은 없다. 문법 강조 브리지 호출은 문서를 열 때 실행한다.
+
+포인터 움직임은 진행 중인 캐럿 깜박임 타이머를 다시 만들지 않고 유휴 시점만 늦춘다. 이미 유휴 상태면 깜박임을 재개한다. 포인터 움직임 뒤에는 500 ms 깜박임 주기의 다음 틱부터 5초를 세어, 입력 후 최소 5초가 지난 뒤 캐럿을 고정한다. 편집기 준비 대기 두 번과 유휴 대기를 포함하도록 측정 마커 대기 상한을 40초에서 60초로 늘렸다.
+
+### 공식 Profile 측정
+
+M3 Pro, macOS 27.2.1, Flutter 3.50.1에서 기존 이전 Profile 앱을 다시 빌드하지 않고 사용했다. 두 앱의 arm64 Flutter 엔진은 같은 UUID였다. 같은 릴리스 데몬으로 시작 시나리오를 여섯 쌍 실행했으며, 쌍마다 먼저 실행하는 앱을 바꿨다. diff·닫기·5만 줄 파일은 각각 세 번 실행했다.
+
+| 쌍 | 실행 순서 | 이전 (MiB) | 현재 (MiB) | 현재 − 이전 (MiB) |
+| --- | --- | ---: | ---: | ---: |
+| 1 | 이전 → 현재 | 126.89 | 129.44 | +2.55 |
+| 2 | 현재 → 이전 | 126.14 | 130.19 | +4.05 |
+| 3 | 이전 → 현재 | 121.66 | 130.13 | +8.47 |
+| 4 | 현재 → 이전 | 127.03 | 124.63 | −2.41 |
+| 5 | 이전 → 현재 | 121.56 | 129.80 | +8.23 |
+| 6 | 현재 → 이전 | 127.25 | 129.92 | +2.67 |
+| 중앙값 | | 126.52 | 129.86 | **+3.36** |
+
+쌍별 시작 차이의 중앙값이 당시 ±3 MiB 한도를 0.36 MiB 넘어 최초 판정은 `pass: false`였다. 이전 앱부터 실행한 세 쌍의 차이 중앙값은 +8.23 MiB, 현재 앱부터 실행한 세 쌍은 +2.67 MiB였다. 이전 앱의 시작 footprint 중앙값은 먼저 실행했을 때 121.66 MiB, 두 번째로 실행했을 때 127.03 MiB였다. 실행 순서별 표본은 세 개씩이므로 순서와 실행 간 변동의 효과를 분리할 수 없다.
+
+| 시나리오 | 중앙값 | 기준 대비 |
+| --- | --- | --- |
+| 1만 줄 나란히 diff | 186.00 MiB | +56.14 MiB로 100 MiB 이하 |
+| 탭을 닫고 5초 뒤 | 137.55 MiB | +7.69 MiB로 10 MiB 이하 |
+| 5만 줄 파일 | 첫 프레임 306.348 ms, build p95 4.235 ms, raster p95 1.556 ms | 세 번 모두 편집 가능, 두 p95 모두 8.33 ms 이하 |
+
+### 시작 메모리 구성과 남은 선택지
+
+병합 직후 빌드, 탭·레지스트리만 지연한 중간 빌드, 스트림도 지연한 최종 빌드의 시작 상태를 같은 장비에서 비교했다. VM 서비스에서 GC 후 병합 직후 빌드의 `EditorTabs`, `DocRegistry`, `MachineEditorRpc`는 각각 하나였고 중간·최종 빌드는 모두 0개였다. 세 객체 자체의 크기는 합계 256 B였고 주 isolate의 라이브 힙은 중간 빌드에서 약 15.8 KiB 작았다. 마지막 단계에서는 `_AsyncBroadcastStreamController` 두 개(객체 자체 160 B)가 0개가 됐다. 이 단계의 전체 라이브 힙 차이는 1 KiB 미만이었다.
+
+세 빌드의 실행 순서 여섯 가지를 각각 한 번씩 시험했다. 같은 회차의 footprint 차이를 구한 뒤 중앙값을 냈다. 탭·레지스트리 지연 단계는 −0.38 MiB(범위 −5.64~−0.14 MiB), 스트림 지연 단계는 +0.30 MiB(범위 −5.69~+5.03 MiB), 최종 빌드와 병합 직후 빌드의 차이는 −0.32 MiB였다. 스트림의 할당 제거는 확인했으며, 이 단계의 전체 footprint 절감량은 실행 간 편차에서 분리할 수 없었다.
+
+별도로 이전 앱과 최종 앱에서 `footprint`, `vmmap`, VM 서비스와 `heap`을 비교했다. 진단 한 쌍의 footprint는 이전 127.06 MiB, 최종 124.72 MiB였다. 이 표본에서는 화면 버퍼가 각각 31.25 MiB 하나였으나 최종 앱의 미매핑 그래픽 부과분이 4.83 MiB 작았다. 공식 측정에서도 현재 앱이 더 작았던 쌍이 하나 있었다.
+
+| 항목 | 이전 → 최종 |
+| --- | --- |
+| GC 후 Dart 라이브 힙 | 12.41→13.51 MiB. `InstructionsSection`, `Code`, `CodeSourceMap` 등 코드 관련 객체가 늘었다. |
+| 앱 AOT 코드·상수 페이지 | `App.framework`의 상주 `__TEXT` 약 9.16→10.3 MiB. 이 매핑의 dirty는 양쪽 모두 0 KiB였다. |
+| Rust 브리지 코드 페이지 | `libkrill_bridge.dylib`의 상주 `__TEXT` 1,232→1,216 KiB. 두 빌드는 같은 릴리스 데몬을 쓰지만 각 앱에 들어 있는 브리지를 로드했다. |
+| 파일 태그가 없는 dirty 메모리 | `Untagged` +1.89 MiB. |
+| malloc | `Malloc Small` dirty +0.38 MiB, malloc 메타데이터 dirty +0.17 MiB. `heap`의 네이티브 라이브 할당 전체는 약 +0.25 MiB였다. |
+
+편집기를 열기 전에도 Dart AOT 코드·데이터와 런타임 메타데이터가 늘어 있다. 시작 화면에서 참조하는 편집기 코드를 줄여 이 비용을 더 낮출 수 있는지 확인할 수 있다. 실행 순서별 편차를 확인하려면 같은 기준과 대기 시간을 유지한 채 더 많은 교차 쌍을 측정하고 각 쌍의 그래픽 부과분도 함께 기록할 수 있다.
+
+`scripts/check-rust.sh`와 `cargo build --release`가 통과했다. `flutter analyze`는 문제 0건, 릴리스 브리지를 사용한 앱 테스트는 181개, `re_editor` 테스트는 17개가 통과했다. 터미널의 첫 파일 열기에서 탭 관리자 생성, 줄·열 전달, 문서 임대 획득을 검사했다. 포인터 움직임 앞뒤로 캐럿 깜박임 위상과 유휴 진입을 검사했다.
+
+## 2026-12-10 편집기 계획 4 유휴 캐럿과 재측정
+
+`re_editor`의 캐럿은 키·포인터·IME 조합·선택 변경이 5초 동안 없으면 켜진 채로 깜박임을 멈춘다. 입력이 다시 들어오면 깜박임을 재개한다. 시험에서 5초 유휴 진입, 네 종류의 입력에 따른 재개, 유휴 중 IME 조합 밑줄 표시, 포커스를 잃은 뒤 캐럿이 숨는 동작을 확인했다. [사본 패치 P13](../../app/third_party/re_editor/PATCHES.md)
+
+M3 Pro, macOS 27.2.1, Flutter 3.50.1에서 릴리스 브리지와 `--dart-define=KRILL_MEASURE_OPEN=env`로 빌드한 Profile 앱을 기본 3회 측정했다. 이전 Profile 앱은 기존 바이너리를 사용했다. 나란히 diff는 편집기 표시와 첫 문법 강조 이후 6.5초 동안 입력 없이 기다렸다. 탭을 닫는 시나리오는 같은 시간을 기다린 뒤 닫고 5초 후에 측정했다. JSON의 `runs`는 회차별 값이며, `median`은 판정에 쓴 각 지표의 중앙값이다.
+
+| 회차 | 기준 (MiB) | 이전 기준 (MiB) | 1만 줄 diff (MiB) | 닫고 5초 뒤 (MiB) | 5만 줄 첫 프레임 (ms) | Build p95 (ms) | Raster p95 (ms) | 편집 가능 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 1 | 128.81 | 124.11 | 185.78 | 138.88 | 314.220 | 4.797 | 1.704 | 예 |
+| 2 | 130.09 | 121.47 | 185.13 | 137.67 | 296.502 | 2.824 | 1.319 | 예 |
+| 3 | 129.78 | 127.02 | 184.52 | 140.25 | 290.899 | 2.283 | 1.293 | 예 |
+| 중앙값 | 129.78 | 124.11 | 185.13 | 138.88 | 296.502 | 2.824 | 1.319 | 예 |
+
+중앙값 기준 diff 증가분은 55.34 MiB로 100 MiB 한도를 통과했다. 탭을 닫은 뒤 증가분은 9.09 MiB로 10 MiB 한도를 통과했다. 5만 줄 파일은 세 번 모두 편집 가능했고 build·raster p95도 각각 8.33 ms 이하였다. 편집기를 열기 전 기준이 이전 앱보다 5.67 MiB 높아 ±3 MiB 한도를 벗어났고, 종합 판정은 `pass: false`다. 회차별 기준 차이는 +4.70, +8.62, +2.77 MiB였다.
+
+별도 진단에서 같은 앱으로 diff를 띄웠을 때 footprint는 실행 2.5~4.5초 구간 중앙값 357.34 MiB에서 7.5~8.4초 구간 중앙값 179.75 MiB로 줄었다. 유휴 diff의 31.25 MiB Flutter 화면 버퍼는 하나였고 미매핑 그래픽 부과분은 13.78 MiB였다. 아래 수정 전 진단에서 화면 버퍼 세 개와 121.78 MiB의 미매핑 그래픽 부과분이 관찰됐다. 입력 직후 깜박일 때의 메모리는 여전히 높다. 활성 상태에서도 줄이려면 캐럿의 별도 합성이나 Flutter 엔진의 백 버퍼 재사용을 검토할 수 있다. 탭을 닫은 별도 진단의 GC 후 `EditorDocument`와 `SpanCache`는 각각 0개였지만, Dart 힙 용량은 22.44 MiB로 편집기 미사용 상태보다 6.50 MiB 컸다.
+
+시작 상태를 별도로 비교한 한 쌍에서 footprint는 이전 126.89 MiB, 현재 129.91 MiB였다. 양쪽 모두 31.25 MiB 화면 버퍼 하나와 같은 양의 그래픽 메모리를 사용했다. 현재 앱은 `Untagged` dirty 메모리가 2.31 MiB, `Malloc Small`이 0.41 MiB 더 컸다. GC 후 Dart 라이브 힙은 12.41→13.50 MiB로 늘어 이전 조사와 같았다. 공식 측정에서 이전 앱의 시작 footprint 범위가 5.55 MiB여서 실행 간 변동도 3 MiB 허용 폭을 넘었다. 시작 메모리를 더 줄이려면 편집기를 열기 전 `EditorTabs`·문서 레지스트리의 초기화와 편집기 기능이 추가한 코드·데이터 페이지의 비용을 따로 재고, 첫 사용까지 미룰 수 있는 부분을 찾아야 한다. 두 빌드의 실행 순서를 교차해 더 많은 표본을 확보하면 시작 메모리 차이의 반복 여부를 확인할 수 있다.
+
+`scripts/check-rust.sh`, `cargo build --release`, `flutter analyze`를 통과했다. 릴리스 브리지로 앱의 Flutter 테스트 165개와 `re_editor` 사본 테스트 16개를 통과했다.
+
+## 2026-12-10 편집기 계획 4 메모리 조사
+
+M3 Pro, macOS 27.2.1, Flutter 3.50.1에서 `origin/main`의 `d28530f`를 Profile로 빌드했다. `app/tool/editor_measure.py`를 네 번 실행했다. 매 시나리오에서 앱과 데몬을 새로 시작했고 이전 Profile 앱은 이미 빌드된 파일을 사용했다.
+
+| 회차 | 기준 (MiB) | 이전 기준 (MiB) | 1만 줄 diff (MiB) | 닫고 5초 뒤 (MiB) | diff 증가 (MiB) | 닫은 뒤 증가 (MiB) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 130.50 | 119.67 | 363.20 | 137.38 | 232.70 | 6.88 |
+| 2 | 125.13 | 124.13 | 364.56 | 136.55 | 239.44 | 11.42 |
+| 3 | 130.61 | 124.41 | 351.77 | 136.24 | 221.16 | 5.63 |
+| 4 | 124.99 | 127.58 | 355.80 | 136.20 | 230.81 | 11.22 |
+
+diff 증가분의 중앙값은 231.76 MiB이고, 기준 100 MiB를 네 번 모두 넘었다. 닫은 뒤 증가분은 5.63~11.42 MiB이고, 중앙값은 9.05 MiB다. 닫은 앱의 편차가 1.17 MiB였고, 열기 전 기준의 편차가 5.63 MiB여서 기준 선택에 따라 10 MiB 통과 여부가 바뀌었다. 이전 앱 대비 기준 차이는 −2.59~+10.83 MiB였고 네 번 중 두 번 ±3 MiB를 벗어났다. 별도 프로필에서 GC 후 Dart 힙은 이전 12.41 MiB, 현재 13.50 MiB였다. 초기 Dart 힙이 1.09 MiB 늘었고, 전체 footprint 차이의 크기와 방향은 실행마다 달랐다. 5만 줄 파일은 네 번 모두 편집 가능했고 build p95는 2.38~3.06 ms, raster p95는 1.33~1.43 ms였다.
+
+### 열린 diff의 메모리 구성
+
+같은 Profile 바이너리의 `footprint`와 `vmmap`을 비교한 한 쌍에서 앱이 130.84 MiB에서 358.22 MiB로 늘었다. `IOSurface`가 31.25→93.75 MiB, `Owned physical footprint (unmapped) (graphics)`의 부과분이 13.78→121.78 MiB, `IOAccelerator (graphics)`가 8.45→10.98 MiB였다. 이 세 항목이 증가분 중 173.03 MiB(76%)다. `vmmap`에서 Flutter가 만든 2560×1600 `w40a` 화면 버퍼는 하나당 31.25 MiB였고, 기준에서 하나, 열린 diff에서 세 개를 확인했다. 다른 열린 diff 표본에는 네 개가 있었다. `malloc_history` 스택은 이 버퍼를 `FlutterCompositor::CreateBackingStore`에서 만들었음을 보여 준다. 나머지 그래픽 부과분은 `vmmap`에서 개별 텍스처까지 식별할 수 없었다.
+
+진단용 빌드에서 같은 diff를 유지하면서 입력 포커스만 해제했다가 복구했다. 50 ms 간격으로 찍은 두 번의 실험에서 안정 구간 중앙값이 399.91→187.19→329.78 MiB, 330.23→182.45→325.38 MiB였다. 포커스를 해제한 뒤에는 화면 버퍼 하나만 남았고, 미매핑 그래픽 부과분은 두 번 모두 121.78→13.78 MiB로 줄었다. `re_editor` 캐럿은 포커스가 있을 때 500 ms마다 다시 그려지고 Flutter macOS의 백 버퍼 캐시는 프레임이 1초 동안 없으면 비워진다. 이 동작과 포커스 실험 결과를 함께 보면 캐럿이 유휴 화면에서도 그래픽 자원을 활성 상태로 유지하는 것으로 판단된다.
+
+| 항목 | 측정 결과 |
+| --- | --- |
+| Dart 힙과 양쪽 문서 | GC 후 앱의 주 isolate는 13.50→19.22 MiB로 5.72 MiB 늘었다. 한 바이트 문자열이 3.42 MiB, `CodeLine`이 20,193개(0.62 MiB) 늘었다. 문자열 집계에는 문서 원문, 줄 사본, RPC와 UI 문자열이 함께 들어 있다. |
+| Myers 계산과 diff 데이터 | 같은 fixture를 독립 실행하면 310 hunks, 편집 거리 687이었다. 해당 경로의 `Int32List` 추적 버퍼는 0.90 MiB, frontier는 0.016 MiB이며 계산 isolate가 종료되면 수거할 수 있다. 추적 버퍼의 상한은 약 8 MiB다. |
+| Dart 문단·span 캐시 | `_ParagraphImpl` 76개(본문 양쪽 약 38줄), `TextSpan` 증가분 787개(0.072 MiB), `SyntaxSpan` 1,054개(0.032 MiB)를 확인했다. `SpanCache`는 뷰포트 앞뒤 50줄을 요청하고 한 응답만 보관한다. |
+| Skia 텍스트 레이아웃 | `malloc_history`에서 문단 생성·셰이핑·캐시 스택의 라이브 할당은 1.37→8.04 MiB로 6.68 MiB 늘었다. 비교 대상의 관련 VM 매핑은 각각 7.11 MiB였다. |
+| Rust 문법 강조 | 왼쪽은 일반 텍스트이며 오른쪽에만 파서가 있다. tree-sitter 라이브 할당이 19.01 MiB이고 나머지 강조 경로가 약 0.85 MiB다. 같은 버퍼 수의 표본에서 강조만 끈 진단은 전체 footprint를 358.22→333.44 MiB로, 네이티브 라이브 malloc을 39.48→16.89 MiB로 줄였다. 뷰포트 소수 줄의 span을 만들기 전에도 Rust가 오른쪽 문서 전체를 파싱한다. |
+
+### 수정과 남은 선택지
+
+탭을 닫은 뒤 VM 서비스에서 양쪽 `EditorDocument`가 `TextInput._lastConnection → TextInputConnection._client → _CodeInputController` 경로를 따라 남아 있었다. Flutter는 마지막 입력 연결을 보관한다. 해제된 `re_editor` 입력 컨트롤러가 편집기 참조를 놓도록 수정했다. 재측정에서 GC 후 닫힌 앱 힙이 18.15→13.52 MiB로 4.63 MiB 줄었고, `EditorDocument`는 2→0개, `CodeLine`은 20,194→1개로 줄었다. 회귀 시험에서 닫힌 입력 클라이언트가 이전 텍스트를 반환하던 동작을 확인하고 수정 후 기존 한글 입력 시험과 함께 검증했다.
+
+수정 후 공식 시나리오 세 번의 diff 증가분은 263.80, 225.23, 225.56 MiB였고, 닫은 뒤 증가분은 6.36, 16.23, 13.64 MiB였다. 추가로 수정 전후 빌드를 번갈아 실행해 닫고 5초 뒤의 증가분을 비교했다. 세 쌍에서 각각 13.61→7.78 MiB, 7.69→7.63 MiB, 10.58→6.41 MiB였다. 교차 측정에서는 수정 후 세 번 모두 닫기 기준을 지켰으나, 공식 측정에서는 세 번 중 두 번 초과했다. 닫은 앱의 GC 후 Dart 힙 용량은 21.94 MiB로 기준보다 6 MiB 컸다. `malloc_history`에서 닫은 앱의 tree-sitter 할당 스택은 사라졌지만 Skia 문단 관련 라이브 할당은 5.96 MiB로 기준 1.37 MiB보다 컸다. 5만 줄 파일은 공식 측정 세 번 모두 편집 가능했고 build p95는 2.71~3.50 ms, raster p95는 1.35~1.45 ms였다.
+
+- 캐럿만 바뀌는 프레임에서 전체 Flutter 화면을 다시 제출하지 않게 하는 것이 가장 큰 절감 후보다. 두 번의 포커스 실험에서 약 143~213 MiB가 줄었다. 같은 절감이 가능한지는 캐럿을 별도 합성하는 구현이나 엔진의 버퍼 재사용 개선 후 검증해야 한다.
+- Impeller를 끈 Skia 진단은 8비트 버퍼를 사용했다. 한 쌍에서 열린 diff가 358.22→285.94 MiB, 각 렌더러의 기준 대비 증가분은 227.38→198.31 MiB였다. 렌더러 변경과 색역 변경이 함께 적용된 결과이며, 두 효과를 독립적으로 측정하지 않았다.
+- 오른쪽 강조 엔진의 원문·줄 인덱스 사본 공유는 약 0.6 MiB, 트리 자체를 줄이거나 파싱을 생략하는 방법은 최대 약 20~25 MiB를 절감할 수 있다. 파싱을 생략한 실험은 문법 강조가 빠지므로 제품 변경으로 적용하지 않았다.
+- diff 계산에 편집기의 기존 줄 문자열을 전달하면 이 fixture에서 중복 원문과 문자열·목록을 약 0.5~2 MiB 줄일 여지가 있다. 문단 캐시는 초기 화면에서 이미 76개 수준이어서 크기 제한은 스크롤로 많은 줄을 방문하는 경우에 효과가 있다. 강조 span을 줄여도 이 fixture에서 절감할 수 있는 양은 0.1 MiB 미만이다.
+
+`scripts/check-rust.sh`와 `cargo build --release`를 통과했다. `flutter analyze` 결과는 0건이었고, 릴리스 브리지로 앱 테스트 165개, `re_editor` 사본 테스트 15개를 통과했다.
+
+## 2026-12-10 편집기 정규 경로 계약 3차 리뷰 후속 수정
+
+`1684480`의 리뷰 후속 수정을 `dev-inho/krill-ed-desktop`에 반영했다.
+
+- 수정한 탭의 닫기 확인 중 같은 문서를 원래 경로나 별칭으로 열고 닫기를 취소하면 먼저 만든 탭으로 합친다. 가장 최근 줄·열 이동 요청과 미저장 편집을 유지한다. 두 경로의 회귀 시험에서 남은 탭, 활성 상태, 문서 해제를 확인했다.
+- `doc.open`에 실패한 경로를 다시 열면 기존 탭에서 문서 열기를 재시도한다. 같은 경로의 동시 재열기 요청은 한 번의 재시도를 공유하며, 성공하면 기존 탭에서 문서와 요청한 줄·열을 표시한다.
+
+macOS에서 `flutter analyze`는 문제 0건이었고, 기존 릴리스 Rust 브리지를 사용한 `flutter test`는 새 회귀 시험 3개를 포함해 179개 모두 통과했다.
+
+## 2026-12-10 편집기 정규 경로 계약 2차 리뷰 후속 수정
+
+`4551017`의 독립 리뷰에서 발견한 탭과 문서 열기 문제를 `dev-inho/krill-ed-desktop`에서 수정했다.
+
+- 같은 문서를 동시에 열 때 EditorConfig 읽기 순서와 관계없이 목록에서 앞선 탭을 남긴다. 사용자가 선택한 다른 탭은 활성 상태를 유지하며, 닫히는 중복 탭이 활성 상태였다면 남은 탭이 활성화된다. 중복 탭의 줄·열 이동 요청은 가장 최근 요청을 적용한다. 회귀 시험은 별칭을 먼저 로드한 뒤 남은 탭 ID와 순서, 활성 탭을 검사한다.
+- 닫기 확인 중인 탭에는 새 열기 요청을 합치지 않는다. 확인 중 별칭을 열고 기존 탭을 버려도 새 탭과 요청한 줄·열이 유지되는지 확인했다.
+- `doc.open`이 실패한 문서는 경로 공유 대상에서 제외한다. 후속 별칭 열기가 성공하면 성공한 문서를 공유하며, 최종 참조를 반환할 때 정규 경로로 `doc.close`를 한 번 보낸다. 실패 화면은 원래 탭에 남고, 이후 경로 열기는 성공한 탭을 우선한다.
+- `openGate`로 별칭의 `doc.open`과 기존 문서의 해제 순서를 고정했다. 별칭이 먼저 열리면 참조 수가 2에서 1이 되어 데몬 연결이 유지되고, 해제가 앞서면 `doc.close` 뒤 별칭을 새 문서로 여는지 확인했다.
+
+macOS에서 `flutter analyze`는 문제 0건, 기존 릴리스 Rust 브리지를 사용한 `flutter test`는 176개 모두 통과했다. Rust 소스 변경은 없다.
+
+## 2026-12-10 편집기 정규 경로 계약 리뷰 후속 수정
+
+`dev-inho/krill-ed-desktop`에 LSP 계획 2가 포함된 `origin/main`(`d28530f`)을 병합하고, `5995ba0`의 독립 리뷰 후속 수정을 반영했다.
+
+- 같은 공간에서 동일한 문서를 별칭으로 열면 기존 탭을 재사용한다. 중복 탭을 닫으면서 문서 참조를 반환하고, 중복 탭이 활성 상태였다면 기존 탭으로 전환한다. 순차 열기와 동시 열기 시험이 수정 전에는 탭 두 개를 재현했고 수정 후에는 통과했다.
+- 레지스트리는 정규 문서를 등록할 때 `doc.open` 응답과 참조 확보를 최종 `doc.close`와 직렬화한다. EditorConfig 읽기, 임대 획득, 문법 강조 초기화는 직렬화 구간 밖에서 수행한다. 동시 별칭 공유와 초기화 중 다른 문서의 열기·닫기 시험이 통과했다.
+- 개요 계약 2와 계획 1에 Windows 확장 경로 접두사를 제거할 때 마침표·공백으로 끝나는 이름과 예약 이름에서 원래 파일에 다시 접근하지 못할 수 있음을 기록했다.
+
+macOS에서 `scripts/check-rust.sh`를 통과했다. Rust 시험 1,098개 통과, 실패 0개, 기본 제외 6개를 확인했다. `cargo build --release`를 완료했고 `app`에서 `flutter analyze`는 문제 0건, 빌드한 Rust 브리지를 사용한 `flutter test`는 168개 모두 통과했다.
+
+## 2026-12-10 편집기 계획 4 독립 리뷰 후속 수정
+
+`dev-inho/krill-ed-desktop`에서 `origin/main`(`e507acc`)을 병합 확인한 뒤 아래 회귀 시험이 먼저 실패하는 것을 재현하고 수정했다. 경로 항목은 Files와 Changes에서 쓰는 앱의 경로 조합만 통일했다. 데몬과 앱 사이의 경로 식별 계약은 별도로 결정한다.
+
+| 수정 | 커밋 | 회귀 시험 |
+| --- | --- | --- |
+| 재연결 시 확인된 텍스트 기준 재전송, 로컬 충돌 보존, 빈 임대 다시 획득 | `5bfd69d` | `reconnect_replays_on_matching_text_after_version_reset`, `reconnect_preserves_local_text_when_remote_text_differs`, `reconnect_skips_edit_already_present_on_daemon`, `reconnect_auto_leases_free_document_after_remote_update`, `released_remote_lease_keeps_take_lease_available` |
+| 전송 불가·파일 크기·일반 오류 처리와 연결이 끊긴 문서 닫기 | `48805d2`, `1217b36` | `too_large_edit_resyncs_and_marks_document_read_only`, `non_transport_edit_rejections_resync_and_notify`, `close_attempts_rpc_while_offline`, `closing_after_daemon_forgot_document_succeeds`, `reconnect_arriving_during_resync_reacquires_lease`, `failed_resync_blocks_edits_until_snapshot_recovers` |
+| Files와 DiffTab의 경로 조합 통일 및 Windows 공유 루트 유지 | `5ed8c65`, `c376a8f` | `files_path_matches_diff_path_for_windows_root`, `editor_path_join_preserves_network_share_root` |
+| 내 임대의 미저장 문서는 마지막 탭에서만 닫기 확인, 데몬 dirty 반영 | `9810963` | `closing_file_view_preserves_shared_diff_document`, `simultaneous_closes_only_confirm_the_last_shared_view`, `dirty_document_with_remote_lease_closes_without_prompt`, `changed_event_uses_explicit_clean_state`, `legacy_changed_event_uses_snapshot_dirty_state`, `second_device_sees_live_changes` |
+| 버전 불일치로 편집을 버릴 때 알림, 스냅샷으로 디스크 상태 복구 | `2a28ad1` | `version_mismatch_reports_discarded_local_edit`, `resync_recalculates_deleted_changed_and_clean_disk_state` |
+| 같은 컨트롤러에서 스냅샷 교체, 겹치지 않는 실행 취소·접기와 스크롤 유지 | `7d5ad60` | `full_snapshot_keeps_controller_undo_fold_and_scroll` |
+| 현재 코드 줄로 계산한 Git hunk만 되돌리기 | `6791c47` | `revert_rejects_hunk_from_before_latest_edit` |
+| 접기 뒤 diff 간격과 히트 테스트에 문서 줄 좌표 사용 | `5c62b45`, `8ce3a75` | `folded_diff_gaps_follow_document_lines` |
+| 공유 문서의 편집기마다 문법 강조 갱신 | `27312bf` | `syntax_update_repaints_both_views_of_shared_document` |
+| 한글 조합 중 저장 안내, 조합 글자가 있는 탭 닫기 확인 | `406b91b` | `cmd_s_explains_why_composing_text_is_not_saved`, `cmd_w_confirms_when_only_marked_text_is_unsaved` |
+
+macOS에서 `CARGO_BUILD_JOBS=4 scripts/check-rust.sh`를 통과했다. Rust 시험 1,000개 통과, 실패 0개, 기본 제외 5개를 확인했다. 아키텍처·주석 검사, Rust 포맷·Clippy·rustdoc, `cargo deny check`도 통과했다. `CARGO_BUILD_JOBS=4 cargo build --release --locked`의 빌드 경고는 0건이다. `flutter analyze --no-pub` 결과는 0건이다. 릴리스 브리지로 실행한 앱의 `flutter test --no-pub`는 164개, `re_editor` 사본의 같은 검사는 15개가 통과했다.
+
+## 2026-12-10 편집기 계획 4
+
+[데스크톱 편집기 계획](../superpowers/plans/2026-12-09-krill-editor-4-desktop-editor.md)의 작업 1–13을 `dev-inho/krill-ed-desktop`에 구현했다. Files·Changes·터미널 경로에서 로컬 편집기 탭을 열고 문서를 공유할 수 있다. 편집 임대, 명시적 저장과 충돌 비교, 문법 강조, 줄 메모의 에이전트 전송과 Git hunk 작업·blame·이력을 연결했다.
+
+| 작업 | 변경 | 커밋 |
+| --- | --- | --- |
+| 1 | 승인한 토큰·문구·단축키 | `b80251a` |
+| 2 | `re_editor` 원본 사본과 P1–P5 | `d1156c7`, `1d9b1b2` |
+| 3 | 사본 좌표·가상 행·편집 묶음·단축키 P6–P11 | `8879ded` |
+| 4 | 문서 동기화, 연결 복구, 임대 | `dc891df` |
+| 5 | 브리지와 뷰포트 문법 강조 | `faae3a5` |
+| 6 | 편집기 위젯, 찾기·접기·줄 편집과 EditorConfig | `b52fc28` |
+| 7 | 탭과 Files·Changes·터미널 열기 | `1736012` |
+| 8 | 줄 비교와 나란히·한 줄 diff | `340856e` |
+| 9 | 저장, 충돌 비교와 닫기 확인 | `42cdc8b` |
+| 10 | 줄 메모와 터미널 전송 | `0e4caa0` |
+| 11 | Git 거터, hunk 되돌리기·스테이징 | `193fb67` |
+| 12 | blame과 파일 이력 | `e7b0238` |
+| 13 | 한글 회귀 시험과 profile 측정 도구 | `d3c172d` |
+
+### 검증
+
+macOS에서 `CARGO_BUILD_JOBS=4 scripts/check-rust.sh`를 통과했다. Rust 테스트 1,000개가 통과했고 기본 제외 5개는 잠금 시험 보조 함수 하나와 릴리스 전용 측정 네 개다. 아키텍처 검사, 포맷, Clippy, rustdoc, `cargo deny check`, `CARGO_BUILD_JOBS=4 cargo build --release --locked`를 통과했다. 기존 데몬 런타임 시험이 한 번 실패했으나 전체 재실행에서 통과했다. `flutter analyze` 결과는 0건이며 브리지 라이브러리를 포함한 앱 테스트 142개와 사본의 Flutter 테스트 14개가 통과했다. Cargo 의존성과 Rust `unsafe` 사용처는 추가하지 않았다. Dart 앱은 승인된 `re_editor` MIT 사본과 기존 `material_ui 1.12.0`을 쓴다.
+
+| 검토 항목 | 통과한 테스트 |
+| --- | --- |
+| 다시 붙을 때 확인된 텍스트를 기준으로 미전송 편집 재전송 | `reconnect_replays_on_matching_text_after_version_reset` |
+| 임대 상실·원격 변경 때 미확정 한글 폐기 | `lease_lost_while_composing_drops_marked_text` |
+| 외부 변경 배너가 미저장 텍스트 보존 | `disk_change_when_dirty_shows_banner_keeps_text`, `dirty_document_displays_disk_change_banner` |
+| 가상 행을 편집·저장 텍스트에서 제외하고 오른쪽 diff 편집 후 재정렬 | `gaps_are_not_text_and_not_caret_targets`, `editing_right_side_keeps_alignment_and_text` |
+| 받는 창 종료·질문 대기·한도 초과 때 메모 보존 | `failed_send_keeps_drafts` |
+| Git hunk 되돌리기 실행 취소와 개별 스테이징 | `revert_is_undoable_editor_edit`, `stage_sends_overlapping_hunk_only` |
+| 실제 Rust 소스의 `fn` 강조 | `real_highlighter_colors_rust_fn` |
+
+실제 편집기 위젯과 모의 macOS 입력 델타를 사용한 한글 조합 시험 7개가 통과했다. 격리된 데몬의 에이전트로 표시된 PTY는 줄 메모 두 개의 브래킷 붙여넣기 바이트를 그대로 받았다. 설치된 한글 입력기와 Claude 화면에서의 실기 확인은 별도로 남아 있다. [실기 체크리스트](install.md#실제-한글-입력-확인)
+
+### 측정과 계획 대비 변경
+
+Graphite 문법색 12개의 `surface.sheet` 대비는 keyword 7.56, string 8.64, comment 4.88, type 9.75, function 8.08, variable 15.46, number 8.96, operator 8.53, punctuation 11.87, constant 11.93, property 10.59, attribute 9.60이다. 모두 4.5:1 이상이라 승인 색을 유지했다. 작업 1 커밋 본문의 variable 값 15.41은 오기다.
+
+M1에서 1만 줄 합성 diff를 7회 계산한 중앙값은 4.039 ms, 최댓값은 18.978 ms였다. macOS 26.5.2의 같은 M1에서 profile 앱을 세 번 비교했다. 이전 앱 `e507acc`와 편집기 앱은 같은 Rust 브리지와 데몬을 사용했고, 각각 임시 셸 한 개를 열었다. 5만 줄 파일은 세 번 모두 편집 가능했다.
+
+```json
+{"baseline_mib":115.893,"previous_baseline_mib":98.815,"diff10k_mib":168.159,"closed_mib":110.706,"open50k":{"first_frame_ms":686.735,"build_p95_ms":8.976,"raster_p95_ms":2.532,"editable":true},"pass":false}
+{"baseline_mib":116.362,"previous_baseline_mib":99.893,"diff10k_mib":188.644,"closed_mib":110.268,"open50k":{"first_frame_ms":585.022,"build_p95_ms":14.999,"raster_p95_ms":2.767,"editable":true},"pass":false}
+{"baseline_mib":101.190,"previous_baseline_mib":114.378,"diff10k_mib":187.690,"closed_mib":103.831,"open50k":{"first_frame_ms":397.781,"build_p95_ms":7.279,"raster_p95_ms":2.144,"editable":true},"pass":false}
+```
+
+1만 줄 diff에서 기준 대비 최대 86.50 MiB, 닫고 5초 뒤 최대 2.64 MiB가 늘어 각 한도 100 MiB와 10 MiB를 지켰다. 탭을 열기 전 footprint 차이는 −13.19~+17.08 MiB로 ±3 MiB 범위를 벗어났고 차이의 방향도 바뀌었다. 5만 줄 스크롤은 세 번 중 두 번 build p95 예산 8.33 ms를 초과했다. Raster p95는 세 번 모두 예산 이하였다. 계획의 MacBook M3 Pro 재측정이 남았다.
+
+동일한 5만 줄을 `.rs`와 `.txt`로 열어 강조 경로를 두 번 비교했다. Build p95는 Rust 문법 강조를 켠 경우 7.752/8.406 ms, 일반 텍스트에서 5.084/5.522 ms였다. Dart span 캐시는 화면과 위아래 50줄만 보관하지만, 응답마다 사본의 문단 캐시 전체를 지우고 보이는 문단을 다시 배치한다. 비교 결과는 강조와 문단 재배치 경로가 프레임 비용에 관여함을 보여 준다. 파싱·span 변환·문단 재배치 각각의 비용은 분리 측정하지 않았다. 편집 가능 한도 5만 줄은 유지했다.
+
+- OmD 컴파일러 경로를 찾을 수 없어 `DESIGN.md`와 `tokens.dart`를 직접 맞췄다. 원격 시험 브랜치 `origin/spike/editor-re-editor`가 없어 계획의 시나리오로 IME 시뮬레이터, diff와 측정 도구를 구현하고 실기 항목을 정리했다.
+- 사본의 표시 줄 매핑에 상류의 구간별 줄 인덱스를 썼다. 강조 의존성을 제거하면서 사본의 찾기·접기 연산은 Flutter `compute`로 옮겼다. Myers 추적이 편집 거리 2,048을 넘으면 해당 구간을 한 번에 바뀐 것으로 표시해 메모리 사용을 제한한다. [사본 패치](../../app/third_party/re_editor/PATCHES.md)
+- 삭제된 파일을 다시 만들 때 계획 1의 `doc.save`에 있는 `expect_missing`으로 다른 프로세스가 복원한 파일을 보호한다. 기존 `git.show`가 이력 비교에 쓰는 16진수 커밋의 첫 부모 표기를 처리하도록 코어 검사를 확장했다. 두 RPC의 이름과 요청 형태는 기존 계약을 사용한다.
+
+## 2026-12-10 편집기 계획 2
+
+[편집기 계획 2](../superpowers/plans/2026-12-09-krill-editor-2-lsp.md)의 작업 1–11을 `dev-inho/krill-ed-lsp`에 구현했다. 데몬은 사용자가 설치한 언어 서버를 작업 폴더와 언어별로 실행한다. 여러 연결의 요청과 문서 동기화를 한 LSP 세션으로 보내며, `lsp.status`에서 서버 이름, PID, 기능과 메모리 사용량을 조회할 수 있다. JavaScript와 TypeScript는 서버 인스턴스를 공유한다.
+
+| 작업 | 변경 | 커밋 |
+| --- | --- | --- |
+| 1 | 프로토콜, 이벤트, 오류 코드와 세션 경로 | `45d2af3` |
+| 2 | LSP 메시지 프레이밍과 URI 계약 시험 | `86f726d` |
+| 3 | 서버 표, 설정과 PATH·도구 체인 탐색 | `a667f79` |
+| 4 | 언어별 작업 폴더와 초기화·문서 동기화 | `5060916` |
+| 5 | 연결 범위의 지연 응답 | `489ed68` |
+| 6 | 프로세스 실행, 로그 제한과 그룹 메모리 조회 | `992623f` |
+| 7 | 요청 ID 다중화, 제한 시간과 취소 | `5de600a` |
+| 8 | 서버발 편집 요청, 설정, 진행률과 진단 경로 | `abb4a0a` |
+| 9 | 유휴 종료, LRU 상한, 재시작 | `51fd411` |
+| 10 | LSP RPC와 문서 관찰자 종단 연결 | `2430840` |
+| 11 | 셸 환경 스냅샷과 CLI 명령 | `aef843d` |
+| 후속 | 서버 종료 직전 버퍼에 남은 stderr 보존 | `03ae723` |
+
+### 독립 리뷰 후속
+
+서버 리더가 종료돼도 프로세스 그룹에 SIGTERM을 보내고 최대 2초간 기다린 뒤 SIGKILL을 보낸다. 두 신호를 보낸 뒤 리더를 수거하고 `lsp.status`의 PID를 즉시 지운다. 평상시 전송은 파이프가 빌 때까지 기다리며 세션 종료, 연결 끊김과 서버 종료를 확인한다. 전송 마감은 `shutdown`과 `exit`에 적용한다.
+
+`workspace/applyEdit`는 진행 중인 `executeCommand` 또는 `codeAction/resolve`를 보낸 연결을 우선한다. 문서 변경 범위는 각 편집 직전의 텍스트를 기준으로 UTF-16 경계를 보정해 LSP에 보낸다. 작업 폴더를 찾을 때 홈과 그 상위의 Git·언어별 표식을 건너뛴다.
+
+LRU는 열린 문서와 대기 요청이 모두 없는 슬롯을 우선 축출한다. 서버가 내려가면 문서를 연 연결마다 빈 `publishDiagnostics`를 보낸다. 축출된 서버의 문서가 바뀌면 재기동하고 최신 버전의 전체 문서를 보낸다. 열린 문서가 없어도 비정상 종료를 기록하며, 정상 실행이 5분 이어지면 재시작 시도 횟수를 초기화한다.
+
+프레임 상한은 64 MiB로 유지한다. 읽을 때는 실제 도착한 바이트만 버퍼에 넣고, 상한을 초과한 프레임은 작은 버퍼로 소비한다. 초과 프레임에서 인코딩된 크기 4 KiB 이하의 스칼라 ID를 복구하면 해당 요청에만 오류를 보낸다. 편집기에서 열 수 있는 8 MiB 문서는 JSON 이스케이프 후 최대 48 MiB가 될 수 있어 32 MiB 상한은 유효한 전체 문서 동기화를 막을 수 있다.
+
+아홉 항목 모두 구현 전에 회귀 시험의 실패를 확인했다.
+
+| 커밋 | 회귀 시험 |
+| --- | --- |
+| `69b6cf6` | `kills_stubborn_child_after_leader_exits`, `normal_write_survives_more_than_five_seconds_of_backpressure`, `pid_clears_before_reader_finishes` |
+| `5184601` | `apply_edit_prefers_execute_command_over_newer_request` |
+| `8ea129b` | `oversized_response_fails_only_its_request`, `oversized_write_fails_only_its_request`, `oversized_envelope_skips_long_keys_and_nested_ids`, `eof_mid_oversized_body_is_unexpected` |
+| `d6f5bbc` | `did_change_uses_normalized_sequential_utf16_ranges` |
+| `815b5eb` | `ignores_git_at_home_and_markers_above_it` |
+| `3abc6b7` | `eviction_prefers_slot_without_documents_or_pending_requests`, `edit_relaunches_evicted_server_with_latest_full_text`, `crashed_server_clears_published_diagnostics`, `stopping_server_clears_diagnostics_for_each_opener`, `workspace_crash_without_open_documents_keeps_history`, `sustained_running_resets_restart_attempts` |
+
+수정 전 병합을 실행했으며 `origin/main`은 이미 브랜치에 포함돼 있었다. macOS arm64에서 `CARGO_BUILD_JOBS=4 RUST_TEST_THREADS=1 scripts/check-rust.sh`를 실행했다. 아키텍처, 주석, 포맷, Clippy, rustdoc, `cargo deny check`를 통과했고 Rust 테스트는 1,106개 통과, 실패 0개, 기본 제외 6개였다. `CARGO_BUILD_JOBS=4 cargo build --release --locked`는 경고 0건으로 통과했다. 앱 파일 변경이 없어 `flutter analyze`와 `flutter test`는 생략했다.
+
+### 검증
+
+각 작업의 구현 전 실패를 확인했다. 최종 macOS arm64 실행에서 `CARGO_BUILD_JOBS=4 RUST_TEST_THREADS=1 scripts/check-rust.sh`는 테스트 1,091개 통과, 실패 0개, 기본 제외 6개였고 아키텍처, 포맷, Clippy, rustdoc, `cargo deny check`도 통과했다. `CARGO_BUILD_JOBS=4 cargo build --release --locked`는 컴파일 경고 없이 통과했다. 병렬 실행에서 기존 에이전트 CLI 시험의 간헐적인 타임아웃을 확인해 최종 실행은 직렬로 했다. Windows 런타임 확인에는 Windows CI 환경이 필요하다.
+
+- `crash_loop_gives_up_after_three`, `restart_reopens_open_documents`를 통과했다.
+- `fourth_server_evicts_least_recently_used`, `idle_stop_waits_for_close_and_ten_minutes`, `no_threads_without_servers`와 `stop_reaps_server_and_allows_respawn`을 통과했다.
+- `deferred_reply_does_not_block_next_request`에서 10초 요청이 진행 중일 때 같은 연결의 `ls`와 임대를 가진 문서의 `doc.change`가 1초 안에 끝났다. `cancel_from_same_connection_while_pending`에서 원 요청이 `lsp_cancelled`를 받고 취소 알림이 서버에 전달됐다.
+- `apply_edit_owner_disconnect_rejects`, `apply_edit_token_expires`와 `reply_with_foreign_token_is_not_found`를 통과했다.
+- `uri_round_trips_non_ascii`, `diagnostics_match_differently_encoded_uri`와 `late_opener_gets_last_diagnostics`를 통과했다.
+- `finds_server_in_toolchain_dir_without_path`, `snapshot_path_wins`와 `missing_server_is_reported_with_install_command`를 통과했다.
+- 릴리스 `krill editor env --json`으로 허용 목록, 파일 권한 `0600`, 새 디렉터리 권한 `0700`과 동일 환경 재저장 시 수정 시각 유지를 확인했다.
+
+설치돼 있던 Apple clangd 21.0.0으로 `clangd_hover_round_trips`를 별도로 실행했다. hover 응답과 종료를 확인했고, `lsp.status`가 보고한 서버 footprint는 12,469,248바이트였다.
+
+`measure --quick`을 사용해 LSP 런타임 연결 전후의 디버그 데몬을 비교했다. 두 터미널을 사용했고 각 단계의 세 표본에서 중앙값을 취했다.
+
+| LSP 미사용 footprint | 연결 전 | 연결 후 |
+| --- | --- | --- |
+| 유휴 코어 | 2,545 KiB | 2,529 KiB |
+| 유휴 코어와 holder | 4,802 KiB | 4,802 KiB |
+| tail 적재 시 코어와 holder | 9,330 KiB | 10,850 KiB |
+
+### 구현에서 조정한 점
+
+- 동시 프로세스 상한은 3개이고 마지막 열린 문서와 진행 중 요청이 사라진 서버는 10분 안에 종료한다. 설정으로 두 상한을 낮출 수 있다. 새 프로세스는 LRU로 내린 서버가 종료된 뒤 시작한다.
+- macOS의 `platform/macos.rs`에서 `libc::proc_listpids`를 호출하는 두 `unsafe` 블록을 추가했다. 버퍼 크기를 조회한 뒤 정렬된 쓰기 버퍼를 넘겨 서버 프로세스 그룹의 PID를 수집한다.
+- 문서 관찰자로 등록된 관리자가 문서 저장소를 간접 참조할 때 약한 참조를 사용했다. 계획 1에서 준비한 네 문서 저장소 메서드는 그대로 호출하며, 해당 메서드의 미사용 lint 예외를 Windows에만 적용했다.
+- CLI와 코어가 같은 환경 변수 목록을 쓰도록 `krill-protocol`에 두었다. CLI 시험에서 데몬과 같은 파서로 스냅샷을 읽기 위해 기존 워크스페이스 크레이트 `krill-core`를 개발 의존성으로 추가했다. 언어 서버 설치와 새 외부 의존성 추가는 없었다.
+
+## 2026-12-10 macOS 27 브리지 로딩
+
+수정 전 release 빌드에서 Cargo 1.96.1은 rustc에 `-C strip=debuginfo`를 전달했다. 이때 Rust에 포함된 LLVM 22.1.2가 Mach-O의 `__LINKEDIT`를 다시 쓰면서 홀수 개의 간접 심볼 뒤에 오는 문자열 표를 8바이트 경계에 맞추지 않았다. macOS 27.2.1의 dyld는 macOS 27.2 SDK로 빌드한 dylib의 해당 배치를 거부했다. [Rust 이슈 #157750](https://github.com/rust-lang/rust/issues/157750), [LLVM 수정 #203680](https://github.com/llvm/llvm-project/pull/203680)
+
+`krill-bridge`의 release 프로필에서 strip을 끄고 Apple 링커가 만든 배치를 유지한다. `app/tool/build.sh`는 원본을 검사하고 Xcode는 복사와 서명이 끝난 번들 사본을 검사한다. 검사는 각 Mach-O 아키텍처의 `LC_SYMTAB`과 `LC_DYSYMTAB` 오프셋이 8의 배수가 아니면 빌드를 실패시킨다. macOS 앱 CI는 두 검사를 실행하고, 릴리스 워크플로는 arm64와 x86_64 브리지를 각각 빌드해 검사한다.
+
+M3 Pro와 Apple ld 27106.1에서 `cargo build --locked --release -p krill-bridge`로 빌드한 arm64 브리지의 `stroff`는 25,042,668에서 25,097,312로 바뀌었다. 간접 심볼은 수정 전후 모두 303개였으며, 수정 후 간접 심볼 표와 문자열 표 사이에 4바이트 패딩이 생겼다. 수정 전에는 정렬 검사와 `ctypes.CDLL`이 실패했고 수정 후에는 모두 통과했다. `LC_DYSYMTAB.indirectsymoff`를 4바이트 옮긴 파일과 정렬이 어긋난 슬라이스를 포함한 유니버설 dylib도 정렬 검사가 거부했다.
+
+워크스페이스 전체를 release 빌드하고 `flutter build macos --profile`로 번들에 넣은 브리지는 `stroff`가 25,300,104였으며, 서명 검증과 정렬 검사, `ctypes.CDLL`을 통과했다. 로컬 데몬과 분리한 환경에서 앱 창이 열리고 해당 PID가 번들 dylib를 로드했으며 앱 로그에 브리지 초기화 오류가 없었다. 확인 뒤 해당 PID만 `SIGTERM`으로 종료했다. arm64와 x86_64 교차 빌드 및 두 아키텍처를 합친 dylib의 정렬 검사도 통과했다.
+
+`CARGO_BUILD_JOBS=6 scripts/check-rust.sh`는 테스트 988개를 통과했고 5개는 기존 설정에 따라 제외했다. `cargo build --release`는 경고 없이 통과했다. Flutter 3.50.1에서 `flutter analyze`는 진단 0건이었으며, Profile 번들의 dylib를 지정한 `flutter test`는 네이티브 브리지 테스트를 포함해 91개를 통과했다. `app/tool/build.sh`로 만든 Release 번들도 서명 검증, 정렬 검사, `ctypes.CDLL`을 통과했다. Xcode는 두 앱 빌드에서 플러그인의 지원 중단 예정 API와 툴체인 검색 경로에 관한 경고를 출력했다.
 
 ## 2026-12-10 편집기 계획 1
 

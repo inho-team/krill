@@ -367,7 +367,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -e\necho \"$PRODUCT_NAME.app\" > \"$PROJECT_DIR\"/Flutter/ephemeral/.app_filename\n\"$FLUTTER_ROOT\"/packages/flutter_tools/bin/macos_assemble.sh embed\nsource_dylib=\"${KRILL_BRIDGE_DYLIB:-$PROJECT_DIR/../../target/release/libkrill_bridge.dylib}\"\ntarget_dylib=\"$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH/libkrill_bridge.dylib\"\ncp \"$source_dylib\" \"$target_dylib\"\n/usr/bin/codesign --force --sign - \"$target_dylib\"\n";
+			shellScript = "set -e\necho \"$PRODUCT_NAME.app\" > \"$PROJECT_DIR\"/Flutter/ephemeral/.app_filename\n\"$FLUTTER_ROOT\"/packages/flutter_tools/bin/macos_assemble.sh embed\nsource_dylib=\"${KRILL_BRIDGE_DYLIB:-$PROJECT_DIR/../../target/release/libkrill_bridge.dylib}\"\ntarget_dylib=\"$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH/libkrill_bridge.dylib\"\ncp \"$source_dylib\" \"$target_dylib\"\n/usr/bin/codesign --force --sign - \"$target_dylib\"\n/usr/bin/python3 -I \"$PROJECT_DIR/../tool/check_macos_bridge.py\" \"$target_dylib\"\n";
 		};
 		33CC111E2044C6BF0003C045 /* ShellScript */ = {
 			isa = PBXShellScriptBuildPhase;

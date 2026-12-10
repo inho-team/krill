@@ -2,8 +2,11 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:window_manager/window_manager.dart' show DragToMoveArea;
+import 'package:window_manager/window_manager.dart';
 
+import '../editor/desktop/editor_tabs.dart';
+import '../editor/desktop/path_links.dart';
+import '../editor/document.dart';
 import '../l10n/app_localizations.dart';
 import '../model/machine_state.dart';
 import '../platform/window_chrome.dart';
@@ -13,13 +16,14 @@ import '../theme/tokens.dart';
 import 'shell.dart';
 
 class DesktopHome extends StatefulWidget {
-  const DesktopHome({super.key});
+  const DesktopHome({super.key, this.windowCloseGuard = false});
+  final bool windowCloseGuard;
 
   @override
   State<DesktopHome> createState() => _DesktopHomeState();
 }
 
-class _DesktopHomeState extends State<DesktopHome> {
+class _DesktopHomeState extends State<DesktopHome> with WindowListener {
   static const _local = bridge.MachineInfo(
     id: 'local',
     name: 'this_computer',
@@ -32,17 +36,95 @@ class _DesktopHomeState extends State<DesktopHome> {
       currentDesktopPlatform() == DesktopPlatform.windows;
   List<bridge.MachineInfo> _machines = const [];
   (bridge.MachineInfo, MachineState)? _active;
+  final _sessions = <String, DesktopEditorSession>{};
   bool _loading = true;
   bool _pairing = false;
+  bool _closingWindow = false;
 
   @override
   void initState() {
     super.initState();
+    if (widget.windowCloseGuard) {
+      windowManager.addListener(this);
+      unawaited(windowManager.setPreventClose(true));
+    }
     if (!_remoteOnly) {
       _machines = const [_local];
       _activate(_local);
     }
     unawaited(_loadMachines());
+  }
+
+  @override
+  void onWindowClose() => unawaited(_confirmWindowClose());
+
+  Future<void> _confirmWindowClose() async {
+    if (_closingWindow) return;
+    _closingWindow = true;
+    try {
+      final dirty = {
+        for (final session in _sessions.values)
+          if (session.tabs case final tabs?)
+            for (final tab in tabs.dirtyTabs) tab.doc!,
+      };
+      if (dirty.isNotEmpty) {
+        final l10n = AppLocalizations.of(context);
+        final choice = await showDialog<EditorCloseChoice>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text(l10n.editor_unsaved_close),
+            content: SingleChildScrollView(
+              child: Text(
+                dirty.map((doc) => editorBasename(doc.path)).join('\n'),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () =>
+                    Navigator.pop(context, EditorCloseChoice.cancel),
+                child: Text(l10n.editor_cancel),
+              ),
+              TextButton(
+                onPressed: () =>
+                    Navigator.pop(context, EditorCloseChoice.discard),
+                child: Text(l10n.editor_dont_save),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(context, EditorCloseChoice.save),
+                child: Text(l10n.editor_save_all),
+              ),
+            ],
+          ),
+        );
+        if (!mounted || choice == null || choice == EditorCloseChoice.cancel) {
+          return;
+        }
+        if (choice == EditorCloseChoice.save) {
+          for (final doc in dirty) {
+            if (await doc.save() is! Saved) {
+              if (mounted) {
+                await showDialog<void>(
+                  context: context,
+                  builder: (context) => AlertDialog(
+                    content: Text(l10n.d1_operation_failed),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(context),
+                        child: Text(l10n.common_close),
+                      ),
+                    ],
+                  ),
+                );
+              }
+              return;
+            }
+          }
+        }
+      }
+      if (mounted) await windowManager.destroy();
+    } finally {
+      _closingWindow = false;
+    }
   }
 
   MachineState _stateFor(bridge.MachineInfo info) => MachineState(
@@ -74,16 +156,28 @@ class _DesktopHomeState extends State<DesktopHome> {
 
   void _activate(bridge.MachineInfo? info) {
     if (info?.id == _active?.$1.id) return;
-    final old = _active?.$2;
-    if (old != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+    final old = _active;
+    if (old != null && _sessions[old.$1.id]?.tabs?.hasTabs != true) {
+      _releaseMachine(old.$1.id);
     }
     if (info == null) {
       _active = null;
     } else {
-      final machine = _stateFor(info);
-      _active = (info, machine);
-      unawaited(machine.start());
+      final session = _sessions.putIfAbsent(info.id, () {
+        final state = _stateFor(info);
+        unawaited(state.start());
+        return DesktopEditorSession(state);
+      });
+      _active = (info, session.machine);
+    }
+  }
+
+  void _releaseMachine(String id) {
+    if (_sessions.remove(id) case final session?) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        session.dispose();
+        session.machine.dispose();
+      });
     }
   }
 
@@ -168,6 +262,7 @@ class _DesktopHomeState extends State<DesktopHome> {
         if (_active?.$1.id == id) {
           _activate(_remoteOnly ? _machines.firstOrNull : _local);
         }
+        _releaseMachine(id);
       });
     } on Exception {
       if (mounted) _error();
@@ -199,7 +294,11 @@ class _DesktopHomeState extends State<DesktopHome> {
 
   @override
   void dispose() {
-    _active?.$2.dispose();
+    if (widget.windowCloseGuard) windowManager.removeListener(this);
+    for (final session in _sessions.values) {
+      session.dispose();
+      session.machine.dispose();
+    }
     super.dispose();
   }
 
@@ -211,6 +310,7 @@ class _DesktopHomeState extends State<DesktopHome> {
     return DesktopShell(
       key: ValueKey(info.id),
       machine: machine,
+      editorSession: _sessions[info.id],
       local: info.kind == bridge.MachineKind.local,
       footer: (compact) => MachineSwitcher(
         machines: _machines,

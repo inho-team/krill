@@ -10,6 +10,7 @@ use std::time::Duration;
 use krill_protocol::errors::{GIT_FAILED, NOT_A_REPOSITORY, OPERATION_IN_PROGRESS};
 
 mod capture;
+pub mod commit;
 mod file;
 mod forge;
 mod history;

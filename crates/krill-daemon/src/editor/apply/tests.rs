@@ -4,7 +4,10 @@ use krill_core::editor::file::hash;
 use krill_protocol::editor::Base;
 
 use super::Step;
-use crate::editor::docs::tests::{Fixture, actor, replacement};
+use crate::editor::docs::{
+    tests::{Fixture, actor, replacement},
+    wire_path,
+};
 
 fn text(path: &Path, base: Base, value: &str) -> Step {
     Step::Text {
@@ -231,7 +234,7 @@ fn rename_moves_open_doc_buffer_and_lease() {
     for events in [one, two] {
         assert!(
             matches!(events.try_recv(), Some(Event::Doc {kind:DocEventKind::Renamed, path, new_path:Some(target), holder:Some(holder), ..})
-            if Path::new(&path) == f.path && Path::new(&target) == to && holder == a.holder)
+            if path == wire_path(&f.path) && target == wire_path(&to) && holder == a.holder)
         );
     }
     assert!(f.observed().contains(&"renamed"));

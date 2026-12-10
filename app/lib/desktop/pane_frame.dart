@@ -179,6 +179,7 @@ class _PaneFrameState extends State<PaneFrame> {
                                   key: ValueKey(term.id),
                                   session: session,
                                   termId: term.id,
+                                  cwd: term.cwd,
                                   inputBlocked: mode == SizeMode.phoneDriving,
                                   onFocus: widget.onFocus,
                                   focusNode: widget.focusNode,

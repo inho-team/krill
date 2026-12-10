@@ -6,10 +6,16 @@ use std::path::{Path, PathBuf};
 
 use krill_core::bots::registry::{Bot, BotRole};
 
+use crate::wiki::wiki_root;
+
 const SECRETARY_SOUL: &str = include_str!("../../../../assets/bots/secretary-SOUL.md");
 const MEMBER_SOUL: &str = include_str!("../../../../assets/bots/member-SOUL.md");
 const RULES: &str = include_str!("../../../../assets/bots/rules.md");
 const SECRETARY_RULES: &str = include_str!("../../../../assets/bots/secretary-rules.md");
+const WIKI_RULES: &str = include_str!("../../../../assets/bots/wiki-rules.md");
+const WIKI_CURATE_RULES: &str = include_str!("../../../../assets/bots/wiki-curate-rules.md");
+/// Placeholder in [`WIKI_RULES`] for the wiki folder.
+const WIKI_PLACEHOLDER: &str = "{wiki}";
 
 const HEADER: &str = "<!-- krill이 만든 파일입니다. 고치지 마세요. SOUL.md를 고치세요. -->";
 const SOUL_FILE: &str = "SOUL.md";
@@ -71,30 +77,37 @@ pub(crate) fn write_soul(bot: &Bot, soul: &str) -> io::Result<()> {
 
 /// Rewrites `CLAUDE.md` and `AGENTS.md` from the bot's identity, `SOUL.md` and the rules.
 ///
+/// The wiki rules name the actual wiki folder, so a bot never guesses the default path.
+///
 /// # Errors
 ///
-/// Returns an error when `SOUL.md` cannot be read or an instruction file cannot be written.
+/// Returns an error when `SOUL.md` cannot be read, the wiki folder is unknown, or an
+/// instruction file cannot be written.
 pub(crate) fn write_instructions(bot: &Bot) -> io::Result<()> {
     let soul = fs::read_to_string(bot.home.join(SOUL_FILE))?;
-    let text = render(bot, &soul);
+    let text = render(bot, &soul, &wiki_root()?);
     fs::write(bot.home.join("CLAUDE.md"), &text)?;
     fs::write(bot.home.join("AGENTS.md"), &text)
 }
 
-fn render(bot: &Bot, soul: &str) -> String {
+fn render(bot: &Bot, soul: &str, wiki: &Path) -> String {
+    let wiki_rules = WIKI_RULES.replace(WIKI_PLACEHOLDER, &wiki.display().to_string());
     let mut text = format!(
-        "{HEADER}\n\n# {}\n\nYou are the krill bot `{}` (role: {}, agent: {}).\n\n{}\n\n{}\n",
+        "{HEADER}\n\n# {}\n\nYou are the krill bot `{}` (role: {}, agent: {}).\n\n{}\n\n{}\n\n{}\n",
         bot.display_name,
         bot.name,
         bot.role.as_str(),
         bot.agent.as_str(),
         soul.trim_end(),
         RULES.trim_end(),
+        wiki_rules.trim_end(),
     );
     if bot.role == BotRole::Secretary {
-        text.push('\n');
-        text.push_str(SECRETARY_RULES.trim_end());
-        text.push('\n');
+        for rules in [SECRETARY_RULES, WIKI_CURATE_RULES] {
+            text.push('\n');
+            text.push_str(rules.trim_end());
+            text.push('\n');
+        }
     }
     text
 }
@@ -174,5 +187,22 @@ mod tests {
         let text = fs::read_to_string(secretary.home.join("CLAUDE.md")).unwrap();
         assert!(text.contains("## Secretary duties"));
         fs::remove_dir_all(&secretary.home).unwrap();
+    }
+
+    #[test]
+    fn instructions_include_wiki_rules() {
+        let wiki = Path::new("/data/wiki");
+        let member = render(&bot(BotRole::Member), "soul", wiki);
+        assert!(member.contains("## Wiki\n"), "{member}");
+        assert!(member.contains("`/data/wiki/index.md`"), "{member}");
+        assert!(member.contains("krill wiki note"), "{member}");
+        assert!(!member.contains(WIKI_PLACEHOLDER) && !member.contains("~/krill/wiki"));
+        assert!(!member.contains("## Wiki curation"));
+        let secretary = render(&bot(BotRole::Secretary), "soul", wiki);
+        assert!(secretary.contains("## Wiki curation"), "{secretary}");
+        assert!(
+            secretary.contains("krill wiki propose --file"),
+            "{secretary}"
+        );
     }
 }

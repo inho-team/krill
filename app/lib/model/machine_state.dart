@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import '../editor/protocol.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart';
 
@@ -35,6 +37,17 @@ class MachineState extends ChangeNotifier {
   bool _disposed = false;
   bool _waitingForSnapshot = false;
   Object? _lastError;
+  StreamController<JsonObject>? _rawEvents;
+  StreamController<void>? _reconnected;
+
+  Stream<JsonObject> get rawEvents => _disposed
+      ? _rawEvents?.stream ?? const Stream.empty()
+      : (_rawEvents ??= StreamController.broadcast()).stream;
+  Stream<DocEvent> get docEvents =>
+      rawEvents.where((event) => event['type'] == 'doc').map(DocEvent.fromJson);
+  Stream<void> get reconnected => _disposed
+      ? _reconnected?.stream ?? const Stream.empty()
+      : (_reconnected ??= StreamController.broadcast()).stream;
 
   Map<int, TermInfo> get terms => Map.unmodifiable(_terms);
   Layout get layout => _layout;
@@ -110,7 +123,9 @@ class MachineState extends ChangeNotifier {
   }
 
   void _handle(int generation, Event event) {
+    _rawEvents?.add(event.raw);
     if (event.kind == EventKind.snapshot) {
+      final reconnecting = _phase == ConnectionPhase.reconnecting;
       _snapshotEpoch++;
       _dirtyTerms.clear();
       _refreshAll = false;
@@ -123,6 +138,7 @@ class MachineState extends ChangeNotifier {
       _lastError = null;
       _queueLayoutRefresh();
       notifyListeners();
+      if (!_disposed && reconnecting) _reconnected?.add(null);
       return;
     }
     if (event.kind == EventKind.missed) _waitingForSnapshot = true;
@@ -152,7 +168,10 @@ class MachineState extends ChangeNotifier {
         if (event.rev == null || event.rev! > _layout.rev) {
           _queueLayoutRefresh();
         }
-      case EventKind.snapshot || EventKind.missed || EventKind.other:
+      case EventKind.snapshot ||
+          EventKind.missed ||
+          EventKind.doc ||
+          EventKind.other:
         break;
     }
   }
@@ -290,6 +309,8 @@ class MachineState extends ChangeNotifier {
     _retry?.cancel();
     unawaited(_events?.cancel());
     _session?.dispose();
+    unawaited(_rawEvents?.close());
+    unawaited(_reconnected?.close());
     super.dispose();
   }
 }

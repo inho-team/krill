@@ -10,6 +10,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
     (5, SHARED_LAYOUT),
     (6, PUSH_HANDLE),
     (7, BOTS_SCHEMA),
+    (8, WIKI_SCHEMA),
 ];
 
 pub(super) fn apply(connection: &mut Connection) -> Result<(), StoreError> {
@@ -331,9 +332,114 @@ ALTER TABLE messages ADD COLUMN hop INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE messages ADD COLUMN wake INTEGER NOT NULL DEFAULT 1 CHECK (wake IN (0, 1));
 ";
 
+const WIKI_SCHEMA: &str = "
+-- Rebuild the Inbox to admit wiki kinds; SQLite cannot alter a CHECK constraint in place.
+CREATE TABLE inbox_new (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL CHECK (kind IN ('notify', 'ticket_blocked', 'ticket_to_me', 'reminder',
+        'job_failed', 'job_disabled', 'job_blocked', 'hop_refused', 'env_missing',
+        'wiki_batch', 'wiki_conflict')),
+    title TEXT NOT NULL,
+    body TEXT NOT NULL DEFAULT '',
+    ticket_id INTEGER,
+    job_id INTEGER,
+    agenda_id INTEGER,
+    message_id INTEGER,
+    bot TEXT,
+    created_at INTEGER NOT NULL,
+    done_at INTEGER
+) STRICT;
+INSERT INTO inbox_new SELECT * FROM inbox;
+-- Carry the AUTOINCREMENT high-water mark so ids of deleted items are never reused.
+DELETE FROM sqlite_sequence WHERE name = 'inbox_new';
+INSERT INTO sqlite_sequence (name, seq) SELECT 'inbox_new', seq FROM sqlite_sequence
+    WHERE name = 'inbox';
+DROP TABLE inbox;
+ALTER TABLE inbox_new RENAME TO inbox;
+CREATE INDEX inbox_open ON inbox(id) WHERE done_at IS NULL;
+
+-- Change batches proposed by the secretary; at most one waits for review at a time.
+CREATE TABLE wiki_batches (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at INTEGER NOT NULL,
+    created_by TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'applied', 'partial', 'rejected')),
+    inbox_id INTEGER REFERENCES inbox(id) ON DELETE SET NULL,
+    commit_sha TEXT,
+    decided_at INTEGER
+) STRICT;
+CREATE UNIQUE INDEX wiki_one_pending ON wiki_batches(status) WHERE status = 'pending';
+
+-- Notes left by bots or the user; batch_id names the batch that cites a note.
+CREATE TABLE wiki_notes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at INTEGER NOT NULL,
+    actor TEXT NOT NULL,
+    source TEXT,
+    body TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'used', 'dropped')),
+    batch_id INTEGER REFERENCES wiki_batches(id)
+) STRICT;
+CREATE INDEX wiki_notes_open ON wiki_notes(id) WHERE status = 'pending';
+CREATE INDEX wiki_notes_batch ON wiki_notes(batch_id) WHERE batch_id IS NOT NULL;
+
+-- Sources the user added; path is relative to the wiki root and NULL until stored.
+CREATE TABLE wiki_raw (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    path TEXT UNIQUE,
+    kind TEXT NOT NULL CHECK (kind IN ('file', 'url', 'text')),
+    name TEXT NOT NULL,
+    added_at INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'used', 'dropped')),
+    batch_id INTEGER REFERENCES wiki_batches(id)
+) STRICT;
+CREATE INDEX wiki_raw_open ON wiki_raw(id) WHERE status = 'pending';
+CREATE INDEX wiki_raw_batch ON wiki_raw(batch_id) WHERE batch_id IS NOT NULL;
+
+-- Page changes in a batch; decision stays NULL until the batch is settled.
+CREATE TABLE wiki_changes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    batch_id INTEGER NOT NULL REFERENCES wiki_batches(id),
+    path TEXT NOT NULL,
+    op TEXT NOT NULL CHECK (op IN ('create', 'update', 'delete')),
+    base_hash TEXT,
+    content TEXT,
+    reason TEXT NOT NULL,
+    decision TEXT CHECK (decision IS NULL OR decision IN ('applied', 'excluded', 'conflict')),
+    -- Mirrors the batch file rule: base_hash names an existing page, content a new one.
+    CHECK ((base_hash IS NULL) = (op = 'create') AND (content IS NULL) = (op = 'delete')),
+    UNIQUE (batch_id, path)
+) STRICT;
+
+-- The notes and raw sources each change cites; exactly one of the two is set per row.
+CREATE TABLE wiki_change_sources (
+    change_id INTEGER NOT NULL REFERENCES wiki_changes(id),
+    note_id INTEGER REFERENCES wiki_notes(id),
+    raw_id INTEGER REFERENCES wiki_raw(id),
+    CHECK ((note_id IS NULL) <> (raw_id IS NULL))
+) STRICT;
+CREATE INDEX wiki_change_sources_change ON wiki_change_sources(change_id);
+
+-- Notes and raw sources a batch proposes to drop without a page change; one of the two per row.
+CREATE TABLE wiki_dismissals (
+    batch_id INTEGER NOT NULL REFERENCES wiki_batches(id),
+    note_id INTEGER REFERENCES wiki_notes(id),
+    raw_id INTEGER REFERENCES wiki_raw(id),
+    CHECK ((note_id IS NULL) <> (raw_id IS NULL))
+) STRICT;
+CREATE INDEX wiki_dismissals_batch ON wiki_dismissals(batch_id);
+
+-- Small named facts kept across restarts, such as one-time setup steps already done.
+CREATE TABLE kv (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+) STRICT;
+";
+
 #[cfg(test)]
 mod tests {
-    use super::{INITIAL_SCHEMA, ORCHESTRATION_SCHEMA, REMOTE_SCHEMA, apply};
+    use super::{INITIAL_SCHEMA, MIGRATIONS, ORCHESTRATION_SCHEMA, REMOTE_SCHEMA, apply};
     use rusqlite::Connection;
 
     #[test]
@@ -411,7 +517,66 @@ mod tests {
             })?;
         assert_eq!(row, (0, 1));
         let version: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        assert_eq!(version, 7);
+        assert_eq!(Some(version), MIGRATIONS.last().map(|&(latest, _)| latest));
+        Ok(())
+    }
+
+    #[test]
+    fn migration_eight_applies_on_v7() -> Result<(), super::StoreError> {
+        let mut connection = Connection::open_in_memory()?;
+        connection.pragma_update(None, "foreign_keys", true)?;
+        for &(version, sql) in MIGRATIONS.iter().filter(|&&(version, _)| version <= 7) {
+            connection.execute_batch(sql)?;
+            connection.pragma_update(None, "user_version", version)?;
+        }
+        connection.execute_batch(
+            "INSERT INTO inbox (kind, title, created_at) VALUES ('notify', 'old', 100);
+             INSERT INTO inbox (kind, title, created_at) VALUES ('reminder', 'kept', 101);
+             INSERT INTO inbox (kind, title, created_at) VALUES ('notify', 'gone', 102);
+             DELETE FROM inbox WHERE id = 3;",
+        )?;
+        apply(&mut connection)?;
+        let version: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        assert_eq!(version, 8);
+        let mut query = connection.prepare("SELECT id, kind FROM inbox ORDER BY id")?;
+        let items = query
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect::<rusqlite::Result<Vec<(i64, String)>>>()?;
+        assert_eq!(
+            items,
+            [(1, "notify".to_owned()), (2, "reminder".to_owned())]
+        );
+        let sequence: i64 = connection.query_row(
+            "SELECT seq FROM sqlite_sequence WHERE name = 'inbox'",
+            [],
+            |row| row.get(0),
+        )?;
+        assert_eq!(sequence, 3);
+        connection.execute_batch(
+            "INSERT INTO inbox (kind, title, created_at) VALUES ('wiki_batch', 'wiki', 103);
+             INSERT INTO inbox (kind, title, created_at) VALUES ('wiki_conflict', 'clash', 104);",
+        )?;
+        let fresh: i64 = connection.query_row(
+            "SELECT MIN(id) FROM inbox WHERE kind = 'wiki_batch'",
+            [],
+            |row| row.get(0),
+        )?;
+        assert_eq!(fresh, 4, "the id of a deleted item must not be reused");
+        connection.execute_batch(
+            "INSERT INTO wiki_notes (at, actor, body) VALUES (1, 'me', 'likes tea');
+             INSERT INTO wiki_batches (created_at, created_by, inbox_id) VALUES (2, 'sec', 4);",
+        )?;
+        let second = connection.execute(
+            "INSERT INTO wiki_batches (created_at, created_by) VALUES (3, 'sec')",
+            [],
+        );
+        assert!(second.is_err(), "a second pending batch must be refused");
+        connection.execute_batch("INSERT INTO kv (key, value) VALUES ('k', 'v');")?;
+        let violations: i64 =
+            connection.query_row("SELECT COUNT(*) FROM pragma_foreign_key_check", [], |row| {
+                row.get(0)
+            })?;
+        assert_eq!(violations, 0);
         Ok(())
     }
 }

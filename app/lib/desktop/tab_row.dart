@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart' show DragToMoveArea;
 
+import '../editor/desktop/editor_tabs.dart';
+import '../editor/desktop/path_links.dart';
 import '../l10n/app_localizations.dart';
 import '../model/protocol.dart';
 import '../platform/window_chrome.dart';
@@ -39,6 +41,11 @@ class DesktopTabRow extends StatelessWidget {
     this.focusNode,
     this.panel,
     this.onPanel,
+    this.editorTabs = const [],
+    this.activeEditor,
+    this.onEditorSelect,
+    this.onEditorClose,
+    this.onEditorSplit,
   });
 
   final List<LayoutTab> tabs;
@@ -52,6 +59,10 @@ class DesktopTabRow extends StatelessWidget {
   final FocusNode? focusNode;
   final DesktopPanelKind? panel;
   final ValueChanged<DesktopPanelKind>? onPanel;
+  final List<EditorTab> editorTabs;
+  final String? activeEditor;
+  final ValueChanged<String>? onEditorSelect, onEditorClose;
+  final void Function(String id, SplitDir direction)? onEditorSplit;
 
   @override
   Widget build(BuildContext context) {
@@ -85,6 +96,12 @@ class DesktopTabRow extends StatelessWidget {
                             onReorderItem: (oldIndex, newIndex) =>
                                 onReorder(tabs[oldIndex].id, newIndex),
                             itemBuilder: (_, index) => _tab(l10n, index),
+                          ),
+                          SliverList.list(
+                            children: [
+                              for (final editor in editorTabs)
+                                _editorTab(l10n, editor),
+                            ],
                           ),
                           if (windows)
                             const SliverFillRemaining(
@@ -182,6 +199,74 @@ class DesktopTabRow extends StatelessWidget {
                     ),
                 ],
               ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _editorTab(AppLocalizations l10n, EditorTab tab) {
+    final selected = tab.id == activeEditor;
+    final title = editorBasename(tab.kind.path);
+    final dirty = tab.doc?.dirty == true;
+    return Semantics(
+      selected: selected,
+      child: Ink(
+        decoration: BoxDecoration(
+          color: selected ? KrillColors.surfaceSheet : Colors.transparent,
+          borderRadius: const BorderRadius.vertical(
+            top: Radius.circular(KrillRadius.tab),
+          ),
+        ),
+        child: InkWell(
+          focusNode: selected ? focusNode : null,
+          onTap: () => onEditorSelect?.call(tab.id),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: KrillSpace.rowX),
+            child: Row(
+              spacing: KrillSpace.rowGap,
+              children: [
+                Icon(
+                  tab.kind is FileTab ? Icons.code : Icons.difference_outlined,
+                  size: KrillSizes.icon,
+                  color: KrillColors.textMuted,
+                ),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: KrillSizes.tabTitleMax,
+                  ),
+                  child: Text(
+                    dirty ? '$title •' : title,
+                    style: KrillType.uiLabel,
+                    overflow: TextOverflow.ellipsis,
+                    maxLines: 1,
+                  ),
+                ),
+                if (selected && onEditorSplit != null)
+                  PopupMenuButton<SplitDir>(
+                    padding: EdgeInsets.zero,
+                    iconSize: KrillSizes.icon,
+                    icon: const Icon(Icons.splitscreen_outlined),
+                    onSelected: (dir) => onEditorSplit?.call(tab.id, dir),
+                    itemBuilder: (context) => [
+                      PopupMenuItem(
+                        value: SplitDir.row,
+                        child: Text(l10n.d1_pane_split_right),
+                      ),
+                      PopupMenuItem(
+                        value: SplitDir.column,
+                        child: Text(l10n.d1_pane_split_down),
+                      ),
+                    ],
+                  ),
+                if (selected)
+                  KrillIconButton(
+                    icon: Icons.close,
+                    label: l10n.d1_tab_close,
+                    onPressed: () => onEditorClose?.call(tab.id),
+                  ),
+              ],
             ),
           ),
         ),

@@ -119,7 +119,7 @@ pub(crate) fn event(event: &Event, as_json: bool) -> Result<(), Error> {
         return ok(event, true);
     }
     match event {
-        Event::Doc { .. } | Event::SearchHits { .. } => Ok(()),
+        Event::Doc { .. } | Event::SearchHits { .. } | Event::Lsp { .. } => Ok(()),
         Event::Snapshot { terms } => line(format_args!("초기 상태 · 터미널 {}개", terms.len())),
         Event::Missed => line(format_args!(
             "이벤트 일부를 놓쳤습니다. 전체 상태를 다시 받습니다."
@@ -167,6 +167,10 @@ pub(crate) fn event(event: &Event, as_json: bool) -> Result<(), Error> {
             optional_number(*exit_code),
             optional_number(*exit_signal)
         )),
+        Event::Wiki { kind, batch } => match batch {
+            Some(batch) => line(format_args!("위키 {kind} (묶음 {batch})")),
+            None => line(format_args!("위키 {kind}")),
+        },
     }
 }
 

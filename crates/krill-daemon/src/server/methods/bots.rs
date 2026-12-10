@@ -7,6 +7,8 @@ mod inbox;
 mod jobs;
 mod tickets;
 
+pub(super) use tickets::actor_of;
+
 use krill_core::bots::inbox::{self as core_inbox, InboxKind, NewInbox};
 use krill_core::bots::jobs as core_jobs;
 use krill_core::bots::registry::{self, Bot, BotPatch, BotRole, NewBot};
@@ -24,6 +26,7 @@ use crate::bots::convert::{core_agent, core_role, wire_bot};
 use crate::bots::{home, home_chat, look_around};
 use crate::platform::TERMINATE_SIGNAL;
 use crate::runtime::{DomainEvent, TermId, diagnostic};
+use crate::wiki::curate;
 
 pub(super) fn call(server: &Server, method: &str, args: Value) -> Result<Value, RpcError> {
     match method {
@@ -108,6 +111,7 @@ fn create(server: &Server, request: &wire::BotCreate) -> Result<Value, RpcError>
                 for job in look_around::default_jobs(&bot.name) {
                     let _job = core_jobs::create(tx, &job, now(), &timezone)?;
                 }
+                curate::mark_seeded(tx)?;
             }
             result(bot, "Open its Home Chat with krill bot open.")
         });
@@ -159,7 +163,7 @@ fn set(server: &Server, request: &wire::BotSet) -> Result<Value, RpcError> {
     // session carries an agent's environment, which would replace the one launches rely on.
     // Such callers keep their other changes; only the environment is dropped.
     let agent_session = matches!(
-        tickets::actor_of(server, TermId(request.key.caller.terminal))?,
+        actor_of(server, TermId(request.key.caller.terminal))?,
         Party::Bot(_)
     );
     let env = request.env.as_deref().filter(|_| !agent_session);

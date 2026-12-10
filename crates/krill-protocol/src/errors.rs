@@ -87,6 +87,38 @@ pub const TERMINAL_UNAVAILABLE: &str = "terminal_unavailable";
 /// The client and daemon use different protocol versions.
 pub const PROTOCOL_MISMATCH: &str = "protocol_mismatch";
 
+/// A wiki change batch is already waiting for review.
+pub const WIKI_BATCH_PENDING: &str = "wiki_batch_pending";
+
+/// The wiki change batch does not exist.
+pub const WIKI_BATCH_NOT_FOUND: &str = "wiki_batch_not_found";
+
+/// The wiki change batch was already applied or rejected.
+pub const WIKI_BATCH_CLOSED: &str = "wiki_batch_closed";
+
+/// The wiki source is malformed or unsupported.
+pub const WIKI_SOURCE_INVALID: &str = "wiki_source_invalid";
+
+/// The wiki note has no content.
+pub const WIKI_NOTE_EMPTY: &str = "wiki_note_empty";
+
+/// A wiki filesystem operation failed.
+pub const WIKI_IO: &str = "wiki_io";
+
+/// The wiki page path is invalid.
+pub const WIKI_PATH_INVALID: &str = "wiki_path_invalid";
+
+/// A wiki page changed since the batch was proposed.
+pub const WIKI_CONFLICT: &str = "wiki_conflict";
+
+/// The wiki input exceeds the size limit.
+pub const WIKI_TOO_LARGE: &str = "wiki_too_large";
+
+/// The wiki search index failed.
+pub const WIKI_INDEX: &str = "wiki_index";
+
+/// The caller may not perform this wiki operation.
+pub const WIKI_FORBIDDEN: &str = "wiki_forbidden";
 /// The bot name is invalid or reserved.
 pub const BOT_NAME_INVALID: &str = "bot_name_invalid";
 
@@ -164,3 +196,15 @@ pub const INVALID_RANGE: &str = "invalid_range";
 
 /// The daemon is already running the maximum number of searches.
 pub const SEARCH_TOO_MANY: &str = "search_too_many";
+
+/// The requested language server is unavailable.
+pub const LSP_UNAVAILABLE: &str = "lsp_unavailable";
+
+/// No executable was found for the language server.
+pub const LSP_NOT_INSTALLED: &str = "lsp_not_installed";
+
+/// The language server request failed.
+pub const LSP_ERROR: &str = "lsp_error";
+
+/// The language server request was cancelled.
+pub const LSP_CANCELLED: &str = "lsp_cancelled";

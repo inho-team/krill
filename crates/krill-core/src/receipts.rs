@@ -145,3 +145,31 @@ pub fn lookup(
         })
         .transpose()
 }
+
+/// Classifies an existing receipt for `hash` without reserving the key.
+///
+/// Returns `None` when the key is unused, [`Reservation::Conflict`] when it was used with
+/// another payload, and otherwise [`Reservation::Pending`] or [`Reservation::Replay`].
+///
+/// # Errors
+///
+/// Returns a database or stored-result decoding error.
+pub fn peek(
+    tx: &Transaction<'_>,
+    caller: &str,
+    request_id: &str,
+    hash: &PayloadHash,
+) -> Result<Option<Reservation>, StoreError> {
+    let prior: Option<Vec<u8>> = tx
+        .query_row(
+            "SELECT payload_hash FROM receipts WHERE caller = ?1 AND request_id = ?2",
+            (caller, request_id),
+            |row| row.get(0),
+        )
+        .optional()?;
+    match prior {
+        None => Ok(None),
+        Some(prior) if prior != hash.as_slice() => Ok(Some(Reservation::Conflict)),
+        Some(_) => lookup(tx, caller, request_id),
+    }
+}

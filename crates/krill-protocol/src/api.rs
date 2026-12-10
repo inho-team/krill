@@ -105,6 +105,12 @@ pub const METHODS: &[&str] = &[
     crate::editor::SEARCH_FILES,
     crate::editor::FS_PROJECT_DIR,
     crate::editor::EDITOR_SETTINGS,
+    crate::lsp::LSP_REQUEST,
+    crate::lsp::LSP_CANCEL,
+    crate::lsp::LSP_NOTIFY,
+    crate::lsp::LSP_REPLY,
+    crate::lsp::LSP_STATUS,
+    crate::lsp::LSP_STOP,
     crate::git::GIT_STATUS,
     crate::git::GIT_DIFF,
     crate::git::GIT_BLAME,
@@ -580,6 +586,9 @@ pub enum Event {
         kind: DocEventKind,
         /// Current document version.
         version: i64,
+        /// Whether the daemon buffer has unsaved edits, when reported by the sender.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        dirty: Option<bool>,
         /// Sequential changes, if included. Resynchronize with `doc.open` when needed.
         changes: Option<Vec<Change>>,
         /// Current editing lease holder, if any.
@@ -600,6 +609,21 @@ pub enum Event {
         done: bool,
         /// Whether additional matches were omitted.
         truncated: bool,
+    },
+    /// A language server notification or replyable request.
+    #[serde(rename = "lsp")]
+    Lsp {
+        /// Server language ID.
+        lang: String,
+        /// Absolute workspace root.
+        root: String,
+        /// Original LSP method.
+        method: String,
+        /// Original LSP parameters.
+        params: serde_json::Value,
+        /// Connection-local reply token for server requests.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        token: Option<String>,
     },
     /// Agent session or response card changed.
     Agent {
@@ -712,6 +736,13 @@ pub enum Event {
         exit_code: Option<i32>,
         /// Exit signal if available.
         exit_signal: Option<i32>,
+    },
+    /// A wiki batch became ready for review, was applied or was rejected.
+    Wiki {
+        /// Event kind: `batch_ready`, `applied` or `rejected`.
+        kind: String,
+        /// Batch the event concerns, if any.
+        batch: Option<i64>,
     },
 }
 

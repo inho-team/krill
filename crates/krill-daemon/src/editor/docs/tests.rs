@@ -138,6 +138,24 @@ fn open_reports_you_and_takes_no_lease() {
 }
 
 #[test]
+fn open_and_lease_event_use_the_same_wire_path() {
+    let f = Fixture::new();
+    let writer = f.opener(1);
+    let reader = actor(2);
+    let opened = f.docs.open(&reader, &f.path).unwrap();
+    let events = f.subscriber(reader.conn);
+    let _lease = f.docs.lease(&writer, &f.path).unwrap();
+    if cfg!(windows) {
+        assert!(!opened.path.starts_with(r"\\?\"));
+    }
+    assert_eq!(Path::new(&opened.path).canonicalize().unwrap(), f.path);
+    assert!(matches!(
+        events.try_recv(),
+        Some(Event::Doc { kind: DocEventKind::Lease, path, .. }) if path == opened.path
+    ));
+}
+
+#[test]
 fn opening_a_doc_does_not_sweep_unrelated_recovery() {
     let f = Fixture::new();
     let dir = f.dir.join("editor-recovery");
@@ -185,9 +203,18 @@ fn second_device_sees_live_changes() {
         2
     );
     assert!(
-        matches!(b_events.try_recv(), Some(Event::Doc {kind: DocEventKind::Changed, version: 2, changes: Some(changes), ..}) if changes == [replacement("한글😀")])
+        matches!(b_events.try_recv(), Some(Event::Doc {kind: DocEventKind::Changed, version: 2, dirty: Some(true), changes: Some(changes), ..}) if changes == [replacement("한글😀")])
     );
     assert!(a_events.try_recv().is_none());
+    let _reverted = f.docs.revert(a.conn, &f.path).unwrap();
+    assert!(matches!(
+        b_events.try_recv(),
+        Some(Event::Doc {
+            kind: DocEventKind::Changed,
+            dirty: Some(false),
+            ..
+        })
+    ));
 }
 
 #[test]
