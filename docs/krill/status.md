@@ -72,6 +72,16 @@ Mac mini M1에서 병합 직후 타임라인을 기록했다. B의 화면에는 
 
 macOS 두벌식 실기 확인은 대기 중이다. Alt-클릭으로 커서 두 개를 놓고 받침이 다음 음절로 이동할 때 확정된 음절은 두 곳에 들어가고 새 조합은 주 커서에만 표시되는지 확인한다. Backspace로 조합을 취소한 뒤 자모가 남는지와 후보 창이 주 커서를 따라가는지도 확인한다.
 
+### 여러 커서 편집 성능 후속
+
+`dev-inho/krill-ed-multi-perf`에서 같은 원문의 기본·강조 문단을 함께 캐시하고, 가로 스크롤 너비를 필요한 시점에 한 번만 읽도록 했다. 줄 수를 유지하는 편집에서는 변경한 세그먼트만 한 번씩 복사하고, 이미 문서 순서에 있는 편집과 선택은 정렬을 생략한다. 네이티브 강조기는 기존 줄 시작점을 바이트 차이만큼 이동하며, 같은 문서 버전과 범위에 대한 강조 조회를 공유한다. 동일한 문자열을 적용하는 여러 단일 줄 변경은 그 문자열을 FFI로 한 번만 보낸다.
+
+Flutter Rust Bridge가 생성한 `frb_generated.rs`의 `Highlighter_edit_same_line` 바인딩은 FFI 메시지 버퍼를 읽기 위해 `unsafe` 블록을 사용한다.
+
+디버그 Stopwatch 중앙값은 문단의 강조 갱신이 823→437 µs, 흩어진 커서 100개의 입력·Backspace가 343→231 µs와 551→443 µs였다. 모인 커서 100개의 네이티브 강조 삽입은 195→48–72 µs, 삭제는 189→42–70 µs였다. Profile 합격 여부는 다른 빌드와 시험이 끝난 macOS 기기에서 두 번 측정해 판단한다. [측정 절차](../../app/third_party/re_editor/PATCHES.md#후속-최적화-profile-재측정)
+
+앱과 사본의 `flutter analyze`는 진단 0건이었다. 릴리스 브리지를 연결해 실행한 `flutter test`는 앱 336개와 사본 93개가 통과했다. `CARGO_BUILD_JOBS=4 RUST_TEST_THREADS=1 scripts/check-rust.sh`는 Rust 시험 1,285개를 통과했고 6개를 제외했다. `CARGO_BUILD_JOBS=4 cargo build --release --locked`도 통과했다.
+
 ## 2026-12-10 편집기 계획 5 재리뷰 후속
 
 - 숨긴 탭을 닫아 문서의 마지막 참조가 해제되면 정규 경로의 진단을 지운다. 단순 화면 전환 중에는 진단을 보존한다. `diagnostics_are_removed_when_the_hidden_document_closes`

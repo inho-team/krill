@@ -43,8 +43,10 @@
 | `_code_multi_edit.dart`, `_code_multi_occurrence.dart`, `code_lines.dart` | 줄 묶음 직접 순회, 일치 검색 인덱스, 접히지 않은 줄 변환 | 연속 입력과 전체 일치 선택의 복사 및 줄 변환 비용 감소 |
 | `code_editor.dart`, `_code_field.dart`, `_code_paragraph.dart` | 대기 중인 편집과 강조 갱신을 함께 배치하고 문단 캐시 최대 256개와 장식 없는 네이티브 스타일 재사용 | 연속 입력 중 중복 배치와 스타일 생성 감소 |
 | `_code_multi_edit.dart`, `_code_lines.dart`, `code_line.dart` | 접힘 없는 줄 묶음의 문서 줄 수 재사용, 편집 값 비교 순서 변경 | 편집 도중 줄 순회 감소 |
+| `_code_paragraph.dart`, `_code_field.dart` | 같은 원문의 기본·강조 문단을 함께 캐시하고 가로 스크롤에 필요한 문단 너비를 한 번만 읽음 | 재강조·Backspace에서 배치와 너비 조회 감소 |
+| `_code_multi_edit.dart`, `code_multi_selection.dart` | 줄 수를 유지하는 편집에서 바뀐 세그먼트만 한 번 복사하고 이미 정렬된 목록은 그대로 순회 | 입력·삭제에서 배열 복사와 정렬 감소 |
 
-표시 주석은 `re_editor.dart` 6개, `_code_line.dart` 60개, `code_line.dart` 8개, `_code_editable.dart` 1개, `_code_field.dart` 16개, `_code_selection.dart` 8개, `_code_shortcuts.dart` 3개, `code_shortcuts.dart` 5개, `_code_paragraph.dart` 7개, `code_editor.dart` 1개, `code_lines.dart` 2개, `_code_lines.dart` 1개로 총 118개다. 사본 루트에서 `rg -c 'KRILL\(multi-cursor\)' lib/src`로 확인한다.
+표시 주석은 `re_editor.dart` 6개, `_code_line.dart` 60개, `code_line.dart` 8개, `_code_editable.dart` 1개, `_code_field.dart` 17개, `_code_selection.dart` 8개, `_code_shortcuts.dart` 3개, `code_shortcuts.dart` 5개, `_code_paragraph.dart` 8개, `code_editor.dart` 1개, `code_lines.dart` 2개, `_code_lines.dart` 1개로 총 120개다. 사본 루트에서 `rg -c 'KRILL\(multi-cursor\)' lib/src`로 확인한다.
 
 사본 시험은 `test/multi_cursor/`의 `selection_model_test.dart`, `edit_engine_test.dart`, `line_ops_test.dart`, `clipboard_test.dart`, `movement_test.dart`, `ime_multi_test.dart`, `render_test.dart`, `occurrence_test.dart`, `gesture_shortcut_test.dart`에 있다. 앱의 RPC·강조·읽기 전용 시험은 `app/test/editor/multi_cursor_document_test.dart`에 있다.
 
@@ -95,3 +97,44 @@ Mac mini M1의 같은 arm64 Profile 앱으로 각각 A·B 250회 편집과 250�
 두 번 모두 C에서 100개를 선택했다. A·B Raster와 C·D는 기준 이내였고, A·B 연산과 Build는 모두 초과했다. 이전 Profile보다 B Build가 높았으며 이번 두 실행의 B Build 자체도 약 두 배 차이 났다. 합격선은 그대로 유지했다.
 
 추가 최적화 후보는 개행 없는 편집의 세그먼트 복사·선택 재정렬을 줄이는 A 경로, 줄 인덱스와 FFI 변환을 줄이는 B의 강조 경로, 고정 줄 높이 뷰에서 여러 문단을 묶어 글리프와 위치를 계산하는 B의 렌더링 경로다. 계측에서 확인한 해당 구간 p95는 각각 3.000 ms, 1.779 ms, 6.061 ms다. 예상 작업 목표는 각 경로에서 약 0.5–1 ms, 0.3–1 ms, 2–4 ms 절감이다. 공유 호스트의 실행 간 차이가 이보다 커서, 별도 시험 부하가 없는 재현 환경에서 각 변경의 효과를 확인해야 한다.
+
+### 후속 최적화와 디버그 측정
+
+줄바꿈을 끈 뷰에서는 같은 줄의 기본 문단과 강조 문단을 각각 재사용한다. 텍스트나 강조가 바뀌어 캐시에 없는 문단만 새로 배치하고, 가로 스크롤에 필요한 너비는 문단당 한 번 읽는다. 펼친 문서에서 줄 수를 유지하는 편집은 바뀐 세그먼트만 복사하고, 편집과 선택이 문서 순서에 있으면 정렬을 생략한다.
+
+강조기는 LF와 CRLF를 보존하는 내림차순 편집에서 기존 줄 시작점에 바이트 차이를 누적한다. 같은 문자열을 쓰는 여러 단일 줄 편집은 UTF-16 범위와 공통 문자열을 묶어 FFI에 전달한다. 같은 문서 버전과 범위를 세 번 조회하는 회귀 시험에서 강조기에 전달한 조회는 3회에서 1회로 줄었다. 나머지 회귀 시험은 텍스트·선택·실행 취소 결과, 문단 배치·가로 스크롤 범위, UTF-16 강조 span과 Rust의 순차 편집 결과를 각각 비교한다.
+
+MacBook에서 `flutter test`의 Stopwatch 중앙값을 마이크로초 단위로 기록했다. 문단 시험은 4회 워밍업 뒤 21회의 강조 갱신을 측정했다. 입력·삭제 시험은 1만 줄과 커서 100개로 20회 워밍업 뒤 61회를 쟀다. 네이티브 강조 시험은 디버그 Dart 테스트에서 릴리스 브리지의 동기 편집 호출을 쟀다.
+
+| 측정 구간 | 변경 전 (µs) | 변경 후 (µs) |
+| --- | ---: | ---: |
+| 줄바꿈 없는 문단의 강조 갱신 | 823 | 437 |
+| 흩어진 커서 100개 입력 / Backspace | 343 / 551 | 231 / 443 |
+| 모인 커서 100개 네이티브 강조 삽입 / 삭제 | 195 / 189 | 48–72 / 42–70 |
+
+### 후속 최적화 Profile 재측정
+
+다른 빌드와 시험이 끝난 macOS 기기에서 동일한 커밋·Flutter SDK·릴리스 브리지로 두 번 실행한다. 이전 결과 JSON이 있으면 별도 이름으로 보관한다. 저장소 루트에서 아래 명령을 실행한다.
+
+```sh
+CARGO_BUILD_JOBS=4 cargo build --locked --release -p krill-bridge
+export KRILL_BRIDGE_DYLIB="$PWD/target/release/libkrill_bridge.dylib"
+cd app
+flutter pub get && flutter gen-l10n
+mkdir -p build
+python3 tool/gen_fixture.py 10000 build/editor_multi_cursor_fixture.rs
+for run in 1 2; do
+  perf_exit_code=0
+  flutter drive --profile -d macos --driver=test_driver/perf_driver.dart \
+    --target=integration_test/editor_multi_cursor_perf_test.dart \
+    --dart-define="KRILL_MULTI_CURSOR_FIXTURE=$PWD/build/editor_multi_cursor_fixture.rs" \
+    --dart-define=INTEGRATION_TEST_SHOULD_REPORT_RESULTS_TO_NATIVE=false \
+    > "build/editor_multi_cursor_perf_$run.log" 2>&1 || perf_exit_code=$?
+  if test -f build/editor_multi_cursor_perf.json; then
+    mv build/editor_multi_cursor_perf.json "build/editor_multi_cursor_perf_$run.json"
+  fi
+  printf 'Profile %s exit status: %s\n' "$run" "$perf_exit_code"
+done
+```
+
+드라이버는 기준을 초과해도 수집한 JSON을 기록한다. JSON이 없다면 해당 로그에서 빌드·기동 오류를 확인한다. 두 실행별로 A·B의 연산 p95가 4 ms 이하인지, Build·Raster p95가 각각 8.33 ms 이하인지 확인한다. C에서 일치 100개를 선택했는지 확인하고 C의 선택·입력과 D의 Undo·Redo가 각각 16.7 ms 이하인지 확인한다. 기기·macOS·Flutter 버전과 커밋, 시나리오별 연산·프레임 수를 수치와 함께 기록한다.

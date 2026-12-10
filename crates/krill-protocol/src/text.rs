@@ -80,6 +80,34 @@ impl LineIndex {
         as_u32(self.starts.len())
     }
 
+    /// Shifts existing line starts after same-line edits that preserve all line breaks.
+    ///
+    /// Pass the edits in ascending zero-based line order, including repeated
+    /// lines, with byte boundaries in the original document's coordinates.
+    pub fn shift_after_lines(&mut self, edits: impl IntoIterator<Item = (usize, ByteEdit)>) {
+        let mut first = 0;
+        let mut delta = 0_isize;
+        for (line, edit) in edits {
+            let next = line.saturating_add(1).min(self.starts.len());
+            self.shift_line_starts(first..next, delta);
+            let old_end = isize::try_from(edit.old_end).unwrap_or(isize::MAX);
+            let new_end = isize::try_from(edit.new_end).unwrap_or(isize::MAX);
+            delta = delta.saturating_add(new_end - old_end);
+            first = next;
+        }
+        self.shift_line_starts(first..self.starts.len(), delta);
+    }
+
+    fn shift_line_starts(&mut self, range: std::ops::Range<usize>, delta: isize) {
+        if delta != 0
+            && let Some(starts) = self.starts.get_mut(range)
+        {
+            for start in starts {
+                *start = start.saturating_add_signed(delta);
+            }
+        }
+    }
+
     /// Returns the byte range of a line in the indexed text, excluding its line break.
     pub fn line_span(&self, text: &str, line: u32) -> Option<std::ops::Range<usize>> {
         let (start, contents) = self.line(text, line as usize)?;
