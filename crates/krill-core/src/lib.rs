@@ -21,6 +21,7 @@ pub mod tail;
 pub mod text;
 pub mod transcript;
 pub mod usage;
+pub mod wiki;
 pub mod worktree;
 
 /// Language server protocol and discovery helpers.

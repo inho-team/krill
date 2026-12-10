@@ -339,6 +339,17 @@ impl Receipt {
         }
     }
 
+    /// Checks the request ID without reserving it.
+    ///
+    /// Returns the recorded result of a completed request, `None` for an unused ID, and an
+    /// error when the ID was used with other arguments or is still unconfirmed. Callers that
+    /// act outside the database check this before acting, then record with [`Self::mutate`].
+    pub(in crate::server) fn peek(&self, server: &Server) -> Result<Option<Value>, RpcError> {
+        read(server, |tx| {
+            receipts::peek(tx, &self.caller, &self.id, &self.hash)?.map_or(Ok(None), Self::existing)
+        })
+    }
+
     pub(in crate::server) fn mutate(
         &self,
         server: &Server,

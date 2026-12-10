@@ -5,6 +5,7 @@ const double _kDefaultFontHeight = 1.4;
 const double _kDefaultCaretWidth = 2;
 const EdgeInsetsGeometry _kDefaultPadding = EdgeInsets.all(5);
 const Duration _kCursorBlinkHalfPeriod = Duration(milliseconds: 500);
+const Duration _kCursorIdleTimeout = Duration(seconds: 5);
 
 class _CodeEditable extends StatefulWidget {
 
@@ -133,11 +134,12 @@ class _CodeEditableState extends State<_CodeEditable> with AutomaticKeepAliveCli
     _floatingCursorAnimationController = AnimationController(vsync: this);
 
     widget.floatingCursorController
-      ..blinkController = _cursorController
+      ..onVisibilityChanged = _updateCursorState
       ..animationController = _floatingCursorAnimationController;
 
     widget.focusNode.addListener(_onFocusChanged);
     widget.findController.addListener(_onCodeFindChanged);
+    FocusManager.instance.addEarlyKeyEventHandler(_onKeyActivity);
   }
 
   @override
@@ -161,6 +163,11 @@ class _CodeEditableState extends State<_CodeEditable> with AutomaticKeepAliveCli
       oldWidget.focusNode.removeListener(_onFocusChanged);
       widget.focusNode.addListener(_onFocusChanged);
     }
+    if (oldWidget.focusNode != widget.focusNode ||
+        oldWidget.readOnly != widget.readOnly ||
+        oldWidget.showCursorWhenReadOnly != widget.showCursorWhenReadOnly) {
+      _updateCursorState();
+    }
     if (oldWidget.findController != widget.findController) {
       oldWidget.findController.removeListener(_onCodeFindChanged);
       widget.findController.addListener(_onCodeFindChanged);
@@ -183,6 +190,8 @@ class _CodeEditableState extends State<_CodeEditable> with AutomaticKeepAliveCli
 
   @override
   void dispose() {
+    FocusManager.instance.removeEarlyKeyEventHandler(_onKeyActivity);
+    widget.floatingCursorController.onVisibilityChanged = null;
     widget.controller.removeListener(_onCodeInputChanged);
     widget.inputController.removeListener(_onCodeUserInputChanged);
     _codeIndicatorValueNotifier.dispose();
@@ -289,7 +298,16 @@ class _CodeEditableState extends State<_CodeEditable> with AutomaticKeepAliveCli
           }
           return false;
         },
-        child: child
+        child: Listener(
+          onPointerDown: _onPointerActivity,
+          onPointerUp: _onPointerActivity,
+          onPointerMove: _onPointerMotion,
+          onPointerHover: _onPointerMotion,
+          onPointerSignal: _onPointerActivity,
+          onPointerPanZoomStart: _onPointerActivity,
+          onPointerPanZoomUpdate: _onPointerMotion,
+          child: child,
+        )
       )
     );
   }
@@ -406,9 +424,30 @@ class _CodeEditableState extends State<_CodeEditable> with AutomaticKeepAliveCli
     }
   }
 
-  void _updateCursorState() {
-    if (widget.focusNode.hasFocus && (!widget.readOnly || widget.showCursorWhenReadOnly)) {
-      _cursorController.startBlink();
+  KeyEventResult _onKeyActivity(KeyEvent event) {
+    if (widget.focusNode.hasPrimaryFocus && !event.synthesized) {
+      _updateCursorState();
+    }
+    return KeyEventResult.ignored;
+  }
+
+  void _onPointerActivity(PointerEvent event) {
+    if (widget.focusNode.hasFocus) _updateCursorState();
+  }
+
+  void _onPointerMotion(PointerEvent event) {
+    if (widget.focusNode.hasFocus) _updateCursorState(restartBlink: false);
+  }
+
+  void _updateCursorState({bool restartBlink = true}) {
+    if (widget.focusNode.hasFocus &&
+        (!widget.readOnly || widget.showCursorWhenReadOnly) &&
+        widget.floatingCursorController.floatingCursorOffset == null) {
+      if (restartBlink) {
+        _cursorController.startBlink();
+      } else {
+        _cursorController.extendIdleDeadline();
+      }
     } else {
       _cursorController.stopBlink();
     }
@@ -470,17 +509,19 @@ class _CodeEditableState extends State<_CodeEditable> with AutomaticKeepAliveCli
 class _CodeCursorBlinkController extends ValueNotifier<bool> {
 
   Timer? _timer;
+  Timer? _showTimer;
+  int _idleFromTick = 0;
 
   _CodeCursorBlinkController() : super(false);
 
   void startBlink() {
-    if (_timer != null) {
-      _timer!.cancel();
-    }
+    _cancelTimers();
+    _idleFromTick = 0;
     _timer = Timer.periodic(_kCursorBlinkHalfPeriod, _cursorTick);
     if (kIsAndroid || kIsIOS) {
       // Wait selection position to update
-      Future.delayed(const Duration(milliseconds: 100), () {
+      _showTimer = Timer(const Duration(milliseconds: 100), () {
+        _showTimer = null;
         value = true;
       });
     } else {
@@ -488,22 +529,40 @@ class _CodeCursorBlinkController extends ValueNotifier<bool> {
     }
   }
 
-  void stopBlink() {
-    if (_timer == null) {
-      return;
+  void extendIdleDeadline() {
+    final timer = _timer;
+    if (timer == null) {
+      startBlink();
+    } else {
+      // Measure from the next tick to allow the full idle interval after motion.
+      _idleFromTick = timer.tick + 1;
     }
-    _timer?.cancel();
-    _timer = null;
+  }
+
+  void stopBlink() {
+    _cancelTimers();
     value = false;
   }
 
+  void _cancelTimers() {
+    _timer?.cancel();
+    _timer = null;
+    _showTimer?.cancel();
+    _showTimer = null;
+  }
+
   void _cursorTick(Timer timer) {
+    if (_kCursorBlinkHalfPeriod * (timer.tick - _idleFromTick) >= _kCursorIdleTimeout) {
+      _cancelTimers();
+      value = true;
+      return;
+    }
     value = !value;
   }
 
   @override
   void dispose() {
-    stopBlink();
+    _cancelTimers();
     super.dispose();
   }
 

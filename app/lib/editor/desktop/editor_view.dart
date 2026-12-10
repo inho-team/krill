@@ -9,11 +9,15 @@ import '../../l10n/app_localizations.dart';
 import '../../theme/tokens.dart';
 import '../decorations.dart';
 import '../document.dart';
+import '../intel/line_decorations.dart';
 import '../languages.dart';
 import '../syntax.dart';
 import 'find_bar.dart';
 import 'gutter.dart';
+import 'intel/editor_intel_pane.dart';
+import 'intel/inlay_painter.dart';
 import 'lease_banner.dart';
+import 'open_editor.dart';
 
 class EditorView extends StatefulWidget {
   EditorView({
@@ -31,6 +35,7 @@ class EditorView extends StatefulWidget {
     this.onCompareDisk,
     this.onClose,
     this.extra,
+    this.decorations,
     GlobalKey<CodeEditorState>? editorKey,
     this.forceReadOnly = false,
   }) : editorKey = editorKey ?? GlobalKey<CodeEditorState>();
@@ -45,6 +50,7 @@ class EditorView extends StatefulWidget {
   final GlobalKey<CodeEditorState> editorKey;
   final VoidCallback? onSave, onClose, onCompareDisk;
   final List<RangeStyle> Function(int docLine)? extra;
+  final IntelDecorations? decorations;
   final bool forceReadOnly;
 
   @override
@@ -56,6 +62,7 @@ class _EditorViewState extends State<EditorView> {
   SpanCache? _cache;
   CodeFindController? _find;
   CodeLineEditingController? _configuredController;
+  EditorIntelPane? _intelligence;
   late final _ownedFocus = FocusNode(debugLabel: 'Editor');
 
   EditorDocument get _doc => widget.doc;
@@ -66,13 +73,24 @@ class _EditorViewState extends State<EditorView> {
   void initState() {
     super.initState();
     _doc.addListener(_changed);
+    widget.decorations?.addListener(_repaint);
     _configure();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    EditorTabsScope.watchIntelligence(context);
     _afterBuild();
   }
 
   @override
   void didUpdateWidget(EditorView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.decorations != widget.decorations) {
+      oldWidget.decorations?.removeListener(_repaint);
+      widget.decorations?.addListener(_repaint);
+    }
     if (oldWidget.doc != _doc) {
       oldWidget.doc.removeListener(_changed);
       _doc.addListener(_changed);
@@ -115,6 +133,7 @@ class _EditorViewState extends State<EditorView> {
       if (!mounted) return;
       final state = widget.editorKey.currentState;
       if (state == null) return;
+      _configureIntelligence();
       if (_visible != state.visibleLinesListenable) {
         _visible?.removeListener(_request);
         _visible = state.visibleLinesListenable..addListener(_request);
@@ -141,6 +160,33 @@ class _EditorViewState extends State<EditorView> {
     });
   }
 
+  void _configureIntelligence() {
+    final wanted = widget.forceReadOnly || !_doc.isAttached
+        ? null
+        : EditorTabsScope.maybeOf(context)?.intelligence;
+    final previous = _intelligence;
+    if (previous?.session == wanted &&
+        (previous == null || previous.document == _doc)) {
+      return;
+    }
+    previous?.decorations.removeListener(_repaint);
+    previous?.dispose();
+    final overlay = Overlay.maybeOf(context);
+    setState(() {
+      _intelligence = wanted == null || wanted.disposed || overlay == null
+          ? null
+          : EditorIntelPane(
+              session: wanted,
+              document: _doc,
+              focus: _focus,
+              context: context,
+              editorKey: widget.editorKey,
+              overlay: overlay,
+            );
+    });
+    _intelligence?.decorations.addListener(_repaint);
+  }
+
   void _request() {
     if (_visible?.value case (final first, final last)) {
       _cache?.request(_doc.docLineOf(first), _doc.docLineOf(last));
@@ -149,11 +195,36 @@ class _EditorViewState extends State<EditorView> {
 
   void _repaint() => widget.editorKey.currentState?.refreshSpans();
 
+  Widget _withInlayOverlay(Widget editor) {
+    final intelligence = _intelligence;
+    if (intelligence == null) return editor;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        editor,
+        Positioned.fill(
+          child: IgnorePointer(
+            child: CustomPaint(
+              painter: InlayPainter(
+                model: intelligence.inlays,
+                geometry: intelligence.geometry,
+                direction: Directionality.of(context),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   void dispose() {
     _doc.removeListener(_changed);
     _visible?.removeListener(_request);
     _cache?.removeListener(_repaint);
+    widget.decorations?.removeListener(_repaint);
+    _intelligence?.decorations.removeListener(_repaint);
+    _intelligence?.dispose();
     _find?.dispose();
     _ownedFocus.dispose();
     super.dispose();
@@ -200,6 +271,7 @@ class _EditorViewState extends State<EditorView> {
       );
     }
     final state = widget.editorKey;
+    final decorations = widget.decorations ?? _intelligence?.decorations;
     final commands = <ShortcutActivator, VoidCallback>{
       if (widget.onSave case final save?)
         _platform(EditorShortcuts.save): () {
@@ -278,40 +350,66 @@ class _EditorViewState extends State<EditorView> {
         Expanded(
           child: CallbackShortcuts(
             bindings: commands,
-            child: CodeEditor(
-              key: state,
-              controller: _doc.controller,
-              findController: _find,
-              shortcutsActivatorsBuilder: const _EditorActivators(),
-              focusNode: _focus,
-              readOnly: _readOnly,
-              autofocus: !widget.forceReadOnly,
-              wordWrap: false,
-              scrollController: widget.scrollController,
-              gaps: widget.gaps,
-              spanBuilder: editorSpanBuilder(
-                doc: _doc,
-                cache: _cache,
-                styles: _styles,
-                extra: widget.extra,
-              ),
-              commentFormatter: commentFormatterFor(editorLanguage(_doc.path)),
-              indicatorBuilder: editorIndicatorBuilder(_doc, widget.gutter),
-              lineBackground: widget.lineBackground == null
-                  ? null
-                  : (line) => widget.lineBackground!(_doc.docLineOf(line)),
-              findBuilder: (context, controller, readOnly) =>
-                  EditorFindBar(controller: controller, readOnly: readOnly),
-              style: CodeEditorStyle(
-                fontSize: KrillType.editor.fontSize,
-                fontFamily: KrillType.editor.fontFamily,
-                fontFamilyFallback: KrillType.editor.fontFamilyFallback,
-                fontWeight: KrillType.editor.fontWeight,
-                fontHeight: KrillType.editor.height,
-                textColor: KrillType.editor.color,
-                backgroundColor: KrillColors.surfaceSheet,
-                composingUnderlineColor: KrillEditorColors.composingUnderline,
-                selectionColor: KrillColors.selectionTerminal,
+            child: MouseRegion(
+              onHover: (event) => _intelligence?.pointerMoved(event.position),
+              onExit: (_) => _intelligence?.pointerExited(),
+              child: Listener(
+                onPointerDown: (event) => _intelligence?.pointerDown(event),
+                child: _withInlayOverlay(
+                  CodeEditor(
+                    key: state,
+                    controller: _doc.controller,
+                    findController: _find,
+                    shortcutsActivatorsBuilder: const _EditorActivators(),
+                    focusNode: _focus,
+                    toolbarController: _intelligence?.contextMenu,
+                    readOnly: _readOnly,
+                    autofocus: !widget.forceReadOnly,
+                    wordWrap: false,
+                    scrollController: widget.scrollController,
+                    gaps: widget.gaps,
+                    spanBuilder: editorSpanBuilder(
+                      doc: _doc,
+                      cache: _cache,
+                      styles: _styles,
+                      extra: decorations == null
+                          ? widget.extra
+                          : (line) => [
+                              ...?widget.extra?.call(line),
+                              ...decorations.extraFor(line),
+                            ],
+                    ),
+                    commentFormatter: commentFormatterFor(
+                      editorLanguage(_doc.path),
+                    ),
+                    indicatorBuilder: editorIndicatorBuilder(
+                      _doc,
+                      widget.gutter,
+                      extra: _intelligence?.gutterColumns ?? const [],
+                    ),
+                    lineBackground: widget.lineBackground == null
+                        ? null
+                        : (line) =>
+                              widget.lineBackground!(_doc.docLineOf(line)),
+                    findBuilder: (context, controller, readOnly) =>
+                        EditorFindBar(
+                          controller: controller,
+                          readOnly: readOnly,
+                        ),
+                    style: CodeEditorStyle(
+                      fontSize: KrillType.editor.fontSize,
+                      fontFamily: KrillType.editor.fontFamily,
+                      fontFamilyFallback: KrillType.editor.fontFamilyFallback,
+                      fontWeight: KrillType.editor.fontWeight,
+                      fontHeight: KrillType.editor.height,
+                      textColor: KrillType.editor.color,
+                      backgroundColor: KrillColors.surfaceSheet,
+                      composingUnderlineColor:
+                          KrillEditorColors.composingUnderline,
+                      selectionColor: KrillColors.selectionTerminal,
+                    ),
+                  ),
+                ),
               ),
             ),
           ),

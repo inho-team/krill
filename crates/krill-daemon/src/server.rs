@@ -47,10 +47,12 @@ pub(crate) struct Server {
     pub(crate) bot_launches: crate::bots::home_chat::LaunchLocks,
     pub(crate) clock: crate::bots::clock::Clock,
     pub(crate) jobs: crate::bots::jobs::Runner,
+    pub(crate) wiki: crate::wiki::WikiService,
     projects: Mutex<()>,
     receipted_runs: Mutex<()>,
     browser: crate::browser::Browser,
     pub(crate) agent_updates: crate::agent_update::AgentUpdates,
+    pub(crate) git_ops: crate::git_ops::GitOps,
     usage: crate::usage::Usage,
     build_id: String,
     stopping: Arc<AtomicBool>,
@@ -161,6 +163,7 @@ fn build(
             next_conn: AtomicU64::new(1),
             browser: crate::browser::Browser::start(paths, &runtime),
             agent_updates: crate::agent_update::AgentUpdates::new(&runtime),
+            git_ops: crate::git_ops::GitOps::new(&runtime),
             usage: crate::usage::Usage::new(&runtime, paths.root.join("usage.sqlite")),
             store,
             runtime,
@@ -170,6 +173,7 @@ fn build(
             bot_launches: crate::bots::home_chat::LaunchLocks::default(),
             clock,
             jobs,
+            wiki: crate::wiki::WikiService::new(paths.root.join("wiki-index.db")),
             build_id,
             stopping,
             #[cfg(unix)]
@@ -186,6 +190,10 @@ fn restore_services(server: &Server, paths: &SessionPaths) {
     if paths.db().is_file() {
         methods::orch::restore(server);
         crate::bots::jobs::recover(server);
+        // A secretary made before the wiki existed gets its curate job here.
+        if let Err(error) = crate::wiki::curate::ensure_on_start(server) {
+            diagnostic(format_args!("cannot add the wiki curate job: {error}"));
+        }
         server.clock.rearm();
     }
     #[cfg(unix)]

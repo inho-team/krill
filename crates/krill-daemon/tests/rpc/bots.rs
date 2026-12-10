@@ -10,6 +10,8 @@ use super::{Client, Daemon, json, wait_for};
 
 #[path = "jobs.rs"]
 mod jobs;
+#[path = "wiki.rs"]
+mod wiki;
 
 fn key(id: &str) -> Value {
     json!({"caller": {"terminal": 1}, "request_id": id})

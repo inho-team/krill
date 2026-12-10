@@ -6,8 +6,8 @@ const Duration floatingCursorSnapDuration = Duration(milliseconds: 300);
 // Class containing the floating cursor control logic.
 class _CodeFloatingCursorController
     extends ValueNotifier<_FloatingCursorState> {
-  late final _CodeCursorBlinkController _blinkController;
   late final AnimationController _animationController;
+  VoidCallback? onVisibilityChanged;
 
   _CodeFloatingCursorController() : super(const _FloatingCursorState());
 
@@ -18,21 +18,15 @@ class _CodeFloatingCursorController
       Offset? previewCursorOffset,
       Offset? finalCursorOffset,
       CodeLineSelection? finalCursorSelection}) {
-    if (value.floatingCursorOffset != null && floatingCursorOffset == null) {
-      // Starting the floating cursor, stop blinking of the normal cursor
-      _blinkController.startBlink();
-    } else if (value.floatingCursorOffset == null &&
-        floatingCursorOffset != null) {
-      // Stopping the floating cursor, resume blinking of the normal cursor
-      _blinkController.stopBlink();
-    }
-
+    final visibilityChanged =
+        (value.floatingCursorOffset == null) != (floatingCursorOffset == null);
     value = _FloatingCursorState(
       floatingCursorOffset: floatingCursorOffset,
       previewCursorOffset: previewCursorOffset,
       finalCursorOffset: finalCursorOffset,
       finalCursorSelection: finalCursorSelection,
     );
+    if (visibilityChanged) onVisibilityChanged?.call();
   }
 
   /// Turns off the floating cursor by setting all the offsets to null.
@@ -75,13 +69,6 @@ class _CodeFloatingCursorController
   void dispose() {
     disableFloatingCursor();
     super.dispose();
-  }
-
-  /// The two methods below are meant to only be used for property injection. Both [_blinkController] and [_animationController]
-  /// have to be set before calling any of the other methods for the [_CodeFloatingCursorController] to work properly.
-
-  set blinkController(_CodeCursorBlinkController value) {
-    _blinkController = value;
   }
 
   set animationController(AnimationController value) {

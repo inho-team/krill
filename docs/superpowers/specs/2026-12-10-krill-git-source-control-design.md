@@ -104,7 +104,7 @@ krill git pr [create --title T [--body B] [--base B] [--draft]]
 
 ## 와이어
 
-- 메서드: `git.log`, `git.show`, `git.branches`, `git.stage`, `git.unstage`, `git.commit`, `git.push`, `git.checkout`, `git.cherry_pick`, `git.revert`, `git.sequence`, `git.pr`, `git.pr_create`, `git.job`. 모두 `path`(worktree 안의 디렉터리)를 받는다.
+- 메서드: `git.log`, `git.show_commit`(파일 내용을 돌려주는 편집기의 `git.show`와 구분), `git.branches`, `git.stage`, `git.unstage`, `git.commit`, `git.push`, `git.checkout`, `git.cherry_pick`, `git.revert`, `git.sequence`, `git.pr`, `git.pr_create`, `git.job`. 모두 `path`(worktree 안의 디렉터리)를 받는다.
 - 이벤트: `git_changed {root}`, `git_job {job, root, kind, outcome}`.
 - 오류 코드: `git_busy`, `nothing_to_commit`, `branch_not_pushed`, `operation_in_progress`, `gh_unavailable`, `gh_auth`, `unsupported_forge`. 그 밖의 git 실패는 기존 `git_failed`에 git의 오류 줄.
 - 프로토콜 버전은 2 그대로 둔다. 메서드·이벤트·`GitStatus` 선택 필드 추가뿐이고, 앱과 데몬은 같은 저장소에서 함께 배포한다(내 판단).

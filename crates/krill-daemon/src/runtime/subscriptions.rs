@@ -37,6 +37,18 @@ pub enum DomainEvent {
         /// Item that changed.
         id: i64,
     },
+    /// A Git write changed a worktree.
+    Git {
+        /// Worktree root.
+        root: String,
+    },
+    /// A git job finished.
+    GitJob {
+        /// Job number.
+        job: u64,
+        /// Worktree root.
+        root: String,
+    },
     /// A scheduled job run changed.
     Job {
         /// Job whose run changed.
@@ -45,6 +57,13 @@ pub enum DomainEvent {
         run: i64,
         /// Run status name.
         status: String,
+    },
+    /// A wiki change batch became ready for review, was applied or was rejected.
+    Wiki {
+        /// Event kind: `batch_ready`, `applied` or `rejected`.
+        kind: &'static str,
+        /// Batch the event concerns.
+        batch: i64,
     },
 }
 

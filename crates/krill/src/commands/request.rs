@@ -53,9 +53,13 @@ pub(super) fn mutate<P: Serialize, R: DeserializeOwned>(
     .map_err(Error::from)
 }
 
-/// Writes the `Next:` line that ends every human-readable result.
+/// Writes the `Next:` line that ends a human-readable result.
+///
+/// Writes nothing when there is no hint or it is empty, so no bare `Next: ` line appears.
 pub(super) fn next(out: &mut impl Write, next: Option<&str>) -> io::Result<()> {
-    writeln!(out, "Next: {}", next.unwrap_or_default())?;
+    if let Some(next) = next.filter(|next| !next.is_empty()) {
+        writeln!(out, "Next: {next}")?;
+    }
     out.flush()
 }
 
@@ -80,4 +84,25 @@ pub(super) fn read_file(path: &Path) -> Result<String, Error> {
             path.display()
         ))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::next;
+
+    fn written(hint: Option<&str>) -> String {
+        let mut out = Vec::new();
+        next(&mut out, hint).unwrap();
+        String::from_utf8(out).unwrap()
+    }
+
+    #[test]
+    fn next_line_only_with_a_hint() {
+        assert_eq!(
+            written(Some("krill inbox list")),
+            "Next: krill inbox list\n"
+        );
+        assert_eq!(written(None), "");
+        assert_eq!(written(Some("")), "");
+    }
 }

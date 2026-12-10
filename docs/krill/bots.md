@@ -30,12 +30,15 @@ krill bot create secretary --role secretary
 krill job list --bot secretary
 ```
 
-비서를 만들면 예약 작업 두 개가 함께 생깁니다.
+비서를 만들면 예약 작업 세 개가 함께 생깁니다.
 
 | 작업 | 일정 | 하는 일 |
 | --- | --- | --- |
 | `look-around` | `every 60m` | 담당자 없는 티켓, 멈춘 티켓, `blocked` 티켓, 오늘·내일 일정, 봇 상태, 최근 작업 결과를 살펴봅니다. 조용한 시간(`quiet_hours`, 기본 23:00–07:00)이나 지난번과 바뀐 것이 없고 2시간 안에 일정이 없으면 건너뜁니다 |
 | `briefing` | `30 8 * * *`(매일 08:30) | 하루 브리핑을 써서 Inbox로 보냅니다. 건너뛰지 않습니다 |
+| `wiki-curate` | `0 21 * * *`(매일 21:00) | 봇 노트와 사용자가 넣은 원본을 위키 변경 묶음으로 정리해 Inbox에 올립니다. 승인을 기다리는 묶음이 있거나 미처리 재료가 없으면 건너뜁니다. 자세한 내용은 [위키 안내](wiki.md)를 봅니다 |
+
+위키보다 먼저 만든 비서에게는 데몬이 시작할 때 `wiki-curate`를 한 번만 더합니다. 사용자가 지운 `wiki-curate`는 다시 만들지 않습니다.
 
 비서의 성격과 말투는 `~/krill/bots/secretary/SOUL.md`에서 고칩니다. 같은 폴더의 `CLAUDE.md`와 `AGENTS.md`는 krill이 다시 만드는 파일이니 고치지 않습니다.
 
@@ -127,7 +130,9 @@ krill inbox done 4
 krill inbox resend 5
 ```
 
-Inbox에는 비서의 알림(`notify`), 일정 알림(`reminder`), 티켓 알림(`ticket_blocked`, `ticket_to_me`), 예약 작업 문제(`job_failed`, `job_disabled`, `job_blocked`, `env_missing`), 홉 제한(`hop_refused`)이 올라옵니다. 푸시 게이트웨이가 있으면 폰에도 알림이 갑니다.
+Inbox에는 비서의 알림(`notify`), 일정 알림(`reminder`), 티켓 알림(`ticket_blocked`, `ticket_to_me`), 예약 작업 문제(`job_failed`, `job_disabled`, `job_blocked`, `env_missing`), 홉 제한(`hop_refused`), 위키 변경 묶음(`wiki_batch`)과 묶음 충돌(`wiki_conflict`)이 올라옵니다. 푸시 게이트웨이가 있으면 폰에도 알림이 갑니다.
+
+`krill inbox done`은 항목을 완료로 바꿉니다. 다만 승인을 기다리는 위키 묶음의 `wiki_batch` 항목은 닫을 수 없고, 묶음을 앱이나 기기에서 적용하거나 거절하면 저절로 닫힙니다([위키 안내](wiki.md)). `wiki_conflict` 항목은 확인한 뒤 `done`으로 닫습니다.
 
 ## 환경 스냅샷 새로 고치기
 

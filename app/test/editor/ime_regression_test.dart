@@ -17,6 +17,32 @@ const _mac = TargetPlatformVariant({TargetPlatform.macOS});
 final _jamo = RegExp(r'[\u3131-\u318e]');
 
 void main() {
+  testWidgets('disposed editor releases its last input value', (tester) async {
+    final controller = CodeLineEditingController.fromText('한글 입력');
+    addTearDown(controller.dispose);
+    final focus = FocusNode();
+    addTearDown(focus.dispose);
+    final control = CapturingInputControl();
+    TextInput.setInputControl(control);
+    addTearDown(TextInput.restorePlatformInputControl);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CodeEditor(controller: controller, focusNode: focus),
+        ),
+      ),
+    );
+    focus.requestFocus();
+    await tester.pump();
+    final client = control.client!;
+    expect(client.currentTextEditingValue?.text, endsWith('한글 입력'));
+
+    await tester.pumpWidget(const SizedBox());
+
+    expect(control.client, isNull);
+    expect(client.currentTextEditingValue, isNull);
+  }, variant: _mac);
+
   final cases = <(String, bool, bool, String, void Function(MacImeSimulator))>[
     ('ime_compose_in_place', false, false, '한', (ime) => ime.insertText('한')),
     ('ime_commit_once', false, false, '가', (ime) => ime.insertText('가')),

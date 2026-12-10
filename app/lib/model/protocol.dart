@@ -1,19 +1,37 @@
+import 'dart:convert';
+
 typedef JsonObject = Map<String, dynamic>;
 typedef JsonRpc = Future<JsonObject> Function(String method, JsonObject params);
 
 class RpcFailure implements Exception {
-  const RpcFailure(this.code, this.message);
+  const RpcFailure(this.code, this.message, {this.data});
 
   final int code;
   final String message;
+  final Object? data;
+
+  static final _wireFormat = RegExp(
+    r'^rpc:(-?\d+):(.*?)(?:\ndata:([^\n]*))?$',
+    dotAll: true,
+  );
 
   static RpcFailure? parse(String error) {
-    final match = RegExp(r'^rpc:(-?\d+):(.*)$', dotAll: true).firstMatch(error);
-    return match == null ? null : RpcFailure(int.parse(match[1]!), match[2]!);
+    final match = _wireFormat.firstMatch(error);
+    if (match == null) return null;
+    Object? data;
+    if (match[3] case final raw?) {
+      try {
+        data = jsonDecode(raw);
+      } on FormatException {
+        // Older bridges and invalid metadata still carry a usable failure.
+      }
+    }
+    return RpcFailure(int.parse(match[1]!), match[2]!, data: data);
   }
 
   @override
-  String toString() => 'rpc:$code:$message';
+  String toString() =>
+      'rpc:$code:$message${data == null ? '' : '\ndata:${jsonEncode(data)}'}';
 }
 
 enum AgentStatus { blocked, done, working, idle }

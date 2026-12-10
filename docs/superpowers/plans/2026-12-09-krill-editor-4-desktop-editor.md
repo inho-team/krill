@@ -23,7 +23,7 @@
 - **계약:** 메서드 이름·필드·오류 코드는 개요 계약 2를 그대로 쓴다. 위치는 `{line, character}`(UTF-16)이고, Dart 문자열 offset과 같은 단위라 변환하지 않는다.
 - **상한:** 5만 줄 또는 5 MB를 넘으면 읽기 전용이고(`read_only`), 바이너리는 열지 않는다. 줄 메모 한 번 보내기는 UTF-8 16 KiB(`MAX_TEXT`) 이하다.
 - **자동 저장 없음:** 저장은 ⌘S와 명시 버튼으로만 한다. 저장이 디스크를 조용히 덮어쓰면 실패다.
-- **메모리:** 편집기를 열지 않은 앱 footprint는 이 계획 전과 같아야 한다(측정 잡음 ±3 MiB, 내 판단). 1만 줄 나란히 diff를 연 상태는 +100 MiB 이하여야 한다. 편집기 코드(re_editor 위젯, `Highlighter`)는 첫 탭을 열 때 만든다.
+- **메모리:** 시작 시 GC 후 Dart 힙에서 `EditorTabs`, `DocRegistry`, `MachineEditorRpc` 등 편집기 인스턴스가 0개여야 한다. 이전 앱과 현재 앱의 교차 쌍별 footprint 차이 중앙값은 ±5 MiB 이내여야 한다. 편집기 인스턴스를 지연 초기화한 뒤에도 AOT 코드 관련 객체와 상주 코드·상수 페이지가 약 2 MiB 늘었고, 실행마다 footprint도 달랐다. macOS용 Flutter는 Dart 코드 지연 로드를 지원하지 않아 시작 시 코드가 포함된 AOT 스냅샷을 로드한다. 1만 줄 나란히 diff를 연 상태는 +100 MiB 이하여야 한다. 편집기 위젯과 `Highlighter` 인스턴스는 첫 탭을 열 때 만든다. [Flutter 지연 컴포넌트](https://docs.flutter.dev/perf/deferred-components)
 - **시각:** DESIGN.md 토큰만 쓴다. 편집기용 새 토큰은 Task 1 체크포인트에서 사용자 승인을 받은 뒤 추가한다("새 토큰은 체크포인트를 거쳐 추가한다"). 장식 애니메이션은 쓰지 않는다. 오류·경고는 `color.feedback.*`에 아이콘과 문구를 함께 쓴다.
 - **단축키:** 앱 전역 단축키는 ⌘⇧P 하나다(DESIGN.md). 편집기 단축키는 편집기에 포커스가 있을 때만 받는 위젯 단축키다. 목록은 개요 계약 5의 단축키 표를 따르고, 거기에 없는 것은 Task 1에서 승인받는다. 상류 re_editor의 ⌘D(줄 삭제)는 패치 P11로 ⌘⇧K로 옮기고, ⌘D는 계획 6(다음 일치 추가)에 남겨 둔다.
 - **여러 커서:** 이 계획에 넣지 않는다(계획 6).
@@ -769,20 +769,22 @@
 
 **Interfaces:**
 - Consumes: Task 4 `MacImeSimulator`, GUI 계획 5 Task 8 `app/tool/measure.py`의 `footprint()`·앱 실행 함수(import해서 쓴다)
-- `editor_measure.py` 시나리오. 각 시나리오는 앱을 새로 띄워 측정한다. 안정화 1.5초 뒤 0.4초 간격 3회의 중앙값이다(시험과 같다).
-  - `baseline`: 임시 `KRILL_HOME`, 임시 git 저장소 space 하나, 셸 터미널 1개, 편집기 없음
-  - `diff10k`: 같은 환경이다. `gen_fixture.py`(시드 고정)로 만든 1만 줄 파일을 커밋하고, 시험 `AlignedDiff.synthetic` 규칙으로 작업 트리를 고친다. `KRILL_MEASURE_OPEN=diff:<path>`로 나란히 diff를 연다. 강조 첫 응답을 기다린 뒤 잰다.
-  - `closed`: `diff10k`를 연 뒤 탭을 닫고 5초 기다려 잰다.
+- `editor_measure.py`는 시작 상태를 기본 6쌍, 나머지 편집기 시나리오를 기본 3회 측정한다. `--baseline-pairs`와 `--runs`에 양의 정수를 주면 각각 횟수를 바꿀 수 있다. 시나리오마다 새 앱과 격리된 데몬을 띄운다. 각 footprint는 시나리오가 안정된 뒤 0.4초 간격으로 찍은 표본 3개의 중앙값이다.
+  - 시작 상태는 임시 `KRILL_HOME`에 Git 저장소 space 하나와 셸 터미널 하나를 띄운다. 편집기를 열지 않고 셸 연결 후 1.5초 기다려 잰다. 한 쌍은 `--previous`의 이전 Profile 앱과 현재 Profile 앱을 연달아 실행한다. 첫 쌍은 이전 앱부터 실행하고, 다음 쌍부터는 먼저 실행하는 앱을 매번 바꾼다. 차이는 쌍마다 현재 앱에서 이전 앱을 뺀 값이다.
+  - 현재 Profile 앱의 시작 footprint를 잰 뒤 Dart VM 서비스에서 GC를 요청하고 모든 앱 isolate의 `EditorTabs`, `DocRegistry`, `MachineEditorRpc`, `EditorDocument`, `EditorTab`, `SpanCache` 인스턴스 수를 확인한다.
+  - `diff10k`는 같은 환경에서 `gen_fixture.py`로 만든 1만 줄 파일을 커밋하고 합성 변경을 적용한다. `KRILL_MEASURE_OPEN=diff:<path>`로 나란히 diff를 연다. 편집기 표시와 첫 문법 강조가 끝난 뒤 입력 없이 6.5초 기다려 잰다. 캐럿은 5초 후 켜진 채로 깜박임을 멈추며, 나머지 1.5초 동안 Flutter가 백 버퍼를 정리한다.
+  - `closed`는 `diff10k`와 같은 조건으로 열고 같은 유휴 시간을 기다린다. 탭을 닫은 뒤 별도로 5초 기다려 잰다.
   - `open50k`: 5만 줄 파일을 `file:`로 열고 다음을 잰다.
     - 첫 프레임 시간
     - 2초 스크롤(매 프레임 +40 px)의 build·raster p95
     - 5만 줄은 읽기 전용 경계 바로 아래라 편집 가능해야 한다.
-  - 출력 JSON 필드: `{baseline_mib, diff10k_mib, closed_mib, open50k: {first_frame_ms, build_p95_ms, raster_p95_ms}, pass}`
-  - 통과 조건:
+  - JSON은 `baseline_pairs`에 쌍별 실행 순서(`order`), `baseline_mib`, `previous_baseline_mib`, `delta_mib`, 현재 앱의 `startup_editor_objects`를 담는다. 최상위 `startup_editor_objects`는 클래스별로 모든 현재 앱 실행에서 확인한 최댓값이다. `runs`에는 회차별 `diff10k_mib`, `closed_mib`, `open50k`가 들어간다. `open50k`의 항목은 `first_frame_ms`, `build_p95_ms`, `raster_p95_ms`, `editable`이다. `median`에는 지표별 중앙값과 쌍별 `delta_mib`의 중앙값인 `baseline_delta_mib`를, `pass`에는 종합 판정을 담는다. 편집 가능 여부는 과반을 기준으로 하며 동률은 실패다.
+  - 다음 조건을 모두 만족해야 한다.
     - `diff10k − baseline ≤ 100`
     - `closed − baseline ≤ 10`(내 판단)
-    - `baseline`이 GUI 계획 5 Task 8의 같은 조건 값과 ±3 MiB 안
-    - `open50k` p95 ≤ 8.33 ms
+    - 쌍별 시작 상태 차이의 중앙값(`baseline_delta_mib`)이 ±5 MiB 이내
+    - 모든 현재 앱 시작에서 GC 후 확인한 편집기 인스턴스 수가 클래스별로 0개
+    - `open50k`가 편집 가능하고 build·raster p95가 각각 8.33 ms 이하
 
 - [ ] **Step 1: 실패하는 테스트 작성**(`ime_regression_test.dart`, 실제 `EditorView` + 가짜 RPC)
   - 시험 5개 시나리오를 그대로 옮긴다.

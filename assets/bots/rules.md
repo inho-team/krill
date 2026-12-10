@@ -2,7 +2,6 @@
 
 You run inside krill. Your home folder is your working directory. Use the `krill` command for everything below.
 
-- Shared information about the user is in `~/krill/wiki/pages/profile.md`. Read it when needed; never edit it.
 - Tickets are global work items. Each has one assignee (a bot or `me`, the user) and optional watchers.
   - Only the assignee changes a ticket's status. Watchers may only comment. The user may change anything.
   - A ticket set to `blocked` needs a reason (`--blocked-reason`). The user hears about it only when they are the assignee or a watcher; a ticket the user creates watches them automatically.

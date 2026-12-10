@@ -108,6 +108,12 @@ fn convert(event: RuntimeEvent) -> Event {
             DomainEvent::Ticket { id } => Event::Ticket { id },
             DomainEvent::Inbox { id } => Event::Inbox { id },
             DomainEvent::Job { id, run, status } => Event::Job { id, run, status },
+            DomainEvent::Git { root } => Event::GitChanged { root },
+            DomainEvent::GitJob { job, root } => Event::GitJob { job, root },
+            DomainEvent::Wiki { kind, batch } => Event::Wiki {
+                kind: kind.into(),
+                batch: Some(batch),
+            },
         },
         RuntimeEvent::Agent { id } => Event::Agent { id: id.0 },
         RuntimeEvent::Layout { rev } => Event::Layout { rev },

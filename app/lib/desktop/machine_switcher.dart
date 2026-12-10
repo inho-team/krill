@@ -36,7 +36,7 @@ class _DesktopHomeState extends State<DesktopHome> with WindowListener {
       currentDesktopPlatform() == DesktopPlatform.windows;
   List<bridge.MachineInfo> _machines = const [];
   (bridge.MachineInfo, MachineState)? _active;
-  final _editors = <String, (MachineState, EditorTabs)>{};
+  final _sessions = <String, DesktopEditorSession>{};
   bool _loading = true;
   bool _pairing = false;
   bool _closingWindow = false;
@@ -63,8 +63,9 @@ class _DesktopHomeState extends State<DesktopHome> with WindowListener {
     _closingWindow = true;
     try {
       final dirty = {
-        for (final (_, tabs) in _editors.values)
-          for (final tab in tabs.dirtyTabs) tab.doc!,
+        for (final session in _sessions.values)
+          if (session.tabs case final tabs?)
+            for (final tab in tabs.dirtyTabs) tab.doc!,
       };
       if (dirty.isNotEmpty) {
         final l10n = AppLocalizations.of(context);
@@ -156,26 +157,26 @@ class _DesktopHomeState extends State<DesktopHome> with WindowListener {
   void _activate(bridge.MachineInfo? info) {
     if (info?.id == _active?.$1.id) return;
     final old = _active;
-    if (old != null && _editors[old.$1.id]?.$2.hasTabs != true) {
+    if (old != null && _sessions[old.$1.id]?.tabs?.hasTabs != true) {
       _releaseMachine(old.$1.id);
     }
     if (info == null) {
       _active = null;
     } else {
-      final (machine, _) = _editors.putIfAbsent(info.id, () {
+      final session = _sessions.putIfAbsent(info.id, () {
         final state = _stateFor(info);
         unawaited(state.start());
-        return (state, createDesktopEditorTabs(state));
+        return DesktopEditorSession(state);
       });
-      _active = (info, machine);
+      _active = (info, session.machine);
     }
   }
 
   void _releaseMachine(String id) {
-    if (_editors.remove(id) case (final state, final tabs)) {
+    if (_sessions.remove(id) case final session?) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        tabs.dispose();
-        state.dispose();
+        session.dispose();
+        session.machine.dispose();
       });
     }
   }
@@ -294,9 +295,9 @@ class _DesktopHomeState extends State<DesktopHome> with WindowListener {
   @override
   void dispose() {
     if (widget.windowCloseGuard) windowManager.removeListener(this);
-    for (final (machine, tabs) in _editors.values) {
-      tabs.dispose();
-      machine.dispose();
+    for (final session in _sessions.values) {
+      session.dispose();
+      session.machine.dispose();
     }
     super.dispose();
   }
@@ -309,7 +310,7 @@ class _DesktopHomeState extends State<DesktopHome> with WindowListener {
     return DesktopShell(
       key: ValueKey(info.id),
       machine: machine,
-      editorTabs: _editors[info.id]?.$2,
+      editorSession: _sessions[info.id],
       local: info.kind == bridge.MachineKind.local,
       footer: (compact) => MachineSwitcher(
         machines: _machines,

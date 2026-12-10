@@ -9,13 +9,23 @@ import '../editor/desktop/comment_composer.dart';
 import '../editor/desktop/conflict_view.dart';
 import '../editor/desktop/editor_tab_view.dart';
 import '../editor/desktop/editor_tabs.dart';
+import '../editor/desktop/intel/desktop_intel_session.dart';
+import '../editor/desktop/intel/edit_preview.dart';
+import '../editor/desktop/intel/hierarchy_view.dart';
+import '../editor/desktop/intel/locations_view.dart';
+import '../editor/desktop/intel/problems_view.dart';
 import '../editor/desktop/open_editor.dart';
 import '../editor/desktop/path_links.dart';
+import '../editor/desktop/search_view.dart';
 import '../editor/document.dart';
 import '../editor/editor_measurement.dart';
+import '../editor/intel/intel_bridge.dart' show RunTarget, RustIntelBridge;
+import '../editor/intel/edit_applier.dart';
+import '../editor/intel/intel_document.dart';
 import '../editor/protocol.dart' show EditorErrors;
 import '../editor/registry.dart';
 import '../editor/rpc.dart';
+import '../editor/run/run_launcher.dart';
 import '../editor/syntax.dart';
 import '../l10n/app_localizations.dart';
 import '../model/agents.dart';
@@ -39,40 +49,64 @@ class DesktopShell extends StatefulWidget {
     super.key,
     required this.machine,
     this.local = true,
-    this.editorTabs,
+    this.editorSession,
     this.footer,
   });
 
   final MachineState machine;
   final bool local;
-  final EditorTabs? editorTabs;
+  final DesktopEditorSession? editorSession;
   final Widget Function(bool compact)? footer;
 
   @override
   State<DesktopShell> createState() => _DesktopShellState();
 }
 
-EditorTabs createDesktopEditorTabs(MachineState machine) => EditorTabs(
-  registry: DocRegistry(
-    rpc: MachineEditorRpc(machine),
-    syntax: rustSyntaxHighlighter,
-    readConfig: (path) async {
-      try {
-        return (await machine.call('fs.read', {'path': path}))['text']
-            as String?;
-      } on RpcFailure {
-        return null;
-      }
-    },
-  ),
-);
+class DesktopEditorSession {
+  DesktopEditorSession(this.machine);
+
+  final MachineState machine;
+  EditorTabs? _tabs;
+  EditorTabs? get tabs => _tabs;
+
+  EditorTabs openTabs() => _tabs ??= EditorTabs(
+    registry: DocRegistry(
+      rpc: MachineEditorRpc(machine),
+      syntax: rustSyntaxHighlighter,
+      readConfig: (path) async {
+        try {
+          return (await machine.call('fs.read', {'path': path}))['text']
+              as String?;
+        } on RpcFailure {
+          return null;
+        }
+      },
+    ),
+  );
+
+  void dispose() => _tabs?.dispose();
+}
 
 class _DesktopShellState extends State<DesktopShell> {
-  late EditorTabs _editorTabs;
+  late DesktopEditorSession _editorSession;
+  EditorTabs? get _editorTabs => _editorSession.tabs;
+  DesktopIntelSession? _intel;
 
   void _attachEditors() {
-    _editorTabs = widget.editorTabs ?? createDesktopEditorTabs(_machine);
-    _editorTabs
+    _editorSession = widget.editorSession ?? DesktopEditorSession(_machine);
+    if (_editorTabs case final tabs?) _listenToEditors(tabs);
+  }
+
+  EditorTabs _openEditorTabs() {
+    if (_editorTabs case final tabs?) return tabs;
+    final tabs = _editorSession.openTabs();
+    _listenToEditors(tabs);
+    return tabs;
+  }
+
+  void _listenToEditors(EditorTabs tabs) {
+    tabs.registry.onClose = (path) => _intel?.diagnostics.remove(path);
+    tabs
       ..confirmClose = _confirmEditorClose
       ..save = _saveEditor
       ..onNotice = (notice) {
@@ -90,17 +124,59 @@ class _DesktopShellState extends State<DesktopShell> {
   }
 
   void _editorTabsChanged() {
-    if (mounted) setState(() {});
+    if (mounted) {
+      _updateIntelligence();
+      setState(() {});
+    }
+  }
+
+  void _updateIntelligence() {
+    final space = _space;
+    final tab = space == null ? null : _editorTabs?.activeTab(space.id);
+    final visible =
+        _machine.phase == ConnectionPhase.live &&
+        tab != null &&
+        tab.doc?.isAttached == true &&
+        tab.kind is! HistoryTab;
+    if (visible && RustIntelBridge.available) {
+      _intel ??= DesktopIntelSession(
+        machine: _machine,
+        onLocations: () => _showEditorPanel(DesktopPanelKind.references),
+        onHierarchy: () => _showEditorPanel(DesktopPanelKind.hierarchy),
+        onProblems: () => _showEditorPanel(DesktopPanelKind.problems),
+        onSearch: _showSearch,
+        onRun: _runEditorTarget,
+        onServerEditExpired: () {
+          if (mounted) {
+            _toast(_l10n.editor_edit_request_expired, kind: ToastKind.warning);
+          }
+        },
+        workspaceRoot: () => _space?.path,
+        onMessage: (message, type) {
+          if (!mounted) return;
+          _toast(
+            message,
+            kind: switch (type) {
+              1 => ToastKind.error,
+              2 => ToastKind.warning,
+              _ => ToastKind.info,
+            },
+          );
+        },
+      );
+    }
+    _intel?.setVisible(visible);
   }
 
   void _detachEditors({required bool owned}) {
-    _editorTabs.removeListener(_editorTabsChanged);
+    _editorTabs?.registry.onClose = null;
     _editorTabs
+      ?..removeListener(_editorTabsChanged)
       ..confirmClose = null
       ..save = null
       ..onNotice = null
       ..onError = null;
-    if (owned) _editorTabs.dispose();
+    if (owned) _editorSession.dispose();
   }
 
   Future<bool> _saveEditor(EditorTab tab) async {
@@ -180,6 +256,8 @@ class _DesktopShellState extends State<DesktopShell> {
   final _tabFocus = FocusNode(debugLabel: 'Active tab');
   final _recentCommands = <String>[];
   final _openPanels = <String, DesktopPanelKind>{};
+  String _searchSeed = '';
+  int _searchReveal = 0;
   final _lastPanels = <String, DesktopPanelKind>{};
   final _panelFocus = FocusNode(debugLabel: 'First panel row');
   double _panelWidth = KrillSizes.panelSide;
@@ -198,7 +276,7 @@ class _DesktopShellState extends State<DesktopShell> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       unawaited(
-        EditorMeasurement(_editorTabs, space.id).run().catchError((
+        EditorMeasurement(_openEditorTabs(), space.id).run().catchError((
           Object error,
         ) {
           debugPrint('Editor measurement failed: $error');
@@ -254,6 +332,7 @@ class _DesktopShellState extends State<DesktopShell> {
       (id, term) => MapEntry(id, term.status),
     );
     _machine.addListener(_changed);
+    _updateIntelligence();
     _measureEditorIfReady();
     FocusManager.instance.addEarlyKeyEventHandler(_onShortcut);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -264,19 +343,23 @@ class _DesktopShellState extends State<DesktopShell> {
   @override
   void didUpdateWidget(DesktopShell oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.editorTabs != widget.editorTabs ||
-        (oldWidget.machine != _machine && widget.editorTabs == null)) {
-      _detachEditors(owned: oldWidget.editorTabs == null);
+    if (oldWidget.editorSession != widget.editorSession ||
+        (oldWidget.machine != _machine && widget.editorSession == null)) {
+      _detachEditors(owned: oldWidget.editorSession == null);
       _attachEditors();
     }
-    if (oldWidget.machine == _machine) return;
-    oldWidget.machine.removeListener(_changed);
-    _machine.addListener(_changed);
-    _loadedBranchSpace = null;
-    _hasSnapshot = _machine.phase == ConnectionPhase.live;
-    _previousStatuses = _machine.terms.map(
-      (id, term) => MapEntry(id, term.status),
-    );
+    if (oldWidget.machine != _machine) {
+      _intel?.dispose();
+      _intel = null;
+      oldWidget.machine.removeListener(_changed);
+      _machine.addListener(_changed);
+      _loadedBranchSpace = null;
+      _hasSnapshot = _machine.phase == ConnectionPhase.live;
+      _previousStatuses = _machine.terms.map(
+        (id, term) => MapEntry(id, term.status),
+      );
+    }
+    _updateIntelligence();
   }
 
   void _changed() {
@@ -300,6 +383,7 @@ class _DesktopShellState extends State<DesktopShell> {
     _previousStatuses = terms.map((id, term) => MapEntry(id, term.status));
     _hasSnapshot |= _machine.phase == ConnectionPhase.live;
     _refreshSelection();
+    _updateIntelligence();
     _measureEditorIfReady();
     setState(() {});
     for (final term in alerts) {
@@ -340,19 +424,25 @@ class _DesktopShellState extends State<DesktopShell> {
   }
 
   void _chooseSpace(String id) {
+    if (id != _space?.id) {
+      _intel?.locations.clear();
+      _intel?.quickOpen.clear();
+      _searchSeed = '';
+    }
     setState(() {
       _spaceId = id;
       _focused = _tab?.root.panes.firstOrNull?.term;
       _zoomed = null;
       _branch = null;
     });
+    _updateIntelligence();
     unawaited(_loadBranch());
   }
 
   void _chooseTab(String id, {int? term}) {
     final space = _space;
     if (space == null) return;
-    _editorTabs.activate(space.id, null);
+    _editorTabs?.activate(space.id, null);
     setState(() {
       _tabBySpace[space.id] = id;
       _focused = term ?? _tab?.root.panes.firstOrNull?.term;
@@ -709,6 +799,19 @@ class _DesktopShellState extends State<DesktopShell> {
           if (_focused case final int id) _requestPaneFocus(id);
         },
       ),
+      for (final command in _intel?.activePane?.commands ?? const [])
+        PaletteEntry(
+          id: 'editor:${command.id}',
+          group: PaletteGroup.editor,
+          title: command.label,
+          hint: command.hint,
+          action: () {
+            _intel?.activePane?.commands
+                .where((candidate) => candidate.id == command.id)
+                .firstOrNull
+                ?.run();
+          },
+        ),
       PaletteEntry(
         id: 'goto',
         group: PaletteGroup.app,
@@ -742,6 +845,7 @@ class _DesktopShellState extends State<DesktopShell> {
             id: id,
             group: PaletteGroup.recent,
             title: entry.title,
+            hint: entry.hint,
             action: entry.action,
           ),
       ...rows,
@@ -768,6 +872,7 @@ class _DesktopShellState extends State<DesktopShell> {
   }
 
   void _togglePanel(Space space, DesktopPanelKind kind) => setState(() {
+    if (kind == DesktopPanelKind.search) _searchSeed = '';
     if (_openPanels[space.id] == kind) {
       _openPanels.remove(space.id);
     } else {
@@ -775,6 +880,86 @@ class _DesktopShellState extends State<DesktopShell> {
       _lastPanels[space.id] = kind;
     }
   });
+
+  void _showEditorPanel(DesktopPanelKind kind) {
+    final space = _space;
+    if (!mounted || space == null) return;
+    setState(() {
+      _openPanels[space.id] = kind;
+      _lastPanels[space.id] = kind;
+    });
+  }
+
+  void _showSearch(String seed) {
+    _searchSeed = seed;
+    _searchReveal++;
+    _showEditorPanel(DesktopPanelKind.search);
+  }
+
+  Future<void> _runEditorTarget(RunTarget target) async {
+    final space = _space;
+    if (space == null) return;
+    try {
+      await launchRunTarget(
+        target: target,
+        space: space,
+        call: _machine.call,
+        layout: _editor,
+        onActivate: (id) {
+          if (mounted && _space?.id == space.id) _chooseTab(id);
+        },
+        onConflict: () {
+          if (mounted) {
+            _toast(_l10n.editor_run_layout_conflict, kind: ToastKind.warning);
+          }
+        },
+      );
+    } catch (_) {
+      if (mounted) _toast(_l10n.d1_operation_failed, kind: ToastKind.error);
+    }
+  }
+
+  Widget _workspaceSearch(
+    BuildContext context,
+    Space space,
+    DesktopIntelSession intel,
+  ) {
+    IntelDocument? openDoc(String path) {
+      final doc = _editorTabs?.registry.openDocument(path);
+      return doc == null ? null : EditorDocumentIntel(doc, intel.bridge);
+    }
+
+    final navigator = DesktopNavigator(context);
+    return SearchView(
+      key: ValueKey('search-${space.id}-$_searchReveal'),
+      root: space.path,
+      call: _machine.call,
+      events: _machine.rawEvents,
+      bridge: intel.bridge,
+      initialQuery: _searchSeed,
+      openDoc: openDoc,
+      onOpen: (path, at) {
+        unawaited(
+          navigator.open(path, at: at).catchError((Object error) {
+            if (!context.mounted) return;
+            _toast(
+              EditorErrors.code(error) == EditorErrors.fsForbidden
+                  ? _l10n.editor_location_forbidden
+                  : _l10n.d1_operation_failed,
+              kind: ToastKind.warning,
+            );
+          }),
+        );
+      },
+      applier: EditApplier(
+        bridge: intel.bridge,
+        call: _machine.call,
+        newKey: nextEditKey,
+        openDoc: openDoc,
+        preview: (request) => showEditPreview(context, request),
+      ),
+    );
+  }
 
   Future<void> _showGoTo() async {
     if (_popupOpen || !mounted) return;
@@ -954,7 +1139,8 @@ class _DesktopShellState extends State<DesktopShell> {
 
   @override
   void dispose() {
-    _detachEditors(owned: widget.editorTabs == null);
+    _intel?.dispose();
+    _detachEditors(owned: widget.editorSession == null);
     _machine.removeListener(_changed);
     FocusManager.instance.removeEarlyKeyEventHandler(_onShortcut);
     _searchFocus.dispose();
@@ -976,7 +1162,9 @@ class _DesktopShellState extends State<DesktopShell> {
     final terms = _machine.terms;
     return EditorTabsScope(
       tabs: _editorTabs,
+      openTabs: _openEditorTabs,
       spaceId: space?.id,
+      intelligence: _intel,
       child: Scaffold(
         body: LayoutBuilder(
           builder: (context, constraints) {
@@ -1015,125 +1203,162 @@ class _DesktopShellState extends State<DesktopShell> {
     );
   }
 
-  Widget _workColumn(Space? space, LayoutTab? tab, Map<int, TermInfo> terms) =>
-      LayoutBuilder(
-        builder: (context, constraints) {
-          final kind = _openPanels[space?.id];
-          final remaining = constraints.maxWidth - KrillSizes.panelMin;
-          final width = _panelWidth.clamp(
-            0.0,
-            remaining.clamp(0.0, KrillSizes.panelMax),
-          );
-          final editor = space == null ? null : _editorTabs.activeTab(space.id);
-          final tabRow = DesktopTabRow(
-            tabs: space?.tabs ?? const [],
-            terms: terms,
-            active: editor == null ? tab?.id : null,
-            editorTabs: space == null ? const [] : _editorTabs.tabsOf(space.id),
-            activeEditor: editor?.id,
-            onEditorSelect: space == null
-                ? null
-                : (id) => _editorTabs.activate(space.id, id),
-            onEditorClose: space == null
-                ? null
-                : (id) => unawaited(_editorTabs.close(space.id, id)),
-            onEditorSplit: space == null
-                ? null
-                : (id, direction) => _editorTabs.split(space.id, id, direction),
-            onSelect: _chooseTab,
-            onRename: _rename,
-            onClose: _close,
-            focusNode: _tabFocus,
-            onNewTab: space == null ? null : _newTab,
-            panel: kind,
-            onPanel: space == null ? null : (kind) => _togglePanel(space, kind),
-            onReorder: (id, newIndex) {
-              if (space != null) {
-                unawaited(_apply(moveTab(space.id, id, newIndex)));
-              }
-            },
-          );
-          final work = Expanded(
-            child: editor == null || space == null
-                ? _workArea(space, tab, terms)
-                : EditorTabView(
-                    key: ValueKey(editor.id),
-                    tab: editor,
-                    machine: _machine,
-                    space: space,
-                    gitRoot: _changeRoots[space.id],
-                    onStage: () => setState(() => _panelRefresh++),
-                    commentTargetBySpace: _editorTabs.commentTargetBySpace,
-                    onCommentFeedback: (result) {
-                      final message = commentSendMessage(_l10n, result);
-                      if (message != null) {
-                        _toast(message, kind: ToastKind.error);
-                      }
-                    },
-                    onSave: () => unawaited(_saveEditor(editor)),
-                    onCompareDisk: () => unawaited(_compareEditor(editor)),
-                    onClose: () =>
-                        unawaited(_editorTabs.close(space.id, editor.id)),
-                  ),
-          );
-          final panel =
-              space != null && kind != null && width >= KrillSizes.panelMin
-              ? SizedBox(
-                  width: width,
-                  child: SidePanel(
-                    key: ValueKey('${space.id}:${kind.name}'),
-                    kind: kind,
-                    space: space,
-                    call: _machine.call,
-                    branch: _branch,
-                    firstFocus: _panelFocus,
-                    refresh: _panelRefresh,
-                    onOpenFile: (path) =>
-                        unawaited(_editorTabs.open(space.id, FileTab(path))),
-                    onOpenChange: (path) => unawaited(
-                      _editorTabs.open(
-                        space.id,
-                        DiffTab(
-                          resolveEditorPath(
-                            _changeRoots[space.id] ?? space.path,
-                            path,
-                          ),
-                        ),
-                      ),
-                    ),
-                    onGitRoot: (root) => _changeRoots[space.id] = root,
-                    onClose: () => _togglePanel(space, kind),
-                    onResize: (delta) => setState(
-                      () => _panelWidth = (width + delta).clamp(
-                        KrillSizes.panelMin,
-                        KrillSizes.panelMax,
-                      ),
-                    ),
-                  ),
-                )
-              : null;
-          if (currentDesktopPlatform() == DesktopPlatform.windows) {
-            return Column(
-              children: [
-                tabRow,
-                Expanded(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [work, ?panel],
-                  ),
-                ),
-              ],
-            );
+  Widget _workColumn(
+    Space? space,
+    LayoutTab? tab,
+    Map<int, TermInfo> terms,
+  ) => LayoutBuilder(
+    builder: (context, constraints) {
+      final tabs = _editorTabs;
+      final editor = space == null ? null : tabs?.activeTab(space.id);
+      final remembered = _openPanels[space?.id];
+      final kind =
+          remembered?.isEditorPanel == true &&
+              (editor?.doc == null || _machine.phase != ConnectionPhase.live)
+          ? null
+          : remembered;
+      final remaining = constraints.maxWidth - KrillSizes.panelMin;
+      final width = _panelWidth.clamp(
+        0.0,
+        remaining.clamp(0.0, KrillSizes.panelMax),
+      );
+      final tabRow = DesktopTabRow(
+        tabs: space?.tabs ?? const [],
+        terms: terms,
+        active: editor == null ? tab?.id : null,
+        editorTabs: space == null
+            ? const []
+            : tabs?.tabsOf(space.id) ?? const [],
+        activeEditor: editor?.id,
+        showProblems: editor?.doc != null && _intel != null,
+        onEditorSelect: space == null || tabs == null
+            ? null
+            : (id) => tabs.activate(space.id, id),
+        onEditorClose: space == null || tabs == null
+            ? null
+            : (id) => unawaited(tabs.close(space.id, id)),
+        onEditorSplit: space == null || tabs == null
+            ? null
+            : (id, direction) => tabs.split(space.id, id, direction),
+        onSelect: _chooseTab,
+        onRename: _rename,
+        onClose: _close,
+        focusNode: _tabFocus,
+        onNewTab: space == null ? null : _newTab,
+        panel: kind,
+        onPanel: space == null ? null : (kind) => _togglePanel(space, kind),
+        onReorder: (id, newIndex) {
+          if (space != null) {
+            unawaited(_apply(moveTab(space.id, id, newIndex)));
           }
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(child: Column(children: [tabRow, work])),
-              ?panel,
-            ],
-          );
         },
       );
+      final work = Expanded(
+        child: editor == null || space == null || tabs == null
+            ? _workArea(space, tab, terms)
+            : EditorTabView(
+                key: ValueKey(editor.id),
+                tab: editor,
+                machine: _machine,
+                space: space,
+                gitRoot: _changeRoots[space.id],
+                onStage: () => setState(() => _panelRefresh++),
+                commentTargetBySpace: tabs.commentTargetBySpace,
+                onCommentFeedback: (result) {
+                  final message = commentSendMessage(_l10n, result);
+                  if (message != null) {
+                    _toast(message, kind: ToastKind.error);
+                  }
+                },
+                onSave: () => unawaited(_saveEditor(editor)),
+                onCompareDisk: () => unawaited(_compareEditor(editor)),
+                onClose: () => unawaited(tabs.close(space.id, editor.id)),
+              ),
+      );
+      final panel =
+          space != null && kind != null && width >= KrillSizes.panelMin
+          ? SizedBox(
+              width: width,
+              child: SidePanel(
+                key: ValueKey('${space.id}:${kind.name}'),
+                kind: kind,
+                space: space,
+                call: _machine.call,
+                branch: _branch,
+                firstFocus: _panelFocus,
+                refresh: _panelRefresh,
+                editorBody: switch ((kind, _intel)) {
+                  (DesktopPanelKind.search, final intel?) => _workspaceSearch(
+                    context,
+                    space,
+                    intel,
+                  ),
+                  (DesktopPanelKind.problems, final intel?) => ProblemsView(
+                    diagnostics: intel.diagnostics,
+                    path: editor?.doc?.path,
+                    onNavigate: (at) => intel.activePane?.reveal(at),
+                  ),
+                  (DesktopPanelKind.references, final intel?) => LocationsView(
+                    model: intel.locations,
+                    onOpen: (hit) {
+                      final pane = intel.activePane;
+                      if (pane != null) unawaited(pane.navigation.open(hit));
+                    },
+                  ),
+                  (DesktopPanelKind.hierarchy, final intel?)
+                      when intel.activePane != null =>
+                    HierarchyView(
+                      model: intel.activePane!.hierarchy,
+                      onOpen: intel.activePane!.openHierarchyItem,
+                    ),
+                  _ => null,
+                },
+                onOpenFile: (path) =>
+                    unawaited(_openEditorTabs().open(space.id, FileTab(path))),
+                onOpenChange: (path) => unawaited(
+                  _openEditorTabs().open(
+                    space.id,
+                    DiffTab(
+                      resolveEditorPath(
+                        _changeRoots[space.id] ?? space.path,
+                        path,
+                      ),
+                    ),
+                  ),
+                ),
+                onGitRoot: (root) => _changeRoots[space.id] = root,
+                onClose: () => _togglePanel(space, kind),
+                onResize: (delta) => setState(
+                  () => _panelWidth = (width + delta).clamp(
+                    KrillSizes.panelMin,
+                    KrillSizes.panelMax,
+                  ),
+                ),
+              ),
+            )
+          : null;
+      if (currentDesktopPlatform() == DesktopPlatform.windows) {
+        return Column(
+          children: [
+            tabRow,
+            Expanded(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [work, ?panel],
+              ),
+            ),
+          ],
+        );
+      }
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: Column(children: [tabRow, work])),
+          ?panel,
+        ],
+      );
+    },
+  );
 
   Widget _workArea(Space? space, LayoutTab? tab, Map<int, TermInfo> terms) {
     if (space != null && tab != null) {

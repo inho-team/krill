@@ -5,6 +5,7 @@ use krill_core::bots::jobs;
 use krill_core::bots::registry::{self, BotRole};
 use krill_core::orch::messages::{self, Address, NewMessage};
 use krill_core::store::{StoreError, Transaction};
+use krill_core::wiki::ledger::{self, BatchStatus};
 use krill_protocol::bots::{self as wire, InboxListResult, InboxResult};
 use krill_protocol::errors;
 use krill_protocol::rpc::RpcError;
@@ -65,16 +66,46 @@ fn list(server: &Server, request: &wire::InboxList) -> Result<Value, RpcError> {
     })
 }
 
+/// Returns the wiki batch a `wiki_batch` item announced, with its status.
+fn announced_batch(
+    tx: &Transaction<'_>,
+    item: &InboxItem,
+) -> Result<Option<(i64, BatchStatus)>, StoreError> {
+    if item.kind != InboxKind::WikiBatch {
+        return Ok(None);
+    }
+    ledger::batch_by_inbox(tx, item.id)
+}
+
 fn show(server: &Server, request: &wire::InboxId) -> Result<Value, RpcError> {
     read(server, |tx| {
         let item = inbox::get(tx, request.id)?.ok_or_else(|| missing(request.id))?;
-        result(item, "Dismiss it with krill inbox done ID.")
+        let next = match announced_batch(tx, &item)? {
+            Some((batch, BatchStatus::Pending)) => format!(
+                "Review it with krill wiki batch show {batch}, \
+                 then apply or reject it in the app or on a paired device."
+            ),
+            Some((batch, _)) => format!("See the outcome with krill wiki batch show {batch}."),
+            None => "Dismiss it with krill inbox done ID.".into(),
+        };
+        result(item, &next)
     })
 }
 
 fn done(server: &Server, request: &wire::InboxId) -> Result<Value, RpcError> {
     let outcome =
         Receipt::for_user(wire::INBOX_DONE, &request.key, request)?.mutate(server, |tx| {
+            let item = inbox::get(tx, request.id)?.ok_or_else(|| missing(request.id))?;
+            // Dismissing the item would hide a batch that still blocks the next curation.
+            if let Some((batch, BatchStatus::Pending)) = announced_batch(tx, &item)? {
+                return Err(reject(
+                    errors::WIKI_BATCH_PENDING,
+                    format!(
+                        "승인을 기다리는 위키 묶음 #{batch}입니다. \
+                         앱이나 기기에서 적용하거나 거절하세요"
+                    ),
+                ));
+            }
             result(
                 inbox::done(tx, request.id, now())?,
                 "List the rest with krill inbox list.",
