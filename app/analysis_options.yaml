@@ -2,6 +2,7 @@ include: package:flutter_lints/flutter.yaml
 
 analyzer:
   exclude:
+    - third_party/**
     - lib/l10n/app_localizations*.dart
     - lib/src/rust/**
     - build/**
