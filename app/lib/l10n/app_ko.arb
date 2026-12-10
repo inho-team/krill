@@ -645,6 +645,7 @@
   "editor_problems_empty": "이 파일에 문제가 없어요",
   "editor_references": "사용처",
   "editor_symbol_document": "문서 심볼",
+  "editor_format_stale": "서식 중에 문서가 바뀌어 취소했어요",
   "editor_symbol_workspace": "작업 공간 심볼",
   "editor_symbol_open_file": "이 저장소의 파일을 하나 열면 심볼을 찾을 수 있어요",
   "editor_hierarchy": "계층",

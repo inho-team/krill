@@ -15,6 +15,7 @@ import '../syntax.dart';
 import 'find_bar.dart';
 import 'gutter.dart';
 import 'intel/editor_intel_pane.dart';
+import 'intel/inlay_painter.dart';
 import 'lease_banner.dart';
 import 'open_editor.dart';
 
@@ -194,6 +195,28 @@ class _EditorViewState extends State<EditorView> {
 
   void _repaint() => widget.editorKey.currentState?.refreshSpans();
 
+  Widget _withInlayOverlay(Widget editor) {
+    final intelligence = _intelligence;
+    if (intelligence == null) return editor;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        editor,
+        Positioned.fill(
+          child: IgnorePointer(
+            child: CustomPaint(
+              painter: InlayPainter(
+                model: intelligence.inlays,
+                geometry: intelligence.geometry,
+                direction: Directionality.of(context),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   void dispose() {
     _doc.removeListener(_changed);
@@ -332,52 +355,58 @@ class _EditorViewState extends State<EditorView> {
               onExit: (_) => _intelligence?.pointerExited(),
               child: Listener(
                 onPointerDown: (event) => _intelligence?.pointerDown(event),
-                child: CodeEditor(
-                  key: state,
-                  controller: _doc.controller,
-                  findController: _find,
-                  shortcutsActivatorsBuilder: const _EditorActivators(),
-                  focusNode: _focus,
-                  readOnly: _readOnly,
-                  autofocus: !widget.forceReadOnly,
-                  wordWrap: false,
-                  scrollController: widget.scrollController,
-                  gaps: widget.gaps,
-                  spanBuilder: editorSpanBuilder(
-                    doc: _doc,
-                    cache: _cache,
-                    styles: _styles,
-                    extra: decorations == null
-                        ? widget.extra
-                        : (line) => [
-                            ...?widget.extra?.call(line),
-                            ...decorations.extraFor(line),
-                          ],
-                  ),
-                  commentFormatter: commentFormatterFor(
-                    editorLanguage(_doc.path),
-                  ),
-                  indicatorBuilder: editorIndicatorBuilder(
-                    _doc,
-                    widget.gutter,
-                    extra: _intelligence?.gutterColumns ?? const [],
-                  ),
-                  lineBackground: widget.lineBackground == null
-                      ? null
-                      : (line) => widget.lineBackground!(_doc.docLineOf(line)),
-                  findBuilder: (context, controller, readOnly) =>
-                      EditorFindBar(controller: controller, readOnly: readOnly),
-                  style: CodeEditorStyle(
-                    fontSize: KrillType.editor.fontSize,
-                    fontFamily: KrillType.editor.fontFamily,
-                    fontFamilyFallback: KrillType.editor.fontFamilyFallback,
-                    fontWeight: KrillType.editor.fontWeight,
-                    fontHeight: KrillType.editor.height,
-                    textColor: KrillType.editor.color,
-                    backgroundColor: KrillColors.surfaceSheet,
-                    composingUnderlineColor:
-                        KrillEditorColors.composingUnderline,
-                    selectionColor: KrillColors.selectionTerminal,
+                child: _withInlayOverlay(
+                  CodeEditor(
+                    key: state,
+                    controller: _doc.controller,
+                    findController: _find,
+                    shortcutsActivatorsBuilder: const _EditorActivators(),
+                    focusNode: _focus,
+                    readOnly: _readOnly,
+                    autofocus: !widget.forceReadOnly,
+                    wordWrap: false,
+                    scrollController: widget.scrollController,
+                    gaps: widget.gaps,
+                    spanBuilder: editorSpanBuilder(
+                      doc: _doc,
+                      cache: _cache,
+                      styles: _styles,
+                      extra: decorations == null
+                          ? widget.extra
+                          : (line) => [
+                              ...?widget.extra?.call(line),
+                              ...decorations.extraFor(line),
+                            ],
+                    ),
+                    commentFormatter: commentFormatterFor(
+                      editorLanguage(_doc.path),
+                    ),
+                    indicatorBuilder: editorIndicatorBuilder(
+                      _doc,
+                      widget.gutter,
+                      extra: _intelligence?.gutterColumns ?? const [],
+                    ),
+                    lineBackground: widget.lineBackground == null
+                        ? null
+                        : (line) =>
+                              widget.lineBackground!(_doc.docLineOf(line)),
+                    findBuilder: (context, controller, readOnly) =>
+                        EditorFindBar(
+                          controller: controller,
+                          readOnly: readOnly,
+                        ),
+                    style: CodeEditorStyle(
+                      fontSize: KrillType.editor.fontSize,
+                      fontFamily: KrillType.editor.fontFamily,
+                      fontFamilyFallback: KrillType.editor.fontFamilyFallback,
+                      fontWeight: KrillType.editor.fontWeight,
+                      fontHeight: KrillType.editor.height,
+                      textColor: KrillType.editor.color,
+                      backgroundColor: KrillColors.surfaceSheet,
+                      composingUnderlineColor:
+                          KrillEditorColors.composingUnderline,
+                      selectionColor: KrillColors.selectionTerminal,
+                    ),
                   ),
                 ),
               ),

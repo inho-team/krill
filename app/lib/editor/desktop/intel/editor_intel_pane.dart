@@ -10,14 +10,18 @@ import '../../../theme/tokens.dart';
 import '../../../desktop/palette.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../document.dart';
+import '../../editorconfig.dart';
 import '../../intel/edit_applier.dart';
+import '../../intel/formatting.dart';
 import '../../intel/hierarchy.dart';
 import '../../intel/intel_bridge.dart' as fx;
 import '../../intel/intel_document.dart';
+import '../../intel/inlay_hints.dart';
 import '../../intel/line_decorations.dart';
 import '../../intel/markup_view.dart';
 import '../../intel/navigation.dart';
 import '../../intel/pull_diagnostics.dart';
+import '../../intel/semantic_controller.dart';
 import '../../intel/symbols.dart';
 import '../../intel/word_range.dart';
 import '../../lsp/capabilities.dart';
@@ -119,6 +123,30 @@ class EditorIntelPane {
       status: session.status,
     );
     signature.state.addListener(_showSignature);
+    formatting = FormattingController(
+      doc: doc,
+      bridge: session.bridge,
+      client: session.client,
+      caps: session.caps,
+      status: session.status,
+    );
+    inlays = InlayHintsController(
+      doc: doc,
+      geometry: geometry,
+      bridge: session.bridge,
+      client: session.client,
+      caps: session.caps,
+      status: session.status,
+      enabled: session.inlayEnabled.value,
+    );
+    semantic = SemanticTokensController(
+      doc: doc,
+      bridge: session.bridge,
+      decorations: decorations,
+      client: session.client,
+      caps: session.caps,
+      status: session.status,
+    );
     hover = HoverController(
       doc: doc,
       bridge: session.bridge,
@@ -211,6 +239,9 @@ class EditorIntelPane {
   final ReEditorGeometry geometry;
   late final CompletionController completion;
   late final SignatureHelpController signature;
+  late final FormattingController formatting;
+  late final InlayHintsController inlays;
+  late final SemanticTokensController semantic;
   late final HoverController hover;
   late final NavigationActions navigation;
   late final HierarchyModel hierarchy;
@@ -288,6 +319,21 @@ class EditorIntelPane {
   void reveal(Pos at) {
     geometry.reveal(at);
     focus.requestFocus();
+  }
+
+  Future<void> format() async {
+    final options = document.controller.options;
+    await formatting.format(
+      EditorConfig(useTabs: options.useTabs, indentSize: options.indentSize),
+      onStale: () {
+        if (context.mounted) {
+          session.onMessage?.call(
+            AppLocalizations.of(context).editor_format_stale,
+            2,
+          );
+        }
+      },
+    );
   }
 
   Future<void> showSymbols(SymbolPickerMode mode) async {
@@ -392,10 +438,18 @@ class EditorIntelPane {
 
   void refreshLsp(String lang, String root, String method) {
     final language = doc.lang;
-    if (language != null &&
-        serverLanguage(language) == lang &&
-        method == 'workspace/diagnostic/refresh') {
-      pullDiagnostics.refresh();
+    if (language == null ||
+        serverLanguage(language) != lang ||
+        !editorPathWithin(doc.path, root)) {
+      return;
+    }
+    switch (method) {
+      case 'workspace/diagnostic/refresh':
+        pullDiagnostics.refresh();
+      case 'workspace/inlayHint/refresh':
+        inlays.refresh();
+      case 'workspace/semanticTokens/refresh':
+        semantic.refresh();
     }
   }
 
@@ -529,6 +583,9 @@ class EditorIntelPane {
     codeActions.dispose();
     navigation.dispose();
     hierarchy.dispose();
+    formatting.dispose();
+    inlays.dispose();
+    semantic.dispose();
     pullDiagnostics.dispose();
     FocusManager.instance.removeEarlyKeyEventHandler(_onKey);
     focus.removeListener(_focusChanged);

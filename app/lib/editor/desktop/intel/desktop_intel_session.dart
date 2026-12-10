@@ -68,6 +68,7 @@ class DesktopIntelSession {
   bool _visible = false;
   bool _disposed = false;
   final _panes = <EditorIntelPane>{};
+  final inlayEnabled = ValueNotifier<bool>(true);
   EditorIntelPane? _activePane;
 
   EditorIntelPane? get activePane =>
@@ -78,6 +79,13 @@ class DesktopIntelSession {
   }
 
   void registerPane(EditorIntelPane pane) => _panes.add(pane);
+
+  void toggleInlays() {
+    inlayEnabled.value = !inlayEnabled.value;
+    for (final pane in _panes) {
+      pane.inlays.setEnabled(inlayEnabled.value);
+    }
+  }
 
   void unregisterPane(EditorIntelPane pane) {
     if (activePane == pane) requests.cancelPending();
@@ -134,6 +142,7 @@ class DesktopIntelSession {
     }
     _attached.clear();
     _panes.clear();
+    inlayEnabled.dispose();
     _activePane = null;
     status.dispose();
     diagnostics.dispose();
