@@ -11,7 +11,7 @@ use krill_protocol::api::{self, RunParams, RunResult};
 use super::{Error, attach, call, require_text};
 use crate::{
     agents::{Agent, trust},
-    output, platform,
+    output, platform, shell_env,
 };
 
 #[derive(Args)]
@@ -53,7 +53,14 @@ pub(super) fn execute(options: &ConnectOptions, run: Run, json: bool) -> Result<
     if attach {
         require_text(json)?;
     }
-    let params = prepare(options, run, None)?;
+    let env = environment()?;
+    if let Err(error) = shell_env::save_if_changed(&options.paths.shell_env(), &env) {
+        drop(writeln!(
+            io::stderr().lock(),
+            "krill: 언어 서버용 셸 환경 저장 실패 ({error})"
+        ));
+    }
+    let params = prepare_with_env(options, run, None, env)?;
     let client = Client::connect(options)?;
     let result: RunResult = call(&client, api::RUN, &params)?;
     if attach {
@@ -75,6 +82,15 @@ pub(super) fn prepare(
     run: Run,
     request_id: Option<String>,
 ) -> Result<RunParams, Error> {
+    prepare_with_env(options, run, request_id, environment()?)
+}
+
+fn prepare_with_env(
+    options: &ConnectOptions,
+    run: Run,
+    request_id: Option<String>,
+    mut env: Vec<(String, String)>,
+) -> Result<RunParams, Error> {
     let cwd = match run.cwd {
         Some(path) if path.is_absolute() => path,
         Some(path) => env::current_dir()?.join(path),
@@ -85,7 +101,6 @@ pub(super) fn prepare(
     } else {
         cwd
     };
-    let mut env = environment()?;
     let argv = match run.agent {
         Some(agent) => {
             let mut argv = agent.prepare(&options.paths, &mut env)?;

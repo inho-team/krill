@@ -2,7 +2,7 @@
 // Ported from herdr-core v0.1.23 (d214843) crates/herdr-core/src/api/run.rs, Apache-2.0.
 
 use std::process;
-use std::sync::Weak;
+use std::sync::{Arc, Weak};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -38,6 +38,7 @@ use crate::viewers::Viewer;
 #[cfg(unix)]
 use super::ConnectionOrigin;
 use super::Server;
+use super::deferred::ReplySink;
 use super::streams::Channel;
 
 mod agent_update;
@@ -46,6 +47,7 @@ mod editor;
 mod fs;
 mod git;
 mod layout;
+pub(super) mod lsp;
 pub(super) mod orch;
 mod power;
 mod projects;
@@ -57,19 +59,43 @@ pub(super) struct Reply<'a> {
     pub(super) result: Result<Value, RpcError>,
     pub(super) channel: Option<Channel<'a>>,
     pub(super) stop: bool,
+    pub(super) deferred: bool,
+}
+
+pub(super) struct CallContext<'c> {
+    pub(super) peer: &'c Peer,
+    pub(super) sink: &'c Arc<ReplySink>,
+    pub(super) next_channel: Option<u32>,
+    pub(super) wake: Weak<Wake>,
 }
 
 pub(super) fn dispatch<'a>(
     server: &'a Server,
-    peer: &Peer,
+    context: CallContext<'_>,
     request: Request,
-    next_channel: Option<u32>,
-    wake: Weak<Wake>,
 ) -> Reply<'a> {
+    if matches!(
+        request.method.as_str(),
+        krill_protocol::lsp::LSP_REQUEST
+            | krill_protocol::lsp::LSP_CANCEL
+            | krill_protocol::lsp::LSP_NOTIFY
+            | krill_protocol::lsp::LSP_REPLY
+            | krill_protocol::lsp::LSP_STATUS
+            | krill_protocol::lsp::LSP_STOP
+    ) {
+        return lsp::dispatch(server, &context, request);
+    }
+    let CallContext {
+        peer,
+        sink: _sink,
+        next_channel,
+        wake,
+    } = context;
     let mut reply = Reply {
         result: Ok(Value::Null),
         channel: None,
         stop: false,
+        deferred: false,
     };
     reply.result = match request.method.as_str() {
         api::ATTACH | api::EVENTS_SUBSCRIBE | CHAT_SUBSCRIBE => open_channel(

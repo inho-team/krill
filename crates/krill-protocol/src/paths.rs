@@ -48,6 +48,16 @@ impl SessionPaths {
         self.root.join("krill.db")
     }
 
+    /// Returns the snapshot of the user's shell environment.
+    pub fn shell_env(&self) -> PathBuf {
+        self.root.join("shell-env.json")
+    }
+
+    /// Returns the configuration path shared across sessions.
+    pub fn user_config(&self) -> Option<PathBuf> {
+        Some(self.root.parent()?.parent()?.join("config.toml"))
+    }
+
     /// Returns the directory for recovering unsaved editor buffers.
     pub fn editor_recovery(&self) -> PathBuf {
         self.root.join("editor-recovery")

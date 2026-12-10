@@ -11,6 +11,7 @@ mod agents;
 mod commands;
 mod output;
 mod platform;
+mod shell_env;
 
 fn main() -> ExitCode {
     match commands::Cli::try_parse() {

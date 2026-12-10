@@ -14,9 +14,25 @@ pub(super) fn edit(
     create: bool,
     update: impl Fn(&str) -> io::Result<Option<String>>,
 ) -> io::Result<bool> {
+    edit_with_permissions(path, create, false, update)
+}
+
+pub(crate) fn edit_private(
+    path: &Path,
+    update: impl Fn(&str) -> io::Result<Option<String>>,
+) -> io::Result<bool> {
+    edit_with_permissions(path, true, true, update)
+}
+
+fn edit_with_permissions(
+    path: &Path,
+    create: bool,
+    private: bool,
+    update: impl Fn(&str) -> io::Result<Option<String>>,
+) -> io::Result<bool> {
     let mut attempt = 1;
     loop {
-        match edit_once(path, create, &update) {
+        match edit_once(path, create, private, &update) {
             // Agents rewrite their settings often; a later attempt usually sees a quiet file.
             Err(error) if error.kind() == io::ErrorKind::WouldBlock && attempt < ATTEMPTS => {
                 thread::sleep(BACKOFF * attempt);
@@ -30,6 +46,7 @@ pub(super) fn edit(
 fn edit_once(
     path: &Path,
     create: bool,
+    private: bool,
     update: &impl Fn(&str) -> io::Result<Option<String>>,
 ) -> io::Result<bool> {
     let lock_path = tagged(path, "-lock")?;
@@ -41,8 +58,16 @@ fn edit_once(
         None if create => ("", None),
         None => return Ok(false),
     };
-    let Some(updated) = update(text)? else {
+    let force_private = private && permissions.as_ref().is_some_and(needs_private_mode);
+    let Some(updated) = update(text)?.or_else(|| force_private.then(|| text.to_owned())) else {
         return Ok(false);
+    };
+    #[cfg(unix)]
+    let permissions = if private {
+        use std::os::unix::fs::PermissionsExt as _;
+        Some(Permissions::from_mode(0o600))
+    } else {
+        permissions
     };
     let (temporary, file) = temporary(path)?;
     let result = write(file, &updated, permissions).and_then(|()| {
@@ -59,6 +84,17 @@ fn edit_once(
         drop(fs::remove_file(temporary));
     }
     result.map(|()| true)
+}
+
+#[cfg(unix)]
+fn needs_private_mode(permissions: &Permissions) -> bool {
+    use std::os::unix::fs::PermissionsExt as _;
+    permissions.mode() & 0o777 != 0o600
+}
+
+#[cfg(not(unix))]
+fn needs_private_mode(_permissions: &Permissions) -> bool {
+    false
 }
 
 fn read(path: &Path) -> io::Result<Option<(String, Permissions)>> {

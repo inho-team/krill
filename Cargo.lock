@@ -1214,6 +1214,7 @@ dependencies = [
  "clap",
  "jiff",
  "krill-client",
+ "krill-core",
  "krill-daemon",
  "krill-protocol",
  "nix 0.31.4",

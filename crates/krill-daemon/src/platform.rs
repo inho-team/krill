@@ -43,6 +43,16 @@ pub(crate) fn sample(_pid: u32) -> Result<MemSample, MemError> {
     Err(MemError::Unsupported)
 }
 
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub(crate) fn group_members(pgid: u32) -> io::Result<Vec<u32>> {
+    memory_platform::group_members(pgid)
+}
+
+#[cfg(all(unix, not(any(target_os = "linux", target_os = "macos"))))]
+pub(crate) fn group_members(pgid: u32) -> io::Result<Vec<u32>> {
+    Ok(vec![pgid])
+}
+
 #[cfg(unix)]
 mod unix;
 #[cfg(unix)]

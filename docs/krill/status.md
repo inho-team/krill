@@ -75,6 +75,89 @@ M1에서 1만 줄 합성 diff를 7회 계산한 중앙값은 4.039 ms, 최댓값
 - 사본의 표시 줄 매핑에 상류의 구간별 줄 인덱스를 썼다. 강조 의존성을 제거하면서 사본의 찾기·접기 연산은 Flutter `compute`로 옮겼다. Myers 추적이 편집 거리 2,048을 넘으면 해당 구간을 한 번에 바뀐 것으로 표시해 메모리 사용을 제한한다. [사본 패치](../../app/third_party/re_editor/PATCHES.md)
 - 삭제된 파일을 다시 만들 때 계획 1의 `doc.save`에 있는 `expect_missing`으로 다른 프로세스가 복원한 파일을 보호한다. 기존 `git.show`가 이력 비교에 쓰는 16진수 커밋의 첫 부모 표기를 처리하도록 코어 검사를 확장했다. 두 RPC의 이름과 요청 형태는 기존 계약을 사용한다.
 
+## 2026-12-10 편집기 계획 2
+
+[편집기 계획 2](../superpowers/plans/2026-12-09-krill-editor-2-lsp.md)의 작업 1–11을 `dev-inho/krill-ed-lsp`에 구현했다. 데몬은 사용자가 설치한 언어 서버를 작업 폴더와 언어별로 실행한다. 여러 연결의 요청과 문서 동기화를 한 LSP 세션으로 보내며, `lsp.status`에서 서버 이름, PID, 기능과 메모리 사용량을 조회할 수 있다. JavaScript와 TypeScript는 서버 인스턴스를 공유한다.
+
+| 작업 | 변경 | 커밋 |
+| --- | --- | --- |
+| 1 | 프로토콜, 이벤트, 오류 코드와 세션 경로 | `45d2af3` |
+| 2 | LSP 메시지 프레이밍과 URI 계약 시험 | `86f726d` |
+| 3 | 서버 표, 설정과 PATH·도구 체인 탐색 | `a667f79` |
+| 4 | 언어별 작업 폴더와 초기화·문서 동기화 | `5060916` |
+| 5 | 연결 범위의 지연 응답 | `489ed68` |
+| 6 | 프로세스 실행, 로그 제한과 그룹 메모리 조회 | `992623f` |
+| 7 | 요청 ID 다중화, 제한 시간과 취소 | `5de600a` |
+| 8 | 서버발 편집 요청, 설정, 진행률과 진단 경로 | `abb4a0a` |
+| 9 | 유휴 종료, LRU 상한, 재시작 | `51fd411` |
+| 10 | LSP RPC와 문서 관찰자 종단 연결 | `2430840` |
+| 11 | 셸 환경 스냅샷과 CLI 명령 | `aef843d` |
+| 후속 | 서버 종료 직전 버퍼에 남은 stderr 보존 | `03ae723` |
+
+### 독립 리뷰 후속
+
+서버 리더가 종료돼도 프로세스 그룹에 SIGTERM을 보내고 최대 2초간 기다린 뒤 SIGKILL을 보낸다. 두 신호를 보낸 뒤 리더를 수거하고 `lsp.status`의 PID를 즉시 지운다. 평상시 전송은 파이프가 빌 때까지 기다리며 세션 종료, 연결 끊김과 서버 종료를 확인한다. 전송 마감은 `shutdown`과 `exit`에 적용한다.
+
+`workspace/applyEdit`는 진행 중인 `executeCommand` 또는 `codeAction/resolve`를 보낸 연결을 우선한다. 문서 변경 범위는 각 편집 직전의 텍스트를 기준으로 UTF-16 경계를 보정해 LSP에 보낸다. 작업 폴더를 찾을 때 홈과 그 상위의 Git·언어별 표식을 건너뛴다.
+
+LRU는 열린 문서와 대기 요청이 모두 없는 슬롯을 우선 축출한다. 서버가 내려가면 문서를 연 연결마다 빈 `publishDiagnostics`를 보낸다. 축출된 서버의 문서가 바뀌면 재기동하고 최신 버전의 전체 문서를 보낸다. 열린 문서가 없어도 비정상 종료를 기록하며, 정상 실행이 5분 이어지면 재시작 시도 횟수를 초기화한다.
+
+프레임 상한은 64 MiB로 유지한다. 읽을 때는 실제 도착한 바이트만 버퍼에 넣고, 상한을 초과한 프레임은 작은 버퍼로 소비한다. 초과 프레임에서 인코딩된 크기 4 KiB 이하의 스칼라 ID를 복구하면 해당 요청에만 오류를 보낸다. 편집기에서 열 수 있는 8 MiB 문서는 JSON 이스케이프 후 최대 48 MiB가 될 수 있어 32 MiB 상한은 유효한 전체 문서 동기화를 막을 수 있다.
+
+아홉 항목 모두 구현 전에 회귀 시험의 실패를 확인했다.
+
+| 커밋 | 회귀 시험 |
+| --- | --- |
+| `69b6cf6` | `kills_stubborn_child_after_leader_exits`, `normal_write_survives_more_than_five_seconds_of_backpressure`, `pid_clears_before_reader_finishes` |
+| `5184601` | `apply_edit_prefers_execute_command_over_newer_request` |
+| `8ea129b` | `oversized_response_fails_only_its_request`, `oversized_write_fails_only_its_request`, `oversized_envelope_skips_long_keys_and_nested_ids`, `eof_mid_oversized_body_is_unexpected` |
+| `d6f5bbc` | `did_change_uses_normalized_sequential_utf16_ranges` |
+| `815b5eb` | `ignores_git_at_home_and_markers_above_it` |
+| `3abc6b7` | `eviction_prefers_slot_without_documents_or_pending_requests`, `edit_relaunches_evicted_server_with_latest_full_text`, `crashed_server_clears_published_diagnostics`, `stopping_server_clears_diagnostics_for_each_opener`, `workspace_crash_without_open_documents_keeps_history`, `sustained_running_resets_restart_attempts` |
+
+수정 전 병합을 실행했으며 `origin/main`은 이미 브랜치에 포함돼 있었다. macOS arm64에서 `CARGO_BUILD_JOBS=4 RUST_TEST_THREADS=1 scripts/check-rust.sh`를 실행했다. 아키텍처, 주석, 포맷, Clippy, rustdoc, `cargo deny check`를 통과했고 Rust 테스트는 1,106개 통과, 실패 0개, 기본 제외 6개였다. `CARGO_BUILD_JOBS=4 cargo build --release --locked`는 경고 0건으로 통과했다. 앱 파일 변경이 없어 `flutter analyze`와 `flutter test`는 생략했다.
+
+### 검증
+
+각 작업의 구현 전 실패를 확인했다. 최종 macOS arm64 실행에서 `CARGO_BUILD_JOBS=4 RUST_TEST_THREADS=1 scripts/check-rust.sh`는 테스트 1,091개 통과, 실패 0개, 기본 제외 6개였고 아키텍처, 포맷, Clippy, rustdoc, `cargo deny check`도 통과했다. `CARGO_BUILD_JOBS=4 cargo build --release --locked`는 컴파일 경고 없이 통과했다. 병렬 실행에서 기존 에이전트 CLI 시험의 간헐적인 타임아웃을 확인해 최종 실행은 직렬로 했다. Windows 런타임 확인에는 Windows CI 환경이 필요하다.
+
+- `crash_loop_gives_up_after_three`, `restart_reopens_open_documents`를 통과했다.
+- `fourth_server_evicts_least_recently_used`, `idle_stop_waits_for_close_and_ten_minutes`, `no_threads_without_servers`와 `stop_reaps_server_and_allows_respawn`을 통과했다.
+- `deferred_reply_does_not_block_next_request`에서 10초 요청이 진행 중일 때 같은 연결의 `ls`와 임대를 가진 문서의 `doc.change`가 1초 안에 끝났다. `cancel_from_same_connection_while_pending`에서 원 요청이 `lsp_cancelled`를 받고 취소 알림이 서버에 전달됐다.
+- `apply_edit_owner_disconnect_rejects`, `apply_edit_token_expires`와 `reply_with_foreign_token_is_not_found`를 통과했다.
+- `uri_round_trips_non_ascii`, `diagnostics_match_differently_encoded_uri`와 `late_opener_gets_last_diagnostics`를 통과했다.
+- `finds_server_in_toolchain_dir_without_path`, `snapshot_path_wins`와 `missing_server_is_reported_with_install_command`를 통과했다.
+- 릴리스 `krill editor env --json`으로 허용 목록, 파일 권한 `0600`, 새 디렉터리 권한 `0700`과 동일 환경 재저장 시 수정 시각 유지를 확인했다.
+
+설치돼 있던 Apple clangd 21.0.0으로 `clangd_hover_round_trips`를 별도로 실행했다. hover 응답과 종료를 확인했고, `lsp.status`가 보고한 서버 footprint는 12,469,248바이트였다.
+
+`measure --quick`을 사용해 LSP 런타임 연결 전후의 디버그 데몬을 비교했다. 두 터미널을 사용했고 각 단계의 세 표본에서 중앙값을 취했다.
+
+| LSP 미사용 footprint | 연결 전 | 연결 후 |
+| --- | --- | --- |
+| 유휴 코어 | 2,545 KiB | 2,529 KiB |
+| 유휴 코어와 holder | 4,802 KiB | 4,802 KiB |
+| tail 적재 시 코어와 holder | 9,330 KiB | 10,850 KiB |
+
+### 구현에서 조정한 점
+
+- 동시 프로세스 상한은 3개이고 마지막 열린 문서와 진행 중 요청이 사라진 서버는 10분 안에 종료한다. 설정으로 두 상한을 낮출 수 있다. 새 프로세스는 LRU로 내린 서버가 종료된 뒤 시작한다.
+- macOS의 `platform/macos.rs`에서 `libc::proc_listpids`를 호출하는 두 `unsafe` 블록을 추가했다. 버퍼 크기를 조회한 뒤 정렬된 쓰기 버퍼를 넘겨 서버 프로세스 그룹의 PID를 수집한다.
+- 문서 관찰자로 등록된 관리자가 문서 저장소를 간접 참조할 때 약한 참조를 사용했다. 계획 1에서 준비한 네 문서 저장소 메서드는 그대로 호출하며, 해당 메서드의 미사용 lint 예외를 Windows에만 적용했다.
+- CLI와 코어가 같은 환경 변수 목록을 쓰도록 `krill-protocol`에 두었다. CLI 시험에서 데몬과 같은 파서로 스냅샷을 읽기 위해 기존 워크스페이스 크레이트 `krill-core`를 개발 의존성으로 추가했다. 언어 서버 설치와 새 외부 의존성 추가는 없었다.
+
+## 2026-12-10 macOS 27 브리지 로딩
+
+수정 전 release 빌드에서 Cargo 1.96.1은 rustc에 `-C strip=debuginfo`를 전달했다. 이때 Rust에 포함된 LLVM 22.1.2가 Mach-O의 `__LINKEDIT`를 다시 쓰면서 홀수 개의 간접 심볼 뒤에 오는 문자열 표를 8바이트 경계에 맞추지 않았다. macOS 27.2.1의 dyld는 macOS 27.2 SDK로 빌드한 dylib의 해당 배치를 거부했다. [Rust 이슈 #157750](https://github.com/rust-lang/rust/issues/157750), [LLVM 수정 #203680](https://github.com/llvm/llvm-project/pull/203680)
+
+`krill-bridge`의 release 프로필에서 strip을 끄고 Apple 링커가 만든 배치를 유지한다. `app/tool/build.sh`는 원본을 검사하고 Xcode는 복사와 서명이 끝난 번들 사본을 검사한다. 검사는 각 Mach-O 아키텍처의 `LC_SYMTAB`과 `LC_DYSYMTAB` 오프셋이 8의 배수가 아니면 빌드를 실패시킨다. macOS 앱 CI는 두 검사를 실행하고, 릴리스 워크플로는 arm64와 x86_64 브리지를 각각 빌드해 검사한다.
+
+M3 Pro와 Apple ld 27106.1에서 `cargo build --locked --release -p krill-bridge`로 빌드한 arm64 브리지의 `stroff`는 25,042,668에서 25,097,312로 바뀌었다. 간접 심볼은 수정 전후 모두 303개였으며, 수정 후 간접 심볼 표와 문자열 표 사이에 4바이트 패딩이 생겼다. 수정 전에는 정렬 검사와 `ctypes.CDLL`이 실패했고 수정 후에는 모두 통과했다. `LC_DYSYMTAB.indirectsymoff`를 4바이트 옮긴 파일과 정렬이 어긋난 슬라이스를 포함한 유니버설 dylib도 정렬 검사가 거부했다.
+
+워크스페이스 전체를 release 빌드하고 `flutter build macos --profile`로 번들에 넣은 브리지는 `stroff`가 25,300,104였으며, 서명 검증과 정렬 검사, `ctypes.CDLL`을 통과했다. 로컬 데몬과 분리한 환경에서 앱 창이 열리고 해당 PID가 번들 dylib를 로드했으며 앱 로그에 브리지 초기화 오류가 없었다. 확인 뒤 해당 PID만 `SIGTERM`으로 종료했다. arm64와 x86_64 교차 빌드 및 두 아키텍처를 합친 dylib의 정렬 검사도 통과했다.
+
+`CARGO_BUILD_JOBS=6 scripts/check-rust.sh`는 테스트 988개를 통과했고 5개는 기존 설정에 따라 제외했다. `cargo build --release`는 경고 없이 통과했다. Flutter 3.50.1에서 `flutter analyze`는 진단 0건이었으며, Profile 번들의 dylib를 지정한 `flutter test`는 네이티브 브리지 테스트를 포함해 91개를 통과했다. `app/tool/build.sh`로 만든 Release 번들도 서명 검증, 정렬 검사, `ctypes.CDLL`을 통과했다. Xcode는 두 앱 빌드에서 플러그인의 지원 중단 예정 API와 툴체인 검색 경로에 관한 경고를 출력했다.
+
 ## 2026-12-10 편집기 계획 1
 
 ### 독립 리뷰 후속

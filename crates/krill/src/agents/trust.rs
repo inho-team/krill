@@ -8,6 +8,8 @@ use std::{env, fs};
 use serde_json::value::RawValue;
 
 mod atomic;
+
+pub(crate) use atomic::edit_private;
 mod codex_hooks;
 
 pub(super) use codex_hooks::approve as codex_hooks;
