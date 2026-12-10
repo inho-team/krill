@@ -927,6 +927,11 @@ fn new_worktree_starts_from_coordinator_head_and_reports_skipped() {
     let coordinator = coordinator_at(&f, &root.join("src"));
     let client = f.client().unwrap();
     fs::write(root.join("src/api.rs"), "contract\n").unwrap();
+    fs::write(
+        root.join("krill.toml"),
+        "[orch]\nprotected = ['src/schema.rs', 'src/api.rs']\n",
+    )
+    .unwrap();
     let head = commit_all(&root, "contract");
     assert_ne!(head, previous);
     fs::write(root.join("src/base"), "dirty\n").unwrap();
@@ -938,16 +943,16 @@ fn new_worktree_starts_from_coordinator_head_and_reports_skipped() {
         .unwrap();
     assert_eq!(contract["contract"], value!(["src/api.rs"]));
     let mut req = prepare_request(&coordinator, "new", "new");
-    req.fence = Some(source_fence(&[]));
+    req.fence = Some(wire::Fence {
+        deny: vec!["src/private.rs".into()],
+        ..source_fence(&[])
+    });
     req.kind = Some(wire::TaskKind::Logic);
     req.slot = Some("heavy".into());
     req.slot_index = Some(2);
     req.promote_allowed = true;
     let prepared: wire::PreparedWorker = client.call(wire::WORKER_PREPARE, &req).unwrap();
-    assert!(prepared.fenced);
-    assert_eq!(prepared.base_commit.as_deref(), Some(head.as_str()));
-    assert_eq!(prepared.skipped_total, 1);
-    assert_eq!(prepared.skipped_uncommitted, [PathBuf::from("src/base")]);
+    assert_fenced_preparation(&prepared, &head);
     let created = create_worker_worktree(&f, &client, &root, &req, &prepared);
     let spawned: Value = client
         .call(
@@ -965,6 +970,17 @@ fn new_worktree_starts_from_coordinator_head_and_reports_skipped() {
     assert_eq!(shown["dispatch"]["slot"], "heavy");
     assert_eq!(shown["dispatch"]["slot_index"], 2);
     assert_eq!(shown["dispatch"]["promote_allowed"], true);
+}
+
+fn assert_fenced_preparation(prepared: &wire::PreparedWorker, head: &str) {
+    assert!(prepared.preamble.contains(concat!(
+        "Edit only these paths: src/**\n",
+        "Never edit: src/api.rs, src/schema.rs, src/private.rs, krill.toml\n",
+    )));
+    assert!(prepared.fenced);
+    assert_eq!(prepared.base_commit.as_deref(), Some(head));
+    assert_eq!(prepared.skipped_total, 1);
+    assert_eq!(prepared.skipped_uncommitted, [PathBuf::from("src/base")]);
 }
 
 fn assert_checkout(workdir: &Path, head: &str) {

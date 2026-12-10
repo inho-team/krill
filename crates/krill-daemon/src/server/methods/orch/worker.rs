@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+use std::iter::once;
 use std::path::{Path, PathBuf};
 use std::sync::PoisonError;
 
@@ -32,11 +34,14 @@ pub(super) fn prepare(server: &Server, request: &wire::WorkerPrepare) -> Result<
             .cwd
             .ok_or_else(|| missing("terminal working directory", i64::from(caller)))?;
         let task = choose_task(tx, request, &cwd)?;
-        let fenced = task
-            .fence
-            .as_ref()
-            .is_some_and(|rules| rules.fence.is_active());
-        let launch = prepare_placement(tx, request, task.run_id, &cwd, fenced)?;
+        let snapshot = task.fence.as_ref().filter(|rules| rules.fence.is_active());
+        let fenced = snapshot.is_some();
+        let contract = if fenced {
+            runs::contract(tx, task.run_id)?
+        } else {
+            Vec::new()
+        };
+        let launch = prepare_placement(&request.placement, &cwd, fenced, &contract)?;
         let spec = request.spec.as_deref().unwrap_or(&task.spec);
         let dispatch = dispatches::create(
             tx,
@@ -55,11 +60,7 @@ pub(super) fn prepare(server: &Server, request: &wire::WorkerPrepare) -> Result<
             },
             now(),
         )?;
-        let preamble = preamble::worker_preamble(&preamble::DispatchPreamble {
-            task_id: &task.id.to_string(),
-            dispatch_id: &dispatch.id.to_string(),
-            task: spec,
-        });
+        let preamble = render_preamble(task.id, dispatch.id, spec, snapshot, &contract);
         let _dispatch = dispatches::set_preamble(tx, dispatch.id, &preamble, now())?;
         Ok(serde_json::to_value(wire::PreparedWorker {
             dispatch_id: dispatch.id,
@@ -76,6 +77,37 @@ pub(super) fn prepare(server: &Server, request: &wire::WorkerPrepare) -> Result<
     })
 }
 
+fn render_preamble(
+    task_id: i64,
+    dispatch_id: i64,
+    spec: &str,
+    snapshot: Option<&wire::FenceSnapshot>,
+    contract: &[String],
+) -> String {
+    let deny = snapshot.map_or_else(Vec::new, |snapshot| {
+        let mut seen = HashSet::new();
+        contract
+            .iter()
+            .chain(&snapshot.protected)
+            .chain(&snapshot.fence.deny)
+            .map(String::as_str)
+            .chain(once("krill.toml"))
+            .filter(|path| seen.insert(*path))
+            .map(str::to_owned)
+            .collect()
+    });
+    preamble::worker_preamble(&preamble::DispatchPreamble {
+        task_id: &task_id.to_string(),
+        dispatch_id: &dispatch_id.to_string(),
+        task: spec,
+        contract: snapshot.map(|snapshot| preamble::ContractText {
+            allow: &snapshot.fence.allow,
+            deny: &deny,
+            done_cmds: &snapshot.fence.done_cmds,
+        }),
+    })
+}
+
 #[derive(Default)]
 struct PreparedPlacement {
     base_commit: Option<String>,
@@ -84,26 +116,24 @@ struct PreparedPlacement {
 }
 
 fn prepare_placement(
-    tx: &Transaction<'_>,
-    request: &wire::WorkerPrepare,
-    run_id: i64,
+    placement: &str,
     cwd: &Path,
     fenced: bool,
+    contract: &[String],
 ) -> Result<PreparedPlacement, StoreError> {
     if !fenced {
         return Ok(PreparedPlacement::default());
     }
-    if request.placement == "current" {
+    if placement == "current" {
         return Err(fence_requires_worktree());
     }
-    if request.placement != "new" {
+    if placement != "new" {
         return Ok(PreparedPlacement::default());
     }
     let root = git::toplevel(cwd).map_err(|error| task::git_invalid(cwd, &error))?;
     let head = git::head(&root).map_err(|error| task::git_invalid(&root, &error))?;
     let dirty = git::dirty_paths(&root).map_err(|error| task::git_invalid(&root, &error))?;
-    let contract = runs::contract(tx, run_id)?;
-    let conflicts = fence::contract_paths(&contract, &dirty)?;
+    let conflicts = fence::contract_paths(contract, &dirty)?;
     if !conflicts.is_empty() {
         return Err(reject(
             errors::CONTRACT_DIRTY,

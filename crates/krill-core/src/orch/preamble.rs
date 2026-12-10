@@ -10,6 +10,18 @@ pub struct DispatchPreamble<'a> {
     pub dispatch_id: &'a str,
     /// Work to carry out.
     pub task: &'a str,
+    /// Effective rules for a fenced task.
+    pub contract: Option<ContractText<'a>>,
+}
+
+/// Path restrictions and completion commands shown to a fenced worker.
+pub struct ContractText<'a> {
+    /// Paths the worker may edit.
+    pub allow: &'a [String],
+    /// Final set of forbidden paths.
+    pub deny: &'a [String],
+    /// Commands Krill runs to verify completion.
+    pub done_cmds: &'a [String],
 }
 
 /// Builds the worker's prompt, including a typed lead before the pasted brief.
@@ -18,9 +30,11 @@ pub fn worker_preamble(brief: &DispatchPreamble<'_>) -> String {
         task_id,
         dispatch_id,
         task,
+        contract,
     } = brief;
     let task_arg = shell_word(task_id);
     let dispatch_arg = shell_word(dispatch_id);
+    let contract = contract.as_ref().map(contract_section).unwrap_or_default();
     format!(
         r#"Please carry out this task from my Krill coordinator by following the brief I pasted below.
 
@@ -48,8 +62,33 @@ End the turn and return to an idle prompt. Do not exit the shell, start other wo
 Krill closes this terminal about two minutes after worker_done unless it was started with --keep-open.
 Follow a later assignment under the Task and Dispatch IDs in its new preamble.
 
-=== TASK ===
+{contract}=== TASK ===
 {task}"#
+    )
+}
+
+fn contract_section(contract: &ContractText<'_>) -> String {
+    let allow = if contract.allow.is_empty() {
+        "any path not forbidden below".into()
+    } else {
+        contract.allow.join(", ")
+    };
+    let deny = contract.deny.join(", ");
+    let commands = if contract.done_cmds.is_empty() {
+        String::new()
+    } else {
+        format!("  {}\n", contract.done_cmds.join("\n  "))
+    };
+    format!(
+        "=== CONTRACT ===
+Edit only these paths: {allow}
+Never edit: {deny}
+Do not delete or disable existing tests. Do not add, remove or upgrade packages or lock files.
+Krill checks your diff and runs these commands in your worktree after worker_done:
+{commands}Run them yourself before reporting. If a check fails, Krill sends you the failure once so you can fix it.
+If the contract blocks the task, send an escalation instead of working around it.
+
+"
     )
 }
 
@@ -67,7 +106,7 @@ fn shell_word(value: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{DispatchPreamble, pointer_text, worker_preamble};
+    use super::{ContractText, DispatchPreamble, pointer_text, worker_preamble};
 
     #[test]
     fn worker_preamble_snapshot() {
@@ -75,8 +114,24 @@ mod tests {
             task_id: "task-42",
             dispatch_id: "dispatch-7",
             task: "Verify the output.\nReport the result.",
+            contract: None,
         });
         assert_eq!(prompt, include_str!("preamble.snapshot").trim_end());
+    }
+
+    #[test]
+    fn fenced_preamble_snapshot() {
+        let prompt = worker_preamble(&DispatchPreamble {
+            task_id: "task-42",
+            dispatch_id: "dispatch-7",
+            task: "Verify the output.\nReport the result.",
+            contract: Some(ContractText {
+                allow: &[],
+                deny: &["src/types.rs".into(), "schema/".into(), "krill.toml".into()],
+                done_cmds: &["cargo fmt --check".into(), "cargo test -p example".into()],
+            }),
+        });
+        assert_eq!(prompt, include_str!("preamble_fenced.snapshot").trim_end());
     }
 
     #[test]
