@@ -1,0 +1,175 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart' show TextRange;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:krill_app/editor/document.dart';
+import 'package:krill_app/editor/protocol.dart';
+import 'package:krill_app/editor/registry.dart';
+import 'package:krill_app/editor/rpc.dart';
+import 'package:krill_app/model/protocol.dart';
+import 'package:re_editor/re_editor.dart';
+
+const owner = Holder(conn: '7', device: 'local');
+const other = Holder(conn: '8', device: 'local');
+const path = '/project/file.rs';
+
+class FakeEditorRpc implements EditorRpc {
+  final events = StreamController<DocEvent>.broadcast();
+  final reconnects = StreamController<void>.broadcast();
+  final calls = <(String, JsonObject)>[];
+  Holder you = owner;
+  Holder? lease;
+  String text = 'abc';
+  int version = 1;
+  bool disconnectEdits = false;
+  bool binary = false;
+
+  @override
+  Stream<DocEvent> get docEvents => events.stream;
+
+  @override
+  Stream<void> get reconnected => reconnects.stream;
+
+  @override
+  Future<JsonObject> call(String method, JsonObject params) async {
+    calls.add((method, params));
+    return switch (method) {
+      'doc.open' when binary => throw const RpcFailure(-1, 'fs_binary'),
+      'doc.open' => {
+        'version': version,
+        'text': text,
+        'disk_hash': 'old',
+        'dirty': false,
+        'lease': lease?.toJson(),
+        'you': you.toJson(),
+        'read_only': false,
+      },
+      'doc.lease' => {
+        'version': version,
+        'text': text,
+        'you': (lease = you).toJson(),
+      },
+      'doc.change' when disconnectEdits => throw const RpcFailure(
+        -1,
+        'unavailable',
+      ),
+      'doc.change' => {'version': ++version},
+      'doc.close' => {},
+      _ => throw StateError(method),
+    };
+  }
+
+  List<JsonObject> called(String method) => [
+    for (final (name, args) in calls)
+      if (name == method) args,
+  ];
+}
+
+Future<void> flush() => Future<void>.delayed(Duration.zero);
+
+void main() {
+  late FakeEditorRpc rpc;
+  late EditorDocument doc;
+
+  setUp(() {
+    rpc = FakeEditorRpc();
+    doc = EditorDocument(path: path, rpc: rpc);
+  });
+  tearDown(() async {
+    await doc.close();
+    doc.dispose();
+  });
+
+  test('open_free_doc_takes_lease', () async {
+    await doc.open();
+    expect(doc.leasedByMe, isTrue);
+    expect(rpc.called('doc.lease'), hasLength(1));
+  });
+
+  test('same_device_other_conn_is_not_mine', () async {
+    rpc.lease = other;
+    await doc.open();
+    expect(doc.leasedByMe, isFalse);
+    expect(doc.readOnlyReason, ReadOnlyReason.leasedElsewhere);
+  });
+
+  test('binary_open_sets_failure', () async {
+    rpc.binary = true;
+    await doc.open();
+    expect(doc.failure, OpenFailure.binary);
+  });
+
+  test('one_edit_one_doc_change_from_batch', () async {
+    await doc.open();
+    doc.controller.replaceSelection('한');
+    await flush();
+    final call = rpc.called('doc.change').single;
+    expect(call['changes'], [
+      {
+        'range': {
+          'start': {'line': 0, 'character': 0},
+          'end': {'line': 0, 'character': 0},
+        },
+        'text': '한',
+      },
+    ]);
+    expect((call['key'] as JsonObject)['request_id'], isA<String>());
+  });
+
+  test('lease_lost_while_composing_drops_marked_text', () async {
+    await doc.open();
+    final controller = doc.controller;
+    controller.value = CodeLineEditingValue(
+      codeLines: CodeLines.fromText('ㅎabc'),
+      selection: const CodeLineSelection.collapsed(index: 0, offset: 1),
+      composing: const TextRange(start: 0, end: 1),
+    );
+    doc.applyEvent(
+      const DocEvent(
+        path: path,
+        kind: DocEventKind.lease,
+        version: 1,
+        holder: other,
+      ),
+    );
+    expect(doc.controller.text, 'abc');
+    expect(doc.readOnly, isTrue);
+    expect(rpc.called('doc.change'), isEmpty);
+  });
+
+  test('reconnect_resends_pending_only_if_version_unchanged', () async {
+    await doc.open();
+    for (final changed in [false, true]) {
+      rpc.disconnectEdits = true;
+      doc.controller.replaceSelection('한');
+      await flush();
+      final attempts = rpc.called('doc.change').length;
+      rpc.lease = null;
+      rpc.you = other;
+      if (changed) {
+        rpc.version++;
+        rpc.text = 'remote';
+      }
+      rpc.disconnectEdits = false;
+      rpc.reconnects.add(null);
+      await flush();
+      expect(rpc.called('doc.change'), hasLength(attempts + (changed ? 0 : 1)));
+      expect(doc.you, other);
+      if (changed) expect(doc.controller.text, 'remote');
+    }
+  });
+
+  test('registry_opens_once_per_path', () async {
+    final registry = DocRegistry(rpc: rpc);
+    final docs = await Future.wait([
+      registry.acquire(path),
+      registry.acquire(path),
+    ]);
+    expect(identical(docs.first, docs.last), isTrue);
+    expect(rpc.called('doc.open'), hasLength(1));
+    await registry.release(docs.first);
+    expect(rpc.called('doc.close'), isEmpty);
+    await registry.release(docs.last);
+    expect(rpc.called('doc.close'), hasLength(1));
+  });
+}

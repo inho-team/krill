@@ -1,0 +1,389 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+import 'package:re_editor/re_editor.dart';
+
+import '../model/protocol.dart';
+import 'edit_batch.dart';
+import 'protocol.dart';
+import 'rpc.dart';
+import 'syntax.dart';
+
+enum ReadOnlyReason { tooLarge, leasedElsewhere }
+
+enum DiskState { inSync, changedOnDisk, deletedOnDisk }
+
+enum OpenFailure { binary, forbidden, notFound, other }
+
+enum EditorNotice { reloadedRemote, leaseLost }
+
+class EditorDocument extends ChangeNotifier {
+  EditorDocument({
+    required this.path,
+    required this.rpc,
+    this.syntax,
+    this.autoLease = true,
+  }) {
+    controller.addListener(_edited);
+  }
+
+  String path;
+  final EditorRpc rpc;
+  final SyntaxHighlighterFactory? syntax;
+  final bool autoLease;
+  int version = 0;
+  Holder? leaseHolder, you;
+  bool dirty = false;
+  String? diskHash;
+  DiskState diskState = DiskState.inSync;
+  OpenFailure? failure;
+  CodeLineEditingController controller = CodeLineEditingController();
+  SyntaxHighlighter? highlighter;
+
+  final _notices = StreamController<EditorNotice>.broadcast();
+  Stream<EditorNotice> get notices => _notices.stream;
+  final _pending = <(List<Change>, CodeLineEditingValue)>[];
+  CodeLineEditingValue? _confirmed;
+  CodeLineEditingValue? _preComposition;
+  StreamSubscription<DocEvent>? _docEvents;
+  StreamSubscription<void>? _reconnected;
+  Future<void>? _sending;
+  Future<void>? _syncing;
+  bool _attached = false;
+  bool _closed = false;
+  bool _updating = false;
+  bool _tooLarge = false;
+  bool _leaseLost = false;
+  bool _offline = false;
+  int _epoch = 0;
+
+  bool get leasedByMe => you != null && leaseHolder == you;
+  bool get readOnly => _tooLarge || !leasedByMe;
+  ReadOnlyReason? get readOnlyReason => _tooLarge
+      ? ReadOnlyReason.tooLarge
+      : (_leaseLost || (leaseHolder != null && !leasedByMe))
+      ? ReadOnlyReason.leasedElsewhere
+      : null;
+
+  static final _random = Random.secure();
+  static final _prefix = List.generate(
+    16,
+    (_) => _random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+  ).join();
+  static int _nextId = 0;
+
+  EditKey requestKey() => EditKey('$_prefix-${++_nextId}');
+  int docLineOf(int displayLine) => controller.docLineOf(displayLine);
+  int displayLineOf(int docLine) => controller.displayLineOf(docLine);
+
+  Future<void> open() async {
+    if (_closed || _attached) return;
+    _docEvents ??= rpc.docEvents.listen(applyEvent);
+    _reconnected ??= rpc.reconnected.listen(
+      (_) => unawaited(_recover(reconnect: true)),
+    );
+    try {
+      final result = await _openRpc();
+      if (_closed) return;
+      _applySnapshot(result);
+      if (autoLease && result.lease == null && !result.readOnly) {
+        await takeLease();
+      }
+    } catch (error) {
+      if (_closed) return;
+      failure = switch (EditorErrors.code(error)) {
+        EditorErrors.fsBinary => OpenFailure.binary,
+        EditorErrors.fsForbidden => OpenFailure.forbidden,
+        EditorErrors.notFound => OpenFailure.notFound,
+        _ => OpenFailure.other,
+      };
+    }
+    if (!_closed) notifyListeners();
+  }
+
+  Future<DocOpenResult> _openRpc() async {
+    final result = DocOpenResult.fromJson(
+      await rpc.call('doc.open', {'path': path}),
+    );
+    _attached = true;
+    if (_closed) {
+      await rpc.call('doc.close', {'path': path});
+      _attached = false;
+    }
+    return result;
+  }
+
+  void _applySnapshot(DocOpenResult result, {bool keepBuffer = false}) {
+    version = result.version;
+    you = result.you;
+    leaseHolder = result.lease;
+    diskHash = result.diskHash;
+    dirty = result.dirty || (keepBuffer && _pending.isNotEmpty);
+    _tooLarge = result.readOnly;
+    failure = null;
+    if (!keepBuffer) _replaceText(result.text);
+  }
+
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    _epoch++;
+    _dropComposition();
+    await _docEvents?.cancel();
+    await _reconnected?.cancel();
+    try {
+      await _sending;
+      if (_attached && !_offline) await rpc.call('doc.close', {'path': path});
+    } on RpcFailure catch (error) {
+      if (EditorErrors.code(error) != 'unavailable') rethrow;
+    } finally {
+      highlighter?.dispose();
+      highlighter = null;
+    }
+  }
+
+  Future<void> takeLease() async {
+    if (_tooLarge || _closed) return;
+    await _takeLease(keepBuffer: false);
+    if (!_closed) notifyListeners();
+  }
+
+  Future<bool> _takeLease({required bool keepBuffer}) async {
+    final result = DocLeaseResult.fromJson(await _mutate('doc.lease'));
+    if (_closed) return false;
+    final sameVersion = version == result.version;
+    you = leaseHolder = result.you;
+    version = result.version;
+    _leaseLost = false;
+    if (!sameVersion || !keepBuffer) _replaceText(result.text);
+    return sameVersion;
+  }
+
+  Future<void> revert() async {
+    await _sending;
+    final result = await _mutate('doc.revert');
+    if (_closed) return;
+    _pending.clear();
+    version = result['version'] as int;
+    _replaceText(result['text'] as String);
+    dirty = false;
+    notifyListeners();
+  }
+
+  Future<JsonObject> _mutate(String method, [JsonObject params = const {}]) =>
+      rpc.call(method, {'key': requestKey().toJson(), 'path': path, ...params});
+
+  void _edited() {
+    if (_closed || _updating || readOnly) return;
+    final current = controller.value;
+    if (controller.isComposing) {
+      _preComposition ??= controller.preValue;
+      return;
+    }
+    final composition = _preComposition;
+    _preComposition = null;
+    final batch = composition == null
+        ? controller.lastEditBatch
+        : CodeEditBatch.between(
+            composition.codeLines,
+            current.codeLines,
+            lineBreak: controller.options.lineBreak,
+          );
+    if (batch == null) return;
+    final changes = changesFromBatch(batch);
+    _pending.add((changes, current));
+    dirty = true;
+    _pump();
+    notifyListeners();
+  }
+
+  void _pump() {
+    if (_pending.isEmpty ||
+        _sending != null ||
+        _syncing != null ||
+        _offline ||
+        _closed ||
+        !leasedByMe) {
+      return;
+    }
+    _sending = _send().whenComplete(() {
+      _sending = null;
+      _pump();
+    });
+  }
+
+  Future<void> _send() async {
+    final epoch = _epoch;
+    final batch = List.of(_pending);
+    _pending.clear();
+    try {
+      final result = await _mutate('doc.change', {
+        'version': version,
+        'changes': [
+          for (final (changes, _) in batch) ...changes.map((c) => c.toJson()),
+        ],
+      });
+      if (_epoch != epoch || _closed) return;
+      version = result['version'] as int;
+      _confirmed = batch.last.$2;
+      notifyListeners();
+    } catch (error) {
+      if (_epoch != epoch || _closed) return;
+      final code = EditorErrors.code(error);
+      if (code == EditorErrors.docVersionMismatch ||
+          code == EditorErrors.docNotLeased) {
+        if (code == EditorErrors.docNotLeased) _loseLease(null);
+        unawaited(_recover());
+      } else {
+        _pending.insertAll(0, batch);
+        _offline = true;
+      }
+    }
+  }
+
+  void applyEvent(DocEvent event) {
+    if (_closed || event.path != path) return;
+    switch (event.kind) {
+      case DocEventKind.lease:
+        if (leasedByMe && event.holder != you) {
+          _loseLease(event.holder);
+          unawaited(_recover());
+        } else {
+          leaseHolder = event.holder;
+          _leaseLost = leaseHolder != null && !leasedByMe;
+        }
+        notifyListeners();
+      case DocEventKind.changed:
+        if (event.version <= version) return;
+        _dropComposition();
+        if (_pending.isNotEmpty ||
+            _sending != null ||
+            event.changes == null ||
+            event.version != version + 1) {
+          unawaited(_recover());
+          return;
+        }
+        _applyExternal(event.changes!);
+        version = event.version;
+        dirty = true;
+        notifyListeners();
+      case DocEventKind.disk || DocEventKind.saved || DocEventKind.renamed:
+        break;
+    }
+  }
+
+  void _loseLease(Holder? holder) {
+    _dropComposition();
+    leaseHolder = holder;
+    _leaseLost = true;
+    _epoch++;
+    _pending.clear();
+    if (_confirmed case final confirmed?) _setValue(confirmed);
+    _notices.add(EditorNotice.leaseLost);
+  }
+
+  Future<void> _recover({bool reconnect = false}) =>
+      _syncing ??= _resync(reconnect).whenComplete(() {
+        _syncing = null;
+        _pump();
+      });
+
+  Future<void> _resync(bool reconnect) async {
+    try {
+      await _sending;
+      if (_closed || !_attached) return;
+      _dropComposition();
+      final old = version;
+      final wasOwner = leasedByMe;
+      final result = await _openRpc();
+      if (_closed) return;
+      final replay =
+          reconnect &&
+          result.version == old &&
+          !result.readOnly &&
+          result.lease == null &&
+          (wasOwner || _pending.isNotEmpty);
+      final hadPending = _pending.isNotEmpty;
+      _applySnapshot(result, keepBuffer: replay);
+      _offline = false;
+      if (replay && !await _takeLease(keepBuffer: true)) {
+        _pending.clear();
+        _notices.add(EditorNotice.reloadedRemote);
+      } else if (!replay) {
+        _pending.clear();
+        if (reconnect && (hadPending || old != result.version)) {
+          _notices.add(EditorNotice.reloadedRemote);
+        }
+      }
+      if (!_closed) notifyListeners();
+    } catch (_) {
+      _offline = true;
+    }
+  }
+
+  void _dropComposition() {
+    if (_preComposition case final before?) {
+      _preComposition = null;
+      _setValue(before);
+    }
+  }
+
+  void _setValue(CodeLineEditingValue value) {
+    _updating = true;
+    try {
+      controller.value = value;
+    } finally {
+      _updating = false;
+    }
+  }
+
+  void _replaceText(String text) {
+    final old = controller;
+    final line = old.docLineOf(old.selection.extentIndex);
+    final column = old.selection.extentOffset;
+    final lineBreak = text.contains('\r\n')
+        ? TextLineBreak.crlf
+        : TextLineBreak.lf;
+    if (old.text != text || old.options.lineBreak != lineBreak) {
+      final next = CodeLineEditingController.fromText(
+        text,
+        old.options.copyWith(lineBreak: lineBreak),
+      );
+      final index = line.clamp(0, next.codeLines.length - 1);
+      next.selection = CodeLineSelection.collapsed(
+        index: index,
+        offset: column.clamp(0, next.codeLines[index].length),
+      );
+      old.removeListener(_edited);
+      controller = next..addListener(_edited);
+      // An attached CodeEditor may still be listening until the next build.
+      scheduleMicrotask(old.dispose);
+    }
+    _confirmed = controller.value;
+  }
+
+  void _applyExternal(List<Change> changes) {
+    _updating = true;
+    try {
+      for (final change in changes) {
+        if (change.range == null) {
+          _replaceText(change.text);
+        } else {
+          controller.applyExternalEdits(editsFromChanges([change]));
+        }
+      }
+      _confirmed = controller.value;
+    } finally {
+      _updating = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    controller.removeListener(_edited);
+    controller.dispose();
+    unawaited(_notices.close());
+    super.dispose();
+  }
+}
