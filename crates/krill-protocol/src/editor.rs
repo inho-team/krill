@@ -459,6 +459,7 @@ mod tests {
             path: "/r/a".into(),
             kind: DocEventKind::Renamed,
             version: 2,
+            dirty: None,
             changes: None,
             holder: None,
             disk_hash: None,

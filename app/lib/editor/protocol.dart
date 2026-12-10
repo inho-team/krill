@@ -130,6 +130,7 @@ class DocEvent {
     required this.kind,
     required this.version,
     this.changes,
+    this.dirty,
     this.holder,
     this.diskHash,
     this.newPath,
@@ -139,6 +140,7 @@ class DocEvent {
     path: json['path'] as String,
     kind: DocEventKind.values.byName(json['kind'] as String),
     version: json['version'] as int,
+    dirty: json['dirty'] as bool?,
     changes: (json['changes'] as List?)
         ?.cast<JsonObject>()
         .map(Change.fromJson)
@@ -152,6 +154,7 @@ class DocEvent {
   final DocEventKind kind;
   final int version;
   final List<Change>? changes;
+  final bool? dirty;
   final Holder? holder;
   final String? diskHash, newPath;
 
@@ -160,6 +163,7 @@ class DocEvent {
     'path': path,
     'kind': kind.name,
     'version': version,
+    'dirty': ?dirty,
     'changes': changes?.map((change) => change.toJson()).toList(),
     'holder': holder?.toJson(),
     'disk_hash': diskHash,

@@ -185,9 +185,18 @@ fn second_device_sees_live_changes() {
         2
     );
     assert!(
-        matches!(b_events.try_recv(), Some(Event::Doc {kind: DocEventKind::Changed, version: 2, changes: Some(changes), ..}) if changes == [replacement("한글😀")])
+        matches!(b_events.try_recv(), Some(Event::Doc {kind: DocEventKind::Changed, version: 2, dirty: Some(true), changes: Some(changes), ..}) if changes == [replacement("한글😀")])
     );
     assert!(a_events.try_recv().is_none());
+    let _reverted = f.docs.revert(a.conn, &f.path).unwrap();
+    assert!(matches!(
+        b_events.try_recv(),
+        Some(Event::Doc {
+            kind: DocEventKind::Changed,
+            dirty: Some(false),
+            ..
+        })
+    ));
 }
 
 #[test]

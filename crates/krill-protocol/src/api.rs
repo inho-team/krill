@@ -566,6 +566,9 @@ pub enum Event {
         kind: DocEventKind,
         /// Current document version.
         version: i64,
+        /// Whether the daemon buffer has unsaved edits, when reported by the sender.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        dirty: Option<bool>,
         /// Sequential changes, if included. Resynchronize with `doc.open` when needed.
         changes: Option<Vec<Change>>,
         /// Current editing lease holder, if any.

@@ -96,7 +96,19 @@ class EditorTabs extends ChangeNotifier {
       _tabs[spaceId]?.where((tab) => tab.id == activeOf(spaceId)).firstOrNull;
   Iterable<EditorTab> get dirtyTabs => _tabs.values
       .expand((tabs) => tabs)
-      .where((tab) => tab.doc?.dirty == true);
+      .where((tab) => _ownsDirtyDocument(tab.doc));
+
+  bool _ownsDirtyDocument(EditorDocument? doc) =>
+      doc != null && doc.leasedByMe && doc.dirty;
+
+  bool _isLastView(EditorTab tab) => !_tabs.values
+      .expand((tabs) => tabs)
+      .any(
+        (other) =>
+            other != tab &&
+            other.kind is! HistoryTab &&
+            other.kind.path == tab.kind.path,
+      );
 
   void activate(String spaceId, String? id) {
     if (id == null) {
@@ -157,12 +169,18 @@ class EditorTabs extends ChangeNotifier {
     try {
       await _opening[tab];
       final doc = tab.doc;
-      if (doc != null && doc.dirty) {
+      if (doc != null && _ownsDirtyDocument(doc) && _isLastView(tab)) {
         switch (await confirmClose?.call(tab) ?? EditorCloseChoice.cancel) {
           case EditorCloseChoice.save:
             if (await save?.call(tab) != true) return false;
           case EditorCloseChoice.discard:
-            await doc.revert();
+            if (doc.leasedByMe && _isLastView(tab)) {
+              if (doc.recoveryRemoteText case final remote?) {
+                if (!doc.resolveRecovery(remote)) return false;
+              } else {
+                await doc.revert();
+              }
+            }
           case EditorCloseChoice.cancel:
             return false;
         }

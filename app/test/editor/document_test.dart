@@ -23,6 +23,7 @@ class FakeEditorRpc implements EditorRpc {
   int version = 1;
   bool disconnectEdits = false;
   bool binary = false;
+  bool dirty = false;
   Object? changeError;
 
   @override
@@ -40,7 +41,7 @@ class FakeEditorRpc implements EditorRpc {
         'version': version,
         'text': text,
         'disk_hash': 'old',
-        'dirty': false,
+        'dirty': dirty,
         'lease': lease?.toJson(),
         'you': you.toJson(),
         'read_only': false,
@@ -257,6 +258,44 @@ void main() {
     expect(rpc.called('doc.open'), hasLength(1));
     await doc.close();
     expect(rpc.called('doc.close'), hasLength(1));
+  });
+
+  test('changed_event_uses_explicit_clean_state', () async {
+    rpc.lease = other;
+    rpc.dirty = true;
+    await doc.open();
+    doc.applyEvent(
+      DocEvent.fromJson({
+        'path': path,
+        'kind': 'changed',
+        'version': 2,
+        'dirty': false,
+        'changes': [const Change(text: 'clean').toJson()],
+      }),
+    );
+    expect(doc.controller.text, 'clean');
+    expect(doc.dirty, isFalse);
+  });
+
+  test('legacy_changed_event_uses_snapshot_dirty_state', () async {
+    rpc.lease = other;
+    rpc.dirty = true;
+    await doc.open();
+    rpc.version = 2;
+    rpc.text = 'clean';
+    rpc.dirty = false;
+    doc.applyEvent(
+      const DocEvent(
+        path: path,
+        kind: DocEventKind.changed,
+        version: 2,
+        changes: [Change(text: 'clean')],
+      ),
+    );
+    await flush();
+    expect(rpc.called('doc.open'), hasLength(2));
+    expect(doc.controller.text, 'clean');
+    expect(doc.dirty, isFalse);
   });
 
   test('registry_opens_once_per_path', () async {

@@ -450,13 +450,14 @@ class EditorDocument extends ChangeNotifier {
             _pending.isNotEmpty ||
             _sending != null ||
             event.changes == null ||
+            event.dirty == null ||
             event.version != version + 1) {
           unawaited(_recover());
           return;
         }
         _applyExternal(event.changes!);
         version = event.version;
-        dirty = true;
+        dirty = event.dirty!;
         notifyListeners();
       case DocEventKind.disk:
         diskHash = event.diskHash;
