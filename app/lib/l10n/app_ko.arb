@@ -628,6 +628,8 @@
   "editor_edit_file_changed": "파일이 바뀌었어요",
   "editor_edit_apply": "적용",
   "editor_rename_name": "새 이름",
+  "editor_action_empty": "할 수 있는 동작이 없어요",
+  "editor_code_actions": "코드 액션",
   "editor_rename_unavailable": "여기서는 이름을 바꿀 수 없어요",
   "editor_rename_no_edits": "바꿀 곳을 찾지 못했어요",
   "editor_edit_change_count": "바뀌는 곳 {count}개",

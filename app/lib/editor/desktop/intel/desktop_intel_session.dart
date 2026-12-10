@@ -14,6 +14,7 @@ import '../../lsp/lsp_client.dart';
 import '../../lsp/lsp_events.dart';
 import '../../lsp/lsp_status_model.dart';
 import 'editor_intel_pane.dart';
+import 'server_requests.dart';
 
 class DesktopIntelSession {
   DesktopIntelSession({
@@ -27,11 +28,15 @@ class DesktopIntelSession {
     status = LspStatusModel(client: client, caps: caps, bridge: bridge);
     diagnostics = EditorDiagnostics(bridge.newDiagnostics());
     locations = LocationsModel(call);
+    requests = DesktopServerRequests(
+      bridge: bridge,
+      applier: () => activePane?.applier,
+    );
     _router = LspEventRouter(
       events: machine.rawEvents,
       client: client,
       diagnostics: diagnostics,
-      requests: const NullServerRequests(),
+      requests: requests,
       status: status,
       acceptNotifications: () => _visible,
       onRefresh: (lang, root, method) {
@@ -56,6 +61,7 @@ class DesktopIntelSession {
   late final EditorDiagnostics diagnostics;
   late final LocationsModel locations;
   late final LspEventRouter _router;
+  late final DesktopServerRequests requests;
   final _attached = <EditorDocument, ({int count, VoidCallback detach})>{};
   bool _visible = false;
   bool _disposed = false;
@@ -72,6 +78,7 @@ class DesktopIntelSession {
   void registerPane(EditorIntelPane pane) => _panes.add(pane);
 
   void unregisterPane(EditorIntelPane pane) {
+    if (activePane == pane) requests.cancelPending();
     _panes.remove(pane);
     if (_activePane == pane) _activePane = null;
   }
@@ -81,6 +88,7 @@ class DesktopIntelSession {
     _visible = visible;
     status.setVisible(visible);
     if (!visible) {
+      requests.cancelPending();
       diagnostics.clear();
       locations.clear();
     }
@@ -117,6 +125,7 @@ class DesktopIntelSession {
 
   void dispose() {
     _disposed = true;
+    requests.cancelPending();
     unawaited(_router.close());
     for (final entry in _attached.values) {
       entry.detach();

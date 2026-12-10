@@ -22,6 +22,7 @@ import '../../lsp/capabilities.dart';
 import '../../protocol.dart';
 import '../gutter.dart';
 import '../open_editor.dart';
+import 'code_actions.dart';
 import 'completion_controller.dart';
 import 'completion_overlay.dart';
 import 'desktop_intel_session.dart';
@@ -87,6 +88,17 @@ class EditorIntelPane {
       },
       onOutcome: (outcome, recompute) =>
           reportEditOutcome(outcome, onRecompute: recompute),
+    );
+    codeActions = CodeActionsController(
+      doc: doc,
+      bridge: session.bridge,
+      client: session.client,
+      caps: session.caps,
+      status: session.status,
+      diagnostics: session.diagnostics,
+      applier: applier,
+      showMenu: _showCodeActions,
+      onOutcome: reportEditOutcome,
     );
     completion = CompletionController(
       client: session.client,
@@ -157,6 +169,26 @@ class EditorIntelPane {
         geometry: geometry,
         reveal: reveal,
       ),
+      GutterColumn(
+        id: 'code-actions',
+        width: 16,
+        build: (context, line) => ValueListenableBuilder(
+          valueListenable: codeActions.bulbVisible,
+          builder: (context, visible, child) {
+            if (!visible || doc.caret.line != line) {
+              return const SizedBox.shrink();
+            }
+            return Tooltip(
+              message: AppLocalizations.of(context).editor_code_actions,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => unawaited(codeActions.openMenu()),
+                child: const Icon(Icons.lightbulb_outline, size: 14),
+              ),
+            );
+          },
+        ),
+      ),
     ];
     session.registerPane(this);
     if (focus.hasFocus) session.activatePane(this);
@@ -182,6 +214,7 @@ class EditorIntelPane {
   late final EditApplier applier;
   late final RenamePopup renamePopup;
   late final RenameFlow rename;
+  late final CodeActionsController codeActions;
   late final PullDiagnostics pullDiagnostics;
   late final List<GutterColumn> gutterColumns;
   late final IntelDecorations decorations;
@@ -192,6 +225,8 @@ class EditorIntelPane {
   late Pos _previousCaret;
 
   void _edited(DocChangeBatch batch) {
+    popups.hide('menu');
+    codeActions.caretMoved();
     hover.dismiss();
     if (!focus.hasFocus || !batch.local || batch.changes.length != 1) {
       completion.dismiss();
@@ -215,9 +250,26 @@ class EditorIntelPane {
         comparePositions(caret, _previousCaret) != 0) {
       completion.caretMoved();
       signature.caretMoved();
+      codeActions.caretMoved();
     }
     _previousCaret = caret;
     _caretRevision = revision;
+  }
+
+  void _showCodeActions(List<fx.CodeAction> actions) {
+    final anchor = geometry.caretRect();
+    if (anchor == null) return;
+    popups.show(
+      'menu',
+      anchor,
+      CodeActionsMenu(
+        actions: actions,
+        onChoose: (action) {
+          popups.hide('menu');
+          unawaited(codeActions.execute(action));
+        },
+      ),
+    );
   }
 
   void _focusChanged() {
@@ -439,6 +491,7 @@ class EditorIntelPane {
     session.unregisterPane(this);
     rename.cancel();
     renamePopup.cancel();
+    codeActions.dispose();
     navigation.dispose();
     hierarchy.dispose();
     pullDiagnostics.dispose();

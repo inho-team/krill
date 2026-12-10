@@ -10,6 +10,7 @@ use krill_client::attach::Stream;
 use krill_client::events::EventLines;
 use krill_client::{Client, ClientError, ConnectOptions};
 use krill_protocol::api::{AttachParams, ViewerRole};
+use krill_protocol::lsp::LSP_REQUEST;
 use krill_protocol::paths::SessionPaths;
 use serde_json::Value;
 
@@ -61,9 +62,10 @@ impl Session {
     /// Also returns an error if JSON or transport fails.
     pub fn call(&self, method: String, params_json: String) -> Result<String> {
         let params: Value = serde_json::from_slice(&params_json.into_bytes())?;
+        let timeout = rpc_timeout(&method);
         let response = self
             .client
-            .call_json(method, params, RPC_TIMEOUT)
+            .call_json(method, params, timeout)
             .map_err(rpc_error)?;
         Ok(serde_json::to_string(&response)?)
     }
@@ -155,6 +157,15 @@ fn installed_daemon(home: &Path, executable_suffix: &str) -> PathBuf {
         .join(format!("krill-daemon{executable_suffix}"))
 }
 
+fn rpc_timeout(method: &str) -> Duration {
+    if method == LSP_REQUEST {
+        // Let the daemon report its 30-second LSP timeout before the transport expires.
+        Duration::from_secs(35)
+    } else {
+        RPC_TIMEOUT
+    }
+}
+
 fn rpc_error(error: ClientError) -> anyhow::Error {
     match error {
         ClientError::Rpc(error) => match error.data {
@@ -169,11 +180,19 @@ fn rpc_error(error: ClientError) -> anyhow::Error {
 #[cfg(test)]
 mod tests {
     use std::path::Path;
+    use std::time::Duration;
 
     use krill_protocol::rpc::RpcError;
     use serde_json::json;
 
-    use super::{ClientError, installed_daemon, rpc_error};
+    use super::{ClientError, RPC_TIMEOUT, installed_daemon, rpc_error, rpc_timeout};
+
+    #[test]
+    fn deferred_lsp_response_outlives_the_default_bridge_timeout() {
+        assert!(rpc_timeout("lsp.request") > Duration::from_secs(30));
+        assert_eq!(rpc_timeout("lsp.cancel"), RPC_TIMEOUT);
+        assert_eq!(rpc_timeout("doc.change"), RPC_TIMEOUT);
+    }
 
     #[test]
     fn rpc_error_appends_data_line() {

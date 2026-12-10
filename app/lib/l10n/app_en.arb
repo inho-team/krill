@@ -628,6 +628,8 @@
   "editor_edit_file_changed": "This file changed",
   "editor_edit_apply": "Apply",
   "editor_rename_name": "New name",
+  "editor_action_empty": "No actions available",
+  "editor_code_actions": "Code actions",
   "editor_rename_unavailable": "Cannot rename here",
   "editor_rename_no_edits": "No places to rename were found",
   "editor_edit_change_count": "{count} edits",
