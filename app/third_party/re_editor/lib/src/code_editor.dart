@@ -401,6 +401,12 @@ class CodeEditorState extends State<CodeEditor> {
     render.reveal(position);
   }
 
+  /// Rebuilds this editor's rendered lines after external spans change.
+  void refreshSpans() {
+    final render = _editorKey.render;
+    if (render != null && render.hasSize) render.forceRepaint();
+  }
+
   void foldAtCursor() => _chunkController.collapse(_editingController.selection.extentIndex);
 
   void unfoldAtCursor() => _chunkController.expand(_editingController.selection.extentIndex);

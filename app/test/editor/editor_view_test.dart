@@ -3,12 +3,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:krill_app/editor/desktop/editor_view.dart';
 import 'package:krill_app/editor/document.dart';
 import 'package:krill_app/editor/protocol.dart';
+import 'package:krill_app/editor/syntax.dart';
 import 'package:krill_app/l10n/app_localizations.dart';
 import 'package:krill_app/l10n/delegates.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:re_editor/re_editor.dart';
 
 import 'document_test.dart' show FakeEditorRpc, other, path;
+import 'syntax_test.dart' show HighlightFake;
 
 const _mac = TargetPlatformVariant({TargetPlatform.macOS});
 
@@ -24,6 +26,45 @@ Future<void> _pump(WidgetTester tester, EditorView editor) async {
 }
 
 void main() {
+  testWidgets('syntax_update_repaints_both_views_of_shared_document', (
+    tester,
+  ) async {
+    final highlight = HighlightFake();
+    final doc = EditorDocument(
+      path: path,
+      rpc: FakeEditorRpc(),
+      syntax: (_, _) async => highlight,
+    );
+    await tester.runAsync(doc.open);
+    final styled = [0, 0];
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: appLocalizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: Row(
+            children: [
+              for (var pane = 0; pane < 2; pane++)
+                Expanded(child: _countingView(doc, styled, pane)),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final request = highlight.requests.last;
+    request.$4.complete(
+      SpansResult(request.$1, 0, const [
+        LineSpans(0, [SyntaxSpan(0, 1, 'keyword')]),
+      ]),
+    );
+    await tester.pump();
+    expect(styled, everyElement(greaterThan(0)));
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(doc.close);
+    doc.dispose();
+  }, variant: _mac);
+
   testWidgets('full_snapshot_keeps_controller_undo_fold_and_scroll', (
     tester,
   ) async {
@@ -69,7 +110,7 @@ void main() {
     lines[0] = 'local line 0';
     expect(controller.text, lines.join('\r\n'));
     await tester.pumpWidget(const SizedBox());
-      await tester.pump(const Duration(milliseconds: 10));
+    await tester.pump(const Duration(milliseconds: 10));
     scroll.dispose();
     await tester.runAsync(doc.close);
     doc.dispose();
@@ -151,3 +192,13 @@ void main() {
     doc.dispose();
   }, variant: _mac);
 }
+
+EditorView _countingView(EditorDocument doc, List<int> styled, int pane) =>
+    EditorView(
+      doc: doc,
+      forceReadOnly: true,
+      extra: (line) {
+        if (doc.spanCache?.line(line)?.isNotEmpty == true) styled[pane]++;
+        return const [];
+      },
+    );

@@ -147,7 +147,7 @@ class _EditorViewState extends State<EditorView> {
     }
   }
 
-  void _repaint() => _doc.controller.forceRepaint();
+  void _repaint() => widget.editorKey.currentState?.refreshSpans();
 
   @override
   void dispose() {

@@ -2270,10 +2270,13 @@ class _CodeLineEditingControllerDelegate implements CodeLineEditingController {
 
   set delegate(CodeLineEditingController value) {
     for (final listener in _listeners) {
+      _delegate.removeListener(listener);
       value.addListener(listener);
     }
     _delegate = value;
-    notifyListeners();
+    for (final listener in List.of(_listeners)) {
+      listener();
+    }
   }
 
   @override
