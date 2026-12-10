@@ -16,8 +16,9 @@
 | P9 | code_line.dart, _code_line.dart | 탭 들여쓰기·내어쓰기 | .editorconfig 지원 | 아니요 |
 | P10 | code_line.dart, _code_line.dart, code_text_edit.dart | UTF-16 편집 묶음, 접힘 위치 변환, 외부·로컬 편집 | 데몬과 편집 동기화 | 아니요 |
 | P11 | code_shortcuts.dart, _code_shortcuts.dart, _code_line.dart | 줄 삭제를 ⌘⇧K로 이동, ⌥⇧↑/↓ 줄 복제 | 계약 단축키와 여러 커서 확장 | 아니요 |
+| P12 | _code_input.dart | 입력 컨트롤러를 해제할 때 문서와 위젯 참조를 제거 | Flutter가 마지막 입력 연결을 보관할 때 닫힌 편집기와 문서가 메모리에 남는 문제 방지 | 예 |
 
 여러 커서는 `_CodeLineEditingControllerImpl.value`의 묶음 기록과
 `_CodeLineEditingCacheNode`의 선택 상태를 넓히면 된다.
 
-갱신 절차는 새 커밋을 받고 P1–P11을 다시 적용한 뒤 이 사본의 테스트를 통과시키는 것이다.
+갱신 절차는 새 커밋을 받고 P1–P12를 다시 적용한 뒤 이 사본의 테스트를 통과시키는 것이다.
