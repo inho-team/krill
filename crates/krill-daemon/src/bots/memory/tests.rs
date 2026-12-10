@@ -7,7 +7,7 @@ use krill_core::bots::memory::store;
 use krill_core::bots::registry::{self, Bot, BotAgent, BotRole, NewBot};
 use krill_protocol::paths::SessionPaths;
 
-use super::{commit, prepare_flush, prepare_log};
+use super::{append_auto, commit, prepare_flush};
 use crate::store_handle::StoreHandle;
 
 const HEADINGS: &str = "# 업무 선호도\n\n# 업무 프로세스\n\n# 작업 기록\n";
@@ -57,8 +57,62 @@ fn fixture() -> (Temp, StoreHandle, Bot) {
 }
 
 fn auto(db: &StoreHandle, bot: &Bot, text: &str) {
-    let (edit, _) = prepare_log(db, bot, STAMP, text, true, 2).unwrap();
+    let _updated = append_auto(db, bot, STAMP, text, 2).unwrap();
+}
+
+fn assert_one_queued(db: &StoreHandle, bot: &Bot, reason: &str) {
+    let queued = super::db::queued(db, bot.id).unwrap();
+    assert_eq!(queued, ["- 2026-12-10 14:02 queued work"]);
+    db.with(|db| {
+        db.tx(|tx| {
+            let items = inbox::list(tx, false)?;
+            assert_eq!(items.len(), 1);
+            assert_eq!(items[0].kind, inbox::InboxKind::BotMemoryBroken);
+            assert!(items[0].body.contains(reason), "{}", items[0].body);
+            Ok(())
+        })
+    })
+    .unwrap();
+}
+
+fn assert_queued_line_flushes(db: &StoreHandle, bot: &Bot) {
+    let path = bot.home.join("MEMORY.md");
+    fs::write(&path, HEADINGS).unwrap();
+    let edit = prepare_flush(db, bot, 3).unwrap().unwrap();
     let _updated = commit(db, &edit).unwrap();
+    assert_eq!(
+        fs::read_to_string(path).unwrap(),
+        format!("{HEADINGS}- {STAMP} queued work\n")
+    );
+    assert!(super::db::queued(db, bot.id).unwrap().is_empty());
+    db.with(|db| {
+        db.tx(|tx| {
+            assert!(inbox::list(tx, false)?.is_empty());
+            Ok(())
+        })
+    })
+    .unwrap();
+}
+
+#[test]
+fn auto_line_is_queued_when_memory_is_not_utf8() {
+    let (_temp, db, bot) = fixture();
+    fs::write(bot.home.join("MEMORY.md"), [0xff]).unwrap();
+    auto(&db, &bot, "queued work");
+    assert_one_queued(&db, &bot, "UTF-8");
+    assert_queued_line_flushes(&db, &bot);
+}
+
+#[test]
+fn auto_line_is_queued_when_memory_path_is_a_directory() {
+    let (_temp, db, bot) = fixture();
+    let path = bot.home.join("MEMORY.md");
+    fs::remove_file(&path).unwrap();
+    fs::create_dir(&path).unwrap();
+    auto(&db, &bot, "queued work");
+    assert_one_queued(&db, &bot, "일반 파일");
+    fs::remove_dir(&path).unwrap();
+    assert_queued_line_flushes(&db, &bot);
 }
 
 #[test]

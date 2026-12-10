@@ -60,28 +60,29 @@ pub(super) fn finish(changes: &Changes<'_>, tx: &Transaction<'_>) -> Result<Vec<
 
 fn finish_queue(changes: &Changes<'_>, tx: &Transaction<'_>) -> Result<Option<i64>, StoreError> {
     let bot = changes.bot;
-    let count = match &changes.queue {
+    let body = match &changes.queue {
         Queue::Keep => return Ok(None),
         Queue::Drain => {
             drop(store::queue_drain(tx, bot.id)?);
-            0
+            None
         }
-        Queue::Add(line) => {
-            let count = store::queue_push(tx, bot.id, line, changes.now)?;
-            let removed = store::queue_take_overflow(tx, bot.id, QUEUE_KEEP)?;
-            count - removed.len()
+        Queue::Add { line, reason, trim } => {
+            let mut count = store::queue_push(tx, bot.id, line, changes.now)?;
+            if *trim {
+                count -= store::queue_take_overflow(tx, bot.id, QUEUE_KEEP)?.len();
+            }
+            Some(format!(
+                "봇 {}의 작업 기록 {count}줄이 대기 중입니다. {reason}",
+                bot.name
+            ))
         }
     };
-    let body = format!(
-        "봇 {}의 MEMORY.md 형식이 깨져 작업 기록 {count}줄이 대기 중입니다.",
-        bot.name
-    );
     sync_item(
         tx,
         InboxKind::BotMemoryBroken,
         Some(&bot.name),
         "봇 메모리 파일을 고쳐 주세요",
-        (count > 0).then_some(body.as_str()),
+        body.as_deref(),
         changes.now,
     )
 }

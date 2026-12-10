@@ -130,15 +130,9 @@ fn log(server: &Server, request: &wire::MemoryLog) -> Result<Value, RpcError> {
     if let Some(result) = receipt.peek(server)? {
         return Ok(result);
     }
-    let (changes, result) = memory::prepare_log(
-        &server.store,
-        &bot,
-        &memory::stamp(),
-        &request.text,
-        false,
-        now(),
-    )
-    .map_err(write_error)?;
+    let (changes, result) =
+        memory::prepare_log(&server.store, &bot, &memory::stamp(), &request.text, now())
+            .map_err(write_error)?;
     persist(
         server,
         &receipt,

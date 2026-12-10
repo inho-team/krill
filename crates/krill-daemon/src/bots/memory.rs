@@ -77,7 +77,12 @@ impl Snapshot {
     }
 
     pub(crate) fn text(&self) -> io::Result<&str> {
-        std::str::from_utf8(self.bytes.as_deref().unwrap_or_default()).map_err(io::Error::other)
+        std::str::from_utf8(self.bytes.as_deref().unwrap_or_default()).map_err(|error| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("MEMORY.md의 UTF-8 인코딩이 잘못되었습니다. {error}"),
+            )
+        })
     }
 
     pub(crate) fn parse(&self) -> Result<MemoryDoc, MemoryWriteError> {
@@ -88,7 +93,11 @@ impl Snapshot {
 enum Queue {
     Keep,
     Drain,
-    Add(String),
+    Add {
+        line: String,
+        reason: String,
+        trim: bool,
+    },
 }
 
 pub(crate) struct Changes<'a> {
@@ -208,27 +217,22 @@ pub(crate) fn prepare_log<'a>(
     bot: &'a Bot,
     stamp: &str,
     text: &str,
-    auto: bool,
     now: i64,
 ) -> Result<(Changes<'a>, MemoryLogResult), MemoryWriteError> {
-    let fitted;
-    let text = if auto {
-        fitted = memory::fit_line(text);
-        &fitted
-    } else {
-        let _ = memory::validate_line(text).map_err(MemoryWriteError::Item)?;
-        text
-    };
-    let line = format!("- {stamp} {text}");
+    let _ = memory::validate_line(text).map_err(MemoryWriteError::Item)?;
+    prepare_log_entry(store, bot, stamp, text, now)
+}
+
+fn prepare_log_entry<'a>(
+    store: &StoreHandle,
+    bot: &'a Bot,
+    stamp: &str,
+    text: &str,
+    now: i64,
+) -> Result<(Changes<'a>, MemoryLogResult), MemoryWriteError> {
     let snapshot = Snapshot::read(bot)?;
+    let mut doc = snapshot.parse()?;
     let queued = db::queued(store, bot.id)?;
-    let mut doc = match snapshot.parse() {
-        Ok(doc) => doc,
-        Err(MemoryWriteError::Broken(_)) if auto => {
-            return prepare_queue(bot, now, &queued, line);
-        }
-        Err(error) => return Err(error),
-    };
     let mut archived = collect_queue(&mut doc, &queued)?;
     archived.extend(doc.append_log(stamp, text));
     let count = archive_count(&archived);
@@ -238,7 +242,7 @@ pub(crate) fn prepare_log<'a>(
     Ok((
         changes,
         MemoryLogResult {
-            line,
+            line: format!("- {stamp} {text}"),
             archived: count,
         },
     ))
@@ -248,12 +252,7 @@ fn archive_count(lines: &[Archived]) -> u32 {
     u32::try_from(lines.len()).unwrap_or(u32::MAX)
 }
 
-fn prepare_queue<'a>(
-    bot: &'a Bot,
-    now: i64,
-    queued: &[String],
-    line: String,
-) -> Result<(Changes<'a>, MemoryLogResult), MemoryWriteError> {
+fn spill_queue(bot: &Bot, queued: &[String]) -> io::Result<Vec<FileChange>> {
     let overflow = (queued.len() + 1).saturating_sub(QUEUE_KEEP);
     let archived = queued
         .iter()
@@ -267,16 +266,7 @@ fn prepare_queue<'a>(
             })
         })
         .collect::<io::Result<Vec<_>>>()?;
-    let count = archive_count(&archived);
-    let mut changes = Changes::new(bot, now, Queue::Add(line.clone()));
-    changes.files = archives(&bot.home, archived)?;
-    Ok((
-        changes,
-        MemoryLogResult {
-            line,
-            archived: count,
-        },
-    ))
+    archives(&bot.home, archived)
 }
 
 fn prepare_flush<'a>(
@@ -350,25 +340,61 @@ pub(super) fn record_session(
     upsert_session(tx, &new, now()).map(drop)
 }
 
-/// Records a work entry, queuing automatic entries while the document is malformed.
-pub(crate) fn append_log(
-    server: &Server,
+fn append_auto(
+    store: &StoreHandle,
     bot: &Bot,
+    stamp: &str,
     text: &str,
-    auto: bool,
-) -> Result<String, MemoryWriteError> {
-    let _guard = lock(server);
-    let (changes, result) = prepare_log(&server.store, bot, &stamp(), text, auto, now())?;
-    notify(server, commit(&server.store, &changes)?);
-    Ok(result.line)
+    now: i64,
+) -> Result<Vec<i64>, MemoryWriteError> {
+    let text = memory::fit_line(text);
+    let result = prepare_log_entry(store, bot, stamp, &text, now)
+        .and_then(|(changes, _)| commit(store, &changes));
+    let reason = match result {
+        Ok(ids) => return Ok(ids),
+        Err(error @ MemoryWriteError::Db(_)) => return Err(error),
+        Err(error) => error.to_string(),
+    };
+    let queued = db::queued(store, bot.id)?;
+    let mut changes = Changes::new(
+        bot,
+        now,
+        Queue::Add {
+            line: format!("- {stamp} {text}"),
+            reason,
+            trim: true,
+        },
+    );
+    let spill = spill_queue(bot, &queued)
+        .map_err(MemoryWriteError::Io)
+        .and_then(|files| {
+            changes.files = files;
+            commit(store, &changes)
+        });
+    match spill {
+        Ok(ids) => Ok(ids),
+        Err(error @ MemoryWriteError::Db(_)) => Err(error),
+        Err(error) => {
+            if let Queue::Add { reason, trim, .. } = &mut changes.queue {
+                *reason = format!("{reason} 보관 파일도 갱신할 수 없습니다. {error}");
+                *trim = false;
+            }
+            changes.files.clear();
+            commit(store, &changes)
+        }
+    }
 }
 
 /// Records a committed ticket or job change without affecting its outcome.
 pub(crate) fn record_auto(server: &Server, name: &str, text: &str) {
     match server.store.with(|db| db.tx(|tx| registry::get(tx, name))) {
         Ok(Some(bot)) => {
-            if let Err(error) = append_log(server, &bot, text, true) {
-                diagnostic(format_args!("cannot record work for bot {name}: {error}"));
+            let _guard = lock(server);
+            match append_auto(&server.store, &bot, &stamp(), text, now()) {
+                Ok(ids) => notify(server, ids),
+                Err(error) => {
+                    diagnostic(format_args!("cannot record work for bot {name}: {error}"));
+                }
             }
         }
         Ok(None) => diagnostic(format_args!("cannot record work for missing bot {name}")),
