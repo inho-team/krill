@@ -5,7 +5,7 @@ import 'dart:math';
 import 'dart:ui' as ui;
 import 'dart:collection';
 
-import 'package:flutter/cupertino.dart';
+import 'package:cupertino_ui/cupertino_ui.dart' show cupertinoTextSelectionControls;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
@@ -47,4 +47,3 @@ part 'code_scroll.dart';
 part 'code_span.dart';
 part 'code_toolbar.dart';
 part 'code_text_edit.dart';
-part 'debug/_trace.dart';

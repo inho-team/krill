@@ -18,8 +18,13 @@
 | P11 | code_shortcuts.dart, _code_shortcuts.dart, _code_line.dart | 줄 삭제를 ⌘⇧K로 이동, ⌥⇧↑/↓ 줄 복제 | 계약 단축키와 여러 커서 확장 | 아니요 |
 | P12 | _code_input.dart | 입력 컨트롤러를 해제할 때 문서와 위젯 참조를 제거 | Flutter가 마지막 입력 연결을 보관할 때 닫힌 편집기와 문서가 메모리에 남는 문제 방지 | 예 |
 | P13 | _code_editable.dart, _code_floating_cursor.dart | 키·포인터·편집 상태가 5초 동안 바뀌지 않으면 캐럿을 켜 둔 채 깜박임을 멈춤. 포인터 이동은 현재 깜박임을 유지하면서 유휴 시점만 늦춤 | 유휴 편집기에서 캐럿 때문에 계속 화면을 다시 그리는 문제 방지 | 예 |
+| P14 | re_editor.dart, code_editor.dart, _code_field.dart, debug/_trace.dart, krill_editor_geometry_test.dart | Flutter 3.50 API로 색·키 처리 이관, 미사용 import와 추적 코드 제거 | 사본 단독 분석 경고 0건 | 예 |
 
-여러 커서는 `_CodeLineEditingControllerImpl.value`의 묶음 기록과
-`_CodeLineEditingCacheNode`의 선택 상태를 넓히면 된다.
+## P-MC 여러 커서
 
-갱신 절차는 새 커밋을 받고 P1–P13을 다시 적용한 뒤 이 사본의 테스트를 통과시키는 것이다.
+고정 커밋은 상류 HEAD와 같은 `7426377`이다. 이 패치부터 상류 추적을 멈추고 상류 수정은 체리픽으로 가져온다. 새 로직은 `_code_multi_*.dart`, `code_multi_selection.dart`, `code_text_edit.dart`에 둔다. 상류 파일에는 연결 분기와 필드를 더하며 각 변경 지점 바로 앞에 `// KRILL(multi-cursor): <reason>`을 붙인다. 상류 파일에는 `dart format`을 실행하지 않는다.
+
+| 파일 | 변경 지점 | 이유 |
+| --- | --- | --- |
+
+표시 주석은 현재 0개다. 사본 루트에서 `grep -rc "KRILL(multi-cursor)" lib/src | grep -v ':0'`으로 확인한다.
