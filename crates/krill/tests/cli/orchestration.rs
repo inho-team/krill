@@ -95,6 +95,405 @@ fn id(value: &Value) -> String {
     value.as_i64().unwrap().to_string()
 }
 
+fn write_slots(f: &Fixture) {
+    fs::write(
+        f.home.join("config.toml"),
+        concat!(
+            "[orch]\nhandover_after = 2\nmax_parallel_checks = 2\n",
+            "[[orch.slots]]\nname = 'light'\nagent = 'claude'\non_repeat = 'promote'\n",
+            "[[orch.slots]]\nname = 'core'\nagent = 'claude'\nmodel = 'm'\n",
+        ),
+    )
+    .unwrap();
+}
+
+#[test]
+fn worker_start_without_slots_behaves_as_before() {
+    let f = Fixture::new();
+    let terminal = f.run("exec /bin/cat");
+    let started = start_worker(
+        &f,
+        &terminal,
+        &install(&f, IDLE_WORKER),
+        &["--spec", "Legacy", "--model", "m"],
+    );
+    assert_eq!(
+        started
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect::<Vec<_>>(),
+        [
+            "cwd",
+            "dispatch_id",
+            "holder_pid",
+            "next",
+            "request_id",
+            "run_id",
+            "task_id",
+            "terminal",
+            "worktree"
+        ]
+    );
+    let shown = call(
+        &f,
+        &terminal,
+        &["worker-show", "--dispatch", &id(&started["dispatch_id"])],
+    );
+    assert_eq!(shown["dispatch"]["agent"], "claude");
+    assert!(shown["dispatch"]["slot"].is_null());
+}
+
+#[test]
+fn worker_start_kind_uses_folded_slot() {
+    let f = Fixture::new();
+    write_slots(&f);
+    let terminal = f.run("exec /bin/cat");
+    let output = text(
+        orch(&f, &terminal)
+            .env("PATH", install(&f, IDLE_WORKER))
+            .args([
+                "worker-start",
+                "--kind",
+                "ui",
+                "--spec",
+                "UI",
+                "--no-agent-args",
+                "--json",
+            ])
+            .output()
+            .unwrap(),
+    );
+    let started: Value = json_result(&output);
+    let shown = call(
+        &f,
+        &terminal,
+        &["worker-show", "--dispatch", &id(&started["dispatch_id"])],
+    );
+    assert_eq!(shown["dispatch"]["slot"], "core");
+    assert_eq!(shown["dispatch"]["slot_index"], 1);
+    assert_ne!(shown["dispatch"]["promote_allowed"], true);
+    let slots: Value = json_result(&f.ok(&["orchestration", "slots", "--json"]));
+    assert_eq!(slots["slots"][1]["model"], "m");
+    assert_eq!(slots["kinds"]["ui"], "core");
+}
+
+fn task_with_ui_kind(f: &Fixture, terminal: &str) -> String {
+    drop(call(
+        f,
+        terminal,
+        &["run-create", "--objective", "Slot dispatch"],
+    ));
+    let created = call(
+        f,
+        terminal,
+        &["task-create", "--kind", "ui", "--spec", "UI"],
+    );
+    id(created.pointer("/task/id").unwrap())
+}
+
+fn dispatch_saved_task(f: &Fixture, kind_override: &[&str], [kind, slot]: [&str; 2]) {
+    let terminal = f.run("exec /bin/cat");
+    let task = task_with_ui_kind(f, &terminal);
+    drop(call(
+        f,
+        &terminal,
+        &["run-create", "--objective", "Newer run"],
+    ));
+    let output = text(
+        orch(f, &terminal)
+            .env("PATH", install(f, IDLE_WORKER))
+            .args(["worker-start", "--task", &task, "--json"])
+            .args(kind_override)
+            .output()
+            .unwrap(),
+    );
+    let started: Value = json_result(&output);
+    let shown = call(
+        f,
+        &terminal,
+        &[
+            "worker-show",
+            "--id",
+            &id(started.get("dispatch_id").unwrap()),
+        ],
+    );
+    assert_eq!(
+        shown.pointer("/dispatch/kind").and_then(Value::as_str),
+        Some(kind)
+    );
+    assert_eq!(
+        shown.pointer("/dispatch/slot").and_then(Value::as_str),
+        Some(slot)
+    );
+    assert_eq!(
+        shown
+            .pointer("/dispatch/promote_allowed")
+            .and_then(Value::as_bool)
+            .unwrap_or_default(),
+        slot == "light"
+    );
+    let listed = call(
+        f,
+        &terminal,
+        &["task-list", "--run", &id(started.get("run_id").unwrap())],
+    );
+    assert_eq!(
+        listed.pointer("/tasks/0/kind").and_then(Value::as_str),
+        Some("ui")
+    );
+}
+
+#[test]
+fn worker_start_reads_stored_task_kind() {
+    let f = Fixture::new();
+    write_slots(&f);
+    dispatch_saved_task(&f, &[], ["ui", "core"]);
+}
+
+#[test]
+fn worker_start_overrides_kind_for_dispatch_only() {
+    let f = Fixture::new();
+    write_slots(&f);
+    dispatch_saved_task(&f, &["--kind", "test"], ["test", "light"]);
+}
+
+#[test]
+fn worker_start_requires_agent_when_slots_are_unconfigured() {
+    let f = Fixture::new();
+    let terminal = f.run("exec /bin/cat");
+    let task = task_with_ui_kind(&f, &terminal);
+    let output = orch(&f, &terminal)
+        .args(["worker-start", "--task", &task, "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    let message = String::from_utf8(output.stderr).unwrap();
+    assert!(message.contains("슬롯") && message.contains("--agent"));
+}
+
+#[test]
+fn slots_errors_name_the_config_file_and_key() {
+    let f = Fixture::new();
+    let config = f.home.join("config.toml");
+    for (contents, key) in [
+        ("[[orch.slots]]\nname = 'one'\nagent = 'invalid'\n", "agent"),
+        (
+            "[[orch.slots]]\nname = 'one'\nagent = 'claude'\n[[orch.slots]]\nname = 'one'\nagent = 'codex'\n",
+            "orch.slots[1].name",
+        ),
+        ("[orch.kinds]\nui = 'missing'\n", "orch.kinds.ui"),
+    ] {
+        fs::write(&config, contents).unwrap();
+        let output = f
+            .cli()
+            .args(["orchestration", "slots", "--json"])
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1));
+        let result: Value = json(&String::from_utf8(output.stdout).unwrap());
+        let message = result["error"]["message"].as_str().unwrap();
+        assert!(
+            message.contains(config.to_str().unwrap()) && message.contains(key),
+            "{message}"
+        );
+    }
+}
+
+#[test]
+fn worker_start_retry_reads_stored_kind_and_promotes_one_slot() {
+    let f = Fixture::new();
+    write_slots(&f);
+    let terminal = f.run("exec /bin/cat");
+    let path = install(&f, IDLE_WORKER);
+    let start = |args: &[&str]| -> Value {
+        json_result(&text(
+            orch(&f, &terminal)
+                .env("PATH", &path)
+                .args(["worker-start", "--keep-open", "--json"])
+                .args(args)
+                .output()
+                .unwrap(),
+        ))
+    };
+    let report_failure = |worker: &Value| {
+        drop(call(
+            &f,
+            &id(&worker["terminal"]),
+            &[
+                "send",
+                "--type",
+                "worker_done",
+                "--outcome",
+                "failed",
+                "--subject",
+                "Blocked",
+                "--body",
+                "Cannot continue",
+            ],
+        ));
+    };
+    let client = f.client().unwrap();
+    let first = start(&["--spec", "Routine", "--kind", "test"]);
+    report_failure(&first);
+    let second = start(&["--retry-of", &id(&first["dispatch_id"])]);
+    let second_id = second["dispatch_id"].as_i64().unwrap();
+    let retried = show_dispatch(&client, second_id);
+    assert_eq!(retried["dispatch"]["slot"], "light");
+    report_failure(&second);
+    let handed_over = show_dispatch(&client, second_id);
+    assert_eq!(handed_over["dispatch"]["status"], "handover");
+    let third = start(&["--retry-of", &second_id.to_string(), "--promote"]);
+    let promoted = show_dispatch(&client, third["dispatch_id"].as_i64().unwrap());
+    assert_eq!(promoted["dispatch"]["slot"], "core");
+    assert_eq!(promoted["dispatch"]["promoted"], true);
+}
+
+#[test]
+fn cli_fenced_worker_uses_coordinator_head_and_rejects_current() {
+    let f = Fixture::new();
+    let root = f.home.join("repo");
+    drop(fence_repo(&root));
+    drop(git_at(&root, &["branch", "previous-base"]));
+    let coordinator = coordinator_at(&f, &root);
+    drop(text(
+        f.cli()
+            .current_dir(&root)
+            .args(["repo", "add", "."])
+            .output()
+            .unwrap(),
+    ));
+    drop(text(
+        f.cli()
+            .current_dir(&root)
+            .args(["repo", "set-base", "previous-base"])
+            .output()
+            .unwrap(),
+    ));
+    fs::write(root.join("src/api.rs"), "contract\n").unwrap();
+    let head = commit_all(&root, "contract");
+    fs::write(root.join("src/base"), "dirty\n").unwrap();
+    let task = call(
+        &f,
+        &coordinator,
+        &[
+            "task-create",
+            "--kind",
+            "logic",
+            "--spec",
+            "CLI fence",
+            "--allow",
+            "src/**",
+            "--deny",
+            "src/private.rs",
+            "--done-cmd",
+            "true",
+            "--verify-timeout",
+            "42",
+        ],
+    );
+    assert_eq!(task["task"]["fence"]["fence"]["verify_timeout_secs"], 42);
+    let task = id(&task["task"]["id"]);
+    let rejected = orch(&f, &coordinator)
+        .args([
+            "worker-start",
+            "--task",
+            &task,
+            "--agent",
+            "claude",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(!rejected.status.success());
+    let rejected: Value = json(&String::from_utf8(rejected.stdout).unwrap());
+    assert_eq!(rejected["error"]["code"], errors::FENCE_REQUIRES_WORKTREE);
+    assert!(
+        rejected["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("--worktree new")
+    );
+    let started: Value = json_result(&text(
+        orch(&f, &coordinator)
+            .env("PATH", install(&f, IDLE_WORKER))
+            .env("KRILL_WORKTREES", f.home.join("worktrees"))
+            .args([
+                "worker-start",
+                "--task",
+                &task,
+                "--agent",
+                "claude",
+                "--worktree",
+                "new",
+                "--json",
+            ])
+            .output()
+            .unwrap(),
+    ));
+    assert_eq!(started["skipped_uncommitted"], value!(["src/base"]));
+    assert_checkout(Path::new(started["cwd"].as_str().unwrap()), &head);
+}
+
+#[test]
+fn cli_contract_takeover_and_escalation_reason() {
+    let f = Fixture::new();
+    let root = f.home.join("repo");
+    let head = fence_repo(&root);
+    let coordinator = coordinator_at(&f, &root);
+    let edit = |args: &[&str]| call(&f, &coordinator, args);
+    assert_eq!(
+        edit(&["run-contract", "--add", "src/**", "--add", "api/**"])["contract"],
+        value!(["src/**", "api/**"])
+    );
+    assert_eq!(
+        edit(&["run-contract", "--remove", "api/**"])["contract"],
+        value!(["src/**"])
+    );
+    assert_eq!(
+        edit(&["run-contract", "--list"])["contract"],
+        value!(["src/**"])
+    );
+    let task = id(&edit(&["task-create", "--spec", "Take over"])["task"]["id"]);
+    let takeover = edit(&[
+        "task-takeover",
+        "--task",
+        &task,
+        "--workdir",
+        root.to_str().unwrap(),
+    ]);
+    assert_eq!(takeover["dispatch"]["base_commit"], head);
+    assert_eq!(takeover["dispatch"]["mode"], "takeover");
+    let worker = start_worker(
+        &f,
+        &coordinator,
+        &install(&f, IDLE_WORKER),
+        &["--spec", "Escalate"],
+    );
+    let reported = call(
+        &f,
+        &id(&worker["terminal"]),
+        &[
+            "send",
+            "--type",
+            "escalation",
+            "--reason",
+            "question_unanswerable",
+            "--subject",
+            "Blocked",
+            "--body",
+            "Need a decision",
+        ],
+    );
+    let inbox = edit(&["peek", "--types", "escalation"]);
+    assert_eq!(inbox["messages"][0]["sequence"], reported["sequence"]);
+    assert_eq!(
+        inbox["messages"][0]["payload"]["reason"],
+        "question_unanswerable"
+    );
+}
+
 #[test]
 fn orchestration_worker_question_reply_and_completion() {
     let f = Fixture::new();

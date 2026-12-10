@@ -10,9 +10,11 @@ use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
 use uuid::Uuid;
 
-use super::{Error, RPC_TIMEOUT, options, terminal};
+use super::{Error, RPC_TIMEOUT, options, run, terminal};
+use crate::agents::config;
 use crate::output;
 
+mod decision;
 mod mail;
 mod worker;
 
@@ -34,7 +36,14 @@ enum Action {
     },
     RunCurrent,
     RunList,
+    RunContract(RunContract),
     TaskCreate(TaskCreate),
+    TaskTakeover {
+        #[arg(long)]
+        task: i64,
+        #[arg(long)]
+        workdir: Option<PathBuf>,
+    },
     TaskList {
         #[arg(long = "run")]
         run_id: Option<i64>,
@@ -49,7 +58,8 @@ enum Action {
         #[arg(long)]
         note: Option<String>,
     },
-    WorkerStart(worker::Start),
+    Slots,
+    WorkerStart(Box<worker::Start>),
     WorkerShow {
         #[arg(long, alias = "id")]
         dispatch: i64,
@@ -77,6 +87,13 @@ enum Action {
         to: Option<String>,
     },
     Reply(mail::Reply),
+    Decide(decision::Decide),
+    DecideAnswer(decision::Answer),
+    DecisionShow {
+        #[arg(long)]
+        id: i64,
+    },
+    DecisionList(decision::List),
     RequestShow {
         #[arg(long)]
         request: String,
@@ -99,6 +116,47 @@ struct TaskCreate {
     spec_file: Option<PathBuf>,
     #[arg(long, value_parser = parse_deps)]
     deps: Option<Dependencies>,
+    #[arg(long, value_parser = task_kind)]
+    kind: Option<wire::TaskKind>,
+    #[command(flatten)]
+    fence: FenceArgs,
+}
+
+#[derive(Args)]
+#[command(group(clap::ArgGroup::new("contract_action").args(["add", "remove", "list"]).required(true).multiple(true)))]
+struct RunContract {
+    #[arg(long = "run")]
+    run_id: Option<i64>,
+    #[arg(long, conflicts_with = "list")]
+    add: Vec<String>,
+    #[arg(long, conflicts_with = "list")]
+    remove: Vec<String>,
+    #[arg(long = "list", id = "list")]
+    _list: bool,
+}
+
+#[derive(Args)]
+struct FenceArgs {
+    #[arg(long)]
+    allow: Vec<String>,
+    #[arg(long)]
+    deny: Vec<String>,
+    #[arg(long)]
+    done_cmd: Vec<String>,
+    #[arg(long)]
+    verify_timeout: Option<u32>,
+}
+
+impl FenceArgs {
+    fn into_wire(self) -> Option<wire::Fence> {
+        let fence = wire::Fence {
+            allow: self.allow,
+            deny: self.deny,
+            done_cmds: self.done_cmd,
+            verify_timeout_secs: self.verify_timeout,
+        };
+        (fence != wire::Fence::default()).then_some(fence)
+    }
 }
 
 struct Session {
@@ -189,10 +247,13 @@ pub(super) fn execute(args: Orchestration, json: bool) -> Result<(), Error> {
         action @ (Action::RunCreate { .. }
         | Action::RunCurrent
         | Action::RunList
+        | Action::RunContract(_)
+        | Action::TaskTakeover { .. }
+        | Action::Slots
         | Action::TaskCreate(_)
         | Action::TaskList { .. }
         | Action::TaskUpdate { .. }) => run_task(&session, action),
-        Action::WorkerStart(args) => worker::start(&session, args),
+        Action::WorkerStart(args) => worker::start(&session, *args),
         Action::WorkerShow { dispatch } => session.read(
             wire::WORKER_SHOW,
             &wire::WorkerId { id: dispatch },
@@ -239,6 +300,10 @@ pub(super) fn execute(args: Orchestration, json: bool) -> Result<(), Error> {
             )
         }
         Action::Reply(args) => mail::reply(&session, args),
+        Action::Decide(args) => decision::decide(&session, args),
+        Action::DecideAnswer(args) => decision::answer(&session, args),
+        Action::DecisionShow { id } => decision::show(&session, id),
+        Action::DecisionList(args) => decision::list(&session, &args),
         Action::RequestShow { request } => session.read(
             wire::REQUEST_SHOW,
             &wire::RequestKey {
@@ -266,7 +331,13 @@ fn run_task(session: &Session, action: Action) -> Result<Value, Error> {
         }
         Action::RunCurrent => session.read(wire::RUN_CURRENT, &session.caller()?, RPC_TIMEOUT),
         Action::RunList => session.read(wire::RUN_LIST, &Empty {}, RPC_TIMEOUT),
+        Action::RunContract(args) => run_contract(session, args),
         Action::TaskCreate(args) => create_task(session, args),
+        Action::TaskTakeover { task, workdir } => takeover(session, task, workdir),
+        Action::Slots => config::load(&session.options.paths)?
+            .orch
+            .unwrap_or_default()
+            .table(),
         Action::TaskList { run_id, ready } => session.read(
             wire::TASK_LIST,
             &wire::TaskList {
@@ -305,11 +376,45 @@ fn create_task(session: &Session, args: TaskCreate) -> Result<Value, Error> {
             title: args.title,
             spec,
             deps: args.deps.unwrap_or_default().0,
-            kind: None,
-            fence: None,
+            kind: args.kind,
+            fence: args.fence.into_wire(),
         },
         &key,
     )
+}
+
+fn run_contract(session: &Session, args: RunContract) -> Result<Value, Error> {
+    let key = session.key()?;
+    session.mutation(
+        wire::RUN_CONTRACT,
+        &wire::RunContract {
+            key: key.clone(),
+            run_id: args.run_id,
+            add: args.add,
+            remove: args.remove,
+        },
+        &key,
+    )
+}
+
+fn takeover(session: &Session, task_id: i64, workdir: Option<PathBuf>) -> Result<Value, Error> {
+    let key = session.key()?;
+    let workdir = workdir.map(fs::canonicalize).transpose()?;
+    session.mutation(
+        wire::TASK_TAKEOVER,
+        &wire::TaskTakeover {
+            key: key.clone(),
+            task_id,
+            workdir,
+            env: run::environment()?,
+        },
+        &key,
+    )
+}
+
+fn task_kind(text: &str) -> Result<wire::TaskKind, String> {
+    text.parse()
+        .map_err(|()| format!("지원하지 않는 작업 종류입니다: {text}"))
 }
 
 #[derive(Clone, Default)]

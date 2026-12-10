@@ -315,6 +315,7 @@ fn call<P: Serialize, R: DeserializeOwned>(
     Ok(client.call_with_timeout(method, params, RPC_TIMEOUT)?)
 }
 
+#[derive(Debug)]
 pub(crate) struct Error {
     pub(crate) code: u8,
     pub(crate) message: String,

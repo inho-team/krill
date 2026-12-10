@@ -33,6 +33,8 @@ pub(super) struct Send {
     dispatch_id: Option<i64>,
     #[arg(long, value_parser = outcome)]
     outcome: Option<wire::WorkerOutcome>,
+    #[arg(long, value_parser = reason)]
+    reason: Option<wire::EscalationReason>,
 }
 
 #[derive(Args)]
@@ -87,6 +89,10 @@ fn outcome(text: &str) -> Result<wire::WorkerOutcome, serde_json::Error> {
     serde_json::from_value(Value::String(text.into()))
 }
 
+fn reason(text: &str) -> Result<wire::EscalationReason, serde_json::Error> {
+    serde_json::from_value(Value::String(text.into()))
+}
+
 pub(super) fn send(session: &Session, args: Send) -> Result<Value, Error> {
     let key = session.key()?;
     let body = body(args.body, args.body_file)?;
@@ -101,7 +107,7 @@ pub(super) fn send(session: &Session, args: Send) -> Result<Value, Error> {
             task_id: args.task_id,
             dispatch_id: args.dispatch_id,
             outcome: args.outcome,
-            reason: None,
+            reason: args.reason,
         },
         &key,
     )

@@ -21,6 +21,131 @@ use super::{Empty, json_result};
 
 use wire::DECISION_SHOW as SHOW;
 
+#[test]
+fn decision_cli_round_trip_and_pagination() {
+    let f = Fixture::new();
+    let terminal = coordinator(&f);
+    let human = f.run("exec /bin/cat");
+    let file = f.home.join("draft.json");
+    std::fs::write(&file, serde_json::to_vec(&draft(None)).unwrap()).unwrap();
+    let file = file.to_str().unwrap();
+    let first = call(&f, &terminal, &["decide", "--file", file]);
+    let first_id = id(&first["decision"]["id"]);
+    let appended = call(
+        &f,
+        &terminal,
+        &["decide", "--append", &first_id, "--file", file],
+    );
+    assert_eq!(appended["decision"]["items"].as_array().unwrap().len(), 2);
+    let answered = call(
+        &f,
+        &human,
+        &[
+            "decide-answer",
+            "--id",
+            &first_id,
+            "--pick",
+            "1=a",
+            "--text",
+            "2=b=c",
+        ],
+    );
+    assert_eq!(answered["decision"]["status"], "answered");
+    assert_eq!(answered["decision"]["answers"]["2"]["text"], "b=c");
+    let shown = call(&f, &human, &["decision-show", "--id", &first_id]);
+    assert_eq!(shown["decision"], answered["decision"]);
+    let second = call(&f, &terminal, &["decide", "--file", file]);
+    let second_id = id(&second["decision"]["id"]);
+    let cancelled = call(&f, &terminal, &["decide", "--cancel", &second_id]);
+    assert_eq!(cancelled["decision"]["status"], "cancelled");
+    let page = call(
+        &f,
+        &terminal,
+        &["decision-list", "--include-closed", "--limit", "1"],
+    );
+    assert_eq!(page["next_before"], second["decision"]["id"]);
+    let next = page["next"].as_str().unwrap();
+    assert!(next.contains(&format!("--before {second_id}")));
+    assert!(next.contains("--include-closed") && next.contains("--limit 1"));
+    assert!(page["decisions"][0].get("items").is_none());
+    let older = call(
+        &f,
+        &terminal,
+        &["decision-list", "--include-closed", "--before", &second_id],
+    );
+    assert_eq!(older["decisions"][0]["id"], first["decision"]["id"]);
+    assert!(older["next_before"].is_null());
+}
+
+#[test]
+fn decision_cli_rejects_invalid_flag_combinations_before_connecting() {
+    let f = Fixture::new();
+    assert!(
+        f.ok(&["orchestration", "decide", "--help"])
+            .contains("--append")
+    );
+    for args in [
+        &["decide"][..],
+        &["decide", "--append", "1"],
+        &["decide", "--cancel", "1", "--file", "missing.json"],
+        &["decide", "--cancel", "1", "--append", "2"],
+        &["decide-answer", "--id", "1"],
+        &[
+            "decide-answer",
+            "--id",
+            "1",
+            "--recommended",
+            "--pick",
+            "1=a",
+        ],
+        &["decide-answer", "--id", "1", "--text", "0=bad"],
+    ] {
+        let output = f.cli().arg("orchestration").args(args).output().unwrap();
+        assert_eq!(output.status.code(), Some(2), "{args:?}");
+    }
+}
+
+#[test]
+fn decision_cli_preserves_agent_forbidden_error() {
+    let f = Fixture::new();
+    let terminal = coordinator(&f);
+    let opened = decide(&f.client().unwrap(), &open_request(&terminal, None));
+    let decision = id(&opened["id"]);
+    for args in [
+        &["decide-answer", "--id", &decision, "--recommended"][..],
+        &["decision-show", "--id", &decision],
+    ] {
+        let output = super::orch(&f, &terminal)
+            .args(args)
+            .arg("--json")
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1));
+        let result: Value = super::json(&String::from_utf8(output.stdout).unwrap());
+        assert_eq!(result["error"]["code"], errors::DECISION_FORBIDDEN);
+    }
+}
+
+#[test]
+fn decision_cli_cannot_claim_the_gui_caller() {
+    let f = Fixture::new();
+    let terminal = coordinator(&f);
+    let opened = decide(&f.client().unwrap(), &open_request(&terminal, None));
+    let decision = id(&opened["id"]);
+    for args in [
+        &["decide-answer", "--id", &decision, "--recommended"][..],
+        &["decision-show", "--id", &decision],
+    ] {
+        let output = super::orch(&f, "0")
+            .env("KRILL_TERMINAL_ID", &terminal)
+            .args(args)
+            .arg("--json")
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2));
+    }
+}
+
 fn create_run(f: &Fixture, terminal: &str) -> i64 {
     let run = call(
         f,

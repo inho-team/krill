@@ -174,7 +174,7 @@ argv     = 기본 인자  +  슬롯 인자  +  ["--model", 모델]  +  ["--", pr
 - run 단위로 `run-contract --add <glob>`을 쓴다. 그 run의 울타리 task 전부에서 금지 경로가 된다. 코디네이터는 계약 파일을 먼저 커밋하고 여기에 올린다.
 - 저장소 `krill.toml`의 `[orch] protected = [...]`는 그 저장소의 모든 울타리 task에서 금지다.
 - 최종 금지 = run contract ∪ krill.toml protected ∪ task deny ∪ `krill.toml` 자체. 금지가 허용보다 우선한다.
-- **`krill.toml` 읽는 시점:** CLI가 `task-create`·`worker-start` 때 코디네이터 쪽 저장소의 `krill.toml` `[orch]`(`protected`, `done_cmds`, `test_patterns`, `package_patterns`)를 읽는다. 읽은 값은 task의 `fence` JSON에 스냅샷으로 넣는다. 데몬은 검사 때 워커 workdir의 `krill.toml`을 읽지 않는다. 워커가 그 파일을 고쳐 명령이나 금지 목록을 바꾸지 못하게 하려는 것이다(내 판단). 울타리 task에서 `krill.toml` 자체는 항상 금지 경로다.
+- **`krill.toml` 읽는 시점:** 데몬이 task 생성 트랜잭션에서 코디네이터 쪽 저장소 루트의 `krill.toml` `[orch]`(`protected`, `done_cmds`, `test_patterns`, `package_patterns`)를 읽어 task의 `fence` JSON에 스냅샷을 저장한다. 검사에는 저장된 스냅샷을 사용한다. 울타리 task에서 `krill.toml` 자체는 항상 금지 경로다.
 - glob은 gitignore 문법이고, worktree 루트 기준이다. krill-core가 이미 쓰는 `ignore` 0.4.35의 override 매처로 판정한다. 새 의존성은 없다.
 
 **완료 기준 명령의 출처**
