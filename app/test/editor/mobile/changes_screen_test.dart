@@ -18,7 +18,9 @@ const origin = SessionRef(
   term: TermInfo(id: 5, label: 'Session', agent: 'claude'),
 );
 
-Future<Fleet> testFleet(FakeEditorDaemon daemon) async {
+Future<(Fleet, MachinesStore)> makeTestFleet(
+  List<FakeEditorDaemon> daemons,
+) async {
   final store = MachinesStore(
     list: () async => const [
       MachineInfo(
@@ -32,8 +34,20 @@ Future<Fleet> testFleet(FakeEditorDaemon daemon) async {
     forget: (_) async {},
   );
   await store.load();
-  final fleet = Fleet(store: store, create: (_) => daemon);
+  final remaining = daemons.iterator;
+  final fleet = Fleet(
+    store: store,
+    create: (_) {
+      remaining.moveNext();
+      return remaining.current;
+    },
+  );
   await fleet.resume();
+  return (fleet, store);
+}
+
+Future<Fleet> testFleet(FakeEditorDaemon daemon) async {
+  final (fleet, store) = await makeTestFleet([daemon]);
   addTearDown(() {
     fleet.dispose();
     store.dispose();

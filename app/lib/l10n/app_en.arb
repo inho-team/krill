@@ -773,5 +773,22 @@
         "type": "int"
       }
     }
+  },
+  "editor_m_view_file": "View file",
+  "editor_m_lease_other": "{device} is editing this file",
+  "editor_m_edit_here": "Edit here",
+  "editor_m_edit": "Edit",
+  "editor_m_too_large": "This large file opened in read-only mode",
+  "editor_m_cannot_open_large": "This file is too large to open",
+  "editor_m_forbidden": "Files outside this folder cannot be opened",
+  "editor_m_deleted_on_disk": "This file was deleted from disk",
+  "editor_m_review_only": "Read only on your phone",
+  "editor_m_file_error": "Could not open the file",
+  "@editor_m_lease_other": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
   }
 }

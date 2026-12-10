@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../../mobile/connection_line.dart';
 import '../../mobile/first_connection.dart';
 import '../../mobile/fleet.dart';
 import '../../model/protocol.dart';
@@ -16,7 +17,10 @@ import '../syntax.dart';
 import '../unified_diff.dart';
 import 'changes_screen.dart';
 import 'code_view.dart';
+import 'file_screen.dart';
 import 'inline_diff.dart';
+import 'lease_banner.dart';
+import 'mobile_doc.dart';
 
 class DiffScreen extends StatefulWidget {
   const DiffScreen({
@@ -27,6 +31,7 @@ class DiffScreen extends StatefulWidget {
     required this.entry,
     required this.origin,
     this.syntax = rustSyntaxHighlighter,
+    this.onEdit,
   });
 
   final Fleet fleet;
@@ -34,6 +39,7 @@ class DiffScreen extends StatefulWidget {
   final GitEntry entry;
   final SessionRef origin;
   final SyntaxHighlighterFactory syntax;
+  final OpenMobileEdit? onEdit;
 
   @override
   State<DiffScreen> createState() => _DiffScreenState();
@@ -43,7 +49,10 @@ class _DiffScreenState extends State<DiffScreen> {
   final _code = MobileCodeController();
   StreamSubscription<DocEvent>? _events;
   StreamSubscription<void>? _reconnected;
-  EditorDocument? _doc;
+  late final MobileEditorRpc _rpc;
+  MobileDoc? _mobile;
+  Future<MobileDoc>? _opening;
+  EditorDocument? get _doc => _mobile?.doc;
   Timer? _debounce;
   SpanCache? _oldCache;
   String? _oldText, _oldPath;
@@ -60,12 +69,10 @@ class _DiffScreenState extends State<DiffScreen> {
   @override
   void initState() {
     super.initState();
-    final machine = widget.fleet.machines[widget.machineId];
-    if (machine != null) {
-      final rpc = MachineEditorRpc(machine);
-      _events = rpc.docEvents.listen(_onDocEvent);
-      _reconnected = rpc.reconnected.listen((_) => _scheduleRefresh());
-    }
+    _rpc = MobileEditorRpc(widget.fleet, widget.machineId);
+    _rpc.addListener(_documentChanged);
+    _events = _rpc.docEvents.listen(_onDocEvent);
+    _reconnected = _rpc.reconnected.listen((_) => _scheduleRefresh());
     unawaited(_load());
   }
 
@@ -126,7 +133,7 @@ class _DiffScreenState extends State<DiffScreen> {
     try {
       final machine = widget.fleet.machines[widget.machineId];
       if (machine == null) throw const RpcFailure(-32004, 'unavailable');
-      final rpc = MachineEditorRpc(machine);
+      final rpc = _rpc;
       final patch = await _patch(rpc, relative);
       if (!mounted || request != _request) return;
       final binary = patch['binary'] == true;
@@ -136,20 +143,23 @@ class _DiffScreenState extends State<DiffScreen> {
       String? snapshot = widget.entry.deleted ? '' : null;
 
       if (!binary && !widget.entry.deleted) {
-        var doc = _doc;
-        if (doc == null) {
-          doc = EditorDocument(
-            path: _absolute,
+        var mobile = _mobile;
+        if (mobile == null) {
+          final opening = _opening ??= MobileDoc.open(
+            machine,
+            _absolute,
             rpc: rpc,
             syntax: widget.syntax,
-            autoLease: false,
           );
-          _doc = doc;
-          doc.addListener(_documentChanged);
-          await doc.open();
+          mobile = await opening;
           if (!mounted || request != _request) return;
-          _absolute = doc.path;
+          if (_mobile == null) {
+            _mobile = mobile;
+            mobile.addListener(_documentChanged);
+          }
+          _absolute = mobile.doc.path;
         }
+        final doc = mobile.doc;
         if (doc.isAttached) {
           snapshot = doc.dirty || doc.diskState == DiskState.changedOnDisk
               ? await _diskText(rpc, doc.path)
@@ -285,12 +295,42 @@ class _DiffScreenState extends State<DiffScreen> {
     unawaited(_events?.cancel());
     unawaited(_reconnected?.cancel());
     _oldCache?.dispose();
-    if (_doc case final doc?) {
-      doc.removeListener(_documentChanged);
-      unawaited(doc.close().whenComplete(doc.dispose));
-    }
+    _rpc.removeListener(_documentChanged);
+    _mobile?.removeListener(_documentChanged);
+    unawaited(_close());
+
     _code.dispose();
     super.dispose();
+  }
+
+  Future<void> _close() async {
+    try {
+      final mobile = _mobile ?? await _opening;
+      await mobile?.close();
+    } finally {
+      _rpc.dispose();
+    }
+  }
+
+  void _openFile() {
+    final mobile = _mobile;
+    if (mobile == null) return;
+    unawaited(
+      Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => FileScreen(
+            fleet: widget.fleet,
+            machineId: widget.machineId,
+            root: widget.root,
+            path: mobile.doc.path,
+            origin: widget.origin,
+            initialLine: _topLine,
+            document: mobile,
+            onEdit: widget.onEdit,
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -298,14 +338,26 @@ class _DiffScreenState extends State<DiffScreen> {
     final copy = AppLocalizations.of(context);
     final failure = _doc?.failure == OpenFailure.binary;
     return Scaffold(
-      appBar: AppBar(title: MobileTitle(editorBasename(_relative))),
+      appBar: AppBar(
+        title: MobileTitle(editorBasename(_relative)),
+        actions: [
+          if (_mobile != null && !_binary && !failure)
+            IconButton(
+              tooltip: copy.editor_m_view_file,
+              onPressed: _openFile,
+              icon: const Icon(Icons.description_outlined),
+            ),
+        ],
+      ),
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            ConnectionLine(fleet: widget.fleet, machineId: widget.machineId),
             _Strip(_relative),
             if (_truncated) _Strip(copy.editor_m_diff_truncated),
-            if (_doc?.dirty == true) _Strip(copy.editor_m_dirty_elsewhere),
+            if (_doc?.dirty == true)
+              EditorBanner(copy.editor_m_dirty_elsewhere),
             Expanded(
               child: switch ((_ready, _failed, _binary || failure)) {
                 (false, _, _) => const Center(

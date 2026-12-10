@@ -767,10 +767,27 @@
   "editor_m_diff_error": "diff를 불러오지 못했어요",
   "editor_m_diff_empty": "표시할 텍스트 diff가 없어요",
   "editor_m_fold": "{n}줄 접힘",
+  "editor_m_view_file": "파일 보기",
+  "editor_m_lease_other": "{device}에서 편집 중이에요",
+  "editor_m_edit_here": "여기서 편집",
+  "editor_m_edit": "편집",
+  "editor_m_too_large": "파일이 커서 읽기 전용으로 열었어요",
+  "editor_m_cannot_open_large": "파일이 너무 커서 열 수 없어요",
+  "editor_m_forbidden": "이 폴더 밖의 파일은 열 수 없어요",
+  "editor_m_deleted_on_disk": "디스크에서 파일이 지워졌어요",
+  "editor_m_review_only": "폰에서는 읽기만 해요",
+  "editor_m_file_error": "파일을 열지 못했어요",
   "@editor_m_fold": {
     "placeholders": {
       "n": {
         "type": "int"
+      }
+    }
+  },
+  "@editor_m_lease_other": {
+    "placeholders": {
+      "device": {
+        "type": "String"
       }
     }
   }
