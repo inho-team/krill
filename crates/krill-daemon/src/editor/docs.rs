@@ -22,6 +22,15 @@ use super::{Actor, ConnId, EditorError, Outbox};
 
 pub(crate) const DOC_EVENT_BYTES: usize = wire::MAX_PENDING;
 
+pub(super) fn wire_path(path: &Path) -> String {
+    let path = path.to_string_lossy();
+    if cfg!(windows) {
+        krill_protocol::uri::strip_windows_verbatim_prefix(&path).into_owned()
+    } else {
+        path.into_owned()
+    }
+}
+
 /// Receives document changes in lock order.
 ///
 /// Callbacks run under the document lock and must not reenter `DocStore`.
@@ -161,14 +170,14 @@ impl DocStore {
         self.outbox.send_all(
             doc.openers.iter().copied(),
             &Event::Doc {
-                path: old.to_string_lossy().into_owned(),
+                path: wire_path(old),
                 kind: DocEventKind::Renamed,
                 version: doc.version,
                 dirty: Some(doc.dirty),
                 changes: None,
                 holder: doc.holder().cloned(),
                 disk_hash: doc.observed_hash.clone(),
-                new_path: Some(new.to_string_lossy().into_owned()),
+                new_path: Some(wire_path(new)),
             },
         );
     }
@@ -242,7 +251,7 @@ impl DocStore {
         for observer in observers {
             observer.attached(path, actor.conn);
         }
-        Ok(doc.opened(actor))
+        Ok(doc.opened(actor, path))
     }
 
     fn load(&self, path: &Path) -> Result<Doc, EditorError> {
@@ -567,7 +576,7 @@ impl DocStore {
             return;
         }
         let mut event = Event::Doc {
-            path: path.to_string_lossy().into_owned(),
+            path: wire_path(path),
             kind,
             version: doc.version,
             dirty: Some(doc.dirty),
@@ -615,8 +624,9 @@ impl Doc {
         }
     }
 
-    fn opened(&self, actor: &Actor) -> DocOpenResult {
+    fn opened(&self, actor: &Actor, path: &Path) -> DocOpenResult {
         DocOpenResult {
+            path: wire_path(path),
             version: self.version,
             text: self.text.clone(),
             disk_hash: self.observed_hash.clone(),

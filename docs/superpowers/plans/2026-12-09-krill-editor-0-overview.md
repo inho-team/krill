@@ -55,7 +55,7 @@
 | --- | --- | --- |
 | `fs.read` | `{ path }` → `{ text: Option<String>, binary: bool, hash, read_only: bool }` | 1 |
 | `fs.write` | `{ key, path, text, base_hash: Option<String> }` → `{ hash }` / `fs_conflict` | 1 |
-| `doc.open` | `{ path }` → `DocOpen { version: i64, text, disk_hash: Option<String>, dirty: bool, lease: Option<Holder>, you: Holder, read_only: bool }` | 1 |
+| `doc.open` | `{ path }` → `DocOpen { path: String, version: i64, text, disk_hash: Option<String>, dirty: bool, lease: Option<Holder>, you: Holder, read_only: bool }` | 1 |
 | `doc.close` | `{ path }` → `{}` | 1 |
 | `doc.change` | `{ key, path, version, changes: Vec<Change> }` → `{ version }` / `doc_not_leased`·`doc_version_mismatch` | 1 |
 | `doc.lease` | `{ key, path }` → `{ version, text, you: Holder }` (임대 가져오기, 미저장 내용 포함) | 1 |
@@ -82,6 +82,7 @@
 
 - `Holder { conn: String, device: String }`. `conn`은 연결 id의 10진 문자열, `device`는 로컬이면 `"local"`, 원격이면 기기 ID. **자기 임대 판별은 `you`와 `Holder` 전체 비교**로 한다. (1-2, 4-2, 7-1)
 - `doc.open`은 **임대를 자동으로 잡지 않는다.** 편집하려면 `doc.lease`를 부른다. 같은 연결이 이미 연 문서에 `doc.open`을 다시 부르면 현재 상태를 돌려주는 재동기화다(열기 횟수는 늘지 않는다). (1-2, 7-4)
+- `doc.open` 응답의 `path`는 데몬이 정규화한 절대 경로다. Windows의 `\\?\` 접두사는 벗기고 UNC 경로의 선행 `\\`는 유지한다. 앱은 응답과 `Doc` 이벤트의 `path`에 공통으로 쓰이는 이 문자열을 문서 키로 사용한다.
 - 모든 연결이 닫은 뒤 남은 복구 파일은 다음 `doc.open`이 버퍼로 다시 불러오고 `dirty: true`로 돌려준다. (4-6)
 - `doc.save`의 `expect_missing` 기본값은 `false`다. 기본 저장에서 `base_hash: None`이면 디스크 해시가 버퍼의 `disk_hash`와 같을 때만 쓰고, `Some(h)`면 디스크 해시가 `h`일 때만 덮어쓴다. 해시가 다르면 `fs_conflict`를 반환한다. `expect_missing: true`면 디스크에 경로가 없을 때 버퍼 내용으로 새 파일을 만들고, 이미 파일이 있으면 `fs_conflict`를 반환한다. 이 경우 `base_hash`는 사용하지 않는다. 디스크 파일이 읽기 상한을 넘으면 `fs_too_large`를 반환한다. 성공하면 `Doc{kind:"saved"}`. 앱은 덮어쓰기에 `fs.write`를 쓰지 않는다. (1-5, 4-5, 7-5)
 - `EditStep`(LSP `documentChanges`와 같은 순서로 차례 적용):

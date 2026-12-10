@@ -20,6 +20,7 @@ class FakeEditorRpc implements EditorRpc {
   Holder you = owner;
   Holder? lease;
   String text = 'abc';
+  String? canonicalPath;
   int version = 1;
   bool disconnectEdits = false;
   bool binary = false;
@@ -48,6 +49,7 @@ class FakeEditorRpc implements EditorRpc {
       'doc.open' when openError != null => throw openError!,
       'doc.open' when binary => throw const RpcFailure(-1, 'fs_binary'),
       'doc.open' => {
+        'path': canonicalPath,
         'version': version,
         'text': text,
         'disk_hash': diskHash,
@@ -389,5 +391,35 @@ void main() {
     expect(rpc.called('doc.close'), isEmpty);
     await registry.release(docs.last);
     expect(rpc.called('doc.close'), hasLength(1));
+  });
+
+  test('registry_shares_canonical_document_for_concurrent_aliases', () async {
+    rpc.canonicalPath = path;
+    final registry = DocRegistry(rpc: rpc);
+    final [first, second] = await Future.wait([
+      registry.acquire('/alias/FILE.rs'),
+      registry.acquire('/another/file.rs'),
+    ]);
+    expect(first, same(second));
+    expect(first.path, path);
+    expect(rpc.called('doc.lease').single['path'], path);
+    final canonical = await registry.acquire(path);
+    expect(canonical, same(first));
+    expect(rpc.called('doc.open'), hasLength(2));
+    first.applyEvent(
+      const DocEvent(
+        path: path,
+        kind: DocEventKind.changed,
+        version: 2,
+        dirty: false,
+        changes: [Change(text: 'canonical event')],
+      ),
+    );
+    expect(second.controller.text, 'canonical event');
+    await registry.release(first);
+    await registry.release(second);
+    expect(rpc.called('doc.close'), isEmpty);
+    await registry.release(canonical);
+    expect(rpc.called('doc.close').single['path'], path);
   });
 }

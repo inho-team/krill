@@ -121,15 +121,15 @@ class EditorDocument extends ChangeNotifier {
   int docLineOf(int displayLine) => controller.docLineOf(displayLine);
   int displayLineOf(int docLine) => controller.displayLineOf(docLine);
 
-  Future<void> open() async {
+  Future<void> open({bool Function(String canonicalPath)? claimPath}) async {
     if (_closed || _attached) return;
     _docEvents ??= rpc.docEvents.listen(applyEvent);
     _reconnected ??= rpc.reconnected.listen(
       (_) => unawaited(_recover(reconnect: true)),
     );
     try {
-      final result = await _openRpc();
-      if (_closed) return;
+      final result = await _openRpc(claimPath: claimPath);
+      if (_closed || result == null) return;
       _applySnapshot(result);
       if (autoLease && result.lease == null && !result.readOnly) {
         await takeLease();
@@ -147,14 +147,24 @@ class EditorDocument extends ChangeNotifier {
     if (!_closed) notifyListeners();
   }
 
-  Future<DocOpenResult> _openRpc() async {
+  Future<DocOpenResult?> _openRpc({
+    bool Function(String canonicalPath)? claimPath,
+  }) async {
     final result = DocOpenResult.fromJson(
       await rpc.call('doc.open', {'path': path}),
     );
+    final wasAttached = _attached;
+    final previous = path;
+    final canonical = result.path;
+    final next = canonical == null || canonical.isEmpty ? previous : canonical;
+    if (!_closed && claimPath != null && !claimPath(next)) return null;
+    path = next;
     _attached = true;
     if (_closed) {
       await rpc.call('doc.close', {'path': path});
       _attached = false;
+    } else if (wasAttached && previous != next) {
+      onRename?.call(previous, next);
     }
     return result;
   }
@@ -581,7 +591,7 @@ class EditorDocument extends ChangeNotifier {
       final lineBreak = controller.options.lineBreak;
       final confirmed = _confirmed?.codeLines.asString(lineBreak);
       final result = await _openRpc();
-      if (_closed || _reconnectPending) return;
+      if (_closed || _reconnectPending || result == null) return;
       if (reconnect) _sizeRejected = false;
       _applySnapshot(result, keepBuffer: true);
       _offline = false;

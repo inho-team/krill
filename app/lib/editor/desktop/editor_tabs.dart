@@ -125,6 +125,7 @@ class EditorTabs extends ChangeNotifier {
     int? line,
     int? character,
   }) async {
+    if (kind is! HistoryTab) kind = kind.at(registry.canonicalPath(kind.path));
     final tabs = _tabs.putIfAbsent(spaceId, () => []);
     var tab = tabs
         .where((tab) => tab.kind.identity == kind.identity)
@@ -152,6 +153,8 @@ class EditorTabs extends ChangeNotifier {
         return;
       }
       tab.doc = doc;
+      tab.kind = tab.kind.at(doc.path);
+      _rename(tab.root, doc.path);
       doc.addListener(_changed);
       _notices[tab] = doc.notices.listen((notice) => onNotice?.call(notice));
       _changed();

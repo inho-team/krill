@@ -131,6 +131,39 @@ fn doc_events_reach_only_openers() {
 }
 
 #[test]
+fn doc_open_path_matches_event_path() {
+    let mut daemon = Daemon::new();
+    let mut writer = daemon.client();
+    let root = project(&daemon, &mut writer);
+    let file = root.join("file.rs");
+    fs::write(&file, "old").unwrap();
+    let sep = std::path::MAIN_SEPARATOR;
+    let alias = format!("{}{sep}.{sep}file.rs", root.display());
+    let open = writer.call("doc.open", json!({"path":alias}));
+    let canonical = open["path"].as_str().expect("canonical doc.open path");
+    assert!(!canonical.starts_with(r"\\?\"));
+    assert_eq!(
+        fs::canonicalize(canonical).unwrap(),
+        fs::canonicalize(file).unwrap()
+    );
+    let _lease = writer.call(
+        "doc.lease",
+        json!({"key":{"request_id":"lease"},"path":canonical}),
+    );
+    let mut reader = daemon.client();
+    let observed = reader.call("doc.open", json!({"path":canonical}));
+    let channel = subscribe(&mut reader);
+    let _change = writer.call(
+        "doc.change",
+        json!({"key":{"request_id":"change"},"path":canonical,"version":1,"changes":[{"text":"next"}]}),
+    );
+    assert_eq!(observed["path"], canonical);
+    let event = reader.event(channel);
+    assert_eq!(event["kind"], "changed");
+    assert_eq!(event["path"], canonical);
+}
+
+#[test]
 fn fs_write_to_open_doc_acts_like_external_write() {
     let mut daemon = Daemon::new();
     let mut a = daemon.client();
@@ -174,7 +207,7 @@ fn resource_rename_updates_the_wire_path() {
     let from = project.join("old");
     let to = project.join("new");
     fs::write(&from, "on disk").unwrap();
-    let _open = client.call("doc.open", json!({"path":from}));
+    let open = client.call("doc.open", json!({"path":from}));
     let channel = subscribe(&mut client);
     let result = client.call(
         "edit.apply",
@@ -183,12 +216,10 @@ fn resource_rename_updates_the_wire_path() {
     assert_eq!(result["applied"], true);
     let event = client.event(channel);
     assert_eq!(event["kind"], "renamed");
-    assert_eq!(event["path"], json!(from));
-    assert_eq!(event["new_path"], json!(to));
-    assert_eq!(
-        client.call("doc.open", json!({"path":to}))["text"],
-        "on disk"
-    );
+    let reopened = client.call("doc.open", json!({"path":to}));
+    assert_eq!(event["path"], open["path"]);
+    assert_eq!(event["new_path"], reopened["path"]);
+    assert_eq!(reopened["text"], "on disk");
 }
 
 #[test]
@@ -265,7 +296,7 @@ fn case_only_rename_moves_open_document_and_on_disk_name() {
     let upper = root.join("Foo.rs");
     let lower = root.join("foo.rs");
     fs::write(&upper, "target text").unwrap();
-    let _open = client.call("doc.open", json!({"path":upper}));
+    let open = client.call("doc.open", json!({"path":upper}));
     let _lease = client.call(
         "doc.lease",
         json!({"key":{"request_id":"lease"},"path":upper}),
@@ -285,12 +316,10 @@ fn case_only_rename_moves_open_document_and_on_disk_name() {
     assert!(!names.iter().any(|name| name == "Foo.rs"));
     let event = client.event(events);
     assert_eq!(event["kind"], "renamed");
-    assert_eq!(event["path"], json!(upper));
-    assert_eq!(event["new_path"], json!(lower));
-    assert_eq!(
-        client.call("doc.open", json!({"path":lower}))["text"],
-        "unsaved"
-    );
+    let reopened = client.call("doc.open", json!({"path":lower}));
+    assert_eq!(event["path"], open["path"]);
+    assert_eq!(event["new_path"], reopened["path"]);
+    assert_eq!(reopened["text"], "unsaved");
 }
 
 #[test]
