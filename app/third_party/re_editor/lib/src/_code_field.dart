@@ -799,8 +799,9 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
     }
   }
 
-  void forceRepaint() {
-    _paragraphs.clearCache();
+  // KRILL(multi-cursor): Span refresh keeps cached paragraphs with unchanged styles.
+  void forceRepaint({bool clearCache = true}) {
+    if (clearCache) _paragraphs.clearCache();
     _displayParagraphs.clear();
     _updateDisplayRenderParagraphs();
     markNeedsPaint();

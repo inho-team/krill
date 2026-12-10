@@ -38,5 +38,33 @@
 | `re_editor.dart`, `_code_editable.dart`, `_code_field.dart` | 선택 목록 전달, 선택·캐럿 painter | 보이는 줄만 그리며 유휴 전환과 깜박임 위상 공유 |
 | `re_editor.dart`, `code_line.dart`, `_code_line.dart`, `code_shortcuts.dart`, `_code_shortcuts.dart` | ⌘D·⌘⇧L·Esc와 Ctrl 대응 키 | 접힌 문서에서도 리터럴 일치를 찾아 읽기 전용 뷰에서 선택 |
 | `re_editor.dart`, `_code_selection.dart` | Alt 탭과 세로 끌기, 자동 스크롤 | 문단의 픽셀 좌표에서 커서와 줄별 범위를 계산 |
+| `_code_multi_edit.dart`, `_code_multi_occurrence.dart`, `code_lines.dart` | 줄 묶음 직접 순회, 일치 검색 인덱스, 접히지 않은 줄 변환 | 연속 입력과 전체 일치 선택의 복사 및 줄 변환 비용 감소 |
+| `code_editor.dart`, `_code_field.dart`, `_code_paragraph.dart` | 강조 갱신에서 문단 캐시 재사용, 원문으로 문단 조회, 캐시 상한 | 연속 입력 중 문단 배치와 스타일 비교 비용 감소 |
 
-표시 주석은 현재 106개다. 사본 루트에서 `grep -rc "KRILL(multi-cursor)" lib/src | grep -v ':0'`으로 확인한다.
+표시 주석은 `re_editor.dart` 6개, `_code_line.dart` 60개, `code_line.dart` 8개, `_code_editable.dart` 1개, `_code_field.dart` 16개, `_code_selection.dart` 8개, `_code_shortcuts.dart` 3개, `code_shortcuts.dart` 5개, `_code_paragraph.dart` 3개, `code_editor.dart` 1개, `code_lines.dart` 2개로 총 113개다. 사본 루트에서 `grep -rc "KRILL(multi-cursor)" lib/src | grep -v ':0'`으로 확인한다.
+
+사본 시험은 `test/multi_cursor/`의 `selection_model_test.dart`, `edit_engine_test.dart`, `line_ops_test.dart`, `clipboard_test.dart`, `movement_test.dart`, `ime_multi_test.dart`, `render_test.dart`, `occurrence_test.dart`, `gesture_shortcut_test.dart`에 있다. 앱의 RPC·강조·읽기 전용 시험은 `app/test/editor/multi_cursor_document_test.dart`에 있다.
+
+릴리스 브리지를 빌드한 뒤 `app`에서 프로필을 실행한다.
+
+```sh
+mkdir -p build
+python3 tool/gen_fixture.py 10000 build/editor_multi_cursor_fixture.rs
+flutter drive --profile -d macos --driver=test_driver/perf_driver.dart \
+  --target=integration_test/editor_multi_cursor_perf_test.dart \
+  --dart-define="KRILL_MULTI_CURSOR_FIXTURE=$PWD/build/editor_multi_cursor_fixture.rs" \
+  --dart-define=INTEGRATION_TEST_SHOULD_REPORT_RESULTS_TO_NATIVE=false
+```
+
+측정 결과는 `app/build/editor_multi_cursor_perf.json`에 쓴다. 1만 줄 Rust 픽스처를 Menlo 13px, 1280×800, 줄 바꿈 없이 열고 tree-sitter 강조를 켠다. B의 밀집 100줄 가운데 주 커서를 창 안에 둔다. D의 undo와 redo는 A의 마지막 Backspace 직전과 직후 텍스트를 비교한다. 편집 기록이 조작당 한 건이므로 undo 한 번은 마지막 조작을 되돌린다.
+
+Mac mini M1, macOS 26.5.2, Flutter 3.50.2에서 빌드를 마친 arm64 앱에 Profile 드라이버를 다시 연결했다. A와 B는 각각 250회 편집과 250프레임을 수집했다. 수치 단위는 ms다.
+
+| 시나리오 | 연산 | Build p95 | Raster p95 | 판정 |
+| --- | --- | --- | --- | --- |
+| A 흩어진 100개 | p95 4.841 | 8.244 | 1.810 | 연산 기준 4 초과 |
+| B 모인 100개 | p95 4.235 | 17.399 | 1.427 | 연산 기준 4, Build 기준 8.33 초과 |
+| C 전체 일치 100개 | 선택 2.421, 입력 2.706 | | | 통과 |
+| D 되돌리기·다시 실행 | undo 1.626, redo 0.574 | | | 통과 |
+
+같은 빌드의 다른 실행에서는 A 연산 p95 4.908, B 연산 p95 2.178, B Build p95 14.595였다. 공유 호스트의 반복 측정 편차가 있었으며 A 연산과 B Build 기준은 해당 두 실행에서 모두 초과했다.

@@ -195,9 +195,11 @@ class _ParagraphImpl extends IParagraph {
 
 class _CodeParagraphProvider {
 
-  final Map<TextSpan, _ParagraphImpl> _cachedParagraphs;
+  // KRILL(multi-cursor): Key by source text and compare spans only on a hit.
+  final Map<String, (TextSpan, _ParagraphImpl)> _cachedParagraphs;
 
-  ui.TextStyle? _style;
+  // KRILL(multi-cursor): Compare the Flutter style before creating a native style.
+  TextStyle? _style;
   ui.ParagraphConstraints? _constraints;
   ui.ParagraphStyle? _paragraphStyle;
   double? _preferredLineHeight;
@@ -206,8 +208,7 @@ class _CodeParagraphProvider {
   _CodeParagraphProvider() : _cachedParagraphs = {};
 
   void updateBaseStyle(TextStyle style) {
-    final ui.TextStyle uiStyle = style.getTextStyle();
-    if (uiStyle == _style) {
+    if (style == _style) {
       return;
     }
     _paragraphStyle = style.getParagraphStyle(
@@ -220,7 +221,7 @@ class _CodeParagraphProvider {
         forceStrutHeight: true,
       )
     );
-    _style = uiStyle;
+    _style = style;
     final TextPainter painter = TextPainter(
       textDirection: TextDirection.ltr,
     );
@@ -229,6 +230,7 @@ class _CodeParagraphProvider {
       style: style
     );
     _preferredLineHeight = painter.preferredLineHeight;
+    painter.dispose();
     clearCache();
   }
 
@@ -240,16 +242,16 @@ class _CodeParagraphProvider {
     clearCache();
   }
 
-  IParagraph build(TextSpan span, double maxWidth) {
+  IParagraph build(String lineText, TextSpan span, double maxWidth) {
     if (maxWidth != _constraints?.width) {
       _constraints = ui.ParagraphConstraints(
         width: maxWidth
       );
       clearCache();
     }
-    final _ParagraphImpl? cache = _cachedParagraphs[span];
-    if (cache != null) {
-      return cache;
+    final cached = _cachedParagraphs[lineText];
+    if (cached != null && cached.$1 == span) {
+      return cached.$2;
     }
     final _ParagraphImpl impl;
     // Trucate the span if it's too long.
@@ -260,7 +262,11 @@ class _CodeParagraphProvider {
     } else {
       impl = _build(span, plainText, false);
     }
-    _cachedParagraphs[span] = impl;
+    // KRILL(multi-cursor): Bound the cache independently of syntax refreshes.
+    if (cached == null && _cachedParagraphs.length >= 256) {
+      _cachedParagraphs.remove(_cachedParagraphs.keys.first);
+    }
+    _cachedParagraphs[lineText] = (span, impl);
     return impl;
   }
 
@@ -352,7 +358,7 @@ class _CodeParagraphs {
       textSpan: base,
       style: style,
     );
-    return _provider.build(span, maxWidth);
+    return _provider.build(line.text, span, maxWidth);
   }
 
   void clearCache() => _provider.clearCache();

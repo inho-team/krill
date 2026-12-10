@@ -132,13 +132,14 @@ _MultiEditResult _applyCursorEdits(
 
 class _MultiEditWriter {
   _MultiEditWriter(CodeLines source)
-    : _source = source.toList(),
-      _sourceSegments = source.segments;
+    : _sourceSegments = source.segments,
+      _sourceLength = source.length;
 
-  final List<CodeLine> _source;
   final List<CodeLineSegment> _sourceSegments;
+  final int _sourceLength;
   final List<CodeLineSegment> _output = [];
-  List<CodeLine> _pending = [];
+  List<CodeLine> _pending = _newSegment();
+  var _pendingLength = 0;
   var _segmentIndex = 0;
   var _segmentStart = 0;
   var _line = 0;
@@ -160,7 +161,7 @@ class _MultiEditWriter {
       _line = start.index;
     }
     final prefix =
-        (_partial ?? '') + _source[_line].substring(_column, start.offset);
+        (_partial ?? '') + sourceLine(_line).substring(_column, start.offset);
     final newStart = CodeLinePosition(index: _written, offset: prefix.length);
     if (parts.length == 1) {
       _partial = prefix + parts.first;
@@ -185,7 +186,7 @@ class _MultiEditWriter {
   void _flushPartialLine() {
     final partial = _partial;
     if (partial == null) return;
-    _append(CodeLine(partial + _source[_line].substring(_column)));
+    _append(CodeLine(partial + sourceLine(_line).substring(_column)));
     _partial = null;
     _line++;
     _column = 0;
@@ -194,33 +195,44 @@ class _MultiEditWriter {
 
   CodeLines finish() {
     _flushPartialLine();
-    _appendFrom(_line, _source.length);
+    _appendFrom(_line, _sourceLength);
     _flushSegment();
     return CodeLines(_output);
   }
 
-  CodeLine sourceLine(int index) => _source[index];
+  CodeLine sourceLine(int index) => _segmentAt(index)[index - _segmentStart];
+
+  CodeLineSegment _segmentAt(int index) {
+    var segment = _sourceSegments[_segmentIndex];
+    while (index >= _segmentStart + segment.length) {
+      _segmentStart += segment.length;
+      segment = _sourceSegments[++_segmentIndex];
+    }
+    return segment;
+  }
+
+  static List<CodeLine> _newSegment() =>
+      List.filled(_kCodeLineSegamentDefaultSize, const CodeLine(''));
 
   void _append(CodeLine line) {
-    _pending.add(line);
-    if (_pending.length == _kCodeLineSegamentDefaultSize) _flushSegment();
+    _pending[_pendingLength++] = line;
+    if (_pendingLength == _pending.length) _flushSegment();
   }
 
   void _flushSegment() {
-    if (_pending.isEmpty) return;
-    _output.add(CodeLineSegment.of(codeLines: _pending, dirty: true));
-    _pending = [];
+    if (_pendingLength == 0) return;
+    final lines = _pendingLength == _pending.length
+        ? _pending
+        : _pending.sublist(0, _pendingLength);
+    _output.add(CodeLineSegment.of(codeLines: lines, dirty: true));
+    _pending = _newSegment();
+    _pendingLength = 0;
   }
 
   void _appendFrom(int first, int end) {
     while (first < end) {
-      final segment = _sourceSegments[_segmentIndex];
+      final segment = _segmentAt(first);
       final segmentEnd = _segmentStart + segment.length;
-      if (first >= segmentEnd) {
-        _segmentIndex++;
-        _segmentStart = segmentEnd;
-        continue;
-      }
       if (first == _segmentStart && segmentEnd <= end) {
         _flushSegment();
         _output.add(segment.dirty ? segment : segment.copyWith(dirty: true));
@@ -228,7 +240,17 @@ class _MultiEditWriter {
       } else {
         final limit = min(end, segmentEnd);
         while (first < limit) {
-          _append(_source[first++]);
+          final count = min(limit - first, _pending.length - _pendingLength);
+          final nextLength = _pendingLength + count;
+          _pending.setRange(
+            _pendingLength,
+            nextLength,
+            segment.codeLines,
+            first - _segmentStart,
+          );
+          _pendingLength = nextLength;
+          first += count;
+          if (_pendingLength == _pending.length) _flushSegment();
         }
       }
     }

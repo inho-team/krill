@@ -133,22 +133,32 @@ extension _OccurrenceOperations on _CodeLineEditingControllerImpl {
 }
 
 class _OccurrenceText {
-  _OccurrenceText(this.lines, TextLineBreak lineBreak)
-    : text = lines.asString(lineBreak),
-      folded = lines.length != lines.lineCount {
-    var at = 0;
-    while (true) {
-      final next = text.indexOf(lineBreak.value, at);
-      if (next < 0) break;
-      at = next + lineBreak.value.length;
-      starts.add(at);
+  factory _OccurrenceText(CodeLines lines, TextLineBreak lineBreak) {
+    final text = StringBuffer();
+    final starts = <int>[];
+    var folded = false;
+    void writeLine(CodeLine line) {
+      if (starts.isNotEmpty) text.write(lineBreak.value);
+      starts.add(text.length);
+      text.write(line.text);
+      if (line.chunkParent) {
+        folded = true;
+        line.chunks.forEach(writeLine);
+      }
     }
+
+    for (final segment in lines.segments) {
+      segment.codeLines.forEach(writeLine);
+    }
+    return _OccurrenceText._(lines, text.toString(), folded, starts);
   }
+
+  _OccurrenceText._(this.lines, this.text, this.folded, this.starts);
 
   final CodeLines lines;
   final String text;
   final bool folded;
-  final List<int> starts = [0];
+  final List<int> starts;
 
   int _offset(CodeLinePosition point) =>
       starts[folded ? lines.index2lineIndex(point.index) : point.index] +

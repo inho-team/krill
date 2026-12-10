@@ -109,6 +109,10 @@ class SpanCache extends ChangeNotifier {
         _lines.clear();
         continue;
       }
+      if (range.start.line == range.end.line && !change.text.contains('\n')) {
+        _lines.remove(range.start.line);
+        continue;
+      }
       final inserted = '\n'.allMatches(change.text).length;
       final delta = inserted - (range.end.line - range.start.line);
       _lines = {
