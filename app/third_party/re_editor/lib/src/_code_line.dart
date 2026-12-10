@@ -70,8 +70,18 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
     return controller;
   }
 
+  // KRILL(multi-cursor): Reuse movement methods against scratch selections.
+  CodeLineEditingValue? _movementValue;
+
+  @override
+  CodeLineEditingValue get value => _movementValue ?? super.value;
+
   @override
   set value(CodeLineEditingValue value) {
+    if (_movementValue != null) {
+      _movementValue = value;
+      return;
+    }
     _preValue = super.value;
     _lastEditBatch = _applyingExternal ? null : _plannedBatch ??
         CodeEditBatch.between(super.value.codeLines, value.codeLines, lineBreak: lineBreak);
@@ -254,6 +264,25 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
   @override
   void collapseToPrimary() {
     if (hasMultipleSelections) value = value.copyWith(selection: selection);
+  }
+
+  // KRILL(multi-cursor): Publish one normalized update after all movements.
+  void _moveEachSelection(VoidCallback operation) {
+    final current = selections;
+    setSelections([
+      for (final selection in current.items) _replayForSelection(selection, operation),
+    ], primaryIndex: current.primaryIndex);
+    makeCursorVisible();
+  }
+
+  CodeLineSelection _replayForSelection(CodeLineSelection selection, VoidCallback operation) {
+    _movementValue = value.copyWith(selection: selection);
+    try {
+      operation();
+      return _movementValue!.selection;
+    } finally {
+      _movementValue = null;
+    }
   }
 
   @override
@@ -497,6 +526,8 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void moveCursor(AxisDirection direction) {
+    // KRILL(multi-cursor): Replay this movement for each selection.
+    if (hasMultipleSelections) return _moveEachSelection(() => moveCursor(direction));
     switch (direction) {
       case AxisDirection.left:
         if (!selection.isCollapsed) {
@@ -606,6 +637,8 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void moveCursorToLineStart() {
+    // KRILL(multi-cursor): Replay this movement for each selection.
+    if (hasMultipleSelections) return _moveEachSelection(moveCursorToLineStart);
     final String current = extentLine.text;
     final int prefixWhitespaceCount = _prefixWhitespaceCount(current);
     final int offset;
@@ -627,6 +660,8 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void moveCursorToLineEnd() {
+    // KRILL(multi-cursor): Replay this movement for each selection.
+    if (hasMultipleSelections) return _moveEachSelection(moveCursorToLineEnd);
     selection = CodeLineSelection.collapsed(
       index: selection.extentIndex,
       offset: extentLine.length
@@ -636,6 +671,8 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void moveCursorToPageStart() {
+    // KRILL(multi-cursor): Use the primary range for document and page jumps.
+    collapseToPrimary();
     selection = const CodeLineSelection.collapsed(
       index: 0,
       offset: 0
@@ -645,6 +682,8 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void moveCursorToPageEnd() {
+    // KRILL(multi-cursor): Use the primary range for document and page jumps.
+    collapseToPrimary();
     selection = CodeLineSelection.collapsed(
       index: codeLines.length - 1,
       offset: codeLines.last.length
@@ -654,11 +693,15 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void moveCursorToPageUp() {
+    // KRILL(multi-cursor): Use the primary range for document and page jumps.
+    collapseToPrimary();
     _moveCursorByPage(false);
   }
 
   @override
   void moveCursorToPageDown() {
+    // KRILL(multi-cursor): Use the primary range for document and page jumps.
+    collapseToPrimary();
     _moveCursorByPage(true);
   }
 
@@ -690,6 +733,8 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void moveCursorToWordBoundaryBackward() {
+    // KRILL(multi-cursor): Replay this movement for each selection.
+    if (hasMultipleSelections) return _moveEachSelection(moveCursorToWordBoundaryBackward);
     if (selection.extentOffset == 0) {
       final int newIndex = selection.extentIndex - 1;
 
@@ -750,6 +795,8 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void moveCursorToWordBoundaryForward() {
+    // KRILL(multi-cursor): Replay this movement for each selection.
+    if (hasMultipleSelections) return _moveEachSelection(moveCursorToWordBoundaryForward);
     if (selection.extentOffset == extentLine.text.length) {
       final int newIndex = selection.extentIndex + 1;
 
@@ -804,6 +851,8 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void extendSelection(AxisDirection direction) {
+    // KRILL(multi-cursor): Replay this movement for each selection.
+    if (hasMultipleSelections) return _moveEachSelection(() => extendSelection(direction));
     switch (direction) {
       case AxisDirection.left:
         if (selection.extentIndex != 0 || selection.extentOffset != 0) {
@@ -895,6 +944,8 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void extendSelectionToLineStart() {
+    // KRILL(multi-cursor): Replay this movement for each selection.
+    if (hasMultipleSelections) return _moveEachSelection(extendSelectionToLineStart);
     selection = selection.copyWith(
       extentOffset: 0
     );
@@ -903,6 +954,8 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void extendSelectionToLineEnd() {
+    // KRILL(multi-cursor): Replay this movement for each selection.
+    if (hasMultipleSelections) return _moveEachSelection(extendSelectionToLineEnd);
     selection = selection.copyWith(
       extentIndex: selection.extentIndex,
       extentOffset: extentLine.length
@@ -912,6 +965,8 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void extendSelectionToPageStart() {
+    // KRILL(multi-cursor): Use the primary range for document and page jumps.
+    collapseToPrimary();
     selection = selection.copyWith(
       extentIndex: 0,
       extentOffset: 0
@@ -921,6 +976,8 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void extendSelectionToPageEnd() {
+    // KRILL(multi-cursor): Use the primary range for document and page jumps.
+    collapseToPrimary();
     selection = selection.copyWith(
       extentIndex: codeLines.length - 1,
       extentOffset: codeLines.last.length
@@ -930,6 +987,8 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void extendSelectionToWordBoundaryForward() {
+    // KRILL(multi-cursor): Replay this movement for each selection.
+    if (hasMultipleSelections) return _moveEachSelection(extendSelectionToWordBoundaryForward);
     if (selection.extentOffset == 0) {
       final int newIndex = selection.extentIndex - 1;
 
@@ -990,6 +1049,8 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void extendSelectionToWordBoundaryBackward() {
+    // KRILL(multi-cursor): Replay this movement for each selection.
+    if (hasMultipleSelections) return _moveEachSelection(extendSelectionToWordBoundaryBackward);
     if (selection.extentOffset == extentLine.text.length) {
       final int newIndex = selection.extentIndex + 1;
 
@@ -1313,11 +1374,15 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void makeCursorCenterIfInvisible() {
+    // KRILL(multi-cursor): Scroll only after the primary movement is published.
+    if (_movementValue != null) return;
     _render?.makePositionCenterIfInvisible(selection.extent);
   }
 
   @override
   void makeCursorVisible() {
+    // KRILL(multi-cursor): Scratch movement leaves the viewport alone.
+    if (_movementValue != null) return;
     _render?.makePositionVisible(selection.extent);
   }
 
