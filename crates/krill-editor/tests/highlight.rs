@@ -100,6 +100,24 @@ fn later_pattern_wins_for_same_node() {
 }
 
 #[test]
+fn rust_constructor_wins_over_function_call() {
+    let rust = Highlighter::new("rust", "fn f() { Some(x); obj.other(x); }".into()).unwrap();
+    let lines = spans_of(&rust, 0, 0);
+    let spans = &lines.first().unwrap().spans;
+    assert!(spans.contains(&span(9, 13, Kind::Type)), "{spans:?}");
+    assert!(spans.contains(&span(22, 27, Kind::Function)), "{spans:?}");
+}
+
+#[test]
+fn go_function_wins_over_generic_identifier() {
+    let go = Highlighter::new("go", "func f() { other() }".into()).unwrap();
+    let lines = spans_of(&go, 0, 0);
+    let spans = &lines.first().unwrap().spans;
+    assert!(spans.contains(&span(5, 6, Kind::Function)), "{spans:?}");
+    assert!(spans.contains(&span(11, 16, Kind::Function)), "{spans:?}");
+}
+
+#[test]
 fn columns_are_utf16_after_emoji_and_korean() {
     let h = Highlighter::new("rust", r#"let s = "😀한"; // c"#.into()).unwrap();
     let lines = spans_of(&h, 0, 0);

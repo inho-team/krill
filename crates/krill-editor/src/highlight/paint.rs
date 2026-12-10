@@ -17,6 +17,7 @@ use super::lines::normalize_cr;
 use super::{LineSpans, MAX_SPAN_LINES, Span};
 
 pub(super) struct Syntax {
+    grammar: Grammar,
     parser: Parser,
     cursor: QueryCursor,
     queries: Arc<GrammarQueries>,
@@ -36,6 +37,7 @@ impl Syntax {
         let mut parser = Parser::new();
         parser.set_language(&queries.language).ok()?;
         Some(Self {
+            grammar,
             parser,
             cursor: QueryCursor::new(),
             queries,
@@ -67,14 +69,25 @@ impl Syntax {
                 continue;
             };
             let range = capture.node.byte_range();
-            if !range.is_empty() {
-                found.push(Capture {
-                    start: range.start,
-                    end: range.end,
-                    pattern: matched.pattern_index,
-                    kind,
-                });
+            if range.is_empty() {
+                continue;
             }
+            let pattern = matched.pattern_index;
+            // Rust names precede generic calls, while methods follow the field fallback.
+            // Go puts the generic identifier and field fallbacks after call patterns.
+            let first_wins = self.grammar == Grammar::Go
+                || (self.grammar == Grammar::Rust && capture.node.kind() != "field_identifier");
+            let priority = if first_wins {
+                usize::MAX - pattern
+            } else {
+                pattern
+            };
+            found.push(Capture {
+                start: range.start,
+                end: range.end,
+                priority,
+                kind,
+            });
         }
         found
     }
@@ -155,7 +168,7 @@ impl Rendered {
 struct Capture {
     start: usize,
     end: usize,
-    pattern: usize,
+    priority: usize,
     kind: Kind,
 }
 
@@ -165,11 +178,11 @@ struct Segment {
 }
 
 fn paint(mut captures: Vec<Capture>, viewport: Range<usize>) -> Vec<Segment> {
-    captures.sort_unstable_by_key(|c| (c.start, Reverse(c.end), c.pattern));
+    captures.sort_unstable_by_key(|c| (c.start, Reverse(c.end), c.priority));
     let mut active = BinaryHeap::new();
     let mut segments = Vec::new();
     let mut position = viewport.start;
-    // A larger index wins: later starts, shorter equal-start captures, then later patterns.
+    // A larger index wins: later starts, shorter equal-start captures, then query priority.
     for (index, capture) in captures.iter().enumerate() {
         let next = capture.start.clamp(viewport.start, viewport.end);
         paint_until(&captures, &mut active, &mut segments, &mut position, next);
