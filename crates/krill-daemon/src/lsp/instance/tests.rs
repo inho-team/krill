@@ -171,6 +171,33 @@ fn pid_clears_before_reader_finishes() {
 }
 
 #[test]
+fn oversized_response_fails_only_its_request() {
+    let fixture = Fixture::new();
+    let inst = start(&fixture, "", Arc::new(Probe::default()));
+    let large = request(&inst, A, "large", "test/oversized", json!({}));
+    let ok = request(&inst, B, "ok", "test/next", json!({}));
+    let error = answer(&large).result.unwrap_err();
+    assert_eq!(error.message, "lsp_error");
+    assert_eq!(error.data.unwrap()["reason"], "message_too_large");
+    assert_eq!(answer(&ok).result.unwrap()["result"]["echo"], "test/next");
+    inst.shutdown();
+}
+
+#[test]
+fn oversized_write_fails_only_its_request() {
+    let fixture = Fixture::new();
+    let inst = start(&fixture, "", Arc::new(Probe::default()));
+    let payload = "x".repeat(krill_core::lsp::jsonrpc::MAX_MESSAGE);
+    let large = request(&inst, A, "large", "test/echo", json!({"text": payload}));
+    let ok = request(&inst, B, "ok", "test/next", json!({}));
+    let error = answer(&large).result.unwrap_err();
+    assert_eq!(error.message, "lsp_error");
+    assert_eq!(error.data.unwrap()["reason"], "message_too_large");
+    assert_eq!(answer(&ok).result.unwrap()["result"]["echo"], "test/next");
+    inst.shutdown();
+}
+
+#[test]
 fn capabilities_are_initialize_result() {
     let fixture = Fixture::new();
     let inst = start(&fixture, "", Arc::new(Probe::default()));

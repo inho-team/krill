@@ -63,6 +63,8 @@ def handle_request(message, method, params):
         send({"id": request_id, "result": None})
     elif method == "test/large":
         send({"id": request_id, "result": "x" * (2 << 20)})
+    elif method == "test/oversized":
+        send_oversized(request_id)
     elif method == "test/serverCancelled":
         send({"id": request_id, "error": {"code": -32800, "message": "cancelled"}})
     elif method == "workspace/executeCommand" and "apply_edit" in modes:
@@ -87,6 +89,19 @@ def handle_request(message, method, params):
         threading.Thread(target=slow, daemon=True).start()
     else:
         send({"id": request_id, "result": {"echo": method, "params": params}})
+
+
+def send_oversized(request_id):
+    prefix = b'{"jsonrpc":"2.0","result":"'
+    suffix = f'","id":{request_id}}}'.encode()
+    chunk = b"x" * (1 << 20)
+    length = 64 * len(chunk) + len(prefix) + len(suffix)
+    with lock:
+        sys.stdout.buffer.write(f"Content-Length: {length}\r\n\r\n".encode() + prefix)
+        for _ in range(64):
+            sys.stdout.buffer.write(chunk)
+        sys.stdout.buffer.write(suffix)
+        sys.stdout.buffer.flush()
 
 
 def send_apply_edit(token):

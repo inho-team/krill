@@ -8,13 +8,14 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use krill_core::lsp::{client, jsonrpc};
-use krill_protocol::errors;
+use krill_protocol::{errors, lsp::LspReplyError};
 use rustix::event::PollFlags;
 use serde_json::{Map, Value, json};
 
 use super::document::Documents;
 use super::{
-    INITIALIZE_TIMEOUT, Instance, Job, Phase, StartSpec, cancelled, notification, rpc_error,
+    INITIALIZE_TIMEOUT, Instance, Job, Phase, StartSpec, cancelled, lsp_error, notification,
+    rpc_error,
 };
 use crate::lsp::process::{ServerProcess, set_nonblocking, spawn, wait_pipe};
 
@@ -24,6 +25,7 @@ const SHUTDOWN_WAIT: Duration = Duration::from_secs(5);
 const EXIT_WAIT: Duration = Duration::from_secs(2);
 const INIT_ID: i64 = 0;
 const SHUTDOWN_ID: i64 = -1;
+const TOO_LARGE: &str = "LSP message exceeds the 64 MiB limit";
 
 pub(super) fn run(instance: &Arc<Instance>, spec: &StartSpec) -> io::Result<bool> {
     if instance.session().phase != Phase::Active {
@@ -134,7 +136,7 @@ fn initialize(output: &mut Output<'_>, options: Option<&Value>) -> io::Result<Op
     };
     output.send(&notification("initialized", json!({})))?;
     if let Some(settings) = &instance.settings {
-        output.send(&notification(
+        output.send_queued(&notification(
             "workspace/didChangeConfiguration",
             json!({"settings": settings}),
         ))?;
@@ -144,11 +146,50 @@ fn initialize(output: &mut Output<'_>, options: Option<&Value>) -> io::Result<Op
 
 fn receive(instance: &Arc<Instance>, stdout: ChildStdout, stop: &AtomicBool) {
     let mut reader = BufReader::new(Input { pipe: stdout, stop });
-    while let Ok(Some(message)) = jsonrpc::read_message(&mut reader) {
-        dispatch(instance, message);
+    while let Ok(Some(frame)) = jsonrpc::read_message(&mut reader) {
+        match frame {
+            jsonrpc::Frame::Message(message) => dispatch(instance, message),
+            jsonrpc::Frame::Oversized {
+                id: Some(id),
+                request: true,
+            } => {
+                instance.respond(id, Err(too_large_reply()));
+            }
+            jsonrpc::Frame::Oversized {
+                id: Some(id),
+                request: false,
+            } => {
+                if let Some(id) = id.as_i64() {
+                    reject_response(instance, id);
+                }
+            }
+            jsonrpc::Frame::Oversized { id: None, .. } => {}
+        }
     }
     instance.session().disconnected = true;
     instance.wake.notify_all();
+}
+
+fn too_large_reply() -> LspReplyError {
+    LspReplyError {
+        code: -32600,
+        message: TOO_LARGE.into(),
+    }
+}
+
+fn reject_response(instance: &Arc<Instance>, id: i64) {
+    if matches!(id, INIT_ID | SHUTDOWN_ID) {
+        dispatch(instance, json!({"id": id, "error": too_large_reply()}));
+    } else {
+        reject_pending(instance, id);
+    }
+}
+
+fn reject_pending(instance: &Instance, id: i64) {
+    let entry = instance.session().pending.remove(id);
+    if let Some(entry) = entry {
+        entry.reply.send(Err(lsp_error("message_too_large")));
+    }
 }
 
 fn dispatch(instance: &Arc<Instance>, message: Value) {
@@ -264,16 +305,16 @@ struct Output<'a> {
 impl Output<'_> {
     fn job(&mut self, documents: &mut Documents, job: Job) -> io::Result<()> {
         match job {
-            Job::Message(message) => self.send(&message),
+            Job::Message(message) => self.send_queued(&message),
             Job::Document(document) => {
                 if let Some(message) = documents.message(document) {
-                    self.send(&message)?;
+                    self.send_queued(&message)?;
                 }
                 Ok(())
             }
             Job::Resync => {
                 for message in documents.close_all() {
-                    self.send(&message)?;
+                    self.send_queued(&message)?;
                 }
                 for snapshot in self.instance.hooks.documents(self.instance) {
                     self.job(documents, Job::Document(snapshot.into_job()))?;
@@ -286,6 +327,27 @@ impl Output<'_> {
 
     fn send(&mut self, message: &Value) -> io::Result<()> {
         self.write(message, WriteMode::Active)
+    }
+
+    fn send_queued(&mut self, message: &Value) -> io::Result<()> {
+        match self.send(message) {
+            Err(error) if error.kind() == io::ErrorKind::FileTooLarge => {}
+            result => return result,
+        }
+        let Some(id) = message.get("id") else {
+            return Ok(());
+        };
+        if message.get("method").is_some() {
+            if let Some(id) = id.as_i64() {
+                reject_pending(self.instance, id);
+            }
+            return Ok(());
+        }
+        let fallback = json!({"jsonrpc": "2.0", "id": id, "error": too_large_reply()});
+        match self.send(&fallback) {
+            Err(error) if error.kind() == io::ErrorKind::FileTooLarge => Ok(()),
+            result => result,
+        }
     }
 
     fn write(&mut self, message: &Value, mode: WriteMode) -> io::Result<()> {
