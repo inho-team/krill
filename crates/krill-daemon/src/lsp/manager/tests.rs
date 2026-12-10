@@ -5,14 +5,16 @@ use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
 use krill_protocol::{
+    api::Event,
     lsp::{Lang, LspRequestParams, LspState, LspTarget},
     rpc::Response,
+    text::Change,
     uri::file_uri,
 };
 use rustix::process::{Pid, Signal, kill_process};
 use serde_json::{Value, json};
 
-use super::{LspPaths, Manager};
+use super::{LspPaths, Manager, Phase};
 use crate::{
     editor::{ConnId, docs::DocObserver},
     lsp::{
@@ -157,6 +159,77 @@ fn fourth_server_evicts_least_recently_used() {
 }
 
 #[test]
+fn eviction_prefers_slot_without_documents_or_pending_requests() {
+    let t = TestManager::new("slow");
+    let _open = t.open("w1/a.rs");
+    let pending = t.open("w2/b.go");
+    t.close(&pending);
+    let workspace = LspTarget::Workspace {
+        lang: "go".into(),
+        root: pending.parent().unwrap().to_str().unwrap().into(),
+    };
+    let _pending = t.request(A, &workspace, "slow", "test/slow", json!({"ms": 60000}));
+    let idle = t.open("w3/c.py");
+    t.close(&idle);
+    let _new = t.open("w4/d.dart");
+    let status = t.manager.status();
+    assert_eq!(status.servers.len(), 3);
+    assert!(status.servers.iter().any(|server| server.lang == "rust"));
+    assert!(status.servers.iter().any(|server| server.lang == "go"));
+    assert!(!status.servers.iter().any(|server| server.lang == "python"));
+}
+
+#[test]
+fn edit_relaunches_evicted_server_with_latest_full_text() {
+    let t = TestManager::new("");
+    let config = t.fixture.root.join("config.toml");
+    let commands = fs::read_to_string(&config).unwrap();
+    fs::write(config, format!("[editor]\nlsp_max_servers = 1\n{commands}")).unwrap();
+    let path = t.open("w1/a.rs");
+    let _pid = t.running_pid();
+    let _other = t.open("w2/b.go");
+    assert_eq!(t.manager.status().servers[0].lang, "go");
+    t.docs.add(&path, &[A], 2, "changed while evicted");
+    t.manager.changed(
+        &path,
+        2,
+        &[Change {
+            range: None,
+            text: "changed while evicted".into(),
+        }],
+    );
+    assert_eq!(t.manager.status().servers[0].lang, "rust");
+    until(|| {
+        t.fixture.log().iter().any(|message| {
+            message["method"] == "textDocument/didOpen"
+                && message["params"]["textDocument"]["version"] == 2
+                && message["params"]["textDocument"]["text"] == "changed while evicted"
+        })
+    });
+}
+
+#[test]
+fn crashed_server_clears_published_diagnostics() {
+    let t = TestManager::new("diag");
+    let _path = t.open("a.rs");
+    let pid = t.running_pid();
+    until(|| !t.events.for_conn(A).is_empty());
+    kill_process(
+        Pid::from_raw(i32::try_from(pid).unwrap()).unwrap(),
+        Signal::TERM,
+    )
+    .unwrap();
+    until(|| t.state() == LspState::Restarting);
+    let events = t.events.for_conn(A);
+    assert!(
+        events
+            .iter()
+            .any(|event| matches!(event, Event::Lsp { method, params, .. }
+        if method == "textDocument/publishDiagnostics" && params["diagnostics"] == json!([])))
+    );
+}
+
+#[test]
 fn idle_stop_waits_for_close_and_ten_minutes() {
     let t = TestManager::new("");
     let path = t.open("a.rs");
@@ -198,6 +271,70 @@ fn crash_loop_gives_up_after_three() {
         .unwrap_err();
     assert_eq!(err.message, "lsp_unavailable");
     assert_eq!(err.data.unwrap()["reason"], "failed");
+}
+
+#[test]
+fn workspace_crash_without_open_documents_keeps_history() {
+    let t = TestManager::new("crash_after_init");
+    let target = LspTarget::Workspace {
+        lang: "rust".into(),
+        root: t.fixture.root.to_str().unwrap().into(),
+    };
+    let request = t.request(A, &target, "1", "test/next", json!({}));
+    let _response = response(&request);
+    until(|| {
+        t.manager
+            .status()
+            .servers
+            .first()
+            .is_some_and(|server| server.state == LspState::Restarting)
+    });
+    let early = t.request(A, &target, "2", "test/next", json!({}));
+    assert_eq!(
+        response(&early).result.unwrap_err().data.unwrap()["reason"],
+        "restarting"
+    );
+    {
+        let mut state = t.manager.state();
+        let slot = state.slots.values_mut().next().unwrap();
+        assert_eq!(slot.crashes.len(), 1);
+        assert_eq!(slot.attempts, 1);
+        slot.phase = Phase::Restarting(Instant::now());
+    }
+    let retry = t.request(A, &target, "3", "test/next", json!({}));
+    let _response = response(&retry);
+    until(|| {
+        t.manager
+            .state()
+            .slots
+            .values()
+            .any(|slot| slot.crashes.len() == 2)
+    });
+}
+
+#[test]
+fn sustained_running_resets_restart_attempts() {
+    let t = TestManager::new("");
+    let _path = t.open("a.rs");
+    let _pid = t.running_pid();
+    until(|| {
+        t.manager
+            .state()
+            .slots
+            .values()
+            .any(|slot| slot.running_since.is_some())
+    });
+    {
+        let mut state = t.manager.state();
+        let slot = state.slots.values_mut().next().unwrap();
+        slot.attempts = 2;
+        slot.crashes.push_back(Instant::now());
+    }
+    let _next = t.manager.tick(Instant::now() + Duration::from_mins(6));
+    let state = t.manager.state();
+    let slot = state.slots.values().next().unwrap();
+    assert_eq!(slot.attempts, 0);
+    assert!(slot.crashes.is_empty());
 }
 
 #[test]

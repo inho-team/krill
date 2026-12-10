@@ -58,6 +58,7 @@ pub(crate) trait Hooks: Send + Sync {
     }
     fn server_notification(&self, _instance: &Arc<Instance>, _method: &str, _params: Value) {}
     fn ready(&self, _instance: &Instance) {}
+    fn stopped(&self, _instance: &Instance) {}
     fn exited(&self, _instance: &Arc<Instance>, _during_init: bool) {}
     fn documents(&self, _instance: &Instance) -> Vec<Snapshot> {
         Vec::new()
@@ -164,6 +165,7 @@ impl Instance {
     }
 
     fn finish(self: &Arc<Self>, initialized: bool) {
+        self.hooks.stopped(self);
         let mut state = self.session();
         state.queue.clear();
         state.control.clear();

@@ -1,6 +1,6 @@
 //! Workspace ownership, server limits, and the document observer.
 
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -72,6 +72,7 @@ struct State {
     slots: HashMap<InstanceKey, Slot>,
     doc_keys: BTreeMap<PathBuf, InstanceKey>,
     roots: HashMap<(PathBuf, Lang), PathBuf>,
+    evicted: HashSet<InstanceKey>,
     retiring: Vec<Arc<Instance>>,
     stopping: bool,
 }
@@ -84,6 +85,7 @@ struct Slot {
     idle: Duration,
     crashes: VecDeque<Instant>,
     attempts: usize,
+    running_since: Option<Instant>,
 }
 
 enum Phase {
@@ -232,6 +234,7 @@ impl Manager {
             root: root.into(),
         };
         let mut state = self.state();
+        let _evicted = state.evicted.remove(&key);
         let slot = state
             .slots
             .remove(&key)
@@ -291,25 +294,26 @@ impl Manager {
     }
 
     fn tick_slot(&self, state: &mut State, key: &InstanceKey, now: Instant) -> Option<Instant> {
-        let slot = state.slots.get(key)?;
-        let open = state.doc_keys.values().any(|doc_key| doc_key == key);
+        let open = state.has_documents(key);
+        let slot = state.slots.get_mut(key)?;
+        let stable = slot.reset_if_stable(now);
         let pending = slot.live().and_then(|instance| instance.sweep(now));
         if !open && slot.live().is_none_or(|instance| !instance.has_pending()) {
-            let idle = slot.last_used + slot.idle;
+            let idle = slot.idle_deadline();
             if now >= idle {
                 let slot = state.slots.remove(key)?;
                 let _retired = self.retire(state, slot);
                 return None;
             }
-            return earlier(pending, Some(idle));
+            return earlier(earlier(pending, stable), Some(idle));
         }
         if let Phase::Restarting(when) = slot.phase {
             if now < when {
                 return Some(when);
             }
-            self.restart(state, key, now);
+            let _restarted = self.restart(state, key, now);
         }
-        pending
+        earlier(pending, stable)
     }
 
     fn ensure(
@@ -322,8 +326,10 @@ impl Manager {
             return Err(unavailable("stopping"));
         }
         if let Some(slot) = state.slots.get(key) {
+            let now = Instant::now();
             return match &slot.phase {
                 Phase::Live(instance) if !instance.finished() => Ok(Arc::clone(instance)),
+                Phase::Restarting(when) if now >= *when => self.restart(state, key, now),
                 Phase::Live(_) | Phase::Restarting(_) => Err(unavailable("restarting")),
                 Phase::Failed => Err(unavailable("failed")),
             };
@@ -353,14 +359,22 @@ impl Manager {
             let Some(oldest) = state
                 .slots
                 .iter()
-                .min_by_key(|(_, slot)| slot.last_used)
+                .min_by_key(|(key, slot)| {
+                    let busy = state.has_documents(key)
+                        || slot.live().is_some_and(|instance| instance.has_pending());
+                    (busy, slot.last_used)
+                })
                 .map(|(key, _)| key.clone())
             else {
                 break;
             };
-            if let Some(slot) = state.slots.remove(&oldest) {
-                let _evicted = self.retire(state, slot);
+            let Some(slot) = state.slots.remove(&oldest) else {
+                break;
+            };
+            if state.has_documents(&oldest) {
+                let _recorded = state.evicted.insert(oldest);
             }
+            let _evicted = self.retire(state, slot);
         }
         let instance = Instance::start_after(
             key.clone(),
@@ -378,6 +392,7 @@ impl Manager {
         }
         let slot = Slot::new(&instance, config.idle.min(IDLE));
         let _old = state.slots.insert(key.clone(), slot);
+        let _evicted = state.evicted.remove(key);
         self.timer.start(&self.hooks.manager);
         Ok(instance)
     }
@@ -433,18 +448,25 @@ impl Manager {
         })
     }
 
-    fn restart(&self, state: &mut State, key: &InstanceKey, now: Instant) {
-        let Some(mut slot) = state.slots.remove(key) else {
-            return;
-        };
+    fn restart(
+        &self,
+        state: &mut State,
+        key: &InstanceKey,
+        now: Instant,
+    ) -> Result<Arc<Instance>, RpcError> {
+        let mut slot = state
+            .slots
+            .remove(key)
+            .ok_or_else(|| unavailable("restarting"))?;
         let attempts = slot.attempts;
         let crashes = std::mem::take(&mut slot.crashes);
         match self.launch(state, key, None) {
-            Ok(_) => {
+            Ok(instance) => {
                 if let Some(new) = state.slots.get_mut(key) {
                     new.crashes = crashes;
                     new.attempts = attempts;
                 }
+                Ok(instance)
             }
             Err(err) => {
                 diagnostic(format_args!(
@@ -455,6 +477,7 @@ impl Manager {
                 slot.failed(now);
                 let _old = state.slots.insert(key.clone(), slot);
                 self.wake();
+                Err(err)
             }
         }
     }
@@ -462,20 +485,11 @@ impl Manager {
     fn on_exit(&self, instance: &Instance) {
         let mut state = self.state();
         let key = &instance.key;
-        let tracked = state
-            .slots
-            .get(key)
-            .and_then(Slot::live)
-            .is_some_and(|live| live.serial == instance.serial);
-        self.wake();
-        if !tracked {
-            return;
-        }
-        if !state.doc_keys.values().any(|doc_key| doc_key == key) {
-            let _removed = state.slots.remove(key);
-        } else if let Some(slot) = state.slots.get_mut(key) {
+        let slot = state.slots.get_mut(key).filter(|slot| slot.owns(instance));
+        if let Some(slot) = slot {
             slot.failed(Instant::now());
         }
+        self.wake();
     }
 
     fn opened_document(&self, path: &Path, text: Option<(i64, &str)>) {
@@ -540,6 +554,17 @@ impl DocObserver for Manager {
         let Some(key) = state.doc_keys.get(path).cloned() else {
             return;
         };
+        if state.evicted.contains(&key) {
+            // Opening from the store includes this edit and any others made before launch.
+            if let Err(error) = self.ensure(&mut state, &key, None) {
+                diagnostic(format_args!(
+                    "language server {}: {}",
+                    key.lang.id(),
+                    error.message
+                ));
+            }
+            return;
+        }
         if let Some(slot) = state.slots.get_mut(&key) {
             slot.touch();
             if let Some(instance) = slot.live() {
@@ -556,6 +581,9 @@ impl DocObserver for Manager {
             return;
         };
         self.hooks.router.doc_closed(path);
+        if !state.has_documents(&key) {
+            let _evicted = state.evicted.remove(&key);
+        }
         if let Some(parent) = path.parent()
             && !state
                 .doc_keys
@@ -611,8 +639,25 @@ impl Hooks for Lifecycle {
         self.router.server_notification(instance, method, params);
     }
 
-    fn exited(&self, instance: &Arc<Instance>, during_init: bool) {
-        self.router.exited(instance, during_init);
+    fn ready(&self, instance: &Instance) {
+        if let Some(manager) = self.manager.upgrade() {
+            let mut state = manager.state();
+            if let Some(slot) = state
+                .slots
+                .get_mut(&instance.key)
+                .filter(|slot| slot.owns(instance))
+            {
+                slot.running_since = Some(Instant::now());
+            }
+            manager.wake();
+        }
+    }
+
+    fn stopped(&self, instance: &Instance) {
+        self.router.stopped(instance);
+    }
+
+    fn exited(&self, instance: &Arc<Instance>, _during_init: bool) {
         if let Some(manager) = self.manager.upgrade() {
             manager.on_exit(instance);
         }
@@ -624,6 +669,10 @@ impl Hooks for Lifecycle {
 }
 
 impl State {
+    fn has_documents(&self, key: &InstanceKey) -> bool {
+        self.doc_keys.values().any(|doc_key| doc_key == key)
+    }
+
     fn paths_for(&self, key: &InstanceKey) -> Vec<PathBuf> {
         self.doc_keys
             .iter()
@@ -667,6 +716,7 @@ impl Slot {
             last_used_ms: unix_ms(),
             crashes: VecDeque::new(),
             attempts: 0,
+            running_since: None,
         }
     }
 
@@ -677,12 +727,42 @@ impl Slot {
         }
     }
 
+    fn owns(&self, instance: &Instance) -> bool {
+        self.live()
+            .is_some_and(|live| live.serial == instance.serial)
+    }
+
+    fn idle_deadline(&self) -> Instant {
+        let idle = self.last_used + self.idle;
+        if self.live().is_none()
+            && let Some(crashed) = self.crashes.back()
+        {
+            return idle.max(*crashed + CRASH_WINDOW);
+        }
+        idle
+    }
+
+    fn reset_if_stable(&mut self, now: Instant) -> Option<Instant> {
+        let deadline = self.running_since? + CRASH_WINDOW;
+        if self.attempts == 0 {
+            return None;
+        }
+        if now < deadline {
+            return Some(deadline);
+        }
+        self.attempts = 0;
+        self.crashes.clear();
+        None
+    }
+
     fn touch(&mut self) {
         self.last_used = Instant::now();
         self.last_used_ms = unix_ms();
     }
 
     fn failed(&mut self, now: Instant) {
+        let _stable = self.reset_if_stable(now);
+        self.running_since = None;
         self.crashes
             .retain(|time| now.saturating_duration_since(*time) < CRASH_WINDOW);
         self.crashes.push_back(now);

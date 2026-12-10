@@ -165,6 +165,34 @@ fn did_change_uses_normalized_sequential_utf16_ranges() {
 }
 
 #[test]
+fn stopping_server_clears_diagnostics_for_each_opener() {
+    let (mut daemon, mut first, path) = setup("diag", false);
+    let a = channel_id(&first.call("events.subscribe", json!({})));
+    let _version = open(&mut first, &path);
+    let published = next_diagnostic(&mut first, a);
+    let mut second = daemon.client();
+    let b = channel_id(&second.call("events.subscribe", json!({})));
+    let _version = open(&mut second, &path);
+    assert_eq!(next_diagnostic(&mut second, b), published);
+    let root = status(&mut first)["root"].clone();
+    let _stopped = first.call(
+        "lsp.stop",
+        json!({"key": {"request_id": "stop"}, "lang": "rust", "root": root}),
+    );
+    for (client, channel) in [(&mut first, a), (&mut second, b)] {
+        client
+            .stream
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
+        let clear = next_diagnostic(client, channel);
+        assert_eq!(
+            clear["params"],
+            json!({"uri": published["params"]["uri"], "diagnostics": []})
+        );
+    }
+}
+
+#[test]
 fn cancel_from_same_connection_while_pending() {
     let (daemon, mut client, path) = setup("slow", false);
     let _version = open(&mut client, &path);

@@ -42,9 +42,14 @@ pub(crate) struct Router {
 #[derive(Default)]
 struct State {
     documents: BTreeMap<PathBuf, Document>,
-    active: HashMap<InstanceKey, u64>,
+    instances: HashMap<InstanceKey, Registration>,
     replies: BTreeMap<String, ReplyToken>,
     sequence: u64,
+}
+
+struct Registration {
+    serial: u64,
+    retired: bool,
 }
 
 struct Document {
@@ -76,18 +81,26 @@ impl Router {
     pub(crate) fn register(&self, instance: &Instance) {
         let mut state = self.state();
         if state
-            .active
+            .instances
             .get(&instance.key)
-            .is_none_or(|serial| *serial <= instance.serial)
+            .is_none_or(|registered| registered.serial < instance.serial)
         {
-            let _old = state.active.insert(instance.key.clone(), instance.serial);
+            let _old = state.instances.insert(
+                instance.key.clone(),
+                Registration {
+                    serial: instance.serial,
+                    retired: false,
+                },
+            );
         }
     }
 
     pub(crate) fn retired(&self, instance: &Instance) {
         let mut state = self.state();
-        if state.is_active(instance) {
-            let _old = state.active.remove(&instance.key);
+        if let Some(registered) = state.instances.get_mut(&instance.key)
+            && registered.serial == instance.serial
+        {
+            registered.retired = true;
             for doc in state
                 .documents
                 .values_mut()
@@ -99,6 +112,36 @@ impl Router {
         state
             .replies
             .retain(|_, token| token.serial != instance.serial);
+    }
+
+    fn clear_diagnostics(&self, instance: &Instance) {
+        self.retired(instance);
+        let paths = {
+            let state = self.state();
+            if !state.is_registered(instance) {
+                return;
+            }
+            state.paths_for(&instance.key)
+        };
+        for path in paths {
+            // The document store can retire a server from inside an observer callback.
+            let openers = self.docs.openers(&path);
+            let state = self.state();
+            if state.is_registered(instance)
+                && state
+                    .documents
+                    .get(&path)
+                    .is_some_and(|doc| doc.key == instance.key)
+            {
+                let params = json!({"uri": file_uri(&path.to_string_lossy()), "diagnostics": []});
+                self.events
+                    .send_all(&openers, &event(&instance.key, DIAGNOSTICS, params, None));
+            }
+        }
+        let mut state = self.state();
+        if state.is_registered(instance) {
+            let _removed = state.instances.remove(&instance.key);
+        }
     }
 
     pub(crate) fn track(&self, path: &Path, key: &InstanceKey) {
@@ -230,12 +273,7 @@ impl Router {
         if !state.is_active(instance) {
             return Vec::new();
         }
-        state
-            .documents
-            .iter()
-            .filter(|(_, doc)| doc.key == instance.key)
-            .map(|(path, _)| path.clone())
-            .collect()
+        state.paths_for(&instance.key)
     }
 
     fn broadcast(&self, instance: &Instance, method: &str, params: Value) {
@@ -322,8 +360,8 @@ impl Hooks for Router {
         }
     }
 
-    fn exited(&self, instance: &Arc<Instance>, _during_init: bool) {
-        self.retired(instance);
+    fn stopped(&self, instance: &Instance) {
+        self.clear_diagnostics(instance);
     }
 
     fn documents(&self, instance: &Instance) -> Vec<Snapshot> {
@@ -345,8 +383,24 @@ impl Hooks for Router {
 }
 
 impl State {
+    fn paths_for(&self, key: &InstanceKey) -> Vec<PathBuf> {
+        self.documents
+            .iter()
+            .filter(|(_, doc)| &doc.key == key)
+            .map(|(path, _)| path.clone())
+            .collect()
+    }
+
+    fn is_registered(&self, instance: &Instance) -> bool {
+        self.instances
+            .get(&instance.key)
+            .is_some_and(|registered| registered.serial == instance.serial)
+    }
+
     fn is_active(&self, instance: &Instance) -> bool {
-        self.active.get(&instance.key) == Some(&instance.serial)
+        self.instances
+            .get(&instance.key)
+            .is_some_and(|registered| registered.serial == instance.serial && !registered.retired)
     }
 }
 
