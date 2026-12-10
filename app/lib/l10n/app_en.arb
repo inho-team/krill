@@ -823,5 +823,20 @@
   "scm_gh_unavailable": "Install the GitHub CLI (gh) on the connected machine, then try again.",
   "scm_gh_auth": "Sign in to GitHub with gh auth login on the connected machine, then try again.",
   "scm_unsupported_forge": "Open the pull request on your Git hosting service.",
-  "wiki_batch_pending": "A wiki batch is waiting for review. Review it in Inbox, then try again."
+  "wiki_batch_pending": "A wiki batch is waiting for review. Review it in Inbox, then try again.",
+  "inbox_title": "Inbox",
+  "inbox_show_done": "Show completed",
+  "inbox_done": "Done",
+  "inbox_empty": "No open items",
+  "inbox_loading": "Loading Inbox…",
+  "inbox_bot": "Bot {name}",
+  "@inbox_bot": {"placeholders": {"name": {"type": "String"}}},
+  "inbox_ticket": "Ticket #{id}",
+  "@inbox_ticket": {"placeholders": {"id": {"type": "int"}}},
+  "inbox_job": "Job #{id}",
+  "@inbox_job": {"placeholders": {"id": {"type": "int"}}},
+  "inbox_agenda": "Agenda #{id}",
+  "@inbox_agenda": {"placeholders": {"id": {"type": "int"}}},
+  "inbox_message": "Message #{id}",
+  "@inbox_message": {"placeholders": {"id": {"type": "int"}}}
 }
