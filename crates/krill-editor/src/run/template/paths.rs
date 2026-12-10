@@ -35,42 +35,43 @@ pub(super) fn directory(file: &str, relative: bool) -> String {
 }
 
 pub(super) fn rust_target(path: &str, stem: &str) -> String {
-    let mut parts = path.rsplit(['/', '\\']);
-    if !parts
+    if !path
+        .rsplit(['/', '\\'])
         .next()
         .and_then(|file| file.rsplit_once('.'))
         .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("rs"))
     {
         return String::new();
     }
+    let mut parts = path.split(['/', '\\']);
     match parts.next() {
         Some("tests") => format!("--test {}", shell_quote(stem)),
-        Some("bin") if parts.next() == Some("src") => format!("--bin {}", shell_quote(stem)),
+        Some("src") if parts.next() == Some("bin") && parts.count() == 1 => {
+            format!("--bin {}", shell_quote(stem))
+        }
         _ => String::new(),
     }
 }
 
 pub(super) fn rust_module(path: &str) -> Vec<&str> {
+    let Some(("src", path)) = path.split_once(['/', '\\']) else {
+        return Vec::new();
+    };
     let mut parts: Vec<_> = path.split(['/', '\\']).collect();
     let Some(file) = parts.pop() else {
         return Vec::new();
     };
-    if parts.last().copied() == Some("tests") {
-        return Vec::new();
-    }
-    let Some(src) = parts.iter().rposition(|part| *part == "src") else {
-        return Vec::new();
-    };
-    let mut module = parts.split_off(src + 1);
-    if module.first().copied() == Some("bin") || matches!(file, "lib.rs" | "main.rs") {
+    if parts.first().copied() == Some("bin")
+        || (parts.is_empty() && matches!(file, "lib.rs" | "main.rs"))
+    {
         return Vec::new();
     }
     if file != "mod.rs" {
-        module.extend(
+        parts.extend(
             file.rsplit_once('.')
                 .filter(|(_, ext)| ext.eq_ignore_ascii_case("rs"))
                 .map(|(stem, _)| stem),
         );
     }
-    module
+    parts
 }

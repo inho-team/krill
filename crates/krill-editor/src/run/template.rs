@@ -119,10 +119,10 @@ fn placeholders<'a>(lang: &str, path: &'a str, cwd: &str, target: &'a Target) ->
         .rsplit_once('.')
         .map_or(file_name, |(stem, _)| stem);
     let dir = paths::directory(file, relative.is_some());
-    let qualified = qualified_name(lang, path, file, target);
+    let qualified = qualified_name(lang, file, target);
     let qualified_re = escape_regex(&qualified);
     let cargo_target = if lang == "rust" {
-        paths::rust_target(path, stem)
+        paths::rust_target(file, stem)
     } else {
         String::new()
     };
@@ -138,10 +138,10 @@ fn placeholders<'a>(lang: &str, path: &'a str, cwd: &str, target: &'a Target) ->
     }
 }
 
-fn qualified_name(lang: &str, path: &str, file: &str, target: &Target) -> String {
+fn qualified_name(lang: &str, file: &str, target: &Target) -> String {
     match lang {
         "rust" => {
-            let mut parts = paths::rust_module(path);
+            let mut parts = paths::rust_module(file);
             parts.extend(target.scopes.iter().map(String::as_str));
             parts.push(&target.name);
             parts.join("::")

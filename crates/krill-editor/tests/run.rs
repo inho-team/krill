@@ -233,6 +233,24 @@ fn rust_commands_use_module_path_and_crate_cwd() {
 const GO_TEST: &str = "package calc\nfunc TestAdd(t *testing.T) {}\n";
 
 #[test]
+fn rust_nested_tests_directory_is_a_module() {
+    let source = "#[test] fn adds() {}";
+    assert_eq!(
+        commands(
+            "rust",
+            "/r/crates/k/src/net/tests/foo.rs",
+            "/r/crates/k",
+            source
+        ),
+        ["cargo test net::tests::foo::adds -- --exact"]
+    );
+    assert_eq!(
+        commands("rust", r"C:\r\k\src\net\tests\foo.rs", "C:/r/k", source),
+        ["cargo test net::tests::foo::adds -- --exact"]
+    );
+}
+
+#[test]
 fn go_command_runs_package_dir_from_module_root() {
     assert_eq!(
         commands("go", "/r/pkg/calc/calc_test.go", "/r", GO_TEST),
@@ -286,6 +304,19 @@ fn python_pytest_node_id() {
             "pytest tests/test_calc.py::TestCalc::test_adds",
             "python3 tests/test_calc.py"
         ]
+    );
+}
+
+#[test]
+fn pytest_node_id_keeps_nested_classes() {
+    assert_eq!(
+        commands(
+            "python",
+            "/r/test_calc.py",
+            "/r",
+            "class TestOuter:\n  class TestInner:\n    def test_x(self): pass\n"
+        ),
+        ["pytest test_calc.py::TestOuter::TestInner::test_x"]
     );
 }
 

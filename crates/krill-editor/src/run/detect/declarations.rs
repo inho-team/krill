@@ -240,9 +240,6 @@ fn scopes(grammar: Grammar, site: Node<'_>, text: &str) -> Vec<String> {
             .map(|name| node_text(name, text).into())
         })
         .collect();
-    if grammar == Grammar::Python {
-        scopes.truncate(1);
-    }
     scopes.reverse();
     scopes
 }
