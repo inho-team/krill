@@ -111,7 +111,9 @@ def scenario(app, binary_dir, name):
                                     for term in rpc.call("ls")["terms"]
                                 )
                             wait_for("shell attachment", attached, processes)
-                        return median_footprint(app_process.pid, 5 if name == "closed" else 1.5)
+                        # The diff marker already waits for idle rendering.
+                        settle = {"closed": 5, "diff10k": 0}.get(name, 1.5)
+                        return median_footprint(app_process.pid, settle)
                     finally:
                         try:
                             stop(app_process)
@@ -121,27 +123,50 @@ def scenario(app, binary_dir, name):
                 stop(daemon)
 
 
+def measure_run(app, previous, binary_dir):
+    return {
+        "baseline_mib": scenario(app, binary_dir, "baseline"),
+        "previous_baseline_mib": scenario(previous, binary_dir, "baseline"),
+        "diff10k_mib": scenario(app, binary_dir, "diff10k"),
+        "closed_mib": scenario(app, binary_dir, "closed"),
+        "open50k": scenario(app, binary_dir, "open50k"),
+    }
+
+
+def summarize(runs):
+    measurements = ("baseline_mib", "previous_baseline_mib", "diff10k_mib", "closed_mib")
+    median = {
+        key: statistics.median(run[key] for run in runs) for key in measurements
+    }
+    frame_times = ("first_frame_ms", "build_p95_ms", "raster_p95_ms")
+    frames = {
+        key: statistics.median(run["open50k"][key] for run in runs)
+        for key in frame_times
+    }
+    frames["editable"] = statistics.median(run["open50k"]["editable"] for run in runs) == 1
+    median["open50k"] = frames
+    baseline, previous, diff, closed = (median[key] for key in measurements)
+    passed = (
+        abs(baseline - previous) <= 3 and diff - baseline <= 100 and closed - baseline <= 10
+        and frames["editable"] and max(frames["build_p95_ms"], frames["raster_p95_ms"]) <= 8.33
+    )
+    return {"runs": runs, "median": median, "pass": passed}
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--app", type=Path, default=PROFILE)
     cli.add_argument("--previous", type=Path, required=True,
                      help="profile executable built before the editor changes")
     cli.add_argument("--bin", type=Path, default=ROOT / "target/release")
+    cli.add_argument("--runs", type=int, default=3,
+                     help="number of complete measurement runs (default: 3)")
     args = cli.parse_args()
-    baseline = scenario(args.app, args.bin, "baseline")
-    previous = scenario(args.previous, args.bin, "baseline")
-    diff = scenario(args.app, args.bin, "diff10k")
-    closed = scenario(args.app, args.bin, "closed")
-    frames = scenario(args.app, args.bin, "open50k")
-    passed = (
-        abs(baseline - previous) <= 3 and diff - baseline <= 100 and closed - baseline <= 10
-        and frames["editable"] and max(frames["build_p95_ms"], frames["raster_p95_ms"]) <= 8.33
-    )
-    print(json.dumps({
-        "baseline_mib": baseline, "previous_baseline_mib": previous,
-        "diff10k_mib": diff, "closed_mib": closed, "open50k": frames, "pass": passed,
-    }))
-    return 0 if passed else 1
+    if args.runs < 1:
+        cli.error("--runs must be a positive integer")
+    result = summarize([measure_run(args.app, args.previous, args.bin) for _ in range(args.runs)])
+    print(json.dumps(result))
+    return 0 if result["pass"] else 1
 
 
 if __name__ == "__main__":

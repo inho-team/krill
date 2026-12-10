@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -129,5 +130,79 @@ void main() {
       ),
     );
     expect(_field(), paints..line(color: underline, strokeWidth: 2));
+  }, variant: const TargetPlatformVariant({TargetPlatform.macOS}));
+
+  testWidgets('p13_idle_caret_stays_visible_and_resumes_on_input', (
+    tester,
+  ) async {
+    const cursor = Color(0xfffa1705);
+    const underline = Color(0xffcc09e8);
+    final controller = CodeLineEditingController.fromText('한글');
+    final focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    await _pumpEditor(
+      tester,
+      CodeEditor(
+        controller: controller,
+        focusNode: focus,
+        style: const CodeEditorStyle(
+          cursorColor: cursor,
+          composingUnderlineColor: underline,
+        ),
+      ),
+    );
+    focus.requestFocus();
+    await tester.pump();
+    expect(_field(), paints..rrect(color: cursor));
+    const halfPeriod = Duration(milliseconds: 500);
+    await tester.pump(halfPeriod);
+    expect(_field(), isNot(paints..rrect(color: cursor)));
+
+    Future<void> expectIdleCaret() async {
+      await tester.pump(const Duration(seconds: 4));
+      expect(_field(), isNot(paints..rrect(color: cursor)));
+      await tester.pump(halfPeriod);
+      expect(_field(), paints..rrect(color: cursor));
+      await tester.pump(halfPeriod);
+      expect(_field(), paints..rrect(color: cursor));
+    }
+
+    Future<void> expectBlinkRestarted() async {
+      await tester.pump(Duration.zero);
+      expect(_field(), paints..rrect(color: cursor));
+      await tester.pump(halfPeriod);
+      expect(_field(), isNot(paints..rrect(color: cursor)));
+    }
+
+    await expectIdleCaret();
+    await tester.sendKeyEvent(LogicalKeyboardKey.shiftLeft);
+    await expectBlinkRestarted();
+
+    await expectIdleCaret();
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: tester.getCenter(_field()));
+    await mouse.moveBy(const Offset(10, 0));
+    await expectBlinkRestarted();
+    await mouse.removePointer();
+
+    await expectIdleCaret();
+    controller.selection = const CodeLineSelection.collapsed(
+      index: 0,
+      offset: 1,
+    );
+    await expectBlinkRestarted();
+
+    await expectIdleCaret();
+    controller.composing = const TextRange(start: 0, end: 1);
+    await expectBlinkRestarted();
+    await expectIdleCaret();
+    expect(controller.isComposing, isTrue);
+    expect(_field(), paints..line(color: underline, strokeWidth: 2));
+
+    focus.unfocus();
+    await tester.pump();
+    expect(_field(), isNot(paints..rrect(color: cursor)));
+    await tester.pumpWidget(const SizedBox());
   }, variant: const TargetPlatformVariant({TargetPlatform.macOS}));
 }

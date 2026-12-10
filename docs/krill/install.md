@@ -17,7 +17,7 @@ printf 'ARCHS = %s\n' "$(lipo -archs "$KRILL_BRIDGE_DYLIB")" > app/macos/Flutter
 python3 app/tool/editor_measure.py --previous "$PREVIOUS_PROFILE_KRILL"
 ```
 
-`PREVIOUS_PROFILE_KRILL`에는 이전 빌드의 `Krill.app/Contents/MacOS/Krill` 경로를 넣습니다. 결과의 footprint 단위는 MiB입니다. 기준과 비교할 때 1만 줄 나란히 diff는 100 MiB, 닫고 5초 지난 상태는 10 MiB 이하로 증가해야 합니다. 5만 줄 파일은 편집할 수 있어야 하고 스크롤 중 build·raster p95는 각각 8.33 ms 이하여야 합니다.
+`PREVIOUS_PROFILE_KRILL`에는 이전 빌드의 `Krill.app/Contents/MacOS/Krill` 경로를 넣습니다. 기본 3회 측정하며 `--runs`로 횟수를 바꿀 수 있습니다. JSON의 `runs`에서 회차별 결과를, `median`에서 판정에 쓴 중앙값을 확인할 수 있습니다. Footprint 단위는 MiB입니다. 1만 줄 나란히 diff는 표시와 첫 문법 강조가 끝나고 6.5초 기다려 잽니다. 닫기 측정은 같은 유휴 시간 후 탭을 닫고 5초를 더 기다립니다. 기준과 비교할 때 각각 100 MiB, 10 MiB 이하로 증가해야 합니다. 5만 줄 파일은 편집할 수 있어야 하고 스크롤 중 build·raster p95는 각각 8.33 ms 이하여야 합니다.
 
 ### 실제 한글 입력 확인
 

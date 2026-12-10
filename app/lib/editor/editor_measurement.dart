@@ -14,6 +14,8 @@ class EditorMeasurement {
   final EditorTabs tabs;
   final String spaceId;
   static const _definition = String.fromEnvironment('KRILL_MEASURE_OPEN');
+  // The caret stops after 5 s. Give Flutter another 1.5 s to release back buffers.
+  static const _diffIdleSettle = Duration(milliseconds: 6500);
 
   static bool get enabled => !kReleaseMode && _definition.isNotEmpty;
 
@@ -42,7 +44,10 @@ class EditorMeasurement {
       if (cache != null) {
         await _until(() => (cache.line(0) ?? []).isNotEmpty);
       }
-      if (mode == 'closed') await tabs.close(spaceId, tab.id);
+      await Future<void>.delayed(_diffIdleSettle);
+      if (mode == 'closed' && !await tabs.close(spaceId, tab.id)) {
+        throw StateError('Could not close the editor measurement tab');
+      }
       _print({'phase': mode == 'closed' ? 'closed' : 'diff10k'});
     }
   }
