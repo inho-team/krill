@@ -68,7 +68,7 @@ void main() {
         'current': status['branch'],
         'local': [
           {
-            'name': 'feature',
+            'name': status['branch'],
             'upstream': upstream,
             'ahead': status['ahead'],
             'behind': status['behind'],
@@ -273,6 +273,26 @@ void main() {
     ]);
   });
 
+  test('pr_reloaded_after_branch_change', () async {
+    final otherPr = {...prData, 'head': 'other', 'number': 42};
+    rpc.reply(
+      'git.pr',
+      (_) => {'pr': status['branch'] == 'feature' ? prData : otherPr},
+    );
+    rpc.reply('git.checkout', (params) {
+      status = {...status, 'branch': params['branch']};
+      return {'branch': params['branch'], 'head': 'abcd'};
+    });
+    await open();
+    expect(model.pr, prData);
+
+    await model.checkout('other');
+    expect(model.pr, otherPr);
+    await model.reload();
+
+    expect(calls('git.pr'), hasLength(2));
+  });
+
   test('detached_head_disables_push', () async {
     status['branch'] = null;
     await open();
@@ -298,9 +318,45 @@ void main() {
     expect(model.allowed.push, isFalse);
 
     upstream = null;
+    status = {...status, 'branch': 'other'};
     await model.reload();
 
     expect(model.allowed.push, isTrue);
+  });
+
+  test('upstream_checked_once_per_branch', () async {
+    status['ahead'] = 0;
+    upstream = null;
+    rpc.reply(
+      'git.job',
+      (_) => finished('push', {
+        'kind': 'push',
+        'remote': 'origin',
+        'branch': 'other',
+        'old': null,
+        'new': 'abcd',
+        'created': true,
+      }),
+    );
+    await open();
+
+    rpc.events.add({'type': 'git_changed', 'root': root});
+    await pumpEventQueue();
+    expect(calls('git.branches'), hasLength(1));
+    expect(model.allowed.push, isTrue);
+
+    status = {...status, 'branch': 'other'};
+    await model.reload();
+    expect(calls('git.branches'), hasLength(2));
+    await model.push();
+    upstream = 'origin/other';
+    emitJob();
+    rpc.events.add({'type': 'git_changed', 'root': root});
+    await pumpEventQueue();
+    await model.reload();
+
+    expect(calls('git.branches'), hasLength(3));
+    expect(model.allowed.push, isFalse);
   });
 
   test('job_event_before_start_reply_is_not_lost', () async {

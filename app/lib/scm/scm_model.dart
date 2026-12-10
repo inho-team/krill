@@ -91,10 +91,10 @@ class ScmModel extends ChangeNotifier {
   late final StreamSubscription<void> _reconnections;
   final _notices = StreamController<ScmNotice>.broadcast();
   bool _disposed = false;
-  bool _requestedPr = false;
   bool _startingJob = false;
   bool _checkAfterStart = false;
   int _reloadGeneration = 0;
+  int _branchGeneration = 0;
   bool? _hasUpstream;
   JsonObject? _status;
   JsonObject? _pr;
@@ -147,7 +147,9 @@ class ScmModel extends ChangeNotifier {
       if (!_isCurrent(generation)) return;
       final previousBranch = _branchKey;
       _status = next;
-      if (_branchKey != previousBranch) {
+      final branchChanged = _branchKey != previousBranch;
+      if (branchChanged) {
+        _branchGeneration++;
         _pr = null;
         _recent = const [];
         _hasUpstream = null;
@@ -155,18 +157,17 @@ class ScmModel extends ChangeNotifier {
 
       final branch = next['branch'] as String?;
       // Nonzero counts already establish an upstream. Zero counts are ambiguous.
-      final needsUpstream =
-          branch != null && next['ahead'] == 0 && next['behind'] == 0;
-      if (!needsUpstream) _hasUpstream = branch == null ? null : true;
-      final loadPr = !_requestedPr;
-      _requestedPr = true;
+      if (branch != null && (next['ahead'] != 0 || next['behind'] != 0)) {
+        _hasUpstream = true;
+      }
       notifyListeners();
       if (_disposed) return;
 
       await Future.wait([
         _readRecent(generation),
-        if (needsUpstream) _readUpstream(generation, branch),
-        if (loadPr) _readPr(_branchKey),
+        if (branch != null && _hasUpstream == null)
+          _readUpstream(generation, branch),
+        if (branchChanged) _readPr(_branchGeneration),
       ]);
     } catch (error) {
       if (_isCurrent(generation)) _emit(ScmNotice.failed(error));
@@ -194,14 +195,14 @@ class ScmModel extends ChangeNotifier {
     }
   }
 
-  Future<void> _readPr((Object?, Object?) branchKey) async {
+  Future<void> _readPr(int branchGeneration) async {
     try {
       final result = await call('git.pr', _pathParams);
-      if (_disposed || _branchKey != branchKey) return;
+      if (_disposed || _branchGeneration != branchGeneration) return;
       _pr = result['pr'] as JsonObject?;
       notifyListeners();
     } catch (error) {
-      if (_branchKey == branchKey) _emit(ScmNotice.failed(error));
+      if (_branchGeneration == branchGeneration) _emit(ScmNotice.failed(error));
     }
   }
 
@@ -313,8 +314,10 @@ class ScmModel extends ChangeNotifier {
       }
 
       final outcome = result['outcome'] as JsonObject;
-      final notice = _jobNotice(result['kind'] as String, outcome);
+      final jobKind = result['kind'] as String;
+      final notice = _jobNotice(jobKind, outcome);
       _runningJob = null;
+      if (jobKind == 'push') _hasUpstream = null;
       if (notice is ScmPrCreated && notice.pr['head'] == _status?['branch']) {
         _pr = notice.pr;
       }
