@@ -157,12 +157,44 @@ fn broken_file_refuses_commands_and_queues_auto_lines() {
 }
 
 #[test]
+fn flush_skips_lines_already_in_memory() {
+    let (_temp, db, bot) = fixture();
+    for line in ["already in memory", "already archived", "pending"] {
+        auto(&db, &bot, line);
+    }
+    let memory = bot.home.join("MEMORY.md");
+    let archive = bot.home.join("memory/log-2026-12.md");
+    fs::create_dir(archive.parent().unwrap()).unwrap();
+    let archived = format!("- {STAMP} already archived\r\n");
+    fs::write(&archive, &archived).unwrap();
+    fs::write(
+        &memory,
+        format!("{HEADINGS}- {STAMP} already in memory\n- 2026-12-10 14:01 pending\n"),
+    )
+    .unwrap();
+
+    let edit = prepare_flush(&db, &bot, 3).unwrap().unwrap();
+    let _updated = commit(&db, &edit).unwrap();
+
+    assert_eq!(fs::read_to_string(archive).unwrap(), archived);
+    assert_eq!(
+        fs::read_to_string(memory).unwrap(),
+        format!(
+            "{HEADINGS}- {STAMP} already in memory\n- 2026-12-10 14:01 pending\n- {STAMP} pending\n"
+        )
+    );
+    assert!(super::db::queued(&db, bot.id).unwrap().is_empty());
+}
+
+#[test]
 fn queue_overflow_spills_to_archive_in_order() {
     let (_temp, db, bot) = fixture();
+    let archive = bot.home.join("memory/log-2026-12.md");
+    fs::create_dir(archive.parent().unwrap()).unwrap();
+    fs::write(&archive, format!("- {STAMP} 0\n")).unwrap();
     for index in 0..505 {
         auto(&db, &bot, &index.to_string());
     }
-    let archive = bot.home.join("memory/log-2026-12.md");
     let body = fs::read_to_string(&archive).unwrap();
     let lines: Vec<_> = body
         .lines()

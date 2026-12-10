@@ -175,8 +175,15 @@ fn propose(server: &Server, request: &wire::MemoryPropose) -> Result<Value, RpcE
     let mut doc = snapshot.parse().map_err(write_error)?;
     let op = requested_op(&doc, request)?;
     if caller == Caller::Human {
-        let (changes, results) = memory::prepare_ops(&server.store, &bot, snapshot, &[op], now())
-            .map_err(write_error)?;
+        let (changes, results) = memory::prepare_ops(
+            &server.store,
+            &bot,
+            snapshot,
+            &[op],
+            MemoryDoc::apply,
+            now(),
+        )
+        .map_err(write_error)?;
         for result in results {
             result.map_err(|error| item_error(&error))?;
         }

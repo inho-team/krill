@@ -26,41 +26,64 @@ pub(super) fn read_file(path: &Path) -> io::Result<Option<Vec<u8>>> {
     }
 }
 
+fn archive_dir(home: &Path) -> io::Result<PathBuf> {
+    let dir = home.join("memory");
+    match fs::symlink_metadata(&dir) {
+        Ok(metadata) if metadata.is_dir() => Ok(dir),
+        Ok(_) => Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "메모리 보관 경로가 일반 폴더가 아닙니다.",
+        )),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(dir),
+        Err(error) => Err(error),
+    }
+}
+
+pub(super) fn read_archive(home: &Path, month: &str) -> io::Result<Option<Vec<u8>>> {
+    read_file(&archive_dir(home)?.join(format!("log-{month}.md")))
+}
+
+pub(super) fn contains_line(bytes: &[u8], line: &str) -> bool {
+    bytes
+        .split(|&byte| byte == b'\n')
+        .any(|entry| entry.strip_suffix(b"\r").unwrap_or(entry) == line.as_bytes())
+}
+
 pub(super) fn archives(home: &Path, lines: Vec<Archived>) -> io::Result<Vec<FileChange>> {
     if lines.is_empty() {
         return Ok(Vec::new());
     }
-    let dir = home.join("memory");
-    fs::create_dir_all(&dir)?;
-    if !fs::symlink_metadata(&dir)?.is_dir() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "메모리 보관 경로가 일반 폴더가 아닙니다.",
-        ));
-    }
-    let mut months = BTreeMap::<String, Vec<u8>>::new();
+    fs::create_dir_all(archive_dir(home)?)?;
+    let dir = archive_dir(home)?;
+    let mut months = BTreeMap::<String, Vec<String>>::new();
     for line in lines {
-        let bytes = months.entry(line.month).or_default();
-        bytes.extend_from_slice(line.line.as_bytes());
-        bytes.push(b'\n');
+        months.entry(line.month).or_default().push(line.line);
     }
-    months
-        .into_iter()
-        .map(|(month, added)| {
-            let path = dir.join(format!("log-{month}.md"));
-            let original = read_file(&path)?;
-            let mut replacement = original.clone().unwrap_or_default();
+    let mut changes = Vec::new();
+    for (month, added) in months {
+        let path = dir.join(format!("log-{month}.md"));
+        let original = read_file(&path)?;
+        let existing = original.as_deref().unwrap_or_default();
+        let mut replacement = existing.to_vec();
+        for line in added {
+            if contains_line(existing, &line) {
+                continue;
+            }
             if !replacement.is_empty() && !replacement.ends_with(b"\n") {
                 replacement.push(b'\n');
             }
-            replacement.extend_from_slice(&added);
-            Ok(FileChange {
+            replacement.extend_from_slice(line.as_bytes());
+            replacement.push(b'\n');
+        }
+        if replacement != existing {
+            changes.push(FileChange {
                 path,
                 original,
                 replacement,
-            })
-        })
-        .collect()
+            });
+        }
+    }
+    Ok(changes)
 }
 
 /// Rolls back published files on error until the database transaction commits.

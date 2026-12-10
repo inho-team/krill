@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use krill_core::bots::memory::store::{Proposal, ProposalOp, ProposalStatus};
-use krill_core::bots::memory::{MemoryError, MemoryOp, store};
+use krill_core::bots::memory::{MemoryDoc, MemoryOp, store};
 use krill_core::bots::registry::{self, Bot};
 use krill_core::orch::messages::{self, Address, NewMessage};
 use krill_core::store::{StoreError, Transaction};
@@ -20,7 +20,7 @@ use crate::runtime::TermId;
 struct Review {
     proposal: Proposal,
     choice: WireDecision,
-    conflict: Option<MemoryError>,
+    conflict: Option<String>,
 }
 
 impl Review {
@@ -132,6 +132,15 @@ fn requested_op(proposal: &Proposal) -> Result<MemoryOp, StoreError> {
     }
 }
 
+fn apply_reviewed(doc: &mut MemoryDoc, op: &MemoryOp) -> Result<(), String> {
+    if let MemoryOp::Add { section, text } = op
+        && doc.items(*section).contains(&text.as_str())
+    {
+        return Err("이미 같은 항목이 있습니다".into());
+    }
+    doc.apply(op).map_err(|error| error.to_string())
+}
+
 fn prepare<'a>(
     server: &Server,
     bots: &'a BTreeMap<i64, Bot>,
@@ -156,7 +165,8 @@ fn prepare<'a>(
             .map_err(store_error)?;
         let snapshot = Snapshot::read(bot).map_err(|error| write_error(error.into()))?;
         let (edit, results) =
-            memory::prepare_ops(&server.store, bot, snapshot, &ops, now).map_err(write_error)?;
+            memory::prepare_ops(&server.store, bot, snapshot, &ops, apply_reviewed, now)
+                .map_err(write_error)?;
         for (review, result) in approved.into_iter().zip(results) {
             review.conflict = result.err();
         }
@@ -198,12 +208,11 @@ fn write_reviews(
     let mut proposals = Vec::with_capacity(batch.reviews.len());
     let mut notes = BTreeMap::<i64, Vec<String>>::new();
     for review in &batch.reviews {
-        let reason = review.conflict.as_ref().map(ToString::to_string);
         let decided = store::decide_proposal(
             tx,
             review.proposal.id,
             review.status(),
-            reason.as_deref(),
+            review.conflict.as_deref(),
             now,
         )?;
         notes

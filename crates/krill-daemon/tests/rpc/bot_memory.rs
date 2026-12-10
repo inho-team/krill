@@ -318,6 +318,23 @@ fn decide_conflicts_when_target_changed() {
 }
 
 #[test]
+fn decide_add_conflicts_when_item_already_present() {
+    let (mut fixture, terminal) = fixture();
+    let rule = "이미 파일에 반영된 규칙";
+    let id = propose_rule(&mut fixture, terminal, "p", rule);
+    let document = format!("# 업무 선호도\n- {rule}\n\n# 업무 프로세스\n\n# 작업 기록\n");
+    let path = memory(&fixture);
+    fs::write(&path, &document).unwrap();
+
+    let result = desktop(&mut fixture).call(DECIDE, decision("d", &[(id, "approve")]));
+    let proposal = &result["proposals"][0];
+    assert_eq!(proposal["id"], id);
+    assert_eq!(proposal["status"], "conflict");
+    assert_eq!(proposal["reason"], "이미 같은 항목이 있습니다");
+    assert_eq!(fs::read_to_string(path).unwrap(), document);
+}
+
+#[test]
 fn cap_rechecked_at_decide() {
     let (mut fixture, terminal) = fixture();
     let path = memory(&fixture);
@@ -329,7 +346,7 @@ fn cap_rechecked_at_decide() {
     .unwrap();
     let text = "나".repeat(60);
     let first = propose_rule(&mut fixture, terminal, "p1", &text);
-    let second = propose_rule(&mut fixture, terminal, "p2", &text);
+    let second = propose_rule(&mut fixture, terminal, "p2", &"다".repeat(60));
     let result = desktop(&mut fixture).call(
         DECIDE,
         decision("d", &[(first, "approve"), (second, "approve")]),

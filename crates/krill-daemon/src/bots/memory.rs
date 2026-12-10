@@ -5,13 +5,14 @@ mod file;
 #[cfg(test)]
 mod tests;
 
+use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::MutexGuard;
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use krill_core::bots::memory::store::{NewSession, SessionKind, upsert_session};
-use krill_core::bots::memory::{self, Archived, MemoryDoc, MemoryError, MemoryOp};
+use krill_core::bots::memory::{self, Archived, MemoryDoc, MemoryError, MemoryOp, Section};
 use krill_core::bots::registry::{self, Bot};
 use krill_core::store::{StoreError, Transaction};
 use krill_protocol::agent::AgentSession;
@@ -21,7 +22,7 @@ use sha2::{Digest, Sha256};
 
 pub(crate) use db::sync_proposal_item;
 pub(crate) use file::Published;
-use file::{FileChange, archives, read_file};
+use file::{FileChange, archives, contains_line, read_archive, read_file};
 
 use crate::runtime::{DomainEvent, diagnostic};
 use crate::server::Server;
@@ -196,11 +197,30 @@ fn split_line(line: &str) -> io::Result<(&str, &str)> {
     ))
 }
 
-fn collect_queue(doc: &mut MemoryDoc, queued: &[String]) -> io::Result<Vec<Archived>> {
+fn collect_queue(home: &Path, doc: &mut MemoryDoc, queued: &[String]) -> io::Result<Vec<Archived>> {
     let mut archived = Vec::new();
+    if queued.is_empty() {
+        return Ok(archived);
+    }
+    let mut present: BTreeSet<_> = doc
+        .items(Section::Log)
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    let mut months = BTreeMap::new();
     for line in queued {
         let (stamp, text) = split_line(line)?;
-        archived.extend(doc.append_log(stamp, text));
+        if !present.insert(format!("{stamp} {text}")) {
+            continue;
+        }
+        let month = stamp.get(..7).ok_or(io::ErrorKind::InvalidData)?;
+        let bytes = match months.entry(month) {
+            Entry::Occupied(entry) => entry.into_mut(),
+            Entry::Vacant(entry) => entry.insert(read_archive(home, month)?),
+        };
+        if !contains_line(bytes.as_deref().unwrap_or_default(), line) {
+            archived.extend(doc.append_log(stamp, text));
+        }
     }
     Ok(archived)
 }
@@ -233,7 +253,7 @@ fn prepare_log_entry<'a>(
     let snapshot = Snapshot::read(bot)?;
     let mut doc = snapshot.parse()?;
     let queued = db::queued(store, bot.id)?;
-    let mut archived = collect_queue(&mut doc, &queued)?;
+    let mut archived = collect_queue(&bot.home, &mut doc, &queued)?;
     archived.extend(doc.append_log(stamp, text));
     let count = archive_count(&archived);
     let mut changes = Changes::new(bot, now, Queue::Drain);
@@ -284,27 +304,28 @@ fn prepare_flush<'a>(
         Err(MemoryWriteError::Broken(_)) => return Ok(None),
         Err(error) => return Err(error),
     };
-    let archived = collect_queue(&mut doc, &queued)?;
+    let archived = collect_queue(&bot.home, &mut doc, &queued)?;
     let mut changes = Changes::new(bot, now, Queue::Drain);
     changes.files = archives(&bot.home, archived)?;
     changes.rendered(snapshot, &doc);
     Ok(Some(changes))
 }
 
-pub(crate) fn prepare_ops<'a>(
+pub(crate) fn prepare_ops<'a, E>(
     store: &StoreHandle,
     bot: &'a Bot,
     snapshot: Snapshot,
     ops: &[MemoryOp],
+    apply: fn(&mut MemoryDoc, &MemoryOp) -> Result<(), E>,
     now: i64,
-) -> Result<(Changes<'a>, Vec<Result<(), MemoryError>>), MemoryWriteError> {
+) -> Result<(Changes<'a>, Vec<Result<(), E>>), MemoryWriteError> {
     let mut doc = snapshot.parse()?;
-    let results: Vec<_> = ops.iter().map(|op| doc.apply(op)).collect();
+    let results: Vec<_> = ops.iter().map(|op| apply(&mut doc, op)).collect();
     if !results.iter().any(Result::is_ok) {
         return Ok((Changes::new(bot, now, Queue::Keep), results));
     }
     let queued = db::queued(store, bot.id)?;
-    let archived = collect_queue(&mut doc, &queued)?;
+    let archived = collect_queue(&bot.home, &mut doc, &queued)?;
     let mut changes = Changes::new(bot, now, Queue::Drain);
     changes.files = archives(&bot.home, archived)?;
     changes.rendered(snapshot, &doc);
@@ -444,7 +465,14 @@ pub(crate) fn apply_ops(
     ops: &[MemoryOp],
 ) -> Result<Vec<Result<(), MemoryError>>, MemoryWriteError> {
     let _guard = lock(server);
-    let (changes, results) = prepare_ops(&server.store, bot, Snapshot::read(bot)?, ops, now())?;
+    let (changes, results) = prepare_ops(
+        &server.store,
+        bot,
+        Snapshot::read(bot)?,
+        ops,
+        MemoryDoc::apply,
+        now(),
+    )?;
     notify(server, commit(&server.store, &changes)?);
     Ok(results)
 }
