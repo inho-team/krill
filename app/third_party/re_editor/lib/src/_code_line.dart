@@ -171,6 +171,59 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
   @override
   CodeLineSelection get selection => value.selection;
 
+  // KRILL(multi-cursor): Selection-only updates preserve the document and history.
+  @override
+  CodeLineSelections get selections => value.selections;
+
+  @override
+  bool get hasMultipleSelections => value._multipleSelections != null;
+
+  @override
+  void setSelections(List<CodeLineSelection> items, {int primaryIndex = 0}) {
+    if (items.length > kCodeMaxSelections) {
+      primaryIndex = primaryIndex.clamp(0, items.length - 1);
+      final primary = items[primaryIndex];
+      items = items.sublist(0, kCodeMaxSelections);
+      if (primaryIndex >= kCodeMaxSelections) {
+        primaryIndex = items.length - 1;
+        items[primaryIndex] = primary;
+      }
+    }
+    value = value.copyWith(selections: CodeLineSelections.normalize(items, primaryIndex));
+  }
+
+  @override
+  void addSelection(CodeLineSelection selection) {
+    final items = selections.items;
+    if (items.length < kCodeMaxSelections) {
+      setSelections([...items, selection], primaryIndex: items.length);
+    }
+  }
+
+  @override
+  bool toggleCaretAt(CodeLinePosition position) {
+    final current = selections;
+    if (current.isMultiple) {
+      final items = current.items;
+      final index = items.indexWhere((item) =>
+          item.isCollapsed && _comparePositions(item.base, position) == 0);
+      if (index >= 0) {
+        final primary = current.primaryIndex;
+        setSelections([...items]..removeAt(index),
+            primaryIndex: primary > index ? primary - 1 : primary);
+        return false;
+      }
+      if (items.length >= kCodeMaxSelections) return false;
+    }
+    addSelection(CodeLineSelection.fromPosition(position: position));
+    return true;
+  }
+
+  @override
+  void collapseToPrimary() {
+    if (hasMultipleSelections) value = value.copyWith(selection: selection);
+  }
+
   @override
   TextRange get composing => value.composing;
 
@@ -2165,6 +2218,13 @@ class _CodeLineEditingCache {
     if (controller._applyingExternal || _node.value == controller.value) {
       return;
     }
+    // KRILL(multi-cursor): Navigation updates the snapshot without adding undo history.
+    final before = controller.preValue;
+    if (identical(before?.codeLines, controller.codeLines) &&
+        before?.composing == controller.composing) {
+      _node.value = controller.value;
+      return;
+    }
     if (_node.isInitial) {
       _appendNewNode();
       return;
@@ -2236,6 +2296,26 @@ extension _StringExtension on String {
 }
 
 class _CodeLineEditingControllerDelegate implements CodeLineEditingController {
+  // KRILL(multi-cursor): Share selection updates with delegated editor views.
+  @override
+  CodeLineSelections get selections => _delegate.selections;
+
+  @override
+  bool get hasMultipleSelections => _delegate.hasMultipleSelections;
+
+  @override
+  void setSelections(List<CodeLineSelection> items, {int primaryIndex = 0}) =>
+      _delegate.setSelections(items, primaryIndex: primaryIndex);
+
+  @override
+  void addSelection(CodeLineSelection selection) => _delegate.addSelection(selection);
+
+  @override
+  bool toggleCaretAt(CodeLinePosition position) => _delegate.toggleCaretAt(position);
+
+  @override
+  void collapseToPrimary() => _delegate.collapseToPrimary();
+
   @override
   CodeEditBatch? get lastEditBatch => _delegate.lastEditBatch;
 

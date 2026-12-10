@@ -41,6 +41,8 @@ part 'code_indicator.dart';
 part 'code_line.dart';
 part 'code_line_gaps.dart';
 part 'code_lines.dart';
+// KRILL(multi-cursor): Include the normalized selection model.
+part 'code_multi_selection.dart';
 part 'code_paragraph.dart';
 part 'code_shortcuts.dart';
 part 'code_scroll.dart';
