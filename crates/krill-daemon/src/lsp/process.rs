@@ -237,13 +237,13 @@ mod tests {
         let (_process, _stdin, _stdout) = spawn(
             &Fixture::argv(),
             &fixture.root,
-            &fixture.env("child"),
+            &fixture.env("child,env"),
             &fixture.stderr(),
         )
         .unwrap();
         until(|| !fixture.log().is_empty());
         let log = fixture.log();
-        assert_eq!(log[0]["env"]["FAKE_LSP_MODE"], "child");
+        assert_eq!(log[0]["env"]["FAKE_LSP_MODE"], "child,env");
         assert!(log[0]["env"].get("KRILL_HOME").is_none());
     }
 }

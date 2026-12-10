@@ -17,10 +17,7 @@ mod computer;
 mod editor;
 mod events;
 #[cfg(unix)]
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "Internal LSP types are used by later RPC wiring")
-)]
+#[expect(dead_code, reason = "Internal LSP types are used by later RPC wiring")]
 mod lsp;
 mod platform;
 #[cfg(unix)]

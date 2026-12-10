@@ -60,7 +60,7 @@ impl ReplySink {
         state.responses.clear();
     }
 
-    pub(super) fn next(&self) -> Option<Response> {
+    pub(crate) fn next(&self) -> Option<Response> {
         lock(&self.state).responses.pop_front()
     }
 
@@ -85,8 +85,11 @@ pub(crate) struct DeferredReply {
 
 impl DeferredReply {
     #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "used when the LSP RPC is registered")
+        not(any(test, unix)),
+        expect(
+            dead_code,
+            reason = "language server processes are only supported on Unix"
+        )
     )]
     pub(crate) fn send(mut self, result: Result<Value, RpcError>) {
         if let Some(id) = self.id.take() {

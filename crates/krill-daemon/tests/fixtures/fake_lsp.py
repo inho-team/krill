@@ -69,6 +69,7 @@ def handle_request(message, method, params):
         def slow():
             time.sleep(params.get("ms", 100) / 1000)
             send({"id": request_id, "result": {"echo": method, "params": params}})
+            log({"slow_reply": request_id})
 
         threading.Thread(target=slow, daemon=True).start()
     else:
@@ -135,7 +136,10 @@ def main():
     child = subprocess.Popen(["sleep", "600"], stdin=subprocess.DEVNULL,
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) if "child" in modes else None
     try:
-        log({"pid": os.getpid(), "child": child.pid if child else None, "env": dict(os.environ)})
+        meta = {"pid": os.getpid(), "child": child.pid if child else None}
+        if "env" in modes:
+            meta["env"] = dict(os.environ)
+        log(meta)
         if "stderr" in modes:
             for _ in range(768):
                 sys.stderr.buffer.write(b"x" * 4096)
