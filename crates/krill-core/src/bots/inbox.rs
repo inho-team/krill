@@ -49,6 +49,10 @@ pub enum InboxKind {
     HopRefused,
     /// A required environment value is missing.
     EnvMissing,
+    /// A wiki change batch waits for review.
+    WikiBatch,
+    /// Some changes of an applied wiki batch conflicted with edits made meanwhile.
+    WikiConflict,
 }
 
 impl InboxKind {
@@ -65,6 +69,8 @@ impl InboxKind {
             Self::JobBlocked => "job_blocked",
             Self::HopRefused => "hop_refused",
             Self::EnvMissing => "env_missing",
+            Self::WikiBatch => "wiki_batch",
+            Self::WikiConflict => "wiki_conflict",
         }
     }
 }
@@ -83,6 +89,8 @@ impl FromStr for InboxKind {
             "job_blocked" => Ok(Self::JobBlocked),
             "hop_refused" => Ok(Self::HopRefused),
             "env_missing" => Ok(Self::EnvMissing),
+            "wiki_batch" => Ok(Self::WikiBatch),
+            "wiki_conflict" => Ok(Self::WikiConflict),
             other => Err(rejected(
                 errors::INVALID_PARAMS,
                 format!("unknown inbox kind {other}"),
@@ -295,6 +303,21 @@ mod tests {
                     get(tx, first.id)?.map(|item| item.title),
                     Some("one".into())
                 );
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    #[test]
+    fn wiki_kinds_are_stored() {
+        let (_dir, mut store) = setup();
+        store
+            .write(|tx| {
+                for kind in [InboxKind::WikiBatch, InboxKind::WikiConflict] {
+                    let item = push(tx, &new_item(kind, "wiki"), 10)?;
+                    assert_eq!(get(tx, item.id)?.map(|item| item.kind), Some(kind));
+                    assert_eq!(kind.as_str().parse::<InboxKind>()?, kind);
+                }
                 Ok(())
             })
             .unwrap();

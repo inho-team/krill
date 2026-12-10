@@ -118,13 +118,16 @@ class _EditorTabViewState extends State<EditorTabView> {
 
   Future<void> _showHistory(EditorDocument doc) async {
     final scope = EditorTabsScope.maybeOf(context);
-    if (scope?.spaceId == null) return;
+    if (scope?.spaceId == null || scope?.tabs == null) return;
     final commit = await showDialog<FileCommit>(
       context: context,
       builder: (context) => HistoryPanel(doc: doc),
     );
     if (!mounted || commit == null) return;
-    await scope!.tabs.open(scope.spaceId!, HistoryTab(doc.path, commit.commit));
+    await scope!.tabs!.open(
+      scope.spaceId!,
+      HistoryTab(doc.path, commit.commit),
+    );
   }
 
   Widget _history(HistoryTab kind) {

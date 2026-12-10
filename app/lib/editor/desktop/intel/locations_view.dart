@@ -17,15 +17,16 @@ class DesktopNavigator implements EditorNavigator {
     if (!context.mounted) return;
     final scope = EditorTabsScope.maybeOf(context);
     final space = scope?.spaceId;
-    if (scope == null || space == null) return;
-    final canonical = scope.tabs.registry.canonicalPath(path);
-    final alreadyOpen = scope.tabs
+    final tabs = scope?.tabs;
+    if (tabs == null || space == null) return;
+    final canonical = tabs.registry.canonicalPath(path);
+    final alreadyOpen = tabs
         .tabsOf(space)
         .any(
           (tab) => tab.kind.path == canonical && tab.doc?.isAttached == true,
         );
     if (!alreadyOpen) {
-      await scope.tabs.registry.rpc.call('fs.read', {'path': path});
+      await tabs.registry.rpc.call('fs.read', {'path': path});
     }
     if (!context.mounted) return;
     await openEditor(context, path, line: at?.line, character: at?.character);

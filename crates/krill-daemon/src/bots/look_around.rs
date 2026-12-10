@@ -27,6 +27,7 @@ use super::clock::wall_ms;
 use super::jobs::{Outcome, SILENT};
 use crate::runtime::{TermId, TermState, diagnostic};
 use crate::server::Server;
+use crate::wiki::curate::curate_job;
 
 /// Name of the secretary's hourly look-around job.
 pub(crate) const LOOK_AROUND: &str = "look-around";
@@ -52,12 +53,13 @@ const SUMMARY_CHARS: usize = 300;
 /// The person, who creates the secretary and so its default jobs.
 static USER: Party = Party::Me;
 
-/// The two jobs every secretary gets when it is created.
+/// The three jobs every secretary gets when it is created.
 ///
 /// The look-around runs hourly and reports only its failures; a missed hour is not caught up
 /// because the next one comes soon. The briefing runs daily at 08:30 in the user's time zone,
-/// is caught up after sleep, and is never notified because the secretary sends it itself.
-pub(crate) fn default_jobs(secretary: &str) -> [NewJob<'_>; 2] {
+/// is caught up after sleep, and is never notified because the secretary sends it itself. The
+/// wiki curation is [`curate_job`].
+pub(crate) fn default_jobs(secretary: &str) -> [NewJob<'_>; 3] {
     [
         NewJob {
             bot: secretary,
@@ -79,6 +81,7 @@ pub(crate) fn default_jobs(secretary: &str) -> [NewJob<'_>; 2] {
             notify: Notify::Never,
             created_by: &USER,
         },
+        curate_job(secretary),
     ]
 }
 
@@ -919,8 +922,9 @@ mod tests {
     }
 
     #[test]
-    fn default_jobs_are_look_around_and_briefing() {
-        let [look, brief] = default_jobs("sec");
+    fn default_jobs_are_look_around_briefing_and_curate() {
+        let [look, brief, curate] = default_jobs("sec");
+        assert_eq!(curate.name, crate::wiki::curate::CURATE_JOB);
         assert_eq!(
             (look.bot, look.name, look.schedule),
             ("sec", LOOK_AROUND, "every 60m")

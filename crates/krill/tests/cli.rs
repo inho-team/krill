@@ -11,6 +11,8 @@ mod agents;
 mod bots;
 #[path = "cli/fixture.rs"]
 mod fixture;
+#[path = "cli/git.rs"]
+mod git;
 #[path = "cli/orchestration.rs"]
 mod orchestration;
 #[path = "cli/peer.rs"]
@@ -27,6 +29,8 @@ mod socket_limit;
 mod tickets;
 #[path = "cli/update.rs"]
 mod update;
+#[path = "cli/wiki.rs"]
+mod wiki;
 #[path = "cli/worktree.rs"]
 mod worktree;
 

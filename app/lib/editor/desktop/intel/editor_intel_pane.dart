@@ -80,7 +80,7 @@ class EditorIntelPane {
       currentDocument: () => doc,
       openDoc: (path) {
         if (!context.mounted) return null;
-        final open = EditorTabsScope.maybeOf(context)?.tabs.registry
+        final open = EditorTabsScope.maybeOf(context)?.tabs?.registry
             .openDocument(path);
         return open == null ? null : EditorDocumentIntel(open, session.bridge);
       },

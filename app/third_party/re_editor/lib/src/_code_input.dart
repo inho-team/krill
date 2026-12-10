@@ -2,8 +2,9 @@ part of re_editor;
 
 class _CodeInputController extends ChangeNotifier implements DeltaTextInputClient {
 
-  CodeLineEditingController _controller;
-  FocusNode _focusNode;
+  CodeLineEditingController? _editingController;
+  CodeLineEditingController get _controller => _editingController!;
+  FocusNode? _focusNode;
   bool _readOnly;
   bool _autocompleteSymbols;
   bool _updateCausedByFloatingCursor;
@@ -12,7 +13,8 @@ class _CodeInputController extends ChangeNotifier implements DeltaTextInputClien
   TextInputConnection? _textInputConnection;
   TextEditingValue? _remoteEditingValue;
 
-  final _CodeFloatingCursorController _floatingCursorController;
+  _CodeFloatingCursorController? _cursorController;
+  _CodeFloatingCursorController get _floatingCursorController => _cursorController!;
   Timer? _floatingCursorScrollTimer;
 
   GlobalKey? _editorKey;
@@ -23,14 +25,14 @@ class _CodeInputController extends ChangeNotifier implements DeltaTextInputClien
     required FocusNode focusNode,
     required bool readOnly,
     required bool autocompleteSymbols,
-  }) : _controller = controller,
-    _floatingCursorController = floatingCursorController,
+  }) : _editingController = controller,
+    _cursorController = floatingCursorController,
     _focusNode = focusNode,
     _readOnly = readOnly,
     _updateCausedByFloatingCursor = false,
     _autocompleteSymbols = autocompleteSymbols {
-    _controller.addListener(_onCodeEditingChanged);
-    _focusNode.addListener(_onFocusChanged);
+    controller.addListener(_onCodeEditingChanged);
+    focusNode.addListener(_onFocusChanged);
   }
 
   void bindEditor(GlobalKey key) {
@@ -42,8 +44,8 @@ class _CodeInputController extends ChangeNotifier implements DeltaTextInputClien
       return;
     }
     _controller.removeListener(_onCodeEditingChanged);
-    _controller = value;
-    _controller.addListener(_onCodeEditingChanged);
+    _editingController = value;
+    value.addListener(_onCodeEditingChanged);
     _onCodeEditingChanged();
   }
 
@@ -51,9 +53,9 @@ class _CodeInputController extends ChangeNotifier implements DeltaTextInputClien
     if (_focusNode == value) {
       return;
     }
-    _focusNode.removeListener(_onFocusChanged);
+    _focusNode?.removeListener(_onFocusChanged);
     _focusNode = value;
-    _focusNode.addListener(_onFocusChanged);
+    value.addListener(_onFocusChanged);
   }
 
   set readOnly(bool value) {
@@ -98,7 +100,8 @@ class _CodeInputController extends ChangeNotifier implements DeltaTextInputClien
   AutofillScope? get currentAutofillScope => null;
 
   @override
-  TextEditingValue? get currentTextEditingValue => _buildTextEditingValue();
+  TextEditingValue? get currentTextEditingValue =>
+      _editingController == null ? null : _buildTextEditingValue();
 
   @override
   void performAction(TextInputAction action) {
@@ -323,12 +326,14 @@ class _CodeInputController extends ChangeNotifier implements DeltaTextInputClien
   bool onFocusReceived() => false;
 
   void ensureInput() {
-    if (_focusNode.hasFocus) {
+    final FocusNode? focusNode = _focusNode;
+    if (focusNode == null) return;
+    if (focusNode.hasFocus) {
       if (!_readOnly) {
         _openInputConnection();
       }
     } else {
-      _focusNode.requestFocus();
+      focusNode.requestFocus();
     }
   }
 
@@ -344,10 +349,16 @@ class _CodeInputController extends ChangeNotifier implements DeltaTextInputClien
       _floatingCursorScrollTimer!.cancel();
       _floatingCursorScrollTimer = null;
     }
-    super.dispose();
     _closeInputConnectionIfNeeded();
     _controller.removeListener(_onCodeEditingChanged);
-    _focusNode.removeListener(_onFocusChanged);
+    _focusNode?.removeListener(_onFocusChanged);
+    // Flutter can retain the last input client after the connection closes.
+    _editingController = null;
+    _focusNode = null;
+    _cursorController = null;
+    _editorKey = null;
+    _remoteEditingValue = null;
+    super.dispose();
   }
 
   bool get _hasInputConnection => _textInputConnection?.attached ?? false;
@@ -425,8 +436,10 @@ class _CodeInputController extends ChangeNotifier implements DeltaTextInputClien
   }
 
   void _openOrCloseInputConnectionIfNeeded() {
-    if (_focusNode.hasFocus && !_readOnly) {
-      if (_focusNode.consumeKeyboardToken()) {
+    final FocusNode? focusNode = _focusNode;
+    if (focusNode == null) return;
+    if (focusNode.hasFocus && !_readOnly) {
+      if (focusNode.consumeKeyboardToken()) {
         _openInputConnection();
       }
     } else {

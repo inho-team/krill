@@ -37,13 +37,17 @@ class MachineState extends ChangeNotifier {
   bool _disposed = false;
   bool _waitingForSnapshot = false;
   Object? _lastError;
-  final _rawEvents = StreamController<JsonObject>.broadcast();
-  final _reconnected = StreamController<void>.broadcast();
+  StreamController<JsonObject>? _rawEvents;
+  StreamController<void>? _reconnected;
 
-  Stream<JsonObject> get rawEvents => _rawEvents.stream;
+  Stream<JsonObject> get rawEvents => _disposed
+      ? _rawEvents?.stream ?? const Stream.empty()
+      : (_rawEvents ??= StreamController.broadcast()).stream;
   Stream<DocEvent> get docEvents =>
       rawEvents.where((event) => event['type'] == 'doc').map(DocEvent.fromJson);
-  Stream<void> get reconnected => _reconnected.stream;
+  Stream<void> get reconnected => _disposed
+      ? _reconnected?.stream ?? const Stream.empty()
+      : (_reconnected ??= StreamController.broadcast()).stream;
 
   Map<int, TermInfo> get terms => Map.unmodifiable(_terms);
   Layout get layout => _layout;
@@ -119,7 +123,7 @@ class MachineState extends ChangeNotifier {
   }
 
   void _handle(int generation, Event event) {
-    _rawEvents.add(event.raw);
+    _rawEvents?.add(event.raw);
     if (event.kind == EventKind.snapshot) {
       final reconnecting = _phase == ConnectionPhase.reconnecting;
       _snapshotEpoch++;
@@ -134,7 +138,7 @@ class MachineState extends ChangeNotifier {
       _lastError = null;
       _queueLayoutRefresh();
       notifyListeners();
-      if (!_disposed && reconnecting) _reconnected.add(null);
+      if (!_disposed && reconnecting) _reconnected?.add(null);
       return;
     }
     if (event.kind == EventKind.missed) _waitingForSnapshot = true;
@@ -305,8 +309,8 @@ class MachineState extends ChangeNotifier {
     _retry?.cancel();
     unawaited(_events?.cancel());
     _session?.dispose();
-    unawaited(_rawEvents.close());
-    unawaited(_reconnected.close());
+    unawaited(_rawEvents?.close());
+    unawaited(_reconnected?.close());
     super.dispose();
   }
 }

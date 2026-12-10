@@ -188,6 +188,8 @@ const fn wire_inbox_kind(kind: InboxKind) -> WireInboxKind {
         InboxKind::JobBlocked => WireInboxKind::JobBlocked,
         InboxKind::HopRefused => WireInboxKind::HopRefused,
         InboxKind::EnvMissing => WireInboxKind::EnvMissing,
+        InboxKind::WikiBatch => WireInboxKind::WikiBatch,
+        InboxKind::WikiConflict => WireInboxKind::WikiConflict,
     }
 }
 

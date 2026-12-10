@@ -13,7 +13,7 @@ use serde_json::Value;
 use super::fixture::{Fixture, json, json_result, text, until};
 
 /// Runs `krill` as the user: outside any Krill terminal and with the test's bots folder.
-fn krill(f: &Fixture) -> Command {
+pub(super) fn krill(f: &Fixture) -> Command {
     let mut cli = f.cli();
     let _ = cli
         .env_remove("KRILL_TERMINAL_ID")
@@ -27,7 +27,7 @@ fn run(f: &Fixture, args: &[&str]) -> String {
 }
 
 /// Returns the `--json` error code of a command that must fail.
-fn error_code(output: &Output) -> String {
+pub(super) fn error_code(output: &Output) -> String {
     assert_eq!(output.status.code(), Some(1), "{output:?}");
     let response: Value = json(&String::from_utf8_lossy(&output.stdout));
     assert_eq!(response.get("ok"), Some(&Value::Bool(false)));
@@ -39,7 +39,7 @@ fn error_code(output: &Output) -> String {
 }
 
 /// Installs a stand-in `claude` that reports idle and stays open, and returns its `PATH`.
-fn fake_claude(f: &Fixture) -> String {
+pub(super) fn fake_claude(f: &Fixture) -> String {
     let dir = f.home.join("bot-bin");
     fs::create_dir_all(&dir).unwrap();
     let script = dir.join("claude");
@@ -53,7 +53,7 @@ fn fake_claude(f: &Fixture) -> String {
 }
 
 /// Creates a bot whose environment snapshot finds the stand-in agent.
-fn create_bot(f: &Fixture, path: &str, args: &[&str]) {
+pub(super) fn create_bot(f: &Fixture, path: &str, args: &[&str]) {
     let _created = text(
         krill(f)
             .env("PATH", path)

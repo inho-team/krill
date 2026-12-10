@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 import 'package:re_editor/re_editor.dart';
 
@@ -56,74 +59,134 @@ CodeIndicatorBuilder editorIndicatorBuilder(
           notifier: notifier,
         ),
         if (gutter != null)
-          ListenableBuilder(
-            listenable: gutter,
-            builder: (context, child) => ValueListenableBuilder(
-              valueListenable: notifier,
-              builder: (context, value, child) {
-                final columns = [
-                  GutterColumn(
-                    id: 'git',
-                    width: KrillEditorColors.gitDeletionSize,
-                    build: (context, line) => _mark(gutter, line),
-                  ),
-                  if (gutter.onAddComment != null)
-                    GutterColumn(
-                      id: 'comments',
-                      width: KrillSizes.pointerMin,
-                      build: (context, line) => _CommentMark(
-                        present: gutter.commentLines.contains(line),
-                        onTap: () => gutter.onAddComment?.call(line),
-                      ),
-                    ),
-                  ...gutter.columns,
-                  ...extra,
-                  if (gutter.blame != null)
-                    GutterColumn(
-                      id: 'blame',
-                      width: KrillSizes.tabTitleMax,
-                      build: (context, line) => Text(
-                        gutter.blame?[line]?.author ?? '',
-                        overflow: TextOverflow.ellipsis,
-                        style: KrillType.uiMeta,
-                      ),
-                    ),
-                ];
-                return Row(
-                  children: [
-                    for (final column in columns)
-                      SizedBox(
-                        width: column.width,
-                        height: double.infinity,
-                        child: ClipRect(
-                          child: Stack(
-                            children: [
-                              for (final paragraph
-                                  in value?.paragraphs ??
-                                      const <CodeLineRenderParagraph>[])
-                                Positioned(
-                                  top: paragraph.top,
-                                  height: paragraph.preferredLineHeight,
-                                  left: 0,
-                                  right: 0,
-                                  child:
-                                      column.build(
-                                        context,
-                                        doc.docLineOf(paragraph.index),
-                                      ) ??
-                                      const SizedBox.shrink(),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                  ],
-                );
-              },
-            ),
+          _ViewportGutter(
+            doc: doc,
+            gutter: gutter,
+            extra: extra,
+            notifier: notifier,
           ),
       ],
     );
+
+class _ViewportGutter extends StatefulWidget {
+  const _ViewportGutter({
+    required this.doc,
+    required this.gutter,
+    required this.extra,
+    required this.notifier,
+  });
+
+  final EditorDocument doc;
+  final GutterModel gutter;
+  final List<GutterColumn> extra;
+  final ValueListenable<CodeIndicatorValue?> notifier;
+
+  @override
+  State<_ViewportGutter> createState() => _ViewportGutterState();
+}
+
+class _ViewportGutterState extends State<_ViewportGutter> {
+  bool _scheduled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.notifier.addListener(_viewportChanged);
+  }
+
+  @override
+  void didUpdateWidget(_ViewportGutter oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.notifier == widget.notifier) return;
+    oldWidget.notifier.removeListener(_viewportChanged);
+    widget.notifier.addListener(_viewportChanged);
+  }
+
+  void _viewportChanged() {
+    // The editor reports paragraph positions during render layout.
+    if (_scheduled) return;
+    _scheduled = true;
+    scheduleMicrotask(() {
+      _scheduled = false;
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    widget.notifier.removeListener(_viewportChanged);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.gutter,
+    builder: (context, _) {
+      final gutter = widget.gutter;
+      final doc = widget.doc;
+      final extra = widget.extra;
+      final value = widget.notifier.value;
+      final columns = [
+        GutterColumn(
+          id: 'git',
+          width: KrillEditorColors.gitDeletionSize,
+          build: (context, line) => _mark(gutter, line),
+        ),
+        if (gutter.onAddComment != null)
+          GutterColumn(
+            id: 'comments',
+            width: KrillSizes.pointerMin,
+            build: (context, line) => _CommentMark(
+              present: gutter.commentLines.contains(line),
+              onTap: () => gutter.onAddComment?.call(line),
+            ),
+          ),
+        ...gutter.columns,
+        ...extra,
+        if (gutter.blame != null)
+          GutterColumn(
+            id: 'blame',
+            width: KrillSizes.tabTitleMax,
+            build: (context, line) => Text(
+              gutter.blame?[line]?.author ?? '',
+              overflow: TextOverflow.ellipsis,
+              style: KrillType.uiMeta,
+            ),
+          ),
+      ];
+      return Row(
+        children: [
+          for (final column in columns)
+            SizedBox(
+              width: column.width,
+              height: double.infinity,
+              child: ClipRect(
+                child: Stack(
+                  children: [
+                    for (final paragraph
+                        in value?.paragraphs ??
+                            const <CodeLineRenderParagraph>[])
+                      Positioned(
+                        top: paragraph.top,
+                        height: paragraph.preferredLineHeight,
+                        left: 0,
+                        right: 0,
+                        child:
+                            column.build(
+                              context,
+                              doc.docLineOf(paragraph.index),
+                            ) ??
+                            const SizedBox.shrink(),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      );
+    },
+  );
+}
 
 Widget? _mark(GutterModel gutter, int line) {
   final mark = gutter.git[line];

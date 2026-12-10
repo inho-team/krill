@@ -1,19 +1,79 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:krill_app/desktop/pane_frame.dart';
 import 'package:krill_app/desktop/rail.dart';
 import 'package:krill_app/desktop/shell.dart';
 import 'package:krill_app/desktop/tab_row.dart';
+import 'package:krill_app/editor/desktop/open_editor.dart';
 import 'package:krill_app/main.dart';
 import 'package:krill_app/model/machine_state.dart';
 import 'package:krill_app/model/protocol.dart';
+import 'package:krill_app/src/rust/frb_generated.dart';
 import 'package:krill_app/terminal/terminal_pane.dart';
 
+import '../editor/document_test.dart' show FakeEditorRpc;
 import 'desktop_fixture.dart';
 
 void main() {
+  testWidgets('terminal_shell_allocates_editor_tabs_on_first_open', (
+    tester,
+  ) async {
+    final dylib = Platform.environment['KRILL_BRIDGE_DYLIB'];
+    if (dylib != null) {
+      await tester.runAsync(
+        () => RustLib.init(externalLibrary: ExternalLibrary.open(dylib)),
+      );
+      addTearDown(RustLib.dispose);
+    }
+    final machine = _EditorMachine();
+    final editors = DesktopEditorSession(machine);
+    addTearDown(editors.dispose);
+    await _show(tester, machine, editorSession: editors);
+    final context = tester.element(find.byType(TerminalPane));
+    final tabRow = tester.widget<DesktopTabRow>(find.byType(DesktopTabRow));
+
+    expect(EditorTabsScope.maybeOf(context)!.tabs, isNull);
+    expect(EditorTabsScope.maybeOf(context)!.intelligence, isNull);
+    tabRow.onSelect(machine.layout.spaces.single.tabs.last.id);
+    await tester.pump();
+
+    final terminal = tester.element(find.byType(TerminalPane));
+    expect(EditorTabsScope.maybeOf(terminal)!.tabs, isNull);
+    expect(EditorTabsScope.maybeOf(terminal)!.intelligence, isNull);
+    expect(machine.statusRequests, 0);
+    await tester.runAsync(
+      () => openEditor(terminal, '/project/file.txt', line: 2, character: 1),
+    );
+
+    final tabs = editors.tabs!;
+    final file = tabs.activeTab('space')!;
+    expect(
+      (file.kind.path, file.line, file.character),
+      ('/project/file.txt', 2, 1),
+    );
+    expect(file.doc?.leasedByMe, isTrue);
+    expect(machine.editorRpc.called('doc.open'), hasLength(1));
+    await tester.pump();
+    if (dylib != null) {
+      expect(
+        tester
+            .widget<EditorTabsScope>(find.byType(EditorTabsScope))
+            .intelligence,
+        isNotNull,
+      );
+      expect(machine.statusRequests, greaterThan(0));
+    }
+    await tester.runAsync(() => tabs.close('space', file.id));
+    await tester.pump();
+    final afterClose = machine.statusRequests;
+    await tester.pump(const Duration(seconds: 31));
+    expect(machine.statusRequests, afterClose);
+  });
+
   testWidgets("close_follows_the_clicked_term_after_remote_split", (
     tester,
   ) async {
@@ -207,19 +267,36 @@ Future<void> _show(
   WidgetTester tester,
   FakeDesktopMachine machine, {
   double width = 1280,
+  DesktopEditorSession? editorSession,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = Size(width, 800);
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
   addTearDown(machine.dispose);
-  await tester.pumpWidget(KrillApp(home: DesktopShell(machine: machine)));
+  await tester.pumpWidget(
+    KrillApp(
+      home: DesktopShell(machine: machine, editorSession: editorSession),
+    ),
+  );
   await tester.pump();
 }
 
 PaneFrame _firstPane(WidgetTester tester) => tester
     .widgetList<PaneFrame>(find.byType(PaneFrame))
     .firstWhere((frame) => frame.term?.id == 1);
+
+class _EditorMachine extends FakeDesktopMachine {
+  final editorRpc = FakeEditorRpc();
+  int get statusRequests =>
+      calls.where((call) => call.$1 == 'lsp.status').length;
+
+  @override
+  Future<JsonObject> call(String method, [JsonObject params = const {}]) =>
+      method.startsWith('doc.')
+      ? editorRpc.call(method, params)
+      : super.call(method, params);
+}
 
 class _EditingMachine extends FakeDesktopMachine {
   _EditingMachine() : super(true) {

@@ -27,6 +27,7 @@ mod computer;
 mod daemon;
 mod editor;
 mod events;
+mod git;
 mod hook;
 mod inbox;
 mod job;
@@ -42,6 +43,7 @@ mod ticket;
 mod update;
 mod usage;
 mod when;
+mod wiki;
 mod worktree;
 
 const RPC_TIMEOUT: Duration = Duration::from_secs(10);
@@ -74,6 +76,10 @@ enum Command {
         #[command(subcommand)]
         action: agent::Action,
     },
+    #[command(
+        about = "worktree의 git 현황을 보고 커밋·push·PR·checkout·cherry-pick·revert를 합니다."
+    )]
+    Git(git::Git),
     #[command(about = "등록한 Git 저장소를 관리합니다.")]
     Repo {
         #[command(subcommand)]
@@ -121,6 +127,11 @@ enum Command {
     },
     #[command(about = "사용자 Inbox에 알림을 올립니다. 비서와 예약 작업 세션만 쓸 수 있습니다.")]
     Notify(notify::Notify),
+    #[command(about = "전역 위키에 노트와 원본을 넣고, 페이지를 읽고 검색합니다.")]
+    Wiki {
+        #[command(subcommand)]
+        action: wiki::Action,
+    },
     #[command(about = "Git worktree를 만들고 관리합니다.")]
     Worktree {
         #[command(subcommand)]
@@ -203,6 +214,7 @@ pub(crate) fn execute(cli: Cli) -> Result<(), Error> {
     match command {
         Command::Editor { action } => editor::execute(&action, json),
         Command::Agent { action } => agent::execute(action, json),
+        Command::Git(args) => git::execute(args, json),
         Command::Repo { action } => repo::execute(action, json),
         Command::Caffeinate { mode } => caffeinate::execute(mode, json),
         Command::Usage { action: None } => usage::execute(json),
@@ -216,6 +228,7 @@ pub(crate) fn execute(cli: Cli) -> Result<(), Error> {
         Command::Job { action } => job::execute(action, json),
         Command::Inbox { action } => inbox::execute(&action, json),
         Command::Notify(args) => notify::execute(args, json),
+        Command::Wiki { action } => wiki::execute(action, json),
         Command::Worktree { action } => worktree::execute(action, json),
         Command::Computer { action } => computer::execute(action, json),
         Command::Browser(args) => browser::execute(args, json),

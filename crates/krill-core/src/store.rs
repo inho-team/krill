@@ -9,6 +9,7 @@ use rusqlite::{Connection, TransactionBehavior};
 /// Transaction passed to storage operations.
 pub use rusqlite::Transaction;
 
+pub mod kv;
 mod layout;
 mod migrations;
 mod projects;
