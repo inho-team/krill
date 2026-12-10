@@ -29,11 +29,18 @@ typedef _MultiEditResult = ({
   CodeEditBatch inverse,
 });
 
+typedef _SelectionAfterEdit = CodeLineSelection Function(
+  CodeLineSelection original,
+  CodeLineSelection mapped,
+  CodeLines lines,
+);
+
 _MultiEditResult _applyCursorEdits(
   CodeLineEditingValue value,
   List<List<_CursorEdit>> perCursor,
-  TextLineBreak lineBreak,
-) {
+  TextLineBreak lineBreak, {
+  _SelectionAfterEdit? adjustSelection,
+}) {
   final ordered = [
     for (var i = 0; i < perCursor.length; i++)
       for (final edit in perCursor[i])
@@ -101,19 +108,23 @@ _MultiEditResult _applyCursorEdits(
   }
   final current = value.selections;
   final items = current.items;
+  final revised = edits.isEmpty ? lines : writer.finish();
+  CodeLineSelection map(int index) {
+    final selection = items[index];
+    final mapped =
+        placements[index] ??
+        _remapSelection(
+          selection,
+          (position) => _mapPosition(position, applied),
+        );
+    return adjustSelection?.call(selection, mapped, revised) ?? mapped;
+  }
+
   final mapped = CodeLineSelections.normalize([
-    for (var i = 0; i < items.length; i++)
-      placements[i] ??
-          _remapSelection(
-            items[i],
-            (position) => _mapPosition(position, applied),
-          ),
+    for (var i = 0; i < items.length; i++) map(i),
   ], current.primaryIndex);
   return (
-    value: value.copyWith(
-      codeLines: edits.isEmpty ? lines : writer.finish(),
-      selections: mapped,
-    ),
+    value: value.copyWith(codeLines: revised, selections: mapped),
     batch: CodeEditBatch(edits.reversed),
     inverse: CodeEditBatch(inverse.reversed),
   );

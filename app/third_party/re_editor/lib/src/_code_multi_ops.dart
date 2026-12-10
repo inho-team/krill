@@ -255,10 +255,14 @@ class _LineBlock {
   int get length => last - first + 1;
 }
 
-List<_LineBlock> _lineBlocks(List<CodeLineSelection> selections) {
+List<_LineBlock> _lineBlocks(
+  List<CodeLineSelection> selections, {
+  bool caretsOnly = false,
+}) {
   final blocks = <_LineBlock>[];
   for (var i = 0; i < selections.length; i++) {
     final selection = selections[i];
+    if (caretsOnly && !selection.isCollapsed) continue;
     final first = selection.startIndex;
     final last =
         selection.endIndex -
@@ -531,8 +535,9 @@ List<(int, _CursorEdit)> _lineDeletionEdits(
 _MultiEditResult _applyOwnedCursorEdits(
   CodeLineEditingValue value,
   List<(int, _CursorEdit)> edits,
-  TextLineBreak lineBreak,
-) {
+  TextLineBreak lineBreak, {
+  _SelectionAfterEdit? adjustSelection,
+}) {
   final perCursor = List.generate(
     value.selections.items.length,
     (_) => <_CursorEdit>[],
@@ -540,7 +545,12 @@ _MultiEditResult _applyOwnedCursorEdits(
   for (final (owner, edit) in edits) {
     perCursor[owner].add(edit);
   }
-  return _applyCursorEdits(value, perCursor, lineBreak);
+  return _applyCursorEdits(
+    value,
+    perCursor,
+    lineBreak,
+    adjustSelection: adjustSelection,
+  );
 }
 
 CodeLineSelection _lineRange(
@@ -591,4 +601,73 @@ CodeLinePosition _positionAfterComment(
           updated.length,
         );
   return point.copyWith(index: first + shift + line, offset: column);
+}
+
+extension _MultiClipboardOperations on _CodeLineEditingControllerImpl {
+  Future<void> _copySelections() {
+    final texts = [
+      for (final selection in selections.items)
+        selection.isCollapsed
+            ? codeLines[selection.extentIndex].text
+            : _rangeText(codeLines, selection.start, selection.end, lineBreak),
+    ];
+    return Clipboard.setData(ClipboardData(text: texts.join(lineBreak.value)));
+  }
+
+  void _cutSelections() {
+    unawaited(_copySelections());
+    final working = _lineEditValue;
+    final items = working.selections.items;
+    final cuts = [
+      ..._lineDeletionEdits(
+        working.codeLines,
+        _lineBlocks(items, caretsOnly: true),
+      ),
+      for (var i = 0; i < items.length; i++)
+        if (!items[i].isCollapsed) (i, _CursorEdit(items[i], '')),
+    ]..sort((a, b) => _comparePositions(a.$2.range.start, b.$2.range.start));
+    final merged = <(int, _CursorEdit)>[];
+    for (final cut in cuts) {
+      if (merged.isEmpty ||
+          cut.$2.range.start.isAfter(merged.last.$2.range.end)) {
+        merged.add(cut);
+      } else {
+        final (owner, previous) = merged.removeLast();
+        final end = cut.$2.range.end.isAfter(previous.range.end)
+            ? cut.$2.range.end
+            : previous.range.end;
+        merged.add((owner, _deleteBetween(previous.range.start, end)));
+      }
+    }
+    _publishCursorEdits(
+      _applyOwnedCursorEdits(
+        working,
+        merged,
+        lineBreak,
+        adjustSelection: (original, mapped, lines) {
+          if (!original.isCollapsed) return mapped;
+          final line = mapped.extentIndex;
+          return CodeLineSelection.collapsed(
+            index: line,
+            offset: min(original.extentOffset, lines[line].length),
+          );
+        },
+      ),
+    );
+  }
+
+  void _pasteAtSelections(String text) {
+    final working = _lineEditValue;
+    final chunks = text.textLines;
+    final wholeText = chunks.join(lineBreak.value);
+    if (chunks.last.isEmpty && chunks.length > 1) chunks.removeLast();
+    final items = working.selections.items;
+    final distribute = chunks.length == items.length;
+    _publishCursorEdits(
+      _applyCursorEdits(working, [
+        for (var i = 0; i < items.length; i++)
+          [_CursorEdit(items[i], distribute ? chunks[i] : wholeText)],
+      ], lineBreak),
+    );
+  }
 }

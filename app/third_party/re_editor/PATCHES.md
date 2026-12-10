@@ -32,5 +32,6 @@
 | `_code_line.dart`, `code_line.dart`, `re_editor.dart` | 문자 편집 분기, 엔진 part와 검증 훅, 원격·로컬 편집과 실행 취소 기록 | 변경과 역변경을 문서 줄 기준 묶음으로 기록하고 선택을 사상 |
 | `code_text_edit.dart` | 순차 편집과 스냅샷의 선택 사상 | 로컬 편집과 원격 동기화 뒤 보조 선택 유지 |
 | `_code_line.dart`, `code_line.dart`, `_code_shortcuts.dart` | 줄바꿈·들여쓰기·주석·이동·복제·삭제 | 여러 선택이 덮는 줄을 블록으로 묶어 한 번에 처리 |
+| `_code_line.dart` | 복사·잘라내기·붙여넣기 | 문서 순서로 복사하고 클립보드 줄 수가 맞으면 커서별로 붙여넣기 |
 
-표시 주석은 현재 40개다. 사본 루트에서 `grep -rc "KRILL(multi-cursor)" lib/src | grep -v ':0'`으로 확인한다.
+표시 주석은 현재 43개다. 사본 루트에서 `grep -rc "KRILL(multi-cursor)" lib/src | grep -v ':0'`으로 확인한다.

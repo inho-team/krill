@@ -1152,6 +1152,8 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   Future<void> copy() {
+    // KRILL(multi-cursor): Copy all ranges in document order.
+    if (hasMultipleSelections) return _copySelections();
     if (selection.isCollapsed) {
       return Clipboard.setData(ClipboardData(text: extentLine.text + lineBreak.value));
     } else {
@@ -1161,6 +1163,8 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
 
   @override
   void cut() {
+    // KRILL(multi-cursor): Cut selected text and line blocks together.
+    if (hasMultipleSelections) return _cutSelections();
     copy();
     if (selection.isCollapsed) {
       deleteSelectionLines(true);
@@ -1176,6 +1180,8 @@ class _CodeLineEditingControllerImpl extends ValueNotifier<CodeLineEditingValue>
       if (text == null || text.isEmpty) {
         return;
       }
+      // KRILL(multi-cursor): Distribute clipboard lines when selection counts match.
+      if (hasMultipleSelections) return _pasteAtSelections(text);
       replaceSelection(text);
     });
   }
