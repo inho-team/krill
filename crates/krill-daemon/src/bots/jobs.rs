@@ -10,6 +10,7 @@ mod finish;
 mod watch;
 
 use std::collections::{BTreeMap, VecDeque};
+use std::io;
 use std::mem;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError, Weak};
@@ -371,20 +372,35 @@ fn place(cwd: Option<&str>, bot_home: &Path) -> (PathBuf, Option<String>) {
     (bot_home.to_path_buf(), Some(cwd.to_owned()))
 }
 
-fn spec(bot: &Bot, claim: &Claim) -> LaunchSpec {
+fn prompt(cwd: Option<&str>, home: &Path, task: &str) -> io::Result<String> {
+    if cwd.is_none_or(|cwd| cwd.trim().is_empty()) {
+        return Ok(format!("{JOB_PREAMBLE}{task}"));
+    }
+    let path = std::path::absolute(home.join(home::MEMORY_FILE))?;
+    Ok(format!(
+        "{JOB_PREAMBLE}Your memory file is {}; read it if the task needs your earlier work.\nLog what you did with `krill bot memory log \"<text>\"` and search earlier work with `krill bot recall \"<query>\"`.\n\n{task}",
+        path.display(),
+    ))
+}
+
+fn spec(bot: &Bot, claim: &Claim) -> io::Result<LaunchSpec> {
     let (cwd, worktree) = place(claim.job.cwd.as_deref(), &bot.home);
     let mut extra_env = session_env();
     extra_env.push(("KRILL_JOB_ID".into(), claim.job.id.to_string()));
-    LaunchSpec {
+    Ok(LaunchSpec {
         agent: bot.agent,
         cwd,
         worktree,
         label: format!("job:{}:{}", bot.name, claim.job.name),
         resume: None,
-        prompt: Some(format!("{JOB_PREAMBLE}{}", claim.job.prompt)),
+        prompt: Some(prompt(
+            claim.job.cwd.as_deref(),
+            &bot.home,
+            &claim.job.prompt,
+        )?),
         model: bot.model.clone(),
         extra_env,
-    }
+    })
 }
 
 fn read<T>(
@@ -464,7 +480,9 @@ fn start_session(server: &Server, claim: &Claim) -> Result<i64, Outcome> {
         None => None,
     };
     let env = bot.env.as_deref().unwrap_or_default();
-    let terminal = launcher::launch(&spec(&bot, claim), env).map_err(|error| match error {
+    let launch_spec = spec(&bot, claim)
+        .map_err(|error| Outcome::failed(format!("cannot resolve job memory path: {error}")))?;
+    let terminal = launcher::launch(&launch_spec, env).map_err(|error| match error {
         LaunchError::EnvMissing => Outcome::env_missing(),
         error => Outcome::failed(error.to_string()),
     })?;
@@ -585,6 +603,28 @@ mod tests {
             krill_home(Path::new("/k/sessions/default")),
             PathBuf::from("/k")
         );
+    }
+
+    #[test]
+    fn job_with_cwd_gets_memory_pointer() {
+        let home = std::env::temp_dir().join("bots/web");
+        let body = prompt(Some("branch:fix"), &home, "Run the checks.").unwrap();
+        assert_eq!(
+            body,
+            format!(
+                "{JOB_PREAMBLE}Your memory file is {}; read it if the task needs your earlier work.\nLog what you did with `krill bot memory log \"<text>\"` and search earlier work with `krill bot recall \"<query>\"`.\n\nRun the checks.",
+                home.join("MEMORY.md").display(),
+            )
+        );
+    }
+
+    #[test]
+    fn job_in_home_gets_no_pointer() {
+        let home = std::env::temp_dir().join("bots/web");
+        for cwd in [None, Some("  ")] {
+            let body = prompt(cwd, &home, "Run the checks.").unwrap();
+            assert_eq!(body, format!("{JOB_PREAMBLE}Run the checks."));
+        }
     }
 
     #[test]
