@@ -51,7 +51,7 @@
   - `FsReadParams { path }` → `FsReadResult { text: Option<String>, binary: bool, hash: String, read_only: bool }`
   - `FsWriteParams { key: EditKey, path, text, base_hash: Option<String> }` → `HashResult { hash }`
   - `DocPathParams { path }`(`doc.open`·`doc.close`), `DocKeyParams { key, path }`(`doc.lease`·`doc.revert`), `DocSaveParams { key, path, base_hash: Option<String>, expect_missing?: bool }`, `DocChangeParams { key, path, version: i64, changes: Vec<Change> }`
-  - `DocOpenResult { version: i64, text: String, disk_hash: Option<String>, dirty: bool, lease: Option<Holder>, you: Holder, read_only: bool }`, `DocLeaseResult { version, text, you: Holder }`, `DocVersionResult { version }`, `DocTextResult { version, text }`(`doc.revert`)
+  - `DocOpenResult { path: String, version: i64, text: String, disk_hash: Option<String>, dirty: bool, lease: Option<Holder>, you: Holder, read_only: bool }`, `DocLeaseResult { version, text, you: Holder }`, `DocVersionResult { version }`, `DocTextResult { version, text }`(`doc.revert`)
   - `Base`: `#[serde(rename_all = "lowercase")] enum { Version(i64), Hash(String) }` → JSON `{"version":3}` / `{"hash":"…"}`
   - `EditStep`: `#[serde(tag = "kind", rename_all = "lowercase")] enum { Text { path, base: Base, changes: Vec<Change> }, Create { path, overwrite: bool, ignore_if_exists: bool }, Rename { from, to, overwrite: bool, ignore_if_exists: bool }, Delete { path, recursive: bool, ignore_if_not_exists: bool } }`. `bool` 필드는 `#[serde(default)]`(없으면 `false`).
   - `EditApplyParams { key, steps: Vec<EditStep> }`, `EditConflict { path, reason: String }`, `EditApplyResult { applied: bool, conflicts: Vec<EditConflict> }`
@@ -572,6 +572,7 @@ fn editor_settings_reads_run_table() {
   - 규칙(계약 2):
     - 버전은 처음 열 때 1, 버퍼가 바뀔 때마다 +1. `doc.change`의 `version`은 변경을 적용할 기준 버전이고 응답은 새 버전이다.
     - `doc.open`은 임대를 잡지 않는다. 응답의 `you`는 `actor.holder`, `lease`는 지금 임대 보유자다. 같은 연결이 이미 연 문서에 다시 부르면 현재 상태를 돌려주는 재동기화다(열기 목록은 그대로, `attached`만 다시 불림). 편집하려면 `doc.lease`를 부른다(임대 시간 제한 없음, 닫기·끊김·가져오기로만 바뀜).
+    - `doc.open` 응답의 `path`는 데몬이 정규화한 절대 경로다. Windows의 `\\?\` 접두사는 벗기고 UNC 경로의 선행 `\\`는 유지한다. 앱은 응답과 `Doc` 이벤트의 `path`에 공통으로 쓰이는 이 문자열을 문서 키로 사용한다. Windows에서는 이 접두사를 벗긴 경로에 마침표나 공백으로 끝나는 이름 또는 예약 이름(`con` 등)이 있으면 원래 파일에 다시 접근하지 못할 수 있다.
     - `doc.lease`는 연 연결만(`doc_not_open`). 임대를 옮기고 미저장 내용을 포함한 `{ version, text, you }`를 돌려주며, 다른 연 연결에 `lease` 이벤트(`holder: Some(새 보유자)`)를 보낸다. 읽기 전용 문서는 `fs_too_large`.
     - `doc.change`·`doc.save`·`doc.revert`는 임대 보유 연결만(`doc_not_leased`), 연 적 없는 연결은 `doc_not_open`, 버전 불일치는 `doc_version_mismatch`, 뒤집힌 범위는 `invalid_range`, 결과가 편집 상한을 넘으면 `fs_too_large`. 바이너리의 `doc.open`은 `fs_binary`, 읽기 상한 초과는 `fs_too_large`. 201번째 경로는 `too_many`.
     - `doc.save`의 `expect_missing` 기본값은 `false`다. 기본 저장에서 `base_hash: None`이면 디스크 해시가 버퍼의 `disk_hash`와 같을 때만 쓰고, `Some(h)`면 디스크 해시가 `h`일 때만 덮어쓴다. 해시가 다르면 `fs_conflict{disk_hash}`를 반환한다. `expect_missing: true`면 `base_hash` 대신 디스크에 파일이 없을 것을 기대한다. 파일이 없으면 원자적으로 새 파일을 만들고, 이미 있으면 `fs_conflict`를 반환한다. 복구 파일에서 연 문서에도 적용한다. 디스크 파일이 읽기 상한을 넘으면 기존과 같이 `fs_too_large`를 반환한다. 성공하면 `disk_hash` 갱신, `dirty = false`, `saved` 관찰자, 다른 연 연결에 `saved` 이벤트(`disk_hash: Some(새 해시)`).

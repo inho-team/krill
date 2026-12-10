@@ -20,6 +20,7 @@ class FakeEditorRpc implements EditorRpc {
   Holder you = owner;
   Holder? lease;
   String text = 'abc';
+  String? canonicalPath;
   int version = 1;
   bool disconnectEdits = false;
   bool binary = false;
@@ -48,6 +49,7 @@ class FakeEditorRpc implements EditorRpc {
       'doc.open' when openError != null => throw openError!,
       'doc.open' when binary => throw const RpcFailure(-1, 'fs_binary'),
       'doc.open' => {
+        'path': canonicalPath,
         'version': version,
         'text': text,
         'disk_hash': diskHash,
@@ -68,6 +70,7 @@ class FakeEditorRpc implements EditorRpc {
       ),
       'doc.change' when changeError != null => throw changeError!,
       'doc.change' => {'version': ++version},
+      'doc.revert' => {'version': ++version, 'text': text},
       'doc.close' when closeError != null => throw closeError!,
       'doc.close' => {},
       _ => throw StateError(method),
@@ -389,5 +392,147 @@ void main() {
     expect(rpc.called('doc.close'), isEmpty);
     await registry.release(docs.last);
     expect(rpc.called('doc.close'), hasLength(1));
+  });
+
+  test('registry_shares_canonical_document_for_concurrent_aliases', () async {
+    rpc.canonicalPath = path;
+    final registry = DocRegistry(rpc: rpc);
+    final [first, second] = await Future.wait([
+      registry.acquire('/alias/FILE.rs'),
+      registry.acquire('/another/file.rs'),
+    ]);
+    expect(first, same(second));
+    expect(first.path, path);
+    expect(rpc.called('doc.lease').single['path'], path);
+    final canonical = await registry.acquire(path);
+    expect(canonical, same(first));
+    expect(rpc.called('doc.open'), hasLength(2));
+    first.applyEvent(
+      const DocEvent(
+        path: path,
+        kind: DocEventKind.changed,
+        version: 2,
+        dirty: false,
+        changes: [Change(text: 'canonical event')],
+      ),
+    );
+    expect(second.controller.text, 'canonical event');
+    await registry.release(first);
+    await registry.release(second);
+    expect(rpc.called('doc.close'), isEmpty);
+    await registry.release(canonical);
+    expect(rpc.called('doc.close').single['path'], path);
+  });
+
+  test('registry_alias_can_open_after_the_canonical_open_fails', () async {
+    final registry = DocRegistry(rpc: rpc);
+    rpc.openError = const RpcFailure(-1, 'not_found');
+    final failed = await registry.acquire(path);
+    expect(failed.failure, OpenFailure.notFound);
+
+    rpc.openError = null;
+    rpc.canonicalPath = path;
+    final opened = await registry.acquire('/alias/file.rs');
+    expect(opened, isNot(same(failed)));
+    expect(opened.failure, isNull);
+    expect(opened.controller.text, 'abc');
+    expect(await registry.acquire(path), same(opened));
+    expect(rpc.called('doc.open'), hasLength(2));
+
+    await registry.release(failed);
+    await registry.release(opened);
+    expect(rpc.called('doc.close'), isEmpty);
+    await registry.release(opened);
+    expect(rpc.called('doc.close').single['path'], path);
+  });
+
+  for (final releaseFirst in [false, true]) {
+    test(
+      'registry serializes alias open and release (release first: $releaseFirst)',
+      () async {
+        rpc.canonicalPath = path;
+        final registry = DocRegistry(rpc: rpc);
+        final original = await registry.acquire(path);
+        final gate = rpc.openGate = Completer<void>();
+        const alias = '/alias/file.rs';
+        Future<void>? releasing;
+        if (releaseFirst) releasing = registry.release(original);
+        final opening = registry.acquire(alias);
+        try {
+          await flush();
+          expect(rpc.called('doc.open').last['path'], alias);
+          if (!releaseFirst) {
+            releasing = registry.release(original);
+            await flush();
+          }
+          expect(rpc.called('doc.close'), hasLength(releaseFirst ? 1 : 0));
+          expect(
+            rpc.calls
+                .where((call) => call.$1 != 'doc.lease')
+                .map((call) => (call.$1, call.$2['path'])),
+            [
+              ('doc.open', path),
+              if (releaseFirst) ('doc.close', path),
+              ('doc.open', alias),
+            ],
+          );
+        } finally {
+          gate.complete();
+        }
+
+        final reopened = await opening;
+        await releasing;
+        expect(reopened, releaseFirst ? isNot(same(original)) : same(original));
+        expect(rpc.called('doc.close'), hasLength(releaseFirst ? 1 : 0));
+        await registry.release(reopened);
+        expect(rpc.called('doc.close').map((args) => args['path']), [
+          if (releaseFirst) path,
+          path,
+        ]);
+      },
+    );
+  }
+
+  test('registry_config_and_syntax_do_not_block_other_documents', () async {
+    final config = Completer<String?>();
+    final syntax = Completer<void>();
+    final syntaxStarted = Completer<void>();
+    final registry = DocRegistry(
+      rpc: rpc,
+      readConfig: (name) async =>
+          name == '/slow/.editorconfig' ? config.future : null,
+      syntax: (name, _) async {
+        if (name == '/slow/file.rs') {
+          syntaxStarted.complete();
+          await syntax.future;
+        }
+        return null;
+      },
+    );
+    final existing = await registry.acquire(path);
+    final slow = registry.acquire('/slow/file.rs');
+    final other = registry.acquire('/other/file.rs');
+    try {
+      await flush();
+      expect(rpc.called('doc.open').map((args) => args['path']), [
+        path,
+        '/other/file.rs',
+      ]);
+      config.complete(null);
+      await syntaxStarted.future;
+
+      final released = registry.release(existing);
+      final next = registry.acquire('/next/file.rs');
+      await flush();
+      expect(rpc.called('doc.close').single['path'], path);
+      expect(rpc.called('doc.open').last['path'], '/next/file.rs');
+      await released;
+      await registry.release(await next);
+    } finally {
+      if (!config.isCompleted) config.complete(null);
+      syntax.complete();
+      await registry.release(await slow);
+      await registry.release(await other);
+    }
   });
 }

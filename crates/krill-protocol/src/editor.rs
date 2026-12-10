@@ -135,6 +135,9 @@ pub struct DocChangeParams {
 /// Current document on open or resynchronization.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct DocOpenResult {
+    /// Canonical daemon path in the same spelling used by document events.
+    #[serde(default)]
+    pub path: String,
     /// Document version.
     pub version: i64,
     /// Current document text.

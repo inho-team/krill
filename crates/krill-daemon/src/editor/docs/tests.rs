@@ -138,6 +138,24 @@ fn open_reports_you_and_takes_no_lease() {
 }
 
 #[test]
+fn open_and_lease_event_use_the_same_wire_path() {
+    let f = Fixture::new();
+    let writer = f.opener(1);
+    let reader = actor(2);
+    let opened = f.docs.open(&reader, &f.path).unwrap();
+    let events = f.subscriber(reader.conn);
+    let _lease = f.docs.lease(&writer, &f.path).unwrap();
+    if cfg!(windows) {
+        assert!(!opened.path.starts_with(r"\\?\"));
+    }
+    assert_eq!(Path::new(&opened.path).canonicalize().unwrap(), f.path);
+    assert!(matches!(
+        events.try_recv(),
+        Some(Event::Doc { kind: DocEventKind::Lease, path, .. }) if path == opened.path
+    ));
+}
+
+#[test]
 fn opening_a_doc_does_not_sweep_unrelated_recovery() {
     let f = Fixture::new();
     let dir = f.dir.join("editor-recovery");

@@ -10,7 +10,7 @@ use std::path::PathBuf;
 /// spelling of one Windows file yields one URI. Paths must be absolute; a
 /// relative path produces a URI that [`path_of`] does not accept.
 pub fn file_uri(path: &str) -> String {
-    let owned = strip_verbatim(path);
+    let owned = strip_windows_verbatim_prefix(path);
     let path = owned.as_ref();
     let mut uri = String::from("file://");
     uri.reserve(path.len() + 1);
@@ -72,7 +72,8 @@ pub fn path_of(uri: &str) -> Option<PathBuf> {
     Some(PathBuf::from(decoded))
 }
 
-fn strip_verbatim(path: &str) -> std::borrow::Cow<'_, str> {
+/// Removes the Windows verbatim prefix, preserving the leading UNC separators.
+pub fn strip_windows_verbatim_prefix(path: &str) -> std::borrow::Cow<'_, str> {
     if let Some(unc) = path.strip_prefix(r"\\?\UNC\") {
         return std::borrow::Cow::Owned(format!(r"\\{unc}"));
     }
