@@ -6565,7 +6565,8 @@ class SessionImpl extends RustOpaque implements Session {
   /// Invokes a method with JSON parameters and returns the JSON result.
   ///
   /// # Errors
-  /// Returns `rpc:<code>:<message>` on RPC rejection, or an error if JSON or transport fails.
+  /// Returns `rpc:<code>:<message>` on rejection, with an optional JSON `data:` line.
+  /// Also returns an error if JSON or transport fails.
   Future<String> call({required String method, required String paramsJson}) =>
       RustLib.instance.api.crateApiSessionSessionCall(
         that: this,

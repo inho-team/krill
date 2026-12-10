@@ -9,7 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'terminal.dart';
 
-// These functions are ignored because they are not marked as `pub`: `attach_as`, `installed_daemon`, `rpc_error`
+// These functions are ignored because they are not marked as `pub`: `attach_as`, `installed_daemon`, `rpc_error`, `rpc_timeout`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `drop`
 
 /// Connects to a local or previously paired daemon.
@@ -54,7 +54,8 @@ abstract class Session implements RustOpaqueInterface {
   /// Invokes a method with JSON parameters and returns the JSON result.
   ///
   /// # Errors
-  /// Returns `rpc:<code>:<message>` on RPC rejection, or an error if JSON or transport fails.
+  /// Returns `rpc:<code>:<message>` on rejection, with an optional JSON `data:` line.
+  /// Also returns an error if JSON or transport fails.
   Future<String> call({required String method, required String paramsJson});
 
   /// Opens a stream of chat transcript events, optionally starting at a cursor.
