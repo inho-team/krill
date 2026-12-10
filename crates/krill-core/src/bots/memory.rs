@@ -5,6 +5,8 @@ use std::fmt;
 mod edit;
 mod parse;
 
+pub mod store;
+
 pub use edit::fit_line;
 pub use parse::parse;
 

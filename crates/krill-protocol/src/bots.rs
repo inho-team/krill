@@ -249,6 +249,10 @@ pub enum WireInboxKind {
     WikiBatch,
     /// Some changes of an applied wiki batch conflicted.
     WikiConflict,
+    /// Bot memory proposals are waiting for review.
+    BotMemory,
+    /// A malformed bot memory document is holding queued work entries.
+    BotMemoryBroken,
 }
 
 /// A bot as seen on the wire.
