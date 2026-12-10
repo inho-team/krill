@@ -1,5 +1,6 @@
 //! Bounded system Git commands and stable worktree output.
 
+use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::fmt;
 use std::io;
@@ -8,6 +9,8 @@ use std::process::{Command, Output, Stdio};
 use std::time::Duration;
 
 use krill_protocol::errors::{GIT_FAILED, NOT_A_REPOSITORY, OPERATION_IN_PROGRESS};
+
+use crate::orch::fence::{Change, ChangeKind};
 
 mod capture;
 pub mod commit;
@@ -95,6 +98,112 @@ impl From<io::Error> for GitError {
     fn from(error: io::Error) -> Self {
         Self::message(error.to_string())
     }
+}
+
+/// Returns the commit currently checked out at the worktree root.
+///
+/// # Errors
+///
+/// Returns a Git error if the worktree has no current commit or Git fails.
+pub fn head(root: &Path) -> Result<String, GitError> {
+    verify_commit(root, "HEAD")
+}
+
+/// Returns committed, staged, unstaged, and untracked changes relative to a base.
+///
+/// Renames appear as a deletion and an addition. Paths are sorted by name.
+///
+/// # Errors
+///
+/// Returns a Git error if the base is missing, Git fails, or a path cannot be decoded.
+pub fn changes_since(root: &Path, base: &str) -> Result<Vec<Change>, GitError> {
+    let base = verify_commit(root, base)?;
+    let diff = path_output(checked(
+        root,
+        [
+            "diff",
+            "--name-status",
+            "--no-renames",
+            "--no-ext-diff",
+            "--ignore-submodules=none",
+            "-z",
+            &base,
+            "--",
+        ],
+    )?)?;
+    let mut records = diff.split_terminator('\0');
+    let mut changes = BTreeMap::new();
+    while let Some(status) = records.next() {
+        let kind = match status {
+            "A" => ChangeKind::Added,
+            "D" => ChangeKind::Deleted,
+            "M" | "T" | "U" => ChangeKind::Modified,
+            _ => {
+                return Err(GitError::message(format!(
+                    "unexpected Git change status: {status}"
+                )));
+            }
+        };
+        let path = records
+            .next()
+            .filter(|path| !path.is_empty())
+            .ok_or_else(|| GitError::message("missing Git change path"))?;
+        let _previous = changes.insert(path, kind);
+    }
+    let untracked = path_output(checked(
+        root,
+        ["ls-files", "--others", "--exclude-standard", "-z", "--"],
+    )?)?;
+    for path in untracked.split_terminator('\0') {
+        let _previous = changes.insert(path, ChangeKind::Added);
+    }
+    Ok(changes
+        .into_iter()
+        .map(|(path, kind)| Change {
+            path: path.to_owned(),
+            kind,
+        })
+        .collect())
+}
+
+/// Lists changed worktree paths, including both sides of renames.
+///
+/// Paths are sorted by name, and files ignored by Git are omitted.
+///
+/// # Errors
+///
+/// Returns a Git error if Git fails or a path cannot be decoded.
+pub fn dirty_paths(root: &Path) -> Result<Vec<String>, GitError> {
+    let output = path_output(checked(
+        root,
+        [
+            "status",
+            "--porcelain=v1",
+            "-z",
+            "--no-renames",
+            "--untracked-files=all",
+            "--ignore-submodules=none",
+        ],
+    )?)?;
+    let mut paths = output
+        .split_terminator('\0')
+        .map(|record| {
+            record
+                .get(2..)
+                .and_then(|rest| rest.strip_prefix(' '))
+                .filter(|path| !path.is_empty())
+                .map(str::to_owned)
+                .ok_or_else(|| GitError::message("invalid Git status record"))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    paths.sort_unstable();
+    paths.dedup();
+    Ok(paths)
+}
+
+fn path_output(bytes: Vec<u8>) -> Result<String, GitError> {
+    String::from_utf8(bytes)
+        .map_err(|error| GitError::message(format!("non-UTF-8 Git path: {error}")))
 }
 
 /// Returns the root of the working tree that contains `path`.
@@ -433,4 +542,106 @@ pub fn git_path(path: &Path) -> std::borrow::Cow<'_, Path> {
 #[cfg(not(windows))]
 pub fn git_path(path: &Path) -> std::borrow::Cow<'_, Path> {
     std::borrow::Cow::Borrowed(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::path::PathBuf;
+
+    use super::{changes_since, checked, dirty_paths, head};
+    use crate::git::commit::{commit_all, init_if_missing};
+    use crate::orch::fence::{Change, ChangeKind};
+
+    struct Repo(PathBuf);
+
+    impl Repo {
+        fn new(name: &str) -> Self {
+            let root =
+                std::env::temp_dir().join(format!("krill-git-{name}-{}", std::process::id()));
+            let _removed = fs::remove_dir_all(&root);
+            fs::create_dir_all(&root).unwrap();
+            assert!(init_if_missing(&root).unwrap());
+            Self(root)
+        }
+
+        fn write(&self, path: &str, content: &str) {
+            fs::write(self.0.join(path), content).unwrap();
+        }
+
+        fn commit(&self) -> String {
+            commit_all(&self.0, "fixture").unwrap().unwrap()
+        }
+    }
+
+    impl Drop for Repo {
+        fn drop(&mut self) {
+            let _removed = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn change(path: &str, kind: ChangeKind) -> Change {
+        Change {
+            path: path.into(),
+            kind,
+        }
+    }
+
+    #[test]
+    fn changes_include_committed_unstaged_and_untracked() {
+        let repo = Repo::new("changes");
+        for path in ["a", "b", "d"] {
+            repo.write(path, "initial");
+        }
+        let base = repo.commit();
+        assert_eq!(head(&repo.0).unwrap(), base);
+
+        repo.write("a", "committed change");
+        let latest = repo.commit();
+        assert_eq!(head(&repo.0).unwrap(), latest);
+        repo.write("b", "unstaged change");
+        repo.write("c", "untracked file");
+        fs::remove_file(repo.0.join("d")).unwrap();
+        let new = changes_since(&repo.0, &base).unwrap();
+        assert_eq!(
+            new,
+            [
+                change("a", ChangeKind::Modified),
+                change("b", ChangeKind::Modified),
+                change("c", ChangeKind::Added),
+                change("d", ChangeKind::Deleted),
+            ]
+        );
+    }
+
+    #[test]
+    fn missing_base_is_a_check_failure() {
+        let repo = Repo::new("missing-base");
+        repo.write("a", "initial");
+        let _base = repo.commit();
+        assert!(changes_since(&repo.0, "missing-base").is_err());
+    }
+
+    #[test]
+    fn rename_lists_both_paths_and_preserves_whitespace() {
+        let repo = Repo::new("renames");
+        repo.write("old name", "initial");
+        let base = repo.commit();
+        // Windows file names cannot contain control characters.
+        let new_name = if cfg!(windows) {
+            "new name"
+        } else {
+            "new\nname"
+        };
+        let _output = checked(&repo.0, ["mv", "--", "old name", new_name]).unwrap();
+        repo.write(".gitignore", "ignored\n");
+        repo.write("ignored", "excluded");
+        let changes = changes_since(&repo.0, &base).unwrap();
+        assert!(changes.contains(&change("old name", ChangeKind::Deleted)));
+        assert!(changes.contains(&change(new_name, ChangeKind::Added)));
+        assert!(changes.contains(&change(".gitignore", ChangeKind::Added)));
+        assert_eq!(changes.len(), 3);
+        let dirty = dirty_paths(&repo.0).unwrap();
+        assert_eq!(dirty, [".gitignore", new_name, "old name"]);
+    }
 }
