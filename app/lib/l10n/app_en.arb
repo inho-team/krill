@@ -608,6 +608,7 @@
   "editor_compare_remote": "Compare versions",
   "editor_use_remote": "Use daemon version",
   "editor_edit_rejected": "The editor could not sync your changes",
+  "editor_finish_composing": "Finish composing text before saving",
   "editor_take_lease": "Edit here",
   "editor_disk_changed": "The file changed on disk",
   "editor_disk_deleted": "The file was deleted from disk",

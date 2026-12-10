@@ -1,8 +1,10 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:krill_app/editor/desktop/editor_tabs.dart';
 import 'package:krill_app/editor/desktop/editor_view.dart';
 import 'package:krill_app/editor/document.dart';
 import 'package:krill_app/editor/protocol.dart';
+import 'package:krill_app/editor/registry.dart';
 import 'package:krill_app/editor/syntax.dart';
 import 'package:krill_app/l10n/app_localizations.dart';
 import 'package:krill_app/l10n/delegates.dart';
@@ -165,7 +167,7 @@ void main() {
     doc.dispose();
   }, variant: _mac);
 
-  testWidgets('cmd_s_does_not_save_while_composing', (tester) async {
+  testWidgets('cmd_s_explains_why_composing_text_is_not_saved', (tester) async {
     final doc = EditorDocument(path: path, rpc: FakeEditorRpc());
     await tester.runAsync(doc.open);
     var saves = 0;
@@ -186,10 +188,48 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
     expect(saves, 1);
+    await tester.pump();
+    expect(find.text('Finish composing text before saving'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     focus.dispose();
     await tester.runAsync(doc.close);
     doc.dispose();
+  }, variant: _mac);
+
+  testWidgets('cmd_w_confirms_when_only_marked_text_is_unsaved', (
+    tester,
+  ) async {
+    final rpc = FakeEditorRpc();
+    final tabs = EditorTabs(registry: DocRegistry(rpc: rpc));
+    await tester.runAsync(() => tabs.open('space', const FileTab(path)));
+    final tab = tabs.activeTab('space')!;
+    final doc = tab.doc!;
+    int confirmations = 0;
+    tabs.confirmClose = (_) async {
+      confirmations++;
+      return EditorCloseChoice.cancel;
+    };
+    await _pump(
+      tester,
+      EditorView(doc: doc, onClose: () => tabs.close('space', tab.id)),
+    );
+    doc.controller.value = CodeLineEditingValue(
+      codeLines: CodeLines.fromText('ㅎabc'),
+      selection: const CodeLineSelection.collapsed(index: 0, offset: 1),
+      composing: const TextRange(start: 0, end: 1),
+    );
+    await tester.pump();
+    expect(rpc.called('doc.change'), isEmpty);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyW);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    expect(confirmations, 1);
+    expect(tabs.activeTab('space'), tab);
+    expect(doc.controller.text, 'ㅎabc');
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(milliseconds: 10));
+    tabs.dispose();
+    await tester.pump();
   }, variant: _mac);
 }
 

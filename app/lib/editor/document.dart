@@ -76,6 +76,15 @@ class EditorDocument extends ChangeNotifier {
   int _editRejections = 0;
 
   bool get leasedByMe => you != null && leaseHolder == you;
+  bool get hasUnsavedChanges {
+    if (dirty) return true;
+    final before = _preComposition?.codeLines;
+    return controller.isComposing &&
+        before != null &&
+        !identical(before, controller.codeLines) &&
+        before.asString(controller.options.lineBreak) != controller.text;
+  }
+
   bool get readOnly => _standalone
       ? !_standaloneEditable
       : _tooLarge || !leasedByMe || _recoveryRemoteText != null;
@@ -260,6 +269,7 @@ class EditorDocument extends ChangeNotifier {
 
   Future<void> revert() async {
     await _sending;
+    _dropComposition();
     final result = await _mutate('doc.revert');
     if (_closed) return;
     _pending.clear();
@@ -377,7 +387,7 @@ class EditorDocument extends ChangeNotifier {
     if (!leasedByMe || _closed) {
       return const SaveFailed(EditorErrors.docNotLeased);
     }
-    if (controller.isComposing) return const SaveFailed('composing');
+    if (controller.isComposing) return const SaveFailed(EditorErrors.composing);
     final editRejections = _editRejections;
     if (text != null && text != controller.text) {
       final lines = controller.codeLines;

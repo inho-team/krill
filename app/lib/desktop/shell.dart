@@ -13,6 +13,7 @@ import '../editor/desktop/open_editor.dart';
 import '../editor/desktop/path_links.dart';
 import '../editor/document.dart';
 import '../editor/editor_measurement.dart';
+import '../editor/protocol.dart' show EditorErrors;
 import '../editor/registry.dart';
 import '../editor/rpc.dart';
 import '../editor/syntax.dart';
@@ -134,8 +135,13 @@ class _DesktopShellState extends State<DesktopShell> {
               builder: (context) => ConflictView(doc: doc, conflict: result),
             ) ==
             true;
-      case SaveFailed():
-        _toast(_l10n.d1_operation_failed, kind: ToastKind.error);
+      case SaveFailed(:final code):
+        _toast(
+          code == EditorErrors.composing
+              ? _l10n.editor_finish_composing
+              : _l10n.d1_operation_failed,
+          kind: ToastKind.error,
+        );
         return false;
     }
   }

@@ -203,7 +203,14 @@ class _EditorViewState extends State<EditorView> {
     final commands = <ShortcutActivator, VoidCallback>{
       if (widget.onSave case final save?)
         _platform(EditorShortcuts.save): () {
-          if (!_readOnly && !_doc.controller.isComposing) save();
+          if (_readOnly) return;
+          if (_doc.controller.isComposing) {
+            ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+              SnackBar(content: Text(l10n.editor_finish_composing)),
+            );
+          } else {
+            save();
+          }
         },
       _platform(EditorShortcuts.close): ?widget.onClose,
       if (_find case final find?)

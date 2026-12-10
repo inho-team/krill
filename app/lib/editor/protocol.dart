@@ -210,6 +210,7 @@ class BlameLine {
 }
 
 abstract final class EditorErrors {
+  static const composing = 'composing';
   static const unavailable = 'unavailable';
   static const fsConflict = 'fs_conflict';
   static const fsForbidden = 'fs_forbidden';

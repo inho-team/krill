@@ -99,7 +99,7 @@ class EditorTabs extends ChangeNotifier {
       .where((tab) => _ownsDirtyDocument(tab.doc));
 
   bool _ownsDirtyDocument(EditorDocument? doc) =>
-      doc != null && doc.leasedByMe && doc.dirty;
+      doc != null && doc.leasedByMe && doc.hasUnsavedChanges;
 
   bool _isLastView(EditorTab tab) => !_tabs.values
       .expand((tabs) => tabs)
