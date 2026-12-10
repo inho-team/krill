@@ -7,6 +7,10 @@ import '../../model/machine_state.dart';
 import '../../model/protocol.dart';
 import '../comments.dart';
 import 'comment_composer.dart';
+import 'blame_column.dart';
+import 'history_panel.dart';
+import 'open_editor.dart';
+import '../rpc.dart';
 import 'gutter.dart';
 import '../../theme/tokens.dart';
 import '../document.dart';
@@ -55,8 +59,126 @@ class _EditorTabViewState extends State<EditorTabView> {
   final _diffGutter = GutterModel();
   final _fileGutter = GutterModel();
   GitGutter? _git;
+  int? _blameVersion;
+  EditorDocument? _blameDoc;
+  EditorDocument? _historyDoc;
+  Future<String>? _historyBase;
+  Object? _historyIdentity;
+
+  void _watchBlame(EditorDocument doc) {
+    if (_blameDoc == doc) return;
+    _blameDoc?.removeListener(_refreshBlame);
+    _blameDoc = doc;
+    _blameVersion = null;
+    doc.addListener(_refreshBlame);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _refreshBlame();
+    });
+  }
+
+  void _refreshBlame() {
+    final doc = _blameDoc;
+    if (!mounted || doc == null) return;
+    if (!tab.showBlame || doc.dirty) {
+      _blameVersion = null;
+      _fileGutter.columns.removeWhere((column) => column.id == 'blame');
+      _fileGutter.refresh();
+      return;
+    }
+    if (doc.version == _blameVersion) return;
+    _blameVersion = doc.version;
+    unawaited(_loadBlame(doc, doc.version));
+  }
+
+  Future<void> _loadBlame(EditorDocument doc, int version) async {
+    try {
+      final data = await doc.rpc.call('git.blame', {'path': doc.path});
+      if (!mounted ||
+          !tab.showBlame ||
+          doc.dirty ||
+          doc.version != version ||
+          !identical(doc, _blameDoc)) {
+        return;
+      }
+      final lines = (data['lines'] as List)
+          .cast<Map<String, dynamic>>()
+          .map(BlameLine.fromJson)
+          .toList();
+      _fileGutter.columns.removeWhere((column) => column.id == 'blame');
+      _fileGutter.columns.add(blameColumn(groupBlameLines(lines)));
+      _fileGutter.refresh();
+    } catch (_) {
+      if (mounted) widget.onCommentFeedback?.call(CommentSendResult.failed);
+    }
+  }
+
+  Future<void> _showHistory(EditorDocument doc) async {
+    final scope = EditorTabsScope.maybeOf(context);
+    if (scope?.spaceId == null) return;
+    final commit = await showDialog<FileCommit>(
+      context: context,
+      builder: (context) => HistoryPanel(doc: doc),
+    );
+    if (!mounted || commit == null) return;
+    await scope!.tabs.open(scope.spaceId!, HistoryTab(doc.path, commit.commit));
+  }
+
+  Widget _history(HistoryTab kind) {
+    final machine = widget.machine;
+    if (machine == null) return const SizedBox.shrink();
+    if (_historyIdentity != kind.identity) {
+      _historyIdentity = kind.identity;
+      final previous = _historyDoc;
+      if (previous != null) scheduleMicrotask(previous.dispose);
+      final revision = _historyDoc = EditorDocument(
+        path: kind.path,
+        rpc: MachineEditorRpc(machine),
+        autoLease: false,
+      );
+      _historyBase = _loadHistory(revision, kind.commit);
+    }
+    return FutureBuilder<String>(
+      future: _historyBase,
+      builder: (context, snapshot) {
+        final l10n = AppLocalizations.of(context);
+        if (snapshot.hasError) {
+          return Center(child: Text(l10n.d1_operation_failed));
+        }
+        final left = snapshot.data;
+        if (left == null) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        return Column(
+          children: [
+            _modes(l10n),
+            Expanded(
+              child: DiffView(
+                right: _historyDoc!,
+                base: left,
+                mode: tab.mode,
+                readOnly: true,
+                onClose: onClose,
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<String> _loadHistory(EditorDocument doc, String commit) async {
+    final parts = await Future.wait([
+      gitShow(doc, '$commit^', missingAsEmpty: true),
+      gitShow(doc, commit),
+    ]);
+    if (mounted && identical(doc, _historyDoc)) {
+      doc.initializeSnapshot(parts[1]);
+    }
+    return parts[0];
+  }
 
   GutterModel _fileMarks(EditorDocument doc) {
+    _watchBlame(doc);
     if (_git?.doc != doc) {
       _git?.dispose();
       final git = _git = GitGutter(doc, _fileGutter);
@@ -109,6 +231,8 @@ class _EditorTabViewState extends State<EditorTabView> {
     _diffGutter.dispose();
     _git?.dispose();
     _fileGutter.dispose();
+    _blameDoc?.removeListener(_refreshBlame);
+    _historyDoc?.dispose();
     super.dispose();
   }
 
@@ -252,6 +376,7 @@ class _EditorTabViewState extends State<EditorTabView> {
 
   @override
   Widget build(BuildContext context) {
+    if (tab.kind case final HistoryTab history) return _history(history);
     if (tab.doc == null) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -263,6 +388,30 @@ class _EditorTabViewState extends State<EditorTabView> {
             Align(
               alignment: Alignment.centerRight,
               child: _modes(AppLocalizations.of(context)),
+            ),
+          if (tab.kind is FileTab)
+            Align(
+              alignment: Alignment.centerRight,
+              child: Wrap(
+                children: [
+                  if (tab.showBlame && tab.doc!.dirty)
+                    Text(
+                      AppLocalizations.of(context).editor_blame_after_save,
+                      style: KrillType.uiMeta,
+                    ),
+                  TextButton(
+                    onPressed: () {
+                      setState(() => tab.showBlame = !tab.showBlame);
+                      _refreshBlame();
+                    },
+                    child: Text(AppLocalizations.of(context).blame_toggle),
+                  ),
+                  TextButton(
+                    onPressed: () => unawaited(_showHistory(tab.doc!)),
+                    child: Text(AppLocalizations.of(context).history_title),
+                  ),
+                ],
+              ),
             ),
           if (onSave != null)
             Align(

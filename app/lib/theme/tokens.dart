@@ -150,6 +150,7 @@ abstract final class KrillSizes {
   static const sidebarMax = 480.0;
   static const sidebarRailThreshold = 160.0;
   static const desktopNarrow = 800.0;
+  static const editorBlame = 180.0;
   static const tab = 35.0;
   static const tabTitleMax = 170.0;
   static const toast = 340.0;

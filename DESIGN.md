@@ -112,6 +112,7 @@
 - **radius.tab**: `9px` — 탭 위쪽 모서리·입력칸
 - **size.bar.top**: `46px` — 사이드바 끌기 영역과 탭 행 높이
 - **size.control**: `28px` — 작은 버튼·토글·입력 보조 컨트롤
+- **size.editor.blame**: `180px` — 편집기 blame 열
 - **size.mobile.row**: `64px` — 모바일 세션 행(2줄)
 - **size.palette**: `620px` — 명령 팔레트 폭
 - **size.panel.side**: `368px` — Files·Changes 패널 기본 폭(280~900)

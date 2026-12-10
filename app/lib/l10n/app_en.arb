@@ -649,5 +649,7 @@
   "editor_match_case": "Match case",
   "editor_regex": "Regular expression",
   "editor_save_all": "Save all",
-  "editor_dont_save": "Don’t save"
+  "editor_dont_save": "Don’t save",
+  "editor_blame_after_save": "Blame will return after saving",
+  "editor_empty_history": "No commits for this file"
 }

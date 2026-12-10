@@ -171,6 +171,24 @@ Holder? _holder(Object? json) =>
     json == null ? null : Holder.fromJson(json as JsonObject);
 
 class BlameLine {
+  factory BlameLine.fromJson(JsonObject json) => BlameLine(
+    line: json['line'] as int,
+    commit: json['commit'] as String,
+    author: json['author'] as String,
+    time: DateTime.parse(json['time'] as String),
+    summary: json['summary'] as String,
+  );
+
+  JsonObject toJson() => {
+    'line': line,
+    'commit': commit,
+    'author': author,
+    'time': time.toIso8601String(),
+    'summary': summary,
+  };
+
+  bool get uncommitted => commit == List.filled(40, '0').join();
+
   const BlameLine({
     required this.line,
     required this.commit,
@@ -204,4 +222,30 @@ abstract final class EditorErrors {
   static String code(Object error) => error is RpcFailure
       ? error.message.split(RegExp(r'[:\s]')).first
       : 'unavailable';
+}
+
+class FileCommit {
+  const FileCommit({
+    required this.commit,
+    required this.author,
+    required this.time,
+    required this.subject,
+  });
+
+  factory FileCommit.fromJson(Map<String, dynamic> json) => FileCommit(
+    commit: json['commit'] as String,
+    author: json['author'] as String,
+    time: DateTime.parse(json['time'] as String),
+    subject: json['subject'] as String,
+  );
+
+  final String commit, author, subject;
+  final DateTime time;
+
+  Map<String, dynamic> toJson() => {
+    'commit': commit,
+    'author': author,
+    'time': time.toIso8601String(),
+    'subject': subject,
+  };
 }

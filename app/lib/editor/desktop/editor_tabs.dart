@@ -58,6 +58,7 @@ class EditorTab {
   int? line, character;
   int reveal = 0;
   DiffMode mode = DiffMode.sideBySide;
+  bool showBlame = false;
   CommentDrafts? _drafts;
   CommentDrafts get drafts => _drafts ??= CommentDrafts();
 }
