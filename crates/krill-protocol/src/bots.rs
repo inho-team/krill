@@ -1,4 +1,4 @@
-//! Bot, ticket, agenda, job and inbox RPC methods and payloads.
+//! Bot registry, memory, ticket, agenda, job, and Inbox RPC methods and payloads.
 //!
 //! Wire types mirror the daemon-side domain types field for field. Enums
 //! serialize as `snake_case` strings, parties as `"me"` or a bot name, and times
@@ -24,6 +24,23 @@ pub const BOT_ARCHIVE: &str = "bots.bot_archive";
 pub const BOT_OPEN: &str = "bots.bot_open";
 /// RPC method for bot message send.
 pub const BOT_SEND: &str = "bots.bot_send";
+/// RPC method for reading a bot's memory.
+pub const BOT_MEMORY_SHOW: &str = "bots.memory_show";
+/// RPC method for appending a bot work entry.
+pub const BOT_MEMORY_LOG: &str = "bots.memory_log";
+/// RPC method for proposing a change to a bot's rules.
+pub const BOT_MEMORY_PROPOSE: &str = "bots.memory_propose";
+/// RPC method for reviewing bot memory proposals.
+pub const BOT_MEMORY_DECIDE: &str = "bots.memory_decide";
+/// RPC method for searching a bot's prior work.
+pub const BOT_RECALL: &str = "bots.recall";
+
+/// Error code for a disallowed bot memory or recall request.
+pub const BOT_MEMORY_FORBIDDEN: &str = "bot_memory_forbidden";
+/// Error code for a malformed bot memory document.
+pub const BOT_MEMORY_BROKEN: &str = "bot_memory_broken";
+/// Error code for exceeding a bot memory size limit.
+pub const BOT_MEMORY_TOO_LONG: &str = "bot_memory_too_long";
 /// RPC method for ticket create.
 pub const TICKET_CREATE: &str = "bots.ticket_create";
 /// RPC method for ticket list.
@@ -249,6 +266,10 @@ pub enum WireInboxKind {
     WikiBatch,
     /// Some changes of an applied wiki batch conflicted.
     WikiConflict,
+    /// Bot memory proposals are waiting for review.
+    BotMemory,
+    /// A malformed bot memory document is holding queued work entries.
+    BotMemoryBroken,
 }
 
 /// A bot as seen on the wire.
@@ -938,6 +959,234 @@ pub struct Empty {
     pub next: Option<String>,
 }
 
+/// Editable memory sections.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WireSection {
+    /// Work preferences.
+    Pref,
+    /// Work processes.
+    Process,
+}
+
+/// A proposed change to a memory item.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WireOp {
+    /// Insert a new item.
+    Add,
+    /// Change an existing item.
+    Replace,
+    /// Delete an existing item.
+    Remove,
+}
+
+/// A user's decision on a proposal.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WireDecision {
+    /// Try to apply the proposed edit.
+    Approve,
+    /// Dismiss the proposal.
+    Reject,
+}
+
+/// Review state of a stored memory proposal.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WireProposalStatus {
+    /// Waiting for review.
+    Pending,
+    /// Applied after approval.
+    Approved,
+    /// Dismissed by the reviewer.
+    Rejected,
+    /// Could not apply after approval.
+    Conflict,
+}
+
+/// Arguments for reading a bot's memory.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct MemoryShow {
+    /// Request identity.
+    pub key: RequestKey,
+    /// Bot name when supplied by the caller.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bot: Option<String>,
+}
+
+/// The memory document and its outstanding proposals.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct MemoryShowResult {
+    /// Bot name.
+    pub bot: String,
+    /// Current Markdown document.
+    pub text: String,
+    /// Outstanding proposals.
+    pub pending: Vec<WireProposal>,
+    /// Reason the document cannot be edited.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub broken: Option<String>,
+}
+
+/// Arguments for appending a work entry.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct MemoryLog {
+    /// Mutation identity.
+    pub key: RequestKey,
+    /// Bot name when supplied by the caller.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bot: Option<String>,
+    /// Entry body.
+    pub text: String,
+}
+
+/// Result of appending a work entry.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct MemoryLogResult {
+    /// The complete stamped entry.
+    pub line: String,
+    /// Number of entries moved to monthly archives.
+    pub archived: u32,
+}
+
+/// Arguments for proposing a change to a bot's rules.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct MemoryPropose {
+    /// Mutation identity.
+    pub key: RequestKey,
+    /// Bot name when supplied by the caller.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bot: Option<String>,
+    /// Rule section to edit.
+    pub section: WireSection,
+    /// Proposed edit.
+    pub op: WireOp,
+    /// One-based index for replacing or removing an existing item.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub index: Option<u32>,
+    /// New item text for an addition or replacement.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+}
+
+/// Result of submitting a memory proposal.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct MemoryProposeResult {
+    /// Whether the caller's edit took effect immediately.
+    pub applied: bool,
+    /// The saved proposal if approval is required.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proposal: Option<WireProposal>,
+}
+
+/// A stored proposal and its review state.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct WireProposal {
+    /// Proposal identifier.
+    pub id: i64,
+    /// Identifier of the bot whose memory would change.
+    pub bot_id: i64,
+    /// Rule section to edit.
+    pub section: WireSection,
+    /// Proposed edit.
+    pub op: WireOp,
+    /// One-based index of the original item.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub index: Option<u32>,
+    /// Expected text of the original item.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_text: Option<String>,
+    /// New item text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// Review state.
+    pub status: WireProposalStatus,
+    /// Reason an edit could not be applied.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// Creation timestamp in Unix milliseconds.
+    pub created_at: i64,
+    /// Decision timestamp in Unix milliseconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decided_at: Option<i64>,
+}
+
+/// Arguments for reviewing outstanding memory proposals.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct MemoryDecide {
+    /// Mutation identity.
+    pub key: RequestKey,
+    /// Proposal identifiers with their decisions, in review order.
+    pub decisions: Vec<(i64, WireDecision)>,
+}
+
+/// Result of reviewing memory proposals.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct MemoryDecideResult {
+    /// The resolved proposals.
+    pub proposals: Vec<WireProposal>,
+}
+
+/// Arguments for searching prior work or opening the context of a match.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct Recall {
+    /// Request identity.
+    pub key: RequestKey,
+    /// Bot name when supplied by the caller.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bot: Option<String>,
+    /// Search terms.
+    pub query: String,
+    /// Maximum number of hits requested.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u32>,
+    /// Earliest timestamp to search, in Unix milliseconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since_ms: Option<i64>,
+    /// Session to read when looking around a match.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<String>,
+    /// Unix millisecond timestamp around which to read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub around_ms: Option<i64>,
+}
+
+/// Entries found by recall and the coverage of the search.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct RecallResult {
+    /// Search results.
+    pub hits: Vec<RecallHit>,
+    /// Sessions whose transcripts are unavailable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expired: Option<ExpiredSummary>,
+    /// Whether the search stopped at a read limit.
+    pub truncated: bool,
+}
+
+/// One match from a prior work entry or transcript.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct RecallHit {
+    /// Timestamp in Unix milliseconds.
+    pub at: i64,
+    /// Source label: `home`, `job <name>`, or `log`.
+    pub kind: String,
+    /// Agent session identifier for a transcript hit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<String>,
+    /// Matching text and nearby context.
+    pub excerpt: String,
+}
+
+/// Summary of sessions whose transcripts are unavailable.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct ExpiredSummary {
+    /// Number of unavailable sessions.
+    pub sessions: u32,
+    /// Unix millisecond timestamp of the most recent unavailable session.
+    pub latest_at: i64,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -956,6 +1205,116 @@ mod tests {
         let text = serde_json::to_string(value).unwrap();
         let back: T = serde_json::from_str(&text).unwrap();
         assert_eq!(&back, value);
+    }
+
+    #[test]
+    fn memory_wire_round_trips() {
+        let proposal = WireProposal {
+            id: 5,
+            bot_id: 2,
+            section: WireSection::Process,
+            op: WireOp::Replace,
+            index: Some(1),
+            target_text: Some("old".into()),
+            text: Some("new".into()),
+            status: WireProposalStatus::Conflict,
+            reason: Some("changed".into()),
+            created_at: 10,
+            decided_at: Some(11),
+        };
+        round_trip(&proposal);
+        round_trip(&MemoryShow {
+            key: key(),
+            bot: Some("web".into()),
+        });
+        round_trip(&MemoryShowResult {
+            bot: "web".into(),
+            text: "# 작업 기록".into(),
+            pending: vec![proposal.clone()],
+            broken: None,
+        });
+        round_trip(&MemoryLog {
+            key: key(),
+            bot: None,
+            text: "done".into(),
+        });
+        round_trip(&MemoryLogResult {
+            line: "- 2026-12-10 14:02 done".into(),
+            archived: 1,
+        });
+        round_trip(&MemoryPropose {
+            key: key(),
+            bot: None,
+            section: WireSection::Pref,
+            op: WireOp::Add,
+            index: None,
+            text: Some("new".into()),
+        });
+        round_trip(&MemoryProposeResult {
+            applied: false,
+            proposal: Some(proposal.clone()),
+        });
+        round_trip(&MemoryDecide {
+            key: key(),
+            decisions: vec![(5, WireDecision::Approve), (6, WireDecision::Reject)],
+        });
+        round_trip(&MemoryDecideResult {
+            proposals: vec![proposal],
+        });
+
+        recall_wire_round_trips();
+
+        assert_eq!(serde_json::to_value(WireSection::Pref).unwrap(), "pref");
+        assert_eq!(serde_json::to_value(WireOp::Remove).unwrap(), "remove");
+        assert_eq!(
+            serde_json::to_value(WireDecision::Approve).unwrap(),
+            "approve"
+        );
+        assert_eq!(
+            serde_json::to_value(WireDecision::Reject).unwrap(),
+            "reject"
+        );
+        assert_eq!(
+            serde_json::to_value(WireProposalStatus::Conflict).unwrap(),
+            "conflict"
+        );
+        assert_eq!(
+            serde_json::to_value(WireInboxKind::BotMemory).unwrap(),
+            "bot_memory"
+        );
+        assert_eq!(
+            serde_json::to_value(WireInboxKind::BotMemoryBroken).unwrap(),
+            "bot_memory_broken"
+        );
+    }
+
+    fn recall_wire_round_trips() {
+        round_trip(&Recall {
+            key: key(),
+            bot: Some("web".into()),
+            query: "tests".into(),
+            limit: Some(10),
+            since_ms: Some(10),
+            session: Some("s1".into()),
+            around_ms: Some(30),
+        });
+        let hit = RecallHit {
+            at: 30,
+            kind: "home".into(),
+            session: Some("s1".into()),
+            excerpt: "tests passed".into(),
+        };
+        let expired = ExpiredSummary {
+            sessions: 2,
+            latest_at: 21,
+        };
+        round_trip(&hit);
+        round_trip(&expired);
+        round_trip(&RecallResult {
+            hits: vec![hit],
+            expired: Some(expired),
+            truncated: true,
+        });
     }
 
     #[test]

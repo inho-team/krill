@@ -12,7 +12,7 @@ use krill_protocol::errors;
 use krill_protocol::rpc::RpcError;
 
 use super::launcher::{self, LaunchError, LaunchSpec};
-use super::{home, look_around};
+use super::{home, look_around, memory};
 use crate::runtime::{DomainEvent, TermId, TermState, diagnostic};
 use crate::server::{Server, reject, store_error};
 
@@ -82,7 +82,7 @@ pub(crate) fn ensure_home_chat(server: &Server, name: &str) -> Result<i64, RpcEr
     Ok(terminal)
 }
 
-/// Saves the conversation id the terminal's agent reported when it is a bot's Home Chat.
+/// Records a Home Chat session report and saves the conversation id for the next launch.
 ///
 /// Returns the bot whose saved id changed. Failures are logged because delivery should go on.
 pub(crate) fn persist_session(server: &Server, terminal: TermId) -> Option<String> {
@@ -92,6 +92,7 @@ pub(crate) fn persist_session(server: &Server, terminal: TermId) -> Option<Strin
             let Some(bot) = registry::by_home_terminal(tx, i64::from(terminal.0))? else {
                 return Ok(None);
             };
+            memory::record_session(tx, bot.id, &session, None)?;
             if bot.home_session.as_deref() == Some(session.session_id.as_str()) {
                 return Ok(None);
             }

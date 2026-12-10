@@ -5,6 +5,7 @@ use std::io;
 mod agenda;
 mod inbox;
 mod jobs;
+pub(super) mod memory;
 mod tickets;
 
 pub(super) use tickets::actor_of;
@@ -42,7 +43,35 @@ pub(super) fn call(server: &Server, method: &str, args: Value) -> Result<Value, 
         method if method.starts_with("bots.job_") => jobs::call(server, method, args),
         wire::NOTIFY => inbox::call(server, method, args),
         method if method.starts_with("bots.inbox_") => inbox::call(server, method, args),
+        method if method.starts_with("bots.memory_") => memory::call(server, method, args),
         _ => Err(rpc_error(-32601, "method_not_found")),
+    }
+}
+
+/// Saves reported sessions only for terminals already assigned to a bot.
+pub(super) fn persist_reported_session(server: &Server, terminal: TermId) {
+    let id = i64::from(terminal.0);
+    let bindings = server.store.with(|store| {
+        store.tx(|tx| {
+            let home = registry::by_home_terminal(tx, id)?.is_some();
+            let job = core_jobs::running(tx)?
+                .into_iter()
+                .any(|(_, _, terminal)| terminal == Some(id));
+            Ok((home, job))
+        })
+    });
+    match bindings {
+        Ok((home, job)) => {
+            if home {
+                let _changed = home_chat::persist_session(server, terminal);
+            }
+            if job {
+                crate::bots::jobs::persist_session(server, terminal);
+            }
+        }
+        Err(error) => diagnostic(format_args!(
+            "cannot check bot session bindings for terminal {id}: {error}"
+        )),
     }
 }
 

@@ -5,7 +5,7 @@ use std::str::FromStr;
 
 use krill_core::bots::inbox::{self, InboxKind, NewInbox};
 use krill_core::bots::tickets::{
-    self, Change, NewTicket, Priority, TicketFilter, TicketPatch, WakeReason, WakeTarget,
+    self, Change, EventKind, NewTicket, Priority, TicketFilter, TicketPatch, WakeReason, WakeTarget,
 };
 use krill_core::bots::{Party, hop, registry};
 use krill_core::orch::messages::{self, Address, NewMessage};
@@ -18,6 +18,7 @@ use serde_json::{Value, json};
 
 use super::deliver;
 use crate::bots::convert::{core_priority, core_status, wire_ticket, wire_ticket_event};
+use crate::bots::memory;
 use crate::runtime::{DomainEvent, TermId, diagnostic};
 use crate::server::Server;
 use crate::server::methods::orch::{Receipt, now, read, reject};
@@ -69,6 +70,7 @@ struct Fanout {
     ticket: i64,
     woken: Vec<String>,
     inbox: Vec<i64>,
+    work_log: Option<(String, String)>,
 }
 
 fn reason_text(reason: WakeReason) -> &'static str {
@@ -208,6 +210,7 @@ fn fan_out(
     let admitted = hop::admit(hop);
     let mut out = Fanout {
         ticket: change.ticket.id,
+        work_log: work_log(change),
         ..Fanout::default()
     };
     for target in &change.wake {
@@ -232,6 +235,26 @@ fn fan_out(
         quiet_notes(tx, &fan)?;
     }
     Ok(out)
+}
+
+fn work_log(change: &Change) -> Option<(String, String)> {
+    if change.event.kind != EventKind::Status {
+        return None;
+    }
+    let status = change.event.to.as_deref()?;
+    let ticket = &change.ticket;
+    let Some(Party::Bot(bot)) = &ticket.assignee else {
+        return None;
+    };
+    let line = match (status, ticket.blocked_reason.as_deref()) {
+        ("blocked", Some(reason)) => format!(
+            "[ticket #{} blocked] {} — {reason}",
+            ticket.id, ticket.title
+        ),
+        ("done" | "blocked", _) => format!("[ticket #{} {status}] {}", ticket.id, ticket.title),
+        _ => return None,
+    };
+    Some((bot.clone(), line))
 }
 
 /// Leaves a note for watcher bots the change did not wake.
@@ -280,6 +303,9 @@ fn mutate(
 
 /// Starts woken Home Chats and publishes events once the transaction has committed.
 fn finish(server: &Server, done: Fanout) {
+    if let Some((bot, line)) = done.work_log {
+        memory::record_auto(server, &bot, &line);
+    }
     for name in &done.woken {
         if let Err(error) = deliver(server, name) {
             // The message is stored either way; it reaches the Home Chat once it starts.

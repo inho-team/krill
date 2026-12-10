@@ -10,6 +10,7 @@ mod finish;
 mod watch;
 
 use std::collections::{BTreeMap, VecDeque};
+use std::io;
 use std::mem;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError, Weak};
@@ -20,12 +21,14 @@ use krill_core::bots::config::{self, BotsConfig};
 use krill_core::bots::jobs::{self, Claim};
 use krill_core::bots::registry::{self, Bot, BotRole};
 use krill_core::store::{StoreError, Transaction};
+use krill_protocol::agent::AgentSession;
 use krill_protocol::rpc::RpcError;
 
 use super::home;
 use super::home_chat::session_env;
 use super::launcher::{self, LaunchError, LaunchSpec};
 use super::look_around::{self, LookKind};
+use super::memory;
 use crate::platform::TERMINATE_SIGNAL;
 use crate::runtime::{DomainEvent, TermId, TermState, diagnostic};
 use crate::server::Server;
@@ -369,20 +372,35 @@ fn place(cwd: Option<&str>, bot_home: &Path) -> (PathBuf, Option<String>) {
     (bot_home.to_path_buf(), Some(cwd.to_owned()))
 }
 
-fn spec(bot: &Bot, claim: &Claim) -> LaunchSpec {
+fn prompt(cwd: Option<&str>, home: &Path, task: &str) -> io::Result<String> {
+    if cwd.is_none_or(|cwd| cwd.trim().is_empty()) {
+        return Ok(format!("{JOB_PREAMBLE}{task}"));
+    }
+    let path = std::path::absolute(home.join(home::MEMORY_FILE))?;
+    Ok(format!(
+        "{JOB_PREAMBLE}Your memory file is {}; read it if the task needs your earlier work.\nLog what you did with `krill bot memory log \"<text>\"` and search earlier work with `krill bot recall \"<query>\"`.\n\n{task}",
+        path.display(),
+    ))
+}
+
+fn spec(bot: &Bot, claim: &Claim) -> io::Result<LaunchSpec> {
     let (cwd, worktree) = place(claim.job.cwd.as_deref(), &bot.home);
     let mut extra_env = session_env();
     extra_env.push(("KRILL_JOB_ID".into(), claim.job.id.to_string()));
-    LaunchSpec {
+    Ok(LaunchSpec {
         agent: bot.agent,
         cwd,
         worktree,
         label: format!("job:{}:{}", bot.name, claim.job.name),
         resume: None,
-        prompt: Some(format!("{JOB_PREAMBLE}{}", claim.job.prompt)),
+        prompt: Some(prompt(
+            claim.job.cwd.as_deref(),
+            &bot.home,
+            &claim.job.prompt,
+        )?),
         model: bot.model.clone(),
         extra_env,
-    }
+    })
 }
 
 fn read<T>(
@@ -397,6 +415,47 @@ fn write<T>(
     op: impl FnOnce(&Transaction<'_>) -> Result<T, StoreError>,
 ) -> Result<T, StoreError> {
     server.store.with(|store| store.write(op))
+}
+
+/// Records a session report once the terminal belongs to a running job.
+pub(crate) fn persist_session(server: &Server, terminal: TermId) {
+    let Some(session) = server
+        .runtime
+        .terminal(terminal)
+        .ok()
+        .and_then(|term| term.session)
+    else {
+        return;
+    };
+    let saved = write(server, |tx| {
+        let Some((run, job, _)) = jobs::running(tx)?
+            .into_iter()
+            .find(|&(_, _, id)| id == Some(i64::from(terminal.0)))
+        else {
+            return Ok(());
+        };
+        record_session(tx, run, job, &session)
+    });
+    if let Err(error) = saved {
+        diagnostic(format_args!(
+            "cannot save job session for terminal {}: {error}",
+            terminal.0
+        ));
+    }
+}
+
+fn record_session(
+    tx: &Transaction<'_>,
+    run: i64,
+    job: i64,
+    session: &AgentSession,
+) -> Result<(), StoreError> {
+    if let Some(job) = jobs::get(tx, job)?
+        && let Some(bot) = registry::get(tx, &job.bot)?
+    {
+        memory::record_session(tx, bot.id, session, Some(run))?;
+    }
+    Ok(())
 }
 
 /// Starts the agent session for one run.
@@ -421,7 +480,9 @@ fn start_session(server: &Server, claim: &Claim) -> Result<i64, Outcome> {
         None => None,
     };
     let env = bot.env.as_deref().unwrap_or_default();
-    let terminal = launcher::launch(&spec(&bot, claim), env).map_err(|error| match error {
+    let launch_spec = spec(&bot, claim)
+        .map_err(|error| Outcome::failed(format!("cannot resolve job memory path: {error}")))?;
+    let terminal = launcher::launch(&launch_spec, env).map_err(|error| match error {
         LaunchError::EnvMissing => Outcome::env_missing(),
         error => Outcome::failed(error.to_string()),
     })?;
@@ -458,7 +519,12 @@ fn launch_run(server: &Server, claim: &Claim) {
         Ok(terminal) => {
             let recorded = write(server, |tx| jobs::set_run_terminal(tx, run, terminal));
             match (recorded, u32::try_from(terminal)) {
-                (Ok(()), Ok(id)) => server.jobs.watch(run, job, TermId(id), true),
+                (Ok(()), Ok(id)) => {
+                    let terminal = TermId(id);
+                    // The agent may have reported before the launcher returned its terminal.
+                    persist_session(server, terminal);
+                    server.jobs.watch(run, job, terminal, true);
+                }
                 (recorded, id) => {
                     diagnostic(format_args!(
                         "job {job} run {run} cannot use terminal {terminal}: {:?}",
@@ -537,6 +603,28 @@ mod tests {
             krill_home(Path::new("/k/sessions/default")),
             PathBuf::from("/k")
         );
+    }
+
+    #[test]
+    fn job_with_cwd_gets_memory_pointer() {
+        let home = std::env::temp_dir().join("bots/web");
+        let body = prompt(Some("branch:fix"), &home, "Run the checks.").unwrap();
+        assert_eq!(
+            body,
+            format!(
+                "{JOB_PREAMBLE}Your memory file is {}; read it if the task needs your earlier work.\nLog what you did with `krill bot memory log \"<text>\"` and search earlier work with `krill bot recall \"<query>\"`.\n\nRun the checks.",
+                home.join("MEMORY.md").display(),
+            )
+        );
+    }
+
+    #[test]
+    fn job_in_home_gets_no_pointer() {
+        let home = std::env::temp_dir().join("bots/web");
+        for cwd in [None, Some("  ")] {
+            let body = prompt(cwd, &home, "Run the checks.").unwrap();
+            assert_eq!(body, format!("{JOB_PREAMBLE}Run the checks."));
+        }
     }
 
     #[test]

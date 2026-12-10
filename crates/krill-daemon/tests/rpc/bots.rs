@@ -8,6 +8,8 @@ use serde_json::Value;
 
 use super::{Client, Daemon, json, wait_for};
 
+#[path = "bot_memory.rs"]
+mod bot_memory;
 #[path = "jobs.rs"]
 mod jobs;
 #[path = "wiki.rs"]
@@ -622,6 +624,167 @@ fn new_ticket(client: &mut Client, caller: u64, id: &str, extra: &Value) -> Valu
             .insert(name.clone(), value.clone());
     }
     ticket_call(client, caller, ("ticket_create", id), params).unwrap()
+}
+
+fn finish_ticket(client: &mut Client, id: &str, assignee: &str, status: &str) -> Value {
+    let ticket = new_ticket(
+        client,
+        0,
+        &format!("create-{id}"),
+        &json!({"assignee": assignee}),
+    );
+    let update = json!({
+        "id": ticket.pointer("/ticket/id").unwrap(), "status": status, "blocked_reason": "needs a key"
+    });
+    let result = ticket_call(client, 0, ("ticket_update", id), update.clone()).unwrap();
+    let replay = ticket_call(client, 0, ("ticket_update", id), update).unwrap();
+    assert_eq!(replay, result);
+    result
+}
+
+#[test]
+fn ticket_done_and_blocked_land_in_assignee_log() {
+    let mut fixture = Launcher::start();
+    fixture.create("web", "member");
+    let (terminal, _) = fixture.agent_terminal("web");
+    assert_eq!(fixture.open("web"), terminal);
+    let done = finish_ticket(&mut fixture.client, "done", "web", "done");
+    let blocked = finish_ticket(&mut fixture.client, "blocked", "web", "blocked");
+    assert_eq!(done["ticket"]["status"], "done");
+    assert_eq!(blocked["ticket"]["status"], "blocked");
+    let memory = fixture.daemon.home.join("bots/web/MEMORY.md");
+    let document = fs::read_to_string(&memory).unwrap();
+    let entries: Vec<_> = document
+        .lines()
+        .filter_map(|line| line.get(19..))
+        .filter(|body| body.starts_with("[ticket "))
+        .collect();
+    assert_eq!(
+        entries,
+        [
+            "[ticket #1 done] Fix login",
+            "[ticket #2 blocked] Fix login — needs a key"
+        ]
+    );
+
+    fs::remove_file(&memory).unwrap();
+    fs::create_dir(&memory).unwrap();
+    let still_done = finish_ticket(&mut fixture.client, "memory-io-failure", "web", "done");
+    assert_eq!(still_done["ticket"]["status"], "done");
+}
+
+#[test]
+fn ticket_to_user_assignee_leaves_no_log() {
+    let mut fixture = Launcher::start();
+    fixture.create("web", "member");
+    let (terminal, _) = fixture.agent_terminal("web");
+    assert_eq!(fixture.open("web"), terminal);
+    let ticket = new_ticket(
+        &mut fixture.client,
+        0,
+        "user-ticket",
+        &json!({
+            "assignee": "me", "watchers": ["web"],
+        }),
+    );
+    let updated = ticket_call(
+        &mut fixture.client,
+        0,
+        ("ticket_update", "done"),
+        json!({
+            "id": ticket["ticket"]["id"], "status": "done",
+        }),
+    )
+    .unwrap();
+    assert_eq!(updated["ticket"]["status"], "done");
+    assert!(
+        fs::read_to_string(fixture.daemon.home.join("bots/web/MEMORY.md"))
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn startup_flushes_repaired_queue() {
+    let mut fixture = Launcher::start();
+    fixture.create("web", "member");
+    let (terminal, _) = fixture.agent_terminal("web");
+    assert_eq!(fixture.open("web"), terminal);
+    let memory = fixture.daemon.home.join("bots/web/MEMORY.md");
+    let broken = "# 업무 선호도\n# 작업 기록\n";
+    fs::write(&memory, broken).unwrap();
+    let _updated = finish_ticket(&mut fixture.client, "queued", "web", "done");
+    assert_eq!(fs::read_to_string(&memory).unwrap(), broken);
+    let items = inbox_items(&mut fixture.client, false);
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["kind"], "bot_memory_broken");
+    fs::write(&memory, "# 업무 선호도\n\n# 업무 프로세스\n\n# 작업 기록\n").unwrap();
+    fixture.restart();
+    let text = fs::read_to_string(&memory).unwrap();
+    assert_eq!(text.matches("[ticket #1 done] Fix login").count(), 1);
+    assert!(inbox_items(&mut fixture.client, false).is_empty());
+    fixture.restart();
+    assert_eq!(fs::read_to_string(memory).unwrap(), text);
+}
+
+fn known_bot_sessions(
+    fixture: &Launcher,
+    name: &str,
+) -> Vec<krill_core::bots::memory::store::BotSession> {
+    jobs::store(fixture)
+        .tx(|tx| {
+            let bot = krill_core::bots::registry::get(tx, name)?.unwrap();
+            krill_core::bots::memory::store::recent_sessions(tx, bot.id, None, 10)
+        })
+        .unwrap()
+}
+
+#[test]
+fn home_chat_session_is_recorded() {
+    let mut fixture = Launcher::start();
+    fixture.create("web", "member");
+    let (terminal, _) = fixture.agent_terminal("web");
+    assert_eq!(fixture.open("web"), terminal);
+    let events = super::channel_id(&fixture.client.call("events.subscribe", json!({})));
+    let _snapshot = fixture.client.event(events);
+    let mut args =
+        json!({"id": terminal, "session": {"agent": "claude", "session_id": "web-home"}});
+    let _first_report = fixture.client.call("agent.session.report", args.clone());
+    let mut first = known_bot_sessions(&fixture, "web");
+    assert_eq!(first.len(), 1);
+    let first = first.pop().unwrap();
+    assert_eq!(first.session_id, "web-home");
+    assert_eq!(
+        first.kind,
+        krill_core::bots::memory::store::SessionKind::Home
+    );
+    assert_eq!(first.agent, "claude");
+    assert!(first.transcript.is_none());
+    assert_eq!(
+        next_event(&mut fixture.client, events, "bot")["name"],
+        "web"
+    );
+
+    let path = fixture.daemon.home.join("home-transcript.jsonl");
+    fs::write(&path, "").unwrap();
+    args["session"]["transcript"] = json!(path);
+    wait_for(|| unix_ms() > first.last_seen_at);
+    let _second_report = fixture.client.call("agent.session.report", args);
+    let mut sessions = known_bot_sessions(&fixture, "web");
+    assert_eq!(sessions.len(), 1);
+    let second = sessions.pop().unwrap();
+    assert_eq!(second.id, first.id);
+    assert_eq!(second.started_at, first.started_at);
+    assert!(second.last_seen_at > first.last_seen_at);
+    assert_eq!(second.transcript.as_deref(), path.to_str());
+    let shown = fixture.client.call("bots.bot_show", json!({"name": "web"}));
+    assert_eq!(shown["bot"]["home_session"], "web-home");
+
+    fixture.create("witness", "member");
+    assert_eq!(
+        next_event(&mut fixture.client, events, "bot")["name"],
+        "witness"
+    );
 }
 
 /// Waits until every message in the bot's mailbox is read and returns how many there are.

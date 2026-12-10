@@ -18,6 +18,9 @@ use uuid::Uuid;
 use super::{Error, RPC_TIMEOUT, options, run};
 use crate::{agents::Agent, output};
 
+mod memory;
+use memory::{MemoryAction, RecallArgs};
+
 /// Opening or messaging a bot may start its Home Chat agent, which takes longer than a plain RPC.
 ///
 /// The daemon's worst case is a failed resume launch (30 s launcher timeout), the 3 s resume
@@ -42,6 +45,10 @@ pub(super) enum Action {
     Archive { name: String },
     #[command(about = "봇의 Home Chat을 띄우고 터미널 ID를 출력합니다.")]
     Open { name: String },
+    #[command(subcommand, about = "봇의 메모리를 읽거나 작업을 기록합니다.")]
+    Memory(MemoryAction),
+    #[command(about = "봇의 지난 대화와 작업 기록을 검색합니다.")]
+    Recall(RecallArgs),
     #[command(about = "봇의 Home Chat에 메시지를 보냅니다.")]
     Send {
         name: String,
@@ -117,6 +124,8 @@ pub(super) fn execute(action: Action, json: bool) -> Result<(), Error> {
             show_bot(&call(wire::BOT_ARCHIVE, &request, RPC_TIMEOUT)?, json)
         }
         Action::Open { name } => open(name, json),
+        Action::Memory(action) => memory::execute(action, json),
+        Action::Recall(args) => memory::recall(args, json),
         Action::Send { name, text } => {
             let request = wire::BotSend {
                 key: key(),

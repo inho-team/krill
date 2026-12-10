@@ -53,6 +53,10 @@ pub enum InboxKind {
     WikiBatch,
     /// Some changes of an applied wiki batch conflicted with edits made meanwhile.
     WikiConflict,
+    /// Bot memory proposals are waiting for review.
+    BotMemory,
+    /// A malformed bot memory document is holding queued work entries.
+    BotMemoryBroken,
 }
 
 impl InboxKind {
@@ -71,6 +75,8 @@ impl InboxKind {
             Self::EnvMissing => "env_missing",
             Self::WikiBatch => "wiki_batch",
             Self::WikiConflict => "wiki_conflict",
+            Self::BotMemory => "bot_memory",
+            Self::BotMemoryBroken => "bot_memory_broken",
         }
     }
 }
@@ -91,6 +97,8 @@ impl FromStr for InboxKind {
             "env_missing" => Ok(Self::EnvMissing),
             "wiki_batch" => Ok(Self::WikiBatch),
             "wiki_conflict" => Ok(Self::WikiConflict),
+            "bot_memory" => Ok(Self::BotMemory),
+            "bot_memory_broken" => Ok(Self::BotMemoryBroken),
             other => Err(rejected(
                 errors::INVALID_PARAMS,
                 format!("unknown inbox kind {other}"),

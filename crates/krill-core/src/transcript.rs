@@ -119,6 +119,47 @@ impl Reader {
         Ok(ReadOutcome::Entries(entries))
     }
 
+    /// Reads up to a byte budget and returns the outcome and bytes consumed.
+    ///
+    /// Partial lines stay buffered up to `MAX_LINE`; oversized lines are skipped.
+    pub fn read_available_bounded(&mut self, bytes: u64) -> (io::Result<ReadOutcome>, u64) {
+        let from = self.offset;
+        let outcome = self.read_within(bytes);
+        (outcome, self.offset.saturating_sub(from))
+    }
+
+    fn read_within(&mut self, bytes: u64) -> io::Result<ReadOutcome> {
+        let mut file = open_regular(&self.path)?;
+        let len = file.metadata()?.len();
+        if len < self.offset {
+            self.offset = 0;
+            self.partial.clear();
+            self.oversized = false;
+            return Ok(ReadOutcome::Reset);
+        }
+        let _position = file.seek(SeekFrom::Start(self.offset))?;
+        let limit = bytes.min(len - self.offset);
+        let capacity = usize::try_from(limit.min(8192)).unwrap_or(8192);
+        let mut reader = BufReader::with_capacity(capacity, file.take(limit));
+        let mut entries = Vec::new();
+        // Drain the buffer so every byte read from the file is counted exactly once.
+        while self.read_line(&mut reader)? {
+            if !self.oversized
+                && let Some(value) = decode(&self.partial)
+            {
+                let at = value.get("timestamp").and_then(Value::as_str);
+                entries.extend(items(self.agent, &value).into_iter().map(|item| ChatEntry {
+                    cursor: self.offset,
+                    at: at.map(|value| bounded(value, 64)),
+                    item,
+                }));
+            }
+            self.partial.clear();
+            self.oversized = false;
+        }
+        Ok(ReadOutcome::Entries(entries))
+    }
+
     fn read_line(&mut self, reader: &mut impl BufRead) -> io::Result<bool> {
         loop {
             let bytes = reader.fill_buf()?;
@@ -253,4 +294,38 @@ fn arguments_summary<'a>(name: &'a str, args: &'a Value) -> &'a str {
     keys.iter()
         .find_map(|&key| args.get(key)?.as_str())
         .unwrap_or(name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bounded_read_counts_bytes_and_buffers_only_the_current_chunk() {
+        let path =
+            std::env::temp_dir().join(format!("krill-bounded-read-{}.jsonl", std::process::id()));
+        let mut content = vec![b'x'; MAX_LINE + 1];
+        let line = br#"{"type":"user","message":{"content":"found"}}"#;
+        content.extend([b'\n']);
+        content.extend_from_slice(line);
+        content.extend([b'\n']);
+        std::fs::write(&path, &content).unwrap();
+        let mut reader = Reader::open(&path, AgentKind::Claude, 0).unwrap();
+        let (batch, bytes) = reader.read_available_bounded(32);
+        assert_eq!(bytes, 32);
+        assert_empty(batch.unwrap());
+        assert!(reader.partial.capacity() <= 32);
+        let (batch, bytes) = reader.read_available_bounded(MAX_LINE as u64);
+        assert_eq!(bytes, MAX_LINE as u64);
+        assert_empty(batch.unwrap());
+        let (batch, bytes) = reader.read_available_bounded(4096);
+        std::fs::remove_file(path).unwrap();
+        assert_eq!(bytes + MAX_LINE as u64 + 32, content.len() as u64);
+        assert!(matches!(batch.unwrap(), ReadOutcome::Entries(items)
+            if matches!(items.first().map(|item| &item.item),
+                Some(ChatItem::Message { text, .. }) if text == "found")));
+    }
+    fn assert_empty(batch: ReadOutcome) {
+        assert!(matches!(batch, ReadOutcome::Entries(items) if items.is_empty()));
+    }
 }
