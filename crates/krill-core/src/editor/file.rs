@@ -185,7 +185,12 @@ fn temporary_file(path: &Path) -> io::Result<(PathBuf, File)> {
     }
 }
 
-fn write_temp(path: &Path, mut file: File, bytes: &[u8]) -> io::Result<()> {
+fn write_temp(
+    #[cfg(unix)] path: &Path,
+    #[cfg(not(unix))] _path: &Path,
+    mut file: File,
+    bytes: &[u8],
+) -> io::Result<()> {
     file.write_all(bytes)?;
     #[cfg(unix)]
     match fs::metadata(path) {
@@ -193,8 +198,6 @@ fn write_temp(path: &Path, mut file: File, bytes: &[u8]) -> io::Result<()> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
         Err(error) => return Err(error),
     }
-    #[cfg(not(unix))]
-    let _path = path;
     file.sync_all()
 }
 
