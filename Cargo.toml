@@ -17,6 +17,11 @@ rust-version = "1.96"
 license = "UNLICENSED"
 publish = false
 
+# Rust 1.96's Mach-O debuginfo stripping can misalign the LINKEDIT string
+# table, which macOS 27 dyld rejects. See rust-lang/rust#157750.
+[profile.release.package.krill-bridge]
+strip = "none"
+
 [workspace.lints.rust]
 missing_docs = "deny"
 unsafe_code = "deny"

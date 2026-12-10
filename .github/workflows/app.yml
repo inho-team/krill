@@ -68,7 +68,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Install bridge generator
         run: cargo install --locked --version 2.13.0 flutter_rust_bridge_codegen
-      - run: app/tool/build.sh
+      - name: Build and verify the macOS app bridge
+        run: app/tool/build.sh
       - name: Test native highlighter disposal
         working-directory: app
         env:
