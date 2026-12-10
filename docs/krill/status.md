@@ -19,6 +19,29 @@
 | 11 | 셸 환경 스냅샷과 CLI 명령 | `aef843d` |
 | 후속 | 서버 종료 직전 버퍼에 남은 stderr 보존 | `03ae723` |
 
+### 독립 리뷰 후속
+
+서버 리더가 종료돼도 프로세스 그룹에 SIGTERM을 보내고 최대 2초간 기다린 뒤 SIGKILL을 보낸다. 두 신호를 보낸 뒤 리더를 수거하고 `lsp.status`의 PID를 즉시 지운다. 평상시 전송은 파이프가 빌 때까지 기다리며 세션 종료, 연결 끊김과 서버 종료를 확인한다. 전송 마감은 `shutdown`과 `exit`에 적용한다.
+
+`workspace/applyEdit`는 진행 중인 `executeCommand` 또는 `codeAction/resolve`를 보낸 연결을 우선한다. 문서 변경 범위는 각 편집 직전의 텍스트를 기준으로 UTF-16 경계를 보정해 LSP에 보낸다. 작업 폴더를 찾을 때 홈과 그 상위의 Git·언어별 표식을 건너뛴다.
+
+LRU는 열린 문서와 대기 요청이 모두 없는 슬롯을 우선 축출한다. 서버가 내려가면 문서를 연 연결마다 빈 `publishDiagnostics`를 보낸다. 축출된 서버의 문서가 바뀌면 재기동하고 최신 버전의 전체 문서를 보낸다. 열린 문서가 없어도 비정상 종료를 기록하며, 정상 실행이 5분 이어지면 재시작 시도 횟수를 초기화한다.
+
+프레임 상한은 64 MiB로 유지한다. 읽을 때는 실제 도착한 바이트만 버퍼에 넣고, 상한을 초과한 프레임은 작은 버퍼로 소비한다. 초과 프레임에서 인코딩된 크기 4 KiB 이하의 스칼라 ID를 복구하면 해당 요청에만 오류를 보낸다. 편집기에서 열 수 있는 8 MiB 문서는 JSON 이스케이프 후 최대 48 MiB가 될 수 있어 32 MiB 상한은 유효한 전체 문서 동기화를 막을 수 있다.
+
+아홉 항목 모두 구현 전에 회귀 시험의 실패를 확인했다.
+
+| 커밋 | 회귀 시험 |
+| --- | --- |
+| `69b6cf6` | `kills_stubborn_child_after_leader_exits`, `normal_write_survives_more_than_five_seconds_of_backpressure`, `pid_clears_before_reader_finishes` |
+| `5184601` | `apply_edit_prefers_execute_command_over_newer_request` |
+| `8ea129b` | `oversized_response_fails_only_its_request`, `oversized_write_fails_only_its_request`, `oversized_envelope_skips_long_keys_and_nested_ids`, `eof_mid_oversized_body_is_unexpected` |
+| `d6f5bbc` | `did_change_uses_normalized_sequential_utf16_ranges` |
+| `815b5eb` | `ignores_git_at_home_and_markers_above_it` |
+| `3abc6b7` | `eviction_prefers_slot_without_documents_or_pending_requests`, `edit_relaunches_evicted_server_with_latest_full_text`, `crashed_server_clears_published_diagnostics`, `stopping_server_clears_diagnostics_for_each_opener`, `workspace_crash_without_open_documents_keeps_history`, `sustained_running_resets_restart_attempts` |
+
+수정 전 병합을 실행했으며 `origin/main`은 이미 브랜치에 포함돼 있었다. macOS arm64에서 `CARGO_BUILD_JOBS=4 RUST_TEST_THREADS=1 scripts/check-rust.sh`를 실행했다. 아키텍처, 주석, 포맷, Clippy, rustdoc, `cargo deny check`를 통과했고 Rust 테스트는 1,106개 통과, 실패 0개, 기본 제외 6개였다. `CARGO_BUILD_JOBS=4 cargo build --release --locked`는 경고 0건으로 통과했다. 앱 파일 변경이 없어 `flutter analyze`와 `flutter test`는 생략했다.
+
 ### 검증
 
 각 작업의 구현 전 실패를 확인했다. 최종 macOS arm64 실행에서 `CARGO_BUILD_JOBS=4 RUST_TEST_THREADS=1 scripts/check-rust.sh`는 테스트 1,091개 통과, 실패 0개, 기본 제외 6개였고 아키텍처, 포맷, Clippy, rustdoc, `cargo deny check`도 통과했다. `CARGO_BUILD_JOBS=4 cargo build --release --locked`는 컴파일 경고 없이 통과했다. 병렬 실행에서 기존 에이전트 CLI 시험의 간헐적인 타임아웃을 확인해 최종 실행은 직렬로 했다. Windows 런타임 확인에는 Windows CI 환경이 필요하다.
@@ -44,7 +67,7 @@
 ### 구현에서 조정한 점
 
 - 동시 프로세스 상한은 3개이고 마지막 열린 문서와 진행 중 요청이 사라진 서버는 10분 안에 종료한다. 설정으로 두 상한을 낮출 수 있다. 새 프로세스는 LRU로 내린 서버가 종료된 뒤 시작한다.
-- macOS의 `platform/macos.rs`에서 `libc::proc_listpids`를 호출하는 두 `unsafe` 블록을 추가했다. 버퍼 크기를 조회한 뒤 정렬된 쓰기 버퍼를 넘겨 서버 프로세스 그룹의 PID를 수집한다. 종료 신호 대상은 데몬이 실행한 서버 PID 하나로 제한했다.
+- macOS의 `platform/macos.rs`에서 `libc::proc_listpids`를 호출하는 두 `unsafe` 블록을 추가했다. 버퍼 크기를 조회한 뒤 정렬된 쓰기 버퍼를 넘겨 서버 프로세스 그룹의 PID를 수집한다.
 - 문서 관찰자로 등록된 관리자가 문서 저장소를 간접 참조할 때 약한 참조를 사용했다. 계획 1에서 준비한 네 문서 저장소 메서드는 그대로 호출하며, 해당 메서드의 미사용 lint 예외를 Windows에만 적용했다.
 - CLI와 코어가 같은 환경 변수 목록을 쓰도록 `krill-protocol`에 두었다. CLI 시험에서 데몬과 같은 파서로 스냅샷을 읽기 위해 기존 워크스페이스 크레이트 `krill-core`를 개발 의존성으로 추가했다. 언어 서버 설치와 새 외부 의존성 추가는 없었다.
 
