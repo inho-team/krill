@@ -25,6 +25,8 @@ fn task(tx: &Transaction<'_>, run_id: i64, deps: &[i64]) -> Task {
             title: "title",
             spec: "spec",
             deps,
+            kind: None,
+            fence: None,
         },
         10,
     )
@@ -141,6 +143,8 @@ fn failed_task_does_not_promote() {
                 title: "",
                 spec: "",
                 deps: &[prerequisite.id],
+                kind: None,
+                fence: None,
             };
             assert!(tasks::create(tx, &foreign, 14).is_err());
             Ok(())

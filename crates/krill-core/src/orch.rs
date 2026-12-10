@@ -14,6 +14,7 @@ pub mod dispatches;
 pub mod fence;
 pub mod messages;
 pub mod preamble;
+pub mod repo_rules;
 pub mod runs;
 pub mod tasks;
 
@@ -49,4 +50,69 @@ fn json<T: serde::de::DeserializeOwned>(row: &Row<'_>, column: usize) -> rusqlit
             Box::new(error),
         )
     })
+}
+
+fn optional_json<T: serde::de::DeserializeOwned>(
+    row: &Row<'_>,
+    column: usize,
+) -> rusqlite::Result<Option<T>> {
+    if row.get_ref(column)?.data_type() == rusqlite::types::Type::Null {
+        Ok(None)
+    } else {
+        json(row, column).map(Some)
+    }
+}
+
+fn task_kind(
+    row: &Row<'_>,
+    column: usize,
+) -> rusqlite::Result<Option<krill_protocol::orch::TaskKind>> {
+    row.get_ref(column)?
+        .as_str_or_null()
+        .map_err(|error| {
+            rusqlite::Error::FromSqlConversionFailure(
+                column,
+                rusqlite::types::Type::Text,
+                Box::new(error),
+            )
+        })?
+        .map(str::parse)
+        .transpose()
+        .map_err(|()| {
+            rusqlite::Error::InvalidColumnType(column, "kind".into(), rusqlite::types::Type::Text)
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use crate::store::Store;
+
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+
+    pub(super) struct TempRepo(pub(super) PathBuf);
+
+    impl TempRepo {
+        pub(super) fn new() -> Self {
+            let dir = std::env::temp_dir().join(format!(
+                "krill-orch-{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            ));
+            std::fs::create_dir_all(&dir).unwrap();
+            Self(dir)
+        }
+
+        pub(super) fn store(&self) -> Store {
+            Store::open(&self.0.join("session.db")).unwrap()
+        }
+    }
+
+    impl Drop for TempRepo {
+        fn drop(&mut self) {
+            drop(std::fs::remove_dir_all(&self.0));
+        }
+    }
 }

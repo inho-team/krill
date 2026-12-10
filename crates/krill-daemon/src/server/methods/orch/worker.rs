@@ -97,6 +97,8 @@ fn choose_task(
             title: task::default_title(spec),
             spec,
             deps: &[],
+            kind: None,
+            fence: None,
         },
         now(),
     )

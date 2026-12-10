@@ -36,7 +36,7 @@ pub(super) fn task_create(server: &Server, request: &wire::TaskCreate) -> Result
         let task = tasks::create(tx, &tasks::NewTask {
             run_id: run.id,
             title: request.title.as_deref().unwrap_or_else(|| default_title(&request.spec)),
-            spec: &request.spec, deps: &request.deps,
+            spec: &request.spec, deps: &request.deps, kind: None, fence: None,
         }, now())?;
         Ok(json!({"task":task, "next":"Use krill orchestration task-list --ready to find dispatchable work."}))
     })

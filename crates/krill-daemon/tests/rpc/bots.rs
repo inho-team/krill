@@ -409,6 +409,8 @@ fn bind_worker_run(fixture: &Launcher, coordinator: u64) -> (i64, i64) {
                     title: "t",
                     spec: "s",
                     deps: &[],
+                    kind: None,
+                    fence: None,
                 },
                 1,
             )?;
