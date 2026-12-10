@@ -1,15 +1,18 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:re_editor/re_editor.dart';
 
 import '../../../theme/tokens.dart';
+import '../../../l10n/app_localizations.dart';
 import '../../document.dart';
 import '../../intel/intel_document.dart';
 import '../../intel/line_decorations.dart';
 import '../../intel/markup_view.dart';
+import '../../intel/navigation.dart';
 import '../../intel/pull_diagnostics.dart';
 import '../../intel/word_range.dart';
 import '../../lsp/capabilities.dart';
@@ -21,6 +24,7 @@ import 'desktop_intel_session.dart';
 import 'diagnostic_gutter.dart';
 import 'editor_geometry.dart';
 import 'hover_controller.dart';
+import 'locations_view.dart';
 import 'popup_layer.dart';
 import 'signature_help.dart';
 
@@ -29,6 +33,7 @@ class EditorIntelPane {
     required this.session,
     required this.document,
     required this.focus,
+    required this.context,
     required GlobalKey<CodeEditorState> editorKey,
     required OverlayState overlay,
   }) : doc = EditorDocumentIntel(document, session.bridge),
@@ -68,6 +73,26 @@ class EditorIntelPane {
       status: session.status,
     );
     hover.state.addListener(_showHover);
+    navigation = NavigationActions(
+      doc: doc,
+      client: session.client,
+      caps: session.caps,
+      status: session.status,
+      bridge: session.bridge,
+      navigator: DesktopNavigator(context),
+      onMessage: (message) {
+        if (context.mounted) {
+          session.onMessage?.call(
+            navigationMessage(AppLocalizations.of(context), message),
+            2,
+          );
+        }
+      },
+      onLocations: (name, hits) {
+        session.locations.setResults(name, hits);
+        session.onLocations?.call();
+      },
+    );
     pullDiagnostics = PullDiagnostics(
       doc: doc,
       bridge: session.bridge,
@@ -99,10 +124,12 @@ class EditorIntelPane {
   final EditorDocument document;
   final IntelDocument doc;
   final FocusNode focus;
+  final BuildContext context;
   final ReEditorGeometry geometry;
   late final CompletionController completion;
   late final SignatureHelpController signature;
   late final HoverController hover;
+  late final NavigationActions navigation;
   late final PullDiagnostics pullDiagnostics;
   late final List<GutterColumn> gutterColumns;
   late final IntelDecorations decorations;
@@ -154,6 +181,36 @@ class EditorIntelPane {
   void reveal(Pos at) {
     geometry.reveal(at);
     focus.requestFocus();
+  }
+
+  bool get _definitionModifier => defaultTargetPlatform == TargetPlatform.macOS
+      ? HardwareKeyboard.instance.isMetaPressed
+      : HardwareKeyboard.instance.isControlPressed;
+
+  void pointerMoved(Offset global) {
+    final at = geometry.positionAt(global);
+    final link =
+        at != null &&
+        _definitionModifier &&
+        navigation.supports(LspFeature.definition);
+    decorations.setDefinitionLink(link ? wordAt(doc, at) : null);
+    if (link) {
+      hover.dismiss();
+    } else {
+      hover.pointerMoved(global);
+    }
+  }
+
+  void pointerExited() {
+    decorations.setDefinitionLink(null);
+    hover.pointerExited();
+  }
+
+  void pointerDown(PointerDownEvent event) {
+    if (!_definitionModifier || event.buttons & kPrimaryButton == 0) return;
+    if (geometry.positionAt(event.position) case final at?) {
+      unawaited(navigation.goTo(LspFeature.definition, at: at));
+    }
   }
 
   void refreshLsp(String lang, String root, String method) {
@@ -233,6 +290,7 @@ class EditorIntelPane {
   }
 
   KeyEventResult _onKey(KeyEvent event) {
+    if (!_definitionModifier) decorations.setDefinitionLink(null);
     if (!focus.hasFocus ||
         event is KeyUpEvent ||
         document.controller.isComposing ||
@@ -289,6 +347,7 @@ class EditorIntelPane {
 
   void dispose() {
     session.unregisterPane(this);
+    navigation.dispose();
     pullDiagnostics.dispose();
     FocusManager.instance.removeEarlyKeyEventHandler(_onKey);
     focus.removeListener(_focusChanged);

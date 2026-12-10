@@ -72,7 +72,7 @@ class _SidePanelState extends State<SidePanel> {
     _root = switch (widget.kind) {
       DesktopPanelKind.files => _list(widget.space.path),
       DesktopPanelKind.changes => _changes(widget.space.path),
-      DesktopPanelKind.problems => Future.value(const {}),
+      _ => Future.value(const {}),
     };
   }
 
@@ -116,8 +116,8 @@ class _SidePanelState extends State<SidePanel> {
                   final changes = _files
                       ? null
                       : data?['entries'] as List<dynamic>?;
-                  final title = widget.kind == DesktopPanelKind.problems
-                      ? l10n.editor_problems
+                  final title = widget.kind.isEditorPanel
+                      ? widget.kind.presentation(l10n).$2
                       : changes != null
                       ? l10n.d3_panel_changes_title(changes.length)
                       : (_files ? l10n.d1_panel_files : l10n.d1_panel_changes);
@@ -156,7 +156,7 @@ class _SidePanelState extends State<SidePanel> {
                       ),
                       const Divider(height: KrillSizes.border),
                       Expanded(
-                        child: widget.kind == DesktopPanelKind.problems
+                        child: widget.kind.isEditorPanel
                             ? Focus(
                                 focusNode: widget.firstFocus,
                                 child:

@@ -8,6 +8,7 @@ import '../../diagnostics.dart';
 import '../../document.dart';
 import '../../intel/intel_bridge.dart';
 import '../../intel/intel_document.dart';
+import '../../intel/navigation.dart';
 import '../../lsp/capabilities.dart';
 import '../../lsp/lsp_client.dart';
 import '../../lsp/lsp_events.dart';
@@ -18,11 +19,13 @@ class DesktopIntelSession {
   DesktopIntelSession({
     required MachineState machine,
     this.bridge = const RustIntelBridge(),
-    void Function(String message, int type)? onMessage,
+    this.onMessage,
+    this.onLocations,
   }) : _machine = machine,
        client = LspClient(call: machine.call, newKey: nextEditKey) {
     status = LspStatusModel(client: client, caps: caps, bridge: bridge);
     diagnostics = EditorDiagnostics(bridge.newDiagnostics());
+    locations = LocationsModel(call);
     _router = LspEventRouter(
       events: machine.rawEvents,
       client: client,
@@ -44,9 +47,12 @@ class DesktopIntelSession {
   final MachineState _machine;
   final IntelBridge bridge;
   final LspClient client;
+  final void Function(String message, int type)? onMessage;
+  final VoidCallback? onLocations;
   final caps = CapabilityRegistry();
   late final LspStatusModel status;
   late final EditorDiagnostics diagnostics;
+  late final LocationsModel locations;
   late final LspEventRouter _router;
   final _attached = <EditorDocument, ({int count, VoidCallback detach})>{};
   bool _visible = false;
@@ -72,7 +78,10 @@ class DesktopIntelSession {
     if (_disposed || _visible == visible) return;
     _visible = visible;
     status.setVisible(visible);
-    if (!visible) diagnostics.clear();
+    if (!visible) {
+      diagnostics.clear();
+      locations.clear();
+    }
   }
 
   JsonRpc get call => _machine.call;
@@ -115,6 +124,7 @@ class DesktopIntelSession {
     _activePane = null;
     status.dispose();
     diagnostics.dispose();
+    locations.dispose();
     caps.dispose();
   }
 }

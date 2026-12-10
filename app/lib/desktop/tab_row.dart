@@ -11,7 +11,21 @@ import '../widgets/icon_button.dart';
 import '../widgets/status_mark.dart';
 import 'pane_frame.dart';
 
-enum DesktopPanelKind { files, changes, problems }
+enum DesktopPanelKind {
+  files,
+  changes,
+  problems,
+  references;
+
+  bool get isEditorPanel => this != files && this != changes;
+
+  (IconData, String) presentation(AppLocalizations l10n) => switch (this) {
+    files => (Icons.folder_outlined, l10n.d1_panel_files),
+    changes => (Icons.difference_outlined, l10n.d1_panel_changes),
+    problems => (Icons.error_outline, l10n.editor_problems),
+    references => (Icons.find_in_page_outlined, l10n.editor_references),
+  };
+}
 
 String tabTitle(
   AppLocalizations l10n,
@@ -284,14 +298,7 @@ class DesktopTabRow extends StatelessWidget {
 
   Widget _toggle(AppLocalizations l10n, DesktopPanelKind kind, bool compact) {
     final selected = panel == kind;
-    final (icon, label) = switch (kind) {
-      DesktopPanelKind.files => (Icons.folder_outlined, l10n.d1_panel_files),
-      DesktopPanelKind.changes => (
-        Icons.difference_outlined,
-        l10n.d1_panel_changes,
-      ),
-      DesktopPanelKind.problems => (Icons.error_outline, l10n.editor_problems),
-    };
+    final (icon, label) = kind.presentation(l10n);
     final handler = onPanel;
     if (compact) {
       return KrillIconButton(

@@ -4,8 +4,10 @@ import 'package:flutter/foundation.dart';
 import '../../theme/tokens.dart';
 import '../decorations.dart';
 import '../diagnostics.dart';
+import '../protocol.dart';
 import 'intel_bridge.dart' as fx;
 import 'intel_document.dart';
+import 'word_range.dart';
 
 class IntelTheme {
   const IntelTheme({
@@ -36,6 +38,20 @@ class IntelDecorations extends ChangeNotifier {
   Map<int, List<fx.Span>> _semantic = const {};
   late String _currentPath;
   List<fx.Diagnostic> _diagnostics = const [];
+  DocRange? _definitionLink;
+
+  void setDefinitionLink(DocRange? range) {
+    final current = _definitionLink;
+    if (current == null && range == null) return;
+    if (current != null &&
+        range != null &&
+        comparePositions(current.start, range.start) == 0 &&
+        comparePositions(current.end, range.end) == 0) {
+      return;
+    }
+    _definitionLink = range;
+    notifyListeners();
+  }
 
   void _changed() {
     final path = diagnostics.lastChangedPath;
@@ -71,6 +87,15 @@ class IntelDecorations extends ChangeNotifier {
             utf16Column(text, span.end),
             TextStyle(color: color),
           ),
+      if (_definitionLink case final link? when link.start.line == docLine)
+        RangeStyle(
+          link.start.character,
+          link.end.character,
+          const TextStyle(
+            decoration: TextDecoration.underline,
+            decorationColor: KrillColors.accentBase,
+          ),
+        ),
       for (final underline in underlinesForLine(_diagnostics, docLine, text))
         RangeStyle(underline.start, underline.end, _underlineStyle(underline)),
     ];
