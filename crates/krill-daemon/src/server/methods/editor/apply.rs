@@ -110,19 +110,21 @@ impl Resolved {
     }
 
     fn resource_path(&mut self, roots: &[PathBuf], original: String) -> Option<PathBuf> {
-        let path = self.path(roots, original.clone())?;
-        if roots.iter().any(|root| root.starts_with(&path)) {
-            self.conflicts.push(EditConflict {
-                path: original,
-                reason: "forbidden".into(),
-            });
-            return None;
-        }
-        Some(path)
+        let resolved = scope::resolve_resource(roots, &original);
+        self.record_path(original, resolved)
     }
 
     fn path(&mut self, roots: &[PathBuf], original: String) -> Option<PathBuf> {
-        if let Ok(path) = scope::resolve(roots, &original) {
+        let resolved = scope::resolve(roots, &original);
+        self.record_path(original, resolved)
+    }
+
+    fn record_path(
+        &mut self,
+        original: String,
+        resolved: Result<PathBuf, EditorError>,
+    ) -> Option<PathBuf> {
+        if let Ok(path) = resolved {
             let _original = self.paths.entry(path.clone()).or_insert(original);
             Some(path)
         } else {

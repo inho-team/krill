@@ -25,6 +25,29 @@ pub(crate) fn roots(store: &StoreHandle) -> Result<Vec<PathBuf>, EditorError> {
 }
 
 pub(crate) fn resolve(roots: &[PathBuf], path: &str) -> Result<PathBuf, EditorError> {
+    let path = checked_absolute(path)?;
+    in_scope(roots, resolve_ancestor(path)?)
+}
+
+pub(crate) fn resolve_resource(roots: &[PathBuf], path: &str) -> Result<PathBuf, EditorError> {
+    let path = checked_absolute(path)?;
+    let parent = path.parent().ok_or_else(forbidden)?;
+    let name = path.file_name().ok_or_else(forbidden)?;
+    let resolved = in_scope(roots, resolve_ancestor(parent)?.join(name))?;
+    if roots.iter().any(|root| root.starts_with(&resolved)) {
+        return Err(forbidden());
+    }
+    // A differently cased spelling of a registered directory is still protected.
+    if fs::symlink_metadata(&resolved).is_ok_and(|meta| meta.is_dir()) {
+        let actual = resolved.canonicalize()?;
+        if roots.iter().any(|root| root.starts_with(&actual)) {
+            return Err(forbidden());
+        }
+    }
+    Ok(resolved)
+}
+
+fn checked_absolute(path: &str) -> Result<&Path, EditorError> {
     let path = Path::new(path);
     if !path.is_absolute() {
         return Err(EditorError::Invalid("expected an absolute path".into()));
@@ -32,7 +55,10 @@ pub(crate) fn resolve(roots: &[PathBuf], path: &str) -> Result<PathBuf, EditorEr
     if path.components().any(forbidden_component) {
         return Err(forbidden());
     }
-    let resolved = resolve_ancestor(path)?;
+    Ok(path)
+}
+
+fn in_scope(roots: &[PathBuf], resolved: PathBuf) -> Result<PathBuf, EditorError> {
     if root_of(roots, &resolved).is_none() || resolved.components().any(forbidden_component) {
         return Err(forbidden());
     }

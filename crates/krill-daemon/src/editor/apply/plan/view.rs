@@ -33,6 +33,7 @@ pub(super) enum Entry {
     Missing,
     File(Option<PathBuf>),
     Dir(Option<PathBuf>),
+    Symlink,
 }
 
 impl Entry {
@@ -86,7 +87,7 @@ impl View {
             match self.entry(parent)? {
                 Entry::Dir(_) => break,
                 Entry::Missing => parents.push(parent.to_path_buf()),
-                Entry::File(_) => return Err(Rejected::Conflict("exists")),
+                Entry::File(_) | Entry::Symlink => return Err(Rejected::Conflict("exists")),
             }
         }
         parents.reverse();
@@ -150,11 +151,15 @@ fn actual_entry(path: PathBuf) -> Result<Entry, Rejected> {
         }
         Err(error) => return Err(io_error(error)),
     };
-    // A preceding rename may expose a symlink that did not exist during scope resolution.
-    if path.canonicalize().map_err(io_error)? != path || metadata.is_symlink() {
+    // A preceding rename may expose a symlink in a parent resolved before the edit.
+    if let Some(parent) = path.parent()
+        && parent.canonicalize().map_err(io_error)? != parent
+    {
         return Err(Rejected::Conflict("forbidden"));
     }
-    if metadata.is_dir() {
+    if metadata.is_symlink() {
+        Ok(Entry::Symlink)
+    } else if metadata.is_dir() {
         Ok(Entry::Dir(Some(path)))
     } else if metadata.is_file() {
         Ok(Entry::File(Some(path)))

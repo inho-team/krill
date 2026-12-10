@@ -36,6 +36,8 @@ mod chat;
 mod editor;
 #[path = "rpc/editor_docs.rs"]
 mod editor_docs;
+#[path = "rpc/editor_resources.rs"]
+mod editor_resources;
 #[path = "rpc/fs.rs"]
 mod files;
 #[path = "rpc/git.rs"]

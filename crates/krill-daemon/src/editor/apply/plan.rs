@@ -284,6 +284,7 @@ impl Draft {
         let (text, hash) = match entry {
             Entry::File(Some(path)) => load_text(&path)?,
             Entry::File(None) => (String::new(), file::hash(b"")),
+            Entry::Symlink => return Err(Rejected::Conflict("forbidden")),
             Entry::Missing | Entry::Dir(_) => return Err(Rejected::Conflict("not_found")),
         };
         if !touched && !matches!(base, Base::Hash(wanted) if *wanted == hash) {
