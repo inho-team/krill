@@ -1,7 +1,7 @@
 //! Editor file and settings RPCs.
 
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use krill_core::editor::file::{self, Loaded};
 use krill_core::editor::{project, settings};
@@ -117,17 +117,8 @@ fn project_dir(server: &Server, params: &FsProjectDirParams) -> Result<Value, Rp
     let resolved = scope::resolve(&roots, &params.path)?;
     let root = scope::root_of(&roots, &resolved).ok_or(EditorError::NotFound)?;
     let dir = project::project_dir(&resolved, root);
-    let original = Path::new(&params.path);
-    let levels = resolved
-        .components()
-        .count()
-        .saturating_sub(dir.components().count());
-    let name = original
-        .ancestors()
-        .nth(levels)
-        .ok_or_else(|| EditorError::Invalid("path cannot express the project directory".into()))?;
     value(FsProjectDirResult {
-        dir: name.to_string_lossy().into_owned(),
+        dir: dir.to_string_lossy().into_owned(),
     })
 }
 

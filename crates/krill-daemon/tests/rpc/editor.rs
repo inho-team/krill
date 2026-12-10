@@ -218,7 +218,7 @@ fn same_request_id_replays() {
 fn project_dir_finds_crate_inside_repo() {
     let mut daemon = Daemon::new();
     let mut client = daemon.client();
-    let project = project(&daemon, &mut client);
+    let project = project(&daemon, &mut client).canonicalize().unwrap();
     let crate_dir = project.join("crates/k");
     fs::create_dir_all(crate_dir.join("src")).unwrap();
     fs::write(project.join("Cargo.toml"), "").unwrap();
@@ -232,6 +232,24 @@ fn project_dir_finds_crate_inside_repo() {
     assert_eq!(
         client.call("fs.project_dir", json!({"path":project.join("docs/a.md")})),
         json!({"dir":project})
+    );
+}
+
+#[test]
+fn project_dir_resolves_intermediate_symlinks_with_different_depths() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let root = project(&daemon, &mut client).canonicalize().unwrap();
+    let deep = root.join("member/src/deep");
+    fs::create_dir_all(&deep).unwrap();
+    fs::write(root.join("member/Cargo.toml"), "").unwrap();
+    std::os::unix::fs::symlink(&deep, root.join("shortcut")).unwrap();
+    assert_eq!(
+        client.call(
+            "fs.project_dir",
+            json!({"path":root.join("shortcut/new.rs")})
+        ),
+        json!({"dir":root.join("member")})
     );
 }
 
