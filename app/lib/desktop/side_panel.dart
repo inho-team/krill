@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../editor/desktop/path_links.dart';
 import '../l10n/app_localizations.dart';
 import '../model/protocol.dart';
 import '../theme/tokens.dart';
@@ -222,7 +223,7 @@ class _SidePanelState extends State<SidePanel> {
   }) {
     final name = item['name'] as String;
     final dir = item['dir'] == true;
-    final path = '${parent.endsWith('/') ? parent : '$parent/'}$name';
+    final path = resolveEditorPath(parent, name);
     final children = _opened[path];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
