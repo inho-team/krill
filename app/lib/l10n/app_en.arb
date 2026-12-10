@@ -627,6 +627,7 @@
   "editor_edit_search_unreplaceable": "This match could not be replaced",
   "editor_edit_file_changed": "This file changed",
   "editor_edit_apply": "Apply",
+  "editor_edit_request_expired": "The server edit request expired. Run the action again to review it.",
   "editor_rename_name": "New name",
   "editor_action_empty": "No actions available",
   "editor_code_actions": "Code actions",

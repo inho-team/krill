@@ -145,6 +145,11 @@ class _DesktopShellState extends State<DesktopShell> {
         onProblems: () => _showEditorPanel(DesktopPanelKind.problems),
         onSearch: _showSearch,
         onRun: _runEditorTarget,
+        onServerEditExpired: () {
+          if (mounted) {
+            _toast(_l10n.editor_edit_request_expired, kind: ToastKind.warning);
+          }
+        },
         workspaceRoot: () => _space?.path,
         onMessage: (message, type) {
           if (!mounted) return;

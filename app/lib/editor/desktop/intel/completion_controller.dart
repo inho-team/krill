@@ -212,10 +212,9 @@ class CompletionController {
     var range = item.edit == null
         ? DocRange(current.wordRange.start, doc.caret)
         : fx.fromFxRange(item.edit!.range);
-    if (replace &&
-        range.end.line == current.wordRange.end.line &&
-        comparePositions(range.end, current.wordRange.end) < 0) {
-      range = DocRange(range.start, current.wordRange.end);
+    final end = replace ? current.wordRange.end : doc.caret;
+    if (range.end.line == end.line && comparePositions(range.end, end) < 0) {
+      range = DocRange(range.start, end);
     }
     final text = item.edit?.newText ?? item.insertText;
     final snippet = item.isSnippet

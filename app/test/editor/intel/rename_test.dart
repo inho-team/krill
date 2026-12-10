@@ -16,6 +16,7 @@ class _Bridge extends FakeIntelBridge {
     placeholder: 'placeholder',
   );
   int renamed = 0;
+  final positions = <fx.Position>[];
   List<fx.EditStep> steps = [];
   @override
   String positionParams({
@@ -33,6 +34,7 @@ class _Bridge extends FakeIntelBridge {
     required String newName,
   }) {
     renamed++;
+    positions.add(position);
     return '{}';
   }
 
@@ -160,6 +162,69 @@ void main() {
       again();
       await Future<void>.delayed(Duration.zero);
       expect(bridge.renamed, 2);
+    },
+  );
+
+  test('recompute_follows_the_original_identifier_across_edits', () async {
+    conflicts = true;
+    doc
+      ..text = '  alpha beta'
+      ..caret = const Pos(0, 4);
+    bridge.steps = [
+      const fx.EditStep.rename(
+        from: '/p/a.rs',
+        to: '/p/b.rs',
+        overwrite: false,
+        ignoreIfExists: false,
+      ),
+    ];
+    await flow.start();
+    doc
+      ..text = '// header\n  alpha beta'
+      ..caret = const Pos(1, 10);
+    doc.revision++;
+    doc.batches.add(
+      const DocChangeBatch(
+        [Change(range: DocRange(Pos(0, 0), Pos(0, 0)), text: '// header\n')],
+        2,
+        local: false,
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+    again();
+    await Future<void>.delayed(Duration.zero);
+    expect(bridge.positions, const [
+      fx.Position(line: 0, character: 4),
+      fx.Position(line: 1, character: 4),
+    ]);
+    expect(inputs, ['placeholder']);
+  });
+
+  test(
+    'recompute_prompts_again_when_the_original_identifier_was_replaced',
+    () async {
+      conflicts = true;
+      bridge.prepare = const fx.PrepareRename();
+      bridge.steps = [
+        const fx.EditStep.rename(
+          from: '/p/a.rs',
+          to: '/p/b.rs',
+          overwrite: false,
+          ignoreIfExists: false,
+        ),
+      ];
+      await flow.start();
+      doc
+        ..text = 'beta'
+        ..caret = const Pos(0, 1);
+      doc.revision++;
+      doc.batches.add(
+        const DocChangeBatch([Change(text: 'beta')], 2, local: false),
+      );
+      await Future<void>.delayed(Duration.zero);
+      again();
+      await Future<void>.delayed(Duration.zero);
+      expect(inputs, ['alpha', 'beta']);
     },
   );
 }

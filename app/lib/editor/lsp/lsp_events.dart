@@ -50,13 +50,15 @@ class LspEventRouter {
       unawaited(_reply(token, method, raw));
       return;
     }
+    if (method == 'textDocument/publishDiagnostics') {
+      _publish(event);
+      return;
+    }
     if (acceptNotifications?.call() == false) return;
     final lang = event['lang'] as String? ?? '';
     final root = event['root'] as String? ?? '';
     final params = raw is JsonObject ? raw : const <String, dynamic>{};
     switch (method) {
-      case 'textDocument/publishDiagnostics':
-        _publish(event);
       case 'window/showMessage':
         if (params['message'] case final String message) {
           onShowMessage?.call(lang, root, message, params['type'] as int? ?? 3);

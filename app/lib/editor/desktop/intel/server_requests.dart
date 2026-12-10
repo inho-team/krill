@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import '../../intel/edit_applier.dart';
@@ -5,10 +6,15 @@ import '../../intel/intel_bridge.dart';
 import '../../lsp/lsp_events.dart';
 
 class DesktopServerRequests implements ServerRequestHandler {
-  DesktopServerRequests({required this.bridge, required this.applier});
+  DesktopServerRequests({
+    required this.bridge,
+    required this.applier,
+    this.onExpired,
+  });
 
   final IntelBridge bridge;
   final EditApplier? Function() applier;
+  final void Function()? onExpired;
   final _pending = <EditCancellation, EditApplier>{};
 
   @override
@@ -18,11 +24,21 @@ class DesktopServerRequests implements ServerRequestHandler {
     if (current == null) return _failed('cancelled');
     final cancellation = EditCancellation();
     _pending[cancellation] = current;
+    var expired = false;
+    // The daemon starts its one-minute deadline before publishing the request.
+    final deadline = Timer(const Duration(seconds: 55), () {
+      if (cancellation.cancelled) return;
+      expired = true;
+      cancellation.cancel();
+      onExpired?.call();
+    });
     try {
       final edit = await bridge.parseApplyEditRequest(
         paramsJson: jsonEncode(params),
       );
-      if (cancellation.cancelled) return _failed('cancelled');
+      if (cancellation.cancelled) {
+        return _failed(expired ? 'expired' : 'cancelled');
+      }
       final result = await current.apply(
         edit.editJson,
         label: edit.label,
@@ -30,7 +46,7 @@ class DesktopServerRequests implements ServerRequestHandler {
       );
       return switch (result) {
         EditApplied() => {'applied': true},
-        EditCancelled() => _failed('cancelled'),
+        EditCancelled() => _failed(expired ? 'expired' : 'cancelled'),
         EditConflicts(:final issues) => _failed(
           'conflict: ${issues.firstOrNull?.path ?? ''}',
         ),
@@ -44,6 +60,7 @@ class DesktopServerRequests implements ServerRequestHandler {
     } catch (_) {
       return _failed('invalid: unknown');
     } finally {
+      deadline.cancel();
       _pending.remove(cancellation);
       cancellation.dispose();
     }

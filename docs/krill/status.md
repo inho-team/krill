@@ -21,11 +21,29 @@
 - 봇 장기 메모리(설계 중)
 - 보류: Linux 검증, macOS Developer ID 서명
 
+## 2026-12-10 편집기 계획 5 리뷰 후속
+
+[계획 5](../superpowers/plans/2026-12-09-krill-editor-5-desktop-intelligence.md)의 독립 리뷰에서 확인한 다섯 건을 수정했다. 변경 전에 새 회귀 시험의 실패를 확인했다.
+
+| 항목 | 수정과 회귀 시험 |
+| --- | --- |
+| 지연 LSP 응답 | 브리지의 RPC 소켓 대기를 Tokio의 블로킹 풀로 이동했다. Rust·Dart 바인딩을 재생성했고 새 의존성은 없다. `delayed_lsp_does_not_block_document_updates_or_cancellation`에서 가짜 서버가 LSP 응답을 보류해도 `doc.change`와 `lsp.cancel`이 먼저 끝난다. |
+| Enter 완성 | 기존 목록을 거른 뒤 Enter는 현재 캐럿까지 치환하고 Tab은 식별자 끝까지 바꾼다. `enter_replaces_the_typed_prefix_and_keeps_the_suffix` |
+| 탭 전환과 진단 | 편집기 숨김 중에도 진단을 보관 상한 안에 유지하고 새 진단을 받는다. 상태 조회는 화면이 숨겨지면 멈춘다. `diagnostics_survive_hidden_editor_and_accept_new_publications` |
+| 이름 바꾸기 다시 계산 | 원래 식별자 위치에 문서 변경을 반영한다. 식별자가 바뀌었거나 위치를 확인할 수 없으면 이름을 다시 묻는다. `recompute_follows_the_original_identifier_across_edits`, `recompute_prompts_again_when_the_original_identifier_was_replaced` |
+| 서버발 편집 만료 | 앱에서 요청을 받은 뒤 55초에 미리보기를 닫고 적용 실패와 안내를 보낸다. 데몬의 60초 제한 전에 답할 여유를 둔다. `server_edit_expiry_closes_preview_and_prevents_late_apply` |
+
+리뷰 수정 후 격리 macOS Profile 앱에서 시작 시 GC 객체 수를 다시 검사했다. 계획 4의 편집기 클래스와 계획 5의 코드 분석 클래스 등 검사한 16개 클래스가 각각 0개였다.
+
+`752b19c`에서 main을 병합하고 `b0dbaa4`에서 브리지 블로킹 호출을 분리했다. 최종 `CARGO_BUILD_JOBS=4 scripts/check-rust.sh`에서 Rust 1,281개 통과, 실패 0개, 기본 제외 6개를 확인했다. `cargo build --release`가 통과했고 `flutter analyze`는 문제 0건, 릴리스 브리지를 사용한 `flutter test`는 322개 모두 통과했다.
+
 ## 2026-12-10 편집기 계획 5와 main 병합
 
 `origin/main`의 `96a71fc`를 편집기 계획 5 브랜치에 병합했다. 파일·변경 열기는 첫 사용자 동작에서 `DesktopEditorSession.openTabs`를 호출한다. 코드 분석 세션과 상태 조회는 연결이 살아 있고 활성 편집기 문서가 붙었을 때 시작한다. 첫 파일을 여는 시험에서 발견한 거터 갱신 오류는 렌더 레이아웃이 끝난 뒤 보이는 줄을 반영하도록 고쳤다.
 
-`flutter analyze` 문제 0건, 릴리스 Rust 브리지를 사용한 앱 시험 317개, 사본의 P13 유휴 캐럿 시험 2개가 통과했다. Rust 전체 검사는 1,280개 통과, 실패 0개, 기본 제외 6개이며, 위키와 편집기의 `git.show`, 소스 컨트롤의 `git.show_commit`을 포함해 검증했다.
+`flutter analyze` 문제 0건, 릴리스 Rust 브리지를 사용한 앱 시험 317개, 사본의 P13 유휴 캐럿 시험 2개가 통과했다. Rust 전체 검사는 1,280개 통과, 실패 0개, 기본 제외 6개다. 릴리스 빌드를 완료했고 위키와 편집기의 `git.show`, 소스 컨트롤의 `git.show_commit`을 함께 검증했다.
+
+격리한 macOS Profile 앱을 시작하고 VM 서비스에서 GC 후 확인한 편집기 클래스 16개의 인스턴스가 모두 0개였다. `EditorTabs`, `DocRegistry`, `MachineEditorRpc`, `DesktopIntelSession`, `CapabilityRegistry`, `LspStatusModel`과 진단·빠른 열기·실행 캐시를 포함했다.
 
 ## 2026-12-10 편집기 계획 5
 
@@ -74,7 +92,7 @@ macOS에서 `CARGO_BUILD_JOBS=4 scripts/check-rust.sh`가 통과했다. Rust 시
 
 - `doc.open`이 돌려주는 정규 경로를 문서 레지스트리, 진단과 파일 탐색에 사용한다. 기존 앱의 데스크톱 팝업·편집기·거터와 `appLocalizationsDelegates`를 연결하고 영어·한국어 현지화 코드를 재생성했다.
 - 데몬이 최대 30초 뒤에 돌려주는 LSP 결과나 오류를 앱이 받을 수 있도록, Rust 브리지에서 `lsp.request`의 전송 대기 시간을 5초에서 35초로 늘렸다. 데몬 RPC의 요청·응답 형태와 오류 코드는 기존 계약을 따른다.
-- 빠른 열기는 루트 하나의 경로 목록과 최대 20개의 최근 파일을 보관한다. 편집기 탭이 화면에서 사라지면 경로 목록과 진단·사용처 캐시를 비우고 LSP 상태 조회를 멈춘다. 실행 대상 위치와 작업 폴더 조회는 같은 문서의 분할 창이 공유한다.
+- 빠른 열기는 루트 하나의 경로 목록과 최대 20개의 최근 파일을 보관한다. 편집기 탭이 화면에서 사라지면 경로 목록과 사용처 캐시를 비우고 LSP 상태 조회를 멈춘다. 진단은 리뷰 후속에서 보관 상한 안에 유지하도록 바꿨다. 실행 대상 위치와 작업 폴더 조회는 같은 문서의 분할 창이 공유한다.
 
 ### 실기 확인
 

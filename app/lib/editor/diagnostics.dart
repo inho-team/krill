@@ -57,11 +57,11 @@ class EditorDiagnostics extends ChangeNotifier {
     _changed(null);
   }
 
-  VoidCallback attach(IntelDocument doc) {
+  VoidCallback attach(IntelDocument doc, {bool retainOnDetach = false}) {
     final sub = doc.changes.listen((batch) => shift(doc.path, batch.changes));
     return () {
       unawaited(sub.cancel());
-      remove(doc.path);
+      if (!retainOnDetach) remove(doc.path);
     };
   }
 

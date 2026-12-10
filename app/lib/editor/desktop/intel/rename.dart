@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../l10n/app_localizations.dart';
 import '../../../theme/tokens.dart';
+import '../../document.dart' show DocChangeBatch;
 import '../../intel/document_request.dart';
 import '../../intel/edit_applier.dart';
 import '../../intel/intel_bridge.dart' as fx;
@@ -42,6 +43,7 @@ class RenameFlow {
   final void Function(ApplyOutcome, VoidCallback) onOutcome;
   final DocumentLspRequest _request;
   EditCancellation? _cancellation;
+  StreamSubscription<DocChangeBatch>? _changes;
   int _generation = 0;
 
   Future<void> start() async {
@@ -51,7 +53,8 @@ class RenameFlow {
     final position = doc.caret;
     final path = doc.path;
     final revision = doc.revision;
-    var range = wordAt(doc, position);
+    final word = wordAt(doc, position);
+    var range = word;
     String? initial;
     if (_request.supports(LspFeature.prepareRename)) {
       final result = await _request.run(
@@ -82,7 +85,9 @@ class RenameFlow {
         doc.revision != revision) {
       return;
     }
-    await _rename(path, position, next, generation);
+    final anchor = _RenameAnchor(word, position, _rangeText(word), revision);
+    _changes = doc.changes.listen(anchor.track);
+    await _rename(path, anchor, next, generation);
   }
 
   String _rangeText(DocRange range) {
@@ -94,8 +99,18 @@ class RenameFlow {
     return line.substring(start, end);
   }
 
-  Future<void> _rename(String path, Pos at, String name, int generation) async {
-    if (generation != _generation || doc.path != path || !doc.editable) return;
+  Future<void> _rename(
+    String path,
+    _RenameAnchor anchor,
+    String name,
+    int generation,
+  ) async {
+    if (generation != _generation || !doc.editable) return;
+    final at = anchor.position;
+    if (doc.path != path || at == null || !_matches(anchor, at)) {
+      await start();
+      return;
+    }
     final edit = await _request.run(
       LspFeature.rename,
       'textDocument/rename',
@@ -106,18 +121,20 @@ class RenameFlow {
       ),
       (response) => bridge.parseRename(response: response),
     );
-    if (generation != _generation || doc.path != path) return;
-    if (edit == null) {
-      onMessage(RenameMessage.noEdits);
+    if (generation != _generation) return;
+    if (doc.path != path || edit == null) {
+      _stopTracking();
+      if (doc.path == path) onMessage(RenameMessage.noEdits);
       return;
     }
     final cancellation = _cancellation = EditCancellation();
     try {
       final outcome = await applier.apply(edit, cancellation: cancellation);
       if (generation == _generation) {
+        if (outcome is! EditConflicts) _stopTracking();
         onOutcome(
           outcome,
-          () => unawaited(_rename(path, doc.caret, name, generation)),
+          () => unawaited(_rename(path, anchor, name, generation)),
         );
       }
     } finally {
@@ -126,10 +143,56 @@ class RenameFlow {
     }
   }
 
+  bool _matches(_RenameAnchor anchor, Pos at) {
+    if (anchor.revision != doc.revision) return false;
+    final actual = wordAt(doc, at);
+    return comparePositions(actual.start, anchor.range.start) == 0 &&
+        comparePositions(actual.end, anchor.range.end) == 0 &&
+        _rangeText(actual) == anchor.identifier;
+  }
+
+  void _stopTracking() {
+    unawaited(_changes?.cancel());
+    _changes = null;
+  }
+
   void cancel() {
     _generation++;
     _request.cancel();
     _cancellation?.cancel();
+    _stopTracking();
+  }
+}
+
+class _RenameAnchor {
+  _RenameAnchor(this.range, this.position, this.identifier, this.revision);
+
+  DocRange range;
+  Pos? position;
+  final String identifier;
+  int revision;
+
+  void track(DocChangeBatch batch) {
+    revision++;
+    for (final change in batch.changes) {
+      final edit = change.range;
+      final at = position;
+      if (edit == null || at == null) {
+        position = null;
+        return;
+      }
+      if (comparePositions(edit.end, range.start) <= 0) {
+        final end = afterText(edit.start, change.text);
+        Pos move(Pos old) => old.line == edit.end.line
+            ? Pos(end.line, end.character + old.character - edit.end.character)
+            : Pos(old.line + end.line - edit.end.line, old.character);
+        range = DocRange(move(range.start), move(range.end));
+        position = move(at);
+      } else if (comparePositions(edit.start, range.end) < 0) {
+        position = null;
+        return;
+      }
+    }
   }
 }
 

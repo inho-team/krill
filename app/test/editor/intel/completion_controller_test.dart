@@ -14,6 +14,8 @@ import 'package:krill_app/model/protocol.dart';
 import '../fakes.dart';
 
 class _Bridge extends FakeIntelBridge {
+  fx.TextEdit? edit;
+
   @override
   String completionParams({
     required String path,
@@ -36,6 +38,7 @@ class _Bridge extends FakeIntelBridge {
             label: label,
             insertText: label,
             isSnippet: false,
+            edit: edit,
             additionalEdits: const [],
             sortText: label,
             filterText: label,
@@ -187,5 +190,36 @@ void main() {
     await f.controller.accept(replace: true);
     expect(f.doc.applied.single.single.range!.end.character, 4);
     f.dispose();
+  });
+
+  testWidgets('enter_replaces_the_typed_prefix_and_keeps_the_suffix', (
+    tester,
+  ) async {
+    final f = _Fixture();
+    addTearDown(f.dispose);
+    f.doc
+      ..text = 'priSuffix'
+      ..caret = const Pos(0, 3);
+    f.bridge.edit = const fx.TextEdit(
+      range: fx.Range(
+        start: fx.Position(line: 0, character: 0),
+        end: fx.Position(line: 0, character: 3),
+      ),
+      newText: 'println!',
+    );
+    f.controller.triggerManually();
+    await tester.pump();
+    f.result(0, ['println!']);
+    await tester.pump();
+    f.doc
+      ..text = 'prinSuffix'
+      ..caret = const Pos(0, 4);
+    f.doc.revision++;
+    f.controller.onUserInput('n');
+    await f.controller.accept(replace: false);
+    final change = f.doc.applied.single.single;
+    expect(change.range!.end.character, 4);
+    expect(change.text, 'println!');
+    expect(f.requests, hasLength(1));
   });
 }

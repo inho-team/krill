@@ -37,6 +37,54 @@ class _Bridge extends FakeIntelBridge {
 }
 
 void main() {
+  testWidgets('server_edit_expiry_closes_preview_and_prevents_late_apply', (
+    tester,
+  ) async {
+    final bridge = _Bridge()
+      ..steps = [
+        const fx.EditStep.create(
+          path: '/p/new.rs',
+          overwrite: false,
+          ignoreIfExists: false,
+        ),
+      ];
+    final preview = Completer<Set<int>?>();
+    var applied = false;
+    var notices = 0;
+    final applier = EditApplier(
+      bridge: bridge,
+      call: (method, _) async {
+        if (method == 'edit.apply') applied = true;
+        return {'dir': '/p'};
+      },
+      newKey: nextEditKey,
+      openDoc: (_) => null,
+      preview: (request) {
+        request.cancellation!.addListener(() => preview.complete(null));
+        return preview.future;
+      },
+    );
+    final requests = DesktopServerRequests(
+      bridge: bridge,
+      applier: () => applier,
+      onExpired: () => notices++,
+    );
+    addTearDown(requests.cancelPending);
+    Object? reply;
+    final handled = requests
+        .handle('workspace/applyEdit', {})
+        .then((value) => reply = value);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 54));
+    expect(preview.isCompleted, isFalse);
+    await tester.pump(const Duration(seconds: 1));
+    expect(preview.isCompleted, isTrue);
+    expect(reply, {'applied': false, 'failureReason': 'expired'});
+    expect(applied, isFalse);
+    expect(notices, 1);
+    await handled;
+  });
+
   test('apply_edit_preview_closed_replies_not_applied', () async {
     final bridge = _Bridge()
       ..steps = [

@@ -31,6 +31,7 @@ class DesktopIntelSession {
     this.onProblems,
     this.onSearch,
     this.onRun,
+    VoidCallback? onServerEditExpired,
   }) : _machine = machine,
        client = LspClient(call: machine.call, newKey: nextEditKey) {
     status = LspStatusModel(client: client, caps: caps, bridge: bridge);
@@ -40,6 +41,7 @@ class DesktopIntelSession {
     requests = DesktopServerRequests(
       bridge: bridge,
       applier: () => activePane?.applier,
+      onExpired: onServerEditExpired,
     );
     _router = LspEventRouter(
       events: machine.rawEvents,
@@ -116,7 +118,6 @@ class DesktopIntelSession {
     status.setVisible(visible);
     if (!visible) {
       requests.cancelPending();
-      diagnostics.clear();
       locations.clear();
       quickOpen.clear();
     }
@@ -133,7 +134,7 @@ class DesktopIntelSession {
     final current = _attached[doc];
     final run = current == null ? _watchRunTargets(doc, intel) : current.run;
     final disposeDiagnostics = current == null
-        ? diagnostics.attach(intel)
+        ? diagnostics.attach(intel, retainOnDetach: true)
         : null;
     _attached[doc] = (
       count: (current?.count ?? 0) + 1,
