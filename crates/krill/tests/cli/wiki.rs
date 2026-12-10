@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::process::Command;
 
 use krill_protocol::bots::BotResult;
-use krill_protocol::wiki::{AddResult, ListResult, ProposeResult, ShowResult};
+use krill_protocol::wiki::{AddResult, ListResult, NoteResult, ProposeResult, ShowResult};
 use sha2::{Digest, Sha256};
 
 use super::fixture::{Fixture, json_result, text};
@@ -190,6 +190,7 @@ fn wiki_batch_show_points_to_app() {
             .unwrap(),
     ));
     let home = opened.bot.home_terminal.unwrap().to_string();
+    let noted: NoteResult = json_result(&run(&f, &["note", "고마워요\n둘째 줄", "--json"]));
     let batch = f.home.join("batch.json");
     fs::write(
         &batch,
@@ -199,7 +200,7 @@ fn wiki_batch_show_points_to_app() {
             "base_hash": null,
             "content": "+++\ntitle = \"Rust\"\n+++\n소유권을 배운다\n",
             "reason": "새 지식",
-        }]})
+        }], "dismiss": [noted.id.parse::<i64>().unwrap()]})
         .to_string(),
     )
     .unwrap();
@@ -219,7 +220,7 @@ fn wiki_batch_show_points_to_app() {
             .output()
             .unwrap(),
     ));
-    assert_eq!(proposed.changes, 1);
+    assert_eq!((proposed.changes, proposed.dismissed), (1, 1));
     let id = proposed.batch.to_string();
 
     let shown = run(&f, &["batch", "show", &id]);
@@ -227,6 +228,11 @@ fn wiki_batch_show_points_to_app() {
     assert!(shown.contains("대기"), "{shown}");
     assert!(shown.contains("새 지식"), "{shown}");
     assert!(shown.contains("+소유권을 배운다"), "{shown}");
+    assert!(shown.contains("버릴 노트 1건"), "{shown}");
+    assert!(
+        shown.contains(&format!("- note:{}\t고마워요\n", noted.id)),
+        "{shown}"
+    );
     assert!(
         last_line(&shown).contains("앱이나 기기에서 승인하세요"),
         "{shown}"

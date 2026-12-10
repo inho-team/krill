@@ -46,7 +46,8 @@ const BATCH_FORMAT: &str = r#"Write the batch as a JSON file and submit it with 
   {"path": "pages/people/kim.md", "op": "create", "base_hash": null,
    "content": "+++\ntitle = \"Kim\"\nsummary = \"One line\"\nupdated = 0\nsources = [\"note:1\"]\n+++\nBody\n",
    "reason": "Why this change", "notes": [1], "raw": []}
-]}
+],
+ "dismiss": [2], "dismiss_raw": []}
 ```
 
 - `path` is a page under `pages/` ending in `.md`. Each path appears once per batch.
@@ -55,6 +56,8 @@ const BATCH_FORMAT: &str = r#"Write the batch as a JSON file and submit it with 
 - `base_hash` is the page's hash from `krill wiki show <path> --hash`, taken just before you write the batch.
 - `content` is the whole page: TOML front matter between `+++` lines (`title`, `summary`, `updated` in Unix milliseconds, `sources` such as `note:<id>` and `raw:<id>`), then the body.
 - `notes` and `raw` list the ids of every note and source the change is based on.
+- `dismiss` lists the notes that belong on no page, and `dismiss_raw` the sources. Each note and source of this file goes either into some change's `notes`/`raw` or into `dismiss`/`dismiss_raw`, never both. A batch may hold only dismissals; `changes`, `dismiss` and `dismiss_raw` may each be left out.
+- When the user approves the batch, dismissed notes and sources are dropped for good. When the user rejects it, they come back in a later run.
 - Never write `index.md` or `log.md`; the daemon regenerates them."#;
 
 /// What to do with a curate run.
@@ -466,6 +469,7 @@ mod tests {
         );
         assert!(text.contains("- [Profile](pages/profile.md)"), "{text}");
         assert!(text.contains("krill wiki show <path> --hash"), "{text}");
+        assert!(text.contains("\"dismiss\": [2]"), "{text}");
 
         let empty = render_curate(
             &Material {

@@ -13,7 +13,7 @@ use clap::{Args, Subcommand};
 use krill_protocol::errors;
 use krill_protocol::wiki::{
     self as wire, AddResult, BatchShowResult, BatchStatus, Decision, ListResult, MAX_NOTE_BYTES,
-    NoteResult, ProposeResult, SearchResult, ShowResult,
+    MaterialKind, NoteResult, ProposeResult, SearchResult, ShowResult,
 };
 use krill_protocol::wire::MAX_PAYLOAD;
 
@@ -318,6 +318,7 @@ fn show_proposed(result: &ProposeResult, json: bool) -> Result<(), Error> {
     let mut out = io::stdout().lock();
     writeln!(out, "batch={}", result.batch)?;
     writeln!(out, "changes={}", result.changes)?;
+    writeln!(out, "dismissed={}", result.dismissed)?;
     next(&mut out, result.next.as_deref())?;
     Ok(())
 }
@@ -329,10 +330,11 @@ fn show_batch(result: &BatchShowResult, json: bool) -> Result<(), Error> {
     let mut out = io::stdout().lock();
     writeln!(
         out,
-        "묶음 {} · {} · 변경 {}건",
+        "묶음 {} · {} · 변경 {}건 · 버릴 노트 {}건",
         result.id,
         batch_status(result.status),
-        result.changes.len()
+        result.changes.len(),
+        result.dismiss.len()
     )?;
     for change in &result.changes {
         writeln!(
@@ -346,6 +348,19 @@ fn show_batch(result: &BatchShowResult, json: bool) -> Result<(), Error> {
         write!(out, "{}", change.diff)?;
         if !change.diff.is_empty() && !change.diff.ends_with('\n') {
             writeln!(out)?;
+        }
+    }
+    if !result.dismiss.is_empty() {
+        writeln!(
+            out,
+            "\n== 버릴 노트 · 승인하면 모두 버리고, 거절하면 다음 정리로 돌아갑니다"
+        )?;
+        for item in &result.dismiss {
+            let kind = match item.kind {
+                MaterialKind::Note => "note",
+                MaterialKind::Raw => "raw",
+            };
+            writeln!(out, "- {kind}:{}\t{}", item.id, item.first_line)?;
         }
     }
     // Approval happens only in the app or on a paired device, so the CLI points there.

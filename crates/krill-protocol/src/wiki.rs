@@ -64,6 +64,27 @@ pub enum Decision {
     Conflict,
 }
 
+/// Which kind of material a batch dismisses.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MaterialKind {
+    /// A note left by a bot or the user.
+    Note,
+    /// A raw source the user added.
+    Raw,
+}
+
+/// A note or raw source a batch proposes to drop instead of putting it on a page.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct Dismissed {
+    /// Which kind of material it is.
+    pub kind: MaterialKind,
+    /// Note or source identifier.
+    pub id: i64,
+    /// First non-empty line of the note, or the source's name, cut to 200 characters.
+    pub first_line: String,
+}
+
 /// Lifecycle state of a change batch.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -217,6 +238,9 @@ pub struct ProposeResult {
     pub batch: i64,
     /// Number of changes in the batch.
     pub changes: u32,
+    /// Number of notes and sources the batch proposes to drop.
+    #[serde(default)]
+    pub dismissed: u32,
     /// Suggested next step for the caller.
     pub next: Option<String>,
 }
@@ -252,6 +276,9 @@ pub struct BatchShowResult {
     pub status: BatchStatus,
     /// Changes in the batch.
     pub changes: Vec<BatchChange>,
+    /// Notes and sources the batch proposes to drop; approving the batch drops them all.
+    #[serde(default)]
+    pub dismiss: Vec<Dismissed>,
     /// Suggested next step for the caller.
     pub next: Option<String>,
 }
@@ -278,6 +305,9 @@ pub struct BatchApplyResult {
     pub excluded: u32,
     /// Number of conflicting changes.
     pub conflict: u32,
+    /// Number of notes and sources dropped as the batch proposed.
+    #[serde(default)]
+    pub dismissed: u32,
     /// Commit created for the applied changes, if any.
     pub commit: Option<String>,
     /// Suggested next step for the caller.
@@ -314,6 +344,7 @@ mod tests {
             applied: 2,
             excluded: 1,
             conflict: 0,
+            dismissed: 1,
             commit: Some("abc".into()),
             next: None,
         };
@@ -341,9 +372,18 @@ mod tests {
                     diff: String::new(),
                 },
             ],
+            dismiss: vec![Dismissed {
+                kind: MaterialKind::Note,
+                id: 4,
+                first_line: "ok".into(),
+            }],
             next: None,
         };
         let value = serde_json::to_value(&show).unwrap();
+        assert_eq!(
+            value["dismiss"][0],
+            json!({"kind": "note", "id": 4, "first_line": "ok"})
+        );
         assert_eq!(value["changes"][0]["op"], "create");
         assert_eq!(value["changes"][0]["decision"], "conflict");
         assert_eq!(value["changes"][1]["decision"], "pending");

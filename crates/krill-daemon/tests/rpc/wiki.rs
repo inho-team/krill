@@ -393,6 +393,76 @@ fn conflict_creates_inbox_item() {
     assert_eq!(shown["changes"][1]["decision"], "conflict");
 }
 
+fn propose_file(
+    client: &mut Client,
+    caller: u64,
+    id: &str,
+    file: &Value,
+) -> Result<Value, RpcError> {
+    client.request(
+        "wiki.propose",
+        json!({"key": wiki_key(caller, id), "batch": file.to_string()}),
+    )
+}
+
+#[test]
+fn dismissed_notes_are_shown_and_dropped_on_apply() {
+    let (mut fixture, sec) = with_secretary();
+    let noise = note_id(&mut fixture.client, "n", "ok, thanks\nsecond line");
+    let proposed =
+        propose_file(&mut fixture.client, sec, "p", &json!({"dismiss": [noise]})).unwrap();
+    assert_eq!(
+        (proposed["changes"].as_u64(), proposed["dismissed"].as_u64()),
+        (Some(0), Some(1))
+    );
+    let batch = proposed["batch"].as_i64().unwrap();
+    let items = inbox_items(&mut fixture.client, false);
+    assert_eq!(items[0]["title"], "위키 변경 0건, 버릴 노트 1건");
+    let shown = fixture.client.call("wiki.batch_show", json!({"id": batch}));
+    assert_eq!(
+        shown["dismiss"],
+        json!([{"kind": "note", "id": noise, "first_line": "ok, thanks"}])
+    );
+    let applied = apply(&mut desktop(&mut fixture.daemon), 0, "a", batch).unwrap();
+    assert_eq!(applied["status"], "applied");
+    assert_eq!(applied["dismissed"], 1);
+    assert_eq!(material_status(&fixture, noise), MaterialStatus::Dropped);
+    let log = fs::read_to_string(root(&fixture).join("log.md")).unwrap();
+    assert!(
+        log.contains(&format!("- 버림 note:{noise}: ok, thanks")),
+        "{log}"
+    );
+}
+
+#[test]
+fn rejected_batch_returns_dismissed_notes() {
+    let (mut fixture, sec) = with_secretary();
+    let fact = note_id(&mut fixture.client, "n1", "fact");
+    let noise = note_id(&mut fixture.client, "n2", "ok");
+    let file = json!({"changes": [create_change("pages/a.md", "a", &[fact])],
+        "dismiss": [noise]});
+    let batch = propose_file(&mut fixture.client, sec, "p", &file).unwrap()["batch"]
+        .as_i64()
+        .unwrap();
+    let _rejected = desktop(&mut fixture.daemon).call(
+        "wiki.batch_reject",
+        json!({"key": wiki_key(0, "r"), "id": batch}),
+    );
+    assert_eq!(material_status(&fixture, fact), MaterialStatus::Dropped);
+    assert_eq!(material_status(&fixture, noise), MaterialStatus::Pending);
+    // The returned note can be proposed again; the dropped one cannot.
+    let again = propose_file(&mut fixture.client, sec, "p2", &json!({"dismiss": [noise]}));
+    assert!(again.is_ok(), "{again:?}");
+    let both = json!({"changes": [create_change("pages/b.md", "b", &[noise])],
+        "dismiss": [noise]});
+    let _reject = desktop(&mut fixture.daemon).call(
+        "wiki.batch_reject",
+        json!({"key": wiki_key(0, "r2"), "id": again.unwrap()["batch"]}),
+    );
+    let error = propose_file(&mut fixture.client, sec, "p3", &both).unwrap_err();
+    assert_eq!(error.message, "wiki_source_invalid");
+}
+
 #[test]
 fn reject_closes_batch_and_inbox_item() {
     let (mut fixture, sec) = with_secretary();

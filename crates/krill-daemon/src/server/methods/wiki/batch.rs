@@ -1,6 +1,7 @@
 //! Wiki change batch RPC handlers: propose, review, apply and reject.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
+use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 
@@ -12,7 +13,7 @@ use krill_core::store::{StoreError, Transaction};
 use krill_core::wiki::apply::{append_log, apply as apply_changes};
 use krill_core::wiki::batch_file::{BatchFile, parse_batch_file};
 use krill_core::wiki::index::log_entry;
-use krill_core::wiki::ledger::{self, BatchStatus, NewBatch, NewChange};
+use krill_core::wiki::ledger::{self, BatchStatus, MaterialKind, NewBatch, NewChange};
 use krill_core::wiki::model::{Change, ChangeOp, Decision};
 use krill_protocol::errors;
 use krill_protocol::rpc::RpcError;
@@ -61,7 +62,8 @@ pub(super) fn propose(server: &Server, request: &wire::ProposeParams) -> Result<
         ready = Some((id, item));
         to_value(wire::ProposeResult {
             batch: id,
-            changes: u32::try_from(file.changes.len()).unwrap_or(u32::MAX),
+            changes: count(file.changes.len()),
+            dismissed: count(dismissals(&file)),
             next: Some("The user reviews it from their Inbox.".into()),
         })
     })?;
@@ -73,6 +75,17 @@ pub(super) fn propose(server: &Server, request: &wire::ProposeParams) -> Result<
         });
     }
     Ok(result)
+}
+
+fn count(len: usize) -> u32 {
+    u32::try_from(len).unwrap_or(u32::MAX)
+}
+
+/// Distinct notes and sources a batch file dismisses.
+fn dismissals(file: &BatchFile) -> usize {
+    let notes: BTreeSet<&i64> = file.dismiss.iter().collect();
+    let raw: BTreeSet<&i64> = file.dismiss_raw.iter().collect();
+    notes.len() + raw.len()
 }
 
 /// Stores the batch and its Inbox item; returns the batch and item ids.
@@ -100,11 +113,22 @@ fn store_batch(
         dismiss_raw: &file.dismiss_raw,
     };
     let id = ledger::create_batch(tx, &Party::Bot(bot.to_owned()), &batch, now())?;
-    let title = format!("위키 변경 {}건", changes.len());
+    let dismissed = dismissals(file);
+    let title = if dismissed == 0 {
+        format!("위키 변경 {}건", changes.len())
+    } else {
+        format!("위키 변경 {}건, 버릴 노트 {dismissed}건", changes.len())
+    };
     let mut body: Vec<String> = changes
         .iter()
         .map(|change| format!("{} {}", change.op, change.path))
         .collect();
+    body.extend(file.dismiss.iter().map(|id| format!("dismiss note:{id}")));
+    body.extend(
+        file.dismiss_raw
+            .iter()
+            .map(|id| format!("dismiss raw:{id}")),
+    );
     body.push(format!("krill wiki batch show {id}"));
     let item = inbox::push(
         tx,
@@ -138,6 +162,17 @@ const fn wire_op(op: ChangeOp) -> wire::ChangeOp {
         ChangeOp::Create => wire::ChangeOp::Create,
         ChangeOp::Update => wire::ChangeOp::Update,
         ChangeOp::Delete => wire::ChangeOp::Delete,
+    }
+}
+
+fn wire_dismissed(item: &ledger::Dismissed) -> wire::Dismissed {
+    wire::Dismissed {
+        kind: match item.kind {
+            MaterialKind::Note => wire::MaterialKind::Note,
+            MaterialKind::Raw => wire::MaterialKind::Raw,
+        },
+        id: item.id,
+        first_line: item.first_line.clone(),
     }
 }
 
@@ -179,6 +214,7 @@ pub(super) fn show(server: &Server, request: &wire::BatchShowParams) -> Result<V
         id: batch.id,
         status: wire_status(batch.status),
         changes,
+        dismiss: batch.dismissed.iter().map(wire_dismissed).collect(),
         next,
     })
 }
@@ -270,6 +306,7 @@ pub(super) fn apply(server: &Server, request: &wire::BatchApplyParams) -> Result
             applied: counts.applied,
             excluded: counts.excluded,
             conflict: counts.conflict,
+            dismissed: count(batch.dismissed.len()),
             commit: commit.clone(),
             next: (counts.conflict > 0).then(|| {
                 "Conflicting notes return to the next curation; see the Inbox.".to_owned()
@@ -299,11 +336,21 @@ fn write_batch(
 ) -> Result<(Decisions, Option<String>), RpcError> {
     let decisions = apply_changes(root, &batch.changes, exclude).map_err(wiki_error)?;
     let counts = Counts::of(&decisions);
-    let heading = format!(
+    let mut heading = format!(
         "batch #{} · 적용 {}, 제외 {}, 충돌 {}",
         batch.id, counts.applied, counts.excluded, counts.conflict
     );
-    let lines = log_lines(&batch.changes, &decisions);
+    if !batch.dismissed.is_empty() {
+        let _written = write!(heading, ", 버림 {}", batch.dismissed.len());
+    }
+    let mut lines = log_lines(&batch.changes, &decisions);
+    lines.extend(batch.dismissed.iter().map(|item| {
+        let kind = match item.kind {
+            MaterialKind::Note => "note",
+            MaterialKind::Raw => "raw",
+        };
+        format!("- 버림 {kind}:{}: {}", item.id, item.first_line)
+    }));
     append_log(root, &log_entry(stamp, &heading, &lines)).map_err(wiki_error)?;
     let commit =
         commit_all(root, &format!("위키 묶음 #{}", batch.id)).map_err(|error| git_error(&error))?;
@@ -383,7 +430,11 @@ pub(super) fn reject_batch(
             touched = Some(id);
         }
         to_value(wire::BatchRejectResult {
-            next: Some("Its notes and sources will not be proposed again.".into()),
+            next: Some(
+                "Its cited notes and sources will not be proposed again; the ones it meant to \
+                 drop return to the next curation."
+                    .into(),
+            ),
         })
     })?;
     publish_inbox(server, touched.as_slice());
