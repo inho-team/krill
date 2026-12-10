@@ -42,6 +42,25 @@ class PushTap {
   }
 }
 
+sealed class TapTarget {
+  const TapTarget(this.machine);
+
+  final String machine;
+}
+
+final class SessionTarget extends TapTarget {
+  const SessionTarget(super.machine, this.term);
+
+  final int term;
+}
+
+final class InboxTarget extends TapTarget {
+  const InboxTarget(super.machine, {this.item, this.decision});
+
+  final int? item;
+  final int? decision;
+}
+
 class PushService {
   PushService({required this._gateway, required this._getToken, this.file});
 
@@ -122,16 +141,21 @@ class PushService {
     if (removed) await _save();
   }
 
-  Future<(String, int)?> tapTarget(PushTap tap) async {
+  Future<TapTarget?> tapTarget(PushTap tap) async {
     if (!enabled || !RegExp(r'^[A-Za-z0-9_-]{22}$').hasMatch(tap.daemon)) {
       return null;
     }
-    final id = int.tryParse(tap.term);
-    if (id == null || id < 1 || id > 0xffffffff) return null;
+    final match = RegExp(r'^(i?)([0-9]+)$').firstMatch(tap.term);
+    if (match == null) return null;
+    final inbox = match[1] == 'i';
+    final id = int.tryParse(match[2]!);
+    if (id == null || id < 1 || (!inbox && id > 0xffffffff)) return null;
     await (_loaded ??= _load());
     for (final entry in _registered.entries) {
       if (!entry.value.retired && entry.value.key.startsWith(tap.daemon)) {
-        return (entry.key, id);
+        return inbox
+            ? InboxTarget(entry.key, item: id)
+            : SessionTarget(entry.key, id);
       }
     }
     return null;

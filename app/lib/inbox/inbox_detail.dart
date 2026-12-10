@@ -20,11 +20,13 @@ class InboxDetail extends StatefulWidget {
     required this.item,
     required this.call,
     required this.raw,
+    this.phone = false,
   });
 
   final InboxItem item;
   final JsonRpc call;
   final Stream<JsonObject> raw;
+  final bool phone;
 
   @override
   State<InboxDetail> createState() => _InboxDetailState();
@@ -127,6 +129,7 @@ class _InboxDetailState extends State<InboxDetail> {
       call: widget.call,
       raw: widget.raw,
       header: _reviewHeader(context),
+      phone: widget.phone,
     ),
     'bot_memory' => BotMemoryReview(
       call: widget.call,
@@ -176,7 +179,20 @@ class _InboxDetailState extends State<InboxDetail> {
       if (_item.messageId case final id?) l10n.inbox_message(id),
     ];
     final error = _error;
-    return ListView(
+    final action = _item.doneAt == null && !_item.needsReview && allowDone
+        ? Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: FilledButton(
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.square(KrillSizes.touchMin),
+                visualDensity: VisualDensity.standard,
+              ),
+              onPressed: _mutation == null ? _done : null,
+              child: Text(l10n.inbox_done),
+            ),
+          )
+        : null;
+    final summary = ListView(
       padding: const EdgeInsets.all(KrillSpace.mobileEdge),
       children: [
         Text(_item.title, style: KrillType.uiTitle),
@@ -202,23 +218,21 @@ class _InboxDetailState extends State<InboxDetail> {
             alignment: AlignmentDirectional.centerStart,
             child: StatusMark(AgentStatus.blocked),
           )
-        else if (allowDone)
-          Align(
-            alignment: AlignmentDirectional.centerEnd,
-            child: FilledButton(
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.square(KrillSizes.touchMin),
-                visualDensity: VisualDensity.standard,
-              ),
-              onPressed: _mutation == null ? _done : null,
-              child: Text(l10n.inbox_done),
-            ),
-          ),
+        else if (!widget.phone && action != null)
+          action,
         if (error != null)
           Padding(
             padding: const EdgeInsets.only(top: KrillSpace.rowGap),
             child: Text(rpcText(l10n, error), style: KrillType.uiBody),
           ),
+      ],
+    );
+    if (!widget.phone || action == null) return summary;
+    return Column(
+      children: [
+        Expanded(child: summary),
+        const Divider(height: KrillSizes.border),
+        Padding(padding: const EdgeInsets.all(KrillSpace.rowX), child: action),
       ],
     );
   }

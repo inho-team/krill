@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../inbox/inbox_screen.dart';
 import '../l10n/app_localizations.dart';
 import '../model/agents.dart';
 import '../theme/tokens.dart';
@@ -37,10 +38,33 @@ class _SessionListState extends State<SessionList> {
       final copy = AppLocalizations.of(context);
       final groups = widget.fleet.groups();
       final empty = groups.isEmpty;
+      final inboxCount = widget.fleet.openInboxCount;
       return Scaffold(
         appBar: AppBar(
           title: MobileTitle(copy.m1_title),
           actions: [
+            IconButton(
+              tooltip: copy.inbox_button_label(inboxCount),
+              style: IconButton.styleFrom(
+                minimumSize: const Size.square(KrillSizes.touchMin),
+                visualDensity: VisualDensity.standard,
+              ),
+              icon: Badge(
+                isLabelVisible: inboxCount > 0,
+                alignment: AlignmentDirectional.bottomEnd,
+                offset: Offset.zero,
+                backgroundColor: KrillColors.statusBlockedChip,
+                textColor: KrillColors.statusBlocked,
+                textStyle: KrillType.uiChip,
+                label: ExcludeSemantics(child: Text('$inboxCount')),
+                child: const Icon(Icons.inbox_outlined),
+              ),
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => InboxScreen(fleet: widget.fleet),
+                ),
+              ),
+            ),
             PopupMenuButton<bool>(
               tooltip: copy.m1_sort_a11y,
               icon: const Icon(Icons.sort),

@@ -126,7 +126,12 @@ void main() {
     await h.service.connected('a', h.machine('a', _keyA));
     await h.service.connected('b', h.machine('b', _keyB));
     final prefix = _keyB.substring(0, 22);
-    expect(await h.service.tapTarget(PushTap(prefix, '42')), ('b', 42));
+    expect(
+      await h.service.tapTarget(PushTap(prefix, '42')),
+      isA<SessionTarget>()
+          .having((target) => target.machine, 'machine', 'b')
+          .having((target) => target.term, 'term', 42),
+    );
     expect(await h.service.tapTarget(PushTap(prefix, 'test')), isNull);
     expect(
       await h.service.tapTarget(PushTap(_keyB.substring(0, 8), '42')),
@@ -136,6 +141,25 @@ void main() {
       await h.service.tapTarget(const PushTap('abcdefghijklmnopqrstux', '42')),
       isNull,
     );
+  });
+
+  test('tap_term_kinds_route', () async {
+    final h = _Harness();
+    await h.service.connected('a', h.machine('a', _keyA));
+    final prefix = _keyA.substring(0, 22);
+    expect(
+      await h.service.tapTarget(PushTap(prefix, '42')),
+      isA<SessionTarget>(),
+    );
+    expect(
+      await h.service.tapTarget(PushTap(prefix, 'i5')),
+      isA<InboxTarget>()
+          .having((target) => target.machine, 'machine', 'a')
+          .having((target) => target.item, 'item', 5),
+    );
+    for (final term in ['d3', 'i0', 'i-1', 'i+5', 'i0x5', 'test']) {
+      expect(await h.service.tapTarget(PushTap(prefix, term)), isNull);
+    }
   });
 
   test('disabled_without_firebase_config', () async {

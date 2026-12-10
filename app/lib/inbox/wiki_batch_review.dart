@@ -18,12 +18,14 @@ class WikiBatchReview extends StatefulWidget {
     required this.call,
     required this.raw,
     this.header,
+    this.phone = false,
   });
 
   final int batch;
   final JsonRpc call;
   final Stream<JsonObject> raw;
   final Widget? header;
+  final bool phone;
 
   @override
   State<WikiBatchReview> createState() => _WikiBatchReviewState();
@@ -357,7 +359,10 @@ class _WikiBatchReviewState extends State<WikiBatchReview> {
           children: [
             SizedBox(
               height: KrillSizes.mobileRow * 2,
-              child: PatchView(patch: change['diff'] as String),
+              child: PatchView(
+                patch: change['diff'] as String,
+                wrap: widget.phone,
+              ),
             ),
           ],
         ),

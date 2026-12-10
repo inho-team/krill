@@ -5,6 +5,7 @@ import 'package:device_info_plus/device_info_plus.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../inbox/inbox_screen.dart';
 import '../l10n/app_localizations.dart';
 import '../model/machine_state.dart';
 import '../push/android_push.dart';
@@ -28,34 +29,41 @@ Future<Widget> createMobileHome() async {
     store: store,
     deviceName: device,
     sessions: (context) =>
-        _MobileSessions(store: store, deviceName: device, push: push),
+        MobileSessions(store: store, deviceName: device, push: push),
   );
 }
 
-class _MobileSessions extends StatefulWidget {
-  const _MobileSessions({
+class MobileSessions extends StatefulWidget {
+  const MobileSessions({
+    super.key,
     required this.store,
     required this.deviceName,
     required this.push,
+    this.createFleet,
   });
 
   final MachinesStore store;
   final String deviceName;
   final AndroidPush? push;
+  final Fleet Function()? createFleet;
 
   @override
-  State<_MobileSessions> createState() => _MobileSessionsState();
+  State<MobileSessions> createState() => _MobileSessionsState();
 }
 
-class _MobileSessionsState extends State<_MobileSessions> {
-  late final Fleet _fleet = Fleet(store: widget.store);
+class _MobileSessionsState extends State<MobileSessions> {
+  late final Fleet _fleet =
+      widget.createFleet?.call() ?? Fleet(store: widget.store);
   late final PhoneTextSize _textSize = PhoneTextSize(
-    file: File('${widget.store.appDir!}/mobile_terminal_font'),
+    file: switch (widget.store.appDir) {
+      final directory? => File('$directory/mobile_terminal_font'),
+      null => null,
+    },
   );
   late final AppLifecycleListener _lifecycle;
   final _registeredConnections = <String, Session>{};
   StreamSubscription<PushTap>? _notifications;
-  SessionKey? _pendingTap;
+  TapTarget? _pendingTap;
 
   @override
   void initState() {
@@ -126,7 +134,7 @@ class _MobileSessionsState extends State<_MobileSessions> {
   }
 
   Future<void> _notificationTap(PushTap tap) async {
-    SessionKey? target;
+    TapTarget? target;
     try {
       target = await widget.push?.service.tapTarget(tap);
     } catch (_) {
@@ -141,26 +149,42 @@ class _MobileSessionsState extends State<_MobileSessions> {
   void _openPendingTap() {
     final target = _pendingTap;
     if (target == null) return;
-    final (machine, terminal) = target;
+    final machine = target.machine;
     if (widget.store[machine] == null) {
       _pendingTap = null;
       return;
     }
     final state = _fleet.machines[machine];
-    if (state?.phase == ConnectionPhase.reconnecting) {
+    if (target is SessionTarget &&
+        state?.phase == ConnectionPhase.reconnecting) {
       _pendingTap = null;
       return;
     }
     if (!_fleet.online(machine)) return;
     _pendingTap = null;
+    if (target is InboxTarget) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) => InboxScreen(fleet: _fleet, open: target),
+          ),
+        );
+      });
+      WidgetsBinding.instance.ensureVisualUpdate();
+      return;
+    }
+    final SessionTarget(:term) = target as SessionTarget;
     final session = _fleet
         .sessions()
-        .where((session) => session.key == target)
+        .where((session) => session.key == (machine, term))
         .firstOrNull;
-    final term = state?.terms[terminal];
+    final terminal = state?.terms[term];
     final destination =
         session ??
-        (term == null ? null : SessionRef(machineId: machine, term: term));
+        (terminal == null
+            ? null
+            : SessionRef(machineId: machine, term: terminal));
     if (destination != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _openChat(destination);
