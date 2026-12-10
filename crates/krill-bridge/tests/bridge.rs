@@ -11,10 +11,11 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, mpsc};
+use std::sync::{Arc, LazyLock, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use flutter_rust_bridge::for_generated::SimpleAsyncRuntime;
 use krill_bridge::api::machines::{PairingErrorCode, add_machine, machines, remove_machine};
 use krill_bridge::api::session::{Session, connect};
 use krill_protocol::remote::{MAX_OFFER_FAILURES, PairOffer};
@@ -22,6 +23,7 @@ use serde_json::{Value, json};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 static NEXT: AtomicUsize = AtomicUsize::new(0);
+static RPC_RUNTIME: LazyLock<SimpleAsyncRuntime> = LazyLock::new(SimpleAsyncRuntime::default);
 
 #[test]
 fn local_connect_call_ls() {
@@ -85,8 +87,7 @@ fn event_subscription_close_unblocks_next_and_keeps_session() {
         "event_subscription_close_unblocks_next_and_keeps_session",
         |home| {
             let session = local(home);
-            let runtime =
-                Arc::new(flutter_rust_bridge::for_generated::SimpleAsyncRuntime::default());
+            let runtime = Arc::new(SimpleAsyncRuntime::default());
             for _ in 0..24 {
                 let sub = Arc::new(session.events().unwrap());
                 assert_eq!(
@@ -248,7 +249,10 @@ fn repairing_same_daemon_replaces_registry_entry_and_deletes_key() {
 #[test]
 fn rpc_error_string_format() {
     isolated("rpc_error_string_format", |home| {
-        let error = local(home).call("made.up".into(), "{}".into()).unwrap_err();
+        let error = RPC_RUNTIME
+            .0
+            .block_on(local(home).call("made.up".into(), "{}".into()))
+            .unwrap_err();
         assert!(error.to_string().starts_with("rpc:-32601:"));
     });
 }
@@ -269,7 +273,10 @@ fn offer(home: &str) -> String {
 }
 
 fn rpc(session: &Session, method: &str, params: &Value) -> Value {
-    let response = session.call(method.into(), params.to_string()).unwrap();
+    let response = RPC_RUNTIME
+        .0
+        .block_on(session.call(method.into(), params.to_string()))
+        .unwrap();
     serde_json::from_str(&response).unwrap()
 }
 

@@ -21,6 +21,23 @@ enum OpenFailure { binary, forbidden, notFound, other }
 
 enum EditorNotice { reloadedRemote, leaseLost, editRejected }
 
+final _requestRandom = Random.secure();
+final _requestPrefix = List.generate(
+  16,
+  (_) => _requestRandom.nextInt(256).toRadixString(16).padLeft(2, '0'),
+).join();
+int _requestSequence = 0;
+
+EditKey nextEditKey() => EditKey('$_requestPrefix-${++_requestSequence}');
+
+class DocChangeBatch {
+  const DocChangeBatch(this.changes, this.version, {required this.local});
+
+  final List<Change> changes;
+  final int version;
+  final bool local;
+}
+
 class EditorDocument extends ChangeNotifier {
   EditorDocument({
     required this.path,
@@ -51,6 +68,12 @@ class EditorDocument extends ChangeNotifier {
 
   final _notices = StreamController<EditorNotice>.broadcast();
   Stream<EditorNotice> get notices => _notices.stream;
+  final _changeBatches = StreamController<DocChangeBatch>.broadcast();
+  Stream<DocChangeBatch> get changeBatches => _changeBatches.stream;
+  int _revision = 0;
+
+  /// Changes immediately when the visible buffer changes, before an RPC ack.
+  int get revision => _revision;
   final _pending = <(List<Change>, CodeLineEditingValue)>[];
   CodeLineEditingValue? _confirmed;
   CodeLineEditingValue? _preComposition;
@@ -111,14 +134,7 @@ class EditorDocument extends ChangeNotifier {
         : ReadOnlyReason.leasedElsewhere;
   }
 
-  static final _random = Random.secure();
-  static final _prefix = List.generate(
-    16,
-    (_) => _random.nextInt(256).toRadixString(16).padLeft(2, '0'),
-  ).join();
-  static int _nextId = 0;
-
-  EditKey requestKey() => EditKey('$_prefix-${++_nextId}');
+  EditKey requestKey() => nextEditKey();
   int docLineOf(int displayLine) => controller.docLineOf(displayLine);
   int displayLineOf(int docLine) => controller.displayLineOf(docLine);
 
@@ -244,6 +260,48 @@ class EditorDocument extends ChangeNotifier {
     }
   }
 
+  void _recordChanges(List<Change> changes, {bool local = false}) {
+    _revision++;
+    _highlight(changes);
+    if (_changeBatches.hasListener) {
+      _changeBatches.add(
+        DocChangeBatch(List.unmodifiable(changes), version, local: local),
+      );
+    }
+  }
+
+  Future<void> applyLocalEdits(List<Change> changes, {Pos? caretAfter}) async {
+    if (_closed || readOnly || !leasedByMe || controller.isComposing) {
+      throw StateError('The document cannot be edited');
+    }
+    final edits = <CodeTextEdit>[
+      for (final change in changes)
+        if (change.range == null)
+          CodeTextEdit(0, 0, 0xFFFFFFFF, 0, change.text)
+        else
+          editsFromChanges([change]).single,
+    ];
+    controller.applyLocalEdits(
+      edits,
+      caretAfter: caretAfter == null
+          ? null
+          : (line: caretAfter.line, character: caretAfter.character),
+    );
+  }
+
+  /// Waits for the visible document to reach the daemon before a position request.
+  Future<bool> synchronizeEdits() async {
+    while (_sending != null || _syncing != null) {
+      await (_sending ?? _syncing);
+    }
+    return isAttached &&
+        !_offline &&
+        !_awaitingSnapshot &&
+        _pending.isEmpty &&
+        _recoveryRemoteText == null &&
+        !controller.isComposing;
+  }
+
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
@@ -348,7 +406,7 @@ class EditorDocument extends ChangeNotifier {
           );
     if (batch == null) return;
     final changes = changesFromBatch(batch);
-    _highlight(changes);
+    _recordChanges(changes, local: true);
     if (_standalone) {
       notifyListeners();
       return;
@@ -527,8 +585,8 @@ class EditorDocument extends ChangeNotifier {
           unawaited(_recover());
           return;
         }
-        _applyExternal(event.changes!);
         version = event.version;
+        _applyExternal(event.changes!);
         dirty = event.dirty!;
         if (!dirty) {
           diskHash = event.diskHash;
@@ -545,8 +603,8 @@ class EditorDocument extends ChangeNotifier {
           diskState = DiskState.changedOnDisk;
         } else if (event.changes case final changes?) {
           _dropComposition();
-          _applyExternal(changes);
           version = event.version;
+          _applyExternal(changes);
           diskState = DiskState.inSync;
         } else {
           unawaited(_recover());
@@ -583,7 +641,7 @@ class EditorDocument extends ChangeNotifier {
     _pending.clear();
     if ((_recoveryRemoteText, _confirmed) case (null, final confirmed?)) {
       _setValue(confirmed);
-      _highlight([Change(text: controller.text)]);
+      _recordChanges([Change(text: controller.text)]);
     }
     _notices.add(EditorNotice.leaseLost);
   }
@@ -702,7 +760,7 @@ class EditorDocument extends ChangeNotifier {
       } finally {
         _updating = wasUpdating;
       }
-      if (updateSyntax) _highlight([Change(text: text)]);
+      if (updateSyntax) _recordChanges([Change(text: text)]);
     }
     _confirmed = controller.value;
   }
@@ -718,7 +776,7 @@ class EditorDocument extends ChangeNotifier {
         }
       }
       _confirmed = controller.value;
-      _highlight(changes);
+      _recordChanges(changes);
     } finally {
       _updating = false;
     }
@@ -729,6 +787,7 @@ class EditorDocument extends ChangeNotifier {
     controller.removeListener(_edited);
     controller.dispose();
     unawaited(_notices.close());
+    unawaited(_changeBatches.close());
     super.dispose();
   }
 }

@@ -21,6 +21,7 @@ class SidePanel extends StatefulWidget {
     this.onOpenFile,
     this.onOpenChange,
     this.onGitRoot,
+    this.editorBody,
   });
 
   final DesktopPanelKind kind;
@@ -32,6 +33,7 @@ class SidePanel extends StatefulWidget {
   final FocusNode? firstFocus;
   final int refresh;
   final ValueChanged<String>? onOpenFile, onOpenChange, onGitRoot;
+  final Widget? editorBody;
 
   @override
   State<SidePanel> createState() => _SidePanelState();
@@ -67,7 +69,11 @@ class _SidePanelState extends State<SidePanel> {
     _opened.clear();
     _diff = null;
     _selection = null;
-    _root = _files ? _list(widget.space.path) : _changes(widget.space.path);
+    _root = switch (widget.kind) {
+      DesktopPanelKind.files => _list(widget.space.path),
+      DesktopPanelKind.changes => _changes(widget.space.path),
+      _ => Future.value(const {}),
+    };
   }
 
   Future<JsonObject> _list(String path) =>
@@ -110,7 +116,9 @@ class _SidePanelState extends State<SidePanel> {
                   final changes = _files
                       ? null
                       : data?['entries'] as List<dynamic>?;
-                  final title = changes != null
+                  final title = widget.kind.isEditorPanel
+                      ? widget.kind.presentation(l10n).$2
+                      : changes != null
                       ? l10n.d3_panel_changes_title(changes.length)
                       : (_files ? l10n.d1_panel_files : l10n.d1_panel_changes);
                   final noFolder = _missing(snapshot.error);
@@ -147,7 +155,18 @@ class _SidePanelState extends State<SidePanel> {
                         ),
                       ),
                       const Divider(height: KrillSizes.border),
-                      Expanded(child: _content(l10n, snapshot)),
+                      Expanded(
+                        child: widget.kind.isEditorPanel
+                            ? Focus(
+                                focusNode: widget.firstFocus,
+                                child:
+                                    widget.editorBody ??
+                                    Center(
+                                      child: Text(l10n.editor_problems_empty),
+                                    ),
+                              )
+                            : _content(l10n, snapshot),
+                      ),
                     ],
                   );
                 },

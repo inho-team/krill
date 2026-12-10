@@ -7,10 +7,13 @@ import '../../l10n/app_localizations.dart';
 import '../../model/machine_state.dart';
 import '../../model/protocol.dart';
 import '../comments.dart';
+import '../intel/intel_document.dart';
 import 'comment_composer.dart';
 import 'blame_column.dart';
 import 'history_panel.dart';
 import 'open_editor.dart';
+import 'intel/desktop_intel_session.dart';
+import 'intel/lsp_status_bar.dart';
 import '../rpc.dart';
 import 'gutter.dart';
 import '../../theme/tokens.dart';
@@ -385,10 +388,25 @@ class _EditorTabViewState extends State<EditorTabView> {
     if (tab.doc == null) {
       return const Center(child: CircularProgressIndicator());
     }
+    final intel = EditorTabsScope.watchIntelligence(context);
+    final doc = tab.doc!;
+    final analysis = intel == null || doc.failure != null
+        ? null
+        : EditorDocumentIntel(doc, intel.bridge);
+    final lang = analysis?.lang;
     return ColoredBox(
       color: KrillColors.surfaceSheet,
       child: Column(
         children: [
+          if (intel != null && lang != null)
+            LspInstallBanner(
+              status: intel.status,
+              lang: lang,
+              dismissed: DesktopIntelSession.dismissedInstallLanguages,
+              onDismiss: () => setState(
+                () => DesktopIntelSession.dismissedInstallLanguages.add(lang),
+              ),
+            ),
           if (tab.kind is DiffTab)
             Align(
               alignment: Alignment.centerRight,
@@ -427,6 +445,19 @@ class _EditorTabViewState extends State<EditorTabView> {
               ),
             ),
           Expanded(child: _view(tab.root)),
+          if (intel != null && analysis != null && lang != null)
+            ValueListenableBuilder(
+              valueListenable: intel.inlayEnabled,
+              builder: (context, inlayEnabled, child) => LspStatusBar(
+                status: intel.status,
+                diagnostics: intel.diagnostics,
+                doc: analysis,
+                cursor: doc.controller,
+                onProblems: intel.onProblems,
+                inlayEnabled: inlayEnabled,
+                onToggleInlays: intel.toggleInlays,
+              ),
+            ),
         ],
       ),
     );

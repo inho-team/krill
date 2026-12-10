@@ -26,6 +26,9 @@ class DocRegistry {
 
   String canonicalPath(String path) => _aliases[path] ?? path;
 
+  EditorDocument? openDocument(String path) =>
+      _entries[canonicalPath(path)]?.doc;
+
   // The daemon tracks one attachment per connection and canonical path.
   // Resolve aliases before a concurrent final release can close it.
   Future<T> _serialize<T>(Future<T> Function() operation) {
