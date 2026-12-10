@@ -1,5 +1,5 @@
 use std::fs;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
 
 use serde_json::{Value, json};
@@ -75,6 +75,7 @@ fn overwrite_create_symlink_replaces_only_the_link() {
     let root = project(&daemon, &mut client);
     let target = root.join("target");
     fs::write(&target, "target text").unwrap();
+    fs::set_permissions(&target, fs::Permissions::from_mode(0o700)).unwrap();
     let link = root.join("link");
     symlink(&target, &link).unwrap();
     apply(
@@ -82,6 +83,7 @@ fn overwrite_create_symlink_replaces_only_the_link() {
         &json!({"kind":"create","path":link,"overwrite":true}),
     );
     assert!(fs::symlink_metadata(&link).unwrap().is_file());
+    assert_eq!(fs::metadata(&link).unwrap().permissions().mode() & 0o111, 0);
     assert!(fs::read(&link).unwrap().is_empty());
     assert_eq!(fs::read(&target).unwrap(), b"target text");
 }

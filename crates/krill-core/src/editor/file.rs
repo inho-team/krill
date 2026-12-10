@@ -109,7 +109,7 @@ static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
 
 /// Write and sync a sibling temporary file, then rename it over the destination.
 ///
-/// On Unix, preserve the permissions of an existing destination.
+/// On Unix, preserve the permissions of an existing regular file.
 ///
 /// # Errors
 /// Returns any error creating, writing, syncing, or renaming the temporary file.
@@ -123,7 +123,7 @@ pub struct StagedWrite {
 }
 
 impl StagedWrite {
-    /// Prepare bytes in a unique sibling file, preserving the destination's Unix mode.
+    /// Prepare bytes in a unique sibling file, preserving an existing regular file's Unix mode.
     ///
     /// # Errors
     /// Returns any error creating, writing, or syncing the temporary file.
@@ -193,8 +193,9 @@ fn write_temp(
 ) -> io::Result<()> {
     file.write_all(bytes)?;
     #[cfg(unix)]
-    match fs::metadata(path) {
-        Ok(metadata) => file.set_permissions(metadata.permissions())?,
+    match fs::symlink_metadata(path) {
+        Ok(metadata) if !metadata.is_symlink() => file.set_permissions(metadata.permissions())?,
+        Ok(_) => {}
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
         Err(error) => return Err(error),
     }
