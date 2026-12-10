@@ -70,6 +70,9 @@ def handle_request(message, method, params):
         token = f"apply-{next_edit}"
         pending_edits[token] = request_id
         send({"id": token, "method": "workspace/applyEdit", "params": {"edit": {"changes": {}}}})
+    elif method == "test/pauseReads":
+        time.sleep(params["ms"] / 1000)
+        send({"id": request_id, "result": None})
     elif method == "test/slow" and "slow" in modes:
         def slow():
             time.sleep(params.get("ms", 100) / 1000)
@@ -138,8 +141,14 @@ def terminate(_signal, _frame):
 
 def main():
     signal.signal(signal.SIGTERM, terminate)
-    child = subprocess.Popen(["sleep", "600"], stdin=subprocess.DEVNULL,
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) if "child" in modes else None
+    child = None
+    if "stubborn_child" in modes:
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        child = subprocess.Popen(["sleep", "600"], stdin=subprocess.DEVNULL)
+        signal.signal(signal.SIGTERM, terminate)
+    elif "child" in modes:
+        child = subprocess.Popen(["sleep", "600"], stdin=subprocess.DEVNULL,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         meta = {"pid": os.getpid(), "child": child.pid if child else None}
         if "env" in modes:
@@ -155,7 +164,7 @@ def main():
             if not handle(message):
                 break
     finally:
-        if child:
+        if child and "stubborn_child" not in modes:
             child.terminate()
             child.wait()
 

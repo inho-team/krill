@@ -165,7 +165,6 @@ impl Instance {
 
     fn finish(self: &Arc<Self>, initialized: bool) {
         let mut state = self.session();
-        state.pid = None;
         state.queue.clear();
         state.control.clear();
         state.phase = Phase::Finished;

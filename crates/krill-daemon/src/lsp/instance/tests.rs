@@ -119,6 +119,58 @@ fn server_cancelled_answer_maps_to_lsp_cancelled() {
 }
 
 #[test]
+fn normal_write_survives_more_than_five_seconds_of_backpressure() {
+    let fixture = Fixture::new();
+    let inst = start(&fixture, "", Arc::new(Probe::default()));
+    let pause = request(&inst, A, "pause", "test/pauseReads", json!({"ms": 5700}));
+    until(|| {
+        fixture
+            .log()
+            .iter()
+            .any(|m| m["method"] == "test/pauseReads")
+    });
+    let payload = "x".repeat(512 << 10);
+    let echo = request(&inst, A, "echo", "test/echo", json!({"text": payload}));
+    assert!(answer(&pause).result.is_ok());
+    assert_eq!(
+        answer(&echo).result.unwrap()["result"]["params"]["text"],
+        payload
+    );
+    inst.shutdown();
+}
+
+#[test]
+fn pid_clears_before_reader_finishes() {
+    use std::sync::{Mutex, mpsc};
+
+    struct BlockingReader(mpsc::Sender<()>, Mutex<mpsc::Receiver<()>>);
+    impl Hooks for BlockingReader {
+        fn server_notification(&self, _: &Arc<Instance>, _: &str, _: Value) {
+            self.0.send(()).unwrap();
+            let _released = self.1.lock().unwrap().recv();
+        }
+    }
+
+    let (entered, reading) = mpsc::channel();
+    let (release, blocked) = mpsc::channel();
+    let fixture = Fixture::new();
+    let inst = start(
+        &fixture,
+        "diag",
+        Arc::new(BlockingReader(entered, Mutex::new(blocked))),
+    );
+    inst.did_open(Path::new("/a.rs"), "rust", 1, "");
+    reading.recv_timeout(Duration::from_secs(8)).unwrap();
+    let pid = inst.pid().unwrap();
+    inst.begin_shutdown();
+    until(|| !alive(pid));
+    until(|| inst.pid().is_none());
+    assert!(!inst.finished());
+    release.send(()).unwrap();
+    inst.shutdown();
+}
+
+#[test]
 fn capabilities_are_initialize_result() {
     let fixture = Fixture::new();
     let inst = start(&fixture, "", Arc::new(Probe::default()));

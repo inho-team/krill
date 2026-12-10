@@ -8,7 +8,7 @@ use std::os::unix::{
     process::CommandExt as _,
 };
 use std::path::Path;
-use std::process::{Child, ChildStdin, ChildStdout, Command, ExitStatus, Stdio};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::fs::{OFlags, fcntl_getfl, fcntl_setfl};
-use rustix::process::{Pid, Signal, kill_process};
+use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, kill_process_group, waitid};
 
 use crate::platform;
 use crate::runtime::diagnostic;
@@ -28,6 +28,7 @@ const PIPE_POLL: Duration = Duration::from_millis(10);
 
 pub(crate) struct ServerProcess {
     child: Child,
+    reaped: bool,
     stderr_stop: Arc<AtomicBool>,
     stderr_worker: Option<JoinHandle<()>>,
 }
@@ -58,6 +59,7 @@ pub(crate) fn spawn(
         .spawn()?;
     let mut process = ServerProcess {
         child,
+        reaped: false,
         stderr_stop: Arc::default(),
         stderr_worker: None,
     };
@@ -86,8 +88,14 @@ impl ServerProcess {
         self.child.id()
     }
 
-    pub(crate) fn try_exit(&mut self) -> io::Result<Option<ExitStatus>> {
-        self.child.try_wait()
+    pub(crate) fn try_exit(&self) -> io::Result<bool> {
+        // Keep the leader waitable until all group signals have been delivered.
+        let options = WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT;
+        match waitid(WaitId::Pid(Pid::from_child(&self.child)), options) {
+            Ok(status) => Ok(status.is_some()),
+            Err(rustix::io::Errno::INTR) => Ok(false),
+            Err(error) => Err(error.into()),
+        }
     }
 
     #[cfg(test)]
@@ -96,23 +104,24 @@ impl ServerProcess {
     }
 
     pub(crate) fn terminate(&mut self, grace: Duration) {
-        if self.try_exit().is_ok_and(|status| status.is_some()) {
+        if self.reaped {
             return;
         }
-        if let Ok(raw) = i32::try_from(self.pid())
-            && let Some(pid) = Pid::from_raw(raw)
-        {
-            let _signal = kill_process(pid, Signal::TERM);
-        }
+        let group = Pid::from_child(&self.child);
+        let _signal = kill_process_group(group, Signal::TERM);
         let deadline = Instant::now() + grace;
         while Instant::now() < deadline {
-            if self.try_exit().is_ok_and(|status| status.is_some()) {
-                return;
+            if self.try_exit().unwrap_or(false)
+                && platform::group_members(self.pid())
+                    .is_ok_and(|members| members.iter().all(|&pid| pid == self.pid()))
+            {
+                break;
             }
             thread::sleep(PIPE_POLL);
         }
-        drop(self.child.kill());
+        let _signal = kill_process_group(group, Signal::KILL);
         drop(self.child.wait());
+        self.reaped = true;
     }
 }
 
@@ -185,10 +194,14 @@ fn drain_stderr(mut input: impl Read + AsFd, mut log: File, stop: &AtomicBool) -
 #[cfg(test)]
 mod tests {
     use std::fs;
+    use std::io::Read as _;
     use std::os::unix::fs::PermissionsExt as _;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
-    use super::{drain_stderr, set_nonblocking, spawn};
+    use rustix::event::PollFlags;
+    use rustix::process::{Pid, Signal, kill_process};
+
+    use super::{drain_stderr, set_nonblocking, spawn, wait_pipe};
     use crate::lsp::tests::{Fixture, alive, until};
     use crate::platform::group_members;
 
@@ -211,6 +224,36 @@ mod tests {
         process.terminate(Duration::from_secs(2));
         assert!(!alive(pid));
         assert!(!alive(child));
+    }
+
+    #[test]
+    fn kills_stubborn_child_after_leader_exits() {
+        let fixture = Fixture::new();
+        let (mut process, stdin, mut stdout) = spawn(
+            &Fixture::argv(),
+            &fixture.root,
+            &fixture.env("stubborn_child"),
+            &fixture.stderr(),
+        )
+        .unwrap();
+        let pid = process.pid();
+        until(|| !fixture.log().is_empty());
+        let raw_child = i32::try_from(fixture.log()[0]["child"].as_u64().unwrap()).unwrap();
+        let child = Pid::from_raw(raw_child).unwrap();
+        drop(stdin);
+        until(|| process.try_exit().unwrap());
+        let grace = Duration::from_secs(2);
+        let start = Instant::now();
+        process.terminate(grace);
+        set_nonblocking(&stdout).unwrap();
+        wait_pipe(&stdout, PollFlags::IN, Duration::from_secs(1)).unwrap();
+        let result = stdout.read(&mut [0]);
+        if result.is_err() {
+            kill_process(child, Signal::KILL).unwrap();
+        }
+        assert_eq!(result.unwrap(), 0);
+        assert!(!alive(pid));
+        assert!(start.elapsed() >= grace);
     }
 
     #[test]

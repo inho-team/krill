@@ -31,7 +31,6 @@ pub(super) fn run(instance: &Arc<Instance>, spec: &StartSpec) -> io::Result<bool
     }
     instance.hooks.starting(instance);
     let (mut process, stdin, stdout) = spawn(&spec.argv, &instance.key.root, &spec.env, &spec.log)?;
-    instance.session().pid = Some(process.pid());
     set_nonblocking(&stdin)?;
     set_nonblocking(&stdout)?;
     let stop_reader = AtomicBool::new(false);
@@ -39,11 +38,13 @@ pub(super) fn run(instance: &Arc<Instance>, spec: &StartSpec) -> io::Result<bool
         let _reader = thread::Builder::new()
             .name("lsp-reader".into())
             .spawn_scoped(scope, || receive(instance, stdout, &stop_reader))?;
+        instance.session().pid = Some(process.pid());
         let mut output = Output {
             pipe: stdin,
             instance,
+            process: &process,
         };
-        let result = drive(&mut output, &mut process, spec.init_options.as_ref());
+        let result = drive(&mut output, spec.init_options.as_ref());
         let (running, stopping) = {
             let state = instance.session();
             (
@@ -55,28 +56,26 @@ pub(super) fn run(instance: &Arc<Instance>, spec: &StartSpec) -> io::Result<bool
             graceful_shutdown(&mut output);
         }
         drop(output);
-        if !stopping || !wait_exit(&mut process, EXIT_WAIT) {
-            process.terminate(EXIT_WAIT);
+        if stopping {
+            wait_exit(&process, EXIT_WAIT);
         }
+        process.terminate(EXIT_WAIT);
+        instance.session().pid = None;
         stop_reader.store(true, Ordering::Release);
         result.map(|()| running)
     })
 }
 
-fn drive(
-    output: &mut Output<'_>,
-    process: &mut ServerProcess,
-    options: Option<&Value>,
-) -> io::Result<()> {
+fn drive(output: &mut Output<'_>, options: Option<&Value>) -> io::Result<()> {
     let instance = output.instance;
-    let Some(caps) = initialize(output, process, options)? else {
+    let Some(caps) = initialize(output, options)? else {
         return Ok(());
     };
     let mut documents = Documents::new(client::sync_kind(&caps));
     instance.session().caps = Some(caps);
     instance.hooks.ready(instance);
     loop {
-        if process.try_exit()?.is_some() {
+        if output.process.try_exit()? {
             return Ok(());
         }
         if let Some(job) = instance.take_job() {
@@ -100,11 +99,7 @@ fn drive(
     }
 }
 
-fn initialize(
-    output: &mut Output<'_>,
-    process: &mut ServerProcess,
-    options: Option<&Value>,
-) -> io::Result<Option<Value>> {
+fn initialize(output: &mut Output<'_>, options: Option<&Value>) -> io::Result<Option<Value>> {
     let instance = output.instance;
     output.send(&json!({
         "jsonrpc": "2.0", "id": INIT_ID, "method": "initialize",
@@ -112,7 +107,7 @@ fn initialize(
     }))?;
     let caps = loop {
         let mut state = instance.session();
-        if state.phase != Phase::Active || state.disconnected || process.try_exit()?.is_some() {
+        if state.phase != Phase::Active || state.disconnected || output.process.try_exit()? {
             return Ok(None);
         }
         if let Some(reply) = state.initialize.take() {
@@ -213,8 +208,7 @@ fn graceful_shutdown(output: &mut Output<'_>) {
     if output
         .write(
             &json!({"jsonrpc": "2.0", "id": SHUTDOWN_ID, "method": "shutdown"}),
-            deadline,
-            false,
+            WriteMode::Shutdown(deadline),
         )
         .is_ok()
     {
@@ -229,20 +223,13 @@ fn graceful_shutdown(output: &mut Output<'_>) {
     }
     drop(output.write(
         &json!({"jsonrpc": "2.0", "method": "exit"}),
-        Instant::now() + PIPE_INTERVAL,
-        false,
+        WriteMode::Shutdown(Instant::now() + PIPE_INTERVAL),
     ));
 }
 
-fn wait_exit(process: &mut ServerProcess, timeout: Duration) -> bool {
+fn wait_exit(process: &ServerProcess, timeout: Duration) {
     let deadline = Instant::now() + timeout;
-    loop {
-        if process.try_exit().is_ok_and(|status| status.is_some()) {
-            return true;
-        }
-        if Instant::now() >= deadline {
-            return false;
-        }
+    while Instant::now() < deadline && !process.try_exit().unwrap_or(true) {
         thread::sleep(PIPE_INTERVAL);
     }
 }
@@ -271,6 +258,7 @@ impl Read for Input<'_> {
 struct Output<'a> {
     pipe: ChildStdin,
     instance: &'a Instance,
+    process: &'a ServerProcess,
 }
 
 impl Output<'_> {
@@ -297,41 +285,61 @@ impl Output<'_> {
     }
 
     fn send(&mut self, message: &Value) -> io::Result<()> {
-        self.write(message, Instant::now() + SHUTDOWN_WAIT, true)
+        self.write(message, WriteMode::Active)
     }
 
-    fn write(&mut self, message: &Value, deadline: Instant, interruptible: bool) -> io::Result<()> {
-        let mut pipe = TimedPipe {
+    fn write(&mut self, message: &Value, mode: WriteMode) -> io::Result<()> {
+        let mut pipe = OutputPipe {
             pipe: &mut self.pipe,
-            deadline,
-            instance: interruptible.then_some(self.instance),
+            mode,
+            instance: self.instance,
+            process: self.process,
         };
         jsonrpc::write_message(&mut pipe, message)
     }
 }
 
-struct TimedPipe<'a> {
-    pipe: &'a mut ChildStdin,
-    deadline: Instant,
-    instance: Option<&'a Instance>,
+#[derive(Clone, Copy)]
+enum WriteMode {
+    Active,
+    Shutdown(Instant),
 }
 
-impl Write for TimedPipe<'_> {
+struct OutputPipe<'a> {
+    pipe: &'a mut ChildStdin,
+    mode: WriteMode,
+    instance: &'a Instance,
+    process: &'a ServerProcess,
+}
+
+impl OutputPipe<'_> {
+    fn poll_interval(&self) -> io::Result<Duration> {
+        match self.mode {
+            WriteMode::Active => {
+                let state = self.instance.session();
+                if state.phase != Phase::Active || state.disconnected || self.process.try_exit()? {
+                    return Err(io::ErrorKind::BrokenPipe.into());
+                }
+                Ok(HEALTH_INTERVAL)
+            }
+            WriteMode::Shutdown(deadline) => {
+                let left = deadline.saturating_duration_since(Instant::now());
+                if left.is_zero() {
+                    return Err(io::ErrorKind::TimedOut.into());
+                }
+                Ok(HEALTH_INTERVAL.min(left))
+            }
+        }
+    }
+}
+
+impl Write for OutputPipe<'_> {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         loop {
-            if self.instance.is_some_and(|instance| {
-                let state = instance.session();
-                state.phase != Phase::Active || state.disconnected
-            }) {
-                return Err(io::ErrorKind::BrokenPipe.into());
-            }
-            let left = self.deadline.saturating_duration_since(Instant::now());
-            if left.is_zero() {
-                return Err(io::ErrorKind::TimedOut.into());
-            }
+            let interval = self.poll_interval()?;
             match self.pipe.write(bytes) {
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                    wait_pipe(self.pipe, PollFlags::OUT, HEALTH_INTERVAL.min(left))?;
+                    wait_pipe(self.pipe, PollFlags::OUT, interval)?;
                 }
                 result => return result,
             }
