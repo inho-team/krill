@@ -55,7 +55,8 @@ fn wiki_add_file_and_list() {
 
     let listed = run(&f, &["list"]);
     assert!(listed.contains("pages/profile.md\tProfile"), "{listed}");
-    assert_eq!(last_line(&listed), "Next: ", "{listed}");
+    // With no batch waiting there is nothing to point to, so no `Next:` line.
+    assert!(!listed.contains("Next:"), "{listed}");
     let listed: ListResult = json_result(&run(&f, &["list", "--json"]));
     assert_eq!(listed.pending_batch, None);
 }

@@ -285,10 +285,7 @@ fn show_page(result: &ShowResult, hash_only: bool, json: bool) -> Result<(), Err
     if !content.is_empty() && !content.ends_with('\n') {
         writeln!(out)?;
     }
-    if result.next.is_some() {
-        next(&mut out, result.next.as_deref())?;
-    }
-    out.flush()?;
+    next(&mut out, result.next.as_deref())?;
     Ok(())
 }
 
