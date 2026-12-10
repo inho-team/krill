@@ -56,7 +56,16 @@ Task 1의 판정이 이 계획의 범위를 정한다.
 
 ## 관문 결과
 
-(Task 1 Step 7에서 채운다: 날짜, 기기·OS·키보드, 항목별 결과, 브리지 교차 빌드·앱 크기(B1·B2), 판정, 사용자 확인 여부.)
+**`reviewOnly` 확정(사용자 확인 2026-12-10).** 사용자가 실기 대신 시뮬레이터와 에뮬레이터에서 진행하도록 지시했다. 실기는 미확인이다. 작업 2와 8은 건너뛴다.
+
+| 환경 | 확인 결과 |
+| --- | --- |
+| iPhone 18 Pro Max 시뮬레이터, iOS 27.2 기본 한국어 두벌식 | I1–I4·I6와 S1–S4 통과(S3는 도구 막대 연결 후 재시험). X1 조합 밑줄 실패, X3 통과. 앱 RSS +61.95 MiB로 M1 통과. |
+| Pixel 7 Play arm64 에뮬레이터, Android 15와 Gboard 14.2.09 한국어 두벌식 | I1–I6·S1·X1 통과. X3 실패. 앱 RSS +17.43 MiB, TOTAL PSS +11.46 MiB로 M1 통과. Profile P1 1,566.262 ms, P2 빌드·래스터 p95 8.290·22.008 ms 및 예산 2배 초과 7.80%, P3 33.969 ms는 에뮬레이터 참고값이다. |
+| B1 브리지 | iOS 시뮬레이터에서 Rust·Kotlin·C# 스모크 3개 통과. iOS 기기용 arm64와 Android arm64·x86_64 네이티브 릴리스 교차 빌드 통과. 제품 APK 스모크 및 기기용 iOS Runner 패키징은 진행 중이다. |
+| B2 앱 크기 | 정확한 전후 비교 대기 중이다. |
+
+Android X3은 한국어 Gboard가 열린 상태에서 줄 시작을 탭하고 스페이스바 안에서 오른쪽에서 왼쪽으로 끌면 재현된다. 앞 줄과 현재 줄 사이의 줄바꿈이 사라졌다. 편집을 다시 열 때 re_editor의 `_CodeInputController.updateEditingValueWithDeltas`에서 텍스트 변경 없는 오프셋 0 이동과 실제 Backspace를 구별하고, iOS X1의 조합 범위 전달도 점검한다. [입력·성능·브리지 시험 기록](https://github.com/inho-team/krill/blob/spike/editor-mobile/spikes/mobile-editor/RESULTS.md).
 
 ## Review Focus
 
