@@ -292,6 +292,8 @@ fn assert_batch_item(client: &mut Client) {
     let item = items.first().unwrap();
     assert_eq!(item.get("kind"), Some(&json!("wiki_batch")));
     assert_eq!(item.get("title"), Some(&json!("위키 변경 1건")));
+    // Proposed from the Home Chat, not from a job run.
+    assert_eq!(item.get("job_id"), Some(&Value::Null));
 }
 
 fn assert_create_diff(client: &mut Client, batch: i64) {
@@ -705,6 +707,10 @@ fn job_session_counts_as_bot() {
     let note = note_id_from(&mut fixture.client, terminal);
     let changes = json!([create_change("pages/a.md", "a", &[note])]);
     assert!(propose(&mut fixture.client, terminal, "p", &changes).is_ok());
+    // The batch's Inbox item names the job whose run proposed it.
+    let items = inbox_items(&mut fixture.client, false);
+    assert_eq!(items[0]["kind"], "wiki_batch");
+    assert_eq!(items[0]["job_id"], job);
     let error = apply(&mut desktop(&mut fixture.daemon), terminal, "a", 1).unwrap_err();
     assert_eq!(error.message, "wiki_forbidden");
 }

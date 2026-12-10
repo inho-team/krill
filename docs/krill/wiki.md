@@ -87,7 +87,7 @@ krill job create --bot secretary --name wiki-curate --schedule "0 21 * * *" \
 
 ## 묶음 확인과 승인
 
-비서가 묶음을 제안하면 Inbox에 `wiki_batch` 항목이 생깁니다. 제목은 `위키 변경 N건`이고, 버릴 노트가 있으면 `위키 변경 N건, 버릴 노트 M건`입니다.
+비서가 묶음을 제안하면 Inbox에 `wiki_batch` 항목이 생깁니다. 제목은 `위키 변경 N건`이고, 버릴 노트가 있으면 `위키 변경 N건, 버릴 노트 M건`입니다. `wiki-curate` 같은 예약 작업 실행 중에 제안한 묶음이면 항목에 그 작업 ID(`job=`)가 붙고, Home Chat에서 제안한 묶음은 `job=-`입니다.
 
 ```sh
 krill inbox list

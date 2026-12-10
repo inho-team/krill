@@ -7,6 +7,7 @@ use std::path::Path;
 
 use krill_core::bots::Party;
 use krill_core::bots::inbox::{self, InboxKind, NewInbox};
+use krill_core::bots::jobs;
 use krill_core::bots::registry::{self, BotRole};
 use krill_core::git::commit::commit_all;
 use krill_core::store::{StoreError, Transaction};
@@ -58,7 +59,8 @@ pub(super) fn propose(server: &Server, request: &wire::ProposeParams) -> Result<
                 "only the secretary may propose wiki changes",
             ));
         }
-        let (id, item) = store_batch(tx, &bot, &file)?;
+        let job = proposing_job(tx, &bot, request.key.caller.terminal)?;
+        let (id, item) = store_batch(tx, &bot, job, &file)?;
         ready = Some((id, item));
         to_value(wire::ProposeResult {
             batch: id,
@@ -88,10 +90,31 @@ fn dismissals(file: &BatchFile) -> usize {
     notes.len() + raw.len()
 }
 
+/// Returns the job of `bot` whose running session is `terminal`, if any.
+///
+/// A batch proposed from a job run, such as `wiki-curate`, names that job in its Inbox item.
+fn proposing_job(
+    tx: &Transaction<'_>,
+    bot: &str,
+    terminal: u32,
+) -> Result<Option<i64>, StoreError> {
+    let terminal = i64::from(terminal);
+    for (_run, job, run_terminal) in jobs::running(tx)? {
+        if run_terminal == Some(terminal)
+            && let Some(job) = jobs::get(tx, job)?
+            && job.bot == bot
+        {
+            return Ok(Some(job.id));
+        }
+    }
+    Ok(None)
+}
+
 /// Stores the batch and its Inbox item; returns the batch and item ids.
 fn store_batch(
     tx: &Transaction<'_>,
     bot: &str,
+    job: Option<i64>,
     file: &BatchFile,
 ) -> Result<(i64, i64), StoreError> {
     let changes = &file.changes;
@@ -137,7 +160,7 @@ fn store_batch(
             title: &title,
             body: &body.join("\n"),
             ticket_id: None,
-            job_id: None,
+            job_id: job,
             agenda_id: None,
             message_id: None,
             bot: Some(bot),
