@@ -9,6 +9,38 @@ use crate::editor::EditKey;
 
 use crate::uri::has_drive;
 
+/// Keys shared by the shell snapshot writer and reader.
+pub const ENV_KEYS: &[&str] = &[
+    "PATH",
+    "HOME",
+    "USER",
+    "SHELL",
+    "LANG",
+    "LC_ALL",
+    "LC_CTYPE",
+    "TMPDIR",
+    "JAVA_HOME",
+    "GOPATH",
+    "GOROOT",
+    "GOFLAGS",
+    "CARGO_HOME",
+    "RUSTUP_HOME",
+    "RUSTUP_TOOLCHAIN",
+    "DOTNET_ROOT",
+    "NVM_DIR",
+    "VOLTA_HOME",
+    "PYENV_ROOT",
+    "VIRTUAL_ENV",
+    "CONDA_PREFIX",
+    "FLUTTER_ROOT",
+    "PUB_CACHE",
+    "ANDROID_HOME",
+    "ANDROID_SDK_ROOT",
+    "XDG_CONFIG_HOME",
+    "XDG_CACHE_HOME",
+    "XDG_DATA_HOME",
+];
+
 /// Forwards a request to a language server.
 pub const LSP_REQUEST: &str = "lsp.request";
 /// Cancels a forwarded request.
