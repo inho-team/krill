@@ -20,12 +20,14 @@ use krill_core::bots::config::{self, BotsConfig};
 use krill_core::bots::jobs::{self, Claim};
 use krill_core::bots::registry::{self, Bot, BotRole};
 use krill_core::store::{StoreError, Transaction};
+use krill_protocol::agent::AgentSession;
 use krill_protocol::rpc::RpcError;
 
 use super::home;
 use super::home_chat::session_env;
 use super::launcher::{self, LaunchError, LaunchSpec};
 use super::look_around::{self, LookKind};
+use super::memory;
 use crate::platform::TERMINATE_SIGNAL;
 use crate::runtime::{DomainEvent, TermId, TermState, diagnostic};
 use crate::server::Server;
@@ -399,6 +401,47 @@ fn write<T>(
     server.store.with(|store| store.write(op))
 }
 
+/// Records a session report once the terminal belongs to a running job.
+pub(crate) fn persist_session(server: &Server, terminal: TermId) {
+    let Some(session) = server
+        .runtime
+        .terminal(terminal)
+        .ok()
+        .and_then(|term| term.session)
+    else {
+        return;
+    };
+    let saved = write(server, |tx| {
+        let Some((run, job, _)) = jobs::running(tx)?
+            .into_iter()
+            .find(|&(_, _, id)| id == Some(i64::from(terminal.0)))
+        else {
+            return Ok(());
+        };
+        record_session(tx, run, job, &session)
+    });
+    if let Err(error) = saved {
+        diagnostic(format_args!(
+            "cannot save job session for terminal {}: {error}",
+            terminal.0
+        ));
+    }
+}
+
+fn record_session(
+    tx: &Transaction<'_>,
+    run: i64,
+    job: i64,
+    session: &AgentSession,
+) -> Result<(), StoreError> {
+    if let Some(job) = jobs::get(tx, job)?
+        && let Some(bot) = registry::get(tx, &job.bot)?
+    {
+        memory::record_session(tx, bot.id, session, Some(run))?;
+    }
+    Ok(())
+}
+
 /// Starts the agent session for one run.
 fn start_session(server: &Server, claim: &Claim) -> Result<i64, Outcome> {
     let bot = read(server, |tx| registry::get(tx, &claim.job.bot))
@@ -458,7 +501,12 @@ fn launch_run(server: &Server, claim: &Claim) {
         Ok(terminal) => {
             let recorded = write(server, |tx| jobs::set_run_terminal(tx, run, terminal));
             match (recorded, u32::try_from(terminal)) {
-                (Ok(()), Ok(id)) => server.jobs.watch(run, job, TermId(id), true),
+                (Ok(()), Ok(id)) => {
+                    let terminal = TermId(id);
+                    // The agent may have reported before the launcher returned its terminal.
+                    persist_session(server, terminal);
+                    server.jobs.watch(run, job, terminal, true);
+                }
                 (recorded, id) => {
                     diagnostic(format_args!(
                         "job {job} run {run} cannot use terminal {terminal}: {:?}",

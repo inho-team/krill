@@ -111,7 +111,7 @@ pub(super) fn dispatch<'a>(
             &mut reply.channel,
             wake,
         ),
-        AGENT_SESSION_REPORT => report_session(&server.runtime, params(request.params)),
+        AGENT_SESSION_REPORT => report_session(server, params(request.params)),
         FS_LIST => params(request.params).and_then(|params| fs::list(&params)),
         GIT_STATUS => params(request.params).and_then(|params| git::status(&params)),
         GIT_DIFF => params(request.params).and_then(|params| git::diff(&params)),
@@ -285,14 +285,18 @@ fn chat_reply(runtime: &Runtime, params: &ChatReplyParams) -> Result<Value, RpcE
 }
 
 fn report_session(
-    runtime: &Runtime,
+    server: &Server,
     params: Result<AgentSessionReportParams, RpcError>,
 ) -> Result<Value, RpcError> {
     let AgentSessionReportParams { id, session } = params?;
     if !session.is_valid() || !crate::runtime::valid_agent_transcript(&session) {
         return Err(rpc_error(-32602, "invalid_params"));
     }
-    empty(runtime.report_session(TermId(id), session))
+    let terminal = TermId(id);
+    server.runtime.report_session(terminal, session)?;
+    let _changed = crate::bots::home_chat::persist_session(server, terminal);
+    crate::bots::jobs::persist_session(server, terminal);
+    value(Empty {})
 }
 
 fn answer_prompt(runtime: &Runtime, params: &PromptAnswerParams) -> Result<Value, RpcError> {

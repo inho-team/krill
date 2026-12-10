@@ -10,9 +10,12 @@ use std::path::PathBuf;
 use std::sync::MutexGuard;
 
 use base64::{Engine, engine::general_purpose::STANDARD};
+use krill_core::bots::memory::store::{NewSession, SessionKind, upsert_session};
 use krill_core::bots::memory::{self, Archived, MemoryDoc, MemoryError, MemoryOp};
 use krill_core::bots::registry::{self, Bot};
 use krill_core::store::{StoreError, Transaction};
+use krill_protocol::agent::AgentSession;
+use krill_protocol::api::AgentKind;
 use krill_protocol::bots::MemoryLogResult;
 use sha2::{Digest, Sha256};
 
@@ -320,6 +323,31 @@ pub(crate) fn prepare_ops<'a>(
 
 fn now() -> i64 {
     jiff::Timestamp::now().as_millisecond()
+}
+
+/// Records a session for recall, or updates the time it was last seen.
+pub(super) fn record_session(
+    tx: &Transaction<'_>,
+    bot_id: i64,
+    session: &AgentSession,
+    job_run_id: Option<i64>,
+) -> Result<(), StoreError> {
+    let new = NewSession {
+        bot_id,
+        agent: match session.agent {
+            AgentKind::Claude => "claude",
+            AgentKind::Codex => "codex",
+        },
+        session_id: &session.session_id,
+        transcript: session.transcript.as_deref(),
+        kind: if job_run_id.is_some() {
+            SessionKind::Job
+        } else {
+            SessionKind::Home
+        },
+        job_run_id,
+    };
+    upsert_session(tx, &new, now()).map(drop)
 }
 
 /// Records a work entry, queuing automatic entries while the document is malformed.

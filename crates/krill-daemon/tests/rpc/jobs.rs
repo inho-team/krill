@@ -307,6 +307,59 @@ fn silent_job_leaves_no_work_log() {
 }
 
 #[test]
+fn job_session_is_recorded_with_run() {
+    let mut fixture = Launcher::start();
+    fixture.create("alpha", "member");
+    let (terminal, _, _) = fixture.silent_agent("job");
+    let events = super::super::channel_id(&fixture.client.call("events.subscribe", json!({})));
+    let _snapshot = fixture.client.event(events);
+    let session_id = format!("job-{terminal}");
+    let _early_report = fixture.client.call(
+        "agent.session.report",
+        json!({
+            "id": terminal, "session": {"agent": "claude", "session_id": session_id}
+        }),
+    );
+    let job = create_job(&mut fixture, "session", "never");
+    make_due(&mut fixture, job, unix_ms() - 1000);
+    wait_for(|| runs(&mut fixture, job).first().and_then(|run| run.1) == Some(terminal));
+    wait_for(|| !super::known_bot_sessions(&fixture, "alpha").is_empty());
+    let started = super::known_bot_sessions(&fixture, "alpha").pop().unwrap();
+    let run_id = store(&fixture)
+        .tx(|tx| {
+            Ok(
+                tx.query_row("SELECT id FROM job_runs WHERE job_id = ?1", [job], |row| {
+                    row.get(0)
+                })?,
+            )
+        })
+        .unwrap();
+    assert_eq!(started.job_run_id, Some(run_id));
+    assert_eq!(started.session_id, session_id);
+    assert_eq!(
+        started.kind,
+        krill_core::bots::memory::store::SessionKind::Job
+    );
+    assert!(started.transcript.is_none());
+
+    transcript(&mut fixture, terminal, "[SILENT]");
+    let reported = super::known_bot_sessions(&fixture, "alpha").pop().unwrap();
+    let path = fixture.daemon.home.join(format!("job-{terminal}.jsonl"));
+    assert_eq!(reported.transcript.as_deref(), path.to_str());
+    wait_for(|| unix_ms() > reported.last_seen_at);
+    report(&mut fixture, terminal, "state=done");
+    wait_for_job_completion(&mut fixture, events, job);
+    let sessions = super::known_bot_sessions(&fixture, "alpha");
+    assert_eq!(sessions.len(), 1);
+    let ended = sessions.first().unwrap();
+    assert_eq!(ended.id, started.id);
+    assert_eq!(ended.started_at, started.started_at);
+    assert_eq!(ended.job_run_id, Some(run_id));
+    assert!(ended.last_seen_at > reported.last_seen_at);
+    assert_eq!(ended.transcript.as_deref(), path.to_str());
+}
+
+#[test]
 fn silent_result_is_not_posted() {
     let mut fixture = Launcher::start();
     fixture.create("alpha", "member");

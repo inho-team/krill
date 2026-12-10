@@ -727,6 +727,66 @@ fn startup_flushes_repaired_queue() {
     assert_eq!(fs::read_to_string(memory).unwrap(), text);
 }
 
+fn known_bot_sessions(
+    fixture: &Launcher,
+    name: &str,
+) -> Vec<krill_core::bots::memory::store::BotSession> {
+    jobs::store(fixture)
+        .tx(|tx| {
+            let bot = krill_core::bots::registry::get(tx, name)?.unwrap();
+            krill_core::bots::memory::store::recent_sessions(tx, bot.id, None, 10)
+        })
+        .unwrap()
+}
+
+#[test]
+fn home_chat_session_is_recorded() {
+    let mut fixture = Launcher::start();
+    fixture.create("web", "member");
+    let (terminal, _) = fixture.agent_terminal("web");
+    assert_eq!(fixture.open("web"), terminal);
+    let events = super::channel_id(&fixture.client.call("events.subscribe", json!({})));
+    let _snapshot = fixture.client.event(events);
+    let mut args =
+        json!({"id": terminal, "session": {"agent": "claude", "session_id": "web-home"}});
+    let _first_report = fixture.client.call("agent.session.report", args.clone());
+    let mut first = known_bot_sessions(&fixture, "web");
+    assert_eq!(first.len(), 1);
+    let first = first.pop().unwrap();
+    assert_eq!(first.session_id, "web-home");
+    assert_eq!(
+        first.kind,
+        krill_core::bots::memory::store::SessionKind::Home
+    );
+    assert_eq!(first.agent, "claude");
+    assert!(first.transcript.is_none());
+    assert_eq!(
+        next_event(&mut fixture.client, events, "bot")["name"],
+        "web"
+    );
+
+    let path = fixture.daemon.home.join("home-transcript.jsonl");
+    fs::write(&path, "").unwrap();
+    args["session"]["transcript"] = json!(path);
+    wait_for(|| unix_ms() > first.last_seen_at);
+    let _second_report = fixture.client.call("agent.session.report", args);
+    let mut sessions = known_bot_sessions(&fixture, "web");
+    assert_eq!(sessions.len(), 1);
+    let second = sessions.pop().unwrap();
+    assert_eq!(second.id, first.id);
+    assert_eq!(second.started_at, first.started_at);
+    assert!(second.last_seen_at > first.last_seen_at);
+    assert_eq!(second.transcript.as_deref(), path.to_str());
+    let shown = fixture.client.call("bots.bot_show", json!({"name": "web"}));
+    assert_eq!(shown["bot"]["home_session"], "web-home");
+
+    fixture.create("witness", "member");
+    assert_eq!(
+        next_event(&mut fixture.client, events, "bot")["name"],
+        "witness"
+    );
+}
+
 /// Waits until every message in the bot's mailbox is read and returns how many there are.
 fn settled(client: &mut Client, bot: &str) -> usize {
     wait_for(|| {

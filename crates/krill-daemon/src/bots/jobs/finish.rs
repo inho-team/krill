@@ -7,7 +7,7 @@ use krill_core::bots::jobs::{self, JOB_NOT_FOUND, Job, Notify, RunStatus};
 use krill_core::orch::messages::{self, Address, NewMessage};
 use krill_core::store::{StoreError, Transaction};
 use krill_core::transcript::{ReadOutcome, Reader};
-use krill_protocol::agent::{ChatItem, ChatRole};
+use krill_protocol::agent::{AgentSession, ChatItem, ChatRole};
 use krill_protocol::api::AgentKind;
 
 use super::write;
@@ -96,8 +96,7 @@ fn last_reply(path: &Path, agent: AgentKind) -> Option<String> {
         .filter(|text| !text.is_empty())
 }
 
-fn session_reply(server: &Server, terminal: TermId) -> Option<String> {
-    let session = server.runtime.terminal(terminal).ok()?.session?;
+fn session_reply(session: &AgentSession) -> Option<String> {
     let path = session.transcript.as_deref()?;
     last_reply(Path::new(path), session.agent)
 }
@@ -234,13 +233,21 @@ fn record(
 ///
 /// A run whose job was removed meanwhile is dropped silently.
 pub(crate) fn close(server: &Server, run: i64, job: i64, outcome: &Outcome) {
-    let reply = outcome
+    let session = outcome
         .terminal
-        .and_then(|terminal| session_reply(server, terminal));
+        .and_then(|terminal| server.runtime.terminal(terminal).ok()?.session);
+    let reply = session.as_ref().and_then(session_reply);
     match write(server, |tx| {
         record(tx, (run, job), outcome, reply.as_deref())
     }) {
         Ok(closed) => {
+            if let Some(session) = &session
+                && let Err(error) = write(server, |tx| super::record_session(tx, run, job, session))
+            {
+                diagnostic(format_args!(
+                    "cannot save session for job {job} run {run}: {error}"
+                ));
+            }
             if let Some((bot, line)) = closed.work_log {
                 memory::record_auto(server, &bot, &line);
             }
