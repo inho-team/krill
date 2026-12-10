@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
@@ -10,6 +11,7 @@ import '../model/rpc_text.dart';
 import '../theme/tokens.dart';
 import '../widgets/status_mark.dart';
 import 'inbox_model.dart';
+import 'wiki_batch_review.dart';
 
 class InboxDetail extends StatefulWidget {
   const InboxDetail({
@@ -119,12 +121,38 @@ class _InboxDetailState extends State<InboxDetail> {
 
   @override
   Widget build(BuildContext context) => switch (_item.kind) {
+    'wiki_batch' when _item.wikiBatch != null => WikiBatchReview(
+      batch: _item.wikiBatch!,
+      call: widget.call,
+      raw: widget.raw,
+      header: _wikiHeader(context),
+    ),
     'wiki_batch' ||
     'bot_memory' ||
     'bot_memory_broken' ||
     'decision' => _buildSummary(context, allowDone: false),
     _ => _buildSummary(context, allowDone: true),
   };
+
+  Widget _wikiHeader(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final time = DateFormat.yMMMd(l10n.localeName)
+        .add_jm()
+        .format(DateTime.fromMillisecondsSinceEpoch(_item.createdAt));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(_item.title, style: KrillType.uiTitle),
+        Text(
+          [
+            if (_item.bot case final bot?) l10n.inbox_bot(bot),
+            time,
+          ].join(' · '),
+          style: KrillType.uiMeta,
+        ),
+      ],
+    );
+  }
 
   Widget _buildSummary(BuildContext context, {required bool allowDone}) {
     final l10n = AppLocalizations.of(context);
