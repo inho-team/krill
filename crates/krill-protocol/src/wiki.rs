@@ -23,6 +23,12 @@ pub const WIKI_BATCH_APPLY: &str = "wiki.batch_apply";
 /// RPC method for rejecting a change batch.
 pub const WIKI_BATCH_REJECT: &str = "wiki.batch_reject";
 
+/// Largest raw source the daemon stores, in bytes; larger sources get `wiki_too_large`.
+///
+/// Sent as base64 inside a `wiki.add` request, this many bytes become 16,000,000 characters,
+/// which leaves room for the rest of the request within one 16 MiB RPC frame.
+pub const MAX_RAW_BYTES: usize = 12_000_000;
+
 /// Largest note body the daemon stores, in bytes; larger notes get `wiki_too_large`.
 pub const MAX_NOTE_BYTES: usize = 16 << 10;
 
@@ -398,6 +404,41 @@ mod tests {
         .unwrap();
         assert_eq!(add.kind, RawKind::Url);
         assert_eq!(WIKI_BATCH_APPLY, "wiki.batch_apply");
+    }
+
+    #[test]
+    fn largest_raw_source_fits_one_frame() {
+        use crate::orch::{Caller, RequestKey};
+        use crate::rpc::Request;
+        use crate::wire::{Frame, Kind, MAX_PAYLOAD, encode};
+
+        // Base64 of MAX_RAW_BYTES bytes, as the CLI and the app send it.
+        let encoded = "A".repeat(MAX_RAW_BYTES.div_ceil(3) * 4);
+        let params = AddParams {
+            key: RequestKey {
+                caller: Caller { terminal: u32::MAX },
+                request_id: "f".repeat(36),
+            },
+            kind: RawKind::File,
+            // The longest file name macOS and Windows allow, in its widest UTF-8 form.
+            name: "가".repeat(255),
+            content_b64: Some(encoded),
+            url: None,
+            text: None,
+        };
+        let request = Request {
+            id: u64::MAX,
+            method: WIKI_ADD.to_owned(),
+            params: serde_json::to_value(&params).unwrap(),
+        };
+        let payload = serde_json::to_vec(&request).unwrap();
+        assert!(payload.len() <= MAX_PAYLOAD, "{}", payload.len());
+        let frame = encode(&Frame {
+            channel: 0,
+            kind: Kind::Data,
+            payload,
+        });
+        assert!(frame.is_ok());
     }
 
     #[test]

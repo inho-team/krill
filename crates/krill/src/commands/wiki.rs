@@ -13,7 +13,7 @@ use clap::{Args, Subcommand};
 use krill_protocol::errors;
 use krill_protocol::wiki::{
     self as wire, AddResult, BatchShowResult, BatchStatus, Decision, ListResult, MAX_NOTE_BYTES,
-    MaterialKind, NoteResult, ProposeResult, SearchResult, ShowResult,
+    MAX_RAW_BYTES, MaterialKind, NoteResult, ProposeResult, SearchResult, ShowResult,
 };
 use krill_protocol::wire::MAX_PAYLOAD;
 
@@ -21,8 +21,6 @@ use super::Error;
 use super::request::{key, mutate, name, next, read, read_file};
 use crate::output;
 
-/// Largest raw source the daemon stores; larger files are refused before anything is sent.
-const MAX_RAW_BYTES: u64 = 12 << 20;
 /// Bytes the RPC envelope (`id` and `method`) adds around the params.
 const ENVELOPE_BYTES: usize = 64;
 const APPROVE_IN_APP: &str = "앱이나 기기에서 승인하세요";
@@ -37,7 +35,7 @@ pub(super) enum Action {
         text: String,
     },
     #[command(
-        about = "원본(파일, http(s) URL, 짧은 글)을 위키에 넣습니다. 파일은 12 MiB까지입니다."
+        about = "원본(파일, http(s) URL, 짧은 글)을 위키에 넣습니다. 파일은 12,000,000바이트(약 11.4 MiB)까지입니다."
     )]
     Add(Add),
     #[command(about = "위키 페이지 목록을 표시합니다.")]
@@ -144,7 +142,7 @@ fn add_request(args: Add) -> Result<wire::AddParams, Error> {
     };
     match (args.source, args.text) {
         (_, Some(text)) => {
-            if u64::try_from(text.len()).unwrap_or(u64::MAX) > MAX_RAW_BYTES {
+            if text.len() > MAX_RAW_BYTES {
                 return Err(too_large("--text"));
             }
             request.text = Some(text);
@@ -162,21 +160,18 @@ fn add_request(args: Add) -> Result<wire::AddParams, Error> {
                 |name| name.to_string_lossy().into_owned(),
             );
             request.content_b64 = Some(STANDARD.encode(read_source(path)?));
-            // Base64 grows a file by a third, so a source just under the limit can still
-            // overflow one RPC frame; refuse it here rather than fail inside the client.
-            if encoded_len(&request) + ENVELOPE_BYTES > MAX_PAYLOAD {
-                return Err(Error {
-                    kind: errors::WIKI_TOO_LARGE.into(),
-                    ..Error::failure(format!(
-                        "base64로 바꾸면 RPC 프레임 상한 16 MiB를 넘어 보내지 않았습니다 ({})",
-                        path.display()
-                    ))
-                });
-            }
         }
         (None, None) => {
             return Err(Error::usage("파일 경로, URL 또는 --text를 지정하세요"));
         }
+    }
+    // The limit keeps base64 within one RPC frame; this guards the rest of the request,
+    // such as JSON escapes in a text memo, so it fails here rather than inside the client.
+    if encoded_len(&request) + ENVELOPE_BYTES > MAX_PAYLOAD {
+        return Err(Error {
+            kind: errors::WIKI_TOO_LARGE.into(),
+            ..Error::failure("요청이 RPC 프레임 상한 16 MiB를 넘어 보내지 않았습니다")
+        });
     }
     Ok(request)
 }
@@ -192,10 +187,10 @@ fn read_source(path: &Path) -> Result<Vec<u8>, Error> {
     let file = File::open(path).map_err(failed)?;
     let mut bytes = Vec::new();
     let _read = file
-        .take(MAX_RAW_BYTES + 1)
+        .take(u64::try_from(MAX_RAW_BYTES + 1).unwrap_or(u64::MAX))
         .read_to_end(&mut bytes)
         .map_err(failed)?;
-    if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > MAX_RAW_BYTES {
+    if bytes.len() > MAX_RAW_BYTES {
         return Err(too_large(&path.display().to_string()));
     }
     Ok(bytes)
@@ -224,7 +219,7 @@ fn too_large(what: &str) -> Error {
     Error {
         kind: errors::WIKI_TOO_LARGE.into(),
         ..Error::failure(format!(
-            "원본이 12 MiB 상한을 넘어 보내지 않았습니다 ({what})"
+            "원본이 12,000,000바이트 상한을 넘어 보내지 않았습니다 ({what})"
         ))
     }
 }
@@ -394,26 +389,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn source_limit_is_twelve_mebibytes() {
+    fn source_limit_is_twelve_million_bytes() {
         let dir = std::env::temp_dir().join(format!("krill-wiki-limit-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let exact = dir.join("exact.bin");
-        File::create(&exact)
-            .unwrap()
-            .set_len(MAX_RAW_BYTES)
-            .unwrap();
+        File::create(&exact).unwrap().set_len(12_000_000).unwrap();
         assert_eq!(
             read_source(&exact).ok().map(|bytes| bytes.len()),
-            Some(12 << 20)
+            Some(MAX_RAW_BYTES)
         );
         let over = dir.join("over.bin");
-        File::create(&over)
-            .unwrap()
-            .set_len(MAX_RAW_BYTES + 1)
-            .unwrap();
+        File::create(&over).unwrap().set_len(12_000_001).unwrap();
         let error = read_source(&over).err().unwrap();
         assert_eq!(error.kind, errors::WIKI_TOO_LARGE);
-        assert!(error.message.contains("12 MiB"));
+        assert!(error.message.contains("12,000,000바이트"));
         fs::remove_dir_all(&dir).unwrap();
     }
 }

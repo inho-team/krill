@@ -12,8 +12,8 @@ use sha2::{Digest, Sha256};
 use super::fixture::{Fixture, json_result, text};
 use super::tickets::{create_bot, error_code, fake_claude, krill};
 
-/// Largest raw source the CLI sends: 12 MiB.
-const MAX_RAW_BYTES: u64 = 12 << 20;
+/// Largest raw source the CLI sends: 12,000,000 bytes.
+const MAX_RAW_BYTES: u64 = 12_000_000;
 
 fn wiki_dir(f: &Fixture) -> PathBuf {
     f.home.join("wiki")
@@ -105,30 +105,21 @@ fn wiki_add_size_limit_is_checked_before_sending() {
         .unwrap();
     assert_eq!(human.status.code(), Some(1));
     assert!(
-        String::from_utf8_lossy(&human.stderr).contains("12 MiB"),
+        String::from_utf8_lossy(&human.stderr).contains("12,000,000바이트"),
         "{human:?}"
     );
-    // Exactly 12 MiB passes the source limit, but its base64 form overflows one RPC frame.
+    // Nothing was sent, so no daemon was started for the oversize source.
+    assert!(!f.paths.root.exists());
+
+    // A source exactly at the limit still fits one RPC frame once base64-encoded.
     let exact = f.home.join("exact.bin");
     fs::File::create(&exact)
         .unwrap()
         .set_len(MAX_RAW_BYTES)
         .unwrap();
-    let output = wiki(&f)
-        .args(["add", exact.to_str().unwrap(), "--json"])
-        .output()
-        .unwrap();
-    assert_eq!(error_code(&output), krill_protocol::errors::WIKI_TOO_LARGE);
-    // Nothing was sent, so no daemon was started for the oversize sources.
-    assert!(!f.paths.root.exists());
-
-    // A source this close to the limit still fits one RPC frame once base64-encoded.
-    let near = f.home.join("near.bin");
-    let size = MAX_RAW_BYTES - 1024;
-    fs::File::create(&near).unwrap().set_len(size).unwrap();
-    let added: AddResult = json_result(&run(&f, &["add", near.to_str().unwrap(), "--json"]));
+    let added: AddResult = json_result(&run(&f, &["add", exact.to_str().unwrap(), "--json"]));
     let stored = fs::metadata(wiki_dir(&f).join(&added.path)).unwrap();
-    assert_eq!(stored.len(), size);
+    assert_eq!(stored.len(), MAX_RAW_BYTES);
 }
 
 #[test]

@@ -22,7 +22,7 @@
 - 타임스탬프 열은 Unix 밀리초. 스키마 버전은 8(봇이 7, `BOTS_SCHEMA`).
 - `wiki-curate`: 비서 작업, `0 21 * * *`(사용자 시간대), notify `on_failure`. 승인 대기 묶음이 있거나 미처리 재료가 없으면 띄우지 않고 `skipped`.
 - 색인 DB는 `<세션 폴더>/wiki-index.db`, 5분 유휴 시 닫는다. 파일 감시자와 주기 깨우기를 두지 않는다.
-- `raw/`에 넣는 파일 상한 12 MiB(사용자 결정, 2026-12-10). base64로 보내면 RPC 프레임 상한 16 MiB에 닿으므로 CLI가 보내기 전에 검사한다(Task 9). 원본은 지우지 않는다.
+- `raw/`에 넣는 파일 상한 12,000,000바이트(프레임 16 MiB 안). base64로 바꾸면 16,000,000자라 요청 전체가 RPC 프레임 상한 16 MiB(16,777,216바이트) 안에 든다. 데몬과 CLI는 같은 상수 `krill_protocol::wiki::MAX_RAW_BYTES`를 쓰고, CLI가 보내기 전에 검사한다(Task 9). 원본은 지우지 않는다.
 
 ## Review Focus
 
@@ -186,7 +186,7 @@
   - `pub(crate) fn sync_direct_edits(server: &Server) -> Result<bool, RpcError>`: `is_dirty`면 목차 재생성 → `log.md`에 `직접 편집` 항목(바뀐 경로 목록) → `commit_all("직접 편집")` 한 번. 바뀐 것이 있으면 `true`.
   - 호출자 규칙 `pub(crate) fn caller_class(server, caller: TermId) -> Caller`, `enum Caller { Human, Bot(String), OtherAgent }`: 0 또는 `TermInfo.agent`가 없는 터미널은 `Human`, 봇 Home Chat·작업 세션은 `Bot`(봇 계획 `actor_of`), 그 밖에 `TermInfo.agent`가 있으면 `OtherAgent`.
     - `NOTE`: `OtherAgent`면 `wiki_forbidden`. 본문이 16 KiB(`MAX_NOTE_BYTES`)를 넘으면 장부 `add_note`가 `wiki_too_large`를 내고, CLI도 보내기 전에 같은 상한을 검사한다
-    - `ADD`: `Human`과 `Bot`. 12 MiB 넘으면 `wiki_too_large`. 저장 경로 `raw/YYYY/MM/<id>-<name>`(이름은 `[A-Za-z0-9._-]`만 남기고 나머지 `_`). URL은 `<id>-link.md`에 `url = "…"` 한 줄, 텍스트는 `<id>-memo.md`.
+    - `ADD`: `Human`과 `Bot`. 12,000,000바이트(프레임 16 MiB 안)를 넘으면 `wiki_too_large`. 이름은 한 줄로 정제해 저장한다. 저장 경로 `raw/YYYY/MM/<id>-<name>`(이름은 `[A-Za-z0-9._-]`만 남기고 나머지 `_`). URL은 `<id>-link.md`에 `url = "…"` 한 줄, 텍스트는 `<id>-memo.md`.
     - `PROPOSE`: 비서(봇 `role = secretary`)만. `parse_batch_file` → `create_batch` → Inbox `WikiBatch`(제목 `위키 변경 N건`) → `Event::Wiki { kind: "batch_ready" }`
     - `BATCH_APPLY`·`BATCH_REJECT`: 데스크톱 앱(hello의 `client_kind = "desktop"`)이나 페어링한 기기(`Remote`) 연결에서, 호출 터미널이 `Human`일 때만 받는다. 둘 중 하나라도 아니면 `wiki_forbidden`(사용자 결정, 2026-12-10). 0이 아닌데 데몬이 모르는 터미널 ID와, 훅이 에이전트 session을 보고한 터미널도 사람으로 보지 않는다. 한계: `client_kind`는 클라이언트가 스스로 밝히는 값이라 고의로 위조하는 로컬 프로세스는 막지 못한다(약한 차단, 페어링 확인은 원격 제어 보안 작업에서 따로 설계). 적용 순서: `sync_direct_edits` → `apply` → `log.md` 항목(`batch #<id> · 적용 a, 제외 b, 충돌 c`) → `commit_all("위키 묶음 #<id>")` → `settle`(커밋 SHA) → 충돌이 있으면 Inbox `WikiConflict` → 묶음 Inbox 항목 `done` → `Event::Wiki { kind: "applied" }` → 색인 `refresh`
     - `LIST`·`SHOW`·`SEARCH`·`BATCH_SHOW`: 누구나. `SEARCH`는 `refresh` 뒤 검색.
