@@ -128,13 +128,14 @@ fn hunk(server: &Server, file: &Path, patch: &str, revert: bool) -> Result<Value
     if patch.len() > 1 << 20 {
         return Err(EditorError::Invalid("hunk patch exceeds 1 MiB".into()).into());
     }
+    if revert && server.editor.docs.is_dirty(file) {
+        return Err(
+            EditorError::code(errors::EDIT_CONFLICT, "document has unsaved changes").into(),
+        );
+    }
+    apply_hunk(file, patch, revert)?;
     if revert {
-        server
-            .editor
-            .docs
-            .edit_clean_disk(file, || apply_hunk(file, patch, true))?;
-    } else {
-        apply_hunk(file, patch, false)?;
+        server.editor.docs.disk_changed(file);
     }
     value(Empty {})
 }

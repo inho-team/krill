@@ -5,7 +5,7 @@ use std::error::Error;
 use std::io;
 use std::net::Shutdown;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex, Weak, mpsc};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, UNIX_EPOCH};
 use std::{env, fs};
@@ -28,6 +28,7 @@ const ACCEPT_INTERVAL: Duration = Duration::from_millis(10);
 const ACCEPT_BACKOFF: Duration = Duration::from_millis(100);
 const MAX_ACCEPT_BACKOFF: Duration = Duration::from_secs(1);
 const MAX_CONNECTIONS: usize = 256;
+const RECOVERY_SWEEP_INTERVAL: Duration = Duration::from_mins(5);
 
 pub(crate) struct Server {
     computer: crate::computer::Computer,
@@ -86,7 +87,7 @@ pub fn serve(build_id: Option<String>) -> Result<(), Box<dyn Error>> {
         let server = build(&paths, runtime, build_id, stopping);
         restore_services(&server, &paths);
         let mut connections = Vec::new();
-        let outcome = accept(&server, &listener, &mut connections);
+        let outcome = accept_with_recovery(&server, &listener, &mut connections);
         (server, connections, outcome)
     };
     server.runtime.cancel_terminal_waits();
@@ -193,6 +194,28 @@ impl Connection {
         drop(self.socket.shutdown(Shutdown::Both));
         self.worker
     }
+}
+
+fn accept_with_recovery(
+    server: &Arc<Server>,
+    listener: &Listener,
+    connections: &mut Vec<Connection>,
+) -> io::Result<()> {
+    thread::scope(|scope| {
+        let (stop, wait) = mpsc::channel::<()>();
+        let _sweep = thread::Builder::new()
+            .name("editor-recovery".into())
+            .spawn_scoped(scope, move || {
+                while wait.recv_timeout(RECOVERY_SWEEP_INTERVAL)
+                    == Err(mpsc::RecvTimeoutError::Timeout)
+                {
+                    server.editor.docs.sweep_recovery();
+                }
+            })?;
+        let result = accept(server, listener, connections);
+        drop(stop);
+        result
+    })
 }
 
 fn accept(

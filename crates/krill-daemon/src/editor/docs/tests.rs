@@ -138,6 +138,27 @@ fn open_reports_you_and_takes_no_lease() {
 }
 
 #[test]
+fn opening_a_doc_does_not_sweep_unrelated_recovery() {
+    let f = Fixture::new();
+    let dir = f.dir.join("editor-recovery");
+    let recovery = Recovery::new(dir.clone());
+    recovery
+        .store(&f.dir.join("unrelated"), None, "old", 0)
+        .unwrap();
+    let record = fs::read_dir(&dir).unwrap().next().unwrap().unwrap().path();
+    fs::File::options()
+        .write(true)
+        .open(&record)
+        .unwrap()
+        .set_modified(std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1))
+        .unwrap();
+    let _open = f.opener(1);
+    assert!(record.is_file());
+    f.docs.sweep_recovery();
+    assert!(!record.exists());
+}
+
+#[test]
 fn reopen_on_same_connection_resyncs() {
     let f = Fixture::new();
     let first = f.opener(1);

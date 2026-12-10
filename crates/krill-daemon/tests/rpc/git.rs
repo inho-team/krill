@@ -1,10 +1,12 @@
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
+use std::time::{Duration, Instant};
 
 use krill_protocol::git::{GIT_DIFF, GIT_STATUS};
 use serde_json::{Value, json};
 
-use super::Daemon;
+use super::{Daemon, Response};
 
 #[test]
 fn not_a_repository_error() {
@@ -263,4 +265,64 @@ fn revert_hunk_reloads_clean_open_doc() {
         viewer.call("doc.open", json!({"path":path}))["text"],
         "one\ntwo\n"
     );
+}
+
+#[test]
+fn revert_hunk_does_not_block_unrelated_doc_open() {
+    let mut daemon = Daemon::stopped();
+    let bin = daemon.home.join("git-shim");
+    fs::create_dir(&bin).unwrap();
+    let shim = bin.join("git");
+    fs::write(
+        &shim,
+        r#"#!/bin/sh
+case " $* " in
+  *" apply --reverse "*)
+    touch "$KRILL_TEST_GIT_GATE.started"
+    tries=0
+    while [ ! -f "$KRILL_TEST_GIT_GATE.release" ] && [ "$tries" -lt 300 ]; do
+      sleep 0.01
+      tries=$((tries + 1))
+    done
+    ;;
+esac
+PATH="$KRILL_TEST_REAL_PATH" exec git "$@"
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&shim, fs::Permissions::from_mode(0o700)).unwrap();
+    let real_path = std::env::var_os("PATH").unwrap();
+    let path = std::env::join_paths(std::iter::once(bin).chain(std::env::split_paths(&real_path)))
+        .unwrap();
+    daemon.start_configured("rpc-test", |command, home| {
+        let _env = command
+            .env("PATH", path)
+            .env("KRILL_TEST_REAL_PATH", real_path)
+            .env("KRILL_TEST_GIT_GATE", home.join("git-gate"));
+    });
+    let mut mutator = daemon.client();
+    let repo = fixture(&daemon, &mut mutator);
+    let file = repo.join("file");
+    let diff = patch(&mut mutator, &repo, "file");
+    let id = mutator.queue_request(
+        "git.revert_hunk",
+        json!({"key":{"request_id":"revert"},"path":file,"patch":diff}),
+    );
+    let mut viewer = daemon.client();
+    let started = daemon.home.join("git-gate.started");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !started.exists() {
+        assert!(Instant::now() < deadline, "git apply never started");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    viewer
+        .stream
+        .set_read_timeout(Some(Duration::from_secs(1)))
+        .unwrap();
+    let opened = viewer.call("doc.open", json!({"path":repo.join("other")}));
+    assert_eq!(opened["text"], "other");
+    fs::write(daemon.home.join("git-gate.release"), "").unwrap();
+    let reply: Response = serde_json::from_slice(&mutator.channel(0).payload).unwrap();
+    assert_eq!(reply.id, id);
+    let _result = reply.result.unwrap();
 }

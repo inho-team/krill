@@ -211,10 +211,6 @@ impl DocStore {
             .map(|doc| (doc.version, doc.text.clone()))
     }
 
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "Hunk operations will use the dirty state")
-    )]
     pub(crate) fn is_dirty(&self, path: &Path) -> bool {
         self.lock().docs.get(path).is_some_and(|doc| doc.dirty)
     }
@@ -225,7 +221,6 @@ impl DocStore {
 
     pub(crate) fn open(&self, actor: &Actor, path: &Path) -> Result<DocOpenResult, EditorError> {
         let mut state = self.lock();
-        self.recovery.sweep_now();
         let State { docs, observers } = &mut *state;
         if !docs.contains_key(path) {
             if docs.len() >= MAX_OPEN_DOCS {
@@ -443,23 +438,6 @@ impl DocStore {
 
     pub(crate) fn disk_changed(&self, path: &Path) {
         self.disk_changed_locked(&mut self.lock(), path);
-    }
-
-    pub(crate) fn edit_clean_disk(
-        &self,
-        path: &Path,
-        edit: impl FnOnce() -> Result<(), EditorError>,
-    ) -> Result<(), EditorError> {
-        let mut state = self.lock();
-        if state.docs.get(path).is_some_and(|doc| doc.dirty) {
-            return Err(EditorError::code(
-                errors::EDIT_CONFLICT,
-                "document has unsaved changes",
-            ));
-        }
-        edit()?;
-        self.disk_changed_locked(&mut state, path);
-        Ok(())
     }
 
     fn disk_changed_locked(&self, state: &mut State, path: &Path) {
