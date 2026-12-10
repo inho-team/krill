@@ -51,7 +51,9 @@ pub enum ChangeOp {
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Decision {
-    /// The change was or will be applied.
+    /// The batch is still waiting for review, so nothing is decided yet.
+    Pending,
+    /// The change was applied.
     Applied,
     /// The reviewer excluded the change.
     Excluded,
@@ -320,18 +322,28 @@ mod tests {
         let show = BatchShowResult {
             id: 3,
             status: BatchStatus::Pending,
-            changes: vec![BatchChange {
-                path: "a.md".into(),
-                op: ChangeOp::Create,
-                reason: "new".into(),
-                decision: Decision::Conflict,
-                diff: "+x".into(),
-            }],
+            changes: vec![
+                BatchChange {
+                    path: "a.md".into(),
+                    op: ChangeOp::Create,
+                    reason: "new".into(),
+                    decision: Decision::Conflict,
+                    diff: "+x".into(),
+                },
+                BatchChange {
+                    path: "b.md".into(),
+                    op: ChangeOp::Update,
+                    reason: "later".into(),
+                    decision: Decision::Pending,
+                    diff: String::new(),
+                },
+            ],
             next: None,
         };
         let value = serde_json::to_value(&show).unwrap();
         assert_eq!(value["changes"][0]["op"], "create");
         assert_eq!(value["changes"][0]["decision"], "conflict");
+        assert_eq!(value["changes"][1]["decision"], "pending");
         let back: BatchShowResult = serde_json::from_value(value).unwrap();
         assert_eq!(back, show);
 

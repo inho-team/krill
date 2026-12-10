@@ -27,7 +27,7 @@ use crate::runtime::{TermId, diagnostic};
 use crate::wiki::{io_error, raw_month, readable, wiki_error};
 
 /// Largest raw source the wiki stores, in bytes.
-const MAX_RAW_BYTES: usize = 20 << 20;
+const MAX_RAW_BYTES: usize = 12 << 20;
 /// Longest URL a link source may hold, in bytes.
 const MAX_URL_BYTES: usize = 8 << 10;
 /// Longest kept part of a raw source's file name.
@@ -372,6 +372,20 @@ mod tests {
         assert_eq!(error.message, "wiki_too_large");
         let error = raw_file(&url_source("file:///etc/passwd")).err().unwrap();
         assert_eq!(error.message, "wiki_source_invalid");
+    }
+
+    #[test]
+    fn raw_sources_stop_at_twelve_mebibytes() {
+        let text = |text: String| -> wire::AddParams {
+            serde_json::from_value(serde_json::json!({
+                "key": {"caller": {"terminal": 0}, "request_id": "r"},
+                "kind": "text", "name": "n", "content_b64": null, "url": null, "text": text
+            }))
+            .unwrap()
+        };
+        assert!(raw_file(&text("a".repeat(12 << 20))).is_ok());
+        let error = raw_file(&text("a".repeat((12 << 20) + 1))).err().unwrap();
+        assert_eq!(error.message, "wiki_too_large");
     }
 
     #[test]

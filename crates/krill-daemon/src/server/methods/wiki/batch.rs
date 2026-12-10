@@ -158,13 +158,11 @@ pub(super) fn show(server: &Server, request: &wire::BatchShowParams) -> Result<V
                 path: change.path.clone(),
                 op: wire_op(change.op),
                 reason: change.reason.clone(),
-                // An undecided change of a pending batch will be applied unless excluded.
-                decision: wire_decision(
-                    decided
-                        .get(&change.id)
-                        .copied()
-                        .unwrap_or(Decision::Applied),
-                ),
+                // The ledger keeps no decision until the batch is settled.
+                decision: decided
+                    .get(&change.id)
+                    .copied()
+                    .map_or(wire::Decision::Pending, wire_decision),
                 diff: diff::unified(&change.path, current.as_deref(), change.content.as_deref()),
             }
         })

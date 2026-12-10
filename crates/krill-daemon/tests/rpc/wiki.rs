@@ -262,7 +262,7 @@ fn assert_create_diff(client: &mut Client, batch: i64) {
     let shown = client.call("wiki.batch_show", json!({"id": batch}));
     let change = shown.pointer("/changes/0").unwrap();
     assert_eq!(change.get("op"), Some(&json!("create")));
-    assert_eq!(change.get("decision"), Some(&json!("applied")));
+    assert_eq!(change.get("decision"), Some(&json!("pending")));
     let diff = change.get("diff").and_then(Value::as_str).unwrap();
     assert!(diff.contains("+++ b/pages/topics/mac.md") && diff.contains("+title = \"Mac mini\""));
 }
