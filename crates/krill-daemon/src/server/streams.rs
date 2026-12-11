@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use krill_protocol::wire::{Frame, Kind, WINDOW};
+use krill_protocol::wire::{Frame, Kind, RECOVERY_BYTES, WINDOW};
 
 use crate::chat::Chat;
 use crate::events::Events;
@@ -11,6 +11,7 @@ const FRAME_CHUNK: usize = 16 * 1024;
 
 pub(crate) enum Next {
     Data(Vec<u8>),
+    Recovery { replay_bytes: u64, live_start: u64 },
     Close(&'static str),
     Idle,
 }
@@ -165,6 +166,17 @@ impl<'a> Channel<'a> {
                     channel,
                     kind: Kind::Close,
                     payload: format!(r#"{{"reason":"{reason}"}}"#).into_bytes(),
+                })
+            }
+            Next::Recovery {
+                replay_bytes,
+                live_start,
+            } => {
+                self.credit -= RECOVERY_BYTES;
+                Some(Frame {
+                    channel,
+                    kind: Kind::Recovery,
+                    payload: [replay_bytes.to_le_bytes(), live_start.to_le_bytes()].concat(),
                 })
             }
             Next::Idle => None,

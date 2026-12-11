@@ -12,6 +12,8 @@ pub const MAX_PAYLOAD: usize = 16 << 20;
 pub const WINDOW: usize = 256 * 1024;
 /// Maximum queued output in bytes for a viewer.
 pub const MAX_PENDING: usize = 4 << 20;
+/// Encoded length of a terminal recovery marker.
+pub const RECOVERY_BYTES: usize = 16;
 
 /// Discriminator stored in the frame header.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -25,6 +27,9 @@ pub enum Kind {
     Close = 2,
     /// Terminal columns and rows, each as a little-endian `u16`.
     Resize = 3,
+    /// Replaces terminal state before the next replay bytes on an opted-in channel.
+    /// The payload holds replay length and the first live offset as little-endian `u64`s.
+    Recovery = 4,
 }
 
 impl TryFrom<u8> for Kind {
@@ -36,6 +41,7 @@ impl TryFrom<u8> for Kind {
             1 => Ok(Self::Credit),
             2 => Ok(Self::Close),
             3 => Ok(Self::Resize),
+            4 => Ok(Self::Recovery),
             _ => Err(WireError::UnknownKind(value)),
         }
     }

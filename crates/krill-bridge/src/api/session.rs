@@ -117,6 +117,7 @@ impl Session {
             rows,
             resume,
             role,
+            recover: true,
         };
         let stream =
             Stream::open_with(&self.client, &params, Some(RPC_TIMEOUT)).map_err(rpc_error)?;

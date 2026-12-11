@@ -18,6 +18,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::platform::{self, Listener, PlatformError, Stream};
+use crate::terminal_archive::Archive;
 
 use connection::{Connection, Peer};
 use term::{PendingSpawn, Term};
@@ -36,6 +37,8 @@ pub struct HolderConfig {
     pub grace: Duration,
     /// Executable to run with `serve` when a disconnected holder still has terminals.
     pub restart_core: Option<PathBuf>,
+    /// Disk history for terminals owned by this session.
+    pub archive: Option<Archive>,
 }
 
 /// The reason a holder stopped normally.

@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:math' as math;
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -19,9 +18,10 @@ import 'replay_gate.dart';
 
 abstract interface class TerminalPort {
   Future<bridge.AttachInfo> info();
-  Stream<List<int>> read();
+  Stream<bridge.OutputBatch> read();
+  void consume(int bytes);
   void resize(int cols, int rows);
-  void write(List<int> bytes);
+  FutureOr<void> write(List<int> bytes);
   Future<void> detach();
 }
 
@@ -99,20 +99,21 @@ class _TerminalPaneState extends State<TerminalPane> {
   final FocusNode _localFocus = FocusNode();
   final _view = GlobalKey<vt.TerminalViewState>();
   final Queue<String> _pending = Queue();
-  final BytesBuilder _replay = BytesBuilder(copy: false);
   late ByteConversionSink _decoder;
   ReplayGate _gate = ReplayGate(0);
   int _pendingUnits = 0;
   BigInt? _cursor;
   BigInt? _replayEnd;
   bool _renderingReplay = false;
+  bool _receivedReplay = false;
   bool _opening = true;
   bool _reconnecting = false;
+  String? _inputError;
   int _generation = 0;
   int _cols = 80;
   int _rows = 24;
   TerminalPort? _port;
-  StreamSubscription<List<int>>? _output;
+  StreamSubscription<bridge.OutputBatch>? _output;
   Timer? _retry;
   AppLifecycleListener? _lifecycle;
   bool _foreground = true;
@@ -162,6 +163,7 @@ class _TerminalPaneState extends State<TerminalPane> {
     if (widget.session != oldWidget.session ||
         widget.phone != oldWidget.phone ||
         widget.termId != oldWidget.termId) {
+      _inputError = null;
       _invalidateAttachment();
       _opening = true;
       _openAfterFrame();
@@ -205,10 +207,28 @@ class _TerminalPaneState extends State<TerminalPane> {
       if (!_gate.replaying) _finishReplay();
       if (!_current(generation)) return;
       _output = port.read().listen(
-        (bytes) {
-          if (_current(generation)) _receive(bytes);
+        (batch) {
+          if (!_current(generation)) return;
+          final recovery = batch.recovery;
+          if (recovery != null) {
+            _resetTerminal();
+            _cursor = null;
+            _gate = ReplayGate(recovery.replayBytes.toInt());
+            _replayEnd = recovery.liveStart;
+            if (!_gate.replaying) _finishReplay();
+          }
+          if (batch.bytes.isNotEmpty) {
+            _receive(batch.bytes);
+            port?.consume(batch.bytes.length);
+          }
         },
-        onError: (Object _) => _lost(generation),
+        onError: (Object error) {
+          if (error.toString().contains('closed:eof')) {
+            if (_current(generation)) _invalidateAttachment();
+          } else {
+            _lost(generation);
+          }
+        },
         onDone: () => _lost(generation),
       );
     } on Exception {
@@ -253,9 +273,13 @@ class _TerminalPaneState extends State<TerminalPane> {
   void _receive(List<int> bytes) {
     final replayCount = math.min(bytes.length, _gate.remaining);
     if (replayCount > 0) {
-      _replay.add(
-        replayCount == bytes.length ? bytes : bytes.sublist(0, replayCount),
-      );
+      _receivedReplay = true;
+      _renderingReplay = true;
+      try {
+        _decoder.addSlice(bytes, 0, replayCount, false);
+      } finally {
+        _renderingReplay = false;
+      }
       _gate.consumed(replayCount);
       if (!_gate.replaying) _finishReplay();
       if (_port == null) return;
@@ -267,14 +291,7 @@ class _TerminalPaneState extends State<TerminalPane> {
   }
 
   void _finishReplay() {
-    // Commit a complete replay at once. Its sanitized bytes have no one-to-one
-    // mapping to the daemon cursor if the stream is interrupted midway.
-    _renderingReplay = true;
-    try {
-      if (_replay.isNotEmpty) _decoder.add(_replay.takeBytes());
-    } finally {
-      _renderingReplay = false;
-    }
+    _receivedReplay = false;
     _cursor = _replayEnd;
     while (_pending.isNotEmpty && _port != null) {
       final text = _pending.removeFirst();
@@ -292,7 +309,10 @@ class _TerminalPaneState extends State<TerminalPane> {
       return;
     }
     final input = transformed ?? text;
-    if (_pendingUnits + input.length > _maxPendingUnits) return;
+    if (_pendingUnits + input.length > _maxPendingUnits) {
+      _showInputError('terminal_input_queue_full');
+      return;
+    }
     _pending.addLast(input);
     _pendingUnits += input.length;
   }
@@ -302,12 +322,55 @@ class _TerminalPaneState extends State<TerminalPane> {
     _transformedInput = null;
     final port = _port;
     if (port == null || widget.inputBlocked || _waitingForReplay) return;
+    final generation = _generation;
+    final termId = widget.termId;
+    final session = widget.session;
+    if (_inputError != null) setState(() => _inputError = null);
     try {
-      port.write(utf8.encode(text));
-      widget.onInput?.call(text);
+      final written = port.write(utf8.encode(text));
+      if (written is Future<void>) {
+        unawaited(
+          written.then(
+            (_) {
+              if (_current(generation)) widget.onInput?.call(text);
+            },
+            onError: (Object error) {
+              if (mounted &&
+                  widget.termId == termId &&
+                  widget.session == session) {
+                _showInputError(error.toString());
+              }
+            },
+          ),
+        );
+      } else {
+        widget.onInput?.call(text);
+      }
     } on Exception {
-      _lost(_generation);
+      _lost(generation);
     }
+  }
+
+  void _showInputError(String error) {
+    final reason = switch (error) {
+      _ when error.contains('terminal_input_queue_full') => 'full',
+      _ when error.contains('terminal_input_closed') => 'closed',
+      _ when error.contains('terminal_input_write_failed') => 'write',
+      _ => 'unknown',
+    };
+    setState(() => _inputError = reason);
+  }
+
+  String _terminalMessage(AppLocalizations strings) {
+    if (_reconnecting || widget.connectionInterrupted) {
+      return strings.d1_reconnect_badge;
+    }
+    return switch (_inputError) {
+      'full' => strings.d1_input_full,
+      'closed' => strings.d1_input_closed,
+      'write' => strings.d1_input_write_failed,
+      _ => strings.d1_input_unconfirmed,
+    };
   }
 
   void _sendKey(vt.TerminalKey key, {required bool ctrl, required bool alt}) {
@@ -365,7 +428,12 @@ class _TerminalPaneState extends State<TerminalPane> {
     final port = _port;
     _port = null;
     if (port != null) unawaited(_detach(port));
-    _replay.clear();
+    if (_receivedReplay) {
+      // Sanitized partial replay cannot be translated back to a source offset.
+      _receivedReplay = false;
+      _cursor = null;
+      _resetTerminal();
+    }
     _gate = ReplayGate(0);
   }
 
@@ -449,7 +517,7 @@ class _TerminalPaneState extends State<TerminalPane> {
             ? _windowsClipboardShortcuts
             : _metaClipboardShortcuts,
       ),
-      if (_reconnecting || widget.connectionInterrupted)
+      if (_reconnecting || widget.connectionInterrupted || _inputError != null)
         Positioned(
           right: KrillSpace.sheetInset,
           bottom: KrillSpace.sheetInset,
@@ -467,7 +535,7 @@ class _TerminalPaneState extends State<TerminalPane> {
                   horizontal: KrillSpace.rowX,
                 ),
                 child: Text(
-                  AppLocalizations.of(context).d1_reconnect_badge,
+                  _terminalMessage(AppLocalizations.of(context)),
                   style: KrillType.uiMeta,
                 ),
               ),
@@ -479,24 +547,53 @@ class _TerminalPaneState extends State<TerminalPane> {
 }
 
 class _RustPort implements TerminalPort {
-  const _RustPort(this._terminal);
+  _RustPort(this._terminal);
 
   final bridge.Terminal _terminal;
+  Future<void> _writes = Future.value();
+  int _queuedBytes = 0;
+  int _queuedWrites = 0;
+  bool _detached = false;
 
   @override
   Future<bridge.AttachInfo> info() => _terminal.info();
 
   @override
-  Stream<List<int>> read() => _terminal.output();
+  Stream<bridge.OutputBatch> read() => _terminal.output();
+
+  @override
+  void consume(int bytes) => _terminal.consumeOutput(bytes: bytes);
 
   @override
   void resize(int cols, int rows) => _terminal.resize(cols: cols, rows: rows);
 
   @override
-  void write(List<int> bytes) => _terminal.write(bytes: bytes);
+  Future<void> write(List<int> bytes) {
+    final interrupt = bytes.length == 1 && bytes.first == 3;
+    if (_queuedWrites >= (interrupt ? 72 : 64) ||
+        (!interrupt && _queuedBytes + bytes.length > 4 * 1024 * 1024)) {
+      return Future.error(Exception('terminal_input_queue_full'));
+    }
+    _queuedWrites++;
+    _queuedBytes += bytes.length;
+    Future<void> send() {
+      if (_detached) {
+        return Future.error(Exception('terminal_input_closed'));
+      }
+      return _terminal.write(bytes: bytes);
+    }
+
+    final sent = interrupt ? send() : _writes.then((_) => send());
+    if (!interrupt) _writes = sent.then((_) {}, onError: (Object _) {});
+    return sent.whenComplete(() {
+      _queuedWrites--;
+      _queuedBytes -= bytes.length;
+    });
+  }
 
   @override
   Future<void> detach() async {
+    _detached = true;
     try {
       await _terminal.detach();
     } finally {

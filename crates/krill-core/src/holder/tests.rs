@@ -81,6 +81,9 @@ pub(super) fn test_holder(dir: &TestDir) -> Option<(Arc<Holder>, Listener)> {
         build_id: "test".into(),
         grace: TIMEOUT,
         restart_core: None,
+        archive: Some(crate::terminal_archive::Archive::new(
+            &krill_protocol::paths::SessionPaths::at(dir.0.clone(), "test"),
+        )),
         socket_path,
     };
     Some((
@@ -219,6 +222,7 @@ fn accept_error_keeps_terminals_alive() {
         build_id: "test".into(),
         grace: TIMEOUT,
         restart_core: None,
+        archive: None,
         socket_path: socket.clone(),
     };
     let _holder = thread::spawn(move || {

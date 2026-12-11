@@ -44,6 +44,17 @@ impl Display for ClientError {
             Self::Remote(message) => write!(f, "remote transport: {message}"),
             Self::SocketPathTooLong(error) => write!(f, "{error}"),
             Self::Protocol(message) => write!(f, "protocol error: {message}"),
+            Self::Rpc(error)
+                if error.message == krill_protocol::errors::TERMINAL_INPUT_WRITE_FAILED =>
+            {
+                let written = error
+                    .data
+                    .as_ref()
+                    .and_then(|data| data.get("written"))
+                    .and_then(serde_json::Value::as_u64)
+                    .unwrap_or(0);
+                write!(f, "{} ({written} bytes written)", error.message)
+            }
             Self::Rpc(error) => write!(f, "RPC error {}: {}", error.code, error.message),
             Self::Mismatch {
                 client,

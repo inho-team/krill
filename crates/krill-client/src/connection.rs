@@ -234,7 +234,7 @@ impl Routes {
 
         match frame.kind {
             Kind::Data if frame.payload.is_empty() => {}
-            Kind::Data => {
+            Kind::Data | Kind::Recovery => {
                 if let Some(route) = self.channels.get_mut(&frame.channel) {
                     route.credit = route
                         .credit

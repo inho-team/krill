@@ -45,6 +45,7 @@ impl Fixture {
             socket_path: socket.clone(),
             grace: GRACE,
             restart_core: None,
+            archive: None,
         };
         let (send, done) = mpsc::channel();
         let _holder = thread::spawn(move || drop(send.send(run(listener, cfg))));

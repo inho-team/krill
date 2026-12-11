@@ -229,7 +229,7 @@ fn send(id: TermId, text: String, enter: bool, json: bool) -> Result<(), Error> 
     }
     empty(
         &connect()?,
-        api::SEND,
+        api::SEND_CONFIRMED,
         &SendParams {
             id,
             bytes_b64: STANDARD.encode(bytes),

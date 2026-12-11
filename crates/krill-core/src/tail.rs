@@ -81,6 +81,13 @@ impl Tail {
         self.start + self.bytes.len() as u64
     }
 
+    /// Releases the retained allocation while preserving the stream's end offset.
+    pub fn discard(&mut self) {
+        self.start = self.end_offset();
+        self.bytes = VecDeque::new();
+        self.boundary = Sequence::Ground;
+    }
+
     /// Copies retained output starting at `offset`.
     ///
     /// A stale offset resumes at the first clean boundary and sets [`TailSlice::lost`].

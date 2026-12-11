@@ -8,6 +8,7 @@ use std::sync::mpsc::TryRecvError;
 use krill_core::replay::strip_queries;
 use krill_core::tail::TailSlice;
 use krill_protocol::api::{AttachParams, AttachResult};
+use krill_protocol::wire::RECOVERY_BYTES;
 
 use crate::platform::Wake;
 use crate::runtime::{LiveOutput, Runtime, RuntimeError, TermId, ViewerKey};
@@ -51,6 +52,7 @@ pub(crate) struct Viewer<'a> {
     buffered: Buffered,
     live: LiveOutput,
     replaying: bool,
+    recover: bool,
 }
 
 impl<'a> Viewer<'a> {
@@ -61,7 +63,7 @@ impl<'a> Viewer<'a> {
         wake: Weak<Wake>,
     ) -> Result<(Self, AttachResult), RuntimeError> {
         let id = TermId(params.id);
-        let output = runtime.subscribe_viewer(id, wake)?;
+        let output = runtime.subscribe_viewer(id, Some(wake))?;
         runtime.add_viewer(id)?;
         let viewer = ViewerKey {
             role: params.role,
@@ -79,6 +81,7 @@ impl<'a> Viewer<'a> {
         runtime.ack(id, runtime.terminal(id)?.status_seq);
         let live_start = output.tail.start + output.tail.bytes.len() as u64;
         let (tail_start, lost, bytes) = replay(&output.tail, params.resume);
+        output.live.consume(output.tail.bytes.len() - bytes.len());
         let result = AttachResult {
             channel,
             tail_start,
@@ -91,6 +94,7 @@ impl<'a> Viewer<'a> {
             buffered: Buffered::new(bytes),
             live: output.live,
             replaying: params.rows > 1,
+            recover: params.recover,
         };
         Ok((viewer, result))
     }
@@ -104,12 +108,19 @@ impl<'a> Viewer<'a> {
     }
 
     pub(crate) fn lagged(&self) -> bool {
-        self.live.lagged()
+        !self.recover && self.live.lagged()
     }
 
     pub(crate) fn next(&mut self, credit: usize) -> Next {
-        if self.live.lagged() {
+        if self.lagged() {
             return Next::Close("lagged");
+        }
+        if !self.replaying && self.live.lagged() {
+            return if credit < RECOVERY_BYTES {
+                Next::Idle
+            } else {
+                self.recover()
+            };
         }
         if !self.buffered.is_empty() {
             return self.buffered.take(credit);
@@ -127,8 +138,32 @@ impl<'a> Viewer<'a> {
                 self.buffered.take(credit)
             }
             Err(TryRecvError::Empty) => Next::Idle,
-            Err(TryRecvError::Disconnected) if self.live.lagged() => Next::Close("lagged"),
+            Err(TryRecvError::Disconnected) if self.live.lagged() => {
+                if self.recover && credit >= RECOVERY_BYTES {
+                    self.recover()
+                } else {
+                    Next::Idle
+                }
+            }
             Err(TryRecvError::Disconnected) => Next::Close("eof"),
+        }
+    }
+
+    fn recover(&mut self) -> Next {
+        let runtime = self.registration.runtime;
+        let Ok(output) = runtime.subscribe_viewer(self.id(), self.live.wake()) else {
+            return Next::Close("stream_error");
+        };
+        let live_start = output.tail.start + output.tail.bytes.len() as u64;
+        let (_, _, bytes) = replay(&output.tail, None);
+        output.live.consume(output.tail.bytes.len() - bytes.len());
+        let replay_bytes = bytes.len() as u64;
+        self.buffered = Buffered::new(bytes);
+        self.live = output.live;
+        self.replaying = true;
+        Next::Recovery {
+            replay_bytes,
+            live_start,
         }
     }
 
