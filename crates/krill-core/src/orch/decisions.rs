@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashSet, btree_map::Entry};
 
 use krill_protocol::{
     errors,
-    orch::{DecisionDraft, DecisionItem, DecisionPick, MessageType},
+    orch::{DecisionAnswer, DecisionDraft, DecisionItem, DecisionPick, MessageType},
 };
 use rusqlite::{
     OptionalExtension, Row, Transaction,
@@ -18,8 +18,7 @@ use crate::bots::inbox::{self, InboxKind, NewInbox};
 use crate::store::StoreError;
 use crate::transcript::MAX_TEXT;
 
-const COLUMNS: &str =
-    "id, run_id, status, title, items, answers, inbox_id, message_seq, created_at, updated_at";
+const COLUMNS: &str = "id, run_id, status, title, items, answers, inbox_id, message_seq, created_at, updated_at, version";
 const MAX_ITEMS: usize = 20;
 const MAX_OPTIONS: usize = 6;
 
@@ -89,6 +88,8 @@ pub struct Decision {
     pub created_at: i64,
     /// Most recent update time.
     pub updated_at: i64,
+    /// Monotonic version of the questions, answers, and status.
+    pub version: i64,
 }
 
 /// The result of saving one or more answers.
@@ -117,6 +118,7 @@ fn read(row: &Row<'_>) -> rusqlite::Result<Decision> {
         message_seq: row.get(7)?,
         created_at: row.get(8)?,
         updated_at: row.get(9)?,
+        version: row.get(10)?,
     })
 }
 
@@ -198,13 +200,18 @@ pub fn get(tx: &Transaction<'_>, id: i64) -> Result<Option<Decision>, StoreError
 
 fn open(tx: &Transaction<'_>, id: i64) -> Result<Decision, StoreError> {
     let decision = get(tx, id)?.ok_or_else(|| missing("decision", id))?;
+    require_open(&decision)?;
+    Ok(decision)
+}
+
+fn require_open(decision: &Decision) -> Result<(), StoreError> {
     if decision.status != DecisionStatus::Open {
         return Err(StoreError::Orchestration {
             code: errors::DECISION_CLOSED,
-            message: format!("decision {id} is closed"),
+            message: format!("decision {} is closed", decision.id),
         });
     }
-    Ok(decision)
+    Ok(())
 }
 
 fn summary(items: &[DecisionItem]) -> String {
@@ -332,10 +339,11 @@ pub fn append(
         .ok_or_else(|| invalid(format!("decision {id} has no Inbox item")))?;
     inbox::update_body(tx, inbox_id, &summary(&decision.items))?;
     let _changed = tx.execute(
-        "UPDATE decisions SET items = ?2, updated_at = ?3 WHERE id = ?1",
+        "UPDATE decisions SET items = ?2, updated_at = ?3, version = version + 1 WHERE id = ?1",
         (id, serde_json::to_string(&decision.items)?, now),
     )?;
     decision.updated_at = now;
+    decision.version += 1;
     Ok(decision)
 }
 
@@ -428,18 +436,33 @@ fn pause(tx: &Transaction<'_>, id: i64, links: &TaskLinks, now: i64) -> Result<(
 /// Rejects missing or closed decisions, invalid answers, missing recommendations, or storage failures.
 pub fn answer(
     tx: &Transaction<'_>,
-    id: i64,
-    recommended: bool,
-    picks: &[DecisionPick],
+    request: &DecisionAnswer,
     now: i64,
 ) -> Result<AnswerOutcome, StoreError> {
-    let mut decision = open(tx, id)?;
-    apply_picks(&mut decision, recommended, picks)?;
+    let version = request
+        .expected_version
+        .ok_or_else(|| StoreError::Orchestration {
+            code: errors::DECISION_VERSION_REQUIRED,
+            message: "결정 답변에 화면에서 읽은 버전이 없습니다. 앱/CLI를 업데이트하세요.".into(),
+        })?;
+    let mut decision = get(tx, request.id)?.ok_or_else(|| missing("decision", request.id))?;
+    if version != decision.version {
+        return Err(StoreError::Orchestration {
+            code: errors::DECISION_CONFLICT,
+            message: format!(
+                "Decision {} changed. Reload the bundle before answering.",
+                request.id
+            ),
+        });
+    }
+    require_open(&decision)?;
+    apply_picks(&mut decision, request)?;
     let _changed = tx.execute(
-        "UPDATE decisions SET answers = ?2, updated_at = ?3 WHERE id = ?1",
-        (id, serde_json::to_string(&decision.answers)?, now),
+        "UPDATE decisions SET answers = ?2, updated_at = ?3, version = version + 1 WHERE id = ?1",
+        (decision.id, serde_json::to_string(&decision.answers)?, now),
     )?;
     decision.updated_at = now;
+    decision.version += 1;
     if decision.answers.len() < decision.items.len() {
         return Ok(AnswerOutcome::Partial(decision));
     }
@@ -451,33 +474,27 @@ pub fn answer(
     })
 }
 
-fn apply_picks(
-    decision: &mut Decision,
-    recommended: bool,
-    picks: &[DecisionPick],
-) -> Result<(), StoreError> {
-    if recommended {
-        for (number, item) in (1..).zip(&decision.items) {
-            if let Some(key) = &item.recommended {
-                let _previous = decision.answers.insert(number, Answer::Choice(key.clone()));
-            }
-        }
+fn apply_picks(decision: &mut Decision, request: &DecisionAnswer) -> Result<(), StoreError> {
+    let numbers = &request.recommended_items;
+    if request.recommended == numbers.is_empty()
+        || request.picks.len() > MAX_ITEMS
+        || numbers.len() > MAX_ITEMS
+        || (numbers.is_empty() && request.picks.is_empty())
+    {
+        return Err(invalid("select decision items to answer"));
     }
-    for pick in picks {
+    for pick in &request.picks {
         let (number, answer) = read_pick(&decision.items, pick)?;
         let _previous = decision.answers.insert(number, answer);
     }
-    if recommended {
-        let missing: Vec<_> = (1_u32..)
-            .zip(&decision.items)
-            .filter(|(number, _)| !decision.answers.contains_key(number))
-            .map(|(number, _)| number.to_string())
-            .collect();
-        if !missing.is_empty() {
-            return Err(invalid(format!(
-                "no recommended answer for item(s) {}",
-                missing.join(", ")
-            )));
+    for &number in numbers {
+        let item = item_at(&decision.items, number)?;
+        if let Entry::Vacant(entry) = decision.answers.entry(number) {
+            let key = item
+                .recommended
+                .as_ref()
+                .ok_or_else(|| invalid(format!("no recommended answer for item {number}")))?;
+            let _answer = entry.insert(Answer::Choice(key.clone()));
         }
     }
     Ok(())
@@ -487,11 +504,7 @@ fn read_pick(items: &[DecisionItem], pick: &DecisionPick) -> Result<(u32, Answer
     let number = match *pick {
         DecisionPick::Choice { item, .. } | DecisionPick::Text { item, .. } => item,
     };
-    let item = number
-        .checked_sub(1)
-        .and_then(|index| usize::try_from(index).ok())
-        .and_then(|index| items.get(index))
-        .ok_or_else(|| invalid(format!("unknown decision item {number}")))?;
+    let item = item_at(items, number)?;
     let answer = match pick {
         DecisionPick::Choice { key, .. } => {
             valid_text(key, "answer option key")?;
@@ -506,6 +519,14 @@ fn read_pick(items: &[DecisionItem], pick: &DecisionPick) -> Result<(u32, Answer
         }
     };
     Ok((number, answer))
+}
+
+fn item_at(items: &[DecisionItem], number: u32) -> Result<&DecisionItem, StoreError> {
+    number
+        .checked_sub(1)
+        .and_then(|index| usize::try_from(index).ok())
+        .and_then(|index| items.get(index))
+        .ok_or_else(|| invalid(format!("unknown decision item {number}")))
 }
 
 fn send_answer(tx: &Transaction<'_>, decision: &Decision, now: i64) -> Result<i64, StoreError> {
@@ -559,10 +580,12 @@ fn close(
     if let Some(inbox) = decision.inbox_id {
         let _finished = inbox::done(tx, inbox, now)?;
     }
+    let version_bump = i64::from(status == DecisionStatus::Cancelled);
     let _changed = tx.execute(
-        "UPDATE decisions SET status = ?2, updated_at = ?3 WHERE id = ?1",
-        (decision.id, status.as_str(), now),
+        "UPDATE decisions SET status = ?2, updated_at = ?3, version = version + ?4 WHERE id = ?1",
+        (decision.id, status.as_str(), now, version_bump),
     )?;
+    decision.version += version_bump;
     decision.status = status;
     decision.updated_at = now;
     Ok(())

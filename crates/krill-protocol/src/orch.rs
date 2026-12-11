@@ -43,6 +43,17 @@ pub const WORKER_READ: &str = "orch.worker_read";
 pub const WORKER_STOP: &str = "orch.worker_stop";
 /// RPC method for orchestration request show.
 pub const REQUEST_SHOW: &str = "orch.request_show";
+/// RPC method for replaying an existing orchestration receipt without reserving a key.
+pub const REQUEST_REPLAY: &str = "orch.request_replay";
+
+/// Original method and parameters of a receipt to replay.
+#[derive(Debug, Deserialize, Serialize)]
+pub struct RequestReplay {
+    /// Original orchestration method.
+    pub method: String,
+    /// Original request parameters.
+    pub request: serde_json::Value,
+}
 /// RPC method for listing or editing the run contract.
 pub const RUN_CONTRACT: &str = "orch.run_contract";
 /// RPC method for a coordinator to take over a task.
@@ -284,6 +295,12 @@ pub struct DecisionAnswer {
     pub request_id: String,
     /// Decision identifier.
     pub id: i64,
+    /// Version of the bundle used to compose the answer. Old receipts omit this field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_version: Option<i64>,
+    /// One-based item numbers explicitly selected for recommendations.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub recommended_items: Vec<u32>,
     /// Apply the recommended options.
     #[serde(default)]
     pub recommended: bool,
@@ -331,6 +348,9 @@ pub struct RequestKey {
     pub caller: Caller,
     /// Client-generated idempotency key.
     pub request_id: String,
+    /// The request must use an existing receipt.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub replay_only: bool,
 }
 
 /// Wire payload for orchestration `RunCreate`.

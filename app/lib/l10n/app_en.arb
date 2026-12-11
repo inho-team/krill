@@ -913,6 +913,7 @@
   "@review_decision_remaining": {"placeholders": {"count": {"type": "int"}}},
   "review_decision_saved": "Saved answer: {answer}",
   "@review_decision_saved": {"placeholders": {"answer": {"type": "String"}}},
+  "review_decision_version_required": "The decision version is missing. Update the Krill app and daemon.",
   "review_decision_answered": "All answers are saved.",
   "review_decision_cancelled": "This decision was cancelled.",
   "inbox_count": "Inbox · {count}",

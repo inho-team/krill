@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:krill_app/inbox/decision_review.dart';
 import 'package:krill_app/l10n/app_localizations.dart';
@@ -20,12 +21,14 @@ const _items = [
 
 JsonObject _result({
   String status = 'open',
+  int version = 1,
   JsonObject answers = const {},
   List<JsonObject> items = _items,
 }) => {
   'decision': {
     'id': 7,
     'inbox_id': 12,
+    'version': version,
     'status': status,
     'title': 'This decision',
     'items': items,
@@ -44,8 +47,11 @@ void main() {
   });
   tearDown(() => rpc.events.close());
 
-  Future<void> open(WidgetTester tester) async {
-    await tester.binding.setSurfaceSize(const Size(390, 844));
+  Future<void> open(
+    WidgetTester tester, {
+    Size size = const Size(390, 844),
+  }) async {
+    await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       MaterialApp(
@@ -99,6 +105,7 @@ void main() {
     expect(rpc.calls[2].$2, {
       'id': 7,
       'request_id': isNotEmpty,
+      'expected_version': 1,
       'picks': [
         {'type': 'choice', 'item': 1, 'key': 'first'},
       ],
@@ -154,6 +161,33 @@ void main() {
     expect(rpc.calls.last.$2, {'id': 7});
   });
 
+  testWidgets(
+    'stale_recommendations_reload_the_review',
+    (tester) async {
+      result = _result(items: [_items.first]);
+      rpc.reply('orch.decision_answer', (_) {
+        result = _result(version: 2);
+        return const RpcFailure(-32003, 'decision_conflict');
+      });
+      await open(
+        tester,
+        size: defaultTargetPlatform == TargetPlatform.macOS
+            ? const Size(720, 800)
+            : const Size(390, 844),
+      );
+      await tap(tester, 'Use recommended answers');
+      expect(rpc.calls[1].$2['expected_version'], 1);
+      expect(rpc.calls[1].$2['recommended_items'], [1]);
+      expect(rpc.calls.last.$1, 'orch.decision_show');
+      expect(find.text('2. Second question?'), findsOneWidget);
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.macOS,
+      TargetPlatform.iOS,
+      TargetPlatform.android,
+    }),
+  );
+
   testWidgets('inbox_event_reloads_the_linked_decision', (tester) async {
     await open(tester);
     result = _result(status: 'cancelled');
@@ -176,9 +210,8 @@ void main() {
     rpc.reply('orch.decision_answer', (_) => _result(status: 'answered'));
     await open(tester);
     await tap(tester, 'Use recommended answers');
-    expect(rpc.calls.last.$2['recommended'], isNull);
-    expect(rpc.calls.last.$2['picks'], [
-      {'type': 'choice', 'item': 2, 'key': 'first'},
-    ]);
+    expect(rpc.calls.last.$2['recommended'], isTrue);
+    expect(rpc.calls.last.$2['recommended_items'], [2]);
+    expect(rpc.calls.last.$2['picks'], isNull);
   });
 }

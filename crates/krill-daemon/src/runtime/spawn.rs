@@ -4,12 +4,13 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError};
 use std::time::Instant;
 
+use krill_core::bots::jobs;
 use krill_protocol::holder::{Msg, encode};
 
 use super::connection::{Link, WAIT, Worker};
 use super::state::{PendingSpawn, UNKNOWN_EXIT};
 use super::terminals::Record;
-use super::{RunRequest, Runtime, RuntimeError, TermId, launch, now_ms};
+use super::{RunRequest, Runtime, RuntimeError, TermId, TermState, launch, now_ms};
 
 pub(super) enum SpawnOutcome {
     Started,
@@ -28,6 +29,21 @@ impl Runtime {
     pub fn spawn(&self, request: RunRequest) -> Result<TermId, RuntimeError> {
         let worktree = self.worktree_at(&request.cwd)?;
         let mut workers = self.workers();
+        if let Some(run) = request.job_run() {
+            if let Some(info) = self.job_terminal(run.get()) {
+                return match info.state {
+                    TermState::Running | TermState::Exited(_) if info.pid != 0 => Ok(info.id),
+                    _ => Err(RuntimeError::SpawnUnconfirmed(info.id)),
+                };
+            }
+            let launching = self
+                .store
+                .with(|store| store.tx(|tx| jobs::launching(tx, run.get())))
+                .map_err(io::Error::other)?;
+            if !launching {
+                return Err(io::Error::other("the scheduled run is no longer launching").into());
+            }
+        }
         workers.retain(|_, worker| !worker.finished());
         let link = self
             .available_holder()

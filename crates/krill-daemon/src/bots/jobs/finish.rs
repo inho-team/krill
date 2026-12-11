@@ -34,6 +34,8 @@ pub(crate) struct Outcome {
     pub(crate) terminal: Option<TermId>,
     /// Whether the bot had no captured shell environment.
     pub(crate) env_missing: bool,
+    /// Whether the launch could have started without a confirmed terminal.
+    pub(crate) launch_uncertain: bool,
 }
 
 impl Outcome {
@@ -44,6 +46,15 @@ impl Outcome {
             reason: Some(reason.into()),
             terminal: None,
             env_missing: false,
+            launch_uncertain: false,
+        }
+    }
+
+    /// A run with no conclusive evidence of launch or exit.
+    pub(crate) fn uncertain(reason: impl Into<String>) -> Self {
+        Self {
+            launch_uncertain: true,
+            ..Self::failed(reason)
         }
     }
 
@@ -70,6 +81,7 @@ impl Outcome {
             reason: None,
             terminal,
             env_missing: false,
+            launch_uncertain: false,
         }
     }
 }
@@ -195,7 +207,11 @@ fn record(
 ) -> Result<Closed, StoreError> {
     let now = wall_ms();
     let text = summary(outcome, reply);
-    let finish = jobs::finish_run(tx, run, outcome.status, text.as_deref(), now)?;
+    let finish = if outcome.launch_uncertain {
+        jobs::finish_uncertain(tx, run, text.as_deref(), now)?
+    } else {
+        jobs::finish_run(tx, run, outcome.status, text.as_deref(), now)?
+    };
     let mut closed = Closed {
         inbox: Vec::new(),
         disabled: finish.disabled,

@@ -220,6 +220,16 @@ fn build(
 /// Restores persisted orchestration, bot jobs and remote services after [`build`].
 fn restore_services(server: &Server, paths: &SessionPaths) {
     server.editor.docs.sweep_recovery();
+    let weak = server.weak.clone();
+    let db = paths.db();
+    server.runtime.observe_exits(move |terminal| {
+        if let Some(server) = weak.upgrade()
+            && db.is_file()
+            && let Ok(info) = server.runtime.terminal(terminal)
+        {
+            methods::orch::reconcile_exit(&server, &info);
+        }
+    });
     if paths.db().is_file() {
         methods::orch::restore(server);
         crate::bots::memory::recover(server);

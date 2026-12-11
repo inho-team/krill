@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use std::time::Duration;
 
 use krill_core::platform::ExitInfo;
@@ -244,8 +244,13 @@ impl State {
         let Some(record) = self.saved.terminals.get_mut(&id) else {
             return false;
         };
-        if record.exited.is_some() {
-            return false;
+        if let Some(prior) = record.exited {
+            if ExitInfo::from(prior) != UNKNOWN_EXIT || exit == UNKNOWN_EXIT {
+                return false;
+            }
+            record.exited = Some(exit.into());
+            self.notify(RuntimeEvent::Exited(id, exit));
+            return true;
         }
         record.exited = Some(exit.into());
         let _control = self.controls.remove(&id);
@@ -344,6 +349,8 @@ impl State {
     }
 }
 
+type ExitObserver = Box<dyn Fn(TermId) + Send + Sync>;
+
 pub(super) struct Shared {
     pub(super) paths: SessionPaths,
     pub(super) build: String,
@@ -351,6 +358,7 @@ pub(super) struct Shared {
     pub(super) controls_changed: Condvar,
     pub(super) saver: SaveQueue,
     state: Mutex<State>,
+    pub(super) exit_observer: OnceLock<ExitObserver>,
 }
 
 impl Shared {
@@ -362,6 +370,7 @@ impl Shared {
             controls_changed: Condvar::new(),
             saver: SaveQueue::default(),
             state: Mutex::new(State::new(saved)),
+            exit_observer: OnceLock::new(),
         }
     }
 
@@ -502,9 +511,8 @@ impl Shared {
             }
         }
         state.replay_status(&replay.welcome, replay.statuses);
-        for (id, exit) in replay.exits {
-            let _changed = state.exit(id, exit);
-        }
+        let mut confirmed_exits = replay.exits;
+        confirmed_exits.retain(|&id, exit| state.exit(id, *exit) && *exit != UNKNOWN_EXIT);
         release.extend(replay.welcome.terms.iter().filter_map(|term| {
             let id = TermId(term.term);
             state
@@ -521,7 +529,17 @@ impl Shared {
         if !state.prompt_due.is_empty() || state.power.has_leases() {
             self.controls_changed.notify_one();
         }
+        drop(state);
+        for id in confirmed_exits.into_keys() {
+            self.observe_exit(id);
+        }
         Ok(release)
+    }
+
+    fn observe_exit(&self, id: TermId) {
+        if let Some(observer) = self.exit_observer.get() {
+            observer(id);
+        }
     }
 
     fn validate(state: &State, link: &Link, replay: &Replay) -> Result<(), RuntimeError> {
@@ -643,13 +661,16 @@ impl Shared {
                 }
             }
             Msg::Exited { term, code, signal } => {
-                if state.owns(link, TermId(term))
-                    && state.exit(TermId(term), ExitInfo { code, signal })
-                {
+                let id = TermId(term);
+                let changed = state.owns(link, id) && state.exit(id, ExitInfo { code, signal });
+                if changed {
                     self.saver.dirty();
                     self.changed.notify_all();
                 }
                 drop(state);
+                if changed && (code.is_some() || signal.is_some()) {
+                    self.observe_exit(id);
+                }
                 drop(link.send(&Msg::Release { term }));
             }
             _ => {}
