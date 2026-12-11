@@ -25,6 +25,28 @@
 - 봇 대화 원문 보관
 - 보류: Linux 검증, macOS Developer ID 서명
 
+## 2026-12-11 모바일 GUI와 Android 푸시 인수
+
+에뮬레이터·시뮬레이터 기준으로 확인했다. Android 16(API 36) Google APIs arm64 `krill-api36`의 Release APK(0.3.0, versionCode 2001)와 iPhone 18 Pro(iOS 27.2) 시뮬레이터의 Debug 앱을 사용했다. 데몬은 이 워크트리에서 빌드해 별도 소켓과 데이터 디렉터리로 실행했다. 실물 휴대전화에서 시험하거나 푸시를 보내지 않았다. [GUI 인수 판정](gui-acceptance.md#목표별-판정).
+
+| 항목 | 확인 결과 |
+| --- | --- |
+| ① 첫 연결 | Android 에뮬레이터 카메라가 시험용 QR을 인식하지 못해 앱의 ‘주소 붙여넣기’로 격리 데몬에 페어링하고 M1을 열었다. iOS는 제품 클라이언트로 등록한 시험용 페어링을 시뮬레이터 앱에 넣어 이후 항목을 확인했다. |
+| ② M1 정렬 | Android와 iOS에서 ‘응답 필요’ 세션이 완료·작업 중 세션보다 위에 표시됐다. |
+| ③ M2 승인 | Android의 Claude 승인 카드에서 `Yes`를 누르자 원격 PTY에 `1`이 전달되고 카드가 사라졌다. |
+| ④ Chat 답장 | Android Chat에서 `7319`로 끝나는 답장을 보냈다. 입력한 내용이 붙여넣기 제어 시퀀스와 줄바꿈을 포함해 원격 PTY에 전달됐다. |
+| ⑤ 한글 입력 | iOS 한국어 키보드에서 `한글`을, Android Gboard 한국어 두벌식에서 `한국`을 입력했다. `iutf8`을 켠 시험용 M3 PTY에서 각각 줄바꿈까지 정확한 UTF-8 바이트를 확인했다. Android는 후보를 골라 `한국`을 확정했고, 스페이스로 확정한 시험에서는 `한국` 뒤에 공백 한 칸이 전달됐다. |
+| ⑥ 5분 뒤 크기 복원 | 로컬 CLI가 붙은 106×32 PTY를 iOS M3에서 49×26으로 줄였다. 앱을 백그라운드에 둔 뒤 295초에도 `phone_sized`와 49×26을 유지했고, 305초에 `desktop`과 106×32로 돌아왔다. |
+| ⑦ `blocked` 푸시 | Android 화면을 `KEYCODE_POWER`로 끈 뒤 ‘응답이 필요해요’가 게시됐다. 화면이 꺼져 있었음을 수신 전후에 확인했다. 화면을 켜고 알림을 누르자 해당 세션의 M2와 승인 카드가 열렸다. |
+| `inbox` 푸시 | 실제 비서 터미널의 `krill notify`로 ‘검토할 항목이 있어요’를 수신하고, 알림을 눌러 생성한 항목의 제목과 본문을 확인했다. 기본 설정(Lavapipe)과 `-gpu swiftshader_indirect`에서 앱 프로세스 종료·백그라운드·포그라운드 상태를 각각 재시험했다. 6건 모두 해당 항목 상세가 열렸고, `blocked` 대조군도 두 모드에서 M2가 열렸다. 포그라운드 탭은 앱이 연결을 끊었을 때 받은 알림을 앱을 다시 열고 눌러 확인했다. |
+| `decision` 푸시 | 격리 데몬에서 결정 묶음을 올려 ‘결정이 필요해요’를 수신했다. 알림을 눌러 DecisionReview의 묶음 제목, 질문, 추천 선택지, 답변 버튼을 확인했다. |
+
+최초 `inbox` 알림을 눌렀을 때는 Flutter의 `1.raster` 스레드에서 `libflutter.so`의 널 포인터 참조로 `SIGSEGV`가 한 번 발생했다. tombstone과 백트레이스를 임시 시험 디렉터리에 보관했다. 동일 APK의 두 그래픽 모드 재시험에서 종료가 재현되지 않아 원인은 확인하지 못했다.
+
+Firebase를 켠 초기 Release APK에서는 리소스 축소 과정에서 알림 아이콘이 빠져 알림 권한 요청과 푸시 등록까지 진행되지 않았다. `09122cb9`에서 `tools:keep="@drawable/ic_krill_notification"`으로 이 아이콘만 보존했다. 축소를 켠 채 다시 빌드해 `aapt2 dump resources`에서 `drawable/ic_krill_notification`과 `krill_push_enabled=true`를 확인했다. 새로 페어링한 뒤 앱이 알림 권한을 물었고, 허용 뒤 격리 데몬의 기기 목록에 `push=true`가 표시됐다. 게이트웨이는 앞서 배포한 `1f710fdd-cc6a-4b7d-9626-7db4a5439c0d`를 사용했다. Firebase 설정 사본은 빌드가 끝난 뒤 지웠다.
+
+SwiftShader 모드에서 세션 3개를 보인 M1의 Release APK TOTAL PSS를 `adb shell dumpsys meminfo dev.krill.app`으로 3회 측정했다. 129,519 KiB, 136,218 KiB, 136,206 KiB였고 중앙값은 136,206 KiB(약 133.0 MiB)였다.
+
 ## 2026-12-11 앱 Inbox 승인·위키·소스 컨트롤
 
 - `origin/main`의 봇 메모리 마이그레이션 9와 orchestration 마이그레이션 10을 유지했다. 데몬과 게이트웨이는 결정 알림 `decision`과 새 Inbox 항목 알림 `inbox`를 모두 처리한다.
