@@ -400,7 +400,7 @@ fn summary_is_noted_in_home_chat_and_notified() {
 }
 
 #[test]
-fn restart_closes_orphaned_runs() {
+fn restart_marks_untracked_launch_uncertain() {
     let mut fixture = Launcher::start();
     fixture.create("alpha", "member");
     let job = create_job(&mut fixture, "hourly", "never");
@@ -428,15 +428,23 @@ fn restart_closes_orphaned_runs() {
         })
         .unwrap();
     fixture.restart();
-    // A run without a terminal never started: skipped, with no failure counted.
+    // A legacy row can have launched before its terminal was persisted.
     assert_eq!(
         runs(&mut fixture, job),
-        [("skipped".into(), None, Some("daemon restarted".into()))]
+        [(
+            "failed".into(),
+            None,
+            Some("daemon restarted before launch could be verified".into())
+        )]
     );
     let shown = fixture
         .client
         .call("bots.job_show", json!({"key": user_key("s"), "id": job}));
     assert_eq!(shown["job"]["failure_streak"], 0);
+    let wire = fixture
+        .client
+        .call("bots.job_runs", json!({"id": job, "limit": 10}));
+    assert_eq!(wire["runs"][0]["launch_uncertain"], true);
     assert_eq!(
         runs(&mut fixture, dead_job),
         [("failed".into(), Some(dead), Some("daemon restarted".into()))]
@@ -921,4 +929,86 @@ fn agent_sessions_cannot_replace_bot_env() {
         assert_eq!(name, marker);
         assert_eq!(env, json!([marker, "PATH"]));
     }
+}
+
+#[test]
+fn job_launcher_receives_the_run_id_before_launch() {
+    let mut fixture = Launcher::start();
+    fixture.create("alpha", "member");
+    let (terminal, _input, _ready) = fixture.silent_agent("tagged");
+    let job = create_job(&mut fixture, "tagged", "never");
+    let cli = fixture.daemon.home.join("fake-krill");
+    let env_log = fixture.daemon.home.join("launch-run-id");
+    let old = fs::read_to_string(&cli).unwrap();
+    fs::write(
+        &cli,
+        old.replacen(
+            "#!/bin/sh\n",
+            &format!(
+                "#!/bin/sh\nprintf '%s' \"$KRILL_JOB_RUN_ID\" > '{}'\n",
+                env_log.display()
+            ),
+            1,
+        ),
+    )
+    .unwrap();
+    let started = job_call(
+        &mut fixture.client,
+        0,
+        ("job_run", "tagged-run"),
+        json!({"id": job}),
+    )
+    .unwrap();
+    wait_for(|| runs(&mut fixture, job).first().and_then(|run| run.1) == Some(terminal));
+    let id = started["run_id"].as_i64().unwrap();
+    assert_eq!(fs::read_to_string(env_log).unwrap(), id.to_string());
+}
+
+#[test]
+fn restart_relaunches_only_recent_queued_runs() {
+    let mut fixture = Launcher::start();
+    fixture.create("alpha", "member");
+    let recent = create_job(&mut fixture, "recent", "never");
+    let expired = create_job(&mut fixture, "expired", "never");
+    let (terminal, _input, _ready) = fixture.silent_agent("recent");
+    store(&fixture)
+        .write(|tx| {
+            let _recent = krill_core::bots::jobs::start_now(tx, recent, unix_ms())?;
+            let _old = krill_core::bots::jobs::start_now(tx, expired, unix_ms() - HOUR)?;
+            Ok(())
+        })
+        .unwrap();
+    fixture.restart();
+    wait_for(|| runs(&mut fixture, recent).first().and_then(|run| run.1) == Some(terminal));
+    assert_eq!(fixture.launches(), 1);
+    wait_for(|| statuses(&mut fixture, expired) == ["skipped"]);
+}
+
+#[test]
+fn restart_adopts_the_terminal_of_a_launch_without_a_recorded_result() {
+    use krill_core::bots::jobs;
+
+    let mut fixture = Launcher::start();
+    fixture.create("alpha", "member");
+    let job = create_job(&mut fixture, "recover-launch", "never");
+    let run = store(&fixture)
+        .write(|tx| {
+            let claim = jobs::start_now(tx, job, unix_ms())?;
+            jobs::begin_launch(tx, claim.run_id)?;
+            Ok(claim.run_id)
+        })
+        .unwrap();
+    let mut params = fixture.daemon.run_params("exec /bin/cat");
+    params["label"] = json!("job:alpha:recover-launch");
+    params["agent"] = json!("claude");
+    params["env"] = json!([["KRILL_JOB_RUN_ID", run.to_string()]]);
+    let terminal = fixture.client.call("run", params.clone())["id"]
+        .as_u64()
+        .unwrap();
+    let replay = fixture.client.call("run", params);
+    assert_eq!(replay["id"], terminal);
+    assert_eq!(runs(&mut fixture, job)[0].1, None);
+    fixture.restart();
+    assert_eq!(runs(&mut fixture, job)[0].1, Some(terminal));
+    assert_eq!(fixture.launches(), 0);
 }

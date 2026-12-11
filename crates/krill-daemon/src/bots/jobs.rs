@@ -18,7 +18,7 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use krill_core::bots::config::{self, BotsConfig};
-use krill_core::bots::jobs::{self, Claim};
+use krill_core::bots::jobs::{self, Claim, Recovery};
 use krill_core::bots::registry::{self, Bot, BotRole};
 use krill_core::store::{StoreError, Transaction};
 use krill_protocol::agent::AgentSession;
@@ -30,7 +30,7 @@ use super::launcher::{self, LaunchError, LaunchSpec};
 use super::look_around::{self, LookKind};
 use super::memory;
 use crate::platform::TERMINATE_SIGNAL;
-use crate::runtime::{DomainEvent, TermId, TermState, diagnostic};
+use crate::runtime::{DomainEvent, JOB_RUN_ENV, TermId, TermState, diagnostic};
 use crate::server::Server;
 use crate::wiki::curate::{self, CURATE_JOB, Prepared};
 
@@ -87,6 +87,7 @@ pub(crate) struct Runner {
 struct State {
     /// Claimed runs waiting for a free slot.
     queue: VecDeque<Claim>,
+    recovery: Option<RecoveryCursor>,
     /// Launch threads that have not reported back yet.
     launching: usize,
     /// Running job terminals by run id.
@@ -97,7 +98,30 @@ struct State {
     stopping: bool,
 }
 
+#[derive(Clone, Copy)]
+struct RecoveryCursor {
+    after: i64,
+    through: i64,
+}
+
 impl State {
+    /// Reads at most one page and only when the regular launch queue can accept it.
+    fn read_recovery(&mut self, server: &Server, limit: usize) {
+        if self.launching + self.watched.len() >= limit || !self.queue.is_empty() {
+            return;
+        }
+        let Some(cursor) = self.recovery else {
+            return;
+        };
+        match queued_recovery(server, cursor) {
+            Ok((cursor, claims)) => {
+                self.recovery = cursor;
+                self.queue.extend(claims);
+            }
+            Err(error) => diagnostic(format_args!("cannot recover queued jobs: {error}")),
+        }
+    }
+
     /// Moves queued runs into free slots and returns the ones whose thread could not start.
     fn fill(
         &mut self,
@@ -169,6 +193,7 @@ impl Runner {
                 .into_iter()
                 .partition(JoinHandle::is_finished);
             state.launches = running;
+            state.read_recovery(server, limit);
             unstarted = state.fill(limit, |claim| self.spawn_launch(claim));
             finished
         };
@@ -322,37 +347,98 @@ pub(crate) fn run_due(server: &Server, now: i64) {
     server.clock.rearm();
 }
 
-/// Closes runs left `running` by an earlier daemon and keeps watching live ones.
-///
-/// A run that never got a terminal was still queued and ends as skipped; one whose terminal
-/// has exited or disappeared ends as failed. Both carry the summary "daemon restarted".
+/// Time after a claim during which a run that certainly never launched may be started.
+const RECOVERY_GRACE_MS: i64 = 5 * 60 * 1000;
+
+/// Adopts launched terminals and submits known queued runs that are still within the grace period.
 pub(crate) fn recover(server: &Server) {
-    let running = server.store.with(|store| store.tx(jobs::running));
-    let running = match running {
-        Ok(running) => running,
-        Err(error) => {
-            diagnostic(format_args!("cannot read running jobs: {error}"));
-            return;
+    match recover_terminals(server) {
+        Ok(through) => {
+            server.jobs.lock().recovery = Some(RecoveryCursor { after: 0, through });
+            server.jobs.pump(server);
         }
-    };
-    for (run, job, terminal) in running {
-        let outcome = match terminal.map(|id| live_terminal(server, id)) {
-            Some(Some(terminal)) => {
-                server.jobs.watch(run, job, terminal, false);
-                continue;
-            }
-            // A run without a terminal was still queued and never started.
-            None => Outcome::skipped("daemon restarted"),
-            Some(None) => Outcome::failed("daemon restarted"),
-        };
-        finish::close(server, run, job, &outcome);
+        Err(error) => diagnostic(format_args!("cannot recover jobs: {error}")),
     }
 }
 
-fn live_terminal(server: &Server, id: i64) -> Option<TermId> {
-    let id = TermId(u32::try_from(id).ok()?);
-    let info = server.runtime.terminal(id).ok()?;
-    (!matches!(info.state, TermState::Exited(_))).then_some(id)
+fn recover_terminals(server: &Server) -> Result<i64, StoreError> {
+    let through = read(server, jobs::recovery_bound)?;
+    let mut after = 0;
+    // Adopt existing terminals first so recovered queued runs obey the normal slot limit.
+    loop {
+        let page = read(server, |tx| jobs::recovery_page(tx, after, through, false))?;
+        if page.is_empty() {
+            return Ok(through);
+        }
+        for run in page {
+            after = run.id;
+            recover_terminal(server, &run)?;
+        }
+    }
+}
+
+fn queued_recovery(
+    server: &Server,
+    cursor: RecoveryCursor,
+) -> Result<(Option<RecoveryCursor>, Vec<Claim>), StoreError> {
+    read(server, |tx| {
+        let page = jobs::recovery_page(tx, cursor.after, cursor.through, true)?;
+        let next = page.last().map(|run| RecoveryCursor {
+            after: run.id,
+            ..cursor
+        });
+        let claims = page
+            .iter()
+            .map(|run| recover_claim(tx, run))
+            .collect::<Result<_, _>>()?;
+        Ok((next, claims))
+    })
+}
+
+fn recover_claim(tx: &Transaction<'_>, run: &Recovery) -> Result<Claim, StoreError> {
+    let job = jobs::get(tx, run.job_id)?.ok_or_else(|| StoreError::Orchestration {
+        code: jobs::JOB_NOT_FOUND,
+        message: format!("job {} could not be recovered", run.job_id),
+    })?;
+    Ok(Claim {
+        job,
+        run_id: run.id,
+        missed: 0,
+        manual: run.manual,
+        recover_before: Some(run.started_at.saturating_add(RECOVERY_GRACE_MS)),
+    })
+}
+
+fn recover_terminal(server: &Server, run: &Recovery) -> Result<(), StoreError> {
+    let terminal = match run.terminal {
+        Some(id) => u32::try_from(id)
+            .ok()
+            .and_then(|id| server.runtime.terminal(TermId(id)).ok()),
+        None => server.runtime.job_terminal(run.id),
+    };
+    let outcome = match terminal {
+        Some(info)
+            if matches!(info.state, TermState::Running | TermState::Unreachable)
+                && info.pid != 0 =>
+        {
+            write(server, |tx| {
+                jobs::set_run_terminal(tx, run.id, i64::from(info.id.0))
+            })?;
+            persist_session(server, info.id);
+            server.jobs.watch(run.id, run.job_id, info.id, false);
+            return Ok(());
+        }
+        Some(info) if matches!(info.state, TermState::Exited(exit) if exit.code.is_some() || exit.signal.is_some()) =>
+        {
+            write(server, |tx| {
+                jobs::set_run_terminal(tx, run.id, i64::from(info.id.0))
+            })?;
+            Outcome::failed("daemon restarted")
+        }
+        _ => Outcome::uncertain("daemon restarted before launch could be verified"),
+    };
+    finish::close(server, run.id, run.job_id, &outcome);
+    Ok(())
 }
 
 /// Where a job session starts: an absolute path, a home-relative `~/` path, or a worktree
@@ -387,6 +473,7 @@ fn spec(bot: &Bot, claim: &Claim) -> io::Result<LaunchSpec> {
     let (cwd, worktree) = place(claim.job.cwd.as_deref(), &bot.home);
     let mut extra_env = session_env();
     extra_env.push(("KRILL_JOB_ID".into(), claim.job.id.to_string()));
+    extra_env.push((JOB_RUN_ENV.into(), claim.run_id.to_string()));
     Ok(LaunchSpec {
         agent: bot.agent,
         cwd,
@@ -515,7 +602,31 @@ fn is_curate(bot: &Bot, claim: &Claim) -> bool {
 fn launch_run(server: &Server, claim: &Claim) {
     let run = claim.run_id;
     let job = claim.job.id;
-    match start_session(server, claim) {
+    if claim
+        .recover_before
+        .is_some_and(|deadline| super::clock::wall_ms() > deadline)
+    {
+        let skipped = Outcome::skipped("daemon restarted after the launch grace period");
+        finish::close(server, run, job, &skipped);
+        server.jobs.launch_failed();
+        server.jobs.pump(server);
+        return;
+    }
+    if let Err(error) = write(server, |tx| jobs::begin_launch(tx, run)) {
+        diagnostic(format_args!("cannot begin job {job} run {run}: {error}"));
+        server.jobs.launch_failed();
+        server.jobs.pump(server);
+        return;
+    }
+    let result =
+        start_session(server, claim).or_else(|outcome| match server.runtime.job_terminal(run) {
+            Some(info) if info.pid != 0 => Ok(i64::from(info.id.0)),
+            Some(_) => Err(Outcome::uncertain(
+                "the launcher did not confirm the terminal",
+            )),
+            None => Err(outcome),
+        });
+    match result {
         Ok(terminal) => {
             let recorded = write(server, |tx| jobs::set_run_terminal(tx, run, terminal));
             match (recorded, u32::try_from(terminal)) {

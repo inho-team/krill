@@ -155,6 +155,7 @@ fn key() -> RequestKey {
     RequestKey {
         caller: Caller { terminal },
         request_id: Uuid::new_v4().to_string(),
+        replay_only: false,
     }
 }
 

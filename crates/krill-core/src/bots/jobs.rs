@@ -197,6 +197,8 @@ pub struct Claim {
     pub missed: u32,
     /// Whether someone started this run by hand with [`start_now`] rather than the schedule.
     pub manual: bool,
+    /// Deadline for relaunching a queued run from an earlier daemon.
+    pub recover_before: Option<i64>,
 }
 
 /// Matches jobs whose bot is not archived; an archived bot's jobs are never claimed.
@@ -498,11 +500,11 @@ fn is_running(tx: &Transaction<'_>, job_id: i64) -> Result<bool, StoreError> {
         .is_some())
 }
 
-fn start_run(tx: &Transaction<'_>, job_id: i64, now: i64) -> Result<i64, StoreError> {
+fn start_run(tx: &Transaction<'_>, job_id: i64, now: i64, manual: bool) -> Result<i64, StoreError> {
     let run_id = tx.query_row(
-        "INSERT INTO job_runs (job_id, started_at, status) VALUES (?1, ?2, 'running')
-         RETURNING id",
-        (job_id, now),
+        "INSERT INTO job_runs (job_id, started_at, status, launch_stage, manual)
+         VALUES (?1, ?2, 'running', 1, ?3) RETURNING id",
+        (job_id, now, manual),
         |row| row.get(0),
     )?;
     tx.execute(
@@ -570,13 +572,14 @@ fn start_claimed(
         set_last_status(tx, job_id, RunStatus::Skipped)?;
         return Ok(None);
     }
-    let run_id = start_run(tx, job_id, now)?;
+    let run_id = start_run(tx, job_id, now, false)?;
     let job = get(tx, job_id)?.ok_or_else(|| not_found(job_id))?;
     Ok(Some(Claim {
         job,
         run_id,
         missed,
         manual: false,
+        recover_before: None,
     }))
 }
 
@@ -606,6 +609,94 @@ pub fn claim_due(tx: &Transaction<'_>, now: i64, tz: &TimeZone) -> Result<Vec<Cl
     Ok(claims)
 }
 
+/// Records that the launcher is about to attempt its first side effect.
+///
+/// # Errors
+///
+/// Returns an error if the run could not be moved out of the queue.
+pub fn begin_launch(tx: &Transaction<'_>, run_id: i64) -> Result<(), StoreError> {
+    let changed = tx.execute(
+        "UPDATE job_runs SET launch_stage = 2
+         WHERE id = ?1 AND status = 'running' AND launch_stage = 1",
+        [run_id],
+    )?;
+    if changed == 0 {
+        return Err(run_not_running(run_id));
+    }
+    Ok(())
+}
+
+/// Checks that a delayed terminal request still belongs to a launching run.
+///
+/// # Errors
+///
+/// Returns a database error if the run could not be checked.
+pub fn launching(tx: &Transaction<'_>, run_id: i64) -> Result<bool, StoreError> {
+    Ok(tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM job_runs WHERE id = ?1
+         AND status = 'running' AND launch_stage = 2 AND terminal IS NULL)",
+        [run_id],
+        |row| row.get(0),
+    )?)
+}
+
+/// A still-open run and the evidence used to recover it.
+pub struct Recovery {
+    /// The persistent run id.
+    pub id: i64,
+    /// The job that was claimed.
+    pub job_id: i64,
+    /// The already recorded terminal, if any.
+    pub terminal: Option<i64>,
+    /// When the schedule or manual command claimed the run.
+    pub started_at: i64,
+    /// Whether the launch came from a manual command.
+    pub manual: bool,
+}
+
+/// Reads the last run id that belongs to recovery on startup.
+///
+/// # Errors
+///
+/// Returns a database error if the query fails.
+pub fn recovery_bound(tx: &Transaction<'_>) -> Result<i64, StoreError> {
+    Ok(
+        tx.query_row("SELECT COALESCE(MAX(id), 0) FROM job_runs", [], |row| {
+            row.get(0)
+        })?,
+    )
+}
+
+/// Reads one page of queued or already dispatched runs, oldest first.
+///
+/// # Errors
+///
+/// Returns a database error if the query fails.
+pub fn recovery_page(
+    tx: &Transaction<'_>,
+    after: i64,
+    through: i64,
+    queued: bool,
+) -> Result<Vec<Recovery>, StoreError> {
+    let mut query = tx.prepare(
+        "SELECT id, job_id, terminal, started_at, manual
+         FROM job_runs WHERE status = 'running' AND id > ?1 AND id <= ?2
+           AND (launch_stage = 1 AND terminal IS NULL) = ?3
+         ORDER BY id LIMIT 32",
+    )?;
+    Ok(query
+        .query_map((after, through, queued), |row| {
+            Ok(Recovery {
+                id: row.get(0)?,
+                job_id: row.get(1)?,
+                terminal: row.get(2)?,
+                started_at: row.get(3)?,
+                manual: row.get(4)?,
+            })
+        })?
+        .collect::<Result<_, _>>()?)
+}
+
 /// Ends a running run and updates its job's status and failure streak.
 ///
 /// A failure adds to the streak and success clears it; the third failure in a row disables the
@@ -622,6 +713,31 @@ pub fn finish_run(
     summary: Option<&str>,
     now: i64,
 ) -> Result<Finish, StoreError> {
+    finish(tx, run_id, status, summary, now, false)
+}
+
+/// Marks a run whose launcher may have started without enough evidence to adopt it.
+///
+/// # Errors
+///
+/// Returns an error if the run is closed or the database update fails.
+pub fn finish_uncertain(
+    tx: &Transaction<'_>,
+    run_id: i64,
+    summary: Option<&str>,
+    now: i64,
+) -> Result<Finish, StoreError> {
+    finish(tx, run_id, RunStatus::Failed, summary, now, true)
+}
+
+fn finish(
+    tx: &Transaction<'_>,
+    run_id: i64,
+    status: RunStatus,
+    summary: Option<&str>,
+    now: i64,
+    uncertain: bool,
+) -> Result<Finish, StoreError> {
     if status == RunStatus::Running {
         return Err(rejected(
             errors::INVALID_PARAMS,
@@ -630,24 +746,29 @@ pub fn finish_run(
     }
     let job_id: i64 = tx
         .query_row(
-            "UPDATE job_runs SET status = ?2, ended_at = ?3, summary = ?4
+            "UPDATE job_runs SET status = ?2, ended_at = ?3, summary = ?4,
+               launch_stage = CASE WHEN ?5 THEN 3 ELSE launch_stage END
              WHERE id = ?1 AND status = 'running' RETURNING job_id",
-            (run_id, status.as_str(), now, summary),
+            (run_id, status.as_str(), now, summary, uncertain),
             |row| row.get(0),
         )
         .optional()?
         .ok_or_else(|| run_not_running(run_id))?;
     let (streak, enabled): (i64, i64) = tx.query_row(
         "UPDATE jobs SET last_status = ?2,
-                         failure_streak = CASE ?2 WHEN 'failed' THEN failure_streak + 1
-                                                  WHEN 'ok' THEN 0
-                                                  ELSE failure_streak END
+                         failure_streak = CASE WHEN ?3 THEN failure_streak
+                                               WHEN ?2 = 'failed' THEN failure_streak + 1
+                                               WHEN ?2 = 'ok' THEN 0
+                                               ELSE failure_streak END
          WHERE id = ?1 RETURNING failure_streak, enabled",
-        (job_id, status.as_str()),
+        (job_id, status.as_str(), uncertain),
         |row| Ok((row.get(0)?, row.get(1)?)),
     )?;
     let failure_streak = u32::try_from(streak).unwrap_or(u32::MAX);
-    let disabled = status == RunStatus::Failed && failure_streak >= FAILURE_LIMIT && enabled != 0;
+    let disabled = !uncertain
+        && status == RunStatus::Failed
+        && failure_streak >= FAILURE_LIMIT
+        && enabled != 0;
     if disabled {
         tx.execute("UPDATE jobs SET enabled = 0 WHERE id = ?1", [job_id])
             .map(drop)?;
@@ -689,6 +810,8 @@ pub struct JobRun {
     pub terminal: Option<i64>,
     /// The agent's summary or the failure reason.
     pub summary: Option<String>,
+    /// The launch could not be verified after an interruption.
+    pub launch_uncertain: bool,
 }
 
 fn read_run(row: &Row<'_>) -> rusqlite::Result<JobRun> {
@@ -700,6 +823,7 @@ fn read_run(row: &Row<'_>) -> rusqlite::Result<JobRun> {
         status: parse_column(row, 4)?,
         terminal: row.get(5)?,
         summary: row.get(6)?,
+        launch_uncertain: row.get(7)?,
     })
 }
 
@@ -713,7 +837,7 @@ pub fn runs(tx: &Transaction<'_>, job_id: i64, limit: u32) -> Result<Vec<JobRun>
         return Err(not_found(job_id));
     }
     let mut query = tx.prepare(
-        "SELECT id, job_id, started_at, ended_at, status, terminal, summary
+        "SELECT id, job_id, started_at, ended_at, status, terminal, summary, launch_stage = 3
          FROM job_runs WHERE job_id = ?1 ORDER BY id DESC LIMIT ?2",
     )?;
     Ok(query
@@ -742,7 +866,7 @@ pub struct JobRunSummary {
 pub fn ended_since(tx: &Transaction<'_>, since: i64) -> Result<Vec<JobRunSummary>, StoreError> {
     let mut query = tx.prepare(
         "SELECT r.id, r.job_id, r.started_at, r.ended_at, r.status, r.terminal, r.summary,
-                j.bot, j.name
+                r.launch_stage = 3, j.bot, j.name
          FROM job_runs r JOIN jobs j ON j.id = r.job_id
          WHERE r.ended_at >= ?1 AND r.status IN ('ok', 'failed')
          ORDER BY r.ended_at, r.id",
@@ -751,8 +875,8 @@ pub fn ended_since(tx: &Transaction<'_>, since: i64) -> Result<Vec<JobRunSummary
         .query_map([since], |row| {
             Ok(JobRunSummary {
                 run: read_run(row)?,
-                bot: row.get(7)?,
-                name: row.get(8)?,
+                bot: row.get(8)?,
+                name: row.get(9)?,
             })
         })?
         .collect::<Result<_, _>>()?)
@@ -800,13 +924,14 @@ pub fn start_now(tx: &Transaction<'_>, job_id: i64, now: i64) -> Result<Claim, S
             format!("job {job_id} is still running"),
         ));
     }
-    let run_id = start_run(tx, job_id, now)?;
+    let run_id = start_run(tx, job_id, now, true)?;
     let job = get(tx, job_id)?.ok_or_else(|| not_found(job_id))?;
     Ok(Claim {
         job,
         run_id,
         missed: 0,
         manual: true,
+        recover_before: None,
     })
 }
 
@@ -821,7 +946,8 @@ pub fn set_run_terminal(
     terminal: i64,
 ) -> Result<(), StoreError> {
     let changed = tx.execute(
-        "UPDATE job_runs SET terminal = ?2 WHERE id = ?1 AND status = 'running'",
+        "UPDATE job_runs SET terminal = ?2 WHERE id = ?1 AND status = 'running'
+           AND (terminal IS NULL OR terminal = ?2)",
         (run_id, terminal),
     )?;
     if changed == 0 {

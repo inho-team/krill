@@ -473,6 +473,98 @@ pub fn get(tx: &Transaction<'_>, sequence: i64) -> Result<Option<Message>, Store
     ).optional()?)
 }
 
+const RETURN_BATCH: u32 = 32;
+const RETURN_SUBJECT: &str = "Unread worker mail returned";
+
+pub(super) fn return_unread(
+    tx: &Transaction<'_>,
+    dispatch: &super::dispatches::Dispatch,
+    coordinator: TermId,
+    reason: &str,
+    now: i64,
+) -> Result<(), StoreError> {
+    let Some(terminal) = dispatch.terminal_id else {
+        return Ok(());
+    };
+    let batch = Batch {
+        types: &[],
+        limit: RETURN_BATCH,
+    };
+    loop {
+        let unread = peek(tx, terminal, &batch)?;
+        if unread.is_empty() {
+            return Ok(());
+        }
+        for original in unread {
+            let recipient = return_address(tx, &original.sender, terminal, coordinator)?;
+            let payload = serde_json::json!({
+                "returned_sequence": original.sequence,
+                "subject": original.subject,
+                "reason": reason,
+            });
+            let returned = NewMessage {
+                sender: Address::Dispatch(dispatch.id),
+                recipient,
+                run_id: Some(dispatch.run_id),
+                kind: "escalation",
+                subject: RETURN_SUBJECT,
+                body: &original.body,
+                thread: Some(original.sequence),
+                payload: Some(&payload),
+                hop: 0,
+                wake: true,
+            };
+            let _returned = insert_pending(tx, &returned, now)?;
+            mark_read(tx, &[original.sequence])?;
+        }
+    }
+}
+
+fn return_address(
+    tx: &Transaction<'_>,
+    sender: &str,
+    terminal: TermId,
+    coordinator: TermId,
+) -> Result<Address, StoreError> {
+    let fallback = Address::Terminal(coordinator);
+    let Ok(sender) = sender.parse::<Address>() else {
+        return Ok(fallback);
+    };
+    match resolve(tx, &sender) {
+        Ok((Some(id), _)) if id != terminal => Ok(sender),
+        Ok((None, _)) if matches!(sender, Address::Bot(_)) => Ok(sender),
+        Ok(_) | Err(StoreError::Orchestration { .. }) => Ok(fallback),
+        Err(error) => Err(error),
+    }
+}
+
+/// Reads a bounded page of terminal mailboxes to notify for a confirmed worker exit.
+///
+/// # Errors
+///
+/// Returns a storage error if the returned mail cannot be queried.
+pub fn returned_to(
+    tx: &Transaction<'_>,
+    dispatch: i64,
+    after: TermId,
+) -> Result<Vec<TermId>, StoreError> {
+    let mut query = tx.prepare(
+        "SELECT DISTINCT recipient_terminal_id FROM messages
+         WHERE sender = ?1 AND subject = ?2 AND recipient_terminal_id > ?3 AND read = 0
+         ORDER BY recipient_terminal_id LIMIT ?4",
+    )?;
+    collect(
+        &mut query,
+        (
+            Address::Dispatch(dispatch).to_string(),
+            RETURN_SUBJECT,
+            after,
+            RETURN_BATCH,
+        ),
+        |row| row.get(0),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::Path;

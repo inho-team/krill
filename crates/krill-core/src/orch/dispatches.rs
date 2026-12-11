@@ -905,6 +905,73 @@ pub fn current(tx: &Transaction<'_>, terminal: TermId) -> Result<Option<Dispatch
         .optional()?)
 }
 
+/// Records a stop intent until the worker's exit is confirmed.
+///
+/// # Errors
+///
+/// Returns a storage error if the intent cannot be recorded.
+pub fn request_stop(tx: &Transaction<'_>, id: i64, generation: i64) -> Result<(), StoreError> {
+    tx.execute(
+        "UPDATE dispatches SET stop_generation = ?2 WHERE id = ?1",
+        (id, generation),
+    )
+    .map(drop)?;
+    Ok(())
+}
+
+/// Settles a confirmed termination of the same holder and terminal generation.
+///
+/// A reported success stays in verification unless a stop was requested.
+///
+/// # Errors
+///
+/// Returns a storage error if the exit, report, or unread returns cannot be saved.
+pub fn reconcile_exit(
+    tx: &Transaction<'_>,
+    worker: WorkerIdentity,
+    generation: i64,
+    reason: &str,
+    policy: &Policy,
+    now: i64,
+) -> Result<Option<(i64, TermId)>, StoreError> {
+    let Some(dispatch) = current(tx, worker.terminal_id)?
+        .filter(|dispatch| dispatch.holder_pid == Some(worker.holder_pid))
+    else {
+        return Ok(None);
+    };
+    let run = runs::get(tx, dispatch.run_id)?.ok_or_else(|| missing("run", dispatch.run_id))?;
+    let requested: Option<i64> = tx.query_row(
+        "SELECT stop_generation FROM dispatches WHERE id = ?1",
+        [dispatch.id],
+        |row| row.get(0),
+    )?;
+    let prior_stop = requested.is_some_and(|requested| requested != generation);
+    if requested == Some(generation) {
+        let _stopped = stop(tx, dispatch.id, policy, now)?;
+    } else if dispatch.status == "dispatched" {
+        let report = serde_json::json!({
+            "outcome": "failed", "reason": "worker_exited", "stop_requested_before_restart": prior_stop,
+        });
+        let sequence = record_report(tx, &dispatch, "Worker exited", reason, &report, now)?;
+        let failure = escalation::Failure {
+            key: "worker_exited",
+            summary: "The worker exited before reporting a result.",
+            body: reason,
+            output: "",
+        };
+        let _failed = fail_attempt(
+            tx,
+            &dispatch,
+            &failure,
+            "failed",
+            Some(sequence),
+            &Completion { policy, now },
+        )?;
+    }
+    messages::return_unread(tx, &dispatch, run.coordinator_terminal_id, reason, now)?;
+    Ok(Some((dispatch.id, run.coordinator_terminal_id)))
+}
+
 /// Marks an active dispatch stopped and fails the task without promoting its dependents.
 ///
 /// # Errors

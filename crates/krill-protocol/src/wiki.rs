@@ -418,6 +418,7 @@ mod tests {
             key: RequestKey {
                 caller: Caller { terminal: u32::MAX },
                 request_id: "f".repeat(36),
+                replay_only: false,
             },
             kind: RawKind::File,
             // The longest file name macOS and Windows allow, in its widest UTF-8 form.

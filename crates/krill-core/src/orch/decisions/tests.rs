@@ -1,16 +1,36 @@
 use krill_protocol::{
     errors,
-    orch::{DecisionDraft, DecisionItem, DecisionOption, DecisionPick},
+    orch::{DecisionAnswer, DecisionDraft, DecisionItem, DecisionOption, DecisionPick},
 };
 
-use super::{
-    Answer, AnswerOutcome, DecisionStatus, answer, append, cancel, create, list, validate,
-};
+use super::{Answer, AnswerOutcome, DecisionStatus, append, cancel, create, list, validate};
 use crate::bots::inbox;
 use crate::orch::{dispatches, messages, runs, tasks, tests::TempRepo};
 use crate::store::{StoreError, Transaction};
 
 const COORDINATOR: u32 = 10;
+
+fn answer(
+    tx: &Transaction<'_>,
+    id: i64,
+    recommended_items: &[u32],
+    picks: &[DecisionPick],
+    now: i64,
+) -> Result<AnswerOutcome, StoreError> {
+    super::answer(
+        tx,
+        &DecisionAnswer {
+            key: None,
+            request_id: "test-answer".into(),
+            id,
+            expected_version: Some(1),
+            recommended: !recommended_items.is_empty(),
+            recommended_items: recommended_items.to_vec(),
+            picks: picks.to_vec(),
+        },
+        now,
+    )
+}
 
 fn fixture(test: impl FnOnce(&Transaction<'_>, i64) -> Result<(), StoreError>) {
     let repo = TempRepo::new();
@@ -158,11 +178,11 @@ fn recommended_fills_all_or_names_missing_items() {
         second.recommended = None;
         second.options.clear();
         let decision = create(tx, run, &draft(vec![first, second]), 3)?;
-        let error = answer(tx, decision.id, true, &[], 4).unwrap_err();
+        let error = answer(tx, decision.id, &[1, 2], &[], 4).unwrap_err();
         assert!(error.to_string().contains('2'));
         assert!(list(tx, run, false)?[0].answers.is_empty());
         let AnswerOutcome::Completed { decision, .. } =
-            answer(tx, decision.id, true, &[text(2, "Details")], 5)?
+            answer(tx, decision.id, &[1, 2], &[text(2, "Details")], 5)?
         else {
             panic!("expected all items to be answered")
         };
@@ -189,7 +209,7 @@ fn partial_answer_keeps_tasks_paused() {
             3,
         )?;
         let AnswerOutcome::Partial(partial) =
-            answer(tx, decision.id, false, &[text(1, "Answer")], 4)?
+            answer(tx, decision.id, &[], &[text(1, "Answer")], 4)?
         else {
             panic!("expected a partial answer")
         };
@@ -221,7 +241,7 @@ fn full_answer_restores_tasks_and_wakes_coordinator() {
         let AnswerOutcome::Completed {
             decision,
             coordinator_message,
-        } = answer(tx, opened.id, true, &[], 4)?
+        } = answer(tx, opened.id, &[1], &[], 4)?
         else {
             panic!("expected completion")
         };
@@ -242,14 +262,14 @@ fn full_answer_restores_tasks_and_wakes_coordinator() {
 }
 
 #[test]
-fn second_different_answer_is_closed() {
+fn second_different_answer_conflicts_after_completion() {
     fixture(|tx, run| {
         let opened = create(tx, run, &draft(vec![item("Choice?", &[])]), 3)?;
-        let _answered = answer(tx, opened.id, true, &[], 4)?;
+        let _answered = answer(tx, opened.id, &[1], &[], 4)?;
         assert!(matches!(
-            answer(tx, opened.id, false, &[text(1, "Different")], 5),
+            answer(tx, opened.id, &[], &[text(1, "Different")], 5),
             Err(StoreError::Orchestration {
-                code: errors::DECISION_CLOSED,
+                code: errors::DECISION_CONFLICT,
                 ..
             })
         ));

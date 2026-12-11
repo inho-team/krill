@@ -13,9 +13,18 @@ const MIGRATIONS: &[(i64, &str)] = &[
     (8, WIKI_SCHEMA),
     (9, BOT_MEMORY_SCHEMA),
     (ORCH_TIERS_VERSION, ORCH_TIERS_SCHEMA),
+    (11, ORCH_RECOVERY_SCHEMA),
 ];
 
 const ORCH_TIERS_VERSION: i64 = 10;
+
+const ORCH_RECOVERY_SCHEMA: &str = r"
+ALTER TABLE dispatches ADD COLUMN stop_generation INTEGER;
+ALTER TABLE decisions ADD COLUMN version INTEGER NOT NULL DEFAULT 1 CHECK (version > 0);
+ALTER TABLE job_runs ADD COLUMN launch_stage INTEGER NOT NULL DEFAULT 0
+    CHECK (launch_stage IN (0, 1, 2, 3));
+ALTER TABLE job_runs ADD COLUMN manual INTEGER NOT NULL DEFAULT 0 CHECK (manual IN (0, 1));
+";
 
 pub(super) fn apply(connection: &mut Connection) -> Result<(), StoreError> {
     let current = connection.pragma_query_one::<i64>(None, "user_version")?;
@@ -666,7 +675,9 @@ CREATE INDEX inbox_open ON inbox(id) WHERE done_at IS NULL;
 
 #[cfg(test)]
 mod tests {
-    use super::{INITIAL_SCHEMA, MIGRATIONS, ORCHESTRATION_SCHEMA, REMOTE_SCHEMA, apply};
+    use super::{
+        INITIAL_SCHEMA, MIGRATIONS, ORCH_TIERS_VERSION, ORCHESTRATION_SCHEMA, REMOTE_SCHEMA, apply,
+    };
     use rusqlite::Connection;
 
     #[test]
@@ -872,8 +883,11 @@ mod tests {
     fn migrates_to_orch_tiers_from_previous_version() -> Result<(), super::StoreError> {
         let mut connection = Connection::open_in_memory()?;
         connection.pragma_update(None, "foreign_keys", true)?;
-        let (&(latest, _), previous) = MIGRATIONS.split_last().expect("tiers migration");
-        for &(version, sql) in previous {
+        let latest = MIGRATIONS.last().expect("latest migration").0;
+        for &(version, sql) in MIGRATIONS
+            .iter()
+            .take_while(|&&(version, _)| version < ORCH_TIERS_VERSION)
+        {
             connection.execute_batch(sql)?;
             connection.pragma_update(None, "user_version", version)?;
         }

@@ -22,8 +22,14 @@ mod worker;
 pub(super) struct Orchestration {
     #[arg(long, global = true)]
     terminal: Option<u32>,
-    #[arg(long, global = true, alias = "retry-request")]
+    #[arg(long, global = true, conflicts_with = "retry_request")]
     request_id: Option<String>,
+    #[arg(
+        long,
+        global = true,
+        help = "기존 영수증을 재생합니다. 영수증이 없으면 실행하지 않습니다."
+    )]
+    retry_request: Option<String>,
     #[command(subcommand)]
     action: Action,
 }
@@ -94,6 +100,10 @@ enum Action {
         id: i64,
     },
     DecisionList(decision::List),
+    #[command(
+        visible_alias = "request-result",
+        about = "실행 대상의 요청 영수증을 조회합니다."
+    )]
     RequestShow {
         #[arg(long)]
         request: String,
@@ -163,6 +173,7 @@ struct Session {
     options: ConnectOptions,
     terminal: Option<u32>,
     request_id: Option<String>,
+    replay_only: bool,
 }
 
 impl Session {
@@ -179,6 +190,7 @@ impl Session {
                 .request_id
                 .clone()
                 .unwrap_or_else(|| Uuid::new_v4().to_string()),
+            replay_only: false,
         })
     }
 
@@ -197,6 +209,17 @@ impl Session {
         request: &P,
         timeout: Duration,
     ) -> Result<R, Error> {
+        if self.replay_only {
+            return self.read(
+                wire::REQUEST_REPLAY,
+                &wire::RequestReplay {
+                    method: method.into(),
+                    request: serde_json::to_value(request)
+                        .map_err(|error| Error::failure(error.to_string()))?,
+                },
+                RPC_TIMEOUT,
+            );
+        }
         let call = || Client::connect(&self.options)?.call_with_timeout(method, request, timeout);
         match call() {
             Err(ClientError::Io(_) | ClientError::Timeout | ClientError::DaemonExited) => call(),
@@ -241,7 +264,8 @@ pub(super) fn execute(args: Orchestration, json: bool) -> Result<(), Error> {
     let session = Session {
         options: options()?,
         terminal: args.terminal,
-        request_id: args.request_id,
+        replay_only: args.retry_request.is_some(),
+        request_id: args.retry_request.or(args.request_id),
     };
     let result = match args.action {
         action @ (Action::RunCreate { .. }
@@ -309,6 +333,7 @@ pub(super) fn execute(args: Orchestration, json: bool) -> Result<(), Error> {
             &wire::RequestKey {
                 caller: session.caller()?,
                 request_id: request,
+                replay_only: false,
             },
             RPC_TIMEOUT,
         ),

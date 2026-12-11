@@ -23,6 +23,8 @@ pub const REQUEST_CONFLICT: &str = "request_conflict";
 
 /// The request may have taken effect before its outcome could be stored.
 pub const REQUEST_UNCONFIRMED: &str = "request_unconfirmed";
+/// A replay-only request has no receipt on the selected target.
+pub const REQUEST_RECEIPT_MISSING: &str = "request_receipt_missing";
 
 /// A fenced task must be assigned to a separate worktree.
 pub const FENCE_REQUIRES_WORKTREE: &str = "fence_requires_worktree";
@@ -41,6 +43,10 @@ pub const DECISION_OPEN: &str = "decision_open";
 
 /// The decision no longer accepts changes.
 pub const DECISION_CLOSED: &str = "decision_closed";
+/// An answer was based on a different version of the decision bundle.
+pub const DECISION_CONFLICT: &str = "decision_conflict";
+/// A client omitted the version it observed when composing an answer.
+pub const DECISION_VERSION_REQUIRED: &str = "decision_version_required";
 
 /// The caller may not answer this decision.
 pub const DECISION_FORBIDDEN: &str = "decision_forbidden";

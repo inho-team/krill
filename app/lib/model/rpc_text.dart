@@ -20,6 +20,7 @@ String rpcText(AppLocalizations l10n, Object error) => switch (rpcCode(error)) {
   'gh_auth' => l10n.scm_gh_auth,
   'unsupported_forge' => l10n.scm_unsupported_forge,
   'wiki_batch_pending' => l10n.wiki_batch_pending,
+  'decision_version_required' => l10n.review_decision_version_required,
   _ => switch (error) {
     RpcFailure(data: {'detail': final String detail}) => detail,
     RpcFailure(:final message) => message,

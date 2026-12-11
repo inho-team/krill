@@ -773,6 +773,7 @@ fn worker_start_retry_spawns_once() {
             terminal: coordinator.parse().unwrap(),
         },
         request_id: "repeat-start".into(),
+        replay_only: false,
     };
     let req = wire::WorkerPrepare {
         key: key.clone(),
@@ -1487,6 +1488,7 @@ fn request_key(terminal: &str, request_id: &str) -> wire::RequestKey {
             terminal: terminal.parse().unwrap(),
         },
         request_id: request_id.into(),
+        replay_only: false,
     }
 }
 
@@ -2259,4 +2261,120 @@ fn takeover_rejects_a_coordinator_without_an_agent() {
         rejected.data.unwrap()["detail"],
         "코디네이터 터미널이 에이전트가 아님"
     );
+}
+
+#[test]
+fn retry_request_without_receipt_cannot_create_a_run() {
+    let f = Fixture::new();
+    let terminal = f.run("exec /bin/cat");
+    let result = orch(&f, &terminal)
+        .args([
+            "--retry-request",
+            "absent",
+            "run-create",
+            "--objective",
+            "Do not run",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(result.status.code(), Some(1));
+    let response: Value = json(&String::from_utf8(result.stdout).unwrap());
+    assert_eq!(response["error"]["code"], "request_receipt_missing");
+}
+
+#[test]
+fn startup_reconciles_exit_that_happened_with_no_daemon() {
+    let f = Fixture::new();
+    let coordinator = f.run("exec /bin/cat");
+    let path = install(
+        &f,
+        r#"#!/bin/sh
+while [ ! -f "$HOME/exit-worker" ]; do sleep 0.05; done
+touch "$HOME/worker-exited"
+exit 17
+"#,
+    );
+    let worker = start_worker(&f, &coordinator, &path, &["--spec", "Watch exit"]);
+    drop(f.ok(&["daemon", "stop"]));
+    fs::write(f.home.join("exit-worker"), "").unwrap();
+    until(|| f.home.join("worker-exited").exists());
+    let dispatch = id(&worker["dispatch_id"]);
+    until(|| {
+        let shown = call(&f, &coordinator, &["worker-show", "--dispatch", &dispatch]);
+        shown["dispatch"]["status"] == "failed"
+    });
+}
+
+#[test]
+fn worker_exit_settles_dispatch_and_returns_unread_mail() {
+    let f = Fixture::new();
+    let coordinator = start_agent(&f, &install(&f, COORDINATOR));
+    let path = install(
+        &f,
+        "#!/bin/sh\nwhile [ ! -f \"$HOME/exit-worker\" ]; do sleep 0.05; done\nexit 17\n",
+    );
+    let worker = start_worker(&f, &coordinator, &path, &["--spec", "Watch exit"]);
+    let dispatch = id(&worker["dispatch_id"]);
+    let address = format!("term:{}", worker["terminal"]);
+    let _sent = call(
+        &f,
+        &coordinator,
+        &[
+            "send",
+            "--to",
+            &address,
+            "--type",
+            "status",
+            "--subject",
+            "Unread",
+            "--body",
+            "Please check this",
+        ],
+    );
+    fs::write(f.home.join("exit-worker"), "").unwrap();
+    until(|| {
+        let shown = call(&f, &coordinator, &["worker-show", "--dispatch", &dispatch]);
+        shown["dispatch"]["status"] == "failed"
+    });
+    let checked = call(&f, &coordinator, &["check"]);
+    let mail = checked["messages"].as_array().unwrap();
+    assert_eq!(mail.len(), 2, "{mail:?}");
+    assert!(mail.iter().any(|m| m["type"] == "worker_done"));
+    assert!(
+        mail.iter()
+            .any(|m| m["payload"]["returned_sequence"].is_i64())
+    );
+}
+
+#[test]
+fn retry_request_replays_only_the_matching_receipt() {
+    let f = Fixture::new();
+    let terminal = f.run("exec /bin/cat");
+    let args = ["run-create", "--objective", "Recorded"];
+    let mut first = vec!["--request-id", "known"];
+    first.extend(args);
+    let recorded = call(&f, &terminal, &first);
+    let mut retry = vec!["--retry-request", "known"];
+    retry.extend(args);
+    assert_eq!(call(&f, &terminal, &retry), recorded);
+    let found = call(&f, &terminal, &["request-result", "--request", "known"]);
+    assert_eq!(found["receipt"]["status"], "completed");
+    let other = f.run("exec /bin/cat");
+    let missing = call(&f, &other, &["request-result", "--request", "known"]);
+    assert_eq!(missing["receipt"]["status"], "absent");
+    let conflict = orch(&f, &terminal)
+        .args([
+            "--retry-request",
+            "known",
+            "run-create",
+            "--objective",
+            "Different",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(conflict.status.code(), Some(1));
+    let result: Value = json(&String::from_utf8(conflict.stdout).unwrap());
+    assert_eq!(result["error"]["code"], errors::REQUEST_CONFLICT);
 }
