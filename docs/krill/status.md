@@ -4,7 +4,7 @@
 
 이 절은 짧게 유지한다. 작업별 기록은 아래 날짜별 절에 쌓는다. 기준은 2026-12-12, 버전은 0.3.0이다.
 
-**크레이트:** `krill-protocol`(와이어 타입), `krill-core`(데몬 공통 기반), `krill-ide`(IDE 엔진), `krill-ai`(AI 엔진), `krill-daemon`(데몬·holder 바이너리), `krill-client`(데몬 연결), `krill-editor`(프런트엔드 공용 편집기 로직), `krill`(CLI), `krill-bridge`(Flutter 브리지). 앱은 `app/`(Flutter, macOS·Windows·iOS·Android)에 있다.
+**크레이트:** `krill-protocol`(와이어 타입), `krill-core`(데몬 공통 기반), `krill-ide`(IDE 엔진), `krill-ai`(AI 엔진), `krill-daemon`(데몬·holder 바이너리), `krill-client`(데몬 연결), `krill-editor`(프런트엔드 공용 편집기 로직), `krill`(CLI), `krill-bridge`(Flutter 브리지), `krill-desktop`(gpui 데스크톱, 골격 단계). 앱은 `app/`(Flutter, macOS·Windows·iOS·Android)에 있다.
 
 **main에 들어간 계획:**
 
@@ -24,10 +24,45 @@
 **남은 계획:**
 
 - 성숙도 2–4단계([계획](maturity/plan.md)), 채팅 전송과 PTY 입력 확인(`term.send_confirmed`) 연결
-- Rust 데스크톱 전환 2단계 이후(gpui `krill-desktop`, [설계](../superpowers/specs/2026-12-11-krill-rust-desktop-design.md))
+- Rust 데스크톱 전환 3단계 이후(gpui `krill-desktop`, [설계](../superpowers/specs/2026-12-11-krill-rust-desktop-design.md))
 - 공유 위키 구현([설계](../superpowers/specs/2026-12-11-krill-shared-wiki-design.md))
 - 봇 대화 원문 보관
 - 보류: Linux 검증, macOS Developer ID 서명
+
+## 2026-12-12 Rust 데스크톱 골격(gpui, 전환 2단계)
+
+[구현 계획](../superpowers/plans/2026-12-12-krill-desktop-skeleton.md)대로 `feat/krill-desktop`에서 `krill-desktop` 크레이트를 만들었다. gpui(`gpui-pre` 0.3.14)로 그리고, 데몬과는 `krill-client`로만 이야기한다.
+
+- 창, 사이드바(터미널 목록·상태 점·새 터미널), 터미널 한 개(색, 커서, 넓은 글자, 크기 변경, 키 입력, 한글 조합)를 갖췄다.
+- 출력은 읽기 스레드가 vt100 격자에 넣고 채널로 알릴 때만 다시 그린다. 유휴 상태에서 30초 동안 CPU 0.02초를 썼다.
+- 출력 유실로 데몬이 재생을 다시 보내면 화면을 비우고 다시 그린다. 터미널이 끝나면 종료 문구를 보이고 입력을 막는다.
+- 데몬에 연결하지 못하면 원인 문구와 "다시 연결" 버튼을 보인다.
+- gpui가 `serde_json`의 `preserve_order`를 켜므로 `scripts/check-rust.sh`는 `krill-desktop` 시험을 따로 돌린다. 데몬·CLI 시험은 배포 빌드(`-p krill -p krill-daemon`)와 같은 feature 조합으로 돈다.
+
+### 메모리 관문
+
+격리 데몬에 셸 10개를 띄우고 각 앱을 60초 둔 뒤 `footprint`로 쟀다(Release 빌드).
+
+| 앱 | 화면 | phys_footprint | 최고치 |
+| --- | --- | --- | --- |
+| Rust(`krill-desktop`) | 사이드바 10개, 터미널 1개 표시 | 54 MB | 165 MB |
+| Flutter(`Krill.app`) | space가 없어 터미널 0개 표시 | 108 MB | 381 MB |
+
+조건이 같지는 않다. Flutter판은 space가 없어 터미널을 보이지 않았는데도 Rust판의 두 배였다. 관문(Rust판이 더 크면 멈춤)은 통과로 판정했다. 03 시나리오의 4분할은 분할이 3단계 기능이라 3단계에서 같은 조건으로 다시 잰다.
+
+### 검증
+
+- `CARGO_BUILD_JOBS=6 RUST_TEST_THREADS=1 scripts/check-rust.sh` 통과: Rust 시험 1,573개 통과, 실패 0개, 기본 제외 6개(`krill-desktop` 단위 29개, 데몬 연동 2개 포함).
+- 격리 데몬으로 앱을 띄워 확인: `ls -G` 색, 한글 확정 입력, 창 크기 변경 뒤 `tput cols` 139→88, vim 입력·Esc·화살표(application cursor), Ctrl-C, `exit` 뒤 종료 문구, 새 터미널·전환·재생, 종료 시 상태 점 변화, 데몬 없음 오류 화면.
+- 한글 조합: 두 번째 시도에서 "안녕"이 정상 조합되고 조합 중 Backspace가 자모만 지웠다. 앱을 띄운 직후 첫 시도에서는 자모가 따로 확정됐다. 합성 키 이벤트 때문인지 실제 문제인지 실제 키보드로 확인해야 한다.
+- 클릭은 `orca computer`로 확인했다. `CGEvent.postToPid` 클릭은 gpui에 닿지 않았다.
+
+### 남은 일
+
+- 실제 키보드로 앱 시작 직후 한글 조합 확인.
+- Windows 한글 IME 확인(3단계).
+- 3단계: 분할, 탭, 워크트리 전환, 에이전트 상태 표시, 4분할 메모리 재측정.
+- 터미널 목록 갱신은 2초마다 UI 스레드에서 `ls`를 부른다. 느려지면 백그라운드로 옮긴다.
 
 ## 2026-12-12 엔진 크레이트 분리와 툴체인 1.100.1(Rust 데스크톱 전환 1단계)
 
