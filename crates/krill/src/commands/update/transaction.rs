@@ -418,11 +418,19 @@ fn sync_file(path: &Path) -> io::Result<()> {
         .sync_all()
 }
 
+#[cfg(unix)]
 pub(super) fn sync_dir(path: &Path) -> io::Result<()> {
-    #[cfg(unix)]
-    File::open(path)?.sync_all()?;
-    #[cfg(not(unix))]
-    let _path = path;
+    File::open(path)?.sync_all()
+}
+
+// Directory entries cannot be synced through a file handle on this platform.
+#[cfg(not(unix))]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "callers share one signature across platforms"
+)]
+pub(super) fn sync_dir(path: &Path) -> io::Result<()> {
+    let _ = path;
     Ok(())
 }
 

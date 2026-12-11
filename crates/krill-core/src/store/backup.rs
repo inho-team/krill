@@ -204,15 +204,24 @@ fn remove_if_present(path: &Path) -> io::Result<()> {
     }
 }
 
+#[cfg(unix)]
 fn sync_parent(path: &Path) -> io::Result<()> {
-    #[cfg(unix)]
     if let Some(parent) = path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
     {
         File::open(parent)?.sync_all()?;
     }
-    #[cfg(not(unix))]
-    let _path = path;
+    Ok(())
+}
+
+// Directory entries cannot be synced through a file handle on this platform.
+#[cfg(not(unix))]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "callers share one signature across platforms"
+)]
+fn sync_parent(path: &Path) -> io::Result<()> {
+    let _ = path;
     Ok(())
 }
