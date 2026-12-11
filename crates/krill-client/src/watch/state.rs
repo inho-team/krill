@@ -186,13 +186,30 @@ impl WatchState {
         self.phase == Phase::Live && std::mem::take(&mut self.layout_dirty)
     }
 
-    /// Accepts a layout unless its `rev` is older than the current one.
-    pub fn apply_layout(&mut self, json: String) -> bool {
-        let Some(rev) = serde_json::from_str::<Value>(&json)
-            .ok()
-            .and_then(|value| value.get("rev").and_then(Value::as_u64))
-        else {
-            return false;
+    /// Accepts a fetched layout unless its `rev` is older than the current one.
+    ///
+    /// Returns whether the observable state changed. A failed fetch (`Err`),
+    /// or JSON that does not parse or lacks an unsigned `rev`, records
+    /// `last_error`, leaves the layout untouched and returns `true`. A layout
+    /// with an older `rev` is ignored and returns `false`.
+    pub fn apply_layout(&mut self, result: Result<String, String>) -> bool {
+        let json = match result {
+            Ok(json) => json,
+            Err(message) => {
+                self.last_error = Some(message);
+                return true;
+            }
+        };
+        let rev = match serde_json::from_str::<Value>(&json) {
+            Ok(value) => value.get("rev").and_then(Value::as_u64),
+            Err(error) => {
+                self.last_error = Some(format!("invalid layout: {error}"));
+                return true;
+            }
+        };
+        let Some(rev) = rev else {
+            self.last_error = Some("invalid layout: missing numeric rev".to_owned());
+            return true;
         };
         if rev < self.layout_rev {
             return false;
@@ -602,13 +619,36 @@ mod tests {
     fn layout_rev_older_is_ignored() {
         let mut state = live(&[]);
         assert!(state.take_layout_refresh());
-        assert!(state.apply_layout(r#"{"rev":5,"spaces":[]}"#.into()));
-        assert!(!state.apply_layout(r#"{"rev":3,"spaces":[]}"#.into()));
+        assert!(state.apply_layout(Ok(r#"{"rev":5,"spaces":[]}"#.into())));
+        assert!(!state.apply_layout(Ok(r#"{"rev":3,"spaces":[]}"#.into())));
         assert_eq!(state.snapshot().layout_rev, 5);
         feed(&mut state, r#"{"type":"layout","rev":5}"#, 1);
         assert!(!state.take_layout_refresh());
         feed(&mut state, r#"{"type":"layout","rev":6}"#, 2);
         assert!(state.take_layout_refresh());
+    }
+
+    #[test]
+    fn layout_fetch_error_is_recorded() {
+        let mut state = live(&[]);
+        assert!(state.apply_layout(Ok(r#"{"rev":5,"spaces":[]}"#.into())));
+        assert!(state.apply_layout(Err("timeout".into())));
+        let snap = state.snapshot();
+        assert_eq!(snap.last_error.as_deref(), Some("timeout"));
+        assert_eq!(snap.layout_rev, 5);
+    }
+
+    #[test]
+    fn malformed_layout_is_recorded() {
+        let mut state = live(&[]);
+        assert!(state.apply_layout(Ok("{bad".into())));
+        assert!(state.snapshot().last_error.is_some());
+        assert!(state.snapshot().layout_json.is_none());
+        state.last_error = None;
+        assert!(state.apply_layout(Ok(r#"{"spaces":[]}"#.into())));
+        let snap = state.snapshot();
+        assert!(snap.last_error.is_some());
+        assert!(snap.layout_json.is_none());
     }
 
     #[test]
