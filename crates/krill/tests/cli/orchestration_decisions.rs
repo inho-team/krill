@@ -44,6 +44,8 @@ fn decision_cli_round_trip_and_pagination() {
             "decide-answer",
             "--id",
             &first_id,
+            "--version",
+            &id(&appended["decision"]["version"]),
             "--pick",
             "1=a",
             "--text",
@@ -112,7 +114,16 @@ fn decision_cli_preserves_agent_forbidden_error() {
     let opened = decide(&f.client().unwrap(), &open_request(&terminal, None));
     let decision = id(&opened["id"]);
     for args in [
-        &["decide-answer", "--id", &decision, "--recommended"][..],
+        &[
+            "decide-answer",
+            "--id",
+            &decision,
+            "--version",
+            "1",
+            "--recommended",
+            "--items",
+            "1",
+        ][..],
         &["decision-show", "--id", &decision],
     ] {
         let output = super::orch(&f, &terminal)
@@ -133,7 +144,16 @@ fn decision_cli_cannot_claim_the_gui_caller() {
     let opened = decide(&f.client().unwrap(), &open_request(&terminal, None));
     let decision = id(&opened["id"]);
     for args in [
-        &["decide-answer", "--id", &decision, "--recommended"][..],
+        &[
+            "decide-answer",
+            "--id",
+            &decision,
+            "--version",
+            "1",
+            "--recommended",
+            "--items",
+            "1",
+        ][..],
         &["decision-show", "--id", &decision],
     ] {
         let output = super::orch(&f, "0")
@@ -198,6 +218,8 @@ fn answer(id: i64, key: Option<wire::RequestKey>) -> wire::DecisionAnswer {
         key,
         request_id: "user-answer".into(),
         id,
+        expected_version: Some(1),
+        recommended_items: vec![1],
         recommended: true,
         picks: Vec::new(),
     }
@@ -292,8 +314,10 @@ fn gui_style_answer_without_caller_is_accepted() {
     let terminal = coordinator(&f);
     let client = f.client().unwrap();
     let opened = decide(&client, &open_request(&terminal, None));
-    let params =
-        value!({"id": decision_id(&opened), "request_id": "gui-answer", "recommended": true});
+    let params = value!({
+        "id": decision_id(&opened), "request_id": "gui-answer", "recommended": true,
+        "expected_version": opened["version"], "recommended_items": [1],
+    });
     let first: Value = client.call(wire::DECISION_ANSWER, &params).unwrap();
     let replay: Value = client.call(wire::DECISION_ANSWER, &params).unwrap();
     assert_eq!(first["decision"]["status"], "answered");
@@ -303,7 +327,7 @@ fn gui_style_answer_without_caller_is_accepted() {
 }
 
 #[test]
-fn second_different_answer_is_closed() {
+fn second_different_answer_conflicts_after_completion() {
     let f = Fixture::new();
     let terminal = coordinator(&f);
     let client = f.client().unwrap();
@@ -313,6 +337,7 @@ fn second_different_answer_is_closed() {
     let gui = answer(decision, None);
     let second = wire::DecisionAnswer {
         recommended: false,
+        recommended_items: Vec::new(),
         picks: vec![wire::DecisionPick::Text {
             item: 1,
             text: "Change it".into(),
@@ -338,7 +363,7 @@ fn second_different_answer_is_closed() {
     let super::ClientError::Rpc(error) = loser else {
         panic!("{loser:?}")
     };
-    assert_eq!(error.message, errors::DECISION_CLOSED);
+    assert_eq!(error.message, errors::DECISION_CONFLICT);
     assert_eq!(
         call(&f, &terminal, &["check", "--types", "answer"])["messages"]
             .as_array()
@@ -837,4 +862,106 @@ fn expect_push(gateway: &TcpListener, decision: i64) {
             "term": format!("d{decision}")
         })
     );
+}
+
+#[test]
+fn stale_decision_view_cannot_accept_new_items() {
+    let f = Fixture::new();
+    let terminal = coordinator(&f);
+    let client = f.client().unwrap();
+    let opened = decide(&client, &open_request(&terminal, None));
+    let id = decision_id(&opened);
+    let appended = decide(
+        &client,
+        &wire::Decide {
+            key: request_key(&terminal, "append-decision"),
+            draft: Some(draft(None)),
+            append_to: Some(id),
+            cancel: None,
+        },
+    );
+    assert_eq!(appended["items"].as_array().unwrap().len(), 2);
+    let request = value!({
+        "id": id, "request_id": "stale-answer", "recommended": true,
+        "expected_version": opened["version"].as_i64().unwrap_or(1),
+        "recommended_items": [1],
+    });
+    let _error = rpc_error(
+        &client,
+        wire::DECISION_ANSWER,
+        &request,
+        "decision_conflict",
+    );
+    let shown: Value = client
+        .call(SHOW, &wire::DecisionShow { caller: None, id })
+        .unwrap();
+    assert_eq!(shown["decision"]["answers"], value!({}));
+}
+
+#[test]
+fn recommendations_only_apply_to_requested_item_numbers() {
+    let f = Fixture::new();
+    let terminal = coordinator(&f);
+    let client = f.client().unwrap();
+    let mut open = open_request(&terminal, None);
+    let draft = open.draft.as_mut().unwrap();
+    draft.items.push(draft.items[0].clone());
+    let opened = decide(&client, &open);
+    let result: Value = client
+        .call(
+            wire::DECISION_ANSWER,
+            &value!({
+                "id": decision_id(&opened), "request_id": "recommend-one", "recommended": true,
+                "expected_version": opened["version"].as_i64().unwrap_or(1),
+                "recommended_items": [2],
+            }),
+        )
+        .unwrap();
+    assert_eq!(result["decision"]["status"], "open");
+    assert_eq!(result["decision"]["answers"], value!({"2":{"choice":"a"}}));
+}
+
+#[test]
+fn old_decision_receipt_replays_but_unversioned_answer_requires_update() {
+    use krill_core::receipts::{self, Reservation};
+    use krill_core::store::Store;
+
+    let f = Fixture::new();
+    let terminal = coordinator(&f);
+    let client = f.client().unwrap();
+    let opened = decide(&client, &open_request(&terminal, None));
+    let decision = decision_id(&opened);
+    let request_id = "old-app-receipt";
+    let legacy = value!({
+        "key": null, "id": decision, "request_id": request_id,
+        "recommended": true, "picks": []
+    });
+    let recorded = value!({"decision":{"id":decision,"status":"answered"}});
+    let hash = receipts::payload_hash(wire::DECISION_ANSWER, &legacy);
+    Store::open(&f.paths.db())
+        .unwrap()
+        .write(|tx| {
+            assert!(matches!(
+                receipts::reserve_in(tx, "user", request_id, &hash)?,
+                Reservation::New
+            ));
+            receipts::complete_in(tx, "user", request_id, &recorded)
+        })
+        .unwrap();
+    let replay: Value = client.call(wire::DECISION_ANSWER, &legacy).unwrap();
+    assert_eq!(replay, recorded);
+    let missing = rpc_error(
+        &client,
+        wire::DECISION_ANSWER,
+        &value!({"id": decision, "request_id": "old-app-new", "recommended": true}),
+        errors::DECISION_VERSION_REQUIRED,
+    );
+    assert!(
+        missing.data.unwrap()["detail"]
+            .as_str()
+            .unwrap()
+            .contains("앱/CLI를 업데이트하세요")
+    );
+    let shown: Value = client.call(SHOW, &value!({"id": decision})).unwrap();
+    assert_eq!(shown["decision"]["status"], "open");
 }

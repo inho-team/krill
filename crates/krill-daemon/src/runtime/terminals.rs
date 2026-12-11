@@ -1,5 +1,6 @@
 // Ported from herdr-core v0.1.23 (d214843) crates/herdr-core/src/terminals.rs, Apache-2.0.
 
+use std::num::NonZeroI64;
 use std::path::{Path, PathBuf};
 use std::sync::Weak;
 use std::time::Instant;
@@ -40,7 +41,29 @@ pub struct RunRequest {
     pub rows: u16,
 }
 
+pub(crate) const JOB_RUN_ENV: &str = "KRILL_JOB_RUN_ID";
+
 impl RunRequest {
+    pub(super) fn job_run(&self) -> Option<NonZeroI64> {
+        if self.agent.is_none()
+            || !self
+                .label
+                .as_deref()
+                .is_some_and(|label| label.starts_with("job:"))
+            || self
+                .env
+                .iter()
+                .any(|(name, _)| name.eq_ignore_ascii_case("KRILL_TERMINAL_ID"))
+        {
+            return None;
+        }
+        self.env
+            .iter()
+            .rev()
+            .find(|(name, _)| name == JOB_RUN_ENV)
+            .and_then(|(_, value)| value.parse().ok())
+    }
+
     pub(super) fn for_holder(mut self, id: TermId) -> SpawnReq {
         crate::platform::fill_child_base_env(&mut self.env);
         SpawnReq {
@@ -131,6 +154,8 @@ pub(super) struct Record {
     pub(super) cwd: PathBuf,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) worktree: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) job_run: Option<NonZeroI64>,
     pub(super) created_ms: u64,
     pub(super) cols: u16,
     pub(super) rows: u16,
@@ -167,6 +192,7 @@ impl Record {
             argv: req.argv.clone(),
             cwd: req.cwd.clone(),
             worktree,
+            job_run: req.job_run(),
             created_ms,
             cols: req.cols,
             rows: req.rows,

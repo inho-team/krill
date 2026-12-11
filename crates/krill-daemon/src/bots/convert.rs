@@ -268,5 +268,6 @@ pub(crate) fn wire_job_run(run: JobRun) -> WireJobRun {
         status: wire_run_status(run.status),
         terminal: run.terminal,
         summary: run.summary,
+        launch_uncertain: run.launch_uncertain,
     }
 }

@@ -12,7 +12,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::orch::{Mailbox, MailboxState};
-use crate::runtime::{TermId, TermInfo, diagnostic};
+use crate::runtime::{TermId, TermInfo, TermState, diagnostic};
 use crate::store_handle::StoreHandle;
 
 use super::{Server, params, rpc_error};
@@ -141,17 +141,17 @@ pub(super) fn call(server: &Server, method: &str, args: Value) -> Result<Value, 
         wire::WORKER_READ => worker::read(server, &params(args)?),
         wire::WORKER_STOP => worker::stop(server, &params(args)?),
         wire::REQUEST_SHOW => request_show(server, &params(args)?),
+        wire::REQUEST_REPLAY => request_replay(server, params(args)?),
         _ => Err(rpc_error(-32601, "method_not_found")),
     }
 }
 
 pub(in crate::server) fn restore(server: &Server) {
-    for terminal in server
-        .runtime
-        .list()
-        .into_iter()
-        .filter(|info| !matches!(info.state, crate::runtime::TermState::Exited(_)))
-    {
+    for terminal in server.runtime.list() {
+        if matches!(terminal.state, TermState::Exited(_)) {
+            reconcile_exit(server, &terminal);
+            continue;
+        }
         let state = read(server, |tx| {
             let mail = messages::pointer_state(tx, terminal.id.0)?;
             let verifying = dispatches::current(tx, terminal.id.0)?
@@ -180,6 +180,62 @@ pub(in crate::server) fn restore(server: &Server) {
     }
 }
 
+pub(in crate::server) fn reconcile_exit(server: &Server, terminal: &TermInfo) {
+    if let Err(error) = reconcile(server, terminal) {
+        diagnostic(format_args!(
+            "cannot reconcile worker terminal {}: {}",
+            terminal.id.0, error.message
+        ));
+    }
+}
+
+fn confirmed_exit(state: TermState) -> bool {
+    matches!(state, TermState::Exited(exit) if exit.code.is_some() || exit.signal.is_some())
+}
+
+fn generation(server: &Server) -> i64 {
+    i64::try_from(server.runtime.generation()).unwrap_or(i64::MAX)
+}
+
+fn reconcile(server: &Server, terminal: &TermInfo) -> Result<(), RpcError> {
+    let TermState::Exited(exit) = terminal.state else {
+        return Ok(());
+    };
+    let reason = match (exit.code, exit.signal) {
+        (_, Some(signal)) => format!("The worker terminated with signal {signal}."),
+        (Some(code), None) => format!("The worker exited with code {code}."),
+        _ => return Ok(()),
+    };
+    let policy = server.verifier.settings().policy();
+    let identity = dispatches::WorkerIdentity {
+        terminal_id: terminal.id.0,
+        holder_pid: terminal.holder_pid,
+    };
+    let current_generation = generation(server);
+    let result = write(server, |tx| {
+        dispatches::reconcile_exit(tx, identity, current_generation, &reason, &policy, now())
+    })?;
+    if let Some((dispatch, coordinator)) = result {
+        notify(server, coordinator);
+        wake_returned_mail(server, dispatch)?;
+    }
+    Ok(())
+}
+
+fn wake_returned_mail(server: &Server, dispatch: i64) -> Result<(), RpcError> {
+    let mut after = 0;
+    loop {
+        let recipients = read(server, |tx| messages::returned_to(tx, dispatch, after))?;
+        if recipients.is_empty() {
+            return Ok(());
+        }
+        for terminal in recipients {
+            notify(server, terminal);
+            after = terminal;
+        }
+    }
+}
+
 fn restore_terminal(server: &Server, terminal: &TermInfo, unannounced: bool, close: Option<i64>) {
     if unannounced {
         notify(server, terminal.id.0);
@@ -196,9 +252,40 @@ fn restore_terminal(server: &Server, terminal: &TermInfo, unannounced: bool, clo
     }
 }
 
+fn request_replay(server: &Server, mut replay: wire::RequestReplay) -> Result<Value, RpcError> {
+    match replay.method.as_str() {
+        wire::RUN_CREATE
+        | wire::RUN_CONTRACT
+        | wire::TASK_CREATE
+        | wire::TASK_UPDATE
+        | wire::TASK_TAKEOVER
+        | wire::DECIDE
+        | wire::DECISION_ANSWER
+        | wire::WORKER_PREPARE
+        | wire::WORKER_SPAWN
+        | wire::WORKER_STOP
+        | wire::SEND
+        | wire::CHECK
+        | wire::ASK
+        | wire::REPLY => {}
+        _ => {
+            return Err(store_error(invalid(
+                "this method has no orchestration receipt",
+            )));
+        }
+    }
+    let key = replay
+        .request
+        .get_mut("key")
+        .and_then(Value::as_object_mut)
+        .ok_or_else(|| store_error(invalid("replay requires the original terminal request key")))?;
+    let _prior = key.insert("replay_only".into(), Value::Bool(true));
+    call(server, &replay.method, replay.request)
+}
+
 fn request_show(server: &Server, key: &wire::RequestKey) -> Result<Value, RpcError> {
     read(server, |tx| {
-        let caller = key.caller.terminal.to_string();
+        let caller = receipt_caller(key.caller.terminal);
         let lookup = |operation| -> Result<Value, StoreError> {
             let id = receipt_id(operation, &key.request_id);
             Ok(match receipts::lookup(tx, &caller, &id)? {
@@ -212,7 +299,7 @@ fn request_show(server: &Server, key: &wire::RequestKey) -> Result<Value, RpcErr
         let spawn = lookup(wire::WORKER_SPAWN)?;
         Ok(
             json!({"receipt":receipt,"worker_prepare":prepare,"worker_spawn":spawn,
-            "next":"Retry with the same request ID to recover its recorded result."}),
+            "next":"Use --retry-request with the original command to replay its receipt."}),
         )
     })
 }
@@ -280,10 +367,18 @@ fn receipt_id(operation: &str, request: &str) -> String {
 /// Receipt namespace for requests made by the human user rather than a terminal.
 const USER_CALLER: &str = "user";
 
+fn receipt_caller(terminal: u32) -> String {
+    match terminal {
+        0 => USER_CALLER.to_owned(),
+        terminal => terminal.to_string(),
+    }
+}
+
 pub(in crate::server) struct Receipt {
     caller: String,
     id: String,
     hash: receipts::PayloadHash,
+    replay_only: bool,
 }
 
 impl Receipt {
@@ -317,18 +412,27 @@ impl Receipt {
                 "request ID and caller terminal are required",
             )));
         }
-        let caller = match key.caller.terminal {
-            0 => USER_CALLER.to_owned(),
-            terminal => terminal.to_string(),
-        };
+        let mut payload = super::value(request)?;
+        if let Some(key) = payload.get_mut("key").and_then(Value::as_object_mut) {
+            let _mode = key.remove("replay_only");
+        }
         Ok(Self {
-            caller,
+            caller: receipt_caller(key.caller.terminal),
             id: receipt_id(method, &key.request_id),
-            hash: receipts::payload_hash(method, &super::value(request)?),
+            hash: receipts::payload_hash(method, &payload),
+            replay_only: key.replay_only,
         })
     }
 
     fn reserve(&self, tx: &Transaction<'_>) -> Result<Reservation, StoreError> {
+        if self.replay_only {
+            return receipts::peek(tx, &self.caller, &self.id, &self.hash)?.ok_or_else(|| {
+                reject(
+                    errors::REQUEST_RECEIPT_MISSING,
+                    "이 터미널과 요청 ID에 해당하는 영수증이 없습니다. 실행 대상을 확인하세요.",
+                )
+            });
+        }
         receipts::reserve_in(tx, &self.caller, &self.id, &self.hash)
     }
 

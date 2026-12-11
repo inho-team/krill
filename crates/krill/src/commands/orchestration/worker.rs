@@ -57,6 +57,9 @@ pub(super) fn start(session: &Session, args: Start) -> Result<Value, Error> {
     let (request, mut resolved) = prepare_request(session, &key, args, &orch, &mut config)?;
     let prepared: wire::PreparedWorker =
         session.retry(wire::WORKER_PREPARE, &request, RPC_TIMEOUT)?;
+    if session.replay_only {
+        return replay_spawn(session, &key);
+    }
     let placement = placement(session, &key, &request.placement, &prepared)?;
     resolved.argv.extend(["--".into(), prepared.preamble]);
     let run = run::prepare(
@@ -74,6 +77,36 @@ pub(super) fn start(session: &Session, args: Start) -> Result<Value, Error> {
         &key,
         Duration::from_secs(30),
     )
+}
+
+fn replay_spawn(session: &Session, key: &wire::RequestKey) -> Result<Value, Error> {
+    let result: Value = session.read(wire::REQUEST_SHOW, key, RPC_TIMEOUT)?;
+    let spawn = result
+        .get("worker_spawn")
+        .ok_or_else(|| Error::failure("워커 시작 영수증 응답이 비어 있습니다."))?;
+    let kind = match spawn.get("status").and_then(Value::as_str) {
+        Some("completed") => {
+            let stored = serde_json::from_value::<Result<Value, krill_protocol::rpc::RpcError>>(
+                spawn.get("result").cloned().unwrap_or(Value::Null),
+            )
+            .map_err(|error| Error::failure(error.to_string()))?;
+            return stored
+                .map(|mut result| {
+                    if let Some(fields) = result.as_object_mut() {
+                        let _old = fields
+                            .insert("request_id".into(), Value::String(key.request_id.clone()));
+                    }
+                    result
+                })
+                .map_err(|error| krill_client::ClientError::Rpc(error).into());
+        }
+        Some("pending") => errors::REQUEST_UNCONFIRMED,
+        _ => errors::REQUEST_RECEIPT_MISSING,
+    };
+    Err(Error {
+        kind: kind.into(),
+        ..Error::failure("워커 시작 영수증을 확인할 수 없습니다. 실행 대상과 요청 ID를 확인하세요.")
+    })
 }
 
 fn prepare_request(

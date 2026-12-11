@@ -97,6 +97,7 @@ pub(super) fn answer(server: &Server, request: &wire::DecisionAnswer) -> Result<
     let key = request.key.clone().unwrap_or_else(|| wire::RequestKey {
         caller: wire::Caller { terminal: 0 },
         request_id: request.request_id.clone(),
+        replay_only: false,
     });
     let receipt = Receipt::for_user(wire::DECISION_ANSWER, &key, request)?;
     let mut completed = None;
@@ -104,8 +105,7 @@ pub(super) fn answer(server: &Server, request: &wire::DecisionAnswer) -> Result<
         server,
         |tx| require_user(tx, key.caller.terminal),
         |tx| {
-            let outcome =
-                decisions::answer(tx, request.id, request.recommended, &request.picks, now())?;
+            let outcome = decisions::answer(tx, request, now())?;
             let (decision, message) = match outcome {
                 AnswerOutcome::Partial(decision) => (decision, None),
                 AnswerOutcome::Completed {

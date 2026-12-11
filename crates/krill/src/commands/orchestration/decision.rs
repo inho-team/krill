@@ -22,8 +22,17 @@ pub(super) struct Decide {
 pub(super) struct Answer {
     #[arg(long)]
     id: i64,
-    #[arg(long, conflicts_with_all = ["pick", "text"])]
+    #[arg(long, help = "decision-show에서 읽은 결정 묶음 버전입니다.")]
+    version: i64,
+    #[arg(long, requires = "items", conflicts_with_all = ["pick", "text"])]
     recommended: bool,
+    #[arg(
+        long,
+        value_delimiter = ',',
+        requires = "recommended",
+        help = "추천안을 적용할 항목 번호를 쉼표로 구분합니다."
+    )]
+    items: Vec<u32>,
     #[arg(long, value_parser = selection, value_name = "N=K")]
     pick: Vec<Selection>,
     #[arg(long, value_parser = selection, value_name = "N=TEXT")]
@@ -84,17 +93,29 @@ pub(super) fn answer(session: &Session, args: Answer) -> Result<Value, Error> {
         item: text.item,
         text: text.value,
     });
-    session.mutation(
-        wire::DECISION_ANSWER,
-        &wire::DecisionAnswer {
-            key: Some(key.clone()),
-            request_id: key.request_id.clone(),
-            id: args.id,
-            recommended: args.recommended,
-            picks: choices.chain(texts).collect(),
-        },
-        &key,
-    )
+    session
+        .mutation(
+            wire::DECISION_ANSWER,
+            &wire::DecisionAnswer {
+                key: Some(key.clone()),
+                request_id: key.request_id.clone(),
+                id: args.id,
+                expected_version: Some(args.version),
+                recommended_items: args.items,
+                recommended: args.recommended,
+                picks: choices.chain(texts).collect(),
+            },
+            &key,
+        )
+        .map_err(|mut error| {
+            if error.kind == krill_protocol::errors::DECISION_CONFLICT {
+                error.next = Some(format!(
+                    "krill orchestration decision-show --terminal {} --id {}",
+                    key.caller.terminal, args.id
+                ));
+            }
+            error
+        })
 }
 
 fn selection(text: &str) -> Result<Selection, &'static str> {

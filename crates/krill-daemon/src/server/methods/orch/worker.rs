@@ -2,6 +2,7 @@ use std::collections::HashSet;
 use std::iter::once;
 use std::path::{Path, PathBuf};
 use std::sync::PoisonError;
+use std::time::Duration;
 
 use krill_core::git;
 use krill_core::orch::{dispatches, fence, preamble, runs, tasks};
@@ -13,11 +14,12 @@ use krill_protocol::{errors, orch as wire};
 use serde_json::{Value, json};
 
 use crate::platform::TERMINATE_SIGNAL;
-use crate::runtime::{RunRequest, RuntimeError, TermId, TermInfo};
+use crate::runtime::{RunRequest, RuntimeError, TermId, TermInfo, TermState};
 
 use super::{
-    Receipt, Server, coordinator_run, invalid, missing, now, read as query, receipt_id, reject,
-    required_dispatch, required_terminal, store_error, task, write,
+    Receipt, Server, confirmed_exit, coordinator_run, generation, invalid, missing, now,
+    read as query, receipt_id, reconcile, reconcile_exit, reject, required_dispatch,
+    required_terminal, store_error, task, write,
 };
 
 const SKIPPED_PATH_LIMIT: usize = 20;
@@ -244,7 +246,7 @@ pub(super) fn spawn(server: &Server, request: wire::WorkerSpawn) -> Result<Value
     let result = match terminal {
         Ok(id) => {
             let info = server.runtime.terminal(id)?;
-            write(server, |tx| {
+            let stored = write(server, |tx| {
                 let dispatch = dispatches::bind_worker(
                     tx,
                     dispatch_id,
@@ -260,7 +262,11 @@ pub(super) fn spawn(server: &Server, request: wire::WorkerSpawn) -> Result<Value
                 let stored = serde_json::to_value::<Result<Value, RpcError>>(result)?;
                 receipt.complete(tx, &stored)?;
                 Ok(stored)
-            })?
+            })?;
+            if let Ok(current) = server.runtime.terminal(id) {
+                reconcile_exit(server, &current);
+            }
+            stored
         }
         Err(error @ RuntimeError::SpawnUnconfirmed(_)) => return Err(error.into()),
         Err(error) => return fail_spawn(server, &receipt, dispatch_id, error.into()),
@@ -383,13 +389,27 @@ pub(super) fn show(server: &Server, request: &wire::WorkerId) -> Result<Value, R
         let queued = dispatches::queued_checks(tx)?;
         let terminal = dispatch
             .terminal_id
-            .and_then(|id| server.runtime.terminal(TermId(id)).ok())
-            .map(super::super::term_info);
+            .and_then(|id| server.runtime.terminal(TermId(id)).ok());
+        let liveness = worker_liveness(&dispatch, terminal.as_ref());
+        let terminal = terminal.map(super::super::term_info);
         Ok(
-            json!({"dispatch":dispatch,"terminal":terminal,"checks":checks,"queued":queued,
+            json!({"dispatch":dispatch,"terminal":terminal,"liveness":liveness,"checks":checks,"queued":queued,
                 "bounce_count":dispatch.bounce_count,"next":"Use krill orchestration worker-read --id to read its output."}),
         )
     })
+}
+
+fn worker_liveness(dispatch: &dispatches::Dispatch, terminal: Option<&TermInfo>) -> &'static str {
+    let Some(info) = terminal.filter(|info| dispatch.holder_pid == Some(info.holder_pid)) else {
+        return "unknown";
+    };
+    if confirmed_exit(info.state) {
+        "exited"
+    } else if info.state == TermState::Running {
+        "running"
+    } else {
+        "unknown"
+    }
 }
 
 pub(super) fn read(server: &Server, request: &wire::WorkerRead) -> Result<Value, RpcError> {
@@ -417,7 +437,7 @@ pub(super) fn read(server: &Server, request: &wire::WorkerRead) -> Result<Value,
 
 pub(super) fn stop(server: &Server, request: &wire::WorkerStop) -> Result<Value, RpcError> {
     let receipt = Receipt::new(wire::WORKER_STOP, &request.key, request)?;
-    let _launch = server
+    let launch = server
         .receipted_runs
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
@@ -434,12 +454,13 @@ pub(super) fn stop(server: &Server, request: &wire::WorkerStop) -> Result<Value,
         }
         Ok(Ok(dispatch))
     })?;
+    drop(launch);
     let dispatch = match dispatch {
         Ok(dispatch) => dispatch,
         Err(replay) => return decode_spawn(replay),
     };
     let outcome = if dispatch.mode == dispatches::Mode::Worker {
-        signal(server, &dispatch)
+        stop_worker(server, &dispatch)
     } else {
         Ok(())
     };
@@ -447,7 +468,11 @@ pub(super) fn stop(server: &Server, request: &wire::WorkerStop) -> Result<Value,
     let stored = write(server, |tx| {
         let result = match outcome {
             Ok(()) => {
-                let stopped = dispatches::stop(tx, request.id, &policy, now())?;
+                let stopped = if dispatch.mode == dispatches::Mode::Worker {
+                    required_dispatch(tx, request.id)?
+                } else {
+                    dispatches::stop(tx, request.id, &policy, now())?
+                };
                 Ok(
                     json!({"dispatch":stopped,"next":"Read its final output with krill orchestration worker-read."}),
                 )
@@ -461,7 +486,7 @@ pub(super) fn stop(server: &Server, request: &wire::WorkerStop) -> Result<Value,
     decode_spawn(stored)
 }
 
-fn signal(server: &Server, dispatch: &dispatches::Dispatch) -> Result<(), RpcError> {
+fn stop_worker(server: &Server, dispatch: &dispatches::Dispatch) -> Result<(), RpcError> {
     let terminal = TermId(
         dispatch
             .terminal_id
@@ -474,8 +499,32 @@ fn signal(server: &Server, dispatch: &dispatches::Dispatch) -> Result<(), RpcErr
             "worker holder changed",
         )));
     }
-    if !matches!(info.state, crate::runtime::TermState::Exited(_)) {
-        server.runtime.signal(terminal, TERMINATE_SIGNAL)?;
+    if info.state == TermState::Running {
+        let current_generation = generation(server);
+        write(server, |tx| {
+            dispatches::request_stop(tx, dispatch.id, current_generation)
+        })?;
+        if let Err(error) = server.runtime.signal(terminal, TERMINATE_SIGNAL) {
+            diagnostic_stop(dispatch.id, &error);
+        }
     }
-    Ok(())
+    let exit = server
+        .runtime
+        .wait_terminal(terminal, Duration::from_secs(3), |info| {
+            confirmed_exit(info.state)
+        })?;
+    let Some(exit) = exit else {
+        return Err(RpcError::with_next(
+            -32003,
+            errors::REQUEST_UNCONFIRMED,
+            &format!("krill orchestration worker-show --dispatch {}", dispatch.id),
+        ));
+    };
+    reconcile(server, &exit)
+}
+
+fn diagnostic_stop(dispatch: i64, error: &RuntimeError) {
+    crate::runtime::diagnostic(format_args!(
+        "worker {dispatch} stop was not confirmed: {error}"
+    ));
 }
