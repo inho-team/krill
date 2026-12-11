@@ -375,18 +375,19 @@ macOS에서 `CARGO_BUILD_JOBS=4 scripts/check-rust.sh`가 통과했다. Rust 시
 
 ### 실기 확인
 
-`app/tool/editor_servers.sh`의 이 워크트리 PATH 확인 결과다. 언어별 GUI 시험과 설치 명령 표시 확인은 사용자 실기 확인에 남겨 두었다.
+2026-12-11에 이 워크트리의 macOS 릴리스 앱으로 시험 파일을 열었다. Orca 백그라운드 자동화와 별도 데몬을 사용했다. PATH는 `app/tool/editor_servers.sh`로 확인했다. 공통 저장소 검색에서 `README.md`와 `nested/notes.txt`를 찾고, 모두 바꾸기 미리보기를 적용한 뒤 두 파일의 내용을 확인했다.
 
 | 언어 | PATH | GUI |
 | --- | --- | --- |
-| Rust | ok | 12개 항목과 `std::` 완성, `crates/krill-editor` 실행 확인 대기 |
-| TypeScript·JavaScript | missing | 기능 시험 건너뜀, 설치 안내 확인 대기 |
-| Dart | ok | 12개 항목 확인 대기 |
-| Java·Kotlin·C# | missing | 기능 시험 건너뜀, 설치 안내 확인 대기 |
-| C | ok | 지원 기능과 흐린 실행 버튼 확인 대기 |
-| Python·Go | missing | 기능 시험 건너뜀, 설치 안내 확인 대기 |
+| Rust | ok | 빠른 열기로 `main.rs`를 열었다. PATH에는 rustup 실행 파일이 있었으나 `rust-analyzer`가 시작 직후 멈췄고 설치 명령이 표시되지 않았다. 분석 기능과 실행은 미확인이다. |
+| TypeScript·JavaScript | missing | 두 언어의 설치 안내 띠에 `npm i -g @vtsls/language-server`가 표시됐다. 분석과 실행 시험은 건너뛰었다. |
+| Dart | ok | `sample.dart`를 빠른 열기로 열었다. 타입 진단, `greet` 설명, `helper.dart`로 정의 이동, 인레이 힌트가 표시됐다. 거터에서 `dart smoke`를 실행해 테스트 1개를 통과했다. |
+| Java·Kotlin·C# | missing | 설치 안내 띠에 각각 `brew install jdtls`, `brew install JetBrains/utils/kotlin-lsp`, `dotnet tool install -g csharp-ls`가 표시됐다. 분석과 실행 시험은 건너뛰었다. |
+| C | ok | `main.c`를 빠른 열기로 열었다. 미선언 식별자 진단, `sum` 설명, `helper.h`로 정의 이동과 인레이 힌트를 확인했다. `main` 실행 버튼은 비활성 상태였다. |
+| Python | ok | `test_sample.py`를 빠른 열기로 열었고 거터에서 실행한 pytest 테스트 1개가 통과했다. 초기 설정 알림을 보낸 뒤(`84fec490`) 타입 진단, `greet` 설명, `helper.py`로 정의 이동, 사용처 3곳을 확인했다. 두 파일 이름 바꾸기는 미리보기와 데몬 버퍼 반영까지 확인했으나, 재연결한 앱의 열린 탭에는 이전 이름이 남아 화면 갱신이 실패했다. |
+| Go | missing | 설치 안내 띠에 `go install golang.org/x/tools/gopls@latest`가 표시됐다. 분석과 실행 시험은 건너뛰었다. |
 
-서버 네 번째 실행 시 오래된 서버 종료, 상태줄의 서버 끄기, 파일 이동 리팩터링 미리보기, 참조 재요청 취소 로그, 모든 편집기 탭을 닫은 뒤 조회 중단도 GUI에서 확인할 항목이다.
+편집기 계획 5의 전체 실기 판정은 미확인이다. 위 표에서 확인한 항목 외에 완성, 시그니처 도움말, 사용처, 이름 바꾸기, 빠른 수정, 심볼, 서식, 지원 서버의 계층·의미 강조가 남아 있다. 네 번째 서버를 시작할 때 오래된 서버가 종료되는지, 상태줄에서 서버를 끌 수 있는지, 파일 이동 리팩터링을 미리보고 적용할 수 있는지, 참조를 재요청할 때 앞 요청이 취소되는지, 편집기 탭을 모두 닫으면 조회가 멈추는지도 확인해야 한다.
 
 ## 2026-12-10 Git 소스 컨트롤
 
