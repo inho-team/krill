@@ -766,6 +766,185 @@ Required.
 - Interaction kind: non-interactive
 - Interaction reason: 구성 틀이며 조작은 primary-button이 맡는다
 
+### Component: inbox-button
+
+**Semantics:** 사이드바 머리, 접힌 레일, 폰 앱 바에서 Inbox를 연다. 열린 항목이 있으면 숫자 배지와 접근성 이름에 개수를 표시한다.
+
+- Anatomy: Inbox 아이콘, 열린 항목 수 배지, 접근성 이름
+- States: default, hover, focus-visible
+- Token references: size.control, size.touch.min, radius.row, color.status.blocked, color.overlay.hover, color.focus.ring
+
+- Interaction kind: interactive
+
+#### State applicability
+
+| State | Applicability | Reason |
+|---|---|---|
+| default | applicable |  |
+| hover | applicable |  |
+| focus-visible | applicable |  |
+| disabled | not-applicable | 화면을 열면 연결 상태를 확인할 수 있다 |
+| loading | not-applicable | 배지 갱신과 화면 열기는 별개다 |
+| error | not-applicable | 연결 오류는 Inbox 목록에 표시한다 |
+| success | not-applicable | 열었던 화면으로 바로 이동한다 |
+
+### Component: inbox-row
+
+**Semantics:** 한 항목의 검토 필요 여부와 출처를 보여 주고 상세를 연다. 여러 머신을 합친 목록에는 머신 이름을 표시한다.
+
+- Anatomy: status-mark, 제목, 봇·머신 이름, 시각
+- States: default, hover, focus-visible, selected, needs-review
+- Token references: size.row.list, size.touch.min, color.text.muted, color.status.blocked, color.overlay.selected
+
+- Interaction kind: interactive
+
+#### State applicability
+
+| State | Applicability | Reason |
+|---|---|---|
+| default | applicable |  |
+| hover | applicable |  |
+| focus-visible | applicable |  |
+| disabled | not-applicable | 완료된 항목도 상세를 열 수 있다 |
+| loading | not-applicable | 조회 진행 상태는 상세에서 표시한다 |
+| error | not-applicable | 연결 오류는 머신별 목록 행으로 표시한다 |
+| success | not-applicable | 선택하거나 상세로 바로 이동한다 |
+
+### Component: review-header
+
+**Semantics:** 검토할 항목의 제목과 출처, 시각을 표시한다. 아래의 목록과 함께 스크롤한다.
+
+- Anatomy: 제목, 출처와 시각을 담은 보조 줄
+- States: default
+- Token references: color.text.primary, color.text.muted, space.mobile.edge
+
+- Interaction kind: non-interactive
+- Interaction reason: 제목과 출처를 읽는 영역이다
+
+#### State applicability
+
+| State | Applicability | Reason |
+|---|---|---|
+| default | applicable |  |
+| hover | not-applicable | 머리에는 조작 요소가 없다 |
+| focus-visible | not-applicable | 제목은 일반 읽기 순서에 들어간다 |
+| disabled | not-applicable | 처리한 항목에서도 출처를 표시한다 |
+| loading | not-applicable | 조회 진행 상태는 본문에 표시한다 |
+| error | not-applicable | 오류는 본문에 표시한다 |
+| success | not-applicable | 처리 결과는 본문에 표시한다 |
+
+### Component: review-actions
+
+**Semantics:** 화면 아래에서 승인, 거절 또는 답변 전송을 수행한다. 주 버튼은 오른쪽에 두고 폰에서는 시스템 안전 영역 안에 둔다. 부분 답변과 남은 항목을 문구로 알린다.
+
+- Anatomy: 구분선, 보조 동작, 주 버튼, 필요한 경우 남은 항목 안내
+- States: default, hover, focus-visible, disabled, loading, error, success
+- Token references: color.border.default, color.text.muted, color.accent.base, color.accent.foreground, size.touch.min, space.row.x
+
+- Interaction kind: interactive
+
+#### State applicability
+
+| State | Applicability | Reason |
+|---|---|---|
+| default | applicable |  |
+| hover | applicable |  |
+| focus-visible | applicable |  |
+| disabled | applicable | 보낼 선택이 없거나 필요한 추천이 비어 있으면 해당 버튼을 끈다 |
+| loading | applicable | 전송 중에는 중복 요청을 막는다 |
+| error | applicable | 같은 화면에서 오류와 재시도 경로를 보여 준다 |
+| success | applicable | 결과와 남은 항목을 표시하고 저장한 선택을 잠근다 |
+
+### Component: change-row
+
+**Semantics:** 위키 변경, 봇 메모리 제안 또는 결정 질문 하나를 검토한다. 저장한 선택과 처리 결과는 문구로 표시한다.
+
+- Anatomy: 변경 요약 또는 질문, 필요한 경우 맥락·패치, 체크 상자 또는 선택지, 결과 문구
+- States: default, hover, focus-visible, selected, disabled, success
+- Token references: color.surface.chrome, color.text.muted, color.border.default, color.editor.diff.added, color.editor.diff.removed, size.touch.min
+
+- Interaction kind: interactive
+
+#### State applicability
+
+| State | Applicability | Reason |
+|---|---|---|
+| default | applicable |  |
+| hover | applicable |  |
+| focus-visible | applicable |  |
+| disabled | applicable | 저장한 선택 및 종료된 항목은 읽기 전용이다 |
+| loading | not-applicable | 조회와 전송 상태는 검토 화면에서 관리한다 |
+| error | not-applicable | 전송 오류는 검토 화면에서 확인한다 |
+| success | applicable | 적용, 거절 또는 저장한 답변을 표시한다 |
+
+### Component: patch-view
+
+**Semantics:** unified 패치를 파일 단위로 표시한다. 추가·삭제 줄은 배경색과 기호로 구분한다. 폰에서 긴 줄은 감싼다.
+
+- Anatomy: 파일 경로, 변경 구간, 줄 기호, 고정폭 편집기 글꼴
+- States: default, wrapped
+- Token references: color.editor.diff.added, color.editor.diff.removed, color.text.muted, color.border.default
+
+- Interaction kind: non-interactive
+- Interaction reason: 읽기 전용 패치이며 파일이나 내용을 수정하는 동작이 없다
+
+#### State applicability
+
+| State | Applicability | Reason |
+|---|---|---|
+| default | applicable |  |
+| hover | not-applicable | 줄마다 별도 동작이 없다 |
+| focus-visible | not-applicable | 줄은 읽기 순서에 들어간다 |
+| disabled | not-applicable | 패치는 항상 읽기 전용이다 |
+| loading | not-applicable | 패치를 여는 화면에서 로딩을 표시한다 |
+| error | not-applicable | 패치를 불러온 화면에서 오류를 표시한다 |
+| success | not-applicable | 패치 렌더링은 저장 동작을 수행하지 않는다 |
+
+### Component: source-control-panel
+
+**Semantics:** 현재 space의 브랜치, 변경 파일, 커밋, 푸시와 이력을 다룬다. 데스크톱은 Changes 패널을 사용하고 폰은 별도 화면에서 연다.
+
+- Anatomy: 브랜치 고르기, 상태 띠, 파일 묶음, 메시지 입력칸, 동작 버튼, 최근 커밋
+- Variants: desktop, phone
+- States: default, hover, focus-visible, disabled, loading, empty, error, success
+- Token references: size.panel.side, size.touch.min, color.surface.chrome, color.border.default, color.text.muted
+
+- Interaction kind: interactive
+
+#### State applicability
+
+| State | Applicability | Reason |
+|---|---|---|
+| default | applicable |  |
+| hover | applicable |  |
+| focus-visible | applicable |  |
+| disabled | applicable | 저장소 상태가 허용하는 동작만 누를 수 있다 |
+| loading | applicable | 저장소 조회 및 실행 중인 동작의 진행 상태를 보여 준다 |
+| error | applicable | 실패 원인과 가능한 다음 동작을 표시한다 |
+| success | applicable | 커밋과 푸시 결과를 표시하고 목록을 갱신한다 |
+
+### Component: operation-banner
+
+**Semantics:** cherry-pick이나 revert가 진행 중이면 작업 이름과 충돌 파일 수를 알린다. 작업을 이어갈 수 있는 상태에서 계속, 건너뛰기, 중단을 제공한다.
+
+- Anatomy: 경고 아이콘과 문구, 충돌 파일 수, 가능한 동작
+- States: default, hover, focus-visible, disabled, loading
+- Token references: color.feedback.warning, color.surface.chrome, radius.row, space.row.x, size.touch.min
+
+- Interaction kind: interactive
+
+#### State applicability
+
+| State | Applicability | Reason |
+|---|---|---|
+| default | applicable |  |
+| hover | applicable |  |
+| focus-visible | applicable |  |
+| disabled | applicable | 작업 중에는 추가 요청을 막는다 |
+| loading | applicable | 이전 요청이 끝날 때까지 현재 작업을 표시한다 |
+| error | not-applicable | RPC 오류는 소스 컨트롤 패널에 표시한다 |
+| success | not-applicable | 작업이 끝나면 띠를 닫는다 |
+
 ### Rules
 
 - 상태 표시는 status-mark 하나로 통일하고 데스크톱·모바일이 같은 모양을 쓴다.
