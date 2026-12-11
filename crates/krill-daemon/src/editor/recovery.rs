@@ -5,8 +5,8 @@ use std::fs::{self, File};
 use std::io::{self, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, MutexGuard, PoisonError};
-use std::time::UNIX_EPOCH;
+use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use krill_core::editor::{EDIT_MAX_BYTES, MAX_OPEN_DOCS, file};
 use krill_protocol::editor::DocRecoveryEntry;
@@ -19,6 +19,71 @@ use super::docs::wire_path;
 pub(crate) const RECOVERY_TTL_MS: i64 = 24 * 60 * 60 * 1000;
 const RECOVERY_BYTES: u64 = (6 * EDIT_MAX_BYTES + 65_536) as u64;
 const RECOVERY_TOTAL_BYTES: u64 = 128 << 20;
+
+#[derive(Default)]
+pub(crate) struct RecoveryWake {
+    state: Mutex<RecoverySchedule>,
+    changed: Condvar,
+}
+
+#[derive(Default)]
+struct RecoverySchedule {
+    first_request: Option<Instant>,
+    stopped: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RecoveryWork {
+    Checkpoint,
+    Sweep,
+}
+
+impl RecoveryWake {
+    fn lock(&self) -> MutexGuard<'_, RecoverySchedule> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn request(&self) {
+        let mut state = self.lock();
+        if !state.stopped && state.first_request.is_none() {
+            state.first_request = Some(Instant::now());
+            self.changed.notify_one();
+        }
+    }
+
+    pub(crate) fn stop(&self) {
+        self.lock().stopped = true;
+        self.changed.notify_one();
+    }
+
+    pub(crate) fn wait(
+        &self,
+        sweep_at: Instant,
+        checkpoint_interval: Duration,
+    ) -> Option<RecoveryWork> {
+        let mut state = self.lock();
+        while !state.stopped {
+            let now = Instant::now();
+            // A sweep can also checkpoint, so let a pending edit batch reach its deadline first.
+            let deadline = state
+                .first_request
+                .map_or(sweep_at, |requested| requested + checkpoint_interval);
+            if now < deadline {
+                (state, _) = self
+                    .changed
+                    .wait_timeout(state, deadline - now)
+                    .unwrap_or_else(PoisonError::into_inner);
+                continue;
+            }
+            state.first_request = None;
+            if sweep_at <= now {
+                return Some(RecoveryWork::Sweep);
+            }
+            return Some(RecoveryWork::Checkpoint);
+        }
+        None
+    }
+}
 
 pub(crate) struct Recovery {
     dir: PathBuf,

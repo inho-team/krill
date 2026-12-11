@@ -2,6 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Weak};
+use std::time::Instant;
 
 use krill_core::editor::file::hash;
 use krill_protocol::api::Event;
@@ -10,7 +11,7 @@ use krill_protocol::rpc::RpcError;
 use krill_protocol::text::{Change, Position, Range};
 
 use super::{Actor, ConnId, DocObserver, DocStore, EditorError, Recovery, Watch};
-use crate::editor::{Outbox, OutboxSub};
+use crate::editor::{Outbox, OutboxSub, RecoveryWork};
 
 pub(in crate::editor) struct Fixture {
     pub(in crate::editor) dir: PathBuf,
@@ -607,6 +608,13 @@ fn checkpoint_coalesces_document_changes_and_save_removes_it() {
         .change(actor.conn, &f.path, version, &[replacement("two")])
         .unwrap();
     assert!(f.docs.recovery_drafts().unwrap().is_empty());
+    assert_eq!(
+        f.docs.recovery_wake.wait(
+            Instant::now() + std::time::Duration::from_secs(1),
+            std::time::Duration::ZERO,
+        ),
+        Some(RecoveryWork::Checkpoint)
+    );
     f.docs.checkpoint_pending();
     let drafts = f.docs.recovery_drafts().unwrap();
     assert_eq!(drafts.len(), 1);

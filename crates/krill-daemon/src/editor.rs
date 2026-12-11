@@ -26,6 +26,7 @@ use docs::DocStore;
 pub(crate) use outbox::{Outbox, OutboxSub};
 use receipts::Receipts;
 use recovery::Recovery;
+pub(crate) use recovery::{RecoveryWake, RecoveryWork};
 use search::Searches;
 use watch::FileWatcher;
 

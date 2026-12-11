@@ -2,7 +2,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use krill_core::editor::MAX_OPEN_DOCS;
@@ -19,7 +18,7 @@ use crate::runtime::diagnostic;
 
 use super::apply::{self, DocUpdate, Step};
 use super::outbox::event_size;
-use super::recovery::{Recovered, Recovery, timestamp};
+use super::recovery::{Recovered, Recovery, RecoveryWake, timestamp};
 use super::{Actor, ConnId, EditorError, Outbox};
 
 pub(crate) const DOC_EVENT_BYTES: usize = wire::MAX_PENDING;
@@ -55,7 +54,7 @@ pub(crate) struct DocStore {
     outbox: Arc<Outbox>,
     watch: Arc<dyn Watch>,
     recovery: Recovery,
-    checkpoint_requested: AtomicBool,
+    pub(crate) recovery_wake: RecoveryWake,
 }
 
 #[derive(Default)]
@@ -84,7 +83,7 @@ impl DocStore {
             outbox,
             watch,
             recovery,
-            checkpoint_requested: AtomicBool::new(false),
+            recovery_wake: RecoveryWake::default(),
         })
     }
 
@@ -299,7 +298,7 @@ impl DocStore {
     fn mark_dirty(&self, doc: &mut Doc) {
         doc.dirty = true;
         doc.checkpointed = false;
-        self.checkpoint_requested.store(true, Ordering::Release);
+        self.recovery_wake.request();
     }
 
     fn mark_disk_removed(&self, path: &Path, doc: &mut Doc) {
@@ -312,9 +311,6 @@ impl DocStore {
     }
 
     pub(crate) fn checkpoint_pending(&self) {
-        if !self.checkpoint_requested.swap(false, Ordering::AcqRel) {
-            return;
-        }
         let paths: Vec<_> = self
             .lock()
             .docs
@@ -347,7 +343,6 @@ impl DocStore {
 
     pub(crate) fn sweep_recovery(&self) {
         self.recovery.sweep_now();
-        self.checkpoint_requested.store(true, Ordering::Release);
         self.checkpoint_pending();
         let retained: Vec<_> = self
             .lock()
