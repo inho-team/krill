@@ -70,10 +70,18 @@ pub(crate) struct Server {
 
 impl Server {
     /// Schedules delivery for a newly committed Inbox item on platforms with push support.
+    #[cfg(unix)]
     pub(crate) fn schedule_inbox(&self, item: i64) {
-        #[cfg(unix)]
         self.push.schedule_inbox(item);
-        #[cfg(not(unix))]
+    }
+
+    /// Ignores the Inbox item because push delivery is not built on this platform.
+    #[cfg(not(unix))]
+    #[expect(
+        clippy::unused_self,
+        reason = "callers share one method signature across platforms"
+    )]
+    pub(crate) fn schedule_inbox(&self, item: i64) {
         let _ = item;
     }
 

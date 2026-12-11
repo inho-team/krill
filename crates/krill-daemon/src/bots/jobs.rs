@@ -607,7 +607,7 @@ mod tests {
 
     #[test]
     fn job_with_cwd_gets_memory_pointer() {
-        let home = std::env::temp_dir().join("bots/web");
+        let home = std::env::temp_dir().join("bots").join("web");
         let body = prompt(Some("branch:fix"), &home, "Run the checks.").unwrap();
         assert_eq!(
             body,
@@ -620,7 +620,7 @@ mod tests {
 
     #[test]
     fn job_in_home_gets_no_pointer() {
-        let home = std::env::temp_dir().join("bots/web");
+        let home = std::env::temp_dir().join("bots").join("web");
         for cwd in [None, Some("  ")] {
             let body = prompt(cwd, &home, "Run the checks.").unwrap();
             assert_eq!(body, format!("{JOB_PREAMBLE}Run the checks."));
