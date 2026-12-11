@@ -10,9 +10,10 @@ use std::time::Duration;
 
 use krill_protocol::errors::{GIT_FAILED, NOT_A_REPOSITORY, OPERATION_IN_PROGRESS};
 
-use crate::orch::fence::{Change, ChangeKind};
+use crate::git::change::{Change, ChangeKind};
 
 mod capture;
+pub mod change;
 pub mod commit;
 mod file;
 mod forge;
@@ -588,8 +589,8 @@ mod tests {
     use std::path::PathBuf;
 
     use super::{changes_since, checked, dirty_paths, head};
+    use crate::git::change::{Change, ChangeKind};
     use crate::git::commit::{commit_all, init_if_missing};
-    use crate::orch::fence::{Change, ChangeKind};
 
     struct Repo(PathBuf);
 

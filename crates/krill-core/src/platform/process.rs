@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use crate::platform::git::{isolate, terminate};
+use super::git::{isolate, terminate};
 
 /// Output kept from an updater run.
 const OUTPUT_LIMIT: usize = 64 * 1024;
@@ -63,7 +63,11 @@ pub fn run_updater(binary: &Path, args: &[String], path: &OsStr) -> io::Result<F
 }
 
 /// Captures a short command's output, failing when it exceeds `timeout`.
-pub(super) fn capture(command: Command, timeout: Duration) -> io::Result<Vec<u8>> {
+///
+/// # Errors
+///
+/// Returns an error if the process cannot start, or `TimedOut` when it runs too long.
+pub fn capture(command: Command, timeout: Duration) -> io::Result<Vec<u8>> {
     let finished = run(command, OUTPUT_LIMIT, None, timeout)?;
     if finished.timed_out {
         return Err(io::Error::new(io::ErrorKind::TimedOut, "command timed out"));
@@ -71,7 +75,8 @@ pub(super) fn capture(command: Command, timeout: Duration) -> io::Result<Vec<u8>
     Ok(finished.output.into_bytes())
 }
 
-pub(super) fn idle_limit(binary: &Path, idle: Duration) -> Option<Duration> {
+/// Returns `idle`, or `None` when `binary` is installed under npm (`node_modules` or an npm shim).
+pub fn idle_limit(binary: &Path, idle: Duration) -> Option<Duration> {
     let real = binary.canonicalize();
     let npm = real
         .as_deref()
@@ -101,7 +106,14 @@ fn npm_shim(binary: &Path) -> bool {
             .contains("node_modules")
 }
 
-pub(super) fn run(
+/// Runs a command, keeping the last `limit` bytes of combined output.
+///
+/// The process is stopped after `idle` without output, when given, or `total` overall.
+///
+/// # Errors
+///
+/// Returns an error if the process cannot start or be waited on.
+pub fn run(
     mut command: Command,
     limit: usize,
     idle: Option<Duration>,

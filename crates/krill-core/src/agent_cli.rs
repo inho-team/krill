@@ -1,21 +1,19 @@
 //! Finding installed agent CLIs, reading their versions, and choosing how to update them.
 
 use std::cmp::Ordering;
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use krill_protocol::agent_update::{UpdateAgent, UpdatePlan};
 
-mod process;
 mod release;
 
-pub use process::{Finished, run_updater};
+use crate::platform::process;
+pub use crate::platform::process::{Finished, run_updater};
 pub use release::latest;
 
-/// Marks where the login shell's `PATH` starts, after any profile output.
-const PATH_MARK: &str = "__KRILL_PATH__";
 /// Longest wait for `--version` or a login shell.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 /// First Codex release with `codex update`.
@@ -143,23 +141,6 @@ pub fn claude_channel(config_dir: &Path) -> &'static str {
         Some("stable") => "stable",
         _ => "latest",
     }
-}
-
-/// Reads the `PATH` a login shell sets up, for daemons started with a minimal environment.
-#[must_use]
-pub fn login_path() -> Option<OsString> {
-    if cfg!(windows) {
-        return std::env::var_os("PATH");
-    }
-    let shell = std::env::var_os("SHELL").unwrap_or_else(|| "/bin/sh".into());
-    let mut command = Command::new(shell);
-    let _command = command
-        .args(["-l", "-c", &format!("printf '{PATH_MARK}%s' \"$PATH\"")])
-        .stdin(Stdio::null());
-    let output = process::capture(command, PROBE_TIMEOUT).ok()?;
-    let text = String::from_utf8_lossy(&output);
-    let (_, path) = text.rsplit_once(PATH_MARK)?;
-    (!path.is_empty()).then(|| path.trim_end().into())
 }
 
 #[cfg(test)]

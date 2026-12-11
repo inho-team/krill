@@ -6,6 +6,7 @@ use ignore::Match;
 use ignore::overrides::{Override, OverrideBuilder};
 use krill_protocol::orch::FenceSnapshot;
 
+use crate::git::change::{Change, ChangeKind};
 use crate::store::StoreError;
 
 use super::invalid;
@@ -37,26 +38,6 @@ pub const PACKAGE_PATTERNS: &[&str] = &[
     "Podfile*",
     "build.gradle*",
 ];
-
-/// How a file differs from the dispatch base.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ChangeKind {
-    /// The file was added.
-    Added,
-    /// The file's contents or metadata changed.
-    Modified,
-    /// The file was removed.
-    Deleted,
-}
-
-/// A changed path and its final kind of change.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Change {
-    /// Worktree-relative path using forward slashes.
-    pub path: String,
-    /// How this path differs from the base.
-    pub kind: ChangeKind,
-}
 
 /// Compiled path restrictions and file categories.
 #[derive(Debug)]

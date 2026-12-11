@@ -1,11 +1,14 @@
 // Ported from herdr-core v0.1.23 (d214843) crates/herdr-core/src/platform/mod.rs, Apache-2.0.
 //! Pseudo-terminal and child process operations.
 
+use std::ffi::OsString;
 use std::fmt;
 use std::io;
 use std::path::PathBuf;
+use std::process::{Command, Stdio};
 
 pub(crate) mod git;
+pub mod process;
 
 #[cfg(unix)]
 mod unix;
@@ -82,4 +85,26 @@ impl From<io::Error> for PlatformError {
     fn from(error: io::Error) -> Self {
         Self::Io(error)
     }
+}
+
+/// Marks where the login shell's `PATH` starts, after any profile output.
+const PATH_MARK: &str = "__KRILL_PATH__";
+/// Longest wait for a login shell to print its `PATH`.
+const LOGIN_PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Reads the `PATH` a login shell sets up, for daemons started with a minimal environment.
+#[must_use]
+pub fn login_path() -> Option<OsString> {
+    if cfg!(windows) {
+        return std::env::var_os("PATH");
+    }
+    let shell = std::env::var_os("SHELL").unwrap_or_else(|| "/bin/sh".into());
+    let mut command = Command::new(shell);
+    let _command = command
+        .args(["-l", "-c", &format!("printf '{PATH_MARK}%s' \"$PATH\"")])
+        .stdin(Stdio::null());
+    let output = process::capture(command, LOGIN_PROBE_TIMEOUT).ok()?;
+    let text = String::from_utf8_lossy(&output);
+    let (_, path) = text.rsplit_once(PATH_MARK)?;
+    (!path.is_empty()).then(|| path.trim_end().into())
 }

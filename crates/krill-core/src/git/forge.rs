@@ -47,7 +47,7 @@ pub fn find_gh(search: Option<&OsStr>) -> Option<PathBuf> {
         .or_else(|| std::env::var_os("PATH"));
     path.as_deref()
         .and_then(lookup)
-        .or_else(|| crate::agent_cli::login_path().as_deref().and_then(lookup))
+        .or_else(|| crate::platform::login_path().as_deref().and_then(lookup))
 }
 
 fn lookup(path: &OsStr) -> Option<PathBuf> {

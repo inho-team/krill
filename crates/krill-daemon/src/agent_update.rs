@@ -304,7 +304,7 @@ fn outcome(
 
 fn search_path(path: Option<&str>) -> OsString {
     path.map(OsString::from)
-        .or_else(agent_cli::login_path)
+        .or_else(krill_core::platform::login_path)
         .or_else(|| std::env::var_os("PATH"))
         .unwrap_or_default()
 }
