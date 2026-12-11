@@ -1,13 +1,20 @@
 //! Driver tests for `Watch` against an isolated daemon.
 
+use std::io::{ErrorKind, Read, Write};
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use krill_client::connect::{Client, ClientError};
 use krill_client::watch::{Connector, Phase, Watch, WatchOptions, WatchUpdate};
 use krill_protocol::api::{self, DaemonInfoResult, Empty};
+use krill_protocol::hello::{Hello, PROTOCOL};
+use krill_protocol::layout::LAYOUT_GET;
+use krill_protocol::rpc::{Request, Response, RpcError};
+use krill_protocol::wire::{Frame, FrameReader, Kind, encode};
+use serde_json::{Value, json};
 
 use super::fixture::{self, Daemon};
 
@@ -256,21 +263,256 @@ fn watch_reconnect_emits_reconnected_before_state() {
     recorder.wait_for(WAIT, |updates| {
         updates
             .iter()
-            .any(|u| matches!(u, WatchUpdate::Reconnected))
+            .position(|u| matches!(u, WatchUpdate::Reconnected))
+            .is_some_and(|at| {
+                updates.iter().skip(at + 1).any(|u| {
+                    matches!(u, WatchUpdate::State(s) if s.phase == Phase::Live && s.generation == 2)
+                })
+            })
     });
     let updates = recorder.0.lock().unwrap().clone();
     let at = updates
         .iter()
         .position(|u| matches!(u, WatchUpdate::Reconnected))
         .unwrap();
-    assert!(matches!(&updates[at - 1], WatchUpdate::Event(line) if line.contains("snapshot")));
     assert!(matches!(
-        &updates[at + 1],
-        WatchUpdate::State(s) if s.phase == Phase::Live && s.generation == 2
+        updates.get(at.wrapping_sub(1)),
+        Some(WatchUpdate::Event(line)) if line.contains("snapshot")
+    ));
+    assert!(matches!(
+        updates.get(at + 1),
+        Some(WatchUpdate::State(s)) if s.phase == Phase::Live && s.generation == 2
     ));
     assert!(!updates[..at].iter().any(
         |u| matches!(u, WatchUpdate::State(s) if s.generation == 2 && s.phase == Phase::Live)
     ));
+}
+
+#[test]
+fn failed_ls_answers_a_refresh_that_arrived_during_it() {
+    let (host, listener) = fake_host();
+    let (ls_started, entered) = mpsc::channel();
+    let (release, released) = mpsc::channel();
+    let server = thread::spawn(move || {
+        let mut peer = FakePeer::accept(&listener);
+        peer.go_live(&[1]);
+        peer.event(r#"{"type":"created","id":1}"#);
+        let ls = peer.request().unwrap();
+        assert_eq!(ls.method, api::LS);
+        ls_started.send(()).unwrap();
+        released.recv().unwrap();
+        peer.fail_ls(ls.id);
+        // A refresh that misses the first `ls` triggers another one; fail it too.
+        while let Some(request) = peer.request() {
+            assert_eq!(request.method, api::LS);
+            peer.fail_ls(request.id);
+        }
+    });
+    let recorder = Recorder::default();
+    let watch = Watch::start(
+        fake_connector(&host),
+        recorder.listener(),
+        options(Duration::from_mins(1)),
+    )
+    .unwrap();
+    entered.recv_timeout(WAIT).unwrap();
+    thread::scope(|scope| {
+        let refresh = scope.spawn(|| watch.refresh(2));
+        // Give the refresh time to queue while the first `ls` is in flight.
+        thread::sleep(Duration::from_millis(100));
+        release.send(()).unwrap();
+        assert_eq!(
+            refresh.join().unwrap(),
+            Err(format!("rpc:{LS_FAILURE_CODE}:{LS_FAILURE}"))
+        );
+    });
+    assert_eq!(last_state(&recorder).phase, Phase::Live);
+    watch.close();
+    server.join().unwrap();
+}
+
+#[test]
+fn lines_from_a_lost_connection_are_dropped() {
+    let (host, listener) = fake_host();
+    let server = thread::spawn(move || {
+        let mut first = FakePeer::accept(&listener);
+        first.go_live(&[1]);
+        // The malformed snapshot loses the connection; lines after it are stale.
+        first.event(concat!(
+            r#"{"type":"missed"}"#,
+            "\n",
+            r#"{"type":"snapshot","terms":[{"state":"running"}]}"#,
+            "\n",
+            r#"{"type":"created","id":9}"#,
+            "\n",
+            r#"{"type":"status","id":9,"status":"blocked","seq":1}"#,
+        ));
+        while first.request().is_some() {}
+        let mut second = FakePeer::accept(&listener);
+        second.go_live(&[1]);
+        while second.request().is_some() {}
+    });
+    let recorder = Recorder::default();
+    let watch = Watch::start(
+        fake_connector(&host),
+        recorder.listener(),
+        options(Duration::from_millis(50)),
+    )
+    .unwrap();
+    recorder.wait_for(WAIT, |updates| {
+        updates.iter().any(|u| {
+            matches!(u, WatchUpdate::State(s)
+                if s.phase == Phase::Live && s.generation == 2 && s.layout_json.is_some())
+        })
+    });
+    watch.close();
+    server.join().unwrap();
+    assert_eq!(
+        recorder.phases(),
+        [Phase::Live, Phase::Reconnecting, Phase::Live]
+    );
+    let updates = recorder.0.lock().unwrap().clone();
+    assert!(
+        !updates
+            .iter()
+            .any(|u| matches!(u, WatchUpdate::Event(line) if line.contains(r#""id":9"#)))
+    );
+    assert!(updates.iter().all(|u| match u {
+        WatchUpdate::State(s) => s.terms.iter().all(|t| t.info.id == 1),
+        _ => true,
+    }));
+}
+
+const LS_FAILURE_CODE: i32 = -32603;
+const LS_FAILURE: &str = "ls exploded";
+const EVENT_CHANNEL: u32 = 1;
+
+/// Session paths with a bound socket and no daemon behind it.
+fn fake_host() -> (Daemon, UnixListener) {
+    let host = Daemon::stopped();
+    std::fs::create_dir_all(&host.paths.root).unwrap();
+    let listener = UnixListener::bind(&host.paths.core_sock).unwrap();
+    (host, listener)
+}
+
+fn fake_connector(host: &Daemon) -> Connector {
+    let options = host.options();
+    Box::new(move || Client::connect(&options))
+}
+
+fn term_json(id: u32) -> Value {
+    json!({
+        "id": id, "pid": 1, "label": null, "cols": 80, "rows": 24,
+        "state": "running", "exit_code": null, "exit_signal": null,
+        "status": "idle", "status_seq": 0, "holder_pid": 1, "holder_build": "b"
+    })
+}
+
+/// Progress of one read from a [`FakePeer`].
+enum Polled {
+    Request(Request),
+    Eof,
+    Pending,
+}
+
+/// The daemon side of one scripted connection.
+struct FakePeer {
+    socket: UnixStream,
+    reader: FrameReader,
+}
+
+impl FakePeer {
+    fn accept(listener: &UnixListener) -> Self {
+        let (socket, _) = listener.accept().unwrap();
+        socket.set_read_timeout(Some(WAIT)).unwrap();
+        socket.set_write_timeout(Some(WAIT)).unwrap();
+        Self {
+            socket,
+            reader: FrameReader::new(),
+        }
+    }
+
+    /// Answers `hello`, `events.subscribe` and `layout.get` around a snapshot.
+    fn go_live(&mut self, terms: &[u32]) {
+        let hello = self.request().unwrap();
+        assert_eq!(hello.method, api::HELLO);
+        self.reply(
+            hello.id,
+            Ok(serde_json::to_value(Hello {
+                protocol: PROTOCOL,
+                build_id: "fake".into(),
+                methods: Vec::new(),
+            })
+            .unwrap()),
+        );
+        let subscribe = self.request().unwrap();
+        assert_eq!(subscribe.method, api::EVENTS_SUBSCRIBE);
+        self.reply(subscribe.id, Ok(json!({"channel": EVENT_CHANNEL})));
+        let terms: Vec<Value> = terms.iter().map(|id| term_json(*id)).collect();
+        self.event(&json!({"type": "snapshot", "terms": terms}).to_string());
+        let layout = self.request().unwrap();
+        assert_eq!(layout.method, LAYOUT_GET);
+        self.reply(layout.id, Ok(json!({"rev": 1, "spaces": []})));
+    }
+
+    fn fail_ls(&mut self, id: u64) {
+        self.reply(
+            id,
+            Err(RpcError {
+                code: LS_FAILURE_CODE,
+                message: LS_FAILURE.into(),
+                data: None,
+            }),
+        );
+    }
+
+    /// Reads the next RPC request, skipping stream frames; `None` at EOF.
+    fn request(&mut self) -> Option<Request> {
+        loop {
+            match self.poll() {
+                Polled::Request(request) => return Some(request),
+                Polled::Eof => return None,
+                Polled::Pending => {}
+            }
+        }
+    }
+
+    fn poll(&mut self) -> Polled {
+        while let Some(frame) = self.reader.next().unwrap() {
+            if (frame.channel, frame.kind) == (0, Kind::Data) {
+                return Polled::Request(serde_json::from_slice(&frame.payload).unwrap());
+            }
+        }
+        let mut bytes = [0; 4096];
+        let count = match self.socket.read(&mut bytes) {
+            Err(error) if error.kind() == ErrorKind::ConnectionReset => 0,
+            other => other.unwrap(),
+        };
+        if count == 0 {
+            return Polled::Eof;
+        }
+        self.reader.push(bytes.get(..count).unwrap());
+        Polled::Pending
+    }
+
+    fn reply(&mut self, id: u64, result: Result<Value, RpcError>) {
+        let payload = serde_json::to_vec(&Response { id, result }).unwrap();
+        self.write(0, payload);
+    }
+
+    /// Sends event lines on the subscription channel, adding the final newline.
+    fn event(&mut self, lines: &str) {
+        self.write(EVENT_CHANNEL, format!("{lines}\n").into_bytes());
+    }
+
+    fn write(&mut self, channel: u32, payload: Vec<u8>) {
+        let frame = Frame {
+            channel,
+            kind: Kind::Data,
+            payload,
+        };
+        self.socket.write_all(&encode(&frame).unwrap()).unwrap();
+    }
 }
 
 fn last_state(recorder: &Recorder) -> krill_client::watch::WatchSnapshot {
