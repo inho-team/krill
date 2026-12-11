@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:krill_app/l10n/app_localizations.dart';
@@ -30,7 +31,12 @@ class _Port implements TerminalPort {
   );
 
   @override
-  Stream<List<int>> read() => output.stream;
+  Stream<OutputBatch> read() => output.stream.map(
+    (bytes) => OutputBatch(bytes: Uint8List.fromList(bytes)),
+  );
+
+  @override
+  void consume(int bytes) {}
 
   @override
   void resize(int cols, int rows) {}

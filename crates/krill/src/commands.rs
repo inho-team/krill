@@ -425,13 +425,31 @@ fn rpc_failure(rpc: &krill_protocol::rpc::RpcError) -> Error {
         .as_ref()
         .and_then(|data| data.get("detail"))
         .and_then(serde_json::Value::as_str)
-        .map_or(message, str::to_owned);
+        .map(str::to_owned)
+        .or_else(|| input_error_message(rpc))
+        .unwrap_or(message);
     Error {
         code,
         kind: kind.into(),
         next: rpc_next(rpc),
         ..Error::failure(message)
     }
+}
+
+fn input_error_message(rpc: &krill_protocol::rpc::RpcError) -> Option<String> {
+    let message = match rpc.message.as_str() {
+        errors::TERMINAL_INPUT_QUEUE_FULL => "터미널 입력 대기열이 가득 찼습니다".into(),
+        errors::TERMINAL_INPUT_CLOSED => "터미널 입력이 닫혔습니다".into(),
+        errors::TERMINAL_INPUT_WRITE_FAILED => {
+            let written = rpc.data.as_ref()?.get("written")?.as_u64()?;
+            format!("터미널에 {written}바이트를 쓴 뒤 입력 쓰기가 중단되었습니다")
+        }
+        errors::TERMINAL_INPUT_UNCONFIRMED => {
+            "터미널에 입력이 전달되었는지 확인할 수 없습니다".into()
+        }
+        _ => return None,
+    };
+    Some(message)
 }
 
 fn terminal_not_found() -> Error {

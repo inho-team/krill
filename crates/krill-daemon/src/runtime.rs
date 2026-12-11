@@ -16,7 +16,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use krill_core::store::Store;
 use krill_core::tail::TailSlice;
-use krill_protocol::holder::Msg;
+use krill_protocol::holder::{InputResult, Msg};
 
 use crate::lock::{CoreLock, LockError};
 use crate::paths::{self, SessionPaths};
@@ -40,7 +40,7 @@ mod subscriptions;
 mod terminal_wait;
 mod terminals;
 
-use connection::{Link, WAIT, Worker};
+use connection::{InputCallback, Link, WAIT, Worker};
 use state::{ReportSource, Shared, UNKNOWN_EXIT};
 
 pub use error::RuntimeError;
@@ -309,6 +309,11 @@ impl Runtime {
         let info = state
             .terminal(id)
             .ok_or(RuntimeError::UnknownTerminal(id))?;
+        if matches!(info.state, TermState::Exited(_))
+            && let Some(tail) = self.shared.archived_tail(&state, id)?
+        {
+            return Ok((info, tail));
+        }
         let tail = state.output.get(&id).map_or_else(
             || TailSlice {
                 start: 0,
@@ -344,6 +349,49 @@ impl Runtime {
     pub fn input_human(&self, id: TermId, bytes: &[u8]) -> Result<(), RuntimeError> {
         self.ordered_input(id, bytes, true, |_| InputDisposition::Written, |_| {})
             .map(|_| ())
+    }
+
+    pub(crate) fn input_confirmed(&self, id: TermId, bytes: Vec<u8>, complete: InputCallback) {
+        if self
+            .shared
+            .lock()
+            .terminal(id)
+            .is_some_and(|term| matches!(term.state, TermState::Exited(_)))
+        {
+            complete(Ok(InputResult::Closed));
+            return;
+        }
+        let link = match self.link_for(id) {
+            Ok(link) => link,
+            Err(error) => return complete(Err(error)),
+        };
+        let mut callback = Some(complete);
+        let result = link.with_writer(|send| {
+            let mut state = self.shared.lock();
+            if state.closing || !Arc::ptr_eq(state.link_for(id)?, &link) {
+                return Err(RuntimeError::Disconnected);
+            }
+            let control = matches!(bytes.as_slice(), [1..=31 | 127]);
+            let Some(request) = link.track_input(&mut callback, control)? else {
+                return Ok(InputResult::QueueFull);
+            };
+            let mut messages = state.take_controls(id);
+            let nonempty = !bytes.is_empty();
+            messages.push(Msg::ConfirmInput {
+                term: id.0,
+                request,
+                bytes,
+            });
+            if send(messages).is_err() {
+                link.finish_input(request, Err(RuntimeError::InputUnconfirmed));
+            } else if nonempty && let Some(term) = state.saved.terminals.get_mut(&id) {
+                term.last_human_input = Some(Instant::now());
+            }
+            Ok(InputResult::Accepted)
+        });
+        if let Some(callback) = callback {
+            callback(result);
+        }
     }
 
     /// Returns the last human input time in this daemon generation, if known.
@@ -424,6 +472,7 @@ impl Runtime {
         if term.exited.is_none() {
             return Err(RuntimeError::TerminalActive(id));
         }
+        self.shared.archive.remove(id.0)?;
         let _record = state.saved.terminals.remove(&id);
         let _output = state.output.remove(&id);
         self.shared.saver.dirty();
@@ -442,9 +491,9 @@ impl Runtime {
     pub(crate) fn subscribe_viewer(
         &self,
         id: TermId,
-        wake: Weak<Wake>,
+        wake: Option<Weak<Wake>>,
     ) -> Result<OutputSub, RuntimeError> {
-        self.shared.output_subscription(id, Some(wake))
+        self.shared.output_subscription(id, wake)
     }
 
     /// Subscribes to subsequent terminal lifecycle and agent display events.

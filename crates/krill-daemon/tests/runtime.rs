@@ -149,6 +149,7 @@ fn welcome(stream: &mut UnixStream, terms: Vec<HeldTerm>) {
             build_id: "test".into(),
             pid: process::id(),
             draining: false,
+            input_receipts: false,
             terms,
         }),
     );
@@ -937,6 +938,7 @@ fn incompatible_holder_is_skipped_not_fatal() {
                 build_id: "test".into(),
                 pid: 123,
                 draining: false,
+                input_receipts: false,
                 terms: Vec::new(),
             }),
         );

@@ -121,6 +121,7 @@ fn open_attempt(
                 rows,
                 resume,
                 role: ViewerRole::Desktop,
+                recover: false,
             };
             drop(send.send(Stream::open_with(&client, &params, Some(ATTACH_TIMEOUT))));
         })?;

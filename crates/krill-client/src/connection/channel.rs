@@ -1,7 +1,9 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
+use krill_protocol::api::{self, SendParams};
 use krill_protocol::wire::{Frame, Kind, WINDOW};
 use serde::Deserialize;
 
@@ -30,6 +32,7 @@ struct Close {
 
 pub(crate) enum ChannelEvent {
     Data(Vec<u8>),
+    Recovery(Vec<u8>),
     Closed(Option<String>),
 }
 
@@ -62,6 +65,7 @@ impl Channel {
         let frame = frame.map_err(|_| self.connection.disconnected())?;
         match frame.kind {
             Kind::Data => Ok(ChannelEvent::Data(frame.payload)),
+            Kind::Recovery => Ok(ChannelEvent::Recovery(frame.payload)),
             Kind::Close => {
                 let close = if frame.payload.is_empty() {
                     Close { reason: None }
@@ -104,14 +108,28 @@ impl Channel {
     }
 
     pub(crate) fn send(&self, kind: Kind, payload: Vec<u8>) -> Result<(), ClientError> {
-        {
-            let routes = lock(&self.connection.routes);
-            routes.check()?;
-            if !routes.channels.contains_key(&self.id) {
-                return Err(ClientError::Protocol("stream channel is closed".into()));
-            }
-        }
+        self.check_open()?;
         self.connection.send(self.id, kind, payload)
+    }
+
+    pub(crate) fn send_terminal(
+        &self,
+        params: &SendParams,
+        timeout: Duration,
+    ) -> Result<(), ClientError> {
+        self.check_open()?;
+        self.connection
+            .call(api::SEND_CONFIRMED, params, Some(timeout), false)
+            .map(|_| ())
+    }
+
+    fn check_open(&self) -> Result<(), ClientError> {
+        let routes = lock(&self.connection.routes);
+        routes.check()?;
+        if !routes.channels.contains_key(&self.id) {
+            return Err(ClientError::Protocol("stream channel is closed".into()));
+        }
+        Ok(())
     }
 
     pub(crate) fn detach(&self) -> Result<(), ClientError> {

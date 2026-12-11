@@ -6,19 +6,20 @@ use std::fs;
 use std::io::{self, Read, Write};
 use std::net::Shutdown;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use krill_core::platform::ExitInfo;
-use krill_protocol::holder::{CoreHello, HolderWelcome, Msg, Reader, VERSION, encode};
+use krill_protocol::holder::{CoreHello, HolderWelcome, InputResult, Msg, Reader, VERSION, encode};
 
 use crate::platform::{Stream, endpoint_identity};
 
 use super::{RuntimeError, Shared, TermId, diagnostic};
 
 pub(super) const WAIT: Duration = Duration::from_secs(5);
+pub(super) type InputCallback = Box<dyn FnOnce(Result<InputResult, RuntimeError>) + Send>;
 
 pub(super) struct Link {
     pub(super) path: PathBuf,
@@ -28,6 +29,9 @@ pub(super) struct Link {
     closed: AtomicBool,
     writer: Mutex<Stream>,
     closer: Stream,
+    input_receipts: bool,
+    next_input: AtomicU64,
+    input_pending: Mutex<BTreeMap<u64, InputCallback>>,
 }
 
 impl Link {
@@ -43,6 +47,9 @@ impl Link {
                 closed: AtomicBool::new(false),
                 closer: writer.try_clone()?,
                 writer: Mutex::new(writer),
+                input_receipts: false,
+                next_input: AtomicU64::new(0),
+                input_pending: Mutex::default(),
             }),
             peer,
         ))
@@ -107,6 +114,54 @@ impl Link {
     pub(super) fn close(&self) {
         if !self.closed.swap(true, Ordering::AcqRel) {
             drop(self.closer.shutdown(Shutdown::Both));
+            let pending = std::mem::take(
+                &mut *self
+                    .input_pending
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner),
+            );
+            for complete in pending.into_values() {
+                complete(Err(RuntimeError::InputUnconfirmed));
+            }
+        }
+    }
+
+    pub(super) fn track_input(
+        &self,
+        callback: &mut Option<InputCallback>,
+        control: bool,
+    ) -> Result<Option<u64>, RuntimeError> {
+        if !self.input_receipts {
+            return Err(RuntimeError::Protocol(
+                "this holder does not support input receipts",
+            ));
+        }
+        let mut pending = self
+            .input_pending
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if self.closed() {
+            return Err(RuntimeError::Disconnected);
+        }
+        let limit = if control { 128 } else { 120 };
+        if pending.len() >= limit {
+            return Ok(None);
+        }
+        let request = self.next_input.fetch_add(1, Ordering::Relaxed);
+        if let Some(callback) = callback.take() {
+            let _old = pending.insert(request, callback);
+        }
+        Ok(Some(request))
+    }
+
+    pub(super) fn finish_input(&self, request: u64, result: Result<InputResult, RuntimeError>) {
+        let callback = self
+            .input_pending
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&request);
+        if let Some(callback) = callback {
+            callback(result);
         }
     }
 }
@@ -176,6 +231,9 @@ impl SocketReader {
         loop {
             match self.recv(None) {
                 Ok(Some(Msg::Goodbye) | None) => break,
+                Ok(Some(Msg::InputReceipt { request, result })) => {
+                    link.finish_input(request, Ok(result));
+                }
                 Ok(Some(msg)) => shared.receive(link, msg),
                 Err(error) => {
                     diagnostic(format_args!("holder {} disconnected: {error}", link.pid));
@@ -430,6 +488,9 @@ pub(super) fn adopt(
         closed: AtomicBool::new(false),
         writer: Mutex::new(input.stream.try_clone()?),
         closer: input.stream.try_clone()?,
+        input_receipts: replay.welcome.input_receipts,
+        next_input: AtomicU64::new(0),
+        input_pending: Mutex::default(),
     });
     if link.build != shared.build || link.draining() {
         link.drain()?;

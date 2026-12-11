@@ -147,13 +147,14 @@ struct Replay {
 }
 
 impl Replay {
-    fn capture(state: &State, build_id: &str) -> Self {
+    fn capture(state: &State, cfg: &super::HolderConfig) -> Self {
         let mut replay = Self {
             welcome: HolderWelcome {
                 version: VERSION,
-                build_id: build_id.into(),
+                build_id: cfg.build_id.clone(),
                 pid: std::process::id(),
                 draining: state.draining,
+                input_receipts: true,
                 terms: Vec::with_capacity(state.terms.len()),
             },
             exits: Vec::new(),
@@ -161,7 +162,15 @@ impl Replay {
             tails: Vec::with_capacity(state.terms.len()),
         };
         for (&id, term) in &state.terms {
-            let tail = term.tail.since(0);
+            let mut tail = term.tail.since(0);
+            if !term.running()
+                && tail.bytes.is_empty()
+                && tail.start != 0
+                && let Some(archive) = &cfg.archive
+                && let Ok(Some(saved)) = archive.read(id)
+            {
+                tail = saved;
+            }
             replay.welcome.terms.push(term.held(id, tail.start));
             if let Some(exit) = term.exit_message(id) {
                 replay.exits.push(exit);
@@ -352,7 +361,7 @@ impl Holder {
             return None;
         }
         let peer = state.pending.remove(&id)?;
-        let replay = Replay::capture(&state, &self.cfg.build_id);
+        let replay = Replay::capture(&state, &self.cfg);
         state.highest_core_generation = generation;
         let previous = state.core.replace(Connection::new(peer));
         state.reset_viewers();

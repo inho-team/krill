@@ -139,7 +139,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  RustStreamSink<Uint8List> dco_decode_StreamSink_list_prim_u_8_strict_Sse(
+  RustStreamSink<OutputBatch> dco_decode_StreamSink_output_batch_Sse(
     dynamic raw,
   );
 
@@ -163,6 +163,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   dco_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHighlighter(
     dynamic raw,
   );
+
+  @protected
+  AttachInfo dco_decode_box_autoadd_attach_info(dynamic raw);
 
   @protected
   Base dco_decode_box_autoadd_base(dynamic raw);
@@ -348,6 +351,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  AttachInfo? dco_decode_opt_box_autoadd_attach_info(dynamic raw);
+
+  @protected
   Command? dco_decode_opt_box_autoadd_command(dynamic raw);
 
   @protected
@@ -376,6 +382,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw);
+
+  @protected
+  OutputBatch dco_decode_output_batch(dynamic raw);
 
   @protected
   PairingError dco_decode_pairing_error(dynamic raw);
@@ -543,7 +552,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  RustStreamSink<Uint8List> sse_decode_StreamSink_list_prim_u_8_strict_Sse(
+  RustStreamSink<OutputBatch> sse_decode_StreamSink_output_batch_Sse(
     SseDeserializer deserializer,
   );
 
@@ -567,6 +576,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   sse_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHighlighter(
     SseDeserializer deserializer,
   );
+
+  @protected
+  AttachInfo sse_decode_box_autoadd_attach_info(SseDeserializer deserializer);
 
   @protected
   Base sse_decode_box_autoadd_base(SseDeserializer deserializer);
@@ -764,6 +776,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  AttachInfo? sse_decode_opt_box_autoadd_attach_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Command? sse_decode_opt_box_autoadd_command(SseDeserializer deserializer);
 
   @protected
@@ -800,6 +817,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer);
+
+  @protected
+  OutputBatch sse_decode_output_batch(SseDeserializer deserializer);
 
   @protected
   PairingError sse_decode_pairing_error(SseDeserializer deserializer);
@@ -985,8 +1005,8 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_StreamSink_list_prim_u_8_strict_Sse(
-    RustStreamSink<Uint8List> self,
+  void sse_encode_StreamSink_output_batch_Sse(
+    RustStreamSink<OutputBatch> self,
     SseSerializer serializer,
   );
 
@@ -1012,6 +1032,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void
   sse_encode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHighlighter(
     Highlighter self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_attach_info(
+    AttachInfo self,
     SseSerializer serializer,
   );
 
@@ -1269,6 +1295,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_attach_info(
+    AttachInfo? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_command(
     Command? self,
     SseSerializer serializer,
@@ -1315,6 +1347,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_output_batch(OutputBatch self, SseSerializer serializer);
 
   @protected
   void sse_encode_pairing_error(PairingError self, SseSerializer serializer);

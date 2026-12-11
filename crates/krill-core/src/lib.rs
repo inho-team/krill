@@ -18,6 +18,7 @@ pub mod search;
 pub mod status;
 pub mod store;
 pub mod tail;
+pub mod terminal_archive;
 pub mod text;
 pub mod transcript;
 pub mod usage;

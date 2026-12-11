@@ -5,7 +5,7 @@ use std::thread;
 
 use anyhow::Result;
 use flutter_rust_bridge::frb;
-use krill_client::attach::{Stream, StreamEvent};
+use krill_client::attach::{Stream, TerminalEvent};
 use krill_protocol::api::ViewerRole;
 
 use crate::api::session::Session;
@@ -19,6 +19,14 @@ pub struct AttachInfo {
     pub live_start: u64,
     /// Whether the daemon omitted an older part of the requested replay.
     pub lost: bool,
+}
+
+/// A parsed-output unit and an optional replacement point for the terminal UI.
+pub struct OutputBatch {
+    /// Terminal bytes to parse before returning their credit.
+    pub bytes: Vec<u8>,
+    /// Reset the terminal before the following replay batches.
+    pub recovery: Option<AttachInfo>,
 }
 
 /// A viewer attached to one daemon terminal.
@@ -64,7 +72,7 @@ impl Terminal {
     ///
     /// # Errors
     /// Returns an error if the output reader cannot start.
-    pub fn output(&self, sink: StreamSink<Vec<u8>>) -> Result<()> {
+    pub fn output(&self, sink: StreamSink<OutputBatch>) -> Result<()> {
         let stream = Arc::clone(&self.stream);
         let _reader = thread::Builder::new()
             .name("krill-bridge-terminal".into())
@@ -72,11 +80,20 @@ impl Terminal {
         Ok(())
     }
 
+    /// Returns credit once Flutter has parsed the batch.
+    #[frb(sync)]
+    pub fn consume_output(&self, bytes: u32) {
+        self.stream.consume_output(bytes as usize);
+    }
+
     /// Sends input bytes to the terminal.
     ///
     /// # Errors
-    /// Returns an error if the stream is closed or the input exceeds the wire limit.
-    #[frb(sync)]
+    /// Returns an error if the input cannot be confirmed or exceeds the wire limit.
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "FRB deserializes terminal input into an owned byte vector"
+    )]
     pub fn write(&self, bytes: Vec<u8>) -> Result<()> {
         Ok(self.stream.write_input(&bytes)?)
     }
@@ -102,20 +119,39 @@ impl Drop for Terminal {
     }
 }
 
-fn relay_output(stream: &Stream, sink: &StreamSink<Vec<u8>>) {
+fn relay_output(stream: &Stream, sink: &StreamSink<OutputBatch>) {
     loop {
-        let reason = match stream.read() {
-            Ok(StreamEvent::Output(bytes)) => {
-                if sink.add(bytes).is_ok() {
-                    continue;
-                }
-                drop(stream.detach());
+        let batch = match stream.read_uncredited() {
+            Ok(TerminalEvent::Output(bytes)) => OutputBatch {
+                bytes,
+                recovery: None,
+            },
+            Ok(TerminalEvent::Recovery {
+                replay_bytes,
+                live_start,
+            }) => OutputBatch {
+                bytes: Vec::new(),
+                recovery: Some(AttachInfo {
+                    replay_bytes,
+                    live_start,
+                    lost: true,
+                }),
+            },
+            Ok(TerminalEvent::Closed(reason)) => {
+                drop(sink.add_error(format!(
+                    "closed:{}",
+                    reason.as_deref().unwrap_or("detached")
+                )));
                 break;
             }
-            Ok(StreamEvent::Closed { reason }) => reason.unwrap_or_else(|| "detached".into()),
-            Err(error) => error.to_string(),
+            Err(error) => {
+                drop(sink.add_error(format!("closed:{error}")));
+                break;
+            }
         };
-        drop(sink.add_error(format!("closed:{reason}")));
-        break;
+        if sink.add(batch).is_err() {
+            drop(stream.detach());
+            break;
+        }
     }
 }

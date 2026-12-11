@@ -26,6 +26,8 @@ pub enum RuntimeError {
     UnknownTerminal(TermId),
     /// The terminal no longer has a connected holder.
     Disconnected,
+    /// The holder link failed after it may have received input.
+    InputUnconfirmed,
     /// The terminal was not adopted before the attach deadline.
     TerminalUnavailable,
     /// The holder gave a definite error or could not start.
@@ -49,6 +51,7 @@ impl fmt::Display for RuntimeError {
             }
             Self::UnknownTerminal(id) => write!(formatter, "unknown terminal {}", id.0),
             Self::Disconnected => formatter.write_str("holder connection closed"),
+            Self::InputUnconfirmed => formatter.write_str("terminal write outcome is unknown"),
             Self::TerminalUnavailable => formatter.write_str("terminal did not become available"),
             Self::Spawn(error) => write!(formatter, "cannot spawn terminal: {error}"),
             Self::SpawnUnconfirmed(id) => {

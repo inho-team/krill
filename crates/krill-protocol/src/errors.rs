@@ -15,6 +15,18 @@ pub const RESPONSE_TOO_LARGE: &str = "response_too_large";
 /// A terminal identifier is required.
 pub const TERMINAL_REQUIRED: &str = "terminal_required";
 
+/// The terminal input queue rejected the whole request.
+pub const TERMINAL_INPUT_QUEUE_FULL: &str = "terminal_input_queue_full";
+
+/// The terminal closed its input before accepting any bytes.
+pub const TERMINAL_INPUT_CLOSED: &str = "terminal_input_closed";
+
+/// Writing terminal input failed, possibly after writing a prefix.
+pub const TERMINAL_INPUT_WRITE_FAILED: &str = "terminal_input_write_failed";
+
+/// The terminal input request may have written bytes before losing its receipt.
+pub const TERMINAL_INPUT_UNCONFIRMED: &str = "terminal_input_unconfirmed";
+
 /// The selector matches multiple resources.
 pub const SELECTOR_AMBIGUOUS: &str = "selector_ambiguous";
 

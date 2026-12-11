@@ -41,6 +41,9 @@ pub struct HolderWelcome {
     pub pid: u32,
     /// Whether the holder refuses new spawn requests.
     pub draining: bool,
+    /// The holder supports confirmed input requests and their final results.
+    #[serde(default)]
+    pub input_receipts: bool,
     /// Terminals retained by the holder.
     pub terms: Vec<HeldTerm>,
 }
@@ -79,6 +82,23 @@ pub struct SpawnReq {
     pub rows: u16,
 }
 
+/// Final result of a single confirmed input, with no implicit replay.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InputResult {
+    /// All input was accepted by the PTY.
+    Accepted,
+    /// The bounded input queue refused the entire request.
+    QueueFull,
+    /// The input closed before any bytes could be written.
+    Closed,
+    /// The input did not complete, possibly after a partial write.
+    WriteFailed {
+        /// The prefix already written to the PTY.
+        written: usize,
+    },
+}
+
 /// One message sent over the holder connection.
 #[derive(Debug, Eq, PartialEq)]
 pub enum Msg {
@@ -92,6 +112,22 @@ pub enum Msg {
         term: u32,
         /// Bytes to write to the terminal.
         bytes: Vec<u8>,
+    },
+    /// Writes input with a receipt addressed to the active core connection.
+    ConfirmInput {
+        /// Destination terminal identifier.
+        term: u32,
+        /// Core-local receipt identifier.
+        request: u64,
+        /// Bytes to write to the terminal.
+        bytes: Vec<u8>,
+    },
+    /// Reports the final result of a confirmed input.
+    InputReceipt {
+        /// Core-local receipt identifier.
+        request: u64,
+        /// Result of the write.
+        result: InputResult,
     },
     /// Change the terminal size.
     Resize {
@@ -230,6 +266,7 @@ enum Kind {
     Goodbye = 7,
     Drain = 9,
     Viewers = 10,
+    ConfirmInput = 11,
     Welcome = 101,
     Tail = 102,
     Output = 103,
@@ -237,6 +274,7 @@ enum Kind {
     SpawnFailed = 105,
     Exited = 106,
     Status = 107,
+    InputReceipt = 108,
 }
 
 impl TryFrom<u8> for Kind {
@@ -253,6 +291,7 @@ impl TryFrom<u8> for Kind {
             7 => Ok(Self::Goodbye),
             9 => Ok(Self::Drain),
             10 => Ok(Self::Viewers),
+            11 => Ok(Self::ConfirmInput),
             101 => Ok(Self::Welcome),
             102 => Ok(Self::Tail),
             103 => Ok(Self::Output),
@@ -260,6 +299,7 @@ impl TryFrom<u8> for Kind {
             105 => Ok(Self::SpawnFailed),
             106 => Ok(Self::Exited),
             107 => Ok(Self::Status),
+            108 => Ok(Self::InputReceipt),
             _ => Err(WireError::Frame(FrameError::UnknownKind(byte))),
         }
     }
@@ -283,6 +323,12 @@ struct Size {
 #[derive(Deserialize, Serialize)]
 struct Signal {
     signal: i32,
+}
+
+#[derive(Deserialize, Serialize)]
+struct Receipt {
+    request: u64,
+    result: InputResult,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -326,6 +372,19 @@ pub fn encode(msg: &Msg) -> Result<Vec<u8>, WireError> {
             },
         ),
         Msg::Input { term, bytes } => encode_frame(Kind::Input, *term, &[], bytes),
+        Msg::ConfirmInput {
+            term,
+            request,
+            bytes,
+        } => encode_frame(Kind::ConfirmInput, *term, &request.to_le_bytes(), bytes),
+        Msg::InputReceipt { request, result } => encode_json(
+            Kind::InputReceipt,
+            0,
+            &Receipt {
+                request: *request,
+                result: *result,
+            },
+        ),
         Msg::Resize { term, cols, rows } => encode_json(
             Kind::Resize,
             *term,
@@ -481,6 +540,20 @@ fn decode(kind: Kind, term: u32, payload: &[u8]) -> Result<Msg, WireError> {
             term,
             bytes: payload.to_vec(),
         }),
+        Kind::ConfirmInput => {
+            let (request, bytes) = payload
+                .split_first_chunk::<8>()
+                .ok_or_else(|| invalid_payload(kind, payload))?;
+            Ok(Msg::ConfirmInput {
+                term,
+                request: u64::from_le_bytes(*request),
+                bytes: bytes.to_vec(),
+            })
+        }
+        Kind::InputReceipt => {
+            let Receipt { request, result } = decode_json(payload)?;
+            Ok(Msg::InputReceipt { request, result })
+        }
         Kind::Resize => {
             let Size { cols, rows } = decode_json(payload)?;
             Ok(Msg::Resize { term, cols, rows })

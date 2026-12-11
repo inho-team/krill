@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:krill_app/main.dart';
@@ -23,13 +24,100 @@ void main() {
     final port = _Port(replay: 4);
     await _showPane(tester, (_, _, _, _) async => port);
 
-    port.output.add(utf8.encode('\x1b[6n'));
+    port.deliver('\x1b[6n');
     await tester.pump();
     expect(port.input, isEmpty);
 
-    port.output.add(utf8.encode('\x1b[6n'));
+    port.deliver('\x1b[6n');
     await tester.pump();
     expect(port.input.single, matches(r'^\x1b\[\d+;\d+R$'));
+  });
+
+  testWidgets('credits_follow_vt_parser_consumption', (tester) async {
+    final port = _Port(replay: 7);
+    await _showPane(tester, (_, _, _, _) async => port);
+    final terminal = tester.widget<TerminalView>(find.byType(TerminalView));
+    final linesAtCredit = <String>[];
+    port.onConsume = (_) {
+      linesAtCredit.add(terminal.terminal.buffer.lines[0].getText().trim());
+    };
+
+    port.deliver('par');
+    await tester.pump();
+    expect(linesAtCredit, ['par']);
+    port.deliver('sed!');
+    await tester.pump();
+
+    expect(linesAtCredit, ['par', 'parsed!']);
+  });
+
+  testWidgets('recovery_replaces_output_without_reconnecting', (tester) async {
+    final port = _Port();
+    var connects = 0;
+    await _showPane(tester, (_, _, _, _) async {
+      connects++;
+      return port;
+    });
+    final terminal = tester.widget<TerminalView>(find.byType(TerminalView));
+    port.deliver('old screen');
+    await tester.pump();
+    port.output.add(
+      OutputBatch(
+        bytes: Uint8List(0),
+        recovery: AttachInfo(
+          replayBytes: BigInt.from(8),
+          liveStart: BigInt.from(6000000),
+          lost: true,
+        ),
+      ),
+    );
+    port.deliver('restored+live');
+    await tester.pump();
+    expect(terminal.terminal.buffer.lines[0].getText().trim(), 'restored+live');
+    expect(connects, 1);
+  });
+
+  testWidgets('partial_input_failure_is_visible_and_never_resent', (
+    tester,
+  ) async {
+    final port = _Port(writeError: 'terminal_input_write_failed');
+    await _showPane(tester, (_, _, _, _) async => port);
+    final terminal = tester.widget<TerminalView>(find.byType(TerminalView));
+    terminal.terminal.textInput('paste once');
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    expect(
+      find.text('Writing to the terminal stopped before completion.'),
+      findsOneWidget,
+    );
+    expect(find.text('Reconnecting…'), findsNothing);
+    expect(port.input, ['paste once']);
+  });
+
+  testWidgets('pending_write_failure_is_visible_after_reconnect', (
+    tester,
+  ) async {
+    final receipt = Completer<void>();
+    final first = _Port(receipt: receipt.future);
+    final resumed = _Port();
+    var connects = 0;
+    await _showPane(
+      tester,
+      (_, _, _, _) async => connects++ == 0 ? first : resumed,
+    );
+    final terminal = tester.widget<TerminalView>(find.byType(TerminalView));
+    terminal.terminal.textInput('paste once');
+    unawaited(first.output.close());
+    await tester.pump();
+    receipt.completeError(Exception('terminal_input_write_failed'));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(
+      find.text('Writing to the terminal stopped before completion.'),
+      findsOneWidget,
+    );
+    expect(first.input, ['paste once']);
+    expect(resumed.input, isEmpty);
   });
 
   testWidgets('keys_during_replay_are_sent_after', (tester) async {
@@ -38,12 +126,12 @@ void main() {
     final terminal = tester.widget<TerminalView>(find.byType(TerminalView));
 
     terminal.terminal.textInput('first');
-    port.output.add(utf8.encode('01'));
+    port.deliver('01');
     await tester.pump();
     terminal.terminal.textInput('second');
     expect(port.input, isEmpty);
 
-    port.output.add(utf8.encode('234live'));
+    port.deliver('234live');
     await tester.pump();
     expect(port.input, ['first', 'second']);
   });
@@ -57,7 +145,7 @@ void main() {
       return offsets.length == 1 ? port : resumed;
     });
     final terminal = tester.widget<TerminalView>(find.byType(TerminalView));
-    port.output.add(utf8.encode('tailabc'));
+    port.deliver('tailabc');
     await tester.pump();
     unawaited(port.output.close());
     await tester.pump();
@@ -104,7 +192,7 @@ void main() {
     terminal.terminal.textInput('during replay');
     expect(resumed.input, isEmpty);
 
-    resumed.output.add(utf8.encode('old'));
+    resumed.deliver('old');
     await tester.pump();
     expect(resumed.input, ['during the delay', 'during replay']);
   });
@@ -129,14 +217,29 @@ class _UnusedSession implements Session {
 }
 
 class _Port implements TerminalPort {
-  _Port({this.replay = 0, this.liveStart = 0, this.failWrite = false});
+  _Port({
+    this.replay = 0,
+    this.liveStart = 0,
+    this.failWrite = false,
+    this.writeError,
+    this.receipt,
+  });
 
   final bool failWrite;
+  final String? writeError;
+  final Future<void>? receipt;
   int reads = 0;
   final int replay;
   final int liveStart;
-  final output = StreamController<List<int>>();
+  final output = StreamController<OutputBatch>();
   final input = <String>[];
+  void Function(int)? onConsume;
+
+  @override
+  void consume(int bytes) => onConsume?.call(bytes);
+
+  void deliver(String text) =>
+      output.add(OutputBatch(bytes: utf8.encode(text)));
 
   @override
   Future<AttachInfo> info() async => AttachInfo(
@@ -146,7 +249,7 @@ class _Port implements TerminalPort {
   );
 
   @override
-  Stream<List<int>> read() {
+  Stream<OutputBatch> read() {
     reads++;
     return output.stream;
   }
@@ -155,9 +258,11 @@ class _Port implements TerminalPort {
   void resize(int cols, int rows) {}
 
   @override
-  void write(List<int> bytes) {
+  FutureOr<void> write(List<int> bytes) {
     if (failWrite) throw Exception('attachment closed');
     input.add(utf8.decode(bytes));
+    if (writeError != null) return Future<void>.error(Exception(writeError));
+    return receipt;
   }
 
   @override

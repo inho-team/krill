@@ -19,7 +19,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -638247440;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1868625755;
 
 // Section: executor
 
@@ -1227,6 +1227,55 @@ fn wire__crate__api__session__Subscription_next_impl(
         },
     )
 }
+fn wire__crate__api__terminal__Terminal_consume_output_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "Terminal_consume_output",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Terminal>,
+            >>::sse_decode(&mut deserializer);
+            let api_bytes = <u32>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok = Ok::<_, ()>({
+                    crate::api::terminal::Terminal::consume_output(&*api_that_guard, api_bytes);
+                })?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__terminal__Terminal_detach_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -1353,10 +1402,10 @@ fn wire__crate__api__terminal__Terminal_output_impl(
             let api_that = <RustOpaqueMoi<
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Terminal>,
             >>::sse_decode(&mut deserializer);
-            let api_sink =
-                <StreamSink<Vec<u8>, flutter_rust_bridge::for_generated::SseCodec>>::sse_decode(
-                    &mut deserializer,
-                );
+            let api_sink = <StreamSink<
+                crate::api::terminal::OutputBatch,
+                flutter_rust_bridge::for_generated::SseCodec,
+            >>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
@@ -1439,15 +1488,16 @@ fn wire__crate__api__terminal__Terminal_resize_impl(
     )
 }
 fn wire__crate__api__terminal__Terminal_write_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
     data_len_: i32,
-) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
         flutter_rust_bridge::for_generated::TaskInfo {
             debug_name: "Terminal_write",
-            port: None,
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
         },
         move || {
             let message = unsafe {
@@ -1464,27 +1514,29 @@ fn wire__crate__api__terminal__Terminal_write_impl(
             >>::sse_decode(&mut deserializer);
             let api_bytes = <Vec<u8>>::sse_decode(&mut deserializer);
             deserializer.end();
-            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                (move || {
-                    let mut api_that_guard = None;
-                    let decode_indices_ =
-                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
-                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
-                                &api_that, 0, false,
-                            ),
-                        ]);
-                    for i in decode_indices_ {
-                        match i {
-                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
-                            _ => unreachable!(),
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let mut api_that_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_that, 0, false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                                _ => unreachable!(),
+                            }
                         }
-                    }
-                    let api_that_guard = api_that_guard.unwrap();
-                    let output_ok =
-                        crate::api::terminal::Terminal::write(&*api_that_guard, api_bytes)?;
-                    std::result::Result::Ok(output_ok)
-                })(),
-            )
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok =
+                            crate::api::terminal::Terminal::write(&*api_that_guard, api_bytes)?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
         },
     )
 }
@@ -3191,7 +3243,9 @@ impl SseDecode
     }
 }
 
-impl SseDecode for StreamSink<Vec<u8>, flutter_rust_bridge::for_generated::SseCodec> {
+impl SseDecode
+    for StreamSink<crate::api::terminal::OutputBatch, flutter_rust_bridge::for_generated::SseCodec>
+{
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut inner = <String>::sse_decode(deserializer);
@@ -3944,6 +3998,17 @@ impl SseDecode for Option<Highlighter> {
     }
 }
 
+impl SseDecode for Option<crate::api::terminal::AttachInfo> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::terminal::AttachInfo>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::api::editor::lsp::Command> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -4061,6 +4126,18 @@ impl SseDecode for Option<u64> {
         } else {
             return None;
         }
+    }
+}
+
+impl SseDecode for crate::api::terminal::OutputBatch {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_bytes = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_recovery = <Option<crate::api::terminal::AttachInfo>>::sse_decode(deserializer);
+        return crate::api::terminal::OutputBatch {
+            bytes: var_bytes,
+            recovery: var_recovery,
+        };
     }
 }
 
@@ -4387,95 +4464,96 @@ fn pde_ffi_dispatcher_primary_impl(
         22 => wire__crate__api__session__Session_events_impl(port, ptr, rust_vec_len, data_len),
         23 => wire__crate__api__session__Subscription_close_impl(port, ptr, rust_vec_len, data_len),
         24 => wire__crate__api__session__Subscription_next_impl(port, ptr, rust_vec_len, data_len),
-        25 => wire__crate__api__terminal__Terminal_detach_impl(port, ptr, rust_vec_len, data_len),
-        26 => wire__crate__api__terminal__Terminal_info_impl(port, ptr, rust_vec_len, data_len),
-        27 => wire__crate__api__terminal__Terminal_output_impl(port, ptr, rust_vec_len, data_len),
-        30 => wire__crate__api__machines__add_machine_impl(port, ptr, rust_vec_len, data_len),
-        33 => wire__crate__api__session__connect_impl(port, ptr, rust_vec_len, data_len),
-        34 => wire__crate__api__editor__decode_semantic_impl(port, ptr, rust_vec_len, data_len),
-        42 => wire__crate__api__machines__machines_impl(port, ptr, rust_vec_len, data_len),
-        43 => wire__crate__api__editor__lsp__parse_apply_edit_request_impl(
+        26 => wire__crate__api__terminal__Terminal_detach_impl(port, ptr, rust_vec_len, data_len),
+        27 => wire__crate__api__terminal__Terminal_info_impl(port, ptr, rust_vec_len, data_len),
+        28 => wire__crate__api__terminal__Terminal_output_impl(port, ptr, rust_vec_len, data_len),
+        30 => wire__crate__api__terminal__Terminal_write_impl(port, ptr, rust_vec_len, data_len),
+        31 => wire__crate__api__machines__add_machine_impl(port, ptr, rust_vec_len, data_len),
+        34 => wire__crate__api__session__connect_impl(port, ptr, rust_vec_len, data_len),
+        35 => wire__crate__api__editor__decode_semantic_impl(port, ptr, rust_vec_len, data_len),
+        43 => wire__crate__api__machines__machines_impl(port, ptr, rust_vec_len, data_len),
+        44 => wire__crate__api__editor__lsp__parse_apply_edit_request_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        44 => wire__crate__api__editor__lsp__parse_calls_impl(port, ptr, rust_vec_len, data_len),
-        45 => {
+        45 => wire__crate__api__editor__lsp__parse_calls_impl(port, ptr, rust_vec_len, data_len),
+        46 => {
             wire__crate__api__editor__lsp__parse_code_action_impl(port, ptr, rust_vec_len, data_len)
         }
-        46 => wire__crate__api__editor__lsp__parse_code_actions_impl(
+        47 => wire__crate__api__editor__lsp__parse_code_actions_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        47 => {
+        48 => {
             wire__crate__api__editor__lsp__parse_code_lens_impl(port, ptr, rust_vec_len, data_len)
         }
-        48 => {
+        49 => {
             wire__crate__api__editor__lsp__parse_code_lenses_impl(port, ptr, rust_vec_len, data_len)
         }
-        49 => {
+        50 => {
             wire__crate__api__editor__lsp__parse_completion_impl(port, ptr, rust_vec_len, data_len)
         }
-        50 => wire__crate__api__editor__lsp__parse_completion_item_impl(
+        51 => wire__crate__api__editor__lsp__parse_completion_item_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        51 => wire__crate__api__editor__lsp__parse_hierarchy_items_impl(
+        52 => wire__crate__api__editor__lsp__parse_hierarchy_items_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        52 => wire__crate__api__editor__lsp__parse_hover_impl(port, ptr, rust_vec_len, data_len),
-        53 => {
+        53 => wire__crate__api__editor__lsp__parse_hover_impl(port, ptr, rust_vec_len, data_len),
+        54 => {
             wire__crate__api__editor__lsp__parse_inlay_hints_impl(port, ptr, rust_vec_len, data_len)
         }
-        54 => {
+        55 => {
             wire__crate__api__editor__lsp__parse_locations_impl(port, ptr, rust_vec_len, data_len)
         }
-        55 => wire__crate__api__editor__lsp__parse_prepare_rename_impl(
+        56 => wire__crate__api__editor__lsp__parse_prepare_rename_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        56 => wire__crate__api__editor__lsp__parse_rename_impl(port, ptr, rust_vec_len, data_len),
-        57 => wire__crate__api__editor__lsp__parse_semantic_tokens_impl(
+        57 => wire__crate__api__editor__lsp__parse_rename_impl(port, ptr, rust_vec_len, data_len),
+        58 => wire__crate__api__editor__lsp__parse_semantic_tokens_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        58 => wire__crate__api__editor__lsp__parse_signature_help_impl(
+        59 => wire__crate__api__editor__lsp__parse_signature_help_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        59 => wire__crate__api__editor__lsp__parse_symbols_impl(port, ptr, rust_vec_len, data_len),
-        60 => {
+        60 => wire__crate__api__editor__lsp__parse_symbols_impl(port, ptr, rust_vec_len, data_len),
+        61 => {
             wire__crate__api__editor__lsp__parse_text_edits_impl(port, ptr, rust_vec_len, data_len)
         }
-        65 => wire__crate__api__machines__remove_machine_impl(port, ptr, rust_vec_len, data_len),
-        67 => wire__crate__api__editor__run_targets_impl(port, ptr, rust_vec_len, data_len),
-        70 => wire__crate__api__editor__lsp__text_edits_to_changes_impl(
+        66 => wire__crate__api__machines__remove_machine_impl(port, ptr, rust_vec_len, data_len),
+        68 => wire__crate__api__editor__run_targets_impl(port, ptr, rust_vec_len, data_len),
+        71 => wire__crate__api__editor__lsp__text_edits_to_changes_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        71 => wire__crate__api__editor__lsp__workspace_edit_needs_base_impl(
+        72 => wire__crate__api__editor__lsp__workspace_edit_needs_base_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        72 => wire__crate__api__editor__lsp__workspace_edit_to_steps_impl(
+        73 => wire__crate__api__editor__lsp__workspace_edit_to_steps_impl(
             port,
             ptr,
             rust_vec_len,
@@ -4514,39 +4592,39 @@ fn pde_ffi_dispatcher_sync_impl(
             wire__crate__api__editor__Highlighter_edit_same_line_impl(ptr, rust_vec_len, data_len)
         }
         16 => wire__crate__api__editor__Highlighter_release_impl(ptr, rust_vec_len, data_len),
-        28 => wire__crate__api__terminal__Terminal_resize_impl(ptr, rust_vec_len, data_len),
-        29 => wire__crate__api__terminal__Terminal_write_impl(ptr, rust_vec_len, data_len),
-        31 => wire__crate__api__editor__lsp__code_action_params_impl(ptr, rust_vec_len, data_len),
-        32 => wire__crate__api__editor__lsp__completion_params_impl(ptr, rust_vec_len, data_len),
-        35 => wire__crate__api__editor__lsp__document_diagnostic_params_impl(
+        25 => wire__crate__api__terminal__Terminal_consume_output_impl(ptr, rust_vec_len, data_len),
+        29 => wire__crate__api__terminal__Terminal_resize_impl(ptr, rust_vec_len, data_len),
+        32 => wire__crate__api__editor__lsp__code_action_params_impl(ptr, rust_vec_len, data_len),
+        33 => wire__crate__api__editor__lsp__completion_params_impl(ptr, rust_vec_len, data_len),
+        36 => wire__crate__api__editor__lsp__document_diagnostic_params_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        36 => wire__crate__api__editor__lsp__document_params_impl(ptr, rust_vec_len, data_len),
-        37 => {
+        37 => wire__crate__api__editor__lsp__document_params_impl(ptr, rust_vec_len, data_len),
+        38 => {
             wire__crate__api__editor__lsp__execute_command_params_impl(ptr, rust_vec_len, data_len)
         }
-        38 => wire__crate__api__editor__expand_replacement_impl(ptr, rust_vec_len, data_len),
-        39 => wire__crate__api__editor__lsp__formatting_params_impl(ptr, rust_vec_len, data_len),
-        40 => {
+        39 => wire__crate__api__editor__expand_replacement_impl(ptr, rust_vec_len, data_len),
+        40 => wire__crate__api__editor__lsp__formatting_params_impl(ptr, rust_vec_len, data_len),
+        41 => {
             wire__crate__api__editor__lsp__hierarchy_item_params_impl(ptr, rust_vec_len, data_len)
         }
-        41 => wire__crate__api__editor__lang_of_impl(ptr, rust_vec_len, data_len),
-        61 => wire__crate__api__editor__lsp__position_params_impl(ptr, rust_vec_len, data_len),
-        62 => {
+        42 => wire__crate__api__editor__lang_of_impl(ptr, rust_vec_len, data_len),
+        62 => wire__crate__api__editor__lsp__position_params_impl(ptr, rust_vec_len, data_len),
+        63 => {
             wire__crate__api__editor__lsp__range_formatting_params_impl(ptr, rust_vec_len, data_len)
         }
-        63 => wire__crate__api__editor__lsp__range_params_impl(ptr, rust_vec_len, data_len),
-        64 => wire__crate__api__editor__lsp__references_params_impl(ptr, rust_vec_len, data_len),
-        66 => wire__crate__api__editor__lsp__rename_params_impl(ptr, rust_vec_len, data_len),
-        68 => wire__crate__api__editor__semantic_legend_impl(ptr, rust_vec_len, data_len),
-        69 => wire__crate__api__editor__lsp__semantic_tokens_delta_params_impl(
+        64 => wire__crate__api__editor__lsp__range_params_impl(ptr, rust_vec_len, data_len),
+        65 => wire__crate__api__editor__lsp__references_params_impl(ptr, rust_vec_len, data_len),
+        67 => wire__crate__api__editor__lsp__rename_params_impl(ptr, rust_vec_len, data_len),
+        69 => wire__crate__api__editor__semantic_legend_impl(ptr, rust_vec_len, data_len),
+        70 => wire__crate__api__editor__lsp__semantic_tokens_delta_params_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        73 => {
+        74 => {
             wire__crate__api__editor__lsp__workspace_symbol_params_impl(ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),
@@ -5128,6 +5206,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::machines::MachineKind>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::terminal::OutputBatch {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.bytes.into_into_dart().into_dart(),
+            self.recovery.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::terminal::OutputBatch
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::terminal::OutputBatch>
+    for crate::api::terminal::OutputBatch
+{
+    fn into_into_dart(self) -> crate::api::terminal::OutputBatch {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::machines::PairingError {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [self.code.into_into_dart().into_dart()].into_dart()
@@ -5597,7 +5696,9 @@ impl SseEncode
     }
 }
 
-impl SseEncode for StreamSink<Vec<u8>, flutter_rust_bridge::for_generated::SseCodec> {
+impl SseEncode
+    for StreamSink<crate::api::terminal::OutputBatch, flutter_rust_bridge::for_generated::SseCodec>
+{
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         unimplemented!("")
@@ -6162,6 +6263,16 @@ impl SseEncode for Option<Highlighter> {
     }
 }
 
+impl SseEncode for Option<crate::api::terminal::AttachInfo> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::terminal::AttachInfo>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<crate::api::editor::lsp::Command> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -6259,6 +6370,14 @@ impl SseEncode for Option<u64> {
         if let Some(value) = self {
             <u64>::sse_encode(value, serializer);
         }
+    }
+}
+
+impl SseEncode for crate::api::terminal::OutputBatch {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<u8>>::sse_encode(self.bytes, serializer);
+        <Option<crate::api::terminal::AttachInfo>>::sse_encode(self.recovery, serializer);
     }
 }
 

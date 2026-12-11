@@ -71,6 +71,7 @@ fn holder_messages(term: u32) -> [(u8, u32, Msg); 7] {
                 build_id: "holder".into(),
                 pid: 10,
                 draining: true,
+                input_receipts: false,
                 terms: vec![HeldTerm {
                     term,
                     pid: 11,

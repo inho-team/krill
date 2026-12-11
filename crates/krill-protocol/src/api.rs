@@ -27,6 +27,8 @@ pub const TERM_RUN_IDEMPOTENT: &str = "term.run_idempotent";
 pub const LS: &str = "ls";
 /// Sends bytes to a terminal.
 pub const SEND: &str = "send";
+/// Writes terminal input and reports the terminal's final write result.
+pub const SEND_CONFIRMED: &str = "term.send_confirmed";
 /// Signals a terminal's program group.
 pub const KILL: &str = "kill";
 /// Removes an exited terminal's record.
@@ -78,6 +80,7 @@ pub const METHODS: &[&str] = &[
     TERM_RUN_IDEMPOTENT,
     LS,
     SEND,
+    SEND_CONFIRMED,
     KILL,
     RM,
     ATTACH,
@@ -532,6 +535,9 @@ pub struct AttachParams {
     /// Kind of client, which decides how its resize requests apply.
     #[serde(default)]
     pub role: ViewerRole,
+    /// Keep this attachment open by sending a replacement replay after a gap.
+    #[serde(default)]
+    pub recover: bool,
 }
 
 /// Stream identity and its position in the terminal output.

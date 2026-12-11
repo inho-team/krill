@@ -5,9 +5,9 @@ use std::io::{self, Read};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, MutexGuard};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use krill_protocol::holder::{HeldTerm, Msg, SpawnReq};
+use krill_protocol::holder::{HeldTerm, InputResult, Msg, SpawnReq};
 
 use crate::platform::{Child, ExitInfo, KILL, PlatformError, Pty, PtyReader, SpawnSpec};
 use crate::status::ReportedState;
@@ -20,6 +20,8 @@ use super::{Holder, Lifecycle, State};
 
 const READ_BYTES: usize = 8192;
 const INPUT_BYTES: usize = 16 << 20;
+const CONTROL_RESERVE: usize = 32 << 10;
+const INPUT_STALL: Duration = Duration::from_secs(2);
 const WAIT_CHILD: Duration = Duration::from_millis(10);
 
 enum Input {
@@ -35,6 +37,18 @@ impl Input {
             Self::Resize { .. } => 32,
         }
     }
+
+    fn control(&self) -> bool {
+        match self {
+            Self::Resize { .. } => true,
+            Self::Bytes(bytes) => matches!(bytes.as_slice(), [1..=31 | 127]),
+        }
+    }
+}
+
+struct QueuedInput {
+    input: Input,
+    receipt: Option<(u64, u64)>,
 }
 
 pub(super) struct Term {
@@ -42,12 +56,13 @@ pub(super) struct Term {
     pid: u32,
     cols: u16,
     rows: u16,
-    input: VecDeque<Input>,
+    input: VecDeque<QueuedInput>,
     input_bytes: usize,
     pub(super) tail: Tail,
     pub(super) root_status: Option<Vec<u8>>,
     pub(super) viewers: u32,
     exit: Option<ExitInfo>,
+    archive_failed: bool,
 }
 
 impl Term {
@@ -63,6 +78,7 @@ impl Term {
             root_status: None,
             viewers: 0,
             exit: None,
+            archive_failed: false,
         }
     }
 
@@ -90,22 +106,27 @@ impl Term {
         })
     }
 
-    fn push_input(&mut self, input: Input) -> bool {
+    fn push_input(&mut self, input: Input, receipt: Option<(u64, u64)>) -> InputResult {
         if self.process.is_none() {
-            return true;
+            return InputResult::Closed;
         }
         let cost = input.cost();
-        if self.input_bytes + cost > INPUT_BYTES {
-            return false;
+        let limit = if input.control() {
+            INPUT_BYTES
+        } else {
+            INPUT_BYTES - CONTROL_RESERVE
+        };
+        if self.input_bytes.saturating_add(cost) > limit {
+            return InputResult::QueueFull;
         }
         self.input_bytes += cost;
-        self.input.push_back(input);
-        true
+        self.input.push_back(QueuedInput { input, receipt });
+        InputResult::Accepted
     }
 
-    fn pop_input(&mut self) -> Option<Input> {
+    fn pop_input(&mut self) -> Option<QueuedInput> {
         let input = self.input.pop_front()?;
-        self.input_bytes -= input.cost();
+        self.input_bytes -= input.input.cost();
         Some(input)
     }
 
@@ -334,22 +355,50 @@ impl Holder {
                 }
             }
             Msg::Input { term, bytes } => {
-                self.enqueue_input(state, term, Input::Bytes(bytes));
+                self.enqueue_input(state, term, Input::Bytes(bytes), None);
+            }
+            Msg::ConfirmInput {
+                term,
+                request,
+                bytes,
+            } => {
+                self.enqueue_input(state, term, Input::Bytes(bytes), Some((peer, request)));
             }
             Msg::Resize { term, cols, rows } => {
-                self.enqueue_input(state, term, Input::Resize { cols, rows });
+                self.enqueue_input(state, term, Input::Resize { cols, rows }, None);
             }
             _ => {}
         }
     }
 
-    fn enqueue_input(&self, mut state: MutexGuard<'_, State>, id: u32, input: Input) {
-        if state
+    fn enqueue_input(
+        &self,
+        mut state: MutexGuard<'_, State>,
+        id: u32,
+        input: Input,
+        receipt: Option<(u64, u64)>,
+    ) {
+        let result = state
             .terms
             .get_mut(&id)
-            .is_some_and(|term| term.push_input(input))
-        {
+            .map_or(InputResult::Closed, |term| term.push_input(input, receipt));
+        if result == InputResult::Accepted {
             self.changed.notify_all();
+        } else {
+            self.input_receipt(state, receipt, result);
+        }
+    }
+
+    fn input_receipt(
+        &self,
+        state: MutexGuard<'_, State>,
+        receipt: Option<(u64, u64)>,
+        result: InputResult,
+    ) {
+        if let Some((peer, request)) = receipt
+            && state.owns_core(peer)
+        {
+            self.reply(state, Msg::InputReceipt { request, result });
         }
     }
 
@@ -366,27 +415,26 @@ impl Holder {
         self.stop_released(term);
     }
 
-    fn stop_released(&self, term: Term) {
+    fn stop_released(&self, mut term: Term) {
+        self.close_pending(std::mem::take(&mut term.input));
         term.stop();
         self.lock().releases -= 1;
         self.changed.notify_all();
     }
 
     fn write_to_pty(&self, id: u32, process: &Arc<Process>, pty: &Pty) {
-        while let Some(input) = self.next_input(id, process) {
+        while let Some(QueuedInput { input, receipt }) = self.next_input(id, process) {
             match input {
-                Input::Bytes(bytes) => self.write_input(id, process, pty, &bytes),
+                Input::Bytes(bytes) => {
+                    let result = write_input(
+                        &bytes,
+                        receipt.map(|_| INPUT_STALL),
+                        || self.can_write(id, process),
+                        |bytes| pty.write_available(bytes),
+                    );
+                    self.input_receipt(self.lock(), receipt, result);
+                }
                 Input::Resize { cols, rows } => self.resize(id, process, pty, cols, rows),
-            }
-        }
-    }
-
-    fn write_input(&self, id: u32, process: &Arc<Process>, pty: &Pty, mut bytes: &[u8]) {
-        while !bytes.is_empty() && self.can_write(id, process) {
-            match pty.write_available(bytes) {
-                Ok(count) => bytes = bytes.get(count..).unwrap_or_default(),
-                Err(error) if retry_pty_io(&error) => {}
-                Err(_) => return,
             }
         }
     }
@@ -406,7 +454,7 @@ impl Holder {
         }
     }
 
-    fn next_input(&self, id: u32, process: &Arc<Process>) -> Option<Input> {
+    fn next_input(&self, id: u32, process: &Arc<Process>) -> Option<QueuedInput> {
         let mut state = self.lock();
         loop {
             let term = state.terminal(id, process)?;
@@ -462,7 +510,10 @@ impl Holder {
         let Some(term) = state.terminal(id, process) else {
             return;
         };
-        if term.viewers == 0 && !replies.is_empty() && term.push_input(Input::Bytes(replies)) {
+        if term.viewers == 0
+            && !replies.is_empty()
+            && term.push_input(Input::Bytes(replies), None) == InputResult::Accepted
+        {
             self.changed.notify_all();
         }
         let offset = term.tail.end_offset();
@@ -486,6 +537,19 @@ impl Holder {
         let Some(term) = state.terminal(id, process) else {
             return;
         };
+        if let Some(archive) = &self.cfg.archive {
+            let result = archive.append(id, &term.tail, bytes);
+            if let Err(error) = &result
+                && !term.archive_failed
+            {
+                use std::io::Write as _;
+                drop(writeln!(
+                    io::stderr().lock(),
+                    "terminal {id} archive: {error}"
+                ));
+            }
+            term.archive_failed = result.is_err();
+        }
         term.tail.append(bytes);
         if let Some(root_status) = root_update {
             term.root_status = root_status;
@@ -505,16 +569,65 @@ impl Holder {
         };
         term.process = None;
         term.exit = Some(exit);
-        term.input = VecDeque::new();
+        let pending = std::mem::take(&mut term.input);
         term.input_bytes = 0;
+        if let Some(archive) = &self.cfg.archive
+            && !term.archive_failed
+            && archive
+                .end(id)
+                .is_ok_and(|end| end == Some(term.tail.end_offset()))
+        {
+            term.tail.discard();
+        }
         let msg = term.exit_message(id);
         self.changed.notify_all();
         if let Some(msg) = msg
             && state.lifecycle == Lifecycle::Running
         {
             self.reply(state, msg);
+        } else {
+            drop(state);
+        }
+        self.close_pending(pending);
+    }
+
+    fn close_pending(&self, input: VecDeque<QueuedInput>) {
+        for item in input.into_iter().filter(|item| item.receipt.is_some()) {
+            self.input_receipt(self.lock(), item.receipt, InputResult::Closed);
         }
     }
+}
+
+fn write_input(
+    bytes: &[u8],
+    stall: Option<Duration>,
+    open: impl Fn() -> bool,
+    mut write: impl FnMut(&[u8]) -> io::Result<usize>,
+) -> InputResult {
+    let mut written = 0;
+    let mut last_progress = Instant::now();
+    while let Some(rest) = bytes.get(written..).filter(|rest| !rest.is_empty()) {
+        if !open() {
+            return if written == 0 {
+                InputResult::Closed
+            } else {
+                InputResult::WriteFailed { written }
+            };
+        }
+        match write(rest) {
+            Ok(0) => {}
+            Ok(count) => {
+                written += count;
+                last_progress = Instant::now();
+            }
+            Err(error) if retry_pty_io(&error) => {}
+            Err(_) => return InputResult::WriteFailed { written },
+        }
+        if stall.is_some_and(|limit| last_progress.elapsed() >= limit) {
+            return InputResult::WriteFailed { written };
+        }
+    }
+    InputResult::Accepted
 }
 
 fn retry_pty_io(error: &io::Error) -> bool {
@@ -533,13 +646,113 @@ fn read_available(reader: &mut PtyReader, bytes: &mut [u8]) -> io::Result<Option
 
 #[cfg(test)]
 mod tests {
-    use krill_protocol::holder::{Msg, SpawnReq};
+    use krill_protocol::holder::{InputResult, Msg, SpawnReq};
 
     use crate::holder::connection::{Connection, Peer};
     use crate::holder::tests::{TestDir, test_holder};
     use crate::platform::{KILL, Stream};
 
     use super::PendingSpawn;
+    #[cfg(unix)]
+    use super::{INPUT_BYTES, Input, Process, Term};
+
+    #[test]
+    #[cfg(unix)]
+    fn bulk_input_cannot_exhaust_control_reserve() {
+        let dir = TestDir::new("input");
+        let request = SpawnReq {
+            term: 1,
+            argv: vec!["/bin/sleep".into(), "5".into()],
+            cwd: dir.0.clone(),
+            env: Vec::new(),
+            cols: 80,
+            rows: 24,
+        };
+        let (process, _pty, _reader) = Process::start(request).unwrap();
+        let mut term = Term::new(process, 80, 24);
+        let bulk = term.push_input(Input::Bytes(vec![b'x'; INPUT_BYTES]), None);
+        let filled = term.push_input(
+            Input::Bytes(vec![b'x'; INPUT_BYTES - super::CONTROL_RESERVE]),
+            None,
+        );
+        let interrupt = term.push_input(Input::Bytes(vec![3]), None);
+        let resize = term.push_input(Input::Resize { cols: 42, rows: 20 }, None);
+        term.stop();
+        assert_eq!(bulk, InputResult::QueueFull);
+        for accepted in [filled, interrupt, resize] {
+            assert_eq!(accepted, InputResult::Accepted);
+        }
+    }
+
+    #[test]
+    fn failed_write_does_not_replay_the_written_prefix() {
+        let mut attempts = Vec::new();
+        let result = super::write_input(
+            b"paste",
+            Some(super::INPUT_STALL),
+            || true,
+            |bytes| {
+                attempts.push(bytes.to_vec());
+                if attempts.len() == 1 {
+                    Ok(2)
+                } else {
+                    Err(std::io::ErrorKind::BrokenPipe.into())
+                }
+            },
+        );
+        assert_eq!(result, InputResult::WriteFailed { written: 2 });
+        assert_eq!(attempts, [b"paste".as_slice(), b"ste".as_slice()]);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn output_remains_on_disk_after_holder_state_is_dropped() {
+        let dir = TestDir::new("archive");
+        let Some((holder, listener)) = test_holder(&dir) else {
+            return;
+        };
+        let _core = Stream::connect(&holder.cfg.socket_path).unwrap();
+        holder.lock().core = Some(Connection::new(Peer {
+            id: 1,
+            stream: listener.accept().unwrap(),
+        }));
+        holder.spawn_term(
+            1,
+            SpawnReq {
+                term: 1,
+                argv: vec![
+                    "/bin/sh".into(),
+                    "-c".into(),
+                    "printf archive-marker".into(),
+                ],
+                cwd: dir.0.clone(),
+                env: Vec::new(),
+                cols: 80,
+                rows: 24,
+            },
+        );
+        let state = holder.lock();
+        let (state, _) = holder
+            .changed
+            .wait_timeout_while(state, std::time::Duration::from_secs(3), |state| {
+                state.terms.get(&1).is_some_and(Term::running)
+            })
+            .unwrap();
+        assert!(state.terms.get(&1).is_some_and(|term| !term.running()));
+        drop(state);
+        drop(holder);
+        let files = std::fs::read_dir(dir.0.join("terminal-output"))
+            .into_iter()
+            .flatten()
+            .flatten();
+        assert!(
+            files.into_iter().any(|entry| {
+                std::fs::read(entry.path())
+                    .is_ok_and(|bytes| bytes.windows(14).any(|part| part == b"archive-marker"))
+            }),
+            "holder output was never written to the archive"
+        );
+    }
 
     #[test]
     fn pending_spawn_applies_viewers_and_release() {

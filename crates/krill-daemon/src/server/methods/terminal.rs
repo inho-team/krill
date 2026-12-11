@@ -1,17 +1,22 @@
 use std::collections::BTreeSet;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use krill_core::text::{Lines, latest_stream_cursor, read_lines};
 use krill_core::{screen, status::AgentState};
 use krill_protocol::api::{
-    DEFAULT_TERM_WAIT_TIMEOUT_MS, TermReadParams, TermReadResult, TermReadSource, TermWaitParams,
-    TermWaitResult, WaitFor,
+    DEFAULT_TERM_WAIT_TIMEOUT_MS, Empty, SendParams, TermReadParams, TermReadResult,
+    TermReadSource, TermWaitParams, TermWaitResult, WaitFor,
 };
 use krill_protocol::errors;
+use krill_protocol::holder::InputResult;
 use krill_protocol::rpc::RpcError;
 use serde_json::Value;
 
 use crate::runtime::{Runtime, RuntimeError, TermId, TermInfo, TermState};
+use crate::server::deferred::ReplySink;
 
 use super::{Server, rpc_error, term_info, value};
 
@@ -49,6 +54,45 @@ fn exited_or_missing(runtime: &Runtime, id: TermId) -> bool {
         Ok(info) => matches!(info.state, TermState::Exited(_)),
         Err(RuntimeError::UnknownTerminal(_)) => true,
         Err(_) => false,
+    }
+}
+
+pub(super) fn send_confirmed(
+    runtime: &Runtime,
+    sink: &Arc<ReplySink>,
+    request: u64,
+    params: SendParams,
+) -> Result<(), RpcError> {
+    let bytes = STANDARD
+        .decode(params.bytes_b64)
+        .map_err(|error| rpc_error(-32602, error.to_string()))?;
+    let reply = if matches!(bytes.as_slice(), [1..=31 | 127]) {
+        sink.defer_control(request)
+    } else {
+        sink.defer(request)
+    }
+    .ok_or_else(|| rpc_error(-32006, errors::TERMINAL_INPUT_QUEUE_FULL))?;
+    runtime.input_confirmed(
+        TermId(params.id),
+        bytes,
+        Box::new(move |result| {
+            let result = result.map_err(RpcError::from).and_then(input_result);
+            reply.send(result);
+        }),
+    );
+    Ok(())
+}
+
+fn input_result(result: InputResult) -> Result<Value, RpcError> {
+    match result {
+        InputResult::Accepted => value(Empty {}),
+        InputResult::QueueFull => Err(rpc_error(-32006, errors::TERMINAL_INPUT_QUEUE_FULL)),
+        InputResult::Closed => Err(rpc_error(-32007, errors::TERMINAL_INPUT_CLOSED)),
+        InputResult::WriteFailed { written } => Err(RpcError {
+            code: -32008,
+            message: errors::TERMINAL_INPUT_WRITE_FAILED.into(),
+            data: Some(serde_json::json!({"written": written})),
+        }),
     }
 }
 
