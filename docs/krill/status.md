@@ -13,7 +13,7 @@
 - 편집기 계획 1–4(데몬 파일, LSP, `krill-editor` 크레이트, 데스크톱 편집기. 메모리 기준은 시작 객체 0개·교차 중앙값 ±5 MiB로 통과)
 - 편집기 계획 5(데스크톱 코드 분석, 저장소 검색·바꾸기, 빠른 열기와 실행. 실기 확인 대기)
 - 편집기 계획 6(여러 커서와 여러 선택, 성능 후속 최적화. Profile 합격선은 한가한 기기에서 재측정 대기)
-- 편집기 계획 7(모바일 검토 전용: 변경 목록·한 줄 diff·읽기 전용 보기·진단·줄 메모. iOS 시뮬레이터 기준, 실기 미확인)
+- 편집기 계획 7(모바일 검토 전용: 변경 목록·한 줄 diff·읽기 전용 보기·진단·줄 메모. iOS 시뮬레이터와 Android 에뮬레이터에서 확인)
 - 봇 장기 메모리(데몬과 CLI)
 - orchestration 등급 슬롯·계약 울타리·넘겨받기·위임 사슬(Windows 실기 검증 대기)
 - 위키(앱 승인 화면은 아직 없음)
@@ -23,7 +23,7 @@
 
 - main 통합 대기: 앱 Inbox·위키·소스 컨트롤 화면(`feat/gui-approvals`)
 - 편집기 계획 6 Profile 재측정
-- 편집기 계획 7의 Android 검증
+- 편집기 계획 7의 Android 화면 종료 후 메모리 확인
 - 봇 대화 원문 보관
 - 보류: Linux 검증, macOS Developer ID 서명
 
@@ -96,7 +96,7 @@
 
 사용자가 2026-12-10에 iOS 시뮬레이터와 Android 에뮬레이터 기준으로 검토 전용 갈래를 확정했다. X3 Gboard 스페이스바 커서 이동 중 줄바꿈 삭제는 편집을 다시 열 때 고칠 항목이다. iOS M1 앱 RSS는 +61.95 MiB, Android는 앱 RSS +17.43 MiB와 TOTAL PSS +11.46 MiB였다. 실기는 미확인이다. [입력·성능·브리지 결과](https://github.com/inho-team/krill/blob/spike/editor-mobile/spikes/mobile-editor/RESULTS.md).
 
-B1은 iOS와 Android에서 Rust·Kotlin·C# 강조 스모크 각각 3개를 통과했다. iOS 기기용 Runner·제품 시뮬레이터 Runner·제품 Android APK 빌드를 확인했다. B2 iOS 증가량은 +23.14 MiB였다. 맥북 이전 지시로 Android B2 재빌드를 중단했다.
+B1은 iOS와 Android에서 Rust·Kotlin·C# 강조 스모크 각각 3개를 통과했다. iOS 기기용 Runner·제품 시뮬레이터 Runner·제품 Android APK 빌드를 확인했다. B2에서 iOS 앱은 23.14 MiB 증가했다. 2026-12-11에 `c5a1a91^`와 `c5a1a91`을 비교하니 Android arm64 Release APK는 31,521,796바이트에서 54,230,020바이트로, APK에 포함된 브리지는 1,779,488바이트에서 24,493,592바이트로 늘었다. 두 증가량은 각각 21.66 MiB였고 브리지는 계약 4의 약 20 MiB 추정치를 1.66 MiB 넘었다. [관문 결과](../superpowers/plans/2026-12-09-krill-editor-7-mobile.md#관문-결과).
 
 맥북에서 `origin/main`의 `8eb133b4`를 병합해 계획 6 성능 후속과 봇 장기 메모리를 반영했다. `re_editor`는 계획 4·5와 P-MC 순서를 유지했고, 검토 전용 계획 7은 사본을 수정하지 않았다. 데몬이 데스크톱 편집 임대를 `local`로 알려 주면 모바일에서 페어링한 컴퓨터 이름을 표시하도록 수정했다.
 
@@ -106,7 +106,13 @@ iOS Debug 앱에서 변경 목록을 열기 전 Chat과 비교해 diff의 RSS는
 
 맥북에서 `CARGO_BUILD_JOBS=4 RUST_TEST_THREADS=1 scripts/check-rust.sh`가 통과했다. Rust 시험은 1,358개 통과, 실패 0개, 기본 제외 6개였다. 첫 병렬 실행에서 제한 시간을 넘긴 `chat::subscribe_seeks_past_large_metadata_prefix`도 단일 스레드에서 통과했다. `CARGO_BUILD_JOBS=4 cargo build --release`가 통과했고, `flutter analyze`는 진단 0건, 릴리스 Rust 브리지를 사용한 `flutter test`는 384개 통과였다.
 
-작업 9의 Android는 제품 APK를 Play 에뮬레이터에 설치하고 격리 데몬에서 시험 Chat을 열었다. 제품 APK의 변경 목록 이후 검토와 TOTAL PSS 측정, B2(`c5a1a91^` 대 `c5a1a91`), S3 복사 독립 확인은 외장 SAMSUNG 드라이브를 연결한 뒤 진행한다. 검토 전용 판정에 따라 작업 2·8은 제외한다. [작업 9 확인 기록](../superpowers/plans/2026-12-09-krill-editor-7-mobile.md#task-9-실기-확인과-측정-기록).
+### Android Release 제품 앱 확인
+
+2026-12-11에 Android 16(API 36) Google APIs arm64 에뮬레이터 `krill-api36`에서 제품 Release APK(`cf9cea7e`)를 격리 데몬에 연결했다. 변경 목록과 10,000줄 파일 diff, 줄 메모 수신, 진단 칩·밑줄·시트, 읽기 전용 파일 보기와 데스크톱 임대 띠 및 미저장 변경 반영을 확인했다. 시험 후 격리 데몬을 종료했다. 검토 전용 범위에서 작업 2·8과 작업 9의 편집 항목 5–7은 제외했다. 실기에서는 확인하지 않았다. [작업 9의 Android 동작](../superpowers/plans/2026-12-09-krill-editor-7-mobile.md#android-release-제품-앱-확인).
+
+TOTAL PSS 중앙값은 M1 Agents에서 106.46 MiB, diff에서 152.62 MiB(+46.16), 파일 보기에서 153.53 MiB(+47.07)였다. diff와 파일 보기는 각각 100 MiB와 80 MiB 증가 기준을 통과했다. 화면을 닫고 M1으로 돌아온 뒤 131.99 MiB(+25.53), 추가 대기 뒤 131.93 MiB(+25.46)로 ±5 MiB 기준은 충족하지 못했다. 화면 종료 뒤 LSP `didClose` 한 건을 확인했다. 남은 메모리의 소유자는 확인하지 못했다. [Android PSS 표본](../superpowers/plans/2026-12-09-krill-editor-7-mobile.md#android-앱-메모리).
+
+S3 독립 복사는 같은 에뮬레이터의 관문 Profile 시험 앱에서 통과했다. 선택 도구 막대의 **Copy**를 눌렀을 때 선택한 `keeps` 5바이트가 클립보드에 정확히 들어갔고 원문은 그대로였다. 앞선 Google Play 이미지에서는 여러 줄 잘라내기와 붙여넣기를 확인했다. [관문 결과](../superpowers/plans/2026-12-09-krill-editor-7-mobile.md#관문-결과).
 
 ### iOS Release 메모리 재측정
 
