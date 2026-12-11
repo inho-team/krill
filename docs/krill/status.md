@@ -18,7 +18,7 @@
 - orchestration 등급 슬롯·계약 울타리·넘겨받기·위임 사슬(Windows 실기 검증 대기)
 - 위키(데몬·CLI와 앱의 위키 갈래·묶음 검토)
 - git 소스 컨트롤(데몬 RPC·`krill git` CLI, 데스크톱 패널·커밋 기록, 폰 변경 사항 화면)
-- 앱 Inbox 승인(위키 묶음·봇 메모리 제안·orchestration 결정 답하기, `inbox`·`decision` 푸시. Android 알림 수신은 Firebase 설정이 없어 미확인)
+- 앱 Inbox 승인(위키 묶음·봇 메모리 제안·orchestration 결정 답하기, `inbox`·`decision` 푸시. Android 알림 수신과 탭 이동은 2026-12-11 에뮬레이터에서 확인)
 
 **남은 계획:**
 
