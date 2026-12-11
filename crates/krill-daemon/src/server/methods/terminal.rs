@@ -4,8 +4,9 @@ use std::time::{Duration, Instant};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use krill_core::status::AgentState;
 use krill_core::text::{Lines, latest_stream_cursor, read_lines};
-use krill_core::{screen, status::AgentState};
+use krill_ide::screen;
 use krill_protocol::api::{
     DEFAULT_TERM_WAIT_TIMEOUT_MS, Empty, SendParams, TermReadParams, TermReadResult,
     TermReadSource, TermWaitParams, TermWaitResult, WaitFor,

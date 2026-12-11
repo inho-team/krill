@@ -7,7 +7,7 @@ use std::io;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
-pub(crate) mod git;
+pub mod git;
 pub mod process;
 
 #[cfg(unix)]
@@ -15,14 +15,14 @@ mod unix;
 #[cfg(unix)]
 pub use unix::{Child, Listener, Pty, PtyReader, Stream, spawn_detached, try_flock};
 #[cfg(unix)]
-pub(crate) use unix::{KILL, accept_retryable, start_detached};
+pub use unix::{KILL, accept_retryable, start_detached};
 
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
 pub use windows::{Child, Listener, Pty, PtyReader, Stream, spawn_detached, try_flock};
 #[cfg(windows)]
-pub(crate) use windows::{KILL, accept_retryable, start_detached};
+pub use windows::{KILL, accept_retryable, start_detached};
 
 #[cfg(unix)]
 const MASTER_HANGUP_IS_EIO: bool = cfg!(target_os = "linux");

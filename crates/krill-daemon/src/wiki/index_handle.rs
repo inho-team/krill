@@ -6,8 +6,8 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use krill_core::wiki::WikiError;
-use krill_core::wiki::search::SearchIndex;
+use krill_ai::wiki::WikiError;
+use krill_ai::wiki::search::SearchIndex;
 
 const IDLE_TIMEOUT: Duration = Duration::from_mins(5);
 

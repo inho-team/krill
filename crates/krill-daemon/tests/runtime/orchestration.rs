@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use krill_core::orch::preamble::pointer_text;
+use krill_ai::orch::preamble::pointer_text;
 use krill_core::status::AgentState;
 use krill_daemon::orch::{Mailbox, MailboxState, WakeEngine};
 use krill_daemon::runtime::{Runtime, TermId};

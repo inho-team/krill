@@ -8,8 +8,8 @@ mod tests;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use krill_core::bots::memory::store::{BotSession, SessionKind};
-use krill_core::transcript::{ReadOutcome, Reader};
+use krill_ai::bots::memory::store::{BotSession, SessionKind};
+use krill_ai::transcript::{ReadOutcome, Reader};
 use krill_protocol::agent::ChatItem;
 use krill_protocol::api::AgentKind;
 use krill_protocol::bots::{ExpiredSummary, RecallHit, RecallResult};

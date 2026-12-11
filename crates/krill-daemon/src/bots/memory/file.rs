@@ -3,8 +3,8 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use krill_core::bots::memory::Archived;
-use krill_core::editor::file::{StagedWrite, write_atomic};
+use krill_ai::bots::memory::Archived;
+use krill_ide::editor::file::{StagedWrite, write_atomic};
 
 use crate::runtime::diagnostic;
 

@@ -4,7 +4,7 @@ use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 
-use krill_core::editor::file::FileError;
+use krill_ide::editor::file::FileError;
 use krill_protocol::editor::Holder;
 use krill_protocol::errors;
 use krill_protocol::rpc::RpcError;
@@ -221,7 +221,7 @@ mod tests {
 
     #[test]
     fn disconnect_cancels_searches() {
-        use krill_core::search::TextQuery;
+        use krill_ide::search::TextQuery;
         use std::fs;
         use std::sync::Arc;
 

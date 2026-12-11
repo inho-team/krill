@@ -75,7 +75,7 @@ fn bot_env_values_stay_in_daemon() {
     let mut store = krill_core::store::Store::open(&daemon.paths.db()).unwrap();
     let (stored, receipts) = store
         .tx(|tx| {
-            let bot = krill_core::bots::registry::get(tx, "web")?.unwrap();
+            let bot = krill_ai::bots::registry::get(tx, "web")?.unwrap();
             let receipts: Vec<String> = tx
                 .prepare("SELECT result FROM receipts")?
                 .query_map([], |row| row.get(0))?
@@ -398,7 +398,7 @@ const WORKER: u64 = 777;
 
 /// Records a run coordinated by `coordinator` with one dispatch bound to [`WORKER`].
 fn bind_worker_run(fixture: &Launcher, coordinator: u64) -> (i64, i64) {
-    use krill_core::orch::{dispatches, runs, tasks};
+    use krill_ai::orch::{dispatches, runs, tasks};
     let coordinator = u32::try_from(coordinator).unwrap();
     let mut store = krill_core::store::Store::open(&fixture.daemon.paths.db()).unwrap();
     store
@@ -745,11 +745,11 @@ fn startup_flushes_repaired_queue() {
 fn known_bot_sessions(
     fixture: &Launcher,
     name: &str,
-) -> Vec<krill_core::bots::memory::store::BotSession> {
+) -> Vec<krill_ai::bots::memory::store::BotSession> {
     jobs::store(fixture)
         .tx(|tx| {
-            let bot = krill_core::bots::registry::get(tx, name)?.unwrap();
-            krill_core::bots::memory::store::recent_sessions(tx, bot.id, None, 10)
+            let bot = krill_ai::bots::registry::get(tx, name)?.unwrap();
+            krill_ai::bots::memory::store::recent_sessions(tx, bot.id, None, 10)
         })
         .unwrap()
 }
@@ -769,10 +769,7 @@ fn home_chat_session_is_recorded() {
     assert_eq!(first.len(), 1);
     let first = first.pop().unwrap();
     assert_eq!(first.session_id, "web-home");
-    assert_eq!(
-        first.kind,
-        krill_core::bots::memory::store::SessionKind::Home
-    );
+    assert_eq!(first.kind, krill_ai::bots::memory::store::SessionKind::Home);
     assert_eq!(first.agent, "claude");
     assert!(first.transcript.is_none());
     assert_eq!(

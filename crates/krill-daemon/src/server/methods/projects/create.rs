@@ -2,10 +2,10 @@ use std::env;
 use std::fs;
 use std::path::Path;
 
-use krill_core::git;
 use krill_core::receipts::{self, Reservation};
 use krill_core::store::{Store, kv};
-use krill_core::worktree::{self, Allocation, Occupied, setup};
+use krill_ide::git;
+use krill_ide::worktree::{self, Allocation, Occupied, setup};
 use krill_protocol::api;
 use krill_protocol::errors;
 use krill_protocol::rpc::RpcError;

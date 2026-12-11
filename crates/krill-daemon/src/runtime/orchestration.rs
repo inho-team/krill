@@ -1,7 +1,7 @@
 use std::sync::Weak;
 use std::time::Instant;
 
-use krill_core::orch::delivery::{Decision, TermSnapshot, decide};
+use krill_ai::orch::delivery::{Decision, TermSnapshot, decide};
 use krill_core::status::AgentState;
 use krill_protocol::api::TermState as WireState;
 use krill_protocol::holder::Msg;

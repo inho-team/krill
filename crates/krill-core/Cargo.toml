@@ -7,23 +7,15 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-vt100 = "=0.18.1"
-vte = "=0.15.0"
+krill-protocol = { path = "../krill-protocol" }
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"
 base64 = "=0.22.1"
 ed25519-dalek = "=3.0.0"
 getrandom = "=0.4.4"
 zeroize = "=1.9.2"
-krill-protocol = { path = "../krill-protocol" }
 sha2 = { version = "=0.11.3", default-features = false }
 rusqlite = { version = "=0.43.0", features = ["backup", "bundled"] }
-toml = { version = "=1.1.8", default-features = false, features = ["std", "parse", "serde"] }
-jiff = "=1.1.1"
-grep-matcher = "=0.1.10"
-grep-regex = "=0.1.15"
-grep-searcher = "=0.1.18"
-ignore = "=0.4.35"
 
 [target.'cfg(unix)'.dependencies]
 nix = { version = "=0.31.4", default-features = false, features = ["fs", "ioctl", "process", "signal", "term"] }

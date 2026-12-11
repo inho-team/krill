@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use krill_core::editor::file::{self, FileError, Loaded};
+use krill_ide::editor::file::{self, FileError, Loaded};
 use krill_protocol::editor::{Base, EditConflict};
 use krill_protocol::text::{self, Change, TextError};
 

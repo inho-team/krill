@@ -1213,9 +1213,11 @@ dependencies = [
  "base64 0.22.1",
  "clap",
  "jiff",
+ "krill-ai",
  "krill-client",
  "krill-core",
  "krill-daemon",
+ "krill-ide",
  "krill-protocol",
  "nix 0.31.4",
  "qrcode",
@@ -1227,6 +1229,23 @@ dependencies = [
  "toml",
  "toml_edit",
  "uuid",
+]
+
+[[package]]
+name = "krill-ai"
+version = "0.3.0"
+dependencies = [
+ "ignore",
+ "jiff",
+ "krill-core",
+ "krill-ide",
+ "krill-protocol",
+ "nix 0.31.4",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "toml",
 ]
 
 [[package]]
@@ -1267,11 +1286,6 @@ dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
  "getrandom 0.4.4",
- "grep-matcher",
- "grep-regex",
- "grep-searcher",
- "ignore",
- "jiff",
  "krill-protocol",
  "nix 0.31.4",
  "rusqlite",
@@ -1279,9 +1293,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
- "toml",
- "vt100",
- "vte",
  "zeroize",
 ]
 
@@ -1295,8 +1306,10 @@ dependencies = [
  "if-addrs",
  "jiff",
  "kqueue",
+ "krill-ai",
  "krill-client",
  "krill-core",
+ "krill-ide",
  "krill-protocol",
  "libc",
  "notify",
@@ -1332,6 +1345,25 @@ dependencies = [
  "tree-sitter-python",
  "tree-sitter-rust",
  "tree-sitter-typescript",
+]
+
+[[package]]
+name = "krill-ide"
+version = "0.3.0"
+dependencies = [
+ "grep-matcher",
+ "grep-regex",
+ "grep-searcher",
+ "ignore",
+ "krill-core",
+ "krill-protocol",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "toml",
+ "vt100",
+ "vte",
 ]
 
 [[package]]

@@ -7,7 +7,7 @@
 use std::sync::mpsc::RecvTimeoutError;
 use std::time::{Duration, Instant};
 
-use krill_core::bots::jobs::RunStatus;
+use krill_ai::bots::jobs::RunStatus;
 use krill_core::status::AgentState;
 
 use super::JobTimings;

@@ -8,9 +8,9 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use krill_core::holder::{self, HolderConfig};
 use krill_core::platform::Listener;
-use krill_core::terminal_archive::Archive;
+use krill_ide::holder::{self, HolderConfig};
+use krill_ide::terminal_archive::Archive;
 use krill_protocol::paths::SessionPaths;
 
 fn main() -> ExitCode {

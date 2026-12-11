@@ -2,9 +2,9 @@ use std::io;
 use std::sync::PoisonError;
 use std::time::{Duration, Instant};
 
-use krill_core::bots::registry;
-use krill_core::orch::messages::{Address, Batch, NewMessage};
-use krill_core::orch::{dispatches, messages, runs, tasks};
+use krill_ai::bots::registry;
+use krill_ai::orch::messages::{Address, Batch, NewMessage};
+use krill_ai::orch::{dispatches, messages, runs, tasks};
 use krill_core::receipts;
 use krill_core::store::{StoreError, Transaction};
 use krill_protocol::rpc::RpcError;

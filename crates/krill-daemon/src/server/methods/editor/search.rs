@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use krill_core::search::{self, SearchError, TextQuery};
+use krill_ide::search::{self, SearchError, TextQuery};
 use krill_protocol::api::Empty;
 use krill_protocol::editor::{
     SEARCH_CANCEL, SEARCH_FILES, SEARCH_TEXT, SearchCancelParams, SearchFilesParams,

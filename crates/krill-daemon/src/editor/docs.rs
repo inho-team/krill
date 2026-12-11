@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use krill_core::editor::MAX_OPEN_DOCS;
-use krill_core::editor::file::{self, FileError, Loaded, StagedWrite};
+use krill_ide::editor::MAX_OPEN_DOCS;
+use krill_ide::editor::file::{self, FileError, Loaded, StagedWrite};
 use krill_protocol::api::Event;
 use krill_protocol::editor::{
     DocEventKind, DocLeaseResult, DocOpenResult, DocRecoveryEntry, DocTextResult, EditApplyResult,

@@ -1,6 +1,6 @@
 use std::{fs, path::Path};
 
-use krill_core::editor::file::hash;
+use krill_ide::editor::file::hash;
 use krill_protocol::editor::Base;
 
 use super::Step;

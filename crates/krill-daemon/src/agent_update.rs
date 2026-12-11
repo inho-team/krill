@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use krill_core::agent_cli;
+use krill_ai::agent_cli;
 use krill_protocol::agent_update::{AgentCli, CheckResult, RunOutcome, UpdateAgent, UpdatePlan};
 
 use crate::runtime::{Runtime, diagnostic};

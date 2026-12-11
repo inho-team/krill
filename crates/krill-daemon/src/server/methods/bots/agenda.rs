@@ -1,6 +1,6 @@
 //! Agenda RPC handlers.
 
-use krill_core::bots::agenda::{self, AGENDA_NOT_FOUND, AgendaKind, AgendaPatch, NewAgenda};
+use krill_ai::bots::agenda::{self, AGENDA_NOT_FOUND, AgendaKind, AgendaPatch, NewAgenda};
 use krill_core::store::StoreError;
 use krill_protocol::bots::{self as wire, AgendaListResult, AgendaResult, Empty, Patch};
 use krill_protocol::rpc::RpcError;

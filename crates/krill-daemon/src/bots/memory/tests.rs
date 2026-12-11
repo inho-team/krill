@@ -2,9 +2,9 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use krill_core::bots::inbox;
-use krill_core::bots::memory::store;
-use krill_core::bots::registry::{self, Bot, BotAgent, BotRole, NewBot};
+use krill_ai::bots::inbox;
+use krill_ai::bots::memory::store;
+use krill_ai::bots::registry::{self, Bot, BotAgent, BotRole, NewBot};
 use krill_protocol::paths::SessionPaths;
 
 use super::{append_auto, commit, prepare_flush};

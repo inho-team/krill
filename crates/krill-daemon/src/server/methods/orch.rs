@@ -2,8 +2,8 @@ use std::io;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use krill_core::bots::registry;
-use krill_core::orch::{dispatches, messages, runs};
+use krill_ai::bots::registry;
+use krill_ai::orch::{dispatches, messages, runs};
 use krill_core::receipts::{self, Reservation};
 use krill_core::store::{StoreError, Transaction};
 use krill_protocol::rpc::RpcError;

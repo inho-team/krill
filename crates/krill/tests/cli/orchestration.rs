@@ -1245,7 +1245,7 @@ fn orchestration_restart_requeues_verifying_after_terminal_read_error() {
                 1
             );
             assert!(
-                krill_core::orch::dispatches::current(tx, unreadable.terminal.parse().unwrap())
+                krill_ai::orch::dispatches::current(tx, unreadable.terminal.parse().unwrap())
                     .is_err()
             );
             Ok(())

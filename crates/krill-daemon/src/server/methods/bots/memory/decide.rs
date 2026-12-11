@@ -2,10 +2,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use krill_core::bots::memory::store::{Proposal, ProposalOp, ProposalStatus};
-use krill_core::bots::memory::{MemoryDoc, MemoryOp, store};
-use krill_core::bots::registry::{self, Bot};
-use krill_core::orch::messages::{self, Address, NewMessage};
+use krill_ai::bots::memory::store::{Proposal, ProposalOp, ProposalStatus};
+use krill_ai::bots::memory::{MemoryDoc, MemoryOp, store};
+use krill_ai::bots::registry::{self, Bot};
+use krill_ai::orch::messages::{self, Address, NewMessage};
 use krill_core::store::{StoreError, Transaction};
 use krill_protocol::bots::{self as wire, WireDecision};
 use krill_protocol::rpc::RpcError;

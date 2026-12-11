@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Instant;
 
-use krill_core::editor::file::hash;
+use krill_ide::editor::file::hash;
 use krill_protocol::api::Event;
 use krill_protocol::editor::{DocEventKind, Holder};
 use krill_protocol::rpc::RpcError;

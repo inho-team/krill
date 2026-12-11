@@ -39,7 +39,7 @@ mod tests {
     use std::path::PathBuf;
     use std::{env, fs};
 
-    use krill_core::lsp::discover::load_shell_env;
+    use krill_ide::lsp::discover::load_shell_env;
 
     use super::save_if_changed;
 

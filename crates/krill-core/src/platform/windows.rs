@@ -5,7 +5,8 @@ use std::time::Duration;
 
 use super::{ExitInfo, PlatformError, SpawnSpec};
 
-pub(crate) const KILL: i32 = 9;
+/// Signal number used to force-stop a child process.
+pub const KILL: i32 = 9;
 
 /// An unavailable local socket listener on Windows.
 pub struct Listener {
@@ -31,11 +32,12 @@ impl Listener {
         Err(PlatformError::Unsupported)
     }
 
-    #[expect(clippy::unused_self, reason = "matches the Unix method signature")]
-    pub(crate) fn wake(&self) {}
+    /// Does nothing: Windows has no local socket listener to wake.
+    pub fn wake(&self) {}
 }
 
-pub(crate) fn accept_retryable(_error: &PlatformError) -> bool {
+/// Always `false`: Windows has no local socket listener.
+pub fn accept_retryable(_error: &PlatformError) -> bool {
     false
 }
 
@@ -66,8 +68,12 @@ impl Stream {
     /// Closes both directions of the connection.
     pub fn shutdown(&self) {}
 
-    #[expect(clippy::unused_self, reason = "matches the Unix method signature")]
-    pub(crate) fn set_read_timeout(&self, _timeout: Duration) -> io::Result<()> {
+    /// Not available on Windows.
+    ///
+    /// # Errors
+    ///
+    /// Always returns `Unsupported`.
+    pub fn set_read_timeout(&self, _timeout: Duration) -> io::Result<()> {
         Err(io::ErrorKind::Unsupported.into())
     }
 }
@@ -88,7 +94,12 @@ impl Write for Stream {
     }
 }
 
-pub(crate) fn start_detached(_exe: &Path) -> Result<process::Child, PlatformError> {
+/// Not available on Windows.
+///
+/// # Errors
+///
+/// Always returns [`PlatformError::Unsupported`].
+pub fn start_detached(_exe: &Path) -> Result<process::Child, PlatformError> {
     Err(PlatformError::Unsupported)
 }
 
@@ -112,8 +123,12 @@ pub struct PtyReader {
 }
 
 impl PtyReader {
-    #[expect(clippy::unused_self, reason = "matches the Unix method signature")]
-    pub(crate) fn wait_readable(&self, _timeout: Duration) -> io::Result<bool> {
+    /// Not available on Windows.
+    ///
+    /// # Errors
+    ///
+    /// Always returns `Unsupported`.
+    pub fn wait_readable(&self, _timeout: Duration) -> io::Result<bool> {
         Err(io::ErrorKind::Unsupported.into())
     }
 }
@@ -125,13 +140,21 @@ impl Read for PtyReader {
 }
 
 impl Pty {
-    #[expect(clippy::unused_self, reason = "matches the Unix method signature")]
-    pub(crate) fn enable_nonblocking(&self) -> Result<(), PlatformError> {
+    /// Not available on Windows.
+    ///
+    /// # Errors
+    ///
+    /// Always returns [`PlatformError::Unsupported`].
+    pub fn enable_nonblocking(&self) -> Result<(), PlatformError> {
         Err(PlatformError::Unsupported)
     }
 
-    #[expect(clippy::unused_self, reason = "matches the Unix method signature")]
-    pub(crate) fn write_available(&self, _bytes: &[u8]) -> io::Result<usize> {
+    /// Not available on Windows.
+    ///
+    /// # Errors
+    ///
+    /// Always returns `Unsupported`.
+    pub fn write_available(&self, _bytes: &[u8]) -> io::Result<usize> {
         Err(io::ErrorKind::Unsupported.into())
     }
 

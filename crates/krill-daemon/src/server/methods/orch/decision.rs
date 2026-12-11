@@ -1,7 +1,7 @@
-use krill_core::bots::{inbox, registry};
-use krill_core::orch::decisions::{self, AnswerOutcome, Decision};
-use krill_core::orch::messages::{self, Address, NewMessage};
-use krill_core::orch::{dispatches, runs};
+use krill_ai::bots::{inbox, registry};
+use krill_ai::orch::decisions::{self, AnswerOutcome, Decision};
+use krill_ai::orch::messages::{self, Address, NewMessage};
+use krill_ai::orch::{dispatches, runs};
 use krill_core::store::{StoreError, Transaction};
 use krill_protocol::rpc::RpcError;
 use krill_protocol::{errors, orch as wire};

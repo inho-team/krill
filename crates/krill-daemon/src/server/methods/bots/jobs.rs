@@ -3,9 +3,9 @@
 //! The person and the secretary may change any bot's jobs; any other bot only its own. A job
 //! session may not create jobs, so a job cannot schedule more of itself.
 
-use krill_core::bots::Party;
-use krill_core::bots::jobs::{self, JOB_FORBIDDEN, JOB_NOT_FOUND, Job, NewJob, Notify};
-use krill_core::bots::registry::{self, Bot, BotRole};
+use krill_ai::bots::Party;
+use krill_ai::bots::jobs::{self, JOB_FORBIDDEN, JOB_NOT_FOUND, Job, NewJob, Notify};
+use krill_ai::bots::registry::{self, Bot, BotRole};
 use krill_core::store::{StoreError, Transaction};
 use krill_protocol::bots::{
     self as wire, Empty, JobListResult, JobPauseAllResult, JobResult, JobRunResult, JobRunsResult,

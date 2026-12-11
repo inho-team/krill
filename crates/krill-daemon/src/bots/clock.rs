@@ -10,8 +10,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use krill_core::bots::inbox::{self, InboxKind, NewInbox};
-use krill_core::bots::{agenda, jobs};
+use krill_ai::bots::inbox::{self, InboxKind, NewInbox};
+use krill_ai::bots::{agenda, jobs};
 use krill_core::store::StoreError;
 
 use crate::platform::{Wake, WakeReader};

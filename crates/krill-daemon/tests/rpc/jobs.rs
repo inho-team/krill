@@ -338,7 +338,7 @@ fn job_session_is_recorded_with_run() {
     assert_eq!(started.session_id, session_id);
     assert_eq!(
         started.kind,
-        krill_core::bots::memory::store::SessionKind::Job
+        krill_ai::bots::memory::store::SessionKind::Job
     );
     assert!(started.transcript.is_none());
 
@@ -973,8 +973,8 @@ fn restart_relaunches_only_recent_queued_runs() {
     let (terminal, _input, _ready) = fixture.silent_agent("recent");
     store(&fixture)
         .write(|tx| {
-            let _recent = krill_core::bots::jobs::start_now(tx, recent, unix_ms())?;
-            let _old = krill_core::bots::jobs::start_now(tx, expired, unix_ms() - HOUR)?;
+            let _recent = krill_ai::bots::jobs::start_now(tx, recent, unix_ms())?;
+            let _old = krill_ai::bots::jobs::start_now(tx, expired, unix_ms() - HOUR)?;
             Ok(())
         })
         .unwrap();
@@ -986,7 +986,7 @@ fn restart_relaunches_only_recent_queued_runs() {
 
 #[test]
 fn restart_adopts_the_terminal_of_a_launch_without_a_recorded_result() {
-    use krill_core::bots::jobs;
+    use krill_ai::bots::jobs;
 
     let mut fixture = Launcher::start();
     fixture.create("alpha", "member");

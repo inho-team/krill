@@ -11,13 +11,13 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
-use krill_core::git::GitError;
-use krill_core::git::commit::{commit_all, dirty_paths, has_commits, init_if_missing};
+use krill_ai::wiki::WikiError;
+use krill_ai::wiki::apply::{append_log, write_atomic};
+use krill_ai::wiki::index::{log_entry, render_index};
+use krill_ai::wiki::page::{scan, validate_path};
 use krill_core::store::StoreError;
-use krill_core::wiki::WikiError;
-use krill_core::wiki::apply::{append_log, write_atomic};
-use krill_core::wiki::index::{log_entry, render_index};
-use krill_core::wiki::page::{scan, validate_path};
+use krill_ide::git::GitError;
+use krill_ide::git::commit::{commit_all, dirty_paths, has_commits, init_if_missing};
 use krill_protocol::errors;
 use krill_protocol::rpc::RpcError;
 

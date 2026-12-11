@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::Weak;
 use std::time::{Duration, Instant};
 
-use krill_core::transcript::{ReadOutcome, Reader};
+use krill_ai::transcript::{ReadOutcome, Reader};
 use krill_protocol::agent::{AgentSession, ChatEntry, ChatEvent, ChatSubscribeParams};
 use krill_protocol::api::{AgentKind, NO_TRANSCRIPT};
 use krill_protocol::rpc::RpcError;

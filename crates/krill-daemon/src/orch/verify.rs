@@ -5,8 +5,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
 use std::thread;
 
-use krill_core::orch::dispatches::{self, Conclusion, Dispatch, Policy, Verdict, WorkerIdentity};
-use krill_core::orch::settings::{self, OrchSettings};
+use krill_ai::orch::dispatches::{self, Conclusion, Dispatch, Policy, Verdict, WorkerIdentity};
+use krill_ai::orch::settings::{self, OrchSettings};
 use krill_core::store::StoreError;
 
 use crate::runtime::{TermId, TermState, diagnostic};
@@ -288,7 +288,7 @@ fn deliver(
     conclusion: &Conclusion,
     worker: Option<WorkerIdentity>,
 ) -> Result<(), StoreError> {
-    use krill_core::orch::messages;
+    use krill_ai::orch::messages;
 
     let (sequence, finished) = match conclusion {
         Conclusion::Completed { report } | Conclusion::TakeoverFailed { report } => (report, true),

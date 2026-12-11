@@ -4,8 +4,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use krill_ai::wiki::ledger::{self, MaterialStatus};
 use krill_core::store::Store;
-use krill_core::wiki::ledger::{self, MaterialStatus};
 use krill_protocol::rpc::RpcError;
 use serde_json::{Value, json};
 

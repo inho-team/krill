@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use krill_core::orch::preamble::pointer_text;
+use krill_ai::orch::preamble::pointer_text;
 
 use crate::platform::{TERMINATE_SIGNAL, WakeReader};
 use crate::runtime::{EventSub, InputDisposition, Runtime, RuntimeEvent, TermId, diagnostic};

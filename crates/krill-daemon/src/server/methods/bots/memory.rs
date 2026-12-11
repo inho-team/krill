@@ -5,9 +5,9 @@ mod recall;
 pub(in crate::server::methods) use decide::decide;
 pub(in crate::server::methods) use recall::dispatch as recall_dispatch;
 
-use krill_core::bots::memory::store::{NewProposal, Proposal, ProposalOp, ProposalStatus};
-use krill_core::bots::memory::{MemoryDoc, MemoryError, MemoryOp, Section, store};
-use krill_core::bots::registry::{self, Bot};
+use krill_ai::bots::memory::store::{NewProposal, Proposal, ProposalOp, ProposalStatus};
+use krill_ai::bots::memory::{MemoryDoc, MemoryError, MemoryOp, Section, store};
+use krill_ai::bots::registry::{self, Bot};
 use krill_core::store::StoreError;
 use krill_protocol::bots::{self as wire, WireOp, WireSection};
 use krill_protocol::errors;
@@ -100,7 +100,7 @@ fn show(server: &Server, request: &wire::MemoryShow) -> Result<Value, RpcError> 
     let _lock = memory::lock(server);
     let snapshot = Snapshot::read(&bot).map_err(|error| write_error(error.into()))?;
     let text = snapshot.text().map_err(|error| write_error(error.into()))?;
-    let broken = krill_core::bots::memory::parse(text)
+    let broken = krill_ai::bots::memory::parse(text)
         .err()
         .map(|error| error.to_string());
     let pending = read(server, |tx| {

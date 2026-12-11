@@ -59,7 +59,7 @@ struct PromptPosition {
 impl PromptScreen {
     fn read(&self) -> Option<Prompt> {
         let screen =
-            krill_core::screen::replay(&self.bytes, self.position.rows, self.position.cols, 30)?;
+            krill_ide::screen::replay(&self.bytes, self.position.rows, self.position.cols, 30)?;
         krill_core::prompt::read(self.agent, &screen.lines.join("\n"))
     }
 }

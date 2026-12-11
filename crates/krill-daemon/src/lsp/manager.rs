@@ -8,8 +8,8 @@ use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use krill_core::editor::file::hash;
-use krill_core::lsp::{
+use krill_ide::editor::file::hash;
+use krill_ide::lsp::{
     config::{self, LangConfig},
     discover::{Found, child_env, find, load_shell_env, path_var_of},
     root::workspace_root,
