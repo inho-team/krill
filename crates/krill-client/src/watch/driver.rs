@@ -36,6 +36,9 @@ pub enum WatchUpdate {
 pub type Connector = Box<dyn FnMut() -> Result<Client, ClientError> + Send>;
 
 /// Receives updates on the driver thread; must not block for long.
+///
+/// Calling [`Watch::refresh`] from the listener deadlocks: the driver thread
+/// would wait for an answer only it can send.
 pub type Listener = Box<dyn Fn(WatchUpdate) + Send>;
 
 /// Timing for a [`Watch`].
