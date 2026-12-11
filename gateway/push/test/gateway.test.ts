@@ -119,8 +119,6 @@ function signBody(body: string, time: number, nonce: string, signer = primary) {
 
 function send(handle: string, options: {
   signer?: typeof primary;
-  kind?: string;
-  term?: string;
   time?: number;
   nonce?: string;
   signature?: string;

@@ -32,7 +32,7 @@ npx wrangler deploy
 
 - `POST /v1/handles`는 `{"platform":"android","token":"…","daemon_key":"…"}`을 받는다. `daemon_key`는 32바이트 Ed25519 공개키를 패딩 없는 base64url로 인코딩한 값이다. 응답은 `201 {"handle":"…"}`이며, handle은 무작위 128비트 값의 패딩 없는 base64url 인코딩이다. 같은 토큰과 공개키는 기존 handle을 돌려준다. 잘못된 등록은 `400`이다.
 - `DELETE /v1/handles/:handle`은 handle을 bearer로 사용해 등록을 지우고 `204`를 돌려준다.
-- `POST /v1/send`는 `{"handle":"…","kind":"blocked","term":"…"}`을 받는다. `kind`는 `blocked`, `done`, `test` 중 하나다. `term`은 1~64자의 영문 대소문자, 숫자, 밑줄, 하이픈으로 구성된다.
+- `POST /v1/send`는 `{"handle":"…","kind":"blocked","term":"…"}`을 받는다. `kind`는 `blocked`, `decision`, `done`, `inbox`, `test` 중 하나다. `term`은 1~64자의 영문 대소문자, 숫자, 밑줄, 하이픈으로 구성된다. 결정은 `d<결정 ID>`, 새 Inbox 항목은 `i<Inbox 항목 ID>`를 사용한다.
 
 발송 요청은 이 헤더를 포함한다.
 
