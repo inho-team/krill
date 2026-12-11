@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use anyhow::{Error, Result, anyhow, bail};
@@ -115,15 +116,34 @@ impl MachineWatch {
     /// Stops the watch and closes its connection; later calls do nothing.
     #[frb(sync)]
     pub fn close(&self) {
-        let watch = lock(&self.watch).take();
-        if let Some(watch) = watch {
-            watch.close();
-        }
+        drop(close_in_background(lock(&self.watch).take()));
     }
 
     fn current(&self) -> Option<Arc<Watch>> {
         lock(&self.watch).as_ref().map(Arc::clone)
     }
+}
+
+impl Drop for MachineWatch {
+    fn drop(&mut self) {
+        drop(close_in_background(lock(&self.watch).take()));
+    }
+}
+
+/// Closes a watch on a one-shot thread so callers never wait for the driver to join.
+///
+/// Falls back to closing inline when the thread cannot be spawned.
+fn close_in_background(watch: Option<Arc<Watch>>) -> Option<JoinHandle<()>> {
+    let watch = watch?;
+    let task = Arc::clone(&watch);
+    if let Ok(handle) = thread::Builder::new()
+        .name("krill-watch-close".into())
+        .spawn(move || task.close())
+    {
+        return Some(handle);
+    }
+    watch.close();
+    None
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -345,7 +365,13 @@ mod tests {
     use krill_protocol::wire::{self, Frame, FrameReader, Kind};
     use serde_json::json;
 
-    use super::WatchTerm;
+    use std::sync::mpsc;
+    use std::time::Instant;
+
+    use krill_client::ClientError;
+    use krill_client::watch::{Connector, Watch, WatchOptions};
+
+    use super::{WatchTerm, close_in_background};
     use crate::api::session::Session;
 
     fn serve_once(listener: UnixListener) -> thread::JoinHandle<Result<()>> {
@@ -390,6 +416,32 @@ mod tests {
         let server = serve_once(listener);
         let client = Client::connect_unversioned(&ConnectOptions::new(paths, PathBuf::new()))?;
         Ok((home, Arc::new(client), server))
+    }
+
+    #[test]
+    fn close_returns_without_waiting_for_a_slow_connector() {
+        let connect: Connector = Box::new(|| {
+            thread::sleep(Duration::from_secs(2));
+            Err(ClientError::Unavailable)
+        });
+        let options = WatchOptions {
+            retry_delay: Duration::from_mins(1),
+            rpc_timeout: Duration::from_secs(1),
+        };
+        let watch = Watch::start(connect, Box::new(|_| {}), options).unwrap();
+        // Let the driver enter the connector before closing.
+        thread::sleep(Duration::from_millis(100));
+        let started = Instant::now();
+        let handle = close_in_background(Some(Arc::new(watch))).unwrap();
+        assert!(started.elapsed() < Duration::from_millis(200));
+        let (done, finished) = mpsc::channel();
+        drop(thread::spawn(move || done.send(handle.join())));
+        assert!(
+            finished
+                .recv_timeout(Duration::from_secs(10))
+                .unwrap()
+                .is_ok()
+        );
     }
 
     #[test]
