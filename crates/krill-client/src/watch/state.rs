@@ -131,6 +131,22 @@ impl WatchState {
         }
     }
 
+    /// Marks one terminal for the next `ls` refresh and reopens a stalled refresh.
+    ///
+    /// Does nothing while a snapshot is awaited, since the snapshot replaces
+    /// every terminal.
+    pub fn request_term(&mut self, id: TermId) {
+        if !self.waiting_for_snapshot {
+            self.mark_dirty([id]);
+        }
+    }
+
+    /// Returns whether events are ignored until the next snapshot.
+    #[must_use]
+    pub fn awaiting_snapshot(&self) -> bool {
+        self.waiting_for_snapshot
+    }
+
     /// Takes the terminals that need an `ls` refresh, if any.
     ///
     /// Returns `None` after a failed refresh until new input arrives.
@@ -559,6 +575,31 @@ mod tests {
             3,
         );
         assert_eq!(state.take_term_batch().unwrap().ids, BTreeSet::from([1, 3]));
+    }
+
+    #[test]
+    fn request_term_marks_dirty_and_reopens_gate() {
+        let mut state = live(&[term(1, "idle", 0)]);
+        feed(&mut state, r#"{"type":"created","id":1}"#, 1);
+        let batch = state.take_term_batch().unwrap();
+        assert!(!state.apply_ls(batch, Err("timeout".into()), 2));
+        assert!(state.take_term_batch().is_none());
+        state.request_term(3);
+        assert!(state.take_term_batch().unwrap().ids.contains(&3));
+        assert!(state.take_term_batch().is_none());
+    }
+
+    #[test]
+    fn request_term_while_waiting_for_snapshot_is_ignored() {
+        let mut state = live(&[term(1, "idle", 0)]);
+        assert!(!state.awaiting_snapshot());
+        feed(&mut state, r#"{"type":"missed"}"#, 1);
+        assert!(state.awaiting_snapshot());
+        state.request_term(3);
+        assert!(state.take_term_batch().is_none());
+        feed(&mut state, &snapshot_line(&[term(1, "idle", 0)]), 2);
+        assert!(!state.awaiting_snapshot());
+        assert!(state.take_term_batch().is_none());
     }
 
     #[test]

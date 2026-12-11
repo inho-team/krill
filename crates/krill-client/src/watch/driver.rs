@@ -82,6 +82,7 @@ impl Watch {
             state: WatchState::new(),
             conn: 0,
             waiters: Vec::new(),
+            stall: None,
             session_lost: true,
             notify: false,
             live: false,
@@ -132,9 +133,17 @@ impl Watch {
 
     /// Offers a layout read elsewhere, such as from a `layout.set` reply.
     ///
-    /// The driver keeps it unless its `rev` is older than the current layout.
+    /// The driver keeps it unless its `rev` is older than the current layout,
+    /// and drops it unless the connection that was live when this was called
+    /// is still live.
     pub fn accept_layout(&self, json: String) {
-        self.send(Command::AcceptLayout(json));
+        let conn = lock(&self.shared.link)
+            .as_ref()
+            .filter(|link| link.live)
+            .map(|link| link.conn);
+        if let Some(conn) = conn {
+            self.send(Command::AcceptLayout { conn, json });
+        }
     }
 
     /// Stops the driver, closes the connection and joins both threads.
@@ -197,7 +206,10 @@ enum Command {
         id: TermId,
         reply: Sender<Result<(), String>>,
     },
-    AcceptLayout(String),
+    AcceptLayout {
+        conn: u64,
+        json: String,
+    },
 }
 
 /// Wakes the driver; lines are tagged with the connection that read them.
@@ -223,6 +235,8 @@ struct Driver {
     state: WatchState,
     conn: u64,
     waiters: Vec<Waiter>,
+    /// Error of the last failed `ls` on this connection, cleared on success.
+    stall: Option<String>,
     session_lost: bool,
     notify: bool,
     live: bool,
@@ -342,8 +356,18 @@ impl Driver {
     }
 
     fn handle_line(&mut self, line: String) {
+        let awaiting = self.state.awaiting_snapshot();
         let outcome = self.state.line(&line, now_ms());
         self.emit(WatchUpdate::Event(line));
+        self.apply_outcome(outcome);
+        // A snapshot replaces every terminal, so it answers pending refreshes.
+        if awaiting && !self.session_lost && !self.state.awaiting_snapshot() {
+            self.flush();
+            self.answer_waiters(&Ok(()));
+        }
+    }
+
+    fn apply_outcome(&mut self, outcome: LineOutcome) {
         match outcome {
             LineOutcome::Applied {
                 reconnected: true, ..
@@ -361,8 +385,12 @@ impl Driver {
     fn handle_command(&mut self, command: Command) -> bool {
         match command {
             Command::Reconnect => return true,
-            Command::AcceptLayout(json) => self.notify |= self.state.apply_layout(Ok(json)),
+            Command::AcceptLayout { conn, json } if self.current(conn) && self.live => {
+                self.notify |= self.state.apply_layout(Ok(json));
+            }
+            Command::AcceptLayout { .. } => {}
             Command::Refresh { conn, id, reply } if self.current(conn) => {
+                self.state.request_term(id);
                 self.waiters.push(Waiter { id, reply });
             }
             Command::Refresh { reply, .. } => drop(reply.send(Err(unavailable()))),
@@ -377,7 +405,6 @@ impl Driver {
                 self.fetch_layout(client);
                 continue;
             }
-            self.mark_waiters();
             let Some(batch) = self.state.take_term_batch() else {
                 self.settle_waiters();
                 return;
@@ -386,10 +413,16 @@ impl Driver {
         }
     }
 
-    /// Fails waiters that no batch can serve; while live they wait for a snapshot.
+    /// Answers waiters that no batch will serve.
+    ///
+    /// While a snapshot is awaited they stay until it arrives. Otherwise the
+    /// refresh is stalled after a failed `ls`, and they get that failure.
     fn settle_waiters(&mut self) {
         if !self.live {
             self.fail_waiters();
+        } else if !self.state.awaiting_snapshot() && !self.waiters.is_empty() {
+            let answer = Err(self.stall.clone().unwrap_or_else(unavailable));
+            self.answer_waiters(&answer);
         }
     }
 
@@ -407,17 +440,6 @@ impl Driver {
         self.flush();
     }
 
-    /// Marks every waiting terminal dirty so the next batch includes it.
-    fn mark_waiters(&mut self) {
-        let now = now_ms();
-        for waiter in &self.waiters {
-            // The state has no public dirty marker; a bare `created` event
-            // marks the terminal without changing what is shown.
-            let line = format!(r#"{{"type":"created","id":{}}}"#, waiter.id);
-            drop(self.state.line(&line, now));
-        }
-    }
-
     fn fetch_terms(&mut self, client: &Client, batch: TermBatch) {
         let (in_flight, rest): (Vec<Waiter>, Vec<Waiter>) = std::mem::take(&mut self.waiters)
             .into_iter()
@@ -429,6 +451,7 @@ impl Driver {
             .map_err(|error| rpc_error(&error));
         self.drain();
         let answer = result.as_ref().map(|_| ()).map_err(Clone::clone);
+        self.stall = answer.clone().err();
         if !self.session_over() {
             self.notify |= self.state.apply_ls(batch, result, now_ms());
             self.flush();
@@ -441,14 +464,19 @@ impl Driver {
     fn lose(&mut self, error: String) {
         self.state.lost(Some(error));
         self.session_lost = true;
+        self.stall = None;
         self.notify = true;
         self.flush();
         self.fail_waiters();
     }
 
     fn fail_waiters(&mut self) {
+        self.answer_waiters(&Err(unavailable()));
+    }
+
+    fn answer_waiters(&mut self, answer: &Result<(), String>) {
         for waiter in self.waiters.drain(..) {
-            drop(waiter.reply.send(Err(unavailable())));
+            drop(waiter.reply.send(answer.clone()));
         }
     }
 

@@ -235,6 +235,44 @@ fn watch_survives_daemon_stop() {
     assert_eq!(watch.refresh(1), Err("rpc:-32004:unavailable".to_owned()));
 }
 
+#[test]
+fn watch_reconnect_emits_reconnected_before_state() {
+    let first = Daemon::started();
+    let target = Arc::new(Mutex::new(first.options()));
+    let shared = Arc::clone(&target);
+    let recorder = Recorder::default();
+    let _watch = Watch::start(
+        Box::new(move || Client::connect(&shared.lock().unwrap())),
+        recorder.listener(),
+        options(Duration::from_millis(50)),
+    )
+    .unwrap();
+    recorder.wait_for_phase(Phase::Live, WAIT);
+    let pid = fixture::wait_for(|| first.serve_pids().first().copied());
+    fixture::stop(pid);
+    recorder.wait_for_phase(Phase::Reconnecting, WAIT);
+    let second = Daemon::started();
+    *target.lock().unwrap() = second.options();
+    recorder.wait_for(WAIT, |updates| {
+        updates
+            .iter()
+            .any(|u| matches!(u, WatchUpdate::Reconnected))
+    });
+    let updates = recorder.0.lock().unwrap().clone();
+    let at = updates
+        .iter()
+        .position(|u| matches!(u, WatchUpdate::Reconnected))
+        .unwrap();
+    assert!(matches!(&updates[at - 1], WatchUpdate::Event(line) if line.contains("snapshot")));
+    assert!(matches!(
+        &updates[at + 1],
+        WatchUpdate::State(s) if s.phase == Phase::Live && s.generation == 2
+    ));
+    assert!(!updates[..at].iter().any(
+        |u| matches!(u, WatchUpdate::State(s) if s.generation == 2 && s.phase == Phase::Live)
+    ));
+}
+
 fn last_state(recorder: &Recorder) -> krill_client::watch::WatchSnapshot {
     recorder
         .0
