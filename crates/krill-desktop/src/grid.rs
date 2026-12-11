@@ -7,6 +7,9 @@ use std::num::NonZeroU16;
 use color::{BACKGROUND, FOREGROUND, Rgb};
 
 /// A stretch of cells on one row that share the same style.
+///
+/// A wide character always forms a run of its own so the view can place it
+/// on its column even when the font draws it narrower or wider than two cells.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Run {
     /// Text of the cells, with wide characters counted once.
@@ -17,6 +20,8 @@ pub struct Run {
     pub bg: Rgb,
     /// Whether the text is bold.
     pub bold: bool,
+    /// Column the run starts at.
+    pub col: u16,
     /// Number of terminal columns the run covers.
     pub cells: u16,
 }
@@ -107,7 +112,7 @@ impl TermGrid {
                 " "
             };
             match runs.last_mut() {
-                Some(last) if last.style() == style => {
+                Some(last) if last.style() == style && width == 1 && !last.wide() => {
                     last.text.push_str(text);
                     last.cells += width;
                 }
@@ -116,6 +121,7 @@ impl TermGrid {
                     fg: style.fg,
                     bg: style.bg,
                     bold: style.bold,
+                    col,
                     cells: width,
                 }),
             }
@@ -125,6 +131,12 @@ impl TermGrid {
 }
 
 impl Run {
+    /// Whether the run is a single wide character.
+    #[must_use]
+    pub fn wide(&self) -> bool {
+        self.cells == 2 && self.text.chars().count() == 1
+    }
+
     fn style(&self) -> Style {
         Style {
             fg: self.fg,
@@ -186,11 +198,22 @@ mod tests {
 
     #[test]
     fn wide_chars_skip_continuation_cells() {
-        let line = first_line(&grid("가a".as_bytes()));
-        assert_eq!(line.len(), 1);
-        assert!(line[0].text.starts_with("가a "));
-        assert_eq!(line[0].cells, 10);
-        assert_eq!(line[0].text.chars().count(), 9);
+        let line = first_line(&grid("가나a".as_bytes()));
+        assert_eq!(line.len(), 3);
+        assert_eq!(
+            (line[0].text.as_str(), line[0].col, line[0].cells),
+            ("가", 0, 2)
+        );
+        assert!(line[0].wide());
+        assert_eq!(
+            (line[1].text.as_str(), line[1].col, line[1].cells),
+            ("나", 2, 2)
+        );
+        assert_eq!(
+            (line[2].text.as_str(), line[2].col, line[2].cells),
+            ("a     ", 4, 6)
+        );
+        assert!(!line[2].wide());
     }
 
     #[test]

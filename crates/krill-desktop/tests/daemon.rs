@@ -19,6 +19,7 @@ use krill_client::attach::Stream;
 use krill_desktop::daemon::{self, TermEntry};
 use krill_desktop::feed::{self, FeedState};
 use krill_desktop::grid::TermGrid;
+use krill_protocol::api::{self, Empty, KillParams};
 use krill_protocol::paths::SessionPaths;
 
 static NEXT: AtomicU32 = AtomicU32::new(0);
@@ -94,6 +95,13 @@ fn spawn_then_list_shows_running_shell() {
     let entry = listed.iter().find(|entry| entry.id == id).unwrap();
     assert!(entry.running);
     assert_eq!(entry.title, format!("터미널 {id}"));
+    let _: Empty = client
+        .call(api::KILL, &KillParams { id, signal: None })
+        .unwrap();
+    wait_for(|| {
+        let listed = daemon::terminals(&client).unwrap();
+        (!listed.iter().any(|entry| entry.id == id && entry.running)).then_some(())
+    });
 }
 
 #[test]

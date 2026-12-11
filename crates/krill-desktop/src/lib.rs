@@ -5,3 +5,4 @@ pub mod feed;
 pub mod grid;
 pub mod keys;
 pub mod metrics;
+pub mod terminal_view;
