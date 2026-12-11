@@ -34,10 +34,19 @@ impl Hooks for Probe {
 }
 
 fn start(fixture: &Fixture, mode: &str, hooks: Arc<dyn Hooks>) -> Arc<Instance> {
+    start_language(fixture, mode, hooks, Lang::Rust)
+}
+
+fn start_language(
+    fixture: &Fixture,
+    mode: &str,
+    hooks: Arc<dyn Hooks>,
+    lang: Lang,
+) -> Arc<Instance> {
     Instance::start(
         InstanceKey {
             root: fixture.root.clone(),
-            lang: Lang::Rust,
+            lang,
         },
         StartSpec {
             argv: Fixture::argv(),
@@ -65,6 +74,36 @@ fn answer(sink: &ReplySink) -> krill_protocol::rpc::Response {
         response.is_some()
     });
     response.unwrap()
+}
+
+#[test]
+fn python_sends_initial_configuration_before_the_first_request() {
+    let fixture = Fixture::new();
+    let inst = start_language(&fixture, "", Arc::new(Probe::default()), Lang::Python);
+    let hover = request(&inst, A, "first", "textDocument/hover", json!({}));
+    assert!(answer(&hover).result.is_ok());
+    let log = fixture.log();
+    inst.shutdown();
+    let messages: Vec<_> = log
+        .iter()
+        .filter_map(|message| Some((message.get("method")?.as_str()?, message)))
+        .collect();
+    assert_eq!(
+        messages
+            .iter()
+            .map(|(method, _)| *method)
+            .collect::<Vec<_>>(),
+        [
+            "initialize",
+            "initialized",
+            "workspace/didChangeConfiguration",
+            "textDocument/hover",
+        ]
+    );
+    let Some((_, config)) = messages.get(2) else {
+        panic!("missing initial configuration");
+    };
+    assert_eq!(config["params"], json!({"settings": {}}));
 }
 
 #[test]
