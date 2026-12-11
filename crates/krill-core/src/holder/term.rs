@@ -19,6 +19,9 @@ use super::query::Queries;
 use super::{Holder, Lifecycle, State};
 
 const READ_BYTES: usize = 8192;
+const BURST_BYTES: usize = 1024;
+const BURST_WAIT: Duration = Duration::from_millis(2);
+const READ_WAIT: Duration = Duration::from_millis(100);
 const INPUT_BYTES: usize = 16 << 20;
 const CONTROL_RESERVE: usize = 32 << 10;
 const INPUT_STALL: Duration = Duration::from_secs(2);
@@ -638,14 +641,47 @@ fn retry_pty_io(error: &io::Error) -> bool {
 }
 
 fn read_available(reader: &mut PtyReader, bytes: &mut [u8]) -> io::Result<Option<usize>> {
-    if reader.wait_readable()? {
-        return reader.read(bytes).map(Some);
+    read_batch(bytes, BURST_WAIT, |bytes, timeout| {
+        if reader.wait_readable(timeout)? {
+            return reader.read(bytes).map(Some);
+        }
+        Ok(None)
+    })
+}
+
+fn read_batch(
+    bytes: &mut [u8],
+    burst_wait: Duration,
+    mut read: impl FnMut(&mut [u8], Duration) -> io::Result<Option<usize>>,
+) -> io::Result<Option<usize>> {
+    let Some(mut count) = read(bytes, READ_WAIT)? else {
+        return Ok(None);
+    };
+    if count < BURST_BYTES {
+        return Ok(Some(count));
     }
-    Ok(None)
+    // A busy PTY can yield many small reads. Combine them before taking the holder
+    // lock and appending to disk, with a short budget for the entire batch.
+    let deadline = Instant::now() + burst_wait;
+    while let Some(rest) = bytes.get_mut(count..).filter(|rest| !rest.is_empty()) {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            break;
+        }
+        // Publish any bytes already read before the outer loop checks for EOF or an error.
+        match read(rest, remaining) {
+            Ok(Some(next)) if next > 0 => count += next,
+            _ => break,
+        }
+    }
+    Ok(Some(count))
 }
 
 #[cfg(test)]
 mod tests {
+    use std::io::Read;
+    use std::time::Duration;
+
     use krill_protocol::holder::{InputResult, Msg, SpawnReq};
 
     use crate::holder::connection::{Connection, Peer};
@@ -682,6 +718,30 @@ mod tests {
         for accepted in [filled, interrupt, resize] {
             assert_eq!(accepted, InputResult::Accepted);
         }
+    }
+
+    #[test]
+    fn combines_fragmented_flood_output_without_waiting_on_small_output() {
+        let bulk = [b'x'; 1024];
+        let suffix = b"ending";
+        let mut chunks = [bulk.as_slice(), suffix.as_slice()].into_iter();
+        let mut buffer = [0; 2048];
+        let budget = Duration::from_secs(5);
+        let count = super::read_batch(&mut buffer, budget, |bytes, _| {
+            chunks.next().map(|mut chunk| chunk.read(bytes)).transpose()
+        })
+        .unwrap()
+        .unwrap();
+        assert_eq!(count, bulk.len() + suffix.len());
+        assert_eq!(&buffer[..count], [bulk.as_slice(), suffix].concat());
+
+        let mut one = Some(suffix.as_slice());
+        let count = super::read_batch(&mut buffer, budget, |bytes, _| {
+            one.take().expect("single short read").read(bytes).map(Some)
+        })
+        .unwrap()
+        .unwrap();
+        assert_eq!(&buffer[..count], suffix);
     }
 
     #[test]
@@ -734,7 +794,7 @@ mod tests {
         let state = holder.lock();
         let (state, _) = holder
             .changed
-            .wait_timeout_while(state, std::time::Duration::from_secs(3), |state| {
+            .wait_timeout_while(state, Duration::from_secs(3), |state| {
                 state.terms.get(&1).is_some_and(Term::running)
             })
             .unwrap();

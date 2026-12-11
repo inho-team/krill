@@ -1,6 +1,7 @@
 use std::io::{self, Read, Write};
 use std::path::Path;
 use std::process;
+use std::time::Duration;
 
 use super::{ExitInfo, PlatformError, SpawnSpec};
 
@@ -66,7 +67,7 @@ impl Stream {
     pub fn shutdown(&self) {}
 
     #[expect(clippy::unused_self, reason = "matches the Unix method signature")]
-    pub(crate) fn set_read_timeout(&self, _timeout: std::time::Duration) -> io::Result<()> {
+    pub(crate) fn set_read_timeout(&self, _timeout: Duration) -> io::Result<()> {
         Err(io::ErrorKind::Unsupported.into())
     }
 }
@@ -112,7 +113,7 @@ pub struct PtyReader {
 
 impl PtyReader {
     #[expect(clippy::unused_self, reason = "matches the Unix method signature")]
-    pub(crate) fn wait_readable(&self) -> io::Result<bool> {
+    pub(crate) fn wait_readable(&self, _timeout: Duration) -> io::Result<bool> {
         Err(io::ErrorKind::Unsupported.into())
     }
 }

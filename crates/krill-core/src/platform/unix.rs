@@ -13,6 +13,7 @@ use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::Path;
 use std::process::{self, Command, Stdio};
 use std::sync::Mutex;
+use std::time::Duration;
 
 use nix::fcntl::{FcntlArg, FdFlag, OFlag, fcntl};
 use nix::libc;
@@ -124,7 +125,7 @@ impl Stream {
         drop(self.0.shutdown(Shutdown::Both));
     }
 
-    pub(crate) fn set_read_timeout(&self, timeout: std::time::Duration) -> io::Result<()> {
+    pub(crate) fn set_read_timeout(&self, timeout: Duration) -> io::Result<()> {
         self.0.set_read_timeout(Some(timeout))
     }
 }
@@ -178,17 +179,14 @@ pub struct Pty(File);
 pub struct PtyReader(File);
 
 impl PtyReader {
-    pub(crate) fn wait_readable(&self) -> io::Result<bool> {
-        wait_for_pty(&self.0, PollFlags::IN)
+    pub(crate) fn wait_readable(&self, timeout: Duration) -> io::Result<bool> {
+        wait_for_pty(&self.0, PollFlags::IN, timeout)
     }
 }
 
-fn wait_for_pty(master: &File, flags: PollFlags) -> io::Result<bool> {
+fn wait_for_pty(master: &File, flags: PollFlags, timeout: Duration) -> io::Result<bool> {
     let mut fds = [PollFd::new(master, flags)];
-    let timeout = Timespec {
-        tv_sec: 0,
-        tv_nsec: 100_000_000,
-    };
+    let timeout = Timespec::try_from(timeout).map_err(io::Error::other)?;
     poll(&mut fds, Some(&timeout))
         .map(|ready| ready != 0)
         .map_err(Into::into)
@@ -212,7 +210,7 @@ impl Pty {
     }
 
     pub(crate) fn write_available(&self, bytes: &[u8]) -> io::Result<usize> {
-        if wait_for_pty(&self.0, PollFlags::OUT)? {
+        if wait_for_pty(&self.0, PollFlags::OUT, Duration::from_millis(100))? {
             return (&self.0).write(bytes);
         }
         Ok(0)
