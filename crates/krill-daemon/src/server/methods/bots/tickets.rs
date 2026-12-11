@@ -321,6 +321,7 @@ fn finish(server: &Server, done: Fanout) {
         .runtime
         .publish_domain(DomainEvent::Ticket { id: done.ticket });
     for id in done.inbox {
+        server.schedule_inbox(id);
         server.runtime.publish_domain(DomainEvent::Inbox { id });
     }
 }

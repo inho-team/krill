@@ -23,7 +23,7 @@ enum DesktopPanelKind {
 
   (IconData, String) presentation(AppLocalizations l10n) => switch (this) {
     files => (Icons.folder_outlined, l10n.d1_panel_files),
-    changes => (Icons.difference_outlined, l10n.d1_panel_changes),
+    changes => (Icons.account_tree_outlined, l10n.scm_source_control),
     search => (Icons.search, l10n.editor_search),
     problems => (Icons.error_outline, l10n.editor_problems),
     references => (Icons.find_in_page_outlined, l10n.editor_references),
@@ -235,7 +235,10 @@ class DesktopTabRow extends StatelessWidget {
 
   Widget _editorTab(AppLocalizations l10n, EditorTab tab) {
     final selected = tab.id == activeEditor;
-    final title = editorBasename(tab.kind.path);
+    final basename = editorBasename(tab.kind.path);
+    final title = tab.kind is GitLogTab
+        ? l10n.scm_log_title(basename)
+        : basename;
     final dirty = tab.doc?.dirty == true;
     return Semantics(
       selected: selected,

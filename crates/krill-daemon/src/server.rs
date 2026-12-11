@@ -69,6 +69,14 @@ pub(crate) struct Server {
 }
 
 impl Server {
+    /// Schedules delivery for a newly committed Inbox item on platforms with push support.
+    pub(crate) fn schedule_inbox(&self, item: i64) {
+        #[cfg(unix)]
+        self.push.schedule_inbox(item);
+        #[cfg(not(unix))]
+        let _ = item;
+    }
+
     fn kick_verifier(&self) {
         self.verifier.kick(self.weak.clone());
     }

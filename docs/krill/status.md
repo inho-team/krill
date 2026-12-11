@@ -2,7 +2,7 @@
 
 ## 전체 현황
 
-이 절은 짧게 유지한다. 작업별 기록은 아래 날짜별 절에 쌓는다. 기준: 2026-12-10, 버전 0.3.0.
+이 절은 짧게 유지한다. 작업별 기록은 아래 날짜별 절에 쌓는다. 기준은 2026-12-11, 버전은 0.3.0이다.
 
 **크레이트:** `krill-protocol`(와이어 타입), `krill-core`(데몬 도메인 로직), `krill-daemon`(데몬·holder 바이너리), `krill-client`(데몬 연결), `krill-editor`(프런트엔드 공용 편집기 로직), `krill`(CLI), `krill-bridge`(Flutter 브리지). 앱은 `app/`(Flutter, macOS·Windows·iOS·Android)에 있다.
 
@@ -15,17 +15,36 @@
 - 편집기 계획 6(여러 커서와 여러 선택, 성능 후속 최적화. Profile 합격선은 한가한 기기에서 재측정 대기)
 - 편집기 계획 7(모바일 검토 전용: 변경 목록·한 줄 diff·읽기 전용 보기·진단·줄 메모. iOS 시뮬레이터 기준, 실기 미확인)
 - 봇 장기 메모리(데몬과 CLI)
+- orchestration 등급 슬롯·계약 울타리·넘겨받기·위임 사슬(Windows 실기 검증 대기)
 - 위키(앱 승인 화면은 아직 없음)
 - git 소스 컨트롤(데몬 RPC·`krill git` CLI. GUI 연동은 아직 없음)
 
 **남은 계획:**
 
-- 진행 중: 앱 Inbox·위키·소스 컨트롤 화면(`feat/gui-approvals`)
-- orchestration 등급 슬롯·계약 울타리·넘겨받기·위임 사슬(main 통합 대기, 앱 결정 화면·푸시 처리, Windows 실기 검증)
+- main 통합 대기: 앱 Inbox·위키·소스 컨트롤 화면(`feat/gui-approvals`)
 - 편집기 계획 6 Profile 재측정
 - 편집기 계획 7의 Android 검증
-- 봇 장기 메모리의 GUI와 대화 원문 보관
+- 봇 대화 원문 보관
 - 보류: Linux 검증, macOS Developer ID 서명
+
+## 2026-12-11 앱 Inbox 승인·위키·소스 컨트롤
+
+- `origin/main`의 봇 메모리 마이그레이션 9와 orchestration 마이그레이션 10을 유지했다. 데몬과 게이트웨이는 결정 알림 `decision`과 새 Inbox 항목 알림 `inbox`를 모두 처리한다.
+- 데스크톱과 폰의 Inbox에서 위키 묶음과 봇 메모리 제안을 검토하고, orchestration 결정에 답할 수 있다. 폰에서 `d<id>` 알림을 누르면 해당 머신이 연결된 뒤 결정 상세가 열린다. 결정에 연결된 열린 항목이 없으면 Inbox 목록이 열린다.
+- `orch.decision_show`와 `orch.decision_answer`는 모두 응답의 `decision`에 묶음을 돌려준다. 저장된 답은 `answers`의 1부터 시작하는 항목 번호 아래 `choice` 또는 `text` 키로 읽는다. 추천 일괄 적용은 저장된 답도 덮어쓸 수 있으므로 화면에 저장된 답이 있으면 남은 항목의 추천만 `picks`로 보낸다.
+- DESIGN.md에 Inbox 버튼·행, 검토 머리·동작, 변경 행, 패치 보기, 소스 컨트롤 패널·진행 띠를 기록했다. 독립 문서로서 Portable Core 검사를 통과했다. 기존 `.omd/system/manifest.json`의 DESIGN.md 해시는 앞선 편집기 변경부터 실제 파일과 달랐으며, 시스템 그래프의 재컴파일과 채택은 별도 검토 항목으로 남겼다.
+
+### 검증
+
+- `RUST_TEST_THREADS=4 CARGO_BUILD_JOBS=4 scripts/check-rust.sh`에서 1,488개가 통과했고, 실패 0개와 기존 제외 6개를 확인했다. 병합 직후 기본 설정에서도 전체 검사가 통과했다. 병렬 빌드 중 시행한 한 차례에서는 `chat::subscribe_seeks_past_large_metadata_prefix`가 실행 시간 기준을 넘겼다. `cargo build --release --locked`는 통과했다.
+- `flutter analyze`에서 문제를 찾지 못했다. `flutter test`는 506개가 통과했고 10개는 제외됐다. `re_editor`의 `flutter test`는 93개가 통과했다. 게이트웨이는 `npm test` 25개와 `npx tsc --noEmit`을 통과했다.
+- 격리한 macOS Profile 앱에 로컬 머신 한 대를 연결한 뒤 VM 서비스에서 GC를 실행했다. Inbox와 위키·봇 메모리·결정·패치·소스 컨트롤 관련 지정 클래스 10종의 인스턴스가 모두 0개였고 `InboxBadge`는 1개였다.
+- Android API 36 arm64 에뮬레이터에서 격리 데몬에 페어링했다. Inbox 목록에서 결정 상세를 열어 선택 답변을 부분 저장한 뒤 직접 입력한 답을 보내 읽기 전용 결과와 배지 0개를 확인했다. 세션 메뉴에서 소스 컨트롤을 열어 브랜치, 변경 파일, 최근 커밋을 확인했다. 파일의 스테이지와 해제는 실제 Git 인덱스에서 확인했다. iOS 시뮬레이터는 실행하지 않았다.
+
+### 푸시 게이트웨이 배포
+
+- `decision`과 `inbox`의 FCM payload 테스트를 포함한 `npm test` 25개와 `npx tsc --noEmit`을 통과한 뒤 `krill-push`에 배포했다. Wrangler에서 Version ID `1f710fdd-cc6a-4b7d-9626-7db4a5439c0d`가 트래픽 100%를 받는 것을 확인했다. 원격 D1에 적용할 마이그레이션은 없었다.
+- `app/android/app/google-services.json`이 없어 에뮬레이터에 설치한 APK의 `krill_push_enabled`가 `false`였다. 앱은 이 경우 Firebase 초기화 전에 푸시 설정을 건너뛰므로, 에뮬레이터에서 FCM 수신과 알림 탭은 확인하지 못했다. 실제 기기로 푸시를 보내지 않았다.
 
 ## 2026-12-10 orchestration 등급 슬롯·계약 울타리·넘겨받기·위임 사슬
 

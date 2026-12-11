@@ -8,7 +8,7 @@ import 'package:krill_app/model/protocol.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'changes_screen_test.dart'
-    show makeTestFleet, origin, status, testApp, testFleet;
+    show makeTestFleet, origin, status, stubScmReads, testApp, testFleet;
 import 'diff_screen_test.dart'
     show absolute, diffDaemon, documentReply, MobileFakeHighlighter;
 import 'fake_editor_daemon.dart';
@@ -215,6 +215,7 @@ void main() {
         ),
       },
     );
+    stubScmReads(daemon);
     daemon.replies['git.status'] = (_) => status([
       {'path': 'src/code.rs', 'index': '.', 'worktree': 'M'},
     ]);
@@ -231,7 +232,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('code.rs'));
+    await tester.tap(find.text('src/code.rs'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('View file'));
     await tester.pumpAndSettle();

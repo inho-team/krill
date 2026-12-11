@@ -291,7 +291,7 @@ fn submit(server: &Server, receipt: &Receipt, new: &NewProposal<'_>) -> Result<V
             proposal: Some(proposal),
         })
     })?;
-    memory::notify(server, id.into_iter().collect());
+    memory::notify(server, id);
     Ok(result)
 }
 

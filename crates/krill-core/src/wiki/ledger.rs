@@ -8,7 +8,7 @@
 //! material it dismisses; settling or rejecting the batch marks it `used`, `dropped`, or
 //! releases it back to `pending`.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::io;
 use std::str::FromStr;
@@ -758,6 +758,28 @@ pub fn batch_by_inbox(
             |row| Ok((row.get(0)?, parse_column(row, 1)?)),
         )
         .optional()?)
+}
+
+/// Returns the batch IDs keyed by the requested Inbox item IDs that announced them.
+///
+/// # Errors
+///
+/// Returns an error if the IDs cannot be encoded or the database query fails.
+pub fn batches_by_inbox(
+    tx: &Transaction<'_>,
+    inbox_ids: &[i64],
+) -> Result<BTreeMap<i64, i64>, StoreError> {
+    if inbox_ids.is_empty() {
+        return Ok(BTreeMap::new());
+    }
+    let ids = serde_json::to_string(inbox_ids)?;
+    let mut query = tx.prepare(
+        "SELECT inbox_id, id FROM wiki_batches WHERE inbox_id IN (SELECT value FROM json_each(?1))",
+    )?;
+    let batches = query
+        .query_map([ids], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    Ok(batches)
 }
 
 /// Records the outcome of applying a pending batch.

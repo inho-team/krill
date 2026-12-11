@@ -49,7 +49,7 @@ async function register(db: D1Database, body: Record<string, unknown>, now: numb
 }
 
 function pushKind(value: unknown): value is PushKind {
-  return value === "blocked" || value === "decision" || value === "done" || value === "test";
+  return value === "blocked" || value === "decision" || value === "done" || value === "inbox" || value === "test";
 }
 
 async function send(env: Env, headers: Headers, raw: Uint8Array<ArrayBuffer>, body: Record<string, unknown>, now: number) {

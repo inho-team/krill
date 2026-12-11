@@ -6,10 +6,13 @@ import '../../l10n/app_localizations.dart';
 import '../../mobile/first_connection.dart';
 import '../../mobile/fleet.dart';
 import '../../model/protocol.dart';
+import '../../scm/git_log_view.dart';
+import '../../scm/scm_model.dart';
+import '../../scm/scm_panel.dart';
 import '../../theme/tokens.dart';
-import '../rpc.dart';
 import '../syntax.dart';
 import 'diff_screen.dart';
+import 'mobile_doc.dart';
 
 class GitEntry {
   const GitEntry({
@@ -87,54 +90,146 @@ class ChangesScreen extends StatefulWidget {
 }
 
 class _ChangesScreenState extends State<ChangesScreen> {
-  JsonObject? _status;
-  Object? _error;
-  Future<void>? _loading;
+  MobileEditorRpc? _rpc;
+  ScmModel? _model;
+  Object? _statusError;
+  int _statusRequest = 0;
 
   @override
   void initState() {
     super.initState();
-    unawaited(_load());
+    if (widget.root.isEmpty) return;
+    final rpc = _rpc = MobileEditorRpc(widget.fleet, widget.machineId);
+    _model = ScmModel(
+      call: _call,
+      raw: rpc.rawEvents,
+      reconnected: rpc.reconnected,
+      path: widget.root,
+    );
+    if (!rpc.connected) rpc.addListener(_loadWhenConnected);
   }
 
-  Future<void> _load() =>
-      _loading ??= _readStatus().whenComplete(() => _loading = null);
+  void _loadWhenConnected() {
+    final rpc = _rpc!;
+    if (!rpc.connected) return;
+    rpc.removeListener(_loadWhenConnected);
+    unawaited(_model!.reload());
+  }
 
-  Future<void> _readStatus() async {
+  @override
+  void dispose() {
+    _model?.dispose();
+    _rpc?.dispose();
+    super.dispose();
+  }
+
+  Future<JsonObject> _call(String method, JsonObject params) async {
+    final rpc = _rpc!;
+    if (method != 'git.status') return rpc.call(method, params);
+    final request = ++_statusRequest;
     try {
-      final machine = widget.fleet.machines[widget.machineId];
-      if (machine == null) throw const RpcFailure(-32004, 'unavailable');
-      final status = await MachineEditorRpc(machine)
-          .call('git.status', {'path': widget.root});
-      if (mounted) {
-        setState(() {
-          _status = status;
-          _error = null;
-        });
+      final status = await rpc.call(method, params);
+      if (mounted && request == _statusRequest && _statusError != null) {
+        setState(() => _statusError = null);
       }
+      return status;
     } catch (error) {
-      if (mounted) setState(() => _error = error);
+      if (mounted && request == _statusRequest) {
+        setState(() => _statusError = error);
+      }
+      rethrow;
     }
+  }
+
+  void _openFile(String path) {
+    final status = _model?.status;
+    final entries = (status?['entries'] as List?)?.cast<JsonObject>();
+    final entry = entries?.where((entry) => entry['path'] == path).firstOrNull;
+    if (entry == null) return;
+    unawaited(
+      Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => DiffScreen(
+            fleet: widget.fleet,
+            machineId: widget.machineId,
+            root: status?['root'] as String? ?? widget.root,
+            entry: GitEntry.fromJson(entry),
+            origin: widget.origin,
+            syntax: widget.syntax,
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openLog(ScmModel model) {
+    final rpc = _rpc!;
+    final path = model.status?['root'] as String? ?? model.path;
+    final folder = path
+        .split(RegExp(r'[/\\]'))
+        .lastWhere((part) => part.isNotEmpty, orElse: () => path);
+    unawaited(
+      Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (context) => Scaffold(
+            appBar: AppBar(
+              title: MobileTitle(
+                AppLocalizations.of(context).scm_log_title(folder),
+              ),
+            ),
+            body: SafeArea(
+              child: GitLogView(
+                call: rpc.call,
+                raw: rpc.rawEvents,
+                path: path,
+                model: model,
+                phone: true,
+                onConflict: () {
+                  if (ModalRoute.of(context)?.isCurrent == true) {
+                    Navigator.of(context).pop();
+                  }
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final copy = AppLocalizations.of(context);
-    final status = _status;
+    final model = _model;
+    final error = _statusError;
     final machine = widget.fleet.store.machines
         .where((machine) => machine.id == widget.machineId)
         .firstOrNull;
     final details = [
       widget.origin.space,
-      machine == null ? null : widget.fleet.store.nameOf(machine),
-      status?['branch'] as String?,
+      if (machine != null) widget.fleet.store.nameOf(machine),
     ].whereType<String>().where((part) => part.isNotEmpty).join(' · ');
-    final root = status?['root'] as String? ?? widget.root;
-    final entries = (status?['entries'] as List? ?? const [])
-        .cast<JsonObject>();
-    final error = _error;
+    final message = switch (error) {
+      RpcFailure(code: -32014) => copy.editor_m_not_repo,
+      _ when widget.root.isEmpty => copy.editor_m_no_folder,
+      _ when model == null || error != null => copy.editor_m_changes_error,
+      _ => null,
+    };
+    final body = message != null
+        ? ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(KrillSpace.mobileEdge),
+            children: [Text(message, style: KrillType.mobileBody)],
+          )
+        : ScmPanel(
+            model: model!,
+            phone: true,
+            onOpenFile: _openFile,
+            onOpenLog: () => _openLog(model),
+          );
+
     return Scaffold(
-      appBar: AppBar(title: MobileTitle(copy.editor_m_changes)),
+      appBar: AppBar(title: MobileTitle(copy.scm_source_control)),
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -148,115 +243,11 @@ class _ChangesScreenState extends State<ChangesScreen> {
                 child: Text(details, style: KrillType.mobileMeta),
               ),
             Expanded(
-              child: RefreshIndicator(
-                onRefresh: _load,
-                child: ListView.builder(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  itemCount: error != null || entries.isEmpty
-                      ? 1
-                      : entries.length + (status?['truncated'] == true ? 1 : 0),
-                  itemBuilder: (context, index) {
-                    if (error != null) {
-                      return _message(
-                        error is RpcFailure && error.code == -32014
-                            ? copy.editor_m_not_repo
-                            : copy.editor_m_changes_error,
-                      );
-                    }
-                    if (status == null) {
-                      return const Center(child: CircularProgressIndicator());
-                    }
-                    if (entries.isEmpty) {
-                      return _message(copy.editor_m_changes_empty);
-                    }
-                    if (index == entries.length) {
-                      return _message(copy.editor_m_changes_truncated);
-                    }
-                    final entry = GitEntry.fromJson(entries[index]);
-                    return _ChangeTile(
-                      entry: entry,
-                      onTap: () => Navigator.of(context).push<void>(
-                        MaterialPageRoute(
-                          builder: (_) => DiffScreen(
-                            fleet: widget.fleet,
-                            machineId: widget.machineId,
-                            root: root,
-                            entry: entry,
-                            origin: widget.origin,
-                            syntax: widget.syntax,
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
+              child: model == null
+                  ? body
+                  : RefreshIndicator(onRefresh: model.reload, child: body),
             ),
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _message(String message) => Padding(
-    padding: const EdgeInsets.all(KrillSpace.mobileEdge),
-    child: Text(message, style: KrillType.mobileBody),
-  );
-}
-
-class _ChangeTile extends StatelessWidget {
-  const _ChangeTile({required this.entry, this.onTap});
-
-  final GitEntry entry;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final copy = AppLocalizations.of(context);
-    final split = entry.path.lastIndexOf('/');
-    final name = entry.path.substring(split + 1);
-    final folder = split < 0 ? '' : entry.path.substring(0, split);
-    return InkWell(
-      onTap: onTap,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 64),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: KrillSpace.mobileEdge,
-            vertical: 8,
-          ),
-          child: Row(
-            children: [
-              SizedBox(
-                width: 30,
-                child: Text(entry.status, style: KrillType.mobileBody),
-              ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      name,
-                      style: KrillType.mobileBody.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    if (folder.isNotEmpty)
-                      Text(
-                        folder,
-                        textDirection: TextDirection.rtl,
-                        textAlign: TextAlign.left,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: KrillType.mobileMeta,
-                      ),
-                    if (entry.staged)
-                      Text(copy.editor_m_staged, style: KrillType.mobileMeta),
-                  ],
-                ),
-              ),
-            ],
-          ),
         ),
       ),
     );

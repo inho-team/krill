@@ -15,6 +15,7 @@ sealed class EditorTabKind {
   final String path;
   EditorTabKind at(String path);
   Object get identity => (runtimeType, path);
+  bool get _usesDocument => this is FileTab || this is DiffTab;
 }
 
 class FileTab extends EditorTabKind {
@@ -36,6 +37,13 @@ class HistoryTab extends EditorTabKind {
   Object get identity => (runtimeType, path, commit);
   @override
   EditorTabKind at(String path) => HistoryTab(path, commit);
+}
+
+class GitLogTab extends EditorTabKind {
+  const GitLogTab(super.path);
+
+  @override
+  EditorTabKind at(String path) => GitLogTab(path);
 }
 
 sealed class EditorSplit {}
@@ -108,7 +116,7 @@ class EditorTabs extends ChangeNotifier {
       .any(
         (other) =>
             other != tab &&
-            other.kind is! HistoryTab &&
+            other.kind._usesDocument &&
             (other.doc == null
                 ? registry.canonicalPath(other.kind.path) == tab.kind.path
                 : identical(other.doc, tab.doc)),
@@ -129,7 +137,7 @@ class EditorTabs extends ChangeNotifier {
     int? line,
     int? character,
   }) async {
-    if (kind is! HistoryTab) kind = kind.at(registry.canonicalPath(kind.path));
+    if (kind._usesDocument) kind = kind.at(registry.canonicalPath(kind.path));
     final tabs = _tabs.putIfAbsent(spaceId, () => []);
     final matching = tabs.where(
       (tab) => !_closing.contains(tab) && tab.kind.identity == kind.identity,
@@ -142,7 +150,7 @@ class EditorTabs extends ChangeNotifier {
       tabs.add(tab);
     }
     final doc = tab.doc;
-    if (tab.kind is! HistoryTab &&
+    if (tab.kind._usesDocument &&
         !_opening.containsKey(tab) &&
         (doc == null || doc.failure != null)) {
       _opening[tab] = _load(spaceId, tabs, tab);
@@ -299,7 +307,7 @@ class EditorTabs extends ChangeNotifier {
 
   void renamePath(String from, String to) {
     for (final tab in _tabs.values.expand((tabs) => tabs)) {
-      if (tab.kind.path == from) {
+      if (tab.kind is! GitLogTab && tab.kind.path == from) {
         tab.kind = tab.kind.at(to);
         _rename(tab.root, to);
       }

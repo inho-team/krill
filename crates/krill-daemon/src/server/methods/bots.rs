@@ -269,6 +269,7 @@ fn open(server: &Server, request: &wire::BotOpen) -> Result<Value, RpcError> {
 
 fn send(server: &Server, request: &wire::BotSend) -> Result<Value, RpcError> {
     let caller = request.key.caller.terminal;
+    let mut created = false;
     let stored =
         Receipt::for_user(wire::BOT_SEND, &request.key, request)?.mutate(server, |tx| {
             let target = live(tx, &request.to)?;
@@ -290,6 +291,7 @@ fn send(server: &Server, request: &wire::BotSend) -> Result<Value, RpcError> {
             // A job session's terminal is no Home Chat, so it starts at hop 0 (R8).
             let hop = hop::next_hop(tx, (caller != 0).then_some(i64::from(caller)))?;
             if !hop::admit(hop) {
+                created = true;
                 return refuse(tx, request, hop);
             }
             // A terminal that speaks for no bot is the person, as for tickets (`actor_of`).
@@ -312,6 +314,9 @@ fn send(server: &Server, request: &wire::BotSend) -> Result<Value, RpcError> {
     let mut outcome: BotSendResult =
         serde_json::from_value(stored).map_err(|error| store_error(StoreError::from(error)))?;
     if let Some(id) = outcome.inbox_id {
+        if created {
+            server.schedule_inbox(id);
+        }
         server.runtime.publish_domain(DomainEvent::Inbox { id });
     } else if let Err(error) = deliver(server, &request.to) {
         // The message is stored either way; it reaches the Home Chat once it starts.

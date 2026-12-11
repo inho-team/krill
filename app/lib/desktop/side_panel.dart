@@ -1,10 +1,15 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../editor/desktop/path_links.dart';
 import '../l10n/app_localizations.dart';
 import '../model/protocol.dart';
+import '../scm/scm_model.dart';
+import '../scm/scm_panel.dart';
 import '../theme/tokens.dart';
 import '../widgets/icon_button.dart';
+import '../widgets/patch_view.dart';
 import 'tab_row.dart';
 
 class SidePanel extends StatefulWidget {
@@ -21,6 +26,10 @@ class SidePanel extends StatefulWidget {
     this.onOpenFile,
     this.onOpenChange,
     this.onGitRoot,
+    this.onOpenLog,
+    this.onScmNotice,
+    this.rawEvents = const Stream<JsonObject>.empty(),
+    this.reconnected = const Stream<void>.empty(),
     this.editorBody,
   });
 
@@ -34,6 +43,10 @@ class SidePanel extends StatefulWidget {
   final int refresh;
   final ValueChanged<String>? onOpenFile, onOpenChange, onGitRoot;
   final Widget? editorBody;
+  final VoidCallback? onOpenLog;
+  final ValueChanged<ScmNotice>? onScmNotice;
+  final Stream<JsonObject> rawEvents;
+  final Stream<void> reconnected;
 
   @override
   State<SidePanel> createState() => _SidePanelState();
@@ -45,13 +58,19 @@ class _SidePanelState extends State<SidePanel> {
   Future<JsonObject>? _diff;
   String? _selection;
   bool _resizeHover = false;
+  ScmModel? _scm;
+  StreamSubscription<ScmNotice>? _scmNotices;
+  Object? _scmStatusError;
+  bool _noRepo = false;
+  Object? _scmOwner;
+  int _scmStatusGeneration = 0;
 
   bool get _files => widget.kind == DesktopPanelKind.files;
 
   @override
   void initState() {
     super.initState();
-    _reload();
+    _openBody();
   }
 
   @override
@@ -60,38 +79,103 @@ class _SidePanelState extends State<SidePanel> {
     if (oldWidget.kind != widget.kind ||
         oldWidget.space.path != widget.space.path ||
         oldWidget.space.id != widget.space.id ||
-        oldWidget.refresh != widget.refresh) {
-      _reload();
+        oldWidget.rawEvents != widget.rawEvents ||
+        oldWidget.reconnected != widget.reconnected) {
+      _disposeScm();
+      _openBody();
+    } else if (oldWidget.refresh != widget.refresh) {
+      if (_scm case final scm?) {
+        unawaited(scm.reload());
+      } else if (_files) {
+        _openBody();
+      }
     }
   }
 
-  void _reload() {
+  void _openBody() {
     _opened.clear();
     _diff = null;
     _selection = null;
-    _root = switch (widget.kind) {
-      DesktopPanelKind.files => _list(widget.space.path),
-      DesktopPanelKind.changes => _changes(widget.space.path),
-      _ => Future.value(const {}),
-    };
+    _scmStatusError = null;
+    _noRepo = false;
+    _root = _files ? _list(widget.space.path) : Future.value(const {});
+    if (widget.kind != DesktopPanelKind.changes) return;
+
+    final owner = _scmOwner = Object();
+    final scm = ScmModel(
+      call: (method, params) => _scmCall(method, params, owner),
+      raw: widget.rawEvents,
+      reconnected: widget.reconnected,
+      path: widget.space.path,
+    );
+    _scm = scm;
+    _scmNotices = scm.notices.listen((notice) {
+      if (!mounted || _scm != scm || _noRepo) return;
+      if (notice is ScmFailed && identical(notice.error, _scmStatusError)) {
+        return;
+      }
+      widget.onScmNotice?.call(notice);
+    });
+  }
+
+  void _disposeScm() {
+    unawaited(_scmNotices?.cancel());
+    _scmNotices = null;
+    _scm?.dispose();
+    _scm = null;
+    _scmOwner = null;
+  }
+
+  @override
+  void dispose() {
+    _disposeScm();
+    super.dispose();
   }
 
   Future<JsonObject> _list(String path) =>
       widget.call('fs.list', {'path': path});
 
-  Future<JsonObject> _changes(String path) async {
+  Future<JsonObject> _scmCall(
+    String method,
+    JsonObject params,
+    Object owner,
+  ) async {
+    if (method != 'git.status') return widget.call(method, params);
+    final call = widget.call;
+    final generation = ++_scmStatusGeneration;
+    bool current() =>
+        mounted && _scmOwner == owner && generation == _scmStatusGeneration;
     try {
-      final status = await widget.call('git.status', {'path': path});
-      final root = status['root'];
-      if (mounted && widget.space.path == path && root is String) {
-        widget.onGitRoot?.call(root);
+      final status = await call(method, params);
+      if (current()) {
+        if (status['root'] case final String root) widget.onGitRoot?.call(root);
+        if (_scmStatusError != null || _noRepo) {
+          setState(() {
+            _scmStatusError = null;
+            _noRepo = false;
+          });
+        }
       }
       return status;
-    } on RpcFailure catch (error) {
-      if (error.code != -32014 && error.code != -32003) rethrow;
-      await _list(path);
-      if (error.code == -32014) return {'entries': []};
-      rethrow;
+    } catch (error) {
+      var displayError = error;
+      var noRepo = false;
+      if (error is RpcFailure &&
+          (error.code == -32014 || error.code == -32003)) {
+        try {
+          await call('fs.list', params);
+          noRepo = error.code == -32014;
+        } catch (fallbackError) {
+          displayError = fallbackError;
+        }
+      }
+      if (current()) {
+        setState(() {
+          _noRepo = noRepo;
+          _scmStatusError = noRepo ? null : displayError;
+        });
+      }
+      throw displayError;
     }
   }
 
@@ -112,20 +196,14 @@ class _SidePanelState extends State<SidePanel> {
               child: FutureBuilder<JsonObject>(
                 future: _root,
                 builder: (context, snapshot) {
-                  final data = snapshot.data;
-                  final changes = _files
-                      ? null
-                      : data?['entries'] as List<dynamic>?;
-                  final title = widget.kind.isEditorPanel
-                      ? widget.kind.presentation(l10n).$2
-                      : changes != null
-                      ? l10n.d3_panel_changes_title(changes.length)
-                      : (_files ? l10n.d1_panel_files : l10n.d1_panel_changes);
-                  final noFolder = _missing(snapshot.error);
-                  final branch = data?['branch'] as String? ?? widget.branch;
+                  final title = widget.kind.presentation(l10n).$2;
+                  final noFolder = _missing(_scmStatusError ?? snapshot.error);
                   final subtitle = noFolder
                       ? l10n.d3_panel_no_folder_sub
-                      : [widget.space.name, ?branch].join(' · ');
+                      : [
+                          widget.space.name,
+                          if (_files) ?widget.branch,
+                        ].join(' · ');
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -165,7 +243,9 @@ class _SidePanelState extends State<SidePanel> {
                                       child: Text(l10n.editor_problems_empty),
                                     ),
                               )
-                            : _content(l10n, snapshot),
+                            : _files
+                            ? _content(l10n, snapshot)
+                            : _sourceControl(l10n),
                       ),
                     ],
                   );
@@ -209,17 +289,16 @@ class _SidePanelState extends State<SidePanel> {
 
   Widget _content(AppLocalizations l10n, AsyncSnapshot<JsonObject> snapshot) {
     if (snapshot.connectionState != ConnectionState.done) {
-      return _message(_files ? l10n.d3_loading_files : l10n.d3_loading_changes);
+      return _message(l10n.d3_loading_files);
     }
     if (snapshot.hasError) return _error(l10n, snapshot.error);
     final result = snapshot.data ?? const <String, dynamic>{};
     final entries = (result['entries'] as List<dynamic>? ?? [])
         .cast<JsonObject>();
     if (entries.isEmpty) {
-      return _message(_files ? l10n.d3_empty_files : l10n.d3_empty_changes);
+      return _message(l10n.d3_empty_files);
     }
-    if (_files) return _fileTree(l10n, entries, result['truncated'] == true);
-    return _changeList(l10n, entries, result['truncated'] == true);
+    return _fileTree(l10n, entries, result['truncated'] == true);
   }
 
   Widget _fileTree(
@@ -312,106 +391,93 @@ class _SidePanelState extends State<SidePanel> {
     );
   }
 
-  Widget _changeList(
-    AppLocalizations l10n,
-    List<JsonObject> entries,
-    bool truncated,
-  ) => Column(
-    children: [
-      Expanded(
-        child: ListView.builder(
-          padding: const EdgeInsets.all(KrillSpace.rowX),
-          itemCount: entries.length + (truncated ? 1 : 0),
-          itemBuilder: (context, index) {
-            if (index == entries.length) {
-              return _message(l10n.d3_list_truncated);
-            }
-            final item = entries[index];
-            final file = item['path'] as String;
-            final stage = (item['index'] as String? ?? '').trim();
-            final work = (item['worktree'] as String? ?? '').trim();
-            final mark = work.isEmpty ? stage : work;
-            return _row(
-              title: file,
-              selected: _selection == file,
-              first: index == 0,
-              leading: SizedBox(
-                width: KrillSizes.statusSlot,
-                child: Text(mark == '?' ? 'A' : mark, style: KrillType.uiMeta),
-              ),
-              onTap: () => setState(() {
-                _selection = file;
-                if (widget.onOpenChange case final open?) {
-                  open(file);
-                  return;
-                }
-                _diff = widget.call('git.diff', {
-                  'path': widget.space.path,
-                  'file': file,
-                  'staged': work.isEmpty && stage != '?',
-                });
-              }),
-            );
-          },
-        ),
-      ),
-      if (_diff case final Future<JsonObject> diff)
+  Widget _sourceControl(AppLocalizations l10n) {
+    if (_noRepo) return _message(l10n.d3_empty_changes);
+    if (_scmStatusError != null) return _error(l10n, _scmStatusError);
+    final scm = _scm!;
+    return Column(
+      children: [
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Divider(height: KrillSizes.border),
-              SizedBox(
-                height: KrillSizes.rowMenu,
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.only(left: KrillSpace.rowX),
-                        child: Text(
-                          _selection ?? '',
-                          style: KrillType.uiMeta,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ),
-                    KrillIconButton(
-                      icon: Icons.close,
-                      label: l10n.common_close,
-                      onPressed: () => setState(() => _diff = null),
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: FutureBuilder<JsonObject>(
-                  future: diff,
-                  builder: (context, snapshot) {
-                    if (snapshot.connectionState != ConnectionState.done) {
-                      return _message(l10n.d3_loading_changes);
-                    }
-                    if (snapshot.hasError) return _error(l10n, snapshot.error);
-                    final text = snapshot.data?['text'] as String? ?? '';
-                    final note = snapshot.data?['truncated'] == true
-                        ? '\n${l10n.d3_list_truncated}'
-                        : '';
-                    return SingleChildScrollView(
-                      padding: const EdgeInsets.all(KrillSpace.rowX),
-                      child: SelectableText(
-                        '$text$note',
-                        style: KrillType.terminal.copyWith(
-                          fontSize: KrillType.uiMeta.fontSize,
-                        ),
-                      ),
-                    );
+          child: Focus(
+            focusNode: widget.firstFocus,
+            child: ScmPanel(
+              key: ObjectKey(scm),
+              model: scm,
+              onOpenLog: widget.onOpenLog,
+              onOpenFile:
+                  widget.onOpenChange ??
+                  (file) {
+                    final entries = (scm.status?['entries'] as List)
+                        .cast<JsonObject>();
+                    final entry = entries
+                        .where((entry) => entry['path'] == file)
+                        .firstOrNull;
+                    final work = entry?['worktree'];
+                    setState(() {
+                      _selection = file;
+                      _diff = widget.call('git.diff', {
+                        'path': widget.space.path,
+                        'file': file,
+                        'staged':
+                            (work == '.' || work == ' ') &&
+                            entry?['index'] != '?',
+                      });
+                    });
                   },
-                ),
-              ),
-            ],
+            ),
           ),
         ),
-    ],
-  );
+        if (_diff case final Future<JsonObject> diff)
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Divider(height: KrillSizes.border),
+                SizedBox(
+                  height: KrillSizes.rowMenu,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.only(left: KrillSpace.rowX),
+                          child: Text(
+                            _selection ?? '',
+                            style: KrillType.uiMeta,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                      KrillIconButton(
+                        icon: Icons.close,
+                        label: l10n.common_close,
+                        onPressed: () => setState(() => _diff = null),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: FutureBuilder<JsonObject>(
+                    future: diff,
+                    builder: (context, snapshot) {
+                      if (snapshot.connectionState != ConnectionState.done) {
+                        return _message(l10n.d3_loading_changes);
+                      }
+                      if (snapshot.hasError) {
+                        return _error(l10n, snapshot.error);
+                      }
+                      return PatchView(
+                        patch: snapshot.data?['text'] as String? ?? '',
+                        truncated: snapshot.data?['truncated'] == true,
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
 
   Widget _row({
     required String title,

@@ -52,6 +52,13 @@ class Fleet extends ChangeNotifier {
 
   bool get active => _active;
   Map<String, MachineState> get machines => Map.unmodifiable(_machines);
+
+  /// The total number of open Inbox items across live machines.
+  int get openInboxCount => _machines.values.fold(
+    0,
+    (total, machine) => total + (machine.inboxBadge?.open ?? 0),
+  );
+
   bool online(String machineId) =>
       _machines[machineId]?.phase == ConnectionPhase.live;
   bool pinned(SessionRef session) => _pinned.contains(session.key);

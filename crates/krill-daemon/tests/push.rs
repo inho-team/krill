@@ -7,7 +7,8 @@ use std::fmt::Write as _;
 use std::fs;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::path::PathBuf;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
 use std::process::{self, Child, Command};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
@@ -223,6 +224,91 @@ fn push_test_targets_the_calling_device_and_returns_status() {
     assert!(!fixture.has_handle());
 }
 
+#[test]
+fn new_inbox_item_sends_inbox_push() {
+    let (fixture, gateway, terminal) = inbox_fixture();
+    let result = fixture.notify(terminal, "notify");
+    expect_inbox_push(&gateway, result["item"]["id"].as_i64().unwrap());
+    assert!(gateway.receive(QUIET).is_none());
+}
+
+#[test]
+fn inbox_update_and_done_send_no_push() {
+    let (mut fixture, gateway, terminal) = inbox_fixture();
+    fixture.propose(terminal, "first", "First rule");
+    let items = fixture.inbox_items();
+    assert_eq!(items.len(), 1);
+    let id = items[0]["id"].as_i64().unwrap();
+    expect_inbox_push(&gateway, id);
+
+    // Restart so the first delivery cannot debounce an erroneous second delivery.
+    fixture.restart();
+    fixture.propose(terminal, "second", "Second rule");
+    let updated = fixture.inbox_items();
+    assert_eq!(updated.len(), 1);
+    assert_eq!(updated[0]["id"], id);
+    assert_ne!(updated[0]["body"], items[0]["body"]);
+    let result: Value = fixture
+        .local
+        .call(
+            "bots.inbox_done",
+            &json!({
+                "key": bot_key(0, "done"), "id": id
+            }),
+        )
+        .unwrap();
+    assert!(result["item"]["done_at"].is_number());
+    assert!(gateway.receive(QUIET).is_none());
+}
+
+#[test]
+fn replayed_request_sends_no_second_push() {
+    let (mut fixture, gateway, terminal) = inbox_fixture();
+    let first = fixture.notify(terminal, "notify");
+    expect_inbox_push(&gateway, first["item"]["id"].as_i64().unwrap());
+    fixture.restart();
+    assert_eq!(fixture.notify(terminal, "notify"), first);
+    assert!(gateway.receive(QUIET).is_none());
+}
+
+#[test]
+fn restart_does_not_repush_existing_items() {
+    let (mut fixture, gateway, terminal) = inbox_fixture();
+    let first = fixture.notify(terminal, "notify");
+    expect_inbox_push(&gateway, first["item"]["id"].as_i64().unwrap());
+    fixture.restart();
+    assert!(fixture.has_handle());
+    let info: PushInfoResult = fixture.local.call("push.info", &Empty {}).unwrap();
+    assert_eq!(
+        info.gateway,
+        Some(format!("http://{}", gateway.0.local_addr().unwrap()))
+    );
+    assert_eq!(fixture.inbox_items(), vec![first["item"].clone()]);
+    assert!(gateway.receive(QUIET).is_none());
+}
+
+fn inbox_fixture() -> (Fixture, Gateway, u32) {
+    let mut fixture = Fixture::new();
+    let gateway = Gateway::new();
+    fixture.configure(&gateway);
+    fixture.offline_phone();
+    let terminal = fixture.open_secretary();
+    (fixture, gateway, terminal)
+}
+
+fn expect_inbox_push(gateway: &Gateway, id: i64) {
+    let request = gateway.receive(RECEIVE).unwrap();
+    assert_eq!(
+        request.body(),
+        json!({"handle": HANDLE, "kind": "inbox", "term": format!("i{id}")})
+    );
+    request.respond(202);
+}
+
+fn bot_key(terminal: u32, request_id: &str) -> Value {
+    json!({"caller": {"terminal": terminal}, "request_id": request_id})
+}
+
 struct Fixture {
     home: PathBuf,
     child: Child,
@@ -239,11 +325,30 @@ impl Fixture {
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
         let home = PathBuf::from(format!("/tmp/kpush-{}-{n}", process::id()));
         fs::create_dir(&home).unwrap();
+
+        let script = home.join("fake-krill");
+        fs::write(&script, format!(
+            "#!/bin/sh\nprintf '{{\"ok\":true,\"result\":{{\"id\":%s}}}}\\n' \"$(/bin/cat '{}')\"\n",
+            home.join("next-id").display()
+        )).unwrap();
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+        let (child, local) = Self::serve(&home, ping_ms);
+        Self {
+            home,
+            child,
+            local,
+            term: None,
+        }
+    }
+
+    fn serve(home: &Path, ping_ms: Option<&str>) -> (Child, Client) {
         let exe = PathBuf::from(env!("CARGO_BIN_EXE_krill-daemon"));
         let mut command = Command::new(&exe);
         let _command = command
             .arg("serve")
-            .env("KRILL_HOME", &home)
+            .env("KRILL_HOME", home)
+            .env("KRILL_BOTS_DIR", home.join("bots"))
+            .env("KRILL_TEST_LAUNCHER", home.join("fake-krill"))
             .env("KRILL_SESSION", "fixture")
             .env("KRILL_PUSH_ALLOW_HTTP", "1")
             .stderr(fs::File::create(home.join("daemon.stderr")).unwrap());
@@ -251,7 +356,7 @@ impl Fixture {
             let _command = command.env("KRILL_REMOTE_PING_MS", ms);
         }
         let mut child = command.spawn().unwrap();
-        let mut options = ConnectOptions::new(SessionPaths::at(home.clone(), "fixture"), exe);
+        let mut options = ConnectOptions::new(SessionPaths::at(home.to_path_buf(), "fixture"), exe);
         options.autostart = false;
         let mut local = None;
         if !eventually(TIMEOUT, || {
@@ -260,12 +365,69 @@ impl Fixture {
         }) {
             terminate(&mut child);
         }
-        Self {
-            home,
-            child,
-            local: local.unwrap(),
-            term: None,
-        }
+        (child, local.unwrap())
+    }
+
+    fn restart(&mut self) {
+        self.local.daemon_stop_unversioned(TIMEOUT).unwrap();
+        assert!(eventually(TIMEOUT, || self
+            .child
+            .try_wait()
+            .unwrap()
+            .is_some()));
+        (self.child, self.local) = Self::serve(&self.home, None);
+    }
+
+    fn open_secretary(&mut self) -> u32 {
+        let _created: Value = self
+            .local
+            .call(
+                "bots.bot_create",
+                &json!({
+                    "key": bot_key(0, "create"), "name": "sec", "role": "secretary",
+                    "agent": "claude", "env": [["PATH", "/usr/bin:/bin"]]
+                }),
+            )
+            .unwrap();
+        let term = self.run("read answer");
+        fs::write(self.home.join("next-id"), term.to_string()).unwrap();
+        let opened: Value = self
+            .local
+            .call(
+                "bots.bot_open",
+                &json!({
+                    "key": bot_key(0, "open"), "name": "sec"
+                }),
+            )
+            .unwrap();
+        assert_eq!(opened.pointer("/bot/home_terminal"), Some(&json!(term)));
+        term
+    }
+
+    fn notify(&self, terminal: u32, request_id: &str) -> Value {
+        self.local
+            .call(
+                "bots.notify",
+                &json!({
+                    "key": bot_key(terminal, request_id), "title": "Heads up", "body": "details"
+                }),
+            )
+            .unwrap()
+    }
+
+    fn propose(&self, terminal: u32, request_id: &str, text: &str) {
+        let proposal: Value = self.local.call("bots.memory_propose", &json!({
+            "key": bot_key(terminal, request_id), "section": "pref", "op": "add", "text": text
+        })).unwrap();
+        assert_eq!(proposal.get("applied"), Some(&json!(false)));
+    }
+
+    fn inbox_items(&self) -> Vec<Value> {
+        let result: Value = self
+            .local
+            .call("bots.inbox_list", &json!({"include_done": false}))
+            .unwrap();
+        result.get("items").unwrap().as_array().unwrap().clone()
     }
 
     fn configure(&self, gateway: &Gateway) {

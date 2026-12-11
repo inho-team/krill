@@ -63,7 +63,7 @@ void main() {
     await updated;
     expect(state.terms[1]?.status, AgentStatus.blocked);
     expect(state.terms[2], same(second));
-    expect(session.calls, ['layout.get', 'ls']);
+    expect(session.calls, ['layout.get', 'bots.inbox_list', 'ls']);
   });
 
   test('event_processing_failure_keeps_the_session_live', () async {
@@ -84,7 +84,7 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(state.phase, ConnectionPhase.live);
     expect(state.terms[1]?.status, AgentStatus.idle);
-    expect(session.calls, ['layout.get', 'ls']);
+    expect(session.calls, ['layout.get', 'bots.inbox_list', 'ls']);
 
     session.failList = false;
     session.terms = [_term(1, 'blocked')];

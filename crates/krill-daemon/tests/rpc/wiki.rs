@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use krill_protocol::hello::PROTOCOL;
 
 use super::jobs::{bot_jobs, make_due, runs, store};
-use super::{Launcher, PERSON, inbox_items, next_event, unix_ms};
+use super::{Launcher, PERSON, inbox_items, next_event, notify_call, unix_ms};
 use crate::wait_for;
 use crate::{Client, Daemon};
 
@@ -504,6 +504,56 @@ fn inbox_done(client: &mut Client, id: &str, item: i64) -> Result<Value, RpcErro
         "bots.inbox_done",
         json!({"key": wiki_key(0, id), "id": item}),
     )
+}
+
+#[test]
+fn inbox_list_carries_wiki_batch() {
+    let (mut fixture, sec) = with_secretary();
+    let rejected = pending_batch(&mut fixture, sec);
+    let rejected_item = inbox_items(&mut fixture.client, false)[0]["id"]
+        .as_i64()
+        .unwrap();
+    let _rejected = desktop(&mut fixture.daemon).call(
+        "wiki.batch_reject",
+        json!({"key": wiki_key(0, "reject"), "id": rejected}),
+    );
+    let notice = notify_call(&mut fixture.client, sec, "notify").unwrap();
+    let note = note_id(&mut fixture.client, "second-note", "another fact");
+    let changes = json!([create_change("pages/b.md", "b", &[note])]);
+    let pending = propose(&mut fixture.client, sec, "second-proposal", &changes).unwrap()["batch"]
+        .as_i64()
+        .unwrap();
+
+    let items = inbox_items(&mut fixture.client, true);
+    assert_eq!(items.len(), 3);
+    let batches: Vec<_> = items
+        .iter()
+        .filter(|item| item["kind"] == "wiki_batch")
+        .collect();
+    assert_eq!(batches.len(), 2);
+    for item in batches {
+        let id = item["id"].as_i64().unwrap();
+        let expected = if id == rejected_item {
+            rejected
+        } else {
+            pending
+        };
+        assert_eq!(item["wiki_batch"], expected);
+        let shown = fixture.client.call(
+            "bots.inbox_show",
+            json!({"key": wiki_key(0, "show"), "id": id}),
+        );
+        assert_eq!(shown["item"]["wiki_batch"], expected);
+    }
+    let notice_item = items
+        .iter()
+        .find(|item| item["id"] == notice["item"]["id"])
+        .unwrap();
+    assert_eq!(notice_item["kind"], "notify");
+    assert!(notice_item.get("wiki_batch").is_none());
+
+    let done = inbox_done(&mut fixture.client, "done", rejected_item).unwrap();
+    assert_eq!(done["item"]["wiki_batch"], rejected);
 }
 
 #[test]

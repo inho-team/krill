@@ -813,5 +813,267 @@
   "editor_m_comment_target": "Choose an agent terminal",
   "editor_m_comment_cancel": "Cancel",
   "editor_m_comment_send": "Send",
-  "editor_m_comment_send_confirm": "Send anyway"
+  "editor_m_comment_send_confirm": "Send anyway",
+  "review_approval_forbidden": "This connection can't approve. Open it in the Krill app or on a paired device.",
+  "review_binary_file": "Binary file",
+  "scm_git_busy": "Wait for the other Git operation to finish, then try again.",
+  "scm_nothing_to_commit": "No changes are staged. Stage your changes before committing.",
+  "scm_branch_not_pushed": "Push the current branch before opening a pull request.",
+  "scm_operation_in_progress": "Finish or abort the current Git operation, then try again.",
+  "scm_gh_unavailable": "Install the GitHub CLI (gh) on the connected machine, then try again.",
+  "scm_gh_auth": "Sign in to GitHub with gh auth login on the connected machine, then try again.",
+  "scm_unsupported_forge": "Open the pull request on your Git hosting service.",
+  "wiki_batch_heading": "Wiki batch #{id}",
+  "@wiki_batch_heading": {"placeholders":{"id":{"type":"int","format":"decimalPattern"}}},
+  "wiki_batch_loading": "Loading wiki batch…",
+  "wiki_batch_apply": "Apply {count}",
+  "@wiki_batch_apply": {"placeholders":{"count":{"type":"int","format":"decimalPattern"}}},
+  "wiki_batch_reject": "Reject",
+  "wiki_batch_reject_confirm": "This discards the whole batch. Its cited notes won’t be proposed again.",
+  "wiki_batch_all_excluded": "You excluded every change. Reject the batch?",
+  "wiki_batch_conflict_note": "The files changed before they could be applied. They’ll be proposed again in the next curation.",
+  "wiki_batch_result": "Applied {applied} · Excluded {excluded} · Conflicts {conflict}",
+  "@wiki_batch_result": {"placeholders":{"applied":{"type":"int","format":"decimalPattern"},"excluded":{"type":"int","format":"decimalPattern"},"conflict":{"type":"int","format":"decimalPattern"}}},
+  "wiki_batch_applied": "Batch applied",
+  "wiki_batch_partial": "Batch partially applied",
+  "wiki_batch_rejected": "Batch rejected",
+  "wiki_batch_dismiss": "Notes to drop ({count})",
+  "@wiki_batch_dismiss": {"placeholders":{"count":{"type":"int","format":"decimalPattern"}}},
+  "wiki_batch_create": "Create",
+  "wiki_batch_update": "Update",
+  "wiki_batch_delete": "Delete",
+  "wiki_batch_change_applied": "Applied",
+  "wiki_batch_change_excluded": "Excluded",
+  "wiki_batch_change_conflict": "Conflict",
+  "wiki_batch_diff": "Diff",
+  "wiki_batch_pending": "A wiki batch is waiting for review. Review it in Inbox, then try again.",
+  "wiki_search": "Search wiki",
+  "wiki_pending_banner": "1 batch is waiting for approval",
+  "wiki_review_batch": "Review",
+  "wiki_loading": "Loading…",
+  "wiki_no_hits": "No matching pages",
+  "wiki_no_pages": "No wiki pages yet",
+  "wiki_front_matter": "Front matter",
+  "wiki_add": "Add",
+  "wiki_add_title": "Add to wiki",
+  "wiki_memo": "Memo",
+  "wiki_link": "Link",
+  "wiki_source_name": "Name",
+  "wiki_url": "Link address",
+  "wiki_memo_content": "Memo text",
+  "wiki_added": "Added. It’ll appear in today’s curation.",
+  "wiki_too_large": "You can add up to 12 MB.",
+  "wiki_url_invalid": "Enter an http:// or https:// address.",
+  "review_memory_heading": "Bot memory proposals",
+  "review_memory_loading": "Loading bot memory…",
+  "review_memory_empty": "No bot memory proposals to review.",
+  "review_memory_broken": "The MEMORY.md format prevents approval: {reason}",
+  "@review_memory_broken": {"placeholders":{"reason":{"type":"String"}}},
+  "review_memory_repaired": "The MEMORY.md format is valid now.",
+  "review_memory_pref": "Work preferences",
+  "review_memory_process": "Work processes",
+  "review_memory_add": "Add",
+  "review_memory_replace": "Replace",
+  "review_memory_remove": "Remove",
+  "review_memory_approve": "Approve",
+  "review_memory_reject": "Reject",
+  "review_memory_approve_all": "Approve all",
+  "review_memory_send": "Send decisions ({count})",
+  "@review_memory_send": {"placeholders":{"count":{"type":"int","format":"decimalPattern"}}},
+  "review_memory_approved": "Approved",
+  "review_memory_rejected": "Rejected",
+  "review_memory_conflict": "Conflict",
+  "review_decision_loading": "Loading decision…",
+  "review_decision_context": "Context",
+  "review_decision_recommended": "Recommended",
+  "review_decision_custom": "Enter your own answer",
+  "review_decision_send": "Send answers",
+  "review_decision_use_recommended": "Use recommended answers",
+  "review_decision_missing_recommended": "No recommendation for item(s) {items}.",
+  "@review_decision_missing_recommended": {"placeholders": {"items": {"type": "String"}}},
+  "review_decision_pending": "{count, plural, one{1 item left. You can send a partial answer.} other{{count} items left. You can send a partial answer.}}",
+  "@review_decision_pending": {"placeholders": {"count": {"type": "int"}}},
+  "review_decision_remaining": "{count, plural, one{1 item left. Your answers are saved.} other{{count} items left. Your answers are saved.}}",
+  "@review_decision_remaining": {"placeholders": {"count": {"type": "int"}}},
+  "review_decision_saved": "Saved answer: {answer}",
+  "@review_decision_saved": {"placeholders": {"answer": {"type": "String"}}},
+  "review_decision_answered": "All answers are saved.",
+  "review_decision_cancelled": "This decision was cancelled.",
+  "inbox_count": "Inbox · {count}",
+  "@inbox_count": {"placeholders": {"count": {"type": "int"}}},
+  "inbox_button_label": "{count, plural, one{Inbox, 1 open item} other{Inbox, {count} open items}}",
+  "@inbox_button_label": {"placeholders": {"count": {"type": "int"}}},
+  "inbox_wiki_tab": "Wiki",
+  "inbox_close": "Close Inbox",
+  "inbox_open": "Open Inbox",
+  "inbox_open_wiki": "Open Wiki",
+  "inbox_title": "Inbox",
+  "inbox_offline": "Offline",
+  "inbox_machine_offline": "{machine} is offline",
+  "@inbox_machine_offline": {"placeholders": {"machine": {"type": "String"}}},
+  "inbox_show_done": "Show completed",
+  "inbox_done": "Done",
+  "inbox_empty": "No open items",
+  "inbox_loading": "Loading Inbox…",
+  "inbox_bot": "Bot {name}",
+  "@inbox_bot": {"placeholders": {"name": {"type": "String"}}},
+  "inbox_ticket": "Ticket #{id}",
+  "@inbox_ticket": {"placeholders": {"id": {"type": "int"}}},
+  "inbox_job": "Job #{id}",
+  "@inbox_job": {"placeholders": {"id": {"type": "int"}}},
+  "inbox_agenda": "Agenda #{id}",
+  "@inbox_agenda": {"placeholders": {"id": {"type": "int"}}},
+  "inbox_message": "Message #{id}",
+  "@inbox_message": {"placeholders": {"id": {"type": "int"}}},
+  "scm_source_control": "Source control",
+  "scm_branch": "Branch",
+  "scm_detached": "Detached HEAD",
+  "scm_staged": "Staged",
+  "scm_changes": "Changes",
+  "scm_conflicts": "Conflicts",
+  "scm_stage_all": "Stage all",
+  "scm_unstage_all": "Unstage all",
+  "scm_stage_file": "Stage {file}",
+  "@scm_stage_file": {
+    "placeholders": {
+      "file": {
+        "type": "String"
+      }
+    }
+  },
+  "scm_unstage_file": "Unstage {file}",
+  "@scm_unstage_file": {
+    "placeholders": {
+      "file": {
+        "type": "String"
+      }
+    }
+  },
+  "scm_commit_message": "Commit message",
+  "scm_commit": "Commit",
+  "scm_committing": "Committing…",
+  "scm_push": "Push",
+  "scm_push_origin": "Publish to origin",
+  "scm_confirm_push": "Push commits to the remote branch?",
+  "scm_create_pr": "Create PR",
+  "scm_pr_open": "Open",
+  "scm_pr_closed": "Closed",
+  "scm_pr_merged": "Merged",
+  "scm_external_link_error": "Could not open the PR link.",
+  "scm_recent_commits": "Recent commits",
+  "scm_open_log": "Open history",
+  "scm_operation": "{name} in progress",
+  "@scm_operation": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "scm_conflict_count": "{count} conflicts",
+  "@scm_conflict_count": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "scm_continue": "Continue",
+  "scm_skip": "Skip",
+  "scm_abort": "Abort",
+  "scm_confirm_abort": "Abort the current Git operation?",
+  "scm_finish_terminal": "Finish in the terminal.",
+  "scm_find_branch": "Search branches",
+  "scm_new_branch": "New branch…",
+  "scm_branch_name": "Branch name",
+  "scm_branch_start": "Start point (optional)",
+  "scm_create_branch": "Create branch",
+  "scm_checkout": "Switch branch",
+  "scm_confirm_checkout": "Switch to {name}?",
+  "@scm_confirm_checkout": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "scm_pr_title": "Title",
+  "scm_pr_body": "Description",
+  "scm_pr_base": "Base branch (optional)",
+  "scm_pr_draft": "Draft",
+  "scm_commit_done": "Changes committed.",
+  "scm_push_done": "Commits pushed.",
+  "scm_pr_created": "Pull request created.",
+  "scm_push_rejected": "The remote branch is ahead. Pull in the terminal, then push again.",
+  "scm_pick_conflict": "Resolve the conflicts in Source control.",
+  "scm_cherry_pick": "Cherry-pick",
+  "scm_revert": "Revert",
+  "scm_confirm_pick": "Apply {commit} to {branch}?",
+  "@scm_confirm_pick": {
+    "placeholders": {
+      "commit": {
+        "type": "String"
+      },
+      "branch": {
+        "type": "String"
+      }
+    }
+  },
+  "scm_confirm_revert": "Revert {commit} on {branch}?",
+  "@scm_confirm_revert": {
+    "placeholders": {
+      "commit": {
+        "type": "String"
+      },
+      "branch": {
+        "type": "String"
+      }
+    }
+  },
+  "scm_log_title": "History · {folder}",
+  "@scm_log_title": {
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+  "scm_log_empty": "No commits yet.",
+  "scm_log_select_commit": "Select a commit to see its changes.",
+  "scm_log_confirm_pick": "Cherry-pick {count, plural, one{1 commit} other{{count} commits}} onto the current branch {branch}?",
+  "@scm_log_confirm_pick": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "branch": {
+        "type": "String"
+      }
+    }
+  },
+  "scm_log_confirm_revert": "Revert {count, plural, one{1 commit} other{{count} commits}} on the current branch {branch}?",
+  "@scm_log_confirm_revert": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "branch": {
+        "type": "String"
+      }
+    }
+  },
+  "share_too_large": "You can add up to 12 MB",
+  "share_no_machine": "No computers are connected",
+  "share_pick_machine": "Choose a computer",
+  "share_file_preview": "{name} ({bytes} bytes)",
+  "@share_file_preview": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "bytes": {
+        "type": "int"
+      }
+    }
+  }
 }

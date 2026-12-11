@@ -2,11 +2,15 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:krill_app/desktop/palette.dart';
 import 'package:krill_app/desktop/pane_frame.dart';
 import 'package:krill_app/desktop/rail.dart';
+import 'package:krill_app/desktop/sheet.dart';
 import 'package:krill_app/desktop/shell.dart';
+import 'package:krill_app/desktop/sidebar.dart';
 import 'package:krill_app/desktop/tab_row.dart';
 import 'package:krill_app/editor/desktop/open_editor.dart';
 import 'package:krill_app/main.dart';
@@ -14,11 +18,95 @@ import 'package:krill_app/model/machine_state.dart';
 import 'package:krill_app/model/protocol.dart';
 import 'package:krill_app/src/rust/frb_generated.dart';
 import 'package:krill_app/terminal/terminal_pane.dart';
+import 'package:krill_app/widgets/icon_button.dart';
 
 import '../editor/document_test.dart' show FakeEditorRpc;
 import 'desktop_fixture.dart';
 
 void main() {
+  testWidgets('sidebar_button_shows_badge_and_opens_view', (tester) async {
+    await _show(tester, InboxDesktopMachine(badge: true));
+    final button = _iconButton('Inbox, 1 open item');
+    expect(
+      find.descendant(of: find.byType(DesktopSidebar), matching: button),
+      findsOneWidget,
+    );
+    expect(find.text('1'), findsOneWidget);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(find.text('Profile proposal'), findsOneWidget);
+  });
+
+  testWidgets('terminal_sheet_kept_offstage_while_inbox_open', (tester) async {
+    final machine = InboxDesktopMachine();
+    await _show(tester, machine);
+    final sheet = tester.element(find.byType(Sheet));
+    final terminal = tester.state(find.byType(TerminalPane));
+    final attachments = machine.fake.attached.length;
+    await _openInbox(tester);
+    expect(find.byType(Sheet), findsNothing);
+    expect(
+      tester.element(find.byType(Sheet, skipOffstage: false)),
+      same(sheet),
+    );
+    expect(
+      tester.state(find.byType(TerminalPane, skipOffstage: false)),
+      same(terminal),
+    );
+    expect(machine.fake.attached, hasLength(attachments));
+  });
+
+  testWidgets('escape_returns_to_sheet', (tester) async {
+    await _show(tester, InboxDesktopMachine());
+    await _openInbox(tester);
+    await tester.tap(find.text('Profile proposal'));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('Profile proposal'), findsNothing);
+    expect(find.byType(Sheet), findsOneWidget);
+  });
+
+  testWidgets('space_switch_closes_inbox', (tester) async {
+    await _show(tester, InboxDesktopMachine());
+    await _openInbox(tester);
+    await tester.tap(find.text('Another space'));
+    await tester.pumpAndSettle();
+    expect(find.text('Profile proposal'), findsNothing);
+    expect(_iconButton('Close Inbox'), findsNothing);
+  });
+
+  testWidgets('palette_has_inbox_and_wiki_entries', (tester) async {
+    await _show(tester, InboxDesktopMachine());
+    tester.widget<DesktopSidebar>(find.byType(DesktopSidebar)).onSearch!();
+    await tester.pumpAndSettle();
+    final palette = tester.widget<CommandPalette>(find.byType(CommandPalette));
+    expect(
+      palette.entries
+          .where((entry) => entry.group == PaletteGroup.app)
+          .map((entry) => entry.title),
+      containsAll(['Open Inbox', 'Open Wiki']),
+    );
+    palette.onSelected!(
+      palette.entries.singleWhere((entry) => entry.title == 'Open Wiki'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Review'), findsOneWidget);
+  });
+
+  testWidgets('rail_button_opens_view', (tester) async {
+    await _show(tester, InboxDesktopMachine(), width: 700);
+    expect(
+      find.descendant(
+        of: find.byType(DesktopRail),
+        matching: _iconButton('Inbox, 0 open items'),
+      ),
+      findsOneWidget,
+    );
+    await _openInbox(tester);
+    expect(find.text('Profile proposal'), findsOneWidget);
+  });
+
   final dylib = Platform.environment['KRILL_BRIDGE_DYLIB'];
   testWidgets('terminal_shell_allocates_editor_tabs_on_first_open', (
     tester,
@@ -297,6 +385,11 @@ void main() {
   });
 }
 
+Future<void> _openInbox(WidgetTester tester) async {
+  await tester.tap(_iconButton('Inbox, 0 open items'));
+  await tester.pumpAndSettle();
+}
+
 Future<void> _show(
   WidgetTester tester,
   FakeDesktopMachine machine, {
@@ -422,3 +515,7 @@ class _EditingMachine extends FakeDesktopMachine {
     }
   }
 }
+
+Finder _iconButton(String label) => find.byWidgetPredicate(
+  (widget) => widget is KrillIconButton && widget.label == label,
+);

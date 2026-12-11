@@ -15,7 +15,7 @@ use krill_core::bots::{agenda, jobs};
 use krill_core::store::StoreError;
 
 use crate::platform::{Wake, WakeReader};
-use crate::runtime::{DomainEvent, Runtime, diagnostic};
+use crate::runtime::{DomainEvent, diagnostic};
 use crate::server::Server;
 use crate::store_handle::StoreHandle;
 
@@ -211,7 +211,7 @@ pub(crate) fn on_due(server: Weak<Server>) -> OnDue {
         let Some(server) = server.upgrade() else {
             return;
         };
-        fire_reminders(&server.store, &server.runtime, now);
+        fire_reminders(&server, now);
         super::jobs::run_due(&server, now);
     })
 }
@@ -219,8 +219,8 @@ pub(crate) fn on_due(server: Weak<Server>) -> OnDue {
 /// Turns every reminder due by `now` into a user Inbox item, once.
 ///
 /// Items and sent marks are written in one transaction; events go out after it commits.
-fn fire_reminders(store: &StoreHandle, runtime: &Runtime, now: i64) {
-    let fired = store.with(|store| {
+fn fire_reminders(server: &Server, now: i64) {
+    let fired = server.store.with(|store| {
         store.write(|tx| {
             let mut created = Vec::new();
             for (reminder, item) in agenda::due_reminders(tx, now)? {
@@ -248,7 +248,8 @@ fn fire_reminders(store: &StoreHandle, runtime: &Runtime, now: i64) {
     match fired {
         Ok(ids) => {
             for id in ids {
-                runtime.publish_domain(DomainEvent::Inbox { id });
+                server.schedule_inbox(id);
+                server.runtime.publish_domain(DomainEvent::Inbox { id });
             }
         }
         Err(error) => diagnostic(format_args!("cannot fire reminders: {error}")),

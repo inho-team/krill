@@ -241,6 +241,23 @@ test("send_signed_request_calls_fcm_with_data_only", async () => {
   expect((await send(handle)).status).toBe(202);
 });
 
+test("accepts_inbox_kind", async () => {
+  const handle = await registered();
+  mockOAuth();
+  expectOutbound(fcm + sendPath, async (request) => {
+    expect(await request.json()).toMatchObject({
+      message: { data: { kind: "inbox", term: "i42" } },
+    });
+    return Response.json({});
+  });
+  expect((await send(handle, { kind: "inbox", term: "i42" })).status).toBe(202);
+});
+
+test("rejects_unknown_kind", async () => {
+  expect((await send(await registered(), { kind: "unknown" })).status).toBe(400);
+  expect(outbound).not.toHaveBeenCalled();
+});
+
 test("accepts decision kind", async () => {
   const handle = await registered();
   mockOAuth();

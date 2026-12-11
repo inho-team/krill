@@ -9,9 +9,13 @@ String? notificationText(String kind, String language) =>
       ('blocked', true) => '응답이 필요해요',
       ('done', true) => '끝났어요',
       ('test', true) => '알림 시험이에요',
+      ('inbox', true) => '검토할 항목이 있어요',
+      ('decision', true) => '결정이 필요해요',
       ('blocked', false) => 'Needs you',
       ('done', false) => 'Done',
       ('test', false) => 'This is a test notification',
+      ('inbox', false) => 'Something to review',
+      ('decision', false) => 'Decision needed',
       _ => null,
     };
 
@@ -36,6 +40,25 @@ class PushTap {
     }
     return null;
   }
+}
+
+sealed class TapTarget {
+  const TapTarget(this.machine);
+
+  final String machine;
+}
+
+final class SessionTarget extends TapTarget {
+  const SessionTarget(super.machine, this.term);
+
+  final int term;
+}
+
+final class InboxTarget extends TapTarget {
+  const InboxTarget(super.machine, {this.item, this.decision});
+
+  final int? item;
+  final int? decision;
 }
 
 class PushService {
@@ -118,16 +141,23 @@ class PushService {
     if (removed) await _save();
   }
 
-  Future<(String, int)?> tapTarget(PushTap tap) async {
+  Future<TapTarget?> tapTarget(PushTap tap) async {
     if (!enabled || !RegExp(r'^[A-Za-z0-9_-]{22}$').hasMatch(tap.daemon)) {
       return null;
     }
-    final id = int.tryParse(tap.term);
-    if (id == null || id < 1 || id > 0xffffffff) return null;
+    final match = RegExp(r'^([id]?)([0-9]+)$').firstMatch(tap.term);
+    if (match == null) return null;
+    final prefix = match[1];
+    final id = int.tryParse(match[2]!);
+    if (id == null || id < 1 || (prefix == '' && id > 0xffffffff)) return null;
     await (_loaded ??= _load());
     for (final entry in _registered.entries) {
       if (!entry.value.retired && entry.value.key.startsWith(tap.daemon)) {
-        return (entry.key, id);
+        return switch (prefix) {
+          'i' => InboxTarget(entry.key, item: id),
+          'd' => InboxTarget(entry.key, decision: id),
+          _ => SessionTarget(entry.key, id),
+        };
       }
     }
     return null;

@@ -196,7 +196,7 @@ const fn wire_inbox_kind(kind: InboxKind) -> WireInboxKind {
     }
 }
 
-pub(crate) fn wire_inbox_item(item: InboxItem) -> WireInboxItem {
+pub(crate) fn wire_inbox_item(item: InboxItem, wiki_batch: Option<i64>) -> WireInboxItem {
     WireInboxItem {
         id: item.id,
         kind: wire_inbox_kind(item.kind),
@@ -207,6 +207,7 @@ pub(crate) fn wire_inbox_item(item: InboxItem) -> WireInboxItem {
         agenda_id: item.agenda_id,
         message_id: item.message_id,
         bot: item.bot,
+        wiki_batch,
         created_at: item.created_at,
         done_at: item.done_at,
         decision_id: item.decision_id,

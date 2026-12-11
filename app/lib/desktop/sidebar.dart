@@ -26,6 +26,8 @@ class DesktopSidebar extends StatefulWidget {
     required this.onResize,
     this.onSearch,
     this.onGoTo,
+    this.onInbox,
+    this.inboxCount = 0,
     this.searchFocus,
     this.branch,
   });
@@ -44,6 +46,8 @@ class DesktopSidebar extends StatefulWidget {
   final ValueChanged<double> onResize;
   final VoidCallback? onSearch;
   final VoidCallback? onGoTo;
+  final VoidCallback? onInbox;
+  final int inboxCount;
   final FocusNode? searchFocus;
 
   @override
@@ -133,6 +137,11 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
                           ),
                         ),
                       ),
+                      if (widget.onInbox case final openInbox?)
+                        DesktopInboxButton(
+                          count: widget.inboxCount,
+                          onPressed: openInbox,
+                        ),
                       KrillIconButton(
                         icon: Icons.near_me_outlined,
                         label: l10n.d1_sidebar_goto_a11y,
@@ -449,4 +458,31 @@ class _AgentRowState extends State<_AgentRow> {
     Duration(inMinutes: final int minutes) when minutes > 0 => '${minutes}m',
     _ => '<1m',
   };
+}
+
+class DesktopInboxButton extends StatelessWidget {
+  const DesktopInboxButton({
+    super.key,
+    required this.count,
+    required this.onPressed,
+  });
+
+  final int count;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Badge(
+    isLabelVisible: count > 0,
+    alignment: AlignmentDirectional.bottomEnd,
+    offset: Offset.zero,
+    backgroundColor: KrillColors.statusBlockedChip,
+    textColor: KrillColors.statusBlocked,
+    textStyle: KrillType.uiChip,
+    label: ExcludeSemantics(child: Text('$count')),
+    child: KrillIconButton(
+      icon: Icons.inbox_outlined,
+      label: AppLocalizations.of(context).inbox_button_label(count),
+      onPressed: onPressed,
+    ),
+  );
 }

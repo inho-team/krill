@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart';
 
 import '../bridge/subscription.dart';
+import '../inbox/inbox_badge.dart';
 import '../src/rust/api/session.dart';
 import 'protocol.dart';
 
@@ -39,6 +40,7 @@ class MachineState extends ChangeNotifier {
   Object? _lastError;
   StreamController<JsonObject>? _rawEvents;
   StreamController<void>? _reconnected;
+  InboxBadge? _inboxBadge;
 
   Stream<JsonObject> get rawEvents => _disposed
       ? _rawEvents?.stream ?? const Stream.empty()
@@ -48,6 +50,9 @@ class MachineState extends ChangeNotifier {
   Stream<void> get reconnected => _disposed
       ? _reconnected?.stream ?? const Stream.empty()
       : (_reconnected ??= StreamController.broadcast()).stream;
+
+  /// The Inbox badge for the live connection, if any.
+  InboxBadge? get inboxBadge => _inboxBadge;
 
   Map<int, TermInfo> get terms => Map.unmodifiable(_terms);
   Layout get layout => _layout;
@@ -137,8 +142,11 @@ class MachineState extends ChangeNotifier {
       _waitingForSnapshot = false;
       _lastError = null;
       _queueLayoutRefresh();
+      // Broadcast before attaching the new badge, which already counts on start.
+      if (reconnecting) _reconnected?.add(null);
+      _inboxBadge ??= InboxBadge(call, rawEvents, reconnected)
+        ..addListener(notifyListeners);
       notifyListeners();
-      if (!_disposed && reconnecting) _reconnected?.add(null);
       return;
     }
     if (event.kind == EventKind.missed) _waitingForSnapshot = true;
@@ -298,14 +306,21 @@ class MachineState extends ChangeNotifier {
     _layoutDirty = false;
     _lastError = error;
     _phase = ConnectionPhase.reconnecting;
+    _disposeInboxBadge();
     notifyListeners();
     _retry?.cancel();
     _retry = Timer(retryDelay, reconnect);
   }
 
+  void _disposeInboxBadge() {
+    _inboxBadge?.dispose();
+    _inboxBadge = null;
+  }
+
   @override
   void dispose() {
     _disposed = true;
+    _disposeInboxBadge();
     _retry?.cancel();
     unawaited(_events?.cancel());
     _session?.dispose();

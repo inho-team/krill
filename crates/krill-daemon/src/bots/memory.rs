@@ -116,8 +116,23 @@ pub(crate) fn lock(server: &Server) -> MutexGuard<'_, ()> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-pub(crate) fn notify(server: &Server, ids: Vec<i64>) {
-    for id in ids {
+/// A committed change to the Inbox that memory operations report.
+pub(crate) enum InboxChange {
+    /// A new item needs a push and a domain event.
+    Created(i64),
+    /// An existing item only needs a domain event.
+    Updated(i64),
+}
+
+pub(crate) fn notify(server: &Server, changes: impl IntoIterator<Item = InboxChange>) {
+    for change in changes {
+        let id = match change {
+            InboxChange::Created(id) => {
+                server.schedule_inbox(id);
+                id
+            }
+            InboxChange::Updated(id) => id,
+        };
         server.runtime.publish_domain(DomainEvent::Inbox { id });
     }
 }
@@ -157,17 +172,20 @@ impl<'a> Changes<'a> {
         Ok(published.extend(&self.files)?)
     }
 
-    pub(crate) fn finish(&self, tx: &Transaction<'_>) -> Result<Vec<i64>, StoreError> {
+    pub(crate) fn finish(&self, tx: &Transaction<'_>) -> Result<Vec<InboxChange>, StoreError> {
         db::finish(self, tx)
     }
 }
 
-fn commit(store: &StoreHandle, changes: &Changes<'_>) -> Result<Vec<i64>, MemoryWriteError> {
+fn commit(
+    store: &StoreHandle,
+    changes: &Changes<'_>,
+) -> Result<Vec<InboxChange>, MemoryWriteError> {
     let mut published = Published::default();
     changes.publish(&mut published)?;
-    let ids = store.with(|db| db.write(|tx| changes.finish(tx)))?;
+    let inbox = store.with(|db| db.write(|tx| changes.finish(tx)))?;
     published.confirm();
-    Ok(ids)
+    Ok(inbox)
 }
 
 fn split_line(line: &str) -> io::Result<(&str, &str)> {
@@ -367,7 +385,7 @@ fn append_auto(
     stamp: &str,
     text: &str,
     now: i64,
-) -> Result<Vec<i64>, MemoryWriteError> {
+) -> Result<Vec<InboxChange>, MemoryWriteError> {
     let text = memory::fit_line(text);
     let result = prepare_log_entry(store, bot, stamp, &text, now)
         .and_then(|(changes, _)| commit(store, &changes));

@@ -1,4 +1,4 @@
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:krill_app/desktop/shell.dart';
 import 'package:krill_app/desktop/side_panel.dart';
@@ -39,7 +39,7 @@ void main() {
         home: SidePanel(
           kind: DesktopPanelKind.changes,
           space: _space,
-          call: (_, _) async => {'entries': []},
+          call: _gitStatus,
           onClose: () {},
         ),
       ),
@@ -47,6 +47,65 @@ void main() {
     await tester.pump();
     expect(find.text('No uncommitted changes'), findsOneWidget);
   });
+
+  testWidgets('changes_opens_file_relative_to_reported_git_root', (
+    tester,
+  ) async {
+    String? root;
+    String? file;
+    await tester.pumpWidget(
+      KrillApp(
+        home: SidePanel(
+          kind: DesktopPanelKind.changes,
+          space: _space,
+          call: (method, params) async => method == 'git.status'
+              ? {
+                  ...await _gitStatus(method, params),
+                  'root': '/repo',
+                  'entries': [
+                    {'path': 'src/file.rs', 'index': '.', 'worktree': 'M'},
+                  ],
+                }
+              : _gitStatus(method, params),
+          onClose: () {},
+          onGitRoot: (value) => root = value,
+          onOpenChange: (value) => file = value,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('src/file.rs'));
+    expect(root, '/repo');
+    expect(file, 'src/file.rs');
+  });
+
+  for (final code in [-32014, -32003]) {
+    testWidgets('changes_falls_back_to_fs_list_for_$code', (tester) async {
+      final calls = <String>[];
+      await tester.pumpWidget(
+        KrillApp(
+          home: SidePanel(
+            kind: DesktopPanelKind.changes,
+            space: _space,
+            call: (method, _) async {
+              calls.add(method);
+              if (method == 'git.status') throw RpcFailure(code, 'git');
+              return {'entries': []};
+            },
+            onClose: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(calls, ['git.status', 'fs.list']);
+      if (code == -32014) {
+        expect(find.text('No uncommitted changes'), findsOneWidget);
+      } else {
+        expect(find.text('No uncommitted changes'), findsNothing);
+        expect(find.byIcon(Icons.cancel_outlined), findsOneWidget);
+      }
+    });
+  }
 
   testWidgets('missing_folder_error_text', (tester) async {
     await tester.pumpWidget(
@@ -82,7 +141,7 @@ void main() {
     await tester.tap(find.text('Second space'));
     await tester.pump();
     expect(find.byType(SidePanel), findsNothing);
-    await tester.tap(find.text('Changes'));
+    await tester.tap(find.text('Source control'));
     await tester.pump();
     expect(
       tester.widget<SidePanel>(find.byType(SidePanel)).kind,
@@ -109,8 +168,21 @@ class _TwoSpaces extends FakeDesktopMachine {
   );
 
   @override
-  Future<JsonObject> call(
-    String method, [
-    JsonObject params = const {},
-  ]) async => {'entries': [], 'branch': 'main'};
+  Future<JsonObject> call(String method, [JsonObject params = const {}]) =>
+      _gitStatus(method, params);
 }
+
+Future<JsonObject> _gitStatus(String method, JsonObject params) async =>
+    switch (method) {
+      'git.status' => {
+        'root': params['path'],
+        'entries': [],
+        'branch': 'main',
+        'ahead': 0,
+        'behind': 0,
+      },
+      'git.log' => {'commits': []},
+      'git.pr' => {'pr': null},
+      'git.branches' => {'local': [], 'remote': []},
+      _ => {'entries': []},
+    };
