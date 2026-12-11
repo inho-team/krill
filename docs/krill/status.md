@@ -397,11 +397,11 @@ macOS에서 `CARGO_BUILD_JOBS=4 scripts/check-rust.sh`가 통과했다. Rust 시
 
 ### 실기 확인
 
-2026-12-11에 이 워크트리의 macOS 릴리스 앱으로 시험 파일을 열었다. Orca 백그라운드 자동화와 별도 데몬을 사용했다. PATH는 `app/tool/editor_servers.sh`로 확인했다. 공통 저장소 검색에서 `README.md`와 `nested/notes.txt`를 찾고, 모두 바꾸기 미리보기를 적용한 뒤 두 파일의 내용을 확인했다.
+2026-12-11에 이 워크트리의 macOS 릴리스 앱으로 시험 파일을 열었다. Orca 백그라운드 자동화와 별도 데몬을 사용했다. 언어 서버 설치 여부는 `app/tool/editor_servers.sh`로 확인했다. 공통 저장소 검색에서 `README.md`와 `nested/notes.txt`를 찾고, 모두 바꾸기 미리보기를 적용한 뒤 두 파일의 내용을 확인했다.
 
 | 언어 | PATH | GUI |
 | --- | --- | --- |
-| Rust | ok | 빠른 열기로 `main.rs`를 열었다. 기본 PATH에는 rustup 실행 파일이 있었으나 `rust-analyzer`가 시작 직후 멈춰 설치 안내가 나타나지 않았다. rustup 실행 파일을 제외한 격리 PATH에서는 `rustup component add rust-analyzer`가 표시됐다. 분석과 실행은 미확인이다. |
+| Rust | 기본 환경에서 `missing`, 시험용 도구 체인에서 `ok` | 기본 환경에서는 `rustup component add rust-analyzer` 설치 안내가 표시됐다. 시험용 도구 체인에서는 `rust-analyzer` 실행과 인레이 힌트를 확인했다. `main` 거터에서 `cargo run`을 실행했고 새 터미널에 `KRILL_RUST_RUN_OK editor`가 표시됐다. |
 | TypeScript·JavaScript | missing | 두 언어의 설치 안내 띠에 `npm i -g @vtsls/language-server`가 표시됐다. 분석과 실행 시험은 건너뛰었다. |
 | Dart | ok | `sample.dart`를 빠른 열기로 열었다. 타입 진단, `greet` 설명, `helper.dart`로 정의 이동, 인레이 힌트가 표시됐다. 거터에서 `dart smoke`를 실행해 테스트 1개를 통과했다. |
 | Java·Kotlin·C# | missing | 설치 안내 띠에 각각 `brew install jdtls`, `brew install JetBrains/utils/kotlin-lsp`, `dotnet tool install -g csharp-ls`가 표시됐다. 분석과 실행 시험은 건너뛰었다. |
@@ -411,7 +411,23 @@ macOS에서 `CARGO_BUILD_JOBS=4 scripts/check-rust.sh`가 통과했다. Rust 시
 
 같은 날, 이름 바꾸기를 요청한 앱에도 데몬이 문서 변경 이벤트를 보내도록 수정했다(`25190d90`). 재연결을 확인하기 위해 같은 기기의 원격 데몬과 연결을 끊고, 기존 탭에서 열려 있던 문서를 별도 클라이언트에서 편집했다. 연결을 복구하자 기존 탭에 최신 텍스트, 미저장 표시, 다시 불러왔다는 안내가 나타났다. `scripts/check-rust.sh`에서 1,492개, `flutter test`에서 517개가 통과했다.
 
-편집기 계획 5의 전체 실기 판정은 미확인이다. 위 표에서 확인한 항목 외에 완성, 시그니처 도움말, 다른 언어의 사용처와 이름 바꾸기, 빠른 수정, 심볼, 서식, 지원 서버의 계층·의미 강조가 남아 있다. 네 번째 서버를 시작할 때 오래된 서버가 종료되는지, 상태줄에서 서버를 끌 수 있는지, 파일 이동 리팩터링을 미리 보고 적용할 수 있는지, 참조를 재요청할 때 앞 요청이 취소되는지, 편집기 탭을 모두 닫으면 조회가 멈추는지도 확인해야 한다.
+2026-12-11 후속 점검에서 기본 PATH의 `rust-analyzer`가 rustup 프록시임을 확인했다. 저장소의 `rust-toolchain.toml`이 선택한 1.96.1에는 분석기 컴포넌트가 없었다. 기존 데몬의 LSP 로그에는 `Unknown binary 'rust-analyzer' in official toolchain '1.96.1-aarch64-apple-darwin'`이 남았다. 프록시는 초기화 응답을 보내기 전에 종료했고 데몬은 `lsp_unavailable`의 `server_exited`를 반환했다. `ca851528`은 언어 서버와 같은 작업 폴더와 환경에서 `rustup which rust-analyzer`를 실행해 미설치 상태를 확인한다. 이 조회에서는 도구 체인 자동 설치를 끈다. 저장소의 도구 체인에 분석기를 설치하려면 `rustup component add rust-analyzer --toolchain 1.96.1`을 실행한다. 실기 시험에서는 임시 `RUSTUP_HOME`의 도구 체인 사본에 `rust-analyzer`와 `rust-src`를 추가했다.
+
+| 후속 실기 항목 | 판정 | 근거 |
+| --- | --- | --- |
+| 완성·시그니처 도움말 | 미통과 | Rust에서 두 팔레트 명령을 실행해 `textDocument/completion`과 `textDocument/signatureHelp` 요청을 확인했다. 백그라운드 조작 중 두 팝업은 표시되지 않았다. 별도 RPC로는 `fn greet(name: &str) -> String` 시그니처와 완성 후보를 받았다. |
+| Python 이외의 사용처·이름 바꾸기 | 통과 | Rust `greet`의 사용처 두 곳을 확인하고, 모듈 `helper`를 `greeting`으로 바꿔 선언과 가져오기 경로가 갱신되는 것을 확인했다. |
+| 빠른 수정·문서 심볼·서식·의미 강조 | 통과 | Rust 코드 액션의 미리보기를 적용해 `absent.rs`를 만들었다. 문서 심볼 목록에 `greeting`과 `main`이 표시됐다. C 서식 명령은 `n*2`를 `n * 2`로 바꿨다. Rust 서버 초기화 전후에 같은 `helper` 토큰이 회색에서 노란색으로 바뀌었고, 앱이 `textDocument/semanticTokens/full`을 요청했다. |
+| 호출 계층 | 통과 | Rust `greet`의 호출 계층을 열고 펼쳤을 때 호출자 `main`이 표시됐다. |
+| 네 번째 서버가 가장 오래된 서버를 종료 | 통과 | Rust, C, Dart 탭을 차례로 열고 Python 탭을 열었다. Rust 서버가 상태 목록에서 빠지고 해당 프로세스가 종료됐다. C, Dart, Python 서버는 실행 상태였다. |
+| 상태줄에서 서버 종료 | 통과 | Python 탭의 상태줄에서 정지 버튼을 눌렀다. ‘언어 서버 꺼짐’ 표시와 pyright 프로세스 종료를 확인했다. |
+| 파일 이동 리팩터링 미리보기·적용 | 통과 | Rust 모듈 이름 바꾸기의 미리보기에 `main.rs`의 수정 두 곳과 파일 이름 변경이 표시됐다. 적용 후 디스크에서 `helper.rs`가 `greeting.rs`로 바뀌었고, `main.rs`를 저장한 뒤 선언과 가져오기 경로도 확인했다. |
+| 사용처를 다시 요청하면 앞 요청을 취소 | 통과 | 격리 소켓 중계에서 첫 응답의 앱 전달을 지연했다. 두 번째 사용처 요청 직전에 앱이 첫 요청의 ID로 `lsp.cancel`을 보냈다. 데몬이 처리 중인 요청을 취소하는 경로는 `lsp::cancel_from_same_connection_while_pending`에서 통과했다. |
+| 편집기 탭을 모두 닫으면 조회 중단 | 통과 | 마지막 탭을 닫기 전 30초 간격의 `lsp.status` 호출을 확인했다. GUI에서 탭을 닫고 `doc.close`를 확인한 뒤 33초 동안 같은 앱 연결에서 상태 조회와 언어 서버 요청이 없었다. |
+
+편집기 계획 5의 전체 실기 판정은 미확인이다. 완성과 시그니처 도움말의 팝업, 지원 서버의 타입 계층 표시를 확인해야 한다.
+
+`8d608325`는 봇 실행과 Unix 완료 검증에서 스냅샷에 빠진 `HOME`, `USER`, `LOGNAME`, `SHELL`, `PATH`, `TMPDIR`를 데몬 환경으로 채운다. 기존 스냅샷과 명시적으로 추가한 값을 우선한다. 봇 실행의 PATH 맨 앞에는 데몬의 실행 파일 디렉터리를 둔다. 회귀 시험은 봇과 완료 검증에서 각각 통과했다. `scripts/check-rust.sh`에서 1,495개가 통과하고 6개가 제외됐다. `flutter test`는 517개가 통과했다.
 
 ## 2026-12-10 Git 소스 컨트롤
 
