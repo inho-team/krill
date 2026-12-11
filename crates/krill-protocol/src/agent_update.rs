@@ -66,7 +66,13 @@ pub struct RunOutcome {
     pub before: Option<String>,
     /// Version after the run, when it could be read.
     pub after: Option<String>,
-    /// Whether the version read after the run is newer than before.
+    /// Latest published target selected before starting the updater.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    /// Why the installed executable could not be verified against the target.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verification_error: Option<String>,
+    /// Whether a successful install advanced the executable to the expected target.
     pub updated: bool,
     /// Exit code of the updater, if it exited normally.
     pub exit_code: Option<i32>,

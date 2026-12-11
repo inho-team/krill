@@ -2,9 +2,7 @@
 // Ported from herdr-core v0.1.23 (d214843) crates/herdr-core/src/paths.rs, Apache-2.0.
 
 use std::collections::BTreeMap;
-use std::fs::{self, File};
-use std::io::{self, Write};
-use std::path::Path;
+use std::io;
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
@@ -17,6 +15,9 @@ use serde::{Deserialize, Serialize};
 use super::terminals::Record;
 use super::{Shared, TermId, diagnostic};
 
+mod backup;
+pub(super) use backup::{finish_recovery, generation_floor, load, record_generation};
+
 #[derive(Clone, Deserialize, Serialize)]
 pub(super) struct Saved {
     pub(super) next_id: u32,
@@ -28,38 +29,15 @@ pub(super) struct Saved {
     pub(super) power_mode: PowerMode,
 }
 
-impl Saved {
-    pub(super) fn load(path: &Path) -> io::Result<Self> {
-        match fs::read(path) {
-            Ok(bytes) => serde_json::from_slice(&bytes).map_err(io::Error::other),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Self {
-                next_id: 1,
-                generation: 0,
-                terminals: BTreeMap::new(),
-                default_size_policy: SizePolicy::DEFAULT,
-                power_mode: PowerMode::default(),
-            }),
-            Err(error) => Err(error),
+impl Default for Saved {
+    fn default() -> Self {
+        Self {
+            next_id: 1,
+            generation: 0,
+            terminals: BTreeMap::new(),
+            default_size_policy: SizePolicy::DEFAULT,
+            power_mode: PowerMode::default(),
         }
-    }
-
-    pub(super) fn save(&self, path: &Path) -> io::Result<()> {
-        let tmp = path.with_extension("tmp");
-        match fs::remove_file(&tmp) {
-            Ok(()) => {}
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error),
-        }
-        let mut file = crate::platform::private_file(&tmp)?;
-        serde_json::to_writer(&mut file, self).map_err(io::Error::other)?;
-        file.flush()?;
-        file.sync_all()?;
-        fs::rename(tmp, path)?;
-        let directory = path
-            .parent()
-            .filter(|dir| !dir.as_os_str().is_empty())
-            .unwrap_or_else(|| Path::new("."));
-        File::open(directory)?.sync_all()
     }
 }
 
@@ -142,7 +120,7 @@ pub(super) fn start(shared: &Arc<Shared>) -> io::Result<JoinHandle<()>> {
             let mut failed = false;
             while let Some(flushes) = shared.saver.next() {
                 let snapshot = shared.lock().saved.clone();
-                let result = snapshot.save(&shared.paths.state_file);
+                let result = backup::save(&snapshot, &shared.paths.state_file);
                 if !failed && let Err(error) = &result {
                     diagnostic(format_args!("cannot save session state: {error}"));
                 }

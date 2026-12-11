@@ -7,6 +7,8 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::process;
 
+use serde::{Deserialize, Serialize};
+
 use sha2::{Digest, Sha256};
 
 use super::fetch::Fetcher;
@@ -17,39 +19,27 @@ const BINARIES: [&str; 2] = ["krill", "krill-daemon"];
 const HELPER_APP: &str = "Krill Computer Use.app";
 const HELPER_HASH: &str = ".computer-use.hash";
 
-/// What an update changed besides the command-line binaries.
-pub(super) struct Applied {
-    pub(super) helper_replaced: bool,
+use super::transaction::{copy_synced, remove_file, sync_dir};
+
+pub(super) fn binary_names() -> [String; 2] {
+    BINARIES.map(|binary| format!("{binary}{}", env::consts::EXE_SUFFIX))
 }
 
-/// Removes the staging directory however the update ends.
-struct Stage(PathBuf);
-
-impl Drop for Stage {
-    fn drop(&mut self) {
-        drop(fs::remove_dir_all(&self.0));
-    }
-}
-
-/// Installs `release` for `target` into `dir`, leaving `dir` untouched on any
-/// download or verification failure.
-pub(super) fn apply(
+/// Downloads and verifies everything before the first live file is changed.
+pub(super) fn prepare(
     fetcher: &Fetcher,
     release: &Release,
     target: &str,
-    dir: &Path,
-) -> Result<Applied, Error> {
+    stage: &Path,
+) -> Result<PathBuf, Error> {
     let name = release::archive_name(&release.tag, target);
     let archive_url = release.asset(&name)?;
     let sums_url = release.asset(release::SUMS)?;
 
-    let stage = Stage(dir.join(format!(".update.{}", process::id())));
-    drop(fs::remove_dir_all(&stage.0));
-    fs::create_dir_all(&stage.0)?;
     let sums = String::from_utf8_lossy(&fetcher.get(sums_url)?).into_owned();
     let expected = release::expected_sum(&sums, &name)
         .ok_or_else(|| Error::failure(format!("{}에 {name}의 체크섬이 없습니다", release::SUMS)))?;
-    let archive = stage.0.join(&name);
+    let archive = stage.join(&name);
     fetcher.download(archive_url, &archive)?;
     let actual = sha256(&archive)?;
     if actual != expected {
@@ -57,32 +47,40 @@ pub(super) fn apply(
             "{name}의 체크섬이 맞지 않습니다(기대 {expected}, 실제 {actual}). 설치하지 않았습니다"
         )));
     }
-    let unpacked = stage.0.join("unpacked");
+    let unpacked = stage.join("unpacked");
     fs::create_dir(&unpacked)?;
     extract(&archive, &unpacked)?;
-    let binaries = BINARIES.map(|binary| format!("{binary}{}", env::consts::EXE_SUFFIX));
-    for binary in &binaries {
-        if !unpacked.join(binary).is_file() {
+    for binary in binary_names() {
+        if !unpacked.join(&binary).is_file() {
             return Err(Error::failure(format!("{name}에 {binary}가 없습니다")));
         }
     }
 
-    for binary in &binaries {
-        replace(&unpacked.join(binary), &dir.join(binary))?;
-    }
-    let helper_replaced = if cfg!(target_os = "macos") {
-        install_helper(&unpacked, &stage.0)?
-    } else {
-        false
-    };
-    Ok(Applied { helper_replaced })
+    Ok(unpacked)
 }
 
-/// Deletes binaries a previous Windows update had to move aside while they ran.
+/// Deletes Windows binaries left behind while an old updater was still exiting.
 pub(super) fn remove_leftovers(dir: &Path) {
-    for binary in BINARIES {
-        let old = dir.join(format!("{binary}{}.old", env::consts::EXE_SUFFIX));
-        drop(fs::remove_file(old));
+    if !cfg!(windows) {
+        return;
+    }
+    let Ok(entries) = dir.read_dir() else {
+        return;
+    };
+    let prefixes = binary_names().map(|name| format!("{name}.old"));
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if prefixes.iter().any(|prefix| {
+            name.strip_prefix(prefix).is_some_and(|suffix| {
+                suffix.is_empty()
+                    || suffix
+                        .strip_prefix('.')
+                        .is_some_and(|id| uuid::Uuid::parse_str(id).is_ok())
+            })
+        }) {
+            drop(fs::remove_file(entry.path()));
+        }
     }
 }
 
@@ -129,55 +127,118 @@ pub(super) fn tool_error(tool: &str, error: &io::Error) -> Error {
     Error::failure(format!("{tool}를 실행하지 못했습니다 ({error})"))
 }
 
-fn replace(source: &Path, dest: &Path) -> Result<(), Error> {
+pub(super) fn replace(source: &Path, dest: &Path) -> io::Result<()> {
     // Windows refuses to overwrite a running executable but allows renaming it.
     if cfg!(windows) && dest.exists() {
         let mut old = dest.as_os_str().to_owned();
-        old.push(".old");
-        drop(fs::remove_file(&old));
+        old.push(format!(".old.{}", uuid::Uuid::new_v4()));
         fs::rename(dest, &old)?;
-    }
-    fs::rename(source, dest)?;
-    Ok(())
-}
-
-fn helper_location() -> Option<PathBuf> {
-    match env::var_os("KRILL_COMPUTER_APP") {
-        Some(app) => Some(PathBuf::from(app)),
-        None => env::home_dir().map(|home| home.join(".krill/apps").join(HELPER_APP)),
-    }
-}
-
-/// Replaces the computer use app only when its source fingerprint changed,
-/// because an ad-hoc signed replacement loses its macOS permissions.
-fn install_helper(unpacked: &Path, stage: &Path) -> Result<bool, Error> {
-    let new_app = unpacked.join(HELPER_APP);
-    let Some(installed) = helper_location() else {
-        return Ok(false);
-    };
-    if !new_app.is_dir() {
-        return Ok(false);
-    }
-    let apps = installed.parent().unwrap_or(stage);
-    let hash_file = apps.join(HELPER_HASH);
-    let new_hash = fs::read_to_string(unpacked.join(HELPER_HASH)).ok();
-    if new_hash.is_some() && new_hash == fs::read_to_string(&hash_file).ok() && installed.is_dir() {
-        return Ok(false);
-    }
-    fs::create_dir_all(apps)?;
-    drop(fs::remove_file(&hash_file));
-    let previous = stage.join("previous.app");
-    if installed.exists() {
-        fs::rename(&installed, &previous)?;
-    }
-    if let Err(error) = fs::rename(&new_app, &installed) {
-        if previous.exists() {
-            drop(fs::rename(&previous, &installed));
+        let result = fs::rename(source, dest);
+        if result.is_ok() {
+            drop(fs::remove_file(old));
         }
-        return Err(error.into());
+        result
+    } else {
+        fs::rename(source, dest)
     }
-    if let Some(hash) = new_hash {
-        fs::write(&hash_file, hash)?;
+}
+
+/// Rollback information for the optional macOS helper and its installation fingerprint.
+#[derive(Deserialize, Serialize)]
+pub(super) struct Helper {
+    installed: PathBuf,
+    previous: PathBuf,
+    had_app: bool,
+    had_hash: bool,
+}
+
+impl Helper {
+    pub(super) fn prepare(unpacked: &Path, stash: &Path) -> Result<Option<Self>, Error> {
+        if !cfg!(target_os = "macos") || !unpacked.join(HELPER_APP).is_dir() {
+            return Ok(None);
+        }
+        let installed = env::var_os("KRILL_COMPUTER_APP")
+            .map(PathBuf::from)
+            .or_else(|| env::home_dir().map(|home| home.join(".krill/apps").join(HELPER_APP)));
+        let Some(installed) = installed else {
+            return Ok(None);
+        };
+        let installed = std::path::absolute(installed)?;
+        let apps = installed
+            .parent()
+            .ok_or_else(|| Error::failure("도우미 설치 경로가 잘못되었습니다"))?;
+        let hash_file = apps.join(HELPER_HASH);
+        let new_hash = sha256(&unpacked.join(HELPER_HASH)).ok();
+        let had_app = installed.try_exists()?;
+        if had_app && new_hash.is_some() && new_hash == sha256(&hash_file).ok() {
+            return Ok(None);
+        }
+        let had_hash = hash_file.try_exists()?;
+        if had_hash {
+            copy_synced(&hash_file, &stash.join(HELPER_HASH))?;
+        }
+        Ok(Some(Self {
+            previous: apps.join(format!(".krill-helper-{}", uuid::Uuid::new_v4())),
+            installed,
+            had_app,
+            had_hash,
+        }))
     }
-    Ok(true)
+
+    pub(super) fn activate(&self, unpacked: &Path) -> io::Result<()> {
+        let apps = self.apps()?;
+        fs::create_dir_all(apps)?;
+        if self.had_app {
+            fs::rename(&self.installed, &self.previous)?;
+            sync_dir(apps)?;
+        }
+        fs::rename(unpacked.join(HELPER_APP), &self.installed)?;
+        remove_file(&apps.join(HELPER_HASH))?;
+        let hash = unpacked.join(HELPER_HASH);
+        if hash.is_file() {
+            fs::rename(hash, apps.join(HELPER_HASH))?;
+        }
+        sync_dir(apps)
+    }
+
+    pub(super) fn rollback(&self, stash: &Path) -> io::Result<()> {
+        let apps = self.apps()?;
+        if self.previous.try_exists()? {
+            remove_app(&self.installed)?;
+            fs::rename(&self.previous, &self.installed)?;
+        } else if !self.had_app {
+            remove_app(&self.installed)?;
+        }
+        let hash = apps.join(HELPER_HASH);
+        if self.had_hash {
+            let tmp = self.previous.with_extension("hash");
+            remove_file(&tmp)?;
+            copy_synced(&stash.join(HELPER_HASH), &tmp)?;
+            fs::rename(tmp, hash)?;
+        } else {
+            remove_file(&hash)?;
+        }
+        if apps.is_dir() {
+            sync_dir(apps)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn cleanup(&self) -> io::Result<()> {
+        remove_app(&self.previous)
+    }
+
+    fn apps(&self) -> io::Result<&Path> {
+        self.installed
+            .parent()
+            .ok_or_else(|| io::ErrorKind::InvalidInput.into())
+    }
+}
+
+fn remove_app(path: &Path) -> io::Result<()> {
+    match fs::remove_dir_all(path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
+    }
 }

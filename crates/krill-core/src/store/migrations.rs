@@ -41,11 +41,15 @@ pub(super) fn apply(connection: &mut Connection) -> Result<(), StoreError> {
     result
 }
 
+pub(super) fn latest_version() -> i64 {
+    MIGRATIONS.last().map_or(0, |&(version, _)| version)
+}
+
 fn apply_pending(connection: &mut Connection, check_foreign_keys: bool) -> Result<(), StoreError> {
     // Serialize the version check and migration with other openers of the database.
     let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let current: i64 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
-    let latest = MIGRATIONS.last().map_or(0, |&(version, _)| version);
+    let latest = latest_version();
     if !(0..=latest).contains(&current) {
         return Err(StoreError::UnsupportedVersion(current));
     }

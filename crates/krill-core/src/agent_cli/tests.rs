@@ -105,7 +105,7 @@ fn updater_output_is_bounded_and_silence_stops_it() {
     let finished = super::process::run(
         command,
         1024,
-        Duration::from_secs(5),
+        Some(Duration::from_secs(5)),
         Duration::from_secs(5),
     )
     .unwrap();
@@ -119,11 +119,30 @@ fn updater_output_is_bounded_and_silence_stops_it() {
     let finished = super::process::run(
         command,
         1024,
-        Duration::from_millis(300),
+        Some(Duration::from_millis(300)),
         Duration::from_secs(5),
     )
     .unwrap();
     assert!(finished.timed_out);
     assert_eq!(finished.exit_code, None);
     assert_eq!(finished.output, "start\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn npm_updater_allows_silence_but_keeps_its_total_deadline() {
+    use std::process::Command;
+    use std::time::Duration;
+
+    let binary = Path::new("/opt/bin/node_modules/@openai/codex/bin/codex.js");
+    let run = |total| {
+        let mut command = Command::new("/bin/sh");
+        let _command = command.args(["-c", "sleep 0.4; echo npm-done"]);
+        let idle = super::process::idle_limit(binary, Duration::from_millis(100));
+        super::process::run(command, 1024, idle, total).unwrap()
+    };
+    let finished = run(Duration::from_secs(2));
+    assert_eq!(finished.exit_code, Some(0));
+    assert_eq!(finished.output, "npm-done\n");
+    assert!(run(Duration::from_millis(100)).timed_out);
 }

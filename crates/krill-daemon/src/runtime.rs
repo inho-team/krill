@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use krill_core::store::Store;
 use krill_core::tail::TailSlice;
 use krill_protocol::holder::Msg;
 
@@ -40,7 +41,6 @@ mod terminal_wait;
 mod terminals;
 
 use connection::{Link, WAIT, Worker};
-use persistence::Saved;
 use state::{ReportSource, Shared, UNKNOWN_EXIT};
 
 pub use error::RuntimeError;
@@ -155,11 +155,20 @@ impl Runtime {
         executable: PathBuf,
         lock: CoreLock,
     ) -> Result<Self, RuntimeError> {
-        let mut saved = Saved::load(&paths.state_file)?;
+        let (mut saved, restored) = persistence::load(&paths.state_file)?;
+        let floor = persistence::generation_floor(&paths.state_file)?;
         saved.generation = saved
             .generation
+            .max(floor)
             .checked_add(1)
             .ok_or(RuntimeError::Exhausted)?;
+        let db = paths.db();
+        if Store::recover_profile(&db).map_err(io::Error::other)? {
+            diagnostic(format_args!(
+                "restored the session database from a verified backup"
+            ));
+        }
+        persistence::record_generation(&paths.state_file, saved.generation)?;
         let store = Arc::new(crate::store_handle::StoreHandle::new(&paths));
         let shared = Arc::new(Shared::new(paths, build_id, saved));
         let writer = persistence::start(&shared)?;
@@ -173,16 +182,25 @@ impl Runtime {
             _lock: lock,
         };
         runtime.shared.saver.flush()?;
-        runtime.adopt_existing()?;
+        runtime.adopt_existing(restored)?;
+        if restored {
+            runtime.shared.saver.flush()?;
+            persistence::finish_recovery(&runtime.shared.paths.state_file)?;
+        }
         let mut runtime = runtime;
         runtime.controller = Some(controls::start(&runtime.shared)?);
         Ok(runtime)
     }
 
-    fn adopt_existing(&self) -> Result<(), RuntimeError> {
+    fn adopt_existing(&self, restored: bool) -> Result<(), RuntimeError> {
         let mut workers = self.workers();
         let mut seen = BTreeSet::new();
-        let next_id_before_adoption = self.shared.lock().saved.next_id;
+        // A backup cannot prove that an ID absent from its registry was explicitly removed.
+        let next_id_before_adoption = if restored {
+            1
+        } else {
+            self.shared.lock().saved.next_id
+        };
         for entry in fs::read_dir(&self.shared.paths.holders_dir)? {
             let path = entry?.path();
             if path.extension() != Some(OsStr::new("sock")) {
