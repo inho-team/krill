@@ -3,7 +3,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use krill_protocol::api::{AgentKind, RunResult, TermState};
+use krill_protocol::api::{AgentKind, LsResult, RunResult, TermState};
 use krill_protocol::errors;
 use krill_protocol::worktree::{
     Repo, RepoListResult, Worktree, WorktreeCreateResult, WorktreeListResult, WorktreeRmResult,
@@ -194,6 +194,91 @@ fn check_removal(project: &Project, first: &Worktree, second: &Worktree) {
             .call::<WorktreeListResult>(&["worktree", "list"])
             .worktrees
             .is_empty()
+    );
+}
+
+#[test]
+fn worktree_remove_closes_live_terminals() {
+    let project = Project::new();
+    let _repo = project.register();
+    let tree = project.create("close-term", &["--setup", "skip"]).worktree;
+    let terminal: RunResult = json_result(&text(
+        project
+            .command(&tree.path)
+            .args(["--json", "terminal", "create", "--", "/bin/sleep", "30"])
+            .output()
+            .unwrap(),
+    ));
+    let running = project.fixture.term();
+    assert_eq!(running.id, terminal.id);
+    assert_eq!(running.state, TermState::Running);
+    let removed: WorktreeRmResult = project.call(&["worktree", "rm", "close-term"]);
+    assert_eq!(removed.id, tree.id);
+    let terms: LsResult = project.call(&["terminal", "list"]);
+    assert!(terms.terms.is_empty());
+}
+
+#[test]
+fn worktree_remove_refuses_replaced_registration() {
+    let project = Project::new();
+    let _repo = project.register();
+    let tree = project.create("old-tree", &["--setup", "skip"]).worktree;
+    let path = tree.path.to_str().unwrap();
+    drop(project.git(&["worktree", "remove", path]));
+    drop(project.git(&["worktree", "add", "-b", "replacement", path, "main"]));
+    assert_eq!(
+        project.error(&project.root, &["worktree", "rm", "old-tree", "--force"]),
+        errors::GIT_FAILED
+    );
+    assert!(tree.path.exists());
+}
+
+#[test]
+fn worktree_remove_preserves_branch_moved_after_git_removal() {
+    let project = Project::new();
+    let wrapper = project.fixture.home.join("git");
+    fs::write(
+        &wrapper,
+        r#"#!/bin/sh
+export PATH="${PATH#*:}"
+if [ "$1 $2" = "worktree remove" ]; then
+    git "$@" && git update-ref refs/heads/race refs/heads/main
+    exit $?
+fi
+exec git "$@"
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o700)).unwrap();
+    let mut paths = vec![project.fixture.home.clone()];
+    paths.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap()));
+    let mut register = project.command(&project.root);
+    let _command = register.env("PATH", std::env::join_paths(paths).unwrap());
+    let _repo: Repo = Project::result(register, &["repo", "add", "."]);
+
+    let tree = project.create("race", &["--setup", "skip"]).worktree;
+    drop(project.git(&[
+        "-c",
+        "user.email=test@example.invalid",
+        "-c",
+        "user.name=Krill Test",
+        "commit",
+        "--allow-empty",
+        "-m",
+        "moved branch tip",
+    ]));
+    let result: WorktreeRmResult = project.call(&["worktree", "rm", "race", "--delete-branch"]);
+    assert!(!tree.path.exists());
+    assert!(!result.branch_deleted);
+    assert!(
+        result
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("tip changed"))
+    );
+    assert_eq!(
+        project.git(&["rev-parse", "refs/heads/race"]),
+        project.git(&["rev-parse", "refs/heads/main"]),
     );
 }
 

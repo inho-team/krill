@@ -181,8 +181,8 @@ fn start_job(ops: &GitOps, method: &str, args: Value) -> Result<Value, RpcError>
                 JobKind::Commit,
                 git::ensure_committable,
                 move |root| {
-                    git::commit(root, &p.message, COMMIT_TIMEOUT)
-                        .map(|commit| JobOutcome::Commit { commit })
+                    git::commit_observed(root, &p.message, COMMIT_TIMEOUT)
+                        .map(|(commit, warning)| JobOutcome::Commit { commit, warning })
                 },
             )
         }

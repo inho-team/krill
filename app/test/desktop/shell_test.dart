@@ -220,7 +220,7 @@ void main() {
     );
     expect(machine.closeCalls, [("kill", 1), ("rm", 1)]);
     expect(
-      machine.calls.indexWhere((call) => call.$1 == "layout.set"),
+      machine.calls.indexWhere((call) => call.$1 == "layout.terminal_set"),
       lessThan(machine.calls.indexWhere((call) => call.$1 == "kill")),
     );
   });
@@ -284,6 +284,38 @@ void main() {
     expect(root.a.panes.single.term, 3);
     expect(root.b.panes.map((p) => p.term), [1, 4]);
     expect(machine.closeCalls, isEmpty);
+  });
+
+  testWidgets("new_tab_replays_the_launch_after_a_lost_reply", (tester) async {
+    final machine = _EditingMachine()..loseRunReply = true;
+    await _show(tester, machine);
+    tester.widget<DesktopTabRow>(find.byType(DesktopTabRow)).onNewTab!();
+    machine.launch.complete({"id": 4});
+    await tester.pumpAndSettle();
+
+    final runs = machine.calls
+        .where((call) => call.$1 == 'term.run_idempotent')
+        .toList();
+    expect(runs, hasLength(2));
+    expect(runs.first.$2['request_id'], isA<String>());
+    expect(runs.first.$2['reconcile_registration'], isTrue);
+    expect(runs.last.$2['request_id'], runs.first.$2['request_id']);
+    expect(machine.layout.spaces.single.tabs.last.root.panes.single.term, 4);
+  });
+
+  testWidgets("split_keeps_the_pty_when_the_saved_layout_reply_is_lost", (
+    tester,
+  ) async {
+    final machine = _EditingMachine()..loseLayoutReply = true;
+    await _show(tester, machine);
+    _firstPane(tester).onSplit(SplitDir.column);
+    machine.launch.complete({"id": 4});
+    await tester.pumpAndSettle();
+
+    expect(machine.closeCalls, isEmpty);
+    final root = machine.layout.spaces.single.tabs.single.root;
+    expect(root.panes.map((pane) => pane.term), [1, 4, 2]);
+    expect(find.text('Could not complete the action'), findsNothing);
   });
 
   testWidgets('blocked_row_focuses_pane', (tester) async {
@@ -465,6 +497,9 @@ class _EditingMachine extends FakeDesktopMachine {
   late Layout document;
   final launch = Completer<JsonObject>();
   void Function()? beforeSave;
+  bool loseRunReply = false;
+  bool loseLayoutReply = false;
+  final _terminalWrites = <String>{};
 
   @override
   Layout get layout => document;
@@ -492,21 +527,60 @@ class _EditingMachine extends FakeDesktopMachine {
       if (method == "kill" || method == "rm") (method, params["id"] as int),
   ];
 
+  Set<int> _registeredTerms(Layout layout) => layout.spaces
+      .expand((space) => space.tabs)
+      .expand((tab) => tab.root.panes)
+      .map((pane) => pane.term)
+      .whereType<int>()
+      .toSet();
+
   @override
   Future<JsonObject> call(String method, [JsonObject params = const {}]) async {
     switch (method) {
       case "layout.set":
+      case "layout.terminal_set":
         calls.add((method, params));
+        final key = params['request_id'] as String?;
+        if (_terminalWrites.contains(key)) {
+          return {...document.toJson(), 'pending_closes': <int>[]};
+        }
         final beforeCall = beforeSave;
         beforeSave = null;
         beforeCall?.call();
         if (params["expect_rev"] != document.rev) {
           throw const RpcFailure(-32009, "stale_rev");
         }
-        return {"rev": document.rev + 1, "spaces": params["spaces"]};
+        final saved = {
+          "rev": document.rev + 1,
+          "spaces": params["spaces"],
+          "pending_closes": <int>[],
+        };
+        if (key != null) {
+          _terminalWrites.add(key);
+          final updated = Layout.fromJson(saved);
+          final retained = _registeredTerms(updated);
+          if (params['terminal'] == null) {
+            for (final id in _registeredTerms(document).difference(retained)) {
+              calls.add(('kill', {'id': id}));
+              calls.add(('rm', {'id': id}));
+            }
+          }
+          acceptLayout(updated);
+        }
+        if (loseLayoutReply) {
+          loseLayoutReply = false;
+          acceptLayout(Layout.fromJson(saved));
+          throw const RpcFailure(-32004, "unavailable");
+        }
+        return saved;
       case "layout.get":
         return document.toJson();
-      case "run":
+      case "term.run_idempotent":
+        calls.add((method, params));
+        if (loseRunReply) {
+          loseRunReply = false;
+          throw const RpcFailure(-32004, "unavailable");
+        }
         return launch.future;
       case "term.wait":
         return {"satisfied": true};

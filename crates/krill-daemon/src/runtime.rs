@@ -7,7 +7,7 @@ use std::ffi::OsStr;
 use std::fmt;
 use std::fs;
 use std::io::{self, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Weak;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -54,9 +54,23 @@ pub struct Runtime {
     pub(crate) store: Arc<crate::store_handle::StoreHandle>,
     executable: PathBuf,
     workers: Mutex<BTreeMap<PathBuf, Worker>>,
+    removing_worktree: Mutex<Option<PathBuf>>,
     saver: Option<JoinHandle<()>>,
     controller: Option<JoinHandle<()>>,
     _lock: CoreLock,
+}
+
+pub(crate) struct WorktreeRemoval<'a>(&'a Runtime);
+
+impl Drop for WorktreeRemoval<'_> {
+    fn drop(&mut self) {
+        let mut removing = self
+            .0
+            .removing_worktree
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        *removing = None;
+    }
 }
 
 impl Runtime {
@@ -177,6 +191,7 @@ impl Runtime {
             store,
             executable,
             workers: Mutex::new(BTreeMap::new()),
+            removing_worktree: Mutex::new(None),
             saver: Some(writer),
             controller: None,
             _lock: lock,
@@ -224,6 +239,21 @@ impl Runtime {
 
     fn workers(&self) -> MutexGuard<'_, BTreeMap<PathBuf, Worker>> {
         self.workers.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn persist_terminal_registration(&self) -> Result<(), RuntimeError> {
+        self.shared.saver.flush().map_err(RuntimeError::from)
+    }
+
+    pub(crate) fn block_worktree_spawns(&self, path: &Path) -> WorktreeRemoval<'_> {
+        let mut removing = self
+            .removing_worktree
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        // Project mutations serialize removals. The workers lock fences a spawn already in flight.
+        let _workers = self.workers();
+        *removing = Some(path.to_path_buf());
+        WorktreeRemoval(self)
     }
 
     /// Lists known terminals in identifier order, including exited records.

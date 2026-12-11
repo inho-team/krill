@@ -1,12 +1,18 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'action_key.dart';
 import 'protocol.dart';
 
 typedef LayoutEdit = Layout Function(Layout current);
 
 class LayoutConflict implements Exception {
   const LayoutConflict();
+}
+
+class TerminalLayoutAction {
+  final key = ActionKey();
+  JsonObject? _request;
 }
 
 class LayoutEditor {
@@ -16,16 +22,51 @@ class LayoutEditor {
   final JsonRpc call;
   final void Function(Layout)? onSaved;
 
-  Future<Layout> apply(LayoutEdit edit) async {
+  Future<Layout> apply(LayoutEdit edit) => _apply((base) => _save(base, edit));
+
+  Future<List<int>> applyTerminal(
+    LayoutEdit edit,
+    TerminalLayoutAction action, {
+    int? terminal,
+  }) async {
+    var pending = <int>[];
+    await _apply((base) async {
+      final request = action._request ??= {
+        'request_id': action.key.requestId,
+        'terminal': ?terminal,
+        'expect_rev': base.rev,
+        'spaces': edit(base).spaces.map((space) => space.toJson()).toList(),
+      };
+      final JsonObject response;
+      try {
+        response = await callOnce(
+          call,
+          'layout.terminal_set',
+          (_) => request,
+          key: action.key,
+        );
+      } on RpcFailure catch (error) {
+        if (error.code == -32009) action._request = null;
+        rethrow;
+      }
+      pending = (response['pending_closes'] as List).cast<int>();
+      final saved = Layout.fromJson(response);
+      onSaved?.call(saved);
+      return saved;
+    });
+    return pending;
+  }
+
+  Future<Layout> _apply(Future<Layout> Function(Layout) save) async {
     try {
-      return await _save(current(), edit);
+      return await save(current());
     } on RpcFailure catch (error) {
       if (error.code != -32009) rethrow;
     }
 
     final latest = Layout.fromJson(await call('layout.get', const {}));
     try {
-      return await _save(latest, edit);
+      return await save(latest);
     } on RpcFailure catch (error) {
       if (error.code == -32009) throw const LayoutConflict();
       rethrow;

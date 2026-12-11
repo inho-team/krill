@@ -1,4 +1,5 @@
-use std::time::Duration;
+use std::collections::BTreeSet;
+use std::time::{Duration, Instant};
 
 use krill_core::text::{Lines, latest_stream_cursor, read_lines};
 use krill_core::{screen, status::AgentState};
@@ -10,9 +11,46 @@ use krill_protocol::errors;
 use krill_protocol::rpc::RpcError;
 use serde_json::Value;
 
-use crate::runtime::{Runtime, TermId, TermInfo, TermState};
+use crate::runtime::{Runtime, RuntimeError, TermId, TermInfo, TermState};
 
-use super::{rpc_error, term_info, value};
+use super::{Server, rpc_error, term_info, value};
+
+pub(super) fn retire(server: &Server, ids: &BTreeSet<u32>, signal: i32) -> BTreeSet<u32> {
+    let runtime = &server.runtime;
+    for &id in ids {
+        if !exited_or_missing(runtime, TermId(id)) {
+            drop(runtime.signal(TermId(id), signal));
+        }
+    }
+    let deadline = Instant::now() + Duration::from_secs(2);
+    ids.iter()
+        .copied()
+        .filter(|&id| {
+            let term = TermId(id);
+            if !exited_or_missing(runtime, term) {
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                drop(runtime.wait_terminal(term, remaining, |info| {
+                    matches!(info.state, TermState::Exited(_))
+                }));
+            }
+            match runtime.remove_exited(term) {
+                Ok(()) | Err(RuntimeError::UnknownTerminal(_)) => {
+                    server.browser.terminal_removed(id);
+                    true
+                }
+                Err(_) => false,
+            }
+        })
+        .collect()
+}
+
+fn exited_or_missing(runtime: &Runtime, id: TermId) -> bool {
+    match runtime.terminal(id) {
+        Ok(info) => matches!(info.state, TermState::Exited(_)),
+        Err(RuntimeError::UnknownTerminal(_)) => true,
+        Err(_) => false,
+    }
+}
 
 pub(super) fn read(runtime: &Runtime, params: TermReadParams) -> Result<Value, RpcError> {
     let (info, tail) = runtime.output_snapshot(TermId(params.id))?;

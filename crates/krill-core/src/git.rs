@@ -30,7 +30,7 @@ pub use pick::{PickKind, pick, sequence};
 pub use porcelain::GitWorktree;
 pub use push::push;
 pub use status::{diff, status};
-pub use write::{checkout, commit, ensure_committable, stage, unstage};
+pub use write::{checkout, commit, commit_observed, ensure_committable, stage, unstage};
 
 use krill_protocol::git::GitOperation;
 
@@ -254,7 +254,7 @@ pub fn common_dir(path: &Path) -> Result<PathBuf, GitError> {
 ///
 /// Returns a Git error if the Git directory cannot be found.
 pub fn operation(root: &Path) -> Result<Option<GitOperation>, GitError> {
-    let dir = decode_root(checked(root, ["rev-parse", "--absolute-git-dir"])?)?;
+    let dir = git_dir(root)?;
     Ok([
         ("CHERRY_PICK_HEAD", GitOperation::CherryPick),
         ("REVERT_HEAD", GitOperation::Revert),
@@ -264,6 +264,15 @@ pub fn operation(root: &Path) -> Result<Option<GitOperation>, GitError> {
     ]
     .into_iter()
     .find_map(|(marker, operation)| dir.join(marker).exists().then_some(operation)))
+}
+
+/// Returns the private Git administration directory for this worktree.
+///
+/// # Errors
+///
+/// Returns a Git error when the directory cannot be located.
+pub fn git_dir(root: &Path) -> Result<PathBuf, GitError> {
+    decode_root(checked(root, ["rev-parse", "--absolute-git-dir"])?)
 }
 
 /// Resolves a revision to a full commit name without letting it act as an option.
@@ -444,6 +453,41 @@ pub fn branch_delete(repo: &Path, name: &str) -> Result<(), GitError> {
     checked(repo, ["branch", "-D", "--", name]).map(|_| ())
 }
 
+/// Reads the current object of a local branch, if the branch exists.
+///
+/// # Errors
+///
+/// Returns a Git error when the ref cannot be inspected.
+pub fn branch_tip(repo: &Path, name: &str) -> Result<Option<String>, GitError> {
+    let reference = format!("refs/heads/{name}");
+    optional_text(
+        repo,
+        [
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "--end-of-options",
+            &reference,
+        ],
+    )
+}
+
+/// Removes the branch ref only if its tip matches the supplied object and it is not checked out.
+///
+/// # Errors
+///
+/// Returns a Git error when the ref changed, is in use, or cannot be removed.
+pub fn branch_delete_at(repo: &Path, name: &str, tip: &str) -> Result<(), GitError> {
+    if worktree_list(repo)?
+        .iter()
+        .any(|tree| tree.branch.as_deref() == Some(name))
+    {
+        return Err(GitError::message("the branch is checked out"));
+    }
+    let reference = format!("refs/heads/{name}");
+    checked(repo, ["update-ref", "--no-deref", "-d", &reference, tip]).map(|_| ())
+}
+
 /// Lists Git worktrees using the NUL-delimited porcelain format.
 ///
 /// # Errors
@@ -480,15 +524,6 @@ fn checked_output(output: Output) -> Result<Vec<u8>, GitError> {
 
 fn run(repo: &Path, args: impl IntoIterator<Item = impl AsRef<OsStr>>) -> Result<Output, GitError> {
     Ok(capture::run(command(repo, args), TIMEOUT)?)
-}
-
-/// Runs a Git command that may take longer than [`TIMEOUT`], such as one with hooks.
-fn checked_within(
-    repo: &Path,
-    args: impl IntoIterator<Item = impl AsRef<OsStr>>,
-    timeout: Duration,
-) -> Result<Vec<u8>, GitError> {
-    checked_output(run_within(repo, args, timeout)?)
 }
 
 fn run_within(

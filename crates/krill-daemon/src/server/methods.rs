@@ -134,12 +134,7 @@ pub(super) fn dispatch<'a>(
         PROMPT_ANSWER => {
             params(request.params).and_then(|params| answer_prompt(&server.runtime, &params))
         }
-        krill_protocol::layout::LAYOUT_GET => {
-            params::<Empty>(request.params).and_then(|_| layout::get(&server.runtime))
-        }
-        krill_protocol::layout::LAYOUT_SET => {
-            params(request.params).and_then(|params| layout::set(&server.runtime, params))
-        }
+        method if method.starts_with("layout.") => layout::call(server, method, request.params),
         api::DAEMON_STOP => params::<Empty>(request.params).and_then(|empty| {
             reply.stop = true;
             value(empty)
