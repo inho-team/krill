@@ -4,6 +4,7 @@ use std::env;
 use std::path::PathBuf;
 
 use clap::Args;
+use krill_client::ConnectOptions;
 use serde::Serialize;
 
 use super::{Error, options};
@@ -78,7 +79,8 @@ pub(super) fn execute(args: &Update, json: bool) -> Result<(), Error> {
         std::fs::create_dir_all(&dir)?;
         transaction::Install::open(&dir)?
     };
-    let applied = install.apply(&fetcher, &release, target, &options()?)?;
+    let daemon_options = local_daemon_options()?;
+    let applied = install.apply(&fetcher, &release, target, daemon_options.as_ref())?;
     let updated = Updated {
         from: current.to_string(),
         to: release.version.to_string(),
@@ -98,6 +100,11 @@ pub(super) fn execute(args: &Update, json: bool) -> Result<(), Error> {
         ))?;
     }
     Ok(())
+}
+
+fn local_daemon_options() -> Result<Option<ConnectOptions>, Error> {
+    // The Windows CLI uses remote daemons and its own binaries update independently.
+    (!cfg!(windows)).then(options).transpose()
 }
 
 fn checked(result: &Checked, json: bool) -> Result<(), Error> {

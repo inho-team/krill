@@ -13,8 +13,11 @@ use serde::{Deserialize, Serialize};
 use super::daemon::{self, Session};
 use super::fetch::Fetcher;
 use super::install::{self, Helper};
-use super::release::Release;
+use super::release::{Release, Version};
 use crate::commands::Error;
+
+#[cfg(test)]
+mod tests;
 
 const SESSION_FILES: &[&str] = &[
     "state.json",
@@ -43,7 +46,7 @@ pub(super) struct Applied {
 #[derive(Deserialize, Serialize)]
 struct Journal {
     phase: Phase,
-    session: Session,
+    session: Option<Session>,
     previous: Option<Previous>,
     probe: Option<Session>,
     #[serde(default)]
@@ -80,7 +83,7 @@ impl Install {
             if matches!(journal.phase, Phase::Committed) {
                 install.cleanup(&journal)?;
             } else {
-                let _session = journal.session.lock()?;
+                let _session = journal.session.as_ref().map(Session::lock).transpose()?;
                 install.rollback(&mut journal)?;
             }
         }
@@ -94,7 +97,7 @@ impl Install {
         fetcher: &Fetcher,
         release: &Release,
         target: &str,
-        options: &ConnectOptions,
+        options: Option<&ConnectOptions>,
     ) -> Result<Applied, Error> {
         daemon::create_private(&self.stage)?;
         let result = self.apply_staged(fetcher, release, target, options);
@@ -109,14 +112,28 @@ impl Install {
         fetcher: &Fetcher,
         release: &Release,
         target: &str,
-        options: &ConnectOptions,
+        options: Option<&ConnectOptions>,
     ) -> Result<Applied, Error> {
         let unpacked = install::prepare(fetcher, release, target, &self.stage)?;
-        let session = Session::from_paths(&options.paths)?;
-        let _session = session.lock()?;
-        let previous = previous(&session, options)?;
-        let probe = previous.is_none().then(Session::isolated);
-        let helper = Helper::prepare(&unpacked, &self.stage)?;
+        self.apply_unpacked(&unpacked, release.version, options)
+    }
+
+    fn apply_unpacked(
+        &self,
+        unpacked: &Path,
+        version: Version,
+        options: Option<&ConnectOptions>,
+    ) -> Result<Applied, Error> {
+        let session = options
+            .map(|options| Session::from_paths(&options.paths))
+            .transpose()?;
+        let _session = session.as_ref().map(Session::lock).transpose()?;
+        let previous = match session.as_ref().zip(options) {
+            Some((session, options)) => previous(session, options)?,
+            None => None,
+        };
+        let probe = (session.is_some() && previous.is_none()).then(Session::isolated);
+        let helper = Helper::prepare(unpacked, &self.stage)?;
         let saved_binaries = self.keep_binaries()?;
         let mut journal = Journal {
             phase: Phase::Stopping,
@@ -129,7 +146,7 @@ impl Install {
             saved_state: BTreeSet::new(),
         };
         self.write(&journal)?;
-        let result = self.cutover(&mut journal, &unpacked, release);
+        let result = self.cutover(&mut journal, unpacked, version);
         if let Err(error) = result {
             if matches!(journal.phase, Phase::Committed) {
                 return Err(error);
@@ -152,23 +169,25 @@ impl Install {
         &self,
         journal: &mut Journal,
         unpacked: &Path,
-        release: &Release,
+        version: Version,
     ) -> Result<(), Error> {
-        if journal.previous.is_some() {
-            journal.session.stop(None)?;
-            journal.saved_state = self.keep_state(&journal.session)?;
+        if journal.previous.is_some()
+            && let Some(session) = &journal.session
+        {
+            session.stop(None)?;
+            journal.saved_state = self.keep_state(session)?;
         }
         self.advance(journal, Phase::Applying)?;
         for binary in install::binary_names() {
             let source = unpacked.join(&binary);
-            File::open(&source)?.sync_all()?;
+            sync_file(&source)?;
             install::replace(&source, &self.dir.join(&binary))?;
         }
         sync_dir(&self.dir)?;
         if let Some(helper) = &journal.helper {
             helper.activate(unpacked)?;
         }
-        let mut child = self.start_candidate(journal, release)?;
+        let mut child = self.start_candidate(journal, version)?;
         if let Err(error) = self.advance(journal, Phase::Committed) {
             if !matches!(journal.phase, Phase::Committed)
                 && let Some(child) = &mut child
@@ -183,14 +202,16 @@ impl Install {
     fn start_candidate(
         &self,
         journal: &mut Journal,
-        release: &Release,
+        version: Version,
     ) -> Result<Option<Child>, Error> {
+        let Some(session) = journal.probe.as_ref().or(journal.session.as_ref()).cloned() else {
+            return Ok(None);
+        };
         let executable = self
             .dir
             .join(format!("krill-daemon{}", env::consts::EXE_SUFFIX));
-        let expected = daemon::build_id(&executable, release.version)?;
+        let expected = daemon::build_id(&executable, version)?;
         let isolated = journal.probe.is_some();
-        let session = journal.probe.as_ref().unwrap_or(&journal.session).clone();
         let mut child = session.start(&executable, &expected, isolated, |pid| {
             self.record_launch(journal, pid)
         })?;
@@ -206,27 +227,30 @@ impl Install {
         if matches!(journal.phase, Phase::Applying) {
             if let Some(probe) = &journal.probe {
                 probe.stop(journal.pending)?;
-            } else {
-                journal.session.stop(journal.pending)?;
-                self.restore_state(journal)?;
+            } else if let Some(session) = &journal.session {
+                session.stop(journal.pending)?;
+                self.restore_state(session, journal)?;
             }
             self.restore_binaries(journal)?;
             if let Some(helper) = &journal.helper {
                 helper.rollback(&self.stage)?;
             }
-        } else if matches!(journal.phase, Phase::Stopping) && journal.previous.is_some() {
-            journal.session.stop(None)?;
+        } else if matches!(journal.phase, Phase::Stopping)
+            && journal.previous.is_some()
+            && let Some(session) = &journal.session
+        {
+            session.stop(None)?;
         }
         if !matches!(journal.phase, Phase::Restarting) {
             journal.pending = None;
             self.advance(journal, Phase::Restarting)?;
         }
-        if let Some(previous) = &journal.previous {
-            match journal.session.wait_for_launch(journal.pending)? {
+        if let (Some(session), Some(previous)) = (&journal.session, &journal.previous) {
+            match session.wait_for_launch(journal.pending)? {
                 Some((_, info)) if info.build_id == previous.build => {}
                 Some(_) => return Err(Error::failure("복구한 빌드와 다른 데몬이 실행 중입니다")),
                 None => {
-                    let session = journal.session.clone();
+                    let session = session.clone();
                     let exe = previous.exe.clone();
                     let build = previous.build.clone();
                     drop(
@@ -251,7 +275,7 @@ impl Install {
         for name in install::binary_names() {
             let original = self.dir.join(&name);
             if original.try_exists()? {
-                fs::hard_link(original, backup.join(&name))?;
+                preserve_binary(&original, &backup.join(&name))?;
                 let _inserted = exists.insert(name);
             }
         }
@@ -266,7 +290,7 @@ impl Install {
             if journal.saved_binaries.contains(&name) {
                 let tmp = backup.join(format!("{name}.restore"));
                 remove_file(&tmp)?;
-                fs::hard_link(backup.join(&name), &tmp)?;
+                preserve_binary(&backup.join(&name), &tmp)?;
                 install::replace(&tmp, &dest)?;
             } else {
                 remove_file(&dest)?;
@@ -291,8 +315,8 @@ impl Install {
         Ok(exists)
     }
 
-    fn restore_state(&self, journal: &Journal) -> io::Result<()> {
-        let paths = journal.session.paths();
+    fn restore_state(&self, session: &Session, journal: &Journal) -> io::Result<()> {
+        let paths = session.paths();
         let backup = self.stage.join("state");
         let tmp = paths.root.join(".update.restore.tmp");
         for name in SESSION_FILES {
@@ -374,7 +398,24 @@ fn previous(session: &Session, options: &ConnectOptions) -> Result<Option<Previo
 
 pub(super) fn copy_synced(source: &Path, target: &Path) -> io::Result<()> {
     let _bytes = fs::copy(source, target)?;
-    File::open(target)?.sync_all()
+    sync_file(target)
+}
+
+fn preserve_binary(source: &Path, target: &Path) -> io::Result<()> {
+    // Windows installs can sit on a volume without hard-link support.
+    if cfg!(windows) {
+        copy_synced(source, target)
+    } else {
+        fs::hard_link(source, target)
+    }
+}
+
+fn sync_file(path: &Path) -> io::Result<()> {
+    File::options()
+        .read(true)
+        .write(cfg!(windows))
+        .open(path)?
+        .sync_all()
 }
 
 pub(super) fn sync_dir(path: &Path) -> io::Result<()> {
