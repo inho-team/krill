@@ -95,12 +95,12 @@ impl DocStore {
         let mut state = self.lock();
         let applied = apply::execute(conn, steps, &state.docs)?;
         for update in applied.updates {
-            self.apply_update(&mut state, conn, update);
+            self.apply_update(&mut state, update);
         }
         Ok(applied.result)
     }
 
-    fn apply_update(&self, state: &mut State, conn: ConnId, update: DocUpdate) {
+    fn apply_update(&self, state: &mut State, update: DocUpdate) {
         let State { docs, observers } = state;
         match update {
             DocUpdate::Text {
@@ -117,13 +117,8 @@ impl DocStore {
                 for observer in observers {
                     observer.changed(&path, doc.version, &changes);
                 }
-                self.send(
-                    doc,
-                    &path,
-                    DocEventKind::Changed,
-                    Some(&changes),
-                    Some(conn),
-                );
+                // edit.apply only acknowledges success; the caller needs the changes too.
+                self.send(doc, &path, DocEventKind::Changed, Some(&changes), None);
             }
             DocUpdate::Rename { from, to } => self.rename_open(state, &from, &to),
             DocUpdate::Delete(path) => {

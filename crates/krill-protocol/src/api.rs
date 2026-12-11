@@ -298,6 +298,9 @@ pub struct RunParams {
     /// Working directory for the program.
     pub cwd: PathBuf,
     /// Environment variable pairs supplied to the program.
+    ///
+    /// The daemon fills missing `HOME`, `USER`, `LOGNAME`, `SHELL`, `PATH`,
+    /// and `TMPDIR` from its own environment when available. Supplied values take precedence.
     pub env: Vec<(String, String)>,
     /// Optional user-facing name.
     pub label: Option<String>,

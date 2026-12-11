@@ -8,6 +8,7 @@ import 'package:krill_app/editor/registry.dart';
 import 'package:krill_app/editor/syntax.dart';
 import 'package:krill_app/l10n/app_localizations.dart';
 import 'package:krill_app/l10n/delegates.dart';
+import 'package:krill_app/model/protocol.dart' show RpcFailure;
 import 'package:material_ui/material_ui.dart';
 import 'package:re_editor/re_editor.dart';
 
@@ -114,6 +115,41 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(milliseconds: 10));
     scroll.dispose();
+    await tester.runAsync(doc.close);
+    doc.dispose();
+  }, variant: _mac);
+
+  testWidgets('reconnected_view_loads_workspace_edit_made_while_offline', (
+    tester,
+  ) async {
+    final rpc = FakeEditorRpc();
+    final doc = EditorDocument(path: path, rpc: rpc);
+    await tester.runAsync(doc.open);
+    await _pump(tester, EditorView(doc: doc));
+    final editor = find.byType(CodeEditor);
+    final controller = tester.widget<CodeEditor>(editor).controller!;
+    expect(controller.text, 'abc');
+
+    rpc.openError = const RpcFailure(-1, 'unavailable');
+    rpc.text = 'workspace edit';
+    rpc.version = 2;
+    rpc.dirty = true;
+    await tester.pump();
+    expect(controller.text, 'abc');
+
+    await tester.runAsync(() async {
+      rpc.openError = null;
+      rpc.reconnect(recoveredText: rpc.text, recoveredVersion: rpc.version);
+      await Future<void>.delayed(Duration.zero);
+    });
+    await tester.pumpAndSettle();
+    expect(rpc.called('doc.open'), hasLength(2));
+    expect(tester.widget<CodeEditor>(editor).controller, same(controller));
+    expect(controller.text, 'workspace edit');
+    expect(doc.version, 2);
+    expect(doc.dirty, isTrue);
+
+    await tester.pumpWidget(const SizedBox());
     await tester.runAsync(doc.close);
     doc.dispose();
   }, variant: _mac);

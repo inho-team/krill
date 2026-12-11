@@ -131,6 +131,46 @@ fn doc_events_reach_only_openers() {
 }
 
 #[test]
+fn workspace_edit_notifies_caller_and_is_visible_on_reconnect() {
+    let mut daemon = Daemon::new();
+    let mut caller = daemon.client();
+    let file = project(&daemon, &mut caller).join("workspace-edit.txt");
+    fs::write(&file, "old").unwrap();
+    let open = caller.call("doc.open", json!({"path":file}));
+    let _lease = caller.call(
+        "doc.lease",
+        json!({"key":{"request_id":"lease"},"path":file}),
+    );
+    let mut desktop = daemon.client();
+    let before = desktop.call("doc.open", json!({"path":file}));
+    assert_eq!(before["text"], "old");
+    drop(desktop);
+
+    let events = subscribe(&mut caller);
+    let changes = json!([{"text":"workspace edit"}]);
+    let result = caller.call(
+        "edit.apply",
+        json!({"key":{"request_id":"apply"},"steps":[
+            {"kind":"text","path":file,"base":{"version":open["version"]},"changes":changes}
+        ]}),
+    );
+    assert_eq!(result, json!({"applied":true,"conflicts":[]}));
+    let event = caller.event(events);
+    assert_eq!(event["type"], "doc");
+    assert_eq!(event["kind"], "changed");
+    assert_eq!(event["path"], open["path"]);
+    assert_eq!(event["version"], 2);
+    assert_eq!(event["dirty"], true);
+    assert_eq!(event["changes"], changes);
+
+    let mut desktop = daemon.client();
+    let reopened = desktop.call("doc.open", json!({"path":file}));
+    assert_eq!(reopened["version"], event["version"]);
+    assert_eq!(reopened["text"], "workspace edit");
+    assert_eq!(reopened["dirty"], true);
+}
+
+#[test]
 fn doc_open_path_matches_event_path() {
     let mut daemon = Daemon::new();
     let mut writer = daemon.client();

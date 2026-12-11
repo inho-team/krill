@@ -8,7 +8,10 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use krill_core::lsp::{client, jsonrpc};
-use krill_protocol::{errors, lsp::LspReplyError};
+use krill_protocol::{
+    errors,
+    lsp::{Lang, LspReplyError},
+};
 use rustix::event::PollFlags;
 use serde_json::{Map, Value, json};
 
@@ -135,7 +138,10 @@ fn initialize(output: &mut Output<'_>, options: Option<&Value>) -> io::Result<Op
             .unwrap_or_else(PoisonError::into_inner);
     };
     output.send(&notification("initialized", json!({})))?;
-    if let Some(settings) = &instance.settings {
+    // Pyright waits for the initial configuration to initialize its workspace.
+    if instance.settings.is_some() || instance.key.lang == Lang::Python {
+        let empty_settings = json!({});
+        let settings = instance.settings.as_ref().unwrap_or(&empty_settings);
         output.send_queued(&notification(
             "workspace/didChangeConfiguration",
             json!({"settings": settings}),

@@ -82,8 +82,8 @@ class FakeEditorRpc implements EditorRpc {
       if (name == method) args,
   ];
 
-  void reconnect({required String recoveredText}) {
-    version = 1;
+  void reconnect({required String recoveredText, int recoveredVersion = 1}) {
+    version = recoveredVersion;
     lease = null;
     you = other;
     text = recoveredText;
