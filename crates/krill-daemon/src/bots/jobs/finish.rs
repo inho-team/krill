@@ -2,11 +2,11 @@
 
 use std::path::Path;
 
-use krill_core::bots::inbox::{self, InboxKind, NewInbox};
-use krill_core::bots::jobs::{self, JOB_NOT_FOUND, Job, Notify, RunStatus};
-use krill_core::orch::messages::{self, Address, NewMessage};
+use krill_ai::bots::inbox::{self, InboxKind, NewInbox};
+use krill_ai::bots::jobs::{self, JOB_NOT_FOUND, Job, Notify, RunStatus};
+use krill_ai::orch::messages::{self, Address, NewMessage};
+use krill_ai::transcript::{ReadOutcome, Reader};
 use krill_core::store::{StoreError, Transaction};
-use krill_core::transcript::{ReadOutcome, Reader};
 use krill_protocol::agent::{AgentSession, ChatItem, ChatRole};
 use krill_protocol::api::AgentKind;
 

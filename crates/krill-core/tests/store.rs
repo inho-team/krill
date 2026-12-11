@@ -193,6 +193,3 @@ fn receipt_peek_does_not_reserve() {
     );
     assert_eq!(peeked(&mut store, &second), Some(Reservation::Conflict));
 }
-
-#[path = "store/orchestration.rs"]
-mod orchestration;

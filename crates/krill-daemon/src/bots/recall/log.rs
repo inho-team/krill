@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 
 use jiff::{civil::DateTime, tz::TimeZone};
-use krill_core::bots::memory::{self, Section};
+use krill_ai::bots::memory::{self, Section};
 
 use super::Hits;
 

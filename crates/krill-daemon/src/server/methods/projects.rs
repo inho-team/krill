@@ -1,9 +1,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::PoisonError;
 
-use krill_core::git::{self, GitError};
 use krill_core::store::{Store, StoreError};
-use krill_core::worktree::{self, Record, Selector, WorktreeError};
+use krill_ide::git::{self, GitError};
+use krill_ide::worktree::{self, Record, Selector, WorktreeError};
 use krill_protocol::api::{self, Empty};
 use krill_protocol::errors;
 use krill_protocol::rpc::RpcError;

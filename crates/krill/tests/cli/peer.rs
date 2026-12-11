@@ -507,7 +507,7 @@ fn doctor_ignores_empty_holder_that_exits() {
     peer.success(id, &info);
     assert!(cli.wait().success());
     let returned: DaemonInfoResult = json_result(&read_pipe(cli.0.stdout.take().unwrap()));
-    assert!(returned.holders.is_empty());
+    assert_eq!(returned.holders, []);
 }
 
 #[test]
@@ -592,7 +592,7 @@ fn doctor_reports_idle_and_undrained_holders() {
     let response: serde_json::Value = json(&output);
     assert_eq!(response["ok"], false);
     assert_eq!(cli.wait().code(), Some(1));
-    assert!(read_pipe(cli.0.stderr.take().unwrap()).is_empty());
+    assert_eq!(read_pipe(cli.0.stderr.take().unwrap()), "");
     let errors = response["error"]["message"].as_str().unwrap();
     assert!(errors.contains("PID 101"));
     assert!(errors.contains("PID 102"));
@@ -741,7 +741,7 @@ fn json_rpc_failure_preserves_code_and_next() {
     assert_eq!(response["ok"], false);
     assert_eq!(response["error"]["code"], krill_protocol::errors::TIMEOUT);
     assert_eq!(response["error"]["next"], next);
-    assert!(read_pipe(cli.0.stderr.take().unwrap()).is_empty());
+    assert_eq!(read_pipe(cli.0.stderr.take().unwrap()), "");
 }
 
 #[test]

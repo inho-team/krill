@@ -141,7 +141,7 @@ fn roundtrip_every_message() {
                 assert_eq!(&payload[..8], &offset.to_le_bytes());
                 assert_eq!(&payload[8..], bytes);
             }
-            Msg::Release { .. } | Msg::Goodbye | Msg::Drain => assert!(payload.is_empty()),
+            Msg::Release { .. } | Msg::Goodbye | Msg::Drain => assert_eq!(payload, b""),
             _ => assert!(
                 serde_json::from_slice::<serde_json::Value>(payload)
                     .unwrap()

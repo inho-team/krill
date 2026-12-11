@@ -3,8 +3,8 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-use krill_core::git::{self, GitWorktree};
 use krill_core::store::kv;
+use krill_ide::git::{self, GitWorktree};
 use krill_protocol::errors;
 use krill_protocol::rpc::RpcError;
 use krill_protocol::worktree::{Repo, Worktree, WorktreeRmParams, WorktreeRmResult};

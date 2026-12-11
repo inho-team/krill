@@ -13,12 +13,12 @@ use std::path::Path;
 
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
-use krill_core::bots::Party;
-use krill_core::bots::agenda::{self, AgendaItem};
-use krill_core::bots::config::QuietHours;
-use krill_core::bots::jobs::{self, Claim, Job, JobRunSummary, NewJob, Notify};
-use krill_core::bots::registry::{self, Bot, BotRole};
-use krill_core::bots::tickets::{self, Ticket, TicketFilter, TicketStatus};
+use krill_ai::bots::Party;
+use krill_ai::bots::agenda::{self, AgendaItem};
+use krill_ai::bots::config::QuietHours;
+use krill_ai::bots::jobs::{self, Claim, Job, JobRunSummary, NewJob, Notify};
+use krill_ai::bots::registry::{self, Bot, BotRole};
+use krill_ai::bots::tickets::{self, Ticket, TicketFilter, TicketStatus};
 use krill_core::status::AgentState;
 use krill_core::store::{StoreError, Transaction};
 use sha2::{Digest, Sha256};
@@ -621,12 +621,12 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     use jiff::tz::TimeZone;
-    use krill_core::bots::Party;
-    use krill_core::bots::agenda::{self, AgendaKind, NewAgenda};
-    use krill_core::bots::config::QuietHours;
-    use krill_core::bots::jobs::{self as core_jobs, RunStatus};
-    use krill_core::bots::registry::{self, BotAgent, BotRole, NewBot};
-    use krill_core::bots::tickets::{self, NewTicket, TicketPatch, TicketStatus};
+    use krill_ai::bots::Party;
+    use krill_ai::bots::agenda::{self, AgendaKind, NewAgenda};
+    use krill_ai::bots::config::QuietHours;
+    use krill_ai::bots::jobs::{self as core_jobs, RunStatus};
+    use krill_ai::bots::registry::{self, BotAgent, BotRole, NewBot};
+    use krill_ai::bots::tickets::{self, NewTicket, TicketPatch, TicketStatus};
     use krill_core::store::Store;
 
     use super::*;

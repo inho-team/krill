@@ -6,8 +6,8 @@ use std::sync::{Arc, Weak};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use krill_ai::transcript::MAX_TEXT;
 use krill_core::status::AgentState;
-use krill_core::transcript::MAX_TEXT;
 use krill_protocol::agent::{
     AGENT_SESSION_REPORT, AgentSessionReportParams, CHAT_REPLY, CHAT_SUBSCRIBE, ChatReplyParams,
     ChatSubscribeResult, PROMPT_ANSWER, PromptAnswerParams,

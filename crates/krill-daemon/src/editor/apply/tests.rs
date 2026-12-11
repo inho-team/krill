@@ -1,6 +1,6 @@
 use std::{fs, path::Path};
 
-use krill_core::editor::file::hash;
+use krill_ide::editor::file::hash;
 use krill_protocol::editor::Base;
 
 use super::Step;
@@ -203,7 +203,7 @@ fn create_existing_conflicts_unless_flags() {
             .unwrap()
             .applied
     );
-    assert!(fs::read(&f.path).unwrap().is_empty());
+    assert_eq!(fs::read(&f.path).unwrap(), b"");
 }
 
 #[test]

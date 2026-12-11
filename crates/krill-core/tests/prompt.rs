@@ -50,7 +50,7 @@ fn unrecognized_dialog_has_no_options() {
         "1. Yes\n2. No\n10. Maybe",
     ] {
         let screen = format!("Do you want to proceed?\n{options}");
-        assert!(read(AgentKind::Claude, &screen).unwrap().options.is_empty());
+        assert_eq!(read(AgentKind::Claude, &screen).unwrap().options, []);
     }
     assert!(read(AgentKind::Codex, "Arbitrary output\n1. Yes\n2. No").is_none());
 }

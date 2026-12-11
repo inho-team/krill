@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, mpsc};
 use std::thread;
 
-use krill_core::bots::memory::store;
+use krill_ai::bots::memory::store;
 use krill_core::store::{StoreError, Transaction};
 use krill_protocol::bots::Recall;
 use krill_protocol::errors;
@@ -25,7 +25,7 @@ struct Slot;
 impl Slot {
     fn acquire() -> Result<Self, RpcError> {
         ACTIVE
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |count| {
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |count| {
                 (count < MAX_RECALLS).then_some(count + 1)
             })
             .map(|_| Self)

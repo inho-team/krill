@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 
-use krill_core::search::{self, TextQuery};
+use krill_ide::search::{self, TextQuery};
 use krill_protocol::api::Event;
 use krill_protocol::errors::SEARCH_TOO_MANY;
 

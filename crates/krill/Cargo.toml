@@ -26,6 +26,8 @@ signal-hook = { version = "=0.4.6", default-features = false }
 
 [dev-dependencies]
 krill-core = { path = "../krill-core" }
+krill-ide = { path = "../krill-ide" }
+krill-ai = { path = "../krill-ai" }
 krill-daemon = { path = "../krill-daemon" }
 
 [target.'cfg(unix)'.dev-dependencies]

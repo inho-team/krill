@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use krill_core::bots::registry::BotAgent;
+use krill_ai::bots::registry::BotAgent;
 use serde_json::Value;
 
 /// How long one launch may take before the child is killed.

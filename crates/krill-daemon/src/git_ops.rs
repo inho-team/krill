@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::thread;
 
-use krill_core::git::{self, GitError};
+use krill_ide::git::{self, GitError};
 use krill_protocol::errors::{GIT_BUSY, NOT_A_REPOSITORY};
 use krill_protocol::git::{GitJob, JobKind, JobOutcome, JobStarted};
 use serde_json::Value;

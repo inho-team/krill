@@ -176,7 +176,7 @@ fn cr_then_lf_edit_merges_lines() {
 #[test]
 fn viewport_bounds_and_cap() {
     let h = Highlighter::new("rust", "a\nb\nc".into()).unwrap();
-    assert!(spans_of(&h, 5, 3).is_empty());
+    assert_eq!(spans_of(&h, 5, 3), []);
     assert_eq!(
         spans_of(&h, 0, 10_000)
             .iter()
@@ -326,5 +326,5 @@ fn dispose_drops_state() {
     h.edit(&[replace(0, 3, 0, 4, "b")], 1);
     let disposed = h.spans(2, 0, 0);
     assert_eq!(disposed.version, 0);
-    assert!(disposed.lines.is_empty());
+    assert_eq!(disposed.lines, []);
 }

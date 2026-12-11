@@ -8,7 +8,7 @@ use krill_core::status::book::Book;
 use krill_core::status::osc::parse_body;
 use krill_core::status::{AgentState, ReportedState};
 use krill_core::tail::TailSlice;
-use krill_core::terminal_archive::Archive;
+use krill_ide::terminal_archive::Archive;
 use krill_protocol::holder::{HolderWelcome, Msg};
 use krill_protocol::paths::SessionPaths;
 

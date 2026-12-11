@@ -253,7 +253,7 @@ fn decide_answer_wakes_coordinator_and_resumes_task() {
     let result: Value = client.call(wire::DECISION_ANSWER, &request).unwrap();
     assert_eq!(result["decision"]["status"], "answered");
     assert_eq!(list()["tasks"][0]["status"], "ready");
-    assert!(user_inbox(&client, false).items.is_empty());
+    assert_eq!(user_inbox(&client, false).items, []);
     until(|| {
         f.ok(&["terminal", "read", "--terminal", &terminal])
             .contains("coordinator-input:You have 1")
@@ -583,7 +583,7 @@ fn oversized_creation_does_not_commit() {
         ..open_request(&terminal, None)
     };
     assert_decision_size_error(&client, wire::DECIDE, &request);
-    assert!(user_inbox(&client, false).items.is_empty());
+    assert_eq!(user_inbox(&client, false).items, []);
     assert_eq!(
         call(&f, &terminal, &["task-list"])["tasks"][0]["status"],
         "ready"

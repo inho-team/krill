@@ -290,12 +290,16 @@ fn local(home: &str) -> Session {
 }
 
 fn daemon_exe() -> PathBuf {
-    std::env::current_exe()
-        .unwrap()
+    // The test binary sits at a different depth under the profile directory
+    // depending on Cargo's build-dir layout, so search upward for the daemon.
+    let test = std::env::current_exe().unwrap();
+    let daemon = test
         .ancestors()
-        .nth(2)
-        .unwrap()
-        .join("krill-daemon")
+        .skip(1)
+        .map(|dir| dir.join("krill-daemon"))
+        .find(|daemon| daemon.is_file());
+    assert!(daemon.is_some(), "no krill-daemon above {}", test.display());
+    daemon.unwrap()
 }
 
 fn isolated(name: &str, test: impl FnOnce(&str)) {

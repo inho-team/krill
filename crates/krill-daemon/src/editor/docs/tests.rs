@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Instant;
 
-use krill_core::editor::file::hash;
+use krill_ide::editor::file::hash;
 use krill_protocol::api::Event;
 use krill_protocol::editor::{DocEventKind, Holder};
 use krill_protocol::rpc::RpcError;
@@ -514,7 +514,7 @@ fn recovery_sweep_retries_unsaved_disconnects() {
     fs::write(&dir, b"obstruction").unwrap();
     f.docs.disconnect(a.conn);
     assert_eq!(f.docs.open_count(), 1);
-    assert!(f.docs.openers(&f.path).is_empty());
+    assert_eq!(f.docs.openers(&f.path), []);
     fs::remove_file(&dir).unwrap();
     f.docs.sweep_recovery();
     assert_eq!(f.docs.open_count(), 0);
@@ -607,7 +607,7 @@ fn checkpoint_coalesces_document_changes_and_save_removes_it() {
         .docs
         .change(actor.conn, &f.path, version, &[replacement("two")])
         .unwrap();
-    assert!(f.docs.recovery_drafts().unwrap().is_empty());
+    assert_eq!(f.docs.recovery_drafts().unwrap(), []);
     assert_eq!(
         f.docs.recovery_wake.wait(
             Instant::now() + std::time::Duration::from_secs(1),
@@ -625,5 +625,5 @@ fn checkpoint_coalesces_document_changes_and_save_removes_it() {
     f.docs.checkpoint_pending();
     assert_eq!(f.docs.recovery_drafts().unwrap(), drafts);
     let _hash = f.docs.save(actor.conn, &f.path, None, false).unwrap();
-    assert!(f.docs.recovery_drafts().unwrap().is_empty());
+    assert_eq!(f.docs.recovery_drafts().unwrap(), []);
 }

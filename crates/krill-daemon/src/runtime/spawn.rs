@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError};
 use std::time::Instant;
 
-use krill_core::bots::jobs;
+use krill_ai::bots::jobs;
 use krill_protocol::holder::{Msg, encode};
 
 use super::connection::{Link, WAIT, Worker};

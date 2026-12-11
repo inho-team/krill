@@ -7,7 +7,7 @@ use std::sync::{
 use std::thread;
 use std::time::{Duration, Instant};
 
-use krill_core::lsp::{client, jsonrpc};
+use krill_ide::lsp::{client, jsonrpc};
 use krill_protocol::{
     errors,
     lsp::{Lang, LspReplyError},

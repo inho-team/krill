@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use krill_core::lsp::client::{self, SyncKind};
+use krill_ide::lsp::client::{self, SyncKind};
 use krill_protocol::{lsp::language_id, text::Change, uri::file_uri};
 use serde_json::Value;
 

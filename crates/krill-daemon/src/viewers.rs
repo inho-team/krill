@@ -39,11 +39,7 @@ fn replay(tail: &TailSlice, resume: Option<u64>) -> (u64, bool, Vec<u8>) {
         None => (tail.start, tail.lost),
     };
     let skip = usize::try_from(start - tail.start).unwrap_or(tail.bytes.len());
-    let bytes = tail
-        .bytes
-        .get(skip..)
-        .map(strip_queries)
-        .unwrap_or_default();
+    let bytes = tail.bytes.get(skip..).map_or_default(strip_queries);
     (start, lost, bytes)
 }
 

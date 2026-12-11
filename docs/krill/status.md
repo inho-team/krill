@@ -4,7 +4,7 @@
 
 이 절은 짧게 유지한다. 작업별 기록은 아래 날짜별 절에 쌓는다. 기준은 2026-12-12, 버전은 0.3.0이다.
 
-**크레이트:** `krill-protocol`(와이어 타입), `krill-core`(데몬 도메인 로직), `krill-daemon`(데몬·holder 바이너리), `krill-client`(데몬 연결), `krill-editor`(프런트엔드 공용 편집기 로직), `krill`(CLI), `krill-bridge`(Flutter 브리지). 앱은 `app/`(Flutter, macOS·Windows·iOS·Android)에 있다.
+**크레이트:** `krill-protocol`(와이어 타입), `krill-core`(데몬 공통 기반), `krill-ide`(IDE 엔진), `krill-ai`(AI 엔진), `krill-daemon`(데몬·holder 바이너리), `krill-client`(데몬 연결), `krill-editor`(프런트엔드 공용 편집기 로직), `krill`(CLI), `krill-bridge`(Flutter 브리지). 앱은 `app/`(Flutter, macOS·Windows·iOS·Android)에 있다.
 
 **main에 들어간 계획:**
 
@@ -24,9 +24,26 @@
 **남은 계획:**
 
 - 성숙도 2–4단계([계획](maturity/plan.md)), 채팅 전송과 PTY 입력 확인(`term.send_confirmed`) 연결
+- Rust 데스크톱 전환 2단계 이후(gpui `krill-desktop`, [설계](../superpowers/specs/2026-12-11-krill-rust-desktop-design.md))
 - 공유 위키 구현([설계](../superpowers/specs/2026-12-11-krill-shared-wiki-design.md))
 - 봇 대화 원문 보관
 - 보류: Linux 검증, macOS Developer ID 서명
+
+## 2026-12-12 엔진 크레이트 분리와 툴체인 1.100.1(Rust 데스크톱 전환 1단계)
+
+[Rust 데스크톱 전환 설계](../superpowers/specs/2026-12-11-krill-rust-desktop-design.md)의 1단계를 `feat/rust-desktop-2` 브랜치에서 진행했다. 최신 main(성숙도 1A 포함) 위에서 분리를 다시 만들었다. 동작은 바꾸지 않았다. [구현 계획](../superpowers/plans/2026-12-11-krill-core-split.md)
+
+- `krill-core`를 세 크레이트로 나눴다. `krill-core`(공통: 저장소, 플랫폼, 상태 보고, 원격 접속), `krill-ide`(편집기, LSP, git, 워크트리, 검색, 터미널 화면·holder·`terminal_archive`), `krill-ai`(에이전트 CLI, 봇, orchestration, 대화 기록, 사용량, 위키).
+- 계층 `ide`와 `ai`를 추가했다. core ← ide ← ai ← daemon 방향으로만 쓸 수 있다.
+- 경계를 넘던 참조를 정리했다. 변경 타입은 `krill_ide::git::change`로, 명령 실행기와 `login_path`는 `krill_core::platform`으로 옮겼다.
+- 크레이트 밖에서 쓰게 된 플랫폼 항목과 `worktree::setup::read_config`를 공개하고 문서 주석을 달았다.
+- 툴체인을 1.96.1에서 1.100.1로 올렸다. gpui(`gpui-pre` 0.3.14)가 1.96.1에서 빌드되지 않기 때문이다. 새 lint에 맞춰 `assert!(x.is_empty())`를 `assert_eq!`로 바꾸고, `fetch_update`를 `try_update`로 바꿨다. Cargo 1.100에서 시험 바이너리 위치가 바뀌어, `krill-client`·`krill-bridge` 시험은 `krill-daemon`을 상위 디렉터리에서 찾는다.
+
+### 검증
+
+- `CARGO_BUILD_JOBS=4 RUST_TEST_THREADS=1 scripts/check-rust.sh` 통과(1.100.1): Rust 시험 1,542개 통과, 실패 0개, 기본 제외 6개.
+- `CARGO_BUILD_JOBS=4 cargo build --release --locked` 통과, 경고 0건.
+- Windows 대상 검사는 로컬에서 하지 못했다. 번들 SQLite를 교차 컴파일하려면 Windows SDK 헤더가 필요하다. CI의 Windows 작업에서 확인한다.
 
 ## 2026-12-12 성숙도 1단계
 

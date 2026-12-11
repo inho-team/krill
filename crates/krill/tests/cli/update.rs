@@ -166,7 +166,7 @@ fn update_replaces_binaries_and_changed_helper() {
         fs::read_to_string(apps.join(".computer-use.hash")).unwrap(),
         "hash-2\n"
     );
-    assert!(leftovers(&release.bin).is_empty());
+    assert_eq!(leftovers(&release.bin), Vec::<String>::new());
     assert!(
         !f.paths.core_sock.exists(),
         "update must not start a daemon"
@@ -202,7 +202,7 @@ fn update_rejects_bad_checksum() {
         "old"
     );
     assert!(!release.apps.exists());
-    assert!(leftovers(&release.bin).is_empty());
+    assert_eq!(leftovers(&release.bin), Vec::<String>::new());
 }
 
 #[cfg(target_os = "macos")]
@@ -270,7 +270,7 @@ fn update_commits_only_after_candidate_replies_with_expected_build() {
     let candidate = f.info();
     assert_ne!(candidate.pid, old.pid);
     assert_eq!(candidate.build_id, release.build);
-    assert!(leftovers(&release.bin).is_empty());
+    assert_eq!(leftovers(&release.bin), Vec::<String>::new());
 }
 
 #[cfg(target_os = "macos")]
@@ -320,7 +320,7 @@ fn update_recovers_interrupted_replacement_before_fetching() {
     for name in ["krill", "krill-daemon"] {
         assert_eq!(fs::read_to_string(release.bin.join(name)).unwrap(), "old");
     }
-    assert!(leftovers(&release.bin).is_empty());
+    assert_eq!(leftovers(&release.bin), Vec::<String>::new());
 }
 
 #[test]

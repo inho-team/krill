@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
-use krill_core::editor::{EDIT_MAX_BYTES, MAX_OPEN_DOCS, file};
+use krill_ide::editor::{EDIT_MAX_BYTES, MAX_OPEN_DOCS, file};
 use krill_protocol::editor::DocRecoveryEntry;
 use serde::{Deserialize, Serialize};
 

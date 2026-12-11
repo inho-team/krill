@@ -1,6 +1,6 @@
-use krill_core::bots::inbox::{self, InboxKind, NewInbox};
-use krill_core::bots::memory::store;
-use krill_core::bots::registry::{self, Bot};
+use krill_ai::bots::inbox::{self, InboxKind, NewInbox};
+use krill_ai::bots::memory::store;
+use krill_ai::bots::registry::{self, Bot};
 use krill_core::store::{StoreError, Transaction};
 
 use super::{Changes, InboxChange, QUEUE_KEEP, Queue};

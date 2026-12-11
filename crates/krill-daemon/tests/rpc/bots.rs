@@ -75,7 +75,7 @@ fn bot_env_values_stay_in_daemon() {
     let mut store = krill_core::store::Store::open(&daemon.paths.db()).unwrap();
     let (stored, receipts) = store
         .tx(|tx| {
-            let bot = krill_core::bots::registry::get(tx, "web")?.unwrap();
+            let bot = krill_ai::bots::registry::get(tx, "web")?.unwrap();
             let receipts: Vec<String> = tx
                 .prepare("SELECT result FROM receipts")?
                 .query_map([], |row| row.get(0))?
@@ -119,7 +119,7 @@ fn bot_set_and_archive_over_rpc() {
     assert!(archived["bot"]["archived_at"].is_number());
     assert!(home.exists());
     let listed = client.call("bots.bot_list", json!({"include_archived": false}));
-    assert!(listed["bots"].as_array().unwrap().is_empty());
+    assert_eq!(listed["bots"].as_array().unwrap(), &Vec::<Value>::new());
     let missing = client
         .request(
             "bots.bot_set",
@@ -398,7 +398,7 @@ const WORKER: u64 = 777;
 
 /// Records a run coordinated by `coordinator` with one dispatch bound to [`WORKER`].
 fn bind_worker_run(fixture: &Launcher, coordinator: u64) -> (i64, i64) {
-    use krill_core::orch::{dispatches, runs, tasks};
+    use krill_ai::orch::{dispatches, runs, tasks};
     let coordinator = u32::try_from(coordinator).unwrap();
     let mut store = krill_core::store::Store::open(&fixture.daemon.paths.db()).unwrap();
     store
@@ -712,10 +712,9 @@ fn ticket_to_user_assignee_leaves_no_log() {
     )
     .unwrap();
     assert_eq!(updated["ticket"]["status"], "done");
-    assert!(
-        fs::read_to_string(fixture.daemon.home.join("bots/web/MEMORY.md"))
-            .unwrap()
-            .is_empty()
+    assert_eq!(
+        fs::read_to_string(fixture.daemon.home.join("bots/web/MEMORY.md")).unwrap(),
+        ""
     );
 }
 
@@ -737,7 +736,7 @@ fn startup_flushes_repaired_queue() {
     fixture.restart();
     let text = fs::read_to_string(&memory).unwrap();
     assert_eq!(text.matches("[ticket #1 done] Fix login").count(), 1);
-    assert!(inbox_items(&mut fixture.client, false).is_empty());
+    assert_eq!(inbox_items(&mut fixture.client, false), Vec::<Value>::new());
     fixture.restart();
     assert_eq!(fs::read_to_string(memory).unwrap(), text);
 }
@@ -745,11 +744,11 @@ fn startup_flushes_repaired_queue() {
 fn known_bot_sessions(
     fixture: &Launcher,
     name: &str,
-) -> Vec<krill_core::bots::memory::store::BotSession> {
+) -> Vec<krill_ai::bots::memory::store::BotSession> {
     jobs::store(fixture)
         .tx(|tx| {
-            let bot = krill_core::bots::registry::get(tx, name)?.unwrap();
-            krill_core::bots::memory::store::recent_sessions(tx, bot.id, None, 10)
+            let bot = krill_ai::bots::registry::get(tx, name)?.unwrap();
+            krill_ai::bots::memory::store::recent_sessions(tx, bot.id, None, 10)
         })
         .unwrap()
 }
@@ -769,10 +768,7 @@ fn home_chat_session_is_recorded() {
     assert_eq!(first.len(), 1);
     let first = first.pop().unwrap();
     assert_eq!(first.session_id, "web-home");
-    assert_eq!(
-        first.kind,
-        krill_core::bots::memory::store::SessionKind::Home
-    );
+    assert_eq!(first.kind, krill_ai::bots::memory::store::SessionKind::Home);
     assert_eq!(first.agent, "claude");
     assert!(first.transcript.is_none());
     assert_eq!(
@@ -1055,17 +1051,26 @@ fn user_created_ticket_blocked_by_its_bot_reaches_inbox() {
 
 #[test]
 fn bot_created_ticket_blocked_creates_no_inbox() {
-    assert!(set_status(Creator::Secretary, &json!([]), "blocked").is_empty());
+    assert_eq!(
+        set_status(Creator::Secretary, &json!([]), "blocked"),
+        Vec::<String>::new()
+    );
 }
 
 #[test]
 fn blocked_ticket_user_unwatched_creates_no_inbox() {
-    assert!(set_status(Creator::UserUnwatched, &json!([]), "blocked").is_empty());
+    assert_eq!(
+        set_status(Creator::UserUnwatched, &json!([]), "blocked"),
+        Vec::<String>::new()
+    );
 }
 
 #[test]
 fn done_ticket_with_me_watching_creates_no_inbox() {
-    assert!(set_status(Creator::User, &json!(["me"]), "done").is_empty());
+    assert_eq!(
+        set_status(Creator::User, &json!(["me"]), "done"),
+        Vec::<String>::new()
+    );
 }
 
 #[test]
@@ -1188,9 +1193,9 @@ fn removed_agenda_item_never_fires() {
     let id = added["item"]["id"].as_i64().unwrap();
     let _removed = client.call("bots.agenda_rm", json!({"key": user_key("b"), "id": id}));
     thread::sleep(std::time::Duration::from_secs(2));
-    assert!(inbox_items(&mut client, true).is_empty());
+    assert_eq!(inbox_items(&mut client, true), Vec::<Value>::new());
     let listed = client.call("bots.agenda_list", json!({"from": 0, "to": now + 120_000}));
-    assert!(listed["items"].as_array().unwrap().is_empty());
+    assert_eq!(listed["items"].as_array().unwrap(), &Vec::<Value>::new());
 }
 
 fn notify_call(client: &mut Client, caller: u64, id: &str) -> Result<Value, RpcError> {
@@ -1211,7 +1216,7 @@ fn member_notify_is_forbidden() {
     assert_eq!(error.message, "notify_forbidden");
     let error = notify_call(&mut fixture.client, PERSON, "n2").unwrap_err();
     assert_eq!(error.message, "notify_forbidden");
-    assert!(inbox_items(&mut fixture.client, true).is_empty());
+    assert_eq!(inbox_items(&mut fixture.client, true), Vec::<Value>::new());
 }
 
 #[test]
@@ -1234,7 +1239,7 @@ fn secretary_notify_reaches_inbox() {
         .client
         .call("bots.inbox_done", json!({"key": user_key("d"), "id": id}));
     assert!(done["item"]["done_at"].is_number());
-    assert!(inbox_items(&mut fixture.client, false).is_empty());
+    assert_eq!(inbox_items(&mut fixture.client, false), Vec::<Value>::new());
     assert_eq!(inbox_items(&mut fixture.client, true).len(), 1);
 }
 

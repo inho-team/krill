@@ -110,7 +110,7 @@ fn human_propose_applies_immediately() {
     assert_eq!(fixture.client.call(PROPOSE, request), result);
     let text = fs::read_to_string(memory(&fixture)).unwrap();
     assert_eq!(text.matches("- 사용자가 정한 규칙").count(), 1);
-    assert!(inbox_items(&mut fixture.client, false).is_empty());
+    assert_eq!(inbox_items(&mut fixture.client, false), Vec::<Value>::new());
 }
 
 #[test]
@@ -279,7 +279,7 @@ fn desktop_connection_approves_and_closes_inbox() {
     assert_eq!(desktop.call(DECIDE, args), result);
     let text = fs::read_to_string(memory(&fixture)).unwrap();
     assert_eq!(text.matches("- 승인할 규칙을 전달합니다.").count(), 1);
-    assert!(inbox_items(&mut fixture.client, false).is_empty());
+    assert_eq!(inbox_items(&mut fixture.client, false), Vec::<Value>::new());
     assert!(inbox_items(&mut fixture.client, true)[0]["done_at"].is_number());
     let recorded = notes(&fixture);
     assert_eq!(recorded.len(), 1);
@@ -394,7 +394,7 @@ fn decide_marks_only_broken_bot_proposals_conflict() {
         fs::read_to_string(fixture.daemon.home.join("bots/api/MEMORY.md")).unwrap(),
         "# 업무 선호도\n- healthy bot rule\n\n# 업무 프로세스\n\n# 작업 기록\n"
     );
-    assert!(inbox_items(&mut fixture.client, false).is_empty());
+    assert_eq!(inbox_items(&mut fixture.client, false), Vec::<Value>::new());
 }
 
 #[test]
@@ -479,7 +479,7 @@ fn rpc_propose_over_cap_is_rejected() {
         })
         .unwrap();
     assert_eq!(count, 0);
-    assert!(inbox_items(&mut fixture.client, true).is_empty());
+    assert_eq!(inbox_items(&mut fixture.client, true), Vec::<Value>::new());
 }
 
 #[test]

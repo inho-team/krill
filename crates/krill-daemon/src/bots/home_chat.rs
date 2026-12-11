@@ -5,8 +5,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use krill_core::bots::registry::{self, Bot};
-use krill_core::orch::messages::{self, Message};
+use krill_ai::bots::registry::{self, Bot};
+use krill_ai::orch::messages::{self, Message};
 use krill_core::store::{StoreError, Transaction};
 use krill_protocol::errors;
 use krill_protocol::rpc::RpcError;

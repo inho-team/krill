@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use krill_core::agent_cli;
+use krill_ai::agent_cli;
 use krill_protocol::agent_update::{AgentCli, CheckResult, RunOutcome, UpdateAgent, UpdatePlan};
 
 use crate::runtime::{Runtime, diagnostic};
@@ -304,7 +304,7 @@ fn outcome(
 
 fn search_path(path: Option<&str>) -> OsString {
     path.map(OsString::from)
-        .or_else(agent_cli::login_path)
+        .or_else(krill_core::platform::login_path)
         .or_else(|| std::env::var_os("PATH"))
         .unwrap_or_default()
 }

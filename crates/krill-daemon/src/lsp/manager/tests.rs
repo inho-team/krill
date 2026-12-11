@@ -243,7 +243,7 @@ fn idle_stop_waits_for_close_and_ten_minutes() {
     let _next = t.manager.tick(closed + Duration::from_mins(9));
     assert_eq!(t.state(), LspState::Running);
     let _next = t.manager.tick(closed + Duration::from_mins(10));
-    assert!(t.manager.status().servers.is_empty());
+    assert_eq!(t.manager.status().servers, []);
     until(|| !t.manager.timer.running());
     assert!(!alive(pid));
 }
@@ -398,8 +398,8 @@ fn missing_server_request_returns_install_hint() {
             .unwrap()
             .contains("[editor.lsp.rust]")
     );
-    assert!(t.events.for_conn(A).is_empty());
-    assert!(t.manager.status().servers.is_empty());
+    assert_eq!(t.events.for_conn(A), []);
+    assert_eq!(t.manager.status().servers, []);
     assert!(!t.manager.timer.running());
 }
 
@@ -445,7 +445,7 @@ fn rustup_proxy_without_component_returns_install_hint() {
         fs::read_to_string(workspace.join("probe-result")).unwrap(),
         "checked"
     );
-    assert!(t.manager.status().servers.is_empty());
+    assert_eq!(t.manager.status().servers, []);
 }
 
 #[test]

@@ -10,11 +10,11 @@ mod tickets;
 
 pub(super) use tickets::actor_of;
 
-use krill_core::bots::inbox::{self as core_inbox, InboxKind, NewInbox};
-use krill_core::bots::jobs as core_jobs;
-use krill_core::bots::registry::{self, Bot, BotPatch, BotRole, NewBot};
-use krill_core::bots::{Party, hop};
-use krill_core::orch::messages::{self, Address, NewMessage};
+use krill_ai::bots::inbox::{self as core_inbox, InboxKind, NewInbox};
+use krill_ai::bots::jobs as core_jobs;
+use krill_ai::bots::registry::{self, Bot, BotPatch, BotRole, NewBot};
+use krill_ai::bots::{Party, hop};
+use krill_ai::orch::messages::{self, Address, NewMessage};
 use krill_core::store::StoreError;
 use krill_protocol::bots::{self as wire, BotResult, BotSendResult};
 use krill_protocol::errors;
