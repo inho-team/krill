@@ -158,12 +158,16 @@ class _DecisionReviewState extends State<DecisionReview> {
         unanswered.any((item) => _recommendation(item) == null)) {
       return;
     }
-    // The daemon's recommended flag replaces saved answers on recommended items.
-    final useFlag = recommended && _answers.isEmpty;
-    final picks = recommended
-        ? [for (final item in unanswered) _choice(item, _recommendation(item)!)]
-        : _draftPicks();
-    if (picks.isEmpty) return;
+    final version = _decision?['version'];
+    if (version is! int) {
+      setState(
+        () =>
+            _sendError = const RpcFailure(-32003, 'decision_version_required'),
+      );
+      return;
+    }
+    final picks = recommended ? const <JsonObject>[] : _draftPicks();
+    if (recommended ? unanswered.isEmpty : picks.isEmpty) return;
     final send = Object();
     setState(() {
       _send = send;
@@ -176,14 +180,22 @@ class _DecisionReviewState extends State<DecisionReview> {
         (key) => {
           'id': widget.decision,
           'request_id': key.requestId,
-          if (useFlag) 'recommended': true else 'picks': picks,
+          'expected_version': version,
+          if (recommended) ...{
+            'recommended': true,
+            'recommended_items': unanswered,
+          } else
+            'picks': picks,
         },
       );
       if (!mounted || _send != send) return;
       setState(() => _accept(reply));
     } catch (error) {
       if (!mounted || _send != send) return;
-      if (rpcCode(error) == 'decision_closed') {
+      if (const {
+        'decision_closed',
+        'decision_conflict',
+      }.contains(rpcCode(error))) {
         _refreshAfterSend = true;
       } else {
         setState(() => _sendError = error);

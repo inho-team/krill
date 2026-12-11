@@ -435,6 +435,9 @@ pub struct WireJobRun {
     pub terminal: Option<i64>,
     /// Outcome summary.
     pub summary: Option<String>,
+    /// The launch could not be verified after an interruption.
+    #[serde(default)]
+    pub launch_uncertain: bool,
 }
 
 /// A user inbox item as seen on the wire.
@@ -1204,6 +1207,7 @@ mod tests {
         RequestKey {
             caller: Caller { terminal: 0 },
             request_id: "r1".to_owned(),
+            replay_only: false,
         }
     }
 

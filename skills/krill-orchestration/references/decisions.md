@@ -43,16 +43,17 @@ Run these commands from a user terminal. Use `--terminal <id>` if you need to se
 
 ```sh
 krill --json orchestration decision-show --id 3
-krill --json orchestration decide-answer --id 3 --pick 1=recent --text '2=Keep existing defaults'
-krill --json orchestration decide-answer --id 4 --recommended
+krill --json orchestration decide-answer --id 3 --version 1 --pick 1=recent --text '2=Keep existing defaults'
+krill --json orchestration decide-answer --id 4 --version 1 --recommended --items 1,2
 ```
 
-Use one-based item numbers. Repeat `--pick N=KEY` and `--text 'N=TEXT'` to answer multiple items at once. `--recommended` applies every recommended choice, including to items with a saved answer. All items without a recommendation must already have an answer. A partial answer is saved. When all items are answered, Krill restores linked tasks, resolves the Inbox item, and wakes the coordinator with an `answer` message. The coordinator interprets it and replies to worker questions by sequence. Cancelling restores the linked tasks as well.
+Use the bundle version returned by `decision-show`. Repeat `--pick N=KEY` and `--text 'N=TEXT'` to answer multiple one-based items at once. With `--recommended`, list the reviewed item numbers in `--items`. Krill applies recommendations to those unanswered items. A partial answer is saved. When all items are answered, Krill restores linked tasks, resolves the Inbox item, and wakes the coordinator with an `answer` message. The coordinator interprets it and replies to worker questions by sequence. Cancelling restores the linked tasks as well.
 
 | Error | Action |
 | --- | --- |
 | `decision_open` | Append to the existing bundle or wait for it to close. |
+| `decision_conflict` | Run `decision-show` and review the current bundle before answering. |
 | `decision_closed` | Inspect the existing result and open a new bundle for any further decisions. |
 | `decision_forbidden` | Have the user show or answer the decision. Krill rejects these operations from any run's coordinator, an active worker, or a bot Home Chat. |
 
-Use the same request ID and arguments when retrying an uncertain mutation. The CLI uses `orch.decide`, `orch.decision_list`, `orch.decision_show`, and `orch.decision_answer`.
+Use `--retry-request` and the original arguments to replay the result of an uncertain mutation. The CLI uses `orch.decide`, `orch.decision_list`, `orch.decision_show`, and `orch.decision_answer`.

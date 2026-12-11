@@ -22,7 +22,12 @@ const POLL: Duration = Duration::from_millis(20);
 /// Replaces the launcher binary in integration tests only; production never sets it.
 const TEST_LAUNCHER: &str = "KRILL_TEST_LAUNCHER";
 /// Snapshot variables that describe the shell's own krill terminal, not the new one.
-const STALE_ENV: [&str; 3] = ["KRILL_TERMINAL_ID", "KRILL_WORKTREE", TEST_LAUNCHER];
+const STALE_ENV: [&str; 4] = [
+    "KRILL_TERMINAL_ID",
+    "KRILL_WORKTREE",
+    crate::runtime::JOB_RUN_ENV,
+    TEST_LAUNCHER,
+];
 
 static NEXT_PROMPT: AtomicU64 = AtomicU64::new(0);
 

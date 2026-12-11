@@ -45,6 +45,7 @@ use state::{ReportSource, Shared, UNKNOWN_EXIT};
 
 pub use error::RuntimeError;
 pub use subscriptions::{DomainEvent, EventSub, LiveOutput, OutputChunk, OutputSub, RuntimeEvent};
+pub(crate) use terminals::JOB_RUN_ENV;
 pub use terminals::{HolderInfo, RunRequest, TermId, TermInfo, TermState};
 
 /// Exclusive core generation for one session.
@@ -217,8 +218,23 @@ impl Runtime {
         self.shared.lock().holders()
     }
 
+    pub(crate) fn observe_exits(&self, observer: impl Fn(TermId) + Send + Sync + 'static) {
+        drop(self.shared.exit_observer.set(Box::new(observer)));
+    }
+
     pub(crate) fn generation(&self) -> u64 {
         self.shared.lock().saved.generation
+    }
+
+    pub(crate) fn job_terminal(&self, run: i64) -> Option<TermInfo> {
+        let state = self.shared.lock();
+        let id = *state
+            .saved
+            .terminals
+            .iter()
+            .find(|(_, record)| record.job_run.is_some_and(|id| id.get() == run))?
+            .0;
+        state.terminal(id)
     }
 
     pub(crate) fn terminal(&self, id: TermId) -> Result<TermInfo, RuntimeError> {

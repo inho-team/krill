@@ -385,7 +385,7 @@ pub(super) fn check(server: &Server, request: &wire::Check) -> Result<Value, Rpc
         types: &types,
         limit: request.limit.clamp(1, MAX_BATCH),
     };
-    let timeout = duration(request.wait_ms)?;
+    let timeout = duration(request.wait_ms)?.filter(|_| !request.key.replay_only);
     let waiter = timeout.map(|_| server.wake.register_waiter(TermId(terminal)));
     let start = Instant::now();
     let mut final_read = timeout.is_none();

@@ -7,10 +7,10 @@ Use `--request-id <id>` on mutations you may need to retry, especially `worker-s
 On a lost response or `request_unconfirmed`, inspect the receipt with the original caller and request ID. Use the request details in `error.next` when provided.
 
 ```sh
-krill --json orchestration request-show --request search-investigation-1 --terminal 6
+krill --json orchestration request-result --request search-investigation-1 --terminal 6
 ```
 
-Read `result.receipt` for ordinary mutations and `result.worker_prepare` and `result.worker_spawn` for `worker-start`. Each has a `status` of `absent`, `pending`, or `completed`. A completed receipt contains its recorded `result`. Retry the same request ID and payload to obtain the CLI result. A pending receipt leaves the outcome uncertain. Do not start a duplicate with a new ID. If preparation completed, use its recorded `result.dispatch_id` to inspect the dispatch and look for a bound terminal before deciding what to do next.
+Read `result.receipt` for ordinary mutations and `result.worker_prepare` and `result.worker_spawn` for `worker-start`. Each has a `status` of `absent`, `pending`, or `completed`. A completed receipt contains its recorded `result`. Use `--retry-request <id>` with the same caller and arguments to replay the result. A replay with no receipt returns `request_receipt_missing` without executing the command. A pending receipt leaves the outcome uncertain. Do not start a duplicate with a new ID. If preparation completed, use its recorded `result.dispatch_id` to inspect the dispatch and look for a bound terminal before deciding what to do next.
 
 ```sh
 krill --json orchestration worker-show --dispatch 7
@@ -19,7 +19,7 @@ krill --json orchestration worker-read --dispatch 7 --limit 50
 
 ## Stop or retry a dispatch
 
-Silence alone does not establish that a worker exited. Inspect `worker-show` and recent output first. To cancel an active dispatch from its coordinator terminal, use `krill orchestration worker-stop --dispatch <id>`. A successful stop records `result.dispatch.status` as `stopped` and fails the task. Verify the terminal's state in `worker-show` before starting a replacement.
+Check `worker-show` for `running`, `exited`, or `unknown` liveness, and inspect recent output before replacing a worker. To cancel an active dispatch from its coordinator terminal, use `krill orchestration worker-stop --dispatch <id>`. A successful stop records `result.dispatch.status` as `stopped` and fails the task. Verify the terminal's state in `worker-show` before starting a replacement.
 
 `worker-stop` also accepts a dispatch in `verifying`. The verifier discards results that arrive after the stop. Stopping a takeover leaves the coordinator terminal open.
 
