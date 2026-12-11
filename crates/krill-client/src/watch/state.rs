@@ -14,7 +14,7 @@ enum RefreshGate {
     /// Dirty terminals may be taken.
     #[default]
     Open,
-    /// A refresh failed; wait for new input before retrying.
+    /// A refresh failed; wait for a terminal event or request before retrying.
     Stalled,
 }
 
@@ -114,7 +114,6 @@ impl WatchState {
 
     /// Applies one event line received at `now_ms`.
     pub fn line(&mut self, line: &str, now_ms: i64) -> LineOutcome {
-        self.gate = RefreshGate::Open;
         match self.handle(line, now_ms) {
             Ok((changed, reconnected)) => LineOutcome::Applied {
                 changed,
@@ -149,7 +148,8 @@ impl WatchState {
 
     /// Takes the terminals that need an `ls` refresh, if any.
     ///
-    /// Returns `None` after a failed refresh until new input arrives.
+    /// Returns `None` after a failed refresh until a terminal event, a
+    /// [`request_term`](Self::request_term) call or a snapshot reopens it.
     pub fn take_term_batch(&mut self) -> Option<TermBatch> {
         if self.phase != Phase::Live
             || self.gate == RefreshGate::Stalled
@@ -568,6 +568,9 @@ mod tests {
         let snap = state.snapshot();
         assert_eq!(snap.last_error.as_deref(), Some("timeout"));
         assert_eq!(snap.phase, Phase::Live);
+        assert!(state.take_term_batch().is_none());
+        feed(&mut state, r#"{"type":"inbox","id":1}"#, 3);
+        feed(&mut state, r#"{"type":"doc","path":"a.rs"}"#, 3);
         assert!(state.take_term_batch().is_none());
         feed(
             &mut state,
