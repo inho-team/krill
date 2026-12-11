@@ -7,7 +7,7 @@ use std::net::Shutdown;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak, mpsc};
 use std::thread::{self, JoinHandle};
-use std::time::{Duration, UNIX_EPOCH};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 use std::{env, fs};
 
 use crate::orch::verify::Verifier;
@@ -36,6 +36,7 @@ const ACCEPT_INTERVAL: Duration = Duration::from_millis(10);
 const ACCEPT_BACKOFF: Duration = Duration::from_millis(100);
 const MAX_ACCEPT_BACKOFF: Duration = Duration::from_secs(1);
 const MAX_CONNECTIONS: usize = 256;
+const RECOVERY_CHECKPOINT_INTERVAL: Duration = Duration::from_secs(1);
 const RECOVERY_SWEEP_INTERVAL: Duration = Duration::from_mins(5);
 
 pub(crate) struct Server {
@@ -261,16 +262,26 @@ fn accept_with_recovery(
         let _sweep = thread::Builder::new()
             .name("editor-recovery".into())
             .spawn_scoped(scope, move || {
-                while wait.recv_timeout(RECOVERY_SWEEP_INTERVAL)
+                let mut next_sweep = Instant::now() + RECOVERY_SWEEP_INTERVAL;
+                while wait.recv_timeout(RECOVERY_CHECKPOINT_INTERVAL)
                     == Err(mpsc::RecvTimeoutError::Timeout)
                 {
-                    server.editor.docs.sweep_recovery();
+                    maintain_editor_recovery(server, &mut next_sweep);
                 }
             })?;
         let result = accept(server, listener, connections);
         drop(stop);
         result
     })
+}
+
+fn maintain_editor_recovery(server: &Server, next_sweep: &mut Instant) {
+    if Instant::now() >= *next_sweep {
+        server.editor.docs.sweep_recovery();
+        *next_sweep = Instant::now() + RECOVERY_SWEEP_INTERVAL;
+    } else {
+        server.editor.docs.checkpoint_pending();
+    }
 }
 
 fn accept(

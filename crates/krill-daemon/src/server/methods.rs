@@ -167,6 +167,8 @@ pub(super) fn reply_limit(method: &str) -> usize {
         | editor::DOC_OPEN
         | editor::DOC_LEASE
         | editor::DOC_REVERT
+        | editor::DOC_RECOVERY_LIST
+        | editor::DOC_RECOVERY_READ
         | GIT_SHOW
         | GIT_BLAME => wire::MAX_PAYLOAD,
         _ => super::connection::RESPONSE_BYTES,

@@ -1,7 +1,10 @@
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use krill_protocol::api::Empty;
 use krill_protocol::editor::{
-    DOC_CHANGE, DOC_CLOSE, DOC_LEASE, DOC_OPEN, DOC_REVERT, DOC_SAVE, DocChangeParams,
-    DocKeyParams, DocLeaseResult, DocPathParams, DocSaveParams, DocVersionResult, HashResult,
+    DOC_CHANGE, DOC_CLOSE, DOC_LEASE, DOC_OPEN, DOC_RECOVERY_LIST, DOC_RECOVERY_READ, DOC_REVERT,
+    DOC_SAVE, DocChangeParams, DocKeyParams, DocLeaseResult, DocPathParams, DocRecoveryListResult,
+    DocRecoveryReadParams, DocRecoveryReadResult, DocSaveParams, DocVersionResult, HashResult,
 };
 use krill_protocol::rpc::RpcError;
 use serde_json::Value;
@@ -18,6 +21,17 @@ pub(super) fn call(
 ) -> Option<Result<Value, RpcError>> {
     let docs = &server.editor.docs;
     Some(match method {
+        DOC_RECOVERY_LIST => editor_params(args).and_then(|_: Empty| {
+            value(DocRecoveryListResult {
+                drafts: docs.recovery_drafts()?,
+            })
+        }),
+        DOC_RECOVERY_READ => editor_params(args).and_then(|params: DocRecoveryReadParams| {
+            let text = docs.recovery_text(&params.id)?;
+            value(DocRecoveryReadResult {
+                text_base64: STANDARD.encode(text.as_bytes()),
+            })
+        }),
         DOC_OPEN => editor_params(args).and_then(|params: DocPathParams| {
             let path = resolve(server, &params.path)?;
             value(docs.open(&Actor::from(peer), &path)?)

@@ -16,6 +16,7 @@ import '../editor/desktop/intel/locations_view.dart';
 import '../editor/desktop/intel/problems_view.dart';
 import '../editor/desktop/open_editor.dart';
 import '../editor/desktop/path_links.dart';
+import '../editor/desktop/recovery_dialog.dart';
 import '../editor/desktop/search_view.dart';
 import '../editor/document.dart';
 import '../editor/editor_measurement.dart';
@@ -848,6 +849,13 @@ class _DesktopShellState extends State<DesktopShell> {
                 ?.run();
           },
         ),
+      if (widget.local)
+        PaletteEntry(
+          id: 'editor:recover',
+          group: PaletteGroup.editor,
+          title: _l10n.editor_recovery_title,
+          action: () => showEditorRecovery(context, _machine.call),
+        ),
       PaletteEntry(
         id: 'inbox',
         group: PaletteGroup.app,
@@ -985,6 +993,7 @@ class _DesktopShellState extends State<DesktopShell> {
       events: _machine.rawEvents,
       bridge: intel.bridge,
       initialQuery: _searchSeed,
+      online: _machine.phase == ConnectionPhase.live,
       openDoc: openDoc,
       onOpen: (path, at) {
         unawaited(

@@ -99,6 +99,8 @@ pub const METHODS: &[&str] = &[
     crate::editor::DOC_LEASE,
     crate::editor::DOC_SAVE,
     crate::editor::DOC_REVERT,
+    crate::editor::DOC_RECOVERY_LIST,
+    crate::editor::DOC_RECOVERY_READ,
     crate::editor::EDIT_APPLY,
     crate::editor::SEARCH_TEXT,
     crate::editor::SEARCH_CANCEL,
@@ -612,6 +614,9 @@ pub enum Event {
         done: bool,
         /// Whether additional matches were omitted.
         truncated: bool,
+        /// Whether cancellation or a scan error prevented full coverage.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        incomplete: bool,
     },
     /// A language server notification or replyable request.
     #[serde(rename = "lsp")]

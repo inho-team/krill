@@ -79,6 +79,8 @@ impl Worker<'_, '_> {
                     | api::REMOTE_PAIR_OFFER
                     | krill_protocol::push::PUSH_GATEWAY_SET
                     | krill_protocol::agent::AGENT_SESSION_REPORT
+                    | krill_protocol::editor::DOC_RECOVERY_LIST
+                    | krill_protocol::editor::DOC_RECOVERY_READ
             )
         {
             return self.reply(

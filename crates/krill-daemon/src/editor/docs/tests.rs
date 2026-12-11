@@ -569,3 +569,53 @@ fn watched_path_replaced_by_symlink_does_not_load_target() {
         })
     ));
 }
+
+#[test]
+fn restart_recovers_an_open_draft_and_compares_the_current_disk_hash() {
+    let f = Fixture::new();
+    let first = f.opener(1);
+    let _lease = f.docs.lease(&first, &f.path).unwrap();
+    let _version = f
+        .docs
+        .change(first.conn, &f.path, 1, &[replacement("draft")])
+        .unwrap();
+    f.docs.sweep_recovery();
+    fs::write(&f.path, "different disk text").unwrap();
+    let restarted = DocStore::new(
+        Recovery::new(f.dir.join("editor-recovery")),
+        f.outbox.clone(),
+        f.watch.clone(),
+    );
+    let snapshot = restarted.open(&actor(2), &f.path).unwrap();
+    assert_eq!(snapshot.text, "draft");
+    assert!(snapshot.dirty);
+    assert!(snapshot.disk_changed);
+    assert_eq!(snapshot.disk_hash, Some(hash(b"different disk text")));
+}
+
+#[test]
+fn checkpoint_coalesces_document_changes_and_save_removes_it() {
+    let f = Fixture::new();
+    let actor = f.opener(1);
+    let _lease = f.docs.lease(&actor, &f.path).unwrap();
+    let version = f
+        .docs
+        .change(actor.conn, &f.path, 1, &[replacement("one")])
+        .unwrap();
+    let _version = f
+        .docs
+        .change(actor.conn, &f.path, version, &[replacement("two")])
+        .unwrap();
+    assert!(f.docs.recovery_drafts().unwrap().is_empty());
+    f.docs.checkpoint_pending();
+    let drafts = f.docs.recovery_drafts().unwrap();
+    assert_eq!(drafts.len(), 1);
+    assert_eq!(
+        f.docs.recovery_text(&drafts.first().unwrap().id).unwrap(),
+        "two"
+    );
+    f.docs.checkpoint_pending();
+    assert_eq!(f.docs.recovery_drafts().unwrap(), drafts);
+    let _hash = f.docs.save(actor.conn, &f.path, None, false).unwrap();
+    assert!(f.docs.recovery_drafts().unwrap().is_empty());
+}

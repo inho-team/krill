@@ -25,8 +25,10 @@ class SearchView extends StatefulWidget {
     required this.openDoc,
     required this.onOpen,
     this.initialQuery = '',
+    this.online = true,
   });
   final String root, initialQuery;
+  final bool online;
   final JsonRpc call;
   final Stream<JsonObject> events;
   final IntelBridge bridge;
@@ -61,22 +63,38 @@ class _SearchViewState extends State<SearchView> {
     if (widget.initialQuery.isNotEmpty) _update();
   }
 
+  @override
+  void didUpdateWidget(SearchView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.online == widget.online) return;
+    if (widget.online) {
+      _update();
+    } else {
+      _cancellation?.cancel();
+      _model.cancel();
+    }
+  }
+
   List<String> _globs(String text) => text
       .split(',')
       .map((part) => part.trim())
       .where((part) => part.isNotEmpty)
       .toList();
 
-  void _update() => _model.update(
-    SearchQuery(
-      _query.text,
-      regex: _regex,
-      caseSensitive: _case,
-      word: _word,
-      include: _globs(_include.text),
-      exclude: _globs(_exclude.text),
-    ),
-  );
+  void _update() {
+    _cancellation?.cancel();
+    if (!widget.online) return;
+    _model.update(
+      SearchQuery(
+        _query.text,
+        regex: _regex,
+        caseSensitive: _case,
+        word: _word,
+        include: _globs(_include.text),
+        exclude: _globs(_exclude.text),
+      ),
+    );
+  }
 
   Future<({String text, String hash})> _read(String path) async {
     final file = await widget.call('fs.read', {'path': path});
@@ -88,13 +106,24 @@ class _SearchViewState extends State<SearchView> {
     return (text: text, hash: file['hash'] as String);
   }
 
-  Future<void> _replaceAll({String? file}) async {
+  Future<void> _replaceMatches({String? file}) async {
     final query = _model.lastQuery;
     final hits = file == null
         ? Map.of(_model.byFile)
         : {file: ?_model.byFile[file]};
-    if (_working || query == null || hits.isEmpty) return;
+    if (_working ||
+        !widget.online ||
+        _model.running ||
+        query == null ||
+        hits.isEmpty) {
+      return;
+    }
     final l10n = AppLocalizations.of(context);
+    final label = !_model.complete
+        ? l10n.editor_search_replace_shown
+        : file == null
+        ? l10n.editor_search_replace_all
+        : l10n.editor_search_replace_file;
     final cancellation = _cancellation = EditCancellation();
     setState(() => _working = true);
     try {
@@ -119,9 +148,7 @@ class _SearchViewState extends State<SearchView> {
         before: plan.before,
         skipped: plan.skipped,
         cancellation: cancellation,
-        label: file == null
-            ? l10n.editor_search_replace_all
-            : l10n.editor_search_replace_file,
+        label: label,
       );
       if (!mounted || cancellation.cancelled) return;
       if (outcome is EditApplied) {
@@ -134,7 +161,7 @@ class _SearchViewState extends State<SearchView> {
             issues: outcome.issues,
             onRecompute: () {
               WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (mounted) unawaited(_replaceAll(file: file));
+                if (mounted) unawaited(_replaceMatches(file: file));
               });
             },
           ),
@@ -155,7 +182,11 @@ class _SearchViewState extends State<SearchView> {
       builder: (context, child) {
         final groups = _model.byFile.entries.toList();
         final canReplace =
-            _replace && !_working && !_model.running && groups.isNotEmpty;
+            _replace &&
+            widget.online &&
+            !_working &&
+            !_model.running &&
+            groups.isNotEmpty;
         final error = switch (_model.error) {
           EditorErrors.searchTooMany => l10n.editor_search_busy,
           'invalid_params' when _regex => l10n.editor_search_regex_error,
@@ -211,10 +242,17 @@ class _SearchViewState extends State<SearchView> {
                         : null,
                   ),
                 ),
-                TextButton(
-                  onPressed: canReplace ? () => unawaited(_replaceAll()) : null,
-                  child: Text(l10n.editor_search_replace_all),
-                ),
+                if (!_model.running && groups.isNotEmpty)
+                  TextButton(
+                    onPressed: canReplace
+                        ? () => unawaited(_replaceMatches())
+                        : null,
+                    child: Text(
+                      _model.complete
+                          ? l10n.editor_search_replace_all
+                          : l10n.editor_search_replace_shown,
+                    ),
+                  ),
               ],
               Row(
                 spacing: KrillSpace.rowGap,
@@ -256,8 +294,13 @@ class _SearchViewState extends State<SearchView> {
                     ),
                   ],
                 ),
-              if (_model.truncated)
+              if (_model.truncated && !_model.incomplete)
                 Text(l10n.editor_search_truncated, style: KrillType.uiMeta),
+              if ((_model.truncated || _model.incomplete) && !_model.running)
+                Text(
+                  l10n.editor_search_partial_scope(_model.count, groups.length),
+                  style: KrillType.uiMeta,
+                ),
               if (error != null)
                 Row(
                   spacing: KrillSpace.rowGap,
@@ -290,9 +333,15 @@ class _SearchViewState extends State<SearchView> {
                         if (_replace)
                           TextButton(
                             onPressed: canReplace
-                                ? () => unawaited(_replaceAll(file: entry.key))
+                                ? () => unawaited(
+                                    _replaceMatches(file: entry.key),
+                                  )
                                 : null,
-                            child: Text(l10n.editor_search_replace_file),
+                            child: Text(
+                              _model.complete
+                                  ? l10n.editor_search_replace_file
+                                  : l10n.editor_search_replace_shown_file,
+                            ),
                           ),
                         for (final hit in entry.value) _hit(hit),
                       ],
