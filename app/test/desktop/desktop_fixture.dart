@@ -16,7 +16,7 @@ const blockedFixtureTerm = TermInfo(
 
 class FakeDesktopMachine extends MachineState {
   FakeDesktopMachine([this._split = false])
-    : super(open: () => throw UnimplementedError());
+    : super(watch: () => throw UnimplementedError());
 
   final bool _split;
   final fake = _FakeSession();

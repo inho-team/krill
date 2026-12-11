@@ -9,7 +9,9 @@ import 'package:krill_app/model/machine_state.dart';
 import 'package:krill_app/model/protocol.dart';
 import 'package:krill_app/src/rust/api/machines.dart';
 import 'package:krill_app/src/rust/api/session.dart';
+import 'package:krill_app/src/rust/api/watch.dart';
 
+import '../support/fake_machine_watch.dart';
 import '../support/fake_rpc.dart';
 
 void main() {
@@ -112,7 +114,10 @@ void main() {
     final first = _Session(2);
     final second = _Session(3);
     final replacement = _Session(1);
-    var openings = 0;
+    final watches = {
+      'a': FakeMachineWatch()..liveSession = first,
+      'b': FakeMachineWatch()..liveSession = second,
+    };
     final store = MachinesStore(
       list: () async => const [
         MachineInfo(
@@ -133,13 +138,7 @@ void main() {
     );
     final fleet = Fleet(
       store: store,
-      create: (machine) => MachineState(
-        open: () async => machine.id == 'b'
-            ? second
-            : openings++ == 0
-            ? first
-            : replacement,
-      ),
+      create: (machine) => MachineState(watch: () => watches[machine.id]!),
     );
     addTearDown(() {
       fleet.dispose();
@@ -153,21 +152,21 @@ void main() {
     final machine = fleet.machines['a']!;
     expect(machine.inboxBadge, isNull);
 
-    first.publish('snapshot');
-    second.publish('snapshot');
+    watches['a']!.emit(_snapshot(WatchPhase.live, 1));
+    watches['b']!.emit(_snapshot(WatchPhase.live, 1));
     await tester.pump();
     expect(fleet.openInboxCount, 5);
     expect(reportedCounts.last, 5);
 
     first.open = 4;
-    first.publish('inbox');
+    watches['a']!.emit(_inboxEvent);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     expect(reportedCounts.last, 7);
 
-    first.publish('inbox');
+    watches['a']!.emit(_inboxEvent);
     await tester.pump();
-    unawaited(first.eventsController.close());
+    watches['a']!.emit(_snapshot(WatchPhase.reconnecting, 1));
     await tester.pump();
     expect(machine.inboxBadge, isNull);
     expect(reportedCounts.last, 3);
@@ -175,7 +174,10 @@ void main() {
     expect(first.inboxCalls, 2);
 
     await tester.pump(const Duration(milliseconds: 500));
-    replacement.publish('snapshot');
+    watches['a']!
+      ..liveSession = replacement
+      ..emit(const WatchUpdate.reconnected())
+      ..emit(_snapshot(WatchPhase.live, 2));
     await tester.pump();
     expect(replacement.inboxCalls, 1);
     expect(reportedCounts.last, 4);
@@ -190,15 +192,21 @@ JsonObject _inbox(int count) => {
   'items': List.generate(count, (id) => {'id': id}),
 };
 
+const _inboxEvent = WatchUpdate.event('{"type":"inbox"}');
+
+WatchUpdate _snapshot(WatchPhase phase, int generation) => WatchUpdate.state(
+  WatchSnapshot(
+    generation: BigInt.from(generation),
+    phase: phase,
+    terms: const [],
+  ),
+);
+
 class _Session implements Session {
   _Session(this.open);
 
-  final eventsController = StreamController<String>();
   int open;
   int inboxCalls = 0;
-
-  void publish(String type) =>
-      eventsController.add(jsonEncode({'type': type, 'terms': []}));
 
   @override
   Future<String> call({
@@ -209,36 +217,10 @@ class _Session implements Session {
       case 'bots.inbox_list':
         inboxCalls++;
         return jsonEncode(_inbox(open));
-      case 'layout.get':
-        return '{"rev":0,"spaces":[]}';
       default:
         throw StateError(method);
     }
   }
-
-  @override
-  Future<Subscription> events() async => _Subscription(eventsController.stream);
-
-  @override
-  void dispose() => unawaited(eventsController.close());
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _Subscription implements Subscription {
-  _Subscription(Stream<String> stream) : _lines = StreamIterator(stream);
-
-  final StreamIterator<String> _lines;
-
-  @override
-  Future<String> next() async {
-    if (await _lines.moveNext()) return _lines.current;
-    throw StateError('closed');
-  }
-
-  @override
-  Future<void> close() => _lines.cancel();
 
   @override
   void dispose() {}
