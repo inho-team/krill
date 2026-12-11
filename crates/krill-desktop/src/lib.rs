@@ -5,4 +5,6 @@ pub mod feed;
 pub mod grid;
 pub mod keys;
 pub mod metrics;
+pub mod sidebar;
 pub mod terminal_view;
+pub mod workspace;
