@@ -23,7 +23,6 @@
 
 - main 통합 대기: 앱 Inbox·위키·소스 컨트롤 화면(`feat/gui-approvals`)
 - 편집기 계획 6 Profile 재측정
-- 편집기 계획 7의 Android 화면 종료 후 메모리 확인
 - 봇 대화 원문 보관
 - 보류: Linux 검증, macOS Developer ID 서명
 
@@ -110,7 +109,11 @@ iOS Debug 앱에서 변경 목록을 열기 전 Chat과 비교해 diff의 RSS는
 
 2026-12-11에 Android 16(API 36) Google APIs arm64 에뮬레이터 `krill-api36`에서 제품 Release APK(`cf9cea7e`)를 격리 데몬에 연결했다. 변경 목록과 10,000줄 파일 diff, 줄 메모 수신, 진단 칩·밑줄·시트, 읽기 전용 파일 보기와 데스크톱 임대 띠 및 미저장 변경 반영을 확인했다. 시험 후 격리 데몬을 종료했다. 검토 전용 범위에서 작업 2·8과 작업 9의 편집 항목 5–7은 제외했다. 실기에서는 확인하지 않았다. [작업 9의 Android 동작](../superpowers/plans/2026-12-09-krill-editor-7-mobile.md#android-release-제품-앱-확인).
 
-TOTAL PSS 중앙값은 M1 Agents에서 106.46 MiB, diff에서 152.62 MiB(+46.16), 파일 보기에서 153.53 MiB(+47.07)였다. diff와 파일 보기는 각각 100 MiB와 80 MiB 증가 기준을 통과했다. 화면을 닫고 M1으로 돌아온 뒤 131.99 MiB(+25.53), 추가 대기 뒤 131.93 MiB(+25.46)로 ±5 MiB 기준은 충족하지 못했다. 화면 종료 뒤 LSP `didClose` 한 건을 확인했다. 남은 메모리의 소유자는 확인하지 못했다. [Android PSS 표본](../superpowers/plans/2026-12-09-krill-editor-7-mobile.md#android-앱-메모리).
+첫 측정의 TOTAL PSS 중앙값은 M1 Agents에서 106.46 MiB, diff에서 152.62 MiB(+46.16), 파일 보기에서 153.53 MiB(+47.07)였다. diff와 파일 보기는 각각 100 MiB와 80 MiB 증가 기준을 통과했다. 화면을 닫고 M1으로 돌아온 뒤 131.99 MiB(+25.53), 추가 대기 뒤 131.93 MiB(+25.46)로 ±5 MiB 기준은 충족하지 못했다. 화면 종료 뒤 LSP `didClose` 한 건을 확인했다. [Android PSS 표본](../superpowers/plans/2026-12-09-krill-editor-7-mobile.md#android-앱-메모리).
+
+같은 Release APK를 새로 실행해 10,000줄 파일 보기와 diff를 다섯 번 열고 닫았다. M1 기준은 98.60 MiB였고 종료 뒤 TOTAL PSS는 차례로 129.02, 127.41, 130.16, 130.43, 129.56 MiB였다. 2분 유휴 뒤 129.51 MiB(+30.91)로 ±5 MiB 기준에는 미달했다. 유휴 뒤 증가분은 주로 `Unknown`(+17.98 MiB), Native Heap PSS(+9.84 MiB), Code(+2.82 MiB)에 남았고 Graphics는 0이었다. [Android 반복 측정](../superpowers/plans/2026-12-09-krill-editor-7-mobile.md#android-화면-종료-후-반복-측정).
+
+임시 계측을 넣은 Profile APK에서 다섯 번 모두 GC 뒤 `EditorDocument`, 강조기, `SpanCache`, 화면 위젯과 re_editor 컨트롤러 등 22개 클래스의 인스턴스가 각각 0개였다. 매회 `doc.close` 응답 1건과 Rust 강조기 2개의 해제를 확인했고, 마지막 Rust 핸들 수는 0이었다. GC 뒤 살아 있는 Dart 힙은 1회에서 5회까지 13.13 KiB 늘었다. 측정 범위에서 편집기 객체나 핸들이 누적되는 증거는 없었으며, 남은 PSS는 초기 사용 후 할당자와 코드 매핑이 페이지를 유지하는 현상에 부합했다. [Dart·Rust 해제 확인](../superpowers/plans/2026-12-09-krill-editor-7-mobile.md#android-화면-종료-후-반복-측정).
 
 S3 독립 복사는 같은 에뮬레이터의 관문 Profile 시험 앱에서 통과했다. 선택 도구 막대의 **Copy**를 눌렀을 때 선택한 `keeps` 5바이트가 클립보드에 정확히 들어갔고 원문은 그대로였다. 앞선 Google Play 이미지에서는 여러 줄 잘라내기와 붙여넣기를 확인했다. [관문 결과](../superpowers/plans/2026-12-09-krill-editor-7-mobile.md#관문-결과).
 
