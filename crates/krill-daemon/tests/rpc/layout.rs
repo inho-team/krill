@@ -75,3 +75,91 @@ fn oversized_serialized_layout_is_rejected_before_storage() {
         json!({"rev":0,"spaces":[]})
     );
 }
+
+#[test]
+fn corrupt_profile_database_recovers_layout_and_quarantines_sidecars() {
+    use std::fs;
+
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let saved = client.call(LAYOUT_SET, json!({"expect_rev":0,"spaces":spaces()}));
+    let _stop = client.call("daemon.stop", json!({}));
+    daemon.wait();
+
+    let db = daemon.paths.db();
+    fs::write(&db, "corrupt db").unwrap();
+    fs::write(
+        daemon.paths.root.join("krill.db.backup.0"),
+        "corrupt newest backup",
+    )
+    .unwrap();
+    fs::write(
+        daemon.paths.root.join("krill.db.backup.tmp"),
+        "interrupted write",
+    )
+    .unwrap();
+    fs::write(daemon.paths.root.join("krill.db-wal"), "corrupt wal").unwrap();
+    fs::write(daemon.paths.root.join("krill.db-shm"), "corrupt shm").unwrap();
+    daemon.start("replacement");
+
+    assert_eq!(daemon.client().call(LAYOUT_GET, json!({})), saved);
+    let quarantined = fs::read_dir(&daemon.paths.root)
+        .unwrap()
+        .flatten()
+        .find(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with("krill.db.corrupt.")
+        })
+        .unwrap()
+        .path();
+    assert_eq!(
+        fs::read(quarantined.join("krill.db")).unwrap(),
+        b"corrupt db"
+    );
+    assert_eq!(
+        fs::read(quarantined.join("krill.db-wal")).unwrap(),
+        b"corrupt wal"
+    );
+    assert_eq!(
+        fs::read(quarantined.join("krill.db-shm")).unwrap(),
+        b"corrupt shm"
+    );
+}
+
+#[test]
+fn corrupt_session_json_falls_back_and_readopts_live_holder() {
+    use std::fs;
+
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let before_holder = fs::read(&daemon.paths.state_file).unwrap();
+    let id = daemon.run(&mut client, "sleep 30");
+    let _stop = client.call("daemon.stop", json!({}));
+    daemon.wait();
+    let state = &daemon.paths.state_file;
+    fs::write(state, "corrupt state").unwrap();
+    fs::write(
+        state.with_extension("json.backup.0"),
+        "corrupt newest backup",
+    )
+    .unwrap();
+    fs::write(state.with_extension("json.backup.1"), before_holder).unwrap();
+    fs::write(state.with_extension("tmp"), "interrupted write").unwrap();
+    daemon.start("replacement");
+
+    let terms = daemon.client().call("ls", json!({}));
+    assert_eq!(terms["terms"][0]["id"], id);
+    assert!(
+        fs::read_dir(&daemon.paths.root)
+            .unwrap()
+            .flatten()
+            .any(|entry| {
+                entry
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with("state.json.corrupt.")
+            })
+    );
+}

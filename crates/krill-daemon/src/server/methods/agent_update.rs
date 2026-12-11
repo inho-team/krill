@@ -13,7 +13,7 @@ pub(super) fn call(updates: &AgentUpdates, method: &str, args: Value) -> Result<
     match method {
         agent_update::CHECK => {
             let CheckParams { path } = params(args)?;
-            value(updates.check(path))
+            value(updates.check(path.as_deref()))
         }
         agent_update::RUN => {
             let RunParams { agent, path } = params(args)?;

@@ -46,7 +46,7 @@ impl Shared {
     }
 }
 
-/// Runs an agent's own updater with silence and length limits.
+/// Runs an agent's own updater with a total limit and an installer-specific silence limit.
 ///
 /// # Errors
 ///
@@ -54,22 +54,57 @@ impl Shared {
 pub fn run_updater(binary: &Path, args: &[String], path: &OsStr) -> io::Result<Finished> {
     let mut command = Command::new(binary);
     let _command = command.args(args).env("PATH", path);
-    run(command, OUTPUT_LIMIT, IDLE_LIMIT, TOTAL_LIMIT)
+    run(
+        command,
+        OUTPUT_LIMIT,
+        idle_limit(binary, IDLE_LIMIT),
+        TOTAL_LIMIT,
+    )
 }
 
 /// Captures a short command's output, failing when it exceeds `timeout`.
 pub(super) fn capture(command: Command, timeout: Duration) -> io::Result<Vec<u8>> {
-    let finished = run(command, OUTPUT_LIMIT, timeout, timeout)?;
+    let finished = run(command, OUTPUT_LIMIT, None, timeout)?;
     if finished.timed_out {
         return Err(io::Error::new(io::ErrorKind::TimedOut, "command timed out"));
     }
     Ok(finished.output.into_bytes())
 }
 
+pub(super) fn idle_limit(binary: &Path, idle: Duration) -> Option<Duration> {
+    let real = binary.canonicalize();
+    let npm = real
+        .as_deref()
+        .unwrap_or(binary)
+        .components()
+        .any(|component| component.as_os_str().eq_ignore_ascii_case("node_modules"));
+    #[cfg(windows)]
+    let npm = npm || npm_shim(binary);
+    (!npm).then_some(idle)
+}
+
+#[cfg(windows)]
+fn npm_shim(binary: &Path) -> bool {
+    let extension = binary.extension().and_then(OsStr::to_str);
+    if !extension
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("cmd") || ext.eq_ignore_ascii_case("bat"))
+    {
+        return false;
+    }
+    let Ok(file) = std::fs::File::open(binary) else {
+        return false;
+    };
+    let mut script = Vec::new();
+    file.take(4096).read_to_end(&mut script).is_ok()
+        && String::from_utf8_lossy(&script)
+            .to_ascii_lowercase()
+            .contains("node_modules")
+}
+
 pub(super) fn run(
     mut command: Command,
     limit: usize,
-    idle: Duration,
+    idle: Option<Duration>,
     total: Duration,
 ) -> io::Result<Finished> {
     isolate(&mut command);
@@ -107,7 +142,7 @@ fn wait(
     child: &mut Child,
     shared: &Mutex<Shared>,
     started: Instant,
-    idle: Duration,
+    idle: Option<Duration>,
     total: Duration,
 ) -> io::Result<(Option<std::process::ExitStatus>, bool)> {
     loop {
@@ -119,7 +154,7 @@ fn wait(
             .unwrap_or_else(PoisonError::into_inner)
             .last
             .unwrap_or(started);
-        if started.elapsed() >= total || last.elapsed() >= idle {
+        if started.elapsed() >= total || idle.is_some_and(|idle| last.elapsed() >= idle) {
             terminate(child);
             return Ok((None, true));
         }

@@ -8,17 +8,18 @@ use std::time::{Duration, Instant};
 use krill_core::store::{Store, StoreError};
 use krill_protocol::paths::SessionPaths;
 
+use crate::runtime::diagnostic;
+
 const IDLE_TIMEOUT: Duration = Duration::from_mins(5);
 
 /// Serializes session database access and closes the connection after inactivity.
 pub struct StoreHandle {
-    path: PathBuf,
     idle_timeout: Duration,
     shared: Arc<Shared>,
 }
 
-#[derive(Default)]
 struct Shared {
+    path: PathBuf,
     state: Mutex<State>,
     changed: Condvar,
 }
@@ -43,9 +44,12 @@ impl StoreHandle {
 
     fn with_timeout(paths: &SessionPaths, idle_timeout: Duration) -> Self {
         Self {
-            path: paths.db(),
             idle_timeout,
-            shared: Arc::new(Shared::default()),
+            shared: Arc::new(Shared {
+                path: paths.db(),
+                state: Mutex::default(),
+                changed: Condvar::new(),
+            }),
         }
     }
 
@@ -67,7 +71,7 @@ impl StoreHandle {
             if let Some(previous) = timer.take() {
                 drop(previous.join());
             }
-            let store = Store::open(&self.path)?;
+            let store = Store::open(&self.shared.path)?;
             *timer = Some(self.start_timer()?);
             cached.insert(CachedStore {
                 store,
@@ -75,6 +79,9 @@ impl StoreHandle {
             })
         };
         let result = f(&mut entry.store);
+        if result.is_ok() {
+            self.shared.checkpoint(&entry.store, false);
+        }
         entry.last_used = Instant::now();
         self.shared.changed.notify_one();
         result
@@ -94,7 +101,9 @@ impl Drop for StoreHandle {
     fn drop(&mut self) {
         let timer = {
             let mut state = self.shared.lock();
-            drop(state.cached.take());
+            if let Some(entry) = state.cached.take() {
+                self.shared.checkpoint(&entry.store, true);
+            }
             self.shared.changed.notify_one();
             state.timer.take()
         };
@@ -109,13 +118,18 @@ impl Shared {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn checkpoint(&self, store: &Store, immediate: bool) {
+        if let Err(error) = store.backup_profile(&self.path, immediate) {
+            diagnostic(format_args!("cannot back up session database: {error}"));
+        }
+    }
+
     fn expire(&self, idle_timeout: Duration) {
         let mut state = self.lock();
         while let Some(entry) = &state.cached {
             let remaining = idle_timeout.saturating_sub(entry.last_used.elapsed());
             if remaining.is_zero() {
-                drop(state.cached.take());
-                return;
+                break;
             }
             // Requests hold the same lock and refresh the deadline when the callback returns.
             state = self
@@ -123,6 +137,9 @@ impl Shared {
                 .wait_timeout(state, remaining)
                 .unwrap_or_else(PoisonError::into_inner)
                 .0;
+        }
+        if let Some(entry) = state.cached.take() {
+            self.checkpoint(&entry.store, true);
         }
     }
 }

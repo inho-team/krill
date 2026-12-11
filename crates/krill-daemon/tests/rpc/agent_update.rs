@@ -22,12 +22,17 @@ fn wait_done(client: &mut Client, events: u32, agent: &str) {
 #[test]
 fn check_and_run_report_versions_and_failures() {
     let mut daemon = Daemon::stopped();
-    daemon.start_configured("rpc-test", |command, _| {
-        let _command = command.env("KRILL_AGENT_UPDATE_OFFLINE", "1");
-    });
-    let mut client = daemon.client();
     let bin = daemon.home.join("bin");
     fs::create_dir(&bin).unwrap();
+    script(
+        &bin,
+        "curl",
+        r#"case "$*" in *github.com*) echo '{"tag_name":"rust-v0.201.0"}';; *) echo '{"version":"1.1.0"}';; esac"#,
+    );
+    daemon.start_configured("rpc-test", |command, _| {
+        let _command = command.env("PATH", format!("{}:/usr/bin:/bin", bin.display()));
+    });
+    let mut client = daemon.client();
     let version = bin.join("codex-version");
     fs::write(&version, "codex-cli 0.200.0\n").unwrap();
     script(
@@ -55,7 +60,7 @@ fn check_and_run_report_versions_and_failures() {
         agents[1]["plan"],
         json!({"kind": "run", "args": ["update"]})
     );
-    assert_eq!(agents[1]["error"], "release lookup disabled");
+    assert_eq!(agents[1]["latest"], "0.201.0");
     assert_eq!(agents[2]["installed"], "1.0.0");
 
     let events = channel_id(&client.call("events.subscribe", json!({})));
@@ -100,4 +105,80 @@ fn check_and_run_report_versions_and_failures() {
         (missing.code, missing.message.as_str()),
         (-32003, "not_installed")
     );
+}
+
+#[test]
+fn update_re_resolves_path_and_rejects_intermediate_version() {
+    let mut daemon = Daemon::stopped();
+    let bin = daemon.home.join("bin");
+    let old = daemon.home.join("old");
+    fs::create_dir(&bin).unwrap();
+    fs::create_dir(&old).unwrap();
+    script(&bin, "curl", r#"echo '{"tag_name":"rust-v0.205.0"}'"#);
+    script(
+        &old,
+        "codex",
+        &format!(
+            r#"case "$1" in --version) echo 0.200.0;; update) printf '#!/bin/sh\necho 0.201.0\n' > '{new}'; chmod +x '{new}';; esac"#,
+            new = bin.join("codex").display()
+        ),
+    );
+    daemon.start_configured("rpc-test", |command, _| {
+        let _command = command.env("PATH", format!("{}:/usr/bin:/bin", bin.display()));
+    });
+    let mut client = daemon.client();
+    let path = json!(format!("{}:{}:/usr/bin:/bin", bin.display(), old.display()));
+    let events = channel_id(&client.call("events.subscribe", json!({})));
+    let _snapshot = client.event(events);
+    let _started = client.call("agents.update.run", json!({"agent": "codex", "path": path}));
+    wait_done(&mut client, events, "codex");
+
+    let finished = client.call("agents.update.check", json!({"path": path}));
+    let codex = &finished["agents"][1];
+    assert_eq!(codex["latest"], "0.205.0");
+    assert_eq!(codex["last_run"]["after"], "0.201.0");
+    assert_eq!(codex["last_run"]["updated"], false);
+    assert_eq!(codex["last_run"]["target"], "0.205.0");
+    assert_eq!(
+        codex["last_run"]["verification_error"],
+        "expected version 0.205.0, found 0.201.0 on PATH"
+    );
+}
+
+#[test]
+fn version_probe_does_not_run_during_install() {
+    use std::thread;
+    use std::time::{Duration, Instant};
+
+    let mut daemon = Daemon::stopped();
+    let bin = daemon.home.join("bin");
+    fs::create_dir(&bin).unwrap();
+    let installing = bin.join("installing");
+    let overlap = bin.join("overlap");
+    script(
+        &bin,
+        "agy",
+        &format!(
+            r#"case "$1" in --version) [ ! -f '{installing}' ] || touch '{overlap}'; echo 1.0.0;; update) touch '{installing}'; sleep 1; rm '{installing}';; esac"#,
+            installing = installing.display(),
+            overlap = overlap.display()
+        ),
+    );
+    daemon.start_configured("rpc-test", |command, _| {
+        let _command = command.env("KRILL_AGENT_UPDATE_OFFLINE", "1");
+    });
+    let mut client = daemon.client();
+    let path = json!(format!("{}:/usr/bin:/bin", bin.display()));
+    let _started = client.call(
+        "agents.update.run",
+        json!({"agent": "antigravity", "path": path}),
+    );
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !installing.exists() {
+        assert!(Instant::now() < deadline);
+        thread::sleep(Duration::from_millis(10));
+    }
+
+    let _checked = client.call("agents.update.check", json!({"path": path}));
+    assert!(!overlap.exists());
 }

@@ -9,6 +9,7 @@ use rusqlite::{Connection, TransactionBehavior};
 /// Transaction passed to storage operations.
 pub use rusqlite::Transaction;
 
+mod backup;
 pub mod kv;
 mod layout;
 mod migrations;
@@ -86,6 +87,10 @@ impl Store {
 pub enum StoreError {
     /// `SQLite` rejected a database operation.
     Sqlite(rusqlite::Error),
+    /// The profile snapshot could not be read, written, or restored.
+    Backup(io::Error),
+    /// The profile or its snapshots failed verification.
+    CorruptProfile(&'static str),
     /// The idle timer could not start.
     IdleTimer(io::Error),
     /// The database could not switch to write-ahead logging.
@@ -112,6 +117,8 @@ impl fmt::Display for StoreError {
             Self::ReceiptNotPending => formatter.write_str("receipt has no pending reservation"),
             Self::Json(error) => write!(formatter, "invalid stored result: {error}"),
             Self::Sqlite(error) => write!(formatter, "session database: {error}"),
+            Self::Backup(error) => write!(formatter, "profile backup: {error}"),
+            Self::CorruptProfile(reason) => write!(formatter, "corrupt profile database: {reason}"),
             Self::IdleTimer(error) => write!(formatter, "session database idle timer: {error}"),
             Self::JournalMode(mode) => {
                 write!(formatter, "session database requires WAL, got {mode}")
@@ -130,7 +137,7 @@ impl std::error::Error for StoreError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Sqlite(error) => Some(error),
-            Self::IdleTimer(error) => Some(error),
+            Self::IdleTimer(error) | Self::Backup(error) => Some(error),
             Self::Json(error) => Some(error),
             _ => None,
         }
@@ -146,5 +153,11 @@ impl From<rusqlite::Error> for StoreError {
 impl From<serde_json::Error> for StoreError {
     fn from(error: serde_json::Error) -> Self {
         Self::Json(error)
+    }
+}
+
+impl From<io::Error> for StoreError {
+    fn from(error: io::Error) -> Self {
+        Self::Backup(error)
     }
 }

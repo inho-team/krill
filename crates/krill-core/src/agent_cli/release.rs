@@ -87,7 +87,7 @@ fn fetch(url: &str) -> Result<String, String> {
         "--",
         url,
     ]);
-    let finished = process::run(command, BODY_LIMIT, FETCH_TIMEOUT, FETCH_TIMEOUT)
+    let finished = process::run(command, BODY_LIMIT, None, FETCH_TIMEOUT)
         .map_err(|error| format!("cannot run curl: {error}"))?;
     match finished.exit_code {
         Some(0) if !finished.timed_out => Ok(finished.output),

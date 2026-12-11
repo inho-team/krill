@@ -2,18 +2,18 @@
 
 use std::env;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
 
 use clap::Args;
-use krill_client::Client;
 use serde::Serialize;
 
 use super::{Error, options};
 use crate::output;
 
+mod daemon;
 mod fetch;
 mod install;
 mod release;
+mod transaction;
 
 use fetch::Fetcher;
 use release::Version;
@@ -44,6 +44,11 @@ struct Updated {
 pub(super) fn execute(args: &Update, json: bool) -> Result<(), Error> {
     let current = Version::parse(env!("CARGO_PKG_VERSION"))
         .ok_or_else(|| Error::failure("이 빌드의 버전을 해석할 수 없습니다"))?;
+    let dir = (!args.check).then(install_dir).transpose()?;
+    let install = match &dir {
+        Some(dir) if dir.try_exists()? => Some(transaction::Install::open(dir)?),
+        _ => None,
+    };
     let source = env::var("KRILL_UPDATE_API")
         .ok()
         .filter(|url| !url.is_empty());
@@ -53,7 +58,7 @@ pub(super) fn execute(args: &Update, json: bool) -> Result<(), Error> {
         .ok_or_else(|| Error::failure("아직 공개된 krill 릴리스가 없습니다"))?;
     let release = release::parse(&body)?;
     let update_available = release.version > current;
-    if args.check || !update_available {
+    let Some(dir) = dir.filter(|_| update_available) else {
         return checked(
             &Checked {
                 current: current.to_string(),
@@ -62,23 +67,23 @@ pub(super) fn execute(args: &Update, json: bool) -> Result<(), Error> {
             },
             json,
         );
-    }
+    };
 
     let target = release::target().ok_or_else(|| {
         Error::failure("이 플랫폼용 릴리스가 없습니다. scripts/install.sh로 직접 설치하세요")
     })?;
-    let dir = install_dir()?;
-    install::remove_leftovers(&dir);
-    let daemon_running = daemon_running();
-    let applied = install::apply(&fetcher, &release, target, &dir)?;
-    if daemon_running {
-        restart_daemon(&dir)?;
-    }
+    let install = if let Some(install) = install {
+        install
+    } else {
+        std::fs::create_dir_all(&dir)?;
+        transaction::Install::open(&dir)?
+    };
+    let applied = install.apply(&fetcher, &release, target, &options()?)?;
     let updated = Updated {
         from: current.to_string(),
         to: release.version.to_string(),
         helper_replaced: applied.helper_replaced,
-        daemon_restarted: daemon_running,
+        daemon_restarted: applied.daemon_restarted,
     };
     if json {
         return output::ok(&updated, true);
@@ -121,29 +126,4 @@ fn install_dir() -> Result<PathBuf, Error> {
     exe.parent()
         .map(PathBuf::from)
         .ok_or_else(|| Error::failure("krill 실행 파일의 위치를 확인할 수 없습니다"))
-}
-
-fn daemon_running() -> bool {
-    let Ok(mut options) = options() else {
-        return false;
-    };
-    options.autostart = false;
-    Client::connect_unversioned(&options).is_ok()
-}
-
-/// Restarts through the new CLI so the replacement speaks the new protocol.
-fn restart_daemon(dir: &std::path::Path) -> Result<(), Error> {
-    let cli = dir.join(format!("krill{}", env::consts::EXE_SUFFIX));
-    let status = Command::new(&cli)
-        .args(["daemon", "restart"])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .status()?;
-    if status.success() {
-        return Ok(());
-    }
-    Err(Error {
-        next: Some("krill daemon restart".into()),
-        ..Error::failure("새 바이너리는 설치했지만 데몬을 다시 시작하지 못했습니다")
-    })
 }
