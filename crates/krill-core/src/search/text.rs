@@ -20,6 +20,8 @@ use super::{
 pub struct TextEnd {
     /// At least one extra hit was omitted at the limit.
     pub truncated: bool,
+    /// Whether a filesystem or ignore-rule error prevented full coverage.
+    pub incomplete: bool,
     /// The cancel flag was set or the result sink stopped accepting batches.
     pub cancelled: bool,
 }
@@ -52,12 +54,18 @@ pub fn text(
         .binary_detection(BinaryDetection::quit(0))
         .build();
     let mut batch = Batch::new(cancel, sink);
-    for entry in walk(&query.root, &query.include, &query.exclude)?.filter_map(Result::ok) {
+    let mut incomplete = false;
+    for entry in walk(&query.root, &query.include, &query.exclude)? {
         if !batch.running() {
             break;
         }
+        let Ok(entry) = entry else {
+            incomplete = true;
+            continue;
+        };
+        incomplete |= entry.error().is_some();
         if is_file(&entry) {
-            let _result = scan(&mut searcher, &matcher, entry.path(), &mut batch);
+            incomplete |= scan(&mut searcher, &matcher, entry.path(), &mut batch).is_err();
             batch.maybe_flush();
         }
     }
@@ -66,6 +74,7 @@ pub fn text(
     }
     Ok(TextEnd {
         truncated: batch.truncated,
+        incomplete,
         cancelled: batch.cancelled(),
     })
 }
@@ -101,9 +110,12 @@ fn scan(
     if size as u64 > SKIP_FILE_BYTES || bytes.contains(&0) {
         return Ok(());
     }
-    let (Some(path), Ok(text)) = (path.to_str(), std::str::from_utf8(&bytes)) else {
+    let Ok(text) = std::str::from_utf8(&bytes) else {
         return Ok(());
     };
+    let path = path
+        .to_str()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "search path is not UTF-8"))?;
     let index = LineIndex::new(text);
     searcher.search_slice(
         matcher,

@@ -8,7 +8,8 @@ use krill_core::editor::MAX_OPEN_DOCS;
 use krill_core::editor::file::{self, FileError, Loaded, StagedWrite};
 use krill_protocol::api::Event;
 use krill_protocol::editor::{
-    DocEventKind, DocLeaseResult, DocOpenResult, DocTextResult, EditApplyResult, Holder,
+    DocEventKind, DocLeaseResult, DocOpenResult, DocRecoveryEntry, DocTextResult, EditApplyResult,
+    Holder,
 };
 use krill_protocol::text::{self, Change, LineIndex, Range, TextError};
 use krill_protocol::{errors, wire};
@@ -17,7 +18,7 @@ use crate::runtime::diagnostic;
 
 use super::apply::{self, DocUpdate, Step};
 use super::outbox::event_size;
-use super::recovery::{Recovered, Recovery, timestamp};
+use super::recovery::{Recovered, Recovery, RecoveryWake, timestamp};
 use super::{Actor, ConnId, EditorError, Outbox};
 
 pub(crate) const DOC_EVENT_BYTES: usize = wire::MAX_PENDING;
@@ -53,6 +54,7 @@ pub(crate) struct DocStore {
     outbox: Arc<Outbox>,
     watch: Arc<dyn Watch>,
     recovery: Recovery,
+    pub(crate) recovery_wake: RecoveryWake,
 }
 
 #[derive(Default)]
@@ -67,6 +69,7 @@ pub(super) struct Doc {
     disk_hash: Option<String>,
     observed_hash: Option<String>,
     recovery_origin: Option<PathBuf>,
+    checkpointed: bool,
     pub(super) dirty: bool,
     pub(super) read_only: bool,
     pub(super) lease: Option<(ConnId, Holder)>,
@@ -80,6 +83,7 @@ impl DocStore {
             outbox,
             watch,
             recovery,
+            recovery_wake: RecoveryWake::default(),
         })
     }
 
@@ -113,7 +117,7 @@ impl DocStore {
                 };
                 doc.text = text;
                 doc.version += 1;
-                doc.dirty = true;
+                self.mark_dirty(doc);
                 for observer in observers {
                     observer.changed(&path, doc.version, &changes);
                 }
@@ -123,9 +127,7 @@ impl DocStore {
             DocUpdate::Rename { from, to } => self.rename_open(state, &from, &to),
             DocUpdate::Delete(path) => {
                 for (path, doc) in docs.iter_mut().filter(|(open, _)| open.starts_with(&path)) {
-                    doc.disk_hash = None;
-                    doc.observed_hash = None;
-                    self.send(doc, path, DocEventKind::Disk, None, None);
+                    self.mark_disk_removed(path, doc);
                 }
             }
         }
@@ -146,11 +148,14 @@ impl DocStore {
             })
             .collect();
         for (old, new) in moved {
-            let Some(doc) = state.docs.remove(&old) else {
+            let Some(mut doc) = state.docs.remove(&old) else {
                 continue;
             };
             if !doc.openers.is_empty() {
                 self.notify_rename(&doc, &old, &new, &state.observers);
+            }
+            if doc.dirty {
+                self.mark_dirty(&mut doc);
             }
             let _prior = state.docs.insert(new, doc);
         }
@@ -260,7 +265,7 @@ impl DocStore {
 
     fn load(&self, path: &Path) -> Result<Doc, EditorError> {
         match self.recovery.load(path, timestamp()) {
-            Ok(Some(recovered)) => Ok(Doc::recovered(path, recovered)),
+            Ok(Some(recovered)) => self.restore_draft(path, recovered),
             Ok(None) => Doc::load(path),
             Err(error) => {
                 diagnostic(format_args!("cannot load editor recovery file: {error}"));
@@ -269,8 +274,76 @@ impl DocStore {
         }
     }
 
+    fn restore_draft(&self, path: &Path, recovered: Recovered) -> Result<Doc, EditorError> {
+        let observed = match load_watched(path) {
+            Ok(Loaded::Text { hash, .. } | Loaded::Binary { hash }) => Some(hash),
+            Err(FileError::NotFound | FileError::NotAFile | FileError::TooLarge) => None,
+            Err(FileError::Io(error)) => {
+                diagnostic(format_args!(
+                    "cannot check disk when recovering editor draft: {error}"
+                ));
+                None
+            }
+        };
+        if observed
+            .as_ref()
+            .is_some_and(|hash| *hash == file::hash(recovered.text.as_bytes()))
+        {
+            self.recovery.discard(path)?;
+            return Doc::load(path);
+        }
+        Ok(Doc::recovered(path, recovered, observed))
+    }
+
+    fn mark_dirty(&self, doc: &mut Doc) {
+        doc.dirty = true;
+        doc.checkpointed = false;
+        self.recovery_wake.request();
+    }
+
+    fn mark_disk_removed(&self, path: &Path, doc: &mut Doc) {
+        doc.disk_hash = None;
+        doc.observed_hash = None;
+        if doc.dirty {
+            self.mark_dirty(doc);
+        }
+        self.send(doc, path, DocEventKind::Disk, None, None);
+    }
+
+    pub(crate) fn checkpoint_pending(&self) {
+        let paths: Vec<_> = self
+            .lock()
+            .docs
+            .iter()
+            .filter(|(_, doc)| doc.dirty && !doc.checkpointed && !doc.openers.is_empty())
+            .map(|(path, _)| path.clone())
+            .collect();
+        for path in paths {
+            let mut state = self.lock();
+            if let Some(doc) = state.docs.get_mut(&path)
+                && doc.dirty
+                && !doc.checkpointed
+                && !doc.openers.is_empty()
+                && let Err(error) = self.checkpoint(&path, doc)
+            {
+                diagnostic(format_args!("cannot checkpoint editor draft: {error}"));
+            }
+        }
+    }
+
+    pub(crate) fn recovery_drafts(&self) -> Result<Vec<DocRecoveryEntry>, EditorError> {
+        Ok(self.recovery.drafts(timestamp())?)
+    }
+
+    pub(crate) fn recovery_text(&self, id: &str) -> Result<String, EditorError> {
+        self.recovery
+            .draft_text(id, timestamp())?
+            .ok_or(EditorError::NotFound)
+    }
+
     pub(crate) fn sweep_recovery(&self) {
         self.recovery.sweep_now();
+        self.checkpoint_pending();
         let retained: Vec<_> = self
             .lock()
             .docs
@@ -351,14 +424,20 @@ impl DocStore {
     }
 
     fn persist_unsaved(&self, path: &Path, doc: &mut Doc) -> std::io::Result<()> {
+        self.checkpoint(path, doc)?;
+        self.recovery.unpin(path);
+        Ok(())
+    }
+
+    fn checkpoint(&self, path: &Path, doc: &mut Doc) -> std::io::Result<()> {
         self.recovery
             .store(path, doc.disk_hash.as_deref(), &doc.text, timestamp())?;
-        if doc.recovery_origin.as_deref() == Some(path) {
-            self.recovery.unpin(path);
-            doc.recovery_origin = None;
-        } else {
+        if doc.recovery_origin.as_deref() != Some(path) {
             self.discard_recovery(doc);
+            doc.recovery_origin = Some(path.to_path_buf());
         }
+        self.recovery.pin(path);
+        doc.checkpointed = true;
         Ok(())
     }
 
@@ -441,7 +520,7 @@ impl DocStore {
         }
         doc.text = updated;
         doc.version += 1;
-        doc.dirty = true;
+        self.mark_dirty(doc);
         for observer in observers {
             observer.changed(path, doc.version, &observed);
         }
@@ -630,6 +709,7 @@ impl Doc {
             disk_hash: Some(hash.clone()),
             observed_hash: Some(hash),
             recovery_origin: None,
+            checkpointed: false,
             dirty: false,
             read_only,
             lease: None,
@@ -637,14 +717,15 @@ impl Doc {
         })
     }
 
-    fn recovered(path: &Path, recovered: Recovered) -> Self {
+    fn recovered(path: &Path, recovered: Recovered, observed: Option<String>) -> Self {
         Self {
             read_only: file::exceeds_edit_limit(&recovered.text),
             text: recovered.text,
             version: 1,
-            observed_hash: recovered.disk_hash.clone(),
+            observed_hash: observed,
             disk_hash: recovered.disk_hash,
             recovery_origin: Some(path.to_path_buf()),
+            checkpointed: true,
             dirty: true,
             lease: None,
             openers: BTreeSet::new(),

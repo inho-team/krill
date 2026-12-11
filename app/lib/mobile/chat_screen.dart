@@ -3,14 +3,17 @@ import 'dart:collection';
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../bridge/subscription.dart';
 import '../editor/mobile/changes_screen.dart';
 import '../l10n/app_localizations.dart';
+import '../model/action_key.dart';
 import '../model/protocol.dart';
 import '../src/rust/api/session.dart' show Session;
 import '../theme/tokens.dart';
+import 'chat_journal.dart';
 import 'chat_message.dart';
 import 'composer.dart';
 import 'connection_line.dart';
@@ -47,7 +50,14 @@ class _ChatScreenState extends State<ChatScreen> {
   final _draft = TextEditingController();
   final _command = FocusNode(debugLabel: 'prompt command');
   final _items = Queue<JsonObject>();
-  final _queued = Queue<String>();
+  late final ChatJournal _journal;
+  List<ChatSend> _queued = const [];
+  Timer? _draftTimer;
+  String _savedDraft = '';
+  bool _ready = false;
+  bool _writingDraft = false;
+  bool _movingToQueue = false;
+  bool _storageError = false;
   final _hidden = <(String, int)>{};
   StreamSubscription<String>? _subscription;
   ChatFeed? _feed;
@@ -70,8 +80,10 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void initState() {
     super.initState();
+    _journal = ChatJournal(_fleet.store.appDir, _ref.key);
     _fleet.addListener(_changed);
     _changed();
+    unawaited(_loadJournal());
   }
 
   void _changed() {
@@ -222,68 +234,258 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  Future<void> _loadJournal() async {
+    try {
+      final saved = await _journal.read();
+      if (!mounted) return;
+      setState(() {
+        _queued = saved.sends;
+        _draft.text = _savedDraft = saved.draft;
+        _ready = true;
+      });
+      _draft.addListener(_draftChanged);
+      unawaited(_drain());
+    } catch (_) {
+      if (mounted) setState(() => _storageError = true);
+    }
+  }
+
+  void _draftChanged() {
+    if (_draftTimer != null ||
+        _writingDraft ||
+        _movingToQueue ||
+        _draft.text == _savedDraft) {
+      return;
+    }
+    _draftTimer = Timer(const Duration(milliseconds: 350), () {
+      _draftTimer = null;
+      unawaited(_saveDraft());
+    });
+  }
+
+  Future<void> _saveDraft() async {
+    final text = _draft.text;
+    if (text == _savedDraft || utf8.encode(text).length > chatTextLimit) return;
+    _writingDraft = true;
+    try {
+      await _journal.change((state) => state.draft = text);
+      if (mounted) {
+        setState(() {
+          _savedDraft = text;
+          _storageError = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _storageError = true);
+    } finally {
+      _writingDraft = false;
+      if (mounted && _draft.text != text) _draftChanged();
+    }
+  }
+
   Future<void> _send() async {
     final text = _draft.text;
-    if (text.trim().isEmpty || _sending) return;
-    if (utf8.encode(text).length > 16384 || _queued.length >= 32) {
+    if (!_ready || _sending || text.trim().isEmpty) return;
+    if (utf8.encode(text).length > chatTextLimit ||
+        _queued.length >= chatQueueLimit) {
       setState(() => _replyError = -1);
       return;
     }
-    if (!_online) {
-      setState(() {
-        _queued.add(text);
-        _draft.clear();
-        _replyError = null;
-      });
-      return;
-    }
+    final send = ChatSend(ActionKey().requestId, text);
+    _draftTimer?.cancel();
+    _draftTimer = null;
+    _movingToQueue = true;
     setState(() {
       _sending = true;
       _replyError = null;
     });
     try {
-      await _call('chat.reply', {'text': text});
-      if (mounted && _draft.text == text) _draft.clear();
-    } on RpcFailure catch (error) {
-      if (mounted) setState(() => _replyError = error.code);
-    } on Exception {
-      if (mounted) setState(() => _replyError = -1);
+      final saved = await _journal.change((state) {
+        if (state.sends.length >= chatQueueLimit) {
+          throw StateError('Chat queue is full');
+        }
+        state.sends.add(send);
+        state.draft = '';
+      });
+      if (!mounted) return;
+      setState(() {
+        _queued = saved.sends;
+        _savedDraft = '';
+        _storageError = false;
+        if (_draft.text == text) _draft.clear();
+      });
+      _movingToQueue = false;
+      _draftChanged();
+      await _drainQueued(restoreOnRejection: send.id);
+    } catch (_) {
+      if (mounted) setState(() => _storageError = true);
+    } finally {
+      _movingToQueue = false;
+      if (mounted) {
+        setState(() => _sending = false);
+        _draftChanged();
+      }
+    }
+  }
+
+  Future<void> _drain() async {
+    if (!_ready || _sending || _queued.isEmpty || !_online) return;
+    setState(() => _sending = true);
+    try {
+      await _drainQueued();
+    } catch (_) {
+      if (mounted) setState(() => _storageError = true);
     } finally {
       if (mounted) setState(() => _sending = false);
     }
   }
 
-  Future<void> _drain() async {
-    if (_queued.isEmpty || _sending) return;
-    setState(() {
-      _sending = true;
-      _replyError = null;
-    });
-    try {
-      while (mounted && _online && _queued.isNotEmpty) {
-        final text = _queued.first;
-        try {
-          await _call('chat.reply', {'text': text});
-        } on Exception {
-          if (mounted && _draft.text.isEmpty) {
-            _draft.text = _queued.removeFirst();
-          }
-          rethrow;
+  Future<void> _drainQueued({String? restoreOnRejection}) async {
+    while (mounted && _online && _queued.isNotEmpty) {
+      final send = _queued.first;
+      if (send.state != ChatSendState.queued) return;
+      final machine = _fleet.machines[_ref.machineId];
+      if (machine == null) return;
+      var claimed = false;
+      final pending = await _journal.change((state) {
+        final index = state.sends.indexWhere((item) => item.id == send.id);
+        if (index < 0 || state.sends[index].state != ChatSendState.queued) {
+          return;
         }
-        _queued.removeFirst();
+        state.sends[index] = send.withState(ChatSendState.sending);
+        claimed = true;
+      });
+      if (mounted) setState(() => _queued = pending.sends);
+      if (!claimed) return;
+      final outcome =
+          mounted &&
+              _online &&
+              identical(machine, _fleet.machines[_ref.machineId])
+          ? await _submit(machine.call, send)
+          : (ChatSendState.queued, null);
+      final settled = await _settle(send, outcome, restoreOnRejection);
+      if (mounted) setState(() => _queued = settled.sends);
+      if (outcome.$1 != null) return;
+    }
+  }
+
+  Future<(ChatSendState?, int?)> _submit(JsonRpc call, ChatSend send) async {
+    try {
+      final reply = await call('chat.reply', {
+        'id': _ref.term.id,
+        'text': send.text,
+      });
+      // Legacy chat.reply returns an empty object after writing to the holder.
+      // Keep holder admission interpretation here when chat adopts confirmed input.
+      return reply.isEmpty ? (null, null) : (ChatSendState.unconfirmed, null);
+    } on RpcFailure catch (failure) {
+      return switch (failure.message) {
+        'terminal_input_queue_full' ||
+        'terminal_input_closed' => (ChatSendState.rejected, failure.code),
+        _ => switch (failure.code) {
+          -32015 ||
+          -32602 ||
+          -32001 ||
+          -32004 => (ChatSendState.rejected, failure.code),
+          _ => (ChatSendState.unconfirmed, null),
+        },
+      };
+    } catch (_) {
+      return (ChatSendState.unconfirmed, null);
+    }
+  }
+
+  Future<ChatJournalState> _settle(
+    ChatSend send,
+    (ChatSendState?, int?) outcome,
+    String? restoreOnRejection,
+  ) async {
+    final (status, error) = outcome;
+    var restored = false;
+    final saved = await _journal.change((state) {
+      final index = state.sends.indexWhere((item) => item.id == send.id);
+      if (index < 0) return;
+      if (status == null) {
+        state.sends.removeAt(index);
+      } else if (status == ChatSendState.rejected &&
+          send.id == restoreOnRejection &&
+          mounted &&
+          _draft.text.isEmpty &&
+          state.draft.isEmpty) {
+        state.draft = send.text;
+        state.sends.removeAt(index);
+        restored = true;
+      } else {
+        state.sends[index] = send.withState(status);
       }
-    } on RpcFailure catch (error) {
-      if (mounted) _replyError = error.code;
-    } on Exception {
-      if (mounted) _replyError = -1;
-    } finally {
-      if (mounted) setState(() => _sending = false);
+    });
+    if (mounted && status == ChatSendState.rejected) {
+      setState(() {
+        _replyError = error;
+        if (restored && _draft.text.isEmpty) {
+          _draft.text = _savedDraft = send.text;
+        }
+      });
+    }
+    return saved;
+  }
+
+  ChatSend? get _firstSend => _queued.firstOrNull;
+
+  Future<void> _recoverSend(ChatSend send) async {
+    final copy = AppLocalizations.of(context);
+    final action = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(
+          send.state == ChatSendState.rejected
+              ? copy.m2_delivery_rejected
+              : copy.m2_delivery_unconfirmed,
+        ),
+        content: SizedBox(
+          width: 440,
+          child: SingleChildScrollView(child: SelectableText(send.text)),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(copy.common_close),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, 'copy'),
+            child: Text(copy.m2_delivery_copy),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, 'remove'),
+            child: Text(copy.m2_delivery_remove),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || action == null) return;
+    try {
+      if (action == 'copy') {
+        await Clipboard.setData(ClipboardData(text: send.text));
+        return;
+      }
+      final saved = await _journal.change((state) {
+        state.sends.removeWhere((item) => item.id == send.id);
+      });
+      if (mounted) {
+        setState(() => _queued = saved.sends);
+        unawaited(_drain());
+      }
+    } catch (_) {
+      if (mounted) setState(() => _storageError = true);
     }
   }
 
   @override
   void dispose() {
     _fleet.removeListener(_changed);
+    _draftTimer?.cancel();
+    _draft.removeListener(_draftChanged);
+    if (_ready && !_movingToQueue) unawaited(_saveDraft());
     unawaited(_closeFeed());
     _draft.dispose();
     _command.dispose();
@@ -384,15 +586,29 @@ class _ChatScreenState extends State<ChatScreen> {
                 child: Text(error, style: KrillType.mobileMeta),
               ),
             ConnectionLine(fleet: _fleet, machineId: _ref.machineId),
+            if (_firstSend case final send?
+                when !_sending && send.state != ChatSendState.queued)
+              TextButton(
+                onPressed: () => unawaited(_recoverSend(send)),
+                child: Text(
+                  send.state == ChatSendState.rejected
+                      ? copy.m2_delivery_rejected
+                      : copy.m2_delivery_unconfirmed,
+                ),
+              ),
             Composer(
               controller: _draft,
-              onSend: _sending ? null : _send,
-              queued: _queued.isNotEmpty,
-              error: switch (_replyError) {
-                null => null,
-                -32015 => copy.m2_reply_pending,
-                _ => '${copy.common_send_failed} · ${copy.m2_send_error_body}',
-              },
+              enabled: _ready && !_movingToQueue,
+              onSend: !_ready || _sending ? null : _send,
+              queued: !_sending && _firstSend?.state == ChatSendState.queued,
+              error: _storageError
+                  ? copy.m2_journal_error
+                  : switch (_replyError) {
+                      null => null,
+                      -32015 => copy.m2_reply_pending,
+                      _ =>
+                        '${copy.common_send_failed} · ${copy.m2_send_error_body}',
+                    },
             ),
           ],
         ),

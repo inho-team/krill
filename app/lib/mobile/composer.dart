@@ -1,7 +1,11 @@
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
 import '../theme/tokens.dart';
+import 'chat_journal.dart';
 
 class Composer extends StatelessWidget {
   const Composer({
@@ -10,11 +14,12 @@ class Composer extends StatelessWidget {
     required this.onSend,
     required this.queued,
     this.error,
+    this.enabled = true,
   });
 
   final TextEditingController controller;
   final VoidCallback? onSend;
-  final bool queued;
+  final bool queued, enabled;
   final String? error;
 
   @override
@@ -36,6 +41,8 @@ class Composer extends StatelessWidget {
               Expanded(
                 child: TextField(
                   controller: controller,
+                  enabled: enabled,
+                  inputFormatters: [_chatLimit],
                   minLines: 1,
                   maxLines: 4,
                   style: KrillType.mobileBody,
@@ -78,3 +85,11 @@ class Composer extends StatelessWidget {
     );
   }
 }
+
+final _chatLimit = TextInputFormatter.withFunction(
+  (previous, next) =>
+      next.text.length <= chatTextLimit &&
+          utf8.encode(next.text).length <= chatTextLimit
+      ? next
+      : previous,
+);

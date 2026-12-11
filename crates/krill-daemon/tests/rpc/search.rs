@@ -179,3 +179,22 @@ fn regex_reports_a_zero_width_match_at_end_of_file() {
     assert_eq!(found[0]["character"], 3);
     assert_eq!(found[0]["end_character"], 3);
 }
+
+#[test]
+fn unreadable_search_scope_does_not_report_full_completion() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let project = project(&daemon, &mut client);
+    fs::write(project.join(".ignore"), b"\\\n").unwrap();
+    fs::write(project.join("visible"), "needle").unwrap();
+    let channel = subscribe(&mut client);
+    let reply = client.call("search.text", query(&project, "partial", "needle"));
+    loop {
+        let event = client.event(channel);
+        assert_eq!(event["id"], reply["id"]);
+        if event["done"] == true {
+            assert_eq!(event["incomplete"], true);
+            break;
+        }
+    }
+}

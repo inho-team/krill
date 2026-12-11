@@ -2,30 +2,113 @@
 
 use std::collections::BTreeSet;
 use std::fs::{self, File};
-use std::io::{self, Read, Write};
+use std::io::{self, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, MutexGuard, PoisonError};
-use std::time::UNIX_EPOCH;
+use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 
-use krill_core::editor::{EDIT_MAX_BYTES, file};
+use krill_core::editor::{EDIT_MAX_BYTES, MAX_OPEN_DOCS, file};
+use krill_protocol::editor::DocRecoveryEntry;
 use serde::{Deserialize, Serialize};
 
 use crate::runtime::{diagnostic, now_ms};
 
+use super::docs::wire_path;
+
 pub(crate) const RECOVERY_TTL_MS: i64 = 24 * 60 * 60 * 1000;
 const RECOVERY_BYTES: u64 = (6 * EDIT_MAX_BYTES + 65_536) as u64;
+const RECOVERY_TOTAL_BYTES: u64 = 128 << 20;
+
+#[derive(Default)]
+pub(crate) struct RecoveryWake {
+    state: Mutex<RecoverySchedule>,
+    changed: Condvar,
+}
+
+#[derive(Default)]
+struct RecoverySchedule {
+    first_request: Option<Instant>,
+    stopped: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RecoveryWork {
+    Checkpoint,
+    Sweep,
+}
+
+impl RecoveryWake {
+    fn lock(&self) -> MutexGuard<'_, RecoverySchedule> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn request(&self) {
+        let mut state = self.lock();
+        if !state.stopped && state.first_request.is_none() {
+            state.first_request = Some(Instant::now());
+            self.changed.notify_one();
+        }
+    }
+
+    pub(crate) fn stop(&self) {
+        self.lock().stopped = true;
+        self.changed.notify_one();
+    }
+
+    pub(crate) fn wait(
+        &self,
+        sweep_at: Instant,
+        checkpoint_interval: Duration,
+    ) -> Option<RecoveryWork> {
+        let mut state = self.lock();
+        while !state.stopped {
+            let now = Instant::now();
+            // A sweep can also checkpoint, so let a pending edit batch reach its deadline first.
+            let deadline = state
+                .first_request
+                .map_or(sweep_at, |requested| requested + checkpoint_interval);
+            if now < deadline {
+                (state, _) = self
+                    .changed
+                    .wait_timeout(state, deadline - now)
+                    .unwrap_or_else(PoisonError::into_inner);
+                continue;
+            }
+            state.first_request = None;
+            if sweep_at <= now {
+                return Some(RecoveryWork::Sweep);
+            }
+            return Some(RecoveryWork::Checkpoint);
+        }
+        None
+    }
+}
 
 pub(crate) struct Recovery {
     dir: PathBuf,
     pinned: Mutex<BTreeSet<PathBuf>>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Deserialize)]
 struct Record {
     path: PathBuf,
     disk_hash: Option<String>,
     text: String,
+    saved_at_ms: i64,
+}
+
+#[derive(Serialize)]
+struct RecordRef<'a> {
+    path: &'a Path,
+    disk_hash: Option<&'a str>,
+    text: &'a str,
+    saved_at_ms: i64,
+}
+
+#[derive(Deserialize)]
+struct Metadata {
+    path: PathBuf,
     saved_at_ms: i64,
 }
 
@@ -49,28 +132,122 @@ impl Recovery {
         text: &str,
         now_ms: i64,
     ) -> io::Result<()> {
+        if file::exceeds_edit_limit(text) {
+            return Err(io::Error::other("editor draft exceeds the editing limit"));
+        }
         create_dir(&self.dir)?;
-        let record = Record {
-            path: path.to_path_buf(),
-            disk_hash: disk_hash.map(str::to_owned),
-            text: text.into(),
+        let record = RecordRef {
+            path,
+            disk_hash,
+            text,
             saved_at_ms: now_ms,
         };
         let path = self.record_path(path);
-        let (temp, mut output) = temp_file(&self.dir)?;
-        let written = serde_json::to_writer(&mut output, &record)
-            .map_err(io::Error::other)
-            .and_then(|()| output.flush())
-            .and_then(|()| output.sync_all());
-        drop(output);
-        let result = written.and_then(|()| {
-            let _pinned = self.pinned();
-            fs::rename(&temp, path)
-        });
+        let (temp, output) = temp_file(&self.dir)?;
+        let result = self.publish(&temp, output, &path, &record);
         if result.is_err() {
             let _removed = fs::remove_file(temp);
         }
         result
+    }
+
+    fn publish(
+        &self,
+        temp: &Path,
+        output: File,
+        path: &Path,
+        record: &RecordRef<'_>,
+    ) -> io::Result<()> {
+        let _pinned = self.pinned();
+        let available = self.available_bytes(path)?;
+        if record.text.len() as u64 > available {
+            return Err(io::Error::other("editor recovery storage is full"));
+        }
+        let mut output = io::BufWriter::new(output);
+        serde_json::to_writer(&mut output, record).map_err(io::Error::other)?;
+        output.flush()?;
+        if output.get_ref().metadata()?.len() > available {
+            return Err(io::Error::other("editor recovery storage is full"));
+        }
+        output.get_ref().sync_all()?;
+        drop(output);
+        fs::rename(temp, path)
+    }
+
+    fn available_bytes(&self, replacing: &Path) -> io::Result<u64> {
+        let mut count = 0;
+        let mut remaining = RECOVERY_TOTAL_BYTES;
+        for entry in fs::read_dir(&self.dir)? {
+            let entry = entry?;
+            if is_record_name(&entry.file_name())
+                && entry.path() != replacing
+                && let Ok(metadata) = entry.metadata()
+                && metadata.is_file()
+            {
+                count += 1;
+                remaining = remaining.saturating_sub(metadata.len());
+            }
+        }
+        if count >= MAX_OPEN_DOCS {
+            return Err(io::Error::other("editor recovery draft limit reached"));
+        }
+        Ok(remaining.min(RECOVERY_BYTES))
+    }
+
+    pub(crate) fn drafts(&self, now_ms: i64) -> io::Result<Vec<DocRecoveryEntry>> {
+        let entries = match fs::read_dir(&self.dir) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) => return Err(error),
+        };
+        let mut drafts = Vec::new();
+        for entry in entries {
+            let entry = entry?;
+            if !is_record_name(&entry.file_name()) || !entry.file_type()?.is_file() {
+                continue;
+            }
+            if let Some(draft) = self.draft_entry(&entry.path(), now_ms) {
+                drafts.push(draft);
+            }
+            if drafts.len() == MAX_OPEN_DOCS {
+                break;
+            }
+        }
+        drafts.sort_unstable_by_key(|draft| std::cmp::Reverse(draft.saved_at_ms));
+        Ok(drafts)
+    }
+
+    fn draft_entry(&self, path: &Path, now_ms: i64) -> Option<DocRecoveryEntry> {
+        let reader = BufReader::new(File::open(path).ok()?.take(RECOVERY_BYTES + 1));
+        let metadata: Metadata = serde_json::from_reader(reader).ok()?;
+        if expired(metadata.saved_at_ms, now_ms) || self.record_path(&metadata.path) != path {
+            return None;
+        }
+        Some(DocRecoveryEntry {
+            id: path.file_stem()?.to_str()?.into(),
+            path: wire_path(&metadata.path),
+            saved_at_ms: metadata.saved_at_ms,
+        })
+    }
+
+    pub(crate) fn draft_text(&self, id: &str, now_ms: i64) -> io::Result<Option<String>> {
+        if !valid_id(id) {
+            return Ok(None);
+        }
+        let path = self.dir.join(format!("{id}.json"));
+        let record = match read(&path) {
+            Ok(record) => record,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        Ok(
+            (!expired(record.saved_at_ms, now_ms) && self.record_path(&record.path) == path)
+                .then_some(record.text),
+        )
+    }
+
+    pub(crate) fn pin(&self, path: &Path) {
+        let _pinned = self.pinned().insert(self.record_path(path));
     }
 
     pub(crate) fn load(&self, path: &Path, now_ms: i64) -> io::Result<Option<Recovered>> {
@@ -125,7 +302,10 @@ impl Recovery {
         let mut count = 0;
         for entry in entries {
             let entry = entry?;
-            if !is_record_name(&entry.file_name()) {
+            let name = entry.file_name();
+            let temporary = name.as_encoded_bytes().starts_with(b".recovery-")
+                && Path::new(&name).extension().is_some_and(|ext| ext == "tmp");
+            if !is_record_name(&name) && !temporary {
                 continue;
             }
             if self.remove_expired(&entry.path(), now_ms)? {
@@ -203,7 +383,11 @@ fn remove(path: &Path) -> io::Result<bool> {
 fn is_record_name(name: &std::ffi::OsStr) -> bool {
     name.to_str()
         .and_then(|name| name.strip_suffix(".json"))
-        .is_some_and(|hash| hash.len() == 64 && hash.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        .is_some_and(valid_id)
+}
+
+fn valid_id(id: &str) -> bool {
+    id.len() == 64 && id.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
 fn create_dir(dir: &Path) -> io::Result<()> {

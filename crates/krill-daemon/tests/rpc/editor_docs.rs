@@ -481,3 +481,32 @@ fn expect_missing_conflicts_when_file_exists() {
         assert_eq!(error.message, "fs_too_large");
     }
 }
+
+#[test]
+fn draft_from_a_removed_project_can_be_listed_and_copied() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let project = project(&daemon, &mut client);
+    let file = project.join("gone.txt");
+    fs::write(&file, "on disk").unwrap();
+    let opened = client.call("doc.open", json!({"path":file}));
+    let _lease = client.call(
+        "doc.lease",
+        json!({"key":{"request_id":"lease"},"path":file}),
+    );
+    let _changed = client.call(
+        "doc.change",
+        json!({"key":{"request_id":"change"},"path":file,"version":1,"changes":[{"text":"keep this draft"}]}),
+    );
+    let _closed = client.call("doc.close", json!({"path":file}));
+    fs::remove_dir_all(project).unwrap();
+
+    let list = client.call("doc.recovery.list", json!({}));
+    let entries = list["drafts"].as_array().unwrap();
+    assert_eq!(entries.len(), 1);
+    let entry = entries.first().unwrap();
+    assert_eq!(entry["path"], opened["path"]);
+    let copied = client.call("doc.recovery.read", json!({"id":entry["id"]}));
+    assert_eq!(copied["text_base64"], "a2VlcCB0aGlzIGRyYWZ0");
+    assert!(!file.exists());
+}
