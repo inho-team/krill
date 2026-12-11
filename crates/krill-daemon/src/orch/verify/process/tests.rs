@@ -53,6 +53,26 @@ fn env_excludes_krill_terminal_id() {
 }
 
 #[test]
+fn check_inherits_missing_base_env_and_preserves_recorded_values() {
+    let workdir = Workdir::new("base-env").unwrap();
+    let env = [("USER".into(), "worker-user".into())];
+    let result = workdir
+        .run("/usr/bin/env", &env, Duration::from_secs(3))
+        .unwrap();
+    assert_eq!(result.exit_code, Some(0));
+    assert!(result.tail.lines().any(|line| line == "USER=worker-user"));
+    for name in ["HOME", "LOGNAME", "SHELL", "PATH", "TMPDIR"] {
+        if let Ok(value) = std::env::var(name) {
+            let expected = format!("{name}={value}");
+            assert!(
+                result.tail.lines().any(|line| line == expected),
+                "missing {name}"
+            );
+        }
+    }
+}
+
+#[test]
 fn uses_given_path() {
     let workdir = Workdir::new("path").unwrap();
     let command = workdir.0.join("verify-from-path");

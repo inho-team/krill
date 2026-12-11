@@ -19,6 +19,17 @@ use macos as memory_platform;
 #[cfg(target_os = "macos")]
 pub(crate) use macos::computer::Computer;
 
+pub(crate) fn fill_child_base_env(env: &mut Vec<(String, String)>) {
+    for name in ["HOME", "USER", "LOGNAME", "SHELL", "PATH", "TMPDIR"] {
+        let supplied = env
+            .iter()
+            .any(|(key, _)| key == name || (cfg!(windows) && key.eq_ignore_ascii_case(name)));
+        if !supplied && let Ok(value) = std::env::var(name) {
+            env.push((name.into(), value));
+        }
+    }
+}
+
 pub(crate) fn service(action: Action, exe: &Path, home: &Path, dry_run: bool) -> io::Result<()> {
     match std::env::consts::OS {
         "macos" => service::launchd::run(action, exe, home, dry_run),

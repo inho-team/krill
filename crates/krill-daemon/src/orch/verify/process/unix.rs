@@ -18,12 +18,16 @@ pub(super) fn run(
     cancelled: &AtomicBool,
 ) -> io::Result<CommandResult> {
     fcntl_setfl(&reader, fcntl_getfl(&reader)? | OFlags::NONBLOCK)?;
+    let mut env: Vec<_> = record_environment(spec.env)
+        .map(|(key, value)| (key.to_owned(), value.to_owned()))
+        .collect();
+    crate::platform::fill_child_base_env(&mut env);
     let mut command = Command::new("/bin/sh");
     let mut child = command
         .args(["-c", spec.command])
         .current_dir(spec.cwd)
         .env_clear()
-        .envs(record_environment(spec.env))
+        .envs(env)
         .process_group(0)
         .stdin(Stdio::null())
         .stdout(writer.try_clone()?)
