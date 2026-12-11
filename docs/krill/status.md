@@ -32,6 +32,8 @@
 - `krill-client::watch`에 입출력 없는 상태 `WatchState`와 구동기 `Watch`를 두었다. 연결·재연결, 이벤트 처리(`snapshot`·`missed`·`status` seq·`layout` rev), `ls`·`layout.get` 묶음 갱신, 상태 변경 시각을 Rust가 처리한다. 기기 하나당 이벤트 스레드와 처리 스레드 두 개를 쓴다.
 - `krill-bridge::api::watch`가 `MachineWatch`와 `WatchUpdate`(스냅샷·원본 이벤트·재연결됨) 스트림을 Flutter에 노출한다. 닫기는 UI 스레드를 막지 않는다.
 - Dart `MachineState`는 공개 API를 유지하는 어댑터가 됐다. 모바일 `Fleet`(재연결 30초)과 Flutter 데스크톱(1초)이 같은 구현을 쓴다.
+- 병합 전 리뷰를 반영했다. Dart 어댑터는 `Reconnected`를 받으면 표시만 해 두고, 다음 live 상태와 세션을 반영한 뒤 재연결 알림을 보내고 그다음에 새 Inbox 배지를 붙인다(재연결 직후 편집기·SCM 호출이 `-32004`로 실패하던 문제). 실패한 `ls` 재시도는 터미널 이벤트나 `refresh` 요청이 있을 때만 다시 연다. 진행 중인 `ls`가 실패하면 그사이 들어온 `refresh`도 그 오류를 받는지, 끊긴 연결의 줄이 버려지는지를 가짜 데몬 테스트로 확인한다.
+- `Watch` 구동기와 브리지 통합 테스트는 unix 전용(`#[cfg(unix)]`)이다. Windows(데스크톱 원격 모드)는 실제 앱에서 확인하지 않았다(미확인).
 
 ### 검사
 
