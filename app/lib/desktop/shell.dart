@@ -30,6 +30,7 @@ import '../editor/syntax.dart';
 import '../inbox/inbox_view.dart';
 import '../l10n/app_localizations.dart';
 import '../model/agents.dart';
+import '../model/action_key.dart';
 import '../model/layout_editor.dart';
 import '../model/machine_state.dart';
 import '../model/protocol.dart';
@@ -353,6 +354,7 @@ class _DesktopShellState extends State<DesktopShell> {
     }
     if (oldWidget.machine != _machine) {
       _inbox = null;
+      _retryTerminalAction = null;
       _intel?.dispose();
       _intel = null;
       oldWidget.machine.removeListener(_changed);
@@ -373,6 +375,9 @@ class _DesktopShellState extends State<DesktopShell> {
         phase == ConnectionPhase.live) {
       _panelRefresh++;
       _loadedBranchSpace = null;
+      final retry = _retryTerminalAction;
+      _retryTerminalAction = null;
+      if (retry != null) unawaited(_runTerminalAction(retry));
     }
     _previousPhase = phase;
     final alerts = <TermInfo>[];
@@ -506,42 +511,86 @@ class _DesktopShellState extends State<DesktopShell> {
   Future<void> _newTab() async {
     final space = _space;
     if (space == null) return;
-    await _runAction(() async {
-      final id = await _newTerminal(space);
-      final tabId = newLayoutId();
-      await _placeTerminal(id, addTab(space.id, term: id, id: tabId));
-      if (mounted) _chooseTab(tabId, term: id);
-    });
+    final tabId = newLayoutId();
+    await _openTerminal(
+      space,
+      tabId,
+      (id) => addTab(space.id, term: id, id: tabId),
+    );
   }
 
-  Future<int> _newTerminal(Space space) async {
+  Future<int> _newTerminal(Space space, ActionKey key) async {
     final shell = widget.local
         ? Platform.environment['SHELL'] ?? '/bin/sh'
         : '/bin/sh';
-    final response = await _machine.call('run', {
-      'argv': [shell, '-l'],
-      'cwd': space.path,
-      'env': [
-        ['TERM', 'xterm-256color'],
-      ],
-      'cols': 80,
-      'rows': 24,
-    });
-    return response['id'] as int;
-  }
-
-  Future<void> _placeTerminal(int id, LayoutEdit edit) async {
     try {
-      await _editor.apply(edit);
-    } on Object {
-      try {
-        await _closeTerminal(id);
-      } on Exception {
-        /* The daemon may be unavailable. */
+      final response = await callOnce(
+        _machine.call,
+        'term.run_idempotent',
+        (_) => {
+          'request_id': key.requestId,
+          'reconcile_registration': true,
+          'argv': [shell, '-l'],
+          'cwd': space.path,
+          'env': [
+            ['TERM', 'xterm-256color'],
+          ],
+          'cols': 80,
+          'rows': 24,
+        },
+        key: key,
+      );
+      return response['id'] as int;
+    } on RpcFailure catch (error) {
+      final data = error.data;
+      if (error.message == 'request_unconfirmed' &&
+          data is JsonObject &&
+          data['terminal'] is int) {
+        final id = data['terminal'] as int;
+        await _machine.refreshTerm(id);
+        if (_machine.terms[id]?.state == TermState.running) return id;
       }
       rethrow;
     }
-    await _machine.refreshTerm(id);
+  }
+
+  Future<void> _openTerminal(
+    Space space,
+    String tabId,
+    LayoutEdit Function(int) edit,
+  ) {
+    final action = TerminalLayoutAction();
+    final machine = _machine;
+    int? launched;
+    return _runTerminalAction(() async {
+      final id = launched ??= await _newTerminal(space, action.key);
+      if (!mounted || !identical(machine, _machine)) return;
+      try {
+        await _editor.applyTerminal(edit(id), action, terminal: id);
+      } on LayoutConflict {
+        await _discardUnplaced(id);
+        rethrow;
+      } on StateError {
+        await _discardUnplaced(id);
+        rethrow;
+      } on RpcFailure catch (error) {
+        if (error.code == -32602 || error.code == -32601) {
+          await _discardUnplaced(id);
+        }
+        rethrow;
+      }
+      if (mounted) _chooseTab(tabId, term: id);
+      await _machine.refreshTerm(id);
+    });
+  }
+
+  Future<void> _discardUnplaced(int id) async {
+    final latest = Layout.fromJson(await _machine.call('layout.get'));
+    final referenced = latest.spaces
+        .expand((space) => space.tabs)
+        .expand((tab) => tab.root.panes)
+        .any((pane) => pane.term == id);
+    if (!referenced) await _closeTerminal(id);
   }
 
   Future<void> _split(
@@ -550,21 +599,18 @@ class _DesktopShellState extends State<DesktopShell> {
     List<int> path,
     int? expectedTerm,
     SplitDir direction,
-  ) => _runAction(() async {
-    final id = await _newTerminal(space);
-    await _placeTerminal(
-      id,
-      splitPane(
-        tab.id,
-        path,
-        direction,
-        expectedTerm: expectedTerm,
-        originalRoot: tab.root,
-        newTerm: id,
-      ),
-    );
-    if (mounted) _chooseTab(tab.id, term: id);
-  });
+  ) => _openTerminal(
+    space,
+    tab.id,
+    (id) => splitPane(
+      tab.id,
+      path,
+      direction,
+      expectedTerm: expectedTerm,
+      originalRoot: tab.root,
+      newTerm: id,
+    ),
+  );
 
   Future<void> _rename(LayoutTab tab) async {
     final updated = await showDialog<String>(
@@ -602,34 +648,48 @@ class _DesktopShellState extends State<DesktopShell> {
       },
     );
     if (confirmed != true || !mounted) return;
-    await _runAction(() async {
-      var targets = <int>{?pane?.term};
-      await _editor.apply(
+    final action = TerminalLayoutAction();
+    await _runTerminalAction(() async {
+      final pending = await _editor.applyTerminal(
         path == null
-            ? closeTab(
-                tab.id,
-                onClosing: (closing) {
-                  targets = closing.root.panes
-                      .map((item) => item.term)
-                      .whereType<int>()
-                      .toSet();
-                },
-              )
+            ? closeTab(tab.id)
             : closePane(
                 tab.id,
                 path,
                 expectedTerm: pane?.term,
                 originalRoot: tab.root,
               ),
+        action,
       );
-      for (final id in targets) {
-        final referenced = _machine.layout.spaces
-            .expand((space) => space.tabs)
-            .expand((tab) => tab.root.panes)
-            .any((pane) => pane.term == id);
-        if (!referenced) await _closeTerminal(id);
+      if (mounted && pending.isNotEmpty) {
+        _toast(_l10n.d1_close_pending, kind: ToastKind.warning);
       }
     });
+  }
+
+  Future<void> Function()? _retryTerminalAction;
+  bool _terminalActionRunning = false;
+
+  Future<void> _runTerminalAction(Future<void> Function() action) async {
+    if (_terminalActionRunning) return;
+    final attempt = _retryTerminalAction ?? action;
+    _retryTerminalAction = null;
+    _terminalActionRunning = true;
+    try {
+      await _runAction(() async {
+        try {
+          await attempt();
+        } on RpcFailure catch (error) {
+          if (error.code != -32004 && error.message != 'request_unconfirmed') {
+            rethrow;
+          }
+          _retryTerminalAction = attempt;
+          if (_machine.phase == ConnectionPhase.live) rethrow;
+        }
+      });
+    } finally {
+      _terminalActionRunning = false;
+    }
   }
 
   Future<void> _closeTerminal(int id) async {

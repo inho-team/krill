@@ -1290,7 +1290,10 @@ fn failed_receipt_completion_reports_unconfirmed_terminal() {
 
     let mut params = daemon.run_params("exec /bin/cat");
     params["request_id"] = json!("completion-failure");
-    let error = client.request("run", params.clone()).unwrap_err();
+    params["reconcile_registration"] = json!(true);
+    let error = client
+        .request("term.run_idempotent", params.clone())
+        .unwrap_err();
     assert_eq!(error.message, krill_protocol::errors::REQUEST_UNCONFIRMED);
     let terminals = client.call("ls", json!({}));
     let expected = terminals.pointer("/terms/0/id").unwrap();
@@ -1298,8 +1301,18 @@ fn failed_receipt_completion_reports_unconfirmed_terminal() {
         error.data.as_ref().and_then(|data| data.get("terminal")),
         Some(expected)
     );
-    let retry = client.request("run", params).unwrap_err();
+    let retry = client
+        .request("term.run_idempotent", params.clone())
+        .unwrap_err();
     assert_eq!(retry.message, krill_protocol::errors::REQUEST_UNCONFIRMED);
+    assert_eq!(client.call("ls", json!({})), terminals);
+    store
+        .write(|tx| {
+            tx.execute_batch("DROP TRIGGER reject_completion")?;
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(client.call("term.run_idempotent", params)["id"], *expected);
     assert_eq!(client.call("ls", json!({})), terminals);
 }
 
@@ -1335,7 +1348,23 @@ fn lost_spawn_ack_returns_replayable_unconfirmed_terminal() {
         Some(&json!(terminal))
     );
     ack.send(()).unwrap();
-    assert_eq!(client.request("run", params).unwrap_err(), error);
+    assert_eq!(client.request("run", params.clone()).unwrap_err(), error);
+    let deadline = Instant::now() + TIMEOUT;
+    while client.call("ls", json!({})).pointer("/terms/0/state") != Some(&json!("running")) {
+        assert!(
+            Instant::now() < deadline,
+            "late spawn acknowledgment was lost"
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(
+        client
+            .request("term.run_idempotent", params.clone())
+            .unwrap_err(),
+        error
+    );
+    params["reconcile_registration"] = json!(true);
+    assert_eq!(client.call("term.run_idempotent", params)["id"], terminal);
     let _stopped = client.call("daemon.stop", json!({}));
     daemon.wait();
     mock.join().unwrap();

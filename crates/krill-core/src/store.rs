@@ -14,6 +14,8 @@ mod layout;
 mod migrations;
 mod projects;
 
+pub use layout::TerminalWrite;
+
 /// The `SQLite` connection for an open session database.
 pub struct Store {
     connection: Connection,

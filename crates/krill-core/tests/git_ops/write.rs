@@ -160,3 +160,55 @@ fn checkout_during_cherry_pick_is_refused() {
     let error = checkout(&repo.path(), "side", false, None).unwrap_err();
     assert_eq!(error.code(), OPERATION_IN_PROGRESS);
 }
+
+#[test]
+fn checkout_keeps_unreachable_detached_commit_in_a_ref() {
+    let repo = Repo::new();
+    repo.commit_file("a.txt", "a", "base");
+    repo.git(&["switch", "--detach"]);
+    repo.commit_file("a.txt", "detached", "detached");
+    let head = repo.head();
+    let _switched = checkout(&repo.path(), "main", false, None).unwrap();
+    assert!(
+        !repo.out(&["for-each-ref", "--contains", &head]).is_empty(),
+        "the previous HEAD has no persistent ref"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn checkout_reconciles_failed_post_checkout_hook_at_same_commit() {
+    let repo = Repo::new();
+    repo.commit_file("a.txt", "a", "base");
+    repo.git(&["branch", "side"]);
+    install_hook(&repo, "post-checkout", "echo hook-failed >&2\nexit 2");
+    let result = checkout(&repo.path(), "side", false, None);
+    assert_eq!(
+        current_branch(&repo.path()).unwrap().as_deref(),
+        Some("side")
+    );
+    assert_eq!(result.unwrap().branch, "side");
+}
+
+#[cfg(unix)]
+#[test]
+fn commit_reconciles_timeout_after_post_commit_started() {
+    let repo = Repo::new();
+    repo.commit_file("a.txt", "a", "base");
+    repo.put("a.txt", "b");
+    repo.git(&["add", "a.txt"]);
+    install_hook(&repo, "post-commit", "exec sleep 10");
+    let previous = repo.head();
+    let result = commit(&repo.path(), "actual", Duration::from_secs(1));
+    assert_ne!(repo.head(), previous, "the commit must precede the timeout");
+    assert_eq!(result.unwrap().hash, repo.head());
+}
+
+#[cfg(unix)]
+fn install_hook(repo: &Repo, name: &str, script: &str) {
+    use std::os::unix::fs::PermissionsExt;
+
+    let hook = repo.path().join(".git/hooks").join(name);
+    std::fs::write(&hook, format!("#!/bin/sh\n{script}\n")).unwrap();
+    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+}

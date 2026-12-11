@@ -92,8 +92,21 @@ impl Store {
     ///
     /// Returns a database error if insertion fails.
     pub fn add_worktree(&mut self, row: &Worktree) -> Result<i64, StoreError> {
+        self.add_worktree_with(row, |_, _| Ok(()))
+    }
+
+    /// Inserts a worktree together with additional registration metadata.
+    ///
+    /// # Errors
+    ///
+    /// Returns a database or callback error, leaving neither change committed.
+    pub fn add_worktree_with(
+        &mut self,
+        row: &Worktree,
+        write_metadata: impl FnOnce(&rusqlite::Transaction<'_>, i64) -> Result<(), StoreError>,
+    ) -> Result<i64, StoreError> {
         self.tx(|tx| {
-            Ok(tx.query_row(
+            let id = tx.query_row(
                 "INSERT INTO worktrees (repo_id, path, name, branch, base_ref, parent_id)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6) RETURNING id",
                 params![
@@ -105,7 +118,9 @@ impl Store {
                     row.parent_id,
                 ],
                 |row| row.get(0),
-            )?)
+            )?;
+            write_metadata(tx, id)?;
+            Ok(id)
         })
     }
 
@@ -135,9 +150,22 @@ impl Store {
     ///
     /// Returns a database error if deletion fails.
     pub fn remove_worktree(&mut self, id: i64) -> Result<(), StoreError> {
+        self.remove_worktree_with(id, |_| Ok(()))
+    }
+
+    /// Removes a worktree together with additional registration metadata.
+    ///
+    /// # Errors
+    ///
+    /// Returns a database or callback error, leaving neither change committed.
+    pub fn remove_worktree_with(
+        &mut self,
+        id: i64,
+        remove_metadata: impl FnOnce(&rusqlite::Transaction<'_>) -> Result<(), StoreError>,
+    ) -> Result<(), StoreError> {
         self.tx(|tx| {
             let _ = tx.execute("DELETE FROM worktrees WHERE id = ?1", [id])?;
-            Ok(())
+            remove_metadata(tx)
         })
     }
 }

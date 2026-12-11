@@ -27,7 +27,10 @@ class ScmActions {
 sealed class ScmNotice {
   const ScmNotice();
 
-  const factory ScmNotice.commitDone(JsonObject commit) = ScmCommitDone;
+  const factory ScmNotice.commitDone(JsonObject commit, {String? warning}) =
+      ScmCommitDone;
+  const factory ScmNotice.checkoutDone(String? savedRef, String? warning) =
+      ScmCheckoutDone;
   const factory ScmNotice.pushDone(JsonObject outcome) = ScmPushDone;
   const factory ScmNotice.prCreated(JsonObject pr) = ScmPrCreated;
   const factory ScmNotice.pushRejected(String message) = ScmPushRejected;
@@ -37,8 +40,15 @@ sealed class ScmNotice {
 }
 
 final class ScmCommitDone extends ScmNotice {
-  const ScmCommitDone(this.commit);
+  const ScmCommitDone(this.commit, {this.warning});
   final JsonObject commit;
+  final String? warning;
+}
+
+final class ScmCheckoutDone extends ScmNotice {
+  const ScmCheckoutDone(this.savedRef, this.warning);
+  final String? savedRef;
+  final String? warning;
 }
 
 final class ScmPushDone extends ScmNotice {
@@ -254,6 +264,15 @@ class ScmModel extends ChangeNotifier {
     try {
       final result = await _write(method, params);
       await reload();
+      if (method == 'git.checkout' &&
+          (result['warning'] != null || result['saved_ref'] != null)) {
+        _emit(
+          ScmNotice.checkoutDone(
+            result['saved_ref'] as String?,
+            result['warning'] as String?,
+          ),
+        );
+      }
       if (result['kind'] == 'conflict') {
         _emit(
           ScmNotice.pickConflict(
@@ -337,7 +356,10 @@ class ScmModel extends ChangeNotifier {
   ScmNotice _jobNotice(String jobKind, JsonObject outcome) {
     switch (outcome['kind']) {
       case 'commit':
-        return ScmNotice.commitDone(outcome['commit'] as JsonObject);
+        return ScmNotice.commitDone(
+          outcome['commit'] as JsonObject,
+          warning: outcome['warning'] as String?,
+        );
       case 'push':
         return ScmNotice.pushDone(outcome);
       case 'pr_create':

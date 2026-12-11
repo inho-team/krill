@@ -4,7 +4,7 @@ use std::path::Path;
 
 use krill_core::git;
 use krill_core::receipts::{self, Reservation};
-use krill_core::store::Store;
+use krill_core::store::{Store, kv};
 use krill_core::worktree::{self, Allocation, Occupied, setup};
 use krill_protocol::api;
 use krill_protocol::errors;
@@ -104,10 +104,21 @@ fn create(server: &Server, args: WorktreeCreateParams) -> Result<WorktreeCreateR
     };
     git::worktree_add(&repo.path, &row.path, &row.branch, &row.base)
         .map_err(|error| git_error(&error))?;
-    row.id = match db(server, |store| store.add_worktree(&row)) {
+    let identity = super::remove::read_identity(&repo, &row)?;
+    let tip = git::branch_tip(&repo.path, &row.branch).map_err(|error| git_error(&error))?;
+    let registered = db(server, |store| {
+        store.add_worktree_with(&row, |tx, id| {
+            kv::set(
+                tx,
+                &super::remove::identity_key(id),
+                &serde_json::to_string(&identity)?,
+            )
+        })
+    });
+    row.id = match registered {
         Ok(id) => id,
         Err(error) => {
-            rollback(&repo, &row);
+            rollback(&repo, &row, &identity, tip.as_deref());
             return Err(error);
         }
     };
@@ -164,9 +175,12 @@ fn allocate(server: &Server, repo: &Repo, name: &str) -> Result<Allocation, RpcE
     Ok(allocation)
 }
 
-fn rollback(repo: &Repo, row: &Worktree) {
-    if git::worktree_remove(&repo.path, &row.path, false).is_ok() {
-        drop(git::branch_delete(&repo.path, &row.branch));
+fn rollback(repo: &Repo, row: &Worktree, identity: &super::remove::Identity, tip: Option<&str>) {
+    if super::remove::read_identity(repo, row).is_ok_and(|current| current == *identity)
+        && git::worktree_remove(&repo.path, &row.path, false).is_ok()
+        && let Some(tip) = tip
+    {
+        drop(git::branch_delete_at(&repo.path, &row.branch, tip));
     }
 }
 

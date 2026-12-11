@@ -135,6 +135,7 @@ pub const METHODS: &[&str] = &[
     EVENTS_SUBSCRIBE,
     crate::layout::LAYOUT_GET,
     crate::layout::LAYOUT_SET,
+    crate::layout::LAYOUT_TERMINAL_SET,
     DAEMON_INFO,
     DAEMON_MEMORY,
     DAEMON_STOP,
@@ -311,6 +312,17 @@ pub struct RunParams {
     pub cols: u16,
     /// Height in rows.
     pub rows: u16,
+}
+
+/// Arguments to the receipted terminal launcher.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct IdempotentRunParams {
+    /// Program and request identifier.
+    #[serde(flatten)]
+    pub run: RunParams,
+    /// Reconcile an unconfirmed receipt with the current terminal registration.
+    #[serde(default)]
+    pub reconcile_registration: bool,
 }
 
 /// The identifier assigned to a new terminal.
