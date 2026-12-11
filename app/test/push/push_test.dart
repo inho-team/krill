@@ -157,7 +157,13 @@ void main() {
           .having((target) => target.machine, 'machine', 'a')
           .having((target) => target.item, 'item', 5),
     );
-    for (final term in ['d3', 'i0', 'i-1', 'i+5', 'i0x5', 'test']) {
+    expect(
+      await h.service.tapTarget(PushTap(prefix, 'd3')),
+      isA<InboxTarget>()
+          .having((target) => target.machine, 'machine', 'a')
+          .having((target) => target.decision, 'decision', 3),
+    );
+    for (final term in ['d0', 'd-3', 'i0', 'i-1', 'i+5', 'i0x5', 'test']) {
       expect(await h.service.tapTarget(PushTap(prefix, term)), isNull);
     }
   });

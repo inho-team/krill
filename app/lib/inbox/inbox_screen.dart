@@ -131,7 +131,14 @@ class _InboxScreenState extends State<InboxScreen> {
       if (model == null || model.loading) return;
       _pending = null;
       final item = model.items
-          .where((item) => item.id == target.item && item.doneAt == null)
+          .where(
+            (item) =>
+                item.doneAt == null &&
+                (target.decision != null
+                    ? item.kind == 'decision' &&
+                          item.decisionId == target.decision
+                    : item.id == target.item),
+          )
           .firstOrNull;
       if (model.error == null && item != null) _openItem(target.machine, item);
     });

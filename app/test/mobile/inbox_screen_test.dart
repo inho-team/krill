@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:krill_app/inbox/decision_review.dart';
 import 'package:krill_app/inbox/inbox_badge.dart';
 import 'package:krill_app/inbox/inbox_detail.dart';
 import 'package:krill_app/inbox/inbox_screen.dart';
@@ -69,6 +70,18 @@ class _Machine extends MachineState {
         ],
       },
       'bots.inbox_show' => {'item': item},
+      'orch.decision_show' => {
+        'decision': {
+          'id': 3,
+          'inbox_id': item['id'],
+          'status': 'open',
+          'title': item['title'],
+          'items': [
+            {'question': 'Which policy?', 'options': []},
+          ],
+          'answers': <String, dynamic>{},
+        },
+      },
       'wiki.list' => {'pages': []},
       'wiki.batch_show' => {
         'status': 'pending',
@@ -114,8 +127,11 @@ class _Push implements AndroidPush {
 
 class _PushResolver implements PushService {
   @override
-  Future<TapTarget?> tapTarget(PushTap tap) async =>
-      const InboxTarget('a', item: 5);
+  Future<TapTarget?> tapTarget(PushTap tap) async => switch (tap.term) {
+    'd3' => const InboxTarget('a', decision: 3),
+    'i5' => const InboxTarget('a', item: 5),
+    _ => null,
+  };
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -250,6 +266,47 @@ void main() {
     expect(find.text('Open item'), findsOneWidget);
     expect(find.text('Done item'), findsNothing);
     expect(find.byType(InboxDetail), findsNothing);
+  });
+
+  testWidgets('decision_tap_waits_for_machine_then_opens_detail', (
+    tester,
+  ) async {
+    final a = _Machine('Target decision', live: false);
+    a.item.addAll({'kind': 'decision', 'decision_id': 3});
+    final fleet = await _fleet(a, _Machine('Other item'));
+    final push = _Push();
+    addTearDown(push.controller.close);
+    await _mount(
+      tester,
+      MobileSessions(
+        store: fleet.store,
+        deviceName: 'Phone',
+        push: push,
+        createFleet: () => fleet,
+      ),
+    );
+    push.controller.add(const PushTap('abcdefghijklmnopqrstuv', 'd3'));
+    await tester.pumpAndSettle();
+    expect(find.byType(InboxScreen), findsNothing);
+    a.connect();
+    await tester.pumpAndSettle();
+    expect(find.byType(DecisionReview), findsOneWidget);
+    expect(find.text('1. Which policy?'), findsOneWidget);
+  });
+
+  testWidgets('decision_tap_for_done_item_opens_list', (tester) async {
+    final a = _Machine('Done decision', done: true);
+    a.item.addAll({'kind': 'decision', 'decision_id': 3});
+    final fleet = await _fleet(a, _Machine('Open item'));
+    addTearDown(fleet.dispose);
+    await fleet.resume();
+    await _mount(
+      tester,
+      InboxScreen(fleet: fleet, open: const InboxTarget('a', decision: 3)),
+    );
+    expect(find.text('Open item'), findsOneWidget);
+    expect(find.byType(DecisionReview), findsNothing);
+    expect(a.calls, isNot(contains('orch.decision_show')));
   });
 
   testWidgets('no_bottom_navigation_bar', (tester) async {

@@ -145,17 +145,19 @@ class PushService {
     if (!enabled || !RegExp(r'^[A-Za-z0-9_-]{22}$').hasMatch(tap.daemon)) {
       return null;
     }
-    final match = RegExp(r'^(i?)([0-9]+)$').firstMatch(tap.term);
+    final match = RegExp(r'^([id]?)([0-9]+)$').firstMatch(tap.term);
     if (match == null) return null;
-    final inbox = match[1] == 'i';
+    final prefix = match[1];
     final id = int.tryParse(match[2]!);
-    if (id == null || id < 1 || (!inbox && id > 0xffffffff)) return null;
+    if (id == null || id < 1 || (prefix == '' && id > 0xffffffff)) return null;
     await (_loaded ??= _load());
     for (final entry in _registered.entries) {
       if (!entry.value.retired && entry.value.key.startsWith(tap.daemon)) {
-        return inbox
-            ? InboxTarget(entry.key, item: id)
-            : SessionTarget(entry.key, id);
+        return switch (prefix) {
+          'i' => InboxTarget(entry.key, item: id),
+          'd' => InboxTarget(entry.key, decision: id),
+          _ => SessionTarget(entry.key, id),
+        };
       }
     }
     return null;
