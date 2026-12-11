@@ -197,7 +197,7 @@ fn rpc_timeout(method: &str) -> Duration {
     }
 }
 
-pub(super) fn rpc_error(error: ClientError) -> anyhow::Error {
+fn rpc_error(error: ClientError) -> anyhow::Error {
     match error {
         ClientError::Rpc(error) => match error.data {
             Some(data) => anyhow!("rpc:{}:{}\ndata:{data}", error.code, error.message),

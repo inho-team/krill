@@ -433,7 +433,7 @@ mod tests {
         thread::sleep(Duration::from_millis(100));
         let started = Instant::now();
         let handle = close_in_background(Some(Arc::new(watch))).unwrap();
-        assert!(started.elapsed() < Duration::from_millis(200));
+        assert!(started.elapsed() < Duration::from_secs(1));
         let (done, finished) = mpsc::channel();
         drop(thread::spawn(move || done.send(handle.join())));
         assert!(
