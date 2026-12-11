@@ -251,7 +251,7 @@ mod tests {
         let hits = index.search("데몬", 10).expect("search");
         assert_eq!(hits.len(), 1);
         assert!(hits[0].snippet.starts_with("데몬"));
-        assert!(index.search("%_", 10).expect("escaped").is_empty());
+        assert_eq!(index.search("%_", 10).expect("escaped"), []);
     }
 
     #[test]
@@ -269,7 +269,7 @@ mod tests {
         file.set_modified(SystemTime::now() + Duration::from_secs(5))
             .expect("set mtime");
         assert_eq!(index.refresh(&root).expect("third"), 1);
-        assert!(index.search("first body", 10).expect("old").is_empty());
+        assert_eq!(index.search("first body", 10).expect("old"), []);
         assert_eq!(index.search("second body", 10).expect("new").len(), 1);
     }
 
@@ -281,7 +281,7 @@ mod tests {
         let _count = index.refresh(&root).expect("refresh");
         fs::remove_file(root.join("pages/a.md")).expect("remove");
         let _count = index.refresh(&root).expect("refresh again");
-        assert!(index.search("removable", 10).expect("search").is_empty());
+        assert_eq!(index.search("removable", 10).expect("search"), []);
     }
 
     #[test]
@@ -290,7 +290,7 @@ mod tests {
         write(&root, "a.md", "plain content");
         let mut index = index_for(&root);
         let _count = index.refresh(&root).expect("refresh");
-        assert!(index.search("a\"b OR", 10).expect("search").is_empty());
+        assert_eq!(index.search("a\"b OR", 10).expect("search"), []);
     }
 
     #[test]

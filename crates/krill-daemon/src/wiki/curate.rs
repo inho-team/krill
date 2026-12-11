@@ -263,8 +263,7 @@ fn note_entry(note: &Note) -> String {
     let source = note
         .source
         .as_deref()
-        .map(|source| format!(", from {source}"))
-        .unwrap_or_default();
+        .map_or_default(|source| format!(", from {source}"));
     format!(
         "### note:{} (by {}{source})\n\n{}\n",
         note.id,

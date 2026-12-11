@@ -84,10 +84,10 @@ fn assert_queued_line_flushes(db: &StoreHandle, bot: &Bot) {
         fs::read_to_string(path).unwrap(),
         format!("{HEADINGS}- {STAMP} queued work\n")
     );
-    assert!(super::db::queued(db, bot.id).unwrap().is_empty());
+    assert_eq!(super::db::queued(db, bot.id).unwrap(), Vec::<String>::new());
     db.with(|db| {
         db.tx(|tx| {
-            assert!(inbox::list(tx, false)?.is_empty());
+            assert_eq!(inbox::list(tx, false)?, []);
             Ok(())
         })
     })
@@ -147,8 +147,8 @@ fn broken_file_refuses_commands_and_queues_auto_lines() {
     assert_eq!(entries, ["one", "two", "three"]);
     db.with(|db| {
         db.write(|tx| {
-            assert!(store::queue_drain(tx, bot.id)?.is_empty());
-            assert!(inbox::list(tx, false)?.is_empty());
+            assert_eq!(store::queue_drain(tx, bot.id)?, Vec::<String>::new());
+            assert_eq!(inbox::list(tx, false)?, Vec::<inbox::InboxItem>::new());
             assert!(inbox::list(tx, true)?[0].done_at.is_some());
             Ok(())
         })
@@ -183,7 +183,10 @@ fn flush_skips_lines_already_in_memory() {
             "{HEADINGS}- {STAMP} already in memory\n- 2026-12-10 14:01 pending\n- {STAMP} pending\n"
         )
     );
-    assert!(super::db::queued(&db, bot.id).unwrap().is_empty());
+    assert_eq!(
+        super::db::queued(&db, bot.id).unwrap(),
+        Vec::<String>::new()
+    );
 }
 
 #[test]

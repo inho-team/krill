@@ -1142,7 +1142,7 @@ mod tests {
             assert_eq!(claim.job.last_run_at, Some(now));
             assert_eq!(get(tx, job.id)?.unwrap().next_run_at, Some(T0 + 2 * HOUR));
             assert_eq!(running(tx)?, vec![(claim.run_id, job.id, None)]);
-            assert!(claim_due(tx, now, &tz)?.is_empty());
+            assert_eq!(claim_due(tx, now, &tz)?, []);
             assert_eq!(next_due_at(tx)?, Some(T0 + 2 * HOUR));
             Ok(())
         })
@@ -1176,11 +1176,11 @@ mod tests {
             let mut new = new_job("web", "hourly", "every 60m");
             new.catch_up = false;
             let job = create(tx, &new, T0, &tz)?;
-            assert!(claim_due(tx, T0 + 7 * HOUR, &tz)?.is_empty());
+            assert_eq!(claim_due(tx, T0 + 7 * HOUR, &tz)?, []);
             let after = get(tx, job.id)?.unwrap();
             assert_eq!(after.next_run_at, Some(T0 + 8 * HOUR));
             assert_eq!(after.last_status, Some(RunStatus::Missed));
-            assert!(running(tx)?.is_empty());
+            assert_eq!(running(tx)?, []);
             Ok(())
         })
     }
@@ -1197,7 +1197,7 @@ mod tests {
             assert_eq!(after.next_run_at, None);
             assert!(!after.enabled);
             assert_eq!(next_due_at(tx)?, None);
-            assert!(claim_due(tx, T0 + 2 * HOUR, &tz)?.is_empty());
+            assert_eq!(claim_due(tx, T0 + 2 * HOUR, &tz)?, []);
             Ok(())
         })
     }
@@ -1213,7 +1213,7 @@ mod tests {
             assert_eq!(claim_due(tx, T0 + HOUR, &tz)?.len(), 1);
             assert_eq!(pause_all(tx)?, 1);
             assert!(!get(tx, b.id)?.unwrap().enabled);
-            assert!(claim_due(tx, T0 + 5 * HOUR, &tz)?.is_empty());
+            assert_eq!(claim_due(tx, T0 + 5 * HOUR, &tz)?, []);
             assert_eq!(next_due_at(tx)?, None);
             Ok(())
         })
@@ -1227,7 +1227,7 @@ mod tests {
             let job = create(tx, &new_job("web", "a", "every 60m"), T0, &tz)?;
             assert_eq!(claim_due(tx, T0 + HOUR, &tz)?.len(), 1);
             // Occurrences at 2h, 3h, and 4h elapsed while the first run is still going.
-            assert!(claim_due(tx, T0 + 5 * HOUR, &tz)?.is_empty());
+            assert_eq!(claim_due(tx, T0 + 5 * HOUR, &tz)?, []);
             let after = get(tx, job.id)?.unwrap();
             assert_eq!(after.last_status, Some(RunStatus::Skipped));
             assert_eq!(after.next_run_at, Some(T0 + 6 * HOUR));
@@ -1270,7 +1270,7 @@ mod tests {
                     disabled: false
                 }
             );
-            assert!(running(tx)?.is_empty());
+            assert_eq!(running(tx)?, []);
             assert_eq!(get(tx, job.id)?.unwrap().last_status, Some(RunStatus::Ok));
             assert_code(
                 finish_run(tx, run, RunStatus::Ok, None, T0 + 2 * HOUR),
@@ -1338,7 +1338,7 @@ mod tests {
             let after = get(tx, job.id)?.unwrap();
             assert!(!after.enabled);
             assert_eq!(after.last_status, Some(RunStatus::Failed));
-            assert!(claim_due(tx, T0 + 9 * HOUR, &tz)?.is_empty());
+            assert_eq!(claim_due(tx, T0 + 9 * HOUR, &tz)?, []);
             let resumed = set_enabled(tx, job.id, true, T0 + 9 * HOUR, &tz)?;
             assert_eq!(resumed.failure_streak, 0);
             Ok(())
@@ -1356,7 +1356,7 @@ mod tests {
             let resumed = set_enabled(tx, job.id, true, now, &tz)?;
             assert!(resumed.enabled);
             assert_eq!(resumed.next_run_at, Some(T0 + 7 * HOUR));
-            assert!(claim_due(tx, now, &tz)?.is_empty());
+            assert_eq!(claim_due(tx, now, &tz)?, []);
             assert!(get(tx, job.id)?.unwrap().next_run_at.unwrap() > now);
             // Enabling a job that is already enabled leaves its due occurrence alone.
             let due = create(tx, &new_job("web", "b", "every 60m"), T0, &tz)?;
@@ -1375,7 +1375,7 @@ mod tests {
             drop(set_enabled(tx, job.id, false, T0, &tz)?);
             let resumed = set_enabled(tx, job.id, true, T0 + HOUR, &tz)?;
             assert_eq!(resumed.next_run_at, None);
-            assert!(claim_due(tx, T0 + HOUR, &tz)?.is_empty());
+            assert_eq!(claim_due(tx, T0 + HOUR, &tz)?, []);
             let early = create(tx, &new_job("web", "later", "in 2h"), T0, &tz)?;
             drop(set_enabled(tx, early.id, false, T0, &tz)?);
             let resumed = set_enabled(tx, early.id, true, T0 + HOUR, &tz)?;
@@ -1442,7 +1442,7 @@ mod tests {
             let ops = create(tx, &new_job("ops", "b", "every 2h"), T0, &tz)?;
             registry::archive(tx, "web", T0)?;
             assert_eq!(next_due_at(tx)?, Some(T0 + 2 * HOUR));
-            assert!(claim_due(tx, T0 + HOUR, &tz)?.is_empty());
+            assert_eq!(claim_due(tx, T0 + HOUR, &tz)?, []);
             let claims = claim_due(tx, T0 + 2 * HOUR, &tz)?;
             assert_eq!(claims.len(), 1);
             assert_eq!(claims[0].job.id, ops.id);

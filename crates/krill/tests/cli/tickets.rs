@@ -366,5 +366,5 @@ fn notify_from_shell_is_forbidden() {
         assert_eq!(error_code(&output), "notify_forbidden");
     }
     let listed: InboxListResult = json_result(&run(&f, &["inbox", "list", "--all", "--json"]));
-    assert!(listed.items.is_empty());
+    assert_eq!(listed.items, []);
 }

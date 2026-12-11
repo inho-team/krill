@@ -688,7 +688,7 @@ mod tests {
                 assert_eq!(mark_pointer_delivered(tx, 7, 100, 11)?, 0);
                 assert_eq!(quiet_notes(tx, 7)?.len(), 1);
                 mark_read(tx, &[quiet])?;
-                assert!(quiet_notes(tx, 7)?.is_empty());
+                assert_eq!(quiet_notes(tx, 7)?, []);
                 let _done = insert(tx, &note(true), 12)?;
                 assert_eq!(pointer_state(tx, 7)?.unread, 1);
                 Ok(())

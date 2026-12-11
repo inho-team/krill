@@ -159,7 +159,7 @@ mod tests {
         repo.store()
             .write(|tx| {
                 let run = create(tx, 1, "", 1)?;
-                assert!(contract(tx, run.id)?.is_empty());
+                assert_eq!(contract(tx, run.id)?, Vec::<String>::new());
                 let added = edit_contract(
                     tx,
                     run.id,

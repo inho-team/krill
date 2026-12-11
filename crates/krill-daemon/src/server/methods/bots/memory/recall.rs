@@ -25,7 +25,7 @@ struct Slot;
 impl Slot {
     fn acquire() -> Result<Self, RpcError> {
         ACTIVE
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |count| {
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |count| {
                 (count < MAX_RECALLS).then_some(count + 1)
             })
             .map(|_| Self)

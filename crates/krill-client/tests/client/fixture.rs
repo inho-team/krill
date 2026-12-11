@@ -244,6 +244,12 @@ fn release_holder(path: &Path) {
     }
 }
 
+const DAEMON_FILE: &str = if cfg!(windows) {
+    "krill-daemon.exe"
+} else {
+    "krill-daemon"
+};
+
 fn daemon_binary() -> &'static Path {
     static BIN: OnceLock<PathBuf> = OnceLock::new();
     BIN.get_or_init(|| {
@@ -251,14 +257,19 @@ fn daemon_binary() -> &'static Path {
             return PathBuf::from(path);
         }
         // Cargo exposes CARGO_BIN_EXE only to integration tests in the binary's package.
+        // The test binary sits at a different depth under the profile directory
+        // depending on Cargo's build-dir layout, so search upward for the daemon.
         let test = std::env::current_exe().unwrap();
-        let profile_dir = test.ancestors().nth(2).unwrap();
-        let daemon = profile_dir.join("krill-daemon");
+        let daemon = test
+            .ancestors()
+            .skip(1)
+            .map(|dir| dir.join(DAEMON_FILE))
+            .find(|daemon| daemon.is_file());
         assert!(
-            daemon.is_file(),
-            "build the workspace binaries first (missing {})",
-            daemon.display()
+            daemon.is_some(),
+            "build the workspace binaries first (no {DAEMON_FILE} above {})",
+            test.display()
         );
-        daemon
+        daemon.unwrap()
     })
 }

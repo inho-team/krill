@@ -550,7 +550,7 @@ mod tests {
             .unwrap();
         store.write(|tx| archive(tx, "web", 5)).unwrap();
         assert!(store.tx(|tx| by_home_terminal(tx, 7)).unwrap().is_none());
-        assert!(store.tx(|tx| list(tx, false)).unwrap().is_empty());
+        assert_eq!(store.tx(|tx| list(tx, false)).unwrap(), []);
         let all = store.tx(|tx| list(tx, true)).unwrap();
         assert_eq!(all.len(), 1);
         assert_eq!(all[0].archived_at, Some(5));

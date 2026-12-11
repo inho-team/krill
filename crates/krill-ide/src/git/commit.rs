@@ -209,7 +209,7 @@ mod tests {
         fs::write(root.join("a.md"), "hi").unwrap();
         fs::write(root.join("old.md"), "move me").unwrap();
         let _sha = commit_all(&root, "first").unwrap();
-        assert!(dirty_paths(&root).unwrap().is_empty());
+        assert_eq!(dirty_paths(&root).unwrap(), Vec::<String>::new());
         fs::write(root.join("a.md"), "edited").unwrap();
         fs::create_dir_all(root.join("pages/x")).unwrap();
         fs::write(root.join("pages/x/new file.md"), "new").unwrap();

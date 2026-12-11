@@ -12,8 +12,8 @@ pub(crate) fn unified(path: &str, old: Option<&str>, new: Option<&str>) -> Strin
     if old == new {
         return String::new();
     }
-    let before: Vec<&str> = old.map(|text| text.lines().collect()).unwrap_or_default();
-    let after: Vec<&str> = new.map(|text| text.lines().collect()).unwrap_or_default();
+    let before: Vec<&str> = old.map_or_default(|text| text.lines().collect());
+    let after: Vec<&str> = new.map_or_default(|text| text.lines().collect());
     let from = old.map_or_else(|| "/dev/null".to_owned(), |_| format!("a/{path}"));
     let to = new.map_or_else(|| "/dev/null".to_owned(), |_| format!("b/{path}"));
     let mut out = format!("--- {from}\n+++ {to}\n");

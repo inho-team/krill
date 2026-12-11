@@ -95,13 +95,11 @@ fn newest_rollouts(sessions: &Path, count: usize) -> Vec<PathBuf> {
 }
 
 fn sorted_desc(dir: &Path) -> Vec<PathBuf> {
-    let mut entries: Vec<PathBuf> = fs::read_dir(dir)
-        .map(|entries| {
-            entries
-                .filter_map(|entry| Some(entry.ok()?.path()))
-                .collect()
-        })
-        .unwrap_or_default();
+    let mut entries: Vec<PathBuf> = fs::read_dir(dir).map_or_default(|entries| {
+        entries
+            .filter_map(|entry| Some(entry.ok()?.path()))
+            .collect()
+    });
     entries.sort_unstable_by(|a, b| b.cmp(a));
     entries
 }

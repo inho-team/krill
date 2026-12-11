@@ -242,6 +242,6 @@ mod tests {
     #[test]
     fn scan_without_pages_dir_is_empty() {
         let root = std::env::temp_dir().join(format!("krill-wiki-empty-{}", std::process::id()));
-        assert!(scan(&root).expect("scan").is_empty());
+        assert_eq!(scan(&root).expect("scan"), []);
     }
 }

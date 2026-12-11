@@ -602,7 +602,7 @@ fn output_subscription_has_no_gap_or_overlap() {
         bytes.extend(chunk.bytes);
     }
     assert_eq!(bytes.len(), 600);
-    for (n, chunk) in bytes.chunks_exact(3).enumerate() {
+    for (n, chunk) in bytes.as_chunks::<3>().0.iter().enumerate() {
         assert_eq!(chunk, format!("{n:03}").as_bytes());
     }
     runtime.shutdown();
@@ -714,7 +714,7 @@ fn removed_exited_record_is_not_recreated_from_holder_replay() {
     runtime.shutdown();
 
     let restarted = fixture.start("test");
-    assert!(restarted.list().is_empty());
+    assert_eq!(restarted.list(), []);
     restarted.shutdown();
     mock.join().unwrap();
 }
@@ -944,7 +944,7 @@ fn incompatible_holder_is_skipped_not_fatal() {
         );
     });
     let runtime = fixture.start("test");
-    assert!(runtime.holders().is_empty());
+    assert_eq!(runtime.holders(), []);
     assert!(fixture.socket("incompatible").exists());
     assert_eq!(runtime.list().pop().unwrap().state, TermState::Unreachable);
     mock.join().unwrap();

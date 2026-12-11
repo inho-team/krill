@@ -59,7 +59,7 @@ fn call_returns_typed_result() {
     let info: DaemonInfoResult = client.call(api::DAEMON_INFO, &Empty {}).unwrap();
     assert_eq!(info.build_id, daemon.build_id);
     let list: LsResult = client.call(api::LS, &Empty {}).unwrap();
-    assert!(list.terms.is_empty());
+    assert_eq!(list.terms, []);
     let error = client.call::<_, Empty>("missing", &Empty {}).unwrap_err();
     assert!(matches!(error, ClientError::Rpc(error) if error.code == -32601));
 }
@@ -111,7 +111,7 @@ fn stream_returns_credit_so_large_output_is_not_lagged() {
         assert_eq!(count, 262_144);
     }
     let (bytes, reason) = drain(&stream);
-    assert!(bytes.is_empty());
+    assert_eq!(bytes, b"");
     assert_eq!(reason.as_deref(), Some("eof"));
 }
 
@@ -207,7 +207,7 @@ fn unversioned_connect_does_not_autostart() {
         Client::connect_unversioned(&options),
         Err(ClientError::Io(error)) if error.kind() == std::io::ErrorKind::NotFound
     ));
-    assert!(daemon.launch_pids().is_empty());
+    assert_eq!(daemon.launch_pids(), Vec::<u32>::new());
     assert!(!options.paths.root.exists());
 }
 

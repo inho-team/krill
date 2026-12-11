@@ -559,7 +559,7 @@ mod tests {
                 let due = due_reminders(tx, 2_000)?;
                 assert_eq!(due.len(), 1);
                 mark_reminded(tx, due[0].0, 2_000)?;
-                assert!(due_reminders(tx, 2_000)?.is_empty());
+                assert_eq!(due_reminders(tx, 2_000)?, []);
                 assert_code(mark_reminded(tx, due[0].0, 2_001), AGENDA_NOT_FOUND);
                 assert_eq!(due_reminders(tx, 9_000)?.len(), 1);
                 Ok(())

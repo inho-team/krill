@@ -1321,7 +1321,7 @@ mod tests {
             .write(|tx| unwatch(tx, id, &bot("qa"), &Party::Me, 24))
             .unwrap();
         assert_eq!(change.ticket.watchers, vec![Party::Me]);
-        assert!(change.wake.is_empty());
+        assert_eq!(change.wake, []);
         assert_code(
             store.write(|tx| unwatch(tx, id, &bot("qa"), &Party::Me, 25).map(drop)),
             TICKET_INVALID,
@@ -1330,7 +1330,7 @@ mod tests {
             .write(|tx| assign(tx, id, None, &Party::Me, 26))
             .unwrap();
         assert_eq!(cleared.ticket.assignee, None);
-        assert!(cleared.wake.is_empty());
+        assert_eq!(cleared.wake, []);
     }
 
     #[test]
@@ -1375,7 +1375,7 @@ mod tests {
         let self_mention = store
             .write(|tx| comment(tx, id, "note to @web", &bot("web"), 21))
             .unwrap();
-        assert!(self_mention.wake.is_empty());
+        assert_eq!(self_mention.wake, []);
         assert_code(
             store.write(|tx| comment(tx, id, "  ", &Party::Me, 22).map(drop)),
             TICKET_INVALID,
@@ -1459,8 +1459,8 @@ mod tests {
             |store: &mut Store, id| store.tx(|tx| Ok(get(tx, id)?.unwrap().watchers)).unwrap();
         assert_eq!(watchers(&mut store, watched), vec![Party::Me]);
         assert_eq!(watchers(&mut store, unassigned), vec![Party::Me]);
-        assert!(watchers(&mut store, mine).is_empty());
-        assert!(watchers(&mut store, by_bot).is_empty());
+        assert_eq!(watchers(&mut store, mine), []);
+        assert_eq!(watchers(&mut store, by_bot), []);
         let blocked = store
             .write(|tx| {
                 let patch = TicketPatch {
@@ -1502,7 +1502,7 @@ mod tests {
             .unwrap();
         assert_eq!(reopened.ticket.status, TicketStatus::Open);
         assert_eq!(reopened.ticket.closed_at, None);
-        assert!(reopened.wake.is_empty());
+        assert_eq!(reopened.wake, []);
     }
 
     #[test]

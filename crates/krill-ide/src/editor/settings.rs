@@ -55,7 +55,7 @@ mod tests {
     fn run_templates_read_one_language_table() {
         let dir = TempDir::new("settings");
         let config = dir.0.join("config.toml");
-        assert!(run_templates(&dir.0, Lang::Go).unwrap().is_empty());
+        assert_eq!(run_templates(&dir.0, Lang::Go).unwrap(), []);
         fs::write(
             &config,
             "[editor.run.go]\ntest = \"gotestsum {dir}\"\n[editor.run.c]\nmain = \"make run\"\n",
@@ -69,7 +69,7 @@ mod tests {
                 main: None
             }],
         );
-        assert!(run_templates(&dir.0, Lang::Rust).unwrap().is_empty());
+        assert_eq!(run_templates(&dir.0, Lang::Rust).unwrap(), []);
         for invalid in [
             "[editor.run.go]\ntest = 3",
             "[editor.run.go",

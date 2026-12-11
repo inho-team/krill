@@ -297,8 +297,7 @@ fn list(server: &Server, _request: &wire::ListParams) -> Result<Value, RpcError>
                 summary: page
                     .front
                     .as_ref()
-                    .map(|front| front.summary.clone())
-                    .unwrap_or_default(),
+                    .map_or_default(|front| front.summary.clone()),
             })
             .collect(),
         pending_batch: pending,

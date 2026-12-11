@@ -128,7 +128,7 @@ impl Connection {
     ) -> Result<Reply, ClientError> {
         let id = self
             .next_id
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
             .map_err(|_| ClientError::Protocol("request identifiers exhausted".into()))?;
         let request = Request { id, method, params };
         let (reply, response) = mpsc::channel();

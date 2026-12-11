@@ -303,7 +303,7 @@ fn job_summary_lands_in_work_log() {
 fn silent_job_leaves_no_work_log() {
     let fixture = run_for_work_log("[SILENT]");
     let log = fs::read_to_string(fixture.daemon.home.join("bots/alpha/MEMORY.md")).unwrap();
-    assert!(log.is_empty());
+    assert_eq!(log, "");
 }
 
 #[test]
@@ -371,8 +371,8 @@ fn silent_result_is_not_posted() {
     report(&mut fixture, terminal, "state=done");
     wait_for(|| statuses(&mut fixture, job) == ["ok"]);
     assert_eq!(runs(&mut fixture, job)[0].2.as_deref(), Some("[SILENT]"));
-    assert!(bot_notes(&fixture, "alpha").is_empty());
-    assert!(inbox_items(&mut fixture.client, true).is_empty());
+    assert_eq!(bot_notes(&fixture, "alpha"), Vec::<String>::new());
+    assert_eq!(inbox_items(&mut fixture.client, true), Vec::<Value>::new());
 }
 
 #[test]
@@ -449,7 +449,7 @@ fn restart_marks_untracked_launch_uncertain() {
         runs(&mut fixture, dead_job),
         [("failed".into(), Some(dead), Some("daemon restarted".into()))]
     );
-    assert!(inbox_items(&mut fixture.client, true).is_empty());
+    assert_eq!(inbox_items(&mut fixture.client, true), Vec::<Value>::new());
 }
 
 #[test]
@@ -477,7 +477,7 @@ fn shutdown_skips_queued_runs() {
     );
     // The started run survives the restart and is watched again.
     assert_eq!(statuses(&mut fixture, first), ["running"]);
-    assert!(inbox_items(&mut fixture.client, true).is_empty());
+    assert_eq!(inbox_items(&mut fixture.client, true), Vec::<Value>::new());
 }
 
 #[test]
@@ -745,7 +745,7 @@ fn creating_secretary_adds_three_jobs() {
     let mut fixture = Launcher::start();
     fixture.create("sec", "secretary");
     fixture.create("alpha", "member");
-    assert!(bot_jobs(&mut fixture, "alpha").is_empty());
+    assert_eq!(bot_jobs(&mut fixture, "alpha"), []);
     let jobs = bot_jobs(&mut fixture, "sec");
     let names: Vec<&str> = jobs.iter().map(|(name, _)| name.as_str()).collect();
     assert_eq!(names, ["look-around", "briefing", "wiki-curate"]);
@@ -798,7 +798,7 @@ fn secretary_look_around_writes_material_then_skips_unchanged() {
         Some("nothing changed since the last look-around")
     );
     assert_eq!(fixture.launches(), 1);
-    assert!(inbox_items(&mut fixture.client, true).is_empty());
+    assert_eq!(inbox_items(&mut fixture.client, true), Vec::<Value>::new());
 }
 
 /// Starts a daemon without quiet hours, so tests do not depend on the hour they run at.

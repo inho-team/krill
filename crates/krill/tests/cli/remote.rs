@@ -70,7 +70,7 @@ fn remote_devices_and_revoke() {
     );
     drop(phone);
     let _revoked = fixture.ok(&["remote", "revoke", &paired.device_id]);
-    assert!(devices(&fixture).devices.is_empty());
+    assert_eq!(devices(&fixture).devices, []);
 }
 
 #[test]

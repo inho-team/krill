@@ -168,7 +168,7 @@ fn unsupported_groupings_are_rejected_and_dates_parse() {
         agent: Some(UsageProvider::Codex),
         ..StatsParams::default()
     };
-    assert!(analytics.query(&codex_hooks, 0).unwrap().is_empty());
+    assert_eq!(analytics.query(&codex_hooks, 0).unwrap(), []);
     assert_eq!(days_from_date("1970-01-01"), Some(0));
     assert_eq!(days_from_date("2026-12-09"), Some(20_796));
     assert_eq!(days_from_date("2026-13-01"), None);

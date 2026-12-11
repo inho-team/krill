@@ -179,7 +179,7 @@ fn binary_files_are_skipped() {
     tree.put("nul", b"foo\n\0\nfoo");
     tree.put("utf8", b"foo\n\xff");
     let (hits, _, _) = collect(&tree.query("foo"));
-    assert!(hits.is_empty());
+    assert_eq!(hits, []);
 }
 
 #[test]

@@ -95,7 +95,7 @@ fn unknown_lines_are_ignored() {
             br#"{"type":"session_meta"}"#,
             br#"{"type":"event_msg","payload":{"type":"user_message","message":"duplicate"}}"#,
         ] {
-            assert!(parse_line(agent, line).is_empty());
+            assert_eq!(parse_line(agent, line), []);
         }
     }
 }
@@ -166,7 +166,7 @@ fn partial_last_line_waits() {
     let line = user_line("partial");
     fs::write(&file.0, line.trim_end()).unwrap();
     let mut reader = file.open(0);
-    assert!(entries(&mut reader, 1).is_empty());
+    assert_eq!(entries(&mut reader, 1), []);
     fs::OpenOptions::new()
         .append(true)
         .open(&file.0)

@@ -184,16 +184,12 @@ fn check_removal(project: &Project, first: &Worktree, second: &Worktree) {
     ]);
     assert!(removed.branch_deleted);
     assert!(!second.path.exists());
-    assert!(
-        project
-            .git(&["branch", "--list", "new-feature-2"])
-            .is_empty()
-    );
-    assert!(
+    assert_eq!(project.git(&["branch", "--list", "new-feature-2"]), "");
+    assert_eq!(
         project
             .call::<WorktreeListResult>(&["worktree", "list"])
-            .worktrees
-            .is_empty()
+            .worktrees,
+        []
     );
 }
 
@@ -215,7 +211,7 @@ fn worktree_remove_closes_live_terminals() {
     let removed: WorktreeRmResult = project.call(&["worktree", "rm", "close-term"]);
     assert_eq!(removed.id, tree.id);
     let terms: LsResult = project.call(&["terminal", "list"]);
-    assert!(terms.terms.is_empty());
+    assert_eq!(terms.terms, []);
 }
 
 #[test]

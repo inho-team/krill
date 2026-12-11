@@ -22,7 +22,7 @@ fn hits(client: &mut Client, channel: u32, id: &Value) -> Vec<Value> {
         assert_eq!(event["type"], "search_hits");
         assert_eq!(&event["id"], id);
         if event["done"] == true {
-            assert!(event["hits"].as_array().unwrap().is_empty());
+            assert_eq!(event["hits"].as_array().unwrap(), &Vec::<Value>::new());
             return hits;
         }
         hits.extend(event["hits"].as_array().unwrap().iter().cloned());
@@ -132,7 +132,7 @@ fn cancel_ends_search() {
         "not_found"
     );
     let _cancelled = owner.call("search.cancel", cancel);
-    assert!(hits(&mut owner, channel, &run["id"]).is_empty());
+    assert_eq!(hits(&mut owner, channel, &run["id"]), Vec::<Value>::new());
 }
 
 #[test]

@@ -250,12 +250,12 @@ fn full_answer_restores_tasks_and_wakes_coordinator() {
         assert_eq!(status(tx, started.id), tasks::TaskStatus::Dispatched);
         assert_eq!(dispatches::get(tx, active.id)?, Some(active));
         assert_eq!(tasks::get(tx, ready.id)?.unwrap().resume_status, None);
-        assert!(inbox::list(tx, false)?.is_empty());
+        assert_eq!(inbox::list(tx, false)?, []);
         let mail = messages::get(tx, coordinator_message)?.unwrap();
         assert_eq!(mail.kind, "answer");
         assert_eq!(mail.thread, opened.message_seq);
         assert_eq!(messages::pointer_state(tx, COORDINATOR)?.unread, 1);
-        assert!(list(tx, run, false)?.is_empty());
+        assert_eq!(list(tx, run, false)?, []);
         assert_eq!(list(tx, run, true)?, [decision]);
         Ok(())
     });
@@ -295,7 +295,7 @@ fn cancel_restores_tasks() {
         let cancelled = cancel(tx, opened.id, 5)?;
         assert_eq!(cancelled.status, DecisionStatus::Cancelled);
         assert_eq!(status(tx, bound.id), tasks::TaskStatus::Ready);
-        assert!(inbox::list(tx, false)?.is_empty());
+        assert_eq!(inbox::list(tx, false)?, []);
         Ok(())
     });
 }
@@ -316,8 +316,8 @@ fn a_foreign_task_does_not_pause_valid_links() {
             .is_err()
         );
         assert_eq!(status(tx, valid.id), tasks::TaskStatus::Ready);
-        assert!(inbox::list(tx, true)?.is_empty());
-        assert!(list(tx, run, true)?.is_empty());
+        assert_eq!(inbox::list(tx, true)?, []);
+        assert_eq!(list(tx, run, true)?, []);
         Ok(())
     });
 }

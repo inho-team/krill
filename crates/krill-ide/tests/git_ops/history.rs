@@ -51,7 +51,7 @@ fn log_of_other_revision() {
 #[test]
 fn log_of_unborn_branch_is_empty() {
     let repo = Repo::new();
-    assert!(log(&repo.path(), None, 50, 0).unwrap().is_empty());
+    assert_eq!(log(&repo.path(), None, 50, 0).unwrap(), []);
 }
 
 #[test]

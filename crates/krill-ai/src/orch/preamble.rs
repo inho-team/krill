@@ -34,7 +34,7 @@ pub fn worker_preamble(brief: &DispatchPreamble<'_>) -> String {
     } = brief;
     let task_arg = shell_word(task_id);
     let dispatch_arg = shell_word(dispatch_id);
-    let contract = contract.as_ref().map(contract_section).unwrap_or_default();
+    let contract = contract.as_ref().map_or_default(contract_section);
     format!(
         r#"Please carry out this task from my Krill coordinator by following the brief I pasted below.
 

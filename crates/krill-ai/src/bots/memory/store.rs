@@ -589,12 +589,12 @@ mod tests {
                 queue_take_overflow(tx, 1, 500)?,
                 (0..10).map(|i| i.to_string()).collect::<Vec<_>>()
             );
-            assert!(queue_take_overflow(tx, 1, 500)?.is_empty());
+            assert_eq!(queue_take_overflow(tx, 1, 500)?, Vec::<String>::new());
             assert_eq!(
                 queue_drain(tx, 1)?,
                 (10..510).map(|i| i.to_string()).collect::<Vec<_>>()
             );
-            assert!(queue_drain(tx, 1)?.is_empty());
+            assert_eq!(queue_drain(tx, 1)?, Vec::<String>::new());
             assert_eq!(queue_drain(tx, 2)?, ["other bot"]);
             Ok(())
         });

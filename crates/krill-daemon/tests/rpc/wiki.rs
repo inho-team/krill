@@ -273,7 +273,7 @@ fn propose_apply_commits_once() {
     );
     assert_applied_files(&root, batch);
     assert_eq!(material_status(&fixture, note), MaterialStatus::Used);
-    assert!(inbox_items(&mut fixture.client, false).is_empty());
+    assert_eq!(inbox_items(&mut fixture.client, false), Vec::<Value>::new());
 
     // The same request replays its result; a new one finds the batch closed.
     assert_eq!(
@@ -397,7 +397,7 @@ fn conflict_creates_inbox_item() {
     let conflict = items[0]["id"].as_i64().unwrap();
     let done = inbox_done(&mut fixture.client, "d", conflict).unwrap();
     assert!(done["item"]["done_at"].is_number());
-    assert!(inbox_items(&mut fixture.client, false).is_empty());
+    assert_eq!(inbox_items(&mut fixture.client, false), Vec::<Value>::new());
 }
 
 fn propose_file(
@@ -493,7 +493,7 @@ fn reject_closes_batch_and_inbox_item() {
     let closed = apply(&mut desktop(&mut fixture.daemon), 0, "a", batch).unwrap_err();
     assert_eq!(closed.message, "wiki_batch_closed");
     assert_eq!(material_status(&fixture, note), MaterialStatus::Dropped);
-    assert!(inbox_items(&mut fixture.client, false).is_empty());
+    assert_eq!(inbox_items(&mut fixture.client, false), Vec::<Value>::new());
     assert!(!root(&fixture).join("pages/a.md").exists());
     let error = propose(&mut fixture.client, sec, "p3", &changes).unwrap_err();
     assert_eq!(error.message, "wiki_source_invalid");

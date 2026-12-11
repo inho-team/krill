@@ -9,7 +9,7 @@ use super::fixture::{Fixture, json};
 
 fn assert_cli_error(output: Output) {
     assert_eq!(output.status.code(), Some(1));
-    assert!(output.stderr.is_empty());
+    assert_eq!(output.stderr, b"");
     let response: Value = json(&String::from_utf8(output.stdout).unwrap());
     assert_eq!(response.get("ok"), Some(&Value::Bool(false)));
     let error = response.get("error").unwrap();

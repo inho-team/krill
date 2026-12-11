@@ -178,14 +178,14 @@ fn locations_accept_single_array_and_links() {
         let got = parse_locations(&response(value)).unwrap();
         assert_eq!((got[0].path.as_str(), got[0].range), ("/r/a b.rs", RANGE));
     }
-    assert!(
+    assert_eq!(
         parse_locations(&response(
             json!([{"uri":"https://example.test","range":RANGE}])
         ))
-        .unwrap()
-        .is_empty()
+        .unwrap(),
+        []
     );
-    assert!(parse_locations(&response(Value::Null)).unwrap().is_empty());
+    assert_eq!(parse_locations(&response(Value::Null)).unwrap(), []);
 }
 
 #[test]
@@ -264,7 +264,7 @@ fn prepare_rename_variants() {
 
 #[test]
 fn formatting_null_is_empty() {
-    assert!(parse_text_edits(&response(Value::Null)).unwrap().is_empty());
+    assert_eq!(parse_text_edits(&response(Value::Null)).unwrap(), []);
     let got = parse_text_edits(&response(json!([{"range":RANGE,"newText":"formatted"}]))).unwrap();
     assert_eq!(
         (got[0].range, got[0].new_text.as_str()),

@@ -254,7 +254,7 @@ fn spawn_output_and_exit_flow() {
     let fixture = Fixture::start();
     let (mut core, welcome) = fixture.core();
     assert_eq!(welcome.build_id, "holder-test");
-    assert!(welcome.terms.is_empty());
+    assert_eq!(welcome.terms, []);
     core.spawn(
         1,
         "IFS= read -r -t 3 line && printf 'child:%s' \"$line\"; exit 7",
@@ -610,7 +610,7 @@ fn probe_connection_does_not_evict_pending_core() {
     drop(probe);
 
     core.send(&hello(1));
-    assert!(core.welcome().terms.is_empty());
+    assert_eq!(core.welcome().terms, []);
     fixture.exited(TIMEOUT);
 }
 

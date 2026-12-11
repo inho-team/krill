@@ -245,7 +245,7 @@ mod tests {
             modified("crates/krill-daemon/src/lock.rs"),
             modified("crates/krill-daemon/src/bots/clock.rs"),
         ];
-        assert!(classify(&r, &changes, false).is_empty());
+        assert_eq!(classify(&r, &changes, false), []);
     }
 
     #[test]
@@ -279,7 +279,7 @@ mod tests {
             keys(&classify(&r, &[modified("krill.toml")], false)),
             ["path:krill.toml"]
         );
-        assert!(classify(&r, &[modified("src/ui.rs")], false).is_empty());
+        assert_eq!(classify(&r, &[modified("src/ui.rs")], false), []);
     }
 
     #[test]
@@ -287,9 +287,9 @@ mod tests {
         let r = rules(&[], &[]);
         for path in ["tests/rpc.rs", "web/__tests__/rpc.js", "src/rpc_test.rs"] {
             assert_eq!(keys(&classify(&r, &[deleted(path)], false)), ["tests"]);
-            assert!(classify(&r, &[modified(path)], false).is_empty());
+            assert_eq!(classify(&r, &[modified(path)], false), []);
         }
-        assert!(classify(&r, &[deleted("tests")], false).is_empty());
+        assert_eq!(classify(&r, &[deleted("tests")], false), []);
     }
 
     #[test]

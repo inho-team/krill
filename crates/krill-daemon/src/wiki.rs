@@ -295,7 +295,7 @@ mod tests {
         assert!(has_commits(&root).unwrap());
         assert!(root.join("pages/profile.md").is_file());
         assert!(root.join("index.md").is_file());
-        assert!(dirty_paths(&root).unwrap().is_empty());
+        assert_eq!(dirty_paths(&root).unwrap(), Vec::<String>::new());
         fs::remove_dir_all(&root).unwrap();
     }
 
@@ -309,7 +309,7 @@ mod tests {
         fs::remove_file(root.join(".git/index.lock")).unwrap();
         prepare(&root).unwrap();
         assert!(has_commits(&root).unwrap());
-        assert!(dirty_paths(&root).unwrap().is_empty());
+        assert_eq!(dirty_paths(&root).unwrap(), Vec::<String>::new());
         // Once committed, later calls change nothing.
         prepare(&root).unwrap();
         fs::remove_dir_all(&root).unwrap();

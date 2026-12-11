@@ -1127,7 +1127,7 @@ mod tests {
         let notes: Vec<i64> = material.notes.iter().map(|item| item.id).collect();
         assert_eq!(notes, [fact]);
         assert_eq!(material.notes[0].actor, sec());
-        assert!(material.raw.is_empty());
+        assert_eq!(material.raw, []);
         let next = store
             .write(|tx| create_batch(tx, &sec(), &only(&[create("pages/a.md", &[fact], &[])]), 40))
             .unwrap();

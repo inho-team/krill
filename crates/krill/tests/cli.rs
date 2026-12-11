@@ -278,7 +278,7 @@ fn kill_and_rm_lifecycle() {
     until(|| f.term().state == TermState::Exited);
     let _output = f.ok(&["rm", &id]);
     let result: LsResult = json_result(&f.ok(&["ls", "--json"]));
-    assert!(result.terms.is_empty());
+    assert_eq!(result.terms, []);
 }
 
 #[test]
@@ -303,7 +303,7 @@ fn closed_output_pipe_exits_successfully() {
         drop(read);
         let output = f.cli().args(args).stdout(write).output().unwrap();
         assert!(output.status.success(), "{args:?}: {output:?}");
-        assert!(output.stderr.is_empty());
+        assert_eq!(output.stderr, b"");
     }
 }
 
@@ -339,7 +339,7 @@ fn json_failure_is_one_stdout_line_with_exit_one() {
     let f = Fixture::new();
     let result = f.cli().args(["daemon", "info", "--json"]).output().unwrap();
     assert_eq!(result.status.code(), Some(1));
-    assert!(result.stderr.is_empty());
+    assert_eq!(result.stderr, b"");
     let stdout = String::from_utf8(result.stdout).unwrap();
     assert_eq!(stdout.lines().count(), 1);
     let response: serde_json::Value = json(&stdout);
@@ -390,7 +390,7 @@ fn terminal_selector_is_required_without_flag_or_environment() {
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(1));
-    assert!(output.stderr.is_empty());
+    assert_eq!(output.stderr, b"");
     let response: serde_json::Value = json(&String::from_utf8(output.stdout).unwrap());
     assert_eq!(response["ok"], false);
     assert_eq!(
@@ -463,7 +463,7 @@ fn terminal_wait_reports_timeout() {
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(1));
-    assert!(output.stderr.is_empty());
+    assert_eq!(output.stderr, b"");
     let result: serde_json::Value = json(&String::from_utf8(output.stdout).unwrap());
     assert_eq!(result["ok"], false);
     assert_eq!(result["error"]["code"], krill_protocol::errors::TIMEOUT);

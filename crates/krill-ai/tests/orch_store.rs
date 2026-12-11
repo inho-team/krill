@@ -171,7 +171,7 @@ fn failed_task_does_not_promote() {
             let prerequisite = task(tx, run, &[]);
             let dependent = task(tx, run, &[prerequisite.id]);
             let _failed = tasks::update(tx, prerequisite.id, Some(TaskStatus::Failed), None, 12)?;
-            assert!(tasks::list(tx, run, true)?.is_empty());
+            assert_eq!(tasks::list(tx, run, true)?, []);
             assert_eq!(
                 tasks::get(tx, dependent.id)?.unwrap().status,
                 TaskStatus::Pending
@@ -224,13 +224,13 @@ fn check_consumes_fifo_batch_once() {
     let mut reopened = Store::open(&db.path).unwrap();
     reopened
         .write(|tx| {
-            assert!(messages::check(tx, 8, &filter)?.is_empty());
+            assert_eq!(messages::check(tx, 8, &filter)?, []);
             assert_eq!(messages::unread_count(tx, 8)?, 1);
             assert_eq!(
                 messages::check(tx, 8, &ALL)?.first().unwrap().sequence,
                 second
             );
-            assert!(messages::check(tx, 8, &ALL)?.is_empty());
+            assert_eq!(messages::check(tx, 8, &ALL)?, []);
             assert_eq!(
                 messages::inbox(tx, 8, first, 1)?.first().unwrap().sequence,
                 second

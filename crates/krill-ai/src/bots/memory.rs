@@ -186,7 +186,7 @@ mod tests {
         assert_eq!(doc.render(), original);
         doc.apply(&add(Section::Pref, "new")).unwrap();
         assert_eq!(doc.items(Section::Pref), ["old", "new"]);
-        assert!(doc.append_log("2026-12-10 14:02", "done").is_empty());
+        assert_eq!(doc.append_log("2026-12-10 14:02", "done"), []);
         assert_eq!(
             doc.render(),
             original
@@ -228,7 +228,7 @@ mod tests {
         let manually_added =
             "- old note\r\n- 2026-02-30 23:59 bad date\n- 2026-12-01 24:00 bad time\n";
         let mut doc = parse(&format!("{HEADINGS}{manually_added}{}", log_lines(29))).unwrap();
-        assert!(doc.append_log("2027-01-01 02:00", "x").is_empty());
+        assert_eq!(doc.append_log("2027-01-01 02:00", "x"), []);
         assert_eq!(doc.items(Section::Log).len(), 30);
         assert!(doc.render().contains(manually_added));
     }
@@ -272,7 +272,7 @@ mod tests {
         );
         doc.apply(&replace("old")).unwrap();
         doc.apply(&remove(1, "new")).unwrap();
-        assert!(doc.items(Section::Pref).is_empty());
+        assert_eq!(doc.items(Section::Pref), Vec::<&str>::new());
     }
 
     #[test]

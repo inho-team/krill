@@ -306,9 +306,9 @@ mod tests {
             std::env::temp_dir().join(format!("krill-bounded-read-{}.jsonl", std::process::id()));
         let mut content = vec![b'x'; MAX_LINE + 1];
         let line = br#"{"type":"user","message":{"content":"found"}}"#;
-        content.extend([b'\n']);
+        content.extend(*b"\n");
         content.extend_from_slice(line);
-        content.extend([b'\n']);
+        content.extend(*b"\n");
         std::fs::write(&path, &content).unwrap();
         let mut reader = Reader::open(&path, AgentKind::Claude, 0).unwrap();
         let (batch, bytes) = reader.read_available_bounded(32);

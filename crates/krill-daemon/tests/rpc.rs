@@ -1143,10 +1143,10 @@ fn terminate_fixture_holder(daemon: &Daemon, pid: &str) {
     let full = String::from_utf8(process.stdout).unwrap();
     let (owner, command) = full.trim().split_once(char::is_whitespace).unwrap();
     let user = Command::new("/usr/bin/id").arg("-un").output().unwrap();
-    assert!(owner == String::from_utf8(user.stdout).unwrap().trim());
+    assert_eq!(owner, String::from_utf8(user.stdout).unwrap().trim());
     let prefix = format!("{} hold --socket ", env!("CARGO_BIN_EXE_krill-daemon"));
     let socket = Path::new(command.trim_start().strip_prefix(&prefix).unwrap());
-    assert!(socket.parent() == Some(daemon.paths.holders_dir.as_path()));
+    assert_eq!(socket.parent(), Some(daemon.paths.holders_dir.as_path()));
     drop(UnixStream::connect(socket).unwrap());
     assert!(
         Command::new("/bin/kill")

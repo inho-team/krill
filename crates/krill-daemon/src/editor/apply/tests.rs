@@ -203,7 +203,7 @@ fn create_existing_conflicts_unless_flags() {
             .unwrap()
             .applied
     );
-    assert!(fs::read(&f.path).unwrap().is_empty());
+    assert_eq!(fs::read(&f.path).unwrap(), b"");
 }
 
 #[test]

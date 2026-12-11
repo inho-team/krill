@@ -202,7 +202,7 @@ fn apply_edit_goes_to_requesting_connection() {
         .reply(A, &token, Some(json!({"applied": true})), None)
         .unwrap();
     assert_eq!(wait_reply(&sink)["result"], json!({"applied": true}));
-    assert!(s.events.for_conn(B).is_empty());
+    assert_eq!(s.events.for_conn(B), []);
 }
 
 #[test]
@@ -245,7 +245,7 @@ fn apply_edit_prefers_execute_command_over_newer_request() {
         panic!("expected applyEdit for executeCommand, got {events:?}");
     };
     assert_eq!(method, "workspace/applyEdit");
-    assert!(s.events.for_conn(B).is_empty());
+    assert_eq!(s.events.for_conn(B), []);
     s.router
         .reply(A, token, Some(json!({"applied": true})), None)
         .unwrap();
@@ -280,7 +280,7 @@ fn apply_edit_without_requester_is_rejected() {
         s.response("spontaneous")["result"],
         json!({"applied": false, "failureReason": "no requesting client"})
     );
-    assert!(s.events.for_conn(A).is_empty());
+    assert_eq!(s.events.for_conn(A), []);
 }
 
 #[test]

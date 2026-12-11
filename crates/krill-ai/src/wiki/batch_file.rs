@@ -103,7 +103,7 @@ mod tests {
         assert_eq!(changes.len(), 3);
         assert_eq!(changes[0].notes, vec![1]);
         assert_eq!(changes[0].raw, vec![2]);
-        assert!(changes[2].notes.is_empty());
+        assert_eq!(changes[2].notes, Vec::<i64>::new());
     }
 
     #[test]
@@ -164,7 +164,7 @@ mod tests {
     #[test]
     fn parses_dismissals() {
         let only = parse_batch_file(r#"{"dismiss":[3,4],"dismiss_raw":[5]}"#).expect("parse");
-        assert!(only.changes.is_empty());
+        assert_eq!(only.changes, []);
         assert_eq!((only.dismiss, only.dismiss_raw), (vec![3, 4], vec![5]));
         let both = parse_batch_file(&format!(
             r#"{{"changes":[{}],"dismiss":[1]}}"#,
@@ -172,7 +172,7 @@ mod tests {
         ))
         .expect("parse");
         assert_eq!((both.changes.len(), both.dismiss), (1, vec![1]));
-        assert!(both.dismiss_raw.is_empty());
+        assert_eq!(both.dismiss_raw, Vec::<i64>::new());
         // A misspelled field is refused rather than silently ignored.
         assert!(parse_batch_file(r#"{"dismissed":[1]}"#).is_err());
     }
