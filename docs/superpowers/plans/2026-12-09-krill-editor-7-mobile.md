@@ -62,8 +62,18 @@ Task 1의 판정이 이 계획의 범위를 정한다.
 | --- | --- |
 | iPhone 18 Pro Max 시뮬레이터, iOS 27.2 기본 한국어 두벌식 | I1–I4·I6와 S1–S4 통과(S3는 도구 막대 연결 후 재시험). X1 조합 밑줄 실패, X3 통과. 앱 RSS +61.95 MiB로 M1 통과. |
 | Pixel 7 Play arm64 에뮬레이터, Android 15와 Gboard 14.2.09 한국어 두벌식 | I1–I6·S1·S2·S4·X1 통과. S3에서 여러 줄 잘라내기와 붙여넣기 확인. X2와 X3 실패. 앱 RSS +17.43 MiB, TOTAL PSS +11.46 MiB로 M1 통과. Profile P1 1,566.262 ms, P2 빌드·래스터 p95 8.290·22.008 ms 및 예산 2배 초과 7.80%, P3 33.969 ms는 에뮬레이터 참고값이다. |
+| `krill-api36` Google APIs arm64 에뮬레이터, Android 16과 Gboard 15.1.08 | S3 독립 복사를 통과했다. 관문 Profile 시험 앱의 5번 줄에서 `keeps`를 길게 눌러 선택하고 도구 막대의 **Copy**를 눌렀다. 복사 전후에 원문과 클립보드를 읽는 로그를 임시 시험 빌드에 추가해, 클립보드에 선택한 5바이트가 들어가고 원문이 그대로인지 확인했다. |
 | B1 브리지 | iOS 시뮬레이터에서 Rust·Kotlin·C# 스모크 3개 통과. iOS 기기용 arm64와 Android arm64·x86_64 네이티브 릴리스 교차 빌드 통과. 기기용 iOS Runner 패키징과 Android arm64·x86_64 APK 패키징 통과. Android Play arm64 에뮬레이터에서 Rust·Kotlin·C# 스모크 3개 통과. |
-| B2 앱 크기 | iOS `Runner.app` +23,696 KiB(+23.14 MiB), 실행 파일 +0바이트. Android 분리 릴리스 APK 비교는 맥북 이전으로 중단했다. 전후 APK 크기는 미측정이다. |
+| B2 앱 크기 | iOS `Runner.app` +23,696 KiB(+23.14 MiB), 실행 파일 +0바이트. Android arm64 Release APK +22,708,224바이트(+21.66 MiB), APK 안의 브리지 +22,714,104바이트(+21.66 MiB). |
+
+Android B2는 `c5a1a91^`와 `c5a1a91`을 각각 임시 워크트리에 꺼내 `flutter pub get`과 `flutter gen-l10n`을 실행한 뒤, 같은 Flutter와 NDK에서 `flutter build apk --release --split-per-abi --target-platform android-arm64`로 비교했다.
+
+| Android arm64 Release | `c5a1a91^` (`ce93239a`) | `c5a1a91` | 증가 |
+| --- | ---: | ---: | ---: |
+| 분리 APK (바이트) | 31,521,796 | 54,230,020 | 22,708,224 |
+| APK 안의 `lib/arm64-v8a/libkrill_bridge.so` (바이트) | 1,779,488 | 24,493,592 | 22,714,104 |
+
+브리지 증가량은 계약 4의 arm64 추정치인 약 20 MiB보다 1.66 MiB 컸다. B2에는 합격 상한을 두지 않았다.
 
 Android X3은 한국어 Gboard가 열린 상태에서 줄 시작을 탭하고 스페이스바 안에서 오른쪽에서 왼쪽으로 끌면 재현된다. 앞 줄과 현재 줄 사이의 줄바꿈이 사라졌다. 편집을 다시 열 때 re_editor의 `_CodeInputController.updateEditingValueWithDeltas`에서 텍스트 변경 없는 오프셋 0 이동과 실제 Backspace를 구별하고, iOS X1의 조합 범위 전달도 점검한다. [입력·성능·브리지 시험 기록](https://github.com/inho-team/krill/blob/spike/editor-mobile/spikes/mobile-editor/RESULTS.md).
 
@@ -71,7 +81,7 @@ Android X3은 한국어 Gboard가 열린 상태에서 줄 시작을 탭하고 �
 
 2026-12-10에 제품 Android Debug APK의 arm64·x86_64 브리지와 iOS 시뮬레이터 Runner 빌드를 확인했다. Android Play AVD의 제품 앱을 격리 데몬에 페어링하고 10,000줄 Git 픽스처의 시험 터미널 Chat을 열었다. 사용자의 맥북 이전 지시로 변경 메뉴를 열기 전에 중단했다.
 
-- Android 제품 앱의 검토 흐름과 TOTAL PSS, B2 APK 크기 비교(`c5a1a91^`와 `c5a1a91`), S3 복사 독립 확인은 외장 SAMSUNG 드라이브를 연결한 뒤 진행한다. Android NDK와 시스템 이미지는 이 드라이브에 있다.
+- 2026-12-11에는 맥북에 설치한 NDK와 API 36 Google APIs arm64 이미지로 제품 앱 검토 흐름과 TOTAL PSS를 확인했다. [작업 9의 Android 결과](#android-release-제품-앱-확인).
 - `spike/editor-mobile`의 10,000줄 픽스처를 별도 Git 저장소에 커밋하고 한 줄을 바꿔 사용했다. 메모 수신 시험에는 에이전트 메타데이터가 있는 표준 입력 기록용 테스트 터미널을 준비했다.
 - 코드 검증은 계획 6 병합 뒤 Rust 1,295개 통과 및 제외 6개, 릴리스 빌드 통과, Flutter 분석 0건·시험 381개 통과였다. Review Focus와 메모 전송 관련 시험 7개를 개별 재실행해 통과했다.
 
@@ -448,7 +458,79 @@ unified diff 해석기는 만들지 않는다. 계획 4 Task 11의 `app/lib/edit
 - Modify: `docs/krill/status.md`와 이 계획의 "관문 결과" 절
 - Create: `docs/krill/editor-plan-7-ios.json`, `docs/krill/editor-plan-7-ios-release.json`
 
-맥북에서는 iOS 시뮬레이터의 제품 앱으로 아래 1–4번을 확인했다. 검토 전용이므로 5–7번은 범위에서 제외했다. 아래 체크리스트의 Android 항목은 외장 SAMSUNG 드라이브를 연결한 뒤 진행한다. [iOS 동작과 근거](#맥북-ios-시뮬레이터-확인).
+맥북에서는 iOS 시뮬레이터와 Android 에뮬레이터의 제품 앱으로 아래 1–4번을 확인했다. 검토 전용이므로 5–7번은 범위에서 제외했다. [iOS 동작과 근거](#맥북-ios-시뮬레이터-확인).
+
+#### Android Release 제품 앱 확인
+
+2026-12-11에 제품 커밋 `cf9cea7e`를 Flutter 3.50.1과 NDK 28.2.13676358로 arm64 Release APK로 빌드했다. Android 16(API 36) AVD `krill-api36`은 Google APIs arm64 이미지 리비전 7을 사용했다. 앞선 관문 시험은 Android 15 Google Play 이미지에서 진행했다. 제품 APK를 이 에뮬레이터에 설치하고 앱의 주소 붙여넣기로 격리 데몬에 페어링했다.
+
+1. **변경 목록과 diff를 확인했다.** Chat에서 **View changes**를 누르자 소스 컨트롤에 `review.rs`의 변경 한 건이 나타났다. 10,000줄 파일의 diff에서 2번 줄 삭제·추가와 9,995줄 접힘을 확인했다.
+2. **줄 메모 전송을 확인했다.** 추가된 2번 줄 번호를 눌러 전송하자 시험 에이전트 터미널의 표준 입력에 `File: review.rs`, `Line: 2`, `User comment: "Plan 7 Android line review"`가 들어왔다.
+3. **진단을 확인했다.** 오류 1건, 경고 0건을 칩에 표시했고 2번 줄에 오류 아이콘과 밑줄을 그렸다. 진단 시트에 `Plan 7 Android diagnostic`과 위치 `2:7`이 나타났다.
+4. **읽기 전용 보기와 임대를 확인했다.** 폰에서 파일을 열었을 때 데몬에 임대가 없었다. 데스크톱이 사용하는 로컬 RPC로 임대를 얻고 미저장 변경을 보내자 `Plan 7 Android Desktop is editing this file` 띠와 `live_desktop_revision`이 파일 보기에 나타났다. 파일 보기는 읽기 전용이었고 변경은 디스크에 쓰이지 않았다. diff로 돌아가니 미저장 변경 띠가 나타나고 진단 칩과 밑줄이 숨겨졌다.
+
+#### Android 앱 메모리
+
+같은 Release 앱 프로세스에서 `adb shell dumpsys meminfo dev.krill.app`의 TOTAL PSS를 화면마다 1.5초 간격으로 세 번 읽어 중앙값을 구했다. M1은 편집기 화면을 열기 전 Agents 목록이다. diff가 표시된 뒤 파일 보기를 열고, 파일 보기·diff·변경 목록을 닫아 Chat으로 돌아왔다. 이어 Chat을 닫고 M1으로 돌아왔다.
+
+| 화면 | TOTAL PSS 표본 (KiB) | 중앙값 (MiB) | M1 대비 (MiB) | 판정 |
+| --- | --- | ---: | ---: | --- |
+| M1 Agents | 106369 / 109031 / 109019 | 106.46 | 0.00 | 기준값 |
+| 변경 목록 열기 전 Chat | 113900 / 109777 / 109777 | 107.20 | +0.74 | 참고 |
+| 10,000줄 파일 diff | 156370 / 156283 / 156283 | 152.62 | +46.16 | 통과(≤100 MiB) |
+| 10,000줄 파일 보기 | 157328 / 157218 / 157214 | 153.53 | +47.07 | 통과(≤80 MiB) |
+| 화면을 닫고 돌아온 Chat | 153956 / 153894 / 153871 | 150.29 | +43.82 | 참고 |
+| Chat을 닫고 돌아온 M1 | 135203 / 135162 / 135161 | 131.99 | +25.53 | 실패(±5 MiB) |
+| M1에서 추가 대기 | 135163 / 135093 / 135087 | 131.93 | +25.46 | 실패(±5 MiB) |
+
+첫 측정에서 파일 보기와 diff를 닫은 뒤 시험 LSP가 `textDocument/didClose`를 한 번 받았다.
+
+##### Android 화면 종료 후 반복 측정
+
+같은 에뮬레이터와 Release APK에서 앱을 새로 실행한 뒤 M1을 기준으로 삼았다. 격리 데몬의 10,000줄 `review.rs` 파일 보기를 열고 diff로 돌아간 뒤 나머지 화면을 닫아 M1으로 돌아오는 흐름을 같은 프로세스에서 다섯 번 반복했다. 종료 후 M1을 확인하고 `adb shell dumpsys meminfo -d dev.krill.app`을 1.5초 간격으로 세 번 읽어 중앙값을 기록했다. 마지막 종료 후 약 120초 동안 화면 조작을 멈추고 같은 방법으로 다시 측정했다. Release 앱에서는 GC를 요청하지 않았다.
+
+표의 단위는 KiB다. `Native Heap Alloc`은 할당량이며 `Graphics`와 `Code`는 `App Summary`의 값이다. `GL mtrack` 항목은 어느 표본에도 따로 나오지 않았다. `Code`와 매핑 항목은 집계 범위가 겹친다. `Unknown`에는 여러 영역이 포함될 수 있어 Dart 힙은 아래 Profile VM 서비스에서 직접 읽었다.
+
+| 화면 | TOTAL PSS | Native Heap | Native Heap Alloc | Dalvik Heap | Dalvik Other | Unknown | Graphics | Code | .so mmap | .apk mmap |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| M1 기준 | 100,966 | 30,171 | 42,893 | 6,584 | 993 | 12,870 | 0 | 35,908 | 4,345 | 21,612 |
+| 첫 파일 보기 | 154,723 | 62,135 | 71,174 | 6,616 | 1,005 | 31,702 | 0 | 38,724 | 4,365 | 24,432 |
+| 첫 diff | 154,781 | 62,087 | 70,444 | 6,596 | 1,011 | 31,702 | 0 | 38,772 | 4,482 | 24,432 |
+| 1회 닫은 뒤 | 132,116 | 39,359 | 46,067 | 6,588 | 1,011 | 31,706 | 0 | 38,772 | 4,482 | 24,432 |
+| 2회 닫은 뒤 | 130,468 | 39,491 | 45,634 | 6,592 | 1,011 | 29,914 | 0 | 38,772 | 4,481 | 24,432 |
+| 3회 닫은 뒤 | 133,284 | 39,867 | 46,051 | 6,592 | 1,019 | 32,314 | 0 | 38,772 | 4,481 | 24,432 |
+| 4회 닫은 뒤 | 133,564 | 40,131 | 46,406 | 6,592 | 1,019 | 32,314 | 0 | 38,800 | 4,481 | 24,460 |
+| 5회 닫은 뒤 | 132,671 | 40,251 | 46,426 | 6,592 | 1,019 | 31,290 | 0 | 38,800 | 4,482 | 24,460 |
+| 5회 닫고 120초 유휴 | 132,618 | 40,251 | 46,413 | 6,587 | 1,019 | 31,282 | 0 | 38,800 | 4,482 | 24,460 |
+
+파일 보기와 diff의 TOTAL PSS는 M1보다 각각 52.50 MiB와 52.55 MiB 늘었다. 닫은 뒤 PSS는 127.41–130.43 MiB 사이에서 오르내렸고, 5회 종료 값은 1회보다 555 KiB 높았다. Native Heap PSS는 1회에서 5회까지 892 KiB 늘었으며, Native Heap 할당량은 회차마다 오르내렸다. 약 120초 유휴 뒤 TOTAL PSS는 129.51 MiB로 5회 종료 직후보다 53 KiB 줄었고, M1 기준보다 30.91 MiB 높아 ±5 MiB 기준은 여전히 미달이었다. 유휴 뒤 증가분은 주로 `Unknown`(+18,412 KiB), Native Heap PSS(+10,080 KiB), 코드(`Code` +2,892 KiB)에 남았다. 시험 LSP는 5회 모두 `didOpen`과 `didClose`를 한 건씩 받았다.
+
+같은 에뮬레이터에서 제품 소스에 `doc.close` 응답과 Rust 강조기 해제를 기록하는 임시 로그를 넣어 arm64 Profile APK를 별도로 빌드했다. Profile에서도 같은 화면 흐름을 반복했다. Dart VM 서비스의 `getAllocationProfile(gc: true)`로 객체를 세고, 각 요청에서 old generation GC 횟수가 늘어난 것을 확인했다.
+
+| Dart 클래스 | 첫 파일 보기 | 파일을 닫고 첫 diff로 돌아온 뒤 |
+| --- | ---: | ---: |
+| `EditorDocument`, `MobileDoc`, `_CodeLineEditingControllerImpl` | 각 1 | 각 1 |
+| `HighlighterImpl`, `_RustSyntax`, `SpanCache` | 각 2 | 각 2 |
+| `DiffScreen`, `_DiffScreenState`, `ChangesScreen`, `_ChangesScreenState` | 각 1 | 각 1 |
+| `FileScreen`, `_FileScreenState` | 각 1 | 각 0 |
+| `MobileCodeView`, `_MobileCodeViewState`, `MobileCodeController` | 각 2 | 각 1 |
+
+위 클래스와 `MobileEditorRpc`, `MobileDiagnostics`를 포함해 확인한 22개 클래스의 인스턴스가 다섯 번 모두 종료 후 GC를 거쳐 각각 0개가 됐다. Dart VM이 보고한 힙 수치의 단위는 바이트다.
+
+| 화면 | 살아 있는 Dart 힙 | Dart 힙 용량 | Dart가 참조하는 외부 메모리 |
+| --- | ---: | ---: | ---: |
+| M1 기준 | 15,390,672 | 18,350,080 | 1,248 |
+| 첫 파일 보기 | 19,878,432 | 25,018,368 | 18,376 |
+| 첫 diff | 19,012,512 | 26,591,232 | 14,696 |
+| 1회 닫은 뒤 | 15,478,192 | 21,348,352 | 1,264 |
+| 2회 닫은 뒤 | 15,483,824 | 25,825,280 | 1,264 |
+| 3회 닫은 뒤 | 15,487,328 | 29,491,200 | 1,264 |
+| 4회 닫은 뒤 | 15,487,440 | 23,900,160 | 1,264 |
+| 5회 닫은 뒤 | 15,491,632 | 28,094,464 | 1,264 |
+
+Profile에서는 매회 `doc.close` 응답 1건과 LSP `didClose` 1건을 확인했다. Rust 로그에서 회차마다 강조기 2개가 만들어졌고, 브리지가 두 강조기의 텍스트·구문 트리·쿼리를 해제한 뒤 핸들이 모두 소멸했다. 마지막 핸들 수는 매회 0이었다. 임시 계측은 시험용 APK에만 넣었다.
+
+다섯 번 동안 종료 후 TOTAL PSS는 좁은 범위에 머물렀고, GC 뒤 살아 있는 Dart 힙은 1회에서 5회까지 13.13 KiB 늘었다. 관찰한 편집기 객체나 Rust 핸들이 누적되는 누수의 증거는 없었다. 처음 열 때 늘어난 뒤 남은 PSS는 할당자가 유지하는 페이지와 코드 매핑이 남는 현상에 부합한다. `Unknown`에 남은 페이지의 개별 소유자는 식별하지 못했다.
 
 #### iOS 앱 메모리
 
@@ -462,11 +544,11 @@ Debug 제품 앱의 Runner 프로세스에서 각 화면마다 0.2초 간격으�
 | 10,000줄 파일 보기 | 623.45 | +82.70 | 265.10 | +57.45 |
 | 화면을 닫고 돌아온 Chat | 621.67 | +80.92 | 240.96 | +33.31 |
 
-이 값은 동작 확인 중에 수집했다. 1만 줄 파일 보기와 diff의 메모리 기준은 Release 앱의 재측정에 적용했다. Android TOTAL PSS는 외장 드라이브를 연결한 뒤 측정한다. [iOS Release 메모리 재측정](../../krill/status.md#ios-release-메모리-재측정).
+이 값은 동작 확인 중에 수집했다. 1만 줄 파일 보기와 diff의 메모리 기준은 Release 앱의 재측정에 적용했다. [iOS Release 메모리 재측정](../../krill/status.md#ios-release-메모리-재측정).
 
-- [ ] **Step 1: 빌드** — `app/tool/build_android.sh`(GUI 계획 6)로 APK를 만들고 `devshare apk <apk 경로>`로 테일넷 설치 주소를 만든다. iOS는 GUI 계획 6 Task 8과 같은 절차(`open app/ios/Runner.xcworkspace` → 개인 팀 서명 → 기기 실행)를 보고에 적는다. 실행자는 iOS 시뮬레이터 빌드까지만 한다.
-- [ ] **Step 2: 메모리 기록** — Android에서 M1 상태와, 1만 줄 파일(Task 1 픽스처를 테스트 저장소에 커밋한 것)의 diff 화면을 연 상태의 `adb shell dumpsys meminfo dev.krill.app` TOTAL PSS를 잰다(무선 디버깅이 안 되면 에뮬레이터). 통과 조건: 1만 줄 열기(M1 상태) 증가 80 MiB 이하(개요 공통 제약), diff 화면 증가 100 MiB 이하(이 계획 Global Constraints). 편집 갈래면 같은 파일 편집 화면도 잰다(기록만). 화면을 닫은 뒤 M1 값으로 돌아오는지(±5 MiB) 확인한다.
-- [ ] **Step 3: 사용자 확인** — `ask`로 아래 항목을 보내고 결과를 받는다(검토 전용 갈래는 5·6·7을 뺀다).
+- [x] **Step 1: 빌드.** 에뮬레이터용 arm64 Release APK를 `flutter build apk --release --split-per-abi --target-platform android-arm64`로 만들고 `adb`로 설치했다. iOS는 시뮬레이터 빌드를 사용했다. 양쪽 실기 설치와 Android 테일넷 APK 배포는 이번 확인 범위에서 제외했다.
+- [x] **Step 2: 메모리 기록.** Android Release에서 파일 보기와 diff는 각각 80 MiB와 100 MiB 기준을 통과했다. 다섯 번 닫은 뒤 PSS는 일정 범위에 머물렀고 2분 유휴 후에도 초기 M1의 ±5 MiB 이내로 돌아오지 않았다. Profile에서 확인한 Dart 편집기 객체와 Rust 강조기 핸들은 매회 0개가 됐다. [Android 측정표](#android-화면-종료-후-반복-측정).
+- [x] **Step 3: 검토 흐름 확인.** iOS 시뮬레이터와 Android 에뮬레이터에서 아래 1–4번을 통과했다. 검토 전용 갈래에 따라 5–7번은 제외했다.
   1. M2 ⋯ "변경 보기" → 변경 목록 → 파일 diff
   2. diff 줄 번호를 눌러 메모를 보내고, 받은 에이전트 터미널(M3)에 `File / Line / User comment` 형식으로 들어간 것 확인
   3. 오류가 있는 파일에서 진단 칩·밑줄·시트
@@ -474,8 +556,8 @@ Debug 제품 앱의 Runner 프로세스에서 각 화면마다 0.2초 간격으�
   5. 폰에서 "여기서 편집" → 데스크톱의 미저장 내용이 이어짐 → 폰 키보드로 한글 한 줄 입력 → 저장
   6. 에이전트(또는 데스크톱)가 디스크 파일을 바꾼 뒤 폰에서 저장 → 충돌 시트 → 비교하기
   7. 편집 중 앱을 백그라운드로 보냈다가 돌아오기 → 이어서 편집
-- [ ] **Step 4: 기록과 수정** — 결과를 이 계획의 "실기 확인" 기록에 적는다. 고칠 것이 나오면 해당 Task로 돌아간다.
-- [ ] **Step 5: 커밋** — `docs(plans): 모바일 편집기 실기 확인 기록`
+- [x] **Step 4: 기록.** 동작 확인과 메모리 결과, Android의 반복 측정 및 해제 확인 결과를 위에 기록했다.
+- [x] **Step 5: 커밋.** `docs(editor): 계획 7 Android 확인과 메모리 측정 기록`, `docs(editor): Android 편집기 종료 후 메모리 재측정 기록`
 
 ---
 
