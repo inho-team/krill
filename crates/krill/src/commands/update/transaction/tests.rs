@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
 
@@ -57,7 +58,7 @@ fn file_only_update_recovers_an_interrupted_replacement() {
         pending: None,
         helper: None,
         saved_binaries: install.keep_binaries().unwrap(),
-        saved_state: Default::default(),
+        saved_state: BTreeSet::new(),
     };
     install.write(&journal).unwrap();
     let [first, _] = install::binary_names();
