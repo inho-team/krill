@@ -36,7 +36,7 @@ abstract class Terminal implements RustOpaqueInterface {
   /// Sends input bytes to the terminal.
   ///
   /// # Errors
-  /// Returns an error if the stream is closed or the input exceeds the wire limit.
+  /// Returns an error if the input cannot be confirmed or exceeds the wire limit.
   Future<void> write({required List<int> bytes});
 }
 

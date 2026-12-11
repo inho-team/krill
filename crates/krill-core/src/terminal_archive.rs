@@ -140,10 +140,7 @@ impl Archive {
 
     fn lock(&self, create: bool) -> io::Result<File> {
         if create {
-            let mut builder = DirBuilder::new();
-            #[cfg(unix)]
-            let _private = builder.mode(0o700);
-            match builder.create(&self.directory) {
+            match private_dir_builder().create(&self.directory) {
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
                 result => result?,
             }
@@ -200,6 +197,18 @@ impl Archive {
         }
         Ok(())
     }
+}
+
+#[cfg(unix)]
+fn private_dir_builder() -> DirBuilder {
+    let mut builder = DirBuilder::new();
+    let _private = builder.mode(0o700);
+    builder
+}
+
+#[cfg(not(unix))]
+fn private_dir_builder() -> DirBuilder {
+    DirBuilder::new()
 }
 
 fn writable() -> OpenOptions {
