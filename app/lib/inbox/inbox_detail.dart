@@ -11,6 +11,7 @@ import '../model/rpc_text.dart';
 import '../theme/tokens.dart';
 import '../widgets/status_mark.dart';
 import 'bot_memory_review.dart';
+import 'decision_review.dart';
 import 'inbox_model.dart';
 import 'wiki_batch_review.dart';
 
@@ -142,6 +143,12 @@ class _InboxDetailState extends State<InboxDetail> {
       raw: widget.raw,
       inboxId: _item.id,
       brokenBot: _item.bot,
+    ),
+    'decision' when _item.decisionId != null => DecisionReview(
+      decision: _item.decisionId!,
+      call: widget.call,
+      raw: widget.raw,
+      header: _reviewHeader(context),
     ),
     'wiki_batch' ||
     'bot_memory_broken' ||

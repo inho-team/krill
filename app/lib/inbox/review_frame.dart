@@ -10,6 +10,7 @@ class ReviewFrame extends StatelessWidget {
     this.secondary,
     required this.primary,
     this.banner,
+    this.actionNote,
   });
 
   final Widget header;
@@ -17,6 +18,7 @@ class ReviewFrame extends StatelessWidget {
   final Widget? secondary;
   final Widget primary;
   final Widget? banner;
+  final Widget? actionNote;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -29,6 +31,16 @@ class ReviewFrame extends StatelessWidget {
         ),
       ),
       const Divider(height: KrillSizes.border),
+      if (actionNote case final note?)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            KrillSpace.rowX,
+            KrillSpace.rowX,
+            KrillSpace.rowX,
+            0,
+          ),
+          child: note,
+        ),
       Padding(
         padding: const EdgeInsets.all(KrillSpace.rowX),
         child: Row(

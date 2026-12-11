@@ -1,0 +1,392 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../l10n/app_localizations.dart';
+import '../model/action_key.dart';
+import '../model/event_filter.dart';
+import '../model/protocol.dart';
+import '../model/rpc_text.dart';
+import '../theme/tokens.dart';
+import 'review_frame.dart';
+
+class DecisionReview extends StatefulWidget {
+  const DecisionReview({
+    super.key,
+    required this.decision,
+    required this.call,
+    required this.raw,
+    this.header,
+  });
+
+  final int decision;
+  final JsonRpc call;
+  final Stream<JsonObject> raw;
+  final Widget? header;
+
+  @override
+  State<DecisionReview> createState() => _DecisionReviewState();
+}
+
+class _DecisionReviewState extends State<DecisionReview> {
+  static const _custom = Object();
+  static const _actionStyle = ButtonStyle(
+    minimumSize: WidgetStatePropertyAll(Size.square(KrillSizes.touchMin)),
+    visualDensity: VisualDensity.standard,
+  );
+
+  late StreamSubscription<JsonObject> _events;
+  Object? _read;
+  Object? _send;
+  Object? _readError;
+  Object? _sendError;
+  bool _refreshAfterSend = false;
+  JsonObject? _decision;
+  final _selections = <int, Object>{};
+  final _texts = <int, String>{};
+
+  List<JsonObject> get _items =>
+      (_decision?['items'] as List?)?.cast<JsonObject>() ?? const [];
+  JsonObject get _answers => (_decision?['answers'] as JsonObject?) ?? const {};
+  bool get _open => _decision?['status'] == 'open';
+  bool get _editable =>
+      _open && _read == null && _send == null && _readError == null;
+
+  Iterable<int> get _unanswered =>
+      Iterable<int>.generate(_items.length)
+          .map((index) => index + 1)
+          .where((number) => !_answers.containsKey('$number'));
+
+  String? _recommendation(int number) =>
+      _items[number - 1]['recommended'] as String?;
+
+  @override
+  void initState() {
+    super.initState();
+    _listen();
+    unawaited(_reload());
+  }
+
+  @override
+  void didUpdateWidget(covariant DecisionReview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.raw != widget.raw) {
+      unawaited(_events.cancel());
+      _listen();
+    }
+    if (oldWidget.decision != widget.decision ||
+        oldWidget.call != widget.call ||
+        oldWidget.raw != widget.raw) {
+      _decision = null;
+      _send = null;
+      _sendError = null;
+      _refreshAfterSend = false;
+      _selections.clear();
+      _texts.clear();
+      unawaited(_reload());
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_events.cancel());
+    super.dispose();
+  }
+
+  void _listen() {
+    _events = eventsOf(widget.raw, const {'inbox'}).listen((event) {
+      final inboxId = _decision?['inbox_id'];
+      if (inboxId != null && event['id'] != inboxId) return;
+      if (_send != null) {
+        _refreshAfterSend = true;
+      } else {
+        unawaited(_reload());
+      }
+    });
+  }
+
+  void _accept(JsonObject reply) {
+    _decision = reply['decision'] as JsonObject;
+    final editable = _open ? _unanswered.toSet() : const <int>{};
+    _selections.removeWhere((number, _) => !editable.contains(number));
+    _texts.removeWhere((number, _) => !editable.contains(number));
+    if (!_open) _sendError = null;
+  }
+
+  Future<void> _reload() async {
+    final read = Object();
+    setState(() {
+      _read = read;
+      _readError = null;
+    });
+    try {
+      final reply = await widget.call('orch.decision_show', {
+        'id': widget.decision,
+      });
+      if (!mounted || _read != read) return;
+      setState(() {
+        _accept(reply);
+        _read = null;
+      });
+    } catch (error) {
+      if (!mounted || _read != read) return;
+      setState(() {
+        _read = null;
+        _readError = error;
+      });
+    }
+  }
+
+  List<JsonObject> _draftPicks() => [
+    for (final item in _unanswered)
+      if (_selections[item] case final String key)
+        _choice(item, key)
+      else if (_texts[item] case final String text when text.trim().isNotEmpty)
+        {'type': 'text', 'item': item, 'text': text.trim()},
+  ];
+
+  JsonObject _choice(int item, String key) => {
+    'type': 'choice',
+    'item': item,
+    'key': key,
+  };
+
+  Future<void> _answer({bool recommended = false}) async {
+    if (!_editable) return;
+    final unanswered = _unanswered.toList();
+    if (recommended &&
+        unanswered.any((item) => _recommendation(item) == null)) {
+      return;
+    }
+    // The daemon's recommended flag replaces saved answers on recommended items.
+    final useFlag = recommended && _answers.isEmpty;
+    final picks = recommended
+        ? [for (final item in unanswered) _choice(item, _recommendation(item)!)]
+        : _draftPicks();
+    if (picks.isEmpty) return;
+    final send = Object();
+    setState(() {
+      _send = send;
+      _sendError = null;
+    });
+    try {
+      final reply = await callOnce(
+        widget.call,
+        'orch.decision_answer',
+        (key) => {
+          'id': widget.decision,
+          'request_id': key.requestId,
+          if (useFlag) 'recommended': true else 'picks': picks,
+        },
+      );
+      if (!mounted || _send != send) return;
+      setState(() => _accept(reply));
+    } catch (error) {
+      if (!mounted || _send != send) return;
+      if (rpcCode(error) == 'decision_closed') {
+        _refreshAfterSend = true;
+      } else {
+        setState(() => _sendError = error);
+      }
+    } finally {
+      if (mounted && _send == send) {
+        setState(() => _send = null);
+        if (_refreshAfterSend) {
+          _refreshAfterSend = false;
+          await _reload();
+        }
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final error = _readError ?? _sendError;
+    final header =
+        widget.header ??
+        Text(_decision?['title'] as String? ?? '', style: KrillType.uiTitle);
+    final banner = error == null
+        ? null
+        : Semantics(
+            liveRegion: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(rpcText(l10n, error), style: KrillType.uiBody),
+                if (_readError != null)
+                  TextButton(
+                    style: _actionStyle,
+                    onPressed: _reload,
+                    child: Text(l10n.common_retry),
+                  ),
+              ],
+            ),
+          );
+    final status = switch (_decision?['status']) {
+      'answered' => l10n.review_decision_answered,
+      'cancelled' => l10n.review_decision_cancelled,
+      null when _read != null => l10n.review_decision_loading,
+      _ => null,
+    };
+    final items = [
+      if (status != null)
+        Semantics(
+          liveRegion: true,
+          child: Text(status, style: KrillType.uiBody),
+        ),
+      for (final (index, item) in _items.indexed) _item(l10n, index + 1, item),
+    ];
+    if (!_open) {
+      return ListView(
+        padding: const EdgeInsets.all(KrillSpace.mobileEdge),
+        children: [
+          if (widget.header != null || _decision != null) header,
+          ?banner,
+          ...items,
+        ],
+      );
+    }
+    final missing = _unanswered.where((item) => _recommendation(item) == null);
+    final picks = _draftPicks();
+    final remaining = _unanswered.length;
+    return ReviewFrame(
+      header: header,
+      banner: banner,
+      items: items,
+      actionNote: Semantics(
+        liveRegion: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (_answers.isNotEmpty)
+              Text(
+                l10n.review_decision_remaining(remaining),
+                style: KrillType.uiMeta,
+              )
+            else if (picks.isNotEmpty && picks.length < remaining)
+              Text(
+                l10n.review_decision_pending(remaining - picks.length),
+                style: KrillType.uiMeta,
+              ),
+            if (missing.isNotEmpty)
+              Text(
+                l10n.review_decision_missing_recommended(missing.join(', ')),
+                style: KrillType.uiMeta,
+              ),
+          ],
+        ),
+      ),
+      secondary: TextButton(
+        style: _actionStyle,
+        onPressed: _editable && missing.isEmpty && remaining > 0
+            ? () => _answer(recommended: true)
+            : null,
+        child: Text(l10n.review_decision_use_recommended),
+      ),
+      primary: FilledButton(
+        style: _actionStyle,
+        onPressed: _editable && picks.isNotEmpty ? _answer : null,
+        child: Text(l10n.review_decision_send),
+      ),
+    );
+  }
+
+  Widget _item(AppLocalizations l10n, int number, JsonObject item) {
+    final options = (item['options'] as List).cast<JsonObject>();
+    final saved = _answers['$number'] as JsonObject?;
+    final answer = switch (saved) {
+      {'text': final String text} => text,
+      {'choice': final String key} =>
+        options.where((option) => option['key'] == key).firstOrNull?['label']
+                as String? ??
+            key,
+      _ => null,
+    };
+    final selection = _selections[number];
+    return Padding(
+      key: ValueKey(number),
+      padding: const EdgeInsets.symmetric(vertical: KrillSpace.rowGap),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: KrillSpace.rowGap,
+        children: [
+          const Divider(height: KrillSizes.border),
+          Text('$number. ${item['question']}', style: KrillType.uiLabel),
+          if (item['context'] case final String context when context.isNotEmpty)
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: Text(
+                l10n.review_decision_context,
+                style: KrillType.uiMeta,
+              ),
+              expandedAlignment: Alignment.centerLeft,
+              children: [Text(context, style: KrillType.uiBody)],
+            ),
+          if (answer != null)
+            Text(l10n.review_decision_saved(answer), style: KrillType.uiBody)
+          else if (_open) ...[
+            if (options.isNotEmpty)
+              RadioGroup<Object>(
+                groupValue: selection,
+                onChanged: (value) => setState(() {
+                  if (value != null) _selections[number] = value;
+                }),
+                child: Column(
+                  children: [
+                    for (final option in options)
+                      _option(
+                        l10n,
+                        option,
+                        item['recommended'] == option['key'],
+                      ),
+                    RadioListTile<Object>(
+                      value: _custom,
+                      enabled: _editable,
+                      contentPadding: EdgeInsets.zero,
+                      visualDensity: VisualDensity.standard,
+                      title: Text(
+                        l10n.review_decision_custom,
+                        style: KrillType.uiBody,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            if (options.isEmpty || selection == _custom)
+              TextFormField(
+                initialValue: _texts[number],
+                enabled: _editable,
+                minLines: 2,
+                maxLines: 5,
+                decoration: InputDecoration(
+                  labelText: l10n.review_decision_custom,
+                ),
+                onChanged: (text) => setState(() => _texts[number] = text),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _option(AppLocalizations l10n, JsonObject option, bool recommended) {
+    final tradeoff = option['tradeoff'] as String?;
+    return RadioListTile<Object>(
+      value: option['key'] as String,
+      enabled: _editable,
+      contentPadding: EdgeInsets.zero,
+      visualDensity: VisualDensity.standard,
+      title: Text(option['label'] as String, style: KrillType.uiBody),
+      subtitle: tradeoff == null && !recommended
+          ? null
+          : Text(
+              [
+                if (recommended) l10n.review_decision_recommended,
+                ?tradeoff,
+              ].join(' · '),
+              style: KrillType.uiMeta.copyWith(color: KrillColors.textMuted),
+            ),
+    );
+  }
+}
