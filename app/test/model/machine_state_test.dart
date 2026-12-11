@@ -116,11 +116,51 @@ void main() {
 
     await emit(const WatchUpdate.event('{"type":"inbox","id":1}'));
     await emit(const WatchUpdate.reconnected());
+    expect(reconnects, 0);
+    await emit(_state(WatchPhase.reconnecting, generation: 1));
+    expect(reconnects, 0);
+    await emit(_state(WatchPhase.live, generation: 2));
 
     expect(events, [
       {'type': 'inbox', 'id': 1},
     ]);
     expect(reconnects, 1);
+    await emit(_state(WatchPhase.live, generation: 2));
+    expect(reconnects, 1);
+  });
+
+  test('reconnected_fires_after_live_state_is_applied', () async {
+    await emit(_state(WatchPhase.live, generation: 1));
+    await emit(_state(WatchPhase.reconnecting, generation: 1, error: 'lost'));
+    expect(state.inboxBadge, isNull);
+    final next = _Session();
+    watch.liveSession = next;
+
+    ConnectionPhase? phase;
+    Session? session;
+    Object? result;
+    state.reconnected.listen((_) async {
+      phase = state.phase;
+      session = state.session;
+      try {
+        result = await state.call('bots.inbox_list');
+      } catch (error) {
+        result = error;
+      }
+    });
+
+    await emit(const WatchUpdate.reconnected());
+    expect(phase, isNull);
+    await emit(_state(WatchPhase.live, generation: 2));
+    await Future<void>.delayed(Duration.zero);
+
+    expect(phase, ConnectionPhase.live);
+    expect(session, same(next));
+    expect(result, {'items': <Object?>[]});
+    expect(state.inboxBadge, isNotNull);
+    // One count from the listener and one from the new badge itself; a badge
+    // attached before the broadcast would have counted a second time.
+    expect(next.calls, 2);
   });
 
   test('malformed_event_only_sets_last_error', () async {
@@ -374,15 +414,19 @@ Map<String, dynamic> _jsonTerm(int id, String status) => {
 
 class _Session implements Session {
   bool disposed = false;
+  int calls = 0;
 
   @override
   Future<String> call({
     required String method,
     required String paramsJson,
-  }) async => switch (method) {
-    'bots.inbox_list' => '{"items":[]}',
-    _ => throw StateError(method),
-  };
+  }) async {
+    calls++;
+    return switch (method) {
+      'bots.inbox_list' => '{"items":[]}',
+      _ => throw StateError(method),
+    };
+  }
 
   @override
   void dispose() => disposed = true;

@@ -36,6 +36,8 @@ class MachineState extends ChangeNotifier {
   Object? _lastError;
   StreamController<JsonObject>? _rawEvents;
   StreamController<void>? _reconnected;
+  // Rust reports a reconnect before the live state it belongs to.
+  bool _pendingReconnected = false;
   InboxBadge? _inboxBadge;
 
   Stream<JsonObject> get rawEvents => _disposed
@@ -107,7 +109,7 @@ class MachineState extends ChangeNotifier {
       case WatchUpdate_Event(:final field0):
         _forward(field0);
       case WatchUpdate_Reconnected():
-        _reconnected?.add(null);
+        _pendingReconnected = true;
     }
   }
 
@@ -122,6 +124,12 @@ class MachineState extends ChangeNotifier {
     };
     if (_phase == ConnectionPhase.live) {
       _refreshSession(snapshot.generation);
+      // Listeners call back right away, so they must see the live state;
+      // broadcast before attaching the new badge, which counts on its own.
+      if (_pendingReconnected) {
+        _pendingReconnected = false;
+        _reconnected?.add(null);
+      }
       if (_session != null) {
         _inboxBadge ??= InboxBadge(call, rawEvents, reconnected)
           ..addListener(notifyListeners);
