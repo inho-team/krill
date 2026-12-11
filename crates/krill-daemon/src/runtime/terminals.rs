@@ -41,7 +41,16 @@ pub struct RunRequest {
 }
 
 impl RunRequest {
-    pub(super) fn for_holder(self, id: TermId) -> SpawnReq {
+    pub(super) fn for_holder(mut self, id: TermId) -> SpawnReq {
+        for name in ["HOME", "USER", "LOGNAME", "SHELL", "PATH", "TMPDIR"] {
+            let supplied = self
+                .env
+                .iter()
+                .any(|(key, _)| key == name || (cfg!(windows) && key.eq_ignore_ascii_case(name)));
+            if !supplied && let Ok(value) = std::env::var(name) {
+                self.env.push((name.into(), value));
+            }
+        }
         SpawnReq {
             term: id.0,
             argv: self.argv,

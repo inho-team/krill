@@ -1210,6 +1210,43 @@ fn cursorless_read_renders_positioned_alt_screen_without_newlines() {
 }
 
 #[test]
+fn run_environment_defaults_to_daemon_home_and_keeps_client_term() {
+    assert_run_environment(
+        json!([["TERM", "client-term"]]),
+        "/daemon-home|client-term|unset|ENV_END",
+    );
+}
+
+#[test]
+fn run_environment_preserves_client_home() {
+    assert_run_environment(
+        json!([["TERM", "client-term"], ["HOME", "/client-home"]]),
+        "/client-home|client-term|unset|ENV_END",
+    );
+}
+
+fn assert_run_environment(env: Value, expected: &str) {
+    let mut daemon = Daemon::stopped();
+    daemon.start_configured("rpc-test", |command, _| {
+        let _ = command
+            .env("HOME", "/daemon-home")
+            .env("TERM", "daemon-term")
+            .env("KRILL_TEST_UNRELATED", "daemon-only");
+    });
+    let mut client = daemon.client();
+    let mut params = daemon.run_params(
+        r#"printf '%s|%s|%s|ENV_END\n' "$HOME" "$TERM" "${KRILL_TEST_UNRELATED-unset}""#,
+    );
+    *params.get_mut("env").unwrap() = env;
+    let result = client.call("run", params);
+    let id = result.get("id").unwrap();
+    let channel = client.attach(id);
+    let _output = client.output(channel, b"ENV_END");
+    let read = client.call("term.read", json!({"id": id}));
+    assert_eq!(read.get("lines").unwrap(), &json!([expected]));
+}
+
+#[test]
 fn run_receipt_prevents_duplicate_terminals_across_connections_and_restart() {
     let mut daemon = Daemon::new();
     let mut first = daemon.client();
