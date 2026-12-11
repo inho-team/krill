@@ -28,6 +28,7 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 #[serde(rename_all = "lowercase")]
 enum Kind {
     Blocked,
+    Decision,
     Done,
     Test,
     Inbox,
@@ -36,6 +37,7 @@ enum Kind {
 #[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
 enum Notice {
     Term(u32, Kind),
+    Decision(i64),
     Inbox(i64),
 }
 
@@ -105,6 +107,11 @@ impl Push {
         self.schedule_notice(Notice::Term(event.term, kind));
     }
 
+    /// Schedules delivery for a newly committed orchestration decision.
+    pub(crate) fn schedule_decision(self: &Arc<Self>, id: i64) {
+        self.schedule_notice(Notice::Decision(id));
+    }
+
     /// Schedules delivery for a newly committed Inbox item.
     pub(crate) fn schedule_inbox(self: &Arc<Self>, item: i64) {
         self.schedule_notice(Notice::Inbox(item));
@@ -152,6 +159,7 @@ impl Push {
         let sender = Sender::new(gateway, &self.key_path)?;
         let (kind, term) = match notice {
             Notice::Term(id, kind) => (kind, id.to_string()),
+            Notice::Decision(id) => (Kind::Decision, format!("d{id}")),
             Notice::Inbox(id) => (Kind::Inbox, format!("i{id}")),
         };
         let mut sent = false;

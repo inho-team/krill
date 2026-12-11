@@ -1,4 +1,4 @@
-use rusqlite::{Connection, TransactionBehavior};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, ffi};
 
 use super::StoreError;
 
@@ -12,9 +12,27 @@ const MIGRATIONS: &[(i64, &str)] = &[
     (7, BOTS_SCHEMA),
     (8, WIKI_SCHEMA),
     (9, BOT_MEMORY_SCHEMA),
+    (ORCH_TIERS_VERSION, ORCH_TIERS_SCHEMA),
 ];
 
+const ORCH_TIERS_VERSION: i64 = 10;
+
 pub(super) fn apply(connection: &mut Connection) -> Result<(), StoreError> {
+    let current = connection.pragma_query_one::<i64>(None, "user_version")?;
+    if current >= ORCH_TIERS_VERSION {
+        return apply_pending(connection, false);
+    }
+
+    // Replacing referenced tables must preserve child rows and avoid ON DELETE actions.
+    // SQLite only lets us change foreign-key enforcement outside a transaction.
+    let foreign_keys: bool = connection.pragma_query_one(None, "foreign_keys")?;
+    connection.pragma_update(None, "foreign_keys", false)?;
+    let result = apply_pending(connection, true);
+    connection.pragma_update(None, "foreign_keys", foreign_keys)?;
+    result
+}
+
+fn apply_pending(connection: &mut Connection, check_foreign_keys: bool) -> Result<(), StoreError> {
     // Serialize the version check and migration with other openers of the database.
     let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let current: i64 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
@@ -25,6 +43,22 @@ pub(super) fn apply(connection: &mut Connection) -> Result<(), StoreError> {
     for &(version, sql) in MIGRATIONS.iter().filter(|&&(version, _)| version > current) {
         tx.execute_batch(sql)?;
         tx.pragma_update(None, "user_version", version)?;
+    }
+    if check_foreign_keys && current < latest {
+        let violation = tx
+            .query_row("PRAGMA foreign_key_check", [], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(2)?))
+            })
+            .optional()?;
+        if let Some((child, parent)) = violation {
+            return Err(rusqlite::Error::SqliteFailure(
+                ffi::Error::new(ffi::SQLITE_CONSTRAINT_FOREIGNKEY),
+                Some(format!(
+                    "migration left a foreign key violation from {child} to {parent}"
+                )),
+            )
+            .into());
+        }
     }
     tx.commit()?;
     Ok(())
@@ -518,6 +552,114 @@ INSERT INTO bot_sessions (bot_id, agent, session_id, transcript, kind, job_run_i
     FROM bots WHERE home_session IS NOT NULL;
 "#;
 
+const ORCH_TIERS_SCHEMA: &str = r"
+-- Rebuild tasks so suspended decisions can hold a task in waiting_user.
+CREATE TABLE tasks_new (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id INTEGER NOT NULL REFERENCES runs(id),
+    title TEXT NOT NULL,
+    spec TEXT NOT NULL DEFAULT '',
+    deps TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(deps) AND json_type(deps) = 'array'),
+    status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'ready', 'dispatched', 'completed', 'failed', 'cancelled',
+            'waiting_user')),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    note TEXT,
+    kind TEXT,
+    fence TEXT CHECK (fence IS NULL OR json_valid(fence)),
+    resume_status TEXT,
+    UNIQUE (run_id, id)
+) STRICT;
+INSERT INTO tasks_new (id, run_id, title, spec, deps, status, created_at, updated_at, note)
+    SELECT id, run_id, title, spec, deps, status, created_at, updated_at, note FROM tasks;
+DELETE FROM sqlite_sequence WHERE name = 'tasks_new';
+INSERT INTO sqlite_sequence (name, seq) SELECT 'tasks_new', seq FROM sqlite_sequence
+    WHERE name = 'tasks';
+DROP TABLE tasks;
+ALTER TABLE tasks_new RENAME TO tasks;
+
+ALTER TABLE runs ADD COLUMN contract TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(contract));
+ALTER TABLE dispatches ADD COLUMN kind TEXT;
+ALTER TABLE dispatches ADD COLUMN slot TEXT;
+ALTER TABLE dispatches ADD COLUMN slot_index INTEGER;
+ALTER TABLE dispatches ADD COLUMN mode TEXT NOT NULL DEFAULT 'worker'
+    CHECK (mode IN ('worker', 'takeover'));
+ALTER TABLE dispatches ADD COLUMN base_commit TEXT;
+ALTER TABLE dispatches ADD COLUMN workdir TEXT;
+ALTER TABLE dispatches ADD COLUMN env TEXT CHECK (env IS NULL OR json_valid(env));
+ALTER TABLE dispatches ADD COLUMN bounce_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE dispatches ADD COLUMN verify_started_at INTEGER;
+ALTER TABLE dispatches ADD COLUMN pending_report TEXT
+    CHECK (pending_report IS NULL OR json_valid(pending_report));
+ALTER TABLE dispatches ADD COLUMN promoted INTEGER NOT NULL DEFAULT 0 CHECK (promoted IN (0, 1));
+ALTER TABLE dispatches ADD COLUMN promote_allowed INTEGER NOT NULL DEFAULT 0
+    CHECK (promote_allowed IN (0, 1));
+
+CREATE TABLE dispatch_checks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    dispatch_id INTEGER NOT NULL REFERENCES dispatches(id),
+    round INTEGER NOT NULL,
+    check_key TEXT NOT NULL,
+    ok INTEGER NOT NULL CHECK (ok IN (0, 1)),
+    warning INTEGER NOT NULL CHECK (warning IN (0, 1)),
+    exit_code INTEGER,
+    duration_ms INTEGER,
+    output_tail TEXT,
+    created_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX dispatch_checks_dispatch ON dispatch_checks(dispatch_id, id);
+
+CREATE TABLE decisions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id INTEGER NOT NULL REFERENCES runs(id),
+    status TEXT NOT NULL CHECK (status IN ('open', 'answered', 'cancelled')),
+    title TEXT NOT NULL,
+    items TEXT NOT NULL CHECK (json_valid(items)),
+    answers TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(answers)),
+    inbox_id INTEGER,
+    message_seq INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+) STRICT;
+CREATE UNIQUE INDEX decisions_one_open ON decisions(run_id) WHERE status = 'open';
+
+CREATE TABLE decision_tasks (
+    decision_id INTEGER NOT NULL REFERENCES decisions(id),
+    task_id INTEGER NOT NULL REFERENCES tasks(id),
+    item_index INTEGER NOT NULL,
+    PRIMARY KEY (decision_id, task_id, item_index)
+) STRICT, WITHOUT ROWID;
+
+-- Preserve wiki batch links while expanding the Inbox kind constraint.
+CREATE TABLE inbox_new (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL CHECK (kind IN ('notify', 'ticket_blocked', 'ticket_to_me', 'reminder',
+        'job_failed', 'job_disabled', 'job_blocked', 'hop_refused', 'env_missing',
+        'wiki_batch', 'wiki_conflict', 'bot_memory', 'bot_memory_broken', 'decision')),
+    title TEXT NOT NULL,
+    body TEXT NOT NULL DEFAULT '',
+    ticket_id INTEGER,
+    job_id INTEGER,
+    agenda_id INTEGER,
+    message_id INTEGER,
+    bot TEXT,
+    created_at INTEGER NOT NULL,
+    done_at INTEGER,
+    decision_id INTEGER REFERENCES decisions(id) ON DELETE SET NULL
+) STRICT;
+INSERT INTO inbox_new (id, kind, title, body, ticket_id, job_id, agenda_id, message_id, bot,
+    created_at, done_at)
+    SELECT id, kind, title, body, ticket_id, job_id, agenda_id, message_id, bot,
+           created_at, done_at FROM inbox;
+DELETE FROM sqlite_sequence WHERE name = 'inbox_new';
+INSERT INTO sqlite_sequence (name, seq) SELECT 'inbox_new', seq FROM sqlite_sequence
+    WHERE name = 'inbox';
+DROP TABLE inbox;
+ALTER TABLE inbox_new RENAME TO inbox;
+CREATE INDEX inbox_open ON inbox(id) WHERE done_at IS NULL;
+";
+
 #[cfg(test)]
 mod tests {
     use super::{INITIAL_SCHEMA, MIGRATIONS, ORCHESTRATION_SCHEMA, REMOTE_SCHEMA, apply};
@@ -606,7 +748,7 @@ mod tests {
     fn migrates_bots_home_session_into_bot_sessions() -> Result<(), super::StoreError> {
         let mut connection = Connection::open_in_memory()?;
         connection.pragma_update(None, "foreign_keys", true)?;
-        let (_, previous) = MIGRATIONS.split_last().unwrap();
+        let previous = MIGRATIONS.iter().take_while(|&&(version, _)| version < 9);
         for &(version, sql) in previous {
             connection.execute_batch(sql)?;
             connection.pragma_update(None, "user_version", version)?;
@@ -719,6 +861,108 @@ mod tests {
                 row.get(0)
             })?;
         assert_eq!(violations, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn migrates_to_orch_tiers_from_previous_version() -> Result<(), super::StoreError> {
+        let mut connection = Connection::open_in_memory()?;
+        connection.pragma_update(None, "foreign_keys", true)?;
+        let (&(latest, _), previous) = MIGRATIONS.split_last().expect("tiers migration");
+        for &(version, sql) in previous {
+            connection.execute_batch(sql)?;
+            connection.pragma_update(None, "user_version", version)?;
+        }
+        connection.execute_batch(
+            "INSERT INTO runs (id, coordinator_terminal_id, created_at)
+                 VALUES (1, 10, 100);
+             INSERT INTO tasks (id, run_id, title, created_at, updated_at, note)
+                 VALUES (1, 1, 'task', 100, 100, 'kept'), (12, 1, 'gone', 100, 100, NULL);
+             INSERT INTO dispatches (id, run_id, task_id, agent, attempt, status, created_at, updated_at)
+                 VALUES (1, 1, 1, 'claude', 1, 'dispatched', 100, 100);
+             INSERT INTO inbox (id, kind, title, created_at)
+                 VALUES (1, 'wiki_batch', 'kept', 100), (12, 'notify', 'gone', 100);
+             INSERT INTO wiki_batches (created_at, created_by, inbox_id) VALUES (100, 'sec', 1);
+             DELETE FROM tasks WHERE id = 12;
+             DELETE FROM inbox WHERE id = 12;",
+        )?;
+        apply(&mut connection)?;
+        assert_eq!(
+            connection.pragma_query_one::<i64>(None, "user_version")?,
+            latest
+        );
+        assert!(connection.pragma_query_one::<bool>(None, "foreign_keys")?);
+        let retained: (String, String, String, String) = connection.query_row(
+            "SELECT t.title, t.note, d.status, i.title
+             FROM dispatches d JOIN tasks t ON t.id = d.task_id
+             JOIN wiki_batches w JOIN inbox i ON i.id = w.inbox_id",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+        )?;
+        assert_eq!(
+            retained,
+            (
+                "task".into(),
+                "kept".into(),
+                "dispatched".into(),
+                "kept".into()
+            )
+        );
+        let promote_allowed: bool = connection.query_row(
+            "SELECT promote_allowed FROM dispatches WHERE id = 1",
+            [],
+            |row| row.get(0),
+        )?;
+        assert!(!promote_allowed);
+        assert!(
+            connection
+                .execute("UPDATE dispatches SET promote_allowed = 2", [])
+                .is_err()
+        );
+        assert_decision_rows(&connection)?;
+        let violations: i64 =
+            connection.query_row("SELECT COUNT(*) FROM pragma_foreign_key_check", [], |row| {
+                row.get(0)
+            })?;
+        assert_eq!(violations, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn empty_database_migrates_to_latest_version() -> Result<(), super::StoreError> {
+        let mut connection = Connection::open_in_memory()?;
+        apply(&mut connection)?;
+        let version = connection.pragma_query_one::<i64>(None, "user_version")?;
+        assert_eq!(Some(version), MIGRATIONS.last().map(|&(latest, _)| latest));
+        Ok(())
+    }
+
+    fn assert_decision_rows(connection: &Connection) -> Result<(), super::StoreError> {
+        connection.execute_batch(
+            "INSERT INTO tasks (run_id, title, status, created_at, updated_at)
+                 VALUES (1, 'new', 'waiting_user', 101, 101);
+             INSERT INTO decisions (run_id, status, title, items, created_at, updated_at)
+                 VALUES (1, 'open', 'choose', '[]', 101, 101);
+             INSERT INTO inbox (kind, title, created_at, decision_id)
+                 VALUES ('decision', 'choose', 101, (SELECT id FROM decisions));",
+        )?;
+        let duplicate = connection.execute(
+            "INSERT INTO decisions (run_id, status, title, items, created_at, updated_at)
+                 VALUES (1, 'open', 'duplicate', '[]', 102, 102)",
+            [],
+        );
+        assert!(matches!(
+            duplicate,
+            Err(rusqlite::Error::SqliteFailure(error, _))
+                if error.extended_code == rusqlite::ffi::SQLITE_CONSTRAINT_UNIQUE
+        ));
+        let fresh: (i64, i64) = connection.query_row(
+            "SELECT (SELECT id FROM tasks WHERE status = 'waiting_user'),
+                    (SELECT id FROM inbox WHERE kind = 'decision')",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?;
+        assert_eq!(fresh, (13, 13), "deleted ids must not be reused");
         Ok(())
     }
 }

@@ -227,6 +227,7 @@ fn fire_reminders(server: &Server, now: i64) {
                 let pushed = inbox::push(
                     tx,
                     &NewInbox {
+                        decision_id: None,
                         kind: InboxKind::Reminder,
                         title: &item.title,
                         body: item.note.as_deref().unwrap_or_default(),

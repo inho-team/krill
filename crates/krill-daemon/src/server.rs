@@ -10,6 +10,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, UNIX_EPOCH};
 use std::{env, fs};
 
+use crate::orch::verify::Verifier;
 use crate::paths::{self, SessionPaths};
 use crate::platform::{self, Listener, Stream};
 use crate::runtime::{Runtime, diagnostic};
@@ -25,7 +26,9 @@ mod streams;
 mod worker;
 mod writer;
 
-pub(crate) use methods::orch::{reject, store_error};
+pub(crate) use methods::orch::{
+    close_worker as orch_close_worker, notify as orch_notify, now as orch_now, reject, store_error,
+};
 pub(crate) use methods::{agent_state, term_info};
 pub(crate) use streams::{Buffered, Next};
 
@@ -44,13 +47,15 @@ pub(crate) struct Server {
     pub(crate) runtime: Arc<Runtime>,
     pub(crate) store: Arc<crate::store_handle::StoreHandle>,
     pub(crate) wake: crate::orch::WakeEngine,
+    verifier: Arc<Verifier>,
+    weak: Weak<Self>,
     pub(crate) bot_launches: crate::bots::home_chat::LaunchLocks,
     pub(crate) bot_memory: Arc<Mutex<()>>,
     pub(crate) clock: crate::bots::clock::Clock,
     pub(crate) jobs: crate::bots::jobs::Runner,
     pub(crate) wiki: crate::wiki::WikiService,
     projects: Mutex<()>,
-    receipted_runs: Mutex<()>,
+    pub(crate) receipted_runs: Mutex<()>,
     browser: crate::browser::Browser,
     pub(crate) agent_updates: crate::agent_update::AgentUpdates,
     pub(crate) git_ops: crate::git_ops::GitOps,
@@ -70,6 +75,10 @@ impl Server {
         self.push.schedule_inbox(item);
         #[cfg(not(unix))]
         let _ = item;
+    }
+
+    fn kick_verifier(&self) {
+        self.verifier.kick(self.weak.clone());
     }
 }
 
@@ -111,6 +120,7 @@ pub fn serve(build_id: Option<String>) -> Result<(), Box<dyn Error>> {
         (server, connections, outcome)
     };
     server.runtime.cancel_terminal_waits();
+    server.verifier.shutdown();
     server.wake.shutdown();
     server.clock.shutdown();
     server.jobs.shutdown();
@@ -180,6 +190,8 @@ fn build(
             runtime,
             projects: Mutex::new(()),
             wake,
+            verifier: Arc::new(Verifier::new(crate::bots::jobs::krill_home(&paths.root))),
+            weak: server.clone(),
             receipted_runs: Mutex::new(()),
             bot_launches: crate::bots::home_chat::LaunchLocks::default(),
             bot_memory: Arc::new(Mutex::new(())),

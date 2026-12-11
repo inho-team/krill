@@ -192,6 +192,7 @@ const fn wire_inbox_kind(kind: InboxKind) -> WireInboxKind {
         InboxKind::WikiConflict => WireInboxKind::WikiConflict,
         InboxKind::BotMemory => WireInboxKind::BotMemory,
         InboxKind::BotMemoryBroken => WireInboxKind::BotMemoryBroken,
+        InboxKind::Decision => WireInboxKind::Decision,
     }
 }
 
@@ -209,6 +210,7 @@ pub(crate) fn wire_inbox_item(item: InboxItem, wiki_batch: Option<i64>) -> WireI
         wiki_batch,
         created_at: item.created_at,
         done_at: item.done_at,
+        decision_id: item.decision_id,
     }
 }
 

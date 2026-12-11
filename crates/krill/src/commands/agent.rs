@@ -48,6 +48,7 @@ pub(super) struct Launch {
 }
 
 #[derive(Args)]
+#[command(group(clap::ArgGroup::new("agent_arguments").args(["agent_arg", "no_agent_args"]).requires("agent")))]
 pub(super) struct AgentOptions {
     #[arg(long, requires = "agent", conflicts_with = "prompt_file")]
     prompt: Option<String>,
@@ -63,18 +64,13 @@ pub(super) struct AgentOptions {
 pub(super) struct AgentArgs {
     #[arg(
         long,
-        requires = "agent",
         allow_hyphen_values = true,
         conflicts_with = "no_agent_args",
         value_name = "ARG",
         help = "설정 파일의 에이전트 인자를 대체합니다. 여러 번 지정할 수 있습니다."
     )]
     agent_arg: Vec<String>,
-    #[arg(
-        long,
-        requires = "agent",
-        help = "추가 에이전트 인자를 전달하지 않습니다."
-    )]
+    #[arg(long, help = "추가 에이전트 인자를 전달하지 않습니다.")]
     no_agent_args: bool,
 }
 
@@ -84,13 +80,16 @@ impl AgentArgs {
         options: &ConnectOptions,
         agent: Agent,
     ) -> Result<Vec<String>, Error> {
-        let configured = config::args(&options.paths, agent)?;
+        Ok(self.with_config(&mut config::load(&options.paths)?, agent))
+    }
+
+    pub(super) fn with_config(self, config: &mut config::Config, agent: Agent) -> Vec<String> {
         if self.no_agent_args {
-            Ok(Vec::new())
+            Vec::new()
         } else if self.agent_arg.is_empty() {
-            Ok(configured)
+            config.agent_args(agent)
         } else {
-            Ok(self.agent_arg)
+            self.agent_arg
         }
     }
 }

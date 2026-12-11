@@ -1055,6 +1055,7 @@ mod tests {
                 let item = crate::bots::inbox::push(
                     tx,
                     &crate::bots::inbox::NewInbox {
+                        decision_id: None,
                         kind: crate::bots::inbox::InboxKind::WikiBatch,
                         title: "wiki",
                         body: "",

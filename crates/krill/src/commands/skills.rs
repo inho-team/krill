@@ -62,6 +62,18 @@ const ORCHESTRATION_FILES: &[(&str, &str)] = &[
         "references/placement.md",
         include_str!("../../../../skills/krill-orchestration/references/placement.md"),
     ),
+    (
+        "references/fences.md",
+        include_str!("../../../../skills/krill-orchestration/references/fences.md"),
+    ),
+    (
+        "references/handover.md",
+        include_str!("../../../../skills/krill-orchestration/references/handover.md"),
+    ),
+    (
+        "references/decisions.md",
+        include_str!("../../../../skills/krill-orchestration/references/decisions.md"),
+    ),
 ];
 
 const BOTS_FILES: &[(&str, &str)] = &[(

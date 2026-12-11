@@ -157,6 +157,7 @@ fn store_batch(
     let item = inbox::push(
         tx,
         &NewInbox {
+            decision_id: None,
             kind: InboxKind::WikiBatch,
             title: &title,
             body: &body.join("\n"),
@@ -421,6 +422,7 @@ fn settle_inbox(
         let item = inbox::push(
             tx,
             &NewInbox {
+                decision_id: None,
                 kind: InboxKind::WikiConflict,
                 title: &title,
                 body: &body,

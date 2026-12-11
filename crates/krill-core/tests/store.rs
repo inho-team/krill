@@ -26,7 +26,8 @@ fn empty_database_creates_schema_and_configures_sqlite() {
             .collect::<Result<Vec<_>, _>>()?;
         assert_eq!(names, [
             "agenda", "agenda_reminders", "bot_memory_proposals", "bot_memory_queue",
-            "bot_memory_state", "bot_sessions", "bots", "devices", "dispatches", "inbox",
+            "bot_memory_state", "bot_sessions", "bots", "decision_tasks", "decisions", "devices",
+            "dispatch_checks", "dispatches", "inbox",
             "job_runs", "jobs", "kv", "layout", "messages", "pair_offers", "receipts", "repos",
             "runs", "tasks", "ticket_events", "ticket_runs", "ticket_watchers", "tickets",
             "wiki_batches", "wiki_change_sources", "wiki_changes", "wiki_dismissals",

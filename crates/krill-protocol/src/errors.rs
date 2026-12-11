@@ -24,6 +24,30 @@ pub const REQUEST_CONFLICT: &str = "request_conflict";
 /// The request may have taken effect before its outcome could be stored.
 pub const REQUEST_UNCONFIRMED: &str = "request_unconfirmed";
 
+/// A fenced task must be assigned to a separate worktree.
+pub const FENCE_REQUIRES_WORKTREE: &str = "fence_requires_worktree";
+
+/// A protected contract path has uncommitted changes.
+pub const CONTRACT_DIRTY: &str = "contract_dirty";
+
+/// The task must be taken over or retried in a higher slot.
+pub const HANDOVER_REQUIRED: &str = "handover_required";
+
+/// The dispatch cannot be retried in a higher slot.
+pub const PROMOTE_UNAVAILABLE: &str = "promote_unavailable";
+
+/// The run already has an open decision.
+pub const DECISION_OPEN: &str = "decision_open";
+
+/// The decision no longer accepts changes.
+pub const DECISION_CLOSED: &str = "decision_closed";
+
+/// The caller may not answer this decision.
+pub const DECISION_FORBIDDEN: &str = "decision_forbidden";
+
+/// The caller may not change fence settings.
+pub const FENCE_FORBIDDEN: &str = "fence_forbidden";
+
 /// The worker no longer matches the recorded identity.
 pub const WORKER_IDENTITY_CHANGED: &str = "worker_identity_changed";
 
