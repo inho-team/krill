@@ -18,6 +18,8 @@ RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features --lock
 # gpui turns on serde_json's preserve_order. Testing krill-desktop apart keeps the
 # daemon and CLI tests on the feature set their release builds (-p krill -p krill-daemon) use.
 cargo test --workspace --exclude krill-desktop --all-features --locked --no-fail-fast
+# The desktop daemon tests spawn the krill-daemon binary, so it has to exist first.
+cargo build -p krill-daemon --locked
 cargo test -p krill-desktop --all-features --locked --no-fail-fast
 
 # CI runs cargo-deny in its own Linux job (the action is Linux-only), so it may be absent here.

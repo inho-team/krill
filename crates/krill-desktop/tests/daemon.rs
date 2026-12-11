@@ -19,6 +19,7 @@ use krill_client::attach::Stream;
 use krill_desktop::daemon::{self, TermEntry};
 use krill_desktop::feed::{self, FeedState};
 use krill_desktop::grid::TermGrid;
+use krill_desktop::input;
 use krill_protocol::api::{self, Empty, KillParams};
 use krill_protocol::paths::SessionPaths;
 
@@ -124,5 +125,33 @@ fn attach_feed_renders_echo() {
     wait_for(|| shown(&grid.lock().unwrap()).then_some(()));
     assert!(futures::executor::block_on(changes.next()).is_some());
     stream.write_input(b"exit\r").unwrap();
+    wait_for(|| matches!(*feed.state.lock().unwrap(), FeedState::Ended(_)).then_some(()));
+}
+
+#[test]
+fn writer_delivers_input_off_the_caller_thread() {
+    let (_daemon, client) = isolated();
+    let id = daemon::spawn(&client, vec!["/bin/sh".into()], 40, 6).unwrap();
+    let stream = Arc::new(Stream::open(&client, id, 40, 6).unwrap());
+    let grid = Arc::new(Mutex::new(TermGrid::new(6, 40)));
+    let (notify, _changes) = futures::channel::mpsc::unbounded();
+    let feed = feed::start(Arc::clone(&stream), Arc::clone(&grid), notify.clone()).unwrap();
+    let writer = input::start(Arc::clone(&stream), notify).unwrap();
+    writer.send(b"printf 'w-%s\\n' ok\r".to_vec()).unwrap();
+    wait_for(|| {
+        let grid = grid.lock().unwrap();
+        grid.lines()
+            .iter()
+            .any(|line| {
+                line.iter()
+                    .map(|run| run.text.as_str())
+                    .collect::<String>()
+                    .contains("w-ok")
+            })
+            .then_some(())
+    });
+    assert_eq!(writer.error(), None);
+    writer.send(b"exit\r".to_vec()).unwrap();
+    // Waiting for the shell to end keeps its holder from outliving the test daemon.
     wait_for(|| matches!(*feed.state.lock().unwrap(), FeedState::Ended(_)).then_some(()));
 }

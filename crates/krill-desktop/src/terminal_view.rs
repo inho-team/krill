@@ -19,6 +19,7 @@ use crate::daemon::DesktopError;
 use crate::feed::{self, Feed, FeedState};
 use crate::grid::color::{BACKGROUND, FOREGROUND, Rgb};
 use crate::grid::{Run, TermGrid};
+use crate::input::{self, Writer};
 use crate::keys::{self, KeyInput};
 use crate::metrics;
 
@@ -55,7 +56,8 @@ pub struct TerminalView {
     marked: Option<String>,
     cell: Option<Cell>,
     grid_size: (u16, u16),
-    input_error: Option<String>,
+    writer: Writer,
+    queue_error: Option<String>,
     _redraw: Task<()>,
 }
 
@@ -63,6 +65,7 @@ pub struct TerminalView {
 pub struct Attachment {
     stream: Arc<Stream>,
     feed: Feed,
+    writer: Writer,
     changes: UnboundedReceiver<()>,
 }
 
@@ -78,11 +81,14 @@ pub fn attach(client: &Client, id: TermId) -> Result<Attachment, DesktopError> {
     );
     let grid = Arc::new(Mutex::new(TermGrid::new(START_ROWS, START_COLS)));
     let (notify, changes) = futures::channel::mpsc::unbounded();
-    let feed = feed::start(Arc::clone(&stream), grid, notify)
+    let feed = feed::start(Arc::clone(&stream), grid, notify.clone())
+        .map_err(|error| DesktopError::Attach(error.to_string()))?;
+    let writer = input::start(Arc::clone(&stream), notify)
         .map_err(|error| DesktopError::Attach(error.to_string()))?;
     Ok(Attachment {
         stream,
         feed,
+        writer,
         changes,
     })
 }
@@ -93,6 +99,7 @@ impl TerminalView {
         let Attachment {
             stream,
             feed,
+            writer,
             changes,
         } = attachment;
         let redraw = cx.spawn(async move |this, cx| redraw_on_change(this, changes, cx).await);
@@ -103,7 +110,8 @@ impl TerminalView {
             marked: None,
             cell: None,
             grid_size: (START_COLS, START_ROWS),
-            input_error: None,
+            writer,
+            queue_error: None,
             _redraw: redraw,
         }
     }
@@ -126,12 +134,9 @@ impl TerminalView {
     }
 
     fn send(&mut self, bytes: &[u8], cx: &mut Context<'_, Self>) {
-        let result = self.stream.write_input(bytes);
-        let error = result
-            .err()
-            .map(|error| format!("입력을 보내지 못했습니다: {error}"));
-        if error != self.input_error {
-            self.input_error = error;
+        let error = self.writer.send(bytes.to_vec()).err();
+        if error != self.queue_error {
+            self.queue_error = error;
             cx.notify();
         }
     }
@@ -360,7 +365,8 @@ impl Render for TerminalView {
         let show_cursor = ended.is_none() && focus.is_focused(window);
         let notice = ended
             .map(|reason| format!("터미널이 종료되었습니다: {reason}"))
-            .or_else(|| self.input_error.clone());
+            .or_else(|| self.queue_error.clone())
+            .or_else(|| self.writer.error());
         div()
             .flex()
             .flex_col()

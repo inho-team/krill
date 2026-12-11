@@ -78,7 +78,15 @@ impl Workspace {
                     cx.notify();
                 }
             }
-            Err(error) => self.show_error(error.to_string(), cx),
+            Err(error) => {
+                // A failed list means the connection itself is gone; dropping it is what
+                // brings up the reconnect screen instead of a dead terminal.
+                self.client = None;
+                self.view = None;
+                self.selected = None;
+                self.error = Some(error.to_string());
+                cx.notify();
+            }
         }
     }
 

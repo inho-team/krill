@@ -3,6 +3,7 @@
 pub mod daemon;
 pub mod feed;
 pub mod grid;
+pub mod input;
 pub mod keys;
 pub mod metrics;
 pub mod sidebar;
