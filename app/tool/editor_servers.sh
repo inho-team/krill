@@ -6,6 +6,14 @@ server() {
   shift
   for program do
     if command -v "$program" >/dev/null 2>&1; then
+      if [ "$lang" = rust ]; then
+        analyzer=$(command -v "$program")
+        rustup=${analyzer%/*}/rustup
+        if [ "$analyzer" -ef "$rustup" ] &&
+          ! RUSTUP_AUTO_INSTALL=0 "$rustup" which "$program" >/dev/null 2>&1; then
+          continue
+        fi
+      fi
       printf '%s ok\n' "$lang"
       return
     fi

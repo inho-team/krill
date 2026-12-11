@@ -70,8 +70,8 @@ impl fmt::Display for LaunchError {
 
 /// Launches an agent terminal and returns its id.
 ///
-/// The child runs with a cleared environment holding only `env` followed by
-/// `spec.extra_env`, so launchd's narrow `PATH` never leaks into the agent.
+/// The child uses `env` followed by `spec.extra_env`. Missing base variables fall back to
+/// the daemon environment.
 ///
 /// # Errors
 ///
@@ -115,16 +115,21 @@ fn child_env(
     extra: &[(String, String)],
     daemon_dir: Option<&Path>,
 ) -> Vec<(OsString, OsString)> {
-    let mut vars: Vec<(OsString, OsString)> = env
+    let mut merged: Vec<_> = env
         .iter()
         .filter(|(name, _)| !STALE_ENV.contains(&name.as_str()))
         .chain(extra)
+        .cloned()
+        .collect();
+    crate::platform::fill_child_base_env(&mut merged);
+    let mut vars: Vec<(OsString, OsString)> = merged
+        .into_iter()
         .map(|(name, value)| (name.into(), value.into()))
         .collect();
     let Some(dir) = daemon_dir else {
         return vars;
     };
-    match vars.iter_mut().find(|(name, _)| is_path_var(name)) {
+    match vars.iter_mut().rfind(|(name, _)| is_path_var(name)) {
         Some((_, value)) => {
             let paths = std::iter::once(dir.to_path_buf()).chain(std::env::split_paths(value));
             // A directory holding the separator cannot be joined; keep the snapshot as is.
@@ -336,12 +341,31 @@ mod tests {
     }
 
     #[test]
+    fn child_env_inherits_missing_base_env_and_preserves_extra_path() {
+        let dir = std::env::temp_dir().join("krill-bin");
+        let extra_path = std::env::temp_dir().join("krill-extra-bin");
+        let env = env_pairs(&[("USER", "snapshot-user"), (PATH_VAR, "snapshot-bin")]);
+        let extra = env_pairs(&[(PATH_VAR, extra_path.to_str().unwrap())]);
+        let vars: std::collections::BTreeMap<_, _> =
+            child_env(&env, &extra, Some(&dir)).into_iter().collect();
+        let expected = std::env::join_paths([dir, extra_path]).unwrap();
+        assert_eq!(vars[OsStr::new(PATH_VAR)], expected);
+        assert_eq!(vars[OsStr::new("USER")], "snapshot-user");
+        for name in ["HOME", "LOGNAME", "SHELL", "TMPDIR"] {
+            if let Ok(value) = std::env::var(name) {
+                assert_eq!(vars[OsStr::new(name)], value.as_str());
+            }
+        }
+    }
+
+    #[test]
     fn child_env_adds_path_when_snapshot_has_none() {
         let dir = std::env::temp_dir().join("krill-bin");
         let vars = child_env(&env_pairs(&[("HOME", "/h")]), &[], Some(&dir));
-        assert!(vars.contains(&(PATH_VAR.into(), dir.into_os_string())));
-        let vars = child_env(&env_pairs(&[("KRILL_TERMINAL_ID", "4")]), &[], None);
-        assert!(vars.is_empty());
+        let path = &vars.iter().find(|(name, _)| is_path_var(name)).unwrap().1;
+        let fallback = std::env::var_os(PATH_VAR);
+        let expected = std::iter::once(dir).chain(fallback.iter().flat_map(std::env::split_paths));
+        assert!(std::env::split_paths(path).eq(expected));
     }
 
     #[test]
@@ -415,7 +439,13 @@ mod tests {
             .into_iter()
             .map(|(name, _)| name)
             .collect();
-        assert_eq!(names, ["PATH", "KRILL_HOME"]);
+        assert!(names.contains(&"PATH".into()));
+        assert!(names.contains(&"KRILL_HOME".into()));
+        assert!(
+            STALE_ENV
+                .iter()
+                .all(|name| !names.contains(&(*name).into()))
+        );
     }
 
     #[test]

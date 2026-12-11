@@ -1,5 +1,6 @@
 use std::fmt::Write as _;
 use std::fs;
+use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
@@ -400,6 +401,51 @@ fn missing_server_request_returns_install_hint() {
     assert!(t.events.for_conn(A).is_empty());
     assert!(t.manager.status().servers.is_empty());
     assert!(!t.manager.timer.running());
+}
+
+#[test]
+fn rustup_proxy_without_component_returns_install_hint() {
+    let t = TestManager::new("");
+    fs::write(t.fixture.root.join("config.toml"), "").unwrap();
+    let bin = t.fixture.root.join("bin");
+    let workspace = t.fixture.root.join("workspace");
+    fs::create_dir(&bin).unwrap();
+    fs::create_dir(&workspace).unwrap();
+    fs::write(workspace.join("rust-toolchain.toml"), "[toolchain]\n").unwrap();
+    let rustup = bin.join("rustup");
+    fs::write(
+        &rustup,
+        "#!/bin/sh\n[ \"$*\" = 'which rust-analyzer' ] && [ \"$RUSTUP_AUTO_INSTALL\" = 0 ] \
+         && [ -f rust-toolchain.toml ] && printf checked > probe-result\nexit 1\n",
+    )
+    .unwrap();
+    fs::set_permissions(&rustup, fs::Permissions::from_mode(0o700)).unwrap();
+    symlink("rustup", bin.join("rust-analyzer")).unwrap();
+    fs::write(
+        t.fixture.root.join("shell-env.json"),
+        json!([["PATH", bin]]).to_string(),
+    )
+    .unwrap();
+    let path = t.open("workspace/main.rs");
+    let err = response(&t.request(
+        A,
+        &target(&path),
+        "missing",
+        "textDocument/hover",
+        json!({}),
+    ))
+    .result
+    .unwrap_err();
+    assert_eq!(err.message, "lsp_not_installed");
+    assert_eq!(
+        err.data.unwrap()["install"],
+        "rustup component add rust-analyzer"
+    );
+    assert_eq!(
+        fs::read_to_string(workspace.join("probe-result")).unwrap(),
+        "checked"
+    );
+    assert!(t.manager.status().servers.is_empty());
 }
 
 #[test]

@@ -1,7 +1,10 @@
 //! Workspace ownership, server limits, and the document observer.
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::fs;
+use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -413,15 +416,18 @@ impl Manager {
             .collect();
         let env = child_env(snapshot.as_deref(), &daemon, &self.paths.home);
         let command = config.and_then(|lang| lang.command.as_deref());
-        let (argv, name) = match find(spec(key.lang), command, path_var_of(&env)) {
+        let server = spec(key.lang);
+        let (argv, name) = match find(server, command, path_var_of(&env)) {
             Found::Command { argv, name } => (argv, name),
-            Found::NotInstalled { hint, tried } => {
-                return Err(error(
-                    errors::LSP_NOT_INSTALLED,
-                    Some(json!({"install": hint, "tried": tried})),
-                ));
-            }
+            Found::NotInstalled { hint, tried } => return Err(not_installed(&hint, &tried)),
         };
+        if command.is_none()
+            && key.lang == Lang::Rust
+            && let Some(program) = argv.first()
+            && rustup_proxy_missing(Path::new(program), &key.root, &env)
+        {
+            return Err(not_installed(server.install_hint, &[name]));
+        }
         let digest = hash(key.root.as_os_str().as_encoded_bytes());
         let short = digest.get(..12).unwrap_or(&digest);
         let tag = format!("{}-{short}", key.lang.id());
@@ -435,8 +441,8 @@ impl Manager {
                 _ => arg,
             })
             .collect();
-        std::fs::create_dir_all(&data)
-            .and_then(|()| std::fs::create_dir_all(&self.paths.logs))
+        fs::create_dir_all(&data)
+            .and_then(|()| fs::create_dir_all(&self.paths.logs))
             .map_err(|err| reason_detail("spawn_failed", &err))?;
         Ok(StartSpec {
             argv,
@@ -542,6 +548,35 @@ impl Manager {
         let snapshot = path.to_path_buf();
         instance.did_open_current(path, move || docs.text(&snapshot));
     }
+}
+
+fn not_installed(hint: &str, tried: &[String]) -> RpcError {
+    error(
+        errors::LSP_NOT_INSTALLED,
+        Some(json!({"install": hint, "tried": tried})),
+    )
+}
+
+fn rustup_proxy_missing(program: &Path, root: &Path, env: &[(String, String)]) -> bool {
+    let rustup = program.with_file_name("rustup");
+    let (Ok(analyzer), Ok(manager)) = (fs::metadata(program), fs::metadata(&rustup)) else {
+        return false;
+    };
+    if (analyzer.dev(), analyzer.ino()) != (manager.dev(), manager.ino()) {
+        return false;
+    }
+    // Rustup's proxy can exist without a component for the workspace's selected toolchain.
+    Command::new(rustup)
+        .args(["which", "rust-analyzer"])
+        .current_dir(root)
+        .env_clear()
+        .envs(env.iter().map(|(key, value)| (key, value)))
+        .env("RUSTUP_AUTO_INSTALL", "0")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| !status.success())
 }
 
 impl DocObserver for Manager {
