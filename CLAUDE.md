@@ -52,8 +52,10 @@ assets/brand/         로고와 아이콘
 | 계층 | 맡는 일 | 쓸 수 있는 계층 |
 | --- | --- | --- |
 | protocol | 와이어 타입, RPC 메시지, 프레임, 버전 | 없음 |
-| core | 데몬 쪽 도메인 로직(PTY/holder, 에이전트 상태, 레이아웃, git, orchestration) | protocol |
-| daemon | 데몬 바이너리, 소켓·서비스·OS 연동 | core, protocol |
+| core | 데몬 쪽 공통 기반(저장소, 플랫폼, 에이전트 상태 보고, 원격 접속) | protocol |
+| ide | IDE 엔진(편집기, LSP, git, 워크트리, 검색, 터미널 화면·holder) | core, protocol |
+| ai | AI 엔진(에이전트 CLI, 봇, orchestration, 대화 기록, 사용량, 위키) | ide, core, protocol |
+| daemon | 데몬 바이너리, 소켓·서비스·OS 연동 | ai, ide, core, protocol |
 | client | 프런트엔드가 데몬에 붙는 연결 라이브러리 | protocol |
 | frontend | CLI, 데스크톱 GUI, 모바일 FFI 브리지 | client, protocol |
 | tooling | xtask 같은 빌드 도구(배포하지 않음) | 전부 |

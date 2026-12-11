@@ -15,12 +15,20 @@ description = "Wire types shared by every component: RPC messages, frame format,
 may_use = []
 
 [layers.core]
-description = "Daemon-side domain logic: PTY/holder, agent state, layout, git, orchestration."
+description = "Shared daemon-side foundations: store, platform, status, remote access."
 may_use = ["protocol"]
+
+[layers.ide]
+description = "IDE engine: editor, LSP, git, worktrees, search, terminal screen and holder."
+may_use = ["core", "protocol"]
+
+[layers.ai]
+description = "AI engine: agent CLIs, bots, orchestration, transcripts, usage, wiki."
+may_use = ["ide", "core", "protocol"]
 
 [layers.daemon]
 description = "The daemon binary: wires core to sockets, services and OS integration."
-may_use = ["core", "protocol"]
+may_use = ["ai", "ide", "core", "protocol"]
 
 [layers.client]
 description = "Connection library used by every front end to talk to the daemon, and editor helpers shared by front ends."
@@ -32,7 +40,7 @@ may_use = ["client", "protocol"]
 
 [layers.tooling]
 description = "Build and maintenance tools (xtask). Never shipped."
-may_use = ["protocol", "core", "daemon", "client", "frontend"]
+may_use = ["protocol", "core", "ide", "ai", "daemon", "client", "frontend"]
 
 [crates]
 # crate-name = "layer"
