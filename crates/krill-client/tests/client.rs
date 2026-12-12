@@ -6,6 +6,8 @@
 mod fixture;
 #[path = "client/peer.rs"]
 mod peer;
+#[path = "client/watch.rs"]
+mod watch;
 
 use std::sync::Barrier;
 use std::thread;

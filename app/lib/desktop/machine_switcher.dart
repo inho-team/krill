@@ -11,7 +11,7 @@ import '../l10n/app_localizations.dart';
 import '../model/machine_state.dart';
 import '../platform/window_chrome.dart';
 import '../src/rust/api/machines.dart' as bridge;
-import '../src/rust/api/session.dart' as bridge;
+import '../src/rust/api/watch.dart';
 import '../theme/tokens.dart';
 import 'shell.dart';
 
@@ -128,10 +128,11 @@ class _DesktopHomeState extends State<DesktopHome> with WindowListener {
   }
 
   MachineState _stateFor(bridge.MachineInfo info) => MachineState(
-    open: () => bridge.connect(
+    watch: () => watchMachine(
       appDir: _appDir,
       machineId: info.id,
       daemonExe: Platform.environment['KRILL_DAEMON_EXE'],
+      retryDelayMs: 1000,
     ),
   );
 

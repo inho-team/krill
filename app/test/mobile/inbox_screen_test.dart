@@ -34,7 +34,7 @@ class _Machine extends MachineState {
         'created_at': 1,
         if (done) 'done_at': 2,
       },
-      super(open: () async => throw StateError('unexpected connection'));
+      super(watch: () => throw StateError('unexpected connection'));
 
   final JsonObject item;
   bool live;

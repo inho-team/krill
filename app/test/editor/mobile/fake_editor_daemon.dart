@@ -6,7 +6,7 @@ import 'package:krill_app/model/protocol.dart';
 
 class FakeEditorDaemon extends MachineState implements EditorRpc {
   FakeEditorDaemon({this.termsById = const {}})
-    : super(open: () async => throw StateError('fixture'));
+    : super(watch: () => throw StateError('fixture'));
 
   final Map<int, TermInfo> termsById;
   final calls = <(String, JsonObject)>[];

@@ -24,6 +24,8 @@ const CLIENT_KIND: Option<&str> = Some("desktop");
 #[frb(opaque)]
 pub struct Session {
     client: Arc<Client>,
+    /// Whether dropping this handle closes the connection; false when a watch owns it.
+    close_on_drop: bool,
 }
 
 /// Connects to a local or previously paired daemon.
@@ -31,8 +33,26 @@ pub struct Session {
 /// # Errors
 /// Returns an error when credentials or local session paths are unavailable,
 /// the connection fails, or the server speaks a different protocol version.
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Flutter Rust Bridge passes owned arguments"
+)]
 pub fn connect(app_dir: String, machine_id: String, daemon_exe: Option<String>) -> Result<Session> {
-    let client = if machine_id == LOCAL_ID {
+    let client = open_client(&app_dir, &machine_id, daemon_exe.as_deref())?;
+    Ok(Session::new(Arc::new(client), true))
+}
+
+/// Opens a negotiated client for a local or paired machine.
+///
+/// # Errors
+/// Returns an error when credentials or local session paths are unavailable,
+/// the connection fails, or the server speaks a different protocol version.
+pub(crate) fn open_client(
+    app_dir: &str,
+    machine_id: &str,
+    daemon_exe: Option<&str>,
+) -> Result<Client> {
+    if machine_id == LOCAL_ID {
         let paths = SessionPaths::resolve()?;
         let executable = match daemon_exe {
             Some(exe) => PathBuf::from(exe),
@@ -45,18 +65,24 @@ pub fn connect(app_dir: String, machine_id: String, daemon_exe: Option<String>) 
                 std::env::consts::EXE_SUFFIX,
             ),
         };
-        Client::connect_as(&ConnectOptions::new(paths, executable), CLIENT_KIND)?
+        Ok(Client::connect_as(
+            &ConnectOptions::new(paths, executable),
+            CLIENT_KIND,
+        )?)
     } else {
-        let target = machines::target(&PathBuf::from(app_dir), &machine_id)?;
-        drop(machine_id);
-        Client::connect_remote_as(&target, CLIENT_KIND)?
-    };
-    Ok(Session {
-        client: Arc::new(client),
-    })
+        let target = machines::target(&PathBuf::from(app_dir), machine_id)?;
+        Ok(Client::connect_remote_as(&target, CLIENT_KIND)?)
+    }
 }
 
 impl Session {
+    pub(super) fn new(client: Arc<Client>, close_on_drop: bool) -> Self {
+        Self {
+            client,
+            close_on_drop,
+        }
+    }
+
     /// Invokes a method with JSON parameters and returns the JSON result.
     ///
     /// # Errors
@@ -137,7 +163,9 @@ impl Session {
 
 impl Drop for Session {
     fn drop(&mut self) {
-        self.client.close();
+        if self.close_on_drop {
+            self.client.close();
+        }
     }
 }
 
@@ -295,6 +323,7 @@ mod multiplex_tests {
             Client::connect_unversioned(&ConnectOptions::new(paths, PathBuf::new())).unwrap();
         let session = Session {
             client: Arc::new(client),
+            close_on_drop: true,
         };
         let runtime = SimpleAsyncRuntime::default();
         runtime.0.block_on(async {

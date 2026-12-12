@@ -9,7 +9,7 @@ import '../model/agents.dart';
 import '../model/machine_state.dart';
 import '../model/protocol.dart';
 import '../src/rust/api/machines.dart';
-import '../src/rust/api/session.dart' as bridge;
+import '../src/rust/api/watch.dart';
 import 'machines_store.dart';
 
 typedef SessionKey = (String machineId, int terminalId);
@@ -30,9 +30,11 @@ class Fleet extends ChangeNotifier {
     : _create =
           create ??
           ((machine) => MachineState(
-            open: () =>
-                bridge.connect(appDir: store.appDir!, machineId: machine.id),
-            retryDelay: const Duration(seconds: 30),
+            watch: () => watchMachine(
+              appDir: store.appDir!,
+              machineId: machine.id,
+              retryDelayMs: 30000,
+            ),
           )) {
     store.addListener(_changedStore);
   }

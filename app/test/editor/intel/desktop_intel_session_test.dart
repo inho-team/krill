@@ -30,7 +30,7 @@ class _Bridge extends FakeIntelBridge {
 }
 
 class _Machine extends MachineState {
-  _Machine() : super(open: () => throw StateError('Unused connection'));
+  _Machine() : super(watch: () => throw StateError('Unused connection'));
 
   final events = StreamController<JsonObject>.broadcast();
 

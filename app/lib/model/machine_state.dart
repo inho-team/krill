@@ -6,40 +6,38 @@ import '../editor/protocol.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart';
 
-import '../bridge/subscription.dart';
 import '../inbox/inbox_badge.dart';
 import '../src/rust/api/session.dart';
+import '../src/rust/api/watch.dart';
 import 'protocol.dart';
 
 enum ConnectionPhase { connecting, live, reconnecting }
 
+/// Mirrors one machine for the UI on top of a Rust [MachineWatch].
+///
+/// The connection, retry and refresh logic lives in Rust; this class turns
+/// its updates into Dart models and keeps unchanged terminals identical so
+/// widgets can skip rebuilding them.
 class MachineState extends ChangeNotifier {
-  MachineState({
-    required Future<Session> Function() open,
-    this.retryDelay = const Duration(seconds: 1),
-  }) : _openSession = open;
+  MachineState({required MachineWatch Function() watch}) : _createWatch = watch;
 
-  final Future<Session> Function() _openSession;
-  final Duration retryDelay;
-  final Map<int, TermInfo> _terms = {};
-  final Set<int> _dirtyTerms = {};
-  Future<void>? _termRefresh;
-  bool _refreshAll = false;
-  bool _layoutDirty = false;
-  bool _loadingLayout = false;
-  int _snapshotEpoch = 0;
+  final MachineWatch Function() _createWatch;
+  MachineWatch? _watch;
+  StreamSubscription<WatchUpdate>? _updates;
+  Map<int, WatchTerm> _sources = const {};
+  Map<int, TermInfo> _terms = const {};
+  String? _layoutJson;
   Layout _layout = const Layout();
   ConnectionPhase _phase = ConnectionPhase.connecting;
   Session? _session;
-  StreamSubscription<String>? _events;
-  Timer? _retry;
-  int _generation = 0;
+  BigInt? _sessionGeneration;
   bool _started = false;
   bool _disposed = false;
-  bool _waitingForSnapshot = false;
   Object? _lastError;
   StreamController<JsonObject>? _rawEvents;
   StreamController<void>? _reconnected;
+  // Rust reports a reconnect before the live state it belongs to.
+  bool _pendingReconnected = false;
   InboxBadge? _inboxBadge;
 
   Stream<JsonObject> get rawEvents => _disposed
@@ -54,7 +52,7 @@ class MachineState extends ChangeNotifier {
   /// The Inbox badge for the live connection, if any.
   InboxBadge? get inboxBadge => _inboxBadge;
 
-  Map<int, TermInfo> get terms => Map.unmodifiable(_terms);
+  Map<int, TermInfo> get terms => _terms;
   Layout get layout => _layout;
   ConnectionPhase get phase => _phase;
   Session? get session => _session;
@@ -63,14 +61,20 @@ class MachineState extends ChangeNotifier {
   Future<void> start() async {
     if (_started || _disposed) return;
     _started = true;
-    await _subscribe();
+    final watch = _createWatch();
+    _watch = watch;
+    _updates = watch.start().listen(
+      _handle,
+      onError: (Object error) {
+        if (_disposed) return;
+        _lastError = error;
+        notifyListeners();
+      },
+    );
   }
 
   void reconnect() {
-    if (_phase != ConnectionPhase.reconnecting || _retry == null) return;
-    _retry?.cancel();
-    _retry = null;
-    unawaited(_subscribe());
+    if (!_disposed) _watch?.reconnect();
   }
 
   Future<JsonObject> call(String method, [JsonObject params = const {}]) async {
@@ -85,231 +89,104 @@ class MachineState extends ChangeNotifier {
     if (_disposed || layout.rev < _layout.rev) return;
     _layout = layout;
     notifyListeners();
+    _watch?.acceptLayout(json: jsonEncode(layout.toJson()));
   }
 
   Future<void> refreshTerm(int id) {
-    if (_session == null || _phase != ConnectionPhase.live || _disposed) {
+    final watch = _watch;
+    if (watch == null || _phase != ConnectionPhase.live || _disposed) {
       throw const RpcFailure(-32004, 'unavailable');
     }
-    return _queueTermRefresh(id);
+    return _refresh(watch, id);
   }
 
-  Future<void> _subscribe() async {
-    final generation = ++_generation;
-    try {
-      final connected = await _openSession();
-      if (!_current(generation)) {
-        connected.dispose();
-        return;
-      }
-      final old = _session;
-      _session = connected;
-      if (!identical(old, connected)) old?.dispose();
-      _waitingForSnapshot = true;
-      _events = subscriptionLines(connected.events).listen(
-        (line) {
-          if (!_current(generation)) return;
-          try {
-            _handle(generation, Event.fromJson(jsonDecode(line) as JsonObject));
-          } catch (error) {
-            if (_waitingForSnapshot) {
-              _lost(generation, error);
-            } else {
-              _lastError = error;
-            }
-          }
-        },
-        onError: (Object error) => _lost(generation, error),
-        onDone: () => _lost(generation),
-      );
-    } on Exception catch (error) {
-      _lost(generation, error);
+  void _handle(WatchUpdate update) {
+    // Rust closes in the background, so updates can trail dispose().
+    if (_disposed) return;
+    switch (update) {
+      case WatchUpdate_State(:final field0):
+        _apply(field0);
+      case WatchUpdate_Event(:final field0):
+        _forward(field0);
+      case WatchUpdate_Reconnected():
+        _pendingReconnected = true;
     }
   }
 
-  void _handle(int generation, Event event) {
-    _rawEvents?.add(event.raw);
-    if (event.kind == EventKind.snapshot) {
-      final reconnecting = _phase == ConnectionPhase.reconnecting;
-      _snapshotEpoch++;
-      _dirtyTerms.clear();
-      _refreshAll = false;
-      final fresh = {for (final term in event.terms) term.id: _timestamp(term)};
-      _terms
-        ..clear()
-        ..addAll(fresh);
-      _phase = ConnectionPhase.live;
-      _waitingForSnapshot = false;
-      _lastError = null;
-      _queueLayoutRefresh();
-      // Broadcast before attaching the new badge, which already counts on start.
-      if (reconnecting) _reconnected?.add(null);
-      _inboxBadge ??= InboxBadge(call, rawEvents, reconnected)
-        ..addListener(notifyListeners);
-      notifyListeners();
+  void _apply(WatchSnapshot snapshot) {
+    _lastError = snapshot.lastError;
+    _terms = _merge(snapshot.terms);
+    _applyLayout(snapshot.layoutJson);
+    _phase = switch (snapshot.phase) {
+      WatchPhase.connecting => ConnectionPhase.connecting,
+      WatchPhase.live => ConnectionPhase.live,
+      WatchPhase.reconnecting => ConnectionPhase.reconnecting,
+    };
+    if (_phase == ConnectionPhase.live) {
+      _refreshSession(snapshot.generation);
+      // Listeners call back right away, so they must see the live state;
+      // broadcast before attaching the new badge, which counts on its own.
+      if (_pendingReconnected) {
+        _pendingReconnected = false;
+        _reconnected?.add(null);
+      }
+      if (_session != null) {
+        _inboxBadge ??= InboxBadge(call, rawEvents, reconnected)
+          ..addListener(notifyListeners);
+      }
+    } else {
+      _disposeInboxBadge();
+    }
+    notifyListeners();
+  }
+
+  Map<int, TermInfo> _merge(List<WatchTerm> incoming) {
+    final sources = <int, WatchTerm>{};
+    final terms = <int, TermInfo>{};
+    for (final term in incoming) {
+      final previous = _sources[term.id];
+      final reused = _terms[term.id];
+      sources[term.id] = term;
+      terms[term.id] =
+          previous != null && reused != null && _sameTerm(previous, term)
+          ? reused
+          : TermInfo.fromWatch(term);
+    }
+    _sources = sources;
+    return Map.unmodifiable(terms);
+  }
+
+  void _applyLayout(String? json) {
+    if (json == null || json == _layoutJson) return;
+    _layoutJson = json;
+    try {
+      final layout = Layout.fromJson(jsonDecode(json) as JsonObject);
+      // A layout accepted locally may be newer than the one Rust reports.
+      if (layout.rev >= _layout.rev) _layout = layout;
+    } catch (error) {
+      _lastError = error;
+    }
+  }
+
+  void _refreshSession(BigInt generation) {
+    if (generation == _sessionGeneration) return;
+    final next = _watch?.session();
+    // Borrowed sessions do not own the connection, so disposing only frees
+    // the handle.
+    _session?.dispose();
+    _session = next;
+    _sessionGeneration = next == null ? null : generation;
+  }
+
+  void _forward(String line) {
+    final JsonObject event;
+    try {
+      event = jsonDecode(line) as JsonObject;
+    } catch (error) {
+      _lastError = error;
       return;
     }
-    if (event.kind == EventKind.missed) _waitingForSnapshot = true;
-    if (_waitingForSnapshot) return;
-
-    switch (event.kind) {
-      case EventKind.created ||
-          EventKind.status ||
-          EventKind.size ||
-          EventKind.exited ||
-          EventKind.agent:
-        final id = event.id;
-        if (id == null) return;
-        if (event.kind == EventKind.status && event.seq != null) {
-          final old = _terms[id] ?? TermInfo(id: id);
-          if (event.seq! >= old.statusSeq) {
-            _terms[id] = old.withStatus(
-              event.status,
-              event.seq!,
-              old.status == event.status ? old.statusChangedAt : DateTime.now(),
-            );
-            notifyListeners();
-          }
-        }
-        if (_current(generation)) unawaited(_queueTermRefresh(id));
-      case EventKind.layout:
-        if (event.rev == null || event.rev! > _layout.rev) {
-          _queueLayoutRefresh();
-        }
-      case EventKind.snapshot ||
-          EventKind.missed ||
-          EventKind.doc ||
-          EventKind.other:
-        break;
-    }
-  }
-
-  Future<void> _queueTermRefresh(int id) {
-    _markDirtyTerms([id]);
-    if (_termRefresh case final current?) return current;
-
-    final refresh = Future<void>.microtask(_drainTermRefreshes);
-    _termRefresh = refresh;
-    // Event-driven refreshes may have no caller awaiting the result.
-    unawaited(refresh.then<void>((_) {}, onError: (Object _, StackTrace _) {}));
-    return refresh;
-  }
-
-  void _markDirtyTerms(Iterable<int> ids) {
-    if (_refreshAll) return;
-    _dirtyTerms.addAll(ids);
-    if (_dirtyTerms.length >= 4096) {
-      _refreshAll = true;
-      _dirtyTerms.clear();
-    }
-  }
-
-  Future<void> _drainTermRefreshes() async {
-    try {
-      while (!_disposed && (_refreshAll || _dirtyTerms.isNotEmpty)) {
-        final session = _session;
-        if (session == null || _phase != ConnectionPhase.live) break;
-        final generation = _generation;
-        final epoch = _snapshotEpoch;
-        final all = _refreshAll;
-        final pending = Set<int>.of(_dirtyTerms);
-        _refreshAll = false;
-        _dirtyTerms.clear();
-        try {
-          final result = await _call(session, 'ls', const {});
-          if (!_current(generation) || epoch != _snapshotEpoch) continue;
-          final entries = (result['terms'] as List<dynamic>).cast<JsonObject>();
-          final fresh = {
-            for (final entry in entries)
-              if (all || pending.contains(entry['id']))
-                entry['id'] as int: TermInfo.fromJson(entry),
-          };
-          final updated = all ? {..._terms.keys, ...fresh.keys} : pending;
-          for (final id in updated) {
-            final term = fresh[id];
-            final old = _terms[id];
-            final changedDuringRead = _refreshAll || _dirtyTerms.contains(id);
-            if (term == null) {
-              if (!changedDuringRead) _terms.remove(id);
-            } else if (old != null &&
-                (term.statusSeq < old.statusSeq ||
-                    (changedDuringRead && term.statusSeq == old.statusSeq))) {
-              _terms[id] = term.withStatus(
-                old.status,
-                old.statusSeq,
-                old.statusChangedAt,
-              );
-            } else {
-              _terms[id] = _timestamp(term, observingEvent: true);
-            }
-          }
-          notifyListeners();
-        } catch (error) {
-          if (!_current(generation) || epoch != _snapshotEpoch) continue;
-          _lastError = error;
-          _refreshAll = _refreshAll || all;
-          if (_refreshAll) {
-            _dirtyTerms.clear();
-          } else {
-            _markDirtyTerms(pending);
-          }
-          rethrow;
-        }
-      }
-    } finally {
-      _termRefresh = null;
-    }
-  }
-
-  void _queueLayoutRefresh() {
-    _layoutDirty = true;
-    if (!_loadingLayout) unawaited(_drainLayoutRefreshes());
-  }
-
-  Future<void> _drainLayoutRefreshes() async {
-    _loadingLayout = true;
-    try {
-      while (!_disposed && _layoutDirty) {
-        final session = _session;
-        if (session == null || _phase != ConnectionPhase.live) break;
-        final generation = _generation;
-        _layoutDirty = false;
-        try {
-          final result = await _call(session, 'layout.get', const {});
-          if (_current(generation)) acceptLayout(Layout.fromJson(result));
-        } catch (error) {
-          if (_current(generation)) _lastError = error;
-        }
-      }
-    } finally {
-      _loadingLayout = false;
-    }
-  }
-
-  TermInfo _timestamp(TermInfo term, {bool observingEvent = false}) {
-    final old = _terms[term.id];
-    final time = old == null
-        ? (observingEvent && term.status != null ? DateTime.now() : null)
-        : (old.status == term.status ? old.statusChangedAt : DateTime.now());
-    return term.withStatus(term.status, term.statusSeq, time);
-  }
-
-  bool _current(int generation) => !_disposed && generation == _generation;
-
-  void _lost(int generation, [Object? error]) {
-    if (!_current(generation)) return;
-    _generation++;
-    unawaited(_events?.cancel());
-    _events = null;
-    _dirtyTerms.clear();
-    _refreshAll = false;
-    _layoutDirty = false;
-    _lastError = error;
-    _phase = ConnectionPhase.reconnecting;
-    _disposeInboxBadge();
-    notifyListeners();
-    _retry?.cancel();
-    _retry = Timer(retryDelay, reconnect);
+    _rawEvents?.add(Map.unmodifiable(event));
   }
 
   void _disposeInboxBadge() {
@@ -321,12 +198,61 @@ class MachineState extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _disposeInboxBadge();
-    _retry?.cancel();
-    unawaited(_events?.cancel());
+    unawaited(_updates?.cancel());
+    _updates = null;
+    _watch?.close();
+    _watch?.dispose();
+    _watch = null;
     _session?.dispose();
+    _session = null;
     unawaited(_rawEvents?.close());
     unawaited(_reconnected?.close());
     super.dispose();
+  }
+}
+
+bool _sameTerm(WatchTerm a, WatchTerm b) =>
+    a.id == b.id &&
+    a.label == b.label &&
+    a.agent == b.agent &&
+    a.cwd == b.cwd &&
+    a.state == b.state &&
+    a.status == b.status &&
+    a.statusSeq == b.statusSeq &&
+    a.cols == b.cols &&
+    a.rows == b.rows &&
+    a.sizeMode == b.sizeMode &&
+    a.restoreAtMs == b.restoreAtMs &&
+    a.exitCode == b.exitCode &&
+    a.exitSignal == b.exitSignal &&
+    a.statusChangedAtMs == b.statusChangedAtMs &&
+    _samePrompt(a.prompt, b.prompt);
+
+// The generated `==` compares the list fields by reference.
+bool _samePrompt(WatchPrompt? a, WatchPrompt? b) {
+  if (a == null || b == null) return a == b;
+  if (a.kind != b.kind ||
+      a.title != b.title ||
+      a.fingerprint != b.fingerprint ||
+      !listEquals(a.body, b.body) ||
+      a.options.length != b.options.length) {
+    return false;
+  }
+  for (var i = 0; i < a.options.length; i++) {
+    final left = a.options[i];
+    final right = b.options[i];
+    if (left.index != right.index || left.label != right.label) return false;
+  }
+  return true;
+}
+
+Future<void> _refresh(MachineWatch watch, int id) async {
+  try {
+    await watch.refreshTerm(id: id);
+  } on AnyhowException catch (error) {
+    final failure = RpcFailure.parse(error.message);
+    if (failure != null) throw failure;
+    rethrow;
   }
 }
 

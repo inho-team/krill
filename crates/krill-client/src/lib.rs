@@ -3,6 +3,7 @@
 pub mod attach;
 pub mod connect;
 pub mod events;
+pub mod watch;
 
 mod connection;
 mod error;

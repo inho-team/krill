@@ -20,6 +20,7 @@
 - git 소스 컨트롤(데몬 RPC·`krill git` CLI, 데스크톱 패널·커밋 기록, 폰 변경 사항 화면)
 - 앱 Inbox 승인(위키 묶음·봇 메모리 제안·orchestration 결정 답하기, `inbox`·`decision` 푸시. Android 알림 수신과 탭 이동은 2026-12-11 에뮬레이터에서 확인)
 - 성숙도 1단계(orca 대조 뒤 조용한 실패·데이터 손실 막기, [계획](maturity/plan.md))
+- 기기 연결 상태 Rust 이전(MachineWatch: Dart `MachineState`의 상태 기계를 `krill-client::watch`로, Windows 실기 미확인)
 
 **남은 계획:**
 
@@ -63,6 +64,71 @@
 - Windows 한글 IME 확인(3단계).
 - 3단계: 분할, 탭, 워크트리 전환, 에이전트 상태 표시, 4분할 메모리 재측정.
 - 터미널 목록 갱신은 2초마다 UI 스레드에서 `ls`를 부른다. 느려지면 백그라운드로 옮긴다.
+- 연결·터미널 붙이기·새 터미널은 아직 UI 스레드에서 동기로 부른다. 3단계에서 작업 공간과 함께 비동기로 바꾼다.
+
+### 최종 리뷰 반영
+
+- 키 입력은 `input::Writer`가 큐로 받아 별도 스레드에서 데몬에 보낸다. 키마다 UI 스레드가 데몬 응답을 기다리지 않는다.
+- 터미널 목록 조회가 실패하면 연결을 버리고 "다시 연결" 화면을 보인다. 격리 데몬을 종료한 뒤 버튼을 눌러 같은 셸에 다시 붙고 입력이 전달되는 것을 확인했다.
+- `scripts/check-rust.sh`는 `krill-desktop` 시험 전에 `krill-daemon`을 빌드한다.
+- 반영 뒤 `scripts/check-rust.sh` 통과: Rust 시험 1,574개 통과, 실패 0개, 기본 제외 6개. PR #9 검사 19개 통과.
+
+## 2026-12-12 기기 연결 상태 Rust 이전(MachineWatch)
+
+브랜치 `feat/mobile-machine-watch`(`main` `724f7266`에서 분기)에서 Dart `MachineState`가 맡던 기기 연결 상태 기계를 Rust로 옮겼다. [설계](../superpowers/specs/2026-12-11-krill-machine-watch-design.md)
+
+- `krill-client::watch`에 입출력 없는 상태 `WatchState`와 구동기 `Watch`를 두었다. 연결·재연결, 이벤트 처리(`snapshot`·`missed`·`status` seq·`layout` rev), `ls`·`layout.get` 묶음 갱신, 상태 변경 시각을 Rust가 처리한다. 기기 하나당 이벤트 스레드와 처리 스레드 두 개를 쓴다.
+- `krill-bridge::api::watch`가 `MachineWatch`와 `WatchUpdate`(스냅샷·원본 이벤트·재연결됨) 스트림을 Flutter에 노출한다. 닫기는 UI 스레드를 막지 않는다.
+- Dart `MachineState`는 공개 API를 유지하는 어댑터가 됐다. 모바일 `Fleet`(재연결 30초)과 Flutter 데스크톱(1초)이 같은 구현을 쓴다.
+- 병합 전 리뷰를 반영했다. Dart 어댑터는 `Reconnected`를 받으면 표시만 해 두고, 다음 live 상태와 세션을 반영한 뒤 재연결 알림을 보내고 그다음에 새 Inbox 배지를 붙인다(재연결 직후 편집기·SCM 호출이 `-32004`로 실패하던 문제). 실패한 `ls` 재시도는 터미널 이벤트나 `refresh` 요청이 있을 때만 다시 연다. 진행 중인 `ls`가 실패하면 그사이 들어온 `refresh`도 그 오류를 받는지, 끊긴 연결의 줄이 버려지는지를 가짜 데몬 테스트로 확인한다.
+- `Watch` 구동기와 브리지 통합 테스트는 unix 전용(`#[cfg(unix)]`)이다. Windows(데스크톱 원격 모드)는 실제 앱에서 확인하지 않았다(미확인).
+
+### 검사
+
+- `RUST_TEST_THREADS=2 CARGO_BUILD_JOBS=4 scripts/check-rust.sh`가 통과했다. Rust 테스트 1,538개 통과, 실패 0개, 기존 제외 6개다. `cargo deny`의 경고 9건(중복 버전 8건, `allo-isolate` 라이선스 선언 누락 1건)은 기존 경고다. 앞선 `RUST_TEST_THREADS=4` 실행에서는 1,536개가 통과하고 `agents::agent_run_passes_settings_and_env`(데몬 응답 시간 초과)와 `run_after_holder_empty_exit_uses_new_holder`(`Disconnected`)가 실패했다. 두 테스트는 단독으로 세 번씩 다시 돌렸을 때 모두 통과했다.
+- `cargo build --release --locked`는 경고 없이 통과했다.
+- `flutter analyze`는 문제 0건, 릴리스 Rust 브리지(`KRILL_BRIDGE_DYLIB`)를 쓴 `flutter test`는 529개가 통과했다.
+
+### 동작 확인
+
+에뮬레이터·시뮬레이터와 이 맥북의 격리 데몬(`KRILL_HOME`과 `KRILL_SESSION`을 `/tmp` 아래로 지정)으로 확인했다. 데몬은 `127.0.0.1`에서만 원격 연결을 받고, Android는 `adb reverse`로 연결했다. 터미널 10개는 `agent = claude`와 이름을 붙인 셸로 만들었다. 실기는 미확인이다.
+
+| 항목 | 결과 |
+| --- | --- |
+| Android 세션 목록 | Android 16(API 36) `krill-api36`에서 Release APK를 ‘주소 붙여넣기’로 페어링했다. M1에 ‘대기 10개’와 세션 10개가 표시됐다. |
+| Android 데몬 재시작 | 데몬을 멈추자 연결 줄에 ‘오프라인’과 재연결 버튼이 나타났다. 데몬을 다시 띄운 뒤 버튼을 누르지 않아도 24초 만에 연결 줄이 사라지고 live로 돌아왔다(재시도 간격 30초). 재연결 버튼을 누른 시험에서는 2초 안에 돌아왔다. |
+| Android 백그라운드 복귀 | 홈으로 보내자 데몬의 원격 연결 수가 1에서 0이 됐고 앱의 `krill-watch`·`krill-watch-eve`·원격 연결 스레드가 모두 사라졌다. 앱으로 돌아오자 연결 1개와 네 스레드가 다시 생겼다. |
+| Android 터미널 열기 | 세션 → 터미널로 전환에서 폰 크기(50×31)로 붙었다. 앱에서 입력한 `echo MW_TERM_$((6*7))`의 결과 `MW_TERM_42`를 데몬의 `term.read`로 확인했다. |
+| macOS 세션 목록·레이아웃 | 릴리스 앱의 사이드바에 세션 10개가 표시됐다. 데몬에서 터미널 생성·종료와 space 이름 변경(`layout.set`)을 일으키자 앱이 `ls` 6회와 `layout.get` 1회로 반영했다. 사이드바로 다른 탭을 열면 그 터미널 하나만 붙었고, 오른쪽 분할은 새 터미널 하나만 붙였다. |
+| macOS 다시 붙지 않음 | 앱과 데몬 사이에 메서드 이름만 기록하는 소켓 중계를 두고 `attach` 호출을 셌다. 위 이벤트와 레이아웃 변경 동안 이미 붙은 터미널의 `attach`는 0건이었다. |
+| macOS 데몬 재시작 | 데몬을 멈추자 상태 표시줄 경고와 페인의 ‘재연결 중…’이 나타났다. 1초 간격으로 다시 시도해 데몬이 뜬 직후 연결됐다. 보이는 페인 둘이 `resume`과 함께 한 번씩 다시 붙었고, 이후 이벤트에서는 다시 붙지 않았다. |
+
+### 메모리
+
+모든 값은 `main`(`724f7266`) 빌드와 이 브랜치 빌드를 번갈아 실행해 쟀다. 페어링한 기기 1대, 터미널 10개, 세션 목록 화면, 실행 60초 뒤 유휴 상태다.
+
+| 플랫폼 | 지표 | `main` 5회(중앙값) | 브랜치 5회(중앙값) | 차이 |
+| --- | --- | --- | --- | --- |
+| Android Release APK | TOTAL PSS KiB | 90,898 · 89,150 · 90,415 · 90,970 · 91,001 (90,898) | 89,763 · 89,654 · 91,482 · 90,155 · 91,476 (90,155) | −743 KiB(−0.73 MiB) |
+| iOS 시뮬레이터 Debug | footprint MiB | 193.16 · 203.85 · 192.52 · 192.94 · 194.72 (193.16) | 193.42 · 192.27 · 187.99 · 188.55 · 196.25 (192.27) | −0.89 MiB |
+
+Android는 합격선(중앙값 증가 +5 MiB 이하)을 통과했다. `adb shell dumpsys meminfo dev.krill.app`의 TOTAL PSS를 읽었고 에뮬레이터는 `-gpu swiftshader_indirect`로 띄웠다. 두 APK는 같은 디버그 키로 서명해 앱 데이터를 유지한 채 바꿔 설치했다. iOS 27.2 시뮬레이터 `KrillMobileAcceptance`는 Debug 빌드만 가능해서 기록만 한다. 페어링 정보는 제품 브리지로 등록한 뒤 앱 데이터 디렉터리에 복사했다.
+
+macOS 데스크톱은 `app/tool/measure.py`(터미널 10개, 4개 분할 표시)로 번갈아 3회 쟀다. GUI footprint는 `main` 151.49·157.00·135.08 MiB(중앙값 151.49), 브랜치 151.19·160.41·147.02 MiB(중앙값 151.19)로 차이는 −0.30 MiB였다. 기록만 한다.
+
+### 참고
+
+- 이 맥북의 기본 JDK 17로는 Release APK의 `lintVitalAnalyzeRelease`가 `List.removeLast()` 오류로 실패했다. `JAVA_HOME`을 JDK 21로 지정해 두 빌드를 만들었다.
+- 생성 코드는 병합 전 리뷰에서 다시 만들어 커밋했다.
+
+### main 병합
+
+`main`(`25e1994c`, 엔진 분리·Rust 1.100.1)을 병합했다. frb 생성 파일 충돌은 1.100.1로 다시 생성해 풀었다.
+
+- fmt·clippy·doc 통과. `cargo test --workspace`는 1,572개 통과, 실패 3개(`krill` CLI `events_reconnect_after_daemon_restart`·`kill_defaults_to_hangup`, 데몬 `layout::terminal_close_retries_unconfirmed_exit_across_daemon_restart`)였다. 부하 평균 100 이상에서 돌았고, 세 시험은 단독으로 세 번씩 모두 통과했다. 이 브랜치가 고치지 않은 크레이트다. `cargo deny` 통과.
+- `cargo build --release --locked` 경고 0건.
+- `flutter analyze` 문제 0건. `flutter test`는 529개 통과, 10개 건너뜀, 실패 1개(`line_diff_test.dart`의 200 ms 한도 시험이 동시 빌드 중 280 ms). 단독으로 세 번 통과했다.
+- `krill-bridge` 통합 테스트(`tests/bridge.rs`의 `/tmp/kbr-*` 픽스처)가 끝난 뒤 holder 프로세스가 남는 경우가 있었다. 이번 실행에서 남은 세 개를 종료했다. 이 브랜치에서 바꾸지 않은 기존 테스트다.
 
 ## 2026-12-12 엔진 크레이트 분리와 툴체인 1.100.1(Rust 데스크톱 전환 1단계)
 
