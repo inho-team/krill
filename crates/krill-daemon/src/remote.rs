@@ -13,6 +13,7 @@ use krill_protocol::api::{
     RemoteDevice, RemoteDevicesResult, RemotePairOfferResult, RemoteStatusResult,
 };
 use krill_protocol::paths::SessionPaths;
+use krill_protocol::push::PushScreen;
 use krill_protocol::remote::{DEFAULT_PORT, KeyPair, PairOffer};
 use krill_protocol::rpc::RpcError;
 use serde::{Deserialize, Serialize};
@@ -31,6 +32,28 @@ pub(crate) struct Remote {
     server: Weak<Server>,
     state: Mutex<State>,
     push_gateway: Mutex<Option<String>>,
+}
+
+pub(crate) struct DeviceConnection {
+    pub(crate) id: Box<str>,
+    screen: Mutex<Option<PushScreen>>,
+}
+
+impl DeviceConnection {
+    fn new(id: String) -> Self {
+        Self {
+            id: id.into_boxed_str(),
+            screen: Mutex::default(),
+        }
+    }
+
+    pub(crate) fn set_screen(&self, screen: Option<PushScreen>) {
+        *lock(&self.screen) = screen;
+    }
+
+    fn is_viewing(&self, screen: PushScreen) -> bool {
+        *lock(&self.screen) == Some(screen)
+    }
 }
 
 #[derive(Default)]
@@ -148,10 +171,10 @@ impl Remote {
         Ok(())
     }
 
-    pub(crate) fn is_connected(&self, id: &str) -> bool {
+    pub(crate) fn is_viewing(&self, id: &str, screen: PushScreen) -> bool {
         lock(&self.state)
             .running()
-            .is_some_and(|active| active.peers.registry().connected(id))
+            .is_some_and(|active| active.peers.registry().is_viewing(id, screen))
     }
 
     pub(crate) fn offer(&self, store: &StoreHandle) -> Result<RemotePairOfferResult, RpcError> {

@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use krill_protocol::remote::KeyPair;
+use krill_protocol::{push::PushScreen, remote::KeyPair};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::io::Errno;
 
@@ -15,7 +15,7 @@ use crate::runtime::diagnostic;
 use crate::server::Server;
 use crate::store_handle::StoreHandle;
 
-use super::{lock, now, session};
+use super::{DeviceConnection, lock, now, session};
 
 const MAX_HANDSHAKES: usize = 8;
 const MAX_HANDSHAKES_PER_IP: usize = 2;
@@ -315,11 +315,15 @@ pub(super) struct Registry {
 struct Entry {
     socket: TcpStream,
     source: IpAddr,
-    device: Option<String>,
+    device: Option<Arc<DeviceConnection>>,
     rpc: Option<UnixStream>,
 }
 
 impl Entry {
+    fn device(&self, id: &str) -> Option<&DeviceConnection> {
+        self.device.as_deref().filter(|device| &*device.id == id)
+    }
+
     fn shutdown(&self) {
         if let Some(rpc) = &self.rpc {
             drop(rpc.shutdown(Shutdown::Both));
@@ -406,14 +410,21 @@ impl Registry {
     pub(super) fn connected(&self, id: &str) -> bool {
         self.entries
             .values()
-            .any(|entry| entry.device.as_deref() == Some(id))
+            .any(|entry| entry.device(id).is_some())
+    }
+
+    pub(super) fn is_viewing(&self, id: &str, screen: PushScreen) -> bool {
+        self.entries
+            .values()
+            .filter_map(|entry| entry.device(id))
+            .any(|device| device.is_viewing(screen))
     }
 
     pub(super) fn disconnect(&self, id: &str) {
         for entry in self
             .entries
             .values()
-            .filter(|entry| entry.device.as_deref() == Some(id))
+            .filter(|entry| entry.device(id).is_some())
         {
             entry.shutdown();
         }
@@ -437,7 +448,7 @@ impl Reservation {
         key: &[u8; 32],
         store: &StoreHandle,
         rpc: &UnixStream,
-    ) -> io::Result<String> {
+    ) -> io::Result<Arc<DeviceConnection>> {
         let rpc = rpc.try_clone()?;
         let mut registry = self.peers.registry();
         if registry.closed {
@@ -457,9 +468,10 @@ impl Reservation {
             })
             .map_err(io::Error::other)?
             .ok_or(io::ErrorKind::PermissionDenied)?;
-        entry.device = Some(device.id.clone());
+        let device = Arc::new(DeviceConnection::new(device.id));
+        entry.device = Some(Arc::clone(&device));
         entry.rpc = Some(rpc);
-        Ok(device.id)
+        Ok(device)
     }
 
     pub(super) fn finish_rpc(&self, worker: JoinHandle<()>) {
@@ -486,11 +498,12 @@ fn handshake_timeout() -> Duration {
 
 #[cfg(test)]
 mod tests {
-    use super::{AcceptBackoff, Entry, Registry};
+    use super::{AcceptBackoff, DeviceConnection, Entry, Registry};
     use rustix::io::Errno;
     use std::io::Read;
     use std::net::{TcpListener, TcpStream};
     use std::os::unix::net::UnixStream;
+    use std::sync::Arc;
     use std::time::Duration;
 
     #[test]
@@ -532,7 +545,7 @@ mod tests {
             Entry {
                 socket,
                 source: source.ip(),
-                device: Some("fixture".into()),
+                device: Some(Arc::new(DeviceConnection::new("fixture".into()))),
                 rpc: Some(rpc),
             },
         );

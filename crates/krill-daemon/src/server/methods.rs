@@ -20,8 +20,8 @@ use krill_protocol::git::{
 use krill_protocol::hello::PROTOCOL;
 #[cfg(unix)]
 use krill_protocol::push::{
-    PUSH_GATEWAY_SET, PUSH_INFO, PUSH_REGISTER, PUSH_TEST, PUSH_UNREGISTER, PushGatewaySetParams,
-    PushRegisterParams,
+    PUSH_GATEWAY_SET, PUSH_INFO, PUSH_REGISTER, PUSH_TEST, PUSH_UNREGISTER, PUSH_VIEW,
+    PushGatewaySetParams, PushRegisterParams, PushViewParams,
 };
 use krill_protocol::rpc::{Request, RpcError};
 use serde::Serialize;
@@ -158,7 +158,7 @@ pub(super) fn dispatch<'a>(
         | api::REMOTE_DEVICES
         | api::REMOTE_REVOKE => remote_call(server, &request.method, request.params),
         #[cfg(unix)]
-        PUSH_INFO | PUSH_REGISTER | PUSH_UNREGISTER | PUSH_TEST | PUSH_GATEWAY_SET => {
+        PUSH_INFO | PUSH_REGISTER | PUSH_UNREGISTER | PUSH_TEST | PUSH_GATEWAY_SET | PUSH_VIEW => {
             push_call(server, &peer.origin, &request.method, request.params)
         }
         _ => call(server, peer, &request.method, request.params),
@@ -213,6 +213,14 @@ fn push_call(
         PUSH_GATEWAY_SET => {
             let PushGatewaySetParams { url } = params(args)?;
             server.remote.set_push_gateway(url)?;
+            value(Empty {})
+        }
+        PUSH_VIEW => {
+            let ConnectionOrigin::Remote(device) = origin else {
+                return Err(rpc_error(-32000, "remote_only"));
+            };
+            let PushViewParams { screen } = params(args)?;
+            device.set_screen(screen);
             value(Empty {})
         }
         _ => {
