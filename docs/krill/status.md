@@ -20,15 +20,50 @@
 - git 소스 컨트롤(데몬 RPC·`krill git` CLI, 데스크톱 패널·커밋 기록, 폰 변경 사항 화면)
 - 앱 Inbox 승인(위키 묶음·봇 메모리 제안·orchestration 결정 답하기, `inbox`·`decision` 푸시. Android 알림 수신과 탭 이동은 2026-12-11 에뮬레이터에서 확인)
 - 성숙도 1단계(orca 대조 뒤 조용한 실패·데이터 손실 막기, [계획](maturity/plan.md))
+- 성숙도 2단계 데몬·엔진(파일·git 감시, 목록 다음 페이지, 빠른 열기 서버 검색, 검색 종료 상태, 대형·바이너리 판별)과 3단계 모바일(푸시 열람 기준·재시도, 채팅 이전 이력·전송 확인, 연결 주소 우선순위·재시도)
 - 기기 연결 상태 Rust 이전(MachineWatch: Dart `MachineState`의 상태 기계를 `krill-client::watch`로, Windows 실기 미확인)
 
 **남은 계획:**
 
-- 성숙도 2–4단계([계획](maturity/plan.md)), 채팅 전송과 PTY 입력 확인(`term.send_confirmed`) 연결
+- 성숙도 2단계 화면 항목(Rust 데스크톱으로 넘김), 3단계 나머지(사용량 관측, 잠자기 방지, 포어그라운드 프로세스 그룹 종료, Windows computer use·내장 브라우저 수명주기), 4단계 공유 위키([계획](maturity/plan.md))
 - Rust 데스크톱 전환 3단계 이후(gpui `krill-desktop`, [설계](../superpowers/specs/2026-12-11-krill-rust-desktop-design.md))
 - 공유 위키 구현([설계](../superpowers/specs/2026-12-11-krill-shared-wiki-design.md))
 - 봇 대화 원문 보관
 - 보류: Linux 검증, macOS Developer ID 서명
+
+## 2026-12-12 성숙도 2단계 데몬·엔진과 3단계 모바일
+
+[계획](maturity/plan.md)의 2단계는 사용자 결정대로 데몬·엔진 항목만 하고 화면 항목은 Rust 데스크톱 요구사항으로 넘겼다. 3단계는 모바일 항목(권고 7–9)만 먼저 했다. iOS 푸시는 Developer 계정 이후로 미뤘다. 묶음마다 실패를 먼저 재현하는 시험을 쓰고 고쳤다.
+
+| 묶음 | 내용 |
+| --- | --- |
+| 2A 감시·목록 | `fs.watch`(활성 루트·펼친 경로만, 100 ms 묶음, overflow 시 다시 읽기), `git.watch_status`(작업 트리·index·HEAD·refs, 변경이 멎은 뒤 한 번 더, `index.lock` 대기), `fs.list` 다음 페이지 커서와 점 파일·gitignore·감시 제외 필터 |
+| 2B 검색·파일 판별 | `search.files` 검색어 상위 후보(기본 32, 최대 128)와 completed·empty·truncated 구분, 최근 경로 확인, 같은 연결의 이전 요청 취소. `search.text` 종료 상태(completed·timed_out·result_cap·failed·cancelled)와 건너뛴 이유별 건수, 15초 예산. 열기에서 크기·한도와 바이너리·대형 전환 상태 |
+| 3A 푸시 | `push.view`로 폰이 보는 화면을 알리고 같은 화면일 때만 푸시 생략. 게이트웨이 도달 불가·5xx는 2초 뒤 한 번 재시도, 수락된 뒤에만 중복 억제 시각 기록 |
+| 3B 채팅 이력 | `chat.history` 이전 페이지(커서, 기본 약 1 MiB). 모바일은 위로 넘기면 읽는 위치를 유지하며 이전 페이지를 붙인다(최대 800행·4 MiB). `chat.reply`의 `confirm`으로 holder 쓰기 영수증을 받아야 전송 대기열에서 지운다 |
+| 3C 모바일 연결 | 페어링 주소를 tailnet·LAN·기타 순 최대 8개, 내부 브리지·VPN 제외. 후보 전체에 접속 기한 하나, 마지막 성공 주소 우선. `krill-client` Watch에 1·2·5·15·30·60초 재시도와 대기 상태, 전면 복귀·네트워크 변경 시 즉시 재시도 |
+| 브리지 holder 정리 | `krill-bridge` 시험이 `kill` 직후 데몬을 꺼 holder가 남던 경합을 시험 픽스처에서 고침(남는 holder 2→0). 제품 코드 변경 없음 |
+
+### 검증
+
+- 3단계 통합(PR #13, `80d63383`): `scripts/check-rust.sh` 통과(Rust 1,594개), 릴리스 빌드, 생성 바인딩 차이 없음, Flutter 537개, re_editor 93개 통과. PR CI 19개 통과.
+- 2단계 통합(PR #17, `5f57da01`, `krill-desktop` 병합 뒤): `scripts/check-rust.sh` 통과(Rust 1,647개), 릴리스 빌드, 생성 바인딩 차이 없음, `flutter analyze`, Flutter 537개, re_editor 93개 통과. PR CI 19개 통과.
+- 2B는 macOS에서만 보이던 `DeferredReply` 재내보내기 때문에 Windows 빌드가 깨져 통합 때 고쳤다(Windows 대상 교차 clippy로 확인).
+- 3C는 main에 먼저 들어온 MachineWatch와 겹쳐 재시도 정책을 Dart에서 `krill-client` Watch로 옮겨 다시 만들었다.
+- Android 에뮬레이터(`krill-api36`)에서 열람 상태 보고, 대체 주소 접속·재시도 대기·전면 복귀·Wi-Fi 변경 뒤 재연결을, iOS 시뮬레이터에서 채팅 화면 시험 14개를 확인했다. 실기 미확인: FCM 실제 수신, 실제 폰의 재연결과 메모리.
+- 새 `unsafe`는 없다.
+
+### 메모리
+
+- 2A: Files 루트 1개 감시 시 데몬 RSS +320 KiB(감시 스레드 1개, 해제하면 종료), Git 작업 트리 1개 +1.2 MiB. 감시 수에 상한이 있다.
+- 2B: 열린 문서 메타데이터 +24 B/문서, 빠른 열기 힙 최대 128개. 상주 스레드·인덱스 없음.
+- 3A: 연결당 상태 108→126 B. 3C: 앱이 전면일 때만 네트워크 감시(macOS 단독 측정 +352 KiB).
+- 3B: 모바일 채팅 화면이 800행을 보관하면 Flutter 프로세스 RSS가 200행보다 약 25 MB 크다(3.2 KB 메시지 기준, 화면이 열린 동안만).
+
+### 남은 것
+
+- 2단계 API 계약은 Rust 데스크톱 세션에 넘겼다. Flutter 데스크톱에는 새 화면을 만들지 않았다.
+- 폰 앱을 새로 설치해야 푸시 열람 보고, 채팅 이전 이력, 새 재시도 정책이 적용된다.
 
 ## 2026-12-12 Rust 데스크톱 골격(gpui, 전환 2단계)
 
