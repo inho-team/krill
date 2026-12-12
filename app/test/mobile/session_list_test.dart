@@ -16,7 +16,7 @@ const _servers = [
 
 class _Machine extends MachineState {
   _Machine(this.rows, {this.online = true})
-    : super(open: () async => throw StateError('test machine'));
+    : super(watch: () => throw StateError('test machine'));
 
   final List<TermInfo> rows;
   final bool online;

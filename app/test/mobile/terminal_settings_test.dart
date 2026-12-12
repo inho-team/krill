@@ -14,7 +14,7 @@ import 'package:material_ui/material_ui.dart';
 
 class _Machine extends MachineState {
   _Machine(this.minutes, {this.readGate, this.firstWriteGate})
-    : super(open: () async => throw StateError('fixture'));
+    : super(watch: () => throw StateError('fixture'));
 
   int? minutes;
   final Future<void>? readGate;

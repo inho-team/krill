@@ -1,250 +1,340 @@
-import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter_rust_bridge/flutter_rust_bridge.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:krill_app/model/agents.dart';
 import 'package:krill_app/model/machine_state.dart';
 import 'package:krill_app/model/protocol.dart';
 import 'package:krill_app/src/rust/api/session.dart';
+import 'package:krill_app/src/rust/api/watch.dart';
+
+import '../support/fake_machine_watch.dart';
 
 void main() {
-  testWidgets('mobile retries quickly after a drop and slows over time', (
-    tester,
-  ) async {
-    final session = _Session();
-    var opens = 0;
-    final state = MachineState(
-      adaptiveRetry: true,
-      open: () async {
-        if (++opens == 1) return session;
-        throw Exception('offline');
-      },
-    );
-    await state.start();
-    session.publish({'type': 'snapshot', 'terms': []});
-    await tester.pump();
-    expect(state.phase, ConnectionPhase.live);
-    unawaited(session.stream.close());
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
-    expect(opens, 2);
-    await tester.pump(const Duration(seconds: 1));
-    expect(opens, 2);
-    await tester.pump(const Duration(seconds: 1));
-    expect(opens, 3);
-    for (final delay in [5, 15, 30, 60, 60]) {
-      final previous = opens;
-      await tester.pump(Duration(seconds: delay - 1));
-      expect(opens, previous);
-      await tester.pump(const Duration(seconds: 1));
-      expect(opens, previous + 1);
-    }
-    state.dispose();
-  });
+  late FakeMachineWatch watch;
+  late MachineState state;
+  var disposed = false;
 
-  testWidgets('a recovered snapshot resets the next drop to the fast delay', (
-    tester,
-  ) async {
-    final first = _Session();
-    final recovered = _Session();
-    var opens = 0;
-    final state = MachineState(
-      adaptiveRetry: true,
-      open: () async => switch (++opens) {
-        1 => first,
-        3 => recovered,
-        _ => throw Exception('offline'),
-      },
-    );
-    await state.start();
-    first.publish({'type': 'snapshot', 'terms': []});
-    await tester.pump();
-    unawaited(first.stream.close());
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pump(const Duration(seconds: 2));
-    recovered.publish({'type': 'snapshot', 'terms': []});
-    await tester.pump();
-    expect(state.phase, ConnectionPhase.live);
-
-    unawaited(recovered.stream.close());
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
-    expect(opens, 4);
-    state.dispose();
-  });
-
-  testWidgets(
-    "malformed_initial_snapshot_reconnects_and_accepts_the_next_snapshot",
-    (tester) async {
-      final first = _Session();
-      final second = _Session();
-      var opens = 0;
-      final state = MachineState(
-        open: () async => opens++ == 0 ? first : second,
-      );
-      addTearDown(state.dispose);
-      await state.start();
-
-      first.publish({
-        "type": "snapshot",
-        "terms": [
-          {"state": "running"},
-        ],
-      });
-      await tester.pump();
-      expect(state.phase, ConnectionPhase.reconnecting);
-
-      await tester.pump(const Duration(seconds: 1));
-      expect(opens, 2);
-      second.publish({
-        "type": "snapshot",
-        "terms": [_term(9, "idle")],
-      });
-      await tester.pump();
-      expect(state.phase, ConnectionPhase.live);
-      expect(state.terms.keys, [9]);
-    },
-  );
-
-  test('snapshot_then_status_updates_term', () async {
-    final session = _Session();
-    final state = MachineState(open: () async => session);
-    addTearDown(state.dispose);
-    await state.start();
-    final live = _when(state, () => state.phase == ConnectionPhase.live);
-    session.publish({
-      'type': 'snapshot',
-      'terms': [_term(1, 'idle'), _term(2, 'working')],
+  setUp(() async {
+    disposed = false;
+    watch = FakeMachineWatch()..liveSession = _Session();
+    state = MachineState(watch: () => watch);
+    addTearDown(() {
+      if (!disposed) state.dispose();
     });
-    await live;
+    await state.start();
+  });
+
+  Future<void> emit(WatchUpdate update) async {
+    watch.emit(update);
+    await Future<void>.delayed(Duration.zero);
+  }
+
+  test('state_update_fills_terms_layout_and_phase', () async {
+    await emit(
+      _state(WatchPhase.live, terms: [_term(1), _term(2)], layoutRev: 3),
+    );
+
+    expect(watch.started, isTrue);
+    expect(state.phase, ConnectionPhase.live);
+    expect(state.terms.keys, [1, 2]);
+    expect(state.layout.rev, 3);
+    expect(state.lastError, isNull);
+  });
+
+  test('unchanged_terms_keep_identity', () async {
+    await emit(_state(WatchPhase.live, terms: [_term(1), _term(2)]));
+    final first = state.terms[1];
     final second = state.terms[2];
 
-    session.terms = [
-      _term(1, 'blocked')..['label'] = 'Updated',
-      _term(2, 'done'),
-    ];
-    final updated = _when(state, () => state.terms[1]?.label == 'Updated');
-    session.publish({'type': 'status', 'id': 1, 'status': 'blocked', 'seq': 2});
-    await updated;
-    expect(state.terms[1]?.status, AgentStatus.blocked);
+    await emit(
+      _state(
+        WatchPhase.live,
+        terms: [
+          _term(1, status: 'blocked', seq: 2),
+          _term(2),
+        ],
+      ),
+    );
+
     expect(state.terms[2], same(second));
-    expect(session.calls, ['layout.get', 'bots.inbox_list', 'ls']);
+    expect(state.terms[1], isNot(same(first)));
+    expect(state.terms[1]?.status, AgentStatus.blocked);
+    expect(state.terms[1]?.statusSeq, 2);
   });
 
-  test('event_processing_failure_keeps_the_session_live', () async {
-    final session = _Session();
-    final state = MachineState(open: () async => session);
-    addTearDown(state.dispose);
-    await state.start();
-    final live = _when(state, () => state.phase == ConnectionPhase.live);
-    session.publish({
-      'type': 'snapshot',
-      'terms': [_term(1, 'idle')],
-    });
-    await live;
+  test('prompt_lists_are_compared_by_value', () async {
+    await emit(_state(WatchPhase.live, terms: [_term(1, prompt: _prompt())]));
+    final first = state.terms[1];
 
-    session.stream.add('{invalid JSON');
-    session.failList = true;
-    session.publish({'type': 'size', 'id': 1});
+    await emit(_state(WatchPhase.live, terms: [_term(1, prompt: _prompt())]));
+    expect(state.terms[1], same(first));
+
+    await emit(
+      _state(
+        WatchPhase.live,
+        terms: [_term(1, prompt: _prompt(label: 'No'))],
+      ),
+    );
+    expect(state.terms[1], isNot(same(first)));
+    expect(state.terms[1]?.prompt?.options.last.label, 'No');
+  });
+
+  test('session_is_fetched_once_per_generation', () async {
+    final first = watch.liveSession! as _Session;
+    await emit(_state(WatchPhase.live, generation: 1));
+    await emit(_state(WatchPhase.live, generation: 1));
+
+    expect(watch.sessionCalls, 1);
+    expect(state.session, same(first));
+
+    final second = _Session();
+    watch.liveSession = second;
+    await emit(_state(WatchPhase.live, generation: 2));
+
+    expect(watch.sessionCalls, 2);
+    expect(state.session, same(second));
+    expect(first.disposed, isTrue);
+  });
+
+  test('session_is_not_fetched_before_live', () async {
+    await emit(_state(WatchPhase.connecting, generation: 1));
+
+    expect(watch.sessionCalls, 0);
+    expect(state.session, isNull);
+    await expectLater(
+      state.call('ls'),
+      throwsA(isA<RpcFailure>().having((e) => e.code, 'code', -32004)),
+    );
+  });
+
+  test('raw_events_and_reconnected_are_forwarded', () async {
+    final events = <JsonObject>[];
+    var reconnects = 0;
+    state.rawEvents.listen(events.add);
+    state.reconnected.listen((_) => reconnects++);
+
+    await emit(const WatchUpdate.event('{"type":"inbox","id":1}'));
+    await emit(const WatchUpdate.reconnected());
+    expect(reconnects, 0);
+    await emit(_state(WatchPhase.reconnecting, generation: 1));
+    expect(reconnects, 0);
+    await emit(_state(WatchPhase.live, generation: 2));
+
+    expect(events, [
+      {'type': 'inbox', 'id': 1},
+    ]);
+    expect(reconnects, 1);
+    await emit(_state(WatchPhase.live, generation: 2));
+    expect(reconnects, 1);
+  });
+
+  test('reconnected_fires_after_live_state_is_applied', () async {
+    await emit(_state(WatchPhase.live, generation: 1));
+    await emit(_state(WatchPhase.reconnecting, generation: 1, error: 'lost'));
+    expect(state.inboxBadge, isNull);
+    final next = _Session();
+    watch.liveSession = next;
+
+    ConnectionPhase? phase;
+    Session? session;
+    Object? result;
+    state.reconnected.listen((_) async {
+      phase = state.phase;
+      session = state.session;
+      try {
+        result = await state.call('bots.inbox_list');
+      } catch (error) {
+        result = error;
+      }
+    });
+
+    await emit(const WatchUpdate.reconnected());
+    expect(phase, isNull);
+    await emit(_state(WatchPhase.live, generation: 2));
     await Future<void>.delayed(Duration.zero);
+
+    expect(phase, ConnectionPhase.live);
+    expect(session, same(next));
+    expect(result, {'items': <Object?>[]});
+    expect(state.inboxBadge, isNotNull);
+    // One count from the listener and one from the new badge itself; a badge
+    // attached before the broadcast would have counted a second time.
+    expect(next.calls, 2);
+  });
+
+  test('malformed_event_only_sets_last_error', () async {
+    final events = <JsonObject>[];
+    state.rawEvents.listen(events.add);
+    await emit(_state(WatchPhase.live, terms: [_term(1)]));
+
+    await emit(const WatchUpdate.event('{invalid JSON'));
+
+    expect(events, isEmpty);
+    expect(state.lastError, isA<FormatException>());
     expect(state.phase, ConnectionPhase.live);
-    expect(state.terms[1]?.status, AgentStatus.idle);
-    expect(session.calls, ['layout.get', 'bots.inbox_list', 'ls']);
-
-    session.failList = false;
-    session.terms = [_term(1, 'blocked')];
-    session.publish({'type': 'status', 'id': 1, 'status': 'blocked', 'seq': 2});
-    await _when(state, () => state.terms[1]?.status == AgentStatus.blocked);
-    expect(state.session, same(session));
   });
 
-  test('event_burst_coalesces_ls_and_keeps_latest_status', () async {
-    final session = _Session();
-    final state = MachineState(open: () async => session);
-    addTearDown(state.dispose);
-    await state.start();
-    session.publish({
-      'type': 'snapshot',
-      'terms': [_term(1, 'idle')],
+  test('inbox_badge_follows_live_phase', () async {
+    await emit(_state(WatchPhase.live));
+    expect(state.inboxBadge, isNotNull);
+
+    await emit(_state(WatchPhase.reconnecting, error: 'lost'));
+    expect(state.inboxBadge, isNull);
+    expect(state.lastError, 'lost');
+  });
+
+  test('refresh_term_when_offline_throws_unavailable', () async {
+    await emit(_state(WatchPhase.connecting));
+
+    expect(
+      () => state.refreshTerm(1),
+      throwsA(isA<RpcFailure>().having((e) => e.code, 'code', -32004)),
+    );
+    expect(watch.refreshed, isEmpty);
+  });
+
+  test('refresh_term_forwards_and_parses_rpc_failures', () async {
+    await emit(_state(WatchPhase.live, terms: [_term(1)]));
+    await state.refreshTerm(1);
+    expect(watch.refreshed, [1]);
+
+    watch.refreshError = AnyhowException('rpc:-32001:no such term');
+    await expectLater(
+      state.refreshTerm(7),
+      throwsA(isA<RpcFailure>().having((e) => e.code, 'code', -32001)),
+    );
+  });
+
+  test('accept_layout_applies_newer_revisions_and_forwards_them', () async {
+    await emit(_state(WatchPhase.live, layoutRev: 3));
+
+    state.acceptLayout(const Layout(rev: 2));
+    expect(state.layout.rev, 3);
+    expect(watch.acceptedLayouts, isEmpty);
+
+    state.acceptLayout(const Layout(rev: 4));
+    expect(state.layout.rev, 4);
+    expect(watch.acceptedLayouts, [jsonEncode(const Layout(rev: 4).toJson())]);
+
+    await emit(_state(WatchPhase.live, layoutRev: 3));
+    expect(state.layout.rev, 4);
+  });
+
+  test('reconnect_is_forwarded', () async {
+    state.reconnect();
+    expect(watch.reconnects, 1);
+  });
+
+  test('dispose_closes_the_watch', () async {
+    final session = watch.liveSession! as _Session;
+    await emit(_state(WatchPhase.live));
+    var notified = 0;
+    state.addListener(() => notified++);
+
+    state.dispose();
+    disposed = true;
+    expect(watch.closed, isTrue);
+    expect(watch.disposed, isTrue);
+    expect(session.disposed, isTrue);
+    expect(state.inboxBadge, isNull);
+
+    // Rust may still deliver updates while it closes in the background.
+    await emit(_state(WatchPhase.reconnecting));
+    await emit(const WatchUpdate.reconnected());
+    expect(notified, 0);
+  });
+
+  test('term_from_watch_matches_term_from_json', () {
+    final fromWatch = TermInfo.fromWatch(
+      _term(
+        4,
+        status: 'blocked',
+        seq: 9,
+        state: 'mystery',
+        sizeMode: 'phone_sized',
+        restoreAtMs: 1000,
+        changedAtMs: 2000,
+        prompt: _prompt(),
+      ),
+    );
+    final fromJson = TermInfo.fromJson({
+      'id': 4,
+      'agent': 'codex',
+      'label': 'Label',
+      'cwd': '/w',
+      'state': 'mystery',
+      'status': 'blocked',
+      'status_seq': 9,
+      'cols': 120,
+      'rows': 40,
+      'size': {'mode': 'phone_sized', 'restore_at_ms': 1000},
+      'exit_code': 3,
+      'exit_signal': 9,
+      'prompt': {
+        'kind': 'permission',
+        'title': 'Run?',
+        'body': ['git status'],
+        'options': [
+          {'index': 1, 'label': 'Yes'},
+          {'index': 2, 'label': 'Maybe'},
+        ],
+        'fingerprint': 'fp',
+      },
     });
-    await _when(state, () => state.phase == ConnectionPhase.live);
 
-    final stale = Completer<List<Map<String, dynamic>>>();
-    session.listResponse = stale.future;
-    session.publish({'type': 'size', 'id': 1});
-    await Future<void>.delayed(Duration.zero);
-    expect(session.calls.where((call) => call == 'ls'), hasLength(1));
-
-    for (var i = 0; i < 100; i++) {
-      session.publish({'type': 'size', 'id': 1});
+    for (final term in [fromWatch, fromJson]) {
+      expect(term.state, TermState.unreachable);
+      expect(term.status, AgentStatus.blocked);
+      expect(term.size.mode, SizeMode.phoneSized);
     }
-    session.publish({'type': 'status', 'id': 1, 'status': 'blocked', 'seq': 4});
-    await Future<void>.delayed(Duration.zero);
-    expect(state.terms[1]?.status, AgentStatus.blocked);
-    expect(state.terms[1]?.statusSeq, 4);
-    expect(session.calls.where((call) => call == 'ls'), hasLength(1));
-
-    session.terms = [_term(1, 'working')..['status_seq'] = 3];
-    session.listResponse = null;
-    stale.complete([_term(1, 'done')..['status_seq'] = 4]);
-    await Future<void>.delayed(Duration.zero);
-    expect(session.calls.where((call) => call == 'ls'), hasLength(2));
-    expect(state.terms[1]?.status, AgentStatus.blocked);
-    expect(state.terms[1]?.statusSeq, 4);
+    expect(
+      [
+        fromWatch.id,
+        fromWatch.label,
+        fromWatch.agent,
+        fromWatch.cwd,
+        fromWatch.statusSeq,
+        fromWatch.cols,
+        fromWatch.rows,
+        fromWatch.size.restoreAt,
+        fromWatch.exitCode,
+        fromWatch.exitSignal,
+        fromWatch.prompt?.kind,
+        fromWatch.prompt?.title,
+        fromWatch.prompt?.body,
+        fromWatch.prompt?.options.map((o) => (o.index, o.label)).toList(),
+        fromWatch.prompt?.fingerprint,
+      ],
+      [
+        fromJson.id,
+        fromJson.label,
+        fromJson.agent,
+        fromJson.cwd,
+        fromJson.statusSeq,
+        fromJson.cols,
+        fromJson.rows,
+        fromJson.size.restoreAt,
+        fromJson.exitCode,
+        fromJson.exitSignal,
+        fromJson.prompt?.kind,
+        fromJson.prompt?.title,
+        fromJson.prompt?.body,
+        fromJson.prompt?.options.map((o) => (o.index, o.label)).toList(),
+        fromJson.prompt?.fingerprint,
+      ],
+    );
+    expect(fromWatch.statusChangedAt?.millisecondsSinceEpoch, 2000);
+    expect(TermInfo.fromWatch(_term(5)).statusChangedAt, isNull);
   });
-
-  test(
-    "failed_ls_restores_the_dirty_batch_and_notifies_refresh_callers",
-    () async {
-      final session = _Session();
-      final state = MachineState(open: () async => session);
-      addTearDown(state.dispose);
-      await state.start();
-      session.publish({
-        "type": "snapshot",
-        "terms": [_term(1, "idle"), _term(2, "idle"), _term(3, "idle")],
-      });
-      await _when(state, () => state.phase == ConnectionPhase.live);
-
-      final first = Completer<List<Map<String, dynamic>>>();
-      session.listResponse = first.future;
-      session.publish({"type": "size", "id": 1});
-      await Future<void>.delayed(Duration.zero);
-      expect(session.calls.where((method) => method == "ls"), hasLength(1));
-      final failure = expectLater(
-        state.refreshTerm(2),
-        throwsA(isA<TimeoutException>()),
-      );
-      session.publish({"type": "size", "id": 3});
-      await Future<void>.delayed(Duration.zero);
-
-      session.listResponse = null;
-      first.completeError(TimeoutException("ls"));
-      await failure;
-      expect(session.calls.where((method) => method == "ls"), hasLength(1));
-      expect(state.phase, ConnectionPhase.live);
-
-      session.terms = [
-        for (final id in [1, 2, 3]) _term(id, "idle")..["label"] = "Updated",
-      ];
-      session.publish({"type": "size", "id": 3});
-      await _when(state, () => state.terms[3]?.label == "Updated");
-      expect(
-        state.terms.values.map((term) => term.label),
-        everyElement("Updated"),
-      );
-      expect(session.calls.where((method) => method == "ls"), hasLength(2));
-    },
-  );
 
   test('group_order_and_idle_excluded_shells', () {
     final terms = [
-      TermInfo.fromJson(_term(1, 'working')),
-      TermInfo.fromJson(_term(2, 'idle')),
-      TermInfo.fromJson(_term(3, 'blocked')),
-      TermInfo.fromJson(_term(4, 'done')),
-      TermInfo.fromJson(_term(5, 'blocked')),
+      TermInfo.fromJson(_jsonTerm(1, 'working')),
+      TermInfo.fromJson(_jsonTerm(2, 'idle')),
+      TermInfo.fromJson(_jsonTerm(3, 'blocked')),
+      TermInfo.fromJson(_jsonTerm(4, 'done')),
+      TermInfo.fromJson(_jsonTerm(5, 'blocked')),
       const TermInfo(id: 6),
     ];
     final groups = groupAgents(terms, {5, 6});
@@ -259,7 +349,63 @@ void main() {
   });
 }
 
-Map<String, dynamic> _term(int id, String status) => {
+WatchUpdate _state(
+  WatchPhase phase, {
+  int generation = 1,
+  List<WatchTerm> terms = const [],
+  int? layoutRev,
+  String? error,
+}) => WatchUpdate.state(
+  WatchSnapshot(
+    generation: BigInt.from(generation),
+    phase: phase,
+    waitingToRetry: false,
+    terms: terms,
+    layoutJson: layoutRev == null ? null : '{"rev":$layoutRev,"spaces":[]}',
+    lastError: error,
+  ),
+);
+
+WatchTerm _term(
+  int id, {
+  String status = 'idle',
+  int seq = 1,
+  String state = 'running',
+  String sizeMode = 'desktop',
+  int? restoreAtMs,
+  int? changedAtMs,
+  WatchPrompt? prompt,
+}) => WatchTerm(
+  id: id,
+  label: 'Label',
+  agent: 'codex',
+  cwd: '/w',
+  state: state,
+  status: status,
+  statusSeq: BigInt.from(seq),
+  cols: 120,
+  rows: 40,
+  sizeMode: sizeMode,
+  restoreAtMs: restoreAtMs,
+  exitCode: 3,
+  exitSignal: 9,
+  prompt: prompt,
+  statusChangedAtMs: changedAtMs,
+);
+
+// Fresh lists each call so equality cannot rely on identity.
+WatchPrompt _prompt({String label = 'Maybe'}) => WatchPrompt(
+  kind: 'permission',
+  title: 'Run?',
+  body: ['git status'],
+  options: [
+    const WatchPromptOption(index: 1, label: 'Yes'),
+    WatchPromptOption(index: 2, label: label),
+  ],
+  fingerprint: 'fp',
+);
+
+Map<String, dynamic> _jsonTerm(int id, String status) => {
   'id': id,
   'agent': 'codex',
   'status': status,
@@ -267,70 +413,24 @@ Map<String, dynamic> _term(int id, String status) => {
   'state': 'running',
 };
 
-Future<void> _when(MachineState state, bool Function() condition) async {
-  if (condition()) return;
-  final done = Completer<void>();
-  void listener() {
-    if (!done.isCompleted && condition()) done.complete();
-  }
-
-  state.addListener(listener);
-  try {
-    await done.future.timeout(const Duration(seconds: 2));
-  } finally {
-    state.removeListener(listener);
-  }
-}
-
 class _Session implements Session {
-  final stream = StreamController<String>();
-  final calls = <String>[];
-  List<Map<String, dynamic>> terms = [];
-  bool failList = false;
-  Future<List<Map<String, dynamic>>>? listResponse;
-
-  void publish(Map<String, dynamic> event) => stream.add(jsonEncode(event));
+  bool disposed = false;
+  int calls = 0;
 
   @override
   Future<String> call({
     required String method,
     required String paramsJson,
   }) async {
-    calls.add(method);
-    if (method == 'ls' && failList) throw TimeoutException('ls');
-    return jsonEncode(switch (method) {
-      'layout.get' => {'rev': 0, 'spaces': []},
-      'ls' => {'terms': await (listResponse ?? Future.value(terms))},
+    calls++;
+    return switch (method) {
+      'bots.inbox_list' => '{"items":[]}',
       _ => throw StateError(method),
-    });
+    };
   }
 
   @override
-  Future<Subscription> events() async => _Subscription(stream.stream);
-
-  @override
-  void dispose() => unawaited(stream.close());
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _Subscription implements Subscription {
-  _Subscription(Stream<String> stream) : _lines = StreamIterator(stream);
-
-  final StreamIterator<String> _lines;
-
-  @override
-  Future<String> next() async {
-    if (await _lines.moveNext()) return _lines.current;
-    throw StateError('closed');
-  }
-
-  @override
-  Future<void> close() => _lines.cancel();
-
-  @override
-  void dispose() {}
+  void dispose() => disposed = true;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

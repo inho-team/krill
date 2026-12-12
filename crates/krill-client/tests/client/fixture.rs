@@ -200,7 +200,7 @@ pub(super) fn wait_for<T>(mut check: impl FnMut() -> Option<T>) -> T {
     }
 }
 
-fn stop(pid: u32) {
+pub(super) fn stop(pid: u32) {
     drop(
         Command::new("/bin/kill")
             .args(["-TERM", &pid.to_string()])

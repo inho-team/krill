@@ -12,7 +12,7 @@ import 'package:krill_app/model/machine_state.dart';
 import 'package:krill_app/model/protocol.dart';
 import 'package:krill_app/platform/window_chrome.dart';
 import 'package:krill_app/src/rust/api/machines.dart';
-import 'package:krill_app/src/rust/api/session.dart';
+import 'package:krill_app/src/rust/api/watch.dart';
 import 'package:krill_app/src/rust/frb_generated.dart';
 import 'package:krill_app/terminal/terminal_pane.dart';
 import 'package:material_ui/material_ui.dart';
@@ -20,6 +20,7 @@ import 'package:xterm_plus/xterm_plus.dart'
     show CellOffset, TerminalView, TerminalViewState;
 
 import '../desktop/desktop_fixture.dart';
+import '../support/fake_machine_watch.dart';
 
 const _local = MachineInfo(
   id: 'local',
@@ -370,13 +371,14 @@ class _RemoteBridge implements RustLibApi {
   }) async => machines.removeWhere((machine) => machine.id == id);
 
   @override
-  Future<Session> crateApiSessionConnect({
+  MachineWatch crateApiWatchWatchMachine({
     required String appDir,
     required String machineId,
     String? daemonExe,
-  }) async {
+    required int retryDelayMs,
+  }) {
     connections.add(machineId);
-    throw Exception('Offline');
+    return FakeMachineWatch();
   }
 
   @override

@@ -24,7 +24,7 @@ const _options = [
 
 class _Machine extends MachineState {
   _Machine(this.options, {this.failure, this.online = true})
-    : super(open: () async => throw StateError('fixture'));
+    : super(watch: () => throw StateError('fixture'));
 
   final List<PromptOption> options;
   final Exception? failure;

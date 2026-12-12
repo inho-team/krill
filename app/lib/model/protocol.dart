@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import '../src/rust/api/watch.dart';
+
 typedef JsonObject = Map<String, dynamic>;
 typedef JsonRpc = Future<JsonObject> Function(String method, JsonObject params);
 
@@ -132,6 +134,46 @@ class TermInfo {
       exitCode: json['exit_code'] as int?,
       exitSignal: json['exit_signal'] as int?,
       prompt: prompt == null ? null : Prompt.fromJson(prompt),
+    );
+  }
+
+  /// Converts a Rust watch terminal with the same rules as [TermInfo.fromJson].
+  factory TermInfo.fromWatch(WatchTerm term) {
+    final prompt = term.prompt;
+    final changed = term.statusChangedAtMs;
+    return TermInfo(
+      id: term.id,
+      label: term.label,
+      agent: term.agent,
+      cwd: term.cwd,
+      state: _enumByName(TermState.values, term.state) ?? TermState.unreachable,
+      status: _enumByName(AgentStatus.values, term.status),
+      statusSeq: term.statusSeq.toInt(),
+      cols: term.cols,
+      rows: term.rows,
+      size: TermSize.fromJson({
+        'mode': term.sizeMode,
+        'restore_at_ms': term.restoreAtMs,
+      }),
+      exitCode: term.exitCode,
+      exitSignal: term.exitSignal,
+      prompt: prompt == null
+          ? null
+          : Prompt(
+              kind: prompt.kind,
+              title: prompt.title,
+              body: List.unmodifiable(prompt.body),
+              options: List.unmodifiable(
+                prompt.options.map(
+                  (option) =>
+                      PromptOption(index: option.index, label: option.label),
+                ),
+              ),
+              fingerprint: prompt.fingerprint,
+            ),
+      statusChangedAt: changed == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(changed),
     );
   }
 

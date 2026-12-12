@@ -8,6 +8,7 @@ import 'api/editor/lsp.dart';
 import 'api/machines.dart';
 import 'api/session.dart';
 import 'api/terminal.dart';
+import 'api/watch.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -34,6 +35,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
       ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHighlighterPtr;
 
   CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_MachineWatchPtr => wire
+      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMachineWatchPtr;
+
+  CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_SessionPtr => wire
       ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSessionPtr;
 
@@ -57,6 +62,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   Highlighter
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHighlighter(
+    dynamic raw,
+  );
+
+  @protected
+  MachineWatch
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMachineWatch(
     dynamic raw,
   );
 
@@ -91,6 +102,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  MachineWatch
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMachineWatch(
+    dynamic raw,
+  );
+
+  @protected
   Session
   dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
     dynamic raw,
@@ -121,6 +138,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  MachineWatch
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMachineWatch(
+    dynamic raw,
+  );
+
+  @protected
   Session
   dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
     dynamic raw,
@@ -140,6 +163,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RustStreamSink<OutputBatch> dco_decode_StreamSink_output_batch_Sse(
+    dynamic raw,
+  );
+
+  @protected
+  RustStreamSink<WatchUpdate> dco_decode_StreamSink_watch_update_Sse(
     dynamic raw,
   );
 
@@ -165,6 +193,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  Session
+  dco_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
+    dynamic raw,
+  );
+
+  @protected
   AttachInfo dco_decode_box_autoadd_attach_info(dynamic raw);
 
   @protected
@@ -175,6 +209,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Hover dco_decode_box_autoadd_hover(dynamic raw);
+
+  @protected
+  int dco_decode_box_autoadd_i_32(dynamic raw);
+
+  @protected
+  PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
   Position dco_decode_box_autoadd_position(dynamic raw);
@@ -202,6 +242,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt dco_decode_box_autoadd_u_64(dynamic raw);
+
+  @protected
+  WatchPrompt dco_decode_box_autoadd_watch_prompt(dynamic raw);
+
+  @protected
+  WatchSnapshot dco_decode_box_autoadd_watch_snapshot(dynamic raw);
 
   @protected
   CallSite dco_decode_call_site(dynamic raw);
@@ -333,6 +379,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<TextEdit> dco_decode_list_text_edit(dynamic raw);
 
   @protected
+  List<WatchPromptOption> dco_decode_list_watch_prompt_option(dynamic raw);
+
+  @protected
+  List<WatchTerm> dco_decode_list_watch_term(dynamic raw);
+
+  @protected
   Location dco_decode_location(dynamic raw);
 
   @protected
@@ -351,6 +403,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  Session?
+  dco_decode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
+    dynamic raw,
+  );
+
+  @protected
   AttachInfo? dco_decode_opt_box_autoadd_attach_info(dynamic raw);
 
   @protected
@@ -358,6 +416,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Hover? dco_decode_opt_box_autoadd_hover(dynamic raw);
+
+  @protected
+  int? dco_decode_opt_box_autoadd_i_32(dynamic raw);
+
+  @protected
+  PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
 
   @protected
   PrepareRename? dco_decode_opt_box_autoadd_prepare_rename(dynamic raw);
@@ -382,6 +446,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw);
+
+  @protected
+  WatchPrompt? dco_decode_opt_box_autoadd_watch_prompt(dynamic raw);
 
   @protected
   OutputBatch dco_decode_output_batch(dynamic raw);
@@ -459,6 +526,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BigInt dco_decode_usize(dynamic raw);
 
   @protected
+  WatchPhase dco_decode_watch_phase(dynamic raw);
+
+  @protected
+  WatchPrompt dco_decode_watch_prompt(dynamic raw);
+
+  @protected
+  WatchPromptOption dco_decode_watch_prompt_option(dynamic raw);
+
+  @protected
+  WatchSnapshot dco_decode_watch_snapshot(dynamic raw);
+
+  @protected
+  WatchTerm dco_decode_watch_term(dynamic raw);
+
+  @protected
+  WatchUpdate dco_decode_watch_update(dynamic raw);
+
+  @protected
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
 
   @protected
@@ -470,6 +555,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   Highlighter
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHighlighter(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  MachineWatch
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMachineWatch(
     SseDeserializer deserializer,
   );
 
@@ -504,6 +595,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  MachineWatch
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMachineWatch(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Session
   sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
     SseDeserializer deserializer,
@@ -534,6 +631,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  MachineWatch
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMachineWatch(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Session
   sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
     SseDeserializer deserializer,
@@ -553,6 +656,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RustStreamSink<OutputBatch> sse_decode_StreamSink_output_batch_Sse(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RustStreamSink<WatchUpdate> sse_decode_StreamSink_watch_update_Sse(
     SseDeserializer deserializer,
   );
 
@@ -578,6 +686,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  Session
+  sse_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   AttachInfo sse_decode_box_autoadd_attach_info(SseDeserializer deserializer);
 
   @protected
@@ -588,6 +702,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Hover sse_decode_box_autoadd_hover(SseDeserializer deserializer);
+
+  @protected
+  int sse_decode_box_autoadd_i_32(SseDeserializer deserializer);
+
+  @protected
+  PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
   Position sse_decode_box_autoadd_position(SseDeserializer deserializer);
@@ -623,6 +743,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer);
+
+  @protected
+  WatchPrompt sse_decode_box_autoadd_watch_prompt(SseDeserializer deserializer);
+
+  @protected
+  WatchSnapshot sse_decode_box_autoadd_watch_snapshot(
+    SseDeserializer deserializer,
+  );
 
   @protected
   CallSite sse_decode_call_site(SseDeserializer deserializer);
@@ -758,6 +886,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<TextEdit> sse_decode_list_text_edit(SseDeserializer deserializer);
 
   @protected
+  List<WatchPromptOption> sse_decode_list_watch_prompt_option(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<WatchTerm> sse_decode_list_watch_term(SseDeserializer deserializer);
+
+  @protected
   Location sse_decode_location(SseDeserializer deserializer);
 
   @protected
@@ -776,6 +912,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  Session?
+  sse_decode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   AttachInfo? sse_decode_opt_box_autoadd_attach_info(
     SseDeserializer deserializer,
   );
@@ -785,6 +927,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Hover? sse_decode_opt_box_autoadd_hover(SseDeserializer deserializer);
+
+  @protected
+  int? sse_decode_opt_box_autoadd_i_32(SseDeserializer deserializer);
+
+  @protected
+  PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
   PrepareRename? sse_decode_opt_box_autoadd_prepare_rename(
@@ -817,6 +965,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer);
+
+  @protected
+  WatchPrompt? sse_decode_opt_box_autoadd_watch_prompt(
+    SseDeserializer deserializer,
+  );
 
   @protected
   OutputBatch sse_decode_output_batch(SseDeserializer deserializer);
@@ -894,6 +1047,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BigInt sse_decode_usize(SseDeserializer deserializer);
 
   @protected
+  WatchPhase sse_decode_watch_phase(SseDeserializer deserializer);
+
+  @protected
+  WatchPrompt sse_decode_watch_prompt(SseDeserializer deserializer);
+
+  @protected
+  WatchPromptOption sse_decode_watch_prompt_option(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  WatchSnapshot sse_decode_watch_snapshot(SseDeserializer deserializer);
+
+  @protected
+  WatchTerm sse_decode_watch_term(SseDeserializer deserializer);
+
+  @protected
+  WatchUpdate sse_decode_watch_update(SseDeserializer deserializer);
+
+  @protected
   void sse_encode_AnyhowException(
     AnyhowException self,
     SseSerializer serializer,
@@ -910,6 +1083,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHighlighter(
     Highlighter self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMachineWatch(
+    MachineWatch self,
     SseSerializer serializer,
   );
 
@@ -950,6 +1130,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMachineWatch(
+    MachineWatch self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
     Session self,
     SseSerializer serializer,
@@ -985,6 +1172,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMachineWatch(
+    MachineWatch self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
     Session self,
     SseSerializer serializer,
@@ -1007,6 +1201,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_StreamSink_output_batch_Sse(
     RustStreamSink<OutputBatch> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_StreamSink_watch_update_Sse(
+    RustStreamSink<WatchUpdate> self,
     SseSerializer serializer,
   );
 
@@ -1036,6 +1236,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void
+  sse_encode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
+    Session self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_attach_info(
     AttachInfo self,
     SseSerializer serializer,
@@ -1049,6 +1256,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_box_autoadd_hover(Hover self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_i_32(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_i_64(
+    PlatformInt64 self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_position(Position self, SseSerializer serializer);
@@ -1091,6 +1307,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_watch_prompt(
+    WatchPrompt self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_watch_snapshot(
+    WatchSnapshot self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_call_site(CallSite self, SseSerializer serializer);
@@ -1276,6 +1504,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_text_edit(List<TextEdit> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_watch_prompt_option(
+    List<WatchPromptOption> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_watch_term(
+    List<WatchTerm> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_location(Location self, SseSerializer serializer);
 
   @protected
@@ -1295,6 +1535,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void
+  sse_encode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession(
+    Session? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_attach_info(
     AttachInfo? self,
     SseSerializer serializer,
@@ -1308,6 +1555,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_hover(Hover? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_i_32(int? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_i_64(
+    PlatformInt64? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_prepare_rename(
@@ -1347,6 +1603,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_watch_prompt(
+    WatchPrompt? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_output_batch(OutputBatch self, SseSerializer serializer);
@@ -1431,6 +1693,27 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_usize(BigInt self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_watch_phase(WatchPhase self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_watch_prompt(WatchPrompt self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_watch_prompt_option(
+    WatchPromptOption self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_watch_snapshot(WatchSnapshot self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_watch_term(WatchTerm self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_watch_update(WatchUpdate self, SseSerializer serializer);
 }
 
 // Section: wire_class
@@ -1513,6 +1796,40 @@ class RustLibWire implements BaseWire {
       );
   late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHighlighter =
       _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHighlighterPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMachineWatch(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMachineWatch(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMachineWatchPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_krill_app_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMachineWatch',
+      );
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMachineWatch =
+      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMachineWatchPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMachineWatch(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMachineWatch(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMachineWatchPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_krill_app_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMachineWatch',
+      );
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMachineWatch =
+      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMachineWatchPtr
           .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
 
   void

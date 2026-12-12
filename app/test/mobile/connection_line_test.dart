@@ -8,11 +8,13 @@ import 'package:krill_app/mobile/fleet.dart';
 import 'package:krill_app/mobile/machines_store.dart';
 import 'package:krill_app/model/machine_state.dart';
 import 'package:krill_app/src/rust/api/machines.dart';
-import 'package:krill_app/src/rust/api/session.dart';
+import 'package:krill_app/src/rust/api/watch.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../support/fake_machine_watch.dart';
+
 void main() {
-  testWidgets('network changes and foreground resume reset mobile backoff', (
+  testWidgets('renders watch retry states and forwards reconnect events', (
     tester,
   ) async {
     final network = StreamController<void>.broadcast();
@@ -28,16 +30,15 @@ void main() {
       add: (_, _) async => throw StateError('unexpected pair'),
       forget: (_) async {},
     );
-    var opens = 0;
-    final networkRetry = Completer<Session>();
+    final watches = <FakeMachineWatch>[];
     final fleet = Fleet(
       store: store,
       networkChanges: network.stream,
       create: (_) => MachineState(
-        adaptiveRetry: true,
-        open: () async {
-          if (++opens == 4) return networkRetry.future;
-          throw Exception('offline');
+        watch: () {
+          final watch = FakeMachineWatch();
+          watches.add(watch);
+          return watch;
         },
       ),
     );
@@ -56,36 +57,33 @@ void main() {
         ),
       ),
     );
-    final waiting = find.text('Host · Waiting to retry');
-    expect(waiting, findsOneWidget);
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pump(const Duration(seconds: 2));
-    expect(opens, 3);
+    expect(find.text('Host · Connecting…'), findsOneWidget);
+    final watch = watches.single;
+    watch.emit(_retryState(waiting: true));
+    await tester.pumpAndSettle();
+    expect(find.text('Host · Waiting to retry'), findsOneWidget);
+    await tester.tap(find.byTooltip('Reconnect'));
+    expect(watch.reconnects, 1);
 
-    network.add(null);
-    await tester.pump();
-    expect(opens, 4);
-    await tester.pump();
+    watch.emit(_retryState(waiting: false));
+    await tester.pumpAndSettle();
     expect(find.text('Host · Reconnecting…'), findsOneWidget);
     expect(find.byTooltip('Reconnect'), findsNothing);
     network.add(null);
     await tester.pump();
-    expect(opens, 4);
-    networkRetry.completeError(Exception('offline'));
-    await tester.pump();
-    await tester.pump();
-    expect(waiting, findsOneWidget);
-    await tester.pump(const Duration(seconds: 1));
-    expect(opens, 5);
+    expect(watch.reconnects, 2);
+    await fleet.resume();
+    expect(watch.reconnects, 3);
 
     fleet.pause();
     network.add(null);
-    await tester.pump(const Duration(seconds: 60));
-    expect(opens, 5);
+    await tester.pump();
+    expect(watch.reconnects, 3);
+    expect(watch.closed, isTrue);
     await fleet.resume();
-    expect(opens, 6);
-    await tester.pump(const Duration(seconds: 1));
-    expect(opens, 7);
+    expect(watches, hasLength(2));
+    await tester.pump();
+    expect(find.text('Host · Connecting…'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     fleet.dispose();
@@ -93,3 +91,12 @@ void main() {
     await network.close();
   });
 }
+
+WatchUpdate _retryState({required bool waiting}) => WatchUpdate.state(
+  WatchSnapshot(
+    generation: BigInt.zero,
+    phase: WatchPhase.reconnecting,
+    waitingToRetry: waiting,
+    terms: const [],
+  ),
+);

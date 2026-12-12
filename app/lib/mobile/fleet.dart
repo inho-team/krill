@@ -10,7 +10,7 @@ import '../model/agents.dart';
 import '../model/machine_state.dart';
 import '../model/protocol.dart';
 import '../src/rust/api/machines.dart';
-import '../src/rust/api/session.dart' as bridge;
+import '../src/rust/api/watch.dart';
 import 'machines_store.dart';
 
 typedef SessionKey = (String machineId, int terminalId);
@@ -34,9 +34,10 @@ class Fleet extends ChangeNotifier {
   }) : _create =
            create ??
            ((machine) => MachineState(
-             open: () =>
-                 bridge.connect(appDir: store.appDir!, machineId: machine.id),
-             adaptiveRetry: true,
+             watch: () => watchMobileMachine(
+               appDir: store.appDir!,
+               machineId: machine.id,
+             ),
            )) {
     store.addListener(_changedStore);
   }
@@ -80,7 +81,7 @@ class Fleet extends ChangeNotifier {
   Future<void> resume() async {
     if (_disposed) return;
     if (_active) {
-      _retryUnavailable();
+      _retryAfterContextChange();
       return;
     }
     _active = true;
@@ -102,9 +103,9 @@ class Fleet extends ChangeNotifier {
     if (_active) unawaited(_reconcile());
   }
 
-  void _retryUnavailable() {
+  void _retryAfterContextChange() {
     if (!_active) return;
-    for (final state in _machines.values.toList()) {
+    for (final state in _machines.values) {
       state.reconnect();
     }
   }
@@ -116,7 +117,7 @@ class Fleet extends ChangeNotifier {
         (Platform.isAndroid || Platform.isIOS
             ? _networkEvents.receiveBroadcastStream().cast<void>()
             : null);
-    _network = changes?.listen((_) => _retryUnavailable());
+    _network = changes?.listen((_) => _retryAfterContextChange());
   }
 
   void _stopNetworkWatch() {
