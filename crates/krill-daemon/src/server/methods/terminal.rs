@@ -84,7 +84,7 @@ pub(super) fn send_confirmed(
     Ok(())
 }
 
-fn input_result(result: InputResult) -> Result<Value, RpcError> {
+pub(super) fn input_result(result: InputResult) -> Result<Value, RpcError> {
     match result {
         InputResult::Accepted => value(Empty {}),
         InputResult::QueueFull => Err(rpc_error(-32006, errors::TERMINAL_INPUT_QUEUE_FULL)),

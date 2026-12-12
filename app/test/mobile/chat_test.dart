@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -9,6 +10,7 @@ import 'package:krill_app/mobile/machines_store.dart';
 import 'package:krill_app/model/machine_state.dart';
 import 'package:krill_app/model/protocol.dart';
 import 'package:krill_app/src/rust/api/machines.dart';
+import 'package:krill_app/src/rust/api/session.dart' show Session;
 import 'package:material_ui/material_ui.dart';
 
 const _server = MachineInfo(
@@ -23,11 +25,18 @@ const _options = [
 ];
 
 class _Machine extends MachineState {
-  _Machine(this.options, {this.failure, this.online = true})
-    : super(open: () async => throw StateError('fixture'));
+  _Machine(
+    this.options, {
+    this.failure,
+    this.receipt = const {'confirmed': true},
+    this.history,
+    this.online = true,
+  }) : super(open: () async => throw StateError('fixture'));
 
   final List<PromptOption> options;
-  final Exception? failure;
+  Exception? failure;
+  final JsonObject receipt;
+  final Future<JsonObject> Function(JsonObject)? history;
   bool online;
   int statusSeq = 1;
   final calls = <(String, JsonObject)>[];
@@ -74,9 +83,13 @@ class _Machine extends MachineState {
 
   @override
   Future<JsonObject> call(String method, [JsonObject params = const {}]) async {
+    if (method == 'chat.history') {
+      if (history case final load?) return load(params);
+      throw const RpcFailure(-32601, 'method_not_found');
+    }
     calls.add((method, params));
     if (failure case final failure?) throw failure;
-    return {};
+    return receipt;
   }
 }
 
@@ -84,6 +97,7 @@ Future<void> _mount(
   WidgetTester tester,
   _Machine machine, {
   String? appDir,
+  Future<ChatFeed> Function(Session?, BigInt?)? openChat,
 }) async {
   final store = MachinesStore(
     appDir: appDir,
@@ -108,7 +122,9 @@ Future<void> _mount(
         fleet: fleet,
         session: SessionRef(machineId: 'host', term: machine.term),
         onTerminal: () {},
-        openChat: (_, _) async => ChatFeed(const Stream.empty(), () async {}),
+        openChat:
+            openChat ??
+            (_, _) async => ChatFeed(const Stream.empty(), () async {}),
       ),
     ),
   );
@@ -257,6 +273,177 @@ void main() {
               .listSync(recursive: true)
               .any((file) => file.path.endsWith('.tmp')),
     );
+  });
+
+  testWidgets(
+    'scrolling to the top pages before the cursor without moving the visible row',
+    (tester) async {
+      JsonObject row(int id) => {
+        'cursor': id,
+        'item': {'type': 'message', 'role': 'assistant', 'text': 'Message $id'},
+      };
+      final older = Completer<JsonObject>();
+      final requests = <int?>[];
+      final machine = _Machine(
+        [],
+        history: (params) async {
+          final before = params['before'] as int?;
+          requests.add(before);
+          if (before != null) return older.future;
+          return {
+            'entries': [for (var id = 21; id <= 60; id++) row(id)],
+            'before': 21,
+            'resume': 60,
+            'session': 'fixture',
+          };
+        },
+      );
+      final cursors = <BigInt?>[];
+      await _mount(
+        tester,
+        machine,
+        openChat: (_, cursor) async {
+          cursors.add(cursor);
+          return ChatFeed(const Stream.empty(), () async {});
+        },
+      );
+      expect(requests, [null]);
+      expect(cursors, [BigInt.from(60)]);
+      expect(find.text('Message 60'), findsOneWidget);
+
+      final scrollable = find.descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.byType(Scrollable),
+      );
+      final position = tester.state<ScrollableState>(scrollable.first).position;
+      for (var step = 0; step < 10 && requests.length == 1; step++) {
+        position.jumpTo(position.maxScrollExtent);
+        await tester.pump();
+      }
+      expect(requests, [null, 21]);
+      final anchor = find.text('Message 21');
+      final y = tester.getTopLeft(anchor).dy;
+      older.complete({
+        'entries': [for (var id = 1; id <= 20; id++) row(id)],
+        'before': null,
+        'resume': 20,
+        'session': 'fixture',
+      });
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(anchor).dy, closeTo(y, 1));
+      expect(position.maxScrollExtent, greaterThan(position.pixels));
+    },
+  );
+
+  testWidgets(
+    'paging beyond the retained window keeps the oldest visible row',
+    (tester) async {
+      final requests = <int?>[];
+      final machine = _Machine(
+        [],
+        history: (params) async {
+          final before = params['before'] as int?;
+          requests.add(before);
+          final end = (before ?? 1001) - 1;
+          return {
+            'entries': [
+              for (var id = end - 199; id <= end; id++)
+                {
+                  'cursor': id,
+                  'item': {
+                    'type': 'message',
+                    'role': 'assistant',
+                    'text': 'Message $id',
+                  },
+                },
+            ],
+            'before': end > 200 ? end - 199 : null,
+            'resume': end,
+            'session': 'fixture',
+          };
+        },
+      );
+      await _mount(tester, machine);
+      for (var i = 0; i < 3; i++) {
+        await tester.tap(find.text('Load earlier messages'));
+        await tester.pumpAndSettle();
+      }
+      expect(requests, [null, 801, 601, 401]);
+
+      final scrollable = find.descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.byType(Scrollable),
+      );
+      final position = tester.state<ScrollableState>(scrollable.first).position;
+      // Lay out the actual upper edge before releasing the next response.
+      for (var i = 0; i < 10 && requests.length < 5; i++) {
+        position.jumpTo(position.maxScrollExtent);
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+      expect(requests, [null, 801, 601, 401, 201]);
+      expect(find.text('Message 201').hitTestable(), findsOneWidget);
+      expect(find.text('Back to latest messages'), findsOneWidget);
+      await tester.tap(find.text('Back to latest messages'));
+      final latest = find.text('Message 1000');
+      await _awaitView(tester, () => latest.evaluate().isNotEmpty);
+      expect(requests, [null, 801, 601, 401, 201, null]);
+      expect(latest, findsOneWidget);
+      expect(
+        tester
+            .getRect(find.byType(CustomScrollView))
+            .contains(tester.getCenter(latest)),
+        isTrue,
+      );
+    },
+  );
+
+  testWidgets('partial chat write stays stopped until retry is chosen', (
+    tester,
+  ) async {
+    final machine = _Machine(
+      [],
+      failure: const RpcFailure(-32008, 'terminal_input_write_failed'),
+    );
+    await _mount(tester, machine);
+    await tester.enterText(find.byType(TextField), 'partially written');
+    await tester.pump();
+    await tester.tap(find.byTooltip('Send'));
+    await tester.pumpAndSettle();
+    expect(machine.calls.single.$2['confirm'], true);
+    expect(find.text('Terminal write failed'), findsOneWidget);
+
+    machine.failure = null;
+    machine.goOffline();
+    machine.goOnline();
+    await tester.pumpAndSettle();
+    expect(machine.calls, hasLength(1));
+    await tester.tap(find.text('Terminal write failed'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Check the terminal for any delivered text before retrying.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Retry message'));
+    await tester.pumpAndSettle();
+    expect(machine.calls, hasLength(2));
+    expect(find.text('Terminal write failed'), findsNothing);
+  });
+
+  testWidgets('legacy empty chat reply stays in the outbox', (tester) async {
+    final machine = _Machine([], receipt: {});
+    await _mount(tester, machine);
+    await tester.enterText(find.byType(TextField), 'possibly delivered');
+    await tester.pump();
+    await tester.tap(find.byTooltip('Send'));
+    await tester.pumpAndSettle();
+
+    expect(machine.calls.single.$1, 'chat.reply');
+    expect(find.text('Delivery unconfirmed'), findsOneWidget);
+    machine.goOffline();
+    machine.goOnline();
+    await tester.pumpAndSettle();
+    expect(machine.calls, hasLength(1));
   });
 
   testWidgets('ambiguous send with a new draft is never replayed', (

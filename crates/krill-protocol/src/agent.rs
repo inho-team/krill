@@ -148,6 +148,8 @@ pub struct ChatEntry {
 
 /// Opens a channel streaming an agent conversation.
 pub const CHAT_SUBSCRIBE: &str = "chat.subscribe";
+/// Reads a page of normalized transcript history without opening a channel.
+pub const CHAT_HISTORY: &str = "chat.history";
 /// Writes a chat reply to the agent terminal.
 pub const CHAT_REPLY: &str = "chat.reply";
 
@@ -169,6 +171,58 @@ pub struct ChatSubscribeResult {
     pub transcript: String,
 }
 
+/// Smallest JSON result budget accepted for a history page.
+pub const CHAT_HISTORY_MIN_BYTES: u32 = 1024;
+/// Default and maximum JSON result budget, with room for the RPC envelope.
+pub const CHAT_HISTORY_MAX_BYTES: u32 = (1 << 20) - 128;
+
+/// Selects a bounded transcript page.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct ChatHistoryParams {
+    /// Terminal owning the transcript.
+    pub id: TermId,
+    /// Exclusive byte cursor, or none to start at the newest complete line.
+    pub before: Option<u64>,
+    /// Serialized reply result budget in bytes, within the history budget constants.
+    pub max_bytes: Option<u32>,
+    /// Session identity returned by the initial page, when continuing that history.
+    pub session: Option<String>,
+}
+
+/// History row carrying its source cursor and preview status.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct ChatHistoryEntry {
+    /// Cursor, timestamp, and normalized item.
+    #[serde(flatten)]
+    pub entry: ChatEntry,
+    /// The item or a group sharing its cursor had content omitted.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub truncated: bool,
+}
+
+/// One bounded page in chronological order.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct ChatHistoryPage {
+    /// Rows with cursors strictly lower than the requested boundary.
+    pub entries: Vec<ChatHistoryEntry>,
+    /// Boundary to pass verbatim for the next older page, including after an empty
+    /// page. None means the start of the transcript was reached.
+    pub before: Option<u64>,
+    /// Cursor after the newest complete source line in the requested range.
+    /// Use the initial page's value to open the live subscription without overlap.
+    pub resume: u64,
+}
+
+/// A page and the agent session whose transcript provided it.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct ChatHistoryResult {
+    /// Agent session identifier used to validate follow-up requests.
+    pub session: String,
+    /// Requested page.
+    #[serde(flatten)]
+    pub page: ChatHistoryPage,
+}
+
 /// Text to paste and submit at the agent terminal.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct ChatReplyParams {
@@ -176,6 +230,16 @@ pub struct ChatReplyParams {
     pub id: TermId,
     /// Reply text, up to 16 KiB.
     pub text: String,
+    /// Opts into a PTY write receipt. Omission keeps the legacy response.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub confirm: bool,
+}
+
+/// Successful result of an opted-in chat reply.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct ChatReplyResult {
+    /// The holder confirmed that all bytes were written to the PTY.
+    pub confirmed: bool,
 }
 
 /// One line in a chat stream.

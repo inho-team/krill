@@ -6,8 +6,11 @@ use std::path::Path;
 use std::sync::Weak;
 use std::time::{Duration, Instant};
 
-use krill_ai::transcript::{ReadOutcome, Reader};
-use krill_protocol::agent::{AgentSession, ChatEntry, ChatEvent, ChatSubscribeParams};
+use krill_ai::transcript::{ReadOutcome, Reader, read_history};
+use krill_protocol::agent::{
+    AgentSession, CHAT_HISTORY_MAX_BYTES, CHAT_HISTORY_MIN_BYTES, ChatEntry, ChatEvent,
+    ChatHistoryParams, ChatHistoryResult, ChatSubscribeParams,
+};
 use krill_protocol::api::{AgentKind, NO_TRANSCRIPT};
 use krill_protocol::rpc::RpcError;
 
@@ -69,6 +72,46 @@ impl Transcript {
             }
             window = window.saturating_mul(2);
         }
+    }
+}
+
+pub(crate) fn history(
+    runtime: &Runtime,
+    params: ChatHistoryParams,
+) -> Result<ChatHistoryResult, RpcError> {
+    let max_bytes = params.max_bytes.unwrap_or(CHAT_HISTORY_MAX_BYTES);
+    if !(CHAT_HISTORY_MIN_BYTES..=CHAT_HISTORY_MAX_BYTES).contains(&max_bytes) {
+        return Err(history_error("invalid_history_budget"));
+    }
+    let term = runtime.terminal(TermId(params.id))?;
+    let transcript = Transcript::from_session(term.session).ok_or_else(no_transcript)?;
+    if params
+        .session
+        .is_some_and(|session| session != transcript.session)
+    {
+        return Err(history_error("stale_chat_history"));
+    }
+    let page = read_history(
+        Path::new(&transcript.path),
+        transcript.agent,
+        params.before,
+        max_bytes as usize,
+    )
+    .map_err(|error| match error.kind() {
+        io::ErrorKind::InvalidInput => history_error("stale_chat_history"),
+        _ => no_transcript(),
+    })?;
+    Ok(ChatHistoryResult {
+        session: transcript.session,
+        page,
+    })
+}
+
+fn history_error(message: &str) -> RpcError {
+    RpcError {
+        code: -32602,
+        message: message.into(),
+        data: None,
     }
 }
 

@@ -1,32 +1,24 @@
 import 'dart:async';
-import 'dart:collection';
 import 'dart:convert';
-import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../bridge/subscription.dart';
 import '../editor/mobile/changes_screen.dart';
 import '../l10n/app_localizations.dart';
 import '../model/action_key.dart';
 import '../model/protocol.dart';
 import '../src/rust/api/session.dart' show Session;
 import '../theme/tokens.dart';
+import 'chat_history.dart';
 import 'chat_journal.dart';
-import 'chat_message.dart';
 import 'composer.dart';
 import 'connection_line.dart';
 import 'first_connection.dart';
 import 'fleet.dart';
 import 'prompt_card.dart';
 
-class ChatFeed {
-  const ChatFeed(this.lines, this.close);
-
-  final Stream<String> lines;
-  final Future<void> Function() close;
-}
+export 'chat_history.dart' show ChatFeed;
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({
@@ -49,7 +41,6 @@ class ChatScreen extends StatefulWidget {
 class _ChatScreenState extends State<ChatScreen> {
   final _draft = TextEditingController();
   final _command = FocusNode(debugLabel: 'prompt command');
-  final _items = Queue<JsonObject>();
   late final ChatJournal _journal;
   List<ChatSend> _queued = const [];
   Timer? _draftTimer;
@@ -59,11 +50,7 @@ class _ChatScreenState extends State<ChatScreen> {
   bool _movingToQueue = false;
   bool _storageError = false;
   final _hidden = <(String, int)>{};
-  StreamSubscription<String>? _subscription;
-  ChatFeed? _feed;
   Session? _native;
-  BigInt? _cursor;
-  int _generation = 0;
   bool _online = false;
   bool _sending = false;
   bool _answering = false;
@@ -96,97 +83,15 @@ class _ChatScreenState extends State<ChatScreen> {
     if (online != _online || !identical(native, _native)) {
       _online = online;
       _native = native;
-      final previous = _closeFeed();
-      if (online) {
-        unawaited(_subscribe(previous, ++_generation, native));
-        unawaited(_drain());
-      }
+      if (online) unawaited(_drain());
     }
     if (mounted) setState(() {});
   }
 
-  Future<void> _closeFeed() async {
-    _generation++;
-    final listener = _subscription;
-    final feed = _feed;
-    _subscription = null;
-    _feed = null;
-    await listener?.cancel();
-    await feed?.close();
-  }
-
-  Future<void> _subscribe(
-    Future<void> previous,
-    int generation,
-    Session? session,
-  ) async {
-    try {
-      await previous;
-      if (!mounted || generation != _generation) return;
-      final feed = await (widget.openChat ?? _nativeFeed)(session, _cursor);
-      if (!mounted || generation != _generation) {
-        await feed.close();
-        return;
-      }
-      _feed = feed;
-      _subscription = feed.lines.listen(
-        _receive,
-        onError: (Object _) {
-          if (mounted && generation == _generation) {
-            setState(
-              () =>
-                  _answerError = AppLocalizations.of(context)
-                      .m2_history_unavailable,
-            );
-          }
-        },
-      );
-    } on Exception {
-      if (mounted && generation == _generation) {
-        setState(
-          () =>
-              _answerError = AppLocalizations.of(context)
-                  .m2_history_unavailable,
-        );
-      }
-    }
-  }
-
-  Future<ChatFeed> _nativeFeed(Session? session, BigInt? cursor) async {
-    final lines = session == null
-        ? const Stream<String>.empty()
-        : subscriptionLines(
-            () => session.chat(id: _ref.term.id, cursor: cursor),
-          );
-    return ChatFeed(lines, () async {});
-  }
-
-  void _receive(String line) {
-    final event = jsonDecode(line) as JsonObject;
-    switch (event['type']) {
-      case 'reset':
-        setState(() {
-          _items.clear();
-          _cursor = null;
-        });
-      case 'entry':
-        final item = event['item'] as JsonObject;
-        setState(() {
-          _cursor = BigInt.from(event['cursor'] as int);
-          _items.addLast(item);
-          if (_items.length > 200) _items.removeFirst();
-        });
-        final preview = item['text'] as String? ?? item['summary'] as String?;
-        if (preview != null) {
-          _fleet.cachePreview(_ref, preview.split('\n').first);
-        }
-    }
-  }
-
-  Future<void> _call(String method, [JsonObject params = const {}]) async {
+  Future<JsonObject> _call(String method, JsonObject params) async {
     final connected = _fleet.machines[_ref.machineId];
     if (connected == null) throw const RpcFailure(-32004, 'unavailable');
-    await connected.call(method, {'id': _ref.term.id, ...params});
+    return connected.call(method, {'id': _ref.term.id, ...params});
   }
 
   void _hidePrompt(Prompt prompt, int statusSeq) {
@@ -343,30 +248,34 @@ class _ChatScreenState extends State<ChatScreen> {
   Future<void> _drainQueued({String? restoreOnRejection}) async {
     while (mounted && _online && _queued.isNotEmpty) {
       final send = _queued.first;
-      if (send.state != ChatSendState.queued) return;
-      final machine = _fleet.machines[_ref.machineId];
-      if (machine == null) return;
-      var claimed = false;
-      final pending = await _journal.change((state) {
-        final index = state.sends.indexWhere((item) => item.id == send.id);
-        if (index < 0 || state.sends[index].state != ChatSendState.queued) {
-          return;
-        }
-        state.sends[index] = send.withState(ChatSendState.sending);
-        claimed = true;
-      });
-      if (mounted) setState(() => _queued = pending.sends);
-      if (!claimed) return;
-      final outcome =
-          mounted &&
-              _online &&
-              identical(machine, _fleet.machines[_ref.machineId])
-          ? await _submit(machine.call, send)
-          : (ChatSendState.queued, null);
-      final settled = await _settle(send, outcome, restoreOnRejection);
-      if (mounted) setState(() => _queued = settled.sends);
-      if (outcome.$1 != null) return;
+      if (send.state != ChatSendState.queued ||
+          !await _deliver(send, restoreOnRejection)) {
+        return;
+      }
     }
+  }
+
+  Future<bool> _deliver(ChatSend send, [String? restoreOnRejection]) async {
+    final machine = _fleet.machines[_ref.machineId];
+    if (!_online || machine == null) return false;
+    var claimed = false;
+    final pending = await _journal.change((state) {
+      final index = state.sends.indexWhere((item) => item.id == send.id);
+      if (index < 0 || state.sends[index].state != send.state) return;
+      state.sends[index] = send.withState(ChatSendState.sending);
+      claimed = true;
+    });
+    if (mounted) setState(() => _queued = pending.sends);
+    if (!claimed) return false;
+    final outcome =
+        mounted &&
+            _online &&
+            identical(machine, _fleet.machines[_ref.machineId])
+        ? await _submit(machine.call, send)
+        : (send.state, null);
+    final settled = await _settle(send, outcome, restoreOnRejection);
+    if (mounted) setState(() => _queued = settled.sends);
+    return outcome.$1 == null;
   }
 
   Future<(ChatSendState?, int?)> _submit(JsonRpc call, ChatSend send) async {
@@ -374,14 +283,16 @@ class _ChatScreenState extends State<ChatScreen> {
       final reply = await call('chat.reply', {
         'id': _ref.term.id,
         'text': send.text,
+        'confirm': true,
       });
-      // Legacy chat.reply returns an empty object after writing to the holder.
-      // Keep holder admission interpretation here when chat adopts confirmed input.
-      return reply.isEmpty ? (null, null) : (ChatSendState.unconfirmed, null);
+      return reply['confirmed'] == true
+          ? (null, null)
+          : (ChatSendState.unconfirmed, null);
     } on RpcFailure catch (failure) {
       return switch (failure.message) {
-        'terminal_input_queue_full' ||
-        'terminal_input_closed' => (ChatSendState.rejected, failure.code),
+        'terminal_input_queue_full' => (ChatSendState.queueFull, null),
+        'terminal_input_closed' => (ChatSendState.closed, null),
+        'terminal_input_write_failed' => (ChatSendState.writeFailed, null),
         _ => switch (failure.code) {
           -32015 ||
           -32602 ||
@@ -432,19 +343,47 @@ class _ChatScreenState extends State<ChatScreen> {
 
   ChatSend? get _firstSend => _queued.firstOrNull;
 
+  String _deliveryStatus(AppLocalizations copy, ChatSendState state) =>
+      switch (state) {
+        ChatSendState.rejected => copy.m2_delivery_rejected,
+        ChatSendState.queueFull => copy.m2_delivery_queue_full,
+        ChatSendState.closed => copy.m2_delivery_closed,
+        ChatSendState.writeFailed => copy.m2_delivery_write_failed,
+        _ => copy.m2_delivery_unconfirmed,
+      };
+
+  Future<void> _retrySend(ChatSend send) async {
+    if (!_online || _sending || _firstSend?.id != send.id) return;
+    setState(() => _sending = true);
+    try {
+      if (await _deliver(send)) await _drainQueued();
+    } catch (_) {
+      if (mounted) setState(() => _storageError = true);
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
   Future<void> _recoverSend(ChatSend send) async {
     final copy = AppLocalizations.of(context);
     final action = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(
-          send.state == ChatSendState.rejected
-              ? copy.m2_delivery_rejected
-              : copy.m2_delivery_unconfirmed,
-        ),
+        title: Text(_deliveryStatus(copy, send.state)),
         content: SizedBox(
           width: 440,
-          child: SingleChildScrollView(child: SelectableText(send.text)),
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (send.state == ChatSendState.writeFailed ||
+                    send.state == ChatSendState.unconfirmed ||
+                    send.state == ChatSendState.sending)
+                  Text(copy.m2_delivery_check_terminal),
+                SelectableText(send.text),
+              ],
+            ),
+          ),
         ),
         actions: [
           TextButton(
@@ -459,10 +398,19 @@ class _ChatScreenState extends State<ChatScreen> {
             onPressed: () => Navigator.pop(context, 'remove'),
             child: Text(copy.m2_delivery_remove),
           ),
+          if (send.state != ChatSendState.sending)
+            TextButton(
+              onPressed: _online ? () => Navigator.pop(context, 'retry') : null,
+              child: Text(copy.m2_delivery_retry),
+            ),
         ],
       ),
     );
     if (!mounted || action == null) return;
+    if (action == 'retry') {
+      await _retrySend(send);
+      return;
+    }
     try {
       if (action == 'copy') {
         await Clipboard.setData(ClipboardData(text: send.text));
@@ -486,7 +434,6 @@ class _ChatScreenState extends State<ChatScreen> {
     _draftTimer?.cancel();
     _draft.removeListener(_draftChanged);
     if (_ready && !_movingToQueue) unawaited(_saveDraft());
-    unawaited(_closeFeed());
     _draft.dispose();
     _command.dispose();
     super.dispose();
@@ -556,7 +503,16 @@ class _ChatScreenState extends State<ChatScreen> {
                 ),
                 child: Text(details, style: KrillType.mobileMeta),
               ),
-            Expanded(child: _history(copy)),
+            Expanded(
+              child: ChatHistory(
+                id: _ref.term.id,
+                session: _native,
+                online: _online,
+                call: _call,
+                openFeed: widget.openChat,
+                onPreview: (preview) => _fleet.cachePreview(_ref, preview),
+              ),
+            ),
             if (showPrompt)
               Flexible(
                 child: SingleChildScrollView(
@@ -590,11 +546,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 when !_sending && send.state != ChatSendState.queued)
               TextButton(
                 onPressed: () => unawaited(_recoverSend(send)),
-                child: Text(
-                  send.state == ChatSendState.rejected
-                      ? copy.m2_delivery_rejected
-                      : copy.m2_delivery_unconfirmed,
-                ),
+                child: Text(_deliveryStatus(copy, send.state)),
               ),
             Composer(
               controller: _draft,
@@ -612,22 +564,6 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _history(AppLocalizations copy) {
-    if (_items.isEmpty) return Center(child: Text(copy.m2_empty_title));
-    final items = _items.toList(growable: false);
-    return ListView.builder(
-      reverse: true,
-      padding: const EdgeInsets.all(KrillSpace.mobileEdge),
-      itemCount: math.min(items.length, 200) + 1,
-      itemBuilder: (_, index) => Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: index == items.length
-            ? Text(copy.m2_history_terminal, style: KrillType.mobileMeta)
-            : ChatMessage(item: items[items.length - 1 - index]),
       ),
     );
   }

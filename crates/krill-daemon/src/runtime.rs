@@ -352,13 +352,29 @@ impl Runtime {
     }
 
     pub(crate) fn input_confirmed(&self, id: TermId, bytes: Vec<u8>, complete: InputCallback) {
-        if self
-            .shared
-            .lock()
-            .terminal(id)
-            .is_some_and(|term| matches!(term.state, TermState::Exited(_)))
-        {
-            complete(Ok(InputResult::Closed));
+        self.confirm_input(id, bytes, false, complete);
+    }
+
+    pub(crate) fn chat_input_confirmed(&self, id: TermId, bytes: Vec<u8>, complete: InputCallback) {
+        self.confirm_input(id, bytes, true, complete);
+    }
+
+    fn confirm_input(&self, id: TermId, bytes: Vec<u8>, chat: bool, complete: InputCallback) {
+        let preflight = {
+            let state = self.shared.lock();
+            if state
+                .terminal(id)
+                .is_some_and(|term| matches!(term.state, TermState::Exited(_)))
+            {
+                Some(Ok(InputResult::Closed))
+            } else if chat && orchestration::chat_pending(&state, id) {
+                Some(Err(RuntimeError::PromptPending))
+            } else {
+                None
+            }
+        };
+        if let Some(result) = preflight {
+            complete(result);
             return;
         }
         let link = match self.link_for(id) {
@@ -370,6 +386,9 @@ impl Runtime {
             let mut state = self.shared.lock();
             if state.closing || !Arc::ptr_eq(state.link_for(id)?, &link) {
                 return Err(RuntimeError::Disconnected);
+            }
+            if chat && orchestration::chat_pending(&state, id) {
+                return Err(RuntimeError::PromptPending);
             }
             let control = matches!(bytes.as_slice(), [1..=31 | 127]);
             let Some(request) = link.track_input(&mut callback, control)? else {
