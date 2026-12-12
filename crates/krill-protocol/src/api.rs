@@ -92,6 +92,7 @@ pub const METHODS: &[&str] = &[
     crate::agent::AGENT_SESSION_REPORT,
     crate::agent::PROMPT_ANSWER,
     crate::agent::CHAT_SUBSCRIBE,
+    crate::agent::CHAT_HISTORY,
     crate::agent::CHAT_REPLY,
     crate::fs::FS_LIST,
     crate::editor::FS_READ,

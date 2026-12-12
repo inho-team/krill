@@ -8,7 +8,15 @@ const chatTextLimit = 16384;
 const chatQueueLimit = 32;
 const _journalLimit = (chatQueueLimit + 1) * (6 * chatTextLimit + 256);
 
-enum ChatSendState { queued, sending, unconfirmed, rejected }
+enum ChatSendState {
+  queued,
+  sending,
+  unconfirmed,
+  rejected,
+  queueFull,
+  closed,
+  writeFailed,
+}
 
 class ChatSend {
   const ChatSend(this.id, this.text, [this.state = ChatSendState.queued]);
