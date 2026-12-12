@@ -18,7 +18,6 @@ use crate::runtime::{Runtime, diagnostic};
 
 mod connection;
 mod deferred;
-#[cfg(unix)]
 pub(crate) use deferred::DeferredReply;
 #[cfg(all(unix, test))]
 pub(crate) use deferred::ReplySink;
