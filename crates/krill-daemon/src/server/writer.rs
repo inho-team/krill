@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use krill_protocol::wire::{self, Frame, Kind};
 
+use crate::editor::ConnId;
 use crate::platform::{Stream, WakeReader};
 
 use super::Server;
@@ -94,6 +95,7 @@ pub(super) fn run<'a>(
     socket: &mut Stream,
     connection: &Connection<'a>,
     server: &'a Server,
+    conn: ConnId,
     mut wake: WakeReader,
 ) -> io::Result<()> {
     let mut writer = Writer {
@@ -106,13 +108,14 @@ pub(super) fn run<'a>(
     let mut stalled = None;
     while !connection.closed() {
         wake.clear();
+        let git_wait = server.editor.workspace.tick(&server.editor.watcher, conn);
         match writer.step(socket) {
             Ok(Step::Progress) => stalled = None,
             Ok(Step::Done) => return Ok(()),
             Ok(Step::Idle) => {
                 stalled = None;
                 if !connection.closed() {
-                    wake.wait_idle(writer.chat_wait())?;
+                    wake.wait_idle(git_wait.into_iter().chain(writer.chat_wait()).min())?;
                 }
             }
             Err(error) if error.kind() == io::ErrorKind::Interrupted => {}

@@ -1,23 +1,25 @@
-//! File notifications scoped to the parents of open documents.
+//! Native notifications scoped to registered paths on Linux and Windows.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, SyncSender};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Instant;
 
+use krill_ide::editor::MAX_OPEN_DOCS;
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 
+use crate::editor::docs::Watch;
 use crate::runtime::diagnostic;
 
-use crate::editor::docs::Watch;
+use super::{
+    Batch, ChangeCallback, DEBOUNCE, Key, MAX_PENDING, MAX_TARGETS, WorkerCount, normalize,
+};
 
-use super::{ChangeCallback, DEBOUNCE, WorkerCount, normalize};
-const MAX_PENDING: usize = 1024;
-
-type Watched = Arc<Mutex<BTreeMap<PathBuf, PathBuf>>>;
+type Watched = Arc<Mutex<Paths>>;
 
 pub(crate) struct FileWatcher {
     active: Mutex<Option<Active>>,
@@ -25,9 +27,20 @@ pub(crate) struct FileWatcher {
     on_change: Arc<ChangeCallback>,
 }
 
+#[derive(Default)]
+struct Paths {
+    targets: BTreeMap<Key, Target>,
+    counts: BTreeMap<PathBuf, usize>,
+}
+
 struct Active {
     backend: RecommendedWatcher,
     paths: Watched,
+}
+
+struct Target {
+    absolute: PathBuf,
+    count: usize,
 }
 
 enum Signal {
@@ -48,86 +61,130 @@ impl FileWatcher {
         self.workers.load(Ordering::Acquire) != 0
     }
 
-    fn start(&self) -> notify::Result<Active> {
+    fn start(&self, key: &Key) -> io::Result<Active> {
         let paths = Watched::default();
         let (send, receive) = mpsc::sync_channel(MAX_PENDING);
         let overflow = Arc::new(AtomicBool::new(false));
         let sender_overflow = Arc::clone(&overflow);
         let backend =
-            notify::recommended_watcher(move |event| forward(event, &send, &sender_overflow))?;
+            notify::recommended_watcher(move |event| forward(event, &send, &sender_overflow))
+                .map_err(io::Error::other)?;
+        let mut active = Active { backend, paths };
+        active.track(key)?;
         let worker = WorkerCount::new(Arc::clone(&self.workers));
-        let watches = Arc::clone(&paths);
+        let watches = Arc::clone(&active.paths);
         let on_change = Arc::clone(&self.on_change);
         let _job = thread::Builder::new()
             .name("editor-watch".into())
             .spawn(move || {
                 let _worker = worker;
                 run(&receive, &watches, &overflow, &*on_change);
-            })
-            .map_err(notify::Error::io)?;
-        Ok(Active { backend, paths })
+            })?;
+        Ok(active)
     }
 
-    fn try_watch(&self, path: &Path) -> notify::Result<()> {
-        let normalized = normalize(path).ok_or_else(notify::Error::path_not_found)?;
-        let parent = normalized
-            .parent()
-            .ok_or_else(notify::Error::path_not_found)?;
-        let mut active = self.active.lock().unwrap_or_else(PoisonError::into_inner);
+    pub(crate) fn track(&self, key: &Key) -> io::Result<()> {
+        let mut active = lock(&self.active);
         if let Some(active) = active.as_mut() {
-            return active.watch(path, &normalized, parent);
+            return active.track(key);
         }
-        let mut first = self.start()?;
-        first.watch(path, &normalized, parent)?;
-        *active = Some(first);
+        *active = Some(self.start(key)?);
         Ok(())
+    }
+
+    pub(crate) fn release(&self, key: &Key) {
+        let mut active = lock(&self.active);
+        if let Some(current) = active.as_mut()
+            && current.release(key)
+        {
+            // Closing the channel lets the worker exit after any document callback returns.
+            *active = None;
+        }
+    }
+
+    pub(crate) fn failed(&self, keys: &BTreeSet<Key>) -> Vec<Key> {
+        let active = lock(&self.active);
+        let paths = active.as_ref().map(|active| lock(&active.paths));
+        keys.iter()
+            .filter(|key| {
+                paths
+                    .as_ref()
+                    .is_none_or(|paths| !paths.targets.contains_key(*key))
+            })
+            .cloned()
+            .collect()
     }
 }
 
 impl Watch for FileWatcher {
     fn watch(&self, path: &Path) {
-        if let Err(error) = self.try_watch(path) {
-            diagnostic(format_args!("cannot watch open editor document: {error}"));
+        if let Err(error) = self.track(&Key::document(path)) {
+            diagnostic(format_args!("cannot watch editor file: {error}"));
         }
     }
 
     fn unwatch(&self, path: &Path) {
-        let mut active = self.active.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(current) = active.as_mut()
-            && current.unwatch(path)
-        {
-            // The worker may be waiting for the document lock. Closing its channel
-            // lets it exit after that lock has been released by the caller.
-            *active = None;
-        }
+        self.release(&Key::document(path));
     }
 }
 
 impl Active {
-    fn watch(&mut self, path: &Path, normalized: &Path, parent: &Path) -> notify::Result<()> {
-        let mut paths = self.paths.lock().unwrap_or_else(PoisonError::into_inner);
-        if paths.contains_key(path) {
+    fn track(&mut self, key: &Key) -> io::Result<()> {
+        let mut paths = lock(&self.paths);
+        if let Some(target) = paths.targets.get_mut(key) {
+            target.count += 1;
             return Ok(());
         }
-        if !paths.values().any(|file| file.parent() == Some(parent)) {
-            self.backend.watch(parent, RecursiveMode::NonRecursive)?;
+        let limit = MAX_TARGETS + usize::from(key.is_document()) * MAX_OPEN_DOCS;
+        if paths.targets.len() >= limit {
+            return Err(io::Error::other("watch target limit reached"));
         }
-        let _prior = paths.insert(path.to_path_buf(), normalized.to_path_buf());
+        let absolute = if key.is_directory() {
+            key.path.canonicalize()?
+        } else {
+            normalize(&key.path).ok_or(io::ErrorKind::NotFound)?
+        };
+        let directory = watch_dir(key, &absolute).ok_or(io::ErrorKind::NotFound)?;
+        if let Some(count) = paths.counts.get_mut(directory) {
+            *count += 1;
+        } else {
+            self.backend
+                .watch(directory, RecursiveMode::NonRecursive)
+                .map_err(io::Error::other)?;
+            let _old = paths.counts.insert(directory.to_path_buf(), 1);
+        }
+        let _old = paths
+            .targets
+            .insert(key.clone(), Target { absolute, count: 1 });
         Ok(())
     }
 
-    fn unwatch(&mut self, path: &Path) -> bool {
-        let mut paths = self.paths.lock().unwrap_or_else(PoisonError::into_inner);
-        let removed = paths.remove(path);
-        if let Some(parent) = removed.as_deref().and_then(Path::parent)
-            && !paths.values().any(|file| file.parent() == Some(parent))
-            && let Err(error) = self.backend.unwatch(parent)
+    fn release(&mut self, key: &Key) -> bool {
+        let mut paths = lock(&self.paths);
+        let remove = paths.targets.get_mut(key).is_some_and(|target| {
+            target.count -= 1;
+            target.count == 0
+        });
+        if remove
+            && let Some(target) = paths.targets.remove(key)
+            && let Some(directory) = watch_dir(key, &target.absolute)
+            && let Some(count) = paths.counts.get_mut(directory)
         {
-            diagnostic(format_args!(
-                "cannot unwatch editor document directory: {error}"
-            ));
+            *count -= 1;
+            if *count == 0 {
+                let _old = paths.counts.remove(directory);
+                drop(self.backend.unwatch(directory));
+            }
         }
-        paths.is_empty()
+        paths.targets.is_empty()
+    }
+}
+
+fn watch_dir<'a>(key: &Key, absolute: &'a Path) -> Option<&'a Path> {
+    if key.is_directory() {
+        Some(absolute)
+    } else {
+        absolute.parent()
     }
 }
 
@@ -137,7 +194,11 @@ fn forward(event: notify::Result<notify::Event>, send: &SyncSender<Signal>, over
             if event.kind.is_access() {
                 return;
             }
-            Signal::Paths(event.paths)
+            if event.paths.len() <= MAX_PENDING {
+                Signal::Paths(event.paths)
+            } else {
+                Signal::Rescan
+            }
         }
         _ => Signal::Rescan,
     };
@@ -154,34 +215,48 @@ fn run(
 ) {
     while let Ok(first) = receive.recv() {
         let mut paths = BTreeSet::new();
-        let mut rescan = add_signal(first, &mut paths);
+        let mut lost = add_signal(first, &mut paths);
         let deadline = Instant::now() + DEBOUNCE;
         while let Some(delay) = deadline.checked_duration_since(Instant::now()) {
             match receive.recv_timeout(delay) {
-                Ok(signal) => rescan |= add_signal(signal, &mut paths),
+                Ok(signal) => lost |= add_signal(signal, &mut paths),
                 Err(_) => break,
             }
         }
-        rescan |= overflow.swap(false, Ordering::AcqRel);
-        let paths: Vec<_> = watched
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .iter()
-            .filter(|(_, normalized)| rescan || paths.contains(*normalized))
-            .map(|(path, _)| path.clone())
-            .collect();
-        for path in paths {
-            callback(&path);
+        let mut batch = Batch {
+            changed: BTreeSet::new(),
+            lost: lost || overflow.swap(false, Ordering::AcqRel),
+        };
+        for (key, target) in &lock(watched).targets {
+            if paths.contains(&target.absolute)
+                || key.is_directory()
+                    && paths
+                        .iter()
+                        .any(|path| path.parent() == Some(target.absolute.as_path()))
+            {
+                batch.push(key);
+            }
+        }
+        if batch.dirty() {
+            callback(batch);
         }
     }
 }
 
 fn add_signal(signal: Signal, paths: &mut BTreeSet<PathBuf>) -> bool {
-    match signal {
-        Signal::Paths(incoming) => {
-            paths.extend(incoming.iter().filter_map(|path| normalize(path)));
-            false
+    let Signal::Paths(incoming) = signal else {
+        return true;
+    };
+    for path in incoming {
+        let path = normalize(&path).unwrap_or(path);
+        if paths.len() == MAX_PENDING && !paths.contains(&path) {
+            return true;
         }
-        Signal::Rescan => true,
+        let _added = paths.insert(path);
     }
+    false
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }

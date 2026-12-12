@@ -6,6 +6,8 @@ use crate::editor::EditKey;
 
 /// Reads a worktree's current Git status.
 pub const GIT_STATUS: &str = "git.status";
+/// Replaces this connection's observed Git worktree for Changes.
+pub const GIT_WATCH_STATUS: &str = "git.watch_status";
 /// Reads a staged or working-tree patch for one file.
 pub const GIT_DIFF: &str = "git.diff";
 /// Lists commits reachable from a revision, newest first.
@@ -599,4 +601,20 @@ mod tests {
             (false, None, None)
         );
     }
+}
+
+/// Desired Changes coverage. Use null to release it.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct GitWatchParams {
+    /// Directory in the worktree to observe on the daemon's machine.
+    pub root: Option<String>,
+}
+
+/// Changes coverage that the daemon could set up.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct GitWatchResult {
+    /// Canonical worktree root, or null when the subscription is cleared.
+    pub root: Option<String>,
+    /// Whether some paths could not be watched and the client should use refresh on demand.
+    pub incomplete: bool,
 }

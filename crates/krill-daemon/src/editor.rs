@@ -21,6 +21,7 @@ mod recovery;
 pub(crate) mod scope;
 pub(crate) mod search;
 pub(crate) mod watch;
+pub(crate) mod workspace;
 
 use docs::DocStore;
 pub(crate) use outbox::{Outbox, OutboxSub};
@@ -28,7 +29,7 @@ use receipts::Receipts;
 use recovery::Recovery;
 pub(crate) use recovery::{RecoveryWake, RecoveryWork};
 use search::Searches;
-use watch::FileWatcher;
+use watch::{Batch, FileWatcher};
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(crate) struct ConnId(pub(crate) u64);
@@ -72,7 +73,8 @@ pub(crate) struct Editor {
     pub(crate) receipts: Receipts,
     pub(crate) home: PathBuf,
     pub(crate) searches: Searches,
-    watcher: Arc<FileWatcher>,
+    pub(crate) watcher: Arc<FileWatcher>,
+    pub(crate) workspace: Arc<workspace::Workspace>,
     disk_writes: Mutex<()>,
 }
 
@@ -82,9 +84,14 @@ impl Editor {
         let recovery = Recovery::new(paths.editor_recovery());
         let target = Arc::new(OnceLock::<Weak<DocStore>>::new());
         let callback_target = Arc::clone(&target);
-        let watcher = FileWatcher::new(Box::new(move |path| {
+        let workspace = Arc::new(workspace::Workspace::new(Arc::clone(&outbox)));
+        let watch_workspace = Arc::downgrade(&workspace);
+        let watcher = FileWatcher::new(Box::new(move |batch| {
+            if let Some(workspace) = watch_workspace.upgrade() {
+                workspace.changed(&batch);
+            }
             if let Some(docs) = callback_target.get().and_then(Weak::upgrade) {
-                docs.disk_changed(path);
+                observe_documents(&docs, &batch);
             }
         }));
         let docs = DocStore::new(recovery, Arc::clone(&outbox), watcher.clone());
@@ -96,6 +103,7 @@ impl Editor {
             home: crate::bots::jobs::krill_home(&paths.root),
             searches: Searches::default(),
             watcher,
+            workspace,
             disk_writes: Mutex::default(),
         }
     }
@@ -107,6 +115,7 @@ impl Editor {
     }
 
     pub(crate) fn disconnected(&self, conn: ConnId) {
+        self.workspace.disconnect(&self.watcher, conn);
         self.searches.cancel_conn(conn);
         self.receipts.forget(conn);
         self.docs.disconnect(conn);
@@ -118,6 +127,18 @@ impl Editor {
     )]
     pub(crate) fn idle(&self) -> bool {
         self.docs.open_count() == 0 && !self.watcher.is_running() && self.searches.is_empty()
+    }
+}
+
+fn observe_documents(docs: &DocStore, batch: &Batch) {
+    if batch.lost {
+        for path in docs.open_paths() {
+            docs.disk_changed(&path);
+        }
+        return;
+    }
+    for key in batch.changed.iter().filter(|key| key.is_document()) {
+        docs.disk_changed(&key.path);
     }
 }
 
@@ -250,6 +271,48 @@ mod tests {
         assert!(!editor.idle());
         editor.disconnected(conn);
         let deadline = Instant::now() + Duration::from_secs(1);
+        while !editor.idle() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(editor.idle());
+    }
+}
+
+#[cfg(test)]
+mod workspace_tests {
+    use std::fs;
+    use std::time::{Duration, Instant};
+
+    use krill_protocol::fs::FsWatchParams;
+
+    use super::{ConnId, Editor};
+    use crate::editor::docs::tests::Fixture;
+    use crate::paths::SessionPaths;
+
+    #[test]
+    fn disconnect_releases_the_last_workspace_watch() {
+        let fixture = Fixture::new();
+        let root = fixture.dir.to_string_lossy().into_owned();
+        let expanded = fixture.dir.join("expanded");
+        fs::create_dir(&expanded).unwrap();
+        let editor = Editor::new(&SessionPaths::at(fixture.dir.clone(), "test"));
+        assert!(editor.idle());
+        let params = FsWatchParams {
+            root: Some(root),
+            expanded: vec![expanded.to_string_lossy().into_owned()],
+        };
+        for conn in [ConnId(1), ConnId(2)] {
+            let setup = editor
+                .workspace
+                .files(&editor.watcher, conn, params.clone())
+                .unwrap();
+            assert_eq!(setup.failed, [] as [String; 0]);
+        }
+        assert!(!editor.idle());
+        editor.disconnected(ConnId(1));
+        assert!(!editor.idle());
+        editor.disconnected(ConnId(2));
+        let deadline = Instant::now() + Duration::from_secs(2);
         while !editor.idle() && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(5));
         }

@@ -206,13 +206,6 @@ impl DocStore {
             .map_or_else(Vec::new, |doc| doc.openers.iter().copied().collect())
     }
 
-    #[cfg_attr(
-        not(any(test, unix)),
-        expect(
-            dead_code,
-            reason = "Language server processes are only supported on Unix"
-        )
-    )]
     pub(crate) fn open_paths(&self) -> Vec<PathBuf> {
         self.lock().docs.keys().cloned().collect()
     }

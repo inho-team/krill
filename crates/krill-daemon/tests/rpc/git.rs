@@ -490,3 +490,107 @@ fn retried_commit_returns_same_job() {
     // The index is clean now; a resend must still get the first reply.
     assert_eq!(client.call("git.commit", params), first);
 }
+
+#[test]
+fn git_watch_observes_external_status_changes() {
+    let mut daemon = Daemon::new();
+    let repo = sample_repo(&daemon);
+    fs::create_dir(repo.join("nested")).unwrap();
+    fs::write(repo.join("nested/tracked"), "base").unwrap();
+    let _out = git(&repo, &["add", "nested"]);
+    let _out = git(&repo, &["commit", "-qm", "nested"]);
+    let mut client = daemon.client();
+    let events = channel_id(&client.call("events.subscribe", json!({})));
+    let _snapshot = client.event(events);
+    let _watch = client.call("git.watch_status", json!({"root": repo}));
+    let expected = json!({"type": "git_changed", "root": repo});
+
+    fs::write(repo.join("nested/tracked"), "external edit").unwrap();
+    wait_for(&mut client, events, &expected);
+    let _out = git(&repo, &["add", "nested/tracked"]);
+    wait_for(&mut client, events, &expected);
+    let _out = git(&repo, &["commit", "-qm", "external edit"]);
+    wait_for(&mut client, events, &expected);
+}
+
+#[test]
+fn git_watch_delivers_the_trailing_refresh_after_index_unlock() {
+    use std::io::{ErrorKind, Read};
+    use std::time::Duration;
+
+    let mut daemon = Daemon::new();
+    let repo = sample_repo(&daemon);
+    let mut client = daemon.client();
+    let events = channel_id(&client.call("events.subscribe", json!({})));
+    let _snapshot = client.event(events);
+    let registered = client.call("git.watch_status", json!({"root": repo}));
+    assert_eq!(registered["incomplete"], false);
+
+    let lock = repo.join(".git/index.lock");
+    fs::write(&lock, b"").unwrap();
+    fs::write(repo.join("a.txt"), "first").unwrap();
+    fs::write(repo.join("base.txt"), "second").unwrap();
+    client
+        .stream
+        .set_read_timeout(Some(Duration::from_millis(650)))
+        .unwrap();
+    let failure = client.stream.read(&mut [0; 1]).unwrap_err();
+    assert!(matches!(
+        failure.kind(),
+        ErrorKind::WouldBlock | ErrorKind::TimedOut
+    ));
+
+    // The lock release alone is enough even when no subsequent status path changes.
+    fs::remove_file(lock).unwrap();
+    client
+        .stream
+        .set_read_timeout(Some(super::TIMEOUT))
+        .unwrap();
+    wait_for(
+        &mut client,
+        events,
+        &json!({"type": "git_changed", "root": repo}),
+    );
+}
+
+#[test]
+fn git_watch_observes_linked_worktree_refs_in_the_common_directory() {
+    let mut daemon = Daemon::new();
+    let repo = sample_repo(&daemon);
+    let linked = daemon.home.join("linked");
+    let _linked = git(
+        &repo,
+        &["worktree", "add", "-qb", "linked", linked.to_str().unwrap()],
+    );
+    let linked = linked.canonicalize().unwrap();
+    let mut client = daemon.client();
+    let events = channel_id(&client.call("events.subscribe", json!({})));
+    let _snapshot = client.event(events);
+    let registered = client.call("git.watch_status", json!({"root": linked}));
+    assert_eq!(registered["incomplete"], false);
+    let _ref = git(&repo, &["update-ref", "refs/heads/external", "HEAD"]);
+    wait_for(
+        &mut client,
+        events,
+        &json!({"type": "git_changed", "root": linked}),
+    );
+}
+
+#[test]
+fn git_watch_covers_new_directories_before_refreshing_status() {
+    let mut daemon = Daemon::new();
+    let repo = sample_repo(&daemon);
+    let mut client = daemon.client();
+    let events = channel_id(&client.call("events.subscribe", json!({})));
+    let _snapshot = client.event(events);
+    let registered = client.call("git.watch_status", json!({"root": repo}));
+    assert_eq!(registered["incomplete"], false);
+
+    let new = repo.join("new");
+    fs::create_dir(&new).unwrap();
+    fs::write(new.join("child"), "created").unwrap();
+    let expected = json!({"type": "git_changed", "root": repo});
+    wait_for(&mut client, events, &expected);
+    fs::write(new.join("child"), "edited in place").unwrap();
+    wait_for(&mut client, events, &expected);
+}

@@ -95,6 +95,7 @@ pub const METHODS: &[&str] = &[
     crate::agent::CHAT_HISTORY,
     crate::agent::CHAT_REPLY,
     crate::fs::FS_LIST,
+    crate::fs::FS_WATCH,
     crate::editor::FS_READ,
     crate::editor::FS_WRITE,
     crate::editor::DOC_OPEN,
@@ -118,6 +119,7 @@ pub const METHODS: &[&str] = &[
     crate::lsp::LSP_STATUS,
     crate::lsp::LSP_STOP,
     crate::git::GIT_STATUS,
+    crate::git::GIT_WATCH_STATUS,
     crate::git::GIT_DIFF,
     crate::git::GIT_BLAME,
     crate::git::GIT_LOG_FILE,
@@ -719,7 +721,23 @@ pub enum Event {
         /// Whether idle system sleep is prevented right now.
         active: bool,
     },
-    /// A Git write changed a worktree's status, branches, or history.
+    /// An external change invalidated one or more Files directory listings.
+    #[serde(rename = "fs_changed")]
+    FsChanged {
+        /// Canonical Files root.
+        root: String,
+        /// Canonical directories to re-read when the batch has complete coverage.
+        paths: Vec<String>,
+        /// The client must re-read the root and every expanded directory.
+        overflow: bool,
+    },
+    /// The Git watcher lost coverage; the client should allow manual refresh.
+    #[serde(rename = "git_watch_incomplete")]
+    GitWatchIncomplete {
+        /// Canonical Git worktree root.
+        root: String,
+    },
+    /// A Git write or an external change invalidated a worktree's status.
     #[serde(rename = "git_changed")]
     GitChanged {
         /// Worktree root.

@@ -44,7 +44,7 @@ fn serve_connection(
         let _writer = thread::Builder::new()
             .name("rpc-writer".into())
             .spawn_scoped(scope, move || {
-                drop(writer::run(&mut output, shared, server, wake_reader));
+                drop(writer::run(&mut output, shared, server, conn, wake_reader));
                 shared.close();
                 drop(output.shutdown(Shutdown::Both));
             })?;
