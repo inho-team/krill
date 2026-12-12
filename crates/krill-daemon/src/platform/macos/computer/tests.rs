@@ -3,15 +3,17 @@ use std::io::{BufRead, BufReader, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::Barrier;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use krill_protocol::computer::{ComputerCall, HelperRequest};
 use serde_json::json;
 
-use super::Computer;
+use super::{Computer, link};
 
 static NEXT: AtomicU32 = AtomicU32::new(0);
 
@@ -167,4 +169,129 @@ fn helper_does_not_repeat_input_after_disconnect() {
     }
     assert!(receive.try_recv().is_err());
     assert_eq!(launches.load(Ordering::Relaxed), 2);
+}
+
+fn fake_permission_helper(directory: &TestDirectory, body: &str) -> PathBuf {
+    let path = directory.0.join("permission-helper");
+    fs::write(&path, format!("#!/bin/sh\n{body}\n")).expect("write fake helper");
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).expect("make executable");
+    path
+}
+
+const GRANTED: &str =
+    r#"{"accessibility":"granted","screenshots":"granted","sessionLocked":false}"#;
+const LOCKED: &str =
+    r#"{"accessibility":"not-granted","screenshots":"granted","sessionLocked":true}"#;
+
+#[test]
+fn permission_status_shares_concurrent_locked_checks() {
+    let directory = TestDirectory::new();
+    let helper = fake_permission_helper(
+        &directory,
+        &format!("echo run >> \"$0.runs\"\n/bin/sleep 1\nprintf '%s' '{LOCKED}'"),
+    );
+    let computer = Computer::new(&directory.0);
+    let workers = Barrier::new(4);
+    thread::scope(|scope| {
+        for _ in 0..4 {
+            let _worker = scope.spawn(|| {
+                let _ready = workers.wait();
+                let value = computer
+                    .permissions_with(|| link::probe_permissions(&helper, Duration::from_secs(5)))
+                    .expect("permission response");
+                assert_eq!(
+                    value,
+                    serde_json::from_str::<serde_json::Value>(LOCKED).unwrap()
+                );
+            });
+        }
+    });
+    assert_eq!(
+        fs::read_to_string(helper.with_extension("runs")).unwrap(),
+        "run\n"
+    );
+}
+
+#[test]
+fn permission_status_reuses_recent_grant() {
+    let directory = TestDirectory::new();
+    let helper = fake_permission_helper(
+        &directory,
+        &format!("echo run >> \"$0.runs\"\nprintf '%s' '{GRANTED}'"),
+    );
+    let computer = Computer::new(&directory.0);
+    let probe = || link::probe_permissions(&helper, Duration::from_secs(5));
+    let first = computer.permissions_with(probe).expect("granted");
+    assert_eq!(
+        computer.permissions_with(probe).expect("cached grant"),
+        first
+    );
+    assert_eq!(
+        fs::read_to_string(helper.with_extension("runs")).unwrap(),
+        "run\n"
+    );
+}
+
+#[test]
+fn permission_status_rechecks_after_unlock_with_minimum_run_interval() {
+    let directory = TestDirectory::new();
+    let helper = fake_permission_helper(
+        &directory,
+        &format!(
+            "if [ -f \"$0.unlocked\" ]; then printf '%s' '{GRANTED}'; else printf '%s' '{LOCKED}'; fi"
+        ),
+    );
+    let computer = Computer::new(&directory.0);
+    let probe = || link::probe_permissions(&helper, Duration::from_secs(5));
+    let start = Instant::now();
+    assert_eq!(
+        computer.permissions_with(probe).expect("locked")["sessionLocked"],
+        true
+    );
+    fs::write(helper.with_extension("unlocked"), "").expect("unlock fake session");
+    let second = computer.permissions_with(probe).expect("unlocked");
+    assert_eq!(second["accessibility"], "granted");
+    assert!(
+        start.elapsed() >= Duration::from_secs(5),
+        "the helper ran twice within five seconds"
+    );
+}
+
+#[test]
+fn permission_status_times_out_and_reaps_helper() {
+    let directory = TestDirectory::new();
+    let helper = fake_permission_helper(&directory, "echo \"$$\" > \"$0.pid\"\nexec /bin/sleep 10");
+    let computer = Computer::new(&directory.0);
+    let error = computer
+        .permissions_with(|| link::probe_permissions(&helper, Duration::from_secs(5)))
+        .expect_err("slow permission check should time out");
+    assert_eq!(error.message, krill_protocol::errors::COMPUTER_ERROR);
+    assert!(
+        error.data.unwrap()["detail"]
+            .as_str()
+            .unwrap()
+            .contains("timed out")
+    );
+    let pid = fs::read_to_string(helper.with_extension("pid")).unwrap();
+    let status = Command::new("/bin/ps")
+        .args(["-p", pid.trim(), "-o", "pid="])
+        .output()
+        .expect("check the test child");
+    assert!(status.stdout.is_empty(), "permission helper was not reaped");
+}
+
+#[test]
+fn permission_status_rejects_oversized_output() {
+    let directory = TestDirectory::new();
+    let helper = fake_permission_helper(&directory, &format!("printf '%5000s' '{GRANTED}'"));
+    let computer = Computer::new(&directory.0);
+    let error = computer
+        .permissions_with(|| link::probe_permissions(&helper, Duration::from_secs(5)))
+        .expect_err("oversized permission response");
+    assert!(
+        error.data.unwrap()["detail"]
+            .as_str()
+            .unwrap()
+            .contains("size limit")
+    );
 }
