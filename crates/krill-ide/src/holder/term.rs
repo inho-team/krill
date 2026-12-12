@@ -196,7 +196,7 @@ impl Process {
             let mut pty = self.lock_pty();
             let signaled = self.signal_with_pty(pty.as_ref(), KILL).is_ok();
             // A process blocked writing to the terminal can need hangup before it exits.
-            drop(pty.take());
+            *pty = None;
             signaled
         };
         if signaled {
