@@ -10,6 +10,7 @@ import '../l10n/app_localizations.dart';
 import '../model/machine_state.dart';
 import '../push/android_push.dart';
 import '../push/push_service.dart';
+import '../push/viewing.dart';
 import '../src/rust/api/session.dart' show Session;
 import '../wiki/share_intake.dart';
 import '../wiki/wiki_add_sheet.dart' show WikiDestination, WikiDraft;
@@ -22,7 +23,7 @@ import 'session_list.dart';
 import 'terminal_screen.dart';
 import 'terminal_settings.dart';
 
-Future<Widget> createMobileHome() async {
+Future<Widget> createMobileHome({PushViewingObserver? viewing}) async {
   final directory = await getApplicationSupportDirectory();
   final store = MachinesStore.bridged(directory.path);
   final device = await _deviceModel();
@@ -30,8 +31,12 @@ Future<Widget> createMobileHome() async {
   return MobileHome(
     store: store,
     deviceName: device,
-    sessions: (context) =>
-        MobileSessions(store: store, deviceName: device, push: push),
+    sessions: (context) => MobileSessions(
+      store: store,
+      deviceName: device,
+      push: push,
+      viewing: viewing,
+    ),
   );
 }
 
@@ -41,12 +46,14 @@ class MobileSessions extends StatefulWidget {
     required this.store,
     required this.deviceName,
     required this.push,
+    this.viewing,
     this.createFleet,
   });
 
   final MachinesStore store;
   final String deviceName;
   final AndroidPush? push;
+  final PushViewingObserver? viewing;
   final Fleet Function()? createFleet;
 
   @override
@@ -63,7 +70,7 @@ class _MobileSessionsState extends State<MobileSessions> {
     },
   );
   late final AppLifecycleListener _lifecycle;
-  final _registeredConnections = <String, Session>{};
+  final _pushConnections = <String, (Session, PushViewReporter?)>{};
   StreamSubscription<PushTap>? _notifications;
   TapTarget? _pendingTap;
   ShareIntake? _shareIntake;
@@ -77,9 +84,13 @@ class _MobileSessionsState extends State<MobileSessions> {
     _lifecycle = AppLifecycleListener(
       onResume: _resumeFleet,
       onPause: _fleet.pause,
+      onStateChange: (_) => _reportView(),
     );
-    if (widget.push case final push?) {
+    widget.viewing?.current.addListener(_reportView);
+    if (widget.push != null || widget.viewing != null) {
       _fleet.addListener(_pushChanged);
+    }
+    if (widget.push case final push?) {
       _notifications = push.taps.listen(_notificationTap);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -103,13 +114,15 @@ class _MobileSessionsState extends State<MobileSessions> {
   @override
   void dispose() {
     _lifecycle.dispose();
+    widget.viewing?.current.removeListener(_reportView);
     unawaited(_notifications?.cancel());
     unawaited(_shares?.cancel());
     _shareIntake?.dispose();
     _fleet.removeListener(_pushChanged);
-    for (final id in _registeredConnections.keys) {
+    for (final id in _pushConnections.keys) {
       widget.push?.service.disconnected(id);
     }
+    _pushConnections.clear();
     _fleet.dispose();
     _textSize.dispose();
     super.dispose();
@@ -162,29 +175,45 @@ class _MobileSessionsState extends State<MobileSessions> {
 
   void _pushChanged() {
     final service = widget.push?.service;
-    if (service == null) return;
     final online = {
       for (final entry in _fleet.machines.entries)
         if (_fleet.online(entry.key) && entry.value.session != null)
           entry.key: entry.value,
     };
-    for (final id in _registeredConnections.keys.toList()) {
-      if (!online.containsKey(id)) {
-        service.disconnected(id);
-        _registeredConnections.remove(id);
-      }
-    }
+    _pushConnections.removeWhere((id, _) {
+      if (online.containsKey(id)) return false;
+      service?.disconnected(id);
+      return true;
+    });
     for (final entry in online.entries) {
+      final id = entry.key;
       final session = entry.value.session!;
-      if (identical(_registeredConnections[entry.key], session)) continue;
-      _registeredConnections[entry.key] = session;
-      unawaited(
-        service
-            .connected(entry.key, entry.value.call)
-            .catchError((Object _) {}),
-      );
+      if (identical(_pushConnections[id]?.$1, session)) continue;
+      final call = entry.value.call;
+      final reporter = widget.viewing == null
+          ? null
+          : PushViewReporter((method, params) async {
+              if (!identical(_pushConnections[id]?.$1, session) ||
+                  !identical(entry.value.session, session)) {
+                return {};
+              }
+              return call(method, params);
+            });
+      _pushConnections[id] = (session, reporter);
+      unawaited(service?.connected(id, call).catchError((Object _) {}));
     }
+    _reportView();
     _openPendingTap();
+  }
+
+  void _reportView() {
+    final view =
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed
+        ? widget.viewing?.current.value
+        : null;
+    for (final entry in _pushConnections.entries) {
+      entry.value.$2?.update(view?.machine == entry.key ? view : null);
+    }
   }
 
   Future<void> _notificationTap(PushTap tap) async {
@@ -249,13 +278,22 @@ class _MobileSessionsState extends State<MobileSessions> {
 
   void _openChat(SessionRef session) {
     _fleet.markRead(session);
+    final settings = RouteSettings(
+      arguments: (
+        machine: session.machineId,
+        kind: 'terminal',
+        id: session.term.id,
+      ),
+    );
     Navigator.of(context).push<void>(
       MaterialPageRoute(
+        settings: settings,
         builder: (context) => ChatScreen(
           fleet: _fleet,
           session: session,
           onTerminal: () => Navigator.of(context).push<void>(
             MaterialPageRoute(
+              settings: settings,
               builder: (context) => TerminalScreen(
                 fleet: _fleet,
                 session: session,

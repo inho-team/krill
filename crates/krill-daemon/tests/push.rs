@@ -16,12 +16,13 @@ use std::time::{Duration, Instant};
 
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use ed25519_dalek::{Signature, VerifyingKey};
+use krill_client::attach::Stream;
 use krill_client::{Client, ClientError, ConnectOptions, Paired, RemoteTarget};
 use krill_protocol::api::{
     self, Empty, RemoteDevicesResult, RemotePairOfferResult, RemoteStatusResult, RunResult,
 };
 use krill_protocol::paths::SessionPaths;
-use krill_protocol::push::PushInfoResult;
+use krill_protocol::push::{PUSH_VIEW, PushInfoResult, PushScreen, PushViewParams};
 use krill_protocol::remote::{KeyPair, PairOffer};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -33,6 +34,7 @@ mod remote_socket;
 const TIMEOUT: Duration = Duration::from_secs(5);
 const RECEIVE: Duration = Duration::from_secs(2);
 const QUIET: Duration = Duration::from_millis(400);
+const RETRY_WAIT: Duration = Duration::from_secs(4);
 const HANDLE: &str = "AAAAAAAAAAAAAAAAAAAAAA";
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
@@ -65,14 +67,54 @@ fn blocked_sends_signed_request_when_device_offline() {
 }
 
 #[test]
-fn connected_device_gets_no_push() {
+fn connected_device_without_a_matching_view_receives_push() {
     let mut fixture = Fixture::new();
     let gateway = Gateway::new();
     fixture.configure(&gateway);
-    let _phone = fixture.phone();
+    let phone = fixture.phone();
+    let viewed_term = fixture.run("read answer");
+    let _view = Stream::open(&phone, viewed_term, 80, 24).unwrap();
     let term = fixture.run("read answer");
     fixture.report(term, "state=blocked");
+    gateway.receive(RECEIVE).unwrap().respond(202);
+}
+
+#[test]
+fn only_the_reported_foreground_terminal_suppresses_push() {
+    let mut fixture = Fixture::new();
+    let gateway = Gateway::new();
+    fixture.configure(&gateway);
+    let phone = fixture.phone();
+    let viewed = fixture.run("read answer");
+    let other = fixture.run("read answer");
+    report_view(&phone, Some(PushScreen::Terminal(viewed)));
+
+    fixture.report(viewed, "state=blocked");
     assert!(gateway.receive(QUIET).is_none());
+    fixture.report(other, "state=blocked");
+    let request = gateway.receive(RECEIVE).unwrap();
+    assert_eq!(request.body()["term"], other.to_string());
+    request.respond(202);
+
+    report_view(&phone, None);
+    fixture.report(viewed, "state=done");
+    gateway.receive(RECEIVE).unwrap().respond(202);
+}
+
+#[test]
+fn reconnect_drops_the_previous_connections_view() {
+    let mut fixture = Fixture::new();
+    let gateway = Gateway::new();
+    fixture.configure(&gateway);
+    let device = fixture.pair_phone();
+    let phone = Fixture::register_phone(&device.target);
+    let term = fixture.run("read answer");
+    report_view(&phone, Some(PushScreen::Terminal(term)));
+    drop(phone);
+    assert!(eventually(RECEIVE, || fixture.connections() == 0));
+    let _reconnected = Client::connect_remote(&device.target).unwrap();
+    fixture.report(term, "state=blocked");
+    gateway.receive(RECEIVE).unwrap().respond(202);
 }
 
 #[test]
@@ -122,6 +164,56 @@ fn repeated_blocked_is_debounced() {
 }
 
 #[test]
+fn transient_gateway_failure_retries_once() {
+    let mut fixture = Fixture::new();
+    let gateway = Gateway::new();
+    fixture.configure(&gateway);
+    fixture.offline_phone();
+    let term = fixture.run("read answer");
+    fixture.report(term, "state=blocked");
+    let first = gateway.receive(RECEIVE).unwrap();
+    let payload = first.body();
+    let nonce = first.headers.get("x-krill-nonce").cloned();
+    first.respond(503);
+    let retry = gateway.receive(RETRY_WAIT).unwrap();
+    assert_eq!(retry.body(), payload);
+    assert_ne!(retry.headers.get("x-krill-nonce"), nonce.as_ref());
+    retry.verify(&fixture.signing_key());
+    retry.respond(503);
+    assert!(gateway.receive(RETRY_WAIT).is_none());
+}
+
+#[test]
+fn disconnected_gateway_retries_and_acceptance_starts_debounce() {
+    let mut fixture = Fixture::new();
+    let gateway = Gateway::new();
+    fixture.configure(&gateway);
+    fixture.offline_phone();
+    let term = fixture.run("read answer");
+    fixture.report(term, "state=blocked");
+    drop(gateway.receive(RECEIVE).unwrap());
+    gateway.receive(RETRY_WAIT).unwrap().respond(202);
+    fixture.report(term, "state=working");
+    fixture.report(term, "state=blocked");
+    assert!(gateway.receive(QUIET).is_none());
+}
+
+#[test]
+fn failed_delivery_does_not_debounce_later_notice() {
+    let mut fixture = Fixture::new();
+    let gateway = Gateway::new();
+    fixture.configure(&gateway);
+    fixture.offline_phone();
+    let term = fixture.run("read answer");
+    fixture.report(term, "state=blocked");
+    gateway.receive(RECEIVE).unwrap().respond(400);
+    assert!(gateway.receive(RETRY_WAIT).is_none());
+    fixture.report(term, "state=working");
+    fixture.report(term, "state=blocked");
+    gateway.receive(RECEIVE).unwrap().respond(202);
+}
+
+#[test]
 fn gone_handle_is_cleared() {
     let mut fixture = Fixture::new();
     let gateway = Gateway::new();
@@ -132,6 +224,29 @@ fn gone_handle_is_cleared() {
     fixture.report(term, "state=blocked");
     gateway.receive(RECEIVE).unwrap().respond(410);
     assert!(eventually(RECEIVE, || !fixture.has_handle()));
+}
+
+#[test]
+fn invalid_response_preserves_a_replaced_handle() {
+    let fixture = Fixture::new();
+    let gateway = Gateway::new();
+    fixture.configure(&gateway);
+    let device = fixture.pair_phone();
+    let phone = Fixture::register_phone(&device.target);
+    let another_connection = Client::connect_remote(&device.target).unwrap();
+    thread::scope(|scope| {
+        let call = scope.spawn(|| phone.call::<_, Value>("push.test", &Empty {}).unwrap());
+        let obsolete = gateway.receive(RECEIVE).unwrap();
+        let _: Empty = another_connection
+            .call(
+                "push.register",
+                &json!({"handle": "BBBBBBBBBBBBBBBBBBBBBA"}),
+            )
+            .unwrap();
+        obsolete.respond(410);
+        assert_eq!(call.join().unwrap(), json!({"status": 410}));
+    });
+    assert!(fixture.has_handle());
 }
 
 #[test]
@@ -232,6 +347,10 @@ fn new_inbox_item_sends_inbox_push() {
     assert!(gateway.receive(QUIET).is_none());
 }
 
+fn report_view(phone: &Client, screen: Option<PushScreen>) {
+    let _: Empty = phone.call(PUSH_VIEW, &PushViewParams { screen }).unwrap();
+}
+
 #[test]
 fn inbox_update_and_done_send_no_push() {
     let (mut fixture, gateway, terminal) = inbox_fixture();
@@ -313,7 +432,7 @@ struct Fixture {
     home: PathBuf,
     child: Child,
     local: Client,
-    term: Option<u32>,
+    terms: Vec<u32>,
 }
 
 impl Fixture {
@@ -337,7 +456,7 @@ impl Fixture {
             home,
             child,
             local,
-            term: None,
+            terms: Vec::new(),
         }
     }
 
@@ -502,7 +621,7 @@ impl Fixture {
             .call::<_, RunResult>(api::RUN, &params)
             .unwrap()
             .id;
-        self.term = Some(term);
+        self.terms.push(term);
         term
     }
 
@@ -522,7 +641,7 @@ impl Fixture {
 
 impl Drop for Fixture {
     fn drop(&mut self) {
-        if let Some(id) = self.term {
+        for &id in &self.terms {
             drop(self.local.call::<_, Empty>(
                 api::SEND,
                 &api::SendParams {

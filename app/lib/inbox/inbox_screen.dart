@@ -154,12 +154,24 @@ class _InboxScreenState extends State<InboxScreen> {
         raw: state.rawEvents,
         phone: true,
       ),
+      settings: RouteSettings(
+        arguments: (
+          machine: machine,
+          kind: item.decisionId == null ? 'inbox' : 'decision',
+          id: item.decisionId ?? item.id,
+        ),
+      ),
     );
   }
 
-  void _pushDetail(String machine, Widget Function(MachineState) buildDetail) {
+  void _pushDetail(
+    String machine,
+    Widget Function(MachineState) buildDetail, {
+    RouteSettings? settings,
+  }) {
     Navigator.of(context).push<void>(
       MaterialPageRoute(
+        settings: settings,
         builder: (context) {
           final copy = AppLocalizations.of(context);
           return Scaffold(

@@ -366,7 +366,7 @@ fn accept_until(
 pub(crate) enum ConnectionOrigin {
     Local,
     #[cfg(unix)]
-    Remote(String),
+    Remote(Arc<crate::remote::DeviceConnection>),
 }
 
 impl ConnectionOrigin {
@@ -374,7 +374,7 @@ impl ConnectionOrigin {
     fn remote_device(&self) -> Option<&str> {
         match self {
             Self::Local => None,
-            Self::Remote(device) => Some(device),
+            Self::Remote(device) => Some(&device.id),
         }
     }
 }
