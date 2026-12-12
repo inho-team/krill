@@ -1,0 +1,11 @@
+//! Desktop GUI for krill drawn with gpui.
+
+pub mod daemon;
+pub mod feed;
+pub mod grid;
+pub mod input;
+pub mod keys;
+pub mod metrics;
+pub mod sidebar;
+pub mod terminal_view;
+pub mod workspace;
