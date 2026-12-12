@@ -128,6 +128,35 @@ fn pair_and_connect_remote() {
 }
 
 #[test]
+fn reconnect_learns_last_working_address_from_legacy_registry() {
+    isolated(
+        "reconnect_learns_last_working_address_from_legacy_registry",
+        |home| {
+            let machine =
+                add_machine(home.into(), offer(home), "server".into(), "phone".into()).unwrap();
+            let silent = TcpListener::bind("127.0.0.1:0").unwrap();
+            silent.set_nonblocking(true).unwrap();
+            let registry = Path::new(home).join("machines.json");
+            let mut stored: Value = serde_json::from_slice(&fs::read(&registry).unwrap()).unwrap();
+            drop(stored[0].as_object_mut().unwrap().remove("last_address"));
+            stored[0]["addresses"] = json!([
+                silent.local_addr().unwrap().to_string(),
+                machine.addresses[0],
+            ]);
+            fs::write(registry, serde_json::to_vec(&stored).unwrap()).unwrap();
+
+            drop(connect(home.into(), machine.id.clone(), None).unwrap());
+            drop(silent.accept().unwrap());
+            drop(connect(home.into(), machine.id, None).unwrap());
+            assert_eq!(
+                silent.accept().unwrap_err().kind(),
+                std::io::ErrorKind::WouldBlock
+            );
+        },
+    );
+}
+
+#[test]
 fn paired_device_reports_recovery_when_local_storage_fails() {
     isolated(
         "paired_device_reports_recovery_when_local_storage_fails",

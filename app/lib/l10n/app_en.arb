@@ -48,6 +48,7 @@
   "conn_connecting": "Connecting…",
   "conn_disconnected": "Disconnected",
   "conn_reconnecting": "Reconnecting…",
+  "conn_waiting_to_retry": "Waiting to retry",
   "conn_reconnect": "Reconnect",
   "conn_live_disconnected": "Disconnected",
   "conn_live_restored": "Reconnected",

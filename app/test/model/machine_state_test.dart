@@ -359,6 +359,7 @@ WatchUpdate _state(
   WatchSnapshot(
     generation: BigInt.from(generation),
     phase: phase,
+    waitingToRetry: false,
     terms: terms,
     layoutJson: layoutRev == null ? null : '{"rev":$layoutRev,"spaces":[]}',
     lastError: error,

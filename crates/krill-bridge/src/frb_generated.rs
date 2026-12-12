@@ -20,7 +20,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 764740971;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -659674177;
 
 // Section: executor
 
@@ -3355,6 +3355,40 @@ fn wire__crate__api__watch__watch_machine_impl(
         },
     )
 }
+fn wire__crate__api__watch__watch_mobile_machine_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "watch_mobile_machine",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_app_dir = <String>::sse_decode(&mut deserializer);
+            let api_machine_id = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>(crate::api::watch::watch_mobile_machine(
+                    api_app_dir,
+                    api_machine_id,
+                ))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__editor__lsp__workspace_edit_needs_base_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -4927,12 +4961,14 @@ impl SseDecode for crate::api::watch::WatchSnapshot {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_generation = <u64>::sse_decode(deserializer);
         let mut var_phase = <crate::api::watch::WatchPhase>::sse_decode(deserializer);
+        let mut var_waitingToRetry = <bool>::sse_decode(deserializer);
         let mut var_terms = <Vec<crate::api::watch::WatchTerm>>::sse_decode(deserializer);
         let mut var_layoutJson = <Option<String>>::sse_decode(deserializer);
         let mut var_lastError = <Option<String>>::sse_decode(deserializer);
         return crate::api::watch::WatchSnapshot {
             generation: var_generation,
             phase: var_phase,
+            waiting_to_retry: var_waitingToRetry,
             terms: var_terms,
             layout_json: var_layoutJson,
             last_error: var_lastError,
@@ -5124,13 +5160,13 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        79 => wire__crate__api__editor__lsp__workspace_edit_needs_base_impl(
+        80 => wire__crate__api__editor__lsp__workspace_edit_needs_base_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        80 => wire__crate__api__editor__lsp__workspace_edit_to_steps_impl(
+        81 => wire__crate__api__editor__lsp__workspace_edit_to_steps_impl(
             port,
             ptr,
             rust_vec_len,
@@ -5206,7 +5242,8 @@ fn pde_ffi_dispatcher_sync_impl(
             data_len,
         ),
         78 => wire__crate__api__watch__watch_machine_impl(ptr, rust_vec_len, data_len),
-        81 => {
+        79 => wire__crate__api__watch__watch_mobile_machine_impl(ptr, rust_vec_len, data_len),
+        82 => {
             wire__crate__api__editor__lsp__workspace_symbol_params_impl(ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),
@@ -6267,6 +6304,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::watch::WatchSnapshot {
         [
             self.generation.into_into_dart().into_dart(),
             self.phase.into_into_dart().into_dart(),
+            self.waiting_to_retry.into_into_dart().into_dart(),
             self.terms.into_into_dart().into_dart(),
             self.layout_json.into_into_dart().into_dart(),
             self.last_error.into_into_dart().into_dart(),
@@ -7468,6 +7506,7 @@ impl SseEncode for crate::api::watch::WatchSnapshot {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <u64>::sse_encode(self.generation, serializer);
         <crate::api::watch::WatchPhase>::sse_encode(self.phase, serializer);
+        <bool>::sse_encode(self.waiting_to_retry, serializer);
         <Vec<crate::api::watch::WatchTerm>>::sse_encode(self.terms, serializer);
         <Option<String>>::sse_encode(self.layout_json, serializer);
         <Option<String>>::sse_encode(self.last_error, serializer);

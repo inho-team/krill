@@ -1,12 +1,14 @@
 package dev.krill.app
 
 import android.content.Intent
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
 import android.util.Log
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -17,13 +19,21 @@ private const val MAX_RAW_BYTES = 12_000_000
 class MainActivity : FlutterActivity() {
     private val shareReader = Executors.newSingleThreadExecutor()
     private var shareChannel: MethodChannel? = null
+    private var networkChannel: EventChannel? = null
+    private var networkChanges: NetworkChanges? = null
     private var initialRequested = false
     private val pendingShares = mutableListOf<Intent>()
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+        val connectivity = requireNotNull(getSystemService(ConnectivityManager::class.java))
+        networkChanges = NetworkChanges(connectivity)
+        networkChannel = EventChannel(messenger, "dev.krill.app/network").also {
+            it.setStreamHandler(networkChanges)
+        }
         MethodChannel(
-            flutterEngine.dartExecutor.binaryMessenger,
+            messenger,
             "dev.krill.app/push",
         ).setMethodCallHandler { call, result ->
             if (call.method == "configured") {
@@ -34,7 +44,7 @@ class MainActivity : FlutterActivity() {
         }
 
         shareChannel = MethodChannel(
-            flutterEngine.dartExecutor.binaryMessenger,
+            messenger,
             "dev.krill.app/share",
         ).also { channel ->
             channel.setMethodCallHandler { call, result ->
@@ -63,6 +73,10 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        networkChanges?.onCancel(null)
+        networkChanges = null
+        networkChannel?.setStreamHandler(null)
+        networkChannel = null
         shareChannel?.setMethodCallHandler(null)
         shareChannel = null
         super.cleanUpFlutterEngine(flutterEngine)

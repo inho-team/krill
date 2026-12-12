@@ -11,7 +11,7 @@ use krill_protocol::api::{Empty, LS, LsResult, TermId};
 use krill_protocol::layout::LAYOUT_GET;
 use serde_json::{Map, Value};
 
-use super::state::{LineOutcome, Phase, TermBatch, WatchSnapshot, WatchState};
+use super::state::{LineOutcome, Phase, RetryPolicy, TermBatch, WatchSnapshot, WatchState};
 use crate::connection::lock;
 use crate::events::EventLines;
 use crate::{Client, ClientError};
@@ -44,8 +44,8 @@ pub type Listener = Box<dyn Fn(WatchUpdate) + Send>;
 /// Timing for a [`Watch`].
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct WatchOptions {
-    /// Wait between a failed or lost connection and the next attempt.
-    pub retry_delay: Duration,
+    /// Delay policy between attempts to connect.
+    pub retry: RetryPolicy,
     /// Deadline for each `events.subscribe`, `ls` and `layout.get` call.
     pub rpc_timeout: Duration,
 }
@@ -109,9 +109,12 @@ impl Watch {
             .map(|link| Arc::clone(&link.client))
     }
 
-    /// Skips the remaining retry delay; does nothing while connected.
+    /// Resets the retry policy and skips any remaining delay.
+    ///
+    /// Leaves a live connection or an in-progress attempt alone.
     pub fn reconnect(&self) {
-        self.send(Command::Reconnect);
+        self.shared.retry_requested.store(true, Ordering::Release);
+        drop(self.wake.try_send(Input::Wake));
     }
 
     /// Blocks until an `ls` that includes `id` finishes.
@@ -182,6 +185,7 @@ impl Drop for Watch {
 #[derive(Default)]
 struct Shared {
     closed: AtomicBool,
+    retry_requested: AtomicBool,
     link: Mutex<Option<Link>>,
 }
 
@@ -203,7 +207,6 @@ impl Link {
 }
 
 enum Command {
-    Reconnect,
     Refresh {
         conn: u64,
         id: TermId,
@@ -255,6 +258,8 @@ impl Driver {
             if !self.wait_retry() {
                 break;
             }
+            self.notify |= self.state.begin_retry();
+            self.flush();
         }
         self.fail_waiters();
     }
@@ -340,10 +345,7 @@ impl Driver {
                 Err(_) => break,
             }
         }
-        while let Ok(command) = self.commands.try_recv() {
-            let _ = self.handle_command(command);
-        }
-        self.flush();
+        self.drain_commands();
     }
 
     fn handle_input(&mut self, input: Input) {
@@ -384,10 +386,8 @@ impl Driver {
         }
     }
 
-    /// Applies one command; returns whether it asked to reconnect.
-    fn handle_command(&mut self, command: Command) -> bool {
+    fn handle_command(&mut self, command: Command) {
         match command {
-            Command::Reconnect => return true,
             Command::AcceptLayout { conn, json } if self.current(conn) && self.live => {
                 self.notify |= self.state.apply_layout(Ok(json));
             }
@@ -398,7 +398,6 @@ impl Driver {
             }
             Command::Refresh { reply, .. } => drop(reply.send(Err(unavailable()))),
         }
-        false
     }
 
     /// Runs the refreshes the state asks for until none is left.
@@ -465,6 +464,9 @@ impl Driver {
     }
 
     fn lose(&mut self, error: String) {
+        // A signal during the attempt resets the next delay without starting
+        // another attempt in parallel or bypassing the fresh delay.
+        let _ = self.take_retry_request();
         self.state.lost(Some(error));
         self.session_lost = true;
         self.stall = None;
@@ -485,12 +487,13 @@ impl Driver {
 
     /// Waits out the retry delay; returns whether to connect again.
     fn wait_retry(&mut self) -> bool {
-        let deadline = Instant::now() + self.options.retry_delay;
+        let deadline = Instant::now() + self.state.next_retry_delay(self.options.retry);
         loop {
             if self.closed() {
                 return false;
             }
-            if self.idle_commands() {
+            self.drain_commands();
+            if self.take_retry_request() {
                 return true;
             }
             let left = deadline.saturating_duration_since(Instant::now());
@@ -502,13 +505,19 @@ impl Driver {
         }
     }
 
-    fn idle_commands(&mut self) -> bool {
-        let mut reconnect = false;
+    fn drain_commands(&mut self) {
         while let Ok(command) = self.commands.try_recv() {
-            reconnect |= self.handle_command(command);
+            self.handle_command(command);
         }
         self.flush();
-        reconnect
+    }
+
+    fn take_retry_request(&mut self) -> bool {
+        let requested = self.shared.retry_requested.swap(false, Ordering::AcqRel);
+        if requested {
+            self.state.reset_retry();
+        }
+        requested
     }
 
     /// Sends one `State` if anything changed since the last one.

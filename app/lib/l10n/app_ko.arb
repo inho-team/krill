@@ -48,6 +48,7 @@
   "conn_connecting": "연결 중…",
   "conn_disconnected": "연결이 끊겼어요",
   "conn_reconnecting": "재연결 중…",
+  "conn_waiting_to_retry": "다음 연결 시도 대기 중",
   "conn_reconnect": "재연결",
   "conn_live_disconnected": "연결이 끊겼어요",
   "conn_live_restored": "다시 연결됐어요",
