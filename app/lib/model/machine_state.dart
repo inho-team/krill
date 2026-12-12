@@ -17,10 +17,14 @@ class MachineState extends ChangeNotifier {
   MachineState({
     required Future<Session> Function() open,
     this.retryDelay = const Duration(seconds: 1),
+    this.adaptiveRetry = false,
   }) : _openSession = open;
+
+  static const _mobileRetrySeconds = [1, 2, 5, 15, 30, 60];
 
   final Future<Session> Function() _openSession;
   final Duration retryDelay;
+  final bool adaptiveRetry;
   final Map<int, TermInfo> _terms = {};
   final Set<int> _dirtyTerms = {};
   Future<void>? _termRefresh;
@@ -33,6 +37,7 @@ class MachineState extends ChangeNotifier {
   Session? _session;
   StreamSubscription<String>? _events;
   Timer? _retry;
+  int _retryStep = 0;
   int _generation = 0;
   bool _started = false;
   bool _disposed = false;
@@ -57,6 +62,7 @@ class MachineState extends ChangeNotifier {
   Map<int, TermInfo> get terms => Map.unmodifiable(_terms);
   Layout get layout => _layout;
   ConnectionPhase get phase => _phase;
+  bool get waitingToRetry => _retry != null;
   Session? get session => _session;
   Object? get lastError => _lastError;
 
@@ -67,9 +73,15 @@ class MachineState extends ChangeNotifier {
   }
 
   void reconnect() {
-    if (_phase != ConnectionPhase.reconnecting || _retry == null) return;
+    _retryStep = 0;
+    if (_retry != null) _retryNow();
+  }
+
+  void _retryNow() {
     _retry?.cancel();
     _retry = null;
+    if (_disposed) return;
+    if (adaptiveRetry) notifyListeners();
     unawaited(_subscribe());
   }
 
@@ -139,6 +151,7 @@ class MachineState extends ChangeNotifier {
         ..clear()
         ..addAll(fresh);
       _phase = ConnectionPhase.live;
+      _retryStep = 0;
       _waitingForSnapshot = false;
       _lastError = null;
       _queueLayoutRefresh();
@@ -307,9 +320,16 @@ class MachineState extends ChangeNotifier {
     _lastError = error;
     _phase = ConnectionPhase.reconnecting;
     _disposeInboxBadge();
-    notifyListeners();
     _retry?.cancel();
-    _retry = Timer(retryDelay, reconnect);
+    _retry = Timer(_nextRetryDelay(), _retryNow);
+    notifyListeners();
+  }
+
+  Duration _nextRetryDelay() {
+    if (!adaptiveRetry) return retryDelay;
+    final delay = Duration(seconds: _mobileRetrySeconds[_retryStep]);
+    if (_retryStep < _mobileRetrySeconds.length - 1) _retryStep++;
+    return delay;
   }
 
   void _disposeInboxBadge() {

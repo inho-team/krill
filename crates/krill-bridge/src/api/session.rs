@@ -47,9 +47,9 @@ pub fn connect(app_dir: String, machine_id: String, daemon_exe: Option<String>) 
         };
         Client::connect_as(&ConnectOptions::new(paths, executable), CLIENT_KIND)?
     } else {
-        let target = machines::target(&PathBuf::from(app_dir), &machine_id)?;
+        let client = machines::connect_remote(&PathBuf::from(app_dir), &machine_id, CLIENT_KIND)?;
         drop(machine_id);
-        Client::connect_remote_as(&target, CLIENT_KIND)?
+        client
     };
     Ok(Session {
         client: Arc::new(client),

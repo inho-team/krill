@@ -148,7 +148,7 @@ void main() {
       ], online: false),
       open: (session) => opened.add(session.machineId),
     );
-    expect(find.text('Bravo is offline'), findsOneWidget);
+    expect(find.text('Bravo · Reconnecting…'), findsOneWidget);
     await tester.tap(find.text('Offline session'));
     await tester.tap(find.text('Live session'));
     expect(opened, ['a']);

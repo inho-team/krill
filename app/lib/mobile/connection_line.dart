@@ -20,46 +20,52 @@ class ConnectionLine extends StatelessWidget {
           !fleet.online(machine.id),
     );
     if (unavailable.isEmpty) return const SizedBox.shrink();
+    final states = fleet.machines;
     return ColoredBox(
       key: const ValueKey('connection-line'),
       color: KrillColors.surfaceRaised,
       child: Column(
         children: [
           for (final machine in unavailable)
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: KrillSpace.mobileEdge,
+            _machineLine(copy, states[machine.id], fleet.store.nameOf(machine)),
+        ],
+      ),
+    );
+  }
+
+  Widget _machineLine(AppLocalizations copy, MachineState? state, String name) {
+    final waiting = state?.waitingToRetry ?? false;
+    final status = switch (state?.phase) {
+      _ when waiting => copy.conn_waiting_to_retry,
+      ConnectionPhase.connecting => copy.conn_connecting,
+      ConnectionPhase.reconnecting => copy.conn_reconnecting,
+      _ => null,
+    };
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: KrillSpace.mobileEdge),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.warning_amber_rounded,
+            color: KrillColors.feedbackWarning,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                status == null
+                    ? copy.m1_offline_title(name)
+                    : '$name · $status',
+                style: KrillType.mobileMeta,
               ),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.warning_amber_rounded,
-                    color: KrillColors.feedbackWarning,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        fleet.machines[machine.id]?.phase ==
-                                ConnectionPhase.connecting
-                            ? '${fleet.store.nameOf(machine)} · ${copy.conn_connecting}'
-                            : copy.m1_offline_title(
-                                fleet.store.nameOf(machine),
-                              ),
-                        style: KrillType.mobileMeta,
-                      ),
-                    ),
-                  ),
-                  if (fleet.machines[machine.id]?.phase ==
-                      ConnectionPhase.reconnecting)
-                    IconButton(
-                      tooltip: copy.conn_reconnect,
-                      onPressed: fleet.machines[machine.id]?.reconnect,
-                      icon: const Icon(Icons.refresh),
-                    ),
-                ],
-              ),
+            ),
+          ),
+          if (waiting)
+            IconButton(
+              tooltip: copy.conn_reconnect,
+              onPressed: state!.reconnect,
+              icon: const Icon(Icons.refresh),
             ),
         ],
       ),

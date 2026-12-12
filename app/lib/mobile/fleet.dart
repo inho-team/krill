@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show StringCharacters;
 
 import '../model/agents.dart';
@@ -26,19 +27,26 @@ class SessionRef {
 }
 
 class Fleet extends ChangeNotifier {
-  Fleet({required this.store, MachineState Function(MachineInfo)? create})
-    : _create =
-          create ??
-          ((machine) => MachineState(
-            open: () =>
-                bridge.connect(appDir: store.appDir!, machineId: machine.id),
-            retryDelay: const Duration(seconds: 30),
-          )) {
+  Fleet({
+    required this.store,
+    MachineState Function(MachineInfo)? create,
+    this._networkChanges,
+  }) : _create =
+           create ??
+           ((machine) => MachineState(
+             open: () =>
+                 bridge.connect(appDir: store.appDir!, machineId: machine.id),
+             adaptiveRetry: true,
+           )) {
     store.addListener(_changedStore);
   }
 
+  static const _networkEvents = EventChannel('dev.krill.app/network');
+
   final MachinesStore store;
   final MachineState Function(MachineInfo) _create;
+  final Stream<void>? _networkChanges;
+  StreamSubscription<void>? _network;
   final Map<String, MachineState> _machines = {};
   final Map<String, VoidCallback> _listeners = {};
   final Map<String, List<SessionRef>> _cachedSessions = {};
@@ -70,7 +78,11 @@ class Fleet extends ChangeNotifier {
       : _previews[session.key];
 
   Future<void> resume() async {
-    if (_active || _disposed) return;
+    if (_disposed) return;
+    if (_active) {
+      _retryUnavailable();
+      return;
+    }
     _active = true;
     await (_loadPrefs ??= _readPrefs());
     if (_active && !_disposed) await _reconcile();
@@ -79,6 +91,7 @@ class Fleet extends ChangeNotifier {
   void pause() {
     if (!_active) return;
     _active = false;
+    _stopNetworkWatch();
     for (final id in _machines.keys.toList()) {
       _remove(id);
     }
@@ -87,6 +100,28 @@ class Fleet extends ChangeNotifier {
 
   void _changedStore() {
     if (_active) unawaited(_reconcile());
+  }
+
+  void _retryUnavailable() {
+    if (!_active) return;
+    for (final state in _machines.values.toList()) {
+      state.reconnect();
+    }
+  }
+
+  void _watchNetwork() {
+    if (_network != null) return;
+    final changes =
+        _networkChanges ??
+        (Platform.isAndroid || Platform.isIOS
+            ? _networkEvents.receiveBroadcastStream().cast<void>()
+            : null);
+    _network = changes?.listen((_) => _retryUnavailable());
+  }
+
+  void _stopNetworkWatch() {
+    unawaited(_network?.cancel());
+    _network = null;
   }
 
   Future<void> _reconcile() async {
@@ -112,6 +147,11 @@ class Fleet extends ChangeNotifier {
       _listeners[id] = changed;
       state.addListener(changed);
       pending.add(state.start());
+    }
+    if (_machines.isEmpty) {
+      _stopNetworkWatch();
+    } else {
+      _watchNetwork();
     }
     notifyListeners();
     await Future.wait(pending);

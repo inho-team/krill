@@ -8,6 +8,72 @@ import 'package:krill_app/model/protocol.dart';
 import 'package:krill_app/src/rust/api/session.dart';
 
 void main() {
+  testWidgets('mobile retries quickly after a drop and slows over time', (
+    tester,
+  ) async {
+    final session = _Session();
+    var opens = 0;
+    final state = MachineState(
+      adaptiveRetry: true,
+      open: () async {
+        if (++opens == 1) return session;
+        throw Exception('offline');
+      },
+    );
+    await state.start();
+    session.publish({'type': 'snapshot', 'terms': []});
+    await tester.pump();
+    expect(state.phase, ConnectionPhase.live);
+    unawaited(session.stream.close());
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(opens, 2);
+    await tester.pump(const Duration(seconds: 1));
+    expect(opens, 2);
+    await tester.pump(const Duration(seconds: 1));
+    expect(opens, 3);
+    for (final delay in [5, 15, 30, 60, 60]) {
+      final previous = opens;
+      await tester.pump(Duration(seconds: delay - 1));
+      expect(opens, previous);
+      await tester.pump(const Duration(seconds: 1));
+      expect(opens, previous + 1);
+    }
+    state.dispose();
+  });
+
+  testWidgets('a recovered snapshot resets the next drop to the fast delay', (
+    tester,
+  ) async {
+    final first = _Session();
+    final recovered = _Session();
+    var opens = 0;
+    final state = MachineState(
+      adaptiveRetry: true,
+      open: () async => switch (++opens) {
+        1 => first,
+        3 => recovered,
+        _ => throw Exception('offline'),
+      },
+    );
+    await state.start();
+    first.publish({'type': 'snapshot', 'terms': []});
+    await tester.pump();
+    unawaited(first.stream.close());
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 2));
+    recovered.publish({'type': 'snapshot', 'terms': []});
+    await tester.pump();
+    expect(state.phase, ConnectionPhase.live);
+
+    unawaited(recovered.stream.close());
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(opens, 4);
+    state.dispose();
+  });
+
   testWidgets(
     "malformed_initial_snapshot_reconnects_and_accepts_the_next_snapshot",
     (tester) async {
