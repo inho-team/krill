@@ -3,37 +3,65 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::thread;
+use std::time::{Duration, Instant};
 
 use krill_ai::usage::analytics::{Analytics, Source};
-use krill_ai::usage::codex_limits;
 use krill_protocol::usage::{
-    IndexProgress, LimitsResult, ProviderLimits, ReportParams, StatsParams, StatsResult,
-    UsageProvider,
+    IndexProgress, LimitsResult, ReportParams, StatsParams, StatsResult, UsageProvider,
 };
 
 use crate::runtime::{Runtime, diagnostic, now_ms};
 
+mod limits;
+
+use limits::{LatestLimits, report_runtime};
+
 /// Holds limits reported by sessions; Codex limits are read from its logs on request.
 pub(crate) struct Usage {
     runtime: Weak<Runtime>,
-    claude: Mutex<Option<ProviderLimits>>,
+    claude: Mutex<ClaudeLimits>,
+    codex: Mutex<LatestLimits>,
     index: Arc<IndexState>,
+}
+
+struct ClaudeLimits {
+    configured: Option<PathBuf>,
+    latest: LatestLimits,
+}
+
+impl Default for ClaudeLimits {
+    fn default() -> Self {
+        Self {
+            configured: None,
+            latest: LatestLimits::new(UsageProvider::Claude),
+        }
+    }
 }
 
 /// Location and progress of the rebuildable usage index.
 struct IndexState {
     database: PathBuf,
-    progress: Mutex<Option<IndexProgress>>,
+    progress: Mutex<IndexStatus>,
 }
+
+enum IndexStatus {
+    Idle,
+    Running(IndexProgress),
+    Finished,
+    Settled(Instant),
+}
+
+const INDEX_RECHECK: Duration = Duration::from_secs(1);
 
 impl Usage {
     pub(crate) fn new(runtime: &Arc<Runtime>, database: PathBuf) -> Self {
         Self {
             runtime: Arc::downgrade(runtime),
-            claude: Mutex::new(None),
+            claude: Mutex::new(ClaudeLimits::default()),
+            codex: Mutex::new(LatestLimits::new(UsageProvider::Codex)),
             index: Arc::new(IndexState {
                 database,
-                progress: Mutex::new(None),
+                progress: Mutex::new(IndexStatus::Idle),
             }),
         }
     }
@@ -44,8 +72,8 @@ impl Usage {
     ///
     /// Returns a message for an invalid query or an unreadable index.
     pub(crate) fn stats(&self, params: &StatsParams) -> Result<StatsResult, String> {
-        let indexing = self.start_index();
         let analytics = Analytics::open(&self.index.database).map_err(|error| error.to_string())?;
+        let indexing = self.start_index();
         let offset = i64::from(params.utc_offset_minutes) * 60_000;
         let now = i64::try_from(now_ms()).unwrap_or(i64::MAX);
         let today = (now + offset).div_euclid(86_400_000);
@@ -56,51 +84,48 @@ impl Usage {
     }
 
     fn start_index(&self) -> Option<IndexProgress> {
+        self.start_index_with(IndexState::stale)
+    }
+
+    fn start_index_with(
+        &self,
+        discover: impl FnOnce(&IndexState) -> Result<Vec<Source>, String> + Send + 'static,
+    ) -> Option<IndexProgress> {
         let mut progress = self
             .index
             .progress
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        if progress.is_some() {
-            return *progress;
-        }
-        // Only a pass with new content starts a thread, so repeated queries settle.
-        let changed = match self.index.stale() {
-            Ok(changed) if !changed.is_empty() => changed,
-            Ok(_) => return None,
-            Err(error) => {
-                diagnostic(format_args!("cannot list usage logs: {error}"));
+        match *progress {
+            IndexStatus::Running(active) => return Some(active),
+            IndexStatus::Finished => {
+                *progress = IndexStatus::Settled(Instant::now());
                 return None;
             }
-        };
-        let started = IndexProgress {
-            done: 0,
-            total: u32::try_from(changed.len()).unwrap_or(u32::MAX),
-        };
-        *progress = Some(started);
+            IndexStatus::Settled(at) if at.elapsed() < INDEX_RECHECK => return None,
+            IndexStatus::Idle | IndexStatus::Settled(_) => {}
+        }
+        let started = IndexProgress { done: 0, total: 0 };
+        *progress = IndexStatus::Running(started);
         drop(progress);
+
         let state = Arc::clone(&self.index);
         let runtime = self.runtime.clone();
         let spawned = thread::Builder::new()
             .name("core-usage-index".into())
             .spawn(move || {
-                if let Err(error) = state.run(&changed) {
+                let result = discover(&state).and_then(|changed| state.run(&changed));
+                if let Err(error) = result {
                     diagnostic(format_args!("cannot index usage logs: {error}"));
                 }
-                *state
-                    .progress
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner) = None;
+                state.settle();
                 if let Some(runtime) = runtime.upgrade() {
                     runtime.usage_indexed();
                 }
             });
-        if spawned.is_err() {
-            *self
-                .index
-                .progress
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner) = None;
+        if let Err(error) = spawned {
+            self.index.settle();
+            diagnostic(format_args!("cannot start usage index: {error}"));
             return None;
         }
         Some(started)
@@ -108,14 +133,16 @@ impl Usage {
 
     /// Returns the latest known limits of every provider.
     pub(crate) fn limits(&self) -> LimitsResult {
-        let claude = self
-            .claude
+        let claude = {
+            let mut claude = self.claude.lock().unwrap_or_else(PoisonError::into_inner);
+            let config = claude.configured.clone().unwrap_or_else(claude_home);
+            claude.latest.claude(&config)
+        };
+        let codex = self
+            .codex
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .clone()
-            .unwrap_or_else(|| empty(UsageProvider::Claude));
-        let codex = codex_limits(&codex_home().join("sessions"))
-            .unwrap_or_else(|| empty(UsageProvider::Codex));
+            .codex(&codex_home());
         LimitsResult {
             providers: vec![claude, codex],
         }
@@ -128,34 +155,16 @@ impl Usage {
         if report.provider != UsageProvider::Claude {
             return false;
         }
-        let mut windows = report.windows;
-        windows.sort_by_key(|window| window.window_minutes);
         let changed = {
             let mut claude = self.claude.lock().unwrap_or_else(PoisonError::into_inner);
-            let changed = claude
-                .as_ref()
-                .is_none_or(|old| old.windows != windows || old.plan != report.plan);
-            *claude = Some(ProviderLimits {
-                provider: UsageProvider::Claude,
-                windows,
-                plan: report.plan,
-                observed_ms: Some(now_ms()),
-            });
-            changed
+            claude.configured = report_runtime(report.runtime.as_deref());
+            let config = claude.configured.clone().unwrap_or_else(claude_home);
+            claude.latest.report(&config, report)
         };
         if changed && let Some(runtime) = self.runtime.upgrade() {
             runtime.usage_changed(UsageProvider::Claude);
         }
         true
-    }
-}
-
-fn empty(provider: UsageProvider) -> ProviderLimits {
-    ProviderLimits {
-        provider,
-        windows: Vec::new(),
-        plan: None,
-        observed_ms: None,
     }
 }
 
@@ -178,6 +187,10 @@ impl IndexState {
     }
 
     fn run(&self, stale: &[Source]) -> Result<(), String> {
+        if stale.is_empty() {
+            return Ok(());
+        }
+        self.set(0, stale.len());
         let mut analytics = Analytics::open(&self.database).map_err(|error| error.to_string())?;
         for (done, source) in stale.iter().enumerate() {
             if let Err(error) = analytics.index(source) {
@@ -193,10 +206,16 @@ impl IndexState {
 
     fn set(&self, done: usize, total: usize) {
         let count = |value: usize| u32::try_from(value).unwrap_or(u32::MAX);
-        *self.progress.lock().unwrap_or_else(PoisonError::into_inner) = Some(IndexProgress {
-            done: count(done),
-            total: count(total),
-        });
+        *self.progress.lock().unwrap_or_else(PoisonError::into_inner) =
+            IndexStatus::Running(IndexProgress {
+                done: count(done),
+                total: count(total),
+            });
+    }
+
+    fn settle(&self) {
+        // Polling clients must see completion before another discovery can be started.
+        *self.progress.lock().unwrap_or_else(PoisonError::into_inner) = IndexStatus::Finished;
     }
 }
 
@@ -207,3 +226,6 @@ fn claude_home() -> PathBuf {
         .or_else(|| std::env::home_dir().map(|home| home.join(".claude")))
         .unwrap_or_default()
 }
+
+#[cfg(test)]
+mod tests;

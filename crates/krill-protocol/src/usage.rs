@@ -34,19 +34,66 @@ pub struct LimitWindow {
     pub resets_at: Option<u64>,
 }
 
+/// Mechanism used to observe a provider's limits.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LimitSourceKind {
+    /// Claude Code's status line hook.
+    ClaudeHook,
+    /// A local Codex rollout event.
+    CodexLocalLog,
+}
+
+/// Identity of the runtime and subscription being observed.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct LimitSource {
+    /// Mechanism that observed the limits.
+    pub kind: LimitSourceKind,
+    /// Runtime configuration directory on the daemon host, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime: Option<String>,
+    /// Local provider account identifier, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account_id: Option<String>,
+}
+
+/// Why a limit read could not provide a current observation.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LimitFailure {
+    /// No report has arrived from this Claude runtime and account.
+    NoReport,
+    /// The latest Claude hook input did not contain limit windows.
+    ReportUnavailable,
+    /// Recent Codex logs do not contain usable limits for this source.
+    NoLogLimits,
+    /// A recent Codex log or its directory could not be read.
+    LogUnreadable,
+    /// The runtime's local account information could not be read.
+    SourceUnreadable,
+    /// Every window in the last observation has expired.
+    Expired,
+}
+
 /// Latest known limits of one provider.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct ProviderLimits {
     /// Which subscription this describes.
     pub provider: UsageProvider,
-    /// Limit windows, shortest first; empty when nothing was observed.
+    /// Unexpired limit windows from the last successful observation, shortest first.
     pub windows: Vec<LimitWindow>,
     /// Plan name, when the provider reports it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plan: Option<String>,
-    /// Unix time in milliseconds at which the values were observed.
+    /// Unix time in milliseconds of the last successful observation for this source.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub observed_ms: Option<u64>,
+    /// Source of the observation or the most recent attempted read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<LimitSource>,
+    /// Current failure, which can accompany unexpired windows from the same source.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failure: Option<LimitFailure>,
 }
 
 /// Result of [`LIMITS`].
@@ -66,6 +113,12 @@ pub struct ReportParams {
     /// Plan name, when known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plan: Option<String>,
+    /// Absolute Claude configuration directory; omission uses the daemon's default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime: Option<String>,
+    /// The hook received input without usable limit windows.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unavailable: bool,
 }
 
 /// Aggregates token, tool, or hook usage indexed from session logs.
@@ -183,7 +236,7 @@ pub struct StatsRow {
 pub struct IndexProgress {
     /// Files processed so far.
     pub done: u32,
-    /// Files with new content when the pass started.
+    /// Files with new content when the pass started; zero while discovering sources.
     pub total: u32,
 }
 

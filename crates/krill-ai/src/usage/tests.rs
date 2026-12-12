@@ -44,9 +44,9 @@ fn newest_rollout_with_limits_wins() {
     .unwrap();
     // The newest rollout has no limits yet, so the previous one answers.
     fs::write(day.join("rollout-c.jsonl"), "{\"type\":\"session_meta\"}\n").unwrap();
-    let limits = codex_limits(&root).unwrap();
+    let limits = codex_limits(&root, None).unwrap().unwrap();
     assert!((limits.windows.last().unwrap().used_percent - 31.0).abs() < f64::EPSILON);
     assert!(limits.observed_ms.is_some());
     fs::remove_dir_all(&root).unwrap();
-    assert!(codex_limits(&root).is_none());
+    assert!(codex_limits(&root, None).unwrap().is_none());
 }
