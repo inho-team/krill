@@ -70,8 +70,7 @@ pub(crate) fn open_client(
             CLIENT_KIND,
         )?)
     } else {
-        let target = machines::target(&PathBuf::from(app_dir), machine_id)?;
-        Ok(Client::connect_remote_as(&target, CLIENT_KIND)?)
+        machines::connect_remote(Path::new(app_dir), machine_id, CLIENT_KIND)
     }
 }
 

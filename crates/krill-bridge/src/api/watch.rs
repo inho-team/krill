@@ -9,8 +9,8 @@ use anyhow::{Error, Result, anyhow, bail};
 use flutter_rust_bridge::{frb, spawn_blocking_with};
 use krill_client::ClientError;
 use krill_client::watch::{
-    Connector, Listener, Phase, TrackedTerm, Watch, WatchOptions, WatchSnapshot as ClientSnapshot,
-    WatchUpdate as ClientUpdate,
+    Connector, Listener, Phase, RetryPolicy, TrackedTerm, Watch, WatchOptions,
+    WatchSnapshot as ClientSnapshot, WatchUpdate as ClientUpdate,
 };
 use krill_protocol::agent::{Prompt, PromptOption};
 use serde::Serialize;
@@ -24,7 +24,7 @@ pub struct MachineWatch {
     app_dir: String,
     machine_id: String,
     daemon_exe: Option<String>,
-    retry_delay: Duration,
+    retry: RetryPolicy,
     watch: Mutex<Option<Arc<Watch>>>,
 }
 
@@ -41,7 +41,20 @@ pub fn watch_machine(
         app_dir,
         machine_id,
         daemon_exe,
-        retry_delay: Duration::from_millis(u64::from(retry_delay_ms)),
+        retry: RetryPolicy::Fixed(Duration::from_millis(u64::from(retry_delay_ms))),
+        watch: Mutex::new(None),
+    }
+}
+
+/// Prepares a watch with adaptive mobile retries.
+#[frb(sync)]
+#[must_use]
+pub fn watch_mobile_machine(app_dir: String, machine_id: String) -> MachineWatch {
+    MachineWatch {
+        app_dir,
+        machine_id,
+        daemon_exe: None,
+        retry: RetryPolicy::Mobile,
         watch: Mutex::new(None),
     }
 }
@@ -67,7 +80,7 @@ impl MachineWatch {
             drop(sink.add(WatchUpdate::from(update)));
         });
         let options = WatchOptions {
-            retry_delay: self.retry_delay,
+            retry: self.retry,
             rpc_timeout: RPC_TIMEOUT,
         };
         *slot = Some(Arc::new(Watch::start(connect, listener, options)?));
@@ -83,7 +96,7 @@ impl MachineWatch {
         Some(Session::new(client, false))
     }
 
-    /// Skips the remaining retry delay.
+    /// Resets the retry policy and skips any remaining delay.
     #[frb(sync)]
     pub fn reconnect(&self) {
         if let Some(watch) = self.current() {
@@ -187,6 +200,8 @@ pub struct WatchSnapshot {
     pub generation: u64,
     /// Connection life cycle.
     pub phase: WatchPhase,
+    /// Whether the next connection attempt is still delayed.
+    pub waiting_to_retry: bool,
     /// Terminals in identifier order.
     pub terms: Vec<WatchTerm>,
     /// Layout document as JSON, once known.
@@ -273,6 +288,7 @@ impl From<ClientSnapshot> for WatchSnapshot {
                 Phase::Live => WatchPhase::Live,
                 Phase::Reconnecting => WatchPhase::Reconnecting,
             },
+            waiting_to_retry: snapshot.waiting_to_retry,
             terms: snapshot.terms.into_iter().map(WatchTerm::from).collect(),
             layout_json: snapshot.layout_json,
             last_error: snapshot.last_error,
@@ -369,7 +385,7 @@ mod tests {
     use std::time::Instant;
 
     use krill_client::ClientError;
-    use krill_client::watch::{Connector, Watch, WatchOptions};
+    use krill_client::watch::{Connector, RetryPolicy, Watch, WatchOptions};
 
     use super::{WatchTerm, close_in_background};
     use crate::api::session::Session;
@@ -425,7 +441,7 @@ mod tests {
             Err(ClientError::Unavailable)
         });
         let options = WatchOptions {
-            retry_delay: Duration::from_mins(1),
+            retry: RetryPolicy::Fixed(Duration::from_mins(1)),
             rpc_timeout: Duration::from_secs(1),
         };
         let watch = Watch::start(connect, Box::new(|_| {}), options).unwrap();

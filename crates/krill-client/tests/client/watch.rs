@@ -8,7 +8,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use krill_client::connect::{Client, ClientError};
-use krill_client::watch::{Connector, Phase, Watch, WatchOptions, WatchUpdate};
+use krill_client::watch::{Connector, Phase, RetryPolicy, Watch, WatchOptions, WatchUpdate};
 use krill_protocol::api::{self, DaemonInfoResult, Empty};
 use krill_protocol::hello::{Hello, PROTOCOL};
 use krill_protocol::layout::LAYOUT_GET;
@@ -64,7 +64,7 @@ impl Recorder {
 
 fn options(retry_delay: Duration) -> WatchOptions {
     WatchOptions {
-        retry_delay,
+        retry: RetryPolicy::Fixed(retry_delay),
         rpc_timeout: Duration::from_secs(5),
     }
 }
@@ -143,6 +143,65 @@ fn watch_reconnect_skips_the_delay() {
     recorder.wait_for_phase(Phase::Reconnecting, WAIT);
     watch.reconnect();
     recorder.wait_for_phase(Phase::Live, Duration::from_secs(2));
+}
+
+#[test]
+fn watch_reports_retry_attempt_before_recovery() {
+    let daemon = Daemon::started();
+    let recorder = Recorder::default();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let _watch = Watch::start(
+        flaky(&daemon, 1, &calls),
+        recorder.listener(),
+        options(Duration::from_millis(50)),
+    )
+    .unwrap();
+    recorder.wait_for_phase(Phase::Live, WAIT);
+    let updates = recorder.0.lock().unwrap();
+    assert_eq!(
+        updates
+            .iter()
+            .filter_map(|update| match update {
+                WatchUpdate::State(s) if s.phase == Phase::Reconnecting => Some(s.waiting_to_retry),
+                _ => None,
+            })
+            .collect::<Vec<_>>(),
+        [true, false],
+        "watch must publish both waiting and dialing before the recovered snapshot"
+    );
+}
+
+#[test]
+fn watch_mobile_retry_request_wakes_and_resets_backoff() {
+    let recorder = Recorder::default();
+    let (attempt, attempts) = mpsc::channel();
+    let connect: Connector = Box::new(move || {
+        let _ = attempt.send(Instant::now());
+        Err(ClientError::Unavailable)
+    });
+    let watch = Watch::start(
+        connect,
+        recorder.listener(),
+        WatchOptions {
+            retry: RetryPolicy::Mobile,
+            rpc_timeout: Duration::from_secs(5),
+        },
+    )
+    .unwrap();
+    let first = attempts.recv_timeout(WAIT).unwrap();
+    let second = attempts.recv_timeout(WAIT).unwrap();
+    assert!(second.duration_since(first) >= Duration::from_secs(1));
+    recorder.wait_for(WAIT, |updates| {
+        updates
+            .iter()
+            .filter(|update| matches!(update, WatchUpdate::State(s) if s.waiting_to_retry))
+            .count()
+            >= 2
+    });
+    watch.reconnect();
+    let third = attempts.recv_timeout(Duration::from_millis(1500)).unwrap();
+    let fourth = attempts.recv_timeout(Duration::from_secs(3)).unwrap();
+    assert!(fourth.duration_since(third) >= Duration::from_secs(1));
 }
 
 #[test]

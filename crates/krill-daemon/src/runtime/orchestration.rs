@@ -105,7 +105,7 @@ impl Runtime {
     }
 }
 
-fn chat_pending(state: &State, id: TermId) -> bool {
+pub(super) fn chat_pending(state: &State, id: TermId) -> bool {
     state.book.get(id.0).and_then(|status| status.display) == Some(AgentState::Blocked)
         || state
             .saved

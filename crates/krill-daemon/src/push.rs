@@ -11,7 +11,7 @@ use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use krill_core::push::{PushKey, load_or_create_push_key};
 use krill_core::status::AgentState;
 use krill_core::status::book::StatusEvent;
-use krill_protocol::push::{PushInfoResult, PushTestResult};
+use krill_protocol::push::{PushInfoResult, PushScreen, PushTestResult};
 use krill_protocol::rpc::RpcError;
 use serde::Serialize;
 use ureq::http::Uri;
@@ -23,6 +23,7 @@ use crate::store_handle::StoreHandle;
 
 const DEBOUNCE: Duration = Duration::from_secs(30);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
+const RETRY_DELAY: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -39,6 +40,24 @@ enum Notice {
     Term(u32, Kind),
     Decision(i64),
     Inbox(i64),
+}
+
+impl Notice {
+    fn screen(self) -> PushScreen {
+        match self {
+            Self::Term(id, _) => PushScreen::Terminal(id),
+            Self::Decision(id) => PushScreen::Decision(id),
+            Self::Inbox(id) => PushScreen::Inbox(id),
+        }
+    }
+
+    fn payload(self) -> (Kind, String) {
+        match self {
+            Self::Term(id, kind) => (kind, id.to_string()),
+            Self::Decision(id) => (Kind::Decision, format!("d{id}")),
+            Self::Inbox(id) => (Kind::Inbox, format!("i{id}")),
+        }
+    }
 }
 
 pub(crate) struct Push {
@@ -131,12 +150,19 @@ impl Push {
         if let Err(error) = thread::Builder::new()
             .name("krill-push".into())
             .spawn(move || {
-                match push.send_offline(notice, &gateway) {
-                    Ok(true) => return,
-                    Ok(false) => {}
-                    Err(error) => diagnostic(format_args!("cannot prepare push delivery: {error}")),
+                let sent = match push.send_notice(notice, &gateway) {
+                    Ok(sent) => sent,
+                    Err(error) => {
+                        diagnostic(format_args!("cannot prepare push delivery: {error}"));
+                        None
+                    }
+                };
+                let mut recent = push.recent();
+                if let Some(at) = sent {
+                    let _pending = recent.insert(notice, Some(at));
+                } else {
+                    let _pending = recent.remove(&notice);
                 }
-                let _pending = push.recent().remove(&notice);
             })
         {
             let _pending = recent.remove(&notice);
@@ -144,48 +170,45 @@ impl Push {
         }
     }
 
-    fn send_offline(&self, notice: Notice, gateway: &str) -> io::Result<bool> {
+    fn send_notice(&self, notice: Notice, gateway: &str) -> io::Result<Option<Instant>> {
+        let screen = notice.screen();
         let targets = self
             .store
             .with(|db| db.push_handles())
             .map_err(io::Error::other)?;
-        let mut offline = targets
+        let mut unseen = targets
             .into_iter()
-            .filter(|(id, _)| !self.remote.is_connected(id))
+            .filter(|(id, _)| !self.remote.is_viewing(id, screen))
             .peekable();
-        if offline.peek().is_none() {
-            return Ok(false);
+        if unseen.peek().is_none() {
+            return Ok(None);
         }
         let sender = Sender::new(gateway, &self.key_path)?;
-        let (kind, term) = match notice {
-            Notice::Term(id, kind) => (kind, id.to_string()),
-            Notice::Decision(id) => (Kind::Decision, format!("d{id}")),
-            Notice::Inbox(id) => (Kind::Inbox, format!("i{id}")),
-        };
-        let mut sent = false;
-        for (id, handle) in offline {
-            if self.remote.push_gateway().as_deref() != Some(gateway) {
-                break;
-            }
-            if !self.still_offline(&id, &handle) {
+        let (kind, term) = notice.payload();
+        let mut last_accepted = None;
+        for (id, handle) in unseen {
+            let Some(result) = send_with_retry(|| {
+                (self.remote.push_gateway().as_deref() == Some(gateway)
+                    && self.still_unseen(&id, &handle, screen))
+                .then(|| self.deliver(&sender, &id, &handle, kind, &term))
+            }) else {
                 continue;
-            }
-            if !sent {
-                let _pending = self.recent().insert(notice, Some(Instant::now()));
-                sent = true;
-            }
-            match self.deliver(&sender, &id, &handle, kind, &term) {
-                Ok(202 | 403 | 404 | 410) => {}
+            };
+            match result {
+                Ok(202) => last_accepted = Some(Instant::now()),
+                Ok(403 | 404 | 410) => {}
                 Ok(status) => diagnostic(format_args!("push gateway returned HTTP {status}")),
                 Err(error) => diagnostic(format_args!("push delivery failed: {error}")),
             }
         }
-        Ok(sent)
+        Ok(last_accepted)
     }
 
-    fn still_offline(&self, id: &str, handle: &str) -> bool {
+    fn still_unseen(&self, id: &str, handle: &str, screen: PushScreen) -> bool {
         match self.store.with(|db| db.push_handle(id)) {
-            Ok(current) => current.as_deref() == Some(handle) && !self.remote.is_connected(id),
+            Ok(current) => {
+                current.as_deref() == Some(handle) && !self.remote.is_viewing(id, screen)
+            }
             Err(error) => {
                 diagnostic(format_args!("cannot confirm push target: {error}"));
                 false
@@ -217,6 +240,42 @@ impl Push {
 
     fn recent(&self) -> MutexGuard<'_, BTreeMap<Notice, Option<Instant>>> {
         self.recent.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+fn send_with_retry(send: impl Fn() -> Option<io::Result<u16>>) -> Option<io::Result<u16>> {
+    let result = send()?;
+    if retryable(&result) {
+        thread::sleep(RETRY_DELAY);
+        send()
+    } else {
+        Some(result)
+    }
+}
+
+fn retryable(result: &io::Result<u16>) -> bool {
+    match result {
+        Ok(status) => (500..=599).contains(status),
+        Err(error) => match error
+            .get_ref()
+            .and_then(|source| source.downcast_ref::<ureq::Error>())
+        {
+            Some(
+                ureq::Error::ConnectionFailed | ureq::Error::HostNotFound | ureq::Error::Timeout(_),
+            ) => true,
+            Some(ureq::Error::Io(error)) => matches!(
+                error.kind(),
+                io::ErrorKind::ConnectionAborted
+                    | io::ErrorKind::ConnectionRefused
+                    | io::ErrorKind::ConnectionReset
+                    | io::ErrorKind::HostUnreachable
+                    | io::ErrorKind::NetworkUnreachable
+                    | io::ErrorKind::BrokenPipe
+                    | io::ErrorKind::TimedOut
+                    | io::ErrorKind::UnexpectedEof
+            ),
+            _ => false,
+        },
     }
 }
 

@@ -29,6 +29,7 @@ class MachineState extends ChangeNotifier {
   String? _layoutJson;
   Layout _layout = const Layout();
   ConnectionPhase _phase = ConnectionPhase.connecting;
+  bool _waitingToRetry = false;
   Session? _session;
   BigInt? _sessionGeneration;
   bool _started = false;
@@ -55,6 +56,7 @@ class MachineState extends ChangeNotifier {
   Map<int, TermInfo> get terms => _terms;
   Layout get layout => _layout;
   ConnectionPhase get phase => _phase;
+  bool get waitingToRetry => _waitingToRetry;
   Session? get session => _session;
   Object? get lastError => _lastError;
 
@@ -117,6 +119,7 @@ class MachineState extends ChangeNotifier {
     _lastError = snapshot.lastError;
     _terms = _merge(snapshot.terms);
     _applyLayout(snapshot.layoutJson);
+    _waitingToRetry = snapshot.waitingToRetry;
     _phase = switch (snapshot.phase) {
       WatchPhase.connecting => ConnectionPhase.connecting,
       WatchPhase.live => ConnectionPhase.live,

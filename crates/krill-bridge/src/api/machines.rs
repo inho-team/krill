@@ -119,6 +119,8 @@ struct StoredMachine {
     info: MachineInfo,
     daemon_key: [u8; 32],
     device_key: [u8; 32],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    last_address: Option<String>,
 }
 
 /// Returns the local machine followed by all paired machines.
@@ -159,9 +161,8 @@ pub fn add_machine(
     let offer = PairOffer::parse(pair_uri.trim()).map_err(|_| Code::InvalidUri)?;
     drop(pair_uri);
     let device = KeyPair::generate().map_err(|_| Code::Unreachable)?;
-    let target = Client::pair(&offer, &device_name, device, RPC_TIMEOUT)
-        .map_err(pairing_error)?
-        .target;
+    let paired = Client::pair(&offer, &device_name, device, RPC_TIMEOUT).map_err(pairing_error)?;
+    let target = paired.target;
     drop(device_name);
 
     let _lock = lock_registry(app_dir).map_err(|_| Code::RegisteredLocalStoreFailed)?;
@@ -186,6 +187,7 @@ pub fn add_machine(
         info: info.clone(),
         daemon_key: target.daemon_key,
         device_key: target.device.public,
+        last_address: Some(paired.address),
     });
     if write_registry(app_dir, &registry).is_err() {
         drop(fs::remove_file(key));
@@ -223,7 +225,26 @@ fn remove_key(key: &Path) -> std::io::Result<()> {
     }
 }
 
-pub(super) fn target(app_dir: &Path, id: &str) -> Result<RemoteTarget> {
+pub(super) fn connect_remote(app_dir: &Path, id: &str, kind: Option<&str>) -> Result<Client> {
+    let (mut target, last_address) = target(app_dir, id)?;
+    if let Some(previous) = &last_address
+        && let Some(index) = target
+            .addresses
+            .iter()
+            .position(|address| address == previous)
+        && let Some(prefix) = target.addresses.get_mut(..=index)
+    {
+        prefix.rotate_right(1);
+    }
+    let (client, address) = Client::connect_remote_with_address(&target, kind)?;
+    if last_address.as_deref() != Some(address) {
+        // The preference is optional; a failed write should not discard the connection.
+        drop(remember_address(app_dir, id, address));
+    }
+    Ok(client)
+}
+
+fn target(app_dir: &Path, id: &str) -> Result<(RemoteTarget, Option<String>)> {
     let key_path = key_path(app_dir, id)?;
     let _lock = lock_registry(app_dir)?;
     let stored = read_registry(app_dir)?
@@ -234,15 +255,36 @@ pub(super) fn target(app_dir: &Path, id: &str) -> Result<RemoteTarget> {
         .try_into()
         .ok()
         .context("invalid device key length")?;
-    Ok(RemoteTarget {
-        addresses: stored.info.addresses,
-        daemon_key: stored.daemon_key,
-        device: KeyPair {
-            public: stored.device_key,
-            private,
+    Ok((
+        RemoteTarget {
+            addresses: stored.info.addresses,
+            daemon_key: stored.daemon_key,
+            device: KeyPair {
+                public: stored.device_key,
+                private,
+            },
+            connect_timeout: RPC_TIMEOUT,
         },
-        connect_timeout: RPC_TIMEOUT,
-    })
+        stored.last_address,
+    ))
+}
+
+fn remember_address(app_dir: &Path, id: &str, address: &str) -> Result<()> {
+    let _lock = lock_registry(app_dir)?;
+    let mut registry = read_registry(app_dir)?;
+    if let Some(machine) = registry.iter_mut().find(|machine| {
+        machine.info.id == id
+            && machine.last_address.as_deref() != Some(address)
+            && machine
+                .info
+                .addresses
+                .iter()
+                .any(|candidate| candidate == address)
+    }) {
+        machine.last_address = Some(address.to_owned());
+        write_registry(app_dir, &registry)?;
+    }
+    Ok(())
 }
 
 fn machine_id(key: &[u8; 32]) -> String {

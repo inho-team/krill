@@ -72,7 +72,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 764740971;
+  int get rustContentHash => -659674177;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -430,6 +430,11 @@ abstract class RustLibApi extends BaseApi {
     required String machineId,
     String? daemonExe,
     required int retryDelayMs,
+  });
+
+  MachineWatch crateApiWatchWatchMobileMachine({
+    required String appDir,
+    required String machineId,
   });
 
   Future<List<String>> crateApiEditorLspWorkspaceEditNeedsBase({
@@ -3054,6 +3059,37 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
+  MachineWatch crateApiWatchWatchMobileMachine({
+    required String appDir,
+    required String machineId,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(appDir, serializer);
+          sse_encode_String(machineId, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 79)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMachineWatch,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiWatchWatchMobileMachineConstMeta,
+        argValues: [appDir, machineId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWatchWatchMobileMachineConstMeta =>
+      const TaskConstMeta(
+        debugName: "watch_mobile_machine",
+        argNames: ["appDir", "machineId"],
+      );
+
+  @override
   Future<List<String>> crateApiEditorLspWorkspaceEditNeedsBase({
     required String editJson,
   }) {
@@ -3065,7 +3101,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 79,
+            funcId: 80,
             port: port_,
           );
         },
@@ -3100,7 +3136,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 80,
+            funcId: 81,
             port: port_,
           );
         },
@@ -3128,7 +3164,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(query, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 81)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 82)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -4417,14 +4453,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   WatchSnapshot dco_decode_watch_snapshot(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return WatchSnapshot(
       generation: dco_decode_u_64(arr[0]),
       phase: dco_decode_watch_phase(arr[1]),
-      terms: dco_decode_list_watch_term(arr[2]),
-      layoutJson: dco_decode_opt_String(arr[3]),
-      lastError: dco_decode_opt_String(arr[4]),
+      waitingToRetry: dco_decode_bool(arr[2]),
+      terms: dco_decode_list_watch_term(arr[3]),
+      layoutJson: dco_decode_opt_String(arr[4]),
+      lastError: dco_decode_opt_String(arr[5]),
     );
   }
 
@@ -5991,12 +6028,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_generation = sse_decode_u_64(deserializer);
     var var_phase = sse_decode_watch_phase(deserializer);
+    var var_waitingToRetry = sse_decode_bool(deserializer);
     var var_terms = sse_decode_list_watch_term(deserializer);
     var var_layoutJson = sse_decode_opt_String(deserializer);
     var var_lastError = sse_decode_opt_String(deserializer);
     return WatchSnapshot(
       generation: var_generation,
       phase: var_phase,
+      waitingToRetry: var_waitingToRetry,
       terms: var_terms,
       layoutJson: var_layoutJson,
       lastError: var_lastError,
@@ -7507,6 +7546,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_u_64(self.generation, serializer);
     sse_encode_watch_phase(self.phase, serializer);
+    sse_encode_bool(self.waitingToRetry, serializer);
     sse_encode_list_watch_term(self.terms, serializer);
     sse_encode_opt_String(self.layoutJson, serializer);
     sse_encode_opt_String(self.lastError, serializer);
@@ -7710,7 +7750,7 @@ class MachineWatchImpl extends RustOpaque implements MachineWatch {
   void close() =>
       RustLib.instance.api.crateApiWatchMachineWatchClose(that: this);
 
-  /// Skips the remaining retry delay.
+  /// Resets the retry policy and skips any remaining delay.
   void reconnect() =>
       RustLib.instance.api.crateApiWatchMachineWatchReconnect(that: this);
 

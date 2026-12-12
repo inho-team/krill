@@ -13,6 +13,7 @@ use krill_protocol::api::{
     RemoteDevice, RemoteDevicesResult, RemotePairOfferResult, RemoteStatusResult,
 };
 use krill_protocol::paths::SessionPaths;
+use krill_protocol::push::PushScreen;
 use krill_protocol::remote::{DEFAULT_PORT, KeyPair, PairOffer};
 use krill_protocol::rpc::RpcError;
 use serde::{Deserialize, Serialize};
@@ -26,11 +27,35 @@ mod session;
 
 use listener::{Active, Retired};
 
+const MAX_CANDIDATES: usize = 8;
+
 pub(crate) struct Remote {
     paths: SessionPaths,
     server: Weak<Server>,
     state: Mutex<State>,
     push_gateway: Mutex<Option<String>>,
+}
+
+pub(crate) struct DeviceConnection {
+    pub(crate) id: Box<str>,
+    screen: Mutex<Option<PushScreen>>,
+}
+
+impl DeviceConnection {
+    fn new(id: String) -> Self {
+        Self {
+            id: id.into_boxed_str(),
+            screen: Mutex::default(),
+        }
+    }
+
+    pub(crate) fn set_screen(&self, screen: Option<PushScreen>) {
+        *lock(&self.screen) = screen;
+    }
+
+    fn is_viewing(&self, screen: PushScreen) -> bool {
+        *lock(&self.screen) == Some(screen)
+    }
 }
 
 #[derive(Default)]
@@ -148,10 +173,10 @@ impl Remote {
         Ok(())
     }
 
-    pub(crate) fn is_connected(&self, id: &str) -> bool {
+    pub(crate) fn is_viewing(&self, id: &str, screen: PushScreen) -> bool {
         lock(&self.state)
             .running()
-            .is_some_and(|active| active.peers.registry().connected(id))
+            .is_some_and(|active| active.peers.registry().is_viewing(id, screen))
     }
 
     pub(crate) fn offer(&self, store: &StoreHandle) -> Result<RemotePairOfferResult, RpcError> {
@@ -262,22 +287,79 @@ fn candidates(listen: SocketAddr) -> io::Result<Vec<String>> {
     if !listen.ip().is_unspecified() {
         return Ok(vec![listen.to_string()]);
     }
-    let mut addresses: Vec<_> = if_addrs::get_if_addrs()?
+    let interfaces = if_addrs::get_if_addrs()?;
+    Ok(candidates_from(
+        listen,
+        interfaces
+            .iter()
+            .map(|interface| (interface.name.as_str(), interface.ip())),
+    ))
+}
+
+fn candidates_from<'a>(
+    listen: SocketAddr,
+    interfaces: impl IntoIterator<Item = (&'a str, IpAddr)>,
+) -> Vec<String> {
+    let mut candidates = Vec::with_capacity(MAX_CANDIDATES);
+    for (name, ip) in interfaces {
+        if ip.is_ipv4() != listen.is_ipv4() || !reachable(ip) {
+            continue;
+        }
+        let priority = address_priority(ip);
+        if internal_interface(name, priority) {
+            continue;
+        }
+        let candidate = (priority, ip);
+        if let Err(index) = candidates.binary_search(&candidate)
+            && index < MAX_CANDIDATES
+        {
+            if candidates.len() == MAX_CANDIDATES {
+                let _ = candidates.pop();
+            }
+            candidates.insert(index, candidate);
+        }
+    }
+    candidates
         .into_iter()
-        .map(|interface| interface.ip())
-        .filter(|ip| ip.is_ipv4() == listen.is_ipv4() && reachable(*ip))
-        .map(|ip| SocketAddr::new(ip, listen.port()).to_string())
-        .collect();
-    addresses.sort_unstable();
-    addresses.dedup();
-    Ok(addresses)
+        .map(|(_, ip)| SocketAddr::new(ip, listen.port()).to_string())
+        .collect()
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum AddressPriority {
+    Tailnet,
+    Lan,
+    Other,
+}
+
+fn address_priority(ip: IpAddr) -> AddressPriority {
+    use AddressPriority::{Lan, Other, Tailnet};
+
+    match ip {
+        IpAddr::V4(ip) if matches!(ip.octets(), [100, 64..=127, ..]) => Tailnet,
+        IpAddr::V6(ip) if ip.segments().starts_with(&[0xfd7a, 0x115c, 0xa1e0]) => Tailnet,
+        IpAddr::V4(ip) if ip.is_private() => Lan,
+        IpAddr::V6(ip) if ip.is_unique_local() => Lan,
+        _ => Other,
+    }
+}
+
+fn internal_interface(name: &str, priority: AddressPriority) -> bool {
+    const INTERNAL: &[&str] = &[
+        "awdl", "llw", "bridge", "br-", "docker", "virbr", "veth", "vmnet", "vboxnet", "tun",
+        "tap", "wg", "ipsec",
+    ];
+    INTERNAL.iter().any(|prefix| name.starts_with(prefix))
+        // macOS exposes Tailscale and unrelated network extensions as utun devices.
+        || (name.starts_with("utun") && priority != AddressPriority::Tailnet)
 }
 
 fn reachable(ip: IpAddr) -> bool {
     !ip.is_loopback()
         && !ip.is_unspecified()
+        && !ip.is_multicast()
         && match ip {
-            IpAddr::V4(ip) => !ip.is_link_local(),
+            IpAddr::V4(ip) => !ip.is_link_local() && !ip.is_broadcast(),
             IpAddr::V6(ip) => !ip.is_unicast_link_local(),
         }
 }
@@ -329,4 +411,49 @@ fn rpc_error(code: i32, message: impl Into<String>) -> RpcError {
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{PairOffer, candidates_from};
+
+    #[test]
+    fn pairing_addresses_prefer_tailnet_and_lan_and_skip_internal_interfaces() {
+        let interfaces = [
+            ("en0", "8.8.4.4"),
+            ("utun3", "100.121.1.2"),
+            ("en0", "192.168.1.4"),
+            ("docker0", "172.17.0.1"),
+            ("utun4", "10.8.0.1"),
+            ("en0", "fe80::1"),
+            ("lo0", "127.0.0.1"),
+            ("en0", "192.168.1.4"),
+        ];
+        let addresses = candidates_from(
+            "0.0.0.0:7731".parse().unwrap(),
+            interfaces.map(|(name, ip)| (name, ip.parse().unwrap())),
+        );
+        let offer = PairOffer {
+            addresses,
+            daemon_key: [0; 32],
+            secret: [0; 32],
+            expires_at: 0,
+        };
+        assert_eq!(
+            PairOffer::parse(&offer.to_uri()).unwrap().addresses,
+            ["100.121.1.2:7731", "192.168.1.4:7731", "8.8.4.4:7731"]
+        );
+    }
+
+    #[test]
+    fn pairing_limits_candidates_after_prioritizing_them() {
+        let addresses = candidates_from(
+            "[::]:7731".parse().unwrap(),
+            (1..=12)
+                .map(|index| ("en0", format!("2001:db8::{index}").parse().unwrap()))
+                .chain([("utun1", "fd7a:115c:a1e0::1".parse().unwrap())]),
+        );
+        assert_eq!(addresses.len(), 8);
+        assert_eq!(addresses.first().unwrap(), "[fd7a:115c:a1e0::1]:7731");
+    }
 }

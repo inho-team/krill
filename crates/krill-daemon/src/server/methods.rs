@@ -6,10 +6,9 @@ use std::sync::{Arc, Weak};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use krill_ai::transcript::MAX_TEXT;
 use krill_core::status::AgentState;
 use krill_protocol::agent::{
-    AGENT_SESSION_REPORT, AgentSessionReportParams, CHAT_REPLY, CHAT_SUBSCRIBE, ChatReplyParams,
+    AGENT_SESSION_REPORT, AgentSessionReportParams, CHAT_HISTORY, CHAT_REPLY, CHAT_SUBSCRIBE,
     ChatSubscribeResult, PROMPT_ANSWER, PromptAnswerParams,
 };
 use krill_protocol::api::{self, Empty};
@@ -20,8 +19,8 @@ use krill_protocol::git::{
 use krill_protocol::hello::PROTOCOL;
 #[cfg(unix)]
 use krill_protocol::push::{
-    PUSH_GATEWAY_SET, PUSH_INFO, PUSH_REGISTER, PUSH_TEST, PUSH_UNREGISTER, PushGatewaySetParams,
-    PushRegisterParams,
+    PUSH_GATEWAY_SET, PUSH_INFO, PUSH_REGISTER, PUSH_TEST, PUSH_UNREGISTER, PUSH_VIEW,
+    PushGatewaySetParams, PushRegisterParams, PushViewParams,
 };
 use krill_protocol::rpc::{Request, RpcError};
 use serde::Serialize;
@@ -42,6 +41,7 @@ use super::streams::Channel;
 
 mod agent_update;
 mod bots;
+mod chat;
 mod editor;
 mod fs;
 mod git;
@@ -139,9 +139,13 @@ pub(super) fn dispatch<'a>(
             let approver = approval_connection(&peer.origin, desktop);
             bots::memory::decide(server, approver, request.params)
         }
-        CHAT_REPLY => {
-            params(request.params).and_then(|params| chat_reply(&server.runtime, &params))
-        }
+        CHAT_HISTORY => params(request.params)
+            .and_then(|params| value(crate::chat::history(&server.runtime, params)?)),
+        CHAT_REPLY => params(request.params).and_then(|params| {
+            let (result, deferred) = chat::reply(&server.runtime, sink, request.id, &params)?;
+            reply.deferred = deferred;
+            Ok(result)
+        }),
         PROMPT_ANSWER => {
             params(request.params).and_then(|params| answer_prompt(&server.runtime, &params))
         }
@@ -158,7 +162,7 @@ pub(super) fn dispatch<'a>(
         | api::REMOTE_DEVICES
         | api::REMOTE_REVOKE => remote_call(server, &request.method, request.params),
         #[cfg(unix)]
-        PUSH_INFO | PUSH_REGISTER | PUSH_UNREGISTER | PUSH_TEST | PUSH_GATEWAY_SET => {
+        PUSH_INFO | PUSH_REGISTER | PUSH_UNREGISTER | PUSH_TEST | PUSH_GATEWAY_SET | PUSH_VIEW => {
             push_call(server, &peer.origin, &request.method, request.params)
         }
         _ => call(server, peer, &request.method, request.params),
@@ -213,6 +217,14 @@ fn push_call(
         PUSH_GATEWAY_SET => {
             let PushGatewaySetParams { url } = params(args)?;
             server.remote.set_push_gateway(url)?;
+            value(Empty {})
+        }
+        PUSH_VIEW => {
+            let ConnectionOrigin::Remote(device) = origin else {
+                return Err(rpc_error(-32000, "remote_only"));
+            };
+            let PushViewParams { screen } = params(args)?;
+            device.set_screen(screen);
             value(Empty {})
         }
         _ => {
@@ -273,23 +285,6 @@ fn open_channel<'a>(
             *channel = Some(Channel::events(events));
             value(api::EventsSubscribeResult { channel: id })
         }
-    }
-}
-
-fn chat_reply(runtime: &Runtime, params: &ChatReplyParams) -> Result<Value, RpcError> {
-    if params.text.len() > MAX_TEXT
-        || params
-            .text
-            .bytes()
-            .any(|byte| matches!(byte, 0..=8 | 11..=31 | 127))
-    {
-        return Err(rpc_error(-32602, "invalid_params"));
-    }
-    let input = format!("\x1b[200~{}\x1b[201~\r", params.text);
-    if runtime.chat_input(TermId(params.id), input.as_bytes())? {
-        value(Empty {})
-    } else {
-        Err(rpc_error(api::PROMPT_PENDING, "prompt_pending"))
     }
 }
 
@@ -547,6 +542,7 @@ impl From<RuntimeError> for RpcError {
             RuntimeError::UnknownTerminal(_) => rpc_error(-32001, "unknown_terminal"),
             RuntimeError::TerminalActive(_) => rpc_error(-32002, "terminal_active"),
             RuntimeError::TerminalUnavailable => rpc_error(-32004, "terminal_unavailable"),
+            RuntimeError::PromptPending => rpc_error(api::PROMPT_PENDING, "prompt_pending"),
             RuntimeError::InputUnconfirmed => {
                 rpc_error(-32009, krill_protocol::errors::TERMINAL_INPUT_UNCONFIRMED)
             }

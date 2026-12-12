@@ -10,6 +10,9 @@ use serde_json::Value;
 
 mod claude;
 mod codex;
+mod history;
+
+pub use history::read_history;
 
 /// Maximum JSONL line size in bytes, excluding the newline.
 pub const MAX_LINE: usize = 1 << 20;

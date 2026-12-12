@@ -1,12 +1,23 @@
 //! I/O-free connection state machine for one machine's event stream.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::time::Duration;
 
 use krill_protocol::api::{AgentState, TermId, TermInfo, TermSize, TermState};
 use serde_json::Value;
 
 /// Number of dirty terminals at which a full refresh replaces the set.
 const DIRTY_LIMIT: usize = 4096;
+const MOBILE_RETRY_SECONDS: [u64; 5] = [1, 2, 5, 15, 30];
+
+/// Delay between a failed or lost connection and the next attempt.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RetryPolicy {
+    /// Always wait the given duration.
+    Fixed(Duration),
+    /// Retry promptly after a drop and back off to at most one minute.
+    Mobile,
+}
 
 /// Whether term refreshes may proceed.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -30,6 +41,25 @@ pub enum Phase {
     Reconnecting,
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+enum ConnectionProgress {
+    #[default]
+    Connecting,
+    Live,
+    BackingOff,
+    Reconnecting,
+}
+
+impl ConnectionProgress {
+    fn phase(self) -> Phase {
+        match self {
+            Self::Connecting => Phase::Connecting,
+            Self::Live => Phase::Live,
+            Self::BackingOff | Self::Reconnecting => Phase::Reconnecting,
+        }
+    }
+}
+
 /// A terminal with the time its status last changed.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TrackedTerm {
@@ -46,6 +76,8 @@ pub struct WatchSnapshot {
     pub generation: u64,
     /// Current life-cycle phase.
     pub phase: Phase,
+    /// The connection is lost and its next attempt is still delayed.
+    pub waiting_to_retry: bool,
     /// Terminals in identifier order.
     pub terms: Vec<TrackedTerm>,
     /// Revision of the accepted layout, or zero.
@@ -86,7 +118,8 @@ pub enum LineOutcome {
 pub struct WatchState {
     generation: u64,
     epoch: u64,
-    phase: Phase,
+    progress: ConnectionProgress,
+    retry_step: usize,
     terms: BTreeMap<TermId, TrackedTerm>,
     dirty: BTreeSet<TermId>,
     refresh_all: bool,
@@ -110,6 +143,7 @@ impl WatchState {
         self.generation += 1;
         self.epoch += 1;
         self.waiting_for_snapshot = true;
+        let _ = self.begin_retry();
     }
 
     /// Applies one event line received at `now_ms`.
@@ -151,7 +185,7 @@ impl WatchState {
     /// Returns `None` after a failed refresh until a terminal event, a
     /// [`request_term`](Self::request_term) call or a snapshot reopens it.
     pub fn take_term_batch(&mut self) -> Option<TermBatch> {
-        if self.phase != Phase::Live
+        if self.progress != ConnectionProgress::Live
             || self.gate == RefreshGate::Stalled
             || (!self.refresh_all && self.dirty.is_empty())
         {
@@ -199,7 +233,7 @@ impl WatchState {
 
     /// Returns whether the layout should be fetched, clearing the request.
     pub fn take_layout_refresh(&mut self) -> bool {
-        self.phase == Phase::Live && std::mem::take(&mut self.layout_dirty)
+        self.progress == ConnectionProgress::Live && std::mem::take(&mut self.layout_dirty)
     }
 
     /// Accepts a fetched layout unless its `rev` is older than the current one.
@@ -243,7 +277,33 @@ impl WatchState {
         self.gate = RefreshGate::Open;
         self.layout_dirty = false;
         self.last_error = error;
-        self.phase = Phase::Reconnecting;
+        self.progress = ConnectionProgress::BackingOff;
+    }
+
+    pub(super) fn next_retry_delay(&mut self, policy: RetryPolicy) -> Duration {
+        match policy {
+            RetryPolicy::Fixed(delay) => delay,
+            RetryPolicy::Mobile => {
+                if let Some(&seconds) = MOBILE_RETRY_SECONDS.get(self.retry_step) {
+                    self.retry_step += 1;
+                    Duration::from_secs(seconds)
+                } else {
+                    Duration::from_mins(1)
+                }
+            }
+        }
+    }
+
+    pub(super) fn reset_retry(&mut self) {
+        self.retry_step = 0;
+    }
+
+    pub(super) fn begin_retry(&mut self) -> bool {
+        if self.progress != ConnectionProgress::BackingOff {
+            return false;
+        }
+        self.progress = ConnectionProgress::Reconnecting;
+        true
     }
 
     /// Copies the observable state.
@@ -251,7 +311,8 @@ impl WatchState {
     pub fn snapshot(&self) -> WatchSnapshot {
         WatchSnapshot {
             generation: self.generation,
-            phase: self.phase,
+            phase: self.progress.phase(),
+            waiting_to_retry: self.progress == ConnectionProgress::BackingOff,
             terms: self.terms.values().cloned().collect(),
             layout_rev: self.layout_rev,
             layout_json: self.layout_json.clone(),
@@ -286,7 +347,7 @@ impl WatchState {
         let terms: Vec<TermInfo> =
             serde_json::from_value(value.get("terms").cloned().unwrap_or(Value::Null))
                 .map_err(|error| error.to_string())?;
-        let reconnected = self.phase == Phase::Reconnecting;
+        let reconnected = self.progress.phase() == Phase::Reconnecting;
         self.epoch += 1;
         self.dirty.clear();
         self.refresh_all = false;
@@ -296,7 +357,8 @@ impl WatchState {
             .map(|info| (info.id, self.timestamp(info, false, now_ms)))
             .collect();
         self.terms = fresh;
-        self.phase = Phase::Live;
+        self.progress = ConnectionProgress::Live;
+        self.reset_retry();
         self.waiting_for_snapshot = false;
         self.last_error = None;
         self.layout_dirty = true;
@@ -457,6 +519,29 @@ fn placeholder(id: TermId) -> TrackedTerm {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mobile_backoff_is_capped_and_resets_on_snapshot() {
+        let mut state = WatchState::new();
+        for delay in [1, 2, 5, 15, 30, 60, 60] {
+            state.lost(None);
+            assert!(state.snapshot().waiting_to_retry);
+            assert_eq!(
+                state.next_retry_delay(RetryPolicy::Mobile),
+                Duration::from_secs(delay)
+            );
+            assert!(state.begin_retry());
+            assert!(!state.snapshot().waiting_to_retry);
+        }
+        state.connected();
+        feed(&mut state, &snapshot_line(&[]), 0);
+        assert_eq!(state.snapshot().phase, Phase::Live);
+        state.lost(None);
+        assert_eq!(
+            state.next_retry_delay(RetryPolicy::Mobile),
+            Duration::from_secs(1)
+        );
+    }
     use serde_json::json;
 
     fn term(id: u32, status: &str, seq: u64) -> TermInfo {

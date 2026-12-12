@@ -198,6 +198,7 @@ WatchUpdate _snapshot(WatchPhase phase, int generation) => WatchUpdate.state(
   WatchSnapshot(
     generation: BigInt.from(generation),
     phase: phase,
+    waitingToRetry: false,
     terms: const [],
   ),
 );

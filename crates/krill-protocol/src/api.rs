@@ -92,6 +92,7 @@ pub const METHODS: &[&str] = &[
     crate::agent::AGENT_SESSION_REPORT,
     crate::agent::PROMPT_ANSWER,
     crate::agent::CHAT_SUBSCRIBE,
+    crate::agent::CHAT_HISTORY,
     crate::agent::CHAT_REPLY,
     crate::fs::FS_LIST,
     crate::editor::FS_READ,
@@ -153,6 +154,8 @@ pub const METHODS: &[&str] = &[
     crate::push::PUSH_INFO,
     crate::push::PUSH_REGISTER,
     crate::push::PUSH_UNREGISTER,
+    #[cfg(unix)]
+    crate::push::PUSH_VIEW,
     crate::push::PUSH_TEST,
     crate::push::PUSH_GATEWAY_SET,
     COMPUTER_CALL,

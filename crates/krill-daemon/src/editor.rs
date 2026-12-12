@@ -43,7 +43,7 @@ impl Peer {
         let device = match &self.origin {
             ConnectionOrigin::Local => "local".into(),
             #[cfg(unix)]
-            ConnectionOrigin::Remote(device) => device.clone(),
+            ConnectionOrigin::Remote(device) => device.id.to_string(),
         };
         Holder {
             conn: self.conn.0.to_string(),

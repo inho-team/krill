@@ -27,6 +27,15 @@ MachineWatch watchMachine({
   retryDelayMs: retryDelayMs,
 );
 
+/// Prepares a watch with adaptive mobile retries.
+MachineWatch watchMobileMachine({
+  required String appDir,
+  required String machineId,
+}) => RustLib.instance.api.crateApiWatchWatchMobileMachine(
+  appDir: appDir,
+  machineId: machineId,
+);
+
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<MachineWatch>>
 abstract class MachineWatch implements RustOpaqueInterface {
   /// Offers a layout JSON read elsewhere, such as from a `layout.set` reply.
@@ -35,7 +44,7 @@ abstract class MachineWatch implements RustOpaqueInterface {
   /// Stops the watch and closes its connection; later calls do nothing.
   void close();
 
-  /// Skips the remaining retry delay.
+  /// Resets the retry policy and skips any remaining delay.
   void reconnect();
 
   /// Re-reads one terminal from the daemon.
@@ -144,6 +153,9 @@ class WatchSnapshot {
   /// Connection life cycle.
   final WatchPhase phase;
 
+  /// Whether the next connection attempt is still delayed.
+  final bool waitingToRetry;
+
   /// Terminals in identifier order.
   final List<WatchTerm> terms;
 
@@ -156,6 +168,7 @@ class WatchSnapshot {
   const WatchSnapshot({
     required this.generation,
     required this.phase,
+    required this.waitingToRetry,
     required this.terms,
     this.layoutJson,
     this.lastError,
@@ -165,6 +178,7 @@ class WatchSnapshot {
   int get hashCode =>
       generation.hashCode ^
       phase.hashCode ^
+      waitingToRetry.hashCode ^
       terms.hashCode ^
       layoutJson.hashCode ^
       lastError.hashCode;
@@ -176,6 +190,7 @@ class WatchSnapshot {
           runtimeType == other.runtimeType &&
           generation == other.generation &&
           phase == other.phase &&
+          waitingToRetry == other.waitingToRetry &&
           terms == other.terms &&
           layoutJson == other.layoutJson &&
           lastError == other.lastError;

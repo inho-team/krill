@@ -28,7 +28,7 @@ pub struct RemoteTarget {
     pub daemon_key: [u8; 32],
     /// Device key accepted by the daemon.
     pub device: KeyPair,
-    /// Time allowed to establish a connection at each address.
+    /// Total time allowed to establish a connection across all addresses.
     pub connect_timeout: Duration,
 }
 
@@ -36,6 +36,8 @@ pub struct RemoteTarget {
 pub struct Paired {
     /// The daemon's stable identifier for the registered device.
     pub device_id: String,
+    /// Address that accepted the pairing credential.
+    pub address: String,
     /// Credentials and addresses to use for subsequent connections.
     pub target: RemoteTarget,
 }
@@ -57,9 +59,20 @@ impl Client {
         target: &RemoteTarget,
         kind: Option<&str>,
     ) -> Result<Self, ClientError> {
-        try_addresses(target, |address, start| {
-            let session = handshake(address, target, &Intro::Resume, start)?;
-            Self::negotiate(session.into_socket()?, start, target.connect_timeout, kind)
+        Self::connect_remote_with_address(target, kind).map(|(client, _)| client)
+    }
+
+    /// Connects remotely and reports the candidate that passed protocol negotiation.
+    ///
+    /// # Errors
+    /// Returns the same errors as [`Self::connect_remote`].
+    pub fn connect_remote_with_address<'a>(
+        target: &'a RemoteTarget,
+        kind: Option<&str>,
+    ) -> Result<(Self, &'a str), ClientError> {
+        try_addresses(target, |address, start, timeout| {
+            let session = handshake(address, target, &Intro::Resume, start, timeout)?;
+            Self::negotiate(session.into_socket()?, start, timeout, kind)
         })
     }
 
@@ -83,26 +96,40 @@ impl Client {
             secret: URL_SAFE_NO_PAD.encode(offer.secret),
             device_name: device_name.into(),
         };
-        let session = try_addresses(&target, |address, start| {
-            handshake(address, &target, &intro, start)
+        let (session, address) = try_addresses(&target, |address, start, timeout| {
+            handshake(address, &target, &intro, start, timeout)
         })?;
         let Session { device_id, .. } = session;
-        Ok(Paired { device_id, target })
+        Ok(Paired {
+            device_id,
+            address: address.to_owned(),
+            target,
+        })
     }
 }
 
 fn try_addresses<T>(
     target: &RemoteTarget,
-    mut attempt: impl FnMut(&str, Instant) -> Result<T, ClientError>,
-) -> Result<T, ClientError> {
+    mut attempt: impl FnMut(&str, Instant, Duration) -> Result<T, ClientError>,
+) -> Result<(T, &str), ClientError> {
+    let start = Instant::now();
     let mut last = ClientError::Remote("no remote socket addresses".into());
-    for address in &target.addresses {
-        match attempt(address, Instant::now()) {
+    let mut addresses = target.addresses.iter();
+    while let Some(address) = addresses.next() {
+        let elapsed = start.elapsed();
+        let remaining = target.connect_timeout.saturating_sub(elapsed);
+        if remaining.is_zero() {
+            return Err(ClientError::Timeout);
+        }
+        // Save time for the remaining candidates, even when the first is silent.
+        let count = u32::try_from(addresses.len() + 1).unwrap_or(u32::MAX);
+        let deadline = elapsed + remaining / count;
+        match attempt(address, start, deadline) {
             Err(error @ (ClientError::Rejected(_) | ClientError::Mismatch { .. })) => {
                 return Err(error);
             }
             Err(error) => last = error,
-            success => return success,
+            Ok(connected) => return Ok((connected, address)),
         }
     }
     Err(last)
@@ -125,20 +152,21 @@ fn handshake(
     target: &RemoteTarget,
     intro: &Intro,
     start: Instant,
+    timeout: Duration,
 ) -> Result<Session, ClientError> {
     let address = address.parse::<SocketAddr>().map_err(remote_error)?;
     let (initiator, first) =
         initiate(&target.daemon_key, &target.device, intro).map_err(remote_error)?;
-    let timeout = target.connect_timeout.saturating_sub(start.elapsed());
-    if timeout.is_zero() {
+    let available = timeout.saturating_sub(start.elapsed());
+    if available.is_zero() {
         return Err(ClientError::Timeout);
     }
-    let tcp = TcpStream::connect_timeout(&address, timeout)?;
+    let tcp = TcpStream::connect_timeout(&address, available)?;
     tcp.set_nodelay(true)?;
     let transport = Transport::Handshake {
         tcp,
         start,
-        timeout: target.connect_timeout,
+        timeout,
     };
     let config = WebSocketConfig::default()
         .read_buffer_size(8 * 1024)
@@ -267,7 +295,31 @@ mod tests {
     use krill_protocol::wire::{self, Frame, Kind};
     use tungstenite::Message;
 
-    use super::{RemoteTarget, Session, Transport, handshake};
+    use super::{Client, RemoteTarget, Session, Transport, handshake};
+
+    #[test]
+    fn silent_candidates_share_one_connection_budget() {
+        let listeners: Vec<_> = (0..5)
+            .map(|_| TcpListener::bind("127.0.0.1:0").unwrap())
+            .collect();
+        let target = RemoteTarget {
+            addresses: listeners
+                .iter()
+                .map(|listener| listener.local_addr().unwrap().to_string())
+                .collect(),
+            daemon_key: KeyPair::generate().unwrap().public,
+            device: KeyPair::generate().unwrap(),
+            connect_timeout: Duration::from_millis(250),
+        };
+        let started = Instant::now();
+        assert!(Client::connect_remote(&target).is_err());
+        assert!(
+            started.elapsed() < Duration::from_millis(750),
+            "candidates exceeded their shared deadline: {:?}",
+            started.elapsed()
+        );
+        drop(listeners);
+    }
 
     fn echo_session() -> (Session, JoinHandle<()>) {
         let daemon = KeyPair::generate().unwrap();
@@ -281,7 +333,14 @@ mod tests {
         };
         let worker = thread::spawn(move || serve_echo(&listener, &daemon));
 
-        let session = handshake(&address, &target, &Intro::Resume, Instant::now()).unwrap();
+        let session = handshake(
+            &address,
+            &target,
+            &Intro::Resume,
+            Instant::now(),
+            target.connect_timeout,
+        )
+        .unwrap();
         (session, worker)
     }
 
