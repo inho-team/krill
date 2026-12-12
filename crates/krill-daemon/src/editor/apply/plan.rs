@@ -372,7 +372,7 @@ fn load_text(path: &Path) -> Result<(String, String), Rejected> {
         Ok(Loaded::Text {
             read_only: true, ..
         })
-        | Err(FileError::TooLarge) => Err(Rejected::Conflict("too_large")),
+        | Err(FileError::TooLarge { .. }) => Err(Rejected::Conflict("too_large")),
         Ok(Loaded::Binary { .. }) => Err(Rejected::Conflict("binary")),
         Err(FileError::NotFound | FileError::NotAFile) => Err(Rejected::Conflict("not_found")),
         Err(FileError::Io(error)) => Err(io_error(error)),

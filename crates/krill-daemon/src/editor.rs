@@ -4,6 +4,7 @@ use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 
+use krill_ide::editor::READ_MAX_BYTES;
 use krill_ide::editor::file::FileError;
 use krill_protocol::editor::Holder;
 use krill_protocol::errors;
@@ -125,6 +126,7 @@ impl Editor {
 pub(crate) enum EditorError {
     Code { code: &'static str, detail: String },
     Conflict { disk_hash: Option<String> },
+    ReadLimit { size_bytes: u64 },
     NotFound,
     TooMany,
     Invalid(String),
@@ -151,7 +153,7 @@ impl From<FileError> for EditorError {
         match error {
             FileError::NotFound => Self::NotFound,
             FileError::NotAFile => Self::Invalid("path is not a regular file".into()),
-            FileError::TooLarge => Self::code(errors::FS_TOO_LARGE, "file exceeds the read limit"),
+            FileError::TooLarge { size_bytes } => Self::ReadLimit { size_bytes },
             FileError::Io(error) => Self::Io(error),
         }
     }
@@ -165,6 +167,11 @@ impl From<EditorError> for RpcError {
                 -32003,
                 errors::FS_CONFLICT,
                 json!({"detail": "disk hash differs from the expected hash", "disk_hash": disk_hash}),
+            ),
+            EditorError::ReadLimit { size_bytes } => (
+                -32003,
+                errors::FS_TOO_LARGE,
+                json!({"detail": "file exceeds the read limit", "size_bytes": size_bytes, "limit_bytes": READ_MAX_BYTES}),
             ),
             EditorError::NotFound => (
                 -32003,
@@ -245,7 +252,12 @@ mod tests {
         };
         let _id = editor
             .searches
-            .start(conn, query, Arc::clone(&editor.outbox))
+            .start(
+                conn,
+                query,
+                krill_ide::search::TEXT_BUDGET,
+                Arc::clone(&editor.outbox),
+            )
             .unwrap();
         assert!(!editor.idle());
         editor.disconnected(conn);

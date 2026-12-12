@@ -363,6 +363,67 @@ fn case_only_rename_moves_open_document_and_on_disk_name() {
 }
 
 #[test]
+fn doc_open_read_limit_includes_size_and_limit() {
+    use krill_client::{Client as EditorClient, ConnectOptions};
+    use krill_protocol::editor::{DocDiskStatus, DocPathParams};
+
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let path = project(&daemon, &mut client).join("oversized");
+    let limit = krill_ide::editor::READ_MAX_BYTES;
+    fs::File::create(&path)
+        .unwrap()
+        .set_len(limit + 42)
+        .unwrap();
+
+    let error = client
+        .request("doc.open", json!({"path":path}))
+        .unwrap_err();
+    assert_eq!(error.message, "fs_too_large");
+    let data = error.data.unwrap();
+    assert_eq!(data["size_bytes"], limit + 42);
+    assert_eq!(data["limit_bytes"], limit);
+
+    let mut options = ConnectOptions::new(daemon.paths.clone(), std::path::PathBuf::new());
+    options.autostart = false;
+    let client = EditorClient::connect(&options).unwrap();
+    let status = client
+        .open_document(&DocPathParams {
+            path: path.to_string_lossy().into_owned(),
+        })
+        .unwrap_err()
+        .document_disk_status();
+    assert_eq!(
+        status,
+        Some(DocDiskStatus::TooLarge {
+            size_bytes: limit + 42,
+            limit_bytes: limit
+        })
+    );
+}
+
+#[test]
+fn disk_binary_transition_is_visible_to_openers_and_reopening_clients() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let path = project(&daemon, &mut client).join("converted");
+    fs::write(&path, "original").unwrap();
+    assert_eq!(
+        client.call("doc.open", json!({"path":path}))["text"],
+        "original"
+    );
+    let events = subscribe(&mut client);
+    krill_ide::editor::file::write_atomic(&path, b"\0binary").unwrap();
+    let event = client.event(events);
+    assert_eq!(event["kind"], "disk");
+    assert_eq!(event["disk_status"]["kind"], "binary");
+    assert!(event["changes"].is_null());
+    let reopened = client.call("doc.open", json!({"path":path}));
+    assert_eq!(reopened["disk_status"]["kind"], "binary");
+    assert_eq!(reopened["text"], "original");
+}
+
+#[test]
 fn resource_delete_with_case_alias_preserves_dirty_document() {
     let mut daemon = Daemon::new();
     let mut client = daemon.client();

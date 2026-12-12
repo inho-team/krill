@@ -151,6 +151,9 @@ pub struct DocOpenResult {
     /// Whether the observed disk contents differ from the buffer's save base.
     #[serde(default)]
     pub disk_changed: bool,
+    /// Why the disk file cannot be loaded into an existing buffer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disk_status: Option<DocDiskStatus>,
     /// Whether the buffer has unsaved changes.
     pub dirty: bool,
     /// Current editing lease holder, if any.
@@ -159,6 +162,21 @@ pub struct DocOpenResult {
     pub you: Holder,
     /// Whether the file is read-only in the editor.
     pub read_only: bool,
+}
+
+/// Why the file on disk cannot be loaded as editor text.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum DocDiskStatus {
+    /// The file contains a NUL byte or invalid UTF-8.
+    Binary,
+    /// The file exceeds the bounded read limit.
+    TooLarge {
+        /// Observed size in bytes.
+        size_bytes: u64,
+        /// Maximum file size accepted by a full read.
+        limit_bytes: u64,
+    },
 }
 
 /// A saved editor draft, discovered without reopening its original path.
@@ -326,6 +344,9 @@ pub struct SearchTextParams {
     pub include: Vec<String>,
     /// Globs of paths to exclude.
     pub exclude: Vec<String>,
+    /// Optional execution budget in milliseconds, capped at the server default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub budget_ms: Option<u64>,
 }
 
 /// Acknowledgment that a text search started.
@@ -347,6 +368,15 @@ pub struct SearchCancelParams {
 pub struct SearchFilesParams {
     /// Absolute search root on the daemon's machine.
     pub root: String,
+    /// Opts into ranked quick open. An empty query checks recent paths only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub query: Option<String>,
+    /// Requested number of ranked paths.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<usize>,
+    /// Absolute paths to check within the root, in client order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub recent_paths: Vec<String>,
 }
 
 /// Searchable files under a root.
@@ -356,6 +386,77 @@ pub struct SearchFilesResult {
     pub paths: Vec<String>,
     /// Whether additional paths were omitted.
     pub truncated: bool,
+    /// Outcome when the request opted into ranked search.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<FileSearchStatus>,
+    /// Recent files checked for existence in the requested root.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub recent: Vec<RecentFile>,
+}
+
+/// Successful outcome of a ranked file search. RPC errors are returned separately.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FileSearchStatus {
+    /// At least one path matched and all matches fit.
+    Completed,
+    /// No paths matched.
+    Empty,
+    /// Additional matching paths were omitted.
+    Truncated,
+}
+
+/// Existence of a client-supplied recent file.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct RecentFile {
+    /// Original absolute path supplied by the client.
+    pub path: String,
+    /// The path resolves to an existing regular file inside the root.
+    pub exists: bool,
+}
+
+/// How a text search ended.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SearchEndStatus {
+    /// The traversal completed.
+    Completed,
+    /// The execution budget expired.
+    TimedOut,
+    /// At least one extra match exceeded the result cap.
+    ResultCap,
+    /// The caller cancelled the search.
+    Cancelled,
+    /// Search setup or traversal failed.
+    Failed,
+}
+
+/// Files the text search skipped.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub struct SearchSkipped {
+    /// Files that exceeded the per-file read limit.
+    pub too_large: u64,
+    /// Files containing a NUL byte or invalid UTF-8.
+    pub binary: u64,
+    /// Files or directory entries that could not be read.
+    pub unreadable: u64,
+    /// Ignored regular files in directories whose traversal finished.
+    pub ignored: u64,
+    /// Pruned directories, counted once per subtree without opening them.
+    #[serde(default)]
+    pub ignored_directories: u64,
+}
+
+/// Terminal information on the last batch of a text search.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct SearchEnd {
+    /// Why the search ended.
+    pub status: SearchEndStatus,
+    /// The first traversal or setup error, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// Skip counts accumulated before the search ended.
+    pub skipped: SearchSkipped,
 }
 
 /// A text search match on one document line.
@@ -496,6 +597,7 @@ mod tests {
             done: true,
             truncated: false,
             incomplete: false,
+            end: None,
         };
         assert_eq!(serde_json::to_value(&hits).unwrap()["type"], "search_hits");
         let doc = Event::Doc {
@@ -506,6 +608,7 @@ mod tests {
             changes: None,
             holder: None,
             disk_hash: None,
+            disk_status: None,
             new_path: Some("/r/b".into()),
         };
         let value = serde_json::to_value(&doc).unwrap();

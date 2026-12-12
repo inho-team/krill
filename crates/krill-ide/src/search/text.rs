@@ -2,29 +2,22 @@ use std::fs::File;
 use std::io::{self, Read};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use grep_matcher::{LineTerminator, Match, Matcher};
 use grep_regex::{RegexMatcher, RegexMatcherBuilder};
 use grep_searcher::{BinaryDetection, Searcher, SearcherBuilder, Sink, SinkMatch};
-use krill_protocol::editor::SearchHit;
+use krill_protocol::editor::{SearchEnd, SearchEndStatus, SearchHit, SearchSkipped};
 use krill_protocol::text::{LineIndex, byte_to_utf16};
 
 use super::{
-    BATCH_HITS, BATCH_INTERVAL, MAX_HITS, PREVIEW_CHARS, SKIP_FILE_BYTES, SearchError, TextQuery,
-    is_file, walk,
+    BATCH_HITS, BATCH_INTERVAL, MAX_HITS, PREVIEW_CHARS, SKIP_FILE_BYTES, SearchError, TEXT_BUDGET,
+    TextQuery, is_file, walk,
 };
 
-/// Flags reported when the search ends.
-#[derive(Debug)]
-pub struct TextEnd {
-    /// At least one extra hit was omitted at the limit.
-    pub truncated: bool,
-    /// Whether a filesystem or ignore-rule error prevented full coverage.
-    pub incomplete: bool,
-    /// The cancel flag was set or the result sink stopped accepting batches.
-    pub cancelled: bool,
-}
+mod ignored;
+
+use ignored::Ignored;
 
 /// Check that a search has valid filters and a compilable expression.
 ///
@@ -44,7 +37,24 @@ pub fn text(
     query: &TextQuery,
     cancel: &AtomicBool,
     sink: &mut dyn FnMut(Vec<SearchHit>) -> bool,
-) -> Result<TextEnd, SearchError> {
+) -> Result<SearchEnd, SearchError> {
+    text_with_budget(query, cancel, sink, TEXT_BUDGET)
+}
+
+/// Stream text matches and report why the run stopped.
+///
+/// The budget is checked during traversal and between matches, so an in-flight
+/// filesystem operation can run past the deadline.
+///
+/// # Errors
+/// Returns an error when the search cannot be initialized.
+pub fn text_with_budget(
+    query: &TextQuery,
+    cancel: &AtomicBool,
+    sink: &mut dyn FnMut(Vec<SearchHit>) -> bool,
+    budget: Duration,
+) -> Result<SearchEnd, SearchError> {
+    let mut batch = Batch::new(cancel, sink, budget);
     let matcher = matcher(query)?;
     let mut searcher = SearcherBuilder::new()
         .line_number(true)
@@ -53,29 +63,56 @@ pub fn text(
         .bom_sniffing(false)
         .binary_detection(BinaryDetection::quit(0))
         .build();
-    let mut batch = Batch::new(cancel, sink);
-    let mut incomplete = false;
-    for entry in walk(&query.root, &query.include, &query.exclude)? {
-        if !batch.running() {
+    let mut skipped = SearchSkipped::default();
+    let mut ignored = Ignored::default();
+    let mut failure = None;
+    let mut entries = walk(&query.root, &query.include, &query.exclude)?;
+    while batch.running() {
+        let Some(item) = entries.next() else {
+            ignored.finish_dirs(0, &batch);
             break;
-        }
-        let Ok(entry) = entry else {
-            incomplete = true;
-            continue;
         };
-        incomplete |= entry.error().is_some();
-        if is_file(&entry) {
-            incomplete |= scan(&mut searcher, &matcher, entry.path(), &mut batch).is_err();
+        let entry = match item {
+            Ok(entry) => entry,
+            Err(error) => {
+                skipped.unreadable += 1;
+                let _reason = failure.get_or_insert_with(|| error.to_string());
+                continue;
+            }
+        };
+        ignored.observe(&entry, &batch);
+        if let Some(error) = entry.error() {
+            let _reason = failure.get_or_insert_with(|| error.to_string());
+        }
+        if is_file(&entry) && batch.running() {
+            match scan(&mut searcher, &matcher, entry.path(), &mut batch) {
+                Ok(Scanned::TooLarge) => skipped.too_large += 1,
+                Ok(Scanned::Binary) => skipped.binary += 1,
+                Err(_) => skipped.unreadable += 1,
+                Ok(Scanned::Text) => {}
+            }
             batch.maybe_flush();
         }
     }
+    skipped.ignored = ignored.files;
+    skipped.ignored_directories = ignored.directories;
+    let status = batch.stop_status();
     if !batch.cancelled() {
         batch.flush();
     }
-    Ok(TextEnd {
-        truncated: batch.truncated,
-        incomplete,
-        cancelled: batch.cancelled(),
+    let status = if batch.cancelled() {
+        SearchEndStatus::Cancelled
+    } else {
+        status.unwrap_or(if failure.is_some() {
+            SearchEndStatus::Failed
+        } else {
+            SearchEndStatus::Completed
+        })
+    };
+    Ok(SearchEnd {
+        status,
+        reason: failure,
+        skipped,
     })
 }
 
@@ -94,25 +131,37 @@ fn matcher(query: &TextQuery) -> Result<RegexMatcher, SearchError> {
         .map_err(|error| SearchError::Invalid(error.to_string()))
 }
 
+enum Scanned {
+    Text,
+    TooLarge,
+    Binary,
+}
+
 fn scan(
     searcher: &mut Searcher,
     matcher: &RegexMatcher,
     path: &Path,
     batch: &mut Batch<'_>,
-) -> io::Result<()> {
+) -> io::Result<Scanned> {
     if path.metadata()?.len() > SKIP_FILE_BYTES {
-        return Ok(());
+        return Ok(Scanned::TooLarge);
     }
     let mut bytes = Vec::new();
     let size = File::open(path)?
         .take(SKIP_FILE_BYTES + 1)
         .read_to_end(&mut bytes)?;
-    if size as u64 > SKIP_FILE_BYTES || bytes.contains(&0) {
-        return Ok(());
+    if size as u64 > SKIP_FILE_BYTES {
+        return Ok(Scanned::TooLarge);
+    }
+    if bytes.contains(&0) {
+        return Ok(Scanned::Binary);
     }
     let Ok(text) = std::str::from_utf8(&bytes) else {
-        return Ok(());
+        return Ok(Scanned::Binary);
     };
+    if !batch.running() {
+        return Ok(Scanned::Text);
+    }
     let path = path
         .to_str()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "search path is not UTF-8"))?;
@@ -127,7 +176,8 @@ fn scan(
             index: &index,
             batch,
         },
-    )
+    )?;
+    Ok(Scanned::Text)
 }
 
 struct Matches<'a, 'b> {
@@ -201,18 +251,27 @@ struct Batch<'a> {
     hits: Vec<SearchHit>,
     total: usize,
     last_sent: Instant,
+    started: Instant,
+    budget: Duration,
     truncated: bool,
     blocked: bool,
 }
 
 impl<'a> Batch<'a> {
-    fn new(cancel: &'a AtomicBool, sink: &'a mut dyn FnMut(Vec<SearchHit>) -> bool) -> Self {
+    fn new(
+        cancel: &'a AtomicBool,
+        sink: &'a mut dyn FnMut(Vec<SearchHit>) -> bool,
+        budget: Duration,
+    ) -> Self {
+        let started = Instant::now();
         Self {
             cancel,
             sink,
             hits: Vec::new(),
             total: 0,
-            last_sent: Instant::now(),
+            last_sent: started,
+            started,
+            budget,
             truncated: false,
             blocked: false,
         }
@@ -223,11 +282,23 @@ impl<'a> Batch<'a> {
     }
 
     fn running(&self) -> bool {
-        !self.truncated && !self.cancelled()
+        self.stop_status().is_none()
+    }
+
+    fn stop_status(&self) -> Option<SearchEndStatus> {
+        if self.cancelled() {
+            Some(SearchEndStatus::Cancelled)
+        } else if self.truncated {
+            Some(SearchEndStatus::ResultCap)
+        } else if self.started.elapsed() >= self.budget {
+            Some(SearchEndStatus::TimedOut)
+        } else {
+            None
+        }
     }
 
     fn push(&mut self, hit: SearchHit) -> bool {
-        if self.cancelled() {
+        if !self.running() {
             return false;
         }
         if self.total == MAX_HITS {
