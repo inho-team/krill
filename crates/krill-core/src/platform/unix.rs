@@ -1,4 +1,7 @@
-#![expect(unsafe_code, reason = "Unix child setup needs pre_exec and TIOCSCTTY")]
+#![expect(
+    unsafe_code,
+    reason = "Unix child setup and macOS process-group inspection need FFI"
+)]
 // Ported from herdr-core v0.1.23 (d214843) crates/herdr-core/src/platform/unix.rs, Apache-2.0.
 // Ported from herdr-core v0.1.23 (d214843) crates/herdr-core/src/platform/unix_login.rs, Apache-2.0.
 // Ported from herdr-core v0.1.23 (d214843) crates/herdr-core/src/locale.rs, Apache-2.0.
@@ -13,13 +16,14 @@ use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::Path;
 use std::process::{self, Command, Stdio};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use nix::fcntl::{FcntlArg, FdFlag, OFlag, fcntl};
 use nix::libc;
 use nix::pty::{OpenptyResult, Winsize, openpty};
 use nix::sys::signal::{Signal, killpg};
-use nix::unistd::{Pid, setsid};
+use nix::unistd::{Pid, getpgid, getsid, setsid, tcgetpgrp};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::termios::tcsetwinsize;
 
@@ -27,6 +31,8 @@ use super::{ExitInfo, MASTER_HANGUP_IS_EIO, PlatformError, SpawnSpec};
 
 // Prevent concurrent PTY spawns from inheriting descriptors between openpty and fcntl.
 static PTY_SPAWN: Mutex<()> = Mutex::new(());
+const FOREGROUND_GRACE: Duration = Duration::from_millis(150);
+const FOREGROUND_POLL: Duration = Duration::from_millis(10);
 
 /// Signal number used to force-stop a child process.
 pub const KILL: i32 = libc::SIGKILL;
@@ -370,14 +376,34 @@ impl Child {
             .state
             .lock()
             .map_err(|_| PlatformError::Sys("PTY child lock poisoned".into()))?;
-        let ChildState::Running(child) = &*state else {
-            return Err(PlatformError::Sys("PTY child already reaped".into()));
+        Ok(killpg(child_group(&state)?, signal).map_err(io::Error::from)?)
+    }
+
+    /// Signals the child's original group and cleans up a distinct PTY foreground group on
+    /// hangup, termination, or forced shutdown.
+    ///
+    /// Foreground cleanup is best effort when the group cannot be verified. The master must
+    /// belong to this child and stays open through the grace period.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for an invalid signal, a reaped child, or a failed original group signal.
+    pub fn signal_terminal(&self, pty: &Pty, signal: i32) -> Result<(), PlatformError> {
+        let signal = Signal::try_from(signal).map_err(io::Error::from)?;
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| PlatformError::Sys("PTY child lock poisoned".into()))?;
+        let session = child_group(&state)?;
+        let graceful = match signal {
+            Signal::SIGKILL => Some(Signal::SIGHUP),
+            Signal::SIGHUP | Signal::SIGTERM => Some(signal),
+            _ => None,
         };
-        // The unreaped child reserves this ID. Use the ID owned by the process
-        // handle so changes to the public PID cannot redirect the signal.
-        let pid = i32::try_from(child.id())
-            .map_err(|_| PlatformError::Sys("invalid PTY child PID".into()))?;
-        Ok(killpg(Pid::from_raw(pid), signal).map_err(io::Error::from)?)
+        if let Some(graceful) = graceful {
+            stop_foreground(pty, session, graceful);
+        }
+        Ok(killpg(session, signal).map_err(io::Error::from)?)
     }
 
     /// Reaps an exited child without blocking and retains its exit information.
@@ -404,6 +430,94 @@ impl Child {
         *state = ChildState::Exited(exit);
         Ok(Some(exit))
     }
+}
+
+fn child_group(state: &ChildState) -> Result<Pid, PlatformError> {
+    let ChildState::Running(child) = state else {
+        return Err(PlatformError::Sys("PTY child already reaped".into()));
+    };
+    // The unreaped child reserves this ID. Use the ID owned by the process
+    // handle so changes to the public PID cannot redirect the signal.
+    let pid = i32::try_from(child.id())
+        .map_err(|_| PlatformError::Sys("invalid PTY child PID".into()))?;
+    Ok(Pid::from_raw(pid))
+}
+
+fn stop_foreground(pty: &Pty, session: Pid, signal: Signal) {
+    let Ok(group) = tcgetpgrp(&pty.0) else {
+        return;
+    };
+    if group.as_raw() <= 1
+        || group == session
+        || killpg(group, None).is_err()
+        || !in_session(group, session)
+    {
+        return;
+    }
+    if killpg(group, signal).is_err() {
+        return;
+    }
+    let deadline = Instant::now() + FOREGROUND_GRACE;
+    // The caller holds the child lock, reserving the original session ID.
+    // Recheck the group after the grace period in case its ID has been reused.
+    while killpg(group, None).is_ok() {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            if in_session(group, session) {
+                let _sent = killpg(group, Signal::SIGKILL);
+            }
+            return;
+        }
+        thread::sleep(remaining.min(FOREGROUND_POLL));
+    }
+}
+
+fn in_session(group: Pid, session: Pid) -> bool {
+    if getpgid(Some(group)) == Ok(group) {
+        return getsid(Some(group)) == Ok(session);
+    }
+    // Pipelines can leave a foreground group alive after its leader is reaped.
+    member_in_session(group, session)
+}
+
+#[cfg(target_os = "macos")]
+fn member_in_session(group: Pid, session: Pid) -> bool {
+    let mut members = [0; 32];
+    let Ok(bytes) = i32::try_from(size_of_val(&members)) else {
+        return false;
+    };
+    // SAFETY: The buffer is aligned and writable for the supplied byte length.
+    let count =
+        unsafe { libc::proc_listpgrppids(group.as_raw(), members.as_mut_ptr().cast(), bytes) };
+    members
+        .into_iter()
+        .take(usize::try_from(count).unwrap_or_default())
+        .any(|pid| pid > 0 && matches_group_session(Pid::from_raw(pid), group, session))
+}
+
+#[cfg(target_os = "linux")]
+fn member_in_session(group: Pid, session: Pid) -> bool {
+    fs::read_dir("/proc").is_ok_and(|entries| {
+        entries.filter_map(Result::ok).any(|entry| {
+            entry
+                .file_name()
+                .to_str()
+                .and_then(|name| name.parse::<i32>().ok())
+                .is_some_and(|pid| {
+                    pid > 0 && matches_group_session(Pid::from_raw(pid), group, session)
+                })
+        })
+    })
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+fn member_in_session(_group: Pid, _session: Pid) -> bool {
+    false
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn matches_group_session(pid: Pid, group: Pid, session: Pid) -> bool {
+    getpgid(Some(pid)) == Ok(group) && getsid(Some(pid)) == Ok(session)
 }
 
 /// Attempts to acquire an exclusive flock on this open file description.
