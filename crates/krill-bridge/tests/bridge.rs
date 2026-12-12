@@ -6,8 +6,10 @@
 )]
 
 use std::fs;
-use std::net::TcpListener;
+use std::io::{self, Read, Write};
+use std::net::{Shutdown, TcpListener};
 use std::os::unix::fs::PermissionsExt;
+use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -15,9 +17,11 @@ use std::sync::{Arc, LazyLock, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use anyhow::Context;
 use flutter_rust_bridge::for_generated::SimpleAsyncRuntime;
 use krill_bridge::api::machines::{PairingErrorCode, add_machine, machines, remove_machine};
 use krill_bridge::api::session::{Session, connect};
+use krill_protocol::holder::{self, CoreHello, Msg};
 use krill_protocol::remote::{MAX_OFFER_FAILURES, PairOffer};
 use serde_json::{Value, json};
 
@@ -59,7 +63,6 @@ fn attach_reports_replay_and_streams_output() {
             (screen["lines"] == json!(["ready", "hi"])).then_some(screen)
         }));
         terminal.detach();
-        drop(rpc(&session, "kill", &json!({"id": id})));
     });
 }
 
@@ -77,7 +80,6 @@ fn attach_uses_phone_role() {
         let terms = rpc(&session, "ls", &json!({}));
         assert_eq!(terms["terms"][0]["size"]["mode"], "phone_driving");
         terminal.detach();
-        drop(rpc(&session, "kill", &json!({"id": id})));
     });
 }
 
@@ -150,7 +152,7 @@ fn reconnect_learns_last_working_address_from_legacy_registry() {
             drop(connect(home.into(), machine.id, None).unwrap());
             assert_eq!(
                 silent.accept().unwrap_err().kind(),
-                std::io::ErrorKind::WouldBlock
+                io::ErrorKind::WouldBlock
             );
         },
     );
@@ -358,6 +360,7 @@ fn isolated(name: &str, test: impl FnOnce(&str)) {
         .env("KRILL_SESSION", "default")
         .status()
         .unwrap();
+    daemon.release_holders();
     assert!(status.success());
 }
 
@@ -375,6 +378,62 @@ fn wait_for<T>(mut check: impl FnMut() -> Option<T>) -> T {
 struct Daemon {
     home: PathBuf,
     child: Option<Child>,
+}
+
+impl Daemon {
+    fn release_holders(&self) {
+        let directory = self.home.join("sessions/default/holders");
+        for entry in fs::read_dir(&directory).unwrap() {
+            let path = entry.unwrap().path();
+            release_holder(&path)
+                .with_context(|| format!("release test holder at {}", path.display()))
+                .unwrap();
+            wait_for(|| (!path.exists()).then_some(()));
+        }
+    }
+}
+
+fn release_holder(path: &Path) -> anyhow::Result<()> {
+    let mut stream = match UnixStream::connect(path) {
+        Ok(stream) => stream,
+        Err(error)
+            if matches!(
+                error.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
+            ) =>
+        {
+            return Ok(());
+        }
+        Err(error) => return Err(error.into()),
+    };
+    stream.set_read_timeout(Some(TIMEOUT))?;
+    stream.set_write_timeout(Some(TIMEOUT))?;
+    // Only take over holders in this fixture's private session.
+    let hello = Msg::Hello(CoreHello {
+        version: holder::VERSION,
+        build_id: "bridge-test-cleanup".into(),
+        generation: u64::MAX,
+    });
+    stream.write_all(&holder::encode(&hello)?)?;
+    let mut reader = holder::Reader::new();
+    let mut buf = [0; 4096];
+    loop {
+        let count = stream.read(&mut buf)?;
+        if count == 0 {
+            return Ok(());
+        }
+        reader.push(buf.get(..count).unwrap());
+        if let Some(Msg::Welcome(welcome)) = reader.next()? {
+            for term in welcome.terms {
+                let release = Msg::Release { term: term.term };
+                stream.write_all(&holder::encode(&release)?)?;
+            }
+            // Keep reading so replay can finish while the holder handles Release.
+            stream.shutdown(Shutdown::Write)?;
+            let _drained = io::copy(&mut stream, &mut io::sink())?;
+            return Ok(());
+        }
+    }
 }
 
 impl Drop for Daemon {
