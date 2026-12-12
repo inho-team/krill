@@ -120,10 +120,7 @@ impl Shared {
             if restored {
                 self.saver.dirty();
             }
-            let deadline = match (restore_at, state.refresh_power(now)) {
-                (Some(a), Some(b)) => Some(a.min(b)),
-                (a, b) => a.or(b),
-            };
+            let power_at = state.refresh_power(Instant::now());
             let prompt = state
                 .prompt_due
                 .iter()
@@ -149,7 +146,8 @@ impl Shared {
                 return Some(target);
             }
             let wait = [
-                deadline.map(|deadline| size::until(deadline, now)),
+                restore_at.map(|deadline| size::until(deadline, now)),
+                power_at.map(|deadline| deadline.saturating_duration_since(tick)),
                 prompt.map(|(_, deadline)| deadline.saturating_duration_since(tick)),
             ]
             .into_iter()

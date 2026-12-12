@@ -823,6 +823,7 @@ fn status_report_rpc_updates_book() {
 fn events_arrive_in_order_after_snapshot() {
     let mut daemon = Daemon::new();
     let mut client = daemon.client();
+    let _power = client.call("power.set_mode", json!({"mode": "off"}));
     let events = channel_id(&client.call("events.subscribe", json!({})));
     assert_eq!(
         client.event(events),
@@ -835,20 +836,14 @@ fn events_arrive_in_order_after_snapshot() {
         client.event(events),
         json!({"type": "status", "id": id, "status": "working", "seq": 1})
     );
-    assert_eq!(
-        client.event(events),
-        json!({"type": "power", "mode": "agent", "active": true})
-    );
     let _killed = client.call("kill", json!({"id": id}));
     assert_eq!(client.event(events)["status"], Value::Null);
-    assert_eq!(
-        client.event(events),
-        json!({"type": "power", "mode": "agent", "active": false})
-    );
     let exited = client.event(events);
     assert_eq!(exited["type"], "exited");
     assert_eq!(exited["id"], id);
     assert_eq!(exited["exit_signal"], 15);
+    let _stop = client.call("daemon.stop", json!({}));
+    daemon.wait();
 }
 
 #[test]

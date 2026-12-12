@@ -3,7 +3,7 @@
 use std::io;
 
 /// Whether this platform can prevent idle system sleep.
-pub(crate) const SUPPORTED: bool = cfg!(any(target_os = "macos", windows));
+pub(crate) const SUPPORTED: bool = cfg!(any(test, target_os = "macos", windows));
 
 /// Prevents idle system sleep until dropped.
 pub(crate) struct Awake {
@@ -26,7 +26,12 @@ impl Awake {
     }
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(test)]
+pub(crate) mod fake;
+#[cfg(test)]
+use fake as imp;
+
+#[cfg(all(not(test), target_os = "macos"))]
 mod imp {
     use std::io;
     use std::process::{Child, Command, Stdio};
@@ -58,7 +63,7 @@ mod imp {
     }
 }
 
-#[cfg(windows)]
+#[cfg(all(not(test), windows))]
 #[expect(unsafe_code, reason = "SetThreadExecutionState is a Win32 FFI call")]
 mod imp {
     use std::io;
@@ -93,9 +98,10 @@ mod imp {
             }
         }
 
-        #[expect(clippy::unused_self, reason = "matches the macOS method signature")]
         pub(super) fn is_alive(&mut self) -> bool {
-            true
+            self.thread
+                .as_ref()
+                .is_some_and(|thread| !thread.is_finished())
         }
     }
 
@@ -122,7 +128,7 @@ mod imp {
     }
 }
 
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(not(any(test, target_os = "macos", windows)))]
 mod imp {
     use std::io;
 
