@@ -31,7 +31,7 @@ class _Machine extends MachineState {
     this.receipt = const {'confirmed': true},
     this.history,
     this.online = true,
-    }) : super(watch: () => throw StateError('fixture'));
+  }) : super(watch: () => throw StateError('fixture'));
 
   final List<PromptOption> options;
   Exception? failure;

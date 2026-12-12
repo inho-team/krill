@@ -35,7 +35,7 @@ class _Session implements Session {
 }
 
 class _Machine extends MachineState {
-  _Machine() : super(open: () async => throw StateError('fixture'));
+  _Machine() : super(watch: () => throw StateError('fixture'));
 
   final reports = <JsonObject>[];
   Session _connection = _Session();
