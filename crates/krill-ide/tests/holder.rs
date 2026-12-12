@@ -6,6 +6,7 @@ use std::io::{self, Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
@@ -273,6 +274,116 @@ fn spawn_output_and_exit_flow() {
         adopted.until(|msg| matches!(msg, Msg::Goodbye)),
         Msg::Goodbye
     );
+    fixture.exited(TIMEOUT);
+}
+
+const STUBBORN_JOB: &str =
+    r#"trap "" HUP TERM; IFS= read -r -t 4 line && echo "$$" > foreground; exec /bin/sleep 12"#;
+
+#[expect(clippy::panic, reason = "missing foreground job fails the test")]
+fn foreground_job(core: &mut Core, command: &str) -> (u32, u32) {
+    core.spawn(1, &format!("set -m\n{command} &\nfg"));
+    let shell = core.spawned(1);
+    core.send(&Msg::Input {
+        term: 1,
+        bytes: b"start\n".to_vec(),
+    });
+    let deadline = Instant::now() + TIMEOUT;
+    let job = loop {
+        if let Ok(file) = fs::read_to_string(core.cwd.join("foreground"))
+            && let Ok(pid) = file.trim().parse::<u32>()
+        {
+            break pid;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "foreground job did not read from the PTY"
+        );
+        thread::sleep(Duration::from_millis(10));
+    };
+    let Some(group) = running_group(job) else {
+        panic!("foreground job stopped before terminal shutdown");
+    };
+    assert_ne!(shell, group);
+    (job, group)
+}
+
+#[expect(clippy::unwrap_used, reason = "invalid process status fails the test")]
+fn running_group(pid: u32) -> Option<u32> {
+    let output = Command::new("ps")
+        .args(["-o", "pgid=,stat=", "-p", &pid.to_string()])
+        .output()
+        .unwrap();
+    let status = String::from_utf8(output.stdout).unwrap();
+    let mut fields = status.split_whitespace();
+    let group = fields.next()?.parse().ok()?;
+    (!fields.next()?.starts_with('Z')).then_some(group)
+}
+
+fn assert_foreground_job_stopped(job: (u32, u32)) {
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while running_group(job.0) == Some(job.1) {
+        assert!(
+            Instant::now() < deadline,
+            "foreground process group survived terminal shutdown"
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn release_terminates_foreground_process_group() {
+    let fixture = Fixture::start();
+    let (mut core, _) = fixture.core();
+    let job = foreground_job(&mut core, &format!("/bin/bash -c '{STUBBORN_JOB}'"));
+    core.release(1);
+    fixture.exited(TIMEOUT);
+    assert_foreground_job_stopped(job);
+}
+
+#[test]
+fn terminate_signal_stops_foreground_process_group() {
+    let fixture = Fixture::start();
+    let (mut core, _) = fixture.core();
+    let job = foreground_job(&mut core, &format!("/bin/bash -c '{STUBBORN_JOB}'"));
+    core.send(&Msg::Signal {
+        term: 1,
+        signal: 15,
+    });
+    assert_foreground_job_stopped(job);
+    let _exit = core.until(|msg| matches!(msg, Msg::Exited { term: 1, .. }));
+    core.release(1);
+    fixture.exited(TIMEOUT);
+}
+
+#[test]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn release_stops_foreground_pipeline_after_group_leader_exits() {
+    let fixture = Fixture::start();
+    let (mut core, _) = fixture.core();
+    let job = foreground_job(
+        &mut core,
+        r#"/bin/sleep 12 | /bin/bash -c 'trap "" HUP TERM; IFS= read -r -t 4 line </dev/tty && echo "$$" > foreground; exec /bin/sleep 12'"#,
+    );
+    assert_ne!(job.0, job.1);
+    core.release(1);
+    fixture.exited(TIMEOUT);
+    assert_foreground_job_stopped(job);
+}
+
+#[test]
+fn hangup_allows_foreground_job_to_exit_gracefully() {
+    let fixture = Fixture::start();
+    let (mut core, _) = fixture.core();
+    let job = foreground_job(
+        &mut core,
+        r#"/bin/bash -c 'trap "echo done > hung-up; exit" HUP; IFS= read -r -t 4 line && echo "$$" > foreground; IFS= read -r -t 12 line'"#,
+    );
+    core.send(&Msg::Signal { term: 1, signal: 1 });
+    assert_foreground_job_stopped(job);
+    assert!(fixture.dir.join("hung-up").is_file());
+    let _exit = core.until(|msg| matches!(msg, Msg::Exited { term: 1, .. }));
+    core.release(1);
     fixture.exited(TIMEOUT);
 }
 

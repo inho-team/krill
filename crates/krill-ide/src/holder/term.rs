@@ -3,7 +3,7 @@
 use std::collections::VecDeque;
 use std::io::{self, Read};
 use std::sync::mpsc::{self, Sender};
-use std::sync::{Arc, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -147,12 +147,13 @@ impl Term {
 }
 
 struct Process {
-    // The I/O threads own the master descriptors so release can close them while reaping.
     child: Child,
+    // Keep the master available to sample its foreground group during shutdown.
+    pty: Mutex<Option<Pty>>,
 }
 
 impl Process {
-    fn start(req: SpawnReq) -> Result<(Arc<Self>, Pty, PtyReader), PlatformError> {
+    fn start(req: SpawnReq) -> Result<(Arc<Self>, PtyReader), PlatformError> {
         let spec = SpawnSpec {
             argv: req.argv,
             cwd: req.cwd,
@@ -160,15 +161,19 @@ impl Process {
             cols: req.cols,
             rows: req.rows,
         };
-        let (child, error) = {
-            let (pty, child) = Pty::spawn(&spec)?;
-            match pty.enable_nonblocking().and_then(|()| pty.reader()) {
-                Ok(reader) => return Ok((Arc::new(Self { child }), pty, reader)),
-                Err(error) => (child, error),
-            }
+        let (pty, child) = Pty::spawn(&spec)?;
+        let reader = pty.enable_nonblocking().and_then(|()| pty.reader());
+        let process = Self {
+            child,
+            pty: Mutex::new(Some(pty)),
         };
-        Self { child }.stop();
-        Err(error)
+        match reader {
+            Ok(reader) => Ok((Arc::new(process), reader)),
+            Err(error) => {
+                process.stop();
+                Err(error)
+            }
+        }
     }
 
     fn wait(&self) -> ExitInfo {
@@ -187,9 +192,41 @@ impl Process {
     }
 
     fn stop(&self) {
-        if self.child.signal_group(KILL).is_ok() {
+        let signaled = {
+            let mut pty = self.lock_pty();
+            let signaled = self.signal_with_pty(pty.as_ref(), KILL).is_ok();
+            // A process blocked writing to the terminal can need hangup before it exits.
+            drop(pty.take());
+            signaled
+        };
+        if signaled {
             let _exit = self.wait();
         }
+    }
+
+    fn signal(&self, signal: i32) -> Result<(), PlatformError> {
+        self.signal_with_pty(self.lock_pty().as_ref(), signal)
+    }
+
+    fn signal_with_pty(&self, pty: Option<&Pty>, signal: i32) -> Result<(), PlatformError> {
+        #[cfg(unix)]
+        if let Some(pty) = pty {
+            return self.child.signal_terminal(pty, signal);
+        }
+        #[cfg(not(unix))]
+        let _ = pty;
+        self.child.signal_group(signal)
+    }
+
+    fn lock_pty(&self) -> MutexGuard<'_, Option<Pty>> {
+        self.pty.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn write_available(&self, bytes: &[u8]) -> io::Result<usize> {
+        self.lock_pty()
+            .as_ref()
+            .ok_or(io::ErrorKind::BrokenPipe)?
+            .write_available(bytes)
     }
 }
 
@@ -254,8 +291,8 @@ impl Holder {
     fn launch(self: &Arc<Self>, req: SpawnReq) -> Result<Launch, PlatformError> {
         let id = req.term;
         let (cols, rows) = (req.cols, req.rows);
-        Process::start(req).and_then(|(process, pty, reader)| {
-            match self.start_pumps(id, &process, pty, reader) {
+        Process::start(req).and_then(|(process, reader)| {
+            match self.start_pumps(id, &process, reader) {
                 Ok(start) => Ok(Launch {
                     term: Term::new(process, cols, rows),
                     start,
@@ -292,7 +329,6 @@ impl Holder {
         if pending.release {
             state.releases += 1;
             self.reply(state, msg);
-            // Keep the PTY open until SIGKILL so a master close cannot send SIGHUP first.
             self.stop_released(term);
             drop(start);
             return;
@@ -309,7 +345,6 @@ impl Holder {
         self: &Arc<Self>,
         id: u32,
         process: &Arc<Process>,
-        pty: Pty,
         reader: PtyReader,
     ) -> io::Result<[Sender<()>; 2]> {
         let (start_writer, wait_writer) = mpsc::channel();
@@ -319,7 +354,7 @@ impl Holder {
             .name("holder-pty-writer".into())
             .spawn(move || {
                 if wait_writer.recv().is_ok() {
-                    holder.write_to_pty(id, &writer, &pty);
+                    holder.write_to_pty(id, &writer);
                 }
             })?;
         let (start_reader, wait_reader) = mpsc::channel();
@@ -354,7 +389,7 @@ impl Holder {
                 let process = state.terms.get(&term).and_then(|term| term.process.clone());
                 drop(state);
                 if let Some(process) = process {
-                    drop(process.child.signal_group(signal));
+                    drop(process.signal(signal));
                 }
             }
             Msg::Input { term, bytes } => {
@@ -425,7 +460,7 @@ impl Holder {
         self.changed.notify_all();
     }
 
-    fn write_to_pty(&self, id: u32, process: &Arc<Process>, pty: &Pty) {
+    fn write_to_pty(&self, id: u32, process: &Arc<Process>) {
         while let Some(QueuedInput { input, receipt }) = self.next_input(id, process) {
             match input {
                 Input::Bytes(bytes) => {
@@ -433,11 +468,11 @@ impl Holder {
                         &bytes,
                         receipt.map(|_| INPUT_STALL),
                         || self.can_write(id, process),
-                        |bytes| pty.write_available(bytes),
+                        |bytes| process.write_available(bytes),
                     );
                     self.input_receipt(self.lock(), receipt, result);
                 }
-                Input::Resize { cols, rows } => self.resize(id, process, pty, cols, rows),
+                Input::Resize { cols, rows } => self.resize(id, process, cols, rows),
             }
         }
     }
@@ -449,10 +484,12 @@ impl Holder {
             .is_some_and(|term| term.owns(process))
     }
 
-    fn resize(&self, id: u32, process: &Arc<Process>, pty: &Pty, cols: u16, rows: u16) {
-        if pty.resize(cols, rows).is_ok()
-            && let Some(term) = self.lock().terminal(id, process)
-        {
+    fn resize(&self, id: u32, process: &Arc<Process>, cols: u16, rows: u16) {
+        let resized = process
+            .lock_pty()
+            .as_ref()
+            .is_some_and(|pty| pty.resize(cols, rows).is_ok());
+        if resized && let Some(term) = self.lock().terminal(id, process) {
             (term.cols, term.rows) = (cols, rows);
         }
     }
@@ -704,7 +741,7 @@ mod tests {
             cols: 80,
             rows: 24,
         };
-        let (process, _pty, _reader) = Process::start(request).unwrap();
+        let (process, _reader) = Process::start(request).unwrap();
         let mut term = Term::new(process, 80, 24);
         let bulk = term.push_input(Input::Bytes(vec![b'x'; INPUT_BYTES]), None);
         let filled = term.push_input(

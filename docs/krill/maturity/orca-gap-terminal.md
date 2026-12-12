@@ -11,6 +11,14 @@ Orca v1.4.295 (`4eaacae04356849f4e104fa013bbd31551631ed6`)와 Krill `d4a03171330
 | PTY 입력 큐 초과나 쓰기 실패가 호출자에게 전달되지 않습니다. | [native/orca-terminal-host/src/pty_session.rs:475-489](https://github.com/stablyai/orca/blob/4eaacae04356849f4e104fa013bbd31551631ed6/native/orca-terminal-host/src/pty_session.rs#L475-L489)<br>[native/orca-terminal-host/src/pty_session.rs:553-575](https://github.com/stablyai/orca/blob/4eaacae04356849f4e104fa013bbd31551631ed6/native/orca-terminal-host/src/pty_session.rs#L553-L575) | `crates/krill-core/src/holder/term.rs:93-103`<br>`crates/krill-core/src/holder/term.rs:314-354`<br>`crates/krill-core/src/holder/term.rs:384-405`<br>`crates/krill-client/src/attach.rs:106-118` | Orca 호스트는 포화와 닫힌 입력에 오류를 반환하며 작은 제어 입력용 여유를 둡니다. Krill은 홀더에 프레임을 보내면 입력이 성공한 것처럼 보입니다. 밀린 붙여넣기나 크기 변경이 유실될 수 있습니다. | M | 없음 | P0 |
 | Unix에서 셸과 별도인 포어그라운드 프로세스 그룹의 종료를 확인하지 않습니다. | [native/orca-terminal-host/src/pty_session.rs:1195-1235](https://github.com/stablyai/orca/blob/4eaacae04356849f4e104fa013bbd31551631ed6/native/orca-terminal-host/src/pty_session.rs#L1195-L1235)<br>[native/orca-terminal-host/src/pty_session.rs:1290-1347](https://github.com/stablyai/orca/blob/4eaacae04356849f4e104fa013bbd31551631ed6/native/orca-terminal-host/src/pty_session.rs#L1290-L1347) | `crates/krill-core/src/holder/term.rs:165-169`<br>`crates/krill-core/src/platform/unix.rs:336-355` | Orca는 PTY를 닫기 전에 포어그라운드 그룹을 기록하고 프로세스 시작 식별자를 확인한 뒤 종료를 시도합니다. Krill이 보유한 셸 그룹과 작업 그룹이 다르면 작업이 남을 수 있습니다(추정). | M | 없음 | P1 |
 
+### 3F 검증 결과 (2026-12-13)
+
+- macOS에서 `release_terminates_foreground_process_group`과 `terminate_signal_stops_foreground_process_group`으로 기존 홀더의 종료 뒤에도 포어그라운드 작업이 남는 것을 재현했습니다. 두 시험은 `SIGHUP`과 `SIGTERM`을 무시하는 별도 작업 그룹을 만듭니다.
+- 홀더는 PTY 마스터를 닫기 전에 `tcgetpgrp`로 포어그라운드 그룹을 찾습니다. 셸을 회수하기 전에 세션 ID와 그룹 소속을 확인하고, `SIGHUP` 또는 `SIGTERM`을 보냅니다. 150ms 후에도 그룹이 존재하면 같은 세션 소속인지 다시 확인한 뒤 `SIGKILL`을 보냅니다. macOS와 Linux에서는 그룹 리더가 먼저 종료되었을 때 남은 구성원으로 소속을 확인합니다. 소속을 확인할 수 없는 그룹에는 신호를 보내지 않습니다.
+- macOS와 Linux에서 홀더 통합 시험이 각각 21개 통과했습니다. 추가 시험은 그룹 리더가 먼저 종료된 파이프라인의 정리와 `SIGHUP` 트랩을 실행하는 작업의 정상 종료를 확인했습니다. macOS에서 `RUST_TEST_THREADS=3`으로 실행한 `scripts/check-rust.sh`는 시험 1,651개가 통과했고 6개를 건너뛰었습니다. `cargo build --release`도 통과했습니다.
+- RPC 메서드, 필드, 이벤트, 제한과 와이어 프로토콜은 그대로 사용합니다. 상주 보조 프로세스, 추가 PTY 파일 디스크립터, 상주 버퍼를 만들지 않습니다. 마스터는 신호를 보낸 뒤 셸을 회수하기 전에 닫습니다. macOS에서 홀더의 `Process` 구조체는 48바이트에서 64바이트로 늘었고, 잠금 65,536개를 처음 사용했을 때의 힙 증가량을 측정한 결과 잠금당 64바이트가 추가됐습니다. 종료 경로에서 사용하는 임시 PID 배열은 128바이트입니다.
+- 새 `unsafe`는 [`platform/unix.rs`의 `member_in_session`](../../../crates/krill-core/src/platform/unix.rs)에서 `proc_listpgrppids`를 호출하는 한 곳입니다. `// SAFETY:` 주석은 배열의 정렬과 쓰기 가능한 바이트 범위를 기록합니다.
+
 ## 2. 렌더링과 출력 흐름 제어
 
 | 차이 | Orca 근거 | Krill 근거 | 사용자 영향 | 규모 | 메모리 | 우선순위 |
