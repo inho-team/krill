@@ -1,11 +1,11 @@
 //! User Inbox and notify RPC handlers.
 
-use krill_core::bots::inbox::{self, InboxItem, InboxKind, NewInbox};
-use krill_core::bots::jobs;
-use krill_core::bots::registry::{self, BotRole};
-use krill_core::orch::messages::{self, Address, NewMessage};
+use krill_ai::bots::inbox::{self, InboxItem, InboxKind, NewInbox};
+use krill_ai::bots::jobs;
+use krill_ai::bots::registry::{self, BotRole};
+use krill_ai::orch::messages::{self, Address, NewMessage};
+use krill_ai::wiki::ledger::{self, BatchStatus};
 use krill_core::store::{StoreError, Transaction};
-use krill_core::wiki::ledger::{self, BatchStatus};
 use krill_protocol::bots::{self as wire, InboxListResult, InboxResult};
 use krill_protocol::errors;
 use krill_protocol::rpc::RpcError;

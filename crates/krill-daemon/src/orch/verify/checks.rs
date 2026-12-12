@@ -2,11 +2,11 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use krill_core::git;
-use krill_core::orch::dispatches::{self, Dispatch, Mode, NewCheck, Verdict};
-use krill_core::orch::fence::{self, Rules, Violation};
-use krill_core::orch::{runs, tasks};
+use krill_ai::orch::dispatches::{self, Dispatch, Mode, NewCheck, Verdict};
+use krill_ai::orch::fence::{self, Rules, Violation};
+use krill_ai::orch::{runs, tasks};
 use krill_core::store::StoreError;
+use krill_ide::git;
 use krill_protocol::orch::FenceSnapshot;
 
 use crate::server::{orch_now, reject};

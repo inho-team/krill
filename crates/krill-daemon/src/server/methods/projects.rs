@@ -1,22 +1,23 @@
 use std::path::{Path, PathBuf};
 use std::sync::PoisonError;
 
-use krill_core::git::{self, GitError};
 use krill_core::store::{Store, StoreError};
-use krill_core::worktree::{self, Record, Selector, WorktreeError};
+use krill_ide::git::{self, GitError};
+use krill_ide::worktree::{self, Record, Selector, WorktreeError};
 use krill_protocol::api::{self, Empty};
 use krill_protocol::errors;
 use krill_protocol::rpc::RpcError;
 use krill_protocol::worktree::{
     Repo, RepoAddParams, RepoListResult, RepoSelector, RepoSetBaseParams, Worktree,
-    WorktreeListParams, WorktreeListResult, WorktreeRmParams, WorktreeRmResult, WorktreeSelector,
-    WorktreeSetParams, WorktreeShowParams,
+    WorktreeListParams, WorktreeListResult, WorktreeSelector, WorktreeSetParams,
+    WorktreeShowParams,
 };
 use serde_json::{Value, json};
 
 use super::{Server, params, rpc_error, value};
 
 mod create;
+mod remove;
 
 pub(super) fn dispatch(server: &Server, method: &str, args: Value) -> Result<Value, RpcError> {
     match method {
@@ -47,7 +48,7 @@ fn mutate(server: &Server, method: &str, args: Value) -> Result<Value, RpcError>
         api::REPO_ADD => value(add_repo(server, &params(args)?)?),
         api::REPO_SET_BASE => value(set_base(server, &params(args)?)?),
         api::WORKTREE_CREATE => value(create::execute(server, params(args)?)?),
-        api::WORKTREE_RM => value(remove(server, &params(args)?)?),
+        api::WORKTREE_RM => value(remove::execute(server, &params(args)?)?),
         api::WORKTREE_SET => {
             let patch: WorktreeSetParams = params(args)?;
             let row = resolve_worktree(server, &patch.target, false, false)?;
@@ -191,28 +192,6 @@ fn resolve_worktree(
     rows.into_iter()
         .find(|row| u64::try_from(row.id) == Ok(record.id))
         .ok_or_else(|| rpc_error(-32003, errors::NOT_FOUND))
-}
-
-fn remove(server: &Server, args: &WorktreeRmParams) -> Result<WorktreeRmResult, RpcError> {
-    let row = resolve_worktree(server, &args.target, false, true)?;
-    let repo = db(server, Store::repos)?
-        .into_iter()
-        .find(|repo| repo.id == row.repo_id)
-        .ok_or_else(|| rpc_error(-32003, errors::NOT_FOUND))?;
-    git::worktree_remove(&repo.path, &row.path, args.force).map_err(|error| git_error(&error))?;
-    db(server, |store| store.remove_worktree(row.id))?;
-    let mut result = WorktreeRmResult {
-        id: row.id,
-        branch_deleted: false,
-        warnings: Vec::new(),
-    };
-    if args.delete_branch {
-        match git::branch_delete(&repo.path, &row.branch) {
-            Ok(()) => result.branch_deleted = true,
-            Err(error) => result.warnings.push(format!("git branch -D: {error}")),
-        }
-    }
-    Ok(result)
 }
 
 fn canonical(path: &Path) -> PathBuf {

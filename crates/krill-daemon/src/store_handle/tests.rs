@@ -41,10 +41,10 @@ impl Drop for Fixture {
 fn store_closes_after_idle_without_requests() {
     let fixture = Fixture::new();
     let handle = fixture.handle(SHORT_IDLE);
-    assert!(!handle.path.exists());
+    assert!(!handle.shared.path.exists());
     assert!(handle.shared.lock().timer.is_none());
     handle.with(create_marker).unwrap();
-    assert!(handle.path.is_file());
+    assert!(handle.shared.path.is_file());
 
     wait_for_timer_exit(&handle);
     assert!(handle.shared.lock().cached.is_none());

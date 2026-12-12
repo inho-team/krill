@@ -13,6 +13,7 @@ use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::Path;
 use std::process::{self, Command, Stdio};
 use std::sync::Mutex;
+use std::time::Duration;
 
 use nix::fcntl::{FcntlArg, FdFlag, OFlag, fcntl};
 use nix::libc;
@@ -27,7 +28,8 @@ use super::{ExitInfo, MASTER_HANGUP_IS_EIO, PlatformError, SpawnSpec};
 // Prevent concurrent PTY spawns from inheriting descriptors between openpty and fcntl.
 static PTY_SPAWN: Mutex<()> = Mutex::new(());
 
-pub(crate) const KILL: i32 = libc::SIGKILL;
+/// Signal number used to force-stop a child process.
+pub const KILL: i32 = libc::SIGKILL;
 
 /// A listener for local stream connections.
 pub struct Listener {
@@ -79,12 +81,14 @@ impl Listener {
             .map_err(Into::into)
     }
 
-    pub(crate) fn wake(&self) {
+    /// Wakes a thread blocked in [`Self::accept`] so it can observe shutdown.
+    pub fn wake(&self) {
         drop(self.wake_write.shutdown(Shutdown::Write));
     }
 }
 
-pub(crate) fn accept_retryable(error: &PlatformError) -> bool {
+/// Whether an accept error is transient, so the listener should keep accepting.
+pub fn accept_retryable(error: &PlatformError) -> bool {
     let PlatformError::Io(error) = error else {
         return false;
     };
@@ -124,7 +128,12 @@ impl Stream {
         drop(self.0.shutdown(Shutdown::Both));
     }
 
-    pub(crate) fn set_read_timeout(&self, timeout: std::time::Duration) -> io::Result<()> {
+    /// Limits how long a read may block.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the operating system rejects the timeout.
+    pub fn set_read_timeout(&self, timeout: Duration) -> io::Result<()> {
         self.0.set_read_timeout(Some(timeout))
     }
 }
@@ -145,7 +154,12 @@ impl Write for Stream {
     }
 }
 
-pub(crate) fn start_detached(exe: &Path) -> Result<process::Child, PlatformError> {
+/// Starts `exe serve` detached from the caller's session, with null standard streams.
+///
+/// # Errors
+///
+/// Returns an error if the process cannot be started.
+pub fn start_detached(exe: &Path) -> Result<process::Child, PlatformError> {
     let mut cmd = Command::new(exe);
     let _command = cmd
         .arg("serve")
@@ -178,17 +192,19 @@ pub struct Pty(File);
 pub struct PtyReader(File);
 
 impl PtyReader {
-    pub(crate) fn wait_readable(&self) -> io::Result<bool> {
-        wait_for_pty(&self.0, PollFlags::IN)
+    /// Waits up to `timeout` for output; returns whether the terminal is readable.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if polling the descriptor fails.
+    pub fn wait_readable(&self, timeout: Duration) -> io::Result<bool> {
+        wait_for_pty(&self.0, PollFlags::IN, timeout)
     }
 }
 
-fn wait_for_pty(master: &File, flags: PollFlags) -> io::Result<bool> {
+fn wait_for_pty(master: &File, flags: PollFlags, timeout: Duration) -> io::Result<bool> {
     let mut fds = [PollFd::new(master, flags)];
-    let timeout = Timespec {
-        tv_sec: 0,
-        tv_nsec: 100_000_000,
-    };
+    let timeout = Timespec::try_from(timeout).map_err(io::Error::other)?;
     poll(&mut fds, Some(&timeout))
         .map(|ready| ready != 0)
         .map_err(Into::into)
@@ -204,15 +220,25 @@ impl Read for PtyReader {
 }
 
 impl Pty {
-    pub(crate) fn enable_nonblocking(&self) -> Result<(), PlatformError> {
+    /// Switches the master descriptor to non-blocking writes.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the descriptor flags cannot be changed.
+    pub fn enable_nonblocking(&self) -> Result<(), PlatformError> {
         let current = fcntl(&self.0, FcntlArg::F_GETFL).map_err(io::Error::from)?;
         let flags = OFlag::from_bits_retain(current) | OFlag::O_NONBLOCK;
         let _result = fcntl(&self.0, FcntlArg::F_SETFL(flags)).map_err(io::Error::from)?;
         Ok(())
     }
 
-    pub(crate) fn write_available(&self, bytes: &[u8]) -> io::Result<usize> {
-        if wait_for_pty(&self.0, PollFlags::OUT)? {
+    /// Writes as many bytes as the terminal accepts within 100 ms; returns the count written.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if polling or writing fails.
+    pub fn write_available(&self, bytes: &[u8]) -> io::Result<usize> {
+        if wait_for_pty(&self.0, PollFlags::OUT, Duration::from_millis(100))? {
             return (&self.0).write(bytes);
         }
         Ok(0)

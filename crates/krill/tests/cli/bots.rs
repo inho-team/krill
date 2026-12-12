@@ -249,7 +249,7 @@ fn bot_memory_log_and_show() {
     let proposal = krill_core::store::Store::open(&f.paths.db())
         .unwrap()
         .write(|tx| {
-            use krill_core::bots::memory::{Section, store};
+            use krill_ai::bots::memory::{Section, store};
             store::insert_proposal(
                 tx,
                 &store::NewProposal {
@@ -306,7 +306,7 @@ fn bot_recall_prints_expired_notice() {
 }
 
 fn seed_session(f: &Fixture, transcript: Option<&str>) {
-    use krill_core::bots::memory::store;
+    use krill_ai::bots::memory::store;
     let id = show(f, "helper").bot.id;
     let at = "2026-12-10T15:00:00Z"
         .parse::<jiff::Timestamp>()

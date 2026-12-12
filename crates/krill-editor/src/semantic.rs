@@ -53,10 +53,9 @@ pub fn decode_semantic(legend: &SemanticLegend, data: &[u32]) -> Vec<LineSpans> 
         .and_then(|index| 1_u32.checked_shl(u32::try_from(index).ok()?))
         .unwrap_or_default();
 
-    for token in data.chunks_exact(5).take(MAX_SEMANTIC_TOKENS) {
-        let &[delta_line, delta_start, length, ty, flags] = token else {
-            break;
-        };
+    for &[delta_line, delta_start, length, ty, flags] in
+        data.as_chunks::<5>().0.iter().take(MAX_SEMANTIC_TOKENS)
+    {
         let Some(next_line) = line.checked_add(delta_line) else {
             break;
         };

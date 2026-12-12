@@ -406,7 +406,7 @@ fn user_template_overrides_default() {
         test: Some(String::new()),
         main: None,
     };
-    assert!(
+    assert_eq!(
         run_targets(
             "rust",
             "/r/src/lib.rs",
@@ -415,8 +415,8 @@ fn user_template_overrides_default() {
             "#[test] fn smoke() {}",
             &[rust]
         )[0]
-        .command
-        .is_empty()
+        .command,
+        ""
     );
 }
 
@@ -450,5 +450,8 @@ fn paths_outside_cwd_stay_absolute() {
 
 #[test]
 fn unknown_lang_has_no_targets() {
-    assert!(commands("cobol", "/r/a.cobol", "/r", "fn main() {}").is_empty());
+    assert_eq!(
+        commands("cobol", "/r/a.cobol", "/r", "fn main() {}"),
+        Vec::<String>::new()
+    );
 }

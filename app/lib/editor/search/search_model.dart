@@ -38,7 +38,12 @@ class SearchHit {
   final int line, character, endCharacter;
 }
 
-typedef _Batch = ({List<SearchHit> hits, bool done, bool truncated});
+typedef _Batch = ({
+  List<SearchHit> hits,
+  bool done,
+  bool truncated,
+  bool incomplete,
+});
 
 class SearchModel extends ChangeNotifier {
   SearchModel({
@@ -47,7 +52,11 @@ class SearchModel extends ChangeNotifier {
     required this.newKey,
     required Stream<JsonObject> events,
   }) {
-    _events = events.listen(_accept);
+    _events = events.listen(
+      _accept,
+      onError: (Object _) => cancel(),
+      onDone: cancel,
+    );
   }
   final String root;
   final JsonRpc call;
@@ -58,7 +67,9 @@ class SearchModel extends ChangeNotifier {
   final byFile = <String, List<SearchHit>>{};
   final _early = <int, List<_Batch>>{};
   int count = 0;
-  bool running = false, truncated = false;
+  bool running = false, truncated = false, incomplete = false;
+  bool _finished = false;
+  bool get complete => _finished && !truncated && !incomplete;
   String? error;
   SearchQuery? lastQuery;
   Timer? _typing;
@@ -73,6 +84,8 @@ class SearchModel extends ChangeNotifier {
     byFile.clear();
     error = null;
     truncated = false;
+    incomplete = false;
+    _finished = false;
     lastQuery = null;
     notifyListeners();
     if (query.text.isEmpty) return;
@@ -120,6 +133,7 @@ class SearchModel extends ChangeNotifier {
       _early.clear();
       _earlyCount = 0;
       running = false;
+      incomplete = true;
       error = EditorErrors.code(failure);
       notifyListeners();
     }
@@ -130,32 +144,30 @@ class SearchModel extends ChangeNotifier {
       return;
     }
     final id = event['id'] as int;
-    final done = event['done'] == true;
-    final truncated = event['truncated'] == true;
-    final rows = (event['hits'] as List).whereType<JsonObject>();
     if (_id == id) {
-      final batch = (
-        hits: rows.take(limit - count).map(SearchHit.fromJson).toList(),
-        done: done,
-        truncated: truncated,
-      );
-      _merge(batch);
+      _merge(_batch(event, limit - count));
       notifyListeners();
     } else if (_starting == _generation &&
         (_early.containsKey(id) || _early.length < 4)) {
-      final hits = rows
-          .take(limit - _earlyCount)
-          .map(SearchHit.fromJson)
-          .toList();
-      if (hits.isNotEmpty || done || truncated) {
-        _early.putIfAbsent(id, () => []).add((
-          hits: hits,
-          done: done,
-          truncated: truncated,
-        ));
-        _earlyCount += hits.length;
+      final batch = _batch(event, limit - _earlyCount);
+      if (batch.hits.isNotEmpty || batch.done || batch.truncated) {
+        _early.putIfAbsent(id, () => []).add(batch);
+        _earlyCount += batch.hits.length;
       }
     }
+  }
+
+  _Batch _batch(JsonObject event, int capacity) {
+    final rows = (event['hits'] as List).whereType<JsonObject>();
+    final hits = rows.take(capacity + 1).map(SearchHit.fromJson).toList();
+    final clipped = hits.length > capacity;
+    if (clipped) hits.removeLast();
+    return (
+      hits: hits,
+      done: event['done'] == true,
+      truncated: event['truncated'] == true || clipped,
+      incomplete: event['incomplete'] == true,
+    );
   }
 
   void _merge(_Batch batch) {
@@ -164,13 +176,16 @@ class SearchModel extends ChangeNotifier {
       count++;
     }
     truncated |= batch.truncated;
+    incomplete |= batch.incomplete;
     if (batch.done) {
+      _finished = true;
       running = false;
       _id = null;
     }
   }
 
   void cancel() {
+    incomplete |= running;
     _cancel();
     notifyListeners();
   }

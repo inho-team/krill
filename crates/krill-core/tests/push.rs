@@ -123,7 +123,7 @@ fn handle_set_and_cleared() {
         Some("push-handle")
     );
     assert!(store.set_push_handle(&device.id, None).unwrap());
-    assert!(store.push_handles().unwrap().is_empty());
+    assert_eq!(store.push_handles().unwrap(), []);
 }
 
 #[test]
@@ -137,7 +137,7 @@ fn revoked_device_handle_not_listed() {
             .unwrap()
     );
     assert!(store.revoke_device(&device.id, 101).unwrap());
-    assert!(store.push_handles().unwrap().is_empty());
+    assert_eq!(store.push_handles().unwrap(), []);
     assert!(!store.set_push_handle(&device.id, Some("stale")).unwrap());
     let paired = pair(&store, &[2; 32]);
     assert_eq!(paired.id, device.id);

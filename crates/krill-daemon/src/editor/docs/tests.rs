@@ -2,15 +2,16 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Weak};
+use std::time::Instant;
 
-use krill_core::editor::file::hash;
+use krill_ide::editor::file::hash;
 use krill_protocol::api::Event;
 use krill_protocol::editor::{DocEventKind, Holder};
 use krill_protocol::rpc::RpcError;
 use krill_protocol::text::{Change, Position, Range};
 
 use super::{Actor, ConnId, DocObserver, DocStore, EditorError, Recovery, Watch};
-use crate::editor::{Outbox, OutboxSub};
+use crate::editor::{Outbox, OutboxSub, RecoveryWork};
 
 pub(in crate::editor) struct Fixture {
     pub(in crate::editor) dir: PathBuf,
@@ -513,7 +514,7 @@ fn recovery_sweep_retries_unsaved_disconnects() {
     fs::write(&dir, b"obstruction").unwrap();
     f.docs.disconnect(a.conn);
     assert_eq!(f.docs.open_count(), 1);
-    assert!(f.docs.openers(&f.path).is_empty());
+    assert_eq!(f.docs.openers(&f.path), []);
     fs::remove_file(&dir).unwrap();
     f.docs.sweep_recovery();
     assert_eq!(f.docs.open_count(), 0);
@@ -568,4 +569,61 @@ fn watched_path_replaced_by_symlink_does_not_load_target() {
             ..
         })
     ));
+}
+
+#[test]
+fn restart_recovers_an_open_draft_and_compares_the_current_disk_hash() {
+    let f = Fixture::new();
+    let first = f.opener(1);
+    let _lease = f.docs.lease(&first, &f.path).unwrap();
+    let _version = f
+        .docs
+        .change(first.conn, &f.path, 1, &[replacement("draft")])
+        .unwrap();
+    f.docs.sweep_recovery();
+    fs::write(&f.path, "different disk text").unwrap();
+    let restarted = DocStore::new(
+        Recovery::new(f.dir.join("editor-recovery")),
+        f.outbox.clone(),
+        f.watch.clone(),
+    );
+    let snapshot = restarted.open(&actor(2), &f.path).unwrap();
+    assert_eq!(snapshot.text, "draft");
+    assert!(snapshot.dirty);
+    assert!(snapshot.disk_changed);
+    assert_eq!(snapshot.disk_hash, Some(hash(b"different disk text")));
+}
+
+#[test]
+fn checkpoint_coalesces_document_changes_and_save_removes_it() {
+    let f = Fixture::new();
+    let actor = f.opener(1);
+    let _lease = f.docs.lease(&actor, &f.path).unwrap();
+    let version = f
+        .docs
+        .change(actor.conn, &f.path, 1, &[replacement("one")])
+        .unwrap();
+    let _version = f
+        .docs
+        .change(actor.conn, &f.path, version, &[replacement("two")])
+        .unwrap();
+    assert_eq!(f.docs.recovery_drafts().unwrap(), []);
+    assert_eq!(
+        f.docs.recovery_wake.wait(
+            Instant::now() + std::time::Duration::from_secs(1),
+            std::time::Duration::ZERO,
+        ),
+        Some(RecoveryWork::Checkpoint)
+    );
+    f.docs.checkpoint_pending();
+    let drafts = f.docs.recovery_drafts().unwrap();
+    assert_eq!(drafts.len(), 1);
+    assert_eq!(
+        f.docs.recovery_text(&drafts.first().unwrap().id).unwrap(),
+        "two"
+    );
+    f.docs.checkpoint_pending();
+    assert_eq!(f.docs.recovery_drafts().unwrap(), drafts);
+    let _hash = f.docs.save(actor.conn, &f.path, None, false).unwrap();
+    assert_eq!(f.docs.recovery_drafts().unwrap(), []);
 }

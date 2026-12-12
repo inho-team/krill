@@ -61,7 +61,7 @@ fn older_seq_gets_empty_lines() {
     assert_eq!(highlighter.spans(5, 0, 0).lines.len(), 1);
     let got = highlighter.spans(4, 0, 0);
     assert_eq!(got.seq, 4);
-    assert!(got.lines.is_empty());
+    assert_eq!(got.lines, []);
 }
 
 #[test]
@@ -69,7 +69,7 @@ fn release_then_spans_is_empty() {
     let highlighter = Highlighter::new("rust".into(), "fn a() {}".into()).unwrap();
     assert_eq!(highlighter.spans(1, 0, 0).lines.len(), 1);
     highlighter.release();
-    assert!(highlighter.spans(2, 0, 0).lines.is_empty());
+    assert_eq!(highlighter.spans(2, 0, 0).lines, []);
 }
 
 #[test]
@@ -257,7 +257,7 @@ fn diagnostics_publish_shift_counts() {
         .apply_publish(r#"{"uri":"file:///a.rs","diagnostics":[]}"#.into())
         .unwrap();
     assert_eq!(store.counts().errors, 0);
-    assert!(store.summary().is_empty());
+    assert_eq!(store.summary(), []);
 }
 
 #[test]

@@ -91,11 +91,21 @@ impl Session {
     pub async fn call(&self, method: String, params_json: String) -> Result<String> {
         let params: Value = serde_json::from_slice(&params_json.into_bytes())?;
         let timeout = rpc_timeout(&method);
+        let terminal_mutation = matches!(
+            method.as_str(),
+            krill_protocol::api::TERM_RUN_IDEMPOTENT | krill_protocol::layout::LAYOUT_TERMINAL_SET
+        );
         let client = Arc::clone(&self.client);
         // Waiting for a deferred LSP reply must leave the bridge's workers free.
         let response = spawn_blocking_with(move || client.call_json(method, params, timeout), ())
             .await?
-            .map_err(rpc_error)?;
+            .map_err(|error| {
+                if terminal_mutation && transport_unconfirmed(&error) {
+                    rpc_error(ClientError::Unavailable)
+                } else {
+                    rpc_error(error)
+                }
+            })?;
         Ok(serde_json::to_string(&response)?)
     }
 
@@ -143,6 +153,7 @@ impl Session {
             rows,
             resume,
             role,
+            recover: true,
         };
         let stream =
             Stream::open_with(&self.client, &params, Some(RPC_TIMEOUT)).map_err(rpc_error)?;
@@ -194,6 +205,24 @@ fn rpc_timeout(method: &str) -> Duration {
         Duration::from_secs(35)
     } else {
         RPC_TIMEOUT
+    }
+}
+
+fn transport_unconfirmed(error: &ClientError) -> bool {
+    use std::io::ErrorKind;
+
+    match error {
+        ClientError::Timeout | ClientError::DaemonExited => true,
+        ClientError::Io(error) => matches!(
+            error.kind(),
+            ErrorKind::BrokenPipe
+                | ErrorKind::ConnectionAborted
+                | ErrorKind::ConnectionReset
+                | ErrorKind::NotConnected
+                | ErrorKind::TimedOut
+                | ErrorKind::UnexpectedEof
+        ),
+        _ => false,
     }
 }
 

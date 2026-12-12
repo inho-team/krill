@@ -387,6 +387,12 @@ pub struct CheckoutResult {
     pub branch: String,
     /// Full object name of HEAD.
     pub head: String,
+    /// The durable ref that preserves the detached commit, when one was needed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saved_ref: Option<String>,
+    /// Git reported an error after the checkout had already applied.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warning: Option<String>,
 }
 
 /// Parameters for [`GIT_CHERRY_PICK`] and [`GIT_REVERT`].
@@ -530,6 +536,9 @@ pub enum JobOutcome {
     Commit {
         /// New commit.
         commit: GitCommit,
+        /// Git reported an error after the commit had already been recorded.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        warning: Option<String>,
     },
     /// The branch was pushed.
     Push(PushOutcome),

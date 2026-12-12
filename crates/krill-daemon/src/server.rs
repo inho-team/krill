@@ -5,11 +5,12 @@ use std::error::Error;
 use std::io;
 use std::net::Shutdown;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, Weak, mpsc};
+use std::sync::{Arc, Mutex, Weak};
 use std::thread::{self, JoinHandle};
-use std::time::{Duration, UNIX_EPOCH};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 use std::{env, fs};
 
+use crate::editor::{RecoveryWake, RecoveryWork};
 use crate::orch::verify::Verifier;
 use crate::paths::{self, SessionPaths};
 use crate::platform::{self, Listener, Stream};
@@ -36,6 +37,7 @@ const ACCEPT_INTERVAL: Duration = Duration::from_millis(10);
 const ACCEPT_BACKOFF: Duration = Duration::from_millis(100);
 const MAX_ACCEPT_BACKOFF: Duration = Duration::from_secs(1);
 const MAX_CONNECTIONS: usize = 256;
+const RECOVERY_CHECKPOINT_INTERVAL: Duration = Duration::from_secs(1);
 const RECOVERY_SWEEP_INTERVAL: Duration = Duration::from_mins(5);
 
 pub(crate) struct Server {
@@ -55,6 +57,7 @@ pub(crate) struct Server {
     pub(crate) jobs: crate::bots::jobs::Runner,
     pub(crate) wiki: crate::wiki::WikiService,
     projects: Mutex<()>,
+    layout_writes: Mutex<()>,
     pub(crate) receipted_runs: Mutex<()>,
     browser: crate::browser::Browser,
     pub(crate) agent_updates: crate::agent_update::AgentUpdates,
@@ -197,6 +200,7 @@ fn build(
             store,
             runtime,
             projects: Mutex::new(()),
+            layout_writes: Mutex::new(()),
             wake,
             verifier: Arc::new(Verifier::new(crate::bots::jobs::krill_home(&paths.root))),
             weak: server.clone(),
@@ -261,26 +265,52 @@ impl Connection {
     }
 }
 
+struct StopEditorRecovery<'a>(&'a RecoveryWake);
+
+impl Drop for StopEditorRecovery<'_> {
+    fn drop(&mut self) {
+        self.0.stop();
+    }
+}
+
 fn accept_with_recovery(
     server: &Arc<Server>,
     listener: &Listener,
     connections: &mut Vec<Connection>,
 ) -> io::Result<()> {
     thread::scope(|scope| {
-        let (stop, wait) = mpsc::channel::<()>();
+        let docs = &server.editor.docs;
         let _sweep = thread::Builder::new()
             .name("editor-recovery".into())
             .spawn_scoped(scope, move || {
-                while wait.recv_timeout(RECOVERY_SWEEP_INTERVAL)
-                    == Err(mpsc::RecvTimeoutError::Timeout)
-                {
-                    server.editor.docs.sweep_recovery();
-                }
+                run_editor_recovery(
+                    &docs.recovery_wake,
+                    RECOVERY_CHECKPOINT_INTERVAL,
+                    RECOVERY_SWEEP_INTERVAL,
+                    |work| match work {
+                        RecoveryWork::Sweep => docs.sweep_recovery(),
+                        RecoveryWork::Checkpoint => docs.checkpoint_pending(),
+                    },
+                );
             })?;
-        let result = accept(server, listener, connections);
-        drop(stop);
-        result
+        let _stop = StopEditorRecovery(&docs.recovery_wake);
+        accept(server, listener, connections)
     })
+}
+
+fn run_editor_recovery(
+    wake: &RecoveryWake,
+    checkpoint_interval: Duration,
+    sweep_interval: Duration,
+    mut maintain: impl FnMut(RecoveryWork),
+) {
+    let mut next_sweep = Instant::now() + sweep_interval;
+    while let Some(work) = wake.wait(next_sweep, checkpoint_interval) {
+        maintain(work);
+        if work == RecoveryWork::Sweep {
+            next_sweep = Instant::now() + sweep_interval;
+        }
+    }
 }
 
 fn accept(
@@ -377,9 +407,47 @@ fn executable_build_id() -> io::Result<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Duration, accept_until};
+    use super::{
+        Duration, Instant, RecoveryWake, RecoveryWork, StopEditorRecovery, accept_until,
+        run_editor_recovery,
+    };
     use std::io;
     use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::mpsc;
+
+    #[test]
+    fn idle_editor_recovery_does_not_checkpoint() {
+        let wake = RecoveryWake::default();
+        let (record, calls) = mpsc::channel();
+        let (start, started) = mpsc::channel();
+        let checkpoint_interval = Duration::from_millis(100);
+        let idle_interval = Duration::from_millis(300);
+        let observe = move |work| {
+            let _recorded = record.send((work, Instant::now()));
+        };
+        let (ready, idle, requested_at, call, idle_again) = std::thread::scope(|scope| {
+            let signal = &wake;
+            let _worker = scope.spawn(move || {
+                let _started = start.send(());
+                run_editor_recovery(signal, checkpoint_interval, Duration::from_mins(5), observe);
+            });
+            let _stop = StopEditorRecovery(&wake);
+            let ready = started.recv_timeout(Duration::from_secs(3));
+            let idle = calls.recv_timeout(idle_interval);
+            let requested_at = Instant::now();
+            wake.request();
+            wake.request();
+            let call = calls.recv_timeout(Duration::from_secs(3));
+            let idle_again = calls.recv_timeout(idle_interval);
+            (ready, idle, requested_at, call, idle_again)
+        });
+        assert_eq!(ready, Ok(()));
+        assert_eq!(idle, Err(mpsc::RecvTimeoutError::Timeout));
+        assert!(
+            matches!(call, Ok((RecoveryWork::Checkpoint, at)) if at - requested_at >= checkpoint_interval)
+        );
+        assert_eq!(idle_again, Err(mpsc::RecvTimeoutError::Timeout));
+    }
 
     #[test]
     fn transient_accept_error_keeps_serving() {

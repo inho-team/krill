@@ -71,6 +71,7 @@ fn holder_messages(term: u32) -> [(u8, u32, Msg); 7] {
                 build_id: "holder".into(),
                 pid: 10,
                 draining: true,
+                input_receipts: false,
                 terms: vec![HeldTerm {
                     term,
                     pid: 11,
@@ -140,7 +141,7 @@ fn roundtrip_every_message() {
                 assert_eq!(&payload[..8], &offset.to_le_bytes());
                 assert_eq!(&payload[8..], bytes);
             }
-            Msg::Release { .. } | Msg::Goodbye | Msg::Drain => assert!(payload.is_empty()),
+            Msg::Release { .. } | Msg::Goodbye | Msg::Drain => assert_eq!(payload, b""),
             _ => assert!(
                 serde_json::from_slice::<serde_json::Value>(payload)
                     .unwrap()

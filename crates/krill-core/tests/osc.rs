@@ -17,19 +17,19 @@ fn split_across_chunks_parses_once() {
     let sequence = b"\x1b]7501;state=idle\x1b\\";
     let (last, prefix) = sequence.split_last().unwrap();
     for byte in prefix {
-        assert!(scanner.feed(&[*byte]).is_empty());
+        assert_eq!(scanner.feed(&[*byte]), []);
     }
     let reports = scanner.feed(&[*last]);
     assert_eq!(reports.len(), 1);
     assert_eq!(reports.first().unwrap().state, ReportedState::Idle);
-    assert!(scanner.feed(b"more output").is_empty());
+    assert_eq!(scanner.feed(b"more output"), []);
 }
 
 #[test]
 fn ignores_other_osc_numbers() {
     let mut scanner = Scanner::new();
-    assert!(scanner.feed(b"\x1b]0;title\x07").is_empty());
-    assert!(scanner.feed(b"\x1b]75010;state=done\x1b\\").is_empty());
+    assert_eq!(scanner.feed(b"\x1b]0;title\x07"), []);
+    assert_eq!(scanner.feed(b"\x1b]75010;state=done\x1b\\"), []);
     assert_eq!(scanner.feed(b"\x1b]7501;state=working\x07").len(), 1);
 }
 
@@ -39,8 +39,8 @@ fn unterminated_osc_does_not_swallow_next_report() {
     oversized.resize(b"\x1b]7501;".len() + 4_097, b'x');
     for prefix in [b"\x1b]0;title".as_slice(), oversized.as_slice()] {
         let mut scanner = Scanner::new();
-        assert!(scanner.feed(prefix).is_empty());
-        assert!(scanner.feed(b"\x1b").is_empty());
+        assert_eq!(scanner.feed(prefix), []);
+        assert_eq!(scanner.feed(b"\x1b"), []);
         let reports = scanner.feed(b"]7501;state=working\x07");
         assert_eq!(reports.len(), 1);
         assert_eq!(reports.first().unwrap().state, ReportedState::Working);
@@ -55,7 +55,7 @@ fn esc_inside_7501_body_aborts_it_and_next_report_parses() {
         b"[0m\x1b]7501;state=idle\x1b\\",
     ] {
         let mut scanner = Scanner::new();
-        assert!(scanner.feed(b"\x1b]7501;state=done\x1b").is_empty());
+        assert_eq!(scanner.feed(b"\x1b]7501;state=done\x1b"), []);
         let reports = scanner.feed(suffix);
         assert_eq!(reports.len(), 1);
         assert_eq!(reports.first().unwrap().state, ReportedState::Idle);
@@ -75,9 +75,9 @@ fn oversized_body_is_dropped_and_scanner_recovers() {
 
     body.push(b'x');
     assert!(parse_body(&body).is_none());
-    assert!(scanner.feed(b"\x1b]7501;").is_empty());
-    assert!(scanner.feed(&body).is_empty());
-    assert!(scanner.feed(b"\x1b").is_empty());
+    assert_eq!(scanner.feed(b"\x1b]7501;"), []);
+    assert_eq!(scanner.feed(&body), []);
+    assert_eq!(scanner.feed(b"\x1b"), []);
     let reports = scanner.feed(b"\\\x1b]7501;state=idle\x07");
     assert_eq!(reports.len(), 1);
     assert_eq!(reports.first().unwrap().state, ReportedState::Idle);
@@ -133,7 +133,7 @@ fn missing_state_dropped() {
     for body in [b"app=cargo".as_slice(), b"state=unknown", b"state=?", b"?"] {
         assert!(parse_body(body).is_none());
     }
-    assert!(Scanner::new().feed(b"\x1b]7501;state=?\x07").is_empty());
+    assert_eq!(Scanner::new().feed(b"\x1b]7501;state=?\x07"), []);
 }
 
 #[test]

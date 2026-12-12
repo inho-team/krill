@@ -1,8 +1,8 @@
 use std::path::Path;
 
-use krill_core::git;
-use krill_core::orch::{dispatches, fence, repo_rules, runs, tasks};
+use krill_ai::orch::{dispatches, fence, repo_rules, runs, tasks};
 use krill_core::store::{StoreError, Transaction};
+use krill_ide::git;
 use krill_protocol::rpc::RpcError;
 use krill_protocol::{api::Empty, errors, orch as wire};
 use serde_json::{Value, json};

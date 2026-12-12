@@ -2,9 +2,9 @@
 
 ## 전체 현황
 
-이 절은 짧게 유지한다. 작업별 기록은 아래 날짜별 절에 쌓는다. 기준은 2026-12-11, 버전은 0.3.0이다.
+이 절은 짧게 유지한다. 작업별 기록은 아래 날짜별 절에 쌓는다. 기준은 2026-12-12, 버전은 0.3.0이다.
 
-**크레이트:** `krill-protocol`(와이어 타입), `krill-core`(데몬 도메인 로직), `krill-daemon`(데몬·holder 바이너리), `krill-client`(데몬 연결), `krill-editor`(프런트엔드 공용 편집기 로직), `krill`(CLI), `krill-bridge`(Flutter 브리지). 앱은 `app/`(Flutter, macOS·Windows·iOS·Android)에 있다.
+**크레이트:** `krill-protocol`(와이어 타입), `krill-core`(데몬 공통 기반), `krill-ide`(IDE 엔진), `krill-ai`(AI 엔진), `krill-daemon`(데몬·holder 바이너리), `krill-client`(데몬 연결), `krill-editor`(프런트엔드 공용 편집기 로직), `krill`(CLI), `krill-bridge`(Flutter 브리지). 앱은 `app/`(Flutter, macOS·Windows·iOS·Android)에 있다.
 
 **main에 들어간 계획:**
 
@@ -19,9 +19,14 @@
 - 위키(데몬·CLI와 앱의 위키 갈래·묶음 검토)
 - git 소스 컨트롤(데몬 RPC·`krill git` CLI, 데스크톱 패널·커밋 기록, 폰 변경 사항 화면)
 - 앱 Inbox 승인(위키 묶음·봇 메모리 제안·orchestration 결정 답하기, `inbox`·`decision` 푸시. Android 알림 수신과 탭 이동은 2026-12-11 에뮬레이터에서 확인)
+- 성숙도 1단계(orca 대조 뒤 조용한 실패·데이터 손실 막기, [계획](maturity/plan.md))
+- 기기 연결 상태 Rust 이전(MachineWatch: Dart `MachineState`의 상태 기계를 `krill-client::watch`로, Windows 실기 미확인)
 
 **남은 계획:**
 
+- 성숙도 2–4단계([계획](maturity/plan.md)), 채팅 전송과 PTY 입력 확인(`term.send_confirmed`) 연결
+- Rust 데스크톱 전환 2단계 이후(gpui `krill-desktop`, [설계](../superpowers/specs/2026-12-11-krill-rust-desktop-design.md))
+- 공유 위키 구현([설계](../superpowers/specs/2026-12-11-krill-shared-wiki-design.md))
 - 봇 대화 원문 보관
 - 보류: Linux 검증, macOS Developer ID 서명
 
@@ -71,8 +76,62 @@ macOS 데스크톱은 `app/tool/measure.py`(터미널 10개, 4개 분할 표시)
 ### 참고
 
 - 이 맥북의 기본 JDK 17로는 Release APK의 `lintVitalAnalyzeRelease`가 `List.removeLast()` 오류로 실패했다. `JAVA_HOME`을 JDK 21로 지정해 두 빌드를 만들었다.
-- `app/tool/build.sh`의 코드 생성이 `app/lib/src/rust/api/watch.dart`의 생성 주석(무시된 함수 목록에 `close_in_background`, `drop` 추가)을 바꿨다. 코드는 같아서 되돌렸다. 다음에 생성 코드를 다시 만들 때 함께 반영하면 된다.
+- 생성 코드는 병합 전 리뷰에서 다시 만들어 커밋했다.
+
+### main 병합
+
+`main`(`25e1994c`, 엔진 분리·Rust 1.100.1)을 병합했다. frb 생성 파일 충돌은 1.100.1로 다시 생성해 풀었다.
+
+- fmt·clippy·doc 통과. `cargo test --workspace`는 1,572개 통과, 실패 3개(`krill` CLI `events_reconnect_after_daemon_restart`·`kill_defaults_to_hangup`, 데몬 `layout::terminal_close_retries_unconfirmed_exit_across_daemon_restart`)였다. 부하 평균 100 이상에서 돌았고, 세 시험은 단독으로 세 번씩 모두 통과했다. 이 브랜치가 고치지 않은 크레이트다. `cargo deny` 통과.
+- `cargo build --release --locked` 경고 0건.
+- `flutter analyze` 문제 0건. `flutter test`는 529개 통과, 10개 건너뜀, 실패 1개(`line_diff_test.dart`의 200 ms 한도 시험이 동시 빌드 중 280 ms). 단독으로 세 번 통과했다.
 - `krill-bridge` 통합 테스트(`tests/bridge.rs`의 `/tmp/kbr-*` 픽스처)가 끝난 뒤 holder 프로세스가 남는 경우가 있었다. 이번 실행에서 남은 세 개를 종료했다. 이 브랜치에서 바꾸지 않은 기존 테스트다.
+
+## 2026-12-12 엔진 크레이트 분리와 툴체인 1.100.1(Rust 데스크톱 전환 1단계)
+
+[Rust 데스크톱 전환 설계](../superpowers/specs/2026-12-11-krill-rust-desktop-design.md)의 1단계를 `feat/rust-desktop-2` 브랜치에서 진행했다. 최신 main(성숙도 1A 포함) 위에서 분리를 다시 만들었다. 동작은 바꾸지 않았다. [구현 계획](../superpowers/plans/2026-12-11-krill-core-split.md)
+
+- `krill-core`를 세 크레이트로 나눴다. `krill-core`(공통: 저장소, 플랫폼, 상태 보고, 원격 접속), `krill-ide`(편집기, LSP, git, 워크트리, 검색, 터미널 화면·holder·`terminal_archive`), `krill-ai`(에이전트 CLI, 봇, orchestration, 대화 기록, 사용량, 위키).
+- 계층 `ide`와 `ai`를 추가했다. core ← ide ← ai ← daemon 방향으로만 쓸 수 있다.
+- 경계를 넘던 참조를 정리했다. 변경 타입은 `krill_ide::git::change`로, 명령 실행기와 `login_path`는 `krill_core::platform`으로 옮겼다.
+- 크레이트 밖에서 쓰게 된 플랫폼 항목과 `worktree::setup::read_config`를 공개하고 문서 주석을 달았다.
+- 툴체인을 1.96.1에서 1.100.1로 올렸다. gpui(`gpui-pre` 0.3.14)가 1.96.1에서 빌드되지 않기 때문이다. 새 lint에 맞춰 `assert!(x.is_empty())`를 `assert_eq!`로 바꾸고, `fetch_update`를 `try_update`로 바꿨다. Cargo 1.100에서 시험 바이너리 위치가 바뀌어, `krill-client`·`krill-bridge` 시험은 `krill-daemon`을 상위 디렉터리에서 찾는다.
+
+### 검증
+
+- `CARGO_BUILD_JOBS=4 RUST_TEST_THREADS=1 scripts/check-rust.sh` 통과(1.100.1): Rust 시험 1,542개 통과, 실패 0개, 기본 제외 6개.
+- `CARGO_BUILD_JOBS=4 cargo build --release --locked` 통과, 경고 0건.
+- Windows 대상 검사는 로컬에서 하지 못했다. 번들 SQLite를 교차 컴파일하려면 Windows SDK 헤더가 필요하다. CI의 Windows 작업에서 확인한다.
+
+## 2026-12-12 성숙도 1단계
+
+orca v1.4.295와 코드로 대조한 [보고서 세 개](maturity/plan.md)에서 나온 P0 항목을 다섯 묶음으로 나눠 고쳤다. 묶음마다 실패를 먼저 재현하는 시험을 쓰고 고쳤다.
+
+| 묶음 | 내용 | main |
+| --- | --- | --- |
+| 1D orchestration | 워커 종료 정산, 결정 답변 버전(`expected_version`, 구형 요청은 업데이트 안내와 함께 거절), 예약 실행 장애 후 대조, CLI 재생 요청 구분, 스킬 번들 교체·되돌리기. SQLite 마이그레이션 11 | `724f7266` |
+| 1C 업데이트·저장 | 자체 업데이트 잠금·복구 기록·기대 빌드 확인(Windows는 후보 확인 생략), 에이전트 CLI 설치 후 버전 검증, 프로필 DB·세션 JSON 백업 2개와 손상 시 격리·복원 | `6bef0461` |
+| 1B 작업 수명 | 탭 생성·분할·닫기 재시도 안전, 워크트리·브랜치 삭제 직전 재검증, 분리 HEAD 보존(`refs/krill/detached/`)과 git 훅 오류 뒤 결과 대조 | `6bef0461` |
+| 1E 편집 데이터 | 미저장 초안 체크포인트(편집 때만 1초 모음, 유휴 깨어남 없음)와 복구, 잘린 검색의 바꾸기 범위, 채팅 초안·전송 대기열 | `6bef0461` |
+| 1A 터미널 입출력 | PTY 입력 결과 전달(`term.send_confirmed`), VT 파싱 뒤 크레딧 반환과 같은 스트림 복구, 터미널 출력 디스크 보관(0700/0600, 터미널당 4 MiB, 전체 128 MiB) | `085a5169` |
+
+### 검증
+
+- 묶음마다 PR로 Windows CI를 먼저 통과시켰다(PR #3·#4·#5·#7). PR CI가 Windows 전용 clippy 오류 2건과 생성 바인딩 불일치 2건을 잡아 고쳤다.
+- 1B·1C·1E 통합: Rust 1,531개 중 CLI 재연결 시험 1개가 고부하(부하 평균 35 이상)에서 실패, 단독 5회·파일 전체 3회 통과. Flutter 516개, re_editor 93개 통과. 릴리스 빌드 통과.
+- 1A 통합: 처음에는 출력 많은 시험이 간헐 실패했다. 원인은 1A의 보관이 작은 PTY 읽기마다 holder 상태 잠금 아래 파일 헤더를 다시 읽고 쓴 것으로, 조회자 없는 5.47 MiB 출력이 main 0.3–0.5초 대비 3–25초 걸렸다. 1 KiB 이상 읽으면 8 KiB 버퍼 안에서 최대 2 ms 모아 쓰도록 고쳐 중앙값 0.97→0.32초. 수정 후 `scripts/check-rust.sh` 통과(Rust 1,542개), Flutter 520개, re_editor 93개 통과.
+- 부하가 높을 때 시간 제한에 걸리는 기존 시험(LSP 64 MiB 직렬화, 채팅 대형 기록, 줄 비교 속도)이 반복 관찰됐다. 단독 실행에서는 통과한다.
+- 새 `unsafe`는 없다.
+
+### 메모리
+
+- 1A: PTY 6개에 2 MiB씩 출력 후 종료했을 때 데몬 RSS 23.7→16.5 MiB(종료 터미널의 메모리 꼬리를 디스크 보관으로 대체).
+- 1C: 빈 세션 데몬 RSS +368 KiB. 1B·1D: 측정 범위 안의 변화 없음. 상주 보조 프로세스 추가 없음.
+
+### 남은 것
+
+- 채팅 전송(`chat.reply`)을 1A의 입력 확인에 연결.
+- 폰 앱은 결정 답변 버전 때문에 새로 설치해야 결정에 답할 수 있다.
 
 ## 2026-12-11 모바일 GUI와 Android 푸시 인수
 

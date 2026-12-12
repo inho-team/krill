@@ -76,7 +76,7 @@ pub(in crate::commands) fn execute(args: Update, json: bool) -> Result<(), Error
         })
         .collect();
     let mut events = Events::subscribe(&Client::connect(&options)?)?;
-    let mut waiting = BTreeSet::new();
+    let mut ran = false;
     for cli in chosen {
         match &cli.plan {
             Some(UpdatePlan::Run { .. }) => {
@@ -85,13 +85,14 @@ pub(in crate::commands) fn execute(args: Update, json: bool) -> Result<(), Error
                     path: path.clone(),
                 };
                 let _started: AgentCli = client.call_with_timeout(RUN, &params, RUN_TIMEOUT)?;
-                let _inserted = waiting.insert(cli.agent);
+                ran = true;
                 if !json {
                     output::line(format_args!(
                         "{} 업데이트를 시작했습니다…",
                         cli.agent.command()
                     ))?;
                 }
+                wait(&mut events, &client, path.as_deref(), cli.agent)?;
             }
             Some(UpdatePlan::Manual { command }) if !json => {
                 output::line(format_args!(
@@ -99,13 +100,19 @@ pub(in crate::commands) fn execute(args: Update, json: bool) -> Result<(), Error
                     cli.agent.command()
                 ))?;
             }
-            None if !json => {
+            None if !json && cli.binary.is_none() => {
                 output::line(format_args!("{}이 PATH에 없습니다.", cli.agent.command()))?;
+            }
+            None if !json => {
+                output::line(format_args!(
+                    "{}의 설치 버전을 확인할 수 없습니다.",
+                    cli.agent.command()
+                ))?;
             }
             Some(UpdatePlan::Manual { .. }) | None => {}
         }
     }
-    if waiting.is_empty() {
+    if !ran {
         if !json && named.is_empty() {
             output::line(format_args!("업데이트할 에이전트가 없습니다."))?;
         }
@@ -115,7 +122,6 @@ pub(in crate::commands) fn execute(args: Update, json: bool) -> Result<(), Error
             Ok(())
         };
     }
-    wait(&mut events, &client, path.as_deref(), &mut waiting)?;
     let finished = check(&client, path)?;
     if json {
         return show(&finished.agents, true);
@@ -134,30 +140,28 @@ fn wait(
     events: &mut Events,
     client: &Client,
     path: Option<&str>,
-    waiting: &mut BTreeSet<UpdateAgent>,
+    target: UpdateAgent,
 ) -> Result<(), Error> {
-    while !waiting.is_empty() {
+    loop {
         match events.next()? {
             Event::AgentUpdate {
                 agent,
                 running: false,
-            } => {
-                let _done = waiting.remove(&agent);
-            }
-            // Events were dropped, so ask the daemon which runs are still going.
+            } if agent == target => return Ok(()),
+            // Events were dropped, so ask the daemon whether this run is still going.
             Event::Missed => {
                 let current = check(client, path.map(str::to_owned))?;
-                waiting.retain(|agent| {
-                    current
-                        .agents
-                        .iter()
-                        .any(|cli| cli.agent == *agent && cli.running)
-                });
+                if !current
+                    .agents
+                    .iter()
+                    .any(|cli| cli.agent == target && cli.running)
+                {
+                    return Ok(());
+                }
             }
             _ => {}
         }
     }
-    Ok(())
 }
 
 fn report_run(cli: &AgentCli, before: &CheckResult) -> Result<(), Error> {
@@ -181,7 +185,7 @@ fn report_run(cli: &AgentCli, before: &CheckResult) -> Result<(), Error> {
             version(&run.after)
         ));
     }
-    if run.exit_code == Some(0) && !run.timed_out {
+    if run.exit_code == Some(0) && !run.timed_out && run.verification_error.is_none() {
         return output::line(format_args!(
             "{name}: 이미 최신입니다({}).",
             version(&run.after)
@@ -189,6 +193,8 @@ fn report_run(cli: &AgentCli, before: &CheckResult) -> Result<(), Error> {
     }
     let reason = if run.timed_out {
         "시간 제한으로 중단했습니다".to_owned()
+    } else if run.exit_code == Some(0) {
+        run.verification_error.clone().unwrap_or_default()
     } else {
         format!(
             "종료 코드 {}",

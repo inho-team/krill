@@ -1245,7 +1245,7 @@ fn orchestration_restart_requeues_verifying_after_terminal_read_error() {
                 1
             );
             assert!(
-                krill_core::orch::dispatches::current(tx, unreadable.terminal.parse().unwrap())
+                krill_ai::orch::dispatches::current(tx, unreadable.terminal.parse().unwrap())
                     .is_err()
             );
             Ok(())
@@ -1338,7 +1338,7 @@ fn worker_stop_preserves_the_coordinator_for_a_verifying_takeover() {
     let shown = show_dispatch(&client, takeover_id);
     assert_eq!(shown["dispatch"]["status"], "stopped");
     assert_eq!(shown["terminal"]["agent"], "claude");
-    assert!(shown["checks"].as_array().unwrap().is_empty());
+    assert_eq!(shown["checks"].as_array().unwrap(), &Vec::<Value>::new());
 }
 
 #[test]
@@ -2220,7 +2220,10 @@ fn ready_takeover_uses_workdir_head_and_reports_dirty_paths() {
         root.canonicalize().unwrap().to_str().unwrap()
     );
     assert_eq!(takeover["dirty_paths"], value!(["src/base"]));
-    assert!(!takeover["warnings"].as_array().unwrap().is_empty());
+    assert_ne!(
+        takeover["warnings"].as_array().unwrap().as_slice(),
+        [] as [Value; 0]
+    );
     let dispatch = takeover["dispatch"]["id"].as_i64().unwrap();
     let report = send_completion(
         &client,

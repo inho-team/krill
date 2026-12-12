@@ -300,7 +300,7 @@ fn agent_write_reloads_clean_doc_and_flags_dirty_doc() {
     );
     let _open = b.call("doc.open", json!({"path":path}));
     let events = subscribe(&mut b);
-    krill_core::editor::file::write_atomic(&path, b"fresh").unwrap();
+    krill_ide::editor::file::write_atomic(&path, b"fresh").unwrap();
     let disk = b.event(events);
     assert_eq!(disk["kind"], "disk");
     assert_eq!(disk["version"], 2);
@@ -314,7 +314,7 @@ fn agent_write_reloads_clean_doc_and_flags_dirty_doc() {
     assert!(disk["changes"].is_null());
     assert_eq!(
         disk["disk_hash"],
-        krill_core::editor::file::hash(b"external")
+        krill_ide::editor::file::hash(b"external")
     );
     assert_eq!(
         a.request("doc.save", json!({"key":{"request_id":"save"},"path":path}))
@@ -427,7 +427,7 @@ fn save_after_disk_delete_needs_expect_missing() {
             "doc.save",
             json!({"key":{"request_id":"create"},"path":path,"expect_missing":true}),
         );
-        assert_eq!(saved["hash"], krill_core::editor::file::hash(b"unsaved"));
+        assert_eq!(saved["hash"], krill_ide::editor::file::hash(b"unsaved"));
         assert_eq!(fs::read(&path).unwrap(), b"unsaved");
         if from_recovery {
             assert_eq!(
@@ -454,7 +454,7 @@ fn expect_missing_conflicts_when_file_exists() {
     let _version = client.call("doc.change", json!({"key":{"request_id":"change"},"path":path,"version":1,"changes":[{"text":"unsaved"}]}));
     for (id, bytes) in [("text", b"replacement".as_slice()), ("binary", b"\0binary")] {
         fs::write(&path, bytes).unwrap();
-        let hash = krill_core::editor::file::hash(bytes);
+        let hash = krill_ide::editor::file::hash(bytes);
         let error = client
             .request(
                 "doc.save",
@@ -480,4 +480,33 @@ fn expect_missing_conflicts_when_file_exists() {
             .unwrap_err();
         assert_eq!(error.message, "fs_too_large");
     }
+}
+
+#[test]
+fn draft_from_a_removed_project_can_be_listed_and_copied() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let project = project(&daemon, &mut client);
+    let file = project.join("gone.txt");
+    fs::write(&file, "on disk").unwrap();
+    let opened = client.call("doc.open", json!({"path":file}));
+    let _lease = client.call(
+        "doc.lease",
+        json!({"key":{"request_id":"lease"},"path":file}),
+    );
+    let _changed = client.call(
+        "doc.change",
+        json!({"key":{"request_id":"change"},"path":file,"version":1,"changes":[{"text":"keep this draft"}]}),
+    );
+    let _closed = client.call("doc.close", json!({"path":file}));
+    fs::remove_dir_all(project).unwrap();
+
+    let list = client.call("doc.recovery.list", json!({}));
+    let entries = list["drafts"].as_array().unwrap();
+    assert_eq!(entries.len(), 1);
+    let entry = entries.first().unwrap();
+    assert_eq!(entry["path"], opened["path"]);
+    let copied = client.call("doc.recovery.read", json!({"id":entry["id"]}));
+    assert_eq!(copied["text_base64"], "a2VlcCB0aGlzIGRyYWZ0");
+    assert!(!file.exists());
 }

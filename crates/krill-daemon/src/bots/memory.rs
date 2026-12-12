@@ -11,9 +11,9 @@ use std::path::{Path, PathBuf};
 use std::sync::MutexGuard;
 
 use base64::{Engine, engine::general_purpose::STANDARD};
-use krill_core::bots::memory::store::{NewSession, SessionKind, upsert_session};
-use krill_core::bots::memory::{self, Archived, MemoryDoc, MemoryError, MemoryOp, Section};
-use krill_core::bots::registry::{self, Bot};
+use krill_ai::bots::memory::store::{NewSession, SessionKind, upsert_session};
+use krill_ai::bots::memory::{self, Archived, MemoryDoc, MemoryError, MemoryOp, Section};
+use krill_ai::bots::registry::{self, Bot};
 use krill_core::store::{StoreError, Transaction};
 use krill_protocol::agent::AgentSession;
 use krill_protocol::api::AgentKind;

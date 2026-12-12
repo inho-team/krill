@@ -316,6 +316,10 @@ impl LiveOutput {
     pub(crate) fn lagged(&self) -> bool {
         self.queue.lock().lagged
     }
+
+    pub(crate) fn wake(&self) -> Option<Weak<Wake>> {
+        self.queue.wake.clone()
+    }
 }
 
 pub(super) struct OutputSender {

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError};
 use std::time::Instant;
 
-use krill_core::bots::jobs;
+use krill_ai::bots::jobs;
 use krill_protocol::holder::{Msg, encode};
 
 use super::connection::{Link, WAIT, Worker};
@@ -27,22 +27,32 @@ impl Runtime {
     ///
     /// Returns an error if allocation, holder startup, or the spawn fails, or its outcome remains unknown.
     pub fn spawn(&self, request: RunRequest) -> Result<TermId, RuntimeError> {
-        let worktree = self.worktree_at(&request.cwd)?;
+        self.spawn_with_id(request, |_| Ok(()))
+    }
+
+    pub(crate) fn spawn_with_id(
+        &self,
+        request: RunRequest,
+        before_send: impl FnOnce(TermId) -> Result<(), RuntimeError>,
+    ) -> Result<TermId, RuntimeError> {
+        let removing = self
+            .removing_worktree
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some(path) = removing.as_ref()
+            && (request.cwd.starts_with(path)
+                || request
+                    .cwd
+                    .canonicalize()
+                    .is_ok_and(|cwd| cwd.starts_with(path)))
+        {
+            return Err(RuntimeError::Spawn("worktree removal in progress".into()));
+        }
         let mut workers = self.workers();
-        if let Some(run) = request.job_run() {
-            if let Some(info) = self.job_terminal(run.get()) {
-                return match info.state {
-                    TermState::Running | TermState::Exited(_) if info.pid != 0 => Ok(info.id),
-                    _ => Err(RuntimeError::SpawnUnconfirmed(info.id)),
-                };
-            }
-            let launching = self
-                .store
-                .with(|store| store.tx(|tx| jobs::launching(tx, run.get())))
-                .map_err(io::Error::other)?;
-            if !launching {
-                return Err(io::Error::other("the scheduled run is no longer launching").into());
-            }
+        drop(removing);
+        let worktree = self.worktree_at(&request.cwd)?;
+        if let Some(id) = self.existing_job_terminal(&request)? {
+            return Ok(id);
         }
         workers.retain(|_, worker| !worker.finished());
         let link = self
@@ -69,8 +79,8 @@ impl Runtime {
                 return Err(error.into());
             }
         };
-        let result = self
-            .attempt(&link, id, &frame)
+        let result = before_send(id)
+            .and_then(|()| self.attempt(&link, id, &frame))
             .and_then(|outcome| match outcome {
                 SpawnOutcome::Started => Ok(()),
                 SpawnOutcome::Retry(_) => self.retry(&link, &mut workers, id, &frame),
@@ -79,6 +89,26 @@ impl Runtime {
             self.close_starting(id);
         }
         result.map(|()| id)
+    }
+
+    fn existing_job_terminal(&self, request: &RunRequest) -> Result<Option<TermId>, RuntimeError> {
+        let Some(run) = request.job_run() else {
+            return Ok(None);
+        };
+        if let Some(info) = self.job_terminal(run.get()) {
+            return match info.state {
+                TermState::Running | TermState::Exited(_) if info.pid != 0 => Ok(Some(info.id)),
+                _ => Err(RuntimeError::SpawnUnconfirmed(info.id)),
+            };
+        }
+        let launching = self
+            .store
+            .with(|store| store.tx(|tx| jobs::launching(tx, run.get())))
+            .map_err(io::Error::other)?;
+        if !launching {
+            return Err(io::Error::other("the scheduled run is no longer launching").into());
+        }
+        Ok(None)
     }
 
     fn retry(

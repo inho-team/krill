@@ -4,10 +4,10 @@ use std::path::{Path, PathBuf};
 use std::sync::PoisonError;
 use std::time::Duration;
 
-use krill_core::git;
-use krill_core::orch::{dispatches, fence, preamble, runs, tasks};
+use krill_ai::orch::{dispatches, fence, preamble, runs, tasks};
 use krill_core::receipts::{self, Reservation};
 use krill_core::store::{StoreError, Transaction};
+use krill_ide::git;
 use krill_protocol::api::TermReadParams;
 use krill_protocol::rpc::RpcError;
 use krill_protocol::{errors, orch as wire};

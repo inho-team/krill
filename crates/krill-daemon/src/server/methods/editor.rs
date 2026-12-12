@@ -3,8 +3,8 @@
 use std::io;
 use std::path::PathBuf;
 
-use krill_core::editor::file::{self, Loaded};
-use krill_core::editor::{project, settings};
+use krill_ide::editor::file::{self, Loaded};
+use krill_ide::editor::{project, settings};
 use krill_protocol::editor::{
     EDITOR_SETTINGS, EditorSettingsParams, EditorSettingsResult, FS_PROJECT_DIR, FS_READ, FS_WRITE,
     FsProjectDirParams, FsProjectDirResult, FsReadParams, FsReadResult, FsWriteParams, HashResult,

@@ -244,7 +244,7 @@ mod tests {
             ]
         );
         let r = assemble(vec![], Some(Agent::Claude), None, None, Some((1, &slot))).unwrap();
-        assert!(r.argv.is_empty());
+        assert_eq!(r.argv, Vec::<String>::new());
         assert_eq!(r.slot, None);
         assert_eq!(r.model, None);
         let r = assemble(

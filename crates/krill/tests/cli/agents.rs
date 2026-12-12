@@ -646,11 +646,11 @@ fn agent_launch_resolves_config_and_explicit_argument_overrides() {
     );
     assert_eq!(args[4..], ["--replacement", "two words"]);
     let args = captured_launch(&f, "claude", &["--no-agent-args"]);
-    assert!(args[4..].is_empty());
+    assert_eq!(args[4..], [] as [&str; 0]);
 
     fs::write(config, "[agents.claude]\nargs = []\n").unwrap();
     let args = captured_launch(&f, "claude", &[]);
-    assert!(args[4..].is_empty());
+    assert_eq!(args[4..], [] as [&str; 0]);
 }
 
 #[test]

@@ -118,7 +118,11 @@ pub(super) fn checkout(result: &CheckoutResult, json: bool) -> Result<(), Error>
     output::line(format_args!(
         "{} 브랜치로 전환했습니다 ({short})",
         result.branch
-    ))
+    ))?;
+    if let Some(reference) = &result.saved_ref {
+        output::line(format_args!("분리된 HEAD를 {reference}에 보존했습니다."))?;
+    }
+    print_warning(result.warning.as_deref())
 }
 
 pub(super) fn pick(outcome: &PickOutcome, json: bool) -> Result<(), Error> {
@@ -159,10 +163,13 @@ pub(super) fn job(outcome: &JobOutcome, json: bool) -> Result<(), Error> {
         return output::ok(outcome, true);
     }
     match outcome {
-        JobOutcome::Commit { commit } => output::line(format_args!(
-            "커밋했습니다 {} {}",
-            commit.short, commit.subject
-        )),
+        JobOutcome::Commit { commit, warning } => {
+            output::line(format_args!(
+                "커밋했습니다 {} {}",
+                commit.short, commit.subject
+            ))?;
+            print_warning(warning.as_deref())
+        }
         JobOutcome::Push(push) => {
             let short = |hash: &str| hash.get(..7).unwrap_or(hash).to_owned();
             let range = match &push.old {
@@ -179,6 +186,13 @@ pub(super) fn job(outcome: &JobOutcome, json: bool) -> Result<(), Error> {
         }
         JobOutcome::Failed { message, .. } => Err(Error::failure(message.clone())),
     }
+}
+
+fn print_warning(warning: Option<&str>) -> Result<(), Error> {
+    if let Some(warning) = warning {
+        output::line(format_args!("경고: {warning}"))?;
+    }
+    Ok(())
 }
 
 fn now() -> i64 {

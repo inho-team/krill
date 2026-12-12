@@ -11,6 +11,8 @@ use crate::api::TermId;
 pub const LAYOUT_GET: &str = "layout.get";
 /// Replaces the layout if its revision is current.
 pub const LAYOUT_SET: &str = "layout.set";
+/// Replaces the layout and records a retryable terminal placement or close.
+pub const LAYOUT_TERMINAL_SET: &str = "layout.terminal_set";
 /// Maximum number of spaces.
 pub const MAX_SPACES: usize = 64;
 /// Maximum number of tabs in a space.
@@ -99,6 +101,28 @@ pub struct LayoutSetParams {
     pub spaces: Vec<Space>,
 }
 
+/// A layout write for the same action as a receipted terminal launch or tab/pane close.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct TerminalLayoutSetParams {
+    /// Conditional replacement.
+    #[serde(flatten)]
+    pub layout: LayoutSetParams,
+    /// Stable ID of this action, also used for `run` when opening a terminal.
+    pub request_id: String,
+    /// The launched terminal to place. Omit to close terminals removed from the layout.
+    pub terminal: Option<TermId>,
+}
+
+/// Current shared layout and terminal closes that are still awaiting confirmation.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct TerminalLayoutResult {
+    /// The layout as of this write or replay.
+    #[serde(flatten)]
+    pub layout: Layout,
+    /// Terminals removed from the layout by this request that still need to exit.
+    pub pending_closes: Vec<TermId>,
+}
+
 /// A layout violates a structural limit.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct LayoutError(&'static str);
@@ -112,6 +136,15 @@ impl std::fmt::Display for LayoutError {
 impl std::error::Error for LayoutError {}
 
 impl Layout {
+    /// Lists all terminal IDs currently referenced by the document.
+    pub fn terminals(&self) -> HashSet<TermId> {
+        let mut terminals = HashSet::new();
+        for tab in self.spaces.iter().flat_map(|space| &space.tabs) {
+            tab.root.collect_terminals(&mut terminals);
+        }
+        terminals
+    }
+
     /// Validates identifiers, field sizes, split tree limits, and serialized size.
     ///
     /// # Errors
@@ -175,6 +208,16 @@ impl Write for LayoutBudget {
 }
 
 impl Node {
+    fn collect_terminals(&self, terminals: &mut HashSet<TermId>) {
+        match self {
+            Self::Pane { term } => terminals.extend(term),
+            Self::Split { a, b, .. } => {
+                a.collect_terminals(terminals);
+                b.collect_terminals(terminals);
+            }
+        }
+    }
+
     fn panes(&self, depth: usize) -> Result<usize, LayoutError> {
         if depth > MAX_DEPTH {
             return Err(LayoutError("split tree is too deep"));

@@ -6,8 +6,8 @@ use std::sync::{Arc, Weak};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use krill_ai::transcript::MAX_TEXT;
 use krill_core::status::AgentState;
-use krill_core::transcript::MAX_TEXT;
 use krill_protocol::agent::{
     AGENT_SESSION_REPORT, AgentSessionReportParams, CHAT_REPLY, CHAT_SUBSCRIBE, ChatReplyParams,
     ChatSubscribeResult, PROMPT_ANSWER, PromptAnswerParams,
@@ -62,6 +62,17 @@ pub(super) struct Reply<'a> {
     pub(super) deferred: bool,
 }
 
+impl Default for Reply<'_> {
+    fn default() -> Self {
+        Self {
+            result: Ok(Value::Null),
+            channel: None,
+            stop: false,
+            deferred: false,
+        }
+    }
+}
+
 pub(super) struct CallContext<'c> {
     pub(super) peer: &'c Peer,
     /// The peer introduced itself as the desktop app in its hello.
@@ -93,17 +104,17 @@ pub(super) fn dispatch<'a>(
     let CallContext {
         peer,
         desktop,
-        sink: _sink,
+        sink,
         next_channel,
         wake,
     } = context;
-    let mut reply = Reply {
-        result: Ok(Value::Null),
-        channel: None,
-        stop: false,
-        deferred: false,
-    };
+    let mut reply = Reply::default();
     reply.result = match request.method.as_str() {
+        api::SEND_CONFIRMED => params(request.params).and_then(|params| {
+            terminal::send_confirmed(&server.runtime, sink, request.id, params)?;
+            reply.deferred = true;
+            Ok(Value::Null)
+        }),
         api::ATTACH | api::EVENTS_SUBSCRIBE | CHAT_SUBSCRIBE => open_channel(
             server,
             peer,
@@ -134,12 +145,7 @@ pub(super) fn dispatch<'a>(
         PROMPT_ANSWER => {
             params(request.params).and_then(|params| answer_prompt(&server.runtime, &params))
         }
-        krill_protocol::layout::LAYOUT_GET => {
-            params::<Empty>(request.params).and_then(|_| layout::get(&server.runtime))
-        }
-        krill_protocol::layout::LAYOUT_SET => {
-            params(request.params).and_then(|params| layout::set(&server.runtime, params))
-        }
+        method if method.starts_with("layout.") => layout::call(server, method, request.params),
         api::DAEMON_STOP => params::<Empty>(request.params).and_then(|empty| {
             reply.stop = true;
             value(empty)
@@ -167,6 +173,8 @@ pub(super) fn reply_limit(method: &str) -> usize {
         | editor::DOC_OPEN
         | editor::DOC_LEASE
         | editor::DOC_REVERT
+        | editor::DOC_RECOVERY_LIST
+        | editor::DOC_RECOVERY_READ
         | GIT_SHOW
         | GIT_BLAME => wire::MAX_PAYLOAD,
         _ => super::connection::RESPONSE_BYTES,
@@ -539,6 +547,9 @@ impl From<RuntimeError> for RpcError {
             RuntimeError::UnknownTerminal(_) => rpc_error(-32001, "unknown_terminal"),
             RuntimeError::TerminalActive(_) => rpc_error(-32002, "terminal_active"),
             RuntimeError::TerminalUnavailable => rpc_error(-32004, "terminal_unavailable"),
+            RuntimeError::InputUnconfirmed => {
+                rpc_error(-32009, krill_protocol::errors::TERMINAL_INPUT_UNCONFIRMED)
+            }
             RuntimeError::SocketPathTooLong(error) => RpcError {
                 code: -32003,
                 message: krill_protocol::errors::SOCKET_PATH_TOO_LONG.into(),

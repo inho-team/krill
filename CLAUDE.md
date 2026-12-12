@@ -52,8 +52,10 @@ assets/brand/         로고와 아이콘
 | 계층 | 맡는 일 | 쓸 수 있는 계층 |
 | --- | --- | --- |
 | protocol | 와이어 타입, RPC 메시지, 프레임, 버전 | 없음 |
-| core | 데몬 쪽 도메인 로직(PTY/holder, 에이전트 상태, 레이아웃, git, orchestration) | protocol |
-| daemon | 데몬 바이너리, 소켓·서비스·OS 연동 | core, protocol |
+| core | 데몬 쪽 공통 기반(저장소, 플랫폼, 에이전트 상태 보고, 원격 접속) | protocol |
+| ide | IDE 엔진(편집기, LSP, git, 워크트리, 검색, 터미널 화면·holder) | core, protocol |
+| ai | AI 엔진(에이전트 CLI, 봇, orchestration, 대화 기록, 사용량, 위키) | ide, core, protocol |
+| daemon | 데몬 바이너리, 소켓·서비스·OS 연동 | ai, ide, core, protocol |
 | client | 프런트엔드가 데몬에 붙는 연결 라이브러리 | protocol |
 | frontend | CLI, 데스크톱 GUI, 모바일 FFI 브리지 | client, protocol |
 | tooling | xtask 같은 빌드 도구(배포하지 않음) | 전부 |
@@ -111,7 +113,7 @@ scripts/check-rust.sh
 
 아키텍처 검사, 주석 검사, `cargo fmt --check`, `cargo clippy -D warnings`, `cargo doc`(rustdoc 경고 거부), `cargo test`, `cargo deny check`를 차례로 돌린다. 크레이트가 아직 없으면 cargo 단계는 건너뛴다. CI(`.github/workflows/rust.yml`)가 macOS와 Windows에서 같은 스크립트를 돌리고, `cargo deny`는 별도 Linux 작업에서 돌린다.
 
-- 툴체인은 `rust-toolchain.toml`로 고정한다(현재 1.96.1). 올릴 때는 새 버전에서 검사를 통과시킨 뒤 그 변경만 담은 커밋으로 올린다.
+- 툴체인은 `rust-toolchain.toml`로 고정한다(현재 1.100.1). 올릴 때는 새 버전에서 검사를 통과시킨 뒤 그 변경만 담은 커밋으로 올린다.
 - `deny.toml`은 외부 의존성의 보안 권고, 라이선스(허용 목록), 출처(crates.io만), 와일드카드 버전을 검사한다. 허용 목록에 없는 라이선스를 쓰려면 사용자에게 먼저 묻는다.
 - Rust 코드를 커밋하기 전에 이 스크립트를 통과시킨다.
 - 개발을 마치면 이 스크립트와 `cargo build --release`를 실행한다. 오류와 경고가 남지 않게 고친 뒤 다시 검증한다.

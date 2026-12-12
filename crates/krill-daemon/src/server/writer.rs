@@ -239,6 +239,10 @@ impl Writer<'_, '_> {
                 ..
             } => self.connection.remove_channel(channel),
             Completion::Stream {
+                kind: Kind::Recovery,
+                ..
+            } => {}
+            Completion::Stream {
                 channel,
                 payload_len,
                 ..

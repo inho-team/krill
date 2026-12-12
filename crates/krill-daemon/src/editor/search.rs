@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 
-use krill_core::search::{self, TextQuery};
+use krill_ide::search::{self, TextQuery};
 use krill_protocol::api::Event;
 use krill_protocol::errors::SEARCH_TOO_MANY;
 
@@ -124,15 +124,16 @@ fn run(id: u64, conn: ConnId, query: &TextQuery, outbox: &Outbox, cancelled: &At
                 hits,
                 done: false,
                 truncated: false,
+                incomplete: false,
             },
         );
         delivered
     });
-    let truncated = match result {
-        Ok(end) => end.truncated,
+    let (truncated, incomplete) = match result {
+        Ok(end) => (end.truncated, end.incomplete || end.cancelled),
         Err(error) => {
             diagnostic(format_args!("cannot complete editor search: {error:?}"));
-            false
+            (false, true)
         }
     };
     if delivered {
@@ -143,6 +144,7 @@ fn run(id: u64, conn: ConnId, query: &TextQuery, outbox: &Outbox, cancelled: &At
                 hits: Vec::new(),
                 done: true,
                 truncated,
+                incomplete,
             },
         );
     }

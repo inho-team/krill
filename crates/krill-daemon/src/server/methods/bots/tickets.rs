@@ -3,12 +3,12 @@
 use std::fmt::Write as _;
 use std::str::FromStr;
 
-use krill_core::bots::inbox::{self, InboxKind, NewInbox};
-use krill_core::bots::tickets::{
+use krill_ai::bots::inbox::{self, InboxKind, NewInbox};
+use krill_ai::bots::tickets::{
     self, Change, EventKind, NewTicket, Priority, TicketFilter, TicketPatch, WakeReason, WakeTarget,
 };
-use krill_core::bots::{Party, hop, registry};
-use krill_core::orch::messages::{self, Address, NewMessage};
+use krill_ai::bots::{Party, hop, registry};
+use krill_ai::orch::messages::{self, Address, NewMessage};
 use krill_core::store::{StoreError, Transaction};
 use krill_protocol::bots::{self as wire, Patch, TicketResult};
 use krill_protocol::orch::RequestKey;

@@ -20,6 +20,10 @@ pub const DOC_LEASE: &str = "doc.lease";
 pub const DOC_SAVE: &str = "doc.save";
 /// Restores a document buffer from disk.
 pub const DOC_REVERT: &str = "doc.revert";
+/// Lists saved editor drafts for a local session.
+pub const DOC_RECOVERY_LIST: &str = "doc.recovery.list";
+/// Reads a saved editor draft without accessing or writing its original path.
+pub const DOC_RECOVERY_READ: &str = "doc.recovery.read";
 /// Applies a batch of file and text edits.
 pub const EDIT_APPLY: &str = "edit.apply";
 /// Starts a streaming text search.
@@ -155,6 +159,38 @@ pub struct DocOpenResult {
     pub you: Holder,
     /// Whether the file is read-only in the editor.
     pub read_only: bool,
+}
+
+/// A saved editor draft, discovered without reopening its original path.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct DocRecoveryEntry {
+    /// Opaque identifier for reading this draft.
+    pub id: String,
+    /// Original path of the editor document.
+    pub path: String,
+    /// Unix timestamp of the last checkpoint, in milliseconds.
+    pub saved_at_ms: i64,
+}
+
+/// The local session's saved editor drafts.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct DocRecoveryListResult {
+    /// Entries in descending checkpoint order.
+    pub drafts: Vec<DocRecoveryEntry>,
+}
+
+/// Identifies a saved editor draft.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct DocRecoveryReadParams {
+    /// Identifier returned by the local session's draft list.
+    pub id: String,
+}
+
+/// Contents of a saved editor draft.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct DocRecoveryReadResult {
+    /// UTF-8 text in standard Base64 to bound the response even for escaped control characters.
+    pub text_base64: String,
 }
 
 /// Document state returned when the caller takes the editing lease.
@@ -459,6 +495,7 @@ mod tests {
             hits: vec![],
             done: true,
             truncated: false,
+            incomplete: false,
         };
         assert_eq!(serde_json::to_value(&hits).unwrap()["type"], "search_hits");
         let doc = Event::Doc {

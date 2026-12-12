@@ -22,7 +22,7 @@ fn hits(client: &mut Client, channel: u32, id: &Value) -> Vec<Value> {
         assert_eq!(event["type"], "search_hits");
         assert_eq!(&event["id"], id);
         if event["done"] == true {
-            assert!(event["hits"].as_array().unwrap().is_empty());
+            assert_eq!(event["hits"].as_array().unwrap(), &Vec::<Value>::new());
             return hits;
         }
         hits.extend(event["hits"].as_array().unwrap().iter().cloned());
@@ -132,7 +132,7 @@ fn cancel_ends_search() {
         "not_found"
     );
     let _cancelled = owner.call("search.cancel", cancel);
-    assert!(hits(&mut owner, channel, &run["id"]).is_empty());
+    assert_eq!(hits(&mut owner, channel, &run["id"]), Vec::<Value>::new());
 }
 
 #[test]
@@ -178,4 +178,23 @@ fn regex_reports_a_zero_width_match_at_end_of_file() {
     assert_eq!(found.len(), 1);
     assert_eq!(found[0]["character"], 3);
     assert_eq!(found[0]["end_character"], 3);
+}
+
+#[test]
+fn unreadable_search_scope_does_not_report_full_completion() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let project = project(&daemon, &mut client);
+    fs::write(project.join(".ignore"), b"\\\n").unwrap();
+    fs::write(project.join("visible"), "needle").unwrap();
+    let channel = subscribe(&mut client);
+    let reply = client.call("search.text", query(&project, "partial", "needle"));
+    loop {
+        let event = client.event(channel);
+        assert_eq!(event["id"], reply["id"]);
+        if event["done"] == true {
+            assert_eq!(event["incomplete"], true);
+            break;
+        }
+    }
 }

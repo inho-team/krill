@@ -4,17 +4,20 @@ use std::io;
 use std::path::PathBuf;
 use std::process::{Child, Command};
 
+/// Puts a Git child in its own process group so it can be stopped with its descendants.
 #[cfg(unix)]
-pub(crate) fn isolate(command: &mut Command) {
+pub fn isolate(command: &mut Command) {
     use std::os::unix::process::CommandExt;
 
     let _command = command.process_group(0);
 }
 
+/// Puts a Git child in its own process group so it can be stopped with its descendants.
 #[cfg(not(unix))]
-pub(crate) fn isolate(_command: &mut Command) {}
+pub fn isolate(_command: &mut Command) {}
 
-pub(crate) fn terminate(child: &mut Child) {
+/// Kills a Git child and its process group, then reaps it.
+pub fn terminate(child: &mut Child) {
     #[cfg(unix)]
     {
         use nix::sys::signal::{Signal, killpg};
@@ -28,20 +31,26 @@ pub(crate) fn terminate(child: &mut Child) {
     drop(child.wait());
 }
 
+/// Decodes a path printed by Git.
+///
+/// # Errors
+///
+/// Returns an error if the bytes are not a valid path on this platform.
 #[cfg(unix)]
-#[expect(
-    clippy::unnecessary_wraps,
-    reason = "matches the Windows UTF-8 decoder"
-)]
-pub(crate) fn path(bytes: Vec<u8>) -> io::Result<PathBuf> {
+pub fn path(bytes: Vec<u8>) -> io::Result<PathBuf> {
     use std::ffi::OsString;
     use std::os::unix::ffi::OsStringExt;
 
     Ok(PathBuf::from(OsString::from_vec(bytes)))
 }
 
+/// Decodes a path printed by Git.
+///
+/// # Errors
+///
+/// Returns an error if the bytes are not a valid path on this platform.
 #[cfg(not(unix))]
-pub(crate) fn path(bytes: Vec<u8>) -> io::Result<PathBuf> {
+pub fn path(bytes: Vec<u8>) -> io::Result<PathBuf> {
     String::from_utf8(bytes)
         .map(PathBuf::from)
         .map_err(io::Error::other)

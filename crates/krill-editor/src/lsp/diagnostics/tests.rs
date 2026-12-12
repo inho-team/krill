@@ -54,7 +54,7 @@ fn publish_replaces_and_empty_removes() {
         publish(&mut store, PATH, Some(3), &[]).as_deref(),
         Some(PATH)
     );
-    assert!(store.for_path(PATH).is_empty());
+    assert_eq!(store.for_path(PATH), []);
 }
 
 #[test]
@@ -106,7 +106,7 @@ fn file_cap_evicts_least_recent() {
     let _changed = publish(&mut store, "/r/new.rs", None, &items);
     assert_eq!(store.summary().len(), 2_000);
     assert_eq!(store.for_path("/r/0.rs").len(), 1);
-    assert!(store.for_path("/r/1.rs").is_empty());
+    assert_eq!(store.for_path("/r/1.rs"), []);
 }
 
 #[test]
@@ -121,7 +121,7 @@ fn total_cap_evicts_least_recent_and_tracks_removals() {
     let _changed = publish(&mut store, "/r/20.rs", None, &items);
     assert_eq!(store.counts().errors, 20_000);
     assert_eq!(store.for_path("/r/0.rs").len(), 1_000);
-    assert!(store.for_path("/r/1.rs").is_empty());
+    assert_eq!(store.for_path("/r/1.rs"), []);
 
     store.shift("/r/2.rs", &[change(position(0, 0), position(1_000, 0), "")]);
     store.remove("/r/3.rs");
@@ -214,7 +214,7 @@ fn counts_and_summary() {
     store.remove("/z.rs");
     assert_eq!(store.counts().warnings, 0);
     store.clear();
-    assert!(store.summary().is_empty());
+    assert_eq!(store.summary(), []);
 }
 
 #[test]
@@ -306,7 +306,7 @@ fn shift_full_replace_clears_path() {
             text: "reset".into(),
         }],
     );
-    assert!(store.for_path(PATH).is_empty());
+    assert_eq!(store.for_path(PATH), []);
 }
 
 #[test]

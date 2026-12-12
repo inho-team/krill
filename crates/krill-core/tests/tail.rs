@@ -84,7 +84,7 @@ fn split_string_recovers_after_its_entire_prefix_is_evicted() {
     let mut tail = Tail::new(4);
     tail.append(b"\x1bP1;2|payload\x07\x1b");
 
-    assert!(tail.since(0).bytes.is_empty());
+    assert_eq!(tail.since(0).bytes, b"");
     assert_eq!(tail.since(0).start, tail.end_offset());
 
     tail.append(b"\\ok");

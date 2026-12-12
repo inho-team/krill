@@ -17,9 +17,9 @@ use std::sync::{Mutex, MutexGuard, PoisonError, Weak};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use krill_core::bots::config::{self, BotsConfig};
-use krill_core::bots::jobs::{self, Claim, Recovery};
-use krill_core::bots::registry::{self, Bot, BotRole};
+use krill_ai::bots::config::{self, BotsConfig};
+use krill_ai::bots::jobs::{self, Claim, Recovery};
+use krill_ai::bots::registry::{self, Bot, BotRole};
 use krill_core::store::{StoreError, Transaction};
 use krill_protocol::agent::AgentSession;
 use krill_protocol::rpc::RpcError;

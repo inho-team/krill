@@ -27,6 +27,8 @@ pub const TERM_RUN_IDEMPOTENT: &str = "term.run_idempotent";
 pub const LS: &str = "ls";
 /// Sends bytes to a terminal.
 pub const SEND: &str = "send";
+/// Writes terminal input and reports the terminal's final write result.
+pub const SEND_CONFIRMED: &str = "term.send_confirmed";
 /// Signals a terminal's program group.
 pub const KILL: &str = "kill";
 /// Removes an exited terminal's record.
@@ -78,6 +80,7 @@ pub const METHODS: &[&str] = &[
     TERM_RUN_IDEMPOTENT,
     LS,
     SEND,
+    SEND_CONFIRMED,
     KILL,
     RM,
     ATTACH,
@@ -99,6 +102,8 @@ pub const METHODS: &[&str] = &[
     crate::editor::DOC_LEASE,
     crate::editor::DOC_SAVE,
     crate::editor::DOC_REVERT,
+    crate::editor::DOC_RECOVERY_LIST,
+    crate::editor::DOC_RECOVERY_READ,
     crate::editor::EDIT_APPLY,
     crate::editor::SEARCH_TEXT,
     crate::editor::SEARCH_CANCEL,
@@ -135,6 +140,7 @@ pub const METHODS: &[&str] = &[
     EVENTS_SUBSCRIBE,
     crate::layout::LAYOUT_GET,
     crate::layout::LAYOUT_SET,
+    crate::layout::LAYOUT_TERMINAL_SET,
     DAEMON_INFO,
     DAEMON_MEMORY,
     DAEMON_STOP,
@@ -311,6 +317,17 @@ pub struct RunParams {
     pub cols: u16,
     /// Height in rows.
     pub rows: u16,
+}
+
+/// Arguments to the receipted terminal launcher.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct IdempotentRunParams {
+    /// Program and request identifier.
+    #[serde(flatten)]
+    pub run: RunParams,
+    /// Reconcile an unconfirmed receipt with the current terminal registration.
+    #[serde(default)]
+    pub reconcile_registration: bool,
 }
 
 /// The identifier assigned to a new terminal.
@@ -518,6 +535,9 @@ pub struct AttachParams {
     /// Kind of client, which decides how its resize requests apply.
     #[serde(default)]
     pub role: ViewerRole,
+    /// Keep this attachment open by sending a replacement replay after a gap.
+    #[serde(default)]
+    pub recover: bool,
 }
 
 /// Stream identity and its position in the terminal output.
@@ -612,6 +632,9 @@ pub enum Event {
         done: bool,
         /// Whether additional matches were omitted.
         truncated: bool,
+        /// Whether cancellation or a scan error prevented full coverage.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        incomplete: bool,
     },
     /// A language server notification or replyable request.
     #[serde(rename = "lsp")]

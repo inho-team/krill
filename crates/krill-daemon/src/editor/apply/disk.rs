@@ -3,7 +3,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use krill_core::editor::file::StagedWrite;
+use krill_ide::editor::file::StagedWrite;
 
 use crate::editor::{EditorError, docs::disk_hash};
 use crate::runtime::diagnostic;

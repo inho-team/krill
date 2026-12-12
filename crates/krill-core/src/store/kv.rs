@@ -31,6 +31,16 @@ pub fn set(tx: &Transaction<'_>, key: &str, value: &str) -> Result<(), StoreErro
     Ok(())
 }
 
+/// Removes a value if present.
+///
+/// # Errors
+///
+/// Returns a database error.
+pub fn remove(tx: &Transaction<'_>, key: &str) -> Result<(), StoreError> {
+    let _rows = tx.execute("DELETE FROM kv WHERE key = ?1", [key])?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;

@@ -70,7 +70,10 @@ fn versioned_document_edit_uses_lsp_version() {
         {"textDocument":{"uri":"file:///a.rs","version":7},"edits":[{"range":RANGE,"newText":"a"}]}
     ]})
     .to_string();
-    assert!(workspace_edit_needs_base(&json).unwrap().is_empty());
+    assert_eq!(
+        workspace_edit_needs_base(&json).unwrap(),
+        Vec::<String>::new()
+    );
     assert!(matches!(
         workspace_edit_to_steps(&json, &[base("/a.rs")])
             .unwrap()

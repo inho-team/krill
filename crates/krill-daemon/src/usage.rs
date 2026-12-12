@@ -4,8 +4,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::thread;
 
-use krill_core::usage::analytics::{Analytics, Source};
-use krill_core::usage::codex_limits;
+use krill_ai::usage::analytics::{Analytics, Source};
+use krill_ai::usage::codex_limits;
 use krill_protocol::usage::{
     IndexProgress, LimitsResult, ProviderLimits, ReportParams, StatsParams, StatsResult,
     UsageProvider,

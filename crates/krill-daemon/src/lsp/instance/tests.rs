@@ -226,7 +226,7 @@ fn oversized_response_fails_only_its_request() {
 fn oversized_write_fails_only_its_request() {
     let fixture = Fixture::new();
     let inst = start(&fixture, "", Arc::new(Probe::default()));
-    let payload = "x".repeat(krill_core::lsp::jsonrpc::MAX_MESSAGE);
+    let payload = "x".repeat(krill_ide::lsp::jsonrpc::MAX_MESSAGE);
     let large = request(&inst, A, "large", "test/echo", json!({"text": payload}));
     let ok = request(&inst, B, "ok", "test/next", json!({}));
     let error = answer(&large).result.unwrap_err();

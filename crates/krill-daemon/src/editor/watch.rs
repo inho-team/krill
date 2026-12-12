@@ -101,7 +101,7 @@ mod tests {
     #[test]
     fn atomic_rename_by_agent_is_seen() {
         let f = Fixture::new();
-        krill_core::editor::file::write_atomic(&f.path, b"replacement").unwrap();
+        krill_ide::editor::file::write_atomic(&f.path, b"replacement").unwrap();
         f.changed(Some(b"replacement"));
         fs::write(&f.path, "another").unwrap();
         f.changed(Some(b"another"));

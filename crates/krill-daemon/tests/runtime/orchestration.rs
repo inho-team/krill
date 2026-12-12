@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use krill_core::orch::preamble::pointer_text;
+use krill_ai::orch::preamble::pointer_text;
 use krill_core::status::AgentState;
 use krill_daemon::orch::{Mailbox, MailboxState, WakeEngine};
 use krill_daemon::runtime::{Runtime, TermId};
@@ -146,7 +146,7 @@ fn pointer_held_while_blocked() {
     engine.notify(agent.id).unwrap();
     thread::sleep(Duration::from_millis(150));
     assert!(!mail.state(agent.id).unwrap().pointer_outstanding);
-    assert!(agent.contents().is_empty());
+    assert_eq!(agent.contents(), b"");
 }
 
 #[test]
@@ -221,7 +221,7 @@ fn waiter_suppresses_pointer() {
     mail.read_all(agent.id);
     drop(waiter);
     thread::sleep(Duration::from_millis(650));
-    assert!(agent.contents().is_empty());
+    assert_eq!(agent.contents(), b"");
 }
 
 #[test]

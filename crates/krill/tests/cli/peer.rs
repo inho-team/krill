@@ -5,6 +5,7 @@ use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use base64::{Engine, engine::general_purpose::STANDARD};
 use krill_protocol::api::{
     self, AttachParams, AttachResult, DaemonInfoResult, DaemonMemoryResult, Event,
     EventsSubscribeResult, HolderInfo, HolderMemory, MemSample, ProcessMemory, StatusReportParams,
@@ -171,7 +172,14 @@ fn attach_retains_input_rejected_by_closed_channel() {
     let drain = cli.0.stdout.take().unwrap();
     let output = thread::spawn(move || read_pipe(drain));
     peer.attach(2);
-    assert_eq!(peer.frame_on(2, Kind::Data), b"pending during close");
+    let request = peer.request(api::SEND_CONFIRMED);
+    let params: api::SendParams = serde_json::from_value(request.params).unwrap();
+    assert_eq!(params.id, 7);
+    assert_eq!(
+        STANDARD.decode(&params.bytes_b64).unwrap(),
+        b"pending during close"
+    );
+    peer.success(request.id, &api::Empty {});
     peer.close(2, "eof");
     assert!(cli.wait().success());
     assert_eq!(output.join().unwrap().len(), 240 * 1024);
@@ -499,7 +507,7 @@ fn doctor_ignores_empty_holder_that_exits() {
     peer.success(id, &info);
     assert!(cli.wait().success());
     let returned: DaemonInfoResult = json_result(&read_pipe(cli.0.stdout.take().unwrap()));
-    assert!(returned.holders.is_empty());
+    assert_eq!(returned.holders, []);
 }
 
 #[test]
@@ -584,7 +592,7 @@ fn doctor_reports_idle_and_undrained_holders() {
     let response: serde_json::Value = json(&output);
     assert_eq!(response["ok"], false);
     assert_eq!(cli.wait().code(), Some(1));
-    assert!(read_pipe(cli.0.stderr.take().unwrap()).is_empty());
+    assert_eq!(read_pipe(cli.0.stderr.take().unwrap()), "");
     let errors = response["error"]["message"].as_str().unwrap();
     assert!(errors.contains("PID 101"));
     assert!(errors.contains("PID 102"));
@@ -733,7 +741,39 @@ fn json_rpc_failure_preserves_code_and_next() {
     assert_eq!(response["ok"], false);
     assert_eq!(response["error"]["code"], krill_protocol::errors::TIMEOUT);
     assert_eq!(response["error"]["next"], next);
-    assert!(read_pipe(cli.0.stderr.take().unwrap()).is_empty());
+    assert_eq!(read_pipe(cli.0.stderr.take().unwrap()), "");
+}
+
+#[test]
+fn terminal_send_reports_the_written_prefix() {
+    let f = Fixture::new();
+    let listener = listen(&f);
+    let mut cli = piped_cli(
+        &f,
+        &["terminal", "send", "--terminal", "7", "paste", "--json"],
+    );
+    let mut peer = Peer::accept(&listener);
+    let request = peer.request(api::SEND_CONFIRMED);
+    peer.reply(&Response {
+        id: request.id,
+        result: Err(RpcError {
+            code: -32008,
+            message: krill_protocol::errors::TERMINAL_INPUT_WRITE_FAILED.into(),
+            data: Some(serde_json::json!({"written": 2})),
+        }),
+    });
+    assert_eq!(cli.wait().code(), Some(1));
+    let response: serde_json::Value = json(&read_pipe(cli.0.stdout.take().unwrap()));
+    assert_eq!(
+        response["error"]["code"],
+        krill_protocol::errors::TERMINAL_INPUT_WRITE_FAILED
+    );
+    assert!(
+        response["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("2바이트")
+    );
 }
 
 #[test]
@@ -748,7 +788,7 @@ fn terminal_subcommands_and_flat_aliases_send_same_rpc() {
             &["terminal", "create", "--", "sh"],
         ),
         (
-            api::SEND,
+            api::SEND_CONFIRMED,
             &["send", "7", "hello", "--enter"],
             &["terminal", "send", "--terminal", "7", "hello", "--enter"],
         ),

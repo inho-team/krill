@@ -12,12 +12,12 @@ use std::io;
 use std::path::Path;
 
 use jiff::tz::TimeZone;
-use krill_core::bots::Party;
-use krill_core::bots::jobs::{self, NewJob, Notify};
-use krill_core::bots::registry::{self, Bot};
+use krill_ai::bots::Party;
+use krill_ai::bots::jobs::{self, NewJob, Notify};
+use krill_ai::bots::registry::{self, Bot};
+use krill_ai::wiki::WikiError;
+use krill_ai::wiki::ledger::{self, Material, Note, Raw, one_line_name};
 use krill_core::store::{StoreError, Transaction, kv};
-use krill_core::wiki::WikiError;
-use krill_core::wiki::ledger::{self, Material, Note, Raw, one_line_name};
 use krill_protocol::errors;
 use krill_protocol::rpc::RpcError;
 
@@ -263,8 +263,7 @@ fn note_entry(note: &Note) -> String {
     let source = note
         .source
         .as_deref()
-        .map(|source| format!(", from {source}"))
-        .unwrap_or_default();
+        .map_or_default(|source| format!(", from {source}"));
     format!(
         "### note:{} (by {}{source})\n\n{}\n",
         note.id,
@@ -351,9 +350,9 @@ mod tests {
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use krill_core::bots::registry::{BotAgent, BotRole, NewBot};
+    use krill_ai::bots::registry::{BotAgent, BotRole, NewBot};
+    use krill_ai::wiki::ledger::RawKind;
     use krill_core::store::Store;
-    use krill_core::wiki::ledger::RawKind;
 
     use super::*;
 

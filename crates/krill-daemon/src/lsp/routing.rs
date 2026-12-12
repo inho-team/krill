@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
-use krill_core::lsp::{client::workspace_folders, config::configuration_item};
+use krill_ide::lsp::{client::workspace_folders, config::configuration_item};
 use krill_protocol::{
     api::Event,
     errors,

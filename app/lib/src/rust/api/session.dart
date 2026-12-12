@@ -9,7 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'terminal.dart';
 
-// These functions are ignored because they are not marked as `pub`: `attach_as`, `installed_daemon`, `new`, `open_client`, `rpc_error`, `rpc_timeout`
+// These functions are ignored because they are not marked as `pub`: `attach_as`, `installed_daemon`, `new`, `open_client`, `rpc_error`, `rpc_timeout`, `transport_unconfirmed`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `drop`
 
 /// Connects to a local or previously paired daemon.

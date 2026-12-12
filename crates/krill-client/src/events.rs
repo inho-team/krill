@@ -143,6 +143,9 @@ impl EventLines {
                     "event channel closed: {reason}"
                 )))
             }
+            ChannelEvent::Recovery(_) => Err(ClientError::Protocol(
+                "unexpected terminal recovery on an event stream".into(),
+            )),
         }
     }
 }

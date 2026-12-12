@@ -12,6 +12,9 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Terminal>>
 abstract class Terminal implements RustOpaqueInterface {
+  /// Returns credit once Flutter has parsed the batch.
+  void consumeOutput({required int bytes});
+
   /// Closes the attachment and leaves the terminal running.
   Future<void> detach();
 
@@ -22,7 +25,7 @@ abstract class Terminal implements RustOpaqueInterface {
   ///
   /// # Errors
   /// Returns an error if the output reader cannot start.
-  Stream<Uint8List> output();
+  Stream<OutputBatch> output();
 
   /// Requests a new terminal size for this desktop viewer.
   ///
@@ -33,8 +36,8 @@ abstract class Terminal implements RustOpaqueInterface {
   /// Sends input bytes to the terminal.
   ///
   /// # Errors
-  /// Returns an error if the stream is closed or the input exceeds the wire limit.
-  void write({required List<int> bytes});
+  /// Returns an error if the input cannot be confirmed or exceeds the wire limit.
+  Future<void> write({required List<int> bytes});
 }
 
 /// Replay metadata needed to render and resume a terminal attachment.
@@ -65,4 +68,26 @@ class AttachInfo {
           replayBytes == other.replayBytes &&
           liveStart == other.liveStart &&
           lost == other.lost;
+}
+
+/// A parsed-output unit and an optional replacement point for the terminal UI.
+class OutputBatch {
+  /// Terminal bytes to parse before returning their credit.
+  final Uint8List bytes;
+
+  /// Reset the terminal before the following replay batches.
+  final AttachInfo? recovery;
+
+  const OutputBatch({required this.bytes, this.recovery});
+
+  @override
+  int get hashCode => bytes.hashCode ^ recovery.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is OutputBatch &&
+          runtimeType == other.runtimeType &&
+          bytes == other.bytes &&
+          recovery == other.recovery;
 }

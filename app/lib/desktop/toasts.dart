@@ -14,10 +14,18 @@ enum ToastKind { info, blocked, warning, error, success }
   AppLocalizations l10n,
   ScmNotice notice,
 ) => switch (notice) {
-  ScmCommitDone(:final commit) => (
+  ScmCommitDone(:final commit, :final warning) => (
     l10n.scm_commit_done,
-    commit['subject'] as String?,
-    ToastKind.success,
+    warning ?? commit['subject'] as String?,
+    warning == null ? ToastKind.success : ToastKind.warning,
+  ),
+  ScmCheckoutDone(:final savedRef, :final warning) => (
+    l10n.scm_checkout_done,
+    [
+      ?warning,
+      if (savedRef != null) l10n.scm_detached_saved(savedRef),
+    ].join('\n'),
+    warning == null ? ToastKind.success : ToastKind.warning,
   ),
   ScmPushDone() => (l10n.scm_push_done, null, ToastKind.success),
   ScmPrCreated(:final pr) => (

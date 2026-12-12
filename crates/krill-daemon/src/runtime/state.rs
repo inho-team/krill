@@ -8,6 +8,7 @@ use krill_core::status::book::Book;
 use krill_core::status::osc::parse_body;
 use krill_core::status::{AgentState, ReportedState};
 use krill_core::tail::TailSlice;
+use krill_ide::terminal_archive::Archive;
 use krill_protocol::holder::{HolderWelcome, Msg};
 use krill_protocol::paths::SessionPaths;
 
@@ -352,6 +353,7 @@ impl State {
 type ExitObserver = Box<dyn Fn(TermId) + Send + Sync>;
 
 pub(super) struct Shared {
+    pub(super) archive: Archive,
     pub(super) paths: SessionPaths,
     pub(super) build: String,
     pub(super) changed: Condvar,
@@ -364,6 +366,7 @@ pub(super) struct Shared {
 impl Shared {
     pub(super) fn new(paths: SessionPaths, build: String, saved: Saved) -> Self {
         Self {
+            archive: Archive::new(&paths),
             paths,
             build,
             changed: Condvar::new(),
@@ -401,6 +404,10 @@ impl Shared {
         }
         let live = state.output_live(term);
         let exited = term.exited.is_some();
+        if exited && let Some(tail) = self.archived_tail(&state, id)? {
+            let (_sender, output) = OutputSub::new(tail, wake.is_some(), wake);
+            return Ok(output);
+        }
         if let Some(output) = state.output.get_mut(&id) {
             return Ok(output.subscribe(live, wake));
         }
@@ -417,6 +424,31 @@ impl Shared {
             return Ok(output);
         }
         Err(RuntimeError::TerminalUnavailable)
+    }
+
+    pub(super) fn archived_tail(
+        &self,
+        state: &State,
+        id: TermId,
+    ) -> std::io::Result<Option<TailSlice>> {
+        let memory_end = state
+            .output
+            .get(&id)
+            .and_then(Output::end_offset)
+            .unwrap_or(0);
+        Ok(self
+            .archive
+            .read(id.0)?
+            .filter(|tail| tail.start + tail.bytes.len() as u64 >= memory_end))
+    }
+
+    fn free_archived_tail(&self, state: &mut State, id: TermId) {
+        if let Some(output) = state.output.get_mut(&id)
+            && let Ok(Some(disk_end)) = self.archive.end(id.0)
+            && output.end_offset().is_some_and(|end| disk_end >= end)
+        {
+            output.discard_tail();
+        }
     }
 
     pub(super) fn reconcile_startup(&self, seen: &BTreeSet<PathBuf>) {
@@ -442,6 +474,7 @@ impl Shared {
         }
         for id in ids {
             let _changed = state.exit(id, UNKNOWN_EXIT);
+            self.free_archived_tail(state, id);
             self.reply(
                 state,
                 id,
@@ -512,7 +545,11 @@ impl Shared {
         }
         state.replay_status(&replay.welcome, replay.statuses);
         let mut confirmed_exits = replay.exits;
-        confirmed_exits.retain(|&id, exit| state.exit(id, *exit) && *exit != UNKNOWN_EXIT);
+        confirmed_exits.retain(|&id, exit| {
+            let changed = state.exit(id, *exit);
+            self.free_archived_tail(&mut state, id);
+            changed && *exit != UNKNOWN_EXIT
+        });
         release.extend(replay.welcome.terms.iter().filter_map(|term| {
             let id = TermId(term.term);
             state
@@ -664,6 +701,7 @@ impl Shared {
                 let id = TermId(term);
                 let changed = state.owns(link, id) && state.exit(id, ExitInfo { code, signal });
                 if changed {
+                    self.free_archived_tail(&mut state, id);
                     self.saver.dirty();
                     self.changed.notify_all();
                 }

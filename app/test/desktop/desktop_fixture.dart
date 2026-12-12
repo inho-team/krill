@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:krill_app/inbox/inbox_badge.dart';
 import 'package:krill_app/model/machine_state.dart';
@@ -118,15 +117,18 @@ class _FakeTerminal implements Terminal {
   final List<List<int>> inputs;
 
   @override
-  void write({required List<int> bytes}) => inputs.add(bytes);
+  Future<void> write({required List<int> bytes}) async => inputs.add(bytes);
 
-  final wire = StreamController<Uint8List>();
+  final wire = StreamController<OutputBatch>();
   @override
   Future<AttachInfo> info() async =>
       AttachInfo(replayBytes: BigInt.zero, liveStart: BigInt.zero, lost: false);
 
   @override
-  Stream<Uint8List> output() => wire.stream;
+  Stream<OutputBatch> output() => wire.stream;
+
+  @override
+  void consumeOutput({required int bytes}) {}
 
   @override
   void resize({required int cols, required int rows}) {}

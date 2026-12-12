@@ -84,6 +84,6 @@ fn overwrite_create_symlink_replaces_only_the_link() {
     );
     assert!(fs::symlink_metadata(&link).unwrap().is_file());
     assert_eq!(fs::metadata(&link).unwrap().permissions().mode() & 0o111, 0);
-    assert!(fs::read(&link).unwrap().is_empty());
+    assert_eq!(fs::read(&link).unwrap(), b"");
     assert_eq!(fs::read(&target).unwrap(), b"target text");
 }

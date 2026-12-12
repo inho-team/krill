@@ -8,13 +8,13 @@ use std::path::Path;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use krill_core::bots::Party;
-use krill_core::git::commit::commit_all;
+use krill_ai::bots::Party;
+use krill_ai::wiki::WikiError;
+use krill_ai::wiki::apply::hash_file;
+use krill_ai::wiki::ledger::{self, RawKind};
+use krill_ai::wiki::page::{scan, title_of};
 use krill_core::store::StoreError;
-use krill_core::wiki::WikiError;
-use krill_core::wiki::apply::hash_file;
-use krill_core::wiki::ledger::{self, RawKind};
-use krill_core::wiki::page::{scan, title_of};
+use krill_ide::git::commit::commit_all;
 use krill_protocol::errors;
 use krill_protocol::rpc::RpcError;
 use krill_protocol::wiki::{self as wire, MAX_RAW_BYTES};
@@ -297,8 +297,7 @@ fn list(server: &Server, _request: &wire::ListParams) -> Result<Value, RpcError>
                 summary: page
                     .front
                     .as_ref()
-                    .map(|front| front.summary.clone())
-                    .unwrap_or_default(),
+                    .map_or_default(|front| front.summary.clone()),
             })
             .collect(),
         pending_batch: pending,

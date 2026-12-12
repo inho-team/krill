@@ -15,6 +15,7 @@ use crate::platform::Wake;
 use super::connection::{RESPONSE_BYTES, lock, oversized_response};
 
 const MAX_PENDING: usize = 64;
+const CONTROL_RESERVE: usize = 8;
 
 pub(crate) struct ReplySink {
     state: Mutex<State>,
@@ -37,10 +38,18 @@ impl ReplySink {
     }
 
     pub(crate) fn defer(self: &Arc<Self>, id: u64) -> Option<DeferredReply> {
+        self.defer_with_limit(id, MAX_PENDING)
+    }
+
+    pub(crate) fn defer_control(self: &Arc<Self>, id: u64) -> Option<DeferredReply> {
+        self.defer_with_limit(id, MAX_PENDING + CONTROL_RESERVE)
+    }
+
+    fn defer_with_limit(self: &Arc<Self>, id: u64, limit: usize) -> Option<DeferredReply> {
         let mut state = lock(&self.state);
         if state.closed
-            || state.pending == MAX_PENDING
-            || state.pending + state.responses.len() == 2 * MAX_PENDING
+            || state.pending >= limit
+            || state.pending + state.responses.len() >= 2 * limit
         {
             return None;
         }
@@ -140,6 +149,10 @@ mod tests {
         let sink = ReplySink::new(Weak::new());
         let mut pending: Vec<_> = (0..64).map(|id| sink.defer(id).unwrap()).collect();
         assert!(sink.defer(64).is_none());
+        let control = sink.defer_control(65).unwrap();
+        assert!(sink.defer(66).is_none());
+        control.send(Ok(json!({})));
+        assert!(sink.next().is_some());
         pending.pop().unwrap().send(Ok(json!({"answer": 42})));
         assert!(sink.defer(64).is_some());
         assert_eq!(sink.next().unwrap().result.unwrap(), json!({"answer": 42}));

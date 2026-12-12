@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:krill_app/l10n/app_localizations.dart';
 import 'package:krill_app/l10n/delegates.dart';
@@ -25,7 +27,7 @@ class _Machine extends MachineState {
     : super(watch: () => throw StateError('fixture'));
 
   final List<PromptOption> options;
-  final RpcFailure? failure;
+  final Exception? failure;
   bool online;
   int statusSeq = 1;
   final calls = <(String, JsonObject)>[];
@@ -60,6 +62,11 @@ class _Machine extends MachineState {
     notifyListeners();
   }
 
+  void goOffline() {
+    online = false;
+    notifyListeners();
+  }
+
   void repeatPrompt() {
     statusSeq += 2;
     notifyListeners();
@@ -73,15 +80,22 @@ class _Machine extends MachineState {
   }
 }
 
-Future<void> _mount(WidgetTester tester, _Machine machine) async {
+Future<void> _mount(
+  WidgetTester tester,
+  _Machine machine, {
+  String? appDir,
+}) async {
   final store = MachinesStore(
+    appDir: appDir,
     list: () async => [_server],
     add: (uri, device) async => throw StateError('fixture'),
     forget: (id) async {},
   );
-  await store.load();
   final fleet = Fleet(store: store, create: (_) => machine);
-  await fleet.resume();
+  await tester.runAsync(() async {
+    await store.load();
+    await fleet.resume();
+  });
   addTearDown(() {
     fleet.dispose();
     store.dispose();
@@ -99,6 +113,16 @@ Future<void> _mount(WidgetTester tester, _Machine machine) async {
     ),
   );
   await tester.pumpAndSettle();
+}
+
+Future<void> _awaitView(WidgetTester tester, bool Function() done) async {
+  for (var step = 0; step < 100 && !done(); step++) {
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    });
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+  expect(done(), isTrue);
 }
 
 void main() {
@@ -193,6 +217,89 @@ void main() {
     machine.goOnline();
     await tester.pumpAndSettle();
     expect(machine.calls.map((call) => call.$2['text']), ['first', 'second']);
+  });
+
+  testWidgets('draft and offline send survive reopening', (tester) async {
+    final directory = Directory.systemTemp.createTempSync('krill-chat-test');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final first = _Machine([], online: false);
+    await _mount(tester, first, appDir: directory.path);
+    await _awaitView(
+      tester,
+      () => tester.widget<TextField>(find.byType(TextField)).enabled != false,
+    );
+    await tester.enterText(find.byType(TextField), 'queued offline');
+    await tester.pump();
+    await tester.tap(find.byTooltip('Send'));
+    await tester.pumpAndSettle();
+    await _awaitView(
+      tester,
+      () => find.text('queued offline').evaluate().isEmpty,
+    );
+    await tester.enterText(find.byType(TextField), 'unfinished draft');
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox());
+
+    final second = _Machine([], online: false);
+    await _mount(tester, second, appDir: directory.path);
+    await _awaitView(
+      tester,
+      () => find.text('unfinished draft').evaluate().isNotEmpty,
+    );
+    second.goOnline();
+    await _awaitView(tester, () => second.calls.isNotEmpty);
+    expect(second.calls.single.$2['text'], 'queued offline');
+    await _awaitView(
+      tester,
+      () =>
+          find.text("Sends when you're back online").evaluate().isEmpty &&
+          !Directory(directory.path)
+              .listSync(recursive: true)
+              .any((file) => file.path.endsWith('.tmp')),
+    );
+  });
+
+  testWidgets('ambiguous send with a new draft is never replayed', (
+    tester,
+  ) async {
+    final directory = Directory.systemTemp.createTempSync(
+      'krill-chat-uncertain',
+    );
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final first = _Machine([], online: false, failure: Exception('lost reply'));
+    await _mount(tester, first, appDir: directory.path);
+    await _awaitView(
+      tester,
+      () => tester.widget<TextField>(find.byType(TextField)).enabled != false,
+    );
+    await tester.enterText(find.byType(TextField), 'possibly delivered');
+    await tester.pump();
+    await tester.tap(find.byTooltip('Send'));
+    await tester.pumpAndSettle();
+    await _awaitView(
+      tester,
+      () => find.text('possibly delivered').evaluate().isEmpty,
+    );
+    await tester.enterText(find.byType(TextField), 'new draft');
+    first.goOnline();
+    await _awaitView(
+      tester,
+      () => find.text('Delivery unconfirmed').evaluate().isNotEmpty,
+    );
+    first.goOffline();
+    first.goOnline();
+    await tester.pumpAndSettle();
+    expect(first.calls, hasLength(1));
+    await tester.pumpWidget(const SizedBox());
+
+    final second = _Machine([]);
+    await _mount(tester, second, appDir: directory.path);
+    await _awaitView(
+      tester,
+      () => find.text('Delivery unconfirmed').evaluate().isNotEmpty,
+    );
+    expect(second.calls, isEmpty);
+    expect(find.text('new draft'), findsOneWidget);
   });
 
   testWidgets('focus_lands_on_command_block_from_blocked_row', (tester) async {

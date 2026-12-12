@@ -19,7 +19,7 @@ use krill_protocol::hello::{Hello, PROTOCOL};
 use krill_protocol::holder::{self, CoreHello, HeldTerm, HolderWelcome, Msg};
 use krill_protocol::paths::SessionPaths;
 use krill_protocol::rpc::{Request, Response, RpcError};
-use krill_protocol::wire::{Frame, FrameReader, Kind, MAX_PENDING, WINDOW, encode};
+use krill_protocol::wire::{Frame, FrameReader, Kind, MAX_PENDING, RECOVERY_BYTES, WINDOW, encode};
 use serde_json::{Value, json};
 
 #[path = "rpc/agent.rs"]
@@ -485,6 +485,7 @@ impl MockLink {
             build_id: "rpc-test".into(),
             pid: process::id(),
             draining: false,
+            input_receipts: false,
             terms,
         }));
     }
@@ -1013,6 +1014,187 @@ fn lagged_viewer_is_closed_others_unaffected() {
 }
 
 #[test]
+fn opted_in_viewer_recovers_on_the_same_channel() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let flood_bytes = MAX_PENDING + 2 * WINDOW;
+    let id = daemon.run(
+        &mut client,
+        &format!(
+            "stty -echo; read -r line; head -c {flood_bytes} /dev/zero; printf '\\nRECOVERY-MARKER\\n'; : > flood-ready; read -r line; printf 'LIVE-MARKER\\n'"
+        ),
+    );
+    let channel = channel_id(&client.call(
+        "attach",
+        json!({"id": id, "cols": 80, "rows": 24, "recover": true}),
+    ));
+    client.send(channel, Kind::Data, b"go\n".to_vec());
+    let deadline = Instant::now() + 2 * TIMEOUT;
+    let ready = daemon.home.join("flood-ready");
+    while !ready.is_file() {
+        assert!(
+            Instant::now() < deadline,
+            "terminal did not finish flooding"
+        );
+        thread::sleep(Duration::from_millis(20));
+    }
+    loop {
+        let result = client.call(
+            "term.read",
+            json!({"id": id, "cursor": flood_bytes - 16, "limit": 4}),
+        );
+        if result.to_string().contains("RECOVERY-MARKER") {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "daemon did not receive the flood"
+        );
+        thread::sleep(Duration::from_millis(20));
+    }
+    let mut received = 0;
+    let frame = loop {
+        let frame = client.channel(channel);
+        if frame.kind != Kind::Data {
+            break frame;
+        }
+        received += frame.payload.len();
+        if received >= WINDOW - RECOVERY_BYTES {
+            client.credit(channel, received);
+            received = 0;
+        }
+    };
+    assert_eq!(frame.kind, Kind::Recovery, "recovery closed the attachment");
+    assert_eq!(frame.payload.len(), RECOVERY_BYTES);
+
+    client.send(channel, Kind::Data, b"resume\n".to_vec());
+    let output = client.output(channel, b"LIVE-MARKER");
+    drop(client.call("daemon.stop", json!({})));
+    daemon.wait();
+    assert!(output.windows(15).any(|bytes| bytes == b"RECOVERY-MARKER"));
+}
+
+#[test]
+fn terminal_archive_survives_holder_and_core_exit_until_removal() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let id = daemon.run(&mut client, "printf 'ARCHIVED-OUTPUT\\n'");
+    let exit = client.call("term.wait", json!({"id": id, "for": "exit"}));
+    assert_eq!(exit["satisfied"], true);
+    let deadline = Instant::now() + TIMEOUT;
+    while !client.call("daemon.info", json!({}))["holders"]
+        .as_array()
+        .unwrap()
+        .is_empty()
+    {
+        assert!(Instant::now() < deadline, "holder did not retire");
+        thread::sleep(Duration::from_millis(20));
+    }
+    drop(client.call("daemon.stop", json!({})));
+    daemon.wait();
+    daemon.start("rpc-test");
+    let mut client = daemon.client();
+    let restored = client.call("term.read", json!({"id": id, "cursor": 0}));
+    drop(client.call("rm", json!({"id": id})));
+    drop(client.call("daemon.stop", json!({})));
+    daemon.wait();
+
+    assert_eq!(restored["lines"], json!(["ARCHIVED-OUTPUT"]));
+    let archive = daemon.home.join("terminal-output");
+    assert!(
+        !archive
+            .join(format!("{}-{id}.log", daemon.session))
+            .exists()
+    );
+}
+
+#[test]
+fn archive_recovers_output_after_a_running_holder_is_terminated() {
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let id = daemon.run(
+        &mut client,
+        "stty -echo; printf 'BEFORE-HOLDER-EXIT\\n'; exec /bin/cat",
+    );
+    let channel = client.attach(&id);
+    let _ready = client.output(channel, b"BEFORE-HOLDER-EXIT");
+    let reported = client.call("daemon.info", json!({}))["holders"][0]["pid"]
+        .as_u64()
+        .unwrap()
+        .to_string();
+    drop(client.call("daemon.stop", json!({})));
+    daemon.wait();
+    terminate_fixture_holder(&daemon, &reported);
+
+    daemon.start("rpc-test");
+    let mut client = daemon.client();
+    let restored = client.call("term.read", json!({"id": id, "cursor": 0}));
+    drop(client.call("rm", json!({"id": id})));
+    drop(client.call("daemon.stop", json!({})));
+    daemon.wait();
+    assert_eq!(restored["lines"], json!(["BEFORE-HOLDER-EXIT"]));
+}
+
+fn terminate_fixture_holder(daemon: &Daemon, pid: &str) {
+    let process = Command::new("/bin/ps")
+        .args(["-ww", "-p", pid, "-o", "user=", "-o", "command="])
+        .output()
+        .unwrap();
+    let full = String::from_utf8(process.stdout).unwrap();
+    let (owner, command) = full.trim().split_once(char::is_whitespace).unwrap();
+    let user = Command::new("/usr/bin/id").arg("-un").output().unwrap();
+    assert_eq!(owner, String::from_utf8(user.stdout).unwrap().trim());
+    let prefix = format!("{} hold --socket ", env!("CARGO_BIN_EXE_krill-daemon"));
+    let socket = Path::new(command.trim_start().strip_prefix(&prefix).unwrap());
+    assert_eq!(socket.parent(), Some(daemon.paths.holders_dir.as_path()));
+    drop(UnixStream::connect(socket).unwrap());
+    assert!(
+        Command::new("/bin/kill")
+            .args(["-TERM", pid])
+            .status()
+            .unwrap()
+            .success()
+    );
+
+    let deadline = Instant::now() + TIMEOUT;
+    while UnixStream::connect(socket).is_ok() {
+        assert!(
+            Instant::now() < deadline,
+            "holder socket remained live after SIGTERM"
+        );
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn confirmed_input_reports_partial_write_and_closed_terminal() {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+
+    let mut daemon = Daemon::new();
+    let mut client = daemon.client();
+    let id = daemon.run(&mut client, "stty raw -echo; printf READY; sleep 10");
+    let channel = client.attach(&id);
+    let _ready = client.output(channel, b"READY");
+    let input = vec![b'x'; 128 * 1024];
+    let method = krill_protocol::api::SEND_CONFIRMED;
+    let params = json!({"id": id, "bytes_b64": STANDARD.encode(&input)});
+    let error = client.request(method, params).unwrap_err();
+    let written = error.data.unwrap()["written"].as_u64().unwrap();
+    assert_eq!(error.message, "terminal_input_write_failed");
+    assert!((1..input.len() as u64).contains(&written));
+
+    drop(client.call("kill", json!({"id": id, "signal": 15})));
+    let exit = client.call("term.wait", json!({"id": id, "for": "exit"}));
+    assert_eq!(exit["satisfied"], true);
+    let closed = client
+        .request(method, json!({"id": id, "bytes_b64": "Aw=="}))
+        .unwrap_err();
+    assert_eq!(closed.message, "terminal_input_closed");
+    drop(client.call("daemon.stop", json!({})));
+    daemon.wait();
+}
+
+#[test]
 fn sigterm_shuts_down_and_terminals_survive() {
     let mut daemon = Daemon::new();
     let mut client = daemon.client();
@@ -1290,7 +1472,10 @@ fn failed_receipt_completion_reports_unconfirmed_terminal() {
 
     let mut params = daemon.run_params("exec /bin/cat");
     params["request_id"] = json!("completion-failure");
-    let error = client.request("run", params.clone()).unwrap_err();
+    params["reconcile_registration"] = json!(true);
+    let error = client
+        .request("term.run_idempotent", params.clone())
+        .unwrap_err();
     assert_eq!(error.message, krill_protocol::errors::REQUEST_UNCONFIRMED);
     let terminals = client.call("ls", json!({}));
     let expected = terminals.pointer("/terms/0/id").unwrap();
@@ -1298,8 +1483,18 @@ fn failed_receipt_completion_reports_unconfirmed_terminal() {
         error.data.as_ref().and_then(|data| data.get("terminal")),
         Some(expected)
     );
-    let retry = client.request("run", params).unwrap_err();
+    let retry = client
+        .request("term.run_idempotent", params.clone())
+        .unwrap_err();
     assert_eq!(retry.message, krill_protocol::errors::REQUEST_UNCONFIRMED);
+    assert_eq!(client.call("ls", json!({})), terminals);
+    store
+        .write(|tx| {
+            tx.execute_batch("DROP TRIGGER reject_completion")?;
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(client.call("term.run_idempotent", params)["id"], *expected);
     assert_eq!(client.call("ls", json!({})), terminals);
 }
 
@@ -1335,7 +1530,23 @@ fn lost_spawn_ack_returns_replayable_unconfirmed_terminal() {
         Some(&json!(terminal))
     );
     ack.send(()).unwrap();
-    assert_eq!(client.request("run", params).unwrap_err(), error);
+    assert_eq!(client.request("run", params.clone()).unwrap_err(), error);
+    let deadline = Instant::now() + TIMEOUT;
+    while client.call("ls", json!({})).pointer("/terms/0/state") != Some(&json!("running")) {
+        assert!(
+            Instant::now() < deadline,
+            "late spawn acknowledgment was lost"
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(
+        client
+            .request("term.run_idempotent", params.clone())
+            .unwrap_err(),
+        error
+    );
+    params["reconcile_registration"] = json!(true);
+    assert_eq!(client.call("term.run_idempotent", params)["id"], terminal);
     let _stopped = client.call("daemon.stop", json!({}));
     daemon.wait();
     mock.join().unwrap();

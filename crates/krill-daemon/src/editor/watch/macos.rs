@@ -14,7 +14,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use kqueue::{Event, EventData, EventFilter, FilterFlag, Ident, Watcher};
-use krill_core::editor::MAX_OPEN_DOCS;
+use krill_ide::editor::MAX_OPEN_DOCS;
 use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
 
 use crate::editor::docs::Watch;

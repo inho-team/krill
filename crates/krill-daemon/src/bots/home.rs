@@ -4,7 +4,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use krill_core::bots::registry::{Bot, BotRole};
+use krill_ai::bots::registry::{Bot, BotRole};
 
 use super::memory::Snapshot;
 use crate::wiki::wiki_root;
@@ -154,7 +154,7 @@ fn write_memory_line(text: &mut String, line: &str) {
 mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use krill_core::bots::registry::BotAgent;
+    use krill_ai::bots::registry::BotAgent;
 
     use super::*;
 

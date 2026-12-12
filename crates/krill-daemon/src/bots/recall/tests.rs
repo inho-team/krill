@@ -101,12 +101,7 @@ fn recall_skips_tool_output() {
     let path = dir.path().join("claude.jsonl");
     fs::write(&path, "{\"type\":\"user\",\"message\":{\"content\":[{\"type\":\"tool_result\",\"content\":\"secret output\"}]}}\n").unwrap();
     let sources = [session(1, "claude", Some(&path))];
-    assert!(
-        search(dir.path(), &sources, "secret")
-            .result
-            .hits
-            .is_empty()
-    );
+    assert_eq!(search(dir.path(), &sources, "secret").result.hits, []);
 }
 
 #[test]
@@ -224,7 +219,7 @@ fn recall_rejects_a_codex_archive_redirected_outside_its_home() {
     fs::write(outside.join("rollout-a.jsonl"), format!("{row}\n")).unwrap();
     std::os::unix::fs::symlink(&outside, home.join("archived_sessions")).unwrap();
     let found = search(dir.path(), &[session(1, "codex", Some(&old))], "deployment");
-    assert!(found.result.hits.is_empty());
+    assert_eq!(found.result.hits, []);
     assert!(found.relocated.is_empty());
     assert_eq!(found.result.expired.unwrap().sessions, 1);
 }

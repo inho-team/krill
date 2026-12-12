@@ -15,7 +15,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
 
-use krill_core::editor::file::hash;
+use krill_ide::editor::file::hash;
 
 use super::Client;
 

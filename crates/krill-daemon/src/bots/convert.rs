@@ -1,10 +1,10 @@
 //! Conversions between core bot types and their wire forms.
 
-use krill_core::bots::agenda::{AgendaItem, AgendaKind};
-use krill_core::bots::inbox::{InboxItem, InboxKind};
-use krill_core::bots::jobs::{Job, JobRun, Notify, RunStatus};
-use krill_core::bots::registry::{Bot, BotAgent, BotRole};
-use krill_core::bots::tickets::{EventKind, Priority, Ticket, TicketEvent, TicketStatus};
+use krill_ai::bots::agenda::{AgendaItem, AgendaKind};
+use krill_ai::bots::inbox::{InboxItem, InboxKind};
+use krill_ai::bots::jobs::{Job, JobRun, Notify, RunStatus};
+use krill_ai::bots::registry::{Bot, BotAgent, BotRole};
+use krill_ai::bots::tickets::{EventKind, Priority, Ticket, TicketEvent, TicketStatus};
 use krill_protocol::bots::{
     WireAgendaItem, WireAgendaKind, WireBot, WireBotAgent, WireBotRole, WireEventKind,
     WireInboxItem, WireInboxKind, WireJob, WireJobRun, WireNotify, WirePriority, WireRunStatus,

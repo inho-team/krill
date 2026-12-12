@@ -8,8 +8,10 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use krill_core::holder::{self, HolderConfig};
 use krill_core::platform::Listener;
+use krill_ide::holder::{self, HolderConfig};
+use krill_ide::terminal_archive::Archive;
+use krill_protocol::paths::SessionPaths;
 
 fn main() -> ExitCode {
     if let Err(error) = run() {
@@ -56,6 +58,7 @@ fn hold(mut args: impl Iterator<Item = OsString>) -> Result<(), Box<dyn Error>> 
         _ => return Err("usage: krill-daemon hold --socket <path>".into()),
     };
     krill_protocol::socket::validate_path(&socket)?;
+    let archive = Archive::new(&SessionPaths::resolve()?);
     let listener = Listener::bind(&socket)?;
     let _exit = holder::run(
         listener,
@@ -67,6 +70,7 @@ fn hold(mut args: impl Iterator<Item = OsString>) -> Result<(), Box<dyn Error>> 
             // Based on herdr-core v0.1.23 (d214843) crates/herdr-core/src/restart.rs, Apache-2.0.
             // Service managers own core restart. Unmanaged automatic restart is inactive as well.
             restart_core: None,
+            archive: Some(archive),
         },
     )?;
     Ok(())

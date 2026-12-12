@@ -366,6 +366,10 @@ impl Output {
     pub(super) fn finish(&mut self) {
         self.subscribers.clear();
     }
+
+    pub(super) fn discard_tail(&mut self) {
+        self.tail.discard();
+    }
 }
 
 #[cfg(test)]
