@@ -73,6 +73,12 @@
 - `scripts/check-rust.sh`는 `krill-desktop` 시험 전에 `krill-daemon`을 빌드한다.
 - 반영 뒤 `scripts/check-rust.sh` 통과: Rust 시험 1,574개 통과, 실패 0개, 기본 제외 6개. PR #9 검사 19개 통과.
 
+## 2026-12-12 브리지 통합 테스트의 holder 정리
+
+- 터미널을 여는 두 브리지 테스트에서 `kill` RPC가 신호를 전달하자마자 픽스처가 데몬을 종료하고 임시 세션을 지웠다. 데몬이 `Exited`를 받고 `Release`를 보내기 전에 연결이 끊기면, holder는 다음 데몬이 인수할 수 있도록 종료된 터미널의 상태를 보존한다.
+- 픽스처는 테스트 자식 프로세스가 끝나면 격리 세션의 holder에 직접 접속해 터미널을 해제하고 소켓이 제거될 때까지 기다린다. `cargo test -p krill-bridge`의 테스트 37개가 통과했다. 워크트리에서 실행한 holder는 수정 전에는 테스트 전후 0개에서 2개로 늘었고, 수정 후에는 전후 모두 0개였다.
+- `RUST_TEST_THREADS=2 CARGO_BUILD_JOBS=4 scripts/check-rust.sh`에서 테스트 1,582개가 통과했고 6개가 제외됐다. 전체 검사 뒤에도 이 워크트리에서 실행한 브리지 holder는 남지 않았다.
+
 ## 2026-12-12 기기 연결 상태 Rust 이전(MachineWatch)
 
 브랜치 `feat/mobile-machine-watch`(`main` `724f7266`에서 분기)에서 Dart `MachineState`가 맡던 기기 연결 상태 기계를 Rust로 옮겼다. [설계](../superpowers/specs/2026-12-11-krill-machine-watch-design.md)
