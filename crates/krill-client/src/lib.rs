@@ -6,6 +6,7 @@ pub mod events;
 pub mod watch;
 
 mod connection;
+mod editor;
 mod error;
 mod filesystem;
 mod platform;

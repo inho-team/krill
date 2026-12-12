@@ -4,20 +4,25 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
+use std::time::Duration;
 
-use krill_ide::search::{self, TextQuery};
+use krill_ide::search::{self, SearchError, TextQuery};
 use krill_protocol::api::Event;
+use krill_protocol::editor::{SearchEnd, SearchEndStatus, SearchSkipped};
 use krill_protocol::errors::SEARCH_TOO_MANY;
 
-use crate::runtime::diagnostic;
-
 use super::{ConnId, EditorError, Outbox};
+
+mod quick;
+
+pub(crate) use quick::QuickSearches;
 
 pub(crate) const MAX_SEARCHES: usize = 4;
 
 #[derive(Default)]
 pub(crate) struct Searches {
     state: Arc<Mutex<State>>,
+    pub(crate) quick: QuickSearches,
 }
 
 #[derive(Default)]
@@ -36,6 +41,7 @@ impl Searches {
         &self,
         conn: ConnId,
         query: TextQuery,
+        budget: Duration,
         outbox: Arc<Outbox>,
     ) -> Result<u64, EditorError> {
         let cancelled = Arc::new(AtomicBool::new(false));
@@ -66,7 +72,7 @@ impl Searches {
             .name("editor-search".into())
             .spawn(move || {
                 let _slot = slot;
-                run(id, conn, &query, &outbox, &cancelled);
+                run(id, conn, &query, &outbox, &cancelled, budget);
             })?;
         Ok(id)
     }
@@ -83,6 +89,7 @@ impl Searches {
     }
 
     pub(crate) fn cancel_conn(&self, conn: ConnId) {
+        self.quick.cancel(conn);
         let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         for active in state.active.values().filter(|active| active.conn == conn) {
             active.cancelled.store(true, Ordering::Release);
@@ -90,11 +97,13 @@ impl Searches {
     }
 
     pub(crate) fn is_empty(&self) -> bool {
-        self.state
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .active
-            .is_empty()
+        self.quick.is_empty()
+            && self
+                .state
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .active
+                .is_empty()
     }
 }
 
@@ -114,9 +123,16 @@ impl Drop for Slot {
     }
 }
 
-fn run(id: u64, conn: ConnId, query: &TextQuery, outbox: &Outbox, cancelled: &AtomicBool) {
+fn run(
+    id: u64,
+    conn: ConnId,
+    query: &TextQuery,
+    outbox: &Outbox,
+    cancelled: &AtomicBool,
+    budget: Duration,
+) {
     let mut delivered = true;
-    let result = search::text(query, cancelled, &mut |hits| {
+    let mut send = |hits| {
         delivered = outbox.send(
             conn,
             Event::SearchHits {
@@ -125,27 +141,43 @@ fn run(id: u64, conn: ConnId, query: &TextQuery, outbox: &Outbox, cancelled: &At
                 done: false,
                 truncated: false,
                 incomplete: false,
+                end: None,
             },
         );
         delivered
-    });
-    let (truncated, incomplete) = match result {
-        Ok(end) => (end.truncated, end.incomplete || end.cancelled),
-        Err(error) => {
-            diagnostic(format_args!("cannot complete editor search: {error:?}"));
-            (false, true)
-        }
     };
-    if delivered {
-        let _sent = outbox.send(
-            conn,
-            Event::SearchHits {
-                id,
-                hits: Vec::new(),
-                done: true,
-                truncated,
-                incomplete,
-            },
-        );
+    let mut end =
+        search::text_with_budget(query, cancelled, &mut send, budget).unwrap_or_else(failed);
+    if !delivered {
+        end.status = SearchEndStatus::Failed;
+        end.reason = Some("the result stream could not accept a batch".into());
+    }
+    let _sent = outbox.send(
+        conn,
+        Event::SearchHits {
+            id,
+            hits: Vec::new(),
+            done: true,
+            truncated: end.status == SearchEndStatus::ResultCap,
+            incomplete: end.reason.is_some()
+                || end.skipped.unreadable > 0
+                || matches!(
+                    end.status,
+                    SearchEndStatus::TimedOut | SearchEndStatus::Cancelled
+                ),
+            end: Some(end),
+        },
+    );
+}
+
+fn failed(error: SearchError) -> SearchEnd {
+    let reason = match error {
+        SearchError::Invalid(reason) => reason,
+        SearchError::Io(error) => error.to_string(),
+    };
+    SearchEnd {
+        status: SearchEndStatus::Failed,
+        reason: Some(reason),
+        skipped: SearchSkipped::default(),
     }
 }

@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use crate::agent::{AgentSession, Prompt};
-use crate::editor::{DocEventKind, Holder, SearchHit};
+use crate::editor::{DocDiskStatus, DocEventKind, Holder, SearchEnd, SearchHit};
 use crate::text::Change;
 
 pub use crate::browser::{BROWSER_CLOSE, BROWSER_EXEC};
@@ -623,6 +623,9 @@ pub enum Event {
         holder: Option<Holder>,
         /// Known disk hash, or none on a disk event reporting deletion.
         disk_hash: Option<String>,
+        /// Why the disk file cannot be loaded, when reported by the sender.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        disk_status: Option<DocDiskStatus>,
         /// New absolute document path on a rename event.
         new_path: Option<String>,
     },
@@ -640,6 +643,9 @@ pub enum Event {
         /// Whether cancellation or a scan error prevented full coverage.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         incomplete: bool,
+        /// Terminal status and diagnostics, available on the last batch.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        end: Option<SearchEnd>,
     },
     /// A language server notification or replyable request.
     #[serde(rename = "lsp")]

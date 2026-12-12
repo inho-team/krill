@@ -4,8 +4,8 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-use krill_ide::search::{BATCH_HITS, MAX_HITS, SearchError, TextEnd, TextQuery, files, text};
-use krill_protocol::editor::SearchHit;
+use krill_ide::search::{BATCH_HITS, MAX_HITS, SearchError, TextQuery, files, text};
+use krill_protocol::editor::{SearchEnd, SearchEndStatus, SearchHit};
 
 struct Tree(PathBuf);
 
@@ -55,7 +55,7 @@ impl Drop for Tree {
     clippy::unwrap_used,
     reason = "Only successful searches are collected by this helper"
 )]
-fn collect(query: &TextQuery) -> (Vec<SearchHit>, Vec<usize>, TextEnd) {
+fn collect(query: &TextQuery) -> (Vec<SearchHit>, Vec<usize>, SearchEnd) {
     let mut hits = Vec::new();
     let mut sizes = Vec::new();
     let end = text(query, &AtomicBool::new(false), &mut |mut batch| {
@@ -140,7 +140,7 @@ fn stops_at_ten_thousand_hits_and_bounds_batches() {
     tree.put("sample", "foo\n".repeat(MAX_HITS + 1));
     let (hits, batches, end) = collect(&tree.query("foo"));
     assert_eq!(hits.len(), MAX_HITS);
-    assert!(end.truncated && !end.cancelled);
+    assert_eq!(end.status, SearchEndStatus::ResultCap);
     assert!(batches.iter().all(|batch| *batch <= BATCH_HITS));
 }
 
@@ -156,7 +156,7 @@ fn cancel_flag_stops_walk() {
         true
     })
     .unwrap();
-    assert!(end.cancelled);
+    assert_eq!(end.status, SearchEndStatus::Cancelled);
     assert_eq!(batches, 1);
 }
 

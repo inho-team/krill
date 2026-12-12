@@ -38,7 +38,10 @@ pub enum FileError {
     /// The path does not refer to a regular file.
     NotAFile,
     /// The file exceeds the read limit.
-    TooLarge,
+    TooLarge {
+        /// Observed size, at least the number of bytes already read.
+        size_bytes: u64,
+    },
     /// An operating system error occurred.
     Io(io::Error),
 }
@@ -67,12 +70,17 @@ pub fn load(path: &Path) -> Result<Loaded, FileError> {
     let file = File::open(path).map_err(read_error)?;
     check_metadata(&file.metadata().map_err(read_error)?)?;
     let mut bytes = Vec::new();
-    let _len = file
+    let _len = (&file)
         .take(READ_MAX_BYTES + 1)
         .read_to_end(&mut bytes)
         .map_err(read_error)?;
     if bytes.len() as u64 > READ_MAX_BYTES {
-        return Err(FileError::TooLarge);
+        let observed = bytes.len() as u64;
+        return Err(FileError::TooLarge {
+            size_bytes: file
+                .metadata()
+                .map_or(observed, |meta| meta.len().max(observed)),
+        });
     }
     let hash = hash(&bytes);
     if bytes.contains(&0) {
@@ -93,7 +101,9 @@ fn check_metadata(metadata: &fs::Metadata) -> Result<(), FileError> {
         return Err(FileError::NotAFile);
     }
     if metadata.len() > READ_MAX_BYTES {
-        return Err(FileError::TooLarge);
+        return Err(FileError::TooLarge {
+            size_bytes: metadata.len(),
+        });
     }
     Ok(())
 }
@@ -258,7 +268,9 @@ mod tests {
             .unwrap()
             .set_len(READ_MAX_BYTES + 1)
             .unwrap();
-        assert!(matches!(load(&file), Err(FileError::TooLarge)));
+        assert!(
+            matches!(load(&file), Err(FileError::TooLarge { size_bytes }) if size_bytes == READ_MAX_BYTES + 1)
+        );
     }
 
     #[test]

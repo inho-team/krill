@@ -91,17 +91,28 @@ pub(super) fn dispatch<'a>(
     request: Request,
 ) -> Reply<'a> {
     match request.method.as_str() {
+        krill_protocol::editor::SEARCH_FILES
+            if request
+                .params
+                .get("query")
+                .is_some_and(|value| !value.is_null()) =>
+        {
+            editor::search::dispatch_ranked(server, &context, &request)
+        }
         krill_protocol::bots::BOT_RECALL => {
-            return bots::memory::recall_dispatch(server, &context, request);
+            bots::memory::recall_dispatch(server, &context, request)
         }
         krill_protocol::lsp::LSP_REQUEST
         | krill_protocol::lsp::LSP_CANCEL
         | krill_protocol::lsp::LSP_NOTIFY
         | krill_protocol::lsp::LSP_REPLY
         | krill_protocol::lsp::LSP_STATUS
-        | krill_protocol::lsp::LSP_STOP => return lsp::dispatch(server, &context, request),
-        _ => {}
+        | krill_protocol::lsp::LSP_STOP => lsp::dispatch(server, &context, request),
+        _ => dispatch_call(server, context, request),
     }
+}
+
+fn dispatch_call<'a>(server: &'a Server, context: CallContext<'_>, request: Request) -> Reply<'a> {
     let CallContext {
         peer,
         desktop,

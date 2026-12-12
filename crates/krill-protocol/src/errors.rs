@@ -238,6 +238,8 @@ pub const INVALID_RANGE: &str = "invalid_range";
 
 /// The daemon is already running the maximum number of searches.
 pub const SEARCH_TOO_MANY: &str = "search_too_many";
+/// A ranked file search was superseded or its connection closed.
+pub const SEARCH_CANCELLED: &str = "search_cancelled";
 
 /// The requested language server is unavailable.
 pub const LSP_UNAVAILABLE: &str = "lsp_unavailable";

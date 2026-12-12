@@ -4,12 +4,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use krill_ide::editor::MAX_OPEN_DOCS;
 use krill_ide::editor::file::{self, FileError, Loaded, StagedWrite};
+use krill_ide::editor::{MAX_OPEN_DOCS, READ_MAX_BYTES};
 use krill_protocol::api::Event;
 use krill_protocol::editor::{
-    DocEventKind, DocLeaseResult, DocOpenResult, DocRecoveryEntry, DocTextResult, EditApplyResult,
-    Holder,
+    DocDiskStatus, DocEventKind, DocLeaseResult, DocOpenResult, DocRecoveryEntry, DocTextResult,
+    EditApplyResult, Holder,
 };
 use krill_protocol::text::{self, Change, LineIndex, Range, TextError};
 use krill_protocol::{errors, wire};
@@ -68,6 +68,7 @@ pub(super) struct Doc {
     pub(super) version: i64,
     disk_hash: Option<String>,
     observed_hash: Option<String>,
+    disk_status: Option<DocDiskStatus>,
     recovery_origin: Option<PathBuf>,
     checkpointed: bool,
     pub(super) dirty: bool,
@@ -177,6 +178,7 @@ impl DocStore {
                 changes: None,
                 holder: doc.holder().cloned(),
                 disk_hash: doc.observed_hash.clone(),
+                disk_status: doc.disk_status,
                 new_path: Some(wire_path(new)),
             },
         );
@@ -234,6 +236,9 @@ impl DocStore {
 
     pub(crate) fn open(&self, actor: &Actor, path: &Path) -> Result<DocOpenResult, EditorError> {
         let mut state = self.lock();
+        if state.docs.contains_key(path) {
+            self.disk_changed_locked(&mut state, path);
+        }
         let State { docs, observers } = &mut *state;
         if !docs.contains_key(path) {
             if docs.len() >= MAX_OPEN_DOCS {
@@ -268,14 +273,16 @@ impl DocStore {
     }
 
     fn restore_draft(&self, path: &Path, recovered: Recovered) -> Result<Doc, EditorError> {
-        let observed = match load_watched(path) {
-            Ok(Loaded::Text { hash, .. } | Loaded::Binary { hash }) => Some(hash),
-            Err(FileError::NotFound | FileError::NotAFile | FileError::TooLarge) => None,
+        let (observed, status) = match load_watched(path) {
+            Ok(Loaded::Text { hash, .. }) => (Some(hash), None),
+            Ok(Loaded::Binary { hash }) => (Some(hash), Some(DocDiskStatus::Binary)),
+            Err(FileError::TooLarge { size_bytes }) => (None, Some(read_limit(size_bytes))),
+            Err(FileError::NotFound | FileError::NotAFile) => (None, None),
             Err(FileError::Io(error)) => {
                 diagnostic(format_args!(
                     "cannot check disk when recovering editor draft: {error}"
                 ));
-                None
+                (None, None)
             }
         };
         if observed
@@ -285,7 +292,7 @@ impl DocStore {
             self.recovery.discard(path)?;
             return Doc::load(path);
         }
-        Ok(Doc::recovered(path, recovered, observed))
+        Ok(Doc::recovered(path, recovered, observed, status))
     }
 
     fn mark_dirty(&self, doc: &mut Doc) {
@@ -297,6 +304,7 @@ impl DocStore {
     fn mark_disk_removed(&self, path: &Path, doc: &mut Doc) {
         doc.disk_hash = None;
         doc.observed_hash = None;
+        doc.disk_status = None;
         if doc.dirty {
             self.mark_dirty(doc);
         }
@@ -556,6 +564,7 @@ impl DocStore {
         let hash = file::hash(doc.text.as_bytes());
         doc.disk_hash = Some(hash.clone());
         doc.observed_hash.clone_from(&doc.disk_hash);
+        doc.disk_status = None;
         doc.dirty = false;
         self.discard_recovery(doc);
         for observer in observers {
@@ -589,14 +598,15 @@ impl DocStore {
         let Some(doc) = docs.get_mut(path) else {
             return;
         };
-        let disk = match load_watched(path) {
+        let (disk, status) = match load_watched(path) {
             Ok(Loaded::Text {
                 text,
                 hash,
                 read_only,
-            }) => Some((text, hash, read_only)),
-            Ok(Loaded::Binary { .. })
-            | Err(FileError::NotFound | FileError::NotAFile | FileError::TooLarge) => None,
+            }) => (Some((text, hash, read_only)), None),
+            Ok(Loaded::Binary { .. }) => (None, Some(DocDiskStatus::Binary)),
+            Err(FileError::TooLarge { size_bytes }) => (None, Some(read_limit(size_bytes))),
+            Err(FileError::NotFound | FileError::NotAFile) => (None, None),
             Err(FileError::Io(error)) => {
                 diagnostic(format_args!(
                     "cannot reread watched editor document: {error}"
@@ -605,10 +615,11 @@ impl DocStore {
             }
         };
         let hash = disk.as_ref().map(|(_, hash, _)| hash.as_str());
-        if hash == doc.observed_hash.as_deref() {
+        if hash == doc.observed_hash.as_deref() && status == doc.disk_status {
             return;
         }
         doc.observed_hash = hash.map(str::to_owned);
+        doc.disk_status = status;
         if !doc.dirty
             && let Some((text, hash, read_only)) = disk
         {
@@ -664,6 +675,7 @@ impl DocStore {
             changes: changes.map(<[Change]>::to_vec),
             holder: doc.holder().cloned(),
             disk_hash: doc.observed_hash.clone(),
+            disk_status: doc.disk_status,
             new_path: None,
         };
         if event_size(&event) > DOC_EVENT_BYTES
@@ -701,6 +713,7 @@ impl Doc {
             version: 1,
             disk_hash: Some(hash.clone()),
             observed_hash: Some(hash),
+            disk_status: None,
             recovery_origin: None,
             checkpointed: false,
             dirty: false,
@@ -710,12 +723,18 @@ impl Doc {
         })
     }
 
-    fn recovered(path: &Path, recovered: Recovered, observed: Option<String>) -> Self {
+    fn recovered(
+        path: &Path,
+        recovered: Recovered,
+        observed: Option<String>,
+        disk_status: Option<DocDiskStatus>,
+    ) -> Self {
         Self {
             read_only: file::exceeds_edit_limit(&recovered.text),
             text: recovered.text,
             version: 1,
             observed_hash: observed,
+            disk_status,
             disk_hash: recovered.disk_hash,
             recovery_origin: Some(path.to_path_buf()),
             checkpointed: true,
@@ -732,6 +751,7 @@ impl Doc {
             text: self.text.clone(),
             disk_hash: self.observed_hash.clone(),
             disk_changed: self.observed_hash != self.disk_hash,
+            disk_status: self.disk_status,
             dirty: self.dirty,
             lease: self.holder().cloned(),
             you: actor.holder.clone(),
@@ -779,9 +799,17 @@ impl Doc {
         self.text = text;
         self.disk_hash = Some(hash.clone());
         self.observed_hash = Some(hash);
+        self.disk_status = None;
         self.dirty = false;
         self.read_only = read_only;
         self.version += 1;
+    }
+}
+
+fn read_limit(size_bytes: u64) -> DocDiskStatus {
+    DocDiskStatus::TooLarge {
+        size_bytes,
+        limit_bytes: READ_MAX_BYTES,
     }
 }
 

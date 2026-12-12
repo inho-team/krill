@@ -23,7 +23,7 @@ use super::{Server, value};
 
 mod apply;
 mod documents;
-mod search;
+pub(super) mod search;
 
 pub(super) fn call(
     server: &Server,
