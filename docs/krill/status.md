@@ -2,7 +2,7 @@
 
 ## 전체 현황
 
-이 절은 짧게 유지한다. 작업별 기록은 아래 날짜별 절에 쌓는다. 기준은 2026-12-12, 버전은 0.3.0이다.
+이 절은 짧게 유지한다. 작업별 기록은 아래 날짜별 절에 쌓는다. 기준은 2026-12-13, 버전은 0.3.0이다.
 
 **크레이트:** `krill-protocol`(와이어 타입), `krill-core`(데몬 공통 기반), `krill-ide`(IDE 엔진), `krill-ai`(AI 엔진), `krill-daemon`(데몬·holder 바이너리), `krill-client`(데몬 연결), `krill-editor`(프런트엔드 공용 편집기 로직), `krill`(CLI), `krill-bridge`(Flutter 브리지), `krill-desktop`(gpui 데스크톱, 골격 단계). 앱은 `app/`(Flutter, macOS·Windows·iOS·Android)에 있다.
 
@@ -21,15 +21,43 @@
 - 앱 Inbox 승인(위키 묶음·봇 메모리 제안·orchestration 결정 답하기, `inbox`·`decision` 푸시. Android 알림 수신과 탭 이동은 2026-12-11 에뮬레이터에서 확인)
 - 성숙도 1단계(orca 대조 뒤 조용한 실패·데이터 손실 막기, [계획](maturity/plan.md))
 - 성숙도 2단계 데몬·엔진(파일·git 감시, 목록 다음 페이지, 빠른 열기 서버 검색, 검색 종료 상태, 대형·바이너리 판별)과 3단계 모바일(푸시 열람 기준·재시도, 채팅 이전 이력·전송 확인, 연결 주소 우선순위·재시도)
+- 성숙도 3단계 나머지(사용량 한도 관측 시각·출처·실패, 잠자기 방지 갱신·재시도, Unix 포어그라운드 그룹 종료, macOS computer use 권한 확인 공유·기한)
 - 기기 연결 상태 Rust 이전(MachineWatch: Dart `MachineState`의 상태 기계를 `krill-client::watch`로, Windows 실기 미확인)
 
 **남은 계획:**
 
-- 성숙도 2단계 화면 항목(Rust 데스크톱으로 넘김), 3단계 나머지(사용량 관측, 잠자기 방지, 포어그라운드 프로세스 그룹 종료, Windows computer use·내장 브라우저 수명주기), 4단계 공유 위키([계획](maturity/plan.md))
+- 성숙도 2단계 화면 항목과 내장 브라우저 탭 수명주기(Rust 데스크톱으로 넘김), 4단계 공유 위키(구현 계획 PR #19 검토 중, [계획](maturity/plan.md))
 - Rust 데스크톱 전환 3단계 이후(gpui `krill-desktop`, [설계](../superpowers/specs/2026-12-11-krill-rust-desktop-design.md))
-- 공유 위키 구현([설계](../superpowers/specs/2026-12-11-krill-shared-wiki-design.md))
 - 봇 대화 원문 보관
-- 보류: Linux 검증, macOS Developer ID 서명
+- 보류: Linux 검증, macOS Developer ID 서명, Windows computer use(2026-12-13 사용자 재확인)
+
+## 2026-12-13 성숙도 3단계 나머지
+
+[계획](maturity/plan.md) 3단계의 남은 항목을 했다. 사용자 결정(2026-12-13)으로 Windows computer use는 지원하지 않는 상태를 유지하고, 내장 브라우저 탭 수명주기는 Rust 데스크톱 요구사항으로 넘겼다. 대신 에이전트 보고서 8절의 macOS 권한 확인 항목을 더했다. 묶음마다 실패를 먼저 재현하는 시험을 쓰고 고쳤다.
+
+| 묶음 | 내용 |
+| --- | --- |
+| 3D 사용량 관측 | `usage.limits` 공급자마다 선택 필드 `source`(`claude_hook`·`codex_local_log`, 확인되면 런타임·계정)와 `failure`를 더했다. `observed_ms`는 그 출처의 마지막 성공 시각이다. 같은 출처의 마지막 성공값은 구간이 만료될 때까지 보존하고, 계정·런타임이 바뀌면 버린다. 통계 로그 탐색은 요청이 시작한 작업 스레드가 하고 첫 조회는 기다리지 않는다 |
+| 3E 잠자기 방지 | 표시 상태가 같아도 새 `Working` 보고마다 유효 기간을 갱신한다. 재시작 때 복원·재생한 상태는 갱신으로 치지 않는다. 잠자기 방지 실행이 실패하면 기존 제어 스레드가 5초부터 5분까지 간격을 늘려 재시도한다 |
+| 3F 포어그라운드 그룹 종료 | Unix에서 터미널을 닫거나 종료 신호를 보낼 때 PTY의 포어그라운드 그룹을 확인하고, 같은 세션 소속일 때만 신호를 보낸 뒤 유예 후 남으면 SIGKILL로 끝낸다. 셸 자체에 보내는 기존 신호는 그대로다 |
+| 3G macOS 권한 확인 | `permissionStatus`를 동시에 부르면 진행 중인 확인을 공유하고, 실제 helper 실행은 최소 5초 간격, 허용 결과는 3초 재사용, 5초 기한을 넘기면 그 helper만 종료한다 |
+| 데스크톱 시험 | `spawn_then_list_shows_running_shell`이 가끔 시간 초과로 실패했다. 시작을 마친 대화형 셸은 기본 종료 신호 SIGTERM을 무시하므로 시험이 SIGKILL을 보내게 고쳤다(Rust 데스크톱 세션, 제품 코드 변경 없음) |
+
+### 검증
+
+- 통합(PR #24, `4fa59f9e`): `scripts/check-rust.sh` 통과(Rust 1,666개 통과, 6개 제외), 릴리스 빌드, Windows 대상 교차 clippy, 생성 바인딩 차이 없음, `flutter analyze`, Flutter 537개, re_editor 93개 통과. PR CI 19개 통과.
+- 3F는 Windows에서 `Pty`에 `Drop`이 없어 `drop(pty.take())`가 lint에 걸렸다. 통합 때 `*pty = None;`으로 고쳤다.
+- 새 `unsafe`는 한 곳이다. `crates/krill-core/src/platform/unix.rs`의 `member_in_session`이 macOS `proc_listpgrppids`로 그룹 구성원을 읽어 세션 소속을 확인한다(`// SAFETY:` 주석 있음).
+
+### 메모리
+
+- 3D: 쉬는 데몬 RSS 13,536→13,296 KiB(차이 없음). 한도 보고·조회 64회 뒤 중앙값 +560 KiB(디버그 빌드, Codex 로그 읽기 버퍼를 할당기가 붙잡은 것으로 본다(추정)). 공급자마다 최신 요약 하나만 둔다.
+- 3E: macOS 런타임 상태 384→416 B. 3F: holder `Process` 48→64 B. 3G: 증가 없음. 새 상주 스레드·프로세스는 없다.
+
+### 남은 것
+
+- 기본 종료 신호(SIGTERM)는 시작을 마친 대화형 셸을 끝내지 못한다. `krill kill`의 기본 신호를 바꿀지는 정하지 않았다.
+- 4단계 공유 위키 구현 계획(PR #19)의 열린 질문 세 가지를 사용자에게 물었다.
 
 ## 2026-12-12 성숙도 2단계 데몬·엔진과 3단계 모바일
 
