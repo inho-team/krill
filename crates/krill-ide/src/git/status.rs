@@ -73,7 +73,12 @@ pub fn diff(path: &Path, file: &str, staged: bool) -> Result<GitDiff, GitError> 
     Ok(patch(bytes, limited))
 }
 
-pub(super) fn worktree_root(path: &Path) -> Result<PathBuf, GitError> {
+/// Resolves a directory to the root of its Git worktree.
+///
+/// # Errors
+///
+/// Returns a Git error if the path has no worktree or cannot be read.
+pub fn worktree_root(path: &Path) -> Result<PathBuf, GitError> {
     match path.metadata() {
         Ok(meta) if meta.is_dir() => {}
         Ok(_) => return Err(GitError::not_a_repository()),

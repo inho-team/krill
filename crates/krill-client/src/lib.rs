@@ -7,6 +7,7 @@ pub mod watch;
 
 mod connection;
 mod error;
+mod filesystem;
 mod platform;
 mod remote;
 mod startup;

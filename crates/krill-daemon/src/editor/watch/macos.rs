@@ -1,4 +1,4 @@
-//! Watches only registered files and their immediate parents on macOS.
+//! Watches registered files, their immediate parents and selected directories on macOS.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -8,10 +8,9 @@ use std::os::unix::fs::MetadataExt;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::sync::{Arc, Condvar, Mutex, PoisonError, Weak};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use kqueue::{Event, EventData, EventFilter, FilterFlag, Ident, Watcher};
 use krill_ide::editor::MAX_OPEN_DOCS;
@@ -20,15 +19,15 @@ use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
 use crate::editor::docs::Watch;
 use crate::runtime::diagnostic;
 
-use super::{ChangeCallback, DEBOUNCE, WorkerCount, normalize};
+use super::{Batch, ChangeCallback, DEBOUNCE, Key, MAX_TARGETS, WorkerCount, normalize};
 
 const VNODE: EventFilter = EventFilter::EVFILT_VNODE;
 const READ: EventFilter = EventFilter::EVFILT_READ;
 
-type Slot = Mutex<Option<Active>>;
+type Slot = (Mutex<Option<Active>>, Condvar);
 
 pub(crate) fn reserve_descriptors() {
-    let target = u64::try_from(2 * MAX_OPEN_DOCS).unwrap_or_default() + 256;
+    let target = u64::try_from(2 * (MAX_OPEN_DOCS + MAX_TARGETS)).unwrap_or_default() + 256;
     let limit = getrlimit(Resource::Nofile);
     let Some(current) = limit.current else {
         return;
@@ -66,26 +65,18 @@ pub(crate) struct FileWatcher {
 }
 
 struct Active {
-    commands: Sender<Command>,
     wake: UnixStream,
-    paths: BTreeSet<PathBuf>,
-}
-
-enum Command {
-    Add(PathBuf),
-    Remove(PathBuf),
+    paths: BTreeMap<Key, usize>,
+    requested: u64,
+    applied: u64,
+    failed: BTreeSet<Key>,
 }
 
 impl Active {
-    fn send(&self, command: Command) -> io::Result<()> {
-        self.commands
-            .send(command)
-            .map_err(|_| io::ErrorKind::BrokenPipe)?;
+    fn notify(&mut self) {
+        self.requested = self.requested.wrapping_add(1);
         let mut wake = &self.wake;
-        match wake.write_all(&[1]) {
-            Err(error) if error.kind() == io::ErrorKind::WouldBlock => Ok(()),
-            result => result,
-        }
+        drop(wake.write_all(&[1]));
     }
 }
 
@@ -102,255 +93,296 @@ impl FileWatcher {
         self.workers.load(Ordering::Acquire) != 0
     }
 
-    fn try_watch(&self, path: &Path) -> io::Result<()> {
-        let mut slot = self.active.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(active) = slot.as_mut() {
-            if active.paths.contains(path) {
-                return Ok(());
+    pub(crate) fn track(&self, key: &Key) -> io::Result<()> {
+        let mut slot = lock(&self.active.0);
+        let Some(active) = slot.as_mut() else {
+            *slot = Some(self.start(key)?);
+            return Ok(());
+        };
+        if let Some(count) = active.paths.get_mut(key) {
+            *count += 1;
+            if active.failed.contains(key) {
+                active.notify();
             }
-            active.send(Command::Add(path.to_path_buf()))?;
-            let _added = active.paths.insert(path.to_path_buf());
-        } else {
-            *slot = Some(self.start(path)?);
+            return Ok(());
         }
+        let limit = MAX_TARGETS + usize::from(key.is_document()) * MAX_OPEN_DOCS;
+        if active.paths.len() >= limit {
+            return Err(io::Error::other("watch target limit reached"));
+        }
+        let _added = active.paths.insert(key.clone(), 1);
+        active.notify();
         Ok(())
     }
 
-    fn start(&self, path: &Path) -> io::Result<Active> {
+    pub(crate) fn release(&self, key: &Key) {
+        let mut slot = lock(&self.active.0);
+        if let Some(active) = slot.as_mut()
+            && let Some(count) = active.paths.get_mut(key)
+        {
+            *count -= 1;
+            if *count == 0 {
+                let _removed = active.paths.remove(key);
+                active.notify();
+            }
+        }
+    }
+
+    pub(crate) fn failed(&self, keys: &BTreeSet<Key>) -> Vec<Key> {
+        let mut slot = lock(&self.active.0);
+        if let Some(generation) = slot.as_ref().map(|active| active.requested) {
+            slot = self
+                .active
+                .1
+                .wait_while(slot, |active| {
+                    active
+                        .as_ref()
+                        .is_some_and(|active| active.applied < generation)
+                })
+                .unwrap_or_else(PoisonError::into_inner);
+        }
+        keys.iter()
+            .filter(|key| {
+                slot.as_ref().is_none_or(|active| {
+                    active.failed.contains(*key) || !active.paths.contains_key(*key)
+                })
+            })
+            .cloned()
+            .collect()
+    }
+
+    fn start(&self, key: &Key) -> io::Result<Active> {
         let (wake, read) = UnixStream::pair()?;
         wake.set_nonblocking(true)?;
         read.set_nonblocking(true)?;
-        let (send, receive) = mpsc::channel();
         let mut watcher = Watcher::new()?;
         watcher.add_fd(read.as_raw_fd(), READ, FilterFlag::empty())?;
         let mut state = State {
             watcher,
             paths: BTreeMap::new(),
-            pending: BTreeSet::new(),
+            physical: BTreeMap::new(),
+            pending: Batch::default(),
         };
-        state.register(path)?;
+        state.register(key)?;
+        state.watcher.watch()?;
         let callback = Arc::clone(&self.callback);
         let slot = Arc::downgrade(&self.active);
         let count = WorkerCount::new(Arc::clone(&self.workers));
         let _thread = thread::Builder::new()
             .name("editor-watch".into())
-            .spawn(move || {
-                run(state, read, &receive, &slot, &*callback, count);
-            })?;
+            .spawn(move || run(state, read, &slot, &*callback, count))?;
         Ok(Active {
-            commands: send,
             wake,
-            paths: BTreeSet::from([path.to_path_buf()]),
+            paths: BTreeMap::from([(key.clone(), 1)]),
+            requested: 0,
+            applied: 0,
+            failed: BTreeSet::new(),
         })
     }
 }
 
 impl Watch for FileWatcher {
     fn watch(&self, path: &Path) {
-        if let Err(error) = self.try_watch(path) {
-            diagnostic(format_args!(
-                "skipping editor file watch for {}: {error}",
-                path.display()
-            ));
+        if let Err(error) = self.track(&Key::document(path)) {
+            diagnostic(format_args!("cannot watch editor file: {error}"));
         }
     }
 
     fn unwatch(&self, path: &Path) {
-        let mut slot = self.active.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(active) = slot.as_mut()
-            && active.paths.remove(path)
-            && let Err(error) = active.send(Command::Remove(path.to_path_buf()))
-        {
-            diagnostic(format_args!("cannot remove editor file watch: {error}"));
-        }
+        self.release(&Key::document(path));
     }
 }
 
 struct State {
     watcher: Watcher,
-    paths: BTreeMap<PathBuf, WatchedFile>,
-    pending: BTreeSet<PathBuf>,
+    paths: BTreeMap<Key, PathBuf>,
+    physical: BTreeMap<PathBuf, Physical>,
+    pending: Batch,
 }
 
-struct WatchedFile {
-    normalized: PathBuf,
+struct Physical {
+    refs: usize,
     identity: Option<(u64, u64)>,
 }
 
 impl State {
-    fn register(&mut self, path: &Path) -> io::Result<()> {
-        let normalized = normalize(path).ok_or(io::ErrorKind::NotFound)?;
-        let parent = normalized.parent().ok_or(io::ErrorKind::NotFound)?;
-        let new_parent = !self
-            .paths
-            .values()
-            .any(|file| file.normalized.parent() == Some(parent));
-        if new_parent {
-            add(&mut self.watcher, parent)?;
-        }
-        let mut file = WatchedFile {
-            normalized,
-            identity: None,
-        };
-        let result = refresh(&mut self.watcher, &mut file).and_then(|_| self.watcher.watch());
-        if result.is_ok() {
-            let _prior = self.paths.insert(path.to_path_buf(), file);
+    fn register(&mut self, key: &Key) -> io::Result<()> {
+        let normalized = if key.is_directory() {
+            key.path.canonicalize()?
         } else {
-            if new_parent && let Some(parent) = file.normalized.parent() {
-                let _removed = self.watcher.remove_filename(parent, VNODE);
-            }
-            let _removed = self.watcher.remove_filename(&file.normalized, VNODE);
-        }
-        result
-    }
-
-    fn remove(&mut self, path: &Path) {
-        let Some(file) = self.paths.remove(path) else {
-            return;
+            normalize(&key.path).ok_or(io::ErrorKind::NotFound)?
         };
-        let _removed = self.watcher.remove_filename(&file.normalized, VNODE);
-        let _obsolete = self.pending.remove(path);
-        if let Some(parent) = file.normalized.parent()
-            && !self
-                .paths
-                .values()
-                .any(|file| file.normalized.parent() == Some(parent))
-        {
-            let _removed = self.watcher.remove_filename(parent, VNODE);
+        let parent = normalized.parent();
+        if let Some(parent) = parent {
+            self.retain(parent, true)?;
         }
-    }
-
-    fn event(&mut self, event: Event) {
-        match (event.ident, event.data) {
-            (Ident::Filename(_, name), EventData::Vnode(_)) => self.changed(Path::new(&name)),
-            (_, EventData::Error(error)) => {
-                diagnostic(format_args!("editor kqueue event failed: {error}"));
+        if let Err(error) = self.retain(&normalized, key.is_directory()) {
+            if let Some(parent) = parent {
+                self.release(parent);
             }
-            _ => {}
+            return Err(error);
+        }
+        let _old = self.paths.insert(key.clone(), normalized);
+        Ok(())
+    }
+
+    fn retain(&mut self, path: &Path, required: bool) -> io::Result<()> {
+        if let Some(physical) = self.physical.get_mut(path) {
+            physical.refs += 1;
+            return Ok(());
+        }
+        let identity = identity(path)?;
+        if required && identity.is_none() {
+            return Err(io::ErrorKind::NotFound.into());
+        }
+        if identity.is_some() {
+            add(&mut self.watcher, path)?;
+        }
+        let _old = self
+            .physical
+            .insert(path.to_path_buf(), Physical { refs: 1, identity });
+        Ok(())
+    }
+
+    fn release(&mut self, path: &Path) {
+        if let Some(physical) = self.physical.get_mut(path) {
+            physical.refs -= 1;
+            if physical.refs == 0 {
+                let _old = self.physical.remove(path);
+                drop(self.watcher.remove_filename(path, VNODE));
+            }
         }
     }
 
-    fn changed(&mut self, target: &Path) {
-        let mut rearmed = false;
-        for (path, file) in self.paths.iter_mut().filter(|(_, file)| {
-            file.normalized == target || file.normalized.parent() == Some(target)
-        }) {
-            let Ok(changed) =
-                refresh(&mut self.watcher, file).inspect_err(|error| skipped(path, error))
-            else {
+    fn remove(&mut self, key: &Key) {
+        if let Some(path) = self.paths.remove(key) {
+            self.release(&path);
+            if let Some(parent) = path.parent() {
+                self.release(parent);
+            }
+            let _removed = self.pending.changed.remove(key);
+        }
+    }
+
+    fn changed(&mut self, path: &Path) {
+        let (mut rearm, lost) = refresh(&mut self.watcher, &mut self.physical, path);
+        self.pending.lost |= lost;
+        for (key, watched) in &self.paths {
+            if watched == path {
+                self.pending.push(key);
                 continue;
-            };
-            rearmed |= changed;
-            if changed || file.normalized == target {
-                let _added = self.pending.insert(path.clone());
+            }
+            if watched.parent() != Some(path) {
+                continue;
+            }
+            let (changed, lost) = refresh(&mut self.watcher, &mut self.physical, watched);
+            self.pending.lost |= lost;
+            rearm |= changed;
+            if changed {
+                self.pending.push(key);
             }
         }
-        if rearmed && let Err(error) = self.watcher.watch() {
-            diagnostic(format_args!("cannot rearm editor file watches: {error}"));
+        if rearm && self.watcher.watch().is_err() {
+            self.pending.lost = true;
         }
     }
 
-    fn commands(&mut self, receive: &Receiver<Command>) {
-        for command in receive.try_iter() {
-            match command {
-                Command::Add(path) => self.register_queued(path),
-                Command::Remove(path) => self.remove(&path),
+    fn synchronize(&mut self, desired: &BTreeSet<Key>) -> BTreeSet<Key> {
+        let obsolete: Vec<_> = self
+            .paths
+            .keys()
+            .filter(|key| !desired.contains(*key))
+            .cloned()
+            .collect();
+        for key in obsolete {
+            self.remove(&key);
+        }
+        let mut failed = BTreeSet::new();
+        let mut added = false;
+        for key in desired {
+            if self.paths.contains_key(key) {
+                continue;
+            }
+            if self.register(key).is_err() {
+                let _added = failed.insert(key.clone());
+                continue;
+            }
+            added = true;
+            if key.is_document() {
+                self.pending.push(key);
             }
         }
-    }
-
-    fn register_queued(&mut self, path: PathBuf) {
-        if let Err(error) = self.register(&path) {
-            skipped(&path, &error);
-        } else {
-            let _added = self.pending.insert(path);
+        if added && self.watcher.watch().is_err() {
+            failed.extend(desired.iter().cloned());
         }
+        failed
     }
-
-    fn next(
-        &mut self,
-        read: &mut UnixStream,
-        receive: &Receiver<Command>,
-        delay: Option<Duration>,
-    ) -> Activity {
-        let Some(event) = self.watcher.poll_forever(delay) else {
-            return Activity::File;
-        };
-        if !matches!(event.ident, Ident::Fd(fd) if fd == read.as_raw_fd()) {
-            self.event(event);
-            return Activity::File;
-        }
-        if !drain(read) {
-            return Activity::Closed;
-        }
-        self.commands(receive);
-        Activity::Command
-    }
-}
-
-#[derive(PartialEq)]
-enum Activity {
-    File,
-    Command,
-    Closed,
 }
 
 fn run(
-    state: State,
+    mut state: State,
     mut read: UnixStream,
-    receive: &Receiver<Command>,
     slot: &Weak<Slot>,
     callback: &ChangeCallback,
-    count: WorkerCount,
+    _count: WorkerCount,
 ) {
-    let mut state = Some(state);
-    let mut count = Some(count);
     let mut deadline = None;
-    while let Some(current) = state.as_mut() {
-        let delay = deadline.map(|end: Instant| end.saturating_duration_since(Instant::now()));
-        let activity = current.next(&mut read, receive, delay);
-        if activity == Activity::Closed {
+    loop {
+        let wait = deadline.map(|end: Instant| end.saturating_duration_since(Instant::now()));
+        if let Some(event) = state.watcher.poll_forever(wait)
+            && !process(event, &mut state, &mut read, slot)
+        {
             return;
         }
         if deadline.is_some_and(|end| Instant::now() >= end) {
             deadline = None;
-            for path in std::mem::take(&mut current.pending) {
-                callback(&path);
-            }
+            callback(std::mem::take(&mut state.pending));
         }
-        if deadline.is_none() && !current.pending.is_empty() {
+        if deadline.is_none() && state.pending.dirty() {
             deadline = Some(Instant::now() + DEBOUNCE);
-        }
-        if activity == Activity::Command && stop_if_empty(slot, &mut state, &mut count) {
-            return;
         }
     }
 }
 
-fn stop_if_empty(
-    slot: &Weak<Slot>,
-    state: &mut Option<State>,
-    count: &mut Option<WorkerCount>,
-) -> bool {
-    let Some(active) = slot.upgrade() else {
-        return true;
-    };
-    let mut active = active.lock().unwrap_or_else(PoisonError::into_inner);
-    if active.as_ref().is_some_and(|item| !item.paths.is_empty()) {
-        return false;
+fn process(event: Event, state: &mut State, read: &mut UnixStream, slot: &Weak<Slot>) -> bool {
+    match (event.ident, event.data) {
+        (Ident::Fd(fd), _) if fd == read.as_raw_fd() => return drain(read) && apply(state, slot),
+        (Ident::Filename(_, name), EventData::Vnode(_)) => state.changed(Path::new(&name)),
+        (_, EventData::Error(_)) => state.pending.lost = true,
+        _ => {}
     }
-    // Close the queue before another opener is allowed to start a worker.
-    drop(state.take());
-    drop(count.take());
-    *active = None;
     true
 }
 
-fn skipped(path: &Path, error: &io::Error) {
-    diagnostic(format_args!(
-        "skipping editor file watch for {}: {error}",
-        path.display()
-    ));
+fn apply(state: &mut State, slot: &Weak<Slot>) -> bool {
+    let Some(slot) = slot.upgrade() else {
+        return false;
+    };
+    let (desired, generation) = {
+        let mut active = lock(&slot.0);
+        let Some(current) = active.as_ref() else {
+            return false;
+        };
+        if current.paths.is_empty() {
+            let _old = active.take();
+            slot.1.notify_all();
+            return false;
+        }
+        (current.paths.keys().cloned().collect(), current.requested)
+    };
+    let failed = state.synchronize(&desired);
+    let mut active = lock(&slot.0);
+    if let Some(active) = active.as_mut() {
+        state.pending.lost |= !failed.is_empty() && failed != active.failed;
+        active.failed = failed;
+        active.applied = generation;
+        slot.1.notify_all();
+    }
+    true
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn drain(read: &mut UnixStream) -> bool {
@@ -365,24 +397,46 @@ fn drain(read: &mut UnixStream) -> bool {
     }
 }
 
-fn refresh(watcher: &mut Watcher, file: &mut WatchedFile) -> io::Result<bool> {
-    let identity = match fs::symlink_metadata(&file.normalized) {
-        Ok(metadata) if metadata.is_file() => Some((metadata.dev(), metadata.ino())),
-        Ok(_) => None,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
-        Err(error) => return Err(error),
+fn identity(path: &Path) -> io::Result<Option<(u64, u64)>> {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.is_file() || metadata.is_dir() => {
+            Ok(Some((metadata.dev(), metadata.ino())))
+        }
+        Ok(_) => Ok(None),
+        Err(error)
+            if matches!(
+                error.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+            ) =>
+        {
+            Ok(None)
+        }
+        Err(error) => Err(error),
+    }
+}
+
+fn refresh(
+    watcher: &mut Watcher,
+    physical: &mut BTreeMap<PathBuf, Physical>,
+    path: &Path,
+) -> (bool, bool) {
+    let Some(file) = physical.get_mut(path) else {
+        return (false, false);
+    };
+    let Ok(identity) = identity(path) else {
+        return (false, true);
     };
     if identity == file.identity {
-        return Ok(false);
+        return (false, false);
     }
     if file.identity.take().is_some() {
-        let _removed = watcher.remove_filename(&file.normalized, VNODE);
+        drop(watcher.remove_filename(path, VNODE));
     }
-    if identity.is_some() {
-        add(watcher, &file.normalized)?;
+    if identity.is_some() && add(watcher, path).is_err() {
+        return (true, true);
     }
     file.identity = identity;
-    Ok(true)
+    (true, false)
 }
 
 fn add(watcher: &mut Watcher, path: &Path) -> io::Result<()> {

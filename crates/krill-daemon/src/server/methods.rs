@@ -12,9 +12,10 @@ use krill_protocol::agent::{
     ChatSubscribeResult, PROMPT_ANSWER, PromptAnswerParams,
 };
 use krill_protocol::api::{self, Empty};
-use krill_protocol::fs::FS_LIST;
+use krill_protocol::fs::{FS_LIST, FS_WATCH};
 use krill_protocol::git::{
     GIT_BLAME, GIT_DIFF, GIT_LOG_FILE, GIT_REVERT_HUNK, GIT_SHOW, GIT_STAGE_HUNK, GIT_STATUS,
+    GIT_WATCH_STATUS,
 };
 use krill_protocol::hello::PROTOCOL;
 #[cfg(unix)]
@@ -124,7 +125,7 @@ pub(super) fn dispatch<'a>(
             wake,
         ),
         AGENT_SESSION_REPORT => report_session(server, params(request.params)),
-        FS_LIST => params(request.params).and_then(|params| fs::list(&params)),
+        FS_LIST | FS_WATCH | GIT_WATCH_STATUS => fs::call(server, peer, request, wake),
         GIT_STATUS => params(request.params).and_then(|params| git::status(&params)),
         GIT_DIFF => params(request.params).and_then(|params| git::diff(&params)),
         GIT_BLAME | GIT_LOG_FILE | GIT_SHOW | GIT_STAGE_HUNK | GIT_REVERT_HUNK => {

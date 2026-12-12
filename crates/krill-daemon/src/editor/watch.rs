@@ -1,5 +1,6 @@
-//! File notifications scoped to open documents and their parent directories.
+//! Shared, on-demand file notifications for documents, Files and Changes.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -16,7 +17,73 @@ pub(crate) use macos::{FileWatcher, reserve_descriptors};
 pub(crate) use portable::FileWatcher;
 
 const DEBOUNCE: Duration = Duration::from_millis(100);
-type ChangeCallback = dyn Fn(&Path) + Send + Sync;
+const MAX_TARGETS: usize = 4096;
+const MAX_PENDING: usize = 128;
+type ChangeCallback = dyn Fn(Batch) + Send + Sync;
+
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(crate) struct Key {
+    pub(crate) path: PathBuf,
+    kind: Kind,
+}
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+enum Kind {
+    Document,
+    File,
+    Directory,
+}
+
+impl Key {
+    fn document(path: &Path) -> Self {
+        Self {
+            path: path.to_path_buf(),
+            kind: Kind::Document,
+        }
+    }
+
+    pub(crate) fn is_document(&self) -> bool {
+        self.kind == Kind::Document
+    }
+
+    pub(crate) fn is_directory(&self) -> bool {
+        self.kind == Kind::Directory
+    }
+
+    pub(crate) fn file(path: &Path) -> Self {
+        Self {
+            path: path.to_path_buf(),
+            kind: Kind::File,
+        }
+    }
+
+    pub(crate) fn directory(path: &Path) -> Self {
+        Self {
+            path: path.to_path_buf(),
+            kind: Kind::Directory,
+        }
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Batch {
+    pub(crate) changed: BTreeSet<Key>,
+    pub(crate) lost: bool,
+}
+
+impl Batch {
+    fn push(&mut self, key: &Key) {
+        if self.changed.len() < MAX_PENDING {
+            let _added = self.changed.insert(key.clone());
+        } else if !self.changed.contains(key) {
+            self.lost = true;
+        }
+    }
+
+    fn dirty(&self) -> bool {
+        self.lost || !self.changed.is_empty()
+    }
+}
 
 fn normalize(path: &Path) -> Option<PathBuf> {
     Some(path.parent()?.canonicalize().ok()?.join(path.file_name()?))
@@ -46,7 +113,7 @@ mod tests {
     use std::sync::mpsc::{self, Receiver};
     use std::time::{Duration, Instant};
 
-    use super::FileWatcher;
+    use super::{Batch, FileWatcher, Key};
     use crate::editor::docs::Watch;
 
     const EVENT_WAIT: Duration = Duration::from_secs(2);
@@ -66,9 +133,7 @@ mod tests {
             let path = dir.join("a.txt");
             fs::write(&path, "old").unwrap();
             let (send, messages) = mpsc::channel();
-            let watcher = FileWatcher::new(Box::new(move |path| {
-                let _result = send.send((path.to_path_buf(), fs::read(path).ok()));
-            }));
+            let watcher = FileWatcher::new(Box::new(move |batch| send_changes(&send, batch)));
             watcher.watch(&path);
             Self {
                 path,
@@ -86,6 +151,13 @@ mod tests {
             })
             .find(|(_, bytes)| bytes.as_deref() == expected);
             assert_eq!(event.map(|(path, _)| path), Some(self.path.clone()));
+        }
+    }
+
+    fn send_changes(send: &mpsc::Sender<(PathBuf, Option<Vec<u8>>)>, batch: Batch) {
+        for key in batch.changed {
+            let bytes = fs::read(&key.path).ok();
+            let _result = send.send((key.path, bytes));
         }
     }
 
@@ -140,6 +212,24 @@ mod tests {
             std::thread::sleep(Duration::from_millis(5));
         }
         assert!(!f.watcher.is_running());
+    }
+
+    #[test]
+    fn directory_watch_reports_child_creation_beside_an_open_document() {
+        let fixture = Fixture::new();
+        let directory = Key::directory(fixture.path.parent().unwrap());
+        fixture.watcher.track(&directory).unwrap();
+        assert_eq!(
+            fixture
+                .watcher
+                .failed(&std::collections::BTreeSet::from([directory.clone()])),
+            []
+        );
+        fs::write(fixture.path.with_file_name("new.txt"), b"new").unwrap();
+        let changed = fixture.messages.recv_timeout(EVENT_WAIT).unwrap();
+        assert_eq!(changed, (directory.path.clone(), None));
+        fixture.watcher.release(&directory);
+        assert!(fixture.watcher.is_running());
     }
 
     #[test]

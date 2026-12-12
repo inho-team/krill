@@ -30,7 +30,7 @@ pub use history::{branches, log, show_commit};
 pub use pick::{PickKind, pick, sequence};
 pub use porcelain::GitWorktree;
 pub use push::push;
-pub use status::{diff, status};
+pub use status::{diff, status, worktree_root};
 pub use write::{checkout, commit, commit_observed, ensure_committable, stage, unstage};
 
 use krill_protocol::git::GitOperation;
