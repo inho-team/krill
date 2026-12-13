@@ -3317,6 +3317,7 @@ name = "krill-client"
 version = "0.3.0"
 dependencies = [
  "base64 0.22.1",
+ "getrandom 0.4.4",
  "krill-daemon",
  "krill-protocol",
  "mio",
