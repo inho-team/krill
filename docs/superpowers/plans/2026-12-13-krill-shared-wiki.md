@@ -202,14 +202,15 @@
 **목표:** 설계 1·3·5·6절의 판정을 I/O 없는 순수 함수로 만든다. 데몬 묶음(4E–4K)은 이 함수만 불러 판단한다.
 
 **파일:**
-- Modify: `crates/krill-ai/src/wiki/share.rs`, `share/format.rs`, `share/rules.rs`, `share/plan.rs`, `share/names.rs`
+- Modify: `crates/krill-ai/src/wiki/share.rs`, `share/format.rs`, `share/rules.rs`, `share/plan.rs`, `share/names.rs`, `crates/krill-ai/Cargo.toml`
 - Test: 각 파일의 `#[cfg(test)]`과 `crates/krill-ai/tests/share_rules.rs`
 
 **인터페이스(Produces):**
-- `format.rs`(TOML, serde): `CuratorFile { host: String, epoch: u64 }`, `HostsFile { hosts: Vec<HostEntry { id, name, public_key: String /* base64 */ }> }`, `ResolvedFile { notes: Vec<i64>, raw: Vec<i64> }`, `ToHostFile { batch: i64, changes: Vec<ToHostChange { path, op, base_hash, content }> }`, `OutboxNote { id, at, actor, source, body, host_hint: bool }`, `OutboxRaw { id, kind, name, added_at }`(파일은 `raw/<id>/<name>`), `EditPatch { id, target_ref, base_commit, paths }`(패치 본문은 `edits/<id>.patch`), `AppliedFile { batch, results: Vec<(String, AppliedResult)> }`, `HostFile { id, name, addresses, krill_version }`. 각 형식에 `parse(&str) -> Result<Self, ShareError>`와 `render(&self) -> String`이 있다.
-- `rules.rs`: `RefKind::classify(name, self_id) -> RefKind`(`Main`, `Host { id, own: bool }`, `Legacy { id }`, `Orphan`, `Other`). `accept(kind, old: Option<&Tip>, new: &Tip, ff: bool, epochs: EpochPair) -> Acceptance`. `Acceptance`는 `FastForward`, `Create`, `EpochTakeover { orphan_ref: String }`, `SplitDetected { orphan_ref: String }`, `Reject(&'static str)` 중 하나다. 규칙은 설계 6절 4번과 3절을 그대로 따른다. 자기 호스트 ref는 `Reject("own_ref")`, legacy가 이미 있으면 `Reject("legacy_exists")`, 그 밖의 ref는 `Reject("unknown_ref")`다.
-- `plan.rs`: `to_send(mine: &[RefTip], theirs: &[RefTip], have: impl Fn(&str) -> bool, ancestor: impl Fn(&str, &str) -> bool) -> SendPlan { refs: Vec<String>, not: Vec<String> }`. `ingest_new(outbox_ids: &[(String, i64)], known: &BTreeSet<(String, i64)>) -> Vec<(String, i64)>`. `deletable(outbox_ids, resolved: &ResolvedFile) -> Vec<i64>`. `retry_after(prev: Option<u64>) -> u64`(30초에서 시작해 두 배씩, 최대 1800초). `give_up(unreachable_since, now) -> bool`(7일).
-- `names.rs`: `host_id(public_key) -> String`(core와 같은 `h_` 규칙). `folder_name(name) -> String`: 소문자 ASCII 영숫자와 `-`만 남기고 나머지는 `-`로 바꾼 뒤 연속을 하나로 줄이며 최대 32자로 자른다. 비면 호스트 id를 쓴다. `assign_folders(hosts: &[(id, name, paired_at)]) -> BTreeMap<id, folder>`: 충돌하면 페어링이 늦은 쪽에 `-2`, `-3`을 붙인다. `host_page_path(folder, rel) -> String`(`hosts/<folder>/pages/…`), `split_host_path(path) -> Option<(folder, rel)>`. `.krill/` 경로 판정은 `is_internal(path)`다.
+- `format.rs`(TOML, serde): `CuratorFile { host: String, epoch: u64 }`, `HostsFile { hosts: Vec<HostEntry { id, name, public_key: String /* base64 */ }> }`, `ResolvedFile { notes: Vec<i64>, raw: Vec<i64> }`, `ToHostFile { batch: i64, changes: Vec<ToHostChange { path, op, base_hash, content }> }`, `OutboxNote { id, at, actor, source, body, host_hint: bool }`, `OutboxRaw { id, kind, name, added_at }`(파일은 `raw/<id>/<name>`), `EditPatch { id, target_ref, base_commit, paths }`(패치 본문은 `edits/<id>.patch`), `AppliedFile { batch, results: Vec<(String, AppliedResult)> }`, `HostFile { id, name, addresses, krill_version }`. 기존 `toml` 의존성에 `display` 기능을 켠다. 각 형식에 `parse(&str) -> Result<Self, ShareError>`와 `render(&self) -> Result<String, ShareError>`를 제공한다.
+- `rules.rs`: `RefKind::classify(name, self_id) -> RefKind`(`Main`, `Host { id, own: bool }`, `Legacy { id }`, `Orphan`, `Other`). `accept(kind, old: Option<&Tip>, new: &Tip, ff: bool, epochs: EpochPair) -> Acceptance`. `Tip`은 4A의 `RefTip`이고, `EpochPair { self_id, old, new }`에 받는 호스트 id와 두 epoch를 넘긴다. `Acceptance`는 `FastForward`, `Create`, `EpochTakeover { orphan_ref: String }`, `SplitDetected { orphan_ref: String }`, `Reject(&'static str)` 중 하나다. 규칙은 설계 6절 4번과 3절을 그대로 따른다. 자기 호스트 ref는 `Reject("own_ref")`, legacy가 이미 있으면 `Reject("legacy_exists")`, 그 밖의 ref는 `Reject("unknown_ref")`다.
+- `plan.rs`: `to_send(mine: &[RefTip], theirs: &[RefTip], have: impl Fn(&str) -> bool, ancestor: impl Fn(&str, &str) -> bool) -> SendPlan { refs: Vec<String>, not: Vec<String> }`. 상대의 `main` 끝이 내 저장소에 없으면 내 `main`을 보낸다. 받는 쪽은 `accept`로 epoch 상승, 분할 여부와 거절을 판정한다. `not`에는 상대가 광고한 끝 중 내 저장소에도 있는 커밋만 넣는다. 분할 커밋을 orphans ref에 보관하면 다음 세션부터 갈라진 `main`을 다시 보내지 않는다. 다른 ref는 상대 끝을 모르면 받기를 기다린다. 두 호스트는 `SyncHello`를 교환한 직후, 받은 bundle을 들이기 전에 각자의 전송 계획을 계산한다.
+- `ingest_new(outbox_ids: &[(String, i64)], known: &BTreeSet<(String, i64)>) -> Vec<(String, i64)>`. `deletable(outbox_ids: OutboxIds<'_>, resolved: &ResolvedFile) -> Vec<i64>`(`Notes(&[i64])`와 `Raw(&[i64])`로 ID를 구분). `retry_after(prev: Option<u64>) -> u64`(30초에서 시작해 두 배씩, 최대 1800초). `give_up(unreachable_since: i64, now: i64) -> bool`(Unix 밀리초 기준 7일).
+- `names.rs`: `host_id(public_key) -> String`(core와 같은 `h_` 규칙). `folder_name(name) -> String`: 소문자 ASCII 영숫자와 `-`만 남기고 나머지는 `-`로 바꾼 뒤 연속을 하나로 줄이며 최대 32자로 자른다. 결과가 비면 `assign_folders`에서 호스트 id를 쓴다. `assign_folders(hosts: &[(id, name, paired_at)]) -> BTreeMap<id, folder>`: 충돌하면 페어링이 늦은 쪽에 `-2`, `-3`을 붙인다. `host_page_path(folder, rel) -> String`(`hosts/<folder>/pages/…`), `split_host_path(path) -> Option<(folder, rel)>`. `.krill/` 경로 판정은 `is_internal(path)`다.
 
 **단계:**
 - [ ] 시험을 먼저 쓴다.
@@ -217,7 +218,8 @@
   - `higher_epoch_divergence_becomes_takeover_with_orphan_ref`(`refs/krill/orphans/<self>/<old_epoch>`)
   - `same_epoch_divergence_is_split_detected`
   - `own_host_ref_is_never_accepted`, `legacy_ref_created_once`, `unknown_refs_dropped`
-  - `send_plan_skips_refs_peer_already_has`, `send_plan_waits_when_peer_ahead`(상대 끝이 내게 없으면 보내지 않는다)
+  - `send_plan_skips_refs_peer_already_has`, `send_plan_waits_when_peer_ahead`(호스트 ref는 상대 끝이 내게 없으면 보내지 않는다)
+  - `diverged_main_is_sent_both_ways`, `split_stops_resending_after_orphan_kept`, `lower_epoch_side_rejects_incoming_older_main`
   - `ingest_skips_known_origin_pairs`, `two_hosts_same_body_ingest_as_two_items`(Review Focus 2)
   - `outbox_deleted_only_after_resolved`
   - `retry_backoff_30s_doubles_to_30min`, `gives_up_after_7_days`

@@ -234,6 +234,7 @@ X가 resolved를 보고 보낼 함의 해당 파일을 지운다
 
 1. 건 쪽과 받은 쪽이 `SyncHello { host_id, refs: [(ref, commit)], pending_batch }`를 주고받는다. `pending_batch`는 보내는 쪽이 담당일 때 자기 대기 묶음 id(없으면 null)이고, 담당이 아니면 늘 null이다.
 2. 각자 상대에게 없는 것을 계산한다. 내 ref 끝이 상대 끝을 조상으로 가지면(또는 상대에게 그 ref가 없으면) 보낼 것이다. 상대 끝 커밋이 내 저장소에 없으면 내가 뒤처졌거나 갈라진 것이니 받기를 기다린다.
+   - `main` 전송 예외는 [구현 계획 4D](../plans/2026-12-13-krill-shared-wiki.md#4d-공유-모델-파일-형식-ref-규칙-보낼-것-계산)를 참고한다.
 3. 보낼 것이 있으면 `git bundle create <임시 파일> <ref…> --not <상대 끝 커밋 중 내게 있는 것…>`을 만들어 64 KB 이하 조각으로 보낸다. 받는 쪽은 임시 파일(`.git/krill-incoming/`)에 쓴다. 한 세션의 받기 상한을 두고 넘으면 끊는다.
 4. 받는 쪽은 `git bundle verify` → `git fetch <파일> '<ref>:refs/krill/incoming/<ref>'` → ref 규칙 검사 → `git update-ref <ref> <new> <old>`(이전 값 비교)로 옮긴다.
    - `main`: fast-forward이고 epoch가 줄지 않을 때만. 3절의 epoch 상승은 예외 처리.
