@@ -8,6 +8,8 @@ pub mod keys;
 pub mod machine;
 pub mod metrics;
 pub mod model;
+pub mod pane;
+pub mod sheet;
 pub mod sidebar;
 pub mod terminal_view;
 pub mod text_field;
