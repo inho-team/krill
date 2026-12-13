@@ -7,6 +7,7 @@ import 'api/chat.dart';
 import 'api/doc.dart';
 import 'api/editor.dart';
 import 'api/editor/lsp.dart';
+import 'api/git/views.dart';
 import 'api/machines.dart';
 import 'api/push.dart';
 import 'api/session.dart';
@@ -212,6 +213,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Command dco_decode_box_autoadd_command(dynamic raw);
 
   @protected
+  GitOperationView dco_decode_box_autoadd_git_operation_view(dynamic raw);
+
+  @protected
   HolderView dco_decode_box_autoadd_holder_view(dynamic raw);
 
   @protected
@@ -224,10 +228,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
+  JobCommitView dco_decode_box_autoadd_job_commit_view(dynamic raw);
+
+  @protected
+  JobOutcomeView dco_decode_box_autoadd_job_outcome_view(dynamic raw);
+
+  @protected
   Position dco_decode_box_autoadd_position(dynamic raw);
 
   @protected
   PrepareRename dco_decode_box_autoadd_prepare_rename(dynamic raw);
+
+  @protected
+  PullRequestView dco_decode_box_autoadd_pull_request_view(dynamic raw);
 
   @protected
   PushScreenView dco_decode_box_autoadd_push_screen_view(dynamic raw);
@@ -287,6 +300,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChatRowView dco_decode_chat_row_view(dynamic raw);
 
   @protected
+  CheckoutView dco_decode_checkout_view(dynamic raw);
+
+  @protected
   CodeAction dco_decode_code_action(dynamic raw);
 
   @protected
@@ -326,7 +342,34 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FsReadView dco_decode_fs_read_view(dynamic raw);
 
   @protected
+  GitBranchesView dco_decode_git_branches_view(dynamic raw);
+
+  @protected
+  GitCommitView dco_decode_git_commit_view(dynamic raw);
+
+  @protected
   GitDiffView dco_decode_git_diff_view(dynamic raw);
+
+  @protected
+  GitEntryView dco_decode_git_entry_view(dynamic raw);
+
+  @protected
+  GitJobView dco_decode_git_job_view(dynamic raw);
+
+  @protected
+  GitLogView dco_decode_git_log_view(dynamic raw);
+
+  @protected
+  GitOperationView dco_decode_git_operation_view(dynamic raw);
+
+  @protected
+  GitPrView dco_decode_git_pr_view(dynamic raw);
+
+  @protected
+  GitShowView dco_decode_git_show_view(dynamic raw);
+
+  @protected
+  GitStatusView dco_decode_git_status_view(dynamic raw);
 
   @protected
   HashView dco_decode_hash_view(dynamic raw);
@@ -348,6 +391,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   InlayHint dco_decode_inlay_hint(dynamic raw);
+
+  @protected
+  JobCommitView dco_decode_job_commit_view(dynamic raw);
+
+  @protected
+  JobOutcomeView dco_decode_job_outcome_view(dynamic raw);
+
+  @protected
+  JobStartedView dco_decode_job_started_view(dynamic raw);
 
   @protected
   LineSpans dco_decode_line_spans(dynamic raw);
@@ -380,6 +432,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<EditStep> dco_decode_list_edit_step(dynamic raw);
 
   @protected
+  List<GitCommitView> dco_decode_list_git_commit_view(dynamic raw);
+
+  @protected
+  List<GitEntryView> dco_decode_list_git_entry_view(dynamic raw);
+
+  @protected
   List<HierarchyItem> dco_decode_list_hierarchy_item(dynamic raw);
 
   @protected
@@ -387,6 +445,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<LineSpans> dco_decode_list_line_spans(dynamic raw);
+
+  @protected
+  List<LocalBranchView> dco_decode_list_local_branch_view(dynamic raw);
 
   @protected
   List<Location> dco_decode_list_location(dynamic raw);
@@ -446,6 +507,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<WatchTerm> dco_decode_list_watch_term(dynamic raw);
 
   @protected
+  LocalBranchView dco_decode_local_branch_view(dynamic raw);
+
+  @protected
   Location dco_decode_location(dynamic raw);
 
   @protected
@@ -476,6 +540,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Command? dco_decode_opt_box_autoadd_command(dynamic raw);
 
   @protected
+  GitOperationView? dco_decode_opt_box_autoadd_git_operation_view(dynamic raw);
+
+  @protected
   HolderView? dco_decode_opt_box_autoadd_holder_view(dynamic raw);
 
   @protected
@@ -488,7 +555,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
 
   @protected
+  JobOutcomeView? dco_decode_opt_box_autoadd_job_outcome_view(dynamic raw);
+
+  @protected
   PrepareRename? dco_decode_opt_box_autoadd_prepare_rename(dynamic raw);
+
+  @protected
+  PullRequestView? dco_decode_opt_box_autoadd_pull_request_view(dynamic raw);
 
   @protected
   PushScreenView? dco_decode_opt_box_autoadd_push_screen_view(dynamic raw);
@@ -542,10 +615,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PathSummary dco_decode_path_summary(dynamic raw);
 
   @protected
+  PickOutcomeView dco_decode_pick_outcome_view(dynamic raw);
+
+  @protected
   Position dco_decode_position(dynamic raw);
 
   @protected
   PrepareRename dco_decode_prepare_rename(dynamic raw);
+
+  @protected
+  PullRequestView dco_decode_pull_request_view(dynamic raw);
 
   @protected
   PushInfoView dco_decode_push_info_view(dynamic raw);
@@ -792,6 +871,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Command sse_decode_box_autoadd_command(SseDeserializer deserializer);
 
   @protected
+  GitOperationView sse_decode_box_autoadd_git_operation_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   HolderView sse_decode_box_autoadd_holder_view(SseDeserializer deserializer);
 
   @protected
@@ -804,10 +888,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
+  JobCommitView sse_decode_box_autoadd_job_commit_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  JobOutcomeView sse_decode_box_autoadd_job_outcome_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Position sse_decode_box_autoadd_position(SseDeserializer deserializer);
 
   @protected
   PrepareRename sse_decode_box_autoadd_prepare_rename(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PullRequestView sse_decode_box_autoadd_pull_request_view(
     SseDeserializer deserializer,
   );
 
@@ -883,6 +982,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChatRowView sse_decode_chat_row_view(SseDeserializer deserializer);
 
   @protected
+  CheckoutView sse_decode_checkout_view(SseDeserializer deserializer);
+
+  @protected
   CodeAction sse_decode_code_action(SseDeserializer deserializer);
 
   @protected
@@ -922,7 +1024,34 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FsReadView sse_decode_fs_read_view(SseDeserializer deserializer);
 
   @protected
+  GitBranchesView sse_decode_git_branches_view(SseDeserializer deserializer);
+
+  @protected
+  GitCommitView sse_decode_git_commit_view(SseDeserializer deserializer);
+
+  @protected
   GitDiffView sse_decode_git_diff_view(SseDeserializer deserializer);
+
+  @protected
+  GitEntryView sse_decode_git_entry_view(SseDeserializer deserializer);
+
+  @protected
+  GitJobView sse_decode_git_job_view(SseDeserializer deserializer);
+
+  @protected
+  GitLogView sse_decode_git_log_view(SseDeserializer deserializer);
+
+  @protected
+  GitOperationView sse_decode_git_operation_view(SseDeserializer deserializer);
+
+  @protected
+  GitPrView sse_decode_git_pr_view(SseDeserializer deserializer);
+
+  @protected
+  GitShowView sse_decode_git_show_view(SseDeserializer deserializer);
+
+  @protected
+  GitStatusView sse_decode_git_status_view(SseDeserializer deserializer);
 
   @protected
   HashView sse_decode_hash_view(SseDeserializer deserializer);
@@ -944,6 +1073,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   InlayHint sse_decode_inlay_hint(SseDeserializer deserializer);
+
+  @protected
+  JobCommitView sse_decode_job_commit_view(SseDeserializer deserializer);
+
+  @protected
+  JobOutcomeView sse_decode_job_outcome_view(SseDeserializer deserializer);
+
+  @protected
+  JobStartedView sse_decode_job_started_view(SseDeserializer deserializer);
 
   @protected
   LineSpans sse_decode_line_spans(SseDeserializer deserializer);
@@ -978,6 +1116,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<EditStep> sse_decode_list_edit_step(SseDeserializer deserializer);
 
   @protected
+  List<GitCommitView> sse_decode_list_git_commit_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<GitEntryView> sse_decode_list_git_entry_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<HierarchyItem> sse_decode_list_hierarchy_item(
     SseDeserializer deserializer,
   );
@@ -987,6 +1135,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<LineSpans> sse_decode_list_line_spans(SseDeserializer deserializer);
+
+  @protected
+  List<LocalBranchView> sse_decode_list_local_branch_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<Location> sse_decode_list_location(SseDeserializer deserializer);
@@ -1050,6 +1203,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<WatchTerm> sse_decode_list_watch_term(SseDeserializer deserializer);
 
   @protected
+  LocalBranchView sse_decode_local_branch_view(SseDeserializer deserializer);
+
+  @protected
   Location sse_decode_location(SseDeserializer deserializer);
 
   @protected
@@ -1082,6 +1238,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Command? sse_decode_opt_box_autoadd_command(SseDeserializer deserializer);
 
   @protected
+  GitOperationView? sse_decode_opt_box_autoadd_git_operation_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   HolderView? sse_decode_opt_box_autoadd_holder_view(
     SseDeserializer deserializer,
   );
@@ -1096,7 +1257,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
+  JobOutcomeView? sse_decode_opt_box_autoadd_job_outcome_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   PrepareRename? sse_decode_opt_box_autoadd_prepare_rename(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PullRequestView? sse_decode_opt_box_autoadd_pull_request_view(
     SseDeserializer deserializer,
   );
 
@@ -1166,10 +1337,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PathSummary sse_decode_path_summary(SseDeserializer deserializer);
 
   @protected
+  PickOutcomeView sse_decode_pick_outcome_view(SseDeserializer deserializer);
+
+  @protected
   Position sse_decode_position(SseDeserializer deserializer);
 
   @protected
   PrepareRename sse_decode_prepare_rename(SseDeserializer deserializer);
+
+  @protected
+  PullRequestView sse_decode_pull_request_view(SseDeserializer deserializer);
 
   @protected
   PushInfoView sse_decode_push_info_view(SseDeserializer deserializer);
@@ -1449,6 +1626,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_command(Command self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_git_operation_view(
+    GitOperationView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_holder_view(
     HolderView self,
     SseSerializer serializer,
@@ -1467,11 +1650,29 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_job_commit_view(
+    JobCommitView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_job_outcome_view(
+    JobOutcomeView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_position(Position self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_prepare_rename(
     PrepareRename self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_pull_request_view(
+    PullRequestView self,
     SseSerializer serializer,
   );
 
@@ -1560,6 +1761,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_chat_row_view(ChatRowView self, SseSerializer serializer);
 
   @protected
+  void sse_encode_checkout_view(CheckoutView self, SseSerializer serializer);
+
+  @protected
   void sse_encode_code_action(CodeAction self, SseSerializer serializer);
 
   @protected
@@ -1611,7 +1815,40 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_fs_read_view(FsReadView self, SseSerializer serializer);
 
   @protected
+  void sse_encode_git_branches_view(
+    GitBranchesView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_git_commit_view(GitCommitView self, SseSerializer serializer);
+
+  @protected
   void sse_encode_git_diff_view(GitDiffView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_git_entry_view(GitEntryView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_git_job_view(GitJobView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_git_log_view(GitLogView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_git_operation_view(
+    GitOperationView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_git_pr_view(GitPrView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_git_show_view(GitShowView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_git_status_view(GitStatusView self, SseSerializer serializer);
 
   @protected
   void sse_encode_hash_view(HashView self, SseSerializer serializer);
@@ -1633,6 +1870,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_inlay_hint(InlayHint self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_job_commit_view(JobCommitView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_job_outcome_view(
+    JobOutcomeView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_job_started_view(
+    JobStartedView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_line_spans(LineSpans self, SseSerializer serializer);
@@ -1677,6 +1929,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_edit_step(List<EditStep> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_git_commit_view(
+    List<GitCommitView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_git_entry_view(
+    List<GitEntryView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_hierarchy_item(
     List<HierarchyItem> self,
     SseSerializer serializer,
@@ -1691,6 +1955,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_line_spans(
     List<LineSpans> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_local_branch_view(
+    List<LocalBranchView> self,
     SseSerializer serializer,
   );
 
@@ -1788,6 +2058,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_local_branch_view(
+    LocalBranchView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_location(Location self, SseSerializer serializer);
 
   @protected
@@ -1826,6 +2102,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_git_operation_view(
+    GitOperationView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_holder_view(
     HolderView? self,
     SseSerializer serializer,
@@ -1844,8 +2126,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_job_outcome_view(
+    JobOutcomeView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_prepare_rename(
     PrepareRename? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_pull_request_view(
+    PullRequestView? self,
     SseSerializer serializer,
   );
 
@@ -1928,10 +2222,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_path_summary(PathSummary self, SseSerializer serializer);
 
   @protected
+  void sse_encode_pick_outcome_view(
+    PickOutcomeView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_position(Position self, SseSerializer serializer);
 
   @protected
   void sse_encode_prepare_rename(PrepareRename self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_pull_request_view(
+    PullRequestView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_push_info_view(PushInfoView self, SseSerializer serializer);

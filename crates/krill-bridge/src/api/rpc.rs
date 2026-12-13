@@ -40,7 +40,7 @@ pub(crate) async fn typed_call_unit<P: Serialize>(
 }
 
 #[cfg(all(test, unix))]
-mod tests {
+pub(crate) mod tests {
     use std::fs;
     use std::io::{Read, Write};
     use std::os::unix::net::{UnixListener, UnixStream};
@@ -113,7 +113,10 @@ mod tests {
         }
     }
 
-    fn run<T>(result: Result<Value, RpcError>, call: impl AsyncFnOnce(&Session) -> T) -> Result<T> {
+    pub(crate) fn run<T>(
+        result: Result<Value, RpcError>,
+        call: impl AsyncFnOnce(&Session) -> T,
+    ) -> Result<T> {
         let (session, server, home) = serve(result)?;
         let output = SimpleAsyncRuntime::default().0.block_on(call(&session));
         server

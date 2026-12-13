@@ -6,6 +6,7 @@
 import '../frb_generated.dart';
 import 'chat.dart';
 import 'doc.dart';
+import 'git/views.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
@@ -156,6 +157,44 @@ abstract class Session implements RustOpaqueInterface {
   /// Returns `rpc:<code>:<message>` when the file cannot be read.
   Future<FsReadView> fsRead({required String path});
 
+  /// Lists local and `origin` branches.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
+  Future<GitBranchesView> gitBranches({required String path});
+
+  /// Switches to an existing branch, or creates one from `start`.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the checkout is refused.
+  Future<CheckoutView> gitCheckout({
+    required String path,
+    required String branch,
+    required bool create,
+    String? start,
+    required String requestId,
+  });
+
+  /// Applies commits onto the current branch.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
+  Future<PickOutcomeView> gitCherryPick({
+    required String path,
+    required List<String> commits,
+    required String requestId,
+  });
+
+  /// Starts a commit job for the staged changes.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the job cannot start.
+  Future<JobStartedView> gitCommit({
+    required String path,
+    required String message,
+    required String requestId,
+  });
+
   /// Reads one file's diff in a working tree.
   ///
   /// With `staged` the index is compared to HEAD, otherwise the working
@@ -167,6 +206,110 @@ abstract class Session implements RustOpaqueInterface {
     required String path,
     required String file,
     required bool staged,
+  });
+
+  /// Reads a recent git job.
+  ///
+  /// # Errors
+  /// Returns `range:job:<value>` for a negative job number, or
+  /// `rpc:<code>:<message>` when the daemon rejects the request.
+  Future<GitJobView> gitJob({required String path, required PlatformInt64 job});
+
+  /// Lists commits reachable from `rev` (HEAD when none), newest first.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
+  Future<GitLogView> gitLog({
+    required String path,
+    required int limit,
+    String? rev,
+    required int skip,
+  });
+
+  /// Reads the GitHub pull request of the current branch.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
+  Future<GitPrView> gitPr({required String path});
+
+  /// Starts a job that opens a pull request for the current branch.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the job cannot start.
+  Future<JobStartedView> gitPrCreate({
+    required String path,
+    required String title,
+    required String body,
+    String? base,
+    required bool draft,
+    required String requestId,
+  });
+
+  /// Starts a push job for the current branch.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the job cannot start.
+  Future<JobStartedView> gitPush({
+    required String path,
+    required String requestId,
+  });
+
+  /// Creates commits that undo the given commits.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
+  Future<PickOutcomeView> gitRevert({
+    required String path,
+    required List<String> commits,
+    required String requestId,
+  });
+
+  /// Continues, skips, or aborts a stopped cherry-pick or revert.
+  ///
+  /// `action` is `continue`, `skip`, or `abort`.
+  ///
+  /// # Errors
+  /// Returns `invalid:sequence action:<action>` for another action, or
+  /// `rpc:<code>:<message>` when the daemon rejects the request.
+  Future<PickOutcomeView> gitSequence({
+    required String path,
+    required String action,
+    required String requestId,
+  });
+
+  /// Reads one commit's message and patch.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the commit cannot be read.
+  Future<GitShowView> gitShowCommit({
+    required String path,
+    required String commit,
+  });
+
+  /// Adds files to the index.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
+  Future<void> gitStage({
+    required String path,
+    required List<String> files,
+    required String requestId,
+  });
+
+  /// Reads a worktree's current Git status.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
+  Future<GitStatusView> gitStatus({required String path});
+
+  /// Removes files from the index, keeping the working copy.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
+  Future<void> gitUnstage({
+    required String path,
+    required List<String> files,
+    required String requestId,
   });
 
   /// Answers a numbered dialog displayed by the agent.

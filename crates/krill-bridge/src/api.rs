@@ -3,6 +3,7 @@
 pub mod chat;
 pub mod doc;
 pub mod editor;
+pub mod git;
 pub mod machines;
 pub mod push;
 pub(crate) mod rpc;
