@@ -519,8 +519,10 @@ impl Workspace {
         else {
             return;
         };
-        let title = model::tab_title(tab, &self.terms);
-        let field = cx.new(|cx| TextField::new(&title, cx));
+        // A tab without its own title opens empty, so Enter does not pin the derived name.
+        let own = tab.title.as_deref().unwrap_or_default();
+        let hint = model::tab_title(tab, &self.terms);
+        let field = cx.new(|cx| TextField::new(own, cx).with_placeholder(hint));
         let events =
             cx.subscribe_in(
                 &field,
