@@ -13722,7 +13722,8 @@ class ChatChannelImpl extends RustOpaque implements ChatChannel {
 
   /// Closes the channel and ends its reader; later calls do nothing.
   ///
-  /// Returns without waiting: the reader is joined on a one-shot thread.
+  /// Returns without waiting: closing the daemon channel writes to the
+  /// socket, so it and the reader join run on a one-shot thread.
   void close() =>
       RustLib.instance.api.crateApiChatChannelChatChannelClose(that: this);
 

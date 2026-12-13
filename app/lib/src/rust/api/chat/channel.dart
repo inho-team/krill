@@ -10,7 +10,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'channel.freezed.dart';
 
-// These functions are ignored because they are not marked as `pub`: `chat_update`, `lock`, `relay`, `shut`
+// These functions are ignored because they are not marked as `pub`: `chat_update`, `in_background`, `lock`, `relay`, `shut`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `drop`, `eq`, `fmt`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `relay_with`
 
@@ -18,7 +18,8 @@ part 'channel.freezed.dart';
 abstract class ChatChannel implements RustOpaqueInterface {
   /// Closes the channel and ends its reader; later calls do nothing.
   ///
-  /// Returns without waiting: the reader is joined on a one-shot thread.
+  /// Returns without waiting: closing the daemon channel writes to the
+  /// socket, so it and the reader join run on a one-shot thread.
   void close();
 
   /// Delivers updates to the sink until the channel closes.

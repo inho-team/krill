@@ -101,23 +101,50 @@ impl ChatChannel {
 
     /// Closes the channel and ends its reader; later calls do nothing.
     ///
-    /// Returns without waiting: the reader is joined on a one-shot thread.
+    /// Returns without waiting: closing the daemon channel writes to the
+    /// socket, so it and the reader join run on a one-shot thread.
     #[frb(sync)]
     pub fn close(&self) {
         drop(self.shut());
     }
 
     fn shut(&self) -> Option<JoinHandle<()>> {
+        // Set before the background close so the reader treats the coming
+        // channel error as an intended shutdown.
         if self.closed.swap(true, Ordering::AcqRel) {
             return None;
         }
-        self.lines.close();
-        let reader = lock(&self.reader).take()?;
-        thread::Builder::new()
-            .name("krill-bridge-chat-close".into())
-            .spawn(move || drop(reader.join()))
-            .ok()
+        let lines = Arc::clone(&self.lines);
+        let reader = lock(&self.reader).take();
+        in_background(move || {
+            lines.close();
+            if let Some(reader) = reader {
+                drop(reader.join());
+            }
+        })
     }
+}
+
+/// Runs `task` on a one-shot thread so the caller never waits on the socket.
+///
+/// Falls back to running it inline when the thread cannot be spawned.
+fn in_background(task: impl FnOnce() + Send + 'static) -> Option<JoinHandle<()>> {
+    let slot = Arc::new(Mutex::new(Some(task)));
+    let shared = Arc::clone(&slot);
+    let spawned = thread::Builder::new()
+        .name("krill-bridge-chat-close".into())
+        .spawn(move || {
+            if let Some(task) = lock(&shared).take() {
+                task();
+            }
+        });
+    if let Ok(handle) = spawned {
+        return Some(handle);
+    }
+    if let Some(task) = lock(&slot).take() {
+        task();
+    }
+    None
 }
 
 impl Drop for ChatChannel {
@@ -179,7 +206,11 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 #[cfg(test)]
 mod tests {
-    use super::{ChatUpdateView, chat_update};
+    use std::sync::mpsc;
+    use std::thread;
+    use std::time::{Duration, Instant};
+
+    use super::{ChatUpdateView, chat_update, in_background};
     use crate::api::chat::{ChatItemView, ChatRoleView, ChatRowView};
 
     #[test]
@@ -241,5 +272,22 @@ mod tests {
             let error = chat_update(line).unwrap_err().to_string();
             assert!(error.starts_with(prefix), "{line}: {error}");
         }
+    }
+
+    #[test]
+    fn close_work_runs_off_the_caller_thread() {
+        let caller = thread::current().id();
+        let (ran, done) = mpsc::channel();
+        let started = Instant::now();
+        // Stands in for a socket write stalled on a full send buffer.
+        let handle = in_background(move || {
+            thread::sleep(Duration::from_secs(2));
+            ran.send(thread::current().id()).unwrap();
+        })
+        .unwrap();
+        assert!(started.elapsed() < Duration::from_secs(1));
+        let worker = done.recv_timeout(Duration::from_secs(10)).unwrap();
+        assert_ne!(worker, caller);
+        handle.join().unwrap();
     }
 }
