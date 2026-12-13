@@ -8,8 +8,8 @@ use futures::channel::mpsc::UnboundedReceiver;
 use gpui::{
     App, AsyncApp, Bounds, Context, ElementInputHandler, EntityInputHandler, FocusHandle, Font,
     FontWeight, Hsla, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, Pixels, Render,
-    SharedString, Task, TextAlign, TextRun, UTF16Selection, WeakEntity, Window, canvas, div, fill,
-    font, point, prelude::*, px, rgb, size,
+    ShapedLine, SharedString, Task, TextAlign, TextRun, UTF16Selection, WeakEntity, Window, canvas,
+    div, fill, font, point, prelude::*, px, rgb, size,
 };
 use krill_client::Client;
 use krill_client::attach::Stream;
@@ -280,14 +280,12 @@ fn paint_frame(bounds: Bounds<Pixels>, frame: &Frame, window: &mut Window, cx: &
             } else {
                 base.clone()
             };
-            paint_text(
-                &run.text,
-                (run_font, hsla(run.fg)),
-                point(x, y),
-                cell.height,
-                window,
-                cx,
-            );
+            let place = Place {
+                origin: point(x, y),
+                line_height: cell.height,
+                wide: run.wide().then(|| cell.width * 2.0),
+            };
+            paint_text(&run.text, (run_font, hsla(run.fg)), &place, window, cx);
         }
     }
     if let Some((row, col)) = frame.cursor {
@@ -302,14 +300,18 @@ fn paint_frame(bounds: Bounds<Pixels>, frame: &Frame, window: &mut Window, cx: &
                 Bounds::new(origin, size(width, cell.height)),
                 hsla(BACKGROUND),
             ));
-            paint_text(
-                marked,
-                (base, hsla(FOREGROUND)),
-                origin,
-                cell.height,
-                window,
-                cx,
-            );
+            // Composing text is CJK, so each character takes two cells.
+            let mut x = origin.x;
+            for ch in marked.chars() {
+                let place = Place {
+                    origin: point(x, origin.y),
+                    line_height: cell.height,
+                    wide: Some(cell.width * 2.0),
+                };
+                let text = ch.to_string();
+                paint_text(&text, (base.clone(), hsla(FOREGROUND)), &place, window, cx);
+                x += cell.width * 2.0;
+            }
             window.paint_quad(fill(
                 Bounds::new(
                     point(origin.x, origin.y + cell.height - px(1.0)),
@@ -328,14 +330,20 @@ fn paint_frame(bounds: Bounds<Pixels>, frame: &Frame, window: &mut Window, cx: &
     }
 }
 
-fn paint_text(
-    text: &str,
-    (run_font, color): (Font, Hsla),
+/// Where a text run is drawn.
+struct Place {
     origin: gpui::Point<Pixels>,
     line_height: Pixels,
-    window: &mut Window,
-    cx: &mut App,
-) {
+    /// Slot width for a wide character, which is enlarged and centered to fill it.
+    wide: Option<Pixels>,
+}
+
+fn shape(
+    text: &str,
+    (run_font, color): (Font, Hsla),
+    font_size: Pixels,
+    window: &Window,
+) -> ShapedLine {
     let runs = [TextRun {
         len: text.len(),
         font: run_font,
@@ -344,14 +352,25 @@ fn paint_text(
         underline: None,
         strikethrough: None,
     }];
-    let line = window.text_system().shape_line(
-        SharedString::from(text.to_owned()),
-        px(FONT_SIZE),
-        &runs,
-        None,
-    );
+    window
+        .text_system()
+        .shape_line(SharedString::from(text.to_owned()), font_size, &runs, None)
+}
+
+fn paint_text(text: &str, style: (Font, Hsla), place: &Place, window: &mut Window, cx: &mut App) {
+    let mut line = shape(text, style.clone(), px(FONT_SIZE), window);
+    let mut origin = place.origin;
+    if let Some(slot) = place.wide {
+        // Fallback CJK fonts are narrower than two monospace cells; without
+        // this, wide characters drift left and leave a gap after each one.
+        let scale = metrics::wide_scale(f32::from(line.width()), f32::from(slot));
+        if scale > 1.0 {
+            line = shape(text, style, px(FONT_SIZE * scale), window);
+        }
+        origin.x += px(metrics::centered(f32::from(slot), f32::from(line.width())));
+    }
     // A glyph that fails to paint leaves a gap; the next frame tries again.
-    drop(line.paint(origin, line_height, TextAlign::Left, None, window, cx));
+    drop(line.paint(origin, place.line_height, TextAlign::Left, None, window, cx));
 }
 
 impl Render for TerminalView {
