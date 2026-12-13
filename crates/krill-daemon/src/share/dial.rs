@@ -23,10 +23,6 @@ pub(crate) struct HostChannel {
     peer_name: String,
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the sync session in 4E consumes host frames")
-)]
 pub(crate) enum HostFrame {
     Control(SyncControl),
     Chunk(Vec<u8>),
@@ -49,20 +45,12 @@ impl HostChannel {
         &self.peer_name
     }
 
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the sync session in 4E sends control frames")
-    )]
     pub(crate) fn send_control(&mut self, control: &SyncControl) -> io::Result<()> {
         let mut frame = ControlFrame(vec![FRAME_CONTROL]);
         serde_json::to_writer(&mut frame, control).map_err(io::Error::other)?;
         self.send(&frame.0)
     }
 
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the sync session in 4E sends bundle chunks")
-    )]
     pub(crate) fn send_chunk(&mut self, chunk: &[u8]) -> io::Result<()> {
         if chunk.len() > SYNC_CHUNK_BYTES {
             return Err(io::Error::new(
@@ -76,10 +64,6 @@ impl HostChannel {
         self.send(&frame)
     }
 
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the sync session in 4E reads host frames")
-    )]
     pub(crate) fn recv(&mut self) -> io::Result<HostFrame> {
         let plain = self
             .secure
@@ -297,6 +281,18 @@ impl Write for Transport {
 
     fn flush(&mut self) -> io::Result<()> {
         self.tcp.flush()
+    }
+}
+
+impl HostChannel {
+    pub(super) fn socket_handle(&self) -> io::Result<TcpStream> {
+        self.socket.get_ref().tcp.try_clone()
+    }
+
+    pub(super) fn begin_sync(&mut self, duration: Duration) {
+        self.socket
+            .get_mut()
+            .set_deadline(Some((Instant::now(), duration)));
     }
 }
 

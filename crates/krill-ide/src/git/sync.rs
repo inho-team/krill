@@ -611,3 +611,183 @@ pub fn changed_paths(repo: &Path, from: Option<&str>, to: &str) -> Result<Vec<St
     let records = path_output(output)?;
     Ok(records.split_terminator('\0').map(str::to_owned).collect())
 }
+
+/// Lists full ref names and object IDs under the given prefixes, with an explicit count cap.
+///
+/// # Errors
+///
+/// Returns an error if Git cannot list the refs or if the limit would truncate the result.
+pub fn list_refs(
+    repo: &Path,
+    prefixes: &[&str],
+    limit: usize,
+) -> Result<Vec<(String, String)>, GitError> {
+    for prefix in prefixes {
+        validate_ref(prefix)?;
+    }
+    let count = format!("--count={}", limit.saturating_add(1));
+    let args = ["for-each-ref", "--format=%(objectname) %(refname)", &count]
+        .into_iter()
+        .chain(prefixes.iter().copied());
+    let output = checked(repo, args)?;
+    parse_ref_list(&output, limit)
+}
+
+/// Lists the full ref names and object IDs carried in a bundle.
+///
+/// # Errors
+///
+/// Returns an error if Git cannot read the bundle, or the header exceeds the count cap.
+pub fn bundle_refs(
+    repo: &Path,
+    file: &Path,
+    limit: usize,
+) -> Result<Vec<(String, String)>, GitError> {
+    let file = absolute(file)?;
+    let output = checked(
+        repo,
+        [
+            OsStr::new("bundle"),
+            OsStr::new("list-heads"),
+            git_path(&file).as_os_str(),
+        ],
+    )?;
+    parse_ref_list(&output, limit)
+}
+
+fn parse_ref_list(output: &[u8], limit: usize) -> Result<Vec<(String, String)>, GitError> {
+    let text = std::str::from_utf8(output).map_err(|error| GitError::message(error.to_string()))?;
+    let mut refs = Vec::new();
+    for line in text.lines() {
+        if refs.len() == limit {
+            return Err(GitError::message("too many Git refs"));
+        }
+        let (oid, name) = line
+            .split_once(' ')
+            .ok_or_else(|| GitError::message("invalid ref listing"))?;
+        refs.push((name.into(), oid.into()));
+    }
+    Ok(refs)
+}
+
+/// Reads one exact blob from a commit, with an explicit byte cap.
+///
+/// # Errors
+///
+/// Returns an error if Git fails or the path is larger than the limit.
+pub fn read_blob(
+    repo: &Path,
+    commit: &str,
+    path: &str,
+    limit: usize,
+) -> Result<Option<Vec<u8>>, GitError> {
+    let commit = verify_commit(repo, commit)?;
+    let Some(blob) = optional_text(
+        repo,
+        [
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "--end-of-options",
+            &format!("{commit}:{path}"),
+        ],
+    )?
+    else {
+        return Ok(None);
+    };
+    let (output, truncated) = capture::run_limited(
+        command(repo, ["cat-file", "blob", &blob]),
+        TIMEOUT,
+        limit,
+        None,
+    )?;
+    if truncated {
+        return Err(GitError::message("Git blob exceeds the read limit"));
+    }
+    checked_output(output).map(Some)
+}
+
+/// Deletes temporary full ref names in one transaction.
+///
+/// # Errors
+///
+/// Returns an error if Git cannot delete the refs.
+pub fn delete_refs(repo: &Path, names: &[&str]) -> Result<(), GitError> {
+    use std::fmt::Write as _;
+
+    if names.is_empty() {
+        return Ok(());
+    }
+    let mut input = String::new();
+    for name in names {
+        validate_ref(name)?;
+        write!(input, "delete {name}\0\0").map_err(|error| GitError::message(error.to_string()))?;
+    }
+    let (output, _) = capture::run_limited(
+        command(repo, ["update-ref", "--no-deref", "--stdin", "-z"]),
+        TIMEOUT,
+        capture::STDOUT_LIMIT,
+        Some(input.as_bytes()),
+    )?;
+    checked_output(output).map(|_| ())
+}
+
+#[cfg(test)]
+mod session_helpers_tests {
+    use std::fs;
+    use std::path::Path;
+
+    use super::{
+        bundle_create, bundle_refs, checked, delete_refs, list_refs, read_blob, rev_parse,
+    };
+
+    #[test]
+    fn sync_lists_capped_refs_and_reads_only_the_requested_blob() {
+        let repo = std::env::temp_dir().join(format!("krill-sync-helpers-{}", std::process::id()));
+        fs::create_dir(&repo).unwrap();
+        let result = std::panic::catch_unwind(|| exercise(&repo));
+        fs::remove_dir_all(&repo).unwrap();
+        result.unwrap();
+    }
+
+    fn exercise(repo: &Path) {
+        const MAIN: &str = "refs/heads/main";
+        const TEST: &str = "refs/krill/incoming/test";
+        let _output = checked(repo, ["init", "-b", "main"]).unwrap();
+        fs::write(repo.join("page.md"), "fixture").unwrap();
+        let _output = checked(repo, ["add", "page.md"]).unwrap();
+        let _output = checked(
+            repo,
+            [
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.invalid",
+                "commit",
+                "-m",
+                "seed",
+            ],
+        )
+        .unwrap();
+        let tip = rev_parse(repo, MAIN).unwrap().unwrap();
+        assert_eq!(
+            list_refs(repo, &[MAIN], 1).unwrap(),
+            [(MAIN.into(), tip.clone())]
+        );
+        assert!(list_refs(repo, &[MAIN], 0).is_err());
+        assert_eq!(
+            read_blob(repo, &tip, "page.md", 7).unwrap(),
+            Some(b"fixture".to_vec())
+        );
+        assert!(read_blob(repo, &tip, "page.md", 6).is_err());
+        assert_eq!(read_blob(repo, &tip, "missing", 100).unwrap(), None);
+        let file = repo.join("sample.bundle");
+        assert!(bundle_create(repo, &file, &[MAIN], &[]).unwrap());
+        assert_eq!(bundle_refs(repo, &file, 1).unwrap(), [(MAIN.into(), tip)]);
+        assert!(bundle_refs(repo, &file, 0).is_err());
+        let _output = checked(repo, ["update-ref", TEST, MAIN]).unwrap();
+        delete_refs(repo, &[TEST]).unwrap();
+        assert_eq!(rev_parse(repo, TEST).unwrap(), None);
+        assert!(rev_parse(repo, MAIN).unwrap().is_some());
+    }
+}
