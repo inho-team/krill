@@ -6190,12 +6190,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     switch (raw[0]) {
       case 0:
-        return DecisionAnswerInput_Recommended();
-      case 1:
         return DecisionAnswerInput_RecommendedItems(
           items: dco_decode_list_prim_u_32_strict(raw[1]),
         );
-      case 2:
+      case 1:
         return DecisionAnswerInput_Picks(
           picks: dco_decode_list_decision_pick_view(raw[1]),
         );
@@ -8534,11 +8532,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var tag_ = sse_decode_i_32(deserializer);
     switch (tag_) {
       case 0:
-        return DecisionAnswerInput_Recommended();
-      case 1:
         var var_items = sse_decode_list_prim_u_32_strict(deserializer);
         return DecisionAnswerInput_RecommendedItems(items: var_items);
-      case 2:
+      case 1:
         var var_picks = sse_decode_list_decision_pick_view(deserializer);
         return DecisionAnswerInput_Picks(picks: var_picks);
       default:
@@ -11317,13 +11313,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     switch (self) {
-      case DecisionAnswerInput_Recommended():
-        sse_encode_i_32(0, serializer);
       case DecisionAnswerInput_RecommendedItems(items: final items):
-        sse_encode_i_32(1, serializer);
+        sse_encode_i_32(0, serializer);
         sse_encode_list_prim_u_32_strict(items, serializer);
       case DecisionAnswerInput_Picks(picks: final picks):
-        sse_encode_i_32(2, serializer);
+        sse_encode_i_32(1, serializer);
         sse_encode_list_decision_pick_view(picks, serializer);
     }
   }

@@ -24,8 +24,6 @@ use crate::api::session::Session;
 /// Each variant is one request shape the Inbox screen sends today.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum DecisionAnswerInput {
-    /// Apply the recommended option of every item the daemon is told about.
-    Recommended,
     /// Apply the recommended option of the listed one-based items.
     RecommendedItems {
         /// One-based item numbers.
@@ -110,7 +108,6 @@ fn answer_params(
         picks: Vec::new(),
     };
     match answer {
-        DecisionAnswerInput::Recommended => params.recommended = true,
         DecisionAnswerInput::RecommendedItems { items } => {
             params.recommended = true;
             params.recommended_items = items;
@@ -308,16 +305,6 @@ mod tests {
 
     #[test]
     fn decision_answer_params_have_the_three_shapes_the_screen_sends() {
-        let recommended = answer_params(
-            "5".parse().unwrap(),
-            "k1".into(),
-            2,
-            DecisionAnswerInput::Recommended,
-        );
-        assert_eq!(
-            serde_json::to_value(recommended).unwrap(),
-            json!({"id": 5, "request_id": "k1", "expected_version": 2, "recommended": true})
-        );
         let items = answer_params(
             5,
             "k2".into(),

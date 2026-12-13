@@ -56,11 +56,10 @@ extension DecisionAnswerInputPatterns on DecisionAnswerInput {
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( DecisionAnswerInput_Recommended value)?  recommended,TResult Function( DecisionAnswerInput_RecommendedItems value)?  recommendedItems,TResult Function( DecisionAnswerInput_Picks value)?  picks,required TResult orElse(),}){
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( DecisionAnswerInput_RecommendedItems value)?  recommendedItems,TResult Function( DecisionAnswerInput_Picks value)?  picks,required TResult orElse(),}){
 final _that = this;
 switch (_that) {
-case DecisionAnswerInput_Recommended() when recommended != null:
-return recommended(_that);case DecisionAnswerInput_RecommendedItems() when recommendedItems != null:
+case DecisionAnswerInput_RecommendedItems() when recommendedItems != null:
 return recommendedItems(_that);case DecisionAnswerInput_Picks() when picks != null:
 return picks(_that);case _:
   return orElse();
@@ -80,11 +79,10 @@ return picks(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( DecisionAnswerInput_Recommended value)  recommended,required TResult Function( DecisionAnswerInput_RecommendedItems value)  recommendedItems,required TResult Function( DecisionAnswerInput_Picks value)  picks,}){
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( DecisionAnswerInput_RecommendedItems value)  recommendedItems,required TResult Function( DecisionAnswerInput_Picks value)  picks,}){
 final _that = this;
 switch (_that) {
-case DecisionAnswerInput_Recommended():
-return recommended(_that);case DecisionAnswerInput_RecommendedItems():
+case DecisionAnswerInput_RecommendedItems():
 return recommendedItems(_that);case DecisionAnswerInput_Picks():
 return picks(_that);}
 }
@@ -100,11 +98,10 @@ return picks(_that);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( DecisionAnswerInput_Recommended value)?  recommended,TResult? Function( DecisionAnswerInput_RecommendedItems value)?  recommendedItems,TResult? Function( DecisionAnswerInput_Picks value)?  picks,}){
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( DecisionAnswerInput_RecommendedItems value)?  recommendedItems,TResult? Function( DecisionAnswerInput_Picks value)?  picks,}){
 final _that = this;
 switch (_that) {
-case DecisionAnswerInput_Recommended() when recommended != null:
-return recommended(_that);case DecisionAnswerInput_RecommendedItems() when recommendedItems != null:
+case DecisionAnswerInput_RecommendedItems() when recommendedItems != null:
 return recommendedItems(_that);case DecisionAnswerInput_Picks() when picks != null:
 return picks(_that);case _:
   return null;
@@ -123,10 +120,9 @@ return picks(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function()?  recommended,TResult Function( Uint32List items)?  recommendedItems,TResult Function( List<DecisionPickView> picks)?  picks,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( Uint32List items)?  recommendedItems,TResult Function( List<DecisionPickView> picks)?  picks,required TResult orElse(),}) {final _that = this;
 switch (_that) {
-case DecisionAnswerInput_Recommended() when recommended != null:
-return recommended();case DecisionAnswerInput_RecommendedItems() when recommendedItems != null:
+case DecisionAnswerInput_RecommendedItems() when recommendedItems != null:
 return recommendedItems(_that.items);case DecisionAnswerInput_Picks() when picks != null:
 return picks(_that.picks);case _:
   return orElse();
@@ -146,10 +142,9 @@ return picks(_that.picks);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function()  recommended,required TResult Function( Uint32List items)  recommendedItems,required TResult Function( List<DecisionPickView> picks)  picks,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( Uint32List items)  recommendedItems,required TResult Function( List<DecisionPickView> picks)  picks,}) {final _that = this;
 switch (_that) {
-case DecisionAnswerInput_Recommended():
-return recommended();case DecisionAnswerInput_RecommendedItems():
+case DecisionAnswerInput_RecommendedItems():
 return recommendedItems(_that.items);case DecisionAnswerInput_Picks():
 return picks(_that.picks);}
 }
@@ -165,10 +160,9 @@ return picks(_that.picks);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function()?  recommended,TResult? Function( Uint32List items)?  recommendedItems,TResult? Function( List<DecisionPickView> picks)?  picks,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( Uint32List items)?  recommendedItems,TResult? Function( List<DecisionPickView> picks)?  picks,}) {final _that = this;
 switch (_that) {
-case DecisionAnswerInput_Recommended() when recommended != null:
-return recommended();case DecisionAnswerInput_RecommendedItems() when recommendedItems != null:
+case DecisionAnswerInput_RecommendedItems() when recommendedItems != null:
 return recommendedItems(_that.items);case DecisionAnswerInput_Picks() when picks != null:
 return picks(_that.picks);case _:
   return null;
@@ -177,38 +171,6 @@ return picks(_that.picks);case _:
 }
 
 }
-
-/// @nodoc
-
-
-class DecisionAnswerInput_Recommended extends DecisionAnswerInput {
-  const DecisionAnswerInput_Recommended(): super._();
-
-
-
-
-
-
-
-@override
-bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is DecisionAnswerInput_Recommended);
-}
-
-
-@override
-int get hashCode => runtimeType.hashCode;
-
-@override
-String toString() {
-    return 'DecisionAnswerInput.recommended()';
-}
-
-
-}
-
-
-
 
 /// @nodoc
 

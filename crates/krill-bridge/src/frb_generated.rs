@@ -7032,15 +7032,12 @@ impl SseDecode for crate::api::inbox::DecisionAnswerInput {
         let mut tag_ = <i32>::sse_decode(deserializer);
         match tag_ {
             0 => {
-                return crate::api::inbox::DecisionAnswerInput::Recommended;
-            }
-            1 => {
                 let mut var_items = <Vec<u32>>::sse_decode(deserializer);
                 return crate::api::inbox::DecisionAnswerInput::RecommendedItems {
                     items: var_items,
                 };
             }
-            2 => {
+            1 => {
                 let mut var_picks =
                     <Vec<crate::api::inbox::DecisionPickView>>::sse_decode(deserializer);
                 return crate::api::inbox::DecisionAnswerInput::Picks { picks: var_picks };
@@ -10202,12 +10199,11 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::editor::lsp::CompletionList>
 impl flutter_rust_bridge::IntoDart for crate::api::inbox::DecisionAnswerInput {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
-            crate::api::inbox::DecisionAnswerInput::Recommended => [0.into_dart()].into_dart(),
             crate::api::inbox::DecisionAnswerInput::RecommendedItems { items } => {
-                [1.into_dart(), items.into_into_dart().into_dart()].into_dart()
+                [0.into_dart(), items.into_into_dart().into_dart()].into_dart()
             }
             crate::api::inbox::DecisionAnswerInput::Picks { picks } => {
-                [2.into_dart(), picks.into_into_dart().into_dart()].into_dart()
+                [1.into_dart(), picks.into_into_dart().into_dart()].into_dart()
             }
             _ => {
                 unimplemented!("");
@@ -12487,15 +12483,12 @@ impl SseEncode for crate::api::inbox::DecisionAnswerInput {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         match self {
-            crate::api::inbox::DecisionAnswerInput::Recommended => {
-                <i32>::sse_encode(0, serializer);
-            }
             crate::api::inbox::DecisionAnswerInput::RecommendedItems { items } => {
-                <i32>::sse_encode(1, serializer);
+                <i32>::sse_encode(0, serializer);
                 <Vec<u32>>::sse_encode(items, serializer);
             }
             crate::api::inbox::DecisionAnswerInput::Picks { picks } => {
-                <i32>::sse_encode(2, serializer);
+                <i32>::sse_encode(1, serializer);
                 <Vec<crate::api::inbox::DecisionPickView>>::sse_encode(picks, serializer);
             }
             _ => {

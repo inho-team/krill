@@ -17,10 +17,6 @@ part 'inbox.freezed.dart';
 sealed class DecisionAnswerInput with _$DecisionAnswerInput {
   const DecisionAnswerInput._();
 
-  /// Apply the recommended option of every item the daemon is told about.
-  const factory DecisionAnswerInput.recommended() =
-      DecisionAnswerInput_Recommended;
-
   /// Apply the recommended option of the listed one-based items.
   const factory DecisionAnswerInput.recommendedItems({
     /// One-based item numbers.
