@@ -1,5 +1,6 @@
 //! Orchestration RPC methods and request payloads.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::str::FromStr;
 
@@ -307,6 +308,77 @@ pub struct DecisionAnswer {
     /// Answers chosen by the user.
     #[serde(default)]
     pub picks: Vec<DecisionPick>,
+}
+
+/// Lifecycle of a decision bundle on the wire.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DecisionState {
+    /// The user can still answer.
+    Open,
+    /// The user answered every item.
+    Answered,
+    /// The coordinator withdrew the bundle.
+    Cancelled,
+}
+
+/// A user's answer to one decision item.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DecisionAnswerValue {
+    /// The option key the user selected.
+    Choice(String),
+    /// The user's free-form answer.
+    Text(String),
+}
+
+/// A persisted decision bundle as `orch.decision_show` returns it.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct DecisionView {
+    /// Database identifier.
+    pub id: i64,
+    /// Run requesting the decision.
+    pub run_id: i64,
+    /// Current lifecycle state.
+    pub status: DecisionState,
+    /// Title shown in the Inbox.
+    pub title: String,
+    /// Questions in presentation order.
+    pub items: Vec<DecisionItem>,
+    /// Answers keyed by one-based item number (strings on the wire).
+    pub answers: BTreeMap<u32, DecisionAnswerValue>,
+    /// Linked user Inbox entry.
+    pub inbox_id: Option<i64>,
+    /// Coordinator mail that introduced the bundle.
+    pub message_seq: Option<i64>,
+    /// Creation time.
+    pub created_at: i64,
+    /// Most recent update time.
+    pub updated_at: i64,
+    /// Monotonic version of the questions, answers, and status.
+    pub version: i64,
+}
+
+/// Result of `orch.decision_show`.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct DecisionShowResult {
+    /// The decision bundle.
+    pub decision: DecisionView,
+}
+
+/// Result of `orch.decision_answer`.
+///
+/// Its JSON is a superset of [`DecisionShowResult`], so a reader of that type
+/// can decode it.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct DecisionAnswerResult {
+    /// The decision bundle after the answer.
+    pub decision: DecisionView,
+    /// Coordinator answer message sequence, once every item has an answer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coordinator_message: Option<i64>,
+    /// Suggested next step for the caller.
+    pub next: String,
 }
 
 /// Request to read a decision bundle.
@@ -662,7 +734,10 @@ impl WorkerOutcome {
 
 #[cfg(test)]
 mod tests {
-    use super::{Fence, TaskKind, WorkerPrepare};
+    use super::{
+        DecisionAnswerResult, DecisionAnswerValue, DecisionShowResult, DecisionState, Fence,
+        TaskKind, WorkerPrepare,
+    };
 
     #[test]
     fn task_kind_grades_are_fixed() {
@@ -696,6 +771,29 @@ mod tests {
         });
         let request: WorkerPrepare = serde_json::from_value(legacy.clone()).unwrap();
         assert_eq!(serde_json::to_value(request).unwrap(), legacy);
+    }
+
+    #[test]
+    fn decision_show_result_reads_an_answer_result() {
+        let answer = serde_json::json!({
+            "decision": {
+                "id": 1, "run_id": 2, "status": "answered", "title": "T",
+                "items": [], "answers": {"1": {"choice": "a"}, "2": {"text": "b"}},
+                "inbox_id": null, "message_seq": null,
+                "created_at": 3, "updated_at": 4, "version": 5
+            },
+            "coordinator_message": 9,
+            "next": "done"
+        });
+        let shown: DecisionShowResult = serde_json::from_value(answer.clone()).unwrap();
+        assert_eq!(shown.decision.status, DecisionState::Answered);
+        assert_eq!(
+            shown.decision.answers.get(&2),
+            Some(&DecisionAnswerValue::Text("b".into()))
+        );
+        let full: DecisionAnswerResult = serde_json::from_value(answer.clone()).unwrap();
+        assert_eq!(full.coordinator_message, Some(9));
+        assert_eq!(serde_json::to_value(full).unwrap(), answer);
     }
 
     #[test]

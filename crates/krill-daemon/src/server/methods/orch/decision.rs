@@ -115,19 +115,20 @@ pub(super) fn answer(server: &Server, request: &wire::DecisionAnswer) -> Result<
             };
             require_size(&decision)?;
             let Some(coordinator_message) = message else {
-                return Ok(json!({
-                    "decision": decision,
-                    "next": "Answer the remaining items to resume the linked tasks."
-                }));
+                return Ok(serde_json::to_value(wire::DecisionAnswerResult {
+                    decision: decision.into(),
+                    coordinator_message: None,
+                    next: "Answer the remaining items to resume the linked tasks.".into(),
+                })?);
             };
             let run =
                 runs::get(tx, decision.run_id)?.ok_or_else(|| missing("run", decision.run_id))?;
             completed = Some((run.coordinator_terminal_id, decision.inbox_id));
-            Ok(json!({
-                "decision": decision,
-                "coordinator_message": coordinator_message,
-                "next": "The coordinator will receive the answers."
-            }))
+            Ok(serde_json::to_value(wire::DecisionAnswerResult {
+                decision: decision.into(),
+                coordinator_message: Some(coordinator_message),
+                next: "The coordinator will receive the answers.".into(),
+            })?)
         },
     )?;
     if let Some((terminal, inbox_id)) = completed {
@@ -143,7 +144,9 @@ pub(super) fn show(server: &Server, request: &wire::DecisionShow) -> Result<Valu
             tx,
             request.caller.as_ref().map_or(0, |caller| caller.terminal),
         )?;
-        Ok(json!({"decision": required_decision(tx, request.id)?}))
+        Ok(serde_json::to_value(wire::DecisionShowResult {
+            decision: required_decision(tx, request.id)?.into(),
+        })?)
     })
 }
 
