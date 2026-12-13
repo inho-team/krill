@@ -53,6 +53,9 @@ fn share_methods_report_unknown_until_implemented() {
     options.autostart = false;
     let client = RpcClient::connect_as(&options, Some("desktop")).unwrap();
     let advertised = &client.hello().unwrap().methods;
+    for method in ["wiki.list", "wiki.show", "wiki.search"] {
+        assert!(advertised.iter().any(|name| name == method), "{method}");
+    }
     for method in [
         "wiki.curator_show",
         "wiki.curator_handover",
@@ -89,6 +92,279 @@ fn git(root: &Path, args: &[&str]) -> String {
         .unwrap();
     assert!(output.status.success(), "{output:?}");
     String::from_utf8(output.stdout).unwrap()
+}
+
+fn shared_daemon() -> Daemon {
+    use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+    use krill_ai::wiki::share::format::HostEntry;
+    use krill_ai::wiki::share::names::host_id;
+    use krill_core::remote::load_or_create_identity;
+    use krill_protocol::paths::SessionPaths;
+
+    let mut daemon = Daemon::stopped();
+    "default".clone_into(&mut daemon.session);
+    daemon.paths = SessionPaths::at(daemon.home.clone(), "default");
+    fs::create_dir_all(daemon.paths.remote_dir()).unwrap();
+    let key = load_or_create_identity(&daemon.paths.remote_identity())
+        .unwrap()
+        .public;
+    let entry = |name: &str, key| HostEntry {
+        id: host_id(&key),
+        name: name.into(),
+        public_key: URL_SAFE_NO_PAD.encode(key),
+    };
+    let hosts = vec![entry("Mac Book", key), entry("Mac Mini", [42; 32])];
+    seed_shared_wiki(&daemon.home, &hosts);
+    daemon.start_configured("rpc-test", |command, home| {
+        let _command = command
+            .env("KRILL_BOTS_DIR", home.join("bots"))
+            .env("KRILL_HOSTS_DIR", home.join("hosts"));
+    });
+    daemon
+}
+
+fn seed_shared_wiki(home: &Path, hosts: &[krill_ai::wiki::share::format::HostEntry]) {
+    use krill_ai::wiki::share::format::{CuratorFile, HostFile, HostsFile};
+
+    let wiki = home.join("wiki");
+    fs::create_dir_all(wiki.join(".krill")).unwrap();
+    fs::create_dir_all(wiki.join("pages")).unwrap();
+    fs::write(wiki.join("pages/guide.md"), "공유위키 공용 안내").unwrap();
+    let curator = CuratorFile {
+        host: hosts.first().unwrap().id.clone(),
+        epoch: 1,
+    };
+    fs::write(wiki.join(".krill/curator.toml"), curator.render().unwrap()).unwrap();
+    let roster = HostsFile {
+        hosts: hosts.to_vec(),
+    };
+    fs::write(wiki.join(".krill/hosts.toml"), roster.render().unwrap()).unwrap();
+    drop(git(&wiki, &["init", "-q", "-b", "main"]));
+    drop(krill_ide::git::commit::commit_all(&wiki, "shared wiki fixture").unwrap());
+    let base = git(&wiki, &["rev-parse", "HEAD"]);
+    for (host, folder) in hosts.iter().zip(["mac-book", "mac-mini-2"]) {
+        let root = home.join("hosts").join(folder);
+        krill_ide::git::sync::worktree_add_detached(&wiki, &root, base.trim()).unwrap();
+        let file = HostFile {
+            id: host.id.clone(),
+            name: host.name.clone(),
+            addresses: vec![],
+            krill_version: "fixture".into(),
+        };
+        fs::write(root.join("host.toml"), file.render().unwrap()).unwrap();
+        fs::write(
+            root.join("pages/guide.md"),
+            format!("공유위키 {} 안내", host.name),
+        )
+        .unwrap();
+        fs::write(root.join("index.md"), format!("Index for {}", host.name)).unwrap();
+        let commit = krill_ide::git::commit::commit_all(&root, "host wiki fixture")
+            .unwrap()
+            .unwrap();
+        krill_ide::git::sync::update_ref(
+            &wiki,
+            &format!("refs/krill/hosts/{}", host.id),
+            &commit,
+            None,
+        )
+        .unwrap();
+    }
+}
+
+fn host_branch(name: &str) -> Value {
+    json!({"kind": "host", "name": name})
+}
+
+fn with_shared_daemon(test: impl FnOnce(&mut Daemon)) {
+    let mut daemon = shared_daemon();
+    drop(daemon.connect());
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| test(&mut daemon)));
+    daemon.sigterm();
+    daemon.wait();
+    if let Err(payload) = result {
+        std::panic::resume_unwind(payload);
+    }
+}
+
+#[test]
+fn search_spans_shared_and_host_pages_with_branch_label() {
+    with_shared_daemon(|daemon| {
+        let mut client = daemon.client();
+        for query in ["공유위키", "위키"] {
+            let params = json!({"query": query, "limit": 100});
+            let result: krill_protocol::wiki::SearchResult =
+                serde_json::from_value(client.call("wiki.search", params)).unwrap();
+            let mut branches = Vec::new();
+            for hit in result.hits {
+                assert_eq!(hit.path, "pages/guide.md");
+                branches.push(match hit.branch {
+                    krill_protocol::wiki::Branch::Shared => "shared".into(),
+                    krill_protocol::wiki::Branch::Host { name } => name,
+                });
+            }
+            branches.sort_unstable();
+            assert_eq!(branches, ["Mac Book", "Mac Mini", "shared"]);
+        }
+        let limited = client.call("wiki.search", json!({"query": "공유위키", "limit": 1}));
+        assert_eq!(limited["hits"].as_array().unwrap().len(), 1);
+    });
+}
+
+#[test]
+fn internal_and_bot_copies_not_indexed() {
+    with_shared_daemon(|daemon| {
+        let wiki = daemon.home.join("wiki");
+        fs::create_dir_all(wiki.join("pages/.krill")).unwrap();
+        fs::write(wiki.join("pages/.krill/notes.md"), "private-marker").unwrap();
+        fs::write(wiki.join(".krill/notes.md"), "private-marker").unwrap();
+        let host = daemon.home.join("hosts/mac-mini-2");
+        fs::create_dir_all(host.join("bots/web")).unwrap();
+        fs::write(host.join("bots/web/MEMORY.md"), "private-marker").unwrap();
+        fs::write(host.join("pages/visible.md"), "private-marker").unwrap();
+        let mut client = daemon.client();
+        let result = client.call(
+            "wiki.search",
+            json!({"query": "private-marker", "limit": 100}),
+        );
+        let hits = result["hits"].as_array().unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0]["path"], "pages/visible.md");
+        assert_eq!(hits[0]["branch"], host_branch("Mac Mini"));
+    });
+}
+
+#[test]
+fn show_with_host_branch_reads_host_worktree() {
+    with_shared_daemon(|daemon| {
+        let host = daemon.home.join("hosts/mac-mini-2");
+        fs::write(host.join("pages/host-only.md"), "Host-only page").unwrap();
+        let mut client = daemon.client();
+        let branch = host_branch("Mac Mini");
+        let shown = client.call(
+            "wiki.show",
+            json!({"path": "pages/guide.md", "hash_only": false, "branch": branch}),
+        );
+        assert_eq!(shown["content"], "공유위키 Mac Mini 안내");
+        let listed = client.call("wiki.list", json!({"branch": branch}));
+        assert_eq!(listed["pages"][1]["path"], "pages/host-only.md");
+        let shown = client.call(
+            "wiki.show",
+            json!({"path": "index.md", "hash_only": false, "branch": branch}),
+        );
+        assert_eq!(shown["content"], "Index for Mac Mini");
+    });
+}
+
+#[test]
+fn worktree_identity_survives_a_roster_name_change() {
+    use krill_ai::wiki::share::format::HostsFile;
+
+    with_shared_daemon(|daemon| {
+        let wiki = daemon.home.join("wiki");
+        let path = wiki.join(".krill/hosts.toml");
+        let mut roster = HostsFile::parse(&fs::read_to_string(&path).unwrap()).unwrap();
+        let mini = roster
+            .hosts
+            .iter_mut()
+            .find(|host| host.name == "Mac Mini")
+            .unwrap();
+        mini.name = "Renamed Mini".into();
+        fs::write(&path, roster.render().unwrap()).unwrap();
+        drop(krill_ide::git::commit::commit_all(&wiki, "rename a host").unwrap());
+        let mut client = daemon.client();
+        let shown = client.call(
+            "wiki.show",
+            json!({
+                "path": "pages/guide.md", "hash_only": false, "branch": host_branch("Renamed Mini"),
+            }),
+        );
+        assert_eq!(shown["content"], "공유위키 Mac Mini 안내");
+    });
+}
+
+#[test]
+fn search_only_uses_the_committed_roster_and_purges_removed_branches() {
+    use krill_ai::wiki::share::format::HostsFile;
+
+    with_shared_daemon(|daemon| {
+        let wiki = daemon.home.join("wiki");
+        let path = wiki.join(".krill/hosts.toml");
+        let mut roster = HostsFile::parse(&fs::read_to_string(&path).unwrap()).unwrap();
+        let mut client = daemon.client();
+        let query = json!({"query": "Mac Mini 안내", "limit": 100});
+        roster.hosts.truncate(1);
+        fs::write(&path, roster.render().unwrap()).unwrap();
+        let hits = client.call("wiki.search", query.clone());
+        assert_eq!(hits["hits"].as_array().unwrap().len(), 1);
+        drop(krill_ide::git::commit::commit_all(&wiki, "remove a host").unwrap());
+        let hits = client.call("wiki.search", query);
+        assert_eq!(hits["hits"], json!([]));
+    });
+}
+
+#[test]
+fn unknown_host_branch_rejected() {
+    with_shared_daemon(|daemon| {
+        let unregistered = daemon.home.join("hosts/unregistered");
+        fs::create_dir(&unregistered).unwrap();
+        let mut client = daemon.client();
+        for name in ["unregistered", "mac-mini-2", "../wiki"] {
+            let branch = host_branch(name);
+            for (method, params) in [
+                ("wiki.list", json!({"branch": branch})),
+                (
+                    "wiki.show",
+                    json!({"path": "pages/guide.md", "hash_only": false, "branch": branch}),
+                ),
+            ] {
+                let error = client.request(method, params).unwrap_err();
+                assert_eq!(error.message, krill_protocol::errors::HOST_NOT_FOUND);
+            }
+        }
+    });
+}
+
+fn instructions(daemon: &mut Daemon) -> String {
+    let _bot = daemon.client().call(
+        "bots.bot_create",
+        json!({
+            "key": wiki_key(PERSON, "wiki-instructions"), "name": "web", "role": "member",
+            "agent": "claude", "env": [["PATH", "/usr/bin:/bin"]],
+        }),
+    );
+    let bot = daemon.home.join("bots/web");
+    let text = fs::read_to_string(bot.join("CLAUDE.md")).unwrap();
+    assert_eq!(text, fs::read_to_string(bot.join("AGENTS.md")).unwrap());
+    text
+}
+
+#[test]
+fn wiki_section_points_to_shared_and_own_host_index() {
+    with_shared_daemon(|daemon| {
+        let text = instructions(daemon);
+        let shared = daemon.home.join("wiki/index.md");
+        let local = daemon
+            .home
+            .join("hosts/mac-book/index.md")
+            .canonicalize()
+            .unwrap();
+        for path in [shared, local] {
+            assert!(text.contains(&format!("`{}`", path.display())), "{text}");
+        }
+        assert!(text.contains("krill wiki note --host"), "{text}");
+        assert!(!text.contains("hosts/mac-mini-2/index.md"), "{text}");
+    });
+}
+
+#[test]
+fn instructions_forbid_reading_other_bots_copies_and_internal() {
+    with_shared_daemon(|daemon| {
+        let text = instructions(daemon);
+        assert!(
+            text.contains("Never read `.krill/` or another bot's memory copies under `bots/`."),
+            "{text}"
+        );
+    });
 }
 
 fn commit_count(root: &Path) -> u32 {

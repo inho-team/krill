@@ -1,21 +1,23 @@
 //! Disposable `SQLite` FTS5 search index over the wiki pages.
 
-use std::collections::HashMap;
 use std::fs;
+use std::io;
 use std::path::Path;
 use std::time::UNIX_EPOCH;
 
-use rusqlite::{Connection, params};
+use krill_protocol::wiki::Branch;
+use rusqlite::{Connection, OptionalExtension as _, Transaction, params};
 
 use super::WikiError;
-use super::page::{scan, title_of};
+use super::index::{is_indexed_page, read_indexed_page, visit_page_paths};
+use super::page::title_of;
 
 /// Bumped whenever the table layout changes; a mismatch rebuilds the file.
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 2;
 /// Shortest query (in characters) the trigram tokenizer can match.
 const MIN_FTS_CHARS: usize = 3;
 /// Characters of body text returned as a snippet.
-const SNIPPET_CHARS: usize = 80;
+const SNIPPET_CHARS: u32 = 80;
 
 /// One search result.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,6 +28,8 @@ pub struct Hit {
     pub title: String,
     /// Short excerpt of the body around the match.
     pub snippet: String,
+    /// Branch containing the matching page.
+    pub branch: Branch,
 }
 
 /// Search index backed by one `SQLite` connection.
@@ -49,7 +53,7 @@ impl SearchIndex {
         }
         match fs::remove_file(path) {
             Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
             Err(error) => return Err(error.into()),
         }
         Ok(Self {
@@ -60,6 +64,7 @@ impl SearchIndex {
     fn try_init(path: &Path) -> Result<Connection, rusqlite::Error> {
         let conn = Connection::open(path)?;
         conn.pragma_update(None, "cache_size", -1024)?;
+        conn.pragma_update(None, "temp_store", "FILE")?;
         let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
         if version == SCHEMA_VERSION {
             return Ok(conn);
@@ -68,16 +73,15 @@ impl SearchIndex {
             return Err(rusqlite::Error::InvalidQuery);
         }
         conn.execute_batch(
-            "CREATE TABLE pages(path TEXT PRIMARY KEY, mtime INTEGER NOT NULL, \
-                 title TEXT NOT NULL, summary TEXT NOT NULL);
-             CREATE VIRTUAL TABLE pages_fts USING fts5(path UNINDEXED, title, body, \
-                 tokenize='trigram');",
+            "CREATE TABLE pages(branch TEXT NOT NULL, path TEXT NOT NULL, mtime INTEGER NOT NULL, \
+                 PRIMARY KEY (branch, path));
+             CREATE VIRTUAL TABLE pages_fts USING fts5(title, body, tokenize='trigram');",
         )?;
         conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(conn)
     }
 
-    /// Re-indexes new and changed pages and drops deleted ones.
+    /// Re-indexes new and changed shared pages and drops deleted ones.
     ///
     /// Returns the number of pages inserted or updated.
     ///
@@ -86,48 +90,89 @@ impl SearchIndex {
     /// Returns [`WikiError::Io`] when the wiki cannot be read and
     /// [`WikiError::Index`] on database failure.
     pub fn refresh(&mut self, root: &Path) -> Result<u32, WikiError> {
-        let pages = scan(root)?;
-        let mut stored: HashMap<String, i64> = HashMap::new();
-        {
-            let mut stmt = self.conn.prepare("SELECT path, mtime FROM pages")?;
-            let rows = stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
-            for row in rows {
-                let (path, mtime) = row?;
-                let _prior = stored.insert(path, mtime);
+        self.refresh_branch(&Branch::Shared, root)
+    }
+
+    /// Reconciles one branch with its current worktree without loading all pages at once.
+    ///
+    /// # Errors
+    /// Returns an error when the files cannot be read or the index cannot be updated.
+    pub fn refresh_branch(&mut self, branch: &Branch, root: &Path) -> Result<u32, WikiError> {
+        let branch = branch_key(branch);
+        let tx = self.conn.transaction()?;
+        tx.execute_batch("CREATE TEMP TABLE seen(path TEXT PRIMARY KEY) WITHOUT ROWID;")?;
+        let mut updated = 0u32;
+        visit_page_paths(root, |path| {
+            let mtime = mtime_of(&root.join(path))?;
+            let previous = tx
+                .query_row(
+                    "SELECT mtime FROM pages WHERE branch = ?1 AND path = ?2",
+                    params![branch, path],
+                    |row| row.get::<_, i64>(0),
+                )
+                .optional()?;
+            let changed = previous != Some(mtime);
+            if !changed || replace_page(&tx, branch, root, path, mtime)? {
+                let _rows = tx.execute("INSERT INTO seen VALUES (?1)", [path])?;
+                updated = updated.saturating_add(u32::from(changed));
             }
-        }
+            Ok(())
+        })?;
+        delete_pages(
+            &tx,
+            "branch = ?1 AND path NOT IN (SELECT path FROM seen)",
+            [branch],
+        )?;
+        tx.execute_batch("DROP TABLE seen;")?;
+        tx.commit()?;
+        Ok(updated)
+    }
+
+    /// Re-indexes the supplied changed paths, including deletions, in one branch.
+    ///
+    /// # Errors
+    /// Returns an error when the files cannot be read or the index cannot be updated.
+    pub fn reindex_paths(
+        &mut self,
+        branch: &Branch,
+        root: &Path,
+        paths: &[String],
+    ) -> Result<u32, WikiError> {
+        let branch = branch_key(branch);
         let tx = self.conn.transaction()?;
         let mut updated = 0u32;
-        for page in &pages {
-            let mtime = mtime_of(&root.join(&page.path))?;
-            let previous = stored.remove(&page.path);
-            if previous == Some(mtime) {
-                continue;
+        for path in paths.iter().filter(|path| is_indexed_page(path)) {
+            if let Some(mtime) = checked_mtime(root, path)?
+                && replace_page(&tx, branch, root, path, mtime)?
+            {
+                updated = updated.saturating_add(1);
+            } else {
+                delete_pages(&tx, "branch = ?1 AND path = ?2", [branch, path])?;
             }
-            let title = title_of(page);
-            let summary = page
-                .front
-                .as_ref()
-                .map_or("", |front| front.summary.as_str());
-            if previous.is_some() {
-                let _rows = tx.execute("DELETE FROM pages_fts WHERE path = ?1", [&page.path])?;
-            }
-            let _rows = tx.execute(
-                "INSERT OR REPLACE INTO pages(path, mtime, title, summary) VALUES (?1, ?2, ?3, ?4)",
-                params![page.path, mtime, title, summary],
-            )?;
-            let _rows = tx.execute(
-                "INSERT INTO pages_fts(path, title, body) VALUES (?1, ?2, ?3)",
-                params![page.path, title, page.body],
-            )?;
-            updated = updated.saturating_add(1);
-        }
-        for path in stored.keys() {
-            let _rows = tx.execute("DELETE FROM pages_fts WHERE path = ?1", [path])?;
-            let _rows = tx.execute("DELETE FROM pages WHERE path = ?1", [path])?;
         }
         tx.commit()?;
         Ok(updated)
+    }
+
+    /// Discards previous search entries for worktrees that are no longer available.
+    ///
+    /// # Errors
+    /// Returns [`WikiError::Index`] on database failure.
+    pub fn retain_branches<'a>(
+        &mut self,
+        branches: impl IntoIterator<Item = &'a Branch>,
+    ) -> Result<(), WikiError> {
+        let mut array = vec![branch_key(&Branch::Shared)];
+        array.extend(branches.into_iter().map(branch_key));
+        let keys = serde_json::to_string(&array).map_err(io::Error::other)?;
+        let tx = self.conn.transaction()?;
+        delete_pages(
+            &tx,
+            "branch NOT IN (SELECT value FROM json_each(?1))",
+            [&keys],
+        )?;
+        tx.commit()?;
+        Ok(())
     }
 
     /// Searches titles and bodies, returning at most `limit` hits.
@@ -153,16 +198,11 @@ impl SearchIndex {
     fn search_fts(&self, query: &str, limit: u32) -> Result<Vec<Hit>, WikiError> {
         let quoted = format!("\"{}\"", query.replace('"', "\"\""));
         let mut stmt = self.conn.prepare(
-            "SELECT path, title, snippet(pages_fts, 2, '', '', '...', 16) FROM pages_fts \
-             WHERE pages_fts MATCH ?1 ORDER BY rank LIMIT ?2",
+            "SELECT path, title, snippet(pages_fts, 1, '', '', '...', 16), branch FROM pages_fts \
+             JOIN pages ON pages.rowid = pages_fts.rowid \
+             WHERE pages_fts MATCH ?1 ORDER BY rank, branch, path LIMIT ?2",
         )?;
-        let rows = stmt.query_map(params![quoted, limit], |row| {
-            Ok(Hit {
-                path: row.get(0)?,
-                title: row.get(1)?,
-                snippet: row.get(2)?,
-            })
-        })?;
+        let rows = stmt.query_map(params![quoted, limit], hit_from_row)?;
         Ok(rows.collect::<Result<Vec<_>, _>>()?)
     }
 
@@ -173,39 +213,107 @@ impl SearchIndex {
             .replace('_', "\\_");
         let pattern = format!("%{escaped}%");
         let mut stmt = self.conn.prepare(
-            "SELECT path, title, body FROM pages_fts \
+            "SELECT path, title, substr(body, max(instr(body, ?3), 1), ?4), branch FROM pages_fts \
+             JOIN pages ON pages.rowid = pages_fts.rowid \
              WHERE title LIKE ?1 ESCAPE '\\' OR body LIKE ?1 ESCAPE '\\' \
-             ORDER BY path LIMIT ?2",
+             ORDER BY branch, path LIMIT ?2",
         )?;
-        let rows = stmt.query_map(params![pattern, limit], |row| {
-            let body: String = row.get(2)?;
-            Ok(Hit {
-                path: row.get(0)?,
-                title: row.get(1)?,
-                snippet: excerpt(&body, query),
-            })
-        })?;
+        let rows = stmt.query_map(params![pattern, limit, query, SNIPPET_CHARS], hit_from_row)?;
         Ok(rows.collect::<Result<Vec<_>, _>>()?)
     }
 }
 
+fn branch_key(branch: &Branch) -> &str {
+    match branch {
+        Branch::Shared => "",
+        Branch::Host { name } => name,
+    }
+}
+
+fn hit_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Hit> {
+    let branch: String = row.get(3)?;
+    Ok(Hit {
+        path: row.get(0)?,
+        title: row.get(1)?,
+        snippet: row.get(2)?,
+        branch: if branch.is_empty() {
+            Branch::Shared
+        } else {
+            Branch::Host { name: branch }
+        },
+    })
+}
+
+fn replace_page(
+    tx: &Transaction<'_>,
+    branch: &str,
+    root: &Path,
+    path: &str,
+    mtime: i64,
+) -> Result<bool, WikiError> {
+    let Some(page) = read_indexed_page(root, path)? else {
+        return Ok(false);
+    };
+    let rowid: i64 = tx.query_row(
+        "INSERT INTO pages(branch, path, mtime) VALUES (?1, ?2, ?3) \
+         ON CONFLICT (branch, path) DO UPDATE SET mtime = excluded.mtime RETURNING rowid",
+        params![branch, path, mtime],
+        |row| row.get(0),
+    )?;
+    let _rows = tx.execute("DELETE FROM pages_fts WHERE rowid = ?1", [rowid])?;
+    let _rows = tx.execute(
+        "INSERT INTO pages_fts(rowid, title, body) VALUES (?1, ?2, ?3)",
+        params![rowid, title_of(&page), page.body],
+    )?;
+    Ok(true)
+}
+
+fn delete_pages<P: rusqlite::Params + Copy>(
+    tx: &Transaction<'_>,
+    predicate: &str,
+    params: P,
+) -> Result<(), WikiError> {
+    let _rows = tx.execute(
+        &format!(
+            "DELETE FROM pages_fts WHERE rowid IN (SELECT rowid FROM pages WHERE {predicate})"
+        ),
+        params,
+    )?;
+    let _rows = tx.execute(&format!("DELETE FROM pages WHERE {predicate}"), params)?;
+    Ok(())
+}
+
+fn checked_mtime(root: &Path, path: &str) -> Result<Option<i64>, WikiError> {
+    let mut absolute = root.to_path_buf();
+    let mut parts = path.split('/').peekable();
+    while let Some(part) = parts.next() {
+        absolute.push(part);
+        let metadata = match absolute.symlink_metadata() {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error.into()),
+        };
+        if parts.peek().is_none() {
+            return metadata.is_file().then(|| mtime(&metadata)).transpose();
+        }
+        if !metadata.is_dir() {
+            return Ok(None);
+        }
+    }
+    Ok(None)
+}
+
 /// Returns the file modification time as nanoseconds since the Unix epoch.
 fn mtime_of(path: &Path) -> Result<i64, WikiError> {
-    let modified = fs::metadata(path)?.modified()?;
+    mtime(&fs::metadata(path)?)
+}
+
+fn mtime(metadata: &fs::Metadata) -> Result<i64, WikiError> {
+    let modified = metadata.modified()?;
     let nanos = modified
         .duration_since(UNIX_EPOCH)
         .map_or(0, |duration| duration.as_nanos());
     Ok(i64::try_from(nanos).unwrap_or(i64::MAX))
-}
-
-/// Cuts a snippet that starts at the first occurrence of `query` in `body`.
-fn excerpt(body: &str, query: &str) -> String {
-    let start = body.find(query).unwrap_or(0);
-    body.get(start..)
-        .unwrap_or(body)
-        .chars()
-        .take(SNIPPET_CHARS)
-        .collect()
 }
 
 #[cfg(test)]

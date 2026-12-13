@@ -5,8 +5,12 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use krill_ai::bots::registry::{Bot, BotRole};
+use krill_ai::wiki::share::names::host_id;
+use krill_core::remote::load_or_create_identity;
+use krill_protocol::paths::SessionPaths;
 
 use super::memory::Snapshot;
+use crate::wiki::index_handle::host_worktrees;
 use crate::wiki::wiki_root;
 
 const SECRETARY_SOUL: &str = include_str!("../../../../assets/bots/secretary-SOUL.md");
@@ -18,6 +22,25 @@ const MEMORY_RULES: &str = include_str!("../../../../assets/bots/memory-rules.md
 const WIKI_CURATE_RULES: &str = include_str!("../../../../assets/bots/wiki-curate-rules.md");
 /// Placeholder in [`WIKI_RULES`] for the wiki folder.
 const WIKI_PLACEHOLDER: &str = "{wiki}";
+const SHARED_WIKI_RULES: &str = r#"## Wiki
+
+The shared wiki in `{wiki}` holds what krill knows about the user and their work. The user's profile is at `{wiki}/pages/profile.md`.
+
+- Before you judge anything about the user, read `{wiki}/index.md` first, then open only the pages you need.
+- {local_index}
+- Open another host's `index.md` only when the work concerns that host. Use `krill wiki show --host <name> index.md`.
+- Never read `.krill/` or another bot's memory copies under `bots/`.
+- Never create, edit, move or delete files in the shared or host wiki folders, including their indexes and logs.
+- Record one fact per note with `krill wiki note "<text>"`. For a fact specific to this machine, use `krill wiki note --host "<text>"`.
+- The secretary folds notes into the wiki once a day. The user reviews each change batch in the krill app or on a paired device. Bots cannot approve or reject batches.
+- Use `krill wiki search <query>` to search the shared wiki and host pages. Open a host result with `krill wiki show --host <name> <path>`.
+"#;
+
+#[derive(Clone, Copy)]
+enum WikiScope<'a> {
+    Standalone,
+    Shared { local: Option<&'a Path> },
+}
 
 const HEADER: &str = "<!-- krill이 만든 파일입니다. 고치지 마세요. SOUL.md를 고치세요. -->";
 const SOUL_FILE: &str = "SOUL.md";
@@ -92,13 +115,47 @@ pub(crate) fn write_instructions(bot: &Bot) -> io::Result<()> {
         .as_ref()
         .and_then(|snapshot| snapshot.text().ok())
         .unwrap_or_default();
-    let text = render(bot, &soul, &wiki_root()?, memory);
+    let wiki = wiki_root()?;
+    let paths = SessionPaths::resolve().map_err(io::Error::other)?;
+    let hosts = host_worktrees(&wiki, &paths)?;
+    let scope = if let Some(hosts) = &hosts {
+        let identity = load_or_create_identity(&paths.remote_identity())?;
+        let id = host_id(&identity.public);
+        WikiScope::Shared {
+            local: hosts
+                .iter()
+                .find(|host| host.id == id)
+                .map(|host| host.root.as_path()),
+        }
+    } else {
+        WikiScope::Standalone
+    };
+    let text = render(bot, &soul, &wiki, memory, scope);
     fs::write(bot.home.join("CLAUDE.md"), &text)?;
     fs::write(bot.home.join("AGENTS.md"), &text)
 }
 
-fn render(bot: &Bot, soul: &str, wiki: &Path, memory: &str) -> String {
-    let wiki_rules = WIKI_RULES.replace(WIKI_PLACEHOLDER, &wiki.display().to_string());
+fn wiki_rules(wiki: &Path, scope: WikiScope<'_>) -> String {
+    let rules = match scope {
+        WikiScope::Standalone => WIKI_RULES.to_owned(),
+        WikiScope::Shared { local } => {
+            let local_index = local.map_or_else(
+                || "This host's wiki index is not available yet.".into(),
+                |root| {
+                    format!(
+                        "Before you judge anything about this machine, read `{}` first.",
+                        root.join("index.md").display()
+                    )
+                },
+            );
+            SHARED_WIKI_RULES.replace("{local_index}", &local_index)
+        }
+    };
+    rules.replace(WIKI_PLACEHOLDER, &wiki.display().to_string())
+}
+
+fn render(bot: &Bot, soul: &str, wiki: &Path, memory: &str, scope: WikiScope<'_>) -> String {
+    let wiki_rules = wiki_rules(wiki, scope);
     let mut text = format!(
         "{HEADER}\n\n# {}\n\nYou are the krill bot `{}` (role: {}, agent: {}).\n\n{}\n\n{}\n\n{}\n",
         bot.display_name,
@@ -326,17 +383,48 @@ mod tests {
     #[test]
     fn instructions_include_wiki_rules() {
         let wiki = Path::new("/data/wiki");
-        let member = render(&bot(BotRole::Member), "soul", wiki, "");
+        let member = render(
+            &bot(BotRole::Member),
+            "soul",
+            wiki,
+            "",
+            WikiScope::Standalone,
+        );
         assert!(member.contains("## Wiki\n"), "{member}");
         assert!(member.contains("`/data/wiki/index.md`"), "{member}");
         assert!(member.contains("krill wiki note"), "{member}");
         assert!(!member.contains(WIKI_PLACEHOLDER) && !member.contains("~/krill/wiki"));
         assert!(!member.contains("## Wiki curation"));
-        let secretary = render(&bot(BotRole::Secretary), "soul", wiki, "");
+        let secretary = render(
+            &bot(BotRole::Secretary),
+            "soul",
+            wiki,
+            "",
+            WikiScope::Standalone,
+        );
         assert!(secretary.contains("## Wiki curation"), "{secretary}");
         assert!(
             secretary.contains("krill wiki propose --file"),
             "{secretary}"
+        );
+    }
+
+    #[test]
+    fn standalone_wiki_section_keeps_the_existing_snapshot() {
+        let wiki = Path::new("/data/wiki");
+        let text = render(
+            &bot(BotRole::Member),
+            "soul",
+            wiki,
+            "",
+            WikiScope::Standalone,
+        );
+        let section = text.split_once("## Wiki\n").unwrap().1;
+        let section = section.split_once("\n## Memory\n").unwrap().0;
+        let expected = WIKI_RULES.replace(WIKI_PLACEHOLDER, "/data/wiki");
+        assert_eq!(
+            format!("## Wiki\n{}", section.trim_end()),
+            expected.trim_end()
         );
     }
 }
