@@ -103,6 +103,58 @@ jobs:
             "$bundle/data/app.so", "$bundle/data/flutter_assets" | Out-Null
           # Ship the MSVC runtime next to Krill.exe so the app runs without vc_redist.
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -property installationPath
+          Write-Host "Visual Studio: $vs"
+          $crt = Get-ChildItem "$vs\VC\Redist\MSVC" -Recurse -Filter vcruntime140_1.dll |
+            Where-Object { $_.DirectoryName -match '\\x64\\Microsoft\.VC\d+\.CRT$' -and $_.DirectoryName -notmatch '\\(onecore|debug_nonredist)\\' } |
+            Sort-Object { $_.VersionInfo.FileVersionRaw } -Descending |
+            Select-Object -First 1
+          if (-not $crt) {
+            Get-ChildItem "$vs\VC\Redist\MSVC" -Directory -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_.FullName }
+            throw 'MSVC 런타임 재배포 폴더를 찾지 못했습니다.'
+          }
+          Write-Host "MSVC runtime: $($crt.DirectoryName)"
+          foreach ($dll in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll') {
+            Copy-Item (Join-Path $crt.DirectoryName $dll) $bundle
+          }
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Compress-Archive -Path target/release/krill.exe, target/release/krill-daemon.exe `
+            -DestinationPath "dist/krill-$env:GITHUB_REF_NAME-x86_64-pc-windows-msvc.zip"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: dist/*.zip
+          if-no-files-found: error
+
+  windows-app:
+    needs: version
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.version.result == 'success') }}
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: app
+    env:
+      CARGO_BUILD_JOBS: 4
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.2'
+          cache: true
+      - run: rustup toolchain install
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter gen-l10n
+      - run: flutter build windows --release --no-pub
+      - name: Package the Windows app
+        working-directory: .
+        shell: pwsh
+        run: |
+          $bundle = 'app/build/windows/x64/runner/Release'
+          Get-Item "$bundle/Krill.exe", "$bundle/krill_bridge.dll", `
+            "$bundle/flutter_windows.dll", `
+            "$bundle/data/app.so", "$bundle/data/flutter_assets" | Out-Null
+          # Ship the MSVC runtime next to Krill.exe so the app runs without vc_redist.
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
           $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           $crt = Get-ChildItem "$vs\VC\Redist\MSVC\*\x64" -Directory -Filter 'Microsoft.VC*.CRT' |
             Where-Object { $_.FullName -match '\\MSVC\\\d+\.\d+' } |
