@@ -446,6 +446,31 @@ void main() {
     expect(find.byType(ExpansionTile), findsOneWidget);
   });
 
+  testWidgets('live_items_with_odd_roles_and_missing_fields_still_render', (
+    tester,
+  ) async {
+    final lines = StreamController<String>();
+    addTearDown(lines.close);
+    await _mount(
+      tester,
+      _Machine(
+        [],
+        history: (_) =>
+            ChatPageView(entries: [_row(1)], resume: 1, session: 'fixture'),
+      ),
+      openChat: (_, _) async => ChatFeed(lines.stream, () async {}),
+    );
+    lines.add(
+      '{"type":"entry","cursor":2,"item":{"type":"message","role":"system","text":"odd role"}}',
+    );
+    lines.add('{"type":"entry","cursor":3,"item":{"type":"tool_call"}}');
+    lines.add('{"type":"entry","cursor":4,"item":{"text":"no type"}}');
+    await tester.pumpAndSettle();
+    expect(find.text('Message 1'), findsOneWidget);
+    expect(find.text('odd role'), findsOneWidget);
+    expect(find.byType(ExpansionTile), findsOneWidget);
+  });
+
   testWidgets('history_page_without_resume_shows_unavailable', (tester) async {
     final machine = _Machine(
       [],

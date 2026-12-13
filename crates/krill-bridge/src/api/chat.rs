@@ -2,8 +2,7 @@
 
 use anyhow::{Result, anyhow};
 use krill_protocol::agent::{
-    CHAT_HISTORY, CHAT_REPLY, ChatHistoryParams, ChatReplyParams, ChatRole, PROMPT_ANSWER,
-    PromptAnswerParams,
+    CHAT_HISTORY, CHAT_REPLY, ChatHistoryParams, ChatReplyParams, PROMPT_ANSWER, PromptAnswerParams,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -103,46 +102,45 @@ struct WireRow {
     truncated: bool,
 }
 
-/// Item shapes the screen reads. Unrecognized tags land in `Unknown`.
-#[derive(Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-enum WireItem {
-    Message {
-        role: ChatRole,
-        text: String,
-    },
-    ToolCall {
-        name: String,
-        summary: String,
-    },
-    ToolResult {
-        #[serde(default)]
-        name: Option<String>,
-        summary: String,
-    },
-    #[serde(other)]
-    Unknown,
+fn text_field(item: &Value, field: &str) -> String {
+    item.get(field)
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned()
 }
 
-fn item_view(item: Value) -> Result<ChatItemView> {
-    let kind = item
-        .get("type")
-        .and_then(Value::as_str)
-        .map(str::to_owned)
-        .ok_or_else(|| anyhow!("decode:{CHAT_HISTORY}:item has no type"))?;
-    let wire: WireItem =
-        serde_json::from_value(item).map_err(|error| anyhow!("decode:{CHAT_HISTORY}:{error}"))?;
-    Ok(match wire {
-        WireItem::Message { role, text } => ChatItemView::Message {
-            role: match role {
-                ChatRole::User => ChatRoleView::User,
-                ChatRole::Assistant => ChatRoleView::Assistant,
-            },
-            text,
+/// Reads one item as leniently as the screen always has: any role other
+/// than `user` is an assistant, missing tool names and summaries are empty,
+/// and a missing or unknown `type` becomes `Unknown`. Only a message
+/// without text is malformed.
+fn item_view(item: &Value) -> Result<ChatItemView> {
+    let kind = item.get("type").and_then(Value::as_str).unwrap_or_default();
+    Ok(match kind {
+        "message" => {
+            let text = item
+                .get("text")
+                .and_then(Value::as_str)
+                .ok_or_else(|| anyhow!("decode:{CHAT_HISTORY}:message has no text"))?;
+            let role = match item.get("role").and_then(Value::as_str) {
+                Some("user") => ChatRoleView::User,
+                _ => ChatRoleView::Assistant,
+            };
+            ChatItemView::Message {
+                role,
+                text: text.to_owned(),
+            }
+        }
+        "tool_call" => ChatItemView::ToolCall {
+            name: text_field(item, "name"),
+            summary: text_field(item, "summary"),
         },
-        WireItem::ToolCall { name, summary } => ChatItemView::ToolCall { name, summary },
-        WireItem::ToolResult { name, summary } => ChatItemView::ToolResult { name, summary },
-        WireItem::Unknown => ChatItemView::Unknown { kind },
+        "tool_result" => ChatItemView::ToolResult {
+            name: item.get("name").and_then(Value::as_str).map(str::to_owned),
+            summary: text_field(item, "summary"),
+        },
+        other => ChatItemView::Unknown {
+            kind: other.to_owned(),
+        },
     })
 }
 
@@ -154,7 +152,7 @@ impl WirePage {
             .map(|row| {
                 Ok(ChatRowView {
                     cursor: int(row.cursor, "cursor")?,
-                    item: item_view(row.item)?,
+                    item: item_view(&row.item)?,
                     truncated: row.truncated,
                 })
             })
@@ -283,5 +281,57 @@ mod tests {
         .unwrap();
         let error = page.into_view().unwrap_err().to_string();
         assert!(error.starts_with("decode:chat.history:"), "{error}");
+    }
+
+    fn one(item: &serde_json::Value) -> ChatItemView {
+        let page: WirePage =
+            serde_json::from_value(json!({"entries": [{"cursor": 1, "item": item}]})).unwrap();
+        page.into_view().unwrap().entries.remove(0).item
+    }
+
+    #[test]
+    fn unknown_role_is_an_assistant_message() {
+        assert_eq!(
+            one(&json!({"type": "message", "role": "system", "text": "t"})),
+            ChatItemView::Message {
+                role: ChatRoleView::Assistant,
+                text: "t".into()
+            }
+        );
+        assert_eq!(
+            one(&json!({"type": "message", "text": "t"})),
+            ChatItemView::Message {
+                role: ChatRoleView::Assistant,
+                text: "t".into()
+            }
+        );
+    }
+
+    #[test]
+    fn tool_items_default_missing_fields() {
+        assert_eq!(
+            one(&json!({"type": "tool_call"})),
+            ChatItemView::ToolCall {
+                name: String::new(),
+                summary: String::new()
+            }
+        );
+        assert_eq!(
+            one(&json!({"type": "tool_result"})),
+            ChatItemView::ToolResult {
+                name: None,
+                summary: String::new()
+            }
+        );
+    }
+
+    #[test]
+    fn item_without_type_is_unknown() {
+        assert_eq!(
+            one(&json!({"text": "x"})),
+            ChatItemView::Unknown {
+                kind: String::new()
+            }
+        );
     }
 }
