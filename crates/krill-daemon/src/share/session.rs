@@ -1028,7 +1028,9 @@ pub(super) fn migration_exchange(
         DIAL_TIMEOUT,
     )?;
     channel.begin_sync(SESSION_TIMEOUT);
-    let result = migration_frames(server, peer, source, stage, publish, &mut channel);
+    // The curator records the exchange and releases its peer slot before closing.
+    let result = migration_frames(server, peer, source, stage, publish, &mut channel)
+        .and_then(|()| channel.wait_for_close());
     channel.close();
     result
 }

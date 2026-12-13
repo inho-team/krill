@@ -1,6 +1,7 @@
 use std::fmt::Write as _;
 use std::fs;
-use std::net::TcpStream;
+use std::io::ErrorKind;
+use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
@@ -12,6 +13,7 @@ use krill_ai::bots::Party;
 use krill_ai::wiki::ledger::{self, MaterialStatus, NewBatch, NewChange};
 use krill_ai::wiki::model::ChangeOp;
 use krill_ai::wiki::share::format::{CuratorFile, HostEntry, HostsFile};
+use krill_ai::wiki::share::plan::retry_after;
 use krill_core::remote::{hosts::Host, load_or_create_identity};
 use krill_core::store::Store;
 use krill_protocol::api;
@@ -24,7 +26,7 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 use tungstenite::{Message, WebSocket};
 
-use super::{Client, NEXT, PROTOCOL};
+use super::{Client, NEXT, PROTOCOL, TIMEOUT, stop_fixture};
 use std::sync::atomic::Ordering;
 
 const MAIN: &str = "refs/heads/main";
@@ -43,6 +45,34 @@ fn shared_commit_reaches_peer_without_app() {
     let _client = a.start();
     until(|| b.tip(MAIN) == new && b.wiki().join("pages/new.md").is_file());
     assert_eq!(fs::read(b.wiki().join("pages/new.md")).unwrap(), b"new.md");
+}
+
+#[test]
+fn startup_skips_paired_host_outside_the_shared_roster() {
+    let (mut owner, mut replica) = Fixture::pair();
+    let pending = Fixture::new("charlie");
+    let pending_listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    pending_listener.set_nonblocking(true).unwrap();
+    owner.register(
+        &pending,
+        vec![pending_listener.local_addr().unwrap().to_string()],
+    );
+    let replica_address = replica.start_listener();
+    owner.register(&replica, vec![replica_address]);
+    drop(owner.start());
+
+    let assert_not_dialed = || {
+        assert!(
+            matches!(pending_listener.accept(), Err(error) if error.kind() == ErrorKind::WouldBlock),
+            "startup dialed a paired host before it joined the shared roster"
+        );
+    };
+    until_exchange(|| {
+        assert_not_dialed();
+        owner.last_sync(&replica).is_some()
+    });
+    owner.stop();
+    assert_not_dialed();
 }
 
 #[test]
@@ -74,7 +104,7 @@ fn shared_note_and_approved_host_page_cross_two_daemons() {
     a.restore_loopback_listener();
     drop(a.start());
     let mut curator = a.desktop();
-    until(|| a.last_sync(&b).is_some());
+    until_exchange(|| a.last_sync(&b).is_some());
     let mut store = Store::open(&a.paths.db()).unwrap();
     let pending = store.tx(ledger::pending_material).unwrap().notes;
     assert_eq!(pending.len(), 1);
@@ -98,10 +128,18 @@ fn shared_note_and_approved_host_page_cross_two_daemons() {
         }),
     );
     assert_eq!(result["status"], "applied");
-    // Applying the forwarded batch produces a new host tip. Its return is a separate exchange.
+    let forwarded = b
+        .wiki()
+        .join(format!(".krill/to-host/{}/{batch}.toml", b.id()));
     let applied = format!(".krill/outbox/applied/{batch}.toml");
-    until(|| b.has_blob(&own_ref, &applied));
-    until(|| store.tx(|tx| ledger::note_status(tx, note_id)).unwrap() == MaterialStatus::Used);
+    let local_receipt = b.root.join("hosts").join(&b.name).join(&applied);
+    // The curator may already have removed the forwarded file after receiving the receipt.
+    until_exchange(|| forwarded.is_file() || local_receipt.is_file());
+    until_for(TIMEOUT, || local_receipt.is_file());
+    until_exchange(|| {
+        store.tx(|tx| ledger::note_status(tx, note_id)).unwrap() == MaterialStatus::Used
+    });
+    assert!(b.has_blob(&own_ref, &applied));
     a.assert_incrementally_indexed("Quartzworkflow");
     let page = krill_ide::git::sync::read_blob(&b.wiki(), &b.tip(&own_ref), "pages/build.md", 1024)
         .unwrap()
@@ -117,7 +155,7 @@ fn shared_note_and_approved_host_page_cross_two_daemons() {
         Some(&json!({"kind":"host", "name":"bravo"}))
     );
     let outbox_note = format!(".krill/outbox/notes/{origin}.toml");
-    until(|| !b.has_blob(&own_ref, &outbox_note));
+    until_exchange(|| !b.has_blob(&own_ref, &outbox_note));
 }
 
 fn host_page_batch(store: &mut Store, owner: &str, note: i64) -> i64 {
@@ -163,15 +201,17 @@ fn relay_forwards_to_hosts_missing_the_commit() {
         git(&receiver.wiki(), &["reset", "--hard", "FETCH_HEAD"]);
     }
     let c_address = c.start_listener();
-    b.register(&c, vec![c_address]);
     c.register(&b, vec![]);
     let b_address = b.start_listener();
+    // Give B the address only after startup, so only a relay can deliver the new page to C.
+    b.register(&c, vec![c_address]);
     a.register(&b, vec![b_address]);
     b.register(&a, vec![]);
     let new = a.publish("relay.md");
     let mut a = a;
     let _client = a.start();
-    until(|| c.tip(MAIN) == new && c.wiki().join("pages/relay.md").is_file());
+    until_exchange(|| b.wiki().join("pages/relay.md").is_file() && b.tip(MAIN) == new);
+    until_exchange(|| c.wiki().join("pages/relay.md").is_file() && c.tip(MAIN) == new);
 }
 
 #[test]
@@ -191,16 +231,16 @@ fn relay_waits_for_the_active_peer_exchange() {
     b.register(&c, vec![c_address]);
     c.register(&b, vec![]);
     let b_address = b.start_listener();
-    until(|| b.last_sync(&c).is_some());
+    until_exchange(|| b.last_sync(&c).is_some());
     let busy = c.dial(&b, &b_address, &base, None);
     a.register(&b, vec![b_address]);
     let new = a.publish("while-busy.md");
     let mut a = a;
     let _client = a.start();
-    until(|| b.last_sync(&a).is_some());
+    until_exchange(|| b.last_sync(&a).is_some());
     assert_eq!(b.tip(MAIN), new);
     busy.finish();
-    until(|| c.tip(MAIN) == new);
+    until_exchange(|| c.wiki().join("pages/while-busy.md").is_file() && c.tip(MAIN) == new);
 }
 
 #[test]
@@ -474,7 +514,13 @@ impl Fixture {
             socket.is_some()
         });
         let mut client = Client::new(socket.unwrap());
+        // The socket is bound before the server restores the shared wiki and accepts RPCs.
+        client
+            .stream
+            .set_read_timeout(Some(Duration::from_mins(2)))
+            .unwrap();
         let _hello = client.hello(PROTOCOL).unwrap();
+        client.stream.set_read_timeout(Some(TIMEOUT)).unwrap();
         client
     }
 
@@ -509,15 +555,7 @@ impl Fixture {
     }
 
     fn stop(&mut self) {
-        let Some(mut child) = self.child.take() else {
-            return;
-        };
-        if child.try_wait().unwrap().is_none() {
-            let pid = rustix::process::Pid::from_child(&child);
-            rustix::process::kill_process(pid, rustix::process::Signal::TERM).unwrap();
-            until(|| child.try_wait().unwrap().is_some());
-        }
-        assert!(child.wait().unwrap().success());
+        stop_fixture(self.child.take(), WAIT);
     }
 
     fn register(&self, peer: &Self, addresses: Vec<String>) {
@@ -751,12 +789,19 @@ fn until(ready: impl FnMut() -> bool) {
     until_for(WAIT, ready);
 }
 
+#[track_caller]
+fn until_exchange(ready: impl FnMut() -> bool) {
+    // Allow the first scheduled retry and the usual time to finish the exchange.
+    until_for(Duration::from_secs(retry_after(None)) + WAIT, ready);
+}
+
+#[track_caller]
 fn until_for(timeout: Duration, mut ready: impl FnMut() -> bool) {
     let start = Instant::now();
     while !ready() {
         assert!(
             start.elapsed() < timeout,
-            "timed out waiting for synchronization"
+            "timed out waiting for synchronization after {timeout:?}"
         );
         thread::sleep(Duration::from_millis(25));
     }
