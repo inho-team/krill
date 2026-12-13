@@ -196,7 +196,11 @@ const fn wire_inbox_kind(kind: InboxKind) -> WireInboxKind {
     }
 }
 
-pub(crate) fn wire_inbox_item(item: InboxItem, wiki_batch: Option<i64>) -> WireInboxItem {
+pub(crate) fn wire_inbox_item(
+    item: InboxItem,
+    wiki_batch: Option<i64>,
+    wiki_edit_id: Option<String>,
+) -> WireInboxItem {
     WireInboxItem {
         id: item.id,
         kind: wire_inbox_kind(item.kind),
@@ -208,10 +212,15 @@ pub(crate) fn wire_inbox_item(item: InboxItem, wiki_batch: Option<i64>) -> WireI
         message_id: item.message_id,
         bot: item.bot,
         wiki_batch,
+        wiki_edit_id,
         created_at: item.created_at,
         done_at: item.done_at,
         decision_id: item.decision_id,
     }
+}
+
+pub(crate) fn inbox_edit_key(id: i64) -> String {
+    format!("wiki.inbox_edit.{id}")
 }
 
 pub(crate) const fn core_notify(notify: WireNotify) -> Notify {

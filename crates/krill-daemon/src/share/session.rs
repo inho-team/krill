@@ -14,7 +14,7 @@ use krill_ai::wiki::share::format::HostFile;
 use krill_ai::wiki::share::plan::{self, SendPlan};
 use krill_ai::wiki::share::rules::{Acceptance, EpochPair, RefKind, accept as accept_ref};
 use krill_core::remote::hosts::Host;
-use krill_ide::git::{commit::dirty_paths, sync};
+use krill_ide::git::sync;
 use krill_protocol::hosts::MAX_HOSTS;
 use krill_protocol::remote::Intro;
 use krill_protocol::sync::{
@@ -107,7 +107,7 @@ impl ShareService {
         channel: &mut HostChannel,
         dialing: bool,
     ) -> Result<SyncOutcome, ShareError> {
-        let mine = self.hello(server, peer)?;
+        let (mine, prepared_edits) = self.hello(server, peer)?;
         if dialing {
             channel.send_control(&SyncControl::Hello(mine.clone()))?;
         }
@@ -127,13 +127,22 @@ impl ShareService {
             exchange.send(channel)?;
         }
         self.record_success(server, peer, &theirs, exchange.known, &mut exchange.outcome)?;
+        if prepared_edits {
+            self.relay(&peer.id);
+        }
         Ok(exchange.outcome)
     }
 
-    fn hello(&self, server: &Server, peer: &Host) -> io::Result<SyncHello> {
+    fn hello(&self, server: &Server, peer: &Host) -> io::Result<(SyncHello, bool)> {
         Self::require_peer(server, peer)?;
         super::host_ref::export_before_sync(server, &self.repo);
-        let _wiki = server.wiki.lock_existing(self.repo.clone());
+        let _memory = crate::bots::memory::lock(server);
+        let wiki = server.wiki.lock_existing(self.repo.clone());
+        let prepared_edits =
+            super::edits::prepare_sync(server, &wiki, &peer.id).unwrap_or_else(|error| {
+                super::edits::report(Err(error));
+                true
+            });
         let refs = tips(&self.repo)?;
         let sharing = self.current_sharing()?;
         let pending_batch = if sharing.curator.host == self.self_id {
@@ -144,11 +153,14 @@ impl ShareService {
         } else {
             None
         };
-        Ok(SyncHello {
-            host_id: self.self_id.clone(),
-            refs,
-            pending_batch,
-        })
+        Ok((
+            SyncHello {
+                host_id: self.self_id.clone(),
+                refs,
+                pending_batch,
+            },
+            prepared_edits,
+        ))
     }
 
     pub(super) fn current_sharing(&self) -> io::Result<Sharing> {
@@ -180,7 +192,13 @@ impl ShareService {
         if plan.refs.is_empty() {
             return Ok(Outgoing::default());
         }
-        if tips(&self.repo)? != mine {
+        // Ref changes outside this bundle are picked up by the next exchange.
+        let current = tips(&self.repo)?;
+        if mine
+            .iter()
+            .filter(|tip| plan.refs.contains(&tip.name))
+            .any(|tip| !current.contains(tip))
+        {
             return Err(io::Error::other("wiki refs changed after Hello"));
         }
         Outgoing::prepare(&self.repo, mine, &plan)
@@ -618,6 +636,7 @@ impl ShareService {
         hello: &SyncHello,
         file: &Scratch,
     ) -> io::Result<Receipt> {
+        let _memory = crate::bots::memory::lock(server);
         let wiki = server.wiki.lock_existing(self.repo.clone());
         Self::require_peer(server, peer)?;
         let imported = Imported::new(&self.repo, hello, file)?;
@@ -631,7 +650,7 @@ impl ShareService {
                 receipt.reject(tip.name.clone(), "ref_install_failed");
             }
         }
-        receipt.local_refs = self.refresh_received(server, &wiki, &receipt.moved);
+        receipt.local_refs = self.refresh_received(server, &wiki, &mut receipt.moved);
         Ok(receipt)
     }
 
@@ -639,34 +658,25 @@ impl ShareService {
         &self,
         server: &Server,
         wiki: &Wiki<'_>,
-        moved: &[MovedRef],
+        moved: &mut [MovedRef],
     ) -> Vec<String> {
         if moved.is_empty() {
             return Vec::new();
         }
-        let report = apply_received(&self.repo, moved, &BTreeSet::new());
-        for failure in report.failures {
-            diagnostic(format_args!("cannot refresh wiki sync worktree: {failure}"));
-        }
+        let local = self.local_ref();
+        let watched = [MAIN, local.as_str()];
+        let previous = watched.map(|name| sync::rev_parse(&self.repo, name));
         let shared = match SharedWiki::for_wiki(wiki) {
-            Ok(Some(shared)) => shared,
-            Ok(None) => return Vec::new(),
+            Ok(shared) => shared,
             Err(error) => {
                 diagnostic(format_args!(
                     "cannot load received shared wiki: {}",
                     error.message
                 ));
-                return Vec::new();
+                None
             }
         };
-        let local = self.local_ref();
-        let watched = [MAIN, local.as_str()];
-        let previous = watched.map(|name| sync::rev_parse(&self.repo, name));
-        for (item, paths) in report.updated {
-            if item.name != MAIN || report.main_changed {
-                self.process_ref(server, &shared, item, &paths);
-            }
-        }
+        self.refresh_replica_edits(server, shared.as_ref(), moved);
         watched
             .into_iter()
             .zip(previous)
@@ -675,6 +685,30 @@ impl ShareService {
                 (current != previous.ok()?).then(|| name.to_owned())
             })
             .collect()
+    }
+
+    fn refresh_replica_edits(
+        &self,
+        server: &Server,
+        shared: Option<&SharedWiki>,
+        moved: &mut [MovedRef],
+    ) {
+        let report = match shared {
+            Some(shared) => super::refresh::apply_with_replica_edits(server, shared, moved),
+            None => apply_received(&self.repo, moved, &BTreeSet::new()),
+        };
+        for failure in report.failures {
+            diagnostic(format_args!("cannot refresh wiki sync worktree: {failure}"));
+        }
+        let Some(shared) = shared else { return };
+        for (item, paths) in report.updated {
+            if item.name != MAIN || report.main_changed {
+                self.process_ref(server, shared, item, &paths);
+            }
+            if let RefKind::Host { id, .. } = RefKind::classify(&item.name, &self.self_id) {
+                super::edits::report(super::edits::receive_host(server, shared, id, &item.new));
+            }
+        }
     }
 
     fn process_ref(&self, server: &Server, shared: &SharedWiki, item: &MovedRef, paths: &[String]) {
@@ -794,10 +828,7 @@ impl ShareService {
             _ => None,
         };
         let dirty = if let Some(path) = worktree.as_ref().filter(|path| path.exists()) {
-            dirty_paths(path)
-                .map_err(io::Error::other)?
-                .into_iter()
-                .collect()
+            sync::replica_dirty_paths(path).map_err(io::Error::other)?
         } else {
             BTreeSet::new()
         };

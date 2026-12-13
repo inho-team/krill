@@ -8,6 +8,9 @@ use krill_ide::git::{GitError, sync};
 use krill_protocol::paths::SessionPaths;
 
 use super::MAIN;
+use super::curator_flow::SharedWiki;
+use super::edits;
+use crate::server::Server;
 
 /// An accepted update and the worktree state observed before it moved.
 #[derive(Debug)]
@@ -55,26 +58,59 @@ fn refresh(
     worktree: &Path,
     deferred: &BTreeSet<String>,
 ) -> Result<Vec<String>, GitError> {
-    let mut paths = sync::changed_paths(repo, item.old.as_deref(), &item.new)?;
+    let paths = sync::changed_paths(repo, item.old.as_deref(), &item.new)?;
     if item.name != MAIN && !worktree.exists() {
         sync::worktree_add_detached(repo, worktree, &item.new)?;
         return Ok(paths);
     }
-    let count = paths.len();
-    paths.retain(|path| {
-        !item
-            .dirty
+    let latest = sync::unstaged_paths(worktree)?;
+    let (held, paths): (Vec<_>, Vec<_>) = paths.into_iter().partition(|path| {
+        item.dirty
             .iter()
             .chain(deferred)
+            .chain(&latest)
             .any(|dirty| overlaps(path, dirty))
     });
-    if item.name != MAIN && paths.len() == count {
+    if item.name != MAIN && held.is_empty() {
         sync::checkout_detached(worktree, &item.new)?;
     } else {
         let selected: Vec<_> = paths.iter().map(String::as_str).collect();
         sync::checkout_paths(worktree, &item.new, &selected)?;
+        if item.name != MAIN
+            && let Some(old) = &item.old
+        {
+            sync::advance_detached_head(worktree, old, &item.new)?;
+        }
     }
     Ok(paths)
+}
+
+/// Prepares and refreshes each replica using its own deferred paths.
+pub(super) fn apply_with_replica_edits<'a>(
+    server: &Server,
+    wiki: &SharedWiki,
+    moved: &'a mut [MovedRef],
+) -> RefreshReport<'a> {
+    let mut report = RefreshReport::default();
+    for item in moved {
+        let mut deferred =
+            edits::capture_before_refresh(server, wiki, item).unwrap_or_else(|error| {
+                edits::report(Err(error));
+                BTreeSet::new()
+            });
+        match edits::receive_results(server, wiki, item) {
+            Ok(released) => {
+                item.dirty.retain(|path| !released.contains(path));
+                deferred.retain(|path| !released.contains(path));
+            }
+            Err(error) => edits::report(Err(error)),
+        }
+        let mut refreshed = apply_received(&wiki.root, std::slice::from_ref(item), &deferred);
+        report.main_changed |= refreshed.main_changed;
+        report.updated.append(&mut refreshed.updated);
+        report.failures.append(&mut refreshed.failures);
+    }
+    report
 }
 
 fn overlaps(path: &str, dirty: &str) -> bool {

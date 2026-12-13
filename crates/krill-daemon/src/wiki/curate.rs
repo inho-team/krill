@@ -171,6 +171,10 @@ pub(crate) fn prepare(server: &Server, secretary: &Bot) -> Result<Prepared, RpcE
     #[cfg(unix)]
     let shared = SharedWiki::for_wiki(&wiki)?;
     #[cfg(unix)]
+    if let Some(shared) = &shared {
+        crate::share::edits::capture_current(server, shared);
+    }
+    #[cfg(unix)]
     if let Some(reason) = shared.as_ref().and_then(sharing_skip) {
         remove_material(secretary);
         return Ok(Prepared::Skip(reason));

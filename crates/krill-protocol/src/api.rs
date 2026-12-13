@@ -151,6 +151,7 @@ pub const METHODS: &[&str] = &[
     crate::wiki::WIKI_LIST,
     crate::wiki::WIKI_SHOW,
     crate::wiki::WIKI_SEARCH,
+    crate::wiki::WIKI_EDIT_RESOLVE,
     crate::layout::LAYOUT_GET,
     crate::layout::LAYOUT_SET,
     crate::layout::LAYOUT_TERMINAL_SET,

@@ -53,7 +53,7 @@ fn share_methods_report_unknown_until_implemented() {
     options.autostart = false;
     let client = RpcClient::connect_as(&options, Some("desktop")).unwrap();
     let advertised = &client.hello().unwrap().methods;
-    for method in ["wiki.list", "wiki.show", "wiki.search"] {
+    for method in ["wiki.list", "wiki.show", "wiki.search", "wiki.edit_resolve"] {
         assert!(advertised.iter().any(|name| name == method), "{method}");
     }
     for method in [
@@ -64,7 +64,6 @@ fn share_methods_report_unknown_until_implemented() {
         "wiki.share_init",
         "wiki.share_join",
         "wiki.share_leave",
-        "wiki.edit_resolve",
     ] {
         assert!(!advertised.iter().any(|name| name == method), "{method}");
         let error = client.call::<_, Value>(method, &Empty {}).unwrap_err();
