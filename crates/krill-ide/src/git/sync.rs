@@ -1,0 +1,613 @@
+//! Request-scoped Git operations for sharing wiki history between local repositories.
+
+use std::ffi::{OsStr, OsString};
+use std::fs;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf, absolute};
+use std::process::Output;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use super::commit::{NO_HOOKS, commit_all_with_trailer};
+use super::{
+    GitError, TIMEOUT, capture, checked, checked_output, command, ensure_idle, git_dir, git_path,
+    optional_text, path_output, run, toplevel, verify_commit,
+};
+
+/// The first Git release supporting a three-way apply into a temporary index.
+pub const MIN_GIT: (u32, u32, u32) = (2, 32, 0);
+
+/// Reads the system Git version, ignoring vendor and build suffixes.
+///
+/// # Errors
+///
+/// Returns a Git error if Git is unavailable or reports a malformed version.
+pub fn version() -> Result<(u32, u32, u32), GitError> {
+    let bytes = checked(&std::env::current_dir()?, ["--version"])?;
+    let text = String::from_utf8_lossy(&bytes);
+    let mut parts = text
+        .strip_prefix("git version ")
+        .and_then(|value| value.split_ascii_whitespace().next())
+        .unwrap_or_default()
+        .split('.');
+    let mut component = || {
+        parts
+            .next()
+            .and_then(|part| part.parse().ok())
+            .ok_or_else(|| GitError::message("unrecognized Git version"))
+    };
+    Ok((component()?, component()?, component()?))
+}
+
+/// Checks that system Git is at least `min`.
+///
+/// # Errors
+///
+/// Returns `git_too_old` for an older version, or a Git error if it cannot be read.
+pub fn require_version(min: (u32, u32, u32)) -> Result<(), GitError> {
+    let (major, minor, patch) = version()?;
+    if (major, minor, patch) >= min {
+        return Ok(());
+    }
+    let (required_major, required_minor, required_patch) = min;
+    Err(GitError::coded(
+        "git_too_old",
+        format!(
+            "Git {required_major}.{required_minor}.{required_patch} or later is required; found {major}.{minor}.{patch}"
+        ),
+    ))
+}
+
+/// Resolves a revision to an object ID, or returns `None` if it cannot be resolved.
+///
+/// # Errors
+///
+/// Returns an error if Git cannot inspect the repository.
+pub fn rev_parse(repo: &Path, rev: &str) -> Result<Option<String>, GitError> {
+    let object = format!("{rev}^{{object}}");
+    optional_text(
+        repo,
+        [
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "--end-of-options",
+            &object,
+        ],
+    )
+}
+
+/// Reports whether `sha` resolves to a commit object.
+///
+/// # Errors
+///
+/// Returns an error if Git cannot inspect the repository.
+pub fn has_commit(repo: &Path, sha: &str) -> Result<bool, GitError> {
+    if sha.is_empty() || sha.len() > 64 || !sha.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Ok(false);
+    }
+    let input = format!("{sha}\n");
+    let (output, _) = capture::run_limited(
+        command(repo, ["cat-file", "--batch-check=%(objecttype)"]),
+        TIMEOUT,
+        128,
+        Some(input.as_bytes()),
+    )?;
+    Ok(checked_output(output)?.trim_ascii() == b"commit")
+}
+
+/// Reports whether `ancestor` is reachable from `descendant`, including equality.
+///
+/// # Errors
+///
+/// Returns an error if either revision is missing or Git cannot walk the commit graph.
+pub fn is_ancestor(repo: &Path, ancestor: &str, descendant: &str) -> Result<bool, GitError> {
+    let ancestor = verify_commit(repo, ancestor)?;
+    let descendant = verify_commit(repo, descendant)?;
+    let output = run(
+        repo,
+        ["merge-base", "--is-ancestor", &ancestor, &descendant],
+    )?;
+    if output.status.code() == Some(1) {
+        return Ok(false);
+    }
+    checked_output(output).map(|_| true)
+}
+
+/// Updates a full ref if it still has `old`. With `None`, the ref must be absent.
+///
+/// # Errors
+///
+/// Returns `ref_moved` if the previous value does not match, or a Git error if the
+/// ref or object IDs are invalid or the ref cannot be written.
+pub fn update_ref(repo: &Path, name: &str, new: &str, old: Option<&str>) -> Result<(), GitError> {
+    validate_ref(name)?;
+    let new = verify_commit(repo, new)?;
+    if old.is_some_and(|value| value.is_empty() || value.contains('\0')) {
+        return Err(GitError::message("invalid Git object ID"));
+    }
+    let input = old.map_or_else(
+        || format!("create {name}\0{new}\0"),
+        |old| format!("update {name}\0{new}\0{old}\0"),
+    );
+    let (output, _) = capture::run_limited(
+        command(repo, ["update-ref", "--no-deref", "--stdin", "-z"]),
+        TIMEOUT,
+        capture::STDOUT_LIMIT,
+        Some(input.as_bytes()),
+    )?;
+    if !output.status.success() && ref_mismatch(&output, name) {
+        return Err(GitError::coded(
+            "ref_moved",
+            format!("Git ref {name} changed"),
+        ));
+    }
+    checked_output(output).map(|_| ())
+}
+
+fn ref_mismatch(output: &Output, name: &str) -> bool {
+    let prefix = format!("fatal: cannot lock ref '{name}': ");
+    String::from_utf8_lossy(&output.stderr).lines().any(|line| {
+        line.strip_prefix(&prefix).is_some_and(|reason| {
+            (reason.starts_with("is at ") && reason.contains(" but expected "))
+                || reason == "reference already exists"
+                || reason.starts_with("unable to resolve reference ")
+        })
+    })
+}
+
+fn validate_ref(name: &str) -> Result<(), GitError> {
+    // Git validates ref names. Disallow refspec syntax and stdin record delimiters first.
+    if !name.starts_with("refs/") || name.contains([':', '*', '\0']) {
+        return Err(GitError::message(format!(
+            "expected a full Git ref: {name}"
+        )));
+    }
+    Ok(())
+}
+
+/// Writes an incremental bundle of full ref names, excluding commits reachable from `not`.
+///
+/// Git omits refs whose tips are covered by the exclusions. Keep such tips out of the
+/// excluded history when the peer needs the ref name itself. Returns `false` when Git
+/// has no references to send. File paths are relative to the caller.
+///
+/// # Errors
+///
+/// Returns a Git error if a revision is invalid or Git cannot write the file.
+pub fn bundle_create(
+    repo: &Path,
+    out: &Path,
+    refs: &[&str],
+    not: &[&str],
+) -> Result<bool, GitError> {
+    if refs.is_empty() {
+        return Ok(false);
+    }
+    for name in refs {
+        validate_ref(name)?;
+    }
+    let out = absolute(out)?;
+    let out = git_path(&out);
+    let exclusions = not
+        .iter()
+        .map(|revision| verify_commit(repo, revision))
+        .collect::<Result<Vec<_>, _>>()?;
+    let args = [OsStr::new("bundle"), OsStr::new("create"), out.as_os_str()]
+        .into_iter()
+        .chain(refs.iter().map(OsStr::new))
+        .chain([OsStr::new("--not")])
+        .chain(exclusions.iter().map(OsStr::new))
+        .chain([OsStr::new("--")]);
+    let output = run(repo, args)?;
+    if !output.status.success()
+        && output.stderr.trim_ascii() == b"fatal: Refusing to create empty bundle."
+    {
+        return Ok(false);
+    }
+    checked_output(output).map(|_| true)
+}
+
+/// Verifies the bundle header and prerequisites against `repo`.
+///
+/// # Errors
+///
+/// Returns an error if Git cannot read the bundle or required commits are missing.
+pub fn bundle_verify(repo: &Path, file: &Path) -> Result<(), GitError> {
+    let file = absolute(file)?;
+    checked(
+        repo,
+        [
+            OsStr::new("bundle"),
+            OsStr::new("verify"),
+            git_path(&file).as_os_str(),
+        ],
+    )
+    .map(|_| ())
+}
+
+/// Imports a bundle and atomically updates the explicitly mapped full destination refs.
+///
+/// Pass staging refs as destinations. This can replace their previous values.
+///
+/// # Errors
+///
+/// Returns an error if the bundle cannot be imported or any mapping cannot be updated.
+pub fn bundle_fetch(
+    repo: &Path,
+    file: &Path,
+    mapping: &[(String, String)],
+) -> Result<(), GitError> {
+    if mapping.is_empty() {
+        return Ok(());
+    }
+    let mut refspecs = Vec::new();
+    for (source, dest) in mapping {
+        validate_ref(source)?;
+        validate_ref(dest)?;
+        refspecs.push(format!("+{source}:{dest}"));
+    }
+    let file = absolute(file)?;
+    if !fs::metadata(&file)?.is_file() {
+        return Err(GitError::message("expected a Git bundle file"));
+    }
+    let args = [
+        "-c",
+        "protocol.allow=never",
+        "-c",
+        "protocol.file.allow=always",
+        "fetch",
+        "--atomic",
+        "--no-tags",
+        "--no-prune",
+        "--no-write-fetch-head",
+        "--no-auto-gc",
+        "--no-recurse-submodules",
+        "--refmap=",
+        "--",
+    ];
+    checked(
+        repo,
+        args.into_iter()
+            .map(OsStr::new)
+            .chain([git_path(&file).as_os_str()])
+            .chain(refspecs.iter().map(OsStr::new)),
+    )
+    .map(|_| ())
+}
+
+/// Adds a linked worktree with detached HEAD at `commit`.
+///
+/// # Errors
+///
+/// Returns an error if the commit is missing or Git cannot create the worktree.
+pub fn worktree_add_detached(repo: &Path, path: &Path, commit: &str) -> Result<(), GitError> {
+    let commit = verify_commit(repo, commit)?;
+    let path = absolute(path)?;
+    let hooks = format!("core.hooksPath={NO_HOOKS}");
+    checked(
+        repo,
+        ["-c", &hooks, "worktree", "add", "--detach", "--"]
+            .into_iter()
+            .map(OsStr::new)
+            .chain([git_path(&path).as_os_str(), OsStr::new(&commit)]),
+    )
+    .map(|_| ())
+}
+
+/// Moves a worktree to a detached commit using Git's dirty-file checks.
+///
+/// # Errors
+///
+/// Returns an error if the commit is missing or Git cannot switch without losing edits.
+pub fn checkout_detached(worktree: &Path, commit: &str) -> Result<(), GitError> {
+    let commit = verify_commit(worktree, commit)?;
+    let hooks = format!("core.hooksPath={NO_HOOKS}");
+    checked(
+        worktree,
+        [
+            "-c",
+            &hooks,
+            "checkout",
+            "--detach",
+            "--no-overwrite-ignore",
+            &commit,
+            "--",
+        ],
+    )
+    .map(|_| ())
+}
+
+/// Refreshes the selected paths in the index and worktree while leaving HEAD where it is.
+///
+/// Exclude dirty paths that must be preserved. Paths absent from `commit` are removed.
+///
+/// # Errors
+///
+/// Returns an error if the commit or paths cannot be checked out.
+pub fn checkout_paths(worktree: &Path, commit: &str, paths: &[&str]) -> Result<(), GitError> {
+    if paths.is_empty() {
+        return Ok(());
+    }
+    let root = toplevel(worktree)?;
+    let commit = verify_commit(&root, commit)?;
+    let hooks = format!("core.hooksPath={NO_HOOKS}");
+    checked(
+        &root,
+        [
+            "--literal-pathspecs",
+            "-c",
+            &hooks,
+            "checkout",
+            "--no-overlay",
+            &commit,
+            "--",
+        ]
+        .into_iter()
+        .chain(paths.iter().copied()),
+    )
+    .map(|_| ())
+}
+
+const PATCH_DIFF: [&str; 13] = [
+    "-c",
+    "diff.relative=false",
+    "diff",
+    "--cached",
+    "--binary",
+    "--full-index",
+    "--no-color",
+    "--no-ext-diff",
+    "--no-textconv",
+    "--no-renames",
+    "--submodule=short",
+    "--src-prefix=a/",
+    "--dst-prefix=b/",
+];
+
+/// Builds a Git patch of tracked and non-ignored worktree files relative to `base`.
+///
+/// # Errors
+///
+/// Returns an error if Git cannot read the files or the patch exceeds 1 MiB.
+pub fn diff_patch(worktree: &Path, base: &str) -> Result<Vec<u8>, GitError> {
+    let root = toplevel(worktree)?;
+    let base = verify_commit(&root, base)?;
+    let index = TempIndex::copy(&root)?;
+    let _output = checked_output(index.run(&root, ["add", "-A"])?)?;
+    let output = index.run(&root, PATCH_DIFF.into_iter().chain([base.as_str(), "--"]))?;
+    checked_output(output)
+}
+
+/// The result of applying a patch to the current worktree.
+#[derive(Debug, PartialEq, Eq)]
+pub enum ApplyOutcome {
+    /// All changes were staged and applied.
+    Clean,
+    /// The listed paths conflict. The worktree and its index were left untouched.
+    Conflict(Vec<String>),
+}
+
+/// Stages and applies a three-way patch without writing conflicts to the worktree.
+///
+/// # Errors
+///
+/// Returns an error for malformed patches, dirty affected paths, or Git I/O failures.
+pub fn apply_3way(worktree: &Path, patch: &Path) -> Result<ApplyOutcome, GitError> {
+    let root = toplevel(worktree)?;
+    ensure_idle(&root)?;
+    let patch = absolute(patch)?;
+    let index = TempIndex::copy(&root)?;
+    let before = path_output(checked_output(index.run(&root, ["write-tree"])?)?)?;
+    let result = index.apply(&root, &patch)?;
+    if !result.status.success() {
+        let mut conflicts = index.conflicts(&root)?;
+        conflicts.extend(patch_conflicts(&root, &patch, &result)?);
+        if conflicts.is_empty() {
+            return Err(GitError::from_output(&result));
+        }
+        conflicts.sort_unstable();
+        conflicts.dedup();
+        return Ok(ApplyOutcome::Conflict(conflicts));
+    }
+    // Replay the merged delta without three-way fallback. Git then checks the
+    // live index and worktree before writing rather than ever leaving conflicts.
+    let merged = index.0.join("merged.patch");
+    let mut output_file = OsString::from("--output=");
+    output_file.push(git_path(&merged).as_os_str());
+    let args = PATCH_DIFF.into_iter().map(OsStr::new).chain([
+        output_file.as_os_str(),
+        OsStr::new(before.trim_end()),
+        OsStr::new("--"),
+    ]);
+    let _output = checked_output(index.run(&root, args)?)?;
+    if fs::metadata(&merged)?.len() != 0 {
+        let _output = checked(
+            &root,
+            ["apply", "--index", "--whitespace=nowarn", "--"]
+                .into_iter()
+                .map(OsStr::new)
+                .chain([git_path(&merged).as_os_str()]),
+        )?;
+    }
+    Ok(ApplyOutcome::Clean)
+}
+
+fn patch_conflicts(
+    worktree: &Path,
+    patch: &Path,
+    result: &Output,
+) -> Result<Vec<String>, GitError> {
+    // A modify/delete or file-type conflict can fail before Git writes unmerged index entries.
+    const REASONS: [&str; 4] = [
+        "does not exist in index",
+        "already exists in index",
+        "wrong type",
+        "patch does not apply",
+    ];
+    let stderr = String::from_utf8_lossy(&result.stderr).replace("\r\n", "\n");
+    if !REASONS.iter().any(|reason| stderr.contains(reason)) {
+        return Ok(Vec::new());
+    }
+    let output = checked(
+        worktree,
+        ["apply", "--numstat", "-z", "--"]
+            .into_iter()
+            .map(OsStr::new)
+            .chain([git_path(patch).as_os_str()]),
+    )?;
+    // Read paths from Git's NUL-delimited records, since spaces and newlines can be in a path.
+    let records = path_output(output)?;
+    Ok(records
+        .split_terminator('\0')
+        .filter_map(|record| record.splitn(3, '\t').nth(2))
+        .filter(|path| {
+            REASONS
+                .iter()
+                .any(|reason| stderr.contains(&format!("error: {path}: {reason}\n")))
+                || stderr.contains(&format!("Applied patch to '{path}' with conflicts.\n"))
+        })
+        .map(str::to_owned)
+        .collect())
+}
+
+struct TempIndex(PathBuf);
+
+impl TempIndex {
+    fn copy(worktree: &Path) -> Result<Self, GitError> {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let admin = git_dir(worktree)?;
+        let index = loop {
+            let id = NEXT.fetch_add(1, Ordering::Relaxed);
+            let dir = admin.join(format!("krill-index-{}-{id}", std::process::id()));
+            match fs::create_dir(&dir) {
+                Ok(()) => break Self(dir),
+                Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
+                Err(error) => return Err(error.into()),
+            }
+        };
+        match fs::copy(admin.join("index"), index.0.join("index")) {
+            Ok(_) => Ok(index),
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(index),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    fn run(
+        &self,
+        worktree: &Path,
+        args: impl IntoIterator<Item = impl AsRef<OsStr>>,
+    ) -> Result<Output, GitError> {
+        let path = self.0.join("index");
+        let mut command = command(worktree, args);
+        let _command = command.env("GIT_INDEX_FILE", git_path(&path).as_os_str());
+        Ok(capture::run(command, TIMEOUT)?)
+    }
+
+    fn conflicts(&self, worktree: &Path) -> Result<Vec<String>, GitError> {
+        let output = self.run(worktree, ["ls-files", "--unmerged", "-z"])?;
+        let records = path_output(checked_output(output)?)?;
+        let mut paths = records
+            .split_terminator('\0')
+            .map(|record| {
+                record
+                    .split_once('\t')
+                    .map(|(_, path)| path.to_owned())
+                    .ok_or_else(|| GitError::message("invalid Git conflict record"))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        paths.dedup();
+        Ok(paths)
+    }
+
+    fn apply(&self, worktree: &Path, patch: &Path) -> Result<Output, GitError> {
+        // Older versions can report a binary conflict even when the preimage matches.
+        let patch = git_path(patch);
+        let direct = ["apply", "--cached", "--whitespace=nowarn", "--"];
+        let output = self.run(
+            worktree,
+            direct
+                .into_iter()
+                .map(OsStr::new)
+                .chain([patch.as_os_str()]),
+        )?;
+        if output.status.success() {
+            return Ok(output);
+        }
+        self.run(
+            worktree,
+            ["apply", "--cached", "--3way", "--whitespace=nowarn", "--"]
+                .into_iter()
+                .map(OsStr::new)
+                .chain([patch.as_os_str()]),
+        )
+    }
+}
+
+impl Drop for TempIndex {
+    fn drop(&mut self) {
+        let _removed = fs::remove_dir_all(&self.0);
+    }
+}
+
+/// Renames a local branch, preserving any preexisting destination branch.
+///
+/// # Errors
+///
+/// Returns an error if the source does not exist or Git cannot rename it.
+pub fn rename_branch(repo: &Path, from: &str, to: &str) -> Result<(), GitError> {
+    checked(repo, ["branch", "-m", "--", from, to]).map(|_| ())
+}
+
+/// Commits all worktree changes, optionally adding a Git trailer.
+///
+/// Returns the commit ID, or `None` for a clean worktree.
+///
+/// # Errors
+///
+/// Returns an error if the worktree is busy or Git cannot stage or commit the changes.
+pub fn commit_with_trailer(
+    worktree: &Path,
+    message: &str,
+    trailer: Option<(&str, &str)>,
+) -> Result<Option<String>, GitError> {
+    let root = toplevel(worktree)?;
+    ensure_idle(&root)?;
+    commit_all_with_trailer(&root, message, trailer)
+}
+
+/// Lists changed paths between two committed trees, or all paths when no base is given.
+///
+/// Renames are reported as a removal and an addition.
+///
+/// # Errors
+///
+/// Returns an error if Git cannot compare the revisions or decode the paths.
+pub fn changed_paths(repo: &Path, from: Option<&str>, to: &str) -> Result<Vec<String>, GitError> {
+    let to = verify_commit(repo, to)?;
+    let output = if let Some(from) = from {
+        let from = verify_commit(repo, from)?;
+        checked(
+            repo,
+            [
+                "diff-tree",
+                "--no-commit-id",
+                "--name-only",
+                "--no-renames",
+                "--no-relative",
+                "--ignore-submodules=none",
+                "-r",
+                "-z",
+                &from,
+                &to,
+                "--",
+            ],
+        )?
+    } else {
+        checked(
+            repo,
+            ["ls-tree", "--full-tree", "-r", "--name-only", "-z", &to],
+        )?
+    };
+    let records = path_output(output)?;
+    Ok(records.split_terminator('\0').map(str::to_owned).collect())
+}
