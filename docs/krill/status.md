@@ -2,7 +2,7 @@
 
 ## 전체 현황
 
-이 절은 짧게 유지한다. 작업별 기록은 아래 날짜별 절에 쌓는다. 기준은 2026-12-13, 버전은 0.3.0이다.
+이 절은 짧게 유지한다. 작업별 기록은 아래 날짜별 절에 쌓는다. 기준은 2026-12-13, 버전은 0.3.1이다.
 
 **크레이트:** `krill-protocol`(와이어 타입), `krill-core`(데몬 공통 기반), `krill-ide`(IDE 엔진), `krill-ai`(AI 엔진), `krill-daemon`(데몬·holder 바이너리), `krill-client`(데몬 연결), `krill-editor`(프런트엔드 공용 편집기 로직), `krill`(CLI), `krill-bridge`(Flutter 브리지), `krill-desktop`(gpui 데스크톱, 골격 단계). 앱은 `app/`(Flutter, macOS·Windows·iOS·Android)에 있다.
 
@@ -32,6 +32,15 @@
 - Rust 데스크톱 전환 3단계 이후(gpui `krill-desktop`, [설계](../superpowers/specs/2026-12-11-krill-rust-desktop-design.md))
 - 봇 대화 원문 보관
 - 보류: Linux 검증, macOS Developer ID 서명, Windows computer use(2026-12-13 사용자 재확인)
+
+
+## 2026-12-13 0.3.1 릴리스 준비
+
+v0.3.0 릴리스(12-09)가 그 뒤 main 기능을 담지 않아 맥미니와 파일서버(Windows)를 릴리스로 맞추기로 했다(사용자 결정).
+
+- 모든 크레이트와 앱 버전을 0.3.1(`0.3.1+2`)로 올렸다.
+- `release.yml` windows-app 작업이 Visual Studio의 MSVC 재배포 폴더에서 `vcruntime140.dll`·`vcruntime140_1.dll`·`msvcp140.dll`을 앱 폴더에 넣는다. 파일서버처럼 재배포 패키지가 없는 Windows에서도 zip만 풀면 앱이 뜬다. CLI zip(`krill.exe`)은 아직 재배포 패키지가 필요하다.
+- 확인 상태: 2026-12-13 기준 맥북 0.3.0(main `54a2522f`), 맥미니 0.2.0, 파일서버는 krill 없음.
 
 ## 2026-12-13 성숙도 4단계 공유 위키
 
@@ -88,7 +97,65 @@
 - 세션 정리 로그에 macOS `EINVAL`(닫힌 소켓 시간 제한 재설정)과 WebSocket reset이 남는다. 실패는 아니다.
 - 로컬 부하에서 `bot_memory_log_exports_to_host_ref`가 "데몬 응답 대기 시간이 초과되었습니다"로 실패한 적이 있다(동시 데몬 8–10개, 단독 통과). 브라우저 파이프와 LSP `oversized_write_fails_only_its_request` 시험이 단독에서도 실패했다는 워커 보고가 있다. 실사용 점검 전에 확인한다.
 - 이관 예외 사용 기록은 담당의 SQLite에 있어, 담당 교체 직후 예외 재사용은 시험하지 않았다.
+- 4J 알려진 제약: 강제 넘겨받기 때 묶음 id가 겹칠 수 있고, 호스트로 넘긴 결과의 정산이 빠질 수 있다. 옛 담당 main의 처리 기록으로 지워진 보낼 함 항목은 orphans ref 이력에만 남는다.
+- 공유 시험이 중간에 실패하거나 abort되면 fixture 데몬이 남는다(2026-12-13 다른 세션이 남은 16개를 정리했다). #46으로 정리 중 이중 패닉은 고쳤다.
 - Android 화면 통합 시험, Windows 동기화(미지원).
+
+## 2026-12-13 Rust 데스크톱 3a 작업 공간·탭·분할
+
+[구현 계획](../superpowers/plans/2026-12-13-krill-desktop-workspace-3a.md)대로 `feat/krill-desktop-workspace`에서 3a를 만들었다. 데몬 코드는 바꾸지 않았다.
+
+- **`krill-client::layout`:** Flutter `layout_editor.dart`의 편집 함수(공간·탭·분할·닫기·이름·순서·비율)를 옮겼다. `STALE_REV`이면 다시 읽고 한 번 재적용하고, 두 번째 충돌은 "레이아웃 충돌"로 알린다. 결과가 같으면 RPC를 보내지 않는다. 새 셸은 `term.run_idempotent`(동작마다 `request_id` 하나)로 띄우고 `layout.terminal_set`으로 놓는다. 배치에 실패하면 레이아웃에 없는 그 터미널만 SIGHUP → `term.wait` → `rm`으로 치운다.
+- **데스크톱:** 터미널 목록·레이아웃을 `Watch`로 받는다. 사이드바 공간 목록(첫 글자, 이름, 선택된 공간의 브랜치)과 새 공간 입력, 탭 줄(상태 점, 선택된 탭만 닫기, 끌어 옮기기, 더블클릭 이름 바꾸기), 칸 머리줄(오른쪽·아래 분할, 확대·복귀, 닫기), 분할선 끌기, 닫기 확인 창, 보이는 칸만 붙이기, 재연결 뒤 같은 `request_id`로 재시도를 갖췄다.
+
+### 검사
+
+- `scripts/check-rust.sh`: 아키텍처·주석 검사, `cargo fmt --check`, `clippy -D warnings`, `cargo doc`(경고 거부) 통과. `cargo test --workspace --exclude krill-desktop` 단계에서 멈췄다(1,481개 통과, 5개 제외). 실패한 것:
+  - `krill-daemon` lib `lsp::instance::tests::oversized_write_fails_only_its_request`: "LSP fixture timed out"(8초 기한). 단독 재실행에서도 같은 이유로 실패했다.
+  - `krill-daemon --test rpc`: `share_session::both_main_tips_are_sent_when_epoch_takeover_diverged`, `share_migrate::join_preserves_everything`, `share_session::curator::archived_secretary_revokes_handover_eligibility`, `share_session::curator::handover_moves_curation_and_old_curator_skips`가 실패했고, `share_migrate::join_commits_dirty_tree_first`가 소켓 읽기 `WouldBlock` 뒤 정리 중 패닉으로 시험 바이너리 전체를 중단(SIGABRT)시켰다.
+- 하나씩 재실행(단일 스레드): 위 `share_*` 다섯 개는 다시 실패했다(`join_preserves_everything`은 또 SIGABRT). `share_migrate::master_branch_renamed_to_main_before_share`만 통과했다. `share_`를 뺀 rpc 재실행은 327개 통과, 6개 실패(`bots::wiki::show_with_host_branch_reads_host_worktree`, `bots::wiki::unknown_host_branch_rejected`, `bots::wiki::wiki_section_points_to_shared_and_own_host_index`, `host_ref::daemon_shutdown_waits_for_active_update_facts_write`, `host_ref::host_ref_commit_moves_only_own_ref`, `hosts::shared_hosts_list_uses_membership_and_curator`), 1개 제외다.
+  - 실패한 시험은 모두 3a가 바꾸지 않은 데몬 코드에 있다. 부하 평균 40–60인 기계에서 돌렸다. 부하 때문인지 실제 결함인지는 가리지 못했다.
+  - 중단된 시험 바이너리가 정리를 건너뛰어 `serve --build-id sync-fixture`·`migration-fixture`·`cli-test` 시험 데몬이 남는다.
+- 스크립트가 멈춘 뒤 나머지 단계를 따로 돌렸다: `cargo build -p krill-daemon` 통과, `cargo test -p krill-desktop` 60개 통과(단위 53, 데몬 연동 7), `cargo test -p krill-client` 84개 통과, `cargo deny check` 통과(advisories·bans·licenses·sources).
+- `cargo build --release -p krill-desktop`: 경고 없이 통과.
+
+### 최종 검토 뒤 고친 것
+
+브랜치 전체 검토에서 병합 전에 고칠 것 세 가지가 나와 고쳤다. 각 수정은 실패하는 시험을 먼저 확인했다.
+
+- 탭을 닫을 때 "터미널 N개가 아직 종료 중입니다" 안내가 이웃 탭이 붙자마자 지워졌다. 안내 규칙을 `Banner`(`banner.rs`)로 모아, 붙이기 성공은 안내를 지우지 않는다.
+- 재시도하지 않는 배치 실패(예: `request_conflict`, 저장소 오류) 뒤 띄운 셸이 어느 칸에도 없이 남았다. `SaveError::is_retryable()`을 두고, 재시도하지 않는 모든 실패에서 그 셸을 치운다(`open_terminal_discards_shell_after_request_conflict`).
+- 탭 이름을 바꾸면 기존 이름 뒤에 글자가 붙었다. 입력 칸이 기존 이름을 전체 선택한 채 열리고, Cmd/Ctrl+A와 Cmd/Ctrl+Backspace를 받는다. 고유 제목이 없는 탭은 빈 칸으로 연다.
+- main(`8e4d5356`)에 다시 올린 뒤: `cargo test -p krill-client` 86개, `cargo test -p krill-desktop` 68개 통과, clippy·fmt 통과.
+
+### 앱 확인
+
+격리 데몬(`KRILL_HOME`·`KRILL_SESSION`을 `/tmp` 아래로 지정)으로 디버그 앱을 띄우고 `orca computer`로 조작했다. 레이아웃은 작은 시험 클라이언트로 `layout.get`을 불러 대조했다.
+
+| 항목 | 결과 |
+| --- | --- |
+| 새 공간 | 확인. 경로 입력 → "만들기"로 공간이 생기고 빈 상태가 "새 탭"으로 바뀐다 |
+| 새 탭 | 확인. 빈 상태 버튼과 탭 줄 "+" 모두 셸을 띄워 탭을 만든다 |
+| 오른쪽·아래 분할 | 확인. 새 칸이 오른쪽·아래에 생기고 비율은 0.5다 |
+| 분할선 끌기 | 확인. 놓을 때 한 번 저장된다(리비전 +1, 비율 0.318) |
+| 확대·복귀 | 확인. 레이아웃을 쓰지 않는다 |
+| 탭 이름 바꾸기 | 확인. "빌드 탭"이 저장됐다. 합성 입력은 IME 조합이 아니라 완성 글자를 넣으므로 한글 조합 자체는 확인하지 못했다 |
+| 탭 끌어 옮기기 | 데몬 레이아웃에서 순서가 바뀐 것은 확인. 화면 반영은 확인하지 못했다(아래) |
+| 칸·탭 닫기 확인 창 | 확인하지 못했다 |
+| 다른 클라이언트의 변경 | 시험 클라이언트로 공간 이름을 바꿔 데몬에 들어간 것까지만 확인. 화면 반영은 확인하지 못했다 |
+| 데몬 종료 뒤 재연결 | 데몬을 PID로 종료하자 앱이 몇 초 안에 격리 데몬을 다시 띄웠고, 터미널 4개와 레이아웃이 그대로 남았다. 화면의 끊김 문구와 "다시 연결" 버튼은 확인하지 못했다 |
+
+- 탭 끌기 직후 다른 앱 창이 앱 창을 완전히 덮었다. macOS가 가려진 창으로 보아 gpui가 새로 그리지 않았고, 이후 화면 캡처가 그대로였다. 20분 넘게 기다렸지만 창이 드러나지 않았다. 사용자 화면을 빼앗는 앞으로 가져오기는 쓰지 않았다.
+- 앱을 바이너리로 직접 띄우면 창이 앞으로 나온다. 다음 확인에서는 이 점을 감안한다.
+
+### 남은 것
+
+- 앱 화면 확인: 탭 끌기 뒤 화면, 닫기 확인 창, 다른 클라이언트 변경의 즉시 반영, 끊김 문구와 "다시 연결".
+- 실제 키보드로 한글 조합 확인(탭 이름 입력, 앱 시작 직후 터미널).
+- 원격 Windows 호스트 셸: 3a는 원격에 `/bin/sh -l`을 쓴다. Windows 원격 호스트를 어떻게 다룰지는 3a 밖의 열린 항목이고, 코디네이터를 거쳐 사용자 결정을 기다린다.
+- 위 데몬 시험 실패 12개와 남은 시험 데몬 정리.
+- 작은 후속: 탭 줄과 공간 목록에 스크롤이 없다. 한 줄 입력 필드에 마우스로 커서 놓기와 Delete 키가 없다. 다른 동작이 도는 동안 누른 동작은 안내 없이 버려진다.
+- 3b(스크롤백·선택·복사·붙여넣기·글자 크기), 3c(에이전트 구역·레일·명령 팔레트·이동·토스트·워크트리 전환), 3d(기계 전환·폰 크기 띠·끊김 표시·Windows 한글 IME·메모리 재측정).
 
 ## 2026-12-13 Rust 데스크톱 한글 간격과 제목 표시줄
 

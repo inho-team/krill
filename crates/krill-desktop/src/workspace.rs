@@ -1,145 +1,881 @@
-//! Root view: sidebar, the selected terminal and connection errors.
+//! Root view: sidebar, the visible tab's split panes and connection state.
 
-use std::time::Duration;
+mod commands;
+mod new_space;
 
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use futures::StreamExt;
+use futures::channel::mpsc::UnboundedReceiver;
 use gpui::{
-    AsyncApp, Context, Entity, IntoElement, MouseButton, MouseDownEvent, Render, Task, WeakEntity,
-    Window, div, prelude::*, px, rgb,
+    AnyElement, AsyncWindowContext, Context, Entity, Focusable, IntoElement, MouseButton,
+    MouseDownEvent, Render, Subscription, WeakEntity, Window, div, prelude::*, px, rgb,
 };
 use krill_client::Client;
+use krill_client::layout::PanePath;
+use krill_client::layout::edit::{pane_at, pane_path, panes, set_ratio};
+use krill_client::layout::save::{self, SaveError};
+use krill_client::watch::{Phase, TrackedTerm, WatchSnapshot};
 use krill_protocol::api::TermId;
+use krill_protocol::git::{GIT_STATUS, GitStatus, GitStatusParams};
+use krill_protocol::layout::{Layout, Space};
 
-use crate::daemon::{self, TermEntry};
+use crate::actions::{self, TerminalQueue};
+use crate::banner::Banner;
+use crate::branch::Branches;
+use crate::daemon::{self, DesktopError};
 use crate::grid::color::{BACKGROUND, FOREGROUND};
-use crate::sidebar;
-use crate::terminal_view::{self, TerminalView};
+use crate::machine::{self, Machine};
+use crate::model::{self, View};
+use crate::pane::{self, Buttons, Pane, PaneAction};
+use crate::sheet::{self, RatioOverride, Sheet};
+use crate::sidebar::{self, Spaces};
+use crate::tab_row::{self, ChromeAction, TabItem};
+use crate::terminal_view::{self, Attachment, TerminalView};
+use crate::text_field::{FieldEvent, TextField};
 
-const REFRESH: Duration = Duration::from_secs(2);
-const NEW_COLS: u16 = 80;
-const NEW_ROWS: u16 = 24;
+/// A tab title being edited in place.
+struct Rename {
+    tab: String,
+    field: Entity<TextField>,
+    /// Field events and focus loss; dropping them ends the rename quietly.
+    _subscriptions: [Subscription; 2],
+}
 
 /// The desktop window's content.
+///
+/// State arrives as [`WatchSnapshot`]s from a [`Machine`]; every daemon call
+/// runs on the background executor so the UI thread never blocks on it.
+/// Only the terminals of the panes on screen stay attached.
 pub struct Workspace {
-    client: Option<Client>,
-    entries: Vec<TermEntry>,
-    selected: Option<TermId>,
-    view: Option<Entity<TerminalView>>,
-    error: Option<String>,
-    _refresh: Task<()>,
+    machine: Option<Machine>,
+    phase: Phase,
+    generation: u64,
+    connection_error: Option<String>,
+    terms: Vec<TrackedTerm>,
+    layout: Option<Layout>,
+    view: View,
+    /// Attached terminals of the visible panes; dropping one detaches it.
+    views: HashMap<TermId, Entity<TerminalView>>,
+    /// Terminals whose attach runs in the background.
+    pending: HashSet<TermId>,
+    /// Attach failures of this connection; they are not retried until it changes.
+    attach_errors: HashMap<TermId, String>,
+    hovered: Option<PanePath>,
+    menu: Option<PanePath>,
+    ratio: Option<RatioOverride>,
+    sheet_size: Option<(f32, f32)>,
+    home: Option<PathBuf>,
+    /// Result of the last user operation; background work such as attaching leaves it alone.
+    banner: Banner,
+    /// Terminal actions, run one at a time, with the one kept for the next reconnect.
+    queue: TerminalQueue,
+    new_space: Option<new_space::NewSpace>,
+    branches: Branches,
+    rename: Option<Rename>,
+    /// Left edge and width of each tab, reported while a tab is dragged.
+    tab_spans: HashMap<String, (f32, f32)>,
+    /// Pointer x of the tab drag over the tab strip.
+    tab_pointer: Option<f32>,
 }
 
 impl Workspace {
-    /// Connects to the daemon and shows the first running terminal, starting a shell if none runs.
+    /// Starts watching the daemon; live snapshots draw the shared layout.
     pub fn new(window: &mut Window, cx: &mut Context<'_, Self>) -> Self {
-        let refresh = cx.spawn(async move |this, cx| refresh_periodically(this, cx).await);
+        let home = std::env::var_os("HOME")
+            .or_else(|| std::env::var_os("USERPROFILE"))
+            .map(PathBuf::from);
         let mut workspace = Self {
-            client: None,
-            entries: Vec::new(),
-            selected: None,
-            view: None,
-            error: None,
-            _refresh: refresh,
+            machine: None,
+            phase: Phase::Connecting,
+            generation: 0,
+            connection_error: None,
+            terms: Vec::new(),
+            layout: None,
+            view: View::default(),
+            views: HashMap::new(),
+            pending: HashSet::new(),
+            attach_errors: HashMap::new(),
+            hovered: None,
+            menu: None,
+            ratio: None,
+            sheet_size: None,
+            home,
+            banner: Banner::default(),
+            queue: TerminalQueue::default(),
+            new_space: None,
+            branches: Branches::default(),
+            rename: None,
+            tab_spans: HashMap::new(),
+            tab_pointer: None,
         };
-        workspace.reconnect(window, cx);
+        workspace.start_machine(window, cx);
         workspace
     }
 
-    fn reconnect(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        match daemon::connect() {
-            Ok(client) => {
-                self.client = Some(client);
-                self.error = None;
-                self.refresh(cx);
-                match self
-                    .entries
-                    .iter()
-                    .find(|entry| entry.running)
-                    .map(|entry| entry.id)
-                {
-                    Some(id) => self.select(id, window, cx),
-                    None => self.new_terminal(window, cx),
+    fn start_machine(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        match daemon::connector().and_then(Machine::start) {
+            Ok(mut started) => {
+                if let Some(updates) = started.take_updates() {
+                    listen(updates, window, cx);
                 }
+                self.machine = Some(started);
+                let _: bool = self.banner.now(None);
             }
             Err(error) => {
-                self.client = None;
-                self.error = Some(error.to_string());
+                let _: bool = self.banner.now(Some(error.to_string()));
             }
         }
         cx.notify();
     }
 
-    fn refresh(&mut self, cx: &mut Context<'_, Self>) {
-        let Some(client) = &self.client else {
+    /// Retries the connection now, or starts the watch again if it never started.
+    fn reconnect(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        match &self.machine {
+            Some(machine) => machine.reconnect(),
+            None => self.start_machine(window, cx),
+        }
+    }
+
+    fn client(&self) -> Option<Arc<Client>> {
+        self.machine.as_ref().and_then(Machine::client)
+    }
+
+    fn apply(&mut self, snapshot: WatchSnapshot, window: &mut Window, cx: &mut Context<'_, Self>) {
+        // A new generation is a new connection, so streams attached over the old one are dead.
+        if snapshot.phase != Phase::Live || snapshot.generation != self.generation {
+            self.views.clear();
+            self.pending.clear();
+            self.attach_errors.clear();
+        }
+        let generation_changed = snapshot.generation != self.generation;
+        // Branches may have moved while the connection was down.
+        if generation_changed || (snapshot.phase == Phase::Live && self.phase != Phase::Live) {
+            self.branches.clear();
+        }
+        let layout = machine::parse_layout(&snapshot);
+        self.generation = snapshot.generation;
+        self.phase = snapshot.phase;
+        self.queue.observe(snapshot.phase);
+        self.connection_error = snapshot.last_error;
+        self.terms = snapshot.terms;
+        let focus = self.view.focus.clone();
+        if let Some(layout) = layout {
+            self.set_layout(layout, generation_changed);
+        }
+        self.drop_stale_rename();
+        self.sync_views(window, cx);
+        self.load_branch(window, cx);
+        if self.view.focus != focus {
+            self.focus_terminal(window, cx);
+        }
+        self.run_retry(window, cx);
+        cx.notify();
+    }
+
+    /// Adopts `layout` unless it is older than the one shown on the same connection.
+    ///
+    /// A layout this client saved can arrive before the snapshot that still carries the
+    /// previous revision; the older snapshot must not undo it.
+    fn set_layout(&mut self, layout: Layout, new_connection: bool) {
+        let stale = !new_connection
+            && self
+                .layout
+                .as_ref()
+                .is_some_and(|current| current.rev > layout.rev);
+        if stale {
+            return;
+        }
+        self.view.reconcile(&layout);
+        self.ensure_focus(&layout);
+        self.layout = Some(layout);
+    }
+
+    /// Focuses the zoomed pane, else the first pane, when nothing has focus.
+    fn ensure_focus(&mut self, layout: &Layout) {
+        if self.view.focus.is_none() {
+            self.view.focus = self.view.zoom.clone().or_else(|| {
+                self.visible_panes(layout)
+                    .into_iter()
+                    .next()
+                    .map(|(path, _)| path)
+            });
+        }
+    }
+
+    /// Re-checks the view against the current layout after a local selection.
+    fn refresh_view(&mut self) {
+        if let Some(layout) = self.layout.take() {
+            self.view.reconcile(&layout);
+            self.ensure_focus(&layout);
+            self.layout = Some(layout);
+        }
+    }
+
+    fn selected_space(&self) -> Option<&Space> {
+        let id = self.view.space.as_deref()?;
+        self.layout
+            .as_ref()?
+            .spaces
+            .iter()
+            .find(|space| space.id == id)
+    }
+
+    /// Asks the daemon for the selected space's branch the first time it is shown.
+    fn load_branch(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
+        if self.phase != Phase::Live {
+            return;
+        }
+        let Some(client) = self.client() else {
             return;
         };
-        match daemon::terminals(client) {
-            Ok(entries) => {
-                if sidebar::changed(&self.entries, &entries) {
-                    self.entries = entries;
-                    cx.notify();
+        let space = self.view.space.as_deref().and_then(|id| {
+            self.layout
+                .as_ref()?
+                .spaces
+                .iter()
+                .find(|space| space.id == id)
+        });
+        let Some(space) = space else {
+            return;
+        };
+        let Some(path) = self.branches.wanted(&space.id, &space.path) else {
+            return;
+        };
+        let space_id = space.id.clone();
+        let generation = self.generation;
+        let status = cx.background_executor().spawn(async move {
+            client.call::<_, GitStatus>(GIT_STATUS, &GitStatusParams { path })
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            // A folder outside Git has no branch, so a failure just shows none.
+            let branch = status.await.ok().and_then(|status| status.branch);
+            drop(this.update_in(cx, |this, _, cx| {
+                this.branch_loaded(&space_id, generation, branch, cx);
+            }));
+        })
+        .detach();
+    }
+
+    /// Returns the panes drawn for the active tab: all of them, or only the zoomed one.
+    fn visible_panes(&self, layout: &Layout) -> Vec<(PanePath, Option<TermId>)> {
+        let Some(tab) = self.view.active_tab(layout) else {
+            return Vec::new();
+        };
+        let mut shown = panes(&tab.root);
+        if let Some(zoom) = &self.view.zoom {
+            shown.retain(|(path, _)| path == zoom);
+        }
+        shown
+    }
+
+    fn info(&self, id: TermId) -> Option<&krill_protocol::api::TermInfo> {
+        self.terms
+            .iter()
+            .find(|term| term.info.id == id)
+            .map(|term| &term.info)
+    }
+
+    /// Attaches the terminals now on screen and detaches the rest.
+    fn sync_views(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
+        let wanted: Vec<TermId> = if self.phase == Phase::Live {
+            self.layout
+                .as_ref()
+                .map_or_else(Vec::new, |layout| self.visible_panes(layout))
+                .into_iter()
+                .filter_map(|(_, term)| term)
+                .collect()
+        } else {
+            Vec::new()
+        };
+        self.views.retain(|id, _| wanted.contains(id));
+        for id in wanted {
+            let running = self
+                .info(id)
+                .is_some_and(|info| model::is_running(info.state));
+            let known = self.views.contains_key(&id)
+                || self.pending.contains(&id)
+                || self.attach_errors.contains_key(&id);
+            if running && !known {
+                self.attach(id, window, cx);
+            }
+        }
+    }
+
+    fn is_visible(&self, id: TermId) -> bool {
+        self.phase == Phase::Live
+            && self.layout.as_ref().is_some_and(|layout| {
+                self.visible_panes(layout)
+                    .iter()
+                    .any(|(_, term)| *term == Some(id))
+            })
+    }
+
+    /// Attaches terminal `id` on the background executor.
+    fn attach(&mut self, id: TermId, window: &Window, cx: &mut Context<'_, Self>) {
+        let Some(client) = self.client() else {
+            return;
+        };
+        let _ = self.pending.insert(id);
+        let generation = self.generation;
+        let attach = cx
+            .background_executor()
+            .spawn(async move { terminal_view::attach(&client, id) });
+        cx.spawn_in(window, async move |this, cx| {
+            let attached = attach.await;
+            drop(this.update_in(cx, |this, window, cx| {
+                this.attached(id, generation, attached, window, cx);
+            }));
+        })
+        .detach();
+    }
+
+    fn attached(
+        &mut self,
+        id: TermId,
+        generation: u64,
+        attached: Result<Attachment, DesktopError>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        // A new connection cleared `pending` and may already attach `id` again.
+        if self.generation != generation || !self.pending.remove(&id) {
+            return;
+        }
+        // The pane was hidden while attaching; dropping the attachment detaches it.
+        if !self.is_visible(id) {
+            return;
+        }
+        match attached {
+            Ok(attachment) => {
+                let view = cx.new(|cx| TerminalView::new(attachment, cx));
+                drop(self.views.insert(id, view));
+                if self.focused_term() == Some(id) {
+                    self.focus_terminal(window, cx);
                 }
             }
             Err(error) => {
-                // A failed list means the connection itself is gone; dropping it is what
-                // brings up the reconnect screen instead of a dead terminal.
-                self.client = None;
-                self.view = None;
-                self.selected = None;
-                self.error = Some(error.to_string());
-                cx.notify();
+                drop(self.attach_errors.insert(id, error.to_string()));
             }
+        }
+        cx.notify();
+    }
+
+    fn focused_term(&self) -> Option<TermId> {
+        let tab = self.view.active_tab(self.layout.as_ref()?)?;
+        pane_at(&tab.root, self.view.focus.as_ref()?).flatten()
+    }
+
+    /// Gives keyboard focus to the focused pane's terminal if it is attached.
+    fn focus_terminal(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if let Some(view) = self.focused_term().and_then(|id| self.views.get(&id)) {
+            view.update(cx, |view, cx| view.focus(window, cx));
         }
     }
 
     fn show_error(&mut self, message: String, cx: &mut Context<'_, Self>) {
-        if self.error.as_ref() != Some(&message) {
-            self.error = Some(message);
+        if self.banner.now(Some(message)) {
             cx.notify();
         }
     }
 
-    /// Attaches terminal `id` in place of the current one.
+    /// Shows the tab holding terminal `id` and focuses its pane.
     pub fn select(&mut self, id: TermId, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if self.selected == Some(id) && self.view.is_some() {
-            return;
-        }
-        let Some(client) = &self.client else {
+        let Some(layout) = self.layout.as_ref() else {
             return;
         };
-        match terminal_view::attach(client, id) {
-            Ok(attachment) => {
-                // Dropping the old view detaches it before the new one draws.
-                self.view = None;
-                let view = cx.new(|cx| TerminalView::new(attachment, cx));
-                view.update(cx, |view, cx| view.focus(window, cx));
-                self.view = Some(view);
-                self.selected = Some(id);
-                self.error = None;
+        let found = layout.spaces.iter().find_map(|space| {
+            space.tabs.iter().find_map(|tab| {
+                pane_path(&tab.root, id).map(|path| (space.id.as_str(), tab.id.as_str(), path))
+            })
+        });
+        let Some((space, tab, path)) = found else {
+            self.show_error("이 터미널은 어느 탭에도 놓여 있지 않습니다.".to_owned(), cx);
+            return;
+        };
+        self.view.select_tab(space, tab);
+        self.view.reconcile(layout);
+        self.view.focus_pane(path);
+        let _: bool = self.banner.dismiss();
+        self.sync_views(window, cx);
+        self.focus_terminal(window, cx);
+        cx.notify();
+    }
+
+    /// Handles a pane button or pointer press.
+    pub fn pane_action(
+        &mut self,
+        action: PaneAction,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        match action {
+            PaneAction::Focus(path) => {
+                if self.view.focus.as_ref() != Some(&path) {
+                    self.view.focus_pane(path);
+                    cx.notify();
+                }
+                self.focus_terminal(window, cx);
             }
-            Err(error) => self.error = Some(error.to_string()),
+            PaneAction::Zoom(path) => {
+                self.view.toggle_zoom(path);
+                self.sync_views(window, cx);
+                self.focus_terminal(window, cx);
+                cx.notify();
+            }
+            PaneAction::Split(path, dir) => self.split(path, dir, window, cx),
+            PaneAction::Close(path) => {
+                let tab = self
+                    .layout
+                    .as_ref()
+                    .and_then(|layout| self.view.active_tab(layout))
+                    .map(|tab| tab.id.clone());
+                if let Some(tab) = tab {
+                    self.confirm_close(tab, Some(path), window, cx);
+                }
+            }
+        }
+    }
+
+    fn branch_loaded(
+        &mut self,
+        space_id: &str,
+        generation: u64,
+        branch: Option<String>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.generation == generation {
+            self.branches.set(space_id, branch);
+            cx.notify();
+        }
+    }
+
+    /// Handles a request from the space list or the tab row.
+    pub fn chrome_action(
+        &mut self,
+        action: ChromeAction,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        match action {
+            ChromeAction::SelectSpace(id) => {
+                self.view.select_space(&id);
+                self.show_selection(window, cx);
+            }
+            ChromeAction::SelectTab(id) => {
+                let Some(space) = self.view.space.clone() else {
+                    return;
+                };
+                self.view.select_tab(&space, &id);
+                self.show_selection(window, cx);
+            }
+            ChromeAction::NewSpace => self.open_new_space(window, cx),
+            ChromeAction::NewTab => self.new_tab(window, cx),
+            ChromeAction::CloseTab(id) => self.confirm_close(id, None, window, cx),
+            ChromeAction::RenameTab(id, title) => self.rename(&id, &title, window, cx),
+            ChromeAction::MoveTab(id, to) => self.move_tab(&id, to, window, cx),
+        }
+    }
+
+    /// Shows the space and tab just selected on this client.
+    fn show_selection(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.refresh_view();
+        self.drop_stale_rename();
+        let _: bool = self.banner.dismiss();
+        self.sync_views(window, cx);
+        self.load_branch(window, cx);
+        self.focus_terminal(window, cx);
+        cx.notify();
+    }
+
+    /// Selects a tab on a single click and starts renaming it on a double click.
+    pub(crate) fn tab_clicked(
+        &mut self,
+        id: &str,
+        clicks: usize,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.rename.as_ref().is_some_and(|rename| rename.tab == id) {
+            return;
+        }
+        if clicks >= 2 {
+            self.start_rename(id, window, cx);
+        } else {
+            self.chrome_action(ChromeAction::SelectTab(id.to_owned()), window, cx);
+        }
+    }
+
+    /// Opens a field in place of the tab's title.
+    fn start_rename(&mut self, id: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.rename.as_ref().is_some_and(|rename| rename.tab == id) {
+            return;
+        }
+        let Some(tab) = self
+            .selected_space()
+            .and_then(|space| space.tabs.iter().find(|tab| tab.id == id))
+        else {
+            return;
+        };
+        // A tab without its own title opens empty, so Enter does not pin the derived name.
+        let own = tab.title.as_deref().unwrap_or_default();
+        let hint = model::tab_title(tab, &self.terms);
+        let field = cx.new(|cx| TextField::new(own, cx).with_placeholder(hint));
+        let events =
+            cx.subscribe_in(
+                &field,
+                window,
+                |this, _, event: &FieldEvent, window, cx| match event {
+                    FieldEvent::Submit(text) => this.end_rename(Some(text.clone()), window, cx),
+                    FieldEvent::Cancel => this.end_rename(None, window, cx),
+                },
+            );
+        let blur = cx.on_blur(&field.focus_handle(cx), window, |this, window, cx| {
+            this.end_rename(None, window, cx);
+        });
+        field.update(cx, |field, cx| field.focus(window, cx));
+        self.rename = Some(Rename {
+            tab: id.to_owned(),
+            field,
+            _subscriptions: [events, blur],
+        });
+        cx.notify();
+    }
+
+    /// Closes the rename field, sending the new title when one was submitted.
+    fn end_rename(
+        &mut self,
+        title: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(rename) = self.rename.take() else {
+            return;
+        };
+        if let Some(title) = title {
+            self.chrome_action(ChromeAction::RenameTab(rename.tab, title), window, cx);
+        }
+        self.focus_terminal(window, cx);
+        cx.notify();
+    }
+
+    /// Ends a rename whose tab is no longer in the selected space.
+    fn drop_stale_rename(&mut self) {
+        let shown = self.rename.as_ref().is_some_and(|rename| {
+            self.selected_space()
+                .is_some_and(|space| space.tabs.iter().any(|tab| tab.id == rename.tab))
+        });
+        if !shown {
+            self.rename = None;
+        }
+    }
+
+    /// Records where tab `id` is drawn while a tab is dragged.
+    pub(crate) fn track_tab(&mut self, id: &str, left: f32, width: f32) {
+        if let Some(span) = self.tab_spans.get_mut(id) {
+            *span = (left, width);
+        } else {
+            let _: Option<(f32, f32)> = self.tab_spans.insert(id.to_owned(), (left, width));
+        }
+    }
+
+    /// Records the pointer x of a tab drag over the tab strip.
+    pub(crate) fn track_tab_pointer(&mut self, x: f32) {
+        self.tab_pointer = Some(x);
+    }
+
+    /// Moves the dragged tab `id` to the slot under the pointer.
+    pub(crate) fn drop_tab(&mut self, id: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let pointer = self.tab_pointer.take();
+        let spans = std::mem::take(&mut self.tab_spans);
+        let target = pointer.and_then(|pointer| {
+            let tabs = &self.selected_space()?.tabs;
+            let from = tabs.iter().position(|tab| tab.id == id)?;
+            let measured: Option<Vec<(f32, f32)>> =
+                tabs.iter().map(|tab| spans.get(&tab.id).copied()).collect();
+            let measured = measured?;
+            let origin = measured.first().map_or(0.0, |(left, _)| *left);
+            let widths: Vec<f32> = measured.iter().map(|(_, width)| *width).collect();
+            let slot = tab_row::drop_index(pointer - origin, &widths);
+            Some((from, tab_row::move_target(from, slot)))
+        });
+        if let Some((_, to)) = target.filter(|(from, to)| from != to) {
+            self.chrome_action(ChromeAction::MoveTab(id.to_owned(), to), window, cx);
+        }
+    }
+
+    /// Builds the drawing state of the selected space's tabs.
+    fn tab_items(&self) -> Option<Vec<TabItem>> {
+        let space = self.selected_space()?;
+        let active = self
+            .layout
+            .as_ref()
+            .and_then(|layout| self.view.active_tab(layout))
+            .map(|tab| tab.id.as_str());
+        Some(
+            space
+                .tabs
+                .iter()
+                .map(|tab| TabItem::new(tab, &self.terms, active == Some(tab.id.as_str())))
+                .collect(),
+        )
+    }
+
+    pub(crate) fn hover_pane(
+        &mut self,
+        path: &PanePath,
+        hovered: bool,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let next = if hovered {
+            Some(path.clone())
+        } else if self.hovered.as_ref() == Some(path) {
+            None
+        } else {
+            return;
+        };
+        if self.hovered != next {
+            self.hovered = next;
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn toggle_pane_menu(&mut self, path: &PanePath, cx: &mut Context<'_, Self>) {
+        self.menu = if self.menu.as_ref() == Some(path) {
+            None
+        } else {
+            Some(path.clone())
+        };
+        cx.notify();
+    }
+
+    pub(crate) fn close_pane_menu(&mut self, cx: &mut Context<'_, Self>) {
+        if self.menu.take().is_some() {
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn measure_sheet(&mut self, size: (f32, f32), cx: &mut Context<'_, Self>) {
+        if self.sheet_size != Some(size) {
+            self.sheet_size = Some(size);
+            cx.notify();
+        }
+    }
+
+    /// Shows `ratio` for the split at `path` while its divider is dragged.
+    pub(crate) fn drag_divider(
+        &mut self,
+        tab: &str,
+        path: &PanePath,
+        ratio: f32,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let next = RatioOverride {
+            tab: tab.to_owned(),
+            path: path.clone(),
+            ratio,
+            saving: false,
+        };
+        if self.ratio.as_ref() != Some(&next) {
+            self.ratio = Some(next);
+            cx.notify();
+        }
+    }
+
+    /// Saves the dragged ratio once the pointer is released.
+    pub(crate) fn finish_drag(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
+        let Some(dragged) = self.ratio.as_mut().filter(|ratio| !ratio.saving) else {
+            return;
+        };
+        dragged.saving = true;
+        let saving = dragged.clone();
+        let (Some(client), Some(base)) = (self.client(), self.layout.clone()) else {
+            self.ratio = None;
+            cx.notify();
+            return;
+        };
+        let (tab, path, ratio) = (saving.tab.clone(), saving.path.clone(), saving.ratio);
+        let op = self.banner.begin();
+        let save = cx
+            .background_executor()
+            .spawn(async move { save::apply(&client, &base, &set_ratio(&tab, path, ratio)) });
+        cx.spawn_in(window, async move |this, cx| {
+            let saved = save.await;
+            drop(this.update_in(cx, |this, window, cx| {
+                this.ratio_saved(op, &saving, saved, window, cx);
+            }));
+        })
+        .detach();
+    }
+
+    fn ratio_saved(
+        &mut self,
+        op: u64,
+        saving: &RatioOverride,
+        saved: Result<Layout, SaveError>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        // A newer drag keeps its own ratio on screen.
+        if self.ratio.as_ref() == Some(saving) {
+            self.ratio = None;
+        }
+        match saved {
+            Ok(layout) => {
+                self.adopt(layout);
+                let _: bool = self.banner.finish(op, None);
+                self.sync_views(window, cx);
+            }
+            Err(error) => {
+                let _: bool = self.banner.finish(op, Some(actions::error_message(&error)));
+            }
         }
         cx.notify();
     }
 
-    /// Starts a login shell and shows it.
-    pub fn new_terminal(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let Some(client) = &self.client else {
-            return;
+    fn status(&self) -> Option<String> {
+        let state = match self.phase {
+            Phase::Live => return None,
+            Phase::Connecting if self.machine.is_none() => return None,
+            Phase::Connecting => "krill 데몬에 연결하는 중입니다…",
+            Phase::Reconnecting => "krill 데몬과 연결이 끊겨 다시 연결하는 중입니다…",
         };
-        match daemon::spawn_shell(client, NEW_COLS, NEW_ROWS) {
-            Ok(id) => {
-                self.refresh(cx);
-                self.select(id, window, cx);
-            }
-            Err(error) => self.show_error(error.to_string(), cx),
+        Some(match &self.connection_error {
+            Some(cause) => format!("{state} ({cause})"),
+            None => state.to_owned(),
+        })
+    }
+
+    /// Builds the drawing state of the pane at `path`.
+    fn pane(&self, path: &PanePath, term: Option<TermId>, width: Option<f32>) -> Pane {
+        let info = term.and_then(|id| self.info(id));
+        let focused = self.view.focus.as_ref() == Some(path);
+        let menu_open = self.menu.as_ref() == Some(path);
+        let buttons = if !(focused || menu_open || self.hovered.as_ref() == Some(path)) {
+            Buttons::Hidden
+        } else if width.is_some_and(|width| width < pane::NARROW_WIDTH) {
+            Buttons::Folded { open: menu_open }
+        } else {
+            Buttons::Inline
+        };
+        let notice = if self.phase == Phase::Live {
+            term.and_then(|id| self.attach_errors.get(&id).cloned())
+                .or_else(|| info.and_then(model::exit_text))
+                .or_else(|| {
+                    (term.is_some() && info.is_none())
+                        .then(|| "터미널을 찾을 수 없습니다".to_owned())
+                })
+        } else {
+            Some("연결 끊김".to_owned())
+        };
+        Pane {
+            path: path.clone(),
+            // Panes are drawn only for the selected space, so its branch is theirs.
+            title: pane::header_text(info, self.home.as_deref(), self.selected_branch()),
+            dot: pane::status_color(info),
+            focused,
+            zoomed: self.view.zoom.as_ref() == Some(path),
+            buttons,
+            notice,
+            view: term.and_then(|id| self.views.get(&id).cloned()),
         }
+    }
+
+    /// Draws what stands in for a tab: the connection state or a button to add one.
+    fn render_empty(&self, cx: &mut Context<'_, Self>) -> AnyElement {
+        let hint = |text: String| div().p_3().child(text).into_any_element();
+        let Some(layout) = &self.layout else {
+            return match mismatch(self.connection_error.as_deref()) {
+                Some(error) => hint(format!("데몬 버전이 맞지 않습니다: {error}")),
+                None => hint("연결 중…".to_owned()),
+            };
+        };
+        let (id, label, action) = if layout.spaces.is_empty() {
+            ("empty-new-space", "새 공간", ChromeAction::NewSpace)
+        } else if self.selected_space().is_some() {
+            ("empty-new-tab", "새 탭", ChromeAction::NewTab)
+        } else {
+            return hint(String::new());
+        };
+        div()
+            .p_3()
+            .child(new_space::button(id, label).on_click(cx.listener(
+                move |this, _, window, cx| {
+                    this.chrome_action(action.clone(), window, cx);
+                },
+            )))
+            .into_any_element()
+    }
+
+    fn selected_branch(&self) -> Option<&str> {
+        self.branches.get(self.view.space.as_deref()?)
+    }
+
+    /// Draws the active tab's panes, or a hint when there is no tab to show.
+    fn render_tab(&self, cx: &mut Context<'_, Self>) -> AnyElement {
+        let tab = self
+            .layout
+            .as_ref()
+            .and_then(|layout| self.view.active_tab(layout));
+        let Some(tab) = tab else {
+            return self.render_empty(cx);
+        };
+        let ratio = self.ratio.as_ref();
+        let build = |path: &PanePath, term: Option<TermId>, width: Option<f32>| {
+            self.pane(path, term, width)
+        };
+        let sheet = Sheet {
+            tab: &tab.id,
+            ratio,
+            pane: &build,
+        };
+        let zoomed = self
+            .view
+            .zoom
+            .as_ref()
+            .and_then(|path| pane_at(&tab.root, path).map(|term| (path, term)));
+        sheet::render(&sheet, &tab.root, zoomed, self.sheet_size, cx)
     }
 }
 
-async fn refresh_periodically(workspace: WeakEntity<Workspace>, cx: &mut AsyncApp) {
-    loop {
-        cx.background_executor().timer(REFRESH).await;
-        if workspace.update(cx, Workspace::refresh).is_err() {
+/// Returns the daemon's version complaint when the last connection failed on it.
+fn mismatch(error: Option<&str>) -> Option<&str> {
+    // The watch reports connection failures as text; a version mismatch reads like this.
+    error.filter(|error| error.starts_with("protocol mismatch"))
+}
+
+/// Feeds snapshots to the workspace on the UI thread.
+///
+/// The loop ends by itself: dropping the workspace drops its [`Machine`],
+/// whose watch then drops the sending side of the channel.
+fn listen(
+    updates: UnboundedReceiver<WatchSnapshot>,
+    window: &Window,
+    cx: &mut Context<'_, Workspace>,
+) {
+    cx.spawn_in(window, async move |this, cx| {
+        receive(this, updates, cx).await;
+    })
+    .detach();
+}
+
+/// Applies snapshots until the channel closes or the workspace is gone.
+async fn receive(
+    workspace: WeakEntity<Workspace>,
+    mut updates: UnboundedReceiver<WatchSnapshot>,
+    cx: &mut AsyncWindowContext,
+) {
+    while let Some(mut snapshot) = updates.next().await {
+        // Only the newest state matters, so a burst is applied once.
+        while let Ok(newer) = updates.try_recv() {
+            snapshot = newer;
+        }
+        let applied = workspace.update_in(cx, |workspace, window, cx| {
+            workspace.apply(snapshot, window, cx);
+        });
+        if applied.is_err() {
             break;
         }
     }
@@ -147,35 +883,55 @@ async fn refresh_periodically(workspace: WeakEntity<Workspace>, cx: &mut AsyncAp
 
 impl Render for Workspace {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        let main = div().flex().flex_col().flex_1().h_full().children(
-            self.error
-                .clone()
-                .map(|error| div().px_3().py_2().bg(rgb(0x003a_2a2a)).child(error)),
-        );
-        let main = if self.client.is_none() {
-            main.child(
-                div()
-                    .id("reconnect")
-                    .m_3()
-                    .px_3()
-                    .py_1()
-                    .self_start()
-                    .rounded_md()
-                    .bg(rgb(0x002a_2c33))
-                    .cursor_pointer()
-                    .child("다시 연결")
-                    .on_click(cx.listener(|this, _, window, cx| this.reconnect(window, cx))),
-            )
-        } else if let Some(view) = &self.view {
-            main.child(view.clone())
-        } else {
-            main.child(div().p_3().child("왼쪽에서 터미널을 고르거나 새로 여세요."))
+        let banners = self
+            .status()
+            .into_iter()
+            .chain(self.banner.message().map(str::to_owned));
+        let reconnect = (self.phase != Phase::Live).then(|| {
+            div()
+                .id("reconnect")
+                .m_3()
+                .px_3()
+                .py_1()
+                .self_start()
+                .rounded_md()
+                .bg(rgb(0x002a_2c33))
+                .cursor_pointer()
+                .child("다시 연결")
+                .on_click(cx.listener(|this, _, window, cx| this.reconnect(window, cx)))
+        });
+        let tab_row = self.tab_items().map(|tabs| {
+            let editing = self
+                .rename
+                .as_ref()
+                .map(|rename| (rename.tab.as_str(), &rename.field));
+            tab_row::render(tabs, editing, cx)
+        });
+        let main = div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .children(tab_row)
+            .children(self.render_new_space(cx))
+            .children(banners.map(|text| div().px_3().py_2().bg(rgb(0x003a_2a2a)).child(text)))
+            .children(reconnect)
+            .child(self.render_tab(cx));
+        let selected = self.focused_term();
+        let spaces = Spaces {
+            spaces: self
+                .layout
+                .as_ref()
+                .map_or(&[], |layout| layout.spaces.as_slice()),
+            selected: self.view.space.as_deref(),
+            branch: self.selected_branch(),
         };
         let body = div()
             .flex()
             .flex_1()
             .min_h_0()
-            .child(sidebar::render(&self.entries, self.selected, cx))
+            .child(sidebar::render(&spaces, &self.terms, selected, cx))
             .child(main);
         div()
             .flex()

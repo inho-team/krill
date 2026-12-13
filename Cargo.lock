@@ -3254,7 +3254,7 @@ dependencies = [
 
 [[package]]
 name = "krill"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "base64 0.22.1",
  "clap",
@@ -3279,7 +3279,7 @@ dependencies = [
 
 [[package]]
 name = "krill-ai"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "ignore",
  "jiff",
@@ -3296,7 +3296,7 @@ dependencies = [
 
 [[package]]
 name = "krill-bridge"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -3315,9 +3315,10 @@ dependencies = [
 
 [[package]]
 name = "krill-client"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "base64 0.22.1",
+ "getrandom 0.4.4",
  "krill-daemon",
  "krill-protocol",
  "mio",
@@ -3330,7 +3331,7 @@ dependencies = [
 
 [[package]]
 name = "krill-core"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
@@ -3347,7 +3348,7 @@ dependencies = [
 
 [[package]]
 name = "krill-daemon"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
@@ -3375,19 +3376,20 @@ dependencies = [
 
 [[package]]
 name = "krill-desktop"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "futures",
  "gpui-pre",
  "gpui-pre-platform",
  "krill-client",
  "krill-protocol",
+ "serde_json",
  "vt100",
 ]
 
 [[package]]
 name = "krill-editor"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "krill-protocol",
  "lsp-types",
@@ -3410,7 +3412,7 @@ dependencies = [
 
 [[package]]
 name = "krill-ide"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "grep-matcher",
  "grep-regex",
@@ -3429,7 +3431,7 @@ dependencies = [
 
 [[package]]
 name = "krill-protocol"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "base64 0.22.1",
  "libc",
