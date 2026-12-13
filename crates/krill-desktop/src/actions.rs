@@ -379,9 +379,15 @@ mod tests {
 
     #[test]
     fn space_path_needs_absolute_path_and_names_last_part() {
-        assert_eq!(space_path("  /srv/app "), Ok("/srv/app"));
+        // Absolute means absolute on this OS: "/srv/app" has no drive on Windows.
+        let absolute = if cfg!(windows) {
+            r"C:\srv\app"
+        } else {
+            "/srv/app"
+        };
+        assert_eq!(space_path(&format!("  {absolute} ")), Ok(absolute));
         assert_eq!(space_path("app"), Err("절대 경로를 입력하세요"));
-        assert_eq!(space_name("/srv/app"), "app");
+        assert_eq!(space_name(absolute), "app");
         assert_eq!(space_name("/"), "/");
     }
 
