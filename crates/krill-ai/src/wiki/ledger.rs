@@ -18,6 +18,7 @@ use krill_protocol::wiki::MAX_NOTE_BYTES;
 use rusqlite::{OptionalExtension, Row, Transaction, ffi, params};
 
 use super::model::{Change, ChangeOp, Decision};
+use super::share::format::{OutboxNote, OutboxRaw, ResolvedFile};
 use crate::bots::Party;
 use krill_core::store::StoreError;
 
@@ -42,6 +43,10 @@ pub enum MaterialStatus {
     Used,
     /// Cited only by excluded changes or by a rejected batch.
     Dropped,
+    /// Stored in the origin host outbox.
+    Forwarded,
+    /// Removed from the origin host outbox after curation.
+    Resolved,
 }
 
 impl MaterialStatus {
@@ -52,6 +57,8 @@ impl MaterialStatus {
             Self::Pending => "pending",
             Self::Used => "used",
             Self::Dropped => "dropped",
+            Self::Forwarded => "forwarded",
+            Self::Resolved => "resolved",
         }
     }
 }
@@ -64,6 +71,8 @@ impl FromStr for MaterialStatus {
             "pending" => Ok(Self::Pending),
             "used" => Ok(Self::Used),
             "dropped" => Ok(Self::Dropped),
+            "forwarded" => Ok(Self::Forwarded),
+            "resolved" => Ok(Self::Resolved),
             other => Err(unknown("wiki material status", other)),
         }
     }
@@ -160,6 +169,10 @@ pub struct Note {
     pub source: Option<String>,
     /// The note text.
     pub body: String,
+    /// Original host and note ID for replicated material.
+    pub origin: Option<(String, i64)>,
+    /// Target host ID for a host-scoped note.
+    pub target_host: Option<String>,
 }
 
 /// An open raw capture whose file is stored.
@@ -267,6 +280,13 @@ enum Source {
 
 impl Source {
     const ALL: [Self; 2] = [Self::Note, Self::Raw];
+
+    const fn from_kind(kind: MaterialKind) -> Self {
+        match kind {
+            MaterialKind::Note => Self::Note,
+            MaterialKind::Raw => Self::Raw,
+        }
+    }
 
     const fn table(self) -> &'static str {
         match self {
@@ -440,17 +460,23 @@ pub fn note_status(tx: &Transaction<'_>, id: i64) -> Result<MaterialStatus, Stor
 /// Returns a database error.
 pub fn pending_material(tx: &Transaction<'_>) -> Result<Material, StoreError> {
     let mut query = tx.prepare(
-        "SELECT id, at, actor, source, body FROM wiki_notes
+        "SELECT id, at, actor, source, body, origin_host, origin_id FROM wiki_notes
          WHERE status = 'pending' AND batch_id IS NULL ORDER BY id",
     )?;
     let notes = query
         .query_map([], |row| {
+            let host: Option<String> = row.get(5)?;
+            let origin = host.zip(row.get(6)?);
+            let source: Option<String> = row.get(3)?;
+            let (target_host, source) = decode_note_source(source.as_deref());
             Ok(Note {
                 id: row.get(0)?,
                 at: row.get(1)?,
                 actor: parse_column(row, 2)?,
-                source: row.get(3)?,
+                source: source.map(str::to_owned),
                 body: row.get(4)?,
+                origin,
+                target_host: target_host.map(str::to_owned),
             })
         })?
         .collect::<Result<_, _>>()?;
@@ -504,6 +530,16 @@ pub fn create_batch(
     batch: &NewBatch<'_>,
     now: i64,
 ) -> Result<i64, StoreError> {
+    create_scoped_batch(tx, by, batch, now, |_| None)
+}
+
+fn create_scoped_batch<'a>(
+    tx: &Transaction<'_>,
+    by: &Party,
+    batch: &NewBatch<'_>,
+    now: i64,
+    host_for: impl Fn(&str) -> Option<&'a str>,
+) -> Result<i64, StoreError> {
     if batch.changes.is_empty() && batch.dismiss.is_empty() && batch.dismiss_raw.is_empty() {
         return Err(rejected(
             errors::INVALID_PARAMS,
@@ -522,7 +558,7 @@ pub fn create_batch(
     )?;
     let id = tx.last_insert_rowid();
     for change in batch.changes {
-        insert_change(tx, id, change)?;
+        insert_change(tx, id, change, host_for(change.path))?;
     }
     for (source, ids) in [
         (Source::Note, batch.dismiss),
@@ -579,18 +615,21 @@ fn insert_change(
     tx: &Transaction<'_>,
     batch_id: i64,
     change: &NewChange<'_>,
+    host: Option<&str>,
 ) -> Result<(), StoreError> {
     let _rows = tx
         .execute(
-            "INSERT INTO wiki_changes (batch_id, path, op, base_hash, content, reason)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            "INSERT INTO wiki_changes (batch_id, path, op, base_hash, content, reason, scope, host)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             params![
                 batch_id,
                 change.path,
                 change.op.as_str(),
                 change.base_hash,
                 change.content,
-                change.reason
+                change.reason,
+                if host.is_some() { "host" } else { "shared" },
+                host,
             ],
         )
         .map_err(|error| match &error {
@@ -656,7 +695,7 @@ pub fn batch(tx: &Transaction<'_>, id: i64) -> Result<Batch, StoreError> {
         .optional()?
         .ok_or_else(|| batch_not_found(id))?;
     let mut query = tx.prepare(
-        "SELECT id, path, op, base_hash, content, reason, decision FROM wiki_changes
+        "SELECT id, path, op, base_hash, content, reason, decision, host FROM wiki_changes
          WHERE batch_id = ?1 ORDER BY id",
     )?;
     let rows = query
@@ -720,6 +759,7 @@ fn read_change(row: &Row<'_>) -> rusqlite::Result<(Change, Option<Decision>)> {
         base_hash: row.get(3)?,
         content: row.get(4)?,
         reason: row.get(5)?,
+        host: row.get(7)?,
     };
     Ok((change, decision))
 }
@@ -816,7 +856,7 @@ pub fn settle(
                 format!("change {change} is not an undecided change of wiki batch {id}"),
             ));
         }
-        applied += usize::from(decision == Decision::Applied);
+        applied += usize::from(matches!(decision, Decision::Applied | Decision::Forwarded));
     }
     let undecided: i64 = tx.query_row(
         "SELECT COUNT(*) FROM wiki_changes WHERE batch_id = ?1 AND decision IS NULL",
@@ -895,12 +935,22 @@ fn close(
     commit: Option<&str>,
     now: i64,
 ) -> Result<(), StoreError> {
+    update_material_decisions(tx, id)?;
+    let _rows = tx.execute(
+        "UPDATE wiki_batches SET status = ?1, commit_sha = ?2, decided_at = ?3 WHERE id = ?4",
+        params![status.as_str(), commit, now, id],
+    )?;
+    Ok(())
+}
+
+fn update_material_decisions(tx: &Transaction<'_>, id: i64) -> Result<(), StoreError> {
     for source in Source::ALL {
         let table = source.table();
         let column = source.column();
         let _rows = tx.execute(
             &format!(
                 "UPDATE {table} SET status = CASE
+                     WHEN EXISTS ({cited} AND c.decision = 'forwarded') THEN 'pending'
                      WHEN EXISTS ({cited} AND c.decision = 'applied') THEN 'used'
                      WHEN EXISTS ({cited} AND c.decision = 'conflict') THEN 'pending'
                      ELSE 'dropped' END
@@ -914,16 +964,283 @@ fn close(
         )?;
         let _rows = tx.execute(
             &format!(
-                "UPDATE {table} SET batch_id = NULL WHERE batch_id = ?1 AND status = 'pending'"
+                "UPDATE {table} SET batch_id = NULL WHERE batch_id = ?1 AND status = 'pending'
+                 AND NOT EXISTS (SELECT 1 FROM wiki_change_sources s
+                     JOIN wiki_changes c ON c.id = s.change_id
+                     WHERE s.{column} = {table}.id AND c.batch_id = ?1
+                     AND c.decision = 'forwarded')"
             ),
             [id],
         )?;
     }
+    Ok(())
+}
+
+/// Checks whether this curator has already proposed a batch since the start of the local day.
+///
+/// # Errors
+///
+/// Returns a database error.
+pub fn proposed_since(tx: &Transaction<'_>, day_start: i64) -> Result<bool, StoreError> {
+    Ok(tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM wiki_batches WHERE created_at >= ?1 AND handed_over_at IS NULL)",
+        [day_start],
+        |row| row.get(0),
+    )?)
+}
+
+/// Stores one shared wiki batch per day, including batches which have already closed.
+///
+/// # Errors
+///
+/// Returns `wiki_batch_pending` when a batch has already been proposed today, or the
+/// errors documented by [`create_batch`].
+pub fn create_daily_batch<'a>(
+    tx: &Transaction<'_>,
+    by: &Party,
+    batch: &NewBatch<'_>,
+    now: i64,
+    day_start: i64,
+    host_for: impl Fn(&str) -> Option<&'a str>,
+) -> Result<i64, StoreError> {
+    if proposed_since(tx, day_start)? {
+        return Err(rejected(
+            errors::WIKI_BATCH_PENDING,
+            "a wiki batch was already proposed today",
+        ));
+    }
+    create_scoped_batch(tx, by, batch, now, host_for)
+}
+
+fn encode_note_source(target: Option<&str>, source: Option<&str>) -> Option<String> {
+    match target {
+        Some(host) => Some(format!("host:{host}|{}", source.unwrap_or_default())),
+        None => source.map(str::to_owned),
+    }
+}
+
+fn decode_note_source(source: Option<&str>) -> (Option<&str>, Option<&str>) {
+    if let Some((host, rest)) = source
+        .and_then(|text| text.strip_prefix("host:"))
+        .and_then(|text| text.split_once('|'))
+    {
+        (Some(host), (!rest.is_empty()).then_some(rest))
+    } else {
+        (None, source)
+    }
+}
+
+/// Keeps local IDs above items durably recorded in Git even after a database rollback.
+///
+/// # Errors
+///
+/// Returns a database error while updating the sequence for the material table.
+pub fn reserve_origin_floor(
+    tx: &Transaction<'_>,
+    kind: MaterialKind,
+    floor: i64,
+) -> Result<(), StoreError> {
+    if floor <= 0 {
+        return Ok(());
+    }
+    let table = Source::from_kind(kind).table();
+    let updated = tx.execute(
+        "UPDATE sqlite_sequence SET seq = MAX(seq, ?1) WHERE name = ?2",
+        params![floor, table],
+    )?;
+    if updated == 0 {
+        let _rows = tx.execute(
+            "INSERT INTO sqlite_sequence (name, seq) VALUES (?1, ?2)",
+            params![table, floor],
+        )?;
+    }
+    Ok(())
+}
+
+/// Records the source identity and outbox status of a locally created item.
+///
+/// # Errors
+///
+/// Returns a database error.
+pub fn mark_forwarded(
+    tx: &Transaction<'_>,
+    kind: MaterialKind,
+    id: i64,
+    host: &str,
+) -> Result<(), StoreError> {
+    let table = Source::from_kind(kind).table();
     let _rows = tx.execute(
-        "UPDATE wiki_batches SET status = ?1, commit_sha = ?2, decided_at = ?3 WHERE id = ?4",
-        params![status.as_str(), commit, now, id],
+        &format!("UPDATE {table} SET status = 'forwarded', origin_host = ?1, origin_id = id WHERE id = ?2"),
+        params![host, id],
     )?;
     Ok(())
+}
+
+/// Returns the local ID and status for one origin, if already known.
+///
+/// # Errors
+///
+/// Returns a database error.
+pub fn material_origin(
+    tx: &Transaction<'_>,
+    kind: MaterialKind,
+    host: &str,
+    origin: i64,
+) -> Result<Option<(i64, MaterialStatus)>, StoreError> {
+    let table = Source::from_kind(kind).table();
+    Ok(tx
+        .query_row(
+            &format!("SELECT id, status FROM {table} WHERE origin_host = ?1 AND origin_id = ?2"),
+            params![host, origin],
+            |row| Ok((row.get(0)?, parse_column(row, 1)?)),
+        )
+        .optional()?)
+}
+
+/// Ingests a note once per origin, or promotes the curator's own forwarded row.
+///
+/// # Errors
+///
+/// Returns the errors documented by [`add_note`] or a database error.
+pub fn ingest_note(
+    tx: &Transaction<'_>,
+    host: &str,
+    note: &OutboxNote,
+) -> Result<bool, StoreError> {
+    let target = note
+        .target_host
+        .as_deref()
+        .or(note.host_hint.then_some(host));
+    let source = encode_note_source(target, note.source.as_deref());
+    if let Some((id, status)) = material_origin(tx, MaterialKind::Note, host, note.id)? {
+        if status != MaterialStatus::Forwarded {
+            return Ok(false);
+        }
+        let _rows = tx.execute(
+            "UPDATE wiki_notes SET status = 'pending', source = ?1 WHERE id = ?2",
+            params![source, id],
+        )?;
+    } else {
+        let id = add_note(tx, &note.actor, source.as_deref(), &note.body, note.at)?;
+        let _rows = tx.execute(
+            "UPDATE wiki_notes SET origin_host = ?1, origin_id = ?2 WHERE id = ?3",
+            params![host, note.id, id],
+        )?;
+    }
+    Ok(true)
+}
+
+/// Ingests a raw capture once per origin, or promotes the curator's own forwarded row.
+///
+/// # Errors
+///
+/// Returns the errors documented by [`set_raw_path`] or a database error.
+pub fn ingest_raw(
+    tx: &Transaction<'_>,
+    host: &str,
+    raw: &OutboxRaw,
+    path: &str,
+) -> Result<bool, StoreError> {
+    let id = match material_origin(tx, MaterialKind::Raw, host, raw.id)? {
+        Some((id, MaterialStatus::Forwarded)) => id,
+        Some(_) => return Ok(false),
+        None => add_raw(tx, raw.kind, &raw.name, raw.added_at)?,
+    };
+    set_raw_path(tx, id, path)?;
+    let _rows = tx.execute(
+        "UPDATE wiki_raw SET status = 'pending', origin_host = ?1, origin_id = ?2 WHERE id = ?3",
+        params![host, raw.id, id],
+    )?;
+    Ok(true)
+}
+
+/// Lists origin IDs whose material has been used or dropped.
+///
+/// # Errors
+///
+/// Returns a database error.
+pub fn resolved(tx: &Transaction<'_>, host: &str) -> Result<ResolvedFile, StoreError> {
+    let ids = |source: Source| {
+        let mut sql = tx.prepare(&format!(
+            "SELECT origin_id FROM {} WHERE origin_host = ?1 AND status IN ('used', 'dropped') ORDER BY origin_id",
+            source.table()
+        ))?;
+        sql.query_map([host], |row| row.get(0))?
+            .collect::<Result<Vec<i64>, _>>()
+    };
+    Ok(ResolvedFile {
+        notes: ids(Source::Note)?,
+        raw: ids(Source::Raw)?,
+    })
+}
+
+/// Marks acknowledged items at their origin; curator rows retain their decisions.
+///
+/// # Errors
+///
+/// Returns a database error.
+pub fn mark_resolved(
+    tx: &Transaction<'_>,
+    host: &str,
+    file: &ResolvedFile,
+) -> Result<(), StoreError> {
+    for (source, ids) in [(Source::Note, &file.notes), (Source::Raw, &file.raw)] {
+        let mut change = tx.prepare(&format!(
+            "UPDATE {} SET status = 'resolved' WHERE origin_host = ?1 AND origin_id = ?2 AND status = 'forwarded'",
+            source.table()
+        ))?;
+        for id in ids {
+            let _rows = change.execute(params![host, id])?;
+        }
+    }
+    Ok(())
+}
+
+/// Replaces a host's forwarded decisions and releases any conflicting material.
+///
+/// # Errors
+///
+/// Returns `invalid_params` for an unknown or repeated change, or a database error.
+pub fn reconcile_forwarded(
+    tx: &Transaction<'_>,
+    batch: i64,
+    host: &str,
+    decisions: &[(i64, Decision)],
+) -> Result<(), StoreError> {
+    for &(id, decision) in decisions {
+        let rows = tx.execute(
+            "UPDATE wiki_changes SET decision = ?1 WHERE id = ?2 AND batch_id = ?3 AND host = ?4
+             AND decision IN ('forwarded', ?1) AND ?1 IN ('applied', 'conflict')",
+            params![decision.as_str(), id, batch, host],
+        )?;
+        if rows != 1 {
+            return Err(rejected(
+                errors::INVALID_PARAMS,
+                format!("unknown forwarded change {id}"),
+            ));
+        }
+    }
+    update_material_decisions(tx, batch)
+}
+
+/// Checks whether selected notes explicitly reference a forwarded path.
+///
+/// # Errors
+///
+/// Returns a database error.
+pub fn notes_mentioning(
+    tx: &Transaction<'_>,
+    ids: &BTreeSet<i64>,
+    paths: &BTreeSet<String>,
+) -> Result<bool, StoreError> {
+    let mut statement = tx.prepare("SELECT body FROM wiki_notes WHERE id = ?1")?;
+    for id in ids {
+        let body: Option<String> = statement.query_row([id], |row| row.get(0)).optional()?;
+        if body.is_some_and(|body| paths.iter().any(|path| body.contains(path))) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 #[cfg(test)]
@@ -1009,6 +1326,32 @@ mod tests {
     fn change_ids(store: &mut Store, batch_id: i64) -> Vec<i64> {
         let found = store.tx(|tx| batch(tx, batch_id)).unwrap();
         found.changes.iter().map(|change| change.id).collect()
+    }
+
+    #[test]
+    fn forwarded_host_change_and_origin_status_load_from_schema() {
+        let (_dir, mut store) = setup();
+        let note = note(&mut store, "waiting host");
+        let batch = store
+            .write(|tx| create_batch(tx, &sec(), &only(&[create("pages/a.md", &[note], &[])]), 0))
+            .unwrap();
+        store
+            .write(|tx| {
+                let _rows = tx.execute("UPDATE wiki_notes SET status = 'forwarded', origin_host = 'h_a', origin_id = id WHERE id = ?1", [note])?;
+                let _rows = tx.execute("UPDATE wiki_changes SET decision = 'forwarded', scope = 'host', host = 'h_b' WHERE batch_id = ?1", [batch])?;
+                Ok(())
+            })
+            .unwrap();
+        store
+            .tx(|tx| {
+                assert_eq!(note_status(tx, note)?.as_str(), "forwarded");
+                assert_eq!(
+                    super::batch(tx, batch)?.decisions[0].1.as_str(),
+                    "forwarded"
+                );
+                Ok(())
+            })
+            .unwrap();
     }
 
     #[test]

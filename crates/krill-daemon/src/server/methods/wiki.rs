@@ -31,6 +31,16 @@ use super::{ConnectionOrigin, Server, params, rpc_error};
 use crate::runtime::{TermId, diagnostic};
 use crate::wiki::{io_error, raw_month, readable, wiki_error};
 
+#[cfg(unix)]
+use crate::share::{
+    curator_flow::{SharedWiki, may_share},
+    outbox,
+};
+#[cfg(unix)]
+use krill_ai::wiki::ledger::MaterialKind;
+#[cfg(unix)]
+use krill_ai::wiki::share::format::{OutboxNote, OutboxRaw};
+
 /// Longest URL a link source may hold, in bytes.
 const MAX_URL_BYTES: usize = 8 << 10;
 /// Longest kept part of a raw source's file name.
@@ -145,13 +155,73 @@ fn note(server: &Server, request: &wire::NoteParams) -> Result<Value, RpcError> 
         }
     };
     let source = (caller != 0).then(|| format!("term:{caller}"));
-    Receipt::for_user(wire::WIKI_NOTE, &request.key, request)?.mutate(server, |tx| {
+    let receipt = Receipt::for_user(wire::WIKI_NOTE, &request.key, request)?;
+    #[cfg(unix)]
+    if may_share()? {
+        let wiki = server.wiki.open()?;
+        if let Some(shared) = SharedWiki::for_wiki(&wiki)? {
+            return shared_note(server, &shared, request, &receipt, actor, source);
+        }
+    }
+    if request.host.is_some() {
+        return Err(store_error(reject(
+            errors::WIKI_SHARE_OFF,
+            "host notes require sharing",
+        )));
+    }
+    receipt.mutate(server, |tx| {
         let id = ledger::add_note(tx, &actor, source.as_deref(), &request.body, now())?;
         to_value(wire::NoteResult {
             id: id.to_string(),
             next: Some("The secretary folds it into the wiki at the next curation.".into()),
         })
     })
+}
+
+#[cfg(unix)]
+fn shared_note(
+    server: &Server,
+    wiki: &SharedWiki,
+    request: &wire::NoteParams,
+    receipt: &Receipt,
+    actor: Party,
+    source: Option<String>,
+) -> Result<Value, RpcError> {
+    if let Some(existing) = receipt.peek(server)? {
+        return Ok(existing);
+    }
+    let target_host = wiki.note_target(request.host.as_deref())?;
+    let at = now();
+    let floor = outbox::origin_floor(wiki, MaterialKind::Note)?;
+    receipt.mutate(server, |tx| {
+        ledger::reserve_origin_floor(tx, MaterialKind::Note, floor)?;
+        let id = ledger::add_note(tx, &actor, source.as_deref(), &request.body, at)?;
+        let note = OutboxNote {
+            id,
+            at,
+            actor,
+            source,
+            body: request.body.clone(),
+            host_hint: target_host.is_some(),
+            target_host,
+        };
+        outbox::stage_note(wiki, &note).map_err(|error| shared_store_error(&error))?;
+        ledger::mark_forwarded(tx, MaterialKind::Note, id, &wiki.local)?;
+        to_value(wire::NoteResult {
+            id: id.to_string(),
+            next: Some("The curator will see this note in the next curation.".into()),
+        })
+    })
+}
+
+#[cfg(unix)]
+fn shared_store_error(error: &RpcError) -> StoreError {
+    let detail = error
+        .data
+        .as_ref()
+        .and_then(|data| data.get("detail"))
+        .and_then(Value::as_str);
+    reject(errors::WIKI_IO, detail.unwrap_or(&error.message))
 }
 
 /// A raw source ready to be written: its kind, file name suffix and bytes.
@@ -171,6 +241,10 @@ fn add(server: &Server, request: &wire::AddParams) -> Result<Value, RpcError> {
     let receipt = Receipt::for_user(wire::WIKI_ADD, &request.key, request)?;
     let tz = server.jobs.config().timezone;
     let wiki = server.wiki.open()?;
+    #[cfg(unix)]
+    if let Some(shared) = SharedWiki::for_wiki(&wiki)? {
+        return shared_raw(server, &shared, request, &receipt, &raw);
+    }
     let now = now();
     let _synced = wiki.sync_direct_edits(now, &tz)?;
     let folder = raw_month(now, &tz);
@@ -204,6 +278,41 @@ fn add(server: &Server, request: &wire::AddParams) -> Result<Value, RpcError> {
         diagnostic(format_args!("cannot commit wiki source {path}: {error}"));
     }
     Ok(result)
+}
+
+#[cfg(unix)]
+fn shared_raw(
+    server: &Server,
+    wiki: &SharedWiki,
+    request: &wire::AddParams,
+    receipt: &Receipt,
+    file: &RawFile,
+) -> Result<Value, RpcError> {
+    if let Some(existing) = receipt.peek(server)? {
+        return Ok(existing);
+    }
+    let added_at = now();
+    let floor = outbox::origin_floor(wiki, MaterialKind::Raw)?;
+    receipt.mutate(server, |tx| {
+        ledger::reserve_origin_floor(tx, MaterialKind::Raw, floor)?;
+        let id = ledger::add_raw(tx, file.kind, &request.name, added_at)?;
+        let raw = OutboxRaw {
+            id,
+            kind: file.kind,
+            name: ledger::one_line_name(&request.name),
+            added_at,
+        };
+        outbox::stage_raw(wiki, &raw, &file.name, &file.bytes)
+            .map_err(|error| shared_store_error(&error))?;
+        ledger::mark_forwarded(tx, MaterialKind::Raw, id, &wiki.local)?;
+        let path = format!("{}/{id}/{}", outbox::RAW, file.name);
+        ledger::set_raw_path(tx, id, &path)?;
+        to_value(wire::AddResult {
+            id: id.to_string(),
+            path,
+            next: Some("The curator will see this source in the next curation.".into()),
+        })
+    })
 }
 
 fn raw_file(request: &wire::AddParams) -> Result<RawFile, RpcError> {
