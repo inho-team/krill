@@ -11,9 +11,11 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use clap::{Args, Subcommand};
 use krill_protocol::errors;
+use krill_protocol::hosts::{HOSTS_LIST, HostsListParams, HostsListResult};
 use krill_protocol::wiki::{
-    self as wire, AddResult, BatchShowResult, BatchStatus, Decision, ListResult, MAX_NOTE_BYTES,
-    MAX_RAW_BYTES, MaterialKind, NoteResult, ProposeResult, SearchResult, ShowResult,
+    self as wire, AddResult, BatchShowResult, BatchStatus, Branch, Decision, ListResult,
+    MAX_NOTE_BYTES, MAX_RAW_BYTES, MaterialKind, NoteResult, ProposeResult, SearchResult,
+    ShowResult,
 };
 use krill_protocol::wire::MAX_PAYLOAD;
 
@@ -33,19 +35,26 @@ pub(super) enum Action {
     Note {
         #[arg(allow_hyphen_values = true)]
         text: String,
+        #[arg(long, help = "이 호스트에만 해당하는 사실로 표시합니다.")]
+        host: bool,
     },
     #[command(
         about = "원본(파일, http(s) URL, 짧은 글)을 위키에 넣습니다. 파일은 12,000,000바이트(약 11.4 MiB)까지입니다."
     )]
     Add(Add),
     #[command(about = "위키 페이지 목록을 표시합니다.")]
-    List,
+    List {
+        #[arg(long, help = "공용 위키 대신 지정한 호스트의 위키를 표시합니다.")]
+        host: Option<String>,
+    },
     #[command(about = "위키 페이지 하나를 표시합니다.")]
     Show {
         #[arg(help = "pages/로 시작하는 페이지 경로입니다.")]
         path: String,
         #[arg(long, help = "내용 대신 sha256 해시만 출력합니다.")]
         hash: bool,
+        #[arg(long, help = "공용 위키 대신 지정한 호스트의 위키를 읽습니다.")]
+        host: Option<String>,
     },
     #[command(about = "위키 페이지를 검색합니다.")]
     Search {
@@ -86,30 +95,22 @@ pub(super) struct Add {
 pub(super) fn execute(action: Action, json: bool) -> Result<(), Error> {
     // Requests are built before connecting so that a bad or oversize source never starts a daemon.
     match action {
-        Action::Note { text } => {
-            if text.len() > MAX_NOTE_BYTES {
-                return Err(Error {
-                    kind: errors::WIKI_TOO_LARGE.into(),
-                    ..Error::failure("노트가 16 KiB 상한을 넘어 보내지 않았습니다. 나눠서 남기세요")
-                });
-            }
-            let request = wire::NoteParams {
-                key: key(),
-                body: text,
-                host: None,
-            };
-            show_note(&mutate(wire::WIKI_NOTE, &request)?, json)
-        }
+        Action::Note { text, host } => note(text, host, json),
         Action::Add(args) => {
             let request = add_request(args)?;
             show_added(&mutate(wire::WIKI_ADD, &request)?, json)
         }
-        Action::List => show_list(&read(wire::WIKI_LIST, &wire::ListParams::default())?, json),
-        Action::Show { path, hash } => {
+        Action::List { host } => {
+            let request = wire::ListParams {
+                branch: branch_for(host),
+            };
+            show_list(&read(wire::WIKI_LIST, &request)?, json)
+        }
+        Action::Show { path, hash, host } => {
             let request = wire::ShowParams {
                 path,
                 hash_only: hash,
-                branch: wire::Branch::Shared,
+                branch: branch_for(host),
             };
             show_page(&read(wire::WIKI_SHOW, &request)?, hash, json)
         }
@@ -131,6 +132,35 @@ pub(super) fn execute(action: Action, json: bool) -> Result<(), Error> {
             json,
         ),
     }
+}
+
+fn branch_for(host: Option<String>) -> Branch {
+    host.map_or(Branch::Shared, |name| Branch::Host { name })
+}
+
+fn note(body: String, host: bool, json: bool) -> Result<(), Error> {
+    if body.len() > MAX_NOTE_BYTES {
+        return Err(Error {
+            kind: errors::WIKI_TOO_LARGE.into(),
+            ..Error::failure("노트가 16 KiB 상한을 넘어 보내지 않았습니다. 나눠서 남기세요")
+        });
+    }
+    let request = wire::NoteParams {
+        key: key(),
+        body,
+        host: host.then(local_host_name).transpose()?,
+    };
+    show_note(&mutate(wire::WIKI_NOTE, &request)?, json)
+}
+
+fn local_host_name() -> Result<String, Error> {
+    let roster: HostsListResult = read(HOSTS_LIST, &HostsListParams::default())?;
+    roster
+        .hosts
+        .into_iter()
+        .find(|host| host.id == roster.self_id)
+        .map(|host| host.name)
+        .ok_or_else(|| Error::failure("현재 호스트의 이름을 확인하지 못했습니다"))
 }
 
 fn add_request(args: Add) -> Result<wire::AddParams, Error> {
@@ -296,10 +326,14 @@ fn show_hits(result: &SearchResult, json: bool) -> Result<(), Error> {
         return output::ok(result, true);
     }
     let mut out = io::stdout().lock();
-    writeln!(out, "경로\t제목\t발췌")?;
+    writeln!(out, "경로\t제목\t발췌\t갈래")?;
     for hit in &result.hits {
         let snippet = hit.snippet.replace(['\n', '\t'], " ");
-        writeln!(out, "{}\t{}\t{snippet}", hit.path, hit.title)?;
+        let branch = match &hit.branch {
+            Branch::Shared => "공용",
+            Branch::Host { name } => name,
+        };
+        writeln!(out, "{}\t{}\t{snippet}\t{branch}", hit.path, hit.title)?;
     }
     next(&mut out, result.next.as_deref())?;
     Ok(())

@@ -148,6 +148,9 @@ pub const METHODS: &[&str] = &[
     crate::hosts::HOSTS_LIST,
     #[cfg(unix)]
     crate::hosts::HOSTS_REMOVE,
+    crate::wiki::WIKI_LIST,
+    crate::wiki::WIKI_SHOW,
+    crate::wiki::WIKI_SEARCH,
     crate::layout::LAYOUT_GET,
     crate::layout::LAYOUT_SET,
     crate::layout::LAYOUT_TERMINAL_SET,

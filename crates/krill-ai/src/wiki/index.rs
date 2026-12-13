@@ -2,8 +2,79 @@
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
+use std::fs;
+use std::io::{self, Read as _};
+use std::path::Path;
 
-use super::page::{Page, title_of};
+use ignore::WalkBuilder;
+use krill_protocol::wire::MAX_PAYLOAD;
+
+use super::WikiError;
+use super::page::{Page, parse, title_of, validate_path};
+use super::share::names::is_internal;
+
+/// Reports whether a wiki-relative path is a page eligible for the contents and search.
+pub fn is_indexed_page(path: &str) -> bool {
+    !is_internal(path) && validate_path(path).is_ok()
+}
+
+/// Visits safe page paths without following symbolic links or retaining page bodies.
+///
+/// # Errors
+/// Returns an error from the walk or visitor.
+pub fn visit_page_paths(
+    root: &Path,
+    mut visit: impl FnMut(&str) -> Result<(), WikiError>,
+) -> Result<(), WikiError> {
+    let pages = root.join("pages");
+    match pages.symlink_metadata() {
+        Ok(metadata) if metadata.is_dir() => {}
+        Ok(_) => return Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error.into()),
+    }
+    let walk = WalkBuilder::new(pages)
+        .standard_filters(false)
+        .filter_entry(|entry| !entry.file_name().to_string_lossy().starts_with('.'))
+        .build();
+    for entry in walk {
+        let entry = entry.map_err(io::Error::other)?;
+        if !entry.file_type().is_some_and(|kind| kind.is_file()) {
+            continue;
+        }
+        if let Ok(path) = entry.path().strip_prefix(root)
+            && let Some(path) = path.to_str()
+        {
+            #[cfg(windows)]
+            let normalized = path.replace('\\', "/");
+            #[cfg(windows)]
+            let path = normalized.as_str();
+            if is_indexed_page(path) {
+                visit(path)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Reads and parses one page using at most one RPC frame of input.
+///
+/// Files larger than the frame limit are omitted from indexing.
+///
+/// # Errors
+/// Returns an error when the path is invalid or the file cannot be opened or read as UTF-8.
+pub fn read_indexed_page(root: &Path, path: &str) -> Result<Option<Page>, WikiError> {
+    validate_path(path)?;
+    let file = fs::File::open(root.join(path))?;
+    if file.metadata()?.len() > MAX_PAYLOAD as u64 {
+        return Ok(None);
+    }
+    let mut text = String::new();
+    let bytes = file
+        .take(MAX_PAYLOAD as u64 + 1)
+        .read_to_string(&mut text)?;
+    Ok((bytes <= MAX_PAYLOAD).then(|| parse(path, &text)))
+}
 
 /// Returns the folder heading for a page path: the folder below `pages/`, or `pages` at top level.
 fn folder_of(path: &str) -> &str {
@@ -19,7 +90,7 @@ fn folder_of(path: &str) -> &str {
 /// The top-level group (`pages`) comes first, then sub-folders in name order.
 pub fn render_index(pages: &[Page]) -> String {
     let mut groups: BTreeMap<(bool, &str), Vec<&Page>> = BTreeMap::new();
-    for page in pages {
+    for page in pages.iter().filter(|page| is_indexed_page(&page.path)) {
         let folder = folder_of(&page.path);
         groups
             .entry((folder != "pages", folder))
@@ -73,6 +144,21 @@ mod tests {
         let out = render_index(&[page("pages/people/kim.md", "just text")]);
         assert!(out.contains("- [kim](pages/people/kim.md)\n"), "{out}");
         assert!(!out.contains(" — "));
+    }
+
+    #[test]
+    fn internal_and_bot_copies_not_in_contents() {
+        let out = render_index(&[
+            page(".krill/outbox/notes.md", "internal"),
+            page("bots/web/MEMORY.md", "memory copy"),
+            page("pages/.krill/notes.md", "hidden page"),
+            page("pages/guide.md", "visible page"),
+        ]);
+        assert!(out.contains("[guide](pages/guide.md)"), "{out}");
+        assert!(
+            !out.contains(".krill") && !out.contains("MEMORY.md"),
+            "{out}"
+        );
     }
 
     #[test]
