@@ -301,6 +301,20 @@ pub fn list(tx: &Transaction<'_>, include_archived: bool) -> Result<Vec<Bot>, St
     Ok(bots)
 }
 
+/// Returns a bounded page of bots, including archived bots, in creation order.
+///
+/// # Errors
+///
+/// Returns a database error if the query fails.
+pub fn page_after(tx: &Transaction<'_>, after: i64) -> Result<Vec<Bot>, StoreError> {
+    let mut query = tx.prepare(&format!(
+        "SELECT {COLUMNS} FROM bots WHERE id > ?1 ORDER BY id LIMIT 32"
+    ))?;
+    Ok(query
+        .query_map([after], read)?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
 /// Returns the live secretary, if one exists.
 ///
 /// # Errors

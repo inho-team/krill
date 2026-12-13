@@ -223,7 +223,7 @@ fn updater_completion_exports_its_observed_version() {
         "agents.update.run",
         json!({"agent": "codex", "path": fixture.bin}),
     );
-    assert_eq!(started["running"], true);
+    assert_eq!(started.get("running"), Some(&json!(true)));
     wait_for(|| fixture.tip(&fixture.own_ref).as_deref() != Some(before.as_str()));
     let installed = fs::read_to_string(fixture.worktree.join("facts.md")).unwrap();
     assert!(installed.contains("1.2.4"));
@@ -234,36 +234,8 @@ fn daemon_shutdown_waits_for_active_update_facts_write() {
     let mut fixture = SharedWiki::new();
     // Wait for the hello reply so startup's sharing restore has finished using Git.
     let mut client = fixture.daemon.client();
-    let entered = fixture.bin.join("git-entered");
-    let release = fixture.bin.join("git-release");
-    script(
-        &fixture.bin.join("git"),
-        &format!(
-            "case \" $* \" in
-                *' commit --only '*)
-                    if [ ! -f '{release}' ]; then
-                        : > '{entered}'
-                        remaining=500
-                        while [ ! -f '{release}' ] && [ \"$remaining\" -gt 0 ]; do
-                            /bin/sleep 0.01
-                            remaining=$((remaining - 1))
-                        done
-                        [ -f '{release}' ] || exit 1
-                    fi
-                    ;;
-            esac
-            exec /usr/bin/git \"$@\"",
-            release = release.display(),
-            entered = entered.display(),
-        ),
-    );
-    let _called = fixture.enable_fake_agent();
-    let started = client.call(
-        "agents.update.run",
-        json!({"agent": "codex", "path": fixture.bin}),
-    );
-    assert_eq!(started["running"], true);
-    wait_for(|| entered.is_file());
+    let (entered, release) = block_facts_commit(&fixture);
+    start_facts_write(&mut fixture, &mut client, &entered);
     let _stopped = client.call("daemon.stop", json!({}));
     wait_for(|| !fixture.daemon.paths.core_sock.exists());
     // Allow shutdown to proceed while the host commit is still blocked.
@@ -277,6 +249,93 @@ fn daemon_shutdown_waits_for_active_update_facts_write() {
         .unwrap()
         .unwrap();
     assert!(std::str::from_utf8(&facts).unwrap().contains("1.2.3"));
+}
+
+#[test]
+fn daemon_flushes_state_when_facts_write_exceeds_shutdown_deadline() {
+    let mut fixture = SharedWiki::new();
+    let mut client = fixture.daemon.client();
+    let (entered, release) = block_facts_commit(&fixture);
+    start_facts_write(&mut fixture, &mut client, &entered);
+    let _stopped = client.call("daemon.stop", json!({}));
+    wait_for(|| !fixture.daemon.paths.core_sock.exists());
+    let state = fixture.daemon.paths.state_file.clone();
+    let saved = fs::read(&state).unwrap();
+    fs::remove_file(&state).unwrap();
+    let child = fixture.daemon.child.as_mut().unwrap();
+    let until = Instant::now() + Duration::from_secs(8);
+    while child.try_wait().unwrap().is_none() && Instant::now() < until {
+        thread::sleep(Duration::from_millis(10));
+    }
+    fs::write(release, "").unwrap();
+    let exit = child.try_wait().unwrap().expect("facts blocked shutdown");
+    fixture.daemon.child = None;
+    assert!(
+        exit.success(),
+        "shutdown with a blocked facts write returned {exit}"
+    );
+    assert_eq!(fs::read(state).unwrap(), saved);
+}
+
+fn block_facts_commit(fixture: &SharedWiki) -> (PathBuf, PathBuf) {
+    let entered = fixture.bin.join("git-entered");
+    let release = fixture.bin.join("git-release");
+    script(
+        &fixture.bin.join("git"),
+        &format!(
+            "case \" $* \" in
+                *' commit --only '*)
+                    if [ ! -f '{release}' ]; then
+                        : > '{entered}'
+                        remaining=1000
+                        while [ ! -f '{release}' ] && [ \"$remaining\" -gt 0 ]; do
+                            /bin/sleep 0.01
+                            remaining=$((remaining - 1))
+                        done
+                        [ -f '{release}' ] || exit 1
+                    fi
+                    ;;
+            esac
+            exec /usr/bin/git \"$@\"",
+            release = release.display(),
+            entered = entered.display(),
+        ),
+    );
+    (entered, release)
+}
+
+fn start_facts_write(fixture: &mut SharedWiki, client: &mut Client, entered: &Path) {
+    let _called = fixture.enable_fake_agent();
+    let started = client.call(
+        "agents.update.run",
+        json!({"agent": "codex", "path": fixture.bin}),
+    );
+    assert_eq!(started.get("running"), Some(&json!(true)));
+    wait_for(|| entered.is_file());
+}
+
+#[test]
+fn facts_follow_startup_and_space_changes_without_probing() {
+    let mut fixture = SharedWiki::new();
+    let mut client = fixture.daemon.client();
+    let facts = fixture.worktree.join("facts.md");
+    assert!(facts.is_file(), "daemon startup did not publish facts");
+    let saved = client.call(
+        "layout.set",
+        json!({"expect_rev": 0, "spaces": [{
+            "id": "space", "name": "Facts project", "path": "/facts-project", "tabs": []
+        }]}),
+    );
+    assert!(
+        fs::read_to_string(&facts)
+            .unwrap()
+            .contains("Facts project")
+    );
+    let _removed = client.call(
+        "layout.set",
+        json!({"expect_rev": saved["rev"], "spaces": []}),
+    );
+    assert!(!fs::read_to_string(facts).unwrap().contains("Facts project"));
 }
 
 #[test]

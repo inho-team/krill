@@ -37,7 +37,7 @@ use crate::wiki::{io_error, raw_month, readable, wiki_error};
 #[cfg(unix)]
 use crate::share::{
     curator_flow::{SharedWiki, may_share},
-    outbox,
+    ingest, outbox,
 };
 #[cfg(unix)]
 use krill_ai::wiki::ledger::MaterialKind;
@@ -163,7 +163,11 @@ fn note(server: &Server, request: &wire::NoteParams) -> Result<Value, RpcError> 
     if may_share()? {
         let wiki = server.wiki.open()?;
         if let Some(shared) = SharedWiki::for_wiki(&wiki)? {
-            return shared_note(server, &shared, request, &receipt, actor, source);
+            let result = shared_note(server, &shared, request, &receipt, actor, source)?;
+            ingest::local_outbox(server, &shared);
+            drop(wiki);
+            server.notify_local_host_ref();
+            return Ok(result);
         }
     }
     if request.host.is_some() {
@@ -246,7 +250,11 @@ fn add(server: &Server, request: &wire::AddParams) -> Result<Value, RpcError> {
     let wiki = server.wiki.open()?;
     #[cfg(unix)]
     if let Some(shared) = SharedWiki::for_wiki(&wiki)? {
-        return shared_raw(server, &shared, request, &receipt, &raw);
+        let result = shared_raw(server, &shared, request, &receipt, &raw)?;
+        ingest::local_outbox(server, &shared);
+        drop(wiki);
+        server.notify_local_host_ref();
+        return Ok(result);
     }
     let now = now();
     let _synced = wiki.sync_direct_edits(now, &tz)?;

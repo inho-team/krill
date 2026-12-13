@@ -25,13 +25,6 @@ impl ShareService {
     }
 
     /// Coalesces local replicated ref updates into one synchronization round.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "local ref writers connect to this hook after integration"
-        )
-    )]
     pub(crate) fn on_local_ref_changed(self: &Arc<Self>, name: &str) {
         if !replicated(name) {
             return;

@@ -94,10 +94,14 @@ fn remove(server: &Server, name: &str) -> Result<(), RpcError> {
                 .with(|db| db.host_by_name(name))
                 .map_err(store_error)?;
             shared.remove_from_roster(name)?;
-            if active.is_none() {
-                return Ok(());
-            }
-            return server.remote.remove_host(&server.store, name);
+            let result = if active.is_some() {
+                server.remote.remove_host(&server.store, name)
+            } else {
+                Ok(())
+            };
+            drop(wiki);
+            server.notify_shared_main();
+            return result;
         }
     }
     server.remote.remove_host(&server.store, name)

@@ -5,6 +5,7 @@ use std::fs::{self, File};
 use std::io::{self, Read as _};
 use std::path::{Component, Path, PathBuf};
 
+#[cfg(test)]
 use base64::{
     Engine,
     engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
@@ -19,17 +20,19 @@ use krill_ai::wiki::share::format::{
     AppliedFile, AppliedResult, CuratorFile, HostEntry, HostsFile, ResolvedFile, ToHostChange,
     ToHostFile,
 };
-use krill_ai::wiki::share::names::{assign_folders, host_id, split_host_path};
+#[cfg(test)]
+use krill_ai::wiki::share::names::host_id;
+use krill_ai::wiki::share::names::split_host_path;
 use krill_core::store::Store;
 use krill_ide::git::commit::{commit_all, is_dirty};
-use krill_ide::git::sync::{rev_parse, update_ref, worktree_add_detached};
+use krill_ide::git::sync::{changed_paths, rev_parse, update_ref, worktree_add_detached};
 use krill_ide::git::{common_dir, current_branch, show};
 use krill_protocol::{errors, paths::SessionPaths, rpc::RpcError, wire::MAX_PAYLOAD};
 
 use crate::server::{Server, reject, store_error};
 use crate::wiki::{Snapshot, Wiki, git_error, wiki_error};
 
-pub(crate) const MAIN: &str = "refs/heads/main";
+pub(crate) use super::MAIN;
 const CURATOR: &str = ".krill/curator.toml";
 const ROSTER: &str = ".krill/hosts.toml";
 const CONFIG_LIMIT: usize = 32 << 10;
@@ -50,24 +53,17 @@ impl SharedWiki {
     /// Reads the configuration committed to main. The caller holds the wiki lock.
     pub(crate) fn for_wiki(wiki: &Wiki<'_>) -> Result<Option<Self>, RpcError> {
         let session = SessionPaths::resolve().map_err(|error| invalid(error.to_string()))?;
-        if session.root.file_name().and_then(|name| name.to_str()) != Some("default") {
-            return Ok(None);
-        }
         let root = wiki.root.canonicalize().map_err(io_error)?;
-        let Some(tip) = git(rev_parse(&root, MAIN))? else {
+        let Some(local) = super::local_participant(&root, &session).map_err(io_error)? else {
             return Ok(None);
         };
-        if blob_text(&root, &tip, CURATOR, CONFIG_LIMIT)?.is_none() {
-            return Ok(None);
-        }
-        let identity = krill_core::remote::load_or_create_identity(&session.remote_identity())
-            .map_err(io_error)?;
-        let hosts = std::env::var_os("KRILL_HOSTS_DIR")
-            .filter(|dir| !dir.is_empty())
-            .map(PathBuf::from)
-            .or_else(|| std::env::home_dir().map(|home| home.join("krill/hosts")))
-            .ok_or_else(|| invalid("host worktree root is unknown"))?;
-        Self::load_at(&root, hosts, host_id(&identity.public), &tip)
+        let tip = git(rev_parse(&root, MAIN))?.ok_or_else(|| invalid("shared main is missing"))?;
+        Self::load_at(
+            &root,
+            crate::paths::hosts_root().map_err(io_error)?,
+            local,
+            &tip,
+        )
     }
 
     #[cfg(test)]
@@ -91,26 +87,16 @@ impl SharedWiki {
         let text = blob_text(root, tip, ROSTER, CONFIG_LIMIT)?
             .ok_or_else(|| invalid("shared wiki roster is missing"))?;
         let roster = HostsFile::parse(&text).map_err(|error| format_error(&error))?;
+        #[cfg(test)]
         validate_roster(&roster, &curator, &local)?;
-        let ordered = roster
-            .hosts
-            .iter()
-            .enumerate()
-            .map(|(index, entry)| {
-                (
-                    entry.id.clone(),
-                    entry.name.clone(),
-                    i64::try_from(index).unwrap_or_default(),
-                )
-            })
-            .collect::<Vec<_>>();
+        let folders = super::host_folders(&roster);
         Ok(Some(Self {
             root: root.to_owned(),
             local,
             roster,
             curator,
             hosts_root,
-            folders: assign_folders(&ordered),
+            folders,
         }))
     }
 
@@ -254,6 +240,7 @@ pub(crate) fn is_curator(server: &Server) -> bool {
         .is_ok_and(|shared| shared.as_ref().is_none_or(SharedWiki::is_curator))
 }
 
+#[cfg(test)]
 fn validate_roster(roster: &HostsFile, curator: &CuratorFile, local: &str) -> Result<(), RpcError> {
     let mut ids = BTreeSet::new();
     let mut names = BTreeSet::new();
@@ -401,6 +388,74 @@ fn to_host_path(host: &str, batch: i64) -> String {
     format!(".krill/to-host/{host}/{batch}.toml")
 }
 
+/// Replays committed approvals and acknowledgements if the preceding receiver stopped early.
+pub(crate) fn restore_local_queue(server: &Server, root: &Path) -> Result<(), RpcError> {
+    let wiki = server.wiki.lock_existing(root.to_owned());
+    if let Some(shared) = SharedWiki::for_wiki(&wiki)? {
+        let paths = git(changed_paths(root, None, MAIN))?;
+        receive_main(server, &shared, &paths);
+    }
+    Ok(())
+}
+
+/// Applies approvals addressed to this host and removes acknowledged outbox material.
+///
+/// The caller holds the wiki lock. Paths identify changes in accepted or locally committed main.
+pub(crate) fn receive_main(server: &Server, wiki: &SharedWiki, paths: &[String]) {
+    let prefix = format!(".krill/to-host/{}/", wiki.local);
+    for path in paths {
+        let Some(batch) = path.strip_prefix(&prefix).and_then(super::outbox::toml_id) else {
+            continue;
+        };
+        if let Err(error) = apply_forwarded(server, wiki, batch) {
+            crate::runtime::diagnostic(format_args!(
+                "cannot apply forwarded wiki batch {batch}: {}",
+                error.message
+            ));
+        }
+    }
+    clear_local_resolved(server, wiki);
+}
+
+fn apply_forwarded(server: &Server, wiki: &SharedWiki, batch: i64) -> Result<(), RpcError> {
+    let Some(text) = read_main(wiki, &to_host_path(&wiki.local, batch))? else {
+        return Ok(());
+    };
+    let file = ToHostFile::parse(&text).map_err(|error| format_error(&error))?;
+    if file.batch != batch {
+        return Err(invalid("forwarded batch ID does not match its path"));
+    }
+    let before = wiki.host_tip(&wiki.local)?;
+    let _result = apply_to_host(wiki, &file)?;
+    if let Some(after) = wiki.host_tip(&wiki.local)?
+        && Some(&after) != before.as_ref()
+    {
+        let paths = git(changed_paths(&wiki.root, before.as_deref(), &after))?;
+        if let Some(host) = wiki.host(&wiki.local) {
+            let branch = krill_protocol::wiki::Branch::Host {
+                name: host.name.clone(),
+            };
+            super::session::reindex(server, &branch, &wiki.own_worktree()?, &paths);
+        }
+    }
+    super::ingest::local_outbox(server, wiki);
+    Ok(())
+}
+
+pub(crate) fn clear_local_resolved(server: &Server, wiki: &SharedWiki) {
+    if let Err(error) = server.store.with(|store| {
+        crate::share::outbox::clear_resolved(wiki, store)
+            .map_err(|error| reject(errors::WIKI_IO, error.message))
+    }) {
+        crate::runtime::diagnostic(format_args!("cannot clear resolved wiki outbox: {error}"));
+    }
+}
+
+/// Handles a just-approved batch addressed to the curator's own host branch.
+pub(crate) fn apply_local_batch(server: &Server, wiki: &SharedWiki, batch: i64) {
+    receive_main(server, wiki, &[to_host_path(&wiki.local, batch)]);
+}
+
 fn group_host_changes(
     wiki: &SharedWiki,
     batch: &Batch,
@@ -512,13 +567,6 @@ fn approved_file(wiki: &SharedWiki, file: &ToHostFile) -> Result<(), RpcError> {
 /// Applies a forwarded file under the wiki lock and commits the host's outcome with its pages.
 ///
 /// The receive path passes a file for the local host from the accepted main tree.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "The 4E receive hook is integrated after the parallel packages merge"
-    )
-)]
 pub(crate) fn apply_to_host(wiki: &SharedWiki, file: &ToHostFile) -> Result<AppliedFile, RpcError> {
     approved_file(wiki, file)?;
     let worktree = wiki.own_worktree()?;

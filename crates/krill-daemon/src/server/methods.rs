@@ -495,11 +495,14 @@ fn remote_call(server: &Server, method: &str, args: Value) -> Result<Value, RpcE
         }
         api::REMOTE_ENABLE => {
             let api::RemoteEnableParams { listen } = params(args)?;
-            value(remote.enable(listen.as_deref(), &server.store)?)
+            let status = remote.enable(listen.as_deref(), &server.store)?;
+            crate::share::host_ref::refresh_facts(server);
+            value(status)
         }
         api::REMOTE_DISABLE => {
             let empty: Empty = params(args)?;
             remote.disable()?;
+            crate::share::host_ref::refresh_facts(server);
             value(empty)
         }
         api::REMOTE_PAIR_OFFER => {

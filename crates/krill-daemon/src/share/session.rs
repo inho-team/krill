@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use krill_ai::wiki::index::is_indexed_page;
 use krill_ai::wiki::ledger;
 use krill_ai::wiki::share::format::HostFile;
 use krill_ai::wiki::share::plan::{self, SendPlan};
@@ -19,12 +20,15 @@ use krill_protocol::remote::Intro;
 use krill_protocol::sync::{
     MAX_SYNC_SESSION_BYTES, RefRejection, RefTip, SYNC_CHUNK_BYTES, SyncControl, SyncHello,
 };
+use krill_protocol::wiki::Branch;
 use sha2::{Digest, Sha256};
 
 use crate::bots::clock::wall_ms;
 use crate::runtime::{DomainEvent, diagnostic};
 use crate::server::Server;
+use crate::wiki::Wiki;
 
+use super::curator_flow::SharedWiki;
 use super::dial::{self, HostChannel, HostFrame, HostTarget};
 use super::refresh::{MovedRef, apply_received};
 use super::triggers::Permit;
@@ -128,6 +132,7 @@ impl ShareService {
 
     fn hello(&self, server: &Server, peer: &Host) -> io::Result<SyncHello> {
         Self::require_peer(server, peer)?;
+        super::host_ref::export_before_sync(server, &self.repo);
         let _wiki = server.wiki.lock_existing(self.repo.clone());
         let refs = tips(&self.repo)?;
         let sharing = self.current_sharing()?;
@@ -299,6 +304,9 @@ impl<'a> Exchange<'a> {
             self.service
                 .install_bundle(self.server, self.peer, self.hello, &bundle)?;
         self.outcome.received.append(&mut receipt.moved);
+        for reference in &receipt.local_refs {
+            self.service.on_local_ref_changed(reference);
+        }
         let result = channel.send_control(&receipt.done());
         if !self.outcome.received.is_empty() {
             self.service
@@ -568,11 +576,22 @@ fn notify_error(channel: &mut HostChannel, error: &io::Error) {
     drop(channel.send_control(&SyncControl::Error { code: code.into() }));
 }
 
+pub(super) fn reindex(server: &Server, branch: &Branch, root: &Path, paths: &[String]) {
+    if paths.iter().any(|path| is_indexed_page(path))
+        && let Err(error) = server.wiki.index.reindex_paths(branch, root, paths)
+    {
+        diagnostic(format_args!(
+            "cannot refresh synchronized wiki index: {error}"
+        ));
+    }
+}
+
 #[derive(Default)]
 struct Receipt {
     accepted: Vec<RefTip>,
     rejected: Vec<RefRejection>,
     moved: Vec<MovedRef>,
+    local_refs: Vec<String>,
 }
 
 impl Receipt {
@@ -599,7 +618,7 @@ impl ShareService {
         hello: &SyncHello,
         file: &Scratch,
     ) -> io::Result<Receipt> {
-        let _wiki = server.wiki.lock_existing(self.repo.clone());
+        let wiki = server.wiki.lock_existing(self.repo.clone());
         Self::require_peer(server, peer)?;
         let imported = Imported::new(&self.repo, hello, file)?;
         let mut receipt = Receipt::default();
@@ -612,18 +631,81 @@ impl ShareService {
                 receipt.reject(tip.name.clone(), "ref_install_failed");
             }
         }
-        let report = apply_received(&self.repo, &receipt.moved, &BTreeSet::new());
+        receipt.local_refs = self.refresh_received(server, &wiki, &receipt.moved);
+        Ok(receipt)
+    }
+
+    fn refresh_received(
+        &self,
+        server: &Server,
+        wiki: &Wiki<'_>,
+        moved: &[MovedRef],
+    ) -> Vec<String> {
+        if moved.is_empty() {
+            return Vec::new();
+        }
+        let report = apply_received(&self.repo, moved, &BTreeSet::new());
         for failure in report.failures {
             diagnostic(format_args!("cannot refresh wiki sync worktree: {failure}"));
         }
-        if report.main_changed
-            && let Err(error) = server.wiki.index.with(|index| index.refresh(&self.repo))
-        {
-            diagnostic(format_args!(
-                "cannot refresh synchronized wiki index: {error}"
-            ));
+        let shared = match SharedWiki::for_wiki(wiki) {
+            Ok(Some(shared)) => shared,
+            Ok(None) => return Vec::new(),
+            Err(error) => {
+                diagnostic(format_args!(
+                    "cannot load received shared wiki: {}",
+                    error.message
+                ));
+                return Vec::new();
+            }
+        };
+        let local = self.local_ref();
+        let watched = [MAIN, local.as_str()];
+        let previous = watched.map(|name| sync::rev_parse(&self.repo, name));
+        for (item, paths) in report.updated {
+            if item.name != MAIN || report.main_changed {
+                self.process_ref(server, &shared, item, &paths);
+            }
         }
-        Ok(receipt)
+        watched
+            .into_iter()
+            .zip(previous)
+            .filter_map(|(name, previous)| {
+                let current = sync::rev_parse(&self.repo, name).ok()?;
+                (current != previous.ok()?).then(|| name.to_owned())
+            })
+            .collect()
+    }
+
+    fn process_ref(&self, server: &Server, shared: &SharedWiki, item: &MovedRef, paths: &[String]) {
+        let Some(root) = &item.worktree else { return };
+        match RefKind::classify(&item.name, &self.self_id) {
+            RefKind::Main => {
+                reindex(server, &Branch::Shared, root, paths);
+                super::curator_flow::receive_main(server, shared, paths);
+            }
+            RefKind::Host { id, .. } => {
+                let Some(host) = shared.host(id) else { return };
+                reindex(
+                    server,
+                    &Branch::Host {
+                        name: host.name.clone(),
+                    },
+                    root,
+                    paths,
+                );
+                if shared.is_curator()
+                    && let Err(error) =
+                        super::ingest::accepted_host(server, shared, id, &item.new, root)
+                {
+                    diagnostic(format_args!(
+                        "cannot ingest wiki outbox from {id}: {}",
+                        error.message
+                    ));
+                }
+            }
+            _ => {}
+        }
     }
 
     fn install_tip(&self, server: &Server, tip: &RefTip, receipt: &mut Receipt) -> io::Result<()> {
@@ -708,7 +790,7 @@ impl ShareService {
         }
         let worktree = match kind {
             RefKind::Main => Some(self.repo.clone()),
-            RefKind::Host { id, .. } => super::refresh::host_worktree(server, &self.repo, id)?,
+            RefKind::Host { id, .. } => super::refresh::host_worktree(&self.repo, id, old)?,
             _ => None,
         };
         let dirty = if let Some(path) = worktree.as_ref().filter(|path| path.exists()) {

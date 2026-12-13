@@ -21,7 +21,7 @@ use super::curator_flow::{
 use super::outbox::{
     APPLIED, MAX_NOTE_TOML, NOTES, RAW, RAW_META, positive_id, toml_id, valid_filename,
 };
-use crate::server::store_error;
+use crate::server::{Server, reject, store_error};
 use crate::wiki::raw_month;
 
 /// Counts the changes imported from one accepted host ref.
@@ -30,6 +30,45 @@ pub(crate) struct IngestReport {
     pub(crate) notes: usize,
     pub(crate) raw: usize,
     pub(crate) applied: usize,
+}
+
+/// Receives a materialized host tip while the wiki lock is held.
+pub(super) fn accepted_host(
+    server: &Server,
+    wiki: &SharedWiki,
+    host: &str,
+    tip: &str,
+    root: &Path,
+) -> Result<(), RpcError> {
+    let timezone = server.jobs.config().timezone;
+    server
+        .store
+        .with(|store| {
+            from_host(wiki, store, host, tip, root, &timezone)
+                .and_then(|_| super::curator_flow::write_resolved(wiki, store))
+                .map(|_| ())
+                .map_err(|error| reject(krill_protocol::errors::WIKI_IO, error.message))
+        })
+        .map_err(store_error)
+}
+
+/// Imports outbox writes made on the curator itself under the caller's wiki lock.
+pub(crate) fn local_outbox(server: &Server, wiki: &SharedWiki) {
+    if !wiki.is_curator() {
+        return;
+    }
+    let imported = (|| {
+        let tip = wiki
+            .host_tip(&wiki.local)?
+            .ok_or_else(|| invalid("local host ref is missing"))?;
+        accepted_host(server, wiki, &wiki.local, &tip, &wiki.own_worktree()?)
+    })();
+    if let Err(error) = imported {
+        crate::runtime::diagnostic(format_args!(
+            "cannot ingest local wiki outbox: {}",
+            error.message
+        ));
+    }
 }
 
 /// Imports one accepted ref using its refreshed detached worktree, under the wiki lock.
