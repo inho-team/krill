@@ -1,6 +1,7 @@
 //! Desktop GUI for krill drawn with gpui.
 
 pub mod actions;
+pub mod banner;
 pub mod branch;
 pub mod daemon;
 pub mod feed;

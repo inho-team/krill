@@ -23,6 +23,7 @@ use krill_protocol::git::{GIT_STATUS, GitStatus, GitStatusParams};
 use krill_protocol::layout::{Layout, Space};
 
 use crate::actions::{self, TerminalQueue};
+use crate::banner::Banner;
 use crate::branch::Branches;
 use crate::daemon::{self, DesktopError};
 use crate::grid::color::{BACKGROUND, FOREGROUND};
@@ -67,10 +68,8 @@ pub struct Workspace {
     ratio: Option<RatioOverride>,
     sheet_size: Option<(f32, f32)>,
     home: Option<PathBuf>,
-    /// Banner for the last failed operation; the next operation that succeeds clears it.
-    error: Option<String>,
-    /// Number of the newest layout operation; older ones no longer set the banner.
-    last_op: u64,
+    /// Result of the last user operation; background work such as attaching leaves it alone.
+    banner: Banner,
     /// Terminal actions, run one at a time, with the one kept for the next reconnect.
     queue: TerminalQueue,
     new_space: Option<new_space::NewSpace>,
@@ -104,8 +103,7 @@ impl Workspace {
             ratio: None,
             sheet_size: None,
             home,
-            error: None,
-            last_op: 0,
+            banner: Banner::default(),
             queue: TerminalQueue::default(),
             new_space: None,
             branches: Branches::default(),
@@ -124,9 +122,11 @@ impl Workspace {
                     listen(updates, window, cx);
                 }
                 self.machine = Some(started);
-                self.error = None;
+                let _: bool = self.banner.now(None);
             }
-            Err(error) => self.error = Some(error.to_string()),
+            Err(error) => {
+                let _: bool = self.banner.now(Some(error.to_string()));
+            }
         }
         cx.notify();
     }
@@ -352,7 +352,6 @@ impl Workspace {
             Ok(attachment) => {
                 let view = cx.new(|cx| TerminalView::new(attachment, cx));
                 drop(self.views.insert(id, view));
-                self.error = None;
                 if self.focused_term() == Some(id) {
                     self.focus_terminal(window, cx);
                 }
@@ -377,8 +376,7 @@ impl Workspace {
     }
 
     fn show_error(&mut self, message: String, cx: &mut Context<'_, Self>) {
-        if self.error.as_ref() != Some(&message) {
-            self.error = Some(message);
+        if self.banner.now(Some(message)) {
             cx.notify();
         }
     }
@@ -400,7 +398,7 @@ impl Workspace {
         self.view.select_tab(space, tab);
         self.view.reconcile(layout);
         self.view.focus_pane(path);
-        self.error = None;
+        let _: bool = self.banner.dismiss();
         self.sync_views(window, cx);
         self.focus_terminal(window, cx);
         cx.notify();
@@ -485,7 +483,7 @@ impl Workspace {
     fn show_selection(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.refresh_view();
         self.drop_stale_rename();
-        self.error = None;
+        let _: bool = self.banner.dismiss();
         self.sync_views(window, cx);
         self.load_branch(window, cx);
         self.focus_terminal(window, cx);
@@ -697,13 +695,14 @@ impl Workspace {
             return;
         };
         let (tab, path, ratio) = (saving.tab.clone(), saving.path.clone(), saving.ratio);
+        let op = self.banner.begin();
         let save = cx
             .background_executor()
             .spawn(async move { save::apply(&client, &base, &set_ratio(&tab, path, ratio)) });
         cx.spawn_in(window, async move |this, cx| {
             let saved = save.await;
             drop(this.update_in(cx, |this, window, cx| {
-                this.ratio_saved(&saving, saved, window, cx);
+                this.ratio_saved(op, &saving, saved, window, cx);
             }));
         })
         .detach();
@@ -711,6 +710,7 @@ impl Workspace {
 
     fn ratio_saved(
         &mut self,
+        op: u64,
         saving: &RatioOverride,
         saved: Result<Layout, SaveError>,
         window: &mut Window,
@@ -723,10 +723,12 @@ impl Workspace {
         match saved {
             Ok(layout) => {
                 self.adopt(layout);
-                self.error = None;
+                let _: bool = self.banner.finish(op, None);
                 self.sync_views(window, cx);
             }
-            Err(error) => self.error = Some(actions::error_message(&error)),
+            Err(error) => {
+                let _: bool = self.banner.finish(op, Some(actions::error_message(&error)));
+            }
         }
         cx.notify();
     }
@@ -879,7 +881,10 @@ async fn receive(
 
 impl Render for Workspace {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        let banners = self.status().into_iter().chain(self.error.clone());
+        let banners = self
+            .status()
+            .into_iter()
+            .chain(self.banner.message().map(str::to_owned));
         let reconnect = (self.phase != Phase::Live).then(|| {
             div()
                 .id("reconnect")

@@ -307,21 +307,17 @@ impl Workspace {
 
     /// Numbers a new operation; only the newest one may set the error banner.
     pub(super) fn next_op(&mut self) -> u64 {
-        self.last_op += 1;
-        self.last_op
+        self.banner.begin()
     }
 
     /// Shows the result of operation `op` unless a newer operation started since.
     pub(super) fn report(&mut self, op: u64, message: Option<String>) {
-        if op == self.last_op {
-            self.error = message;
-        }
+        let _: bool = self.banner.finish(op, message);
     }
 
     /// Shows the result of an operation that ended without reaching the daemon.
     pub(super) fn report_now(&mut self, message: Option<String>, cx: &mut Context<'_, Self>) {
-        let op = self.next_op();
-        self.report(op, message);
+        let _: bool = self.banner.now(message);
         cx.notify();
     }
 }
