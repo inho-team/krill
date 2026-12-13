@@ -6,6 +6,7 @@
 use std::fs::File;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -71,12 +72,37 @@ pub(super) enum Action {
         #[command(subcommand)]
         action: BatchAction,
     },
+    #[command(about = "공유 위키를 시작하거나, 합류하거나, 나갑니다.")]
+    Share {
+        #[command(subcommand)]
+        action: ShareAction,
+    },
 }
 
 #[derive(Subcommand)]
 pub(super) enum BatchAction {
     #[command(about = "변경 묶음의 변경별 diff를 표시합니다.")]
     Show { id: i64 },
+}
+
+#[derive(Clone, Copy, Subcommand)]
+pub(super) enum ShareAction {
+    #[command(about = "이 위키를 공용 위키로 시작합니다.")]
+    Init,
+    #[command(about = "페어링한 정리 담당의 공유 위키에 합류합니다.")]
+    Join {
+        #[arg(
+            long,
+            help = "위키를 바꾸기 전에 추가할 페이지와 합칠 페이지를 확인합니다."
+        )]
+        dry_run: bool,
+        #[arg(long, help = "대기 중인 묶음을 닫고 그 근거를 대기열로 돌립니다.")]
+        drop_pending: bool,
+    },
+    #[command(about = "현재 파일과 이력을 보존하고 동기화를 중지합니다.")]
+    Leave,
+    #[command(about = "공유 상태와 정리 담당을 표시합니다.")]
+    Status,
 }
 
 #[derive(Args)]
@@ -143,7 +169,103 @@ pub(super) fn execute(action: Action, json: bool) -> Result<(), Error> {
             &read(wire::WIKI_BATCH_SHOW, &wire::BatchShowParams { id })?,
             json,
         ),
+        Action::Share { action } => share(action, json),
     }
+}
+
+fn share(action: ShareAction, json: bool) -> Result<(), Error> {
+    let status = match action {
+        ShareAction::Status => read(wire::WIKI_SHARE_STATUS, &wire::ShareStatusParams {})?,
+        ShareAction::Init => {
+            let response: wire::ShareInitResult = share_call(
+                wire::WIKI_SHARE_INIT,
+                &wire::ShareInitParams {
+                    caller: Some(key().caller),
+                },
+            )?;
+            if json {
+                return output::ok(&response, true);
+            }
+            show_listener(response.listener)?;
+            response.status
+        }
+        ShareAction::Join {
+            dry_run,
+            drop_pending,
+        } => {
+            let response: wire::ShareJoinResult = share_call(
+                wire::WIKI_SHARE_JOIN,
+                &wire::ShareJoinParams {
+                    dry_run,
+                    drop_pending,
+                    caller: Some(key().caller),
+                },
+            )?;
+            if json {
+                return output::ok(&response, true);
+            }
+            let mut out = io::stdout().lock();
+            show_join_plan(&mut out, &response.plan)?;
+            drop(out);
+            show_listener(response.listener)?;
+            if dry_run {
+                return Ok(());
+            }
+            response.status
+        }
+        ShareAction::Leave => share_call(
+            wire::WIKI_SHARE_LEAVE,
+            &wire::ShareLeaveParams {
+                caller: Some(key().caller),
+            },
+        )?,
+    };
+    if json {
+        return output::ok(&status, true);
+    }
+    let mut out = io::stdout().lock();
+    if status.enabled {
+        writeln!(out, "공유 위키가 켜져 있습니다.")?;
+        if let Some(curator) = status.curator_name {
+            writeln!(out, "정리 담당은 {curator}입니다.")?;
+        }
+    } else {
+        writeln!(out, "공유 위키가 꺼져 있습니다.")?;
+    }
+    Ok(())
+}
+
+fn share_call<P: serde::Serialize, R: serde::de::DeserializeOwned>(
+    method: &str,
+    params: &P,
+) -> Result<R, Error> {
+    let client = krill_client::Client::connect(&super::options()?)?;
+    Ok(client.call_with_timeout(method, params, Duration::from_mins(8))?)
+}
+
+fn show_listener(listener: krill_protocol::hosts::ListenerState) -> io::Result<()> {
+    if listener == krill_protocol::hosts::ListenerState::Disabled {
+        writeln!(
+            io::stdout().lock(),
+            "원격 리스너가 꺼져 있습니다. 이 호스트에서 연결을 받으려면 krill remote enable을 실행하세요."
+        )?;
+    }
+    Ok(())
+}
+
+fn show_join_plan(out: &mut impl Write, plan: &wire::JoinPlan) -> io::Result<()> {
+    for (label, paths) in [
+        ("추가할 페이지", &plan.add),
+        ("같은 페이지", &plan.same),
+        ("합칠 페이지", &plan.merge),
+        ("보낼 원본", &plan.raw_to_outbox),
+    ] {
+        writeln!(out, "{label} {}개", paths.len())?;
+        for path in paths {
+            writeln!(out, "  {path}")?;
+        }
+    }
+    writeln!(out, "보낼 노트 {}개", plan.notes_to_outbox)
 }
 
 fn branch_for(host: Option<String>) -> Branch {

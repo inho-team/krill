@@ -66,6 +66,7 @@ pub(super) fn propose(server: &Server, request: &wire::ProposeParams) -> Result<
     #[cfg(unix)]
     let rules = if let Some(shared) = &shared {
         shared_proposal_rules(
+            server,
             shared,
             &file,
             day_start(at, &server.jobs.config().timezone)?,
@@ -111,6 +112,8 @@ struct ProposalRules {
     hosts: HashMap<String, String>,
     day_start: Option<i64>,
     blocked: BTreeSet<String>,
+    #[cfg(unix)]
+    migration: Option<crate::share::migrate::Migration>,
 }
 
 fn standalone_proposal_rules(file: &BatchFile) -> Result<ProposalRules, RpcError> {
@@ -120,6 +123,7 @@ fn standalone_proposal_rules(file: &BatchFile) -> Result<ProposalRules, RpcError
 
 #[cfg(unix)]
 fn shared_proposal_rules(
+    server: &Server,
     shared: &SharedWiki,
     file: &BatchFile,
     day: i64,
@@ -144,10 +148,12 @@ fn shared_proposal_rules(
             "a host page is already waiting for its owner",
         ));
     }
+    let migration = crate::share::migrate::migration_daily_exception(server, shared, file)?;
     Ok(ProposalRules {
         hosts,
-        day_start: Some(day),
+        day_start: migration.is_none().then_some(day),
         blocked,
+        migration,
     })
 }
 
@@ -234,6 +240,16 @@ fn store_batch(
     };
     let by = Party::Bot(bot.to_owned());
     let id = if let Some(start) = rules.day_start {
+        #[cfg(unix)]
+        if crate::share::migrate::regular_proposed_since(tx, start)? {
+            return Err(reject(
+                errors::WIKI_BATCH_PENDING,
+                "a wiki batch was already proposed today",
+            ));
+        }
+        // Keep host-scoped insertion after checking the daily limit without migration reviews.
+        #[cfg(unix)]
+        let start = i64::MAX;
         ledger::create_daily_batch(tx, &by, &batch, at, start, |path| {
             split_host_path(path)
                 .and_then(|(folder, _)| rules.hosts.get(folder).map(String::as_str))
@@ -241,6 +257,10 @@ fn store_batch(
     } else {
         ledger::create_batch(tx, &by, &batch, at)?
     };
+    #[cfg(unix)]
+    if let Some(migration) = &rules.migration {
+        crate::share::migrate::record_review(tx, migration, id)?;
+    }
     let dismissed = dismissals(file);
     let title = if dismissed == 0 {
         format!("위키 변경 {}건", changes.len())

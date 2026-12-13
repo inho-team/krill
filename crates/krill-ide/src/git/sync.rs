@@ -981,3 +981,72 @@ mod host_commit_tests {
         );
     }
 }
+
+/// Lists regular tracked files and their blob IDs in a bounded Git tree listing.
+///
+/// # Errors
+///
+/// Returns an error if the commit, path encoding, or bounded listing is invalid.
+pub fn regular_tree_entries(
+    repo: &Path,
+    commit: &str,
+    paths: &[&str],
+) -> Result<Vec<(String, String)>, GitError> {
+    let commit = verify_commit(repo, commit)?;
+    let mut args = vec!["ls-tree", "-r", "-z", &commit, "--"];
+    args.extend(paths);
+    let output = path_output(checked(repo, args)?)?;
+    Ok(output
+        .split_terminator('\0')
+        .filter_map(|record| {
+            let (meta, path) = record.split_once('\t')?;
+            let oid = meta
+                .strip_prefix("100644 blob ")
+                .or_else(|| meta.strip_prefix("100755 blob "))?;
+            Some((path.to_owned(), oid.to_owned()))
+        })
+        .collect())
+}
+
+/// Hashes the worktree version of a file with Git's clean filters and writes no object.
+///
+/// # Errors
+///
+/// Returns an error if the file cannot be hashed.
+pub fn worktree_blob_id(repo: &Path, path: &str) -> Result<String, GitError> {
+    path_output(checked(repo, ["hash-object", "--", path])?).map(|oid| oid.trim().to_owned())
+}
+
+/// Replaces a standalone main with the authenticated initial shared main.
+///
+/// # Errors
+///
+/// Returns an error if the expected branch tip moved, the worktree is dirty, or Git cannot
+/// switch without overwriting untracked files. The caller must preserve the old tip first.
+pub fn switch_migration_main(repo: &Path, old: &str, new: &str) -> Result<(), GitError> {
+    ensure_idle(repo)?;
+    if rev_parse(repo, "refs/heads/main")?.as_deref() != Some(old)
+        || super::current_branch(repo)?.as_deref() != Some("main")
+        || crate::git::commit::is_dirty(repo)?
+    {
+        return Err(GitError::coded(
+            "ref_moved",
+            "local wiki changed during migration",
+        ));
+    }
+    let new = verify_commit(repo, new)?;
+    let hooks = format!("core.hooksPath={NO_HOOKS}");
+    let _output = checked(
+        repo,
+        [
+            "-c",
+            &hooks,
+            "checkout",
+            "--no-overwrite-ignore",
+            "-B",
+            "main",
+            &new,
+        ],
+    )?;
+    Ok(())
+}
