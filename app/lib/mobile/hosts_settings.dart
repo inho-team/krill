@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
@@ -9,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../l10n/app_localizations.dart';
 import '../model/protocol.dart';
 import '../model/rpc_text.dart';
+import '../src/rust/api/session.dart' show Session;
 import '../src/rust/api/watch/event.dart';
 import '../src/rust/api/wiki_share.dart';
 import '../theme/tokens.dart';
@@ -17,14 +17,14 @@ import '../wiki/wiki_model.dart';
 class HostsSettings extends StatefulWidget {
   const HostsSettings({
     super.key,
-    required this.call,
+    required this.rpc,
     required this.events,
     required this.machineId,
     this.load,
     this.qr,
   });
 
-  final JsonRpc call;
+  final SessionRpc rpc;
   final Stream<WatchEvent> events;
   final String machineId;
   final Future<HostsView> Function()? load;
@@ -50,14 +50,12 @@ class _HostsSettingsState extends State<HostsSettings> {
 
   Future<HostsView> _load() async {
     if (widget.load case final load?) return load();
-    final status = await readShareStatus(widget.call);
-    final roster = await widget.call('hosts.list', {});
-    return hostsView(
-      statusJson: jsonEncode(status),
-      rosterJson: jsonEncode(roster),
-      machineId: widget.machineId,
-      pairingSupported: true,
-      now: DateTime.now().millisecondsSinceEpoch,
+    return widget.rpc(
+      (session) => session.hostsLoad(
+        machineId: widget.machineId,
+        pairingSupported: true,
+        now: DateTime.now().millisecondsSinceEpoch,
+      ),
     );
   }
 
@@ -121,8 +119,8 @@ class _HostsSettingsState extends State<HostsSettings> {
       ) ==
       true;
 
-  Future<void> _mutate(String method, JsonObject params) async {
-    await widget.call(method, params);
+  Future<void> _mutate(Future<void> Function(Session session) body) async {
+    await widget.rpc(body);
     if (mounted) await _refresh();
   }
 
@@ -133,7 +131,7 @@ class _HostsSettingsState extends State<HostsSettings> {
           copy.hosts_remove,
         ) &&
         mounted) {
-      await _mutate('hosts.remove', {'name': host.name});
+      await _mutate((session) => session.hostsRemove(name: host.name));
     }
   });
 
@@ -147,10 +145,10 @@ class _HostsSettingsState extends State<HostsSettings> {
       return;
     }
     try {
-      await _mutate('wiki.curator_handover', {
-        'to': host.id,
-        'drop_pending': false,
-      });
+      await _mutate(
+        (session) =>
+            session.wikiCuratorHandover(to: host.id, dropPending: false),
+      );
     } catch (error) {
       if (rpcCode(error) != 'wiki_share_pending_batch' || !mounted) rethrow;
       if (await _confirm(
@@ -158,10 +156,10 @@ class _HostsSettingsState extends State<HostsSettings> {
             copy.hosts_handover_drop,
           ) &&
           mounted) {
-        await _mutate('wiki.curator_handover', {
-          'to': host.id,
-          'drop_pending': true,
-        });
+        await _mutate(
+          (session) =>
+              session.wikiCuratorHandover(to: host.id, dropPending: true),
+        );
       }
     }
   });
@@ -170,7 +168,7 @@ class _HostsSettingsState extends State<HostsSettings> {
     final copy = AppLocalizations.of(context);
     if (await _confirm(copy.hosts_takeover_confirm, copy.hosts_takeover) &&
         mounted) {
-      await _mutate('wiki.curator_takeover', {'confirm': true});
+      await _mutate((session) => session.wikiCuratorTakeover());
     }
   });
 
@@ -212,19 +210,21 @@ class _HostsSettingsState extends State<HostsSettings> {
           context: context,
           builder: (context) => _JoinHostDialog(copy: copy),
         );
-        if (mounted && uri != null) await _mutate('hosts.join', {'uri': uri});
+        if (mounted && uri != null) {
+          await _mutate((session) => session.hostsJoin(uri: uri));
+        }
       case null:
         break;
     }
   });
 
   Future<void> _offer() async {
-    final result = await widget.call('hosts.offer', {});
-    final uri = result['uri'] as String;
+    final offer = await widget.rpc((session) => session.hostsOffer());
+    final uri = offer.uri;
     final qr = await (widget.qr?.call(uri) ?? hostOfferQr(uri: uri));
     if (!mounted) return;
     final copy = AppLocalizations.of(context);
-    final expires = result['expires_at'] as int?;
+    final expires = offer.expiresAt;
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(

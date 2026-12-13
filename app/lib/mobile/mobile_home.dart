@@ -192,7 +192,7 @@ class _MobileSessionsState extends State<MobileSessions> {
               }
               return HostsSettings(
                 key: ValueKey(entry.key),
-                call: entry.value.call,
+                rpc: entry.value.rpc,
                 events: entry.value.events,
                 machineId: entry.key,
               );

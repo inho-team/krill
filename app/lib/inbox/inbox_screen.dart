@@ -122,7 +122,7 @@ class _InboxScreenState extends State<InboxScreen> {
             machine.events,
             loadShare: directory == null
                 ? null
-                : () => loadWikiShare(machine.call, directory),
+                : () => loadWikiShare(machine.rpc, directory),
           );
   }
 
@@ -382,7 +382,7 @@ class _InboxScreenState extends State<InboxScreen> {
         rpc: state.rpc,
         events: state.events,
         phone: true,
-        verifyCurator: () => ensureLocalCurator(state.call),
+        verifyCurator: () => ensureLocalCurator(state.rpc),
       ),
     );
   }

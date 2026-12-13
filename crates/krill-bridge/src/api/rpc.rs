@@ -101,7 +101,59 @@ pub(crate) mod tests {
     }
 
     fn read_request(socket: &mut UnixStream) -> Result<Request> {
+        next_request(socket, &mut FrameReader::new())
+    }
+
+    /// Answers each request on one connection with the next scripted
+    /// result, then returns what the call produced and the `(method, params)`
+    /// the bridge sent.
+    pub(crate) fn run_script<T>(
+        script: Vec<Result<Value, RpcError>>,
+        call: impl AsyncFnOnce(&Session) -> T,
+    ) -> Result<(T, Vec<(String, Value)>)> {
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let home = PathBuf::from(format!("/tmp/kbr-rpc-{}-{n}", std::process::id()));
+        let paths = SessionPaths::at(home.clone(), "t");
+        fs::create_dir_all(&paths.root)?;
+        let listener = UnixListener::bind(&paths.core_sock)?;
+        let server = thread::spawn(move || reply_script(&listener, script));
+        let client = Client::connect_unversioned(&ConnectOptions::new(paths, PathBuf::new()))?;
+        let session = Session::new(Arc::new(client), true);
+        let output = SimpleAsyncRuntime::default().0.block_on(call(&session));
+        drop(session);
+        let sent = server
+            .join()
+            .map_err(|_| anyhow!("server thread panicked"))??;
+        fs::remove_dir_all(home)?;
+        Ok((output, sent))
+    }
+
+    fn reply_script(
+        listener: &UnixListener,
+        script: Vec<Result<Value, RpcError>>,
+    ) -> Result<Vec<(String, Value)>> {
+        let (mut socket, _) = listener.accept()?;
+        socket.set_read_timeout(Some(Duration::from_secs(5)))?;
         let mut frames = FrameReader::new();
+        let mut sent = Vec::new();
+        for result in script {
+            let request = next_request(&mut socket, &mut frames)?;
+            sent.push((request.method, request.params));
+            let payload = serde_json::to_vec(&Response {
+                id: request.id,
+                result,
+            })?;
+            let frame = Frame {
+                channel: 0,
+                kind: Kind::Data,
+                payload,
+            };
+            socket.write_all(&wire::encode(&frame)?)?;
+        }
+        Ok(sent)
+    }
+
+    fn next_request(socket: &mut UnixStream, frames: &mut FrameReader) -> Result<Request> {
         let mut bytes = [0; 4096];
         loop {
             if let Some(frame) = frames.next()? {

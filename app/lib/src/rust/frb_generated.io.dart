@@ -447,6 +447,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   HostListener dco_decode_host_listener(dynamic raw);
 
   @protected
+  HostOfferView dco_decode_host_offer_view(dynamic raw);
+
+  @protected
   HostPairing dco_decode_host_pairing(dynamic raw);
 
   @protected
@@ -1315,6 +1318,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   HostListener sse_decode_host_listener(SseDeserializer deserializer);
+
+  @protected
+  HostOfferView sse_decode_host_offer_view(SseDeserializer deserializer);
 
   @protected
   HostPairing sse_decode_host_pairing(SseDeserializer deserializer);
@@ -2362,6 +2368,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_host_listener(HostListener self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_host_offer_view(HostOfferView self, SseSerializer serializer);
 
   @protected
   void sse_encode_host_pairing(HostPairing self, SseSerializer serializer);

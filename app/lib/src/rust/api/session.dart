@@ -18,6 +18,7 @@ import 'term_size.dart';
 import 'terminal.dart';
 import 'wiki.dart';
 import 'wiki/views.dart';
+import 'wiki_share.dart';
 
 // These functions are ignored because they are not marked as `pub`: `attach_as`, `call_value`, `client`, `installed_daemon`, `new`, `open_client`, `rpc_error`, `rpc_timeout`, `transport_unconfirmed`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `drop`
@@ -336,6 +337,36 @@ abstract class Session implements RustOpaqueInterface {
     required String requestId,
   });
 
+  /// Redeems another daemon's host pairing offer.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the offer is invalid or expired.
+  Future<void> hostsJoin({required String uri});
+
+  /// Reads the share status and roster and produces the host settings
+  /// controls for the connection `machine_id`.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects a read, or
+  /// `decode:<method>:<error>` for a malformed reply.
+  Future<HostsView> hostsLoad({
+    required String machineId,
+    required bool pairingSupported,
+    required PlatformInt64 now,
+  });
+
+  /// Issues a one-time host pairing offer.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon cannot issue an offer.
+  Future<HostOfferView> hostsOffer();
+
+  /// Removes a host's access to the shared wiki.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon refuses the removal.
+  Future<void> hostsRemove({required String name});
+
   /// Marks an Inbox item done and returns it.
   ///
   /// # Errors
@@ -477,6 +508,31 @@ abstract class Session implements RustOpaqueInterface {
   /// Returns `rpc:<code>:<message>` when the batch does not exist.
   Future<WikiBatchView> wikiBatchShow({required PlatformInt64 id});
 
+  /// Checks that the connected daemon is the current curator.
+  ///
+  /// # Errors
+  /// Returns `rpc:-32000:wiki_review_curator_changed` when another host is
+  /// the curator, and `rpc:<code>:<message>` when a read fails.
+  Future<void> wikiCuratorEnsureLocal();
+
+  /// Hands the curator role to the host `to`.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:wiki_share_pending_batch` while a batch waits for
+  /// review and `drop_pending` is false, and `rpc:<code>:<message>` for
+  /// other refusals.
+  Future<void> wikiCuratorHandover({
+    required String to,
+    required bool dropPending,
+  });
+
+  /// Takes the curator role from an unreachable curator. The user has
+  /// confirmed the takeover before this is called.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon refuses the takeover.
+  Future<void> wikiCuratorTakeover();
+
   /// Keeps or reverts a local edit that the page's owner rejected.
   ///
   /// # Errors
@@ -499,6 +555,18 @@ abstract class Session implements RustOpaqueInterface {
   Future<List<WikiHitView>> wikiSearch({
     required String query,
     required int limit,
+  });
+
+  /// Reads the share status and roster and produces the wiki banner and
+  /// branches. The roster is read only while sharing is on.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects a read,
+  /// `decode:<method>:<error>` for a malformed reply, or an error when the
+  /// machine registry under `app_dir` cannot be read.
+  Future<WikiShareView> wikiShareLoad({
+    required String appDir,
+    required PlatformInt64 now,
   });
 
   /// Reads one page of `branch` (the shared wiki when none).

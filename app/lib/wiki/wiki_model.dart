@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
@@ -16,37 +15,17 @@ bool isWikiShareEvent(WatchEvent event) => switch (event) {
   _ => false,
 };
 
-Future<JsonObject> readShareStatus(JsonRpc call) async {
-  try {
-    return await call('wiki.share_status', {});
-  } on RpcFailure catch (error) {
-    if (error.code != -32601) rethrow;
-    return {'enabled': false};
-  }
-}
-
-/// Throws `wiki_review_curator_changed` unless the daemon behind [call]
+/// Throws `wiki_review_curator_changed` unless the daemon behind [rpc]
 /// is the current curator.
-Future<void> ensureLocalCurator(JsonRpc call) async {
-  final curator = await call('wiki.curator_show', {});
-  final hosts = await call('hosts.list', {});
-  if (curator['host_id'] != hosts['self_id']) {
-    throw const RpcFailure(-32000, 'wiki_review_curator_changed');
-  }
-}
+Future<void> ensureLocalCurator(SessionRpc rpc) =>
+    rpc((session) => session.wikiCuratorEnsureLocal());
 
-Future<WikiShareView> loadWikiShare(JsonRpc call, String appDir) async {
-  final status = await readShareStatus(call);
-  final hosts = status['enabled'] == true
-      ? await call('hosts.list', {})
-      : {'self_id': '', 'hosts': []};
-  return wikiShareView(
-    statusJson: jsonEncode(status),
-    rosterJson: jsonEncode(hosts),
+Future<WikiShareView> loadWikiShare(SessionRpc rpc, String appDir) => rpc(
+  (session) => session.wikiShareLoad(
     appDir: appDir,
     now: DateTime.now().millisecondsSinceEpoch,
-  );
-}
+  ),
+);
 
 /// Loads the list when opened. The owner disposes the model when the view closes.
 class WikiModel extends ChangeNotifier {

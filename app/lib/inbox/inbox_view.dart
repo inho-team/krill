@@ -96,7 +96,7 @@ class _InboxViewState extends State<InboxView> {
       machine.events,
       loadShare: directory == null
           ? null
-          : () => loadWikiShare(machine.call, directory),
+          : () => loadWikiShare(machine.rpc, directory),
     );
   }
 
@@ -108,7 +108,7 @@ class _InboxViewState extends State<InboxView> {
       Navigator.of(context).push<void>(
         MaterialPageRoute(
           builder: (_) => HostsSettings(
-            call: machine.call,
+            rpc: machine.rpc,
             events: machine.events,
             machineId: machineId,
           ),
@@ -291,7 +291,7 @@ class _InboxViewState extends State<InboxView> {
         key: ValueKey(batch),
         batch: batch,
         verifyCurator: batch == widget.openBatch
-            ? () => ensureLocalCurator(machine.call)
+            ? () => ensureLocalCurator(machine.rpc)
             : null,
         rpc: machine.rpc,
         events: machine.events,
