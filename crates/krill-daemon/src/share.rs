@@ -68,6 +68,7 @@ impl ShareService {
         }
         let repo = crate::wiki::wiki_root()?;
         if !repo.join(".git").exists()
+            || migrate::left(&repo)?
             || rev_parse(&repo, MAIN).map_err(io::Error::other)?.is_none()
         {
             return Ok(None);
@@ -182,6 +183,9 @@ impl Sharing {
 /// Checks the default session's committed sharing metadata for the local participant.
 pub(crate) fn is_enabled(repo: &Path, session: &str, self_id: &str) -> io::Result<bool> {
     if session != "default" || !repo.join(".git").exists() {
+        return Ok(false);
+    }
+    if migrate::left(repo)? {
         return Ok(false);
     }
     let Some(main) = rev_parse(repo, MAIN).map_err(io::Error::other)? else {

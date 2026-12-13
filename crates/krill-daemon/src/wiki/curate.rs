@@ -199,6 +199,15 @@ pub(crate) fn prepare(server: &Server, secretary: &Bot) -> Result<Prepared, RpcE
             store.tx(|tx| Ok((ledger::pending_batch(tx)?, ledger::pending_material(tx)?)))
         })
         .map_err(store_error)?;
+    #[cfg(unix)]
+    if batch.is_none()
+        && let Some(shared) = &shared
+        && let Some(migration) = crate::share::migrate::pending_migration(server, shared)?
+    {
+        fs::write(secretary.home.join(MATERIAL_FILE), migration.material())
+            .map_err(|error| store_error(reject(errors::COMMAND_FAILED, error.to_string())))?;
+        return Ok(Prepared::Launch);
+    }
     let skip = if batch.is_some() {
         Some("batch pending")
     } else if daily {
@@ -271,7 +280,7 @@ fn prepare_shared(
             let _written = ingest::from_available_hosts(shared, store, timezone)
                 .and_then(|()| curator_flow::write_resolved(shared, store))
                 .map_err(|error| reject(errors::WIKI_IO, error.message))?;
-            store.tx(|tx| ledger::proposed_since(tx, start))
+            store.tx(|tx| crate::share::migrate::regular_proposed_since(tx, start))
         })
         .map_err(store_error)?;
     Ok(proposed_here || crate::share::curator::reviewed_on(shared, at, timezone)?)

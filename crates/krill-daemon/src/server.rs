@@ -479,6 +479,19 @@ impl Server {
     }
 }
 
+#[cfg(unix)]
+impl Server {
+    pub(crate) fn activate_migrated_share(&self) {
+        if self.share_service().is_none() {
+            self.restore_share(self.remote.session_paths());
+        }
+    }
+
+    pub(crate) fn deactivate_migrated_share(&self) {
+        self.stop_share();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{

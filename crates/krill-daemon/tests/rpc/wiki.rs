@@ -35,9 +35,8 @@ fn desktop(daemon: &mut Daemon) -> Client {
 }
 
 #[test]
-fn share_methods_report_unknown_until_implemented() {
-    use krill_client::{Client as RpcClient, ClientError, ConnectOptions};
-    use krill_protocol::api::Empty;
+fn share_methods_are_advertised() {
+    use krill_client::{Client as RpcClient, ConnectOptions};
 
     let mut daemon = Daemon::stopped();
     daemon.start_configured("rpc-test", |command, home| {
@@ -53,22 +52,17 @@ fn share_methods_report_unknown_until_implemented() {
     options.autostart = false;
     let client = RpcClient::connect_as(&options, Some("desktop")).unwrap();
     let advertised = &client.hello().unwrap().methods;
-    for method in ["wiki.list", "wiki.show", "wiki.search", "wiki.edit_resolve"] {
-        assert!(advertised.iter().any(|name| name == method), "{method}");
-    }
     for method in [
+        "wiki.list",
+        "wiki.show",
+        "wiki.search",
+        "wiki.edit_resolve",
+        "wiki.curator_show",
+        "wiki.curator_handover",
+        "wiki.curator_takeover",
         "wiki.share_status",
-        "wiki.share_init",
-        "wiki.share_join",
-        "wiki.share_leave",
     ] {
-        assert!(!advertised.iter().any(|name| name == method), "{method}");
-        let error = client.call::<_, Value>(method, &Empty {}).unwrap_err();
-        assert!(
-            matches!(error, ClientError::Rpc(ref rpc) if
-                rpc.code == -32601 && rpc.message == "method_not_found"),
-            "{method}: {error}"
-        );
+        assert!(advertised.iter().any(|name| name == method), "{method}");
     }
     drop(client);
     daemon.sigterm();

@@ -15,6 +15,22 @@ use super::tickets::{create_bot, error_code, fake_claude, krill};
 /// Largest raw source the CLI sends: 12,000,000 bytes.
 const MAX_RAW_BYTES: u64 = 12_000_000;
 
+#[test]
+fn wiki_share_init_warns_about_disabled_listener() {
+    let f = Fixture::with_session(Some("default".into()));
+    let initial: krill_protocol::wiki::ShareStatus =
+        json_result(&run(&f, &["share", "status", "--json"]));
+    assert!(!initial.enabled);
+    let output = run(&f, &["share", "init"]);
+    assert!(output.contains("krill remote enable"), "{output}");
+    let enabled: krill_protocol::wiki::ShareStatus =
+        json_result(&run(&f, &["share", "status", "--json"]));
+    assert!(enabled.enabled);
+    let after: krill_protocol::wiki::ShareStatus =
+        json_result(&run(&f, &["share", "leave", "--json"]));
+    assert!(!after.enabled);
+}
+
 fn wiki_dir(f: &Fixture) -> PathBuf {
     f.home.join("wiki")
 }

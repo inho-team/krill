@@ -641,6 +641,7 @@ impl ShareService {
         let wiki = server.wiki.lock_existing(self.repo.clone());
         Self::require_peer(server, peer)?;
         let imported = Imported::new(&self.repo, hello, file)?;
+        let migrated = super::migrate::accept_received(server, &wiki, peer, &imported.tips)?;
         let mut receipt = Receipt::default();
         for tip in &imported.tips {
             if let Err(error) = self.install_tip(server, tip, &mut receipt) {
@@ -652,6 +653,9 @@ impl ShareService {
             }
         }
         receipt.local_refs = self.refresh_received(server, &wiki, &mut receipt.moved);
+        if migrated && !receipt.local_refs.iter().any(|name| name == MAIN) {
+            receipt.local_refs.push(MAIN.to_owned());
+        }
         Ok(receipt)
     }
 
@@ -1003,6 +1007,101 @@ impl Drop for Imported<'_> {
             diagnostic(format_args!("cannot clear staged wiki sync refs: {error}"));
         }
     }
+}
+
+/// Exchanges just the migration refs and stages downloaded refs in an isolated repository.
+pub(super) fn migration_exchange(
+    server: &Server,
+    peer: &Host,
+    source: &Path,
+    stage: &Path,
+    publish: &[&str],
+) -> io::Result<()> {
+    let identity = server.remote_identity()?;
+    let mut channel = dial::connect(
+        &HostTarget {
+            key: peer.public_key,
+            addresses: peer.addresses.clone(),
+        },
+        &identity,
+        Intro::ResumeHost,
+        DIAL_TIMEOUT,
+    )?;
+    channel.begin_sync(SESSION_TIMEOUT);
+    let result = migration_frames(server, peer, source, stage, publish, &mut channel);
+    channel.close();
+    result
+}
+
+fn migration_frames(
+    server: &Server,
+    peer: &Host,
+    source: &Path,
+    stage: &Path,
+    publish: &[&str],
+    channel: &mut HostChannel,
+) -> io::Result<()> {
+    let mut refs = tips(stage)?;
+    let mut sending = Vec::new();
+    for name in publish {
+        let commit = sync::rev_parse(source, name)
+            .map_err(io::Error::other)?
+            .ok_or_else(|| invalid("migration ref is missing"))?;
+        let tip = RefTip {
+            name: (*name).to_owned(),
+            commit,
+        };
+        refs.retain(|old| old.name != tip.name);
+        refs.push(tip.clone());
+        sending.push(tip);
+    }
+    validate_tips(&refs)?;
+    channel.send_control(&SyncControl::Hello(SyncHello {
+        host_id: Host::id_for(&server.remote_identity()?.public),
+        refs,
+        pending_batch: None,
+    }))?;
+    let theirs = read_hello(channel, peer)?;
+    let plan = if sending.is_empty() {
+        SendPlan::default()
+    } else {
+        send_plan(source, &sending, &theirs.refs)?
+    };
+    let outgoing = if plan.refs.is_empty() {
+        Outgoing::default()
+    } else {
+        Outgoing::prepare(source, &sending, &plan)?
+    };
+    outgoing.send(channel, || ShareService::require_peer(server, peer))?;
+    let SyncControl::Done { accepted, rejected } = control(channel)? else {
+        return Err(invalid("expected migration acknowledgement"));
+    };
+    validate_tips(&accepted)?;
+    if !rejected.is_empty() || outgoing.refs.iter().any(|tip| !accepted.contains(tip)) {
+        return Err(invalid("the curator rejected a migration ref"));
+    }
+    receive_migration(stage, &theirs, channel)
+}
+
+fn receive_migration(stage: &Path, hello: &SyncHello, channel: &mut HostChannel) -> io::Result<()> {
+    let mut receipt = Receipt::default();
+    if let Some(file) = receive_bundle(stage, channel, MAX_SYNC_SESSION_BYTES)? {
+        let imported = Imported::new(stage, hello, &file)?;
+        for tip in &imported.tips {
+            let old = sync::rev_parse(stage, &tip.name).map_err(io::Error::other)?;
+            if let Some(old) = &old
+                && (tip.name.starts_with("refs/krill/legacy/")
+                    || !sync::is_ancestor(stage, old, &tip.commit).map_err(io::Error::other)?)
+            {
+                receipt.reject(tip.name.clone(), "not_fast_forward");
+            } else {
+                sync::update_ref(stage, &tip.name, &tip.commit, old.as_deref())
+                    .map_err(io::Error::other)?;
+                receipt.accepted.push(tip.clone());
+            }
+        }
+    }
+    channel.send_control(&receipt.done())
 }
 
 #[cfg(test)]
