@@ -9,6 +9,11 @@ use crate::workspace::Workspace;
 /// Sidebar width in pixels.
 pub const WIDTH: f32 = 220.0;
 
+/// Sidebar and title bar background.
+pub const BACKGROUND: u32 = 0x0018_181b;
+/// Dim text on the sidebar background.
+pub const MUTED: u32 = 0x0080_8088;
+
 const RUNNING: u32 = 0x0098_c379;
 const EXITED: u32 = 0x005c_6370;
 
@@ -30,7 +35,7 @@ pub fn render(
         .w(px(WIDTH))
         .h_full()
         .flex_none()
-        .bg(rgb(0x0018_181b))
+        .bg(rgb(BACKGROUND))
         .text_sm()
         .p_2()
         .gap_1()

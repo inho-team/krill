@@ -3,7 +3,8 @@
 use std::time::Duration;
 
 use gpui::{
-    AsyncApp, Context, Entity, IntoElement, Render, Task, WeakEntity, Window, div, prelude::*, rgb,
+    AsyncApp, Context, Entity, IntoElement, MouseButton, MouseDownEvent, Render, Task, WeakEntity,
+    Window, div, prelude::*, px, rgb,
 };
 use krill_client::Client;
 use krill_protocol::api::TermId;
@@ -170,12 +171,48 @@ impl Render for Workspace {
         } else {
             main.child(div().p_3().child("왼쪽에서 터미널을 고르거나 새로 여세요."))
         };
+        let body = div()
+            .flex()
+            .flex_1()
+            .min_h_0()
+            .child(sidebar::render(&self.entries, self.selected, cx))
+            .child(main);
         div()
             .flex()
+            .flex_col()
             .size_full()
             .bg(rgb(BACKGROUND.0))
             .text_color(rgb(FOREGROUND.0))
-            .child(sidebar::render(&self.entries, self.selected, cx))
-            .child(main)
+            .when(cfg!(target_os = "macos"), |root| root.child(title_bar()))
+            .child(body)
     }
+}
+
+/// Height of the macOS bar drawn under the transparent system titlebar.
+const TITLE_BAR_HEIGHT: f32 = 40.0;
+
+/// Dark bar that replaces the light system titlebar on macOS.
+///
+/// It moves the window when dragged and zooms it on double click, like the
+/// native titlebar it covers.
+fn title_bar() -> impl IntoElement {
+    div()
+        .id("title-bar")
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .h(px(TITLE_BAR_HEIGHT))
+        .w_full()
+        .bg(rgb(sidebar::BACKGROUND))
+        .text_xs()
+        .text_color(rgb(sidebar::MUTED))
+        .child("krill")
+        .on_mouse_down(MouseButton::Left, |event: &MouseDownEvent, window, _| {
+            if event.click_count == 2 {
+                window.titlebar_double_click();
+            } else {
+                window.start_window_move();
+            }
+        })
 }
