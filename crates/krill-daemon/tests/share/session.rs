@@ -95,6 +95,9 @@ fn shared_note_and_approved_host_page_cross_two_daemons() {
         }),
     );
     assert_eq!(result["status"], "applied");
+    // Applying the forwarded batch produces a new host tip. Its return is a separate exchange.
+    let applied = format!(".krill/outbox/applied/{batch}.toml");
+    until(|| b.has_blob(&own_ref, &applied));
     until(|| store.tx(|tx| ledger::note_status(tx, note_id)).unwrap() == MaterialStatus::Used);
     a.assert_incrementally_indexed("Quartzworkflow");
     let page = krill_ide::git::sync::read_blob(&b.wiki(), &b.tip(&own_ref), "pages/build.md", 1024)
@@ -110,16 +113,8 @@ fn shared_note_and_approved_host_page_cross_two_daemons() {
         hits.pointer("/hits/0/branch"),
         Some(&json!({"kind":"host", "name":"bravo"}))
     );
-    until(|| {
-        krill_ide::git::sync::read_blob(
-            &b.wiki(),
-            &b.tip(&own_ref),
-            &format!(".krill/outbox/notes/{origin}.toml"),
-            1024,
-        )
-        .unwrap()
-        .is_none()
-    });
+    let outbox_note = format!(".krill/outbox/notes/{origin}.toml");
+    until(|| !b.has_blob(&own_ref, &outbox_note));
 }
 
 fn host_page_batch(store: &mut Store, owner: &str, note: i64) -> i64 {
@@ -322,13 +317,19 @@ fn peer_back_after_long_sleep_syncs_on_next_retry() {
     receiver.stop();
     sender.register(&receiver, vec![address]);
     let new = sender.publish("sleep.md");
-    let _client = sender.start();
+    let mut client = sender.start();
     until(|| sender.retry(&receiver).is_some());
-    sender.age_failure(&receiver, 31 * 60_000);
     let _receiver = receiver.start();
-    until_for(Duration::from_secs(40), || {
-        receiver.tip(MAIN) == new && sender.retry(&receiver).is_none()
-    });
+    sender.make_retry_due(&receiver, 31 * 60_000);
+    // Agenda writes rearm the same clock that dispatches due share retries.
+    let _agenda = client.call(
+        "bots.agenda_add",
+        json!({
+            "key": {"caller": {"terminal": 0}, "request_id": "rearm-retry"},
+            "title": "Wake retry clock", "starts_at": 0, "all_day": false, "reminders": []
+        }),
+    );
+    until(|| receiver.tip(MAIN) == new && sender.retry(&receiver).is_none());
 }
 
 #[test]
@@ -545,17 +546,6 @@ impl Fixture {
         }).unwrap();
     }
 
-    fn age_failure(&self, peer: &Self, slept_ms: i64) {
-        let mut store = Store::open(&self.paths.db()).unwrap();
-        store.write(|tx| {
-            let _changed = tx.execute(
-                "UPDATE host_sync SET unreachable_since = unreachable_since - ?2 WHERE host_id = ?1",
-                (peer.id(), slept_ms),
-            )?;
-            Ok(())
-        }).unwrap();
-    }
-
     fn hint(&self, peer: &Self) -> Option<i64> {
         Store::open(&self.paths.db())
             .unwrap()
@@ -594,6 +584,12 @@ impl Fixture {
 
     fn try_tip(&self, reference: &str) -> Option<String> {
         krill_ide::git::sync::rev_parse(&self.wiki(), reference).unwrap()
+    }
+
+    fn has_blob(&self, reference: &str, path: &str) -> bool {
+        krill_ide::git::sync::read_blob(&self.wiki(), &self.tip(reference), path, 1024)
+            .unwrap()
+            .is_some()
     }
 
     fn bundle(&self) -> Vec<u8> {
@@ -747,15 +743,12 @@ fn git(root: &Path, args: &[&str]) {
     );
 }
 
-fn until(ready: impl FnMut() -> bool) {
-    until_for(WAIT, ready);
-}
-
-fn until_for(timeout: Duration, mut ready: impl FnMut() -> bool) {
+#[track_caller]
+fn until(mut ready: impl FnMut() -> bool) {
     let start = Instant::now();
     while !ready() {
         assert!(
-            start.elapsed() < timeout,
+            start.elapsed() < WAIT,
             "timed out waiting for synchronization"
         );
         thread::sleep(Duration::from_millis(25));
