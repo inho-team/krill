@@ -155,6 +155,8 @@ fn persist(
         Ok(result)
     })?;
     published.confirm();
+    #[cfg(unix)]
+    changes.export(server);
     memory::notify(server, ids);
     Ok(result)
 }

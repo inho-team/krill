@@ -148,6 +148,8 @@ pub fn serve(build_id: Option<String>) -> Result<(), Box<dyn Error>> {
     }
     #[cfg(unix)]
     server.lsp.stop_all();
+    #[cfg(unix)]
+    server.agent_updates.stop_host_facts();
     let server =
         Arc::into_inner(server).ok_or_else(|| io::Error::other("connection still owns server"))?;
     Arc::into_inner(server.runtime)
@@ -197,7 +199,7 @@ fn build(
             lsp,
             next_conn: AtomicU64::new(1),
             browser: crate::browser::Browser::start(paths, &runtime),
-            agent_updates: crate::agent_update::AgentUpdates::new(&runtime),
+            agent_updates: crate::agent_update::AgentUpdates::new(&runtime, server),
             git_ops: crate::git_ops::GitOps::new(&runtime),
             usage: crate::usage::Usage::new(&runtime, paths.root.join("usage.sqlite")),
             store,
@@ -457,6 +459,16 @@ impl Server {
         if let Some(share) = share {
             share.shutdown();
         }
+    }
+
+    /// Reads the identity used for local host refs and authenticated pairing.
+    pub(crate) fn host_identity(&self) -> io::Result<krill_protocol::remote::KeyPair> {
+        self.remote.identity()
+    }
+
+    /// Reads the address candidates advertised by the current listener.
+    pub(crate) fn host_addresses(&self) -> io::Result<Vec<String>> {
+        self.remote.host_addresses()
     }
 }
 

@@ -175,6 +175,22 @@ impl<'a> Changes<'a> {
     pub(crate) fn finish(&self, tx: &Transaction<'_>) -> Result<Vec<InboxChange>, StoreError> {
         db::finish(self, tx)
     }
+
+    /// Exports published memory files after their transaction commits.
+    #[cfg(unix)]
+    pub(crate) fn export(&self, server: &Server) {
+        if !self.files.is_empty() {
+            crate::share::host_ref::report_bot_export(server, self.bot);
+        }
+    }
+
+    /// Exports each bot whose memory was published by the same transaction.
+    #[cfg(unix)]
+    pub(crate) fn export_all(server: &Server, changes: &[Self]) {
+        for change in changes {
+            change.export(server);
+        }
+    }
 }
 
 fn commit(
@@ -430,7 +446,11 @@ pub(crate) fn record_auto(server: &Server, name: &str, text: &str) {
         Ok(Some(bot)) => {
             let _guard = lock(server);
             match append_auto(&server.store, &bot, &stamp(), text, now()) {
-                Ok(ids) => notify(server, ids),
+                Ok(ids) => {
+                    #[cfg(unix)]
+                    crate::share::host_ref::report_bot_export(server, &bot);
+                    notify(server, ids);
+                }
                 Err(error) => {
                     diagnostic(format_args!("cannot record work for bot {name}: {error}"));
                 }
@@ -460,7 +480,10 @@ fn flush_queue(server: &Server, bot: &Bot) {
     let _guard = lock(server);
     let result = prepare_flush(&server.store, bot, now()).and_then(|changes| {
         if let Some(changes) = changes {
-            notify(server, commit(&server.store, &changes)?);
+            let inbox = commit(&server.store, &changes)?;
+            #[cfg(unix)]
+            changes.export(server);
+            notify(server, inbox);
         }
         Ok(())
     });
@@ -491,6 +514,9 @@ pub(crate) fn apply_ops(
         MemoryDoc::apply,
         now(),
     )?;
-    notify(server, commit(&server.store, &changes)?);
+    let inbox = commit(&server.store, &changes)?;
+    #[cfg(unix)]
+    changes.export(server);
+    notify(server, inbox);
     Ok(results)
 }

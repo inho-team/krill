@@ -1,5 +1,6 @@
 //! Request-scoped Git operations for sharing wiki history between local repositories.
 
+use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io::ErrorKind;
@@ -789,5 +790,194 @@ mod session_helpers_tests {
         delete_refs(repo, &[TEST]).unwrap();
         assert_eq!(rev_parse(repo, TEST).unwrap(), None);
         assert!(rev_parse(repo, MAIN).unwrap().is_some());
+    }
+}
+
+/// Writes a parentless, empty commit without changing any ref or checkout.
+///
+/// # Errors
+///
+/// Returns a Git error if the objects cannot be written.
+pub fn create_empty_host_commit(repo: &Path) -> Result<String, GitError> {
+    let tree = path_output(checked(repo, ["mktree"])?)?;
+    let commit = checked(
+        repo,
+        [
+            "-c",
+            "user.name=krill",
+            "-c",
+            "user.email=krill@localhost",
+            "-c",
+            "commit.gpgsign=false",
+            "commit-tree",
+            tree.trim(),
+            "-m",
+            "호스트 위키 시작",
+        ],
+    )?;
+    Ok(path_output(commit)?.trim().to_owned())
+}
+
+/// Commits only the given literal paths in a detached host worktree.
+///
+/// Other staged work stays staged. An unchanged selection returns `None`.
+///
+/// # Errors
+///
+/// Returns a Git error if a path is invalid, the worktree is attached or busy, or
+/// Git cannot stage or commit the selected files.
+pub fn commit_host_paths(
+    worktree: &Path,
+    message: &str,
+    paths: &[&str],
+) -> Result<Option<String>, GitError> {
+    if paths.is_empty() {
+        return Ok(None);
+    }
+    let root = toplevel(worktree)?;
+    ensure_idle(&root)?;
+    if super::current_branch(&root)?.is_some() {
+        return Err(GitError::message("host worktree must have detached HEAD"));
+    }
+    let mut pathspec = Vec::new();
+    for path in paths {
+        if !super::status::relative_file(Path::new(path)) || path.contains('\0') {
+            return Err(GitError::message("invalid host worktree path"));
+        }
+        if pathspec.len() + path.len() + 1 > capture::STDOUT_LIMIT {
+            return Err(GitError::message("host path selection exceeds 1 MiB"));
+        }
+        pathspec.extend_from_slice(path.as_bytes());
+        pathspec.push(0);
+    }
+    let options = ["--pathspec-from-file=-", "--pathspec-file-nul"];
+    let add = command(
+        &root,
+        ["--literal-pathspecs", "add", "-A", "-f"]
+            .into_iter()
+            .chain(options),
+    );
+    let (output, _) = capture::run_limited(add, TIMEOUT, capture::STDOUT_LIMIT, Some(&pathspec))?;
+    let _added = checked_output(output)?;
+    let selected: BTreeSet<_> = paths.iter().map(|path| path.as_bytes()).collect();
+    let staged = checked(
+        &root,
+        [
+            "diff",
+            "--cached",
+            "--name-only",
+            "--no-renames",
+            "--no-ext-diff",
+            "-z",
+            "--",
+        ],
+    )?;
+    if !staged
+        .split(|&byte| byte == 0)
+        .any(|file| selected.contains(file))
+    {
+        return Ok(None);
+    }
+    let hooks = format!("core.hooksPath={NO_HOOKS}");
+    let args = [
+        "--literal-pathspecs",
+        "-c",
+        "user.name=krill",
+        "-c",
+        "user.email=krill@localhost",
+        "-c",
+        "commit.gpgsign=false",
+        "-c",
+        &hooks,
+        "commit",
+        "--only",
+        "--quiet",
+        "-m",
+        message,
+    ];
+    let commit = command(&root, args.into_iter().chain(options));
+    let (output, _) =
+        capture::run_limited(commit, TIMEOUT, capture::STDOUT_LIMIT, Some(&pathspec))?;
+    let _committed = checked_output(output)?;
+    super::head(&root).map(Some)
+}
+
+#[cfg(test)]
+mod host_commit_tests {
+    use std::fs;
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    use super::{changed_paths, checkout_detached, commit_host_paths, create_empty_host_commit};
+    use crate::git::commit::{commit_all, init_if_missing};
+    use crate::git::{checked, head, stage};
+
+    struct Repo(PathBuf);
+
+    impl Repo {
+        fn new() -> Self {
+            static NEXT: AtomicU64 = AtomicU64::new(0);
+            let id = NEXT.fetch_add(1, Ordering::Relaxed);
+            let path = std::env::temp_dir().join(format!("khost-git-{}-{id}", std::process::id()));
+            fs::create_dir(&path).unwrap();
+            assert!(init_if_missing(&path).unwrap());
+            fs::write(path.join("draft.md"), "original\n").unwrap();
+            let _head = commit_all(&path, "initial").unwrap().unwrap();
+            Self(path)
+        }
+    }
+
+    impl Drop for Repo {
+        fn drop(&mut self) {
+            let _removed = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn empty_host_commit_has_no_parent_or_paths_and_keeps_head() {
+        let repo = Repo::new();
+        let before = head(&repo.0).unwrap();
+        let empty = create_empty_host_commit(&repo.0).unwrap();
+        assert_eq!(
+            changed_paths(&repo.0, None, &empty).unwrap(),
+            Vec::<String>::new()
+        );
+        let parents = checked(&repo.0, ["rev-list", "--parents", "-1", &empty]).unwrap();
+        assert_eq!(parents.trim_ascii(), empty.as_bytes());
+        assert_eq!(head(&repo.0).unwrap(), before);
+    }
+
+    #[test]
+    fn host_commit_ignores_other_staged_changes() {
+        let repo = Repo::new();
+        let before = head(&repo.0).unwrap();
+        checkout_detached(&repo.0, &before).unwrap();
+        fs::write(repo.0.join("draft.md"), "staged\n").unwrap();
+        stage(&repo.0, &["draft.md".into()]).unwrap();
+        fs::write(repo.0.join("facts.md"), "generated\n").unwrap();
+        let generated = commit_host_paths(&repo.0, "facts", &["facts.md"])
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            changed_paths(&repo.0, Some(&before), &generated).unwrap(),
+            ["facts.md"]
+        );
+        assert_eq!(
+            checked(&repo.0, ["diff", "--cached", "--name-only"]).unwrap(),
+            b"draft.md\n"
+        );
+        assert_eq!(
+            commit_host_paths(&repo.0, "unchanged", &["facts.md"]).unwrap(),
+            None
+        );
+        assert_eq!(head(&repo.0).unwrap(), generated);
+        fs::remove_file(repo.0.join("facts.md")).unwrap();
+        let removed = commit_host_paths(&repo.0, "remove", &["facts.md"])
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            changed_paths(&repo.0, Some(&generated), &removed).unwrap(),
+            ["facts.md"]
+        );
     }
 }
