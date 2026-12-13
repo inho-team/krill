@@ -68,7 +68,7 @@ class FakeScm {
     session
       ..reply<GitStatusView>(#gitStatus, (_) => status)
       ..reply<GitPrView>(#gitPr, (_) => GitPrView(pr: pr))
-      ..reply<GitLogView>(#gitLog, (_) => GitLogView(commits: commits))
+      ..reply<GitLogPageView>(#gitLog, (_) => GitLogPageView(commits: commits))
       ..reply<GitBranchesView>(#gitBranches, (_) => branches)
       ..reply<void>(#gitStage, (_) => null)
       ..reply<void>(#gitUnstage, (_) => null);

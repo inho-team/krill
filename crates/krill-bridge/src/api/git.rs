@@ -12,8 +12,8 @@ use krill_protocol::git::{
 use serde_json::Value;
 
 use crate::api::git::views::{
-    CheckoutView, GitBranchesView, GitJobView, GitLogView, GitPrView, GitShowView, GitStatusView,
-    JobStartedView, PickOutcomeView,
+    CheckoutView, GitBranchesView, GitJobView, GitLogPageView, GitPrView, GitShowView,
+    GitStatusView, JobStartedView, PickOutcomeView,
 };
 use crate::api::rpc::convert::unsigned;
 use crate::api::rpc::{typed_call, typed_call_unit};
@@ -106,7 +106,7 @@ impl Session {
         limit: u32,
         rev: Option<String>,
         skip: u32,
-    ) -> Result<GitLogView> {
+    ) -> Result<GitLogPageView> {
         let params = LogParams {
             path,
             rev,

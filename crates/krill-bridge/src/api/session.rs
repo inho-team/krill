@@ -7,7 +7,6 @@ use std::time::Duration;
 use anyhow::{Context as _, Result, anyhow};
 use flutter_rust_bridge::{frb, spawn_blocking_with};
 use krill_client::attach::Stream;
-use krill_client::events::EventLines;
 use krill_client::{Client, ClientError, ConnectOptions};
 use krill_protocol::api::{AttachParams, ViewerRole};
 use krill_protocol::lsp::LSP_REQUEST;
@@ -123,17 +122,6 @@ impl Session {
         &self.client
     }
 
-    /// Opens a stream of daemon event lines, including the initial snapshot.
-    ///
-    /// # Errors
-    /// Returns an error if the subscription cannot be opened.
-    pub fn events(&self) -> Result<Subscription> {
-        let lines = EventLines::events(&self.client, Some(RPC_TIMEOUT)).map_err(rpc_error)?;
-        Ok(Subscription {
-            lines: Arc::new(lines),
-        })
-    }
-
     /// Attaches a desktop viewer, receiving replay followed by live terminal output.
     ///
     /// # Errors
@@ -169,31 +157,6 @@ impl Drop for Session {
         if self.close_on_drop {
             self.client.close();
         }
-    }
-}
-
-/// A cancellable reader for one daemon event or chat channel.
-#[frb(opaque)]
-pub struct Subscription {
-    lines: Arc<EventLines>,
-}
-
-impl Subscription {
-    /// Waits for one line on the channel.
-    ///
-    /// # Errors
-    /// Returns an error if the reader fails or the channel is closed.
-    pub async fn next(&self) -> Result<String> {
-        let lines = Arc::clone(&self.lines);
-        // The native runtime delegates blocking reads to its blocking pool.
-        spawn_blocking_with(move || lines.next_line(), ())
-            .await?
-            .map_err(|error| anyhow!("closed:{error}"))
-    }
-
-    /// Closes the channel without closing its session.
-    pub fn close(&self) {
-        self.lines.close();
     }
 }
 

@@ -98,7 +98,7 @@ GitStatusView workspaceStatus({
 
 void stubScmReads(FakeEditorDaemon daemon) {
   daemon.typed
-    ..reply<GitLogView>(#gitLog, (_) => const GitLogView(commits: []))
+    ..reply<GitLogPageView>(#gitLog, (_) => const GitLogPageView(commits: []))
     ..reply<GitBranchesView>(
       #gitBranches,
       (_) => const GitBranchesView(local: [], remote: []),

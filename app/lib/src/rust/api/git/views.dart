@@ -180,11 +180,11 @@ class GitJobView {
 }
 
 /// Commits reachable from a revision, newest first.
-class GitLogView {
+class GitLogPageView {
   /// Commits, newest first.
   final List<GitCommitView> commits;
 
-  const GitLogView({required this.commits});
+  const GitLogPageView({required this.commits});
 
   @override
   int get hashCode => commits.hashCode;
@@ -192,7 +192,7 @@ class GitLogView {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is GitLogView &&
+      other is GitLogPageView &&
           runtimeType == other.runtimeType &&
           commits == other.commits;
 }

@@ -304,7 +304,7 @@ mod tests {
     }
 
     #[test]
-    fn decision_answer_params_have_the_three_shapes_the_screen_sends() {
+    fn decision_answer_params_have_the_two_shapes_the_screen_sends() {
         let items = answer_params(
             5,
             "k2".into(),

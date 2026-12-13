@@ -4,8 +4,7 @@ import 'package:krill_app/editor/mobile/diff_screen.dart';
 import 'package:krill_app/mobile/chat_screen.dart';
 import 'package:krill_app/mobile/fleet.dart';
 import 'package:krill_app/model/protocol.dart';
-import 'package:krill_app/src/rust/api/git/views.dart' hide GitLogView;
-import 'package:krill_app/src/rust/api/git/views.dart' as views show GitLogView;
+import 'package:krill_app/src/rust/api/git/views.dart';
 import 'package:krill_app/scm/git_log_view.dart';
 import 'package:krill_app/scm/scm_panel.dart';
 import 'package:material_ui/material_ui.dart';
@@ -50,9 +49,9 @@ void main() {
           remote: [],
         ),
       )
-      ..reply<views.GitLogView>(
+      ..reply<GitLogPageView>(
         #gitLog,
-        (_) => views.GitLogView(
+        (_) => GitLogPageView(
           commits: [
             commitView(
               'hash-1',

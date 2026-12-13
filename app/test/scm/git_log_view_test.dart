@@ -5,8 +5,7 @@ import 'package:krill_app/editor/desktop/editor_tabs.dart';
 import 'package:krill_app/main.dart';
 import 'package:krill_app/scm/git_log_view.dart';
 import 'package:krill_app/scm/scm_model.dart';
-import 'package:krill_app/src/rust/api/git/views.dart' hide GitLogView;
-import 'package:krill_app/src/rust/api/git/views.dart' as views show GitLogView;
+import 'package:krill_app/src/rust/api/git/views.dart';
 import 'package:krill_app/widgets/patch_view.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -25,10 +24,10 @@ void main() {
   setUp(() {
     scm = FakeScm();
     scm.session
-      ..reply<views.GitLogView>(#gitLog, (call) {
+      ..reply<GitLogPageView>(#gitLog, (call) {
         final skip = call.namedArguments[#skip] as int;
         final limit = call.namedArguments[#limit] as int;
-        return views.GitLogView(
+        return GitLogPageView(
           commits: [
             for (var i = skip; i < skip + limit && i < 52; i++) commit(i),
           ],

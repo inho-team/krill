@@ -6,7 +6,7 @@ import '../../l10n/app_localizations.dart';
 import '../../mobile/first_connection.dart';
 import '../../mobile/fleet.dart';
 import '../../model/protocol.dart' show RpcFailure;
-import '../../src/rust/api/git/views.dart' hide GitLogView;
+import '../../src/rust/api/git/views.dart';
 import '../../scm/git_log_view.dart';
 import '../../scm/scm_model.dart';
 import '../../scm/scm_panel.dart';

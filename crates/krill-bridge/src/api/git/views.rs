@@ -92,7 +92,7 @@ pub struct GitCommitView {
 
 /// Commits reachable from a revision, newest first.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
-pub struct GitLogView {
+pub struct GitLogPageView {
     /// Commits, newest first.
     pub commits: Vec<GitCommitView>,
 }

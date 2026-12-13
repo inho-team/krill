@@ -13,7 +13,7 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, LazyLock, mpsc};
+use std::sync::{LazyLock, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -90,37 +90,6 @@ fn attach_uses_phone_role() {
         assert_eq!(terms["terms"][0]["size"]["mode"], "phone_driving");
         terminal.detach();
     });
-}
-
-#[test]
-fn event_subscription_close_unblocks_next_and_keeps_session() {
-    isolated(
-        "event_subscription_close_unblocks_next_and_keeps_session",
-        |home| {
-            let session = local(home);
-            let runtime = Arc::new(SimpleAsyncRuntime::default());
-            for _ in 0..24 {
-                let sub = Arc::new(session.events().unwrap());
-                assert_eq!(
-                    serde_json::from_str::<Value>(&runtime.0.block_on(sub.next()).unwrap())
-                        .unwrap()["type"],
-                    "snapshot"
-                );
-                let pending = Arc::clone(&sub);
-                let read_runtime = Arc::clone(&runtime);
-                let (send, receive) = mpsc::channel();
-                let reader = thread::spawn(move || {
-                    let closed = read_runtime.0.block_on(pending.next()).is_err();
-                    let _sent = send.send(closed);
-                });
-                assert!(receive.recv_timeout(Duration::from_millis(20)).is_err());
-                sub.close();
-                assert!(receive.recv_timeout(TIMEOUT).unwrap());
-                reader.join().unwrap();
-            }
-            assert_eq!(rpc(&session, "ls", &json!({})), json!({"terms": []}));
-        },
-    );
 }
 
 #[test]

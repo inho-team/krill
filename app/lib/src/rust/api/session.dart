@@ -175,12 +175,6 @@ abstract class Session implements RustOpaqueInterface {
     required bool expectMissing,
   });
 
-  /// Opens a stream of daemon event lines, including the initial snapshot.
-  ///
-  /// # Errors
-  /// Returns an error if the subscription cannot be opened.
-  Future<Subscription> events();
-
   /// Reads a file on the daemon's machine.
   ///
   /// # Errors
@@ -249,7 +243,7 @@ abstract class Session implements RustOpaqueInterface {
   ///
   /// # Errors
   /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
-  Future<GitLogView> gitLog({
+  Future<GitLogPageView> gitLog({
     required String path,
     required int limit,
     String? rev,
@@ -503,16 +497,4 @@ abstract class Session implements RustOpaqueInterface {
   /// # Errors
   /// Returns `rpc:<code>:<message>` when the page does not exist.
   Future<WikiShowView> wikiShow({required String path, required bool hashOnly});
-}
-
-// Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Subscription>>
-abstract class Subscription implements RustOpaqueInterface {
-  /// Closes the channel without closing its session.
-  Future<void> close();
-
-  /// Waits for one line on the channel.
-  ///
-  /// # Errors
-  /// Returns an error if the reader fails or the channel is closed.
-  Future<String> next();
 }
