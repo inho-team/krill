@@ -201,6 +201,8 @@ class _ChatHistoryState extends State<ChatHistory> {
         _preview(row.item);
         if (!_detached) setState(() => _addLive(row));
       case ChatUpdateView_CaughtUp():
+        // Rows are already shown; the marker needs no UI change.
+        {}
     }
   }
 

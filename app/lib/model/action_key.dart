@@ -14,12 +14,6 @@ class ActionKey {
       ).join();
 
   final String requestId;
-
-  /// Encodes the key for bot, wiki, and Inbox mutations.
-  JsonObject wireKey() => {
-    'caller': {'terminal': 0},
-    'request_id': requestId,
-  };
 }
 
 /// Retries an unavailable connection up to [retries] times with the same key.

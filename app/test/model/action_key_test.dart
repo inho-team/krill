@@ -20,7 +20,7 @@ void main() {
     Future<JsonObject> tap({ActionKey? key}) => callOnceJson(
       rpc.call,
       'wiki.apply',
-      (action) => {'key': action.wireKey()},
+      (action) => {'request_id': action.requestId},
       key: key,
     );
 
@@ -30,12 +30,7 @@ void main() {
 
     expect(firstKey.requestId, matches(RegExp(r'^[0-9a-f]{32}$')));
     expect(rpc.calls, hasLength(3));
-    final firstParams = {
-      'key': {
-        'caller': {'terminal': 0},
-        'request_id': firstKey.requestId,
-      },
-    };
+    final firstParams = {'request_id': firstKey.requestId};
     expect(rpc.calls[0].$2, firstParams);
     expect(rpc.calls[1].$2, firstParams);
     expect(rpc.calls[2].$2, isNot(firstParams));

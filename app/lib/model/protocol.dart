@@ -216,49 +216,6 @@ class TermInfo {
   );
 }
 
-enum EventKind {
-  snapshot,
-  missed,
-  created,
-  status,
-  size,
-  exited,
-  agent,
-  layout,
-  doc,
-  other,
-}
-
-class Event {
-  const Event({
-    required this.kind,
-    this.id,
-    this.rev,
-    this.status,
-    this.seq,
-    this.terms = const [],
-    this.raw = const {},
-  });
-
-  factory Event.fromJson(JsonObject json) => Event(
-    kind: _enumByName(EventKind.values, json['type']) ?? EventKind.other,
-    id: json['id'] is int ? json['id'] as int : null,
-    rev: json['rev'] as int?,
-    status: _enumByName(AgentStatus.values, json['status']),
-    seq: json['seq'] as int?,
-    terms: _objects(json['terms'], TermInfo.fromJson),
-    raw: Map.unmodifiable(json),
-  );
-
-  final EventKind kind;
-  final int? id;
-  final int? rev;
-  final AgentStatus? status;
-  final int? seq;
-  final List<TermInfo> terms;
-  final JsonObject raw;
-}
-
 class Layout {
   const Layout({this.rev = 0, this.spaces = const []});
 

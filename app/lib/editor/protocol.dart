@@ -38,8 +38,6 @@ class Change {
 
 class EditKey {
   const EditKey(this.requestId);
-  factory EditKey.fromJson(JsonObject json) =>
-      EditKey(json['request_id'] as String);
 
   final String requestId;
   JsonObject toJson() => {'request_id': requestId};
