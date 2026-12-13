@@ -747,11 +747,15 @@ fn git(root: &Path, args: &[&str]) {
 }
 
 #[track_caller]
-fn until(mut ready: impl FnMut() -> bool) {
+fn until(ready: impl FnMut() -> bool) {
+    until_for(WAIT, ready);
+}
+
+fn until_for(timeout: Duration, mut ready: impl FnMut() -> bool) {
     let start = Instant::now();
     while !ready() {
         assert!(
-            start.elapsed() < WAIT,
+            start.elapsed() < timeout,
             "timed out waiting for synchronization"
         );
         thread::sleep(Duration::from_millis(25));
