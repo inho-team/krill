@@ -159,6 +159,13 @@ fn join(server: &Server, uri: &str) -> Result<HostsJoinResult, RpcError> {
 
 fn list(server: &Server) -> Result<HostsListResult, RpcError> {
     let local = local_summary(server)?;
+    #[cfg(unix)]
+    if let Some(hosts) = shared_roster(server, &local)? {
+        return Ok(HostsListResult {
+            self_id: local.id,
+            hosts,
+        });
+    }
     let hosts = server.store.with(|db| db.hosts()).map_err(store_error)?;
     let self_id = local.id.clone();
     let peers = hosts
@@ -169,6 +176,42 @@ fn list(server: &Server) -> Result<HostsListResult, RpcError> {
         hosts: std::iter::once(local).chain(peers).collect(),
         self_id,
     })
+}
+
+#[cfg(unix)]
+fn shared_roster(
+    server: &Server,
+    local: &HostSummary,
+) -> Result<Option<Vec<HostSummary>>, RpcError> {
+    let Some(service) = server.share_service() else {
+        return Ok(None);
+    };
+    let Some(mut members) = service.roster_view().map_err(io_error)? else {
+        return Ok(None);
+    };
+    server
+        .store
+        .with(|db| {
+            let known = db.hosts()?;
+            for member in &mut members {
+                if member.id == local.id {
+                    member.listener = local.listener;
+                } else {
+                    let state = db.peer_sync(&member.id)?;
+                    member.last_sync_at = state.last_ok_at;
+                    member.unreachable_since = state.unreachable_since;
+                    member.removed = known
+                        .iter()
+                        .any(|host| host.id == member.id && host.removed_at.is_some());
+                }
+            }
+            Ok(())
+        })
+        .map_err(store_error)?;
+    if let Some(index) = members.iter().position(|member| member.id == local.id) {
+        members.rotate_left(index);
+    }
+    Ok(Some(members))
 }
 
 #[cfg(unix)]

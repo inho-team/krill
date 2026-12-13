@@ -102,6 +102,13 @@ void main() {
     };
   }
 
+  testWidgets('forwarded_change_is_labeled_in_korean', (tester) async {
+    current = _batch(status: 'partial', decisions: ['forwarded']);
+    await open(tester, locale: 'ko');
+    expect(find.text('넘김'), findsOneWidget);
+    expect(callsTo('wiki.batch_apply'), isEmpty);
+  });
+
   testWidgets('exclude_matches_unchecked_paths', (tester) async {
     rpc.reply('wiki.batch_apply', (_) => applyResult(excluded: 1));
     await open(tester);

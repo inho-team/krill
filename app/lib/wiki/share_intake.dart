@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
+import '../model/protocol.dart';
 import 'wiki_add_sheet.dart';
 
 /// Receives the launch share once and subsequent shares from Android.
@@ -97,18 +98,13 @@ void showShareLimit(BuildContext context) {
 Future<void> showSharedWikiDraft(
   BuildContext context,
   WikiDraft draft,
-  List<WikiDestination> machines,
+  JsonRpc? connected,
 ) async {
   final copy = AppLocalizations.of(context);
-  if (machines.isEmpty) {
+  if (connected == null) {
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(copy.share_no_machine)));
     return;
   }
-  await showWikiAddSheet(
-    context,
-    call: machines.first.call,
-    initial: draft,
-    destinations: machines.length > 1 ? machines : const [],
-  );
+  await showWikiAddSheet(context, call: connected, initial: draft);
 }

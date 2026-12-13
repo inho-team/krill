@@ -225,6 +225,16 @@ fn remove_key(key: &Path) -> std::io::Result<()> {
     }
 }
 
+pub(super) fn machine_for_daemon(
+    app_dir: &Path,
+    matches: impl Fn(&[u8; 32]) -> bool,
+) -> Result<Option<String>> {
+    Ok(read_registry(app_dir)?
+        .into_iter()
+        .find(|machine| matches(&machine.daemon_key))
+        .map(|machine| machine.info.id))
+}
+
 pub(super) fn connect_remote(app_dir: &Path, id: &str, kind: Option<&str>) -> Result<Client> {
     let (mut target, last_address) = target(app_dir, id)?;
     if let Some(previous) = &last_address

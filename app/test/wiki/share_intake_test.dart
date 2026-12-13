@@ -92,9 +92,7 @@ void main() {
     final rpc = FakeRpc()..reply('wiki.add', (_) => {});
     addTearDown(rpc.events.close);
     final subscription = intake().drafts.listen(
-      (draft) => showSharedWikiDraft(context, draft, [
-        (name: 'Desktop', call: rpc.call),
-      ]),
+      (draft) => showSharedWikiDraft(context, draft, rpc.call),
     );
     addTearDown(subscription.cancel);
     await share({
@@ -126,31 +124,19 @@ void main() {
     expect(find.text('위키에 넣기'), findsNothing);
   });
 
-  testWidgets('picks_machine_when_several', (tester) async {
+  testWidgets('share_uses_connected_daemon_without_a_picker', (tester) async {
     final context = await mount(tester);
-    final first = FakeRpc();
-    final second = FakeRpc()..reply('wiki.add', (_) => {});
+    final first = FakeRpc()..reply('wiki.add', (_) => {});
     addTearDown(first.events.close);
-    addTearDown(second.events.close);
     final subscription = intake().drafts.listen(
-      (draft) => showSharedWikiDraft(context, draft, [
-        (name: 'Desktop', call: first.call),
-        (name: 'Laptop', call: second.call),
-      ]),
+      (draft) => showSharedWikiDraft(context, draft, first.call),
     );
     addTearDown(subscription.cancel);
     await share({'kind': 'text', 'name': 'Memo', 'text': 'Notes'});
     await tester.pumpAndSettle();
-    final submit = find.widgetWithText(FilledButton, '넣기');
-    expect(tester.widget<FilledButton>(submit).onPressed, isNull);
-    expect(find.text('컴퓨터 선택'), findsOneWidget);
-    await tester.tap(find.byType(DropdownButton<int>));
+    expect(find.byType(DropdownButton<int>), findsNothing);
+    await tester.tap(find.widgetWithText(FilledButton, '넣기'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Laptop').last);
-    await tester.pumpAndSettle();
-    await tester.tap(submit);
-    await tester.pumpAndSettle();
-    expect(first.calls, isEmpty);
-    expect(second.calls.single.$1, 'wiki.add');
+    expect(first.calls.single.$1, 'wiki.add');
   });
 }

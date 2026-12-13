@@ -891,7 +891,7 @@
   "wiki_source_name": "이름",
   "wiki_url": "링크 주소",
   "wiki_memo_content": "메모 내용",
-  "wiki_added": "넣었어요. 오늘 정리 때 반영돼요",
+  "wiki_added": "넣었어요. 정리 담당이 다음 정리 때 반영해요.",
   "wiki_too_large": "12 MB까지 넣을 수 있어요",
   "wiki_url_invalid": "http:// 또는 https://로 시작하는 주소를 입력해 주세요",
   "review_memory_heading": "봇 메모리 변경 제안",
@@ -1109,5 +1109,124 @@
         "type": "int"
       }
     }
-  }
+  },
+  "wiki_branch_shared": "공용",
+  "wiki_branch_here": "이 서버",
+  "wiki_branch_other": "다른 서버",
+  "wiki_curator_sync": "정리 담당 {name} · {minutes}분 전 동기화",
+  "@wiki_curator_sync": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "wiki_curator_no_sync": "정리 담당 {name} · 동기화 기록 없음",
+  "@wiki_curator_no_sync": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "wiki_review_on_curator": "{name}에서 검토해요 · {hours}시간 전 기준",
+  "@wiki_review_on_curator": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "wiki_curator_asleep": "{name}이 깨어나면 검토할 수 있어요.",
+  "@wiki_curator_asleep": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "wiki_pair_curator": "{name}을 앱에 페어링하면 묶음을 검토할 수 있어요.",
+  "@wiki_pair_curator": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "wiki_pair_button": "컴퓨터 페어링",
+  "wiki_batch_change_forwarded": "넘김",
+  "wiki_edit_keep": "계속 보관",
+  "wiki_edit_revert": "주인 쪽 내용으로 되돌리기",
+  "wiki_edit_revert_confirm": "편집한 파일을 주인 쪽 내용으로 되돌릴까요?",
+  "hosts_title": "호스트",
+  "hosts_curator": "정리 담당",
+  "hosts_listener_enabled": "리스너 켜짐",
+  "hosts_listener_disabled": "리스너 꺼짐",
+  "hosts_listener_unknown": "리스너 상태를 알 수 없어요",
+  "hosts_listener_help": "리스너가 꺼져 있어요. 들어오는 연결을 받으려면 이 서버에서 krill remote enable을 실행하세요.",
+  "hosts_no_sync": "동기화 기록이 없어요",
+  "hosts_last_sync": "{minutes}분 전 동기화",
+  "@hosts_last_sync": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "hosts_offline": "연결 안 됨",
+  "hosts_offline_days": "{days}일째 연결 안 됨",
+  "@hosts_offline_days": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "hosts_add": "호스트 더하기",
+  "hosts_offer": "페어링 URI 발급",
+  "hosts_join": "URI로 연결",
+  "hosts_pair_uri": "호스트 페어링 URI",
+  "hosts_pair_qr": "호스트 페어링 QR 코드",
+  "hosts_pair_expires": "{time}에 만료돼요",
+  "@hosts_pair_expires": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "hosts_pair_copy": "URI 복사",
+  "hosts_pair_copied": "페어링 URI를 복사했어요.",
+  "hosts_pair_cli": "먼저 기존 호스트에서 krill host offer를 실행하세요. 추가할 호스트에서 발급받은 URI를 krill host join에 전달하세요.",
+  "hosts_remove": "빼기",
+  "hosts_remove_confirm": "{name}을 호스트에서 뺄까요? 기존 위키 사본은 보존돼요.",
+  "@hosts_remove_confirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "hosts_handover": "담당 바꾸기",
+  "hosts_handover_confirm": "{name}에게 정리 담당을 넘길까요?",
+  "@hosts_handover_confirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "hosts_handover_pending": "검토 대기 중인 묶음이 있어요. 먼저 검토하거나, 묶음의 자료를 대기열로 돌려보내고 담당을 넘길 수 있어요.",
+  "hosts_handover_drop": "자료를 대기열로 돌리고 넘기기",
+  "hosts_no_secretary": "비서 봇이 있는 호스트를 선택하세요.",
+  "hosts_curator_reachable": "현재 정리 담당에 연결할 수 있어요. 그 호스트에서 담당을 바꿔 주세요.",
+  "hosts_takeover": "강제 넘겨받기",
+  "hosts_takeover_confirm": "이 호스트가 정리 담당을 맡을까요? 이전 담당이 동기화하지 못한 변경은 따로 보관될 수 있어요.",
+  "wiki_review_curator_changed": "정리 담당이 바뀌었어요. 위키에서 다시 확인하세요."
 }

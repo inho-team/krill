@@ -222,6 +222,28 @@ fn unpaired_host_key_gets_no_sync_bytes() {
     assert_closed(&mut socket);
 }
 
+#[test]
+fn shared_hosts_list_uses_membership_and_curator() {
+    let mut daemon = Daemon::stopped();
+    "default".clone_into(&mut daemon.session);
+    daemon.paths = krill_protocol::paths::SessionPaths::at(daemon.home.clone(), "default");
+    daemon.start_configured("rpc-shared-host-test", |command, home| {
+        let _command = command
+            .env("KRILL_BOTS_DIR", home.join("bots"))
+            .env("KRILL_HOSTS_DIR", home.join("hosts"));
+    });
+    let mut local = daemon.client();
+    let (_offer, _host) = pair_host(&mut local);
+    assert_eq!(roster(&mut local).hosts.len(), 2);
+
+    let _initialized = local.call("wiki.share_init", json!({}));
+    let shared = roster(&mut local);
+    assert_eq!(shared.hosts.len(), 1);
+    let current = find(&shared, &shared.self_id);
+    assert!(current.curator);
+    assert_eq!(current.listener, ListenerState::Enabled);
+}
+
 fn start() -> (Daemon, Client) {
     let mut daemon = Daemon::stopped();
     daemon.start_configured("rpc-host-test", |command, home| {
