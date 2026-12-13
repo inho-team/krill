@@ -4,6 +4,7 @@ use std::fmt;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub mod edit;
+pub mod save;
 
 /// Position of a pane in a split tree: 0 selects `a`, 1 selects `b`.
 pub type PanePath = Vec<u8>;
