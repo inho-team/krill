@@ -139,7 +139,7 @@ python3 app/tool/measure.py
 
 Windows x64에서 Krill 데스크톱 앱으로 같은 네트워크나 VPN에 있는 원격 Krill 데몬에 연결할 수 있습니다.
 
-앱을 실행하려면 Microsoft Visual C++ 재배포 패키지(x64)가 필요합니다. Microsoft에서 `vc_redist.x64.exe`를 내려받아 설치하세요. [Microsoft 공식 x64 다운로드](https://aka.ms/vc14/vc_redist.x64.exe)
+0.3.1부터 앱 zip에 Microsoft Visual C++ 런타임 DLL(`vcruntime140.dll`, `vcruntime140_1.dll`, `msvcp140.dll`)이 들어 있어 재배포 패키지를 따로 설치하지 않아도 됩니다. 0.3.0 이전 zip이나 CLI zip(`krill.exe`)을 쓸 때는 Microsoft에서 `vc_redist.x64.exe`를 내려받아 설치하세요. [Microsoft 공식 x64 다운로드](https://aka.ms/vc14/vc_redist.x64.exe)
 
 1. 릴리스에서 `krill-app-windows-x64.zip`과 `SHA256SUMS`를 내려받으세요. PowerShell에서 `Get-FileHash .\krill-app-windows-x64.zip -Algorithm SHA256`을 실행하고 릴리스의 체크섬과 대조하세요. [Krill 릴리스](https://github.com/inho-team/krill/releases)
 2. zip 전체를 한 폴더에 풀고 `Krill.exe`를 실행하세요. 배포 파일은 서명되어 있지 않아 Microsoft Defender SmartScreen 경고가 표시될 수 있습니다. 다운로드 출처와 체크섬을 확인했다면 **추가 정보 → 실행**을 선택할 수 있습니다.
