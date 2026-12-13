@@ -50,7 +50,7 @@ void main() {
   Future<void> open({SessionRpc? rpc}) async {
     model = ScmModel(
       rpc: rpc ?? scm.rpc,
-      raw: scm.events.stream,
+      events: scm.events.stream,
       path: path,
       reconnected: reconnected.stream,
     );

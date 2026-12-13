@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:krill_app/model/protocol.dart';
 import 'package:krill_app/src/rust/api/inbox/views.dart';
 import 'package:krill_app/src/rust/api/session.dart';
+import 'package:krill_app/src/rust/api/watch/event.dart';
 import 'package:krill_app/src/rust/api/wiki/views.dart';
 
 import 'fake_session.dart';
@@ -103,13 +103,13 @@ WikiBatchView wikiBatch({
   List<WikiDismissedView> dismiss = const [],
 }) => WikiBatchView(status: status, changes: changes, dismiss: dismiss);
 
-/// A scripted Inbox daemon: a [FakeSession] plus the raw event stream.
+/// A scripted Inbox daemon: a [FakeSession] plus the typed event stream.
 ///
 /// Tests register typed replies on [session] and read the named arguments of
 /// the calls the screen made with [calls].
 class FakeInbox {
   final session = FakeSession();
-  final events = StreamController<JsonObject>.broadcast();
+  final events = StreamController<WatchEvent>.broadcast();
 
   Future<T> rpc<T>(Future<T> Function(Session session) body) => body(session);
 

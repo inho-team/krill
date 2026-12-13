@@ -3,18 +3,18 @@ import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../bridge/subscription.dart';
 import '../l10n/app_localizations.dart';
 import '../model/protocol.dart';
 import '../src/rust/api/chat.dart';
+import '../src/rust/api/chat/channel.dart';
 import '../src/rust/api/session.dart' show Session;
 import '../theme/tokens.dart';
 import 'chat_message.dart';
 
 class ChatFeed {
-  const ChatFeed(this.lines, this.close);
+  const ChatFeed(this.updates, this.close);
 
-  final Stream<String> lines;
+  final Stream<ChatUpdateView> updates;
   final Future<void> Function() close;
 }
 
@@ -34,7 +34,7 @@ class ChatHistory extends StatefulWidget {
   final bool online;
   final SessionRpc rpc;
   final ValueChanged<String> onPreview;
-  final Future<ChatFeed> Function(Session?, BigInt?)? openFeed;
+  final Future<ChatFeed> Function(Session?, int?)? openFeed;
 
   @override
   State<ChatHistory> createState() => _ChatHistoryState();
@@ -52,9 +52,9 @@ class _ChatHistoryState extends State<ChatHistory> {
   int _bytes = 0;
   // Number of rows on the older side of the viewport's fixed center.
   int _pivot = 0;
-  StreamSubscription<String>? _listener;
+  StreamSubscription<ChatUpdateView>? _listener;
   ChatFeed? _feed;
-  BigInt? _cursor;
+  int? _cursor;
   int? _before;
   String? _session;
   int _generation = 0;
@@ -130,9 +130,9 @@ class _ChatHistoryState extends State<ChatHistory> {
         return;
       }
       _feed = feed;
-      _listener = feed.lines.listen(
-        (line) {
-          if (_current(generation)) _receive(line);
+      _listener = feed.updates.listen(
+        (update) {
+          if (_current(generation)) _receive(update);
         },
         onError: (Object _) => _showFeedError(generation),
         onDone: () {
@@ -163,23 +163,27 @@ class _ChatHistoryState extends State<ChatHistory> {
       _bytes += page.bytes;
       _pivot = _items.length;
       _before = page.before;
-      _cursor = BigInt.from(page.resume);
+      _cursor = page.resume;
       _session = page.session;
     });
     if (page.rows.lastOrNull case final row?) _preview(row.item);
   }
 
-  Future<ChatFeed> _nativeFeed(Session? session, BigInt? cursor) async {
-    final lines = session == null
-        ? const Stream<String>.empty()
-        : subscriptionLines(() => session.chat(id: widget.id, cursor: cursor));
-    return ChatFeed(lines, () async {});
+  Future<ChatFeed> _nativeFeed(Session? session, int? cursor) async {
+    if (session == null) {
+      return ChatFeed(const Stream.empty(), () async {});
+    }
+    final channel = await session.chatSubscribe(id: widget.id, cursor: cursor);
+    return ChatFeed(channel.updates(), () async {
+      // Closing ends the Rust reader even while the agent is idle.
+      channel.close();
+      channel.dispose();
+    });
   }
 
-  void _receive(String line) {
-    final event = jsonDecode(line) as JsonObject;
-    switch (event['type']) {
-      case 'reset':
+  void _receive(ChatUpdateView update) {
+    switch (update) {
+      case ChatUpdateView_Reset():
         final legacy = _legacy;
         setState(() {
           _clear();
@@ -189,13 +193,14 @@ class _ChatHistoryState extends State<ChatHistory> {
             _restart();
           }
         });
-      case 'entry':
-        final row = _Row.fromEvent(event, bytes: utf8.encode(line).length);
-        final cursor = BigInt.from(row.cursor);
-        if (_cursor != null && cursor < _cursor!) return;
-        _cursor = cursor;
+      case ChatUpdateView_Entry(field0: final view):
+        final row = _Row.fromView(view);
+        final cursor = _cursor;
+        if (cursor != null && row.cursor < cursor) return;
+        _cursor = row.cursor;
         _preview(row.item);
         if (!_detached) setState(() => _addLive(row));
+      case ChatUpdateView_CaughtUp():
     }
   }
 
@@ -444,21 +449,13 @@ class _Row {
     bytes: _itemBytes(row.item),
   );
 
-  /// Reads one live `entry` event line from the chat stream.
-  factory _Row.fromEvent(JsonObject event, {required int bytes}) => _Row(
-    event['cursor'] as int,
-    _liveItem(event['item'] as JsonObject),
-    truncated: event['truncated'] == true,
-    bytes: bytes,
-  );
-
   final int cursor;
   final ChatItemView item;
   final int bytes;
   bool truncated;
 }
 
-// Rows from a page are measured by their text; live rows by their line.
+// Rows are measured by their text plus a fixed per-row overhead.
 int _itemBytes(ChatItemView item) =>
     64 +
     switch (item) {
@@ -469,23 +466,6 @@ int _itemBytes(ChatItemView item) =>
         utf8.encode(name ?? '').length + utf8.encode(summary).length,
       ChatItemView_Unknown(:final kind) => utf8.encode(kind).length,
     };
-
-ChatItemView _liveItem(JsonObject item) => switch (item['type']) {
-  'message' => ChatItemView.message(
-    role: item['role'] == 'user' ? ChatRoleView.user : ChatRoleView.assistant,
-    text: item['text'] as String,
-  ),
-  'tool_call' => ChatItemView.toolCall(
-    name: item['name'] as String? ?? '',
-    summary: item['summary'] as String? ?? '',
-  ),
-  'tool_result' => ChatItemView.toolResult(
-    name: item['name'] as String?,
-    summary: item['summary'] as String? ?? '',
-  ),
-  final String kind => ChatItemView.unknown(kind: kind),
-  _ => const ChatItemView.unknown(kind: ''),
-};
 
 class _Page {
   /// Throws [FormatException] when the daemon sent no resume cursor or

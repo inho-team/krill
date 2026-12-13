@@ -1,5 +1,7 @@
 //! Agent chat history, replies and dialog answers exported to Flutter.
 
+pub mod channel;
+
 use anyhow::{Result, anyhow};
 use krill_protocol::agent::{
     CHAT_HISTORY, CHAT_REPLY, ChatHistoryParams, ChatReplyParams, PROMPT_ANSWER, PromptAnswerParams,
@@ -112,15 +114,15 @@ fn text_field(item: &Value, field: &str) -> String {
 /// Reads one item as leniently as the screen always has: any role other
 /// than `user` is an assistant, missing tool names and summaries are empty,
 /// and a missing or unknown `type` becomes `Unknown`. Only a message
-/// without text is malformed.
-fn item_view(item: &Value) -> Result<ChatItemView> {
+/// without text is malformed; `method` names the source in that error.
+fn item_view(item: &Value, method: &str) -> Result<ChatItemView> {
     let kind = item.get("type").and_then(Value::as_str).unwrap_or_default();
     Ok(match kind {
         "message" => {
             let text = item
                 .get("text")
                 .and_then(Value::as_str)
-                .ok_or_else(|| anyhow!("decode:{CHAT_HISTORY}:message has no text"))?;
+                .ok_or_else(|| anyhow!("decode:{method}:message has no text"))?;
             let role = match item.get("role").and_then(Value::as_str) {
                 Some("user") => ChatRoleView::User,
                 _ => ChatRoleView::Assistant,
@@ -144,18 +146,22 @@ fn item_view(item: &Value) -> Result<ChatItemView> {
     })
 }
 
+impl WireRow {
+    fn into_view(self, method: &str) -> Result<ChatRowView> {
+        Ok(ChatRowView {
+            cursor: int(self.cursor, "cursor")?,
+            item: item_view(&self.item, method)?,
+            truncated: self.truncated,
+        })
+    }
+}
+
 impl WirePage {
     fn into_view(self) -> Result<ChatPageView> {
         let entries = self
             .entries
             .into_iter()
-            .map(|row| {
-                Ok(ChatRowView {
-                    cursor: int(row.cursor, "cursor")?,
-                    item: item_view(&row.item)?,
-                    truncated: row.truncated,
-                })
-            })
+            .map(|row| row.into_view(CHAT_HISTORY))
             .collect::<Result<_>>()?;
         Ok(ChatPageView {
             entries,

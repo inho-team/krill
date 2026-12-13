@@ -1,5 +1,7 @@
 //! Live machine state kept in Rust and exposed to Flutter.
 
+pub mod event;
+
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
@@ -16,6 +18,7 @@ use krill_protocol::agent::{Prompt, PromptOption};
 use serde::Serialize;
 
 use crate::api::session::{RPC_TIMEOUT, Session, open_client};
+use crate::api::watch::event::{WatchEvent, watch_event};
 use crate::frb_generated::StreamSink;
 
 /// Connection parameters plus the running watch, once started.
@@ -176,8 +179,14 @@ fn client_error(error: Error) -> ClientError {
 pub enum WatchUpdate {
     /// The observable state changed.
     State(WatchSnapshot),
-    /// A raw event line as received from the daemon.
-    Event(String),
+    /// An event line as received from the daemon, with its typed form.
+    Event {
+        /// The line exactly as the daemon sent it.
+        raw: String,
+        /// The decoded event, or none for kinds the app does not read and
+        /// for lines that do not decode.
+        typed: Option<WatchEvent>,
+    },
     /// The first snapshot after a reconnect arrived; sent before its `State`.
     Reconnected,
 }
@@ -273,7 +282,10 @@ impl From<ClientUpdate> for WatchUpdate {
     fn from(update: ClientUpdate) -> Self {
         match update {
             ClientUpdate::State(snapshot) => Self::State(snapshot.into()),
-            ClientUpdate::Event(line) => Self::Event(line),
+            ClientUpdate::Event(line) => Self::Event {
+                typed: watch_event(&line),
+                raw: line,
+            },
             ClientUpdate::Reconnected => Self::Reconnected,
         }
     }

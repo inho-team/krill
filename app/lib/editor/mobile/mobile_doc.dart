@@ -7,6 +7,7 @@ import '../../model/machine_state.dart';
 import '../../model/protocol.dart';
 import '../../src/rust/api/doc.dart' show HolderView;
 import '../../src/rust/api/session.dart' show Session;
+import '../../src/rust/api/watch/event.dart';
 import '../document.dart';
 import '../protocol.dart';
 import '../rpc.dart';
@@ -23,18 +24,17 @@ class MobileEditorRpc extends ChangeNotifier implements EditorRpc {
 
   final Fleet fleet;
   final String machineId;
-  final _raw = StreamController<JsonObject>.broadcast();
+  final _events = StreamController<WatchEvent>.broadcast();
   final _reopened = StreamController<void>.broadcast();
   MachineState? _source, _lastLiveSource;
-  StreamSubscription<JsonObject>? _rawSub;
+  StreamSubscription<WatchEvent>? _eventSub;
   StreamSubscription<void>? _reconnectSub;
   bool _connected = false;
 
   bool get connected => _connected;
-  Stream<JsonObject> get rawEvents => _raw.stream;
+  Stream<WatchEvent> get events => _events.stream;
   @override
-  Stream<DocEvent> get docEvents =>
-      rawEvents.where((event) => event['type'] == 'doc').map(DocEvent.fromJson);
+  Stream<DocEvent> get docEvents => events.docEvents;
   @override
   Stream<void> get reconnected => _reopened.stream;
 
@@ -42,9 +42,9 @@ class MobileEditorRpc extends ChangeNotifier implements EditorRpc {
     final machine = fleet.machines[machineId];
     if (!identical(machine, _source)) {
       _source = machine;
-      unawaited(_rawSub?.cancel());
+      unawaited(_eventSub?.cancel());
       unawaited(_reconnectSub?.cancel());
-      _rawSub = machine?.rawEvents.listen(_raw.add);
+      _eventSub = machine?.events.listen(_events.add);
       _reconnectSub = machine?.reconnected.listen(_reopened.add);
     }
     final connected = machine?.phase == ConnectionPhase.live;
@@ -87,9 +87,9 @@ class MobileEditorRpc extends ChangeNotifier implements EditorRpc {
   @override
   void dispose() {
     fleet.removeListener(_bind);
-    unawaited(_rawSub?.cancel());
+    unawaited(_eventSub?.cancel());
     unawaited(_reconnectSub?.cancel());
-    unawaited(_raw.close());
+    unawaited(_events.close());
     unawaited(_reopened.close());
     super.dispose();
   }

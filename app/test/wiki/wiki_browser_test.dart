@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:krill_app/l10n/app_localizations.dart';
 import 'package:krill_app/l10n/delegates.dart';
+import 'package:krill_app/src/rust/api/watch/event.dart';
 import 'package:krill_app/src/rust/api/wiki.dart';
 import 'package:krill_app/src/rust/api/wiki/views.dart';
 import 'package:krill_app/wiki/wiki_add_sheet.dart';
@@ -207,12 +208,12 @@ void main() {
   testWidgets('wiki_event_reloads_list', (tester) async {
     await browse(tester);
     pending = 42;
-    inbox.events.add({'type': 'wiki', 'kind': 'batch_ready', 'batch': 42});
+    inbox.events.add(const WatchEvent.wiki(batch: 42));
     await tester.pumpAndSettle();
     expect(inbox.calls(#wikiList), hasLength(2));
     expect(find.text('검토하기'), findsOneWidget);
     pending = null;
-    inbox.events.add({'type': 'wiki', 'kind': 'applied', 'batch': 42});
+    inbox.events.add(const WatchEvent.wiki(batch: 42));
     await tester.pumpAndSettle();
     expect(inbox.calls(#wikiList), hasLength(3));
     expect(inbox.calls(#wikiList), everyElement(isEmpty));
@@ -226,7 +227,7 @@ void main() {
     model.search('profile');
     model.dispose();
     expect(inbox.events.hasListener, isFalse);
-    inbox.events.add({'type': 'wiki', 'kind': 'rejected', 'batch': 42});
+    inbox.events.add(const WatchEvent.wiki(batch: 42));
     await tester.pump(const Duration(milliseconds: 250));
     expect(inbox.calls(#wikiSearch), isEmpty);
     expect(inbox.calls(#wikiList), hasLength(1));

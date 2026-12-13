@@ -12,12 +12,12 @@ import 'package:krill_app/mobile/machines_store.dart';
 import 'package:krill_app/mobile/mobile_home.dart';
 import 'package:krill_app/mobile/session_list.dart';
 import 'package:krill_app/model/machine_state.dart';
-import 'package:krill_app/model/protocol.dart';
 import 'package:krill_app/push/android_push.dart';
 import 'package:krill_app/push/push_service.dart';
 import 'package:krill_app/src/rust/api/inbox/views.dart';
 import 'package:krill_app/src/rust/api/machines.dart';
 import 'package:krill_app/src/rust/api/session.dart';
+import 'package:krill_app/src/rust/api/watch/event.dart';
 import 'package:krill_app/src/rust/api/wiki/views.dart';
 import 'package:krill_app/widgets/patch_view.dart';
 import 'package:material_ui/material_ui.dart';
@@ -77,7 +77,7 @@ class _Machine extends MachineState {
   InboxItemView item;
   bool live;
   final fake = FakeSession();
-  final events = StreamController<JsonObject>.broadcast();
+  final eventController = StreamController<WatchEvent>.broadcast();
   InboxBadge? badge;
 
   /// Names of the typed calls made so far, oldest first.
@@ -101,7 +101,7 @@ class _Machine extends MachineState {
   InboxBadge? get inboxBadge => badge;
 
   @override
-  Stream<JsonObject> get rawEvents => events.stream;
+  Stream<WatchEvent> get events => eventController.stream;
 
   @override
   ConnectionPhase get phase =>
@@ -121,7 +121,7 @@ class _Machine extends MachineState {
   @override
   void dispose() {
     badge?.dispose();
-    unawaited(events.close());
+    unawaited(eventController.close());
     super.dispose();
   }
 }
@@ -352,12 +352,12 @@ void main() {
     await _mount(tester, InboxScreen(fleet: fleet));
     await tester.tap(find.text('Wiki'));
     await tester.pumpAndSettle();
-    expect(a.events.hasListener, isTrue);
-    expect(b.events.hasListener, isTrue);
+    expect(a.eventController.hasListener, isTrue);
+    expect(b.eventController.hasListener, isTrue);
     expect(a.calls, contains(#wikiList));
     await tester.pumpWidget(const SizedBox.shrink());
-    expect(a.events.hasListener, isFalse);
-    expect(b.events.hasListener, isFalse);
+    expect(a.eventController.hasListener, isFalse);
+    expect(b.eventController.hasListener, isFalse);
   });
 
   testWidgets('phone_review_wraps_patch_and_keeps_actions_above_safe_area', (

@@ -101,7 +101,7 @@ class _ChangesScreenState extends State<ChangesScreen> {
     _model = ScmModel(
       rpc: rpc.rpc,
       guardStatus: _guardStatus,
-      raw: rpc.rawEvents,
+      events: rpc.events,
       reconnected: rpc.reconnected,
       path: widget.root,
     );
@@ -186,7 +186,7 @@ class _ChangesScreenState extends State<ChangesScreen> {
             body: SafeArea(
               child: GitLogView(
                 rpc: rpc.rpc,
-                raw: rpc.rawEvents,
+                events: rpc.events,
                 path: path,
                 model: model,
                 phone: true,

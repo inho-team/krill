@@ -6,6 +6,7 @@ import 'package:krill_app/l10n/delegates.dart';
 import 'package:krill_app/model/protocol.dart';
 import 'package:krill_app/src/rust/api/inbox.dart';
 import 'package:krill_app/src/rust/api/inbox/views.dart';
+import 'package:krill_app/src/rust/api/watch/event.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/fake_inbox.dart';
@@ -69,7 +70,7 @@ void main() {
           body: DecisionReview(
             decision: 7,
             rpc: inbox.rpc,
-            raw: inbox.events.stream,
+            events: inbox.events.stream,
           ),
         ),
       ),
@@ -206,10 +207,10 @@ void main() {
   testWidgets('inbox_event_reloads_the_linked_decision', (tester) async {
     await open(tester);
     result = _result(status: 'cancelled');
-    inbox.events.add({'type': 'inbox', 'id': 13});
+    inbox.events.add(const WatchEvent.inbox(id: 13));
     await tester.pumpAndSettle();
     expect(inbox.session.calls, hasLength(1));
-    inbox.events.add({'type': 'inbox', 'id': 12});
+    inbox.events.add(const WatchEvent.inbox(id: 12));
     await tester.pumpAndSettle();
     expect(inbox.session.calls, hasLength(2));
     expect(find.text('This decision was cancelled.'), findsOneWidget);

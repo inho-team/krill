@@ -1428,7 +1428,7 @@ class _DesktopShellState extends State<DesktopShell> {
                 branch: _branch,
                 firstFocus: _panelFocus,
                 refresh: _panelRefresh,
-                rawEvents: _machine.rawEvents,
+                events: _machine.events,
                 reconnected: _machine.reconnected,
                 onScmNotice: _showScmNotice,
                 editorBody: switch ((kind, _intel)) {

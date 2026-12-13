@@ -4,11 +4,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
 import '../model/action_key.dart';
-import '../model/event_filter.dart';
 import '../model/protocol.dart';
 import '../model/rpc_text.dart';
 import '../src/rust/api/inbox/views.dart';
 import '../src/rust/api/session.dart' show Session;
+import '../src/rust/api/watch/event.dart';
 import '../theme/tokens.dart';
 import 'review_frame.dart';
 
@@ -22,14 +22,14 @@ class BotMemoryReview extends StatefulWidget {
   const BotMemoryReview({
     super.key,
     required this.rpc,
-    required this.raw,
+    required this.events,
     this.brokenBot,
     this.inboxId,
     this.header,
   });
 
   final SessionRpc rpc;
-  final Stream<JsonObject> raw;
+  final Stream<WatchEvent> events;
   final String? brokenBot;
   final int? inboxId;
   final Widget? header;
@@ -39,7 +39,7 @@ class BotMemoryReview extends StatefulWidget {
 }
 
 class _BotMemoryReviewState extends State<BotMemoryReview> {
-  StreamSubscription<JsonObject>? _events;
+  StreamSubscription<WatchEvent>? _events;
   Object _binding = Object();
   Object? _read;
   Object? _readError;
@@ -74,12 +74,13 @@ class _BotMemoryReviewState extends State<BotMemoryReview> {
   @override
   void didUpdateWidget(covariant BotMemoryReview oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.raw != widget.raw || oldWidget.inboxId != widget.inboxId) {
+    if (oldWidget.events != widget.events ||
+        oldWidget.inboxId != widget.inboxId) {
       unawaited(_events?.cancel());
       _listen();
     }
     if (oldWidget.rpc != widget.rpc ||
-        oldWidget.raw != widget.raw ||
+        oldWidget.events != widget.events ||
         oldWidget.inboxId != widget.inboxId ||
         oldWidget.brokenBot != widget.brokenBot) {
       _binding = Object();
@@ -100,8 +101,9 @@ class _BotMemoryReviewState extends State<BotMemoryReview> {
   }
 
   void _listen() {
-    _events = eventsOf(widget.raw, const {'inbox'}).listen((event) {
-      if (widget.inboxId != null && event['id'] != widget.inboxId) return;
+    _events = widget.events.listen((event) {
+      if (event is! WatchEvent_Inbox) return;
+      if (widget.inboxId != null && event.id != widget.inboxId) return;
       if (_sending) {
         _refreshAfterSend = true;
       } else {

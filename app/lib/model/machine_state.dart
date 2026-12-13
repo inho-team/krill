@@ -9,6 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge.dart';
 import '../inbox/inbox_badge.dart';
 import '../src/rust/api/session.dart';
 import '../src/rust/api/watch.dart';
+import '../src/rust/api/watch/event.dart';
 import 'protocol.dart';
 
 enum ConnectionPhase { connecting, live, reconnecting }
@@ -36,16 +37,23 @@ class MachineState extends ChangeNotifier {
   bool _disposed = false;
   Object? _lastError;
   StreamController<JsonObject>? _rawEvents;
+  StreamController<WatchEvent>? _events;
   StreamController<void>? _reconnected;
   // Rust reports a reconnect before the live state it belongs to.
   bool _pendingReconnected = false;
   InboxBadge? _inboxBadge;
 
+  /// Daemon events as decoded JSON, for desktop readers of kinds that have
+  /// no typed form. Lines are decoded only while this has a listener.
   Stream<JsonObject> get rawEvents => _disposed
       ? _rawEvents?.stream ?? const Stream.empty()
       : (_rawEvents ??= StreamController.broadcast()).stream;
-  Stream<DocEvent> get docEvents =>
-      rawEvents.where((event) => event['type'] == 'doc').map(DocEvent.fromJson);
+
+  /// Daemon events that Rust decoded, for shared and mobile readers.
+  Stream<WatchEvent> get events => _disposed
+      ? _events?.stream ?? const Stream.empty()
+      : (_events ??= StreamController.broadcast()).stream;
+  Stream<DocEvent> get docEvents => events.docEvents;
   Stream<void> get reconnected => _disposed
       ? _reconnected?.stream ?? const Stream.empty()
       : (_reconnected ??= StreamController.broadcast()).stream;
@@ -127,8 +135,9 @@ class MachineState extends ChangeNotifier {
     switch (update) {
       case WatchUpdate_State(:final field0):
         _apply(field0);
-      case WatchUpdate_Event(:final field0):
-        _forward(field0);
+      case WatchUpdate_Event(:final raw, :final typed):
+        if (typed != null) _events?.add(typed);
+        _forward(raw);
       case WatchUpdate_Reconnected():
         _pendingReconnected = true;
     }
@@ -153,7 +162,7 @@ class MachineState extends ChangeNotifier {
         _reconnected?.add(null);
       }
       if (_session != null) {
-        _inboxBadge ??= InboxBadge(rpc, rawEvents, reconnected)
+        _inboxBadge ??= InboxBadge(rpc, events, reconnected)
           ..addListener(notifyListeners);
       }
     } else {
@@ -201,6 +210,7 @@ class MachineState extends ChangeNotifier {
   }
 
   void _forward(String line) {
+    if (_rawEvents?.hasListener != true) return;
     final JsonObject event;
     try {
       event = jsonDecode(line) as JsonObject;
@@ -228,6 +238,7 @@ class MachineState extends ChangeNotifier {
     _session?.dispose();
     _session = null;
     unawaited(_rawEvents?.close());
+    unawaited(_events?.close());
     unawaited(_reconnected?.close());
     super.dispose();
   }

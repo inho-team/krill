@@ -10,6 +10,7 @@ import 'package:krill_app/mobile/machines_store.dart';
 import 'package:krill_app/model/machine_state.dart';
 import 'package:krill_app/model/protocol.dart';
 import 'package:krill_app/src/rust/api/chat.dart';
+import 'package:krill_app/src/rust/api/chat/channel.dart';
 import 'package:krill_app/src/rust/api/machines.dart';
 import 'package:krill_app/src/rust/api/session.dart' show Session;
 import 'package:material_ui/material_ui.dart';
@@ -131,7 +132,7 @@ Future<void> _mount(
   WidgetTester tester,
   _Machine machine, {
   String? appDir,
-  Future<ChatFeed> Function(Session?, BigInt?)? openChat,
+  Future<ChatFeed> Function(Session?, int?)? openChat,
 }) async {
   final store = MachinesStore(
     appDir: appDir,
@@ -327,7 +328,7 @@ void main() {
           );
         },
       );
-      final cursors = <BigInt?>[];
+      final cursors = <int?>[];
       await _mount(
         tester,
         machine,
@@ -337,7 +338,7 @@ void main() {
         },
       );
       expect(requests, [null]);
-      expect(cursors, [BigInt.from(60)]);
+      expect(cursors, [60]);
       expect(find.text('Message 60'), findsOneWidget);
 
       final scrollable = find.descendant(
@@ -449,8 +450,8 @@ void main() {
   testWidgets('live_items_with_odd_roles_and_missing_fields_still_render', (
     tester,
   ) async {
-    final lines = StreamController<String>();
-    addTearDown(lines.close);
+    final updates = StreamController<ChatUpdateView>();
+    addTearDown(updates.close);
     await _mount(
       tester,
       _Machine(
@@ -458,13 +459,40 @@ void main() {
         history: (_) =>
             ChatPageView(entries: [_row(1)], resume: 1, session: 'fixture'),
       ),
-      openChat: (_, _) async => ChatFeed(lines.stream, () async {}),
+      openChat: (_, _) async => ChatFeed(updates.stream, () async {}),
     );
-    lines.add(
-      '{"type":"entry","cursor":2,"item":{"type":"message","role":"system","text":"odd role"}}',
+    // Rust reads odd roles as assistant and missing fields as empty
+    // (chat_update_reads_entries_like_history_rows); these are its results.
+    updates.add(
+      const ChatUpdateView.entry(
+        ChatRowView(
+          cursor: 2,
+          item: ChatItemView.message(
+            role: ChatRoleView.assistant,
+            text: 'odd role',
+          ),
+          truncated: false,
+        ),
+      ),
     );
-    lines.add('{"type":"entry","cursor":3,"item":{"type":"tool_call"}}');
-    lines.add('{"type":"entry","cursor":4,"item":{"text":"no type"}}');
+    updates.add(
+      const ChatUpdateView.entry(
+        ChatRowView(
+          cursor: 3,
+          item: ChatItemView.toolCall(name: '', summary: ''),
+          truncated: false,
+        ),
+      ),
+    );
+    updates.add(
+      const ChatUpdateView.entry(
+        ChatRowView(
+          cursor: 4,
+          item: ChatItemView.unknown(kind: ''),
+          truncated: false,
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Message 1'), findsOneWidget);
     expect(find.text('odd role'), findsOneWidget);

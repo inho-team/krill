@@ -4,11 +4,13 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'doc.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 
 import 'session.dart';
+import 'watch/event.dart';
 part 'watch.freezed.dart';
 
 // These functions are ignored because they are not marked as `pub`: `client_error`, `close_in_background`, `current`, `lock`, `wire_name`
@@ -308,8 +310,15 @@ sealed class WatchUpdate with _$WatchUpdate {
   /// The observable state changed.
   const factory WatchUpdate.state(WatchSnapshot field0) = WatchUpdate_State;
 
-  /// A raw event line as received from the daemon.
-  const factory WatchUpdate.event(String field0) = WatchUpdate_Event;
+  /// An event line as received from the daemon, with its typed form.
+  const factory WatchUpdate.event({
+    /// The line exactly as the daemon sent it.
+    required String raw,
+
+    /// The decoded event, or none for kinds the app does not read and
+    /// for lines that do not decode.
+    WatchEvent? typed,
+  }) = WatchUpdate_Event;
 
   /// The first snapshot after a reconnect arrived; sent before its `State`.
   const factory WatchUpdate.reconnected() = WatchUpdate_Reconnected;

@@ -1,8 +1,9 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:krill_app/editor/mobile/diagnostics_feed.dart';
 import 'package:krill_app/editor/mobile/mobile_doc.dart';
 import 'package:krill_app/editor/protocol.dart';
-import 'package:krill_app/model/protocol.dart';
 
 import 'diff_screen_test.dart' show absolute, diffDaemon;
 
@@ -10,10 +11,10 @@ void main() {
   test('feeds_diagnostics_events_verbatim', () async {
     final daemon = diffDaemon();
     addTearDown(daemon.dispose);
-    final received = <JsonObject>[];
+    final received = <String>[];
     final feed = MobileDiagnosticsFeed(
-      rawEvents: daemon.rawEvents,
-      onLspEvent: received.add,
+      events: daemon.events,
+      onPublish: received.add,
     );
     addTearDown(feed.dispose);
     final event = {
@@ -22,18 +23,16 @@ void main() {
     };
     daemon.emitLsp(event);
     await Future<void>.delayed(Duration.zero);
-    expect(received, [
-      {'type': 'lsp', ...event},
-    ]);
+    expect(received, [jsonEncode(event['params'])]);
   });
 
   test('ignores_other_methods_and_server_requests', () async {
     final daemon = diffDaemon();
     addTearDown(daemon.dispose);
-    final received = <JsonObject>[];
+    final received = <String>[];
     final feed = MobileDiagnosticsFeed(
-      rawEvents: daemon.rawEvents,
-      onLspEvent: received.add,
+      events: daemon.events,
+      onPublish: received.add,
     );
     addTearDown(feed.dispose);
     daemon.emitLsp({'method': 'window/logMessage'});

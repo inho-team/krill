@@ -1,5 +1,6 @@
 import '../model/protocol.dart';
-import '../src/rust/api/doc.dart' show HolderView;
+import '../src/rust/api/doc.dart' show HolderView, TextChangeView;
+import '../src/rust/api/watch/event.dart';
 
 class Pos {
   const Pos(this.line, this.character);
@@ -58,18 +59,22 @@ class DocEvent {
     this.newPath,
   });
 
-  factory DocEvent.fromJson(JsonObject json) => DocEvent(
-    path: json['path'] as String,
-    kind: DocEventKind.values.byName(json['kind'] as String),
-    version: json['version'] as int,
-    dirty: json['dirty'] as bool?,
-    changes: (json['changes'] as List?)
-        ?.cast<JsonObject>()
-        .map(Change.fromJson)
-        .toList(),
-    holder: _holder(json['holder']),
-    diskHash: json['disk_hash'] as String?,
-    newPath: json['new_path'] as String?,
+  /// Reads a document event that Rust decoded.
+  factory DocEvent.fromView(WatchEvent_Doc event) => DocEvent(
+    path: event.path,
+    kind: switch (event.kind) {
+      DocEventKindView.changed => DocEventKind.changed,
+      DocEventKindView.lease => DocEventKind.lease,
+      DocEventKindView.disk => DocEventKind.disk,
+      DocEventKindView.saved => DocEventKind.saved,
+      DocEventKindView.renamed => DocEventKind.renamed,
+    },
+    version: event.version,
+    dirty: event.dirty,
+    changes: event.changes?.map(_change).toList(),
+    holder: event.holder,
+    diskHash: event.diskHash,
+    newPath: event.newPath,
   );
 
   final String path;
@@ -95,12 +100,24 @@ class DocEvent {
   };
 }
 
-HolderView? _holder(Object? json) => json == null
-    ? null
-    : HolderView(
-        conn: (json as JsonObject)['conn'] as String,
-        device: json['device'] as String,
-      );
+Change _change(TextChangeView change) => Change(
+  range: switch (change.range) {
+    final range? => DocRange(
+      Pos(range.start.line, range.start.character),
+      Pos(range.end.line, range.end.character),
+    ),
+    null => null,
+  },
+  text: change.text,
+);
+
+extension DocEventStream on Stream<WatchEvent> {
+  /// The document events among typed daemon events.
+  Stream<DocEvent> get docEvents =>
+      where((event) => event is WatchEvent_Doc)
+          .cast<WatchEvent_Doc>()
+          .map(DocEvent.fromView);
+}
 
 class BlameLine {
   factory BlameLine.fromJson(JsonObject json) => BlameLine(

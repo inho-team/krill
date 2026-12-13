@@ -3,9 +3,9 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../model/action_key.dart';
-import '../model/event_filter.dart';
 import '../model/protocol.dart';
 import '../src/rust/api/inbox/views.dart';
+import '../src/rust/api/watch/event.dart';
 
 /// What the Inbox needs to know about an item beyond its wire fields.
 extension InboxItemReview on InboxItemView {
@@ -25,14 +25,14 @@ Future<InboxItemView> markInboxDone(SessionRpc rpc, InboxItemView item) =>
 
 /// Owns the list subscription. Call [reload] when the Inbox first opens.
 class InboxModel extends ChangeNotifier {
-  InboxModel(this._rpc, Stream<JsonObject> raw) {
-    _events = eventsOf(raw, const {'inbox'}).listen((_) {
+  InboxModel(this._rpc, Stream<WatchEvent> events) {
+    _events = events.where((event) => event is WatchEvent_Inbox).listen((_) {
       unawaited(reload());
     });
   }
 
   final SessionRpc _rpc;
-  late final StreamSubscription<JsonObject> _events;
+  late final StreamSubscription<WatchEvent> _events;
   List<InboxItemView> _items = const [];
   Object? _request;
   Object? _error;

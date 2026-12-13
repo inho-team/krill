@@ -3,10 +3,10 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../model/action_key.dart';
-import '../model/event_filter.dart';
 import '../model/protocol.dart';
 import '../src/rust/api/git/views.dart';
 import '../src/rust/api/session.dart' show Session;
+import '../src/rust/api/watch/event.dart';
 
 /// The `kind` of a push job in [GitJobView.kind].
 const _pushJobKind = 'push';
@@ -104,12 +104,12 @@ final class ScmPickConflict extends ScmNotice {
 class ScmModel extends ChangeNotifier {
   ScmModel({
     required this.rpc,
-    required Stream<JsonObject> raw,
+    required Stream<WatchEvent> events,
     required this.path,
     Stream<void> reconnected = const Stream<void>.empty(),
     this.guardStatus,
   }) {
-    _events = eventsOf(raw, const {'git_changed', 'git_job'}).listen(_onEvent);
+    _events = events.listen(_onEvent);
     _reconnections = reconnected.listen((_) {
       _checkJob();
       unawaited(reload());
@@ -122,7 +122,7 @@ class ScmModel extends ChangeNotifier {
 
   /// Lets a screen observe each status read, such as to show its failure.
   final StatusGuard? guardStatus;
-  late final StreamSubscription<JsonObject> _events;
+  late final StreamSubscription<WatchEvent> _events;
   late final StreamSubscription<void> _reconnections;
   final _notices = StreamController<ScmNotice>.broadcast();
   bool _disposed = false;
@@ -246,13 +246,16 @@ class ScmModel extends ChangeNotifier {
     }
   }
 
-  void _onEvent(JsonObject event) {
+  void _onEvent(WatchEvent event) {
     final root = _status?.root;
-    if (root == null || root.isEmpty || event['root'] != root) return;
-    if (event['type'] == 'git_changed') {
-      unawaited(reload());
-    } else if (_startingJob || event['job'] == _runningJob) {
-      _checkJob();
+    if (root == null || root.isEmpty) return;
+    switch (event) {
+      case WatchEvent_GitChanged(root: final changed) when changed == root:
+        unawaited(reload());
+      case WatchEvent_GitJob(root: final changed, :final job)
+          when changed == root && (_startingJob || job == _runningJob):
+        _checkJob();
+      default:
     }
   }
 

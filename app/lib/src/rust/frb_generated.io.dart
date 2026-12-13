@@ -4,6 +4,7 @@
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
 import 'api/chat.dart';
+import 'api/chat/channel.dart';
 import 'api/doc.dart';
 import 'api/editor.dart';
 import 'api/editor/lsp.dart';
@@ -16,6 +17,7 @@ import 'api/session.dart';
 import 'api/term_size.dart';
 import 'api/terminal.dart';
 import 'api/watch.dart';
+import 'api/watch/event.dart';
 import 'api/wiki.dart';
 import 'api/wiki/views.dart';
 
@@ -34,6 +36,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     required super.generalizedFrbRustBinding,
     required super.portManager,
   });
+
+  CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_ChatChannelPtr => wire
+      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannelPtr;
 
   CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_DiagnosticsPtr => wire
@@ -61,6 +67,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   AnyhowException dco_decode_AnyhowException(dynamic raw);
+
+  @protected
+  ChatChannel
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannel(
+    dynamic raw,
+  );
 
   @protected
   Diagnostics
@@ -95,6 +107,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   Terminal
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminal(
+    dynamic raw,
+  );
+
+  @protected
+  ChatChannel
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannel(
     dynamic raw,
   );
 
@@ -135,6 +153,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ChatChannel
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannel(
+    dynamic raw,
+  );
+
+  @protected
   Diagnostics
   dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDiagnostics(
     dynamic raw,
@@ -167,6 +191,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   Terminal
   dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminal(
+    dynamic raw,
+  );
+
+  @protected
+  RustStreamSink<ChatUpdateView> dco_decode_StreamSink_chat_update_view_Sse(
     dynamic raw,
   );
 
@@ -215,6 +244,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Base dco_decode_box_autoadd_base(dynamic raw);
+
+  @protected
+  bool dco_decode_box_autoadd_bool(dynamic raw);
+
+  @protected
+  ChatRowView dco_decode_box_autoadd_chat_row_view(dynamic raw);
 
   @protected
   Command dco_decode_box_autoadd_command(dynamic raw);
@@ -283,6 +318,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BigInt dco_decode_box_autoadd_u_64(dynamic raw);
 
   @protected
+  WatchEvent dco_decode_box_autoadd_watch_event(dynamic raw);
+
+  @protected
   WatchPrompt dco_decode_box_autoadd_watch_prompt(dynamic raw);
 
   @protected
@@ -311,6 +349,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ChatRowView dco_decode_chat_row_view(dynamic raw);
+
+  @protected
+  ChatUpdateView dco_decode_chat_update_view(dynamic raw);
 
   @protected
   CheckoutView dco_decode_checkout_view(dynamic raw);
@@ -353,6 +394,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DiagnosticCounts dco_decode_diagnostic_counts(dynamic raw);
+
+  @protected
+  DocEventKindView dco_decode_doc_event_kind_view(dynamic raw);
 
   @protected
   DocLeaseView dco_decode_doc_lease_view(dynamic raw);
@@ -616,6 +660,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AttachInfo? dco_decode_opt_box_autoadd_attach_info(dynamic raw);
 
   @protected
+  bool? dco_decode_opt_box_autoadd_bool(dynamic raw);
+
+  @protected
   Command? dco_decode_opt_box_autoadd_command(dynamic raw);
 
   @protected
@@ -673,7 +720,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw);
 
   @protected
+  WatchEvent? dco_decode_opt_box_autoadd_watch_event(dynamic raw);
+
+  @protected
   WatchPrompt? dco_decode_opt_box_autoadd_watch_prompt(dynamic raw);
+
+  @protected
+  List<TextChangeView>? dco_decode_opt_list_text_change_view(dynamic raw);
 
   @protected
   OutputBatch dco_decode_output_batch(dynamic raw);
@@ -778,6 +831,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BigInt dco_decode_usize(dynamic raw);
 
   @protected
+  WatchEvent dco_decode_watch_event(dynamic raw);
+
+  @protected
   WatchPhase dco_decode_watch_phase(dynamic raw);
 
   @protected
@@ -826,6 +882,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
 
   @protected
+  ChatChannel
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannel(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Diagnostics
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDiagnostics(
     SseDeserializer deserializer,
@@ -858,6 +920,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   Terminal
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminal(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ChatChannel
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannel(
     SseDeserializer deserializer,
   );
 
@@ -898,6 +966,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ChatChannel
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannel(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Diagnostics
   sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDiagnostics(
     SseDeserializer deserializer,
@@ -930,6 +1004,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   Terminal
   sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminal(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RustStreamSink<ChatUpdateView> sse_decode_StreamSink_chat_update_view_Sse(
     SseDeserializer deserializer,
   );
 
@@ -978,6 +1057,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Base sse_decode_box_autoadd_base(SseDeserializer deserializer);
+
+  @protected
+  bool sse_decode_box_autoadd_bool(SseDeserializer deserializer);
+
+  @protected
+  ChatRowView sse_decode_box_autoadd_chat_row_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   Command sse_decode_box_autoadd_command(SseDeserializer deserializer);
@@ -1070,6 +1157,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer);
 
   @protected
+  WatchEvent sse_decode_box_autoadd_watch_event(SseDeserializer deserializer);
+
+  @protected
   WatchPrompt sse_decode_box_autoadd_watch_prompt(SseDeserializer deserializer);
 
   @protected
@@ -1102,6 +1192,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ChatRowView sse_decode_chat_row_view(SseDeserializer deserializer);
+
+  @protected
+  ChatUpdateView sse_decode_chat_update_view(SseDeserializer deserializer);
 
   @protected
   CheckoutView sse_decode_checkout_view(SseDeserializer deserializer);
@@ -1150,6 +1243,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DiagnosticCounts sse_decode_diagnostic_counts(SseDeserializer deserializer);
+
+  @protected
+  DocEventKindView sse_decode_doc_event_kind_view(SseDeserializer deserializer);
 
   @protected
   DocLeaseView sse_decode_doc_lease_view(SseDeserializer deserializer);
@@ -1451,6 +1547,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer);
+
+  @protected
   Command? sse_decode_opt_box_autoadd_command(SseDeserializer deserializer);
 
   @protected
@@ -1530,7 +1629,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer);
 
   @protected
+  WatchEvent? sse_decode_opt_box_autoadd_watch_event(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   WatchPrompt? sse_decode_opt_box_autoadd_watch_prompt(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<TextChangeView>? sse_decode_opt_list_text_change_view(
     SseDeserializer deserializer,
   );
 
@@ -1637,6 +1746,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BigInt sse_decode_usize(SseDeserializer deserializer);
 
   @protected
+  WatchEvent sse_decode_watch_event(SseDeserializer deserializer);
+
+  @protected
   WatchPhase sse_decode_watch_phase(SseDeserializer deserializer);
 
   @protected
@@ -1695,6 +1807,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannel(
+    ChatChannel self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDiagnostics(
     Diagnostics self,
     SseSerializer serializer,
@@ -1732,6 +1851,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminal(
     Terminal self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannel(
+    ChatChannel self,
     SseSerializer serializer,
   );
 
@@ -1779,6 +1905,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannel(
+    ChatChannel self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDiagnostics(
     Diagnostics self,
     SseSerializer serializer,
@@ -1816,6 +1949,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void
   sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminal(
     Terminal self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_StreamSink_chat_update_view_Sse(
+    RustStreamSink<ChatUpdateView> self,
     SseSerializer serializer,
   );
 
@@ -1874,6 +2013,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_box_autoadd_base(Base self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_chat_row_view(
+    ChatRowView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_command(Command self, SseSerializer serializer);
@@ -1987,6 +2135,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_watch_event(
+    WatchEvent self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_watch_prompt(
     WatchPrompt self,
     SseSerializer serializer,
@@ -2024,6 +2178,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_chat_row_view(ChatRowView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_chat_update_view(
+    ChatUpdateView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_checkout_view(CheckoutView self, SseSerializer serializer);
@@ -2088,6 +2248,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_diagnostic_counts(
     DiagnosticCounts self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_doc_event_kind_view(
+    DocEventKindView self,
     SseSerializer serializer,
   );
 
@@ -2478,6 +2644,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_box_autoadd_command(
     Command? self,
     SseSerializer serializer,
@@ -2577,8 +2746,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_watch_event(
+    WatchEvent? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_watch_prompt(
     WatchPrompt? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_list_text_change_view(
+    List<TextChangeView>? self,
     SseSerializer serializer,
   );
 
@@ -2709,6 +2890,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_usize(BigInt self, SseSerializer serializer);
 
   @protected
+  void sse_encode_watch_event(WatchEvent self, SseSerializer serializer);
+
+  @protected
   void sse_encode_watch_phase(WatchPhase self, SseSerializer serializer);
 
   @protected
@@ -2779,6 +2963,40 @@ class RustLibWire implements BaseWire {
   /// The symbols are looked up in [dynamicLibrary].
   RustLibWire(ffi.DynamicLibrary dynamicLibrary)
     : _lookup = dynamicLibrary.lookup;
+
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannel(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannel(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannelPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_krill_app_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannel',
+      );
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannel =
+      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannelPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannel(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannel(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannelPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_krill_app_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannel',
+      );
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannel =
+      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannelPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
 
   void
   rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDiagnostics(

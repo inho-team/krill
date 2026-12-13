@@ -6,6 +6,7 @@ import 'package:krill_app/model/protocol.dart';
 import 'package:krill_app/src/rust/api/inbox/views.dart';
 import 'package:krill_app/src/rust/api/session.dart';
 import 'package:krill_app/src/rust/api/terminal.dart';
+import 'package:krill_app/src/rust/api/watch/event.dart';
 import 'package:krill_app/src/rust/api/wiki/views.dart';
 
 import '../support/fake_inbox.dart';
@@ -167,7 +168,7 @@ class InboxDesktopMachine extends FakeDesktopMachine {
   }
 
   final bool includeBatch;
-  final events = StreamController<JsonObject>.broadcast();
+  final eventController = StreamController<WatchEvent>.broadcast();
   final inboxFake = FakeSession();
   static final item = inboxItem(
     7,
@@ -181,7 +182,7 @@ class InboxDesktopMachine extends FakeDesktopMachine {
   InboxBadge? inboxBadge;
 
   @override
-  Stream<JsonObject> get rawEvents => events.stream;
+  Stream<WatchEvent> get events => eventController.stream;
 
   @override
   Layout get layout => Layout(
@@ -202,7 +203,7 @@ class InboxDesktopMachine extends FakeDesktopMachine {
   @override
   void dispose() {
     inboxBadge?.dispose();
-    unawaited(events.close());
+    unawaited(eventController.close());
     super.dispose();
   }
 }

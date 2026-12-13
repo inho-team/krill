@@ -74,6 +74,22 @@ impl From<TextChangeView> for Change {
     }
 }
 
+impl From<Change> for TextChangeView {
+    fn from(change: Change) -> Self {
+        let position = |at: Position| TextPosView {
+            line: at.line,
+            character: at.character,
+        };
+        Self {
+            range: change.range.map(|range| TextRangeView {
+                start: position(range.start),
+                end: position(range.end),
+            }),
+            text: change.text,
+        }
+    }
+}
+
 /// Current document on open or resynchronization.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DocOpenView {

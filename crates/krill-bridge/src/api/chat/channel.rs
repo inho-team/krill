@@ -1,0 +1,245 @@
+//! Live chat transcript subscriptions exported to Flutter.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread::{self, JoinHandle};
+
+use anyhow::{Result, anyhow, bail};
+use flutter_rust_bridge::frb;
+use krill_client::events::EventLines;
+use krill_protocol::agent::CHAT_SUBSCRIBE;
+use serde_json::Value;
+
+use super::{ChatRowView, WireRow};
+use crate::api::rpc::convert::unsigned;
+use crate::api::session::{RPC_TIMEOUT, Session, rpc_error};
+use crate::frb_generated::StreamSink;
+
+/// One update on a chat subscription.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ChatUpdateView {
+    /// A transcript row, read like a `chat.history` row.
+    Entry(ChatRowView),
+    /// The transcript was replaced or truncated; cursors restart at zero.
+    Reset,
+    /// Every entry available so far has been sent.
+    CaughtUp,
+}
+
+/// Receives each update; returns false once nobody is listening.
+type ChatEmit = Box<dyn FnMut(Result<ChatUpdateView>) -> bool + Send>;
+
+/// An open chat subscription whose reader starts with [`ChatChannel::updates`].
+///
+/// Closing or dropping it closes the daemon channel, which ends the reader
+/// even while the agent is idle.
+#[frb(opaque)]
+pub struct ChatChannel {
+    lines: Arc<EventLines>,
+    closed: Arc<AtomicBool>,
+    reader: Mutex<Option<JoinHandle<()>>>,
+    started: AtomicBool,
+}
+
+impl Session {
+    /// Opens a chat subscription for terminal `id`, resuming after `cursor`.
+    ///
+    /// # Errors
+    /// Returns `rpc:<code>:<message>` when the daemon rejects the request
+    /// (for example `no_transcript`), `range:cursor:<value>` for a negative
+    /// cursor, or a transport error.
+    pub fn chat_subscribe(&self, id: u32, cursor: Option<i64>) -> Result<ChatChannel> {
+        let cursor = cursor.map(|value| unsigned(value, "cursor")).transpose()?;
+        let lines = EventLines::chat(self.client(), id, cursor, RPC_TIMEOUT).map_err(rpc_error)?;
+        Ok(ChatChannel {
+            lines: Arc::new(lines),
+            closed: Arc::new(AtomicBool::new(false)),
+            reader: Mutex::new(None),
+            started: AtomicBool::new(false),
+        })
+    }
+}
+
+impl ChatChannel {
+    /// Delivers updates to the sink until the channel closes.
+    ///
+    /// A malformed entry arrives as a stream error and reading continues;
+    /// an unexpected end of the channel arrives as a final `closed:` error.
+    ///
+    /// # Errors
+    /// Returns an error if updates were already started or the reader thread
+    /// cannot start.
+    pub fn updates(&self, sink: StreamSink<ChatUpdateView>) -> Result<()> {
+        self.relay_with(Box::new(move |update| match update {
+            Ok(update) => sink.add(update).is_ok(),
+            Err(error) => sink.add_error(error).is_ok(),
+        }))
+    }
+
+    /// Starts the reader thread with a custom receiver, which returns false
+    /// once nobody is listening; [`Self::updates`] uses it with a Flutter sink.
+    ///
+    /// # Errors
+    /// Returns an error if updates were already started or the reader thread
+    /// cannot start.
+    #[frb(ignore)]
+    pub fn relay_with(
+        &self,
+        mut emit: Box<dyn FnMut(Result<ChatUpdateView>) -> bool + Send>,
+    ) -> Result<()> {
+        if self.started.swap(true, Ordering::AcqRel) {
+            bail!("chat updates already started");
+        }
+        let lines = Arc::clone(&self.lines);
+        let closed = Arc::clone(&self.closed);
+        let handle = thread::Builder::new()
+            .name("krill-bridge-chat".into())
+            .spawn(move || relay(&lines, &closed, &mut emit))?;
+        *lock(&self.reader) = Some(handle);
+        Ok(())
+    }
+
+    /// Closes the channel and ends its reader; later calls do nothing.
+    ///
+    /// Returns without waiting: the reader is joined on a one-shot thread.
+    #[frb(sync)]
+    pub fn close(&self) {
+        drop(self.shut());
+    }
+
+    fn shut(&self) -> Option<JoinHandle<()>> {
+        if self.closed.swap(true, Ordering::AcqRel) {
+            return None;
+        }
+        self.lines.close();
+        let reader = lock(&self.reader).take()?;
+        thread::Builder::new()
+            .name("krill-bridge-chat-close".into())
+            .spawn(move || drop(reader.join()))
+            .ok()
+    }
+}
+
+impl Drop for ChatChannel {
+    fn drop(&mut self) {
+        drop(self.shut());
+    }
+}
+
+/// Reads lines until the channel closes or the receiver goes away.
+fn relay(lines: &EventLines, closed: &AtomicBool, emit: &mut ChatEmit) {
+    loop {
+        let line = match lines.next_line() {
+            Ok(line) => line,
+            Err(error) => {
+                if !closed.load(Ordering::Acquire) {
+                    // The reader ends either way, so the receiver's answer does not matter.
+                    let _listening = emit(Err(anyhow!("closed:{error}")));
+                }
+                return;
+            }
+        };
+        let update = match chat_update(&line) {
+            Ok(Some(update)) => Ok(update),
+            Ok(None) => continue,
+            Err(error) => Err(error),
+        };
+        if !emit(update) {
+            // Flutter stopped listening; release the daemon channel now.
+            closed.store(true, Ordering::Release);
+            lines.close();
+            return;
+        }
+    }
+}
+
+/// Decodes one chat line; event types this app does not know are skipped,
+/// as the Dart reader skipped them.
+///
+/// # Errors
+/// Returns `decode:chat.subscribe:<error>` for malformed JSON or entries, or
+/// `range:cursor:<value>` for a cursor that does not fit an integer.
+fn chat_update(line: &str) -> Result<Option<ChatUpdateView>> {
+    let decode = |error: serde_json::Error| anyhow!("decode:{CHAT_SUBSCRIBE}:{error}");
+    let event: Value = serde_json::from_str(line).map_err(decode)?;
+    Ok(match event.get("type").and_then(Value::as_str) {
+        Some("entry") => {
+            let row: WireRow = serde_json::from_value(event).map_err(decode)?;
+            Some(ChatUpdateView::Entry(row.into_view(CHAT_SUBSCRIBE)?))
+        }
+        Some("reset") => Some(ChatUpdateView::Reset),
+        Some("caught_up") => Some(ChatUpdateView::CaughtUp),
+        _ => None,
+    })
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ChatUpdateView, chat_update};
+    use crate::api::chat::{ChatItemView, ChatRoleView, ChatRowView};
+
+    #[test]
+    fn chat_update_reads_entries_like_history_rows() {
+        assert_eq!(
+            chat_update(
+                r#"{"type":"entry","cursor":12,"at":"t","truncated":true,
+                "item":{"type":"message","role":"system","text":"hi"}}"#
+            )
+            .unwrap(),
+            Some(ChatUpdateView::Entry(ChatRowView {
+                cursor: 12,
+                item: ChatItemView::Message {
+                    role: ChatRoleView::Assistant,
+                    text: "hi".into()
+                },
+                truncated: true,
+            }))
+        );
+        assert_eq!(
+            chat_update(r#"{"type":"entry","cursor":1,"item":{"type":"thinking"}}"#).unwrap(),
+            Some(ChatUpdateView::Entry(ChatRowView {
+                cursor: 1,
+                item: ChatItemView::Unknown {
+                    kind: "thinking".into()
+                },
+                truncated: false,
+            }))
+        );
+        assert_eq!(
+            chat_update(r#"{"type":"reset"}"#).unwrap(),
+            Some(ChatUpdateView::Reset)
+        );
+        assert_eq!(
+            chat_update(r#"{"type":"caught_up"}"#).unwrap(),
+            Some(ChatUpdateView::CaughtUp)
+        );
+        assert_eq!(chat_update(r#"{"type":"later_kind"}"#).unwrap(), None);
+    }
+
+    #[test]
+    fn chat_update_rejects_malformed_entries() {
+        for (line, prefix) in [
+            (
+                r#"{"type":"entry","item":{"type":"tool_call"}}"#,
+                "decode:chat.subscribe:",
+            ),
+            (r#"{"type":"entry","cursor":1}"#, "decode:chat.subscribe:"),
+            (
+                r#"{"type":"entry","cursor":1,"item":{"type":"message"}}"#,
+                "decode:chat.subscribe:",
+            ),
+            (
+                r#"{"type":"entry","cursor":18446744073709551615,"item":{}}"#,
+                "range:cursor:",
+            ),
+            ("{oops", "decode:chat.subscribe:"),
+        ] {
+            let error = chat_update(line).unwrap_err().to_string();
+            assert!(error.starts_with(prefix), "{line}: {error}");
+        }
+    }
+}

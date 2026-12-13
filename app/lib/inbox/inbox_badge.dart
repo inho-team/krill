@@ -2,14 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
-import '../model/event_filter.dart';
 import '../model/protocol.dart';
+import '../src/rust/api/watch/event.dart';
 
 /// Tracks the open Inbox count for one machine connection.
 class InboxBadge extends ChangeNotifier {
   /// Starts counting immediately and refreshes after Inbox events or reconnects.
-  InboxBadge(this._rpc, Stream<JsonObject> raw, Stream<void> reconnected) {
-    _events = eventsOf(raw, const {'inbox'}).listen((_) {
+  InboxBadge(this._rpc, Stream<WatchEvent> events, Stream<void> reconnected) {
+    _events = events.where((event) => event is WatchEvent_Inbox).listen((_) {
       _timer?.cancel();
       _timer = Timer(const Duration(milliseconds: 500), _refresh);
     });
@@ -18,7 +18,7 @@ class InboxBadge extends ChangeNotifier {
   }
 
   final SessionRpc _rpc;
-  late final StreamSubscription<JsonObject> _events;
+  late final StreamSubscription<WatchEvent> _events;
   late final StreamSubscription<void> _reconnected;
   Timer? _timer;
   Object? _pendingRequest;

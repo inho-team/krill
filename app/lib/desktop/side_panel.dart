@@ -8,6 +8,7 @@ import '../model/protocol.dart';
 import '../scm/scm_model.dart';
 import '../scm/scm_panel.dart';
 import '../src/rust/api/git/views.dart';
+import '../src/rust/api/watch/event.dart';
 import '../theme/tokens.dart';
 import '../widgets/icon_button.dart';
 import '../widgets/patch_view.dart';
@@ -30,7 +31,7 @@ class SidePanel extends StatefulWidget {
     this.onGitRoot,
     this.onOpenLog,
     this.onScmNotice,
-    this.rawEvents = const Stream<JsonObject>.empty(),
+    this.events = const Stream<WatchEvent>.empty(),
     this.reconnected = const Stream<void>.empty(),
     this.editorBody,
   });
@@ -50,7 +51,7 @@ class SidePanel extends StatefulWidget {
   final Widget? editorBody;
   final VoidCallback? onOpenLog;
   final ValueChanged<ScmNotice>? onScmNotice;
-  final Stream<JsonObject> rawEvents;
+  final Stream<WatchEvent> events;
   final Stream<void> reconnected;
 
   @override
@@ -84,7 +85,7 @@ class _SidePanelState extends State<SidePanel> {
     if (oldWidget.kind != widget.kind ||
         oldWidget.space.path != widget.space.path ||
         oldWidget.space.id != widget.space.id ||
-        oldWidget.rawEvents != widget.rawEvents ||
+        oldWidget.events != widget.events ||
         oldWidget.reconnected != widget.reconnected) {
       _disposeScm();
       _openBody();
@@ -110,7 +111,7 @@ class _SidePanelState extends State<SidePanel> {
     final scm = ScmModel(
       rpc: widget.rpc,
       guardStatus: (read) => _guardStatus(read, owner),
-      raw: widget.rawEvents,
+      events: widget.events,
       reconnected: widget.reconnected,
       path: widget.space.path,
     );

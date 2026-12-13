@@ -123,11 +123,11 @@ return reconnected(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( WatchSnapshot field0)?  state,TResult Function( String field0)?  event,TResult Function()?  reconnected,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( WatchSnapshot field0)?  state,TResult Function( String raw,  WatchEvent? typed)?  event,TResult Function()?  reconnected,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case WatchUpdate_State() when state != null:
 return state(_that.field0);case WatchUpdate_Event() when event != null:
-return event(_that.field0);case WatchUpdate_Reconnected() when reconnected != null:
+return event(_that.raw,_that.typed);case WatchUpdate_Reconnected() when reconnected != null:
 return reconnected();case _:
   return orElse();
 
@@ -146,11 +146,11 @@ return reconnected();case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( WatchSnapshot field0)  state,required TResult Function( String field0)  event,required TResult Function()  reconnected,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( WatchSnapshot field0)  state,required TResult Function( String raw,  WatchEvent? typed)  event,required TResult Function()  reconnected,}) {final _that = this;
 switch (_that) {
 case WatchUpdate_State():
 return state(_that.field0);case WatchUpdate_Event():
-return event(_that.field0);case WatchUpdate_Reconnected():
+return event(_that.raw,_that.typed);case WatchUpdate_Reconnected():
 return reconnected();}
 }
 /// A variant of `when` that fallback to returning `null`
@@ -165,11 +165,11 @@ return reconnected();}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( WatchSnapshot field0)?  state,TResult? Function( String field0)?  event,TResult? Function()?  reconnected,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( WatchSnapshot field0)?  state,TResult? Function( String raw,  WatchEvent? typed)?  event,TResult? Function()?  reconnected,}) {final _that = this;
 switch (_that) {
 case WatchUpdate_State() when state != null:
 return state(_that.field0);case WatchUpdate_Event() when event != null:
-return event(_that.field0);case WatchUpdate_Reconnected() when reconnected != null:
+return event(_that.raw,_that.typed);case WatchUpdate_Reconnected() when reconnected != null:
 return reconnected();case _:
   return null;
 
@@ -250,10 +250,14 @@ as WatchSnapshot,
 
 
 class WatchUpdate_Event extends WatchUpdate {
-  const WatchUpdate_Event(this.field0): super._();
+  const WatchUpdate_Event({required this.raw, this.typed}): super._();
 
 
- final  String field0;
+/// The line exactly as the daemon sent it.
+ final  String raw;
+/// The decoded event, or none for kinds the app does not read and
+/// for lines that do not decode.
+ final  WatchEvent? typed;
 
 /// Create a copy of WatchUpdate
 /// with the given fields replaced by the non-null parameter values.
@@ -265,18 +269,18 @@ $WatchUpdate_EventCopyWith<WatchUpdate_Event> get copyWith => _$WatchUpdate_Even
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is WatchUpdate_Event&&(identical(other.field0, field0) || other.field0 == field0));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is WatchUpdate_Event&&(identical(other.raw, raw) || other.raw == raw)&&(identical(other.typed, typed) || other.typed == typed));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,field0);
+    return Object.hash(runtimeType,raw,typed);
 }
 
 @override
 String toString() {
-    return 'WatchUpdate.event(field0: $field0)';
+    return 'WatchUpdate.event(raw: $raw, typed: $typed)';
 }
 
 
@@ -287,11 +291,11 @@ abstract mixin class $WatchUpdate_EventCopyWith<$Res> implements $WatchUpdateCop
   factory $WatchUpdate_EventCopyWith(WatchUpdate_Event value, $Res Function(WatchUpdate_Event) _then) = _$WatchUpdate_EventCopyWithImpl;
 @useResult
 $Res call({
- String field0
+ String raw, WatchEvent? typed
 });
 
 
-
+$WatchEventCopyWith<$Res>? get typed;
 
 }
 /// @nodoc
@@ -304,14 +308,27 @@ class _$WatchUpdate_EventCopyWithImpl<$Res>
 
 /// Create a copy of WatchUpdate
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') $Res call({Object? field0 = null,}) {
+@pragma('vm:prefer-inline') $Res call({Object? raw = null,Object? typed = freezed,}) {
   return _then(WatchUpdate_Event(
-null == field0 ? _self.field0 : field0 // ignore: cast_nullable_to_non_nullable
-as String,
+raw: null == raw ? _self.raw : raw // ignore: cast_nullable_to_non_nullable
+as String,typed: freezed == typed ? _self.typed : typed // ignore: cast_nullable_to_non_nullable
+as WatchEvent?,
   ));
 }
 
+/// Create a copy of WatchUpdate
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$WatchEventCopyWith<$Res>? get typed {
+    if (_self.typed == null) {
+    return null;
+  }
 
+  return $WatchEventCopyWith<$Res>(_self.typed!, (value) {
+    return _then(_self.copyWith(typed: value));
+  });
+}
 }
 
 /// @nodoc

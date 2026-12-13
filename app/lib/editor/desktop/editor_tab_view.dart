@@ -243,7 +243,7 @@ class _EditorTabViewState extends State<EditorTabView> {
     if (machine != null && kind is GitLogTab) {
       _logScm = ScmModel(
         rpc: machine.rpc,
-        raw: machine.rawEvents,
+        events: machine.events,
         path: kind.path,
         reconnected: machine.reconnected,
       );
@@ -419,7 +419,7 @@ class _EditorTabViewState extends State<EditorTabView> {
       return GitLogView(
         key: ObjectKey(_logScm),
         rpc: machine.rpc,
-        raw: machine.rawEvents,
+        events: machine.events,
         path: log.path,
         model: _logScm,
         onConflict: widget.onGitLogConflict,

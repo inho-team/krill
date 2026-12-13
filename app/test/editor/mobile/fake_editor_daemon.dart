@@ -5,9 +5,11 @@ import 'package:krill_app/editor/rpc.dart';
 import 'package:krill_app/model/machine_state.dart';
 import 'package:krill_app/model/protocol.dart';
 import 'package:krill_app/src/rust/api/session.dart' show Session;
+import 'package:krill_app/src/rust/api/watch/event.dart';
 
 import '../../support/doc_session.dart';
 import '../../support/fake_session.dart';
+import '../../support/watch_events.dart';
 
 class FakeEditorDaemon extends MachineState implements EditorRpc {
   FakeEditorDaemon({this.termsById = const {}})
@@ -40,6 +42,7 @@ class FakeEditorDaemon extends MachineState implements EditorRpc {
   final calls = <(String, JsonObject)>[];
   final replies = <String, FutureOr<JsonObject> Function(JsonObject)>{};
   final _events = StreamController<JsonObject>.broadcast();
+  final _typed = StreamController<WatchEvent>.broadcast();
   final _reconnected = StreamController<void>.broadcast();
 
   @override
@@ -48,6 +51,8 @@ class FakeEditorDaemon extends MachineState implements EditorRpc {
   ConnectionPhase get phase => ConnectionPhase.live;
   @override
   Stream<JsonObject> get rawEvents => _events.stream;
+  @override
+  Stream<WatchEvent> get events => _typed.stream;
   @override
   Stream<void> get reconnected => _reconnected.stream;
 
@@ -63,13 +68,22 @@ class FakeEditorDaemon extends MachineState implements EditorRpc {
   @override
   Future<T> rpc<T>(Future<T> Function(Session session) body) => body(typed);
 
-  void emitDoc(JsonObject event) => _events.add({'type': 'doc', ...event});
-  void emitLsp(JsonObject event) => _events.add({'type': 'lsp', ...event});
+  void emitDoc(JsonObject event) {
+    _events.add({'type': 'doc', ...event});
+    _typed.add(docEvent(event));
+  }
+
+  void emitLsp(JsonObject event) {
+    _events.add({'type': 'lsp', ...event});
+    _typed.add(lspEvent(event));
+  }
+
   void emitReconnected() => _reconnected.add(null);
 
   @override
   void dispose() {
     unawaited(_events.close());
+    unawaited(_typed.close());
     unawaited(_reconnected.close());
     super.dispose();
   }

@@ -9,6 +9,7 @@ import 'package:krill_app/mobile/mobile_home.dart';
 import 'package:krill_app/model/machine_state.dart';
 import 'package:krill_app/model/protocol.dart';
 import 'package:krill_app/push/viewing.dart';
+import 'package:krill_app/src/rust/api/chat/channel.dart';
 import 'package:krill_app/src/rust/api/machines.dart';
 import 'package:krill_app/src/rust/api/push.dart';
 import 'package:krill_app/src/rust/api/session.dart';
@@ -33,7 +34,7 @@ class _Session implements Session {
   Future<void> pushView({PushScreenView? screen}) async => reports.add(screen);
 
   @override
-  Future<Subscription> chat({required int id, BigInt? cursor}) async =>
+  Future<ChatChannel> chatSubscribe({required int id, int? cursor}) async =>
       throw Exception('No transcript in this fixture');
 
   @override

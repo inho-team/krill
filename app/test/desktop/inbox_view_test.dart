@@ -70,10 +70,10 @@ void main() {
     await tester.tap(find.text('Wiki'));
     await tester.pumpAndSettle();
     final wiki = tester.widget<WikiBrowser>(find.byType(WikiBrowser)).model;
-    expect(machine.events.hasListener, isTrue);
+    expect(machine.eventController.hasListener, isTrue);
     await tester.tap(_iconButton('Close Inbox'));
     await tester.pumpAndSettle();
-    expect(machine.events.hasListener, isFalse);
+    expect(machine.eventController.hasListener, isFalse);
     expect(() => inbox.addListener(() {}), throwsFlutterError);
     expect(() => wiki.addListener(() {}), throwsFlutterError);
   });

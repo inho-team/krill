@@ -19,7 +19,12 @@ class EditorDiagnostics extends ChangeNotifier {
         event['token'] != null) {
       return;
     }
-    final path = _backend.applyPublish(paramsJson: jsonEncode(event['params']));
+    onPublish(jsonEncode(event['params']));
+  }
+
+  /// Applies `textDocument/publishDiagnostics` parameters given as JSON text.
+  void onPublish(String paramsJson) {
+    final path = _backend.applyPublish(paramsJson: paramsJson);
     if (path != null) _changed(path);
   }
 

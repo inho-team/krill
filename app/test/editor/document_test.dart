@@ -9,9 +9,11 @@ import 'package:krill_app/editor/rpc.dart';
 import 'package:krill_app/model/protocol.dart';
 import 'package:krill_app/src/rust/api/doc.dart' show HolderView;
 import 'package:krill_app/src/rust/api/session.dart' show Session;
+import 'package:krill_app/src/rust/api/watch/event.dart';
 import 'package:re_editor/re_editor.dart';
 
 import '../support/doc_session.dart';
+import '../support/watch_events.dart';
 
 const owner = HolderView(conn: '7', device: 'local');
 const other = HolderView(conn: '8', device: 'local');
@@ -329,13 +331,15 @@ void main() {
     rpc.dirty = true;
     await doc.open();
     doc.applyEvent(
-      DocEvent.fromJson({
-        'path': path,
-        'kind': 'changed',
-        'version': 2,
-        'dirty': false,
-        'changes': [const Change(text: 'clean').toJson()],
-      }),
+      DocEvent.fromView(
+        docEvent({
+          'path': path,
+          'kind': 'changed',
+          'version': 2,
+          'dirty': false,
+          'changes': [const Change(text: 'clean').toJson()],
+        }) as WatchEvent_Doc,
+      ),
     );
     expect(doc.controller.text, 'clean');
     expect(doc.dirty, isFalse);

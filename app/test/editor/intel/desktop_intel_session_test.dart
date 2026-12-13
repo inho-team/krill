@@ -32,10 +32,10 @@ class _Bridge extends FakeIntelBridge {
 class _Machine extends MachineState {
   _Machine() : super(watch: () => throw StateError('Unused connection'));
 
-  final events = StreamController<JsonObject>.broadcast();
+  final raw = StreamController<JsonObject>.broadcast();
 
   @override
-  Stream<JsonObject> get rawEvents => events.stream;
+  Stream<JsonObject> get rawEvents => raw.stream;
 
   @override
   Future<JsonObject> call(
@@ -61,13 +61,13 @@ void main() {
       session.dispose();
       doc.dispose();
       intel.batches.close();
-      machine.events.close();
+      machine.raw.close();
       machine.dispose();
     });
 
     void publish(String message) {
       bridge.store.nextMessage = message;
-      machine.events.add({
+      machine.raw.add({
         'type': 'lsp',
         'method': 'textDocument/publishDiagnostics',
         'params': const {},

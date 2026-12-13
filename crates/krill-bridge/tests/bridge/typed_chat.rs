@@ -1,7 +1,12 @@
 //! Typed chat, terminal-size and push calls against a real daemon.
 
 use std::future::Future;
+use std::path::Path;
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::time::Duration;
 
+use krill_bridge::api::chat::channel::ChatUpdateView;
+use krill_bridge::api::chat::{ChatItemView, ChatRoleView};
 use krill_bridge::api::session::Session;
 use krill_bridge::api::term_size::SizePolicyView;
 use serde_json::json;
@@ -130,6 +135,86 @@ fn push_calls_report_daemon_errors_like_the_json_path() {
             let raw = block(session.call("push.view".into(), json!({"screen": null}).to_string()));
             let typed = block(session.push_view(None));
             assert_eq!(raw.is_ok(), typed.is_ok(), "{raw:?} vs {typed:?}");
+        },
+    );
+}
+
+/// Points terminal `id` at a Claude transcript holding one user message.
+fn transcript(session: &Session, home: &str, id: u32, text: &str) {
+    let path = Path::new(home).join("chat.jsonl");
+    let line = json!({"type": "user", "message": {"role": "user", "content": text}});
+    std::fs::write(&path, format!("{line}\n")).unwrap();
+    drop(rpc(
+        session,
+        "agent.session.report",
+        &json!({"id": id, "session": {"agent": "claude", "session_id": "s1", "transcript": path}}),
+    ));
+}
+
+#[test]
+fn chat_subscribe_streams_entries() {
+    isolated("chat_subscribe_streams_entries", |home| {
+        let session = local(home);
+        let id = spawn(&session, home, &["/bin/cat"]);
+        transcript(&session, home, id, "hello");
+        let channel = session.chat_subscribe(id, None).unwrap();
+        let (send, updates) = mpsc::channel();
+        channel
+            .relay_with(Box::new(move |update| send.send(update).is_ok()))
+            .unwrap();
+        let wait = Duration::from_secs(10);
+        match updates.recv_timeout(wait).unwrap().unwrap() {
+            ChatUpdateView::Entry(row) => {
+                assert!(row.cursor > 0);
+                assert_eq!(
+                    row.item,
+                    ChatItemView::Message {
+                        role: ChatRoleView::User,
+                        text: "hello".into()
+                    }
+                );
+            }
+            other => panic!("expected an entry, got {other:?}"),
+        }
+        assert_eq!(
+            updates.recv_timeout(wait).unwrap().unwrap(),
+            ChatUpdateView::CaughtUp
+        );
+        // The agent is idle, so only close() can end the blocked reader; its
+        // exit drops the sender and disconnects the receiver.
+        assert_eq!(
+            updates.recv_timeout(Duration::from_millis(50)).unwrap_err(),
+            RecvTimeoutError::Timeout
+        );
+        channel.close();
+        assert_eq!(
+            updates.recv_timeout(Duration::from_secs(2)).unwrap_err(),
+            RecvTimeoutError::Disconnected
+        );
+        // Closing the channel leaves the session usable.
+        drop(rpc(&session, "ls", &json!({})));
+    });
+}
+
+#[test]
+fn chat_subscribe_reports_daemon_errors_like_the_json_path() {
+    isolated(
+        "chat_subscribe_reports_daemon_errors_like_the_json_path",
+        |home| {
+            let session = local(home);
+            let id = spawn(&session, home, &["/bin/cat"]);
+            let raw = block(session.call("chat.subscribe".into(), json!({"id": id}).to_string()))
+                .unwrap_err();
+            let typed = session.chat_subscribe(id, None).err().unwrap();
+            assert_eq!(typed.to_string(), raw.to_string());
+            assert!(
+                session
+                    .chat_subscribe(id, Some(-1))
+                    .err()
+                    .unwrap()
+                    .to_string()
+                    .starts_with("range:cursor:")
+            );
         },
     );
 }

@@ -33,7 +33,7 @@ class ChatScreen extends StatefulWidget {
   final Fleet fleet;
   final SessionRef session;
   final VoidCallback onTerminal;
-  final Future<ChatFeed> Function(Session?, BigInt?)? openChat;
+  final Future<ChatFeed> Function(Session?, int?)? openChat;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();

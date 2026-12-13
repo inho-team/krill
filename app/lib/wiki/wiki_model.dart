@@ -2,21 +2,21 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
-import '../model/event_filter.dart';
 import '../model/protocol.dart';
 import '../src/rust/api/wiki/views.dart';
+import '../src/rust/api/watch/event.dart';
 
 /// Loads the list when opened. The owner disposes the model when the view closes.
 class WikiModel extends ChangeNotifier {
-  WikiModel(this.rpc, Stream<JsonObject> raw) {
-    _events = eventsOf(raw, const {'wiki'}).listen((_) {
+  WikiModel(this.rpc, Stream<WatchEvent> events) {
+    _events = events.where((event) => event is WatchEvent_Wiki).listen((_) {
       unawaited(reload());
     });
     unawaited(reload());
   }
 
   final SessionRpc rpc;
-  late final StreamSubscription<JsonObject> _events;
+  late final StreamSubscription<WatchEvent> _events;
   Timer? _searchTimer;
   Object? _listRequest;
   Object? _searchRequest;

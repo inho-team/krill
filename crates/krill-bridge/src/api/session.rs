@@ -134,17 +134,6 @@ impl Session {
         })
     }
 
-    /// Opens a stream of chat transcript events, optionally starting at a cursor.
-    ///
-    /// # Errors
-    /// Returns an error if the subscription cannot be opened.
-    pub fn chat(&self, id: u32, cursor: Option<u64>) -> Result<Subscription> {
-        let lines = EventLines::chat(&self.client, id, cursor, RPC_TIMEOUT).map_err(rpc_error)?;
-        Ok(Subscription {
-            lines: Arc::new(lines),
-        })
-    }
-
     /// Attaches a desktop viewer, receiving replay followed by live terminal output.
     ///
     /// # Errors
@@ -240,7 +229,7 @@ fn transport_unconfirmed(error: &ClientError) -> bool {
     }
 }
 
-fn rpc_error(error: ClientError) -> anyhow::Error {
+pub(crate) fn rpc_error(error: ClientError) -> anyhow::Error {
     match error {
         ClientError::Rpc(error) => match error.data {
             Some(data) => anyhow!("rpc:{}:{}\ndata:{data}", error.code, error.message),

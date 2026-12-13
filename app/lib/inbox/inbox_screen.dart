@@ -94,7 +94,7 @@ class _InboxScreenState extends State<InboxScreen> {
     for (final entry in online.entries) {
       _inboxes.putIfAbsent(entry.key, () {
         final machine = entry.value;
-        final model = InboxModel(machine.rpc, machine.rawEvents);
+        final model = InboxModel(machine.rpc, machine.events);
         unawaited(model.reload());
         model.addListener(_inboxChanged);
         return (machine, model);
@@ -113,7 +113,7 @@ class _InboxScreenState extends State<InboxScreen> {
     if (identical(machine, _wikiConnection)) return;
     _wiki?.dispose();
     _wikiConnection = machine;
-    _wiki = machine == null ? null : WikiModel(machine.rpc, machine.rawEvents);
+    _wiki = machine == null ? null : WikiModel(machine.rpc, machine.events);
   }
 
   void _inboxChanged() {
@@ -152,7 +152,7 @@ class _InboxScreenState extends State<InboxScreen> {
       (state) => InboxDetail(
         item: item,
         rpc: state.rpc,
-        raw: state.rawEvents,
+        events: state.events,
         phone: true,
       ),
       settings: RouteSettings(
@@ -208,7 +208,7 @@ class _InboxScreenState extends State<InboxScreen> {
         (state) => WikiBatchReview(
           batch: batch,
           rpc: state.rpc,
-          raw: state.rawEvents,
+          events: state.events,
           phone: true,
         ),
       );

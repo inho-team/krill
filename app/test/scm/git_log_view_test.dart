@@ -62,14 +62,18 @@ void main() {
     bool phone = false,
     VoidCallback? onConflict,
   }) async {
-    final model = ScmModel(rpc: scm.rpc, raw: scm.events.stream, path: '/repo');
+    final model = ScmModel(
+      rpc: scm.rpc,
+      events: scm.events.stream,
+      path: '/repo',
+    );
     addTearDown(model.dispose);
     await tester.pumpWidget(
       KrillApp(
         home: Scaffold(
           body: GitLogView(
             rpc: scm.rpc,
-            raw: scm.events.stream,
+            events: scm.events.stream,
             path: '/repo',
             model: model,
             phone: phone,

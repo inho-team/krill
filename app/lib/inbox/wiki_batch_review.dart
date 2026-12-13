@@ -4,11 +4,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
 import '../model/action_key.dart';
-import '../model/event_filter.dart';
 import '../model/protocol.dart';
 import '../model/rpc_text.dart';
 import '../src/rust/api/session.dart' show Session;
 import '../src/rust/api/wiki/views.dart';
+import '../src/rust/api/watch/event.dart';
 import '../theme/tokens.dart';
 import '../widgets/patch_view.dart';
 import 'review_frame.dart';
@@ -18,14 +18,14 @@ class WikiBatchReview extends StatefulWidget {
     super.key,
     required this.batch,
     required this.rpc,
-    required this.raw,
+    required this.events,
     this.header,
     this.phone = false,
   });
 
   final int batch;
   final SessionRpc rpc;
-  final Stream<JsonObject> raw;
+  final Stream<WatchEvent> events;
   final Widget? header;
   final bool phone;
 
@@ -34,7 +34,7 @@ class WikiBatchReview extends StatefulWidget {
 }
 
 class _WikiBatchReviewState extends State<WikiBatchReview> {
-  late StreamSubscription<JsonObject> _events;
+  late StreamSubscription<WatchEvent> _events;
   Object _binding = Object();
   Object? _read;
   Object? _readError;
@@ -62,13 +62,13 @@ class _WikiBatchReviewState extends State<WikiBatchReview> {
   @override
   void didUpdateWidget(covariant WikiBatchReview oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.raw != widget.raw) {
+    if (oldWidget.events != widget.events) {
       unawaited(_events.cancel());
       _listen();
     }
     if (oldWidget.batch != widget.batch ||
         oldWidget.rpc != widget.rpc ||
-        oldWidget.raw != widget.raw) {
+        oldWidget.events != widget.events) {
       _binding = Object();
       _status = null;
       _settledStatus = null;
@@ -89,8 +89,10 @@ class _WikiBatchReviewState extends State<WikiBatchReview> {
   }
 
   void _listen() {
-    _events = eventsOf(widget.raw, const {'wiki'}).listen((event) {
-      if (event['batch'] == widget.batch) unawaited(_reload());
+    _events = widget.events.listen((event) {
+      if (event case WatchEvent_Wiki(:final batch) when batch == widget.batch) {
+        unawaited(_reload());
+      }
     });
   }
 

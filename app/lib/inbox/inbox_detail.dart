@@ -5,10 +5,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
 import '../model/action_key.dart';
-import '../model/event_filter.dart';
 import '../model/protocol.dart';
 import '../model/rpc_text.dart';
 import '../src/rust/api/inbox/views.dart';
+import '../src/rust/api/watch/event.dart';
 import '../theme/tokens.dart';
 import '../widgets/status_mark.dart';
 import 'bot_memory_review.dart';
@@ -21,13 +21,13 @@ class InboxDetail extends StatefulWidget {
     super.key,
     required this.item,
     required this.rpc,
-    required this.raw,
+    required this.events,
     this.phone = false,
   });
 
   final InboxItemView item;
   final SessionRpc rpc;
-  final Stream<JsonObject> raw;
+  final Stream<WatchEvent> events;
   final bool phone;
 
   @override
@@ -36,7 +36,7 @@ class InboxDetail extends StatefulWidget {
 
 class _InboxDetailState extends State<InboxDetail> {
   late InboxItemView _item = widget.item;
-  late StreamSubscription<JsonObject> _events;
+  late StreamSubscription<WatchEvent> _events;
   Object? _request;
   Object? _mutation;
   Object? _error;
@@ -49,8 +49,10 @@ class _InboxDetailState extends State<InboxDetail> {
   }
 
   void _listen() {
-    _events = eventsOf(widget.raw, const {'inbox'}).listen((event) {
-      if (event['id'] == _item.id) unawaited(_reload());
+    _events = widget.events.listen((event) {
+      if (event case WatchEvent_Inbox(:final id) when id == _item.id) {
+        unawaited(_reload());
+      }
     });
   }
 
@@ -58,8 +60,8 @@ class _InboxDetailState extends State<InboxDetail> {
   void didUpdateWidget(covariant InboxDetail oldWidget) {
     super.didUpdateWidget(oldWidget);
     final connectionChanged =
-        oldWidget.rpc != widget.rpc || oldWidget.raw != widget.raw;
-    if (oldWidget.raw != widget.raw) {
+        oldWidget.rpc != widget.rpc || oldWidget.events != widget.events;
+    if (oldWidget.events != widget.events) {
       unawaited(_events.cancel());
       _listen();
     }
@@ -128,26 +130,26 @@ class _InboxDetailState extends State<InboxDetail> {
     'wiki_batch' when _item.wikiBatch != null => WikiBatchReview(
       batch: _item.wikiBatch!,
       rpc: widget.rpc,
-      raw: widget.raw,
+      events: widget.events,
       header: _reviewHeader(context),
       phone: widget.phone,
     ),
     'bot_memory' => BotMemoryReview(
       rpc: widget.rpc,
-      raw: widget.raw,
+      events: widget.events,
       inboxId: _item.id,
       header: _reviewHeader(context),
     ),
     'bot_memory_broken' when _item.bot != null => BotMemoryReview(
       rpc: widget.rpc,
-      raw: widget.raw,
+      events: widget.events,
       inboxId: _item.id,
       brokenBot: _item.bot,
     ),
     'decision' when _item.decisionId != null => DecisionReview(
       decision: _item.decisionId!,
       rpc: widget.rpc,
-      raw: widget.raw,
+      events: widget.events,
       header: _reviewHeader(context),
     ),
     'wiki_batch' ||

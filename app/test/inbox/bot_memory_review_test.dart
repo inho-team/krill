@@ -4,6 +4,7 @@ import 'package:krill_app/l10n/app_localizations.dart';
 import 'package:krill_app/l10n/delegates.dart';
 import 'package:krill_app/model/protocol.dart';
 import 'package:krill_app/src/rust/api/inbox/views.dart';
+import 'package:krill_app/src/rust/api/watch/event.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/fake_inbox.dart';
@@ -63,7 +64,7 @@ void main() {
           body: InboxDetail(
             item: item,
             rpc: inbox.rpc,
-            raw: inbox.events.stream,
+            events: inbox.events.stream,
           ),
         ),
       ),
@@ -134,7 +135,7 @@ void main() {
         text: first.text,
         reason: '원래 줄이 바뀌었어요',
       );
-      inbox.events.add({'type': 'inbox', 'id': 1});
+      inbox.events.add(const WatchEvent.inbox(id: 1));
       return [conflict];
     });
     await open(tester);

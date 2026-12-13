@@ -5,12 +5,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
 import '../model/action_key.dart';
-import '../model/event_filter.dart';
 import '../model/protocol.dart';
 import '../model/rpc_text.dart';
 import '../src/rust/api/inbox.dart';
 import '../src/rust/api/inbox/views.dart';
 import '../src/rust/api/session.dart' show Session;
+import '../src/rust/api/watch/event.dart';
 import '../theme/tokens.dart';
 import 'review_frame.dart';
 
@@ -19,13 +19,13 @@ class DecisionReview extends StatefulWidget {
     super.key,
     required this.decision,
     required this.rpc,
-    required this.raw,
+    required this.events,
     this.header,
   });
 
   final int decision;
   final SessionRpc rpc;
-  final Stream<JsonObject> raw;
+  final Stream<WatchEvent> events;
   final Widget? header;
 
   @override
@@ -39,7 +39,7 @@ class _DecisionReviewState extends State<DecisionReview> {
     visualDensity: VisualDensity.standard,
   );
 
-  late StreamSubscription<JsonObject> _events;
+  late StreamSubscription<WatchEvent> _events;
   Object? _read;
   Object? _send;
   Object? _readError;
@@ -75,13 +75,13 @@ class _DecisionReviewState extends State<DecisionReview> {
   @override
   void didUpdateWidget(covariant DecisionReview oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.raw != widget.raw) {
+    if (oldWidget.events != widget.events) {
       unawaited(_events.cancel());
       _listen();
     }
     if (oldWidget.decision != widget.decision ||
         oldWidget.rpc != widget.rpc ||
-        oldWidget.raw != widget.raw) {
+        oldWidget.events != widget.events) {
       _decision = null;
       _send = null;
       _sendError = null;
@@ -99,9 +99,10 @@ class _DecisionReviewState extends State<DecisionReview> {
   }
 
   void _listen() {
-    _events = eventsOf(widget.raw, const {'inbox'}).listen((event) {
+    _events = widget.events.listen((event) {
+      if (event is! WatchEvent_Inbox) return;
       final inboxId = _decision?.inboxId;
-      if (inboxId != null && event['id'] != inboxId) return;
+      if (inboxId != null && event.id != inboxId) return;
       if (_send != null) {
         _refreshAfterSend = true;
       } else {

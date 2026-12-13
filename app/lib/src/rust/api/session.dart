@@ -5,6 +5,7 @@
 
 import '../frb_generated.dart';
 import 'chat.dart';
+import 'chat/channel.dart';
 import 'doc.dart';
 import 'git/views.dart';
 import 'inbox.dart';
@@ -73,12 +74,6 @@ abstract class Session implements RustOpaqueInterface {
   /// Also returns an error if JSON or transport fails.
   Future<String> call({required String method, required String paramsJson});
 
-  /// Opens a stream of chat transcript events, optionally starting at a cursor.
-  ///
-  /// # Errors
-  /// Returns an error if the subscription cannot be opened.
-  Future<Subscription> chat({required int id, BigInt? cursor});
-
   /// Reads one page of an agent's normalized transcript.
   ///
   /// # Errors
@@ -100,6 +95,14 @@ abstract class Session implements RustOpaqueInterface {
     required String text,
     required bool confirm,
   });
+
+  /// Opens a chat subscription for terminal `id`, resuming after `cursor`.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the request
+  /// (for example `no_transcript`), `range:cursor:<value>` for a negative
+  /// cursor, or a transport error.
+  Future<ChatChannel> chatSubscribe({required int id, PlatformInt64? cursor});
 
   /// Records answers to a decision bundle read at `expected_version`.
   ///

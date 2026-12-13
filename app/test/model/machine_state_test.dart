@@ -8,6 +8,7 @@ import 'package:krill_app/model/protocol.dart';
 import 'package:krill_app/src/rust/api/inbox/views.dart';
 import 'package:krill_app/src/rust/api/session.dart';
 import 'package:krill_app/src/rust/api/watch.dart';
+import 'package:krill_app/src/rust/api/watch/event.dart';
 
 import '../support/fake_machine_watch.dart';
 import '../support/fake_session.dart';
@@ -155,7 +156,12 @@ void main() {
     state.rawEvents.listen(events.add);
     state.reconnected.listen((_) => reconnects++);
 
-    await emit(const WatchUpdate.event('{"type":"inbox","id":1}'));
+    await emit(
+      const WatchUpdate.event(
+        raw: '{"type":"inbox","id":1}',
+        typed: WatchEvent.inbox(id: 1),
+      ),
+    );
     await emit(const WatchUpdate.reconnected());
     expect(reconnects, 0);
     await emit(_state(WatchPhase.reconnecting, generation: 1));
@@ -211,11 +217,46 @@ void main() {
     state.rawEvents.listen(events.add);
     await emit(_state(WatchPhase.live, terms: [_term(1)]));
 
-    await emit(const WatchUpdate.event('{invalid JSON'));
+    await emit(const WatchUpdate.event(raw: '{invalid JSON'));
 
     expect(events, isEmpty);
     expect(state.lastError, isA<FormatException>());
     expect(state.phase, ConnectionPhase.live);
+  });
+
+  test('raw_events_still_carry_typed_kinds_once', () async {
+    final raw = <JsonObject>[];
+    final typed = <WatchEvent>[];
+    state.rawEvents.listen(raw.add);
+    state.events.listen(typed.add);
+
+    await emit(
+      const WatchUpdate.event(
+        raw: '{"type":"git_changed","root":"/r"}',
+        typed: WatchEvent.gitChanged(root: '/r'),
+      ),
+    );
+
+    expect(raw, [
+      {'type': 'git_changed', 'root': '/r'},
+    ]);
+    expect(typed, [const WatchEvent.gitChanged(root: '/r')]);
+  });
+
+  test('raw_events_not_decoded_without_listener', () async {
+    final typed = <WatchEvent>[];
+    state.events.listen(typed.add);
+    await emit(_state(WatchPhase.live, terms: [_term(1)]));
+
+    await emit(
+      const WatchUpdate.event(
+        raw: '{invalid JSON',
+        typed: WatchEvent.inbox(id: 2),
+      ),
+    );
+
+    expect(state.lastError, isNull);
+    expect(typed, [const WatchEvent.inbox(id: 2)]);
   });
 
   test('inbox_badge_follows_live_phase', () async {

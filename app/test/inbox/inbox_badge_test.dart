@@ -9,6 +9,7 @@ import 'package:krill_app/model/protocol.dart';
 import 'package:krill_app/src/rust/api/inbox/views.dart';
 import 'package:krill_app/src/rust/api/machines.dart';
 import 'package:krill_app/src/rust/api/watch.dart';
+import 'package:krill_app/src/rust/api/watch/event.dart';
 
 import '../support/fake_machine_watch.dart';
 import '../support/fake_inbox.dart';
@@ -57,7 +58,7 @@ void main() {
     inbox.session.reply<InboxListView>(#inboxList, (_) => _inbox(3));
 
     for (var i = 0; i < 5; i++) {
-      inbox.events.add({'type': 'inbox'});
+      inbox.events.add(const WatchEvent.inbox());
       await tester.pump();
       if (i < 4) await tester.pump(const Duration(milliseconds: 100));
     }
@@ -65,7 +66,8 @@ void main() {
     expect(inbox.calls(#inboxList), isEmpty);
     expect(badge.open, 1);
 
-    inbox.events.add({'type': 'layout'});
+    // Another event kind must not restart the debounce.
+    inbox.events.add(const WatchEvent.wiki(batch: 1));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 1));
     expect(inbox.calls(#inboxList), hasLength(1));
@@ -106,7 +108,7 @@ void main() {
     await tester.pump();
     inbox.session.reply<InboxListView>(#inboxList, (_) => _inbox(4));
 
-    inbox.events.add({'type': 'inbox'});
+    inbox.events.add(const WatchEvent.inbox());
     await tester.pump();
     reconnected.add(null);
     await tester.pump();
@@ -197,7 +199,10 @@ void main() {
 InboxListView _inbox(int count) =>
     inboxList([for (var id = 0; id < count; id++) inboxItem(id)]);
 
-const _inboxEvent = WatchUpdate.event('{"type":"inbox"}');
+const _inboxEvent = WatchUpdate.event(
+  raw: '{"type":"inbox"}',
+  typed: WatchEvent.inbox(),
+);
 
 WatchUpdate _snapshot(WatchPhase phase, int generation) => WatchUpdate.state(
   WatchSnapshot(

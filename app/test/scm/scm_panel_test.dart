@@ -32,7 +32,11 @@ void main() {
   tearDown(() => scm.dispose());
 
   Future<void> open(WidgetTester tester, {bool phone = false}) async {
-    final model = ScmModel(rpc: scm.rpc, raw: scm.events.stream, path: '/repo');
+    final model = ScmModel(
+      rpc: scm.rpc,
+      events: scm.events.stream,
+      path: '/repo',
+    );
     addTearDown(model.dispose);
     await tester.pumpWidget(
       KrillApp(
@@ -176,7 +180,7 @@ void main() {
           space: const Space(id: 'repo', name: 'Repo', path: '/repo'),
           call: (_, _) async => throw StateError('fixture'),
           rpc: scm.rpc,
-          rawEvents: scm.events.stream,
+          events: scm.events.stream,
           onClose: () {},
         ),
       ),

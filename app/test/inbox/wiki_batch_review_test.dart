@@ -4,6 +4,7 @@ import 'package:krill_app/l10n/app_localizations.dart';
 import 'package:krill_app/l10n/delegates.dart';
 import 'package:krill_app/model/protocol.dart';
 import 'package:krill_app/src/rust/api/inbox/views.dart';
+import 'package:krill_app/src/rust/api/watch/event.dart';
 import 'package:krill_app/src/rust/api/wiki/views.dart';
 import 'package:krill_app/widgets/patch_view.dart';
 import 'package:material_ui/material_ui.dart';
@@ -62,7 +63,7 @@ void main() {
           body: InboxDetail(
             item: _item,
             rpc: inbox.rpc,
-            raw: inbox.events.stream,
+            events: inbox.events.stream,
           ),
         ),
       ),
@@ -210,7 +211,7 @@ void main() {
     expect(find.text('A note to drop'), findsOneWidget);
 
     current = _batch(decisions: List.filled(4, 'pending'));
-    inbox.events.add({'type': 'wiki', 'kind': 'batch_ready', 'batch': 43});
+    inbox.events.add(const WatchEvent.wiki(batch: 43));
     await tester.pumpAndSettle();
     expect(inbox.calls(#wikiBatchShow), hasLength(1));
     await tester.pumpWidget(const SizedBox.shrink());
@@ -221,7 +222,7 @@ void main() {
   testWidgets('matching_wiki_event_refreshes_open_detail', (tester) async {
     await open(tester);
     applied();
-    inbox.events.add({'type': 'wiki', 'kind': 'applied', 'batch': 42});
+    inbox.events.add(const WatchEvent.wiki(batch: 42));
     await tester.pumpAndSettle();
     expect(inbox.calls(#wikiBatchShow), hasLength(2));
     expect(find.byType(Checkbox), findsNothing);

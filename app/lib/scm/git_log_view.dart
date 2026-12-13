@@ -4,10 +4,10 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
-import '../model/event_filter.dart';
 import '../model/protocol.dart';
 import '../model/rpc_text.dart';
 import '../src/rust/api/git/views.dart';
+import '../src/rust/api/watch/event.dart';
 import '../theme/tokens.dart';
 import '../widgets/patch_view.dart';
 import 'scm_controls.dart';
@@ -17,7 +17,7 @@ class GitLogView extends StatefulWidget {
   const GitLogView({
     super.key,
     required this.rpc,
-    required this.raw,
+    required this.events,
     required this.path,
     this.model,
     this.phone = false,
@@ -25,7 +25,7 @@ class GitLogView extends StatefulWidget {
   });
 
   final SessionRpc rpc;
-  final Stream<JsonObject> raw;
+  final Stream<WatchEvent> events;
   final String path;
   final ScmModel? model;
   final bool phone;
@@ -40,7 +40,7 @@ class _GitLogViewState extends State<GitLogView> {
   final _scroll = ScrollController();
   final _commits = <GitCommitView>[];
   final _selection = <String>{};
-  late StreamSubscription<JsonObject> _events;
+  late StreamSubscription<WatchEvent> _events;
   StreamSubscription<ScmNotice>? _notices;
   int _generation = 0;
   int? _anchor;
@@ -69,7 +69,7 @@ class _GitLogViewState extends State<GitLogView> {
       unawaited(_notices?.cancel());
       _listenToModel();
     }
-    if (widget.raw != oldWidget.raw || widget.path != oldWidget.path) {
+    if (widget.events != oldWidget.events || widget.path != oldWidget.path) {
       unawaited(_events.cancel());
       _listen();
       _rev = null;
@@ -78,8 +78,8 @@ class _GitLogViewState extends State<GitLogView> {
   }
 
   void _listen() {
-    _events = eventsOf(widget.raw, const {'git_changed'}).listen((event) {
-      if (event['root'] == _root) {
+    _events = widget.events.listen((event) {
+      if (event case WatchEvent_GitChanged(:final root) when root == _root) {
         _refresh();
       }
     });

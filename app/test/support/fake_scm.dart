@@ -1,8 +1,8 @@
 import 'dart:async';
 
-import 'package:krill_app/model/protocol.dart';
 import 'package:krill_app/src/rust/api/git/views.dart';
 import 'package:krill_app/src/rust/api/session.dart';
+import 'package:krill_app/src/rust/api/watch/event.dart';
 
 import 'fake_session.dart';
 
@@ -75,7 +75,7 @@ class FakeScm {
   }
 
   final session = FakeSession();
-  final events = StreamController<JsonObject>.broadcast();
+  final events = StreamController<WatchEvent>.broadcast();
   GitStatusView status = statusView();
   PullRequestView? pr;
   List<GitCommitView> commits = [];
@@ -89,8 +89,11 @@ class FakeScm {
       if (call.memberName == member) call.namedArguments,
   ];
 
-  void emit(String type, String root, {int? job}) =>
-      events.add({'type': type, 'root': root, 'job': ?job});
+  void emit(String type, String root, {int? job}) => events.add(switch (type) {
+    'git_changed' => WatchEvent.gitChanged(root: root),
+    'git_job' => WatchEvent.gitJob(root: root, job: job),
+    _ => throw ArgumentError.value(type, 'type'),
+  });
 
   Future<void> dispose() => events.close();
 }

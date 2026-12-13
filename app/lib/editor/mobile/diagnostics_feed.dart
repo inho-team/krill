@@ -1,25 +1,26 @@
 import 'dart:async';
 
 import '../../mobile/fleet.dart';
-import '../../model/protocol.dart';
+import '../../src/rust/api/watch/event.dart';
 import '../diagnostics.dart';
 import '../intel/intel_bridge.dart';
 import 'mobile_doc.dart';
 
 class MobileDiagnosticsFeed {
   MobileDiagnosticsFeed({
-    required Stream<JsonObject> rawEvents,
-    required void Function(JsonObject event) onLspEvent,
-  }) : _events = rawEvents
-           .where(
-             (event) =>
-                 event['type'] == 'lsp' &&
-                 event['method'] == 'textDocument/publishDiagnostics' &&
-                 event['token'] == null,
-           )
-           .listen(onLspEvent);
+    required Stream<WatchEvent> events,
+    required void Function(String paramsJson) onPublish,
+  }) : _events = events.listen((event) {
+         if (event case WatchEvent_Lsp(
+           method: 'textDocument/publishDiagnostics',
+           token: null,
+           :final paramsJson,
+         )) {
+           onPublish(paramsJson);
+         }
+       });
 
-  final StreamSubscription<JsonObject> _events;
+  final StreamSubscription<WatchEvent> _events;
 
   void dispose() => unawaited(_events.cancel());
 }
@@ -30,8 +31,8 @@ final _diagnosticsByFleet = Expando<Map<String, MobileDiagnostics>>();
 class MobileDiagnostics {
   MobileDiagnostics._(this._rpc, this.diagnostics) {
     _feed = MobileDiagnosticsFeed(
-      rawEvents: _rpc.rawEvents,
-      onLspEvent: diagnostics.onLspEvent,
+      events: _rpc.events,
+      onPublish: diagnostics.onPublish,
     );
   }
 

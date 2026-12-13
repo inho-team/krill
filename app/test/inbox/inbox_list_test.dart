@@ -6,6 +6,7 @@ import 'package:krill_app/l10n/app_localizations.dart';
 import 'package:krill_app/l10n/delegates.dart';
 import 'package:krill_app/model/protocol.dart';
 import 'package:krill_app/src/rust/api/inbox/views.dart';
+import 'package:krill_app/src/rust/api/watch/event.dart';
 import 'package:krill_app/widgets/status_mark.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -80,7 +81,7 @@ void main() {
     });
     await tester.pumpWidget(
       _app(
-        InboxDetail(item: current, rpc: inbox.rpc, raw: inbox.events.stream),
+        InboxDetail(item: current, rpc: inbox.rpc, events: inbox.events.stream),
       ),
     );
     await tester.pumpAndSettle();
@@ -98,7 +99,9 @@ void main() {
     final item = inboxItem(1, kind: 'wiki_batch');
     inbox.session.reply<InboxItemView>(#inboxShow, (_) => item);
     await tester.pumpWidget(
-      _app(InboxDetail(item: item, rpc: inbox.rpc, raw: inbox.events.stream)),
+      _app(
+        InboxDetail(item: item, rpc: inbox.rpc, events: inbox.events.stream),
+      ),
     );
     await tester.pumpAndSettle();
     expect(find.text('Item 1'), findsOneWidget);
@@ -110,13 +113,13 @@ void main() {
     inbox.session.reply<InboxItemView>(#inboxShow, (_) => current);
     await tester.pumpWidget(
       _app(
-        InboxDetail(item: current, rpc: inbox.rpc, raw: inbox.events.stream),
+        InboxDetail(item: current, rpc: inbox.rpc, events: inbox.events.stream),
       ),
     );
     await tester.pumpAndSettle();
     expect(find.widgetWithText(FilledButton, 'Done'), findsOneWidget);
     current = inboxItem(1, body: 'Updated body', doneAt: 2);
-    inbox.events.add({'type': 'inbox', 'id': 1});
+    inbox.events.add(const WatchEvent.inbox(id: 1));
     await tester.pumpAndSettle();
     expect(find.text('Updated body'), findsOneWidget);
     expect(find.widgetWithText(FilledButton, 'Done'), findsNothing);
@@ -129,7 +132,7 @@ void main() {
     model.dispose();
     expect(inbox.events.hasListener, isFalse);
     inbox.session.calls.clear();
-    inbox.events.add({'type': 'inbox', 'id': 1});
+    inbox.events.add(const WatchEvent.inbox(id: 1));
     await Future<void>.delayed(Duration.zero);
     expect(inbox.session.calls, isEmpty);
   });

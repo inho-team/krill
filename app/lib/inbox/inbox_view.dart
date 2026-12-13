@@ -62,7 +62,7 @@ class _InboxViewState extends State<InboxView> {
 
   void _bind() {
     final machine = widget.machine;
-    _inbox = InboxModel(machine.rpc, machine.rawEvents)
+    _inbox = InboxModel(machine.rpc, machine.events)
       ..addListener(_selectPendingItem);
     _setDestination();
     unawaited(_inbox.reload());
@@ -79,7 +79,7 @@ class _InboxViewState extends State<InboxView> {
 
   void _openWiki() {
     final machine = widget.machine;
-    _wiki ??= WikiModel(machine.rpc, machine.rawEvents)..reload();
+    _wiki ??= WikiModel(machine.rpc, machine.events)..reload();
   }
 
   void _selectPendingItem() {
@@ -242,7 +242,7 @@ class _InboxViewState extends State<InboxView> {
         key: ValueKey(item.id),
         item: item,
         rpc: machine.rpc,
-        raw: machine.rawEvents,
+        events: machine.events,
       );
     }
     if (_batch case final batch?) {
@@ -250,7 +250,7 @@ class _InboxViewState extends State<InboxView> {
         key: ValueKey(batch),
         batch: batch,
         rpc: machine.rpc,
-        raw: machine.rawEvents,
+        events: machine.events,
       );
     }
     return null;
