@@ -101,6 +101,22 @@ jobs:
           Get-Item "$bundle/Krill.exe", "$bundle/krill_bridge.dll", `
             "$bundle/flutter_windows.dll", `
             "$bundle/data/app.so", "$bundle/data/flutter_assets" | Out-Null
+          # Ship the MSVC runtime next to Krill.exe so the app runs without vc_redist.
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -property installationPath
+          Write-Host "Visual Studio: $vs"
+          $crt = Get-ChildItem "$vs\VC\Redist\MSVC" -Recurse -Filter vcruntime140_1.dll |
+            Where-Object { $_.DirectoryName -match '\\x64\\Microsoft\.VC\d+\.CRT$' -and $_.DirectoryName -notmatch '\\(onecore|spectre|debug_nonredist)\\' } |
+            Sort-Object { $_.VersionInfo.FileVersionRaw } -Descending |
+            Select-Object -First 1
+          if (-not $crt) {
+            Get-ChildItem "$vs\VC\Redist\MSVC" -Directory -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_.FullName }
+            throw 'MSVC 런타임 재배포 폴더를 찾지 못했습니다.'
+          }
+          Write-Host "MSVC runtime: $($crt.DirectoryName)"
+          foreach ($dll in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll') {
+            Copy-Item (Join-Path $crt.DirectoryName $dll) $bundle
+          }
           New-Item -ItemType Directory -Force dist | Out-Null
           Compress-Archive -Path "$bundle/*" -DestinationPath dist/krill-app-windows-x64.zip
       - uses: actions/upload-artifact@v7

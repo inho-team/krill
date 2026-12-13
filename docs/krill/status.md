@@ -2,7 +2,7 @@
 
 ## 전체 현황
 
-이 절은 짧게 유지한다. 작업별 기록은 아래 날짜별 절에 쌓는다. 기준은 2026-12-13, 버전은 0.3.0이다.
+이 절은 짧게 유지한다. 작업별 기록은 아래 날짜별 절에 쌓는다. 기준은 2026-12-13, 버전은 0.3.1이다.
 
 **크레이트:** `krill-protocol`(와이어 타입), `krill-core`(데몬 공통 기반), `krill-ide`(IDE 엔진), `krill-ai`(AI 엔진), `krill-daemon`(데몬·holder 바이너리), `krill-client`(데몬 연결), `krill-editor`(프런트엔드 공용 편집기 로직), `krill`(CLI), `krill-bridge`(Flutter 브리지), `krill-desktop`(gpui 데스크톱, 골격 단계). 앱은 `app/`(Flutter, macOS·Windows·iOS·Android)에 있다.
 
@@ -32,6 +32,15 @@
 - Rust 데스크톱 전환 3단계 이후(gpui `krill-desktop`, [설계](../superpowers/specs/2026-12-11-krill-rust-desktop-design.md))
 - 봇 대화 원문 보관
 - 보류: Linux 검증, macOS Developer ID 서명, Windows computer use(2026-12-13 사용자 재확인)
+
+
+## 2026-12-13 0.3.1 릴리스 준비
+
+v0.3.0 릴리스(12-09)가 그 뒤 main 기능을 담지 않아 맥미니와 파일서버(Windows)를 릴리스로 맞추기로 했다(사용자 결정).
+
+- 모든 크레이트와 앱 버전을 0.3.1(`0.3.1+2`)로 올렸다.
+- `release.yml` windows-app 작업이 Visual Studio의 MSVC 재배포 폴더에서 `vcruntime140.dll`·`vcruntime140_1.dll`·`msvcp140.dll`을 앱 폴더에 넣는다. 파일서버처럼 재배포 패키지가 없는 Windows에서도 zip만 풀면 앱이 뜬다. CLI zip(`krill.exe`)은 아직 재배포 패키지가 필요하다.
+- 확인 상태: 2026-12-13 기준 맥북 0.3.0(main `54a2522f`), 맥미니 0.2.0, 파일서버는 krill 없음.
 
 ## 2026-12-13 성숙도 4단계 공유 위키
 
