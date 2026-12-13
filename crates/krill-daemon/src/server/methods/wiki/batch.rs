@@ -65,11 +65,14 @@ pub(super) fn propose(server: &Server, request: &wire::ProposeParams) -> Result<
     let at = now();
     #[cfg(unix)]
     let rules = if let Some(shared) = &shared {
-        shared_proposal_rules(
-            shared,
-            &file,
-            day_start(at, &server.jobs.config().timezone)?,
-        )?
+        let timezone = server.jobs.config().timezone;
+        if crate::share::curator::reviewed_on(shared, at, &timezone)? {
+            return Err(store_error(reject(
+                errors::WIKI_BATCH_PENDING,
+                "the previous curator already proposed a batch today",
+            )));
+        }
+        shared_proposal_rules(shared, &file, day_start(at, &timezone)?)?
     } else {
         standalone_proposal_rules(&file)?
     };

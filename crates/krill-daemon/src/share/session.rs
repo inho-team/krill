@@ -28,6 +28,7 @@ use crate::runtime::{DomainEvent, diagnostic};
 use crate::server::Server;
 use crate::wiki::Wiki;
 
+use super::curator;
 use super::curator_flow::SharedWiki;
 use super::dial::{self, HostChannel, HostFrame, HostTarget};
 use super::refresh::{MovedRef, apply_received};
@@ -683,6 +684,7 @@ impl ShareService {
             RefKind::Main => {
                 reindex(server, &Branch::Shared, root, paths);
                 super::curator_flow::receive_main(server, shared, paths);
+                curator::receive_main(server, shared, item.old.as_deref(), &item.new);
             }
             RefKind::Host { id, .. } => {
                 let Some(host) = shared.host(id) else { return };
@@ -750,11 +752,13 @@ impl ShareService {
         }
         match accept_ref(kind, old.as_ref(), tip, ff, epochs) {
             Acceptance::Reject(reason) => {
+                self.notice_displaced(server, prior, main.as_ref(), tip, reason);
                 receipt.reject(tip.name.clone(), reason);
                 return Ok(());
             }
             Acceptance::SplitDetected { orphan_ref } => {
                 preserve(&self.repo, &orphan_ref, &tip.commit)?;
+                curator::split(server, &orphan_ref, &tip.commit, epochs.old)?;
                 receipt.reject(tip.name.clone(), "wiki_curator_split");
                 diagnostic(format_args!("wiki curator split at epoch {}", epochs.old));
                 return Ok(());
@@ -770,6 +774,29 @@ impl ShareService {
         receipt.accepted.push(tip.clone());
         receipt.moved.push(moved);
         Ok(())
+    }
+
+    fn notice_displaced(
+        &self,
+        server: &Server,
+        prior: Option<&str>,
+        main: Option<&MainUpdate>,
+        tip: &RefTip,
+        reason: &str,
+    ) {
+        if reason == "epoch_regressed"
+            && let (Some(prior), Some(main)) = (prior, main)
+            && main
+                .previous
+                .as_ref()
+                .is_some_and(|state| state.curator.host == self.self_id)
+            && let Err(error) =
+                self.displaced_curator(server, prior, &tip.commit, &main.next.curator)
+        {
+            diagnostic(format_args!(
+                "cannot report displaced curator history: {error}"
+            ));
+        }
     }
 
     fn move_tip(
@@ -808,6 +835,14 @@ impl ShareService {
             }
             if !main.next.includes(&self.self_id) {
                 server.clock.set_share_retries(false);
+            }
+            if main.next.curator.host != self.self_id
+                && main
+                    .previous
+                    .as_ref()
+                    .is_some_and(|state| state.curator.host == self.self_id)
+            {
+                curator::demoted(server);
             }
         }
         if let RefKind::Host { id, .. } = kind
@@ -871,7 +906,7 @@ impl MainUpdate {
     }
 }
 
-fn preserve(repo: &Path, reference: &str, commit: &str) -> io::Result<()> {
+pub(super) fn preserve(repo: &Path, reference: &str, commit: &str) -> io::Result<()> {
     let current = sync::rev_parse(repo, reference).map_err(io::Error::other)?;
     if current.as_deref() != Some(commit) {
         sync::update_ref(repo, reference, commit, None).map_err(io::Error::other)?;

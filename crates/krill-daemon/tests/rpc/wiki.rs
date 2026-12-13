@@ -57,9 +57,6 @@ fn share_methods_report_unknown_until_implemented() {
         assert!(advertised.iter().any(|name| name == method), "{method}");
     }
     for method in [
-        "wiki.curator_show",
-        "wiki.curator_handover",
-        "wiki.curator_takeover",
         "wiki.share_status",
         "wiki.share_init",
         "wiki.share_join",

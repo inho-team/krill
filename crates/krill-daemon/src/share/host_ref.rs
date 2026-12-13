@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use krill_ai::bots::registry::{Bot, validate_name};
+use krill_ai::bots::registry::{self, Bot, validate_name};
 use krill_ai::wiki::index::render_index;
 use krill_ai::wiki::page::{parse, validate_path};
 use krill_ai::wiki::share::format::HostFile;
@@ -25,6 +25,7 @@ use crate::server::Server;
 use crate::store_handle::StoreHandle;
 use crate::wiki::{Wiki, WikiService, wiki_root};
 
+use super::curator::SECRETARY_PATH;
 use super::{MAIN, ShareService, local_participant, roster_at};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
@@ -219,13 +220,15 @@ impl FactsWriter {
             return Ok(false);
         };
         let path = ensure_worktree(&wiki, &host)?;
-        write_host_files(
+        let facts_changed = write_host_files(
             &wiki,
             &host,
             &path,
             self.remote.host_addresses()?,
             &facts(&self.store, installed)?,
-        )
+        )?;
+        let has_secretary = self.store.with(|db| db.tx(registry::secretary))?.is_some();
+        Ok(write_secretary(&wiki, &host, &path, has_secretary)? || facts_changed)
     }
 }
 
@@ -395,7 +398,7 @@ fn export_registered_bots(server: &Server, root: &Path) -> Result<()> {
     let page = |after| {
         server
             .store
-            .with(|store| store.tx(|tx| krill_ai::bots::registry::page_after(tx, after)))
+            .with(|store| store.tx(|tx| registry::page_after(tx, after)))
     };
     let mut bots = page(0)?;
     if bots.is_empty() {
@@ -474,6 +477,21 @@ pub(crate) fn report_bot_export(server: &Server, bot: &Bot) {
             bot.name
         )),
     }
+}
+
+fn write_secretary(wiki: &Wiki<'_>, host: &LocalHost, root: &Path, present: bool) -> Result<bool> {
+    let path = root.join(SECRETARY_PATH);
+    let prior = sync::read_blob(root, "HEAD", SECRETARY_PATH, 16)?;
+    if prior.as_deref() == present.then_some(b"1\n".as_slice()) {
+        return Ok(false);
+    }
+    ensure_dir(&root.join(".krill"))?;
+    if present {
+        write_generated(&path, b"1\n")?;
+    } else if regular_file(&path)?.is_some() {
+        fs::remove_file(&path)?;
+    }
+    commit(wiki, host, root, "호스트 비서 상태 갱신", &[SECRETARY_PATH])
 }
 
 fn ensure_dir(path: &Path) -> io::Result<()> {

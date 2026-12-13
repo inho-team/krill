@@ -902,6 +902,132 @@ pub fn commit_host_paths(
     super::head(&root).map(Some)
 }
 
+/// The first-parent identity and subject of a commit in a divergent history.
+pub struct HistoryCommit {
+    /// Commit object ID.
+    pub id: String,
+    /// First parent, if the commit is a root.
+    pub parent: Option<String>,
+    /// Single-line commit subject.
+    pub subject: String,
+}
+
+/// Reads at most `limit` first-parent commits on `tip` that are absent from `base`, newest first.
+///
+/// # Errors
+///
+/// Returns an error on an invalid commit, invalid Git output, or output beyond the Git limit.
+pub fn divergent_history(
+    repo: &Path,
+    base: &str,
+    tip: &str,
+    limit: usize,
+) -> Result<Vec<HistoryCommit>, GitError> {
+    let base = verify_commit(repo, base)?;
+    let tip = verify_commit(repo, tip)?;
+    let output = checked(
+        repo,
+        [
+            "log",
+            "--first-parent",
+            "-z",
+            "--format=%H%x00%P%x00%s",
+            &format!("--max-count={limit}"),
+            &format!("{base}..{tip}"),
+            "--",
+        ],
+    )?;
+    let history = path_output(output)?;
+    let mut fields = history.split_terminator('\0');
+    let mut commits = Vec::new();
+    while let Some(id) = fields.next() {
+        let parents = fields
+            .next()
+            .ok_or_else(|| GitError::message("missing commit parents"))?;
+        let subject = fields
+            .next()
+            .ok_or_else(|| GitError::message("missing commit subject"))?;
+        commits.push(HistoryCommit {
+            id: id.into(),
+            parent: parents.split_ascii_whitespace().next().map(str::to_owned),
+            subject: subject.into(),
+        });
+    }
+    Ok(commits)
+}
+
+/// Counts the commits reachable from `tip` but absent from `base`.
+///
+/// # Errors
+///
+/// Returns an error if Git cannot read the history or returns an invalid count.
+pub fn divergent_count(repo: &Path, base: &str, tip: &str) -> Result<u64, GitError> {
+    let base = verify_commit(repo, base)?;
+    let tip = verify_commit(repo, tip)?;
+    let output = checked(
+        repo,
+        ["rev-list", "--count", &format!("{base}..{tip}"), "--"],
+    )?;
+    path_output(output)?
+        .trim()
+        .parse()
+        .map_err(|_| GitError::message("invalid commit count"))
+}
+
+/// Returns the latest inherited shared wiki batch date recorded in a Git trailer.
+///
+/// # Errors
+///
+/// Returns an error if Git cannot read the current shared history.
+pub fn last_batch_trailer(repo: &Path, tip: &str) -> Result<Option<String>, GitError> {
+    let tip = verify_commit(repo, tip)?;
+    let output = checked(
+        repo,
+        [
+            "log",
+            "--first-parent",
+            "--max-count=1",
+            "--grep=^Krill-Last-Batch:",
+            "--format=%(trailers:key=Krill-Last-Batch,valueonly,unfold)",
+            &tip,
+            "--",
+        ],
+    )?;
+    let output = path_output(output)?;
+    let value = output.trim();
+    Ok((!value.is_empty()).then(|| value.to_owned()))
+}
+
+/// Builds a binary-capable patch between two commits restricted to literal paths.
+///
+/// # Errors
+///
+/// Returns an error on an invalid revision or when the patch exceeds the Git output limit.
+pub fn committed_patch(
+    repo: &Path,
+    base: &str,
+    tip: &str,
+    paths: &[String],
+) -> Result<Vec<u8>, GitError> {
+    if paths.is_empty() {
+        return Ok(Vec::new());
+    }
+    let base = verify_commit(repo, base)?;
+    let tip = verify_commit(repo, tip)?;
+    checked(
+        repo,
+        ["--literal-pathspecs"]
+            .into_iter()
+            .chain(
+                PATCH_DIFF
+                    .into_iter()
+                    .filter(|option| *option != "--cached"),
+            )
+            .chain([base.as_str(), tip.as_str(), "--"])
+            .chain(paths.iter().map(String::as_str)),
+    )
+}
+
 #[cfg(test)]
 mod host_commit_tests {
     use std::fs;
@@ -978,6 +1104,28 @@ mod host_commit_tests {
         assert_eq!(
             changed_paths(&repo.0, Some(&generated), &removed).unwrap(),
             ["facts.md"]
+        );
+    }
+
+    #[test]
+    fn divergent_history_stops_at_the_range_and_limit() {
+        let repo = Repo::new();
+        let base = head(&repo.0).unwrap();
+        fs::write(repo.0.join("draft.md"), "middle\n").unwrap();
+        let parent = commit_all(&repo.0, "middle").unwrap().unwrap();
+        fs::write(repo.0.join("draft.md"), "final\n").unwrap();
+        let tip = commit_all(&repo.0, "last").unwrap().unwrap();
+        let history = super::divergent_history(&repo.0, &base, &tip, 1).unwrap();
+        assert_eq!(history.len(), 1);
+        let commit = history.first().unwrap();
+        assert_eq!(commit.id, tip);
+        assert_eq!(commit.parent.as_deref(), Some(parent.as_str()));
+        assert_eq!(commit.subject, "last");
+        assert_eq!(super::divergent_count(&repo.0, &base, &tip).unwrap(), 2);
+        assert!(
+            super::divergent_history(&repo.0, &tip, &tip, 1)
+                .unwrap()
+                .is_empty()
         );
     }
 }
