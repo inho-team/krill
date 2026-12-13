@@ -141,6 +141,13 @@ pub const METHODS: &[&str] = &[
     crate::git::GIT_PR_CREATE,
     crate::git::GIT_JOB,
     EVENTS_SUBSCRIBE,
+    #[cfg(unix)]
+    crate::hosts::HOSTS_OFFER,
+    #[cfg(unix)]
+    crate::hosts::HOSTS_JOIN,
+    crate::hosts::HOSTS_LIST,
+    #[cfg(unix)]
+    crate::hosts::HOSTS_REMOVE,
     crate::layout::LAYOUT_GET,
     crate::layout::LAYOUT_SET,
     crate::layout::LAYOUT_TERMINAL_SET,

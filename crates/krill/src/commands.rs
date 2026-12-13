@@ -29,6 +29,7 @@ mod editor;
 mod events;
 mod git;
 mod hook;
+mod host;
 mod inbox;
 mod job;
 mod notify;
@@ -99,6 +100,11 @@ enum Command {
     Remote {
         #[command(subcommand)]
         action: remote::Action,
+    },
+    #[command(about = "공유 위키에 참여하는 데몬을 페어링하고 관리합니다.")]
+    Host {
+        #[command(subcommand)]
+        action: host::Action,
     },
     #[command(about = "봇과 봇의 Home Chat을 관리합니다.")]
     Bot {
@@ -222,6 +228,7 @@ pub(crate) fn execute(cli: Cli) -> Result<(), Error> {
             action: Some(UsageAction::Stats(args)),
         } => usage::stats::execute(&args, json),
         Command::Remote { action } => remote::execute(action, json),
+        Command::Host { action } => host::execute(action, json),
         Command::Bot { action } => bot::execute(action, json),
         Command::Ticket { action } => ticket::execute(action, json),
         Command::Agenda { action } => agenda::execute(action, json),

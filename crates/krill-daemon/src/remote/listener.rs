@@ -316,6 +316,7 @@ struct Entry {
     socket: TcpStream,
     source: IpAddr,
     device: Option<Arc<DeviceConnection>>,
+    host: Option<String>,
     rpc: Option<UnixStream>,
 }
 
@@ -370,6 +371,7 @@ impl Peers {
                 socket,
                 source,
                 device: None,
+                host: None,
                 rpc: None,
             },
         );
@@ -430,6 +432,16 @@ impl Registry {
         }
     }
 
+    pub(super) fn disconnect_host(&self, id: &str) {
+        for entry in self
+            .entries
+            .values()
+            .filter(|entry| entry.host.as_deref() == Some(id))
+        {
+            entry.shutdown();
+        }
+    }
+
     fn close(&mut self) {
         self.closed = true;
         for entry in self.entries.values() {
@@ -472,6 +484,26 @@ impl Reservation {
         entry.device = Some(Arc::clone(&device));
         entry.rpc = Some(rpc);
         Ok(device)
+    }
+
+    pub(super) fn authenticate_host(
+        &self,
+        key: &[u8; 32],
+        store: &StoreHandle,
+    ) -> io::Result<Option<krill_core::remote::hosts::Host>> {
+        let mut registry = self.peers.registry();
+        if registry.closed {
+            return Err(io::ErrorKind::BrokenPipe.into());
+        }
+        let entry = registry
+            .entries
+            .get_mut(&self.id)
+            .ok_or(io::ErrorKind::NotConnected)?;
+        let host = store
+            .with(|db| db.host_by_key(key))
+            .map_err(io::Error::other)?;
+        entry.host = host.as_ref().map(|host| host.id.clone());
+        Ok(host)
     }
 
     pub(super) fn finish_rpc(&self, worker: JoinHandle<()>) {
@@ -546,6 +578,7 @@ mod tests {
                 socket,
                 source: source.ip(),
                 device: Some(Arc::new(DeviceConnection::new("fixture".into()))),
+                host: None,
                 rpc: Some(rpc),
             },
         );

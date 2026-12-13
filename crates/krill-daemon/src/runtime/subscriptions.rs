@@ -65,6 +65,9 @@ pub enum DomainEvent {
         /// Batch the event concerns.
         batch: i64,
     },
+    /// The roster of daemon peers changed.
+    #[cfg(unix)]
+    HostsChanged,
 }
 
 /// A change to the terminal registry or the visible agent state.
