@@ -6646,6 +6646,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         return ChatUpdateView_Reset();
       case 2:
         return ChatUpdateView_CaughtUp();
+      case 3:
+        return ChatUpdateView_Skipped(reason: dco_decode_String(raw[1]));
       default:
         throw Exception("unreachable");
     }
@@ -9266,6 +9268,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         return ChatUpdateView_Reset();
       case 2:
         return ChatUpdateView_CaughtUp();
+      case 3:
+        var var_reason = sse_decode_String(deserializer);
+        return ChatUpdateView_Skipped(reason: var_reason);
       default:
         throw UnimplementedError('');
     }
@@ -12442,6 +12447,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         sse_encode_i_32(1, serializer);
       case ChatUpdateView_CaughtUp():
         sse_encode_i_32(2, serializer);
+      case ChatUpdateView_Skipped(reason: final reason):
+        sse_encode_i_32(3, serializer);
+        sse_encode_String(reason, serializer);
     }
   }
 
@@ -14549,8 +14557,9 @@ class ChatChannelImpl extends RustOpaque implements ChatChannel {
 
   /// Delivers updates to the sink until the channel closes.
   ///
-  /// A malformed entry arrives as a stream error and reading continues;
-  /// an unexpected end of the channel arrives as a final `closed:` error.
+  /// A malformed entry arrives as [`ChatUpdateView::Skipped`] and reading
+  /// continues; an unexpected end of the channel arrives as a final
+  /// `closed:` error, which ends the stream.
   ///
   /// # Errors
   /// Returns an error if updates were already started or the reader thread

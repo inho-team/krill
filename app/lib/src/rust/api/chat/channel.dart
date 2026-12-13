@@ -10,7 +10,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'channel.freezed.dart';
 
-// These functions are ignored because they are not marked as `pub`: `chat_update`, `in_background`, `lock`, `relay`, `shut`
+// These functions are ignored because they are not marked as `pub`: `chat_update`, `in_background`, `lock`, `relay_update`, `relay`, `shut`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `drop`, `eq`, `fmt`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `relay_with`
 
@@ -24,8 +24,9 @@ abstract class ChatChannel implements RustOpaqueInterface {
 
   /// Delivers updates to the sink until the channel closes.
   ///
-  /// A malformed entry arrives as a stream error and reading continues;
-  /// an unexpected end of the channel arrives as a final `closed:` error.
+  /// A malformed entry arrives as [`ChatUpdateView::Skipped`] and reading
+  /// continues; an unexpected end of the channel arrives as a final
+  /// `closed:` error, which ends the stream.
   ///
   /// # Errors
   /// Returns an error if updates were already started or the reader thread
@@ -45,4 +46,13 @@ sealed class ChatUpdateView with _$ChatUpdateView {
 
   /// Every entry available so far has been sent.
   const factory ChatUpdateView.caughtUp() = ChatUpdateView_CaughtUp;
+
+  /// One line could not be read and was skipped; later updates follow.
+  ///
+  /// Sent as data rather than a stream error, because a Flutter stream
+  /// ends at its first error.
+  const factory ChatUpdateView.skipped({
+    /// Why the line was unreadable (`decode:` or `range:` text).
+    required String reason,
+  }) = ChatUpdateView_Skipped;
 }

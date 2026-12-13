@@ -7562,6 +7562,10 @@ impl SseDecode for crate::api::chat::channel::ChatUpdateView {
             2 => {
                 return crate::api::chat::channel::ChatUpdateView::CaughtUp;
             }
+            3 => {
+                let mut var_reason = <String>::sse_decode(deserializer);
+                return crate::api::chat::channel::ChatUpdateView::Skipped { reason: var_reason };
+            }
             _ => {
                 unimplemented!("");
             }
@@ -11141,6 +11145,9 @@ impl flutter_rust_bridge::IntoDart for crate::api::chat::channel::ChatUpdateView
             }
             crate::api::chat::channel::ChatUpdateView::Reset => [1.into_dart()].into_dart(),
             crate::api::chat::channel::ChatUpdateView::CaughtUp => [2.into_dart()].into_dart(),
+            crate::api::chat::channel::ChatUpdateView::Skipped { reason } => {
+                [3.into_dart(), reason.into_into_dart().into_dart()].into_dart()
+            }
             _ => {
                 unimplemented!("");
             }
@@ -13879,6 +13886,10 @@ impl SseEncode for crate::api::chat::channel::ChatUpdateView {
             }
             crate::api::chat::channel::ChatUpdateView::CaughtUp => {
                 <i32>::sse_encode(2, serializer);
+            }
+            crate::api::chat::channel::ChatUpdateView::Skipped { reason } => {
+                <i32>::sse_encode(3, serializer);
+                <String>::sse_encode(reason, serializer);
             }
             _ => {
                 unimplemented!("");

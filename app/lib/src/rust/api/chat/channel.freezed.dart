@@ -56,13 +56,14 @@ extension ChatUpdateViewPatterns on ChatUpdateView {
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( ChatUpdateView_Entry value)?  entry,TResult Function( ChatUpdateView_Reset value)?  reset,TResult Function( ChatUpdateView_CaughtUp value)?  caughtUp,required TResult orElse(),}){
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( ChatUpdateView_Entry value)?  entry,TResult Function( ChatUpdateView_Reset value)?  reset,TResult Function( ChatUpdateView_CaughtUp value)?  caughtUp,TResult Function( ChatUpdateView_Skipped value)?  skipped,required TResult orElse(),}){
 final _that = this;
 switch (_that) {
 case ChatUpdateView_Entry() when entry != null:
 return entry(_that);case ChatUpdateView_Reset() when reset != null:
 return reset(_that);case ChatUpdateView_CaughtUp() when caughtUp != null:
-return caughtUp(_that);case _:
+return caughtUp(_that);case ChatUpdateView_Skipped() when skipped != null:
+return skipped(_that);case _:
   return orElse();
 
 }
@@ -80,13 +81,14 @@ return caughtUp(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( ChatUpdateView_Entry value)  entry,required TResult Function( ChatUpdateView_Reset value)  reset,required TResult Function( ChatUpdateView_CaughtUp value)  caughtUp,}){
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( ChatUpdateView_Entry value)  entry,required TResult Function( ChatUpdateView_Reset value)  reset,required TResult Function( ChatUpdateView_CaughtUp value)  caughtUp,required TResult Function( ChatUpdateView_Skipped value)  skipped,}){
 final _that = this;
 switch (_that) {
 case ChatUpdateView_Entry():
 return entry(_that);case ChatUpdateView_Reset():
 return reset(_that);case ChatUpdateView_CaughtUp():
-return caughtUp(_that);}
+return caughtUp(_that);case ChatUpdateView_Skipped():
+return skipped(_that);}
 }
 /// A variant of `map` that fallback to returning `null`.
 ///
@@ -100,13 +102,14 @@ return caughtUp(_that);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( ChatUpdateView_Entry value)?  entry,TResult? Function( ChatUpdateView_Reset value)?  reset,TResult? Function( ChatUpdateView_CaughtUp value)?  caughtUp,}){
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( ChatUpdateView_Entry value)?  entry,TResult? Function( ChatUpdateView_Reset value)?  reset,TResult? Function( ChatUpdateView_CaughtUp value)?  caughtUp,TResult? Function( ChatUpdateView_Skipped value)?  skipped,}){
 final _that = this;
 switch (_that) {
 case ChatUpdateView_Entry() when entry != null:
 return entry(_that);case ChatUpdateView_Reset() when reset != null:
 return reset(_that);case ChatUpdateView_CaughtUp() when caughtUp != null:
-return caughtUp(_that);case _:
+return caughtUp(_that);case ChatUpdateView_Skipped() when skipped != null:
+return skipped(_that);case _:
   return null;
 
 }
@@ -123,12 +126,13 @@ return caughtUp(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( ChatRowView field0)?  entry,TResult Function()?  reset,TResult Function()?  caughtUp,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( ChatRowView field0)?  entry,TResult Function()?  reset,TResult Function()?  caughtUp,TResult Function( String reason)?  skipped,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case ChatUpdateView_Entry() when entry != null:
 return entry(_that.field0);case ChatUpdateView_Reset() when reset != null:
 return reset();case ChatUpdateView_CaughtUp() when caughtUp != null:
-return caughtUp();case _:
+return caughtUp();case ChatUpdateView_Skipped() when skipped != null:
+return skipped(_that.reason);case _:
   return orElse();
 
 }
@@ -146,12 +150,13 @@ return caughtUp();case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( ChatRowView field0)  entry,required TResult Function()  reset,required TResult Function()  caughtUp,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( ChatRowView field0)  entry,required TResult Function()  reset,required TResult Function()  caughtUp,required TResult Function( String reason)  skipped,}) {final _that = this;
 switch (_that) {
 case ChatUpdateView_Entry():
 return entry(_that.field0);case ChatUpdateView_Reset():
 return reset();case ChatUpdateView_CaughtUp():
-return caughtUp();}
+return caughtUp();case ChatUpdateView_Skipped():
+return skipped(_that.reason);}
 }
 /// A variant of `when` that fallback to returning `null`
 ///
@@ -165,12 +170,13 @@ return caughtUp();}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( ChatRowView field0)?  entry,TResult? Function()?  reset,TResult? Function()?  caughtUp,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( ChatRowView field0)?  entry,TResult? Function()?  reset,TResult? Function()?  caughtUp,TResult? Function( String reason)?  skipped,}) {final _that = this;
 switch (_that) {
 case ChatUpdateView_Entry() when entry != null:
 return entry(_that.field0);case ChatUpdateView_Reset() when reset != null:
 return reset();case ChatUpdateView_CaughtUp() when caughtUp != null:
-return caughtUp();case _:
+return caughtUp();case ChatUpdateView_Skipped() when skipped != null:
+return skipped(_that.reason);case _:
   return null;
 
 }
@@ -309,5 +315,74 @@ String toString() {
 
 
 
+
+/// @nodoc
+
+
+class ChatUpdateView_Skipped extends ChatUpdateView {
+  const ChatUpdateView_Skipped({required this.reason}): super._();
+
+
+/// Why the line was unreadable (`decode:` or `range:` text).
+ final  String reason;
+
+/// Create a copy of ChatUpdateView
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$ChatUpdateView_SkippedCopyWith<ChatUpdateView_Skipped> get copyWith => _$ChatUpdateView_SkippedCopyWithImpl<ChatUpdateView_Skipped>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is ChatUpdateView_Skipped&&(identical(other.reason, reason) || other.reason == reason));
+}
+
+
+@override
+int get hashCode {
+    return Object.hash(runtimeType,reason);
+}
+
+@override
+String toString() {
+    return 'ChatUpdateView.skipped(reason: $reason)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $ChatUpdateView_SkippedCopyWith<$Res> implements $ChatUpdateViewCopyWith<$Res> {
+  factory $ChatUpdateView_SkippedCopyWith(ChatUpdateView_Skipped value, $Res Function(ChatUpdateView_Skipped) _then) = _$ChatUpdateView_SkippedCopyWithImpl;
+@useResult
+$Res call({
+ String reason
+});
+
+
+
+
+}
+/// @nodoc
+class _$ChatUpdateView_SkippedCopyWithImpl<$Res>
+    implements $ChatUpdateView_SkippedCopyWith<$Res> {
+  _$ChatUpdateView_SkippedCopyWithImpl(this._self, this._then);
+
+  final ChatUpdateView_Skipped _self;
+  final $Res Function(ChatUpdateView_Skipped) _then;
+
+/// Create a copy of ChatUpdateView
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? reason = null,}) {
+  return _then(ChatUpdateView_Skipped(
+reason: null == reason ? _self.reason : reason // ignore: cast_nullable_to_non_nullable
+as String,
+  ));
+}
+
+
+}
 
 // dart format on

@@ -24,6 +24,14 @@ pub enum ChatUpdateView {
     Reset,
     /// Every entry available so far has been sent.
     CaughtUp,
+    /// One line could not be read and was skipped; later updates follow.
+    ///
+    /// Sent as data rather than a stream error, because a Flutter stream
+    /// ends at its first error.
+    Skipped {
+        /// Why the line was unreadable (`decode:` or `range:` text).
+        reason: String,
+    },
 }
 
 /// Receives each update; returns false once nobody is listening.
@@ -63,8 +71,9 @@ impl Session {
 impl ChatChannel {
     /// Delivers updates to the sink until the channel closes.
     ///
-    /// A malformed entry arrives as a stream error and reading continues;
-    /// an unexpected end of the channel arrives as a final `closed:` error.
+    /// A malformed entry arrives as [`ChatUpdateView::Skipped`] and reading
+    /// continues; an unexpected end of the channel arrives as a final
+    /// `closed:` error, which ends the stream.
     ///
     /// # Errors
     /// Returns an error if updates were already started or the reader thread
@@ -83,10 +92,7 @@ impl ChatChannel {
     /// Returns an error if updates were already started or the reader thread
     /// cannot start.
     #[frb(ignore)]
-    pub fn relay_with(
-        &self,
-        mut emit: Box<dyn FnMut(Result<ChatUpdateView>) -> bool + Send>,
-    ) -> Result<()> {
+    pub fn relay_with(&self, mut emit: ChatEmit) -> Result<()> {
         if self.started.swap(true, Ordering::AcqRel) {
             bail!("chat updates already started");
         }
@@ -166,18 +172,26 @@ fn relay(lines: &EventLines, closed: &AtomicBool, emit: &mut ChatEmit) {
                 return;
             }
         };
-        let update = match chat_update(&line) {
-            Ok(Some(update)) => Ok(update),
-            Ok(None) => continue,
-            Err(error) => Err(error),
+        let Some(update) = relay_update(&line) else {
+            continue;
         };
-        if !emit(update) {
+        if !emit(Ok(update)) {
             // Flutter stopped listening; release the daemon channel now.
             closed.store(true, Ordering::Release);
             lines.close();
             return;
         }
     }
+}
+
+/// Turns one chat line into the update to relay, reporting an unreadable
+/// line as [`ChatUpdateView::Skipped`] so the stream keeps going.
+fn relay_update(line: &str) -> Option<ChatUpdateView> {
+    chat_update(line).unwrap_or_else(|error| {
+        Some(ChatUpdateView::Skipped {
+            reason: error.to_string(),
+        })
+    })
 }
 
 /// Decodes one chat line; event types this app does not know are skipped,
@@ -210,7 +224,7 @@ mod tests {
     use std::thread;
     use std::time::{Duration, Instant};
 
-    use super::{ChatUpdateView, chat_update, in_background};
+    use super::{ChatUpdateView, chat_update, in_background, relay_update};
     use crate::api::chat::{ChatItemView, ChatRoleView, ChatRowView};
 
     #[test]
@@ -272,6 +286,27 @@ mod tests {
             let error = chat_update(line).unwrap_err().to_string();
             assert!(error.starts_with(prefix), "{line}: {error}");
         }
+    }
+
+    #[test]
+    fn relay_skips_an_unreadable_line_and_keeps_the_next_one() {
+        let skipped = relay_update(r#"{"type":"entry","cursor":1}"#);
+        assert!(
+            matches!(&skipped, Some(ChatUpdateView::Skipped { reason })
+                if reason.starts_with("decode:chat.subscribe:")),
+            "{skipped:?}"
+        );
+        let range = relay_update(r#"{"type":"entry","cursor":18446744073709551615,"item":{}}"#);
+        assert!(
+            matches!(&range, Some(ChatUpdateView::Skipped { reason })
+                if reason.starts_with("range:cursor:")),
+            "{range:?}"
+        );
+        assert!(matches!(
+            relay_update(r#"{"type":"entry","cursor":2,"item":{"type":"thinking"}}"#),
+            Some(ChatUpdateView::Entry(ChatRowView { cursor: 2, .. }))
+        ));
+        assert_eq!(relay_update(r#"{"type":"later_kind"}"#), None);
     }
 
     #[test]

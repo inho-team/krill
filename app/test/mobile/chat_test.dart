@@ -515,7 +515,9 @@ void main() {
       ),
       openChat: (_, _) async => ChatFeed(updates.stream, () async {}),
     );
-    updates.addError(AnyhowException('decode:chat.subscribe:missing field'));
+    updates.add(
+      const ChatUpdateView.skipped(reason: 'decode:chat.subscribe:missing field'),
+    );
     updates.add(
       const ChatUpdateView.entry(
         ChatRowView(
