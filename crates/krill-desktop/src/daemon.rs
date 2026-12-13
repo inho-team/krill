@@ -4,10 +4,9 @@ use std::ffi::OsString;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+use krill_client::watch::Connector;
 use krill_client::{Client, ClientError, ConnectOptions};
-use krill_protocol::api::{
-    self, Empty, LsResult, RunParams, RunResult, TermId, TermInfo, TermState,
-};
+use krill_protocol::api::{self, RunParams, RunResult, TermId};
 use krill_protocol::paths::SessionPaths;
 
 /// A failure the desktop shows to the user.
@@ -36,17 +35,6 @@ impl fmt::Display for DesktopError {
 
 impl std::error::Error for DesktopError {}
 
-/// A terminal as listed in the sidebar.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct TermEntry {
-    /// Daemon terminal identifier.
-    pub id: TermId,
-    /// Label, else the agent name, else a numbered default title.
-    pub title: String,
-    /// Whether the program is starting or running.
-    pub running: bool,
-}
-
 /// Returns the daemon executable: `env` when set, else `<home>/bin/krill-daemon`.
 #[must_use]
 pub fn daemon_exe(env: Option<OsString>, home: &Path) -> PathBuf {
@@ -58,12 +46,13 @@ pub fn daemon_exe(env: Option<OsString>, home: &Path) -> PathBuf {
     }
 }
 
-/// Connects to the session named by `KRILL_HOME` and `KRILL_SESSION`, starting the daemon if needed.
+/// Returns a connector for the session named by `KRILL_HOME` and `KRILL_SESSION`.
+///
+/// Each call of the connector starts the daemon if it is not running.
 ///
 /// # Errors
-/// Returns [`DesktopError::Paths`] when the session cannot be resolved and
-/// [`DesktopError::Connect`] when the daemon cannot be reached.
-pub fn connect() -> Result<Client, DesktopError> {
+/// Returns [`DesktopError::Paths`] when the session cannot be resolved.
+pub fn connector() -> Result<Connector, DesktopError> {
     let paths = SessionPaths::resolve().map_err(|error| DesktopError::Paths(error.to_string()))?;
     let home = paths
         .root
@@ -71,8 +60,11 @@ pub fn connect() -> Result<Client, DesktopError> {
         .nth(2)
         .ok_or_else(|| DesktopError::Paths(paths.root.display().to_string()))?
         .to_path_buf();
-    let exe = daemon_exe(std::env::var_os("KRILL_DAEMON_EXE"), &home);
-    connect_at(paths, exe)
+    let options = ConnectOptions::new(
+        paths,
+        daemon_exe(std::env::var_os("KRILL_DAEMON_EXE"), &home),
+    );
+    Ok(Box::new(move || Client::connect(&options)))
 }
 
 /// Connects to the session at `paths`, starting `daemon_exe` if needed.
@@ -82,15 +74,6 @@ pub fn connect() -> Result<Client, DesktopError> {
 pub fn connect_at(paths: SessionPaths, daemon_exe: PathBuf) -> Result<Client, DesktopError> {
     Client::connect(&ConnectOptions::new(paths, daemon_exe))
         .map_err(|error| DesktopError::Connect(error.to_string()))
-}
-
-/// Lists the daemon's terminals in identifier order.
-///
-/// # Errors
-/// Returns [`DesktopError::Rpc`] when the request fails.
-pub fn terminals(client: &Client) -> Result<Vec<TermEntry>, DesktopError> {
-    let listed: LsResult = client.call(api::LS, &Empty {}).map_err(rpc)?;
-    Ok(listed.terms.iter().map(entry).collect())
 }
 
 /// Starts the user's login shell in the home directory.
@@ -133,14 +116,6 @@ fn shell_argv() -> Vec<String> {
             .ok()
             .filter(|shell| !shell.is_empty());
         vec![shell.unwrap_or_else(|| "/bin/sh".into()), "-l".into()]
-    }
-}
-
-fn entry(info: &TermInfo) -> TermEntry {
-    TermEntry {
-        id: info.id,
-        title: crate::model::terminal_title(info),
-        running: matches!(info.state, TermState::Starting | TermState::Running),
     }
 }
 

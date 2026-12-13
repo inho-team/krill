@@ -6,7 +6,7 @@ use std::path::Path;
 use krill_client::layout::PanePath;
 use krill_client::layout::edit::panes;
 use krill_client::watch::TrackedTerm;
-use krill_protocol::api::TermInfo;
+use krill_protocol::api::{TermInfo, TermState};
 use krill_protocol::layout::{Layout, Space, Tab};
 
 /// Which space, tab, and pane this client is looking at.
@@ -182,6 +182,12 @@ pub fn short_path(path: &Path, home: &Path) -> String {
     }
 }
 
+/// Returns whether a terminal in `state` is starting or running.
+#[must_use]
+pub fn is_running(state: TermState) -> bool {
+    matches!(state, TermState::Starting | TermState::Running)
+}
+
 /// Describes how a finished terminal ended, or `None` if it has not exited.
 #[must_use]
 pub fn exit_text(info: &TermInfo) -> Option<String> {
@@ -196,7 +202,7 @@ pub fn exit_text(info: &TermInfo) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use krill_protocol::api::{AgentKind, TermSize, TermState};
+    use krill_protocol::api::{AgentKind, TermSize};
     use krill_protocol::layout::Node;
 
     fn pane(term: Option<u32>) -> Node {
@@ -383,5 +389,13 @@ mod tests {
         term.exit_code = None;
         term.exit_signal = Some(9);
         assert_eq!(exit_text(&term).as_deref(), Some("완료 (신호 9)"));
+    }
+
+    #[test]
+    fn only_starting_or_running_counts_as_running() {
+        assert!(is_running(TermState::Starting));
+        assert!(is_running(TermState::Running));
+        assert!(!is_running(TermState::Exited));
+        assert!(!is_running(TermState::Unreachable));
     }
 }

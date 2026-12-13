@@ -5,6 +5,7 @@ pub mod feed;
 pub mod grid;
 pub mod input;
 pub mod keys;
+pub mod machine;
 pub mod metrics;
 pub mod model;
 pub mod sidebar;

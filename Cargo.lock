@@ -3382,6 +3382,7 @@ dependencies = [
  "gpui-pre-platform",
  "krill-client",
  "krill-protocol",
+ "serde_json",
  "vt100",
 ]
 
