@@ -18,12 +18,12 @@ pub fn init_if_missing(root: &Path) -> Result<bool, GitError> {
     if root.join(".git").exists() {
         return Ok(false);
     }
-    let _output = checked(root, ["init", "--quiet"])?;
+    let _output = checked(root, ["init", "--quiet", "-b", "main"])?;
     Ok(true)
 }
 
 /// Hooks path that holds no hooks, so the user's Git hooks never run on wiki commits.
-const NO_HOOKS: &str = if cfg!(windows) { "NUL" } else { "/dev/null" };
+pub(super) const NO_HOOKS: &str = if cfg!(windows) { "NUL" } else { "/dev/null" };
 
 /// Reports whether the repository has at least one commit.
 ///
@@ -84,6 +84,14 @@ pub fn dirty_paths(root: &Path) -> Result<Vec<String>, GitError> {
 ///
 /// Returns a Git error if staging, committing, or reading the new SHA fails.
 pub fn commit_all(root: &Path, message: &str) -> Result<Option<String>, GitError> {
+    commit_all_with_trailer(root, message, None)
+}
+
+pub(super) fn commit_all_with_trailer(
+    root: &Path,
+    message: &str,
+    trailer: Option<(&str, &str)>,
+) -> Result<Option<String>, GitError> {
     let _output = checked(root, ["add", "-A"])?;
     if checked(root, ["status", "--porcelain"])?.is_empty() {
         return Ok(None);
@@ -91,24 +99,26 @@ pub fn commit_all(root: &Path, message: &str) -> Result<Option<String>, GitError
     let hooks = format!("core.hooksPath={NO_HOOKS}");
     let name = format!("user.name={KRILL_NAME}");
     let email = format!("user.email={KRILL_EMAIL}");
-    let _output = checked(
-        root,
-        [
-            "-c",
-            &name,
-            "-c",
-            &email,
-            "-c",
-            "commit.gpgsign=false",
-            "-c",
-            &hooks,
-            "commit",
-            "--quiet",
-            "--no-verify",
-            "-m",
-            message,
-        ],
-    )?;
+    let mut args = vec![
+        "-c",
+        &name,
+        "-c",
+        &email,
+        "-c",
+        "commit.gpgsign=false",
+        "-c",
+        &hooks,
+        "commit",
+        "--quiet",
+        "--no-verify",
+        "-m",
+        message,
+    ];
+    let trailer = trailer.map(|(key, value)| format!("{key}: {value}"));
+    if let Some(trailer) = trailer.as_deref() {
+        args.extend(["--trailer", trailer]);
+    }
+    let _output = checked(root, args)?;
     let head = checked(root, ["rev-parse", "HEAD"])?;
     let sha = String::from_utf8(head).map_err(|error| GitError::message(error.to_string()))?;
     Ok(Some(sha.trim().to_owned()))
