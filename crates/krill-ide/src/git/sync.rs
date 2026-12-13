@@ -1047,6 +1047,8 @@ mod host_commit_tests {
             let path = std::env::temp_dir().join(format!("khost-git-{}-{id}", std::process::id()));
             fs::create_dir(&path).unwrap();
             assert!(init_if_missing(&path).unwrap());
+            // Runner-wide autocrlf would rewrite checked-out bytes on Windows.
+            let _config = checked(&path, ["config", "core.autocrlf", "false"]).unwrap();
             fs::write(path.join("draft.md"), "original\n").unwrap();
             let _head = commit_all(&path, "initial").unwrap().unwrap();
             Self(path)
