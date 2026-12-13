@@ -215,7 +215,7 @@ mod tests {
 
     use super::views::*;
     use super::*;
-    use crate::api::rpc::tests::run;
+    use crate::api::rpc::tests::{run, run_script};
 
     fn key(id: &str) -> Value {
         json!({"caller": {"terminal": 0}, "request_id": id})
@@ -247,41 +247,47 @@ mod tests {
     }
 
     #[test]
-    fn branch_params_omit_the_shared_wiki_and_name_a_host() {
-        let host = WikiBranch::Host {
-            name: "Laptop".into(),
-        };
-        for shared in [None, Some(WikiBranch::Shared)] {
-            let list = ListParams {
-                branch: wire_branch(shared.clone()).unwrap(),
-            };
-            assert_eq!(serde_json::to_value(list).unwrap(), json!({}));
-            let show = ShowParams {
-                path: "pages/a.md".into(),
-                hash_only: false,
-                branch: wire_branch(shared).unwrap(),
-            };
-            assert_eq!(
-                serde_json::to_value(show).unwrap(),
-                json!({"path": "pages/a.md", "hash_only": false})
-            );
-        }
-        let list = ListParams {
-            branch: wire_branch(Some(host.clone())).unwrap(),
-        };
+    fn wiki_list_and_show_send_shared_and_host_branch_params() {
+        let list = json!({"pages": []});
+        let show = json!({"content": "body"});
+        let ((), sent) = run_script(
+            vec![Ok(list.clone()), Ok(show.clone()), Ok(list), Ok(show)],
+            async |session| {
+                for branch in [
+                    Some(WikiBranch::Shared),
+                    Some(WikiBranch::Host {
+                        name: "Laptop".into(),
+                    }),
+                ] {
+                    let listed = session.wiki_list(branch.clone()).await.unwrap();
+                    assert_eq!(listed.pages, []);
+                    let shown = session
+                        .wiki_show("pages/a.md".into(), false, branch)
+                        .await
+                        .unwrap();
+                    assert_eq!(shown.content.as_deref(), Some("body"));
+                }
+            },
+        )
+        .unwrap();
         assert_eq!(
-            serde_json::to_value(list).unwrap(),
-            json!({"branch": {"kind": "host", "name": "Laptop"}})
-        );
-        let show = ShowParams {
-            path: "pages/a.md".into(),
-            hash_only: false,
-            branch: wire_branch(Some(host)).unwrap(),
-        };
-        assert_eq!(
-            serde_json::to_value(show).unwrap(),
-            json!({"path": "pages/a.md", "hash_only": false,
-                "branch": {"kind": "host", "name": "Laptop"}})
+            sent,
+            [
+                ("wiki.list".into(), json!({})),
+                (
+                    "wiki.show".into(),
+                    json!({"path": "pages/a.md", "hash_only": false})
+                ),
+                (
+                    "wiki.list".into(),
+                    json!({"branch": {"kind": "host", "name": "Laptop"}})
+                ),
+                (
+                    "wiki.show".into(),
+                    json!({"path": "pages/a.md", "hash_only": false,
+                    "branch": {"kind": "host", "name": "Laptop"}})
+                ),
+            ]
         );
         assert!(wire_branch(Some(WikiBranch::Unknown)).is_err());
     }
@@ -341,8 +347,9 @@ mod tests {
                 content: vec![0, 1, 254, 255],
             },
         );
+        let file = serde_json::to_value(file).unwrap();
         assert_eq!(
-            serde_json::to_value(file).unwrap(),
+            file,
             json!({"key": key("k1"), "kind": "file", "name": "a.bin", "content_b64": "AAH+/w=="})
         );
         let url = add_params(
@@ -352,8 +359,9 @@ mod tests {
                 url: "https://example.com/x".into(),
             },
         );
+        let url = serde_json::to_value(url).unwrap();
         assert_eq!(
-            serde_json::to_value(url).unwrap(),
+            url,
             json!({"key": key("k2"), "kind": "url", "name": "", "url": "https://example.com/x"})
         );
         let text = add_params(
@@ -363,10 +371,20 @@ mod tests {
                 text: "hello".into(),
             },
         );
+        let text = serde_json::to_value(text).unwrap();
         assert_eq!(
-            serde_json::to_value(text).unwrap(),
+            text,
             json!({"key": key("k3"), "kind": "text", "name": "memo", "text": "hello"})
         );
+        let file: wire::AddParams = serde_json::from_value(file).unwrap();
+        assert_eq!(file.kind, RawKind::File);
+        assert_eq!(file.content_b64.as_deref(), Some("AAH+/w=="));
+        let url: wire::AddParams = serde_json::from_value(url).unwrap();
+        assert_eq!(url.kind, RawKind::Url);
+        assert_eq!(url.url.as_deref(), Some("https://example.com/x"));
+        let text: wire::AddParams = serde_json::from_value(text).unwrap();
+        assert_eq!(text.kind, RawKind::Text);
+        assert_eq!(text.text.as_deref(), Some("hello"));
     }
 
     #[test]

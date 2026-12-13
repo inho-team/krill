@@ -379,7 +379,26 @@ pub struct GitJobView {
 mod tests {
     use serde_json::json;
 
-    use super::{JobOutcomeView, PickOutcomeView, PullRequestView};
+    use super::{GitStatusView, JobOutcomeView, PickOutcomeView, PullRequestView};
+
+    #[test]
+    fn git_status_reads_a_minimal_response() {
+        let status: GitStatusView =
+            serde_json::from_value(json!({"ahead": 0, "behind": 0, "entries": []})).unwrap();
+        assert_eq!(
+            status,
+            GitStatusView {
+                root: String::new(),
+                branch: None,
+                ahead: 0,
+                behind: 0,
+                entries: vec![],
+                truncated: false,
+                operation: None,
+                conflicts: vec![],
+            }
+        );
+    }
 
     #[test]
     fn outcomes_must_be_objects_but_may_have_unknown_kinds() {

@@ -312,6 +312,14 @@ fn daemon_exe() -> PathBuf {
 }
 
 fn isolated(name: &str, test: impl FnOnce(&str)) {
+    isolated_configured(name, |_, _| {}, test);
+}
+
+fn isolated_configured(
+    name: &str,
+    configure: impl FnOnce(&mut Command, &Path),
+    test: impl FnOnce(&str),
+) {
     if let Ok(home) = std::env::var("KRILL_BRIDGE_TEST_HOME") {
         test(&home);
         return;
@@ -320,15 +328,17 @@ fn isolated(name: &str, test: impl FnOnce(&str)) {
     let home = PathBuf::from(format!("/tmp/kbr-{}-{n}", std::process::id()));
     fs::create_dir(&home).unwrap();
     let mut daemon = Daemon { home, child: None };
-    daemon.child = Some(
-        Command::new(daemon_exe())
-            .arg("serve")
-            .env("KRILL_HOME", &daemon.home)
-            .env("KRILL_SESSION", "default")
-            .stdout(Stdio::null())
-            .spawn()
-            .unwrap(),
-    );
+    let mut command = Command::new(daemon_exe());
+    let _command = command
+        .arg("serve")
+        .env("KRILL_HOME", &daemon.home)
+        .env("KRILL_SESSION", "default")
+        .env("KRILL_WIKI_DIR", daemon.home.join("wiki"))
+        .env("KRILL_BOTS_DIR", daemon.home.join("bots"))
+        .env("KRILL_HOSTS_DIR", daemon.home.join("hosts"))
+        .stdout(Stdio::null());
+    configure(&mut command, &daemon.home);
+    daemon.child = Some(command.spawn().unwrap());
     let socket = daemon.home.join("sessions/default/core.sock");
     wait_for(|| socket.exists().then_some(()));
     let status = Command::new(std::env::current_exe().unwrap())

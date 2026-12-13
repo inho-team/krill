@@ -11,6 +11,7 @@ import 'package:krill_app/desktop/rail.dart';
 import 'package:krill_app/desktop/sheet.dart';
 import 'package:krill_app/desktop/shell.dart';
 import 'package:krill_app/desktop/sidebar.dart';
+import 'package:krill_app/desktop/side_panel.dart';
 import 'package:krill_app/desktop/tab_row.dart';
 import 'package:krill_app/editor/desktop/open_editor.dart';
 import 'package:krill_app/main.dart';
@@ -25,6 +26,20 @@ import '../editor/document_test.dart' show FakeEditorRpc;
 import 'desktop_fixture.dart';
 
 void main() {
+  testWidgets('Source control uses the Shell machine typed session', (
+    tester,
+  ) async {
+    final machine = FakeDesktopMachine();
+    await _show(tester, machine);
+
+    await tester.tap(find.text('Source control'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SidePanel), findsOneWidget);
+    expect(find.text('No uncommitted changes'), findsOneWidget);
+    expect(machine.fake.gitStatusPaths, ['/project']);
+  });
+
   testWidgets('sidebar_button_shows_badge_and_opens_view', (tester) async {
     await _show(tester, InboxDesktopMachine(badge: true));
     final button = _iconButton('Inbox, 1 open item');

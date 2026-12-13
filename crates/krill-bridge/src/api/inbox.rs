@@ -337,8 +337,9 @@ mod tests {
             2,
             DecisionAnswerInput::RecommendedItems { items: vec![1, 3] },
         );
+        let items = serde_json::to_value(items).unwrap();
         assert_eq!(
-            serde_json::to_value(items).unwrap(),
+            items,
             json!({"id": 5, "request_id": "k2", "expected_version": 2,
                 "recommended": true, "recommended_items": [1, 3]})
         );
@@ -359,11 +360,31 @@ mod tests {
                 ],
             },
         );
+        let picks = serde_json::to_value(picks).unwrap();
         assert_eq!(
-            serde_json::to_value(picks).unwrap(),
+            picks,
             json!({"id": 5, "request_id": "k3", "expected_version": 2,
                 "picks": [{"type": "choice", "item": 1, "key": "a"},
                           {"type": "text", "item": 2, "text": "free"}]})
+        );
+        let items: krill_protocol::orch::DecisionAnswer = serde_json::from_value(items).unwrap();
+        assert_eq!((items.id, items.expected_version), (5, Some(2)));
+        assert!(items.key.is_none() && items.recommended && items.picks.is_empty());
+        assert_eq!(items.recommended_items, [1, 3]);
+        let picks: krill_protocol::orch::DecisionAnswer = serde_json::from_value(picks).unwrap();
+        assert!(!picks.recommended && picks.recommended_items.is_empty());
+        assert_eq!(
+            picks.picks,
+            [
+                DecisionPick::Choice {
+                    item: 1,
+                    key: "a".into()
+                },
+                DecisionPick::Text {
+                    item: 2,
+                    text: "free".into()
+                },
+            ]
         );
     }
 

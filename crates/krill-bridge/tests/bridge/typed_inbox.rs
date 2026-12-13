@@ -1,24 +1,29 @@
 //! Typed Inbox, decision and wiki calls against a real daemon.
 
+use std::fs;
 use std::future::Future;
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
+use std::process::Command;
 
 use krill_bridge::api::inbox::views::MemoryDecisionView;
 use krill_bridge::api::inbox::{DecisionAnswerInput, DecisionPickView};
+use krill_bridge::api::session::Session;
 use krill_bridge::api::wiki::WikiAddInput;
 use serde_json::{Value, json};
 
-use super::{RPC_RUNTIME, isolated, local};
+use super::{RPC_RUNTIME, isolated, isolated_configured, local};
 
 fn block<T>(future: impl Future<Output = T>) -> T {
     RPC_RUNTIME.0.block_on(future)
 }
 
-fn raw(session: &krill_bridge::api::session::Session, method: &str, params: &Value) -> Value {
+fn raw(session: &Session, method: &str, params: &Value) -> Value {
     let text = block(session.call(method.into(), params.to_string())).unwrap();
     serde_json::from_str(&text).unwrap()
 }
 
-fn terminal(session: &krill_bridge::api::session::Session, home: &str) -> u64 {
+fn terminal(session: &Session, home: &str) -> u64 {
     raw(
         session,
         "run",
@@ -34,7 +39,7 @@ fn key(terminal: u64, id: &str) -> Value {
     json!({"caller": {"terminal": terminal}, "request_id": id})
 }
 
-fn open_decision(session: &krill_bridge::api::session::Session, home: &str) -> i64 {
+fn open_decision(session: &Session, home: &str) -> i64 {
     let coordinator = terminal(session, home);
     let _run = raw(
         session,
@@ -126,6 +131,124 @@ fn bot_list_memory_show_and_decide_typed() {
         .unwrap_err();
         assert!(missing.to_string().starts_with("rpc:"), "{missing}");
     });
+}
+
+fn configure_secretary_launcher(command: &mut Command, home: &Path) {
+    let launcher = home.join("fake-launcher");
+    fs::write(
+        &launcher,
+        r#"#!/bin/sh
+set -eu
+id=$(/bin/cat "${0%/*}/secretary-terminal")
+printf '{"ok":true,"result":{"id":%s}}\n' "$id"
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&launcher, fs::Permissions::from_mode(0o700)).unwrap();
+    let _command = command.env("KRILL_TEST_LAUNCHER", launcher);
+}
+
+fn open_secretary(session: &Session, home: &str) -> u64 {
+    let _created = raw(
+        session,
+        "bots.bot_create",
+        &json!({"key": key(0, "secretary-create"), "name": "sec", "role": "secretary",
+            "agent": "claude", "env": [["PATH", "/usr/bin:/bin"]]}),
+    );
+    let terminal = raw(
+        session,
+        "run",
+        &json!({"argv": ["/bin/sh", "-c", "printf '\\033]7501;state=idle\\007'; exec /bin/cat"],
+            "agent": "claude", "cwd": home, "cols": 80, "rows": 24, "env": []}),
+    )
+    .get("id")
+    .and_then(Value::as_u64)
+    .unwrap();
+    fs::write(
+        Path::new(home).join("secretary-terminal"),
+        terminal.to_string(),
+    )
+    .unwrap();
+    let opened = raw(
+        session,
+        "bots.bot_open",
+        &json!({"key": key(0, "secretary-open"), "name": "sec"}),
+    );
+    assert_eq!(
+        opened.pointer("/bot/home_terminal").and_then(Value::as_u64),
+        Some(terminal)
+    );
+    terminal
+}
+
+fn propose_page(session: &Session, secretary: u64, name: &str, path: &str) -> i64 {
+    let note = raw(
+        session,
+        "wiki.note",
+        &json!({"key": key(0, &format!("note-{name}")), "body": "A new wiki fact"}),
+    );
+    let note: i64 = note
+        .get("id")
+        .and_then(Value::as_str)
+        .unwrap()
+        .parse()
+        .unwrap();
+    let batch = json!({"changes": [{
+        "path": path, "op": "create", "base_hash": null,
+        "content": "+++\ntitle = \"New fact\"\nsummary = \"A fact\"\n+++\nThe source was reviewed.\n",
+        "reason": "new fact", "notes": [note], "raw": [],
+    }]});
+    raw(
+        session,
+        "wiki.propose",
+        &json!({"key": key(secretary, &format!("propose-{name}")), "batch": batch.to_string()}),
+    )
+    .get("batch")
+    .and_then(Value::as_i64)
+    .unwrap()
+}
+
+#[test]
+fn wiki_batch_apply_and_reject_through_typed_session() {
+    isolated_configured(
+        "typed_inbox::wiki_batch_apply_and_reject_through_typed_session",
+        configure_secretary_launcher,
+        |home| {
+            let session = local(home);
+            let secretary = open_secretary(&session, home);
+            let applied_path = "pages/applied.md";
+            let batch = propose_page(&session, secretary, "apply", applied_path);
+            let shown = block(session.wiki_batch_show(batch)).unwrap();
+            assert_eq!(shown.status, "pending");
+            assert_eq!(shown.changes.first().unwrap().path, applied_path);
+            let result = block(session.wiki_batch_apply("apply".into(), batch, vec![])).unwrap();
+            assert_eq!(
+                (
+                    result.status.as_str(),
+                    result.applied,
+                    result.excluded,
+                    result.conflict
+                ),
+                ("applied", 1, 0, 0)
+            );
+            let page = block(session.wiki_show(applied_path.into(), false, None)).unwrap();
+            assert!(page.content.unwrap().contains("The source was reviewed."));
+
+            let rejected_path = "pages/rejected.md";
+            let batch = propose_page(&session, secretary, "reject", rejected_path);
+            assert_eq!(
+                block(session.wiki_batch_show(batch)).unwrap().status,
+                "pending"
+            );
+            block(session.wiki_batch_reject("reject".into(), batch)).unwrap();
+            assert_eq!(
+                block(session.wiki_batch_show(batch)).unwrap().status,
+                "rejected"
+            );
+            assert!(!Path::new(home).join("wiki").join(rejected_path).exists());
+            assert_eq!(block(session.wiki_list(None)).unwrap().pending_batch, None);
+        },
+    );
 }
 
 #[test]

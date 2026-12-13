@@ -61,7 +61,8 @@ class _Machine extends MachineState {
   }
 
   @override
-  Future<T> rpc<T>(Future<T> Function(Session session) body) => body(_fake);
+  Future<T> rpc<T>(Future<T> Function(Session session) body) =>
+      online ? body(_fake) : super.rpc(body);
 }
 
 TermInfo _row(int id, String title, AgentStatus status, {TermSize? size}) =>
@@ -170,6 +171,28 @@ void main() {
     await tester.tap(find.text('Offline session'));
     await tester.tap(find.text('Live session'));
     expect(opened, ['a']);
+  });
+
+  testWidgets('Fleet.rpc rejects missing and offline machines', (tester) async {
+    final fleet = await _mount(
+      tester,
+      _Machine([]),
+      _Machine([], online: false),
+    );
+    var calls = 0;
+    Future<int> body(Session session) async => ++calls;
+
+    expect(fleet.machines.containsKey('b'), isTrue);
+    for (final id in ['missing', 'b']) {
+      await expectLater(
+        fleet.rpc(id, body),
+        throwsA(
+          isA<RpcFailure>().having((error) => error.code, 'code', -32004),
+        ),
+      );
+    }
+    expect(calls, 0);
+    expect(await fleet.rpc('a', body), 1);
   });
 
   testWidgets('connection_line_hidden_when_all_connected', (tester) async {

@@ -88,3 +88,29 @@ impl Session {
         typed_call_unit(self, PUSH_VIEW, &params).await
     }
 }
+
+#[cfg(all(test, unix))]
+mod tests {
+    use serde_json::{Value, json};
+
+    use crate::api::rpc::tests::run_script;
+
+    #[test]
+    fn push_registration_requests_accept_empty_results() {
+        let (results, sent) = run_script(vec![Ok(json!({})), Ok(Value::Null)], async |session| {
+            [
+                session.push_register("gateway-handle".into()).await,
+                session.push_unregister().await,
+            ]
+        })
+        .unwrap();
+        assert!(results.iter().all(Result::is_ok));
+        assert_eq!(
+            sent,
+            [
+                ("push.register".into(), json!({"handle": "gateway-handle"})),
+                ("push.unregister".into(), json!({})),
+            ]
+        );
+    }
+}

@@ -2,11 +2,12 @@
 
 use std::fs;
 use std::future::Future;
+use std::path::Path;
 
 use krill_bridge::api::doc::{TextChangeView, TextPosView, TextRangeView};
 use serde_json::json;
 
-use super::{RPC_RUNTIME, isolated, local};
+use super::{RPC_RUNTIME, isolated, local, typed_git::init_repo};
 
 fn block<T>(future: impl Future<Output = T>) -> T {
     RPC_RUNTIME.0.block_on(future)
@@ -89,22 +90,17 @@ fn doc_change_stale_version_keeps_rpc_code() {
 
 #[test]
 fn git_diff_matches_the_json_path() {
-    isolated("git_diff_matches_the_json_path", |home| {
+    isolated("typed_doc::git_diff_matches_the_json_path", |home| {
+        let repo = init_repo(home);
+        fs::write(Path::new(&repo).join("seed.txt"), "modified seed\n").unwrap();
         let session = local(home);
-        let params = json!({"path": home, "file": "none.txt", "staged": false});
-        let raw = block(session.call("git.diff".into(), params.to_string()));
-        let typed = block(session.git_diff(home.into(), "none.txt".into(), false));
-        // The home directory is not a repository, so both paths fail alike
-        // or both succeed with the same fields.
-        match (raw, typed) {
-            (Err(raw), Err(typed)) => assert_eq!(typed.to_string(), raw.to_string()),
-            (Ok(raw), Ok(typed)) => {
-                let raw: serde_json::Value = serde_json::from_str(&raw).unwrap();
-                assert_eq!(raw["text"], typed.text);
-                assert_eq!(raw["binary"], typed.binary);
-                assert_eq!(raw["truncated"], typed.truncated);
-            }
-            (raw, typed) => panic!("raw {raw:?} and typed {typed:?} disagree"),
-        }
+        let params = json!({"path": repo, "file": "seed.txt", "staged": false});
+        let raw = block(session.call("git.diff".into(), params.to_string())).unwrap();
+        let raw: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        let typed = block(session.git_diff(repo, "seed.txt".into(), false)).unwrap();
+        assert!(typed.text.contains("+modified seed"), "{}", typed.text);
+        assert_eq!(raw["text"], typed.text);
+        assert_eq!(raw["binary"], typed.binary);
+        assert_eq!(raw["truncated"], typed.truncated);
     });
 }

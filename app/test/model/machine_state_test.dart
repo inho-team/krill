@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:krill_app/editor/protocol.dart';
 import 'package:krill_app/model/agents.dart';
 import 'package:krill_app/model/machine_state.dart';
 import 'package:krill_app/model/protocol.dart';
@@ -225,24 +226,52 @@ void main() {
     expect(state.phase, ConnectionPhase.live);
   });
 
-  test('raw_events_still_carry_typed_kinds_once', () async {
-    final raw = <JsonObject>[];
-    final typed = <WatchEvent>[];
-    state.rawEvents.listen(raw.add);
-    state.events.listen(typed.add);
+  test(
+    'raw, typed and document streams deliver each matching event once',
+    () async {
+      final raw = <JsonObject>[];
+      final typed = <WatchEvent>[];
+      final docs = <DocEvent>[];
+      state.rawEvents.listen(raw.add);
+      state.events.listen(typed.add);
+      state.docEvents.listen(docs.add);
 
-    await emit(
-      const WatchUpdate.event(
-        raw: '{"type":"git_changed","root":"/r"}',
-        typed: WatchEvent.gitChanged(root: '/r'),
-      ),
-    );
+      const git = WatchEvent.gitChanged(root: '/r');
+      await emit(
+        const WatchUpdate.event(
+          raw: '{"type":"git_changed","root":"/r"}',
+          typed: git,
+        ),
+      );
+      const doc = WatchEvent.doc(
+        path: '/r/file',
+        kind: DocEventKindView.saved,
+        version: 4,
+        dirty: false,
+        diskHash: 'saved-hash',
+      );
+      const docJson = {
+        'type': 'doc',
+        'path': '/r/file',
+        'kind': 'saved',
+        'version': 4,
+        'dirty': false,
+        'disk_hash': 'saved-hash',
+      };
+      await emit(WatchUpdate.event(raw: jsonEncode(docJson), typed: doc));
 
-    expect(raw, [
-      {'type': 'git_changed', 'root': '/r'},
-    ]);
-    expect(typed, [const WatchEvent.gitChanged(root: '/r')]);
-  });
+      expect(raw, [
+        {'type': 'git_changed', 'root': '/r'},
+        docJson,
+      ]);
+      expect(typed, [git, doc]);
+      final saved = docs.single;
+      expect(
+        (saved.path, saved.kind, saved.version, saved.dirty, saved.diskHash),
+        ('/r/file', DocEventKind.saved, 4, false, 'saved-hash'),
+      );
+    },
+  );
 
   test('raw_events_not_decoded_without_listener', () async {
     final typed = <WatchEvent>[];

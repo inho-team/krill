@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:krill_app/inbox/inbox_badge.dart';
 import 'package:krill_app/model/machine_state.dart';
 import 'package:krill_app/model/protocol.dart';
+import 'package:krill_app/src/rust/api/git/views.dart';
 import 'package:krill_app/src/rust/api/inbox/views.dart';
 import 'package:krill_app/src/rust/api/session.dart';
 import 'package:krill_app/src/rust/api/terminal.dart';
@@ -42,6 +43,10 @@ class FakeDesktopMachine extends MachineState {
 
   @override
   Session get session => fake;
+
+  @override
+  Future<T> rpc<T>(Future<T> Function(Session session) body) =>
+      phase == ConnectionPhase.live ? body(fake) : super.rpc(body);
 
   @override
   Layout get layout => Layout(
@@ -101,6 +106,32 @@ class FakeDesktopMachine extends MachineState {
 class _FakeSession implements Session {
   final attached = <int>[];
   final inputs = <List<int>>[];
+
+  final gitStatusPaths = <String>[];
+
+  @override
+  Future<GitStatusView> gitStatus({required String path}) async {
+    gitStatusPaths.add(path);
+    return GitStatusView(
+      root: path,
+      ahead: 0,
+      behind: 0,
+      entries: const [],
+      truncated: false,
+      conflicts: const [],
+    );
+  }
+
+  @override
+  Future<GitLogPageView> gitLog({
+    required String path,
+    required int limit,
+    String? rev,
+    int? skip,
+  }) async => const GitLogPageView(commits: []);
+
+  @override
+  Future<GitPrView> gitPr({required String path}) async => const GitPrView();
 
   @override
   Future<Terminal> attach({

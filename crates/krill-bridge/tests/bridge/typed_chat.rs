@@ -95,20 +95,22 @@ fn chat_history_on_plain_terminal_is_typed() {
 }
 
 #[test]
-fn chat_reply_and_prompt_answer_errors_match_json_path() {
+fn chat_reply_and_prompt_answer_match_json_path() {
     isolated(
-        "chat_reply_and_prompt_answer_errors_match_json_path",
+        "typed_chat::chat_reply_and_prompt_answer_match_json_path",
         |home| {
             let session = local(home);
             let id = spawn(&session, home, &["/bin/cat"]);
-            let raw = block(session.call(
-                "chat.reply".into(),
-                json!({"id": id, "text": "x", "confirm": true}).to_string(),
-            ));
-            let typed = block(session.chat_reply(id, "x".into(), true));
-            assert_eq!(raw.is_ok(), typed.is_ok());
-            if let (Err(raw), Err(typed)) = (&raw, &typed) {
-                assert_eq!(typed.to_string(), raw.to_string());
+            for confirm in [false, true] {
+                let raw = block(session.call(
+                    "chat.reply".into(),
+                    json!({"id": id, "text": "x", "confirm": confirm}).to_string(),
+                ))
+                .unwrap();
+                let raw: serde_json::Value = serde_json::from_str(&raw).unwrap();
+                assert_eq!(raw["confirmed"].as_bool(), confirm.then_some(true));
+                let typed = block(session.chat_reply(id, "x".into(), confirm)).unwrap();
+                assert_eq!(typed.confirmed, raw["confirmed"] == true);
             }
             let raw = block(session.call(
                 "prompt.answer".into(),

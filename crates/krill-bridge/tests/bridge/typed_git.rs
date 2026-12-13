@@ -23,7 +23,7 @@ fn git(repo: &Path, args: &[&str]) {
     assert!(status.success(), "git {args:?} failed");
 }
 
-fn init_repo(home: &str) -> String {
+pub(super) fn init_repo(home: &str) -> String {
     let repo = Path::new(home).join("repo");
     fs::create_dir(&repo).unwrap();
     git(&repo, &["init", "-q", "-b", "main"]);

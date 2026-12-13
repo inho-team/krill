@@ -321,6 +321,58 @@ mod tests {
     }
 
     #[test]
+    fn remaining_git_writes_send_the_flat_request_id() {
+        let picked = json!({"kind": "done", "head": "next"});
+        let ((), sent) = run_script(
+            vec![
+                Ok(Value::Null),
+                Ok(picked.clone()),
+                Ok(picked),
+                Ok(json!({"job": 7})),
+            ],
+            async |session| {
+                session
+                    .git_unstage("/r".into(), vec!["a".into()], "u".into())
+                    .await
+                    .unwrap();
+                let picked = session
+                    .git_cherry_pick("/r".into(), vec!["one".into()], "c".into())
+                    .await
+                    .unwrap();
+                assert!(matches!(picked, PickOutcomeView::Done { .. }));
+                let picked = session
+                    .git_revert("/r".into(), vec!["two".into()], "r".into())
+                    .await
+                    .unwrap();
+                assert!(matches!(picked, PickOutcomeView::Done { .. }));
+                assert_eq!(
+                    session.git_push("/r".into(), "p".into()).await.unwrap().job,
+                    7
+                );
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            sent,
+            [
+                (
+                    "git.unstage".into(),
+                    json!({"path": "/r", "files": ["a"], "request_id": "u"})
+                ),
+                (
+                    "git.cherry_pick".into(),
+                    json!({"path": "/r", "commits": ["one"], "request_id": "c"})
+                ),
+                (
+                    "git.revert".into(),
+                    json!({"path": "/r", "commits": ["two"], "request_id": "r"})
+                ),
+                ("git.push".into(), json!({"path": "/r", "request_id": "p"})),
+            ]
+        );
+    }
+
+    #[test]
     fn stage_accepts_null_result() {
         let outcome = run(Ok(Value::Null), async |session| {
             session
