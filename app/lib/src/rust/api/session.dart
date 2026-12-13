@@ -242,13 +242,16 @@ abstract class Session implements RustOpaqueInterface {
 
   /// Lists commits reachable from `rev` (HEAD when none), newest first.
   ///
+  /// `skip` is sent as given, `Some(0)` included, so a paging request keeps
+  /// the shape the Dart request had; `None` leaves it out.
+  ///
   /// # Errors
   /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
   Future<GitLogPageView> gitLog({
     required String path,
     required int limit,
     String? rev,
-    required int skip,
+    int? skip,
   });
 
   /// Reads the GitHub pull request of the current branch.

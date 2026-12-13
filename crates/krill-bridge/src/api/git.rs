@@ -98,6 +98,9 @@ impl Session {
 
     /// Lists commits reachable from `rev` (HEAD when none), newest first.
     ///
+    /// `skip` is sent as given, `Some(0)` included, so a paging request keeps
+    /// the shape the Dart request had; `None` leaves it out.
+    ///
     /// # Errors
     /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
     pub async fn git_log(
@@ -105,13 +108,13 @@ impl Session {
         path: String,
         limit: u32,
         rev: Option<String>,
-        skip: u32,
+        skip: Option<u32>,
     ) -> Result<GitLogPageView> {
         let params = LogParams {
             path,
             rev,
             limit: Some(limit),
-            skip: (skip != 0).then_some(skip),
+            skip,
         };
         typed_call(self, GIT_LOG, &params).await
     }
@@ -291,7 +294,31 @@ mod tests {
 
     use super::views::*;
     use super::*;
-    use crate::api::rpc::tests::run;
+    use crate::api::rpc::tests::{run, run_script};
+
+    #[test]
+    fn log_sends_skip_only_when_given() {
+        let page = json!({"commits": []});
+        let (pages, sent) = run_script(vec![Ok(page.clone()), Ok(page)], async |session| {
+            let first = session.git_log("/r".into(), 10, None, None).await;
+            let paged = session
+                .git_log("/r".into(), 50, Some("main".into()), Some(0))
+                .await;
+            [first, paged]
+        })
+        .unwrap();
+        assert!(pages.iter().all(Result::is_ok));
+        assert_eq!(
+            sent,
+            [
+                ("git.log".to_owned(), json!({"path": "/r", "limit": 10})),
+                (
+                    "git.log".to_owned(),
+                    json!({"path": "/r", "rev": "main", "limit": 50, "skip": 0})
+                ),
+            ]
+        );
+    }
 
     #[test]
     fn stage_accepts_null_result() {

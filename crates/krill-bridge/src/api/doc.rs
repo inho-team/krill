@@ -3,12 +3,12 @@
 use anyhow::Result;
 use krill_protocol::editor::{
     DOC_CHANGE, DOC_CLOSE, DOC_LEASE, DOC_OPEN, DOC_REVERT, DOC_SAVE, DocChangeParams,
-    DocKeyParams, DocLeaseResult, DocPathParams, DocSaveParams, DocTextResult, DocVersionResult,
-    EditKey, FS_READ, FsReadParams, HashResult, Holder,
+    DocKeyParams, DocLeaseResult, DocPathParams, DocTextResult, DocVersionResult, EditKey, FS_READ,
+    FsReadParams, HashResult, Holder,
 };
 use krill_protocol::git::{GIT_DIFF, GitDiffParams};
 use krill_protocol::text::{Change, Position, Range};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::api::rpc::{typed_call, typed_call_unit};
 use crate::api::session::Session;
@@ -227,13 +227,28 @@ fn change_params(
     }
 }
 
+/// `doc.save` parameters that omit an absent `base_hash` and a false
+/// `expect_missing`, as the Dart request did.
+///
+/// The daemon keys its retry receipt on the exact parameters, so a request
+/// must keep the shape older apps send under the same key.
+#[derive(Serialize)]
+struct SaveParams {
+    key: EditKey,
+    path: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    base_hash: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    expect_missing: bool,
+}
+
 fn save_params(
     request_id: String,
     path: String,
     base_hash: Option<String>,
     expect_missing: bool,
-) -> DocSaveParams {
-    DocSaveParams {
+) -> SaveParams {
+    SaveParams {
         key: edit_key(request_id),
         path,
         base_hash,
@@ -392,9 +407,12 @@ mod tests {
         let plain = save_params("r2".into(), "/f".into(), None, false);
         assert_eq!(
             serde_json::to_value(plain).unwrap(),
-            json!({"key": {"request_id": "r2"}, "path": "/f",
-                "base_hash": null, "expect_missing": false})
+            json!({"key": {"request_id": "r2"}, "path": "/f"})
         );
+        // The daemon still reads the short form.
+        let read: krill_protocol::editor::DocSaveParams =
+            serde_json::from_value(json!({"key": {"request_id": "r2"}, "path": "/f"})).unwrap();
+        assert_eq!((read.base_hash, read.expect_missing), (None, false));
         let guarded = save_params("r3".into(), "/f".into(), Some("h".into()), true);
         assert_eq!(
             serde_json::to_value(guarded).unwrap(),

@@ -2634,7 +2634,7 @@ fn wire__crate__api__session__Session_git_log_impl(
             let api_path = <String>::sse_decode(&mut deserializer);
             let api_limit = <u32>::sse_decode(&mut deserializer);
             let api_rev = <Option<String>>::sse_decode(&mut deserializer);
-            let api_skip = <u32>::sse_decode(&mut deserializer);
+            let api_skip = <Option<u32>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(

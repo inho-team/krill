@@ -217,7 +217,7 @@ class ScmModel extends ChangeNotifier {
 
   Future<void> _readRecent(int generation) async {
     final result = await rpc(
-      (session) => session.gitLog(path: path, limit: 10, skip: 0),
+      (session) => session.gitLog(path: path, limit: 10),
     );
     if (!_isCurrent(generation)) return;
     _recent = List.unmodifiable(result.commits);

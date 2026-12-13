@@ -349,7 +349,7 @@ abstract class RustLibApi extends BaseApi {
     required String path,
     required int limit,
     String? rev,
-    required int skip,
+    int? skip,
   });
 
   Future<GitPrView> crateApiSessionSessionGitPr({
@@ -2591,7 +2591,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required String path,
     required int limit,
     String? rev,
-    required int skip,
+    int? skip,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -2604,7 +2604,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(path, serializer);
           sse_encode_u_32(limit, serializer);
           sse_encode_opt_String(rev, serializer);
-          sse_encode_u_32(skip, serializer);
+          sse_encode_opt_box_autoadd_u_32(skip, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -15113,13 +15113,16 @@ class SessionImpl extends RustOpaque implements Session {
 
   /// Lists commits reachable from `rev` (HEAD when none), newest first.
   ///
+  /// `skip` is sent as given, `Some(0)` included, so a paging request keeps
+  /// the shape the Dart request had; `None` leaves it out.
+  ///
   /// # Errors
   /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
   Future<GitLogPageView> gitLog({
     required String path,
     required int limit,
     String? rev,
-    required int skip,
+    int? skip,
   }) => RustLib.instance.api.crateApiSessionSessionGitLog(
     that: this,
     path: path,

@@ -281,7 +281,7 @@ void main() {
     expect(scm.calls(#gitLog).single, {
       #path: path,
       #limit: 10,
-      #skip: 0,
+      #skip: null,
       #rev: null,
     });
 

@@ -8,8 +8,8 @@ import 'fake_session.dart';
 /// Tests keep one `method -> reply` script. Each typed call is turned into the
 /// request Rust serializes, handed to [call], and the reply is read back into
 /// the typed view. The Rust unit tests in `doc.rs` pin that shape: a change
-/// without a range omits `range`, and a save always carries `base_hash`
-/// (null when absent) and `expect_missing`.
+/// without a range omits `range`, and a save omits an absent `base_hash`
+/// and a false `expect_missing`.
 FakeSession docSession(
   Future<JsonObject> Function(String method, JsonObject params) call,
 ) {
@@ -83,8 +83,8 @@ FakeSession docSession(
       final json = await call(
         'doc.save',
         keyed(c, {
-          'base_hash': c.namedArguments[#baseHash],
-          'expect_missing': c.namedArguments[#expectMissing],
+          'base_hash': ?c.namedArguments[#baseHash],
+          if (c.namedArguments[#expectMissing] == true) 'expect_missing': true,
         }),
       );
       return HashView(hash: json['hash'] as String);

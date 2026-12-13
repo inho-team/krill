@@ -72,7 +72,7 @@ fn git_status_and_stage_round_trip() {
         });
         assert_job_committed(&job);
 
-        let log = block(session.git_log(repo.clone(), 10, None, 0)).unwrap();
+        let log = block(session.git_log(repo.clone(), 10, None, Some(0))).unwrap();
         assert_eq!(
             log.commits.first().map(|c| c.subject.as_str()),
             Some("add new")
