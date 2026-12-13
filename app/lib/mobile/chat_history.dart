@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
+    show AnyhowException;
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
@@ -134,7 +136,14 @@ class _ChatHistoryState extends State<ChatHistory> {
         (update) {
           if (_current(generation)) _receive(update);
         },
-        onError: (Object _) => _showFeedError(generation),
+        onError: (Object error) {
+          if (_isMalformedEntry(error)) {
+            // One bad row must not hide the rest of the live transcript.
+            debugPrint('Skipped malformed chat entry: $error');
+            return;
+          }
+          _showFeedError(generation);
+        },
         onDone: () {
           if (widget.openFeed == null) _showFeedError(generation);
         },
@@ -143,6 +152,11 @@ class _ChatHistoryState extends State<ChatHistory> {
       _showFeedError(generation);
     }
   }
+
+  /// Whether [error] is the bridge's report of one undecodable entry; the
+  /// reader keeps going after it, unlike a `closed:` end of the channel.
+  static bool _isMalformedEntry(Object error) =>
+      error is AnyhowException && error.message.startsWith('decode:');
 
   void _showFeedError(int generation) {
     if (_current(generation)) setState(() => _feedError = true);

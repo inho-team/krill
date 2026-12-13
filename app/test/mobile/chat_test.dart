@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
+    show AnyhowException;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:krill_app/l10n/app_localizations.dart';
 import 'package:krill_app/l10n/delegates.dart';
@@ -497,6 +499,55 @@ void main() {
     expect(find.text('Message 1'), findsOneWidget);
     expect(find.text('odd role'), findsOneWidget);
     expect(find.byType(ExpansionTile), findsOneWidget);
+  });
+
+  testWidgets('malformed_live_entry_is_skipped_and_feed_continues', (
+    tester,
+  ) async {
+    final updates = StreamController<ChatUpdateView>();
+    addTearDown(updates.close);
+    await _mount(
+      tester,
+      _Machine(
+        [],
+        history: (_) =>
+            ChatPageView(entries: [_row(1)], resume: 1, session: 'fixture'),
+      ),
+      openChat: (_, _) async => ChatFeed(updates.stream, () async {}),
+    );
+    updates.addError(AnyhowException('decode:chat.subscribe:missing field'));
+    updates.add(
+      const ChatUpdateView.entry(
+        ChatRowView(
+          cursor: 2,
+          item: ChatItemView.message(
+            role: ChatRoleView.assistant,
+            text: 'after bad row',
+          ),
+          truncated: false,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('after bad row'), findsOneWidget);
+    expect(find.text('Couldn’t open the conversation history'), findsNothing);
+  });
+
+  testWidgets('closed_live_feed_still_offers_reopening', (tester) async {
+    final updates = StreamController<ChatUpdateView>();
+    addTearDown(updates.close);
+    await _mount(
+      tester,
+      _Machine(
+        [],
+        history: (_) =>
+            ChatPageView(entries: [_row(1)], resume: 1, session: 'fixture'),
+      ),
+      openChat: (_, _) async => ChatFeed(updates.stream, () async {}),
+    );
+    updates.addError(AnyhowException('closed:connection reset'));
+    await tester.pumpAndSettle();
+    expect(find.text('Couldn’t open the conversation history'), findsOneWidget);
   });
 
   testWidgets('history_page_without_resume_shows_unavailable', (tester) async {
