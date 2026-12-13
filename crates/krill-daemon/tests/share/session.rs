@@ -761,3 +761,6 @@ fn until_for(timeout: Duration, mut ready: impl FnMut() -> bool) {
         thread::sleep(Duration::from_millis(25));
     }
 }
+
+#[path = "edits.rs"]
+mod replica_edits;

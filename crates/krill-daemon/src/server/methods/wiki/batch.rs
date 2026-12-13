@@ -445,6 +445,10 @@ pub(super) fn apply(server: &Server, request: &wire::BatchApplyParams) -> Result
     validate_excluded(&batch, &request.exclude)?;
     let now = now();
     // Edits the user made by hand are committed first, so the snapshot below is `HEAD`.
+    #[cfg(unix)]
+    if let Some(shared) = &shared {
+        crate::share::edits::capture_current(server, shared);
+    }
     let _synced = wiki.sync_direct_edits(now, &tz)?;
     #[cfg(unix)]
     let forwarding = |batch: &ledger::Batch, exclude: &[String]| {

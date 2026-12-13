@@ -464,6 +464,9 @@ pub struct WireInboxItem {
     /// Identifier of the wiki batch announced by this item, when present.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wiki_batch: Option<i64>,
+    /// Local replica edit that can be resolved, when present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wiki_edit_id: Option<String>,
     /// Creation time in Unix milliseconds.
     pub created_at: i64,
     /// Completion time in Unix milliseconds.

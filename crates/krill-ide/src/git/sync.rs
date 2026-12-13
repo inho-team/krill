@@ -980,4 +980,271 @@ mod host_commit_tests {
             ["facts.md"]
         );
     }
+
+    #[test]
+    fn replica_patch_uses_literal_paths_and_preserves_existing_stage() {
+        let repo = Repo::new();
+        let before = head(&repo.0).unwrap();
+        fs::write(repo.0.join("draft.md"), "staged\n").unwrap();
+        stage(&repo.0, &["draft.md".into()]).unwrap();
+        let file = "source[1].md";
+        fs::write(repo.0.join(file), "new\n").unwrap();
+        let patch = super::diff_patch_paths(&repo.0, &before, &[file]).unwrap();
+        let patch_file = super::git_dir(&repo.0).unwrap().join("replica.patch");
+        fs::write(&patch_file, patch).unwrap();
+        assert_eq!(super::patch_paths(&repo.0, &patch_file).unwrap(), [file]);
+        assert_eq!(
+            checked(&repo.0, ["diff", "--cached", "--name-only"]).unwrap(),
+            b"draft.md\n"
+        );
+    }
+
+    #[test]
+    fn advance_detached_head_keeps_deferred_worktree_files() {
+        let repo = Repo::new();
+        let before = head(&repo.0).unwrap();
+        fs::write(repo.0.join("draft.md"), "owner\n").unwrap();
+        let new = commit_all(&repo.0, "owner edit").unwrap().unwrap();
+        let scratch = super::git_dir(&repo.0).unwrap().join("scratch");
+        super::worktree_add_detached(&repo.0, &scratch, &before).unwrap();
+        fs::write(scratch.join("draft.md"), "replica\n").unwrap();
+        super::reset_index_paths(&scratch, &new, &["draft.md"]).unwrap();
+        super::advance_detached_head(&scratch, &before, &new).unwrap();
+        assert_eq!(head(&scratch).unwrap(), new);
+        assert_eq!(fs::read(scratch.join("draft.md")).unwrap(), b"replica\n");
+        assert_eq!(
+            super::tree_paths(&repo.0, &new, "draft.md").unwrap(),
+            ["draft.md"]
+        );
+        assert!(super::advance_detached_head(&repo.0, &before, &new).is_err());
+        super::remove_scratch_worktree(&repo.0, &scratch).unwrap();
+        assert!(!scratch.exists());
+    }
+
+    #[test]
+    fn patch_preview_materializes_only_affected_files() {
+        let repo = Repo::new();
+        fs::write(repo.0.join("unrelated.md"), "unrelated\n").unwrap();
+        let base = commit_all(&repo.0, "seed").unwrap().unwrap();
+        let scratch = super::git_dir(&repo.0).unwrap().join("preview");
+        super::worktree_add_patch_preview(&repo.0, &scratch, &base, &["draft.md", "new.md"])
+            .unwrap();
+        assert_eq!(fs::read(scratch.join("draft.md")).unwrap(), b"original\n");
+        assert!(!scratch.join("new.md").exists());
+        assert!(!scratch.join("unrelated.md").exists());
+        super::remove_scratch_worktree(&repo.0, &scratch).unwrap();
+    }
+}
+
+/// Builds a bounded patch for just the selected worktree files.
+///
+/// # Errors
+/// Returns an error if Git cannot read the paths or the patch exceeds 1 MiB.
+pub fn diff_patch_paths(worktree: &Path, base: &str, paths: &[&str]) -> Result<Vec<u8>, GitError> {
+    if paths.is_empty() {
+        return Ok(Vec::new());
+    }
+    let root = toplevel(worktree)?;
+    let base = verify_commit(&root, base)?;
+    let index = TempIndex::copy(&root)?;
+    for path in paths {
+        if !super::status::relative_file(Path::new(path)) || path.contains('\0') {
+            return Err(GitError::message("invalid patch path"));
+        }
+    }
+    let _added = checked_output(
+        index.run(
+            &root,
+            ["--literal-pathspecs", "add", "-A", "--"]
+                .into_iter()
+                .chain(paths.iter().copied()),
+        )?,
+    )?;
+    let args = ["--literal-pathspecs"]
+        .into_iter()
+        .chain(PATCH_DIFF)
+        .chain([base.as_str(), "--"])
+        .chain(paths.iter().copied());
+    checked_output(index.run(&root, args)?)
+}
+
+/// Lists a patch's literal affected paths without applying it.
+///
+/// # Errors
+/// Returns an error for a malformed patch, a rename, or non-UTF-8 paths.
+pub fn patch_paths(repo: &Path, patch: &Path) -> Result<Vec<String>, GitError> {
+    let patch = absolute(patch)?;
+    let output = checked(
+        repo,
+        ["apply", "--numstat", "-z", "--"]
+            .into_iter()
+            .map(OsStr::new)
+            .chain([git_path(&patch).as_os_str()]),
+    )?;
+    let output = path_output(output)?;
+    output
+        .split_terminator('\0')
+        .map(|record| {
+            record
+                .splitn(3, '\t')
+                .nth(2)
+                .filter(|path| !path.is_empty())
+                .map(str::to_owned)
+                .ok_or_else(|| GitError::message("invalid patch path record"))
+        })
+        .collect()
+}
+
+/// Moves only a detached HEAD after the caller refreshed the selected checkout paths.
+///
+/// # Errors
+/// Returns an error if HEAD is attached, busy, or no longer matches `old`.
+pub fn advance_detached_head(worktree: &Path, old: &str, new: &str) -> Result<(), GitError> {
+    let root = toplevel(worktree)?;
+    ensure_idle(&root)?;
+    if super::current_branch(&root)?.is_some() {
+        return Err(GitError::message("expected a detached worktree"));
+    }
+    let new = verify_commit(&root, new)?;
+    let old = verify_commit(&root, old)?;
+    checked(&root, ["update-ref", "--no-deref", "HEAD", &new, &old]).map(|_| ())
+}
+
+/// Removes an isolated scratch worktree created for checking a patch.
+///
+/// # Errors
+/// Returns an error if Git cannot remove the registration or worktree.
+pub fn remove_scratch_worktree(repo: &Path, worktree: &Path) -> Result<(), GitError> {
+    let worktree = absolute(worktree)?;
+    checked(
+        repo,
+        ["worktree", "remove", "--force", "--"]
+            .into_iter()
+            .map(OsStr::new)
+            .chain([git_path(&worktree).as_os_str()]),
+    )
+    .map(|_| ())
+}
+
+/// Lists committed file names below one literal directory.
+///
+/// # Errors
+/// Returns an error for an invalid commit, undecodable path, or more than 1 MiB of names.
+pub fn tree_paths(repo: &Path, commit: &str, directory: &str) -> Result<Vec<String>, GitError> {
+    let commit = verify_commit(repo, commit)?;
+    let output = checked(
+        repo,
+        [
+            "--literal-pathspecs",
+            "ls-tree",
+            "-r",
+            "-z",
+            "--name-only",
+            &commit,
+            "--",
+            directory,
+        ],
+    )?;
+    Ok(path_output(output)?
+        .split_terminator('\0')
+        .map(str::to_owned)
+        .collect())
+}
+
+/// Updates the selected index paths from a commit without changing working files.
+///
+/// # Errors
+/// Returns an error if Git cannot restore a selected path.
+pub fn reset_index_paths(worktree: &Path, commit: &str, paths: &[&str]) -> Result<(), GitError> {
+    if paths.is_empty() {
+        return Ok(());
+    }
+    let commit = verify_commit(worktree, commit)?;
+    let args = ["--literal-pathspecs", "reset", &commit, "--"];
+    checked(worktree, args.into_iter().chain(paths.iter().copied())).map(|_| ())
+}
+
+/// Returns paths whose index or working contents differ from HEAD, including both sides of moves.
+/// # Errors
+/// Returns an error if status output is invalid or exceeds 1 MiB.
+pub fn replica_dirty_paths(worktree: &Path) -> Result<BTreeSet<String>, GitError> {
+    let output = checked(
+        worktree,
+        [
+            "status",
+            "--porcelain",
+            "-z",
+            "--no-renames",
+            "--untracked-files=all",
+        ],
+    )?;
+    path_output(output)?
+        .split_terminator('\0')
+        .map(|entry| {
+            entry
+                .get(3..)
+                .map(str::to_owned)
+                .ok_or_else(|| GitError::message("invalid replica status"))
+        })
+        .collect()
+}
+
+/// Returns working paths changed since the index state, including non-ignored new files.
+/// # Errors
+/// Returns an error if Git cannot inspect the files or the list exceeds 1 MiB.
+pub fn unstaged_paths(worktree: &Path) -> Result<BTreeSet<String>, GitError> {
+    let output = checked(
+        worktree,
+        [
+            "ls-files",
+            "--modified",
+            "--others",
+            "--exclude-standard",
+            "-z",
+        ],
+    )?;
+    Ok(path_output(output)?
+        .split_terminator('\0')
+        .map(str::to_owned)
+        .collect())
+}
+
+/// Creates a scratch worktree containing only the existing files affected by a patch.
+/// # Errors
+/// Returns an error if Git cannot initialize the checkout or inspect the selected paths.
+pub fn worktree_add_patch_preview(
+    repo: &Path,
+    worktree: &Path,
+    commit: &str,
+    paths: &[&str],
+) -> Result<(), GitError> {
+    let commit = verify_commit(repo, commit)?;
+    let worktree = absolute(worktree)?;
+    let hooks = format!("core.hooksPath={NO_HOOKS}");
+    let _added = checked(
+        repo,
+        [
+            "-c",
+            &hooks,
+            "worktree",
+            "add",
+            "--no-checkout",
+            "--detach",
+            "--",
+        ]
+        .into_iter()
+        .map(OsStr::new)
+        .chain([git_path(&worktree).as_os_str(), OsStr::new(&commit)]),
+    )?;
+    let _index = checked(&worktree, ["read-tree", &commit])?;
+    let mut existing = Vec::new();
+    for path in paths {
+        if tree_paths(repo, &commit, path)?
+            .iter()
+            .any(|item| item == path)
+        {
+            existing.push(*path);
+        }
+    }
+    checkout_paths(&worktree, &commit, &existing)
 }
