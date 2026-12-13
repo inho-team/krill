@@ -109,6 +109,6 @@ fn attempt(
     Ok(client.call_with_timeout(LAYOUT_SET, &params, RPC_TIMEOUT)?)
 }
 
-fn is_stale(error: &ClientError) -> bool {
+pub(super) fn is_stale(error: &ClientError) -> bool {
     matches!(error, ClientError::Rpc(error) if error.code == STALE_REV)
 }

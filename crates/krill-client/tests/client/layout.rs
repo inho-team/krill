@@ -1,13 +1,16 @@
 use std::cell::Cell;
 
 use krill_client::connect::Client;
-use krill_client::layout::edit::{add_space, add_tab, set_ratio};
+use krill_client::layout::edit::{add_space, add_tab, close_tab, set_ratio, split_pane};
 use krill_client::layout::save::{SaveError, apply};
+use krill_client::layout::terminal::{ShellSpec, TerminalAction, close_with_layout, open_terminal};
 use krill_client::layout::{EditError, new_layout_id};
-use krill_protocol::api::Empty;
-use krill_protocol::layout::{LAYOUT_GET, Layout};
+use krill_protocol::api::{
+    self, Empty, KillParams, LsResult, TermId, TermState, TermWaitParams, TermWaitResult, WaitFor,
+};
+use krill_protocol::layout::{LAYOUT_GET, Layout, Node, SplitDir};
 
-use super::fixture::Daemon;
+use super::fixture::{Daemon, wait_for};
 
 fn get(client: &Client) -> Layout {
     client.call(LAYOUT_GET, &Empty {}).unwrap()
@@ -86,4 +89,164 @@ fn apply_reports_conflict_after_second_stale_rev() {
     assert!(matches!(result, Err(SaveError::Edit(EditError::Conflict))));
     assert_eq!(calls.get(), 2);
     assert_eq!(get(&client).spaces.len(), 2);
+}
+
+fn ls(client: &Client) -> LsResult {
+    client.call(api::LS, &Empty {}).unwrap()
+}
+
+fn state(client: &Client, id: TermId) -> Option<TermState> {
+    ls(client)
+        .terms
+        .iter()
+        .find(|term| term.id == id)
+        .map(|term| term.state)
+}
+
+/// Ends a shell a test started; an interactive shell ignores SIGTERM, so this sends SIGKILL.
+fn end(client: &Client, id: TermId) {
+    let _: Empty = client
+        .call(
+            api::KILL,
+            &KillParams {
+                id,
+                signal: Some(9),
+            },
+        )
+        .unwrap();
+    let waited: TermWaitResult = client
+        .call(
+            api::TERM_WAIT,
+            &TermWaitParams {
+                id,
+                r#for: WaitFor::Exit,
+                timeout_ms: Some(5000),
+            },
+        )
+        .unwrap();
+    assert!(waited.satisfied);
+}
+
+fn space(client: &Client) -> (Layout, String) {
+    let id = new_layout_id().unwrap();
+    let layout = apply(
+        client,
+        &get(client),
+        &add_space("/tmp", "one", id.clone(), None),
+    )
+    .unwrap();
+    (layout, id)
+}
+
+fn open_tab(
+    client: &Client,
+    action: &mut TerminalAction,
+    base: &Layout,
+    space_id: &str,
+) -> (TermId, Layout, String) {
+    let tab_id = new_layout_id().unwrap();
+    let shell = ShellSpec::login("/tmp".into(), true);
+    let edit = |layout: &Layout, term| add_tab(space_id, Some(term), tab_id.clone())(layout);
+    let (term, layout) = open_terminal(client, action, base, &shell, &edit).unwrap();
+    (term, layout, tab_id)
+}
+
+fn grid(depth: u8) -> Node {
+    if depth == 0 {
+        return Node::Pane { term: None };
+    }
+    Node::Split {
+        dir: SplitDir::Row,
+        ratio: 0.5,
+        a: Box::new(grid(depth - 1)),
+        b: Box::new(grid(depth - 1)),
+    }
+}
+
+#[test]
+fn open_terminal_places_shell_in_new_tab() {
+    let daemon = Daemon::started();
+    let client = daemon.connect();
+    let (base, space_id) = space(&client);
+    let mut action = TerminalAction::new().unwrap();
+    assert_eq!(action.request_id().len(), 32);
+    let (term, layout, tab_id) = open_tab(&client, &mut action, &base, &space_id);
+    let tab = layout.spaces.first().unwrap().tabs.first().unwrap();
+    assert_eq!(tab.id, tab_id);
+    assert_eq!(tab.root, Node::Pane { term: Some(term) });
+    assert_eq!(layout, get(&client));
+    wait_for(|| (state(&client, term) == Some(TermState::Running)).then_some(()));
+    end(&client, term);
+}
+
+#[test]
+fn open_terminal_retry_reuses_request_and_terminal() {
+    let daemon = Daemon::started();
+    let client = daemon.connect();
+    let (base, space_id) = space(&client);
+    let mut action = TerminalAction::new().unwrap();
+    let (first, placed, _) = open_tab(&client, &mut action, &base, &space_id);
+    // The retry starts from the stale base, as after a lost reply, and must replay the receipt.
+    let (second, replayed, _) = open_tab(&client, &mut action, &base, &space_id);
+    assert_eq!(first, second);
+    assert_eq!(placed, replayed);
+    assert_eq!(get(&client).rev, placed.rev);
+    assert_eq!(ls(&client).terms.len(), 1);
+    end(&client, first);
+}
+
+#[test]
+fn open_terminal_discards_when_split_limit_reached() {
+    let daemon = Daemon::started();
+    let client = daemon.connect();
+    let (base, space_id) = space(&client);
+    let tab_id = new_layout_id().unwrap();
+    let base = apply(&client, &base, &add_tab(&space_id, None, tab_id.clone())).unwrap();
+    let full = |layout: &Layout| {
+        let mut next = layout.clone();
+        next.spaces
+            .first_mut()
+            .unwrap()
+            .tabs
+            .first_mut()
+            .unwrap()
+            .root = grid(4);
+        Ok(next)
+    };
+    let base = apply(&client, &base, &full).unwrap();
+    let mut action = TerminalAction::new().unwrap();
+    let shell = ShellSpec::login("/tmp".into(), true);
+    let edit = |layout: &Layout, term| {
+        split_pane(
+            &tab_id,
+            vec![0, 0, 0, 0],
+            SplitDir::Row,
+            None,
+            Some(grid(4)),
+            Some(term),
+        )(layout)
+    };
+    let result = open_terminal(&client, &mut action, &base, &shell, &edit);
+    assert!(
+        matches!(result, Err(SaveError::Edit(EditError::Invalid(_)))),
+        "{result:?}"
+    );
+    assert_eq!(ls(&client).terms, []);
+    assert_eq!(get(&client), base);
+}
+
+#[test]
+fn close_tab_reports_no_leftover_terminals() {
+    let daemon = Daemon::started();
+    let client = daemon.connect();
+    let (base, space_id) = space(&client);
+    let mut open = TerminalAction::new().unwrap();
+    let (term, layout, tab_id) = open_tab(&client, &mut open, &base, &space_id);
+    wait_for(|| (state(&client, term) == Some(TermState::Running)).then_some(()));
+    let mut close = TerminalAction::new().unwrap();
+    let (closed, pending) =
+        close_with_layout(&client, &mut close, &layout, &close_tab(&tab_id)).unwrap();
+    assert_eq!(closed.spaces.first().unwrap().tabs, []);
+    assert!(pending.iter().all(|id| *id == term), "{pending:?}");
+    wait_for(|| matches!(state(&client, term), None | Some(TermState::Exited)).then_some(()));
 }
