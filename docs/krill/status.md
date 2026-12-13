@@ -34,6 +34,48 @@
 - 보류: Linux 검증, macOS Developer ID 서명, Windows computer use(2026-12-13 사용자 재확인)
 
 
+## 2026-12-13 모바일 데몬 호출 타입화
+
+[설계](../superpowers/specs/2026-12-13-krill-mobile-typed-api-design.md)와 [계획](../superpowers/plans/2026-12-13-krill-mobile-typed-api.md)대로 모바일 앱이 데몬을 부르던 JSON 경로(`Session.call`)를 `krill-bridge`의 타입 함수로 옮겼다. 매개변수는 protocol 타입이나 bridge 전용 구조체로 만들고, 결과는 화면이 읽는 필드만 담은 브리지 타입으로 받는다. 데몬에 보내는 요청 JSON과 응답 해석은 바꾸기 전 Dart와 같게 맞췄다(와이어 형식 불변). 브랜치 `feat/mobile-typed-api`, main 미병합.
+
+| 묶음 | 내용 |
+| --- | --- |
+| 1–2 | 채팅 기록·답장·선택지, 터미널 크기 정책·되돌리기, 푸시 등록·열람 |
+| 3 | 편집기 문서(`doc.*`), `fs.read`, 모바일 diff |
+| 4–5 | git 읽기·쓰기와 SCM 화면 |
+| 6 | Inbox·결정·위키·봇 메모리 |
+| 7 | 채팅 구독(`ChatChannel`)과 기기 이벤트(`WatchEvent`) |
+| 8 | 쓰이지 않는 구독·JSON 해석 정리, main 병합(#44 공유 위키 모바일 포함) |
+| 병합 뒤 | 공유 위키·호스트(`wiki.share_status`·`hosts.*`·`wiki.curator_*`)도 타입 경로로. 최종 검토 지적 반영(아래) |
+
+### 최종 검토 뒤 고친 것
+
+- 실시간 채팅에서 읽을 수 없는 항목을 스트림 오류로 보내면 Flutter 스트림이 첫 오류에서 끝나 그 뒤 채팅이 멈췄다. 이제 `ChatUpdateView::Skipped`로 보내고 앱은 로그만 남긴다. 채널 종료(`closed:`)만 오류로 남는다.
+- `doc.open`에 `disk_changed`가 없으면(필드 이전 데몬) 예전 Dart처럼 `dirty`와 해시 비교로 충돌을 추정한다. 계획은 "Rust에서 필수"라는 전제로 이 처리를 지우라고 했으나 protocol은 `#[serde(default)]`여서 설계의 관대 해석 규칙을 따랐다.
+- 화면이 읽지 않는 필드 때문에 실패하지 않게: `hosts.offer`, Inbox 배지(항목 수만 센다), 위키 검색 결과의 `branch`(null은 공용, 못 읽으면 그 행만 `Unknown`), `term.size.policy`(`effective`만), `fs.read`의 `hash`(저장 충돌 화면만 필수), 정수가 아닌 `git_job.job`.
+- 요청 모양: `doc.save`는 없는 `base_hash`·false `expect_missing`을 생략하고(데몬 영수증이 매개변수 그대로 계산되므로), `git.log` 페이지 요청은 `skip: 0`을 그대로 보낸다.
+- 앱이 모르는 위키 브랜치의 페이지는 데몬에 보내지 않고 업데이트 안내를 보인다. PR 번호가 없으면 `#0` 대신 번호 없는 라벨을 보인다.
+- main에도 있던 버그 수정: `HostsSettings._refresh`가 `setState`에 Future를 넘겨 assert가 났다.
+
+### 검증
+
+- `f3e63c8b`(main `83fb63d2` 병합 뒤): `scripts/check-rust.sh` 통과(Rust 2,037개 통과, 0 실패, 7개 제외), `cargo build --release --locked` 경고 0, `flutter analyze` 진단 0, `flutter test` 573개 통과·10개 제외, `tool/codegen.sh` 재생성 diff 없음.
+- Android 에뮬레이터(krill-api36, 실기 미확인): 채팅 기록·답장, 선택지 답, 크기 정책 바꾸기·되돌리기, 변경 목록·diff, `push.view`(가짜 게이트웨이). macOS: Inbox, 위키 브라우저.
+- 새 `unsafe`는 없다(생성된 `frb_generated.rs`의 기존 형태만 늘었다).
+
+### 참고
+
+- 남은 JSON 경로는 데스크톱 전용이다: `git.status`(`desktop/shell.dart`, `editor/desktop/editor_tab_view.dart`), `git.diff`(`desktop/side_panel.dart`, `editor/git_gutter.dart`), `term.size.reclaim`(`desktop/shell.dart`), `chat.reply`(`editor/comments.dart`), `fs.read`(`desktop/shell.dart`, `editor/desktop/intel/locations_view.dart`, `editor/desktop/search_view.dart`, `editor/intel/edit_applier.dart`, `editor/intel/navigation.dart`), `layout.*`(`callOnceJson`). 모바일 경로에는 없다.
+- LSP `oversized_write_fails_only_its_request`는 부하에 민감한 flaky다. 부하 52–58에서 브랜치 3/3 통과, main(`6d214b4b`) 1/3 실패. 이 브랜치 원인이 아니다.
+- `check-rust.sh`를 `nohup`으로 돌리면 자식 데몬이 SIGHUP 무시를 물려받아 hangup·재시작 시험(`kill_defaults_to_hangup` 등)이 거짓으로 실패한다. 도구의 백그라운드 실행을 쓴다.
+- 봇·위키·호스트 기본 폴더가 `$HOME/krill/{bots,wiki,hosts}`라서, `KRILL_HOME`만 격리한 시험 데몬이 `~/krill/bots`에 봇을 만든 적이 있다(지웠다). 브리지 통합 시험은 이제 세 폴더도 격리 경로로 준다. 기본 폴더를 `KRILL_HOME` 아래로 옮기는 일은 사용자가 정했고, 실사용 데이터 이전을 포함한 별도 계획으로 한다(`KRILL_WORKTREES`·`CLAUDE_CONFIG_DIR`·`CODEX_HOME`도 함께 검토).
+
+### 남은 것
+
+- 동작 확인(부하 50–110과 에뮬레이터 ANR로 못 함): Android 스테이지·파일 보기·줄 메모 전송·Inbox 결정·위키 묶음 적용·메모리 결정, macOS 편집기(열기·편집·저장·충돌)·SCM.
+- 원인 미확인: 크기 되돌리기 뒤 데몬은 데스크톱 크기인데 앱 배너가 "Phone size"를 유지했다. macOS 앱이 한 번 스스로 종료했다(로그 끝 `Engine handle was invalid`).
+- 메모리: `54a2522f` 대비 5회씩 번갈아 TOTAL PSS 중앙값 +5 MiB 이하인지 아직 재지 못했다.
+
 ## 2026-12-13 0.3.1 릴리스 준비
 
 v0.3.0 릴리스(12-09)가 그 뒤 main 기능을 담지 않아 맥미니와 파일서버(Windows)를 릴리스로 맞추기로 했다(사용자 결정).
