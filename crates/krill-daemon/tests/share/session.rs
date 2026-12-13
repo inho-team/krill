@@ -231,16 +231,16 @@ fn relay_waits_for_the_active_peer_exchange() {
     b.register(&c, vec![c_address]);
     c.register(&b, vec![]);
     let b_address = b.start_listener();
-    until(|| b.last_sync(&c).is_some());
+    until_exchange(|| b.last_sync(&c).is_some());
     let busy = c.dial(&b, &b_address, &base, None);
     a.register(&b, vec![b_address]);
     let new = a.publish("while-busy.md");
     let mut a = a;
     let _client = a.start();
-    until(|| b.last_sync(&a).is_some());
+    until_exchange(|| b.last_sync(&a).is_some());
     assert_eq!(b.tip(MAIN), new);
     busy.finish();
-    until(|| c.tip(MAIN) == new);
+    until_exchange(|| c.wiki().join("pages/while-busy.md").is_file() && c.tip(MAIN) == new);
 }
 
 #[test]

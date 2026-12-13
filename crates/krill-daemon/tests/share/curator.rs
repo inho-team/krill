@@ -11,7 +11,7 @@ use krill_protocol::{errors, sync::FRAME_CONTROL};
 use serde_json::{Value, json};
 
 use super::super::Client;
-use super::{Fixture, MAIN, git, until};
+use super::{Fixture, MAIN, git, until, until_exchange};
 
 fn secretary(client: &mut Client) {
     let _bot = client.call(
@@ -415,10 +415,10 @@ fn returning_old_curator_moves_commits_to_orphans_and_reposts_edits() {
     assert_eq!(result["epoch"], 2);
     a.register(&b, vec![address]);
     drop(a.start());
-    until(|| a.try_tip(&orphan(&a)).as_deref() == Some(old_tip.as_str()));
-    until(|| b.try_tip(&orphan(&a)).as_deref() == Some(old_tip.as_str()));
+    until_exchange(|| a.try_tip(&orphan(&a)).as_deref() == Some(old_tip.as_str()));
+    until_exchange(|| b.try_tip(&orphan(&a)).as_deref() == Some(old_tip.as_str()));
     until(|| inbox_count(&b, "옛 담당의 공용 변경 2개") == 1);
-    until(|| reposted_edit(&b, &a).is_some());
+    until_exchange(|| reposted_edit(&b, &a).is_some());
     let patch = reposted_edit(&b, &a).unwrap();
     assert_eq!(patch.base_commit, base);
     assert_eq!(patch.target_ref, MAIN);
