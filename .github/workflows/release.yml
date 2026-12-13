@@ -106,7 +106,7 @@ jobs:
           $vs = & $vswhere -latest -products * -property installationPath
           Write-Host "Visual Studio: $vs"
           $crt = Get-ChildItem "$vs\VC\Redist\MSVC" -Recurse -Filter vcruntime140_1.dll |
-            Where-Object { $_.DirectoryName -match '\\x64\\Microsoft\.VC\d+\.CRT$' -and $_.DirectoryName -notmatch '\\(onecore|debug_nonredist)\\' } |
+            Where-Object { $_.DirectoryName -match '\\x64\\Microsoft\.VC\d+\.CRT$' -and $_.DirectoryName -notmatch '\\(onecore|spectre|debug_nonredist)\\' } |
             Sort-Object { $_.VersionInfo.FileVersionRaw } -Descending |
             Select-Object -First 1
           if (-not $crt) {
