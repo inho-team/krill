@@ -797,6 +797,15 @@ pub enum Event {
         /// Batch the event concerns, if any.
         batch: Option<i64>,
     },
+    /// The host roster or a host's synchronization status changed.
+    #[serde(rename = "hosts.changed")]
+    HostsChanged,
+    /// One or more local wiki refs moved during synchronization.
+    #[serde(rename = "wiki.synced")]
+    WikiSynced {
+        /// Full names of the refs that moved.
+        refs: Vec<String>,
+    },
 }
 
 /// A holder connected to the active daemon.

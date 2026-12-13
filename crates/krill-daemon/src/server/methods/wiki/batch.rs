@@ -230,6 +230,8 @@ pub(super) fn show(server: &Server, request: &wire::BatchShowParams) -> Result<V
                     .copied()
                     .map_or(wire::Decision::Pending, wire_decision),
                 diff: diff::unified(&change.path, current.as_deref(), change.content.as_deref()),
+                scope: wire::ChangeScope::Shared,
+                host: None,
             }
         })
         .collect();

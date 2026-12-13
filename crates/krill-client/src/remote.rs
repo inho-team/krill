@@ -3,8 +3,9 @@ use std::net::{SocketAddr, TcpStream};
 use std::time::{Duration, Instant};
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use krill_protocol::errors::HOST_OFFER_ROLE;
 use krill_protocol::remote::{
-    Intro, IntroReply, KeyPair, MAX_PLAINTEXT, PairOffer, SecureChannel, initiate,
+    Intro, IntroReply, KeyPair, MAX_PLAINTEXT, OfferRole, PairOffer, SecureChannel, initiate,
 };
 use krill_protocol::wire::MAX_PENDING;
 use tungstenite::protocol::WebSocketConfig;
@@ -86,6 +87,9 @@ impl Client {
         device: KeyPair,
         connect_timeout: Duration,
     ) -> Result<Paired, ClientError> {
+        if offer.role != OfferRole::Device {
+            return Err(ClientError::Rejected(HOST_OFFER_ROLE.into()));
+        }
         let target = RemoteTarget {
             addresses: offer.addresses.clone(),
             daemon_key: offer.daemon_key,
@@ -192,6 +196,7 @@ fn handshake(
             channel,
             device_id,
         }),
+        IntroReply::HostAccepted { .. } => Err(ClientError::Rejected(HOST_OFFER_ROLE.into())),
         IntroReply::Rejected { reason } => Err(ClientError::Rejected(reason)),
     }
 }

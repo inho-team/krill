@@ -8,6 +8,7 @@ use krill_protocol::remote::{
 
 fn offer() -> PairOffer {
     PairOffer {
+        role: krill_protocol::remote::OfferRole::Device,
         addresses: vec!["192.168.0.5:7731".into(), "100.64.1.2:7731".into()],
         daemon_key: [11; 32],
         secret: [29; 32],
@@ -19,6 +20,69 @@ fn offer() -> PairOffer {
 fn offer_uri_roundtrip() {
     let offer = offer();
     assert!(PairOffer::parse(&offer.to_uri()).is_ok_and(|decoded| decoded == offer));
+}
+
+#[test]
+fn pair_offer_role_round_trip() {
+    use krill_protocol::remote::OfferRole;
+
+    let device = offer();
+    let device_uri = device.to_uri();
+    assert!(!device_uri.contains("&r="));
+    assert!(PairOffer::parse(&device_uri).is_ok_and(|decoded| decoded == device));
+
+    let host = PairOffer {
+        role: OfferRole::Host,
+        ..device
+    };
+    let host_uri = host.to_uri();
+    assert!(host_uri.ends_with("&r=host"));
+    assert!(PairOffer::parse(&host_uri).is_ok_and(|decoded| decoded == host));
+    for invalid in [
+        host_uri.replace("r=host", "r=bogus"),
+        format!("{host_uri}&r=host"),
+    ] {
+        assert!(matches!(
+            PairOffer::parse(&invalid),
+            Err(RemoteError::InvalidUri(_))
+        ));
+    }
+}
+
+#[test]
+fn intro_host_modes_round_trip() {
+    for (intro, mode) in [
+        (
+            Intro::PairHost {
+                secret: "secret".into(),
+                host_name: "laptop".into(),
+                addresses: vec!["127.0.0.1:7731".into()],
+            },
+            "pair_host",
+        ),
+        (Intro::ResumeHost, "resume_host"),
+    ] {
+        let json = serde_json::to_value(&intro).expect("encode intro");
+        assert_eq!(json["mode"], mode);
+        assert!(serde_json::from_value::<Intro>(json).expect("decode intro") == intro);
+
+        let daemon = KeyPair::generate().expect("daemon key");
+        let host = KeyPair::generate().expect("host key");
+        let (initiator, first) = initiate(&daemon.public, &host, &intro).expect("initiate");
+        let (responder, peer, received) = respond(&daemon, &first).expect("respond");
+        assert_eq!(peer, host.public);
+        assert!(received == intro);
+
+        let accepted = IntroReply::HostAccepted {
+            host_id: "h_laptop".into(),
+            host_name: "laptop".into(),
+        };
+        let json = serde_json::to_value(&accepted).expect("encode reply");
+        assert_eq!(json["result"], "host_accepted");
+        let (_, reply) = responder.finish(&accepted).expect("finish responder");
+        let (_, received) = initiator.finish(&reply).expect("finish initiator");
+        assert_eq!(received, accepted);
+    }
 }
 
 #[test]

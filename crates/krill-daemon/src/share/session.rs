@@ -1,0 +1,1 @@
+//! Authenticated host synchronization sessions.

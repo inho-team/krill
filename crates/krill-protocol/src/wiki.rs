@@ -2,7 +2,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::orch::RequestKey;
+use crate::api::Empty;
+use crate::hosts::ListenerState;
+use crate::orch::{Caller, RequestKey};
 
 /// RPC method for appending a quick note to the wiki inbox.
 pub const WIKI_NOTE: &str = "wiki.note";
@@ -22,6 +24,22 @@ pub const WIKI_BATCH_SHOW: &str = "wiki.batch_show";
 pub const WIKI_BATCH_APPLY: &str = "wiki.batch_apply";
 /// RPC method for rejecting a change batch.
 pub const WIKI_BATCH_REJECT: &str = "wiki.batch_reject";
+/// RPC method for reading the curator and its epoch.
+pub const WIKI_CURATOR_SHOW: &str = "wiki.curator_show";
+/// RPC method for transferring curation to another host.
+pub const WIKI_CURATOR_HANDOVER: &str = "wiki.curator_handover";
+/// RPC method for taking over from an unreachable curator.
+pub const WIKI_CURATOR_TAKEOVER: &str = "wiki.curator_takeover";
+/// RPC method for reading local shared wiki status.
+pub const WIKI_SHARE_STATUS: &str = "wiki.share_status";
+/// RPC method for making the local wiki the first shared wiki.
+pub const WIKI_SHARE_INIT: &str = "wiki.share_init";
+/// RPC method for joining an existing shared wiki.
+pub const WIKI_SHARE_JOIN: &str = "wiki.share_join";
+/// RPC method for disabling local sharing.
+pub const WIKI_SHARE_LEAVE: &str = "wiki.share_leave";
+/// RPC method for resolving a rejected local edit to a replica.
+pub const WIKI_EDIT_RESOLVE: &str = "wiki.edit_resolve";
 
 /// Largest raw source the daemon stores, in bytes; larger sources get `wiki_too_large`.
 ///
@@ -68,6 +86,45 @@ pub enum Decision {
     Excluded,
     /// The page changed since the proposal.
     Conflict,
+    /// The change was forwarded and is awaiting its host's decision.
+    Forwarded,
+}
+
+/// Wiki branch a page belongs to.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Branch {
+    /// Shared wiki pages.
+    #[default]
+    Shared,
+    /// Pages owned by one participating host.
+    Host {
+        /// Name of the host whose pages are selected.
+        name: String,
+    },
+}
+
+impl Branch {
+    fn is_shared(&self) -> bool {
+        matches!(self, Self::Shared)
+    }
+}
+
+/// Where the batch change is applied.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChangeScope {
+    /// The shared wiki, written by the curator.
+    #[default]
+    Shared,
+    /// A host wiki, written by the specified host.
+    Host,
+}
+
+impl ChangeScope {
+    fn is_shared(&self) -> bool {
+        matches!(self, Self::Shared)
+    }
 }
 
 /// Which kind of material a batch dismisses.
@@ -112,6 +169,9 @@ pub struct NoteParams {
     pub key: RequestKey,
     /// Note text.
     pub body: String,
+    /// Optional host name hint for curation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
 }
 
 /// Result of `wiki.note`.
@@ -153,7 +213,11 @@ pub struct AddResult {
 
 /// Wire payload for `wiki.list`.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
-pub struct ListParams {}
+pub struct ListParams {
+    /// Branch to list, defaulting to the shared wiki.
+    #[serde(default, skip_serializing_if = "Branch::is_shared")]
+    pub branch: Branch,
+}
 
 /// One page entry in a listing.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -184,6 +248,9 @@ pub struct ShowParams {
     pub path: String,
     /// Return only the content hash.
     pub hash_only: bool,
+    /// Branch to read, defaulting to the shared wiki.
+    #[serde(default, skip_serializing_if = "Branch::is_shared")]
+    pub branch: Branch,
 }
 
 /// Result of `wiki.show`.
@@ -217,6 +284,9 @@ pub struct SearchHit {
     pub title: String,
     /// Matching excerpt.
     pub snippet: String,
+    /// Branch containing the matching page.
+    #[serde(default, skip_serializing_if = "Branch::is_shared")]
+    pub branch: Branch,
 }
 
 /// Result of `wiki.search`.
@@ -261,7 +331,7 @@ pub struct BatchShowParams {
 /// One change in a batch, with its diff against the current file.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct BatchChange {
-    /// Wiki-relative page path.
+    /// Page path under `pages/` or `hosts/<host-name>/pages/`.
     pub path: String,
     /// Operation the change performs.
     pub op: ChangeOp,
@@ -271,6 +341,12 @@ pub struct BatchChange {
     pub decision: Decision,
     /// Unified diff against the current file.
     pub diff: String,
+    /// Whether the change targets the shared wiki or one host's wiki.
+    #[serde(default, skip_serializing_if = "ChangeScope::is_shared")]
+    pub scope: ChangeScope,
+    /// Host name for a host-scoped change.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
 }
 
 /// Result of `wiki.batch_show`.
@@ -336,12 +412,248 @@ pub struct BatchRejectResult {
     pub next: Option<String>,
 }
 
+/// Parameters for `wiki.curator_show`.
+pub type CuratorShowParams = Empty;
+
+/// Current curator and the epoch of its appointment.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct CuratorShowResult {
+    /// Stable identifier of the curator.
+    pub host_id: String,
+    /// Display name of the curator.
+    pub host_name: String,
+    /// Monotonically increasing curator epoch.
+    pub epoch: u64,
+}
+
+/// Parameters for `wiki.curator_handover`.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct CuratorHandoverParams {
+    /// Stable identifier of the proposed curator.
+    pub to: String,
+    /// Return pending material to the queue before handing over.
+    #[serde(default)]
+    pub drop_pending: bool,
+    /// Calling terminal, when invoked from a terminal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caller: Option<Caller>,
+}
+
+/// Curator state after handing over.
+pub type CuratorHandoverResult = CuratorShowResult;
+
+/// Parameters for `wiki.curator_takeover`.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct CuratorTakeoverParams {
+    /// Explicit confirmation from the user.
+    pub confirm: bool,
+    /// Calling terminal, when invoked from a terminal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caller: Option<Caller>,
+}
+
+/// Curator state after taking over.
+pub type CuratorTakeoverResult = CuratorShowResult;
+
+/// Parameters for `wiki.share_status`.
+pub type ShareStatusParams = Empty;
+
+/// Local view of shared wiki synchronization and pending review.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub struct ShareStatus {
+    /// Whether the local daemon participates in a shared wiki.
+    pub enabled: bool,
+    /// Stable identifier of the curator, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub curator_id: Option<String>,
+    /// Display name of the curator, when known.
+    pub curator_name: Option<String>,
+    /// Last direct observation of the curator in Unix milliseconds.
+    pub curator_last_seen_at: Option<i64>,
+    /// Latest pending review observed directly from the curator.
+    pub pending_batch: Option<PendingBatchHint>,
+}
+
+/// Pending review observed directly from the curator.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct PendingBatchHint {
+    /// Pending batch identifier on the curator.
+    pub id: i64,
+    /// Observation time in Unix milliseconds.
+    pub as_of: i64,
+}
+
+/// Result of `wiki.share_status`.
+pub type ShareStatusResult = ShareStatus;
+
+/// Parameters for `wiki.share_init`.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub struct ShareInitParams {
+    /// Calling terminal, when invoked from a terminal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caller: Option<Caller>,
+}
+
+/// Result of enabling sharing as the first host.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct ShareInitResult {
+    /// Shared wiki status after initialization.
+    pub status: ShareStatus,
+    /// Local listener state for connection setup guidance.
+    pub listener: ListenerState,
+}
+
+/// Parameters for `wiki.share_join`.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub struct ShareJoinParams {
+    /// Preview the migration without changing local wiki data.
+    #[serde(default)]
+    pub dry_run: bool,
+    /// Return pending material to the queue before joining.
+    #[serde(default)]
+    pub drop_pending: bool,
+    /// Calling terminal, when invoked from a terminal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caller: Option<Caller>,
+}
+
+/// Page and material actions required to join a shared wiki.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub struct JoinPlan {
+    /// Pages to add to the shared wiki.
+    pub add: Vec<String>,
+    /// Pages identical to the shared versions.
+    pub same: Vec<String>,
+    /// Pages to combine through a migration batch.
+    pub merge: Vec<String>,
+    /// Raw source paths to forward.
+    pub raw_to_outbox: Vec<String>,
+    /// Number of local notes to forward.
+    pub notes_to_outbox: usize,
+}
+
+/// Result of joining or previewing a join.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct ShareJoinResult {
+    /// Planned or performed migration actions.
+    pub plan: JoinPlan,
+    /// Current status, which a dry run leaves unchanged.
+    pub status: ShareStatus,
+    /// Local listener state for connection setup guidance.
+    pub listener: ListenerState,
+}
+
+/// Parameters for `wiki.share_leave`.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub struct ShareLeaveParams {
+    /// Calling terminal, when invoked from a terminal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caller: Option<Caller>,
+}
+
+/// Shared wiki status after leaving.
+pub type ShareLeaveResult = ShareStatus;
+
+/// User decision about a local edit that the owner rejected.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EditResolveChoice {
+    /// Keep the local edit.
+    Keep,
+    /// Restore the owner's version.
+    Revert,
+}
+
+/// Parameters for `wiki.edit_resolve`.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct EditResolveParams {
+    /// Identifier of the local edit.
+    pub id: String,
+    /// How to resolve the local edit.
+    pub choice: EditResolveChoice,
+    /// Calling terminal, when invoked from a terminal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caller: Option<Caller>,
+}
+
+/// Successful edit resolution acknowledgement.
+pub type EditResolveResult = Empty;
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
 
     use super::*;
     use crate::api::Event;
+
+    #[test]
+    fn batch_change_defaults_to_shared_scope() {
+        let json = json!({
+            "path": "pages/old.md",
+            "op": "create",
+            "reason": "new note",
+            "decision": "pending",
+            "diff": ""
+        });
+        let change: BatchChange = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(change.scope, ChangeScope::Shared);
+        assert_eq!(change.host, None);
+        assert_eq!(serde_json::to_value(change).unwrap(), json);
+    }
+
+    #[test]
+    fn note_params_without_host_parses() {
+        let json = json!({
+            "key": {"caller": {"terminal": 1}, "request_id": "r"},
+            "body": "legacy note"
+        });
+        let note: NoteParams = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(note.host, None);
+        assert_eq!(serde_json::to_value(note).unwrap(), json);
+    }
+
+    #[test]
+    fn legacy_branch_defaults_to_shared() {
+        let json = json!({"path": "pages/old.md", "hash_only": false});
+        let show: ShowParams = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(show.branch, Branch::Shared);
+        assert_eq!(serde_json::to_value(show).unwrap(), json);
+        let json = json!({"path": "pages/old.md", "title": "Old", "snippet": "Old"});
+        let hit: SearchHit = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(hit.branch, Branch::Shared);
+        assert_eq!(serde_json::to_value(hit).unwrap(), json);
+        let list: ListParams = serde_json::from_value(json!({})).unwrap();
+        assert_eq!(list.branch, Branch::Shared);
+        assert_eq!(serde_json::to_value(list).unwrap(), json!({}));
+    }
+
+    #[test]
+    fn share_status_without_curator_id_parses() {
+        let json = json!({
+            "enabled": true,
+            "curator_name": "laptop",
+            "curator_last_seen_at": 100,
+            "pending_batch": {"id": 4, "as_of": 100}
+        });
+        let status: ShareStatus = serde_json::from_value(json).unwrap();
+        assert_eq!(status.curator_id, None);
+        assert_eq!(status.pending_batch.unwrap().as_of, 100);
+    }
+
+    #[test]
+    fn shared_wiki_events_use_rpc_event_names() {
+        assert_eq!(
+            serde_json::to_value(Event::HostsChanged).unwrap(),
+            json!({"type": "hosts.changed"})
+        );
+        assert_eq!(
+            serde_json::to_value(Event::WikiSynced {
+                refs: vec!["refs/heads/main".into()]
+            })
+            .unwrap(),
+            json!({"type": "wiki.synced", "refs": ["refs/heads/main"]})
+        );
+    }
 
     #[test]
     fn payloads_round_trip_json() {
@@ -369,12 +681,16 @@ mod tests {
                     reason: "new".into(),
                     decision: Decision::Conflict,
                     diff: "+x".into(),
+                    scope: ChangeScope::Shared,
+                    host: None,
                 },
                 BatchChange {
                     path: "b.md".into(),
                     op: ChangeOp::Update,
                     reason: "later".into(),
                     decision: Decision::Pending,
+                    scope: ChangeScope::Shared,
+                    host: None,
                     diff: String::new(),
                 },
             ],

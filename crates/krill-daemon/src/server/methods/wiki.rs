@@ -1,6 +1,11 @@
 //! Wiki RPC handlers: notes, raw sources, reading and searching.
 
 mod batch;
+mod curator;
+mod edits;
+mod share;
+
+pub(super) use curator::call as call_curator;
 
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write as _};
@@ -22,7 +27,7 @@ use serde_json::Value;
 
 use super::bots::actor_of;
 use super::orch::{Receipt, invalid, now, read, reject, store_error};
-use super::{Server, params, rpc_error};
+use super::{ConnectionOrigin, Server, params, rpc_error};
 use crate::runtime::{TermId, diagnostic};
 use crate::wiki::{io_error, raw_month, readable, wiki_error};
 
@@ -33,7 +38,12 @@ const MAX_NAME_CHARS: usize = 100;
 /// Most hits one search returns.
 const MAX_HITS: u32 = 100;
 
-pub(super) fn call(server: &Server, method: &str, args: Value) -> Result<Value, RpcError> {
+pub(super) fn call(
+    server: &Server,
+    origin: &ConnectionOrigin,
+    method: &str,
+    args: Value,
+) -> Result<Value, RpcError> {
     match method {
         wire::WIKI_NOTE => note(server, &params(args)?),
         wire::WIKI_ADD => add(server, &params(args)?),
@@ -42,6 +52,11 @@ pub(super) fn call(server: &Server, method: &str, args: Value) -> Result<Value, 
         wire::WIKI_SEARCH => search(server, &params(args)?),
         wire::WIKI_PROPOSE => batch::propose(server, &params(args)?),
         wire::WIKI_BATCH_SHOW => batch::show(server, &params(args)?),
+        wire::WIKI_SHARE_STATUS
+        | wire::WIKI_SHARE_INIT
+        | wire::WIKI_SHARE_JOIN
+        | wire::WIKI_SHARE_LEAVE => share::call(server, origin, method, args),
+        wire::WIKI_EDIT_RESOLVE => edits::resolve(server, origin, args),
         // Approvals arrive only through `decide`, which knows the connection.
         _ => Err(rpc_error(-32601, "method_not_found")),
     }
@@ -350,6 +365,7 @@ fn search(server: &Server, request: &wire::SearchParams) -> Result<Value, RpcErr
                 path: hit.path,
                 title: hit.title,
                 snippet: hit.snippet,
+                branch: wire::Branch::Shared,
             })
             .collect(),
         next: Some("Read a page with krill wiki show PATH.".into()),

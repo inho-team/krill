@@ -5,7 +5,7 @@ mod secure;
 
 use std::fmt;
 
-pub use offer::PairOffer;
+pub use offer::{OfferRole, PairOffer};
 pub use secure::{Initiator, KeyPair, Responder, SecureChannel, initiate, respond};
 use serde::{Deserialize, Serialize};
 
@@ -33,6 +33,17 @@ pub enum Intro {
     },
     /// Authenticate a device that is already registered.
     Resume,
+    /// Register a daemon using a host pairing offer.
+    PairHost {
+        /// URL-safe base64 pairing secret, without padding.
+        secret: String,
+        /// Display name of the initiating daemon's host.
+        host_name: String,
+        /// Candidate socket addresses of the initiating daemon.
+        addresses: Vec<String>,
+    },
+    /// Authenticate a daemon for host synchronization.
+    ResumeHost,
 }
 
 /// Encrypted payload of the second handshake message.
@@ -43,6 +54,13 @@ pub enum IntroReply {
     Accepted {
         /// Stable identifier of the device.
         device_id: String,
+    },
+    /// The daemon authenticated a host for the host protocol.
+    HostAccepted {
+        /// Stable identifier of the responding daemon's host.
+        host_id: String,
+        /// Display name of the responding daemon's host.
+        host_name: String,
     },
     /// The daemon rejected authentication.
     Rejected {

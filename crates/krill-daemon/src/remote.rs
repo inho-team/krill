@@ -14,7 +14,7 @@ use krill_protocol::api::{
 };
 use krill_protocol::paths::SessionPaths;
 use krill_protocol::push::PushScreen;
-use krill_protocol::remote::{DEFAULT_PORT, KeyPair, PairOffer};
+use krill_protocol::remote::{DEFAULT_PORT, KeyPair, OfferRole, PairOffer};
 use krill_protocol::rpc::RpcError;
 use serde::{Deserialize, Serialize};
 
@@ -190,6 +190,7 @@ impl Remote {
             .with(|db| db.create_offer(&secret, now()))
             .map_err(request_failed)?;
         let offer = PairOffer {
+            role: OfferRole::Device,
             addresses,
             daemon_key: active.public_key,
             secret,
@@ -415,7 +416,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 #[cfg(test)]
 mod tests {
-    use super::{PairOffer, candidates_from};
+    use super::{OfferRole, PairOffer, candidates_from};
 
     #[test]
     fn pairing_addresses_prefer_tailnet_and_lan_and_skip_internal_interfaces() {
@@ -434,6 +435,7 @@ mod tests {
             interfaces.map(|(name, ip)| (name, ip.parse().unwrap())),
         );
         let offer = PairOffer {
+            role: OfferRole::Device,
             addresses,
             daemon_key: [0; 32],
             secret: [0; 32],

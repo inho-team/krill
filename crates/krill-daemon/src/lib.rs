@@ -24,6 +24,8 @@ mod platform;
 mod push;
 #[cfg(unix)]
 mod remote;
+#[cfg(unix)]
+mod share;
 mod usage;
 mod viewers;
 mod wiki;

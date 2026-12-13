@@ -161,6 +161,28 @@ pub const WIKI_INDEX: &str = "wiki_index";
 
 /// The caller may not perform this wiki operation.
 pub const WIKI_FORBIDDEN: &str = "wiki_forbidden";
+
+/// This operation must run on the curator, whose name is returned in error data.
+pub const WIKI_NOT_CURATOR: &str = "wiki_not_curator";
+/// Wiki sharing is disabled.
+pub const WIKI_SHARE_OFF: &str = "wiki_share_off";
+/// An outstanding batch must be settled or explicitly dropped.
+pub const WIKI_SHARE_PENDING_BATCH: &str = "wiki_share_pending_batch";
+/// Existing wiki branches make the shared branch ambiguous.
+pub const WIKI_BRANCH_AMBIGUOUS: &str = "wiki_branch_ambiguous";
+/// The proposed curator has no secretary bot.
+pub const WIKI_CURATOR_NO_SECRETARY: &str = "wiki_curator_no_secretary";
+/// The current curator is still reachable.
+pub const WIKI_CURATOR_REACHABLE: &str = "wiki_curator_reachable";
+/// The requested host is unknown.
+pub const HOST_NOT_FOUND: &str = "host_not_found";
+/// The roster already contains the maximum number of participating hosts.
+pub const HOST_LIMIT: &str = "host_limit";
+/// The pairing offer belongs to a different peer role.
+pub const HOST_OFFER_ROLE: &str = "host_offer_role";
+/// The system Git is older than the version required by the operation.
+pub const GIT_TOO_OLD: &str = "git_too_old";
+
 /// The bot name is invalid or reserved.
 pub const BOT_NAME_INVALID: &str = "bot_name_invalid";
 

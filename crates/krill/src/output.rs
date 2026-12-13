@@ -173,6 +173,10 @@ pub(crate) fn event(event: &Event, as_json: bool) -> Result<(), Error> {
             Some(batch) => line(format_args!("위키 {kind} (묶음 {batch})")),
             None => line(format_args!("위키 {kind}")),
         },
+        Event::HostsChanged => line(format_args!("호스트 정보가 변경되었습니다.")),
+        Event::WikiSynced { refs } => {
+            line(format_args!("위키 참조 {}개를 동기화했습니다.", refs.len()))
+        }
     }
 }
 

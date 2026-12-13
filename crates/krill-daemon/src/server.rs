@@ -55,6 +55,9 @@ pub(crate) struct Server {
     pub(crate) clock: crate::bots::clock::Clock,
     pub(crate) jobs: crate::bots::jobs::Runner,
     pub(crate) wiki: crate::wiki::WikiService,
+    #[cfg(unix)]
+    #[expect(dead_code, reason = "reserved for the shared wiki handlers")]
+    pub(crate) share: Mutex<Option<Arc<crate::share::ShareService>>>,
     projects: Mutex<()>,
     layout_writes: Mutex<()>,
     pub(crate) receipted_runs: Mutex<()>,
@@ -209,6 +212,8 @@ fn build(
             clock,
             jobs,
             wiki: crate::wiki::WikiService::new(paths.root.join("wiki-index.db")),
+            #[cfg(unix)]
+            share: Mutex::new(None),
             build_id,
             stopping,
             #[cfg(unix)]
