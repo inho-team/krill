@@ -151,10 +151,10 @@ pub struct DocTextView {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
 pub struct FsReadView {
     /// File contents, or none when the file is binary.
-    #[serde(default)]
     pub text: Option<String>,
     /// Lowercase SHA-256 hash of the file bytes.
-    #[serde(default)]
+    ///
+    /// Required: a reply without it fails to decode, as the old Dart cast did.
     pub hash: String,
 }
 
@@ -174,6 +174,34 @@ pub struct GitDiffView {
 
 fn edit_key(request_id: String) -> EditKey {
     EditKey { request_id }
+}
+
+fn change_params(
+    request_id: String,
+    path: String,
+    version: i64,
+    changes: Vec<TextChangeView>,
+) -> DocChangeParams {
+    DocChangeParams {
+        key: edit_key(request_id),
+        path,
+        version,
+        changes: changes.into_iter().map(Change::from).collect(),
+    }
+}
+
+fn save_params(
+    request_id: String,
+    path: String,
+    base_hash: Option<String>,
+    expect_missing: bool,
+) -> DocSaveParams {
+    DocSaveParams {
+        key: edit_key(request_id),
+        path,
+        base_hash,
+        expect_missing,
+    }
 }
 
 impl Session {
@@ -223,12 +251,7 @@ impl Session {
         version: i64,
         changes: Vec<TextChangeView>,
     ) -> Result<DocVersionView> {
-        let params = DocChangeParams {
-            key: edit_key(request_id),
-            path,
-            version,
-            changes: changes.into_iter().map(Change::from).collect(),
-        };
+        let params = change_params(request_id, path, version, changes);
         let result: DocVersionResult = typed_call(self, DOC_CHANGE, &params).await?;
         Ok(DocVersionView {
             version: result.version,
@@ -247,12 +270,7 @@ impl Session {
         base_hash: Option<String>,
         expect_missing: bool,
     ) -> Result<HashView> {
-        let params = DocSaveParams {
-            key: edit_key(request_id),
-            path,
-            base_hash,
-            expect_missing,
-        };
+        let params = save_params(request_id, path, base_hash, expect_missing);
         let result: HashResult = typed_call(self, DOC_SAVE, &params).await?;
         Ok(HashView { hash: result.hash })
     }
@@ -290,5 +308,88 @@ impl Session {
     /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
     pub async fn git_diff(&self, path: String, file: String, staged: bool) -> Result<GitDiffView> {
         typed_call(self, GIT_DIFF, &GitDiffParams { path, file, staged }).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn pos(line: u32, character: u32) -> TextPosView {
+        TextPosView { line, character }
+    }
+
+    #[test]
+    fn doc_change_params_wire_shape() {
+        let ranged = TextChangeView {
+            range: Some(TextRangeView {
+                start: pos(0, 1),
+                end: pos(2, 3),
+            }),
+            text: "a".into(),
+        };
+        let whole = TextChangeView {
+            range: None,
+            text: "b".into(),
+        };
+        let params = change_params("r1".into(), "/f".into(), 4, vec![ranged, whole]);
+        assert_eq!(
+            serde_json::to_value(params).unwrap(),
+            json!({
+                "key": {"request_id": "r1"},
+                "path": "/f",
+                "version": 4,
+                "changes": [
+                    {"range": {"start": {"line": 0, "character": 1},
+                               "end": {"line": 2, "character": 3}}, "text": "a"},
+                    {"text": "b"},
+                ],
+            })
+        );
+    }
+
+    #[test]
+    fn doc_save_params_wire_shape() {
+        let plain = save_params("r2".into(), "/f".into(), None, false);
+        assert_eq!(
+            serde_json::to_value(plain).unwrap(),
+            json!({"key": {"request_id": "r2"}, "path": "/f",
+                "base_hash": null, "expect_missing": false})
+        );
+        let guarded = save_params("r3".into(), "/f".into(), Some("h".into()), true);
+        assert_eq!(
+            serde_json::to_value(guarded).unwrap(),
+            json!({"key": {"request_id": "r3"}, "path": "/f",
+                "base_hash": "h", "expect_missing": true})
+        );
+    }
+
+    #[test]
+    fn doc_open_without_disk_changed_reads_as_unchanged() {
+        let reply = json!({
+            "path": "/f", "version": 2, "text": "t", "disk_hash": "h",
+            "dirty": true, "lease": null,
+            "you": {"conn": "1", "device": "local"}, "read_only": false,
+        });
+        let result: DocOpenResult = serde_json::from_value(reply).unwrap();
+        // The old Dart fallback (dirty and hash mismatch) is gone.
+        assert!(!DocOpenView::from(result).disk_changed);
+    }
+
+    #[test]
+    fn fs_read_requires_hash_and_diff_defaults_like_dart() {
+        let missing = serde_json::from_value::<FsReadView>(json!({"text": "x"}));
+        assert!(missing.is_err());
+        let diff: GitDiffView = serde_json::from_value(json!({})).unwrap();
+        assert_eq!(
+            diff,
+            GitDiffView {
+                text: String::new(),
+                binary: false,
+                truncated: false,
+            }
+        );
     }
 }

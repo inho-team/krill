@@ -163,6 +163,18 @@ mod tests {
     }
 
     #[test]
+    fn fs_read_without_hash_is_a_decode_error() {
+        let failure = run(Ok(json!({"text": "x"})), async |session| {
+            session.fs_read("/f".into()).await.unwrap_err()
+        })
+        .unwrap();
+        assert!(
+            failure.to_string().starts_with("decode:fs.read:"),
+            "{failure}"
+        );
+    }
+
+    #[test]
     fn typed_call_decodes_a_matching_result() {
         let value = run(Ok(json!({"count": 3})), async |session| {
             typed_call::<_, Needs>(session, "ls", &json!({}))
