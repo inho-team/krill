@@ -87,6 +87,25 @@ class MachineState extends ChangeNotifier {
     return _call(current, method, params);
   }
 
+  /// Runs [body] on the live session, turning `rpc:` bridge errors into
+  /// [RpcFailure].
+  ///
+  /// Throws `RpcFailure(-32004, 'unavailable')` when the machine is not live.
+  /// Other bridge errors (`decode:`, `range:`) stay [AnyhowException].
+  Future<T> rpc<T>(Future<T> Function(Session session) body) async {
+    final current = _session;
+    if (current == null || _phase != ConnectionPhase.live || _disposed) {
+      throw const RpcFailure(-32004, 'unavailable');
+    }
+    try {
+      return await body(current);
+    } on AnyhowException catch (error) {
+      final failure = RpcFailure.parse(error.message);
+      if (failure != null) throw failure;
+      rethrow;
+    }
+  }
+
   void acceptLayout(Layout layout) {
     if (_disposed || layout.rev < _layout.rev) return;
     _layout = layout;

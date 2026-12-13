@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../model/protocol.dart';
+import '../src/rust/api/push.dart';
 
 typedef PushView = ({String machine, String kind, int id});
 
@@ -19,9 +20,9 @@ class PushViewingObserver extends NavigatorObserver {
 
 /// Sends the latest view in order, keeping at most one update in flight.
 class PushViewReporter {
-  PushViewReporter(this._call);
+  PushViewReporter(this._report);
 
-  final JsonRpc _call;
+  final Future<void> Function(PushScreenView? screen) _report;
   PushView? _next;
   bool _sending = false;
   bool _supported = true;
@@ -39,9 +40,7 @@ class PushViewReporter {
       do {
         view = _next;
         try {
-          await _call('push.view', {
-            'screen': view == null ? null : {'kind': view.kind, 'id': view.id},
-          });
+          await _report(view == null ? null : _screen(view));
         } on RpcFailure catch (error) {
           if (error.code == -32601) _supported = false;
         } catch (_) {
@@ -53,3 +52,10 @@ class PushViewReporter {
     }
   }
 }
+
+PushScreenView _screen(PushView view) => switch (view.kind) {
+  'terminal' => PushScreenView.terminal(id: view.id),
+  'inbox' => PushScreenView.inbox(id: view.id),
+  'decision' => PushScreenView.decision(id: view.id),
+  _ => throw ArgumentError.value(view.kind, 'kind', 'Unknown push view'),
+};

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../bridge/subscription.dart';
 import '../l10n/app_localizations.dart';
 import '../model/protocol.dart';
+import '../src/rust/api/chat.dart';
 import '../src/rust/api/session.dart' show Session;
 import '../theme/tokens.dart';
 import 'chat_message.dart';
@@ -23,7 +24,7 @@ class ChatHistory extends StatefulWidget {
     required this.id,
     required this.session,
     required this.online,
-    required this.call,
+    required this.rpc,
     required this.onPreview,
     this.openFeed,
   });
@@ -31,7 +32,7 @@ class ChatHistory extends StatefulWidget {
   final int id;
   final Session? session;
   final bool online;
-  final JsonRpc call;
+  final SessionRpc rpc;
   final ValueChanged<String> onPreview;
   final Future<ChatFeed> Function(Session?, BigInt?)? openFeed;
 
@@ -148,16 +149,15 @@ class _ChatHistoryState extends State<ChatHistory> {
   }
 
   Future<void> _initial(int generation) async {
-    JsonObject data;
+    _Page page;
     try {
-      data = await widget.call('chat.history', {'id': widget.id});
+      page = _Page(await widget.rpc((rpc) => rpc.chatHistory(id: widget.id)));
     } on RpcFailure catch (error) {
       if (error.code != -32601) rethrow;
       if (_current(generation)) setState(() => _legacy = true);
       return;
     }
     if (!_current(generation)) return;
-    final page = _Page(data);
     setState(() {
       _items.addAll(page.rows);
       _bytes += page.bytes;
@@ -190,7 +190,7 @@ class _ChatHistoryState extends State<ChatHistory> {
           }
         });
       case 'entry':
-        final row = _Row(event, bytes: utf8.encode(line).length);
+        final row = _Row.fromEvent(event, bytes: utf8.encode(line).length);
         final cursor = BigInt.from(row.cursor);
         if (_cursor != null && cursor < _cursor!) return;
         _cursor = cursor;
@@ -199,8 +199,13 @@ class _ChatHistoryState extends State<ChatHistory> {
     }
   }
 
-  void _preview(JsonObject item) {
-    final text = item['text'] as String? ?? item['summary'] as String?;
+  void _preview(ChatItemView item) {
+    final text = switch (item) {
+      ChatItemView_Message(:final text) => text,
+      ChatItemView_ToolCall(:final summary) ||
+      ChatItemView_ToolResult(:final summary) => summary,
+      ChatItemView_Unknown() => null,
+    };
     if (text != null && text.isNotEmpty) {
       final newline = text.indexOf('\n');
       widget.onPreview(newline < 0 ? text : text.substring(0, newline));
@@ -273,11 +278,10 @@ class _ChatHistoryState extends State<ChatHistory> {
     });
     try {
       final page = _Page(
-        await widget.call('chat.history', {
-          'id': widget.id,
-          'before': before,
-          'session': _session,
-        }),
+        await widget.rpc(
+          (rpc) =>
+              rpc.chatHistory(id: widget.id, before: before, session: _session),
+        ),
       );
       if (!_current(generation) || _before != before) return;
       if (page.session != _session ||
@@ -403,13 +407,15 @@ class _ChatHistoryState extends State<ChatHistory> {
         itemCount: end - start,
         itemBuilder: (context, index) {
           final row = _items[reverse ? end - index - 1 : start + index];
+          // An item type from a newer daemon has nothing to show yet.
+          if (row.item is ChatItemView_Unknown) return const SizedBox.shrink();
           return Padding(
             key: ObjectKey(row),
             padding: const EdgeInsets.only(bottom: 12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (!row.truncated || row.item['text'] != '')
+                if (!row.truncated || !_emptyMessage(row.item))
                   ChatMessage(item: row.item),
                 if (row.truncated)
                   Text(
@@ -425,28 +431,72 @@ class _ChatHistoryState extends State<ChatHistory> {
   }
 }
 
+bool _emptyMessage(ChatItemView item) =>
+    item is ChatItemView_Message && item.text.isEmpty;
+
 class _Row {
-  _Row(JsonObject data, {int? bytes})
-    : cursor = data['cursor'] as int,
-      item = data['item'] as JsonObject,
-      truncated = data['truncated'] == true,
-      bytes = bytes ?? utf8.encode(jsonEncode(data)).length;
+  _Row(this.cursor, this.item, {required this.truncated, required this.bytes});
+
+  factory _Row.fromView(ChatRowView row) => _Row(
+    row.cursor,
+    row.item,
+    truncated: row.truncated,
+    bytes: _itemBytes(row.item),
+  );
+
+  /// Reads one live `entry` event line from the chat stream.
+  factory _Row.fromEvent(JsonObject event, {required int bytes}) => _Row(
+    event['cursor'] as int,
+    _liveItem(event['item'] as JsonObject),
+    truncated: event['truncated'] == true,
+    bytes: bytes,
+  );
 
   final int cursor;
-  final JsonObject item;
+  final ChatItemView item;
   final int bytes;
   bool truncated;
 }
 
+// Rows from a page are measured by their text; live rows by their line.
+int _itemBytes(ChatItemView item) =>
+    64 +
+    switch (item) {
+      ChatItemView_Message(:final text) => utf8.encode(text).length,
+      ChatItemView_ToolCall(:final name, :final summary) =>
+        utf8.encode(name).length + utf8.encode(summary).length,
+      ChatItemView_ToolResult(:final name, :final summary) =>
+        utf8.encode(name ?? '').length + utf8.encode(summary).length,
+      ChatItemView_Unknown(:final kind) => utf8.encode(kind).length,
+    };
+
+ChatItemView _liveItem(JsonObject item) => switch (item['type']) {
+  'message' => ChatItemView.message(
+    role: item['role'] == 'user' ? ChatRoleView.user : ChatRoleView.assistant,
+    text: item['text'] as String,
+  ),
+  'tool_call' => ChatItemView.toolCall(
+    name: item['name'] as String? ?? '',
+    summary: item['summary'] as String? ?? '',
+  ),
+  'tool_result' => ChatItemView.toolResult(
+    name: item['name'] as String?,
+    summary: item['summary'] as String? ?? '',
+  ),
+  final String kind => ChatItemView.unknown(kind: kind),
+  _ => const ChatItemView.unknown(kind: ''),
+};
+
 class _Page {
-  _Page(JsonObject data)
-    : rows = (data['entries'] as List)
-          .cast<JsonObject>()
-          .map(_Row.new)
-          .toList(),
-      before = data['before'] as int?,
-      resume = data['resume'] as int,
-      session = data['session'] as String;
+  /// Throws [FormatException] when the daemon sent no resume cursor or
+  /// session, as the screen cannot continue the transcript without them.
+  _Page(ChatPageView view)
+    : rows = view.entries.map(_Row.fromView).toList(),
+      before = view.before,
+      resume =
+          view.resume ?? (throw const FormatException('Missing resume cursor')),
+      session =
+          view.session ?? (throw const FormatException('Missing session'));
 
   final List<_Row> rows;
   final int? before;

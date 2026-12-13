@@ -10,6 +10,7 @@ import '../model/agents.dart';
 import '../model/machine_state.dart';
 import '../model/protocol.dart';
 import '../src/rust/api/machines.dart';
+import '../src/rust/api/session.dart' show Session;
 import '../src/rust/api/watch.dart';
 import 'machines_store.dart';
 
@@ -256,11 +257,8 @@ class Fleet extends ChangeNotifier {
 
   Never _offline() => throw const RpcFailure(-32004, 'unavailable');
 
-  Future<JsonObject> call(SessionRef session, String method) async =>
-      (_machines[session.machineId] ?? _offline()).call(method, {
-        'id': session.term.id,
-        if (method == 'send') 'bytes_b64': 'Gw==',
-      });
+  Future<T> rpc<T>(String machineId, Future<T> Function(Session) body) async =>
+      (_machines[machineId] ?? _offline()).rpc(body);
 
   File? get _file => store.appDir == null
       ? null

@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../editor/mobile/changes_screen.dart';
 import '../l10n/app_localizations.dart';
 import '../model/action_key.dart';
+import '../model/machine_state.dart';
 import '../model/protocol.dart';
 import '../src/rust/api/session.dart' show Session;
 import '../theme/tokens.dart';
@@ -88,10 +89,10 @@ class _ChatScreenState extends State<ChatScreen> {
     if (mounted) setState(() {});
   }
 
-  Future<JsonObject> _call(String method, JsonObject params) async {
+  Future<T> _rpc<T>(Future<T> Function(Session) body) async {
     final connected = _fleet.machines[_ref.machineId];
     if (connected == null) throw const RpcFailure(-32004, 'unavailable');
-    return connected.call(method, {'id': _ref.term.id, ...params});
+    return connected.rpc(body);
   }
 
   void _hidePrompt(Prompt prompt, int statusSeq) {
@@ -109,10 +110,13 @@ class _ChatScreenState extends State<ChatScreen> {
       _answerError = null;
     });
     try {
-      await _call('prompt.answer', {
-        'index': index,
-        'expect': prompt.fingerprint,
-      });
+      await _rpc(
+        (rpc) => rpc.promptAnswer(
+          id: _ref.term.id,
+          index: index,
+          expect: prompt.fingerprint,
+        ),
+      );
       _hidePrompt(prompt, statusSeq);
     } on RpcFailure catch (error) {
       if (!mounted) return;
@@ -133,7 +137,10 @@ class _ChatScreenState extends State<ChatScreen> {
   Future<void> _stop() async {
     final copy = AppLocalizations.of(context);
     try {
-      await _fleet.call(_ref, 'send');
+      await _fleet.rpc(
+        _ref.machineId,
+        (rpc) => rpc.sendBytes(id: _ref.term.id, bytes: const [0x1b]),
+      );
     } on Exception {
       if (mounted) setState(() => _answerError = copy.common_send_failed);
     }
@@ -271,23 +278,23 @@ class _ChatScreenState extends State<ChatScreen> {
         mounted &&
             _online &&
             identical(machine, _fleet.machines[_ref.machineId])
-        ? await _submit(machine.call, send)
+        ? await _submit(machine, send)
         : (send.state, null);
     final settled = await _settle(send, outcome, restoreOnRejection);
     if (mounted) setState(() => _queued = settled.sends);
     return outcome.$1 == null;
   }
 
-  Future<(ChatSendState?, int?)> _submit(JsonRpc call, ChatSend send) async {
+  Future<(ChatSendState?, int?)> _submit(
+    MachineState machine,
+    ChatSend send,
+  ) async {
     try {
-      final reply = await call('chat.reply', {
-        'id': _ref.term.id,
-        'text': send.text,
-        'confirm': true,
-      });
-      return reply['confirmed'] == true
-          ? (null, null)
-          : (ChatSendState.unconfirmed, null);
+      final reply = await machine.rpc(
+        (rpc) =>
+            rpc.chatReply(id: _ref.term.id, text: send.text, confirm: true),
+      );
+      return reply.confirmed ? (null, null) : (ChatSendState.unconfirmed, null);
     } on RpcFailure catch (failure) {
       return switch (failure.message) {
         'terminal_input_queue_full' => (ChatSendState.queueFull, null),
@@ -508,7 +515,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 id: _ref.term.id,
                 session: _native,
                 online: _online,
-                call: _call,
+                rpc: _rpc,
                 openFeed: widget.openChat,
                 onPreview: (preview) => _fleet.cachePreview(_ref, preview),
               ),
@@ -571,7 +578,10 @@ class _ChatScreenState extends State<ChatScreen> {
   Future<void> _reclaim() async {
     final copy = AppLocalizations.of(context);
     try {
-      await _fleet.call(_ref, 'term.size.reclaim');
+      await _fleet.rpc(
+        _ref.machineId,
+        (rpc) => rpc.termSizeReclaim(id: _ref.term.id),
+      );
     } on Exception {
       if (mounted) setState(() => _answerError = copy.m1_row_restore_failed);
     }

@@ -174,7 +174,7 @@ class _DecisionReviewState extends State<DecisionReview> {
       _sendError = null;
     });
     try {
-      final reply = await callOnce(
+      final reply = await callOnceJson(
         widget.call,
         'orch.decision_answer',
         (key) => {

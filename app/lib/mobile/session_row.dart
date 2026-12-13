@@ -31,7 +31,11 @@ class _SessionRowState extends State<SessionRow> {
       _failed = false;
     });
     try {
-      await widget.fleet.call(widget.session, 'term.size.reclaim');
+      final session = widget.session;
+      await widget.fleet.rpc(
+        session.machineId,
+        (rpc) => rpc.termSizeReclaim(id: session.term.id),
+      );
     } on Exception {
       if (mounted) setState(() => _failed = true);
     } finally {
@@ -45,7 +49,10 @@ class _SessionRowState extends State<SessionRow> {
     final copy = AppLocalizations.of(context);
     if (direction == DismissDirection.endToStart) {
       try {
-        await fleet.call(session, 'send');
+        await fleet.rpc(
+          session.machineId,
+          (rpc) => rpc.sendBytes(id: session.term.id, bytes: const [0x1b]),
+        );
       } on Exception {
         if (mounted) {
           ScaffoldMessenger.of(context)

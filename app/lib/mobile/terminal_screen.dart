@@ -7,6 +7,7 @@ import 'package:xterm_plus/xterm_plus.dart' show TerminalKey;
 import '../editor/mobile/changes_screen.dart';
 import '../l10n/app_localizations.dart';
 import '../model/machine_state.dart';
+import '../src/rust/api/term_size.dart';
 import '../terminal/terminal_pane.dart';
 import 'compose_sheet.dart';
 import 'connection_line.dart';
@@ -103,12 +104,12 @@ class _TerminalScreenState extends State<TerminalScreen> {
 
   Future<void> _readPolicy(MachineState machine) async {
     try {
-      final policy = await machine.call('term.size.policy', {
-        'id': widget.session.term.id,
-      });
+      final policy = await machine.rpc(
+        (rpc) => rpc.termSizePolicy(id: widget.session.term.id),
+      );
       if (!mounted || !identical(machine, _policyMachine)) return;
       setState(() {
-        _minutes = sizePolicyMinutes(policy);
+        _minutes = policy.restoreAfterMinutes;
         _ready = true;
       });
     } on Exception {
@@ -127,9 +128,11 @@ class _TerminalScreenState extends State<TerminalScreen> {
       onChange: (minutes) async {
         final machine = _machine;
         if (machine == null) throw StateError('Machine is offline');
-        await machine.call(
-          'term.size.set_policy',
-          sizePolicyPayload(minutes, id: widget.session.term.id),
+        await machine.rpc(
+          (rpc) => rpc.termSizeSetPolicy(
+            id: widget.session.term.id,
+            policy: SizePolicyView(restoreAfterMinutes: minutes),
+          ),
         );
         if (mounted) setState(() => _minutes = minutes);
         if (sheet.mounted) Navigator.pop(sheet);
@@ -186,7 +189,11 @@ class _TerminalScreenState extends State<TerminalScreen> {
   Future<void> _restore() async {
     final copy = AppLocalizations.of(context);
     try {
-      await widget.fleet.call(widget.session, 'term.size.reclaim');
+      final session = widget.session;
+      await widget.fleet.rpc(
+        session.machineId,
+        (rpc) => rpc.termSizeReclaim(id: session.term.id),
+      );
     } on Exception {
       if (mounted) {
         ScaffoldMessenger.of(context)

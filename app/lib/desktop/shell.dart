@@ -525,7 +525,7 @@ class _DesktopShellState extends State<DesktopShell> {
         ? Platform.environment['SHELL'] ?? '/bin/sh'
         : '/bin/sh';
     try {
-      final response = await callOnce(
+      final response = await callOnceJson(
         _machine.call,
         'term.run_idempotent',
         (_) => {

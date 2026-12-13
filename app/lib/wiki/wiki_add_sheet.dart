@@ -124,7 +124,7 @@ class _WikiAddSheetState extends State<_WikiAddSheet> {
       _error = null;
     });
     try {
-      await callOnce(
+      await callOnceJson(
         call,
         'wiki.add',
         (key) => {

@@ -58,7 +58,7 @@ class InboxItem {
   );
 
   Future<InboxItem> markDone(JsonRpc call) async {
-    final result = await callOnce(
+    final result = await callOnceJson(
       call,
       'bots.inbox_done',
       (key) => {'key': key.wireKey(), 'id': id},

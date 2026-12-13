@@ -181,7 +181,7 @@ class _BotMemoryReviewState extends State<BotMemoryReview> {
       _sendError = null;
     });
     try {
-      final data = await callOnce(
+      final data = await callOnceJson(
         widget.call,
         'bots.memory_decide',
         (key) => {'key': key.wireKey(), 'decisions': decisions},

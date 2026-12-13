@@ -189,18 +189,18 @@ class _MobileSessionsState extends State<MobileSessions> {
       final id = entry.key;
       final session = entry.value.session!;
       if (identical(_pushConnections[id]?.$1, session)) continue;
-      final call = entry.value.call;
+      final rpc = entry.value.rpc;
       final reporter = widget.viewing == null
           ? null
-          : PushViewReporter((method, params) async {
+          : PushViewReporter((screen) async {
               if (!identical(_pushConnections[id]?.$1, session) ||
                   !identical(entry.value.session, session)) {
-                return {};
+                return;
               }
-              return call(method, params);
+              await rpc((session) => session.pushView(screen: screen));
             });
       _pushConnections[id] = (session, reporter);
-      unawaited(service?.connected(id, call).catchError((Object _) {}));
+      unawaited(service?.connected(id, rpc).catchError((Object _) {}));
     }
     _reportView();
     _openPendingTap();

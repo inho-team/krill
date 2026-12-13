@@ -155,7 +155,7 @@ class _WikiBatchReviewState extends State<WikiBatchReview> {
       _actionError = null;
     });
     try {
-      final data = await callOnce(
+      final data = await callOnceJson(
         widget.call,
         reject ? 'wiki.batch_reject' : 'wiki.batch_apply',
         (key) => {

@@ -232,7 +232,7 @@ class ScmModel extends ChangeNotifier {
     if (job != null) unawaited(_readJob(job));
   }
 
-  Future<JsonObject> _write(String method, JsonObject params) => callOnce(
+  Future<JsonObject> _write(String method, JsonObject params) => callOnceJson(
     call,
     method,
     (key) => {..._pathParams, ...params, 'request_id': key.requestId},

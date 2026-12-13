@@ -1,9 +1,15 @@
 import 'dart:convert';
 
+import '../src/rust/api/session.dart' show Session;
 import '../src/rust/api/watch.dart';
 
 typedef JsonObject = Map<String, dynamic>;
 typedef JsonRpc = Future<JsonObject> Function(String method, JsonObject params);
+
+/// Runs a typed bridge call on the live session of one machine.
+typedef SessionRpc = Future<T> Function<T>(
+  Future<T> Function(Session session) body,
+);
 
 class RpcFailure implements Exception {
   const RpcFailure(this.code, this.message, {this.data});

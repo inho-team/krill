@@ -9,6 +9,7 @@ import 'package:krill_app/src/rust/api/session.dart';
 import 'package:krill_app/src/rust/api/watch.dart';
 
 import '../support/fake_machine_watch.dart';
+import '../support/fake_session.dart';
 
 void main() {
   late FakeMachineWatch watch;
@@ -95,6 +96,45 @@ void main() {
     expect(watch.sessionCalls, 2);
     expect(state.session, same(second));
     expect(first.disposed, isTrue);
+  });
+
+  test('rpc_throws_unavailable_when_not_live', () async {
+    await emit(_state(WatchPhase.connecting, generation: 1));
+    var ran = false;
+
+    await expectLater(
+      state.rpc((session) async {
+        ran = true;
+        return 1;
+      }),
+      throwsA(isA<RpcFailure>().having((e) => e.code, 'code', -32004)),
+    );
+    expect(ran, isFalse);
+  });
+
+  test('rpc_maps_anyhow_rpc_errors', () async {
+    final fake = FakeSession()
+      ..reply<void>(
+        #pushUnregister,
+        (_) => AnyhowException('rpc:-32010:stale'),
+      );
+    watch.liveSession = fake;
+    await emit(_state(WatchPhase.live, generation: 1));
+
+    await expectLater(
+      state.rpc((session) => session.pushUnregister()),
+      throwsA(
+        isA<RpcFailure>()
+            .having((e) => e.code, 'code', -32010)
+            .having((e) => e.message, 'message', 'stale'),
+      ),
+    );
+
+    fake.reply<void>(#pushUnregister, (_) => AnyhowException('range:id:9'));
+    await expectLater(
+      state.rpc((session) => session.pushUnregister()),
+      throwsA(isA<AnyhowException>()),
+    );
   });
 
   test('session_is_not_fetched_before_live', () async {
