@@ -54,7 +54,7 @@ pub(crate) struct Server {
     pub(crate) bot_memory: Arc<Mutex<()>>,
     pub(crate) clock: crate::bots::clock::Clock,
     pub(crate) jobs: crate::bots::jobs::Runner,
-    pub(crate) wiki: crate::wiki::WikiService,
+    pub(crate) wiki: Arc<crate::wiki::WikiService>,
     #[cfg(unix)]
     pub(crate) share: Mutex<Option<Arc<crate::share::ShareService>>>,
     projects: Mutex<()>,
@@ -67,7 +67,7 @@ pub(crate) struct Server {
     build_id: String,
     stopping: Arc<AtomicBool>,
     #[cfg(unix)]
-    remote: Arc<crate::remote::Remote>,
+    pub(crate) remote: Arc<crate::remote::Remote>,
     #[cfg(unix)]
     push: Arc<crate::push::Push>,
 }
@@ -214,7 +214,9 @@ fn build(
             bot_memory: Arc::new(Mutex::new(())),
             clock,
             jobs,
-            wiki: crate::wiki::WikiService::new(paths.root.join("wiki-index.db")),
+            wiki: Arc::new(crate::wiki::WikiService::new(
+                paths.root.join("wiki-index.db"),
+            )),
             #[cfg(unix)]
             share: Mutex::new(None),
             build_id,
@@ -423,6 +425,19 @@ impl Server {
             .clone()
     }
 
+    pub(crate) fn notify_local_host_ref(&self) {
+        if let Some(share) = self.share_service() {
+            share.on_local_ref_changed(&share.local_ref());
+        }
+    }
+
+    pub(crate) fn notify_shared_main(&self) {
+        if let Some(share) = self.share_service() {
+            share.on_local_ref_changed(crate::share::MAIN);
+        }
+    }
+
+    /// Reads the identity used for local host refs and authenticated pairing.
     pub(crate) fn remote_identity(&self) -> io::Result<krill_protocol::remote::KeyPair> {
         self.remote.identity()
     }
@@ -435,6 +450,8 @@ impl Server {
             .unwrap_or_default();
         match crate::share::ShareService::open(self.weak.clone(), session) {
             Ok(Some(service)) => {
+                crate::share::host_ref::refresh_facts(self);
+                service.restore_local_queue(self);
                 let service = Arc::new(service);
                 *self
                     .share
@@ -459,16 +476,6 @@ impl Server {
         if let Some(share) = share {
             share.shutdown();
         }
-    }
-
-    /// Reads the identity used for local host refs and authenticated pairing.
-    pub(crate) fn host_identity(&self) -> io::Result<krill_protocol::remote::KeyPair> {
-        self.remote.identity()
-    }
-
-    /// Reads the address candidates advertised by the current listener.
-    pub(crate) fn host_addresses(&self) -> io::Result<Vec<String>> {
-        self.remote.host_addresses()
     }
 }
 

@@ -11,20 +11,12 @@ use krill_protocol::layout::{
 use krill_protocol::rpc::RpcError;
 use serde_json::Value;
 
-use crate::runtime::Runtime;
-
 use super::{Server, params, rpc_error, terminal, value};
 
 pub(super) fn call(server: &Server, method: &str, args: Value) -> Result<Value, RpcError> {
     match method {
         LAYOUT_GET => params::<Empty>(args).and_then(|_| get(server)),
-        LAYOUT_SET => {
-            let _write = server
-                .layout_writes
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            set(&server.runtime, params(args)?)
-        }
+        LAYOUT_SET => set(server, params(args)?),
         LAYOUT_TERMINAL_SET => set_terminals(server, params(args)?),
         _ => Err(rpc_error(-32601, "method_not_found")),
     }
@@ -47,7 +39,7 @@ fn get(server: &Server) -> Result<Value, RpcError> {
     value(layout)
 }
 
-fn set(runtime: &Runtime, params: LayoutSetParams) -> Result<Value, RpcError> {
+fn set(server: &Server, params: LayoutSetParams) -> Result<Value, RpcError> {
     let layout = Layout {
         rev: params.expect_rev.saturating_add(1),
         spaces: params.spaces,
@@ -55,18 +47,27 @@ fn set(runtime: &Runtime, params: LayoutSetParams) -> Result<Value, RpcError> {
     layout
         .validate()
         .map_err(|error| rpc_error(-32602, error.to_string()))?;
-    let result = runtime
+    let write = server
+        .layout_writes
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    let (result, previous) = server
         .store
         .with(|store| {
+            let previous = facts_layout(server, store);
             let result = store.set_layout(params.expect_rev, &layout.spaces)?;
             if let Ok(saved) = &result {
-                runtime.layout_changed(saved.rev);
+                server.runtime.layout_changed(saved.rev);
             }
-            Ok(result)
+            Ok((result, previous))
         })
         .map_err(|error| rpc_error(-32003, error.to_string()))?;
+    drop(write);
     match result {
-        Ok(saved) => value(saved),
+        Ok(saved) => {
+            update_facts(server, previous.as_ref(), &saved);
+            value(saved)
+        }
         Err(rev) => Err(stale(rev)),
     }
 }
@@ -87,14 +88,17 @@ fn set_terminals(server: &Server, params: TerminalLayoutSetParams) -> Result<Val
     proposed
         .validate()
         .map_err(|error| rpc_error(-32602, error.to_string()))?;
-    let _write = server
+    let write = server
         .layout_writes
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
-    let saved = server
+    let (saved, previous) = server
         .store
         .with(|store| {
-            store.set_terminal_layout(expect_rev, &proposed.spaces, &request_id, terminal)
+            let previous = facts_layout(server, store);
+            let saved =
+                store.set_terminal_layout(expect_rev, &proposed.spaces, &request_id, terminal)?;
+            Ok((saved, previous))
         })
         .map_err(|error| store_error(&error))?;
     match saved {
@@ -106,10 +110,14 @@ fn set_terminals(server: &Server, params: TerminalLayoutSetParams) -> Result<Val
             if changed {
                 server.runtime.layout_changed(layout.rev);
             }
-            let pending = finish_closes(server, &layout)?;
+            let pending = finish_closes(server, &layout);
+            drop(write);
+            if changed {
+                update_facts(server, previous.as_ref(), &layout);
+            }
             value(TerminalLayoutResult {
                 layout,
-                pending_closes: targets.intersection(&pending).copied().collect(),
+                pending_closes: targets.intersection(&pending?).copied().collect(),
             })
         }
         TerminalWrite::Stale(rev) => Err(stale(rev)),
@@ -117,6 +125,29 @@ fn set_terminals(server: &Server, params: TerminalLayoutSetParams) -> Result<Val
         TerminalWrite::Invalid => Err(rpc_error(-32602, "invalid terminal layout change")),
         TerminalWrite::CloseLimit => Err(rpc_error(-32003, "too many unconfirmed terminal closes")),
     }
+}
+
+fn facts_layout(server: &Server, store: &Store) -> Option<Layout> {
+    #[cfg(unix)]
+    if server.share_service().is_some() {
+        return store.layout().ok();
+    }
+    let _ = (server, store);
+    None
+}
+
+fn update_facts(server: &Server, before: Option<&Layout>, after: &Layout) {
+    #[cfg(unix)]
+    if let Some(before) = before
+        && !before
+            .spaces
+            .iter()
+            .map(|space| (&space.name, &space.path))
+            .eq(after.spaces.iter().map(|space| (&space.name, &space.path)))
+    {
+        crate::share::host_ref::refresh_facts(server);
+    }
+    let _ = (server, before, after);
 }
 
 fn finish_closes(server: &Server, layout: &Layout) -> Result<BTreeSet<u32>, RpcError> {

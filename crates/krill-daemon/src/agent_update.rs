@@ -200,14 +200,10 @@ impl AgentUpdates {
     /// Reads existing probe observations without inspecting the filesystem or starting a process.
     #[cfg(unix)]
     pub(crate) fn known_installed(&self) -> impl Iterator<Item = (UpdateAgent, ObservedCli)> {
-        let installed = self.inner.lock().installed;
-        UpdateAgent::ALL
-            .into_iter()
-            .zip(installed)
-            .filter_map(|(agent, observation)| observation.map(|observation| (agent, observation)))
+        self.inner.known_installed()
     }
 
-    /// Prevents update completions from acquiring the server during shutdown.
+    /// Closes the facts gate and gives in-flight writes time to finish before shutdown.
     #[cfg(unix)]
     pub(crate) fn stop_host_facts(&self) {
         if !self.inner.host_facts.close(FACTS_SHUTDOWN_TIMEOUT) {
@@ -271,14 +267,26 @@ impl Inner {
     }
 
     #[cfg(unix)]
+    fn known_installed(&self) -> impl Iterator<Item = (UpdateAgent, ObservedCli)> + use<> {
+        let installed = self.lock().installed;
+        UpdateAgent::ALL
+            .into_iter()
+            .zip(installed)
+            .filter_map(|(agent, observation)| observation.map(|observation| (agent, observation)))
+    }
+
+    #[cfg(unix)]
     fn refresh_host_facts(&self) {
         let Some(_write) = self.host_facts.enter() else {
             return;
         };
-        if let Some(server) = self.server.upgrade()
-            && let Err(error) = crate::share::host_ref::write_facts(&server)
-        {
-            diagnostic(format_args!("cannot update host facts: {error}"));
+        let writer = self
+            .server
+            .upgrade()
+            .as_deref()
+            .map(crate::share::host_ref::FactsWriter::new);
+        if let Some(writer) = writer {
+            writer.write(self.known_installed());
         }
     }
 

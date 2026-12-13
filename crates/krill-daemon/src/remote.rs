@@ -222,6 +222,10 @@ impl Remote {
         load_or_create_identity(&self.paths.remote_identity())
     }
 
+    pub(crate) fn session_paths(&self) -> &SessionPaths {
+        &self.paths
+    }
+
     pub(crate) fn host_addresses(&self) -> io::Result<Vec<String>> {
         let listen = lock(&self.state).running().map(|listener| listener.address);
         listen.map_or_else(|| Ok(Vec::new()), candidates)

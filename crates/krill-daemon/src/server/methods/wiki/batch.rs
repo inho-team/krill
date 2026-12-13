@@ -466,9 +466,16 @@ pub(super) fn apply(server: &Server, request: &wire::BatchApplyParams) -> Result
     #[cfg(unix)]
     if let Some(shared) = &shared {
         publish_resolved(server, shared);
+        curator_flow::apply_local_batch(server, shared, batch.id);
     }
     if let Err(error) = server.wiki.index.with(|index| index.refresh(&wiki.root)) {
         diagnostic(format_args!("cannot refresh the wiki index: {error}"));
+    }
+    #[cfg(unix)]
+    if shared.is_some() {
+        drop(wiki);
+        server.notify_shared_main();
+        server.notify_local_host_ref();
     }
     Ok(result)
 }
@@ -677,6 +684,10 @@ pub(super) fn reject_batch(
         #[cfg(unix)]
         if let Some(shared) = &shared {
             publish_resolved(server, shared);
+            curator_flow::clear_local_resolved(server, shared);
+            drop(wiki);
+            server.notify_shared_main();
+            server.notify_local_host_ref();
         }
         server.runtime.publish_domain(DomainEvent::Wiki {
             kind: "rejected",

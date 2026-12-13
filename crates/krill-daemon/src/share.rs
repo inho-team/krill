@@ -12,7 +12,7 @@ pub(crate) mod refresh;
 pub(crate) mod session;
 pub(crate) mod triggers;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::net::{Shutdown, TcpStream};
 use std::path::{Path, PathBuf};
@@ -24,11 +24,13 @@ use base64::{
 };
 use krill_ai::wiki::share::format::{CuratorFile, HostsFile};
 use krill_core::remote::hosts::{Host, clean_name};
+use krill_core::remote::load_or_create_identity;
 use krill_ide::git::sync::{read_blob, rev_parse};
+use krill_protocol::paths::SessionPaths;
 
 use crate::server::Server;
 
-const MAIN: &str = "refs/heads/main";
+pub(crate) const MAIN: &str = "refs/heads/main";
 const MAX_METADATA_BYTES: usize = 16 * 1024;
 
 /// Holds the synchronization state when a session enables sharing.
@@ -44,7 +46,7 @@ pub(crate) struct ShareService {
 struct State {
     stopping: bool,
     debouncing: bool,
-    peers: std::collections::BTreeMap<String, ActivePeer>,
+    peers: BTreeMap<String, ActivePeer>,
     queued: BTreeSet<String>,
 }
 
@@ -92,6 +94,19 @@ impl ShareService {
         };
         service.sync_roster(&owner, &sharing, None)?;
         Ok(Some(service))
+    }
+
+    pub(crate) fn local_ref(&self) -> String {
+        curator_flow::host_ref(&self.self_id)
+    }
+
+    pub(crate) fn restore_local_queue(&self, server: &Server) {
+        if let Err(error) = curator_flow::restore_local_queue(server, &self.repo) {
+            crate::runtime::diagnostic(format_args!(
+                "cannot restore the local wiki queue: {}",
+                error.message
+            ));
+        }
     }
 
     fn sync_roster(
@@ -165,10 +180,6 @@ impl Sharing {
 }
 
 /// Checks the default session's committed sharing metadata for the local participant.
-#[expect(
-    dead_code,
-    reason = "shared wiki flows and migration consume this predicate after integration"
-)]
 pub(crate) fn is_enabled(repo: &Path, session: &str, self_id: &str) -> io::Result<bool> {
     if session != "default" || !repo.join(".git").exists() {
         return Ok(false);
@@ -179,16 +190,42 @@ pub(crate) fn is_enabled(repo: &Path, session: &str, self_id: &str) -> io::Resul
     Ok(sharing_at(repo, &main)?.is_some_and(|state| state.includes(self_id)))
 }
 
+/// Identifies the local participant without creating an identity for standalone wikis.
+pub(crate) fn local_participant(repo: &Path, paths: &SessionPaths) -> io::Result<Option<String>> {
+    let session = paths.root.file_name().and_then(std::ffi::OsStr::to_str);
+    let identity = paths.remote_identity();
+    if session != Some("default") || !repo.join(".git").exists() || !identity.try_exists()? {
+        return Ok(None);
+    }
+    let id = Host::id_for(&load_or_create_identity(&identity)?.public);
+    Ok(is_enabled(repo, "default", &id)?.then_some(id))
+}
+
+/// Reads the committed roster after checking that this wiki is shared.
+pub(crate) fn roster_at(repo: &Path, commit: &str) -> io::Result<HostsFile> {
+    let roster = metadata(repo, commit, ".krill/hosts.toml")?
+        .ok_or_else(|| invalid("missing shared wiki roster"))?;
+    HostsFile::parse(&roster).map_err(io::Error::other)
+}
+
+fn host_folders(roster: &HostsFile) -> BTreeMap<String, String> {
+    let entries: Vec<_> = roster
+        .hosts
+        .iter()
+        .zip(0_i64..)
+        .map(|(entry, order)| (entry.id.clone(), entry.name.clone(), order))
+        .collect();
+    krill_ai::wiki::share::names::assign_folders(&entries)
+}
+
 fn sharing_at(repo: &Path, commit: &str) -> io::Result<Option<Sharing>> {
     let Some(curator) = metadata(repo, commit, ".krill/curator.toml")? else {
         return Ok(None);
     };
-    let Some(roster) = metadata(repo, commit, ".krill/hosts.toml")? else {
-        return Err(invalid("missing shared wiki roster"));
-    };
     let curator = CuratorFile::parse(&curator).map_err(io::Error::other)?;
-    let roster = HostsFile::parse(&roster).map_err(io::Error::other)?;
+    let roster = roster_at(repo, commit)?;
     let mut ids = BTreeSet::new();
+    let mut names = BTreeSet::new();
     let mut hosts = Vec::new();
     for entry in roster.hosts {
         let key = STANDARD
@@ -201,6 +238,7 @@ fn sharing_at(repo: &Path, commit: &str) -> io::Result<Option<Sharing>> {
         if Host::id_for(&public_key) != entry.id
             || clean_name(&entry.name).is_none()
             || !ids.insert(entry.id.clone())
+            || !names.insert(entry.name.clone())
         {
             return Err(invalid("invalid or duplicate host in shared wiki roster"));
         }
@@ -213,7 +251,7 @@ fn sharing_at(repo: &Path, commit: &str) -> io::Result<Option<Sharing>> {
             removed_at: None,
         });
     }
-    if !ids.contains(&curator.host) {
+    if curator.epoch == 0 || !ids.contains(&curator.host) {
         return Err(invalid("wiki curator missing from host roster"));
     }
     Ok(Some(Sharing { curator, hosts }))

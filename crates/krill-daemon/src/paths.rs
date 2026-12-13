@@ -2,7 +2,6 @@
 //! Creation of private session directories.
 
 use std::io;
-#[cfg(unix)]
 use std::path::PathBuf;
 
 pub use krill_protocol::paths::{PathsError, SessionPaths};
@@ -24,7 +23,6 @@ pub fn ensure(paths: &SessionPaths) -> io::Result<()> {
 /// # Errors
 ///
 /// Returns an error when the override and the user's home are both unavailable.
-#[cfg(unix)]
 pub(crate) fn hosts_root() -> io::Result<PathBuf> {
     if let Some(dir) = std::env::var_os("KRILL_HOSTS_DIR").filter(|dir| !dir.is_empty()) {
         return Ok(PathBuf::from(dir));

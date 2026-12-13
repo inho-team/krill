@@ -7,14 +7,9 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use base64::{
-    Engine as _,
-    engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
-};
 use krill_ai::wiki::WikiError;
 use krill_ai::wiki::search::{Hit, SearchIndex};
-use krill_ai::wiki::share::format::{CuratorFile, HostEntry, HostFile, HostsFile};
-use krill_ai::wiki::share::names::host_id;
+use krill_ai::wiki::share::format::{HostEntry, HostFile, HostsFile};
 use krill_ide::git::{self, GitWorktree};
 use krill_protocol::paths::SessionPaths;
 use krill_protocol::wiki::Branch;
@@ -45,7 +40,7 @@ pub(crate) fn host_worktrees(
     let Some(roster) = shared_roster(wiki, paths)? else {
         return Ok(None);
     };
-    let hosts = match configured_hosts_root()?.canonicalize() {
+    let hosts = match crate::paths::hosts_root()?.canonicalize() {
         Ok(path) => path,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Some(Vec::new())),
         Err(error) => return Err(error),
@@ -65,74 +60,22 @@ pub(crate) fn host_worktrees(
     Ok(Some(roots))
 }
 
+#[cfg(unix)]
 fn shared_roster(wiki: &Path, paths: &SessionPaths) -> io::Result<Option<HostsFile>> {
-    if paths.root.file_name().and_then(std::ffi::OsStr::to_str) != Some("default")
-        || !wiki
-            .join(".krill")
-            .symlink_metadata()
-            .is_ok_and(|metadata| metadata.is_dir())
-        || git::current_branch(wiki)
-            .map_err(io::Error::other)?
-            .as_deref()
-            != Some("main")
-    {
+    if crate::share::local_participant(wiki, paths)?.is_none() {
         return Ok(None);
     }
-    let wiki = wiki.canonicalize()?;
-    let Some(commit) = git::sync::rev_parse(&wiki, "refs/heads/main").map_err(io::Error::other)?
-    else {
-        return Ok(None);
-    };
-    let Some(curator) = committed_metadata(&wiki, ".krill/curator.toml", &commit)?
-        .and_then(|text| CuratorFile::parse(&text).ok())
-    else {
-        return Ok(None);
-    };
-    let Some(roster) = committed_metadata(&wiki, ".krill/hosts.toml", &commit)?
-        .and_then(|text| HostsFile::parse(&text).ok())
-    else {
-        return Ok(None);
-    };
-    Ok((curator.epoch > 0 && valid_roster(&roster, &curator.host)).then_some(roster))
+    let roster = crate::share::roster_at(wiki, crate::share::MAIN)?;
+    Ok(Some(roster))
 }
 
-fn committed_metadata(wiki: &Path, path: &str, commit: &str) -> io::Result<Option<String>> {
-    let bytes = match git::show(&wiki.join(path), commit) {
-        Ok(bytes) => bytes,
-        Err(error) if error.code() == krill_protocol::errors::NOT_FOUND => return Ok(None),
-        Err(error) => return Err(io::Error::other(error)),
-    };
-    Ok((bytes.len() <= MAX_METADATA_BYTES)
-        .then(|| String::from_utf8(bytes).ok())
-        .flatten())
-}
-
-fn valid_roster(roster: &HostsFile, curator: &str) -> bool {
-    roster.hosts.iter().any(|host| host.id == curator)
-        && roster.hosts.iter().enumerate().all(|(index, host)| {
-            let key = STANDARD
-                .decode(&host.public_key)
-                .or_else(|_| URL_SAFE_NO_PAD.decode(&host.public_key));
-            key.ok()
-                .and_then(|bytes| <[u8; 32]>::try_from(bytes).ok())
-                .is_some_and(|key| host.id == host_id(&key))
-                && !host.name.trim().is_empty()
-                && !host.name.chars().any(char::is_control)
-                && !roster
-                    .hosts
-                    .iter()
-                    .take(index)
-                    .any(|other| other.id == host.id || other.name == host.name)
-        })
-}
-
-fn configured_hosts_root() -> io::Result<PathBuf> {
-    if let Some(dir) = std::env::var_os("KRILL_HOSTS_DIR").filter(|dir| !dir.is_empty()) {
-        return Ok(PathBuf::from(dir));
-    }
-    let home = std::env::home_dir()
-        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "home directory is unknown"))?;
-    Ok(home.join("krill/hosts"))
+#[cfg(not(unix))]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the shared discovery caller uses one result type"
+)]
+fn shared_roster(_wiki: &Path, _paths: &SessionPaths) -> io::Result<Option<HostsFile>> {
+    Ok(None)
 }
 
 fn resolve_worktree(
@@ -283,10 +226,7 @@ impl IndexHandle {
     ///
     /// # Errors
     /// Returns an error when a worktree or its search index cannot be read or updated.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "Called by the shared wiki sync integration")
-    )]
+    #[cfg(any(unix, test))]
     pub(crate) fn reindex_paths(
         &self,
         branch: &Branch,

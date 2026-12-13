@@ -1,35 +1,34 @@
 //! Host worktrees and export of local host content.
 
-use std::collections::BTreeSet;
 use std::error::Error;
 use std::fmt::Write as _;
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, Cursor, Seek};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use base64::{Engine, engine::general_purpose::STANDARD};
 use krill_ai::bots::registry::{Bot, validate_name};
 use krill_ai::wiki::index::render_index;
 use krill_ai::wiki::page::{parse, validate_path};
-use krill_ai::wiki::share::format::{CuratorFile, HostFile, HostsFile};
-use krill_ai::wiki::share::names;
-use krill_core::remote::hosts::clean_name;
+use krill_ai::wiki::share::format::HostFile;
 use krill_ide::editor::file::write_atomic;
 use krill_ide::git::{self, sync};
-use krill_protocol::errors::NOT_FOUND;
+use krill_protocol::{agent_update::UpdateAgent, errors::NOT_FOUND};
 use rustix::fs::{Mode, OFlags, open};
 
+use crate::agent_update::ObservedCli;
 use crate::paths::hosts_root;
+use crate::remote::Remote;
 use crate::runtime::diagnostic;
 use crate::server::Server;
-use crate::wiki::{Wiki, wiki_root};
+use crate::store_handle::StoreHandle;
+use crate::wiki::{Wiki, WikiService, wiki_root};
+
+use super::{MAIN, ShareService, local_participant, roster_at};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
-const MAIN: &str = "refs/heads/main";
-const CURATOR_MANIFEST: &str = ".krill/curator.toml";
-const HOSTS_MANIFEST: &str = ".krill/hosts.toml";
 const HOST_FILE: &str = "host.toml";
 const FACTS_FILE: &str = "facts.md";
 const INDEX_FILE: &str = "index.md";
@@ -57,37 +56,22 @@ impl LocalHost {
 ///
 /// Returns an error for invalid committed manifests or an inaccessible repository or identity.
 pub(crate) fn local_host(server: &Server, wiki: &Wiki<'_>) -> Result<Option<LocalHost>> {
-    if !default_session() {
-        return Ok(None);
-    }
-    let repo = wiki.root.canonicalize()?;
-    let Some(main) = main_manifest_tip(&repo)? else {
-        return Ok(None);
-    };
-    let Some(curator) = manifest(&repo.join(CURATOR_MANIFEST), &main)? else {
+    local_host_for(&server.remote, wiki)
+}
+
+fn local_host_for(remote: &Remote, wiki: &Wiki<'_>) -> Result<Option<LocalHost>> {
+    let Some(id) = local_participant(&wiki.root, remote.session_paths())? else {
         return Ok(None);
     };
-    let Some(roster) = manifest(&repo.join(HOSTS_MANIFEST), &main)? else {
-        return Ok(None);
-    };
-    let curator = CuratorFile::parse(&curator)?;
-    let roster = HostsFile::parse(&roster)?;
-    validate_roster(&roster, &curator)?;
-    let identity = server.host_identity()?;
-    let id = names::host_id(&identity.public);
-    let Some(entry) = roster.hosts.iter().find(|entry| entry.id == id) else {
-        return Ok(None);
-    };
-    if entry.public_key != STANDARD.encode(identity.public) {
-        return Err(io::Error::other("local host key does not match the roster").into());
-    }
-    let ordered: Vec<_> = roster
+    let main = sync::rev_parse(&wiki.root, MAIN)?
+        .ok_or_else(|| io::Error::other("shared main is missing"))?;
+    let roster = roster_at(&wiki.root, &main)?;
+    let entry = roster
         .hosts
         .iter()
-        .zip(0_i64..)
-        .map(|(entry, rank)| (entry.id.clone(), entry.name.clone(), rank))
-        .collect();
-    let folder = names::assign_folders(&ordered)
+        .find(|entry| entry.id == id)
+        .ok_or_else(|| io::Error::other("local host is missing from the roster"))?;
+    let folder = super::host_folders(&roster)
         .remove(&id)
         .ok_or_else(|| io::Error::other("local host has no folder assignment"))?;
     Ok(Some(LocalHost {
@@ -97,34 +81,12 @@ pub(crate) fn local_host(server: &Server, wiki: &Wiki<'_>) -> Result<Option<Loca
     }))
 }
 
-fn default_session() -> bool {
-    std::env::var_os("KRILL_SESSION").is_none_or(|session| session == "default")
-}
-
-fn open_shared_candidate(server: &Server) -> Result<Option<Wiki<'_>>> {
-    if !default_session() {
-        return Ok(None);
-    }
+fn open_shared_candidate(service: &WikiService) -> Result<Option<Wiki<'_>>> {
     let root = wiki_root()?;
-    if !root.join(".git").is_dir() || main_manifest_tip(&root)?.is_none() {
-        return Ok(None);
-    }
-    server
-        .wiki
-        .open()
-        .map(Some)
-        .map_err(|error| io::Error::other(error.message).into())
-}
-
-fn main_manifest_tip(repo: &Path) -> Result<Option<String>> {
-    let Some(tip) = sync::rev_parse(repo, MAIN)? else {
-        return Ok(None);
-    };
-    let paths = sync::changed_paths(repo, None, &tip)?;
-    let usable = [CURATOR_MANIFEST, HOSTS_MANIFEST]
-        .iter()
-        .all(|manifest| paths.iter().any(|path| path == manifest));
-    Ok(usable.then_some(tip))
+    Ok(root
+        .join(".git")
+        .exists()
+        .then(|| service.lock_existing(root)))
 }
 
 fn manifest(path: &Path, commit: &str) -> Result<Option<String>> {
@@ -133,24 +95,6 @@ fn manifest(path: &Path, commit: &str) -> Result<Option<String>> {
         Err(error) if error.code() == NOT_FOUND => Ok(None),
         Err(error) => Err(error.into()),
     }
-}
-
-fn validate_roster(roster: &HostsFile, curator: &CuratorFile) -> Result<()> {
-    let mut ids = BTreeSet::new();
-    for entry in &roster.hosts {
-        let key = STANDARD.decode(&entry.public_key)?;
-        let key = <[u8; 32]>::try_from(key.as_slice())?;
-        if names::host_id(&key) != entry.id
-            || clean_name(&entry.name).is_none()
-            || !ids.insert(&entry.id)
-        {
-            return Err(io::Error::other("invalid or repeated host roster entry").into());
-        }
-    }
-    if !ids.contains(&curator.host) {
-        return Err(io::Error::other("curator is missing from the host roster").into());
-    }
-    Ok(())
 }
 
 /// Opens or creates the local host's detached checkout without staging other refs.
@@ -162,23 +106,7 @@ fn validate_roster(roster: &HostsFile, curator: &CuratorFile) -> Result<()> {
 /// Returns an error if the folder belongs to another checkout or Git cannot open it.
 pub(crate) fn ensure_worktree(wiki: &Wiki<'_>, host: &LocalHost) -> Result<PathBuf> {
     let repo = wiki.root.canonicalize()?;
-    let root = std::path::absolute(hosts_root()?)?;
-    // Resolve the parent before creating a configured directory to avoid placing it in the wiki.
-    let parent = root
-        .ancestors()
-        .skip(1)
-        .find(|parent| parent.is_dir())
-        .ok_or_else(|| io::Error::other("hosts root has no existing ancestor"))?;
-    if parent.canonicalize()?.starts_with(&repo)
-        || root.starts_with(&repo)
-        || root
-            .canonicalize()
-            .is_ok_and(|root| root.starts_with(&repo))
-    {
-        return Err(io::Error::other("hosts root must be outside the wiki worktree").into());
-    }
-    crate::platform::private_dir(&root)?;
-    let worktree = root.canonicalize()?.join(&host.folder);
+    let worktree = worktrees_root(&repo)?.join(&host.folder);
     let name = host.ref_name();
     let previous = sync::rev_parse(&repo, &name)?;
     if existing_worktree(&repo, &worktree, host, previous.as_deref())? {
@@ -198,6 +126,26 @@ pub(crate) fn ensure_worktree(wiki: &Wiki<'_>, host: &LocalHost) -> Result<PathB
         sync::worktree_add_detached(&repo, &worktree, &empty)?;
     }
     Ok(worktree)
+}
+
+pub(super) fn worktrees_root(repo: &Path) -> io::Result<PathBuf> {
+    let root = std::path::absolute(hosts_root()?)?;
+    // Resolve the parent before creating a configured directory to avoid placing it in the wiki.
+    let parent = root
+        .ancestors()
+        .skip(1)
+        .find(|parent| parent.is_dir())
+        .ok_or_else(|| io::Error::other("hosts root has no existing ancestor"))?;
+    if parent.canonicalize()?.starts_with(repo)
+        || root.starts_with(repo)
+        || root.canonicalize().is_ok_and(|root| root.starts_with(repo))
+    {
+        return Err(io::Error::other(
+            "hosts root must be outside the wiki worktree",
+        ));
+    }
+    crate::platform::private_dir(&root)?;
+    root.canonicalize()
 }
 
 fn existing_worktree(
@@ -230,37 +178,88 @@ fn existing_worktree(
     Ok(true)
 }
 
-/// Updates local host metadata and facts from daemon state, returning whether its ref advanced.
-///
-/// Takes the wiki lock internally. Call after releasing store and agent update locks.
+/// The handles a facts write can retain even if the server finishes shutting down.
+pub(crate) struct FactsWriter {
+    wiki: Arc<WikiService>,
+    remote: Arc<Remote>,
+    store: Arc<StoreHandle>,
+    share: Option<Arc<ShareService>>,
+}
+
+impl FactsWriter {
+    pub(crate) fn new(server: &Server) -> Self {
+        Self {
+            wiki: Arc::clone(&server.wiki),
+            remote: Arc::clone(&server.remote),
+            store: Arc::clone(&server.store),
+            share: server.share_service(),
+        }
+    }
+
+    pub(crate) fn write(self, installed: impl Iterator<Item = (UpdateAgent, ObservedCli)>) {
+        match self.write_locked(installed) {
+            Ok(true) => {
+                if let Some(share) = self.share {
+                    share.on_local_ref_changed(&share.local_ref());
+                }
+            }
+            Ok(false) => {}
+            Err(error) => diagnostic(format_args!("cannot update host facts: {error}")),
+        }
+    }
+
+    fn write_locked(
+        &self,
+        installed: impl Iterator<Item = (UpdateAgent, ObservedCli)>,
+    ) -> Result<bool> {
+        let Some(wiki) = open_shared_candidate(&self.wiki)? else {
+            return Ok(false);
+        };
+        let Some(host) = local_host_for(&self.remote, &wiki)? else {
+            return Ok(false);
+        };
+        let path = ensure_worktree(&wiki, &host)?;
+        write_host_files(
+            &wiki,
+            &host,
+            &path,
+            self.remote.host_addresses()?,
+            &facts(&self.store, installed)?,
+        )
+    }
+}
+
+/// Regenerates facts after releasing any caller-held wiki and store guards.
+pub(crate) fn refresh_facts(server: &Server) {
+    match write_facts(server) {
+        Ok(true) => server.notify_local_host_ref(),
+        Ok(false) => {}
+        Err(error) => diagnostic(format_args!("cannot update host facts: {error}")),
+    }
+}
+
+/// Writes local facts under the internal wiki lock and reports whether the ref advanced.
 ///
 /// # Errors
 ///
-/// Returns an error if daemon state, the checkout, or a Git write is unavailable.
+/// Returns an error when daemon state, the checkout, or a Git write is unavailable.
 pub(crate) fn write_facts(server: &Server) -> Result<bool> {
-    let Some(wiki) = open_shared_candidate(server)? else {
-        return Ok(false);
-    };
-    let Some(host) = local_host(server, &wiki)? else {
-        return Ok(false);
-    };
-    let path = ensure_worktree(&wiki, &host)?;
-    write_host_files(server, &wiki, &host, &path)
+    FactsWriter::new(server).write_locked(server.agent_updates.known_installed())
 }
 
 fn write_host_files(
-    server: &Server,
     wiki: &Wiki<'_>,
     host: &LocalHost,
     path: &Path,
+    addresses: Vec<String>,
+    facts_text: &str,
 ) -> Result<bool> {
     let metadata = HostFile {
         id: host.id.clone(),
         name: host.name.clone(),
-        addresses: server.host_addresses()?,
+        addresses,
         krill_version: env!("CARGO_PKG_VERSION").into(),
     };
-    let facts_text = facts(server)?;
     write_generated(&path.join(HOST_FILE), metadata.render()?.as_bytes())?;
     write_generated(&path.join(FACTS_FILE), facts_text.as_bytes())?;
     let index =
@@ -275,14 +274,17 @@ fn write_host_files(
     Ok(index || facts)
 }
 
-fn facts(server: &Server) -> Result<String> {
-    let layout = server.store.with(|store| store.layout())?;
+fn facts(
+    store: &StoreHandle,
+    installed: impl Iterator<Item = (UpdateAgent, ObservedCli)>,
+) -> Result<String> {
+    let layout = store.with(|store| store.layout())?;
     let machine = rustix::system::uname();
     let mut out = String::from("# 머신 정보\n\n");
     writeln!(out, "- OS: {}", std::env::consts::OS)?;
     writeln!(out, "- 머신 이름: {}", machine.nodename().to_string_lossy())?;
     out.push_str("\n## 에이전트 CLI\n\n");
-    for (agent, observed) in server.agent_updates.known_installed() {
+    for (agent, observed) in installed {
         writeln!(
             out,
             "- {} {}",
@@ -347,26 +349,94 @@ pub(crate) fn write_index(wiki: &Wiki<'_>, host: &LocalHost, path: &Path) -> Res
 ///
 /// Returns an error if the source, generated checkout, or Git commit cannot be updated.
 pub(crate) fn export_bot(server: &Server, bot: &Bot) -> Result<bool> {
-    let Some(wiki) = open_shared_candidate(server)? else {
+    let Some(wiki) = open_shared_candidate(&server.wiki)? else {
         return Ok(false);
     };
     let Some(host) = local_host(server, &wiki)? else {
         return Ok(false);
     };
-    validate_name(&bot.name)?;
     let path = ensure_worktree(&wiki, &host)?;
     if manifest(&path.join(HOST_FILE), "HEAD")?.is_none()
         || manifest(&path.join(INDEX_FILE), "HEAD")?.is_none()
     {
-        let _changed = write_host_files(server, &wiki, &host, &path)?;
+        let _changed = write_host_files(
+            &wiki,
+            &host,
+            &path,
+            server.remote.host_addresses()?,
+            &facts(&server.store, server.agent_updates.known_installed())?,
+        )?;
     }
+    export_bot_to(&wiki, &host, &path, bot)
+}
+
+fn export_bot_to(wiki: &Wiki<'_>, host: &LocalHost, path: &Path, bot: &Bot) -> Result<bool> {
+    validate_name(&bot.name)?;
     let bots = path.join("bots");
     ensure_dir(&bots)?;
     let dest = bots.join(&bot.name);
     ensure_dir(&dest)?;
     let files = export_memory(bot, &dest)?;
     let paths: Vec<_> = files.iter().map(String::as_str).collect();
-    commit(&wiki, &host, &path, "봇 메모리 내보내기", &paths)
+    commit(wiki, host, path, "봇 메모리 내보내기", &paths)
+}
+
+/// Copies hand-edited bot memory before the sync exchange advertises local refs.
+pub(super) fn export_before_sync(server: &Server, root: &Path) {
+    if let Err(error) = export_registered_bots(server, root) {
+        diagnostic(format_args!(
+            "cannot export bot memory before wiki sync: {error}"
+        ));
+    }
+}
+
+fn export_registered_bots(server: &Server, root: &Path) -> Result<()> {
+    let _memory = crate::bots::memory::lock(server);
+    let page = |after| {
+        server
+            .store
+            .with(|store| store.tx(|tx| krill_ai::bots::registry::page_after(tx, after)))
+    };
+    let mut bots = page(0)?;
+    if bots.is_empty() {
+        return Ok(());
+    }
+    let wiki = server.wiki.lock_existing(root.to_owned());
+    let Some(host) = local_host(server, &wiki)? else {
+        return Ok(());
+    };
+    let path = ensure_worktree(&wiki, &host)?;
+    let mut changed = false;
+    let remaining = loop {
+        let Some(last) = bots.last() else {
+            break Ok(());
+        };
+        let after = last.id;
+        changed |= export_bot_page(&wiki, &host, &path, bots);
+        match page(after) {
+            Ok(next) => bots = next,
+            Err(error) => break Err(error.into()),
+        }
+    };
+    drop(wiki);
+    if changed {
+        server.notify_local_host_ref();
+    }
+    remaining
+}
+
+fn export_bot_page(wiki: &Wiki<'_>, host: &LocalHost, path: &Path, bots: Vec<Bot>) -> bool {
+    let mut changed = false;
+    for bot in bots {
+        match export_bot_to(wiki, host, path, &bot) {
+            Ok(advanced) => changed |= advanced,
+            Err(error) => diagnostic(format_args!(
+                "cannot export memory for {}: {error}",
+                bot.name
+            )),
+        }
+    }
+    changed
 }
 
 fn commit(
@@ -396,11 +466,13 @@ fn commit(
 
 /// Runs the post-write export and reports failures without rolling back the memory write.
 pub(crate) fn report_bot_export(server: &Server, bot: &Bot) {
-    if let Err(error) = export_bot(server, bot) {
-        diagnostic(format_args!(
+    match export_bot(server, bot) {
+        Ok(true) => server.notify_local_host_ref(),
+        Ok(false) => {}
+        Err(error) => diagnostic(format_args!(
             "cannot export memory for {}: {error}",
             bot.name
-        ));
+        )),
     }
 }
 

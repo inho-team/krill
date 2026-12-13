@@ -133,13 +133,6 @@ pub(crate) fn stage_raw(
 }
 
 /// Deletes only acknowledged notes and raw files from the local outbox under the wiki lock.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "The 4E main receive hook is integrated after the parallel packages merge"
-    )
-)]
 pub(crate) fn clear_resolved(wiki: &SharedWiki, store: &mut Store) -> Result<bool, RpcError> {
     let Some(text) = read_main(wiki, &resolved_path(&wiki.local))? else {
         return Ok(false);

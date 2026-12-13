@@ -8,6 +8,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use krill_ai::bots::Party;
+use krill_ai::wiki::ledger::{self, MaterialStatus, NewBatch, NewChange};
+use krill_ai::wiki::model::ChangeOp;
 use krill_ai::wiki::share::format::{CuratorFile, HostEntry, HostsFile};
 use krill_core::remote::{hosts::Host, load_or_create_identity};
 use krill_core::store::Store;
@@ -37,6 +40,115 @@ fn shared_commit_reaches_peer_without_app() {
     let _client = a.start();
     until(|| b.tip(MAIN) == new && b.wiki().join("pages/new.md").is_file());
     assert_eq!(fs::read(b.wiki().join("pages/new.md")).unwrap(), b"new.md");
+}
+
+#[test]
+fn shared_note_and_approved_host_page_cross_two_daemons() {
+    let (mut a, mut b) = Fixture::pair();
+    b.restore_loopback_listener();
+    let mut owner = b.start();
+    let address = owner.call("remote.status", json!({}))["listen"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let _created = owner.call(
+        "bots.bot_create",
+        json!({
+            "key": {"caller": {"terminal": 0}, "request_id": "create-helper"},
+            "name": "helper", "role": "member", "agent": "claude", "env": []
+        }),
+    );
+    fs::write(b.root.join("bots/helper/MEMORY.md"), "Unsynced hand edit\n").unwrap();
+    let note = owner.call(
+        "wiki.note",
+        json!({
+            "key": {"caller": {"terminal": 0}, "request_id": "send-note"},
+            "body": "Document the host build workflow.", "host": ""
+        }),
+    );
+    a.register(&b, vec![address]);
+    let _published = a.publish("Sharedwavepage.md");
+    a.restore_loopback_listener();
+    drop(a.start());
+    let mut curator = a.desktop();
+    until(|| a.last_sync(&b).is_some());
+    let mut store = Store::open(&a.paths.db()).unwrap();
+    let pending = store.tx(ledger::pending_material).unwrap().notes;
+    assert_eq!(pending.len(), 1);
+    let origin = note["id"].as_str().unwrap().parse().unwrap();
+    assert_eq!(pending[0].origin, Some((b.id(), origin)));
+    let own_ref = format!("refs/krill/hosts/{}", b.id());
+    let exported =
+        krill_ide::git::sync::read_blob(&a.wiki(), &a.tip(&own_ref), "bots/helper/MEMORY.md", 1024)
+            .unwrap()
+            .unwrap();
+    assert_eq!(exported, b"Unsynced hand edit\n");
+    b.assert_incrementally_indexed("Sharedwavepage");
+
+    let note_id = pending[0].id;
+    let batch = host_page_batch(&mut store, &b.id(), note_id);
+    let result = curator.call(
+        "wiki.batch_apply",
+        json!({
+            "key": {"caller": {"terminal": 0}, "request_id": "approve-page"},
+            "id": batch, "exclude": []
+        }),
+    );
+    assert_eq!(result["status"], "applied");
+    until(|| store.tx(|tx| ledger::note_status(tx, note_id)).unwrap() == MaterialStatus::Used);
+    a.assert_incrementally_indexed("Quartzworkflow");
+    let page = krill_ide::git::sync::read_blob(&b.wiki(), &b.tip(&own_ref), "pages/build.md", 1024)
+        .unwrap()
+        .unwrap();
+    assert!(String::from_utf8(page).unwrap().contains("Quartzworkflow"));
+    let hits = owner.call(
+        "wiki.search",
+        json!({"query": "Quartzworkflow", "limit": 5}),
+    );
+    assert_eq!(hits.pointer("/hits/0/path"), Some(&json!("pages/build.md")));
+    assert_eq!(
+        hits.pointer("/hits/0/branch"),
+        Some(&json!({"kind":"host", "name":"bravo"}))
+    );
+    until(|| {
+        krill_ide::git::sync::read_blob(
+            &b.wiki(),
+            &b.tip(&own_ref),
+            &format!(".krill/outbox/notes/{origin}.toml"),
+            1024,
+        )
+        .unwrap()
+        .is_none()
+    });
+}
+
+fn host_page_batch(store: &mut Store, owner: &str, note: i64) -> i64 {
+    store
+        .write(|tx| {
+            ledger::create_daily_batch(
+                tx,
+                &Party::Me,
+                &NewBatch {
+                    changes: &[NewChange {
+                        path: "hosts/bravo/pages/build.md",
+                        op: ChangeOp::Create,
+                        base_hash: None,
+                        content: Some(
+                            "+++\ntitle = \"Quartzworkflow\"\n+++\nApproved host workflow.\n",
+                        ),
+                        reason: "document the host",
+                        notes: &[note],
+                        raw: &[],
+                    }],
+                    dismiss: &[],
+                    dismiss_raw: &[],
+                },
+                100,
+                0,
+                |_| Some(owner),
+            )
+        })
+        .unwrap()
 }
 
 #[test]
@@ -249,6 +361,10 @@ struct Fixture {
 }
 
 impl Fixture {
+    fn restore_loopback_listener(&self) {
+        fs::write(self.paths.remote_config(), "listen = \"127.0.0.1:0\"\n").unwrap();
+    }
+
     fn new(name: &str) -> Self {
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
         let root = PathBuf::from(format!("/tmp/k4e-{}-{n}", std::process::id()));
@@ -358,14 +474,34 @@ impl Fixture {
         client
     }
 
-    fn start_listener(&mut self) -> String {
-        let mut client = self.start();
+    fn desktop(&self) -> Client {
+        let mut client = Client::new(UnixStream::connect(&self.paths.core_sock).unwrap());
+        let _hello = client.call("hello", json!({
+            "protocol": PROTOCOL, "build_id": "test-app", "methods": [], "client_kind": "desktop"
+        }));
         client
-            .call(api::REMOTE_ENABLE, json!({"listen":"127.0.0.1:0"}))
+    }
+
+    fn assert_incrementally_indexed(&self, query: &str) {
+        let index =
+            krill_ai::wiki::search::SearchIndex::open(&self.paths.root.join("wiki-index.db"))
+                .unwrap();
+        assert_eq!(index.search(query, 5).unwrap().len(), 1);
+    }
+
+    fn start_listener(&mut self) -> String {
+        self.restore_loopback_listener();
+        let status = self.start().call(api::REMOTE_STATUS, json!({}));
+        let address = status
             .get("listen")
             .and_then(serde_json::Value::as_str)
-            .unwrap()
-            .into()
+            .unwrap();
+        fs::write(
+            self.paths.remote_config(),
+            format!(r#"listen = "{address}""#),
+        )
+        .unwrap();
+        address.into()
     }
 
     fn stop(&mut self) {
@@ -546,12 +682,16 @@ impl Wire {
         }
     }
 
-    fn receive(&mut self) -> SyncControl {
+    fn receive_frame(&mut self) -> Vec<u8> {
         let message = self.socket.read().unwrap();
         let Message::Binary(data) = message else {
             unreachable!("expected encrypted sync control, got {message:?}");
         };
-        let frame = self.secure.open(&data).unwrap();
+        self.secure.open(&data).unwrap()
+    }
+
+    fn receive(&mut self) -> SyncControl {
+        let frame = self.receive_frame();
         let Some((&FRAME_CONTROL, payload)) = frame.split_first() else {
             unreachable!("expected sync control frame tag");
         };
@@ -569,11 +709,28 @@ impl Wire {
     fn finish(mut self) {
         self.control(&SyncControl::Nothing);
         assert!(matches!(self.receive(), SyncControl::Done { .. }));
-        assert_eq!(self.receive(), SyncControl::Nothing);
+        match self.receive() {
+            SyncControl::Nothing => {}
+            SyncControl::BundleStart { bytes } => self.drain_bundle(bytes),
+            other => unreachable!("unexpected sync reply {other:?}"),
+        }
         self.control(&SyncControl::Done {
             accepted: vec![],
             rejected: vec![],
         });
+    }
+
+    fn drain_bundle(&mut self, mut bytes: u64) {
+        assert!(bytes <= MAX_SYNC_SESSION_BYTES);
+        while bytes > 0 {
+            let frame = self.receive_frame();
+            let Some((&FRAME_CHUNK, payload)) = frame.split_first() else {
+                unreachable!("expected a sync bundle chunk");
+            };
+            assert_ne!(payload.len(), 0);
+            bytes = bytes.checked_sub(payload.len() as u64).unwrap();
+        }
+        assert!(matches!(self.receive(), SyncControl::BundleEnd { .. }));
     }
 }
 
