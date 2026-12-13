@@ -25,6 +25,7 @@ use krill_desktop::grid::TermGrid;
 use krill_desktop::input;
 use krill_desktop::machine::{self, Machine};
 use krill_desktop::model;
+use krill_desktop::terminal_view;
 use krill_protocol::api::{self, Empty, KillParams, LsResult, TermState};
 use krill_protocol::layout::{LAYOUT_GET, Layout};
 use krill_protocol::paths::SessionPaths;
@@ -220,6 +221,28 @@ fn attach_feed_renders_echo() {
     assert!(futures::executor::block_on(changes.next()).is_some());
     stream.write_input(b"exit\r").unwrap();
     wait_for(|| matches!(*feed.state.lock().unwrap(), FeedState::Ended(_)).then_some(()));
+}
+
+#[test]
+fn dropped_attachment_detaches_idle_terminal() {
+    let (_daemon, client) = isolated();
+    let id = daemon::spawn(&client, vec!["/bin/sh".into()], 40, 6).unwrap();
+    let attachment = terminal_view::attach(&client, id).unwrap();
+    let feed = attachment.feed().clone();
+    drop(attachment);
+    // The idle shell prints nothing, so only the detach can end the reader.
+    wait_for(|| matches!(*feed.state.lock().unwrap(), FeedState::Ended(_)).then_some(()));
+    assert!(running(&client, id));
+    let _: Empty = client
+        .call(
+            api::KILL,
+            &KillParams {
+                id,
+                signal: Some(9),
+            },
+        )
+        .unwrap();
+    wait_for(|| (!running(&client, id)).then_some(()));
 }
 
 #[test]

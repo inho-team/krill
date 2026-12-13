@@ -50,7 +50,7 @@ struct Cell {
 
 /// One attached terminal: draws its screen and sends keys and IME text to it.
 pub struct TerminalView {
-    stream: Arc<Stream>,
+    stream: Detach,
     feed: Feed,
     focus: FocusHandle,
     marked: Option<String>,
@@ -62,11 +62,26 @@ pub struct TerminalView {
 }
 
 /// An attached terminal whose output is already flowing into a screen grid.
+///
+/// Dropping it unused detaches the stream, so the reader thread ends even if the
+/// terminal prints nothing more.
 pub struct Attachment {
-    stream: Arc<Stream>,
+    stream: Detach,
     feed: Feed,
     writer: Writer,
     changes: UnboundedReceiver<()>,
+}
+
+/// Owns the attached stream and detaches it once, when the owner goes away.
+///
+/// It moves from an [`Attachment`] into its [`TerminalView`], so exactly one of them detaches.
+struct Detach(Arc<Stream>);
+
+impl Drop for Detach {
+    fn drop(&mut self) {
+        // Detaching wakes the reader thread so it can end.
+        drop(self.0.detach());
+    }
 }
 
 /// Attaches terminal `id` and starts its reader thread.
@@ -86,11 +101,19 @@ pub fn attach(client: &Client, id: TermId) -> Result<Attachment, DesktopError> {
     let writer = input::start(Arc::clone(&stream), notify)
         .map_err(|error| DesktopError::Attach(error.to_string()))?;
     Ok(Attachment {
-        stream,
+        stream: Detach(stream),
         feed,
         writer,
         changes,
     })
+}
+
+impl Attachment {
+    /// Returns the screen grid and stream state the reader thread updates.
+    #[must_use]
+    pub fn feed(&self) -> &Feed {
+        &self.feed
+    }
 }
 
 impl TerminalView {
@@ -202,7 +225,7 @@ impl TerminalView {
             .unwrap_or_else(PoisonError::into_inner)
             .resize(rows, cols);
         // A failed resize leaves the old size; the next layout tries again.
-        if self.stream.resize(cols, rows).is_err() {
+        if self.stream.0.resize(cols, rows).is_err() {
             self.grid_size = (0, 0);
         }
     }
@@ -236,13 +259,6 @@ async fn redraw_on_change(
         if view.update(cx, |_, cx| cx.notify()).is_err() {
             break;
         }
-    }
-}
-
-impl Drop for TerminalView {
-    fn drop(&mut self) {
-        // Detaching wakes the reader thread so it can end.
-        drop(self.stream.detach());
     }
 }
 

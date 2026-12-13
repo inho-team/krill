@@ -55,6 +55,7 @@ pub struct Workspace {
     sheet_size: Option<(f32, f32)>,
     home: Option<PathBuf>,
     spawning: bool,
+    /// Banner for the last failed operation; the next operation that succeeds clears it.
     error: Option<String>,
 }
 
@@ -255,6 +256,7 @@ impl Workspace {
             Ok(attachment) => {
                 let view = cx.new(|cx| TerminalView::new(attachment, cx));
                 drop(self.views.insert(id, view));
+                self.error = None;
                 if self.focused_term() == Some(id) {
                     self.focus_terminal(window, cx);
                 }
@@ -302,6 +304,7 @@ impl Workspace {
         self.view.select_tab(space, tab);
         self.view.reconcile(layout);
         self.view.focus_pane(path);
+        self.error = None;
         self.sync_views(window, cx);
         self.focus_terminal(window, cx);
         cx.notify();
@@ -437,6 +440,7 @@ impl Workspace {
                     machine.accept_layout(&layout);
                 }
                 self.set_layout(layout, false);
+                self.error = None;
                 self.sync_views(window, cx);
             }
             Err(error) => self.error = Some(save_message(&error)),
@@ -465,9 +469,7 @@ impl Workspace {
 
     fn spawned(&mut self, error: Option<DesktopError>, cx: &mut Context<'_, Self>) {
         self.spawning = false;
-        if let Some(error) = error {
-            self.show_error(error.to_string(), cx);
-        }
+        self.error = error.map(|error| error.to_string());
         cx.notify();
     }
 
