@@ -10,4 +10,5 @@ pub mod metrics;
 pub mod model;
 pub mod sidebar;
 pub mod terminal_view;
+pub mod text_field;
 pub mod workspace;
