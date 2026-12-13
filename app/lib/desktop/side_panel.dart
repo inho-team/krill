@@ -7,6 +7,7 @@ import '../l10n/app_localizations.dart';
 import '../model/protocol.dart';
 import '../scm/scm_model.dart';
 import '../scm/scm_panel.dart';
+import '../src/rust/api/git/views.dart';
 import '../theme/tokens.dart';
 import '../widgets/icon_button.dart';
 import '../widgets/patch_view.dart';
@@ -18,6 +19,7 @@ class SidePanel extends StatefulWidget {
     required this.kind,
     required this.space,
     required this.call,
+    required this.rpc,
     required this.onClose,
     this.branch,
     this.onResize,
@@ -36,6 +38,9 @@ class SidePanel extends StatefulWidget {
   final DesktopPanelKind kind;
   final Space space;
   final JsonRpc call;
+
+  /// Typed calls for source control; [call] still serves files and diffs.
+  final SessionRpc rpc;
   final VoidCallback onClose;
   final ValueChanged<double>? onResize;
   final String? branch;
@@ -103,7 +108,8 @@ class _SidePanelState extends State<SidePanel> {
 
     final owner = _scmOwner = Object();
     final scm = ScmModel(
-      call: (method, params) => _scmCall(method, params, owner),
+      rpc: widget.rpc,
+      guardStatus: (read) => _guardStatus(read, owner),
       raw: widget.rawEvents,
       reconnected: widget.reconnected,
       path: widget.space.path,
@@ -135,20 +141,17 @@ class _SidePanelState extends State<SidePanel> {
   Future<JsonObject> _list(String path) =>
       widget.call('fs.list', {'path': path});
 
-  Future<JsonObject> _scmCall(
-    String method,
-    JsonObject params,
+  Future<GitStatusView> _guardStatus(
+    Future<GitStatusView> Function() read,
     Object owner,
   ) async {
-    if (method != 'git.status') return widget.call(method, params);
-    final call = widget.call;
     final generation = ++_scmStatusGeneration;
     bool current() =>
         mounted && _scmOwner == owner && generation == _scmStatusGeneration;
     try {
-      final status = await call(method, params);
+      final status = await read();
       if (current()) {
-        if (status['root'] case final String root) widget.onGitRoot?.call(root);
+        if (status.root.isNotEmpty) widget.onGitRoot?.call(status.root);
         if (_scmStatusError != null || _noRepo) {
           setState(() {
             _scmStatusError = null;
@@ -163,7 +166,7 @@ class _SidePanelState extends State<SidePanel> {
       if (error is RpcFailure &&
           (error.code == -32014 || error.code == -32003)) {
         try {
-          await call('fs.list', params);
+          await widget.call('fs.list', {'path': widget.space.path});
           noRepo = error.code == -32014;
         } catch (fallbackError) {
           displayError = fallbackError;
@@ -407,20 +410,17 @@ class _SidePanelState extends State<SidePanel> {
               onOpenFile:
                   widget.onOpenChange ??
                   (file) {
-                    final entries = (scm.status?['entries'] as List)
-                        .cast<JsonObject>();
-                    final entry = entries
-                        .where((entry) => entry['path'] == file)
+                    final entry = scm.status?.entries
+                        .where((entry) => entry.path == file)
                         .firstOrNull;
-                    final work = entry?['worktree'];
+                    final work = entry?.worktree;
                     setState(() {
                       _selection = file;
                       _diff = widget.call('git.diff', {
                         'path': widget.space.path,
                         'file': file,
                         'staged':
-                            (work == '.' || work == ' ') &&
-                            entry?['index'] != '?',
+                            (work == '.' || work == ' ') && entry?.index != '?',
                       });
                     });
                   },

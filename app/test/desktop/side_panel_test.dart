@@ -6,7 +6,10 @@ import 'package:krill_app/desktop/tab_row.dart';
 import 'package:krill_app/editor/desktop/path_links.dart';
 import 'package:krill_app/main.dart';
 import 'package:krill_app/model/protocol.dart';
+import 'package:krill_app/src/rust/api/git/views.dart';
+import 'package:krill_app/src/rust/api/session.dart';
 
+import '../support/fake_scm.dart';
 import 'desktop_fixture.dart';
 
 void main() {
@@ -18,6 +21,7 @@ void main() {
         home: SidePanel(
           kind: DesktopPanelKind.files,
           space: space,
+          rpc: _noRpc,
           call: (_, _) async => {
             'entries': [
               {'name': 'file.rs', 'dir': false},
@@ -39,7 +43,8 @@ void main() {
         home: SidePanel(
           kind: DesktopPanelKind.changes,
           space: _space,
-          call: _gitStatus,
+          rpc: _scm().rpc,
+          call: _fsList,
           onClose: () {},
         ),
       ),
@@ -53,20 +58,19 @@ void main() {
   ) async {
     String? root;
     String? file;
+    final scm = _scm()
+      ..status = statusView(
+        root: '/repo',
+        branch: 'main',
+        entries: [entryView('src/file.rs', '.', 'M')],
+      );
     await tester.pumpWidget(
       KrillApp(
         home: SidePanel(
           kind: DesktopPanelKind.changes,
           space: _space,
-          call: (method, params) async => method == 'git.status'
-              ? {
-                  ...await _gitStatus(method, params),
-                  'root': '/repo',
-                  'entries': [
-                    {'path': 'src/file.rs', 'index': '.', 'worktree': 'M'},
-                  ],
-                }
-              : _gitStatus(method, params),
+          rpc: scm.rpc,
+          call: _fsList,
           onClose: () {},
           onGitRoot: (value) => root = value,
           onOpenChange: (value) => file = value,
@@ -82,14 +86,19 @@ void main() {
   for (final code in [-32014, -32003]) {
     testWidgets('changes_falls_back_to_fs_list_for_$code', (tester) async {
       final calls = <String>[];
+      final scm = _scm();
+      scm.session.reply<GitStatusView>(#gitStatus, (_) {
+        calls.add('git.status');
+        return RpcFailure(code, 'git');
+      });
       await tester.pumpWidget(
         KrillApp(
           home: SidePanel(
             kind: DesktopPanelKind.changes,
             space: _space,
+            rpc: scm.rpc,
             call: (method, _) async {
               calls.add(method);
-              if (method == 'git.status') throw RpcFailure(code, 'git');
               return {'entries': []};
             },
             onClose: () {},
@@ -113,6 +122,7 @@ void main() {
         home: SidePanel(
           kind: DesktopPanelKind.files,
           space: _space,
+          rpc: _noRpc,
           call: (_, _) async => throw const RpcFailure(-32016, 'not_found'),
           onClose: () {},
         ),
@@ -167,22 +177,23 @@ class _TwoSpaces extends FakeDesktopMachine {
     ],
   );
 
+  final _typed = _scm();
+
+  @override
+  Future<T> rpc<T>(Future<T> Function(Session session) body) =>
+      _typed.rpc(body);
+
   @override
   Future<JsonObject> call(String method, [JsonObject params = const {}]) =>
-      _gitStatus(method, params);
+      _fsList(method, params);
 }
 
-Future<JsonObject> _gitStatus(String method, JsonObject params) async =>
-    switch (method) {
-      'git.status' => {
-        'root': params['path'],
-        'entries': [],
-        'branch': 'main',
-        'ahead': 0,
-        'behind': 0,
-      },
-      'git.log' => {'commits': []},
-      'git.pr' => {'pr': null},
-      'git.branches' => {'local': [], 'remote': []},
-      _ => {'entries': []},
-    };
+/// A scripted daemon whose status is an empty, clean `main` branch.
+FakeScm _scm() => FakeScm()..status = statusView(branch: 'main');
+
+Future<JsonObject> _fsList(String method, JsonObject params) async => {
+  'entries': [],
+};
+
+Future<T> _noRpc<T>(Future<T> Function(Session session) body) =>
+    throw StateError('no typed calls expected');

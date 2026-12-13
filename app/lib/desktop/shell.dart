@@ -1424,6 +1424,7 @@ class _DesktopShellState extends State<DesktopShell> {
                 kind: kind,
                 space: space,
                 call: _machine.call,
+                rpc: _machine.rpc,
                 branch: _branch,
                 firstFocus: _panelFocus,
                 refresh: _panelRefresh,

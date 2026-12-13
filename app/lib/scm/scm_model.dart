@@ -5,6 +5,27 @@ import 'package:flutter/foundation.dart';
 import '../model/action_key.dart';
 import '../model/event_filter.dart';
 import '../model/protocol.dart';
+import '../src/rust/api/git/views.dart';
+import '../src/rust/api/session.dart' show Session;
+
+/// The `kind` of a push job in [GitJobView.kind].
+const _pushJobKind = 'push';
+
+/// Wraps the status read so a screen can observe its result or failure.
+typedef StatusGuard = Future<GitStatusView> Function(
+  Future<GitStatusView> Function() read,
+);
+
+/// The operation name the daemon uses on the wire and in the UI.
+extension GitOperationName on GitOperationView {
+  String get wireName => switch (this) {
+    GitOperationView_CherryPick() => 'cherry_pick',
+    GitOperationView_Revert() => 'revert',
+    GitOperationView_Merge() => 'merge',
+    GitOperationView_Rebase() => 'rebase',
+    GitOperationView_Unknown(:final kind) => kind,
+  };
+}
 
 class ScmActions {
   const ScmActions({
@@ -27,12 +48,12 @@ class ScmActions {
 sealed class ScmNotice {
   const ScmNotice();
 
-  const factory ScmNotice.commitDone(JsonObject commit, {String? warning}) =
+  const factory ScmNotice.commitDone(JobCommitView commit, {String? warning}) =
       ScmCommitDone;
   const factory ScmNotice.checkoutDone(String? savedRef, String? warning) =
       ScmCheckoutDone;
-  const factory ScmNotice.pushDone(JsonObject outcome) = ScmPushDone;
-  const factory ScmNotice.prCreated(JsonObject pr) = ScmPrCreated;
+  const factory ScmNotice.pushDone(JobOutcomeView_Push outcome) = ScmPushDone;
+  const factory ScmNotice.prCreated(PullRequestView pr) = ScmPrCreated;
   const factory ScmNotice.pushRejected(String message) = ScmPushRejected;
   const factory ScmNotice.failed(Object error) = ScmFailed;
   const factory ScmNotice.pickConflict(List<String> files, String? current) =
@@ -41,7 +62,7 @@ sealed class ScmNotice {
 
 final class ScmCommitDone extends ScmNotice {
   const ScmCommitDone(this.commit, {this.warning});
-  final JsonObject commit;
+  final JobCommitView commit;
   final String? warning;
 }
 
@@ -53,12 +74,12 @@ final class ScmCheckoutDone extends ScmNotice {
 
 final class ScmPushDone extends ScmNotice {
   const ScmPushDone(this.outcome);
-  final JsonObject outcome;
+  final JobOutcomeView_Push outcome;
 }
 
 final class ScmPrCreated extends ScmNotice {
   const ScmPrCreated(this.pr);
-  final JsonObject pr;
+  final PullRequestView pr;
 }
 
 final class ScmPushRejected extends ScmNotice {
@@ -82,10 +103,11 @@ final class ScmPickConflict extends ScmNotice {
 /// Loads source control data while its view is open.
 class ScmModel extends ChangeNotifier {
   ScmModel({
-    required this.call,
+    required this.rpc,
     required Stream<JsonObject> raw,
     required this.path,
     Stream<void> reconnected = const Stream<void>.empty(),
+    this.guardStatus,
   }) {
     _events = eventsOf(raw, const {'git_changed', 'git_job'}).listen(_onEvent);
     _reconnections = reconnected.listen((_) {
@@ -95,8 +117,11 @@ class ScmModel extends ChangeNotifier {
     unawaited(reload());
   }
 
-  final JsonRpc call;
+  final SessionRpc rpc;
   final String path;
+
+  /// Lets a screen observe each status read, such as to show its failure.
+  final StatusGuard? guardStatus;
   late final StreamSubscription<JsonObject> _events;
   late final StreamSubscription<void> _reconnections;
   final _notices = StreamController<ScmNotice>.broadcast();
@@ -106,54 +131,57 @@ class ScmModel extends ChangeNotifier {
   int _reloadGeneration = 0;
   int _branchGeneration = 0;
   bool? _hasUpstream;
-  JsonObject? _status;
-  JsonObject? _pr;
-  List<JsonObject> _recent = const [];
+  GitStatusView? _status;
+  PullRequestView? _pr;
+  List<GitCommitView> _recent = const [];
   int? _runningJob;
 
-  JsonObject? get status => _status;
-  JsonObject? get pr => _pr;
-  List<JsonObject> get recent => _recent;
+  GitStatusView? get status => _status;
+  PullRequestView? get pr => _pr;
+  List<GitCommitView> get recent => _recent;
   int? get runningJob => _runningJob;
   Stream<ScmNotice> get notices => _notices.stream;
 
-  (Object?, Object?) get _branchKey => (_status?['root'], _status?['branch']);
+  (String?, String?) get _branchKey => (_status?.root, _status?.branch);
 
   ScmActions get allowed {
     final state = _status;
     if (state == null || _disposed) return const ScmActions();
-    final operation = state['operation'];
+    final operation = state.operation;
     if (operation != null) {
       return ScmActions(
-        sequence: operation == 'cherry_pick' || operation == 'revert',
+        sequence:
+            operation is GitOperationView_CherryPick ||
+            operation is GitOperationView_Revert,
       );
     }
     if (_startingJob || _runningJob != null) return const ScmActions();
 
-    final entries = (state['entries'] as List).cast<JsonObject>();
-    final staged = entries.any(
-      (entry) => switch (entry['index']) {
-        '.' || ' ' || '?' || '!' || null => false,
+    final staged = state.entries.any(
+      (entry) => switch (entry.index) {
+        '.' || ' ' || '?' || '!' => false,
         _ => true,
       },
     );
-    final attached = state['branch'] != null;
+    final attached = state.branch != null;
     return ScmActions(
       commit: staged,
-      push: attached && ((state['ahead'] as int) > 0 || _hasUpstream == false),
+      push: attached && (state.ahead > 0 || _hasUpstream == false),
       checkout: true,
       pick: true,
       prCreate: attached,
     );
   }
 
-  JsonObject get _pathParams => {'path': path};
+  Future<GitStatusView> _readStatus() =>
+      rpc((session) => session.gitStatus(path: path));
 
   Future<void> reload() async {
     if (_disposed) return;
     final generation = ++_reloadGeneration;
     try {
-      final next = await call('git.status', _pathParams);
+      final guard = guardStatus;
+      final next = await (guard == null ? _readStatus() : guard(_readStatus));
       if (!_isCurrent(generation)) return;
       final previousBranch = _branchKey;
       _status = next;
@@ -165,9 +193,9 @@ class ScmModel extends ChangeNotifier {
         _hasUpstream = null;
       }
 
-      final branch = next['branch'] as String?;
+      final branch = next.branch;
       // Nonzero counts already establish an upstream. Zero counts are ambiguous.
-      if (branch != null && (next['ahead'] != 0 || next['behind'] != 0)) {
+      if (branch != null && (next.ahead != 0 || next.behind != 0)) {
         _hasUpstream = true;
       }
       notifyListeners();
@@ -188,18 +216,20 @@ class ScmModel extends ChangeNotifier {
       !_disposed && _reloadGeneration == generation;
 
   Future<void> _readRecent(int generation) async {
-    final result = await call('git.log', {..._pathParams, 'limit': 10});
+    final result = await rpc(
+      (session) => session.gitLog(path: path, limit: 10, skip: 0),
+    );
     if (!_isCurrent(generation)) return;
-    _recent = List.unmodifiable((result['commits'] as List).cast<JsonObject>());
+    _recent = List.unmodifiable(result.commits);
     notifyListeners();
   }
 
   Future<void> _readUpstream(int generation, String branch) async {
-    final result = await call('git.branches', _pathParams);
+    final result = await rpc((session) => session.gitBranches(path: path));
     if (!_isCurrent(generation)) return;
-    for (final entry in (result['local'] as List).cast<JsonObject>()) {
-      if (entry['name'] != branch) continue;
-      _hasUpstream = entry['upstream'] != null;
+    for (final entry in result.local) {
+      if (entry.name != branch) continue;
+      _hasUpstream = entry.upstream != null;
       notifyListeners();
       return;
     }
@@ -207,9 +237,9 @@ class ScmModel extends ChangeNotifier {
 
   Future<void> _readPr(int branchGeneration) async {
     try {
-      final result = await call('git.pr', _pathParams);
+      final result = await rpc((session) => session.gitPr(path: path));
       if (_disposed || _branchGeneration != branchGeneration) return;
-      _pr = result['pr'] as JsonObject?;
+      _pr = result.pr;
       notifyListeners();
     } catch (error) {
       if (_branchGeneration == branchGeneration) _emit(ScmNotice.failed(error));
@@ -217,8 +247,8 @@ class ScmModel extends ChangeNotifier {
   }
 
   void _onEvent(JsonObject event) {
-    final root = _status?['root'];
-    if (root == null || event['root'] != root) return;
+    final root = _status?.root;
+    if (root == null || root.isEmpty || event['root'] != root) return;
     if (event['type'] == 'git_changed') {
       unawaited(reload());
     } else if (_startingJob || event['job'] == _runningJob) {
@@ -232,85 +262,105 @@ class ScmModel extends ChangeNotifier {
     if (job != null) unawaited(_readJob(job));
   }
 
-  Future<JsonObject> _write(String method, JsonObject params) => callOnceJson(
-    call,
-    method,
-    (key) => {..._pathParams, ...params, 'request_id': key.requestId},
+  /// Sends a write with one request id, retrying an unavailable link once.
+  Future<T> _write<T>(Future<T> Function(Session, String requestId) send) =>
+      callOnce<T>(rpc, (session, key) => send(session, key.requestId));
+
+  Future<void> stage(List<String> files) => _apply(
+    (session, id) =>
+        session.gitStage(path: path, files: List.of(files), requestId: id),
   );
 
-  Future<void> stage(List<String> files) =>
-      _apply('git.stage', {'files': List<String>.of(files)});
-
-  Future<void> unstage(List<String> files) =>
-      _apply('git.unstage', {'files': List<String>.of(files)});
+  Future<void> unstage(List<String> files) => _apply(
+    (session, id) =>
+        session.gitUnstage(path: path, files: List.of(files), requestId: id),
+  );
 
   Future<void> checkout(String branch, {bool create = false, String? start}) =>
-      _apply('git.checkout', {
-        'branch': branch,
-        'create': create,
-        'start': ?start,
-      });
+      _apply(
+        (session, id) => session.gitCheckout(
+          path: path,
+          branch: branch,
+          create: create,
+          start: start,
+          requestId: id,
+        ),
+      );
 
   Future<void> pick(List<String> commits, {required bool revert}) => _apply(
-    revert ? 'git.revert' : 'git.cherry_pick',
-    {'commits': List<String>.of(commits)},
+    (session, id) => revert
+        ? session.gitRevert(
+            path: path,
+            commits: List.of(commits),
+            requestId: id,
+          )
+        : session.gitCherryPick(
+            path: path,
+            commits: List.of(commits),
+            requestId: id,
+          ),
   );
 
-  Future<void> sequence(String action) =>
-      _apply('git.sequence', {'action': action});
+  Future<void> sequence(String action) => _apply(
+    (session, id) =>
+        session.gitSequence(path: path, action: action, requestId: id),
+  );
 
-  Future<void> _apply(String method, JsonObject params) async {
+  Future<void> _apply(
+    Future<Object?> Function(Session, String requestId) send,
+  ) async {
     if (_disposed) return;
     try {
-      final result = await _write(method, params);
+      final result = await _write(send);
       await reload();
-      if (method == 'git.checkout' &&
-          (result['warning'] != null || result['saved_ref'] != null)) {
-        _emit(
-          ScmNotice.checkoutDone(
-            result['saved_ref'] as String?,
-            result['warning'] as String?,
-          ),
-        );
-      }
-      if (result['kind'] == 'conflict') {
-        _emit(
-          ScmNotice.pickConflict(
-            List.unmodifiable((result['files'] as List).cast<String>()),
-            result['current'] as String?,
-          ),
-        );
+      switch (result) {
+        case CheckoutView(:final warning, :final savedRef)
+            when warning != null || savedRef != null:
+          _emit(ScmNotice.checkoutDone(savedRef, warning));
+        case PickOutcomeView_Conflict(:final files, :final current):
+          _emit(ScmNotice.pickConflict(List.unmodifiable(files), current));
+        default:
+          break;
       }
     } catch (error) {
       _emit(ScmNotice.failed(error));
     }
   }
 
-  Future<void> commit(String message) =>
-      _startJob('git.commit', {'message': message});
+  Future<void> commit(String message) => _startJob(
+    (session, id) =>
+        session.gitCommit(path: path, message: message, requestId: id),
+  );
 
-  Future<void> push() => _startJob('git.push', {});
+  Future<void> push() =>
+      _startJob((session, id) => session.gitPush(path: path, requestId: id));
 
   Future<void> createPr({
     required String title,
     String body = '',
     String? base,
     bool draft = false,
-  }) => _startJob('git.pr_create', {
-    'title': title,
-    'body': body,
-    'base': ?base,
-    'draft': draft,
-  });
+  }) => _startJob(
+    (session, id) => session.gitPrCreate(
+      path: path,
+      title: title,
+      body: body,
+      base: base,
+      draft: draft,
+      requestId: id,
+    ),
+  );
 
-  Future<void> _startJob(String method, JsonObject params) async {
+  Future<void> _startJob(
+    Future<JobStartedView> Function(Session, String requestId) send,
+  ) async {
     if (_disposed || _startingJob || _runningJob != null) return;
     _startingJob = true;
     notifyListeners();
     try {
       if (_disposed) return;
-      final result = await _write(method, params);
-      if (!_disposed) _runningJob = result['job'] as int;
+      final started = await _write(send);
+      if (!_disposed) _runningJob = started.job;
     } catch (error) {
       _emit(ScmNotice.failed(error));
     } finally {
@@ -326,18 +376,20 @@ class ScmModel extends ChangeNotifier {
 
   Future<void> _readJob(int job) async {
     try {
-      final result = await call('git.job', {..._pathParams, 'job': job});
+      final result = await rpc(
+        (session) => session.gitJob(path: path, job: job),
+      );
       if (_disposed || _runningJob != job) return;
-      if (result['root'] != _status?['root'] || result['running'] == true) {
-        return;
-      }
+      if (result.root != _status?.root || result.running) return;
 
-      final outcome = result['outcome'] as JsonObject;
-      final jobKind = result['kind'] as String;
-      final notice = _jobNotice(jobKind, outcome);
+      final outcome = result.outcome;
+      if (outcome == null) {
+        throw const FormatException('Finished git job has no outcome');
+      }
+      final notice = _jobNotice(result.kind, outcome);
       _runningJob = null;
-      if (jobKind == 'push') _hasUpstream = null;
-      if (notice is ScmPrCreated && notice.pr['head'] == _status?['branch']) {
+      if (result.kind == _pushJobKind) _hasUpstream = null;
+      if (notice is ScmPrCreated && notice.pr.head == _status?.branch) {
         _pr = notice.pr;
       }
       notifyListeners();
@@ -353,34 +405,28 @@ class ScmModel extends ChangeNotifier {
     }
   }
 
-  ScmNotice _jobNotice(String jobKind, JsonObject outcome) {
-    switch (outcome['kind']) {
-      case 'commit':
-        return ScmNotice.commitDone(
-          outcome['commit'] as JsonObject,
-          warning: outcome['warning'] as String?,
-        );
-      case 'push':
-        return ScmNotice.pushDone(outcome);
-      case 'pr_create':
-        return ScmNotice.prCreated(outcome['pr'] as JsonObject);
-      case 'failed':
-        final code = outcome['code'] as String;
-        final message = outcome['message'] as String;
-        if (jobKind == 'push' &&
-            code == 'git_failed' &&
-            message.startsWith('rejected:')) {
-          return ScmNotice.pushRejected(message);
-        }
-        return ScmNotice.failed(
-          RpcFailure(-32000, '$code: $message', data: {'detail': message}),
-        );
-      default:
-        return ScmNotice.failed(
-          FormatException('Unknown git job outcome', outcome['kind']),
-        );
-    }
-  }
+  ScmNotice _jobNotice(String jobKind, JobOutcomeView outcome) =>
+      switch (outcome) {
+        JobOutcomeView_Commit(:final commit, :final warning) =>
+          ScmNotice.commitDone(commit, warning: warning),
+        final JobOutcomeView_Push push => ScmNotice.pushDone(push),
+        JobOutcomeView_PrCreate(:final pr) => ScmNotice.prCreated(pr),
+        JobOutcomeView_Failed(:final code, :final message) =>
+          jobKind == _pushJobKind &&
+                  code == 'git_failed' &&
+                  message.startsWith('rejected:')
+              ? ScmNotice.pushRejected(message)
+              : ScmNotice.failed(
+                  RpcFailure(
+                    -32000,
+                    '$code: $message',
+                    data: {'detail': message},
+                  ),
+                ),
+        JobOutcomeView_Unknown(:final kind) => ScmNotice.failed(
+          FormatException('Unknown git job outcome', kind),
+        ),
+      };
 
   void _emit(ScmNotice notice) {
     if (!_disposed) _notices.add(notice);

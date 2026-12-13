@@ -13,7 +13,7 @@ class FakeEditorDaemon extends MachineState implements EditorRpc {
   FakeEditorDaemon({this.termsById = const {}})
     : super(watch: () => throw StateError('fixture')) {
     // Typed calls reach the same JSON replies, so a test keeps one script.
-    _typed
+    typed
       ..reply<void>(#sendBytes, (call) async {
         await this.call('send', {
           'id': call.namedArguments[#id],
@@ -27,7 +27,14 @@ class FakeEditorDaemon extends MachineState implements EditorRpc {
       });
   }
 
-  late final FakeSession _typed = docSession(call);
+  /// Typed session: documents bridge to [replies]; git reads are scripted.
+  late final FakeSession typed = docSession(call);
+
+  /// Named arguments of every typed call to [member], oldest first.
+  List<Map<Symbol, dynamic>> typedCalls(Symbol member) => [
+    for (final call in typed.calls)
+      if (call.memberName == member) call.namedArguments,
+  ];
 
   final Map<int, TermInfo> termsById;
   final calls = <(String, JsonObject)>[];
@@ -54,7 +61,7 @@ class FakeEditorDaemon extends MachineState implements EditorRpc {
   }
 
   @override
-  Future<T> rpc<T>(Future<T> Function(Session session) body) => body(_typed);
+  Future<T> rpc<T>(Future<T> Function(Session session) body) => body(typed);
 
   void emitDoc(JsonObject event) => _events.add({'type': 'doc', ...event});
   void emitLsp(JsonObject event) => _events.add({'type': 'lsp', ...event});

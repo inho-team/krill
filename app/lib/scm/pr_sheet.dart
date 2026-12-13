@@ -7,7 +7,7 @@ import 'scm_model.dart';
 typedef _PrInput = ({String title, String body, String? base, bool draft});
 
 Future<void> showPrSheet(BuildContext context, ScmModel model) async {
-  final branch = model.status?['branch'];
+  final branch = model.status?.branch;
   final input = await showDialog<_PrInput>(
     context: context,
     builder: (context) => const _PrSheet(),
@@ -15,7 +15,7 @@ Future<void> showPrSheet(BuildContext context, ScmModel model) async {
   if (input == null ||
       !context.mounted ||
       !model.allowed.prCreate ||
-      branch != model.status?['branch']) {
+      branch != model.status?.branch) {
     return;
   }
   await model.createPr(

@@ -16,7 +16,7 @@ enum ToastKind { info, blocked, warning, error, success }
 ) => switch (notice) {
   ScmCommitDone(:final commit, :final warning) => (
     l10n.scm_commit_done,
-    warning ?? commit['subject'] as String?,
+    warning ?? commit.subject,
     warning == null ? ToastKind.success : ToastKind.warning,
   ),
   ScmCheckoutDone(:final savedRef, :final warning) => (
@@ -28,11 +28,7 @@ enum ToastKind { info, blocked, warning, error, success }
     warning == null ? ToastKind.success : ToastKind.warning,
   ),
   ScmPushDone() => (l10n.scm_push_done, null, ToastKind.success),
-  ScmPrCreated(:final pr) => (
-    l10n.scm_pr_created,
-    pr['title'] as String?,
-    ToastKind.success,
-  ),
+  ScmPrCreated(:final pr) => (l10n.scm_pr_created, pr.title, ToastKind.success),
   ScmPushRejected(:final message) => (
     l10n.scm_push_rejected,
     message,
