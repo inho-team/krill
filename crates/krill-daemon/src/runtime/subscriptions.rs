@@ -68,6 +68,12 @@ pub enum DomainEvent {
     /// The roster of daemon peers changed.
     #[cfg(unix)]
     HostsChanged,
+    /// Shared refs moved locally in a synchronization session.
+    #[cfg(unix)]
+    WikiSynced {
+        /// Names of the received refs.
+        refs: Vec<String>,
+    },
 }
 
 /// A change to the terminal registry or the visible agent state.

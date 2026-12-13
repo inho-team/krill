@@ -116,6 +116,8 @@ fn convert(event: RuntimeEvent) -> Event {
             },
             #[cfg(unix)]
             DomainEvent::HostsChanged => Event::HostsChanged,
+            #[cfg(unix)]
+            DomainEvent::WikiSynced { refs } => Event::WikiSynced { refs },
         },
         RuntimeEvent::Agent { id } => Event::Agent { id: id.0 },
         RuntimeEvent::Layout { rev } => Event::Layout { rev },

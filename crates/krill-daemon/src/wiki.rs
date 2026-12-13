@@ -259,6 +259,17 @@ pub(crate) fn io_error(error: &io::Error) -> StoreError {
     reject(errors::WIKI_IO, format!("wiki io: {error}"))
 }
 
+#[cfg(unix)]
+impl WikiService {
+    /// Serializes a sync operation on a repository that has already been initialized.
+    pub(crate) fn lock_existing(&self, root: PathBuf) -> Wiki<'_> {
+        Wiki {
+            _guard: self.lock.lock().unwrap_or_else(PoisonError::into_inner),
+            root,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::process::Command;

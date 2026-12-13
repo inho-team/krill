@@ -1,0 +1,606 @@
+use std::fmt::Write as _;
+use std::fs;
+use std::net::TcpStream;
+use std::os::unix::net::UnixStream;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use krill_ai::wiki::share::format::{CuratorFile, HostEntry, HostsFile};
+use krill_core::remote::{hosts::Host, load_or_create_identity};
+use krill_core::store::Store;
+use krill_protocol::api;
+use krill_protocol::paths::SessionPaths;
+use krill_protocol::remote::{Intro, IntroReply, KeyPair, SecureChannel, initiate};
+use krill_protocol::sync::{
+    FRAME_CHUNK, FRAME_CONTROL, MAX_SYNC_SESSION_BYTES, RefTip, SyncControl, SyncHello,
+};
+use serde_json::json;
+use sha2::{Digest, Sha256};
+use tungstenite::{Message, WebSocket};
+
+use super::{Client, NEXT, PROTOCOL};
+use std::sync::atomic::Ordering;
+
+const MAIN: &str = "refs/heads/main";
+const WAIT: Duration = Duration::from_secs(15);
+
+#[test]
+fn shared_commit_reaches_peer_without_app() {
+    let (a, mut b) = Fixture::pair();
+    let address = b.start_listener();
+    a.register(&b, vec![address]);
+    let new = a.publish("new.md");
+    let mut a = a;
+    let _client = a.start();
+    until(|| b.tip(MAIN) == new && b.wiki().join("pages/new.md").is_file());
+    assert_eq!(fs::read(b.wiki().join("pages/new.md")).unwrap(), b"new.md");
+}
+
+#[test]
+fn relay_forwards_to_hosts_missing_the_commit() {
+    let (a, mut b) = Fixture::pair();
+    let mut c = Fixture::new("charlie");
+    a.metadata(&a.id(), &[&a, &b, &c]);
+    let _new = a.publish("members.md");
+    for receiver in [&b, &c] {
+        git(
+            &receiver.wiki(),
+            &["fetch", a.wiki().to_str().unwrap(), MAIN],
+        );
+        git(&receiver.wiki(), &["reset", "--hard", "FETCH_HEAD"]);
+    }
+    let c_address = c.start_listener();
+    b.register(&c, vec![c_address]);
+    c.register(&b, vec![]);
+    let b_address = b.start_listener();
+    a.register(&b, vec![b_address]);
+    b.register(&a, vec![]);
+    let new = a.publish("relay.md");
+    let mut a = a;
+    let _client = a.start();
+    until(|| c.tip(MAIN) == new && c.wiki().join("pages/relay.md").is_file());
+}
+
+#[test]
+fn relay_waits_for_the_active_peer_exchange() {
+    let (a, mut b) = Fixture::pair();
+    let mut c = Fixture::new("charlie");
+    a.metadata(&a.id(), &[&a, &b, &c]);
+    let base = a.publish("members.md");
+    for receiver in [&b, &c] {
+        git(
+            &receiver.wiki(),
+            &["fetch", a.wiki().to_str().unwrap(), MAIN],
+        );
+        git(&receiver.wiki(), &["reset", "--hard", "FETCH_HEAD"]);
+    }
+    let c_address = c.start_listener();
+    b.register(&c, vec![c_address]);
+    c.register(&b, vec![]);
+    let b_address = b.start_listener();
+    until(|| b.last_sync(&c).is_some());
+    let busy = c.dial(&b, &b_address, &base, None);
+    a.register(&b, vec![b_address]);
+    let new = a.publish("while-busy.md");
+    let mut a = a;
+    let _client = a.start();
+    until(|| b.last_sync(&a).is_some());
+    assert_eq!(b.tip(MAIN), new);
+    busy.finish();
+    until(|| c.tip(MAIN) == new);
+}
+
+#[test]
+fn both_main_tips_are_sent_when_epoch_takeover_diverged() {
+    let (mut former, mut current) = Fixture::pair();
+    let superseded = former.publish("old-curator.md");
+    current.set_curator(&current.id(), 2);
+    let winner = current.publish("new-curator.md");
+    let address = former.start_listener();
+    current.register(&former, vec![address]);
+    assert!(!krill_ide::git::sync::has_commit(&current.wiki(), &superseded).unwrap());
+    let _client = current.start();
+    until(|| current.last_sync(&former).is_some());
+    let orphan = format!("refs/krill/orphans/{}/1", former.id());
+    assert_eq!(former.tip(MAIN), winner);
+    assert_eq!(former.tip(&orphan), superseded);
+    assert!(krill_ide::git::sync::has_commit(&current.wiki(), &superseded).unwrap());
+}
+
+#[test]
+fn legacy_name_reaches_peer_when_its_commit_is_already_present() {
+    let (a, mut b) = Fixture::pair();
+    let legacy = format!("refs/krill/legacy/{}", a.id());
+    let initial = a.tip(MAIN);
+    git(&a.wiki(), &["update-ref", &legacy, &initial]);
+    let address = b.start_listener();
+    a.register(&b, vec![address]);
+    let mut a = a;
+    let _client = a.start();
+    until(|| b.try_tip(&legacy).as_deref() == Some(initial.as_str()));
+}
+
+#[test]
+fn interrupted_transfer_leaves_no_partial_ref_or_temp_file() {
+    let (sender, mut receiver) = Fixture::pair();
+    let base = receiver.tip(MAIN);
+    let new = sender.publish("received.md");
+    let bundle = sender.bundle();
+    let address = receiver.start_listener();
+    let mut wire = sender.dial(&receiver, &address, &new, None);
+    wire.control(&SyncControl::BundleStart {
+        bytes: bundle.len() as u64,
+    });
+    wire.chunk(&bundle[..bundle.len() / 2]);
+    let staging = receiver.wiki().join(".git/krill-incoming");
+    until(|| fs::read_dir(&staging).is_ok_and(|mut entries| entries.next().is_some()));
+    drop(wire);
+    assert_pristine(&receiver, &base);
+    let mut wire = sender.dial(&receiver, &address, &new, None);
+    let mut checksum = String::new();
+    for byte in Sha256::digest(&bundle) {
+        write!(checksum, "{byte:02x}").unwrap();
+    }
+    wire.bundle(&bundle, checksum);
+    assert!(matches!(wire.receive(), SyncControl::Done { accepted, .. } if accepted.len() == 1));
+    until(|| receiver.tip(MAIN) == new);
+}
+
+#[test]
+fn oversize_session_aborts_at_limit() {
+    let (sender, mut receiver) = Fixture::pair();
+    let base = receiver.tip(MAIN);
+    let address = receiver.start_listener();
+    let mut wire = sender.dial(&receiver, &address, &base, None);
+    wire.control(&SyncControl::BundleStart {
+        bytes: MAX_SYNC_SESSION_BYTES + 1,
+    });
+    assert!(matches!(wire.receive(), SyncControl::Error { .. }));
+    assert_pristine(&receiver, &base);
+}
+
+#[test]
+fn bundle_sha_mismatch_rejected() {
+    let (sender, mut receiver) = Fixture::pair();
+    let base = receiver.tip(MAIN);
+    let new = sender.publish("rejected.md");
+    let bundle = sender.bundle();
+    let address = receiver.start_listener();
+    let mut wire = sender.dial(&receiver, &address, &new, None);
+    wire.bundle(&bundle, "00".repeat(32));
+    assert!(matches!(wire.receive(), SyncControl::Error { .. }));
+    assert_pristine(&receiver, &base);
+}
+
+#[test]
+fn retry_only_while_something_to_send() {
+    let (mut sender, mut receiver) = Fixture::pair();
+    let address = receiver.start_listener();
+    receiver.stop();
+    sender.register(&receiver, vec![address]);
+    let new = sender.publish("queued.md");
+    let _client = sender.start();
+    until(|| {
+        sender
+            .retry(&receiver)
+            .is_some_and(|(retry, tried)| retry - tried == 30_000)
+    });
+    sender.stop();
+    sender.make_retry_due(&receiver, 0);
+    let _client = sender.start();
+    until(|| {
+        sender
+            .retry(&receiver)
+            .is_some_and(|(retry, tried)| retry - tried == 60_000)
+    });
+    let _client = receiver.start();
+    sender.stop();
+    sender.make_retry_due(&receiver, 0);
+    let _client = sender.start();
+    until(|| receiver.tip(MAIN) == new && sender.retry(&receiver).is_none());
+}
+
+#[test]
+fn peer_back_after_long_sleep_syncs_on_next_retry() {
+    let (mut sender, mut receiver) = Fixture::pair();
+    let address = receiver.start_listener();
+    receiver.stop();
+    sender.register(&receiver, vec![address]);
+    let new = sender.publish("sleep.md");
+    let _client = sender.start();
+    until(|| sender.retry(&receiver).is_some());
+    sender.age_failure(&receiver, 31 * 60_000);
+    let _receiver = receiver.start();
+    until_for(Duration::from_secs(40), || {
+        receiver.tip(MAIN) == new && sender.retry(&receiver).is_none()
+    });
+}
+
+#[test]
+fn pending_batch_hint_only_from_direct_curator_session() {
+    let (curator, mut receiver) = Fixture::pair();
+    let relay = Fixture::new("relay");
+    receiver.register(&relay, vec![]);
+    let address = receiver.start_listener();
+    let base = receiver.tip(MAIN);
+    curator.dial(&receiver, &address, &base, Some(37)).finish();
+    until(|| receiver.hint(&curator) == Some(37));
+    relay.dial(&receiver, &address, &base, Some(900)).finish();
+    until(|| receiver.last_sync(&relay).is_some());
+    assert_eq!(receiver.hint(&curator), Some(37));
+    assert_eq!(receiver.hint(&relay), None);
+}
+
+fn assert_pristine(fixture: &Fixture, base: &str) {
+    let staging = fixture.wiki().join(".git/krill-incoming");
+    until(|| fs::read_dir(&staging).map_or(true, |mut entries| entries.next().is_none()));
+    assert_eq!(fixture.tip(MAIN), base);
+}
+
+struct Fixture {
+    root: PathBuf,
+    paths: SessionPaths,
+    name: String,
+    identity: KeyPair,
+    child: Option<Child>,
+}
+
+impl Fixture {
+    fn new(name: &str) -> Self {
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let root = PathBuf::from(format!("/tmp/k4e-{}-{n}", std::process::id()));
+        let paths = SessionPaths::at(root.clone(), "default");
+        fs::create_dir_all(&paths.root).unwrap();
+        let identity = load_or_create_identity(&paths.remote_identity()).unwrap();
+        let fixture = Self {
+            root,
+            paths,
+            name: name.into(),
+            identity,
+            child: None,
+        };
+        fs::create_dir_all(fixture.wiki()).unwrap();
+        git(&fixture.wiki(), &["init", "-b", "main"]);
+        fixture
+    }
+
+    fn pair() -> (Self, Self) {
+        let a = Self::new("alpha");
+        let b = Self::new("bravo");
+        a.metadata(&a.id(), &[&a, &b]);
+        let _commit = a.publish("base.md");
+        git(&b.wiki(), &["fetch", a.wiki().to_str().unwrap(), MAIN]);
+        git(&b.wiki(), &["reset", "--hard", "FETCH_HEAD"]);
+        a.register(&b, vec![]);
+        b.register(&a, vec![]);
+        (a, b)
+    }
+
+    fn metadata(&self, curator: &str, participants: &[&Self]) {
+        let internal = self.wiki().join(".krill");
+        fs::create_dir_all(&internal).unwrap();
+        let roster = HostsFile {
+            hosts: participants
+                .iter()
+                .map(|host| HostEntry {
+                    id: host.id(),
+                    name: host.name.clone(),
+                    public_key: URL_SAFE_NO_PAD.encode(host.identity.public),
+                })
+                .collect(),
+        };
+        fs::write(internal.join("hosts.toml"), roster.render().unwrap()).unwrap();
+        self.set_curator(curator, 1);
+    }
+
+    fn set_curator(&self, curator: &str, epoch: u64) {
+        let curator = CuratorFile {
+            host: curator.into(),
+            epoch,
+        };
+        fs::write(
+            self.wiki().join(".krill/curator.toml"),
+            curator.render().unwrap(),
+        )
+        .unwrap();
+    }
+
+    fn id(&self) -> String {
+        Host::id_for(&self.identity.public)
+    }
+
+    fn wiki(&self) -> PathBuf {
+        self.root.join("wiki")
+    }
+
+    fn publish(&self, page: &str) -> String {
+        let pages = self.wiki().join("pages");
+        fs::create_dir_all(&pages).unwrap();
+        fs::write(pages.join(page), page).unwrap();
+        git(&self.wiki(), &["add", "."]);
+        git(
+            &self.wiki(),
+            &[
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=fixture@example.invalid",
+                "commit",
+                "-m",
+                page,
+            ],
+        );
+        self.tip(MAIN)
+    }
+
+    fn start(&mut self) -> Client {
+        self.child = Some(
+            Command::new(env!("CARGO_BIN_EXE_krill-daemon"))
+                .args(["serve", "--build-id", "sync-fixture"])
+                .env("KRILL_HOME", &self.root)
+                .env("KRILL_SESSION", "default")
+                .env("KRILL_WIKI_DIR", self.wiki())
+                .env("KRILL_HOSTS_DIR", self.root.join("hosts"))
+                .env("KRILL_BOTS_DIR", self.root.join("bots"))
+                .spawn()
+                .unwrap(),
+        );
+        let mut socket = None;
+        until(|| {
+            socket = UnixStream::connect(&self.paths.core_sock).ok();
+            socket.is_some()
+        });
+        let mut client = Client::new(socket.unwrap());
+        let _hello = client.hello(PROTOCOL).unwrap();
+        client
+    }
+
+    fn start_listener(&mut self) -> String {
+        let mut client = self.start();
+        client
+            .call(api::REMOTE_ENABLE, json!({"listen":"127.0.0.1:0"}))
+            .get("listen")
+            .and_then(serde_json::Value::as_str)
+            .unwrap()
+            .into()
+    }
+
+    fn stop(&mut self) {
+        let Some(mut child) = self.child.take() else {
+            return;
+        };
+        if child.try_wait().unwrap().is_none() {
+            let pid = rustix::process::Pid::from_child(&child);
+            rustix::process::kill_process(pid, rustix::process::Signal::TERM).unwrap();
+            until(|| child.try_wait().unwrap().is_some());
+        }
+        assert!(child.wait().unwrap().success());
+    }
+
+    fn register(&self, peer: &Self, addresses: Vec<String>) {
+        Store::open(&self.paths.db())
+            .unwrap()
+            .upsert_host(&Host {
+                id: peer.id(),
+                name: peer.name.clone(),
+                public_key: peer.identity.public,
+                addresses,
+                paired_at: 1,
+                removed_at: None,
+            })
+            .unwrap();
+    }
+
+    fn retry(&self, peer: &Self) -> Option<(i64, i64)> {
+        Store::open(&self.paths.db()).unwrap().tx(|tx| {
+            Ok(tx.query_row("SELECT retry_at, last_try_at FROM host_sync WHERE host_id = ?1 AND retry_at IS NOT NULL",
+                [&peer.id()], |row| Ok((row.get(0)?, row.get(1)?))).ok())
+        }).unwrap()
+    }
+
+    fn make_retry_due(&self, peer: &Self, slept_ms: i64) {
+        Store::open(&self.paths.db()).unwrap().write(|tx| {
+            let _changed = tx.execute("UPDATE host_sync SET retry_at = 1, unreachable_since = unreachable_since - ?2 WHERE host_id = ?1",
+                (peer.id(), slept_ms))?;
+            Ok(())
+        }).unwrap();
+    }
+
+    fn age_failure(&self, peer: &Self, slept_ms: i64) {
+        let mut store = Store::open(&self.paths.db()).unwrap();
+        store.write(|tx| {
+            let _changed = tx.execute(
+                "UPDATE host_sync SET unreachable_since = unreachable_since - ?2 WHERE host_id = ?1",
+                (peer.id(), slept_ms),
+            )?;
+            Ok(())
+        }).unwrap();
+    }
+
+    fn hint(&self, peer: &Self) -> Option<i64> {
+        Store::open(&self.paths.db())
+            .unwrap()
+            .tx(|tx| {
+                Ok(tx
+                    .query_row(
+                        "SELECT curator_pending_batch FROM host_sync WHERE host_id = ?1",
+                        [&peer.id()],
+                        |row| row.get(0),
+                    )
+                    .ok()
+                    .flatten())
+            })
+            .unwrap()
+    }
+
+    fn last_sync(&self, peer: &Self) -> Option<i64> {
+        Store::open(&self.paths.db())
+            .unwrap()
+            .tx(|tx| {
+                Ok(tx
+                    .query_row(
+                        "SELECT last_ok_at FROM host_sync WHERE host_id = ?1",
+                        [&peer.id()],
+                        |row| row.get(0),
+                    )
+                    .ok()
+                    .flatten())
+            })
+            .unwrap()
+    }
+
+    fn tip(&self, reference: &str) -> String {
+        self.try_tip(reference).unwrap()
+    }
+
+    fn try_tip(&self, reference: &str) -> Option<String> {
+        krill_ide::git::sync::rev_parse(&self.wiki(), reference).unwrap()
+    }
+
+    fn bundle(&self) -> Vec<u8> {
+        let file = self.root.join("offer.bundle");
+        git(
+            &self.wiki(),
+            &["bundle", "create", file.to_str().unwrap(), MAIN],
+        );
+        fs::read(file).unwrap()
+    }
+
+    fn dial(
+        &self,
+        receiver: &Self,
+        address: &str,
+        commit: &str,
+        pending_batch: Option<i64>,
+    ) -> Wire {
+        let started = Instant::now();
+        loop {
+            let mut wire = self.connect_wire(receiver, address);
+            wire.control(&SyncControl::Hello(SyncHello {
+                host_id: self.id(),
+                refs: vec![RefTip {
+                    name: MAIN.into(),
+                    commit: commit.into(),
+                }],
+                pending_batch,
+            }));
+            match wire.receive() {
+                SyncControl::Hello(_) => return wire,
+                SyncControl::Error { code }
+                    if code == "wiki_sync_busy" && started.elapsed() < WAIT =>
+                {
+                    thread::sleep(Duration::from_millis(25));
+                }
+                other => unreachable!("expected peer Hello, got {other:?}"),
+            }
+        }
+    }
+
+    fn connect_wire(&self, receiver: &Self, address: &str) -> Wire {
+        let tcp = TcpStream::connect(address).unwrap();
+        tcp.set_read_timeout(Some(WAIT)).unwrap();
+        tcp.set_write_timeout(Some(WAIT)).unwrap();
+        let (mut socket, _) = tungstenite::client(format!("ws://{address}/krill"), tcp).unwrap();
+        let (noise, packet) = initiate(
+            &receiver.identity.public,
+            &self.identity,
+            &Intro::ResumeHost,
+        )
+        .unwrap();
+        socket.send(Message::Binary(packet.into())).unwrap();
+        let response = socket.read().unwrap().into_data();
+        let (secure, reply) = noise.finish(&response).unwrap();
+        assert!(matches!(reply, IntroReply::HostAccepted { .. }));
+        Wire { socket, secure }
+    }
+}
+
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        self.stop();
+        drop(fs::remove_dir_all(&self.root));
+    }
+}
+
+struct Wire {
+    socket: WebSocket<TcpStream>,
+    secure: SecureChannel,
+}
+
+impl Wire {
+    fn control(&mut self, value: &SyncControl) {
+        self.send(FRAME_CONTROL, &serde_json::to_vec(value).unwrap());
+    }
+
+    fn chunk(&mut self, bytes: &[u8]) {
+        self.send(FRAME_CHUNK, bytes);
+    }
+
+    fn send(&mut self, tag: u8, bytes: &[u8]) {
+        let frame = [vec![tag], bytes.to_vec()].concat();
+        for packet in self.secure.seal(&frame).unwrap() {
+            self.socket.send(Message::Binary(packet.into())).unwrap();
+        }
+    }
+
+    fn receive(&mut self) -> SyncControl {
+        let message = self.socket.read().unwrap();
+        let Message::Binary(data) = message else {
+            unreachable!("expected encrypted sync control, got {message:?}");
+        };
+        let frame = self.secure.open(&data).unwrap();
+        let Some((&FRAME_CONTROL, payload)) = frame.split_first() else {
+            unreachable!("expected sync control frame tag");
+        };
+        serde_json::from_slice(payload).unwrap()
+    }
+
+    fn bundle(&mut self, bytes: &[u8], sha256: String) {
+        self.control(&SyncControl::BundleStart {
+            bytes: bytes.len() as u64,
+        });
+        self.chunk(bytes);
+        self.control(&SyncControl::BundleEnd { sha256 });
+    }
+
+    fn finish(mut self) {
+        self.control(&SyncControl::Nothing);
+        assert!(matches!(self.receive(), SyncControl::Done { .. }));
+        assert_eq!(self.receive(), SyncControl::Nothing);
+        self.control(&SyncControl::Done {
+            accepted: vec![],
+            rejected: vec![],
+        });
+    }
+}
+
+fn git(root: &Path, args: &[&str]) {
+    let output = Command::new("git")
+        .current_dir(root)
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+fn until(ready: impl FnMut() -> bool) {
+    until_for(WAIT, ready);
+}
+
+fn until_for(timeout: Duration, mut ready: impl FnMut() -> bool) {
+    let start = Instant::now();
+    while !ready() {
+        assert!(
+            start.elapsed() < timeout,
+            "timed out waiting for synchronization"
+        );
+        thread::sleep(Duration::from_millis(25));
+    }
+}

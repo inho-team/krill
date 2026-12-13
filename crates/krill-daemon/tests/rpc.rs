@@ -52,6 +52,8 @@ mod lsp;
 mod power;
 #[path = "rpc/search.rs"]
 mod search;
+#[path = "share/session.rs"]
+mod share_session;
 #[path = "rpc/size.rs"]
 mod size;
 #[path = "rpc/usage.rs"]

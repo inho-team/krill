@@ -56,7 +56,6 @@ pub(crate) struct Server {
     pub(crate) jobs: crate::bots::jobs::Runner,
     pub(crate) wiki: crate::wiki::WikiService,
     #[cfg(unix)]
-    #[expect(dead_code, reason = "reserved for the shared wiki handlers")]
     pub(crate) share: Mutex<Option<Arc<crate::share::ShareService>>>,
     projects: Mutex<()>,
     layout_writes: Mutex<()>,
@@ -135,6 +134,8 @@ pub fn serve(build_id: Option<String>) -> Result<(), Box<dyn Error>> {
     server.runtime.cancel_terminal_waits();
     server.verifier.shutdown();
     server.wake.shutdown();
+    #[cfg(unix)]
+    server.stop_share();
     server.clock.shutdown();
     server.jobs.shutdown();
     #[cfg(unix)]
@@ -253,6 +254,7 @@ fn restore_services(server: &Server, paths: &SessionPaths) {
             diagnostic(format_args!("cannot restore remote listener: {error}"));
         }
         server.runtime.push_on_status(Arc::clone(&server.push));
+        server.restore_share(paths);
     }
 }
 
@@ -407,6 +409,55 @@ fn executable_build_id() -> io::Result<String> {
         env!("CARGO_PKG_VERSION"),
         executable.len()
     ))
+}
+
+#[cfg(unix)]
+impl Server {
+    /// Returns the enabled shared wiki service, if any.
+    pub(crate) fn share_service(&self) -> Option<Arc<crate::share::ShareService>> {
+        self.share
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    pub(crate) fn remote_identity(&self) -> io::Result<krill_protocol::remote::KeyPair> {
+        self.remote.identity()
+    }
+
+    fn restore_share(&self, paths: &SessionPaths) {
+        let session = paths
+            .root
+            .file_name()
+            .and_then(std::ffi::OsStr::to_str)
+            .unwrap_or_default();
+        match crate::share::ShareService::open(self.weak.clone(), session) {
+            Ok(Some(service)) => {
+                let service = Arc::new(service);
+                *self
+                    .share
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) =
+                    Some(Arc::clone(&service));
+                self.clock.set_share_retries(true);
+                service.on_start();
+            }
+            Ok(None) => {}
+            Err(error) => diagnostic(format_args!("cannot restore wiki sharing: {error}")),
+        }
+    }
+
+    fn stop_share(&self) {
+        self.clock.set_share_retries(false);
+        let share = self
+            .share
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
+        if let Some(share) = share {
+            share.shutdown();
+        }
+    }
 }
 
 #[cfg(test)]

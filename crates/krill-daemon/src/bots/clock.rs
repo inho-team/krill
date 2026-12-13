@@ -6,6 +6,8 @@
 //! machine or a changed system time cannot make it oversleep by more than that.
 
 use std::io;
+#[cfg(unix)]
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -64,6 +66,8 @@ struct State {
 struct Inner {
     store: Arc<StoreHandle>,
     on_due: OnDue,
+    #[cfg(unix)]
+    share_retries: AtomicBool,
     state: Mutex<State>,
 }
 
@@ -79,6 +83,8 @@ impl Clock {
             inner: Arc::new(Inner {
                 store,
                 on_due,
+                #[cfg(unix)]
+                share_retries: AtomicBool::new(false),
                 state: Mutex::new(State::default()),
             }),
         }
@@ -147,7 +153,16 @@ impl Inner {
             store.tx(|tx| {
                 let reminder = agenda::next_reminder_at(tx)?;
                 let job = jobs::next_due_at(tx)?;
-                Ok([reminder, job].into_iter().flatten().min())
+                #[cfg(unix)]
+                let retry = self
+                    .share_retries
+                    .load(Ordering::Acquire)
+                    .then(|| krill_core::remote::host_sync::next_retry_at(tx))
+                    .transpose()?
+                    .flatten();
+                #[cfg(not(unix))]
+                let retry = None;
+                Ok([reminder, job, retry].into_iter().flatten().min())
             })
         })
     }
@@ -213,6 +228,8 @@ pub(crate) fn on_due(server: Weak<Server>) -> OnDue {
         };
         fire_reminders(&server, now);
         super::jobs::run_due(&server, now);
+        #[cfg(unix)]
+        crate::share::triggers::on_due(&server, now);
     })
 }
 
@@ -256,6 +273,14 @@ fn fire_reminders(server: &Server, now: i64) {
     }
 }
 
+#[cfg(unix)]
+impl Clock {
+    pub(crate) fn set_share_retries(&self, enabled: bool) {
+        self.inner.share_retries.store(enabled, Ordering::Release);
+        self.rearm();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
@@ -275,6 +300,71 @@ mod tests {
     #[test]
     fn no_due_means_no_thread() {
         assert_eq!(sleep_for(None, 5), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn clock_exits_after_the_last_host_retry_is_cleared() {
+        use std::fs;
+        use std::sync::Arc;
+        use std::sync::mpsc;
+        use std::thread;
+        use std::time::Instant;
+
+        use krill_core::remote::host_sync::PeerSync;
+        use krill_core::remote::hosts::Host;
+        use krill_protocol::paths::SessionPaths;
+
+        use super::{Clock, wall_ms};
+        use crate::store_handle::StoreHandle;
+
+        let root = std::env::temp_dir().join(format!("krill-retry-clock-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let paths = SessionPaths::at(root.clone(), "clock-test");
+        fs::create_dir_all(&paths.root).unwrap();
+        let store = Arc::new(StoreHandle::new(&paths));
+        let host = Host {
+            id: Host::id_for(&[1; 32]),
+            name: "peer".into(),
+            public_key: [1; 32],
+            addresses: Vec::new(),
+            paired_at: 1,
+            removed_at: None,
+        };
+        store
+            .with(|db| {
+                db.upsert_host(&host)?;
+                db.save_peer_sync(
+                    &host.id,
+                    &PeerSync {
+                        retry_at: Some(1),
+                        ..PeerSync::default()
+                    },
+                )
+            })
+            .unwrap();
+        let (record, fired) = mpsc::channel();
+        let on_due = {
+            let store = Arc::clone(&store);
+            Arc::new(move |now: i64| {
+                let _claimed = store.with(|db| db.take_due_sync_retries(now)).unwrap();
+                record.send(now).unwrap();
+            })
+        };
+        let clock = Clock::new(Arc::clone(&store), on_due);
+        assert!(clock.inner.lock().worker.is_none());
+        clock.set_share_retries(true);
+        assert!(fired.recv_timeout(Duration::from_secs(3)).unwrap() <= wall_ms());
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while clock.inner.lock().signal.is_some() {
+            assert!(Instant::now() < deadline);
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert!(clock.inner.next_due().unwrap().is_none());
+        clock.shutdown();
+        drop(clock);
+        drop(store);
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
