@@ -1,5 +1,6 @@
 use std::cell::Cell;
 
+use krill_client::ClientError;
 use krill_client::connect::Client;
 use krill_client::layout::edit::{add_space, add_tab, close_tab, set_ratio, split_pane};
 use krill_client::layout::save::{SaveError, apply};
@@ -9,6 +10,7 @@ use krill_protocol::api::{
     self, Empty, KillParams, LsResult, TermId, TermReadParams, TermReadResult, TermState,
     TermWaitParams, TermWaitResult, WaitFor,
 };
+use krill_protocol::errors::REQUEST_CONFLICT;
 use krill_protocol::layout::{LAYOUT_GET, Layout, Node, SplitDir};
 
 use super::fixture::{Daemon, wait_for};
@@ -348,6 +350,40 @@ fn open_terminal_reports_terminal_left_after_cleanup_timeout() {
     assert_eq!(state(&client, terminal), Some(TermState::Running));
     assert_eq!(get(&client), base);
     end(&client, terminal);
+}
+
+#[test]
+fn open_terminal_discards_shell_after_request_conflict() {
+    let daemon = Daemon::started();
+    let client = daemon.connect();
+    let (base, space_id) = space(&client);
+    let tab_id = new_layout_id().unwrap();
+    let base = apply(&client, &base, &add_tab(&space_id, None, tab_id.clone())).unwrap();
+    // A close spends the request ID on another payload, so placing a shell under it conflicts.
+    let mut close = TerminalAction::new().unwrap();
+    let request = close.request_id().to_owned();
+    let (base, _) = close_with_layout(&client, &mut close, &base, &close_tab(&tab_id)).unwrap();
+    let mut action = TerminalAction::resume(request).unwrap();
+    let shell = ShellSpec::login("/tmp".into(), true);
+    let edit = |layout: &Layout, term| add_tab(&space_id, Some(term), new_layout_id()?)(layout);
+    let result = open_terminal(&client, &mut action, &base, &shell, &edit);
+    let left: Vec<TermId> = ls(&client)
+        .terms
+        .iter()
+        .filter(|term| term.state != TermState::Exited)
+        .map(|term| term.id)
+        .collect();
+    for id in &left {
+        end(&client, *id);
+    }
+    let Err(SaveError::Rpc(ClientError::Rpc(error))) = &result else {
+        unreachable!("expected a request conflict: {result:?}");
+    };
+    assert_eq!(error.message, REQUEST_CONFLICT);
+    assert!(!result.as_ref().is_err_and(SaveError::is_retryable));
+    assert_eq!(left, Vec::<TermId>::new());
+    assert_eq!(ls(&client).terms, []);
+    assert_eq!(get(&client), base);
 }
 
 fn ready(client: &Client, id: TermId) -> bool {

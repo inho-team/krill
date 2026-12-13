@@ -7,14 +7,12 @@
 use std::path::{Path, PathBuf};
 
 use krill_client::Client;
-use krill_client::ClientError;
 use krill_client::layout::edit::{add_space, add_tab, close_pane, close_tab, split_pane};
 use krill_client::layout::save::SaveError;
 use krill_client::layout::terminal::{self, ShellSpec, TerminalAction};
 use krill_client::layout::{EditError, PanePath};
 use krill_client::watch::Phase;
 use krill_protocol::api::TermId;
-use krill_protocol::errors::REQUEST_UNCONFIRMED;
 use krill_protocol::layout::{Layout, Node, SplitDir};
 
 /// What a terminal action does to the layout.
@@ -183,32 +181,14 @@ impl TerminalQueue {
     }
 }
 
-/// Returns whether `error` may have left the action half done, so it should run again.
-///
-/// The request ID makes a resend safe: the daemon replays a launch or placement it already made.
-#[must_use]
-pub fn is_retryable(error: &SaveError) -> bool {
-    if error.is_unavailable() {
-        return true;
-    }
-    match error {
-        SaveError::Rpc(ClientError::Rpc(error)) => error.message == REQUEST_UNCONFIRMED,
-        // The connection dropped before the reply, so the request may or may not have landed.
-        SaveError::Rpc(ClientError::DaemonExited | ClientError::Io(_) | ClientError::Timeout) => {
-            true
-        }
-        _ => false,
-    }
-}
-
 /// Runs `pending` against `base` on `client`; blocks, so call it off the UI thread.
 ///
 /// A new shell starts in the folder the action names: a login shell, `/bin/sh -l` when
 /// `remote`.
 ///
 /// # Errors
-/// Returns the [`SaveError`] of the failed launch, placement or close; [`is_retryable`] tells
-/// whether the same action should run again.
+/// Returns the [`SaveError`] of the failed launch, placement or close;
+/// [`SaveError::is_retryable`] tells whether the same action should run again.
 pub fn run(
     client: &Client,
     pending: &mut PendingAction,
@@ -406,20 +386,7 @@ mod tests {
     }
 
     #[test]
-    fn lost_or_unconfirmed_requests_are_retryable() {
-        use krill_protocol::rpc::RpcError;
-        let rpc = |code, message: &str| {
-            SaveError::Rpc(ClientError::Rpc(RpcError {
-                code,
-                message: message.to_owned(),
-                data: None,
-            }))
-        };
-        assert!(is_retryable(&SaveError::Rpc(ClientError::Unavailable)));
-        assert!(is_retryable(&SaveError::Rpc(ClientError::DaemonExited)));
-        assert!(is_retryable(&rpc(-32000, REQUEST_UNCONFIRMED)));
-        assert!(!is_retryable(&rpc(-32602, "invalid params")));
-        assert!(!is_retryable(&SaveError::Edit(EditError::Conflict)));
+    fn pending_closes_are_counted() {
         assert_eq!(
             pending_close_message(&[3, 4]).as_deref(),
             Some("터미널 2개가 아직 종료 중입니다")

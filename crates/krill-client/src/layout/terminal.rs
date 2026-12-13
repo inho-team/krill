@@ -25,12 +25,8 @@ use crate::connect::{Client, ClientError};
 const HANGUP_SIGNAL: i32 = 1;
 /// Time a discarded shell gets to exit after the hangup.
 const EXIT_WAIT_MS: u64 = 2000;
-/// Invalid-parameter RPC code; the daemon rejected the placement itself.
-const INVALID_PARAMS: i32 = -32602;
 /// Longest request ID the daemon accepts.
 const MAX_REQUEST_ID_BYTES: usize = 64;
-/// Method-not-found RPC code; the daemon cannot place terminals at all.
-const METHOD_NOT_FOUND: i32 = -32601;
 
 /// One user action that places or removes terminals, kept across retries.
 #[derive(Debug)]
@@ -135,15 +131,16 @@ fn local_shell() -> Vec<String> {
 ///
 /// The shell is launched only on the first call; later calls with the same action reuse it and
 /// resend the same placement, which the daemon replays. A stale revision reads the layout once
-/// and builds a new placement. When the placement is rejected for good, a shell the layout does
-/// not show is discarded before the error is returned, and the action should not be retried.
+/// and builds a new placement. When the placement fails with an error that is not
+/// [retryable](SaveError::is_retryable), a shell the layout does not show is discarded before the
+/// error is returned, and the action should not be retried.
 ///
 /// # Errors
 ///
 /// Returns [`SaveError::Edit`] if `edit` fails or the revision is stale twice
-/// ([`EditError::Conflict`]), and [`SaveError::Rpc`] if the launch or placement fails. An
-/// unavailable daemon or a `request_unconfirmed` launch can be retried with the same action.
-/// If the rejected terminal cannot be removed either, the placement error is wrapped in
+/// ([`EditError::Conflict`]), and [`SaveError::Rpc`] if the launch or placement fails. An error
+/// for which [`SaveError::is_retryable`] holds can be retried with the same action; the shell is
+/// kept for it. If a discarded terminal cannot be removed, the placement error is wrapped in
 /// [`SaveError::Unplaced`], which names the terminal still running outside every pane.
 pub fn open_terminal(
     client: &Client,
@@ -161,7 +158,8 @@ pub fn open_terminal(
     };
     match save(client, action, base, &|layout| edit(layout, id), Some(id)) {
         Ok(saved) => Ok((id, saved.layout)),
-        Err(error) if is_final(&error) => match discard_unplaced(client, id) {
+        // Only a retry would place the shell, so any other failure discards it.
+        Err(error) if !error.is_retryable() => match discard_unplaced(client, id) {
             Ok(()) => Err(error),
             Err(cleanup) => Err(SaveError::Unplaced {
                 error: Box::new(error),
@@ -329,16 +327,6 @@ fn send(
         action.request = Some(request);
     }
     Ok(result?)
-}
-
-fn is_final(error: &SaveError) -> bool {
-    match error {
-        SaveError::Edit(_) => true,
-        SaveError::Rpc(ClientError::Rpc(error)) => {
-            matches!(error.code, INVALID_PARAMS | METHOD_NOT_FOUND)
-        }
-        SaveError::Rpc(_) | SaveError::NotExited(_) | SaveError::Unplaced { .. } => false,
-    }
 }
 
 #[cfg(test)]

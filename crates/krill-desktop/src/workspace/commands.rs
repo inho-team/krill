@@ -172,7 +172,7 @@ impl Workspace {
                 self.show_finished(op, finished, window, cx);
             }
             Err(error) => {
-                let retry = actions::is_retryable(&error);
+                let retry = error.is_retryable();
                 // While reconnecting the status banner already explains the wait.
                 if !retry || self.phase == Phase::Live {
                     self.report(op, Some(actions::error_message(&error)));

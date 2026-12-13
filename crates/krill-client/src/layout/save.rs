@@ -4,6 +4,7 @@ use std::fmt;
 use std::time::Duration;
 
 use krill_protocol::api::{Empty, STALE_REV, TermId};
+use krill_protocol::errors::REQUEST_UNCONFIRMED;
 use krill_protocol::layout::{LAYOUT_GET, LAYOUT_SET, Layout, LayoutSetParams};
 
 use super::EditError;
@@ -41,6 +42,24 @@ impl SaveError {
         match self {
             Self::Rpc(ClientError::Unavailable) => true,
             Self::Rpc(ClientError::Rpc(error)) => error.code == UNAVAILABLE_CODE,
+            Self::Edit(_) | Self::Rpc(_) | Self::NotExited(_) | Self::Unplaced { .. } => false,
+        }
+    }
+
+    /// Returns whether the request may have been cut off midway, so it should be sent again.
+    ///
+    /// This covers an unavailable daemon, a `request_unconfirmed` reply, and a connection that
+    /// dropped or timed out before the reply. A resend with the same request ID is safe because
+    /// the daemon replays what it already did. Every other error is final for the request.
+    pub fn is_retryable(&self) -> bool {
+        if self.is_unavailable() {
+            return true;
+        }
+        match self {
+            Self::Rpc(ClientError::Rpc(error)) => error.message == REQUEST_UNCONFIRMED,
+            Self::Rpc(ClientError::DaemonExited | ClientError::Io(_) | ClientError::Timeout) => {
+                true
+            }
             Self::Edit(_) | Self::Rpc(_) | Self::NotExited(_) | Self::Unplaced { .. } => false,
         }
     }
@@ -135,4 +154,32 @@ fn attempt(
 
 pub(super) fn is_stale(error: &ClientError) -> bool {
     matches!(error, ClientError::Rpc(error) if error.code == STALE_REV)
+}
+
+#[cfg(test)]
+mod tests {
+    use krill_protocol::rpc::RpcError;
+
+    use super::*;
+
+    fn rpc(code: i32, message: &str) -> SaveError {
+        SaveError::Rpc(ClientError::Rpc(RpcError {
+            code,
+            message: message.to_owned(),
+            data: None,
+        }))
+    }
+
+    #[test]
+    fn lost_or_unconfirmed_requests_are_retryable() {
+        assert!(SaveError::Rpc(ClientError::Unavailable).is_retryable());
+        assert!(SaveError::Rpc(ClientError::DaemonExited).is_retryable());
+        assert!(SaveError::Rpc(ClientError::Timeout).is_retryable());
+        assert!(rpc(UNAVAILABLE_CODE, "unavailable").is_retryable());
+        assert!(rpc(-32000, REQUEST_UNCONFIRMED).is_retryable());
+        assert!(!rpc(-32602, "invalid params").is_retryable());
+        assert!(!rpc(-32003, krill_protocol::errors::REQUEST_CONFLICT).is_retryable());
+        assert!(!SaveError::Edit(EditError::Conflict).is_retryable());
+        assert!(!SaveError::NotExited(1).is_retryable());
+    }
 }
