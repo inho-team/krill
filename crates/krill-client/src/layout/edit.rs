@@ -550,6 +550,68 @@ mod tests {
     }
 
     #[test]
+    fn split_to_exactly_sixteen_panes_succeeds() {
+        let layout = layout_with(balanced(1, 15));
+        let out =
+            split_pane("t", vec![0, 0, 0, 0], SplitDir::Row, Some(1), None, None)(&layout).unwrap();
+        assert_eq!(panes(root_of(&out)).len(), 16);
+    }
+
+    #[test]
+    fn split_to_exactly_depth_eight_succeeds() {
+        let mut root = pane(Some(1));
+        for _ in 0..6 {
+            root = split(SplitDir::Row, 0.5, root, pane(None));
+        }
+        assert_eq!(depth(&root), 7);
+        let layout = layout_with(root);
+        let out = split_pane("t", vec![0; 6], SplitDir::Row, Some(1), None, None)(&layout).unwrap();
+        assert_eq!(depth(root_of(&out)), 8);
+    }
+
+    #[test]
+    fn set_ratio_targets_nested_split_only() {
+        let inner_a = split(SplitDir::Row, 0.4, pane(Some(1)), pane(Some(2)));
+        let inner_b = split(SplitDir::Column, 0.6, pane(Some(3)), pane(Some(4)));
+        let root = split(SplitDir::Row, 0.5, inner_a.clone(), inner_b.clone());
+        let layout = layout_with(root);
+
+        let out = set_ratio("t", vec![1], 0.8)(&layout).unwrap();
+        let expected = split(
+            SplitDir::Row,
+            0.5,
+            inner_a.clone(),
+            split(SplitDir::Column, 0.8, pane(Some(3)), pane(Some(4))),
+        );
+        assert_eq!(root_of(&out), &expected);
+
+        let out = set_ratio("t", vec![0], 0.2)(&layout).unwrap();
+        let expected = split(
+            SplitDir::Row,
+            0.5,
+            split(SplitDir::Row, 0.2, pane(Some(1)), pane(Some(2))),
+            inner_b,
+        );
+        assert_eq!(root_of(&out), &expected);
+
+        let deep = split(SplitDir::Row, 0.5, pane(Some(9)), inner_a);
+        let layout = layout_with(split(SplitDir::Column, 0.3, pane(Some(8)), deep));
+        let out = set_ratio("t", vec![1, 1], 0.7)(&layout).unwrap();
+        let expected = split(
+            SplitDir::Column,
+            0.3,
+            pane(Some(8)),
+            split(
+                SplitDir::Row,
+                0.5,
+                pane(Some(9)),
+                split(SplitDir::Row, 0.7, pane(Some(1)), pane(Some(2))),
+            ),
+        );
+        assert_eq!(root_of(&out), &expected);
+    }
+
+    #[test]
     fn rename_trims_and_empty_becomes_none() {
         let layout = layout_with(pane(None));
         let named = rename_tab("t", "  build  ")(&layout).unwrap();
