@@ -343,7 +343,7 @@ fn owner_side_direct_edit_unchanged() {
     assert!(!log.contains("Krill-Edit:"));
 }
 
-fn start_replica(a: &mut Fixture, b: &mut Fixture) {
+pub(super) fn start_replica(a: &mut Fixture, b: &mut Fixture) {
     let address = a.start_listener();
     b.restore_loopback_listener();
     b.register(a, vec![address]);
@@ -391,7 +391,7 @@ fn conflict_items(client: &mut Client) -> Vec<Value> {
         .collect()
 }
 
-fn conflict_item(client: &mut Client) -> Value {
+pub(super) fn conflict_item(client: &mut Client) -> Value {
     let mut item = None;
     until(|| {
         item = conflict_items(client).into_iter().next();

@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use super::super::Client;
 use super::{Fixture, MAIN, git, until, until_exchange};
 
-fn secretary(client: &mut Client) {
+pub(super) fn secretary(client: &mut Client) {
     let _bot = client.call(
         "bots.bot_create",
         json!({
@@ -23,7 +23,7 @@ fn secretary(client: &mut Client) {
     );
 }
 
-fn note(client: &mut Client, body: &str) -> i64 {
+pub(super) fn note(client: &mut Client, body: &str) -> i64 {
     client
         .call(
             "wiki.note",
@@ -50,14 +50,14 @@ fn show(client: &mut Client, host: &Fixture, epoch: u64) {
     );
 }
 
-fn handover(client: &mut Client, host: &Fixture, drop_pending: bool) -> Value {
+pub(super) fn handover(client: &mut Client, host: &Fixture, drop_pending: bool) -> Value {
     client.call(
         WIKI_CURATOR_HANDOVER,
         json!({"to": host.id(), "drop_pending": drop_pending}),
     )
 }
 
-fn owner_ref(host: &Fixture) -> String {
+pub(super) fn owner_ref(host: &Fixture) -> String {
     format!("refs/krill/hosts/{}", host.id())
 }
 
@@ -75,7 +75,7 @@ fn pair_with_secretaries() -> (Fixture, Fixture, Client) {
     (a, b, owner)
 }
 
-fn start_curate(client: &mut Client) -> i64 {
+pub(super) fn start_curate(client: &mut Client) -> i64 {
     let jobs = client.call("bots.job_list", json!({"bot":"secretary"}));
     let id = jobs
         .get("jobs")
@@ -95,18 +95,23 @@ fn start_curate(client: &mut Client) -> i64 {
     result.get("run_id").and_then(Value::as_i64).unwrap()
 }
 
+pub(super) fn curate_outcome(store: &mut Store, run: i64) -> (String, Option<String>) {
+    store
+        .tx(|tx| {
+            Ok(tx.query_row(
+                "SELECT status, summary FROM job_runs WHERE id = ?1",
+                [run],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )?)
+        })
+        .unwrap()
+}
+
 fn skipped(host: &Fixture, run: i64, reason: &str) {
+    let mut store = store(host);
     until(|| {
-        store(host)
-            .tx(|tx| {
-                let (status, summary): (String, Option<String>) = tx.query_row(
-                    "SELECT status, summary FROM job_runs WHERE id = ?1",
-                    [run],
-                    |row| Ok((row.get(0)?, row.get(1)?)),
-                )?;
-                Ok(status == "skipped" && summary.as_deref() == Some(reason))
-            })
-            .unwrap()
+        let (status, summary) = curate_outcome(&mut store, run);
+        status == "skipped" && summary.as_deref() == Some(reason)
     });
 }
 
@@ -241,7 +246,7 @@ fn inherited_batch_date_blocks_direct_proposal() {
     assert!(store(&a).tx(ledger::pending_batch).unwrap().is_none());
 }
 
-fn bind_secretary(host: &Fixture) {
+pub(super) fn bind_secretary(host: &Fixture) {
     store(host)
         .write(|tx| registry::set_home_terminal(tx, "secretary", Some(77)))
         .unwrap();

@@ -32,6 +32,8 @@ use std::sync::atomic::Ordering;
 const MAIN: &str = "refs/heads/main";
 const WAIT: Duration = Duration::from_secs(15);
 
+#[path = "acceptance.rs"]
+mod acceptance;
 #[path = "curator.rs"]
 mod curator;
 
@@ -402,6 +404,7 @@ struct Fixture {
     name: String,
     identity: KeyPair,
     child: Option<Child>,
+    process_timeout: Duration,
 }
 
 impl Fixture {
@@ -421,6 +424,7 @@ impl Fixture {
             name: name.into(),
             identity,
             child: None,
+            process_timeout: WAIT,
         };
         fs::create_dir_all(fixture.wiki()).unwrap();
         git(&fixture.wiki(), &["init", "-b", "main"]);
@@ -497,35 +501,54 @@ impl Fixture {
     }
 
     fn start(&mut self) -> Client {
-        self.child = Some(
-            Command::new(env!("CARGO_BIN_EXE_krill-daemon"))
-                .args(["serve", "--build-id", "sync-fixture"])
-                .env("KRILL_HOME", &self.root)
-                .env("KRILL_SESSION", "default")
-                .env("KRILL_WIKI_DIR", self.wiki())
-                .env("KRILL_HOSTS_DIR", self.root.join("hosts"))
-                .env("KRILL_BOTS_DIR", self.root.join("bots"))
-                .spawn()
-                .unwrap(),
-        );
+        self.start_configured(self.process_timeout, |_| {})
+    }
+
+    fn start_configured(
+        &mut self,
+        timeout: Duration,
+        configure: impl FnOnce(&mut Command),
+    ) -> Client {
+        assert!(self.child.is_none());
+        let mut command = Command::new(env!("CARGO_BIN_EXE_krill-daemon"));
+        let _configured = command
+            .args(["serve", "--build-id", "sync-fixture"])
+            .env("KRILL_HOME", &self.root)
+            .env("KRILL_SESSION", "default")
+            .env("KRILL_WIKI_DIR", self.wiki())
+            .env("KRILL_HOSTS_DIR", self.root.join("hosts"))
+            .env("KRILL_BOTS_DIR", self.root.join("bots"));
+        configure(&mut command);
+        self.child = Some(command.spawn().unwrap());
+        self.process_timeout = timeout;
         let mut socket = None;
-        until(|| {
+        until_for(timeout, || {
+            assert!(
+                self.child.as_mut().unwrap().try_wait().unwrap().is_none(),
+                "daemon stopped before listening"
+            );
             socket = UnixStream::connect(&self.paths.core_sock).ok();
             socket.is_some()
         });
-        let mut client = Client::new(socket.unwrap());
+        let rpc_timeout = timeout.max(TIMEOUT);
+        let mut client = fixture_client(socket.unwrap(), rpc_timeout);
         // The socket is bound before the server restores the shared wiki and accepts RPCs.
         client
             .stream
-            .set_read_timeout(Some(Duration::from_mins(2)))
+            .set_read_timeout(Some(rpc_timeout.max(Duration::from_mins(2))))
             .unwrap();
         let _hello = client.hello(PROTOCOL).unwrap();
-        client.stream.set_read_timeout(Some(TIMEOUT)).unwrap();
+        client.stream.set_read_timeout(Some(rpc_timeout)).unwrap();
         client
     }
 
     fn desktop(&self) -> Client {
-        let mut client = Client::new(UnixStream::connect(&self.paths.core_sock).unwrap());
+        self.desktop_with_timeout(TIMEOUT)
+    }
+
+    fn desktop_with_timeout(&self, timeout: Duration) -> Client {
+        let mut client =
+            fixture_client(UnixStream::connect(&self.paths.core_sock).unwrap(), timeout);
         let _hello = client.call("hello", json!({
             "protocol": PROTOCOL, "build_id": "test-app", "methods": [], "client_kind": "desktop"
         }));
@@ -541,7 +564,12 @@ impl Fixture {
 
     fn start_listener(&mut self) -> String {
         self.restore_loopback_listener();
-        let status = self.start().call(api::REMOTE_STATUS, json!({}));
+        let mut client = self.start();
+        self.persist_listener(&mut client)
+    }
+
+    fn persist_listener(&self, client: &mut Client) -> String {
+        let status = client.call(api::REMOTE_STATUS, json!({}));
         let address = status
             .get("listen")
             .and_then(serde_json::Value::as_str)
@@ -555,7 +583,7 @@ impl Fixture {
     }
 
     fn stop(&mut self) {
-        stop_fixture(self.child.take(), WAIT);
+        stop_fixture(self.child.take(), self.process_timeout);
     }
 
     fn register(&self, peer: &Self, addresses: Vec<String>) {
@@ -689,6 +717,13 @@ impl Fixture {
         assert!(matches!(reply, IntroReply::HostAccepted { .. }));
         Wire { socket, secure }
     }
+}
+
+fn fixture_client(socket: UnixStream, timeout: Duration) -> Client {
+    let client = Client::new(socket);
+    client.stream.set_read_timeout(Some(timeout)).unwrap();
+    client.stream.set_write_timeout(Some(timeout)).unwrap();
+    client
 }
 
 impl Drop for Fixture {
