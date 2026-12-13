@@ -54,10 +54,6 @@ fn share_methods_report_unknown_until_implemented() {
     let client = RpcClient::connect_as(&options, Some("desktop")).unwrap();
     let advertised = &client.hello().unwrap().methods;
     for method in [
-        "hosts.offer",
-        "hosts.join",
-        "hosts.list",
-        "hosts.remove",
         "wiki.curator_show",
         "wiki.curator_handover",
         "wiki.curator_takeover",

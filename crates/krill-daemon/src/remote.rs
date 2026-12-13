@@ -8,6 +8,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use krill_core::remote::hosts::{Host, MAX_HOST_ADDRESSES, clean_name};
 use krill_core::remote::load_or_create_identity;
 use krill_protocol::api::{
     RemoteDevice, RemoteDevicesResult, RemotePairOfferResult, RemoteStatusResult,
@@ -16,6 +17,7 @@ use krill_protocol::paths::SessionPaths;
 use krill_protocol::push::PushScreen;
 use krill_protocol::remote::{DEFAULT_PORT, KeyPair, OfferRole, PairOffer};
 use krill_protocol::rpc::RpcError;
+use krill_protocol::{errors, hosts::HostsOfferResult};
 use serde::{Deserialize, Serialize};
 
 use crate::server::Server;
@@ -27,7 +29,7 @@ mod session;
 
 use listener::{Active, Retired};
 
-const MAX_CANDIDATES: usize = 8;
+const MAX_CANDIDATES: usize = MAX_HOST_ADDRESSES;
 
 pub(crate) struct Remote {
     paths: SessionPaths,
@@ -180,6 +182,24 @@ impl Remote {
     }
 
     pub(crate) fn offer(&self, store: &StoreHandle) -> Result<RemotePairOfferResult, RpcError> {
+        let offer = self.make_offer(store, OfferRole::Device)?;
+        Ok(RemotePairOfferResult {
+            uri: offer.to_uri(),
+            addresses: offer.addresses,
+            expires_at: offer.expires_at,
+        })
+    }
+
+    pub(crate) fn host_offer(&self, store: &StoreHandle) -> Result<HostsOfferResult, RpcError> {
+        let offer = self.make_offer(store, OfferRole::Host)?;
+        Ok(HostsOfferResult {
+            uri: offer.to_uri(),
+            addresses: offer.addresses,
+            expires_at: offer.expires_at,
+        })
+    }
+
+    fn make_offer(&self, store: &StoreHandle, role: OfferRole) -> Result<PairOffer, RpcError> {
         let state = lock(&self.state);
         let active = state
             .running()
@@ -187,20 +207,48 @@ impl Remote {
         let addresses = candidates(active.address).map_err(request_failed)?;
         let secret = KeyPair::generate().map_err(request_failed)?.private;
         let expires_at = store
-            .with(|db| db.create_offer(&secret, now()))
+            .with(|db| db.create_offer_with_role(&secret, now(), role))
             .map_err(request_failed)?;
-        let offer = PairOffer {
-            role: OfferRole::Device,
+        Ok(PairOffer {
+            role,
             addresses,
             daemon_key: active.public_key,
             secret,
             expires_at,
-        };
-        Ok(RemotePairOfferResult {
-            uri: offer.to_uri(),
-            addresses: offer.addresses,
-            expires_at,
         })
+    }
+
+    pub(crate) fn identity(&self) -> io::Result<KeyPair> {
+        load_or_create_identity(&self.paths.remote_identity())
+    }
+
+    pub(crate) fn host_addresses(&self) -> io::Result<Vec<String>> {
+        let listen = lock(&self.state).running().map(|listener| listener.address);
+        listen.map_or_else(|| Ok(Vec::new()), candidates)
+    }
+
+    pub(crate) fn listening(&self) -> bool {
+        lock(&self.state).running().is_some()
+    }
+
+    pub(crate) fn remove_host(&self, store: &StoreHandle, name: &str) -> Result<(), RpcError> {
+        let state = lock(&self.state);
+        let peers = state.active.as_ref().map(|active| active.peers.registry());
+        let id = store
+            .with(|db| {
+                if let Some(host) = db.host_by_name(name)?
+                    && db.remove_host(&host.id, now())?
+                {
+                    return Ok(Some(host.id));
+                }
+                Ok(None)
+            })
+            .map_err(request_failed)?
+            .ok_or_else(|| rpc_error(-32000, errors::HOST_NOT_FOUND))?;
+        if let Some(peers) = peers {
+            peers.disconnect_host(&id);
+        }
+        Ok(())
     }
 
     pub(crate) fn devices(&self, store: &StoreHandle) -> Result<RemoteDevicesResult, RpcError> {
@@ -258,9 +306,20 @@ impl Remote {
     }
 
     fn start(&self, listen: SocketAddr) -> io::Result<Active> {
-        let identity = load_or_create_identity(&self.paths.remote_identity())?;
+        let identity = self.identity()?;
         Active::start(listen, Arc::new(identity), self.server.clone())
     }
+}
+
+pub(crate) fn host_name(key: &[u8; 32]) -> String {
+    let name = rustix::system::uname();
+    let short = name
+        .nodename()
+        .to_str()
+        .ok()
+        .and_then(|name| name.split('.').next())
+        .and_then(clean_name);
+    short.map_or_else(|| Host::id_for(key), str::to_owned)
 }
 
 impl State {

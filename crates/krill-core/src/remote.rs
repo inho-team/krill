@@ -11,7 +11,8 @@ use std::path::Path;
 #[cfg(unix)]
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 
-use krill_protocol::remote::{KeyPair, OFFER_TTL_SECS};
+use krill_protocol::errors::HOST_OFFER_ROLE;
+use krill_protocol::remote::{KeyPair, OFFER_TTL_SECS, OfferRole};
 use rusqlite::types::Type;
 use rusqlite::{OptionalExtension, Row, Transaction, TransactionBehavior, params};
 use sha2::{Digest, Sha256};
@@ -52,11 +53,24 @@ impl Store {
     /// # Errors
     /// Returns an error if the offer cannot be inserted.
     pub fn create_offer(&self, secret: &[u8; 32], now: u64) -> Result<u64, StoreError> {
+        self.create_offer_with_role(secret, now, OfferRole::Device)
+    }
+
+    /// Store a hashed pairing secret restricted to the given peer role.
+    ///
+    /// # Errors
+    /// Returns an error if the offer cannot be inserted.
+    pub fn create_offer_with_role(
+        &self,
+        secret: &[u8; 32],
+        now: u64,
+        role: OfferRole,
+    ) -> Result<u64, StoreError> {
         let expires_at = now.saturating_add(OFFER_TTL_SECS);
         let hash: [u8; 32] = Sha256::digest(secret).into();
         let _rows = self.connection().execute(
-            "INSERT INTO pair_offers (secret_hash, expires_at) VALUES (?1, ?2)",
-            params![hash, sql_time(expires_at)?],
+            "INSERT INTO pair_offers (secret_hash, expires_at, role) VALUES (?1, ?2, ?3)",
+            params![hash, sql_time(expires_at)?, role_name(role)],
         )?;
         Ok(expires_at)
     }
@@ -73,33 +87,25 @@ impl Store {
         now: u64,
     ) -> Result<Redeem, StoreError> {
         let now = sql_time(now)?;
-        let hash: [u8; 32] = Sha256::digest(secret).into();
         let tx = Transaction::new_unchecked(self.connection(), TransactionBehavior::Immediate)?;
-        let offer = tx
-            .query_row(
-                "SELECT expires_at, used_at IS NOT NULL, used_by FROM pair_offers WHERE secret_hash = ?1",
-                [hash],
-                |row| Ok((row.get::<_, i64>(0)?, row.get::<_, bool>(1)?, row.get::<_, Option<[u8; 32]>>(2)?)),
-            )
-            .optional()?;
-        let Some((expires, used, owner)) = offer else {
+        let Some(offer) = StoredOffer::find(&tx, secret)? else {
             return Ok(Redeem::Rejected("unknown_offer"));
         };
-        if used {
-            if owner.as_ref() == Some(public_key)
+        if !offer.for_role(OfferRole::Device) || hosts::registered_key(&tx, public_key)? {
+            return Ok(Redeem::Rejected(HOST_OFFER_ROLE));
+        }
+        if offer.used {
+            if offer.owner.as_ref() == Some(public_key)
                 && let Some(device) = self.device_by_key(public_key)?
             {
                 return Ok(Redeem::Paired(device));
             }
             return Ok(Redeem::Rejected("used"));
         }
-        if expires <= now {
+        if offer.expires_at <= now {
             return Ok(Redeem::Rejected("expired"));
         }
-        let _rows = tx.execute(
-            "UPDATE pair_offers SET used_at = ?2, used_by = ?3 WHERE secret_hash = ?1",
-            params![hash, now, public_key],
-        )?;
+        offer.consume(&tx, public_key, now)?;
         let id = format!("d_{}", key_prefix(public_key));
         let device = tx.query_row(
             &format!(
@@ -219,6 +225,54 @@ impl Store {
     }
 }
 
+struct StoredOffer {
+    hash: [u8; 32],
+    expires_at: i64,
+    used: bool,
+    owner: Option<[u8; 32]>,
+    role: String,
+}
+
+impl StoredOffer {
+    fn find(tx: &Transaction<'_>, secret: &[u8; 32]) -> rusqlite::Result<Option<Self>> {
+        let hash: [u8; 32] = Sha256::digest(secret).into();
+        tx.query_row(
+            "SELECT expires_at, used_at IS NOT NULL, used_by, role
+             FROM pair_offers WHERE secret_hash = ?1",
+            [hash],
+            |row| {
+                Ok(Self {
+                    hash,
+                    expires_at: row.get(0)?,
+                    used: row.get(1)?,
+                    owner: row.get(2)?,
+                    role: row.get(3)?,
+                })
+            },
+        )
+        .optional()
+    }
+
+    fn consume(&self, tx: &Transaction<'_>, key: &[u8; 32], now: i64) -> rusqlite::Result<()> {
+        let _rows = tx.execute(
+            "UPDATE pair_offers SET used_at = ?2, used_by = ?3 WHERE secret_hash = ?1",
+            params![self.hash, now, key],
+        )?;
+        Ok(())
+    }
+
+    fn for_role(&self, role: OfferRole) -> bool {
+        self.role == role_name(role)
+    }
+}
+
+const fn role_name(role: OfferRole) -> &'static str {
+    match role {
+        OfferRole::Device => "device",
+        OfferRole::Host => "host",
+    }
+}
+
 fn device_from_row(row: &Row<'_>) -> rusqlite::Result<Device> {
     Ok(Device {
         id: row.get(0)?,
@@ -243,7 +297,7 @@ fn read_time(time: i64, column: usize) -> rusqlite::Result<u64> {
     })
 }
 
-fn key_prefix(key: &[u8; 32]) -> String {
+pub(crate) fn key_prefix(key: &[u8; 32]) -> String {
     let mut hex = String::with_capacity(12);
     for byte in Sha256::digest(key).iter().take(6) {
         let _result = write!(hex, "{byte:02x}");

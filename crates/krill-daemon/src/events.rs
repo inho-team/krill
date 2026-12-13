@@ -114,6 +114,8 @@ fn convert(event: RuntimeEvent) -> Event {
                 kind: kind.into(),
                 batch: Some(batch),
             },
+            #[cfg(unix)]
+            DomainEvent::HostsChanged => Event::HostsChanged,
         },
         RuntimeEvent::Agent { id } => Event::Agent { id: id.0 },
         RuntimeEvent::Layout { rev } => Event::Layout { rev },

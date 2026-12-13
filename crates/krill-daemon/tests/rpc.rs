@@ -42,6 +42,8 @@ mod editor_resources;
 mod files;
 #[path = "rpc/git.rs"]
 mod git;
+#[path = "rpc/hosts.rs"]
+mod hosts;
 #[path = "rpc/layout.rs"]
 mod layout;
 #[path = "rpc/lsp.rs"]
