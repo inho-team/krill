@@ -24,7 +24,7 @@
 - 성숙도 3단계 나머지(사용량 한도 관측 시각·출처·실패, 잠자기 방지 갱신·재시도, Unix 포어그라운드 그룹 종료, macOS computer use 권한 확인 공유·기한)
 - 기기 연결 상태 Rust 이전(MachineWatch: Dart `MachineState`의 상태 기계를 `krill-client::watch`로, Windows 실기 미확인)
 
-**남은 계획:**
+**남은 계획:** orca 상세 비교와 단계별 순서는 [로드맵](roadmap.md)에 정리했다.
 
 - 성숙도 2단계 화면 항목과 내장 브라우저 탭 수명주기(Rust 데스크톱으로 넘김), 4단계 공유 위키(구현 계획 PR #19 검토 중, [계획](maturity/plan.md))
 - Rust 데스크톱 전환 3단계 이후(gpui `krill-desktop`, [설계](../superpowers/specs/2026-12-11-krill-rust-desktop-design.md))
