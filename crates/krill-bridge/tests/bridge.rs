@@ -25,6 +25,9 @@ use krill_protocol::holder::{self, CoreHello, Msg};
 use krill_protocol::remote::{MAX_OFFER_FAILURES, PairOffer};
 use serde_json::{Value, json};
 
+#[path = "bridge/typed_chat.rs"]
+mod typed_chat;
+
 const TIMEOUT: Duration = Duration::from_secs(10);
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 static RPC_RUNTIME: LazyLock<SimpleAsyncRuntime> = LazyLock::new(SimpleAsyncRuntime::default);

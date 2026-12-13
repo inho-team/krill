@@ -3,10 +3,13 @@
 
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
+import 'api/chat.dart';
 import 'api/editor.dart';
 import 'api/editor/lsp.dart';
 import 'api/machines.dart';
+import 'api/push.dart';
 import 'api/session.dart';
+import 'api/term_size.dart';
 import 'api/terminal.dart';
 import 'api/watch.dart';
 
@@ -223,6 +226,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PrepareRename dco_decode_box_autoadd_prepare_rename(dynamic raw);
 
   @protected
+  PushScreenView dco_decode_box_autoadd_push_screen_view(dynamic raw);
+
+  @protected
   Range dco_decode_box_autoadd_range(dynamic raw);
 
   @protected
@@ -233,6 +239,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SignatureHelp dco_decode_box_autoadd_signature_help(dynamic raw);
+
+  @protected
+  SizePolicyView dco_decode_box_autoadd_size_policy_view(dynamic raw);
 
   @protected
   TextEdit dco_decode_box_autoadd_text_edit(dynamic raw);
@@ -254,6 +263,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Change dco_decode_change(dynamic raw);
+
+  @protected
+  ChatItemView dco_decode_chat_item_view(dynamic raw);
+
+  @protected
+  ChatPageView dco_decode_chat_page_view(dynamic raw);
+
+  @protected
+  ChatReplyView dco_decode_chat_reply_view(dynamic raw);
+
+  @protected
+  ChatRoleView dco_decode_chat_role_view(dynamic raw);
+
+  @protected
+  ChatRowView dco_decode_chat_row_view(dynamic raw);
 
   @protected
   CodeAction dco_decode_code_action(dynamic raw);
@@ -305,6 +329,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<Change> dco_decode_list_change(dynamic raw);
+
+  @protected
+  List<ChatRowView> dco_decode_list_chat_row_view(dynamic raw);
 
   @protected
   List<CodeAction> dco_decode_list_code_action(dynamic raw);
@@ -427,6 +454,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PrepareRename? dco_decode_opt_box_autoadd_prepare_rename(dynamic raw);
 
   @protected
+  PushScreenView? dco_decode_opt_box_autoadd_push_screen_view(dynamic raw);
+
+  @protected
   Range? dco_decode_opt_box_autoadd_range(dynamic raw);
 
   @protected
@@ -437,6 +467,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SignatureHelp? dco_decode_opt_box_autoadd_signature_help(dynamic raw);
+
+  @protected
+  SizePolicyView? dco_decode_opt_box_autoadd_size_policy_view(dynamic raw);
 
   @protected
   TextEdit? dco_decode_opt_box_autoadd_text_edit(dynamic raw);
@@ -475,6 +508,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PrepareRename dco_decode_prepare_rename(dynamic raw);
 
   @protected
+  PushInfoView dco_decode_push_info_view(dynamic raw);
+
+  @protected
+  PushScreenView dco_decode_push_screen_view(dynamic raw);
+
+  @protected
   Range dco_decode_range(dynamic raw);
 
   @protected
@@ -494,6 +533,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SignatureHelp dco_decode_signature_help(dynamic raw);
+
+  @protected
+  SizePolicyView dco_decode_size_policy_view(dynamic raw);
 
   @protected
   Span dco_decode_span(dynamic raw);
@@ -718,6 +760,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  PushScreenView sse_decode_box_autoadd_push_screen_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Range sse_decode_box_autoadd_range(SseDeserializer deserializer);
 
   @protected
@@ -732,6 +779,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SignatureHelp sse_decode_box_autoadd_signature_help(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SizePolicyView sse_decode_box_autoadd_size_policy_view(
     SseDeserializer deserializer,
   );
 
@@ -757,6 +809,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Change sse_decode_change(SseDeserializer deserializer);
+
+  @protected
+  ChatItemView sse_decode_chat_item_view(SseDeserializer deserializer);
+
+  @protected
+  ChatPageView sse_decode_chat_page_view(SseDeserializer deserializer);
+
+  @protected
+  ChatReplyView sse_decode_chat_reply_view(SseDeserializer deserializer);
+
+  @protected
+  ChatRoleView sse_decode_chat_role_view(SseDeserializer deserializer);
+
+  @protected
+  ChatRowView sse_decode_chat_row_view(SseDeserializer deserializer);
 
   @protected
   CodeAction sse_decode_code_action(SseDeserializer deserializer);
@@ -808,6 +875,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<Change> sse_decode_list_change(SseDeserializer deserializer);
+
+  @protected
+  List<ChatRowView> sse_decode_list_chat_row_view(SseDeserializer deserializer);
 
   @protected
   List<CodeAction> sse_decode_list_code_action(SseDeserializer deserializer);
@@ -940,6 +1010,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  PushScreenView? sse_decode_opt_box_autoadd_push_screen_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Range? sse_decode_opt_box_autoadd_range(SseDeserializer deserializer);
 
   @protected
@@ -954,6 +1029,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SignatureHelp? sse_decode_opt_box_autoadd_signature_help(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SizePolicyView? sse_decode_opt_box_autoadd_size_policy_view(
     SseDeserializer deserializer,
   );
 
@@ -996,6 +1076,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PrepareRename sse_decode_prepare_rename(SseDeserializer deserializer);
 
   @protected
+  PushInfoView sse_decode_push_info_view(SseDeserializer deserializer);
+
+  @protected
+  PushScreenView sse_decode_push_screen_view(SseDeserializer deserializer);
+
+  @protected
   Range sse_decode_range(SseDeserializer deserializer);
 
   @protected
@@ -1015,6 +1101,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SignatureHelp sse_decode_signature_help(SseDeserializer deserializer);
+
+  @protected
+  SizePolicyView sse_decode_size_policy_view(SseDeserializer deserializer);
 
   @protected
   Span sse_decode_span(SseDeserializer deserializer);
@@ -1276,6 +1365,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_push_screen_view(
+    PushScreenView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_range(Range self, SseSerializer serializer);
 
   @protected
@@ -1293,6 +1388,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_signature_help(
     SignatureHelp self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_size_policy_view(
+    SizePolicyView self,
     SseSerializer serializer,
   );
 
@@ -1325,6 +1426,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_change(Change self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_chat_item_view(ChatItemView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_chat_page_view(ChatPageView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_chat_reply_view(ChatReplyView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_chat_role_view(ChatRoleView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_chat_row_view(ChatRowView self, SseSerializer serializer);
 
   @protected
   void sse_encode_code_action(CodeAction self, SseSerializer serializer);
@@ -1385,6 +1501,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_change(List<Change> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_chat_row_view(
+    List<ChatRowView> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_code_action(
@@ -1572,6 +1694,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_push_screen_view(
+    PushScreenView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_range(Range? self, SseSerializer serializer);
 
   @protected
@@ -1589,6 +1717,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_signature_help(
     SignatureHelp? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_size_policy_view(
+    SizePolicyView? self,
     SseSerializer serializer,
   );
 
@@ -1638,6 +1772,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_prepare_rename(PrepareRename self, SseSerializer serializer);
 
   @protected
+  void sse_encode_push_info_view(PushInfoView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_push_screen_view(
+    PushScreenView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_range(Range self, SseSerializer serializer);
 
   @protected
@@ -1663,6 +1806,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_signature_help(SignatureHelp self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_size_policy_view(
+    SizePolicyView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_span(Span self, SseSerializer serializer);

@@ -1,7 +1,11 @@
 //! Public API exported to Flutter.
 
+pub mod chat;
 pub mod editor;
 pub mod machines;
+pub mod push;
+pub(crate) mod rpc;
 pub mod session;
+pub mod term_size;
 pub mod terminal;
 pub mod watch;

@@ -89,14 +89,25 @@ impl Session {
     /// Also returns an error if JSON or transport fails.
     pub async fn call(&self, method: String, params_json: String) -> Result<String> {
         let params: Value = serde_json::from_slice(&params_json.into_bytes())?;
+        let response = self.call_value(method, params).await?;
+        Ok(serde_json::to_string(&response)?)
+    }
+
+    /// Invokes a method with decoded JSON parameters and returns the decoded result.
+    ///
+    /// Shares timeouts and error formatting with [`Self::call`].
+    ///
+    /// # Errors
+    /// Returns `rpc:<code>:<message>` on rejection, or an error if the transport fails.
+    pub(crate) async fn call_value(&self, method: String, params: Value) -> Result<Value> {
         let timeout = rpc_timeout(&method);
         let terminal_mutation = matches!(
             method.as_str(),
             krill_protocol::api::TERM_RUN_IDEMPOTENT | krill_protocol::layout::LAYOUT_TERMINAL_SET
         );
-        let client = Arc::clone(&self.client);
+        let client = Arc::clone(self.client());
         // Waiting for a deferred LSP reply must leave the bridge's workers free.
-        let response = spawn_blocking_with(move || client.call_json(method, params, timeout), ())
+        spawn_blocking_with(move || client.call_json(method, params, timeout), ())
             .await?
             .map_err(|error| {
                 if terminal_mutation && transport_unconfirmed(&error) {
@@ -104,8 +115,12 @@ impl Session {
                 } else {
                     rpc_error(error)
                 }
-            })?;
-        Ok(serde_json::to_string(&response)?)
+            })
+    }
+
+    /// The underlying daemon client, shared with typed call helpers.
+    pub(crate) fn client(&self) -> &Arc<Client> {
+        &self.client
     }
 
     /// Opens a stream of daemon event lines, including the initial snapshot.

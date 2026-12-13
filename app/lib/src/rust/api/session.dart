@@ -4,12 +4,15 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'chat.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+import 'push.dart';
+import 'term_size.dart';
 import 'terminal.dart';
 
-// These functions are ignored because they are not marked as `pub`: `attach_as`, `installed_daemon`, `new`, `open_client`, `rpc_error`, `rpc_timeout`, `transport_unconfirmed`
+// These functions are ignored because they are not marked as `pub`: `attach_as`, `call_value`, `client`, `installed_daemon`, `new`, `open_client`, `rpc_error`, `rpc_timeout`, `transport_unconfirmed`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `drop`
 
 /// Connects to a local or previously paired daemon.
@@ -64,11 +67,96 @@ abstract class Session implements RustOpaqueInterface {
   /// Returns an error if the subscription cannot be opened.
   Future<Subscription> chat({required int id, BigInt? cursor});
 
+  /// Reads one page of an agent's normalized transcript.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the request,
+  /// `range:<field>:<value>` when a cursor does not fit an integer, or
+  /// `decode:chat.history:<error>` when the page is malformed.
+  Future<ChatPageView> chatHistory({
+    required int id,
+    PlatformInt64? before,
+    String? session,
+  });
+
+  /// Pastes a reply into the agent terminal.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the reply.
+  Future<ChatReplyView> chatReply({
+    required int id,
+    required String text,
+    required bool confirm,
+  });
+
   /// Opens a stream of daemon event lines, including the initial snapshot.
   ///
   /// # Errors
   /// Returns an error if the subscription cannot be opened.
   Future<Subscription> events();
+
+  /// Answers a numbered dialog displayed by the agent.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the dialog changed or the daemon
+  /// rejects the answer, or `range:index:<value>` for an index above 255.
+  Future<void> promptAnswer({
+    required int id,
+    required int index,
+    required String expect,
+  });
+
+  /// Reads the gateway URL and signing key used to register a push handle.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
+  Future<PushInfoView> pushInfo();
+
+  /// Associates a gateway handle with this device.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the handle.
+  Future<void> pushRegister({required String handle});
+
+  /// Clears this device's gateway handle.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
+  Future<void> pushUnregister();
+
+  /// Reports the foreground screen, or none when backgrounded.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
+  Future<void> pushView({PushScreenView? screen});
+
+  /// Sends raw input bytes to a terminal.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the input.
+  Future<void> sendBytes({required int id, required List<int> bytes});
+
+  /// Reads the policy that applies when the phone leaves a terminal.
+  ///
+  /// With no `id`, reads the computer default.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
+  Future<SizePolicyView> termSizePolicy({int? id});
+
+  /// Returns a phone-sized terminal to its desktop size.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
+  Future<void> termSizeReclaim({required int id});
+
+  /// Sets a terminal's policy, or the computer default when `id` is none.
+  ///
+  /// A `policy` of none clears the terminal's own policy.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the policy.
+  Future<void> termSizeSetPolicy({int? id, SizePolicyView? policy});
 }
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Subscription>>
