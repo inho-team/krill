@@ -3,7 +3,7 @@
 use std::fmt;
 use std::time::Duration;
 
-use krill_protocol::api::{Empty, STALE_REV};
+use krill_protocol::api::{Empty, STALE_REV, TermId};
 use krill_protocol::layout::{LAYOUT_GET, LAYOUT_SET, Layout, LayoutSetParams};
 
 use super::EditError;
@@ -22,6 +22,17 @@ pub enum SaveError {
     Edit(EditError),
     /// The daemon call failed.
     Rpc(ClientError),
+    /// A terminal was sent a hangup but did not exit in time, so it is still running.
+    NotExited(TermId),
+    /// A terminal launched for a layout change could not be placed or removed.
+    Unplaced {
+        /// Why the terminal could not be placed.
+        error: Box<SaveError>,
+        /// Why the unplaced terminal could not be removed.
+        cleanup: Box<SaveError>,
+        /// The terminal left running outside every pane.
+        terminal: TermId,
+    },
 }
 
 impl SaveError {
@@ -30,7 +41,7 @@ impl SaveError {
         match self {
             Self::Rpc(ClientError::Unavailable) => true,
             Self::Rpc(ClientError::Rpc(error)) => error.code == UNAVAILABLE_CODE,
-            Self::Edit(_) | Self::Rpc(_) => false,
+            Self::Edit(_) | Self::Rpc(_) | Self::NotExited(_) | Self::Unplaced { .. } => false,
         }
     }
 }
@@ -40,6 +51,17 @@ impl fmt::Display for SaveError {
         match self {
             Self::Edit(error) => error.fmt(f),
             Self::Rpc(error) => error.fmt(f),
+            Self::NotExited(terminal) => {
+                write!(f, "터미널 {terminal}번이 종료되지 않아 아직 실행 중입니다")
+            }
+            Self::Unplaced {
+                error,
+                cleanup,
+                terminal,
+            } => write!(
+                f,
+                "{error} (배치하지 못한 터미널 {terminal}번을 정리하지 못했습니다: {cleanup})"
+            ),
         }
     }
 }
@@ -49,6 +71,8 @@ impl std::error::Error for SaveError {
         match self {
             Self::Edit(error) => Some(error),
             Self::Rpc(error) => Some(error),
+            Self::NotExited(_) => None,
+            Self::Unplaced { error, .. } => Some(error.as_ref()),
         }
     }
 }

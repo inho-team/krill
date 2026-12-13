@@ -6,7 +6,8 @@ use krill_client::layout::save::{SaveError, apply};
 use krill_client::layout::terminal::{ShellSpec, TerminalAction, close_with_layout, open_terminal};
 use krill_client::layout::{EditError, new_layout_id};
 use krill_protocol::api::{
-    self, Empty, KillParams, LsResult, TermId, TermState, TermWaitParams, TermWaitResult, WaitFor,
+    self, Empty, KillParams, LsResult, TermId, TermReadParams, TermReadResult, TermState,
+    TermWaitParams, TermWaitResult, WaitFor,
 };
 use krill_protocol::layout::{LAYOUT_GET, Layout, Node, SplitDir};
 
@@ -249,4 +250,116 @@ fn close_tab_reports_no_leftover_terminals() {
     assert_eq!(closed.spaces.first().unwrap().tabs, []);
     assert!(pending.iter().all(|id| *id == term), "{pending:?}");
     wait_for(|| matches!(state(&client, term), None | Some(TermState::Exited)).then_some(()));
+}
+
+#[test]
+fn open_terminal_resumed_action_reuses_terminal() {
+    let daemon = Daemon::started();
+    let client = daemon.connect();
+    let (base, space_id) = space(&client);
+    let tab_id = new_layout_id().unwrap();
+    let shell = ShellSpec::login("/tmp".into(), true);
+    let edit = |layout: &Layout, term| add_tab(&space_id, Some(term), tab_id.clone())(layout);
+    let mut first = TerminalAction::new().unwrap();
+    let (term, placed) = open_terminal(&client, &mut first, &base, &shell, &edit).unwrap();
+    // Both replies were lost: the resumed action knows only the request ID, so it launches and
+    // places again from the old base, and the daemon must replay both receipts.
+    let mut resumed = TerminalAction::resume(first.request_id().to_owned()).unwrap();
+    let (again, replayed) = open_terminal(&client, &mut resumed, &base, &shell, &edit).unwrap();
+    assert_eq!(again, term);
+    assert_eq!(replayed, placed);
+    assert_eq!(get(&client).rev, placed.rev);
+    assert_eq!(ls(&client).terms.len(), 1);
+    assert!(TerminalAction::resume(String::new()).is_err());
+    assert!(TerminalAction::resume("x".repeat(65)).is_err());
+    end(&client, term);
+}
+
+#[test]
+fn open_terminal_reports_terminal_left_after_cleanup_timeout() {
+    let daemon = Daemon::started();
+    let client = daemon.connect();
+    let (base, space_id) = space(&client);
+    let tab_id = new_layout_id().unwrap();
+    let base = apply(&client, &base, &add_tab(&space_id, None, tab_id.clone())).unwrap();
+    let full = |layout: &Layout| {
+        let mut next = layout.clone();
+        next.spaces
+            .first_mut()
+            .unwrap()
+            .tabs
+            .first_mut()
+            .unwrap()
+            .root = grid(4);
+        Ok(next)
+    };
+    let base = apply(&client, &base, &full).unwrap();
+    // The ignored hangup is inherited by sleep, so the whole program outlives the cleanup.
+    let shell = ShellSpec {
+        argv: vec![
+            "/bin/sh".into(),
+            "-c".into(),
+            "trap '' HUP; printf 'ready\\n'; sleep 30".into(),
+        ],
+        cwd: "/tmp".into(),
+        cols: 80,
+        rows: 24,
+    };
+    let edit = |layout: &Layout, term| {
+        // The hangup must not arrive before the trap is set.
+        wait_for(|| ready(&client, term).then_some(()));
+        split_pane(
+            &tab_id,
+            vec![0, 0, 0, 0],
+            SplitDir::Row,
+            None,
+            Some(grid(4)),
+            Some(term),
+        )(layout)
+    };
+    let mut action = TerminalAction::new().unwrap();
+    let result = open_terminal(&client, &mut action, &base, &shell, &edit);
+    let Err(SaveError::Unplaced {
+        error,
+        cleanup,
+        terminal,
+    }) = result
+    else {
+        unreachable!("expected an unplaced terminal: {result:?}");
+    };
+    assert!(
+        matches!(*error, SaveError::Edit(EditError::Invalid(_))),
+        "{error:?}"
+    );
+    assert!(
+        matches!(*cleanup, SaveError::NotExited(id) if id == terminal),
+        "{cleanup:?}"
+    );
+    let message = SaveError::Unplaced {
+        error,
+        cleanup,
+        terminal,
+    }
+    .to_string();
+    assert!(
+        message.contains(&format!("터미널 {terminal}번")),
+        "{message}"
+    );
+    assert_eq!(state(&client, terminal), Some(TermState::Running));
+    assert_eq!(get(&client), base);
+    end(&client, terminal);
+}
+
+fn ready(client: &Client, id: TermId) -> bool {
+    let read: TermReadResult = client
+        .call(
+            api::TERM_READ,
+            &TermReadParams {
+                id,
+                cursor: Some(0),
+                limit: None,
+            },
+        )
+        .unwrap();
+    read.lines.iter().any(|line| line.contains("ready"))
 }

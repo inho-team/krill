@@ -10,7 +10,7 @@ use krill_protocol::api::{
     self, Empty, IdempotentRunParams, KillParams, LsResult, RmParams, RunParams, RunResult, TermId,
     TermState, TermWaitParams, TermWaitResult, WaitFor,
 };
-use krill_protocol::errors::REQUEST_UNCONFIRMED;
+use krill_protocol::errors::{self, REQUEST_UNCONFIRMED};
 use krill_protocol::layout::{
     LAYOUT_GET, LAYOUT_TERMINAL_SET, Layout, LayoutSetParams, TerminalLayoutResult,
     TerminalLayoutSetParams,
@@ -27,6 +27,8 @@ const HANGUP_SIGNAL: i32 = 1;
 const EXIT_WAIT_MS: u64 = 2000;
 /// Invalid-parameter RPC code; the daemon rejected the placement itself.
 const INVALID_PARAMS: i32 = -32602;
+/// Longest request ID the daemon accepts.
+const MAX_REQUEST_ID_BYTES: usize = 64;
 /// Method-not-found RPC code; the daemon cannot place terminals at all.
 const METHOD_NOT_FOUND: i32 = -32601;
 
@@ -47,6 +49,25 @@ impl TerminalAction {
     pub fn new() -> Result<Self, EditError> {
         Ok(Self {
             request_id: new_request_id()?,
+            terminal: None,
+            request: None,
+        })
+    }
+
+    /// Resumes an action whose request ID was kept, such as after the client lost its state.
+    ///
+    /// The daemon replays the launch and placement already made under this ID, so the
+    /// resumed action reuses that terminal instead of starting another.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`EditError::Invalid`] if the ID is empty or longer than 64 bytes.
+    pub fn resume(request_id: String) -> Result<Self, EditError> {
+        if request_id.is_empty() || request_id.len() > MAX_REQUEST_ID_BYTES {
+            return Err(EditError::Invalid("요청 ID가 올바르지 않습니다"));
+        }
+        Ok(Self {
+            request_id,
             terminal: None,
             request: None,
         })
@@ -122,6 +143,8 @@ fn local_shell() -> Vec<String> {
 /// Returns [`SaveError::Edit`] if `edit` fails or the revision is stale twice
 /// ([`EditError::Conflict`]), and [`SaveError::Rpc`] if the launch or placement fails. An
 /// unavailable daemon or a `request_unconfirmed` launch can be retried with the same action.
+/// If the rejected terminal cannot be removed either, the placement error is wrapped in
+/// [`SaveError::Unplaced`], which names the terminal still running outside every pane.
 pub fn open_terminal(
     client: &Client,
     action: &mut TerminalAction,
@@ -138,12 +161,14 @@ pub fn open_terminal(
     };
     match save(client, action, base, &|layout| edit(layout, id), Some(id)) {
         Ok(saved) => Ok((id, saved.layout)),
-        Err(error) if is_final(&error) => {
-            // The placement error is what the user needs to see; a failed cleanup leaves
-            // an unplaced shell that the terminal list still shows.
-            drop(discard_unplaced(client, id));
-            Err(error)
-        }
+        Err(error) if is_final(&error) => match discard_unplaced(client, id) {
+            Ok(()) => Err(error),
+            Err(cleanup) => Err(SaveError::Unplaced {
+                error: Box::new(error),
+                cleanup: Box::new(cleanup),
+                terminal: id,
+            }),
+        },
         Err(error) => Err(error),
     }
 }
@@ -173,8 +198,8 @@ pub fn close_with_layout(
 ///
 /// # Errors
 ///
-/// Returns [`SaveError::Rpc`] if a daemon call fails, or [`ClientError::Timeout`] inside it if
-/// the terminal does not exit in time; the terminal is then left in place.
+/// Returns [`SaveError::Rpc`] if a daemon call fails, and [`SaveError::NotExited`] if the
+/// terminal does not exit in time; the terminal is then left running.
 pub fn discard_unplaced(client: &Client, id: TermId) -> Result<(), SaveError> {
     let latest: Layout = client.call_with_timeout(LAYOUT_GET, &Empty {}, RPC_TIMEOUT)?;
     if latest.terminals().contains(&id) {
@@ -194,10 +219,14 @@ pub fn discard_unplaced(client: &Client, id: TermId) -> Result<(), SaveError> {
             r#for: WaitFor::Exit,
             timeout_ms: Some(EXIT_WAIT_MS),
         };
-        let waited: TermWaitResult =
-            client.call_with_timeout(api::TERM_WAIT, &wait, RPC_TIMEOUT)?;
-        if !waited.satisfied {
-            return Err(SaveError::Rpc(ClientError::Timeout));
+        // The daemon reports an expired wait as a `timeout` error rather than `satisfied: false`.
+        match client.call_with_timeout::<_, TermWaitResult>(api::TERM_WAIT, &wait, RPC_TIMEOUT) {
+            Ok(waited) if waited.satisfied => {}
+            Ok(_) => return Err(SaveError::NotExited(id)),
+            Err(ClientError::Rpc(error)) if error.message == errors::TIMEOUT => {
+                return Err(SaveError::NotExited(id));
+            }
+            Err(error) => return Err(error.into()),
         }
     }
     let _: Empty = client.call_with_timeout(api::RM, &RmParams { id }, RPC_TIMEOUT)?;
@@ -308,7 +337,7 @@ fn is_final(error: &SaveError) -> bool {
         SaveError::Rpc(ClientError::Rpc(error)) => {
             matches!(error.code, INVALID_PARAMS | METHOD_NOT_FOUND)
         }
-        SaveError::Rpc(_) => false,
+        SaveError::Rpc(_) | SaveError::NotExited(_) | SaveError::Unplaced { .. } => false,
     }
 }
 
