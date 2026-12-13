@@ -10,10 +10,11 @@ use krill_ai::bots::inbox::{self, InboxKind, NewInbox};
 use krill_ai::bots::jobs;
 use krill_ai::bots::registry::{self, BotRole};
 use krill_ai::wiki::apply::{append_log, apply as apply_changes};
-use krill_ai::wiki::batch_file::{BatchFile, parse_batch_file};
+use krill_ai::wiki::batch_file::{BatchFile, parse_batch_file, validate_host_paths};
 use krill_ai::wiki::index::log_entry;
 use krill_ai::wiki::ledger::{self, BatchStatus, MaterialKind, NewBatch, NewChange};
 use krill_ai::wiki::model::{Change, ChangeOp, Decision};
+use krill_ai::wiki::share::names::split_host_path;
 use krill_core::store::{StoreError, Transaction};
 use krill_ide::git::commit::commit_all;
 use krill_protocol::errors;
@@ -26,6 +27,11 @@ use crate::runtime::{DomainEvent, TermId, diagnostic};
 use crate::server::Server;
 use crate::server::methods::orch::{Receipt, invalid, now, read, reject, store_error};
 use crate::wiki::{Snapshot, diff, git_error, readable, stamp, wiki_error};
+
+#[cfg(unix)]
+use crate::share::curator_flow::{self, SharedWiki};
+#[cfg(unix)]
+use crate::wiki::curate::day_start;
 
 fn publish_inbox(server: &Server, ids: &[i64]) {
     for &id in ids {
@@ -48,7 +54,27 @@ pub(super) fn propose(server: &Server, request: &wire::ProposeParams) -> Result<
     };
     let file = parse_batch_file(&request.batch).map_err(wiki_error)?;
     let receipt = Receipt::for_user(wire::WIKI_PROPOSE, &request.key, request)?;
-    let _wiki = server.wiki.open()?;
+    let wiki = server.wiki.open()?;
+    #[cfg(unix)]
+    let shared = require_curator(&wiki)?;
+    #[cfg(not(unix))]
+    let _guard = wiki;
+    if let Some(result) = receipt.peek(server)? {
+        return Ok(result);
+    }
+    let at = now();
+    #[cfg(unix)]
+    let rules = if let Some(shared) = &shared {
+        shared_proposal_rules(
+            shared,
+            &file,
+            day_start(at, &server.jobs.config().timezone)?,
+        )?
+    } else {
+        standalone_proposal_rules(&file)?
+    };
+    #[cfg(not(unix))]
+    let rules = standalone_proposal_rules(&file)?;
     let mut ready = None;
     let result = receipt.mutate(server, |tx| {
         let secretary = registry::get(tx, &bot)?
@@ -60,7 +86,7 @@ pub(super) fn propose(server: &Server, request: &wire::ProposeParams) -> Result<
             ));
         }
         let job = proposing_job(tx, &bot, request.key.caller.terminal)?;
-        let (id, item) = store_batch(tx, &bot, job, &file)?;
+        let (id, item) = store_batch(tx, &bot, job, &file, &rules, at)?;
         ready = Some((id, item));
         to_value(wire::ProposeResult {
             batch: id,
@@ -78,6 +104,73 @@ pub(super) fn propose(server: &Server, request: &wire::ProposeParams) -> Result<
         });
     }
     Ok(result)
+}
+
+#[derive(Default)]
+struct ProposalRules {
+    hosts: HashMap<String, String>,
+    day_start: Option<i64>,
+    blocked: BTreeSet<String>,
+}
+
+fn standalone_proposal_rules(file: &BatchFile) -> Result<ProposalRules, RpcError> {
+    validate_host_paths(file, |_| false).map_err(wiki_error)?;
+    Ok(ProposalRules::default())
+}
+
+#[cfg(unix)]
+fn shared_proposal_rules(
+    shared: &SharedWiki,
+    file: &BatchFile,
+    day: i64,
+) -> Result<ProposalRules, RpcError> {
+    let mut hosts = HashMap::new();
+    for host in &shared.roster.hosts {
+        let worktree = shared.worktree(&host.id)?;
+        if worktree.is_dir()
+            && let Some(name) = worktree.file_name().and_then(|name| name.to_str())
+        {
+            let _existing = hosts.insert(name.into(), host.id.clone());
+        }
+    }
+    validate_host_paths(file, |folder| hosts.contains_key(folder)).map_err(wiki_error)?;
+    let blocked = curator_flow::forwarded_paths(shared)?;
+    if file
+        .changes
+        .iter()
+        .any(|change| blocked.contains(&change.path))
+    {
+        return Err(curator_flow::invalid(
+            "a host page is already waiting for its owner",
+        ));
+    }
+    Ok(ProposalRules {
+        hosts,
+        day_start: Some(day),
+        blocked,
+    })
+}
+
+fn check_deferred(
+    tx: &Transaction<'_>,
+    file: &BatchFile,
+    rules: &ProposalRules,
+) -> Result<(), StoreError> {
+    if rules.blocked.is_empty() {
+        return Ok(());
+    }
+    let notes = file
+        .dismiss
+        .iter()
+        .chain(file.changes.iter().flat_map(|change| &change.notes))
+        .copied()
+        .collect::<BTreeSet<_>>();
+    if ledger::notes_mentioning(tx, &notes, &rules.blocked)? {
+        return Err(invalid(
+            "a note refers to a host page already waiting for its owner",
+        ));
+    }
+    Ok(())
 }
 
 fn count(len: usize) -> u32 {
@@ -117,7 +210,10 @@ fn store_batch(
     bot: &str,
     job: Option<i64>,
     file: &BatchFile,
+    rules: &ProposalRules,
+    at: i64,
 ) -> Result<(i64, i64), StoreError> {
+    check_deferred(tx, file, rules)?;
     let changes = &file.changes;
     let new: Vec<NewChange<'_>> = changes
         .iter()
@@ -136,7 +232,15 @@ fn store_batch(
         dismiss: &file.dismiss,
         dismiss_raw: &file.dismiss_raw,
     };
-    let id = ledger::create_batch(tx, &Party::Bot(bot.to_owned()), &batch, now())?;
+    let by = Party::Bot(bot.to_owned());
+    let id = if let Some(start) = rules.day_start {
+        ledger::create_daily_batch(tx, &by, &batch, at, start, |path| {
+            split_host_path(path)
+                .and_then(|(folder, _)| rules.hosts.get(folder).map(String::as_str))
+        })?
+    } else {
+        ledger::create_batch(tx, &by, &batch, at)?
+    };
     let dismissed = dismissals(file);
     let title = if dismissed == 0 {
         format!("위키 변경 {}건", changes.len())
@@ -206,11 +310,14 @@ const fn wire_decision(decision: Decision) -> wire::Decision {
         Decision::Applied => wire::Decision::Applied,
         Decision::Excluded => wire::Decision::Excluded,
         Decision::Conflict => wire::Decision::Conflict,
+        Decision::Forwarded => wire::Decision::Forwarded,
     }
 }
 
 pub(super) fn show(server: &Server, request: &wire::BatchShowParams) -> Result<Value, RpcError> {
     let wiki = server.wiki.open()?;
+    #[cfg(unix)]
+    let shared = require_curator(&wiki)?;
     let batch = read(server, |tx| ledger::batch(tx, request.id))?;
     let decided: HashMap<i64, Decision> = batch.decisions.iter().copied().collect();
     let changes = batch
@@ -220,6 +327,16 @@ pub(super) fn show(server: &Server, request: &wire::BatchShowParams) -> Result<V
             let current = readable(&wiki.root, &change.path)
                 .ok()
                 .and_then(|file| fs::read_to_string(file).ok());
+            #[cfg(unix)]
+            let (current, host) =
+                if let Some((shared, id)) = shared.as_ref().zip(change.host.as_deref()) {
+                    let current = host_page(shared, id, &change.path);
+                    (current, shared.host(id).map(|host| host.name.clone()))
+                } else {
+                    (current, None)
+                };
+            #[cfg(not(unix))]
+            let host = None;
             wire::BatchChange {
                 path: change.path.clone(),
                 op: wire_op(change.op),
@@ -230,8 +347,12 @@ pub(super) fn show(server: &Server, request: &wire::BatchShowParams) -> Result<V
                     .copied()
                     .map_or(wire::Decision::Pending, wire_decision),
                 diff: diff::unified(&change.path, current.as_deref(), change.content.as_deref()),
-                scope: wire::ChangeScope::Shared,
-                host: None,
+                scope: if change.host.is_some() {
+                    wire::ChangeScope::Host
+                } else {
+                    wire::ChangeScope::Shared
+                },
+                host,
             }
         })
         .collect();
@@ -246,9 +367,29 @@ pub(super) fn show(server: &Server, request: &wire::BatchShowParams) -> Result<V
     })
 }
 
+#[cfg(unix)]
+fn require_curator(wiki: &crate::wiki::Wiki<'_>) -> Result<Option<SharedWiki>, RpcError> {
+    let shared = SharedWiki::for_wiki(wiki)?;
+    if let Some(shared) = &shared {
+        shared.require_curator()?;
+    }
+    Ok(shared)
+}
+
+#[cfg(unix)]
+fn host_page(shared: &SharedWiki, id: &str, path: &str) -> Option<String> {
+    let worktree = shared.worktree(id).ok()?;
+    let (_, rel) = split_host_path(path)?;
+    let relative = format!("pages/{rel}");
+    curator_flow::read_text(&worktree, &relative, krill_protocol::wire::MAX_PAYLOAD)
+        .ok()
+        .flatten()
+}
+
 #[derive(Default)]
 struct Counts {
     applied: u32,
+    forwarded: u32,
     excluded: u32,
     conflict: u32,
 }
@@ -259,6 +400,7 @@ impl Counts {
         for (_, decision) in decisions {
             let slot = match decision {
                 Decision::Applied => &mut counts.applied,
+                Decision::Forwarded => &mut counts.forwarded,
                 Decision::Excluded => &mut counts.excluded,
                 Decision::Conflict => &mut counts.conflict,
             };
@@ -273,6 +415,7 @@ const fn label(decision: Decision) -> &'static str {
         Decision::Applied => "적용",
         Decision::Excluded => "제외",
         Decision::Conflict => "충돌",
+        Decision::Forwarded => "넘김",
     }
 }
 
@@ -281,6 +424,12 @@ pub(super) fn apply(server: &Server, request: &wire::BatchApplyParams) -> Result
     let receipt = Receipt::for_user(wire::WIKI_BATCH_APPLY, &request.key, request)?;
     let tz = server.jobs.config().timezone;
     let wiki = server.wiki.open()?;
+    #[cfg(unix)]
+    let shared = require_curator(&wiki)?;
+    #[cfg(unix)]
+    if let Some(shared) = &shared {
+        shared.require_main()?;
+    }
     // A replay returns its recorded result, and a reused ID with other arguments fails,
     // before any file is touched.
     if let Some(result) = receipt.peek(server)? {
@@ -293,8 +442,39 @@ pub(super) fn apply(server: &Server, request: &wire::BatchApplyParams) -> Result
             ledger::settle(tx, request.id, &[], None, now()).map(|_| Value::Null)
         });
     }
-    if let Some(path) = request
-        .exclude
+    validate_excluded(&batch, &request.exclude)?;
+    let now = now();
+    // Edits the user made by hand are committed first, so the snapshot below is `HEAD`.
+    let _synced = wiki.sync_direct_edits(now, &tz)?;
+    #[cfg(unix)]
+    let forwarding = |batch: &ledger::Batch, exclude: &[String]| {
+        if let Some(shared) = &shared {
+            let _forwarded = curator_flow::forward_host_changes(shared, batch, exclude)?;
+        }
+        Ok(())
+    };
+    #[cfg(not(unix))]
+    let forwarding = |_: &ledger::Batch, _: &[String]| Ok(());
+    let (decisions, commit) = commit_batch(
+        &wiki.root,
+        &batch,
+        &request.exclude,
+        &stamp(now, &tz),
+        forwarding,
+    )?;
+    let result = record_application(server, &receipt, &batch, &decisions, commit.as_deref(), now)?;
+    #[cfg(unix)]
+    if let Some(shared) = &shared {
+        publish_resolved(server, shared);
+    }
+    if let Err(error) = server.wiki.index.with(|index| index.refresh(&wiki.root)) {
+        diagnostic(format_args!("cannot refresh the wiki index: {error}"));
+    }
+    Ok(result)
+}
+
+fn validate_excluded(batch: &ledger::Batch, exclude: &[String]) -> Result<(), RpcError> {
+    if let Some(path) = exclude
         .iter()
         .find(|path| !batch.changes.iter().any(|change| &change.path == *path))
     {
@@ -303,41 +483,58 @@ pub(super) fn apply(server: &Server, request: &wire::BatchApplyParams) -> Result
             batch.id
         ))));
     }
-    let now = now();
-    // Edits the user made by hand are committed first, so the snapshot below is `HEAD`.
-    let _synced = wiki.sync_direct_edits(now, &tz)?;
+    Ok(())
+}
+
+fn commit_batch(
+    root: &Path,
+    batch: &ledger::Batch,
+    exclude: &[String],
+    stamp: &str,
+    forward: impl FnOnce(&ledger::Batch, &[String]) -> Result<(), RpcError>,
+) -> Result<(Decisions, Option<String>), RpcError> {
     let mut paths: Vec<&str> = batch
         .changes
         .iter()
+        .filter(|change| change.host.is_none() && !exclude.contains(&change.path))
         .map(|change| change.path.as_str())
-        .filter(|path| !request.exclude.iter().any(|excluded| excluded == path))
         .collect();
     paths.extend(["index.md", "log.md"]);
-    let snapshot = Snapshot::take(&wiki.root, paths);
-    let (decisions, commit) =
-        match write_batch(&wiki.root, &batch, &request.exclude, &stamp(now, &tz)) {
-            Ok(written) => written,
-            Err(error) => {
-                // Nothing was committed: put the working tree back and leave the batch pending.
-                snapshot.restore();
-                return Err(error);
-            }
-        };
-    let counts = Counts::of(&decisions);
+    let snapshot = Snapshot::take(root, paths);
+    let result = write_batch(root, batch, exclude, stamp, forward);
+    if result.is_err() {
+        snapshot.restore();
+    }
+    result
+}
+
+fn record_application(
+    server: &Server,
+    receipt: &Receipt,
+    batch: &ledger::Batch,
+    decisions: &Decisions,
+    commit: Option<&str>,
+    now: i64,
+) -> Result<Value, RpcError> {
+    let counts = Counts::of(decisions);
     let mut conflict_item = None;
     let result = receipt.mutate(server, |tx| {
-        let status = ledger::settle(tx, batch.id, &decisions, commit.as_deref(), now)?;
-        conflict_item = settle_inbox(tx, &batch, &decisions, now)?;
+        let status = ledger::settle(tx, batch.id, decisions, commit, now)?;
+        conflict_item = settle_inbox(tx, batch, decisions, now)?;
         to_value(wire::BatchApplyResult {
             status: wire_status(status),
             applied: counts.applied,
             excluded: counts.excluded,
             conflict: counts.conflict,
             dismissed: count(batch.dismissed.len()),
-            commit: commit.clone(),
-            next: (counts.conflict > 0).then(|| {
-                "Conflicting notes return to the next curation; see the Inbox.".to_owned()
-            }),
+            commit: commit.map(str::to_owned),
+            next: if counts.conflict > 0 {
+                Some("Conflicting notes return to the next curation; see the Inbox.".into())
+            } else if counts.forwarded > 0 {
+                Some("The host owners will apply their forwarded changes.".into())
+            } else {
+                None
+            },
         })
     })?;
     if let Some(id) = conflict_item {
@@ -349,9 +546,6 @@ pub(super) fn apply(server: &Server, request: &wire::BatchApplyParams) -> Result
         kind: "applied",
         batch: batch.id,
     });
-    if let Err(error) = server.wiki.index.with(|index| index.refresh(&wiki.root)) {
-        diagnostic(format_args!("cannot refresh the wiki index: {error}"));
-    }
     Ok(result)
 }
 
@@ -364,6 +558,7 @@ fn write_batch(
     batch: &ledger::Batch,
     exclude: &[String],
     stamp: &str,
+    forward: impl FnOnce(&ledger::Batch, &[String]) -> Result<(), RpcError>,
 ) -> Result<(Decisions, Option<String>), RpcError> {
     let decisions = apply_changes(root, &batch.changes, exclude).map_err(wiki_error)?;
     let counts = Counts::of(&decisions);
@@ -371,6 +566,9 @@ fn write_batch(
         "batch #{} · 적용 {}, 제외 {}, 충돌 {}",
         batch.id, counts.applied, counts.excluded, counts.conflict
     );
+    if counts.forwarded > 0 {
+        let _written = write!(heading, ", 넘김 {}", counts.forwarded);
+    }
     if !batch.dismissed.is_empty() {
         let _written = write!(heading, ", 버림 {}", batch.dismissed.len());
     }
@@ -383,6 +581,7 @@ fn write_batch(
         format!("- 버림 {kind}:{}: {}", item.id, item.first_line)
     }));
     append_log(root, &log_entry(stamp, &heading, &lines)).map_err(wiki_error)?;
+    forward(batch, exclude)?;
     let commit =
         commit_all(root, &format!("위키 묶음 #{}", batch.id)).map_err(|error| git_error(&error))?;
     Ok((decisions, commit))
@@ -450,7 +649,11 @@ pub(super) fn reject_batch(
 ) -> Result<Value, RpcError> {
     human_only(server, request.key.caller.terminal, "reject")?;
     let receipt = Receipt::for_user(wire::WIKI_BATCH_REJECT, &request.key, request)?;
-    let _wiki = server.wiki.open()?;
+    let wiki = server.wiki.open()?;
+    #[cfg(not(unix))]
+    let _guard = wiki;
+    #[cfg(unix)]
+    let shared = require_curator(&wiki)?;
     let mut touched = None;
     let mut rejected = false;
     let result = receipt.mutate(server, |tx| {
@@ -471,10 +674,29 @@ pub(super) fn reject_batch(
     })?;
     publish_inbox(server, touched.as_slice());
     if rejected {
+        #[cfg(unix)]
+        if let Some(shared) = &shared {
+            publish_resolved(server, shared);
+        }
         server.runtime.publish_domain(DomainEvent::Wiki {
             kind: "rejected",
             batch: request.id,
         });
     }
     Ok(result)
+}
+
+#[cfg(unix)]
+fn publish_resolved(server: &Server, shared: &SharedWiki) {
+    let result = server.store.with(|store| {
+        if let Err(error) = curator_flow::write_resolved(shared, store) {
+            diagnostic(format_args!("cannot acknowledge wiki material: {error:?}"));
+        }
+        Ok(())
+    });
+    if let Err(error) = result {
+        diagnostic(format_args!(
+            "cannot access wiki material for acknowledgement: {error}"
+        ));
+    }
 }

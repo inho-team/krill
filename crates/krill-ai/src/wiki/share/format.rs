@@ -92,6 +92,9 @@ pub struct OutboxNote {
     pub body: String,
     /// Whether the writer suggested host scope.
     pub host_hint: bool,
+    /// Explicit target host ID when the writer named a host.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_host: Option<String>,
 }
 
 /// Metadata for an outbox capture stored at `raw/<id>/<name>`.
@@ -324,6 +327,18 @@ base_hash = "abc"
         HostFile,
         "id = \"h_laptop\"\nname = \"Jin’s Mac\"\naddresses = [\"127.0.0.1:9876\", \"[::1]:9876\"]\nkrill_version = \"0.3.0\"\n"
     );
+
+    #[test]
+    fn old_outbox_note_without_target_host_parses() {
+        let note = OutboxNote::parse(
+            "id = 1\nat = 100\nactor = \"me\"\nbody = \"fact\"\nhost_hint = true\n",
+        )
+        .unwrap();
+        assert!(note.host_hint);
+        assert!(!note.render().unwrap().contains("target_host"));
+        let with_target = format!("{}target_host = \"h_laptop\"\n", note.render().unwrap());
+        assert!(OutboxNote::parse(&with_target).is_ok());
+    }
 
     #[test]
     fn nested_format_keys_are_strict() {

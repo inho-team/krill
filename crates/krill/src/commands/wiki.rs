@@ -31,6 +31,8 @@ pub(super) enum Action {
         about = "위키에 남길 사실이나 지식을 노트로 남깁니다(16 KiB까지). 비서가 다음 정리 때 반영합니다."
     )]
     Note {
+        #[arg(long, num_args = 0..=1, default_missing_value = "", help = "이 서버나 이름을 지정한 서버의 갈래에 남깁니다. 본문 뒤에 --host [이름]을 지정하세요.")]
+        host: Option<String>,
         #[arg(allow_hyphen_values = true)]
         text: String,
     },
@@ -86,7 +88,7 @@ pub(super) struct Add {
 pub(super) fn execute(action: Action, json: bool) -> Result<(), Error> {
     // Requests are built before connecting so that a bad or oversize source never starts a daemon.
     match action {
-        Action::Note { text } => {
+        Action::Note { text, host } => {
             if text.len() > MAX_NOTE_BYTES {
                 return Err(Error {
                     kind: errors::WIKI_TOO_LARGE.into(),
@@ -96,7 +98,7 @@ pub(super) fn execute(action: Action, json: bool) -> Result<(), Error> {
             let request = wire::NoteParams {
                 key: key(),
                 body: text,
-                host: None,
+                host,
             };
             show_note(&mutate(wire::WIKI_NOTE, &request)?, json)
         }

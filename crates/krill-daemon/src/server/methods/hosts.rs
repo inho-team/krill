@@ -67,12 +67,40 @@ pub(super) fn call(
         HOSTS_REMOVE => {
             let request: HostsRemoveParams = params(args)?;
             human_only(server, request.caller.as_ref())?;
-            server.remote.remove_host(&server.store, &request.name)?;
+            remove(server, &request.name)?;
             changed(server);
             value(HostsRemoveResult {})
         }
         _ => Err(rpc_error(-32601, "method_not_found")),
     }
+}
+
+#[cfg(unix)]
+fn remove(server: &Server, name: &str) -> Result<(), RpcError> {
+    use crate::share::curator_flow::{SharedWiki, may_share};
+
+    if may_share()? {
+        let wiki = server.wiki.open()?;
+        if let Some(shared) = SharedWiki::for_wiki(&wiki)?
+            && shared.is_curator()
+            && shared
+                .roster
+                .hosts
+                .iter()
+                .any(|host| host.name == name && host.id != shared.local)
+        {
+            let active = server
+                .store
+                .with(|db| db.host_by_name(name))
+                .map_err(store_error)?;
+            shared.remove_from_roster(name)?;
+            if active.is_none() {
+                return Ok(());
+            }
+            return server.remote.remove_host(&server.store, name);
+        }
+    }
+    server.remote.remove_host(&server.store, name)
 }
 
 #[cfg(unix)]
