@@ -218,15 +218,12 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn fs_read_without_hash_is_a_decode_error() {
-        let failure = run(Ok(json!({"text": "x"})), async |session| {
-            session.fs_read("/f".into()).await.unwrap_err()
+    fn fs_read_without_text_or_hash_still_decodes() {
+        let read = run(Ok(json!({"text": "x"})), async |session| {
+            session.fs_read("/f".into()).await.unwrap()
         })
         .unwrap();
-        assert!(
-            failure.to_string().starts_with("decode:fs.read:"),
-            "{failure}"
-        );
+        assert_eq!((read.text.as_deref(), read.hash), (Some("x"), None));
     }
 
     #[test]

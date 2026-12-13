@@ -358,7 +358,8 @@ abstract class Session implements RustOpaqueInterface {
   /// Issues a one-time host pairing offer.
   ///
   /// # Errors
-  /// Returns `rpc:<code>:<message>` when the daemon cannot issue an offer.
+  /// Returns `rpc:<code>:<message>` when the daemon cannot issue an offer,
+  /// and `range:expires_at:<value>` for an expiry past `i64`.
   Future<HostOfferView> hostsOffer();
 
   /// Removes a host's access to the shared wiki.
@@ -381,6 +382,16 @@ abstract class Session implements RustOpaqueInterface {
   /// # Errors
   /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
   Future<InboxListView> inboxList({required bool includeDone});
+
+  /// Counts the open Inbox items for the badge.
+  ///
+  /// Reads only the length of `items`, so one item the list screen cannot
+  /// read still counts, as the Dart badge counted it.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the request, or
+  /// `decode:bots.inbox_list:<error>` when `items` is not a list.
+  Future<int> inboxOpenCount();
 
   /// Reads one Inbox item.
   ///

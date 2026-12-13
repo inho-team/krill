@@ -156,6 +156,7 @@ class InboxDesktopMachine extends FakeDesktopMachine {
         #inboxList,
         (_) => inboxList(includeBatch ? [item] : []),
       )
+      ..reply<int>(#inboxOpenCount, (_) => includeBatch ? 1 : 0)
       ..reply<InboxItemView>(#inboxShow, (_) => item)
       ..reply<WikiListView>(
         #wikiList,

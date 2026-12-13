@@ -34,10 +34,7 @@ class InboxBadge extends ChangeNotifier {
     _pendingRequest = request;
     int count;
     try {
-      final result = await _rpc(
-        (session) => session.inboxList(includeDone: false),
-      );
-      count = result.items.length;
+      count = await _rpc((session) => session.inboxOpenCount());
     } catch (_) {
       count = 0;
     }

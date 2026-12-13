@@ -5,9 +5,9 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use krill_protocol::api::{SEND, SendParams};
 use krill_protocol::size::{
-    POLICY, PolicyParams, PolicyResult, RECLAIM, ReclaimParams, SET_POLICY, SetPolicyParams,
-    SizePolicy,
+    POLICY, PolicyParams, RECLAIM, ReclaimParams, SET_POLICY, SetPolicyParams, SizePolicy,
 };
+use serde::Deserialize;
 
 use crate::api::rpc::{typed_call, typed_call_unit};
 use crate::api::session::Session;
@@ -33,6 +33,13 @@ impl From<SizePolicyView> for SizePolicy {
             restore_after_minutes: policy.restore_after_minutes,
         }
     }
+}
+
+/// The `term.size.policy` field the screen reads; Dart never read `default`
+/// or `terminal`, so their absence does not fail the read.
+#[derive(Deserialize)]
+struct EffectivePolicy {
+    effective: SizePolicy,
 }
 
 impl Session {
@@ -63,7 +70,7 @@ impl Session {
     /// # Errors
     /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
     pub async fn term_size_policy(&self, id: Option<u32>) -> Result<SizePolicyView> {
-        let result: PolicyResult = typed_call(self, POLICY, &PolicyParams { id }).await?;
+        let result: EffectivePolicy = typed_call(self, POLICY, &PolicyParams { id }).await?;
         Ok(result.effective.into())
     }
 
@@ -83,5 +90,33 @@ impl Session {
             policy: policy.map(SizePolicy::from),
         };
         typed_call_unit(self, SET_POLICY, &params).await
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use serde_json::json;
+
+    use super::SizePolicyView;
+    use crate::api::rpc::tests::run;
+
+    #[test]
+    fn policy_reads_only_the_effective_policy() {
+        let view = run(Ok(json!({"effective": {}})), async |session| {
+            session.term_size_policy(Some(3)).await.unwrap()
+        })
+        .unwrap();
+        assert_eq!(
+            view,
+            SizePolicyView {
+                restore_after_minutes: None
+            }
+        );
+        let view = run(
+            Ok(json!({"effective": {"restore_after_minutes": 5}})),
+            async |session| session.term_size_policy(None).await.unwrap(),
+        )
+        .unwrap();
+        assert_eq!(view.restore_after_minutes, Some(5));
     }
 }

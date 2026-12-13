@@ -599,7 +599,10 @@ class EditorDocument extends ChangeNotifier {
       final result = await rpc.rpc((session) => session.fsRead(path: target));
       final text = result.text;
       if (text == null) return const SaveFailed(EditorErrors.fsBinary);
-      return SaveConflict(text, result.hash);
+      final hash = result.hash;
+      // Saving over the disk file needs its hash; the old cast failed here.
+      if (hash == null) throw const FormatException('fs.read without hash');
+      return SaveConflict(text, hash);
     } catch (error) {
       final code = EditorErrors.code(error);
       return code == EditorErrors.notFound

@@ -156,12 +156,13 @@ class FsReadView {
   /// File contents, or none when the file is binary.
   final String? text;
 
-  /// Lowercase SHA-256 hash of the file bytes.
+  /// Lowercase SHA-256 hash of the file bytes, if the daemon sent one.
   ///
-  /// Required: a reply without it fails to decode, as the old Dart cast did.
-  final String hash;
+  /// Optional because the diff screen reads only `text`; the save conflict
+  /// screen, which needs the hash, fails without it as the old Dart cast did.
+  final String? hash;
 
-  const FsReadView({this.text, required this.hash});
+  const FsReadView({this.text, this.hash});
 
   @override
   int get hashCode => text.hashCode ^ hash.hashCode;

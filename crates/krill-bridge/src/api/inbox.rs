@@ -9,7 +9,8 @@ use krill_protocol::bots::{
     InboxId, InboxList, MemoryDecide, MemoryShow, WireDecision,
 };
 use krill_protocol::orch::{Caller, DECISION_ANSWER, DECISION_SHOW, DecisionPick, RequestKey};
-use serde::Serialize;
+use serde::de::IgnoredAny;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::api::inbox::views::{
@@ -18,6 +19,11 @@ use crate::api::inbox::views::{
 };
 use crate::api::rpc::typed_call;
 use crate::api::session::Session;
+
+#[derive(Deserialize)]
+struct ItemCount {
+    items: Vec<IgnoredAny>,
+}
 
 /// How the screen answers a decision bundle.
 ///
@@ -145,6 +151,26 @@ impl Session {
     /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
     pub async fn inbox_list(&self, include_done: bool) -> Result<InboxListView> {
         typed_call(self, INBOX_LIST, &InboxList { include_done }).await
+    }
+
+    /// Counts the open Inbox items for the badge.
+    ///
+    /// Reads only the length of `items`, so one item the list screen cannot
+    /// read still counts, as the Dart badge counted it.
+    ///
+    /// # Errors
+    /// Returns `rpc:<code>:<message>` when the daemon rejects the request, or
+    /// `decode:bots.inbox_list:<error>` when `items` is not a list.
+    pub async fn inbox_open_count(&self) -> Result<u32> {
+        let reply: ItemCount = typed_call(
+            self,
+            INBOX_LIST,
+            &InboxList {
+                include_done: false,
+            },
+        )
+        .await?;
+        Ok(u32::try_from(reply.items.len())?)
     }
 
     /// Reads one Inbox item.
@@ -492,6 +518,24 @@ mod tests {
         .unwrap()
         .unwrap();
         assert_eq!(item.id, 4);
+    }
+
+    #[test]
+    fn open_count_counts_items_the_list_cannot_read() {
+        let reply = json!({"items": [{"id": 1}, {"title": 3}, 7]});
+        let count = run(Ok(reply), async |session| session.inbox_open_count().await)
+            .unwrap()
+            .unwrap();
+        assert_eq!(count, 3);
+        let error = run(Ok(json!({})), async |session| {
+            session.inbox_open_count().await
+        })
+        .unwrap()
+        .unwrap_err();
+        assert!(
+            error.to_string().starts_with("decode:bots.inbox_list:"),
+            "{error}"
+        );
     }
 
     #[test]

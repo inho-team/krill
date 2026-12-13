@@ -3,17 +3,18 @@
 use std::fmt::Write as _;
 use std::path::Path;
 
-use anyhow::{Result, ensure};
+use anyhow::{Result, anyhow, ensure};
 use krill_protocol::api::Empty;
 use krill_protocol::hosts::{
     HOSTS_JOIN, HOSTS_LIST, HOSTS_OFFER, HOSTS_REMOVE, HostSummary, HostsJoinParams,
-    HostsListResult, HostsOfferResult, HostsRemoveParams, ListenerState, MAX_HOSTS,
+    HostsListResult, HostsRemoveParams, ListenerState, MAX_HOSTS,
 };
 use krill_protocol::wiki::{
     CuratorHandoverParams, CuratorShowResult, CuratorTakeoverParams, ShareStatus,
     WIKI_CURATOR_HANDOVER, WIKI_CURATOR_SHOW, WIKI_CURATOR_TAKEOVER, WIKI_SHARE_STATUS,
 };
 use qrcode::{Color, QrCode};
+use serde::Deserialize;
 use sha2::{Digest as _, Sha256};
 
 use super::machines::{LOCAL_ID, machine_for_daemon};
@@ -145,7 +146,7 @@ pub struct HostsView {
 pub struct HostOfferView {
     /// Host pairing URI containing a one-time secret.
     pub uri: String,
-    /// Offer expiration in Unix seconds, when it fits in an `i64`.
+    /// Offer expiration in Unix seconds, when the daemon sent one.
     pub expires_at: Option<i64>,
 }
 
@@ -155,6 +156,14 @@ pub struct HostQr {
     pub width: u32,
     /// Whether each module should be drawn dark.
     pub dark: Vec<u8>,
+}
+
+/// The `hosts.offer` fields the screen reads; Dart read `expires_at` as
+/// optional and never read `addresses`.
+#[derive(Deserialize)]
+struct OfferReply {
+    uri: String,
+    expires_at: Option<u64>,
 }
 
 /// The roster used when sharing is off: no hosts and no self ID.
@@ -245,12 +254,17 @@ impl Session {
     /// Issues a one-time host pairing offer.
     ///
     /// # Errors
-    /// Returns `rpc:<code>:<message>` when the daemon cannot issue an offer.
+    /// Returns `rpc:<code>:<message>` when the daemon cannot issue an offer,
+    /// and `range:expires_at:<value>` for an expiry past `i64`.
     pub async fn hosts_offer(&self) -> Result<HostOfferView> {
-        let offer: HostsOfferResult = typed_call(self, HOSTS_OFFER, &Empty {}).await?;
+        let offer: OfferReply = typed_call(self, HOSTS_OFFER, &Empty {}).await?;
+        let expires_at = offer
+            .expires_at
+            .map(|at| i64::try_from(at).map_err(|_| anyhow!("range:expires_at:{at}")))
+            .transpose()?;
         Ok(HostOfferView {
             uri: offer.uri,
-            expires_at: i64::try_from(offer.expires_at).ok(),
+            expires_at,
         })
     }
 
@@ -760,6 +774,24 @@ mod session_tests {
                 ("wiki.curator_takeover".to_owned(), json!({"confirm": true})),
             ]
         );
+    }
+
+    #[test]
+    fn hosts_offer_reads_only_the_uri_and_an_optional_expiry() {
+        for reply in [json!({"uri": "u"}), json!({"uri": "u", "expires_at": null})] {
+            let (view, _) = run_script(vec![Ok(reply)], async |session| {
+                session.hosts_offer().await.unwrap()
+            })
+            .unwrap();
+            assert_eq!((view.uri.as_str(), view.expires_at), ("u", None));
+        }
+        let huge = json!({"uri": "u", "expires_at": u64::MAX});
+        let (failure, _) = run_script(vec![Ok(huge)], async |session| {
+            session.hosts_offer().await.err()
+        })
+        .unwrap();
+        let failure = failure.unwrap().to_string();
+        assert!(failure.starts_with("range:expires_at:"), "{failure}");
     }
 
     #[test]

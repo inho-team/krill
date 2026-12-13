@@ -49,6 +49,7 @@ class _Machine extends MachineState {
             item,
         ]),
       )
+      ..reply<int>(#inboxOpenCount, (_) => item.doneAt == null ? 1 : 0)
       ..reply<InboxItemView>(#inboxShow, (_) => item)
       ..reply<DecisionView>(
         #decisionShow,

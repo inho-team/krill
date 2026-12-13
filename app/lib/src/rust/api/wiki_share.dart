@@ -12,6 +12,7 @@ import 'wiki/views.dart';
 part 'wiki_share.freezed.dart';
 
 // These functions are ignored because they are not marked as `pub`: `active_hosts`, `branch_choices`, `elapsed`, `empty_roster`, `host_id_from_daemon_key`, `host_row`, `hosts_list`, `hosts_view`, `method_not_found`, `share_status`, `share_view`, `wiki_share_banner`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `OfferReply`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `eq`, `eq`, `fmt`, `fmt`
 
 /// Encodes a one-time host pairing offer for local display.
@@ -121,7 +122,7 @@ class HostOfferView {
   /// Host pairing URI containing a one-time secret.
   final String uri;
 
-  /// Offer expiration in Unix seconds, when it fits in an `i64`.
+  /// Offer expiration in Unix seconds, when the daemon sent one.
   final PlatformInt64? expiresAt;
 
   const HostOfferView({required this.uri, this.expiresAt});

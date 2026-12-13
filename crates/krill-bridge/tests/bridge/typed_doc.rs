@@ -46,7 +46,7 @@ fn doc_open_change_save_round_trip() {
         assert_eq!(fs::read_to_string(&file).unwrap(), "xabc");
         let read = block(session.fs_read(file.clone())).unwrap();
         assert_eq!(read.text.as_deref(), Some("xabc"));
-        assert_eq!(read.hash, saved.hash);
+        assert_eq!(read.hash.as_deref(), Some(saved.hash.as_str()));
         block(session.doc_close(file)).unwrap();
     });
 }

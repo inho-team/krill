@@ -65,9 +65,23 @@ pub struct WikiHitView {
     pub title: String,
     /// Matching excerpt.
     pub snippet: String,
-    /// Wiki containing the page; the shared wiki when the daemon omits it.
-    #[serde(default)]
+    /// Wiki containing the page: the shared wiki when the daemon omits it or
+    /// sends `null`, and [`WikiBranch::Unknown`] when it cannot be read, so
+    /// one odd hit does not fail the whole search.
+    #[serde(default, deserialize_with = "lenient_branch")]
     pub branch: WikiBranch,
+}
+
+fn lenient_branch<'de, D>(deserializer: D) -> Result<WikiBranch, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    Ok(
+        match Option::<serde_json::Value>::deserialize(deserializer)? {
+            None => WikiBranch::Shared,
+            Some(value) => serde_json::from_value(value).unwrap_or(WikiBranch::Unknown),
+        },
+    )
 }
 
 /// A wiki page's content.
@@ -131,4 +145,34 @@ pub struct WikiBatchResultView {
     pub excluded: u32,
     /// Number of conflicting changes.
     pub conflict: u32,
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::{WikiBranch, WikiHitView};
+
+    fn branch_of(branch: serde_json::Value) -> WikiBranch {
+        let mut hit = json!({"path": "p", "title": "t", "snippet": "s"});
+        hit["branch"] = branch;
+        serde_json::from_value::<WikiHitView>(hit).unwrap().branch
+    }
+
+    #[test]
+    fn hit_branch_reads_null_missing_and_odd_values() {
+        let missing: WikiHitView =
+            serde_json::from_value(json!({"path": "p", "title": "t", "snippet": "s"})).unwrap();
+        assert_eq!(missing.branch, WikiBranch::Shared);
+        assert_eq!(branch_of(json!(null)), WikiBranch::Shared);
+        assert_eq!(
+            branch_of(json!({"kind": "host", "name": "Mini"})),
+            WikiBranch::Host {
+                name: "Mini".into()
+            }
+        );
+        assert_eq!(branch_of(json!({"kind": "host"})), WikiBranch::Unknown);
+        assert_eq!(branch_of(json!({"kind": "later"})), WikiBranch::Unknown);
+        assert_eq!(branch_of(json!("shared")), WikiBranch::Unknown);
+    }
 }

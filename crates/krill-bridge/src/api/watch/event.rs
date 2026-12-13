@@ -6,7 +6,6 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::api::doc::{HolderView, TextChangeView};
-use crate::api::rpc::convert::int;
 
 /// Why a document event was sent.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -110,7 +109,7 @@ enum WireEvent {
     GitJob {
         root: String,
         #[serde(default)]
-        job: Option<u64>,
+        job: Value,
     },
     Inbox {
         #[serde(default)]
@@ -162,9 +161,10 @@ pub(crate) fn watch_event(line: &str) -> Option<WatchEvent> {
         WireEvent::GitChanged { root } => WatchEvent::GitChanged { root },
         WireEvent::GitJob { root, job } => WatchEvent::GitJob {
             root,
-            job: job.map(|job| int(job, "job")).transpose().ok()?,
+            job: job.as_i64(),
         },
-        // Dart compared these ids with `==`, so a non-integer matched nothing.
+        // Dart compared these ids with `==`, so a non-integer matched nothing
+        // but still reached the screen (a starting job checks on any event).
         WireEvent::Inbox { id } => WatchEvent::Inbox { id: id.as_i64() },
         WireEvent::Wiki { batch } => WatchEvent::Wiki {
             batch: batch.as_i64(),
@@ -362,6 +362,23 @@ mod tests {
     }
 
     #[test]
+    fn git_job_with_an_unreadable_job_still_arrives() {
+        for line in [
+            r#"{"type":"git_job","root":"/r","job":"4"}"#,
+            r#"{"type":"git_job","root":"/r","job":18446744073709551615}"#,
+        ] {
+            assert_eq!(
+                watch_event(line),
+                Some(WatchEvent::GitJob {
+                    root: "/r".into(),
+                    job: None
+                }),
+                "{line}"
+            );
+        }
+    }
+
+    #[test]
     fn watch_event_rejects_what_dart_cast_non_null() {
         for line in [
             r#"{"type":"doc","kind":"lease","version":1}"#,
@@ -371,7 +388,6 @@ mod tests {
             r#"{"type":"doc","path":"/a","kind":"lease","version":1,"holder":{"conn":"1"}}"#,
             r#"{"type":"git_changed"}"#,
             r#"{"type":"git_job","job":1}"#,
-            r#"{"type":"git_job","root":"/r","job":18446744073709551615}"#,
             r#"{"type":"lsp","params":{}}"#,
             r#"{"no_type":true}"#,
             "{invalid JSON",

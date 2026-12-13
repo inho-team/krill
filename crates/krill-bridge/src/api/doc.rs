@@ -188,10 +188,11 @@ pub struct DocTextView {
 pub struct FsReadView {
     /// File contents, or none when the file is binary.
     pub text: Option<String>,
-    /// Lowercase SHA-256 hash of the file bytes.
+    /// Lowercase SHA-256 hash of the file bytes, if the daemon sent one.
     ///
-    /// Required: a reply without it fails to decode, as the old Dart cast did.
-    pub hash: String,
+    /// Optional because the diff screen reads only `text`; the save conflict
+    /// screen, which needs the hash, fails without it as the old Dart cast did.
+    pub hash: Option<String>,
 }
 
 /// A bounded single-file diff.
@@ -440,9 +441,9 @@ mod tests {
     }
 
     #[test]
-    fn fs_read_requires_hash_and_diff_defaults_like_dart() {
-        let missing = serde_json::from_value::<FsReadView>(json!({"text": "x"}));
-        assert!(missing.is_err());
+    fn fs_read_hash_is_optional_and_diff_defaults_like_dart() {
+        let missing: FsReadView = serde_json::from_value(json!({"text": "x"})).unwrap();
+        assert_eq!(missing.hash, None);
         let diff: GitDiffView = serde_json::from_value(json!({})).unwrap();
         assert_eq!(
             diff,

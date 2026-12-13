@@ -9,7 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'views.freezed.dart';
 
-// These functions are ignored because they are not marked as `pub`: `null_default`
+// These functions are ignored because they are not marked as `pub`: `lenient_branch`, `null_default`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `try_from`
 
 /// How applying a batch ended.
@@ -176,7 +176,9 @@ class WikiHitView {
   /// Matching excerpt.
   final String snippet;
 
-  /// Wiki containing the page; the shared wiki when the daemon omits it.
+  /// Wiki containing the page: the shared wiki when the daemon omits it or
+  /// sends `null`, and [`WikiBranch::Unknown`] when it cannot be read, so
+  /// one odd hit does not fail the whole search.
   final WikiBranch branch;
 
   const WikiHitView({

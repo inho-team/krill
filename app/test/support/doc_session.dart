@@ -100,7 +100,7 @@ FakeSession docSession(
       final json = await call('fs.read', {'path': c.namedArguments[#path]});
       return FsReadView(
         text: json['text'] as String?,
-        hash: json['hash'] as String? ?? '',
+        hash: json['hash'] as String?,
       );
     })
     ..reply<GitDiffView>(#gitDiff, (c) async {

@@ -40,22 +40,20 @@ void main() {
   }
 
   testWidgets('counts_open_items_on_start', (tester) async {
-    inbox.session.reply<InboxListView>(#inboxList, (_) => _inbox(2));
+    inbox.session.reply<int>(#inboxOpenCount, (_) => 2);
     final badge = startBadge();
     await tester.pump();
 
-    expect(inbox.calls(#inboxList), [
-      {#includeDone: false},
-    ]);
+    expect(inbox.calls(#inboxOpenCount), [<Symbol, Object?>{}]);
     expect(badge.open, 2);
   });
 
   testWidgets('debounces_burst_of_inbox_events', (tester) async {
-    inbox.session.reply<InboxListView>(#inboxList, (_) => _inbox(1));
+    inbox.session.reply<int>(#inboxOpenCount, (_) => 1);
     final badge = startBadge();
     await tester.pump();
     inbox.session.calls.clear();
-    inbox.session.reply<InboxListView>(#inboxList, (_) => _inbox(3));
+    inbox.session.reply<int>(#inboxOpenCount, (_) => 3);
 
     for (var i = 0; i < 5; i++) {
       inbox.events.add(const WatchEvent.inbox());
@@ -63,22 +61,22 @@ void main() {
       if (i < 4) await tester.pump(const Duration(milliseconds: 100));
     }
     await tester.pump(const Duration(milliseconds: 499));
-    expect(inbox.calls(#inboxList), isEmpty);
+    expect(inbox.calls(#inboxOpenCount), isEmpty);
     expect(badge.open, 1);
 
     // Another event kind must not restart the debounce.
     inbox.events.add(const WatchEvent.wiki(batch: 1));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 1));
-    expect(inbox.calls(#inboxList), hasLength(1));
+    expect(inbox.calls(#inboxOpenCount), hasLength(1));
     expect(badge.open, 3);
     await tester.pump(const Duration(milliseconds: 500));
-    expect(inbox.calls(#inboxList), hasLength(1));
+    expect(inbox.calls(#inboxOpenCount), hasLength(1));
   });
 
   testWidgets('keeps_no_item_list', (tester) async {
     final items = <InboxItemView>[inboxItem(1)];
-    inbox.session.reply<InboxListView>(#inboxList, (_) => inboxList(items));
+    inbox.session.reply<int>(#inboxOpenCount, (_) => items.length);
     final badge = startBadge();
     await tester.pump();
 
@@ -88,13 +86,13 @@ void main() {
   });
 
   testWidgets('failure_counts_zero', (tester) async {
-    inbox.session.reply<InboxListView>(#inboxList, (_) => _inbox(1));
+    inbox.session.reply<int>(#inboxOpenCount, (_) => 1);
     final badge = startBadge();
     await tester.pump();
     expect(badge.open, 1);
 
-    inbox.session.reply<InboxListView>(
-      #inboxList,
+    inbox.session.reply<int>(
+      #inboxOpenCount,
       (_) => const RpcFailure(-32601, 'not found'),
     );
     reconnected.add(null);
@@ -103,19 +101,19 @@ void main() {
   });
 
   testWidgets('recounts_on_reconnect', (tester) async {
-    inbox.session.reply<InboxListView>(#inboxList, (_) => _inbox(1));
+    inbox.session.reply<int>(#inboxOpenCount, (_) => 1);
     final badge = startBadge();
     await tester.pump();
-    inbox.session.reply<InboxListView>(#inboxList, (_) => _inbox(4));
+    inbox.session.reply<int>(#inboxOpenCount, (_) => 4);
 
     inbox.events.add(const WatchEvent.inbox());
     await tester.pump();
     reconnected.add(null);
     await tester.pump();
     expect(badge.open, 4);
-    expect(inbox.calls(#inboxList), hasLength(2));
+    expect(inbox.calls(#inboxOpenCount), hasLength(2));
     await tester.pump(const Duration(milliseconds: 500));
-    expect(inbox.calls(#inboxList), hasLength(2));
+    expect(inbox.calls(#inboxOpenCount), hasLength(2));
   });
 
   testWidgets('fleet_sums_machines', (tester) async {
@@ -196,9 +194,6 @@ void main() {
   });
 }
 
-InboxListView _inbox(int count) =>
-    inboxList([for (var id = 0; id < count; id++) inboxItem(id)]);
-
 const _inboxEvent = WatchUpdate.event(
   raw: '{"type":"inbox"}',
   typed: WatchEvent.inbox(),
@@ -215,9 +210,9 @@ WatchUpdate _snapshot(WatchPhase phase, int generation) => WatchUpdate.state(
 
 class _Session extends FakeSession {
   _Session(this.open) {
-    reply<InboxListView>(#inboxList, (_) {
+    reply<int>(#inboxOpenCount, (_) {
       inboxCalls++;
-      return _inbox(open);
+      return open;
     });
   }
 

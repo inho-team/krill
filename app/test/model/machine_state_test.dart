@@ -508,6 +508,12 @@ class _Session implements Session {
   }
 
   @override
+  Future<int> inboxOpenCount() async {
+    calls++;
+    return 0;
+  }
+
+  @override
   void dispose() => disposed = true;
 
   @override
