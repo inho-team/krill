@@ -5,3 +5,4 @@ pub mod machines;
 pub mod session;
 pub mod terminal;
 pub mod watch;
+pub mod wiki_share;

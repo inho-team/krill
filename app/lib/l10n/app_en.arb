@@ -891,7 +891,7 @@
   "wiki_source_name": "Name",
   "wiki_url": "Link address",
   "wiki_memo_content": "Memo text",
-  "wiki_added": "Added. It’ll appear in today’s curation.",
+  "wiki_added": "Added. The curator will process it during the next review.",
   "wiki_too_large": "You can add up to 12 MB.",
   "wiki_url_invalid": "Enter an http:// or https:// address.",
   "review_memory_heading": "Bot memory proposals",
@@ -1109,5 +1109,124 @@
         "type": "int"
       }
     }
-  }
+  },
+  "wiki_branch_shared": "Shared",
+  "wiki_branch_here": "This server",
+  "wiki_branch_other": "Other servers",
+  "wiki_curator_sync": "Curator {name} · Synced {minutes} min ago",
+  "@wiki_curator_sync": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "wiki_curator_no_sync": "Curator {name} · No sync recorded",
+  "@wiki_curator_no_sync": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "wiki_review_on_curator": "Review on {name} · As of {hours} hr ago",
+  "@wiki_review_on_curator": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "wiki_curator_asleep": "You can review when {name} wakes up.",
+  "@wiki_curator_asleep": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "wiki_pair_curator": "Pair this app with {name} to review the batch.",
+  "@wiki_pair_curator": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "wiki_pair_button": "Pair a computer",
+  "wiki_batch_change_forwarded": "Forwarded",
+  "wiki_edit_keep": "Keep local edit",
+  "wiki_edit_revert": "Restore owner’s version",
+  "wiki_edit_revert_confirm": "Restore the owner’s version of the affected files?",
+  "hosts_title": "Hosts",
+  "hosts_curator": "Curator",
+  "hosts_listener_enabled": "Listener on",
+  "hosts_listener_disabled": "Listener off",
+  "hosts_listener_unknown": "Listener status unknown",
+  "hosts_listener_help": "The listener is off. Run krill remote enable on this server to accept incoming connections.",
+  "hosts_no_sync": "No sync recorded",
+  "hosts_last_sync": "Synced {minutes} min ago",
+  "@hosts_last_sync": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "hosts_offline": "Disconnected",
+  "hosts_offline_days": "Disconnected for {days} days",
+  "@hosts_offline_days": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "hosts_add": "Add host",
+  "hosts_offer": "Generate pairing URI",
+  "hosts_join": "Join with URI",
+  "hosts_pair_uri": "Host pairing URI",
+  "hosts_pair_qr": "Host pairing QR code",
+  "hosts_pair_expires": "Expires at {time}",
+  "@hosts_pair_expires": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "hosts_pair_copy": "Copy URI",
+  "hosts_pair_copied": "Pairing URI copied.",
+  "hosts_pair_cli": "On the first host, run krill host offer. On the host you want to add, run krill host join with the issued URI.",
+  "hosts_remove": "Remove",
+  "hosts_remove_confirm": "Remove {name} from the hosts? Existing wiki copies are kept.",
+  "@hosts_remove_confirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "hosts_handover": "Change curator",
+  "hosts_handover_confirm": "Hand over the curator role to {name}?",
+  "@hosts_handover_confirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "hosts_handover_pending": "A batch is waiting for review. Review it first or return its material to the queue and hand over.",
+  "hosts_handover_drop": "Return material and hand over",
+  "hosts_no_secretary": "Choose a host with a secretary bot.",
+  "hosts_curator_reachable": "The current curator is reachable. Ask that host to hand over.",
+  "hosts_takeover": "Force takeover",
+  "hosts_takeover_confirm": "Make this host the curator? Changes the old curator has not shared may be archived separately.",
+  "wiki_review_curator_changed": "The curator changed. Check the wiki again."
 }

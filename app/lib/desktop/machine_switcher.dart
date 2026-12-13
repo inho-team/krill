@@ -37,6 +37,7 @@ class _DesktopHomeState extends State<DesktopHome> with WindowListener {
   List<bridge.MachineInfo> _machines = const [];
   (bridge.MachineInfo, MachineState)? _active;
   final _sessions = <String, DesktopEditorSession>{};
+  int? _wikiBatch;
   bool _loading = true;
   bool _pairing = false;
   bool _closingWindow = false;
@@ -157,6 +158,7 @@ class _DesktopHomeState extends State<DesktopHome> with WindowListener {
 
   void _activate(bridge.MachineInfo? info) {
     if (info?.id == _active?.$1.id) return;
+    _wikiBatch = null;
     final old = _active;
     if (old != null && _sessions[old.$1.id]?.tabs?.hasTabs != true) {
       _releaseMachine(old.$1.id);
@@ -303,6 +305,15 @@ class _DesktopHomeState extends State<DesktopHome> with WindowListener {
     super.dispose();
   }
 
+  void _reviewOnMachine(String id, int batch) {
+    final machine = _machines.where((machine) => machine.id == id).firstOrNull;
+    if (machine == null) return;
+    setState(() {
+      _activate(machine);
+      _wikiBatch = batch;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final active = _active;
@@ -312,6 +323,11 @@ class _DesktopHomeState extends State<DesktopHome> with WindowListener {
       key: ValueKey(info.id),
       machine: machine,
       editorSession: _sessions[info.id],
+      appDir: _appDir,
+      wikiMachineId: info.id,
+      openWikiBatch: _wikiBatch,
+      onReviewOnMachine: _reviewOnMachine,
+      onPairCurator: _addMachine,
       local: info.kind == bridge.MachineKind.local,
       footer: (compact) => MachineSwitcher(
         machines: _machines,

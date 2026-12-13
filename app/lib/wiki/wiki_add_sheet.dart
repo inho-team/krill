@@ -25,8 +25,6 @@ class WikiDraft {
   final Uint8List? bytes;
 }
 
-typedef WikiDestination = ({String name, JsonRpc call});
-
 const wikiMaxRawBytes = 12000000;
 
 /// Opens the wiki add form, optionally prefilled from an Android share.
@@ -34,7 +32,6 @@ Future<void> showWikiAddSheet(
   BuildContext context, {
   required JsonRpc call,
   WikiDraft? initial,
-  List<WikiDestination> destinations = const [],
 }) async {
   if (initial != null &&
       !const {'text', 'url', 'file'}.contains(initial.kind)) {
@@ -45,8 +42,7 @@ Future<void> showWikiAddSheet(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (_) =>
-        _WikiAddSheet(call: call, initial: initial, destinations: destinations),
+    builder: (_) => _WikiAddSheet(call: call, initial: initial),
   );
   if (added == true && context.mounted) {
     ScaffoldMessenger.maybeOf(context)
@@ -55,15 +51,10 @@ Future<void> showWikiAddSheet(
 }
 
 class _WikiAddSheet extends StatefulWidget {
-  const _WikiAddSheet({
-    required this.call,
-    required this.initial,
-    required this.destinations,
-  });
+  const _WikiAddSheet({required this.call, required this.initial});
 
   final JsonRpc call;
   final WikiDraft? initial;
-  final List<WikiDestination> destinations;
 
   @override
   State<_WikiAddSheet> createState() => _WikiAddSheetState();
@@ -76,13 +67,6 @@ class _WikiAddSheetState extends State<_WikiAddSheet> {
   late bool _link = widget.initial?.kind == 'url';
   Uint8List? get _file => widget.initial?.bytes;
   bool get _isFile => widget.initial?.kind == 'file';
-  JsonRpc? get _call => widget.destinations.isEmpty
-      ? widget.call
-      : _destination == null
-      ? null
-      : widget.destinations[_destination!].call;
-
-  int? _destination;
   bool _submitting = false;
   String? _error;
 
@@ -99,8 +83,7 @@ class _WikiAddSheetState extends State<_WikiAddSheet> {
   }
 
   Future<void> _submit() async {
-    final call = _call;
-    if (_submitting || call == null) return;
+    if (_submitting) return;
     final copy = AppLocalizations.of(context);
     final name = _name.text.trim();
     final source = _link ? _url.text.trim() : _memo.text;
@@ -125,7 +108,7 @@ class _WikiAddSheetState extends State<_WikiAddSheet> {
     });
     try {
       await callOnce(
-        call,
+        widget.call,
         'wiki.add',
         (key) => {
           'key': key.wireKey(),
@@ -169,29 +152,6 @@ class _WikiAddSheetState extends State<_WikiAddSheet> {
           spacing: KrillSpace.rowX,
           children: [
             Text(copy.wiki_add_title, style: KrillType.uiTitle),
-            if (widget.destinations.isNotEmpty)
-              DropdownButton<int>(
-                isExpanded: true,
-                itemHeight: KrillSizes.touchMin,
-                hint: Text(copy.share_pick_machine),
-                value: _destination,
-                items: [
-                  for (final (index, machine) in widget.destinations.indexed)
-                    DropdownMenuItem(
-                      value: index,
-                      child: Text(
-                        machine.name,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                ],
-                onChanged: _submitting
-                    ? null
-                    : (value) => setState(() {
-                        _destination = value;
-                        _error = null;
-                      }),
-              ),
             if (!_isFile)
               SegmentedButton<bool>(
                 style: SegmentedButton.styleFrom(
@@ -250,7 +210,6 @@ class _WikiAddSheetState extends State<_WikiAddSheet> {
               onPressed:
                   _submitting ||
                       _name.text.trim().isEmpty ||
-                      _call == null ||
                       (_isFile ? _file == null : _source.text.trim().isEmpty)
                   ? null
                   : _submit,

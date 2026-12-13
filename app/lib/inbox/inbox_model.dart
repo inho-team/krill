@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
 import '../model/action_key.dart';
 import '../model/event_filter.dart';
 import '../model/protocol.dart';
+import '../src/rust/api/wiki_share.dart';
 
 class InboxItem {
   const InboxItem({
@@ -20,6 +22,7 @@ class InboxItem {
     this.bot,
     this.doneAt,
     this.wikiBatch,
+    this.wikiEditId,
     this.decisionId,
   });
 
@@ -35,11 +38,15 @@ class InboxItem {
   final int createdAt;
   final int? doneAt;
   final int? wikiBatch;
+  final String? wikiEditId;
   final int? decisionId;
 
   bool get needsReview =>
       doneAt == null &&
-      (kind == 'wiki_batch' || kind == 'bot_memory' || kind == 'decision');
+      (kind == 'wiki_batch' ||
+          kind == 'bot_memory' ||
+          kind == 'decision' ||
+          wikiEditId != null);
 
   static InboxItem fromJson(JsonObject json) => InboxItem(
     id: json['id'] as int,
@@ -54,8 +61,16 @@ class InboxItem {
     createdAt: json['created_at'] as int,
     doneAt: json['done_at'] as int?,
     wikiBatch: json['wiki_batch'] as int?,
+    wikiEditId: json['wiki_edit_id'] as String?,
     decisionId: json['decision_id'] as int?,
   );
+
+  Future<void> resolveWikiEdit(JsonRpc call, {required bool revert}) async {
+    final id = wikiEditId;
+    if (id == null) return;
+    final payload = editResolution(id: id, revert: revert);
+    await call('wiki.edit_resolve', jsonDecode(payload) as JsonObject);
+  }
 
   Future<InboxItem> markDone(JsonRpc call) async {
     final result = await callOnce(

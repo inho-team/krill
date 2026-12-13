@@ -13,10 +13,11 @@ import '../push/push_service.dart';
 import '../push/viewing.dart';
 import '../src/rust/api/session.dart' show Session;
 import '../wiki/share_intake.dart';
-import '../wiki/wiki_add_sheet.dart' show WikiDestination, WikiDraft;
+import '../wiki/wiki_add_sheet.dart' show WikiDraft;
 import 'chat_screen.dart';
 import 'first_connection.dart';
 import 'fleet.dart';
+import 'hosts_settings.dart';
 import 'machine_management.dart';
 import 'machines_store.dart';
 import 'session_list.dart';
@@ -156,22 +157,51 @@ class _MobileSessionsState extends State<MobileSessions> {
     await WidgetsBinding.instance.endOfFrame;
     await _fleetReady;
     if (!mounted) return;
-    final destinations = <WikiDestination>[
-      for (final machine in widget.store.machines)
-        if (_fleet.online(machine.id))
-          (
-            name: widget.store.nameOf(machine),
-            call: _fleet.machines[machine.id]!.call,
-          ),
-    ];
-    await showSharedWikiDraft(context, draft, destinations);
+    final machine = _fleet.machines.values
+        .where((machine) => machine.phase == ConnectionPhase.live)
+        .firstOrNull;
+    await showSharedWikiDraft(context, draft, machine?.call);
   }
 
   Future<void> _settings() => Navigator.of(context).push<void>(
     MaterialPageRoute(
-      builder: (_) => TerminalSettings(fleet: _fleet, textSize: _textSize),
+      builder: (_) => TerminalSettings(
+        fleet: _fleet,
+        textSize: _textSize,
+        onHosts: _hostSettings,
+      ),
     ),
   );
+
+  void _hostSettings() {
+    unawaited(
+      Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (context) => ListenableBuilder(
+            listenable: _fleet,
+            builder: (context, _) {
+              final entry = _fleet.machines.entries
+                  .where((entry) => entry.value.phase == ConnectionPhase.live)
+                  .firstOrNull;
+              if (entry == null) {
+                final copy = AppLocalizations.of(context);
+                return Scaffold(
+                  appBar: AppBar(title: Text(copy.hosts_title)),
+                  body: Center(child: Text(copy.inbox_offline)),
+                );
+              }
+              return HostsSettings(
+                key: ValueKey(entry.key),
+                call: entry.value.call,
+                raw: entry.value.rawEvents,
+                machineId: entry.key,
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
 
   void _pushChanged() {
     final service = widget.push?.service;

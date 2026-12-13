@@ -115,6 +115,65 @@ class _InboxDetailState extends State<InboxDetail> {
     }
   }
 
+  Future<void> _resolveWikiEdit({required bool revert}) async {
+    final item = _item;
+    if (_mutation != null || item.doneAt != null || item.wikiEditId == null) {
+      return;
+    }
+    final mutation = Object();
+    setState(() {
+      _mutation = mutation;
+      _error = null;
+    });
+    try {
+      final copy = AppLocalizations.of(context);
+      if (revert) {
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            content: Text(copy.wiki_edit_revert_confirm),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: Text(copy.editor_cancel),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(copy.wiki_edit_revert),
+              ),
+            ],
+          ),
+        );
+        if (!identical(_mutation, mutation) || confirmed != true) return;
+      }
+      await item.resolveWikiEdit(widget.call, revert: revert);
+      if (identical(_mutation, mutation)) await _reload();
+    } catch (error) {
+      if (identical(_mutation, mutation)) setState(() => _error = error);
+    } finally {
+      if (identical(_mutation, mutation)) setState(() => _mutation = null);
+    }
+  }
+
+  Widget _editActions(AppLocalizations copy) => Wrap(
+    alignment: WrapAlignment.end,
+    spacing: KrillSpace.rowGap,
+    children: [
+      TextButton(
+        onPressed: _mutation == null
+            ? () => _resolveWikiEdit(revert: true)
+            : null,
+        child: Text(copy.wiki_edit_revert),
+      ),
+      FilledButton(
+        onPressed: _mutation == null
+            ? () => _resolveWikiEdit(revert: false)
+            : null,
+        child: Text(copy.wiki_edit_keep),
+      ),
+    ],
+  );
+
   @override
   void dispose() {
     _request = null;
@@ -186,7 +245,9 @@ class _InboxDetailState extends State<InboxDetail> {
       if (_item.messageId case final id?) l10n.inbox_message(id),
     ];
     final error = _error;
-    final action = _item.doneAt == null && !_item.needsReview && allowDone
+    final action = _item.doneAt == null && _item.wikiEditId != null
+        ? _editActions(l10n)
+        : _item.doneAt == null && !_item.needsReview && allowDone
         ? Align(
             alignment: AlignmentDirectional.centerEnd,
             child: FilledButton(
@@ -220,7 +281,7 @@ class _InboxDetailState extends State<InboxDetail> {
               Text(l10n.inbox_done, style: KrillType.uiMeta),
             ],
           )
-        else if (_item.needsReview)
+        else if (_item.needsReview && _item.wikiEditId == null)
           const Align(
             alignment: AlignmentDirectional.centerStart,
             child: StatusMark(AgentStatus.blocked),

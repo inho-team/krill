@@ -5,6 +5,7 @@ import 'package:krill_app/l10n/app_localizations.dart';
 import 'package:krill_app/l10n/delegates.dart';
 import 'package:krill_app/model/protocol.dart';
 import 'package:krill_app/wiki/wiki_add_sheet.dart';
+import 'package:krill_app/src/rust/api/wiki_share.dart';
 import 'package:krill_app/wiki/wiki_browser.dart';
 import 'package:krill_app/wiki/wiki_model.dart';
 import 'package:material_ui/material_ui.dart';
@@ -67,6 +68,62 @@ void main() {
       WikiBrowser(model: model, onReviewBatch: (id) => reviewed = id),
     );
   }
+
+  testWidgets('wiki_shows_branch_controls_instead_of_machines', (tester) async {
+    await browse(tester);
+    expect(find.text('공용'), findsOneWidget);
+    expect(find.text('이 서버'), findsOneWidget);
+    expect(find.text('다른 서버'), findsOneWidget);
+    expect(find.byType(ChoiceChip), findsNothing);
+  });
+
+  testWidgets('host_branch_stays_on_current_daemon_and_scopes_detail', (
+    tester,
+  ) async {
+    final model = WikiModel(
+      rpc.call,
+      rpc.events.stream,
+      loadShare: () async => const WikiShareView(
+        enabled: true,
+        banner: BannerState.none(),
+        curatorName: 'Laptop',
+        syncMinutes: 3,
+        branches: [
+          BranchChoice(
+            id: 'ours',
+            name: 'Desktop',
+            local: true,
+            branchJson: '{"kind":"host","name":"Desktop"}',
+          ),
+          BranchChoice(
+            id: 'theirs',
+            name: 'Laptop',
+            local: false,
+            branchJson: '{"kind":"host","name":"Laptop"}',
+            offlineDays: 2,
+          ),
+        ],
+      ),
+    );
+    addTearDown(model.dispose);
+    rpc.reply('wiki.show', (_) => {'content': 'Laptop copy'});
+    await mount(tester, WikiBrowser(model: model, onReviewBatch: (_) {}));
+    expect(find.text('정리 담당 Laptop · 3분 전 동기화'), findsOneWidget);
+    await tester.tap(find.text('다른 서버'));
+    await tester.pumpAndSettle();
+    expect(find.text('2일째 연결 안 됨'), findsOneWidget);
+    await tester.tap(find.text('Laptop'));
+    await tester.pumpAndSettle();
+    const branch = {'kind': 'host', 'name': 'Laptop'};
+    expect(callsTo('wiki.list').last, {'branch': branch});
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    expect(callsTo('wiki.show').single, {
+      'path': _path,
+      'hash_only': false,
+      'branch': branch,
+    });
+  });
 
   testWidgets('search_debounces_250ms', (tester) async {
     await browse(tester);
@@ -171,7 +228,7 @@ void main() {
       'name': 'Meeting',
       'text': 'Note',
     });
-    expect(find.text('넣었어요. 오늘 정리 때 반영돼요'), findsOneWidget);
+    expect(find.text('넣었어요. 정리 담당이 다음 정리 때 반영해요.'), findsOneWidget);
   });
 
   testWidgets('add_link_sends_url_kind', (tester) async {

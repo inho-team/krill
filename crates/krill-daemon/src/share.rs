@@ -22,10 +22,11 @@ use base64::{
     Engine,
     engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
 };
-use krill_ai::wiki::share::format::{CuratorFile, HostsFile};
+use krill_ai::wiki::share::format::{CuratorFile, HostFile, HostsFile};
 use krill_core::remote::hosts::{Host, clean_name};
 use krill_core::remote::load_or_create_identity;
 use krill_ide::git::sync::{read_blob, rev_parse};
+use krill_protocol::hosts::{HostSummary, ListenerState};
 use krill_protocol::paths::SessionPaths;
 
 use crate::server::Server;
@@ -99,6 +100,51 @@ impl ShareService {
 
     pub(crate) fn local_ref(&self) -> String {
         curator_flow::host_ref(&self.self_id)
+    }
+
+    /// Reads the current committed members and their last advertised listener information.
+    pub(crate) fn roster_view(&self) -> io::Result<Option<Vec<HostSummary>>> {
+        let Some(tip) = rev_parse(&self.repo, MAIN).map_err(io::Error::other)? else {
+            return Ok(None);
+        };
+        let Some(sharing) = sharing_at(&self.repo, &tip)? else {
+            return Ok(None);
+        };
+        if !sharing.includes(&self.self_id) {
+            return Ok(None);
+        }
+        Ok(Some(
+            sharing
+                .hosts
+                .into_iter()
+                .map(|member| HostSummary {
+                    curator: member.id == sharing.curator.host,
+                    listener: self.peer_listener(&member.id),
+                    id: member.id,
+                    name: member.name,
+                    last_sync_at: None,
+                    unreachable_since: None,
+                    removed: false,
+                })
+                .collect(),
+        ))
+    }
+
+    fn peer_listener(&self, id: &str) -> ListenerState {
+        if id == self.self_id {
+            return ListenerState::Unknown;
+        }
+        let name = curator_flow::host_ref(id);
+        let manifest = rev_parse(&self.repo, &name)
+            .ok()
+            .flatten()
+            .and_then(|tip| metadata(&self.repo, &tip, "host.toml").ok().flatten())
+            .and_then(|text| HostFile::parse(&text).ok());
+        if manifest.is_some_and(|host| host.id == id && !host.addresses.is_empty()) {
+            ListenerState::Enabled
+        } else {
+            ListenerState::Unknown
+        }
     }
 
     pub(crate) fn restore_local_queue(&self, server: &Server) {

@@ -19,6 +19,7 @@ class WikiBatchReview extends StatefulWidget {
     required this.raw,
     this.header,
     this.phone = false,
+    this.verifyCurator = false,
   });
 
   final int batch;
@@ -26,6 +27,7 @@ class WikiBatchReview extends StatefulWidget {
   final Stream<JsonObject> raw;
   final Widget? header;
   final bool phone;
+  final bool verifyCurator;
 
   @override
   State<WikiBatchReview> createState() => _WikiBatchReviewState();
@@ -87,8 +89,12 @@ class _WikiBatchReviewState extends State<WikiBatchReview> {
   }
 
   void _listen() {
-    _events = eventsOf(widget.raw, const {'wiki'}).listen((event) {
-      if (event['batch'] == widget.batch) unawaited(_reload());
+    _events = eventsOf(widget.raw, const {'wiki', 'wiki.synced'}).listen((
+      event,
+    ) {
+      if (event['type'] == 'wiki.synced' || event['batch'] == widget.batch) {
+        unawaited(_reload());
+      }
     });
   }
 
@@ -99,7 +105,16 @@ class _WikiBatchReviewState extends State<WikiBatchReview> {
       _readError = null;
     });
     try {
-      final data = await widget.call('wiki.batch_show', {'id': widget.batch});
+      final call = widget.call;
+      final id = widget.batch;
+      if (widget.verifyCurator) {
+        final curator = await call('wiki.curator_show', {});
+        final hosts = await call('hosts.list', {});
+        if (curator['host_id'] != hosts['self_id']) {
+          throw const RpcFailure(-32000, 'wiki_review_curator_changed');
+        }
+      }
+      final data = await call('wiki.batch_show', {'id': id});
       if (!mounted || _read != read) return;
       final status = data['status'] as String;
       final changes = List<JsonObject>.from(data['changes'] as List);
@@ -264,7 +279,10 @@ class _WikiBatchReviewState extends State<WikiBatchReview> {
           _excluded.isNotEmpty &&
           _excluded.length == _changes.length)
         l10n.wiki_batch_all_excluded,
-      if (error != null) rpcText(l10n, error),
+      if (error != null)
+        rpcCode(error) == 'wiki_review_curator_changed'
+            ? l10n.wiki_review_curator_changed
+            : rpcText(l10n, error),
     ];
     if (messages.isEmpty) return null;
     return Semantics(
@@ -307,6 +325,7 @@ class _WikiBatchReviewState extends State<WikiBatchReview> {
       'applied' => l10n.wiki_batch_change_applied,
       'excluded' => l10n.wiki_batch_change_excluded,
       'conflict' => l10n.wiki_batch_change_conflict,
+      'forwarded' => l10n.wiki_batch_change_forwarded,
       _ => null,
     };
     final reason = change['reason'] as String;
