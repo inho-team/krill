@@ -1,4 +1,5 @@
 import '../model/protocol.dart';
+import '../src/rust/api/doc.dart' show HolderView;
 
 class Pos {
   const Pos(this.line, this.character);
@@ -34,22 +35,6 @@ class Change {
   JsonObject toJson() => {'range': range?.toJson(), 'text': text};
 }
 
-class Holder {
-  const Holder({required this.conn, required this.device});
-  factory Holder.fromJson(JsonObject json) =>
-      Holder(conn: json['conn'] as String, device: json['device'] as String);
-
-  final String conn, device;
-  JsonObject toJson() => {'conn': conn, 'device': device};
-
-  @override
-  bool operator ==(Object other) =>
-      other is Holder && conn == other.conn && device == other.device;
-
-  @override
-  int get hashCode => Object.hash(conn, device);
-}
-
 class EditKey {
   const EditKey(this.requestId);
   factory EditKey.fromJson(JsonObject json) =>
@@ -57,77 +42,6 @@ class EditKey {
 
   final String requestId;
   JsonObject toJson() => {'request_id': requestId};
-}
-
-class DocOpenResult {
-  const DocOpenResult({
-    this.path,
-    required this.version,
-    required this.text,
-    required this.diskHash,
-    this.diskChanged,
-    required this.dirty,
-    required this.lease,
-    required this.you,
-    required this.readOnly,
-  });
-
-  factory DocOpenResult.fromJson(JsonObject json) => DocOpenResult(
-    path: json['path'] as String?,
-    version: json['version'] as int,
-    text: json['text'] as String,
-    diskHash: json['disk_hash'] as String?,
-    diskChanged: json['disk_changed'] as bool?,
-    dirty: json['dirty'] as bool,
-    lease: _holder(json['lease']),
-    you: Holder.fromJson(json['you'] as JsonObject),
-    readOnly: json['read_only'] as bool,
-  );
-
-  final String? path;
-  final int version;
-  final String text;
-  final String? diskHash;
-  final bool? diskChanged;
-  final bool dirty;
-  final Holder? lease;
-  final Holder you;
-  final bool readOnly;
-
-  JsonObject toJson() => {
-    'path': ?path,
-    'version': version,
-    'text': text,
-    'disk_hash': diskHash,
-    'disk_changed': ?diskChanged,
-    'dirty': dirty,
-    'lease': lease?.toJson(),
-    'you': you.toJson(),
-    'read_only': readOnly,
-  };
-}
-
-class DocLeaseResult {
-  const DocLeaseResult({
-    required this.version,
-    required this.text,
-    required this.you,
-  });
-  factory DocLeaseResult.fromJson(JsonObject json) => DocLeaseResult(
-    version: json['version'] as int,
-    text: json['text'] as String,
-    you: Holder.fromJson(json['you'] as JsonObject),
-  );
-
-  final int version;
-  final String text;
-  final Holder you;
-
-  JsonObject toJson() => {
-    'version': version,
-    'text': text,
-    'you': you.toJson(),
-  };
 }
 
 enum DocEventKind { changed, lease, disk, saved, renamed }
@@ -163,7 +77,7 @@ class DocEvent {
   final int version;
   final List<Change>? changes;
   final bool? dirty;
-  final Holder? holder;
+  final HolderView? holder;
   final String? diskHash, newPath;
 
   JsonObject toJson() => {
@@ -173,14 +87,20 @@ class DocEvent {
     'version': version,
     'dirty': ?dirty,
     'changes': changes?.map((change) => change.toJson()).toList(),
-    'holder': holder?.toJson(),
+    'holder': holder == null
+        ? null
+        : {'conn': holder!.conn, 'device': holder!.device},
     'disk_hash': diskHash,
     'new_path': newPath,
   };
 }
 
-Holder? _holder(Object? json) =>
-    json == null ? null : Holder.fromJson(json as JsonObject);
+HolderView? _holder(Object? json) => json == null
+    ? null
+    : HolderView(
+        conn: (json as JsonObject)['conn'] as String,
+        device: json['device'] as String,
+      );
 
 class BlameLine {
   factory BlameLine.fromJson(JsonObject json) => BlameLine(

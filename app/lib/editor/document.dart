@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:re_editor/re_editor.dart';
 
 import '../model/protocol.dart';
+import '../src/rust/api/doc.dart';
 import 'edit_batch.dart';
 import 'protocol.dart';
 import 'rpc.dart';
@@ -29,6 +30,19 @@ final _requestPrefix = List.generate(
 int _requestSequence = 0;
 
 EditKey nextEditKey() => EditKey('$_requestPrefix-${++_requestSequence}');
+
+TextChangeView _toView(Change change) => TextChangeView(
+  range: change.range == null
+      ? null
+      : TextRangeView(
+          start: _toPos(change.range!.start),
+          end: _toPos(change.range!.end),
+        ),
+  text: change.text,
+);
+
+TextPosView _toPos(Pos pos) =>
+    TextPosView(line: pos.line, character: pos.character);
 
 class DocChangeBatch {
   const DocChangeBatch(this.changes, this.version, {required this.local});
@@ -56,7 +70,10 @@ class EditorDocument extends ChangeNotifier {
   final bool autoLease;
   final CodeLineOptions codeOptions;
   int version = 0;
-  Holder? leaseHolder, you;
+  HolderView? leaseHolder, you;
+
+  /// Error code of the last failed open, or null after a successful one.
+  String? openErrorCode;
   bool dirty = false;
   String? diskHash;
   DiskState diskState = DiskState.inSync;
@@ -183,22 +200,27 @@ class EditorDocument extends ChangeNotifier {
     };
   }
 
-  Future<DocOpenResult?> _openRpc({
+  Future<DocOpenView?> _openRpc({
     bool Function(String canonicalPath)? claimPath,
   }) async {
-    final result = DocOpenResult.fromJson(
-      await rpc.call('doc.open', {'path': path}),
-    );
+    final DocOpenView result;
+    try {
+      result = await rpc.rpc((session) => session.docOpen(path: path));
+      openErrorCode = null;
+    } catch (error) {
+      openErrorCode = EditorErrors.code(error);
+      rethrow;
+    }
     final wasAttached = _attached;
     final previous = path;
     final canonical = result.path;
-    final next = canonical == null || canonical.isEmpty ? previous : canonical;
+    final next = canonical.isEmpty ? previous : canonical;
     // A rejected claim leaves the connection's attachment with the owner.
     if (!_closed && claimPath != null && !claimPath(next)) return null;
     path = next;
     _attached = true;
     if (_closed) {
-      await rpc.call('doc.close', {'path': path});
+      await _closeRpc();
       _attached = false;
     } else if (wasAttached && previous != next) {
       onRename?.call(previous, next);
@@ -206,15 +228,11 @@ class EditorDocument extends ChangeNotifier {
     return result;
   }
 
-  void _applySnapshot(DocOpenResult result, {bool keepBuffer = false}) {
+  void _applySnapshot(DocOpenView result, {bool keepBuffer = false}) {
     version = result.version;
     you = result.you;
     leaseHolder = result.lease;
-    final diskChanged =
-        result.diskChanged ??
-        (result.dirty &&
-            (diskState == DiskState.changedOnDisk ||
-                (diskHash != null && diskHash != result.diskHash)));
+    final diskChanged = result.diskChanged;
     diskHash = result.diskHash;
     diskState = diskHash == null
         ? DiskState.deletedOnDisk
@@ -311,7 +329,7 @@ class EditorDocument extends ChangeNotifier {
     await _reconnected?.cancel();
     try {
       await _sending;
-      if (_attached) await rpc.call('doc.close', {'path': path});
+      if (_attached) await _closeRpc();
     } on RpcFailure catch (error) {
       final code = EditorErrors.code(error);
       if (code != EditorErrors.unavailable && code != EditorErrors.docNotOpen) {
@@ -338,8 +356,17 @@ class EditorDocument extends ChangeNotifier {
     if (!_closed) notifyListeners();
   }
 
-  Future<DocLeaseResult?> _takeLease() async {
-    final result = DocLeaseResult.fromJson(await _mutate('doc.lease'));
+  Future<void> _closeRpc() {
+    final target = path;
+    return rpc.rpc((session) => session.docClose(path: target));
+  }
+
+  Future<DocLeaseView?> _takeLease() async {
+    final target = path;
+    final result = await rpc.rpc(
+      (session) =>
+          session.docLease(requestId: requestKey().requestId, path: target),
+    );
     if (_closed) return null;
     you = leaseHolder = result.you;
     version = result.version;
@@ -371,20 +398,21 @@ class EditorDocument extends ChangeNotifier {
   Future<void> revert() async {
     await _sending;
     _dropComposition();
-    final result = await _mutate('doc.revert');
+    final target = path;
+    final result = await rpc.rpc(
+      (session) =>
+          session.docRevert(requestId: requestKey().requestId, path: target),
+    );
     if (_closed) return;
     _pending.clear();
     _recoveryRemoteText = null;
     _sizeRejected = false;
-    version = result['version'] as int;
-    _replaceText(result['text'] as String);
+    version = result.version;
+    _replaceText(result.text);
     dirty = false;
     diskState = DiskState.inSync;
     notifyListeners();
   }
-
-  Future<JsonObject> _mutate(String method, [JsonObject params = const {}]) =>
-      rpc.call(method, {'key': requestKey().toJson(), 'path': path, ...params});
 
   void _edited() {
     final current = controller.value;
@@ -439,14 +467,21 @@ class EditorDocument extends ChangeNotifier {
     final batch = List.of(_pending);
     _pending.clear();
     try {
-      final result = await _mutate('doc.change', {
-        'version': version,
-        'changes': [
-          for (final (changes, _) in batch) ...changes.map((c) => c.toJson()),
-        ],
-      });
+      final target = path;
+      final sent = version;
+      final changes = [
+        for (final (changes, _) in batch) ...changes.map(_toView),
+      ];
+      final result = await rpc.rpc(
+        (session) => session.docChange(
+          requestId: requestKey().requestId,
+          path: target,
+          version: sent,
+          changes: changes,
+        ),
+      );
       if (_epoch != epoch || _closed) return;
-      version = result['version'] as int;
+      version = result.version;
       _confirmed = batch.last.$2;
       notifyListeners();
     } catch (error) {
@@ -516,14 +551,19 @@ class EditorDocument extends ChangeNotifier {
     }
     _saveBarrier = true;
     try {
-      final reply = await _mutate('doc.save', {
-        'base_hash': ?overwrite?.diskHash,
-        if (overwrite != null
-            ? overwrite.diskHash == null
-            : diskState == DiskState.deletedOnDisk)
-          'expect_missing': true,
-      });
-      final hash = reply['hash'] as String;
+      final target = path;
+      final expectMissing = overwrite != null
+          ? overwrite.diskHash == null
+          : diskState == DiskState.deletedOnDisk;
+      final reply = await rpc.rpc(
+        (session) => session.docSave(
+          requestId: requestKey().requestId,
+          path: target,
+          baseHash: overwrite?.diskHash,
+          expectMissing: expectMissing,
+        ),
+      );
+      final hash = reply.hash;
       if (!_closed) {
         dirty = _pending.isNotEmpty;
         diskHash = hash;
@@ -550,10 +590,11 @@ class EditorDocument extends ChangeNotifier {
 
   Future<SaveResult> readConflict() async {
     try {
-      final result = await rpc.call('fs.read', {'path': path});
-      final text = result['text'] as String?;
+      final target = path;
+      final result = await rpc.rpc((session) => session.fsRead(path: target));
+      final text = result.text;
       if (text == null) return const SaveFailed(EditorErrors.fsBinary);
-      return SaveConflict(text, result['hash'] as String);
+      return SaveConflict(text, result.hash);
     } catch (error) {
       final code = EditorErrors.code(error);
       return code == EditorErrors.notFound
@@ -634,7 +675,7 @@ class EditorDocument extends ChangeNotifier {
     }
   }
 
-  void _loseLease(Holder? holder) {
+  void _loseLease(HolderView? holder) {
     _dropComposition();
     leaseHolder = holder;
     _epoch++;

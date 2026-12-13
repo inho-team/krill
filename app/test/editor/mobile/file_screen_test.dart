@@ -2,9 +2,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:krill_app/editor/mobile/changes_screen.dart';
 import 'package:krill_app/editor/mobile/file_screen.dart';
 import 'package:krill_app/editor/mobile/mobile_doc.dart';
-import 'package:krill_app/editor/protocol.dart';
 import 'package:krill_app/editor/syntax.dart';
 import 'package:krill_app/model/protocol.dart';
+import 'package:krill_app/src/rust/api/doc.dart' show HolderView;
 import 'package:material_ui/material_ui.dart';
 
 import 'changes_screen_test.dart'
@@ -181,7 +181,7 @@ void main() {
     fleet.pause();
     expect(doc.connected, isFalse);
     expect(first.calls.map((record) => record.$1), ['doc.open']);
-    final reopened = <(int, Holder?)>[];
+    final reopened = <(int, HolderView?)>[];
     doc.onReopened = (version, lease) => reopened.add((version, lease));
     await fleet.resume();
     await Future<void>.delayed(Duration.zero);

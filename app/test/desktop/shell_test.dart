@@ -21,6 +21,9 @@ import 'package:krill_app/terminal/terminal_pane.dart';
 import 'package:krill_app/widgets/icon_button.dart';
 
 import '../editor/document_test.dart' show FakeEditorRpc;
+
+import 'package:krill_app/src/rust/api/session.dart' show Session;
+
 import 'desktop_fixture.dart';
 
 void main() {
@@ -473,6 +476,10 @@ class _EditorMachine extends FakeDesktopMachine {
       },
     });
   }
+
+  @override
+  Future<T> rpc<T>(Future<T> Function(Session session) body) =>
+      editorRpc.rpc(body);
 
   @override
   Future<JsonObject> call(String method, [JsonObject params = const {}]) =>

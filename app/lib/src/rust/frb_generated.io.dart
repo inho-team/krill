@@ -4,6 +4,7 @@
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
 import 'api/chat.dart';
+import 'api/doc.dart';
 import 'api/editor.dart';
 import 'api/editor/lsp.dart';
 import 'api/machines.dart';
@@ -211,6 +212,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Command dco_decode_box_autoadd_command(dynamic raw);
 
   @protected
+  HolderView dco_decode_box_autoadd_holder_view(dynamic raw);
+
+  @protected
   Hover dco_decode_box_autoadd_hover(dynamic raw);
 
   @protected
@@ -245,6 +249,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TextEdit dco_decode_box_autoadd_text_edit(dynamic raw);
+
+  @protected
+  TextRangeView dco_decode_box_autoadd_text_range_view(dynamic raw);
 
   @protected
   int dco_decode_box_autoadd_u_32(dynamic raw);
@@ -301,10 +308,34 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DiagnosticCounts dco_decode_diagnostic_counts(dynamic raw);
 
   @protected
+  DocLeaseView dco_decode_doc_lease_view(dynamic raw);
+
+  @protected
+  DocOpenView dco_decode_doc_open_view(dynamic raw);
+
+  @protected
+  DocTextView dco_decode_doc_text_view(dynamic raw);
+
+  @protected
+  DocVersionView dco_decode_doc_version_view(dynamic raw);
+
+  @protected
   EditStep dco_decode_edit_step(dynamic raw);
 
   @protected
+  FsReadView dco_decode_fs_read_view(dynamic raw);
+
+  @protected
+  GitDiffView dco_decode_git_diff_view(dynamic raw);
+
+  @protected
+  HashView dco_decode_hash_view(dynamic raw);
+
+  @protected
   HierarchyItem dco_decode_hierarchy_item(dynamic raw);
+
+  @protected
+  HolderView dco_decode_holder_view(dynamic raw);
 
   @protected
   Hover dco_decode_hover(dynamic raw);
@@ -403,6 +434,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<Symbol> dco_decode_list_symbol(dynamic raw);
 
   @protected
+  List<TextChangeView> dco_decode_list_text_change_view(dynamic raw);
+
+  @protected
   List<TextEdit> dco_decode_list_text_edit(dynamic raw);
 
   @protected
@@ -442,6 +476,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Command? dco_decode_opt_box_autoadd_command(dynamic raw);
 
   @protected
+  HolderView? dco_decode_opt_box_autoadd_holder_view(dynamic raw);
+
+  @protected
   Hover? dco_decode_opt_box_autoadd_hover(dynamic raw);
 
   @protected
@@ -473,6 +510,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TextEdit? dco_decode_opt_box_autoadd_text_edit(dynamic raw);
+
+  @protected
+  TextRangeView? dco_decode_opt_box_autoadd_text_range_view(dynamic raw);
 
   @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
@@ -547,7 +587,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Symbol dco_decode_symbol(dynamic raw);
 
   @protected
+  TextChangeView dco_decode_text_change_view(dynamic raw);
+
+  @protected
   TextEdit dco_decode_text_edit(dynamic raw);
+
+  @protected
+  TextPosView dco_decode_text_pos_view(dynamic raw);
+
+  @protected
+  TextRangeView dco_decode_text_range_view(dynamic raw);
 
   @protected
   int dco_decode_u_16(dynamic raw);
@@ -743,6 +792,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Command sse_decode_box_autoadd_command(SseDeserializer deserializer);
 
   @protected
+  HolderView sse_decode_box_autoadd_holder_view(SseDeserializer deserializer);
+
+  @protected
   Hover sse_decode_box_autoadd_hover(SseDeserializer deserializer);
 
   @protected
@@ -789,6 +841,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TextEdit sse_decode_box_autoadd_text_edit(SseDeserializer deserializer);
+
+  @protected
+  TextRangeView sse_decode_box_autoadd_text_range_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
@@ -847,10 +904,34 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DiagnosticCounts sse_decode_diagnostic_counts(SseDeserializer deserializer);
 
   @protected
+  DocLeaseView sse_decode_doc_lease_view(SseDeserializer deserializer);
+
+  @protected
+  DocOpenView sse_decode_doc_open_view(SseDeserializer deserializer);
+
+  @protected
+  DocTextView sse_decode_doc_text_view(SseDeserializer deserializer);
+
+  @protected
+  DocVersionView sse_decode_doc_version_view(SseDeserializer deserializer);
+
+  @protected
   EditStep sse_decode_edit_step(SseDeserializer deserializer);
 
   @protected
+  FsReadView sse_decode_fs_read_view(SseDeserializer deserializer);
+
+  @protected
+  GitDiffView sse_decode_git_diff_view(SseDeserializer deserializer);
+
+  @protected
+  HashView sse_decode_hash_view(SseDeserializer deserializer);
+
+  @protected
   HierarchyItem sse_decode_hierarchy_item(SseDeserializer deserializer);
+
+  @protected
+  HolderView sse_decode_holder_view(SseDeserializer deserializer);
 
   @protected
   Hover sse_decode_hover(SseDeserializer deserializer);
@@ -953,6 +1034,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<Symbol> sse_decode_list_symbol(SseDeserializer deserializer);
 
   @protected
+  List<TextChangeView> sse_decode_list_text_change_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<TextEdit> sse_decode_list_text_edit(SseDeserializer deserializer);
 
   @protected
@@ -994,6 +1080,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Command? sse_decode_opt_box_autoadd_command(SseDeserializer deserializer);
+
+  @protected
+  HolderView? sse_decode_opt_box_autoadd_holder_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   Hover? sse_decode_opt_box_autoadd_hover(SseDeserializer deserializer);
@@ -1039,6 +1130,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TextEdit? sse_decode_opt_box_autoadd_text_edit(SseDeserializer deserializer);
+
+  @protected
+  TextRangeView? sse_decode_opt_box_autoadd_text_range_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
@@ -1115,7 +1211,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Symbol sse_decode_symbol(SseDeserializer deserializer);
 
   @protected
+  TextChangeView sse_decode_text_change_view(SseDeserializer deserializer);
+
+  @protected
   TextEdit sse_decode_text_edit(SseDeserializer deserializer);
+
+  @protected
+  TextPosView sse_decode_text_pos_view(SseDeserializer deserializer);
+
+  @protected
+  TextRangeView sse_decode_text_range_view(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_16(SseDeserializer deserializer);
@@ -1344,6 +1449,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_command(Command self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_holder_view(
+    HolderView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_hover(Hover self, SseSerializer serializer);
 
   @protected
@@ -1400,6 +1511,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_text_edit(
     TextEdit self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_text_range_view(
+    TextRangeView self,
     SseSerializer serializer,
   );
 
@@ -1473,10 +1590,37 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_doc_lease_view(DocLeaseView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_doc_open_view(DocOpenView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_doc_text_view(DocTextView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_doc_version_view(
+    DocVersionView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_edit_step(EditStep self, SseSerializer serializer);
 
   @protected
+  void sse_encode_fs_read_view(FsReadView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_git_diff_view(GitDiffView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_hash_view(HashView self, SseSerializer serializer);
+
+  @protected
   void sse_encode_hierarchy_item(HierarchyItem self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_holder_view(HolderView self, SseSerializer serializer);
 
   @protected
   void sse_encode_hover(Hover self, SseSerializer serializer);
@@ -1623,6 +1767,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_symbol(List<Symbol> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_text_change_view(
+    List<TextChangeView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_text_edit(List<TextEdit> self, SseSerializer serializer);
 
   @protected
@@ -1672,6 +1822,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_command(
     Command? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_holder_view(
+    HolderView? self,
     SseSerializer serializer,
   );
 
@@ -1729,6 +1885,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_text_edit(
     TextEdit? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_text_range_view(
+    TextRangeView? self,
     SseSerializer serializer,
   );
 
@@ -1823,7 +1985,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_symbol(Symbol self, SseSerializer serializer);
 
   @protected
+  void sse_encode_text_change_view(
+    TextChangeView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_text_edit(TextEdit self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_text_pos_view(TextPosView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_text_range_view(TextRangeView self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_16(int self, SseSerializer serializer);

@@ -1,0 +1,294 @@
+//! Editor documents, file reads and git diffs exported to Flutter.
+
+use anyhow::Result;
+use krill_protocol::editor::{
+    DOC_CHANGE, DOC_CLOSE, DOC_LEASE, DOC_OPEN, DOC_REVERT, DOC_SAVE, DocChangeParams,
+    DocKeyParams, DocLeaseResult, DocOpenResult, DocPathParams, DocSaveParams, DocTextResult,
+    DocVersionResult, EditKey, FS_READ, FsReadParams, HashResult, Holder,
+};
+use krill_protocol::git::{GIT_DIFF, GitDiffParams};
+use krill_protocol::text::{Change, Position, Range};
+use serde::Deserialize;
+
+use crate::api::rpc::{typed_call, typed_call_unit};
+use crate::api::session::Session;
+
+/// Identity of a connection that can hold an editing lease.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct HolderView {
+    /// Decimal connection identifier.
+    pub conn: String,
+    /// Device identifier, or `"local"` for a local connection.
+    pub device: String,
+}
+
+impl From<Holder> for HolderView {
+    fn from(holder: Holder) -> Self {
+        Self {
+            conn: holder.conn,
+            device: holder.device,
+        }
+    }
+}
+
+/// Zero-based document location in UTF-16 columns.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct TextPosView {
+    /// Document line.
+    pub line: u32,
+    /// Column in UTF-16 code units.
+    pub character: u32,
+}
+
+/// Half-open document range.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct TextRangeView {
+    /// Inclusive start.
+    pub start: TextPosView,
+    /// Exclusive end.
+    pub end: TextPosView,
+}
+
+/// Replacement for a range, or for the whole document without a range.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TextChangeView {
+    /// Range to replace, or none to replace the entire document.
+    pub range: Option<TextRangeView>,
+    /// Replacement text.
+    pub text: String,
+}
+
+impl From<TextChangeView> for Change {
+    fn from(change: TextChangeView) -> Self {
+        let position = |at: TextPosView| Position {
+            line: at.line,
+            character: at.character,
+        };
+        Self {
+            range: change.range.map(|range| Range {
+                start: position(range.start),
+                end: position(range.end),
+            }),
+            text: change.text,
+        }
+    }
+}
+
+/// Current document on open or resynchronization.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DocOpenView {
+    /// Canonical daemon path, or empty when the daemon did not send one.
+    pub path: String,
+    /// Document version.
+    pub version: i64,
+    /// Current document text.
+    pub text: String,
+    /// Last known disk hash, if available.
+    pub disk_hash: Option<String>,
+    /// Whether the disk contents differ from the buffer's save base.
+    pub disk_changed: bool,
+    /// Whether the buffer has unsaved changes.
+    pub dirty: bool,
+    /// Current editing lease holder, if any.
+    pub lease: Option<HolderView>,
+    /// Identity of the calling connection.
+    pub you: HolderView,
+    /// Whether the file is read-only in the editor.
+    pub read_only: bool,
+}
+
+impl From<DocOpenResult> for DocOpenView {
+    fn from(result: DocOpenResult) -> Self {
+        Self {
+            path: result.path,
+            version: result.version,
+            text: result.text,
+            disk_hash: result.disk_hash,
+            disk_changed: result.disk_changed,
+            dirty: result.dirty,
+            lease: result.lease.map(HolderView::from),
+            you: result.you.into(),
+            read_only: result.read_only,
+        }
+    }
+}
+
+/// Document state returned when the caller takes the editing lease.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DocLeaseView {
+    /// Document version.
+    pub version: i64,
+    /// Current document text.
+    pub text: String,
+    /// Identity of the calling connection.
+    pub you: HolderView,
+}
+
+/// Document version returned after a change.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct DocVersionView {
+    /// Document version.
+    pub version: i64,
+}
+
+/// Disk hash returned after a save.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct HashView {
+    /// Lowercase SHA-256 hash of the file bytes.
+    pub hash: String,
+}
+
+/// Document version and text returned after a revert.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DocTextView {
+    /// Document version.
+    pub version: i64,
+    /// Current document text.
+    pub text: String,
+}
+
+/// File contents read from the daemon's machine.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
+pub struct FsReadView {
+    /// File contents, or none when the file is binary.
+    #[serde(default)]
+    pub text: Option<String>,
+    /// Lowercase SHA-256 hash of the file bytes.
+    #[serde(default)]
+    pub hash: String,
+}
+
+/// A bounded single-file diff.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
+pub struct GitDiffView {
+    /// Plain Git patch text or Git's binary-file notice.
+    #[serde(default)]
+    pub text: String,
+    /// Whether Git identified the file as binary.
+    #[serde(default)]
+    pub binary: bool,
+    /// Whether the patch reached an output limit.
+    #[serde(default)]
+    pub truncated: bool,
+}
+
+fn edit_key(request_id: String) -> EditKey {
+    EditKey { request_id }
+}
+
+impl Session {
+    /// Opens a document, or resynchronizes one that is already open.
+    ///
+    /// # Errors
+    /// Returns `rpc:<code>:<message>` when the daemon rejects the open.
+    pub async fn doc_open(&self, path: String) -> Result<DocOpenView> {
+        let result: DocOpenResult = typed_call(self, DOC_OPEN, &DocPathParams { path }).await?;
+        Ok(result.into())
+    }
+
+    /// Closes a document for this connection.
+    ///
+    /// # Errors
+    /// Returns `rpc:<code>:<message>` when the daemon rejects the close.
+    pub async fn doc_close(&self, path: String) -> Result<()> {
+        typed_call_unit(self, DOC_CLOSE, &DocPathParams { path }).await
+    }
+
+    /// Takes the editing lease for a document.
+    ///
+    /// # Errors
+    /// Returns `rpc:<code>:<message>` when the daemon refuses the lease.
+    pub async fn doc_lease(&self, request_id: String, path: String) -> Result<DocLeaseView> {
+        let params = DocKeyParams {
+            key: edit_key(request_id),
+            path,
+        };
+        let result: DocLeaseResult = typed_call(self, DOC_LEASE, &params).await?;
+        Ok(DocLeaseView {
+            version: result.version,
+            text: result.text,
+            you: result.you.into(),
+        })
+    }
+
+    /// Applies changes to a leased document.
+    ///
+    /// # Errors
+    /// Returns `rpc:<code>:<message>` when the version is stale or the lease
+    /// is not held.
+    pub async fn doc_change(
+        &self,
+        request_id: String,
+        path: String,
+        version: i64,
+        changes: Vec<TextChangeView>,
+    ) -> Result<DocVersionView> {
+        let params = DocChangeParams {
+            key: edit_key(request_id),
+            path,
+            version,
+            changes: changes.into_iter().map(Change::from).collect(),
+        };
+        let result: DocVersionResult = typed_call(self, DOC_CHANGE, &params).await?;
+        Ok(DocVersionView {
+            version: result.version,
+        })
+    }
+
+    /// Saves a leased document to disk.
+    ///
+    /// # Errors
+    /// Returns `rpc:<code>:<message>` when the disk hash conflicts or the
+    /// lease is not held.
+    pub async fn doc_save(
+        &self,
+        request_id: String,
+        path: String,
+        base_hash: Option<String>,
+        expect_missing: bool,
+    ) -> Result<HashView> {
+        let params = DocSaveParams {
+            key: edit_key(request_id),
+            path,
+            base_hash,
+            expect_missing,
+        };
+        let result: HashResult = typed_call(self, DOC_SAVE, &params).await?;
+        Ok(HashView { hash: result.hash })
+    }
+
+    /// Restores a document buffer from disk.
+    ///
+    /// # Errors
+    /// Returns `rpc:<code>:<message>` when the daemon rejects the revert.
+    pub async fn doc_revert(&self, request_id: String, path: String) -> Result<DocTextView> {
+        let params = DocKeyParams {
+            key: edit_key(request_id),
+            path,
+        };
+        let result: DocTextResult = typed_call(self, DOC_REVERT, &params).await?;
+        Ok(DocTextView {
+            version: result.version,
+            text: result.text,
+        })
+    }
+
+    /// Reads a file on the daemon's machine.
+    ///
+    /// # Errors
+    /// Returns `rpc:<code>:<message>` when the file cannot be read.
+    pub async fn fs_read(&self, path: String) -> Result<FsReadView> {
+        typed_call(self, FS_READ, &FsReadParams { path }).await
+    }
+
+    /// Reads one file's diff in a working tree.
+    ///
+    /// With `staged` the index is compared to HEAD, otherwise the working
+    /// copy to the index.
+    ///
+    /// # Errors
+    /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
+    pub async fn git_diff(&self, path: String, file: String, staged: bool) -> Result<GitDiffView> {
+        typed_call(self, GIT_DIFF, &GitDiffParams { path, file, staged }).await
+    }
+}

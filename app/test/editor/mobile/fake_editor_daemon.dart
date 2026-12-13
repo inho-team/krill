@@ -6,6 +6,7 @@ import 'package:krill_app/model/machine_state.dart';
 import 'package:krill_app/model/protocol.dart';
 import 'package:krill_app/src/rust/api/session.dart' show Session;
 
+import '../../support/doc_session.dart';
 import '../../support/fake_session.dart';
 
 class FakeEditorDaemon extends MachineState implements EditorRpc {
@@ -26,7 +27,7 @@ class FakeEditorDaemon extends MachineState implements EditorRpc {
       });
   }
 
-  final _typed = FakeSession();
+  late final FakeSession _typed = docSession(call);
 
   final Map<int, TermInfo> termsById;
   final calls = <(String, JsonObject)>[];

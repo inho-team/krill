@@ -12,6 +12,7 @@ import 'package:krill_app/l10n/app_localizations.dart';
 import 'package:krill_app/l10n/delegates.dart';
 import 'package:krill_app/main.dart' show initializeBridge;
 import 'package:krill_app/model/protocol.dart';
+import 'package:krill_app/src/rust/api/session.dart' show Session;
 import 'package:krill_app/theme/tokens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:re_editor/re_editor.dart';
@@ -271,6 +272,10 @@ class _ProfileEditor {
 }
 
 class _OfflineRpc implements EditorRpc {
+  @override
+  Future<T> rpc<T>(Future<T> Function(Session session) body) =>
+      throw StateError('rpc');
+
   @override
   Stream<DocEvent> get docEvents => const Stream.empty();
 

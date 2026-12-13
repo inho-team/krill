@@ -1,6 +1,7 @@
 //! Public API exported to Flutter.
 
 pub mod chat;
+pub mod doc;
 pub mod editor;
 pub mod machines;
 pub mod push;

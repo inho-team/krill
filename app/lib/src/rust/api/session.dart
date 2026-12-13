@@ -5,6 +5,7 @@
 
 import '../frb_generated.dart';
 import 'chat.dart';
+import 'doc.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
@@ -89,11 +90,84 @@ abstract class Session implements RustOpaqueInterface {
     required bool confirm,
   });
 
+  /// Applies changes to a leased document.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the version is stale or the lease
+  /// is not held.
+  Future<DocVersionView> docChange({
+    required String requestId,
+    required String path,
+    required PlatformInt64 version,
+    required List<TextChangeView> changes,
+  });
+
+  /// Closes a document for this connection.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the close.
+  Future<void> docClose({required String path});
+
+  /// Takes the editing lease for a document.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon refuses the lease.
+  Future<DocLeaseView> docLease({
+    required String requestId,
+    required String path,
+  });
+
+  /// Opens a document, or resynchronizes one that is already open.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the open.
+  Future<DocOpenView> docOpen({required String path});
+
+  /// Restores a document buffer from disk.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the revert.
+  Future<DocTextView> docRevert({
+    required String requestId,
+    required String path,
+  });
+
+  /// Saves a leased document to disk.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the disk hash conflicts or the
+  /// lease is not held.
+  Future<HashView> docSave({
+    required String requestId,
+    required String path,
+    String? baseHash,
+    required bool expectMissing,
+  });
+
   /// Opens a stream of daemon event lines, including the initial snapshot.
   ///
   /// # Errors
   /// Returns an error if the subscription cannot be opened.
   Future<Subscription> events();
+
+  /// Reads a file on the daemon's machine.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the file cannot be read.
+  Future<FsReadView> fsRead({required String path});
+
+  /// Reads one file's diff in a working tree.
+  ///
+  /// With `staged` the index is compared to HEAD, otherwise the working
+  /// copy to the index.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
+  Future<GitDiffView> gitDiff({
+    required String path,
+    required String file,
+    required bool staged,
+  });
 
   /// Answers a numbered dialog displayed by the agent.
   ///

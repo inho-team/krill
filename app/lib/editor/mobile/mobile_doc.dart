@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import '../../mobile/fleet.dart';
 import '../../model/machine_state.dart';
 import '../../model/protocol.dart';
+import '../../src/rust/api/doc.dart' show HolderView;
+import '../../src/rust/api/session.dart' show Session;
 import '../document.dart';
 import '../protocol.dart';
 import '../rpc.dart';
@@ -57,6 +59,19 @@ class MobileEditorRpc extends ChangeNotifier implements EditorRpc {
   }
 
   @override
+  Future<T> rpc<T>(Future<T> Function(Session session) body) async {
+    final machine = _source;
+    if (!connected || machine == null) {
+      throw const RpcFailure(-32004, 'unavailable');
+    }
+    final result = await machine.rpc(body);
+    if (!identical(machine, _source)) {
+      throw const RpcFailure(-32004, 'unavailable');
+    }
+    return result;
+  }
+
+  @override
   Future<JsonObject> call(String method, JsonObject params) async {
     final machine = _source;
     if (!connected || machine == null) {
@@ -97,10 +112,9 @@ class MobileDoc extends ChangeNotifier {
     DiagnosticsShift? shift,
     void Function(String path)? removeDiagnostics,
   }) async {
-    final wire = _DocumentRpc(rpc ?? MachineEditorRpc(machine));
     final doc = EditorDocument(
       path: path,
-      rpc: wire,
+      rpc: rpc ?? MachineEditorRpc(machine),
       syntax: syntax,
       autoLease: false,
     );
@@ -123,12 +137,12 @@ class MobileDoc extends ChangeNotifier {
   Future<void>? _closing;
   StreamSubscription<DocChangeBatch>? _batches;
   void Function(String path)? _removeDiagnostics;
-  void Function(int version, Holder? lease)? onReopened;
+  void Function(int version, HolderView? lease)? onReopened;
 
   bool get connected =>
       _stable?.connected ?? _machine.phase == ConnectionPhase.live;
   bool get deletedOnDisk => doc.diskState == DiskState.deletedOnDisk;
-  String? get openError => (doc.rpc as _DocumentRpc).openError;
+  String? get openError => doc.openErrorCode;
 
   void _changed() => notifyListeners();
 
@@ -155,31 +169,6 @@ class MobileDoc extends ChangeNotifier {
       _removeDiagnostics?.call(doc.path);
       doc.dispose();
       dispose();
-    }
-  }
-}
-
-class _DocumentRpc implements EditorRpc {
-  _DocumentRpc(this._rpc);
-
-  final EditorRpc _rpc;
-  String? openError;
-
-  @override
-  Stream<DocEvent> get docEvents => _rpc.docEvents;
-  @override
-  Stream<void> get reconnected => _rpc.reconnected;
-
-  @override
-  Future<JsonObject> call(String method, JsonObject params) async {
-    if (method != 'doc.open') return _rpc.call(method, params);
-    try {
-      final result = await _rpc.call(method, params);
-      openError = null;
-      return result;
-    } catch (error) {
-      openError = EditorErrors.code(error);
-      rethrow;
     }
   }
 }

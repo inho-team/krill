@@ -27,6 +27,8 @@ use serde_json::{Value, json};
 
 #[path = "bridge/typed_chat.rs"]
 mod typed_chat;
+#[path = "bridge/typed_doc.rs"]
+mod typed_doc;
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 static NEXT: AtomicUsize = AtomicUsize::new(0);

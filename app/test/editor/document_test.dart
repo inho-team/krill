@@ -7,18 +7,27 @@ import 'package:krill_app/editor/protocol.dart';
 import 'package:krill_app/editor/registry.dart';
 import 'package:krill_app/editor/rpc.dart';
 import 'package:krill_app/model/protocol.dart';
+import 'package:krill_app/src/rust/api/doc.dart' show HolderView;
+import 'package:krill_app/src/rust/api/session.dart' show Session;
 import 'package:re_editor/re_editor.dart';
 
-const owner = Holder(conn: '7', device: 'local');
-const other = Holder(conn: '8', device: 'local');
+import '../support/doc_session.dart';
+
+const owner = HolderView(conn: '7', device: 'local');
+const other = HolderView(conn: '8', device: 'local');
 const path = '/project/file.rs';
+
+JsonObject _json(HolderView holder) => {
+  'conn': holder.conn,
+  'device': holder.device,
+};
 
 class FakeEditorRpc implements EditorRpc {
   final events = StreamController<DocEvent>.broadcast();
   final reconnects = StreamController<void>.broadcast();
   final calls = <(String, JsonObject)>[];
-  Holder you = owner;
-  Holder? lease;
+  HolderView you = owner;
+  HolderView? lease;
   String text = 'abc';
   String? canonicalPath;
   int version = 1;
@@ -30,6 +39,11 @@ class FakeEditorRpc implements EditorRpc {
   Object? changeError;
   RpcFailure? openError, closeError;
   Completer<void>? openGate;
+
+  late final _typed = docSession(call);
+
+  @override
+  Future<T> rpc<T>(Future<T> Function(Session session) body) => body(_typed);
 
   @override
   Stream<DocEvent> get docEvents => events.stream;
@@ -55,14 +69,14 @@ class FakeEditorRpc implements EditorRpc {
         'disk_hash': diskHash,
         'disk_changed': diskChanged,
         'dirty': dirty,
-        'lease': lease?.toJson(),
-        'you': you.toJson(),
+        'lease': lease == null ? null : _json(lease!),
+        'you': _json(you),
         'read_only': false,
       },
       'doc.lease' => {
         'version': version,
         'text': text,
-        'you': (lease = you).toJson(),
+        'you': _json(lease = you),
       },
       'doc.change' when disconnectEdits => throw const RpcFailure(
         -1,
