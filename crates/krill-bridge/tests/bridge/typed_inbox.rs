@@ -247,7 +247,7 @@ fn wiki_add_list_search_show_typed() {
             },
         ))
         .unwrap();
-        let listed = block(session.wiki_list()).unwrap();
+        let listed = block(session.wiki_list(None)).unwrap();
         let json = raw(&session, "wiki.list", &json!({}));
         assert_eq!(listed.pages.len(), json["pages"].as_array().unwrap().len());
         assert_eq!(listed.pending_batch, None);
@@ -255,7 +255,7 @@ fn wiki_add_list_search_show_typed() {
             block(session.wiki_search("milk".into(), 30)).unwrap().len(),
             0
         );
-        let shown = block(session.wiki_show("pages/none.md".into(), false)).unwrap_err();
+        let shown = block(session.wiki_show("pages/none.md".into(), false, None)).unwrap_err();
         assert!(shown.to_string().starts_with("rpc:"), "{shown}");
         let batch = block(session.wiki_batch_show(404)).unwrap_err();
         assert!(batch.to_string().starts_with("rpc:"), "{batch}");
@@ -263,5 +263,8 @@ fn wiki_add_list_search_show_typed() {
         assert!(apply.to_string().starts_with("rpc:"), "{apply}");
         let reject = block(session.wiki_batch_reject("reject-1".into(), 404)).unwrap_err();
         assert!(reject.to_string().starts_with("rpc:"), "{reject}");
+        // Sharing is off in a fresh daemon, so the daemon itself rejects the edit.
+        let resolve = block(session.wiki_edit_resolve("9".into(), false)).unwrap_err();
+        assert!(resolve.to_string().starts_with("rpc:"), "{resolve}");
     });
 }

@@ -12,6 +12,7 @@ mod filesystem;
 mod platform;
 mod remote;
 mod startup;
+mod usage;
 
 pub use connect::{Client, ClientError, ConnectOptions};
 pub use remote::{Paired, RemoteTarget};

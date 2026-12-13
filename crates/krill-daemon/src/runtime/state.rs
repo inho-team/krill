@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use krill_core::platform::ExitInfo;
 use krill_core::status::book::Book;
@@ -98,7 +98,7 @@ impl State {
             reconnecting: BTreeSet::new(),
             events: Vec::new(),
         };
-        state.start_power(super::now_ms());
+        let _deadline = state.refresh_power(Instant::now());
         state
     }
 
@@ -117,7 +117,6 @@ impl State {
 
     pub(super) fn notify(&mut self, event: RuntimeEvent) {
         self.events.retain(|tx| tx.send(event.clone()));
-        self.observe_power(&event);
         #[cfg(unix)]
         if let (Some(push), RuntimeEvent::Status(status)) = (&self.push, event) {
             push.schedule(status);
@@ -263,6 +262,7 @@ impl State {
             event.seq = seq;
             self.notify(RuntimeEvent::Status(event));
         }
+        self.observe_power(id, false);
         self.prompt_status(id, None);
         self.notify(RuntimeEvent::Exited(id, exit));
         true
@@ -293,9 +293,14 @@ impl State {
         }
         record.report = Some(raw);
         record.status_seq = record.status_seq.saturating_add(1);
+        let working = report.state == ReportedState::Working;
         if let Some(mut event) = self.book.report(id.0, report) {
             event.seq = record.status_seq;
             self.notify(RuntimeEvent::Status(event));
+        }
+        // Replay is a holder snapshot without a live receipt time.
+        if !working || source != ReportSource::Replay {
+            self.observe_power(id, working);
         }
         self.prompt_status(id, self.book.get(id.0).and_then(|status| status.display));
         true

@@ -3,9 +3,10 @@
 use std::env;
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, Read, Write};
+use std::os::fd::OwnedFd;
 use std::os::unix::net::{SocketAddr, UnixStream};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -14,12 +15,16 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use krill_protocol::computer::{
     ComputerCall, ComputerResult, HelperError, HelperRequest, HelperResponse,
 };
+use rustix::event::{PollFd, PollFlags, Timespec, poll};
+use rustix::io::Errno;
 
 use crate::platform::{private_dir, private_file};
 
 const START_TIMEOUT: Duration = Duration::from_secs(5);
 const IO_TIMEOUT: Duration = Duration::from_secs(8);
 const RESPONSE_LIMIT: u64 = 8 * 1024 * 1024;
+const PERMISSION_TIMEOUT: Duration = Duration::from_secs(5);
+const PERMISSION_OUTPUT_LIMIT: u64 = 4096;
 
 pub(super) struct Link {
     io: BufReader<UnixStream>,
@@ -190,17 +195,96 @@ pub(super) fn launch(socket: &Path, token_file: &Path) -> io::Result<()> {
 }
 
 pub(super) fn permission_status() -> io::Result<ComputerResult> {
-    let output = Command::new(app_path()?.join("Contents/MacOS/krill-computer-use-macos"))
+    probe_permissions(
+        &app_path()?.join("Contents/MacOS/krill-computer-use-macos"),
+        PERMISSION_TIMEOUT,
+    )
+}
+
+pub(super) fn probe_permissions(path: &Path, timeout: Duration) -> io::Result<ComputerResult> {
+    // A socket gives stdout a read deadline without an extra thread or an unbounded pipe drain.
+    let (reader, writer) = UnixStream::pair()?;
+    let deadline = Instant::now() + timeout;
+    let mut child = Command::new(path)
         .arg("--permission-status")
         .stdin(Stdio::null())
-        .output()?;
-    if !output.status.success() {
+        .stderr(Stdio::null())
+        .stdout(OwnedFd::from(writer))
+        .spawn()?;
+    let (stdout, status) = read_permission_output(reader, deadline)
+        .and_then(|stdout| {
+            wait_for_permission_exit(&mut child, deadline).map(|status| (stdout, status))
+        })
+        .map_err(|error| stop_permission_helper(&mut child, error))?;
+    if !status.success() {
         return Err(io::Error::other(format!(
-            "macOS helper permission-status failed ({})",
-            output.status
+            "macOS helper permission-status failed ({status})"
         )));
     }
-    Ok(serde_json::from_slice(&output.stdout)?)
+    Ok(serde_json::from_slice(&stdout)?)
+}
+
+fn read_permission_output(reader: UnixStream, deadline: Instant) -> io::Result<Vec<u8>> {
+    reader.set_nonblocking(true)?;
+    let mut reader = reader.take(PERMISSION_OUTPUT_LIMIT + 1);
+    let mut output = Vec::new();
+    loop {
+        // Darwin can reject socket timeout changes after the writer closes, even with data pending.
+        let wait = Timespec::try_from(time_left(deadline)?).map_err(io::Error::other)?;
+        let mut fds = [PollFd::new(reader.get_ref(), PollFlags::IN)];
+        match poll(&mut fds, Some(&wait)) {
+            Ok(0) => return Err(permission_timeout()),
+            Ok(_) => {}
+            Err(Errno::INTR) => continue,
+            Err(error) => return Err(error.into()),
+        }
+        match reader.read_to_end(&mut output) {
+            Ok(_) => break,
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => {}
+            Err(error) => return Err(error),
+        }
+    }
+    if reader.limit() == 0 {
+        return Err(io::Error::other(
+            "macOS helper permission-status output exceeds the size limit",
+        ));
+    }
+    Ok(output)
+}
+
+fn wait_for_permission_exit(child: &mut Child, deadline: Instant) -> io::Result<ExitStatus> {
+    loop {
+        let remaining = time_left(deadline)?;
+        if let Some(status) = child.try_wait()? {
+            return Ok(status);
+        }
+        thread::sleep(remaining.min(Duration::from_millis(10)));
+    }
+}
+
+fn time_left(deadline: Instant) -> io::Result<Duration> {
+    let remaining = deadline.saturating_duration_since(Instant::now());
+    if remaining.is_zero() {
+        return Err(permission_timeout());
+    }
+    Ok(remaining)
+}
+
+fn permission_timeout() -> io::Error {
+    io::Error::new(
+        io::ErrorKind::TimedOut,
+        "macOS helper permission-status timed out",
+    )
+}
+
+fn stop_permission_helper(child: &mut Child, error: io::Error) -> io::Error {
+    match child.kill().and_then(|()| child.wait()) {
+        Ok(_) => error,
+        Err(cleanup) => io::Error::new(
+            error.kind(),
+            format!("{error}; could not stop macOS permission helper: {cleanup}"),
+        ),
+    }
 }
 
 fn app_path() -> io::Result<PathBuf> {

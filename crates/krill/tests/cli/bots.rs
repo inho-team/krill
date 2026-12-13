@@ -273,6 +273,65 @@ fn bot_memory_log_and_show() {
 }
 
 #[test]
+fn bot_memory_log_exports_to_host_ref() {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    use krill_ai::wiki::share::format::{CuratorFile, HostEntry, HostsFile};
+    use krill_ai::wiki::share::names;
+    use krill_core::remote::load_or_create_identity;
+    use krill_ide::git::{commit, show, sync};
+
+    let f = Fixture::with_session(Some("default".to_owned()));
+    let wiki = f.home.join("wiki");
+    let hosts = f.home.join("hosts");
+    let bots = f.home.join("bots");
+    fs::create_dir_all(wiki.join(".krill")).unwrap();
+    let _created = commit::init_if_missing(&wiki).unwrap();
+    let identity = load_or_create_identity(&f.paths.remote_identity()).unwrap();
+    let id = names::host_id(&identity.public);
+    let roster = HostsFile {
+        hosts: vec![HostEntry {
+            id: id.clone(),
+            name: "Local Host".to_owned(),
+            public_key: STANDARD.encode(identity.public),
+        }],
+    };
+    let curator = CuratorFile {
+        host: id.clone(),
+        epoch: 1,
+    };
+    fs::write(wiki.join(".krill/hosts.toml"), roster.render().unwrap()).unwrap();
+    fs::write(wiki.join(".krill/curator.toml"), curator.render().unwrap()).unwrap();
+    let _commit = commit::commit_all(&wiki, "share").unwrap();
+    let cli = |args: &[&str]| {
+        text(
+            bot(&f)
+                .env("KRILL_WIKI_DIR", &wiki)
+                .env("KRILL_HOSTS_DIR", &hosts)
+                .env("KRILL_BOTS_DIR", &bots)
+                .args(args)
+                .output()
+                .unwrap(),
+        )
+    };
+    let _created = cli(&["create", "helper"]);
+    let result = cli(&[
+        "memory",
+        "log",
+        "공유 사본을 확인했습니다.",
+        "--bot",
+        "helper",
+    ]);
+    assert!(result.contains("공유 사본을 확인했습니다."));
+    let path = hosts.join("local-host/bots/helper/MEMORY.md");
+    let source = fs::read(bots.join("helper/MEMORY.md")).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), source);
+    let tip = sync::rev_parse(&wiki, &format!("refs/krill/hosts/{id}"))
+        .unwrap()
+        .unwrap();
+    assert_eq!(show(&path, &tip).unwrap(), source);
+}
+
+#[test]
 fn bot_memory_propose_requires_one_op() {
     let f = Fixture::new();
     let help = run(&f, &["memory", "propose", "--help"]);

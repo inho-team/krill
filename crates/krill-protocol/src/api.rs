@@ -141,6 +141,27 @@ pub const METHODS: &[&str] = &[
     crate::git::GIT_PR_CREATE,
     crate::git::GIT_JOB,
     EVENTS_SUBSCRIBE,
+    #[cfg(unix)]
+    crate::hosts::HOSTS_OFFER,
+    #[cfg(unix)]
+    crate::hosts::HOSTS_JOIN,
+    crate::hosts::HOSTS_LIST,
+    #[cfg(unix)]
+    crate::hosts::HOSTS_REMOVE,
+    crate::wiki::WIKI_LIST,
+    crate::wiki::WIKI_SHOW,
+    crate::wiki::WIKI_SEARCH,
+    crate::wiki::WIKI_EDIT_RESOLVE,
+    crate::wiki::WIKI_CURATOR_SHOW,
+    crate::wiki::WIKI_CURATOR_HANDOVER,
+    crate::wiki::WIKI_CURATOR_TAKEOVER,
+    crate::wiki::WIKI_SHARE_STATUS,
+    #[cfg(unix)]
+    crate::wiki::WIKI_SHARE_INIT,
+    #[cfg(unix)]
+    crate::wiki::WIKI_SHARE_JOIN,
+    #[cfg(unix)]
+    crate::wiki::WIKI_SHARE_LEAVE,
     crate::layout::LAYOUT_GET,
     crate::layout::LAYOUT_SET,
     crate::layout::LAYOUT_TERMINAL_SET,
@@ -796,6 +817,15 @@ pub enum Event {
         kind: String,
         /// Batch the event concerns, if any.
         batch: Option<i64>,
+    },
+    /// The host roster or a host's synchronization status changed.
+    #[serde(rename = "hosts.changed")]
+    HostsChanged,
+    /// One or more local wiki refs moved during synchronization.
+    #[serde(rename = "wiki.synced")]
+    WikiSynced {
+        /// Full names of the refs that moved.
+        refs: Vec<String>,
     },
 }
 

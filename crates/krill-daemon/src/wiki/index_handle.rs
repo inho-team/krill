@@ -1,15 +1,132 @@
 //! Lazy wiki search index access with idle expiry.
 
-use std::io;
-use std::path::PathBuf;
+use std::fs;
+use std::io::{self, Read as _};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use krill_ai::wiki::WikiError;
-use krill_ai::wiki::search::SearchIndex;
+use krill_ai::wiki::search::{Hit, SearchIndex};
+use krill_ai::wiki::share::format::{HostEntry, HostFile, HostsFile};
+use krill_ide::git::{self, GitWorktree};
+use krill_protocol::paths::SessionPaths;
+use krill_protocol::wiki::Branch;
 
 const IDLE_TIMEOUT: Duration = Duration::from_mins(5);
+const MAX_METADATA_BYTES: usize = 64 * 1024;
+
+/// A participating host with a registered local checkout of its wiki branch.
+pub(crate) struct HostWorktree {
+    /// Stable ID from the roster and the worktree's `host.toml`.
+    pub(crate) id: String,
+    /// RPC branch selector for this checkout.
+    pub(crate) branch: Branch,
+    /// Resolved worktree root under the configured hosts directory.
+    pub(crate) root: PathBuf,
+}
+
+/// Resolves available host worktrees against the active shared wiki roster.
+///
+/// A standalone wiki returns `None`. A shared wiki may have no host checkouts yet.
+///
+/// # Errors
+/// Returns an error when the active repository or installed worktrees cannot be inspected.
+pub(crate) fn host_worktrees(
+    wiki: &Path,
+    paths: &SessionPaths,
+) -> io::Result<Option<Vec<HostWorktree>>> {
+    let Some(roster) = shared_roster(wiki, paths)? else {
+        return Ok(None);
+    };
+    let hosts = match crate::paths::hosts_root()?.canonicalize() {
+        Ok(path) => path,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Some(Vec::new())),
+        Err(error) => return Err(error),
+    };
+    let mut roots = Vec::new();
+    for worktree in git::worktree_list(wiki).map_err(io::Error::other)? {
+        if let Some(host) = resolve_worktree(&hosts, &worktree, &roster)? {
+            if roots.iter().any(|root: &HostWorktree| root.id == host.id) {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "duplicate host wiki worktree",
+                ));
+            }
+            roots.push(host);
+        }
+    }
+    Ok(Some(roots))
+}
+
+#[cfg(unix)]
+fn shared_roster(wiki: &Path, paths: &SessionPaths) -> io::Result<Option<HostsFile>> {
+    if crate::share::local_participant(wiki, paths)?.is_none() {
+        return Ok(None);
+    }
+    let roster = crate::share::roster_at(wiki, crate::share::MAIN)?;
+    Ok(Some(roster))
+}
+
+#[cfg(not(unix))]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the shared discovery caller uses one result type"
+)]
+fn shared_roster(_wiki: &Path, _paths: &SessionPaths) -> io::Result<Option<HostsFile>> {
+    Ok(None)
+}
+
+fn resolve_worktree(
+    hosts: &Path,
+    worktree: &GitWorktree,
+    roster: &HostsFile,
+) -> io::Result<Option<HostWorktree>> {
+    if !worktree.detached || worktree.prunable.is_some() {
+        return Ok(None);
+    }
+    let Ok(root) = worktree.path.canonicalize() else {
+        return Ok(None);
+    };
+    if root.parent() != Some(hosts)
+        || !worktree
+            .path
+            .symlink_metadata()
+            .is_ok_and(|metadata| metadata.is_dir())
+    {
+        return Ok(None);
+    }
+    let Some(entry) = worktree_host(&root, roster)? else {
+        return Ok(None);
+    };
+    Ok(Some(HostWorktree {
+        id: entry.id.clone(),
+        branch: Branch::Host {
+            name: entry.name.clone(),
+        },
+        root,
+    }))
+}
+
+fn worktree_host<'a>(root: &Path, roster: &'a HostsFile) -> io::Result<Option<&'a HostEntry>> {
+    let file = root.join("host.toml");
+    match file.symlink_metadata() {
+        Ok(metadata) if metadata.is_file() => {}
+        Ok(_) => return Ok(None),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    }
+    let mut text = String::new();
+    let read = fs::File::open(file)?
+        .take(MAX_METADATA_BYTES as u64 + 1)
+        .read_to_string(&mut text)?;
+    let host = (read <= MAX_METADATA_BYTES)
+        .then(|| HostFile::parse(&text).ok())
+        .flatten();
+    // The roster name can change before the owner updates its own branch.
+    Ok(host.and_then(|host| roster.hosts.iter().find(|entry| entry.id == host.id)))
+}
 
 /// Opens the search index on first use and closes it after inactivity.
 ///
@@ -82,6 +199,41 @@ impl IndexHandle {
         entry.last_used = Instant::now();
         self.shared.changed.notify_one();
         result
+    }
+
+    /// Refreshes available branches and searches them together under the index lock.
+    ///
+    /// # Errors
+    /// Returns an error when a worktree or its search index cannot be read or updated.
+    pub(crate) fn search(
+        &self,
+        root: &Path,
+        hosts: &[HostWorktree],
+        query: &str,
+        limit: u32,
+    ) -> Result<Vec<Hit>, WikiError> {
+        self.with(|index| {
+            index.retain_branches(hosts.iter().map(|host| &host.branch))?;
+            let _updated = index.refresh(root)?;
+            for host in hosts {
+                let _updated = index.refresh_branch(&host.branch, &host.root)?;
+            }
+            index.search(query, limit)
+        })
+    }
+
+    /// Updates only received page paths for a branch, using its refreshed worktree.
+    ///
+    /// # Errors
+    /// Returns an error when a worktree or its search index cannot be read or updated.
+    #[cfg(any(unix, test))]
+    pub(crate) fn reindex_paths(
+        &self,
+        branch: &Branch,
+        root: &Path,
+        paths: &[String],
+    ) -> Result<u32, WikiError> {
+        self.with(|index| index.reindex_paths(branch, root, paths))
     }
 
     /// Reports whether the index is open right now.
@@ -206,5 +358,47 @@ mod tests {
         drop(handle);
         assert_eq!(Arc::strong_count(&shared), 1);
         assert!(shared.lock().cached.is_none());
+    }
+
+    #[test]
+    fn reindex_paths_updates_and_removes_only_the_received_branch_paths() {
+        let fixture = Fixture::new();
+        let handle = IndexHandle::new(fixture.0.join("wiki-index.db"));
+        let root = fixture.0.join("wiki");
+        let host = Branch::Host {
+            name: "Mini".into(),
+        };
+        let a = String::from("pages/a.md");
+        assert_eq!(
+            handle
+                .reindex_paths(&Branch::Shared, &root, std::slice::from_ref(&a))
+                .unwrap(),
+            1
+        );
+        fs::write(root.join("pages/b.md"), "unlisted change").unwrap();
+        fs::create_dir_all(root.join("bots/web")).unwrap();
+        fs::write(root.join("bots/web/MEMORY.md"), "unlisted change").unwrap();
+        assert_eq!(
+            handle
+                .reindex_paths(&host, &root, &[a.clone(), "bots/web/MEMORY.md".into()])
+                .unwrap(),
+            1
+        );
+        assert_eq!(
+            handle
+                .with(|index| index.search("맥미니", 10))
+                .unwrap()
+                .len(),
+            2
+        );
+        assert_eq!(
+            handle.with(|index| index.search("unlisted", 10)).unwrap(),
+            []
+        );
+        fs::remove_file(root.join(&a)).unwrap();
+        assert_eq!(handle.reindex_paths(&host, &root, &[a]).unwrap(), 0);
+        let hits = handle.with(|index| index.search("맥미니", 10)).unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].branch, Branch::Shared);
     }
 }

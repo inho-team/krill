@@ -7,6 +7,7 @@ pub mod ledger;
 pub mod model;
 pub mod page;
 pub mod search;
+pub mod share;
 
 use std::fmt;
 use std::io;

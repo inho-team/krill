@@ -106,6 +106,24 @@ fn revoked_device_is_not_found() {
     assert!(store.device_by_key(&KEY).unwrap().is_none());
 }
 
+#[test]
+fn host_offer_role_is_checked_before_device_registration() {
+    let dir = Scratch::new();
+    let mut store = dir.store();
+    let _expiry = store.create_offer(&SECRET, NOW).unwrap();
+    store
+        .write(|tx| {
+            let _rows = tx.execute("UPDATE pair_offers SET role = 'host'", [])?;
+            Ok(())
+        })
+        .unwrap();
+    assert!(matches!(
+        store.redeem_offer(&SECRET, &KEY, "phone", NOW),
+        Ok(Redeem::Rejected("host_offer_role"))
+    ));
+    assert!(store.devices().unwrap().is_empty());
+}
+
 fn pair(store: &Store, secret: &[u8; 32]) -> Device {
     let Redeem::Paired(device) = store.redeem_offer(secret, &KEY, "phone", NOW).unwrap() else {
         unreachable!("offer should pair")

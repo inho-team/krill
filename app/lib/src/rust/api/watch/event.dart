@@ -90,6 +90,12 @@ sealed class WatchEvent with _$WatchEvent {
     PlatformInt64? batch,
   }) = WatchEvent_Wiki;
 
+  /// Synchronization moved one or more local wiki refs.
+  const factory WatchEvent.wikiSynced() = WatchEvent_WikiSynced;
+
+  /// The host roster or a host's synchronization status changed.
+  const factory WatchEvent.hostsChanged() = WatchEvent_HostsChanged;
+
   /// A language server notification or request.
   const factory WatchEvent.lsp({
     /// Original LSP method.

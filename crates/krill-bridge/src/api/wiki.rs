@@ -2,14 +2,14 @@
 
 pub mod views;
 
-use anyhow::Result;
+use anyhow::{Result, ensure};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use krill_protocol::orch::RequestKey;
 use krill_protocol::wiki::{
-    BatchApplyParams, BatchRejectParams, BatchShowParams, ListParams, RawKind, SearchParams,
-    ShowParams, WIKI_ADD, WIKI_BATCH_APPLY, WIKI_BATCH_REJECT, WIKI_BATCH_SHOW, WIKI_LIST,
-    WIKI_SEARCH, WIKI_SHOW,
+    BatchApplyParams, BatchRejectParams, BatchShowParams, Branch, EditResolveChoice,
+    EditResolveParams, ListParams, RawKind, SearchParams, ShowParams, WIKI_ADD, WIKI_BATCH_APPLY,
+    WIKI_BATCH_REJECT, WIKI_BATCH_SHOW, WIKI_EDIT_RESOLVE, WIKI_LIST, WIKI_SEARCH, WIKI_SHOW,
 };
 use serde::{Deserialize, Serialize};
 
@@ -17,7 +17,7 @@ use crate::api::inbox::user_key;
 use crate::api::rpc::{typed_call, typed_call_unit};
 use crate::api::session::Session;
 use crate::api::wiki::views::{
-    WikiBatchResultView, WikiBatchView, WikiHitView, WikiListView, WikiShowView,
+    WikiBatchResultView, WikiBatchView, WikiBranch, WikiHitView, WikiListView, WikiShowView,
 };
 
 /// A raw source to add to the wiki.
@@ -82,6 +82,27 @@ fn add_params(request_id: String, input: WikiAddInput) -> AddParams {
     }
 }
 
+fn wire_branch(branch: Option<WikiBranch>) -> Result<Branch> {
+    branch.map_or(Ok(Branch::Shared), Branch::try_from)
+}
+
+fn edit_resolve_params(id: String, revert: bool) -> Result<EditResolveParams> {
+    ensure!(
+        id.parse::<i64>().is_ok_and(|number| number > 0),
+        "invalid edit ID"
+    );
+    let choice = if revert {
+        EditResolveChoice::Revert
+    } else {
+        EditResolveChoice::Keep
+    };
+    Ok(EditResolveParams {
+        id,
+        choice,
+        caller: None,
+    })
+}
+
 #[derive(Deserialize)]
 struct HitsEnvelope {
     hits: Vec<WikiHitView>,
@@ -126,12 +147,17 @@ impl Session {
         typed_call_unit(self, WIKI_BATCH_REJECT, &params).await
     }
 
-    /// Lists wiki pages and the batch waiting for review.
+    /// Lists the pages of `branch` (the shared wiki when none) and the batch
+    /// waiting for review.
     ///
     /// # Errors
-    /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
-    pub async fn wiki_list(&self) -> Result<WikiListView> {
-        typed_call(self, WIKI_LIST, &ListParams {}).await
+    /// Returns an error for [`WikiBranch::Unknown`], and `rpc:<code>:<message>`
+    /// when the daemon rejects the request.
+    pub async fn wiki_list(&self, branch: Option<WikiBranch>) -> Result<WikiListView> {
+        let params = ListParams {
+            branch: wire_branch(branch)?,
+        };
+        typed_call(self, WIKI_LIST, &params).await
     }
 
     /// Searches the wiki, best match first.
@@ -144,12 +170,32 @@ impl Session {
         Ok(reply.hits)
     }
 
-    /// Reads one wiki page.
+    /// Reads one page of `branch` (the shared wiki when none).
     ///
     /// # Errors
-    /// Returns `rpc:<code>:<message>` when the page does not exist.
-    pub async fn wiki_show(&self, path: String, hash_only: bool) -> Result<WikiShowView> {
-        typed_call(self, WIKI_SHOW, &ShowParams { path, hash_only }).await
+    /// Returns an error for [`WikiBranch::Unknown`], and `rpc:<code>:<message>`
+    /// when the page does not exist.
+    pub async fn wiki_show(
+        &self,
+        path: String,
+        hash_only: bool,
+        branch: Option<WikiBranch>,
+    ) -> Result<WikiShowView> {
+        let params = ShowParams {
+            path,
+            hash_only,
+            branch: wire_branch(branch)?,
+        };
+        typed_call(self, WIKI_SHOW, &params).await
+    }
+
+    /// Keeps or reverts a local edit that the page's owner rejected.
+    ///
+    /// # Errors
+    /// Returns an error for an ID that is not a positive integer, and
+    /// `rpc:<code>:<message>` when the daemon rejects the resolution.
+    pub async fn wiki_edit_resolve(&self, id: String, revert: bool) -> Result<()> {
+        typed_call_unit(self, WIKI_EDIT_RESOLVE, &edit_resolve_params(id, revert)?).await
     }
 
     /// Adds a raw source for the next wiki update.
@@ -194,7 +240,96 @@ mod tests {
             serde_json::to_value(reject).unwrap(),
             json!({"key": key("k2"), "id": 3})
         );
-        assert_eq!(serde_json::to_value(ListParams {}).unwrap(), json!({}));
+        assert_eq!(
+            serde_json::to_value(ListParams::default()).unwrap(),
+            json!({})
+        );
+    }
+
+    #[test]
+    fn branch_params_omit_the_shared_wiki_and_name_a_host() {
+        let host = WikiBranch::Host {
+            name: "Laptop".into(),
+        };
+        for shared in [None, Some(WikiBranch::Shared)] {
+            let list = ListParams {
+                branch: wire_branch(shared.clone()).unwrap(),
+            };
+            assert_eq!(serde_json::to_value(list).unwrap(), json!({}));
+            let show = ShowParams {
+                path: "pages/a.md".into(),
+                hash_only: false,
+                branch: wire_branch(shared).unwrap(),
+            };
+            assert_eq!(
+                serde_json::to_value(show).unwrap(),
+                json!({"path": "pages/a.md", "hash_only": false})
+            );
+        }
+        let list = ListParams {
+            branch: wire_branch(Some(host.clone())).unwrap(),
+        };
+        assert_eq!(
+            serde_json::to_value(list).unwrap(),
+            json!({"branch": {"kind": "host", "name": "Laptop"}})
+        );
+        let show = ShowParams {
+            path: "pages/a.md".into(),
+            hash_only: false,
+            branch: wire_branch(Some(host)).unwrap(),
+        };
+        assert_eq!(
+            serde_json::to_value(show).unwrap(),
+            json!({"path": "pages/a.md", "hash_only": false,
+                "branch": {"kind": "host", "name": "Laptop"}})
+        );
+        assert!(wire_branch(Some(WikiBranch::Unknown)).is_err());
+    }
+
+    #[test]
+    fn edit_resolution_uses_the_daemon_choice_and_validates_the_id() {
+        let payload = edit_resolve_params("12".into(), true).unwrap();
+        assert_eq!(
+            serde_json::to_value(payload).unwrap(),
+            json!({"id": "12", "choice": "revert"}),
+        );
+        assert!(edit_resolve_params("0".into(), false).is_err());
+        let keep = edit_resolve_params("7".into(), false).unwrap();
+        assert_eq!(
+            serde_json::to_value(keep).unwrap(),
+            json!({"id": "7", "choice": "keep"}),
+        );
+    }
+
+    #[test]
+    fn hits_read_their_branch_leniently() {
+        let hits = run(
+            Ok(json!({"hits": [
+                {"path": "p", "title": "t", "snippet": "s"},
+                {"path": "q", "title": "t", "snippet": "s", "branch": {"kind": "host", "name": "Pi"}},
+                {"path": "r", "title": "t", "snippet": "s", "branch": {"kind": "team"}},
+            ]})),
+            async |session| session.wiki_search("q".into(), 30).await,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(
+            hits.into_iter().map(|hit| hit.branch).collect::<Vec<_>>(),
+            [
+                WikiBranch::Shared,
+                WikiBranch::Host { name: "Pi".into() },
+                WikiBranch::Unknown
+            ]
+        );
+    }
+
+    #[test]
+    fn edit_resolve_accepts_an_empty_result() {
+        let resolved = run(Ok(json!({})), async |session| {
+            session.wiki_edit_resolve("3".into(), false).await
+        })
+        .unwrap();
+        assert!(resolved.is_ok());
     }
 
     #[test]
@@ -245,6 +380,8 @@ mod tests {
                 reason: "new".into(),
                 decision: wire::Decision::Pending,
                 diff: "+x".into(),
+                scope: wire::ChangeScope::Shared,
+                host: None,
             }],
             dismiss: vec![wire::Dismissed {
                 kind: wire::MaterialKind::Note,
@@ -319,7 +456,7 @@ mod tests {
     #[test]
     fn show_content_may_be_absent() {
         let shown = run(Ok(json!({"path": "p", "hash": "h"})), async |session| {
-            session.wiki_show("p".into(), false).await
+            session.wiki_show("p".into(), false, None).await
         })
         .unwrap()
         .unwrap();
@@ -333,14 +470,14 @@ mod tests {
                 json!({"pages": [{"path": "p", "title": "t", "summary": "s"}],
                 "pending_batch": null, "next": null}),
             ),
-            async |session| session.wiki_list().await,
+            async |session| session.wiki_list(None).await,
         )
         .unwrap()
         .unwrap();
         assert_eq!((listed.pages.len(), listed.pending_batch), (1, None));
         let error = run(
             Ok(json!({"pages": [{"path": "p", "title": "t"}]})),
-            async |session| session.wiki_list().await,
+            async |session| session.wiki_list(None).await,
         )
         .unwrap()
         .unwrap_err();

@@ -13,6 +13,8 @@ mod bots;
 mod fixture;
 #[path = "cli/git.rs"]
 mod git;
+#[path = "cli/host.rs"]
+mod host;
 #[path = "cli/orchestration.rs"]
 mod orchestration;
 #[path = "cli/peer.rs"]

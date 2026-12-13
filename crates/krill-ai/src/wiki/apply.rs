@@ -11,6 +11,7 @@ use super::WikiError;
 use super::index::render_index;
 use super::model::{Change, ChangeOp, Decision};
 use super::page::{scan, validate_path};
+use super::share::names::split_host_path;
 
 /// Returns the lowercase SHA-256 hex digest of `bytes`.
 fn sha256_hex(bytes: &[u8]) -> String {
@@ -160,13 +161,21 @@ pub fn apply(
 ) -> Result<Vec<(i64, Decision)>, WikiError> {
     let is_excluded = |change: &Change| excluded.contains(&change.path);
     for change in changes.iter().filter(|change| !is_excluded(change)) {
-        drop(resolve_target(root, &change.path)?);
+        if change.host.is_some() {
+            if split_host_path(&change.path).is_none() {
+                return Err(WikiError::PathInvalid(change.path.clone()));
+            }
+        } else {
+            drop(resolve_target(root, &change.path)?);
+        }
     }
     let mut decisions = Vec::with_capacity(changes.len());
     let mut any_applied = false;
     for change in changes {
         let decision = if is_excluded(change) {
             Decision::Excluded
+        } else if change.host.is_some() {
+            Decision::Forwarded
         } else {
             apply_one(root, change)?
         };
@@ -221,6 +230,7 @@ mod tests {
         Change {
             id,
             path: path.to_owned(),
+            host: None,
             op,
             base_hash: base,
             content: content.map(str::to_owned),

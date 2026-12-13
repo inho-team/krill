@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
 import '../model/machine_state.dart';
+import '../mobile/hosts_settings.dart';
 import '../theme/tokens.dart';
 import '../widgets/icon_button.dart';
 import '../wiki/wiki_browser.dart';
@@ -23,12 +24,22 @@ class InboxView extends StatefulWidget {
     required this.onClose,
     this.initial = InboxTab.inbox,
     this.openItem,
+    this.openBatch,
+    this.appDir,
+    this.wikiMachineId,
+    this.onReviewOnMachine,
+    this.onPairCurator,
   });
 
   final MachineState machine;
   final VoidCallback onClose;
   final InboxTab initial;
   final int? openItem;
+  final int? openBatch;
+  final String? appDir;
+  final String? wikiMachineId;
+  final void Function(String, int)? onReviewOnMachine;
+  final VoidCallback? onPairCurator;
 
   @override
   State<InboxView> createState() => _InboxViewState();
@@ -72,14 +83,38 @@ class _InboxViewState extends State<InboxView> {
     _tab = widget.initial;
     _pendingItem = widget.openItem;
     _item = null;
-    _batch = null;
+    _batch = widget.openBatch;
     if (_tab == InboxTab.wiki) _openWiki();
     _selectPendingItem();
   }
 
   void _openWiki() {
     final machine = widget.machine;
-    _wiki ??= WikiModel(machine.rpc, machine.events)..reload();
+    final directory = widget.appDir;
+    _wiki ??= WikiModel(
+      machine.rpc,
+      machine.events,
+      loadShare: directory == null
+          ? null
+          : () => loadWikiShare(machine.call, directory),
+    );
+  }
+
+  void _openHosts() {
+    final machineId = widget.wikiMachineId;
+    if (machineId == null) return;
+    final machine = widget.machine;
+    unawaited(
+      Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => HostsSettings(
+            call: machine.call,
+            events: machine.events,
+            machineId: machineId,
+          ),
+        ),
+      ),
+    );
   }
 
   void _selectPendingItem() {
@@ -178,7 +213,13 @@ class _InboxViewState extends State<InboxView> {
           ),
           Expanded(
             child: _tab == InboxTab.wiki
-                ? WikiBrowser(model: _wiki!, onReviewBatch: _openBatch)
+                ? WikiBrowser(
+                    model: _wiki!,
+                    onReviewBatch: _openBatch,
+                    onReviewOnMachine: widget.onReviewOnMachine,
+                    onPairCurator: widget.onPairCurator,
+                    onHosts: widget.wikiMachineId == null ? null : _openHosts,
+                  )
                 : LayoutBuilder(
                     builder: (context, constraints) {
                       const listWidth = 320.0;
@@ -249,6 +290,9 @@ class _InboxViewState extends State<InboxView> {
       return WikiBatchReview(
         key: ValueKey(batch),
         batch: batch,
+        verifyCurator: batch == widget.openBatch
+            ? () => ensureLocalCurator(machine.call)
+            : null,
         rpc: machine.rpc,
         events: machine.events,
       );

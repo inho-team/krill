@@ -4,7 +4,7 @@
 
 use std::collections::VecDeque;
 use std::fs;
-use std::io::{Read, Write};
+use std::io::{self, Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
@@ -42,6 +42,10 @@ mod editor_resources;
 mod files;
 #[path = "rpc/git.rs"]
 mod git;
+#[path = "share/host_ref.rs"]
+mod host_ref;
+#[path = "rpc/hosts.rs"]
+mod hosts;
 #[path = "rpc/layout.rs"]
 mod layout;
 #[path = "rpc/lsp.rs"]
@@ -50,6 +54,10 @@ mod lsp;
 mod power;
 #[path = "rpc/search.rs"]
 mod search;
+#[path = "share/migrate.rs"]
+mod share_migrate;
+#[path = "share/session.rs"]
+mod share_session;
 #[path = "rpc/size.rs"]
 mod size;
 #[path = "rpc/usage.rs"]
@@ -176,6 +184,47 @@ impl Drop for Daemon {
             }
         }
         drop(fs::remove_dir_all(&self.home));
+    }
+}
+
+#[track_caller]
+fn stop_fixture(child: Option<Child>, timeout: Duration) {
+    let Some(mut child) = child else {
+        return;
+    };
+    if let Err(error) = terminate_fixture(&mut child, timeout) {
+        assert!(thread::panicking(), "fixture shutdown failed: {error}");
+        drop(writeln!(
+            io::stderr().lock(),
+            "fixture shutdown also failed: {error}"
+        ));
+    }
+}
+
+fn terminate_fixture(child: &mut Child, timeout: Duration) -> io::Result<()> {
+    if child.try_wait()?.is_none() {
+        let pid = rustix::process::Pid::from_child(child);
+        match rustix::process::kill_process(pid, rustix::process::Signal::TERM) {
+            Ok(()) | Err(rustix::io::Errno::SRCH) => {}
+            Err(error) => return Err(error.into()),
+        }
+    }
+    let deadline = Instant::now() + timeout;
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return if status.success() {
+                Ok(())
+            } else {
+                Err(io::Error::other(format!("daemon exited with {status}")))
+            };
+        }
+        if Instant::now() >= deadline {
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                format!("daemon {} did not exit", child.id()),
+            ));
+        }
+        thread::sleep(Duration::from_millis(10));
     }
 }
 
@@ -444,8 +493,13 @@ fn client_writing_while_not_reading_does_not_deadlock() {
 }
 
 #[track_caller]
-fn wait_for(mut condition: impl FnMut() -> bool) {
-    let deadline = Instant::now() + TIMEOUT;
+fn wait_for(condition: impl FnMut() -> bool) {
+    wait_for_within(TIMEOUT, condition);
+}
+
+#[track_caller]
+fn wait_for_within(timeout: Duration, mut condition: impl FnMut() -> bool) {
+    let deadline = Instant::now() + timeout;
     while !condition() {
         assert!(Instant::now() < deadline, "condition did not become true");
         thread::sleep(Duration::from_millis(10));
@@ -823,6 +877,7 @@ fn status_report_rpc_updates_book() {
 fn events_arrive_in_order_after_snapshot() {
     let mut daemon = Daemon::new();
     let mut client = daemon.client();
+    let _power = client.call("power.set_mode", json!({"mode": "off"}));
     let events = channel_id(&client.call("events.subscribe", json!({})));
     assert_eq!(
         client.event(events),
@@ -835,20 +890,14 @@ fn events_arrive_in_order_after_snapshot() {
         client.event(events),
         json!({"type": "status", "id": id, "status": "working", "seq": 1})
     );
-    assert_eq!(
-        client.event(events),
-        json!({"type": "power", "mode": "agent", "active": true})
-    );
     let _killed = client.call("kill", json!({"id": id}));
     assert_eq!(client.event(events)["status"], Value::Null);
-    assert_eq!(
-        client.event(events),
-        json!({"type": "power", "mode": "agent", "active": false})
-    );
     let exited = client.event(events);
     assert_eq!(exited["type"], "exited");
     assert_eq!(exited["id"], id);
     assert_eq!(exited["exit_signal"], 15);
+    let _stop = client.call("daemon.stop", json!({}));
+    daemon.wait();
 }
 
 #[test]

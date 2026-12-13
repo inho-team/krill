@@ -18,12 +18,14 @@ use krill_protocol::git::{
     GIT_WATCH_STATUS,
 };
 use krill_protocol::hello::PROTOCOL;
+use krill_protocol::hosts::{HOSTS_JOIN, HOSTS_LIST, HOSTS_OFFER, HOSTS_REMOVE};
 #[cfg(unix)]
 use krill_protocol::push::{
     PUSH_GATEWAY_SET, PUSH_INFO, PUSH_REGISTER, PUSH_TEST, PUSH_UNREGISTER, PUSH_VIEW,
     PushGatewaySetParams, PushRegisterParams, PushViewParams,
 };
 use krill_protocol::rpc::{Request, RpcError};
+use krill_protocol::wiki::{WIKI_CURATOR_HANDOVER, WIKI_CURATOR_SHOW, WIKI_CURATOR_TAKEOVER};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -46,6 +48,7 @@ mod chat;
 mod editor;
 mod fs;
 mod git;
+mod hosts;
 mod layout;
 pub(super) mod lsp;
 pub(super) mod orch;
@@ -146,6 +149,10 @@ fn dispatch_call<'a>(server: &'a Server, context: CallContext<'_>, request: Requ
         krill_protocol::wiki::WIKI_BATCH_APPLY | krill_protocol::wiki::WIKI_BATCH_REJECT => {
             let approver = approval_connection(&peer.origin, desktop);
             wiki::decide(server, approver, &request.method, request.params)
+        }
+        WIKI_CURATOR_SHOW | WIKI_CURATOR_HANDOVER | WIKI_CURATOR_TAKEOVER => {
+            let approver = approval_connection(&peer.origin, desktop);
+            wiki::call_curator(server, approver, &request.method, request.params)
         }
         krill_protocol::bots::BOT_MEMORY_DECIDE => {
             let approver = approval_connection(&peer.origin, desktop);
@@ -469,7 +476,10 @@ fn call_more(server: &Server, peer: &Peer, method: &str, args: Value) -> Result<
                 Err(rpc_error(-32602, "only Claude limits are reported"))
             }
         }),
-        method if method.starts_with("wiki.") => wiki::call(server, method, args),
+        HOSTS_OFFER | HOSTS_JOIN | HOSTS_LIST | HOSTS_REMOVE => {
+            hosts::call(server, &peer.origin, method, args)
+        }
+        method if method.starts_with("wiki.") => wiki::call(server, &peer.origin, method, args),
         _ => editor::call(server, peer, method, &args)
             .unwrap_or_else(|| orch::call(server, method, args)),
     }
@@ -485,11 +495,14 @@ fn remote_call(server: &Server, method: &str, args: Value) -> Result<Value, RpcE
         }
         api::REMOTE_ENABLE => {
             let api::RemoteEnableParams { listen } = params(args)?;
-            value(remote.enable(listen.as_deref(), &server.store)?)
+            let status = remote.enable(listen.as_deref(), &server.store)?;
+            crate::share::host_ref::refresh_facts(server);
+            value(status)
         }
         api::REMOTE_DISABLE => {
             let empty: Empty = params(args)?;
             remote.disable()?;
+            crate::share::host_ref::refresh_facts(server);
             value(empty)
         }
         api::REMOTE_PAIR_OFFER => {

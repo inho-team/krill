@@ -329,7 +329,9 @@ void main() {
   });
 
   testWidgets('no_bottom_navigation_bar', (tester) async {
-    final fleet = await _fleet(_Machine('First'), _Machine('Second'));
+    final a = _Machine('First');
+    final b = _Machine('Second');
+    final fleet = await _fleet(a, b);
     addTearDown(fleet.dispose);
     await fleet.resume();
     await _mount(tester, InboxScreen(fleet: fleet));
@@ -339,8 +341,9 @@ void main() {
     );
     await tester.tap(find.text('Wiki'));
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(ChoiceChip, 'Alpha'), findsOneWidget);
-    expect(find.widgetWithText(ChoiceChip, 'Bravo'), findsOneWidget);
+    expect(find.byType(ChoiceChip), findsNothing);
+    expect(a.calls, contains(#wikiList));
+    expect(b.calls, isNot(contains(#wikiList)));
   });
 
   testWidgets('closing_screen_disposes_models', (tester) async {
@@ -367,14 +370,16 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final a = _Machine('Wiki proposal');
     a.become('wiki_batch', wikiBatch: 42);
-    final fleet = await _fleet(a, _Machine('Other item'));
+    final b = _Machine('Other item');
+    final fleet = await _fleet(a, b);
     addTearDown(fleet.dispose);
     await fleet.resume();
     await _mount(tester, InboxScreen(fleet: fleet), zoomed: true);
     await tester.tap(find.text('Wiki'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Bravo'));
-    await tester.pumpAndSettle();
+    expect(find.byType(ChoiceChip), findsNothing);
+    expect(a.calls, contains(#wikiList));
+    expect(b.calls, isNot(contains(#wikiList)));
     await tester.tap(
       find.descendant(
         of: find.byWidgetPredicate((widget) => widget is SegmentedButton),

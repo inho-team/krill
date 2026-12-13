@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:krill_app/inbox/inbox_detail.dart';
+import 'package:krill_app/inbox/wiki_batch_review.dart';
 import 'package:krill_app/l10n/app_localizations.dart';
 import 'package:krill_app/l10n/delegates.dart';
 import 'package:krill_app/model/protocol.dart';
@@ -91,6 +92,13 @@ void main() {
       conflict: conflict,
     );
   }
+
+  testWidgets('forwarded_change_is_labeled_in_korean', (tester) async {
+    current = _batch(status: 'partial', decisions: ['forwarded']);
+    await open(tester, locale: 'ko');
+    expect(find.text('넘김'), findsOneWidget);
+    expect(inbox.calls(#wikiBatchApply), isEmpty);
+  });
 
   testWidgets('exclude_matches_unchecked_paths', (tester) async {
     inbox.session.reply<WikiBatchResultView>(
@@ -226,5 +234,41 @@ void main() {
     await tester.pumpAndSettle();
     expect(inbox.calls(#wikiBatchShow), hasLength(2));
     expect(find.byType(Checkbox), findsNothing);
+  });
+
+  testWidgets('wiki_synced_event_refreshes_open_detail', (tester) async {
+    await open(tester);
+    inbox.events.add(const WatchEvent.wikiSynced());
+    await tester.pumpAndSettle();
+    expect(inbox.calls(#wikiBatchShow), hasLength(2));
+  });
+
+  testWidgets('curator_check_failure_skips_the_batch_read', (tester) async {
+    var checks = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: appLocalizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        home: Scaffold(
+          body: WikiBatchReview(
+            batch: 42,
+            rpc: inbox.rpc,
+            events: inbox.events.stream,
+            verifyCurator: () async {
+              checks++;
+              throw const RpcFailure(-32000, 'wiki_review_curator_changed');
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(checks, 1);
+    expect(inbox.calls(#wikiBatchShow), isEmpty);
+    expect(
+      find.text('The curator changed. Check the wiki again.'),
+      findsOneWidget,
+    );
   });
 }

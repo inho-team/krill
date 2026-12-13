@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../l10n/app_localizations.dart';
 import '../mobile/first_connection.dart';
 import '../mobile/fleet.dart';
+import '../mobile/machine_management.dart';
 import '../model/machine_state.dart';
 import '../model/protocol.dart';
 import '../model/rpc_text.dart';
@@ -105,15 +106,39 @@ class _InboxScreenState extends State<InboxScreen> {
   }
 
   void _syncWiki() {
-    if (_wikiMachine == null || _fleet.store[_wikiMachine!] == null) {
-      _wikiMachine =
-          _inboxes.keys.firstOrNull ?? _fleet.store.machines.firstOrNull?.id;
-    }
-    final machine = _inboxes[_wikiMachine]?.$1;
+    final machineId = _fleet.machines.keys
+        .where(_inboxes.containsKey)
+        .firstOrNull;
+    final machine = _inboxes[machineId]?.$1;
     if (identical(machine, _wikiConnection)) return;
     _wiki?.dispose();
     _wikiConnection = machine;
-    _wiki = machine == null ? null : WikiModel(machine.rpc, machine.events);
+    _wikiMachine = machineId;
+    final directory = _fleet.store.appDir;
+    _wiki = machine == null
+        ? null
+        : WikiModel(
+            machine.rpc,
+            machine.events,
+            loadShare: directory == null
+                ? null
+                : () => loadWikiShare(machine.call, directory),
+          );
+  }
+
+  void _pairCurator() {
+    unawaited(
+      Navigator.of(context)
+          .push<void>(
+            MaterialPageRoute(
+              builder: (_) => MachineManagement(
+                store: _fleet.store,
+                deviceName: 'Krill mobile',
+              ),
+            ),
+          )
+          .then((_) => _wiki?.reload()),
+    );
   }
 
   void _inboxChanged() {
@@ -245,7 +270,13 @@ class _InboxScreenState extends State<InboxScreen> {
                 onSelectionChanged: (selection) => setState(() {
                   _pending = null;
                   _section = selection.single;
-                  if (_section == _Section.wiki) _syncWiki();
+                  if (_section == _Section.wiki) {
+                    _syncWiki();
+                  } else {
+                    _wiki?.dispose();
+                    _wiki = null;
+                    _wikiConnection = null;
+                  }
                 }),
               ),
             ),
@@ -343,55 +374,31 @@ class _InboxScreenState extends State<InboxScreen> {
     );
   }
 
+  void _openCuratorBatch(String machine, int batch) {
+    _pushDetail(
+      machine,
+      (state) => WikiBatchReview(
+        batch: batch,
+        rpc: state.rpc,
+        events: state.events,
+        phone: true,
+        verifyCurator: () => ensureLocalCurator(state.call),
+      ),
+    );
+  }
+
   Widget _wikiBody(AppLocalizations copy) {
-    final machines = _fleet.store.machines;
     final wiki = _wiki;
     final selected = _wikiMachine;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (machines.length > 1)
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(
-              horizontal: KrillSpace.mobileEdge,
-            ),
-            child: Row(
-              children: [
-                for (final machine in machines)
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(
-                      end: KrillSpace.rowGap,
-                    ),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(
-                        minHeight: KrillSizes.touchMin,
-                      ),
-                      child: ChoiceChip(
-                        visualDensity: VisualDensity.standard,
-                        materialTapTargetSize: MaterialTapTargetSize.padded,
-                        label: Text(_fleet.store.nameOf(machine)),
-                        selected: machine.id == selected,
-                        onSelected: (_) => setState(() {
-                          _wikiMachine = machine.id;
-                          _syncWiki();
-                        }),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        Expanded(
-          child: wiki == null || selected == null
-              ? Center(child: Text(copy.inbox_offline))
-              : WikiBrowser(
-                  model: wiki,
-                  phone: true,
-                  onReviewBatch: (batch) => _openBatch(selected, batch),
-                ),
-        ),
-      ],
+    if (wiki == null || selected == null) {
+      return Center(child: Text(copy.inbox_offline));
+    }
+    return WikiBrowser(
+      model: wiki,
+      phone: true,
+      onReviewBatch: (batch) => _openBatch(selected, batch),
+      onReviewOnMachine: _openCuratorBatch,
+      onPairCurator: _pairCurator,
     );
   }
 }

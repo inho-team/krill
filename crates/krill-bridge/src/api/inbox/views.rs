@@ -36,6 +36,8 @@ pub struct InboxItemView {
     pub done_at: Option<i64>,
     /// Wiki batch this item announces.
     pub wiki_batch: Option<i64>,
+    /// Rejected replica edit this item asks the user to resolve.
+    pub wiki_edit_id: Option<String>,
     /// Decision bundle this item announces.
     pub decision_id: Option<i64>,
 }

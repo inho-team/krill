@@ -217,6 +217,9 @@ class InboxItemView {
   /// Wiki batch this item announces.
   final PlatformInt64? wikiBatch;
 
+  /// Rejected replica edit this item asks the user to resolve.
+  final String? wikiEditId;
+
   /// Decision bundle this item announces.
   final PlatformInt64? decisionId;
 
@@ -233,6 +236,7 @@ class InboxItemView {
     required this.createdAt,
     this.doneAt,
     this.wikiBatch,
+    this.wikiEditId,
     this.decisionId,
   });
 
@@ -250,6 +254,7 @@ class InboxItemView {
       createdAt.hashCode ^
       doneAt.hashCode ^
       wikiBatch.hashCode ^
+      wikiEditId.hashCode ^
       decisionId.hashCode;
 
   @override
@@ -269,6 +274,7 @@ class InboxItemView {
           createdAt == other.createdAt &&
           doneAt == other.doneAt &&
           wikiBatch == other.wikiBatch &&
+          wikiEditId == other.wikiEditId &&
           decisionId == other.decisionId;
 }
 

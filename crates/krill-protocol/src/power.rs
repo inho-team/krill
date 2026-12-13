@@ -31,7 +31,7 @@ pub struct PowerStatus {
     pub supported: bool,
     /// Terminals whose agent counts as working.
     pub working: u32,
-    /// Why the last attempt to prevent sleep failed, until the mode is set again.
+    /// Why sleep prevention failed, cleared after acquisition succeeds or the mode is set again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
 }

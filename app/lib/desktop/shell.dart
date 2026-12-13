@@ -55,12 +55,22 @@ class DesktopShell extends StatefulWidget {
     this.local = true,
     this.editorSession,
     this.footer,
+    this.appDir,
+    this.wikiMachineId,
+    this.openWikiBatch,
+    this.onReviewOnMachine,
+    this.onPairCurator,
   });
 
   final MachineState machine;
   final bool local;
   final DesktopEditorSession? editorSession;
   final Widget Function(bool compact)? footer;
+  final String? appDir;
+  final String? wikiMachineId;
+  final int? openWikiBatch;
+  final void Function(String, int)? onReviewOnMachine;
+  final VoidCallback? onPairCurator;
 
   @override
   State<DesktopShell> createState() => _DesktopShellState();
@@ -293,6 +303,7 @@ class _DesktopShellState extends State<DesktopShell> {
   ConnectionPhase? _previousPhase;
   bool _popupOpen = false;
   InboxView? _inbox;
+  late int? _pendingWikiBatch = widget.openWikiBatch;
   Map<int, AgentStatus?> _previousStatuses = {};
   bool _hasSnapshot = false;
   String? _spaceId;
@@ -341,7 +352,10 @@ class _DesktopShellState extends State<DesktopShell> {
     _measureEditorIfReady();
     FocusManager.instance.addEarlyKeyEventHandler(_onShortcut);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_loadBranch());
+      if (mounted) {
+        unawaited(_loadBranch());
+        _openPendingWikiBatch();
+      }
     });
   }
 
@@ -370,6 +384,7 @@ class _DesktopShellState extends State<DesktopShell> {
   }
 
   void _changed() {
+    _openPendingWikiBatch();
     final terms = _machine.terms;
     final phase = _machine.phase;
     if (_previousPhase == ConnectionPhase.reconnecting &&
@@ -782,7 +797,15 @@ class _DesktopShellState extends State<DesktopShell> {
     }
   });
 
-  void openInbox({InboxTab tab = InboxTab.inbox, int? item}) {
+  void _openPendingWikiBatch() {
+    final batch = _pendingWikiBatch;
+    if (batch != null && _machine.phase == ConnectionPhase.live) {
+      _pendingWikiBatch = null;
+      openInbox(batch: batch);
+    }
+  }
+
+  void openInbox({InboxTab tab = InboxTab.inbox, int? item, int? batch}) {
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _inbox = InboxView(
@@ -790,6 +813,11 @@ class _DesktopShellState extends State<DesktopShell> {
         machine: _machine,
         initial: tab,
         openItem: item,
+        openBatch: batch,
+        appDir: widget.appDir,
+        wikiMachineId: widget.wikiMachineId,
+        onReviewOnMachine: widget.onReviewOnMachine,
+        onPairCurator: widget.onPairCurator,
         onClose: _closeInbox,
       );
     });

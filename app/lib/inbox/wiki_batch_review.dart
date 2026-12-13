@@ -21,6 +21,7 @@ class WikiBatchReview extends StatefulWidget {
     required this.events,
     this.header,
     this.phone = false,
+    this.verifyCurator,
   });
 
   final int batch;
@@ -28,6 +29,10 @@ class WikiBatchReview extends StatefulWidget {
   final Stream<WatchEvent> events;
   final Widget? header;
   final bool phone;
+
+  /// Checks before each read that this daemon still curates the batch; it
+  /// throws to show the error instead of the batch.
+  final Future<void> Function()? verifyCurator;
 
   @override
   State<WikiBatchReview> createState() => _WikiBatchReviewState();
@@ -90,9 +95,12 @@ class _WikiBatchReviewState extends State<WikiBatchReview> {
 
   void _listen() {
     _events = widget.events.listen((event) {
-      if (event case WatchEvent_Wiki(:final batch) when batch == widget.batch) {
-        unawaited(_reload());
-      }
+      final changed = switch (event) {
+        WatchEvent_WikiSynced() => true,
+        WatchEvent_Wiki(:final batch) => batch == widget.batch,
+        _ => false,
+      };
+      if (changed) unawaited(_reload());
     });
   }
 
@@ -103,6 +111,7 @@ class _WikiBatchReviewState extends State<WikiBatchReview> {
       _readError = null;
     });
     try {
+      if (widget.verifyCurator case final verify?) await verify();
       final data = await widget.rpc(
         (session) => session.wikiBatchShow(id: widget.batch),
       );
@@ -280,7 +289,10 @@ class _WikiBatchReviewState extends State<WikiBatchReview> {
           _excluded.isNotEmpty &&
           _excluded.length == _changes.length)
         l10n.wiki_batch_all_excluded,
-      if (error != null) rpcText(l10n, error),
+      if (error != null)
+        rpcCode(error) == 'wiki_review_curator_changed'
+            ? l10n.wiki_review_curator_changed
+            : rpcText(l10n, error),
     ];
     if (messages.isEmpty) return null;
     return Semantics(
@@ -322,6 +334,7 @@ class _WikiBatchReviewState extends State<WikiBatchReview> {
       'applied' => l10n.wiki_batch_change_applied,
       'excluded' => l10n.wiki_batch_change_excluded,
       'conflict' => l10n.wiki_batch_change_conflict,
+      'forwarded' => l10n.wiki_batch_change_forwarded,
       _ => null,
     };
     final reason = change.reason;

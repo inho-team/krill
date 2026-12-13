@@ -6,6 +6,7 @@ import 'package:krill_app/l10n/delegates.dart';
 import 'package:krill_app/src/rust/api/watch/event.dart';
 import 'package:krill_app/src/rust/api/wiki.dart';
 import 'package:krill_app/src/rust/api/wiki/views.dart';
+import 'package:krill_app/src/rust/api/wiki_share.dart';
 import 'package:krill_app/wiki/wiki_add_sheet.dart';
 import 'package:krill_app/wiki/wiki_browser.dart';
 import 'package:krill_app/wiki/wiki_model.dart';
@@ -41,6 +42,7 @@ void main() {
             path: _path,
             title: 'Profile',
             snippet: 'Matching excerpt',
+            branch: WikiBranch.shared(),
           ),
         ],
       )
@@ -68,6 +70,65 @@ void main() {
       WikiBrowser(model: model, onReviewBatch: (id) => reviewed = id),
     );
   }
+
+  testWidgets('wiki_shows_branch_controls_instead_of_machines', (tester) async {
+    await browse(tester);
+    expect(find.text('공용'), findsOneWidget);
+    expect(find.text('이 서버'), findsOneWidget);
+    expect(find.text('다른 서버'), findsOneWidget);
+    expect(find.byType(ChoiceChip), findsNothing);
+  });
+
+  testWidgets('host_branch_stays_on_current_daemon_and_scopes_detail', (
+    tester,
+  ) async {
+    final model = WikiModel(
+      inbox.rpc,
+      inbox.events.stream,
+      loadShare: () async => const WikiShareView(
+        enabled: true,
+        banner: BannerState.none(),
+        curatorName: 'Laptop',
+        syncMinutes: 3,
+        branches: [
+          BranchChoice(
+            id: 'ours',
+            name: 'Desktop',
+            local: true,
+            branch: WikiBranch.host(name: 'Desktop'),
+          ),
+          BranchChoice(
+            id: 'theirs',
+            name: 'Laptop',
+            local: false,
+            branch: WikiBranch.host(name: 'Laptop'),
+            offlineDays: 2,
+          ),
+        ],
+      ),
+    );
+    addTearDown(model.dispose);
+    inbox.session.reply<WikiShowView>(
+      #wikiShow,
+      (_) => const WikiShowView(content: 'Laptop copy'),
+    );
+    await mount(tester, WikiBrowser(model: model, onReviewBatch: (_) {}));
+    expect(find.text('정리 담당 Laptop · 3분 전 동기화'), findsOneWidget);
+    await tester.tap(find.text('다른 서버'));
+    await tester.pumpAndSettle();
+    expect(find.text('2일째 연결 안 됨'), findsOneWidget);
+    await tester.tap(find.text('Laptop'));
+    await tester.pumpAndSettle();
+    const branch = WikiBranch.host(name: 'Laptop');
+    expect(inbox.calls(#wikiList).last, {#branch: branch});
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    expect(inbox.calls(#wikiShow).single, {
+      #path: _path,
+      #hashOnly: false,
+      #branch: branch,
+    });
+  });
 
   testWidgets('search_debounces_250ms', (tester) async {
     await browse(tester);
@@ -109,7 +170,11 @@ void main() {
     const front = 'title = "Profile"';
     const body = '# Plain **Markdown**\n';
     inbox.session.reply<WikiShowView>(#wikiShow, (call) {
-      expect(call.namedArguments, {#path: _path, #hashOnly: false});
+      expect(call.namedArguments, {
+        #path: _path,
+        #hashOnly: false,
+        #branch: null,
+      });
       return const WikiShowView(content: '+++\r\n$front\r\n+++\r\n$body');
     });
     await browse(tester);
@@ -180,7 +245,7 @@ void main() {
           .having((input) => input.name, 'name', 'Meeting')
           .having((input) => input.text, 'text', 'Note'),
     );
-    expect(find.text('넣었어요. 오늘 정리 때 반영돼요'), findsOneWidget);
+    expect(find.text('넣었어요. 정리 담당이 다음 정리 때 반영해요.'), findsOneWidget);
   });
 
   testWidgets('add_link_sends_url_kind', (tester) async {
@@ -216,7 +281,7 @@ void main() {
     inbox.events.add(const WatchEvent.wiki(batch: 42));
     await tester.pumpAndSettle();
     expect(inbox.calls(#wikiList), hasLength(3));
-    expect(inbox.calls(#wikiList), everyElement(isEmpty));
+    expect(inbox.calls(#wikiList), everyElement({#branch: null}));
     expect(find.text('검토하기'), findsNothing);
   });
 

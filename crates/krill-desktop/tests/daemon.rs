@@ -96,8 +96,16 @@ fn spawn_then_list_shows_running_shell() {
     let entry = listed.iter().find(|entry| entry.id == id).unwrap();
     assert!(entry.running);
     assert_eq!(entry.title, format!("터미널 {id}"));
+    // An interactive shell ignores the default SIGTERM once it has started,
+    // so only SIGKILL ends it regardless of how far startup got.
     let _: Empty = client
-        .call(api::KILL, &KillParams { id, signal: None })
+        .call(
+            api::KILL,
+            &KillParams {
+                id,
+                signal: Some(9),
+            },
+        )
         .unwrap();
     wait_for(|| {
         let listed = daemon::terminals(&client).unwrap();

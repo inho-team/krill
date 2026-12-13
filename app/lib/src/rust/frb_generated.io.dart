@@ -20,6 +20,7 @@ import 'api/watch.dart';
 import 'api/watch/event.dart';
 import 'api/wiki.dart';
 import 'api/wiki/views.dart';
+import 'api/wiki_share.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -197,6 +198,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AttachInfo dco_decode_attach_info(dynamic raw);
 
   @protected
+  BannerState dco_decode_banner_state(dynamic raw);
+
+  @protected
   Base dco_decode_base(dynamic raw);
 
   @protected
@@ -306,6 +310,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   WikiAddInput dco_decode_box_autoadd_wiki_add_input(dynamic raw);
+
+  @protected
+  WikiBranch dco_decode_box_autoadd_wiki_branch(dynamic raw);
+
+  @protected
+  BranchChoice dco_decode_branch_choice(dynamic raw);
 
   @protected
   CallSite dco_decode_call_site(dynamic raw);
@@ -434,6 +444,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   HolderView dco_decode_holder_view(dynamic raw);
 
   @protected
+  HostListener dco_decode_host_listener(dynamic raw);
+
+  @protected
+  HostPairing dco_decode_host_pairing(dynamic raw);
+
+  @protected
+  HostQr dco_decode_host_qr(dynamic raw);
+
+  @protected
+  HostRow dco_decode_host_row(dynamic raw);
+
+  @protected
+  HostsView dco_decode_hosts_view(dynamic raw);
+
+  @protected
   Hover dco_decode_hover(dynamic raw);
 
   @protected
@@ -468,6 +493,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BotView> dco_decode_list_bot_view(dynamic raw);
+
+  @protected
+  List<BranchChoice> dco_decode_list_branch_choice(dynamic raw);
 
   @protected
   List<CallSite> dco_decode_list_call_site(dynamic raw);
@@ -513,6 +541,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<HierarchyItem> dco_decode_list_hierarchy_item(dynamic raw);
+
+  @protected
+  List<HostRow> dco_decode_list_host_row(dynamic raw);
 
   @protected
   List<InboxItemView> dco_decode_list_inbox_item_view(dynamic raw);
@@ -704,6 +735,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   WatchPrompt? dco_decode_opt_box_autoadd_watch_prompt(dynamic raw);
 
   @protected
+  WikiBranch? dco_decode_opt_box_autoadd_wiki_branch(dynamic raw);
+
+  @protected
   List<TextChangeView>? dco_decode_opt_list_text_change_view(dynamic raw);
 
   @protected
@@ -839,6 +873,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   WikiBatchView dco_decode_wiki_batch_view(dynamic raw);
 
   @protected
+  WikiBranch dco_decode_wiki_branch(dynamic raw);
+
+  @protected
   WikiChangeView dco_decode_wiki_change_view(dynamic raw);
 
   @protected
@@ -852,6 +889,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   WikiPageView dco_decode_wiki_page_view(dynamic raw);
+
+  @protected
+  WikiShareView dco_decode_wiki_share_view(dynamic raw);
 
   @protected
   WikiShowView dco_decode_wiki_show_view(dynamic raw);
@@ -990,6 +1030,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   AttachInfo sse_decode_attach_info(SseDeserializer deserializer);
+
+  @protected
+  BannerState sse_decode_banner_state(SseDeserializer deserializer);
 
   @protected
   Base sse_decode_base(SseDeserializer deserializer);
@@ -1133,6 +1176,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  WikiBranch sse_decode_box_autoadd_wiki_branch(SseDeserializer deserializer);
+
+  @protected
+  BranchChoice sse_decode_branch_choice(SseDeserializer deserializer);
+
+  @protected
   CallSite sse_decode_call_site(SseDeserializer deserializer);
 
   @protected
@@ -1265,6 +1314,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   HolderView sse_decode_holder_view(SseDeserializer deserializer);
 
   @protected
+  HostListener sse_decode_host_listener(SseDeserializer deserializer);
+
+  @protected
+  HostPairing sse_decode_host_pairing(SseDeserializer deserializer);
+
+  @protected
+  HostQr sse_decode_host_qr(SseDeserializer deserializer);
+
+  @protected
+  HostRow sse_decode_host_row(SseDeserializer deserializer);
+
+  @protected
+  HostsView sse_decode_hosts_view(SseDeserializer deserializer);
+
+  @protected
   Hover sse_decode_hover(SseDeserializer deserializer);
 
   @protected
@@ -1299,6 +1363,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BotView> sse_decode_list_bot_view(SseDeserializer deserializer);
+
+  @protected
+  List<BranchChoice> sse_decode_list_branch_choice(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<CallSite> sse_decode_list_call_site(SseDeserializer deserializer);
@@ -1360,6 +1429,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<HierarchyItem> sse_decode_list_hierarchy_item(
     SseDeserializer deserializer,
   );
+
+  @protected
+  List<HostRow> sse_decode_list_host_row(SseDeserializer deserializer);
 
   @protected
   List<InboxItemView> sse_decode_list_inbox_item_view(
@@ -1599,6 +1671,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  WikiBranch? sse_decode_opt_box_autoadd_wiki_branch(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<TextChangeView>? sse_decode_opt_list_text_change_view(
     SseDeserializer deserializer,
   );
@@ -1740,6 +1817,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   WikiBatchView sse_decode_wiki_batch_view(SseDeserializer deserializer);
 
   @protected
+  WikiBranch sse_decode_wiki_branch(SseDeserializer deserializer);
+
+  @protected
   WikiChangeView sse_decode_wiki_change_view(SseDeserializer deserializer);
 
   @protected
@@ -1755,6 +1835,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   WikiPageView sse_decode_wiki_page_view(SseDeserializer deserializer);
+
+  @protected
+  WikiShareView sse_decode_wiki_share_view(SseDeserializer deserializer);
 
   @protected
   WikiShowView sse_decode_wiki_show_view(SseDeserializer deserializer);
@@ -1920,6 +2003,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_attach_info(AttachInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_banner_state(BannerState self, SseSerializer serializer);
 
   @protected
   void sse_encode_base(Base self, SseSerializer serializer);
@@ -2098,6 +2184,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_wiki_branch(
+    WikiBranch self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_branch_choice(BranchChoice self, SseSerializer serializer);
+
+  @protected
   void sse_encode_call_site(CallSite self, SseSerializer serializer);
 
   @protected
@@ -2266,6 +2361,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_holder_view(HolderView self, SseSerializer serializer);
 
   @protected
+  void sse_encode_host_listener(HostListener self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_host_pairing(HostPairing self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_host_qr(HostQr self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_host_row(HostRow self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_hosts_view(HostsView self, SseSerializer serializer);
+
+  @protected
   void sse_encode_hover(Hover self, SseSerializer serializer);
 
   @protected
@@ -2306,6 +2416,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_bot_view(List<BotView> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_branch_choice(
+    List<BranchChoice> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_call_site(List<CallSite> self, SseSerializer serializer);
@@ -2384,6 +2500,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     List<HierarchyItem> self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_list_host_row(List<HostRow> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_inbox_item_view(
@@ -2700,6 +2819,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_wiki_branch(
+    WikiBranch? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_list_text_change_view(
     List<TextChangeView>? self,
     SseSerializer serializer,
@@ -2868,6 +2993,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_wiki_batch_view(WikiBatchView self, SseSerializer serializer);
 
   @protected
+  void sse_encode_wiki_branch(WikiBranch self, SseSerializer serializer);
+
+  @protected
   void sse_encode_wiki_change_view(
     WikiChangeView self,
     SseSerializer serializer,
@@ -2887,6 +3015,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_wiki_page_view(WikiPageView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_wiki_share_view(WikiShareView self, SseSerializer serializer);
 
   @protected
   void sse_encode_wiki_show_view(WikiShowView self, SseSerializer serializer);

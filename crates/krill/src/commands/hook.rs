@@ -1,6 +1,7 @@
 use std::env;
 use std::fs;
 use std::io::{self, Read};
+use std::path;
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -130,9 +131,10 @@ fn status(event: &str, payload: Option<&Value>) -> Option<(&'static str, &'stati
 }
 
 fn statusline(deadline: Instant) {
-    let Some(windows) = payload().as_ref().and_then(claude_windows) else {
-        return;
-    };
+    let windows = payload()
+        .as_ref()
+        .and_then(claude_windows)
+        .unwrap_or_default();
     let Ok(mut options) = options() else { return };
     let stamp = options.paths.root.join(STATUS_LINE_STAMP);
     let recent = fs::metadata(&stamp)
@@ -150,10 +152,20 @@ fn statusline(deadline: Instant) {
     };
     let report = ReportParams {
         provider: UsageProvider::Claude,
+        unavailable: windows.is_empty(),
         windows,
         plan: None,
+        runtime: claude_runtime(),
     };
     send(&client, usage::REPORT, &report, deadline);
+}
+
+fn claude_runtime() -> Option<String> {
+    env::var_os("CLAUDE_CONFIG_DIR")
+        .filter(|dir| !dir.is_empty())
+        .and_then(|dir| path::absolute(dir).ok())
+        .or_else(|| env::home_dir().map(|home| home.join(".claude")))
+        .and_then(|dir| dir.into_os_string().into_string().ok())
 }
 
 /// Reads `rate_limits` from Claude's status line input, as Claude 2.1.80 and later send it.

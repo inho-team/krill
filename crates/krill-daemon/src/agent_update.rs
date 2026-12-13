@@ -3,6 +3,8 @@
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::PathBuf;
+#[cfg(unix)]
+use std::sync::Condvar;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -11,6 +13,7 @@ use krill_ai::agent_cli;
 use krill_protocol::agent_update::{AgentCli, CheckResult, RunOutcome, UpdateAgent, UpdatePlan};
 
 use crate::runtime::{Runtime, diagnostic};
+use crate::server::Server;
 
 /// Published versions are looked up at most this often, as in orca.
 const LATEST_TTL: Duration = Duration::from_hours(1);
@@ -18,6 +21,8 @@ const LATEST_TTL: Duration = Duration::from_hours(1);
 const OFFLINE: &str = "KRILL_AGENT_UPDATE_OFFLINE";
 /// A failed lookup is retried sooner than a successful one is refreshed.
 const FAILURE_TTL: Duration = Duration::from_mins(5);
+#[cfg(unix)]
+const FACTS_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Why an update run could not start.
 #[derive(Debug, Eq, PartialEq)]
@@ -39,6 +44,10 @@ pub(crate) struct AgentUpdates {
 
 struct Inner {
     runtime: Weak<Runtime>,
+    #[cfg(unix)]
+    server: Weak<Server>,
+    #[cfg(unix)]
+    host_facts: FactsGate,
     state: Mutex<State>,
     probes: RwLock<()>,
 }
@@ -48,13 +57,108 @@ struct State {
     running: Option<Box<AgentCli>>,
     last: BTreeMap<UpdateAgent, RunOutcome>,
     latest: BTreeMap<UpdateAgent, (Instant, Result<String, String>)>,
+    #[cfg(unix)]
+    installed: [Option<ObservedCli>; UpdateAgent::ALL.len()],
+}
+
+#[cfg(unix)]
+#[derive(Default)]
+struct FactsGate {
+    state: Mutex<FactsState>,
+    drained: Condvar,
+}
+
+#[cfg(unix)]
+#[derive(Default)]
+struct FactsState {
+    active: usize,
+    closed: bool,
+}
+
+#[cfg(unix)]
+struct FactsWrite<'a>(&'a FactsGate);
+
+#[cfg(unix)]
+impl FactsGate {
+    fn lock(&self) -> MutexGuard<'_, FactsState> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn enter(&self) -> Option<FactsWrite<'_>> {
+        let mut state = self.lock();
+        if state.closed {
+            return None;
+        }
+        state.active += 1;
+        Some(FactsWrite(self))
+    }
+
+    fn close(&self, timeout: Duration) -> bool {
+        let mut state = self.lock();
+        state.closed = true;
+        let (state, _) = self
+            .drained
+            .wait_timeout_while(state, timeout, |state| state.active != 0)
+            .unwrap_or_else(PoisonError::into_inner);
+        state.active == 0
+    }
+}
+
+#[cfg(unix)]
+impl Drop for FactsWrite<'_> {
+    fn drop(&mut self) {
+        let mut state = self.0.lock();
+        state.active -= 1;
+        if state.active == 0 {
+            self.0.drained.notify_all();
+        }
+    }
+}
+
+/// An observed executable and its version, if the existing probe recognized it.
+#[cfg(unix)]
+#[derive(Clone, Copy)]
+pub(crate) struct ObservedCli {
+    version: [u8; 62],
+    len: u8,
+}
+
+#[cfg(unix)]
+impl ObservedCli {
+    fn from_version(version: Option<&str>) -> Self {
+        let mut record = Self {
+            version: [0; 62],
+            len: 0,
+        };
+        if let Some(version) = version
+            && let Some(bytes) = record.version.get_mut(..version.len())
+        {
+            bytes.copy_from_slice(version.as_bytes());
+            record.len = u8::try_from(bytes.len()).unwrap_or_default();
+        }
+        record
+    }
+
+    /// Returns the last known parsed version for this executable.
+    pub(crate) fn version(&self) -> Option<&str> {
+        let bytes = self.version.get(..usize::from(self.len))?;
+        (!bytes.is_empty())
+            .then(|| std::str::from_utf8(bytes).ok())
+            .flatten()
+    }
 }
 
 impl AgentUpdates {
-    pub(crate) fn new(runtime: &Arc<Runtime>) -> Self {
+    pub(crate) fn new(runtime: &Arc<Runtime>, server: &Weak<Server>) -> Self {
+        #[cfg(not(unix))]
+        let _ = server;
         Self {
             inner: Arc::new(Inner {
                 runtime: Arc::downgrade(runtime),
+                #[cfg(unix)]
+                server: server.clone(),
+                #[cfg(unix)]
+                host_facts: FactsGate::default(),
                 state: Mutex::default(),
                 probes: RwLock::default(),
             }),
@@ -64,7 +168,7 @@ impl AgentUpdates {
     /// Describes every supported agent, probing them in parallel.
     pub(crate) fn check(&self, path: Option<&str>) -> CheckResult {
         let path = search_path(path);
-        let _probes = self
+        let probes = self
             .inner
             .probes
             .read()
@@ -87,7 +191,26 @@ impl AgentUpdates {
                 })
                 .collect()
         });
+        drop(probes);
+        #[cfg(unix)]
+        self.inner.refresh_host_facts();
         CheckResult { agents }
+    }
+
+    /// Reads existing probe observations without inspecting the filesystem or starting a process.
+    #[cfg(unix)]
+    pub(crate) fn known_installed(&self) -> impl Iterator<Item = (UpdateAgent, ObservedCli)> {
+        self.inner.known_installed()
+    }
+
+    /// Closes the facts gate and gives in-flight writes time to finish before shutdown.
+    #[cfg(unix)]
+    pub(crate) fn stop_host_facts(&self) {
+        if !self.inner.host_facts.close(FACTS_SHUTDOWN_TIMEOUT) {
+            diagnostic(format_args!(
+                "timed out waiting for agent update host facts at shutdown"
+            ));
+        }
     }
 
     /// Starts an agent's own updater and returns its state with `running` set.
@@ -143,6 +266,30 @@ impl Inner {
         }
     }
 
+    #[cfg(unix)]
+    fn known_installed(&self) -> impl Iterator<Item = (UpdateAgent, ObservedCli)> + use<> {
+        let installed = self.lock().installed;
+        UpdateAgent::ALL
+            .into_iter()
+            .zip(installed)
+            .filter_map(|(agent, observation)| observation.map(|observation| (agent, observation)))
+    }
+
+    #[cfg(unix)]
+    fn refresh_host_facts(&self) {
+        let Some(_write) = self.host_facts.enter() else {
+            return;
+        };
+        let writer = self
+            .server
+            .upgrade()
+            .as_deref()
+            .map(crate::share::host_ref::FactsWriter::new);
+        if let Some(writer) = writer {
+            writer.write(self.known_installed());
+        }
+    }
+
     fn failed(&self, agent: UpdateAgent, error: &str) -> AgentCli {
         let state = self.lock();
         AgentCli {
@@ -189,6 +336,8 @@ impl Inner {
 
     fn describe(&self, agent: UpdateAgent, path: &OsString) -> AgentCli {
         let Some(binary) = agent_cli::find(agent, path) else {
+            #[cfg(unix)]
+            self.lock().observe(agent, None);
             let mut absent = self.failed(agent, "");
             absent.error = None;
             return absent;
@@ -201,6 +350,10 @@ impl Inner {
         let update_available = matches!((&latest, &installed), (Ok(latest), Some(installed)) if agent_cli::newer(latest, installed));
         let error = version.err().or_else(|| latest.as_ref().err().cloned());
         let state = self.lock();
+        #[cfg(unix)]
+        let mut state = state;
+        #[cfg(unix)]
+        state.observe(agent, Some(ObservedCli::from_version(installed.as_deref())));
         AgentCli {
             agent,
             binary: Some(binary),
@@ -248,17 +401,41 @@ impl Inner {
     ) {
         let finished = agent_cli::run_updater(binary, args, path);
         let path = search_path(explicit_path);
-        let observed = agent_cli::find(agent, &path)
+        let found = agent_cli::find(agent, &path);
+        let observed = found
+            .as_ref()
             .ok_or_else(|| format!("{} is missing from PATH after updating", agent.command()))
-            .and_then(|binary| agent_cli::probe_version(&binary, &path));
+            .and_then(|binary| agent_cli::probe_version(binary, &path));
         {
             let mut state = self.lock();
             let Some(started) = state.running.take() else {
                 return;
             };
+            #[cfg(unix)]
+            state.observe(
+                agent,
+                found
+                    .as_ref()
+                    .map(|_| ObservedCli::from_version(observed.as_ref().ok().map(String::as_str))),
+            );
             let outcome = outcome(started.installed, started.latest, observed, finished);
             let _previous = state.last.insert(agent, outcome);
             self.changed(agent, false);
+        }
+        #[cfg(unix)]
+        self.refresh_host_facts();
+    }
+}
+
+#[cfg(unix)]
+impl State {
+    fn observe(&mut self, agent: UpdateAgent, value: Option<ObservedCli>) {
+        if let Some(slot) = UpdateAgent::ALL
+            .iter()
+            .zip(&mut self.installed)
+            .find_map(|(&candidate, slot)| (candidate == agent).then_some(slot))
+        {
+            *slot = value;
         }
     }
 }
@@ -314,4 +491,52 @@ fn claude_config() -> PathBuf {
         .map(PathBuf::from)
         .or_else(|| std::env::home_dir().map(|home| home.join(".claude")))
         .unwrap_or_default()
+}
+
+#[cfg(all(unix, test))]
+mod host_facts_tests {
+    use std::collections::BTreeMap;
+    use std::mem::size_of;
+    use std::sync::{Mutex, RwLock, Weak};
+    use std::time::{Duration, Instant};
+
+    use krill_protocol::agent_update::{AgentCli, RunOutcome, UpdateAgent};
+
+    use super::{FactsGate, Inner, ObservedCli};
+    use crate::runtime::Runtime;
+
+    #[test]
+    fn facts_shutdown_deadline_rejects_new_writes() {
+        let gate = FactsGate::default();
+        let progressing = gate.enter().unwrap();
+        assert!(!gate.close(Duration::from_millis(10)));
+        assert!(gate.enter().is_none());
+        drop(progressing);
+        assert!(gate.close(Duration::ZERO));
+    }
+
+    #[test]
+    fn facts_bookkeeping_has_a_fixed_allocation_budget() {
+        struct PreviousState {
+            _running: Option<Box<AgentCli>>,
+            _last: BTreeMap<UpdateAgent, RunOutcome>,
+            _latest: BTreeMap<UpdateAgent, (Instant, Result<String, String>)>,
+        }
+        struct PreviousInner {
+            _runtime: Weak<Runtime>,
+            _state: Mutex<PreviousState>,
+            _probes: RwLock<()>,
+        }
+        let before = size_of::<PreviousInner>();
+        let after = size_of::<Inner>();
+        assert_eq!(
+            size_of::<[Option<ObservedCli>; UpdateAgent::ALL.len()]>(),
+            192
+        );
+        assert!(
+            after - before <= 256,
+            "agent update allocation grew from {before} to {after} bytes"
+        );
+        eprintln!("agent update allocation before={before} bytes after={after} bytes");
+    }
 }

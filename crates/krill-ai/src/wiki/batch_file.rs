@@ -7,6 +7,7 @@ use serde::Deserialize;
 use super::WikiError;
 use super::model::ChangeOp;
 use super::page::validate_path;
+use super::share::names::split_host_path;
 
 /// One entry of a batch file, before it is stored in the ledger.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -75,13 +76,34 @@ pub fn parse_batch_file(text: &str) -> Result<BatchFile, WikiError> {
         .map_err(|error| WikiError::PathInvalid(format!("batch file: {error}")))?;
     let mut seen = HashSet::new();
     for change in &file.changes {
-        validate_path(&change.path)?;
+        if split_host_path(&change.path).is_none() {
+            validate_path(&change.path)?;
+        }
         validate_fields(change)?;
         if !seen.insert(change.path.as_str()) {
             return Err(WikiError::PathInvalid(change.path.clone()));
         }
     }
     Ok(file)
+}
+
+/// Checks that every host-scoped path names a registered host worktree.
+///
+/// # Errors
+///
+/// Returns `WikiError::PathInvalid` when a host folder is unknown.
+pub fn validate_host_paths(
+    file: &BatchFile,
+    exists: impl Fn(&str) -> bool,
+) -> Result<(), WikiError> {
+    for change in &file.changes {
+        if let Some((folder, _)) = split_host_path(&change.path)
+            && !exists(folder)
+        {
+            return Err(WikiError::PathInvalid(change.path.clone()));
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

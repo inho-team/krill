@@ -56,7 +56,7 @@ extension WatchEventPatterns on WatchEvent {
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( WatchEvent_Doc value)?  doc,TResult Function( WatchEvent_GitChanged value)?  gitChanged,TResult Function( WatchEvent_GitJob value)?  gitJob,TResult Function( WatchEvent_Inbox value)?  inbox,TResult Function( WatchEvent_Wiki value)?  wiki,TResult Function( WatchEvent_Lsp value)?  lsp,required TResult orElse(),}){
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( WatchEvent_Doc value)?  doc,TResult Function( WatchEvent_GitChanged value)?  gitChanged,TResult Function( WatchEvent_GitJob value)?  gitJob,TResult Function( WatchEvent_Inbox value)?  inbox,TResult Function( WatchEvent_Wiki value)?  wiki,TResult Function( WatchEvent_WikiSynced value)?  wikiSynced,TResult Function( WatchEvent_HostsChanged value)?  hostsChanged,TResult Function( WatchEvent_Lsp value)?  lsp,required TResult orElse(),}){
 final _that = this;
 switch (_that) {
 case WatchEvent_Doc() when doc != null:
@@ -64,7 +64,9 @@ return doc(_that);case WatchEvent_GitChanged() when gitChanged != null:
 return gitChanged(_that);case WatchEvent_GitJob() when gitJob != null:
 return gitJob(_that);case WatchEvent_Inbox() when inbox != null:
 return inbox(_that);case WatchEvent_Wiki() when wiki != null:
-return wiki(_that);case WatchEvent_Lsp() when lsp != null:
+return wiki(_that);case WatchEvent_WikiSynced() when wikiSynced != null:
+return wikiSynced(_that);case WatchEvent_HostsChanged() when hostsChanged != null:
+return hostsChanged(_that);case WatchEvent_Lsp() when lsp != null:
 return lsp(_that);case _:
   return orElse();
 
@@ -83,7 +85,7 @@ return lsp(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( WatchEvent_Doc value)  doc,required TResult Function( WatchEvent_GitChanged value)  gitChanged,required TResult Function( WatchEvent_GitJob value)  gitJob,required TResult Function( WatchEvent_Inbox value)  inbox,required TResult Function( WatchEvent_Wiki value)  wiki,required TResult Function( WatchEvent_Lsp value)  lsp,}){
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( WatchEvent_Doc value)  doc,required TResult Function( WatchEvent_GitChanged value)  gitChanged,required TResult Function( WatchEvent_GitJob value)  gitJob,required TResult Function( WatchEvent_Inbox value)  inbox,required TResult Function( WatchEvent_Wiki value)  wiki,required TResult Function( WatchEvent_WikiSynced value)  wikiSynced,required TResult Function( WatchEvent_HostsChanged value)  hostsChanged,required TResult Function( WatchEvent_Lsp value)  lsp,}){
 final _that = this;
 switch (_that) {
 case WatchEvent_Doc():
@@ -91,7 +93,9 @@ return doc(_that);case WatchEvent_GitChanged():
 return gitChanged(_that);case WatchEvent_GitJob():
 return gitJob(_that);case WatchEvent_Inbox():
 return inbox(_that);case WatchEvent_Wiki():
-return wiki(_that);case WatchEvent_Lsp():
+return wiki(_that);case WatchEvent_WikiSynced():
+return wikiSynced(_that);case WatchEvent_HostsChanged():
+return hostsChanged(_that);case WatchEvent_Lsp():
 return lsp(_that);}
 }
 /// A variant of `map` that fallback to returning `null`.
@@ -106,7 +110,7 @@ return lsp(_that);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( WatchEvent_Doc value)?  doc,TResult? Function( WatchEvent_GitChanged value)?  gitChanged,TResult? Function( WatchEvent_GitJob value)?  gitJob,TResult? Function( WatchEvent_Inbox value)?  inbox,TResult? Function( WatchEvent_Wiki value)?  wiki,TResult? Function( WatchEvent_Lsp value)?  lsp,}){
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( WatchEvent_Doc value)?  doc,TResult? Function( WatchEvent_GitChanged value)?  gitChanged,TResult? Function( WatchEvent_GitJob value)?  gitJob,TResult? Function( WatchEvent_Inbox value)?  inbox,TResult? Function( WatchEvent_Wiki value)?  wiki,TResult? Function( WatchEvent_WikiSynced value)?  wikiSynced,TResult? Function( WatchEvent_HostsChanged value)?  hostsChanged,TResult? Function( WatchEvent_Lsp value)?  lsp,}){
 final _that = this;
 switch (_that) {
 case WatchEvent_Doc() when doc != null:
@@ -114,7 +118,9 @@ return doc(_that);case WatchEvent_GitChanged() when gitChanged != null:
 return gitChanged(_that);case WatchEvent_GitJob() when gitJob != null:
 return gitJob(_that);case WatchEvent_Inbox() when inbox != null:
 return inbox(_that);case WatchEvent_Wiki() when wiki != null:
-return wiki(_that);case WatchEvent_Lsp() when lsp != null:
+return wiki(_that);case WatchEvent_WikiSynced() when wikiSynced != null:
+return wikiSynced(_that);case WatchEvent_HostsChanged() when hostsChanged != null:
+return hostsChanged(_that);case WatchEvent_Lsp() when lsp != null:
 return lsp(_that);case _:
   return null;
 
@@ -132,14 +138,16 @@ return lsp(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( String path,  DocEventKindView kind,  PlatformInt64 version,  bool? dirty,  List<TextChangeView>? changes,  HolderView? holder,  String? diskHash,  String? newPath)?  doc,TResult Function( String root)?  gitChanged,TResult Function( String root,  PlatformInt64? job)?  gitJob,TResult Function( PlatformInt64? id)?  inbox,TResult Function( PlatformInt64? batch)?  wiki,TResult Function( String method,  String? token,  String paramsJson)?  lsp,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( String path,  DocEventKindView kind,  PlatformInt64 version,  bool? dirty,  List<TextChangeView>? changes,  HolderView? holder,  String? diskHash,  String? newPath)?  doc,TResult Function( String root)?  gitChanged,TResult Function( String root,  PlatformInt64? job)?  gitJob,TResult Function( PlatformInt64? id)?  inbox,TResult Function( PlatformInt64? batch)?  wiki,TResult Function()?  wikiSynced,TResult Function()?  hostsChanged,TResult Function( String method,  String? token,  String paramsJson)?  lsp,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case WatchEvent_Doc() when doc != null:
 return doc(_that.path,_that.kind,_that.version,_that.dirty,_that.changes,_that.holder,_that.diskHash,_that.newPath);case WatchEvent_GitChanged() when gitChanged != null:
 return gitChanged(_that.root);case WatchEvent_GitJob() when gitJob != null:
 return gitJob(_that.root,_that.job);case WatchEvent_Inbox() when inbox != null:
 return inbox(_that.id);case WatchEvent_Wiki() when wiki != null:
-return wiki(_that.batch);case WatchEvent_Lsp() when lsp != null:
+return wiki(_that.batch);case WatchEvent_WikiSynced() when wikiSynced != null:
+return wikiSynced();case WatchEvent_HostsChanged() when hostsChanged != null:
+return hostsChanged();case WatchEvent_Lsp() when lsp != null:
 return lsp(_that.method,_that.token,_that.paramsJson);case _:
   return orElse();
 
@@ -158,14 +166,16 @@ return lsp(_that.method,_that.token,_that.paramsJson);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( String path,  DocEventKindView kind,  PlatformInt64 version,  bool? dirty,  List<TextChangeView>? changes,  HolderView? holder,  String? diskHash,  String? newPath)  doc,required TResult Function( String root)  gitChanged,required TResult Function( String root,  PlatformInt64? job)  gitJob,required TResult Function( PlatformInt64? id)  inbox,required TResult Function( PlatformInt64? batch)  wiki,required TResult Function( String method,  String? token,  String paramsJson)  lsp,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( String path,  DocEventKindView kind,  PlatformInt64 version,  bool? dirty,  List<TextChangeView>? changes,  HolderView? holder,  String? diskHash,  String? newPath)  doc,required TResult Function( String root)  gitChanged,required TResult Function( String root,  PlatformInt64? job)  gitJob,required TResult Function( PlatformInt64? id)  inbox,required TResult Function( PlatformInt64? batch)  wiki,required TResult Function()  wikiSynced,required TResult Function()  hostsChanged,required TResult Function( String method,  String? token,  String paramsJson)  lsp,}) {final _that = this;
 switch (_that) {
 case WatchEvent_Doc():
 return doc(_that.path,_that.kind,_that.version,_that.dirty,_that.changes,_that.holder,_that.diskHash,_that.newPath);case WatchEvent_GitChanged():
 return gitChanged(_that.root);case WatchEvent_GitJob():
 return gitJob(_that.root,_that.job);case WatchEvent_Inbox():
 return inbox(_that.id);case WatchEvent_Wiki():
-return wiki(_that.batch);case WatchEvent_Lsp():
+return wiki(_that.batch);case WatchEvent_WikiSynced():
+return wikiSynced();case WatchEvent_HostsChanged():
+return hostsChanged();case WatchEvent_Lsp():
 return lsp(_that.method,_that.token,_that.paramsJson);}
 }
 /// A variant of `when` that fallback to returning `null`
@@ -180,14 +190,16 @@ return lsp(_that.method,_that.token,_that.paramsJson);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( String path,  DocEventKindView kind,  PlatformInt64 version,  bool? dirty,  List<TextChangeView>? changes,  HolderView? holder,  String? diskHash,  String? newPath)?  doc,TResult? Function( String root)?  gitChanged,TResult? Function( String root,  PlatformInt64? job)?  gitJob,TResult? Function( PlatformInt64? id)?  inbox,TResult? Function( PlatformInt64? batch)?  wiki,TResult? Function( String method,  String? token,  String paramsJson)?  lsp,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( String path,  DocEventKindView kind,  PlatformInt64 version,  bool? dirty,  List<TextChangeView>? changes,  HolderView? holder,  String? diskHash,  String? newPath)?  doc,TResult? Function( String root)?  gitChanged,TResult? Function( String root,  PlatformInt64? job)?  gitJob,TResult? Function( PlatformInt64? id)?  inbox,TResult? Function( PlatformInt64? batch)?  wiki,TResult? Function()?  wikiSynced,TResult? Function()?  hostsChanged,TResult? Function( String method,  String? token,  String paramsJson)?  lsp,}) {final _that = this;
 switch (_that) {
 case WatchEvent_Doc() when doc != null:
 return doc(_that.path,_that.kind,_that.version,_that.dirty,_that.changes,_that.holder,_that.diskHash,_that.newPath);case WatchEvent_GitChanged() when gitChanged != null:
 return gitChanged(_that.root);case WatchEvent_GitJob() when gitJob != null:
 return gitJob(_that.root,_that.job);case WatchEvent_Inbox() when inbox != null:
 return inbox(_that.id);case WatchEvent_Wiki() when wiki != null:
-return wiki(_that.batch);case WatchEvent_Lsp() when lsp != null:
+return wiki(_that.batch);case WatchEvent_WikiSynced() when wikiSynced != null:
+return wikiSynced();case WatchEvent_HostsChanged() when hostsChanged != null:
+return hostsChanged();case WatchEvent_Lsp() when lsp != null:
 return lsp(_that.method,_that.token,_that.paramsJson);case _:
   return null;
 
@@ -573,6 +585,70 @@ as PlatformInt64?,
 
 
 }
+
+/// @nodoc
+
+
+class WatchEvent_WikiSynced extends WatchEvent {
+  const WatchEvent_WikiSynced(): super._();
+
+
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is WatchEvent_WikiSynced);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+    return 'WatchEvent.wikiSynced()';
+}
+
+
+}
+
+
+
+
+/// @nodoc
+
+
+class WatchEvent_HostsChanged extends WatchEvent {
+  const WatchEvent_HostsChanged(): super._();
+
+
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is WatchEvent_HostsChanged);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+    return 'WatchEvent.hostsChanged()';
+}
+
+
+}
+
+
+
 
 /// @nodoc
 

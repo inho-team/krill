@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
 import '../model/rpc_text.dart';
+import '../src/rust/api/wiki/views.dart';
+import '../src/rust/api/wiki_share.dart';
 import '../theme/tokens.dart';
 import 'wiki_add_sheet.dart';
 import 'wiki_model.dart';
@@ -14,11 +16,17 @@ class WikiBrowser extends StatefulWidget {
     required this.model,
     required this.onReviewBatch,
     this.phone = false,
+    this.onReviewOnMachine,
+    this.onPairCurator,
+    this.onHosts,
   });
 
   final WikiModel model;
   final ValueChanged<int> onReviewBatch;
   final bool phone;
+  final void Function(String machine, int batch)? onReviewOnMachine;
+  final VoidCallback? onPairCurator;
+  final VoidCallback? onHosts;
 
   @override
   State<WikiBrowser> createState() => _WikiBrowserState();
@@ -26,7 +34,7 @@ class WikiBrowser extends StatefulWidget {
 
 class _WikiBrowserState extends State<WikiBrowser> {
   late final _search = TextEditingController(text: widget.model.query);
-  (String, String)? _page;
+  (String, String, WikiBranch?, bool)? _page;
   Future<String?>? _content;
 
   double get _target =>
@@ -48,10 +56,14 @@ class _WikiBrowserState extends State<WikiBrowser> {
     super.dispose();
   }
 
-  void _openPage(String path, String title) {
+  void _openPage(String path, String title, {WikiHitView? hit}) {
     setState(() {
-      _page = (path, title);
-      _content = widget.model.show(path);
+      _page = (path, title, hit?.branch, hit != null);
+      _content = widget.model.show(
+        path,
+        branch: hit?.branch,
+        fromSearch: hit != null,
+      );
     });
   }
 
@@ -83,7 +95,7 @@ class _WikiBrowserState extends State<WikiBrowser> {
               ),
             ),
           ),
-          if (page != null) _detail(context, page.$1, page.$2),
+          if (page != null) _detail(context, page),
         ],
       ),
     );
@@ -92,7 +104,7 @@ class _WikiBrowserState extends State<WikiBrowser> {
   Widget _list(BuildContext context, Widget? child) {
     final copy = AppLocalizations.of(context);
     final model = widget.model;
-    final batch = model.pendingBatch;
+
     final error = model.error;
     final searching = model.query.isNotEmpty;
     final count = searching ? model.hits.length : model.pages.length;
@@ -103,6 +115,7 @@ class _WikiBrowserState extends State<WikiBrowser> {
       child: CustomScrollView(
         primary: false,
         slivers: [
+          SliverToBoxAdapter(child: _wikiHeader(copy, model)),
           SliverToBoxAdapter(
             child: Row(
               children: [
@@ -128,29 +141,8 @@ class _WikiBrowserState extends State<WikiBrowser> {
               ],
             ),
           ),
-          if (batch != null)
-            SliverToBoxAdapter(
-              child: Material(
-                color: KrillColors.surfaceRaised,
-                child: Padding(
-                  padding: const EdgeInsets.all(KrillSpace.rowX),
-                  child: Wrap(
-                    spacing: KrillSpace.rowGap,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(copy.wiki_pending_banner, style: KrillType.uiBody),
-                      TextButton(
-                        style: TextButton.styleFrom(
-                          minimumSize: Size(_target, _target),
-                        ),
-                        onPressed: () => widget.onReviewBatch(batch),
-                        child: Text(copy.wiki_review_batch),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
+          if (_reviewBanner(copy, model) case final banner?)
+            SliverToBoxAdapter(child: banner),
           if (error != null)
             SliverToBoxAdapter(
               child: Column(
@@ -192,7 +184,7 @@ class _WikiBrowserState extends State<WikiBrowser> {
               itemBuilder: (context, index) {
                 if (searching) {
                   final hit = model.hits[index];
-                  return _row(hit.path, hit.title, hit.snippet);
+                  return _row(hit.path, hit.title, hit.snippet, hit: hit);
                 }
                 final page = model.pages[index];
                 return _row(page.path, page.title, page.summary);
@@ -203,25 +195,200 @@ class _WikiBrowserState extends State<WikiBrowser> {
     );
   }
 
-  Widget _row(String path, String title, String excerpt) => InkWell(
-    onTap: () => _openPage(path, title),
-    child: ConstrainedBox(
-      constraints: BoxConstraints(minHeight: _target),
+  Widget _wikiHeader(AppLocalizations copy, WikiModel model) {
+    final share = model.share;
+    final branches = share?.branches ?? const <BranchChoice>[];
+    final local = branches.where((choice) => choice.local).firstOrNull;
+    final remote = branches.where((choice) => !choice.local).toList();
+    final name = share?.curatorName;
+    final minutes = share?.syncMinutes;
+    final selected = model.branch;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (name != null)
+          Text(
+            minutes == null
+                ? copy.wiki_curator_no_sync(name)
+                : copy.wiki_curator_sync(name, minutes),
+            style: KrillType.uiMeta,
+          ),
+        if (model.shareError case final error?)
+          Text(rpcText(copy, error), style: KrillType.uiMeta),
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: KrillSpace.rowGap,
+          children: [
+            _branchButton(copy.wiki_branch_shared, selected == null, () {
+              _search.clear();
+              model.selectBranch(null);
+            }),
+            _branchButton(
+              copy.wiki_branch_here,
+              selected?.local == true,
+              local == null
+                  ? null
+                  : () {
+                      _search.clear();
+                      model.selectBranch(local);
+                    },
+            ),
+            PopupMenuButton<BranchChoice>(
+              enabled: remote.isNotEmpty,
+              tooltip: copy.wiki_branch_other,
+              initialValue: selected?.local == false ? selected : null,
+              onSelected: (choice) {
+                _search.clear();
+                model.selectBranch(choice);
+              },
+              itemBuilder: (_) => [
+                for (final choice in remote)
+                  PopupMenuItem(
+                    value: choice,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(choice.name),
+                        if (choice.offlineDays case final days?)
+                          Text(
+                            days == 0
+                                ? copy.hosts_offline
+                                : copy.hosts_offline_days(days),
+                            style: KrillType.uiMeta,
+                          ),
+                      ],
+                    ),
+                  ),
+              ],
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: _target),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        selected?.local == false
+                            ? selected!.name
+                            : copy.wiki_branch_other,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const Icon(Icons.arrow_drop_down),
+                  ],
+                ),
+              ),
+            ),
+            if (widget.onHosts case final open?)
+              TextButton(onPressed: open, child: Text(copy.hosts_title)),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _branchButton(String label, bool selected, VoidCallback? action) =>
+      Semantics(
+        selected: selected,
+        child: TextButton(
+          style: TextButton.styleFrom(
+            minimumSize: Size(_target, _target),
+            backgroundColor: selected ? KrillColors.surfaceRaised : null,
+          ),
+          onPressed: action,
+          child: Text(label),
+        ),
+      );
+
+  Widget? _reviewBanner(AppLocalizations copy, WikiModel model) {
+    final share = model.share;
+    final batch = share?.reviewBatch;
+    final (label, action, button) = switch (share?.banner) {
+      BannerState_CuratorHere(:final batch) => (
+        copy.wiki_pending_banner,
+        () => widget.onReviewBatch(batch),
+        copy.wiki_review_batch,
+      ),
+      BannerState_ReviewOnCurator(
+        :final curatorName,
+        :final asOfHours,
+        :final machineId,
+      ) =>
+        (
+          copy.wiki_review_on_curator(curatorName, asOfHours),
+          batch == null || machineId == null || widget.onReviewOnMachine == null
+              ? null
+              : () => widget.onReviewOnMachine!(machineId, batch),
+          copy.wiki_review_batch,
+        ),
+      BannerState_CuratorAsleep(:final curatorName) => (
+        copy.wiki_curator_asleep(curatorName),
+        null,
+        null,
+      ),
+      BannerState_PairCurator(:final curatorName) => (
+        copy.wiki_pair_curator(curatorName),
+        widget.onPairCurator,
+        copy.wiki_pair_button,
+      ),
+      _ when model.pendingBatch != null => (
+        copy.wiki_pending_banner,
+        () => widget.onReviewBatch(model.pendingBatch!),
+        copy.wiki_review_batch,
+      ),
+      _ => (null, null, null),
+    };
+    if (label == null) return null;
+    return Material(
+      color: KrillColors.surfaceRaised,
       child: Padding(
         padding: const EdgeInsets.all(KrillSpace.rowX),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Wrap(
+          spacing: KrillSpace.rowGap,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Text(title, style: KrillType.uiBody),
-            Text(path, style: KrillType.uiMeta),
-            if (excerpt.isNotEmpty) Text(excerpt, style: KrillType.uiMeta),
+            Text(label, style: KrillType.uiBody),
+            if (button != null && action != null)
+              TextButton(
+                style: TextButton.styleFrom(
+                  minimumSize: Size(_target, _target),
+                ),
+                onPressed: action,
+                child: Text(button),
+              ),
           ],
         ),
       ),
-    ),
-  );
+    );
+  }
 
-  Widget _detail(BuildContext context, String path, String title) {
+  Widget _row(String path, String title, String excerpt, {WikiHitView? hit}) =>
+      InkWell(
+        onTap: () => _openPage(path, title, hit: hit),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: _target),
+          child: Padding(
+            padding: const EdgeInsets.all(KrillSpace.rowX),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: KrillType.uiBody),
+                Text(switch (hit?.branch) {
+                  WikiBranch_Host(:final name) => '$name · $path',
+                  _ => path,
+                }, style: KrillType.uiMeta),
+                if (excerpt.isNotEmpty) Text(excerpt, style: KrillType.uiMeta),
+              ],
+            ),
+          ),
+        ),
+      );
+
+  Widget _detail(
+    BuildContext context,
+    (String, String, WikiBranch?, bool) page,
+  ) {
+    final (path, title, branch, fromSearch) = page;
     final copy = AppLocalizations.of(context);
     return Material(
       color: KrillColors.surfaceSheet,
@@ -260,7 +427,13 @@ class _WikiBrowserState extends State<WikiBrowser> {
                           style: TextButton.styleFrom(
                             minimumSize: Size(_target, _target),
                           ),
-                          onPressed: () => _openPage(path, title),
+                          onPressed: () => setState(() {
+                            _content = widget.model.show(
+                              path,
+                              branch: branch,
+                              fromSearch: fromSearch,
+                            );
+                          }),
                           child: Text(copy.common_retry),
                         ),
                       ],

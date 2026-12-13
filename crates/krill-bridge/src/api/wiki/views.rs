@@ -4,7 +4,37 @@
 //! JSON. Statuses, operations and decisions stay wire strings because the
 //! screens compare them and ignore values they do not know.
 
+use krill_protocol::wiki::Branch;
 use serde::{Deserialize, Deserializer};
+
+/// Which wiki a page belongs to.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum WikiBranch {
+    /// Shared wiki pages.
+    #[default]
+    Shared,
+    /// Pages owned by one participating host.
+    Host {
+        /// Name of the host whose pages are selected.
+        name: String,
+    },
+    /// A branch kind this app does not know; it cannot be sent back.
+    #[serde(other)]
+    Unknown,
+}
+
+impl TryFrom<WikiBranch> for Branch {
+    type Error = anyhow::Error;
+
+    fn try_from(branch: WikiBranch) -> anyhow::Result<Self> {
+        match branch {
+            WikiBranch::Shared => Ok(Self::Shared),
+            WikiBranch::Host { name } => Ok(Self::Host { name }),
+            WikiBranch::Unknown => Err(anyhow::anyhow!("unknown wiki branch")),
+        }
+    }
+}
 
 /// One page in the wiki listing.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
@@ -35,6 +65,9 @@ pub struct WikiHitView {
     pub title: String,
     /// Matching excerpt.
     pub snippet: String,
+    /// Wiki containing the page; the shared wiki when the daemon omits it.
+    #[serde(default)]
+    pub branch: WikiBranch,
 }
 
 /// A wiki page's content.
@@ -52,7 +85,8 @@ pub struct WikiChangeView {
     /// `create`, `update` or `delete`; empty when missing.
     #[serde(default)]
     pub op: String,
-    /// Current decision: `pending`, `applied`, `excluded` or `conflict`.
+    /// Current decision: `pending`, `applied`, `excluded`, `conflict` or
+    /// `forwarded`.
     pub decision: Option<String>,
     /// Why the change was proposed.
     pub reason: String,

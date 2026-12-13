@@ -6,9 +6,11 @@
 import '../../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
+part 'views.freezed.dart';
 
 // These functions are ignored because they are not marked as `pub`: `null_default`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `try_from`
 
 /// How applying a batch ended.
 class WikiBatchResultView {
@@ -79,6 +81,26 @@ class WikiBatchView {
           dismiss == other.dismiss;
 }
 
+@freezed
+sealed class WikiBranch with _$WikiBranch {
+  const WikiBranch._();
+
+  /// Shared wiki pages.
+  const factory WikiBranch.shared() = WikiBranch_Shared;
+
+  /// Pages owned by one participating host.
+  const factory WikiBranch.host({
+    /// Name of the host whose pages are selected.
+    required String name,
+  }) = WikiBranch_Host;
+
+  /// A branch kind this app does not know; it cannot be sent back.
+  const factory WikiBranch.unknown() = WikiBranch_Unknown;
+
+  static Future<WikiBranch> default_() =>
+      RustLib.instance.api.crateApiWikiViewsWikiBranchDefault();
+}
+
 /// One change in a wiki batch.
 class WikiChangeView {
   /// Wiki-relative page path.
@@ -87,7 +109,8 @@ class WikiChangeView {
   /// `create`, `update` or `delete`; empty when missing.
   final String op;
 
-  /// Current decision: `pending`, `applied`, `excluded` or `conflict`.
+  /// Current decision: `pending`, `applied`, `excluded`, `conflict` or
+  /// `forwarded`.
   final String? decision;
 
   /// Why the change was proposed.
@@ -153,14 +176,19 @@ class WikiHitView {
   /// Matching excerpt.
   final String snippet;
 
+  /// Wiki containing the page; the shared wiki when the daemon omits it.
+  final WikiBranch branch;
+
   const WikiHitView({
     required this.path,
     required this.title,
     required this.snippet,
+    required this.branch,
   });
 
   @override
-  int get hashCode => path.hashCode ^ title.hashCode ^ snippet.hashCode;
+  int get hashCode =>
+      path.hashCode ^ title.hashCode ^ snippet.hashCode ^ branch.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -169,7 +197,8 @@ class WikiHitView {
           runtimeType == other.runtimeType &&
           path == other.path &&
           title == other.title &&
-          snippet == other.snippet;
+          snippet == other.snippet &&
+          branch == other.branch;
 }
 
 /// The wiki listing.

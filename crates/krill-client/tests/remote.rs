@@ -35,6 +35,7 @@ fn pair_returns_rejection_reason() {
         |_, _| {},
     );
     let offer = PairOffer {
+        role: krill_protocol::remote::OfferRole::Device,
         addresses: vec![fake.address.clone()],
         daemon_key: fake.public,
         secret: [7; 32],
@@ -43,6 +44,37 @@ fn pair_returns_rejection_reason() {
     assert!(matches!(
         Client::pair(&offer, "phone", KeyPair::generate().unwrap(), TIMEOUT),
         Err(ClientError::Rejected(reason)) if reason == "used"
+    ));
+    fake.worker.join().unwrap();
+}
+
+#[test]
+fn device_pair_rejects_host_offer() {
+    let offer = PairOffer {
+        role: krill_protocol::remote::OfferRole::Host,
+        addresses: Vec::new(),
+        daemon_key: [9; 32],
+        secret: [7; 32],
+        expires_at: u64::MAX,
+    };
+    assert!(matches!(
+        Client::pair(&offer, "phone", KeyPair::generate().unwrap(), TIMEOUT),
+        Err(ClientError::Rejected(reason)) if reason == "host_offer_role"
+    ));
+}
+
+#[test]
+fn device_connect_rejects_host_acceptance() {
+    let fake = Fake::start(
+        IntroReply::HostAccepted {
+            host_id: "h_peer".into(),
+            host_name: "peer".into(),
+        },
+        |_, _| {},
+    );
+    assert!(matches!(
+        Client::connect_remote(&fake.target()),
+        Err(ClientError::Rejected(reason)) if reason == "host_offer_role"
     ));
     fake.worker.join().unwrap();
 }

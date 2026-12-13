@@ -15,6 +15,22 @@ use super::tickets::{create_bot, error_code, fake_claude, krill};
 /// Largest raw source the CLI sends: 12,000,000 bytes.
 const MAX_RAW_BYTES: u64 = 12_000_000;
 
+#[test]
+fn wiki_share_init_warns_about_disabled_listener() {
+    let f = Fixture::with_session(Some("default".into()));
+    let initial: krill_protocol::wiki::ShareStatus =
+        json_result(&run(&f, &["share", "status", "--json"]));
+    assert!(!initial.enabled);
+    let output = run(&f, &["share", "init"]);
+    assert!(output.contains("krill remote enable"), "{output}");
+    let enabled: krill_protocol::wiki::ShareStatus =
+        json_result(&run(&f, &["share", "status", "--json"]));
+    assert!(enabled.enabled);
+    let after: krill_protocol::wiki::ShareStatus =
+        json_result(&run(&f, &["share", "leave", "--json"]));
+    assert!(!after.enabled);
+}
+
 fn wiki_dir(f: &Fixture) -> PathBuf {
     f.home.join("wiki")
 }
@@ -22,7 +38,11 @@ fn wiki_dir(f: &Fixture) -> PathBuf {
 /// Runs `krill wiki` as the user with the test's own wiki folder.
 fn wiki(f: &Fixture) -> Command {
     let mut cli = krill(f);
-    let _ = cli.env("KRILL_WIKI_DIR", wiki_dir(f)).arg("wiki");
+    let _ = cli
+        .env("KRILL_WIKI_DIR", wiki_dir(f))
+        .env("KRILL_HOSTS_DIR", f.home.join("hosts"))
+        .env("KRILL_BOTS_DIR", f.home.join("krill/bots"))
+        .arg("wiki");
     cli
 }
 
@@ -294,8 +314,41 @@ fn wiki_search_prints_hits() {
 
     let found = run(&f, &["search", "borrow checker"]);
     assert!(found.contains("pages/rust.md\tRust 메모"), "{found}");
+    assert!(
+        found.lines().any(|line| line.ends_with("\t공용")),
+        "{found}"
+    );
     assert!(last_line(&found).starts_with("Next: "), "{found}");
 
     let none = run(&f, &["search", "zebra crossing", "--limit", "5"]);
     assert!(!none.contains("pages/"), "{none}");
+}
+
+#[test]
+fn wiki_list_and_show_pass_host_branch() {
+    let fixture = Fixture::new();
+    for args in [
+        &["list", "--host", "unregistered", "--json"][..],
+        &[
+            "show",
+            "pages/profile.md",
+            "--host",
+            "unregistered",
+            "--json",
+        ],
+    ] {
+        let output = wiki(&fixture).args(args).output().unwrap();
+        assert_eq!(error_code(&output), krill_protocol::errors::HOST_NOT_FOUND);
+    }
+}
+
+#[test]
+fn wiki_note_host_hint_requires_sharing() {
+    let fixture = Fixture::new();
+    let output = wiki(&fixture)
+        .args(["note", "A local fact", "--host", "--json"])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert_eq!(error_code(&output), krill_protocol::errors::WIKI_SHARE_OFF);
 }

@@ -2,7 +2,7 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -15,12 +15,24 @@ mod link;
 use link::{Link, launch, permission_status};
 
 const IDLE: Duration = Duration::from_mins(2);
+const PERMISSION_INTERVAL: Duration = Duration::from_secs(5);
+const GRANTED_TTL: Duration = Duration::from_secs(3);
 const INSTALL_NEXT: &str = "scripts/install.sh로 Krill과 컴퓨터 사용 앱을 설치하세요.";
 
 pub(crate) struct Computer {
     directory: PathBuf,
     state: Arc<Shared>,
     idle: Duration,
+    permissions: Mutex<PermissionChecks>,
+}
+
+type PermissionProbe = io::Result<ComputerResult>;
+
+#[derive(Default)]
+struct PermissionChecks {
+    in_flight: Option<Arc<OnceLock<PermissionProbe>>>,
+    next_start: Option<Instant>,
+    granted: Option<(Instant, ComputerResult)>,
 }
 
 #[derive(Default)]
@@ -42,14 +54,60 @@ impl Computer {
             directory: session.join("computer"),
             state: Arc::default(),
             idle: IDLE,
+            permissions: Mutex::default(),
         }
     }
 
     pub(crate) fn call(&self, call: &ComputerCall) -> Result<ComputerResult, RpcError> {
         if call.method == "permissionStatus" {
-            return permission_status().map_err(|error| io_error(&error));
+            return self.permissions_with(permission_status);
         }
         self.call_with(call, launch)
+    }
+
+    fn permissions_with(
+        &self,
+        probe: impl FnOnce() -> PermissionProbe,
+    ) -> Result<ComputerResult, RpcError> {
+        let mut checks = self
+            .permissions
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let now = Instant::now();
+        if let Some((expires_at, status)) = &checks.granted
+            && now < *expires_at
+        {
+            return Ok(status.clone());
+        }
+        if let Some(pending) = checks.in_flight.clone() {
+            drop(checks);
+            return permission_reply(pending.wait());
+        }
+        let pending = Arc::new(OnceLock::new());
+        let delay = checks
+            .next_start
+            .map_or(Duration::ZERO, |next| next.saturating_duration_since(now));
+        checks.granted = None;
+        checks.in_flight = Some(Arc::clone(&pending));
+        drop(checks);
+
+        // Register the flight before waiting for the cooldown so callers share the next run too.
+        thread::sleep(delay);
+        let started = Instant::now();
+        let result = probe();
+        let mut checks = self
+            .permissions
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        checks.next_start = Some(started + PERMISSION_INTERVAL);
+        checks.granted = result
+            .as_ref()
+            .ok()
+            .filter(|status| fully_granted(status))
+            .map(|status| (Instant::now() + GRANTED_TTL, status.clone()));
+        checks.in_flight = None;
+        drop(checks);
+        permission_reply(pending.get_or_init(|| result))
     }
 
     fn call_with(
@@ -193,6 +251,16 @@ fn disconnected(error: &io::Error) -> bool {
             | io::ErrorKind::NotConnected
             | io::ErrorKind::UnexpectedEof
     )
+}
+
+fn fully_granted(status: &ComputerResult) -> bool {
+    ["accessibility", "screenshots"]
+        .iter()
+        .all(|key| status.get(*key).and_then(ComputerResult::as_str) == Some("granted"))
+}
+
+fn permission_reply(result: &PermissionProbe) -> Result<ComputerResult, RpcError> {
+    result.as_ref().cloned().map_err(io_error)
 }
 
 fn io_error(error: &io::Error) -> RpcError {

@@ -22,6 +22,7 @@ mod pick;
 mod porcelain;
 mod push;
 mod status;
+pub mod sync;
 mod write;
 
 pub use file::{HunkTarget, apply_hunk, blame, log_file, patch_paths, show};

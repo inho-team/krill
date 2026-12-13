@@ -477,11 +477,20 @@ abstract class Session implements RustOpaqueInterface {
   /// Returns `rpc:<code>:<message>` when the batch does not exist.
   Future<WikiBatchView> wikiBatchShow({required PlatformInt64 id});
 
-  /// Lists wiki pages and the batch waiting for review.
+  /// Keeps or reverts a local edit that the page's owner rejected.
   ///
   /// # Errors
-  /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
-  Future<WikiListView> wikiList();
+  /// Returns an error for an ID that is not a positive integer, and
+  /// `rpc:<code>:<message>` when the daemon rejects the resolution.
+  Future<void> wikiEditResolve({required String id, required bool revert});
+
+  /// Lists the pages of `branch` (the shared wiki when none) and the batch
+  /// waiting for review.
+  ///
+  /// # Errors
+  /// Returns an error for [`WikiBranch::Unknown`], and `rpc:<code>:<message>`
+  /// when the daemon rejects the request.
+  Future<WikiListView> wikiList({WikiBranch? branch});
 
   /// Searches the wiki, best match first.
   ///
@@ -492,9 +501,14 @@ abstract class Session implements RustOpaqueInterface {
     required int limit,
   });
 
-  /// Reads one wiki page.
+  /// Reads one page of `branch` (the shared wiki when none).
   ///
   /// # Errors
-  /// Returns `rpc:<code>:<message>` when the page does not exist.
-  Future<WikiShowView> wikiShow({required String path, required bool hashOnly});
+  /// Returns an error for [`WikiBranch::Unknown`], and `rpc:<code>:<message>`
+  /// when the page does not exist.
+  Future<WikiShowView> wikiShow({
+    required String path,
+    required bool hashOnly,
+    WikiBranch? branch,
+  });
 }

@@ -5,14 +5,14 @@ use krill_ai::bots::jobs;
 use krill_ai::bots::registry::{self, BotRole};
 use krill_ai::orch::messages::{self, Address, NewMessage};
 use krill_ai::wiki::ledger::{self, BatchStatus};
-use krill_core::store::{StoreError, Transaction};
+use krill_core::store::{StoreError, Transaction, kv};
 use krill_protocol::bots::{self as wire, InboxListResult, InboxResult};
 use krill_protocol::errors;
 use krill_protocol::rpc::RpcError;
 use serde_json::Value;
 
 use super::{deliver, live};
-use crate::bots::convert::wire_inbox_item;
+use crate::bots::convert::{inbox_edit_key, wire_inbox_item};
 use crate::runtime::{DomainEvent, diagnostic};
 use crate::server::Server;
 use crate::server::methods::orch::{Receipt, now, read, reject};
@@ -29,12 +29,30 @@ pub(super) fn call(server: &Server, method: &str, args: Value) -> Result<Value, 
     }
 }
 
-fn result(item: InboxItem, wiki_batch: Option<i64>, next: &str) -> Result<Value, StoreError> {
+fn result(
+    tx: &Transaction<'_>,
+    item: InboxItem,
+    wiki_batch: Option<i64>,
+    next: &str,
+) -> Result<Value, StoreError> {
     serde_json::to_value(InboxResult {
-        item: wire_inbox_item(item, wiki_batch),
+        item: inbox_wire(tx, item, wiki_batch)?,
         next: Some(next.into()),
     })
     .map_err(StoreError::from)
+}
+
+fn inbox_wire(
+    tx: &Transaction<'_>,
+    item: InboxItem,
+    batch: Option<i64>,
+) -> Result<wire::WireInboxItem, StoreError> {
+    let edit_id = if item.kind == InboxKind::WikiConflict {
+        kv::get(tx, &inbox_edit_key(item.id))?
+    } else {
+        None
+    };
+    Ok(wire_inbox_item(item, batch, edit_id))
 }
 
 fn missing(id: i64) -> StoreError {
@@ -69,9 +87,9 @@ fn list(server: &Server, request: &wire::InboxList) -> Result<Value, RpcError> {
                 .into_iter()
                 .map(|item| {
                     let batch = batches.get(&item.id).copied();
-                    wire_inbox_item(item, batch)
+                    inbox_wire(tx, item, batch)
                 })
-                .collect(),
+                .collect::<Result<_, _>>()?,
             next: Some("Show one with krill inbox show ID.".into()),
         })
         .map_err(StoreError::from)
@@ -101,7 +119,7 @@ fn show(server: &Server, request: &wire::InboxId) -> Result<Value, RpcError> {
             Some((batch, _)) => format!("See the outcome with krill wiki batch show {batch}."),
             None => "Dismiss it with krill inbox done ID.".into(),
         };
-        result(item, batch.map(|(id, _)| id), &next)
+        result(tx, item, batch.map(|(id, _)| id), &next)
     })
 }
 
@@ -121,6 +139,7 @@ fn done(server: &Server, request: &wire::InboxId) -> Result<Value, RpcError> {
                 ));
             }
             result(
+                tx,
                 inbox::done(tx, request.id, now())?,
                 batch.map(|(id, _)| id),
                 "List the rest with krill inbox list.",
@@ -152,6 +171,7 @@ fn resend(server: &Server, request: &wire::InboxId) -> Result<Value, RpcError> {
             let _sequence = messages::insert_pending(tx, &message, now())?;
             target = Some(bot);
             result(
+                tx,
                 inbox::done(tx, request.id, now())?,
                 None,
                 "The bot reads it in its Home Chat.",
@@ -227,7 +247,7 @@ fn notify(server: &Server, request: &wire::Notify) -> Result<Value, RpcError> {
             now(),
         )?;
         pushed = item.id;
-        result(item, None, "The user sees it in their Inbox.")
+        result(tx, item, None, "The user sees it in their Inbox.")
     })?;
     // A replayed request pushed nothing, so there is nothing to announce.
     if pushed != 0 {

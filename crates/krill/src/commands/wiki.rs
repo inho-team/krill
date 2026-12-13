@@ -6,14 +6,16 @@
 use std::fs::File;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use clap::{Args, Subcommand};
 use krill_protocol::errors;
 use krill_protocol::wiki::{
-    self as wire, AddResult, BatchShowResult, BatchStatus, Decision, ListResult, MAX_NOTE_BYTES,
-    MAX_RAW_BYTES, MaterialKind, NoteResult, ProposeResult, SearchResult, ShowResult,
+    self as wire, AddResult, BatchShowResult, BatchStatus, Branch, Decision, ListResult,
+    MAX_NOTE_BYTES, MAX_RAW_BYTES, MaterialKind, NoteResult, ProposeResult, SearchResult,
+    ShowResult,
 };
 use krill_protocol::wire::MAX_PAYLOAD;
 
@@ -31,6 +33,8 @@ pub(super) enum Action {
         about = "위키에 남길 사실이나 지식을 노트로 남깁니다(16 KiB까지). 비서가 다음 정리 때 반영합니다."
     )]
     Note {
+        #[arg(long, num_args = 0..=1, default_missing_value = "", help = "이 서버나 이름을 지정한 서버의 갈래에 남깁니다. 본문 뒤에 --host [이름]을 지정하세요.")]
+        host: Option<String>,
         #[arg(allow_hyphen_values = true)]
         text: String,
     },
@@ -39,13 +43,18 @@ pub(super) enum Action {
     )]
     Add(Add),
     #[command(about = "위키 페이지 목록을 표시합니다.")]
-    List,
+    List {
+        #[arg(long, help = "공용 위키 대신 지정한 호스트의 위키를 표시합니다.")]
+        host: Option<String>,
+    },
     #[command(about = "위키 페이지 하나를 표시합니다.")]
     Show {
         #[arg(help = "pages/로 시작하는 페이지 경로입니다.")]
         path: String,
         #[arg(long, help = "내용 대신 sha256 해시만 출력합니다.")]
         hash: bool,
+        #[arg(long, help = "공용 위키 대신 지정한 호스트의 위키를 읽습니다.")]
+        host: Option<String>,
     },
     #[command(about = "위키 페이지를 검색합니다.")]
     Search {
@@ -63,12 +72,37 @@ pub(super) enum Action {
         #[command(subcommand)]
         action: BatchAction,
     },
+    #[command(about = "공유 위키를 시작하거나, 합류하거나, 나갑니다.")]
+    Share {
+        #[command(subcommand)]
+        action: ShareAction,
+    },
 }
 
 #[derive(Subcommand)]
 pub(super) enum BatchAction {
     #[command(about = "변경 묶음의 변경별 diff를 표시합니다.")]
     Show { id: i64 },
+}
+
+#[derive(Clone, Copy, Subcommand)]
+pub(super) enum ShareAction {
+    #[command(about = "이 위키를 공용 위키로 시작합니다.")]
+    Init,
+    #[command(about = "페어링한 정리 담당의 공유 위키에 합류합니다.")]
+    Join {
+        #[arg(
+            long,
+            help = "위키를 바꾸기 전에 추가할 페이지와 합칠 페이지를 확인합니다."
+        )]
+        dry_run: bool,
+        #[arg(long, help = "대기 중인 묶음을 닫고 그 근거를 대기열로 돌립니다.")]
+        drop_pending: bool,
+    },
+    #[command(about = "현재 파일과 이력을 보존하고 동기화를 중지합니다.")]
+    Leave,
+    #[command(about = "공유 상태와 정리 담당을 표시합니다.")]
+    Status,
 }
 
 #[derive(Args)]
@@ -86,7 +120,7 @@ pub(super) struct Add {
 pub(super) fn execute(action: Action, json: bool) -> Result<(), Error> {
     // Requests are built before connecting so that a bad or oversize source never starts a daemon.
     match action {
-        Action::Note { text } => {
+        Action::Note { text, host } => {
             if text.len() > MAX_NOTE_BYTES {
                 return Err(Error {
                     kind: errors::WIKI_TOO_LARGE.into(),
@@ -96,6 +130,7 @@ pub(super) fn execute(action: Action, json: bool) -> Result<(), Error> {
             let request = wire::NoteParams {
                 key: key(),
                 body: text,
+                host,
             };
             show_note(&mutate(wire::WIKI_NOTE, &request)?, json)
         }
@@ -103,11 +138,17 @@ pub(super) fn execute(action: Action, json: bool) -> Result<(), Error> {
             let request = add_request(args)?;
             show_added(&mutate(wire::WIKI_ADD, &request)?, json)
         }
-        Action::List => show_list(&read(wire::WIKI_LIST, &wire::ListParams {})?, json),
-        Action::Show { path, hash } => {
+        Action::List { host } => {
+            let request = wire::ListParams {
+                branch: branch_for(host),
+            };
+            show_list(&read(wire::WIKI_LIST, &request)?, json)
+        }
+        Action::Show { path, hash, host } => {
             let request = wire::ShowParams {
                 path,
                 hash_only: hash,
+                branch: branch_for(host),
             };
             show_page(&read(wire::WIKI_SHOW, &request)?, hash, json)
         }
@@ -128,7 +169,107 @@ pub(super) fn execute(action: Action, json: bool) -> Result<(), Error> {
             &read(wire::WIKI_BATCH_SHOW, &wire::BatchShowParams { id })?,
             json,
         ),
+        Action::Share { action } => share(action, json),
     }
+}
+
+fn share(action: ShareAction, json: bool) -> Result<(), Error> {
+    let status = match action {
+        ShareAction::Status => read(wire::WIKI_SHARE_STATUS, &wire::ShareStatusParams {})?,
+        ShareAction::Init => {
+            let response: wire::ShareInitResult = share_call(
+                wire::WIKI_SHARE_INIT,
+                &wire::ShareInitParams {
+                    caller: Some(key().caller),
+                },
+            )?;
+            if json {
+                return output::ok(&response, true);
+            }
+            show_listener(response.listener)?;
+            response.status
+        }
+        ShareAction::Join {
+            dry_run,
+            drop_pending,
+        } => {
+            let response: wire::ShareJoinResult = share_call(
+                wire::WIKI_SHARE_JOIN,
+                &wire::ShareJoinParams {
+                    dry_run,
+                    drop_pending,
+                    caller: Some(key().caller),
+                },
+            )?;
+            if json {
+                return output::ok(&response, true);
+            }
+            let mut out = io::stdout().lock();
+            show_join_plan(&mut out, &response.plan)?;
+            drop(out);
+            show_listener(response.listener)?;
+            if dry_run {
+                return Ok(());
+            }
+            response.status
+        }
+        ShareAction::Leave => share_call(
+            wire::WIKI_SHARE_LEAVE,
+            &wire::ShareLeaveParams {
+                caller: Some(key().caller),
+            },
+        )?,
+    };
+    if json {
+        return output::ok(&status, true);
+    }
+    let mut out = io::stdout().lock();
+    if status.enabled {
+        writeln!(out, "공유 위키가 켜져 있습니다.")?;
+        if let Some(curator) = status.curator_name {
+            writeln!(out, "정리 담당은 {curator}입니다.")?;
+        }
+    } else {
+        writeln!(out, "공유 위키가 꺼져 있습니다.")?;
+    }
+    Ok(())
+}
+
+fn share_call<P: serde::Serialize, R: serde::de::DeserializeOwned>(
+    method: &str,
+    params: &P,
+) -> Result<R, Error> {
+    let client = krill_client::Client::connect(&super::options()?)?;
+    Ok(client.call_with_timeout(method, params, Duration::from_mins(8))?)
+}
+
+fn show_listener(listener: krill_protocol::hosts::ListenerState) -> io::Result<()> {
+    if listener == krill_protocol::hosts::ListenerState::Disabled {
+        writeln!(
+            io::stdout().lock(),
+            "원격 리스너가 꺼져 있습니다. 이 호스트에서 연결을 받으려면 krill remote enable을 실행하세요."
+        )?;
+    }
+    Ok(())
+}
+
+fn show_join_plan(out: &mut impl Write, plan: &wire::JoinPlan) -> io::Result<()> {
+    for (label, paths) in [
+        ("추가할 페이지", &plan.add),
+        ("같은 페이지", &plan.same),
+        ("합칠 페이지", &plan.merge),
+        ("보낼 원본", &plan.raw_to_outbox),
+    ] {
+        writeln!(out, "{label} {}개", paths.len())?;
+        for path in paths {
+            writeln!(out, "  {path}")?;
+        }
+    }
+    writeln!(out, "보낼 노트 {}개", plan.notes_to_outbox)
+}
+
+fn branch_for(host: Option<String>) -> Branch {
+    host.map_or(Branch::Shared, |name| Branch::Host { name })
 }
 
 fn add_request(args: Add) -> Result<wire::AddParams, Error> {
@@ -294,10 +435,14 @@ fn show_hits(result: &SearchResult, json: bool) -> Result<(), Error> {
         return output::ok(result, true);
     }
     let mut out = io::stdout().lock();
-    writeln!(out, "경로\t제목\t발췌")?;
+    writeln!(out, "경로\t제목\t발췌\t갈래")?;
     for hit in &result.hits {
         let snippet = hit.snippet.replace(['\n', '\t'], " ");
-        writeln!(out, "{}\t{}\t{snippet}", hit.path, hit.title)?;
+        let branch = match &hit.branch {
+            Branch::Shared => "공용",
+            Branch::Host { name } => name,
+        };
+        writeln!(out, "{}\t{}\t{snippet}\t{branch}", hit.path, hit.title)?;
     }
     next(&mut out, result.next.as_deref())?;
     Ok(())
@@ -367,6 +512,7 @@ const fn decision(decision: Decision) -> &'static str {
         Decision::Applied => "적용",
         Decision::Excluded => "제외",
         Decision::Conflict => "충돌",
+        Decision::Forwarded => "넘김",
     }
 }
 

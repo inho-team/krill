@@ -57,6 +57,8 @@ pub enum Decision {
     Excluded,
     /// The page changed since the proposal, so nothing was written.
     Conflict,
+    /// Approved and waiting for the page owner to apply it.
+    Forwarded,
 }
 
 impl Decision {
@@ -66,6 +68,7 @@ impl Decision {
             Self::Applied => "applied",
             Self::Excluded => "excluded",
             Self::Conflict => "conflict",
+            Self::Forwarded => "forwarded",
         }
     }
 }
@@ -84,6 +87,7 @@ impl FromStr for Decision {
             "applied" => Ok(Self::Applied),
             "excluded" => Ok(Self::Excluded),
             "conflict" => Ok(Self::Conflict),
+            "forwarded" => Ok(Self::Forwarded),
             other => Err(format!("unknown decision: {other}")),
         }
     }
@@ -96,6 +100,8 @@ pub struct Change {
     pub id: i64,
     /// Page path relative to the wiki root.
     pub path: String,
+    /// Owner ID for host-scoped changes.
+    pub host: Option<String>,
     /// What the change does.
     pub op: ChangeOp,
     /// SHA-256 hex of the page the proposal was based on.

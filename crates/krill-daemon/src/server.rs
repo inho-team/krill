@@ -54,7 +54,9 @@ pub(crate) struct Server {
     pub(crate) bot_memory: Arc<Mutex<()>>,
     pub(crate) clock: crate::bots::clock::Clock,
     pub(crate) jobs: crate::bots::jobs::Runner,
-    pub(crate) wiki: crate::wiki::WikiService,
+    pub(crate) wiki: Arc<crate::wiki::WikiService>,
+    #[cfg(unix)]
+    pub(crate) share: Mutex<Option<Arc<crate::share::ShareService>>>,
     projects: Mutex<()>,
     layout_writes: Mutex<()>,
     pub(crate) receipted_runs: Mutex<()>,
@@ -65,7 +67,7 @@ pub(crate) struct Server {
     build_id: String,
     stopping: Arc<AtomicBool>,
     #[cfg(unix)]
-    remote: Arc<crate::remote::Remote>,
+    pub(crate) remote: Arc<crate::remote::Remote>,
     #[cfg(unix)]
     push: Arc<crate::push::Push>,
 }
@@ -132,6 +134,8 @@ pub fn serve(build_id: Option<String>) -> Result<(), Box<dyn Error>> {
     server.runtime.cancel_terminal_waits();
     server.verifier.shutdown();
     server.wake.shutdown();
+    #[cfg(unix)]
+    server.stop_share();
     server.clock.shutdown();
     server.jobs.shutdown();
     #[cfg(unix)]
@@ -144,6 +148,8 @@ pub fn serve(build_id: Option<String>) -> Result<(), Box<dyn Error>> {
     }
     #[cfg(unix)]
     server.lsp.stop_all();
+    #[cfg(unix)]
+    server.agent_updates.stop_host_facts();
     let server =
         Arc::into_inner(server).ok_or_else(|| io::Error::other("connection still owns server"))?;
     Arc::into_inner(server.runtime)
@@ -193,7 +199,7 @@ fn build(
             lsp,
             next_conn: AtomicU64::new(1),
             browser: crate::browser::Browser::start(paths, &runtime),
-            agent_updates: crate::agent_update::AgentUpdates::new(&runtime),
+            agent_updates: crate::agent_update::AgentUpdates::new(&runtime, server),
             git_ops: crate::git_ops::GitOps::new(&runtime),
             usage: crate::usage::Usage::new(&runtime, paths.root.join("usage.sqlite")),
             store,
@@ -208,7 +214,11 @@ fn build(
             bot_memory: Arc::new(Mutex::new(())),
             clock,
             jobs,
-            wiki: crate::wiki::WikiService::new(paths.root.join("wiki-index.db")),
+            wiki: Arc::new(crate::wiki::WikiService::new(
+                paths.root.join("wiki-index.db"),
+            )),
+            #[cfg(unix)]
+            share: Mutex::new(None),
             build_id,
             stopping,
             #[cfg(unix)]
@@ -248,6 +258,7 @@ fn restore_services(server: &Server, paths: &SessionPaths) {
             diagnostic(format_args!("cannot restore remote listener: {error}"));
         }
         server.runtime.push_on_status(Arc::clone(&server.push));
+        server.restore_share(paths);
     }
 }
 
@@ -402,6 +413,83 @@ fn executable_build_id() -> io::Result<String> {
         env!("CARGO_PKG_VERSION"),
         executable.len()
     ))
+}
+
+#[cfg(unix)]
+impl Server {
+    /// Returns the enabled shared wiki service, if any.
+    pub(crate) fn share_service(&self) -> Option<Arc<crate::share::ShareService>> {
+        self.share
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    pub(crate) fn notify_local_host_ref(&self) {
+        if let Some(share) = self.share_service() {
+            share.on_local_ref_changed(&share.local_ref());
+        }
+    }
+
+    pub(crate) fn notify_shared_main(&self) {
+        if let Some(share) = self.share_service() {
+            share.on_local_ref_changed(crate::share::MAIN);
+        }
+    }
+
+    /// Reads the identity used for local host refs and authenticated pairing.
+    pub(crate) fn remote_identity(&self) -> io::Result<krill_protocol::remote::KeyPair> {
+        self.remote.identity()
+    }
+
+    fn restore_share(&self, paths: &SessionPaths) {
+        let session = paths
+            .root
+            .file_name()
+            .and_then(std::ffi::OsStr::to_str)
+            .unwrap_or_default();
+        match crate::share::ShareService::open(self.weak.clone(), session) {
+            Ok(Some(service)) => {
+                crate::share::host_ref::refresh_facts(self);
+                service.restore_local_queue(self);
+                let service = Arc::new(service);
+                *self
+                    .share
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) =
+                    Some(Arc::clone(&service));
+                self.clock.set_share_retries(true);
+                service.on_start();
+            }
+            Ok(None) => {}
+            Err(error) => diagnostic(format_args!("cannot restore wiki sharing: {error}")),
+        }
+    }
+
+    fn stop_share(&self) {
+        self.clock.set_share_retries(false);
+        let share = self
+            .share
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
+        if let Some(share) = share {
+            share.shutdown();
+        }
+    }
+}
+
+#[cfg(unix)]
+impl Server {
+    pub(crate) fn activate_migrated_share(&self) {
+        if self.share_service().is_none() {
+            self.restore_share(self.remote.session_paths());
+        }
+    }
+
+    pub(crate) fn deactivate_migrated_share(&self) {
+        self.stop_share();
+    }
 }
 
 #[cfg(test)]

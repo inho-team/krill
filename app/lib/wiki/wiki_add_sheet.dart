@@ -27,8 +27,6 @@ class WikiDraft {
   final Uint8List? bytes;
 }
 
-typedef WikiDestination = ({String name, SessionRpc rpc});
-
 const wikiMaxRawBytes = 12000000;
 
 /// Opens the wiki add form, optionally prefilled from an Android share.
@@ -36,7 +34,6 @@ Future<void> showWikiAddSheet(
   BuildContext context, {
   required SessionRpc rpc,
   WikiDraft? initial,
-  List<WikiDestination> destinations = const [],
 }) async {
   if (initial != null &&
       !const {'text', 'url', 'file'}.contains(initial.kind)) {
@@ -47,8 +44,7 @@ Future<void> showWikiAddSheet(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (_) =>
-        _WikiAddSheet(rpc: rpc, initial: initial, destinations: destinations),
+    builder: (_) => _WikiAddSheet(rpc: rpc, initial: initial),
   );
   if (added == true && context.mounted) {
     ScaffoldMessenger.maybeOf(context)
@@ -57,15 +53,10 @@ Future<void> showWikiAddSheet(
 }
 
 class _WikiAddSheet extends StatefulWidget {
-  const _WikiAddSheet({
-    required this.rpc,
-    required this.initial,
-    required this.destinations,
-  });
+  const _WikiAddSheet({required this.rpc, required this.initial});
 
   final SessionRpc rpc;
   final WikiDraft? initial;
-  final List<WikiDestination> destinations;
 
   @override
   State<_WikiAddSheet> createState() => _WikiAddSheetState();
@@ -78,13 +69,6 @@ class _WikiAddSheetState extends State<_WikiAddSheet> {
   late bool _link = widget.initial?.kind == 'url';
   Uint8List? get _file => widget.initial?.bytes;
   bool get _isFile => widget.initial?.kind == 'file';
-  SessionRpc? get _rpc => widget.destinations.isEmpty
-      ? widget.rpc
-      : _destination == null
-      ? null
-      : widget.destinations[_destination!].rpc;
-
-  int? _destination;
   bool _submitting = false;
   String? _error;
 
@@ -101,8 +85,7 @@ class _WikiAddSheetState extends State<_WikiAddSheet> {
   }
 
   Future<void> _submit() async {
-    final rpc = _rpc;
-    if (_submitting || rpc == null) return;
+    if (_submitting) return;
     final copy = AppLocalizations.of(context);
     final name = _name.text.trim();
     final source = _link ? _url.text.trim() : _memo.text;
@@ -135,7 +118,7 @@ class _WikiAddSheetState extends State<_WikiAddSheet> {
         input = WikiAddInput.text(name: name, text: source);
       }
       await callOnce<void>(
-        rpc,
+        widget.rpc,
         (Session session, key) =>
             session.wikiAdd(requestId: key.requestId, input: input),
       );
@@ -169,29 +152,6 @@ class _WikiAddSheetState extends State<_WikiAddSheet> {
           spacing: KrillSpace.rowX,
           children: [
             Text(copy.wiki_add_title, style: KrillType.uiTitle),
-            if (widget.destinations.isNotEmpty)
-              DropdownButton<int>(
-                isExpanded: true,
-                itemHeight: KrillSizes.touchMin,
-                hint: Text(copy.share_pick_machine),
-                value: _destination,
-                items: [
-                  for (final (index, machine) in widget.destinations.indexed)
-                    DropdownMenuItem(
-                      value: index,
-                      child: Text(
-                        machine.name,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                ],
-                onChanged: _submitting
-                    ? null
-                    : (value) => setState(() {
-                        _destination = value;
-                        _error = null;
-                      }),
-              ),
             if (!_isFile)
               SegmentedButton<bool>(
                 style: SegmentedButton.styleFrom(
@@ -250,7 +210,6 @@ class _WikiAddSheetState extends State<_WikiAddSheet> {
               onPressed:
                   _submitting ||
                       _name.text.trim().isEmpty ||
-                      _rpc == null ||
                       (_isFile ? _file == null : _source.text.trim().isEmpty)
                   ? null
                   : _submit,

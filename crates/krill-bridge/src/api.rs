@@ -13,3 +13,4 @@ pub mod term_size;
 pub mod terminal;
 pub mod watch;
 pub mod wiki;
+pub mod wiki_share;

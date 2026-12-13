@@ -68,6 +68,10 @@ pub enum WatchEvent {
         /// Batch the event concerns, if any.
         batch: Option<i64>,
     },
+    /// Synchronization moved one or more local wiki refs.
+    WikiSynced,
+    /// The host roster or a host's synchronization status changed.
+    HostsChanged,
     /// A language server notification or request.
     Lsp {
         /// Original LSP method.
@@ -116,6 +120,10 @@ enum WireEvent {
         #[serde(default)]
         batch: Value,
     },
+    #[serde(rename = "wiki.synced")]
+    WikiSynced,
+    #[serde(rename = "hosts.changed")]
+    HostsChanged,
     Lsp {
         method: String,
         #[serde(default)]
@@ -161,6 +169,8 @@ pub(crate) fn watch_event(line: &str) -> Option<WatchEvent> {
         WireEvent::Wiki { batch } => WatchEvent::Wiki {
             batch: batch.as_i64(),
         },
+        WireEvent::WikiSynced => WatchEvent::WikiSynced,
+        WireEvent::HostsChanged => WatchEvent::HostsChanged,
         WireEvent::Lsp {
             method,
             token,
@@ -264,6 +274,26 @@ mod tests {
         assert_eq!(
             watch_event(r#"{"type":"search_hits","id":1,"hits":[],"done":true,"truncated":false}"#),
             None
+        );
+    }
+
+    #[test]
+    fn watch_event_parses_shared_wiki_kinds() {
+        assert_eq!(
+            watch_event(r#"{"type":"wiki.synced","refs":["refs/heads/main"]}"#),
+            Some(WatchEvent::WikiSynced)
+        );
+        assert_eq!(
+            watch_event(r#"{"type":"wiki.synced"}"#),
+            Some(WatchEvent::WikiSynced)
+        );
+        assert_eq!(
+            watch_event(r#"{"type":"hosts.changed"}"#),
+            Some(WatchEvent::HostsChanged)
+        );
+        assert_eq!(
+            watch_event(r#"{"type":"hosts.changed","future":1}"#),
+            Some(WatchEvent::HostsChanged)
         );
     }
 

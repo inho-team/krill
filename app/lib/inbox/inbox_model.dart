@@ -12,7 +12,21 @@ extension InboxItemReview on InboxItemView {
   /// Whether the item waits for a review the user must open.
   bool get needsReview =>
       doneAt == null &&
-      (kind == 'wiki_batch' || kind == 'bot_memory' || kind == 'decision');
+      (kind == 'wiki_batch' ||
+          kind == 'bot_memory' ||
+          kind == 'decision' ||
+          wikiEditId != null);
+}
+
+/// Keeps or reverts the rejected replica edit that [item] announces.
+Future<void> resolveWikiEdit(
+  SessionRpc rpc,
+  InboxItemView item, {
+  required bool revert,
+}) async {
+  final id = item.wikiEditId;
+  if (id == null) return;
+  await rpc((session) => session.wikiEditResolve(id: id, revert: revert));
 }
 
 /// Marks [item] done on the daemon and returns the stored item.

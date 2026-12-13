@@ -16,10 +16,12 @@ class TerminalSettings extends StatefulWidget {
     super.key,
     required this.fleet,
     required this.textSize,
+    this.onHosts,
   });
 
   final Fleet fleet;
   final PhoneTextSize textSize;
+  final VoidCallback? onHosts;
 
   @override
   State<TerminalSettings> createState() => _TerminalSettingsState();
@@ -113,6 +115,12 @@ class _TerminalSettingsState extends State<TerminalSettings> {
         child: ListView(
           padding: const EdgeInsets.all(KrillSpace.mobileEdge),
           children: [
+            if (widget.onHosts case final onHosts?)
+              ListTile(
+                title: Text(copy.hosts_title),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: onHosts,
+              ),
             if (_fleet.store.machines.isEmpty) ...[
               Text(copy.m4_empty_title, style: KrillType.uiTitle),
               Text(copy.m4_empty_body, style: KrillType.mobileMeta),

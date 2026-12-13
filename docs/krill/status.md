@@ -2,7 +2,7 @@
 
 ## 전체 현황
 
-이 절은 짧게 유지한다. 작업별 기록은 아래 날짜별 절에 쌓는다. 기준은 2026-12-12, 버전은 0.3.0이다.
+이 절은 짧게 유지한다. 작업별 기록은 아래 날짜별 절에 쌓는다. 기준은 2026-12-13, 버전은 0.3.0이다.
 
 **크레이트:** `krill-protocol`(와이어 타입), `krill-core`(데몬 공통 기반), `krill-ide`(IDE 엔진), `krill-ai`(AI 엔진), `krill-daemon`(데몬·holder 바이너리), `krill-client`(데몬 연결), `krill-editor`(프런트엔드 공용 편집기 로직), `krill`(CLI), `krill-bridge`(Flutter 브리지), `krill-desktop`(gpui 데스크톱, 골격 단계). 앱은 `app/`(Flutter, macOS·Windows·iOS·Android)에 있다.
 
@@ -21,15 +21,118 @@
 - 앱 Inbox 승인(위키 묶음·봇 메모리 제안·orchestration 결정 답하기, `inbox`·`decision` 푸시. Android 알림 수신과 탭 이동은 2026-12-11 에뮬레이터에서 확인)
 - 성숙도 1단계(orca 대조 뒤 조용한 실패·데이터 손실 막기, [계획](maturity/plan.md))
 - 성숙도 2단계 데몬·엔진(파일·git 감시, 목록 다음 페이지, 빠른 열기 서버 검색, 검색 종료 상태, 대형·바이너리 판별)과 3단계 모바일(푸시 열람 기준·재시도, 채팅 이전 이력·전송 확인, 연결 주소 우선순위·재시도)
+- 성숙도 3단계 나머지(사용량 한도 관측 시각·출처·실패, 잠자기 방지 갱신·재시도, Unix 포어그라운드 그룹 종료, macOS computer use 권한 확인 공유·기한)
 - 기기 연결 상태 Rust 이전(MachineWatch: Dart `MachineState`의 상태 기계를 `krill-client::watch`로, Windows 실기 미확인)
+- 성숙도 4단계 공유 위키(호스트 페어링·git 동기화·정리 담당·사본 편집·담당 교체·이관 init/join/leave, 모바일 화면, 두 데몬 인수 시험. 동기화는 Unix만, 실제 맥북·맥미니 이관은 아직 하지 않았다)
 
-**남은 계획:**
+**남은 계획:** orca 상세 비교와 단계별 순서는 [로드맵](roadmap.md)에 정리했다.
 
-- 성숙도 2단계 화면 항목(Rust 데스크톱으로 넘김), 3단계 나머지(사용량 관측, 잠자기 방지, 포어그라운드 프로세스 그룹 종료, Windows computer use·내장 브라우저 수명주기), 4단계 공유 위키([계획](maturity/plan.md))
+- 성숙도 2단계 화면 항목과 내장 브라우저 탭 수명주기(Rust 데스크톱으로 넘김)
+- 실사용 점검: 새 계획에 앞서 맥북(필요하면 맥미니)에 설치해 실제로 쓰고 피드백을 받는다(2026-12-13 사용자 요청). 공유 위키의 실제 이관은 `join --dry-run` 결과를 보이고 승인받은 뒤
 - Rust 데스크톱 전환 3단계 이후(gpui `krill-desktop`, [설계](../superpowers/specs/2026-12-11-krill-rust-desktop-design.md))
-- 공유 위키 구현([설계](../superpowers/specs/2026-12-11-krill-shared-wiki-design.md))
 - 봇 대화 원문 보관
-- 보류: Linux 검증, macOS Developer ID 서명
+- 보류: Linux 검증, macOS Developer ID 서명, Windows computer use(2026-12-13 사용자 재확인)
+
+## 2026-12-13 성숙도 4단계 공유 위키
+
+[구현 계획](../superpowers/plans/2026-12-13-krill-shared-wiki.md)의 4A–4N을 마쳤다. 맥북과 맥미니처럼 여러 호스트가 한 위키를 나눠 쓴다. 공용 갈래는 정리 담당 한 곳이 승인하고, 호스트 갈래는 그 호스트가 주인이다. 동기화는 git bundle을 인증된 호스트 연결로 주고받으며 Unix에서만 켠다(Windows는 `wiki.share_status`가 `enabled: false`).
+
+| 묶음 | 내용 | PR |
+| --- | --- | --- |
+| 4A 계약 골격 | 공유 와이어 타입·오류 코드·메서드 이름. 메서드는 구현될 때만 광고 | #26 |
+| 4B 호스트 페어링 | `krill host offer/join/remove`, 호스트 키 인증, 다이얼러 | #30 |
+| 4C git 동기화 기본기 | bundle 생성·검증·설치, ref 목록 상한, 최소 git 2.32.0 | #25 |
+| 4D 공유 모델 | 파일 형식, ref 규칙, 보낼 것 계산 | #29 |
+| 4E 동기화 세션 | Hello 교환, 조각 전송, 변경 트리거, 재시도(30초부터) | #35 |
+| 4F 정리 담당 흐름 | 노트 보낼 함, 담당의 수집·묶음 제안 | #34 |
+| 4G 호스트 ref | 호스트 사실 파일, 빈 루트 커밋, 자기 ref에만 커밋 | #33 |
+| 4H 봇 지침·검색 | 호스트 갈래 검색·`list/show --host` | #32 |
+| 4W 연결 | 수신→정리·재색인·호스트 ref 훅, 종료 플러시 | #37 |
+| 4I 사본 편집 | 사본 직접 편집을 주인에게 패치로 보내 3방향 적용, 충돌은 Inbox, `wiki.edit_resolve`(keep/revert) | #39 |
+| 4J 담당 교체 | `wiki.curator_show/handover/takeover`, 같은 epoch 분할은 orphans ref와 Inbox 알림, 하루 한 묶음(`Krill-Last-Batch`) | #38 |
+| 4K 이관 | `krill wiki share init/join(--dry-run)/leave`, `master`→`main`, 충돌 페이지는 한 번짜리 이관 묶음 | #42 |
+| 4L 모바일 | 갈래 선택(공용·이 서버·다른 서버), 담당 배너, 설정 › 호스트(로컬은 QR, 원격은 CLI 안내), 사본 편집 해결 버튼. Flutter 데스크톱도 같은 위젯 | #44 |
+| 4M 데스크톱 요구사항 | [요구사항](desktop/shared-wiki-requirements.md)(Rust 데스크톱에 넘김) | 문서 |
+| 4N 인수 시험 | 설계 목표 1–8을 두 데몬으로 확인, 쉬는 동안 메모리 측정 | #47 |
+| 동기화 안정화 | 이관 중 담당 슬롯 반납 전 재연결 경합, 명부 밖 호스트 자동 접속, 시험 정리 중 이중 패닉 | #46 |
+
+### 검증
+
+- 마지막 통합(`f31ce25d`): `scripts/check-rust.sh` 통과(Rust 1,874개 통과, 7개 제외), 릴리스 빌드, Windows 대상 교차 clippy 통과. #46은 같은 소스로 macOS CI 3회 통과.
+- 4L: Flutter 545개 통과, iOS 시뮬레이터에서 격리한 두 데몬에 붙여 화면 확인. Android 에뮬레이터는 두 데몬 연결까지 확인했고, 화면 통합 시험은 에뮬레이터 입력 응답 시간 초과로 끝내지 못했다.
+- 통합 때 고친 것: 4J의 이전 담당 직접 편집 재전달을 4I의 `edits::stage_patch_as`로 합쳤다. 4J 하루 제한 검사는 4K 이관 묶음일 때만 건너뛴다. 미리 보기 시험 저장소는 Windows `autocrlf`를 끈다.
+- 새 `unsafe`는 없다(생성된 `frb_generated.rs`의 기존 형태만 늘었다).
+
+### 실패 조건과 시험
+
+| 실패 조건 | 막는 시험 |
+| --- | --- |
+| 같은 epoch에서 main이 갈라졌는데 알리지 않음 | `same_epoch_split_kept_in_orphans_with_inbox_notice` |
+| 호스트 연결이 일반 RPC·승인을 실행 | `host_connection_never_reaches_rpc`, `host_connection_cannot_call_curator_methods` |
+| 미페어링·제거 호스트나 기기가 ref·파일을 받음 | `unpaired_host_key_gets_no_sync_bytes`, `removed_host_key_rejected`, `device_key_in_host_mode_rejected` |
+| 이관·담당 교체 뒤 기존 자료가 어느 ref에도 없음 | `joining_two_existing_wikis_preserves_data_and_groups_conflicts`, `handover_moves_curation_and_retains_notes_from_both_hosts` |
+| 사본 편집이 알림 없이 덮이거나 사라짐 | `replica_edits_merge_or_raise_conflict_without_losing_local_text`, `refresh_defers_only_edited_files` |
+| 주인이 아닌 ref·메모리에 씀 | `approved_host_page_is_committed_by_owner_and_mirrored`, `bot_memory_log_replicates_but_foreign_bot_cannot_write_it`, `own_host_ref_is_never_accepted` |
+| 이관 예외 밖에서 하루 한 묶음을 넘음 | `inherited_batch_date_blocks_direct_proposal`, `conflicting_pages_become_one_migration_batch` |
+| 보낼 것이 없을 때 주기 깨움·상주 작업 | `sharing_idle_rss_and_threads_after_three_syncs`, `retry_only_while_something_to_send`, `clock_exits_after_the_last_host_retry_is_cleared` |
+| bundle 전체를 메모리에 올림 | `interrupted_transfer_leaves_no_partial_ref_or_temp_file`, `oversize_session_aborts_at_limit`(최고 RSS는 재지 않음) |
+
+### 메모리
+
+- 공유를 켜고 동기화 세 번 뒤 60초 쉬었을 때 릴리스 데몬 RSS 증가: 세 번 측정에서 최대 819,200 B(목표 1 MB 미만). 다른 빌드와 겹친 상태였다. 쉬는 동안 `bots-clock`·`wiki-sync`·`wiki-sync-debounce` 스레드는 없었다.
+- 묶음별: 4B 호스트 페어링 +368 KiB, 4E 공유 켬 +616 KiB(모두 쉬는 데몬), 4G 업데이터 캐시 +248 B. 4L 앱 PSS는 측정마다 차이가 커서 판단하지 못했다.
+
+### 남은 것
+
+- 실제 맥북·맥미니 이관은 하지 않았다. 맥미니에서 `krill wiki share join --dry-run` 결과를 보이고 승인받은 뒤 실행한다.
+- 세션 정리 로그에 macOS `EINVAL`(닫힌 소켓 시간 제한 재설정)과 WebSocket reset이 남는다. 실패는 아니다.
+- 로컬 부하에서 `bot_memory_log_exports_to_host_ref`가 "데몬 응답 대기 시간이 초과되었습니다"로 실패한 적이 있다(동시 데몬 8–10개, 단독 통과). 브라우저 파이프와 LSP `oversized_write_fails_only_its_request` 시험이 단독에서도 실패했다는 워커 보고가 있다. 실사용 점검 전에 확인한다.
+- 이관 예외 사용 기록은 담당의 SQLite에 있어, 담당 교체 직후 예외 재사용은 시험하지 않았다.
+- Android 화면 통합 시험, Windows 동기화(미지원).
+
+## 2026-12-13 Rust 데스크톱 한글 간격과 제목 표시줄
+
+사용자가 Rust 데스크톱(`krill-desktop`)을 직접 쓰며 고칠 점을 하나씩 정하기로 했다. 첫 두 가지를 고쳤다.
+
+- **한글 간격:** Menlo에 한글이 없어 대체 글꼴의 음절이 두 칸보다 좁게 그려졌고, "김진성"이 "김 진 성"처럼 벌어져 보였다. 넓은 글자는 두 칸을 채우도록 최대 1.3배까지 키우고, 남는 틈은 양쪽에 나눠 가운데에 둔다(`metrics::wide_scale`, `metrics::centered`). 조합 중 글자도 같은 방식으로 그린다.
+- **제목 표시줄:** 어두운 앱 위에 흰 시스템 제목 표시줄이 보였다. macOS에서는 제목 표시줄을 투명하게 하고 사이드바 색의 40px 바를 그린다. 끌면 창을 옮기고 두 번 누르면 확대한다. Windows는 시스템 제목 표시줄을 유지한다.
+
+### 검증
+
+- 격리 데몬(`KRILL_HOME`·`KRILL_SESSION` 지정)으로 Release 앱을 띄워 창을 캡처했다. 한글이 붙어 보이고 제목 표시줄이 어둡게 바뀐 것을 확인했다. 바를 끌어 창을 옮기는 동작은 실제로 해 보지 않았다.
+- 격리 환경에서 `scripts/check-rust.sh` 통과(Rust 시험 1,865개 통과, 6개 제외). `krill-desktop` 단위 시험 32개에 새 시험 3개가 들어 있다.
+
+### 남은 것
+
+- Flutter 앱의 디자인 기준(`app/lib/theme/tokens.dart`: JetBrains Mono·Geist·Pretendard, 색, 268px 사이드바, 30px 행)을 Rust 데스크톱으로 옮긴다. 사용자 결정(2026-12-13): 3a가 main에 들어간 뒤 한다.
+
+## 2026-12-13 성숙도 3단계 나머지
+
+[계획](maturity/plan.md) 3단계의 남은 항목을 했다. 사용자 결정(2026-12-13)으로 Windows computer use는 지원하지 않는 상태를 유지하고, 내장 브라우저 탭 수명주기는 Rust 데스크톱 요구사항으로 넘겼다. 대신 에이전트 보고서 8절의 macOS 권한 확인 항목을 더했다. 묶음마다 실패를 먼저 재현하는 시험을 쓰고 고쳤다.
+
+| 묶음 | 내용 |
+| --- | --- |
+| 3D 사용량 관측 | `usage.limits` 공급자마다 선택 필드 `source`(`claude_hook`·`codex_local_log`, 확인되면 런타임·계정)와 `failure`를 더했다. `observed_ms`는 그 출처의 마지막 성공 시각이다. 같은 출처의 마지막 성공값은 구간이 만료될 때까지 보존하고, 계정·런타임이 바뀌면 버린다. 통계 로그 탐색은 요청이 시작한 작업 스레드가 하고 첫 조회는 기다리지 않는다 |
+| 3E 잠자기 방지 | 표시 상태가 같아도 새 `Working` 보고마다 유효 기간을 갱신한다. 재시작 때 복원·재생한 상태는 갱신으로 치지 않는다. 잠자기 방지 실행이 실패하면 기존 제어 스레드가 5초부터 5분까지 간격을 늘려 재시도한다 |
+| 3F 포어그라운드 그룹 종료 | Unix에서 터미널을 닫거나 종료 신호를 보낼 때 PTY의 포어그라운드 그룹을 확인하고, 같은 세션 소속일 때만 신호를 보낸 뒤 유예 후 남으면 SIGKILL로 끝낸다. 셸 자체에 보내는 기존 신호는 그대로다 |
+| 3G macOS 권한 확인 | `permissionStatus`를 동시에 부르면 진행 중인 확인을 공유하고, 실제 helper 실행은 최소 5초 간격, 허용 결과는 3초 재사용, 5초 기한을 넘기면 그 helper만 종료한다 |
+| 데스크톱 시험 | `spawn_then_list_shows_running_shell`이 가끔 시간 초과로 실패했다. 시작을 마친 대화형 셸은 기본 종료 신호 SIGTERM을 무시하므로 시험이 SIGKILL을 보내게 고쳤다(Rust 데스크톱 세션, 제품 코드 변경 없음) |
+
+### 검증
+
+- 통합(PR #24, `4fa59f9e`): `scripts/check-rust.sh` 통과(Rust 1,666개 통과, 6개 제외), 릴리스 빌드, Windows 대상 교차 clippy, 생성 바인딩 차이 없음, `flutter analyze`, Flutter 537개, re_editor 93개 통과. PR CI 19개 통과.
+- 3F는 Windows에서 `Pty`에 `Drop`이 없어 `drop(pty.take())`가 lint에 걸렸다. 통합 때 `*pty = None;`으로 고쳤다.
+- 새 `unsafe`는 한 곳이다. `crates/krill-core/src/platform/unix.rs`의 `member_in_session`이 macOS `proc_listpgrppids`로 그룹 구성원을 읽어 세션 소속을 확인한다(`// SAFETY:` 주석 있음).
+
+### 메모리
+
+- 3D: 쉬는 데몬 RSS 13,536→13,296 KiB(차이 없음). 한도 보고·조회 64회 뒤 중앙값 +560 KiB(디버그 빌드, Codex 로그 읽기 버퍼를 할당기가 붙잡은 것으로 본다(추정)). 공급자마다 최신 요약 하나만 둔다.
+- 3E: macOS 런타임 상태 384→416 B. 3F: holder `Process` 48→64 B. 3G: 증가 없음. 새 상주 스레드·프로세스는 없다.
+
+### 남은 것
+
+- 기본 종료 신호(SIGTERM)는 시작을 마친 대화형 셸을 끝내지 못한다. `krill kill`의 기본 신호를 바꿀지는 정하지 않았다.
+- 4단계 공유 위키 구현 계획(PR #19)의 열린 질문 세 가지를 사용자에게 물었다.
 
 ## 2026-12-12 성숙도 2단계 데몬·엔진과 3단계 모바일
 

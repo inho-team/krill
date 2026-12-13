@@ -1,30 +1,48 @@
 //! Wiki RPC handlers: notes, raw sources, reading and searching.
 
 mod batch;
+mod curator;
+mod edits;
+mod share;
+
+pub(super) use curator::call as call_curator;
 
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write as _};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use krill_ai::bots::Party;
 use krill_ai::wiki::WikiError;
 use krill_ai::wiki::apply::hash_file;
+use krill_ai::wiki::index::{read_indexed_page, visit_page_paths};
 use krill_ai::wiki::ledger::{self, RawKind};
-use krill_ai::wiki::page::{scan, title_of};
+use krill_ai::wiki::page::{parse, title_of};
 use krill_core::store::StoreError;
 use krill_ide::git::commit::commit_all;
 use krill_protocol::errors;
+use krill_protocol::paths::SessionPaths;
 use krill_protocol::rpc::RpcError;
 use krill_protocol::wiki::{self as wire, MAX_RAW_BYTES};
 use serde_json::Value;
 
 use super::bots::actor_of;
 use super::orch::{Receipt, invalid, now, read, reject, store_error};
-use super::{Server, params, rpc_error};
+use super::{ConnectionOrigin, Server, params, rpc_error};
 use crate::runtime::{TermId, diagnostic};
+use crate::wiki::index_handle::{HostWorktree, host_worktrees};
 use crate::wiki::{io_error, raw_month, readable, wiki_error};
+
+#[cfg(unix)]
+use crate::share::{
+    curator_flow::{SharedWiki, may_share},
+    ingest, outbox,
+};
+#[cfg(unix)]
+use krill_ai::wiki::ledger::MaterialKind;
+#[cfg(unix)]
+use krill_ai::wiki::share::format::{OutboxNote, OutboxRaw};
 
 /// Longest URL a link source may hold, in bytes.
 const MAX_URL_BYTES: usize = 8 << 10;
@@ -33,7 +51,12 @@ const MAX_NAME_CHARS: usize = 100;
 /// Most hits one search returns.
 const MAX_HITS: u32 = 100;
 
-pub(super) fn call(server: &Server, method: &str, args: Value) -> Result<Value, RpcError> {
+pub(super) fn call(
+    server: &Server,
+    origin: &ConnectionOrigin,
+    method: &str,
+    args: Value,
+) -> Result<Value, RpcError> {
     match method {
         wire::WIKI_NOTE => note(server, &params(args)?),
         wire::WIKI_ADD => add(server, &params(args)?),
@@ -42,6 +65,11 @@ pub(super) fn call(server: &Server, method: &str, args: Value) -> Result<Value, 
         wire::WIKI_SEARCH => search(server, &params(args)?),
         wire::WIKI_PROPOSE => batch::propose(server, &params(args)?),
         wire::WIKI_BATCH_SHOW => batch::show(server, &params(args)?),
+        wire::WIKI_SHARE_STATUS
+        | wire::WIKI_SHARE_INIT
+        | wire::WIKI_SHARE_JOIN
+        | wire::WIKI_SHARE_LEAVE => share::call(server, origin, method, args),
+        wire::WIKI_EDIT_RESOLVE => edits::resolve(server, origin, args),
         // Approvals arrive only through `decide`, which knows the connection.
         _ => Err(rpc_error(-32601, "method_not_found")),
     }
@@ -130,13 +158,77 @@ fn note(server: &Server, request: &wire::NoteParams) -> Result<Value, RpcError> 
         }
     };
     let source = (caller != 0).then(|| format!("term:{caller}"));
-    Receipt::for_user(wire::WIKI_NOTE, &request.key, request)?.mutate(server, |tx| {
+    let receipt = Receipt::for_user(wire::WIKI_NOTE, &request.key, request)?;
+    #[cfg(unix)]
+    if may_share()? {
+        let wiki = server.wiki.open()?;
+        if let Some(shared) = SharedWiki::for_wiki(&wiki)? {
+            let result = shared_note(server, &shared, request, &receipt, actor, source)?;
+            ingest::local_outbox(server, &shared);
+            drop(wiki);
+            server.notify_local_host_ref();
+            return Ok(result);
+        }
+    }
+    if request.host.is_some() {
+        return Err(store_error(reject(
+            errors::WIKI_SHARE_OFF,
+            "host notes require sharing",
+        )));
+    }
+    receipt.mutate(server, |tx| {
         let id = ledger::add_note(tx, &actor, source.as_deref(), &request.body, now())?;
         to_value(wire::NoteResult {
             id: id.to_string(),
             next: Some("The secretary folds it into the wiki at the next curation.".into()),
         })
     })
+}
+
+#[cfg(unix)]
+fn shared_note(
+    server: &Server,
+    wiki: &SharedWiki,
+    request: &wire::NoteParams,
+    receipt: &Receipt,
+    actor: Party,
+    source: Option<String>,
+) -> Result<Value, RpcError> {
+    if let Some(existing) = receipt.peek(server)? {
+        return Ok(existing);
+    }
+    let target_host = wiki.note_target(request.host.as_deref())?;
+    let at = now();
+    let floor = outbox::origin_floor(wiki, MaterialKind::Note)?;
+    receipt.mutate(server, |tx| {
+        ledger::reserve_origin_floor(tx, MaterialKind::Note, floor)?;
+        let id = ledger::add_note(tx, &actor, source.as_deref(), &request.body, at)?;
+        let note = OutboxNote {
+            id,
+            at,
+            actor,
+            source,
+            body: request.body.clone(),
+            host_hint: target_host.is_some(),
+            target_host,
+        };
+        outbox::stage_note(wiki, &note).map_err(|error| shared_store_error(&error))?;
+        ledger::mark_forwarded(tx, MaterialKind::Note, id, &wiki.local)?;
+        to_value(wire::NoteResult {
+            id: id.to_string(),
+            next: Some("The curator will see this note in the next curation.".into()),
+        })
+    })
+}
+
+#[cfg(unix)]
+fn shared_store_error(error: &RpcError) -> StoreError {
+    let detail = error
+        .data
+        .as_ref()
+        .and_then(|data| data.get("detail"))
+        .and_then(Value::as_str);
+    reject(errors::WIKI_IO, detail.unwrap_or(&error.message))
 }
 
 /// A raw source ready to be written: its kind, file name suffix and bytes.
@@ -156,6 +248,14 @@ fn add(server: &Server, request: &wire::AddParams) -> Result<Value, RpcError> {
     let receipt = Receipt::for_user(wire::WIKI_ADD, &request.key, request)?;
     let tz = server.jobs.config().timezone;
     let wiki = server.wiki.open()?;
+    #[cfg(unix)]
+    if let Some(shared) = SharedWiki::for_wiki(&wiki)? {
+        let result = shared_raw(server, &shared, request, &receipt, &raw)?;
+        ingest::local_outbox(server, &shared);
+        drop(wiki);
+        server.notify_local_host_ref();
+        return Ok(result);
+    }
     let now = now();
     let _synced = wiki.sync_direct_edits(now, &tz)?;
     let folder = raw_month(now, &tz);
@@ -189,6 +289,41 @@ fn add(server: &Server, request: &wire::AddParams) -> Result<Value, RpcError> {
         diagnostic(format_args!("cannot commit wiki source {path}: {error}"));
     }
     Ok(result)
+}
+
+#[cfg(unix)]
+fn shared_raw(
+    server: &Server,
+    wiki: &SharedWiki,
+    request: &wire::AddParams,
+    receipt: &Receipt,
+    file: &RawFile,
+) -> Result<Value, RpcError> {
+    if let Some(existing) = receipt.peek(server)? {
+        return Ok(existing);
+    }
+    let added_at = now();
+    let floor = outbox::origin_floor(wiki, MaterialKind::Raw)?;
+    receipt.mutate(server, |tx| {
+        ledger::reserve_origin_floor(tx, MaterialKind::Raw, floor)?;
+        let id = ledger::add_raw(tx, file.kind, &request.name, added_at)?;
+        let raw = OutboxRaw {
+            id,
+            kind: file.kind,
+            name: ledger::one_line_name(&request.name),
+            added_at,
+        };
+        outbox::stage_raw(wiki, &raw, &file.name, &file.bytes)
+            .map_err(|error| shared_store_error(&error))?;
+        ledger::mark_forwarded(tx, MaterialKind::Raw, id, &wiki.local)?;
+        let path = format!("{}/{id}/{}", outbox::RAW, file.name);
+        ledger::set_raw_path(tx, id, &path)?;
+        to_value(wire::AddResult {
+            id: id.to_string(),
+            path,
+            next: Some("The curator will see this source in the next curation.".into()),
+        })
+    })
 }
 
 fn raw_file(request: &wire::AddParams) -> Result<RawFile, RpcError> {
@@ -284,22 +419,48 @@ fn write_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
     file.write_all(bytes)
 }
 
-fn list(server: &Server, _request: &wire::ListParams) -> Result<Value, RpcError> {
+fn wiki_hosts(root: &Path) -> Result<Vec<HostWorktree>, RpcError> {
+    let paths =
+        SessionPaths::resolve().map_err(|error| wiki_error(io::Error::other(error).into()))?;
+    host_worktrees(root, &paths)
+        .map(Option::unwrap_or_default)
+        .map_err(|error| wiki_error(error.into()))
+}
+
+fn branch_root(root: &Path, branch: &wire::Branch) -> Result<PathBuf, RpcError> {
+    let wire::Branch::Host { name } = branch else {
+        return Ok(root.to_path_buf());
+    };
+    wiki_hosts(root)?
+        .into_iter()
+        .find(|host| host.branch == *branch)
+        .map(|host| host.root)
+        .ok_or_else(|| {
+            store_error(reject(
+                errors::HOST_NOT_FOUND,
+                format!("host wiki {name:?} is unavailable"),
+            ))
+        })
+}
+
+fn list(server: &Server, request: &wire::ListParams) -> Result<Value, RpcError> {
     let wiki = server.wiki.open()?;
-    let pages = scan(&wiki.root).map_err(wiki_error)?;
+    let root = branch_root(&wiki.root, &request.branch)?;
+    let mut pages = Vec::new();
+    visit_page_paths(&root, |path| {
+        let page = read_indexed_page(&root, path)?.unwrap_or_else(|| parse(path, ""));
+        pages.push(wire::PageSummary {
+            title: title_of(&page),
+            path: page.path,
+            summary: page.front.map_or_default(|front| front.summary),
+        });
+        Ok(())
+    })
+    .map_err(wiki_error)?;
+    pages.sort_unstable_by(|a, b| a.path.cmp(&b.path));
     let pending = read(server, ledger::pending_batch)?;
     super::value(wire::ListResult {
-        pages: pages
-            .iter()
-            .map(|page| wire::PageSummary {
-                path: page.path.clone(),
-                title: title_of(page),
-                summary: page
-                    .front
-                    .as_ref()
-                    .map_or_default(|front| front.summary.clone()),
-            })
-            .collect(),
+        pages,
         pending_batch: pending,
         next: pending
             .map(|id| format!("Review the waiting batch with krill wiki batch show {id}.")),
@@ -308,7 +469,8 @@ fn list(server: &Server, _request: &wire::ListParams) -> Result<Value, RpcError>
 
 fn show(server: &Server, request: &wire::ShowParams) -> Result<Value, RpcError> {
     let wiki = server.wiki.open()?;
-    let file = readable(&wiki.root, &request.path).map_err(wiki_error)?;
+    let root = branch_root(&wiki.root, &request.branch)?;
+    let file = readable(&root, &request.path).map_err(wiki_error)?;
     let content = if request.hash_only {
         None
     } else {
@@ -335,14 +497,17 @@ fn show(server: &Server, request: &wire::ShowParams) -> Result<Value, RpcError> 
 fn search(server: &Server, request: &wire::SearchParams) -> Result<Value, RpcError> {
     let wiki = server.wiki.open()?;
     let limit = request.limit.clamp(1, MAX_HITS);
+    let hosts = wiki_hosts(&wiki.root)?;
     let hits = server
         .wiki
         .index
-        .with(|index| {
-            let _updated = index.refresh(&wiki.root)?;
-            index.search(&request.query, limit)
-        })
+        .search(&wiki.root, &hosts, &request.query, limit)
         .map_err(wiki_error)?;
+    let next = if hosts.is_empty() {
+        "Read a page with krill wiki show PATH."
+    } else {
+        "Read a page with krill wiki show PATH. For a host page, add --host NAME."
+    };
     super::value(wire::SearchResult {
         hits: hits
             .into_iter()
@@ -350,9 +515,10 @@ fn search(server: &Server, request: &wire::SearchParams) -> Result<Value, RpcErr
                 path: hit.path,
                 title: hit.title,
                 snippet: hit.snippet,
+                branch: hit.branch,
             })
             .collect(),
-        next: Some("Read a page with krill wiki show PATH.".into()),
+        next: Some(next.into()),
     })
 }
 

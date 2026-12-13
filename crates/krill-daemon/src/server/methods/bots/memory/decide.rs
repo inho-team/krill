@@ -205,6 +205,8 @@ fn commit(
         to_value(result)
     })?;
     published.confirm();
+    #[cfg(unix)]
+    Changes::export_all(server, changes);
     memory::notify(server, inbox);
     Ok(result)
 }
