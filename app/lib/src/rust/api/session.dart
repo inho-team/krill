@@ -7,12 +7,16 @@ import '../frb_generated.dart';
 import 'chat.dart';
 import 'doc.dart';
 import 'git/views.dart';
+import 'inbox.dart';
+import 'inbox/views.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'push.dart';
 import 'term_size.dart';
 import 'terminal.dart';
+import 'wiki.dart';
+import 'wiki/views.dart';
 
 // These functions are ignored because they are not marked as `pub`: `attach_as`, `call_value`, `client`, `installed_daemon`, `new`, `open_client`, `rpc_error`, `rpc_timeout`, `transport_unconfirmed`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `drop`
@@ -56,6 +60,12 @@ abstract class Session implements RustOpaqueInterface {
     BigInt? resume,
   });
 
+  /// Lists registered bots in name order.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
+  Future<List<BotView>> botList({required bool includeArchived});
+
   /// Invokes a method with JSON parameters and returns the JSON result.
   ///
   /// # Errors
@@ -90,6 +100,23 @@ abstract class Session implements RustOpaqueInterface {
     required String text,
     required bool confirm,
   });
+
+  /// Records answers to a decision bundle read at `expected_version`.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the bundle is closed or changed.
+  Future<DecisionView> decisionAnswer({
+    required PlatformInt64 id,
+    required String requestId,
+    required PlatformInt64 expectedVersion,
+    required DecisionAnswerInput answer,
+  });
+
+  /// Reads a decision bundle.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the decision does not exist.
+  Future<DecisionView> decisionShow({required PlatformInt64 id});
 
   /// Applies changes to a leased document.
   ///
@@ -312,6 +339,49 @@ abstract class Session implements RustOpaqueInterface {
     required String requestId,
   });
 
+  /// Marks an Inbox item done and returns it.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
+  Future<InboxItemView> inboxDone({
+    required String requestId,
+    required PlatformInt64 id,
+  });
+
+  /// Lists Inbox items, newest first.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
+  Future<InboxListView> inboxList({required bool includeDone});
+
+  /// Reads one Inbox item.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the item does not exist.
+  Future<InboxItemView> inboxShow({
+    required String requestId,
+    required PlatformInt64 id,
+  });
+
+  /// Approves or rejects memory proposals and returns the resolved ones.
+  ///
+  /// # Errors
+  /// Returns `invalid:memory pick:<pick>` for a pick other than `approve` or
+  /// `reject`, or `rpc:<code>:<message>` when the daemon rejects the request.
+  Future<List<ProposalView>> memoryDecide({
+    required String requestId,
+    required List<MemoryDecisionView> decisions,
+  });
+
+  /// Reads a bot's memory and its outstanding proposals.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the bot is unknown.
+  Future<MemoryView> memoryShow({
+    required String requestId,
+    required String bot,
+  });
+
   /// Answers a numbered dialog displayed by the agent.
   ///
   /// # Errors
@@ -374,6 +444,62 @@ abstract class Session implements RustOpaqueInterface {
   /// # Errors
   /// Returns `rpc:<code>:<message>` when the daemon rejects the policy.
   Future<void> termSizeSetPolicy({int? id, SizePolicyView? policy});
+
+  /// Adds a raw source for the next wiki update.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the source is too large or the
+  /// daemon rejects it.
+  Future<void> wikiAdd({
+    required String requestId,
+    required WikiAddInput input,
+  });
+
+  /// Applies a batch except for the excluded paths.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the batch is closed or the apply fails.
+  Future<WikiBatchResultView> wikiBatchApply({
+    required String requestId,
+    required PlatformInt64 id,
+    required List<String> exclude,
+  });
+
+  /// Rejects a batch.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the batch is closed.
+  Future<void> wikiBatchReject({
+    required String requestId,
+    required PlatformInt64 id,
+  });
+
+  /// Reads a change batch with its diffs.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the batch does not exist.
+  Future<WikiBatchView> wikiBatchShow({required PlatformInt64 id});
+
+  /// Lists wiki pages and the batch waiting for review.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
+  Future<WikiListView> wikiList();
+
+  /// Searches the wiki, best match first.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
+  Future<List<WikiHitView>> wikiSearch({
+    required String query,
+    required int limit,
+  });
+
+  /// Reads one wiki page.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the page does not exist.
+  Future<WikiShowView> wikiShow({required String path, required bool hashOnly});
 }
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Subscription>>

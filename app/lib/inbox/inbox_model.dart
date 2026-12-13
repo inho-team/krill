@@ -5,85 +5,41 @@ import 'package:flutter/foundation.dart';
 import '../model/action_key.dart';
 import '../model/event_filter.dart';
 import '../model/protocol.dart';
+import '../src/rust/api/inbox/views.dart';
 
-class InboxItem {
-  const InboxItem({
-    required this.id,
-    required this.kind,
-    required this.title,
-    required this.body,
-    required this.createdAt,
-    this.ticketId,
-    this.jobId,
-    this.agendaId,
-    this.messageId,
-    this.bot,
-    this.doneAt,
-    this.wikiBatch,
-    this.decisionId,
-  });
-
-  final int id;
-  final String kind;
-  final String title;
-  final String body;
-  final int? ticketId;
-  final int? jobId;
-  final int? agendaId;
-  final int? messageId;
-  final String? bot;
-  final int createdAt;
-  final int? doneAt;
-  final int? wikiBatch;
-  final int? decisionId;
-
+/// What the Inbox needs to know about an item beyond its wire fields.
+extension InboxItemReview on InboxItemView {
+  /// Whether the item waits for a review the user must open.
   bool get needsReview =>
       doneAt == null &&
       (kind == 'wiki_batch' || kind == 'bot_memory' || kind == 'decision');
-
-  static InboxItem fromJson(JsonObject json) => InboxItem(
-    id: json['id'] as int,
-    kind: json['kind'] as String,
-    title: json['title'] as String,
-    body: json['body'] as String,
-    ticketId: json['ticket_id'] as int?,
-    jobId: json['job_id'] as int?,
-    agendaId: json['agenda_id'] as int?,
-    messageId: json['message_id'] as int?,
-    bot: json['bot'] as String?,
-    createdAt: json['created_at'] as int,
-    doneAt: json['done_at'] as int?,
-    wikiBatch: json['wiki_batch'] as int?,
-    decisionId: json['decision_id'] as int?,
-  );
-
-  Future<InboxItem> markDone(JsonRpc call) async {
-    final result = await callOnceJson(
-      call,
-      'bots.inbox_done',
-      (key) => {'key': key.wireKey(), 'id': id},
-    );
-    return fromJson(result['item'] as JsonObject);
-  }
 }
+
+/// Marks [item] done on the daemon and returns the stored item.
+Future<InboxItemView> markInboxDone(SessionRpc rpc, InboxItemView item) =>
+    callOnce<InboxItemView>(
+      rpc,
+      (session, key) =>
+          session.inboxDone(requestId: key.requestId, id: item.id),
+    );
 
 /// Owns the list subscription. Call [reload] when the Inbox first opens.
 class InboxModel extends ChangeNotifier {
-  InboxModel(this._call, Stream<JsonObject> raw) {
+  InboxModel(this._rpc, Stream<JsonObject> raw) {
     _events = eventsOf(raw, const {'inbox'}).listen((_) {
       unawaited(reload());
     });
   }
 
-  final JsonRpc _call;
+  final SessionRpc _rpc;
   late final StreamSubscription<JsonObject> _events;
-  List<InboxItem> _items = const [];
+  List<InboxItemView> _items = const [];
   Object? _request;
   Object? _error;
   bool _disposed = false;
   bool showDone = false;
 
-  List<InboxItem> get items => _items;
+  List<InboxItemView> get items => _items;
   Object? get error => _error;
   bool get loading => _request != null;
 
@@ -95,17 +51,15 @@ class InboxModel extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final result = await _call('bots.inbox_list', {'include_done': showDone});
+      final result = await _rpc(
+        (session) => session.inboxList(includeDone: showDone),
+      );
       if (!identical(_request, request)) return;
-      final items =
-          (result['items'] as List)
-              .cast<JsonObject>()
-              .map(InboxItem.fromJson)
-              .toList()
-            ..sort((a, b) {
-              final order = b.createdAt.compareTo(a.createdAt);
-              return order == 0 ? b.id.compareTo(a.id) : order;
-            });
+      final items = [...result.items]
+        ..sort((a, b) {
+          final order = b.createdAt.compareTo(a.createdAt);
+          return order == 0 ? b.id.compareTo(a.id) : order;
+        });
       _items = List.unmodifiable(items);
     } catch (error) {
       if (!identical(_request, request)) return;
@@ -115,9 +69,9 @@ class InboxModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> done(InboxItem item) async {
+  Future<void> done(InboxItemView item) async {
     if (_disposed) return;
-    final completed = await item.markDone(_call);
+    final completed = await markInboxDone(_rpc, item);
     if (_disposed) return;
     _items = List.unmodifiable([
       for (final item in _items)

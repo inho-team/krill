@@ -3,8 +3,13 @@ import 'dart:async';
 import 'package:krill_app/inbox/inbox_badge.dart';
 import 'package:krill_app/model/machine_state.dart';
 import 'package:krill_app/model/protocol.dart';
+import 'package:krill_app/src/rust/api/inbox/views.dart';
 import 'package:krill_app/src/rust/api/session.dart';
 import 'package:krill_app/src/rust/api/terminal.dart';
+import 'package:krill_app/src/rust/api/wiki/views.dart';
+
+import '../support/fake_inbox.dart';
+import '../support/fake_session.dart';
 
 const blockedFixtureTerm = TermInfo(
   id: 2,
@@ -145,21 +150,32 @@ class _FakeTerminal implements Terminal {
 
 class InboxDesktopMachine extends FakeDesktopMachine {
   InboxDesktopMachine({this.includeBatch = true, bool badge = false}) {
+    inboxFake
+      ..reply<InboxListView>(
+        #inboxList,
+        (_) => inboxList(includeBatch ? [item] : []),
+      )
+      ..reply<InboxItemView>(#inboxShow, (_) => item)
+      ..reply<WikiListView>(
+        #wikiList,
+        (_) => const WikiListView(pages: [], pendingBatch: 19),
+      )
+      ..reply<WikiBatchView>(#wikiBatchShow, (_) => wikiBatch());
     if (badge) {
-      inboxBadge = InboxBadge(call, const Stream.empty(), const Stream.empty());
+      inboxBadge = InboxBadge(rpc, const Stream.empty(), const Stream.empty());
     }
   }
 
   final bool includeBatch;
   final events = StreamController<JsonObject>.broadcast();
-  static const item = <String, Object?>{
-    'id': 7,
-    'kind': 'wiki_batch',
-    'title': 'Profile proposal',
-    'body': '',
-    'created_at': 1,
-    'wiki_batch': 19,
-  };
+  final inboxFake = FakeSession();
+  static final item = inboxItem(
+    7,
+    kind: 'wiki_batch',
+    title: 'Profile proposal',
+    body: '',
+    wikiBatch: 19,
+  );
 
   @override
   InboxBadge? inboxBadge;
@@ -181,22 +197,7 @@ class InboxDesktopMachine extends FakeDesktopMachine {
   );
 
   @override
-  Future<JsonObject> call(String method, [JsonObject params = const {}]) async {
-    switch (method) {
-      case 'bots.inbox_list':
-        return {
-          'items': includeBatch ? [item] : [],
-        };
-      case 'bots.inbox_show':
-        return {'item': item};
-      case 'wiki.list':
-        return {'pages': [], 'pending_batch': 19};
-      case 'wiki.batch_show':
-        return {'status': 'pending', 'changes': []};
-      default:
-        return super.call(method, params);
-    }
-  }
+  Future<T> rpc<T>(Future<T> Function(Session session) body) => body(inboxFake);
 
   @override
   void dispose() {

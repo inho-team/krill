@@ -8,7 +8,7 @@ import '../model/protocol.dart';
 /// Tracks the open Inbox count for one machine connection.
 class InboxBadge extends ChangeNotifier {
   /// Starts counting immediately and refreshes after Inbox events or reconnects.
-  InboxBadge(this._call, Stream<JsonObject> raw, Stream<void> reconnected) {
+  InboxBadge(this._rpc, Stream<JsonObject> raw, Stream<void> reconnected) {
     _events = eventsOf(raw, const {'inbox'}).listen((_) {
       _timer?.cancel();
       _timer = Timer(const Duration(milliseconds: 500), _refresh);
@@ -17,7 +17,7 @@ class InboxBadge extends ChangeNotifier {
     unawaited(_refresh());
   }
 
-  final JsonRpc _call;
+  final SessionRpc _rpc;
   late final StreamSubscription<JsonObject> _events;
   late final StreamSubscription<void> _reconnected;
   Timer? _timer;
@@ -34,10 +34,10 @@ class InboxBadge extends ChangeNotifier {
     _pendingRequest = request;
     int count;
     try {
-      final result = await _call('bots.inbox_list', const {
-        'include_done': false,
-      });
-      count = (result['items'] as List).length;
+      final result = await _rpc(
+        (session) => session.inboxList(includeDone: false),
+      );
+      count = result.items.length;
     } catch (_) {
       count = 0;
     }

@@ -31,6 +31,8 @@ mod typed_chat;
 mod typed_doc;
 #[path = "bridge/typed_git.rs"]
 mod typed_git;
+#[path = "bridge/typed_inbox.rs"]
+mod typed_inbox;
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 static NEXT: AtomicUsize = AtomicUsize::new(0);

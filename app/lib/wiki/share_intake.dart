@@ -107,7 +107,7 @@ Future<void> showSharedWikiDraft(
   }
   await showWikiAddSheet(
     context,
-    call: machines.first.call,
+    rpc: machines.first.rpc,
     initial: draft,
     destinations: machines.length > 1 ? machines : const [],
   );

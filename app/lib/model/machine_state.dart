@@ -153,7 +153,7 @@ class MachineState extends ChangeNotifier {
         _reconnected?.add(null);
       }
       if (_session != null) {
-        _inboxBadge ??= InboxBadge(call, rawEvents, reconnected)
+        _inboxBadge ??= InboxBadge(rpc, rawEvents, reconnected)
           ..addListener(notifyListeners);
       }
     } else {

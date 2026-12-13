@@ -161,7 +161,7 @@ class _MobileSessionsState extends State<MobileSessions> {
         if (_fleet.online(machine.id))
           (
             name: widget.store.nameOf(machine),
-            call: _fleet.machines[machine.id]!.call,
+            rpc: _fleet.machines[machine.id]!.rpc,
           ),
     ];
     await showSharedWikiDraft(context, draft, destinations);

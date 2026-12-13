@@ -4,67 +4,32 @@ import 'package:flutter/foundation.dart';
 
 import '../model/event_filter.dart';
 import '../model/protocol.dart';
-
-class WikiPage {
-  const WikiPage({
-    required this.path,
-    required this.title,
-    required this.summary,
-  });
-
-  final String path;
-  final String title;
-  final String summary;
-
-  factory WikiPage.fromJson(JsonObject json) => WikiPage(
-    path: json['path'] as String,
-    title: json['title'] as String,
-    summary: json['summary'] as String,
-  );
-}
-
-class WikiHit {
-  const WikiHit({
-    required this.path,
-    required this.title,
-    required this.snippet,
-  });
-
-  final String path;
-  final String title;
-  final String snippet;
-
-  factory WikiHit.fromJson(JsonObject json) => WikiHit(
-    path: json['path'] as String,
-    title: json['title'] as String,
-    snippet: json['snippet'] as String,
-  );
-}
+import '../src/rust/api/wiki/views.dart';
 
 /// Loads the list when opened. The owner disposes the model when the view closes.
 class WikiModel extends ChangeNotifier {
-  WikiModel(this.call, Stream<JsonObject> raw) {
+  WikiModel(this.rpc, Stream<JsonObject> raw) {
     _events = eventsOf(raw, const {'wiki'}).listen((_) {
       unawaited(reload());
     });
     unawaited(reload());
   }
 
-  final JsonRpc call;
+  final SessionRpc rpc;
   late final StreamSubscription<JsonObject> _events;
   Timer? _searchTimer;
   Object? _listRequest;
   Object? _searchRequest;
   bool _disposed = false;
-  List<WikiPage> _pages = const [];
-  List<WikiHit> _hits = const [];
+  List<WikiPageView> _pages = const [];
+  List<WikiHitView> _hits = const [];
   int? _pendingBatch;
   String _query = '';
   Object? _listError;
   Object? _searchError;
 
-  List<WikiPage> get pages => _pages;
-  List<WikiHit> get hits => _hits;
+  List<WikiPageView> get pages => _pages;
+  List<WikiHitView> get hits => _hits;
   int? get pendingBatch => _pendingBatch;
   String get query => _query;
   bool get loading =>
@@ -79,12 +44,10 @@ class WikiModel extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final result = await call('wiki.list', {});
+      final result = await rpc((session) => session.wikiList());
       if (!identical(_listRequest, request)) return;
-      _pages = List.unmodifiable(
-        (result['pages'] as List).cast<JsonObject>().map(WikiPage.fromJson),
-      );
-      _pendingBatch = result['pending_batch'] as int?;
+      _pages = List.unmodifiable(result.pages);
+      _pendingBatch = result.pendingBatch;
     } catch (error) {
       if (!identical(_listRequest, request)) return;
       _listError = error;
@@ -113,11 +76,11 @@ class WikiModel extends ChangeNotifier {
 
   Future<void> _runSearch(Object request, String query) async {
     try {
-      final result = await call('wiki.search', {'query': query, 'limit': 30});
-      if (!identical(_searchRequest, request)) return;
-      _hits = List.unmodifiable(
-        (result['hits'] as List).cast<JsonObject>().map(WikiHit.fromJson),
+      final hits = await rpc(
+        (session) => session.wikiSearch(query: query, limit: 30),
       );
+      if (!identical(_searchRequest, request)) return;
+      _hits = List.unmodifiable(hits);
     } catch (error) {
       if (!identical(_searchRequest, request)) return;
       _searchError = error;
@@ -126,9 +89,11 @@ class WikiModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<String> show(String path) async {
-    final result = await call('wiki.show', {'path': path, 'hash_only': false});
-    return result['content'] as String;
+  Future<String?> show(String path) async {
+    final result = await rpc(
+      (session) => session.wikiShow(path: path, hashOnly: false),
+    );
+    return result.content;
   }
 
   @override

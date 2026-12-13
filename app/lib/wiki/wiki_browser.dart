@@ -27,7 +27,7 @@ class WikiBrowser extends StatefulWidget {
 class _WikiBrowserState extends State<WikiBrowser> {
   late final _search = TextEditingController(text: widget.model.query);
   (String, String)? _page;
-  Future<String>? _content;
+  Future<String?>? _content;
 
   double get _target =>
       widget.phone ? KrillSizes.touchMin : KrillSizes.pointerMin;
@@ -122,7 +122,7 @@ class _WikiBrowserState extends State<WikiBrowser> {
                     minimumSize: Size(_target, _target),
                   ),
                   onPressed: () =>
-                      unawaited(showWikiAddSheet(context, call: model.call)),
+                      unawaited(showWikiAddSheet(context, rpc: model.rpc)),
                   child: Text(copy.wiki_add),
                 ),
               ],
@@ -243,7 +243,7 @@ class _WikiBrowserState extends State<WikiBrowser> {
             ],
           ),
           Expanded(
-            child: FutureBuilder<String>(
+            child: FutureBuilder<String?>(
               future: _content,
               builder: (context, snapshot) {
                 if (snapshot.connectionState != ConnectionState.done) {
@@ -268,7 +268,8 @@ class _WikiBrowserState extends State<WikiBrowser> {
                   );
                 }
                 return _WikiPageText(
-                  content: snapshot.requireData,
+                  // A page the daemon sends without content reads as empty.
+                  content: snapshot.data ?? '',
                   target: _target,
                 );
               },

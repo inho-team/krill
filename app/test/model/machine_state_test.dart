@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:krill_app/model/agents.dart';
 import 'package:krill_app/model/machine_state.dart';
 import 'package:krill_app/model/protocol.dart';
+import 'package:krill_app/src/rust/api/inbox/views.dart';
 import 'package:krill_app/src/rust/api/session.dart';
 import 'package:krill_app/src/rust/api/watch.dart';
 
@@ -183,7 +184,9 @@ void main() {
       phase = state.phase;
       session = state.session;
       try {
-        result = await state.call('bots.inbox_list');
+        result = await state.rpc(
+          (session) => session.inboxList(includeDone: false),
+        );
       } catch (error) {
         result = error;
       }
@@ -196,7 +199,7 @@ void main() {
 
     expect(phase, ConnectionPhase.live);
     expect(session, same(next));
-    expect(result, {'items': <Object?>[]});
+    expect((result as InboxListView).items, isEmpty);
     expect(state.inboxBadge, isNotNull);
     // One count from the listener and one from the new badge itself; a badge
     // attached before the broadcast would have counted a second time.
@@ -458,15 +461,9 @@ class _Session implements Session {
   int calls = 0;
 
   @override
-  Future<String> call({
-    required String method,
-    required String paramsJson,
-  }) async {
+  Future<InboxListView> inboxList({required bool includeDone}) async {
     calls++;
-    return switch (method) {
-      'bots.inbox_list' => '{"items":[]}',
-      _ => throw StateError(method),
-    };
+    return const InboxListView(items: []);
   }
 
   @override

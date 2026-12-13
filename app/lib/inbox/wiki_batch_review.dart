@@ -7,6 +7,8 @@ import '../model/action_key.dart';
 import '../model/event_filter.dart';
 import '../model/protocol.dart';
 import '../model/rpc_text.dart';
+import '../src/rust/api/session.dart' show Session;
+import '../src/rust/api/wiki/views.dart';
 import '../theme/tokens.dart';
 import '../widgets/patch_view.dart';
 import 'review_frame.dart';
@@ -15,14 +17,14 @@ class WikiBatchReview extends StatefulWidget {
   const WikiBatchReview({
     super.key,
     required this.batch,
-    required this.call,
+    required this.rpc,
     required this.raw,
     this.header,
     this.phone = false,
   });
 
   final int batch;
-  final JsonRpc call;
+  final SessionRpc rpc;
   final Stream<JsonObject> raw;
   final Widget? header;
   final bool phone;
@@ -40,8 +42,8 @@ class _WikiBatchReviewState extends State<WikiBatchReview> {
   bool _sending = false;
   String? _status;
   String? _settledStatus;
-  List<JsonObject> _changes = [];
-  List<JsonObject> _dismiss = [];
+  List<WikiChangeView> _changes = [];
+  List<WikiDismissedView> _dismiss = [];
   final Set<String> _excluded = {};
   ({int applied, int excluded, int conflict})? _result;
 
@@ -65,7 +67,7 @@ class _WikiBatchReviewState extends State<WikiBatchReview> {
       _listen();
     }
     if (oldWidget.batch != widget.batch ||
-        oldWidget.call != widget.call ||
+        oldWidget.rpc != widget.rpc ||
         oldWidget.raw != widget.raw) {
       _binding = Object();
       _status = null;
@@ -99,17 +101,18 @@ class _WikiBatchReviewState extends State<WikiBatchReview> {
       _readError = null;
     });
     try {
-      final data = await widget.call('wiki.batch_show', {'id': widget.batch});
+      final data = await widget.rpc(
+        (session) => session.wikiBatchShow(id: widget.batch),
+      );
       if (!mounted || _read != read) return;
-      final status = data['status'] as String;
-      final changes = List<JsonObject>.from(data['changes'] as List);
-      final dismiss = List<JsonObject>.from(data['dismiss'] as List? ?? []);
+      final status = data.status;
+      final changes = data.changes;
       setState(() {
         _read = null;
         _status = status;
         _changes = changes;
-        _dismiss = dismiss;
-        _excluded.retainAll(changes.map((change) => change['path'] as String));
+        _dismiss = data.dismiss;
+        _excluded.retainAll(changes.map((change) => change.path));
         if (status != 'pending') _actionError = null;
       });
     } catch (error) {
@@ -155,28 +158,39 @@ class _WikiBatchReviewState extends State<WikiBatchReview> {
       _actionError = null;
     });
     try {
-      final data = await callOnceJson(
-        widget.call,
-        reject ? 'wiki.batch_reject' : 'wiki.batch_apply',
-        (key) => {
-          'id': widget.batch,
-          'key': key.wireKey(),
-          if (!reject)
-            'exclude': [
-              for (final change in _changes)
-                if (_excluded.contains(change['path'])) change['path'],
-            ],
-        },
-      );
+      final exclude = [
+        for (final change in _changes)
+          if (_excluded.contains(change.path)) change.path,
+      ];
+      final WikiBatchResultView? data;
+      if (reject) {
+        await callOnce<void>(
+          widget.rpc,
+          (Session session, key) => session.wikiBatchReject(
+            requestId: key.requestId,
+            id: widget.batch,
+          ),
+        );
+        data = null;
+      } else {
+        data = await callOnce<WikiBatchResultView>(
+          widget.rpc,
+          (Session session, key) => session.wikiBatchApply(
+            requestId: key.requestId,
+            id: widget.batch,
+            exclude: exclude,
+          ),
+        );
+      }
       if (!mounted || _binding != binding) return;
       setState(() {
         _sending = false;
-        _settledStatus = reject ? 'rejected' : data['status'] as String;
-        if (!reject) {
+        _settledStatus = data?.status ?? 'rejected';
+        if (data != null) {
           _result = (
-            applied: data['applied'] as int,
-            excluded: data['excluded'] as int,
-            conflict: data['conflict'] as int,
+            applied: data.applied,
+            excluded: data.excluded,
+            conflict: data.conflict,
           );
         }
       });
@@ -214,7 +228,7 @@ class _WikiBatchReviewState extends State<WikiBatchReview> {
           title: Text(l10n.wiki_batch_dismiss(_dismiss.length)),
           children: [
             for (final material in _dismiss)
-              ListTile(title: Text(material['first_line'] as String)),
+              ListTile(title: Text(material.firstLine)),
           ],
         ),
     ];
@@ -258,7 +272,7 @@ class _WikiBatchReviewState extends State<WikiBatchReview> {
         ?status,
       if (result != null
           ? result.conflict > 0
-          : _changes.any((change) => change['decision'] == 'conflict'))
+          : _changes.any((change) => change.decision == 'conflict'))
         l10n.wiki_batch_conflict_note,
       if (_pending &&
           _excluded.isNotEmpty &&
@@ -294,22 +308,21 @@ class _WikiBatchReviewState extends State<WikiBatchReview> {
     );
   }
 
-  Widget _change(AppLocalizations l10n, JsonObject change) {
-    final path = change['path'] as String;
-    final op = switch (change['op']) {
+  Widget _change(AppLocalizations l10n, WikiChangeView change) {
+    final path = change.path;
+    final op = switch (change.op) {
       'create' => l10n.wiki_batch_create,
       'update' => l10n.wiki_batch_update,
       'delete' => l10n.wiki_batch_delete,
-      final String value => value,
-      _ => '',
+      final value => value,
     };
-    final decision = switch (change['decision']) {
+    final decision = switch (change.decision) {
       'applied' => l10n.wiki_batch_change_applied,
       'excluded' => l10n.wiki_batch_change_excluded,
       'conflict' => l10n.wiki_batch_change_conflict,
       _ => null,
     };
-    final reason = change['reason'] as String;
+    final reason = change.reason;
     return Column(
       key: ValueKey(path),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -359,10 +372,7 @@ class _WikiBatchReviewState extends State<WikiBatchReview> {
           children: [
             SizedBox(
               height: KrillSizes.mobileRow * 2,
-              child: PatchView(
-                patch: change['diff'] as String,
-                wrap: widget.phone,
-              ),
+              child: PatchView(patch: change.diff, wrap: widget.phone),
             ),
           ],
         ),

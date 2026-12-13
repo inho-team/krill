@@ -5,7 +5,9 @@ import 'package:krill_app/l10n/delegates.dart';
 import 'package:krill_app/wiki/share_intake.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../support/fake_rpc.dart';
+import 'package:krill_app/src/rust/api/wiki.dart';
+
+import '../support/fake_inbox.dart';
 
 const _channel = MethodChannel('dev.krill.app/share');
 const _codec = StandardMethodCodec();
@@ -89,11 +91,12 @@ void main() {
 
   testWidgets('file_becomes_base64', (tester) async {
     final context = await mount(tester);
-    final rpc = FakeRpc()..reply('wiki.add', (_) => {});
-    addTearDown(rpc.events.close);
+    final inbox = FakeInbox();
+    inbox.session.reply<void>(#wikiAdd, (_) => null);
+    addTearDown(inbox.dispose);
     final subscription = intake().drafts.listen(
       (draft) => showSharedWikiDraft(context, draft, [
-        (name: 'Desktop', call: rpc.call),
+        (name: 'Desktop', rpc: inbox.rpc),
       ]),
     );
     addTearDown(subscription.cancel);
@@ -106,10 +109,13 @@ void main() {
     expect(find.text('notes.txt'), findsWidgets);
     await tester.tap(find.text('넣기'));
     await tester.pumpAndSettle();
-    final (_, params) = rpc.calls.single;
-    expect(params['kind'], 'file');
-    expect(params['name'], 'notes.txt');
-    expect(params['content_b64'], 'AAH/');
+    final add = inbox.calls(#wikiAdd).single;
+    expect(
+      add[#input],
+      isA<WikiAddInput_File>()
+          .having((input) => input.name, 'name', 'notes.txt')
+          .having((input) => input.content, 'content', [0, 1, 255]),
+    );
   });
 
   testWidgets('too_large_shows_limit_text', (tester) async {
@@ -128,14 +134,15 @@ void main() {
 
   testWidgets('picks_machine_when_several', (tester) async {
     final context = await mount(tester);
-    final first = FakeRpc();
-    final second = FakeRpc()..reply('wiki.add', (_) => {});
-    addTearDown(first.events.close);
-    addTearDown(second.events.close);
+    final first = FakeInbox();
+    final second = FakeInbox();
+    second.session.reply<void>(#wikiAdd, (_) => null);
+    addTearDown(first.dispose);
+    addTearDown(second.dispose);
     final subscription = intake().drafts.listen(
       (draft) => showSharedWikiDraft(context, draft, [
-        (name: 'Desktop', call: first.call),
-        (name: 'Laptop', call: second.call),
+        (name: 'Desktop', rpc: first.rpc),
+        (name: 'Laptop', rpc: second.rpc),
       ]),
     );
     addTearDown(subscription.cancel);
@@ -150,7 +157,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(submit);
     await tester.pumpAndSettle();
-    expect(first.calls, isEmpty);
-    expect(second.calls.single.$1, 'wiki.add');
+    expect(first.session.calls, isEmpty);
+    expect(second.calls(#wikiAdd), hasLength(1));
   });
 }

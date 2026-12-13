@@ -15,6 +15,7 @@ import '../widgets/status_mark.dart';
 import '../wiki/wiki_browser.dart';
 import '../wiki/wiki_model.dart';
 import 'inbox_detail.dart';
+import '../src/rust/api/inbox/views.dart';
 import 'inbox_model.dart';
 import 'wiki_batch_review.dart';
 
@@ -93,7 +94,7 @@ class _InboxScreenState extends State<InboxScreen> {
     for (final entry in online.entries) {
       _inboxes.putIfAbsent(entry.key, () {
         final machine = entry.value;
-        final model = InboxModel(machine.call, machine.rawEvents);
+        final model = InboxModel(machine.rpc, machine.rawEvents);
         unawaited(model.reload());
         model.addListener(_inboxChanged);
         return (machine, model);
@@ -112,7 +113,7 @@ class _InboxScreenState extends State<InboxScreen> {
     if (identical(machine, _wikiConnection)) return;
     _wiki?.dispose();
     _wikiConnection = machine;
-    _wiki = machine == null ? null : WikiModel(machine.call, machine.rawEvents);
+    _wiki = machine == null ? null : WikiModel(machine.rpc, machine.rawEvents);
   }
 
   void _inboxChanged() {
@@ -144,13 +145,13 @@ class _InboxScreenState extends State<InboxScreen> {
     });
   }
 
-  void _openItem(String machine, InboxItem item) {
+  void _openItem(String machine, InboxItemView item) {
     _pending = null;
     _pushDetail(
       machine,
       (state) => InboxDetail(
         item: item,
-        call: state.call,
+        rpc: state.rpc,
         raw: state.rawEvents,
         phone: true,
       ),
@@ -206,7 +207,7 @@ class _InboxScreenState extends State<InboxScreen> {
         machine,
         (state) => WikiBatchReview(
           batch: batch,
-          call: state.call,
+          rpc: state.rpc,
           raw: state.rawEvents,
           phone: true,
         ),
@@ -265,7 +266,7 @@ class _InboxScreenState extends State<InboxScreen> {
         [
           for (final machine in machines)
             for (final item
-                in _inboxes[machine.id]?.$2.items ?? const <InboxItem>[])
+                in _inboxes[machine.id]?.$2.items ?? const <InboxItemView>[])
               (machine, item),
         ]..sort((a, b) {
           final order = b.$2.createdAt.compareTo(a.$2.createdAt);

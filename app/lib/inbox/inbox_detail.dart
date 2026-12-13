@@ -8,6 +8,7 @@ import '../model/action_key.dart';
 import '../model/event_filter.dart';
 import '../model/protocol.dart';
 import '../model/rpc_text.dart';
+import '../src/rust/api/inbox/views.dart';
 import '../theme/tokens.dart';
 import '../widgets/status_mark.dart';
 import 'bot_memory_review.dart';
@@ -19,13 +20,13 @@ class InboxDetail extends StatefulWidget {
   const InboxDetail({
     super.key,
     required this.item,
-    required this.call,
+    required this.rpc,
     required this.raw,
     this.phone = false,
   });
 
-  final InboxItem item;
-  final JsonRpc call;
+  final InboxItemView item;
+  final SessionRpc rpc;
   final Stream<JsonObject> raw;
   final bool phone;
 
@@ -34,7 +35,7 @@ class InboxDetail extends StatefulWidget {
 }
 
 class _InboxDetailState extends State<InboxDetail> {
-  late InboxItem _item = widget.item;
+  late InboxItemView _item = widget.item;
   late StreamSubscription<JsonObject> _events;
   Object? _request;
   Object? _mutation;
@@ -57,7 +58,7 @@ class _InboxDetailState extends State<InboxDetail> {
   void didUpdateWidget(covariant InboxDetail oldWidget) {
     super.didUpdateWidget(oldWidget);
     final connectionChanged =
-        oldWidget.call != widget.call || oldWidget.raw != widget.raw;
+        oldWidget.rpc != widget.rpc || oldWidget.raw != widget.raw;
     if (oldWidget.raw != widget.raw) {
       unawaited(_events.cancel());
       _listen();
@@ -74,12 +75,11 @@ class _InboxDetailState extends State<InboxDetail> {
     final request = Object();
     _request = request;
     try {
-      final result = await widget.call('bots.inbox_show', {
-        'key': ActionKey().wireKey(),
-        'id': _item.id,
-      });
+      final item = await widget.rpc(
+        (session) =>
+            session.inboxShow(requestId: ActionKey().requestId, id: _item.id),
+      );
       if (!identical(_request, request)) return;
-      final item = InboxItem.fromJson(result['item'] as JsonObject);
       setState(() {
         _item = item;
         _error = null;
@@ -98,7 +98,7 @@ class _InboxDetailState extends State<InboxDetail> {
       _error = null;
     });
     try {
-      final completed = await _item.markDone(widget.call);
+      final completed = await markInboxDone(widget.rpc, _item);
       if (!identical(_mutation, mutation)) return;
       _request = null;
       setState(() {
@@ -127,26 +127,26 @@ class _InboxDetailState extends State<InboxDetail> {
   Widget build(BuildContext context) => switch (_item.kind) {
     'wiki_batch' when _item.wikiBatch != null => WikiBatchReview(
       batch: _item.wikiBatch!,
-      call: widget.call,
+      rpc: widget.rpc,
       raw: widget.raw,
       header: _reviewHeader(context),
       phone: widget.phone,
     ),
     'bot_memory' => BotMemoryReview(
-      call: widget.call,
+      rpc: widget.rpc,
       raw: widget.raw,
       inboxId: _item.id,
       header: _reviewHeader(context),
     ),
     'bot_memory_broken' when _item.bot != null => BotMemoryReview(
-      call: widget.call,
+      rpc: widget.rpc,
       raw: widget.raw,
       inboxId: _item.id,
       brokenBot: _item.bot,
     ),
     'decision' when _item.decisionId != null => DecisionReview(
       decision: _item.decisionId!,
-      call: widget.call,
+      rpc: widget.rpc,
       raw: widget.raw,
       header: _reviewHeader(context),
     ),

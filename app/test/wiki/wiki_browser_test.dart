@@ -3,49 +3,49 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:krill_app/l10n/app_localizations.dart';
 import 'package:krill_app/l10n/delegates.dart';
-import 'package:krill_app/model/protocol.dart';
+import 'package:krill_app/src/rust/api/wiki.dart';
+import 'package:krill_app/src/rust/api/wiki/views.dart';
 import 'package:krill_app/wiki/wiki_add_sheet.dart';
 import 'package:krill_app/wiki/wiki_browser.dart';
 import 'package:krill_app/wiki/wiki_model.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../support/fake_rpc.dart';
+import '../support/fake_inbox.dart';
 
 const _path = 'pages/profile.md';
 
 void main() {
-  late FakeRpc rpc;
+  late FakeInbox inbox;
   late int? pending;
   late int? reviewed;
 
   setUp(() {
-    rpc = FakeRpc();
+    inbox = FakeInbox();
     pending = null;
     reviewed = null;
-    rpc.reply('wiki.list', (_) {
-      return {
-        'pages': [
-          {'path': _path, 'title': 'Profile', 'summary': 'Owner'},
+    inbox.session
+      ..reply<WikiListView>(
+        #wikiList,
+        (_) => WikiListView(
+          pages: const [
+            WikiPageView(path: _path, title: 'Profile', summary: 'Owner'),
+          ],
+          pendingBatch: pending,
+        ),
+      )
+      ..reply<List<WikiHitView>>(
+        #wikiSearch,
+        (_) => const [
+          WikiHitView(
+            path: _path,
+            title: 'Profile',
+            snippet: 'Matching excerpt',
+          ),
         ],
-        'pending_batch': pending,
-      };
-    });
-    rpc.reply(
-      'wiki.search',
-      (_) => {
-        'hits': [
-          {'path': _path, 'title': 'Profile', 'snippet': 'Matching excerpt'},
-        ],
-      },
-    );
-    rpc.reply('wiki.add', (_) => {'id': 'raw:1', 'path': 'raw/memo'});
+      )
+      ..reply<void>(#wikiAdd, (_) => null);
   });
-  tearDown(() => rpc.events.close());
-
-  List<JsonObject> callsTo(String method) => [
-    for (final (name, params) in rpc.calls)
-      if (name == method) params,
-  ];
+  tearDown(() => inbox.dispose());
 
   Future<void> mount(WidgetTester tester, Widget body) async {
     await tester.pumpWidget(
@@ -60,7 +60,7 @@ void main() {
   }
 
   Future<void> browse(WidgetTester tester) async {
-    final model = WikiModel(rpc.call, rpc.events.stream);
+    final model = WikiModel(inbox.rpc, inbox.events.stream);
     addTearDown(model.dispose);
     await mount(
       tester,
@@ -75,10 +75,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     await tester.enterText(search, 'profile');
     await tester.pump(const Duration(milliseconds: 249));
-    expect(callsTo('wiki.search'), isEmpty);
+    expect(inbox.calls(#wikiSearch), isEmpty);
     await tester.pump(const Duration(milliseconds: 1));
-    expect(callsTo('wiki.search'), [
-      {'query': 'profile', 'limit': 30},
+    expect(inbox.calls(#wikiSearch), [
+      {#query: 'profile', #limit: 30},
     ]);
     expect(find.text('Matching excerpt'), findsOneWidget);
   });
@@ -93,7 +93,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 250));
     expect(find.text('Matching excerpt'), findsNothing);
     expect(find.text('Owner'), findsOneWidget);
-    expect(callsTo('wiki.search'), hasLength(1));
+    expect(inbox.calls(#wikiSearch), hasLength(1));
   });
 
   testWidgets('pending_banner_opens_review', (tester) async {
@@ -107,13 +107,9 @@ void main() {
   testWidgets('front_matter_collapsed', (tester) async {
     const front = 'title = "Profile"';
     const body = '# Plain **Markdown**\n';
-    rpc.reply('wiki.show', (params) {
-      expect(params, {'path': _path, 'hash_only': false});
-      return {
-        'path': _path,
-        'content': '+++\r\n$front\r\n+++\r\n$body',
-        'hash': 'a',
-      };
+    inbox.session.reply<WikiShowView>(#wikiShow, (call) {
+      expect(call.namedArguments, {#path: _path, #hashOnly: false});
+      return const WikiShowView(content: '+++\r\n$front\r\n+++\r\n$body');
     });
     await browse(tester);
     await tester.tap(find.text('Profile'));
@@ -141,12 +137,25 @@ void main() {
     expect(find.text('Owner'), findsOneWidget);
   });
 
+  testWidgets('page_without_content_reads_as_empty', (tester) async {
+    inbox.session.reply<WikiShowView>(#wikiShow, (_) => const WikiShowView());
+    await browse(tester);
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    expect(find.text('Owner'), findsNothing);
+    expect(find.byTooltip('뒤로'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byTooltip('뒤로'));
+    await tester.pumpAndSettle();
+    expect(find.text('Owner'), findsOneWidget);
+  });
+
   Future<void> openAdd(WidgetTester tester) async {
     await mount(
       tester,
       Builder(
         builder: (context) => TextButton(
-          onPressed: () => unawaited(showWikiAddSheet(context, call: rpc.call)),
+          onPressed: () => unawaited(showWikiAddSheet(context, rpc: inbox.rpc)),
           child: const Text('open'),
         ),
       ),
@@ -162,15 +171,14 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('넣기'));
     await tester.pumpAndSettle();
-    expect(callsTo('wiki.add').single, {
-      'key': {
-        'caller': {'terminal': 0},
-        'request_id': isNotEmpty,
-      },
-      'kind': 'text',
-      'name': 'Meeting',
-      'text': 'Note',
-    });
+    final add = inbox.calls(#wikiAdd).single;
+    expect(add[#requestId], isNotEmpty);
+    expect(
+      add[#input],
+      isA<WikiAddInput_Text>()
+          .having((input) => input.name, 'name', 'Meeting')
+          .having((input) => input.text, 'text', 'Note'),
+    );
     expect(find.text('넣었어요. 오늘 정리 때 반영돼요'), findsOneWidget);
   });
 
@@ -186,42 +194,41 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('넣기'));
     await tester.pumpAndSettle();
-    expect(callsTo('wiki.add').single, {
-      'key': {
-        'caller': {'terminal': 0},
-        'request_id': isNotEmpty,
-      },
-      'kind': 'url',
-      'name': 'Docs',
-      'url': 'https://example.com',
-    });
+    final add = inbox.calls(#wikiAdd).single;
+    expect(add[#requestId], isNotEmpty);
+    expect(
+      add[#input],
+      isA<WikiAddInput_Url>()
+          .having((input) => input.name, 'name', 'Docs')
+          .having((input) => input.url, 'url', 'https://example.com'),
+    );
   });
 
   testWidgets('wiki_event_reloads_list', (tester) async {
     await browse(tester);
     pending = 42;
-    rpc.events.add({'type': 'wiki', 'kind': 'batch_ready', 'batch': 42});
+    inbox.events.add({'type': 'wiki', 'kind': 'batch_ready', 'batch': 42});
     await tester.pumpAndSettle();
-    expect(callsTo('wiki.list'), hasLength(2));
+    expect(inbox.calls(#wikiList), hasLength(2));
     expect(find.text('검토하기'), findsOneWidget);
     pending = null;
-    rpc.events.add({'type': 'wiki', 'kind': 'applied', 'batch': 42});
+    inbox.events.add({'type': 'wiki', 'kind': 'applied', 'batch': 42});
     await tester.pumpAndSettle();
-    expect(callsTo('wiki.list'), hasLength(3));
-    expect(callsTo('wiki.list'), everyElement(isEmpty));
+    expect(inbox.calls(#wikiList), hasLength(3));
+    expect(inbox.calls(#wikiList), everyElement(isEmpty));
     expect(find.text('검토하기'), findsNothing);
   });
 
   testWidgets('dispose_cancels_timer_and_events', (tester) async {
-    final model = WikiModel(rpc.call, rpc.events.stream);
+    final model = WikiModel(inbox.rpc, inbox.events.stream);
     await tester.pump();
-    expect(rpc.events.hasListener, isTrue);
+    expect(inbox.events.hasListener, isTrue);
     model.search('profile');
     model.dispose();
-    expect(rpc.events.hasListener, isFalse);
-    rpc.events.add({'type': 'wiki', 'kind': 'rejected', 'batch': 42});
+    expect(inbox.events.hasListener, isFalse);
+    inbox.events.add({'type': 'wiki', 'kind': 'rejected', 'batch': 42});
     await tester.pump(const Duration(milliseconds: 250));
-    expect(callsTo('wiki.search'), isEmpty);
-    expect(callsTo('wiki.list'), hasLength(1));
+    expect(inbox.calls(#wikiSearch), isEmpty);
+    expect(inbox.calls(#wikiList), hasLength(1));
   });
 }
