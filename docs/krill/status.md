@@ -110,6 +110,15 @@
 - 스크립트가 멈춘 뒤 나머지 단계를 따로 돌렸다: `cargo build -p krill-daemon` 통과, `cargo test -p krill-desktop` 60개 통과(단위 53, 데몬 연동 7), `cargo test -p krill-client` 84개 통과, `cargo deny check` 통과(advisories·bans·licenses·sources).
 - `cargo build --release -p krill-desktop`: 경고 없이 통과.
 
+### 최종 검토 뒤 고친 것
+
+브랜치 전체 검토에서 병합 전에 고칠 것 세 가지가 나와 고쳤다. 각 수정은 실패하는 시험을 먼저 확인했다.
+
+- 탭을 닫을 때 "터미널 N개가 아직 종료 중입니다" 안내가 이웃 탭이 붙자마자 지워졌다. 안내 규칙을 `Banner`(`banner.rs`)로 모아, 붙이기 성공은 안내를 지우지 않는다.
+- 재시도하지 않는 배치 실패(예: `request_conflict`, 저장소 오류) 뒤 띄운 셸이 어느 칸에도 없이 남았다. `SaveError::is_retryable()`을 두고, 재시도하지 않는 모든 실패에서 그 셸을 치운다(`open_terminal_discards_shell_after_request_conflict`).
+- 탭 이름을 바꾸면 기존 이름 뒤에 글자가 붙었다. 입력 칸이 기존 이름을 전체 선택한 채 열리고, Cmd/Ctrl+A와 Cmd/Ctrl+Backspace를 받는다. 고유 제목이 없는 탭은 빈 칸으로 연다.
+- main(`8e4d5356`)에 다시 올린 뒤: `cargo test -p krill-client` 86개, `cargo test -p krill-desktop` 68개 통과, clippy·fmt 통과.
+
 ### 앱 확인
 
 격리 데몬(`KRILL_HOME`·`KRILL_SESSION`을 `/tmp` 아래로 지정)으로 디버그 앱을 띄우고 `orca computer`로 조작했다. 레이아웃은 작은 시험 클라이언트로 `layout.get`을 불러 대조했다.
@@ -136,7 +145,7 @@
 - 실제 키보드로 한글 조합 확인(탭 이름 입력, 앱 시작 직후 터미널).
 - 원격 Windows 호스트 셸: 3a는 원격에 `/bin/sh -l`을 쓴다. Windows 원격 호스트를 어떻게 다룰지는 3a 밖의 열린 항목이고, 코디네이터를 거쳐 사용자 결정을 기다린다.
 - 위 데몬 시험 실패 12개와 남은 시험 데몬 정리.
-- 작은 후속: 탭 줄과 공간 목록에 스크롤이 없다. 한 줄 입력 필드는 끝에 붙이기와 Backspace만 되고 전체 선택·커서 이동이 없다.
+- 작은 후속: 탭 줄과 공간 목록에 스크롤이 없다. 한 줄 입력 필드에 마우스로 커서 놓기와 Delete 키가 없다. 다른 동작이 도는 동안 누른 동작은 안내 없이 버려진다.
 - 3b(스크롤백·선택·복사·붙여넣기·글자 크기), 3c(에이전트 구역·레일·명령 팔레트·이동·토스트·워크트리 전환), 3d(기계 전환·폰 크기 띠·끊김 표시·Windows 한글 IME·메모리 재측정).
 
 ## 2026-12-13 Rust 데스크톱 한글 간격과 제목 표시줄
