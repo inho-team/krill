@@ -58,6 +58,7 @@
 **겹치는 파일과 정리 규칙:**
 
 - `krill-protocol`의 새 타입, 마이그레이션, 새 모듈 선언(`pub mod`/`mod`)은 4A가 모두 만든다. 이후 묶음은 프로토콜 파일과 `migrations.rs`를 고치지 않는다. 고쳐야 하면 코디네이터에게 먼저 묻는다(성숙도 계획 "계약").
+- 각 처리기를 구현하는 묶음은 그때만 해당 메서드를 `krill-protocol/src/api.rs`의 `METHODS`에 등록한다.
 - `crates/krill-daemon/src/server/methods.rs`와 `methods/wiki.rs`의 라우팅 줄은 4A가 넣는다. 각 묶음은 자기 처리기 파일 안만 채운다.
 - `krill-ai/src/wiki/ledger.rs`는 4F만 고친다. `bots/clock.rs`는 4E만 고친다. `bots/home.rs`는 4H만 고친다. `krill-daemon/src/remote/*`는 4B만 고친다.
 - `krill-daemon/src/share.rs`(모듈 루트)의 `ShareService` 필드는 4A가 정한다. 각 묶음은 자기 하위 모듈의 함수만 더한다.
@@ -92,12 +93,12 @@
 | `remote::PairOffer` | `role: OfferRole`(`Device`/`Host`). URI의 `r=host`는 호스트용에만 붙고, `r`이 없으면 `Device`다 | **비덧붙이기(의도)**: 옛 파서는 `r`을 모르는 인자로 거절하므로, 옛 앱이 호스트 URI로 기기 등록을 하지 못한다. 기기 URI는 바뀌지 않는다 |
 | `sync`(새) | `SyncControl`(태그 `kind`): `Hello(SyncHello)`, `BundleStart { bytes: u64 }`, `BundleEnd { sha256: String }`, `Nothing`, `Done { accepted: Vec<RefTip>, rejected: Vec<RefRejection> }`, `Error { code: String }`. `SyncHello { host_id, refs: Vec<RefTip>, pending_batch: Option<i64> }`, `RefTip { name, commit }`, `RefRejection { name, reason }`. 상수 `SYNC_CHUNK_BYTES = 60 * 1024`, `MAX_SYNC_SESSION_BYTES = 512 * 1024 * 1024`, 프레임 태그 `FRAME_CONTROL = 0`, `FRAME_CHUNK = 1` | 새 모듈 |
 | `hosts`(새) | 메서드 `hosts.offer`, `hosts.join`, `hosts.list`, `hosts.remove`와 각 Params/Result. `HostSummary { id, name, curator: bool, listener: ListenerState, last_sync_at: Option<i64>, unreachable_since: Option<i64>, removed: bool }` | 새 모듈 |
-| `wiki` | 메서드 `wiki.curator_show`, `wiki.curator_handover`, `wiki.curator_takeover`, `wiki.share_status`, `wiki.share_init`, `wiki.share_join`(`dry_run: bool`), `wiki.share_leave`, `wiki.edit_resolve`(`keep`/`revert`). `NoteParams.host: Option<String>`(`#[serde(default)]`). `Branch`(`Shared` / `Host { name }`)와 `ListParams.branch`, `ShowParams.branch`, `SearchHit.branch`(모두 `#[serde(default)]`, 기본 `Shared`). `BatchChange.scope: ChangeScope`(`Shared`/`Host`, 기본 `Shared`), `BatchChange.host: Option<String>`. `ShareStatus { enabled, curator_name, curator_last_seen_at, pending_batch: Option<PendingBatchHint> }`, `PendingBatchHint { id, as_of }` | 필드·메서드는 덧붙이기다. **`Decision::Forwarded` 변형은 비덧붙이기**다. 같은 빌드의 CLI·데스크톱은 함께 갱신하고, 모바일은 JSON 문자열로 받으므로 4L이 표시를 더한다 |
+| `wiki` | 메서드 `wiki.curator_show`, `wiki.curator_handover`, `wiki.curator_takeover`, `wiki.share_status`, `wiki.share_init`, `wiki.share_join`(`dry_run: bool`), `wiki.share_leave`, `wiki.edit_resolve`(`keep`/`revert`). `NoteParams.host: Option<String>`(`#[serde(default)]`). `Branch`(`Shared` / `Host { name }`)와 `ListParams.branch`, `ShowParams.branch`, `SearchHit.branch`(모두 `#[serde(default)]`, 기본 `Shared`). `BatchChange.scope: ChangeScope`(`Shared`/`Host`, 기본 `Shared`), `BatchChange.host: Option<String>`. `ShareStatus { enabled, curator_id: Option<String>, curator_name, curator_last_seen_at, pending_batch: Option<PendingBatchHint> }(이전 응답에 없는 `curator_id`는 `#[serde(default)]`로 읽는다)`, `PendingBatchHint { id, as_of }` | 필드·메서드는 덧붙이기다. **`Decision::Forwarded` 변형은 비덧붙이기**다. 같은 빌드의 CLI·데스크톱은 함께 갱신하고, 모바일은 JSON 문자열로 받으므로 4L이 표시를 더한다 |
 | 이벤트 | `hosts.changed`, `wiki.synced { refs: Vec<String> }` | 덧붙이기 |
 | `errors` | `wiki_not_curator`(data: 담당 이름), `wiki_share_off`, `wiki_share_pending_batch`, `wiki_branch_ambiguous`, `wiki_curator_no_secretary`, `wiki_curator_reachable`, `host_not_found`, `host_limit`, `host_offer_role`, `git_too_old` | 덧붙이기 |
 
 - 호스트 갈래 변경의 경로는 묶음 파일·원장·와이어에서 모두 `hosts/<host-name>/pages/<…>.md`로 쓴다. 디스크 배치(`~/krill/hosts/<name>/pages/`)와 같아 비서와 사람이 같은 경로를 본다. 공용 페이지 경로(`pages/…`)와 겹치지 않으므로 `wiki_changes`의 `UNIQUE(batch_id, path)`와 `BatchApplyParams.exclude: Vec<String>`를 그대로 쓴다. 원장의 `host` 열에는 이름이 아니라 호스트 id를 둔다(이름은 바뀔 수 있다).
-- `hello.PROTOCOL`은 올리지 않는다. 새 메서드는 hello의 메서드 목록으로 확인한다.
+- `hello.PROTOCOL`은 올리지 않는다. 4A는 새 메서드의 이름 상수를 정의한다. 각 메서드는 처리기가 구현된 뒤부터 hello의 메서드 목록에서 확인할 수 있다.
 
 **마이그레이션 12(`SHARED_WIKI_SCHEMA`):**
 - `hosts(id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, public_key BLOB NOT NULL UNIQUE, addresses TEXT NOT NULL DEFAULT '[]', paired_at INTEGER NOT NULL, paired_via TEXT, removed_at INTEGER) STRICT`
@@ -478,7 +479,7 @@
 
 **인터페이스:**
 - Consumes: 4A 타입(`ShareStatus`, `HostSummary`, `Branch`, `Decision::Forwarded`), 4B `hosts.*`, 4J `wiki.curator_*`, 4K `wiki.share_status`.
-- Produces(bridge): `wiki_share_banner(status: ShareStatus, now: i64) -> BannerState`. `BannerState`는 `None`, `CuratorHere { batch }`, `ReviewOnCurator { curator_name, as_of_hours, machine_id: Option<String> }`, `CuratorAsleep { curator_name }`, `PairCurator { curator_name }` 중 하나다. `machine_id`는 `api/machines.rs`의 `MachineInfo.id`다. bridge는 자기 머신 등록부에 있는 각 머신의 데몬 공개키로 `h_` id를 계산해 담당 호스트 id와 맞춘다. 데몬 공개키는 Dart로 내보내지 않는다. `branch_choices(hosts: Vec<HostSummary>, self_id: String) -> Vec<BranchChoice>`도 둔다.
+- Produces(bridge): `wiki_share_banner(status: ShareStatus, now: i64) -> BannerState`. `BannerState`는 `None`, `CuratorHere { batch }`, `ReviewOnCurator { curator_name, as_of_hours, machine_id: Option<String> }`, `CuratorAsleep { curator_name }`, `PairCurator { curator_name }` 중 하나다. `machine_id`는 `api/machines.rs`의 `MachineInfo.id`다. bridge는 자기 머신 등록부에 있는 각 머신의 데몬 공개키로 `h_` id를 계산해 `ShareStatus.curator_id`와 맞춘다. 데몬 공개키는 Dart로 내보내지 않는다. `branch_choices(hosts: Vec<HostSummary>, self_id: String) -> Vec<BranchChoice>`도 둔다.
 
 **단계:**
 - [ ] 시험을 먼저 쓴다(bridge). `banner_review_on_curator_shows_hours`, `banner_pair_when_curator_not_paired`, `banner_none_when_share_off`, `host_id_from_daemon_key_matches_daemon`.

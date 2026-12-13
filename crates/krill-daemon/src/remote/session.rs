@@ -152,6 +152,7 @@ fn authorize(
                     device_id: device.id,
                 },
             )),
+            Intro::PairHost { .. } | Intro::ResumeHost => Ok(rejected("host_mode_unsupported")),
         })
         .map_err(io::Error::other)
 }

@@ -34,6 +34,52 @@ fn desktop(daemon: &mut Daemon) -> Client {
     connect_as(daemon, Some("desktop"))
 }
 
+#[test]
+fn share_methods_report_unknown_until_implemented() {
+    use krill_client::{Client as RpcClient, ClientError, ConnectOptions};
+    use krill_protocol::api::Empty;
+
+    let mut daemon = Daemon::stopped();
+    daemon.start_configured("rpc-test", |command, home| {
+        let _command = command
+            .env("KRILL_BOTS_DIR", home.join("bots"))
+            .env("KRILL_HOSTS_DIR", home.join("hosts"));
+    });
+    drop(daemon.connect());
+    let mut options = ConnectOptions::new(
+        daemon.paths.clone(),
+        env!("CARGO_BIN_EXE_krill-daemon").into(),
+    );
+    options.autostart = false;
+    let client = RpcClient::connect_as(&options, Some("desktop")).unwrap();
+    let advertised = &client.hello().unwrap().methods;
+    for method in [
+        "hosts.offer",
+        "hosts.join",
+        "hosts.list",
+        "hosts.remove",
+        "wiki.curator_show",
+        "wiki.curator_handover",
+        "wiki.curator_takeover",
+        "wiki.share_status",
+        "wiki.share_init",
+        "wiki.share_join",
+        "wiki.share_leave",
+        "wiki.edit_resolve",
+    ] {
+        assert!(!advertised.iter().any(|name| name == method), "{method}");
+        let error = client.call::<_, Value>(method, &Empty {}).unwrap_err();
+        assert!(
+            matches!(error, ClientError::Rpc(ref rpc) if
+                rpc.code == -32601 && rpc.message == "method_not_found"),
+            "{method}: {error}"
+        );
+    }
+    drop(client);
+    daemon.sigterm();
+    daemon.wait();
+}
+
 fn root(fixture: &Launcher) -> PathBuf {
     fixture.daemon.home.join("wiki")
 }

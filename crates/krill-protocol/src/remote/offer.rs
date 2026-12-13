@@ -1,13 +1,28 @@
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use std::net::SocketAddr;
 
+use serde::{Deserialize, Serialize};
+
 use super::RemoteError;
 
 const PREFIX: &str = "krill://pair?";
 
+/// Peer role that may redeem a pairing offer.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OfferRole {
+    /// A device authorized for remote RPC.
+    #[default]
+    Device,
+    /// A daemon peer authorized for shared wiki synchronization.
+    Host,
+}
+
 /// A short-lived credential and the information needed to reach its daemon.
 #[derive(PartialEq, Eq)]
 pub struct PairOffer {
+    /// Which kind of peer can redeem this offer.
+    pub role: OfferRole,
     /// Candidate socket addresses, in connection order.
     pub addresses: Vec<String>,
     /// Public half of the daemon's static key.
@@ -21,8 +36,12 @@ pub struct PairOffer {
 impl PairOffer {
     /// Encode the offer as a version-one pairing URI.
     pub fn to_uri(&self) -> String {
+        let role = match self.role {
+            OfferRole::Device => "",
+            OfferRole::Host => "&r=host",
+        };
         format!(
-            "{PREFIX}v=1&a={}&k={}&s={}&e={}",
+            "{PREFIX}v=1&a={}&k={}&s={}&e={}{role}",
             self.addresses.join(","),
             URL_SAFE_NO_PAD.encode(self.daemon_key),
             URL_SAFE_NO_PAD.encode(self.secret),
@@ -38,8 +57,8 @@ impl PairOffer {
         let query = uri
             .strip_prefix(PREFIX)
             .ok_or_else(|| invalid("expected krill://pair"))?;
-        let (mut version, mut addresses, mut key, mut secret, mut expiry) =
-            (None, None, None, None, None);
+        let (mut version, mut addresses, mut key, mut secret, mut expiry, mut role) =
+            (None, None, None, None, None, None);
         for parameter in query.split('&') {
             let (field, value) = parameter
                 .split_once('=')
@@ -50,6 +69,7 @@ impl PairOffer {
                 "k" => &mut key,
                 "s" => &mut secret,
                 "e" => &mut expiry,
+                "r" => &mut role,
                 _ => return Err(invalid("unrecognized parameter")),
             };
             if slot.replace(value).is_some() {
@@ -60,6 +80,11 @@ impl PairOffer {
             return Err(invalid("unsupported version"));
         }
         Ok(Self {
+            role: match role {
+                None => OfferRole::Device,
+                Some("host") => OfferRole::Host,
+                Some(_) => return Err(invalid("invalid role")),
+            },
             addresses: parse_addresses(addresses)?,
             daemon_key: parse_key(key)?,
             secret: parse_key(secret)?,

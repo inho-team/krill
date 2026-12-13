@@ -14,9 +14,11 @@ const MIGRATIONS: &[(i64, &str)] = &[
     (9, BOT_MEMORY_SCHEMA),
     (ORCH_TIERS_VERSION, ORCH_TIERS_SCHEMA),
     (11, ORCH_RECOVERY_SCHEMA),
+    (SHARED_WIKI_VERSION, SHARED_WIKI_SCHEMA),
 ];
 
 const ORCH_TIERS_VERSION: i64 = 10;
+const SHARED_WIKI_VERSION: i64 = 12;
 
 const ORCH_RECOVERY_SCHEMA: &str = r"
 ALTER TABLE dispatches ADD COLUMN stop_generation INTEGER;
@@ -28,7 +30,7 @@ ALTER TABLE job_runs ADD COLUMN manual INTEGER NOT NULL DEFAULT 0 CHECK (manual 
 
 pub(super) fn apply(connection: &mut Connection) -> Result<(), StoreError> {
     let current = connection.pragma_query_one::<i64>(None, "user_version")?;
-    if current >= ORCH_TIERS_VERSION {
+    if current >= SHARED_WIKI_VERSION {
         return apply_pending(connection, false);
     }
 
@@ -673,6 +675,105 @@ ALTER TABLE inbox_new RENAME TO inbox;
 CREATE INDEX inbox_open ON inbox(id) WHERE done_at IS NULL;
 ";
 
+const SHARED_WIKI_SCHEMA: &str = r"
+CREATE TABLE hosts (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    public_key BLOB NOT NULL UNIQUE,
+    addresses TEXT NOT NULL DEFAULT '[]',
+    paired_at INTEGER NOT NULL,
+    paired_via TEXT,
+    removed_at INTEGER
+) STRICT;
+
+CREATE TABLE host_sync (
+    host_id TEXT PRIMARY KEY REFERENCES hosts(id),
+    tips TEXT NOT NULL DEFAULT '[]',
+    last_ok_at INTEGER,
+    last_try_at INTEGER,
+    retry_at INTEGER,
+    backoff_secs INTEGER,
+    unreachable_since INTEGER,
+    curator_pending_batch INTEGER,
+    curator_seen_at INTEGER
+) STRICT;
+CREATE INDEX host_sync_due ON host_sync(retry_at) WHERE retry_at IS NOT NULL;
+
+ALTER TABLE pair_offers ADD COLUMN role TEXT NOT NULL DEFAULT 'device'
+    CHECK (role IN ('device', 'host'));
+ALTER TABLE wiki_batches ADD COLUMN handed_over_at INTEGER;
+
+CREATE TABLE wiki_notes_new (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at INTEGER NOT NULL,
+    actor TEXT NOT NULL,
+    source TEXT,
+    body TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'used', 'dropped', 'forwarded', 'resolved')),
+    batch_id INTEGER REFERENCES wiki_batches(id),
+    origin_host TEXT,
+    origin_id INTEGER,
+    UNIQUE (origin_host, origin_id)
+) STRICT;
+INSERT INTO wiki_notes_new (id, at, actor, source, body, status, batch_id)
+    SELECT id, at, actor, source, body, status, batch_id FROM wiki_notes;
+
+CREATE TABLE wiki_raw_new (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    path TEXT UNIQUE,
+    kind TEXT NOT NULL CHECK (kind IN ('file', 'url', 'text')),
+    name TEXT NOT NULL,
+    added_at INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'used', 'dropped', 'forwarded', 'resolved')),
+    batch_id INTEGER REFERENCES wiki_batches(id),
+    origin_host TEXT,
+    origin_id INTEGER,
+    UNIQUE (origin_host, origin_id)
+) STRICT;
+INSERT INTO wiki_raw_new (id, path, kind, name, added_at, status, batch_id)
+    SELECT id, path, kind, name, added_at, status, batch_id FROM wiki_raw;
+
+CREATE TABLE wiki_changes_new (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    batch_id INTEGER NOT NULL REFERENCES wiki_batches(id),
+    path TEXT NOT NULL,
+    op TEXT NOT NULL CHECK (op IN ('create', 'update', 'delete')),
+    base_hash TEXT,
+    content TEXT,
+    reason TEXT NOT NULL,
+    decision TEXT
+        CHECK (decision IS NULL OR decision IN ('applied', 'excluded', 'conflict', 'forwarded')),
+    scope TEXT NOT NULL DEFAULT 'shared' CHECK (scope IN ('shared', 'host')),
+    host TEXT,
+    CHECK ((scope = 'host') = (host IS NOT NULL)),
+    CHECK ((base_hash IS NULL) = (op = 'create') AND (content IS NULL) = (op = 'delete')),
+    UNIQUE (batch_id, path)
+) STRICT;
+INSERT INTO wiki_changes_new (id, batch_id, path, op, base_hash, content, reason, decision)
+    SELECT id, batch_id, path, op, base_hash, content, reason, decision FROM wiki_changes;
+
+-- Keep historical ID high-water marks even when the largest ID has been deleted.
+DELETE FROM sqlite_sequence
+    WHERE name IN ('wiki_notes_new', 'wiki_raw_new', 'wiki_changes_new');
+INSERT INTO sqlite_sequence (name, seq)
+    SELECT name || '_new', seq FROM sqlite_sequence
+    WHERE name IN ('wiki_notes', 'wiki_raw', 'wiki_changes');
+
+DROP TABLE wiki_changes;
+DROP TABLE wiki_raw;
+DROP TABLE wiki_notes;
+ALTER TABLE wiki_notes_new RENAME TO wiki_notes;
+ALTER TABLE wiki_raw_new RENAME TO wiki_raw;
+ALTER TABLE wiki_changes_new RENAME TO wiki_changes;
+
+CREATE INDEX wiki_notes_open ON wiki_notes(id) WHERE status = 'pending';
+CREATE INDEX wiki_notes_batch ON wiki_notes(batch_id) WHERE batch_id IS NOT NULL;
+CREATE INDEX wiki_raw_open ON wiki_raw(id) WHERE status = 'pending';
+CREATE INDEX wiki_raw_batch ON wiki_raw(batch_id) WHERE batch_id IS NOT NULL;
+";
+
 #[cfg(test)]
 mod tests {
     use super::{
@@ -951,7 +1052,84 @@ mod tests {
         let mut connection = Connection::open_in_memory()?;
         apply(&mut connection)?;
         let version = connection.pragma_query_one::<i64>(None, "user_version")?;
-        assert_eq!(Some(version), MIGRATIONS.last().map(|&(latest, _)| latest));
+        assert_eq!(version, 12);
+        Ok(())
+    }
+
+    #[test]
+    fn migrates_v11_wiki_rows_to_shared_schema() -> Result<(), super::StoreError> {
+        let mut connection = Connection::open_in_memory()?;
+        for &(version, sql) in MIGRATIONS.iter().filter(|&&(version, _)| version <= 11) {
+            connection.execute_batch(sql)?;
+            connection.pragma_update(None, "user_version", version)?;
+        }
+        connection.pragma_update(None, "foreign_keys", true)?;
+        connection.execute_batch(
+            "INSERT INTO pair_offers (secret_hash, expires_at) VALUES (zeroblob(32), 99);
+             INSERT INTO wiki_batches (id, created_at, created_by) VALUES (1, 1, 'sec');
+             INSERT INTO wiki_notes (id, at, actor, body, status, batch_id) VALUES
+                (1, 1, 'me', 'first', 'used', 1), (2, 2, 'me', 'second', 'pending', NULL),
+                (3, 3, 'me', 'third', 'dropped', 1), (9, 9, 'me', 'deleted', 'pending', NULL);
+             DELETE FROM wiki_notes WHERE id = 9;
+             INSERT INTO wiki_raw (id, path, kind, name, added_at, status, batch_id) VALUES
+                (1, 'raw/one.txt', 'text', 'one', 1, 'used', 1),
+                (2, NULL, 'url', 'two', 2, 'pending', NULL);
+             INSERT INTO wiki_changes (id, batch_id, path, op, content, reason, decision) VALUES
+                (1, 1, 'pages/one.md', 'create', 'one', 'a note', 'applied'),
+                (2, 1, 'pages/two.md', 'create', 'two', 'a source', NULL);
+             INSERT INTO wiki_change_sources (change_id, note_id, raw_id)
+                VALUES (1, 1, NULL), (2, NULL, 1);
+             INSERT INTO wiki_dismissals (batch_id, note_id) VALUES (1, 3);",
+        )?;
+
+        apply(&mut connection)?;
+        assert_eq!(
+            connection.pragma_query_one::<i64>(None, "user_version")?,
+            12
+        );
+        assert!(connection.pragma_query_one::<bool>(None, "foreign_keys")?);
+        let mut foreign_keys = connection.prepare("PRAGMA foreign_key_check")?;
+        assert!(foreign_keys.query([])?.next()?.is_none());
+
+        for (query, count) in [
+            ("SELECT COUNT(*) FROM wiki_notes", 3),
+            ("SELECT COUNT(*) FROM wiki_raw", 2),
+            ("SELECT COUNT(*) FROM wiki_batches", 1),
+            ("SELECT COUNT(*) FROM wiki_changes", 2),
+            ("SELECT COUNT(*) FROM wiki_change_sources", 2),
+            ("SELECT COUNT(*) FROM wiki_dismissals", 1),
+            (
+                "SELECT COUNT(*) FROM wiki_notes WHERE origin_host IS NULL AND origin_id IS NULL",
+                3,
+            ),
+            (
+                "SELECT COUNT(*) FROM wiki_raw WHERE origin_host IS NULL AND origin_id IS NULL",
+                2,
+            ),
+            (
+                "SELECT COUNT(*) FROM wiki_batches WHERE handed_over_at IS NULL",
+                1,
+            ),
+            (
+                "SELECT COUNT(*) FROM wiki_changes WHERE scope = 'shared' AND host IS NULL",
+                2,
+            ),
+            ("SELECT COUNT(*) FROM pair_offers WHERE role = 'device'", 1),
+            (
+                "SELECT seq FROM sqlite_sequence WHERE name = 'wiki_notes'",
+                9,
+            ),
+            (
+                "SELECT COUNT(*) FROM wiki_changes WHERE decision = 'applied' AND id = 1",
+                1,
+            ),
+        ] {
+            assert_eq!(
+                connection.query_row(query, [], |row| row.get::<_, i64>(0))?,
+                count,
+                "{query}"
+            );
+        }
         Ok(())
     }
 

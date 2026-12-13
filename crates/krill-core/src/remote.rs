@@ -1,5 +1,8 @@
 //! Remote identity and persistent device registration.
 
+pub mod host_sync;
+pub mod hosts;
+
 use std::fmt::Write as _;
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::{self, Read, Write};

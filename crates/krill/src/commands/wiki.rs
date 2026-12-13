@@ -96,6 +96,7 @@ pub(super) fn execute(action: Action, json: bool) -> Result<(), Error> {
             let request = wire::NoteParams {
                 key: key(),
                 body: text,
+                host: None,
             };
             show_note(&mutate(wire::WIKI_NOTE, &request)?, json)
         }
@@ -103,11 +104,12 @@ pub(super) fn execute(action: Action, json: bool) -> Result<(), Error> {
             let request = add_request(args)?;
             show_added(&mutate(wire::WIKI_ADD, &request)?, json)
         }
-        Action::List => show_list(&read(wire::WIKI_LIST, &wire::ListParams {})?, json),
+        Action::List => show_list(&read(wire::WIKI_LIST, &wire::ListParams::default())?, json),
         Action::Show { path, hash } => {
             let request = wire::ShowParams {
                 path,
                 hash_only: hash,
+                branch: wire::Branch::Shared,
             };
             show_page(&read(wire::WIKI_SHOW, &request)?, hash, json)
         }
@@ -367,6 +369,7 @@ const fn decision(decision: Decision) -> &'static str {
         Decision::Applied => "적용",
         Decision::Excluded => "제외",
         Decision::Conflict => "충돌",
+        Decision::Forwarded => "넘김",
     }
 }
 
