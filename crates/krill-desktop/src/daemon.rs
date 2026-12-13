@@ -137,15 +137,9 @@ fn shell_argv() -> Vec<String> {
 }
 
 fn entry(info: &TermInfo) -> TermEntry {
-    let title = info
-        .label
-        .clone()
-        .filter(|label| !label.is_empty())
-        .or_else(|| info.agent.map(|agent| format!("{agent:?}")))
-        .unwrap_or_else(|| format!("터미널 {}", info.id));
     TermEntry {
         id: info.id,
-        title,
+        title: crate::model::terminal_title(info),
         running: matches!(info.state, TermState::Starting | TermState::Running),
     }
 }
