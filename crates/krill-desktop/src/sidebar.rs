@@ -155,33 +155,17 @@ fn space_row(
         .into_any_element()
 }
 
-/// Draws the terminal list with a button for a new terminal.
+/// Draws the terminal list.
 fn terminals(
     terms: &[TrackedTerm],
     selected: Option<TermId>,
     cx: &mut Context<'_, Workspace>,
 ) -> impl IntoElement + use<> {
-    div()
-        .flex()
-        .flex_col()
-        .gap_1()
-        .child(
-            div()
-                .id("new-terminal")
-                .px_2()
-                .py_1()
-                .rounded_md()
-                .bg(rgb(GLYPH))
-                .hover(|style| style.bg(rgb(BUTTON_HOVER)))
-                .cursor_pointer()
-                .child("+ 새 터미널")
-                .on_click(cx.listener(|this, _, window, cx| this.new_terminal(window, cx))),
-        )
-        .children(
-            terms
-                .iter()
-                .map(|term| item(term, selected == Some(term.info.id), cx)),
-        )
+    div().flex().flex_col().gap_1().children(
+        terms
+            .iter()
+            .map(|term| item(term, selected == Some(term.info.id), cx)),
+    )
 }
 
 fn item(

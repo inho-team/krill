@@ -19,6 +19,7 @@ use krill_client::attach::Stream;
 use krill_client::layout::{edit, new_layout_id, save};
 use krill_client::watch::{Connector, Phase, WatchSnapshot};
 use krill_client::{Client, ConnectOptions};
+use krill_desktop::actions::{self, ActionKind, Finished, PaneRef, PendingAction};
 use krill_desktop::daemon;
 use krill_desktop::feed::{self, FeedState};
 use krill_desktop::grid::TermGrid;
@@ -27,7 +28,7 @@ use krill_desktop::machine::{self, Machine};
 use krill_desktop::model;
 use krill_desktop::terminal_view;
 use krill_protocol::api::{self, Empty, KillParams, LsResult, TermState};
-use krill_protocol::layout::{LAYOUT_GET, Layout};
+use krill_protocol::layout::{LAYOUT_GET, Layout, SplitDir};
 use krill_protocol::paths::SessionPaths;
 
 static NEXT: AtomicU32 = AtomicU32::new(0);
@@ -271,4 +272,107 @@ fn writer_delivers_input_off_the_caller_thread() {
     writer.send(b"exit\r".to_vec()).unwrap();
     // Waiting for the shell to end keeps its holder from outliving the test daemon.
     wait_for(|| matches!(*feed.state.lock().unwrap(), FeedState::Ended(_)).then_some(()));
+}
+
+fn running_ids(client: &Client) -> Vec<api::TermId> {
+    let listed: LsResult = client.call(api::LS, &Empty {}).unwrap();
+    listed
+        .terms
+        .iter()
+        .filter(|info| matches!(info.state, TermState::Starting | TermState::Running))
+        .map(|info| info.id)
+        .collect()
+}
+
+fn opened(client: &Client, pending: &mut PendingAction, base: &Layout) -> (api::TermId, Layout) {
+    match actions::run(client, pending, base, false).unwrap() {
+        Finished::Opened { term, layout, .. } => Some((term, layout)),
+        Finished::Closed { .. } => None,
+    }
+    .unwrap()
+}
+
+fn closed(client: &Client, pending: &mut PendingAction, base: &Layout) -> Layout {
+    match actions::run(client, pending, base, false).unwrap() {
+        Finished::Closed { layout, .. } => Some(layout),
+        Finished::Opened { .. } => None,
+    }
+    .unwrap()
+}
+
+#[test]
+fn new_tab_split_close_leaves_no_terminals() {
+    let (_daemon, client) = isolated();
+    let base: Layout = client.call(LAYOUT_GET, &Empty {}).unwrap();
+    let space = new_layout_id().unwrap();
+    let layout = save::apply(&client, &base, &actions::new_space("/tmp", space.clone())).unwrap();
+    assert_eq!(layout.spaces[0].name, "tmp");
+
+    let tab = new_layout_id().unwrap();
+    let mut new_tab = PendingAction::new(ActionKind::NewTab {
+        space,
+        tab: tab.clone(),
+        cwd: "/tmp".into(),
+    })
+    .unwrap();
+    let (first, layout) = opened(&client, &mut new_tab, &layout);
+    let root = layout.spaces[0].tabs[0].root.clone();
+    assert_eq!(edit::panes(&root), vec![(vec![], Some(first))]);
+
+    let mut split = PendingAction::new(ActionKind::Split {
+        tab: tab.clone(),
+        pane: PaneRef {
+            path: Vec::new(),
+            term: Some(first),
+            root,
+        },
+        dir: SplitDir::Row,
+        cwd: "/tmp".into(),
+    })
+    .unwrap();
+    let (second, layout) = opened(&client, &mut split, &layout);
+    let root = layout.spaces[0].tabs[0].root.clone();
+    assert_eq!(
+        edit::panes(&root),
+        vec![(vec![0], Some(first)), (vec![1], Some(second))]
+    );
+
+    let mut close_pane = PendingAction::new(ActionKind::Close {
+        tab: tab.clone(),
+        pane: Some(PaneRef {
+            path: vec![1],
+            term: Some(second),
+            root,
+        }),
+    })
+    .unwrap();
+    let layout = closed(&client, &mut close_pane, &layout);
+    assert_eq!(
+        edit::panes(&layout.spaces[0].tabs[0].root),
+        vec![(vec![], Some(first))]
+    );
+
+    let mut close_tab = PendingAction::new(ActionKind::Close { tab, pane: None }).unwrap();
+    let layout = closed(&client, &mut close_tab, &layout);
+    assert_eq!(layout.spaces[0].tabs, []);
+
+    let deadline = Instant::now() + TIMEOUT;
+    let mut left = running_ids(&client);
+    while !left.is_empty() && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(50));
+        left = running_ids(&client);
+    }
+    // A shell that ignored the close must still not outlive the test daemon.
+    for &id in &left {
+        let _: Empty = client
+            .call(
+                api::KILL,
+                &KillParams {
+                    id,
+                    signal: Some(9),
+                },
+            )
+            .unwrap();
+    }
+    assert!(left.is_empty(), "terminals still running: {left:?}");
 }

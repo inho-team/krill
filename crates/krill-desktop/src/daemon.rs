@@ -76,14 +76,6 @@ pub fn connect_at(paths: SessionPaths, daemon_exe: PathBuf) -> Result<Client, De
         .map_err(|error| DesktopError::Connect(error.to_string()))
 }
 
-/// Starts the user's login shell in the home directory.
-///
-/// # Errors
-/// Returns [`DesktopError::Rpc`] when the daemon cannot start it.
-pub fn spawn_shell(client: &Client, cols: u16, rows: u16) -> Result<TermId, DesktopError> {
-    spawn(client, shell_argv(), cols, rows)
-}
-
 /// Starts `argv` in the home directory with `TERM=xterm-256color`.
 ///
 /// # Errors
@@ -106,17 +98,6 @@ pub fn spawn(
     };
     let run: RunResult = client.call(api::RUN, &params).map_err(rpc)?;
     Ok(run.id)
-}
-
-fn shell_argv() -> Vec<String> {
-    if cfg!(windows) {
-        vec![std::env::var("COMSPEC").unwrap_or_else(|_| "cmd.exe".into())]
-    } else {
-        let shell = std::env::var("SHELL")
-            .ok()
-            .filter(|shell| !shell.is_empty());
-        vec![shell.unwrap_or_else(|| "/bin/sh".into()), "-l".into()]
-    }
 }
 
 #[expect(

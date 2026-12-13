@@ -1,5 +1,8 @@
 //! Root view: sidebar, the visible tab's split panes and connection state.
 
+mod commands;
+mod new_space;
+
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -11,14 +14,15 @@ use gpui::{
     MouseDownEvent, Render, Subscription, WeakEntity, Window, div, prelude::*, px, rgb,
 };
 use krill_client::Client;
+use krill_client::layout::PanePath;
 use krill_client::layout::edit::{pane_at, pane_path, panes, set_ratio};
 use krill_client::layout::save::{self, SaveError};
-use krill_client::layout::{EditError, PanePath};
 use krill_client::watch::{Phase, TrackedTerm, WatchSnapshot};
 use krill_protocol::api::TermId;
 use krill_protocol::git::{GIT_STATUS, GitStatus, GitStatusParams};
 use krill_protocol::layout::{Layout, Space};
 
+use crate::actions::{self, TerminalQueue};
 use crate::branch::Branches;
 use crate::daemon::{self, DesktopError};
 use crate::grid::color::{BACKGROUND, FOREGROUND};
@@ -30,9 +34,6 @@ use crate::sidebar::{self, Spaces};
 use crate::tab_row::{self, ChromeAction, TabItem};
 use crate::terminal_view::{self, Attachment, TerminalView};
 use crate::text_field::{FieldEvent, TextField};
-
-const NEW_COLS: u16 = 80;
-const NEW_ROWS: u16 = 24;
 
 /// A tab title being edited in place.
 struct Rename {
@@ -66,9 +67,13 @@ pub struct Workspace {
     ratio: Option<RatioOverride>,
     sheet_size: Option<(f32, f32)>,
     home: Option<PathBuf>,
-    spawning: bool,
     /// Banner for the last failed operation; the next operation that succeeds clears it.
     error: Option<String>,
+    /// Number of the newest layout operation; older ones no longer set the banner.
+    last_op: u64,
+    /// Terminal actions, run one at a time, with the one kept for the next reconnect.
+    queue: TerminalQueue,
+    new_space: Option<new_space::NewSpace>,
     branches: Branches,
     rename: Option<Rename>,
     /// Left edge and width of each tab, reported while a tab is dragged.
@@ -99,8 +104,10 @@ impl Workspace {
             ratio: None,
             sheet_size: None,
             home,
-            spawning: false,
             error: None,
+            last_op: 0,
+            queue: TerminalQueue::default(),
+            new_space: None,
             branches: Branches::default(),
             rename: None,
             tab_spans: HashMap::new(),
@@ -151,6 +158,7 @@ impl Workspace {
         let layout = machine::parse_layout(&snapshot);
         self.generation = snapshot.generation;
         self.phase = snapshot.phase;
+        self.queue.observe(snapshot.phase);
         self.connection_error = snapshot.last_error;
         self.terms = snapshot.terms;
         let focus = self.view.focus.clone();
@@ -163,6 +171,7 @@ impl Workspace {
         if self.view.focus != focus {
             self.focus_terminal(window, cx);
         }
+        self.run_retry(window, cx);
         cx.notify();
     }
 
@@ -418,9 +427,17 @@ impl Workspace {
                 self.focus_terminal(window, cx);
                 cx.notify();
             }
-            // Opening and closing terminals goes through the daemon; the actions module
-            // wires these.
-            PaneAction::Split(..) | PaneAction::Close(..) => {}
+            PaneAction::Split(path, dir) => self.split(path, dir, window, cx),
+            PaneAction::Close(path) => {
+                let tab = self
+                    .layout
+                    .as_ref()
+                    .and_then(|layout| self.view.active_tab(layout))
+                    .map(|tab| tab.id.clone());
+                if let Some(tab) = tab {
+                    self.confirm_close(tab, Some(path), window, cx);
+                }
+            }
         }
     }
 
@@ -456,12 +473,11 @@ impl Workspace {
                 self.view.select_tab(&space, &id);
                 self.show_selection(window, cx);
             }
-            // Layout edits go through the daemon; the actions module wires these.
-            ChromeAction::NewSpace
-            | ChromeAction::NewTab
-            | ChromeAction::CloseTab(..)
-            | ChromeAction::RenameTab(..)
-            | ChromeAction::MoveTab(..) => {}
+            ChromeAction::NewSpace => self.open_new_space(window, cx),
+            ChromeAction::NewTab => self.new_tab(window, cx),
+            ChromeAction::CloseTab(id) => self.confirm_close(id, None, window, cx),
+            ChromeAction::RenameTab(id, title) => self.rename(&id, &title, window, cx),
+            ChromeAction::MoveTab(id, to) => self.move_tab(&id, to, window, cx),
         }
     }
 
@@ -706,40 +722,12 @@ impl Workspace {
         }
         match saved {
             Ok(layout) => {
-                if let Some(machine) = &self.machine {
-                    machine.accept_layout(&layout);
-                }
-                self.set_layout(layout, false);
+                self.adopt(layout);
                 self.error = None;
                 self.sync_views(window, cx);
             }
-            Err(error) => self.error = Some(save_message(&error)),
+            Err(error) => self.error = Some(actions::error_message(&error)),
         }
-        cx.notify();
-    }
-
-    /// Starts a login shell in the background; it is listed but not placed in a pane.
-    pub fn new_terminal(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if self.spawning {
-            return;
-        }
-        let Some(client) = self.client() else {
-            return;
-        };
-        self.spawning = true;
-        let spawn = cx
-            .background_executor()
-            .spawn(async move { daemon::spawn_shell(&client, NEW_COLS, NEW_ROWS) });
-        cx.spawn_in(window, async move |this, cx| {
-            let spawned = spawn.await;
-            drop(this.update_in(cx, |this, _, cx| this.spawned(spawned.err(), cx)));
-        })
-        .detach();
-    }
-
-    fn spawned(&mut self, error: Option<DesktopError>, cx: &mut Context<'_, Self>) {
-        self.spawning = false;
-        self.error = error.map(|error| error.to_string());
         cx.notify();
     }
 
@@ -791,6 +779,32 @@ impl Workspace {
         }
     }
 
+    /// Draws what stands in for a tab: the connection state or a button to add one.
+    fn render_empty(&self, cx: &mut Context<'_, Self>) -> AnyElement {
+        let hint = |text: String| div().p_3().child(text).into_any_element();
+        let Some(layout) = &self.layout else {
+            return match mismatch(self.connection_error.as_deref()) {
+                Some(error) => hint(format!("데몬 버전이 맞지 않습니다: {error}")),
+                None => hint("연결 중…".to_owned()),
+            };
+        };
+        let (id, label, action) = if layout.spaces.is_empty() {
+            ("empty-new-space", "새 공간", ChromeAction::NewSpace)
+        } else if self.selected_space().is_some() {
+            ("empty-new-tab", "새 탭", ChromeAction::NewTab)
+        } else {
+            return hint(String::new());
+        };
+        div()
+            .p_3()
+            .child(new_space::button(id, label).on_click(cx.listener(
+                move |this, _, window, cx| {
+                    this.chrome_action(action.clone(), window, cx);
+                },
+            )))
+            .into_any_element()
+    }
+
     fn selected_branch(&self) -> Option<&str> {
         self.branches.get(self.view.space.as_deref()?)
     }
@@ -802,12 +816,7 @@ impl Workspace {
             .as_ref()
             .and_then(|layout| self.view.active_tab(layout));
         let Some(tab) = tab else {
-            let hint = if self.layout.is_some() {
-                "열린 탭이 없습니다."
-            } else {
-                "레이아웃을 불러오는 중입니다…"
-            };
-            return div().p_3().child(hint).into_any_element();
+            return self.render_empty(cx);
         };
         let ratio = self.ratio.as_ref();
         let build = |path: &PanePath, term: Option<TermId>, width: Option<f32>| {
@@ -827,14 +836,10 @@ impl Workspace {
     }
 }
 
-/// Describes a failed layout save to the user.
-fn save_message(error: &SaveError) -> String {
-    match error {
-        SaveError::Edit(EditError::Conflict) => {
-            "레이아웃이 다른 곳에서 바뀌었습니다. 다시 시도하세요.".to_owned()
-        }
-        other => format!("작업에 실패했습니다: {other}"),
-    }
+/// Returns the daemon's version complaint when the last connection failed on it.
+fn mismatch(error: Option<&str>) -> Option<&str> {
+    // The watch reports connection failures as text; a version mismatch reads like this.
+    error.filter(|error| error.starts_with("protocol mismatch"))
 }
 
 /// Feeds snapshots to the workspace on the UI thread.
@@ -902,6 +907,7 @@ impl Render for Workspace {
             .min_w_0()
             .h_full()
             .children(tab_row)
+            .children(self.render_new_space(cx))
             .children(banners.map(|text| div().px_3().py_2().bg(rgb(0x003a_2a2a)).child(text)))
             .children(reconnect)
             .child(self.render_tab(cx));
