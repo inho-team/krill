@@ -2,16 +2,19 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use krill_ai::wiki::share::format::{CuratorFile, HostEntry, HostFile, HostsFile};
 use krill_ai::wiki::share::names;
 use krill_core::remote::load_or_create_identity;
 use krill_ide::git::commit::{commit_all, init_if_missing};
-use krill_ide::git::sync::{rev_parse, update_ref};
+use krill_ide::git::sync::{read_blob, rev_parse, update_ref};
 use krill_protocol::paths::SessionPaths;
+use rustix::process::{Pid, Signal, kill_process};
 
-use super::{Client, Daemon, json, wait_for};
+use super::{Client, Daemon, TIMEOUT, json, wait_for};
 
 const MAIN: &str = "refs/heads/main";
 const PEER: &str = "refs/krill/hosts/h_peer";
@@ -129,9 +132,21 @@ impl SharedWiki {
 
 impl Drop for SharedWiki {
     fn drop(&mut self) {
-        if self.daemon.child.is_some() {
-            let _stopped = self.daemon.client().call("daemon.stop", json!({}));
-            self.daemon.wait();
+        let Some(child) = self.daemon.child.as_mut() else {
+            return;
+        };
+        // The RPC socket may already be gone when a shutdown assertion fails.
+        let mut exit = child.try_wait();
+        if matches!(exit, Ok(None)) {
+            let _signaled = kill_process(Pid::from_child(child), Signal::TERM);
+            let deadline = Instant::now() + TIMEOUT;
+            while matches!(exit, Ok(None)) && Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(10));
+                exit = child.try_wait();
+            }
+        }
+        if matches!(exit, Ok(Some(_))) {
+            self.daemon.child = None;
         }
     }
 }
@@ -217,30 +232,32 @@ fn updater_completion_exports_its_observed_version() {
 #[test]
 fn daemon_shutdown_waits_for_active_update_facts_write() {
     let mut fixture = SharedWiki::new();
+    // Wait for the hello reply so startup's sharing restore has finished using Git.
+    let mut client = fixture.daemon.client();
     let entered = fixture.bin.join("git-entered");
     let release = fixture.bin.join("git-release");
-    let released = fixture.bin.join("git-released");
     script(
         &fixture.bin.join("git"),
         &format!(
-            "if [ ! -f '{release}' ]; then
-                : > '{entered}'
-                remaining=500
-                while [ ! -f '{release}' ] && [ \"$remaining\" -gt 0 ]; do
-                    /bin/sleep 0.01
-                    remaining=$((remaining - 1))
-                done
-                [ -f '{release}' ] || exit 1
-                : > '{released}'
-            fi
+            "case \" $* \" in
+                *' commit --only '*)
+                    if [ ! -f '{release}' ]; then
+                        : > '{entered}'
+                        remaining=500
+                        while [ ! -f '{release}' ] && [ \"$remaining\" -gt 0 ]; do
+                            /bin/sleep 0.01
+                            remaining=$((remaining - 1))
+                        done
+                        [ -f '{release}' ] || exit 1
+                    fi
+                    ;;
+            esac
             exec /usr/bin/git \"$@\"",
             release = release.display(),
             entered = entered.display(),
-            released = released.display(),
         ),
     );
     let _called = fixture.enable_fake_agent();
-    let mut client = fixture.daemon.client();
     let started = client.call(
         "agents.update.run",
         json!({"agent": "codex", "path": fixture.bin}),
@@ -249,13 +266,35 @@ fn daemon_shutdown_waits_for_active_update_facts_write() {
     wait_for(|| entered.is_file());
     let _stopped = client.call("daemon.stop", json!({}));
     wait_for(|| !fixture.daemon.paths.core_sock.exists());
-    // Hold Git until the daemon has started its shutdown, then let the write finish.
-    std::thread::sleep(std::time::Duration::from_millis(200));
+    // Allow shutdown to proceed while the host commit is still blocked.
+    thread::sleep(Duration::from_millis(200));
+    let exited = fixture.daemon.child.as_mut().unwrap().try_wait().unwrap();
     fs::write(release, "").unwrap();
-    wait_for(|| released.is_file());
-    let mut child = fixture.daemon.child.take().unwrap();
-    assert!(child.wait().unwrap().success());
-    assert!(fixture.worktree.join("facts.md").is_file());
+    assert!(exited.is_none(), "daemon exited before the host commit");
+    fixture.daemon.wait();
+    let tip = fixture.tip(&fixture.own_ref).unwrap();
+    let facts = read_blob(&fixture.wiki, &tip, "facts.md", 16 * 1024)
+        .unwrap()
+        .unwrap();
+    assert!(std::str::from_utf8(&facts).unwrap().contains("1.2.3"));
+}
+
+#[test]
+fn shared_wiki_cleanup_after_daemon_exit() {
+    let mut fixture = SharedWiki::new();
+    let mut client = fixture.daemon.client();
+    let _stopped = client.call("daemon.stop", json!({}));
+    wait_for(|| {
+        fixture
+            .daemon
+            .child
+            .as_mut()
+            .unwrap()
+            .try_wait()
+            .unwrap()
+            .is_some()
+    });
+    drop(fixture);
 }
 
 #[test]
