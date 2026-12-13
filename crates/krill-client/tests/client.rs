@@ -4,6 +4,8 @@
 
 #[path = "client/fixture.rs"]
 mod fixture;
+#[path = "client/layout.rs"]
+mod layout;
 #[path = "client/peer.rs"]
 mod peer;
 #[path = "client/watch.rs"]

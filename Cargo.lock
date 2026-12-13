@@ -3317,6 +3317,7 @@ name = "krill-client"
 version = "0.3.1"
 dependencies = [
  "base64 0.22.1",
+ "getrandom 0.4.4",
  "krill-daemon",
  "krill-protocol",
  "mio",
@@ -3381,6 +3382,7 @@ dependencies = [
  "gpui-pre-platform",
  "krill-client",
  "krill-protocol",
+ "serde_json",
  "vt100",
 ]
 
