@@ -3,8 +3,8 @@
 use anyhow::Result;
 use krill_protocol::editor::{
     DOC_CHANGE, DOC_CLOSE, DOC_LEASE, DOC_OPEN, DOC_REVERT, DOC_SAVE, DocChangeParams,
-    DocKeyParams, DocLeaseResult, DocOpenResult, DocPathParams, DocSaveParams, DocTextResult,
-    DocVersionResult, EditKey, FS_READ, FsReadParams, HashResult, Holder,
+    DocKeyParams, DocLeaseResult, DocPathParams, DocSaveParams, DocTextResult, DocVersionResult,
+    EditKey, FS_READ, FsReadParams, HashResult, Holder,
 };
 use krill_protocol::git::{GIT_DIFF, GitDiffParams};
 use krill_protocol::text::{Change, Position, Range};
@@ -101,8 +101,9 @@ pub struct DocOpenView {
     pub text: String,
     /// Last known disk hash, if available.
     pub disk_hash: Option<String>,
-    /// Whether the disk contents differ from the buffer's save base.
-    pub disk_changed: bool,
+    /// Whether the disk contents differ from the buffer's save base, or
+    /// `None` from a daemon that predates the field.
+    pub disk_changed: Option<bool>,
     /// Whether the buffer has unsaved changes.
     pub dirty: bool,
     /// Current editing lease holder, if any.
@@ -113,10 +114,29 @@ pub struct DocOpenView {
     pub read_only: bool,
 }
 
-impl From<DocOpenResult> for DocOpenView {
-    fn from(result: DocOpenResult) -> Self {
+/// The `doc.open` reply, read as leniently as the Dart parser read it.
+///
+/// Unlike `DocOpenResult`, a missing `disk_changed` stays `None` so the
+/// screen can infer it, `path` may be `null`, and `disk_status` (which no
+/// screen reads) is ignored, so a future kind does not fail the open.
+#[derive(Deserialize)]
+struct DocOpenReply {
+    #[serde(default)]
+    path: Option<String>,
+    version: i64,
+    text: String,
+    disk_hash: Option<String>,
+    disk_changed: Option<bool>,
+    dirty: bool,
+    lease: Option<Holder>,
+    you: Holder,
+    read_only: bool,
+}
+
+impl From<DocOpenReply> for DocOpenView {
+    fn from(result: DocOpenReply) -> Self {
         Self {
-            path: result.path,
+            path: result.path.unwrap_or_default(),
             version: result.version,
             text: result.text,
             disk_hash: result.disk_hash,
@@ -226,7 +246,7 @@ impl Session {
     /// # Errors
     /// Returns `rpc:<code>:<message>` when the daemon rejects the open.
     pub async fn doc_open(&self, path: String) -> Result<DocOpenView> {
-        let result: DocOpenResult = typed_call(self, DOC_OPEN, &DocPathParams { path }).await?;
+        let result: DocOpenReply = typed_call(self, DOC_OPEN, &DocPathParams { path }).await?;
         Ok(result.into())
     }
 
@@ -382,16 +402,41 @@ mod tests {
         );
     }
 
-    #[test]
-    fn doc_open_without_disk_changed_reads_as_unchanged() {
-        let reply = json!({
+    fn open_reply(extra: &[(&str, serde_json::Value)]) -> DocOpenView {
+        let mut reply = json!({
             "path": "/f", "version": 2, "text": "t", "disk_hash": "h",
             "dirty": true, "lease": null,
             "you": {"conn": "1", "device": "local"}, "read_only": false,
         });
-        let result: DocOpenResult = serde_json::from_value(reply).unwrap();
-        // The old Dart fallback (dirty and hash mismatch) is gone.
-        assert!(!DocOpenView::from(result).disk_changed);
+        for (key, value) in extra {
+            reply[*key] = value.clone();
+        }
+        let reply: DocOpenReply = serde_json::from_value(reply).unwrap();
+        DocOpenView::from(reply)
+    }
+
+    #[test]
+    fn doc_open_keeps_a_missing_disk_changed_unknown() {
+        // The screen infers it from `dirty` and the hash, as Dart did.
+        assert_eq!(open_reply(&[]).disk_changed, None);
+        assert_eq!(
+            open_reply(&[("disk_changed", json!(null))]).disk_changed,
+            None
+        );
+        assert_eq!(
+            open_reply(&[("disk_changed", json!(true))]).disk_changed,
+            Some(true)
+        );
+    }
+
+    #[test]
+    fn doc_open_reads_a_null_path_and_ignores_disk_status() {
+        let view = open_reply(&[
+            ("path", json!(null)),
+            ("disk_status", json!({"kind": "later_kind"})),
+        ]);
+        assert_eq!(view.path, "");
+        assert_eq!(view.version, 2);
     }
 
     #[test]

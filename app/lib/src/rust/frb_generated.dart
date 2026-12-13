@@ -6896,7 +6896,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       version: dco_decode_i_64(arr[1]),
       text: dco_decode_String(arr[2]),
       diskHash: dco_decode_opt_String(arr[3]),
-      diskChanged: dco_decode_bool(arr[4]),
+      diskChanged: dco_decode_opt_box_autoadd_bool(arr[4]),
       dirty: dco_decode_bool(arr[5]),
       lease: dco_decode_opt_box_autoadd_holder_view(arr[6]),
       you: dco_decode_holder_view(arr[7]),
@@ -9535,7 +9535,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_version = sse_decode_i_64(deserializer);
     var var_text = sse_decode_String(deserializer);
     var var_diskHash = sse_decode_opt_String(deserializer);
-    var var_diskChanged = sse_decode_bool(deserializer);
+    var var_diskChanged = sse_decode_opt_box_autoadd_bool(deserializer);
     var var_dirty = sse_decode_bool(deserializer);
     var var_lease = sse_decode_opt_box_autoadd_holder_view(deserializer);
     var var_you = sse_decode_holder_view(deserializer);
@@ -12646,7 +12646,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_64(self.version, serializer);
     sse_encode_String(self.text, serializer);
     sse_encode_opt_String(self.diskHash, serializer);
-    sse_encode_bool(self.diskChanged, serializer);
+    sse_encode_opt_box_autoadd_bool(self.diskChanged, serializer);
     sse_encode_bool(self.dirty, serializer);
     sse_encode_opt_box_autoadd_holder_view(self.lease, serializer);
     sse_encode_holder_view(self.you, serializer);

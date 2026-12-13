@@ -398,6 +398,25 @@ void main() {
     expect(doc.diskState, DiskState.inSync);
   });
 
+  test('legacy_open_without_disk_changed_infers_it_like_before', () async {
+    // A daemon that predates `disk_changed` omits it (fake leaves it null).
+    rpc.dirty = true;
+    rpc.diskHash = 'a';
+    await doc.open();
+    expect(doc.diskState, DiskState.inSync);
+    rpc.diskHash = 'b';
+    rpc.reconnect(recoveredText: 'abc');
+    await flush();
+    expect(doc.diskState, DiskState.changedOnDisk);
+    rpc.reconnect(recoveredText: 'abc');
+    await flush();
+    expect(doc.diskState, DiskState.changedOnDisk);
+    rpc.dirty = false;
+    rpc.reconnect(recoveredText: 'abc');
+    await flush();
+    expect(doc.diskState, DiskState.inSync);
+  });
+
   test('registry_opens_once_per_path', () async {
     final registry = DocRegistry(rpc: rpc);
     final docs = await Future.wait([

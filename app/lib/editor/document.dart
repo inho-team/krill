@@ -232,7 +232,12 @@ class EditorDocument extends ChangeNotifier {
     version = result.version;
     you = result.you;
     leaseHolder = result.lease;
-    final diskChanged = result.diskChanged;
+    // A daemon that predates `disk_changed` leaves it to be inferred.
+    final diskChanged =
+        result.diskChanged ??
+        (result.dirty &&
+            (diskState == DiskState.changedOnDisk ||
+                (diskHash != null && diskHash != result.diskHash)));
     diskHash = result.diskHash;
     diskState = diskHash == null
         ? DiskState.deletedOnDisk

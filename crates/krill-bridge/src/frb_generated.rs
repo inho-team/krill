@@ -7875,7 +7875,7 @@ impl SseDecode for crate::api::doc::DocOpenView {
         let mut var_version = <i64>::sse_decode(deserializer);
         let mut var_text = <String>::sse_decode(deserializer);
         let mut var_diskHash = <Option<String>>::sse_decode(deserializer);
-        let mut var_diskChanged = <bool>::sse_decode(deserializer);
+        let mut var_diskChanged = <Option<bool>>::sse_decode(deserializer);
         let mut var_dirty = <bool>::sse_decode(deserializer);
         let mut var_lease = <Option<crate::api::doc::HolderView>>::sse_decode(deserializer);
         let mut var_you = <crate::api::doc::HolderView>::sse_decode(deserializer);
@@ -14102,7 +14102,7 @@ impl SseEncode for crate::api::doc::DocOpenView {
         <i64>::sse_encode(self.version, serializer);
         <String>::sse_encode(self.text, serializer);
         <Option<String>>::sse_encode(self.disk_hash, serializer);
-        <bool>::sse_encode(self.disk_changed, serializer);
+        <Option<bool>>::sse_encode(self.disk_changed, serializer);
         <bool>::sse_encode(self.dirty, serializer);
         <Option<crate::api::doc::HolderView>>::sse_encode(self.lease, serializer);
         <crate::api::doc::HolderView>::sse_encode(self.you, serializer);

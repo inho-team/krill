@@ -39,7 +39,7 @@ FakeSession docSession(
         version: json['version'] as int,
         text: json['text'] as String,
         diskHash: json['disk_hash'] as String?,
-        diskChanged: json['disk_changed'] as bool? ?? false,
+        diskChanged: json['disk_changed'] as bool?,
         dirty: json['dirty'] as bool,
         lease: json['lease'] == null ? null : holder(json['lease']),
         you: holder(json['you']),

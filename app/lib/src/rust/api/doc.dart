@@ -8,6 +8,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `change_params`, `edit_key`, `save_params`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `DocOpenReply`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`
 
 /// Document state returned when the caller takes the editing lease.
@@ -54,8 +55,9 @@ class DocOpenView {
   /// Last known disk hash, if available.
   final String? diskHash;
 
-  /// Whether the disk contents differ from the buffer's save base.
-  final bool diskChanged;
+  /// Whether the disk contents differ from the buffer's save base, or
+  /// `None` from a daemon that predates the field.
+  final bool? diskChanged;
 
   /// Whether the buffer has unsaved changes.
   final bool dirty;
@@ -74,7 +76,7 @@ class DocOpenView {
     required this.version,
     required this.text,
     this.diskHash,
-    required this.diskChanged,
+    this.diskChanged,
     required this.dirty,
     this.lease,
     required this.you,
