@@ -65,10 +65,12 @@ impl HostChannel {
     }
 
     pub(crate) fn recv(&mut self) -> io::Result<HostFrame> {
-        let plain = self
-            .secure
-            .open(&binary(&mut self.socket)?)
-            .map_err(io::Error::other)?;
+        let packet = binary(&mut self.socket)?;
+        self.decode(&packet)
+    }
+
+    fn decode(&mut self, packet: &[u8]) -> io::Result<HostFrame> {
+        let plain = self.secure.open(packet).map_err(io::Error::other)?;
         match plain.split_first() {
             Some((&FRAME_CONTROL, bytes)) => serde_json::from_slice(bytes)
                 .map(HostFrame::Control)
@@ -94,6 +96,19 @@ impl HostChannel {
 
     pub(crate) fn close(mut self) {
         drop(self.socket.close(None));
+    }
+
+    pub(super) fn wait_for_close(&mut self) -> io::Result<()> {
+        let Some(packet) = binary_or_close(&mut self.socket)? else {
+            return Ok(());
+        };
+        if let HostFrame::Control(SyncControl::Error { code }) = self.decode(&packet)? {
+            return Err(io::Error::other(code));
+        }
+        Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "expected wiki sync to close after Done",
+        ))
     }
 }
 
@@ -210,11 +225,15 @@ pub(crate) fn config(max_write_buffer: usize) -> WebSocketConfig {
 }
 
 pub(crate) fn binary(socket: &mut WebSocket<Transport>) -> io::Result<Bytes> {
+    binary_or_close(socket)?.ok_or_else(|| io::ErrorKind::UnexpectedEof.into())
+}
+
+fn binary_or_close(socket: &mut WebSocket<Transport>) -> io::Result<Option<Bytes>> {
     loop {
         match socket.read().map_err(io::Error::other)? {
-            Message::Binary(message) => return Ok(message),
+            Message::Binary(message) => return Ok(Some(message)),
             Message::Ping(_) | Message::Pong(_) => socket.flush().map_err(io::Error::other)?,
-            Message::Close(_) => return Err(io::ErrorKind::UnexpectedEof.into()),
+            Message::Close(_) => return Ok(None),
             _ => {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
