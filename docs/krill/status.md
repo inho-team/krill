@@ -23,13 +23,72 @@
 - 성숙도 2단계 데몬·엔진(파일·git 감시, 목록 다음 페이지, 빠른 열기 서버 검색, 검색 종료 상태, 대형·바이너리 판별)과 3단계 모바일(푸시 열람 기준·재시도, 채팅 이전 이력·전송 확인, 연결 주소 우선순위·재시도)
 - 성숙도 3단계 나머지(사용량 한도 관측 시각·출처·실패, 잠자기 방지 갱신·재시도, Unix 포어그라운드 그룹 종료, macOS computer use 권한 확인 공유·기한)
 - 기기 연결 상태 Rust 이전(MachineWatch: Dart `MachineState`의 상태 기계를 `krill-client::watch`로, Windows 실기 미확인)
+- 성숙도 4단계 공유 위키(호스트 페어링·git 동기화·정리 담당·사본 편집·담당 교체·이관 init/join/leave, 모바일 화면, 두 데몬 인수 시험. 동기화는 Unix만, 실제 맥북·맥미니 이관은 아직 하지 않았다)
 
 **남은 계획:** orca 상세 비교와 단계별 순서는 [로드맵](roadmap.md)에 정리했다.
 
-- 성숙도 2단계 화면 항목과 내장 브라우저 탭 수명주기(Rust 데스크톱으로 넘김), 4단계 공유 위키(구현 계획 PR #19 검토 중, [계획](maturity/plan.md))
+- 성숙도 2단계 화면 항목과 내장 브라우저 탭 수명주기(Rust 데스크톱으로 넘김)
+- 실사용 점검: 새 계획에 앞서 맥북(필요하면 맥미니)에 설치해 실제로 쓰고 피드백을 받는다(2026-12-13 사용자 요청). 공유 위키의 실제 이관은 `join --dry-run` 결과를 보이고 승인받은 뒤
 - Rust 데스크톱 전환 3단계 이후(gpui `krill-desktop`, [설계](../superpowers/specs/2026-12-11-krill-rust-desktop-design.md))
 - 봇 대화 원문 보관
 - 보류: Linux 검증, macOS Developer ID 서명, Windows computer use(2026-12-13 사용자 재확인)
+
+## 2026-12-13 성숙도 4단계 공유 위키
+
+[구현 계획](../superpowers/plans/2026-12-13-krill-shared-wiki.md)의 4A–4N을 마쳤다. 맥북과 맥미니처럼 여러 호스트가 한 위키를 나눠 쓴다. 공용 갈래는 정리 담당 한 곳이 승인하고, 호스트 갈래는 그 호스트가 주인이다. 동기화는 git bundle을 인증된 호스트 연결로 주고받으며 Unix에서만 켠다(Windows는 `wiki.share_status`가 `enabled: false`).
+
+| 묶음 | 내용 | PR |
+| --- | --- | --- |
+| 4A 계약 골격 | 공유 와이어 타입·오류 코드·메서드 이름. 메서드는 구현될 때만 광고 | #26 |
+| 4B 호스트 페어링 | `krill host offer/join/remove`, 호스트 키 인증, 다이얼러 | #30 |
+| 4C git 동기화 기본기 | bundle 생성·검증·설치, ref 목록 상한, 최소 git 2.32.0 | #25 |
+| 4D 공유 모델 | 파일 형식, ref 규칙, 보낼 것 계산 | #29 |
+| 4E 동기화 세션 | Hello 교환, 조각 전송, 변경 트리거, 재시도(30초부터) | #35 |
+| 4F 정리 담당 흐름 | 노트 보낼 함, 담당의 수집·묶음 제안 | #34 |
+| 4G 호스트 ref | 호스트 사실 파일, 빈 루트 커밋, 자기 ref에만 커밋 | #33 |
+| 4H 봇 지침·검색 | 호스트 갈래 검색·`list/show --host` | #32 |
+| 4W 연결 | 수신→정리·재색인·호스트 ref 훅, 종료 플러시 | #37 |
+| 4I 사본 편집 | 사본 직접 편집을 주인에게 패치로 보내 3방향 적용, 충돌은 Inbox, `wiki.edit_resolve`(keep/revert) | #39 |
+| 4J 담당 교체 | `wiki.curator_show/handover/takeover`, 같은 epoch 분할은 orphans ref와 Inbox 알림, 하루 한 묶음(`Krill-Last-Batch`) | #38 |
+| 4K 이관 | `krill wiki share init/join(--dry-run)/leave`, `master`→`main`, 충돌 페이지는 한 번짜리 이관 묶음 | #42 |
+| 4L 모바일 | 갈래 선택(공용·이 서버·다른 서버), 담당 배너, 설정 › 호스트(로컬은 QR, 원격은 CLI 안내), 사본 편집 해결 버튼. Flutter 데스크톱도 같은 위젯 | #44 |
+| 4M 데스크톱 요구사항 | [요구사항](desktop/shared-wiki-requirements.md)(Rust 데스크톱에 넘김) | 문서 |
+| 4N 인수 시험 | 설계 목표 1–8을 두 데몬으로 확인, 쉬는 동안 메모리 측정 | #47 |
+| 동기화 안정화 | 이관 중 담당 슬롯 반납 전 재연결 경합, 명부 밖 호스트 자동 접속, 시험 정리 중 이중 패닉 | #46 |
+
+### 검증
+
+- 마지막 통합(`f31ce25d`): `scripts/check-rust.sh` 통과(Rust 1,874개 통과, 7개 제외), 릴리스 빌드, Windows 대상 교차 clippy 통과. #46은 같은 소스로 macOS CI 3회 통과.
+- 4L: Flutter 545개 통과, iOS 시뮬레이터에서 격리한 두 데몬에 붙여 화면 확인. Android 에뮬레이터는 두 데몬 연결까지 확인했고, 화면 통합 시험은 에뮬레이터 입력 응답 시간 초과로 끝내지 못했다.
+- 통합 때 고친 것: 4J의 이전 담당 직접 편집 재전달을 4I의 `edits::stage_patch_as`로 합쳤다. 4J 하루 제한 검사는 4K 이관 묶음일 때만 건너뛴다. 미리 보기 시험 저장소는 Windows `autocrlf`를 끈다.
+- 새 `unsafe`는 없다(생성된 `frb_generated.rs`의 기존 형태만 늘었다).
+
+### 실패 조건과 시험
+
+| 실패 조건 | 막는 시험 |
+| --- | --- |
+| 같은 epoch에서 main이 갈라졌는데 알리지 않음 | `same_epoch_split_kept_in_orphans_with_inbox_notice` |
+| 호스트 연결이 일반 RPC·승인을 실행 | `host_connection_never_reaches_rpc`, `host_connection_cannot_call_curator_methods` |
+| 미페어링·제거 호스트나 기기가 ref·파일을 받음 | `unpaired_host_key_gets_no_sync_bytes`, `removed_host_key_rejected`, `device_key_in_host_mode_rejected` |
+| 이관·담당 교체 뒤 기존 자료가 어느 ref에도 없음 | `joining_two_existing_wikis_preserves_data_and_groups_conflicts`, `handover_moves_curation_and_retains_notes_from_both_hosts` |
+| 사본 편집이 알림 없이 덮이거나 사라짐 | `replica_edits_merge_or_raise_conflict_without_losing_local_text`, `refresh_defers_only_edited_files` |
+| 주인이 아닌 ref·메모리에 씀 | `approved_host_page_is_committed_by_owner_and_mirrored`, `bot_memory_log_replicates_but_foreign_bot_cannot_write_it`, `own_host_ref_is_never_accepted` |
+| 이관 예외 밖에서 하루 한 묶음을 넘음 | `inherited_batch_date_blocks_direct_proposal`, `conflicting_pages_become_one_migration_batch` |
+| 보낼 것이 없을 때 주기 깨움·상주 작업 | `sharing_idle_rss_and_threads_after_three_syncs`, `retry_only_while_something_to_send`, `clock_exits_after_the_last_host_retry_is_cleared` |
+| bundle 전체를 메모리에 올림 | `interrupted_transfer_leaves_no_partial_ref_or_temp_file`, `oversize_session_aborts_at_limit`(최고 RSS는 재지 않음) |
+
+### 메모리
+
+- 공유를 켜고 동기화 세 번 뒤 60초 쉬었을 때 릴리스 데몬 RSS 증가: 세 번 측정에서 최대 819,200 B(목표 1 MB 미만). 다른 빌드와 겹친 상태였다. 쉬는 동안 `bots-clock`·`wiki-sync`·`wiki-sync-debounce` 스레드는 없었다.
+- 묶음별: 4B 호스트 페어링 +368 KiB, 4E 공유 켬 +616 KiB(모두 쉬는 데몬), 4G 업데이터 캐시 +248 B. 4L 앱 PSS는 측정마다 차이가 커서 판단하지 못했다.
+
+### 남은 것
+
+- 실제 맥북·맥미니 이관은 하지 않았다. 맥미니에서 `krill wiki share join --dry-run` 결과를 보이고 승인받은 뒤 실행한다.
+- 세션 정리 로그에 macOS `EINVAL`(닫힌 소켓 시간 제한 재설정)과 WebSocket reset이 남는다. 실패는 아니다.
+- 로컬 부하에서 `bot_memory_log_exports_to_host_ref`가 "데몬 응답 대기 시간이 초과되었습니다"로 실패한 적이 있다(동시 데몬 8–10개, 단독 통과). 브라우저 파이프와 LSP `oversized_write_fails_only_its_request` 시험이 단독에서도 실패했다는 워커 보고가 있다. 실사용 점검 전에 확인한다.
+- 이관 예외 사용 기록은 담당의 SQLite에 있어, 담당 교체 직후 예외 재사용은 시험하지 않았다.
+- Android 화면 통합 시험, Windows 동기화(미지원).
 
 ## 2026-12-13 Rust 데스크톱 한글 간격과 제목 표시줄
 
