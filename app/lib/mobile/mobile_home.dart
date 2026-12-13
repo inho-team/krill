@@ -227,7 +227,7 @@ class _MobileSessionsState extends State<MobileSessions> {
                   !identical(entry.value.session, session)) {
                 return;
               }
-              await rpc((session) => session.pushView(screen: screen));
+              await rpc((live) => live.pushView(screen: screen));
             });
       _pushConnections[id] = (session, reporter);
       unawaited(service?.connected(id, rpc).catchError((Object _) {}));

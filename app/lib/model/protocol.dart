@@ -72,9 +72,6 @@ class TermSize {
 class PromptOption {
   const PromptOption({required this.index, required this.label});
 
-  factory PromptOption.fromJson(JsonObject json) =>
-      PromptOption(index: json['index'] as int, label: json['label'] as String);
-
   final int index;
   final String label;
 }
@@ -87,14 +84,6 @@ class Prompt {
     required this.options,
     required this.fingerprint,
   });
-
-  factory Prompt.fromJson(JsonObject json) => Prompt(
-    kind: json['kind'] as String,
-    title: json['title'] as String,
-    body: List.unmodifiable((json['body'] as List<dynamic>).cast<String>()),
-    options: _objects(json['options'], PromptOption.fromJson),
-    fingerprint: json['fingerprint'] as String,
-  );
 
   final String kind;
   final String title;
@@ -121,29 +110,8 @@ class TermInfo {
     this.statusChangedAt,
   });
 
-  factory TermInfo.fromJson(JsonObject json) {
-    final prompt = json['prompt'] as JsonObject?;
-    return TermInfo(
-      id: json['id'] as int,
-      label: json['label'] as String?,
-      agent:
-          json['agent'] as String? ??
-          (json['session'] as JsonObject?)?['agent'] as String?,
-      cwd: json['cwd'] as String?,
-      state:
-          _enumByName(TermState.values, json['state']) ?? TermState.unreachable,
-      status: _enumByName(AgentStatus.values, json['status']),
-      statusSeq: json['status_seq'] as int? ?? 0,
-      cols: json['cols'] as int? ?? 80,
-      rows: json['rows'] as int? ?? 24,
-      size: TermSize.fromJson(json['size'] as JsonObject? ?? const {}),
-      exitCode: json['exit_code'] as int?,
-      exitSignal: json['exit_signal'] as int?,
-      prompt: prompt == null ? null : Prompt.fromJson(prompt),
-    );
-  }
-
-  /// Converts a Rust watch terminal with the same rules as [TermInfo.fromJson].
+  /// Converts a Rust watch terminal with the rules of the JSON reader it
+  /// replaced (kept in `test/support/term_info_json.dart` for comparison).
   factory TermInfo.fromWatch(WatchTerm term) {
     final prompt = term.prompt;
     final changed = term.statusChangedAtMs;

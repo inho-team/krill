@@ -12,6 +12,7 @@ import 'package:krill_app/src/rust/api/watch/event.dart';
 
 import '../support/fake_machine_watch.dart';
 import '../support/fake_session.dart';
+import '../support/term_info_json.dart';
 
 void main() {
   late FakeMachineWatch watch;
@@ -342,7 +343,7 @@ void main() {
         prompt: _prompt(),
       ),
     );
-    final fromJson = TermInfo.fromJson({
+    final fromJson = termInfoFromJson({
       'id': 4,
       'agent': 'codex',
       'label': 'Label',
@@ -414,11 +415,11 @@ void main() {
 
   test('group_order_and_idle_excluded_shells', () {
     final terms = [
-      TermInfo.fromJson(_jsonTerm(1, 'working')),
-      TermInfo.fromJson(_jsonTerm(2, 'idle')),
-      TermInfo.fromJson(_jsonTerm(3, 'blocked')),
-      TermInfo.fromJson(_jsonTerm(4, 'done')),
-      TermInfo.fromJson(_jsonTerm(5, 'blocked')),
+      termInfoFromJson(_jsonTerm(1, 'working')),
+      termInfoFromJson(_jsonTerm(2, 'idle')),
+      termInfoFromJson(_jsonTerm(3, 'blocked')),
+      termInfoFromJson(_jsonTerm(4, 'done')),
+      termInfoFromJson(_jsonTerm(5, 'blocked')),
       const TermInfo(id: 6),
     ];
     final groups = groupAgents(terms, {5, 6});

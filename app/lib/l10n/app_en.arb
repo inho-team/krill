@@ -877,6 +877,7 @@
   "wiki_batch_change_conflict": "Conflict",
   "wiki_batch_diff": "Diff",
   "wiki_batch_pending": "A wiki batch is waiting for review. Review it in Inbox, then try again.",
+  "wiki_branch_unknown": "This page is in a wiki this version of the app can't open. Update the app to read it.",
   "wiki_search": "Search wiki",
   "wiki_pending_banner": "1 batch is waiting for approval",
   "wiki_review_batch": "Review",

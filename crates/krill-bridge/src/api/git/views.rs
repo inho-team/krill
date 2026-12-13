@@ -122,9 +122,8 @@ pub struct GitBranchesView {
 /// A GitHub pull request.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
 pub struct PullRequestView {
-    /// Pull request number, or 0 when missing.
-    #[serde(default)]
-    pub number: i64,
+    /// Pull request number, if sent.
+    pub number: Option<i64>,
     /// Web address, or empty when missing.
     #[serde(default)]
     pub url: String,
@@ -214,7 +213,7 @@ impl TryFrom<Value> for PickOutcomeView {
     type Error = serde_json::Error;
 
     fn try_from(value: Value) -> Result<Self, Self::Error> {
-        let kind = kind_of(&value);
+        let kind = kind_of(&value)?;
         if !matches!(kind.as_str(), "done" | "conflict" | "aborted") {
             return Ok(Self::Unknown { kind });
         }
@@ -320,7 +319,7 @@ impl TryFrom<Value> for JobOutcomeView {
     type Error = serde_json::Error;
 
     fn try_from(value: Value) -> Result<Self, Self::Error> {
-        let kind = kind_of(&value);
+        let kind = kind_of(&value)?;
         if !matches!(kind.as_str(), "commit" | "push" | "pr_create" | "failed") {
             return Ok(Self::Unknown { kind });
         }
@@ -345,12 +344,20 @@ impl TryFrom<Value> for JobOutcomeView {
     }
 }
 
-fn kind_of(value: &Value) -> String {
-    value
+/// The `kind` of an outcome object, empty when it has none.
+///
+/// # Errors
+/// Fails for a value that is not an object, which the Dart reader also
+/// rejected; only an object of an unknown kind becomes `Unknown`.
+fn kind_of(value: &Value) -> Result<String, serde_json::Error> {
+    let object = value
+        .as_object()
+        .ok_or_else(|| serde::de::Error::custom("expected an outcome object"))?;
+    Ok(object
         .get("kind")
         .and_then(Value::as_str)
         .unwrap_or_default()
-        .to_owned()
+        .to_owned())
 }
 
 /// A recent git job.
@@ -366,4 +373,39 @@ pub struct GitJobView {
     pub kind: String,
     /// Result once finished.
     pub outcome: Option<JobOutcomeView>,
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::{JobOutcomeView, PickOutcomeView, PullRequestView};
+
+    #[test]
+    fn outcomes_must_be_objects_but_may_have_unknown_kinds() {
+        for value in [json!(3), json!("done"), json!([]), json!(null)] {
+            assert!(PickOutcomeView::try_from(value.clone()).is_err(), "{value}");
+            assert!(JobOutcomeView::try_from(value.clone()).is_err(), "{value}");
+        }
+        assert_eq!(
+            PickOutcomeView::try_from(json!({})).unwrap(),
+            PickOutcomeView::Unknown {
+                kind: String::new()
+            }
+        );
+        assert_eq!(
+            JobOutcomeView::try_from(json!({"kind": "later"})).unwrap(),
+            JobOutcomeView::Unknown {
+                kind: "later".into()
+            }
+        );
+    }
+
+    #[test]
+    fn pull_request_number_is_optional() {
+        let pr: PullRequestView = serde_json::from_value(json!({})).unwrap();
+        assert_eq!(pr.number, None);
+        let pr: PullRequestView = serde_json::from_value(json!({"number": 7})).unwrap();
+        assert_eq!(pr.number, Some(7));
+    }
 }

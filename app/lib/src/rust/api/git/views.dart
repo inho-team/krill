@@ -489,8 +489,8 @@ sealed class PickOutcomeView with _$PickOutcomeView {
 
 /// A GitHub pull request.
 class PullRequestView {
-  /// Pull request number, or 0 when missing.
-  final PlatformInt64 number;
+  /// Pull request number, if sent.
+  final PlatformInt64? number;
 
   /// Web address, or empty when missing.
   final String url;
@@ -508,7 +508,7 @@ class PullRequestView {
   final String head;
 
   const PullRequestView({
-    required this.number,
+    this.number,
     required this.url,
     required this.state,
     this.title,

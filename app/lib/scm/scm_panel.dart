@@ -312,7 +312,10 @@ class _ScmPanelState extends State<ScmPanel> {
                 style: _button,
                 onPressed: _onDesktop ? () => _openPr(pr.url) : null,
                 icon: const Icon(Icons.open_in_new, size: KrillSizes.icon),
-                label: Text('PR #${pr.number} · ${_prState(pr, l10n)}'),
+                label: Text(
+                  '${pr.number == null ? 'PR' : 'PR #${pr.number}'} · '
+                  '${_prState(pr, l10n)}',
+                ),
               )
             else
               OutlinedButton(

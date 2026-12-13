@@ -8061,7 +8061,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     if (arr.length != 6)
       throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return PullRequestView(
-      number: dco_decode_i_64(arr[0]),
+      number: dco_decode_opt_box_autoadd_i_64(arr[0]),
       url: dco_decode_String(arr[1]),
       state: dco_decode_String(arr[2]),
       title: dco_decode_opt_String(arr[3]),
@@ -11180,7 +11180,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   PullRequestView sse_decode_pull_request_view(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_number = sse_decode_i_64(deserializer);
+    var var_number = sse_decode_opt_box_autoadd_i_64(deserializer);
     var var_url = sse_decode_String(deserializer);
     var var_state = sse_decode_String(deserializer);
     var var_title = sse_decode_opt_String(deserializer);
@@ -14115,7 +14115,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_64(self.number, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.number, serializer);
     sse_encode_String(self.url, serializer);
     sse_encode_String(self.state, serializer);
     sse_encode_opt_String(self.title, serializer);

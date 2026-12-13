@@ -52,14 +52,17 @@ void main() {
     doc.dispose();
   });
 
-  test('conflict_read_without_hash_fails_instead_of_offering_overwrite', () async {
-    final rpc = _HashlessRpc();
-    final doc = EditorDocument(path: path, rpc: rpc);
-    await doc.open();
-    expect(await doc.readConflict(), isA<SaveFailed>());
-    await doc.close();
-    doc.dispose();
-  });
+  test(
+    'conflict_read_without_hash_fails_instead_of_offering_overwrite',
+    () async {
+      final rpc = _HashlessRpc();
+      final doc = EditorDocument(path: path, rpc: rpc);
+      await doc.open();
+      expect(await doc.readConflict(), isA<SaveFailed>());
+      await doc.close();
+      doc.dispose();
+    },
+  );
 
   test('save_overwrite_with_edited_text_sends_one_change_then_save', () async {
     final rpc = SaveRpc();

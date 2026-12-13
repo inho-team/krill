@@ -9698,7 +9698,7 @@ impl SseDecode for crate::api::inbox::views::ProposalView {
 impl SseDecode for crate::api::git::views::PullRequestView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_number = <i64>::sse_decode(deserializer);
+        let mut var_number = <Option<i64>>::sse_decode(deserializer);
         let mut var_url = <String>::sse_decode(deserializer);
         let mut var_state = <String>::sse_decode(deserializer);
         let mut var_title = <Option<String>>::sse_decode(deserializer);
@@ -15512,7 +15512,7 @@ impl SseEncode for crate::api::inbox::views::ProposalView {
 impl SseEncode for crate::api::git::views::PullRequestView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <i64>::sse_encode(self.number, serializer);
+        <Option<i64>>::sse_encode(self.number, serializer);
         <String>::sse_encode(self.url, serializer);
         <String>::sse_encode(self.state, serializer);
         <Option<String>>::sse_encode(self.title, serializer);

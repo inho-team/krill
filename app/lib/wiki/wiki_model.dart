@@ -153,6 +153,11 @@ class WikiModel extends ChangeNotifier {
     bool fromSearch = false,
   }) async {
     final selected = fromSearch ? branch : _branch?.branch;
+    if (selected is WikiBranch_Unknown) {
+      // A newer daemon's branch kind cannot be sent back; reading it as the
+      // shared wiki could open a different page.
+      throw const RpcFailure(-32000, 'wiki_branch_unknown');
+    }
     final result = await rpc(
       (session) =>
           session.wikiShow(path: path, hashOnly: false, branch: selected),

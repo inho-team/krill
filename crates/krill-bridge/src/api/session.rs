@@ -1,4 +1,6 @@
-//! Daemon connections, RPCs and event subscriptions exported to Flutter.
+//! Daemon connections and RPCs exported to Flutter.
+//!
+//! Event and chat subscriptions live in the `watch` and `chat` modules.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

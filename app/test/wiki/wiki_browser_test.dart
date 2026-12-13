@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:krill_app/l10n/app_localizations.dart';
 import 'package:krill_app/l10n/delegates.dart';
+import 'package:krill_app/model/protocol.dart';
 import 'package:krill_app/src/rust/api/watch/event.dart';
 import 'package:krill_app/src/rust/api/wiki.dart';
 import 'package:krill_app/src/rust/api/wiki/views.dart';
@@ -128,6 +129,22 @@ void main() {
       #hashOnly: false,
       #branch: branch,
     });
+  });
+
+  test('unknown_hit_branch_is_not_sent_to_the_daemon', () async {
+    final model = WikiModel(inbox.rpc, inbox.events.stream);
+    addTearDown(model.dispose);
+    await expectLater(
+      model.show(_path, branch: const WikiBranch.unknown(), fromSearch: true),
+      throwsA(
+        isA<RpcFailure>().having(
+          (error) => error.message,
+          'message',
+          'wiki_branch_unknown',
+        ),
+      ),
+    );
+    expect(inbox.calls(#wikiShow), isEmpty);
   });
 
   testWidgets('search_debounces_250ms', (tester) async {

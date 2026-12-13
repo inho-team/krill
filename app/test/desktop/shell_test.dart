@@ -16,14 +16,12 @@ import 'package:krill_app/editor/desktop/open_editor.dart';
 import 'package:krill_app/main.dart';
 import 'package:krill_app/model/machine_state.dart';
 import 'package:krill_app/model/protocol.dart';
+import 'package:krill_app/src/rust/api/session.dart' show Session;
 import 'package:krill_app/src/rust/frb_generated.dart';
 import 'package:krill_app/terminal/terminal_pane.dart';
 import 'package:krill_app/widgets/icon_button.dart';
 
 import '../editor/document_test.dart' show FakeEditorRpc;
-
-import 'package:krill_app/src/rust/api/session.dart' show Session;
-
 import 'desktop_fixture.dart';
 
 void main() {
