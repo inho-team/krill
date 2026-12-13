@@ -7,8 +7,8 @@ use std::sync::Arc;
 use futures::StreamExt;
 use futures::channel::mpsc::UnboundedReceiver;
 use gpui::{
-    AnyElement, AsyncWindowContext, Context, Entity, IntoElement, MouseButton, MouseDownEvent,
-    Render, WeakEntity, Window, div, prelude::*, px, rgb,
+    AnyElement, AsyncWindowContext, Context, Entity, Focusable, IntoElement, MouseButton,
+    MouseDownEvent, Render, Subscription, WeakEntity, Window, div, prelude::*, px, rgb,
 };
 use krill_client::Client;
 use krill_client::layout::edit::{pane_at, pane_path, panes, set_ratio};
@@ -16,19 +16,31 @@ use krill_client::layout::save::{self, SaveError};
 use krill_client::layout::{EditError, PanePath};
 use krill_client::watch::{Phase, TrackedTerm, WatchSnapshot};
 use krill_protocol::api::TermId;
-use krill_protocol::layout::Layout;
+use krill_protocol::git::{GIT_STATUS, GitStatus, GitStatusParams};
+use krill_protocol::layout::{Layout, Space};
 
+use crate::branch::Branches;
 use crate::daemon::{self, DesktopError};
 use crate::grid::color::{BACKGROUND, FOREGROUND};
 use crate::machine::{self, Machine};
 use crate::model::{self, View};
 use crate::pane::{self, Buttons, Pane, PaneAction};
 use crate::sheet::{self, RatioOverride, Sheet};
-use crate::sidebar;
+use crate::sidebar::{self, Spaces};
+use crate::tab_row::{self, ChromeAction, TabItem};
 use crate::terminal_view::{self, Attachment, TerminalView};
+use crate::text_field::{FieldEvent, TextField};
 
 const NEW_COLS: u16 = 80;
 const NEW_ROWS: u16 = 24;
+
+/// A tab title being edited in place.
+struct Rename {
+    tab: String,
+    field: Entity<TextField>,
+    /// Field events and focus loss; dropping them ends the rename quietly.
+    _subscriptions: [Subscription; 2],
+}
 
 /// The desktop window's content.
 ///
@@ -57,6 +69,12 @@ pub struct Workspace {
     spawning: bool,
     /// Banner for the last failed operation; the next operation that succeeds clears it.
     error: Option<String>,
+    branches: Branches,
+    rename: Option<Rename>,
+    /// Left edge and width of each tab, reported while a tab is dragged.
+    tab_spans: HashMap<String, (f32, f32)>,
+    /// Pointer x of the tab drag over the tab strip.
+    tab_pointer: Option<f32>,
 }
 
 impl Workspace {
@@ -83,6 +101,10 @@ impl Workspace {
             home,
             spawning: false,
             error: None,
+            branches: Branches::default(),
+            rename: None,
+            tab_spans: HashMap::new(),
+            tab_pointer: None,
         };
         workspace.start_machine(window, cx);
         workspace
@@ -122,6 +144,10 @@ impl Workspace {
             self.attach_errors.clear();
         }
         let generation_changed = snapshot.generation != self.generation;
+        // Branches may have moved while the connection was down.
+        if generation_changed || (snapshot.phase == Phase::Live && self.phase != Phase::Live) {
+            self.branches.clear();
+        }
         let layout = machine::parse_layout(&snapshot);
         self.generation = snapshot.generation;
         self.phase = snapshot.phase;
@@ -131,7 +157,9 @@ impl Workspace {
         if let Some(layout) = layout {
             self.set_layout(layout, generation_changed);
         }
+        self.drop_stale_rename();
         self.sync_views(window, cx);
+        self.load_branch(window, cx);
         if self.view.focus != focus {
             self.focus_terminal(window, cx);
         }
@@ -152,15 +180,74 @@ impl Workspace {
             return;
         }
         self.view.reconcile(&layout);
+        self.ensure_focus(&layout);
+        self.layout = Some(layout);
+    }
+
+    /// Focuses the zoomed pane, else the first pane, when nothing has focus.
+    fn ensure_focus(&mut self, layout: &Layout) {
         if self.view.focus.is_none() {
             self.view.focus = self.view.zoom.clone().or_else(|| {
-                self.visible_panes(&layout)
+                self.visible_panes(layout)
                     .into_iter()
                     .next()
                     .map(|(path, _)| path)
             });
         }
-        self.layout = Some(layout);
+    }
+
+    /// Re-checks the view against the current layout after a local selection.
+    fn refresh_view(&mut self) {
+        if let Some(layout) = self.layout.take() {
+            self.view.reconcile(&layout);
+            self.ensure_focus(&layout);
+            self.layout = Some(layout);
+        }
+    }
+
+    fn selected_space(&self) -> Option<&Space> {
+        let id = self.view.space.as_deref()?;
+        self.layout
+            .as_ref()?
+            .spaces
+            .iter()
+            .find(|space| space.id == id)
+    }
+
+    /// Asks the daemon for the selected space's branch the first time it is shown.
+    fn load_branch(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
+        if self.phase != Phase::Live {
+            return;
+        }
+        let Some(client) = self.client() else {
+            return;
+        };
+        let space = self.view.space.as_deref().and_then(|id| {
+            self.layout
+                .as_ref()?
+                .spaces
+                .iter()
+                .find(|space| space.id == id)
+        });
+        let Some(space) = space else {
+            return;
+        };
+        let Some(path) = self.branches.wanted(&space.id, &space.path) else {
+            return;
+        };
+        let space_id = space.id.clone();
+        let generation = self.generation;
+        let status = cx.background_executor().spawn(async move {
+            client.call::<_, GitStatus>(GIT_STATUS, &GitStatusParams { path })
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            // A folder outside Git has no branch, so a failure just shows none.
+            let branch = status.await.ok().and_then(|status| status.branch);
+            drop(this.update_in(cx, |this, _, cx| {
+                this.branch_loaded(&space_id, generation, branch, cx);
+            }));
+        })
+        .detach();
     }
 
     /// Returns the panes drawn for the active tab: all of them, or only the zoomed one.
@@ -337,6 +424,189 @@ impl Workspace {
         }
     }
 
+    fn branch_loaded(
+        &mut self,
+        space_id: &str,
+        generation: u64,
+        branch: Option<String>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.generation == generation {
+            self.branches.set(space_id, branch);
+            cx.notify();
+        }
+    }
+
+    /// Handles a request from the space list or the tab row.
+    pub fn chrome_action(
+        &mut self,
+        action: ChromeAction,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        match action {
+            ChromeAction::SelectSpace(id) => {
+                self.view.select_space(&id);
+                self.show_selection(window, cx);
+            }
+            ChromeAction::SelectTab(id) => {
+                let Some(space) = self.view.space.clone() else {
+                    return;
+                };
+                self.view.select_tab(&space, &id);
+                self.show_selection(window, cx);
+            }
+            // Layout edits go through the daemon; the actions module wires these.
+            ChromeAction::NewSpace
+            | ChromeAction::NewTab
+            | ChromeAction::CloseTab(..)
+            | ChromeAction::RenameTab(..)
+            | ChromeAction::MoveTab(..) => {}
+        }
+    }
+
+    /// Shows the space and tab just selected on this client.
+    fn show_selection(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.refresh_view();
+        self.drop_stale_rename();
+        self.error = None;
+        self.sync_views(window, cx);
+        self.load_branch(window, cx);
+        self.focus_terminal(window, cx);
+        cx.notify();
+    }
+
+    /// Selects a tab on a single click and starts renaming it on a double click.
+    pub(crate) fn tab_clicked(
+        &mut self,
+        id: &str,
+        clicks: usize,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.rename.as_ref().is_some_and(|rename| rename.tab == id) {
+            return;
+        }
+        if clicks >= 2 {
+            self.start_rename(id, window, cx);
+        } else {
+            self.chrome_action(ChromeAction::SelectTab(id.to_owned()), window, cx);
+        }
+    }
+
+    /// Opens a field in place of the tab's title.
+    fn start_rename(&mut self, id: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.rename.as_ref().is_some_and(|rename| rename.tab == id) {
+            return;
+        }
+        let Some(tab) = self
+            .selected_space()
+            .and_then(|space| space.tabs.iter().find(|tab| tab.id == id))
+        else {
+            return;
+        };
+        let title = model::tab_title(tab, &self.terms);
+        let field = cx.new(|cx| TextField::new(&title, cx));
+        let events =
+            cx.subscribe_in(
+                &field,
+                window,
+                |this, _, event: &FieldEvent, window, cx| match event {
+                    FieldEvent::Submit(text) => this.end_rename(Some(text.clone()), window, cx),
+                    FieldEvent::Cancel => this.end_rename(None, window, cx),
+                },
+            );
+        let blur = cx.on_blur(&field.focus_handle(cx), window, |this, window, cx| {
+            this.end_rename(None, window, cx);
+        });
+        field.update(cx, |field, cx| field.focus(window, cx));
+        self.rename = Some(Rename {
+            tab: id.to_owned(),
+            field,
+            _subscriptions: [events, blur],
+        });
+        cx.notify();
+    }
+
+    /// Closes the rename field, sending the new title when one was submitted.
+    fn end_rename(
+        &mut self,
+        title: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(rename) = self.rename.take() else {
+            return;
+        };
+        if let Some(title) = title {
+            self.chrome_action(ChromeAction::RenameTab(rename.tab, title), window, cx);
+        }
+        self.focus_terminal(window, cx);
+        cx.notify();
+    }
+
+    /// Ends a rename whose tab is no longer in the selected space.
+    fn drop_stale_rename(&mut self) {
+        let shown = self.rename.as_ref().is_some_and(|rename| {
+            self.selected_space()
+                .is_some_and(|space| space.tabs.iter().any(|tab| tab.id == rename.tab))
+        });
+        if !shown {
+            self.rename = None;
+        }
+    }
+
+    /// Records where tab `id` is drawn while a tab is dragged.
+    pub(crate) fn track_tab(&mut self, id: &str, left: f32, width: f32) {
+        if let Some(span) = self.tab_spans.get_mut(id) {
+            *span = (left, width);
+        } else {
+            let _: Option<(f32, f32)> = self.tab_spans.insert(id.to_owned(), (left, width));
+        }
+    }
+
+    /// Records the pointer x of a tab drag over the tab strip.
+    pub(crate) fn track_tab_pointer(&mut self, x: f32) {
+        self.tab_pointer = Some(x);
+    }
+
+    /// Moves the dragged tab `id` to the slot under the pointer.
+    pub(crate) fn drop_tab(&mut self, id: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let pointer = self.tab_pointer.take();
+        let spans = std::mem::take(&mut self.tab_spans);
+        let target = pointer.and_then(|pointer| {
+            let tabs = &self.selected_space()?.tabs;
+            let from = tabs.iter().position(|tab| tab.id == id)?;
+            let measured: Option<Vec<(f32, f32)>> =
+                tabs.iter().map(|tab| spans.get(&tab.id).copied()).collect();
+            let measured = measured?;
+            let origin = measured.first().map_or(0.0, |(left, _)| *left);
+            let widths: Vec<f32> = measured.iter().map(|(_, width)| *width).collect();
+            let slot = tab_row::drop_index(pointer - origin, &widths);
+            Some((from, tab_row::move_target(from, slot)))
+        });
+        if let Some((_, to)) = target.filter(|(from, to)| from != to) {
+            self.chrome_action(ChromeAction::MoveTab(id.to_owned(), to), window, cx);
+        }
+    }
+
+    /// Builds the drawing state of the selected space's tabs.
+    fn tab_items(&self) -> Option<Vec<TabItem>> {
+        let space = self.selected_space()?;
+        let active = self
+            .layout
+            .as_ref()
+            .and_then(|layout| self.view.active_tab(layout))
+            .map(|tab| tab.id.as_str());
+        Some(
+            space
+                .tabs
+                .iter()
+                .map(|tab| TabItem::new(tab, &self.terms, active == Some(tab.id.as_str())))
+                .collect(),
+        )
+    }
+
     pub(crate) fn hover_pane(
         &mut self,
         path: &PanePath,
@@ -510,8 +780,8 @@ impl Workspace {
         };
         Pane {
             path: path.clone(),
-            // The branch cache arrives with the sidebar's space list.
-            title: pane::header_text(info, self.home.as_deref(), None),
+            // Panes are drawn only for the selected space, so its branch is theirs.
+            title: pane::header_text(info, self.home.as_deref(), self.selected_branch()),
             dot: pane::status_color(info),
             focused,
             zoomed: self.view.zoom.as_ref() == Some(path),
@@ -519,6 +789,10 @@ impl Workspace {
             notice,
             view: term.and_then(|id| self.views.get(&id).cloned()),
         }
+    }
+
+    fn selected_branch(&self) -> Option<&str> {
+        self.branches.get(self.view.space.as_deref()?)
     }
 
     /// Draws the active tab's panes, or a hint when there is no tab to show.
@@ -614,21 +888,37 @@ impl Render for Workspace {
                 .child("다시 연결")
                 .on_click(cx.listener(|this, _, window, cx| this.reconnect(window, cx)))
         });
+        let tab_row = self.tab_items().map(|tabs| {
+            let editing = self
+                .rename
+                .as_ref()
+                .map(|rename| (rename.tab.as_str(), &rename.field));
+            tab_row::render(tabs, editing, cx)
+        });
         let main = div()
             .flex()
             .flex_col()
             .flex_1()
             .min_w_0()
             .h_full()
+            .children(tab_row)
             .children(banners.map(|text| div().px_3().py_2().bg(rgb(0x003a_2a2a)).child(text)))
             .children(reconnect)
             .child(self.render_tab(cx));
         let selected = self.focused_term();
+        let spaces = Spaces {
+            spaces: self
+                .layout
+                .as_ref()
+                .map_or(&[], |layout| layout.spaces.as_slice()),
+            selected: self.view.space.as_deref(),
+            branch: self.selected_branch(),
+        };
         let body = div()
             .flex()
             .flex_1()
             .min_h_0()
-            .child(sidebar::render(&self.terms, selected, cx))
+            .child(sidebar::render(&spaces, &self.terms, selected, cx))
             .child(main);
         div()
             .flex()

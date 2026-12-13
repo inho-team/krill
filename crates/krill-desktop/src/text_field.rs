@@ -4,8 +4,8 @@ use std::ops::Range;
 
 use gpui::{
     App, Bounds, Context, ElementInputHandler, EntityInputHandler, EventEmitter, FocusHandle,
-    IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, Pixels, Render, UTF16Selection, Window,
-    canvas, div, prelude::*, px, rgb,
+    Focusable, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, Pixels, Render,
+    UTF16Selection, Window, canvas, div, prelude::*, px, rgb,
 };
 
 use crate::grid::color::FOREGROUND;
@@ -110,6 +110,12 @@ pub struct TextField {
 }
 
 impl EventEmitter<FieldEvent> for TextField {}
+
+impl Focusable for TextField {
+    fn focus_handle(&self, _cx: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
 
 impl TextField {
     /// Creates a field holding `initial` with the cursor at the end.
