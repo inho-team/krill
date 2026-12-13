@@ -215,6 +215,16 @@ pub(super) fn stage_patch(
     edit: &EditPatch,
     patch: &[u8],
 ) -> Result<(), RpcError> {
+    stage_patch_as(wiki, edit, patch, "사본 편집 전달")
+}
+
+/// Stages an edit like [`stage_patch`] with a caller-chosen host commit message.
+pub(super) fn stage_patch_as(
+    wiki: &SharedWiki,
+    edit: &EditPatch,
+    patch: &[u8],
+    message: &str,
+) -> Result<(), RpcError> {
     if patch.is_empty() || patch.len() > LIMIT {
         return Err(too_large());
     }
@@ -238,7 +248,7 @@ pub(super) fn stage_patch(
     write_text(&work, &meta, &text)?;
     if let Err(error) = fs::write(&patch_path, patch)
         .map_err(io_error)
-        .and_then(|()| commit_host_paths(wiki, &work, "사본 편집 전달", &[&meta, &body]))
+        .and_then(|()| commit_host_paths(wiki, &work, message, &[&meta, &body]))
     {
         drop(fs::remove_file(work.join(meta)));
         drop(fs::remove_file(patch_path));

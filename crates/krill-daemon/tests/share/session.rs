@@ -30,6 +30,9 @@ use std::sync::atomic::Ordering;
 const MAIN: &str = "refs/heads/main";
 const WAIT: Duration = Duration::from_secs(15);
 
+#[path = "curator.rs"]
+mod curator;
+
 #[test]
 fn shared_commit_reaches_peer_without_app() {
     let (a, mut b) = Fixture::pair();

@@ -265,7 +265,7 @@ fn prepare_shared(
     timezone: &TimeZone,
 ) -> Result<bool, RpcError> {
     let start = day_start(at, timezone)?;
-    server
+    let proposed_here = server
         .store
         .with(|store| {
             let _written = ingest::from_available_hosts(shared, store, timezone)
@@ -273,7 +273,8 @@ fn prepare_shared(
                 .map_err(|error| reject(errors::WIKI_IO, error.message))?;
             store.tx(|tx| ledger::proposed_since(tx, start))
         })
-        .map_err(store_error)
+        .map_err(store_error)?;
+    Ok(proposed_here || crate::share::curator::reviewed_on(shared, at, timezone)?)
 }
 
 /// Largest `wiki-curate.md` the daemon writes, in bytes.

@@ -146,6 +146,8 @@ fn create(server: &Server, request: &wire::BotCreate) -> Result<Value, RpcError>
         });
     if outcome.is_ok() && request.role.map(core_role) == Some(BotRole::Secretary) {
         server.clock.rearm();
+        #[cfg(unix)]
+        crate::share::host_ref::refresh_facts(server);
     }
     published(server, request.name.as_str(), outcome)
 }
@@ -237,6 +239,8 @@ fn archive(server: &Server, request: &wire::BotArchive) -> Result<Value, RpcErro
         });
     if outcome.is_ok() {
         retire(server, &request.name, home_terminal, &owned_jobs);
+        #[cfg(unix)]
+        crate::share::host_ref::refresh_facts(server);
     }
     published(server, request.name.as_str(), outcome)
 }
