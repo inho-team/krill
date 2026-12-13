@@ -23,7 +23,7 @@
 - macOS가 먼저다. 원격·동기화 코드는 `#[cfg(unix)]`로 두고 Windows에서는 동기화를 끈 채 컴파일만 된다. 각 묶음은 `cargo check --target x86_64-pc-windows-msvc`로 확인한다.
 - 이 맥북은 다른 워커와 함께 쓰므로 빌드는 `CARGO_BUILD_JOBS=4`로 돌린다.
 - 커밋 메시지는 `영역(범위): 한국어 요약` 형식이고 끝에 `Co-Authored-By:` 줄로 모델을 적는다. `Cargo.lock`을 커밋한다.
-- 묶음마다 끝날 때 `scripts/check-rust.sh`와 `cargo build --release --locked`를 돌린다. 통과한 시험 개수를 보고하고, `docs/krill/status.md`와 `docs/krill/maturity/plan.md` 진행 기록에 한 줄을 남긴다.
+- 묶음마다 끝날 때 `scripts/check-rust.sh`와 `cargo build --release --locked`를 돌린다. 통과한 시험 개수를 보고하고, `docs/krill/maturity/plan.md` 진행 기록에 한 줄을 남긴다. `docs/krill/status.md`는 코디네이터(메인 세션)가 통합 때 쓴다.
 - 데스크톱 화면은 Flutter 데스크톱에 새로 만들지 않는다. `krill-desktop`(gpui)에는 요구사항으로 넘긴다(성숙도 계획의 2026-12-12 결정).
 - 모바일의 새 판단·상태는 Rust(`krill-bridge`)에 두고 Dart는 위젯만 맡는다(모바일 Rust 이전 결정).
 
@@ -488,7 +488,7 @@
 
 **메모리 영향과 상한:** 새 상주 상태는 호스트 목록(16대)뿐이다. 앱 PSS를 전후로 잰다(`dumpsys meminfo`).
 
-**완료 조건:** bridge와 위젯 시험이 통과한다. 에뮬레이터·시뮬레이터에서 설계 목표 1의 "앱을 열지 않아도 된다"가 앱 표시와 어긋나지 않는다. `app/lib/wiki/`는 Flutter 데스크톱도 쓰므로 Flutter 데스크톱 빌드가 깨지지 않는다(아래 열린 질문 1).
+**완료 조건:** bridge와 위젯 시험이 통과한다. 에뮬레이터·시뮬레이터에서 설계 목표 1의 "앱을 열지 않아도 된다"가 앱 표시와 어긋나지 않는다. `app/lib/wiki/`는 Flutter 데스크톱도 쓰므로 Flutter 데스크톱 빌드가 깨지지 않는다(사용자 결정 1).
 
 **의존:** 4A. 실연결 확인은 4B, 4J, 4K 뒤에 한다.
 
@@ -521,36 +521,26 @@
 
 **파일:**
 - Create: `crates/krill-daemon/tests/share/acceptance.rs`(목표마다 시험 하나)
-- Modify: `docs/krill/status.md`, `docs/krill/maturity/plan.md` 진행 기록
+- Modify: `docs/krill/maturity/plan.md` 진행 기록(`status.md`는 코디네이터가 쓴다)
 
 **단계:**
 - [ ] 목표 1–7을 실제 세션(4E)으로 확인하는 시험을 쓴다. 각 데몬에 `KRILL_HOME`, `KRILL_SESSION`, `KRILL_WIKI_DIR`, `KRILL_HOSTS_DIR`, `KRILL_BOTS_DIR`를 따로 주고 `127.0.0.1`의 다른 포트로 듣는다.
 - [ ] 목표 8: 기존 `crates/krill-daemon/src/memory/measure.rs` 방식으로 공유를 켜기 전과 켠 뒤 쉬는 동안(동기화 3회 뒤 60초)의 상주 메모리를 잰다. 증가가 1 MB 미만인지, 보낼 것이 없을 때 clock·세션 스레드가 없는지 확인한다.
-- [ ] 설계 "실패 조건" 목록을 하나씩 어느 시험이 막는지 표로 `status.md`에 남긴다.
+- [ ] 설계 "실패 조건" 목록을 하나씩 어느 시험이 막는지 표로 보고서에 남긴다. 코디네이터가 `status.md`에 옮긴다.
 - [ ] `scripts/check-rust.sh`, `cargo build --release --locked`, Windows `cargo check`를 돌린다.
 
-**완료 조건:** 목표 1–8 시험이 통과하고 측정값이 기록된다. 실제 호스트 이관은 하지 않는다(열린 질문 2).
+**완료 조건:** 목표 1–8 시험이 통과하고 측정값이 기록된다. 실제 호스트 이관은 하지 않는다(사용자 결정 2).
 
 **의존:** 4B–4K.
 
 ---
 
-## 사용자 결정이 필요한 열린 질문
+## 사용자 결정 (2026-12-13)
 
-설계와 성숙도 계획에서 이미 정한 것(동기화 길, 담당 맥북, 이관 방식, 신뢰 모델, L3 등)은 다시 묻지 않는다. 아래는 두 문서가 정하지 않았고 계획을 세우며 드러난 것이다.
+계획을 세우며 드러난 세 질문에 사용자가 권장안대로 답했다.
 
-**1. Flutter 데스크톱의 위키 화면을 어떻게 둘까?**
-`app/lib/wiki/`와 `wiki_batch_review.dart`는 모바일과 Flutter 데스크톱이 함께 쓴다. 성숙도 계획은 "데스크톱 화면은 Flutter에 새로 만들지 않는다"고 정했지만, 4L이 이 공유 위젯을 고치면 Flutter 데스크톱 화면도 함께 바뀐다.
-- (가) 공유 위젯 변경은 Flutter 데스크톱에도 그대로 반영되게 두고, 데스크톱 전용 화면은 만들지 않는다. **권장.** 추가 작업이 없고, gpui 전환 전까지 Flutter 데스크톱이 머신 선택 칩처럼 맞지 않는 화면을 보이지 않는다.
-- (나) 4L의 변경을 모바일 레이아웃에서만 켜고 Flutter 데스크톱은 지금 화면으로 둔다. 분기 코드가 늘고, 공유를 켜면 Flutter 데스크톱 화면이 실제 동작과 어긋난다.
-
-**2. 실제 호스트(맥북·맥미니)의 이관을 이 계획 범위에 넣을까?**
-4N은 격리 환경에서만 확인한다(설계 실패 조건: 시험이 실제 위키를 바꾸면 안 된다). 실제 `~/krill/wiki/`를 합치는 일은 사용자 데이터를 바꾼다.
-- (가) 이 계획은 격리 인수 시험까지만 맡는다. 실제 이관은 4N 뒤에 맥북에서 `krill wiki share init`, 맥미니에서 `krill wiki share join --dry-run` 결과를 사용자에게 보이고, 승인을 받은 뒤 따로 실행한다. **권장.**
-- (나) 4N 마지막 단계로 넣어 워커가 바로 실행한다. 빠르지만 되돌리기가 legacy ref를 손으로 꺼내는 일이 된다.
-
-**3. 공유를 켤 때 원격 리스너를 자동으로 켤까?**
-설계는 "리스너가 꺼진 호스트는 자기가 걸 때만 동기화된다"고만 정했다. 리스너를 켜면 네트워크 포트(7731)가 열린다.
-- (가) 자동으로 켜지 않는다. `share init`/`join`과 설정 › 호스트에서 꺼져 있다고 알리고 `krill remote enable`을 안내한다. **권장.** 지금 원격 리스너는 사용자가 직접 켜는 기능이라 일관된다.
-- (나) `share init`/`join`이 리스너를 함께 켠다. 설정이 한 단계 줄지만 포트가 사용자 확인 없이 열린다.
-- (다) `share join --enable-listener`처럼 명시적인 선택지를 준다.
+| 질문 | 결정 |
+| --- | --- |
+| 1. Flutter 데스크톱의 위키 화면 | 공유 위젯(`app/lib/wiki/`, `wiki_batch_review.dart`) 변경은 Flutter 데스크톱에도 그대로 반영한다. 데스크톱 전용 화면은 만들지 않는다 |
+| 2. 실제 호스트(맥북·맥미니) 이관 | 이 계획은 격리 인수 시험(4N)까지만 맡는다. 실제 이관은 4N 뒤 맥북 `krill wiki share init`, 맥미니 `krill wiki share join --dry-run` 결과를 사용자에게 보이고 승인을 받은 뒤 따로 실행한다 |
+| 3. 공유를 켤 때 원격 리스너 | 자동으로 켜지 않는다. `share init`/`join`과 설정 › 호스트에서 리스너가 꺼져 있다고 알리고 `krill remote enable`을 안내한다 |

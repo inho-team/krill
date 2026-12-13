@@ -18,6 +18,7 @@
 | 순서 | 1단계(조용한 실패와 데이터 손실, P0)부터 한다 |
 | 터미널 출력 디스크 보관 | 한다. orca처럼 holder가 죽어도 출력을 되살린다. 조건: 본인만 읽는 파일 권한(0600, 폴더 0700), 전체 용량 상한, 세션이 끝나면 정리 |
 | 2단계 범위(2026-12-12) | Rust 데스크톱 전환과 나눠 진행한다. 데몬·엔진 항목은 krill-core 분리(krill-ide·krill-ai)가 main에 들어간 뒤 시작한다. 데스크톱 화면 항목은 Flutter에 만들지 않고 Rust 데스크톱(krill-desktop) 요구사항으로 넘긴다. 모바일 항목은 계획대로 진행한다 |
+| 4단계 계획 결정(2026-12-13) | [구현 계획](../../superpowers/plans/2026-12-13-krill-shared-wiki.md)의 세 질문을 권장안대로 정했다. 공유 위젯 변경은 Flutter 데스크톱에도 반영, 실제 맥북·맥미니 이관은 격리 인수 시험 뒤 dry-run을 보이고 승인받아 따로 실행, 공유를 켜도 원격 리스너는 자동으로 켜지 않고 안내만 한다 |
 
 ## 원칙
 
@@ -55,7 +56,7 @@
 
 ## 4단계 — 공유 위키 구현
 
-[공유 위키 설계](../../superpowers/specs/2026-12-11-krill-shared-wiki-design.md)로 구현 계획을 쓰고 진행한다.
+[공유 위키 설계](../../superpowers/specs/2026-12-11-krill-shared-wiki-design.md)와 [구현 계획](../../superpowers/plans/2026-12-13-krill-shared-wiki.md)으로 진행한다.
 
 ## 진행 기록
 
