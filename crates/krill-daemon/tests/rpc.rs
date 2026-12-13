@@ -4,7 +4,7 @@
 
 use std::collections::VecDeque;
 use std::fs;
-use std::io::{Read, Write};
+use std::io::{self, Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
@@ -184,6 +184,47 @@ impl Drop for Daemon {
             }
         }
         drop(fs::remove_dir_all(&self.home));
+    }
+}
+
+#[track_caller]
+fn stop_fixture(child: Option<Child>, timeout: Duration) {
+    let Some(mut child) = child else {
+        return;
+    };
+    if let Err(error) = terminate_fixture(&mut child, timeout) {
+        assert!(thread::panicking(), "fixture shutdown failed: {error}");
+        drop(writeln!(
+            io::stderr().lock(),
+            "fixture shutdown also failed: {error}"
+        ));
+    }
+}
+
+fn terminate_fixture(child: &mut Child, timeout: Duration) -> io::Result<()> {
+    if child.try_wait()?.is_none() {
+        let pid = rustix::process::Pid::from_child(child);
+        match rustix::process::kill_process(pid, rustix::process::Signal::TERM) {
+            Ok(()) | Err(rustix::io::Errno::SRCH) => {}
+            Err(error) => return Err(error.into()),
+        }
+    }
+    let deadline = Instant::now() + timeout;
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return if status.success() {
+                Ok(())
+            } else {
+                Err(io::Error::other(format!("daemon exited with {status}")))
+            };
+        }
+        if Instant::now() >= deadline {
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                format!("daemon {} did not exit", child.id()),
+            ));
+        }
+        thread::sleep(Duration::from_millis(10));
     }
 }
 
@@ -452,8 +493,13 @@ fn client_writing_while_not_reading_does_not_deadlock() {
 }
 
 #[track_caller]
-fn wait_for(mut condition: impl FnMut() -> bool) {
-    let deadline = Instant::now() + TIMEOUT;
+fn wait_for(condition: impl FnMut() -> bool) {
+    wait_for_within(TIMEOUT, condition);
+}
+
+#[track_caller]
+fn wait_for_within(timeout: Duration, mut condition: impl FnMut() -> bool) {
+    let deadline = Instant::now() + timeout;
     while !condition() {
         assert!(Instant::now() < deadline, "condition did not become true");
         thread::sleep(Duration::from_millis(10));

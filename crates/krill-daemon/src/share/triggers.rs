@@ -19,7 +19,7 @@ use super::{ShareService, State};
 pub(super) const DEBOUNCE: Duration = Duration::from_secs(2);
 
 impl ShareService {
-    /// Makes one attempt to every registered, reachable-by-address peer at startup.
+    /// Makes one attempt to every shared wiki participant with a registered address.
     pub(crate) fn on_start(self: &Arc<Self>) {
         self.dispatch(true, None);
     }
@@ -80,11 +80,27 @@ impl ShareService {
                 return;
             }
         };
-        for peer in peers.into_iter().filter(|host| {
-            host.removed_at.is_none()
-                && !host.addresses.is_empty()
-                && Some(host.id.as_str()) != from
-        }) {
+        let mut dialable = peers
+            .into_iter()
+            .filter(|host| {
+                host.removed_at.is_none()
+                    && !host.addresses.is_empty()
+                    && Some(host.id.as_str()) != from
+            })
+            .peekable();
+        if dialable.peek().is_none() {
+            return;
+        }
+        let sharing = match self.current_sharing() {
+            Ok(sharing) => sharing,
+            Err(error) => {
+                diagnostic(format_args!(
+                    "cannot read committed wiki sync roster: {error}"
+                ));
+                return;
+            }
+        };
+        for peer in dialable.filter(|host| sharing.includes(&host.id)) {
             self.launch(peer, startup);
         }
     }
@@ -195,7 +211,10 @@ impl ShareService {
 
     fn has_pending(&self, server: &Server, peer: &Host) -> io::Result<bool> {
         let _wiki = server.wiki.lock_existing(self.repo.clone());
-        if self.current_sharing().is_err() {
+        if !self
+            .current_sharing()
+            .is_ok_and(|sharing| sharing.includes(&peer.id))
+        {
             return Ok(false);
         }
         let mine = tips(&self.repo)?;

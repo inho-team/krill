@@ -2,17 +2,20 @@
 
 use std::collections::BTreeSet;
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::Duration;
 
 use krill_ai::bots::Party;
 use krill_ai::wiki::ledger::{self, NewBatch, NewChange};
 use krill_ai::wiki::model::ChangeOp;
+use krill_ai::wiki::share::plan::retry_after;
 use krill_core::store::Store;
 use krill_protocol::paths::SessionPaths;
 use serde_json::{Value, json};
 
-use super::{Client, Daemon, wait_for};
+use super::{Client, Daemon, PROTOCOL, TIMEOUT, stop_fixture, wait_for_within};
 
 const INIT: &str = "wiki.share_init";
 const JOIN: &str = "wiki.share_join";
@@ -26,6 +29,10 @@ struct WikiHost {
 
 impl WikiHost {
     fn new(branch: &str, listen: bool) -> Self {
+        Self::with_git_hook(branch, listen, None)
+    }
+
+    fn with_git_hook(branch: &str, listen: bool, hook: Option<&str>) -> Self {
         let mut daemon = Daemon::stopped();
         "default".clone_into(&mut daemon.session);
         daemon.paths = SessionPaths::at(daemon.home.clone(), "default");
@@ -37,13 +44,31 @@ impl WikiHost {
         let wiki = daemon.home.join("wiki");
         fs::create_dir(&wiki).unwrap();
         let _initialized = git(&wiki, &["init", "-b", branch]);
+        if let Some(hook) = hook {
+            let bin = daemon.home.join("bin");
+            fs::create_dir(&bin).unwrap();
+            let script = bin.join("git");
+            fs::write(&script, hook).unwrap();
+            fs::set_permissions(script, fs::Permissions::from_mode(0o700)).unwrap();
+        }
         start(&mut daemon);
         let mut fixture = Self {
-            client: daemon.client(),
+            client: Self::connect(&mut daemon),
             daemon,
         };
         let _listed = fixture.client.call("wiki.list", json!({}));
         fixture
+    }
+
+    fn connect(daemon: &mut Daemon) -> Client {
+        let mut client = daemon.connect();
+        // Migration RPCs may wait on exchanges with a two-minute session deadline.
+        client
+            .stream
+            .set_read_timeout(Some(Duration::from_mins(2)))
+            .unwrap();
+        let _hello = client.hello(PROTOCOL).unwrap();
+        client
     }
 
     fn wiki(&self) -> PathBuf {
@@ -138,8 +163,8 @@ impl WikiHost {
 
 impl Drop for WikiHost {
     fn drop(&mut self) {
-        self.daemon.sigterm();
-        self.daemon.wait();
+        drop(self.client.stream.shutdown(std::net::Shutdown::Both));
+        stop_fixture(self.daemon.child.take(), TIMEOUT);
     }
 }
 
@@ -148,6 +173,17 @@ fn start(daemon: &mut Daemon) {
         let _command = command
             .env("KRILL_HOSTS_DIR", home.join("hosts"))
             .env("KRILL_BOTS_DIR", home.join("bots"));
+        let bin = home.join("bin");
+        if bin.is_dir() {
+            let original_path = std::env::var_os("PATH").unwrap();
+            let path = std::env::join_paths(
+                std::iter::once(bin).chain(std::env::split_paths(&original_path)),
+            )
+            .unwrap();
+            let _command = command
+                .env("PATH", path)
+                .env("KRILL_TEST_MIGRATION_GIT_PATH", original_path);
+        }
     });
 }
 
@@ -163,7 +199,11 @@ fn git(wiki: &Path, args: &[&str]) -> String {
 }
 
 fn pair() -> (WikiHost, WikiHost) {
-    let mut owner = WikiHost::new("main", true);
+    pair_with_git_hook(None)
+}
+
+fn pair_with_git_hook(hook: Option<&str>) -> (WikiHost, WikiHost) {
+    let mut owner = WikiHost::with_git_hook("main", true, hook);
     let mut member = WikiHost::new("main", false);
     let _shared = owner.client.call(INIT, json!({}));
     let offer = owner.client.call("hosts.offer", json!({}));
@@ -313,7 +353,8 @@ fn join_preserves_everything() {
         &["raw"]
     )));
     let memory_at = format!("{host}:bots/helper/MEMORY.md");
-    wait_for(|| {
+    // The host ref reaches the curator in a follow-up exchange after the join.
+    wait_for_within(Duration::from_secs(retry_after(None)) + TIMEOUT, || {
         krill_ide::git::sync::read_blob(&owner.wiki(), &host, "bots/helper/MEMORY.md", 1024)
             .unwrap()
             .is_some()
@@ -420,6 +461,33 @@ fn join_log_line_in_shared_log() {
 }
 
 #[test]
+fn join_waits_for_curator_to_release_previous_exchange() {
+    // Delay the first metadata read after the incoming migration bundle was removed.
+    let hook = r#"#!/bin/sh
+case "$*" in
+    'rev-parse --verify --quiet --end-of-options refs/heads/main^{commit}')
+        if [ ! -e "$KRILL_HOME/delayed-receipt" ] &&
+            /usr/bin/grep -q '합류:' "$KRILL_WIKI_DIR/log.md" 2>/dev/null; then
+            for bundle in "$KRILL_WIKI_DIR"/.git/krill-incoming/*.bundle; do
+                if [ -f "$bundle" ]; then
+                    PATH="$KRILL_TEST_MIGRATION_GIT_PATH" exec git "$@"
+                fi
+            done
+            : > "$KRILL_HOME/delayed-receipt"
+            /bin/sleep 6
+        fi
+        ;;
+esac
+PATH="$KRILL_TEST_MIGRATION_GIT_PATH" exec git "$@"
+"#;
+    let (owner, mut member) = pair_with_git_hook(Some(hook));
+    member.write("pages/unique.md", &page("Unique page"));
+    let result = member.client.request(JOIN, json!({}));
+    assert!(owner.daemon.home.join("delayed-receipt").is_file());
+    assert_eq!(result.unwrap()["status"]["enabled"], true);
+}
+
+#[test]
 fn leave_stops_sync_and_keeps_files() {
     let (owner, mut member) = pair();
     let _joined = member.client.call(JOIN, json!({}));
@@ -433,7 +501,7 @@ fn leave_stops_sync_and_keeps_files() {
     owner.write("pages/after.md", &page("After leaving"));
     owner.save();
     start(&mut member.daemon);
-    member.client = member.daemon.client();
+    member.client = WikiHost::connect(&mut member.daemon);
     assert_eq!(member.client.call(STATUS, json!({}))["enabled"], false);
     assert_eq!(member.rev("HEAD"), before);
     assert_eq!(member.rev(&legacy), archived);
@@ -467,7 +535,7 @@ fn share_commands_human_local_only() {
         &offer,
         "phone",
         krill_protocol::remote::KeyPair::generate().unwrap(),
-        std::time::Duration::from_secs(5),
+        Duration::from_secs(5),
     )
     .unwrap();
     let remote = krill_client::Client::connect_remote(&device.target).unwrap();
