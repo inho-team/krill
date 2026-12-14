@@ -34,6 +34,14 @@
 - 보류: Linux 검증, macOS Developer ID 서명, Windows computer use(2026-12-13 사용자 재확인)
 
 
+## 2026-12-15 데몬 알림 설정(D5-0)
+
+[D5 계획](../superpowers/plans/2026-12-14-krill-desktop-design.md#d5-tasks)의 첫 PR이다. 데스크톱 알림 설정 화면(D5b)이 쓸 프로토콜을 더했다.
+- `push.settings`(읽기)·`push.settings.set`(바꾸기): `PushSettings{enabled, muted: [blocked|decision|done|inbox], quiet: {start, end}}`. `quiet`는 데몬 시간대의 자정 뒤 분이고 자정을 넘을 수 있다. 원격 기기도 바꿀 수 있다(게이트웨이 주소와 달리 로컬 전용이 아니다).
+- 데몬은 `remote/push.toml`에 저장하고, 보내기 전에 전체 스위치·끈 종류·방해 금지 시간을 본다. 시험 알림(`push.test`)은 늘 보낸다. 파일이 없거나 읽지 못하면 모든 알림을 켠 채로 둔다.
+- Unix 전용이다(푸시 자체가 Unix 데몬에만 있다).
+- 확인: `scripts/check-rust.sh` 2,083 통과·실패 0(push 통합 시험 24개 포함), `cargo build --release` 경고 0.
+
 ## 2026-12-15 공유 위키 시험 대기 시간과 칸 머리 브랜치 이름
 
 **공유 위키 시험 시간 초과(macOS CI):** `share_session::both_main_tips_are_sent_when_epoch_takeover_diverged`가 main CI에서 세 번(83fb63d2, 4c490fdf, b59997f9) 15초 시간 초과로 실패했다.
