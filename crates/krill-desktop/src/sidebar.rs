@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use gpui::{AnyElement, Context, IntoElement, SharedString, div, prelude::*, px, rgb};
 use krill_client::watch::TrackedTerm;
-use krill_protocol::api::TermId;
+use krill_protocol::api::{AgentState, TermId};
 use krill_protocol::layout::Space;
 
 use crate::agents::{self, AgentGroup, AgentRow};
@@ -13,8 +13,35 @@ use crate::tab_row::ChromeAction;
 use crate::theme;
 use crate::workspace::Workspace;
 
-/// Sidebar width in pixels.
+/// Sidebar width in pixels until the user drags it.
 pub const WIDTH: f32 = 248.0;
+/// Narrowest the sidebar can be dragged.
+pub const MIN_WIDTH: f32 = 180.0;
+/// Widest the sidebar can be dragged.
+pub const MAX_WIDTH: f32 = 420.0;
+/// Width of the folded sidebar.
+pub const RAIL_WIDTH: f32 = 52.0;
+/// Windows narrower than this show the rail whatever the user chose.
+pub const NARROW_WINDOW: f32 = 760.0;
+
+/// Returns the sidebar width for a drag that put its edge at `x`.
+#[must_use]
+pub fn drag_width(x: f32) -> f32 {
+    x.clamp(MIN_WIDTH, MAX_WIDTH)
+}
+
+/// Returns the state the rail marks a space with: blocked over done, else none.
+#[must_use]
+pub fn rail_state(groups: &[AgentGroup], space: &str) -> Option<AgentState> {
+    groups
+        .iter()
+        .filter(|group| group.space.as_deref() == Some(space))
+        .flat_map(|group| &group.rows)
+        .map(|row| row.state)
+        .min_by_key(|state| agents::state_rank(*state))
+        .flatten()
+        .filter(|state| matches!(state, AgentState::Blocked | AgentState::Done))
+}
 
 /// Which list the sidebar shows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -88,6 +115,7 @@ pub fn group_key(group: &AgentGroup) -> String {
 /// Draws the sidebar.
 pub fn render(
     state: &SidebarState<'_>,
+    width: f32,
     cx: &mut Context<'_, Workspace>,
 ) -> impl IntoElement + use<> {
     let agent_count = state.groups.iter().map(|group| group.rows.len()).sum();
@@ -99,7 +127,7 @@ pub fn render(
     div()
         .flex()
         .flex_col()
-        .w(px(WIDTH))
+        .w(px(width))
         .h_full()
         .flex_none()
         .bg(rgb(theme::PANEL))
@@ -121,6 +149,87 @@ pub fn render(
         )
 }
 
+/// Draws the folded sidebar: an unfold button and one glyph per space with its mark.
+pub fn render_rail(
+    state: &SidebarState<'_>,
+    cx: &mut Context<'_, Workspace>,
+) -> impl IntoElement + use<> {
+    let spaces = &state.spaces;
+    let glyphs: Vec<AnyElement> = spaces
+        .spaces
+        .iter()
+        .enumerate()
+        .map(|(index, space)| {
+            let chosen = spaces.selected == Some(space.id.as_str());
+            let mark = rail_state(&state.groups, &space.id);
+            rail_space(index, space, chosen, mark, cx)
+        })
+        .collect();
+    div()
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap_2()
+        .w(px(RAIL_WIDTH))
+        .h_full()
+        .flex_none()
+        .pt_2()
+        .bg(rgb(theme::PANEL))
+        .border_r_1()
+        .border_color(rgb(theme::LINE))
+        .child(
+            div()
+                .id("unfold-sidebar")
+                .px_2()
+                .rounded_sm()
+                .cursor_pointer()
+                .text_color(rgb(theme::MUTED))
+                .hover(|style| style.bg(rgb(theme::HOVER)))
+                .child("»")
+                .on_click(cx.listener(|this, _, _, cx| this.toggle_sidebar(cx))),
+        )
+        .children(glyphs)
+}
+
+fn rail_space(
+    index: usize,
+    space: &Space,
+    chosen: bool,
+    mark: Option<AgentState>,
+    cx: &mut Context<'_, Workspace>,
+) -> AnyElement {
+    let id = space.id.clone();
+    div()
+        .id(("rail-space", index))
+        .relative()
+        .flex()
+        .items_center()
+        .justify_center()
+        .size(px(30.0))
+        .rounded_md()
+        .cursor_pointer()
+        .bg(rgb(if chosen { theme::ACTIVE } else { theme::LINE2 }))
+        .hover(|style| style.bg(rgb(theme::HOVER)))
+        .text_sm()
+        .text_color(rgb(if chosen { theme::TEXT } else { theme::TEXT4 }))
+        .child(SharedString::from(glyph(&space.name)))
+        .children(mark.map(|state| {
+            div()
+                .absolute()
+                .top(px(-2.0))
+                .right(px(-2.0))
+                .size(px(9.0))
+                .rounded_full()
+                .border_2()
+                .border_color(rgb(theme::PANEL))
+                .bg(rgb(theme::agent_badge(Some(state)).text))
+        }))
+        .on_click(cx.listener(move |this, _, window, cx| {
+            this.chrome_action(ChromeAction::SelectSpace(id.clone()), window, cx);
+        }))
+        .into_any_element()
+}
+
 fn header(
     tab: SidebarTab,
     agents: usize,
@@ -139,6 +248,17 @@ fn header(
         .child(tab_button(SidebarTab::Agents, "에이전트", agents, tab, cx))
         .child(tab_button(SidebarTab::Spaces, "공간", spaces, tab, cx))
         .child(div().flex_1())
+        .child(
+            div()
+                .id("fold-sidebar")
+                .px_1()
+                .rounded_sm()
+                .cursor_pointer()
+                .text_color(rgb(theme::MUTED))
+                .hover(|style| style.bg(rgb(theme::HOVER)))
+                .child("«")
+                .on_click(cx.listener(|this, _, _, cx| this.toggle_sidebar(cx))),
+        )
         .child(
             div()
                 .id("new-space")
@@ -283,13 +403,11 @@ fn agent_row(
                         .overflow_hidden()
                         .whitespace_nowrap()
                         .text_ellipsis()
-                        .text_color(rgb(
-                            if row.state == Some(krill_protocol::api::AgentState::Blocked) {
-                                theme::RED_TEXT
-                            } else {
-                                theme::MUTED
-                            },
-                        ))
+                        .text_color(rgb(if row.state == Some(AgentState::Blocked) {
+                            theme::RED_TEXT
+                        } else {
+                            theme::MUTED
+                        }))
                         .child(SharedString::from(row.detail.clone())),
                 ),
         )
@@ -575,4 +693,47 @@ fn item(
         .child(div().size(px(7.0)).rounded_full().bg(rgb(dot)))
         .child(SharedString::from(model::terminal_title(&term.info)))
         .on_click(cx.listener(move |this, _, window, cx| this.show_terminal(id, window, cx)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn group(space: &str, states: &[Option<AgentState>]) -> AgentGroup {
+        AgentGroup {
+            space: Some(space.to_owned()),
+            name: space.to_owned(),
+            rows: states
+                .iter()
+                .zip(1..)
+                .map(|(state, id)| AgentRow {
+                    id,
+                    name: format!("a{id}"),
+                    state: *state,
+                    engine: None,
+                    detail: String::new(),
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn rail_marks_blocked_over_done_and_ignores_the_rest() {
+        let groups = [
+            group("a", &[Some(AgentState::Done), Some(AgentState::Blocked)]),
+            group("b", &[Some(AgentState::Working), Some(AgentState::Done)]),
+            group("c", &[Some(AgentState::Working), None]),
+        ];
+        assert_eq!(rail_state(&groups, "a"), Some(AgentState::Blocked));
+        assert_eq!(rail_state(&groups, "b"), Some(AgentState::Done));
+        assert_eq!(rail_state(&groups, "c"), None);
+        assert_eq!(rail_state(&groups, "missing"), None);
+    }
+
+    #[test]
+    fn drag_width_stays_in_bounds() {
+        assert!((drag_width(10.0) - MIN_WIDTH).abs() < f32::EPSILON);
+        assert!((drag_width(300.0) - 300.0).abs() < f32::EPSILON);
+        assert!((drag_width(9000.0) - MAX_WIDTH).abs() < f32::EPSILON);
+    }
 }

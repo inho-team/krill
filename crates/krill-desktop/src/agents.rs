@@ -66,7 +66,8 @@ pub const fn state_label(state: Option<AgentState>) -> &'static str {
 }
 
 /// Orders states the way the list shows them: waiting for the user first.
-const fn state_rank(state: Option<AgentState>) -> u8 {
+#[must_use]
+pub const fn state_rank(state: Option<AgentState>) -> u8 {
     match state {
         Some(AgentState::Blocked) => 0,
         Some(AgentState::Done) => 1,
