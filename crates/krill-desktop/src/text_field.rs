@@ -240,7 +240,7 @@ impl Render for TextField {
                 .text_color(rgb(theme::MUTED))
                 .child(self.placeholder.clone());
             content.push(hint.into_any_element());
-        } else if self.field.all_selected() {
+        } else if focused && self.field.all_selected() {
             let selected = div()
                 .bg(rgb(theme::SELECTION))
                 .child(self.field.text().to_owned());
@@ -257,6 +257,8 @@ impl Render for TextField {
             .items_center()
             .h(px(24.0))
             .px_2()
+            .overflow_hidden()
+            .whitespace_nowrap()
             .border_1()
             .border_color(rgb(theme::MUTED))
             .text_color(text_color)

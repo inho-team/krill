@@ -1,6 +1,7 @@
 //! Root view: sidebar, the visible tab's split panes and connection state.
 
 mod commands;
+mod machines;
 mod navigate;
 mod new_space;
 mod overlay;
@@ -27,7 +28,7 @@ use krill_protocol::layout::{Layout, Space};
 use crate::actions::{self, TerminalQueue};
 use crate::banner::Banner;
 use crate::branch::Branches;
-use crate::daemon::{self, DesktopError};
+use crate::daemon::DesktopError;
 use crate::machine::{self, Machine};
 use crate::model::{self, View};
 use crate::pane::{self, Buttons, Pane, PaneAction};
@@ -92,6 +93,7 @@ pub struct Workspace {
     blocks: BlockWatch,
     /// Focus of the window root, so app shortcuts work while no terminal has focus.
     focus: FocusHandle,
+    fleet: machines::Fleet,
 }
 
 /// Payload of a sidebar edge drag.
@@ -132,17 +134,22 @@ impl Workspace {
             toasts: Toasts::default(),
             blocks: BlockWatch::default(),
             focus: cx.focus_handle(),
+            fleet: machines::Fleet::load(),
         };
         workspace.focus.focus(window, cx);
-        workspace.start_machine(window, cx);
+        if workspace.fleet.active.is_some() {
+            workspace.start_machine(window, cx);
+        } else {
+            workspace.open_pairing(window, cx);
+        }
         workspace
     }
 
     fn start_machine(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        match daemon::connector().and_then(Machine::start) {
+        match self.fleet.connector().and_then(Machine::start) {
             Ok(mut started) => {
                 if let Some(updates) = started.take_updates() {
-                    listen(updates, window, cx);
+                    listen(updates, self.fleet.epoch, window, cx);
                 }
                 self.machine = Some(started);
                 let _: bool = self.banner.now(None);
@@ -166,7 +173,14 @@ impl Workspace {
         self.machine.as_ref().and_then(Machine::client)
     }
 
-    fn apply(&mut self, snapshot: WatchSnapshot, window: &mut Window, cx: &mut Context<'_, Self>) {
+    fn apply(
+        &mut self,
+        mut snapshot: WatchSnapshot,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        // Each machine counts generations from the start, so the epoch keeps them apart.
+        snapshot.generation = (self.fleet.epoch << 32) | (snapshot.generation & 0xffff_ffff);
         // A new generation is a new connection, so streams attached over the old one are dead.
         if snapshot.phase != Phase::Live || snapshot.generation != self.generation {
             self.views.clear();
@@ -767,7 +781,9 @@ impl Workspace {
     fn status(&self) -> Option<String> {
         let state = match self.phase {
             Phase::Live => return None,
-            Phase::Connecting if self.machine.is_none() => return None,
+            Phase::Connecting if self.machine.is_none() || self.fleet.active.is_none() => {
+                return None;
+            }
             Phase::Connecting => "krill 데몬에 연결하는 중입니다…",
             Phase::Reconnecting => "krill 데몬과 연결이 끊겨 다시 연결하는 중입니다…",
         };
@@ -881,11 +897,12 @@ fn mismatch(error: Option<&str>) -> Option<&str> {
 /// whose watch then drops the sending side of the channel.
 fn listen(
     updates: UnboundedReceiver<WatchSnapshot>,
+    epoch: u64,
     window: &Window,
     cx: &mut Context<'_, Workspace>,
 ) {
     cx.spawn_in(window, async move |this, cx| {
-        receive(this, updates, cx).await;
+        receive(this, updates, epoch, cx).await;
     })
     .detach();
 }
@@ -894,6 +911,7 @@ fn listen(
 async fn receive(
     workspace: WeakEntity<Workspace>,
     mut updates: UnboundedReceiver<WatchSnapshot>,
+    epoch: u64,
     cx: &mut AsyncWindowContext,
 ) {
     while let Some(mut snapshot) = updates.next().await {
@@ -901,10 +919,15 @@ async fn receive(
         while let Ok(newer) = updates.try_recv() {
             snapshot = newer;
         }
+        // Snapshots still queued from a machine the user switched away from are dropped.
         let applied = workspace.update_in(cx, |workspace, window, cx| {
-            workspace.apply(snapshot, window, cx);
+            let current = workspace.fleet.epoch == epoch;
+            if current {
+                workspace.apply(snapshot, window, cx);
+            }
+            current
         });
-        if applied.is_err() {
+        if !matches!(applied, Ok(true)) {
             break;
         }
     }
@@ -979,10 +1002,39 @@ impl Render for Workspace {
             .child(status_bar::render(&self.terms, self.phase))
             .children(self.render_toasts(cx))
             .children(self.render_picker(cx))
+            .children(self.render_fleet(cx))
     }
 }
 
 impl Workspace {
+    /// Drops everything learned from the machine shown so far, before showing another.
+    fn forget_machine_state(&mut self) {
+        self.machine = None;
+        self.phase = Phase::Connecting;
+        self.connection_error = None;
+        self.terms.clear();
+        self.layout = None;
+        self.view = View::default();
+        self.views.clear();
+        self.pending.clear();
+        self.attach_errors.clear();
+        self.hovered = None;
+        self.menu = None;
+        self.ratio = None;
+        self.banner = Banner::default();
+        self.queue = TerminalQueue::default();
+        self.new_space = None;
+        self.branches = Branches::default();
+        self.rename = None;
+        self.tab_spans.clear();
+        self.tab_pointer = None;
+        self.sidebar.forget_machine();
+        self.picker = None;
+        self.recent.clear();
+        self.toasts = Toasts::default();
+        self.blocks = BlockWatch::default();
+    }
+
     /// Draws the sidebar with its drag edge, or the rail when folded or the window is narrow.
     fn render_sidebar(&self, window: &Window, cx: &mut Context<'_, Self>) -> AnyElement {
         let state = self.sidebar_state();

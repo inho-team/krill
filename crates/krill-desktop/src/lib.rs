@@ -7,6 +7,7 @@ pub mod branch;
 pub mod clipboard;
 pub mod daemon;
 pub mod feed;
+pub mod fleet;
 pub mod font_size;
 pub mod fuzzy;
 pub mod grid;
