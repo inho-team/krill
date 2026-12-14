@@ -234,7 +234,7 @@ impl Workspace {
         cx.notify();
     }
 
-    fn open_manage(&mut self, cx: &mut Context<'_, Self>) {
+    pub(super) fn open_manage(&mut self, cx: &mut Context<'_, Self>) {
         self.fleet.menu = false;
         self.fleet.managing = true;
         cx.notify();
@@ -558,7 +558,7 @@ fn menu_row(id: impl Into<gpui::ElementId>, text: &str, chosen: bool) -> gpui::S
         .child(SharedString::from(text.to_owned()))
 }
 
-fn modal(panel: gpui::Div, cx: &mut Context<'_, Workspace>) -> AnyElement {
+pub(super) fn modal(panel: gpui::Div, cx: &mut Context<'_, Workspace>) -> AnyElement {
     div()
         .absolute()
         .inset_0()
