@@ -3,8 +3,10 @@
 pub mod actions;
 pub mod banner;
 pub mod branch;
+pub mod clipboard;
 pub mod daemon;
 pub mod feed;
+pub mod font_size;
 pub mod grid;
 pub mod input;
 pub mod keys;
@@ -17,4 +19,5 @@ pub mod sidebar;
 pub mod tab_row;
 pub mod terminal_view;
 pub mod text_field;
+pub mod wheel;
 pub mod workspace;

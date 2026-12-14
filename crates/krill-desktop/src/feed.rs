@@ -27,11 +27,14 @@ pub struct Feed {
     pub state: Arc<Mutex<FeedState>>,
 }
 
-/// Applies one stream event to `grid`, returning the new state when the stream ended.
+/// Applies one stream event to `grid` and returns the new state when the stream ended.
+///
+/// A selection notices a reset or screen switch through
+/// [`TermGrid::generation`], so nothing else needs reporting.
 pub fn apply(grid: &mut TermGrid, event: TerminalEvent) -> Option<FeedState> {
     match event {
         TerminalEvent::Output(bytes) => {
-            grid.feed(&bytes);
+            let _effect = grid.feed(&bytes);
             None
         }
         // The daemon dropped output this viewer had not read; its replay
@@ -116,18 +119,35 @@ mod tests {
     #[test]
     fn recovery_resets_grid() {
         let mut grid = TermGrid::new(2, 10);
-        grid.feed(b"stale");
+        let _effect = grid.feed(b"stale");
+        let generation = grid.generation();
         let event = TerminalEvent::Recovery {
             replay_bytes: 0,
             live_start: 0,
         };
         assert_eq!(apply(&mut grid, event), None);
+        assert_ne!(grid.generation(), generation);
         assert!(
             grid.lines()
                 .iter()
                 .flatten()
                 .all(|run| run.text.trim().is_empty())
         );
+    }
+
+    #[test]
+    fn trimmed_history_keeps_generation() {
+        let mut grid = TermGrid::new(2, 10);
+        let fill = "x\r\n".repeat(crate::grid::SCROLLBACK_LINES + 10);
+        let _first = apply(&mut grid, TerminalEvent::Output(fill.into_bytes()));
+        let generation = grid.generation();
+        let dropped = grid.dropped_lines();
+        let _more = apply(
+            &mut grid,
+            TerminalEvent::Output(b"more\r\nlines\r\n".to_vec()),
+        );
+        assert_eq!(grid.dropped_lines(), dropped + 2);
+        assert_eq!(grid.generation(), generation);
     }
 
     #[test]
