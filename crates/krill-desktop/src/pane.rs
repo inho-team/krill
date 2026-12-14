@@ -9,8 +9,8 @@ use krill_protocol::api::{AgentState, TermInfo};
 use krill_protocol::layout::SplitDir;
 
 use crate::model;
-use crate::sidebar;
 use crate::terminal_view::TerminalView;
+use crate::theme;
 use crate::workspace::Workspace;
 
 /// Panes narrower than this fold their buttons into a "…" menu.
@@ -18,21 +18,8 @@ pub const NARROW_WIDTH: f32 = 240.0;
 
 /// Height of the pane header.
 const HEADER_HEIGHT: f32 = 26.0;
-/// Border of the pane with keyboard focus.
-const ACCENT: u32 = 0x0061_afef;
-/// Border of the other panes.
-const EDGE: u32 = 0x0026_2a31;
 /// Opacity of panes without focus.
 const DIMMED: f32 = 0.75;
-
-const RUNNING: u32 = 0x0098_c379;
-const WORKING: u32 = 0x0061_afef;
-const BLOCKED: u32 = 0x00e0_6c75;
-const DONE: u32 = 0x00e5_c07b;
-const EXITED: u32 = 0x005c_6370;
-const NOTICE: u32 = 0x003a_2a2a;
-const BUTTON_HOVER: u32 = 0x0034_3740;
-const MENU: u32 = 0x0022_252b;
 
 /// A request from a pane's buttons or pointer.
 #[derive(Clone, Debug, PartialEq)]
@@ -106,16 +93,14 @@ pub fn header_text(
 #[must_use]
 pub fn status_color(info: Option<&TermInfo>) -> u32 {
     let Some(info) = info else {
-        return EXITED;
+        return theme::MUTED3;
     };
     if !model::is_running(info.state) {
-        return EXITED;
+        return theme::MUTED3;
     }
     match info.status {
-        Some(AgentState::Working) => WORKING,
-        Some(AgentState::Blocked) => BLOCKED,
-        Some(AgentState::Done) => DONE,
-        Some(AgentState::Idle) | None => RUNNING,
+        Some(AgentState::Idle) => theme::GREEN,
+        status => theme::agent_badge(status).text,
     }
 }
 
@@ -141,7 +126,11 @@ pub fn render(pane: Pane, cx: &mut Context<'_, Workspace>) -> AnyElement {
         .min_h_0()
         .overflow_hidden()
         .border_1()
-        .border_color(rgb(if pane.focused { ACCENT } else { EDGE }))
+        .border_color(rgb(if pane.focused {
+            theme::AMBER_LINE
+        } else {
+            theme::LINE
+        }))
         .when(!pane.focused, |pane| pane.opacity(DIMMED))
         .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
             this.hover_pane(&hover_path, *hovered, cx);
@@ -175,7 +164,7 @@ fn body(notice: Option<String>, view: Option<Entity<TerminalView>>) -> impl Into
                 .px_2()
                 .py_1()
                 .text_sm()
-                .bg(rgb(NOTICE))
+                .bg(rgb(theme::RED_BG))
                 .child(SharedString::from(text))
         }))
         .child(div().flex_1().min_h_0().children(view))
@@ -196,14 +185,9 @@ fn header(
         .gap_2()
         .h(px(HEADER_HEIGHT))
         .px_2()
-        .bg(rgb(sidebar::BACKGROUND))
+        .bg(rgb(theme::PANEL))
         .text_xs()
-        .child(
-            div()
-                .flex_none()
-                .text_color(rgb(sidebar::MUTED))
-                .child(">_"),
-        )
+        .child(div().flex_none().text_color(rgb(theme::MUTED)).child(">_"))
         .child(
             div()
                 .flex_1()
@@ -278,7 +262,7 @@ fn folded(
             .px_1()
             .rounded_sm()
             .cursor_pointer()
-            .hover(|style| style.bg(rgb(BUTTON_HOVER)))
+            .hover(|style| style.bg(rgb(theme::HOVER)))
             .child("…")
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(cx.listener(move |this, _, _, cx| this.toggle_pane_menu(&toggle_path, cx)))
@@ -297,9 +281,9 @@ fn folded(
                 .p_1()
                 .gap_1()
                 .rounded_md()
-                .bg(rgb(MENU))
+                .bg(rgb(theme::MENU))
                 .border_1()
-                .border_color(rgb(EDGE))
+                .border_color(rgb(theme::LINE2))
                 .occlude()
                 .on_mouse_down_out(cx.listener(|this, _: &MouseDownEvent, _, cx| {
                     this.close_pane_menu(cx);
@@ -328,8 +312,8 @@ fn button(
         .px_1()
         .rounded_sm()
         .cursor_pointer()
-        .text_color(rgb(sidebar::MUTED))
-        .hover(|style| style.bg(rgb(BUTTON_HOVER)))
+        .text_color(rgb(theme::MUTED))
+        .hover(|style| style.bg(rgb(theme::HOVER)))
         .child(label)
         // Buttons act on click; the press must not also refocus the terminal.
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())

@@ -531,7 +531,7 @@ impl Render for TerminalView {
                 div()
                     .px_2()
                     .py_1()
-                    .bg(rgb(0x003a_2a2a))
+                    .bg(rgb(crate::theme::RED_BG))
                     .text_color(hsla(FOREGROUND))
                     .child(text)
             }))

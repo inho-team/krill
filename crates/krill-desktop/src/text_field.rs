@@ -8,11 +8,7 @@ use gpui::{
     UTF16Selection, Window, canvas, div, prelude::*, px, rgb,
 };
 
-use crate::grid::color::FOREGROUND;
-use crate::sidebar::MUTED;
-
-/// Background of selected text.
-const SELECTION: u32 = 0x0035_4a6b;
+use crate::theme;
 
 /// Editable text with a cursor that always sits on a char boundary.
 ///
@@ -228,7 +224,7 @@ impl Render for TextField {
         let view = cx.entity();
         let focus = self.focus.clone();
         let focused = focus.is_focused(window);
-        let text_color = rgb(FOREGROUND.0);
+        let text_color = rgb(theme::TEXT);
         let marked = self.marked.clone().unwrap_or_default();
         let caret = focused.then(|| {
             div()
@@ -240,10 +236,14 @@ impl Render for TextField {
         let mut content: Vec<AnyElement> = Vec::with_capacity(4);
         if self.field.text().is_empty() && marked.is_empty() {
             content.extend(caret);
-            let hint = div().text_color(rgb(MUTED)).child(self.placeholder.clone());
+            let hint = div()
+                .text_color(rgb(theme::MUTED))
+                .child(self.placeholder.clone());
             content.push(hint.into_any_element());
         } else if self.field.all_selected() {
-            let selected = div().bg(rgb(SELECTION)).child(self.field.text().to_owned());
+            let selected = div()
+                .bg(rgb(theme::SELECTION))
+                .child(self.field.text().to_owned());
             content.push(selected.into_any_element());
         } else {
             content.push(self.field.before().to_owned().into_any_element());
@@ -258,7 +258,7 @@ impl Render for TextField {
             .h(px(24.0))
             .px_2()
             .border_1()
-            .border_color(rgb(MUTED))
+            .border_color(rgb(theme::MUTED))
             .text_color(text_color)
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key_down))

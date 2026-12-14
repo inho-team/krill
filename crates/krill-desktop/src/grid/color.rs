@@ -5,9 +5,9 @@
 pub struct Rgb(pub u32);
 
 /// Default foreground color.
-pub const FOREGROUND: Rgb = Rgb(0x00d8_d8d8);
+pub const FOREGROUND: Rgb = Rgb(crate::theme::TEXT);
 /// Default background color.
-pub const BACKGROUND: Rgb = Rgb(0x001e_1e22);
+pub const BACKGROUND: Rgb = Rgb(crate::theme::BG);
 
 const ANSI: [u32; 16] = [
     0x0028_2a2e,

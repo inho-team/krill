@@ -10,8 +10,8 @@ use std::sync::Arc;
 use futures::StreamExt;
 use futures::channel::mpsc::UnboundedReceiver;
 use gpui::{
-    AnyElement, AsyncWindowContext, Context, Entity, Focusable, IntoElement, MouseButton,
-    MouseDownEvent, Render, Subscription, WeakEntity, Window, div, prelude::*, px, rgb,
+    AnyElement, AsyncWindowContext, Context, Entity, Focusable, IntoElement, Render, Subscription,
+    WeakEntity, Window, div, prelude::*, rgb,
 };
 use krill_client::Client;
 use krill_client::layout::PanePath;
@@ -26,15 +26,17 @@ use crate::actions::{self, TerminalQueue};
 use crate::banner::Banner;
 use crate::branch::Branches;
 use crate::daemon::{self, DesktopError};
-use crate::grid::color::{BACKGROUND, FOREGROUND};
 use crate::machine::{self, Machine};
 use crate::model::{self, View};
 use crate::pane::{self, Buttons, Pane, PaneAction};
 use crate::sheet::{self, RatioOverride, Sheet};
 use crate::sidebar::{self, Spaces};
+use crate::status_bar;
 use crate::tab_row::{self, ChromeAction, TabItem};
 use crate::terminal_view::{self, Attachment, TerminalView};
 use crate::text_field::{FieldEvent, TextField};
+use crate::theme;
+use crate::top_bar;
 
 /// A tab title being edited in place.
 struct Rename {
@@ -895,7 +897,7 @@ impl Render for Workspace {
                 .py_1()
                 .self_start()
                 .rounded_md()
-                .bg(rgb(0x002a_2c33))
+                .bg(rgb(theme::LINE2))
                 .cursor_pointer()
                 .child("다시 연결")
                 .on_click(cx.listener(|this, _, window, cx| this.reconnect(window, cx)))
@@ -915,7 +917,7 @@ impl Render for Workspace {
             .h_full()
             .children(tab_row)
             .children(self.render_new_space(cx))
-            .children(banners.map(|text| div().px_3().py_2().bg(rgb(0x003a_2a2a)).child(text)))
+            .children(banners.map(|text| div().px_3().py_2().bg(rgb(theme::RED_BG)).child(text)))
             .children(reconnect)
             .child(self.render_tab(cx));
         let selected = self.focused_term();
@@ -937,38 +939,10 @@ impl Render for Workspace {
             .flex()
             .flex_col()
             .size_full()
-            .bg(rgb(BACKGROUND.0))
-            .text_color(rgb(FOREGROUND.0))
-            .when(cfg!(target_os = "macos"), |root| root.child(title_bar()))
+            .bg(rgb(theme::BG))
+            .text_color(rgb(theme::TEXT))
+            .child(top_bar::render(&self.terms, cx))
             .child(body)
+            .child(status_bar::render(&self.terms, self.phase))
     }
-}
-
-/// Height of the macOS bar drawn under the transparent system titlebar.
-const TITLE_BAR_HEIGHT: f32 = 40.0;
-
-/// Dark bar that replaces the light system titlebar on macOS.
-///
-/// It moves the window when dragged and zooms it on double click, like the
-/// native titlebar it covers.
-fn title_bar() -> impl IntoElement {
-    div()
-        .id("title-bar")
-        .flex()
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .h(px(TITLE_BAR_HEIGHT))
-        .w_full()
-        .bg(rgb(sidebar::BACKGROUND))
-        .text_xs()
-        .text_color(rgb(sidebar::MUTED))
-        .child("krill")
-        .on_mouse_down(MouseButton::Left, |event: &MouseDownEvent, window, _| {
-            if event.click_count == 2 {
-                window.titlebar_double_click();
-            } else {
-                window.start_window_move();
-            }
-        })
 }
