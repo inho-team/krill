@@ -166,12 +166,13 @@ pub fn tab_kind(tab: &Tab, terms: &[TrackedTerm]) -> TabKind {
     }
 }
 
-/// Draws the row: the tabs, then "+" for a new tab.
+/// Draws the row: the tabs, "+" for a new tab, and `trailing` at the right end.
 ///
 /// `editing` names the tab whose title is being renamed and the field that edits it.
 pub fn render(
     tabs: Vec<TabItem>,
     editing: Option<(&str, &Entity<TextField>)>,
+    trailing: AnyElement,
     cx: &mut Context<'_, Workspace>,
 ) -> impl IntoElement + use<> {
     let items: Vec<AnyElement> = tabs
@@ -223,6 +224,8 @@ pub fn render(
                     this.chrome_action(ChromeAction::NewTab, window, cx);
                 })),
         )
+        .child(div().flex_1())
+        .child(trailing)
 }
 
 fn tab(

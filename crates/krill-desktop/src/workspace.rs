@@ -5,6 +5,7 @@ mod machines;
 mod navigate;
 mod new_space;
 mod overlay;
+mod right;
 mod settings;
 
 use std::collections::{HashMap, HashSet};
@@ -103,6 +104,7 @@ pub struct Workspace {
     settings: Option<settings::Settings>,
     /// Whether a phone size reclaim or restore request runs.
     size_busy: bool,
+    right: right::RightPanel,
 }
 
 /// Payload of a sidebar edge drag.
@@ -148,6 +150,7 @@ impl Workspace {
             fleet: machines::Fleet::load(),
             settings: None,
             size_busy: false,
+            right: right::RightPanel::default(),
         };
         workspace.focus.focus(window, cx);
         if workspace.fleet.active.is_some() {
@@ -228,6 +231,7 @@ impl Workspace {
         }
         self.drop_stale_rename();
         self.sync_views(window, cx);
+        self.sync_panel(cx);
         self.load_branch(window, cx);
         self.load_catalog(window, cx);
         if self.view.focus != focus {
@@ -473,6 +477,7 @@ impl Workspace {
         } else {
             self.focus.focus(window, cx);
         }
+        self.panel_target(cx);
     }
 
     fn show_error(&mut self, message: String, cx: &mut Context<'_, Self>) {
@@ -1035,7 +1040,8 @@ impl Render for Workspace {
                 .rename
                 .as_ref()
                 .map(|rename| (rename.tab.as_str(), &rename.field));
-            tab_row::render(tabs, editing, cx)
+            let toggle = self.panel_button(cx);
+            tab_row::render(tabs, editing, toggle, cx)
         });
         let main = div()
             .flex()
@@ -1053,7 +1059,8 @@ impl Render for Workspace {
             .flex_1()
             .min_h_0()
             .child(self.render_sidebar(window, cx))
-            .child(main);
+            .child(main)
+            .children(self.render_panel(window, cx));
         div()
             .track_focus(&self.focus)
             .relative()
@@ -1069,6 +1076,9 @@ impl Render for Workspace {
                 } else if overlay::is_settings_key(event) {
                     cx.stop_propagation();
                     this.open_settings(settings::Page::General, window, cx);
+                } else if right::is_panel_key(event) {
+                    cx.stop_propagation();
+                    this.toggle_panel(cx);
                 } else if this.settings.is_some() && event.keystroke.key == "escape" {
                     cx.stop_propagation();
                     this.close_settings(window, cx);
@@ -1121,6 +1131,7 @@ impl Workspace {
         self.recent.clear();
         self.toasts = Toasts::default();
         self.blocks = BlockWatch::default();
+        self.right.forget_machine();
     }
 
     /// Draws the sidebar with its drag edge, or the rail when folded or the window is narrow.
