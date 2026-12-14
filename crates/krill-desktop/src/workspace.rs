@@ -3,6 +3,7 @@
 mod commands;
 mod navigate;
 mod new_space;
+mod overlay;
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -11,8 +12,8 @@ use std::sync::Arc;
 use futures::StreamExt;
 use futures::channel::mpsc::UnboundedReceiver;
 use gpui::{
-    AnyElement, AsyncWindowContext, Context, Entity, Focusable, IntoElement, Render, Subscription,
-    WeakEntity, Window, div, prelude::*, rgb,
+    AnyElement, AsyncWindowContext, Context, DragMoveEvent, EmptyView, Entity, FocusHandle,
+    Focusable, IntoElement, Render, Subscription, WeakEntity, Window, div, prelude::*, px, rgb,
 };
 use krill_client::Client;
 use krill_client::layout::PanePath;
@@ -37,6 +38,7 @@ use crate::tab_row::{self, ChromeAction, TabItem};
 use crate::terminal_view::{self, Attachment, TerminalView};
 use crate::text_field::{FieldEvent, TextField};
 use crate::theme;
+use crate::toasts::{BlockWatch, Toasts};
 use crate::top_bar;
 
 /// A tab title being edited in place.
@@ -83,7 +85,17 @@ pub struct Workspace {
     /// Pointer x of the tab drag over the tab strip.
     tab_pointer: Option<f32>,
     sidebar: navigate::SidebarView,
+    picker: Option<overlay::OpenPicker>,
+    /// Keys of recently run palette commands, newest first.
+    recent: Vec<String>,
+    toasts: Toasts,
+    blocks: BlockWatch,
+    /// Focus of the window root, so app shortcuts work while no terminal has focus.
+    focus: FocusHandle,
 }
+
+/// Payload of a sidebar edge drag.
+struct SidebarDrag;
 
 impl Workspace {
     /// Starts watching the daemon; live snapshots draw the shared layout.
@@ -115,7 +127,13 @@ impl Workspace {
             tab_spans: HashMap::new(),
             tab_pointer: None,
             sidebar: navigate::SidebarView::default(),
+            picker: None,
+            recent: Vec::new(),
+            toasts: Toasts::default(),
+            blocks: BlockWatch::default(),
+            focus: cx.focus_handle(),
         };
+        workspace.focus.focus(window, cx);
         workspace.start_machine(window, cx);
         workspace
     }
@@ -166,6 +184,9 @@ impl Workspace {
         self.queue.observe(snapshot.phase);
         self.connection_error = snapshot.last_error;
         self.terms = snapshot.terms;
+        if self.phase == Phase::Live {
+            self.notify_blocks(cx);
+        }
         let focus = self.view.focus.clone();
         if let Some(layout) = layout {
             self.set_layout(layout, generation_changed);
@@ -374,10 +395,12 @@ impl Workspace {
         pane_at(&tab.root, self.view.focus.as_ref()?).flatten()
     }
 
-    /// Gives keyboard focus to the focused pane's terminal if it is attached.
+    /// Gives keyboard focus to the focused pane's terminal if it is attached, else the window root.
     fn focus_terminal(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if let Some(view) = self.focused_term().and_then(|id| self.views.get(&id)) {
             view.update(cx, |view, cx| view.focus(window, cx));
+        } else {
+            self.focus.focus(window, cx);
         }
     }
 
@@ -888,7 +911,7 @@ async fn receive(
 }
 
 impl Render for Workspace {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let banners = self
             .status()
             .into_iter()
@@ -928,16 +951,63 @@ impl Render for Workspace {
             .flex()
             .flex_1()
             .min_h_0()
-            .child(sidebar::render(&self.sidebar_state(), cx))
+            .child(self.render_sidebar(window, cx))
             .child(main);
         div()
+            .track_focus(&self.focus)
+            .relative()
             .flex()
             .flex_col()
             .size_full()
             .bg(rgb(theme::BG))
             .text_color(rgb(theme::TEXT))
+            .capture_key_down(cx.listener(|this, event, window, cx| {
+                if overlay::is_palette_key(event) {
+                    cx.stop_propagation();
+                    this.open_picker(overlay::PickerKind::Palette, window, cx);
+                }
+            }))
+            .on_drag_move(
+                cx.listener(|this, event: &DragMoveEvent<SidebarDrag>, _, cx| {
+                    this.sidebar.width =
+                        Some(sidebar::drag_width(f32::from(event.event.position.x)));
+                    cx.notify();
+                }),
+            )
             .child(top_bar::render(&self.terms, cx))
             .child(body)
             .child(status_bar::render(&self.terms, self.phase))
+            .children(self.render_toasts(cx))
+            .children(self.render_picker(cx))
+    }
+}
+
+impl Workspace {
+    /// Draws the sidebar with its drag edge, or the rail when folded or the window is narrow.
+    fn render_sidebar(&self, window: &Window, cx: &mut Context<'_, Self>) -> AnyElement {
+        let state = self.sidebar_state();
+        let narrow = f32::from(window.viewport_size().width) < sidebar::NARROW_WINDOW;
+        if self.sidebar.folded || narrow {
+            return sidebar::render_rail(&state, cx).into_any_element();
+        }
+        let width = self.sidebar.width.unwrap_or(sidebar::WIDTH);
+        div()
+            .relative()
+            .flex_none()
+            .h_full()
+            .child(sidebar::render(&state, width, cx))
+            .child(
+                div()
+                    .id("sidebar-edge")
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .right(px(-3.0))
+                    .w(px(6.0))
+                    .cursor_col_resize()
+                    .hover(|edge| edge.bg(rgb(theme::LINE4)))
+                    .on_drag(SidebarDrag, |_, _, _, cx| cx.new(|_| EmptyView)),
+            )
+            .into_any_element()
     }
 }

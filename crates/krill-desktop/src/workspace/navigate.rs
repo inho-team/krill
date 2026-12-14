@@ -30,6 +30,10 @@ pub(super) struct SidebarView {
     pub(super) catalog_generation: Option<u64>,
     /// Terminal to show once the layout edit that places it is saved.
     pub(super) reveal: Option<TermId>,
+    /// Width the user dragged the sidebar to, if any.
+    pub(super) width: Option<f32>,
+    /// Whether the user folded the sidebar to a rail.
+    pub(super) folded: bool,
 }
 
 fn now_ms() -> i64 {
