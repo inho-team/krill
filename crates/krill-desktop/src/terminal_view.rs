@@ -34,13 +34,18 @@ const START_COLS: u16 = 80;
 const START_ROWS: u16 = 24;
 
 fn mono_font() -> Font {
-    font(if cfg!(target_os = "macos") {
+    font(mono_family())
+}
+
+/// Family of the fixed-width font terminals and patches are drawn with.
+pub(crate) const fn mono_family() -> &'static str {
+    if cfg!(target_os = "macos") {
         "Menlo"
     } else if cfg!(windows) {
         "Consolas"
     } else {
         "monospace"
-    })
+    }
 }
 
 fn hsla(color: Rgb) -> Hsla {
