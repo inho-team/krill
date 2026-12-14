@@ -3,10 +3,13 @@
 use gpui::{
     App, Bounds, TitlebarOptions, WindowBounds, WindowOptions, point, prelude::*, px, size,
 };
+use krill_desktop::font_size::{self, TerminalFont};
 use krill_desktop::workspace::Workspace;
 
 fn main() {
     gpui_platform::application().run(|cx: &mut App| {
+        // Every terminal pane reads this; the shortcuts change it for the whole app.
+        cx.set_global(TerminalFont(font_size::DEFAULT));
         let bounds = Bounds::centered(None, size(px(1100.0), px(720.0)), cx);
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),

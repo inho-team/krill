@@ -20,9 +20,11 @@ use krill_client::layout::{edit, new_layout_id, save};
 use krill_client::watch::{Connector, Phase, WatchSnapshot};
 use krill_client::{Client, ConnectOptions};
 use krill_desktop::actions::{self, ActionKind, Finished, PaneRef, PendingAction};
+use krill_desktop::clipboard::paste_bytes;
 use krill_desktop::daemon;
 use krill_desktop::feed::{self, FeedState};
 use krill_desktop::grid::TermGrid;
+use krill_desktop::grid::selection::{Point, Selection, Unit};
 use krill_desktop::input;
 use krill_desktop::machine::{self, Machine};
 use krill_desktop::model;
@@ -375,4 +377,123 @@ fn new_tab_split_close_leaves_no_terminals() {
             .unwrap();
     }
     assert!(left.is_empty(), "terminals still running: {left:?}");
+}
+
+/// Kills its shell when dropped, even when the test panics first, because a
+/// holder outlives the daemon that started it.
+struct Shell<'a> {
+    client: &'a Client,
+    id: api::TermId,
+}
+
+impl Drop for Shell<'_> {
+    fn drop(&mut self) {
+        let killed: Result<Empty, _> = self.client.call(
+            api::KILL,
+            &KillParams {
+                id: self.id,
+                signal: Some(9),
+            },
+        );
+        if killed.is_err() {
+            return;
+        }
+        let deadline = Instant::now() + TIMEOUT;
+        while running(self.client, self.id) && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+}
+
+fn screen_text(grid: &TermGrid) -> Vec<String> {
+    grid.lines()
+        .iter()
+        .map(|line| line.iter().map(|run| run.text.as_str()).collect())
+        .collect()
+}
+
+/// Reads every history and screen line through a selection.
+fn all_text(grid: &mut TermGrid) -> String {
+    let (rows, cols) = grid.size();
+    let end = grid.history_len() + usize::from(rows) - 1;
+    let selection = Selection {
+        anchor: Point { line: 0, col: 0 },
+        head: Point {
+            line: end,
+            col: cols - 1,
+        },
+        unit: Unit::Cell,
+    };
+    grid.selection_text(&selection)
+}
+
+#[test]
+fn reattach_rebuilds_scrollback_from_replay() {
+    let (_daemon, client) = isolated();
+    let id = daemon::spawn(&client, vec!["/bin/sh".into()], 80, 24).unwrap();
+    let shell = Shell {
+        client: &client,
+        id,
+    };
+    let stream = Arc::new(Stream::open(&client, id, 80, 24).unwrap());
+    let grid = Arc::new(Mutex::new(TermGrid::new(24, 80)));
+    let (notify, _changes) = futures::channel::mpsc::unbounded();
+    let feed = feed::start(Arc::clone(&stream), Arc::clone(&grid), notify).unwrap();
+    stream.write_input(b"seq 1 3000; echo seq-done\r").unwrap();
+    wait_for(|| {
+        let grid = grid.lock().unwrap();
+        screen_text(&grid)
+            .iter()
+            .any(|line| line.trim_end() == "seq-done")
+            .then_some(())
+    });
+    drop(stream.detach());
+    wait_for(|| matches!(*feed.state.lock().unwrap(), FeedState::Ended(_)).then_some(()));
+    drop(stream);
+
+    let again = terminal_view::attach(&client, id).unwrap();
+    let grid = Arc::clone(&again.feed().grid);
+    wait_for(|| {
+        let grid = grid.lock().unwrap();
+        (grid.history_len() >= 2900
+            && screen_text(&grid)
+                .iter()
+                .any(|line| line.trim_end() == "seq-done"))
+        .then_some(())
+    });
+    let text = all_text(&mut grid.lock().unwrap());
+    let lines: Vec<&str> = text.lines().map(str::trim_end).collect();
+    assert!(lines.contains(&"1"), "line 1 missing from history");
+    assert!(lines.contains(&"3000"), "line 3000 missing from history");
+    drop(again);
+    drop(shell);
+    assert!(!running(&client, id));
+}
+
+#[test]
+fn bracketed_paste_reaches_program_as_one_block() {
+    let (_daemon, client) = isolated();
+    let id = daemon::spawn(&client, vec!["/bin/sh".into()], 40, 6).unwrap();
+    let shell = Shell {
+        client: &client,
+        id,
+    };
+    let stream = Arc::new(Stream::open(&client, id, 40, 6).unwrap());
+    let grid = Arc::new(Mutex::new(TermGrid::new(6, 40)));
+    let (notify, _changes) = futures::channel::mpsc::unbounded();
+    let _feed = feed::start(Arc::clone(&stream), Arc::clone(&grid), notify.clone()).unwrap();
+    let writer = input::start(Arc::clone(&stream), notify).unwrap();
+    writer
+        .send(b"printf '\\033[?2004h'; cat -v\r".to_vec())
+        .unwrap();
+    wait_for(|| grid.lock().unwrap().bracketed_paste().then_some(()));
+    writer.send(paste_bytes("a\nb", true)).unwrap();
+    wait_for(|| {
+        screen_text(&grid.lock().unwrap())
+            .iter()
+            .any(|line| line.contains("^[[200~a"))
+            .then_some(())
+    });
+    drop(shell);
+    assert!(!running(&client, id));
 }
