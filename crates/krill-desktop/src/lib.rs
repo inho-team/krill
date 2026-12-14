@@ -4,6 +4,8 @@ pub mod actions;
 pub mod agents;
 pub mod banner;
 pub mod branch;
+pub mod chat;
+pub mod chat_view;
 pub mod clipboard;
 pub mod daemon;
 pub mod feed;

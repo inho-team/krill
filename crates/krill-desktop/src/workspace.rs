@@ -29,6 +29,7 @@ use krill_protocol::layout::{Layout, Space};
 use crate::actions::{self, TerminalQueue};
 use crate::banner::Banner;
 use crate::branch::Branches;
+use crate::chat_view::ChatView;
 use crate::daemon::DesktopError;
 use crate::machine::{self, Machine};
 use crate::model::{self, View};
@@ -66,6 +67,10 @@ pub struct Workspace {
     view: View,
     /// Attached terminals of the visible panes; dropping one detaches it.
     views: HashMap<TermId, Entity<TerminalView>>,
+    /// Conversations of the visible agent panes shown as Chat.
+    chats: HashMap<TermId, Entity<ChatView>>,
+    /// Agent terminals the user switched to their raw terminal.
+    raw: HashSet<TermId>,
     /// Terminals whose attach runs in the background.
     pending: HashSet<TermId>,
     /// Attach failures of this connection; they are not retried until it changes.
@@ -118,6 +123,8 @@ impl Workspace {
             layout: None,
             view: View::default(),
             views: HashMap::new(),
+            chats: HashMap::new(),
+            raw: HashSet::new(),
             pending: HashSet::new(),
             attach_errors: HashMap::new(),
             hovered: None,
@@ -190,6 +197,7 @@ impl Workspace {
         // A new generation is a new connection, so streams attached over the old one are dead.
         if snapshot.phase != Phase::Live || snapshot.generation != self.generation {
             self.views.clear();
+            self.chats.clear();
             self.pending.clear();
             self.attach_errors.clear();
         }
@@ -332,7 +340,21 @@ impl Workspace {
             .map(|term| &term.info)
     }
 
-    /// Attaches the terminals now on screen and detaches the rest.
+    /// Whether terminal `id` belongs to an agent whose conversation can be read.
+    fn has_chat(&self, id: TermId) -> bool {
+        self.info(id).is_some_and(|info| {
+            info.session
+                .as_ref()
+                .is_some_and(|session| session.transcript.is_some())
+        })
+    }
+
+    /// Whether the pane of terminal `id` shows its agent's conversation.
+    fn shows_chat(&self, id: TermId) -> bool {
+        !self.raw.contains(&id) && self.has_chat(id)
+    }
+
+    /// Attaches the terminals now on screen, opens their conversations, and drops the rest.
     fn sync_views(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
         let wanted: Vec<TermId> = if self.phase == Phase::Live {
             self.layout
@@ -344,7 +366,21 @@ impl Workspace {
         } else {
             Vec::new()
         };
+        let (chats, wanted): (Vec<TermId>, Vec<TermId>) =
+            wanted.into_iter().partition(|id| self.shows_chat(*id));
         self.views.retain(|id, _| wanted.contains(id));
+        self.chats.retain(|id, _| chats.contains(id));
+        if let Some(client) = self.client() {
+            let missing: Vec<TermId> = chats
+                .into_iter()
+                .filter(|id| !self.chats.contains_key(id))
+                .collect();
+            for id in missing {
+                let client = Arc::clone(&client);
+                let chat = cx.new(|cx| ChatView::new(client, id, cx));
+                drop(self.chats.insert(id, chat));
+            }
+        }
         for id in wanted {
             let running = self
                 .info(id)
@@ -398,8 +434,8 @@ impl Workspace {
         if self.generation != generation || !self.pending.remove(&id) {
             return;
         }
-        // The pane was hidden while attaching; dropping the attachment detaches it.
-        if !self.is_visible(id) {
+        // The pane was hidden or switched to Chat while attaching; dropping detaches it.
+        if !self.is_visible(id) || self.shows_chat(id) {
             return;
         }
         match attached {
@@ -484,6 +520,14 @@ impl Workspace {
             PaneAction::Split(path, dir) => self.split(path, dir, window, cx),
             PaneAction::Reclaim(id) => self.reclaim_size(id, window, cx),
             PaneAction::RestoreAll => self.restore_all_sizes(window, cx),
+            PaneAction::ToggleChat(id) => {
+                if !self.raw.remove(&id) {
+                    let _: bool = self.raw.insert(id);
+                }
+                self.sync_views(window, cx);
+                self.focus_terminal(window, cx);
+                cx.notify();
+            }
             PaneAction::Close(path) => {
                 let tab = self
                     .layout
@@ -844,7 +888,13 @@ impl Workspace {
             } else {
                 None
             },
+            mode: match term {
+                Some(id) if self.shows_chat(id) => pane::Mode::Chat(id),
+                Some(id) if self.has_chat(id) => pane::Mode::Raw(id),
+                _ => pane::Mode::Terminal,
+            },
             view: term.and_then(|id| self.views.get(&id).cloned()),
+            chat: term.and_then(|id| self.chats.get(&id).cloned()),
         }
     }
 
@@ -1044,6 +1094,8 @@ impl Workspace {
         self.layout = None;
         self.view = View::default();
         self.views.clear();
+        self.chats.clear();
+        self.raw.clear();
         self.pending.clear();
         self.attach_errors.clear();
         self.hovered = None;
