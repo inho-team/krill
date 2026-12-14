@@ -16,6 +16,7 @@ use super::Workspace;
 use super::machines::modal;
 use crate::fleet;
 use crate::meter_model;
+use crate::text;
 use crate::theme;
 
 /// Restore delays offered in General, in minutes; `None` keeps the phone size.
@@ -58,22 +59,31 @@ impl Settings {
     }
 }
 
+/// The settings nav rows: element id, label and the page each opens.
+const NAV_PAGES: [(&str, text::T, Page); 4] = [
+    ("settings-general", text::workspace::GENERAL, Page::General),
+    ("settings-usage", text::workspace::AI_USAGE, Page::Usage),
+    (
+        "settings-notify",
+        text::workspace::NOTIFICATIONS,
+        Page::Notify,
+    ),
+    ("settings-daemons", text::workspace::DAEMONS, Page::Daemons),
+];
+
 /// Names a restore policy the way the phone settings do.
 pub(super) fn policy_label(policy: SizePolicy) -> String {
     match policy.restore_after_minutes {
-        None => "폰 크기 유지".to_owned(),
-        Some(minutes) => format!("{minutes}분 뒤 복원"),
+        None => text::workspace::KEEP_PHONE_SIZE.get().to_owned(),
+        Some(minutes) => text::workspace::restore_after(minutes),
     }
 }
 
 /// Explains what a restore policy does.
 fn policy_detail(policy: SizePolicy) -> String {
     match policy.restore_after_minutes {
-        None => {
-            "직접 되돌릴 때까지 데스크톱 터미널은 좁은 채로 있고, 칸 위에 되돌리는 버튼이 보여요"
-                .to_owned()
-        }
-        Some(minutes) => format!("폰이 떠나고 {minutes}분 뒤에 데스크톱이 원래 크기로 돌아와요"),
+        None => text::workspace::KEEP_PHONE_SIZE_DETAIL.get().to_owned(),
+        Some(minutes) => text::workspace::restore_after_detail(minutes),
     }
 }
 
@@ -154,7 +164,7 @@ impl Workspace {
             drop(this.update(cx, |this, cx| {
                 let read = result
                     .map(|policy| policy.default)
-                    .map_err(|error| failure("복원 설정을 읽지 못했습니다", &error));
+                    .map_err(|error| failure(text::workspace::POLICY_NOT_READ.get(), &error));
                 this.policy_done(epoch, read, cx);
             }));
         })
@@ -185,7 +195,7 @@ impl Workspace {
             drop(this.update(cx, |this, cx| {
                 let saved = result
                     .map(|_| policy)
-                    .map_err(|error| failure("복원 설정을 바꾸지 못했습니다", &error));
+                    .map_err(|error| failure(text::workspace::POLICY_NOT_SAVED.get(), &error));
                 this.policy_done(epoch, saved, cx);
             }));
         })
@@ -228,7 +238,7 @@ impl Workspace {
             client
                 .call::<_, Empty>(size::RECLAIM, &ReclaimParams { id })
                 .map(|_| ())
-                .map_err(|error| failure("데스크톱 크기로 되돌리지 못했습니다", &error))
+                .map_err(|error| failure(text::workspace::RECLAIM_FAILED.get(), &error))
         });
     }
 
@@ -238,7 +248,7 @@ impl Workspace {
             client
                 .call::<_, RestoreAllResult>(size::RESTORE_ALL, &Empty {})
                 .map(|_| ())
-                .map_err(|error| failure("폰 크기를 모두 되돌리지 못했습니다", &error))
+                .map_err(|error| failure(text::workspace::RESTORE_ALL_FAILED.get(), &error))
         });
     }
 
@@ -253,7 +263,10 @@ impl Workspace {
             return;
         }
         let Some(client) = self.client() else {
-            self.report_now(Some("데몬에 연결되면 다시 시도하세요.".to_owned()), cx);
+            self.report_now(
+                Some(text::workspace::RETRY_WHEN_CONNECTED.get().to_owned()),
+                cx,
+            );
             return;
         };
         self.size_busy = true;
@@ -283,7 +296,7 @@ impl Workspace {
     /// Draws the settings panel over the workspace.
     pub(super) fn render_settings(&self, cx: &mut Context<'_, Self>) -> Option<AnyElement> {
         let settings = self.settings.as_ref()?;
-        let nav = div()
+        let mut nav = div()
             .flex()
             .flex_col()
             .flex_none()
@@ -291,23 +304,13 @@ impl Workspace {
             .gap_1()
             .pr_3()
             .border_r_1()
-            .border_color(rgb(theme::LINE))
-            .child(
-                nav_row("settings-general", "일반", settings.page == Page::General)
-                    .on_click(cx.listener(|this, _, _, cx| this.show_page(Page::General, cx))),
-            )
-            .child(
-                nav_row("settings-usage", "AI 사용량", settings.page == Page::Usage)
-                    .on_click(cx.listener(|this, _, _, cx| this.show_page(Page::Usage, cx))),
-            )
-            .child(
-                nav_row("settings-notify", "알림", settings.page == Page::Notify)
-                    .on_click(cx.listener(|this, _, _, cx| this.show_page(Page::Notify, cx))),
-            )
-            .child(
-                nav_row("settings-daemons", "데몬", settings.page == Page::Daemons)
-                    .on_click(cx.listener(|this, _, _, cx| this.show_page(Page::Daemons, cx))),
+            .border_color(rgb(theme::LINE));
+        for (id, label, page) in NAV_PAGES {
+            nav = nav.child(
+                nav_row(id, label.get(), settings.page == page)
+                    .on_click(cx.listener(move |this, _, _, cx| this.show_page(page, cx))),
             );
+        }
         let content = match settings.page {
             Page::General => self.render_general(settings, cx),
             Page::Usage => self.render_usage(cx),
@@ -321,7 +324,7 @@ impl Workspace {
             .rounded_md()
             .cursor_pointer()
             .bg(rgb(theme::LINE2))
-            .child("닫기")
+            .child(text::workspace::CLOSE.get())
             .on_click(cx.listener(|this, _, window, cx| this.close_settings(window, cx)));
         let panel = div()
             .flex()
@@ -335,7 +338,11 @@ impl Workspace {
             .rounded_lg()
             .text_sm()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(div().font_weight(FontWeight::SEMIBOLD).child("설정"))
+            .child(
+                div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(text::workspace::SETTINGS.get()),
+            )
             .child(
                 div()
                     .flex()
@@ -348,10 +355,10 @@ impl Workspace {
     }
 
     fn render_general(&self, settings: &Settings, cx: &mut Context<'_, Self>) -> AnyElement {
-        let machine = self
-            .fleet
-            .active_info()
-            .map_or_else(|| "기계 없음".to_owned(), fleet::display_name);
+        let machine = self.fleet.active_info().map_or_else(
+            || text::workspace::NO_MACHINE.get().to_owned(),
+            fleet::display_name,
+        );
         let mut list = div().flex().flex_col().gap_1();
         for (index, choice) in policy_choices(settings.policy).into_iter().enumerate() {
             let chosen = settings.policy == Some(choice);
@@ -369,18 +376,25 @@ impl Workspace {
             .cursor_pointer()
             .bg(rgb(theme::LINE2))
             .hover(|button| button.bg(rgb(theme::HOVER)))
-            .child("폰 크기로 남은 칸 모두 되돌리기")
+            .child(text::workspace::RESTORE_ALL_SIZES.get())
             .on_click(cx.listener(|this, _, window, cx| this.restore_all_sizes(window, cx)));
         div()
             .flex()
             .flex_col()
             .gap_2()
             .child(self.render_language(&settings.language, cx))
-            .child(div().font_weight(FontWeight::SEMIBOLD).child("폰 크기 복원"))
-            .child(muted(format!(
-                "폰 크기는 데스크톱 터미널을 폰 화면에 맞춰 줄인 크기예요. 폰이 떠난 뒤 어떻게 할지 정합니다. {machine}에 저장됩니다."
-            )))
-            .children(settings.policy.is_none().then(|| muted("읽는 중…".to_owned())))
+            .child(
+                div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(text::workspace::PHONE_SIZE_RESTORE.get()),
+            )
+            .child(muted(text::workspace::phone_size_note(&machine)))
+            .children(
+                settings
+                    .policy
+                    .is_none()
+                    .then(|| muted(text::workspace::LOADING.get().to_owned())),
+            )
             .child(list)
             .children(settings.error.clone().map(|error| {
                 div()
@@ -402,12 +416,17 @@ impl Workspace {
             .flex()
             .flex_col()
             .gap_3()
-            .child(div().font_weight(FontWeight::SEMIBOLD).child("AI 사용량"))
-            .child(muted(
-                "연결한 기계에서 본 구독 한도예요. Claude는 Claude Code 상태줄, Codex는 세션 기록에서 읽습니다."
-                    .to_owned(),
-            ))
-            .children(limits.is_empty().then(|| muted("읽는 중…".to_owned())))
+            .child(
+                div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(text::workspace::AI_USAGE.get()),
+            )
+            .child(muted(text::workspace::USAGE_NOTE.get().to_owned()))
+            .children(
+                limits
+                    .is_empty()
+                    .then(|| muted(text::workspace::LOADING.get().to_owned())),
+            )
             .children(limits.iter().map(|limits| provider_card(limits, now)))
             .into_any_element()
     }
@@ -417,7 +436,10 @@ impl Workspace {
         let mut list = div().flex().flex_col().gap_1();
         for (index, machine) in self.fleet.list.iter().enumerate() {
             let chosen = active == Some(machine.id.as_str());
-            let state = chosen.then(|| self.status().unwrap_or_else(|| "연결됨".to_owned()));
+            let state = chosen.then(|| {
+                self.status()
+                    .unwrap_or_else(|| text::workspace::CONNECTED.get().to_owned())
+            });
             list = list.child(daemon_row(index, machine, state, cx));
         }
         let button = |id: &'static str, text: &'static str| {
@@ -435,8 +457,12 @@ impl Workspace {
             .flex()
             .flex_col()
             .gap_2()
-            .child(div().font_weight(FontWeight::SEMIBOLD).child("데몬"))
-            .child(muted("이 창이 연결할 기계를 고릅니다.".to_owned()))
+            .child(
+                div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(text::workspace::DAEMONS.get()),
+            )
+            .child(muted(text::workspace::DAEMONS_NOTE.get().to_owned()))
             .child(list)
             .child(
                 div()
@@ -444,19 +470,23 @@ impl Workspace {
                     .gap_2()
                     .mt_2()
                     .child(
-                        button("settings-add-machine", "기계 추가…").on_click(cx.listener(
-                            |this, _, window, cx| {
-                                this.settings = None;
-                                this.open_pairing(window, cx);
-                            },
-                        )),
-                    )
-                    .child(button("settings-manage", "관리…").on_click(cx.listener(
-                        |this, _, _, cx| {
+                        button(
+                            "settings-add-machine",
+                            text::workspace::ADD_MACHINE_MENU.get(),
+                        )
+                        .on_click(cx.listener(|this, _, window, cx| {
                             this.settings = None;
-                            this.open_manage(cx);
-                        },
-                    ))),
+                            this.open_pairing(window, cx);
+                        })),
+                    )
+                    .child(
+                        button("settings-manage", text::workspace::MANAGE_MENU.get()).on_click(
+                            cx.listener(|this, _, _, cx| {
+                                this.settings = None;
+                                this.open_manage(cx);
+                            }),
+                        ),
+                    ),
             )
             .into_any_element()
     }
@@ -472,7 +502,7 @@ fn daemon_row(
     let chosen = state.is_some();
     let id = machine.id.clone();
     let kind = match machine.kind {
-        MachineKind::Local => "이 컴퓨터의 데몬".to_owned(),
+        MachineKind::Local => text::workspace::LOCAL_DAEMON.get().to_owned(),
         MachineKind::Remote => machine.addresses.join(", "),
     };
     div()
@@ -531,9 +561,8 @@ fn provider_card(limits: &ProviderLimits, now: u64) -> gpui::Div {
             .child(
                 div()
                     .text_color(rgb(meter_model::percent_color(window.used_percent)))
-                    .child(SharedString::from(format!(
-                        "{}% 사용",
-                        meter_model::percent(window.used_percent)
+                    .child(SharedString::from(text::workspace::percent_used(
+                        meter_model::percent(window.used_percent),
                     ))),
             )
             .child(muted(reset))
@@ -613,7 +642,7 @@ fn choice_row(
                 .flex_1()
                 .min_w_0()
                 .child(SharedString::from(if default {
-                    format!("{} · 기본", policy_label(choice))
+                    text::workspace::default_policy(&policy_label(choice))
                 } else {
                     policy_label(choice)
                 }))

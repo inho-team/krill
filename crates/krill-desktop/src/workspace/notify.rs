@@ -9,7 +9,7 @@ use krill_protocol::push::{
 };
 
 use super::Workspace;
-use crate::{fleet, theme};
+use crate::{fleet, text, theme};
 
 /// How far one press of a quiet-hour button moves the time.
 const STEP_MINUTES: u16 = 30;
@@ -75,12 +75,12 @@ pub(super) fn toggle(settings: &mut PushSettings, kind: PushKind) {
 
 /// Names a kind of notification.
 #[must_use]
-pub(super) const fn kind_label(kind: PushKind) -> &'static str {
+pub(super) fn kind_label(kind: PushKind) -> &'static str {
     match kind {
-        PushKind::Blocked => "에이전트가 답을 기다릴 때",
-        PushKind::Decision => "결정이 필요할 때",
-        PushKind::Done => "에이전트가 끝났을 때",
-        PushKind::Inbox => "Inbox에 새 항목이 올 때",
+        PushKind::Blocked => text::workspace::PUSH_BLOCKED.get(),
+        PushKind::Decision => text::workspace::PUSH_DECISION.get(),
+        PushKind::Done => text::workspace::PUSH_DONE.get(),
+        PushKind::Inbox => text::workspace::PUSH_INBOX.get(),
     }
 }
 
@@ -127,7 +127,7 @@ impl Workspace {
         };
         settings.push = PushPage::default();
         let Some(client) = client else {
-            settings.push.load = Load::Failed("기계에 연결되어 있지 않아요.".to_owned());
+            settings.push.load = Load::Failed(text::workspace::PUSH_NOT_CONNECTED.get().to_owned());
             return;
         };
         let epoch = self.fleet.epoch;
@@ -162,7 +162,7 @@ impl Workspace {
         settings.push.load = match result {
             Ok(read) => Load::Ready(read),
             Err(ClientError::Rpc(error)) if error.code == METHOD_NOT_FOUND => Load::Unsupported,
-            Err(error) => Load::Failed(format!("알림 설정을 읽지 못했어요 ({error})")),
+            Err(error) => Load::Failed(text::workspace::push_not_read(&error)),
         };
         cx.notify();
     }
@@ -211,7 +211,7 @@ impl Workspace {
         match result {
             Ok(saved) => page.load = Load::Ready(saved),
             Err(error) => {
-                let message = format!("알림 설정을 저장하지 못했어요 ({error})");
+                let message = text::workspace::push_not_saved(&error);
                 self.load_push(cx);
                 if let Some(settings) = self.settings.as_mut() {
                     settings.push.error = Some(message);
@@ -223,31 +223,32 @@ impl Workspace {
 
     /// Draws the Notifications page.
     pub(super) fn render_notify(&self, page: &PushPage, cx: &mut Context<'_, Self>) -> AnyElement {
-        let machine = self
-            .fleet
-            .active_info()
-            .map_or_else(|| "기계 없음".to_owned(), fleet::display_name);
+        let machine = self.fleet.active_info().map_or_else(
+            || text::workspace::NO_MACHINE.get().to_owned(),
+            fleet::display_name,
+        );
         let body = match &page.load {
-            Load::Loading => note("읽는 중…".to_owned()).into_any_element(),
-            Load::Unsupported => note(format!(
-                "{machine}의 데몬은 폰 알림을 보내지 않아요. 폰 알림은 macOS·Linux 데몬에서만 됩니다."
-            ))
-            .into_any_element(),
+            Load::Loading => note(text::workspace::LOADING.get().to_owned()).into_any_element(),
+            Load::Unsupported => {
+                note(text::workspace::push_unsupported(&machine)).into_any_element()
+            }
             Load::Failed(error) => error_line(error.clone()).into_any_element(),
             Load::Ready(settings) => Self::render_switches(settings, page.saving, cx),
         };
         let gateway = page.gateway.clone().map_or_else(
-            || "푸시 게이트웨이가 설정되어 있지 않아 알림이 나가지 않아요. `krill remote push-gateway`로 정합니다.".to_owned(),
-            |url| format!("푸시 게이트웨이: {url}"),
+            || text::workspace::NO_PUSH_GATEWAY.get().to_owned(),
+            |url| text::workspace::push_gateway(&url),
         );
         div()
             .flex()
             .flex_col()
             .gap_2()
-            .child(div().font_weight(FontWeight::SEMIBOLD).child("알림"))
-            .child(note(format!(
-                "{machine}에 등록된 모든 폰에 적용되고 {machine}에 저장됩니다."
-            )))
+            .child(
+                div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(text::workspace::NOTIFICATIONS.get()),
+            )
+            .child(note(text::workspace::push_scope(&machine)))
             .child(body)
             .children(page.error.clone().map(error_line))
             .children(matches!(page.load, Load::Ready(_)).then(|| note(gateway)))
@@ -291,8 +292,20 @@ impl Workspace {
                 .flex_col()
                 .gap_1()
                 .pl_4()
-                .child(Self::time_row("시작", quiet.start, Edit::Start, cx))
-                .child(Self::time_row("끝", quiet.end, Edit::End, cx))
+                .child(Self::time_row(
+                    text::workspace::QUIET_START.get(),
+                    0,
+                    quiet.start,
+                    Edit::Start,
+                    cx,
+                ))
+                .child(Self::time_row(
+                    text::workspace::QUIET_END.get(),
+                    1,
+                    quiet.end,
+                    Edit::End,
+                    cx,
+                ))
         });
         div()
             .flex()
@@ -300,7 +313,7 @@ impl Workspace {
             .gap_1()
             .child(row(
                 "push-enabled",
-                "폰 알림 보내기".to_owned(),
+                text::workspace::SEND_PHONE_NOTIFICATIONS.get().to_owned(),
                 settings.enabled,
                 Edit::Enabled,
                 cx,
@@ -309,7 +322,7 @@ impl Workspace {
             .child(div().h(px(6.0)))
             .child(row(
                 "push-quiet",
-                "방해 금지 시간 (이 기계의 시간대)".to_owned(),
+                text::workspace::QUIET_HOURS.get().to_owned(),
                 settings.quiet.is_some(),
                 Edit::Quiet,
                 cx,
@@ -320,6 +333,7 @@ impl Workspace {
 
     fn time_row(
         label: &'static str,
+        slot: usize,
         minute: u16,
         edit: fn(bool) -> Edit,
         cx: &mut Context<'_, Self>,
@@ -335,7 +349,6 @@ impl Workspace {
                 .child(text)
                 .on_click(cx.listener(move |this, _, _, cx| this.edit_push(edit(forward), cx)))
         };
-        let slot = usize::from(label == "끝");
         div()
             .flex()
             .items_center()

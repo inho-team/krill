@@ -18,6 +18,7 @@ use crate::agents;
 use crate::fleet;
 use crate::sidebar::{MachineRow, SidebarState, SidebarTab, Spaces, WorktreeRow};
 use crate::tab_row::ChromeAction;
+use crate::text;
 use crate::worktrees::{self, Catalog, Target};
 
 /// Sidebar state that only this client keeps.
@@ -78,14 +79,14 @@ impl Workspace {
             terms: &self.terms,
             selected: self.focused_term(),
             machine: MachineRow {
-                name: self
-                    .fleet
-                    .active_info()
-                    .map_or_else(|| "기계 없음".to_owned(), fleet::display_name),
+                name: self.fleet.active_info().map_or_else(
+                    || text::workspace::NO_MACHINE.get().to_owned(),
+                    fleet::display_name,
+                ),
                 warning: (self.phase == Phase::Reconnecting).then(|| {
                     self.connection_error
                         .clone()
-                        .unwrap_or_else(|| "연결 끊김".to_owned())
+                        .unwrap_or_else(|| text::workspace::DISCONNECTED.get().to_owned())
                 }),
             },
         }
@@ -158,7 +159,7 @@ impl Workspace {
         });
         cx.spawn_in(window, async move |this, cx| {
             let catalog = read.await.unwrap_or_else(|error| Catalog {
-                error: Some(format!("워크트리 목록을 읽지 못했습니다: {error}")),
+                error: Some(text::workspace::worktrees_not_read(&error)),
                 ..Catalog::default()
             });
             drop(this.update_in(cx, |this, _, cx| {
@@ -189,7 +190,7 @@ impl Workspace {
             return;
         }
         let Some(space) = self.view.space.clone() else {
-            self.report_now(Some("에이전트를 열 공간을 먼저 고르세요.".to_owned()), cx);
+            self.report_now(Some(text::workspace::PICK_SPACE_FIRST.get().to_owned()), cx);
             return;
         };
         match new_layout_id() {

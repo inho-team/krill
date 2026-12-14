@@ -12,6 +12,7 @@ use krill_client::watch::Connector;
 use super::Workspace;
 use crate::daemon::{self, DesktopError};
 use crate::fleet;
+use crate::text;
 use crate::text_field::{FieldEvent, TextField};
 use crate::theme;
 
@@ -67,10 +68,7 @@ impl Fleet {
         };
         let (paired, error) = match paired {
             Ok(paired) => (paired, None),
-            Err(error) => (
-                Vec::new(),
-                Some(format!("저장된 기계를 읽지 못했습니다: {error}")),
-            ),
+            Err(error) => (Vec::new(), Some(text::workspace::machines_not_read(&error))),
         };
         self.list = fleet::visible(paired, fleet::REMOTE_ONLY);
         self.load_error = error;
@@ -85,11 +83,13 @@ impl Fleet {
     /// Returns a connector for the machine shown now.
     pub(super) fn connector(&self) -> Result<Connector, DesktopError> {
         match self.active.as_deref() {
-            None => Err(DesktopError::Connect("연결할 기계가 없습니다".to_owned())),
+            None => Err(DesktopError::Connect(
+                text::workspace::NO_MACHINE_TO_CONNECT.get().to_owned(),
+            )),
             Some(LOCAL_ID) => daemon::connector(),
             Some(id) => {
                 let dir = self.app_dir.clone().ok_or_else(|| {
-                    DesktopError::Paths("기계 저장 폴더를 찾지 못했습니다".to_owned())
+                    DesktopError::Paths(text::workspace::NO_MACHINE_DIR.get().to_owned())
                 })?;
                 Ok(fleet::remote_connector(dir, id.to_owned()))
             }
@@ -133,9 +133,9 @@ impl Workspace {
             std::env::var_os("COMPUTERNAME"),
             std::env::var_os("HOSTNAME"),
         );
-        let uri = field("krill://pair?… 페어링 주소", "", cx);
-        let name = field("기계 이름 (예: 맥미니)", "", cx);
-        let device = field("이 기기 이름", &device_name, cx);
+        let uri = field(text::workspace::PAIRING_URI_PLACEHOLDER.get(), "", cx);
+        let name = field(text::workspace::MACHINE_NAME_PLACEHOLDER.get(), "", cx);
+        let device = field(text::workspace::DEVICE_NAME.get(), &device_name, cx);
         let mut subscriptions = Vec::with_capacity(3);
         for entity in [&uri, &name, &device] {
             subscriptions.push(cx.subscribe_in(
@@ -181,16 +181,16 @@ impl Workspace {
         let name = form.name.read(cx).text().trim().to_owned();
         let device = form.device.read(cx).text().trim().to_owned();
         let missing = if uri.is_empty() {
-            Some("페어링 주소를 붙여 넣으세요.")
+            Some(text::workspace::PASTE_PAIRING_URI.get())
         } else if name.is_empty() {
-            Some("기계 이름을 입력하세요.")
+            Some(text::workspace::ENTER_MACHINE_NAME.get())
         } else if device.is_empty() {
-            Some("이 기기 이름을 입력하세요.")
+            Some(text::workspace::ENTER_DEVICE_NAME.get())
         } else {
             None
         };
         let Some(dir) = self.fleet.app_dir.clone() else {
-            form.error = Some("기계 저장 폴더를 찾지 못했습니다.".to_owned());
+            form.error = Some(text::workspace::NO_MACHINE_DIR_SENTENCE.get().to_owned());
             cx.notify();
             return;
         };
@@ -258,7 +258,7 @@ impl Workspace {
             return;
         };
         if let Err(error) = machines::remove(&dir, id) {
-            self.report_now(Some(format!("기계를 지우지 못했습니다: {error}")), cx);
+            self.report_now(Some(text::workspace::machine_not_removed(&error)), cx);
             return;
         }
         self.fleet.reload();
@@ -319,11 +319,15 @@ impl Workspace {
             .children(rows)
             .child(div().my_1().h(px(1.0)).bg(rgb(theme::LINE)))
             .child(
-                menu_row("add-machine", "기계 추가…", false)
-                    .on_click(cx.listener(|this, _, window, cx| this.open_pairing(window, cx))),
+                menu_row(
+                    "add-machine",
+                    text::workspace::ADD_MACHINE_MENU.get(),
+                    false,
+                )
+                .on_click(cx.listener(|this, _, window, cx| this.open_pairing(window, cx))),
             )
             .child(
-                menu_row("manage-machines", "관리…", false)
+                menu_row("manage-machines", text::workspace::MANAGE_MENU.get(), false)
                     .on_click(cx.listener(|this, _, _, cx| this.open_manage(cx))),
             );
         div()
@@ -355,9 +359,9 @@ impl Workspace {
                 theme::AMBER_LINE
             }))
             .child(if form.busy {
-                "페어링 중…"
+                text::workspace::PAIRING_BUSY.get()
             } else {
-                "페어링"
+                text::workspace::PAIR.get()
             })
             .when(!form.busy, |button| {
                 button.on_click(cx.listener(|this, _, window, cx| this.submit_pairing(window, cx)))
@@ -370,13 +374,13 @@ impl Workspace {
                 .rounded_md()
                 .cursor_pointer()
                 .bg(rgb(theme::LINE2))
-                .child("취소")
+                .child(text::workspace::CANCEL.get())
                 .on_click(cx.listener(|this, _, window, cx| this.close_pairing(window, cx)))
         });
         let title = if required {
-            "연결할 기계를 페어링하세요"
+            text::workspace::PAIR_REQUIRED_TITLE.get()
         } else {
-            "기계 추가"
+            text::workspace::ADD_MACHINE_TITLE.get()
         };
         let panel = div()
             .flex()
@@ -395,13 +399,13 @@ impl Workspace {
                 div()
                     .text_xs()
                     .text_color(rgb(theme::MUTED))
-                    .child("원격 기계에서 krill remote pair를 실행해 받은 주소를 붙여 넣으세요."),
+                    .child(text::workspace::PAIRING_HELP.get()),
             )
-            .child(label("페어링 주소"))
+            .child(label(text::workspace::PAIRING_URI_LABEL.get()))
             .child(form.uri.clone())
-            .child(label("기계 이름"))
+            .child(label(text::workspace::MACHINE_NAME_LABEL.get()))
             .child(form.name.clone())
-            .child(label("이 기기 이름"))
+            .child(label(text::workspace::DEVICE_NAME.get()))
             .child(form.device.clone())
             .children(form.error.clone().map(|error| {
                 div()
@@ -434,7 +438,7 @@ impl Workspace {
                 div()
                     .text_xs()
                     .text_color(rgb(theme::MUTED))
-                    .child("페어링한 원격 기계가 없습니다."),
+                    .child(text::workspace::NO_REMOTE_MACHINES.get()),
             );
         }
         for (index, machine) in remotes.into_iter().enumerate() {
@@ -453,7 +457,11 @@ impl Workspace {
             .rounded_lg()
             .text_sm()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(div().font_weight(FontWeight::SEMIBOLD).child("기계 관리"))
+            .child(
+                div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(text::workspace::MANAGE_MACHINES_TITLE.get()),
+            )
             .child(list)
             .child(
                 div().flex().justify_end().child(
@@ -464,7 +472,7 @@ impl Workspace {
                         .rounded_md()
                         .cursor_pointer()
                         .bg(rgb(theme::LINE2))
-                        .child("닫기")
+                        .child(text::workspace::CLOSE.get())
                         .on_click(cx.listener(|this, _, _, cx| this.close_manage(cx))),
                 ),
             );
@@ -488,9 +496,9 @@ fn manage_row(
         .text_color(rgb(theme::RED_TEXT))
         .hover(|button| button.bg(rgb(theme::RED_BG)))
         .child(if armed {
-            "지우기 확인"
+            text::workspace::CONFIRM_FORGET.get()
         } else {
-            "지우기"
+            text::workspace::FORGET.get()
         })
         .on_click(cx.listener(move |this, _, window, cx| {
             if this.fleet.forgetting.as_deref() == Some(id.as_str()) {
@@ -500,7 +508,7 @@ fn manage_row(
             }
         }));
     let detail = if armed {
-        "페어링 정보와 기기 키를 지웁니다".to_owned()
+        text::workspace::FORGET_DETAIL.get().to_owned()
     } else {
         machine.addresses.join(", ")
     };
@@ -531,7 +539,7 @@ fn manage_row(
                 .rounded_md()
                 .cursor_pointer()
                 .hover(|button| button.bg(rgb(theme::HOVER)))
-                .child("취소")
+                .child(text::workspace::CANCEL.get())
                 .on_click(cx.listener(|this, _, _, cx| this.arm_forget(None, cx)))
         }))
         .child(forget)

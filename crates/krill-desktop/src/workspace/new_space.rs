@@ -8,6 +8,7 @@ use krill_client::layout::new_layout_id;
 
 use super::Workspace;
 use crate::actions;
+use crate::text;
 use crate::text_field::{FieldEvent, TextField};
 use crate::theme;
 
@@ -84,7 +85,7 @@ impl Workspace {
             files: false,
             directories: true,
             multiple: false,
-            prompt: Some("고르기".into()),
+            prompt: Some(text::workspace::PICK.get().into()),
         });
         cx.spawn_in(window, async move |this, cx| {
             let Ok(Ok(Some(paths))) = picked.await else {
@@ -106,8 +107,8 @@ impl Workspace {
     /// Draws the open new-space form.
     pub(super) fn render_new_space(&self, cx: &mut Context<'_, Self>) -> Option<AnyElement> {
         let form = self.new_space.as_ref()?;
-        let create =
-            button("new-space-create", "만들기").on_click(cx.listener(|this, _, window, cx| {
+        let create = button("new-space-create", text::workspace::CREATE.get()).on_click(
+            cx.listener(|this, _, window, cx| {
                 let typed = this
                     .new_space
                     .as_ref()
@@ -115,12 +116,13 @@ impl Workspace {
                 if let Some(typed) = typed {
                     this.submit_new_space(&typed, window, cx);
                 }
-            }));
+            }),
+        );
         let pick = cfg!(target_os = "macos").then(|| {
-            button("new-space-pick", "폴더 고르기")
+            button("new-space-pick", text::workspace::PICK_FOLDER.get())
                 .on_click(cx.listener(|_, _, window, cx| Self::pick_folder(window, cx)))
         });
-        let cancel = button("new-space-cancel", "취소")
+        let cancel = button("new-space-cancel", text::workspace::CANCEL.get())
             .on_click(cx.listener(|this, _, window, cx| this.close_new_space(window, cx)));
         let row = div()
             .flex()
@@ -139,7 +141,11 @@ impl Workspace {
                 .py_2()
                 .bg(rgb(theme::PANEL))
                 .text_sm()
-                .child(div().text_color(rgb(theme::MUTED)).child("새 공간 폴더"))
+                .child(
+                    div()
+                        .text_color(rgb(theme::MUTED))
+                        .child(text::workspace::NEW_SPACE_FOLDER.get()),
+                )
                 .child(row)
                 .children(
                     form.invalid
