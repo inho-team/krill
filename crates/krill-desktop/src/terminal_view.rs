@@ -3,7 +3,6 @@
 mod input;
 
 use std::ops::Range;
-use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use futures::StreamExt;
@@ -75,6 +74,8 @@ pub struct TerminalView {
     /// Pane bounds from the last layout, for mapping the pointer to cells.
     bounds: Option<Bounds<Pixels>>,
     selection: Option<Selection>,
+    /// [`TermGrid::generation`] when the selection started; another value means its lines are gone.
+    selection_generation: u64,
     /// Whether the left button went down in this pane and is still held.
     dragging: bool,
     wheel: WheelState,
@@ -159,6 +160,7 @@ impl TerminalView {
             queue_error: None,
             bounds: None,
             selection: None,
+            selection_generation: 0,
             dragging: false,
             wheel: WheelState::default(),
             _redraw: redraw,
@@ -435,8 +437,13 @@ impl TerminalView {
 
     /// Returns the selected ranges of the current view.
     fn spans(&self) -> Vec<(u16, Range<u16>)> {
-        input::shown(self.selection)
-            .map_or_else(Vec::new, |selection| self.grid().selected_spans(&selection))
+        let mut grid = self.grid();
+        input::shown(input::live(
+            self.selection,
+            self.selection_generation,
+            &grid,
+        ))
+        .map_or_else(Vec::new, |selection| grid.selected_spans(&selection))
     }
 }
 
@@ -467,7 +474,8 @@ fn track_drag(view: &Entity<TerminalView>, window: &mut Window) {
 impl Render for TerminalView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let cell = self.cell(window, terminal_font_size(cx));
-        if self.feed.trimmed.swap(false, Ordering::AcqRel) {
+        let live = input::live(self.selection, self.selection_generation, &self.grid());
+        if live.is_none() {
             self.selection = None;
         }
         let ended = self.ended();

@@ -7,6 +7,7 @@ use gpui::{
 use super::{TerminalView, terminal_font_size};
 use crate::clipboard::{self, ClipboardKey};
 use crate::font_size::{self, TerminalFont};
+use crate::grid::TermGrid;
 use crate::grid::selection::{Selection, Unit};
 use crate::keys::{self, KeyInput};
 use crate::metrics::{self, Edge, PointerCell};
@@ -22,6 +23,18 @@ fn unit_for_clicks(count: usize) -> Unit {
         2 => Unit::Word,
         _ => Unit::Line,
     }
+}
+
+/// Returns the selection while its line numbers still point at the text it was made on.
+///
+/// It is gone once the grid started a new generation (reset or screen switch)
+/// or once all of its lines fell off the top of history.
+pub(super) fn live(
+    selection: Option<Selection>,
+    generation: u64,
+    grid: &TermGrid,
+) -> Option<Selection> {
+    selection.filter(|selection| grid.generation() == generation && grid.holds(selection))
 }
 
 /// Drops a cell selection whose ends never moved: that was a plain click.
@@ -99,10 +112,12 @@ impl TerminalView {
     }
 
     fn copy(&self, cx: &mut Context<'_, Self>) {
-        let Some(selection) = shown(self.selection) else {
+        let mut grid = self.grid();
+        let Some(selection) = shown(live(self.selection, self.selection_generation, &grid)) else {
             return;
         };
-        let text = self.grid().selection_text(&selection);
+        let text = grid.selection_text(&selection);
+        drop(grid);
         if !text.is_empty() {
             cx.write_to_clipboard(ClipboardItem::new_string(text));
         }
@@ -145,7 +160,11 @@ impl TerminalView {
         let Some(at) = self.pointer(event.position) else {
             return;
         };
-        let point = self.grid().point_at(at.row, at.col);
+        let (point, generation) = {
+            let grid = self.grid();
+            (grid.point_at(at.row, at.col), grid.generation())
+        };
+        self.selection_generation = generation;
         self.selection = Some(Selection {
             anchor: point,
             head: point,
@@ -160,18 +179,22 @@ impl TerminalView {
         if !self.dragging {
             return;
         }
-        let (Some(at), Some(mut selection)) = (self.pointer(position), self.selection) else {
+        let Some(at) = self.pointer(position) else {
             return;
         };
-        {
+        let selection = {
             let mut grid = self.grid();
+            let Some(mut selection) = live(self.selection, self.selection_generation, &grid) else {
+                return;
+            };
             match at.edge {
                 Edge::Above => grid.scroll_by(1),
                 Edge::Below => grid.scroll_by(-1),
                 Edge::Inside => {}
             }
             selection.head = grid.point_at(at.row, at.col);
-        }
+            selection
+        };
         if self.selection != Some(selection) || at.edge != Edge::Inside {
             self.selection = Some(selection);
             cx.notify();
@@ -259,6 +282,41 @@ mod tests {
             ..click
         };
         assert_eq!(shown(Some(dragged)), Some(dragged));
+    }
+
+    fn selected(grid: &TermGrid) -> Selection {
+        Selection {
+            anchor: grid.point_at(0, 0),
+            head: grid.point_at(0, 3),
+            unit: Unit::Cell,
+        }
+    }
+
+    #[test]
+    fn alternate_screen_switch_ends_selection() {
+        let mut grid = TermGrid::new(4, 10);
+        let _effect = grid.feed(b"hello\r\n");
+        let selection = selected(&grid);
+        let generation = grid.generation();
+        assert_eq!(live(Some(selection), generation, &grid), Some(selection));
+        let _effect = grid.feed(b"\x1b[?1049hvim");
+        assert_eq!(live(Some(selection), generation, &grid), None);
+        let _effect = grid.feed(b"\x1b[?1049l");
+        assert_eq!(live(Some(selection), generation, &grid), None);
+    }
+
+    #[test]
+    fn selection_lives_through_output_at_full_history() {
+        let mut grid = TermGrid::new(4, 10);
+        let fill = "x\r\n".repeat(crate::grid::SCROLLBACK_LINES + 10);
+        let _effect = grid.feed(fill.as_bytes());
+        let selection = selected(&grid);
+        let generation = grid.generation();
+        let _effect = grid.feed(b"\rspin");
+        let _effect = grid.feed(b"y\r\n");
+        assert_eq!(live(Some(selection), generation, &grid), Some(selection));
+        grid.reset();
+        assert_eq!(live(Some(selection), generation, &grid), None);
     }
 
     #[test]

@@ -4,10 +4,11 @@ use std::ops::Range;
 
 use super::TermGrid;
 
-/// A position in the terminal text; `line` counts from the top of history.
+/// A position in the terminal text; `line` counts from the first line the terminal ever had.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct Point {
-    /// Line number from the top of history; the content keeps it as the screen scrolls.
+    /// Line number since the terminal started; the content keeps it as the screen
+    /// scrolls and as old history is dropped.
     pub line: usize,
     /// Column of the cell.
     pub col: u16,
@@ -156,18 +157,42 @@ impl TermGrid {
     #[must_use]
     pub fn point_at(&self, row: u16, col: u16) -> Point {
         Point {
-            line: self
-                .history_len()
-                .saturating_sub(self.offset)
-                .saturating_add(usize::from(row)),
+            line: self.view_top().saturating_add(usize::from(row)),
             col,
         }
     }
 
+    /// Whether any line of the selection is still kept; false once its end fell off the top.
+    #[must_use]
+    pub fn holds(&self, selection: &Selection) -> bool {
+        selection.ordered().1.line >= self.dropped_lines()
+    }
+
+    /// Line number of the top row of the current view.
+    fn view_top(&self) -> usize {
+        self.dropped_lines()
+            .saturating_add(self.history_len().saturating_sub(self.offset))
+    }
+
     /// Widens the selection to its unit and returns the ordered ends.
-    pub fn expand(&mut self, selection: &Selection) -> (Point, Point) {
+    ///
+    /// A start that fell off the top of history moves to the oldest kept line.
+    /// Returns `None` when the whole selection fell off.
+    pub fn expand(&mut self, selection: &Selection) -> Option<(Point, Point)> {
+        if !self.holds(selection) {
+            return None;
+        }
         let (start, end) = selection.ordered();
-        match selection.unit {
+        let first = self.dropped_lines();
+        let start = if start.line < first {
+            Point {
+                line: first,
+                col: 0,
+            }
+        } else {
+            start
+        };
+        Some(match selection.unit {
             Unit::Cell => (self.snap_point(start, false), self.snap_point(end, true)),
             Unit::Line => {
                 let last = self.line_data(end.line).last_col();
@@ -187,12 +212,14 @@ impl TermGrid {
                 let last = self.word_edge(end, true);
                 (first, last)
             }
-        }
+        })
     }
 
     /// Returns the selected text, joining soft-wrapped rows and trimming trailing spaces.
     pub fn selection_text(&mut self, selection: &Selection) -> String {
-        let (start, end) = self.expand(selection);
+        let Some((start, end)) = self.expand(selection) else {
+            return String::new();
+        };
         let mut text = String::new();
         self.for_each_line(start.line, end.line, |line, data| {
             let from = if line == start.line { start.col } else { 0 };
@@ -220,9 +247,11 @@ impl TermGrid {
 
     /// Returns the `(row, columns)` ranges of the current view that the selection covers.
     pub fn selected_spans(&mut self, selection: &Selection) -> Vec<(u16, Range<u16>)> {
-        let (start, end) = self.expand(selection);
+        let Some((start, end)) = self.expand(selection) else {
+            return Vec::new();
+        };
         let (rows, cols) = self.size();
-        let top = self.history_len().saturating_sub(self.offset);
+        let top = self.view_top();
         let mut spans = Vec::new();
         for row in 0..rows {
             let line = top.saturating_add(usize::from(row));
@@ -282,7 +311,15 @@ impl TermGrid {
     }
 
     /// Reads lines `first..=last` one scrollback window at a time and restores the view.
+    ///
+    /// Line numbers count from the start of the terminal; lines that fell off
+    /// the top of history are skipped.
     fn for_each_line(&mut self, first: usize, last: usize, mut visit: impl FnMut(usize, LineData)) {
+        let dropped = self.dropped_lines();
+        let first = first.saturating_sub(dropped);
+        let Some(last) = last.checked_sub(dropped) else {
+            return;
+        };
         let history = self.history_len();
         let (rows, cols) = self.size();
         let mut line = first;
@@ -294,14 +331,14 @@ impl TermGrid {
             let mut row = line - base;
             if row >= usize::from(rows) {
                 // Past the end of the screen: report blank lines instead of looping.
-                visit(line, LineData::blank());
+                visit(dropped + line, LineData::blank());
                 line += 1;
                 continue;
             }
             let end = usize::from(rows).min(last - base + 1);
             while row < end {
                 let r = u16::try_from(row).unwrap_or(u16::MAX);
-                visit(base + row, read_row(screen, r, cols));
+                visit(dropped + base + row, read_row(screen, r, cols));
                 row += 1;
             }
             line = base + row;
@@ -391,7 +428,7 @@ mod tests {
         let s = sel((0, 3), (0, 3), Unit::Line);
         assert_eq!(
             g.expand(&s),
-            (Point { line: 0, col: 0 }, Point { line: 0, col: 9 })
+            Some((Point { line: 0, col: 0 }, Point { line: 0, col: 9 }))
         );
         assert_eq!(g.selection_text(&s), "abc def");
     }
@@ -426,6 +463,7 @@ mod tests {
         );
         assert_eq!(g.scroll_offset(), offset);
         assert_eq!(g.point_at(0, 0).line, g.history_len() - offset);
+        assert_eq!(g.dropped_lines(), 0);
     }
 
     #[test]
@@ -471,7 +509,7 @@ mod tests {
         let _effect = g.feed(text.as_bytes());
         g.scroll_by(7);
         let offset = g.scroll_offset();
-        let last = g.history_len() + 23;
+        let last = g.dropped_lines() + g.history_len() + 23;
         let started = std::time::Instant::now();
         let copied = g.selection_text(&sel((0, 0), (last, 79), Unit::Cell));
         eprintln!("full-history copy took {:?}", started.elapsed());
@@ -514,5 +552,64 @@ mod tests {
             g.selected_spans(&sel((0, 0), (top - 1, 3), Unit::Cell)),
             vec![]
         );
+    }
+
+    fn full_grid() -> TermGrid {
+        let mut g = TermGrid::new(4, 10);
+        let text: String = (0..crate::grid::SCROLLBACK_LINES + 10)
+            .flat_map(|n| [format!("row{n}"), "\r\n".to_owned()])
+            .collect();
+        let _effect = g.feed(text.as_bytes());
+        g
+    }
+
+    #[test]
+    fn selection_survives_output_at_full_history() {
+        let mut g = full_grid();
+        let s = Selection {
+            anchor: g.point_at(1, 0),
+            head: g.point_at(2, 9),
+            unit: Unit::Cell,
+        };
+        let before = g.selection_text(&s);
+        assert!(before.starts_with("row"));
+        assert_eq!(g.selected_spans(&s), vec![(1, 0..10), (2, 0..10)]);
+        let _effect = g.feed(b"x\r\n");
+        assert!(g.holds(&s));
+        assert_eq!(g.selection_text(&s), before);
+        assert_eq!(g.selected_spans(&s), vec![(0, 0..10), (1, 0..10)]);
+    }
+
+    #[test]
+    fn screen_only_change_at_full_history_keeps_selection() {
+        let mut g = full_grid();
+        let s = sel(
+            (g.point_at(0, 0).line, 0),
+            (g.point_at(1, 0).line, 9),
+            Unit::Cell,
+        );
+        let before = g.selection_text(&s);
+        let _effect = g.feed(b"\rspin");
+        assert!(g.holds(&s));
+        assert_eq!(g.selection_text(&s), before);
+    }
+
+    #[test]
+    fn selection_clipped_then_dropped_as_it_falls_off() {
+        let mut g = full_grid();
+        g.scroll_by(i32::MAX);
+        let s = Selection {
+            anchor: g.point_at(0, 3),
+            head: g.point_at(1, 9),
+            unit: Unit::Cell,
+        };
+        assert_eq!(g.selection_text(&s), "7\nrow8");
+        let _effect = g.feed(b"x\r\n");
+        assert!(g.holds(&s));
+        assert_eq!(g.selection_text(&s), "row8");
+        let _effect = g.feed(b"y\r\n");
+        assert!(!g.holds(&s));
+        assert_eq!(g.selection_text(&s), "");
+        assert_eq!(g.selected_spans(&s), vec![]);
     }
 }
