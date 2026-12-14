@@ -6,7 +6,7 @@ use gpui::{
 };
 use krill_protocol::git::{GitStatus, SequenceAction};
 
-use super::{Diff, DiffState, Load, Panel, Pr};
+use super::{Diff, DiffState, Load, Panel, Pr, View};
 use crate::git_panel::{self, Change, Changes, DiffLine};
 use crate::theme;
 
@@ -74,7 +74,26 @@ impl Panel {
             .children(self.incomplete.then(|| {
                 note("일부 폴더는 변경을 감시하지 못해요. 바뀐 것이 안 보이면 ↻를 누르세요.")
             }))
-            .children(self.render_operation(status, &changes, cx))
+            .children(self.render_checkout_menu(cx))
+            .child(self.render_views(cx))
+            .child(if self.view == View::History {
+                self.render_history(cx)
+            } else {
+                self.render_changes(status, &changes, cx)
+            })
+            .into_any_element()
+    }
+
+    fn render_changes(
+        &self,
+        status: &GitStatus,
+        changes: &Changes,
+        cx: &mut Context<'_, Self>,
+    ) -> AnyElement {
+        div()
+            .flex()
+            .flex_col()
+            .children(self.render_operation(status, changes, cx))
             .child(self.render_list("staged", "스테이지됨", &changes.staged, cx))
             .child(self.render_list("unstaged", "변경", &changes.unstaged, cx))
             .children(
@@ -83,7 +102,7 @@ impl Panel {
                 }),
             )
             .children(self.diff.as_ref().map(|diff| render_diff(diff, cx)))
-            .child(self.render_commit(&changes, cx))
+            .child(self.render_commit(changes, cx))
             .child(self.render_pr(cx))
             .into_any_element()
     }
@@ -130,7 +149,19 @@ impl Panel {
             .border_b_1()
             .border_color(rgb(theme::LINE))
             .child(div().text_color(rgb(theme::PURPLE)).child("⎇"))
-            .child(div().flex_1().min_w_0().truncate().child(branch))
+            .child(
+                div()
+                    .id("git-branch")
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .cursor_pointer()
+                    .hover(|label| label.text_color(rgb(theme::BLUE)))
+                    .child(format!("{branch} ▾"))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.toggle_menu(super::history::Menu::Checkout, cx);
+                    })),
+            )
             .child(div().text_xs().text_color(rgb(theme::MUTED)).child(counts))
             .children(push)
             .child(
@@ -492,7 +523,7 @@ fn hint(text: &'static str) -> AnyElement {
         .into_any_element()
 }
 
-fn note(text: impl Into<SharedString>) -> gpui::Div {
+pub(super) fn note(text: impl Into<SharedString>) -> gpui::Div {
     div()
         .px_3()
         .py_1()
@@ -501,7 +532,7 @@ fn note(text: impl Into<SharedString>) -> gpui::Div {
         .child(text.into())
 }
 
-fn button(
+pub(super) fn button(
     id: impl Into<gpui::ElementId>,
     label: impl Into<SharedString>,
     color: u32,
