@@ -67,18 +67,20 @@ impl TermGrid {
     /// Parses terminal output, keeping the viewed lines in place while scrolled up.
     pub fn feed(&mut self, bytes: &[u8]) -> FeedEffect {
         let before_len = self.history_len();
-        // Only a full history can trim, so skip the snapshot otherwise.
-        let before_screen =
-            (before_len == SCROLLBACK_LINES).then(|| self.parser.screen().contents_formatted());
+        let old_offset = self.offset;
+        // Only a full history can trim, and at offset 0 only a snapshot shows it.
+        let before_screen = (before_len == SCROLLBACK_LINES && old_offset == 0)
+            .then(|| self.parser.screen().contents_formatted());
         self.parser.process(bytes);
-        let after_len = self.history_len();
-        let full = before_len == SCROLLBACK_LINES && after_len == SCROLLBACK_LINES;
-        let changed = full
-            && before_screen
-                .is_some_and(|before| before != self.parser.screen().contents_formatted());
-        if self.offset > 0 {
-            self.offset += after_len.saturating_sub(before_len);
-        }
+        let full = before_len == SCROLLBACK_LINES && self.history_len() == SCROLLBACK_LINES;
+        // While scrolled up vt100 moves its own offset to keep the viewed rows put.
+        let changed = if old_offset > 0 {
+            self.offset = self.parser.screen().scrollback();
+            full && self.offset > old_offset
+        } else {
+            full && before_screen
+                .is_some_and(|before| before != self.parser.screen().contents_formatted())
+        };
         self.apply_offset();
         FeedEffect {
             history_trimmed: changed,
@@ -151,6 +153,8 @@ impl TermGrid {
     /// Changes the screen size; zero sizes become one row or column.
     pub fn resize(&mut self, rows: u16, cols: u16) {
         self.parser.set_size(dimension(rows), dimension(cols));
+        // vt100 drops its scroll offset on resize, so the view jumps to the bottom.
+        self.offset = 0;
     }
 
     /// Returns the screen size as `(rows, cols)`.
@@ -431,5 +435,31 @@ mod tests {
         let mut full = text_grid(4, SCROLLBACK_LINES + 10);
         assert_eq!(full.history_len(), SCROLLBACK_LINES);
         assert!(full.feed(b"y\r\n").history_trimmed);
+    }
+
+    #[test]
+    fn full_history_keeps_view_when_scrolled_up() {
+        let mut grid = text_grid(4, SCROLLBACK_LINES + 10);
+        grid.scroll_by(5);
+        let top = top_number(&grid);
+        let _effect = grid.feed(b"a\r\nb\r\nc\r\n");
+        assert_eq!(grid.scroll_offset(), 8);
+        assert_eq!(top_number(&grid), top);
+    }
+
+    #[test]
+    fn trimmed_reported_while_scrolled_up() {
+        let mut grid = text_grid(4, SCROLLBACK_LINES + 10);
+        grid.scroll_by(5);
+        assert!(grid.feed(b"y\r\n").history_trimmed);
+    }
+
+    #[test]
+    fn resize_returns_view_to_bottom() {
+        let mut grid = text_grid(4, 100);
+        grid.scroll_by(5);
+        grid.resize(5, 12);
+        assert_eq!(grid.scroll_offset(), 0);
+        assert!(grid.cursor().is_some());
     }
 }
