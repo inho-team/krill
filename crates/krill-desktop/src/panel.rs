@@ -21,7 +21,7 @@ use std::time::Duration;
 
 use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
-use gpui::{AppContext, AsyncApp, Context, Entity, Subscription, WeakEntity};
+use gpui::{AppContext, AsyncApp, Context, Entity, EventEmitter, Subscription, WeakEntity};
 use krill_client::{Client, ClientError, events::EventLines};
 use krill_protocol::api::{Event, NOT_A_REPOSITORY};
 use krill_protocol::fs::FS_WATCH;
@@ -129,6 +129,13 @@ enum DiffState {
 struct Notice {
     text: String,
     error: bool,
+}
+
+/// What the panel tells the window that holds it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PanelEvent {
+    /// The shown worktree is on another branch now, so branch labels elsewhere are stale.
+    BranchChanged,
 }
 
 /// The Git panel.
@@ -298,6 +305,9 @@ impl Panel {
     }
 
     fn read_status(&mut self, result: Result<GitStatus, ClientError>, cx: &mut Context<'_, Self>) {
+        if branch_moved(&self.status, &result) {
+            cx.emit(PanelEvent::BranchChanged);
+        }
         let again = self.reading == Reading::Again;
         self.reading = Reading::Idle;
         self.status = match result {
@@ -594,9 +604,48 @@ async fn receive(
     }
 }
 
+impl EventEmitter<PanelEvent> for Panel {}
+
+/// Returns whether `next` shows the worktree of `shown` on another branch.
+fn branch_moved(shown: &Load, next: &Result<GitStatus, ClientError>) -> bool {
+    match (shown, next) {
+        (Load::Ready(shown), Ok(next)) => shown.root == next.root && shown.branch != next.branch,
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn on(root: &str, branch: Option<&str>) -> GitStatus {
+        GitStatus {
+            root: root.to_owned(),
+            branch: branch.map(str::to_owned),
+            ahead: 0,
+            behind: 0,
+            entries: Vec::new(),
+            truncated: false,
+            operation: None,
+            conflicts: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn only_a_new_branch_of_the_same_worktree_counts_as_moved() {
+        let shown = Load::Ready(on("/r", Some("main")));
+        assert!(branch_moved(&shown, &Ok(on("/r", Some("topic")))));
+        assert!(branch_moved(&shown, &Ok(on("/r", None))));
+        assert!(!branch_moved(&shown, &Ok(on("/r", Some("main")))));
+        assert!(!branch_moved(&shown, &Ok(on("/other", Some("topic")))));
+        assert!(!branch_moved(&Load::Loading, &Ok(on("/r", Some("topic")))));
+        let failed = Err(ClientError::Rpc(krill_protocol::rpc::RpcError {
+            code: NOT_A_REPOSITORY,
+            message: String::new(),
+            data: None,
+        }));
+        assert!(!branch_moved(&shown, &failed));
+    }
 
     #[test]
     fn only_panel_events_are_kept() {

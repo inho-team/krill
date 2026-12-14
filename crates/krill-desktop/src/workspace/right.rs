@@ -1,13 +1,13 @@
 //! The right panel's place in the window: opening, width, and which worktree it shows.
 
 use gpui::{
-    AnyElement, Context, DragMoveEvent, EmptyView, Entity, IntoElement, KeyDownEvent, Window, div,
-    prelude::*, px, rgb,
+    AnyElement, Context, DragMoveEvent, EmptyView, Entity, IntoElement, KeyDownEvent, Subscription,
+    Window, div, prelude::*, px, rgb,
 };
 use krill_client::watch::Phase;
 
 use super::Workspace;
-use crate::panel::Panel;
+use crate::panel::{Panel, PanelEvent};
 use crate::theme;
 
 /// Width of the panel until the user drags it.
@@ -24,12 +24,15 @@ pub(super) struct RightPanel {
     width: Option<f32>,
     /// The panel of the current connection.
     entity: Option<(u64, Entity<Panel>)>,
+    /// Events of that panel.
+    events: Option<Subscription>,
 }
 
 impl RightPanel {
     /// Drops the panel of the machine shown so far.
     pub(super) fn forget_machine(&mut self) {
         self.entity = None;
+        self.events = None;
     }
 }
 
@@ -62,7 +65,7 @@ impl Workspace {
             .then(|| self.client())
             .flatten();
         let Some(client) = client else {
-            self.right.entity = None;
+            self.right.forget_machine();
             return;
         };
         let current = self
@@ -72,9 +75,23 @@ impl Workspace {
             .is_some_and(|(generation, _)| *generation == self.generation);
         if !current {
             let panel = cx.new(|cx| Panel::new(client, cx));
+            self.right.events = Some(cx.subscribe(&panel, |this, _, event, cx| {
+                this.panel_event(*event, cx);
+            }));
             self.right.entity = Some((self.generation, panel));
         }
         self.panel_target(cx);
+    }
+
+    /// Reacts to a change the panel saw.
+    fn panel_event(&mut self, event: PanelEvent, cx: &mut Context<'_, Self>) {
+        match event {
+            // A checkout in the panel or a terminal moves the header label too.
+            PanelEvent::BranchChanged => {
+                self.branches.refresh();
+                self.load_branch(cx);
+            }
+        }
     }
 
     /// Points the panel at the focused terminal's folder.

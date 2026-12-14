@@ -232,7 +232,7 @@ impl Workspace {
         self.drop_stale_rename();
         self.sync_views(window, cx);
         self.sync_panel(cx);
-        self.load_branch(window, cx);
+        self.load_branch(cx);
         self.load_catalog(window, cx);
         if self.view.focus != focus {
             self.focus_terminal(window, cx);
@@ -290,7 +290,7 @@ impl Workspace {
     }
 
     /// Asks the daemon for the selected space's branch the first time it is shown.
-    fn load_branch(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
+    fn load_branch(&mut self, cx: &mut Context<'_, Self>) {
         if self.phase != Phase::Live {
             return;
         }
@@ -315,10 +315,10 @@ impl Workspace {
         let status = cx.background_executor().spawn(async move {
             client.call::<_, GitStatus>(GIT_STATUS, &GitStatusParams { path })
         });
-        cx.spawn_in(window, async move |this, cx| {
+        cx.spawn(async move |this, cx| {
             // A folder outside Git has no branch, so a failure just shows none.
             let branch = status.await.ok().and_then(|status| status.branch);
-            drop(this.update_in(cx, |this, _, cx| {
+            drop(this.update(cx, |this, cx| {
                 this.branch_loaded(&space_id, generation, branch, cx);
             }));
         })
@@ -600,7 +600,7 @@ impl Workspace {
         self.drop_stale_rename();
         let _: bool = self.banner.dismiss();
         self.sync_views(window, cx);
-        self.load_branch(window, cx);
+        self.load_branch(cx);
         self.focus_terminal(window, cx);
         cx.notify();
     }

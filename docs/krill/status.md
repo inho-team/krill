@@ -34,6 +34,23 @@
 - 보류: Linux 검증, macOS Developer ID 서명, Windows computer use(2026-12-13 사용자 재확인)
 
 
+## 2026-12-15 공유 위키 시험 대기 시간과 칸 머리 브랜치 이름
+
+**공유 위키 시험 시간 초과(macOS CI):** `share_session::both_main_tips_are_sent_when_epoch_takeover_diverged`가 main CI에서 세 번(83fb63d2, 4c490fdf, b59997f9) 15초 시간 초과로 실패했다.
+- 로컬에서 단계별로 재 보니 동기화 교환 한 번이 약 4.3초 걸렸다. 양쪽 Hello가 0.7초씩, 묶음 설치가 각각 1.7–1.8초였고, 양쪽이 git 하위 프로세스를 수십 번 띄운다.
+- 실패한 CI 기록에서는 교환이 마감 0.6초 뒤에 끝났다. 코드 결함이 아니라 부하가 걸린 runner에서 시간 상한이 모자란 것이다.
+- `tests/share/session.rs`의 `WAIT`를 15초에서 45초로 올렸다. 사본 편집 시험(`edits.rs`)이 이미 쓰는 값이고, 기다림의 상한일 뿐이라 통과하는 시험의 시간은 늘지 않는다.
+
+**칸 머리 브랜치 이름:** 오른쪽 패널이나 바깥에서 브랜치를 바꿔도 칸 머리의 브랜치 이름이 그대로였다.
+- 패널이 같은 워크트리의 상태를 다시 읽었을 때 브랜치가 달라졌으면 `PanelEvent::BranchChanged`를 보낸다. 워크스페이스는 브랜치 캐시를 다시 묻는 상태로 바꾸고(`Branches::refresh`, 기존 이름은 답이 올 때까지 유지) 선택한 space의 브랜치를 다시 읽는다.
+- 패널이 열려 있지 않을 때 바깥에서 바꾼 브랜치는 여전히 다음 재연결이나 space 전환 때 반영된다.
+
+**확인:**
+- `scripts/check-rust.sh`: 2,077 통과, 실패 0, 무시 7. 데스크톱 193+9. cargo deny 통과.
+  - 첫 실행에서 `lsp::instance::tests::oversized_write_fails_only_its_request`와 `chat::subscribe_seeks_past_large_metadata_prefix`가 시간 초과로 실패했다. 따로 세 번씩 돌리면 모두 통과했고, 두 번째 전체 실행은 모두 통과했다.
+- `cargo build --release`: 경고 0.
+- 앱(격리 데몬): 패널 브랜치 메뉴에서 topic으로 바꾸자 칸 머리가 `~/proj · topic`으로 바뀌었다. 바깥 셸에서 `git switch main` 하자 칸 머리와 패널이 `main`으로 바뀌었다. 패널을 연 앱의 footprint는 95 MB, 스레드 14개였다(터미널 1개, 새 격리 데몬).
+
 ## 2026-12-14 Rust 데스크톱 D4c 파일·티켓 탭
 
 [디자인 적용 계획](../superpowers/plans/2026-12-14-krill-desktop-design.md)의 D4c를 `feat/krill-desktop-d4c`에서 만들었다. 데몬 코드와 프로토콜은 바꾸지 않았고 새 의존성도 없다. `fs.list`, `fs.watch`, `bots.ticket_list`, `bots.ticket_create`와 `fs_changed`·`ticket` 이벤트를 쓴다. 계획과 달라진 점은 계획 문서의 "D4c에서 계획과 달라진 점"에 적었다.
