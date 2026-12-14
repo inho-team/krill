@@ -1,14 +1,18 @@
-//! Right panel: the Git view of the focused terminal's worktree.
+//! Right panel: Git, files, and tickets for the focused terminal's worktree.
 //!
 //! The panel owns a second event subscription on the workspace's connection,
 //! read on its own thread like chat in [`crate::chat_view`], and keeps only the
-//! Git events. `git.watch_status` is per connection, so the daemon reports
-//! outside changes to the watched worktree on that subscription too.
-//! Git writes and jobs live in the `git` submodule; drawing lives in `view`.
+//! Git, Files, and ticket events. `git.watch_status` and `fs.watch` are per
+//! connection, so the daemon reports outside changes on that subscription too.
+//! Git writes and jobs live in the `git` submodule; Git drawing lives in `view`,
+//! the Files and Tickets tabs in `files`, `tickets`, and `side_view`.
 
+mod files;
 mod git;
 mod history;
 mod history_view;
+mod side_view;
+mod tickets;
 mod view;
 
 use std::sync::Arc;
@@ -20,6 +24,7 @@ use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use gpui::{AppContext, AsyncApp, Context, Entity, Subscription, WeakEntity};
 use krill_client::{Client, ClientError, events::EventLines};
 use krill_protocol::api::{Event, NOT_A_REPOSITORY};
+use krill_protocol::fs::FS_WATCH;
 use krill_protocol::git::{
     GIT_DIFF, GIT_PR, GIT_STATUS, GIT_WATCH_STATUS, GitDiff, GitDiffParams, GitStatus,
     GitStatusParams, GitWatchParams, GitWatchResult, PrResult, PullRequest,
@@ -44,6 +49,14 @@ enum Feed {
     Job(u64),
     /// The daemon could not watch every path of a worktree.
     Incomplete(String),
+    /// Listed directories changed outside the panel.
+    Files {
+        root: String,
+        paths: Vec<String>,
+        overflow: bool,
+    },
+    /// A ticket changed.
+    Ticket,
     /// The subscription could not open or ended, with the reason.
     Ended(String),
 }
@@ -71,6 +84,15 @@ enum Pr {
     None,
     Open(PullRequest),
     Failed(String),
+}
+
+/// The panel's top-level tab.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Tab {
+    #[default]
+    Git,
+    Files,
+    Tickets,
 }
 
 /// What the Git panel lists.
@@ -133,8 +155,11 @@ pub struct Panel {
     /// Whether the next press of the abort button aborts.
     confirm_abort: bool,
     pr_form: Option<git::PrForm>,
+    tab: Tab,
     view: View,
     history: history::History,
+    files: files::Files,
+    tickets: tickets::Tickets,
     _message: Subscription,
 }
 
@@ -168,8 +193,11 @@ impl Panel {
             busy: false,
             confirm_abort: false,
             pr_form: None,
+            tab: Tab::Git,
             view: View::Changes,
             history: history::History::default(),
+            files: files::Files::default(),
+            tickets: tickets::Tickets::default(),
             _message: subscription,
         };
         panel.subscribe(cx);
@@ -211,7 +239,29 @@ impl Panel {
         self.pr_form = None;
         self.confirm_abort = false;
         self.history = history::History::default();
+        if self.tab == Tab::Files {
+            self.sync_files(cx);
+        }
         self.refresh(cx);
+        cx.notify();
+    }
+
+    /// Shows top-level tab `tab`.
+    fn show_tab(&mut self, tab: Tab, cx: &mut Context<'_, Self>) {
+        if self.tab == tab {
+            return;
+        }
+        if self.tab == Tab::Files {
+            self.release_files(cx);
+        }
+        // A result belongs to the tab it happened in.
+        self.notice = None;
+        self.tab = tab;
+        match tab {
+            Tab::Files => self.sync_files(cx),
+            Tab::Tickets => self.load_tickets(cx),
+            Tab::Git => {}
+        }
         cx.notify();
     }
 
@@ -271,6 +321,9 @@ impl Panel {
             if self.view == View::History && !self.history.asked {
                 self.reload_history(cx);
             }
+        }
+        if self.tab == Tab::Files {
+            self.sync_files(cx);
         }
         self.reload_diff(cx);
         if again {
@@ -400,6 +453,7 @@ impl Panel {
     /// Applies a burst of subscription messages; returns `false` once it ended.
     fn feed(&mut self, burst: Vec<Feed>, cx: &mut Context<'_, Self>) -> bool {
         let mut changed = false;
+        let mut tickets = false;
         for message in burst {
             match message {
                 Feed::Opened(lines) => self.lines = Some(lines),
@@ -408,6 +462,12 @@ impl Panel {
                 Feed::Incomplete(root) => {
                     self.incomplete |= self.watched.as_deref() == Some(root.as_str());
                 }
+                Feed::Files {
+                    root,
+                    paths,
+                    overflow,
+                } => self.files_changed(&root, &paths, overflow, cx),
+                Feed::Ticket => tickets |= self.tab == Tab::Tickets,
                 Feed::Ended(reason) => {
                     self.lines = None;
                     self.say(format!("변경 알림이 끊겼어요 ({reason})"), true);
@@ -421,6 +481,9 @@ impl Panel {
             if self.view == View::History {
                 self.reload_history(cx);
             }
+        }
+        if tickets {
+            self.load_tickets(cx);
         }
         cx.notify();
         true
@@ -437,6 +500,17 @@ impl Drop for Panel {
     fn drop(&mut self) {
         // Closing wakes the reader thread so it can end.
         self.close();
+        if self.files.root().is_some() {
+            // The connection outlives the panel, so its Files watch is released here.
+            let client = Arc::clone(&self.client);
+            let released = thread::Builder::new()
+                .name("krill-desktop-files-release".into())
+                .spawn(move || {
+                    let params = serde_json::json!({ "root": null, "expanded": [] });
+                    drop(client.call_json(FS_WATCH.to_owned(), params, OPEN_TIMEOUT));
+                });
+            drop(released);
+        }
     }
 }
 
@@ -458,7 +532,7 @@ fn read(client: &Client, sender: &UnboundedSender<Feed>) {
     }
     loop {
         let message = match lines.next_line() {
-            Ok(line) => match git_feed(&line) {
+            Ok(line) => match panel_feed(&line) {
                 Some(message) => message,
                 None => continue,
             },
@@ -475,16 +549,29 @@ fn read(client: &Client, sender: &UnboundedSender<Feed>) {
     }
 }
 
-/// Picks the Git events out of the subscription's lines.
-fn git_feed(line: &str) -> Option<Feed> {
+/// Picks the Git, Files, and ticket events out of the subscription's lines.
+fn panel_feed(line: &str) -> Option<Feed> {
     // Snapshots and terminal events are most lines; they are skipped without parsing.
-    if !line.contains("\"git_") {
+    let wanted = line.contains("\"git_")
+        || line.contains("\"fs_changed\"")
+        || line.contains("\"type\":\"ticket\"");
+    if !wanted {
         return None;
     }
     match serde_json::from_str(line).ok()? {
         Event::GitChanged { root } => Some(Feed::Changed(root)),
         Event::GitJob { job, .. } => Some(Feed::Job(job)),
         Event::GitWatchIncomplete { root } => Some(Feed::Incomplete(root)),
+        Event::FsChanged {
+            root,
+            paths,
+            overflow,
+        } => Some(Feed::Files {
+            root,
+            paths,
+            overflow,
+        }),
+        Event::Ticket { .. } => Some(Feed::Ticket),
         _ => None,
     }
 }
@@ -512,20 +599,33 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_git_events_are_kept() {
+    fn only_panel_events_are_kept() {
         assert!(matches!(
-            git_feed(r#"{"type":"git_changed","root":"/r"}"#),
+            panel_feed(r#"{"type":"git_changed","root":"/r"}"#),
             Some(Feed::Changed(root)) if root == "/r"
         ));
         assert!(matches!(
-            git_feed(r#"{"type":"git_job","job":7,"root":"/r"}"#),
+            panel_feed(r#"{"type":"git_job","job":7,"root":"/r"}"#),
             Some(Feed::Job(7))
         ));
         assert!(matches!(
-            git_feed(r#"{"type":"git_watch_incomplete","root":"/r"}"#),
+            panel_feed(r#"{"type":"git_watch_incomplete","root":"/r"}"#),
             Some(Feed::Incomplete(_))
         ));
-        assert!(git_feed(r#"{"type":"layout","rev":3}"#).is_none());
-        assert!(git_feed("not json \"git_").is_none());
+    }
+
+    #[test]
+    fn files_and_ticket_events_are_kept() {
+        assert!(matches!(
+            panel_feed(r#"{"type":"fs_changed","root":"/r","paths":["/r/a"],"overflow":false}"#),
+            Some(Feed::Files { paths, overflow: false, .. }) if paths == ["/r/a"]
+        ));
+        assert!(matches!(
+            panel_feed(r#"{"type":"ticket","id":4}"#),
+            Some(Feed::Ticket)
+        ));
+        assert!(panel_feed(r#"{"type":"inbox","id":4}"#).is_none());
+        assert!(panel_feed(r#"{"type":"layout","rev":3}"#).is_none());
+        assert!(panel_feed("not json \"git_").is_none());
     }
 }

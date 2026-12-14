@@ -6,7 +6,7 @@ use gpui::{
 };
 use krill_protocol::git::{GitStatus, SequenceAction};
 
-use super::{Diff, DiffState, Load, Panel, Pr, View};
+use super::{Diff, DiffState, Load, Panel, Pr, Tab, View};
 use crate::git_panel::{self, Change, Changes, DiffLine};
 use crate::theme;
 
@@ -15,26 +15,42 @@ const MAX_DIFF_LINES: usize = 2000;
 
 impl Render for Panel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        let body: AnyElement = match &self.status {
-            Load::Idle => hint("터미널을 고르면 그 폴더의 Git 상태를 보여 줘요"),
-            Load::Loading => hint("Git 상태를 읽는 중…"),
-            Load::Outside => hint("이 터미널의 폴더는 Git 저장소가 아니에요"),
-            Load::Failed(reason) => Self::render_failed(&reason.clone(), cx),
-            Load::Ready(status) => self.render_status(&status.clone(), cx),
+        let body = match self.tab {
+            Tab::Git => self.render_git(cx),
+            Tab::Files => self.render_files(cx),
+            Tab::Tickets => self.render_tickets(cx),
         };
         div()
-            .id("git-panel")
             .flex()
             .flex_col()
             .size_full()
-            .overflow_y_scroll()
             .bg(rgb(theme::PANEL))
             .text_sm()
-            .child(body)
+            .child(self.render_tabs(cx))
+            .child(
+                div()
+                    .id("panel-body")
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .child(body),
+            )
     }
 }
 
 impl Panel {
+    fn render_git(&self, cx: &mut Context<'_, Self>) -> AnyElement {
+        match &self.status {
+            Load::Idle => hint("터미널을 고르면 그 폴더의 Git 상태를 보여 줘요"),
+            Load::Loading => hint("Git 상태를 읽는 중…"),
+            Load::Outside => hint("이 터미널의 폴더는 Git 저장소가 아니에요"),
+            Load::Failed(reason) => Self::render_failed(reason, cx),
+            Load::Ready(status) => self.render_status(status, cx),
+        }
+    }
+
     fn render_failed(reason: &str, cx: &mut Context<'_, Self>) -> AnyElement {
         div()
             .p_3()
@@ -515,7 +531,7 @@ fn render_diff(diff: &Diff, cx: &mut Context<'_, Panel>) -> AnyElement {
         .into_any_element()
 }
 
-fn hint(text: &'static str) -> AnyElement {
+pub(super) fn hint(text: &'static str) -> AnyElement {
     div()
         .p_3()
         .text_color(rgb(theme::MUTED))
