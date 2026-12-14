@@ -37,6 +37,11 @@ impl Branches {
         self.known.get(space_id)?.as_deref()
     }
 
+    /// Asks for every branch again, keeping the known ones until the replies arrive.
+    pub fn refresh(&mut self) {
+        self.requested.clear();
+    }
+
     /// Forgets every branch; called on reconnect, when branches may have changed.
     pub fn clear(&mut self) {
         self.requested.clear();
@@ -47,6 +52,18 @@ impl Branches {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn refresh_asks_again_but_keeps_the_label() {
+        let mut branches = Branches::default();
+        assert!(branches.wanted("a", "/p/a").is_some());
+        branches.set("a", Some("main".to_owned()));
+        branches.refresh();
+        assert_eq!(branches.get("a"), Some("main"));
+        assert_eq!(branches.wanted("a", "/p/a"), Some("/p/a".to_owned()));
+        branches.set("a", Some("topic".to_owned()));
+        assert_eq!(branches.get("a"), Some("topic"));
+    }
 
     #[test]
     fn branches_requested_once_per_space_until_cleared() {
