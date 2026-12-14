@@ -11,6 +11,7 @@ use krill_protocol::orch::{Caller, RequestKey};
 
 use super::{Panel, Reading};
 use crate::git_panel;
+use crate::text;
 use crate::text_field::{FieldEvent, TextField};
 
 /// Terminal number the daemon treats as the user rather than an agent.
@@ -97,10 +98,11 @@ impl Panel {
         if self.tickets.form.is_some() {
             return;
         }
-        let title = cx.new(|cx| TextField::new("", cx).with_placeholder("제목".to_owned()));
+        let title = cx
+            .new(|cx| TextField::new("", cx).with_placeholder(text::panel::TITLE.get().to_owned()));
         let body = cx.new(|cx| {
             TextField::new("", cx)
-                .with_placeholder("내용 (선택, Shift+Enter 줄바꿈)".to_owned())
+                .with_placeholder(text::panel::TICKET_BODY_PLACEHOLDER.get().to_owned())
                 .multiline()
         });
         let submit = |this: &mut Self,
@@ -137,7 +139,7 @@ impl Panel {
         };
         let title = form.title.read(cx).text().trim().to_owned();
         if title.is_empty() {
-            self.say("제목을 적어 주세요".to_owned(), true);
+            self.say(text::panel::TICKET_TITLE_MISSING.get().to_owned(), true);
             cx.notify();
             return;
         }
@@ -145,7 +147,7 @@ impl Panel {
         let request_id = match new_request_id() {
             Ok(id) => id,
             Err(error) => {
-                self.say(format!("요청을 만들지 못했어요 ({error})"), true);
+                self.say(text::panel::request_failed(error), true);
                 cx.notify();
                 return;
             }
@@ -182,7 +184,7 @@ impl Panel {
         match result {
             Ok(created) => {
                 self.tickets.form = None;
-                self.say(format!("티켓을 만들었어요 · #{}", created.ticket.id), false);
+                self.say(text::panel::ticket_created(created.ticket.id), false);
                 self.load_tickets(cx);
             }
             Err(error) => {

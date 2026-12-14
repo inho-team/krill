@@ -5,6 +5,7 @@
 
 use krill_protocol::bots::{WirePriority, WireTicket, WireTicketStatus};
 
+use crate::text;
 use crate::theme;
 
 /// Most closed tickets listed; older ones stay in the daemon.
@@ -29,12 +30,12 @@ impl Group {
 
     /// Section heading.
     #[must_use]
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
-            Self::Working => "진행 중",
-            Self::Todo => "할 일",
-            Self::Blocked => "막힘",
-            Self::Closed => "완료",
+            Self::Working => text::panel::GROUP_WORKING.get(),
+            Self::Todo => text::panel::GROUP_TODO.get(),
+            Self::Blocked => text::panel::GROUP_BLOCKED.get(),
+            Self::Closed => text::panel::GROUP_CLOSED.get(),
         }
     }
 
@@ -89,19 +90,19 @@ const fn rank(priority: WirePriority) -> u8 {
 
 /// The priority badge and its color; normal priority shows nothing.
 #[must_use]
-pub const fn priority_badge(priority: WirePriority) -> Option<(&'static str, u32)> {
+pub fn priority_badge(priority: WirePriority) -> Option<(&'static str, u32)> {
     match priority {
-        WirePriority::High => Some(("높음", theme::RED_TEXT)),
-        WirePriority::Low => Some(("낮음", theme::MUTED)),
+        WirePriority::High => Some((text::panel::PRIORITY_HIGH.get(), theme::RED_TEXT)),
+        WirePriority::Low => Some((text::panel::PRIORITY_LOW.get(), theme::MUTED)),
         WirePriority::Normal => None,
     }
 }
 
 /// The word shown for a cancelled ticket in the closed section.
 #[must_use]
-pub const fn cancelled_note(ticket: &WireTicket) -> Option<&'static str> {
+pub fn cancelled_note(ticket: &WireTicket) -> Option<&'static str> {
     match ticket.status {
-        WireTicketStatus::Cancelled => Some("취소"),
+        WireTicketStatus::Cancelled => Some(text::panel::CANCELLED.get()),
         _ => None,
     }
 }

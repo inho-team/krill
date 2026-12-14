@@ -9,6 +9,7 @@ use krill_protocol::git::{
     CheckoutResult, GitBranches, GitEntry, GitOperation, GitStatus, JobKind, JobOutcome,
 };
 
+use crate::text;
 use crate::theme;
 
 /// One row of the changes list.
@@ -184,8 +185,8 @@ pub const fn can_sequence(operation: GitOperation) -> bool {
 pub fn error_text(error: &ClientError) -> String {
     match error {
         ClientError::Rpc(error) => code_text(&error.message),
-        ClientError::Timeout => "응답이 늦어요. 잠시 뒤 다시 해 주세요".to_owned(),
-        ClientError::Unavailable => "연결이 끊겼어요".to_owned(),
+        ClientError::Timeout => text::panel::TIMEOUT.get().to_owned(),
+        ClientError::Unavailable => text::panel::DISCONNECTED.get().to_owned(),
         other => other.to_string(),
     }
 }
@@ -194,19 +195,15 @@ pub fn error_text(error: &ClientError) -> String {
 #[must_use]
 pub fn code_text(code: &str) -> String {
     match code {
-        errors::GIT_BUSY => "다른 git 작업이 끝난 뒤 다시 해 주세요",
-        errors::NOTHING_TO_COMMIT => {
-            "스테이지된 변경 사항이 없어요. 커밋할 변경 사항을 스테이지해 주세요"
-        }
-        errors::BRANCH_NOT_PUSHED => "풀 리퀘스트를 열기 전에 현재 브랜치를 푸시해 주세요",
-        errors::OPERATION_IN_PROGRESS => "진행 중인 git 작업을 완료하거나 중단한 뒤 다시 해 주세요",
-        errors::GH_UNAVAILABLE => "연결된 기기에 GitHub CLI(gh)를 설치한 뒤 다시 해 주세요",
-        errors::GH_AUTH => {
-            "연결된 기기에서 gh auth login을 실행해 GitHub에 로그인한 뒤 다시 해 주세요"
-        }
-        errors::UNSUPPORTED_FORGE => "이 저장소의 호스팅 서비스에서 풀 리퀘스트를 열어 주세요",
-        errors::NOT_A_REPOSITORY => "Git 저장소가 아니에요",
-        errors::NOT_FOUND => "찾을 수 없어요",
+        errors::GIT_BUSY => text::panel::ERR_GIT_BUSY.get(),
+        errors::NOTHING_TO_COMMIT => text::panel::ERR_NOTHING_TO_COMMIT.get(),
+        errors::BRANCH_NOT_PUSHED => text::panel::ERR_BRANCH_NOT_PUSHED.get(),
+        errors::OPERATION_IN_PROGRESS => text::panel::ERR_OPERATION_IN_PROGRESS.get(),
+        errors::GH_UNAVAILABLE => text::panel::ERR_GH_UNAVAILABLE.get(),
+        errors::GH_AUTH => text::panel::ERR_GH_AUTH.get(),
+        errors::UNSUPPORTED_FORGE => text::panel::ERR_UNSUPPORTED_FORGE.get(),
+        errors::NOT_A_REPOSITORY => text::panel::ERR_NOT_A_REPOSITORY.get(),
+        errors::NOT_FOUND => text::panel::ERR_NOT_FOUND.get(),
         other => return other.to_owned(),
     }
     .to_owned()
@@ -226,29 +223,26 @@ pub enum JobResult {
 pub fn job_result(kind: JobKind, outcome: &JobOutcome) -> JobResult {
     match outcome {
         JobOutcome::Commit { commit, warning } => {
-            let done = format!("커밋했어요 · {} {}", commit.short, commit.subject);
+            let done = text::panel::committed(&commit.short, &commit.subject);
             JobResult::Done(match warning {
-                Some(warning) => format!("{done} (경고: {warning})"),
+                Some(warning) => text::panel::with_warning(&done, warning),
                 None => done,
             })
         }
-        JobOutcome::Push(push) => JobResult::Done(format!(
-            "푸시했어요 · {}/{}{}",
-            push.remote,
-            push.branch,
-            if push.created { " (새 브랜치)" } else { "" }
+        JobOutcome::Push(push) => JobResult::Done(text::panel::pushed(
+            &push.remote,
+            &push.branch,
+            push.created,
         )),
         JobOutcome::PrCreate { pr } => {
-            JobResult::Done(format!("PR #{}을 만들었어요 · {}", pr.number, pr.title))
+            JobResult::Done(text::panel::pr_created(pr.number, &pr.title))
         }
         JobOutcome::Failed { code, message } => {
             if kind == JobKind::Push
                 && code == errors::GIT_FAILED
                 && message.starts_with("rejected:")
             {
-                JobResult::Failed(
-                    "원격이 앞서 있어요. 터미널에서 pull 후 다시 올려 주세요.".to_owned(),
-                )
+                JobResult::Failed(text::panel::PUSH_REJECTED.get().to_owned())
             } else if code == errors::GIT_FAILED {
                 JobResult::Failed(message.clone())
             } else {
@@ -261,12 +255,12 @@ pub fn job_result(kind: JobKind, outcome: &JobOutcome) -> JobResult {
 /// Words for a finished branch switch.
 #[must_use]
 pub fn checkout_text(done: &CheckoutResult) -> String {
-    let mut parts = vec![format!("브랜치를 전환했어요 · {}", done.branch)];
+    let mut parts = vec![text::panel::switched_branch(&done.branch)];
     if let Some(saved) = &done.saved_ref {
-        parts.push(format!("분리된 커밋은 {saved}에 남겨 두었어요"));
+        parts.push(text::panel::detached_saved(saved));
     }
     if let Some(warning) = &done.warning {
-        parts.push(format!("경고: {warning}"));
+        parts.push(text::panel::warning(warning));
     }
     parts.join(" · ")
 }
@@ -290,12 +284,12 @@ pub fn branch_choices(branches: &GitBranches) -> Vec<BranchChoice> {
         label: branch.name.clone(),
         name: branch.name.clone(),
         blocked: if Some(branch.name.as_str()) == current {
-            Some("현재 브랜치".to_owned())
+            Some(text::panel::CURRENT_BRANCH.get().to_owned())
         } else {
             branch
                 .worktree
                 .as_ref()
-                .map(|worktree| format!("다른 워크트리에서 사용 중 · {worktree}"))
+                .map(|worktree| text::panel::used_in_worktree(worktree))
         },
     });
     let remote = branches.remote.iter().filter_map(|remote| {
@@ -312,15 +306,15 @@ pub fn branch_choices(branches: &GitBranches) -> Vec<BranchChoice> {
     local.chain(remote).collect()
 }
 
-/// Korean name of a pull request state.
+/// Name of a pull request state in the current language.
 #[must_use]
 pub fn pr_state(state: &str, draft: bool) -> &'static str {
     match state {
-        "OPEN" if draft => "초안",
-        "OPEN" => "열림",
-        "MERGED" => "병합됨",
-        "CLOSED" => "닫힘",
-        _ => "알 수 없음",
+        "OPEN" if draft => text::panel::PR_DRAFT.get(),
+        "OPEN" => text::panel::PR_OPEN.get(),
+        "MERGED" => text::panel::PR_MERGED.get(),
+        "CLOSED" => text::panel::PR_CLOSED.get(),
+        _ => text::panel::PR_UNKNOWN.get(),
     }
 }
 

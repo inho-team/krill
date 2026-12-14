@@ -32,6 +32,7 @@ use krill_protocol::git::{
 use serde_json::Value;
 
 use crate::git_panel;
+use crate::text;
 use crate::text_field::{FieldEvent, TextField};
 
 /// How long opening the event subscription may take.
@@ -175,7 +176,7 @@ impl Panel {
     pub fn new(client: Arc<Client>, cx: &mut Context<'_, Self>) -> Self {
         let message = cx.new(|cx| {
             TextField::new("", cx)
-                .with_placeholder("커밋 메시지 (Enter 커밋, Shift+Enter 줄바꿈)".to_owned())
+                .with_placeholder(text::panel::COMMIT_PLACEHOLDER.get().to_owned())
                 .multiline()
         });
         let subscription = cx.subscribe(&message, |this, _, event: &FieldEvent, cx| {
@@ -219,7 +220,7 @@ impl Panel {
             .spawn(move || read(&client, &sender));
         if let Err(error) = spawned {
             self.notice = Some(Notice {
-                text: format!("변경 알림을 열지 못했어요 ({error})"),
+                text: text::panel::watch_open_failed(error),
                 error: true,
             });
             return;
@@ -480,7 +481,7 @@ impl Panel {
                 Feed::Ticket => tickets |= self.tab == Tab::Tickets,
                 Feed::Ended(reason) => {
                     self.lines = None;
-                    self.say(format!("변경 알림이 끊겼어요 ({reason})"), true);
+                    self.say(text::panel::watch_ended(reason), true);
                     cx.notify();
                     return false;
                 }

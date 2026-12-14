@@ -8,6 +8,7 @@ use krill_protocol::git::{GitStatus, SequenceAction};
 
 use super::{Diff, DiffState, Load, Panel, Pr, Tab, View};
 use crate::git_panel::{self, Change, Changes, DiffLine};
+use crate::text;
 use crate::theme;
 
 /// Most diff lines drawn; the daemon already bounds the patch size.
@@ -43,9 +44,9 @@ impl Render for Panel {
 impl Panel {
     fn render_git(&self, cx: &mut Context<'_, Self>) -> AnyElement {
         match &self.status {
-            Load::Idle => hint("터미널을 고르면 그 폴더의 Git 상태를 보여 줘요"),
-            Load::Loading => hint("Git 상태를 읽는 중…"),
-            Load::Outside => hint("이 터미널의 폴더는 Git 저장소가 아니에요"),
+            Load::Idle => hint(text::panel::GIT_IDLE.get()),
+            Load::Loading => hint(text::panel::LOADING_GIT.get()),
+            Load::Outside => hint(text::panel::OUTSIDE_REPOSITORY.get()),
             Load::Failed(reason) => Self::render_failed(reason, cx),
             Load::Ready(status) => self.render_status(status, cx),
         }
@@ -60,10 +61,10 @@ impl Panel {
             .child(
                 div()
                     .text_color(rgb(theme::RED_TEXT))
-                    .child(format!("Git 상태를 읽지 못했어요 ({reason})")),
+                    .child(text::panel::git_failed(reason)),
             )
             .child(
-                button("git-retry", "다시 읽기", theme::TEXT3)
+                button("git-retry", text::panel::RETRY.get(), theme::TEXT3)
                     .on_click(cx.listener(|this, _, _, cx| this.refresh(cx))),
             )
             .into_any_element()
@@ -87,9 +88,10 @@ impl Panel {
                     }))
                     .child(notice.text.clone())
             }))
-            .children(self.incomplete.then(|| {
-                note("일부 폴더는 변경을 감시하지 못해요. 바뀐 것이 안 보이면 ↻를 누르세요.")
-            }))
+            .children(
+                self.incomplete
+                    .then(|| note(text::panel::GIT_UNWATCHED.get())),
+            )
             .children(self.render_checkout_menu(cx))
             .child(self.render_views(cx))
             .child(if self.view == View::History {
@@ -110,12 +112,17 @@ impl Panel {
             .flex()
             .flex_col()
             .children(self.render_operation(status, changes, cx))
-            .child(self.render_list("staged", "스테이지됨", &changes.staged, cx))
-            .child(self.render_list("unstaged", "변경", &changes.unstaged, cx))
+            .child(self.render_list("staged", text::panel::STAGED.get(), &changes.staged, cx))
+            .child(self.render_list(
+                "unstaged",
+                text::panel::UNSTAGED.get(),
+                &changes.unstaged,
+                cx,
+            ))
             .children(
-                status.truncated.then(|| {
-                    note("변경이 너무 많아 일부만 보여요. 터미널에서 git status를 보세요.")
-                }),
+                status
+                    .truncated
+                    .then(|| note(text::panel::TOO_MANY_CHANGES.get())),
             )
             .children(self.diff.as_ref().map(|diff| render_diff(diff, cx)))
             .child(self.render_commit(changes, cx))
@@ -127,7 +134,7 @@ impl Panel {
         let branch = status
             .branch
             .clone()
-            .unwrap_or_else(|| "분리된 HEAD".to_owned());
+            .unwrap_or_else(|| text::panel::DETACHED_HEAD.get().to_owned());
         let counts = format!(
             "{}{}",
             if status.ahead > 0 {
@@ -147,7 +154,7 @@ impl Panel {
             .is_some_and(|job| job.kind == krill_protocol::git::JobKind::Push);
         let push = status.branch.is_some().then(|| {
             let label = if pushing {
-                "푸시 중…".to_owned()
+                text::panel::PUSHING.get().to_owned()
             } else if status.ahead > 0 {
                 format!("Push {}", status.ahead)
             } else {
@@ -197,27 +204,31 @@ impl Panel {
             return None;
         }
         let title = status.operation.map_or_else(
-            || "충돌".to_owned(),
-            |operation| format!("{} 멈춤", git_panel::operation_name(operation)),
+            || text::panel::CONFLICT.get().to_owned(),
+            |operation| text::panel::operation_stopped(git_panel::operation_name(operation)),
         );
         let actions = status.operation.map(|operation| {
             if !git_panel::can_sequence(operation) {
-                return note("터미널에서 끝내 주세요.").into_any_element();
+                return note(text::panel::FINISH_IN_TERMINAL.get()).into_any_element();
             }
             let abort = if self.confirm_abort {
-                "정말 중단"
+                text::panel::ABORT_CONFIRM.get()
             } else {
-                "중단"
+                text::panel::ABORT.get()
             };
             div()
                 .flex()
                 .gap_1()
-                .child(button("git-continue", "이어가기", theme::GREEN).on_click(
-                    cx.listener(|this, _, _, cx| this.sequence(SequenceAction::Continue, cx)),
-                ))
-                .child(button("git-skip", "건너뛰기", theme::AMBER).on_click(
-                    cx.listener(|this, _, _, cx| this.sequence(SequenceAction::Skip, cx)),
-                ))
+                .child(
+                    button("git-continue", text::panel::CONTINUE.get(), theme::GREEN).on_click(
+                        cx.listener(|this, _, _, cx| this.sequence(SequenceAction::Continue, cx)),
+                    ),
+                )
+                .child(
+                    button("git-skip", text::panel::SKIP.get(), theme::AMBER).on_click(
+                        cx.listener(|this, _, _, cx| this.sequence(SequenceAction::Skip, cx)),
+                    ),
+                )
                 .child(button("git-abort", abort, theme::RED_TEXT).on_click(
                     cx.listener(|this, _, _, cx| this.sequence(SequenceAction::Abort, cx)),
                 ))
@@ -256,9 +267,9 @@ impl Panel {
         let staged = id == "staged";
         let all = Changes::paths(list);
         let all_label = if staged {
-            "모두 빼기"
+            text::panel::UNSTAGE_ALL.get()
         } else {
-            "모두 담기"
+            text::panel::STAGE_ALL.get()
         };
         let header = div()
             .flex()
@@ -341,9 +352,9 @@ impl Panel {
 
     fn render_commit(&self, changes: &Changes, cx: &mut Context<'_, Self>) -> AnyElement {
         let running = self.job.as_ref().map(|job| match job.kind {
-            krill_protocol::git::JobKind::Commit => "커밋 중…",
-            krill_protocol::git::JobKind::Push => "푸시 중…",
-            krill_protocol::git::JobKind::PrCreate => "PR 만드는 중…",
+            krill_protocol::git::JobKind::Commit => text::panel::COMMITTING.get(),
+            krill_protocol::git::JobKind::Push => text::panel::PUSHING.get(),
+            krill_protocol::git::JobKind::PrCreate => text::panel::PR_CREATING.get(),
         });
         let disabled = changes.staged.is_empty() || running.is_some();
         let color = if disabled {
@@ -380,10 +391,8 @@ impl Panel {
 
     fn render_pr(&self, cx: &mut Context<'_, Self>) -> AnyElement {
         let content: AnyElement = match &self.pr {
-            Pr::Unknown | Pr::Loading => note("PR을 확인하는 중…").into_any_element(),
-            Pr::Failed(reason) => {
-                note(format!("PR을 확인하지 못했어요 ({reason})")).into_any_element()
-            }
+            Pr::Unknown | Pr::Loading => note(text::panel::CHECKING_PR.get()).into_any_element(),
+            Pr::Failed(reason) => note(text::panel::pr_failed(reason)).into_any_element(),
             Pr::Open(pr) => div()
                 .flex()
                 .gap_2()
@@ -419,9 +428,9 @@ impl Panel {
             return div().into_any_element();
         };
         let draft = if form.draft {
-            "☑ 초안"
+            text::panel::DRAFT_ON.get()
         } else {
-            "☐ 초안"
+            text::panel::DRAFT_OFF.get()
         };
         div()
             .flex()
@@ -444,16 +453,16 @@ impl Panel {
                         )),
                     )
                     .child(
-                        button("git-pr-create", "만들기", theme::GREEN)
+                        button("git-pr-create", text::panel::CREATE.get(), theme::GREEN)
                             .on_click(cx.listener(|this, _, _, cx| this.create_pr(cx))),
                     )
                     .child(
-                        button("git-pr-cancel", "취소", theme::MUTED).on_click(cx.listener(
-                            |this, _, _, cx| {
+                        button("git-pr-cancel", text::panel::CANCEL.get(), theme::MUTED).on_click(
+                            cx.listener(|this, _, _, cx| {
                                 this.pr_form = None;
                                 cx.notify();
-                            },
-                        )),
+                            }),
+                        ),
                     ),
             )
             .into_any_element()
@@ -462,9 +471,9 @@ impl Panel {
 
 fn render_diff(diff: &Diff, cx: &mut Context<'_, Panel>) -> AnyElement {
     let side = if diff.staged {
-        "스테이지됨"
+        text::panel::STAGED.get()
     } else {
-        "작업 중"
+        text::panel::WORKING_TREE.get()
     };
     let head = div()
         .flex()
@@ -481,7 +490,7 @@ fn render_diff(diff: &Diff, cx: &mut Context<'_, Panel>) -> AnyElement {
                 .child(format!("{} · {side}", diff.file)),
         )
         .child(
-            button("git-diff-close", "닫기", theme::MUTED).on_click(cx.listener(
+            button("git-diff-close", text::panel::CLOSE.get(), theme::MUTED).on_click(cx.listener(
                 |this, _, _, cx| {
                     this.diff = None;
                     cx.notify();
@@ -489,13 +498,13 @@ fn render_diff(diff: &Diff, cx: &mut Context<'_, Panel>) -> AnyElement {
             )),
         );
     let body: AnyElement = match &diff.state {
-        DiffState::Loading => note("diff를 읽는 중…").into_any_element(),
-        DiffState::Failed(reason) => {
-            note(format!("diff를 읽지 못했어요 ({reason})")).into_any_element()
+        DiffState::Loading => note(text::panel::LOADING_DIFF.get()).into_any_element(),
+        DiffState::Failed(reason) => note(text::panel::diff_failed(reason)).into_any_element(),
+        DiffState::Ready(patch) if patch.binary => {
+            note(text::panel::BINARY_FILE.get()).into_any_element()
         }
-        DiffState::Ready(patch) if patch.binary => note("이진 파일이에요").into_any_element(),
         DiffState::Ready(patch) if patch.text.is_empty() => {
-            note("보여 줄 차이가 없어요").into_any_element()
+            note(text::panel::NO_DIFF.get()).into_any_element()
         }
         DiffState::Ready(patch) => {
             let lines = patch.text.lines().take(MAX_DIFF_LINES).map(|line| {
@@ -515,7 +524,7 @@ fn render_diff(diff: &Diff, cx: &mut Context<'_, Panel>) -> AnyElement {
                 .font_family(crate::terminal_view::mono_family())
                 .text_xs()
                 .children(lines)
-                .children(cut.then(|| note("(일부 생략)")))
+                .children(cut.then(|| note(text::panel::TRUNCATED.get())))
                 .into_any_element()
         }
     };

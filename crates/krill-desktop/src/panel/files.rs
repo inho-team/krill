@@ -16,6 +16,7 @@ use krill_protocol::fs::{
 use super::{Load, Panel, Tab, View};
 use crate::files_panel::{self, Marks};
 use crate::git_panel;
+use crate::text;
 
 /// The tree shown in the Files tab.
 #[derive(Default)]
@@ -278,10 +279,7 @@ impl Panel {
                 .dirs
                 .retain(|kept, _| kept.is_empty() || expanded.contains(kept));
         } else if self.files.expanded.len() >= MAX_EXPANDED_DIRS {
-            self.say(
-                format!("폴더는 {MAX_EXPANDED_DIRS}개까지 펼칠 수 있어요"),
-                true,
-            );
+            self.say(text::panel::too_many_dirs(MAX_EXPANDED_DIRS), true);
             cx.notify();
             return;
         } else {
@@ -341,7 +339,7 @@ impl Panel {
         };
         let full = files_panel::join(root, path);
         cx.write_to_clipboard(ClipboardItem::new_string(full.clone()));
-        self.say(format!("경로를 복사했어요 · {full}"), false);
+        self.say(text::panel::path_copied(&full), false);
         cx.notify();
     }
 }

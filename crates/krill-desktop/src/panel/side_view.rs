@@ -10,6 +10,7 @@ use super::{Load, Panel, Tab};
 use crate::files_panel::Marks;
 use crate::git_panel;
 use crate::terminal_view::mono_family;
+use crate::text;
 use crate::theme;
 use crate::tickets_panel::{self, Group};
 
@@ -43,8 +44,16 @@ impl Panel {
             .border_b_1()
             .border_color(rgb(theme::LINE))
             .child(tab("panel-tab-git", "Git", Tab::Git))
-            .child(tab("panel-tab-files", "파일", Tab::Files))
-            .child(tab("panel-tab-tickets", "티켓", Tab::Tickets))
+            .child(tab(
+                "panel-tab-files",
+                text::panel::TAB_FILES.get(),
+                Tab::Files,
+            ))
+            .child(tab(
+                "panel-tab-tickets",
+                text::panel::TAB_TICKETS.get(),
+                Tab::Tickets,
+            ))
             .into_any_element()
     }
 
@@ -71,8 +80,8 @@ impl Panel {
     pub(super) fn render_files(&self, cx: &mut Context<'_, Self>) -> AnyElement {
         let Some(root) = self.files.root() else {
             return match self.status {
-                Load::Loading => hint("폴더를 읽는 중…"),
-                _ => hint("터미널을 고르면 그 폴더의 파일을 보여 줘요"),
+                Load::Loading => hint(text::panel::LOADING_FOLDER.get()),
+                _ => hint(text::panel::FILES_IDLE.get()),
             };
         };
         let marks = match &self.status {
@@ -101,7 +110,7 @@ impl Panel {
             .children(
                 self.files
                     .incomplete
-                    .then(|| note("일부 폴더는 변경을 감시하지 못해요. 다시 펼치면 새로 읽어요.")),
+                    .then(|| note(text::panel::FILES_UNWATCHED.get())),
             )
             .children(rows)
             .into_any_element()
@@ -119,14 +128,14 @@ impl Panel {
                     .flex_1()
                     .text_xs()
                     .text_color(rgb(theme::MUTED))
-                    .child("티켓"),
+                    .child(text::panel::TAB_TICKETS.get()),
             )
             .child(
-                button("ticket-new", "+ 새 티켓", theme::BLUE)
+                button("ticket-new", text::panel::NEW_TICKET.get(), theme::BLUE)
                     .on_click(cx.listener(|this, _, window, cx| this.open_ticket_form(window, cx))),
             );
         let list = match &self.tickets.list {
-            List::Idle | List::Loading => hint("티켓을 읽는 중…"),
+            List::Idle | List::Loading => hint(text::panel::LOADING_TICKETS.get()),
             List::Failed(reason) => div()
                 .p_3()
                 .flex()
@@ -135,14 +144,14 @@ impl Panel {
                 .child(
                     div()
                         .text_color(rgb(theme::RED_TEXT))
-                        .child(format!("티켓을 읽지 못했어요 ({reason})")),
+                        .child(text::panel::tickets_failed(reason)),
                 )
                 .child(
-                    button("ticket-retry", "다시 읽기", theme::TEXT3)
+                    button("ticket-retry", text::panel::RETRY.get(), theme::TEXT3)
                         .on_click(cx.listener(|this, _, _, cx| this.load_tickets(cx))),
                 )
                 .into_any_element(),
-            List::Ready(tickets) if tickets.is_empty() => hint("티켓이 없어요"),
+            List::Ready(tickets) if tickets.is_empty() => hint(text::panel::NO_TICKETS.get()),
             List::Ready(tickets) => render_groups(tickets),
         };
         div()
@@ -158,9 +167,9 @@ impl Panel {
     fn render_ticket_form(&self, cx: &mut Context<'_, Self>) -> Option<AnyElement> {
         let form = self.tickets.form.as_ref()?;
         let label = if form.sending {
-            "만드는 중…"
+            text::panel::CREATING.get()
         } else {
-            "만들기"
+            text::panel::CREATE.get()
         };
         Some(
             div()
@@ -185,7 +194,7 @@ impl Panel {
                                 .on_click(cx.listener(|this, _, _, cx| this.create_ticket(cx))),
                         )
                         .child(
-                            button("ticket-cancel", "취소", theme::MUTED)
+                            button("ticket-cancel", text::panel::CANCEL.get(), theme::MUTED)
                                 .on_click(cx.listener(|this, _, _, cx| this.close_ticket_form(cx))),
                         ),
                 )
@@ -252,9 +261,12 @@ fn file_row(index: usize, row: Row, marks: &Marks, cx: &mut Context<'_, Panel>) 
         Row::More { dir, depth } => div()
             .pl(indent(depth))
             .child(
-                button(("file-more", index), "더 보기", theme::BLUE).on_click(
-                    cx.listener(move |this, _, _, cx| this.list_dir(dir.clone(), true, cx)),
-                ),
+                button(
+                    ("file-more", index),
+                    text::panel::SHOW_MORE.get(),
+                    theme::BLUE,
+                )
+                .on_click(cx.listener(move |this, _, _, cx| this.list_dir(dir.clone(), true, cx))),
             )
             .into_any_element(),
         Row::Loading { depth } => div()
@@ -262,14 +274,14 @@ fn file_row(index: usize, row: Row, marks: &Marks, cx: &mut Context<'_, Panel>) 
             .py_0p5()
             .text_xs()
             .text_color(rgb(theme::MUTED))
-            .child("읽는 중…")
+            .child(text::panel::LOADING.get())
             .into_any_element(),
         Row::Failed { reason, depth } => div()
             .pl(indent(depth))
             .py_0p5()
             .text_xs()
             .text_color(rgb(theme::RED_TEXT))
-            .child(format!("읽지 못했어요 ({reason})"))
+            .child(text::panel::load_failed(reason))
             .into_any_element(),
     }
 }
