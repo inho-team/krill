@@ -299,8 +299,12 @@ impl Workspace {
                 } else {
                     self.sync_views(window, cx);
                 }
+                self.reveal_saved(window, cx);
             }
-            Err(error) => self.report(op, Some(actions::error_message(&error))),
+            Err(error) => {
+                self.sidebar.reveal = None;
+                self.report(op, Some(actions::error_message(&error)));
+            }
         }
         cx.notify();
     }

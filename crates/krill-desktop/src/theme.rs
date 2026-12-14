@@ -68,6 +68,16 @@ pub const TAG_GRAY: u32 = 0x002a_2a2a;
 /// Color of the Claude engine mark.
 pub const ENGINE_CLAUDE: u32 = 0x00e3_9a6b;
 
+/// Avatar backgrounds, picked per agent; the initial is drawn in [`TEXT`].
+pub const AVATARS: [u32; 6] = [
+    0x00d9_7550,
+    0x0050_82e0,
+    0x0038_9a62,
+    0x0090_62d0,
+    0x00c8_5078,
+    0x005e_6878,
+];
+
 /// A text color on a tinted background, used for status badges.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Badge {
