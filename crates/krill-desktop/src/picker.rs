@@ -8,6 +8,7 @@ use krill_protocol::layout::{Space, Tab};
 use crate::agents;
 use crate::fuzzy::{self, Match};
 use crate::model;
+use crate::text;
 
 /// Most recently run palette commands kept.
 pub const RECENT_LIMIT: usize = 10;
@@ -69,14 +70,14 @@ impl Group {
 
     /// Returns the section heading.
     #[must_use]
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
-            Self::Recent => "최근",
-            Self::Tab => "탭",
-            Self::Pane => "칸",
-            Self::Space => "공간",
-            Self::Agent => "에이전트",
-            Self::App => "앱",
+            Self::Recent => text::shell::GROUP_RECENT.get(),
+            Self::Tab => text::shell::GROUP_TAB.get(),
+            Self::Pane => text::shell::GROUP_PANE.get(),
+            Self::Space => text::shell::GROUP_SPACE.get(),
+            Self::Agent => text::shell::GROUP_AGENT.get(),
+            Self::App => text::shell::GROUP_APP.get(),
         }
     }
 }
@@ -155,7 +156,7 @@ fn tab_entries(space: &Space, tab: &Tab, terms: &[TrackedTerm], out: &mut Vec<En
             .iter()
             .find(|tracked| tracked.info.id == id)
             .map_or_else(
-                || format!("터미널 {id}"),
+                || text::shell::terminal_name(id),
                 |t| model::terminal_title(&t.info),
             );
         out.push(entry(
@@ -171,33 +172,33 @@ fn app_entries(has_space: bool) -> Vec<Entry> {
     let mut app = vec![entry(
         "goto".to_owned(),
         Group::App,
-        "이동…".to_owned(),
+        text::shell::GO_TO.get().to_owned(),
         Command::GoTo,
     )];
     if has_space {
         app.push(entry(
             "new-tab".to_owned(),
             Group::App,
-            "새 탭".to_owned(),
+            text::shell::NEW_TAB.get().to_owned(),
             Command::NewTab,
         ));
     }
     app.push(entry(
         "new-space".to_owned(),
         Group::App,
-        "새 공간".to_owned(),
+        text::shell::NEW_SPACE.get().to_owned(),
         Command::NewSpace,
     ));
     app.push(entry(
         "sidebar".to_owned(),
         Group::App,
-        "사이드바 접기·펴기".to_owned(),
+        text::shell::TOGGLE_SIDEBAR.get().to_owned(),
         Command::ToggleSidebar,
     ));
     app.push(entry(
         "settings".to_owned(),
         Group::App,
-        "설정…".to_owned(),
+        text::shell::SETTINGS.get().to_owned(),
         Command::OpenSettings,
     ));
     app
@@ -488,14 +489,14 @@ pub fn goto_rows(
     }
     if hidden > 0 {
         rows.push(action(
-            &format!("조용한 공간 {hidden}개 더 보기"),
+            &text::shell::more_quiet_spaces(hidden),
             Command::ShowQuiet,
         ));
     }
     if has_space {
-        rows.push(action("새 탭", Command::NewTab));
+        rows.push(action(text::shell::NEW_TAB.get(), Command::NewTab));
     }
-    rows.push(action("새 공간", Command::NewSpace));
+    rows.push(action(text::shell::NEW_SPACE.get(), Command::NewSpace));
     rows
 }
 

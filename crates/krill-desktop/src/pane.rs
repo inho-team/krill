@@ -12,6 +12,7 @@ use krill_protocol::size::SizeMode;
 use crate::chat_view::ChatView;
 use crate::model;
 use crate::terminal_view::TerminalView;
+use crate::text;
 use crate::theme;
 use crate::workspace::Workspace;
 
@@ -129,7 +130,7 @@ pub fn header_text(
     branch: Option<&str>,
 ) -> String {
     let Some(info) = info else {
-        return "빈 칸".to_owned();
+        return text::shell::EMPTY_PANE.get().to_owned();
     };
     let cwd = info.cwd.as_deref().map(|cwd| match home {
         Some(home) => model::short_path(cwd, home),
@@ -203,9 +204,12 @@ pub fn render(pane: Pane, cx: &mut Context<'_, Workspace>) -> AnyElement {
 
 fn size_strip(strip: SizeStrip, cx: &mut Context<'_, Workspace>) -> impl IntoElement + use<> {
     let (title, label) = if strip.driving {
-        ("폰이 조작 중이에요 · 데스크톱 입력은 멈췄어요", "되찾기")
+        (text::shell::PHONE_DRIVING.get(), text::shell::RECLAIM.get())
     } else {
-        ("폰 크기로 맞춰져 있어요", "데스크톱 크기로")
+        (
+            text::shell::PHONE_SIZED.get(),
+            text::shell::DESKTOP_SIZE.get(),
+        )
     };
     let id = strip.id;
     let strip_button = |key: &'static str, text: &'static str| {
@@ -233,7 +237,7 @@ fn size_strip(strip: SizeStrip, cx: &mut Context<'_, Workspace>) -> impl IntoEle
         }))
     });
     let restore_all = (!strip.driving).then(|| {
-        strip_button("restore-all", "이 컴퓨터 전부 데스크톱 크기로").when(!strip.busy, |button| {
+        strip_button("restore-all", text::shell::RESTORE_ALL.get()).when(!strip.busy, |button| {
             button.on_click(cx.listener(|this, _, window, cx| {
                 cx.stop_propagation();
                 this.pane_action(PaneAction::RestoreAll, window, cx);
@@ -327,8 +331,8 @@ fn header(pane: &Pane, cx: &mut Context<'_, Workspace>) -> AnyElement {
 fn mode_button(mode: Mode, cx: &mut Context<'_, Workspace>) -> Option<impl IntoElement> {
     let (id, label) = match mode {
         Mode::Terminal => return None,
-        Mode::Chat(id) => (id, "터미널로 보기"),
-        Mode::Raw(id) => (id, "대화로 보기"),
+        Mode::Chat(id) => (id, text::shell::SHOW_TERMINAL.get()),
+        Mode::Raw(id) => (id, text::shell::SHOW_CHAT.get()),
     };
     Some(
         div()
