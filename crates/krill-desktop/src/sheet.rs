@@ -17,7 +17,6 @@ const MIN_RATIO: f32 = 0.1;
 const MAX_RATIO: f32 = 0.9;
 /// Thickness of the grab area around a divider.
 const DIVIDER: f32 = 6.0;
-const DIVIDER_HOVER: u32 = 0x0034_3740;
 
 /// An axis-aligned rectangle in window pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -284,7 +283,7 @@ fn divider(
                 .h(px(DIVIDER))
                 .cursor_row_resize()
         })
-        .hover(|line| line.bg(rgb(DIVIDER_HOVER)))
+        .hover(|line| line.bg(rgb(crate::theme::LINE4)))
         .on_drag(drag, |_, _, _, cx| cx.new(|_| EmptyView))
         // The drag ends wherever the button is released, on the divider or not.
         .on_mouse_up(MouseButton::Left, cx.listener(finish))
