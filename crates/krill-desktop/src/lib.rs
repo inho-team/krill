@@ -6,6 +6,7 @@ pub mod branch;
 pub mod clipboard;
 pub mod daemon;
 pub mod feed;
+pub mod font_size;
 pub mod grid;
 pub mod input;
 pub mod keys;
