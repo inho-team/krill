@@ -1,6 +1,10 @@
 //! Agent conversation history kept for one Chat pane, following the mobile Chat rules.
 
-use krill_protocol::agent::{ChatEvent, ChatHistoryEntry, ChatHistoryResult, ChatItem};
+use krill_client::ClientError;
+use krill_protocol::agent::{
+    ChatEvent, ChatHistoryEntry, ChatHistoryResult, ChatItem, ChatReplyResult,
+};
+use krill_protocol::api::PROMPT_PENDING;
 
 /// Most rows kept in memory for one conversation.
 pub const MAX_ROWS: usize = 800;
@@ -10,6 +14,8 @@ pub const MAX_BYTES: usize = 4 << 20;
 pub const PAGE_ROWS: usize = 200;
 /// Bytes one older page may add.
 pub const PAGE_BYTES: usize = 1 << 20;
+/// Most bytes one reply may carry.
+pub const MAX_REPLY: usize = 16 * 1024;
 /// Fixed cost counted for each row besides its text.
 const ROW_OVERHEAD: usize = 64;
 
@@ -223,6 +229,58 @@ impl History {
     }
 }
 
+/// Where a reply stands after it was handed to the daemon.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Delivery {
+    /// The request is running.
+    Sending,
+    /// The daemon may or may not have written it; check the terminal before resending.
+    Unconfirmed,
+    /// The daemon refused it, so nothing was written.
+    Rejected,
+    /// The terminal's input queue was full.
+    QueueFull,
+    /// The terminal no longer takes input.
+    Closed,
+    /// Writing to the terminal failed.
+    WriteFailed,
+}
+
+impl Delivery {
+    /// Words shown under an unsent reply.
+    #[must_use]
+    pub const fn text(self) -> &'static str {
+        match self {
+            Self::Sending => "보내는 중…",
+            Self::Unconfirmed => "전송 여부를 확인하지 못했어요",
+            Self::Rejected => "메시지를 보내지 못했어요",
+            Self::QueueFull => "터미널 입력 대기열이 가득 찼어요",
+            Self::Closed => "터미널 입력이 닫혔어요",
+            Self::WriteFailed => "터미널에 메시지를 쓰지 못했어요",
+        }
+    }
+}
+
+/// Classifies a `chat.reply` result the way the mobile app does; `None` means written.
+#[must_use]
+pub fn delivery(result: &Result<ChatReplyResult, ClientError>) -> Option<Delivery> {
+    match result {
+        Ok(reply) if reply.confirmed => None,
+        Err(ClientError::Rpc(error)) => Some(match error.message.as_str() {
+            "terminal_input_queue_full" => Delivery::QueueFull,
+            "terminal_input_closed" => Delivery::Closed,
+            "terminal_input_write_failed" => Delivery::WriteFailed,
+            _ if matches!(error.code, PROMPT_PENDING | -32602 | -32001 | -32004) => {
+                Delivery::Rejected
+            }
+            _ => Delivery::Unconfirmed,
+        }),
+        // An unconfirmed write, or a request that may have reached the daemon before the
+        // connection failed.
+        Ok(_) | Err(_) => Some(Delivery::Unconfirmed),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use krill_protocol::agent::{ChatEntry, ChatHistoryPage, ChatRole};
@@ -320,6 +378,43 @@ mod tests {
         assert_eq!(history.rows().first().map(|row| row.cursor), Some(1));
         assert_eq!(history.older_request(), None);
         assert!(history.older_capped());
+    }
+
+    fn rpc(code: i32, message: &str) -> Result<ChatReplyResult, ClientError> {
+        Err(ClientError::Rpc(krill_protocol::rpc::RpcError {
+            code,
+            message: message.to_owned(),
+            data: None,
+        }))
+    }
+
+    #[test]
+    fn replies_are_classified_like_mobile() {
+        assert_eq!(delivery(&Ok(ChatReplyResult { confirmed: true })), None);
+        assert_eq!(
+            delivery(&Ok(ChatReplyResult { confirmed: false })),
+            Some(Delivery::Unconfirmed)
+        );
+        assert_eq!(
+            delivery(&rpc(-32000, "terminal_input_queue_full")),
+            Some(Delivery::QueueFull)
+        );
+        assert_eq!(
+            delivery(&rpc(-32000, "terminal_input_closed")),
+            Some(Delivery::Closed)
+        );
+        assert_eq!(
+            delivery(&rpc(-32000, "terminal_input_write_failed")),
+            Some(Delivery::WriteFailed)
+        );
+        for code in [PROMPT_PENDING, -32602, -32001, -32004] {
+            assert_eq!(delivery(&rpc(code, "x")), Some(Delivery::Rejected));
+        }
+        assert_eq!(delivery(&rpc(-32000, "x")), Some(Delivery::Unconfirmed));
+        assert_eq!(
+            delivery(&Err(ClientError::Timeout)),
+            Some(Delivery::Unconfirmed)
+        );
     }
 
     #[test]
