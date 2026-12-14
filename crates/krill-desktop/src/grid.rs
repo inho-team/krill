@@ -1,6 +1,7 @@
 //! Terminal screen state turned into styled text runs for drawing.
 
 pub mod color;
+pub mod selection;
 
 use std::num::NonZeroU16;
 
