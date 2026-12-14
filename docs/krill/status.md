@@ -34,6 +34,42 @@
 - 보류: Linux 검증, macOS Developer ID 서명, Windows computer use(2026-12-13 사용자 재확인)
 
 
+## 2026-12-14 Rust 데스크톱 D3b 답장·선택지 카드·중지
+
+[디자인 적용 계획](../superpowers/plans/2026-12-14-krill-desktop-design.md)의 D3b를 `feat/krill-desktop-d3b`에서 만들었다. 데몬 코드와 프로토콜은 바꾸지 않았고 새 의존성도 없다. `chat.reply`(`confirm`), `prompt.answer`(`expect`), `send`(Esc)를 쓴다. 계획과 달라진 점은 계획 문서의 "D3b에서 계획과 달라진 점"에 적었다.
+
+- **입력창(`text_field.rs`):** `TextField`에 여러 줄 모드를 더했다. Enter는 보내기, Shift+Enter는 줄바꿈이고, 글은 감싸서 보이며 160 px까지 자란 뒤 스크롤한다. 모든 입력칸에서 Cmd+V(Windows Ctrl+V) 붙여넣기가 된다.
+- **답장(`chat_view/reply.rs`, `chat.rs`):** 16 KiB까지 보낸다. 결과는 모바일과 같이 나눈다. 확인되면 지우고, 그 밖에는 확인 안 됨·거절·대기열 가득·닫힘·쓰기 실패를 보이며 「다시 보내기」「복사」「지우기」를 둔다. 확인 안 됨에는 다시 보내기 전에 터미널을 보라는 안내를 붙인다. 초안과 보낼 줄은 메모리에만 둔다.
+- **선택지 카드:** 에이전트가 확인 필요이고 데몬이 대화상자를 읽었으면 입력창 위에 제목·본문·번호 선택지를 보인다. 고르면 `prompt.answer`, −32012면 "선택지가 바뀌었어요". 「나중에」는 같은 대화상자가 다시 뜰 때까지 숨긴다.
+- **중지:** 작업 중이면 입력창 옆과 카드에 「중지」를 두고 Esc 한 번을 보낸다.
+- **포커스:** Chat 칸에 포커스가 가면 입력창이 키보드를 받는다.
+
+### 검사
+
+- `scripts/check-rust.sh`: 아키텍처·주석·fmt·clippy·doc 통과. `cargo test`(데스크톱 제외) 1,875 통과 / 1 실패 / 7 무시. 실패한 것은 데몬 시간 측정 테스트 `chat::subscribe_seeks_past_large_metadata_prefix`(2초 기준에 3.4초)다. 다른 작업의 C++ 빌드로 부하 평균이 44일 때였고, D3b는 데몬을 바꾸지 않는다. 따로 네 번 돌려 1.2~1.7초로 모두 통과했다.
+- `cargo test -p krill-desktop`: 183 통과(단위 174, 통합 9).
+- `cargo deny check`: advisories·bans·licenses·sources 통과.
+- `cargo build --release`: 경고 0.
+
+### 앱 확인
+
+D3a와 같은 격리 데몬·가짜 대화 기록으로 확인했다. 확인 필요·작업 중 상태는 `krill hook PermissionRequest`·`UserPromptSubmit`으로, 대화상자는 셸에 Claude 권한 대화상자 모양을 찍어서 만들었다.
+
+| 항목 | 결과 |
+| --- | --- |
+| 여러 줄 입력 | 통과. Shift+Enter로 둘째 줄이 생기고 Enter로 보냈다 |
+| 답장 | 통과. 두 줄이 터미널에 그대로 써졌고, 확인된 답장은 목록에서 빠지고 입력창이 비었다 |
+| 선택지 카드 | 통과. "Do you want to proceed?", 본문 3줄, 선택지 3개, 「나중에」「중지」가 떴다 |
+| 카드 중 답장 | 통과. "위 카드에서 먼저 답해 주세요."를 보이고 글은 남았다 |
+| 선택 | 통과. 「1. Yes」를 누르자 터미널에 `1`이 써지고 카드가 사라졌다 |
+| 바뀐 선택지 | 통과. 대화상자를 지운 뒤 고르자 "선택지가 바뀌었어요"를 보이고 터미널에는 쓰지 않았다 |
+| 거절된 답장 | 통과. 확인 필요 상태에서 보내자 데몬이 거절했고 글이 입력창으로 돌아왔다 |
+| 중지 | 통과. 작업 중에 「중지」가 보였고, 누르자 터미널에 Esc(`^[`)가 들어갔다 |
+
+### 메모리
+
+위 확인을 마친 앱의 `phys_footprint`는 98 MB, 스레드는 11개였다.
+
 ## 2026-12-14 Rust 데스크톱 D3a Chat 보기
 
 [디자인 적용 계획](../superpowers/plans/2026-12-14-krill-desktop-design.md)의 D3a를 `feat/krill-desktop-d3a`에서 만들었다. 데몬 코드와 프로토콜은 바꾸지 않았고 새 의존성도 없다. 모바일 Chat이 쓰는 `chat.history`·`chat.subscribe`를 그대로 쓴다. 계획과 달라진 점은 계획 문서의 "D3a에서 계획과 달라진 점"에 적었다.

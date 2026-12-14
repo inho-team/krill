@@ -3,6 +3,9 @@
 //! The first page comes from `chat.history`; a subscription opened at the
 //! page's resume cursor then adds new rows. The subscription is read on its own
 //! thread, like terminal output in [`crate::feed`], and closed when the view goes away.
+//! Replies, prompt answers, and stop requests live in the `reply` submodule.
+
+mod reply;
 
 use std::sync::Arc;
 use std::thread;
@@ -11,8 +14,9 @@ use std::time::Duration;
 use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use gpui::{
-    AnyElement, AsyncApp, Context, IntoElement, ListAlignment, ListScrollEvent, ListState, Render,
-    SharedString, WeakEntity, Window, div, list, prelude::*, px, rgb,
+    AnyElement, App, AsyncApp, Context, Entity, IntoElement, ListAlignment, ListScrollEvent,
+    ListState, Render, SharedString, Subscription, WeakEntity, Window, div, list, prelude::*, px,
+    rgb,
 };
 use krill_client::{Client, ClientError, events::EventLines};
 use krill_protocol::agent::{
@@ -21,6 +25,7 @@ use krill_protocol::agent::{
 use krill_protocol::api::TermId;
 
 use crate::chat::{Change, History, Row};
+use crate::text_field::{FieldEvent, TextField};
 use crate::theme;
 
 /// How long opening the subscription may take.
@@ -69,6 +74,10 @@ pub struct ChatView {
     lines: Option<Arc<EventLines>>,
     /// Counts restarts so results of an abandoned run are dropped.
     run: u64,
+    /// Replies, the prompt card, and the stop button.
+    reply: reply::Reply,
+    composer: Entity<TextField>,
+    _composer: Subscription,
 }
 
 impl ChatView {
@@ -81,6 +90,16 @@ impl ChatView {
                 drop(weak.update(cx, ChatView::load_earlier));
             }
         });
+        let composer = cx.new(|cx| {
+            TextField::new("", cx)
+                .with_placeholder("답장 입력… (Shift+Enter 줄바꿈)".to_owned())
+                .multiline()
+        });
+        let events = cx.subscribe(&composer, |this, _, event: &FieldEvent, cx| {
+            if let FieldEvent::Submit(text) = event {
+                this.submit(text, cx);
+            }
+        });
         let mut view = Self {
             client,
             id,
@@ -90,9 +109,18 @@ impl ChatView {
             earlier: Earlier::Idle,
             lines: None,
             run: 0,
+            reply: reply::Reply::default(),
+            composer,
+            _composer: events,
         };
         view.start(cx);
         view
+    }
+
+    /// Gives keyboard focus to the reply field.
+    pub fn focus(&self, window: &mut Window, cx: &mut App) {
+        let field = self.composer.clone();
+        field.update(cx, |field, cx| field.focus(window, cx));
     }
 
     /// Drops what is shown and reads the conversation again from the newest page.
@@ -372,6 +400,7 @@ impl Render for ChatView {
             .text_sm()
             .children(self.render_status(cx))
             .child(div().flex_1().min_h_0().child(rows))
+            .child(self.render_reply(cx))
     }
 }
 

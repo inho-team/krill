@@ -381,6 +381,11 @@ impl Workspace {
                 drop(self.chats.insert(id, chat));
             }
         }
+        for (id, chat) in &self.chats {
+            if let Some(info) = self.info(*id) {
+                chat.update(cx, |chat, cx| chat.observe(info, cx));
+            }
+        }
         for id in wanted {
             let running = self
                 .info(id)
@@ -460,8 +465,11 @@ impl Workspace {
 
     /// Gives keyboard focus to the focused pane's terminal if it is attached, else the window root.
     fn focus_terminal(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if let Some(view) = self.focused_term().and_then(|id| self.views.get(&id)) {
+        let focused = self.focused_term();
+        if let Some(view) = focused.and_then(|id| self.views.get(&id)) {
             view.update(cx, |view, cx| view.focus(window, cx));
+        } else if let Some(chat) = focused.and_then(|id| self.chats.get(&id)) {
+            chat.update(cx, |chat, cx| chat.focus(window, cx));
         } else {
             self.focus.focus(window, cx);
         }
