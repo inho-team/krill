@@ -34,6 +34,29 @@
 - 보류: Linux 검증, macOS Developer ID 서명, Windows computer use(2026-12-13 사용자 재확인)
 
 
+## 2026-12-14 데몬 macOS git 감시가 git 읽기를 변경으로 알리던 문제
+
+데스크톱 D4 Git 패널을 확인하다 찾았다. macOS에서 `git.watch_status`로 저장소를 감시하는 클라이언트가 `git_changed`를 받을 때마다 `git.status`를 다시 읽으면, 알림이 초당 3번쯤 끝없이 이어졌다. 모바일 Git 화면도 같은 흐름이라 같은 반복을 겪는다.
+
+- **원인:** git은 `.git/index`를 mmap으로 읽는다. APFS는 mmap 읽기마다 접근 시각(atime)을 바꾸고, kqueue는 이를 `NOTE_ATTRIB`로 알린다. 데몬은 `NOTE_ATTRIB`를 모두 변경으로 여겼으므로 상태 읽기 한 번이 다음 알림을 낳았다. 일반 `read`는 atime을 relatime처럼 한 번만 바꾸고 알림도 없어서, 파일 읽기만으로는 재현되지 않는다.
+- **수정(`editor/watch/macos.rs`):** 감시하는 파일마다 마지막으로 본 상태 변경 시각(ctime)을 둔다. 속성 알림이 왔는데 ctime이 그대로이면 접근 시각만 바뀐 것으로 보고 버린다. 권한·소유자·내용이 바뀌면 ctime도 바뀌므로 그대로 알린다. ctime은 kqueue 등록 전에 읽어서, 등록과 기록 사이에 생긴 진짜 변경을 놓치지 않는다. 프로토콜과 다른 플랫폼은 바꾸지 않았다.
+- **시험:** `editor::watch::tests::git_reading_its_index_is_not_a_change`(macOS). 실제 `git status` 두 번은 알림을 내지 않고, index 권한 변경은 알린다. 수정 전 코드에서는 실패하고 수정 뒤에는 통과한다.
+
+### 앱 확인
+
+격리 데몬에 저장소 감시를 걸고, `git_changed`마다 `git.status`를 다시 읽는 작은 클라이언트로 10초 동안 알림 수를 셌다. 4초쯤 셸에서 저장소 파일 하나를 고쳤다.
+
+| 데몬 | 10초 동안 `git_changed` |
+| --- | --- |
+| 수정 전(main) | 21번, 계속 늘어남 |
+| 수정 뒤 | 1번(실제 변경 한 번) |
+
+### 검사
+
+- `scripts/check-rust.sh`: 아키텍처·주석·fmt·clippy·doc 통과. `cargo test` 2,059 통과 / 0 실패 / 7 무시.
+- `cargo deny check`: advisories·bans·licenses·sources 통과.
+- `cargo build --release`: 경고 0.
+
 ## 2026-12-14 Rust 데스크톱 D3b 답장·선택지 카드·중지
 
 [디자인 적용 계획](../superpowers/plans/2026-12-14-krill-desktop-design.md)의 D3b를 `feat/krill-desktop-d3b`에서 만들었다. 데몬 코드와 프로토콜은 바꾸지 않았고 새 의존성도 없다. `chat.reply`(`confirm`), `prompt.answer`(`expect`), `send`(Esc)를 쓴다. 계획과 달라진 점은 계획 문서의 "D3b에서 계획과 달라진 점"에 적었다.

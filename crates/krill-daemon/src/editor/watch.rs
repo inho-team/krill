@@ -195,6 +195,39 @@ mod tests {
         f.changed(Some(b"again"));
     }
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn git_reading_its_index_is_not_a_change() {
+        let f = Fixture::new();
+        let dir = f.path.parent().unwrap();
+        let git = |args: &[&str]| {
+            let status = std::process::Command::new("git")
+                .args(args)
+                .current_dir(dir)
+                .env("GIT_OPTIONAL_LOCKS", "0")
+                .output()
+                .unwrap()
+                .status;
+            assert!(status.success(), "git {args:?}");
+        };
+        git(&["init", "-q"]);
+        git(&["add", "a.txt"]);
+        let index = dir.join(".git/index");
+        f.watcher.watch(&index);
+        // Arming the index may report it once; settle before reading.
+        while f.messages.recv_timeout(Duration::from_millis(300)).is_ok() {}
+        // Git maps the index, which moves its access time and raises an attribute event.
+        git(&["status", "--porcelain=v2"]);
+        git(&["status", "--porcelain=v2"]);
+        assert!(f.messages.recv_timeout(Duration::from_millis(500)).is_err());
+        let mut permissions = fs::metadata(&index).unwrap().permissions();
+        permissions.set_readonly(true);
+        fs::set_permissions(&index, permissions).unwrap();
+        let event = f.messages.recv_timeout(EVENT_WAIT).unwrap();
+        assert_eq!(event.0, index);
+        f.watcher.unwatch(&index);
+    }
+
     #[test]
     fn sibling_file_is_ignored() {
         let f = Fixture::new();
