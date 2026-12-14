@@ -12,6 +12,7 @@ pub mod feed;
 pub mod fleet;
 pub mod font_size;
 pub mod fuzzy;
+pub mod git_graph;
 pub mod git_panel;
 pub mod grid;
 pub mod input;

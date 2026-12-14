@@ -5,7 +5,9 @@
 
 use krill_client::ClientError;
 use krill_protocol::errors;
-use krill_protocol::git::{GitEntry, GitOperation, GitStatus, JobKind, JobOutcome};
+use krill_protocol::git::{
+    CheckoutResult, GitBranches, GitEntry, GitOperation, GitStatus, JobKind, JobOutcome,
+};
 
 use crate::theme;
 
@@ -256,6 +258,60 @@ pub fn job_result(kind: JobKind, outcome: &JobOutcome) -> JobResult {
     }
 }
 
+/// Words for a finished branch switch.
+#[must_use]
+pub fn checkout_text(done: &CheckoutResult) -> String {
+    let mut parts = vec![format!("브랜치를 전환했어요 · {}", done.branch)];
+    if let Some(saved) = &done.saved_ref {
+        parts.push(format!("분리된 커밋은 {saved}에 남겨 두었어요"));
+    }
+    if let Some(warning) = &done.warning {
+        parts.push(format!("경고: {warning}"));
+    }
+    parts.join(" · ")
+}
+
+/// A branch offered in the switch menu.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BranchChoice {
+    /// Name shown in the menu.
+    pub label: String,
+    /// Local branch name to switch to; Git creates it from a remote one.
+    pub name: String,
+    /// Why the branch cannot be switched to, if it cannot.
+    pub blocked: Option<String>,
+}
+
+/// Branches to switch to: local ones, then `origin` ones without a local namesake.
+#[must_use]
+pub fn branch_choices(branches: &GitBranches) -> Vec<BranchChoice> {
+    let current = branches.current.as_deref();
+    let local = branches.local.iter().map(|branch| BranchChoice {
+        label: branch.name.clone(),
+        name: branch.name.clone(),
+        blocked: if Some(branch.name.as_str()) == current {
+            Some("현재 브랜치".to_owned())
+        } else {
+            branch
+                .worktree
+                .as_ref()
+                .map(|worktree| format!("다른 워크트리에서 사용 중 · {worktree}"))
+        },
+    });
+    let remote = branches.remote.iter().filter_map(|remote| {
+        let name = remote.strip_prefix("origin/")?;
+        if name == "HEAD" || branches.local.iter().any(|branch| branch.name == name) {
+            return None;
+        }
+        Some(BranchChoice {
+            label: remote.clone(),
+            name: name.to_owned(),
+            blocked: None,
+        })
+    });
+    local.chain(remote).collect()
+}
+
 /// Korean name of a pull request state.
 #[must_use]
 pub fn pr_state(state: &str, draft: bool) -> &'static str {
@@ -404,5 +460,37 @@ mod tests {
             data: None,
         });
         assert_eq!(error_text(&raw), "fatal: bad");
+    }
+    #[test]
+    fn branch_choices_skip_shadowed_remotes_and_block_busy_ones() {
+        use krill_protocol::git::LocalBranch;
+        let local = |name: &str, worktree: Option<&str>| LocalBranch {
+            name: name.to_owned(),
+            upstream: None,
+            ahead: 0,
+            behind: 0,
+            worktree: worktree.map(str::to_owned),
+        };
+        let branches = GitBranches {
+            current: Some("main".to_owned()),
+            local: vec![local("main", None), local("feat", Some("/w/feat"))],
+            remote: vec![
+                "origin/HEAD".to_owned(),
+                "origin/main".to_owned(),
+                "origin/fix".to_owned(),
+            ],
+        };
+        let choices = branch_choices(&branches);
+        let names: Vec<&str> = choices.iter().map(|choice| choice.label.as_str()).collect();
+        assert_eq!(names, vec!["main", "feat", "origin/fix"]);
+        assert!(choices[0].blocked.is_some());
+        assert!(
+            choices[1]
+                .blocked
+                .as_deref()
+                .is_some_and(|why| why.contains("/w/feat"))
+        );
+        assert_eq!(choices[2].name, "fix");
+        assert!(choices[2].blocked.is_none());
     }
 }

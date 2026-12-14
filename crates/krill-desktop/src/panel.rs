@@ -7,6 +7,8 @@
 //! Git writes and jobs live in the `git` submodule; drawing lives in `view`.
 
 mod git;
+mod history;
+mod history_view;
 mod view;
 
 use std::sync::Arc;
@@ -71,6 +73,14 @@ enum Pr {
     Failed(String),
 }
 
+/// What the Git panel lists.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum View {
+    #[default]
+    Changes,
+    History,
+}
+
 /// Whether a status read runs, and whether another is wanted after it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Reading {
@@ -123,6 +133,8 @@ pub struct Panel {
     /// Whether the next press of the abort button aborts.
     confirm_abort: bool,
     pr_form: Option<git::PrForm>,
+    view: View,
+    history: history::History,
     _message: Subscription,
 }
 
@@ -156,6 +168,8 @@ impl Panel {
             busy: false,
             confirm_abort: false,
             pr_form: None,
+            view: View::Changes,
+            history: history::History::default(),
             _message: subscription,
         };
         panel.subscribe(cx);
@@ -196,6 +210,7 @@ impl Panel {
         self.diff = None;
         self.pr_form = None;
         self.confirm_abort = false;
+        self.history = history::History::default();
         self.refresh(cx);
         cx.notify();
     }
@@ -252,6 +267,9 @@ impl Panel {
             }
             if self.pr == Pr::Unknown {
                 self.load_pr(cx);
+            }
+            if self.view == View::History && !self.history.asked {
+                self.reload_history(cx);
             }
         }
         self.reload_diff(cx);
@@ -400,6 +418,9 @@ impl Panel {
         }
         if changed {
             self.refresh(cx);
+            if self.view == View::History {
+                self.reload_history(cx);
+            }
         }
         cx.notify();
         true
