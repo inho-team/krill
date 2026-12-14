@@ -255,7 +255,7 @@ fn both_main_tips_are_sent_when_epoch_takeover_diverged() {
     current.register(&former, vec![address]);
     assert!(!krill_ide::git::sync::has_commit(&current.wiki(), &superseded).unwrap());
     let _client = current.start();
-    until(|| current.last_sync(&former).is_some());
+    until_exchange(|| current.last_sync(&former).is_some());
     let orphan = format!("refs/krill/orphans/{}/1", former.id());
     assert_eq!(former.tip(MAIN), winner);
     assert_eq!(former.tip(&orphan), superseded);
