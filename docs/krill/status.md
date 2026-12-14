@@ -42,6 +42,14 @@ v0.3.0 릴리스(12-09)가 그 뒤 main 기능을 담지 않아 맥미니와 파
 - `release.yml` windows-app 작업이 Visual Studio의 MSVC 재배포 폴더에서 `vcruntime140.dll`·`vcruntime140_1.dll`·`msvcp140.dll`을 앱 폴더에 넣는다. 파일서버처럼 재배포 패키지가 없는 Windows에서도 zip만 풀면 앱이 뜬다. CLI zip(`krill.exe`)은 아직 재배포 패키지가 필요하다.
 - 확인 상태: 2026-12-13 기준 맥북 0.3.0(main `54a2522f`), 맥미니 0.2.0, 파일서버는 krill 없음.
 
+### 결과
+
+- PR #49 병합(`e3fa6b8d`) 뒤 `v0.3.1` 태그로 릴리스를 게시했다(version·macos·windows·windows-app·publish 통과). 파일: macOS 유니버설 tarball, Windows CLI zip, Windows 앱 zip, `SHA256SUMS`. 병합 뒤 main CI(rust macOS·Windows·deny, app, CodeQL)도 통과했다.
+- DLL 단계는 브랜치에서 `release.yml`을 수동 실행해 세 번 만에 맞췄다. 러너(Visual Studio 18)의 폴더 구조가 처음 패턴과 달랐고, 두 번째는 `spectre` 폴더의 DLL을 골라 제외했다. 최종 zip에는 `MSVC\14.52.37025\x64\Microsoft.VC145.CRT`의 DLL 세 개가 들어 있다.
+- **맥미니:** `krill update`로 0.2.0 → 0.3.1(데몬 빌드 `0.3.1-39488608`). 원격 연결(`0.0.0.0:7731`)과 실행 중 터미널 1개가 유지됐다. 업데이트 전 데이터와 0.2.0 바이너리를 `~/.krill/backup-20261213`에 백업했다. Krill Computer Use가 바뀌어 맥미니에서 권한을 다시 줘야 한다.
+- **파일서버:** 앱 zip을 받아 체크섬을 대조하고 `%LOCALAPPDATA%\Programs\Krill`에 풀고 시작 메뉴 바로가기를 만들었다. 실행은 스마트 앱 컨트롤(강제 모드, `VerifiedAndReputablePolicyState = 1`)이 서명 없는 `Krill.exe`를 막아 실패했다(CodeIntegrity 3118 "Smart App Control Block"). 스마트 앱 컨트롤을 끌지, Windows 코드 서명을 들일지는 사용자 결정을 기다린다. 앱이 뜨면 맥미니와 `krill remote pair`로 페어링한다.
+- 맥북은 아직 main `54a2522f` 빌드(0.3.0)다.
+
 ## 2026-12-13 성숙도 4단계 공유 위키
 
 [구현 계획](../superpowers/plans/2026-12-13-krill-shared-wiki.md)의 4A–4N을 마쳤다. 맥북과 맥미니처럼 여러 호스트가 한 위키를 나눠 쓴다. 공용 갈래는 정리 담당 한 곳이 승인하고, 호스트 갈래는 그 호스트가 주인이다. 동기화는 git bundle을 인증된 호스트 연결로 주고받으며 Unix에서만 켠다(Windows는 `wiki.share_status`가 `enabled: false`).
