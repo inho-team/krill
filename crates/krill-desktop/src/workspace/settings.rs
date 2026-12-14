@@ -47,6 +47,8 @@ pub(super) struct Settings {
     busy: bool,
     /// The Notifications page.
     pub(super) push: super::notify::PushPage,
+    /// The language section of the General page.
+    pub(super) language: super::language::LanguageState,
 }
 
 impl Settings {
@@ -373,6 +375,7 @@ impl Workspace {
             .flex()
             .flex_col()
             .gap_2()
+            .child(self.render_language(&settings.language, cx))
             .child(div().font_weight(FontWeight::SEMIBOLD).child("폰 크기 복원"))
             .child(muted(format!(
                 "폰 크기는 데스크톱 터미널을 폰 화면에 맞춰 줄인 크기예요. 폰이 떠난 뒤 어떻게 할지 정합니다. {machine}에 저장됩니다."

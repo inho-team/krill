@@ -31,6 +31,7 @@ pub mod sidebar;
 pub mod status_bar;
 pub mod tab_row;
 pub mod terminal_view;
+pub mod text;
 pub mod text_field;
 pub mod theme;
 pub mod tickets_panel;

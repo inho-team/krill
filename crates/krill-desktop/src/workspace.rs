@@ -1,6 +1,7 @@
 //! Root view: sidebar, the visible tab's split panes and connection state.
 
 mod commands;
+mod language;
 mod machines;
 mod navigate;
 mod new_space;
@@ -104,6 +105,8 @@ pub struct Workspace {
     focus: FocusHandle,
     fleet: machines::Fleet,
     settings: Option<settings::Settings>,
+    /// Language the user picked; resolved and applied at startup.
+    language: crate::text::Choice,
     /// Whether a phone size reclaim or restore request runs.
     size_busy: bool,
     right: right::RightPanel,
@@ -153,6 +156,7 @@ impl Workspace {
             focus: cx.focus_handle(),
             fleet: machines::Fleet::load(),
             settings: None,
+            language: language::apply_saved(),
             size_busy: false,
             right: right::RightPanel::default(),
             meter: None,

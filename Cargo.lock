@@ -3383,6 +3383,7 @@ dependencies = [
  "krill-client",
  "krill-protocol",
  "serde_json",
+ "sys-locale",
  "vt100",
 ]
 
