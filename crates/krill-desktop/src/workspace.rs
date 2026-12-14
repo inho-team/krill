@@ -1,6 +1,7 @@
 //! Root view: sidebar, the visible tab's split panes and connection state.
 
 mod commands;
+mod navigate;
 mod new_space;
 
 use std::collections::{HashMap, HashSet};
@@ -30,7 +31,7 @@ use crate::machine::{self, Machine};
 use crate::model::{self, View};
 use crate::pane::{self, Buttons, Pane, PaneAction};
 use crate::sheet::{self, RatioOverride, Sheet};
-use crate::sidebar::{self, Spaces};
+use crate::sidebar;
 use crate::status_bar;
 use crate::tab_row::{self, ChromeAction, TabItem};
 use crate::terminal_view::{self, Attachment, TerminalView};
@@ -81,6 +82,7 @@ pub struct Workspace {
     tab_spans: HashMap<String, (f32, f32)>,
     /// Pointer x of the tab drag over the tab strip.
     tab_pointer: Option<f32>,
+    sidebar: navigate::SidebarView,
 }
 
 impl Workspace {
@@ -112,6 +114,7 @@ impl Workspace {
             rename: None,
             tab_spans: HashMap::new(),
             tab_pointer: None,
+            sidebar: navigate::SidebarView::default(),
         };
         workspace.start_machine(window, cx);
         workspace
@@ -170,6 +173,7 @@ impl Workspace {
         self.drop_stale_rename();
         self.sync_views(window, cx);
         self.load_branch(window, cx);
+        self.load_catalog(window, cx);
         if self.view.focus != focus {
             self.focus_terminal(window, cx);
         }
@@ -920,20 +924,11 @@ impl Render for Workspace {
             .children(banners.map(|text| div().px_3().py_2().bg(rgb(theme::RED_BG)).child(text)))
             .children(reconnect)
             .child(self.render_tab(cx));
-        let selected = self.focused_term();
-        let spaces = Spaces {
-            spaces: self
-                .layout
-                .as_ref()
-                .map_or(&[], |layout| layout.spaces.as_slice()),
-            selected: self.view.space.as_deref(),
-            branch: self.selected_branch(),
-        };
         let body = div()
             .flex()
             .flex_1()
             .min_h_0()
-            .child(sidebar::render(&spaces, &self.terms, selected, cx))
+            .child(sidebar::render(&self.sidebar_state(), cx))
             .child(main);
         div()
             .flex()

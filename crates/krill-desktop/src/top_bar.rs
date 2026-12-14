@@ -67,7 +67,7 @@ pub fn render(terms: &[TrackedTerm], cx: &mut Context<'_, Workspace>) -> impl In
             .child(SharedString::from(label))
             // The bar moves the window on press, so the badge keeps the press to itself.
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_click(cx.listener(move |this, _, window, cx| this.select(id, window, cx)))
+            .on_click(cx.listener(move |this, _, window, cx| this.show_terminal(id, window, cx)))
         });
     let lead = if cfg!(target_os = "macos") {
         TRAFFIC_LIGHTS

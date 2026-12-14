@@ -1,6 +1,7 @@
 //! Desktop GUI for krill drawn with gpui.
 
 pub mod actions;
+pub mod agents;
 pub mod banner;
 pub mod branch;
 pub mod clipboard;
@@ -24,3 +25,39 @@ pub mod theme;
 pub mod top_bar;
 pub mod wheel;
 pub mod workspace;
+pub mod worktrees;
+
+#[cfg(test)]
+pub(crate) mod test_support {
+    //! Builders shared by the unit tests.
+
+    use krill_client::watch::TrackedTerm;
+    use krill_protocol::api::{TermId, TermInfo, TermSize, TermState};
+
+    /// A running shell terminal with no agent state.
+    pub(crate) fn tracked(id: TermId) -> TrackedTerm {
+        TrackedTerm {
+            info: TermInfo {
+                id,
+                pid: 1,
+                label: None,
+                agent: None,
+                session: None,
+                prompt: None,
+                cwd: None,
+                worktree: None,
+                cols: 80,
+                rows: 24,
+                size: TermSize::default(),
+                state: TermState::Running,
+                exit_code: None,
+                exit_signal: None,
+                status: None,
+                status_seq: 0,
+                holder_pid: 0,
+                holder_build: String::new(),
+            },
+            status_changed_at_ms: None,
+        }
+    }
+}
