@@ -34,6 +34,38 @@
 - 보류: Linux 검증, macOS Developer ID 서명, Windows computer use(2026-12-13 사용자 재확인)
 
 
+## 2026-12-14 Rust 데스크톱 D4c 파일·티켓 탭
+
+[디자인 적용 계획](../superpowers/plans/2026-12-14-krill-desktop-design.md)의 D4c를 `feat/krill-desktop-d4c`에서 만들었다. 데몬 코드와 프로토콜은 바꾸지 않았고 새 의존성도 없다. `fs.list`, `fs.watch`, `bots.ticket_list`, `bots.ticket_create`와 `fs_changed`·`ticket` 이벤트를 쓴다. 계획과 달라진 점은 계획 문서의 "D4c에서 계획과 달라진 점"에 적었다.
+
+- **탭:** 오른쪽 패널 맨 위에 「Git」「파일」「티켓」을 두었다. 결과 알림은 탭을 바꾸면 지운다.
+- **파일 탭(`panel/files.rs`, `files_panel.rs`):** worktree 뿌리(저장소가 아니면 터미널 폴더)부터 펼친 폴더만 읽는다. 점 파일과 무시 파일은 숨긴다. 펼친 폴더를 `fs.watch`로 알리고, `fs_changed`가 오면 그 폴더만, `overflow`면 모두 다시 읽는다. 파일 옆에 Git 글자(M·A·D·?·U)를 붙이고, 바뀐 파일이 있는 폴더는 노란색으로 보인다. 바뀐 파일을 누르면 Git 탭의 diff를, 그 밖의 파일은 전체 경로를 클립보드에 복사한다.
+- **티켓 탭(`panel/tickets.rs`, `tickets_panel.rs`):** 진행 중·할 일·막힘·완료로 묶어 번호·제목·담당·우선순위·막힌 이유를 보인다. 열린 묶음은 우선순위 높은 순, 완료는 최근 20개다. 「+ 새 티켓」으로 제목·내용을 받아 만든다. `ticket` 이벤트가 오면 다시 읽는다.
+
+### 검사
+
+- `scripts/check-rust.sh`: 아키텍처·주석·fmt·clippy·doc 통과. `cargo test` 2,077 통과 / 0 실패 / 7 무시.
+- `cargo test -p krill-desktop`: 200 통과(단위 191, 통합 9).
+- `cargo deny check`: advisories·bans·licenses·sources 통과.
+- `cargo build --release`: 경고 0.
+
+### 앱 확인
+
+D4b와 같은 격리 데몬과 시험 저장소로 확인했다. 티켓은 CLI(`krill ticket`)로 만들고 바꿨다.
+
+| 항목 | 결과 |
+| --- | --- |
+| 파일 목록 | 통과. `.hidden`·`.gitignore`와 무시한 `build/`는 숨겨졌고, 폴더 `src`·`src/deep`이 펼쳐졌다 |
+| git 표시 | 통과. `a.txt`에 M, 추적하지 않는 `src/new.rs`와 통째로 새 폴더 안의 `src/deep/lib.rs`에 ?, 그 폴더들은 노란색이었다 |
+| 바깥 변경 | 통과. 셸에서 `src/zeta.rs`를 만들자 2초 안에 ?와 함께 나타났다 |
+| 경로 복사 | 통과. `c.txt`를 누르자 전체 경로가 클립보드에 들어가고 "경로를 복사했어요"를 보였다 |
+| diff 열기 | 통과. `a.txt`를 누르자 Git 탭으로 넘어가 diff를 열었다 |
+| 티켓 목록 | 통과. 진행 중·할 일·막힘으로 묶였고 높음·낮음 표시와 막힌 이유가 보였다 |
+| 이벤트 갱신 | 통과. CLI로 #1을 완료로 바꾸자 「완료」 묶음으로 옮겨졌다 |
+| 티켓 만들기 | 통과. 제목을 적고 Enter를 누르자 #4가 생겨 「할 일」에 붙고 "티켓을 만들었어요 · #4"를 보였다 |
+
+메모리: 위 확인을 마친 앱의 phys_footprint는 73 MB, 스레드는 9개였다.
+
 ## 2026-12-14 Rust 데스크톱 D4b 커밋 그래프·브랜치 전환
 
 [디자인 적용 계획](../superpowers/plans/2026-12-14-krill-desktop-design.md)의 D4b를 `feat/krill-desktop-d4b`에서 만들었다. 데몬 코드와 프로토콜은 바꾸지 않았고 새 의존성도 없다. `git.log`, `git.show_commit`, `git.branches`, `git.checkout`, `git.cherry_pick`, `git.revert`를 쓴다. 계획과 달라진 점은 계획 문서의 "D4b에서 계획과 달라진 점"에 적었다.
