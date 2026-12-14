@@ -83,6 +83,11 @@ impl SessionPaths {
         self.remote_dir().join("config.toml")
     }
 
+    /// Returns the path to the notification settings.
+    pub fn push_settings(&self) -> PathBuf {
+        self.remote_dir().join("push.toml")
+    }
+
     /// Computes paths for an explicit data home and session.
     ///
     /// Use a session name already known to satisfy `[A-Za-z0-9_-]{1,64}`.

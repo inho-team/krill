@@ -188,6 +188,7 @@ fn build(
             Arc::clone(&remote),
             Arc::clone(&store),
             paths.remote_push_key(),
+            paths.push_settings(),
         ));
         let editor = crate::editor::Editor::new(paths);
         #[cfg(unix)]
