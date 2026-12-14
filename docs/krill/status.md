@@ -34,6 +34,18 @@
 - 보류: Linux 검증, macOS Developer ID 서명, Windows computer use(2026-12-13 사용자 재확인)
 
 
+## 2026-12-15 Rust 데스크톱 D5a 상태바 미터와 AI 사용량
+
+[D5 계획](../superpowers/plans/2026-12-14-krill-desktop-design.md#d5-tasks)의 D5a다.
+- **상태바:** 터미널 수 앞에 Claude·Codex 사용량(가장 많이 쓴 창, 80%↑ 노랑·95%↑ 빨강), caffeinate 모드, 원격 접속 수를 보인다. caffeinate 칸을 누르면 에이전트 → 항상 → 끔 순으로 바뀐다.
+- **설정 「AI 사용량」:** 엔진별 창(5시간·주간)의 사용률과 초기화까지 남은 시간, 플랜, 한도를 못 읽은 이유를 보인다.
+- 미터(`meter.rs`)는 이벤트 구독을 하나 더 열어 `usage`·`power`만 쓰고, 원격 접속 수는 30초마다 다시 읽는다. 라벨은 `meter_model.rs`에 모아 시험한다.
+
+**확인:**
+- 앱(격리 데몬): `krill hook statusline`으로 Claude 한도(5시간 83%, 주간 21%)를 보내자 상태바에 `Claude 83%`가 노란색으로 바로 보였다. caffeinate 칸을 눌러 항상·끔·에이전트로 바뀌는 것을 `krill caffeinate`로 대조했다. 원격 연결을 켜자 30초 안에 `원격 0`이 보였다. 설정 「AI 사용량」에 Claude 두 창과 초기화 시각, Codex의 "최근 Codex 기록에 한도가 없어요."가 보였다.
+- 앱 footprint 71 MB, 스레드 10개(패널 닫힘).
+- `scripts/check-rust.sh` 2,089 통과·실패 0, `cargo build --release` 경고 0.
+
 ## 2026-12-15 데몬 알림 설정(D5-0)
 
 [D5 계획](../superpowers/plans/2026-12-14-krill-desktop-design.md#d5-tasks)의 첫 PR이다. 데스크톱 알림 설정 화면(D5b)이 쓸 프로토콜을 더했다.

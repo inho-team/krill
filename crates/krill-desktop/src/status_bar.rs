@@ -1,8 +1,9 @@
-//! Bar across the bottom of the window: version, terminal count, and connection state.
+//! Bar across the bottom of the window: version, meters, terminal count, and connection state.
 
-use gpui::{IntoElement, SharedString, div, prelude::*, px, rgb};
+use gpui::{Entity, IntoElement, SharedString, div, prelude::*, px, rgb};
 use krill_client::watch::{Phase, TrackedTerm};
 
+use crate::meter::Meter;
 use crate::model;
 use crate::theme;
 
@@ -35,8 +36,12 @@ pub fn terminal_label(terms: &[TrackedTerm]) -> String {
     format!("터미널 {running}")
 }
 
-/// Draws the bar.
-pub fn render(terms: &[TrackedTerm], phase: Phase) -> impl IntoElement + use<> {
+/// Draws the bar; `meter` adds AI usage, sleep prevention, and remote connections.
+pub fn render(
+    terms: &[TrackedTerm],
+    phase: Phase,
+    meter: Option<Entity<Meter>>,
+) -> impl IntoElement + use<> {
     let (state, color) = connection(phase);
     div()
         .flex()
@@ -52,6 +57,7 @@ pub fn render(terms: &[TrackedTerm], phase: Phase) -> impl IntoElement + use<> {
         .text_xs()
         .text_color(rgb(theme::MUTED))
         .child(div().flex_1().child(SharedString::from(version_label())))
+        .children(meter)
         .child(SharedString::from(terminal_label(terms)))
         .child(
             div()

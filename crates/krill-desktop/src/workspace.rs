@@ -33,6 +33,7 @@ use crate::branch::Branches;
 use crate::chat_view::ChatView;
 use crate::daemon::DesktopError;
 use crate::machine::{self, Machine};
+use crate::meter::Meter;
 use crate::model::{self, View};
 use crate::pane::{self, Buttons, Pane, PaneAction};
 use crate::sheet::{self, RatioOverride, Sheet};
@@ -105,6 +106,8 @@ pub struct Workspace {
     /// Whether a phone size reclaim or restore request runs.
     size_busy: bool,
     right: right::RightPanel,
+    /// Status bar meters of the current connection.
+    meter: Option<(u64, Entity<Meter>)>,
 }
 
 /// Payload of a sidebar edge drag.
@@ -151,6 +154,7 @@ impl Workspace {
             settings: None,
             size_busy: false,
             right: right::RightPanel::default(),
+            meter: None,
         };
         workspace.focus.focus(window, cx);
         if workspace.fleet.active.is_some() {
@@ -232,6 +236,7 @@ impl Workspace {
         self.drop_stale_rename();
         self.sync_views(window, cx);
         self.sync_panel(cx);
+        self.sync_meter(cx);
         self.load_branch(cx);
         self.load_catalog(window, cx);
         if self.view.focus != focus {
@@ -287,6 +292,29 @@ impl Workspace {
             .spaces
             .iter()
             .find(|space| space.id == id)
+    }
+
+    /// Draws the bottom bar with this connection's meters.
+    fn render_status_bar(&self) -> impl IntoElement + use<> {
+        let meter = self.meter.as_ref().map(|(_, meter)| meter.clone());
+        status_bar::render(&self.terms, self.phase, meter)
+    }
+
+    /// Keeps the status bar meters for the live connection.
+    fn sync_meter(&mut self, cx: &mut Context<'_, Self>) {
+        let client = (self.phase == Phase::Live).then(|| self.client()).flatten();
+        let Some(client) = client else {
+            self.meter = None;
+            return;
+        };
+        if self
+            .meter
+            .as_ref()
+            .is_none_or(|(generation, _)| *generation != self.generation)
+        {
+            let meter = cx.new(|cx| Meter::new(client, cx));
+            self.meter = Some((self.generation, meter));
+        }
     }
 
     /// Asks the daemon for the selected space's branch the first time it is shown.
@@ -1093,7 +1121,7 @@ impl Render for Workspace {
             )
             .child(top_bar::render(&self.terms, cx))
             .child(body)
-            .child(status_bar::render(&self.terms, self.phase))
+            .child(self.render_status_bar())
             .children(self.render_toasts(cx))
             .children(self.render_picker(cx))
             .children(self.render_fleet(cx))
@@ -1132,6 +1160,7 @@ impl Workspace {
         self.toasts = Toasts::default();
         self.blocks = BlockWatch::default();
         self.right.forget_machine();
+        self.meter = None;
     }
 
     /// Draws the sidebar with its drag edge, or the rail when folded or the window is narrow.
