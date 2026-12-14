@@ -34,6 +34,8 @@ pub enum Command {
     NewSpace,
     /// Folds the sidebar to a rail or unfolds it.
     ToggleSidebar,
+    /// Opens the settings panel.
+    OpenSettings,
     /// Shows the quiet spaces Go to folded away.
     ShowQuiet,
 }
@@ -191,6 +193,12 @@ fn app_entries(has_space: bool) -> Vec<Entry> {
         Group::App,
         "사이드바 접기·펴기".to_owned(),
         Command::ToggleSidebar,
+    ));
+    app.push(entry(
+        "settings".to_owned(),
+        Group::App,
+        "설정…".to_owned(),
+        Command::OpenSettings,
     ));
     app
 }
@@ -556,6 +564,7 @@ mod tests {
                 "새 탭",
                 "새 공간",
                 "사이드바 접기·펴기",
+                "설정…",
             ]
         );
     }

@@ -5,6 +5,7 @@ mod machines;
 mod navigate;
 mod new_space;
 mod overlay;
+mod settings;
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -94,6 +95,9 @@ pub struct Workspace {
     /// Focus of the window root, so app shortcuts work while no terminal has focus.
     focus: FocusHandle,
     fleet: machines::Fleet,
+    settings: Option<settings::Settings>,
+    /// Whether a phone size reclaim or restore request runs.
+    size_busy: bool,
 }
 
 /// Payload of a sidebar edge drag.
@@ -135,6 +139,8 @@ impl Workspace {
             blocks: BlockWatch::default(),
             focus: cx.focus_handle(),
             fleet: machines::Fleet::load(),
+            settings: None,
+            size_busy: false,
         };
         workspace.focus.focus(window, cx);
         if workspace.fleet.active.is_some() {
@@ -200,6 +206,13 @@ impl Workspace {
         self.terms = snapshot.terms;
         if self.phase == Phase::Live {
             self.notify_blocks(cx);
+            if self
+                .settings
+                .as_ref()
+                .is_some_and(settings::Settings::wants_policy)
+            {
+                self.load_policy(window, cx);
+            }
         }
         let focus = self.view.focus.clone();
         if let Some(layout) = layout {
@@ -469,6 +482,8 @@ impl Workspace {
                 cx.notify();
             }
             PaneAction::Split(path, dir) => self.split(path, dir, window, cx),
+            PaneAction::Reclaim(id) => self.reclaim_size(id, window, cx),
+            PaneAction::RestoreAll => self.restore_all_sizes(window, cx),
             PaneAction::Close(path) => {
                 let tab = self
                     .layout
@@ -778,7 +793,7 @@ impl Workspace {
         cx.notify();
     }
 
-    fn status(&self) -> Option<String> {
+    pub(super) fn status(&self) -> Option<String> {
         let state = match self.phase {
             Phase::Live => return None,
             Phase::Connecting if self.machine.is_none() || self.fleet.active.is_none() => {
@@ -824,6 +839,11 @@ impl Workspace {
             zoomed: self.view.zoom.as_ref() == Some(path),
             buttons,
             notice,
+            size: if self.phase == Phase::Live {
+                info.and_then(|info| pane::SizeStrip::of(info, self.size_busy))
+            } else {
+                None
+            },
             view: term.and_then(|id| self.views.get(&id).cloned()),
         }
     }
@@ -988,6 +1008,12 @@ impl Render for Workspace {
                 if overlay::is_palette_key(event) {
                     cx.stop_propagation();
                     this.open_picker(overlay::PickerKind::Palette, window, cx);
+                } else if overlay::is_settings_key(event) {
+                    cx.stop_propagation();
+                    this.open_settings(settings::Page::General, window, cx);
+                } else if this.settings.is_some() && event.keystroke.key == "escape" {
+                    cx.stop_propagation();
+                    this.close_settings(window, cx);
                 }
             }))
             .on_drag_move(
@@ -1003,6 +1029,7 @@ impl Render for Workspace {
             .children(self.render_toasts(cx))
             .children(self.render_picker(cx))
             .children(self.render_fleet(cx))
+            .children(self.render_settings(cx))
     }
 }
 
@@ -1010,6 +1037,7 @@ impl Workspace {
     /// Drops everything learned from the machine shown so far, before showing another.
     fn forget_machine_state(&mut self) {
         self.machine = None;
+        self.size_busy = false;
         self.phase = Phase::Connecting;
         self.connection_error = None;
         self.terms.clear();

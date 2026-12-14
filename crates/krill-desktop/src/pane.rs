@@ -5,8 +5,9 @@ use gpui::{
     div, prelude::*, px, rgb,
 };
 use krill_client::layout::PanePath;
-use krill_protocol::api::{AgentState, TermInfo};
+use krill_protocol::api::{AgentState, TermId, TermInfo};
 use krill_protocol::layout::SplitDir;
+use krill_protocol::size::SizeMode;
 
 use crate::model;
 use crate::terminal_view::TerminalView;
@@ -32,6 +33,38 @@ pub enum PaneAction {
     Zoom(PanePath),
     /// Gives the pane keyboard focus.
     Focus(PanePath),
+    /// Returns the terminal from a phone to its desktop size.
+    Reclaim(TermId),
+    /// Returns every terminal left at a phone size on this machine.
+    RestoreAll,
+}
+
+/// The strip shown while a phone decides a pane's terminal size.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SizeStrip {
+    /// Terminal whose size the phone decides.
+    pub id: TermId,
+    /// Whether the phone is attached and driving, rather than gone with its size left behind.
+    pub driving: bool,
+    /// Whether a reclaim or restore request is running.
+    pub busy: bool,
+}
+
+impl SizeStrip {
+    /// Returns the strip for `info`, or `None` while desktop viewers decide its size.
+    #[must_use]
+    pub fn of(info: &TermInfo, busy: bool) -> Option<Self> {
+        let driving = match info.size.mode {
+            SizeMode::Desktop => return None,
+            SizeMode::PhoneDriving => true,
+            SizeMode::PhoneSized => false,
+        };
+        Some(Self {
+            id: info.id,
+            driving,
+            busy,
+        })
+    }
 }
 
 /// How the pane buttons are shown.
@@ -64,6 +97,8 @@ pub struct Pane {
     pub buttons: Buttons,
     /// Exit status, disconnect, or attach error shown above the terminal.
     pub notice: Option<String>,
+    /// Phone size strip shown under the header.
+    pub size: Option<SizeStrip>,
     /// The attached terminal, if any.
     pub view: Option<Entity<TerminalView>>,
 }
@@ -149,8 +184,73 @@ pub fn render(pane: Pane, cx: &mut Context<'_, Workspace>) -> AnyElement {
             pane.buttons,
             cx,
         ))
+        .children(pane.size.map(|strip| size_strip(strip, cx)))
         .child(body)
         .into_any_element()
+}
+
+fn size_strip(strip: SizeStrip, cx: &mut Context<'_, Workspace>) -> impl IntoElement + use<> {
+    let (title, label) = if strip.driving {
+        ("폰이 조작 중이에요 · 데스크톱 입력은 멈췄어요", "되찾기")
+    } else {
+        ("폰 크기로 맞춰져 있어요", "데스크톱 크기로")
+    };
+    let id = strip.id;
+    let strip_button = |key: &'static str, text: &'static str| {
+        div()
+            .id(SharedString::from(format!("{key}-{id}")))
+            .flex_none()
+            .px_2()
+            .rounded_md()
+            .text_color(rgb(if strip.busy {
+                theme::MUTED
+            } else {
+                theme::AMBER
+            }))
+            .when(!strip.busy, |button| {
+                button
+                    .cursor_pointer()
+                    .hover(|button| button.bg(rgb(theme::HOVER)))
+            })
+            .child(text)
+    };
+    let reclaim = strip_button("reclaim", label).when(!strip.busy, |button| {
+        button.on_click(cx.listener(move |this, _, window, cx| {
+            cx.stop_propagation();
+            this.pane_action(PaneAction::Reclaim(id), window, cx);
+        }))
+    });
+    let restore_all = (!strip.driving).then(|| {
+        strip_button("restore-all", "이 컴퓨터 전부 데스크톱 크기로").when(!strip.busy, |button| {
+            button.on_click(cx.listener(|this, _, window, cx| {
+                cx.stop_propagation();
+                this.pane_action(PaneAction::RestoreAll, window, cx);
+            }))
+        })
+    });
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap_2()
+        .h(px(HEADER_HEIGHT))
+        .px_2()
+        .bg(rgb(theme::MENU))
+        .border_b_1()
+        .border_color(rgb(theme::LINE))
+        .text_xs()
+        .child(div().flex_none().text_color(rgb(theme::MUTED)).child("📱"))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_ellipsis()
+                .child(title),
+        )
+        .child(reclaim)
+        .children(restore_all)
 }
 
 fn body(notice: Option<String>, view: Option<Entity<TerminalView>>) -> impl IntoElement {

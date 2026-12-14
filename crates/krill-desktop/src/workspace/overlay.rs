@@ -47,6 +47,18 @@ pub(super) fn is_palette_key(event: &KeyDownEvent) -> bool {
     primary && modifiers.shift && !modifiers.alt && event.keystroke.key.eq_ignore_ascii_case("p")
 }
 
+/// Returns whether `event` opens settings: Cmd+, or Ctrl+, on Windows.
+#[must_use]
+pub(super) fn is_settings_key(event: &KeyDownEvent) -> bool {
+    let modifiers = &event.keystroke.modifiers;
+    let primary = if cfg!(windows) {
+        modifiers.control && !modifiers.platform
+    } else {
+        modifiers.platform && !modifiers.control
+    };
+    primary && !modifiers.shift && !modifiers.alt && event.keystroke.key == ","
+}
+
 impl Workspace {
     /// Opens picker `kind`, replacing any open one.
     pub(super) fn open_picker(
@@ -192,6 +204,7 @@ impl Workspace {
             Command::NewTab => self.chrome_action(ChromeAction::NewTab, window, cx),
             Command::NewSpace => self.chrome_action(ChromeAction::NewSpace, window, cx),
             Command::ToggleSidebar => self.toggle_sidebar(cx),
+            Command::OpenSettings => self.open_settings(super::settings::Page::General, window, cx),
             Command::ShowQuiet => {}
         }
     }
