@@ -31,7 +31,7 @@ pub struct Feed {
 pub fn apply(grid: &mut TermGrid, event: TerminalEvent) -> Option<FeedState> {
     match event {
         TerminalEvent::Output(bytes) => {
-            grid.feed(&bytes);
+            let _effect = grid.feed(&bytes);
             None
         }
         // The daemon dropped output this viewer had not read; its replay
@@ -116,7 +116,7 @@ mod tests {
     #[test]
     fn recovery_resets_grid() {
         let mut grid = TermGrid::new(2, 10);
-        grid.feed(b"stale");
+        let _effect = grid.feed(b"stale");
         let event = TerminalEvent::Recovery {
             replay_bytes: 0,
             live_start: 0,
