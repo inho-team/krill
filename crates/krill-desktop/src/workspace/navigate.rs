@@ -15,7 +15,8 @@ use krill_protocol::worktree::{
 use super::Workspace;
 use crate::actions;
 use crate::agents;
-use crate::sidebar::{SidebarState, SidebarTab, Spaces, WorktreeRow};
+use crate::fleet;
+use crate::sidebar::{MachineRow, SidebarState, SidebarTab, Spaces, WorktreeRow};
 use crate::tab_row::ChromeAction;
 use crate::worktrees::{self, Catalog, Target};
 
@@ -34,6 +35,16 @@ pub(super) struct SidebarView {
     pub(super) width: Option<f32>,
     /// Whether the user folded the sidebar to a rail.
     pub(super) folded: bool,
+}
+
+impl SidebarView {
+    /// Forgets what belonged to the previous machine; the tab, width and fold stay.
+    pub(super) fn forget_machine(&mut self) {
+        self.collapsed.clear();
+        self.catalog = Catalog::default();
+        self.catalog_generation = None;
+        self.reveal = None;
+    }
 }
 
 fn now_ms() -> i64 {
@@ -66,6 +77,17 @@ impl Workspace {
             catalog_error: self.sidebar.catalog.error.as_deref(),
             terms: &self.terms,
             selected: self.focused_term(),
+            machine: MachineRow {
+                name: self
+                    .fleet
+                    .active_info()
+                    .map_or_else(|| "기계 없음".to_owned(), fleet::display_name),
+                warning: (self.phase == Phase::Reconnecting).then(|| {
+                    self.connection_error
+                        .clone()
+                        .unwrap_or_else(|| "연결 끊김".to_owned())
+                }),
+            },
         }
     }
 

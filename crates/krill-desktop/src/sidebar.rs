@@ -98,6 +98,17 @@ pub struct SidebarState<'a> {
     pub terms: &'a [TrackedTerm],
     /// Terminal of the focused pane.
     pub selected: Option<TermId>,
+    /// Machine shown, for the switcher row.
+    pub machine: MachineRow,
+}
+
+/// The machine switcher row at the bottom of the sidebar.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MachineRow {
+    /// Name of the machine shown.
+    pub name: String,
+    /// Why the connection is down, while it is reconnecting.
+    pub warning: Option<String>,
 }
 
 /// Returns the upper-cased first character of `name`, the space's glyph.
@@ -147,6 +158,53 @@ pub fn render(
                 .gap_1()
                 .child(body),
         )
+        .child(machine_row(&state.machine, cx))
+}
+
+fn machine_row(machine: &MachineRow, cx: &mut Context<'_, Workspace>) -> impl IntoElement + use<> {
+    let warning = machine.warning.is_some();
+    div()
+        .id("machine-row")
+        .flex()
+        .flex_col()
+        .flex_none()
+        .px_3()
+        .py_2()
+        .border_t_1()
+        .border_color(rgb(theme::LINE))
+        .cursor_pointer()
+        .hover(|row| row.bg(rgb(theme::HOVER)))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(
+                    div()
+                        .text_color(rgb(if warning { theme::AMBER } else { theme::MUTED }))
+                        .child(if warning { "⚠" } else { "⌂" }),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .text_ellipsis()
+                        .child(SharedString::from(machine.name.clone())),
+                )
+                .child(div().text_xs().text_color(rgb(theme::MUTED)).child("⌄")),
+        )
+        .children(machine.warning.clone().map(|warning| {
+            div()
+                .text_xs()
+                .text_color(rgb(theme::AMBER))
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_ellipsis()
+                .child(SharedString::from(warning))
+        }))
+        .on_click(cx.listener(|this, _, _, cx| this.toggle_machine_menu(cx)))
 }
 
 /// Draws the folded sidebar: an unfold button and one glyph per space with its mark.
@@ -189,6 +247,27 @@ pub fn render_rail(
                 .on_click(cx.listener(|this, _, _, cx| this.toggle_sidebar(cx))),
         )
         .children(glyphs)
+        .child(div().flex_1())
+        .child(
+            div()
+                .id("rail-machine")
+                .mb_2()
+                .px_2()
+                .rounded_sm()
+                .cursor_pointer()
+                .text_color(rgb(if state.machine.warning.is_some() {
+                    theme::AMBER
+                } else {
+                    theme::MUTED
+                }))
+                .hover(|style| style.bg(rgb(theme::HOVER)))
+                .child(if state.machine.warning.is_some() {
+                    "⚠"
+                } else {
+                    "⌂"
+                })
+                .on_click(cx.listener(|this, _, _, cx| this.toggle_machine_menu(cx))),
+        )
 }
 
 fn rail_space(
