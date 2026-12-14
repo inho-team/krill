@@ -49,12 +49,14 @@ impl Selection {
 
 /// One cell of a line as far as selection cares.
 struct Slot {
-    text: String,
+    /// Byte range of the cell text in [`LineData::buf`]; empty for a cell with no contents.
+    text: Range<usize>,
     wide: bool,
     continuation: bool,
 }
 
 struct LineData {
+    buf: String,
     slots: Vec<Slot>,
     wrapped: bool,
 }
@@ -62,6 +64,31 @@ struct LineData {
 impl LineData {
     fn slot(&self, col: u16) -> Option<&Slot> {
         self.slots.get(usize::from(col))
+    }
+
+    fn text(&self, slot: &Slot) -> &str {
+        self.buf.get(slot.text.clone()).unwrap_or("")
+    }
+
+    /// Text of the cells `from..=to`, counting empty cells as spaces and wide chars once.
+    fn range_text(&self, from: u16, to: u16) -> String {
+        let mut row = String::new();
+        for slot in (from..=to)
+            .filter_map(|col| self.slot(col))
+            .filter(|slot| !slot.continuation)
+        {
+            let cell = self.text(slot);
+            row.push_str(if cell.is_empty() { " " } else { cell });
+        }
+        row
+    }
+
+    fn blank() -> Self {
+        Self {
+            buf: String::new(),
+            slots: Vec::new(),
+            wrapped: false,
+        }
     }
 
     /// Moves a column that points at a wide character's second cell to its first.
@@ -82,7 +109,7 @@ impl LineData {
 
     fn is_word(&self, col: u16) -> bool {
         self.slot(col)
-            .is_some_and(|slot| slot.text.chars().next().is_some_and(is_word_char))
+            .is_some_and(|slot| self.text(slot).chars().next().is_some_and(is_word_char))
     }
 
     /// Walks from a word cell to the last cell of its word in one direction.
@@ -167,22 +194,27 @@ impl TermGrid {
     pub fn selection_text(&mut self, selection: &Selection) -> String {
         let (start, end) = self.expand(selection);
         let mut text = String::new();
-        for line in start.line..=end.line {
-            let data = self.line_data(line);
+        self.for_each_line(start.line, end.line, |line, data| {
             let from = if line == start.line { start.col } else { 0 };
             let to = if line == end.line {
                 end.col
             } else {
                 data.last_col()
             };
-            let row: String = (from..=to)
-                .filter_map(|col| data.slot(col))
-                .filter(|slot| !slot.continuation)
-                .map(|slot| slot.text.as_str())
-                .collect();
             let joined = line != end.line && data.wrapped && to == data.last_col();
+            let mut row = data.range_text(from, to);
+            if joined {
+                // vt100 pads only empty cells that precede contentful ones.
+                let empties = data
+                    .slots
+                    .iter()
+                    .rev()
+                    .take_while(|slot| slot.text.is_empty() && !slot.continuation)
+                    .count();
+                row.truncate(row.len().saturating_sub(empties));
+            }
             push_row(&mut text, &row, joined, line != end.line);
-        }
+        });
         text
     }
 
@@ -244,39 +276,60 @@ impl TermGrid {
 
     /// Reads one line by absolute number, then puts the view back.
     fn line_data(&mut self, line: usize) -> LineData {
+        let mut found = LineData::blank();
+        self.for_each_line(line, line, |_, data| found = data);
+        found
+    }
+
+    /// Reads lines `first..=last` one scrollback window at a time and restores the view.
+    fn for_each_line(&mut self, first: usize, last: usize, mut visit: impl FnMut(usize, LineData)) {
         let history = self.history_len();
         let (rows, cols) = self.size();
-        let (scrollback, row) = if line >= history {
-            (0, line - history)
-        } else {
-            (history - line, 0)
-        };
-        self.parser.screen_mut().set_scrollback(scrollback);
-        let screen = self.parser.screen();
-        let in_range = u16::try_from(row).ok().filter(|row| *row < rows.max(1));
-        let slots = (0..cols)
-            .map(|col| {
-                in_range.and_then(|row| screen.cell(row, col)).map_or_else(
-                    || Slot {
-                        text: " ".to_owned(),
-                        wide: false,
-                        continuation: false,
-                    },
-                    |cell| Slot {
-                        text: if cell.has_contents() {
-                            cell.contents().to_owned()
-                        } else {
-                            " ".to_owned()
-                        },
-                        wide: cell.is_wide(),
-                        continuation: cell.is_wide_continuation(),
-                    },
-                )
-            })
-            .collect();
-        let wrapped = in_range.is_some_and(|row| screen.row_wrapped(row));
+        let mut line = first;
+        while line <= last {
+            let scrollback = history.saturating_sub(line);
+            let base = history - scrollback;
+            self.parser.screen_mut().set_scrollback(scrollback);
+            let screen = self.parser.screen();
+            let mut row = line - base;
+            if row >= usize::from(rows) {
+                // Past the end of the screen: report blank lines instead of looping.
+                visit(line, LineData::blank());
+                line += 1;
+                continue;
+            }
+            let end = usize::from(rows).min(last - base + 1);
+            while row < end {
+                let r = u16::try_from(row).unwrap_or(u16::MAX);
+                visit(base + row, read_row(screen, r, cols));
+                row += 1;
+            }
+            line = base + row;
+        }
         self.apply_offset();
-        LineData { slots, wrapped }
+    }
+}
+
+fn read_row(screen: &vt100::Screen, row: u16, cols: u16) -> LineData {
+    let mut buf = String::new();
+    let slots = (0..cols)
+        .map(|col| {
+            let start = buf.len();
+            let cell = screen.cell(row, col);
+            if let Some(cell) = cell.filter(|cell| cell.has_contents()) {
+                buf.push_str(cell.contents());
+            }
+            Slot {
+                text: start..buf.len(),
+                wide: cell.is_some_and(vt100::Cell::is_wide),
+                continuation: cell.is_some_and(vt100::Cell::is_wide_continuation),
+            }
+        })
+        .collect();
+    LineData {
+        buf,
+        slots,
+        wrapped: screen.row_wrapped(row),
     }
 }
 
@@ -386,5 +439,79 @@ mod tests {
         let _effect = g.feed(b"x\r\n");
         let after = g.point_at(4, 0).line;
         assert_eq!(before, after);
+    }
+
+    #[test]
+    fn wrapped_wide_chars_join_without_gap() {
+        // The second wide char wraps because the last cell holds a wide continuation.
+        let mut g = grid(4, 5, "abc가가");
+        assert_eq!(
+            g.selection_text(&sel((0, 0), (1, 4), Unit::Cell)),
+            "abc가가"
+        );
+    }
+
+    #[test]
+    fn wide_char_pushed_by_empty_last_cell_keeps_line_break() {
+        // vt100 does not flag this row as wrapped, so the break is a hard one.
+        let mut g = grid(4, 5, "abcd가");
+        assert_eq!(
+            g.selection_text(&sel((0, 0), (1, 4), Unit::Cell)),
+            "abcd\n가"
+        );
+    }
+
+    #[test]
+    fn full_history_selection_copies_quickly() {
+        let mut g = TermGrid::new(24, 80);
+        let total = crate::grid::SCROLLBACK_LINES + 24;
+        let text: String = (0..total)
+            .flat_map(|n| [format!("row{n}"), "\r\n".to_owned()])
+            .collect();
+        let _effect = g.feed(text.as_bytes());
+        g.scroll_by(7);
+        let offset = g.scroll_offset();
+        let last = g.history_len() + 23;
+        let started = std::time::Instant::now();
+        let copied = g.selection_text(&sel((0, 0), (last, 79), Unit::Cell));
+        eprintln!("full-history copy took {:?}", started.elapsed());
+        assert_eq!(g.scroll_offset(), offset);
+        let lines: Vec<&str> = copied.split('\n').collect();
+        assert_eq!(lines.len(), g.history_len() + 24);
+        // The output has total + 1 lines (the last one empty); the oldest is trimmed away.
+        assert_eq!(lines.first().copied(), Some("row1"));
+        assert_eq!(lines.get(lines.len() - 2).copied(), Some("row10023"));
+        assert_eq!(lines.last().copied(), Some(""));
+    }
+
+    #[test]
+    fn spans_cover_current_view() {
+        let mut g = grid(4, 10, "abc\r\ndef\r\nghi");
+        let spans = g.selected_spans(&sel((0, 1), (2, 1), Unit::Cell));
+        assert_eq!(spans, vec![(0, 1..10), (1, 0..10), (2, 0..2)]);
+    }
+
+    #[test]
+    fn spans_extend_over_wide_end() {
+        let mut g = grid(4, 10, "가나");
+        let spans = g.selected_spans(&sel((0, 0), (0, 2), Unit::Cell));
+        assert_eq!(spans, vec![(0, 0..4)]);
+    }
+
+    #[test]
+    fn spans_follow_scrolled_view() {
+        let mut g = TermGrid::new(4, 10);
+        let text: String = (0..20)
+            .flat_map(|n| [n.to_string(), "\r\n".to_owned()])
+            .collect();
+        let _effect = g.feed(text.as_bytes());
+        g.scroll_by(2);
+        let top = g.point_at(0, 0).line;
+        let spans = g.selected_spans(&sel((top + 1, 0), (top + 2, 1), Unit::Cell));
+        assert_eq!(spans, vec![(1, 0..10), (2, 0..2)]);
+        assert_eq!(
+            g.selected_spans(&sel((0, 0), (top - 1, 3), Unit::Cell)),
+            vec![]
+        );
     }
 }
