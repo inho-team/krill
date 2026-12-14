@@ -3,6 +3,7 @@
 pub mod actions;
 pub mod banner;
 pub mod branch;
+pub mod clipboard;
 pub mod daemon;
 pub mod feed;
 pub mod grid;
