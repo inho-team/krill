@@ -4,6 +4,7 @@ mod commands;
 mod machines;
 mod navigate;
 mod new_space;
+mod notify;
 mod overlay;
 mod right;
 mod settings;
