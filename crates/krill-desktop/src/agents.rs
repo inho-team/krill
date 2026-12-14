@@ -8,10 +8,12 @@ use krill_protocol::api::{AgentKind, AgentState, TermId};
 use krill_protocol::layout::Space;
 
 use crate::model;
+use crate::text;
 use crate::theme;
 
-/// Name of the group for agents that belong to no space.
-pub const UNPLACED: &str = "배치 안 됨";
+/// Name of the group for agents that belong to no space, as tests see it.
+#[cfg(test)]
+pub const UNPLACED: &str = text::chat::UNPLACED.ko;
 
 /// One agent row.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -56,13 +58,14 @@ pub const fn engine_letter(kind: AgentKind) -> &'static str {
 
 /// Returns the label of a state badge.
 #[must_use]
-pub const fn state_label(state: Option<AgentState>) -> &'static str {
+pub fn state_label(state: Option<AgentState>) -> &'static str {
     match state {
-        Some(AgentState::Working) => "작업 중",
-        Some(AgentState::Blocked) => "확인 필요",
-        Some(AgentState::Done) => "완료",
-        Some(AgentState::Idle) | None => "유휴",
+        Some(AgentState::Working) => text::chat::STATE_WORKING,
+        Some(AgentState::Blocked) => text::chat::STATE_BLOCKED,
+        Some(AgentState::Done) => text::chat::STATE_DONE,
+        Some(AgentState::Idle) | None => text::chat::STATE_IDLE,
     }
+    .get()
 }
 
 /// Orders states the way the list shows them: waiting for the user first.
@@ -174,7 +177,7 @@ pub fn groups(
     }
     groups.push(AgentGroup {
         space: None,
-        name: UNPLACED.to_owned(),
+        name: text::chat::UNPLACED.get().to_owned(),
         rows: unplaced,
     });
     groups.retain(|group| !group.rows.is_empty());
