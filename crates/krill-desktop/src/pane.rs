@@ -9,6 +9,7 @@ use krill_protocol::api::{AgentState, TermId, TermInfo};
 use krill_protocol::layout::SplitDir;
 use krill_protocol::size::SizeMode;
 
+use crate::chat_view::ChatView;
 use crate::model;
 use crate::terminal_view::TerminalView;
 use crate::theme;
@@ -37,6 +38,19 @@ pub enum PaneAction {
     Reclaim(TermId),
     /// Returns every terminal left at a phone size on this machine.
     RestoreAll,
+    /// Switches an agent terminal between its conversation and the raw terminal.
+    ToggleChat(TermId),
+}
+
+/// Whether a pane can show its agent's conversation, and which view it shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    /// The terminal has no agent session to read a conversation from.
+    Terminal,
+    /// The agent's conversation is shown.
+    Chat(TermId),
+    /// The raw terminal of an agent with a conversation is shown.
+    Raw(TermId),
 }
 
 /// The strip shown while a phone decides a pane's terminal size.
@@ -99,8 +113,12 @@ pub struct Pane {
     pub notice: Option<String>,
     /// Phone size strip shown under the header.
     pub size: Option<SizeStrip>,
+    /// Which view the pane shows.
+    pub mode: Mode,
     /// The attached terminal, if any.
     pub view: Option<Entity<TerminalView>>,
+    /// The agent's conversation, while shown.
+    pub chat: Option<Entity<ChatView>>,
 }
 
 /// Builds the header text `title · short cwd · branch`, skipping missing parts.
@@ -151,7 +169,8 @@ pub fn render(pane: Pane, cx: &mut Context<'_, Workspace>) -> AnyElement {
     let key = path_key(&pane.path);
     let focus_path = pane.path.clone();
     let hover_path = pane.path.clone();
-    let body = body(pane.notice, pane.view);
+    let header = header(&pane, cx);
+    let body = body(pane.notice, pane.view, pane.chat);
     div()
         .id(SharedString::from(format!("pane-{key}")))
         .flex()
@@ -176,14 +195,7 @@ pub fn render(pane: Pane, cx: &mut Context<'_, Workspace>) -> AnyElement {
                 this.pane_action(PaneAction::Focus(focus_path.clone()), window, cx);
             }),
         )
-        .child(header(
-            &pane.path,
-            pane.title,
-            pane.dot,
-            pane.zoomed,
-            pane.buttons,
-            cx,
-        ))
+        .child(header)
         .children(pane.size.map(|strip| size_strip(strip, cx)))
         .child(body)
         .into_any_element()
@@ -253,7 +265,11 @@ fn size_strip(strip: SizeStrip, cx: &mut Context<'_, Workspace>) -> impl IntoEle
         .children(restore_all)
 }
 
-fn body(notice: Option<String>, view: Option<Entity<TerminalView>>) -> impl IntoElement {
+fn body(
+    notice: Option<String>,
+    view: Option<Entity<TerminalView>>,
+    chat: Option<Entity<ChatView>>,
+) -> impl IntoElement {
     div()
         .flex()
         .flex_col()
@@ -267,17 +283,15 @@ fn body(notice: Option<String>, view: Option<Entity<TerminalView>>) -> impl Into
                 .bg(rgb(theme::RED_BG))
                 .child(SharedString::from(text))
         }))
-        .child(div().flex_1().min_h_0().children(view))
+        .child(div().flex_1().min_h_0().children(view).children(chat))
 }
 
-fn header(
-    path: &PanePath,
-    title: String,
-    dot: u32,
-    zoomed: bool,
-    buttons: Buttons,
-    cx: &mut Context<'_, Workspace>,
-) -> impl IntoElement {
+fn header(pane: &Pane, cx: &mut Context<'_, Workspace>) -> AnyElement {
+    let mark = if matches!(pane.mode, Mode::Chat(_)) {
+        "💬"
+    } else {
+        ">_"
+    };
     div()
         .flex()
         .flex_none()
@@ -287,7 +301,7 @@ fn header(
         .px_2()
         .bg(rgb(theme::PANEL))
         .text_xs()
-        .child(div().flex_none().text_color(rgb(theme::MUTED)).child(">_"))
+        .child(div().flex_none().text_color(rgb(theme::MUTED)).child(mark))
         .child(
             div()
                 .flex_1()
@@ -295,10 +309,42 @@ fn header(
                 .overflow_hidden()
                 .whitespace_nowrap()
                 .text_ellipsis()
-                .child(SharedString::from(title)),
+                .child(SharedString::from(pane.title.clone())),
         )
-        .child(div().flex_none().size(px(7.0)).rounded_full().bg(rgb(dot)))
-        .children(pane_buttons(path, zoomed, buttons, cx))
+        .children(mode_button(pane.mode, cx))
+        .child(
+            div()
+                .flex_none()
+                .size(px(7.0))
+                .rounded_full()
+                .bg(rgb(pane.dot)),
+        )
+        .children(pane_buttons(&pane.path, pane.zoomed, pane.buttons, cx))
+        .into_any_element()
+}
+
+/// The always visible switch between an agent's conversation and its raw terminal.
+fn mode_button(mode: Mode, cx: &mut Context<'_, Workspace>) -> Option<impl IntoElement> {
+    let (id, label) = match mode {
+        Mode::Terminal => return None,
+        Mode::Chat(id) => (id, "터미널로 보기"),
+        Mode::Raw(id) => (id, "대화로 보기"),
+    };
+    Some(
+        div()
+            .id(SharedString::from(format!("pane-mode-{id}")))
+            .flex_none()
+            .px_1()
+            .rounded_sm()
+            .cursor_pointer()
+            .text_color(rgb(theme::MUTED))
+            .hover(|style| style.bg(rgb(theme::HOVER)))
+            .child(label)
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.pane_action(PaneAction::ToggleChat(id), window, cx);
+            })),
+    )
 }
 
 /// The four pane actions with their labels.
