@@ -67,11 +67,15 @@ impl TermGrid {
     /// Parses terminal output, keeping the viewed lines in place while scrolled up.
     pub fn feed(&mut self, bytes: &[u8]) -> FeedEffect {
         let before_len = self.history_len();
-        let before_screen = self.parser.screen().contents_formatted();
+        // Only a full history can trim, so skip the snapshot otherwise.
+        let before_screen =
+            (before_len == SCROLLBACK_LINES).then(|| self.parser.screen().contents_formatted());
         self.parser.process(bytes);
         let after_len = self.history_len();
         let full = before_len == SCROLLBACK_LINES && after_len == SCROLLBACK_LINES;
-        let changed = full && before_screen != self.parser.screen().contents_formatted();
+        let changed = full
+            && before_screen
+                .is_some_and(|before| before != self.parser.screen().contents_formatted());
         if self.offset > 0 {
             self.offset += after_len.saturating_sub(before_len);
         }
