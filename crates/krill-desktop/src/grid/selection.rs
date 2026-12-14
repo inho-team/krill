@@ -480,7 +480,8 @@ mod tests {
         assert_eq!(lines.len(), g.history_len() + 24);
         // The output has total + 1 lines (the last one empty); the oldest is trimmed away.
         assert_eq!(lines.first().copied(), Some("row1"));
-        assert_eq!(lines.get(lines.len() - 2).copied(), Some("row10023"));
+        let newest = format!("row{}", total - 1);
+        assert_eq!(lines.get(lines.len() - 2).copied(), Some(newest.as_str()));
         assert_eq!(lines.last().copied(), Some(""));
     }
 

@@ -35,7 +35,7 @@ struct Style {
 }
 
 /// Most history lines each terminal keeps above the visible screen.
-pub const SCROLLBACK_LINES: usize = 10_000;
+pub const SCROLLBACK_LINES: usize = 5_000;
 
 /// What a call to [`TermGrid::feed`] did besides drawing new output.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
