@@ -19,4 +19,5 @@ pub mod sidebar;
 pub mod tab_row;
 pub mod terminal_view;
 pub mod text_field;
+pub mod wheel;
 pub mod workspace;
