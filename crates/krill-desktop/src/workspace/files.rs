@@ -1,4 +1,4 @@
-//! File tabs in the workspace: opening, showing, and closing read-only file views.
+//! File tabs in the workspace: opening, showing, and closing file editors.
 //!
 //! Which files are open is this client's own state ([`FileTabs`]); the views
 //! hold the daemon documents. A view belongs to one connection, so it is made
@@ -7,13 +7,15 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use gpui::{AnyElement, Context, Entity, IntoElement, Window, div, prelude::*, rgb};
+use gpui::{
+    AnyElement, App, Context, Entity, IntoElement, Subscription, Window, div, prelude::*, rgb,
+};
 use krill_client::watch::Phase;
 use krill_protocol::layout::Layout;
 
 use super::Workspace;
 use crate::file_tabs::{self, FileTabs};
-use crate::file_view::FileView;
+use crate::file_view::{FileView, FileViewEvent};
 use crate::tab_row::{TabItem, TabKind};
 use crate::text;
 use crate::theme;
@@ -22,8 +24,9 @@ use crate::theme;
 #[derive(Default)]
 pub(super) struct OpenFiles {
     tabs: FileTabs,
-    /// Views by path, with the connection generation they opened their document on.
-    views: HashMap<String, (u64, Entity<FileView>)>,
+    /// Views by path, with the connection generation they opened their document on
+    /// and the subscription that redraws the tab row when unsaved changes come or go.
+    views: HashMap<String, (u64, Entity<FileView>, Subscription)>,
 }
 
 impl OpenFiles {
@@ -103,7 +106,7 @@ impl Workspace {
         // Documents opened on an earlier connection were closed when it ended.
         self.files
             .views
-            .retain(|_, (opened, _)| *opened == generation);
+            .retain(|_, (opened, _, _)| *opened == generation);
         let Some(path) = self.shown_file().map(str::to_owned) else {
             return;
         };
@@ -114,11 +117,24 @@ impl Workspace {
             return;
         };
         let view = cx.new(|cx| FileView::new(Arc::clone(&client), path.clone(), cx));
-        let _previous = self.files.views.insert(path, (generation, view));
+        let dirty = cx.subscribe(&view, |_, _, event: &FileViewEvent, cx| match event {
+            FileViewEvent::DirtyChanged => cx.notify(),
+        });
+        let _previous = self.files.views.insert(path, (generation, view, dirty));
     }
 
-    /// Builds the drawing state of the selected space's file tabs.
-    pub(super) fn file_tab_items(&self) -> Vec<TabItem> {
+    /// The editor of the file tab on screen, once it is made on the live connection.
+    pub(super) fn shown_file_view(&self) -> Option<Entity<FileView>> {
+        let path = self.shown_file()?;
+        self.files
+            .views
+            .get(path)
+            .filter(|(generation, _, _)| *generation == self.generation)
+            .map(|(_, view, _)| view.clone())
+    }
+
+    /// Builds the drawing state of the selected space's file tabs; unsaved files get a dot.
+    pub(super) fn file_tab_items(&self, cx: &App) -> Vec<TabItem> {
         let Some(space) = self.view.space.as_deref() else {
             return Vec::new();
         };
@@ -130,7 +146,12 @@ impl Workspace {
             .map(|path| TabItem {
                 id: path.clone(),
                 title: file_tabs::title(path).to_owned(),
-                dot: None,
+                dot: self
+                    .files
+                    .views
+                    .get(path)
+                    .filter(|(_, view, _)| view.read(cx).is_dirty())
+                    .map(|_| theme::TEXT2),
                 kind: TabKind::File,
                 selected: shown == Some(path.as_str()),
             })
@@ -139,14 +160,9 @@ impl Workspace {
 
     /// Draws the shown file, or `None` when a daemon tab is on screen.
     pub(super) fn render_file(&self) -> Option<AnyElement> {
-        let path = self.shown_file()?;
-        let view = self
-            .files
-            .views
-            .get(path)
-            .filter(|(generation, _)| *generation == self.generation);
-        if let Some((_, view)) = view {
-            return Some(view.clone().into_any_element());
+        let _shown = self.shown_file()?;
+        if let Some(view) = self.shown_file_view() {
+            return Some(view.into_any_element());
         }
         let notice = if self.phase == Phase::Live {
             text::editor::OPENING.get()

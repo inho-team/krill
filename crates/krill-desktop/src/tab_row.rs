@@ -75,7 +75,7 @@ pub struct TabItem {
     pub id: String,
     /// Title shown on the tab.
     pub title: String,
-    /// Status dot color; file tabs have none.
+    /// Status dot color; a file tab has one only while it has unsaved changes.
     pub dot: Option<u32>,
     /// What the tab holds.
     pub kind: TabKind,

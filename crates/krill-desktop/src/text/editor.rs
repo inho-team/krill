@@ -1,4 +1,4 @@
-//! Strings of the file viewer and its tabs.
+//! Strings of the file editor and its tabs.
 
 use std::fmt::Display;
 
@@ -45,6 +45,52 @@ pub const DISK_BINARY: T = T {
     en: "The file on disk is no longer text; showing the open contents",
 };
 
+/// Header note while `doc.save` runs.
+pub const SAVING: T = T {
+    ko: "저장 중…",
+    en: "Saving…",
+};
+/// Header note after a save succeeded, until the next edit.
+pub const SAVED: T = T {
+    ko: "저장했어요",
+    en: "Saved",
+};
+/// Header note when the file on disk changed since it was opened or saved.
+pub const SAVE_CONFLICT: T = T {
+    ko: "디스크의 파일이 바뀌어 저장하지 못했어요",
+    en: "Not saved: the file on disk changed",
+};
+/// Header note when another connection holds the editing lease.
+pub const SAVE_ELSEWHERE: T = T {
+    ko: "다른 곳에서 편집 중이라 저장하지 못했어요",
+    en: "Not saved: the file is being edited elsewhere",
+};
+/// Name for a lease holder on this machine.
+pub const THIS_COMPUTER: T = T {
+    ko: "이 컴퓨터의 다른 창",
+    en: "Another window on this computer",
+};
+/// Button that takes the editing lease from another connection.
+pub const TAKE_OVER: T = T {
+    ko: "편집 가져오기",
+    en: "Take over editing",
+};
+/// Notice after the text was replaced by the daemon's.
+pub const RELOADED: T = T {
+    ko: "다른 곳에서 바뀐 내용을 불러왔어요. 보내지 못한 편집은 버렸어요",
+    en: "Loaded changes made elsewhere; edits not yet sent were dropped",
+};
+/// Notice after another connection took the editing lease.
+pub const LEASE_LOST: T = T {
+    ko: "다른 곳에서 편집을 가져갔어요. 보내지 못한 편집은 버렸어요",
+    en: "Editing was taken over elsewhere; edits not yet sent were dropped",
+};
+/// Notice while the text is reloaded from the daemon.
+pub const RELOADING: T = T {
+    ko: "파일을 다시 불러오는 중…",
+    en: "Reloading the file…",
+};
+
 /// Shown for a file over the daemon's limit.
 #[must_use]
 pub fn too_large(size_bytes: u64, limit_bytes: u64) -> String {
@@ -71,6 +117,42 @@ pub fn open_failed(reason: impl Display) -> String {
     pick(
         format!("파일을 열지 못했어요 ({reason})"),
         format!("Could not open the file ({reason})"),
+    )
+}
+
+/// Notice naming who holds the editing lease.
+#[must_use]
+pub fn editing_elsewhere(device: &str) -> String {
+    pick(
+        format!("{device}에서 편집 중이에요. 여기서는 읽기만 할 수 있어요"),
+        format!("{device} is editing this file; it is read-only here"),
+    )
+}
+
+/// Header note when a save failed for another reason.
+#[must_use]
+pub fn save_failed(reason: impl Display) -> String {
+    pick(
+        format!("저장하지 못했어요 ({reason})"),
+        format!("Not saved ({reason})"),
+    )
+}
+
+/// Notice when the daemon refused an edit and the text is reloaded.
+#[must_use]
+pub fn edit_rejected(reason: impl Display) -> String {
+    pick(
+        format!("편집을 반영하지 못해 파일을 다시 불러왔어요 ({reason})"),
+        format!("The edit was refused and the file was reloaded ({reason})"),
+    )
+}
+
+/// Notice when reloading failed and editing stopped.
+#[must_use]
+pub fn reload_failed(reason: impl Display) -> String {
+    pick(
+        format!("파일을 다시 불러오지 못했어요 ({reason}). 탭을 닫고 다시 여세요"),
+        format!("Could not reload the file ({reason}). Close the tab and open it again"),
     )
 }
 

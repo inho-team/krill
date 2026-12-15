@@ -1,11 +1,26 @@
-//! File viewer: one daemon document shown read-only with line numbers and syntax colors.
+//! File editor: one daemon document shown with line numbers and syntax colors, and edited.
 //!
 //! The document is opened with `doc.open` when the view is made and closed with
 //! `doc.close` when it is dropped. Only the lines on screen are drawn, and syntax
 //! spans are asked for those lines (with a margin) only when the visible range
-//! leaves the lines already asked for, so scrolling within them costs no request.
+//! leaves the lines already asked for or the text changed.
+//!
+//! Edits change the local text at once and reach the daemon through the `sync` module:
+//! the editing lease is taken on the first edit, and changes go out in order as
+//! `doc.change` batches. The caret blinks only for a while after input, so an
+//! idle editor asks for no frames.
 
+mod blink;
+mod buffer;
+mod editing;
+mod history;
+mod input;
+mod keymap;
 mod lines;
+mod motion;
+mod remote;
+mod selection;
+mod sync;
 
 use std::ops::Range;
 use std::sync::Arc;
@@ -13,24 +28,32 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, BackgroundExecutor, Context, HighlightStyle, IntoElement,
-    ListHorizontalSizingBehavior, Overflow, Pixels, Render, SharedString, StyledText, Subscription,
-    UniformListScrollHandle, Window, div, prelude::*, px, rgb, uniform_list,
+    AnyElement, App, BackgroundExecutor, Context, EventEmitter, FocusHandle, HighlightStyle,
+    IntoElement, ListHorizontalSizingBehavior, MouseButton, Overflow, Pixels, Render, ShapedLine,
+    SharedString, StyledText, Subscription, TextRun, UnderlineStyle, UniformListScrollHandle,
+    Window, canvas, combine_highlights, div, prelude::*, px, rgb, uniform_list,
 };
 use krill_client::{Client, ClientError};
 use krill_editor::highlight::{Highlighter, MAX_HIGHLIGHT_BYTES, MAX_HIGHLIGHT_LINES, Spans};
 use krill_protocol::api::Empty;
-use krill_protocol::editor::{DOC_CLOSE, DOC_OPEN, DocDiskStatus, DocOpenResult, DocPathParams};
+use krill_protocol::editor::{
+    DOC_CLOSE, DOC_OPEN, DocDiskStatus, DocOpenResult, DocPathParams, Holder,
+};
 use krill_protocol::errors::{FS_FORBIDDEN, FS_TOO_LARGE, NOT_FOUND};
-use krill_protocol::text::LineIndex;
+use krill_protocol::text::Change;
 
 use crate::font_size::{self, TerminalFont};
 use crate::git_panel;
-use crate::terminal_view::mono_family;
+use crate::terminal_view::{mono_family, mono_font};
 use crate::text;
 use crate::theme;
 
+use self::blink::Blink;
+use self::buffer::split_lines;
+use self::editing::Editing;
 use self::lines::{MAX_LINE_BYTES, Painting};
+use self::selection::Selection;
+use self::sync::{Blocked, Notice, SaveState, Sync};
 
 /// How long `doc.open` may take; a large file crosses the connection once.
 const OPEN_TIMEOUT: Duration = Duration::from_secs(30);
@@ -38,6 +61,12 @@ const OPEN_TIMEOUT: Duration = Duration::from_secs(30);
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(10);
 /// Line height as a multiple of the font size, as terminals use.
 const LINE_HEIGHT: f32 = 1.35;
+/// Space above the first line and below the last, in pixels.
+const LIST_PAD: f32 = 4.0;
+/// Padding left and right of the line numbers, in pixels.
+const GUTTER_PAD: (f32, f32) = (12.0, 16.0);
+/// Width of the caret, in pixels.
+const CARET_WIDTH: f32 = 2.0;
 
 /// Whether the daemon has the document open for this view and whether the view is gone.
 ///
@@ -49,18 +78,17 @@ struct Life {
     closed: AtomicBool,
 }
 
-/// What the viewer shows.
+/// What the view shows.
 enum State {
     Loading,
     Ready(Box<Doc>),
     Failed(String),
 }
 
-/// An opened document split into lines.
+/// An opened document with its editing and sync state.
 struct Doc {
-    text: String,
-    lines: LineIndex,
-    line_count: u32,
+    editing: Editing,
+    sync: Sync,
     /// Width of the line number column, in digits.
     digits: usize,
     /// Line that sets the scroll width: the longest one drawn.
@@ -69,54 +97,110 @@ struct Doc {
     notice: Option<String>,
     /// `None` for files without a grammar or over the highlight limits.
     highlighter: Option<Arc<Highlighter>>,
+    /// Version handed to the highlighter with each edit; it only needs to grow.
+    highlight_version: i64,
     painting: Painting,
 }
 
 impl Doc {
     /// Splits the opened text into lines and prepares highlighting when the file allows it.
     fn new(path: &str, opened: DocOpenResult) -> Self {
-        let text = opened.text;
-        let lines = LineIndex::new(&text);
-        let line_count = lines.line_count();
-        let highlightable = text.len() <= MAX_HIGHLIGHT_BYTES && line_count <= MAX_HIGHLIGHT_LINES;
-        let highlighter = highlightable
-            .then(|| Highlighter::for_path(path, text.clone()))
-            .flatten()
-            .map(Arc::new);
-        let longest = (0..line_count)
-            .max_by_key(|line| {
-                lines
-                    .line_span(&text, *line)
-                    .map_or(0, |span| span.len().min(MAX_LINE_BYTES))
-            })
-            .and_then(|line| usize::try_from(line).ok())
-            .unwrap_or(0);
+        let sync = Sync::new(&opened);
+        let editing = Editing::new(&opened.text);
+        let line_count = editing.buffer().line_count();
+        let highlightable = opened.text.len() <= MAX_HIGHLIGHT_BYTES
+            && u32::try_from(line_count).is_ok_and(|count| count <= MAX_HIGHLIGHT_LINES);
         let notice = opened.disk_status.map(|status| match status {
             DocDiskStatus::Binary => text::editor::DISK_BINARY.get().to_owned(),
             DocDiskStatus::TooLarge { size_bytes, .. } => text::editor::disk_too_large(size_bytes),
         });
-        Self {
-            digits: line_count.to_string().len(),
-            text,
-            lines,
-            line_count,
-            longest,
+        let highlighter = highlightable
+            .then(|| Highlighter::for_path(path, opened.text))
+            .flatten()
+            .map(Arc::new);
+        let mut doc = Self {
+            editing,
+            sync,
+            digits: 1,
+            longest: 0,
             notice,
             highlighter,
+            highlight_version: 0,
             painting: Painting::default(),
-        }
+        };
+        doc.measure();
+        doc
+    }
+
+    fn line_count(&self) -> u32 {
+        u32::try_from(self.editing.buffer().line_count()).unwrap_or(u32::MAX)
     }
 
     /// The text of `line` without its line break.
-    fn line(&self, line: u32) -> &str {
-        self.lines
-            .line_span(&self.text, line)
-            .and_then(|span| self.text.get(span))
-            .unwrap_or_default()
+    fn line(&self, line: usize) -> &str {
+        self.editing.buffer().line(line)
+    }
+
+    /// Finds the number width and the longest line after the text changed.
+    fn measure(&mut self) {
+        let buffer = self.editing.buffer();
+        self.digits = buffer.line_count().to_string().len();
+        self.longest = (0..buffer.line_count())
+            .max_by_key(|line| buffer.line(*line).len().min(MAX_LINE_BYTES))
+            .unwrap_or(0);
+    }
+
+    /// Updates highlighting after `changes` were made to the text.
+    fn changed(&mut self, changes: &[Change]) {
+        if let Some(highlighter) = &self.highlighter {
+            self.highlight_version += 1;
+            highlighter.edit(changes, self.highlight_version);
+        }
+        for change in changes {
+            if let Some(range) = change.range {
+                let added = u32::try_from(split_lines(&change.text).len().saturating_sub(1))
+                    .unwrap_or(u32::MAX);
+                let new_last = range.start.line.saturating_add(added);
+                self.painting
+                    .shift(range.start.line, range.end.line, new_last);
+            }
+        }
+        self.painting.invalidate();
+        self.measure();
+    }
+
+    /// Replaces the text with the daemon's `text`.
+    fn reset(&mut self, text: String) {
+        self.editing.reset(&text);
+        if let Some(highlighter) = &self.highlighter {
+            self.highlight_version += 1;
+            let whole = Change { range: None, text };
+            highlighter.edit(std::slice::from_ref(&whole), self.highlight_version);
+        }
+        self.painting.invalidate();
+        self.measure();
     }
 }
 
-/// A read-only view of one file on the daemon's machine.
+/// What a [`FileView`] tells its owner.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FileViewEvent {
+    /// The document gained or lost unsaved changes.
+    DirtyChanged,
+}
+
+/// Sizes measured in the last frame, for pointer hits and the IME window.
+#[derive(Clone, Copy, Debug, Default)]
+struct Geometry {
+    /// Width of the line number column with its padding.
+    gutter: Pixels,
+    /// Distance of the caret from the start of its line's text.
+    caret_x: Pixels,
+    /// Advance of one digit of the code font.
+    char_width: Pixels,
+}
+
+/// An editor of one file on the daemon's machine.
 pub struct FileView {
     client: Arc<Client>,
     executor: BackgroundExecutor,
@@ -125,8 +209,21 @@ pub struct FileView {
     life: Arc<Life>,
     scroll: UniformListScrollHandle,
     font_size: f32,
+    focus: FocusHandle,
+    /// IME composing text drawn at the caret; it is not in the document yet.
+    marked: Option<String>,
+    blink: Blink,
+    /// Whether the view had focus in the last frame; blinking stops without it.
+    focused: bool,
+    /// Whether a mouse drag is extending the selection.
+    dragging: bool,
+    /// Whether a short wait to batch edits before sending them is under way.
+    pump_scheduled: bool,
+    geometry: Geometry,
     _font: Subscription,
 }
+
+impl EventEmitter<FileViewEvent> for FileView {}
 
 impl FileView {
     /// Opens `path` with `doc.open` on `client` and shows it once it arrives.
@@ -141,6 +238,7 @@ impl FileView {
             let state = task.await;
             drop(this.update(cx, |this, cx| {
                 this.state = state;
+                cx.emit(FileViewEvent::DirtyChanged);
                 cx.notify();
             }));
         })
@@ -154,12 +252,45 @@ impl FileView {
             life,
             scroll: UniformListScrollHandle::new(),
             font_size: font_size::DEFAULT,
+            focus: cx.focus_handle(),
+            marked: None,
+            blink: Blink::default(),
+            focused: false,
+            dragging: false,
+            pump_scheduled: false,
+            geometry: Geometry::default(),
             _font: font,
         }
     }
 
+    /// Whether the document has changes not yet saved to disk.
+    pub fn is_dirty(&self) -> bool {
+        matches!(&self.state, State::Ready(doc) if doc.sync.dirty())
+    }
+
+    /// Gives keyboard focus to the editor.
+    pub fn focus(&self, window: &mut Window, cx: &mut App) {
+        self.focus.focus(window, cx);
+    }
+
     fn line_height(&self) -> Pixels {
         px(self.font_size * LINE_HEIGHT)
+    }
+
+    /// Measures the digit width, the line number column, and the caret position.
+    fn measure(&mut self, window: &Window) {
+        let font_size = px(self.font_size);
+        let system = window.text_system();
+        self.geometry.char_width = system
+            .advance(system.resolve_font(&mono_font()), font_size, '0')
+            .map_or(px(self.font_size * 0.6), |advance| advance.width);
+        let State::Ready(doc) = &self.state else {
+            return;
+        };
+        let digits = u16::try_from(doc.digits).map_or(f32::from(u16::MAX), f32::from);
+        self.geometry.gutter = px(GUTTER_PAD.0 + GUTTER_PAD.1) + self.geometry.char_width * digits;
+        let (line, index) = caret_line(doc, self.marked.as_deref());
+        self.geometry.caret_x = shape(window, line, font_size).x_for_index(index);
     }
 
     /// Asks for the syntax spans of the lines on screen unless the last request covers them.
@@ -187,8 +318,8 @@ impl FileView {
         let Some(highlighter) = &doc.highlighter else {
             return;
         };
-        let visible = lines::visible(top, height, line_height, doc.line_count);
-        let Some((seq, asked)) = doc.painting.want(&visible, doc.line_count) else {
+        let visible = lines::visible(top, height, line_height, doc.line_count());
+        let Some((seq, asked)) = doc.painting.want(&visible, doc.line_count()) else {
             return;
         };
         let highlighter = Arc::clone(highlighter);
@@ -207,11 +338,14 @@ impl FileView {
         let State::Ready(doc) = &self.state else {
             return Vec::new();
         };
-        let height = self.line_height();
-        range
-            .filter_map(|index| u32::try_from(index).ok())
-            .map(|line| row(doc, line, height))
-            .collect()
+        let look = RowLook {
+            height: self.line_height(),
+            digits: doc.digits,
+            selection: doc.editing.selection(),
+            marked: self.marked.as_deref(),
+            caret: (self.focused && self.blink.visible()).then_some(self.geometry.caret_x),
+        };
+        range.map(|line| row(doc, line, &look)).collect()
     }
 
     /// Keeps highlight spans that answer the newest request and redraws once.
@@ -224,7 +358,7 @@ impl FileView {
     }
 
     fn render_lines(&self, doc: &Doc, cx: &mut Context<'_, Self>) -> AnyElement {
-        let count = usize::try_from(doc.line_count).unwrap_or(0);
+        let count = usize::try_from(doc.line_count()).unwrap_or(0);
         let mut list = uniform_list(
             "file-lines",
             count,
@@ -232,21 +366,55 @@ impl FileView {
         );
         // Long lines scroll sideways; the list itself only scrolls vertically.
         list.style().overflow.x = Some(Overflow::Scroll);
-        list.track_scroll(&self.scroll)
+        let list = list
+            .track_scroll(&self.scroll)
             .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
             .with_width_from_item(Some(doc.longest))
             .flex_1()
             .min_h_0()
-            .py_1()
+            .py(px(LIST_PAD))
             .font_family(mono_family())
             .text_size(px(self.font_size))
             .line_height(self.line_height())
-            .text_color(rgb(theme::CODE))
+            .text_color(rgb(theme::CODE));
+        let view = cx.entity();
+        let focus = self.focus.clone();
+        let dragging = self.dragging;
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .cursor_text()
+            .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
+            .child(list)
+            .child(
+                canvas(
+                    |_, _, _| {},
+                    move |bounds, (), window, cx| {
+                        if dragging {
+                            input::track_drag(&view, window);
+                        }
+                        window.handle_input(
+                            &focus,
+                            gpui::ElementInputHandler::new(bounds, view),
+                            cx,
+                        );
+                    },
+                )
+                .size_0(),
+            )
             .into_any_element()
     }
 
     fn render_header(&self) -> impl IntoElement + use<> {
-        let plain = matches!(&self.state, State::Ready(doc) if doc.highlighter.is_none());
+        let doc = match &self.state {
+            State::Ready(doc) => Some(doc),
+            State::Loading | State::Failed(_) => None,
+        };
+        let plain = doc.is_some_and(|doc| doc.highlighter.is_none());
+        let read_only = doc.is_none_or(|doc| doc.sync.read_only());
+        let status = doc.and_then(|doc| save_status(doc.sync.save_state()));
         div()
             .flex()
             .flex_none()
@@ -265,19 +433,84 @@ impl FileView {
                     .truncate()
                     .child(SharedString::from(self.path.clone())),
             )
+            .children(
+                status.map(|(words, color)| div().flex_none().text_color(rgb(color)).child(words)),
+            )
             .children(plain.then(|| badge(text::editor::PLAIN_TEXT.get())))
-            .child(badge(text::editor::READ_ONLY.get()))
+            .children(read_only.then(|| badge(text::editor::READ_ONLY.get())))
+    }
+
+    /// The notice lines under the header: disk state, lease holder, and sync news.
+    fn render_notices(doc: &Doc, cx: &mut Context<'_, Self>) -> Vec<AnyElement> {
+        let mut notices = Vec::with_capacity(3);
+        notices.extend(doc.notice.clone().map(|words| notice_line(words, false)));
+        match doc.sync.blocked() {
+            Some(Blocked::Elsewhere(holder)) => notices.push(Self::render_elsewhere(&holder, cx)),
+            Some(Blocked::Broken(reason)) => {
+                notices.push(notice_line(text::editor::reload_failed(reason), true));
+            }
+            Some(Blocked::Busy) => {
+                notices.push(notice_line(text::editor::RELOADING.get().to_owned(), false));
+            }
+            Some(Blocked::ReadOnly) | None => {}
+        }
+        let news = doc.sync.notice().map(|notice| match notice {
+            Notice::Reloaded => text::editor::RELOADED.get().to_owned(),
+            Notice::LeaseLost => text::editor::LEASE_LOST.get().to_owned(),
+            Notice::Rejected(reason) => text::editor::edit_rejected(reason),
+        });
+        notices.extend(news.map(|words| notice_line(words, false)));
+        notices
+    }
+
+    /// The line that names who edits the file and offers to take editing over.
+    fn render_elsewhere(holder: &Holder, cx: &mut Context<'_, Self>) -> AnyElement {
+        let device = if holder.device == "local" {
+            text::editor::THIS_COMPUTER.get().to_owned()
+        } else {
+            holder.device.clone()
+        };
+        div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .px_3()
+            .py_1()
+            .text_xs()
+            .bg(rgb(theme::TAG_AMBER))
+            .text_color(rgb(theme::AMBER))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(text::editor::editing_elsewhere(&device)),
+            )
+            .child(
+                div()
+                    .id("take-over")
+                    .flex_none()
+                    .px_2()
+                    .rounded_sm()
+                    .bg(rgb(theme::LINE2))
+                    .text_color(rgb(theme::TEXT))
+                    .cursor_pointer()
+                    .child(text::editor::TAKE_OVER.get())
+                    .on_click(cx.listener(|this, _, _, cx| this.take_over(cx))),
+            )
+            .into_any_element()
     }
 }
 
 impl Render for FileView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         self.font_size = terminal_font_size(cx);
+        self.focused = self.focus.is_focused(window);
+        self.measure(window);
         self.request_spans(window, cx);
-        let (notice, body) = match &self.state {
-            State::Loading => (None, hint(text::editor::OPENING.get().to_owned())),
-            State::Failed(reason) => (None, hint(reason.clone())),
-            State::Ready(doc) => (doc.notice.clone(), self.render_lines(doc, cx)),
+        let (notices, body) = match &self.state {
+            State::Loading => (Vec::new(), hint(text::editor::OPENING.get().to_owned())),
+            State::Failed(reason) => (Vec::new(), hint(reason.clone())),
+            State::Ready(doc) => (Self::render_notices(doc, cx), self.render_lines(doc, cx)),
         };
         div()
             .flex()
@@ -285,16 +518,10 @@ impl Render for FileView {
             .size_full()
             .min_h_0()
             .bg(rgb(theme::BG))
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(Self::key_down))
             .child(self.render_header())
-            .children(notice.map(|notice| {
-                div()
-                    .px_3()
-                    .py_1()
-                    .text_xs()
-                    .bg(rgb(theme::TAG_AMBER))
-                    .text_color(rgb(theme::AMBER))
-                    .child(notice)
-            }))
+            .children(notices)
             .child(body)
     }
 }
@@ -356,41 +583,164 @@ fn open_error(error: &ClientError) -> String {
     }
 }
 
+/// Words and color for where the last save stands, or `None` when there is nothing to say.
+fn save_status(state: &SaveState) -> Option<(String, u32)> {
+    let amber = |words: &str| (words.to_owned(), theme::AMBER);
+    Some(match state {
+        SaveState::Idle => return None,
+        SaveState::Saving => (text::editor::SAVING.get().to_owned(), theme::MUTED),
+        SaveState::Saved => (text::editor::SAVED.get().to_owned(), theme::GREEN),
+        SaveState::Conflict => amber(text::editor::SAVE_CONFLICT.get()),
+        SaveState::Elsewhere => amber(text::editor::SAVE_ELSEWHERE.get()),
+        SaveState::Failed(reason) => (text::editor::save_failed(reason), theme::RED_TEXT),
+    })
+}
+
 /// Returns the app-wide terminal font size, which file lines share.
 fn terminal_font_size(cx: &App) -> f32 {
     cx.try_global::<TerminalFont>()
         .map_or(font_size::DEFAULT, |font| font.0)
 }
 
-/// Draws one line: its number and its colored text.
-fn row(doc: &Doc, line: u32, height: Pixels) -> AnyElement {
-    let painted = lines::paint_line(doc.line(line), doc.painting.line(line));
-    let highlights: Vec<(Range<usize>, HighlightStyle)> = painted
-        .runs
-        .into_iter()
-        .map(|(range, kind)| {
-            let style = HighlightStyle {
-                color: Some(rgb(theme::syntax(kind)).into()),
-                ..HighlightStyle::default()
-            };
-            (range, style)
-        })
-        .collect();
-    let number = format!("{:>width$}", line + 1, width = doc.digits);
+/// Lays out `text` in the code font, to measure positions in a drawn line.
+fn shape(window: &Window, text: String, font_size: Pixels) -> ShapedLine {
+    let runs = [TextRun {
+        len: text.len(),
+        font: mono_font(),
+        color: rgb(theme::CODE).into(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    }];
+    window
+        .text_system()
+        .shape_line(SharedString::from(text), font_size, &runs, None)
+}
+
+/// The drawn text of the caret's line, with any composing text, and the caret's byte in it.
+fn caret_line(doc: &Doc, marked: Option<&str>) -> (String, usize) {
+    let head = doc.editing.selection().head;
+    let source = doc.line(head.line);
+    let painted = lines::paint_line(source, &[]);
+    let at = lines::drawn_col(source, head.col);
+    match marked {
+        Some(marked) => {
+            let (painted, range) = lines::with_marked(painted, at, marked);
+            (painted.text, range.end)
+        }
+        None => (painted.text, at),
+    }
+}
+
+/// What every drawn line shares.
+struct RowLook<'a> {
+    height: Pixels,
+    digits: usize,
+    selection: Selection,
+    marked: Option<&'a str>,
+    /// Caret position in its line, when the caret is drawn this frame.
+    caret: Option<Pixels>,
+}
+
+/// Draws one line: its number, its colored text, the selection, and the caret.
+fn row(doc: &Doc, line: usize, look: &RowLook<'_>) -> AnyElement {
+    let source = doc.line(line);
+    let spans = doc.painting.line(u32::try_from(line).unwrap_or(u32::MAX));
+    let mut painted = lines::paint_line(source, spans);
+    let head = look.selection.head;
+    let mut marks: Vec<(Range<usize>, HighlightStyle)> = Vec::with_capacity(1);
+    match look.marked {
+        Some(marked) if head.line == line => {
+            let (with, range) =
+                lines::with_marked(painted, lines::drawn_col(source, head.col), marked);
+            painted = with;
+            marks.push((range, underline()));
+        }
+        _ => {
+            if let Some(range) = selected(source, line, look.selection, &mut painted.text) {
+                let style = HighlightStyle {
+                    background_color: Some(rgb(theme::SELECTION).into()),
+                    ..HighlightStyle::default()
+                };
+                marks.push((range, style));
+            }
+        }
+    }
+    let colors = painted.runs.into_iter().map(|(range, kind)| {
+        let style = HighlightStyle {
+            color: Some(rgb(theme::syntax(kind)).into()),
+            ..HighlightStyle::default()
+        };
+        (range, style)
+    });
+    let highlights: Vec<_> = combine_highlights(colors, marks).collect();
+    let caret = look.caret.filter(|_| head.line == line).map(|x| {
+        div()
+            .absolute()
+            .top_0()
+            .left(x)
+            .w(px(CARET_WIDTH))
+            .h(look.height)
+            .bg(rgb(theme::TEXT))
+    });
+    let number = format!("{:>width$}", line + 1, width = look.digits);
     div()
         .flex()
-        .h(height)
+        .h(look.height)
         .whitespace_nowrap()
         .child(
             div()
                 .flex_none()
-                .pl_3()
-                .pr_4()
+                .pl(px(GUTTER_PAD.0))
+                .pr(px(GUTTER_PAD.1))
                 .text_color(rgb(theme::GUTTER))
                 .child(SharedString::from(number)),
         )
-        .child(StyledText::new(SharedString::from(painted.text)).with_highlights(highlights))
+        .child(
+            div()
+                .relative()
+                .child(
+                    StyledText::new(SharedString::from(painted.text)).with_highlights(highlights),
+                )
+                .children(caret),
+        )
         .into_any_element()
+}
+
+/// The drawn bytes of `line` inside the selection; a selected line break adds a space to `text`.
+fn selected(
+    source: &str,
+    line: usize,
+    selection: Selection,
+    text: &mut String,
+) -> Option<Range<usize>> {
+    let (start, end) = selection.range();
+    if start == end || line < start.line || line > end.line {
+        return None;
+    }
+    let from = if line == start.line {
+        lines::drawn_col(source, start.col)
+    } else {
+        0
+    };
+    let to = if line == end.line {
+        lines::drawn_col(source, end.col)
+    } else {
+        text.push(' ');
+        text.len()
+    };
+    (from < to).then_some(from..to)
+}
+
+fn underline() -> HighlightStyle {
+    HighlightStyle {
+        underline: Some(UnderlineStyle {
+            thickness: px(1.0),
+            color: None,
+            wavy: false,
+        }),
+        ..HighlightStyle::default()
+    }
 }
 
 fn badge(label: &'static str) -> impl IntoElement {
@@ -400,6 +750,22 @@ fn badge(label: &'static str) -> impl IntoElement {
         .rounded_sm()
         .bg(rgb(theme::SURFACE))
         .child(label)
+}
+
+fn notice_line(words: String, error: bool) -> AnyElement {
+    let (background, color) = if error {
+        (theme::RED_BG, theme::RED_TEXT)
+    } else {
+        (theme::TAG_AMBER, theme::AMBER)
+    };
+    div()
+        .px_3()
+        .py_1()
+        .text_xs()
+        .bg(rgb(background))
+        .text_color(rgb(color))
+        .child(words)
+        .into_any_element()
 }
 
 fn hint(message: String) -> AnyElement {
@@ -416,6 +782,7 @@ mod tests {
     use krill_protocol::errors::FS_BINARY;
     use krill_protocol::rpc::RpcError;
 
+    use super::buffer::Pos;
     use super::*;
 
     fn rpc(message: &str, data: Option<serde_json::Value>) -> ClientError {
@@ -463,7 +830,7 @@ mod tests {
     #[test]
     fn documents_split_into_lines_and_pick_highlighting() {
         let doc = Doc::new("/r/a.rs", opened("fn main() {}\r\n\tlet 한 = 1;\n"));
-        assert_eq!(doc.line_count, 3);
+        assert_eq!(doc.line_count(), 3);
         assert_eq!(doc.line(0), "fn main() {}");
         assert_eq!(doc.line(1), "\tlet 한 = 1;");
         assert_eq!(doc.line(2), "");
@@ -488,8 +855,11 @@ mod tests {
     fn a_ten_thousand_line_file_highlights_only_the_asked_lines() {
         let source = "fn f() -> u32 { 1 }\n".repeat(10_000);
         let mut doc = Doc::new("/r/long.rs", opened(&source));
-        assert_eq!(doc.line_count, 10_001);
-        let (seq, lines) = doc.painting.want(&(5_000..5_040), doc.line_count).unwrap();
+        assert_eq!(doc.line_count(), 10_001);
+        let (seq, lines) = doc
+            .painting
+            .want(&(5_000..5_040), doc.line_count())
+            .unwrap();
         let spans = doc
             .highlighter
             .as_ref()
@@ -499,5 +869,51 @@ mod tests {
         assert!(doc.painting.receive(spans));
         assert_ne!(doc.painting.line(5_000), []);
         assert_eq!(doc.painting.line(100), []);
+    }
+
+    #[test]
+    fn edits_reach_the_highlighter_incrementally() {
+        let mut doc = Doc::new("/r/a.rs", opened("fn a() {}\n"));
+        doc.editing.place(Pos::new(1, 0), false);
+        let changes = doc.editing.insert(
+            "let s = \"x\";",
+            history::EditKind::Other,
+            std::time::Instant::now(),
+        );
+        doc.changed(&changes);
+        assert_eq!(doc.line_count(), 2);
+        let (seq, lines) = doc.painting.want(&(0..2), doc.line_count()).unwrap();
+        let spans = doc
+            .highlighter
+            .as_ref()
+            .unwrap()
+            .spans(seq, lines.start, lines.end - 1);
+        assert_eq!(spans.version, 1);
+        assert!(doc.painting.receive(spans));
+        // The new line is colored: `let` is a keyword.
+        assert_ne!(doc.painting.line(1), []);
+        doc.reset("plain".to_owned());
+        assert_eq!(doc.line(0), "plain");
+        assert_eq!(doc.highlight_version, 2);
+    }
+
+    #[test]
+    fn selections_mark_drawn_bytes_and_line_breaks() {
+        let selection = Selection {
+            anchor: Pos::new(0, 1),
+            head: Pos::new(2, 1),
+            goal: None,
+        };
+        // The text passed in is the drawn one, with the tab expanded.
+        let mut first = "    ab".to_owned();
+        assert_eq!(selected("\tab", 0, selection, &mut first), Some(4..7));
+        assert_eq!(first, "    ab ");
+        let mut middle = String::new();
+        assert_eq!(selected("", 1, selection, &mut middle), Some(0..1));
+        let mut last = "xyz".to_owned();
+        assert_eq!(selected("xyz", 2, selection, &mut last), Some(0..1));
+        assert_eq!(last, "xyz");
+        let mut outside = "q".to_owned();
+        assert_eq!(selected("q", 3, selection, &mut outside), None);
     }
 }
