@@ -26,7 +26,7 @@ use crate::{meter_model, theme};
 const OPEN_TIMEOUT: Duration = Duration::from_secs(10);
 /// How long one request may take.
 const CALL_TIMEOUT: Duration = Duration::from_secs(15);
-/// How often remote connections are read again; reset times redraw with it.
+/// How often remote connections are read again.
 const POLL: Duration = Duration::from_secs(30);
 
 /// A message from the subscription thread.
@@ -117,12 +117,17 @@ impl Meter {
 
     fn load_remote(&self, cx: &mut Context<'_, Self>) {
         self.call(REMOTE_STATUS, Value::Null, cx, |this, result, cx| {
-            this.remote = result
+            let remote = result
                 .ok()
                 .and_then(|value| serde_json::from_value::<RemoteStatusResult>(value).ok())
                 .filter(|status| status.enabled)
                 .map(|status| status.connections);
-            cx.notify();
+            // Every frame drawn costs transient GPU memory, so an unchanged
+            // count must not redraw the window.
+            if remote != this.remote {
+                this.remote = remote;
+                cx.notify();
+            }
         });
     }
 

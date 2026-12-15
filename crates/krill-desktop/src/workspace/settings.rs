@@ -3,6 +3,8 @@
 use gpui::{
     AnyElement, Context, FontWeight, MouseButton, SharedString, Window, div, prelude::*, px, rgb,
 };
+use std::time::Duration;
+
 use krill_client::Client;
 use krill_client::machines::{MachineInfo, MachineKind};
 use krill_protocol::api::{Empty, TermId};
@@ -21,6 +23,9 @@ use crate::theme;
 
 /// Restore delays offered in General, in minutes; `None` keeps the phone size.
 const POLICY_CHOICES: [Option<u32>; 4] = [None, Some(1), Some(5), Some(30)];
+
+/// How often the AI usage page redraws its reset times.
+const USAGE_TICK: Duration = Duration::from_secs(30);
 
 /// Which settings page is showing.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -50,6 +55,8 @@ pub(super) struct Settings {
     pub(super) push: super::notify::PushPage,
     /// The language section of the General page.
     pub(super) language: super::language::LanguageState,
+    /// Whether the AI usage page's reset countdown timer runs.
+    usage_ticking: bool,
 }
 
 impl Settings {
@@ -123,6 +130,7 @@ impl Workspace {
             ..Settings::default()
         });
         self.load_policy(window, cx);
+        self.tick_usage(cx);
         cx.notify();
     }
 
@@ -139,7 +147,42 @@ impl Workspace {
         if page == Page::Notify {
             self.load_push(cx);
         }
+        self.tick_usage(cx);
         cx.notify();
+    }
+
+    /// Redraws the AI usage page every [`USAGE_TICK`] while it shows, so reset times count down.
+    ///
+    /// Only this page shows times that age; redrawing the whole window on a timer
+    /// otherwise costs about 100 MB of transient GPU memory per frame on macOS.
+    fn tick_usage(&mut self, cx: &mut Context<'_, Self>) {
+        let Some(settings) = self.settings.as_mut() else {
+            return;
+        };
+        if settings.page != Page::Usage || settings.usage_ticking {
+            return;
+        }
+        settings.usage_ticking = true;
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(USAGE_TICK).await;
+            while this.update(cx, Self::usage_tick).unwrap_or(false) {
+                cx.background_executor().timer(USAGE_TICK).await;
+            }
+        })
+        .detach();
+    }
+
+    /// Redraws the AI usage page if it still shows; returns whether to keep ticking.
+    fn usage_tick(&mut self, cx: &mut Context<'_, Self>) -> bool {
+        let Some(settings) = self.settings.as_mut() else {
+            return false;
+        };
+        let shown = settings.page == Page::Usage;
+        settings.usage_ticking = shown;
+        if shown {
+            cx.notify();
+        }
+        shown
     }
 
     /// Reads the computer default policy of the shown machine.
