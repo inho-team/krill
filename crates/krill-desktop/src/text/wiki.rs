@@ -154,6 +154,12 @@ pub fn more(count: usize) -> String {
     )
 }
 
+/// Link after the waiting batch notice that opens it in the Inbox.
+pub const REVIEW_BATCH: T = T {
+    ko: "Inbox에서 검토하기",
+    en: "Review in Inbox",
+};
+
 /// Notice about a change batch waiting for review.
 #[must_use]
 pub fn pending_batch(id: i64) -> String {

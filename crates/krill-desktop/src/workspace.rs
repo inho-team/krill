@@ -187,6 +187,9 @@ impl Workspace {
                 if let Some(updates) = started.take_updates() {
                     listen(updates, self.fleet.epoch, window, cx);
                 }
+                if let Some(signals) = started.take_signals() {
+                    files::listen_inbox(signals, self.fleet.epoch, window, cx);
+                }
                 self.machine = Some(started);
                 let _: bool = self.banner.now(None);
             }
@@ -252,6 +255,7 @@ impl Workspace {
         self.drop_stale_rename();
         self.sync_views(window, cx);
         self.sync_files(window, cx);
+        self.sync_inbox_count(cx);
         self.sync_panel(window, cx);
         self.sync_meter(cx);
         self.load_branch(cx);

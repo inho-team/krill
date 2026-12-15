@@ -78,6 +78,7 @@ impl Workspace {
             catalog_error: self.sidebar.catalog.error.as_deref(),
             terms: &self.terms,
             selected: self.focused_term(),
+            inbox: self.inbox_count(),
             machine: MachineRow {
                 name: self.fleet.active_info().map_or_else(
                     || text::workspace::NO_MACHINE.get().to_owned(),

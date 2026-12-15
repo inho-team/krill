@@ -18,6 +18,8 @@ pub mod fuzzy;
 pub mod git_graph;
 pub mod git_panel;
 pub mod grid;
+pub mod inbox;
+pub mod inbox_view;
 pub mod input;
 pub mod keys;
 pub mod machine;

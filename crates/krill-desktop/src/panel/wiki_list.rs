@@ -4,9 +4,9 @@ use std::ops::Range;
 
 use gpui::{AnyElement, Context, IntoElement, div, prelude::*, px, rgb, uniform_list};
 
-use super::Panel;
 use super::view::{button, hint};
 use super::wiki::{AddForm, Listing, WikiTab};
+use super::{Panel, PanelEvent};
 use crate::text;
 use crate::theme;
 use crate::wiki::{AddKind, Row};
@@ -48,10 +48,7 @@ impl Panel {
             .child(head)
             .children(self.render_notice())
             .children(tab.form.as_ref().map(|form| render_form(form, cx)))
-            .children(
-                tab.pending
-                    .map(|id| line(text::wiki::pending_batch(id), theme::AMBER)),
-            )
+            .children(tab.pending.map(|id| pending_line(id, cx)))
             .children(status(tab))
             .child(
                 uniform_list(
@@ -113,6 +110,25 @@ fn status(tab: &WikiTab) -> Option<AnyElement> {
     }
 }
 
+/// The line about a batch waiting for review; pressing it opens the batch in the Inbox.
+fn pending_line(id: i64, cx: &mut Context<'_, Panel>) -> AnyElement {
+    div()
+        .id("wiki-pending-batch")
+        .px_3()
+        .py_0p5()
+        .text_xs()
+        .text_color(rgb(theme::AMBER))
+        .cursor_pointer()
+        .hover(|line| line.bg(rgb(theme::HOVER)))
+        .child(format!(
+            "{} · {}",
+            text::wiki::pending_batch(id),
+            text::wiki::REVIEW_BATCH.get()
+        ))
+        .on_click(cx.listener(move |_, _, _, cx| cx.emit(PanelEvent::ReviewBatch(id))))
+        .into_any_element()
+}
+
 fn line(words: String, color: u32) -> AnyElement {
     div()
         .px_3()
@@ -126,6 +142,7 @@ fn line(words: String, color: u32) -> AnyElement {
 fn render_row(index: usize, row: &Row, cx: &mut Context<'_, Panel>) -> AnyElement {
     div()
         .id(("wiki-row", index))
+        .w_full()
         .flex()
         .flex_col()
         .justify_center()

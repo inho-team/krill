@@ -169,6 +169,8 @@ pub enum PanelEvent {
     },
     /// Wiki pages may have changed, so open page tabs read again.
     WikiChanged,
+    /// The user wants to review this wiki batch in the Inbox.
+    ReviewBatch(i64),
 }
 
 /// The Git panel.

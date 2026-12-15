@@ -9,10 +9,12 @@
 //! open file view and lives only while a file tab is open; views are made after
 //! it is registered, so no event between `doc.open` and the subscription is lost.
 //!
-//! Wiki page tabs ([`wiki`]) share the tab list but not the subscription.
+//! Wiki page tabs ([`wiki`]) and the Inbox tab ([`inbox`]) share the tab list
+//! but not the subscription.
 
 mod closing;
 mod feed;
+mod inbox;
 mod wiki;
 
 use std::collections::{BTreeMap, HashMap};
@@ -31,6 +33,7 @@ use krill_protocol::lsp::{LSP_REPLY, LspReplyError, LspReplyParams};
 use super::Workspace;
 use crate::file_tabs::{self, CloseConfirm, FileTabs};
 use crate::file_view::{FileView, FileViewEvent, Jump};
+use crate::inbox::is_tab as is_inbox;
 use crate::tab_row::{TabItem, TabKind};
 use crate::text;
 use crate::theme;
@@ -56,6 +59,15 @@ pub(super) struct OpenFiles {
     pub(super) missing_servers: BTreeMap<String, String>,
     /// Wiki page tabs by tab id, with their views.
     wiki: HashMap<String, wiki::WikiTab>,
+    /// The Inbox view and the open-item count.
+    pub(super) inbox: inbox::InboxState,
+}
+
+pub(super) use inbox::listen_inbox;
+
+/// Whether tab id `id` is kept by this client alone rather than a daemon document.
+fn client_tab(id: &str) -> bool {
+    PageRef::is_key(id) || is_inbox(id)
 }
 
 impl OpenFiles {
@@ -65,6 +77,9 @@ impl OpenFiles {
             .tabs
             .retain_spaces(|id| layout.spaces.iter().any(|space| space.id == id));
         for path in gone {
+            if is_inbox(&path) {
+                self.inbox.close();
+            }
             let _closed = self.views.remove(&path);
             let _page = self.wiki.remove(&path);
         }
@@ -177,6 +192,9 @@ impl Workspace {
         cx: &mut Context<'_, Self>,
     ) {
         if self.files.tabs.close(space, path) {
+            if is_inbox(path) {
+                self.files.inbox.close();
+            }
             let _closed = self.files.views.remove(path);
             let _page = self.files.wiki.remove(path);
         }
@@ -204,19 +222,24 @@ impl Workspace {
             .views
             .retain(|_, (opened, _, _)| *opened == generation);
         self.drop_stale_wiki();
+        self.drop_stale_inbox();
+        self.settle_loose_inbox();
         let shown = self.shown_file().map(str::to_owned);
         if let Some(key) = shown.as_deref().filter(|id| PageRef::is_key(id)) {
             self.sync_wiki(key, window, cx);
         }
-        if !self.files.tabs.any(|id| !PageRef::is_key(id)) {
-            // Wiki pages need no document events.
+        if shown.as_deref().is_some_and(is_inbox) || self.loose_inbox() {
+            self.sync_inbox(cx);
+        }
+        if !self.files.tabs.any(|id| !client_tab(id)) {
+            // Wiki pages and the Inbox need no document events.
             self.files.feed = None;
             return;
         }
         if !self.feed_ready(window, cx) {
             return;
         }
-        let Some(path) = shown.filter(|id| !PageRef::is_key(id)) else {
+        let Some(path) = shown.filter(|id| !client_tab(id)) else {
             return;
         };
         if !self.files.views.contains_key(&path) {
@@ -384,6 +407,9 @@ impl Workspace {
                 if PageRef::is_key(path) {
                     return self.wiki_tab_item(path, selected);
                 }
+                if is_inbox(path) {
+                    return self.inbox_tab_item(selected);
+                }
                 TabItem {
                     id: path.clone(),
                     title: file_tabs::title(path).to_owned(),
@@ -402,17 +428,49 @@ impl Workspace {
 
     /// Draws the shown file, or `None` when a daemon tab is on screen.
     pub(super) fn render_file(&self) -> Option<AnyElement> {
-        let shown = self.shown_file()?;
+        let Some(shown) = self.shown_file() else {
+            return self.render_loose_inbox();
+        };
         if PageRef::is_key(shown)
             && let Some(view) = self.wiki_view(shown)
+        {
+            return Some(view.into_any_element());
+        }
+        if is_inbox(shown)
+            && let Some(view) = self.inbox_view()
         {
             return Some(view.into_any_element());
         }
         if let Some(view) = self.shown_file_view() {
             return Some(view.into_any_element());
         }
-        let notice = if self.phase == Phase::Live {
+        let notice = if self.phase == Phase::Live && is_inbox(shown) {
+            text::inbox::LOADING.get()
+        } else if self.phase == Phase::Live {
             text::editor::OPENING.get()
+        } else {
+            text::workspace::DISCONNECTED.get()
+        };
+        Some(
+            div()
+                .p_3()
+                .text_sm()
+                .text_color(rgb(theme::MUTED))
+                .child(notice)
+                .into_any_element(),
+        )
+    }
+
+    /// Draws the Inbox that fills the middle while no space is selected.
+    fn render_loose_inbox(&self) -> Option<AnyElement> {
+        if !self.loose_inbox() {
+            return None;
+        }
+        if let Some(view) = self.inbox_view() {
+            return Some(view.into_any_element());
+        }
+        let notice = if self.phase == Phase::Live {
+            text::inbox::LOADING.get()
         } else {
             text::workspace::DISCONNECTED.get()
         };

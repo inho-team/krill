@@ -44,6 +44,8 @@ pub enum Command {
     OpenFilePicker,
     /// Opens the project search of the right panel.
     FindInProject,
+    /// Opens the Inbox tab.
+    OpenInbox,
     /// Opens a file tab, at a place in the file when one is given.
     OpenFile {
         /// Absolute path on the daemon's machine.
@@ -200,6 +202,12 @@ fn app_entries(has_space: bool) -> Vec<Entry> {
         Group::App,
         text::search::FIND_IN_PROJECT.get().to_owned(),
         Command::FindInProject,
+    ));
+    app.push(entry(
+        "inbox".to_owned(),
+        Group::App,
+        text::inbox::OPEN.get().to_owned(),
+        Command::OpenInbox,
     ));
     if has_space {
         app.push(entry(
@@ -590,6 +598,7 @@ mod tests {
                 "이동…",
                 "파일 열기…",
                 "프로젝트에서 찾기…",
+                "Inbox 열기",
                 "새 탭",
                 "새 공간",
                 "사이드바 접기·펴기",
@@ -610,6 +619,13 @@ mod tests {
         // A match at the start outranks one further in.
         let rows = palette_rows(&entries, "이");
         assert_eq!(titles(&rows), ["# 앱", "이동…", "사이드바 접기·펴기"]);
+    }
+
+    #[test]
+    fn 공간이_없어도_팔레트에서_inbox를_연다() {
+        let entries = palette_entries(&[], &[], &[], false);
+        let rows = palette_rows(&entries, "inbox");
+        assert_eq!(titles(&rows), ["# 앱", "Inbox 열기"]);
     }
 
     #[test]

@@ -33,6 +33,36 @@
 - 봇 대화 원문 보관
 - 보류: Linux 검증, macOS Developer ID 서명, Windows computer use(2026-12-13 사용자 재확인)
 
+## 2026-12-16 Rust 데스크톱 E6 Inbox
+
+[E 계획](../superpowers/plans/2026-12-14-krill-desktop-design.md#e-tasks)의 E6이다. Inbox 항목 목록·상세·완료, 결정 답하기, 위키 묶음 검토·적용·거절, 봇 메모리 제안 승인·거절, 사본 편집 처리를 더했다. 데몬·프로토콜은 바꾸지 않았고 새 외부 크레이트도 없다(`Cargo.lock` 변화 없음).
+- **자리:** 가운데 칸의 탭 종류 「Inbox」(아이콘 `✉`) 하나에 왼쪽 목록(320px)과 오른쪽 상세를 둔다. 묶음 diff와 결정 질문은 넓은 칸에서 읽어야 하고 오른쪽 패널은 목록 하나로도 좁기 때문이다. 파일 탭 목록에 `inbox:` id로 넣어 열고 닫는 길을 같이 쓰고, Inbox는 공간에 속하지 않아 보기는 연결마다 하나다. 여는 길은 사이드바 머리와 접힌 레일의 `✉` 단추(열린 항목 수 빨간 배지, 99+), 팔레트 「Inbox 열기」, 위키 패널의 「승인을 기다리는 위키 묶음 #N · Inbox에서 검토하기」 줄이다.
+- **목록·상세:** `bots.inbox_list`(500개, 새것부터)를 `uniform_list`로 그리고 「완료 보기/숨기기」·「↻ 새로 고침」을 둔다. 검토가 필요한 항목은 빨간 점이다. 상세는 종류 · 봇 · 시각, 본문(20,000글자), 참조(티켓·작업·일정·메시지)와 「완료」(`bots.inbox_done`)다.
+- **결정:** `orch.decision_show`로 질문·배경·선택지·추천을 읽고, 질문마다 선택지나 「직접 입력」을 골라 「답변 보내기」, 또는 「추천대로 답하기」로 `orch.decision_answer`(`expected_version`)를 보낸다. 닫힘·버전 충돌이면 다시 읽고 알린다.
+- **위키 묶음:** `wiki.batch_show`의 변경마다 체크(뺄 경로)·종류·이유·diff 펼치기, 버린 제안 목록을 보인다. 「N건 적용하기」(`wiki.batch_apply`, `exclude`)는 결과(적용·뺌·충돌)를 보이고, 「거절」(`wiki.batch_reject`)은 두 번 눌러야 보낸다.
+- **봇 메모리:** 모든 봇의 `bots.memory_show` 제안을 봇별로 묶어 승인·거절을 고르고 「결정 보내기(N건)」로 `bots.memory_decide`. 깨진 메모리 항목은 이유를 보인다.
+- **사본 편집:** `wiki_edit_id`가 있는 위키 충돌 항목에 「계속 보관」·「주인 쪽 내용으로 되돌리기」(`wiki.edit_resolve`). 되돌리기는 확인 줄에서 한 번 더 누른다.
+- **갱신과 메모리:** 구독을 더하지 않는다. `Machine`의 watch 듣개가 `inbox`·`wiki`·`wiki.synced`·`missed` 이벤트 줄을 골라 넘기고, 배지는 연결 때와 `inbox`·`missed` 때만 센다. Inbox 보기가 열려 있으면 같은 신호로 목록과 고른 항목을 다시 읽는다. 쉬는 동안 다시 그리는 타이머는 없다. diff는 변경마다 400줄, 묶음 4,000줄, 줄당 400글자, 메모리 제안 200개에서 자르고, 모든 공간에서 Inbox 탭을 닫거나 연결이 바뀌면 보기를 버린다. 자세한 차이는 계획의 "E6에서 계획과 달라진 점"에 적었다.
+
+**확인:**
+- 시험: 항목 응답 해석(모르는 종류·잘못된 값·상한·정렬), 종류 → 상세(요약·사본 편집·묶음·메모리·깨진 메모리·결정)와 검토 필요, 참조 줄, 사용자 키 인자, 이벤트 줄 → 신호, 오류 코드 → 문구, 결정 남은 질문·추천 없는 질문·답 → `DecisionPick`(직접 입력 조건)·답 인자·저장 문구, 묶음 변경·diff 줄 상한(묶음 전체 예산)·뺄 경로 → `exclude`·거절 인자·상태 문구, 메모리 보낼 제안·결정 인자·결과 반영·고른 것 정리, 사본 편집 인자, 배지(99+), 팔레트 항목, 탭 종류. `krill-desktop` 단위 시험 386개(E5보다 27개 늘었다).
+- `scripts/check-rust.sh` 통과(시험 2,376개(앱 확인 수정 뒤) 통과, 실패 0, 무시 7). `cargo build --release --locked -p krill-desktop` 경고 0.
+- 격리 데몬 앱 확인: ✉ 배지 4 → 「Inbox · 4」 탭, 알림 「완료」 뒤 배지 감소와 「완료 보기」로 완료 항목 다시 보임, 봇 메모리 「승인」 → 「결정 보내기」로 helper `MEMORY.md`에 반영, 위키 묶음(변경 3건, 600줄 페이지는 400줄에서 「길어서 앞부분만 보여요」)에서 하나를 빼고 「2건 적용하기」 → 「적용 2건 · 제외 1건 · 충돌 0건」과 페이지 두 개 생성, CLI로 새 묶음을 넣으면 배지와 목록이 바로 바뀜, 새 묶음 「거절」 두 번 → 「묶음을 거절했어요」(파일 없음), 결정(추천 있는 질문·추천 없는 질문·선택지 없는 질문)에 선택지 둘과 직접 입력으로 「답변 보내기」 → 「모든 답변을 저장했어요」. Inbox 탭을 닫은 뒤 60초 유휴 87 MB(에이전트 터미널 셋)로 흔들림 없음.
+- 앱 확인에서 고친 것: 데스크톱이 hello에 `client_kind: "desktop"`을 보내지 않아 데몬이 승인(묶음 적용·거절, 봇 메모리 결정)을 거절했다(Flutter 브리지는 보낸다). 로컬 연결을 `Client::connect_as(.., Some("desktop"))`로 바꿨다. 긴 묶음에서 아래 단추 줄이 화면 밖으로 밀렸다(Inbox 보기가 탭 줄 높이만큼 넘침, `min_h_0`·`overflow_hidden`). ✉ 단추가 들어가며 사이드바 머리의 「+」가 밀려났다. 공간이 없으면 Inbox가 열리지 않았다(이제 탭 없이 가운데 칸 전체에 보인다). 빈 상세 안내 여백과 목록 줄 배경 폭(E5 위키 목록 포함).
+- 확인하지 못한 것: 공간이 없을 때의 Inbox(시험 데몬에 이미 공간이 있었다, 순수 시험만), 깨진 봇 메모리·위키 충돌·사본 편집 항목, 「추천대로 답하기」, 레일 배지와 팔레트 「Inbox 열기」, 영어 문구.
+
+**앱 확인 순서(격리 데몬):**
+1. 격리 환경: 첫 `krill` 호출 전에 `HOME`·`KRILL_HOME`·`KRILL_SESSION`·`KRILL_BOTS_DIR`·`KRILL_WIKI_DIR`·`KRILL_HOSTS_DIR`를 모두 `/tmp/krill-e6/…`로 내보낸다. 첫 호출이 데몬을 띄운다. 결정용 에이전트는 가짜 `claude` 스크립트를 둔 폴더(`fakebin`)를 `PATH` 앞에 둔다. 앱도 같은 환경으로 띄운다.
+2. 시험 자료 만들기(호출하는 터미널은 `KRILL_TERMINAL_ID`, 0이면 사용자):
+   - 알림 항목: `krill bot create secretary --role secretary`, `krill bot open secretary --json`의 `home_terminal`을 `HOME_ID`로 두고 `KRILL_TERMINAL_ID=$HOME_ID krill notify --title … --body …`.
+   - 결정: `TID=$(PATH=fakebin:$PATH krill agent launch --agent claude)`, `krill orchestration --terminal $TID run-create --objective …`, `krill orchestration --terminal $TID decide --file decision.json`(`DecisionDraft`: `title`, `items[]`의 `question`·`context`·`options[key,label,tradeoff]`·`recommended`. 추천 없는 질문과 선택지 없는 질문을 하나씩 섞는다).
+   - 위키 묶음: `KRILL_TERMINAL_ID=$HOME_ID krill wiki propose --file batch.json`(`{"changes":[{"path":"pages/rust.md","op":"create","base_hash":null,"content":"+++\ntitle = \"Rust\"\n+++\n…","reason":"…"}],"dismiss":[]}`). 변경 두세 개와 긴 `content`를 넣어 diff 상한도 본다. CLI에는 묶음 적용이 없어 적용은 앱에서만 한다.
+   - 봇 메모리: `krill bot create helper`, helper의 `home_terminal`을 `HID`로 두고 `KRILL_TERMINAL_ID=$HID krill bot memory propose --section pref --add "새 규칙"`(사용자가 제안하면 바로 적용돼 항목이 생기지 않는다).
+   - 깨진 봇 메모리: `$KRILL_BOTS_DIR/helper/MEMORY.md`를 절 하나가 빠진 내용으로 바꾼 뒤, helper에게 맡긴 티켓을 만들어 `done`으로 바꾼다.
+   - 위키 충돌(사본 편집 id 없음): 페이지 파일을 먼저 만든 뒤 같은 경로를 만드는 묶음을 앱에서 적용한다.
+   - 사본 편집(`wiki_edit_id`가 있는 위키 충돌): 위키를 공유한 데몬 둘이 있어야 생겨 격리 데몬 하나로는 만들 수 없다. 데몬 쪽 흐름은 `cargo test -p krill-daemon --test rpc share::edits::rejected_edit_untouched_until_user_chooses`로, 앱 쪽 인자·갈래는 순수 시험으로 확인한다.
+3. 클릭 순서: 사이드바 머리 `✉`의 배지 수 → 누르면 가운데 「Inbox · N」 탭 → 알림 항목을 골라 본문·참조를 보고 「완료」 → 배지가 줄고 「완료 보기」를 누르면 완료한 항목으로 다시 보임 → 결정 항목에서 선택지·「직접 입력」을 고르고 「답변 보내기」, 남은 질문이 있으면 「추천대로 답하기」로 추천 없는 질문 안내 확인 → 위키 묶음 항목에서 변경 하나를 빼고 「변경 내용 보기」로 diff, 「N건 적용하기」 결과 확인 → 다른 묶음에서 「거절」을 두 번 눌러 거절 → 봇 메모리 항목에서 「승인」·「거절」을 고르고 「결정 보내기」 → 깨진 메모리 항목의 이유 → 위키 충돌 항목 「완료」 → 오른쪽 패널 「위키」 탭의 대기 묶음 줄을 눌러 Inbox에서 그 묶음이 열리는지 → 사이드바를 접어 레일의 `✉` 배지 → 팔레트 「Inbox 열기」 → 다른 CLI로 새 알림을 보내 배지와 열린 목록이 바로 바뀌는지 → Inbox 탭을 닫은 뒤 60초 유휴 메모리.
+
 ## 2026-12-16 Rust 데스크톱 E5 위키
 
 [E 계획](../superpowers/plans/2026-12-14-krill-desktop-design.md#e-tasks)의 E5다. 위키 목록·검색·보기와 메모·링크 넣기를 더했다. 데몬·프로토콜은 바꾸지 않았고 새 외부 크레이트도 없다(`Cargo.lock` 변화 없음).

@@ -56,6 +56,8 @@ pub enum TabKind {
     File,
     /// A wiki page kept by this client only, among the file tabs; its id is the page key.
     Wiki,
+    /// The Inbox, kept by this client only among the file tabs.
+    Inbox,
 }
 
 impl TabKind {
@@ -67,6 +69,7 @@ impl TabKind {
             Self::Agent => "◆",
             Self::File => "▤",
             Self::Wiki => "≡",
+            Self::Inbox => "✉",
         }
     }
 }
@@ -260,8 +263,8 @@ fn tab(
             .child(SharedString::from(item.title.clone()))
             .into_any_element(),
     };
-    // Wiki pages sit among the file tabs and are selected and closed like them.
-    let file = matches!(item.kind, TabKind::File | TabKind::Wiki);
+    // Wiki pages and the Inbox sit among the file tabs and are selected and closed like them.
+    let file = matches!(item.kind, TabKind::File | TabKind::Wiki | TabKind::Inbox);
     let close = item.selected.then(|| {
         let action = if file {
             ChromeAction::CloseFile(item.id.clone())
@@ -407,6 +410,7 @@ mod tests {
         assert_ne!(TabKind::File.icon(), TabKind::Shell.icon());
         assert_ne!(TabKind::File.icon(), TabKind::Agent.icon());
         assert_ne!(TabKind::Wiki.icon(), TabKind::File.icon());
+        assert_ne!(TabKind::Inbox.icon(), TabKind::Wiki.icon());
     }
 
     #[test]

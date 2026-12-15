@@ -60,6 +60,12 @@ pub fn daemon_exe(env: Option<OsString>, home: &Path) -> PathBuf {
     }
 }
 
+/// The kind this app names in its hello on local connections.
+///
+/// The daemon lets only a local connection that names the desktop app (or a paired device)
+/// approve wiki batches, curator changes and bot memory proposals.
+const CLIENT_KIND: Option<&str> = Some("desktop");
+
 /// Returns a connector for the session named by `KRILL_HOME` and `KRILL_SESSION`.
 ///
 /// Each call of the connector starts the daemon if it is not running.
@@ -78,7 +84,7 @@ pub fn connector() -> Result<Connector, DesktopError> {
         paths,
         daemon_exe(std::env::var_os("KRILL_DAEMON_EXE"), &home),
     );
-    Ok(Box::new(move || Client::connect(&options)))
+    Ok(Box::new(move || Client::connect_as(&options, CLIENT_KIND)))
 }
 
 /// Connects to the session at `paths`, starting `daemon_exe` if needed.
@@ -86,7 +92,7 @@ pub fn connector() -> Result<Connector, DesktopError> {
 /// # Errors
 /// Returns [`DesktopError::Connect`] when the daemon cannot be reached.
 pub fn connect_at(paths: SessionPaths, daemon_exe: PathBuf) -> Result<Client, DesktopError> {
-    Client::connect(&ConnectOptions::new(paths, daemon_exe))
+    Client::connect_as(&ConnectOptions::new(paths, daemon_exe), CLIENT_KIND)
         .map_err(|error| DesktopError::Connect(error.to_string()))
 }
 
