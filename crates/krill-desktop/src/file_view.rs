@@ -9,6 +9,9 @@
 //! the editing lease is taken on the first edit, and changes go out in order as
 //! `doc.change` batches. The caret blinks only for a while after input, so an
 //! idle editor asks for no frames.
+//!
+//! The workspace routes the daemon's document events here (`FileView::doc_event`):
+//! other devices' edits, lease moves, and disk changes show without a call of our own.
 
 mod blink;
 mod buffer;
@@ -18,6 +21,7 @@ mod input;
 mod keymap;
 mod lines;
 mod motion;
+mod notices;
 mod remote;
 mod selection;
 mod sync;
@@ -36,9 +40,7 @@ use gpui::{
 use krill_client::{Client, ClientError};
 use krill_editor::highlight::{Highlighter, MAX_HIGHLIGHT_BYTES, MAX_HIGHLIGHT_LINES, Spans};
 use krill_protocol::api::Empty;
-use krill_protocol::editor::{
-    DOC_CLOSE, DOC_OPEN, DocDiskStatus, DocOpenResult, DocPathParams, Holder,
-};
+use krill_protocol::editor::{DOC_CLOSE, DOC_OPEN, DocDiskStatus, DocOpenResult, DocPathParams};
 use krill_protocol::errors::{FS_FORBIDDEN, FS_TOO_LARGE, NOT_FOUND};
 use krill_protocol::text::Change;
 
@@ -53,7 +55,9 @@ use self::buffer::split_lines;
 use self::editing::Editing;
 use self::lines::{MAX_LINE_BYTES, Painting};
 use self::selection::Selection;
-use self::sync::{Blocked, Notice, SaveState, Sync};
+use self::sync::{SaveState, Sync};
+
+pub(crate) use self::sync::{Closing, DocEvent};
 
 /// How long `doc.open` may take; a large file crosses the connection once.
 const OPEN_TIMEOUT: Duration = Duration::from_secs(30);
@@ -80,7 +84,11 @@ struct Life {
 
 /// What the view shows.
 enum State {
-    Loading,
+    /// `doc.open` runs; `missed` notes document events that came meanwhile, so its
+    /// answer may be older than they are.
+    Loading {
+        missed: bool,
+    },
     Ready(Box<Doc>),
     Failed(String),
 }
@@ -93,8 +101,8 @@ struct Doc {
     digits: usize,
     /// Line that sets the scroll width: the longest one drawn.
     longest: usize,
-    /// Why the text shown is not what is on disk.
-    notice: Option<String>,
+    /// The daemon's spelling of the path, which its document events use.
+    canonical: String,
     /// `None` for files without a grammar or over the highlight limits.
     highlighter: Option<Arc<Highlighter>>,
     /// Version handed to the highlighter with each edit; it only needs to grow.
@@ -110,10 +118,11 @@ impl Doc {
         let line_count = editing.buffer().line_count();
         let highlightable = opened.text.len() <= MAX_HIGHLIGHT_BYTES
             && u32::try_from(line_count).is_ok_and(|count| count <= MAX_HIGHLIGHT_LINES);
-        let notice = opened.disk_status.map(|status| match status {
-            DocDiskStatus::Binary => text::editor::DISK_BINARY.get().to_owned(),
-            DocDiskStatus::TooLarge { size_bytes, .. } => text::editor::disk_too_large(size_bytes),
-        });
+        let canonical = if opened.path.is_empty() {
+            path.to_owned()
+        } else {
+            opened.path.clone()
+        };
         let highlighter = highlightable
             .then(|| Highlighter::for_path(path, opened.text))
             .flatten()
@@ -123,7 +132,7 @@ impl Doc {
             sync,
             digits: 1,
             longest: 0,
-            notice,
+            canonical,
             highlighter,
             highlight_version: 0,
             painting: Painting::default(),
@@ -169,6 +178,12 @@ impl Doc {
         self.measure();
     }
 
+    /// Applies another connection's `changes` to the text.
+    fn apply_remote(&mut self, changes: &[Change]) {
+        self.editing.apply_remote(changes);
+        self.changed(changes);
+    }
+
     /// Replaces the text with the daemon's `text`.
     fn reset(&mut self, text: String) {
         self.editing.reset(&text);
@@ -183,10 +198,21 @@ impl Doc {
 }
 
 /// What a [`FileView`] tells its owner.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FileViewEvent {
     /// The document gained or lost unsaved changes.
     DirtyChanged,
+    /// A close the user chose (save or discard) finished; the tab may close.
+    CloseReady,
+    /// Saving before a close failed; the tab stays open with the reason on screen.
+    CloseStopped,
+    /// The document moved on disk from the tab's path `from` to `to`.
+    Renamed {
+        /// The path the tab was opened with.
+        from: String,
+        /// The new path.
+        to: String,
+    },
 }
 
 /// Sizes measured in the last frame, for pointer hits and the IME window.
@@ -219,6 +245,8 @@ pub struct FileView {
     dragging: bool,
     /// Whether a short wait to batch edits before sending them is under way.
     pump_scheduled: bool,
+    /// The close the user chose, while its save or revert runs.
+    closing: Option<Closing>,
     geometry: Geometry,
     _font: Subscription,
 }
@@ -236,11 +264,7 @@ impl FileView {
         };
         cx.spawn(async move |this, cx| {
             let state = task.await;
-            drop(this.update(cx, |this, cx| {
-                this.state = state;
-                cx.emit(FileViewEvent::DirtyChanged);
-                cx.notify();
-            }));
+            drop(this.update(cx, |this, cx| this.opened(state, cx)));
         })
         .detach();
         let font = cx.observe_global::<TerminalFont>(|_, cx| cx.notify());
@@ -248,7 +272,7 @@ impl FileView {
             client,
             executor,
             path,
-            state: State::Loading,
+            state: State::Loading { missed: false },
             life,
             scroll: UniformListScrollHandle::new(),
             font_size: font_size::DEFAULT,
@@ -258,6 +282,7 @@ impl FileView {
             focused: false,
             dragging: false,
             pump_scheduled: false,
+            closing: None,
             geometry: Geometry::default(),
             _font: font,
         }
@@ -266,6 +291,35 @@ impl FileView {
     /// Whether the document has changes not yet saved to disk.
     pub fn is_dirty(&self) -> bool {
         matches!(&self.state, State::Ready(doc) if doc.sync.dirty())
+    }
+
+    /// Shows the `doc.open` answer, and reads the document again if events came meanwhile.
+    fn opened(&mut self, state: State, cx: &mut Context<'_, Self>) {
+        let missed = matches!(self.state, State::Loading { missed: true });
+        self.state = state;
+        cx.emit(FileViewEvent::DirtyChanged);
+        cx.notify();
+        if missed {
+            self.resync(cx);
+        }
+    }
+
+    /// The path the view was opened with, or moved to.
+    #[must_use]
+    pub fn path(&self) -> &str {
+        &self.path
+    }
+
+    /// Whether `path` names this view's document, in either the tab's or the daemon's spelling.
+    #[must_use]
+    pub fn has_path(&self, path: &str) -> bool {
+        self.path == path || matches!(&self.state, State::Ready(doc) if doc.canonical == path)
+    }
+
+    /// Whether closing should ask first: this view made changes that are not saved.
+    #[must_use]
+    pub fn needs_close_confirm(&self) -> bool {
+        matches!(&self.state, State::Ready(doc) if doc.sync.needs_close_confirm())
     }
 
     /// Gives keyboard focus to the editor.
@@ -410,7 +464,7 @@ impl FileView {
     fn render_header(&self) -> impl IntoElement + use<> {
         let doc = match &self.state {
             State::Ready(doc) => Some(doc),
-            State::Loading | State::Failed(_) => None,
+            State::Loading { .. } | State::Failed(_) => None,
         };
         let plain = doc.is_some_and(|doc| doc.highlighter.is_none());
         let read_only = doc.is_none_or(|doc| doc.sync.read_only());
@@ -439,66 +493,6 @@ impl FileView {
             .children(plain.then(|| badge(text::editor::PLAIN_TEXT.get())))
             .children(read_only.then(|| badge(text::editor::READ_ONLY.get())))
     }
-
-    /// The notice lines under the header: disk state, lease holder, and sync news.
-    fn render_notices(doc: &Doc, cx: &mut Context<'_, Self>) -> Vec<AnyElement> {
-        let mut notices = Vec::with_capacity(3);
-        notices.extend(doc.notice.clone().map(|words| notice_line(words, false)));
-        match doc.sync.blocked() {
-            Some(Blocked::Elsewhere(holder)) => notices.push(Self::render_elsewhere(&holder, cx)),
-            Some(Blocked::Broken(reason)) => {
-                notices.push(notice_line(text::editor::reload_failed(reason), true));
-            }
-            Some(Blocked::Busy) => {
-                notices.push(notice_line(text::editor::RELOADING.get().to_owned(), false));
-            }
-            Some(Blocked::ReadOnly) | None => {}
-        }
-        let news = doc.sync.notice().map(|notice| match notice {
-            Notice::Reloaded => text::editor::RELOADED.get().to_owned(),
-            Notice::LeaseLost => text::editor::LEASE_LOST.get().to_owned(),
-            Notice::Rejected(reason) => text::editor::edit_rejected(reason),
-        });
-        notices.extend(news.map(|words| notice_line(words, false)));
-        notices
-    }
-
-    /// The line that names who edits the file and offers to take editing over.
-    fn render_elsewhere(holder: &Holder, cx: &mut Context<'_, Self>) -> AnyElement {
-        let device = if holder.device == "local" {
-            text::editor::THIS_COMPUTER.get().to_owned()
-        } else {
-            holder.device.clone()
-        };
-        div()
-            .flex()
-            .items_center()
-            .gap_2()
-            .px_3()
-            .py_1()
-            .text_xs()
-            .bg(rgb(theme::TAG_AMBER))
-            .text_color(rgb(theme::AMBER))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .child(text::editor::editing_elsewhere(&device)),
-            )
-            .child(
-                div()
-                    .id("take-over")
-                    .flex_none()
-                    .px_2()
-                    .rounded_sm()
-                    .bg(rgb(theme::LINE2))
-                    .text_color(rgb(theme::TEXT))
-                    .cursor_pointer()
-                    .child(text::editor::TAKE_OVER.get())
-                    .on_click(cx.listener(|this, _, _, cx| this.take_over(cx))),
-            )
-            .into_any_element()
-    }
 }
 
 impl Render for FileView {
@@ -508,9 +502,9 @@ impl Render for FileView {
         self.measure(window);
         self.request_spans(window, cx);
         let (notices, body) = match &self.state {
-            State::Loading => (Vec::new(), hint(text::editor::OPENING.get().to_owned())),
+            State::Loading { .. } => (Vec::new(), hint(text::editor::OPENING.get().to_owned())),
             State::Failed(reason) => (Vec::new(), hint(reason.clone())),
-            State::Ready(doc) => (Self::render_notices(doc, cx), self.render_lines(doc, cx)),
+            State::Ready(doc) => (notices::render(doc, cx), self.render_lines(doc, cx)),
         };
         div()
             .flex()
@@ -548,7 +542,7 @@ fn open(client: &Client, path: &str, life: &Life) -> State {
             life.opened.store(true, Ordering::SeqCst);
             if life.closed.load(Ordering::SeqCst) {
                 close(client, params.path);
-                return State::Loading;
+                return State::Loading { missed: false };
             }
             State::Ready(Box::new(Doc::new(path, opened)))
         }
@@ -752,22 +746,6 @@ fn badge(label: &'static str) -> impl IntoElement {
         .child(label)
 }
 
-fn notice_line(words: String, error: bool) -> AnyElement {
-    let (background, color) = if error {
-        (theme::RED_BG, theme::RED_TEXT)
-    } else {
-        (theme::TAG_AMBER, theme::AMBER)
-    };
-    div()
-        .px_3()
-        .py_1()
-        .text_xs()
-        .bg(rgb(background))
-        .text_color(rgb(color))
-        .child(words)
-        .into_any_element()
-}
-
 fn hint(message: String) -> AnyElement {
     div()
         .p_3()
@@ -838,7 +816,8 @@ mod tests {
         assert_eq!(doc.digits, 1);
         assert_eq!(doc.longest, 1);
         assert!(doc.highlighter.is_some());
-        assert!(doc.notice.is_none());
+        assert!(doc.sync.disk_status().is_none());
+        assert_eq!(doc.canonical, "/r/a.rs");
         // Files without a grammar and files over the limits stay plain.
         assert!(
             Doc::new("/r/notes.unknownext", opened("x"))

@@ -5,9 +5,9 @@
 
 use std::time::Instant;
 
-use krill_protocol::text::Change;
+use krill_protocol::text::{Change, Position, utf16_to_byte};
 
-use super::buffer::{Buffer, Pos};
+use super::buffer::{Buffer, Edit, Pos};
 use super::history::{EditKind, History};
 use super::motion::{
     display_col, indent_len, line_end, line_start, next_char, next_word, prev_char, prev_word,
@@ -86,6 +86,31 @@ impl Editing {
             goal: None,
         };
         self.history.clear();
+    }
+
+    /// Applies another connection's changes, moving the caret and selection with the text.
+    ///
+    /// Undo history is dropped: its edits no longer fit the new text.
+    pub(crate) fn apply_remote(&mut self, changes: &[Change]) {
+        for change in changes {
+            let Some(range) = change.range else {
+                self.buffer = Buffer::new(&change.text);
+                continue;
+            };
+            let (start, end) = (self.pos_of(range.start), self.pos_of(range.end));
+            let (edit, _change) = self.buffer.replace(start, end, &change.text);
+            self.sel.anchor = follow(self.sel.anchor, &edit);
+            self.sel.head = follow(self.sel.head, &edit);
+        }
+        self.restore(self.sel);
+        self.history.clear();
+    }
+
+    /// The text position of a protocol position, whose column counts UTF-16 units.
+    fn pos_of(&self, position: Position) -> Pos {
+        let line = usize::try_from(position.line).unwrap_or(usize::MAX);
+        let col = utf16_to_byte(self.buffer.line(line), position.character);
+        self.buffer.clamp(Pos::new(line, col))
     }
 
     /// Moves the caret, extending the selection when `extend` is set.
@@ -282,6 +307,24 @@ impl Editing {
             head: self.buffer.clamp(sel.head),
             goal: None,
         };
+    }
+}
+
+/// Where `pos` ends up after `edit`: before it stays, after it shifts, inside it goes to its end.
+fn follow(pos: Pos, edit: &Edit) -> Pos {
+    if pos <= edit.start {
+        return pos;
+    }
+    if pos < edit.old_end {
+        return edit.new_end;
+    }
+    if pos.line == edit.old_end.line {
+        Pos::new(
+            edit.new_end.line,
+            edit.new_end.col + (pos.col - edit.old_end.col),
+        )
+    } else {
+        Pos::new(pos.line - edit.old_end.line + edit.new_end.line, pos.col)
     }
 }
 
@@ -483,6 +526,50 @@ mod tests {
         let (start, end) = pair.editing.word_at(Pos::new(0, 5));
         pair.editing.select(start, end);
         assert_eq!(pair.editing.selected_text().as_deref(), Some("둘"));
+    }
+
+    fn remote(line: u32, from: u32, to: u32, text: &str) -> Change {
+        Change {
+            range: Some(krill_protocol::text::Range {
+                start: Position {
+                    line,
+                    character: from,
+                },
+                end: Position {
+                    line,
+                    character: to,
+                },
+            }),
+            text: text.to_owned(),
+        }
+    }
+
+    #[test]
+    fn 다른_기기의_편집은_캐럿을_글과_함께_옮긴다() {
+        let mut editing = Editing::new("가나다\nxyz");
+        editing.place(Pos::new(1, 2), false);
+        // An insert on an earlier line shifts the caret down a line.
+        editing.apply_remote(&[remote(0, 0, 0, "새 줄\n")]);
+        assert_eq!(editing.buffer().line(0), "새 줄");
+        assert_eq!(editing.selection().head, Pos::new(2, 2));
+        // An insert before the caret on its line shifts it right; UTF-16 columns count.
+        editing.apply_remote(&[remote(2, 0, 0, "한")]);
+        assert_eq!(editing.selection().head, Pos::new(2, 5));
+        // An insert after the caret leaves it.
+        editing.apply_remote(&[remote(2, 4, 4, "!")]);
+        assert_eq!(editing.selection().head, Pos::new(2, 5));
+        assert_eq!(editing.buffer().line(2), "한xyz!");
+        // Text around the caret removed puts it at the end of the replacement.
+        editing.apply_remote(&[remote(2, 0, 4, "q")]);
+        assert_eq!(editing.selection().head, Pos::new(2, 1));
+        assert_eq!(editing.buffer().line(1), "가나다");
+        // A whole-text change keeps the caret inside the new text.
+        editing.apply_remote(&[Change {
+            range: None,
+            text: "a".to_owned(),
+        }]);
+        assert_eq!(editing.selection().head, Pos::new(0, 1));
+        assert_eq!(editing.undo(), Vec::<Change>::new());
     }
 
     #[test]

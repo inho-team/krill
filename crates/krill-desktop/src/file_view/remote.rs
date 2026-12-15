@@ -6,12 +6,17 @@ use std::time::{Duration, Instant};
 use gpui::Context;
 use krill_client::{Client, ClientError};
 use krill_protocol::editor::{
-    DOC_CHANGE, DOC_LEASE, DOC_OPEN, DOC_SAVE, DocChangeParams, DocKeyParams, DocLeaseResult,
-    DocOpenResult, DocPathParams, DocSaveParams, DocVersionResult, EditKey, HashResult,
+    DOC_CHANGE, DOC_LEASE, DOC_OPEN, DOC_REVERT, DOC_SAVE, DocChangeParams, DocKeyParams,
+    DocLeaseResult, DocOpenResult, DocPathParams, DocSaveParams, DocTextResult, DocVersionResult,
+    EditKey, HashResult,
 };
+use krill_protocol::errors::FS_CONFLICT;
 
 use super::blink::{self, Tick};
-use super::sync::{Answer, Blocked, Failure, Notice, Request, SaveState};
+use super::sync::{
+    Answer, Blocked, CloseStep, Closing, Disk, DocEvent, Failure, Notice, Request, SaveState,
+    Update,
+};
 use super::{FileView, FileViewEvent, OPEN_TIMEOUT, State};
 use crate::git_panel;
 
@@ -25,11 +30,13 @@ static NEXT_REQUEST: AtomicU64 = AtomicU64::new(1);
 
 /// What the user sees of the sync state; an answer that changes none of it needs no frame.
 #[derive(PartialEq, Eq)]
-struct Shown {
+pub(super) struct Shown {
     dirty: bool,
     blocked: Option<Blocked>,
     notice: Option<Notice>,
     save: SaveState,
+    disk: Disk,
+    restored: bool,
 }
 
 impl FileView {
@@ -50,7 +57,7 @@ impl FileView {
     }
 
     /// Makes the next daemon call, if one is due and none is in flight.
-    fn pump(&mut self, cx: &mut Context<'_, Self>) {
+    pub(super) fn pump(&mut self, cx: &mut Context<'_, Self>) {
         let State::Ready(doc) = &mut self.state else {
             return;
         };
@@ -81,31 +88,140 @@ impl FileView {
             self.marked = None;
             doc.reset(text);
         }
+        self.after_sync(&before, text_changed, cx);
+    }
+
+    /// Tells the owner and redraws for what changed since `before`, then makes the next call.
+    pub(super) fn after_sync(
+        &mut self,
+        before: &Shown,
+        text_changed: bool,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let State::Ready(doc) = &self.state else {
+            return;
+        };
         let after = shown(doc);
         if before.dirty != after.dirty {
             cx.emit(FileViewEvent::DirtyChanged);
         }
-        if text_changed || before != after {
+        if text_changed || *before != after {
             cx.notify();
         }
         self.pump(cx);
+        self.check_close(cx);
+    }
+
+    /// Tells the owner once a close the user chose may go ahead or has to stop.
+    fn check_close(&mut self, cx: &mut Context<'_, Self>) {
+        let (Some(closing), State::Ready(doc)) = (self.closing, &self.state) else {
+            return;
+        };
+        match doc.sync.close_step(closing) {
+            CloseStep::Wait => {}
+            CloseStep::Close => {
+                self.closing = None;
+                cx.emit(FileViewEvent::CloseReady);
+            }
+            CloseStep::Stay => {
+                self.closing = None;
+                cx.emit(FileViewEvent::CloseStopped);
+            }
+        }
+    }
+
+    /// Saves or discards the unsaved changes, then reports [`FileViewEvent::CloseReady`].
+    ///
+    /// A failed save reports [`FileViewEvent::CloseStopped`] and leaves its reason on screen.
+    pub(crate) fn close_with(&mut self, closing: Closing, cx: &mut Context<'_, Self>) {
+        let State::Ready(doc) = &mut self.state else {
+            cx.emit(FileViewEvent::CloseReady);
+            return;
+        };
+        let before = shown(doc);
+        doc.sync.close_with(closing);
+        self.closing = Some(closing);
+        self.after_sync(&before, false, cx);
+    }
+
+    /// Forgets a close the user started, so a later save does not close the tab.
+    pub(crate) fn cancel_close(&mut self) {
+        self.closing = None;
+    }
+
+    /// Runs `change` on the sync state, then redraws and makes the next call as needed.
+    pub(super) fn resolve(
+        &mut self,
+        cx: &mut Context<'_, Self>,
+        change: impl FnOnce(&mut super::sync::Sync),
+    ) {
+        let State::Ready(doc) = &mut self.state else {
+            return;
+        };
+        let before = shown(doc);
+        change(&mut doc.sync);
+        self.after_sync(&before, false, cx);
     }
 
     /// Saves the document once the queued edits are sent.
     pub(super) fn save(&mut self, cx: &mut Context<'_, Self>) {
-        if let State::Ready(doc) = &mut self.state {
-            doc.sync.want_save();
-            self.pump(cx);
-            cx.notify();
-        }
+        self.resolve(cx, super::sync::Sync::want_save);
     }
 
     /// Takes the editing lease from the connection holding it.
     pub(super) fn take_over(&mut self, cx: &mut Context<'_, Self>) {
-        if let State::Ready(doc) = &mut self.state {
-            doc.sync.take_over();
-            self.pump(cx);
+        self.resolve(cx, super::sync::Sync::take_over);
+    }
+
+    /// Replaces the buffer with the file on disk.
+    pub(super) fn revert(&mut self, cx: &mut Context<'_, Self>) {
+        self.resolve(cx, super::sync::Sync::want_revert);
+    }
+
+    /// Saves the buffer over whatever the file on disk holds now.
+    pub(super) fn overwrite(&mut self, cx: &mut Context<'_, Self>) {
+        self.resolve(cx, super::sync::Sync::want_overwrite);
+    }
+
+    /// Reads the daemon's document again after its events may have been missed.
+    pub(crate) fn resync(&mut self, cx: &mut Context<'_, Self>) {
+        match &mut self.state {
+            State::Loading { missed } => *missed = true,
+            State::Ready(_) => self.resolve(cx, super::sync::Sync::want_resync),
+            State::Failed(_) => {}
         }
+    }
+
+    /// Takes a document event the workspace routed to this view.
+    pub(crate) fn doc_event(&mut self, event: DocEvent, cx: &mut Context<'_, Self>) {
+        let doc = match &mut self.state {
+            State::Ready(doc) => doc,
+            // The `doc.open` answer still on its way may be older than this event.
+            State::Loading { missed } => {
+                *missed = true;
+                return;
+            }
+            State::Failed(_) => return,
+        };
+        let before = shown(doc);
+        let status = doc.sync.disk_status();
+        let mut text_changed = false;
+        match doc.sync.event(event) {
+            Update::Keep => {}
+            Update::Apply(changes) => {
+                self.marked = None;
+                doc.apply_remote(&changes);
+                text_changed = true;
+            }
+            Update::Renamed(to) => {
+                doc.canonical.clone_from(&to);
+                let from = std::mem::replace(&mut self.path, to.clone());
+                cx.emit(FileViewEvent::Renamed { from, to });
+                text_changed = true;
+            }
+        }
+        let status_changed = doc.sync.disk_status() != status;
+        self.after_sync(&before, text_changed || status_changed, cx);
     }
 
     /// Runs the blink timer until [`blink::Blink::tick`] stops it.
@@ -130,12 +246,14 @@ impl FileView {
     }
 }
 
-fn shown(doc: &super::Doc) -> Shown {
+pub(super) fn shown(doc: &super::Doc) -> Shown {
     Shown {
         dirty: doc.sync.dirty(),
         blocked: doc.sync.blocked(),
         notice: doc.sync.notice().cloned(),
         save: doc.sync.save_state().clone(),
+        disk: doc.sync.disk(),
+        restored: doc.sync.restored(),
     }
 }
 
@@ -150,7 +268,7 @@ fn edit_key() -> EditKey {
 /// Makes `request` for `path` and waits for the answer.
 fn call(client: &Client, path: String, request: Request) -> Answer {
     let answer = match request {
-        Request::Check | Request::Reload => client
+        Request::Check | Request::Reload | Request::Resync => client
             .call_with_timeout::<_, DocOpenResult>(DOC_OPEN, &DocPathParams { path }, OPEN_TIMEOUT)
             .map(|opened| Answer::Opened(Box::new(opened))),
         Request::Lease => {
@@ -173,30 +291,57 @@ fn call(client: &Client, path: String, request: Request) -> Answer {
                 .call_with_timeout::<_, DocVersionResult>(DOC_CHANGE, &params, CALL_TIMEOUT)
                 .map(|changed| Answer::Changed(changed.version))
         }
-        Request::Save { base_hash } => {
+        Request::Save {
+            base_hash,
+            expect_missing,
+        } => {
             let params = DocSaveParams {
                 key: edit_key(),
                 path,
                 base_hash,
-                expect_missing: false,
+                expect_missing,
             };
             client
                 .call_with_timeout::<_, HashResult>(DOC_SAVE, &params, CALL_TIMEOUT)
                 .map(|saved| Answer::Saved(saved.hash))
         }
+        Request::Revert => {
+            let params = DocKeyParams {
+                key: edit_key(),
+                path,
+            };
+            client
+                .call_with_timeout::<_, DocTextResult>(DOC_REVERT, &params, CALL_TIMEOUT)
+                .map(|reverted| Answer::Reverted {
+                    version: reverted.version,
+                    text: reverted.text,
+                })
+        }
     };
     answer.unwrap_or_else(|error| Answer::Failed(failure(&error)))
 }
 
-/// The daemon's error code and words for the user.
+/// The daemon's error code, words for the user, and the disk hash a conflict reports.
 fn failure(error: &ClientError) -> Failure {
-    let code = match error {
-        ClientError::Rpc(rpc) => Some(rpc.message.clone()),
-        _ => None,
+    let (code, disk_hash) = match error {
+        ClientError::Rpc(rpc) => {
+            let disk_hash = (rpc.message == FS_CONFLICT)
+                .then(|| {
+                    rpc.data
+                        .as_ref()?
+                        .get("disk_hash")?
+                        .as_str()
+                        .map(str::to_owned)
+                })
+                .flatten();
+            (Some(rpc.message.clone()), disk_hash)
+        }
+        _ => (None, None),
     };
     Failure {
         code,
         text: git_panel::error_text(error),
+        disk_hash,
     }
 }
 
@@ -220,5 +365,19 @@ mod tests {
         });
         assert_eq!(failure(&rpc).code.as_deref(), Some("doc_not_leased"));
         assert_eq!(failure(&ClientError::Timeout).code, None);
+    }
+
+    #[test]
+    fn 저장_충돌은_디스크_해시를_함께_가져온다() {
+        let conflict = |hash: serde_json::Value| {
+            ClientError::Rpc(RpcError {
+                code: -32003,
+                message: FS_CONFLICT.to_owned(),
+                data: Some(serde_json::json!({ "detail": "x", "disk_hash": hash })),
+            })
+        };
+        let found = failure(&conflict(serde_json::json!("abc")));
+        assert_eq!(found.disk_hash.as_deref(), Some("abc"));
+        assert_eq!(failure(&conflict(serde_json::Value::Null)).disk_hash, None);
     }
 }

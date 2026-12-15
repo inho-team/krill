@@ -3,6 +3,14 @@
 //! Which files are open is this client's own state ([`FileTabs`]); the views
 //! hold the daemon documents. A view belongs to one connection, so it is made
 //! again after a reconnect, and only for the file on screen.
+//!
+//! The daemon sends document events only to an event subscription on the
+//! connection that opened the document. One subscription ([`feed`]) serves every
+//! open file view and lives only while a file tab is open; views are made after
+//! it is registered, so no event between `doc.open` and the subscription is lost.
+
+mod closing;
+mod feed;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -14,7 +22,7 @@ use krill_client::watch::Phase;
 use krill_protocol::layout::Layout;
 
 use super::Workspace;
-use crate::file_tabs::{self, FileTabs};
+use crate::file_tabs::{self, CloseConfirm, FileTabs};
 use crate::file_view::{FileView, FileViewEvent};
 use crate::tab_row::{TabItem, TabKind};
 use crate::text;
@@ -27,6 +35,10 @@ pub(super) struct OpenFiles {
     /// Views by path, with the connection generation they opened their document on
     /// and the subscription that redraws the tab row when unsaved changes come or go.
     views: HashMap<String, (u64, Entity<FileView>, Subscription)>,
+    /// The document event subscription while any file tab is open.
+    feed: Option<feed::DocFeed>,
+    /// A close waiting on the user's choice about unsaved files.
+    confirm: Option<CloseConfirm>,
 }
 
 impl OpenFiles {
@@ -82,6 +94,8 @@ impl Workspace {
     }
 
     /// Closes the file tab of `path`; its document closes when no space has it open.
+    ///
+    /// Unsaved changes made here are asked about first, in a line above the editor.
     pub(super) fn close_file(
         &mut self,
         path: &str,
@@ -91,14 +105,46 @@ impl Workspace {
         let Some(space) = self.view.space.clone() else {
             return;
         };
-        if self.files.tabs.close(&space, path) {
+        if self.files.tabs.is_last(&space, path) && self.file_needs_confirm(path, cx) {
+            let target = file_tabs::CloseTarget::Tab {
+                space: space.clone(),
+                path: path.to_owned(),
+            };
+            self.files.confirm = CloseConfirm::new(target, vec![path.to_owned()]);
+            // The question sits above the file it is about.
+            let _shown = self.files.tabs.select(&space, path);
+            self.show_selection(window, cx);
+            return;
+        }
+        self.close_file_now(&space, path, window, cx);
+    }
+
+    /// Closes the tab of `path` in `space` without asking.
+    fn close_file_now(
+        &mut self,
+        space: &str,
+        path: &str,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.files.tabs.close(space, path) {
             let _closed = self.files.views.remove(path);
         }
         self.show_selection(window, cx);
     }
 
+    /// Whether the view of `path` holds changes made here that are not saved.
+    fn file_needs_confirm(&self, path: &str, cx: &App) -> bool {
+        self.files
+            .views
+            .get(path)
+            .is_some_and(|(_, view, _)| view.read(cx).needs_close_confirm())
+    }
+
     /// Keeps a view of the shown file on the live connection and drops views of old ones.
-    pub(super) fn sync_files(&mut self, cx: &mut Context<'_, Self>) {
+    ///
+    /// The document event subscription is opened first; views wait until it is ready.
+    pub(super) fn sync_files(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let generation = self.generation;
         if self.phase != Phase::Live {
             return;
@@ -107,6 +153,13 @@ impl Workspace {
         self.files
             .views
             .retain(|_, (opened, _, _)| *opened == generation);
+        if self.files.tabs.is_empty() {
+            self.files.feed = None;
+            return;
+        }
+        if !self.feed_ready(window, cx) {
+            return;
+        }
         let Some(path) = self.shown_file().map(str::to_owned) else {
             return;
         };
@@ -117,10 +170,53 @@ impl Workspace {
             return;
         };
         let view = cx.new(|cx| FileView::new(Arc::clone(&client), path.clone(), cx));
-        let dirty = cx.subscribe(&view, |_, _, event: &FileViewEvent, cx| match event {
+        let events = cx.subscribe_in(&view, window, Self::file_view_event);
+        let _previous = self.files.views.insert(path, (generation, view, events));
+    }
+
+    fn file_view_event(
+        &mut self,
+        view: &Entity<FileView>,
+        event: &FileViewEvent,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        match event {
             FileViewEvent::DirtyChanged => cx.notify(),
-        });
-        let _previous = self.files.views.insert(path, (generation, view, dirty));
+            FileViewEvent::CloseReady => {
+                let path = view.read(cx).path().to_owned();
+                self.file_closed(&path, window, cx);
+            }
+            FileViewEvent::CloseStopped => self.stop_closing(cx),
+            FileViewEvent::Renamed { from, to } => {
+                if self.files.tabs.rename(from, to)
+                    && let Some(entry) = self.files.views.remove(from)
+                {
+                    let _previous = self.files.views.insert(to.clone(), entry);
+                }
+                cx.notify();
+            }
+        }
+    }
+
+    /// Hands a document event to the view of its path, if one is open.
+    fn route_doc_event(&self, path: &str, event: crate::file_view::DocEvent, cx: &mut App) {
+        let view = self
+            .files
+            .views
+            .values()
+            .find(|(_, view, _)| view.read(cx).has_path(path))
+            .map(|(_, view, _)| view.clone());
+        if let Some(view) = view {
+            view.update(cx, |view, cx| view.doc_event(event, cx));
+        }
+    }
+
+    /// Asks every view to read its document again, after events may have been missed.
+    fn resync_files(&self, cx: &mut App) {
+        for (_, view, _) in self.files.views.values() {
+            view.update(cx, FileView::resync);
+        }
     }
 
     /// The editor of the file tab on screen, once it is made on the live connection.
