@@ -18,7 +18,7 @@ use std::sync::Arc;
 use futures::StreamExt;
 use futures::channel::mpsc::UnboundedReceiver;
 use gpui::{
-    AnyElement, AsyncWindowContext, Context, DragMoveEvent, EmptyView, Entity, FocusHandle,
+    AnyElement, App, AsyncWindowContext, Context, DragMoveEvent, EmptyView, Entity, FocusHandle,
     Focusable, IntoElement, Render, Subscription, WeakEntity, Window, div, prelude::*, px, rgb,
 };
 use krill_client::Client;
@@ -516,7 +516,9 @@ impl Workspace {
     fn focus_terminal(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
         // A hidden terminal must not take the keys typed over a file tab.
         let focused = self.focused_term().filter(|_| self.shown_file().is_none());
-        if let Some(view) = focused.and_then(|id| self.views.get(&id)) {
+        if let Some(file) = self.shown_file_view() {
+            file.update(cx, |file, cx| file.focus(window, cx));
+        } else if let Some(view) = focused.and_then(|id| self.views.get(&id)) {
             view.update(cx, |view, cx| view.focus(window, cx));
         } else if let Some(chat) = focused.and_then(|id| self.chats.get(&id)) {
             chat.update(cx, |chat, cx| chat.focus(window, cx));
@@ -773,7 +775,7 @@ impl Workspace {
     }
 
     /// Builds the drawing state of the selected space's tabs: daemon tabs, then file tabs.
-    fn tab_items(&self) -> Option<Vec<TabItem>> {
+    fn tab_items(&self, cx: &App) -> Option<Vec<TabItem>> {
         let space = self.selected_space()?;
         let active = self
             .layout
@@ -786,7 +788,7 @@ impl Workspace {
             .iter()
             .map(|tab| TabItem::new(tab, &self.terms, active == Some(tab.id.as_str())))
             .collect();
-        items.extend(self.file_tab_items());
+        items.extend(self.file_tab_items(cx));
         Some(items)
     }
 
@@ -1098,7 +1100,7 @@ impl Render for Workspace {
                 .child(text::workspace::RECONNECT.get())
                 .on_click(cx.listener(|this, _, window, cx| this.reconnect(window, cx)))
         });
-        let tab_row = self.tab_items().map(|tabs| {
+        let tab_row = self.tab_items(cx).map(|tabs| {
             let editing = self
                 .rename
                 .as_ref()

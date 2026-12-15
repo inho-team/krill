@@ -34,7 +34,8 @@ const LINE_HEIGHT: f32 = 1.35;
 const START_COLS: u16 = 80;
 const START_ROWS: u16 = 24;
 
-fn mono_font() -> Font {
+/// The fixed-width font terminals and code are drawn with.
+pub(crate) fn mono_font() -> Font {
     font(mono_family())
 }
 
