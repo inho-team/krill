@@ -33,7 +33,7 @@ impl Panel {
                 .when(active, |item| item.bg(rgb(theme::ACTIVE)))
                 .hover(|item| item.bg(rgb(theme::HOVER)))
                 .child(label)
-                .on_click(cx.listener(move |this, _, _, cx| this.show_tab(tab, cx)))
+                .on_click(cx.listener(move |this, _, window, cx| this.pick_tab(tab, window, cx)))
         };
         div()
             .flex()
@@ -54,7 +54,21 @@ impl Panel {
                 text::panel::TAB_TICKETS.get(),
                 Tab::Tickets,
             ))
+            .child(tab(
+                "panel-tab-search",
+                text::search::TAB_SEARCH.get(),
+                Tab::Search,
+            ))
             .into_any_element()
+    }
+
+    /// Shows `tab`; the Search tab also takes the keys.
+    fn pick_tab(&mut self, tab: Tab, window: &mut gpui::Window, cx: &mut Context<'_, Self>) {
+        if tab == Tab::Search {
+            self.show_search(None, window, cx);
+        } else {
+            self.show_tab(tab, cx);
+        }
     }
 
     /// The last action's result, shown at the top of the Files and Tickets tabs.

@@ -21,6 +21,10 @@ pub(crate) enum Command {
     Undo,
     Redo,
     Save,
+    /// Opens the find bar.
+    Find,
+    /// Goes to the next match, or the previous one when the flag is clear.
+    FindStep(bool),
 }
 
 /// Returns the command for `input`, or `None` for keys the editor leaves alone.
@@ -65,6 +69,9 @@ fn shortcut(key: &str, shift: bool, mac: bool) -> Option<Command> {
         "x" => Command::Cut,
         "v" => Command::Paste,
         "s" => Command::Save,
+        // Shift+F belongs to the project search of the window.
+        "f" if !shift => Command::Find,
+        "g" => Command::FindStep(!shift),
         "z" if shift => Command::Redo,
         "z" => Command::Undo,
         "y" if !mac => Command::Redo,
@@ -169,6 +176,24 @@ mod tests {
             ..key("a")
         };
         assert_eq!(mac(&ctrl), None);
+    }
+
+    #[test]
+    fn 찾기_단축키는_편집기가_받고_shift_f는_창에_남긴다() {
+        let cmd = |name, shift| KeyInput {
+            platform: true,
+            shift,
+            ..key(name)
+        };
+        assert_eq!(mac(&cmd("f", false)), Some(Command::Find));
+        assert_eq!(mac(&cmd("g", false)), Some(Command::FindStep(true)));
+        assert_eq!(mac(&cmd("g", true)), Some(Command::FindStep(false)));
+        assert_eq!(mac(&cmd("f", true)), None);
+        let ctrl = KeyInput {
+            ctrl: true,
+            ..key("f")
+        };
+        assert_eq!(command(&ctrl, false), Some(Command::Find));
     }
 
     #[test]

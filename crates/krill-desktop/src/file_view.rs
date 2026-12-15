@@ -16,6 +16,8 @@
 mod blink;
 mod buffer;
 mod editing;
+mod find;
+mod find_bar;
 mod history;
 mod input;
 mod keymap;
@@ -57,6 +59,8 @@ use self::lines::{MAX_LINE_BYTES, Painting};
 use self::selection::Selection;
 use self::sync::{SaveState, Sync};
 
+pub use self::find::Jump;
+pub(crate) use self::find_bar::refill;
 pub(crate) use self::sync::{Closing, DocEvent};
 
 /// How long `doc.open` may take; a large file crosses the connection once.
@@ -107,6 +111,8 @@ struct Doc {
     highlighter: Option<Arc<Highlighter>>,
     /// Version handed to the highlighter with each edit; it only needs to grow.
     highlight_version: i64,
+    /// Bumped whenever the text changes, so find results know when they are stale.
+    revision: u64,
     painting: Painting,
 }
 
@@ -135,6 +141,7 @@ impl Doc {
             canonical,
             highlighter,
             highlight_version: 0,
+            revision: 0,
             painting: Painting::default(),
         };
         doc.measure();
@@ -161,6 +168,7 @@ impl Doc {
 
     /// Updates highlighting after `changes` were made to the text.
     fn changed(&mut self, changes: &[Change]) {
+        self.revision += 1;
         if let Some(highlighter) = &self.highlighter {
             self.highlight_version += 1;
             highlighter.edit(changes, self.highlight_version);
@@ -186,6 +194,7 @@ impl Doc {
 
     /// Replaces the text with the daemon's `text`.
     fn reset(&mut self, text: String) {
+        self.revision += 1;
         self.editing.reset(&text);
         if let Some(highlighter) = &self.highlighter {
             self.highlight_version += 1;
@@ -206,6 +215,16 @@ pub enum FileViewEvent {
     CloseReady,
     /// Saving before a close failed; the tab stays open with the reason on screen.
     CloseStopped,
+    /// `doc.open` spelled the tab's path `from` as the daemon's path `to`, such as
+    /// through a symbolic link; the owner should key the tab by `to`.
+    Canonical {
+        /// The path the tab was opened with.
+        from: String,
+        /// The daemon's path of the same document.
+        to: String,
+        /// A place that was waiting to be shown, for whichever view the tab keeps.
+        jump: Option<Jump>,
+    },
     /// The document moved on disk from the tab's path `from` to `to`.
     Renamed {
         /// The path the tab was opened with.
@@ -248,6 +267,12 @@ pub struct FileView {
     /// The close the user chose, while its save or revert runs.
     closing: Option<Closing>,
     geometry: Geometry,
+    /// The find bar, while it is open.
+    find: Option<find_bar::FindBar>,
+    /// A place to show once `doc.open` answers.
+    pending_jump: Option<Jump>,
+    /// Frames left to scroll the selection into view sideways once the list has a size.
+    reveal_x: u8,
     _font: Subscription,
 }
 
@@ -284,6 +309,9 @@ impl FileView {
             pump_scheduled: false,
             closing: None,
             geometry: Geometry::default(),
+            find: None,
+            pending_jump: None,
+            reveal_x: 0,
             _font: font,
         }
     }
@@ -296,9 +324,21 @@ impl FileView {
     /// Shows the `doc.open` answer, and reads the document again if events came meanwhile.
     fn opened(&mut self, state: State, cx: &mut Context<'_, Self>) {
         let missed = matches!(self.state, State::Loading { missed: true });
+        let canonical = match &state {
+            State::Ready(doc) if doc.canonical != self.path => Some(doc.canonical.clone()),
+            _ => None,
+        };
         self.state = state;
         cx.emit(FileViewEvent::DirtyChanged);
         cx.notify();
+        if let Some(to) = canonical {
+            // The owner may keep another view of this document, so the jump goes along.
+            let jump = self.pending_jump.take();
+            let from = self.path.clone();
+            cx.emit(FileViewEvent::Canonical { from, to, jump });
+        } else if let Some(jump) = self.pending_jump.take() {
+            self.jump(jump, cx);
+        }
         if missed {
             self.resync(cx);
         }
@@ -308,6 +348,19 @@ impl FileView {
     #[must_use]
     pub fn path(&self) -> &str {
         &self.path
+    }
+
+    /// Keys the view by the daemon's spelling `path` of its document.
+    pub fn set_path(&mut self, path: &str) {
+        path.clone_into(&mut self.path);
+    }
+
+    /// Leaves the document open when the view is dropped.
+    ///
+    /// The daemon keeps one document per connection however often it is opened,
+    /// so a duplicate view of a document another view shows must not close it.
+    pub fn keep_document_open(&self) {
+        self.life.opened.store(false, Ordering::SeqCst);
     }
 
     /// Whether `path` names this view's document, in either the tab's or the daemon's spelling.
@@ -398,6 +451,7 @@ impl FileView {
             selection: doc.editing.selection(),
             marked: self.marked.as_deref(),
             caret: (self.focused && self.blink.visible()).then_some(self.geometry.caret_x),
+            matches: self.find.as_ref().map(find_bar::FindBar::matches),
         };
         range.map(|line| row(doc, line, &look)).collect()
     }
@@ -501,6 +555,8 @@ impl Render for FileView {
         self.focused = self.focus.is_focused(window);
         self.measure(window);
         self.request_spans(window, cx);
+        let _changed = self.refresh_find(cx);
+        self.reveal_sideways(window);
         let (notices, body) = match &self.state {
             State::Loading { .. } => (Vec::new(), hint(text::editor::OPENING.get().to_owned())),
             State::Failed(reason) => (Vec::new(), hint(reason.clone())),
@@ -515,6 +571,7 @@ impl Render for FileView {
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key_down))
             .child(self.render_header())
+            .children(self.render_find(cx))
             .children(notices)
             .child(body)
     }
@@ -634,6 +691,8 @@ struct RowLook<'a> {
     marked: Option<&'a str>,
     /// Caret position in its line, when the caret is drawn this frame.
     caret: Option<Pixels>,
+    /// Matches of the open find bar.
+    matches: Option<&'a find::Matches>,
 }
 
 /// Draws one line: its number, its colored text, the selection, and the caret.
@@ -643,6 +702,11 @@ fn row(doc: &Doc, line: usize, look: &RowLook<'_>) -> AnyElement {
     let mut painted = lines::paint_line(source, spans);
     let head = look.selection.head;
     let mut marks: Vec<(Range<usize>, HighlightStyle)> = Vec::with_capacity(1);
+    // Composing text shifts the drawn line, so its matches wait until it commits.
+    let composing = look.marked.is_some() && head.line == line;
+    if let Some(matches) = look.matches.filter(|_| !composing) {
+        found_marks(source, matches.on_line(line), &mut marks);
+    }
     match look.marked {
         Some(marked) if head.line == line => {
             let (with, range) =
@@ -724,6 +788,22 @@ fn selected(
         text.len()
     };
     (from < to).then_some(from..to)
+}
+
+/// Colors the find matches of a line; the selection drawn after them covers the chosen one.
+fn found_marks(
+    source: &str,
+    found: &[find::Found],
+    marks: &mut Vec<(Range<usize>, HighlightStyle)>,
+) {
+    let style = HighlightStyle {
+        background_color: Some(rgb(theme::AMBER_LINE).into()),
+        ..HighlightStyle::default()
+    };
+    marks.extend(found.iter().filter_map(|found| {
+        let range = lines::drawn_col(source, found.start)..lines::drawn_col(source, found.end);
+        (!range.is_empty()).then_some((range, style))
+    }));
 }
 
 fn underline() -> HighlightStyle {

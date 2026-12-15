@@ -28,8 +28,8 @@ impl FileView {
         cx: &mut Context<'_, Self>,
     ) {
         // While the IME composes, it owns the keys; the committed text arrives
-        // through replace_text_in_range.
-        if self.marked.is_some() {
+        // through replace_text_in_range. Keys typed in the find bar are its own.
+        if self.marked.is_some() || !self.focus.is_focused(window) {
             return;
         }
         let State::Ready(doc) = &self.state else {
@@ -47,8 +47,13 @@ impl FileView {
         let Some(command) = keymap::command(&input, MAC) else {
             return;
         };
-        // Escape with nothing selected belongs to whoever is around the editor.
+        // Escape with nothing selected closes the find bar, else it belongs to
+        // whoever is around the editor.
         if command == Command::Collapse && doc.editing.selection().is_empty() {
+            if self.finding() {
+                cx.stop_propagation();
+                self.close_find(window, cx);
+            }
             return;
         }
         cx.stop_propagation();
@@ -86,6 +91,8 @@ impl FileView {
             Command::Cut => self.cut(window, cx),
             Command::Paste => self.paste(window, cx),
             Command::Save => self.save(cx),
+            Command::FindStep(forward) if self.finding() => self.find_step(forward, cx),
+            Command::Find | Command::FindStep(_) => self.open_find(window, cx),
         }
     }
 
@@ -182,8 +189,32 @@ impl FileView {
 
     /// Scrolls so the caret is on screen.
     fn reveal(&self, window: &Window) {
-        let State::Ready(doc) = &self.state else {
+        let _shown = self.reveal_axes(window, true);
+    }
+
+    /// Scrolls sideways to the caret once the list has a size, after a jump or a find.
+    ///
+    /// The vertical part of a jump is left to the list's deferred scroll, which also
+    /// works before the first layout; this only asks for another frame while the
+    /// list has no size yet, a bounded number of times.
+    pub(super) fn reveal_sideways(&mut self, window: &mut Window) {
+        if self.reveal_x == 0 {
             return;
+        }
+        if self.reveal_axes(window, false) {
+            self.reveal_x = 0;
+        } else {
+            self.reveal_x -= 1;
+            window.request_animation_frame();
+        }
+    }
+
+    /// Scrolls so the caret is on screen, sideways only unless `vertical` is set.
+    ///
+    /// Returns `false` when the list has no size yet.
+    fn reveal_axes(&self, window: &Window, vertical: bool) -> bool {
+        let State::Ready(doc) = &self.state else {
+            return true;
         };
         let head = doc.editing.selection().head;
         let (line, index) = super::caret_line(doc, self.marked.as_deref());
@@ -196,14 +227,19 @@ impl FileView {
         let height = f32::from(bounds.size.height) - 2.0 * LIST_PAD;
         let width = f32::from(bounds.size.width);
         if height <= 0.0 || width <= 0.0 {
-            return;
+            return false;
         }
-        let top = lines::scroll_to_show(
-            -f32::from(offset.y),
-            height,
-            lines::line_top(head.line, line_height),
-            line_height,
-        );
+        let top = if vertical {
+            lines::scroll_to_show(
+                -f32::from(offset.y),
+                height,
+                lines::line_top(head.line, line_height),
+                line_height,
+            )
+            .max(0.0)
+        } else {
+            -f32::from(offset.y)
+        };
         let gutter = f32::from(self.geometry.gutter);
         let margin = 2.0 * f32::from(self.geometry.char_width);
         let mut left = lines::scroll_to_show(
@@ -216,7 +252,8 @@ impl FileView {
         if (left + f32::from(offset.x)).abs() > f32::EPSILON && gutter + caret_x + margin <= width {
             left = 0.0;
         }
-        base.set_offset(point(px(-left.max(0.0)), px(-top.max(0.0))));
+        base.set_offset(point(px(-left.max(0.0)), px(-top)));
+        true
     }
 
     /// The text position under window point `at`.

@@ -28,6 +28,8 @@ pub mod model;
 pub mod pane;
 pub mod panel;
 pub mod picker;
+pub mod quick_open;
+pub mod search_panel;
 pub mod sheet;
 pub mod sidebar;
 pub mod status_bar;

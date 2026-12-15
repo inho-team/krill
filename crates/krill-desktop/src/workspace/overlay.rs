@@ -5,8 +5,14 @@ use gpui::{
     ScrollHandle, SharedString, StyledText, Subscription, Window, div, prelude::*, px, rgb, rgba,
 };
 
+use krill_client::ClientError;
+use krill_protocol::editor::{SearchFilesParams, SearchFilesResult};
+use krill_protocol::errors::SEARCH_CANCELLED;
+
 use super::Workspace;
 use crate::picker::{self, Command, Item, Row};
+use crate::quick_open::{self, QuickOpen};
+use crate::search_panel::search_error;
 use crate::sidebar::SidebarTab;
 use crate::tab_row::ChromeAction;
 use crate::text;
@@ -21,6 +27,8 @@ pub(super) enum PickerKind {
     Palette,
     /// Go to.
     GoTo,
+    /// Quick open: files of the selected space by name.
+    Files,
 }
 
 /// An open picker.
@@ -32,6 +40,8 @@ pub(super) struct OpenPicker {
     /// Whether Go to shows the quiet spaces it folds by default.
     show_quiet: bool,
     scroll: ScrollHandle,
+    /// The daemon's answers for quick open.
+    files: QuickOpen,
     /// Field events and edits; dropping them with the picker ends it quietly.
     _subscriptions: [Subscription; 2],
 }
@@ -46,6 +56,21 @@ pub(super) fn is_palette_key(event: &KeyDownEvent) -> bool {
         modifiers.platform && !modifiers.control
     };
     primary && modifiers.shift && !modifiers.alt && event.keystroke.key.eq_ignore_ascii_case("p")
+}
+
+/// Returns whether `event` opens quick open: Cmd+P, or Ctrl+P on Windows.
+///
+/// On Windows Ctrl+P also moves through a shell's history, so the caller takes it
+/// only while a file tab is on screen.
+#[must_use]
+pub(super) fn is_quick_open_key(event: &KeyDownEvent) -> bool {
+    let modifiers = &event.keystroke.modifiers;
+    let primary = if cfg!(windows) {
+        modifiers.control && !modifiers.platform
+    } else {
+        modifiers.platform && !modifiers.control
+    };
+    primary && !modifiers.shift && !modifiers.alt && event.keystroke.key.eq_ignore_ascii_case("p")
 }
 
 /// Returns whether `event` opens settings: Cmd+, or Ctrl+, on Windows.
@@ -71,6 +96,7 @@ impl Workspace {
         let placeholder = match kind {
             PickerKind::Palette => text::workspace::PALETTE_PLACEHOLDER.get(),
             PickerKind::GoTo => text::workspace::GO_TO_PLACEHOLDER.get(),
+            PickerKind::Files => text::search::OPEN_FILE_PLACEHOLDER.get(),
         };
         let field = cx.new(|cx| TextField::new("", cx).with_placeholder(placeholder.to_owned()));
         let events =
@@ -87,8 +113,12 @@ impl Workspace {
                 open.selected = 0;
                 open.scroll.scroll_to_item(0);
             }
+            this.ask_files(cx);
             cx.notify();
         });
+        let root = (kind == PickerKind::Files)
+            .then(|| self.selected_space().map(|space| space.path.clone()))
+            .flatten();
         field.update(cx, |field, cx| field.focus(window, cx));
         self.picker = Some(OpenPicker {
             kind,
@@ -96,6 +126,7 @@ impl Workspace {
             selected: 0,
             show_quiet: false,
             scroll: ScrollHandle::new(),
+            files: QuickOpen::new(root),
             _subscriptions: [events, edits],
         });
         cx.notify();
@@ -124,6 +155,72 @@ impl Workspace {
                 let found = picker::destinations(spaces, &self.terms, self.selected_space());
                 picker::goto_rows(&found, query, open.show_quiet, has_space)
             }
+            PickerKind::Files => open.files.rows(query),
+        }
+    }
+
+    /// Asks the daemon for files matching the quick open query after a short pause.
+    ///
+    /// The daemon cancels an older ranked search of this connection when a newer one
+    /// comes, and answers that are not the newest are dropped here.
+    fn ask_files(&mut self, cx: &mut Context<'_, Self>) {
+        let client = self.client();
+        let Some(open) = self
+            .picker
+            .as_mut()
+            .filter(|open| open.kind == PickerKind::Files)
+        else {
+            return;
+        };
+        let typed = open.field.read(cx).text().to_owned();
+        let query = quick_open::parse(&typed).query.to_owned();
+        let (Some(seq), Some(root), Some(client)) =
+            (open.files.ask(&query), open.files.root.clone(), client)
+        else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(quick_open::DEBOUNCE).await;
+            let still = this.update(cx, |this, _| {
+                this.picker
+                    .as_ref()
+                    .is_some_and(|open| open.files.seq == seq)
+            });
+            if !matches!(still, Ok(true)) {
+                return;
+            }
+            let params = SearchFilesParams {
+                root,
+                query: Some(query),
+                limit: Some(quick_open::LIMIT),
+                recent_paths: Vec::new(),
+            };
+            let answer = cx
+                .background_executor()
+                .spawn(async move { client.search_files(&params) })
+                .await;
+            drop(this.update(cx, |this, cx| this.files_answered(seq, answer, cx)));
+        })
+        .detach();
+    }
+
+    fn files_answered(
+        &mut self,
+        seq: u64,
+        answer: Result<SearchFilesResult, ClientError>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(open) = self.picker.as_mut() else {
+            return;
+        };
+        let answer = match answer {
+            Ok(result) => Ok((result.paths, result.truncated)),
+            // A newer query replaced this one; its own answer follows.
+            Err(ClientError::Rpc(error)) if error.message == SEARCH_CANCELLED => return,
+            Err(error) => Err(search_error(&error)),
+        };
+        if open.files.answer(seq, answer) {
+            cx.notify();
         }
     }
 
@@ -207,6 +304,12 @@ impl Workspace {
             Command::ToggleSidebar => self.toggle_sidebar(cx),
             Command::OpenSettings => self.open_settings(super::settings::Page::General, window, cx),
             Command::ShowQuiet => {}
+            Command::OpenFilePicker => self.open_picker(PickerKind::Files, window, cx),
+            Command::FindInProject => self.find_in_project(window, cx),
+            Command::OpenFile { path, jump } => match jump {
+                Some(jump) => self.open_file_at(&path, jump, window, cx),
+                None => self.open_file(&path, window, cx),
+            },
         }
     }
 
@@ -279,7 +382,14 @@ impl Workspace {
                 }
             });
         }
-        let footer = (!query_empty && open.kind == PickerKind::Palette).then(|| {
+        let footer_text = match open.kind {
+            PickerKind::Palette if !query_empty => Some(text::workspace::result_count(count)),
+            PickerKind::Files if open.files.truncated && count > 0 => {
+                Some(text::search::MORE_FILES.get().to_owned())
+            }
+            _ => None,
+        };
+        let footer = footer_text.map(|words| {
             div()
                 .px_3()
                 .py_1()
@@ -287,7 +397,7 @@ impl Workspace {
                 .border_color(rgb(theme::LINE))
                 .text_xs()
                 .text_color(rgb(theme::MUTED))
-                .child(SharedString::from(text::workspace::result_count(count)))
+                .child(SharedString::from(words))
         });
         let panel = div()
             .id("picker")

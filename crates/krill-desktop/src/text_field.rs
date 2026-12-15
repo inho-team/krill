@@ -212,6 +212,18 @@ impl TextField {
         self.field.text()
     }
 
+    /// Whether the IME is composing text, which owns Enter and Escape until it commits.
+    #[must_use]
+    pub const fn is_composing(&self) -> bool {
+        self.marked.is_some()
+    }
+
+    /// Selects the whole text so the next typing replaces it.
+    pub fn select_all(&mut self, cx: &mut Context<'_, Self>) {
+        self.field.select_all();
+        cx.notify();
+    }
+
     /// Gives keyboard focus to the field.
     pub fn focus(&self, window: &mut Window, cx: &mut App) {
         self.focus.focus(window, cx);

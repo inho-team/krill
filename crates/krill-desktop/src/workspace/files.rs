@@ -23,7 +23,7 @@ use krill_protocol::layout::Layout;
 
 use super::Workspace;
 use crate::file_tabs::{self, CloseConfirm, FileTabs};
-use crate::file_view::{FileView, FileViewEvent};
+use crate::file_view::{FileView, FileViewEvent, Jump};
 use crate::tab_row::{TabItem, TabKind};
 use crate::text;
 use crate::theme;
@@ -39,6 +39,8 @@ pub(super) struct OpenFiles {
     feed: Option<feed::DocFeed>,
     /// A close waiting on the user's choice about unsaved files.
     confirm: Option<CloseConfirm>,
+    /// A place to show in a file once its view exists: the path and where in it.
+    jump: Option<(String, Jump)>,
 }
 
 impl OpenFiles {
@@ -76,6 +78,37 @@ impl Workspace {
         };
         let _added = self.files.tabs.open(&space, path);
         self.show_selection(window, cx);
+    }
+
+    /// Opens `path` like [`Self::open_file`] and shows `jump` in it once it is loaded.
+    pub(super) fn open_file_at(
+        &mut self,
+        path: &str,
+        jump: Jump,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.files.jump = Some((path.to_owned(), jump));
+        self.open_file(path, window, cx);
+        self.deliver_jump(cx);
+    }
+
+    /// Hands the waiting jump to the shown file's view once that view exists.
+    fn deliver_jump(&mut self, cx: &mut Context<'_, Self>) {
+        let Some((path, _)) = &self.files.jump else {
+            return;
+        };
+        if self.shown_file() != Some(path.as_str()) {
+            // The user went elsewhere before the file opened.
+            self.files.jump = None;
+            return;
+        }
+        let Some(view) = self.shown_file_view() else {
+            return;
+        };
+        if let Some((_, jump)) = self.files.jump.take() {
+            view.update(cx, |view, cx| view.jump(jump, cx));
+        }
     }
 
     /// Shows the open file tab of `path`.
@@ -163,15 +196,15 @@ impl Workspace {
         let Some(path) = self.shown_file().map(str::to_owned) else {
             return;
         };
-        if self.files.views.contains_key(&path) {
-            return;
+        if !self.files.views.contains_key(&path) {
+            let Some(client) = self.client() else {
+                return;
+            };
+            let view = cx.new(|cx| FileView::new(Arc::clone(&client), path.clone(), cx));
+            let events = cx.subscribe_in(&view, window, Self::file_view_event);
+            let _previous = self.files.views.insert(path, (generation, view, events));
         }
-        let Some(client) = self.client() else {
-            return;
-        };
-        let view = cx.new(|cx| FileView::new(Arc::clone(&client), path.clone(), cx));
-        let events = cx.subscribe_in(&view, window, Self::file_view_event);
-        let _previous = self.files.views.insert(path, (generation, view, events));
+        self.deliver_jump(cx);
     }
 
     fn file_view_event(
@@ -188,6 +221,9 @@ impl Workspace {
                 self.file_closed(&path, window, cx);
             }
             FileViewEvent::CloseStopped => self.stop_closing(cx),
+            FileViewEvent::Canonical { from, to, jump } => {
+                self.adopt_canonical(from, to, *jump, window, cx);
+            }
             FileViewEvent::Renamed { from, to } => {
                 if self.files.tabs.rename(from, to)
                     && let Some(entry) = self.files.views.remove(from)
@@ -197,6 +233,35 @@ impl Workspace {
                 cx.notify();
             }
         }
+    }
+
+    /// Keys the tabs and view of `from` by the daemon's path `to` of the same document.
+    ///
+    /// When `to` already has a view, the view of `from` is dropped without closing
+    /// the shared document and the kept view shows `jump`.
+    fn adopt_canonical(
+        &mut self,
+        from: &str,
+        to: &str,
+        jump: Option<Jump>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let _merged = self.files.tabs.adopt(from, to);
+        if let Some(entry) = self.files.views.remove(from) {
+            if self.files.views.contains_key(to) {
+                entry.1.read(cx).keep_document_open();
+            } else {
+                entry.1.update(cx, |view, _| view.set_path(to));
+                let _previous = self.files.views.insert(to.to_owned(), entry);
+            }
+        }
+        if let Some(jump) = jump
+            && let Some((_, view, _)) = self.files.views.get(to)
+        {
+            view.update(cx, |view, cx| view.jump(jump, cx));
+        }
+        self.show_selection(window, cx);
     }
 
     /// Hands a document event to the view of its path, if one is open.

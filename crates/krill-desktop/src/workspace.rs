@@ -1131,6 +1131,14 @@ impl Render for Workspace {
                 if overlay::is_palette_key(event) {
                     cx.stop_propagation();
                     this.open_picker(overlay::PickerKind::Palette, window, cx);
+                } else if overlay::is_quick_open_key(event)
+                    && (!cfg!(windows) || this.shown_file().is_some())
+                {
+                    cx.stop_propagation();
+                    this.open_picker(overlay::PickerKind::Files, window, cx);
+                } else if right::is_search_key(event) {
+                    cx.stop_propagation();
+                    this.find_in_project(window, cx);
                 } else if overlay::is_settings_key(event) {
                     cx.stop_propagation();
                     this.open_settings(settings::Page::General, window, cx);

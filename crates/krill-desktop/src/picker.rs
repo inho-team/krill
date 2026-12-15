@@ -6,6 +6,7 @@ use krill_protocol::api::{AgentState, TermId};
 use krill_protocol::layout::{Space, Tab};
 
 use crate::agents;
+use crate::file_view::Jump;
 use crate::fuzzy::{self, Match};
 use crate::model;
 use crate::text;
@@ -39,6 +40,17 @@ pub enum Command {
     OpenSettings,
     /// Shows the quiet spaces Go to folded away.
     ShowQuiet,
+    /// Opens the quick open picker.
+    OpenFilePicker,
+    /// Opens the project search of the right panel.
+    FindInProject,
+    /// Opens a file tab, at a place in the file when one is given.
+    OpenFile {
+        /// Absolute path on the daemon's machine.
+        path: String,
+        /// Where to scroll and what to select.
+        jump: Option<Jump>,
+    },
 }
 
 /// Palette section, in display order.
@@ -175,6 +187,20 @@ fn app_entries(has_space: bool) -> Vec<Entry> {
         text::shell::GO_TO.get().to_owned(),
         Command::GoTo,
     )];
+    if has_space {
+        app.push(entry(
+            "open-file".to_owned(),
+            Group::App,
+            text::search::OPEN_FILE.get().to_owned(),
+            Command::OpenFilePicker,
+        ));
+    }
+    app.push(entry(
+        "find-in-project".to_owned(),
+        Group::App,
+        text::search::FIND_IN_PROJECT.get().to_owned(),
+        Command::FindInProject,
+    ));
     if has_space {
         app.push(entry(
             "new-tab".to_owned(),
@@ -562,6 +588,8 @@ mod tests {
                 "서하",
                 "# 앱",
                 "이동…",
+                "파일 열기…",
+                "프로젝트에서 찾기…",
                 "새 탭",
                 "새 공간",
                 "사이드바 접기·펴기",

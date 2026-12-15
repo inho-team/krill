@@ -16,6 +16,28 @@ struct SpaceFiles {
     shown: Option<String>,
 }
 
+impl SpaceFiles {
+    /// Gives this space's tab of `from` the path `to`, or drops it when `to` has a tab.
+    fn adopt(&mut self, from: &str, to: &str) {
+        let has_to = self.paths.iter().any(|open| open == to);
+        let index = self.paths.iter().position(|open| open == from);
+        match index {
+            Some(index) if has_to => {
+                let _dropped = self.paths.remove(index);
+            }
+            Some(index) => {
+                if let Some(path) = self.paths.get_mut(index) {
+                    to.clone_into(path);
+                }
+            }
+            None => {}
+        }
+        if self.shown.as_deref() == Some(from) {
+            self.shown = Some(to.to_owned());
+        }
+    }
+}
+
 /// Open file tabs of every space.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FileTabs {
@@ -129,6 +151,22 @@ impl FileTabs {
             .filter(|path| *path == from)
             .for_each(|path| to.clone_into(path));
         true
+    }
+
+    /// Moves every tab of `from` to `to`, the daemon's spelling of the same file.
+    ///
+    /// Unlike [`Self::rename`], a space that already has `to` open keeps that tab and
+    /// drops the one of `from`, so one file never has two tabs. A shown `from` shows
+    /// `to`. Returns whether `to` was open somewhere before, so its tabs were merged.
+    pub fn adopt(&mut self, from: &str, to: &str) -> bool {
+        let merged = self.is_open(to);
+        if from == to {
+            return merged;
+        }
+        for files in self.spaces.values_mut() {
+            files.adopt(from, to);
+        }
+        merged
     }
 
     /// Forgets the spaces for which `keep` is false.
@@ -331,6 +369,41 @@ mod tests {
         // A path already open is not doubled.
         assert!(!tabs.rename("/r/c.rs", "/r/b.rs"));
         assert_eq!(tabs.paths("s2"), ["/r/c.rs", "/r/b.rs"]);
+    }
+
+    #[test]
+    fn 다른_철자의_같은_파일은_데몬_경로의_탭_하나로_모인다() {
+        let mut tabs = FileTabs::default();
+        // Search opened the daemon's spelling; quick open then opened the typed one.
+        let _added = tabs.open("s1", "/private/tmp/r/a.rs");
+        let _added = tabs.open("s1", "/r/b.rs");
+        let _added = tabs.open("s1", "/tmp/r/a.rs");
+        let _added = tabs.open("s2", "/tmp/r/a.rs");
+        assert!(tabs.adopt("/tmp/r/a.rs", "/private/tmp/r/a.rs"));
+        // The space that had both keeps the first tab and shows it.
+        assert_eq!(tabs.paths("s1"), ["/private/tmp/r/a.rs", "/r/b.rs"]);
+        assert_eq!(tabs.shown("s1"), Some("/private/tmp/r/a.rs"));
+        // The other space's tab takes the daemon's spelling in place.
+        assert_eq!(tabs.paths("s2"), ["/private/tmp/r/a.rs"]);
+        assert_eq!(tabs.shown("s2"), Some("/private/tmp/r/a.rs"));
+        assert!(!tabs.is_open("/tmp/r/a.rs"));
+    }
+
+    #[test]
+    fn 처음_열린_다른_철자는_자리를_지키며_이름만_바꾼다() {
+        let mut tabs = FileTabs::default();
+        let _added = tabs.open("s1", "/r/x.rs");
+        let _added = tabs.open("s1", "/tmp/r/a.rs");
+        let _added = tabs.open("s1", "/r/y.rs");
+        assert!(!tabs.adopt("/tmp/r/a.rs", "/private/tmp/r/a.rs"));
+        assert_eq!(
+            tabs.paths("s1"),
+            ["/r/x.rs", "/private/tmp/r/a.rs", "/r/y.rs"]
+        );
+        assert_eq!(tabs.shown("s1"), Some("/r/y.rs"));
+        // The same spelling changes nothing.
+        assert!(tabs.adopt("/r/x.rs", "/r/x.rs"));
+        assert_eq!(tabs.paths("s1").len(), 3);
     }
 
     #[test]
