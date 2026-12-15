@@ -357,7 +357,7 @@ impl Workspace {
     fn render_general(&self, settings: &Settings, cx: &mut Context<'_, Self>) -> AnyElement {
         let machine = self.fleet.active_info().map_or_else(
             || text::workspace::NO_MACHINE.get().to_owned(),
-            fleet::display_name,
+            fleet::sentence_name,
         );
         let mut list = div().flex().flex_col().gap_1();
         for (index, choice) in policy_choices(settings.policy).into_iter().enumerate() {

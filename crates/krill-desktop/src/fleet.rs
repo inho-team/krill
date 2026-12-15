@@ -63,6 +63,15 @@ pub fn display_name(info: &MachineInfo) -> String {
     }
 }
 
+/// Returns the name a machine goes by inside a sentence.
+#[must_use]
+pub fn sentence_name(info: &MachineInfo) -> String {
+    match info.kind {
+        MachineKind::Local => text::workspace::THIS_COMPUTER_IN_SENTENCE.get().to_owned(),
+        MachineKind::Remote => info.name.clone(),
+    }
+}
+
 /// Returns the device name offered when pairing: the computer name if known.
 #[must_use]
 pub fn default_device_name(computer: Option<OsString>, host: Option<OsString>) -> String {

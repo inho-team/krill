@@ -188,7 +188,7 @@ pub fn exited_with_signal(signal: impl Display) -> String {
 /// Top bar badge counting `count` agents that wait for the user.
 #[must_use]
 pub fn needs_you(count: usize) -> String {
-    pick(format!("확인 필요 {count}"), format!("Needs you {count}"))
+    pick(format!("확인 필요 {count}"), format!("Needs input {count}"))
 }
 
 // status_bar.rs

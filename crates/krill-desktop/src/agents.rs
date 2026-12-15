@@ -33,7 +33,7 @@ pub struct AgentRow {
 /// Agents of one space, or of no space.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AgentGroup {
-    /// Space identifier; `None` for [`UNPLACED`].
+    /// Space identifier; `None` for [`text::chat::UNPLACED`].
     pub space: Option<String>,
     /// Group name.
     pub name: String,

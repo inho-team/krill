@@ -565,6 +565,11 @@ pub const THIS_COMPUTER: T = T {
     ko: "이 컴퓨터",
     en: "This computer",
 };
+/// Name of the local machine inside a sentence.
+pub const THIS_COMPUTER_IN_SENTENCE: T = T {
+    ko: "이 컴퓨터",
+    en: "this computer",
+};
 /// Device name offered when the computer name is unknown.
 pub const DEFAULT_DEVICE_NAME: T = T {
     ko: "krill 데스크톱",

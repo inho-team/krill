@@ -225,7 +225,7 @@ impl Workspace {
     pub(super) fn render_notify(&self, page: &PushPage, cx: &mut Context<'_, Self>) -> AnyElement {
         let machine = self.fleet.active_info().map_or_else(
             || text::workspace::NO_MACHINE.get().to_owned(),
-            fleet::display_name,
+            fleet::sentence_name,
         );
         let body = match &page.load {
             Load::Loading => note(text::workspace::LOADING.get().to_owned()).into_any_element(),
