@@ -9,6 +9,7 @@ use super::{Panel, View};
 use crate::git_graph::GraphRow;
 use crate::git_panel::{self, DiffLine};
 use crate::terminal_view::mono_family;
+use crate::text;
 use crate::theme;
 
 /// Most patch lines drawn under a commit.
@@ -39,8 +40,16 @@ impl Panel {
             .py_1()
             .border_b_1()
             .border_color(rgb(theme::LINE))
-            .child(tab("git-view-changes", "변경", View::Changes))
-            .child(tab("git-view-history", "기록", View::History))
+            .child(tab(
+                "git-view-changes",
+                text::panel::VIEW_CHANGES.get(),
+                View::Changes,
+            ))
+            .child(tab(
+                "git-view-history",
+                text::panel::VIEW_HISTORY.get(),
+                View::History,
+            ))
             .into_any_element()
     }
 
@@ -50,7 +59,7 @@ impl Panel {
             return None;
         }
         let Some(branches) = &self.history.branches else {
-            return Some(note("브랜치를 읽는 중…").into_any_element());
+            return Some(note(text::panel::LOADING_BRANCHES.get()).into_any_element());
         };
         let rows: Vec<AnyElement> = git_panel::branch_choices(branches)
             .into_iter()
@@ -66,7 +75,7 @@ impl Panel {
             .history
             .rev
             .as_deref()
-            .map_or("현재 브랜치", |rev| {
+            .map_or(text::panel::CURRENT_BRANCH.get(), |rev| {
                 rev.trim_start_matches("refs/heads/")
                     .trim_start_matches("refs/remotes/")
             })
@@ -78,7 +87,7 @@ impl Panel {
             .py_1()
             .text_xs()
             .text_color(rgb(theme::MUTED))
-            .child(div().flex_1().child("보는 브랜치"))
+            .child(div().flex_1().child(text::panel::VIEWED_BRANCH.get()))
             .child(
                 button("git-rev", format!("{shown} ▾"), theme::TEXT3)
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_menu(Menu::Rev, cx))),
@@ -113,7 +122,7 @@ impl Panel {
             return None;
         }
         let branches = self.history.branches.as_ref()?;
-        let mut revs = vec![("현재 브랜치".to_owned(), None)];
+        let mut revs = vec![(text::panel::CURRENT_BRANCH.get().to_owned(), None)];
         revs.extend(branches.local.iter().map(|branch| {
             (
                 branch.name.clone(),
@@ -142,21 +151,21 @@ impl Panel {
 
     fn render_listing(&self, cx: &mut Context<'_, Self>) -> AnyElement {
         match &self.history.state {
-            Listing::Loading => note("기록을 읽는 중…").into_any_element(),
-            Listing::More => note("더 읽는 중…").into_any_element(),
-            Listing::Failed(reason) => note(format!("기록을 읽지 못했어요 ({reason})"))
+            Listing::Loading => note(text::panel::LOADING_HISTORY.get()).into_any_element(),
+            Listing::More => note(text::panel::LOADING_MORE.get()).into_any_element(),
+            Listing::Failed(reason) => note(text::panel::history_failed(reason))
                 .text_color(rgb(theme::RED_TEXT))
                 .into_any_element(),
             Listing::Ready { more: true } => div()
                 .px_3()
                 .py_1()
                 .child(
-                    button("git-log-more", "더 보기", theme::TEXT3)
+                    button("git-log-more", text::panel::SHOW_MORE.get(), theme::TEXT3)
                         .on_click(cx.listener(|this, _, _, cx| this.load_page(cx))),
                 )
                 .into_any_element(),
             Listing::Ready { more: false } if self.history.commits.is_empty() => {
-                note("아직 커밋이 없어요.").into_any_element()
+                note(text::panel::NO_COMMITS.get()).into_any_element()
             }
             Listing::Ready { more: false } => div().into_any_element(),
         }
@@ -220,10 +229,8 @@ impl Panel {
 
     fn render_detail(&self, selected: &Selected, cx: &mut Context<'_, Self>) -> AnyElement {
         let body: AnyElement = match &selected.detail {
-            Detail::Loading => note("커밋을 읽는 중…").into_any_element(),
-            Detail::Failed(reason) => {
-                note(format!("커밋을 읽지 못했어요 ({reason})")).into_any_element()
-            }
+            Detail::Loading => note(text::panel::LOADING_COMMIT.get()).into_any_element(),
+            Detail::Failed(reason) => note(text::panel::commit_failed(reason)).into_any_element(),
             Detail::Ready(show) => render_show(show),
         };
         div()
@@ -251,7 +258,7 @@ impl Panel {
             _ => String::new(),
         };
         let label = if selected.confirm == Some(pick) {
-            format!("{branch}에 {} 확인", pick.label())
+            text::panel::confirm_pick(&branch, pick.label())
         } else {
             pick.label().to_owned()
         };
@@ -272,7 +279,12 @@ impl Panel {
                             .on_click(cx.listener(move |this, _, _, cx| this.pick(pick, cx))),
                     )
                     .child(
-                        button("git-branch-here", "여기서 브랜치 만들기", theme::GREEN).on_click(
+                        button(
+                            "git-branch-here",
+                            text::panel::BRANCH_HERE.get(),
+                            theme::GREEN,
+                        )
+                        .on_click(
                             cx.listener(|this, _, window, cx| this.open_new_branch(window, cx)),
                         ),
                     ),
@@ -323,7 +335,7 @@ fn render_show(show: &GitShow) -> AnyElement {
                 .font_family(mono_family())
                 .text_xs()
                 .children(lines)
-                .children(cut.then(|| note("(일부 생략)"))),
+                .children(cut.then(|| note(text::panel::TRUNCATED.get()))),
         )
         .into_any_element()
 }

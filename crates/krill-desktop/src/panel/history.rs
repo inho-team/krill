@@ -12,6 +12,7 @@ use krill_protocol::git::{
 use super::{Panel, View};
 use crate::git_graph::{self, GraphRow};
 use crate::git_panel;
+use crate::text;
 use crate::text_field::{FieldEvent, TextField};
 
 /// Commits read per page.
@@ -306,10 +307,10 @@ impl Panel {
         cx: &mut Context<'_, Self>,
     ) {
         match result {
-            Ok(PickOutcome::Done { .. }) => self.say(format!("{}했어요", pick.label()), false),
-            Ok(PickOutcome::Aborted) => self.say("중단했어요".to_owned(), false),
+            Ok(PickOutcome::Done { .. }) => self.say(text::panel::picked(pick.label()), false),
+            Ok(PickOutcome::Aborted) => self.say(text::panel::ABORTED.get().to_owned(), false),
             Ok(PickOutcome::Conflict { files, .. }) => {
-                self.say(format!("충돌이 났어요: {}", files.join(", ")), true);
+                self.say(text::panel::pick_conflicted(&files.join(", ")), true);
                 // The stopped operation and its buttons live with the changes.
                 self.view = View::Changes;
             }
@@ -327,8 +328,10 @@ impl Panel {
         let Some(hash) = self.history.selected.as_ref().map(|s| s.hash.clone()) else {
             return;
         };
-        let field =
-            cx.new(|cx| TextField::new("", cx).with_placeholder("새 브랜치 이름".to_owned()));
+        let field = cx.new(|cx| {
+            TextField::new("", cx)
+                .with_placeholder(text::panel::NEW_BRANCH_PLACEHOLDER.get().to_owned())
+        });
         let subscription = cx.subscribe(&field, move |this, _, event: &FieldEvent, cx| {
             if let FieldEvent::Submit(name) = event
                 && !name.trim().is_empty()

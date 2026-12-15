@@ -7,6 +7,7 @@ use krill_client::watch::TrackedTerm;
 use krill_protocol::api::{AgentState, TermId};
 
 use crate::model;
+use crate::text;
 use crate::theme;
 use crate::workspace::Workspace;
 
@@ -42,7 +43,7 @@ pub fn latest_blocked(terms: &[TrackedTerm]) -> Option<TermId> {
 /// Returns the badge text for `count` waiting agents, or `None` when none wait.
 #[must_use]
 pub fn badge_label(count: usize) -> Option<String> {
-    (count > 0).then(|| format!("확인 필요 {count}"))
+    (count > 0).then(|| text::shell::needs_you(count))
 }
 
 /// Draws the bar; pressing the badge shows the agent that most recently needed the user.

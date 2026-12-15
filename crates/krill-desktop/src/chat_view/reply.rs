@@ -14,6 +14,7 @@ use serde_json::Value;
 
 use super::ChatView;
 use crate::chat::{self, Delivery, MAX_REPLY};
+use crate::text;
 use crate::theme;
 
 /// Escape, base64-encoded: interrupts the agent like pressing Esc in its terminal.
@@ -92,11 +93,11 @@ impl ChatView {
             return;
         }
         let refused = if text.len() > MAX_REPLY {
-            Some("답장은 16 KiB까지 보낼 수 있어요")
+            Some(text::chat::REPLY_TOO_LONG.get())
         } else if self.reply.prompt().is_some() {
-            Some("위 카드에서 먼저 답해 주세요.")
+            Some(text::chat::ANSWER_CARD_FIRST.get())
         } else if self.reply.sending() {
-            Some("앞의 답장을 보내는 중이에요")
+            Some(text::chat::STILL_SENDING.get())
         } else {
             None
         };
@@ -232,9 +233,9 @@ impl ChatView {
             Ok(_) => self.put_off(cx),
             Err(ClientError::Rpc(error)) if error.code == PROMPT_CHANGED => {
                 self.put_off(cx);
-                self.reply.notice = Some("선택지가 바뀌었어요".to_owned());
+                self.reply.notice = Some(text::chat::OPTIONS_CHANGED.get().to_owned());
             }
-            Err(error) => self.reply.notice = Some(format!("보내지 못했어요 ({error})")),
+            Err(error) => self.reply.notice = Some(text::chat::send_failed(error)),
         }
         cx.notify();
     }
@@ -258,7 +259,7 @@ impl ChatView {
 
     fn stopped(&mut self, result: &Result<Value, ClientError>, cx: &mut Context<'_, Self>) {
         if let Err(error) = result {
-            self.reply.notice = Some(format!("중지를 보내지 못했어요 ({error})"));
+            self.reply.notice = Some(text::chat::stop_failed(error));
             cx.notify();
         }
     }
@@ -294,14 +295,15 @@ impl ChatView {
     fn render_field(&self, cx: &mut Context<'_, Self>) -> impl IntoElement + use<> {
         let working = self.reply.agent.status == Some(AgentState::Working);
         let stop = working.then(|| {
-            button("chat-stop", "중지", theme::AMBER)
+            button("chat-stop", text::chat::STOP.get(), theme::AMBER)
                 .on_click(cx.listener(|this, _, _, cx| this.stop(cx)))
         });
-        let send =
-            button("chat-send", "보내기", theme::TEXT).on_click(cx.listener(|this, _, _, cx| {
+        let send = button("chat-send", text::chat::SEND.get(), theme::TEXT).on_click(cx.listener(
+            |this, _, _, cx| {
                 let text = this.composer.read(cx).text().to_owned();
                 this.submit(&text, cx);
-            }));
+            },
+        ));
         div()
             .flex()
             .items_end()
@@ -334,7 +336,7 @@ impl ChatView {
             div()
                 .text_xs()
                 .text_color(rgb(theme::MUTED))
-                .child("선택지를 읽지 못했어요. 터미널로 보기에서 답해 주세요.")
+                .child(text::chat::OPTIONS_UNREADABLE.get())
         });
         div()
             .flex()
@@ -358,11 +360,11 @@ impl ChatView {
                     .flex()
                     .gap_1()
                     .child(
-                        button("chat-later", "나중에", theme::MUTED)
+                        button("chat-later", text::chat::LATER.get(), theme::MUTED)
                             .on_click(cx.listener(|this, _, _, cx| this.put_off(cx))),
                     )
                     .child(
-                        button("chat-card-stop", "중지", theme::AMBER)
+                        button("chat-card-stop", text::chat::STOP.get(), theme::AMBER)
                             .on_click(cx.listener(|this, _, _, cx| this.stop(cx))),
                     ),
             )
@@ -379,15 +381,15 @@ fn render_send(send: &Send, cx: &mut Context<'_, ChatView>) -> AnyElement {
             .flex()
             .gap_1()
             .child(
-                button(("chat-retry", id), "다시 보내기", theme::AMBER)
+                button(("chat-retry", id), text::chat::RESEND.get(), theme::AMBER)
                     .on_click(cx.listener(move |this, _, _, cx| this.retry(id, cx))),
             )
             .child(
-                button(("chat-copy", id), "복사", theme::MUTED)
+                button(("chat-copy", id), text::chat::COPY.get(), theme::MUTED)
                     .on_click(cx.listener(move |this, _, _, cx| this.copy(id, cx))),
             )
             .child(
-                button(("chat-forget", id), "지우기", theme::MUTED)
+                button(("chat-forget", id), text::chat::FORGET.get(), theme::MUTED)
                     .on_click(cx.listener(move |this, _, _, cx| this.forget(id, cx))),
             )
     });
@@ -395,7 +397,7 @@ fn render_send(send: &Send, cx: &mut Context<'_, ChatView>) -> AnyElement {
         div()
             .text_xs()
             .text_color(rgb(theme::MUTED))
-            .child("다시 보내기 전에 터미널에 입력된 내용이 있는지 확인하세요.")
+            .child(text::chat::CHECK_BEFORE_RESEND.get())
     });
     div()
         .flex()

@@ -5,6 +5,7 @@ use krill_client::watch::{Phase, TrackedTerm};
 
 use crate::meter::Meter;
 use crate::model;
+use crate::text;
 use crate::theme;
 
 /// Height of the bar.
@@ -18,11 +19,11 @@ pub fn version_label() -> String {
 
 /// Returns the connection label and its color for `phase`.
 #[must_use]
-pub const fn connection(phase: Phase) -> (&'static str, u32) {
+pub fn connection(phase: Phase) -> (&'static str, u32) {
     match phase {
-        Phase::Live => ("연결됨", theme::GREEN),
-        Phase::Connecting => ("연결 중", theme::MUTED),
-        Phase::Reconnecting => ("다시 연결 중", theme::AMBER),
+        Phase::Live => (text::shell::CONNECTED.get(), theme::GREEN),
+        Phase::Connecting => (text::shell::CONNECTING.get(), theme::MUTED),
+        Phase::Reconnecting => (text::shell::RECONNECTING.get(), theme::AMBER),
     }
 }
 
@@ -33,7 +34,7 @@ pub fn terminal_label(terms: &[TrackedTerm]) -> String {
         .iter()
         .filter(|term| model::is_running(term.info.state))
         .count();
-    format!("터미널 {running}")
+    text::shell::running_terminals(running)
 }
 
 /// Draws the bar; `meter` adds AI usage, sleep prevention, and remote connections.

@@ -9,6 +9,7 @@ use super::Workspace;
 use crate::picker::{self, Command, Item, Row};
 use crate::sidebar::SidebarTab;
 use crate::tab_row::ChromeAction;
+use crate::text;
 use crate::text_field::{FieldEvent, TextField};
 use crate::theme;
 use crate::toasts;
@@ -68,8 +69,8 @@ impl Workspace {
         cx: &mut Context<'_, Self>,
     ) {
         let placeholder = match kind {
-            PickerKind::Palette => "명령 입력…",
-            PickerKind::GoTo => "탭, 공간, 에이전트로 이동…",
+            PickerKind::Palette => text::workspace::PALETTE_PLACEHOLDER.get(),
+            PickerKind::GoTo => text::workspace::GO_TO_PLACEHOLDER.get(),
         };
         let field = cx.new(|cx| TextField::new("", cx).with_placeholder(placeholder.to_owned()));
         let events =
@@ -222,8 +223,8 @@ impl Workspace {
     pub(super) fn notify_blocks(&mut self, cx: &mut Context<'_, Self>) {
         for (id, title) in self.blocks.observe(&self.terms) {
             let toast = self.toasts.push(
-                format!("확인 필요 · {title}"),
-                Some("누르면 그 에이전트로 갑니다".to_owned()),
+                text::workspace::blocked_toast(&title),
+                Some(text::workspace::BLOCKED_TOAST_DETAIL.get().to_owned()),
                 Some(id),
             );
             cx.spawn(async move |this, cx| {
@@ -286,7 +287,7 @@ impl Workspace {
                 .border_color(rgb(theme::LINE))
                 .text_xs()
                 .text_color(rgb(theme::MUTED))
-                .child(SharedString::from(format!("결과 {count}개")))
+                .child(SharedString::from(text::workspace::result_count(count)))
         });
         let panel = div()
             .id("picker")

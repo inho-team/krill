@@ -1,6 +1,7 @@
 //! Root view: sidebar, the visible tab's split panes and connection state.
 
 mod commands;
+mod language;
 mod machines;
 mod navigate;
 mod new_space;
@@ -42,6 +43,7 @@ use crate::sidebar;
 use crate::status_bar;
 use crate::tab_row::{self, ChromeAction, TabItem};
 use crate::terminal_view::{self, Attachment, TerminalView};
+use crate::text;
 use crate::text_field::{FieldEvent, TextField};
 use crate::theme;
 use crate::toasts::{BlockWatch, Toasts};
@@ -104,6 +106,8 @@ pub struct Workspace {
     focus: FocusHandle,
     fleet: machines::Fleet,
     settings: Option<settings::Settings>,
+    /// Language the user picked; resolved and applied at startup.
+    language: text::Choice,
     /// Whether a phone size reclaim or restore request runs.
     size_busy: bool,
     right: right::RightPanel,
@@ -153,6 +157,7 @@ impl Workspace {
             focus: cx.focus_handle(),
             fleet: machines::Fleet::load(),
             settings: None,
+            language: language::apply_saved(),
             size_busy: false,
             right: right::RightPanel::default(),
             meter: None,
@@ -526,7 +531,7 @@ impl Workspace {
             })
         });
         let Some((space, tab, path)) = found else {
-            self.show_error("이 터미널은 어느 탭에도 놓여 있지 않습니다.".to_owned(), cx);
+            self.show_error(text::workspace::TERMINAL_NOT_IN_TAB.get().to_owned(), cx);
             return;
         };
         self.view.select_tab(space, tab);
@@ -885,8 +890,8 @@ impl Workspace {
             Phase::Connecting if self.machine.is_none() || self.fleet.active.is_none() => {
                 return None;
             }
-            Phase::Connecting => "krill 데몬에 연결하는 중입니다…",
-            Phase::Reconnecting => "krill 데몬과 연결이 끊겨 다시 연결하는 중입니다…",
+            Phase::Connecting => text::workspace::CONNECTING_TO_DAEMON.get(),
+            Phase::Reconnecting => text::workspace::RECONNECTING_TO_DAEMON.get(),
         };
         Some(match &self.connection_error {
             Some(cause) => format!("{state} ({cause})"),
@@ -911,10 +916,10 @@ impl Workspace {
                 .or_else(|| info.and_then(model::exit_text))
                 .or_else(|| {
                     (term.is_some() && info.is_none())
-                        .then(|| "터미널을 찾을 수 없습니다".to_owned())
+                        .then(|| text::workspace::TERMINAL_NOT_FOUND.get().to_owned())
                 })
         } else {
-            Some("연결 끊김".to_owned())
+            Some(text::workspace::DISCONNECTED.get().to_owned())
         };
         Pane {
             path: path.clone(),
@@ -945,14 +950,22 @@ impl Workspace {
         let hint = |text: String| div().p_3().child(text).into_any_element();
         let Some(layout) = &self.layout else {
             return match mismatch(self.connection_error.as_deref()) {
-                Some(error) => hint(format!("데몬 버전이 맞지 않습니다: {error}")),
-                None => hint("연결 중…".to_owned()),
+                Some(error) => hint(text::workspace::daemon_version_mismatch(error)),
+                None => hint(text::workspace::CONNECTING.get().to_owned()),
             };
         };
         let (id, label, action) = if layout.spaces.is_empty() {
-            ("empty-new-space", "새 공간", ChromeAction::NewSpace)
+            (
+                "empty-new-space",
+                text::workspace::NEW_SPACE.get(),
+                ChromeAction::NewSpace,
+            )
         } else if self.selected_space().is_some() {
-            ("empty-new-tab", "새 탭", ChromeAction::NewTab)
+            (
+                "empty-new-tab",
+                text::workspace::NEW_TAB.get(),
+                ChromeAction::NewTab,
+            )
         } else {
             return hint(String::new());
         };
@@ -1061,7 +1074,7 @@ impl Render for Workspace {
                 .rounded_md()
                 .bg(rgb(theme::LINE2))
                 .cursor_pointer()
-                .child("다시 연결")
+                .child(text::workspace::RECONNECT.get())
                 .on_click(cx.listener(|this, _, window, cx| this.reconnect(window, cx)))
         });
         let tab_row = self.tab_items().map(|tabs| {

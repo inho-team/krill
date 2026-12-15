@@ -6,6 +6,8 @@ use krill_protocol::agent::{
 };
 use krill_protocol::api::PROMPT_PENDING;
 
+use crate::text;
+
 /// Most rows kept in memory for one conversation.
 pub const MAX_ROWS: usize = 800;
 /// Most bytes of item text kept in memory for one conversation.
@@ -249,15 +251,16 @@ pub enum Delivery {
 impl Delivery {
     /// Words shown under an unsent reply.
     #[must_use]
-    pub const fn text(self) -> &'static str {
+    pub fn text(self) -> &'static str {
         match self {
-            Self::Sending => "보내는 중…",
-            Self::Unconfirmed => "전송 여부를 확인하지 못했어요",
-            Self::Rejected => "메시지를 보내지 못했어요",
-            Self::QueueFull => "터미널 입력 대기열이 가득 찼어요",
-            Self::Closed => "터미널 입력이 닫혔어요",
-            Self::WriteFailed => "터미널에 메시지를 쓰지 못했어요",
+            Self::Sending => text::chat::DELIVERY_SENDING,
+            Self::Unconfirmed => text::chat::DELIVERY_UNCONFIRMED,
+            Self::Rejected => text::chat::DELIVERY_REJECTED,
+            Self::QueueFull => text::chat::DELIVERY_QUEUE_FULL,
+            Self::Closed => text::chat::DELIVERY_CLOSED,
+            Self::WriteFailed => text::chat::DELIVERY_WRITE_FAILED,
         }
+        .get()
     }
 }
 

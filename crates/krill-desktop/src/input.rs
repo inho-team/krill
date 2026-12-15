@@ -8,6 +8,8 @@ use std::thread;
 use futures::channel::mpsc::UnboundedSender;
 use krill_client::attach::Stream;
 
+use crate::text;
+
 /// Input batches that may wait for the daemon before typing is refused.
 const QUEUE: usize = 256;
 
@@ -33,7 +35,7 @@ pub fn start(stream: Arc<Stream>, notify: UnboundedSender<()>) -> io::Result<Wri
                 let result = stream
                     .write_input(&bytes)
                     .err()
-                    .map(|error| format!("입력을 보내지 못했습니다: {error}"));
+                    .map(text::shell::input_not_sent);
                 let mut current = shared.lock().unwrap_or_else(PoisonError::into_inner);
                 if *current != result {
                     *current = result;
@@ -51,8 +53,8 @@ impl Writer {
     /// Returns a message to show when the queue is full or the writer has stopped.
     pub fn send(&self, bytes: Vec<u8>) -> Result<(), String> {
         self.queue.try_send(bytes).map_err(|error| match error {
-            TrySendError::Full(_) => "입력이 밀려 있어 일부를 보내지 못했습니다.".to_owned(),
-            TrySendError::Disconnected(_) => "입력 연결이 끊겼습니다.".to_owned(),
+            TrySendError::Full(_) => text::shell::INPUT_BACKED_UP.get().to_owned(),
+            TrySendError::Disconnected(_) => text::shell::INPUT_DISCONNECTED.get().to_owned(),
         })
     }
 

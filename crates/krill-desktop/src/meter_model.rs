@@ -3,6 +3,7 @@
 use krill_protocol::power::{PowerMode, PowerStatus};
 use krill_protocol::usage::{LimitFailure, LimitWindow, ProviderLimits, UsageProvider};
 
+use crate::text;
 use crate::theme;
 
 /// Use at or above this share is shown in amber.
@@ -72,11 +73,11 @@ pub fn percent(used: f64) -> u32 {
 #[must_use]
 pub fn window_name(minutes: u32) -> String {
     match minutes {
-        10_080 => "주간".to_owned(),
-        1_440 => "하루".to_owned(),
-        minutes if minutes % 1_440 == 0 => format!("{}일", minutes / 1_440),
-        minutes if minutes % 60 == 0 => format!("{}시간", minutes / 60),
-        minutes => format!("{minutes}분"),
+        10_080 => text::chat::WINDOW_WEEK.get().to_owned(),
+        1_440 => text::chat::WINDOW_DAY.get().to_owned(),
+        minutes if minutes % 1_440 == 0 => text::chat::window_days(minutes / 1_440),
+        minutes if minutes % 60 == 0 => text::chat::window_hours(minutes / 60),
+        minutes => text::chat::window_minutes(minutes),
     }
 }
 
@@ -84,26 +85,24 @@ pub fn window_name(minutes: u32) -> String {
 #[must_use]
 pub fn resets_in(resets_at: u64, now: u64) -> String {
     let minutes = resets_at.saturating_sub(now) / 60;
-    match (minutes / 1_440, minutes / 60 % 24, minutes % 60) {
-        (0, 0, 0) => "곧 초기화".to_owned(),
-        (0, 0, minute) => format!("{minute}분 뒤 초기화"),
-        (0, hour, minute) => format!("{hour}시간 {minute}분 뒤 초기화"),
-        (day, 0, _) => format!("{day}일 뒤 초기화"),
-        (day, hour, _) => format!("{day}일 {hour}시간 뒤 초기화"),
+    if minutes == 0 {
+        return text::chat::RESETS_SOON.get().to_owned();
     }
+    text::chat::resets_after(minutes / 1_440, minutes / 60 % 24, minutes % 60)
 }
 
 /// Explains why a provider's limits are missing or stale.
 #[must_use]
-pub const fn failure_text(failure: LimitFailure) -> &'static str {
+pub fn failure_text(failure: LimitFailure) -> &'static str {
     match failure {
-        LimitFailure::NoReport => "아직 보고가 없어요. Claude Code를 한 번 실행하면 보입니다.",
-        LimitFailure::ReportUnavailable => "Claude Code가 한도를 알려 주지 않았어요.",
-        LimitFailure::NoLogLimits => "최근 Codex 기록에 한도가 없어요.",
-        LimitFailure::LogUnreadable => "Codex 기록을 읽지 못했어요.",
-        LimitFailure::SourceUnreadable => "계정 정보를 읽지 못했어요.",
-        LimitFailure::Expired => "마지막으로 본 한도가 모두 지났어요.",
+        LimitFailure::NoReport => text::chat::LIMIT_NO_REPORT,
+        LimitFailure::ReportUnavailable => text::chat::LIMIT_REPORT_UNAVAILABLE,
+        LimitFailure::NoLogLimits => text::chat::LIMIT_NO_LOG_LIMITS,
+        LimitFailure::LogUnreadable => text::chat::LIMIT_LOG_UNREADABLE,
+        LimitFailure::SourceUnreadable => text::chat::LIMIT_SOURCE_UNREADABLE,
+        LimitFailure::Expired => text::chat::LIMIT_EXPIRED,
     }
+    .get()
 }
 
 /// Returns the sleep prevention label and its color, or `None` where it cannot work.
@@ -113,13 +112,15 @@ pub fn power_label(status: &PowerStatus) -> Option<(String, u32)> {
         return None;
     }
     if status.error.is_some() {
-        return Some(("잠자기 방지 실패".to_owned(), theme::RED_TEXT));
+        return Some((text::chat::POWER_FAILED.get().to_owned(), theme::RED_TEXT));
     }
     let label = match (status.mode, status.active) {
-        (PowerMode::Off, _) => return Some(("잠자기 허용".to_owned(), theme::MUTED)),
-        (PowerMode::On, _) => "늘 깨어 있음".to_owned(),
-        (PowerMode::Agent, true) => format!("깨어 있음 · 에이전트 {}", status.working),
-        (PowerMode::Agent, false) => "에이전트 작업 때 깨어 있음".to_owned(),
+        (PowerMode::Off, _) => {
+            return Some((text::chat::POWER_OFF.get().to_owned(), theme::MUTED));
+        }
+        (PowerMode::On, _) => text::chat::POWER_ON.get().to_owned(),
+        (PowerMode::Agent, true) => text::chat::power_agents(status.working),
+        (PowerMode::Agent, false) => text::chat::POWER_AGENT_IDLE.get().to_owned(),
     };
     let color = if status.active {
         theme::GREEN
@@ -142,7 +143,7 @@ pub const fn next_mode(mode: PowerMode) -> PowerMode {
 /// Returns the label counting remote connections.
 #[must_use]
 pub fn remote_label(connections: u32) -> String {
-    format!("원격 {connections}")
+    text::chat::remote(connections)
 }
 
 #[cfg(test)]

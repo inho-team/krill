@@ -8,6 +8,8 @@ use krill_client::machines::{self, MachineInfo, MachineKind, PairingError};
 use krill_client::watch::Connector;
 use krill_client::{ClientError, machines::MachineError};
 
+use crate::text;
+
 /// Windows has no local daemon, so only paired machines are listed there.
 pub const REMOTE_ONLY: bool = cfg!(windows);
 /// Time allowed to pair with or reach a remote daemon.
@@ -56,7 +58,16 @@ pub fn visible(paired: Vec<MachineInfo>, remote_only: bool) -> Vec<MachineInfo> 
 #[must_use]
 pub fn display_name(info: &MachineInfo) -> String {
     match info.kind {
-        MachineKind::Local => "이 컴퓨터".to_owned(),
+        MachineKind::Local => text::workspace::THIS_COMPUTER.get().to_owned(),
+        MachineKind::Remote => info.name.clone(),
+    }
+}
+
+/// Returns the name a machine goes by inside a sentence.
+#[must_use]
+pub fn sentence_name(info: &MachineInfo) -> String {
+    match info.kind {
+        MachineKind::Local => text::workspace::THIS_COMPUTER_IN_SENTENCE.get().to_owned(),
         MachineKind::Remote => info.name.clone(),
     }
 }
@@ -69,30 +80,23 @@ pub fn default_device_name(computer: Option<OsString>, host: Option<OsString>) -
         .and_then(|name| name.into_string().ok())
         .map(|name| name.trim().to_owned())
         .filter(|name| !name.is_empty())
-        .unwrap_or_else(|| "krill 데스크톱".to_owned())
+        .unwrap_or_else(|| text::workspace::DEFAULT_DEVICE_NAME.get().to_owned())
 }
 
 /// Explains a pairing failure to the user.
 #[must_use]
-pub const fn pairing_message(error: PairingError) -> &'static str {
-    match error {
-        PairingError::InvalidUri => {
-            "페어링 주소가 올바르지 않습니다. krill remote pair로 받은 주소를 그대로 붙여 넣으세요."
-        }
-        PairingError::UnknownOffer => {
-            "데몬이 이 페어링 주소를 모릅니다. 새 주소를 받아 다시 시도하세요."
-        }
-        PairingError::InvalidDeviceName => "기기 이름을 확인하고 다시 시도하세요.",
-        PairingError::Used => "이미 쓴 페어링 주소입니다. 새 주소를 받아 다시 시도하세요.",
-        PairingError::Expired => {
-            "페어링 주소의 유효 시간이 지났습니다. 새 주소를 받아 다시 시도하세요."
-        }
-        PairingError::RateLimited => "시도가 너무 많습니다. 잠시 뒤 다시 시도하세요.",
-        PairingError::Unreachable => "데몬에 연결하지 못했습니다. 주소와 네트워크를 확인하세요.",
-        PairingError::RegisteredLocalStoreFailed => {
-            "데몬에는 등록했지만 이 컴퓨터에 저장하지 못했습니다. 저장 폴더 권한을 확인하세요."
-        }
-    }
+pub fn pairing_message(error: PairingError) -> &'static str {
+    let message = match error {
+        PairingError::InvalidUri => text::workspace::PAIR_INVALID_URI,
+        PairingError::UnknownOffer => text::workspace::PAIR_UNKNOWN_OFFER,
+        PairingError::InvalidDeviceName => text::workspace::PAIR_INVALID_DEVICE_NAME,
+        PairingError::Used => text::workspace::PAIR_USED,
+        PairingError::Expired => text::workspace::PAIR_EXPIRED,
+        PairingError::RateLimited => text::workspace::PAIR_RATE_LIMITED,
+        PairingError::Unreachable => text::workspace::PAIR_UNREACHABLE,
+        PairingError::RegisteredLocalStoreFailed => text::workspace::PAIR_NOT_SAVED,
+    };
+    message.get()
 }
 
 /// Returns a watch connector for paired machine `id` saved in `app_dir`.

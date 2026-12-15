@@ -25,6 +25,7 @@ use crate::grid::selection::Selection;
 use crate::grid::{Run, TermGrid};
 use crate::input::Writer;
 use crate::metrics;
+use crate::text;
 use crate::wheel::WheelState;
 
 /// Opacity of the selection highlight drawn over cell backgrounds.
@@ -491,7 +492,7 @@ impl Render for TerminalView {
         let dragging = self.dragging;
         let show_cursor = ended.is_none() && focus.is_focused(window);
         let notice = ended
-            .map(|reason| format!("터미널이 종료되었습니다: {reason}"))
+            .map(text::shell::terminal_ended)
             .or_else(|| self.queue_error.clone())
             .or_else(|| self.writer.error());
         div()

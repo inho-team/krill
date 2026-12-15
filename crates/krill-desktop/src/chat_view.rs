@@ -25,6 +25,7 @@ use krill_protocol::agent::{
 use krill_protocol::api::TermId;
 
 use crate::chat::{Change, History, Row};
+use crate::text;
 use crate::text_field::{FieldEvent, TextField};
 use crate::theme;
 
@@ -92,7 +93,7 @@ impl ChatView {
         });
         let composer = cx.new(|cx| {
             TextField::new("", cx)
-                .with_placeholder("답장 입력… (Shift+Enter 줄바꿈)".to_owned())
+                .with_placeholder(text::chat::REPLY_PLACEHOLDER.get().to_owned())
                 .multiline()
         });
         let events = cx.subscribe(&composer, |this, _, event: &FieldEvent, cx| {
@@ -315,21 +316,15 @@ impl ChatView {
                 .child(text)
         };
         if self.history.older_capped() {
-            return note(
-                "더 이전 대화는 메모리 한도로 숨겼어요. 터미널로 보면 전체를 볼 수 있어요."
-                    .to_owned(),
-            )
-            .into_any_element();
+            return note(text::chat::OLDER_CAPPED.get().to_owned()).into_any_element();
         }
         if self.history.older_request().is_none() {
             return div().h(px(8.0)).into_any_element();
         }
         let label = match &self.earlier {
-            Earlier::Idle => "이전 대화 불러오기".to_owned(),
-            Earlier::Loading => "이전 대화를 불러오는 중…".to_owned(),
-            Earlier::Failed(error) => {
-                format!("이전 대화를 불러오지 못했어요 ({error}) · 다시 시도")
-            }
+            Earlier::Idle => text::chat::LOAD_EARLIER.get().to_owned(),
+            Earlier::Loading => text::chat::LOADING_EARLIER.get().to_owned(),
+            Earlier::Failed(error) => text::chat::earlier_failed(error),
         };
         note(label)
             .id("chat-earlier")
@@ -342,11 +337,11 @@ impl ChatView {
     fn render_status(&self, cx: &mut Context<'_, Self>) -> Option<AnyElement> {
         let (text, retry) = match &self.status {
             Status::Live if self.history.rows().is_empty() && self.history.caught_up() => {
-                ("아직 대화가 없어요.".to_owned(), false)
+                (text::chat::NO_MESSAGES.get().to_owned(), false)
             }
             Status::Live => return None,
-            Status::Loading => ("대화를 불러오는 중…".to_owned(), false),
-            Status::Failed(error) => (format!("대화를 받지 못했어요 ({error})"), true),
+            Status::Loading => (text::chat::LOADING_CHAT.get().to_owned(), false),
+            Status::Failed(error) => (text::chat::chat_failed(error), true),
         };
         let retry = retry.then(|| {
             div()
@@ -356,7 +351,7 @@ impl ChatView {
                 .text_color(rgb(theme::AMBER))
                 .cursor_pointer()
                 .hover(|button| button.bg(rgb(theme::HOVER)))
-                .child("다시 연결")
+                .child(text::chat::RECONNECT.get())
                 .on_click(cx.listener(|this, _, _, cx| this.start(cx)))
         });
         Some(
@@ -410,7 +405,7 @@ fn render_row(index: usize, row: &Row, cx: &mut Context<'_, ChatView>) -> AnyEle
         div()
             .text_xs()
             .text_color(rgb(theme::MUTED2))
-            .child("(일부 생략)")
+            .child(text::chat::TRUNCATED.get())
     });
     match &row.item {
         ChatItem::Message {
@@ -458,7 +453,7 @@ fn render_row(index: usize, row: &Row, cx: &mut Context<'_, ChatView>) -> AnyEle
             } else {
                 theme::MUTED2
             };
-            let name = name.as_deref().unwrap_or("결과");
+            let name = name.as_deref().unwrap_or(text::chat::RESULT.get());
             tool_row(
                 index,
                 row.open,
@@ -561,12 +556,12 @@ async fn receive(
 fn error_text(error: &ClientError) -> String {
     match error {
         ClientError::Rpc(error) => match error.message.as_str() {
-            "stale_chat_history" => "대화 기록이 바뀌었어요".to_owned(),
-            "no_transcript" => "이 세션의 대화 기록을 찾지 못했어요".to_owned(),
+            "stale_chat_history" => text::chat::STALE_HISTORY.get().to_owned(),
+            "no_transcript" => text::chat::NO_TRANSCRIPT.get().to_owned(),
             message => message.to_owned(),
         },
-        ClientError::Timeout => "응답이 늦어요".to_owned(),
-        ClientError::Unavailable => "터미널을 잠시 쓸 수 없어요".to_owned(),
+        ClientError::Timeout => text::chat::TIMEOUT.get().to_owned(),
+        ClientError::Unavailable => text::chat::UNAVAILABLE.get().to_owned(),
         other => other.to_string(),
     }
 }

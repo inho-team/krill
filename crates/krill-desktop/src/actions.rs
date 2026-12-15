@@ -15,6 +15,8 @@ use krill_client::watch::Phase;
 use krill_protocol::api::TermId;
 use krill_protocol::layout::{Layout, Node, SplitDir};
 
+use crate::text;
+
 /// What a terminal action does to the layout.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ActionKind {
@@ -257,7 +259,7 @@ pub fn space_path(typed: &str) -> Result<&str, &'static str> {
     if Path::new(path).is_absolute() {
         Ok(path)
     } else {
-        Err("절대 경로를 입력하세요")
+        Err(text::shell::NEED_ABSOLUTE_PATH.get())
     }
 }
 
@@ -288,17 +290,15 @@ pub fn new_space(
 #[must_use]
 pub fn error_message(error: &SaveError) -> String {
     match error {
-        SaveError::Edit(EditError::Conflict) => {
-            "레이아웃이 다른 곳에서 바뀌었습니다. 다시 시도하세요.".to_owned()
-        }
-        other => format!("작업에 실패했습니다: {other}"),
+        SaveError::Edit(EditError::Conflict) => text::shell::LAYOUT_CONFLICT.get().to_owned(),
+        other => text::shell::action_failed(other),
     }
 }
 
 /// Describes terminals a close left still ending, or `None` when there are none.
 #[must_use]
 pub fn pending_close_message(pending: &[TermId]) -> Option<String> {
-    (!pending.is_empty()).then(|| format!("터미널 {}개가 아직 종료 중입니다", pending.len()))
+    (!pending.is_empty()).then(|| text::shell::terminals_still_closing(pending.len()))
 }
 
 #[cfg(test)]

@@ -10,6 +10,7 @@ use krill_protocol::layout::Space;
 use crate::agents::{self, AgentGroup, AgentRow};
 use crate::model;
 use crate::tab_row::ChromeAction;
+use crate::text;
 use crate::theme;
 use crate::workspace::Workspace;
 
@@ -324,8 +325,20 @@ fn header(
         .px_4()
         .border_b_1()
         .border_color(rgb(theme::LINE))
-        .child(tab_button(SidebarTab::Agents, "에이전트", agents, tab, cx))
-        .child(tab_button(SidebarTab::Spaces, "공간", spaces, tab, cx))
+        .child(tab_button(
+            SidebarTab::Agents,
+            text::shell::AGENTS_TAB.get(),
+            agents,
+            tab,
+            cx,
+        ))
+        .child(tab_button(
+            SidebarTab::Spaces,
+            text::shell::SPACES_TAB.get(),
+            spaces,
+            tab,
+            cx,
+        ))
         .child(div().flex_1())
         .child(
             div()
@@ -393,7 +406,7 @@ fn agent_list(
     cx: &mut Context<'_, Workspace>,
 ) -> AnyElement {
     if groups.is_empty() {
-        return hint("실행 중인 에이전트가 없습니다.").into_any_element();
+        return hint(text::shell::NO_AGENTS.get()).into_any_element();
     }
     let mut column = div().flex().flex_col().gap_1();
     for group in groups {
@@ -572,7 +585,7 @@ fn space_list(state: &SidebarState<'_>, cx: &mut Context<'_, Workspace>) -> AnyE
     }
     column
         .child(div().h(px(8.0)))
-        .child(section_label("터미널"))
+        .child(section_label(text::shell::TERMINALS_SECTION.get()))
         .child(terminals(state.terms, state.selected, cx))
         .into_any_element()
 }
@@ -596,7 +609,7 @@ fn worktree_rows(state: &SidebarState<'_>, cx: &mut Context<'_, Workspace>) -> V
             .pl(px(30.0))
             .text_xs()
             .text_color(rgb(theme::MUTED2))
-            .child(SharedString::from(format!("{repo} 워크트리")))
+            .child(SharedString::from(text::shell::repo_worktrees(repo)))
             .into_any_element(),
     ];
     if rows.is_empty() {
@@ -605,7 +618,7 @@ fn worktree_rows(state: &SidebarState<'_>, cx: &mut Context<'_, Workspace>) -> V
                 .pl(px(30.0))
                 .text_xs()
                 .text_color(rgb(theme::MUTED))
-                .child("관리 워크트리가 없습니다.")
+                .child(text::shell::NO_WORKTREES.get())
                 .into_any_element(),
         );
     }
@@ -619,7 +632,7 @@ fn worktree_row(row: &WorktreeRow, cx: &mut Context<'_, Workspace>) -> AnyElemen
         .status
         .iter()
         .cloned()
-        .chain(row.bound.then(|| "공간 있음".to_owned()))
+        .chain(row.bound.then(|| text::shell::HAS_SPACE.get().to_owned()))
         .collect::<Vec<_>>()
         .join(" · ");
     div()

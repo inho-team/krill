@@ -11,6 +11,7 @@ use krill_protocol::git::{
 
 use super::{Panel, Pr};
 use crate::git_panel::{self, JobResult};
+use crate::text;
 use crate::text_field::{FieldEvent, TextField};
 
 /// The job this panel started and waits for.
@@ -70,13 +71,13 @@ impl Panel {
             return;
         };
         if self.job.is_some() {
-            self.say("앞의 git 작업이 끝난 뒤 다시 해 주세요".to_owned(), true);
+            self.say(text::panel::PREVIOUS_GIT_BUSY.get().to_owned(), true);
             cx.notify();
             return;
         }
         let message = self.message.read(cx).text().trim().to_owned();
         if message.is_empty() {
-            self.say("커밋 메시지를 써 주세요".to_owned(), true);
+            self.say(text::panel::COMMIT_MESSAGE_MISSING.get().to_owned(), true);
             cx.notify();
             return;
         }
@@ -239,10 +240,14 @@ impl Panel {
             |this, result: Result<PickOutcome, ClientError>, cx| {
                 this.busy = false;
                 match result {
-                    Ok(PickOutcome::Done { .. }) => this.say("마쳤어요".to_owned(), false),
-                    Ok(PickOutcome::Aborted) => this.say("중단했어요".to_owned(), false),
+                    Ok(PickOutcome::Done { .. }) => {
+                        this.say(text::panel::DONE.get().to_owned(), false);
+                    }
+                    Ok(PickOutcome::Aborted) => {
+                        this.say(text::panel::ABORTED.get().to_owned(), false);
+                    }
                     Ok(PickOutcome::Conflict { files, .. }) => {
-                        this.say(format!("충돌이 남았어요: {}", files.join(", ")), true);
+                        this.say(text::panel::conflicts_left(&files.join(", ")), true);
                     }
                     Err(error) => this.say(git_panel::error_text(&error), true),
                 }
@@ -259,10 +264,12 @@ impl Panel {
             super::Load::Ready(status) => status.branch.clone().unwrap_or_default(),
             _ => return,
         };
-        let title = cx.new(|cx| TextField::new(&branch, cx).with_placeholder("제목".to_owned()));
+        let title = cx.new(|cx| {
+            TextField::new(&branch, cx).with_placeholder(text::panel::TITLE.get().to_owned())
+        });
         let body = cx.new(|cx| {
             TextField::new("", cx)
-                .with_placeholder("본문 (선택)".to_owned())
+                .with_placeholder(text::panel::PR_BODY_PLACEHOLDER.get().to_owned())
                 .multiline()
         });
         let subscription = cx.subscribe(&title, |this, _, event: &FieldEvent, cx| match event {
@@ -293,7 +300,7 @@ impl Panel {
         }
         let title = form.title.read(cx).text().trim().to_owned();
         if title.is_empty() {
-            self.say("PR 제목을 써 주세요".to_owned(), true);
+            self.say(text::panel::PR_TITLE_MISSING.get().to_owned(), true);
             cx.notify();
             return;
         }

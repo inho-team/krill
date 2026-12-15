@@ -9,6 +9,8 @@ use krill_client::watch::TrackedTerm;
 use krill_protocol::api::{TermInfo, TermState};
 use krill_protocol::layout::{Layout, Space, Tab};
 
+use crate::text;
+
 /// Which space, tab, and pane this client is looking at.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct View {
@@ -153,7 +155,7 @@ pub fn terminal_title(info: &TermInfo) -> String {
         .clone()
         .filter(|label| !label.is_empty())
         .or_else(|| info.agent.map(|agent| format!("{agent:?}")))
-        .unwrap_or_else(|| format!("터미널 {}", info.id))
+        .unwrap_or_else(|| text::shell::terminal_name(info.id))
 }
 
 /// Returns the tab's own title, else its first pane's terminal title, else a default name.
@@ -167,7 +169,7 @@ pub fn tab_title(tab: &Tab, terms: &[TrackedTerm]) -> String {
         .and_then(|(_, term)| *term)
         .and_then(|id| terms.iter().find(|tracked| tracked.info.id == id))
         .map_or_else(
-            || "터미널".to_owned(),
+            || text::shell::TERMINAL.get().to_owned(),
             |tracked| terminal_title(&tracked.info),
         )
 }
@@ -192,10 +194,9 @@ pub fn is_running(state: TermState) -> bool {
 #[must_use]
 pub fn exit_text(info: &TermInfo) -> Option<String> {
     if let Some(code) = info.exit_code {
-        Some(format!("완료 (코드 {code})"))
+        Some(text::shell::exited_with_code(code))
     } else {
-        info.exit_signal
-            .map(|signal| format!("완료 (신호 {signal})"))
+        info.exit_signal.map(text::shell::exited_with_signal)
     }
 }
 
