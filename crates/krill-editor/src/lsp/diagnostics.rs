@@ -219,21 +219,11 @@ impl Diagnostics {
             self.remove(path);
             return;
         }
-        if changes
-            .iter()
-            .any(|change| change.range.is_some_and(|range| range.start > range.end))
-        {
-            return;
-        }
         let Some(file) = self.files.get_mut(path) else {
             return;
         };
         let previous_count = file.items.len();
-        for change in changes {
-            if let Some(range) = change.range {
-                shift::apply(&mut file.items, range, &change.text);
-            }
-        }
+        shift_items(&mut file.items, changes);
         file.counts = tally(&file.items);
         self.item_count -= previous_count - file.items.len();
         if file.items.is_empty() && file.result_id.is_none() {
@@ -290,6 +280,29 @@ impl Diagnostics {
                 break;
             };
             self.remove(&oldest);
+        }
+    }
+}
+
+/// Shifts one file's diagnostics through a sequential edit batch, as [`Diagnostics::shift`] does.
+///
+/// Diagnostics an edit touches are dropped and those after it move with the text.
+/// A change of the whole text clears the list; a batch with an inverted range
+/// leaves it alone.
+pub fn shift_items(items: &mut Vec<Diagnostic>, changes: &[Change]) {
+    if changes.iter().any(|change| change.range.is_none()) {
+        items.clear();
+        return;
+    }
+    if changes
+        .iter()
+        .any(|change| change.range.is_some_and(|range| range.start > range.end))
+    {
+        return;
+    }
+    for change in changes {
+        if let Some(range) = change.range {
+            shift::apply(items, range, &change.text);
         }
     }
 }

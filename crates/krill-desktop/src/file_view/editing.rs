@@ -5,9 +5,9 @@
 
 use std::time::Instant;
 
-use krill_protocol::text::{Change, Position, utf16_to_byte};
+use krill_protocol::text::{Change, Position, Range, utf16_to_byte};
 
-use super::buffer::{Buffer, Edit, Pos};
+use super::buffer::{Buffer, Edit, Pos, ordered, split_lines};
 use super::history::{EditKind, History};
 use super::motion::{
     display_col, indent_len, line_end, line_start, next_char, next_word, prev_char, prev_word,
@@ -262,6 +262,49 @@ impl Editing {
         vec![change]
     }
 
+    /// Applies edits a language server made against the current text, as one undo step.
+    ///
+    /// The first edit is the main one: the caret ends after its text, or at byte
+    /// `caret` of that text. Edits that overlap one listed before them, and edits
+    /// that change nothing, are left out. Returns the changes in the order made.
+    pub(crate) fn apply_edits(
+        &mut self,
+        edits: &[(Range, String)],
+        caret: Option<usize>,
+    ) -> Vec<Change> {
+        let mut spans: Vec<(Pos, Pos, &str, bool)> = Vec::with_capacity(edits.len());
+        for (index, (range, text)) in edits.iter().enumerate() {
+            let (start, end) = ordered(self.pos_of(range.start), self.pos_of(range.end));
+            let overlaps = spans.iter().any(|&(s, e, _, _)| start < e && s < end);
+            if !overlaps && (start != end || !text.is_empty()) {
+                spans.push((start, end, text, index == 0));
+            }
+        }
+        // Later places first, so the places of earlier edits still hold.
+        spans.sort_by_key(|span| std::cmp::Reverse(span.0));
+        let before = self.sel;
+        let mut applied = Vec::with_capacity(spans.len());
+        let mut changes = Vec::with_capacity(spans.len());
+        let mut landing: Option<Pos> = None;
+        for (start, end, text, main) in spans {
+            let (edit, change) = self.buffer.replace(start, end, text);
+            landing = landing.map(|pos| follow(pos, &edit));
+            if main {
+                landing = Some(caret_in(&edit, text, caret));
+            }
+            applied.push(edit);
+            changes.push(change);
+        }
+        if applied.is_empty() {
+            return changes;
+        }
+        if let Some(pos) = landing {
+            self.sel = Selection::caret(self.buffer.clamp(pos));
+        }
+        self.history.push(applied, (before, self.sel));
+        changes
+    }
+
     /// Undoes the newest step; empty when there is none.
     pub(crate) fn undo(&mut self) -> Vec<Change> {
         let Some(step) = self.history.undo() else {
@@ -307,6 +350,19 @@ impl Editing {
             head: self.buffer.clamp(sel.head),
             goal: None,
         };
+    }
+}
+
+/// Where the caret lands in the text `edit` put in: at byte `caret` of `text`, else after it.
+fn caret_in(edit: &Edit, text: &str, caret: Option<usize>) -> Pos {
+    let Some(prefix) = caret.and_then(|at| text.get(..at)) else {
+        return edit.new_end;
+    };
+    let parts = split_lines(prefix);
+    let last = parts.last().map_or(0, |part| part.len());
+    match parts.len() {
+        0 | 1 => Pos::new(edit.start.line, edit.start.col + last),
+        lines => Pos::new(edit.start.line + lines - 1, last),
     }
 }
 
@@ -530,7 +586,7 @@ mod tests {
 
     fn remote(line: u32, from: u32, to: u32, text: &str) -> Change {
         Change {
-            range: Some(krill_protocol::text::Range {
+            range: Some(Range {
                 start: Position {
                     line,
                     character: from,
@@ -579,5 +635,68 @@ mod tests {
         pair.editing.reset("hi");
         assert_eq!(pair.editing.selection().head, Pos::new(0, 2));
         assert_eq!(pair.editing.undo(), Vec::<Change>::new());
+    }
+
+    fn range(a: (u32, u32), b: (u32, u32)) -> Range {
+        Range {
+            start: Position {
+                line: a.0,
+                character: a.1,
+            },
+            end: Position {
+                line: b.0,
+                character: b.1,
+            },
+        }
+    }
+
+    #[test]
+    fn 자동_완성_편집은_utf16_범위로_한_번에_되돌린다() {
+        // `😀 Has` then the caret: the emoji is two UTF-16 units and four bytes.
+        let mut pair = Pair::new("fn main() {}\n😀 Has");
+        pair.editing.place(Pos::new(1, 8), false);
+        let edits = [
+            (range((1, 3), (1, 6)), "HashMap".to_owned()),
+            (
+                range((0, 0), (0, 0)),
+                "use std::collections::HashMap;\n".to_owned(),
+            ),
+        ];
+        let changes = pair.editing.apply_edits(&edits, None);
+        pair.send(&changes);
+        assert_eq!(
+            pair.text(),
+            "use std::collections::HashMap;\nfn main() {}\n😀 HashMap"
+        );
+        // The caret follows the main edit down the inserted line.
+        assert_eq!(pair.editing.selection().head, Pos::new(2, 12));
+        pair.undo();
+        assert_eq!(pair.text(), "fn main() {}\n😀 Has");
+        pair.redo();
+        assert_eq!(pair.editing.selection().head, Pos::new(2, 12));
+    }
+
+    #[test]
+    fn 스니펫_캐럿과_겹치는_추가_편집을_다룬다() {
+        let mut pair = Pair::new("한글 le");
+        let edits = [
+            (range((0, 3), (0, 5)), "length(\n)".to_owned()),
+            // Overlaps the main edit, so it is left out.
+            (range((0, 4), (0, 5)), "x".to_owned()),
+            // Changes nothing.
+            (range((0, 0), (0, 0)), String::new()),
+        ];
+        let changes = pair.editing.apply_edits(&edits, Some(7));
+        assert_eq!(changes.len(), 1);
+        pair.send(&changes);
+        assert_eq!(pair.text(), "한글 length(\n)");
+        // Byte 7 of the text is after `(`: the caret stays on the first line.
+        assert_eq!(pair.editing.selection().head, Pos::new(0, 14));
+        let caret = pair
+            .editing
+            .apply_edits(&[(range((1, 0), (1, 0)), "a\nbc".to_owned())], Some(4));
+        pair.send(&caret);
+        assert_eq!(pair.editing.selection().head, Pos::new(2, 2));
+        assert_eq!(pair.editing.apply_edits(&[], None), []);
     }
 }

@@ -11,7 +11,7 @@ use gpui::{
 use krill_protocol::text::Change;
 
 use super::buffer::Pos;
-use super::editing::{Editing, Motion, TAB};
+use super::editing::{Editing, Motion, TAB, Unit};
 use super::history::EditKind;
 use super::keymap::{self, Command};
 use super::{FileView, FileViewEvent, LIST_PAD, State, lines, shape};
@@ -32,9 +32,9 @@ impl FileView {
         if self.marked.is_some() || !self.focus.is_focused(window) {
             return;
         }
-        let State::Ready(doc) = &self.state else {
+        if !matches!(self.state, State::Ready(_)) {
             return;
-        };
+        }
         let keystroke = &event.keystroke;
         let input = KeyInput {
             key: &keystroke.key,
@@ -44,7 +44,15 @@ impl FileView {
             shift: keystroke.modifiers.shift,
             platform: keystroke.modifiers.platform,
         };
+        self.dismiss_hover(cx);
+        if self.lsp_key(&input, MAC, window, cx) {
+            cx.stop_propagation();
+            return;
+        }
         let Some(command) = keymap::command(&input, MAC) else {
+            return;
+        };
+        let State::Ready(doc) = &self.state else {
             return;
         };
         // Escape with nothing selected closes the find bar, else it belongs to
@@ -57,7 +65,15 @@ impl FileView {
             return;
         }
         cx.stop_propagation();
+        // Deleting a letter narrows the completion word; any other command ends it.
+        let narrows = command == Command::Backspace(Unit::Char);
+        if !narrows {
+            self.dismiss_completion(cx);
+        }
         self.run(command, window, cx);
+        if narrows {
+            let _enough = self.refilter_completion(cx);
+        }
     }
 
     fn run(&mut self, command: Command, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -136,6 +152,7 @@ impl FileView {
         if !changes.is_empty() {
             let was_dirty = doc.sync.dirty();
             doc.changed(&changes);
+            self.intel.edited(&changes);
             doc.sync.edited(changes);
             if !was_dirty {
                 cx.emit(FileViewEvent::DirtyChanged);
@@ -256,28 +273,43 @@ impl FileView {
         true
     }
 
-    /// The text position under window point `at`.
+    /// The text position under window point `at`, the nearest one past the line's ends.
     fn pos_at(&self, at: Point<Pixels>, window: &Window) -> Option<Pos> {
+        self.pos_for(at, window, false)
+    }
+
+    /// The text position of the character under window point `at`, if one is there.
+    pub(super) fn pos_under(&self, at: Point<Pixels>, window: &Window) -> Option<Pos> {
+        self.pos_for(at, window, true)
+    }
+
+    fn pos_for(&self, at: Point<Pixels>, window: &Window, exact: bool) -> Option<Pos> {
         let State::Ready(doc) = &self.state else {
             return None;
         };
-        let (origin, offset) = {
+        let (bounds, offset) = {
             let state = self.scroll.0.borrow();
-            (
-                state.base_handle.bounds().origin,
-                state.base_handle.offset(),
-            )
+            (state.base_handle.bounds(), state.base_handle.offset())
         };
-        let y = f32::from(at.y - origin.y - offset.y) - LIST_PAD;
-        let line = lines::line_at(
-            y,
-            f32::from(self.line_height()),
-            doc.editing.buffer().line_count(),
-        );
-        let x = at.x - origin.x - offset.x - self.geometry.gutter;
+        if exact && !bounds.contains(&at) {
+            return None;
+        }
+        let y = f32::from(at.y - bounds.origin.y - offset.y) - LIST_PAD;
+        let line_height = f32::from(self.line_height());
+        let count = doc.editing.buffer().line_count();
+        if exact && (y < 0.0 || y >= lines::line_top(count, line_height)) {
+            return None;
+        }
+        let line = lines::line_at(y, line_height, count);
+        let x = at.x - bounds.origin.x - offset.x - self.geometry.gutter;
         let source = doc.line(line);
         let drawn = lines::paint_line(source, &[]).text;
-        let index = shape(window, drawn, px(self.font_size)).closest_index_for_x(x.max(px(0.0)));
+        let shaped = shape(window, drawn, px(self.font_size));
+        let index = if exact {
+            shaped.index_for_x(x)?
+        } else {
+            shaped.closest_index_for_x(x.max(px(0.0)))
+        };
         Some(Pos::new(line, lines::source_col(source, index)))
     }
 
@@ -288,9 +320,16 @@ impl FileView {
         cx: &mut Context<'_, Self>,
     ) {
         self.focus.focus(window, cx);
+        self.dismiss_popups(cx);
         let Some(pos) = self.pos_at(event.position, window) else {
             return;
         };
+        // ⌘-click (Ctrl-click elsewhere) goes to the definition of what was clicked.
+        if event.click_count <= 1 && event.modifiers.secondary(cx) && !event.modifiers.shift {
+            self.caret(window, cx, |editing| editing.place(pos, false));
+            self.go_to_definition(pos, cx);
+            return;
+        }
         let extend = event.modifiers.shift;
         self.caret(window, cx, |editing| match event.click_count {
             0 | 1 => editing.place(pos, extend),
@@ -441,6 +480,7 @@ impl EntityInputHandler for FileView {
         self.edit(window, cx, |editing, now| {
             editing.insert(&text, EditKind::Typing, now)
         });
+        self.typed(&text, cx);
     }
 
     fn replace_and_mark_text_in_range(

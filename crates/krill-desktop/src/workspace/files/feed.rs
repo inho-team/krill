@@ -1,9 +1,13 @@
 //! The document event subscription shared by every open file view.
 //!
 //! Like the right panel and the meter, it opens its own event subscription on the
-//! workspace's connection, on a reader thread that keeps only `doc` and `missed`
-//! lines. It exists only while a file tab is open, so a workspace without files
-//! pays nothing for it.
+//! workspace's connection, on a reader thread that keeps only `doc`, `lsp`, and
+//! `missed` lines. It exists only while a file tab is open, so a workspace
+//! without files pays nothing for it.
+//!
+//! The daemon sends language server events for a document to the connections
+//! that opened it, so the same subscription carries the diagnostics of the open
+//! files; the reader thread parses them before they reach the window.
 
 use std::sync::Arc;
 use std::thread;
@@ -14,6 +18,7 @@ use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use gpui::{AsyncWindowContext, Context, WeakEntity, Window};
 use krill_client::Client;
 use krill_client::events::EventLines;
+use krill_editor::lsp::diagnostics::{Diagnostic, Diagnostics};
 use krill_protocol::api::Event;
 
 use super::super::Workspace;
@@ -26,6 +31,13 @@ const OPEN_TIMEOUT: Duration = Duration::from_secs(10);
 enum Feed {
     Opened(Arc<EventLines>),
     Doc(String, DocEvent),
+    /// Diagnostics a language server published for a document path.
+    Diagnostics(String, Vec<Diagnostic>),
+    /// A language server request that this connection must answer.
+    ServerAsks {
+        token: String,
+        method: String,
+    },
     /// The daemon dropped events for this subscriber; documents must be read again.
     Missed,
     Ended,
@@ -136,6 +148,8 @@ impl Workspace {
                     restart = true;
                 }
                 Feed::Doc(path, event) => self.route_doc_event(&path, event, cx),
+                Feed::Diagnostics(path, items) => self.route_diagnostics(&path, items, cx),
+                Feed::ServerAsks { token, method } => self.answer_server(token, &method, cx),
                 Feed::Missed => self.resync_files(cx),
                 Feed::Ended => ended = true,
             }
@@ -185,16 +199,42 @@ fn read(client: &Client, sender: &UnboundedSender<Feed>) {
     }
 }
 
-/// Picks the document and missed events out of the subscription's lines.
+/// Picks the document, language server, and missed events out of the subscription's lines.
 fn doc_feed(line: &str) -> Option<Feed> {
     // Snapshots and terminal events are most lines; they are skipped without parsing.
-    if !line.contains("\"type\":\"doc\"") && !line.contains("\"type\":\"missed\"") {
+    let wanted = [
+        "\"type\":\"doc\"",
+        "\"type\":\"lsp\"",
+        "\"type\":\"missed\"",
+    ];
+    if !wanted.iter().any(|kind| line.contains(kind)) {
         return None;
     }
     match serde_json::from_str(line).ok()? {
         Event::Missed => Some(Feed::Missed),
+        Event::Lsp {
+            method,
+            params,
+            token,
+            ..
+        } => lsp_feed(method, &params, token),
         event => DocEvent::from_event(event).map(|(path, event)| Feed::Doc(path, event)),
     }
+}
+
+/// Keeps published diagnostics, parsed, and server requests to answer; progress and
+/// messages are not shown.
+fn lsp_feed(method: String, params: &serde_json::Value, token: Option<String>) -> Option<Feed> {
+    if let Some(token) = token {
+        return Some(Feed::ServerAsks { token, method });
+    }
+    if method != "textDocument/publishDiagnostics" {
+        return None;
+    }
+    let mut store = Diagnostics::new();
+    let path = store.apply_publish(&params.to_string()).ok()??;
+    let items = store.for_path(&path);
+    Some(Feed::Diagnostics(path, items))
 }
 
 /// Feeds subscription messages to the workspace until it ends or the workspace is gone.
@@ -235,5 +275,28 @@ mod tests {
         };
         assert_eq!(path, "/r/a.rs");
         assert_eq!(event.version, 3);
+    }
+
+    #[test]
+    fn 언어_서버_진단은_읽어서_넘기고_진행률은_버린다() {
+        let line = r#"{"type":"lsp","lang":"rust","root":"/r","method":"textDocument/publishDiagnostics","params":{"uri":"file:///r/%ED%95%9C.rs","diagnostics":[{"range":{"start":{"line":0,"character":1},"end":{"line":0,"character":2}},"severity":2,"message":"w"}]}}"#;
+        let Some(Feed::Diagnostics(path, items)) = doc_feed(line) else {
+            panic!("diagnostics");
+        };
+        assert_eq!(path, "/r/한.rs");
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].message, "w");
+        let cleared = r#"{"type":"lsp","lang":"rust","root":"/r","method":"textDocument/publishDiagnostics","params":{"uri":"file:///r/a.rs","diagnostics":[]}}"#;
+        let Some(Feed::Diagnostics(_, items)) = doc_feed(cleared) else {
+            panic!("an empty publication clears");
+        };
+        assert_eq!(items, []);
+        let progress = r#"{"type":"lsp","lang":"rust","root":"/r","method":"$/progress","params":{"token":1}}"#;
+        assert!(doc_feed(progress).is_none());
+        let asks = r#"{"type":"lsp","lang":"rust","root":"/r","method":"workspace/applyEdit","params":{},"token":"3:1"}"#;
+        assert!(matches!(
+            doc_feed(asks),
+            Some(Feed::ServerAsks { token, method }) if token == "3:1" && method == "workspace/applyEdit"
+        ));
     }
 }

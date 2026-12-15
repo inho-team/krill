@@ -12,14 +12,18 @@
 mod closing;
 mod feed;
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
+use std::time::Duration;
 
 use gpui::{
     AnyElement, App, Context, Entity, IntoElement, Subscription, Window, div, prelude::*, rgb,
 };
 use krill_client::watch::Phase;
+use krill_editor::lsp::diagnostics::Diagnostic;
+use krill_protocol::api::Empty;
 use krill_protocol::layout::Layout;
+use krill_protocol::lsp::{LSP_REPLY, LspReplyError, LspReplyParams};
 
 use super::Workspace;
 use crate::file_tabs::{self, CloseConfirm, FileTabs};
@@ -27,6 +31,9 @@ use crate::file_view::{FileView, FileViewEvent, Jump};
 use crate::tab_row::{TabItem, TabKind};
 use crate::text;
 use crate::theme;
+
+/// How long answering a language server request may take.
+const REPLY_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Open file tabs and the views made for them.
 #[derive(Default)]
@@ -41,6 +48,8 @@ pub(super) struct OpenFiles {
     confirm: Option<CloseConfirm>,
     /// A place to show in a file once its view exists: the path and where in it.
     jump: Option<(String, Jump)>,
+    /// Languages whose server is not installed on this machine, with how to install one.
+    pub(super) missing_servers: BTreeMap<String, String>,
 }
 
 impl OpenFiles {
@@ -224,6 +233,16 @@ impl Workspace {
             FileViewEvent::Canonical { from, to, jump } => {
                 self.adopt_canonical(from, to, *jump, window, cx);
             }
+            FileViewEvent::Open { path, jump } => {
+                let (path, jump) = (path.clone(), *jump);
+                self.open_file_at(&path, jump, window, cx);
+            }
+            FileViewEvent::LspMissing { lang, install } => {
+                let _previous = self
+                    .files
+                    .missing_servers
+                    .insert(lang.clone(), install.clone());
+            }
             FileViewEvent::Renamed { from, to } => {
                 if self.files.tabs.rename(from, to)
                     && let Some(entry) = self.files.views.remove(from)
@@ -275,6 +294,48 @@ impl Workspace {
         if let Some(view) = view {
             view.update(cx, |view, cx| view.doc_event(event, cx));
         }
+    }
+
+    /// Hands published diagnostics to the view of their path, if one is open.
+    ///
+    /// A view still opening misses them; the daemon sends the latest again when
+    /// a connection opens the document, which reaches the view once it is open.
+    fn route_diagnostics(&self, path: &str, items: Vec<Diagnostic>, cx: &mut App) {
+        let view = self
+            .files
+            .views
+            .values()
+            .find(|(_, view, _)| view.read(cx).has_path(path))
+            .map(|(_, view, _)| view.clone());
+        if let Some(view) = view {
+            view.update(cx, |view, cx| view.diagnostics(items, cx));
+        }
+    }
+
+    /// Answers a language server request routed to this connection.
+    ///
+    /// The editor makes no workspace edits yet, so an edit the server asks for
+    /// (`workspace/applyEdit`) is refused rather than left to time out.
+    fn answer_server(&self, token: String, method: &str, cx: &App) {
+        let Some(client) = self.client() else {
+            return;
+        };
+        let refused = method == "workspace/applyEdit";
+        let params = LspReplyParams {
+            token,
+            result: refused.then(|| {
+                serde_json::json!({"applied": false, "failureReason": "not supported by this client"})
+            }),
+            error: (!refused).then(|| LspReplyError {
+                code: -32601,
+                message: "method not found".to_owned(),
+            }),
+        };
+        cx.background_executor()
+            .spawn(async move {
+                drop(client.call_with_timeout::<_, Empty>(LSP_REPLY, &params, REPLY_TIMEOUT));
+            })
+            .detach();
     }
 
     /// Asks every view to read its document again, after events may have been missed.

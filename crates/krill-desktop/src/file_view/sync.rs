@@ -260,6 +260,20 @@ impl Sync {
         self.notice.as_ref()
     }
 
+    /// Whether every edit made here has reached the daemon, so its text is this view's.
+    ///
+    /// Language server requests wait for this: the daemon feeds its buffer to the
+    /// server, and a position computed here must point into the same text.
+    pub(crate) fn settled(&self) -> bool {
+        self.pending.is_empty()
+            && !self.wants.reload
+            && !self.wants.resync
+            && !matches!(
+                self.flight,
+                Some(Flight::Change | Flight::Reload | Flight::Resync | Flight::Revert)
+            )
+    }
+
     /// Queues changes made to the text.
     pub(crate) fn edited(&mut self, changes: Vec<Change>) {
         if changes.is_empty() {
@@ -656,6 +670,25 @@ mod tests {
                 changes: typed("c")
             })
         );
+    }
+
+    #[test]
+    fn 언어_서버_요청은_편집이_데몬에_닿은_뒤에_보낸다() {
+        let mut sync = Sync::new(&opened(1, Some(holder("1", "local")), ""));
+        assert!(sync.settled());
+        sync.edited(typed("a"));
+        assert!(!sync.settled());
+        assert!(matches!(sync.next(), Some(Request::Change { .. })));
+        // The change is on its way, not yet in the daemon's buffer.
+        assert!(!sync.settled());
+        assert_eq!(sync.answer(Answer::Changed(2)), None);
+        assert!(sync.settled());
+        // A save in flight leaves the text alone.
+        sync.want_save();
+        assert!(matches!(sync.next(), Some(Request::Save { .. })));
+        assert!(sync.settled());
+        sync.want_resync();
+        assert!(!sync.settled());
     }
 
     #[test]

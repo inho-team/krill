@@ -235,6 +235,106 @@ pub fn reload_failed(reason: impl Display) -> String {
     )
 }
 
+/// Header note when the server found no definition.
+pub const NO_DEFINITION: T = T {
+    ko: "정의를 찾지 못했어요",
+    en: "No definition found",
+};
+/// Header note when the file type has no language server at all.
+pub const NO_LANGUAGE_SERVER: T = T {
+    ko: "이 파일 형식에는 언어 서버가 없어요",
+    en: "This file type has no language server",
+};
+/// Button that hides the line about the language server.
+pub const CLOSE_NOTICE: T = T {
+    ko: "닫기",
+    en: "Dismiss",
+};
+/// Title of the chooser of several definitions.
+pub const CHOOSE_DEFINITION: T = T {
+    ko: "정의가 여러 곳에 있어요",
+    en: "Several definitions",
+};
+/// Severity label of an error diagnostic.
+pub const ERROR: T = T {
+    ko: "오류",
+    en: "Error",
+};
+/// Severity label of a warning diagnostic.
+pub const WARNING: T = T {
+    ko: "경고",
+    en: "Warning",
+};
+/// Severity label of an information diagnostic.
+pub const INFORMATION: T = T {
+    ko: "정보",
+    en: "Info",
+};
+/// Severity label of a hint diagnostic.
+pub const HINT: T = T {
+    ko: "힌트",
+    en: "Hint",
+};
+
+/// Line saying the language has no installed server, with how to install one.
+#[must_use]
+pub fn lsp_missing(lang: &str, install: &str) -> String {
+    if install.is_empty() {
+        return pick(
+            format!("{lang} 언어 서버가 설치되어 있지 않아 진단·자동 완성을 쓸 수 없어요"),
+            format!("No {lang} language server is installed; diagnostics and completion are off"),
+        );
+    }
+    pick(
+        format!("{lang} 언어 서버가 설치되어 있지 않아요. 설치: {install}"),
+        format!("No {lang} language server is installed. Install: {install}"),
+    )
+}
+
+/// Line saying the language server could not start.
+#[must_use]
+pub fn lsp_failed(lang: &str, reason: &str) -> String {
+    pick(
+        format!(
+            "{lang} 언어 서버를 켜지 못했어요 ({reason}). 설정의 언어 서버에서 상태를 볼 수 있어요"
+        ),
+        format!(
+            "The {lang} language server could not start ({reason}). See Language servers in Settings"
+        ),
+    )
+}
+
+/// Header note when asking for a definition failed.
+#[must_use]
+pub fn definition_failed(reason: impl Display) -> String {
+    pick(
+        format!("정의를 찾지 못했어요 ({reason})"),
+        format!("Could not find the definition ({reason})"),
+    )
+}
+
+/// Header counts of the diagnostics; information and hints count only when nothing worse is there.
+#[must_use]
+pub fn problem_counts(errors: usize, warnings: usize, total: usize) -> String {
+    let mut parts = Vec::with_capacity(2);
+    if errors > 0 {
+        parts.push(format!("{} {errors}", ERROR.get()));
+    }
+    if warnings > 0 {
+        parts.push(format!("{} {warnings}", WARNING.get()));
+    }
+    if parts.is_empty() {
+        parts.push(format!("{} {total}", INFORMATION.get()));
+    }
+    parts.join(" · ")
+}
+
+/// Last row of a cut diagnostics list.
+#[must_use]
+pub fn more_problems(count: usize) -> String {
+    pick(format!("외 {count}개"), format!("{count} more"))
+}
+
 /// Formats a byte count as megabytes with one decimal.
 fn megabytes(bytes: u64) -> String {
     let tenths = bytes.saturating_mul(10) / (1024 * 1024);
@@ -253,6 +353,17 @@ mod tests {
         assert_eq!(
             too_large(12 * 1024 * 1024, 10 * 1024 * 1024),
             "파일이 너무 커서 열 수 없어요 (12.0 MB, 최대 10.0 MB)"
+        );
+    }
+
+    #[test]
+    fn 진단_개수는_오류와_경고를_먼저_센다() {
+        assert_eq!(problem_counts(2, 3, 9), "오류 2 · 경고 3");
+        assert_eq!(problem_counts(0, 1, 1), "경고 1");
+        assert_eq!(problem_counts(0, 0, 4), "정보 4");
+        assert_eq!(
+            lsp_missing("rust", "rustup component add rust-analyzer"),
+            "rust 언어 서버가 설치되어 있지 않아요. 설치: rustup component add rust-analyzer"
         );
     }
 
