@@ -44,6 +44,8 @@ pub enum Command {
     OpenFilePicker,
     /// Opens the project search of the right panel.
     FindInProject,
+    /// Opens the Inbox tab.
+    OpenInbox,
     /// Opens a file tab, at a place in the file when one is given.
     OpenFile {
         /// Absolute path on the daemon's machine.
@@ -202,6 +204,12 @@ fn app_entries(has_space: bool) -> Vec<Entry> {
         Command::FindInProject,
     ));
     if has_space {
+        app.push(entry(
+            "inbox".to_owned(),
+            Group::App,
+            text::inbox::OPEN.get().to_owned(),
+            Command::OpenInbox,
+        ));
         app.push(entry(
             "new-tab".to_owned(),
             Group::App,
@@ -590,6 +598,7 @@ mod tests {
                 "이동…",
                 "파일 열기…",
                 "프로젝트에서 찾기…",
+                "Inbox 열기",
                 "새 탭",
                 "새 공간",
                 "사이드바 접기·펴기",

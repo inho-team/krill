@@ -306,6 +306,7 @@ impl Workspace {
             Command::ShowQuiet => {}
             Command::OpenFilePicker => self.open_picker(PickerKind::Files, window, cx),
             Command::FindInProject => self.find_in_project(window, cx),
+            Command::OpenInbox => self.open_inbox(None, window, cx),
             Command::OpenFile { path, jump } => match jump {
                 Some(jump) => self.open_file_at(&path, jump, window, cx),
                 None => self.open_file(&path, window, cx),

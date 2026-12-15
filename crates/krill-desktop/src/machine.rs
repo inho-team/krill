@@ -11,6 +11,7 @@ use krill_client::watch::{
 use krill_protocol::layout::Layout;
 
 use crate::daemon::DesktopError;
+use crate::inbox::{self, Signal};
 
 /// Delay between attempts to reach a daemon that is down.
 const RETRY: Duration = Duration::from_secs(1);
@@ -21,6 +22,7 @@ const RPC_TIMEOUT: Duration = Duration::from_secs(10);
 pub struct Machine {
     watch: Watch,
     updates: Option<UnboundedReceiver<WatchSnapshot>>,
+    signals: Option<UnboundedReceiver<Signal>>,
 }
 
 impl Machine {
@@ -30,13 +32,21 @@ impl Machine {
     /// Returns [`DesktopError::Connect`] if the watch thread cannot start.
     pub fn start(connect: Connector) -> Result<Self, DesktopError> {
         let (sender, updates) = mpsc::unbounded();
+        let (signal_sender, signals) = mpsc::unbounded();
         // The listener runs on the watch thread; calling back into the watch
-        // from here would deadlock, so it only forwards state snapshots.
-        let listener = Box::new(move |update| {
-            if let WatchUpdate::State(snapshot) = update {
+        // from here would deadlock, so it only forwards state snapshots and the
+        // Inbox events, which the watch subscription carries like every other.
+        let listener = Box::new(move |update| match update {
+            WatchUpdate::State(snapshot) => {
                 // A closed channel only means the UI stopped listening.
                 drop(sender.unbounded_send(snapshot));
             }
+            WatchUpdate::Event(line) => {
+                if let Some(signal) = inbox::signal(&line) {
+                    drop(signal_sender.unbounded_send(signal));
+                }
+            }
+            WatchUpdate::Reconnected => {}
         });
         let options = WatchOptions {
             retry: RetryPolicy::Fixed(RETRY),
@@ -47,7 +57,13 @@ impl Machine {
         Ok(Self {
             watch,
             updates: Some(updates),
+            signals: Some(signals),
         })
+    }
+
+    /// Hands over the Inbox event stream; returns `None` once it was taken.
+    pub fn take_signals(&mut self) -> Option<UnboundedReceiver<Signal>> {
+        self.signals.take()
     }
 
     /// Hands over the snapshot stream; returns `None` once it was taken.

@@ -127,6 +127,7 @@ impl Workspace {
             PanelEvent::OpenAt { path, jump } => self.open_file_at(path, *jump, window, cx),
             PanelEvent::OpenWiki { page, title } => self.open_wiki(page, title, window, cx),
             PanelEvent::WikiChanged => self.reload_wiki_pages(cx),
+            PanelEvent::ReviewBatch(batch) => self.open_inbox(Some(*batch), window, cx),
         }
     }
 

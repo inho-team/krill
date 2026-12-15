@@ -99,6 +99,8 @@ pub struct SidebarState<'a> {
     pub terms: &'a [TrackedTerm],
     /// Terminal of the focused pane.
     pub selected: Option<TermId>,
+    /// Open Inbox items, once counted.
+    pub inbox: Option<usize>,
     /// Machine shown, for the switcher row.
     pub machine: MachineRow,
 }
@@ -131,7 +133,13 @@ pub fn render(
     cx: &mut Context<'_, Workspace>,
 ) -> impl IntoElement + use<> {
     let agent_count = state.groups.iter().map(|group| group.rows.len()).sum();
-    let header = header(state.tab, agent_count, state.spaces.spaces.len(), cx);
+    let header = header(
+        state.tab,
+        agent_count,
+        state.spaces.spaces.len(),
+        state.inbox,
+        cx,
+    );
     let body: AnyElement = match state.tab {
         SidebarTab::Agents => agent_list(&state.groups, state.collapsed, state.selected, cx),
         SidebarTab::Spaces => space_list(state, cx),
@@ -247,6 +255,7 @@ pub fn render_rail(
                 .child("»")
                 .on_click(cx.listener(|this, _, _, cx| this.toggle_sidebar(cx))),
         )
+        .child(inbox_button("rail-inbox", state.inbox, cx))
         .children(glyphs)
         .child(div().flex_1())
         .child(
@@ -314,6 +323,7 @@ fn header(
     tab: SidebarTab,
     agents: usize,
     spaces: usize,
+    inbox: Option<usize>,
     cx: &mut Context<'_, Workspace>,
 ) -> impl IntoElement + use<> {
     div()
@@ -340,6 +350,7 @@ fn header(
             cx,
         ))
         .child(div().flex_1())
+        .child(inbox_button("inbox-button", inbox, cx))
         .child(
             div()
                 .id("fold-sidebar")
@@ -364,6 +375,48 @@ fn header(
                     this.chrome_action(ChromeAction::NewSpace, window, cx);
                 })),
         )
+}
+
+/// Returns the count drawn on the Inbox button, or `None` when nothing is open.
+#[must_use]
+pub fn inbox_badge(count: Option<usize>) -> Option<String> {
+    match count {
+        Some(count) if count > 99 => Some("99+".to_owned()),
+        Some(count) if count > 0 => Some(count.to_string()),
+        _ => None,
+    }
+}
+
+/// The button that opens the Inbox tab, with the open-item count.
+fn inbox_button(
+    id: &'static str,
+    count: Option<usize>,
+    cx: &mut Context<'_, Workspace>,
+) -> impl IntoElement + use<> {
+    let badge = inbox_badge(count);
+    let open = badge.is_some();
+    div()
+        .id(id)
+        .relative()
+        .flex()
+        .items_center()
+        .gap_1()
+        .px_1()
+        .rounded_sm()
+        .cursor_pointer()
+        .text_color(rgb(if open { theme::TEXT2 } else { theme::MUTED }))
+        .hover(|style| style.bg(rgb(theme::HOVER)))
+        .child("✉")
+        .children(badge.map(|label| {
+            div()
+                .px(px(5.0))
+                .rounded_full()
+                .bg(rgb(theme::RED_BG))
+                .text_xs()
+                .text_color(rgb(theme::RED_TEXT))
+                .child(label)
+        }))
+        .on_click(cx.listener(|this, _, window, cx| this.show_inbox(window, cx)))
 }
 
 fn tab_button(
@@ -820,6 +873,14 @@ mod tests {
         assert_eq!(rail_state(&groups, "b"), Some(AgentState::Done));
         assert_eq!(rail_state(&groups, "c"), None);
         assert_eq!(rail_state(&groups, "missing"), None);
+    }
+
+    #[test]
+    fn inbox_배지는_열린_항목이_있을_때만_보인다() {
+        assert_eq!(inbox_badge(None), None);
+        assert_eq!(inbox_badge(Some(0)), None);
+        assert_eq!(inbox_badge(Some(7)).as_deref(), Some("7"));
+        assert_eq!(inbox_badge(Some(120)).as_deref(), Some("99+"));
     }
 
     #[test]
