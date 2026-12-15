@@ -90,6 +90,85 @@ pub const RELOADING: T = T {
     ko: "파일을 다시 불러오는 중…",
     en: "Reloading the file…",
 };
+/// Notice when the file on disk changed while this buffer has unsaved changes.
+pub const DISK_CHANGED: T = T {
+    ko: "디스크의 파일이 바뀌었어요",
+    en: "The file changed on disk",
+};
+/// Button that loads the file on disk and drops the unsaved changes.
+pub const USE_DISK: T = T {
+    ko: "디스크 내용으로 되돌리기",
+    en: "Use the disk version",
+};
+/// Button that saves the buffer over the changed file on disk.
+pub const OVERWRITE: T = T {
+    ko: "내 내용으로 덮어쓰기",
+    en: "Overwrite with mine",
+};
+/// Notice when the file was deleted from disk.
+pub const DISK_DELETED: T = T {
+    ko: "디스크에서 파일이 지워졌어요. 저장하면 다시 만들어요",
+    en: "The file was deleted from disk; saving creates it again",
+};
+/// Button that saves a deleted file back to disk.
+pub const SAVE_AGAIN: T = T {
+    ko: "저장해서 다시 만들기",
+    en: "Save to create it again",
+};
+/// Notice when the daemon restored unsaved text an earlier session left.
+pub const DRAFT_RESTORED: T = T {
+    ko: "저장하지 않은 편집 초안을 불러왔어요",
+    en: "Restored an unsaved draft of this file",
+};
+/// Button that saves the file.
+pub const SAVE: T = T {
+    ko: "저장",
+    en: "Save",
+};
+/// Button that drops a restored draft for the file on disk.
+pub const DISCARD_DRAFT: T = T {
+    ko: "버리기",
+    en: "Discard",
+};
+/// Button that closes without saving.
+pub const DONT_SAVE: T = T {
+    ko: "저장하지 않음",
+    en: "Don't save",
+};
+/// Button that keeps the file open.
+pub const CANCEL: T = T {
+    ko: "취소",
+    en: "Cancel",
+};
+/// Shown while unsaved files are saved or discarded before closing.
+pub const CLOSING: T = T {
+    ko: "닫는 중…",
+    en: "Closing…",
+};
+
+/// Asks before closing files with unsaved changes; names the file when there is one.
+#[must_use]
+pub fn unsaved_close(names: &[&str]) -> String {
+    match names {
+        [name] => pick(
+            format!("{name}에 저장하지 않은 변경이 있어요"),
+            format!("{name} has unsaved changes"),
+        ),
+        _ => pick(
+            format!("저장하지 않은 파일이 {}개 있어요", names.len()),
+            format!("{} files have unsaved changes", names.len()),
+        ),
+    }
+}
+
+/// Notice when loading the file on disk into the buffer failed.
+#[must_use]
+pub fn revert_failed(reason: impl Display) -> String {
+    pick(
+        format!("디스크 내용으로 되돌리지 못했어요 ({reason})"),
+        format!("Could not load the disk version ({reason})"),
+    )
+}
 
 /// Shown for a file over the daemon's limit.
 #[must_use]
@@ -174,6 +253,18 @@ mod tests {
         assert_eq!(
             too_large(12 * 1024 * 1024, 10 * 1024 * 1024),
             "파일이 너무 커서 열 수 없어요 (12.0 MB, 최대 10.0 MB)"
+        );
+    }
+
+    #[test]
+    fn 닫기_확인은_파일_하나면_이름을_말한다() {
+        assert_eq!(
+            unsaved_close(&["a.rs"]),
+            "a.rs에 저장하지 않은 변경이 있어요"
+        );
+        assert_eq!(
+            unsaved_close(&["a.rs", "b.rs"]),
+            "저장하지 않은 파일이 2개 있어요"
         );
     }
 }

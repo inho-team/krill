@@ -101,6 +101,36 @@ impl FileTabs {
             .any(|files| files.paths.iter().any(|open| open == path))
     }
 
+    /// Whether no space has a file tab open.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.spaces.is_empty()
+    }
+
+    /// Whether closing `path` in `space` would leave it open in no space.
+    #[must_use]
+    pub fn is_last(&self, space: &str, path: &str) -> bool {
+        self.spaces
+            .iter()
+            .all(|(id, files)| id == space || !files.paths.iter().any(|open| open == path))
+    }
+
+    /// Points every tab of `from` at `to` after the file moved.
+    ///
+    /// Returns `false` and changes nothing when `to` is already open somewhere,
+    /// so two tabs never share a path.
+    pub fn rename(&mut self, from: &str, to: &str) -> bool {
+        if self.is_open(to) {
+            return false;
+        }
+        self.spaces
+            .values_mut()
+            .flat_map(|files| files.paths.iter_mut().chain(files.shown.iter_mut()))
+            .filter(|path| *path == from)
+            .for_each(|path| to.clone_into(path));
+        true
+    }
+
     /// Forgets the spaces for which `keep` is false.
     ///
     /// Returns the paths that are now open in no space.
@@ -117,6 +147,78 @@ impl FileTabs {
         dropped.dedup();
         dropped.retain(|path| !self.is_open(path));
         dropped
+    }
+}
+
+/// What closing waits for once unsaved files are saved or discarded.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CloseTarget {
+    /// The tab of `path` in `space`.
+    Tab {
+        /// The space whose tab closes.
+        space: String,
+        /// The file whose tab closes.
+        path: String,
+    },
+    /// The whole window.
+    Window,
+}
+
+/// A close waiting for the user to save, discard, or cancel unsaved files.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CloseConfirm {
+    target: CloseTarget,
+    /// Files with unsaved changes that are not yet saved or discarded.
+    waiting: Vec<String>,
+    /// Whether the user chose and the files are being saved or discarded.
+    started: bool,
+}
+
+impl CloseConfirm {
+    /// Asks before closing `target` when `unsaved` names files; `None` closes at once.
+    #[must_use]
+    pub fn new(target: CloseTarget, unsaved: Vec<String>) -> Option<Self> {
+        (!unsaved.is_empty()).then_some(Self {
+            target,
+            waiting: unsaved,
+            started: false,
+        })
+    }
+
+    /// What closes once the files are dealt with.
+    #[must_use]
+    pub fn target(&self) -> &CloseTarget {
+        &self.target
+    }
+
+    /// The files still waiting, in the order they were found.
+    #[must_use]
+    pub fn waiting(&self) -> &[String] {
+        &self.waiting
+    }
+
+    /// Whether the user chose and saving or discarding runs.
+    #[must_use]
+    pub fn started(&self) -> bool {
+        self.started
+    }
+
+    /// Records that the user chose; returns the files to save or discard.
+    pub fn start(&mut self) -> Vec<String> {
+        self.started = true;
+        self.waiting.clone()
+    }
+
+    /// Marks `path` as saved or discarded; returns whether every file is now done.
+    pub fn done(&mut self, path: &str) -> bool {
+        self.waiting.retain(|waiting| waiting != path);
+        self.waiting.is_empty()
+    }
+
+    /// Whether `path` is one of the files this close waits for.
+    #[must_use]
+    pub fn concerns(&self, path: &str) -> bool {
+        self.waiting.iter().any(|waiting| waiting == path)
     }
 }
 
@@ -210,6 +312,42 @@ mod tests {
         assert_eq!(tabs.paths("s1"), [] as [String; 0]);
         assert_eq!(tabs.paths("s2"), ["/r/b.rs"]);
         assert_eq!(tabs.retain_spaces(|_| false), ["/r/b.rs"]);
+    }
+
+    #[test]
+    fn 마지막_탭인지와_이름_바꾸기를_안다() {
+        let mut tabs = FileTabs::default();
+        assert!(tabs.is_empty());
+        let _added = tabs.open("s1", "/r/a.rs");
+        let _added = tabs.open("s2", "/r/a.rs");
+        let _added = tabs.open("s2", "/r/b.rs");
+        assert!(!tabs.is_last("s1", "/r/a.rs"));
+        assert!(tabs.is_last("s2", "/r/b.rs"));
+        // A moved file keeps its tabs under the new path in every space.
+        assert!(tabs.rename("/r/a.rs", "/r/c.rs"));
+        assert_eq!(tabs.paths("s1"), ["/r/c.rs"]);
+        assert_eq!(tabs.shown("s1"), Some("/r/c.rs"));
+        assert_eq!(tabs.paths("s2"), ["/r/c.rs", "/r/b.rs"]);
+        // A path already open is not doubled.
+        assert!(!tabs.rename("/r/c.rs", "/r/b.rs"));
+        assert_eq!(tabs.paths("s2"), ["/r/c.rs", "/r/b.rs"]);
+    }
+
+    #[test]
+    fn 닫기_확인은_모든_파일이_끝나야_닫는다() {
+        assert_eq!(CloseConfirm::new(CloseTarget::Window, Vec::new()), None);
+        let mut confirm = CloseConfirm::new(
+            CloseTarget::Window,
+            vec!["/r/a.rs".to_owned(), "/r/b.rs".to_owned()],
+        )
+        .unwrap();
+        assert!(!confirm.started());
+        assert_eq!(confirm.start(), ["/r/a.rs", "/r/b.rs"]);
+        assert!(confirm.concerns("/r/a.rs"));
+        assert!(!confirm.done("/r/a.rs"));
+        assert!(!confirm.concerns("/r/a.rs"));
+        assert!(confirm.done("/r/b.rs"));
+        assert_eq!(confirm.target(), &CloseTarget::Window);
     }
 
     #[test]

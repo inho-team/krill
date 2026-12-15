@@ -167,6 +167,11 @@ impl Workspace {
             files: files::OpenFiles::default(),
         };
         workspace.focus.focus(window, cx);
+        // Files with unsaved changes are asked about inside the window before it closes.
+        let this = cx.entity().downgrade();
+        window.on_window_should_close(cx, move |_, cx| {
+            this.update(cx, Self::window_should_close).unwrap_or(true)
+        });
         if workspace.fleet.active.is_some() {
             workspace.start_machine(window, cx);
         } else {
@@ -245,7 +250,7 @@ impl Workspace {
         }
         self.drop_stale_rename();
         self.sync_views(window, cx);
-        self.sync_files(cx);
+        self.sync_files(window, cx);
         self.sync_panel(window, cx);
         self.sync_meter(cx);
         self.load_branch(cx);
@@ -652,7 +657,7 @@ impl Workspace {
         self.drop_stale_rename();
         let _: bool = self.banner.dismiss();
         self.sync_views(window, cx);
-        self.sync_files(cx);
+        self.sync_files(window, cx);
         self.load_branch(cx);
         self.focus_terminal(window, cx);
         cx.notify();
@@ -1087,19 +1092,6 @@ impl Render for Workspace {
             .status()
             .into_iter()
             .chain(self.banner.message().map(str::to_owned));
-        let reconnect = (self.phase != Phase::Live).then(|| {
-            div()
-                .id("reconnect")
-                .m_3()
-                .px_3()
-                .py_1()
-                .self_start()
-                .rounded_md()
-                .bg(rgb(theme::LINE2))
-                .cursor_pointer()
-                .child(text::workspace::RECONNECT.get())
-                .on_click(cx.listener(|this, _, window, cx| this.reconnect(window, cx)))
-        });
         let tab_row = self.tab_items(cx).map(|tabs| {
             let editing = self
                 .rename
@@ -1117,7 +1109,8 @@ impl Render for Workspace {
             .children(tab_row)
             .children(self.render_new_space(cx))
             .children(banners.map(|text| div().px_3().py_2().bg(rgb(theme::RED_BG)).child(text)))
-            .children(reconnect)
+            .children(self.render_reconnect(cx))
+            .children(self.render_close_confirm(cx))
             .child(self.render_tab(cx));
         let body = div()
             .flex()
@@ -1167,6 +1160,23 @@ impl Render for Workspace {
 }
 
 impl Workspace {
+    /// The button that retries the connection while it is down.
+    fn render_reconnect(&self, cx: &mut Context<'_, Self>) -> Option<impl IntoElement + use<>> {
+        (self.phase != Phase::Live).then(|| {
+            div()
+                .id("reconnect")
+                .m_3()
+                .px_3()
+                .py_1()
+                .self_start()
+                .rounded_md()
+                .bg(rgb(theme::LINE2))
+                .cursor_pointer()
+                .child(text::workspace::RECONNECT.get())
+                .on_click(cx.listener(|this, _, window, cx| this.reconnect(window, cx)))
+        })
+    }
+
     /// Drops everything learned from the machine shown so far, before showing another.
     fn forget_machine_state(&mut self) {
         self.machine = None;
