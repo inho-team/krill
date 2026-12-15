@@ -9,6 +9,8 @@ pub mod chat_view;
 pub mod clipboard;
 pub mod daemon;
 pub mod feed;
+pub mod file_tabs;
+pub mod file_view;
 pub mod files_panel;
 pub mod fleet;
 pub mod font_size;

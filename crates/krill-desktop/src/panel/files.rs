@@ -6,14 +6,14 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use gpui::{ClipboardItem, Context};
+use gpui::Context;
 use krill_client::ClientError;
 use krill_protocol::fs::{
     FS_LIST, FS_WATCH, FsEntry, FsListParams, FsListResult, FsWatchParams, FsWatchResult,
     MAX_EXPANDED_DIRS,
 };
 
-use super::{Load, Panel, Tab, View};
+use super::{Load, Panel, PanelEvent, Tab, View};
 use crate::files_panel::{self, Marks};
 use crate::git_panel;
 use crate::text;
@@ -317,7 +317,7 @@ impl Panel {
         }
     }
 
-    /// Shows the diff of changed file `path`, or copies the full path of any other file.
+    /// Shows the diff of changed file `path`, or asks the window to open any other file.
     pub(super) fn open_file(&mut self, path: &str, cx: &mut Context<'_, Self>) {
         let staged = match &self.status {
             Load::Ready(status) => Marks::of(status, "").staged(path),
@@ -337,10 +337,7 @@ impl Panel {
         let Some(root) = self.files.root.as_deref() else {
             return;
         };
-        let full = files_panel::join(root, path);
-        cx.write_to_clipboard(ClipboardItem::new_string(full.clone()));
-        self.say(text::panel::path_copied(&full), false);
-        cx.notify();
+        cx.emit(PanelEvent::OpenFile(files_panel::join(root, path)));
     }
 }
 

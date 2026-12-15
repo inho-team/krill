@@ -41,15 +41,6 @@ pub fn too_many_dirs(max: usize) -> String {
     )
 }
 
-/// Notice after a file path is copied.
-#[must_use]
-pub fn path_copied(path: &str) -> String {
-    pick(
-        format!("경로를 복사했어요 · {path}"),
-        format!("Copied path · {path}"),
-    )
-}
-
 // panel/git.rs
 
 /// Notice when a git action starts while another is still running.

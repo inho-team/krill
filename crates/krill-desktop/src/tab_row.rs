@@ -1,8 +1,8 @@
 //! Tab row above the panes: titles, status dots, rename, close, new tab, and drag reorder.
 
 use gpui::{
-    AnyElement, ClickEvent, Context, DragMoveEvent, Entity, IntoElement, MouseButton, Render,
-    SharedString, Window, div, prelude::*, px, rgb,
+    AnyElement, ClickEvent, Context, Div, DragMoveEvent, Entity, IntoElement, MouseButton, Render,
+    SharedString, Stateful, Window, div, prelude::*, px, rgb,
 };
 use krill_client::layout::edit::panes;
 use krill_client::watch::TrackedTerm;
@@ -39,6 +39,10 @@ pub enum ChromeAction {
     RenameTab(String, String),
     /// Moves the tab to this index of its space, counted after taking it out.
     MoveTab(String, usize),
+    /// Shows the open file tab of this path in the selected space.
+    SelectFile(String),
+    /// Closes the file tab of this path in the selected space.
+    CloseFile(String),
 }
 
 /// What a tab mostly holds, which picks its icon.
@@ -48,6 +52,8 @@ pub enum TabKind {
     Shell,
     /// At least one agent terminal.
     Agent,
+    /// A file viewer kept by this client only; its id is the file's path.
+    File,
 }
 
 impl TabKind {
@@ -57,6 +63,7 @@ impl TabKind {
         match self {
             Self::Shell => ">_",
             Self::Agent => "◆",
+            Self::File => "▤",
         }
     }
 }
@@ -68,8 +75,8 @@ pub struct TabItem {
     pub id: String,
     /// Title shown on the tab.
     pub title: String,
-    /// Status dot color.
-    pub dot: u32,
+    /// Status dot color; file tabs have none.
+    pub dot: Option<u32>,
     /// What the tab holds.
     pub kind: TabKind,
     /// Whether this is the tab on screen.
@@ -83,7 +90,7 @@ impl TabItem {
         Self {
             id: tab.id.clone(),
             title: model::tab_title(tab, terms),
-            dot: tab_dot(tab, terms),
+            dot: Some(tab_dot(tab, terms)),
             kind: tab_kind(tab, terms),
             selected,
         }
@@ -250,13 +257,60 @@ fn tab(
             .child(SharedString::from(item.title.clone()))
             .into_any_element(),
     };
-    let close = item.selected.then(|| close_button(&item.id, cx));
+    let file = item.kind == TabKind::File;
+    let close = item.selected.then(|| {
+        let action = if file {
+            ChromeAction::CloseFile(item.id.clone())
+        } else {
+            ChromeAction::CloseTab(item.id.clone())
+        };
+        close_button(action, cx)
+    });
+    let tab = frame(index, item.selected)
+        .child(icon(item.kind))
+        .child(title)
+        .children(item.dot.map(dot))
+        .children(close);
+    if file {
+        let path = item.id.clone();
+        // File tabs are not renamed or moved, so every click just shows them.
+        return tab
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.chrome_action(ChromeAction::SelectFile(path.clone()), window, cx);
+            }))
+            .into_any_element();
+    }
     let drag = TabDrag {
         id: item.id.clone(),
         title: SharedString::from(item.title.clone()),
     };
     let measured = item.id.clone();
     let clicked = item.id.clone();
+    tab.when(!editing, |tab| {
+        tab.on_drag(drag, |drag, _, _, cx| {
+            cx.new(|_| Ghost {
+                title: drag.title.clone(),
+            })
+        })
+    })
+    .on_drag_move(
+        cx.listener(move |this, event: &DragMoveEvent<TabDrag>, _, _| {
+            let bounds = event.bounds;
+            this.track_tab(
+                &measured,
+                f32::from(bounds.origin.x),
+                f32::from(bounds.size.width),
+            );
+        }),
+    )
+    .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+        this.tab_clicked(&clicked, event.click_count(), window, cx);
+    }))
+    .into_any_element()
+}
+
+/// The tab's box, with the selected look when `selected`.
+fn frame(index: usize, selected: bool) -> Stateful<Div> {
     div()
         .id(("tab", index))
         .flex()
@@ -269,42 +323,11 @@ fn tab(
         .border_r_1()
         .border_color(rgb(theme::LINE))
         .cursor_pointer()
-        .text_color(rgb(if item.selected {
-            theme::TEXT
-        } else {
-            theme::MUTED
-        }))
-        .when(item.selected, |tab| {
-            tab.bg(rgb(theme::BG)).child(accent_line())
-        })
-        .when(!item.selected, |tab| {
+        .text_color(rgb(if selected { theme::TEXT } else { theme::MUTED }))
+        .when(selected, |tab| tab.bg(rgb(theme::BG)).child(accent_line()))
+        .when(!selected, |tab| {
             tab.hover(|style| style.bg(rgb(theme::HOVER)))
         })
-        .child(icon(item.kind))
-        .child(title)
-        .child(dot(item.dot))
-        .children(close)
-        .when(!editing, |tab| {
-            tab.on_drag(drag, |drag, _, _, cx| {
-                cx.new(|_| Ghost {
-                    title: drag.title.clone(),
-                })
-            })
-        })
-        .on_drag_move(
-            cx.listener(move |this, event: &DragMoveEvent<TabDrag>, _, _| {
-                let bounds = event.bounds;
-                this.track_tab(
-                    &measured,
-                    f32::from(bounds.origin.x),
-                    f32::from(bounds.size.width),
-                );
-            }),
-        )
-        .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
-            this.tab_clicked(&clicked, event.click_count(), window, cx);
-        }))
-        .into_any_element()
 }
 
 /// The amber line on top of the selected tab.
@@ -333,8 +356,7 @@ fn dot(color: u32) -> impl IntoElement {
         .bg(rgb(color))
 }
 
-fn close_button(id: &str, cx: &mut Context<'_, Workspace>) -> impl IntoElement {
-    let id = id.to_owned();
+fn close_button(action: ChromeAction, cx: &mut Context<'_, Workspace>) -> impl IntoElement {
     div()
         .id("tab-close")
         .flex_none()
@@ -348,7 +370,7 @@ fn close_button(id: &str, cx: &mut Context<'_, Workspace>) -> impl IntoElement {
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_click(cx.listener(move |this, _, window, cx| {
             cx.stop_propagation();
-            this.chrome_action(ChromeAction::CloseTab(id.clone()), window, cx);
+            this.chrome_action(action.clone(), window, cx);
         }))
 }
 
@@ -378,6 +400,8 @@ mod tests {
     #[test]
     fn agent_tabs_use_the_agent_icon() {
         assert_ne!(TabKind::Agent.icon(), TabKind::Shell.icon());
+        assert_ne!(TabKind::File.icon(), TabKind::Shell.icon());
+        assert_ne!(TabKind::File.icon(), TabKind::Agent.icon());
     }
 
     #[test]

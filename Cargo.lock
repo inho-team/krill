@@ -3382,6 +3382,7 @@ dependencies = [
  "gpui-pre",
  "gpui-pre-platform",
  "krill-client",
+ "krill-editor",
  "krill-protocol",
  "serde_json",
  "sys-locale",
