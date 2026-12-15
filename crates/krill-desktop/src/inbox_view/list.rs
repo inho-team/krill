@@ -166,6 +166,7 @@ fn render_row(
     };
     div()
         .id(("inbox-row", index))
+        .w_full()
         .flex()
         .items_center()
         .gap_2()

@@ -46,6 +46,8 @@ pub(in crate::workspace) struct InboxState {
     /// The connection the count was read on.
     counted: Option<u64>,
     counting: Counting,
+    /// The Inbox is shown in the middle while no space is selected.
+    loose: bool,
 }
 
 impl InboxState {
@@ -53,25 +55,48 @@ impl InboxState {
     pub(super) fn close(&mut self) {
         self.view = None;
         self.batch = None;
+        self.loose = false;
     }
 }
 
 impl Workspace {
     /// Opens the Inbox tab in the selected space, showing wiki batch `batch` when given.
+    ///
+    /// With no space selected, the Inbox fills the middle without a tab, so a user with
+    /// bots but no space can still answer it.
     pub(in crate::workspace) fn open_inbox(
         &mut self,
         batch: Option<i64>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        self.files.inbox.batch = batch;
         let Some(space) = self.view.space.clone() else {
-            self.show_error(text::inbox::NO_SPACE.get().to_owned(), cx);
+            self.files.inbox.loose = true;
+            self.sync_inbox(cx);
+            cx.notify();
             return;
         };
         let _added = self.files.tabs.open(&space, inbox::TAB_ID);
-        self.files.inbox.batch = batch;
         self.show_selection(window, cx);
         self.deliver_batch(cx);
+    }
+
+    /// Whether the Inbox fills the middle because no space is selected.
+    pub(super) fn loose_inbox(&self) -> bool {
+        self.files.inbox.loose && self.view.space.is_none()
+    }
+
+    /// Stops showing the Inbox without a tab once a space is selected, dropping its view
+    /// unless an Inbox tab still uses it.
+    pub(super) fn settle_loose_inbox(&mut self) {
+        if !self.files.inbox.loose || self.view.space.is_none() {
+            return;
+        }
+        self.files.inbox.loose = false;
+        if !self.files.tabs.any(inbox::is_tab) {
+            self.files.inbox.close();
+        }
     }
 
     /// Opens the Inbox tab in the selected space, from the Inbox button.
@@ -89,6 +114,9 @@ impl Workspace {
             .as_ref()
             .is_some_and(|(made, _)| *made == generation);
         if !current {
+            if self.phase != Phase::Live {
+                return;
+            }
             let Some(client) = self.client() else {
                 return;
             };

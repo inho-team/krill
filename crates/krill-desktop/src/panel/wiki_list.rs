@@ -142,6 +142,7 @@ fn line(words: String, color: u32) -> AnyElement {
 fn render_row(index: usize, row: &Row, cx: &mut Context<'_, Panel>) -> AnyElement {
     div()
         .id(("wiki-row", index))
+        .w_full()
         .flex()
         .flex_col()
         .justify_center()

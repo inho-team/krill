@@ -326,15 +326,15 @@ fn header(
     inbox: Option<usize>,
     cx: &mut Context<'_, Workspace>,
 ) -> impl IntoElement + use<> {
-    div()
+    // The tabs give way first, so the buttons on the right stay inside a narrow sidebar.
+    let tabs = div()
         .flex()
-        .flex_none()
+        .flex_1()
+        .min_w_0()
+        .h_full()
         .items_center()
-        .gap_4()
-        .h(px(40.0))
-        .px_4()
-        .border_b_1()
-        .border_color(rgb(theme::LINE))
+        .gap_3()
+        .overflow_hidden()
         .child(tab_button(
             SidebarTab::Agents,
             text::shell::AGENTS_TAB.get(),
@@ -348,8 +348,12 @@ fn header(
             spaces,
             tab,
             cx,
-        ))
-        .child(div().flex_1())
+        ));
+    let buttons = div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap_0p5()
         .child(inbox_button("inbox-button", inbox, cx))
         .child(
             div()
@@ -374,7 +378,18 @@ fn header(
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.chrome_action(ChromeAction::NewSpace, window, cx);
                 })),
-        )
+        );
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap_2()
+        .h(px(40.0))
+        .px_3()
+        .border_b_1()
+        .border_color(rgb(theme::LINE))
+        .child(tabs)
+        .child(buttons)
 }
 
 /// Returns the count drawn on the Inbox button, or `None` when nothing is open.
@@ -431,6 +446,7 @@ fn tab_button(
         .id(label)
         .flex()
         .items_center()
+        .flex_none()
         .gap_1()
         .h_full()
         .cursor_pointer()

@@ -384,7 +384,13 @@ impl InboxView {
     /// Draws the right side: the head and review, with the review's actions under them.
     fn render_detail(&self, cx: &mut Context<'_, Self>) -> AnyElement {
         let Some(open) = &self.open else {
-            return note(text::inbox::PICK_ONE.get(), theme::MUTED);
+            return div()
+                .flex_1()
+                .min_w_0()
+                .px_6()
+                .py_4()
+                .child(note(text::inbox::PICK_ONE.get(), theme::MUTED))
+                .into_any_element();
         };
         let (body, actions) = match &open.review {
             Review::Summary(state) => Self::render_summary(open, state, cx),
@@ -397,6 +403,7 @@ impl InboxView {
             .flex_col()
             .flex_1()
             .min_w_0()
+            .min_h_0()
             .h_full()
             .child(
                 div()
@@ -426,9 +433,13 @@ impl InboxView {
 
 impl Render for InboxView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        // The tab body is not a growing flex child, so a long review would otherwise
+        // stretch the view past the window and push the action bar out of sight.
         div()
             .flex()
             .size_full()
+            .min_h_0()
+            .overflow_hidden()
             .bg(rgb(theme::BG))
             .child(self.render_list(cx))
             .child(self.render_detail(cx))

@@ -223,11 +223,12 @@ impl Workspace {
             .retain(|_, (opened, _, _)| *opened == generation);
         self.drop_stale_wiki();
         self.drop_stale_inbox();
+        self.settle_loose_inbox();
         let shown = self.shown_file().map(str::to_owned);
         if let Some(key) = shown.as_deref().filter(|id| PageRef::is_key(id)) {
             self.sync_wiki(key, window, cx);
         }
-        if shown.as_deref().is_some_and(is_inbox) {
+        if shown.as_deref().is_some_and(is_inbox) || self.loose_inbox() {
             self.sync_inbox(cx);
         }
         if !self.files.tabs.any(|id| !client_tab(id)) {
@@ -427,7 +428,9 @@ impl Workspace {
 
     /// Draws the shown file, or `None` when a daemon tab is on screen.
     pub(super) fn render_file(&self) -> Option<AnyElement> {
-        let shown = self.shown_file()?;
+        let Some(shown) = self.shown_file() else {
+            return self.render_loose_inbox();
+        };
         if PageRef::is_key(shown)
             && let Some(view) = self.wiki_view(shown)
         {
@@ -445,6 +448,29 @@ impl Workspace {
             text::inbox::LOADING.get()
         } else if self.phase == Phase::Live {
             text::editor::OPENING.get()
+        } else {
+            text::workspace::DISCONNECTED.get()
+        };
+        Some(
+            div()
+                .p_3()
+                .text_sm()
+                .text_color(rgb(theme::MUTED))
+                .child(notice)
+                .into_any_element(),
+        )
+    }
+
+    /// Draws the Inbox that fills the middle while no space is selected.
+    fn render_loose_inbox(&self) -> Option<AnyElement> {
+        if !self.loose_inbox() {
+            return None;
+        }
+        if let Some(view) = self.inbox_view() {
+            return Some(view.into_any_element());
+        }
+        let notice = if self.phase == Phase::Live {
+            text::inbox::LOADING.get()
         } else {
             text::workspace::DISCONNECTED.get()
         };

@@ -203,13 +203,13 @@ fn app_entries(has_space: bool) -> Vec<Entry> {
         text::search::FIND_IN_PROJECT.get().to_owned(),
         Command::FindInProject,
     ));
+    app.push(entry(
+        "inbox".to_owned(),
+        Group::App,
+        text::inbox::OPEN.get().to_owned(),
+        Command::OpenInbox,
+    ));
     if has_space {
-        app.push(entry(
-            "inbox".to_owned(),
-            Group::App,
-            text::inbox::OPEN.get().to_owned(),
-            Command::OpenInbox,
-        ));
         app.push(entry(
             "new-tab".to_owned(),
             Group::App,
@@ -619,6 +619,13 @@ mod tests {
         // A match at the start outranks one further in.
         let rows = palette_rows(&entries, "이");
         assert_eq!(titles(&rows), ["# 앱", "이동…", "사이드바 접기·펴기"]);
+    }
+
+    #[test]
+    fn 공간이_없어도_팔레트에서_inbox를_연다() {
+        let entries = palette_entries(&[], &[], &[], false);
+        let rows = palette_rows(&entries, "inbox");
+        assert_eq!(titles(&rows), ["# 앱", "Inbox 열기"]);
     }
 
     #[test]

@@ -44,11 +44,6 @@ pub const PICK_ONE: T = T {
     ko: "왼쪽에서 항목을 고르세요",
     en: "Choose an item on the left",
 };
-/// Opening the Inbox needs a space for its tab.
-pub const NO_SPACE: T = T {
-    ko: "Inbox를 열 공간이 없어요. 공간을 먼저 만드세요",
-    en: "There is no space to open the Inbox in. Create a space first",
-};
 /// The item details are being read.
 pub const ITEM_LOADING: T = T {
     ko: "항목을 불러오고 있어요",
