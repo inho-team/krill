@@ -42,6 +42,8 @@ pub mod tickets_panel;
 pub mod toasts;
 pub mod top_bar;
 pub mod wheel;
+pub mod wiki;
+pub mod wiki_view;
 pub mod workspace;
 pub mod worktrees;
 

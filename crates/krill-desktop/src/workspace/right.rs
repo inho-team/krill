@@ -125,6 +125,8 @@ impl Workspace {
             }
             PanelEvent::OpenFile(path) => self.open_file(path, window, cx),
             PanelEvent::OpenAt { path, jump } => self.open_file_at(path, *jump, window, cx),
+            PanelEvent::OpenWiki { page, title } => self.open_wiki(page, title, window, cx),
+            PanelEvent::WikiChanged => self.reload_wiki_pages(cx),
         }
     }
 

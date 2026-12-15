@@ -18,7 +18,7 @@ use crate::tickets_panel::{self, Group};
 const INDENT: f32 = 14.0;
 
 impl Panel {
-    /// The Git, Files, and Tickets tabs at the top of the panel.
+    /// The Git, Files, Tickets, Search, and Wiki tabs at the top of the panel.
     pub(super) fn render_tabs(&self, cx: &mut Context<'_, Self>) -> AnyElement {
         let tab = |id: &'static str, label: &'static str, tab: Tab| {
             let active = self.tab == tab;
@@ -59,6 +59,7 @@ impl Panel {
                 text::search::TAB_SEARCH.get(),
                 Tab::Search,
             ))
+            .child(tab("panel-tab-wiki", text::wiki::TAB_WIKI.get(), Tab::Wiki))
             .into_any_element()
     }
 
@@ -66,13 +67,15 @@ impl Panel {
     fn pick_tab(&mut self, tab: Tab, window: &mut gpui::Window, cx: &mut Context<'_, Self>) {
         if tab == Tab::Search {
             self.show_search(None, window, cx);
+        } else if tab == Tab::Wiki {
+            self.show_wiki(window, cx);
         } else {
             self.show_tab(tab, cx);
         }
     }
 
     /// The last action's result, shown at the top of the Files and Tickets tabs.
-    fn render_notice(&self) -> Option<AnyElement> {
+    pub(super) fn render_notice(&self) -> Option<AnyElement> {
         let notice = self.notice.as_ref()?;
         let color = if notice.error {
             theme::RED_TEXT
