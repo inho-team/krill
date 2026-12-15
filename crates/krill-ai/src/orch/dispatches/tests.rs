@@ -459,8 +459,8 @@ fn startup_failure_and_stop_can_trigger_handover() {
     });
 }
 
-fn evidence(tx: &Transaction<'_>, task_id: i64) -> Option<Evidence> {
-    tasks::get(tx, task_id).unwrap().unwrap().evidence
+fn evidence(tx: &Transaction<'_>, task_id: i64) -> Result<Option<Evidence>, StoreError> {
+    Ok(tasks::get(tx, task_id)?.and_then(|task| task.evidence))
 }
 
 fn pass(tx: &Transaction<'_>, dispatch: &Dispatch) {
@@ -483,7 +483,7 @@ fn fenced_success_is_verified() {
         let job = task(tx, run, true, &[]);
         let dispatch = bind(tx, &create(tx, &draft(job.id, None, None), 3)?);
         pass(tx, &dispatch);
-        assert_eq!(evidence(tx, job.id), Some(Evidence::Verified));
+        assert_eq!(evidence(tx, job.id)?, Some(Evidence::Verified));
         Ok(())
     });
 }
@@ -496,9 +496,9 @@ fn bounced_then_passed_is_verified() {
         let Conclusion::Bounced { .. } = fail(tx, &dispatch, "path:src/a.rs", true, 0) else {
             panic!("expected bounce")
         };
-        assert_eq!(evidence(tx, job.id), None);
+        assert_eq!(evidence(tx, job.id)?, None);
         pass(tx, &dispatch);
-        assert_eq!(evidence(tx, job.id), Some(Evidence::Verified));
+        assert_eq!(evidence(tx, job.id)?, Some(Evidence::Verified));
         Ok(())
     });
 }
@@ -516,7 +516,7 @@ fn unfenced_success_is_reported() {
             5,
         )?;
         assert_eq!(settled.status, "completed");
-        assert_eq!(evidence(tx, job.id), Some(Evidence::Reported));
+        assert_eq!(evidence(tx, job.id)?, Some(Evidence::Reported));
         Ok(())
     });
 }
@@ -541,7 +541,7 @@ fn takeover_success_without_fence_is_reported() {
             7,
         )?;
         assert_eq!(settled.status, "completed");
-        assert_eq!(evidence(tx, job.id), Some(Evidence::Reported));
+        assert_eq!(evidence(tx, job.id)?, Some(Evidence::Reported));
         Ok(())
     });
 }

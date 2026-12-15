@@ -822,6 +822,7 @@ mod tests {
             created_at: NOON - 5 * HOUR,
             updated_at: NOON - 30 * MIN,
             closed_at: None,
+            evidence: None,
         });
         material
     }

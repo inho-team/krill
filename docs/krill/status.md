@@ -179,6 +179,21 @@
 - 12-13에 멈췄던 변경을 main `e7257644` 위로 옮겨 마무리했다.
 - `app.yml`은 바꾸지 않았다. Flutter macOS 작업이 모바일 브리지 바인딩도 확인한다.
 
+## 2026-12-15 완료 근거 표시
+
+oh-my-hermes의 증거 단계 표시(주장보다 증거)를 참고해, 완료마다 "어떻게 확인됐나"를 남기고 보인다. 근거 없는 완료는 막지 않고 꼬리표만 붙인다. [설계](../superpowers/specs/2026-12-15-krill-completion-evidence-design.md), [계획](../superpowers/plans/2026-12-15-krill-completion-evidence.md).
+
+- **저장(마이그레이션 13):** `tasks`·`tickets`에 `evidence` 열을 더했다. 완료일 때만 값이 있고, 완료가 아니게 되면 지운다. 기존 완료 행은 NULL(확인 정보 없음)로 둔다.
+- **orchestration 작업:** 울타리 검사(`verifying`)를 거쳐 통과하면 `verified`, `worker_done` 보고만으로 끝나면 `reported`, 코디네이터가 `task-update`로 완료하면 `coordinator`. `orch task-list`·`task-show` JSON에 `evidence`가 나온다.
+- **티켓:** 사용자(`me`)가 완료하면 `user`, 봇이 완료하면 `reported`. 봇이 완료할 때 연결된 run에서 취소되지 않은 작업이 하나 이상이고 모두 `verified`면 `verified`로 이어받는다. `krill ticket confirm <ID>`(RPC `bots.ticket_confirm`)로 사용자가 확인하면 `user`가 되고, 이력에 `edit` 종류로 `evidence:user`가 남는다.
+- **표시:** `ticket list`에 `근거` 열, `ticket show`에 `evidence=` 줄. 데스크톱 티켓 탭의 완료 행에 꼬리표(검증됨·보고만 됨·사용자 확인·확인 정보 없음)와 「확인함」 버튼. 모바일은 티켓 화면이 없어 와이어 필드만 넣었다.
+- **한계:** 데몬은 봇 터미널이 아닌 터미널을 모두 `me`로 본다. 일반 터미널의 에이전트가 끝낸 티켓도 `user`로 남는다.
+
+**확인:**
+- 앱(격리 데몬, debug): CLI로 티켓 다섯 개를 만들고, 봇 경로 대신 격리 DB에서 #1·#2·#4의 `evidence`를 `verified`·`reported`·NULL로 바꿔 꼬리표를 봤다. 네 꼬리표가 색과 함께 보였고, 「사용자 확인」 행에는 「확인함」이 없었다. #2에서 「확인함」을 누르자 "티켓을 확인했어요 · #2"를 보이고 꼬리표가 「사용자 확인」으로 바뀌었다. 봇 터미널에서 완료하는 경로는 데몬 RPC 시험(`ticket_confirm_after_bot_done`)이 확인한다.
+- `scripts/check-rust.sh` 통과(2,121 통과, 0 실패, 7 무시). `cargo build --release` 경고 0.
+- 새 시험: 프로토콜 2, 마이그레이션 1, 작업 근거 6, 티켓 근거·확인 12, 데몬 RPC 2, CLI 1, 데스크톱 3.
+
 ## 2026-12-15 데스크톱 유휴 메모리 출렁임 수정
 
 D5c에서 본 유휴 footprint 출렁임(약 60 ↔ 170 MB)의 원인을 찾아 고쳤다.
