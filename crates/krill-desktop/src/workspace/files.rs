@@ -8,9 +8,12 @@
 //! connection that opened the document. One subscription ([`feed`]) serves every
 //! open file view and lives only while a file tab is open; views are made after
 //! it is registered, so no event between `doc.open` and the subscription is lost.
+//!
+//! Wiki page tabs ([`wiki`]) share the tab list but not the subscription.
 
 mod closing;
 mod feed;
+mod wiki;
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
@@ -31,6 +34,7 @@ use crate::file_view::{FileView, FileViewEvent, Jump};
 use crate::tab_row::{TabItem, TabKind};
 use crate::text;
 use crate::theme;
+use crate::wiki::PageRef;
 
 /// How long answering a language server request may take.
 const REPLY_TIMEOUT: Duration = Duration::from_secs(10);
@@ -50,6 +54,8 @@ pub(super) struct OpenFiles {
     jump: Option<(String, Jump)>,
     /// Languages whose server is not installed on this machine, with how to install one.
     pub(super) missing_servers: BTreeMap<String, String>,
+    /// Wiki page tabs by tab id, with their views.
+    wiki: HashMap<String, wiki::WikiTab>,
 }
 
 impl OpenFiles {
@@ -60,6 +66,7 @@ impl OpenFiles {
             .retain_spaces(|id| layout.spaces.iter().any(|space| space.id == id));
         for path in gone {
             let _closed = self.views.remove(&path);
+            let _page = self.wiki.remove(&path);
         }
     }
 }
@@ -171,6 +178,7 @@ impl Workspace {
     ) {
         if self.files.tabs.close(space, path) {
             let _closed = self.files.views.remove(path);
+            let _page = self.files.wiki.remove(path);
         }
         self.show_selection(window, cx);
     }
@@ -195,14 +203,20 @@ impl Workspace {
         self.files
             .views
             .retain(|_, (opened, _, _)| *opened == generation);
-        if self.files.tabs.is_empty() {
+        self.drop_stale_wiki();
+        let shown = self.shown_file().map(str::to_owned);
+        if let Some(key) = shown.as_deref().filter(|id| PageRef::is_key(id)) {
+            self.sync_wiki(key, window, cx);
+        }
+        if !self.files.tabs.any(|id| !PageRef::is_key(id)) {
+            // Wiki pages need no document events.
             self.files.feed = None;
             return;
         }
         if !self.feed_ready(window, cx) {
             return;
         }
-        let Some(path) = self.shown_file().map(str::to_owned) else {
+        let Some(path) = shown.filter(|id| !PageRef::is_key(id)) else {
             return;
         };
         if !self.files.views.contains_key(&path) {
@@ -365,24 +379,35 @@ impl Workspace {
             .tabs
             .paths(space)
             .iter()
-            .map(|path| TabItem {
-                id: path.clone(),
-                title: file_tabs::title(path).to_owned(),
-                dot: self
-                    .files
-                    .views
-                    .get(path)
-                    .filter(|(_, view, _)| view.read(cx).is_dirty())
-                    .map(|_| theme::TEXT2),
-                kind: TabKind::File,
-                selected: shown == Some(path.as_str()),
+            .map(|path| {
+                let selected = shown == Some(path.as_str());
+                if PageRef::is_key(path) {
+                    return self.wiki_tab_item(path, selected);
+                }
+                TabItem {
+                    id: path.clone(),
+                    title: file_tabs::title(path).to_owned(),
+                    dot: self
+                        .files
+                        .views
+                        .get(path)
+                        .filter(|(_, view, _)| view.read(cx).is_dirty())
+                        .map(|_| theme::TEXT2),
+                    kind: TabKind::File,
+                    selected,
+                }
             })
             .collect()
     }
 
     /// Draws the shown file, or `None` when a daemon tab is on screen.
     pub(super) fn render_file(&self) -> Option<AnyElement> {
-        let _shown = self.shown_file()?;
+        let shown = self.shown_file()?;
+        if PageRef::is_key(shown)
+            && let Some(view) = self.wiki_view(shown)
+        {
+            return Some(view.into_any_element());
+        }
         if let Some(view) = self.shown_file_view() {
             return Some(view.into_any_element());
         }

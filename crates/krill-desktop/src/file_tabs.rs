@@ -129,6 +129,14 @@ impl FileTabs {
         self.spaces.is_empty()
     }
 
+    /// Whether any space has a tab whose id passes `test`.
+    #[must_use]
+    pub fn any(&self, test: impl Fn(&str) -> bool) -> bool {
+        self.spaces
+            .values()
+            .any(|files| files.paths.iter().any(|path| test(path)))
+    }
+
     /// Whether closing `path` in `space` would leave it open in no space.
     #[must_use]
     pub fn is_last(&self, space: &str, path: &str) -> bool {
@@ -356,7 +364,10 @@ mod tests {
     fn 마지막_탭인지와_이름_바꾸기를_안다() {
         let mut tabs = FileTabs::default();
         assert!(tabs.is_empty());
+        assert!(!tabs.any(|_| true));
         let _added = tabs.open("s1", "/r/a.rs");
+        assert!(tabs.any(|id| id == "/r/a.rs"));
+        assert!(!tabs.any(|id| id.starts_with("wiki:")));
         let _added = tabs.open("s2", "/r/a.rs");
         let _added = tabs.open("s2", "/r/b.rs");
         assert!(!tabs.is_last("s1", "/r/a.rs"));

@@ -22,8 +22,9 @@ impl Render for Panel {
             Tab::Tickets => self.render_tickets(cx),
             // The results scroll in their own list, which draws only the rows on screen.
             Tab::Search => self.render_search(cx),
+            Tab::Wiki => self.render_wiki(cx),
         };
-        let scrolls = self.tab != Tab::Search;
+        let scrolls = !matches!(self.tab, Tab::Search | Tab::Wiki);
         div()
             .flex()
             .flex_col()

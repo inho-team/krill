@@ -16,6 +16,7 @@ pub mod editor;
 pub mod panel;
 pub mod search;
 pub mod shell;
+pub mod wiki;
 pub mod workspace;
 
 /// A language the desktop can show.

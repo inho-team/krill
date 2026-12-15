@@ -1,11 +1,13 @@
-//! Right panel: Git, files, and tickets for the focused terminal's worktree.
+//! Right panel: Git, files, tickets, search, and the wiki.
 //!
 //! The panel owns a second event subscription on the workspace's connection,
 //! read on its own thread like chat in [`crate::chat_view`], and keeps only the
 //! Git, Files, and ticket events. `git.watch_status` and `fs.watch` are per
 //! connection, so the daemon reports outside changes on that subscription too.
 //! Git writes and jobs live in the `git` submodule; Git drawing lives in `view`,
-//! the Files and Tickets tabs in `files`, `tickets`, and `side_view`.
+//! the Files and Tickets tabs in `files`, `tickets`, and `side_view`, and the
+//! Wiki tab in `wiki` and `wiki_list`; wiki events on the same subscription
+//! refresh it.
 
 mod files;
 mod git;
@@ -15,6 +17,8 @@ mod search;
 mod side_view;
 mod tickets;
 mod view;
+mod wiki;
+mod wiki_list;
 
 use std::sync::Arc;
 use std::thread;
@@ -60,6 +64,8 @@ enum Feed {
     },
     /// A ticket changed.
     Ticket,
+    /// The wiki changed; `true` when pages may differ (a batch applied or a sync).
+    Wiki(bool),
     /// A batch of project search matches.
     SearchHits(u64, search_panel::Batch),
     /// The daemon dropped events for this subscriber.
@@ -101,6 +107,7 @@ enum Tab {
     Files,
     Tickets,
     Search,
+    Wiki,
 }
 
 /// What the Git panel lists.
@@ -153,6 +160,15 @@ pub enum PanelEvent {
         /// The match to scroll to and select.
         jump: crate::file_view::Jump,
     },
+    /// The user picked a wiki page to read.
+    OpenWiki {
+        /// The page to open.
+        page: crate::wiki::PageRef,
+        /// Its title, until the page is read.
+        title: String,
+    },
+    /// Wiki pages may have changed, so open page tabs read again.
+    WikiChanged,
 }
 
 /// The Git panel.
@@ -186,6 +202,8 @@ pub struct Panel {
     tickets: tickets::Tickets,
     /// The Search tab, once it has been shown.
     search: Option<search::SearchTab>,
+    /// The Wiki tab, once it has been shown.
+    wiki: Option<wiki::WikiTab>,
     _message: Subscription,
 }
 
@@ -225,6 +243,7 @@ impl Panel {
             files: files::Files::default(),
             tickets: tickets::Tickets::default(),
             search: None,
+            wiki: None,
             _message: subscription,
         };
         panel.subscribe(cx);
@@ -289,6 +308,10 @@ impl Panel {
             Tab::Tickets => self.load_tickets(cx),
             Tab::Search => {
                 let _field = self.ensure_search(cx);
+            }
+            Tab::Wiki => {
+                self.ensure_wiki(cx);
+                self.load_wiki(cx);
             }
             Tab::Git => {}
         }
@@ -489,6 +512,7 @@ impl Panel {
     fn feed(&mut self, burst: Vec<Feed>, cx: &mut Context<'_, Self>) -> bool {
         let mut changed = false;
         let mut tickets = false;
+        let mut wiki = None;
         for message in burst {
             match message {
                 Feed::Opened(lines) => self.lines = Some(lines),
@@ -503,6 +527,7 @@ impl Panel {
                     overflow,
                 } => self.files_changed(&root, &paths, overflow, cx),
                 Feed::Ticket => tickets |= self.tab == Tab::Tickets,
+                Feed::Wiki(pages) => wiki = Some(wiki.unwrap_or(false) || pages),
                 Feed::SearchHits(id, batch) => {
                     let _changed = self.search_hits(id, batch);
                 }
@@ -523,6 +548,9 @@ impl Panel {
         }
         if tickets {
             self.load_tickets(cx);
+        }
+        if let Some(pages) = wiki {
+            self.wiki_changed(pages, cx);
         }
         cx.notify();
         true
@@ -603,7 +631,8 @@ fn panel_feed(line: &str) -> Option<Feed> {
         || line.contains("\"fs_changed\"")
         || line.contains("\"type\":\"ticket\"")
         || line.contains("\"type\":\"search_hits\"")
-        || line.contains("\"type\":\"missed\"");
+        || line.contains("\"type\":\"missed\"")
+        || line.contains("\"type\":\"wiki");
     if !wanted {
         return None;
     }
@@ -621,6 +650,8 @@ fn panel_feed(line: &str) -> Option<Feed> {
             overflow,
         }),
         Event::Ticket { .. } => Some(Feed::Ticket),
+        Event::Wiki { kind, .. } => Some(Feed::Wiki(kind != "batch_ready")),
+        Event::WikiSynced { .. } => Some(Feed::Wiki(true)),
         Event::Missed => Some(Feed::Missed),
         event @ Event::SearchHits { .. } => {
             search_panel::Batch::from_event(event).map(|(id, batch)| Feed::SearchHits(id, batch))
@@ -729,5 +760,21 @@ mod tests {
         ));
         assert!(panel_feed(r#"{"type":"layout","rev":3}"#).is_none());
         assert!(panel_feed("not json \"git_").is_none());
+    }
+
+    #[test]
+    fn 위키_이벤트는_페이지가_바뀌었는지와_함께_남긴다() {
+        assert!(matches!(
+            panel_feed(r#"{"type":"wiki","kind":"applied","batch":7}"#),
+            Some(Feed::Wiki(true))
+        ));
+        assert!(matches!(
+            panel_feed(r#"{"type":"wiki","kind":"batch_ready","batch":8}"#),
+            Some(Feed::Wiki(false))
+        ));
+        assert!(matches!(
+            panel_feed(r#"{"type":"wiki.synced","refs":["refs/heads/main"]}"#),
+            Some(Feed::Wiki(true))
+        ));
     }
 }
