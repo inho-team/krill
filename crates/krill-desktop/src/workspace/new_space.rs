@@ -8,12 +8,9 @@ use krill_client::layout::new_layout_id;
 
 use super::Workspace;
 use crate::actions;
-use crate::sidebar;
+use crate::text;
 use crate::text_field::{FieldEvent, TextField};
-
-const BUTTON: u32 = 0x002a_2c33;
-const BUTTON_HOVER: u32 = 0x0034_3740;
-const INVALID: u32 = 0x00e0_6c75;
+use crate::theme;
 
 /// The open new-space form.
 pub(super) struct NewSpace {
@@ -88,7 +85,7 @@ impl Workspace {
             files: false,
             directories: true,
             multiple: false,
-            prompt: Some("고르기".into()),
+            prompt: Some(text::workspace::PICK.get().into()),
         });
         cx.spawn_in(window, async move |this, cx| {
             let Ok(Ok(Some(paths))) = picked.await else {
@@ -110,8 +107,8 @@ impl Workspace {
     /// Draws the open new-space form.
     pub(super) fn render_new_space(&self, cx: &mut Context<'_, Self>) -> Option<AnyElement> {
         let form = self.new_space.as_ref()?;
-        let create =
-            button("new-space-create", "만들기").on_click(cx.listener(|this, _, window, cx| {
+        let create = button("new-space-create", text::workspace::CREATE.get()).on_click(
+            cx.listener(|this, _, window, cx| {
                 let typed = this
                     .new_space
                     .as_ref()
@@ -119,12 +116,13 @@ impl Workspace {
                 if let Some(typed) = typed {
                     this.submit_new_space(&typed, window, cx);
                 }
-            }));
+            }),
+        );
         let pick = cfg!(target_os = "macos").then(|| {
-            button("new-space-pick", "폴더 고르기")
+            button("new-space-pick", text::workspace::PICK_FOLDER.get())
                 .on_click(cx.listener(|_, _, window, cx| Self::pick_folder(window, cx)))
         });
-        let cancel = button("new-space-cancel", "취소")
+        let cancel = button("new-space-cancel", text::workspace::CANCEL.get())
             .on_click(cx.listener(|this, _, window, cx| this.close_new_space(window, cx)));
         let row = div()
             .flex()
@@ -141,13 +139,17 @@ impl Workspace {
                 .gap_1()
                 .px_3()
                 .py_2()
-                .bg(rgb(sidebar::BACKGROUND))
+                .bg(rgb(theme::PANEL))
                 .text_sm()
-                .child(div().text_color(rgb(sidebar::MUTED)).child("새 공간 폴더"))
+                .child(
+                    div()
+                        .text_color(rgb(theme::MUTED))
+                        .child(text::workspace::NEW_SPACE_FOLDER.get()),
+                )
                 .child(row)
                 .children(
                     form.invalid
-                        .map(|reason| div().text_color(rgb(INVALID)).child(reason)),
+                        .map(|reason| div().text_color(rgb(theme::RED_TEXT)).child(reason)),
                 )
                 .into_any_element(),
         )
@@ -161,8 +163,8 @@ pub(super) fn button(id: &'static str, label: &'static str) -> Stateful<Div> {
         .px_2()
         .py_1()
         .rounded_md()
-        .bg(rgb(BUTTON))
-        .hover(|style| style.bg(rgb(BUTTON_HOVER)))
+        .bg(rgb(theme::LINE2))
+        .hover(|style| style.bg(rgb(theme::LINE3)))
         .cursor_pointer()
         .child(label)
 }

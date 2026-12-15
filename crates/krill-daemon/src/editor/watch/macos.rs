@@ -12,7 +12,7 @@ use std::sync::{Arc, Condvar, Mutex, PoisonError, Weak};
 use std::thread;
 use std::time::Instant;
 
-use kqueue::{Event, EventData, EventFilter, FilterFlag, Ident, Watcher};
+use kqueue::{Event, EventData, EventFilter, FilterFlag, Ident, Vnode, Watcher};
 use krill_ide::editor::MAX_OPEN_DOCS;
 use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
 
@@ -203,6 +203,8 @@ struct State {
 struct Physical {
     refs: usize,
     identity: Option<(u64, u64)>,
+    /// Status change time last seen, to tell real attribute changes from access-time updates.
+    changed: Option<(i64, i64)>,
 }
 
 impl State {
@@ -235,13 +237,33 @@ impl State {
         if required && identity.is_none() {
             return Err(io::ErrorKind::NotFound.into());
         }
+        // Stamped before arming, so a change landing in between is not taken for a read.
+        let changed = status_time(path);
         if identity.is_some() {
             add(&mut self.watcher, path)?;
         }
-        let _old = self
-            .physical
-            .insert(path.to_path_buf(), Physical { refs: 1, identity });
+        let physical = Physical {
+            refs: 1,
+            identity,
+            changed,
+        };
+        let _old = self.physical.insert(path.to_path_buf(), physical);
         Ok(())
+    }
+
+    /// Whether an attribute event on `path` only moved its access time.
+    ///
+    /// Reading a file through `mmap` updates its access time on every read,
+    /// which kqueue reports as `NOTE_ATTRIB`. Git maps `.git/index` on every
+    /// status, so without this check each status read would report a change.
+    fn only_accessed(&mut self, path: &Path) -> bool {
+        let Some(physical) = self.physical.get_mut(path) else {
+            return false;
+        };
+        let now = status_time(path);
+        let same = now.is_some() && now == physical.changed;
+        physical.changed = now;
+        same
     }
 
     fn release(&mut self, path: &Path) {
@@ -347,7 +369,15 @@ fn run(
 fn process(event: Event, state: &mut State, read: &mut UnixStream, slot: &Weak<Slot>) -> bool {
     match (event.ident, event.data) {
         (Ident::Fd(fd), _) if fd == read.as_raw_fd() => return drain(read) && apply(state, slot),
-        (Ident::Filename(_, name), EventData::Vnode(_)) => state.changed(Path::new(&name)),
+        (Ident::Filename(_, name), EventData::Vnode(Vnode::Attrib))
+            if state.only_accessed(Path::new(&name)) => {}
+        (Ident::Filename(_, name), EventData::Vnode(_)) => {
+            let path = Path::new(&name);
+            if let Some(physical) = state.physical.get_mut(path) {
+                physical.changed = status_time(path);
+            }
+            state.changed(path);
+        }
         (_, EventData::Error(_)) => state.pending.lost = true,
         _ => {}
     }
@@ -397,6 +427,13 @@ fn drain(read: &mut UnixStream) -> bool {
     }
 }
 
+/// Returns the status change time of `path`, which reads do not move.
+fn status_time(path: &Path) -> Option<(i64, i64)> {
+    fs::symlink_metadata(path)
+        .ok()
+        .map(|metadata| (metadata.ctime(), metadata.ctime_nsec()))
+}
+
 fn identity(path: &Path) -> io::Result<Option<(u64, u64)>> {
     match fs::symlink_metadata(path) {
         Ok(metadata) if metadata.is_file() || metadata.is_dir() => {
@@ -432,6 +469,7 @@ fn refresh(
     if file.identity.take().is_some() {
         drop(watcher.remove_filename(path, VNODE));
     }
+    file.changed = status_time(path);
     if identity.is_some() && add(watcher, path).is_err() {
         return (true, true);
     }

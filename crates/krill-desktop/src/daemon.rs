@@ -9,6 +9,8 @@ use krill_client::{Client, ClientError, ConnectOptions};
 use krill_protocol::api::{self, RunParams, RunResult, TermId};
 use krill_protocol::paths::SessionPaths;
 
+use crate::text;
+
 /// A failure the desktop shows to the user.
 #[derive(Debug)]
 pub enum DesktopError {
@@ -25,10 +27,22 @@ pub enum DesktopError {
 impl fmt::Display for DesktopError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Paths(cause) => write!(f, "krill 세션 경로를 찾지 못했습니다: {cause}"),
-            Self::Connect(cause) => write!(f, "krill 데몬에 연결하지 못했습니다: {cause}"),
-            Self::Rpc(cause) => write!(f, "krill 데몬 요청이 실패했습니다: {cause}"),
-            Self::Attach(cause) => write!(f, "터미널에 연결하지 못했습니다: {cause}"),
+            Self::Paths(cause) => write!(
+                f,
+                "{}: {cause}",
+                text::workspace::SESSION_PATHS_FAILED.get()
+            ),
+            Self::Connect(cause) => write!(
+                f,
+                "{}: {cause}",
+                text::workspace::DAEMON_CONNECT_FAILED.get()
+            ),
+            Self::Rpc(cause) => write!(
+                f,
+                "{}: {cause}",
+                text::workspace::DAEMON_REQUEST_FAILED.get()
+            ),
+            Self::Attach(cause) => write!(f, "{}: {cause}", text::workspace::ATTACH_FAILED.get()),
         }
     }
 }

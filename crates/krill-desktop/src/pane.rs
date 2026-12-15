@@ -5,12 +5,15 @@ use gpui::{
     div, prelude::*, px, rgb,
 };
 use krill_client::layout::PanePath;
-use krill_protocol::api::{AgentState, TermInfo};
+use krill_protocol::api::{AgentState, TermId, TermInfo};
 use krill_protocol::layout::SplitDir;
+use krill_protocol::size::SizeMode;
 
+use crate::chat_view::ChatView;
 use crate::model;
-use crate::sidebar;
 use crate::terminal_view::TerminalView;
+use crate::text;
+use crate::theme;
 use crate::workspace::Workspace;
 
 /// Panes narrower than this fold their buttons into a "…" menu.
@@ -18,21 +21,8 @@ pub const NARROW_WIDTH: f32 = 240.0;
 
 /// Height of the pane header.
 const HEADER_HEIGHT: f32 = 26.0;
-/// Border of the pane with keyboard focus.
-const ACCENT: u32 = 0x0061_afef;
-/// Border of the other panes.
-const EDGE: u32 = 0x0026_2a31;
 /// Opacity of panes without focus.
 const DIMMED: f32 = 0.75;
-
-const RUNNING: u32 = 0x0098_c379;
-const WORKING: u32 = 0x0061_afef;
-const BLOCKED: u32 = 0x00e0_6c75;
-const DONE: u32 = 0x00e5_c07b;
-const EXITED: u32 = 0x005c_6370;
-const NOTICE: u32 = 0x003a_2a2a;
-const BUTTON_HOVER: u32 = 0x0034_3740;
-const MENU: u32 = 0x0022_252b;
 
 /// A request from a pane's buttons or pointer.
 #[derive(Clone, Debug, PartialEq)]
@@ -45,6 +35,51 @@ pub enum PaneAction {
     Zoom(PanePath),
     /// Gives the pane keyboard focus.
     Focus(PanePath),
+    /// Returns the terminal from a phone to its desktop size.
+    Reclaim(TermId),
+    /// Returns every terminal left at a phone size on this machine.
+    RestoreAll,
+    /// Switches an agent terminal between its conversation and the raw terminal.
+    ToggleChat(TermId),
+}
+
+/// Whether a pane can show its agent's conversation, and which view it shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    /// The terminal has no agent session to read a conversation from.
+    Terminal,
+    /// The agent's conversation is shown.
+    Chat(TermId),
+    /// The raw terminal of an agent with a conversation is shown.
+    Raw(TermId),
+}
+
+/// The strip shown while a phone decides a pane's terminal size.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SizeStrip {
+    /// Terminal whose size the phone decides.
+    pub id: TermId,
+    /// Whether the phone is attached and driving, rather than gone with its size left behind.
+    pub driving: bool,
+    /// Whether a reclaim or restore request is running.
+    pub busy: bool,
+}
+
+impl SizeStrip {
+    /// Returns the strip for `info`, or `None` while desktop viewers decide its size.
+    #[must_use]
+    pub fn of(info: &TermInfo, busy: bool) -> Option<Self> {
+        let driving = match info.size.mode {
+            SizeMode::Desktop => return None,
+            SizeMode::PhoneDriving => true,
+            SizeMode::PhoneSized => false,
+        };
+        Some(Self {
+            id: info.id,
+            driving,
+            busy,
+        })
+    }
 }
 
 /// How the pane buttons are shown.
@@ -77,8 +112,14 @@ pub struct Pane {
     pub buttons: Buttons,
     /// Exit status, disconnect, or attach error shown above the terminal.
     pub notice: Option<String>,
+    /// Phone size strip shown under the header.
+    pub size: Option<SizeStrip>,
+    /// Which view the pane shows.
+    pub mode: Mode,
     /// The attached terminal, if any.
     pub view: Option<Entity<TerminalView>>,
+    /// The agent's conversation, while shown.
+    pub chat: Option<Entity<ChatView>>,
 }
 
 /// Builds the header text `title · short cwd · branch`, skipping missing parts.
@@ -89,7 +130,7 @@ pub fn header_text(
     branch: Option<&str>,
 ) -> String {
     let Some(info) = info else {
-        return "빈 칸".to_owned();
+        return text::shell::EMPTY_PANE.get().to_owned();
     };
     let cwd = info.cwd.as_deref().map(|cwd| match home {
         Some(home) => model::short_path(cwd, home),
@@ -106,16 +147,14 @@ pub fn header_text(
 #[must_use]
 pub fn status_color(info: Option<&TermInfo>) -> u32 {
     let Some(info) = info else {
-        return EXITED;
+        return theme::MUTED3;
     };
     if !model::is_running(info.state) {
-        return EXITED;
+        return theme::MUTED3;
     }
     match info.status {
-        Some(AgentState::Working) => WORKING,
-        Some(AgentState::Blocked) => BLOCKED,
-        Some(AgentState::Done) => DONE,
-        Some(AgentState::Idle) | None => RUNNING,
+        Some(AgentState::Idle) => theme::GREEN,
+        status => theme::agent_badge(status).text,
     }
 }
 
@@ -131,7 +170,8 @@ pub fn render(pane: Pane, cx: &mut Context<'_, Workspace>) -> AnyElement {
     let key = path_key(&pane.path);
     let focus_path = pane.path.clone();
     let hover_path = pane.path.clone();
-    let body = body(pane.notice, pane.view);
+    let header = header(&pane, cx);
+    let body = body(pane.notice, pane.view, pane.chat);
     div()
         .id(SharedString::from(format!("pane-{key}")))
         .flex()
@@ -141,7 +181,11 @@ pub fn render(pane: Pane, cx: &mut Context<'_, Workspace>) -> AnyElement {
         .min_h_0()
         .overflow_hidden()
         .border_1()
-        .border_color(rgb(if pane.focused { ACCENT } else { EDGE }))
+        .border_color(rgb(if pane.focused {
+            theme::AMBER_LINE
+        } else {
+            theme::LINE
+        }))
         .when(!pane.focused, |pane| pane.opacity(DIMMED))
         .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
             this.hover_pane(&hover_path, *hovered, cx);
@@ -152,19 +196,84 @@ pub fn render(pane: Pane, cx: &mut Context<'_, Workspace>) -> AnyElement {
                 this.pane_action(PaneAction::Focus(focus_path.clone()), window, cx);
             }),
         )
-        .child(header(
-            &pane.path,
-            pane.title,
-            pane.dot,
-            pane.zoomed,
-            pane.buttons,
-            cx,
-        ))
+        .child(header)
+        .children(pane.size.map(|strip| size_strip(strip, cx)))
         .child(body)
         .into_any_element()
 }
 
-fn body(notice: Option<String>, view: Option<Entity<TerminalView>>) -> impl IntoElement {
+fn size_strip(strip: SizeStrip, cx: &mut Context<'_, Workspace>) -> impl IntoElement + use<> {
+    let (title, label) = if strip.driving {
+        (text::shell::PHONE_DRIVING.get(), text::shell::RECLAIM.get())
+    } else {
+        (
+            text::shell::PHONE_SIZED.get(),
+            text::shell::DESKTOP_SIZE.get(),
+        )
+    };
+    let id = strip.id;
+    let strip_button = |key: &'static str, text: &'static str| {
+        div()
+            .id(SharedString::from(format!("{key}-{id}")))
+            .flex_none()
+            .px_2()
+            .rounded_md()
+            .text_color(rgb(if strip.busy {
+                theme::MUTED
+            } else {
+                theme::AMBER
+            }))
+            .when(!strip.busy, |button| {
+                button
+                    .cursor_pointer()
+                    .hover(|button| button.bg(rgb(theme::HOVER)))
+            })
+            .child(text)
+    };
+    let reclaim = strip_button("reclaim", label).when(!strip.busy, |button| {
+        button.on_click(cx.listener(move |this, _, window, cx| {
+            cx.stop_propagation();
+            this.pane_action(PaneAction::Reclaim(id), window, cx);
+        }))
+    });
+    let restore_all = (!strip.driving).then(|| {
+        strip_button("restore-all", text::shell::RESTORE_ALL.get()).when(!strip.busy, |button| {
+            button.on_click(cx.listener(|this, _, window, cx| {
+                cx.stop_propagation();
+                this.pane_action(PaneAction::RestoreAll, window, cx);
+            }))
+        })
+    });
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap_2()
+        .h(px(HEADER_HEIGHT))
+        .px_2()
+        .bg(rgb(theme::MENU))
+        .border_b_1()
+        .border_color(rgb(theme::LINE))
+        .text_xs()
+        .child(div().flex_none().text_color(rgb(theme::MUTED)).child("📱"))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_ellipsis()
+                .child(title),
+        )
+        .child(reclaim)
+        .children(restore_all)
+}
+
+fn body(
+    notice: Option<String>,
+    view: Option<Entity<TerminalView>>,
+    chat: Option<Entity<ChatView>>,
+) -> impl IntoElement {
     div()
         .flex()
         .flex_col()
@@ -175,20 +284,18 @@ fn body(notice: Option<String>, view: Option<Entity<TerminalView>>) -> impl Into
                 .px_2()
                 .py_1()
                 .text_sm()
-                .bg(rgb(NOTICE))
+                .bg(rgb(theme::RED_BG))
                 .child(SharedString::from(text))
         }))
-        .child(div().flex_1().min_h_0().children(view))
+        .child(div().flex_1().min_h_0().children(view).children(chat))
 }
 
-fn header(
-    path: &PanePath,
-    title: String,
-    dot: u32,
-    zoomed: bool,
-    buttons: Buttons,
-    cx: &mut Context<'_, Workspace>,
-) -> impl IntoElement {
+fn header(pane: &Pane, cx: &mut Context<'_, Workspace>) -> AnyElement {
+    let mark = if matches!(pane.mode, Mode::Chat(_)) {
+        "💬"
+    } else {
+        ">_"
+    };
     div()
         .flex()
         .flex_none()
@@ -196,14 +303,9 @@ fn header(
         .gap_2()
         .h(px(HEADER_HEIGHT))
         .px_2()
-        .bg(rgb(sidebar::BACKGROUND))
+        .bg(rgb(theme::PANEL))
         .text_xs()
-        .child(
-            div()
-                .flex_none()
-                .text_color(rgb(sidebar::MUTED))
-                .child(">_"),
-        )
+        .child(div().flex_none().text_color(rgb(theme::MUTED)).child(mark))
         .child(
             div()
                 .flex_1()
@@ -211,10 +313,42 @@ fn header(
                 .overflow_hidden()
                 .whitespace_nowrap()
                 .text_ellipsis()
-                .child(SharedString::from(title)),
+                .child(SharedString::from(pane.title.clone())),
         )
-        .child(div().flex_none().size(px(7.0)).rounded_full().bg(rgb(dot)))
-        .children(pane_buttons(path, zoomed, buttons, cx))
+        .children(mode_button(pane.mode, cx))
+        .child(
+            div()
+                .flex_none()
+                .size(px(7.0))
+                .rounded_full()
+                .bg(rgb(pane.dot)),
+        )
+        .children(pane_buttons(&pane.path, pane.zoomed, pane.buttons, cx))
+        .into_any_element()
+}
+
+/// The always visible switch between an agent's conversation and its raw terminal.
+fn mode_button(mode: Mode, cx: &mut Context<'_, Workspace>) -> Option<impl IntoElement> {
+    let (id, label) = match mode {
+        Mode::Terminal => return None,
+        Mode::Chat(id) => (id, text::shell::SHOW_TERMINAL.get()),
+        Mode::Raw(id) => (id, text::shell::SHOW_CHAT.get()),
+    };
+    Some(
+        div()
+            .id(SharedString::from(format!("pane-mode-{id}")))
+            .flex_none()
+            .px_1()
+            .rounded_sm()
+            .cursor_pointer()
+            .text_color(rgb(theme::MUTED))
+            .hover(|style| style.bg(rgb(theme::HOVER)))
+            .child(label)
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.pane_action(PaneAction::ToggleChat(id), window, cx);
+            })),
+    )
 }
 
 /// The four pane actions with their labels.
@@ -278,7 +412,7 @@ fn folded(
             .px_1()
             .rounded_sm()
             .cursor_pointer()
-            .hover(|style| style.bg(rgb(BUTTON_HOVER)))
+            .hover(|style| style.bg(rgb(theme::HOVER)))
             .child("…")
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(cx.listener(move |this, _, _, cx| this.toggle_pane_menu(&toggle_path, cx)))
@@ -297,9 +431,9 @@ fn folded(
                 .p_1()
                 .gap_1()
                 .rounded_md()
-                .bg(rgb(MENU))
+                .bg(rgb(theme::MENU))
                 .border_1()
-                .border_color(rgb(EDGE))
+                .border_color(rgb(theme::LINE2))
                 .occlude()
                 .on_mouse_down_out(cx.listener(|this, _: &MouseDownEvent, _, cx| {
                     this.close_pane_menu(cx);
@@ -328,8 +462,8 @@ fn button(
         .px_1()
         .rounded_sm()
         .cursor_pointer()
-        .text_color(rgb(sidebar::MUTED))
-        .hover(|style| style.bg(rgb(BUTTON_HOVER)))
+        .text_color(rgb(theme::MUTED))
+        .hover(|style| style.bg(rgb(theme::HOVER)))
         .child(label)
         // Buttons act on click; the press must not also refocus the terminal.
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())

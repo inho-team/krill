@@ -22,7 +22,10 @@ use krill_protocol::api::{
     self, Empty, RemoteDevicesResult, RemotePairOfferResult, RemoteStatusResult, RunResult,
 };
 use krill_protocol::paths::SessionPaths;
-use krill_protocol::push::{PUSH_VIEW, PushInfoResult, PushScreen, PushViewParams};
+use krill_protocol::push::{
+    PUSH_SETTINGS, PUSH_SETTINGS_SET, PUSH_VIEW, PushInfoResult, PushKind, PushScreen,
+    PushSettings, PushSettingsSetParams, PushViewParams, QuietSpan,
+};
 use krill_protocol::remote::{KeyPair, PairOffer};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -404,6 +407,73 @@ fn restart_does_not_repush_existing_items() {
     );
     assert_eq!(fixture.inbox_items(), vec![first["item"].clone()]);
     assert!(gateway.receive(QUIET).is_none());
+}
+
+#[test]
+fn muted_kind_and_master_switch_hold_pushes_and_survive_restart() {
+    let (mut fixture, gateway, terminal) = inbox_fixture();
+    let defaults: PushSettings = fixture.local.call(PUSH_SETTINGS, &Empty {}).unwrap();
+    assert_eq!(defaults, PushSettings::default());
+    let muted = PushSettings {
+        muted: vec![PushKind::Inbox],
+        ..PushSettings::default()
+    };
+    let saved: PushSettings = fixture
+        .local
+        .call(
+            PUSH_SETTINGS_SET,
+            &PushSettingsSetParams {
+                settings: muted.clone(),
+            },
+        )
+        .unwrap();
+    assert_eq!(saved, muted);
+    let _first = fixture.notify(terminal, "muted");
+    assert!(gateway.receive(QUIET).is_none());
+
+    fixture.restart();
+    let read: PushSettings = fixture.local.call(PUSH_SETTINGS, &Empty {}).unwrap();
+    assert_eq!(read, muted);
+    let off = PushSettings {
+        enabled: false,
+        ..PushSettings::default()
+    };
+    let _applied: PushSettings = fixture
+        .local
+        .call(PUSH_SETTINGS_SET, &PushSettingsSetParams { settings: off })
+        .unwrap();
+    let _second = fixture.notify(terminal, "switched off");
+    assert!(gateway.receive(QUIET).is_none());
+
+    let _applied: PushSettings = fixture
+        .local
+        .call(
+            PUSH_SETTINGS_SET,
+            &PushSettingsSetParams {
+                settings: PushSettings::default(),
+            },
+        )
+        .unwrap();
+    let third = fixture.notify(terminal, "on again");
+    expect_inbox_push(&gateway, third["item"]["id"].as_i64().unwrap());
+}
+
+#[test]
+fn invalid_push_settings_are_rejected() {
+    let fixture = Fixture::new();
+    let empty_span = PushSettingsSetParams {
+        settings: PushSettings {
+            quiet: Some(QuietSpan { start: 60, end: 60 }),
+            ..PushSettings::default()
+        },
+    };
+    let result = fixture
+        .local
+        .call::<_, PushSettings>(PUSH_SETTINGS_SET, &empty_span);
+    assert!(matches!(result, Err(ClientError::Rpc(error))
+        if error.code == -32602 && error.message == "invalid_push_settings"));
+    let read: PushSettings = fixture.local.call(PUSH_SETTINGS, &Empty {}).unwrap();
+    assert_eq!(read, PushSettings::default());
 }
 
 fn inbox_fixture() -> (Fixture, Gateway, u32) {

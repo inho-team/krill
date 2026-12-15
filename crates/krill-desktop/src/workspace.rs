@@ -1,7 +1,14 @@
 //! Root view: sidebar, the visible tab's split panes and connection state.
 
 mod commands;
+mod language;
+mod machines;
+mod navigate;
 mod new_space;
+mod notify;
+mod overlay;
+mod right;
+mod settings;
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -10,8 +17,8 @@ use std::sync::Arc;
 use futures::StreamExt;
 use futures::channel::mpsc::UnboundedReceiver;
 use gpui::{
-    AnyElement, AsyncWindowContext, Context, Entity, Focusable, IntoElement, MouseButton,
-    MouseDownEvent, Render, Subscription, WeakEntity, Window, div, prelude::*, px, rgb,
+    AnyElement, AsyncWindowContext, Context, DragMoveEvent, EmptyView, Entity, FocusHandle,
+    Focusable, IntoElement, Render, Subscription, WeakEntity, Window, div, prelude::*, px, rgb,
 };
 use krill_client::Client;
 use krill_client::layout::PanePath;
@@ -25,16 +32,22 @@ use krill_protocol::layout::{Layout, Space};
 use crate::actions::{self, TerminalQueue};
 use crate::banner::Banner;
 use crate::branch::Branches;
-use crate::daemon::{self, DesktopError};
-use crate::grid::color::{BACKGROUND, FOREGROUND};
+use crate::chat_view::ChatView;
+use crate::daemon::DesktopError;
 use crate::machine::{self, Machine};
+use crate::meter::Meter;
 use crate::model::{self, View};
 use crate::pane::{self, Buttons, Pane, PaneAction};
 use crate::sheet::{self, RatioOverride, Sheet};
-use crate::sidebar::{self, Spaces};
+use crate::sidebar;
+use crate::status_bar;
 use crate::tab_row::{self, ChromeAction, TabItem};
 use crate::terminal_view::{self, Attachment, TerminalView};
+use crate::text;
 use crate::text_field::{FieldEvent, TextField};
+use crate::theme;
+use crate::toasts::{BlockWatch, Toasts};
+use crate::top_bar;
 
 /// A tab title being edited in place.
 struct Rename {
@@ -59,6 +72,10 @@ pub struct Workspace {
     view: View,
     /// Attached terminals of the visible panes; dropping one detaches it.
     views: HashMap<TermId, Entity<TerminalView>>,
+    /// Conversations of the visible agent panes shown as Chat.
+    chats: HashMap<TermId, Entity<ChatView>>,
+    /// Agent terminals the user switched to their raw terminal.
+    raw: HashSet<TermId>,
     /// Terminals whose attach runs in the background.
     pending: HashSet<TermId>,
     /// Attach failures of this connection; they are not retried until it changes.
@@ -79,7 +96,27 @@ pub struct Workspace {
     tab_spans: HashMap<String, (f32, f32)>,
     /// Pointer x of the tab drag over the tab strip.
     tab_pointer: Option<f32>,
+    sidebar: navigate::SidebarView,
+    picker: Option<overlay::OpenPicker>,
+    /// Keys of recently run palette commands, newest first.
+    recent: Vec<String>,
+    toasts: Toasts,
+    blocks: BlockWatch,
+    /// Focus of the window root, so app shortcuts work while no terminal has focus.
+    focus: FocusHandle,
+    fleet: machines::Fleet,
+    settings: Option<settings::Settings>,
+    /// Language the user picked; resolved and applied at startup.
+    language: text::Choice,
+    /// Whether a phone size reclaim or restore request runs.
+    size_busy: bool,
+    right: right::RightPanel,
+    /// Status bar meters of the current connection.
+    meter: Option<(u64, Entity<Meter>)>,
 }
+
+/// Payload of a sidebar edge drag.
+struct SidebarDrag;
 
 impl Workspace {
     /// Starts watching the daemon; live snapshots draw the shared layout.
@@ -96,6 +133,8 @@ impl Workspace {
             layout: None,
             view: View::default(),
             views: HashMap::new(),
+            chats: HashMap::new(),
+            raw: HashSet::new(),
             pending: HashSet::new(),
             attach_errors: HashMap::new(),
             hovered: None,
@@ -110,16 +149,33 @@ impl Workspace {
             rename: None,
             tab_spans: HashMap::new(),
             tab_pointer: None,
+            sidebar: navigate::SidebarView::default(),
+            picker: None,
+            recent: Vec::new(),
+            toasts: Toasts::default(),
+            blocks: BlockWatch::default(),
+            focus: cx.focus_handle(),
+            fleet: machines::Fleet::load(),
+            settings: None,
+            language: language::apply_saved(),
+            size_busy: false,
+            right: right::RightPanel::default(),
+            meter: None,
         };
-        workspace.start_machine(window, cx);
+        workspace.focus.focus(window, cx);
+        if workspace.fleet.active.is_some() {
+            workspace.start_machine(window, cx);
+        } else {
+            workspace.open_pairing(window, cx);
+        }
         workspace
     }
 
     fn start_machine(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        match daemon::connector().and_then(Machine::start) {
+        match self.fleet.connector().and_then(Machine::start) {
             Ok(mut started) => {
                 if let Some(updates) = started.take_updates() {
-                    listen(updates, window, cx);
+                    listen(updates, self.fleet.epoch, window, cx);
                 }
                 self.machine = Some(started);
                 let _: bool = self.banner.now(None);
@@ -143,10 +199,18 @@ impl Workspace {
         self.machine.as_ref().and_then(Machine::client)
     }
 
-    fn apply(&mut self, snapshot: WatchSnapshot, window: &mut Window, cx: &mut Context<'_, Self>) {
+    fn apply(
+        &mut self,
+        mut snapshot: WatchSnapshot,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        // Each machine counts generations from the start, so the epoch keeps them apart.
+        snapshot.generation = (self.fleet.epoch << 32) | (snapshot.generation & 0xffff_ffff);
         // A new generation is a new connection, so streams attached over the old one are dead.
         if snapshot.phase != Phase::Live || snapshot.generation != self.generation {
             self.views.clear();
+            self.chats.clear();
             self.pending.clear();
             self.attach_errors.clear();
         }
@@ -161,13 +225,26 @@ impl Workspace {
         self.queue.observe(snapshot.phase);
         self.connection_error = snapshot.last_error;
         self.terms = snapshot.terms;
+        if self.phase == Phase::Live {
+            self.notify_blocks(cx);
+            if self
+                .settings
+                .as_ref()
+                .is_some_and(settings::Settings::wants_policy)
+            {
+                self.load_policy(window, cx);
+            }
+        }
         let focus = self.view.focus.clone();
         if let Some(layout) = layout {
             self.set_layout(layout, generation_changed);
         }
         self.drop_stale_rename();
         self.sync_views(window, cx);
-        self.load_branch(window, cx);
+        self.sync_panel(cx);
+        self.sync_meter(cx);
+        self.load_branch(cx);
+        self.load_catalog(window, cx);
         if self.view.focus != focus {
             self.focus_terminal(window, cx);
         }
@@ -223,8 +300,31 @@ impl Workspace {
             .find(|space| space.id == id)
     }
 
+    /// Draws the bottom bar with this connection's meters.
+    fn render_status_bar(&self) -> impl IntoElement + use<> {
+        let meter = self.meter.as_ref().map(|(_, meter)| meter.clone());
+        status_bar::render(&self.terms, self.phase, meter)
+    }
+
+    /// Keeps the status bar meters for the live connection.
+    fn sync_meter(&mut self, cx: &mut Context<'_, Self>) {
+        let client = (self.phase == Phase::Live).then(|| self.client()).flatten();
+        let Some(client) = client else {
+            self.meter = None;
+            return;
+        };
+        if self
+            .meter
+            .as_ref()
+            .is_none_or(|(generation, _)| *generation != self.generation)
+        {
+            let meter = cx.new(|cx| Meter::new(client, cx));
+            self.meter = Some((self.generation, meter));
+        }
+    }
+
     /// Asks the daemon for the selected space's branch the first time it is shown.
-    fn load_branch(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
+    fn load_branch(&mut self, cx: &mut Context<'_, Self>) {
         if self.phase != Phase::Live {
             return;
         }
@@ -249,10 +349,10 @@ impl Workspace {
         let status = cx.background_executor().spawn(async move {
             client.call::<_, GitStatus>(GIT_STATUS, &GitStatusParams { path })
         });
-        cx.spawn_in(window, async move |this, cx| {
+        cx.spawn(async move |this, cx| {
             // A folder outside Git has no branch, so a failure just shows none.
             let branch = status.await.ok().and_then(|status| status.branch);
-            drop(this.update_in(cx, |this, _, cx| {
+            drop(this.update(cx, |this, cx| {
                 this.branch_loaded(&space_id, generation, branch, cx);
             }));
         })
@@ -278,7 +378,21 @@ impl Workspace {
             .map(|term| &term.info)
     }
 
-    /// Attaches the terminals now on screen and detaches the rest.
+    /// Whether terminal `id` belongs to an agent whose conversation can be read.
+    fn has_chat(&self, id: TermId) -> bool {
+        self.info(id).is_some_and(|info| {
+            info.session
+                .as_ref()
+                .is_some_and(|session| session.transcript.is_some())
+        })
+    }
+
+    /// Whether the pane of terminal `id` shows its agent's conversation.
+    fn shows_chat(&self, id: TermId) -> bool {
+        !self.raw.contains(&id) && self.has_chat(id)
+    }
+
+    /// Attaches the terminals now on screen, opens their conversations, and drops the rest.
     fn sync_views(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
         let wanted: Vec<TermId> = if self.phase == Phase::Live {
             self.layout
@@ -290,7 +404,26 @@ impl Workspace {
         } else {
             Vec::new()
         };
+        let (chats, wanted): (Vec<TermId>, Vec<TermId>) =
+            wanted.into_iter().partition(|id| self.shows_chat(*id));
         self.views.retain(|id, _| wanted.contains(id));
+        self.chats.retain(|id, _| chats.contains(id));
+        if let Some(client) = self.client() {
+            let missing: Vec<TermId> = chats
+                .into_iter()
+                .filter(|id| !self.chats.contains_key(id))
+                .collect();
+            for id in missing {
+                let client = Arc::clone(&client);
+                let chat = cx.new(|cx| ChatView::new(client, id, cx));
+                drop(self.chats.insert(id, chat));
+            }
+        }
+        for (id, chat) in &self.chats {
+            if let Some(info) = self.info(*id) {
+                chat.update(cx, |chat, cx| chat.observe(info, cx));
+            }
+        }
         for id in wanted {
             let running = self
                 .info(id)
@@ -344,8 +477,8 @@ impl Workspace {
         if self.generation != generation || !self.pending.remove(&id) {
             return;
         }
-        // The pane was hidden while attaching; dropping the attachment detaches it.
-        if !self.is_visible(id) {
+        // The pane was hidden or switched to Chat while attaching; dropping detaches it.
+        if !self.is_visible(id) || self.shows_chat(id) {
             return;
         }
         match attached {
@@ -368,11 +501,17 @@ impl Workspace {
         pane_at(&tab.root, self.view.focus.as_ref()?).flatten()
     }
 
-    /// Gives keyboard focus to the focused pane's terminal if it is attached.
+    /// Gives keyboard focus to the focused pane's terminal if it is attached, else the window root.
     fn focus_terminal(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if let Some(view) = self.focused_term().and_then(|id| self.views.get(&id)) {
+        let focused = self.focused_term();
+        if let Some(view) = focused.and_then(|id| self.views.get(&id)) {
             view.update(cx, |view, cx| view.focus(window, cx));
+        } else if let Some(chat) = focused.and_then(|id| self.chats.get(&id)) {
+            chat.update(cx, |chat, cx| chat.focus(window, cx));
+        } else {
+            self.focus.focus(window, cx);
         }
+        self.panel_target(cx);
     }
 
     fn show_error(&mut self, message: String, cx: &mut Context<'_, Self>) {
@@ -392,7 +531,7 @@ impl Workspace {
             })
         });
         let Some((space, tab, path)) = found else {
-            self.show_error("이 터미널은 어느 탭에도 놓여 있지 않습니다.".to_owned(), cx);
+            self.show_error(text::workspace::TERMINAL_NOT_IN_TAB.get().to_owned(), cx);
             return;
         };
         self.view.select_tab(space, tab);
@@ -426,6 +565,16 @@ impl Workspace {
                 cx.notify();
             }
             PaneAction::Split(path, dir) => self.split(path, dir, window, cx),
+            PaneAction::Reclaim(id) => self.reclaim_size(id, window, cx),
+            PaneAction::RestoreAll => self.restore_all_sizes(window, cx),
+            PaneAction::ToggleChat(id) => {
+                if !self.raw.remove(&id) {
+                    let _: bool = self.raw.insert(id);
+                }
+                self.sync_views(window, cx);
+                self.focus_terminal(window, cx);
+                cx.notify();
+            }
             PaneAction::Close(path) => {
                 let tab = self
                     .layout
@@ -485,7 +634,7 @@ impl Workspace {
         self.drop_stale_rename();
         let _: bool = self.banner.dismiss();
         self.sync_views(window, cx);
-        self.load_branch(window, cx);
+        self.load_branch(cx);
         self.focus_terminal(window, cx);
         cx.notify();
     }
@@ -735,12 +884,14 @@ impl Workspace {
         cx.notify();
     }
 
-    fn status(&self) -> Option<String> {
+    pub(super) fn status(&self) -> Option<String> {
         let state = match self.phase {
             Phase::Live => return None,
-            Phase::Connecting if self.machine.is_none() => return None,
-            Phase::Connecting => "krill 데몬에 연결하는 중입니다…",
-            Phase::Reconnecting => "krill 데몬과 연결이 끊겨 다시 연결하는 중입니다…",
+            Phase::Connecting if self.machine.is_none() || self.fleet.active.is_none() => {
+                return None;
+            }
+            Phase::Connecting => text::workspace::CONNECTING_TO_DAEMON.get(),
+            Phase::Reconnecting => text::workspace::RECONNECTING_TO_DAEMON.get(),
         };
         Some(match &self.connection_error {
             Some(cause) => format!("{state} ({cause})"),
@@ -765,10 +916,10 @@ impl Workspace {
                 .or_else(|| info.and_then(model::exit_text))
                 .or_else(|| {
                     (term.is_some() && info.is_none())
-                        .then(|| "터미널을 찾을 수 없습니다".to_owned())
+                        .then(|| text::workspace::TERMINAL_NOT_FOUND.get().to_owned())
                 })
         } else {
-            Some("연결 끊김".to_owned())
+            Some(text::workspace::DISCONNECTED.get().to_owned())
         };
         Pane {
             path: path.clone(),
@@ -779,7 +930,18 @@ impl Workspace {
             zoomed: self.view.zoom.as_ref() == Some(path),
             buttons,
             notice,
+            size: if self.phase == Phase::Live {
+                info.and_then(|info| pane::SizeStrip::of(info, self.size_busy))
+            } else {
+                None
+            },
+            mode: match term {
+                Some(id) if self.shows_chat(id) => pane::Mode::Chat(id),
+                Some(id) if self.has_chat(id) => pane::Mode::Raw(id),
+                _ => pane::Mode::Terminal,
+            },
             view: term.and_then(|id| self.views.get(&id).cloned()),
+            chat: term.and_then(|id| self.chats.get(&id).cloned()),
         }
     }
 
@@ -788,14 +950,22 @@ impl Workspace {
         let hint = |text: String| div().p_3().child(text).into_any_element();
         let Some(layout) = &self.layout else {
             return match mismatch(self.connection_error.as_deref()) {
-                Some(error) => hint(format!("데몬 버전이 맞지 않습니다: {error}")),
-                None => hint("연결 중…".to_owned()),
+                Some(error) => hint(text::workspace::daemon_version_mismatch(error)),
+                None => hint(text::workspace::CONNECTING.get().to_owned()),
             };
         };
         let (id, label, action) = if layout.spaces.is_empty() {
-            ("empty-new-space", "새 공간", ChromeAction::NewSpace)
+            (
+                "empty-new-space",
+                text::workspace::NEW_SPACE.get(),
+                ChromeAction::NewSpace,
+            )
         } else if self.selected_space().is_some() {
-            ("empty-new-tab", "새 탭", ChromeAction::NewTab)
+            (
+                "empty-new-tab",
+                text::workspace::NEW_TAB.get(),
+                ChromeAction::NewTab,
+            )
         } else {
             return hint(String::new());
         };
@@ -852,11 +1022,12 @@ fn mismatch(error: Option<&str>) -> Option<&str> {
 /// whose watch then drops the sending side of the channel.
 fn listen(
     updates: UnboundedReceiver<WatchSnapshot>,
+    epoch: u64,
     window: &Window,
     cx: &mut Context<'_, Workspace>,
 ) {
     cx.spawn_in(window, async move |this, cx| {
-        receive(this, updates, cx).await;
+        receive(this, updates, epoch, cx).await;
     })
     .detach();
 }
@@ -865,6 +1036,7 @@ fn listen(
 async fn receive(
     workspace: WeakEntity<Workspace>,
     mut updates: UnboundedReceiver<WatchSnapshot>,
+    epoch: u64,
     cx: &mut AsyncWindowContext,
 ) {
     while let Some(mut snapshot) = updates.next().await {
@@ -872,17 +1044,22 @@ async fn receive(
         while let Ok(newer) = updates.try_recv() {
             snapshot = newer;
         }
+        // Snapshots still queued from a machine the user switched away from are dropped.
         let applied = workspace.update_in(cx, |workspace, window, cx| {
-            workspace.apply(snapshot, window, cx);
+            let current = workspace.fleet.epoch == epoch;
+            if current {
+                workspace.apply(snapshot, window, cx);
+            }
+            current
         });
-        if applied.is_err() {
+        if !matches!(applied, Ok(true)) {
             break;
         }
     }
 }
 
 impl Render for Workspace {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let banners = self
             .status()
             .into_iter()
@@ -895,9 +1072,9 @@ impl Render for Workspace {
                 .py_1()
                 .self_start()
                 .rounded_md()
-                .bg(rgb(0x002a_2c33))
+                .bg(rgb(theme::LINE2))
                 .cursor_pointer()
-                .child("다시 연결")
+                .child(text::workspace::RECONNECT.get())
                 .on_click(cx.listener(|this, _, window, cx| this.reconnect(window, cx)))
         });
         let tab_row = self.tab_items().map(|tabs| {
@@ -905,7 +1082,8 @@ impl Render for Workspace {
                 .rename
                 .as_ref()
                 .map(|rename| (rename.tab.as_str(), &rename.field));
-            tab_row::render(tabs, editing, cx)
+            let toggle = self.panel_button(cx);
+            tab_row::render(tabs, editing, toggle, cx)
         });
         let main = div()
             .flex()
@@ -915,60 +1093,115 @@ impl Render for Workspace {
             .h_full()
             .children(tab_row)
             .children(self.render_new_space(cx))
-            .children(banners.map(|text| div().px_3().py_2().bg(rgb(0x003a_2a2a)).child(text)))
+            .children(banners.map(|text| div().px_3().py_2().bg(rgb(theme::RED_BG)).child(text)))
             .children(reconnect)
             .child(self.render_tab(cx));
-        let selected = self.focused_term();
-        let spaces = Spaces {
-            spaces: self
-                .layout
-                .as_ref()
-                .map_or(&[], |layout| layout.spaces.as_slice()),
-            selected: self.view.space.as_deref(),
-            branch: self.selected_branch(),
-        };
         let body = div()
             .flex()
             .flex_1()
             .min_h_0()
-            .child(sidebar::render(&spaces, &self.terms, selected, cx))
-            .child(main);
+            .child(self.render_sidebar(window, cx))
+            .child(main)
+            .children(self.render_panel(window, cx));
         div()
+            .track_focus(&self.focus)
+            .relative()
             .flex()
             .flex_col()
             .size_full()
-            .bg(rgb(BACKGROUND.0))
-            .text_color(rgb(FOREGROUND.0))
-            .when(cfg!(target_os = "macos"), |root| root.child(title_bar()))
+            .bg(rgb(theme::BG))
+            .text_color(rgb(theme::TEXT))
+            .capture_key_down(cx.listener(|this, event, window, cx| {
+                if overlay::is_palette_key(event) {
+                    cx.stop_propagation();
+                    this.open_picker(overlay::PickerKind::Palette, window, cx);
+                } else if overlay::is_settings_key(event) {
+                    cx.stop_propagation();
+                    this.open_settings(settings::Page::General, window, cx);
+                } else if right::is_panel_key(event) {
+                    cx.stop_propagation();
+                    this.toggle_panel(cx);
+                } else if this.settings.is_some() && event.keystroke.key == "escape" {
+                    cx.stop_propagation();
+                    this.close_settings(window, cx);
+                }
+            }))
+            .on_drag_move(
+                cx.listener(|this, event: &DragMoveEvent<SidebarDrag>, _, cx| {
+                    this.sidebar.width =
+                        Some(sidebar::drag_width(f32::from(event.event.position.x)));
+                    cx.notify();
+                }),
+            )
+            .child(top_bar::render(&self.terms, cx))
             .child(body)
+            .child(self.render_status_bar())
+            .children(self.render_toasts(cx))
+            .children(self.render_picker(cx))
+            .children(self.render_fleet(cx))
+            .children(self.render_settings(cx))
     }
 }
 
-/// Height of the macOS bar drawn under the transparent system titlebar.
-const TITLE_BAR_HEIGHT: f32 = 40.0;
+impl Workspace {
+    /// Drops everything learned from the machine shown so far, before showing another.
+    fn forget_machine_state(&mut self) {
+        self.machine = None;
+        self.size_busy = false;
+        self.phase = Phase::Connecting;
+        self.connection_error = None;
+        self.terms.clear();
+        self.layout = None;
+        self.view = View::default();
+        self.views.clear();
+        self.chats.clear();
+        self.raw.clear();
+        self.pending.clear();
+        self.attach_errors.clear();
+        self.hovered = None;
+        self.menu = None;
+        self.ratio = None;
+        self.banner = Banner::default();
+        self.queue = TerminalQueue::default();
+        self.new_space = None;
+        self.branches = Branches::default();
+        self.rename = None;
+        self.tab_spans.clear();
+        self.tab_pointer = None;
+        self.sidebar.forget_machine();
+        self.picker = None;
+        self.recent.clear();
+        self.toasts = Toasts::default();
+        self.blocks = BlockWatch::default();
+        self.right.forget_machine();
+        self.meter = None;
+    }
 
-/// Dark bar that replaces the light system titlebar on macOS.
-///
-/// It moves the window when dragged and zooms it on double click, like the
-/// native titlebar it covers.
-fn title_bar() -> impl IntoElement {
-    div()
-        .id("title-bar")
-        .flex()
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .h(px(TITLE_BAR_HEIGHT))
-        .w_full()
-        .bg(rgb(sidebar::BACKGROUND))
-        .text_xs()
-        .text_color(rgb(sidebar::MUTED))
-        .child("krill")
-        .on_mouse_down(MouseButton::Left, |event: &MouseDownEvent, window, _| {
-            if event.click_count == 2 {
-                window.titlebar_double_click();
-            } else {
-                window.start_window_move();
-            }
-        })
+    /// Draws the sidebar with its drag edge, or the rail when folded or the window is narrow.
+    fn render_sidebar(&self, window: &Window, cx: &mut Context<'_, Self>) -> AnyElement {
+        let state = self.sidebar_state();
+        let narrow = f32::from(window.viewport_size().width) < sidebar::NARROW_WINDOW;
+        if self.sidebar.folded || narrow {
+            return sidebar::render_rail(&state, cx).into_any_element();
+        }
+        let width = self.sidebar.width.unwrap_or(sidebar::WIDTH);
+        div()
+            .relative()
+            .flex_none()
+            .h_full()
+            .child(sidebar::render(&state, width, cx))
+            .child(
+                div()
+                    .id("sidebar-edge")
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .right(px(-3.0))
+                    .w(px(6.0))
+                    .cursor_col_resize()
+                    .hover(|edge| edge.bg(rgb(theme::LINE4)))
+                    .on_drag(SidebarDrag, |_, _, _, cx| cx.new(|_| EmptyView)),
+            )
+            .into_any_element()
+    }
 }

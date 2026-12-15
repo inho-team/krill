@@ -9,23 +9,18 @@ use krill_client::watch::TrackedTerm;
 use krill_protocol::api::{AgentState, TermInfo};
 use krill_protocol::layout::Tab;
 
-use crate::grid::color::FOREGROUND;
 use crate::model;
 use crate::pane;
-use crate::sidebar;
 use crate::text_field::TextField;
+use crate::theme;
 use crate::workspace::Workspace;
 
 /// Height of the tab row.
-pub const HEIGHT: f32 = 35.0;
+pub const HEIGHT: f32 = 40.0;
 /// Widest a tab title is drawn before it is cut with an ellipsis.
 const TITLE_MAX: f32 = 170.0;
 /// Width of the rename field.
 const FIELD_WIDTH: f32 = 160.0;
-/// Background of the selected tab, matching the panes below it.
-const SELECTED: u32 = 0x0021_252b;
-const HOVER: u32 = 0x0026_2a31;
-const BUTTON_HOVER: u32 = 0x0034_3740;
 
 /// A request from the sidebar's space list or the tab row.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -46,6 +41,26 @@ pub enum ChromeAction {
     MoveTab(String, usize),
 }
 
+/// What a tab mostly holds, which picks its icon.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TabKind {
+    /// Only shells and other programs.
+    Shell,
+    /// At least one agent terminal.
+    Agent,
+}
+
+impl TabKind {
+    /// Returns the icon drawn before the title.
+    #[must_use]
+    pub const fn icon(self) -> &'static str {
+        match self {
+            Self::Shell => ">_",
+            Self::Agent => "◆",
+        }
+    }
+}
+
 /// Everything needed to draw one tab.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TabItem {
@@ -55,6 +70,8 @@ pub struct TabItem {
     pub title: String,
     /// Status dot color.
     pub dot: u32,
+    /// What the tab holds.
+    pub kind: TabKind,
     /// Whether this is the tab on screen.
     pub selected: bool,
 }
@@ -67,6 +84,7 @@ impl TabItem {
             id: tab.id.clone(),
             title: model::tab_title(tab, terms),
             dot: tab_dot(tab, terms),
+            kind: tab_kind(tab, terms),
             selected,
         }
     }
@@ -134,12 +152,27 @@ fn tab_dot(tab: &Tab, terms: &[TrackedTerm]) -> u32 {
     pane::status_color(shown)
 }
 
-/// Draws the row: the tabs, then "+" for a new tab.
+/// Returns [`TabKind::Agent`] when any pane of `tab` shows an agent terminal.
+#[must_use]
+pub fn tab_kind(tab: &Tab, terms: &[TrackedTerm]) -> TabKind {
+    let agent = panes(&tab.root).into_iter().any(|(_, id)| {
+        id.and_then(|id| terms.iter().find(|term| term.info.id == id))
+            .is_some_and(|term| term.info.agent.is_some())
+    });
+    if agent {
+        TabKind::Agent
+    } else {
+        TabKind::Shell
+    }
+}
+
+/// Draws the row: the tabs, "+" for a new tab, and `trailing` at the right end.
 ///
 /// `editing` names the tab whose title is being renamed and the field that edits it.
 pub fn render(
     tabs: Vec<TabItem>,
     editing: Option<(&str, &Entity<TextField>)>,
+    trailing: AnyElement,
     cx: &mut Context<'_, Workspace>,
 ) -> impl IntoElement + use<> {
     let items: Vec<AnyElement> = tabs
@@ -168,10 +201,12 @@ pub fn render(
     div()
         .flex()
         .flex_none()
-        .items_end()
+        .items_center()
         .h(px(HEIGHT))
         .w_full()
-        .bg(rgb(sidebar::BACKGROUND))
+        .bg(rgb(theme::PANEL))
+        .border_b_1()
+        .border_color(rgb(theme::LINE))
         .text_sm()
         .child(strip)
         .child(
@@ -179,17 +214,18 @@ pub fn render(
                 .id("new-tab")
                 .flex_none()
                 .mx_1()
-                .mb_1()
                 .px_2()
                 .rounded_sm()
                 .cursor_pointer()
-                .text_color(rgb(sidebar::MUTED))
-                .hover(|style| style.bg(rgb(BUTTON_HOVER)))
+                .text_color(rgb(theme::MUTED))
+                .hover(|style| style.bg(rgb(theme::HOVER)))
                 .child("+")
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.chrome_action(ChromeAction::NewTab, window, cx);
                 })),
         )
+        .child(div().flex_1())
+        .child(trailing)
 }
 
 fn tab(
@@ -227,28 +263,26 @@ fn tab(
         .flex_none()
         .items_center()
         .gap_2()
-        .h(px(HEIGHT - 6.0))
-        .px_3()
-        .rounded_t_md()
+        .h_full()
+        .px_4()
+        .relative()
+        .border_r_1()
+        .border_color(rgb(theme::LINE))
         .cursor_pointer()
         .text_color(rgb(if item.selected {
-            FOREGROUND.0
+            theme::TEXT
         } else {
-            sidebar::MUTED
+            theme::MUTED
         }))
-        .when(item.selected, |tab| tab.bg(rgb(SELECTED)))
-        .when(!item.selected, |tab| {
-            tab.hover(|style| style.bg(rgb(HOVER)))
+        .when(item.selected, |tab| {
+            tab.bg(rgb(theme::BG)).child(accent_line())
         })
-        .child(div().text_xs().text_color(rgb(sidebar::MUTED)).child(">_"))
+        .when(!item.selected, |tab| {
+            tab.hover(|style| style.bg(rgb(theme::HOVER)))
+        })
+        .child(icon(item.kind))
         .child(title)
-        .child(
-            div()
-                .flex_none()
-                .size(px(7.0))
-                .rounded_full()
-                .bg(rgb(item.dot)),
-        )
+        .child(dot(item.dot))
         .children(close)
         .when(!editing, |tab| {
             tab.on_drag(drag, |drag, _, _, cx| {
@@ -273,6 +307,32 @@ fn tab(
         .into_any_element()
 }
 
+/// The amber line on top of the selected tab.
+fn accent_line() -> impl IntoElement {
+    div()
+        .absolute()
+        .top_0()
+        .left_0()
+        .right_0()
+        .h(px(2.0))
+        .bg(rgb(theme::AMBER))
+}
+
+fn icon(kind: TabKind) -> impl IntoElement {
+    div()
+        .text_xs()
+        .text_color(rgb(theme::MUTED))
+        .child(kind.icon())
+}
+
+fn dot(color: u32) -> impl IntoElement {
+    div()
+        .flex_none()
+        .size(px(7.0))
+        .rounded_full()
+        .bg(rgb(color))
+}
+
 fn close_button(id: &str, cx: &mut Context<'_, Workspace>) -> impl IntoElement {
     let id = id.to_owned();
     div()
@@ -281,8 +341,8 @@ fn close_button(id: &str, cx: &mut Context<'_, Workspace>) -> impl IntoElement {
         .px_1()
         .rounded_sm()
         .text_xs()
-        .text_color(rgb(sidebar::MUTED))
-        .hover(|style| style.bg(rgb(BUTTON_HOVER)))
+        .text_color(rgb(theme::MUTED))
+        .hover(|style| style.bg(rgb(theme::HOVER)))
         .child("✕")
         // The press must not start a drag of the tab under it.
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -303,9 +363,9 @@ impl Render for Ghost {
             .px_3()
             .py_1()
             .rounded_md()
-            .bg(rgb(SELECTED))
+            .bg(rgb(theme::ACTIVE))
             .text_sm()
-            .text_color(rgb(FOREGROUND.0))
+            .text_color(rgb(theme::TEXT))
             .opacity(0.85)
             .child(self.title.clone())
     }
@@ -314,6 +374,11 @@ impl Render for Ghost {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn agent_tabs_use_the_agent_icon() {
+        assert_ne!(TabKind::Agent.icon(), TabKind::Shell.icon());
+    }
 
     #[test]
     fn drop_index_maps_pointer_to_slot() {

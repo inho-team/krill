@@ -1,18 +1,15 @@
-//! Single-line text field that accepts IME composition (Korean input).
+//! Text field that accepts IME composition (Korean input), single-line or multi-line.
 
 use std::ops::Range;
 
 use gpui::{
     AnyElement, App, Bounds, Context, ElementInputHandler, EntityInputHandler, EventEmitter,
-    FocusHandle, Focusable, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, Pixels, Render,
-    UTF16Selection, Window, canvas, div, prelude::*, px, rgb,
+    FocusHandle, Focusable, HighlightStyle, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
+    Pixels, Render, SharedString, StyledText, UTF16Selection, UnderlineStyle, Window, canvas, div,
+    prelude::*, px, rgb,
 };
 
-use crate::grid::color::FOREGROUND;
-use crate::sidebar::MUTED;
-
-/// Background of selected text.
-const SELECTION: u32 = 0x0035_4a6b;
+use crate::theme;
 
 /// Editable text with a cursor that always sits on a char boundary.
 ///
@@ -150,10 +147,17 @@ pub enum FieldEvent {
     Cancel,
 }
 
-/// gpui single-line input that takes IME composition like the terminal view.
+/// Caret drawn inside multi-line text.
+const CARET: &str = "▏";
+
+/// gpui text input that takes IME composition like the terminal view.
+///
+/// A field is single-line unless made multi-line with [`TextField::multiline`],
+/// where Shift+Enter breaks the line and Enter still submits.
 pub struct TextField {
     field: FieldText,
     marked: Option<String>,
+    multiline: bool,
     /// Hint drawn while the field is empty.
     placeholder: String,
     focus: FocusHandle,
@@ -175,6 +179,7 @@ impl TextField {
         Self {
             field,
             marked: None,
+            multiline: false,
             placeholder: String::new(),
             focus: cx.focus_handle(),
         }
@@ -185,6 +190,20 @@ impl TextField {
     pub fn with_placeholder(mut self, placeholder: String) -> Self {
         self.placeholder = placeholder;
         self
+    }
+
+    /// Lets the field hold line breaks: Shift+Enter inserts one and the text wraps.
+    #[must_use]
+    pub const fn multiline(mut self) -> Self {
+        self.multiline = true;
+        self
+    }
+
+    /// Replaces the text, leaving the cursor at its end.
+    pub fn set_text(&mut self, text: &str, cx: &mut Context<'_, Self>) {
+        self.field = FieldText::new(text);
+        self.marked = None;
+        cx.notify();
     }
 
     /// The committed text (excludes text still being composed).
@@ -209,6 +228,8 @@ impl TextField {
         match key {
             "a" if secondary => self.field.select_all(),
             "backspace" if secondary => self.field.delete_to_start(),
+            "v" if secondary => self.paste(cx),
+            "enter" if self.multiline && event.keystroke.modifiers.shift => self.field.insert("\n"),
             "enter" => cx.emit(FieldEvent::Submit(self.field.text().to_owned())),
             "escape" => cx.emit(FieldEvent::Cancel),
             "backspace" => self.field.backspace(),
@@ -221,14 +242,75 @@ impl TextField {
         cx.stop_propagation();
         cx.notify();
     }
+
+    fn paste(&mut self, cx: &App) {
+        if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+            self.field.insert(&clean(&text, self.multiline));
+        }
+    }
+
+    /// Draws the text as one wrapping run with the caret and composition marked in it.
+    fn multiline_text(&self, focused: bool) -> AnyElement {
+        let marked = self.marked.as_deref().unwrap_or_default();
+        if self.field.text().is_empty() && marked.is_empty() {
+            let hint = format!("{}{}", if focused { CARET } else { "" }, self.placeholder);
+            return div()
+                .text_color(rgb(theme::MUTED))
+                .child(hint)
+                .into_any_element();
+        }
+        let before = self.field.before();
+        let mut text = String::with_capacity(self.field.text().len() + marked.len() + CARET.len());
+        text.push_str(before);
+        text.push_str(marked);
+        let caret = text.len();
+        if focused {
+            text.push_str(CARET);
+        }
+        text.push_str(self.field.after());
+        let mut highlights = Vec::with_capacity(2);
+        if !marked.is_empty() {
+            let underline = HighlightStyle {
+                underline: Some(UnderlineStyle {
+                    thickness: px(1.0),
+                    color: None,
+                    wavy: false,
+                }),
+                ..HighlightStyle::default()
+            };
+            highlights.push((before.len()..caret, underline));
+        }
+        if focused && self.field.all_selected() {
+            let selected = HighlightStyle {
+                background_color: Some(rgb(theme::SELECTION).into()),
+                ..HighlightStyle::default()
+            };
+            highlights.push((0..text.len(), selected));
+        }
+        StyledText::new(SharedString::from(text))
+            .with_highlights(highlights)
+            .into_any_element()
+    }
+}
+
+/// Prepares pasted or committed text: line breaks become `\n` in a multi-line field
+/// and other control characters are dropped.
+fn clean(text: &str, multiline: bool) -> String {
+    let text = text.replace("\r\n", "\n").replace('\r', "\n");
+    text.chars()
+        .filter(|&ch| !ch.is_control() || (multiline && ch == '\n'))
+        .collect()
 }
 
 impl Render for TextField {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        if self.multiline {
+            return self.render_multiline(window, cx).into_any_element();
+        }
         let view = cx.entity();
         let focus = self.focus.clone();
         let focused = focus.is_focused(window);
-        let text_color = rgb(FOREGROUND.0);
+        let text_color = rgb(theme::TEXT);
         let marked = self.marked.clone().unwrap_or_default();
         let caret = focused.then(|| {
             div()
@@ -240,10 +322,14 @@ impl Render for TextField {
         let mut content: Vec<AnyElement> = Vec::with_capacity(4);
         if self.field.text().is_empty() && marked.is_empty() {
             content.extend(caret);
-            let hint = div().text_color(rgb(MUTED)).child(self.placeholder.clone());
+            let hint = div()
+                .text_color(rgb(theme::MUTED))
+                .child(self.placeholder.clone());
             content.push(hint.into_any_element());
-        } else if self.field.all_selected() {
-            let selected = div().bg(rgb(SELECTION)).child(self.field.text().to_owned());
+        } else if focused && self.field.all_selected() {
+            let selected = div()
+                .bg(rgb(theme::SELECTION))
+                .child(self.field.text().to_owned());
             content.push(selected.into_any_element());
         } else {
             content.push(self.field.before().to_owned().into_any_element());
@@ -257,8 +343,10 @@ impl Render for TextField {
             .items_center()
             .h(px(24.0))
             .px_2()
+            .overflow_hidden()
+            .whitespace_nowrap()
             .border_1()
-            .border_color(rgb(MUTED))
+            .border_color(rgb(theme::MUTED))
             .text_color(text_color)
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key_down))
@@ -267,6 +355,41 @@ impl Render for TextField {
                 cx.listener(|this, _: &MouseDownEvent, window, cx| this.focus(window, cx)),
             )
             .children(content)
+            .child(
+                canvas(
+                    |_, _, _| {},
+                    move |bounds, (), window, cx| {
+                        window.handle_input(&focus, ElementInputHandler::new(bounds, view), cx);
+                    },
+                )
+                .size_0(),
+            )
+            .into_any_element()
+    }
+}
+
+impl TextField {
+    fn render_multiline(&self, window: &Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        let view = cx.entity();
+        let focus = self.focus.clone();
+        let focused = focus.is_focused(window);
+        div()
+            .id("text-field-multiline")
+            .px_2()
+            .py_1()
+            .min_h(px(24.0))
+            .max_h(px(160.0))
+            .overflow_y_scroll()
+            .border_1()
+            .border_color(rgb(theme::MUTED))
+            .text_color(rgb(theme::TEXT))
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(Self::key_down))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _: &MouseDownEvent, window, cx| this.focus(window, cx)),
+            )
+            .child(self.multiline_text(focused))
             .child(
                 canvas(
                     |_, _, _| {},
@@ -338,9 +461,7 @@ impl EntityInputHandler for TextField {
         cx: &mut Context<'_, Self>,
     ) {
         self.marked = None;
-        // A single-line field never holds line breaks.
-        let line: String = text.chars().filter(|ch| !ch.is_control()).collect();
-        self.field.insert(&line);
+        self.field.insert(&clean(text, self.multiline));
         cx.notify();
     }
 
@@ -383,7 +504,13 @@ impl EntityInputHandler for TextField {
 
 #[cfg(test)]
 mod tests {
-    use super::FieldText;
+    use super::{FieldText, clean};
+
+    #[test]
+    fn clean_keeps_line_breaks_only_when_multiline() {
+        assert_eq!(clean("a\r\nb\rc\td", true), "a\nb\ncd");
+        assert_eq!(clean("a\r\nb\rc\td", false), "abcd");
+    }
 
     /// A field as the rename opens it: the initial text all selected.
     fn opened(text: &str) -> FieldText {

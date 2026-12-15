@@ -21,8 +21,9 @@ use krill_protocol::hello::PROTOCOL;
 use krill_protocol::hosts::{HOSTS_JOIN, HOSTS_LIST, HOSTS_OFFER, HOSTS_REMOVE};
 #[cfg(unix)]
 use krill_protocol::push::{
-    PUSH_GATEWAY_SET, PUSH_INFO, PUSH_REGISTER, PUSH_TEST, PUSH_UNREGISTER, PUSH_VIEW,
-    PushGatewaySetParams, PushRegisterParams, PushViewParams,
+    PUSH_GATEWAY_SET, PUSH_INFO, PUSH_REGISTER, PUSH_SETTINGS, PUSH_SETTINGS_SET, PUSH_TEST,
+    PUSH_UNREGISTER, PUSH_VIEW, PushGatewaySetParams, PushRegisterParams, PushSettingsSetParams,
+    PushViewParams,
 };
 use krill_protocol::rpc::{Request, RpcError};
 use krill_protocol::wiki::{WIKI_CURATOR_HANDOVER, WIKI_CURATOR_SHOW, WIKI_CURATOR_TAKEOVER};
@@ -181,7 +182,8 @@ fn dispatch_call<'a>(server: &'a Server, context: CallContext<'_>, request: Requ
         | api::REMOTE_DEVICES
         | api::REMOTE_REVOKE => remote_call(server, &request.method, request.params),
         #[cfg(unix)]
-        PUSH_INFO | PUSH_REGISTER | PUSH_UNREGISTER | PUSH_TEST | PUSH_GATEWAY_SET | PUSH_VIEW => {
+        PUSH_INFO | PUSH_REGISTER | PUSH_UNREGISTER | PUSH_TEST | PUSH_GATEWAY_SET | PUSH_VIEW
+        | PUSH_SETTINGS | PUSH_SETTINGS_SET => {
             push_call(server, &peer.origin, &request.method, request.params)
         }
         _ => call(server, peer, &request.method, request.params),
@@ -232,6 +234,14 @@ fn push_call(
         PUSH_INFO => {
             let _: Empty = params(args)?;
             value(server.push.info()?)
+        }
+        PUSH_SETTINGS => {
+            let _: Empty = params(args)?;
+            value(server.push.settings())
+        }
+        PUSH_SETTINGS_SET => {
+            let PushSettingsSetParams { settings } = params(args)?;
+            value(server.push.set_settings(settings)?)
         }
         PUSH_GATEWAY_SET => {
             let PushGatewaySetParams { url } = params(args)?;

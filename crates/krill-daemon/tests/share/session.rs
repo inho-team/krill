@@ -30,7 +30,10 @@ use super::{Client, NEXT, PROTOCOL, TIMEOUT, stop_fixture};
 use std::sync::atomic::Ordering;
 
 const MAIN: &str = "refs/heads/main";
-const WAIT: Duration = Duration::from_secs(15);
+// One exchange runs dozens of git subprocesses on each side: about 4 s on an
+// idle Mac, but past 15 s on a loaded macOS CI runner. This is a hang bound,
+// so it matches the budget the replica edit tests already use.
+const WAIT: Duration = Duration::from_secs(45);
 
 #[path = "acceptance.rs"]
 mod acceptance;

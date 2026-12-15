@@ -181,6 +181,10 @@ pub const METHODS: &[&str] = &[
     crate::push::PUSH_VIEW,
     crate::push::PUSH_TEST,
     crate::push::PUSH_GATEWAY_SET,
+    #[cfg(unix)]
+    crate::push::PUSH_SETTINGS,
+    #[cfg(unix)]
+    crate::push::PUSH_SETTINGS_SET,
     COMPUTER_CALL,
     BROWSER_EXEC,
     BROWSER_CLOSE,

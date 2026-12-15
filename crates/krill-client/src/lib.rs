@@ -4,6 +4,7 @@ pub mod attach;
 pub mod connect;
 pub mod events;
 pub mod layout;
+pub mod machines;
 pub mod watch;
 
 mod connection;

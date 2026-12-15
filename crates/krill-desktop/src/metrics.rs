@@ -44,6 +44,49 @@ pub fn centered(slot: f32, width: f32) -> f32 {
     ((slot - width) / 2.0).max(0.0)
 }
 
+/// Where a pointer is vertically relative to the grid.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Edge {
+    /// Above the first row.
+    Above,
+    /// On a row of the grid.
+    Inside,
+    /// Below the last row.
+    Below,
+}
+
+/// The grid cell under a pointer, clamped to the grid.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PointerCell {
+    /// Zero-based row, clamped to the grid.
+    pub row: u16,
+    /// Zero-based column, clamped to the grid.
+    pub col: u16,
+    /// Whether the pointer was above, inside or below the grid.
+    pub edge: Edge,
+}
+
+/// Returns the cell under a pointer at `(x, y)` relative to the grid origin.
+///
+/// `cell` is `(width, height)` and `grid` is `(rows, cols)`. Positions outside
+/// the grid clamp to its nearest cell; invalid sizes give cell `(0, 0)`.
+#[must_use]
+pub fn pointer_cell(x: f32, y: f32, cell: (f32, f32), grid: (u16, u16)) -> PointerCell {
+    let (rows, cols) = grid;
+    let edge = if y < 0.0 {
+        Edge::Above
+    } else if y >= cell.1 * f32::from(rows) {
+        Edge::Below
+    } else {
+        Edge::Inside
+    };
+    PointerCell {
+        row: cells(y.max(0.0), cell.1).min(rows.saturating_sub(1)),
+        col: cells(x.max(0.0), cell.0).min(cols.saturating_sub(1)),
+        edge,
+    }
+}
+
 #[expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
@@ -90,6 +133,37 @@ mod tests {
         assert!((wide_scale(f32::NAN, 15.0) - 1.0).abs() < 1e-6);
         assert!(centered(10.0, 12.0).abs() < 1e-6);
         assert!(centered(f32::NAN, 12.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn pointer_cell_maps_and_clamps() {
+        let at = |x, y| pointer_cell(x, y, (8.0, 20.0), (24, 80));
+        assert_eq!(
+            at(17.0, 41.0),
+            PointerCell {
+                row: 2,
+                col: 2,
+                edge: Edge::Inside
+            }
+        );
+        assert_eq!(
+            at(-5.0, -1.0),
+            PointerCell {
+                row: 0,
+                col: 0,
+                edge: Edge::Above
+            }
+        );
+        assert_eq!(
+            at(10_000.0, 480.0),
+            PointerCell {
+                row: 23,
+                col: 79,
+                edge: Edge::Below
+            }
+        );
+        let bad = pointer_cell(f32::NAN, 5.0, (0.0, 0.0), (24, 80));
+        assert_eq!((bad.row, bad.col), (0, 0));
     }
 
     #[test]

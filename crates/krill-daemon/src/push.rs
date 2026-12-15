@@ -1,5 +1,7 @@
 //! Signed push requests sent to the configured gateway.
 
+mod settings;
+
 use std::collections::{BTreeMap, btree_map::Entry};
 use std::io;
 use std::path::PathBuf;
@@ -11,7 +13,7 @@ use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use krill_core::push::{PushKey, load_or_create_push_key};
 use krill_core::status::AgentState;
 use krill_core::status::book::StatusEvent;
-use krill_protocol::push::{PushInfoResult, PushScreen, PushTestResult};
+use krill_protocol::push::{PushInfoResult, PushScreen, PushSettings, PushTestResult};
 use krill_protocol::rpc::RpcError;
 use serde::Serialize;
 use ureq::http::Uri;
@@ -64,17 +66,43 @@ pub(crate) struct Push {
     remote: Arc<Remote>,
     store: Arc<StoreHandle>,
     key_path: PathBuf,
+    settings: settings::Settings,
     recent: Mutex<BTreeMap<Notice, Option<Instant>>>,
 }
 
 impl Push {
-    pub(crate) fn new(remote: Arc<Remote>, store: Arc<StoreHandle>, key_path: PathBuf) -> Self {
+    pub(crate) fn new(
+        remote: Arc<Remote>,
+        store: Arc<StoreHandle>,
+        key_path: PathBuf,
+        settings_path: PathBuf,
+    ) -> Self {
         Self {
             remote,
             store,
             key_path,
+            settings: settings::Settings::load(settings_path),
             recent: Mutex::default(),
         }
+    }
+
+    pub(crate) fn settings(&self) -> PushSettings {
+        self.settings.get()
+    }
+
+    /// Saves and applies `settings`.
+    ///
+    /// # Errors
+    ///
+    /// Returns `invalid_push_settings` for a repeated muted kind or an empty or out-of-range
+    /// quiet span, and a request
+    /// failure when the file cannot be written.
+    pub(crate) fn set_settings(&self, settings: PushSettings) -> Result<PushSettings, RpcError> {
+        if !settings.is_valid() {
+            return Err(error(-32602, "invalid_push_settings"));
+        }
+        self.settings.set(settings.clone()).map_err(failed)?;
+        Ok(settings)
     }
 
     pub(crate) fn info(&self) -> Result<PushInfoResult, RpcError> {
@@ -137,6 +165,10 @@ impl Push {
     }
 
     fn schedule_notice(self: &Arc<Self>, notice: Notice) {
+        let (kind, _) = notice.payload();
+        if !settings::allows(&self.settings.get(), kind, settings::local_minute()) {
+            return;
+        }
         let Some(gateway) = self.remote.push_gateway() else {
             return;
         };

@@ -11,6 +11,7 @@ use krill_protocol::layout::{Layout, SplitDir};
 
 use super::Workspace;
 use crate::actions::{self, ActionKind, Finished, Outcome, PaneRef, PendingAction};
+use crate::text;
 
 /// The desktop reaches its daemon over a local socket, so new shells use the local login shell.
 const REMOTE: bool = false;
@@ -72,16 +73,16 @@ impl Workspace {
                 let Some((_, pane)) = self.pane_ref(path) else {
                     return;
                 };
-                ("이 칸과 그 터미널을 닫습니다.", Some(pane))
+                (text::workspace::CLOSE_PANE_DETAIL.get(), Some(pane))
             }
-            None => ("이 탭과 그 안의 터미널을 모두 닫습니다.", None),
+            None => (text::workspace::CLOSE_TAB_DETAIL.get(), None),
         };
         let kind = ActionKind::Close { tab, pane };
         let answer = window.prompt(
             PromptLevel::Warning,
-            "닫을까요?",
+            text::workspace::CLOSE_PROMPT.get(),
             Some(detail),
-            &["닫기", "취소"],
+            &[text::workspace::CLOSE.get(), text::workspace::CANCEL.get()],
             cx,
         );
         cx.spawn_in(window, async move |this, cx| {
@@ -265,7 +266,10 @@ impl Workspace {
         cx: &mut Context<'_, Self>,
     ) {
         let (Some(client), Some(base)) = (self.client(), self.layout.clone()) else {
-            self.report_now(Some("krill 데몬에 연결되어 있지 않습니다.".to_owned()), cx);
+            self.report_now(
+                Some(text::workspace::NOT_CONNECTED_TO_DAEMON.get().to_owned()),
+                cx,
+            );
             return;
         };
         let op = self.next_op();
@@ -299,8 +303,12 @@ impl Workspace {
                 } else {
                     self.sync_views(window, cx);
                 }
+                self.reveal_saved(window, cx);
             }
-            Err(error) => self.report(op, Some(actions::error_message(&error))),
+            Err(error) => {
+                self.sidebar.reveal = None;
+                self.report(op, Some(actions::error_message(&error)));
+            }
         }
         cx.notify();
     }
