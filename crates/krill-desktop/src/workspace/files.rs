@@ -221,6 +221,9 @@ impl Workspace {
                 self.file_closed(&path, window, cx);
             }
             FileViewEvent::CloseStopped => self.stop_closing(cx),
+            FileViewEvent::Canonical { from, to, jump } => {
+                self.adopt_canonical(from, to, *jump, window, cx);
+            }
             FileViewEvent::Renamed { from, to } => {
                 if self.files.tabs.rename(from, to)
                     && let Some(entry) = self.files.views.remove(from)
@@ -230,6 +233,35 @@ impl Workspace {
                 cx.notify();
             }
         }
+    }
+
+    /// Keys the tabs and view of `from` by the daemon's path `to` of the same document.
+    ///
+    /// When `to` already has a view, the view of `from` is dropped without closing
+    /// the shared document and the kept view shows `jump`.
+    fn adopt_canonical(
+        &mut self,
+        from: &str,
+        to: &str,
+        jump: Option<Jump>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let _merged = self.files.tabs.adopt(from, to);
+        if let Some(entry) = self.files.views.remove(from) {
+            if self.files.views.contains_key(to) {
+                entry.1.read(cx).keep_document_open();
+            } else {
+                entry.1.update(cx, |view, _| view.set_path(to));
+                let _previous = self.files.views.insert(to.to_owned(), entry);
+            }
+        }
+        if let Some(jump) = jump
+            && let Some((_, view, _)) = self.files.views.get(to)
+        {
+            view.update(cx, |view, cx| view.jump(jump, cx));
+        }
+        self.show_selection(window, cx);
     }
 
     /// Hands a document event to the view of its path, if one is open.

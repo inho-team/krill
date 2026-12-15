@@ -215,6 +215,16 @@ pub enum FileViewEvent {
     CloseReady,
     /// Saving before a close failed; the tab stays open with the reason on screen.
     CloseStopped,
+    /// `doc.open` spelled the tab's path `from` as the daemon's path `to`, such as
+    /// through a symbolic link; the owner should key the tab by `to`.
+    Canonical {
+        /// The path the tab was opened with.
+        from: String,
+        /// The daemon's path of the same document.
+        to: String,
+        /// A place that was waiting to be shown, for whichever view the tab keeps.
+        jump: Option<Jump>,
+    },
     /// The document moved on disk from the tab's path `from` to `to`.
     Renamed {
         /// The path the tab was opened with.
@@ -314,10 +324,19 @@ impl FileView {
     /// Shows the `doc.open` answer, and reads the document again if events came meanwhile.
     fn opened(&mut self, state: State, cx: &mut Context<'_, Self>) {
         let missed = matches!(self.state, State::Loading { missed: true });
+        let canonical = match &state {
+            State::Ready(doc) if doc.canonical != self.path => Some(doc.canonical.clone()),
+            _ => None,
+        };
         self.state = state;
         cx.emit(FileViewEvent::DirtyChanged);
         cx.notify();
-        if let Some(jump) = self.pending_jump.take() {
+        if let Some(to) = canonical {
+            // The owner may keep another view of this document, so the jump goes along.
+            let jump = self.pending_jump.take();
+            let from = self.path.clone();
+            cx.emit(FileViewEvent::Canonical { from, to, jump });
+        } else if let Some(jump) = self.pending_jump.take() {
             self.jump(jump, cx);
         }
         if missed {
@@ -329,6 +348,19 @@ impl FileView {
     #[must_use]
     pub fn path(&self) -> &str {
         &self.path
+    }
+
+    /// Keys the view by the daemon's spelling `path` of its document.
+    pub fn set_path(&mut self, path: &str) {
+        path.clone_into(&mut self.path);
+    }
+
+    /// Leaves the document open when the view is dropped.
+    ///
+    /// The daemon keeps one document per connection however often it is opened,
+    /// so a duplicate view of a document another view shows must not close it.
+    pub fn keep_document_open(&self) {
+        self.life.opened.store(false, Ordering::SeqCst);
     }
 
     /// Whether `path` names this view's document, in either the tab's or the daemon's spelling.
