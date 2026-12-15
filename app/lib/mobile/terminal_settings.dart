@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
 import '../src/rust/api/machines.dart';
+import '../src/rust/api/term_size.dart';
 import '../theme/tokens.dart';
 import 'first_connection.dart';
 import 'fleet.dart';
@@ -72,12 +73,16 @@ class _TerminalSettingsState extends State<TerminalSettings> {
     final value = _pending[id];
     try {
       if (writing) {
-        await machine.call('term.size.set_policy', sizePolicyPayload(value));
+        await machine.rpc(
+          (rpc) => rpc.termSizeSetPolicy(
+            policy: SizePolicyView(restoreAfterMinutes: value),
+          ),
+        );
         if (_pending[id] == value) _pending.remove(id);
         _policy[id] = value;
       } else {
-        final result = await machine.call('term.size.policy');
-        _policy[id] = sizePolicyMinutes(result);
+        final result = await machine.rpc((rpc) => rpc.termSizePolicy());
+        _policy[id] = result.restoreAfterMinutes;
       }
       _errors.remove(id);
     } on Exception {

@@ -16,6 +16,7 @@ import '../widgets/status_mark.dart';
 import '../wiki/wiki_browser.dart';
 import '../wiki/wiki_model.dart';
 import 'inbox_detail.dart';
+import '../src/rust/api/inbox/views.dart';
 import 'inbox_model.dart';
 import 'wiki_batch_review.dart';
 
@@ -94,7 +95,7 @@ class _InboxScreenState extends State<InboxScreen> {
     for (final entry in online.entries) {
       _inboxes.putIfAbsent(entry.key, () {
         final machine = entry.value;
-        final model = InboxModel(machine.call, machine.rawEvents);
+        final model = InboxModel(machine.rpc, machine.events);
         unawaited(model.reload());
         model.addListener(_inboxChanged);
         return (machine, model);
@@ -117,11 +118,11 @@ class _InboxScreenState extends State<InboxScreen> {
     _wiki = machine == null
         ? null
         : WikiModel(
-            machine.call,
-            machine.rawEvents,
+            machine.rpc,
+            machine.events,
             loadShare: directory == null
                 ? null
-                : () => loadWikiShare(machine.call, directory),
+                : () => loadWikiShare(machine.rpc, directory),
           );
   }
 
@@ -169,14 +170,14 @@ class _InboxScreenState extends State<InboxScreen> {
     });
   }
 
-  void _openItem(String machine, InboxItem item) {
+  void _openItem(String machine, InboxItemView item) {
     _pending = null;
     _pushDetail(
       machine,
       (state) => InboxDetail(
         item: item,
-        call: state.call,
-        raw: state.rawEvents,
+        rpc: state.rpc,
+        events: state.events,
         phone: true,
       ),
       settings: RouteSettings(
@@ -231,8 +232,8 @@ class _InboxScreenState extends State<InboxScreen> {
         machine,
         (state) => WikiBatchReview(
           batch: batch,
-          call: state.call,
-          raw: state.rawEvents,
+          rpc: state.rpc,
+          events: state.events,
           phone: true,
         ),
       );
@@ -296,7 +297,7 @@ class _InboxScreenState extends State<InboxScreen> {
         [
           for (final machine in machines)
             for (final item
-                in _inboxes[machine.id]?.$2.items ?? const <InboxItem>[])
+                in _inboxes[machine.id]?.$2.items ?? const <InboxItemView>[])
               (machine, item),
         ]..sort((a, b) {
           final order = b.$2.createdAt.compareTo(a.$2.createdAt);
@@ -378,10 +379,10 @@ class _InboxScreenState extends State<InboxScreen> {
       machine,
       (state) => WikiBatchReview(
         batch: batch,
-        call: state.call,
-        raw: state.rawEvents,
+        rpc: state.rpc,
+        events: state.events,
         phone: true,
-        verifyCurator: true,
+        verifyCurator: () => ensureLocalCurator(state.rpc),
       ),
     );
   }

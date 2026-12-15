@@ -1,6 +1,9 @@
 use krill_protocol::{
     errors,
-    orch::{DecisionAnswer, DecisionDraft, DecisionItem, DecisionOption, DecisionPick},
+    orch::{
+        DecisionAnswer, DecisionAnswerResult, DecisionDraft, DecisionItem, DecisionOption,
+        DecisionPick, DecisionShowResult, DecisionView,
+    },
 };
 
 use super::{Answer, AnswerOutcome, DecisionStatus, append, cancel, create, list, validate};
@@ -338,4 +341,92 @@ fn validate_limits() {
     let mut question = item("Vote?", &[]);
     question.context = Some("a".repeat(crate::transcript::MAX_TEXT + 1));
     assert!(validate(&draft(vec![question])).is_err());
+}
+
+// Captured from the `json!` responses of the daemon before the protocol types.
+const DECISION_JSON: &str = r#"{"answers":{"1":{"choice":"a"},"2":{"text":"because"}},"created_at":100,"id":7,"inbox_id":9,"items":[{"context":"Background","options":[{"key":"a","label":"Plan A","tradeoff":"Slower"},{"key":"b","label":"Plan B","tradeoff":null}],"question":"Which?","question_seq":5,"recommended":"a","tasks":[11,12]},{"context":null,"options":[{"key":"yes","label":"Yes","tradeoff":null}],"question":"Free text?","question_seq":null,"recommended":"yes","tasks":[]}],"message_seq":null,"run_id":3,"status":"open","title":"Pick a plan","updated_at":200,"version":2}"#;
+const SHOW_GOLDEN: &str = r#"{"decision":{"answers":{"1":{"choice":"a"},"2":{"text":"because"}},"created_at":100,"id":7,"inbox_id":9,"items":[{"context":"Background","options":[{"key":"a","label":"Plan A","tradeoff":"Slower"},{"key":"b","label":"Plan B","tradeoff":null}],"question":"Which?","question_seq":5,"recommended":"a","tasks":[11,12]},{"context":null,"options":[{"key":"yes","label":"Yes","tradeoff":null}],"question":"Free text?","question_seq":null,"recommended":"yes","tasks":[]}],"message_seq":null,"run_id":3,"status":"open","title":"Pick a plan","updated_at":200,"version":2}}"#;
+const ANSWER_PARTIAL_GOLDEN: &str = r#"{"decision":{"answers":{"1":{"choice":"a"},"2":{"text":"because"}},"created_at":100,"id":7,"inbox_id":9,"items":[{"context":"Background","options":[{"key":"a","label":"Plan A","tradeoff":"Slower"},{"key":"b","label":"Plan B","tradeoff":null}],"question":"Which?","question_seq":5,"recommended":"a","tasks":[11,12]},{"context":null,"options":[{"key":"yes","label":"Yes","tradeoff":null}],"question":"Free text?","question_seq":null,"recommended":"yes","tasks":[]}],"message_seq":null,"run_id":3,"status":"open","title":"Pick a plan","updated_at":200,"version":2},"next":"Answer the remaining items to resume the linked tasks."}"#;
+const ANSWER_COMPLETED_GOLDEN: &str = r#"{"coordinator_message":21,"decision":{"answers":{"1":{"choice":"a"},"2":{"text":"because"}},"created_at":100,"id":7,"inbox_id":9,"items":[{"context":"Background","options":[{"key":"a","label":"Plan A","tradeoff":"Slower"},{"key":"b","label":"Plan B","tradeoff":null}],"question":"Which?","question_seq":5,"recommended":"a","tasks":[11,12]},{"context":null,"options":[{"key":"yes","label":"Yes","tradeoff":null}],"question":"Free text?","question_seq":null,"recommended":"yes","tasks":[]}],"message_seq":null,"run_id":3,"status":"open","title":"Pick a plan","updated_at":200,"version":2},"next":"The coordinator will receive the answers."}"#;
+
+fn sample_decision() -> super::Decision {
+    super::Decision {
+        id: 7,
+        run_id: 3,
+        status: DecisionStatus::Open,
+        title: "Pick a plan".into(),
+        items: vec![
+            DecisionItem {
+                question: "Which?".into(),
+                context: Some("Background".into()),
+                options: vec![
+                    DecisionOption {
+                        key: "a".into(),
+                        label: "Plan A".into(),
+                        tradeoff: Some("Slower".into()),
+                    },
+                    DecisionOption {
+                        key: "b".into(),
+                        label: "Plan B".into(),
+                        tradeoff: None,
+                    },
+                ],
+                recommended: Some("a".into()),
+                tasks: vec![11, 12],
+                question_seq: Some(5),
+            },
+            item("Free text?", &[]),
+        ],
+        answers: [
+            (1, Answer::Choice("a".into())),
+            (2, Answer::Text("because".into())),
+        ]
+        .into(),
+        inbox_id: Some(9),
+        message_seq: None,
+        created_at: 100,
+        updated_at: 200,
+        version: 2,
+    }
+}
+
+#[test]
+fn decision_show_json_is_unchanged() {
+    let new = serde_json::to_value(DecisionShowResult {
+        decision: sample_decision().into(),
+    })
+    .unwrap();
+    assert_eq!(new.to_string(), SHOW_GOLDEN);
+    let back: DecisionShowResult = serde_json::from_value(new).unwrap();
+    assert_eq!(back.decision.answers.len(), 2);
+}
+
+#[test]
+fn decision_answer_json_is_unchanged() {
+    let partial = serde_json::to_value(DecisionAnswerResult {
+        decision: sample_decision().into(),
+        coordinator_message: None,
+        next: "Answer the remaining items to resume the linked tasks.".into(),
+    })
+    .unwrap();
+    assert_eq!(partial.to_string(), ANSWER_PARTIAL_GOLDEN);
+    let completed = serde_json::to_value(DecisionAnswerResult {
+        decision: sample_decision().into(),
+        coordinator_message: Some(21),
+        next: "The coordinator will receive the answers.".into(),
+    })
+    .unwrap();
+    assert_eq!(completed.to_string(), ANSWER_COMPLETED_GOLDEN);
+}
+
+#[test]
+fn decision_view_matches_the_stored_decision_json() {
+    let stored = serde_json::to_string(&sample_decision()).unwrap();
+    let view = serde_json::to_string(&DecisionView::from(sample_decision())).unwrap();
+    assert_eq!(view, stored);
+    let golden: serde_json::Value = serde_json::from_str(DECISION_JSON).unwrap();
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&stored).unwrap(),
+        golden
+    );
 }

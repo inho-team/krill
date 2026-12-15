@@ -10,12 +10,32 @@ import 'package:krill_app/mobile/terminal_settings.dart';
 import 'package:krill_app/model/machine_state.dart';
 import 'package:krill_app/model/protocol.dart';
 import 'package:krill_app/src/rust/api/machines.dart';
+import 'package:krill_app/src/rust/api/session.dart' show Session;
+import 'package:krill_app/src/rust/api/term_size.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../support/fake_session.dart';
 
 class _Machine extends MachineState {
   _Machine(this.minutes, {this.readGate, this.firstWriteGate})
-    : super(watch: () => throw StateError('fixture'));
+    : super(watch: () => throw StateError('fixture')) {
+    _fake
+      ..reply<void>(#termSizeSetPolicy, (call) async {
+        final policy = call.namedArguments[#policy] as SizePolicyView?;
+        writes.add({
+          'policy': {'restore_after_minutes': policy?.restoreAfterMinutes},
+        });
+        if (writes.length == 1) await firstWriteGate;
+        minutes = policy?.restoreAfterMinutes;
+        return null;
+      })
+      ..reply<SizePolicyView>(#termSizePolicy, (call) async {
+        await readGate;
+        return SizePolicyView(restoreAfterMinutes: minutes);
+      });
+  }
 
+  final _fake = FakeSession();
   int? minutes;
   final Future<void>? readGate;
   final Future<void>? firstWriteGate;
@@ -28,19 +48,7 @@ class _Machine extends MachineState {
   Future<void> start() async {}
 
   @override
-  Future<JsonObject> call(String method, [JsonObject params = const {}]) async {
-    if (method == 'term.size.set_policy') {
-      writes.add(params);
-      if (writes.length == 1) await firstWriteGate;
-      minutes =
-          (params['policy'] as JsonObject)['restore_after_minutes'] as int?;
-    } else {
-      await readGate;
-    }
-    return {
-      'effective': {'restore_after_minutes': minutes},
-    };
-  }
+  Future<T> rpc<T>(Future<T> Function(Session session) body) => body(_fake);
 }
 
 Future<PhoneTextSize> _mount(

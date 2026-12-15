@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
-import '../model/protocol.dart';
+import '../src/rust/api/git/views.dart';
 import '../model/rpc_text.dart';
 import '../theme/tokens.dart';
 import 'scm_controls.dart';
@@ -46,7 +46,7 @@ class _BranchPicker extends StatefulWidget {
 }
 
 class _BranchPickerState extends State<_BranchPicker> {
-  late final Future<JsonObject> _branches;
+  late final Future<GitBranchesView> _branches;
   String _query = '';
   String _name = '';
   String _start = '';
@@ -56,7 +56,7 @@ class _BranchPickerState extends State<_BranchPicker> {
   void initState() {
     super.initState();
     final model = widget.model;
-    _branches = model.call('git.branches', {'path': model.path});
+    _branches = model.rpc((session) => session.gitBranches(path: model.path));
   }
 
   @override
@@ -98,7 +98,7 @@ class _BranchPickerState extends State<_BranchPicker> {
                     ),
                   ),
                   Expanded(
-                    child: FutureBuilder<JsonObject>(
+                    child: FutureBuilder<GitBranchesView>(
                       future: _branches,
                       builder: (context, snapshot) {
                         if (snapshot.hasError) {
@@ -138,23 +138,21 @@ class _BranchPickerState extends State<_BranchPicker> {
     );
   }
 
-  Widget _list(JsonObject data) {
-    final local = (data['local'] as List).cast<JsonObject>();
-    final names = {for (final branch in local) branch['name'] as String};
-    final current = data['current'];
-    final root = widget.model.status?['root'];
+  Widget _list(GitBranchesView data) {
+    final local = data.local;
+    final names = {for (final branch in local) branch.name};
+    final current = data.current;
+    final root = widget.model.status?.root;
     return ListView(
       children: [
         for (final branch in local)
-          if ((branch['name'] as String).toLowerCase().contains(_query))
+          if (branch.name.toLowerCase().contains(_query))
             _row(
-              branch['name'] as String,
-              selected: branch['name'] == current,
-              otherWorktree: branch['worktree'] == root
-                  ? null
-                  : branch['worktree'] as String?,
+              branch.name,
+              selected: branch.name == current,
+              otherWorktree: branch.worktree == root ? null : branch.worktree,
             ),
-        for (final remote in (data['remote'] as List).cast<String>())
+        for (final remote in data.remote)
           if (remote.toLowerCase().contains(_query))
             _row(remote, remote: true, localNames: names),
       ],

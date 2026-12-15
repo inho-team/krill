@@ -7,7 +7,10 @@ import 'package:krill_app/mobile/session_list.dart';
 import 'package:krill_app/model/machine_state.dart';
 import 'package:krill_app/model/protocol.dart';
 import 'package:krill_app/src/rust/api/machines.dart';
+import 'package:krill_app/src/rust/api/session.dart' show Session;
 import 'package:material_ui/material_ui.dart';
+
+import '../support/fake_session.dart';
 
 const _servers = [
   MachineInfo(id: 'a', name: 'Alpha', kind: MachineKind.remote, addresses: []),
@@ -16,7 +19,25 @@ const _servers = [
 
 class _Machine extends MachineState {
   _Machine(this.rows, {this.online = true})
-    : super(watch: () => throw StateError('test machine'));
+    : super(watch: () => throw StateError('test machine')) {
+    _fake
+      ..reply<void>(#sendBytes, (call) {
+        calls.add((
+          'send',
+          {
+            'id': call.namedArguments[#id],
+            'bytes': call.namedArguments[#bytes],
+          },
+        ));
+        return null;
+      })
+      ..reply<void>(#termSizeReclaim, (call) {
+        calls.add(('term.size.reclaim', {'id': call.namedArguments[#id]}));
+        return null;
+      });
+  }
+
+  final _fake = FakeSession();
 
   final List<TermInfo> rows;
   final bool online;
@@ -40,10 +61,8 @@ class _Machine extends MachineState {
   }
 
   @override
-  Future<JsonObject> call(String method, [JsonObject params = const {}]) async {
-    calls.add((method, params));
-    return {};
-  }
+  Future<T> rpc<T>(Future<T> Function(Session session) body) =>
+      online ? body(_fake) : super.rpc(body);
 }
 
 TermInfo _row(int id, String title, AgentStatus status, {TermSize? size}) =>
@@ -154,6 +173,28 @@ void main() {
     expect(opened, ['a']);
   });
 
+  testWidgets('Fleet.rpc rejects missing and offline machines', (tester) async {
+    final fleet = await _mount(
+      tester,
+      _Machine([]),
+      _Machine([], online: false),
+    );
+    var calls = 0;
+    Future<int> body(Session session) async => ++calls;
+
+    expect(fleet.machines.containsKey('b'), isTrue);
+    for (final id in ['missing', 'b']) {
+      await expectLater(
+        fleet.rpc(id, body),
+        throwsA(
+          isA<RpcFailure>().having((error) => error.code, 'code', -32004),
+        ),
+      );
+    }
+    expect(calls, 0);
+    expect(await fleet.rpc('a', body), 1);
+  });
+
   testWidgets('connection_line_hidden_when_all_connected', (tester) async {
     await _mount(tester, _Machine([]), _Machine([]));
     expect(find.byKey(const ValueKey('connection-line')), findsNothing);
@@ -173,7 +214,10 @@ void main() {
     await tester.drag(find.text('Active session'), const Offset(-480, 0));
     await tester.pumpAndSettle();
     expect(machine.calls.single.$1, 'send');
-    expect(machine.calls.single.$2, {'id': 1, 'bytes_b64': 'Gw=='});
+    expect(machine.calls.single.$2, {
+      'id': 1,
+      'bytes': [0x1b],
+    });
   });
 
   testWidgets('phone_sized_row_shows_reclaim', (tester) async {

@@ -4,12 +4,23 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'chat.dart';
+import 'chat/channel.dart';
+import 'doc.dart';
+import 'git/views.dart';
+import 'inbox.dart';
+import 'inbox/views.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+import 'push.dart';
+import 'term_size.dart';
 import 'terminal.dart';
+import 'wiki.dart';
+import 'wiki/views.dart';
+import 'wiki_share.dart';
 
-// These functions are ignored because they are not marked as `pub`: `attach_as`, `installed_daemon`, `new`, `open_client`, `rpc_error`, `rpc_timeout`, `transport_unconfirmed`
+// These functions are ignored because they are not marked as `pub`: `attach_as`, `call_value`, `client`, `installed_daemon`, `new`, `open_client`, `rpc_error`, `rpc_timeout`, `transport_unconfirmed`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `drop`
 
 /// Connects to a local or previously paired daemon.
@@ -51,6 +62,12 @@ abstract class Session implements RustOpaqueInterface {
     BigInt? resume,
   });
 
+  /// Lists registered bots in name order.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
+  Future<List<BotView>> botList({required bool includeArchived});
+
   /// Invokes a method with JSON parameters and returns the JSON result.
   ///
   /// # Errors
@@ -58,27 +75,522 @@ abstract class Session implements RustOpaqueInterface {
   /// Also returns an error if JSON or transport fails.
   Future<String> call({required String method, required String paramsJson});
 
-  /// Opens a stream of chat transcript events, optionally starting at a cursor.
+  /// Reads one page of an agent's normalized transcript.
   ///
   /// # Errors
-  /// Returns an error if the subscription cannot be opened.
-  Future<Subscription> chat({required int id, BigInt? cursor});
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the request,
+  /// `range:<field>:<value>` when a cursor does not fit an integer, or
+  /// `decode:chat.history:<error>` when the page is malformed.
+  Future<ChatPageView> chatHistory({
+    required int id,
+    PlatformInt64? before,
+    String? session,
+  });
 
-  /// Opens a stream of daemon event lines, including the initial snapshot.
+  /// Pastes a reply into the agent terminal.
   ///
   /// # Errors
-  /// Returns an error if the subscription cannot be opened.
-  Future<Subscription> events();
-}
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the reply.
+  Future<ChatReplyView> chatReply({
+    required int id,
+    required String text,
+    required bool confirm,
+  });
 
-// Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Subscription>>
-abstract class Subscription implements RustOpaqueInterface {
-  /// Closes the channel without closing its session.
-  Future<void> close();
-
-  /// Waits for one line on the channel.
+  /// Opens a chat subscription for terminal `id`, resuming after `cursor`.
   ///
   /// # Errors
-  /// Returns an error if the reader fails or the channel is closed.
-  Future<String> next();
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the request
+  /// (for example `no_transcript`), `range:cursor:<value>` for a negative
+  /// cursor, or a transport error.
+  Future<ChatChannel> chatSubscribe({required int id, PlatformInt64? cursor});
+
+  /// Records answers to a decision bundle read at `expected_version`.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the bundle is closed or changed.
+  Future<DecisionView> decisionAnswer({
+    required PlatformInt64 id,
+    required String requestId,
+    required PlatformInt64 expectedVersion,
+    required DecisionAnswerInput answer,
+  });
+
+  /// Reads a decision bundle.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the decision does not exist.
+  Future<DecisionView> decisionShow({required PlatformInt64 id});
+
+  /// Applies changes to a leased document.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the version is stale or the lease
+  /// is not held.
+  Future<DocVersionView> docChange({
+    required String requestId,
+    required String path,
+    required PlatformInt64 version,
+    required List<TextChangeView> changes,
+  });
+
+  /// Closes a document for this connection.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the close.
+  Future<void> docClose({required String path});
+
+  /// Takes the editing lease for a document.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon refuses the lease.
+  Future<DocLeaseView> docLease({
+    required String requestId,
+    required String path,
+  });
+
+  /// Opens a document, or resynchronizes one that is already open.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the open.
+  Future<DocOpenView> docOpen({required String path});
+
+  /// Restores a document buffer from disk.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the revert.
+  Future<DocTextView> docRevert({
+    required String requestId,
+    required String path,
+  });
+
+  /// Saves a leased document to disk.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the disk hash conflicts or the
+  /// lease is not held.
+  Future<HashView> docSave({
+    required String requestId,
+    required String path,
+    String? baseHash,
+    required bool expectMissing,
+  });
+
+  /// Reads a file on the daemon's machine.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the file cannot be read.
+  Future<FsReadView> fsRead({required String path});
+
+  /// Lists local and `origin` branches.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
+  Future<GitBranchesView> gitBranches({required String path});
+
+  /// Switches to an existing branch, or creates one from `start`.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the checkout is refused.
+  Future<CheckoutView> gitCheckout({
+    required String path,
+    required String branch,
+    required bool create,
+    String? start,
+    required String requestId,
+  });
+
+  /// Applies commits onto the current branch.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
+  Future<PickOutcomeView> gitCherryPick({
+    required String path,
+    required List<String> commits,
+    required String requestId,
+  });
+
+  /// Starts a commit job for the staged changes.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the job cannot start.
+  Future<JobStartedView> gitCommit({
+    required String path,
+    required String message,
+    required String requestId,
+  });
+
+  /// Reads one file's diff in a working tree.
+  ///
+  /// With `staged` the index is compared to HEAD, otherwise the working
+  /// copy to the index.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
+  Future<GitDiffView> gitDiff({
+    required String path,
+    required String file,
+    required bool staged,
+  });
+
+  /// Reads a recent git job.
+  ///
+  /// # Errors
+  /// Returns `range:job:<value>` for a negative job number, or
+  /// `rpc:<code>:<message>` when the daemon rejects the request.
+  Future<GitJobView> gitJob({required String path, required PlatformInt64 job});
+
+  /// Lists commits reachable from `rev` (HEAD when none), newest first.
+  ///
+  /// `skip` is sent as given, `Some(0)` included, so a paging request keeps
+  /// the shape the Dart request had; `None` leaves it out.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
+  Future<GitLogPageView> gitLog({
+    required String path,
+    required int limit,
+    String? rev,
+    int? skip,
+  });
+
+  /// Reads the GitHub pull request of the current branch.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
+  Future<GitPrView> gitPr({required String path});
+
+  /// Starts a job that opens a pull request for the current branch.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the job cannot start.
+  Future<JobStartedView> gitPrCreate({
+    required String path,
+    required String title,
+    required String body,
+    String? base,
+    required bool draft,
+    required String requestId,
+  });
+
+  /// Starts a push job for the current branch.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the job cannot start.
+  Future<JobStartedView> gitPush({
+    required String path,
+    required String requestId,
+  });
+
+  /// Creates commits that undo the given commits.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
+  Future<PickOutcomeView> gitRevert({
+    required String path,
+    required List<String> commits,
+    required String requestId,
+  });
+
+  /// Continues, skips, or aborts a stopped cherry-pick or revert.
+  ///
+  /// `action` is `continue`, `skip`, or `abort`.
+  ///
+  /// # Errors
+  /// Returns `invalid:sequence action:<action>` for another action, or
+  /// `rpc:<code>:<message>` when the daemon rejects the request.
+  Future<PickOutcomeView> gitSequence({
+    required String path,
+    required String action,
+    required String requestId,
+  });
+
+  /// Reads one commit's message and patch.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the commit cannot be read.
+  Future<GitShowView> gitShowCommit({
+    required String path,
+    required String commit,
+  });
+
+  /// Adds files to the index.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
+  Future<void> gitStage({
+    required String path,
+    required List<String> files,
+    required String requestId,
+  });
+
+  /// Reads a worktree's current Git status.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
+  Future<GitStatusView> gitStatus({required String path});
+
+  /// Removes files from the index, keeping the working copy.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
+  Future<void> gitUnstage({
+    required String path,
+    required List<String> files,
+    required String requestId,
+  });
+
+  /// Redeems another daemon's host pairing offer.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the offer is invalid or expired.
+  Future<void> hostsJoin({required String uri});
+
+  /// Reads the share status and roster and produces the host settings
+  /// controls for the connection `machine_id`.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects a read, or
+  /// `decode:<method>:<error>` for a malformed reply.
+  Future<HostsView> hostsLoad({
+    required String machineId,
+    required bool pairingSupported,
+    required PlatformInt64 now,
+  });
+
+  /// Issues a one-time host pairing offer.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon cannot issue an offer,
+  /// and `range:expires_at:<value>` for an expiry past `i64`.
+  Future<HostOfferView> hostsOffer();
+
+  /// Removes a host's access to the shared wiki.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon refuses the removal.
+  Future<void> hostsRemove({required String name});
+
+  /// Marks an Inbox item done and returns it.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
+  Future<InboxItemView> inboxDone({
+    required String requestId,
+    required PlatformInt64 id,
+  });
+
+  /// Lists Inbox items, newest first.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
+  Future<InboxListView> inboxList({required bool includeDone});
+
+  /// Counts the open Inbox items for the badge.
+  ///
+  /// Reads only the length of `items`, so one item the list screen cannot
+  /// read still counts, as the Dart badge counted it.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the request, or
+  /// `decode:bots.inbox_list:<error>` when `items` is not a list.
+  Future<int> inboxOpenCount();
+
+  /// Reads one Inbox item.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the item does not exist.
+  Future<InboxItemView> inboxShow({
+    required String requestId,
+    required PlatformInt64 id,
+  });
+
+  /// Approves or rejects memory proposals and returns the resolved ones.
+  ///
+  /// # Errors
+  /// Returns `invalid:memory pick:<pick>` for a pick other than `approve` or
+  /// `reject`, or `rpc:<code>:<message>` when the daemon rejects the request.
+  Future<List<ProposalView>> memoryDecide({
+    required String requestId,
+    required List<MemoryDecisionView> decisions,
+  });
+
+  /// Reads a bot's memory and its outstanding proposals.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the bot is unknown.
+  Future<MemoryView> memoryShow({
+    required String requestId,
+    required String bot,
+  });
+
+  /// Answers a numbered dialog displayed by the agent.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the dialog changed or the daemon
+  /// rejects the answer, or `range:index:<value>` for an index above 255.
+  Future<void> promptAnswer({
+    required int id,
+    required int index,
+    required String expect,
+  });
+
+  /// Reads the gateway URL and signing key used to register a push handle.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
+  Future<PushInfoView> pushInfo();
+
+  /// Associates a gateway handle with this device.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the handle.
+  Future<void> pushRegister({required String handle});
+
+  /// Clears this device's gateway handle.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
+  Future<void> pushUnregister();
+
+  /// Reports the foreground screen, or none when backgrounded.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
+  Future<void> pushView({PushScreenView? screen});
+
+  /// Sends raw input bytes to a terminal.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the input.
+  Future<void> sendBytes({required int id, required List<int> bytes});
+
+  /// Reads the policy that applies when the phone leaves a terminal.
+  ///
+  /// With no `id`, reads the computer default.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
+  Future<SizePolicyView> termSizePolicy({int? id});
+
+  /// Returns a phone-sized terminal to its desktop size.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
+  Future<void> termSizeReclaim({required int id});
+
+  /// Sets a terminal's policy, or the computer default when `id` is none.
+  ///
+  /// A `policy` of none clears the terminal's own policy.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the policy.
+  Future<void> termSizeSetPolicy({int? id, SizePolicyView? policy});
+
+  /// Adds a raw source for the next wiki update.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the source is too large or the
+  /// daemon rejects it.
+  Future<void> wikiAdd({
+    required String requestId,
+    required WikiAddInput input,
+  });
+
+  /// Applies a batch except for the excluded paths.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the batch is closed or the apply fails.
+  Future<WikiBatchResultView> wikiBatchApply({
+    required String requestId,
+    required PlatformInt64 id,
+    required List<String> exclude,
+  });
+
+  /// Rejects a batch.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the batch is closed.
+  Future<void> wikiBatchReject({
+    required String requestId,
+    required PlatformInt64 id,
+  });
+
+  /// Reads a change batch with its diffs.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the batch does not exist.
+  Future<WikiBatchView> wikiBatchShow({required PlatformInt64 id});
+
+  /// Checks that the connected daemon is the current curator.
+  ///
+  /// # Errors
+  /// Returns `rpc:-32000:wiki_review_curator_changed` when another host is
+  /// the curator, and `rpc:<code>:<message>` when a read fails.
+  Future<void> wikiCuratorEnsureLocal();
+
+  /// Hands the curator role to the host `to`.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:wiki_share_pending_batch` while a batch waits for
+  /// review and `drop_pending` is false, and `rpc:<code>:<message>` for
+  /// other refusals.
+  Future<void> wikiCuratorHandover({
+    required String to,
+    required bool dropPending,
+  });
+
+  /// Takes the curator role from an unreachable curator. The user has
+  /// confirmed the takeover before this is called.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon refuses the takeover.
+  Future<void> wikiCuratorTakeover();
+
+  /// Keeps or reverts a local edit that the page's owner rejected.
+  ///
+  /// # Errors
+  /// Returns an error for an ID that is not a positive integer, and
+  /// `rpc:<code>:<message>` when the daemon rejects the resolution.
+  Future<void> wikiEditResolve({required String id, required bool revert});
+
+  /// Lists the pages of `branch` (the shared wiki when none) and the batch
+  /// waiting for review.
+  ///
+  /// # Errors
+  /// Returns an error for [`WikiBranch::Unknown`], and `rpc:<code>:<message>`
+  /// when the daemon rejects the request.
+  Future<WikiListView> wikiList({WikiBranch? branch});
+
+  /// Searches the wiki, best match first.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects the request.
+  Future<List<WikiHitView>> wikiSearch({
+    required String query,
+    required int limit,
+  });
+
+  /// Reads the share status and roster and produces the wiki banner and
+  /// branches. The roster is read only while sharing is on.
+  ///
+  /// # Errors
+  /// Returns `rpc:<code>:<message>` when the daemon rejects a read,
+  /// `decode:<method>:<error>` for a malformed reply, or an error when the
+  /// machine registry under `app_dir` cannot be read.
+  Future<WikiShareView> wikiShareLoad({
+    required String appDir,
+    required PlatformInt64 now,
+  });
+
+  /// Reads one page of `branch` (the shared wiki when none).
+  ///
+  /// # Errors
+  /// Returns an error for [`WikiBranch::Unknown`], and `rpc:<code>:<message>`
+  /// when the page does not exist.
+  Future<WikiShowView> wikiShow({
+    required String path,
+    required bool hashOnly,
+    WikiBranch? branch,
+  });
 }

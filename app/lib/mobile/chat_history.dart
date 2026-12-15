@@ -3,17 +3,18 @@ import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../bridge/subscription.dart';
 import '../l10n/app_localizations.dart';
 import '../model/protocol.dart';
+import '../src/rust/api/chat.dart';
+import '../src/rust/api/chat/channel.dart';
 import '../src/rust/api/session.dart' show Session;
 import '../theme/tokens.dart';
 import 'chat_message.dart';
 
 class ChatFeed {
-  const ChatFeed(this.lines, this.close);
+  const ChatFeed(this.updates, this.close);
 
-  final Stream<String> lines;
+  final Stream<ChatUpdateView> updates;
   final Future<void> Function() close;
 }
 
@@ -23,7 +24,7 @@ class ChatHistory extends StatefulWidget {
     required this.id,
     required this.session,
     required this.online,
-    required this.call,
+    required this.rpc,
     required this.onPreview,
     this.openFeed,
   });
@@ -31,9 +32,9 @@ class ChatHistory extends StatefulWidget {
   final int id;
   final Session? session;
   final bool online;
-  final JsonRpc call;
+  final SessionRpc rpc;
   final ValueChanged<String> onPreview;
-  final Future<ChatFeed> Function(Session?, BigInt?)? openFeed;
+  final Future<ChatFeed> Function(Session?, int?)? openFeed;
 
   @override
   State<ChatHistory> createState() => _ChatHistoryState();
@@ -51,9 +52,9 @@ class _ChatHistoryState extends State<ChatHistory> {
   int _bytes = 0;
   // Number of rows on the older side of the viewport's fixed center.
   int _pivot = 0;
-  StreamSubscription<String>? _listener;
+  StreamSubscription<ChatUpdateView>? _listener;
   ChatFeed? _feed;
-  BigInt? _cursor;
+  int? _cursor;
   int? _before;
   String? _session;
   int _generation = 0;
@@ -129,9 +130,9 @@ class _ChatHistoryState extends State<ChatHistory> {
         return;
       }
       _feed = feed;
-      _listener = feed.lines.listen(
-        (line) {
-          if (_current(generation)) _receive(line);
+      _listener = feed.updates.listen(
+        (update) {
+          if (_current(generation)) _receive(update);
         },
         onError: (Object _) => _showFeedError(generation),
         onDone: () {
@@ -148,38 +149,41 @@ class _ChatHistoryState extends State<ChatHistory> {
   }
 
   Future<void> _initial(int generation) async {
-    JsonObject data;
+    _Page page;
     try {
-      data = await widget.call('chat.history', {'id': widget.id});
+      page = _Page(await widget.rpc((rpc) => rpc.chatHistory(id: widget.id)));
     } on RpcFailure catch (error) {
       if (error.code != -32601) rethrow;
       if (_current(generation)) setState(() => _legacy = true);
       return;
     }
     if (!_current(generation)) return;
-    final page = _Page(data);
     setState(() {
       _items.addAll(page.rows);
       _bytes += page.bytes;
       _pivot = _items.length;
       _before = page.before;
-      _cursor = BigInt.from(page.resume);
+      _cursor = page.resume;
       _session = page.session;
     });
     if (page.rows.lastOrNull case final row?) _preview(row.item);
   }
 
-  Future<ChatFeed> _nativeFeed(Session? session, BigInt? cursor) async {
-    final lines = session == null
-        ? const Stream<String>.empty()
-        : subscriptionLines(() => session.chat(id: widget.id, cursor: cursor));
-    return ChatFeed(lines, () async {});
+  Future<ChatFeed> _nativeFeed(Session? session, int? cursor) async {
+    if (session == null) {
+      return ChatFeed(const Stream.empty(), () async {});
+    }
+    final channel = await session.chatSubscribe(id: widget.id, cursor: cursor);
+    return ChatFeed(channel.updates(), () async {
+      // Closing ends the Rust reader even while the agent is idle.
+      channel.close();
+      channel.dispose();
+    });
   }
 
-  void _receive(String line) {
-    final event = jsonDecode(line) as JsonObject;
-    switch (event['type']) {
-      case 'reset':
+  void _receive(ChatUpdateView update) {
+    switch (update) {
+      case ChatUpdateView_Reset():
         final legacy = _legacy;
         setState(() {
           _clear();
@@ -189,18 +193,29 @@ class _ChatHistoryState extends State<ChatHistory> {
             _restart();
           }
         });
-      case 'entry':
-        final row = _Row(event, bytes: utf8.encode(line).length);
-        final cursor = BigInt.from(row.cursor);
-        if (_cursor != null && cursor < _cursor!) return;
-        _cursor = cursor;
+      case ChatUpdateView_Entry(field0: final view):
+        final row = _Row.fromView(view);
+        final cursor = _cursor;
+        if (cursor != null && row.cursor < cursor) return;
+        _cursor = row.cursor;
         _preview(row.item);
         if (!_detached) setState(() => _addLive(row));
+      case ChatUpdateView_Skipped(:final reason):
+        // One bad row must not hide the rest of the live transcript.
+        debugPrint('Skipped malformed chat entry: $reason');
+      case ChatUpdateView_CaughtUp():
+        // Rows are already shown; the marker needs no UI change.
+        {}
     }
   }
 
-  void _preview(JsonObject item) {
-    final text = item['text'] as String? ?? item['summary'] as String?;
+  void _preview(ChatItemView item) {
+    final text = switch (item) {
+      ChatItemView_Message(:final text) => text,
+      ChatItemView_ToolCall(:final summary) ||
+      ChatItemView_ToolResult(:final summary) => summary,
+      ChatItemView_Unknown() => null,
+    };
     if (text != null && text.isNotEmpty) {
       final newline = text.indexOf('\n');
       widget.onPreview(newline < 0 ? text : text.substring(0, newline));
@@ -273,11 +288,10 @@ class _ChatHistoryState extends State<ChatHistory> {
     });
     try {
       final page = _Page(
-        await widget.call('chat.history', {
-          'id': widget.id,
-          'before': before,
-          'session': _session,
-        }),
+        await widget.rpc(
+          (rpc) =>
+              rpc.chatHistory(id: widget.id, before: before, session: _session),
+        ),
       );
       if (!_current(generation) || _before != before) return;
       if (page.session != _session ||
@@ -403,13 +417,15 @@ class _ChatHistoryState extends State<ChatHistory> {
         itemCount: end - start,
         itemBuilder: (context, index) {
           final row = _items[reverse ? end - index - 1 : start + index];
+          // An item type from a newer daemon has nothing to show yet.
+          if (row.item is ChatItemView_Unknown) return const SizedBox.shrink();
           return Padding(
             key: ObjectKey(row),
             padding: const EdgeInsets.only(bottom: 12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (!row.truncated || row.item['text'] != '')
+                if (!row.truncated || !_emptyMessage(row.item))
                   ChatMessage(item: row.item),
                 if (row.truncated)
                   Text(
@@ -425,28 +441,47 @@ class _ChatHistoryState extends State<ChatHistory> {
   }
 }
 
+bool _emptyMessage(ChatItemView item) =>
+    item is ChatItemView_Message && item.text.isEmpty;
+
 class _Row {
-  _Row(JsonObject data, {int? bytes})
-    : cursor = data['cursor'] as int,
-      item = data['item'] as JsonObject,
-      truncated = data['truncated'] == true,
-      bytes = bytes ?? utf8.encode(jsonEncode(data)).length;
+  _Row(this.cursor, this.item, {required this.truncated, required this.bytes});
+
+  factory _Row.fromView(ChatRowView row) => _Row(
+    row.cursor,
+    row.item,
+    truncated: row.truncated,
+    bytes: _itemBytes(row.item),
+  );
 
   final int cursor;
-  final JsonObject item;
+  final ChatItemView item;
   final int bytes;
   bool truncated;
 }
 
+// Rows are measured by their text plus a fixed per-row overhead.
+int _itemBytes(ChatItemView item) =>
+    64 +
+    switch (item) {
+      ChatItemView_Message(:final text) => utf8.encode(text).length,
+      ChatItemView_ToolCall(:final name, :final summary) =>
+        utf8.encode(name).length + utf8.encode(summary).length,
+      ChatItemView_ToolResult(:final name, :final summary) =>
+        utf8.encode(name ?? '').length + utf8.encode(summary).length,
+      ChatItemView_Unknown(:final kind) => utf8.encode(kind).length,
+    };
+
 class _Page {
-  _Page(JsonObject data)
-    : rows = (data['entries'] as List)
-          .cast<JsonObject>()
-          .map(_Row.new)
-          .toList(),
-      before = data['before'] as int?,
-      resume = data['resume'] as int,
-      session = data['session'] as String;
+  /// Throws [FormatException] when the daemon sent no resume cursor or
+  /// session, as the screen cannot continue the transcript without them.
+  _Page(ChatPageView view)
+    : rows = view.entries.map(_Row.fromView).toList(),
+      before = view.before,
+      resume =
+          view.resume ?? (throw const FormatException('Missing resume cursor')),
+      session =
+          view.session ?? (throw const FormatException('Missing session'));
 
   final List<_Row> rows;
   final int? before;

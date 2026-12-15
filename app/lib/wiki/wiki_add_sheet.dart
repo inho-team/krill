@@ -7,6 +7,8 @@ import '../l10n/app_localizations.dart';
 import '../model/action_key.dart';
 import '../model/protocol.dart';
 import '../model/rpc_text.dart';
+import '../src/rust/api/session.dart' show Session;
+import '../src/rust/api/wiki.dart';
 import '../theme/tokens.dart';
 
 class WikiDraft {
@@ -30,7 +32,7 @@ const wikiMaxRawBytes = 12000000;
 /// Opens the wiki add form, optionally prefilled from an Android share.
 Future<void> showWikiAddSheet(
   BuildContext context, {
-  required JsonRpc call,
+  required SessionRpc rpc,
   WikiDraft? initial,
 }) async {
   if (initial != null &&
@@ -42,7 +44,7 @@ Future<void> showWikiAddSheet(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (_) => _WikiAddSheet(call: call, initial: initial),
+    builder: (_) => _WikiAddSheet(rpc: rpc, initial: initial),
   );
   if (added == true && context.mounted) {
     ScaffoldMessenger.maybeOf(context)
@@ -51,9 +53,9 @@ Future<void> showWikiAddSheet(
 }
 
 class _WikiAddSheet extends StatefulWidget {
-  const _WikiAddSheet({required this.call, required this.initial});
+  const _WikiAddSheet({required this.rpc, required this.initial});
 
-  final JsonRpc call;
+  final SessionRpc rpc;
   final WikiDraft? initial;
 
   @override
@@ -107,20 +109,18 @@ class _WikiAddSheetState extends State<_WikiAddSheet> {
       _error = null;
     });
     try {
-      await callOnce(
-        widget.call,
-        'wiki.add',
-        (key) => {
-          'key': key.wireKey(),
-          'kind': _isFile ? 'file' : (_link ? 'url' : 'text'),
-          'name': name,
-          if (_file case final bytes?)
-            'content_b64': base64Encode(bytes)
-          else if (_link)
-            'url': source
-          else
-            'text': source,
-        },
+      final WikiAddInput input;
+      if (_file case final bytes?) {
+        input = WikiAddInput.file(name: name, content: bytes);
+      } else if (_link) {
+        input = WikiAddInput.url(name: name, url: source);
+      } else {
+        input = WikiAddInput.text(name: name, text: source);
+      }
+      await callOnce<void>(
+        widget.rpc,
+        (Session session, key) =>
+            session.wikiAdd(requestId: key.requestId, input: input),
       );
       if (mounted && ModalRoute.of(context)?.isCurrent == true) {
         Navigator.of(context).pop(true);

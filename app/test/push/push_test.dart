@@ -6,6 +6,9 @@ import 'package:http/testing.dart';
 import 'package:krill_app/model/protocol.dart';
 import 'package:krill_app/push/gateway_client.dart';
 import 'package:krill_app/push/push_service.dart';
+import 'package:krill_app/src/rust/api/push.dart';
+
+import '../support/fake_session.dart';
 
 const _keyA = 'abcdefghijklmnopqrstuv0123456789ABCDEFGHIJK';
 const _keyB = '0123456789abcdefghijklABCDEFGHIJKLMNOPQRSTU';
@@ -32,13 +35,26 @@ class _Harness {
   final calls = <(String, String, JsonObject)>[];
   late final PushService service;
 
-  JsonRpc machine(String id, String key) => (method, params) async {
-    calls.add((id, method, params));
-    if (method == 'push.info') {
-      return {'signing_key': key, 'gateway': _gateway};
-    }
-    return {};
-  };
+  SessionRpc machine(String id, String key) {
+    final session = FakeSession()
+      ..reply<PushInfoView>(#pushInfo, (_) {
+        calls.add((id, 'push.info', {}));
+        return PushInfoView(gateway: _gateway, signingKey: key);
+      })
+      ..reply<void>(#pushRegister, (call) {
+        calls.add((
+          id,
+          'push.register',
+          {'handle': call.namedArguments[#handle]},
+        ));
+        return null;
+      })
+      ..reply<void>(#pushUnregister, (_) {
+        calls.add((id, 'push.unregister', {}));
+        return null;
+      });
+    return <T>(body) => body(session);
+  }
 }
 
 void main() {

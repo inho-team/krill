@@ -39,7 +39,7 @@ class LayoutEditor {
       };
       final JsonObject response;
       try {
-        response = await callOnce(
+        response = await callOnceJson(
           call,
           'layout.terminal_set',
           (_) => request,

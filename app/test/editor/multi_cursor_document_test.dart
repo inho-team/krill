@@ -9,6 +9,7 @@ import 'package:krill_app/editor/syntax.dart';
 import 'package:krill_app/l10n/app_localizations.dart';
 import 'package:krill_app/l10n/delegates.dart';
 import 'package:krill_app/model/protocol.dart';
+import 'package:krill_app/src/rust/api/doc.dart' show HolderView;
 import 'package:material_ui/material_ui.dart';
 import 'package:re_editor/re_editor.dart';
 
@@ -68,7 +69,7 @@ CodeLineSelection _caret(int line, int offset) =>
 Future<(EditorDocument, _Rpc, _Highlighter)> _open(
   WidgetTester tester,
   String text, {
-  Holder? lease,
+  HolderView? lease,
   bool large = false,
 }) async {
   final rpc = _Rpc()

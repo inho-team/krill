@@ -9,7 +9,9 @@ import 'package:krill_app/mobile/mobile_home.dart';
 import 'package:krill_app/model/machine_state.dart';
 import 'package:krill_app/model/protocol.dart';
 import 'package:krill_app/push/viewing.dart';
+import 'package:krill_app/src/rust/api/chat/channel.dart';
 import 'package:krill_app/src/rust/api/machines.dart';
+import 'package:krill_app/src/rust/api/push.dart';
 import 'package:krill_app/src/rust/api/session.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -20,14 +22,19 @@ const _server = MachineInfo(
   addresses: [],
 );
 const _view = (machine: 'host', kind: 'terminal', id: 5);
-const _visible = {
-  'screen': {'kind': 'terminal', 'id': 5},
-};
-const _hidden = {'screen': null};
+const _visible = PushScreenView.terminal(id: 5);
+const PushScreenView? _hidden = null;
 
 class _Session implements Session {
+  _Session(this.reports);
+
+  final List<PushScreenView?> reports;
+
   @override
-  Future<Subscription> chat({required int id, BigInt? cursor}) async =>
+  Future<void> pushView({PushScreenView? screen}) async => reports.add(screen);
+
+  @override
+  Future<ChatChannel> chatSubscribe({required int id, int? cursor}) async =>
       throw Exception('No transcript in this fixture');
 
   @override
@@ -37,8 +44,8 @@ class _Session implements Session {
 class _Machine extends MachineState {
   _Machine() : super(watch: () => throw StateError('fixture'));
 
-  final reports = <JsonObject>[];
-  Session _connection = _Session();
+  final reports = <PushScreenView?>[];
+  late Session _connection = _Session(reports);
 
   @override
   Session get session => _connection;
@@ -60,13 +67,11 @@ class _Machine extends MachineState {
   Future<void> start() async {}
 
   @override
-  Future<JsonObject> call(String method, [JsonObject params = const {}]) async {
-    if (method == 'push.view') reports.add(params);
-    return {};
-  }
+  Future<T> rpc<T>(Future<T> Function(Session session) body) =>
+      body(_connection);
 
   void reconnectWithFreshSession() {
-    _connection = _Session();
+    _connection = _Session(reports);
     notifyListeners();
   }
 }
@@ -136,12 +141,10 @@ void main() {
 
   test('coalesces route changes while a report is in flight', () async {
     final first = Completer<void>();
-    final calls = <JsonObject>[];
-    final reporter = PushViewReporter((method, params) async {
-      expect(method, 'push.view');
-      calls.add(params);
+    final calls = <PushScreenView?>[];
+    final reporter = PushViewReporter((screen) async {
+      calls.add(screen);
       if (calls.length == 1) await first.future;
-      return {};
     });
     reporter.update(_view);
     reporter.update((machine: 'host', kind: 'terminal', id: 6));

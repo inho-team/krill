@@ -13,7 +13,7 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, LazyLock, mpsc};
+use std::sync::{LazyLock, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -24,6 +24,15 @@ use krill_bridge::api::session::{Session, connect};
 use krill_protocol::holder::{self, CoreHello, Msg};
 use krill_protocol::remote::{MAX_OFFER_FAILURES, PairOffer};
 use serde_json::{Value, json};
+
+#[path = "bridge/typed_chat.rs"]
+mod typed_chat;
+#[path = "bridge/typed_doc.rs"]
+mod typed_doc;
+#[path = "bridge/typed_git.rs"]
+mod typed_git;
+#[path = "bridge/typed_inbox.rs"]
+mod typed_inbox;
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 static NEXT: AtomicUsize = AtomicUsize::new(0);
@@ -81,37 +90,6 @@ fn attach_uses_phone_role() {
         assert_eq!(terms["terms"][0]["size"]["mode"], "phone_driving");
         terminal.detach();
     });
-}
-
-#[test]
-fn event_subscription_close_unblocks_next_and_keeps_session() {
-    isolated(
-        "event_subscription_close_unblocks_next_and_keeps_session",
-        |home| {
-            let session = local(home);
-            let runtime = Arc::new(SimpleAsyncRuntime::default());
-            for _ in 0..24 {
-                let sub = Arc::new(session.events().unwrap());
-                assert_eq!(
-                    serde_json::from_str::<Value>(&runtime.0.block_on(sub.next()).unwrap())
-                        .unwrap()["type"],
-                    "snapshot"
-                );
-                let pending = Arc::clone(&sub);
-                let read_runtime = Arc::clone(&runtime);
-                let (send, receive) = mpsc::channel();
-                let reader = thread::spawn(move || {
-                    let closed = read_runtime.0.block_on(pending.next()).is_err();
-                    let _sent = send.send(closed);
-                });
-                assert!(receive.recv_timeout(Duration::from_millis(20)).is_err());
-                sub.close();
-                assert!(receive.recv_timeout(TIMEOUT).unwrap());
-                reader.join().unwrap();
-            }
-            assert_eq!(rpc(&session, "ls", &json!({})), json!({"terms": []}));
-        },
-    );
 }
 
 #[test]
@@ -334,6 +312,14 @@ fn daemon_exe() -> PathBuf {
 }
 
 fn isolated(name: &str, test: impl FnOnce(&str)) {
+    isolated_configured(name, |_, _| {}, test);
+}
+
+fn isolated_configured(
+    name: &str,
+    configure: impl FnOnce(&mut Command, &Path),
+    test: impl FnOnce(&str),
+) {
     if let Ok(home) = std::env::var("KRILL_BRIDGE_TEST_HOME") {
         test(&home);
         return;
@@ -342,15 +328,17 @@ fn isolated(name: &str, test: impl FnOnce(&str)) {
     let home = PathBuf::from(format!("/tmp/kbr-{}-{n}", std::process::id()));
     fs::create_dir(&home).unwrap();
     let mut daemon = Daemon { home, child: None };
-    daemon.child = Some(
-        Command::new(daemon_exe())
-            .arg("serve")
-            .env("KRILL_HOME", &daemon.home)
-            .env("KRILL_SESSION", "default")
-            .stdout(Stdio::null())
-            .spawn()
-            .unwrap(),
-    );
+    let mut command = Command::new(daemon_exe());
+    let _command = command
+        .arg("serve")
+        .env("KRILL_HOME", &daemon.home)
+        .env("KRILL_SESSION", "default")
+        .env("KRILL_WIKI_DIR", daemon.home.join("wiki"))
+        .env("KRILL_BOTS_DIR", daemon.home.join("bots"))
+        .env("KRILL_HOSTS_DIR", daemon.home.join("hosts"))
+        .stdout(Stdio::null());
+    configure(&mut command, &daemon.home);
+    daemon.child = Some(command.spawn().unwrap());
     let socket = daemon.home.join("sessions/default/core.sock");
     wait_for(|| socket.exists().then_some(()));
     let status = Command::new(std::env::current_exe().unwrap())

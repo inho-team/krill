@@ -1,17 +1,41 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:krill_app/l10n/app_localizations.dart';
 import 'package:krill_app/l10n/delegates.dart';
 import 'package:krill_app/mobile/hosts_settings.dart';
+import 'package:krill_app/model/protocol.dart';
+import 'package:krill_app/src/rust/api/session.dart';
+import 'package:krill_app/src/rust/api/watch/event.dart';
 import 'package:krill_app/src/rust/api/wiki_share.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../support/fake_rpc.dart';
+import '../support/fake_session.dart';
 
 void main() {
-  late FakeRpc rpc;
-  setUp(() => rpc = FakeRpc());
-  tearDown(() => rpc.events.close());
+  late FakeSession session;
+  late StreamController<WatchEvent> events;
+  late int loads;
+  setUp(() {
+    session = FakeSession();
+    events = StreamController.broadcast();
+    loads = 0;
+  });
+  tearDown(() async {
+    await events.close();
+  });
+
+  Future<T> rpc<T>(Future<T> Function(Session session) body) => body(session);
+
+  /// Each typed call as `[member, named arguments]`, for deep comparison.
+  List<List<Object>> sent() => [
+    for (final call in session.calls)
+      [
+        call.memberName,
+        {...call.namedArguments},
+      ],
+  ];
 
   Future<void> open(
     WidgetTester tester, {
@@ -29,37 +53,40 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         localizationsDelegates: appLocalizationsDelegates,
         home: HostsSettings(
-          call: rpc.call,
-          raw: rpc.events.stream,
+          rpc: rpc,
+          events: events.stream,
           machineId: 'fixture',
-          load: () async => HostsView(
-            listenerOff: listenerOff,
-            pairing: localPairing ? HostPairing.local : HostPairing.cli,
-            canOffer: localPairing && !listenerOff,
-            canTakeover: !curator,
-            hosts: [
-              HostRow(
-                id: 'self',
-                name: 'Replica',
-                curator: curator,
-                listener: listenerOff
-                    ? HostListener.disabled
-                    : HostListener.enabled,
-                canRemove: false,
-                canHandover: false,
-              ),
-              HostRow(
-                id: 'peer',
-                name: 'Laptop',
-                curator: !curator,
-                listener: HostListener.unknown,
-                syncMinutes: 3,
-                offlineDays: 2,
-                canRemove: curator,
-                canHandover: curator,
-              ),
-            ],
-          ),
+          load: () async {
+            loads++;
+            return HostsView(
+              listenerOff: listenerOff,
+              pairing: localPairing ? HostPairing.local : HostPairing.cli,
+              canOffer: localPairing && !listenerOff,
+              canTakeover: !curator,
+              hosts: [
+                HostRow(
+                  id: 'self',
+                  name: 'Replica',
+                  curator: curator,
+                  listener: listenerOff
+                      ? HostListener.disabled
+                      : HostListener.enabled,
+                  canRemove: false,
+                  canHandover: false,
+                ),
+                HostRow(
+                  id: 'peer',
+                  name: 'Laptop',
+                  curator: !curator,
+                  listener: HostListener.unknown,
+                  syncMinutes: 3,
+                  offlineDays: 2,
+                  canRemove: curator,
+                  canHandover: curator,
+                ),
+              ],
+            );
+          },
           qr: (_) async => HostQr(width: 1, dark: Uint8List.fromList([1])),
         ),
       ),
@@ -83,12 +110,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('krill host offer'), findsOneWidget);
     expect(find.textContaining('krill host join'), findsOneWidget);
-    expect(rpc.calls, isEmpty);
+    expect(session.calls, isEmpty);
   });
 
   testWidgets('local_offer_shows_qr_and_copies_uri', (tester) async {
     const uri = 'krill://fixture';
-    rpc.reply('hosts.offer', (_) => {'uri': uri});
+    session.reply<HostOfferView>(
+      #hostsOffer,
+      (_) => const HostOfferView(uri: uri),
+    );
     Object? clipboard;
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -111,8 +141,8 @@ void main() {
   });
 
   testWidgets('curator_can_handover_and_remove', (tester) async {
-    rpc.reply('wiki.curator_handover', (_) => {});
-    rpc.reply('hosts.remove', (_) => {});
+    session.reply<void>(#wikiCuratorHandover, (_) => null);
+    session.reply<void>(#hostsRemove, (_) => null);
     await open(tester, curator: true);
     await tester.tap(find.text('담당 바꾸기'));
     await tester.pumpAndSettle();
@@ -122,24 +152,69 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, '빼기'));
     await tester.pumpAndSettle();
-    expect(rpc.calls.map((call) => call.$1), [
-      'wiki.curator_handover',
-      'hosts.remove',
+    expect(sent(), [
+      [
+        #wikiCuratorHandover,
+        {#to: 'peer', #dropPending: false},
+      ],
+      [
+        #hostsRemove,
+        {#name: 'Laptop'},
+      ],
     ]);
-    expect(rpc.calls.first.$2, {'to': 'peer', 'drop_pending': false});
-    expect(rpc.calls.last.$2, {'name': 'Laptop'});
+  });
+
+  testWidgets('pending_batch_handover_asks_before_dropping', (tester) async {
+    var attempts = 0;
+    session.reply<void>(
+      #wikiCuratorHandover,
+      (_) => attempts++ == 0
+          ? const RpcFailure(-32000, 'wiki_share_pending_batch')
+          : null,
+    );
+    await open(tester, curator: true);
+    await tester.tap(find.text('담당 바꾸기'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '담당 바꾸기'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('자료를 대기열로 돌리고 넘기기'));
+    await tester.pumpAndSettle();
+    expect(sent(), [
+      [
+        #wikiCuratorHandover,
+        {#to: 'peer', #dropPending: false},
+      ],
+      [
+        #wikiCuratorHandover,
+        {#to: 'peer', #dropPending: true},
+      ],
+    ]);
   });
 
   testWidgets('takeover_requires_explicit_confirmation', (tester) async {
-    rpc.reply('wiki.curator_takeover', (_) => {});
+    session.reply<void>(#wikiCuratorTakeover, (_) => null);
     await open(tester);
     await tester.tap(find.text('강제 넘겨받기'));
     await tester.pumpAndSettle();
-    expect(rpc.calls, isEmpty);
+    expect(session.calls, isEmpty);
     await tester.tap(find.widgetWithText(FilledButton, '강제 넘겨받기'));
     await tester.pumpAndSettle();
-    final (method, params) = rpc.calls.single;
-    expect(method, 'wiki.curator_takeover');
-    expect(params, {'confirm': true});
+    expect(sent(), [
+      [#wikiCuratorTakeover, <Symbol, Object?>{}],
+    ]);
+  });
+
+  testWidgets('share_events_reload_and_other_events_do_not', (tester) async {
+    await open(tester);
+    expect(loads, 1);
+    events.add(const WatchEvent.hostsChanged());
+    await tester.pumpAndSettle();
+    events.add(const WatchEvent.wikiSynced());
+    await tester.pumpAndSettle();
+    events.add(const WatchEvent.wiki(batch: 4));
+    await tester.pumpAndSettle();
+    events.add(const WatchEvent.inbox(id: 1));
+    await tester.pumpAndSettle();
+    expect(loads, 4);
   });
 }

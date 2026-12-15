@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
 import '../model/rpc_text.dart';
-import '../model/protocol.dart';
+import '../src/rust/api/wiki/views.dart';
 import '../src/rust/api/wiki_share.dart';
 import '../theme/tokens.dart';
 import 'wiki_add_sheet.dart';
@@ -34,8 +34,8 @@ class WikiBrowser extends StatefulWidget {
 
 class _WikiBrowserState extends State<WikiBrowser> {
   late final _search = TextEditingController(text: widget.model.query);
-  (String, String, JsonObject?, bool)? _page;
-  Future<String>? _content;
+  (String, String, WikiBranch?, bool)? _page;
+  Future<String?>? _content;
 
   double get _target =>
       widget.phone ? KrillSizes.touchMin : KrillSizes.pointerMin;
@@ -56,7 +56,7 @@ class _WikiBrowserState extends State<WikiBrowser> {
     super.dispose();
   }
 
-  void _openPage(String path, String title, {WikiHit? hit}) {
+  void _openPage(String path, String title, {WikiHitView? hit}) {
     setState(() {
       _page = (path, title, hit?.branch, hit != null);
       _content = widget.model.show(
@@ -135,7 +135,7 @@ class _WikiBrowserState extends State<WikiBrowser> {
                     minimumSize: Size(_target, _target),
                   ),
                   onPressed: () =>
-                      unawaited(showWikiAddSheet(context, call: model.call)),
+                      unawaited(showWikiAddSheet(context, rpc: model.rpc)),
                   child: Text(copy.wiki_add),
                 ),
               ],
@@ -362,7 +362,7 @@ class _WikiBrowserState extends State<WikiBrowser> {
     );
   }
 
-  Widget _row(String path, String title, String excerpt, {WikiHit? hit}) =>
+  Widget _row(String path, String title, String excerpt, {WikiHitView? hit}) =>
       InkWell(
         onTap: () => _openPage(path, title, hit: hit),
         child: ConstrainedBox(
@@ -373,8 +373,8 @@ class _WikiBrowserState extends State<WikiBrowser> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(title, style: KrillType.uiBody),
-                Text(switch (hit?.branch?['name']) {
-                  final String name => '$name · $path',
+                Text(switch (hit?.branch) {
+                  WikiBranch_Host(:final name) => '$name · $path',
                   _ => path,
                 }, style: KrillType.uiMeta),
                 if (excerpt.isNotEmpty) Text(excerpt, style: KrillType.uiMeta),
@@ -386,7 +386,7 @@ class _WikiBrowserState extends State<WikiBrowser> {
 
   Widget _detail(
     BuildContext context,
-    (String, String, JsonObject?, bool) page,
+    (String, String, WikiBranch?, bool) page,
   ) {
     final (path, title, branch, fromSearch) = page;
     final copy = AppLocalizations.of(context);
@@ -410,7 +410,7 @@ class _WikiBrowserState extends State<WikiBrowser> {
             ],
           ),
           Expanded(
-            child: FutureBuilder<String>(
+            child: FutureBuilder<String?>(
               future: _content,
               builder: (context, snapshot) {
                 if (snapshot.connectionState != ConnectionState.done) {
@@ -441,7 +441,8 @@ class _WikiBrowserState extends State<WikiBrowser> {
                   );
                 }
                 return _WikiPageText(
-                  content: snapshot.requireData,
+                  // A page the daemon sends without content reads as empty.
+                  content: snapshot.data ?? '',
                   target: _target,
                 );
               },

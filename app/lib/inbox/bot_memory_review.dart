@@ -4,26 +4,32 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
 import '../model/action_key.dart';
-import '../model/event_filter.dart';
 import '../model/protocol.dart';
 import '../model/rpc_text.dart';
+import '../src/rust/api/inbox/views.dart';
+import '../src/rust/api/session.dart' show Session;
+import '../src/rust/api/watch/event.dart';
 import '../theme/tokens.dart';
 import 'review_frame.dart';
 
-typedef _BotMemory = ({String bot, String? broken, List<JsonObject> proposals});
+typedef _BotMemory = ({
+  String bot,
+  String? broken,
+  List<ProposalView> proposals,
+});
 
 class BotMemoryReview extends StatefulWidget {
   const BotMemoryReview({
     super.key,
-    required this.call,
-    required this.raw,
+    required this.rpc,
+    required this.events,
     this.brokenBot,
     this.inboxId,
     this.header,
   });
 
-  final JsonRpc call;
-  final Stream<JsonObject> raw;
+  final SessionRpc rpc;
+  final Stream<WatchEvent> events;
   final String? brokenBot;
   final int? inboxId;
   final Widget? header;
@@ -33,7 +39,7 @@ class BotMemoryReview extends StatefulWidget {
 }
 
 class _BotMemoryReviewState extends State<BotMemoryReview> {
-  StreamSubscription<JsonObject>? _events;
+  StreamSubscription<WatchEvent>? _events;
   Object _binding = Object();
   Object? _read;
   Object? _readError;
@@ -42,7 +48,7 @@ class _BotMemoryReviewState extends State<BotMemoryReview> {
   bool _refreshAfterSend = false;
   List<_BotMemory> _groups = [];
   final Map<int, String> _selected = {};
-  final Map<int, JsonObject> _resolved = {};
+  final Map<int, ProposalView> _resolved = {};
 
   bool get _canEdit => !_sending && _read == null && _readError == null;
 
@@ -50,9 +56,9 @@ class _BotMemoryReviewState extends State<BotMemoryReview> {
     for (final group in _groups) {
       if (group.broken != null) continue;
       for (final proposal in group.proposals) {
-        final id = proposal['id'] as int;
-        if (proposal['status'] == 'pending' && !_resolved.containsKey(id)) {
-          yield id;
+        if (proposal.status == 'pending' &&
+            !_resolved.containsKey(proposal.id)) {
+          yield proposal.id;
         }
       }
     }
@@ -68,12 +74,13 @@ class _BotMemoryReviewState extends State<BotMemoryReview> {
   @override
   void didUpdateWidget(covariant BotMemoryReview oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.raw != widget.raw || oldWidget.inboxId != widget.inboxId) {
+    if (oldWidget.events != widget.events ||
+        oldWidget.inboxId != widget.inboxId) {
       unawaited(_events?.cancel());
       _listen();
     }
-    if (oldWidget.call != widget.call ||
-        oldWidget.raw != widget.raw ||
+    if (oldWidget.rpc != widget.rpc ||
+        oldWidget.events != widget.events ||
         oldWidget.inboxId != widget.inboxId ||
         oldWidget.brokenBot != widget.brokenBot) {
       _binding = Object();
@@ -94,8 +101,9 @@ class _BotMemoryReviewState extends State<BotMemoryReview> {
   }
 
   void _listen() {
-    _events = eventsOf(widget.raw, const {'inbox'}).listen((event) {
-      if (widget.inboxId != null && event['id'] != widget.inboxId) return;
+    _events = widget.events.listen((event) {
+      if (event is! WatchEvent_Inbox) return;
+      if (widget.inboxId != null && event.id != widget.inboxId) return;
       if (_sending) {
         _refreshAfterSend = true;
       } else {
@@ -104,21 +112,17 @@ class _BotMemoryReviewState extends State<BotMemoryReview> {
     });
   }
 
-  Future<_BotMemory> _show(JsonRpc call, String bot) async {
-    final data = await call('bots.memory_show', {
-      'key': ActionKey().wireKey(),
-      'bot': bot,
-    });
-    return (
-      bot: bot,
-      broken: data['broken'] as String?,
-      proposals: List<JsonObject>.from(data['pending'] as List),
+  Future<_BotMemory> _show(SessionRpc rpc, String bot) async {
+    final memory = await rpc(
+      (session) =>
+          session.memoryShow(requestId: ActionKey().requestId, bot: bot),
     );
+    return (bot: bot, broken: memory.broken, proposals: memory.pending);
   }
 
   Future<void> _reload() async {
     final read = Object();
-    final call = widget.call;
+    final rpc = widget.rpc;
     setState(() {
       _read = read;
       _readError = null;
@@ -126,14 +130,15 @@ class _BotMemoryReviewState extends State<BotMemoryReview> {
     try {
       final List<_BotMemory> groups;
       if (widget.brokenBot case final bot?) {
-        groups = [await _show(call, bot)];
+        groups = [await _show(rpc, bot)];
       } else {
-        final data = await call('bots.bot_list', {'include_archived': false});
+        final bots = await rpc(
+          (session) => session.botList(includeArchived: false),
+        );
         if (!mounted || _read != read) return;
-        final bots = (data['bots'] as List).cast<JsonObject>();
         groups = await Future.wait([
           for (final bot in bots)
-            if (bot['archived_at'] == null) _show(call, bot['name'] as String),
+            if (bot.archivedAt == null) _show(rpc, bot.name),
         ]);
       }
       if (!mounted || _read != read) return;
@@ -148,11 +153,9 @@ class _BotMemoryReviewState extends State<BotMemoryReview> {
               bot: group.bot,
               broken: group.broken,
               proposals: {
-                for (final proposal in previous[group.bot] ?? <JsonObject>[])
-                  if (_resolved.containsKey(proposal['id']))
-                    proposal['id']: proposal,
-                for (final proposal in group.proposals)
-                  proposal['id']: proposal,
+                for (final proposal in previous[group.bot] ?? <ProposalView>[])
+                  if (_resolved.containsKey(proposal.id)) proposal.id: proposal,
+                for (final proposal in group.proposals) proposal.id: proposal,
               }.values.toList(),
             ),
         ];
@@ -172,7 +175,8 @@ class _BotMemoryReviewState extends State<BotMemoryReview> {
     if (!_canEdit) return;
     final decisions = [
       for (final id in _eligible)
-        if (_selected[id] case final pick?) [id, pick],
+        if (_selected[id] case final pick?)
+          MemoryDecisionView(id: id, pick: pick),
     ];
     if (decisions.isEmpty) return;
     final binding = _binding;
@@ -181,18 +185,18 @@ class _BotMemoryReviewState extends State<BotMemoryReview> {
       _sendError = null;
     });
     try {
-      final data = await callOnce(
-        widget.call,
-        'bots.memory_decide',
-        (key) => {'key': key.wireKey(), 'decisions': decisions},
+      final proposals = await callOnce<List<ProposalView>>(
+        widget.rpc,
+        (Session session, key) => session.memoryDecide(
+          requestId: key.requestId,
+          decisions: decisions,
+        ),
       );
       if (!mounted || _binding != binding) return;
-      final proposals = (data['proposals'] as List).cast<JsonObject>();
       setState(() {
         for (final proposal in proposals) {
-          final id = proposal['id'] as int;
-          _resolved[id] = proposal;
-          _selected.remove(id);
+          _resolved[proposal.id] = proposal;
+          _selected.remove(proposal.id);
         }
       });
     } catch (error) {
@@ -270,7 +274,7 @@ class _BotMemoryReviewState extends State<BotMemoryReview> {
         for (final proposal in group.proposals)
           _proposalRow(
             l10n,
-            _resolved[proposal['id']] ?? proposal,
+            _resolved[proposal.id] ?? proposal,
             enabled: _canEdit && group.broken == null,
           ),
       ],
@@ -307,22 +311,22 @@ class _BotMemoryReviewState extends State<BotMemoryReview> {
 
   Widget _proposalRow(
     AppLocalizations l10n,
-    JsonObject proposal, {
+    ProposalView proposal, {
     required bool enabled,
   }) {
-    final id = proposal['id'] as int;
-    final section = switch (proposal['section']) {
+    final id = proposal.id;
+    final section = switch (proposal.section) {
       'pref' => l10n.review_memory_pref,
       'process' => l10n.review_memory_process,
-      _ => proposal['section'] as String,
+      final other => other,
     };
-    final op = switch (proposal['op']) {
+    final op = switch (proposal.op) {
       'add' => l10n.review_memory_add,
       'replace' => l10n.review_memory_replace,
       'remove' => l10n.review_memory_remove,
-      _ => proposal['op'] as String,
+      final other => other,
     };
-    final status = switch (proposal['status']) {
+    final status = switch (proposal.status) {
       'approved' => l10n.review_memory_approved,
       'rejected' => l10n.review_memory_rejected,
       'conflict' => l10n.review_memory_conflict,
@@ -337,7 +341,7 @@ class _BotMemoryReviewState extends State<BotMemoryReview> {
         children: [
           const Divider(height: KrillSizes.border),
           Text('$section · $op', style: KrillType.uiMeta),
-          if (proposal['target_text'] case final String oldLine)
+          if (proposal.targetText case final oldLine?)
             Text(
               oldLine,
               style: KrillType.uiBody.copyWith(
@@ -345,9 +349,9 @@ class _BotMemoryReviewState extends State<BotMemoryReview> {
                 decoration: TextDecoration.lineThrough,
               ),
             ),
-          if (proposal['text'] case final String newLine)
+          if (proposal.text case final newLine?)
             Text(newLine, style: KrillType.uiBody),
-          if (proposal['status'] == 'pending')
+          if (proposal.status == 'pending')
             Wrap(
               spacing: KrillSpace.rowGap,
               children: [
@@ -362,9 +366,9 @@ class _BotMemoryReviewState extends State<BotMemoryReview> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(status, style: KrillType.uiLabel),
-                  if (proposal['status'] == 'conflict' &&
-                      proposal['reason'] is String)
-                    Text(proposal['reason'] as String, style: KrillType.uiBody),
+                  if (proposal.reason case final reason?
+                      when proposal.status == 'conflict')
+                    Text(reason, style: KrillType.uiBody),
                 ],
               ),
             ),

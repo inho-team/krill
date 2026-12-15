@@ -11,6 +11,7 @@ import '../wiki/wiki_browser.dart';
 import '../wiki/wiki_model.dart';
 import 'inbox_detail.dart';
 import 'inbox_list.dart';
+import '../src/rust/api/inbox/views.dart';
 import 'inbox_model.dart';
 import 'wiki_batch_review.dart';
 
@@ -49,7 +50,7 @@ class _InboxViewState extends State<InboxView> {
   late InboxModel _inbox;
   WikiModel? _wiki;
   int? _pendingItem;
-  InboxItem? _item;
+  InboxItemView? _item;
   int? _batch;
 
   @override
@@ -72,7 +73,7 @@ class _InboxViewState extends State<InboxView> {
 
   void _bind() {
     final machine = widget.machine;
-    _inbox = InboxModel(machine.call, machine.rawEvents)
+    _inbox = InboxModel(machine.rpc, machine.events)
       ..addListener(_selectPendingItem);
     _setDestination();
     unawaited(_inbox.reload());
@@ -91,11 +92,11 @@ class _InboxViewState extends State<InboxView> {
     final machine = widget.machine;
     final directory = widget.appDir;
     _wiki ??= WikiModel(
-      machine.call,
-      machine.rawEvents,
+      machine.rpc,
+      machine.events,
       loadShare: directory == null
           ? null
-          : () => loadWikiShare(machine.call, directory),
+          : () => loadWikiShare(machine.rpc, directory),
     );
   }
 
@@ -107,8 +108,8 @@ class _InboxViewState extends State<InboxView> {
       Navigator.of(context).push<void>(
         MaterialPageRoute(
           builder: (_) => HostsSettings(
-            call: machine.call,
-            raw: machine.rawEvents,
+            rpc: machine.rpc,
+            events: machine.events,
             machineId: machineId,
           ),
         ),
@@ -136,7 +137,7 @@ class _InboxViewState extends State<InboxView> {
     _batch = _item == null ? batch : null;
   });
 
-  void _openItem(InboxItem item) => setState(() {
+  void _openItem(InboxItemView item) => setState(() {
     _pendingItem = null;
     _item = item;
     _batch = null;
@@ -281,17 +282,19 @@ class _InboxViewState extends State<InboxView> {
       return InboxDetail(
         key: ValueKey(item.id),
         item: item,
-        call: machine.call,
-        raw: machine.rawEvents,
+        rpc: machine.rpc,
+        events: machine.events,
       );
     }
     if (_batch case final batch?) {
       return WikiBatchReview(
         key: ValueKey(batch),
         batch: batch,
-        verifyCurator: batch == widget.openBatch,
-        call: machine.call,
-        raw: machine.rawEvents,
+        verifyCurator: batch == widget.openBatch
+            ? () => ensureLocalCurator(machine.rpc)
+            : null,
+        rpc: machine.rpc,
+        events: machine.events,
       );
     }
     return null;

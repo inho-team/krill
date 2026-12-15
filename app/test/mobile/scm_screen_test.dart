@@ -4,17 +4,27 @@ import 'package:krill_app/editor/mobile/diff_screen.dart';
 import 'package:krill_app/mobile/chat_screen.dart';
 import 'package:krill_app/mobile/fleet.dart';
 import 'package:krill_app/model/protocol.dart';
+import 'package:krill_app/src/rust/api/git/views.dart';
 import 'package:krill_app/scm/git_log_view.dart';
 import 'package:krill_app/scm/scm_panel.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../editor/mobile/changes_screen_test.dart'
-    show makeTestFleet, origin, status, stubScmReads, testApp, testFleet;
+    show
+        makeTestFleet,
+        origin,
+        replyStatus,
+        status,
+        stubScmReads,
+        workspaceStatus,
+        testApp,
+        testFleet;
 import '../editor/mobile/fake_editor_daemon.dart';
+import '../support/fake_scm.dart' show commitView, entryView;
 
 void main() {
   late FakeEditorDaemon daemon;
-  late Map<String, Object> repo;
+  late GitStatusView repo;
 
   setUp(() {
     const term = TermInfo(
@@ -24,29 +34,34 @@ void main() {
       cwd: '/workspace/subfolder',
     );
     daemon = FakeEditorDaemon(termsById: {term.id: term});
-    repo = status([
-      {'path': 'src/code.rs', 'index': 'M', 'worktree': '.'},
-    ])..['ahead'] = 1;
+    repo = workspaceStatus(
+      entries: [entryView('src/code.rs', 'M', '.')],
+      ahead: 1,
+    );
     stubScmReads(daemon);
-    daemon.replies['git.status'] = (_) => {...repo};
+    replyStatus(daemon, () => repo);
     daemon.replies['git.diff'] = (_) => {'text': '', 'binary': true};
-    daemon.replies['git.branches'] = (_) => {
-      'local': [
-        {'name': 'main'},
-      ],
-      'remote': [],
-    };
-    daemon.replies['git.log'] = (_) => {
-      'commits': [
-        {
-          'hash': 'hash-1',
-          'short': 'abc1',
-          'subject': 'Initial commit',
-          'author': 'Kim',
-          'time': 1760000000,
-        },
-      ],
-    };
+    daemon.typed
+      ..reply<GitBranchesView>(
+        #gitBranches,
+        (_) => const GitBranchesView(
+          local: [LocalBranchView(name: 'main')],
+          remote: [],
+        ),
+      )
+      ..reply<GitLogPageView>(
+        #gitLog,
+        (_) => GitLogPageView(
+          commits: [
+            commitView(
+              'hash-1',
+              short: 'abc1',
+              subject: 'Initial commit',
+              time: 1760000000,
+            ),
+          ],
+        ),
+      );
   });
 
   Future<void> tap(WidgetTester tester, Finder target) async {
@@ -80,6 +95,7 @@ void main() {
     for (final (name, params) in daemon.calls)
       if (name == method) params,
   ];
+  List<Map<Symbol, dynamic>> typed(Symbol member) => daemon.typedCalls(member);
 
   testWidgets('changes_menu_opens_scm_panel', (tester) async {
     await openChangesMenu(tester);
@@ -101,61 +117,77 @@ void main() {
   });
 
   testWidgets('phone_confirms_push_checkout_pick_revert_abort', (tester) async {
-    Future<void> confirm(String method, String label) async {
+    Future<void> confirm(Symbol member, String label) async {
       expect(find.byType(AlertDialog), findsOneWidget);
-      expect(calls(method), isEmpty);
+      expect(typed(member), isEmpty);
       await tap(tester, find.widgetWithText(FilledButton, label));
-      expect(calls(method).single['request_id'], isNotEmpty);
+      expect(typed(member).single[#requestId], isNotEmpty);
     }
 
-    daemon.replies['git.cherry_pick'] = (_) => {'kind': 'done'};
-    daemon.replies['git.revert'] = (_) => {'kind': 'done'};
-    daemon.replies['git.sequence'] = (_) {
-      repo.remove('operation');
-      return {'kind': 'done'};
-    };
-    daemon.replies['git.push'] = (_) => {'job': 1};
+    daemon.typed
+      ..reply<CheckoutView>(#gitCheckout, (_) => const CheckoutView())
+      ..reply<PickOutcomeView>(
+        #gitCherryPick,
+        (_) => const PickOutcomeView.done(head: ''),
+      )
+      ..reply<PickOutcomeView>(
+        #gitRevert,
+        (_) => const PickOutcomeView.done(head: ''),
+      )
+      ..reply<PickOutcomeView>(#gitSequence, (_) {
+        repo = workspaceStatus(
+          entries: [entryView('src/code.rs', 'M', '.')],
+          ahead: 1,
+        );
+        return const PickOutcomeView.done(head: '');
+      })
+      ..reply<JobStartedView>(#gitPush, (_) => const JobStartedView(job: 1));
     await openChangesMenu(tester);
 
     await tap(tester, find.text('Branch'));
     await tap(tester, find.text('main'));
-    await confirm('git.checkout', 'Switch branch');
+    await confirm(#gitCheckout, 'Switch branch');
 
     await tap(tester, find.text('Open history'));
     await tester.longPress(find.text('Initial commit'));
     await tester.pumpAndSettle();
     await tap(tester, find.text('Cherry-pick'));
-    await confirm('git.cherry_pick', 'Cherry-pick');
+    await confirm(#gitCherryPick, 'Cherry-pick');
     await tap(tester, find.text('Revert'));
-    await confirm('git.revert', 'Revert');
+    await confirm(#gitRevert, 'Revert');
     await tester.pageBack();
     await tester.pumpAndSettle();
 
-    repo['operation'] = 'revert';
+    repo = workspaceStatus(
+      entries: [entryView('src/code.rs', 'M', '.')],
+      operation: const GitOperationView.revert(),
+      ahead: 1,
+    );
     daemon.emitReconnected();
     await tester.pumpAndSettle();
     await tap(tester, find.text('Abort'));
-    await confirm('git.sequence', 'Abort');
-    expect(calls('git.sequence').single['action'], 'abort');
+    await confirm(#gitSequence, 'Abort');
+    expect(typed(#gitSequence).single[#action], 'abort');
 
     await tap(tester, find.text('Push ↑1'));
-    await confirm('git.push', 'Push');
+    await confirm(#gitPush, 'Push');
   });
 
   testWidgets('history_opens_git_log_view', (tester) async {
-    daemon.replies['git.cherry_pick'] = (_) {
-      repo['operation'] = 'cherry_pick';
-      return {
-        'kind': 'conflict',
-        'files': ['src/code.rs'],
-      };
-    };
+    daemon.typed.reply<PickOutcomeView>(#gitCherryPick, (_) {
+      repo = workspaceStatus(
+        entries: [entryView('src/code.rs', 'M', '.')],
+        operation: const GitOperationView.cherryPick(),
+        ahead: 1,
+      );
+      return const PickOutcomeView.conflict(files: ['src/code.rs']);
+    });
     await openChangesMenu(tester);
     await tap(tester, find.text('Open history'));
     final history = tester.widget<GitLogView>(find.byType(GitLogView));
     expect(history.phone, isTrue);
     expect(find.text('History · workspace'), findsOneWidget);
-    expect(calls('git.log').where((call) => call['limit'] == 50), hasLength(1));
+    expect(typed(#gitLog).where((call) => call[#limit] == 50), hasLength(1));
 
     await tester.longPress(find.text('Initial commit'));
     await tester.pumpAndSettle();
@@ -169,9 +201,7 @@ void main() {
   testWidgets('resuming_with_replaced_machine_reloads_status', (tester) async {
     final replacement = FakeEditorDaemon();
     stubScmReads(replacement);
-    replacement.replies['git.status'] = (_) => status([
-      {'path': 'new.rs', 'index': '.', 'worktree': 'M'},
-    ]);
+    replyStatus(replacement, () => status([entryView('new.rs', '.', 'M')]));
     final (fleet, store) = await makeTestFleet([daemon, replacement]);
     addTearDown(() {
       fleet.dispose();
@@ -202,7 +232,7 @@ void main() {
     model.notices.listen(null, onDone: () => closed = true);
     daemon.emitReconnected();
     await tester.pumpAndSettle();
-    expect(calls('git.status'), hasLength(2));
+    expect(typed(#gitStatus), hasLength(2));
 
     await tester.pageBack();
     await tester.pumpAndSettle();
@@ -210,6 +240,6 @@ void main() {
     expect(find.byType(ChatScreen), findsOneWidget);
     daemon.emitReconnected();
     await tester.pumpAndSettle();
-    expect(calls('git.status'), hasLength(2));
+    expect(typed(#gitStatus), hasLength(2));
   });
 }

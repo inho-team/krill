@@ -1,58 +1,56 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:krill_app/inbox/inbox_detail.dart';
-import 'package:krill_app/inbox/inbox_model.dart';
+import 'package:krill_app/inbox/wiki_batch_review.dart';
 import 'package:krill_app/l10n/app_localizations.dart';
 import 'package:krill_app/l10n/delegates.dart';
 import 'package:krill_app/model/protocol.dart';
+import 'package:krill_app/src/rust/api/inbox/views.dart';
+import 'package:krill_app/src/rust/api/watch/event.dart';
+import 'package:krill_app/src/rust/api/wiki/views.dart';
 import 'package:krill_app/widgets/patch_view.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../support/fake_rpc.dart';
+import '../support/fake_inbox.dart';
 
-const _item = <String, dynamic>{
-  'id': 1,
-  'kind': 'wiki_batch',
-  'title': 'Wiki proposal',
-  'body': '',
-  'created_at': 1,
-  'wiki_batch': 42,
-};
+final _item = inboxItem(
+  1,
+  kind: 'wiki_batch',
+  title: 'Wiki proposal',
+  body: '',
+);
 
-JsonObject _batch({
+WikiBatchView _batch({
   String status = 'pending',
   List<String> decisions = const ['pending', 'pending', 'pending'],
-}) => {
-  'id': 42,
-  'status': status,
-  'changes': [
+}) => wikiBatch(
+  status: status,
+  changes: [
     for (final (index, decision) in decisions.indexed)
-      {
-        'path': 'pages/${String.fromCharCode(97 + index)}.md',
-        'op': 'update',
-        'reason': 'Update page',
-        'decision': decision,
-        'diff': '@@ -1 +1 @@\n-old\n+new',
-      },
+      wikiChange(
+        'pages/${String.fromCharCode(97 + index)}.md',
+        decision: decision,
+        reason: 'Update page',
+        diff: '@@ -1 +1 @@\n-old\n+new',
+      ),
   ],
-  'dismiss': [
-    {'kind': 'note', 'id': 4, 'first_line': 'A note to drop'},
-  ],
-};
+  dismiss: const [WikiDismissedView(firstLine: 'A note to drop')],
+);
 
 void main() {
-  late FakeRpc rpc;
-  late JsonObject current;
+  late FakeInbox inbox;
+  late WikiBatchView current;
 
   setUp(() {
-    rpc = FakeRpc();
+    inbox = FakeInbox();
     current = _batch();
-    rpc.reply('bots.inbox_show', (_) => {'item': _item});
-    rpc.reply('wiki.batch_show', (params) {
-      expect(params, {'id': 42});
-      return current;
-    });
+    inbox.session
+      ..reply<InboxItemView>(#inboxShow, (_) => _item)
+      ..reply<WikiBatchView>(#wikiBatchShow, (call) {
+        expect(call.namedArguments, {#id: 42});
+        return current;
+      });
   });
-  tearDown(() => rpc.events.close());
+  tearDown(() => inbox.dispose());
 
   Future<void> open(WidgetTester tester, {String locale = 'en'}) async {
     await tester.binding.setSurfaceSize(const Size(380, 1200));
@@ -64,20 +62,15 @@ void main() {
         locale: Locale(locale),
         home: Scaffold(
           body: InboxDetail(
-            item: InboxItem.fromJson(_item),
-            call: rpc.call,
-            raw: rpc.events.stream,
+            item: _item,
+            rpc: inbox.rpc,
+            events: inbox.events.stream,
           ),
         ),
       ),
     );
     await tester.pumpAndSettle();
   }
-
-  List<JsonObject> callsTo(String method) => [
-    for (final (name, params) in rpc.calls)
-      if (name == method) params,
-  ];
 
   void applied({int excluded = 0, int conflict = 0}) {
     current = _batch(
@@ -90,36 +83,37 @@ void main() {
     );
   }
 
-  JsonObject applyResult({int excluded = 0, int conflict = 0}) {
+  WikiBatchResultView applyResult({int excluded = 0, int conflict = 0}) {
     applied(excluded: excluded, conflict: conflict);
-    return {
-      'status': current['status'],
-      'applied': 3 - excluded - conflict,
-      'excluded': excluded,
-      'conflict': conflict,
-      'dismissed': 1,
-      'commit': 'abc',
-    };
+    return WikiBatchResultView(
+      status: current.status,
+      applied: 3 - excluded - conflict,
+      excluded: excluded,
+      conflict: conflict,
+    );
   }
 
   testWidgets('forwarded_change_is_labeled_in_korean', (tester) async {
     current = _batch(status: 'partial', decisions: ['forwarded']);
     await open(tester, locale: 'ko');
     expect(find.text('넘김'), findsOneWidget);
-    expect(callsTo('wiki.batch_apply'), isEmpty);
+    expect(inbox.calls(#wikiBatchApply), isEmpty);
   });
 
   testWidgets('exclude_matches_unchecked_paths', (tester) async {
-    rpc.reply('wiki.batch_apply', (_) => applyResult(excluded: 1));
+    inbox.session.reply<WikiBatchResultView>(
+      #wikiBatchApply,
+      (_) => applyResult(excluded: 1),
+    );
     await open(tester);
     await tester.tap(find.byType(Checkbox).at(1));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Apply 2'));
     await tester.pumpAndSettle();
-    final params = callsTo('wiki.batch_apply').single;
-    expect(params['id'], 42);
-    expect(params['exclude'], ['pages/b.md']);
-    expect(callsTo('wiki.batch_show'), hasLength(2));
+    final params = inbox.calls(#wikiBatchApply).single;
+    expect(params[#id], 42);
+    expect(params[#exclude], ['pages/b.md']);
+    expect(inbox.calls(#wikiBatchShow), hasLength(2));
     expect(find.text('Excluded'), findsOneWidget);
   });
 
@@ -132,16 +126,16 @@ void main() {
     final button = find.widgetWithText(FilledButton, '0건 적용하기');
     expect(tester.widget<FilledButton>(button).onPressed, isNull);
     expect(find.text('모두 뺐어요. 거절할까요?'), findsOneWidget);
-    expect(callsTo('wiki.batch_apply'), isEmpty);
+    expect(inbox.calls(#wikiBatchApply), isEmpty);
   });
 
   testWidgets('reject_requires_confirmation', (tester) async {
-    rpc.reply('wiki.batch_reject', (_) {
+    inbox.session.reply<void>(#wikiBatchReject, (_) {
       current = _batch(
         status: 'rejected',
         decisions: List.filled(3, 'excluded'),
       );
-      return {'next': null};
+      return null;
     });
     await open(tester, locale: 'ko');
     await tester.tap(find.text('거절'));
@@ -149,39 +143,32 @@ void main() {
     final dialog = find.byType(AlertDialog);
     expect(dialog, findsOneWidget);
     expect(find.text('묶음 전체를 버려요. 근거 노트도 다시 제안되지 않아요'), findsOneWidget);
-    expect(callsTo('wiki.batch_reject'), isEmpty);
+    expect(inbox.calls(#wikiBatchReject), isEmpty);
     await tester.tap(find.descendant(of: dialog, matching: find.text('취소')));
     await tester.pumpAndSettle();
-    expect(callsTo('wiki.batch_reject'), isEmpty);
+    expect(inbox.calls(#wikiBatchReject), isEmpty);
     await tester.tap(find.text('거절'));
     await tester.pumpAndSettle();
     await tester.tap(find.descendant(of: dialog, matching: find.text('거절')));
     await tester.pumpAndSettle();
-    expect(callsTo('wiki.batch_reject').single, {
-      'id': 42,
-      'key': {
-        'caller': {'terminal': 0},
-        'request_id': isNotEmpty,
-      },
-    });
+    final reject = inbox.calls(#wikiBatchReject).single;
+    expect(reject[#id], 42);
+    expect(reject[#requestId], isNotEmpty);
     expect(find.byType(Checkbox), findsNothing);
   });
 
   testWidgets('apply_retry_after_disconnect_sends_same_key', (tester) async {
     var attempts = 0;
-    rpc.reply('wiki.batch_apply', (_) {
+    inbox.session.reply<WikiBatchResultView>(#wikiBatchApply, (_) {
       if (++attempts == 1) return const RpcFailure(-32004, 'unavailable');
       return applyResult();
     });
     await open(tester);
     await tester.tap(find.text('Apply 3'));
     await tester.pumpAndSettle();
-    final calls = callsTo('wiki.batch_apply');
+    final calls = inbox.calls(#wikiBatchApply);
     expect(calls, hasLength(2));
-    expect(calls.first['key'], {
-      'caller': {'terminal': 0},
-      'request_id': isNotEmpty,
-    });
+    expect(calls.first[#requestId], isNotEmpty);
     expect(calls.last, calls.first);
   });
 
@@ -195,7 +182,10 @@ void main() {
   });
 
   testWidgets('conflict_result_shows_note', (tester) async {
-    rpc.reply('wiki.batch_apply', (_) => applyResult(conflict: 1));
+    inbox.session.reply<WikiBatchResultView>(
+      #wikiBatchApply,
+      (_) => applyResult(conflict: 1),
+    );
     await open(tester, locale: 'ko');
     await tester.tap(find.text('3건 적용하기'));
     await tester.pumpAndSettle();
@@ -206,8 +196,8 @@ void main() {
   });
 
   testWidgets('forbidden_shows_approval_connection_text', (tester) async {
-    rpc.reply(
-      'wiki.batch_apply',
+    inbox.session.reply<WikiBatchResultView>(
+      #wikiBatchApply,
       (_) => const RpcFailure(-32000, 'wiki_forbidden: desktop required'),
     );
     await open(tester, locale: 'ko');
@@ -229,9 +219,9 @@ void main() {
     expect(find.text('A note to drop'), findsOneWidget);
 
     current = _batch(decisions: List.filled(4, 'pending'));
-    rpc.events.add({'type': 'wiki', 'kind': 'batch_ready', 'batch': 43});
+    inbox.events.add(const WatchEvent.wiki(batch: 43));
     await tester.pumpAndSettle();
-    expect(callsTo('wiki.batch_show'), hasLength(1));
+    expect(inbox.calls(#wikiBatchShow), hasLength(1));
     await tester.pumpWidget(const SizedBox.shrink());
     await open(tester);
     expect(find.byType(PatchView), findsNothing);
@@ -240,9 +230,45 @@ void main() {
   testWidgets('matching_wiki_event_refreshes_open_detail', (tester) async {
     await open(tester);
     applied();
-    rpc.events.add({'type': 'wiki', 'kind': 'applied', 'batch': 42});
+    inbox.events.add(const WatchEvent.wiki(batch: 42));
     await tester.pumpAndSettle();
-    expect(callsTo('wiki.batch_show'), hasLength(2));
+    expect(inbox.calls(#wikiBatchShow), hasLength(2));
     expect(find.byType(Checkbox), findsNothing);
+  });
+
+  testWidgets('wiki_synced_event_refreshes_open_detail', (tester) async {
+    await open(tester);
+    inbox.events.add(const WatchEvent.wikiSynced());
+    await tester.pumpAndSettle();
+    expect(inbox.calls(#wikiBatchShow), hasLength(2));
+  });
+
+  testWidgets('curator_check_failure_skips_the_batch_read', (tester) async {
+    var checks = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: appLocalizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        home: Scaffold(
+          body: WikiBatchReview(
+            batch: 42,
+            rpc: inbox.rpc,
+            events: inbox.events.stream,
+            verifyCurator: () async {
+              checks++;
+              throw const RpcFailure(-32000, 'wiki_review_curator_changed');
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(checks, 1);
+    expect(inbox.calls(#wikiBatchShow), isEmpty);
+    expect(
+      find.text('The curator changed. Check the wiki again.'),
+      findsOneWidget,
+    );
   });
 }

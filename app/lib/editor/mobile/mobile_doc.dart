@@ -5,6 +5,9 @@ import 'package:flutter/foundation.dart';
 import '../../mobile/fleet.dart';
 import '../../model/machine_state.dart';
 import '../../model/protocol.dart';
+import '../../src/rust/api/doc.dart' show HolderView;
+import '../../src/rust/api/session.dart' show Session;
+import '../../src/rust/api/watch/event.dart';
 import '../document.dart';
 import '../protocol.dart';
 import '../rpc.dart';
@@ -21,18 +24,17 @@ class MobileEditorRpc extends ChangeNotifier implements EditorRpc {
 
   final Fleet fleet;
   final String machineId;
-  final _raw = StreamController<JsonObject>.broadcast();
+  final _events = StreamController<WatchEvent>.broadcast();
   final _reopened = StreamController<void>.broadcast();
   MachineState? _source, _lastLiveSource;
-  StreamSubscription<JsonObject>? _rawSub;
+  StreamSubscription<WatchEvent>? _eventSub;
   StreamSubscription<void>? _reconnectSub;
   bool _connected = false;
 
   bool get connected => _connected;
-  Stream<JsonObject> get rawEvents => _raw.stream;
+  Stream<WatchEvent> get events => _events.stream;
   @override
-  Stream<DocEvent> get docEvents =>
-      rawEvents.where((event) => event['type'] == 'doc').map(DocEvent.fromJson);
+  Stream<DocEvent> get docEvents => events.docEvents;
   @override
   Stream<void> get reconnected => _reopened.stream;
 
@@ -40,9 +42,9 @@ class MobileEditorRpc extends ChangeNotifier implements EditorRpc {
     final machine = fleet.machines[machineId];
     if (!identical(machine, _source)) {
       _source = machine;
-      unawaited(_rawSub?.cancel());
+      unawaited(_eventSub?.cancel());
       unawaited(_reconnectSub?.cancel());
-      _rawSub = machine?.rawEvents.listen(_raw.add);
+      _eventSub = machine?.events.listen(_events.add);
       _reconnectSub = machine?.reconnected.listen(_reopened.add);
     }
     final connected = machine?.phase == ConnectionPhase.live;
@@ -54,6 +56,19 @@ class MobileEditorRpc extends ChangeNotifier implements EditorRpc {
       _connected = connected;
       notifyListeners();
     }
+  }
+
+  @override
+  Future<T> rpc<T>(Future<T> Function(Session session) body) async {
+    final machine = _source;
+    if (!connected || machine == null) {
+      throw const RpcFailure(-32004, 'unavailable');
+    }
+    final result = await machine.rpc(body);
+    if (!identical(machine, _source)) {
+      throw const RpcFailure(-32004, 'unavailable');
+    }
+    return result;
   }
 
   @override
@@ -72,9 +87,9 @@ class MobileEditorRpc extends ChangeNotifier implements EditorRpc {
   @override
   void dispose() {
     fleet.removeListener(_bind);
-    unawaited(_rawSub?.cancel());
+    unawaited(_eventSub?.cancel());
     unawaited(_reconnectSub?.cancel());
-    unawaited(_raw.close());
+    unawaited(_events.close());
     unawaited(_reopened.close());
     super.dispose();
   }
@@ -97,10 +112,9 @@ class MobileDoc extends ChangeNotifier {
     DiagnosticsShift? shift,
     void Function(String path)? removeDiagnostics,
   }) async {
-    final wire = _DocumentRpc(rpc ?? MachineEditorRpc(machine));
     final doc = EditorDocument(
       path: path,
-      rpc: wire,
+      rpc: rpc ?? MachineEditorRpc(machine),
       syntax: syntax,
       autoLease: false,
     );
@@ -123,12 +137,12 @@ class MobileDoc extends ChangeNotifier {
   Future<void>? _closing;
   StreamSubscription<DocChangeBatch>? _batches;
   void Function(String path)? _removeDiagnostics;
-  void Function(int version, Holder? lease)? onReopened;
+  void Function(int version, HolderView? lease)? onReopened;
 
   bool get connected =>
       _stable?.connected ?? _machine.phase == ConnectionPhase.live;
   bool get deletedOnDisk => doc.diskState == DiskState.deletedOnDisk;
-  String? get openError => (doc.rpc as _DocumentRpc).openError;
+  String? get openError => doc.openErrorCode;
 
   void _changed() => notifyListeners();
 
@@ -155,31 +169,6 @@ class MobileDoc extends ChangeNotifier {
       _removeDiagnostics?.call(doc.path);
       doc.dispose();
       dispose();
-    }
-  }
-}
-
-class _DocumentRpc implements EditorRpc {
-  _DocumentRpc(this._rpc);
-
-  final EditorRpc _rpc;
-  String? openError;
-
-  @override
-  Stream<DocEvent> get docEvents => _rpc.docEvents;
-  @override
-  Stream<void> get reconnected => _rpc.reconnected;
-
-  @override
-  Future<JsonObject> call(String method, JsonObject params) async {
-    if (method != 'doc.open') return _rpc.call(method, params);
-    try {
-      final result = await _rpc.call(method, params);
-      openError = null;
-      return result;
-    } catch (error) {
-      openError = EditorErrors.code(error);
-      rethrow;
     }
   }
 }

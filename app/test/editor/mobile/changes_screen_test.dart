@@ -7,9 +7,11 @@ import 'package:krill_app/mobile/first_connection.dart';
 import 'package:krill_app/mobile/fleet.dart';
 import 'package:krill_app/mobile/machines_store.dart';
 import 'package:krill_app/model/protocol.dart';
+import 'package:krill_app/src/rust/api/git/views.dart';
 import 'package:krill_app/src/rust/api/machines.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../support/fake_scm.dart' show entryView, statusView;
 import 'fake_editor_daemon.dart';
 
 const origin = SessionRef(
@@ -77,28 +79,50 @@ Future<void> mountChanges(WidgetTester tester, FakeEditorDaemon daemon) async {
   await tester.pumpAndSettle();
 }
 
-Map<String, Object> status([List<JsonObject> entries = const []]) => {
-  'root': '/workspace',
-  'branch': 'topic',
-  'entries': entries,
-  'ahead': 0,
-  'behind': 0,
-};
+GitStatusView status([List<GitEntryView> entries = const []]) =>
+    workspaceStatus(entries: entries);
+
+GitStatusView workspaceStatus({
+  List<GitEntryView> entries = const [],
+  GitOperationView? operation,
+  bool truncated = false,
+  int ahead = 0,
+}) => statusView(
+  root: '/workspace',
+  branch: 'topic',
+  entries: entries,
+  operation: operation,
+  truncated: truncated,
+  ahead: ahead,
+);
 
 void stubScmReads(FakeEditorDaemon daemon) {
-  daemon.replies['git.log'] = (_) => {'commits': []};
-  daemon.replies['git.branches'] = (_) => {'local': [], 'remote': []};
-  daemon.replies['git.pr'] = (_) => {'pr': null};
+  daemon.typed
+    ..reply<GitLogPageView>(#gitLog, (_) => const GitLogPageView(commits: []))
+    ..reply<GitBranchesView>(
+      #gitBranches,
+      (_) => const GitBranchesView(local: [], remote: []),
+    )
+    ..reply<GitPrView>(#gitPr, (_) => const GitPrView());
 }
+
+void replyStatus(FakeEditorDaemon daemon, GitStatusView Function() status) =>
+    daemon.typed.reply<GitStatusView>(#gitStatus, (_) => status());
 
 void main() {
   testWidgets('lists_entries_with_status_letter_and_path', (tester) async {
     final daemon = FakeEditorDaemon();
-    daemon.replies['git.status'] = (_) => status([
-      {'path': 'src/a.rs', 'index': '.', 'worktree': 'M'},
-      {'path': 'lib/b.rs', 'index': 'A', 'worktree': '.'},
-      {'path': 'c.rs', 'index': '.', 'worktree': 'D'},
-    ])..['truncated'] = true;
+    replyStatus(
+      daemon,
+      () => workspaceStatus(
+        entries: [
+          entryView('src/a.rs', '.', 'M'),
+          entryView('lib/b.rs', 'A', '.'),
+          entryView('c.rs', '.', 'D'),
+        ],
+        truncated: true,
+      ),
+    );
     await mountChanges(tester, daemon);
     for (final text in [
       'M',
@@ -118,11 +142,13 @@ void main() {
 
   testWidgets('empty_and_not_repo_states', (tester) async {
     final daemon = FakeEditorDaemon();
-    daemon.replies['git.status'] = (_) => status();
+    replyStatus(daemon, status);
     await mountChanges(tester, daemon);
     expect(find.text('No uncommitted changes'), findsOneWidget);
-    daemon.replies['git.status'] = (_) =>
-        throw const RpcFailure(-32014, 'not_a_repository');
+    daemon.typed.reply<GitStatusView>(
+      #gitStatus,
+      (_) => const RpcFailure(-32014, 'not_a_repository'),
+    );
     await tester.drag(find.byType(ListView), const Offset(0, 400));
     await tester.pumpAndSettle();
     expect(find.text('This is not a Git repository'), findsOneWidget);
@@ -130,12 +156,12 @@ void main() {
 
   testWidgets('pull_to_refresh_calls_status_again', (tester) async {
     final daemon = FakeEditorDaemon();
-    daemon.replies['git.status'] = (_) => status();
+    replyStatus(daemon, status);
     await mountChanges(tester, daemon);
     await tester.drag(find.byType(ListView), const Offset(0, 400));
     await tester.pumpAndSettle();
-    final reads = daemon.calls.where((call) => call.$1 == 'git.status');
-    expect(reads.map((call) => call.$2['path']), ['/workspace', '/workspace']);
+    final reads = daemon.typedCalls(#gitStatus);
+    expect(reads.map((call) => call[#path]), ['/workspace', '/workspace']);
   });
 
   testWidgets('menu_entry_disabled_without_cwd', (tester) async {
@@ -164,7 +190,7 @@ void main() {
 
   testWidgets('first_focus_is_title', (tester) async {
     final daemon = FakeEditorDaemon();
-    daemon.replies['git.status'] = (_) => status();
+    replyStatus(daemon, status);
     await mountChanges(tester, daemon);
     final title = tester.element(find.byType(MobileTitle));
     final focus = tester.widget<Focus>(

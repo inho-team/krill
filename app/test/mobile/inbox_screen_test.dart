@@ -12,12 +12,18 @@ import 'package:krill_app/mobile/machines_store.dart';
 import 'package:krill_app/mobile/mobile_home.dart';
 import 'package:krill_app/mobile/session_list.dart';
 import 'package:krill_app/model/machine_state.dart';
-import 'package:krill_app/model/protocol.dart';
 import 'package:krill_app/push/android_push.dart';
 import 'package:krill_app/push/push_service.dart';
+import 'package:krill_app/src/rust/api/inbox/views.dart';
 import 'package:krill_app/src/rust/api/machines.dart';
+import 'package:krill_app/src/rust/api/session.dart';
+import 'package:krill_app/src/rust/api/watch/event.dart';
+import 'package:krill_app/src/rust/api/wiki/views.dart';
 import 'package:krill_app/widgets/patch_view.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../support/fake_inbox.dart';
+import '../support/fake_session.dart';
 
 const _servers = [
   MachineInfo(id: 'a', name: 'Alpha', kind: MachineKind.remote, addresses: []),
@@ -26,27 +32,77 @@ const _servers = [
 
 class _Machine extends MachineState {
   _Machine(String title, {bool done = false, this.live = true})
-    : item = {
-        'id': 5,
-        'kind': 'notice',
-        'title': title,
-        'body': 'Item body',
-        'created_at': 1,
-        if (done) 'done_at': 2,
-      },
-      super(watch: () => throw StateError('unexpected connection'));
+    : item = InboxItemView(
+        id: 5,
+        kind: 'notice',
+        title: title,
+        body: 'Item body',
+        createdAt: 1,
+        doneAt: done ? 2 : null,
+      ),
+      super(watch: () => throw StateError('unexpected connection')) {
+    fake
+      ..reply<InboxListView>(
+        #inboxList,
+        (call) => inboxList([
+          if (item.doneAt == null || call.namedArguments[#includeDone] == true)
+            item,
+        ]),
+      )
+      ..reply<int>(#inboxOpenCount, (_) => item.doneAt == null ? 1 : 0)
+      ..reply<InboxItemView>(#inboxShow, (_) => item)
+      ..reply<DecisionView>(
+        #decisionShow,
+        (_) => decisionView(
+          title: item.title,
+          inboxId: item.id,
+          items: [decisionItem('Which policy?')],
+        ),
+      )
+      ..reply<WikiListView>(#wikiList, (_) => const WikiListView(pages: []))
+      ..reply<WikiBatchView>(
+        #wikiBatchShow,
+        (_) => wikiBatch(
+          changes: [
+            wikiChange(
+              'pages/example.md',
+              decision: null,
+              reason: 'Update page',
+              diff: '@@ -1 +1 @@\n-old\n+${'long change ' * 20}',
+            ),
+          ],
+        ),
+      );
+  }
 
-  final JsonObject item;
+  InboxItemView item;
   bool live;
-  final events = StreamController<JsonObject>.broadcast();
-  final calls = <String>[];
+  final fake = FakeSession();
+  final eventController = StreamController<WatchEvent>.broadcast();
   InboxBadge? badge;
+
+  /// Names of the typed calls made so far, oldest first.
+  List<Symbol> get calls => [for (final call in fake.calls) call.memberName];
+
+  /// Turns the item into a review of another kind.
+  void become(String kind, {int? decisionId, int? wikiBatch}) {
+    item = InboxItemView(
+      id: item.id,
+      kind: kind,
+      title: item.title,
+      body: item.body,
+      createdAt: item.createdAt,
+      doneAt: item.doneAt,
+      decisionId: decisionId,
+      wikiBatch: wikiBatch,
+    );
+  }
 
   @override
   InboxBadge? get inboxBadge => badge;
 
   @override
-  Stream<JsonObject> get rawEvents => events.stream;
+  Stream<WatchEvent> get events => eventController.stream;
 
   @override
   ConnectionPhase get phase =>
@@ -61,48 +117,12 @@ class _Machine extends MachineState {
   }
 
   @override
-  Future<JsonObject> call(String method, [JsonObject params = const {}]) async {
-    calls.add(method);
-    return switch (method) {
-      'bots.inbox_list' => {
-        'items': [
-          if (item['done_at'] == null || params['include_done'] == true) item,
-        ],
-      },
-      'bots.inbox_show' => {'item': item},
-      'orch.decision_show' => {
-        'decision': {
-          'id': 3,
-          'inbox_id': item['id'],
-          'status': 'open',
-          'title': item['title'],
-          'items': [
-            {'question': 'Which policy?', 'options': []},
-          ],
-          'answers': <String, dynamic>{},
-        },
-      },
-      'wiki.list' => {'pages': []},
-      'wiki.batch_show' => {
-        'status': 'pending',
-        'changes': [
-          {
-            'path': 'pages/example.md',
-            'op': 'update',
-            'reason': 'Update page',
-            'diff': '@@ -1 +1 @@\n-old\n+${'long change ' * 20}',
-          },
-        ],
-        'dismiss': [],
-      },
-      _ => throw StateError('unexpected RPC: $method'),
-    };
-  }
+  Future<T> rpc<T>(Future<T> Function(Session session) body) => body(fake);
 
   @override
   void dispose() {
     badge?.dispose();
-    unawaited(events.close());
+    unawaited(eventController.close());
     super.dispose();
   }
 }
@@ -180,7 +200,7 @@ void main() {
     addTearDown(fleet.dispose);
     for (final machine in [a, b]) {
       machine.badge = InboxBadge(
-        machine.call,
+        machine.rpc,
         const Stream.empty(),
         const Stream.empty(),
       );
@@ -272,7 +292,7 @@ void main() {
     tester,
   ) async {
     final a = _Machine('Target decision', live: false);
-    a.item.addAll({'kind': 'decision', 'decision_id': 3});
+    a.become('decision', decisionId: 3);
     final fleet = await _fleet(a, _Machine('Other item'));
     final push = _Push();
     addTearDown(push.controller.close);
@@ -296,7 +316,7 @@ void main() {
 
   testWidgets('decision_tap_for_done_item_opens_list', (tester) async {
     final a = _Machine('Done decision', done: true);
-    a.item.addAll({'kind': 'decision', 'decision_id': 3});
+    a.become('decision', decisionId: 3);
     final fleet = await _fleet(a, _Machine('Open item'));
     addTearDown(fleet.dispose);
     await fleet.resume();
@@ -306,7 +326,7 @@ void main() {
     );
     expect(find.text('Open item'), findsOneWidget);
     expect(find.byType(DecisionReview), findsNothing);
-    expect(a.calls, isNot(contains('orch.decision_show')));
+    expect(a.calls, isNot(contains(#decisionShow)));
   });
 
   testWidgets('no_bottom_navigation_bar', (tester) async {
@@ -323,8 +343,8 @@ void main() {
     await tester.tap(find.text('Wiki'));
     await tester.pumpAndSettle();
     expect(find.byType(ChoiceChip), findsNothing);
-    expect(a.calls, contains('wiki.list'));
-    expect(b.calls, isNot(contains('wiki.list')));
+    expect(a.calls, contains(#wikiList));
+    expect(b.calls, isNot(contains(#wikiList)));
   });
 
   testWidgets('closing_screen_disposes_models', (tester) async {
@@ -336,12 +356,12 @@ void main() {
     await _mount(tester, InboxScreen(fleet: fleet));
     await tester.tap(find.text('Wiki'));
     await tester.pumpAndSettle();
-    expect(a.events.hasListener, isTrue);
-    expect(b.events.hasListener, isTrue);
-    expect(a.calls, contains('wiki.list'));
+    expect(a.eventController.hasListener, isTrue);
+    expect(b.eventController.hasListener, isTrue);
+    expect(a.calls, contains(#wikiList));
     await tester.pumpWidget(const SizedBox.shrink());
-    expect(a.events.hasListener, isFalse);
-    expect(b.events.hasListener, isFalse);
+    expect(a.eventController.hasListener, isFalse);
+    expect(b.eventController.hasListener, isFalse);
   });
 
   testWidgets('phone_review_wraps_patch_and_keeps_actions_above_safe_area', (
@@ -350,7 +370,7 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(320, 640));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final a = _Machine('Wiki proposal');
-    a.item.addAll({'kind': 'wiki_batch', 'wiki_batch': 42});
+    a.become('wiki_batch', wikiBatch: 42);
     final b = _Machine('Other item');
     final fleet = await _fleet(a, b);
     addTearDown(fleet.dispose);
@@ -359,8 +379,8 @@ void main() {
     await tester.tap(find.text('Wiki'));
     await tester.pumpAndSettle();
     expect(find.byType(ChoiceChip), findsNothing);
-    expect(a.calls, contains('wiki.list'));
-    expect(b.calls, isNot(contains('wiki.list')));
+    expect(a.calls, contains(#wikiList));
+    expect(b.calls, isNot(contains(#wikiList)));
     await tester.tap(
       find.descendant(
         of: find.byWidgetPredicate((widget) => widget is SegmentedButton),

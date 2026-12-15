@@ -5,25 +5,12 @@ import 'package:krill_app/inbox/inbox_model.dart';
 import 'package:krill_app/l10n/app_localizations.dart';
 import 'package:krill_app/l10n/delegates.dart';
 import 'package:krill_app/model/protocol.dart';
+import 'package:krill_app/src/rust/api/inbox/views.dart';
+import 'package:krill_app/src/rust/api/watch/event.dart';
 import 'package:krill_app/widgets/status_mark.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../support/fake_rpc.dart';
-
-JsonObject _item(
-  int id, {
-  String kind = 'notify',
-  String body = 'Message body',
-  int? doneAt,
-}) => {
-  'id': id,
-  'kind': kind,
-  'title': 'Item $id',
-  'body': body,
-  'created_at': id,
-  'done_at': doneAt,
-  if (kind == 'wiki_batch') 'wiki_batch': 42,
-};
+import '../support/fake_inbox.dart';
 
 Widget _app(Widget body) => MaterialApp(
   localizationsDelegates: appLocalizationsDelegates,
@@ -32,25 +19,23 @@ Widget _app(Widget body) => MaterialApp(
 );
 
 void main() {
-  late FakeRpc rpc;
+  late FakeInbox inbox;
 
-  setUp(() => rpc = FakeRpc());
-  tearDown(() => rpc.events.close());
+  setUp(() => inbox = FakeInbox());
+  tearDown(() => inbox.dispose());
 
   testWidgets('review_kinds_show_needs_you_mark', (tester) async {
-    rpc.reply(
-      'bots.inbox_list',
-      (_) => {
-        'items': [
-          _item(1, kind: 'wiki_batch'),
-          _item(2, kind: 'bot_memory'),
-          _item(3, kind: 'decision'),
-          _item(4, kind: 'bot_memory_broken'),
-          _item(5, kind: 'decision', doneAt: 6),
-        ],
-      },
+    inbox.session.reply<InboxListView>(
+      #inboxList,
+      (_) => inboxList([
+        inboxItem(1, kind: 'wiki_batch'),
+        inboxItem(2, kind: 'bot_memory'),
+        inboxItem(3, kind: 'decision'),
+        inboxItem(4, kind: 'bot_memory_broken'),
+        inboxItem(5, kind: 'decision', doneAt: 6),
+      ]),
     );
-    final model = InboxModel(rpc.call, rpc.events.stream);
+    final model = InboxModel(inbox.rpc, inbox.events.stream);
     addTearDown(model.dispose);
     await model.reload();
     await tester.pumpWidget(_app(InboxList(model: model, onOpen: (_) {})));
@@ -65,73 +50,57 @@ void main() {
   });
 
   testWidgets('show_done_reloads_with_include_done', (tester) async {
-    rpc.reply(
-      'bots.inbox_list',
-      (params) => {
-        'items': [if (params['include_done'] == true) _item(1, doneAt: 2)],
-      },
+    inbox.session.reply<InboxListView>(
+      #inboxList,
+      (call) => inboxList([
+        if (call.namedArguments[#includeDone] == true) inboxItem(1, doneAt: 2),
+      ]),
     );
-    final model = InboxModel(rpc.call, rpc.events.stream);
+    final model = InboxModel(inbox.rpc, inbox.events.stream);
     addTearDown(model.dispose);
     await model.reload();
     await tester.pumpWidget(_app(InboxList(model: model, onOpen: (_) {})));
     expect(find.text('No open items'), findsOneWidget);
     await tester.tap(find.text('Show completed'));
     await tester.pumpAndSettle();
-    expect(rpc.calls.map((call) => call.$1), [
-      'bots.inbox_list',
-      'bots.inbox_list',
-    ]);
-    expect(rpc.calls.map((call) => call.$2), [
-      {'include_done': false},
-      {'include_done': true},
+    expect(inbox.calls(#inboxList), [
+      {#includeDone: false},
+      {#includeDone: true},
     ]);
     expect(find.text('Item 1'), findsOneWidget);
   });
 
   testWidgets('done_calls_inbox_done_with_key', (tester) async {
-    var current = _item(1);
-    rpc.reply('bots.inbox_show', (_) => {'item': current});
+    var current = inboxItem(1);
+    inbox.session.reply<InboxItemView>(#inboxShow, (_) => current);
     var attempt = 0;
-    rpc.reply('bots.inbox_done', (_) {
+    inbox.session.reply<InboxItemView>(#inboxDone, (_) {
       if (++attempt == 1) return const RpcFailure(-32004, 'unavailable');
-      current = _item(1, doneAt: 2);
-      return {'item': current};
+      current = inboxItem(1, doneAt: 2);
+      return current;
     });
     await tester.pumpWidget(
       _app(
-        InboxDetail(
-          item: InboxItem.fromJson(current),
-          call: rpc.call,
-          raw: rpc.events.stream,
-        ),
+        InboxDetail(item: current, rpc: inbox.rpc, events: inbox.events.stream),
       ),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
-    final calls = rpc.calls.where((call) => call.$1 == 'bots.inbox_done');
+    final calls = inbox.calls(#inboxDone);
     expect(calls.length, 2);
-    final params = calls.first.$2;
-    expect(params['id'], 1);
-    expect(params['key'], {
-      'caller': {'terminal': 0},
-      'request_id': isNotEmpty,
-    });
-    expect(calls.last.$2, params);
+    expect(calls.first[#id], 1);
+    expect(calls.first[#requestId], isNotEmpty);
+    expect(calls.last, calls.first);
     expect(find.byType(FilledButton), findsNothing);
   });
 
   testWidgets('pending_wiki_batch_has_no_done_button', (tester) async {
-    final item = _item(1, kind: 'wiki_batch');
-    rpc.reply('bots.inbox_show', (_) => {'item': item});
+    final item = inboxItem(1, kind: 'wiki_batch');
+    inbox.session.reply<InboxItemView>(#inboxShow, (_) => item);
     await tester.pumpWidget(
       _app(
-        InboxDetail(
-          item: InboxItem.fromJson(item),
-          call: rpc.call,
-          raw: rpc.events.stream,
-        ),
+        InboxDetail(item: item, rpc: inbox.rpc, events: inbox.events.stream),
       ),
     );
     await tester.pumpAndSettle();
@@ -140,35 +109,31 @@ void main() {
   });
 
   testWidgets('inbox_event_refreshes_open_detail', (tester) async {
-    var current = _item(1);
-    rpc.reply('bots.inbox_show', (_) => {'item': current});
+    var current = inboxItem(1);
+    inbox.session.reply<InboxItemView>(#inboxShow, (_) => current);
     await tester.pumpWidget(
       _app(
-        InboxDetail(
-          item: InboxItem.fromJson(current),
-          call: rpc.call,
-          raw: rpc.events.stream,
-        ),
+        InboxDetail(item: current, rpc: inbox.rpc, events: inbox.events.stream),
       ),
     );
     await tester.pumpAndSettle();
     expect(find.widgetWithText(FilledButton, 'Done'), findsOneWidget);
-    current = _item(1, body: 'Updated body', doneAt: 2);
-    rpc.events.add({'type': 'inbox', 'id': 1});
+    current = inboxItem(1, body: 'Updated body', doneAt: 2);
+    inbox.events.add(const WatchEvent.inbox(id: 1));
     await tester.pumpAndSettle();
     expect(find.text('Updated body'), findsOneWidget);
     expect(find.widgetWithText(FilledButton, 'Done'), findsNothing);
   });
 
   test('dispose_cancels_subscription', () async {
-    rpc.reply('bots.inbox_list', (_) => {'items': []});
-    final model = InboxModel(rpc.call, rpc.events.stream);
-    expect(rpc.events.hasListener, isTrue);
+    inbox.session.reply<InboxListView>(#inboxList, (_) => inboxList([]));
+    final model = InboxModel(inbox.rpc, inbox.events.stream);
+    expect(inbox.events.hasListener, isTrue);
     model.dispose();
-    expect(rpc.events.hasListener, isFalse);
-    rpc.calls.clear();
-    rpc.events.add({'type': 'inbox', 'id': 1});
+    expect(inbox.events.hasListener, isFalse);
+    inbox.session.calls.clear();
+    inbox.events.add(const WatchEvent.inbox(id: 1));
     await Future<void>.delayed(Duration.zero);
-    expect(rpc.calls, isEmpty);
+    expect(inbox.session.calls, isEmpty);
   });
 }

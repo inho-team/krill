@@ -16,7 +16,7 @@ class LineCommentSheet extends StatefulWidget {
     required this.anchor,
     required this.targets,
     required this.defaultTarget,
-    required this.call,
+    required this.rpc,
     this.range,
     this.fleet,
   });
@@ -25,7 +25,7 @@ class LineCommentSheet extends StatefulWidget {
   final CommentAnchor anchor;
   final List<SessionRef> targets;
   final SessionRef defaultTarget;
-  final JsonRpc call;
+  final SessionRpc rpc;
   final CommentRange? range;
   final Fleet? fleet;
 
@@ -106,12 +106,12 @@ class _LineCommentSheetState extends State<LineCommentSheet> {
         return;
       }
       if (_pasted) {
-        await sendPasteEnter(widget.call, target.term.id);
+        await sendPasteEnter(widget.rpc, target.term.id);
       } else {
         final anchor = widget.range?.anchor(_start, _end) ?? widget.anchor;
         final comment = commentFor(widget.relPath, anchor, _text.text);
         await sendPasteThenEnterRpc(
-          widget.call,
+          widget.rpc,
           target.term.id,
           formatLineComment(comment),
         );
@@ -262,10 +262,10 @@ Future<void> openLineComment(
       targets: targets,
       defaultTarget: origin,
       fleet: fleet,
-      call: (method, params) {
+      rpc: <T>(body) {
         final machine = fleet.machines[origin.machineId];
         if (machine == null) throw const RpcFailure(-32004, 'unavailable');
-        return machine.call(method, params);
+        return machine.rpc(body);
       },
     ),
   );

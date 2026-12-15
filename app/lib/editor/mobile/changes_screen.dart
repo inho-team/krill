@@ -5,7 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../l10n/app_localizations.dart';
 import '../../mobile/first_connection.dart';
 import '../../mobile/fleet.dart';
-import '../../model/protocol.dart';
+import '../../model/protocol.dart' show RpcFailure;
+import '../../src/rust/api/git/views.dart';
 import '../../scm/git_log_view.dart';
 import '../../scm/scm_model.dart';
 import '../../scm/scm_panel.dart';
@@ -21,11 +22,8 @@ class GitEntry {
     required this.worktree,
   });
 
-  factory GitEntry.fromJson(JsonObject json) => GitEntry(
-    path: json['path'] as String,
-    index: json['index'] as String,
-    worktree: json['worktree'] as String,
-  );
+  factory GitEntry.fromView(GitEntryView view) =>
+      GitEntry(path: view.path, index: view.index, worktree: view.worktree);
 
   final String path, index, worktree;
   bool get staged => index != '.' && index != ' ' && index != '?';
@@ -101,8 +99,9 @@ class _ChangesScreenState extends State<ChangesScreen> {
     if (widget.root.isEmpty) return;
     final rpc = _rpc = MobileEditorRpc(widget.fleet, widget.machineId);
     _model = ScmModel(
-      call: _call,
-      raw: rpc.rawEvents,
+      rpc: rpc.rpc,
+      guardStatus: _guardStatus,
+      events: rpc.events,
       reconnected: rpc.reconnected,
       path: widget.root,
     );
@@ -123,12 +122,12 @@ class _ChangesScreenState extends State<ChangesScreen> {
     super.dispose();
   }
 
-  Future<JsonObject> _call(String method, JsonObject params) async {
-    final rpc = _rpc!;
-    if (method != 'git.status') return rpc.call(method, params);
+  Future<GitStatusView> _guardStatus(
+    Future<GitStatusView> Function() read,
+  ) async {
     final request = ++_statusRequest;
     try {
-      final status = await rpc.call(method, params);
+      final status = await read();
       if (mounted && request == _statusRequest && _statusError != null) {
         setState(() => _statusError = null);
       }
@@ -141,10 +140,17 @@ class _ChangesScreenState extends State<ChangesScreen> {
     }
   }
 
+  /// The worktree root the daemon reported, or null when it sent none.
+  static String? _rootOf(GitStatusView? status) {
+    final root = status?.root;
+    return root == null || root.isEmpty ? null : root;
+  }
+
   void _openFile(String path) {
     final status = _model?.status;
-    final entries = (status?['entries'] as List?)?.cast<JsonObject>();
-    final entry = entries?.where((entry) => entry['path'] == path).firstOrNull;
+    final entry = status?.entries
+        .where((entry) => entry.path == path)
+        .firstOrNull;
     if (entry == null) return;
     unawaited(
       Navigator.of(context).push<void>(
@@ -152,8 +158,8 @@ class _ChangesScreenState extends State<ChangesScreen> {
           builder: (_) => DiffScreen(
             fleet: widget.fleet,
             machineId: widget.machineId,
-            root: status?['root'] as String? ?? widget.root,
-            entry: GitEntry.fromJson(entry),
+            root: _rootOf(status) ?? widget.root,
+            entry: GitEntry.fromView(entry),
             origin: widget.origin,
             syntax: widget.syntax,
           ),
@@ -164,7 +170,7 @@ class _ChangesScreenState extends State<ChangesScreen> {
 
   void _openLog(ScmModel model) {
     final rpc = _rpc!;
-    final path = model.status?['root'] as String? ?? model.path;
+    final path = _rootOf(model.status) ?? model.path;
     final folder = path
         .split(RegExp(r'[/\\]'))
         .lastWhere((part) => part.isNotEmpty, orElse: () => path);
@@ -179,8 +185,8 @@ class _ChangesScreenState extends State<ChangesScreen> {
             ),
             body: SafeArea(
               child: GitLogView(
-                call: rpc.call,
-                raw: rpc.rawEvents,
+                rpc: rpc.rpc,
+                events: rpc.events,
                 path: path,
                 model: model,
                 phone: true,

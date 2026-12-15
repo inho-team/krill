@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
-import '../model/protocol.dart';
 import '../theme/tokens.dart';
 import 'first_connection.dart';
 
@@ -13,14 +12,6 @@ String policyCaption(AppLocalizations copy, int? minutes) => switch (minutes) {
   5 => copy.policy_after_5,
   30 => copy.policy_after_30,
   _ => copy.policy_after_other(minutes),
-};
-
-int? sizePolicyMinutes(JsonObject response) =>
-    (response['effective'] as JsonObject)['restore_after_minutes'] as int?;
-
-JsonObject sizePolicyPayload(int? minutes, {int? id}) => {
-  'policy': {'restore_after_minutes': minutes},
-  'id': ?id,
 };
 
 class PolicySheet extends StatefulWidget {

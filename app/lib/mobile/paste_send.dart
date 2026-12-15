@@ -14,14 +14,7 @@ Future<void> pasteThenEnter({
 }
 
 Future<void> sendPasteThenEnter(Session session, int termId, String text) =>
-    sendPasteThenEnterRpc(
-      (method, params) async {
-        await session.call(method: method, paramsJson: jsonEncode(params));
-        return {};
-      },
-      termId,
-      text,
-    );
+    sendPasteThenEnterRpc(<T>(body) => body(session), termId, text);
 
 class PasteEnterFailure implements Exception {
   const PasteEnterFailure(this.cause);
@@ -29,25 +22,24 @@ class PasteEnterFailure implements Exception {
   final Object cause;
 }
 
-Future<void> sendPasteThenEnterRpc(JsonRpc call, int termId, String text) =>
+Future<void> sendPasteThenEnterRpc(SessionRpc rpc, int termId, String text) =>
     pasteThenEnter(
       text: text,
-      paste: (value) => _send(call, termId, '\x1b[200~$value\x1b[201~'),
+      paste: (value) => _send(rpc, termId, '\x1b[200~$value\x1b[201~'),
       enter: () async {
         try {
-          await sendPasteEnter(call, termId);
+          await sendPasteEnter(rpc, termId);
         } catch (error) {
           throw PasteEnterFailure(error);
         }
       },
     );
 
-Future<void> sendPasteEnter(JsonRpc call, int termId) =>
-    _send(call, termId, '\r');
+Future<void> sendPasteEnter(SessionRpc rpc, int termId) =>
+    _send(rpc, termId, '\r');
 
-Future<void> _send(JsonRpc call, int termId, String text) async {
-  await call('send', {
-    'id': termId,
-    'bytes_b64': base64Encode(utf8.encode(text)),
-  });
+Future<void> _send(SessionRpc rpc, int termId, String text) async {
+  await rpc(
+    (session) => session.sendBytes(id: termId, bytes: utf8.encode(text)),
+  );
 }

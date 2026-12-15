@@ -4,9 +4,10 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
-import '../model/event_filter.dart';
 import '../model/protocol.dart';
 import '../model/rpc_text.dart';
+import '../src/rust/api/git/views.dart';
+import '../src/rust/api/watch/event.dart';
 import '../theme/tokens.dart';
 import '../widgets/patch_view.dart';
 import 'scm_controls.dart';
@@ -15,16 +16,16 @@ import 'scm_model.dart';
 class GitLogView extends StatefulWidget {
   const GitLogView({
     super.key,
-    required this.call,
-    required this.raw,
+    required this.rpc,
+    required this.events,
     required this.path,
     this.model,
     this.phone = false,
     this.onConflict,
   });
 
-  final JsonRpc call;
-  final Stream<JsonObject> raw;
+  final SessionRpc rpc;
+  final Stream<WatchEvent> events;
   final String path;
   final ScmModel? model;
   final bool phone;
@@ -37,9 +38,9 @@ class GitLogView extends StatefulWidget {
 class _GitLogViewState extends State<GitLogView> {
   static const _pageSize = 50;
   final _scroll = ScrollController();
-  final _commits = <JsonObject>[];
+  final _commits = <GitCommitView>[];
   final _selection = <String>{};
-  late StreamSubscription<JsonObject> _events;
+  late StreamSubscription<WatchEvent> _events;
   StreamSubscription<ScmNotice>? _notices;
   int _generation = 0;
   int? _anchor;
@@ -50,7 +51,7 @@ class _GitLogViewState extends State<GitLogView> {
   Object? _listError;
   Object? _actionError;
   String? _rev;
-  Future<JsonObject>? _detail;
+  Future<GitShowView>? _detail;
 
   @override
   void initState() {
@@ -68,7 +69,7 @@ class _GitLogViewState extends State<GitLogView> {
       unawaited(_notices?.cancel());
       _listenToModel();
     }
-    if (widget.raw != oldWidget.raw || widget.path != oldWidget.path) {
+    if (widget.events != oldWidget.events || widget.path != oldWidget.path) {
       unawaited(_events.cancel());
       _listen();
       _rev = null;
@@ -77,11 +78,16 @@ class _GitLogViewState extends State<GitLogView> {
   }
 
   void _listen() {
-    _events = eventsOf(widget.raw, const {'git_changed'}).listen((event) {
-      if (event['root'] == (widget.model?.status?['root'] ?? widget.path)) {
+    _events = widget.events.listen((event) {
+      if (event case WatchEvent_GitChanged(:final root) when root == _root) {
         _refresh();
       }
     });
+  }
+
+  String get _root {
+    final root = widget.model?.status?.root;
+    return root == null || root.isEmpty ? widget.path : root;
   }
 
   void _listenToModel() {
@@ -132,14 +138,16 @@ class _GitLogViewState extends State<GitLogView> {
       _listError = null;
     });
     try {
-      final result = await widget.call('git.log', {
-        'path': widget.path,
-        'rev': ?_rev,
-        'limit': _pageSize,
-        'skip': _commits.length,
-      });
+      final result = await widget.rpc(
+        (session) => session.gitLog(
+          path: widget.path,
+          rev: _rev,
+          limit: _pageSize,
+          skip: _commits.length,
+        ),
+      );
       if (!mounted || generation != _generation) return;
-      final page = (result['commits'] as List).cast<JsonObject>();
+      final page = result.commits;
       setState(() {
         _commits.addAll(page);
         _hasMore = page.length == _pageSize;
@@ -162,7 +170,8 @@ class _GitLogViewState extends State<GitLogView> {
 
   Future<void> _chooseRef() async {
     final path = widget.path;
-    final branches = widget.call('git.branches', {'path': path})..ignore();
+    final branches = widget.rpc((session) => session.gitBranches(path: path))
+      ..ignore();
     final l10n = AppLocalizations.of(context);
     final choice = await showDialog<String>(
       context: context,
@@ -170,7 +179,7 @@ class _GitLogViewState extends State<GitLogView> {
         title: Text(l10n.scm_branch),
         content: SizedBox(
           width: KrillSizes.panelMin,
-          child: FutureBuilder<JsonObject>(
+          child: FutureBuilder<GitBranchesView>(
             future: branches,
             builder: (context, snapshot) {
               if (snapshot.hasError) {
@@ -184,15 +193,14 @@ class _GitLogViewState extends State<GitLogView> {
                 shrinkWrap: true,
                 children: [
                   _refOption(context, 'HEAD', 'HEAD', _rev ?? 'HEAD'),
-                  for (final branch
-                      in (result['local'] as List).cast<JsonObject>())
+                  for (final branch in result.local)
                     _refOption(
                       context,
-                      branch['name'] as String,
-                      'refs/heads/${branch['name']}',
+                      branch.name,
+                      'refs/heads/${branch.name}',
                       _rev,
                     ),
-                  for (final name in (result['remote'] as List).cast<String>())
+                  for (final name in result.remote)
                     _refOption(context, name, 'refs/remotes/$name', _rev),
                 ],
               );
@@ -226,7 +234,7 @@ class _GitLogViewState extends State<GitLogView> {
 
   void _select(int index, {bool longPress = false}) {
     if (_applying) return;
-    final hash = _commits[index]['hash'] as String;
+    final hash = _commits[index].hash;
     final keys = HardwareKeyboard.instance;
     if (widget.phone) {
       if (longPress || _phoneSelecting) {
@@ -262,9 +270,7 @@ class _GitLogViewState extends State<GitLogView> {
         final end = index > anchor ? index : anchor;
         _selection
           ..clear()
-          ..addAll(
-            _commits.getRange(start, end + 1).map((c) => c['hash'] as String),
-          );
+          ..addAll(_commits.getRange(start, end + 1).map((c) => c.hash));
         return;
       }
       _anchor = index;
@@ -283,9 +289,9 @@ class _GitLogViewState extends State<GitLogView> {
     if (!_selection.remove(hash)) _selection.add(hash);
   }
 
-  Future<JsonObject> _readDetail(String hash) =>
-      widget.call('git.show_commit', {'path': widget.path, 'commit': hash})
-        ..ignore();
+  Future<GitShowView> _readDetail(String hash) => widget.rpc(
+    (session) => session.gitShowCommit(path: widget.path, commit: hash),
+  )..ignore();
 
   Future<void> _pick({required bool revert}) async {
     final model = widget.model;
@@ -297,10 +303,10 @@ class _GitLogViewState extends State<GitLogView> {
     }
     final commits = [
       for (final commit in revert ? _commits : _commits.reversed)
-        if (_selection.contains(commit['hash'])) commit['hash'] as String,
+        if (_selection.contains(commit.hash)) commit.hash,
     ];
     final generation = _generation;
-    final branch = model.status?['branch'] as String?;
+    final branch = model.status?.branch;
     final l10n = AppLocalizations.of(context);
     final target = branch ?? l10n.scm_detached;
     setState(() {
@@ -319,7 +325,7 @@ class _GitLogViewState extends State<GitLogView> {
           !mounted ||
           widget.model != model ||
           generation != _generation ||
-          model.status?['branch'] != branch ||
+          model.status?.branch != branch ||
           !model.allowed.pick) {
         return;
       }
@@ -425,7 +431,7 @@ class _GitLogViewState extends State<GitLogView> {
                 );
         }
         final commit = _commits[index];
-        final selected = _selection.contains(commit['hash']);
+        final selected = _selection.contains(commit.hash);
         return ListTile(
           contentPadding: const EdgeInsets.symmetric(
             horizontal: KrillSpace.rowX,
@@ -433,9 +439,9 @@ class _GitLogViewState extends State<GitLogView> {
           minTileHeight: widget.phone
               ? KrillSizes.touchMin
               : KrillSizes.pointerMin,
-          title: Text(commit['subject'] as String, style: KrillType.uiBody),
+          title: Text(commit.subject, style: KrillType.uiBody),
           subtitle: Text(
-            "${commit['short']} · ${commit['author']} · ${_date(context, commit)}",
+            '${commit.short} · ${commit.author} · ${_date(context, commit)}',
             style: KrillType.uiMeta,
           ),
           selected: selected,
@@ -454,12 +460,10 @@ class _GitLogViewState extends State<GitLogView> {
 
   String _date(
     BuildContext context,
-    JsonObject commit, {
+    GitCommitView commit, {
     bool withTime = false,
   }) {
-    final date = DateTime.fromMillisecondsSinceEpoch(
-      (commit['time'] as int) * 1000,
-    );
+    final date = DateTime.fromMillisecondsSinceEpoch(commit.time * 1000);
     final locale = MaterialLocalizations.of(context);
     final day = locale.formatShortDate(date);
     if (!withTime) return day;
@@ -467,9 +471,9 @@ class _GitLogViewState extends State<GitLogView> {
   }
 
   Widget _commitDetail(
-    Future<JsonObject> detail, {
+    Future<GitShowView> detail, {
     required bool wrap,
-  }) => FutureBuilder<JsonObject>(
+  }) => FutureBuilder<GitShowView>(
     future: detail,
     builder: (context, snapshot) {
       if (snapshot.connectionState != ConnectionState.done) {
@@ -481,8 +485,8 @@ class _GitLogViewState extends State<GitLogView> {
         );
       }
       final result = snapshot.data!;
-      final commit = result['commit'] as JsonObject;
-      final body = (result['body'] as String).trimRight();
+      final commit = result.commit;
+      final body = result.body.trimRight();
       return LayoutBuilder(
         builder: (context, constraints) {
           return Column(
@@ -498,12 +502,9 @@ class _GitLogViewState extends State<GitLogView> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     spacing: KrillSpace.rowGap,
                     children: [
+                      Text(commit.subject, style: KrillType.uiLabel),
                       Text(
-                        commit['subject'] as String,
-                        style: KrillType.uiLabel,
-                      ),
-                      Text(
-                        "${commit['author']} · ${_date(context, commit, withTime: true)} · ${commit['short']}",
+                        '${commit.author} · ${_date(context, commit, withTime: true)} · ${commit.short}',
                         style: KrillType.uiMeta,
                       ),
                       if (body.isNotEmpty) SelectableText(body),
@@ -514,8 +515,8 @@ class _GitLogViewState extends State<GitLogView> {
               const Divider(height: KrillSizes.border),
               Expanded(
                 child: PatchView(
-                  patch: result['patch'] as String,
-                  truncated: result['truncated'] == true,
+                  patch: result.patch,
+                  truncated: result.truncated,
                   wrap: wrap,
                 ),
               ),

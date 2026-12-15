@@ -4,8 +4,8 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
-import '../model/protocol.dart';
 import '../model/rpc_text.dart';
+import '../src/rust/api/git/views.dart';
 import '../theme/tokens.dart';
 import 'branch_picker.dart';
 import 'pr_sheet.dart';
@@ -76,7 +76,7 @@ class _ScmPanelState extends State<ScmPanel> {
           case ScmFailed(:final error):
             if (_model.runningJob == null) _submittedMessage = null;
             if (rpcCode(error) == 'branch_not_pushed') {
-              _branchToPush = _model.status?['branch'] as String?;
+              _branchToPush = _model.status?.branch;
             }
           default:
             break;
@@ -105,7 +105,7 @@ class _ScmPanelState extends State<ScmPanel> {
 
   Future<void> _push(AppLocalizations l10n) async {
     final model = _model;
-    final branch = model.status?['branch'];
+    final branch = model.status?.branch;
     if (widget.phone &&
         !await confirmScmAction(
           context,
@@ -116,21 +116,21 @@ class _ScmPanelState extends State<ScmPanel> {
     }
     if (mounted &&
         model == _model &&
-        branch == model.status?['branch'] &&
+        branch == model.status?.branch &&
         _canPush(model.allowed)) {
       await model.push();
     }
   }
 
   bool get _needsPush =>
-      _branchToPush != null && _branchToPush == _model.status?['branch'];
+      _branchToPush != null && _branchToPush == _model.status?.branch;
 
   bool _canPush(ScmActions allowed) =>
       !_mutating && (allowed.push || (_needsPush && allowed.checkout));
 
   Future<void> _sequence(String action, AppLocalizations l10n) async {
     final model = _model;
-    final operation = model.status?['operation'];
+    final operation = model.status?.operation;
     if (widget.phone &&
         action == 'abort' &&
         !await confirmScmAction(
@@ -142,21 +142,21 @@ class _ScmPanelState extends State<ScmPanel> {
     }
     if (mounted &&
         model == _model &&
-        operation == model.status?['operation'] &&
+        operation == model.status?.operation &&
         model.allowed.sequence) {
       await _mutate(() => model.sequence(action));
     }
   }
 
   Future<void> _pick(
-    JsonObject commit,
+    GitCommitView commit,
     bool revert,
     AppLocalizations l10n,
   ) async {
     final model = _model;
-    final branch = model.status?['branch'];
-    final target = branch as String? ?? l10n.scm_detached;
-    final short = commit['short'] as String;
+    final branch = model.status?.branch;
+    final target = branch ?? l10n.scm_detached;
+    final short = commit.short;
     if (!await confirmScmAction(
       context,
       message: revert
@@ -168,11 +168,9 @@ class _ScmPanelState extends State<ScmPanel> {
     }
     if (mounted &&
         model == _model &&
-        branch == model.status?['branch'] &&
+        branch == model.status?.branch &&
         model.allowed.pick) {
-      await _mutate(
-        () => model.pick([commit['hash'] as String], revert: revert),
-      );
+      await _mutate(() => model.pick([commit.hash], revert: revert));
     }
   }
 
@@ -192,28 +190,29 @@ class _ScmPanelState extends State<ScmPanel> {
     },
   );
 
-  Widget _content(JsonObject status, AppLocalizations l10n) {
+  Widget _content(GitStatusView status, AppLocalizations l10n) {
     final allowed = _model.allowed;
-    final entries = (status['entries'] as List).cast<JsonObject>();
-    final conflicts = {...?(status['conflicts'] as List?)?.cast<String>()};
-    final staged = <JsonObject>[];
-    final changed = <JsonObject>[];
+    final entries = status.entries;
+    final conflicts = {...status.conflicts};
+    final staged = <GitEntryView>[];
+    final changed = <GitEntryView>[];
     for (final entry in entries) {
-      if (conflicts.contains(entry['path'])) continue;
-      if (_modified(entry['index'])) staged.add(entry);
-      if (_modified(entry['worktree']) || entry['index'] == '?') {
+      if (conflicts.contains(entry.path)) continue;
+      if (_modified(entry.index)) staged.add(entry);
+      if (_modified(entry.worktree) || entry.index == '?') {
         changed.add(entry);
       }
     }
-    final ahead = status['ahead'] as int;
-    final behind = status['behind'] as int;
+    final ahead = status.ahead;
+    final behind = status.behind;
     final pr = _model.pr;
+    final operation = status.operation;
     final canStage =
         !_mutating &&
         (allowed.checkout ||
             allowed.sequence ||
-            status['operation'] == 'merge' ||
-            status['operation'] == 'rebase');
+            operation is GitOperationView_Merge ||
+            operation is GitOperationView_Rebase);
     return ListView(
       padding: const EdgeInsets.all(KrillSpace.rowX),
       children: [
@@ -223,7 +222,7 @@ class _ScmPanelState extends State<ScmPanel> {
           spacing: KrillSpace.rowGap,
           children: [
             Text(
-              '${status['branch'] ?? l10n.scm_detached}  ↑$ahead ↓$behind',
+              '${status.branch ?? l10n.scm_detached}  ↑$ahead ↓$behind',
               style: KrillType.uiMeta,
             ),
             TextButton(
@@ -235,8 +234,8 @@ class _ScmPanelState extends State<ScmPanel> {
             ),
           ],
         ),
-        if (status['operation'] case final String operation)
-          _operation(operation, conflicts.length, allowed, l10n),
+        if (operation != null)
+          _operation(operation.wireName, conflicts.length, allowed, l10n),
         if (staged.isNotEmpty)
           ..._group(l10n.scm_staged, staged, true, canStage, l10n),
         if (changed.isNotEmpty)
@@ -262,7 +261,7 @@ class _ScmPanelState extends State<ScmPanel> {
         ],
         if (entries.isEmpty && conflicts.isEmpty)
           Text(l10n.d3_empty_changes, style: KrillType.uiMeta),
-        if (status['truncated'] == true)
+        if (status.truncated)
           Text(l10n.d3_list_truncated, style: KrillType.uiMeta),
         const SizedBox(height: KrillSpace.paneGap),
         TextField(
@@ -291,7 +290,7 @@ class _ScmPanelState extends State<ScmPanel> {
               child: Text(
                 _submittedMessage != null &&
                         !allowed.checkout &&
-                        status['operation'] == null
+                        operation == null
                     ? l10n.scm_committing
                     : l10n.scm_commit,
               ),
@@ -311,9 +310,12 @@ class _ScmPanelState extends State<ScmPanel> {
             if (pr != null)
               TextButton.icon(
                 style: _button,
-                onPressed: _onDesktop ? () => _openPr(pr['url']) : null,
+                onPressed: _onDesktop ? () => _openPr(pr.url) : null,
                 icon: const Icon(Icons.open_in_new, size: KrillSizes.icon),
-                label: Text('PR #${pr['number']} · ${_prState(pr, l10n)}'),
+                label: Text(
+                  '${pr.number == null ? 'PR' : 'PR #${pr.number}'} · '
+                  '${_prState(pr, l10n)}',
+                ),
               )
             else
               OutlinedButton(
@@ -411,8 +413,8 @@ class _ScmPanelState extends State<ScmPanel> {
     ),
   );
 
-  static bool _modified(Object? mark) => switch (mark) {
-    '.' || ' ' || '?' || '!' || null => false,
+  static bool _modified(String mark) => switch (mark) {
+    '.' || ' ' || '?' || '!' => false,
     _ => true,
   };
 
@@ -421,7 +423,7 @@ class _ScmPanelState extends State<ScmPanel> {
 
   List<Widget> _group(
     String label,
-    List<JsonObject> entries,
+    List<GitEntryView> entries,
     bool staged,
     bool canStage,
     AppLocalizations l10n,
@@ -436,10 +438,7 @@ class _ScmPanelState extends State<ScmPanel> {
         TextButton(
           style: _button,
           onPressed: canStage
-              ? () => _stage(
-                  entries.map((e) => e['path'] as String).toList(),
-                  staged,
-                )
+              ? () => _stage(entries.map((e) => e.path).toList(), staged)
               : null,
           child: Text(staged ? l10n.scm_unstage_all : l10n.scm_stage_all),
         ),
@@ -447,9 +446,9 @@ class _ScmPanelState extends State<ScmPanel> {
     ),
     for (final entry in entries)
       _fileRow(
-        entry['path'] as String,
+        entry.path,
         marker: Text(
-          '${staged ? entry['index'] : (entry['index'] == '?' ? '?' : entry['worktree'])}',
+          staged ? entry.index : (entry.index == '?' ? '?' : entry.worktree),
           style: KrillType.uiMeta,
         ),
         checked: staged,
@@ -503,13 +502,11 @@ class _ScmPanelState extends State<ScmPanel> {
   );
 
   Widget _recentCommit(
-    JsonObject commit,
+    GitCommitView commit,
     ScmActions allowed,
     AppLocalizations l10n,
   ) {
-    final date = DateTime.fromMillisecondsSinceEpoch(
-      (commit['time'] as int) * 1000,
-    );
+    final date = DateTime.fromMillisecondsSinceEpoch(commit.time * 1000);
     final dateLabel = MaterialLocalizations.of(context).formatShortDate(date);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: KrillSpace.rowX),
@@ -521,13 +518,10 @@ class _ScmPanelState extends State<ScmPanel> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${commit['short']}  ${commit['subject']}',
+                  '${commit.short}  ${commit.subject}',
                   style: KrillType.uiBody,
                 ),
-                Text(
-                  '${commit['author']} · $dateLabel',
-                  style: KrillType.uiMeta,
-                ),
+                Text('${commit.author} · $dateLabel', style: KrillType.uiMeta),
               ],
             ),
           ),
@@ -548,20 +542,20 @@ class _ScmPanelState extends State<ScmPanel> {
     );
   }
 
-  String _prState(JsonObject pr, AppLocalizations l10n) =>
-      switch (pr['state']) {
-        'OPEN' when pr['draft'] == true => l10n.scm_pr_draft,
+  String _prState(PullRequestView pr, AppLocalizations l10n) =>
+      switch (pr.state) {
+        'OPEN' when pr.draft => l10n.scm_pr_draft,
         'OPEN' => l10n.scm_pr_open,
         'CLOSED' => l10n.scm_pr_closed,
         'MERGED' => l10n.scm_pr_merged,
-        final state => state.toString(),
+        final state => state,
       };
 
   static bool get _onDesktop =>
       Platform.isMacOS || Platform.isWindows || Platform.isLinux;
 
-  Future<void> _openPr(Object? url) async {
-    final uri = url is String ? Uri.tryParse(url) : null;
+  Future<void> _openPr(String url) async {
+    final uri = Uri.tryParse(url);
     var opened = false;
     if (uri != null &&
         uri.host.isNotEmpty &&

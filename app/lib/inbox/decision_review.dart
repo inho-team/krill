@@ -1,12 +1,16 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
 import '../model/action_key.dart';
-import '../model/event_filter.dart';
 import '../model/protocol.dart';
 import '../model/rpc_text.dart';
+import '../src/rust/api/inbox.dart';
+import '../src/rust/api/inbox/views.dart';
+import '../src/rust/api/session.dart' show Session;
+import '../src/rust/api/watch/event.dart';
 import '../theme/tokens.dart';
 import 'review_frame.dart';
 
@@ -14,14 +18,14 @@ class DecisionReview extends StatefulWidget {
   const DecisionReview({
     super.key,
     required this.decision,
-    required this.call,
-    required this.raw,
+    required this.rpc,
+    required this.events,
     this.header,
   });
 
   final int decision;
-  final JsonRpc call;
-  final Stream<JsonObject> raw;
+  final SessionRpc rpc;
+  final Stream<WatchEvent> events;
   final Widget? header;
 
   @override
@@ -35,30 +39,31 @@ class _DecisionReviewState extends State<DecisionReview> {
     visualDensity: VisualDensity.standard,
   );
 
-  late StreamSubscription<JsonObject> _events;
+  late StreamSubscription<WatchEvent> _events;
   Object? _read;
   Object? _send;
   Object? _readError;
   Object? _sendError;
   bool _refreshAfterSend = false;
-  JsonObject? _decision;
+  DecisionView? _decision;
   final _selections = <int, Object>{};
   final _texts = <int, String>{};
 
-  List<JsonObject> get _items =>
-      (_decision?['items'] as List?)?.cast<JsonObject>() ?? const [];
-  JsonObject get _answers => (_decision?['answers'] as JsonObject?) ?? const {};
-  bool get _open => _decision?['status'] == 'open';
+  List<DecisionItemView> get _items => _decision?.items ?? const [];
+  Set<int> get _answered => {
+    for (final answer in _decision?.answers ?? const <DecisionAnswerView>[])
+      answer.item,
+  };
+  bool get _open => _decision?.status == 'open';
   bool get _editable =>
       _open && _read == null && _send == null && _readError == null;
 
   Iterable<int> get _unanswered =>
       Iterable<int>.generate(_items.length)
           .map((index) => index + 1)
-          .where((number) => !_answers.containsKey('$number'));
+          .where((number) => !_answered.contains(number));
 
-  String? _recommendation(int number) =>
-      _items[number - 1]['recommended'] as String?;
+  String? _recommendation(int number) => _items[number - 1].recommended;
 
   @override
   void initState() {
@@ -70,13 +75,13 @@ class _DecisionReviewState extends State<DecisionReview> {
   @override
   void didUpdateWidget(covariant DecisionReview oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.raw != widget.raw) {
+    if (oldWidget.events != widget.events) {
       unawaited(_events.cancel());
       _listen();
     }
     if (oldWidget.decision != widget.decision ||
-        oldWidget.call != widget.call ||
-        oldWidget.raw != widget.raw) {
+        oldWidget.rpc != widget.rpc ||
+        oldWidget.events != widget.events) {
       _decision = null;
       _send = null;
       _sendError = null;
@@ -94,9 +99,10 @@ class _DecisionReviewState extends State<DecisionReview> {
   }
 
   void _listen() {
-    _events = eventsOf(widget.raw, const {'inbox'}).listen((event) {
-      final inboxId = _decision?['inbox_id'];
-      if (inboxId != null && event['id'] != inboxId) return;
+    _events = widget.events.listen((event) {
+      if (event is! WatchEvent_Inbox) return;
+      final inboxId = _decision?.inboxId;
+      if (inboxId != null && event.id != inboxId) return;
       if (_send != null) {
         _refreshAfterSend = true;
       } else {
@@ -105,8 +111,8 @@ class _DecisionReviewState extends State<DecisionReview> {
     });
   }
 
-  void _accept(JsonObject reply) {
-    _decision = reply['decision'] as JsonObject;
+  void _accept(DecisionView reply) {
+    _decision = reply;
     final editable = _open ? _unanswered.toSet() : const <int>{};
     _selections.removeWhere((number, _) => !editable.contains(number));
     _texts.removeWhere((number, _) => !editable.contains(number));
@@ -120,9 +126,9 @@ class _DecisionReviewState extends State<DecisionReview> {
       _readError = null;
     });
     try {
-      final reply = await widget.call('orch.decision_show', {
-        'id': widget.decision,
-      });
+      final reply = await widget.rpc(
+        (session) => session.decisionShow(id: widget.decision),
+      );
       if (!mounted || _read != read) return;
       setState(() {
         _accept(reply);
@@ -137,19 +143,13 @@ class _DecisionReviewState extends State<DecisionReview> {
     }
   }
 
-  List<JsonObject> _draftPicks() => [
+  List<DecisionPickView> _draftPicks() => [
     for (final item in _unanswered)
       if (_selections[item] case final String key)
-        _choice(item, key)
+        DecisionPickView.choice(item: item, key: key)
       else if (_texts[item] case final String text when text.trim().isNotEmpty)
-        {'type': 'text', 'item': item, 'text': text.trim()},
+        DecisionPickView.text(item: item, text: text.trim()),
   ];
-
-  JsonObject _choice(int item, String key) => {
-    'type': 'choice',
-    'item': item,
-    'key': key,
-  };
 
   Future<void> _answer({bool recommended = false}) async {
     if (!_editable) return;
@@ -158,15 +158,15 @@ class _DecisionReviewState extends State<DecisionReview> {
         unanswered.any((item) => _recommendation(item) == null)) {
       return;
     }
-    final version = _decision?['version'];
-    if (version is! int) {
+    final version = _decision?.version;
+    if (version == null) {
       setState(
         () =>
             _sendError = const RpcFailure(-32003, 'decision_version_required'),
       );
       return;
     }
-    final picks = recommended ? const <JsonObject>[] : _draftPicks();
+    final picks = recommended ? const <DecisionPickView>[] : _draftPicks();
     if (recommended ? unanswered.isEmpty : picks.isEmpty) return;
     final send = Object();
     setState(() {
@@ -174,19 +174,18 @@ class _DecisionReviewState extends State<DecisionReview> {
       _sendError = null;
     });
     try {
-      final reply = await callOnce(
-        widget.call,
-        'orch.decision_answer',
-        (key) => {
-          'id': widget.decision,
-          'request_id': key.requestId,
-          'expected_version': version,
-          if (recommended) ...{
-            'recommended': true,
-            'recommended_items': unanswered,
-          } else
-            'picks': picks,
-        },
+      final reply = await callOnce<DecisionView>(
+        widget.rpc,
+        (Session session, key) => session.decisionAnswer(
+          id: widget.decision,
+          requestId: key.requestId,
+          expectedVersion: version,
+          answer: recommended
+              ? DecisionAnswerInput.recommendedItems(
+                  items: Uint32List.fromList(unanswered),
+                )
+              : DecisionAnswerInput.picks(picks: picks),
+        ),
       );
       if (!mounted || _send != send) return;
       setState(() => _accept(reply));
@@ -216,8 +215,7 @@ class _DecisionReviewState extends State<DecisionReview> {
     final l10n = AppLocalizations.of(context);
     final error = _readError ?? _sendError;
     final header =
-        widget.header ??
-        Text(_decision?['title'] as String? ?? '', style: KrillType.uiTitle);
+        widget.header ?? Text(_decision?.title ?? '', style: KrillType.uiTitle);
     final banner = error == null
         ? null
         : Semantics(
@@ -235,7 +233,7 @@ class _DecisionReviewState extends State<DecisionReview> {
               ],
             ),
           );
-    final status = switch (_decision?['status']) {
+    final status = switch (_decision?.status) {
       'answered' => l10n.review_decision_answered,
       'cancelled' => l10n.review_decision_cancelled,
       null when _read != null => l10n.review_decision_loading,
@@ -271,7 +269,7 @@ class _DecisionReviewState extends State<DecisionReview> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (_answers.isNotEmpty)
+            if (_answered.isNotEmpty)
               Text(
                 l10n.review_decision_remaining(remaining),
                 style: KrillType.uiMeta,
@@ -304,15 +302,15 @@ class _DecisionReviewState extends State<DecisionReview> {
     );
   }
 
-  Widget _item(AppLocalizations l10n, int number, JsonObject item) {
-    final options = (item['options'] as List).cast<JsonObject>();
-    final saved = _answers['$number'] as JsonObject?;
+  Widget _item(AppLocalizations l10n, int number, DecisionItemView item) {
+    final options = item.options;
+    final saved = _decision?.answers
+        .where((answer) => answer.item == number)
+        .firstOrNull;
     final answer = switch (saved) {
-      {'text': final String text} => text,
-      {'choice': final String key} =>
-        options.where((option) => option['key'] == key).firstOrNull?['label']
-                as String? ??
-            key,
+      DecisionAnswerView(text: final text?) => text,
+      DecisionAnswerView(choice: final key?) =>
+        options.where((option) => option.key == key).firstOrNull?.label ?? key,
       _ => null,
     };
     final selection = _selections[number];
@@ -324,8 +322,8 @@ class _DecisionReviewState extends State<DecisionReview> {
         spacing: KrillSpace.rowGap,
         children: [
           const Divider(height: KrillSizes.border),
-          Text('$number. ${item['question']}', style: KrillType.uiLabel),
-          if (item['context'] case final String context when context.isNotEmpty)
+          Text('$number. ${item.question}', style: KrillType.uiLabel),
+          if (item.context case final context? when context.isNotEmpty)
             ExpansionTile(
               tilePadding: EdgeInsets.zero,
               title: Text(
@@ -347,11 +345,7 @@ class _DecisionReviewState extends State<DecisionReview> {
                 child: Column(
                   children: [
                     for (final option in options)
-                      _option(
-                        l10n,
-                        option,
-                        item['recommended'] == option['key'],
-                      ),
+                      _option(l10n, option, item.recommended == option.key),
                     RadioListTile<Object>(
                       value: _custom,
                       enabled: _editable,
@@ -382,14 +376,18 @@ class _DecisionReviewState extends State<DecisionReview> {
     );
   }
 
-  Widget _option(AppLocalizations l10n, JsonObject option, bool recommended) {
-    final tradeoff = option['tradeoff'] as String?;
+  Widget _option(
+    AppLocalizations l10n,
+    DecisionOptionView option,
+    bool recommended,
+  ) {
+    final tradeoff = option.tradeoff;
     return RadioListTile<Object>(
-      value: option['key'] as String,
+      value: option.key,
       enabled: _editable,
       contentPadding: EdgeInsets.zero,
       visualDensity: VisualDensity.standard,
-      title: Text(option['label'] as String, style: KrillType.uiBody),
+      title: Text(option.label, style: KrillType.uiBody),
       subtitle: tradeoff == null && !recommended
           ? null
           : Text(

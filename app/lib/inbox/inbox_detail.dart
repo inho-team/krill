@@ -5,9 +5,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
 import '../model/action_key.dart';
-import '../model/event_filter.dart';
 import '../model/protocol.dart';
 import '../model/rpc_text.dart';
+import '../src/rust/api/inbox/views.dart';
+import '../src/rust/api/watch/event.dart';
 import '../theme/tokens.dart';
 import '../widgets/status_mark.dart';
 import 'bot_memory_review.dart';
@@ -19,14 +20,14 @@ class InboxDetail extends StatefulWidget {
   const InboxDetail({
     super.key,
     required this.item,
-    required this.call,
-    required this.raw,
+    required this.rpc,
+    required this.events,
     this.phone = false,
   });
 
-  final InboxItem item;
-  final JsonRpc call;
-  final Stream<JsonObject> raw;
+  final InboxItemView item;
+  final SessionRpc rpc;
+  final Stream<WatchEvent> events;
   final bool phone;
 
   @override
@@ -34,8 +35,8 @@ class InboxDetail extends StatefulWidget {
 }
 
 class _InboxDetailState extends State<InboxDetail> {
-  late InboxItem _item = widget.item;
-  late StreamSubscription<JsonObject> _events;
+  late InboxItemView _item = widget.item;
+  late StreamSubscription<WatchEvent> _events;
   Object? _request;
   Object? _mutation;
   Object? _error;
@@ -48,8 +49,10 @@ class _InboxDetailState extends State<InboxDetail> {
   }
 
   void _listen() {
-    _events = eventsOf(widget.raw, const {'inbox'}).listen((event) {
-      if (event['id'] == _item.id) unawaited(_reload());
+    _events = widget.events.listen((event) {
+      if (event case WatchEvent_Inbox(:final id) when id == _item.id) {
+        unawaited(_reload());
+      }
     });
   }
 
@@ -57,8 +60,8 @@ class _InboxDetailState extends State<InboxDetail> {
   void didUpdateWidget(covariant InboxDetail oldWidget) {
     super.didUpdateWidget(oldWidget);
     final connectionChanged =
-        oldWidget.call != widget.call || oldWidget.raw != widget.raw;
-    if (oldWidget.raw != widget.raw) {
+        oldWidget.rpc != widget.rpc || oldWidget.events != widget.events;
+    if (oldWidget.events != widget.events) {
       unawaited(_events.cancel());
       _listen();
     }
@@ -74,12 +77,11 @@ class _InboxDetailState extends State<InboxDetail> {
     final request = Object();
     _request = request;
     try {
-      final result = await widget.call('bots.inbox_show', {
-        'key': ActionKey().wireKey(),
-        'id': _item.id,
-      });
+      final item = await widget.rpc(
+        (session) =>
+            session.inboxShow(requestId: ActionKey().requestId, id: _item.id),
+      );
       if (!identical(_request, request)) return;
-      final item = InboxItem.fromJson(result['item'] as JsonObject);
       setState(() {
         _item = item;
         _error = null;
@@ -98,7 +100,7 @@ class _InboxDetailState extends State<InboxDetail> {
       _error = null;
     });
     try {
-      final completed = await _item.markDone(widget.call);
+      final completed = await markInboxDone(widget.rpc, _item);
       if (!identical(_mutation, mutation)) return;
       _request = null;
       setState(() {
@@ -146,7 +148,7 @@ class _InboxDetailState extends State<InboxDetail> {
         );
         if (!identical(_mutation, mutation) || confirmed != true) return;
       }
-      await item.resolveWikiEdit(widget.call, revert: revert);
+      await resolveWikiEdit(widget.rpc, item, revert: revert);
       if (identical(_mutation, mutation)) await _reload();
     } catch (error) {
       if (identical(_mutation, mutation)) setState(() => _error = error);
@@ -186,27 +188,27 @@ class _InboxDetailState extends State<InboxDetail> {
   Widget build(BuildContext context) => switch (_item.kind) {
     'wiki_batch' when _item.wikiBatch != null => WikiBatchReview(
       batch: _item.wikiBatch!,
-      call: widget.call,
-      raw: widget.raw,
+      rpc: widget.rpc,
+      events: widget.events,
       header: _reviewHeader(context),
       phone: widget.phone,
     ),
     'bot_memory' => BotMemoryReview(
-      call: widget.call,
-      raw: widget.raw,
+      rpc: widget.rpc,
+      events: widget.events,
       inboxId: _item.id,
       header: _reviewHeader(context),
     ),
     'bot_memory_broken' when _item.bot != null => BotMemoryReview(
-      call: widget.call,
-      raw: widget.raw,
+      rpc: widget.rpc,
+      events: widget.events,
       inboxId: _item.id,
       brokenBot: _item.bot,
     ),
     'decision' when _item.decisionId != null => DecisionReview(
       decision: _item.decisionId!,
-      call: widget.call,
-      raw: widget.raw,
+      rpc: widget.rpc,
+      events: widget.events,
       header: _reviewHeader(context),
     ),
     'wiki_batch' ||

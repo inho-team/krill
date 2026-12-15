@@ -2,13 +2,18 @@ import 'dart:convert';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:krill_app/editor/protocol.dart';
 import 'package:krill_app/model/agents.dart';
 import 'package:krill_app/model/machine_state.dart';
 import 'package:krill_app/model/protocol.dart';
+import 'package:krill_app/src/rust/api/inbox/views.dart';
 import 'package:krill_app/src/rust/api/session.dart';
 import 'package:krill_app/src/rust/api/watch.dart';
+import 'package:krill_app/src/rust/api/watch/event.dart';
 
 import '../support/fake_machine_watch.dart';
+import '../support/fake_session.dart';
+import '../support/term_info_json.dart';
 
 void main() {
   late FakeMachineWatch watch;
@@ -97,6 +102,45 @@ void main() {
     expect(first.disposed, isTrue);
   });
 
+  test('rpc_throws_unavailable_when_not_live', () async {
+    await emit(_state(WatchPhase.connecting, generation: 1));
+    var ran = false;
+
+    await expectLater(
+      state.rpc((session) async {
+        ran = true;
+        return 1;
+      }),
+      throwsA(isA<RpcFailure>().having((e) => e.code, 'code', -32004)),
+    );
+    expect(ran, isFalse);
+  });
+
+  test('rpc_maps_anyhow_rpc_errors', () async {
+    final fake = FakeSession()
+      ..reply<void>(
+        #pushUnregister,
+        (_) => AnyhowException('rpc:-32010:stale'),
+      );
+    watch.liveSession = fake;
+    await emit(_state(WatchPhase.live, generation: 1));
+
+    await expectLater(
+      state.rpc((session) => session.pushUnregister()),
+      throwsA(
+        isA<RpcFailure>()
+            .having((e) => e.code, 'code', -32010)
+            .having((e) => e.message, 'message', 'stale'),
+      ),
+    );
+
+    fake.reply<void>(#pushUnregister, (_) => AnyhowException('range:id:9'));
+    await expectLater(
+      state.rpc((session) => session.pushUnregister()),
+      throwsA(isA<AnyhowException>()),
+    );
+  });
+
   test('session_is_not_fetched_before_live', () async {
     await emit(_state(WatchPhase.connecting, generation: 1));
 
@@ -114,7 +158,12 @@ void main() {
     state.rawEvents.listen(events.add);
     state.reconnected.listen((_) => reconnects++);
 
-    await emit(const WatchUpdate.event('{"type":"inbox","id":1}'));
+    await emit(
+      const WatchUpdate.event(
+        raw: '{"type":"inbox","id":1}',
+        typed: WatchEvent.inbox(id: 1),
+      ),
+    );
     await emit(const WatchUpdate.reconnected());
     expect(reconnects, 0);
     await emit(_state(WatchPhase.reconnecting, generation: 1));
@@ -143,7 +192,9 @@ void main() {
       phase = state.phase;
       session = state.session;
       try {
-        result = await state.call('bots.inbox_list');
+        result = await state.rpc(
+          (session) => session.inboxList(includeDone: false),
+        );
       } catch (error) {
         result = error;
       }
@@ -156,7 +207,7 @@ void main() {
 
     expect(phase, ConnectionPhase.live);
     expect(session, same(next));
-    expect(result, {'items': <Object?>[]});
+    expect((result as InboxListView).items, isEmpty);
     expect(state.inboxBadge, isNotNull);
     // One count from the listener and one from the new badge itself; a badge
     // attached before the broadcast would have counted a second time.
@@ -168,11 +219,74 @@ void main() {
     state.rawEvents.listen(events.add);
     await emit(_state(WatchPhase.live, terms: [_term(1)]));
 
-    await emit(const WatchUpdate.event('{invalid JSON'));
+    await emit(const WatchUpdate.event(raw: '{invalid JSON'));
 
     expect(events, isEmpty);
     expect(state.lastError, isA<FormatException>());
     expect(state.phase, ConnectionPhase.live);
+  });
+
+  test(
+    'raw, typed and document streams deliver each matching event once',
+    () async {
+      final raw = <JsonObject>[];
+      final typed = <WatchEvent>[];
+      final docs = <DocEvent>[];
+      state.rawEvents.listen(raw.add);
+      state.events.listen(typed.add);
+      state.docEvents.listen(docs.add);
+
+      const git = WatchEvent.gitChanged(root: '/r');
+      await emit(
+        const WatchUpdate.event(
+          raw: '{"type":"git_changed","root":"/r"}',
+          typed: git,
+        ),
+      );
+      const doc = WatchEvent.doc(
+        path: '/r/file',
+        kind: DocEventKindView.saved,
+        version: 4,
+        dirty: false,
+        diskHash: 'saved-hash',
+      );
+      const docJson = {
+        'type': 'doc',
+        'path': '/r/file',
+        'kind': 'saved',
+        'version': 4,
+        'dirty': false,
+        'disk_hash': 'saved-hash',
+      };
+      await emit(WatchUpdate.event(raw: jsonEncode(docJson), typed: doc));
+
+      expect(raw, [
+        {'type': 'git_changed', 'root': '/r'},
+        docJson,
+      ]);
+      expect(typed, [git, doc]);
+      final saved = docs.single;
+      expect(
+        (saved.path, saved.kind, saved.version, saved.dirty, saved.diskHash),
+        ('/r/file', DocEventKind.saved, 4, false, 'saved-hash'),
+      );
+    },
+  );
+
+  test('raw_events_not_decoded_without_listener', () async {
+    final typed = <WatchEvent>[];
+    state.events.listen(typed.add);
+    await emit(_state(WatchPhase.live, terms: [_term(1)]));
+
+    await emit(
+      const WatchUpdate.event(
+        raw: '{invalid JSON',
+        typed: WatchEvent.inbox(id: 2),
+      ),
+    );
+
+    expect(state.lastError, isNull);
+    expect(typed, [const WatchEvent.inbox(id: 2)]);
   });
 
   test('inbox_badge_follows_live_phase', () async {
@@ -258,7 +372,7 @@ void main() {
         prompt: _prompt(),
       ),
     );
-    final fromJson = TermInfo.fromJson({
+    final fromJson = termInfoFromJson({
       'id': 4,
       'agent': 'codex',
       'label': 'Label',
@@ -330,11 +444,11 @@ void main() {
 
   test('group_order_and_idle_excluded_shells', () {
     final terms = [
-      TermInfo.fromJson(_jsonTerm(1, 'working')),
-      TermInfo.fromJson(_jsonTerm(2, 'idle')),
-      TermInfo.fromJson(_jsonTerm(3, 'blocked')),
-      TermInfo.fromJson(_jsonTerm(4, 'done')),
-      TermInfo.fromJson(_jsonTerm(5, 'blocked')),
+      termInfoFromJson(_jsonTerm(1, 'working')),
+      termInfoFromJson(_jsonTerm(2, 'idle')),
+      termInfoFromJson(_jsonTerm(3, 'blocked')),
+      termInfoFromJson(_jsonTerm(4, 'done')),
+      termInfoFromJson(_jsonTerm(5, 'blocked')),
       const TermInfo(id: 6),
     ];
     final groups = groupAgents(terms, {5, 6});
@@ -418,15 +532,15 @@ class _Session implements Session {
   int calls = 0;
 
   @override
-  Future<String> call({
-    required String method,
-    required String paramsJson,
-  }) async {
+  Future<InboxListView> inboxList({required bool includeDone}) async {
     calls++;
-    return switch (method) {
-      'bots.inbox_list' => '{"items":[]}',
-      _ => throw StateError(method),
-    };
+    return const InboxListView(items: []);
+  }
+
+  @override
+  Future<int> inboxOpenCount() async {
+    calls++;
+    return 0;
   }
 
   @override

@@ -67,7 +67,7 @@ class PushService {
   final GatewayClient _gateway;
   final Future<String?> Function()? _getToken;
   final File? file;
-  final _active = <String, JsonRpc>{};
+  final _active = <String, SessionRpc>{};
   final _registered = <String, _Registration>{};
   Future<void> _pending = Future.value();
   Future<void>? _loaded;
@@ -75,7 +75,7 @@ class PushService {
 
   bool get enabled => _getToken != null;
 
-  Future<void> connected(String id, JsonRpc rpc) {
+  Future<void> connected(String id, SessionRpc rpc) {
     if (!enabled) return Future.value();
     _active[id] = rpc;
     return _serialize(() async {
@@ -105,7 +105,7 @@ class PushService {
     });
   }
 
-  Future<void> removeMachine(String id, {JsonRpc? rpc}) {
+  Future<void> removeMachine(String id, {SessionRpc? rpc}) {
     if (!enabled) return Future.value();
     final connection = rpc ?? _active[id];
     _active.remove(id);
@@ -113,7 +113,7 @@ class PushService {
       final record = _registered[id];
       if (connection != null) {
         try {
-          await connection('push.unregister', const {});
+          await connection((session) => session.pushUnregister());
         } catch (_) {
           // Revoking the gateway handle also stops delivery for an offline daemon.
         }
@@ -163,10 +163,10 @@ class PushService {
     return null;
   }
 
-  Future<void> _register(String id, JsonRpc rpc) async {
-    final info = await rpc('push.info', const {});
-    final url = info['gateway'] as String?;
-    final key = info['signing_key'] as String?;
+  Future<void> _register(String id, SessionRpc rpc) async {
+    final info = await rpc((session) => session.pushInfo());
+    final url = info.gateway;
+    final key = info.signingKey;
     if (url == null ||
         key == null ||
         !RegExp(r'^[A-Za-z0-9_-]{43}$').hasMatch(key)) {
@@ -184,7 +184,7 @@ class PushService {
         .firstOrNull;
     final handle =
         shared?.handle ?? await _gateway.register(gateway, effective, key);
-    await rpc('push.register', {'handle': handle});
+    await rpc((session) => session.pushRegister(handle: handle));
     _registered[id] = _Registration(gateway, key, effective, handle);
     await _save();
     if (old != null && old.handle != handle) {

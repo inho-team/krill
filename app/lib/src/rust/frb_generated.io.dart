@@ -3,12 +3,23 @@
 
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
+import 'api/chat.dart';
+import 'api/chat/channel.dart';
+import 'api/doc.dart';
 import 'api/editor.dart';
 import 'api/editor/lsp.dart';
+import 'api/git/views.dart';
+import 'api/inbox.dart';
+import 'api/inbox/views.dart';
 import 'api/machines.dart';
+import 'api/push.dart';
 import 'api/session.dart';
+import 'api/term_size.dart';
 import 'api/terminal.dart';
 import 'api/watch.dart';
+import 'api/watch/event.dart';
+import 'api/wiki.dart';
+import 'api/wiki/views.dart';
 import 'api/wiki_share.dart';
 
 import 'dart:async';
@@ -28,6 +39,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   });
 
   CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_ChatChannelPtr => wire
+      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannelPtr;
+
+  CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_DiagnosticsPtr => wire
       ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDiagnosticsPtr;
 
@@ -44,15 +59,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
       ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSessionPtr;
 
   CrossPlatformFinalizerArg
-  get rust_arc_decrement_strong_count_SubscriptionPtr => wire
-      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSubscriptionPtr;
-
-  CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_TerminalPtr => wire
       ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminalPtr;
 
   @protected
   AnyhowException dco_decode_AnyhowException(dynamic raw);
+
+  @protected
+  ChatChannel
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannel(
+    dynamic raw,
+  );
 
   @protected
   Diagnostics
@@ -79,14 +96,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  Subscription
-  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSubscription(
+  Terminal
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminal(
     dynamic raw,
   );
 
   @protected
-  Terminal
-  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminal(
+  ChatChannel
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannel(
     dynamic raw,
   );
 
@@ -115,14 +132,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  Subscription
-  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSubscription(
+  Terminal
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminal(
     dynamic raw,
   );
 
   @protected
-  Terminal
-  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminal(
+  ChatChannel
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannel(
     dynamic raw,
   );
 
@@ -151,14 +168,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  Subscription
-  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSubscription(
+  Terminal
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminal(
     dynamic raw,
   );
 
   @protected
-  Terminal
-  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminal(
+  RustStreamSink<ChatUpdateView> dco_decode_StreamSink_chat_update_view_Sse(
     dynamic raw,
   );
 
@@ -191,6 +207,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool dco_decode_bool(dynamic raw);
 
   @protected
+  BotView dco_decode_bot_view(dynamic raw);
+
+  @protected
   Highlighter
   dco_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHighlighter(
     dynamic raw,
@@ -209,7 +228,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Base dco_decode_box_autoadd_base(dynamic raw);
 
   @protected
+  bool dco_decode_box_autoadd_bool(dynamic raw);
+
+  @protected
+  ChatRowView dco_decode_box_autoadd_chat_row_view(dynamic raw);
+
+  @protected
   Command dco_decode_box_autoadd_command(dynamic raw);
+
+  @protected
+  DecisionAnswerInput dco_decode_box_autoadd_decision_answer_input(dynamic raw);
+
+  @protected
+  GitOperationView dco_decode_box_autoadd_git_operation_view(dynamic raw);
+
+  @protected
+  HolderView dco_decode_box_autoadd_holder_view(dynamic raw);
 
   @protected
   Hover dco_decode_box_autoadd_hover(dynamic raw);
@@ -221,10 +255,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
+  JobCommitView dco_decode_box_autoadd_job_commit_view(dynamic raw);
+
+  @protected
+  JobOutcomeView dco_decode_box_autoadd_job_outcome_view(dynamic raw);
+
+  @protected
   Position dco_decode_box_autoadd_position(dynamic raw);
 
   @protected
   PrepareRename dco_decode_box_autoadd_prepare_rename(dynamic raw);
+
+  @protected
+  PullRequestView dco_decode_box_autoadd_pull_request_view(dynamic raw);
+
+  @protected
+  PushScreenView dco_decode_box_autoadd_push_screen_view(dynamic raw);
 
   @protected
   Range dco_decode_box_autoadd_range(dynamic raw);
@@ -239,7 +285,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SignatureHelp dco_decode_box_autoadd_signature_help(dynamic raw);
 
   @protected
+  SizePolicyView dco_decode_box_autoadd_size_policy_view(dynamic raw);
+
+  @protected
   TextEdit dco_decode_box_autoadd_text_edit(dynamic raw);
+
+  @protected
+  TextRangeView dco_decode_box_autoadd_text_range_view(dynamic raw);
 
   @protected
   int dco_decode_box_autoadd_u_32(dynamic raw);
@@ -248,10 +300,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BigInt dco_decode_box_autoadd_u_64(dynamic raw);
 
   @protected
+  WatchEvent dco_decode_box_autoadd_watch_event(dynamic raw);
+
+  @protected
   WatchPrompt dco_decode_box_autoadd_watch_prompt(dynamic raw);
 
   @protected
   WatchSnapshot dco_decode_box_autoadd_watch_snapshot(dynamic raw);
+
+  @protected
+  WikiAddInput dco_decode_box_autoadd_wiki_add_input(dynamic raw);
+
+  @protected
+  WikiBranch dco_decode_box_autoadd_wiki_branch(dynamic raw);
 
   @protected
   BranchChoice dco_decode_branch_choice(dynamic raw);
@@ -261,6 +322,27 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Change dco_decode_change(dynamic raw);
+
+  @protected
+  ChatItemView dco_decode_chat_item_view(dynamic raw);
+
+  @protected
+  ChatPageView dco_decode_chat_page_view(dynamic raw);
+
+  @protected
+  ChatReplyView dco_decode_chat_reply_view(dynamic raw);
+
+  @protected
+  ChatRoleView dco_decode_chat_role_view(dynamic raw);
+
+  @protected
+  ChatRowView dco_decode_chat_row_view(dynamic raw);
+
+  @protected
+  ChatUpdateView dco_decode_chat_update_view(dynamic raw);
+
+  @protected
+  CheckoutView dco_decode_checkout_view(dynamic raw);
 
   @protected
   CodeAction dco_decode_code_action(dynamic raw);
@@ -278,19 +360,94 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CompletionList dco_decode_completion_list(dynamic raw);
 
   @protected
+  DecisionAnswerInput dco_decode_decision_answer_input(dynamic raw);
+
+  @protected
+  DecisionAnswerView dco_decode_decision_answer_view(dynamic raw);
+
+  @protected
+  DecisionItemView dco_decode_decision_item_view(dynamic raw);
+
+  @protected
+  DecisionOptionView dco_decode_decision_option_view(dynamic raw);
+
+  @protected
+  DecisionPickView dco_decode_decision_pick_view(dynamic raw);
+
+  @protected
+  DecisionView dco_decode_decision_view(dynamic raw);
+
+  @protected
   Diagnostic dco_decode_diagnostic(dynamic raw);
 
   @protected
   DiagnosticCounts dco_decode_diagnostic_counts(dynamic raw);
 
   @protected
+  DocEventKindView dco_decode_doc_event_kind_view(dynamic raw);
+
+  @protected
+  DocLeaseView dco_decode_doc_lease_view(dynamic raw);
+
+  @protected
+  DocOpenView dco_decode_doc_open_view(dynamic raw);
+
+  @protected
+  DocTextView dco_decode_doc_text_view(dynamic raw);
+
+  @protected
+  DocVersionView dco_decode_doc_version_view(dynamic raw);
+
+  @protected
   EditStep dco_decode_edit_step(dynamic raw);
+
+  @protected
+  FsReadView dco_decode_fs_read_view(dynamic raw);
+
+  @protected
+  GitBranchesView dco_decode_git_branches_view(dynamic raw);
+
+  @protected
+  GitCommitView dco_decode_git_commit_view(dynamic raw);
+
+  @protected
+  GitDiffView dco_decode_git_diff_view(dynamic raw);
+
+  @protected
+  GitEntryView dco_decode_git_entry_view(dynamic raw);
+
+  @protected
+  GitJobView dco_decode_git_job_view(dynamic raw);
+
+  @protected
+  GitLogPageView dco_decode_git_log_page_view(dynamic raw);
+
+  @protected
+  GitOperationView dco_decode_git_operation_view(dynamic raw);
+
+  @protected
+  GitPrView dco_decode_git_pr_view(dynamic raw);
+
+  @protected
+  GitShowView dco_decode_git_show_view(dynamic raw);
+
+  @protected
+  GitStatusView dco_decode_git_status_view(dynamic raw);
+
+  @protected
+  HashView dco_decode_hash_view(dynamic raw);
 
   @protected
   HierarchyItem dco_decode_hierarchy_item(dynamic raw);
 
   @protected
+  HolderView dco_decode_holder_view(dynamic raw);
+
+  @protected
   HostListener dco_decode_host_listener(dynamic raw);
+
+  @protected
+  HostOfferView dco_decode_host_offer_view(dynamic raw);
 
   @protected
   HostPairing dco_decode_host_pairing(dynamic raw);
@@ -314,13 +471,31 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 dco_decode_i_64(dynamic raw);
 
   @protected
+  InboxItemView dco_decode_inbox_item_view(dynamic raw);
+
+  @protected
+  InboxListView dco_decode_inbox_list_view(dynamic raw);
+
+  @protected
   InlayHint dco_decode_inlay_hint(dynamic raw);
+
+  @protected
+  JobCommitView dco_decode_job_commit_view(dynamic raw);
+
+  @protected
+  JobOutcomeView dco_decode_job_outcome_view(dynamic raw);
+
+  @protected
+  JobStartedView dco_decode_job_started_view(dynamic raw);
 
   @protected
   LineSpans dco_decode_line_spans(dynamic raw);
 
   @protected
   List<String> dco_decode_list_String(dynamic raw);
+
+  @protected
+  List<BotView> dco_decode_list_bot_view(dynamic raw);
 
   @protected
   List<BranchChoice> dco_decode_list_branch_choice(dynamic raw);
@@ -332,6 +507,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<Change> dco_decode_list_change(dynamic raw);
 
   @protected
+  List<ChatRowView> dco_decode_list_chat_row_view(dynamic raw);
+
+  @protected
   List<CodeAction> dco_decode_list_code_action(dynamic raw);
 
   @protected
@@ -341,10 +519,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<CompletionItem> dco_decode_list_completion_item(dynamic raw);
 
   @protected
+  List<DecisionAnswerView> dco_decode_list_decision_answer_view(dynamic raw);
+
+  @protected
+  List<DecisionItemView> dco_decode_list_decision_item_view(dynamic raw);
+
+  @protected
+  List<DecisionOptionView> dco_decode_list_decision_option_view(dynamic raw);
+
+  @protected
+  List<DecisionPickView> dco_decode_list_decision_pick_view(dynamic raw);
+
+  @protected
   List<Diagnostic> dco_decode_list_diagnostic(dynamic raw);
 
   @protected
   List<EditStep> dco_decode_list_edit_step(dynamic raw);
+
+  @protected
+  List<GitCommitView> dco_decode_list_git_commit_view(dynamic raw);
+
+  @protected
+  List<GitEntryView> dco_decode_list_git_entry_view(dynamic raw);
 
   @protected
   List<HierarchyItem> dco_decode_list_hierarchy_item(dynamic raw);
@@ -353,16 +549,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<HostRow> dco_decode_list_host_row(dynamic raw);
 
   @protected
+  List<InboxItemView> dco_decode_list_inbox_item_view(dynamic raw);
+
+  @protected
   List<InlayHint> dco_decode_list_inlay_hint(dynamic raw);
 
   @protected
   List<LineSpans> dco_decode_list_line_spans(dynamic raw);
 
   @protected
+  List<LocalBranchView> dco_decode_list_local_branch_view(dynamic raw);
+
+  @protected
   List<Location> dco_decode_list_location(dynamic raw);
 
   @protected
   List<MachineInfo> dco_decode_list_machine_info(dynamic raw);
+
+  @protected
+  List<MemoryDecisionView> dco_decode_list_memory_decision_view(dynamic raw);
 
   @protected
   List<ParamRange> dco_decode_list_param_range(dynamic raw);
@@ -386,6 +591,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  List<ProposalView> dco_decode_list_proposal_view(dynamic raw);
+
+  @protected
   List<Range> dco_decode_list_range(dynamic raw);
 
   @protected
@@ -404,6 +612,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<Symbol> dco_decode_list_symbol(dynamic raw);
 
   @protected
+  List<TextChangeView> dco_decode_list_text_change_view(dynamic raw);
+
+  @protected
   List<TextEdit> dco_decode_list_text_edit(dynamic raw);
 
   @protected
@@ -413,6 +624,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<WatchTerm> dco_decode_list_watch_term(dynamic raw);
 
   @protected
+  List<WikiChangeView> dco_decode_list_wiki_change_view(dynamic raw);
+
+  @protected
+  List<WikiDismissedView> dco_decode_list_wiki_dismissed_view(dynamic raw);
+
+  @protected
+  List<WikiHitView> dco_decode_list_wiki_hit_view(dynamic raw);
+
+  @protected
+  List<WikiPageView> dco_decode_list_wiki_page_view(dynamic raw);
+
+  @protected
+  LocalBranchView dco_decode_local_branch_view(dynamic raw);
+
+  @protected
   Location dco_decode_location(dynamic raw);
 
   @protected
@@ -420,6 +646,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   MachineKind dco_decode_machine_kind(dynamic raw);
+
+  @protected
+  MemoryDecisionView dco_decode_memory_decision_view(dynamic raw);
+
+  @protected
+  MemoryView dco_decode_memory_view(dynamic raw);
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
@@ -440,7 +672,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AttachInfo? dco_decode_opt_box_autoadd_attach_info(dynamic raw);
 
   @protected
+  bool? dco_decode_opt_box_autoadd_bool(dynamic raw);
+
+  @protected
   Command? dco_decode_opt_box_autoadd_command(dynamic raw);
+
+  @protected
+  GitOperationView? dco_decode_opt_box_autoadd_git_operation_view(dynamic raw);
+
+  @protected
+  HolderView? dco_decode_opt_box_autoadd_holder_view(dynamic raw);
 
   @protected
   Hover? dco_decode_opt_box_autoadd_hover(dynamic raw);
@@ -452,7 +693,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
 
   @protected
+  JobOutcomeView? dco_decode_opt_box_autoadd_job_outcome_view(dynamic raw);
+
+  @protected
   PrepareRename? dco_decode_opt_box_autoadd_prepare_rename(dynamic raw);
+
+  @protected
+  PullRequestView? dco_decode_opt_box_autoadd_pull_request_view(dynamic raw);
+
+  @protected
+  PushScreenView? dco_decode_opt_box_autoadd_push_screen_view(dynamic raw);
 
   @protected
   Range? dco_decode_opt_box_autoadd_range(dynamic raw);
@@ -467,7 +717,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SignatureHelp? dco_decode_opt_box_autoadd_signature_help(dynamic raw);
 
   @protected
+  SizePolicyView? dco_decode_opt_box_autoadd_size_policy_view(dynamic raw);
+
+  @protected
   TextEdit? dco_decode_opt_box_autoadd_text_edit(dynamic raw);
+
+  @protected
+  TextRangeView? dco_decode_opt_box_autoadd_text_range_view(dynamic raw);
 
   @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
@@ -476,7 +732,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw);
 
   @protected
+  WatchEvent? dco_decode_opt_box_autoadd_watch_event(dynamic raw);
+
+  @protected
   WatchPrompt? dco_decode_opt_box_autoadd_watch_prompt(dynamic raw);
+
+  @protected
+  WikiBranch? dco_decode_opt_box_autoadd_wiki_branch(dynamic raw);
+
+  @protected
+  List<TextChangeView>? dco_decode_opt_list_text_change_view(dynamic raw);
 
   @protected
   OutputBatch dco_decode_output_batch(dynamic raw);
@@ -497,10 +762,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PathSummary dco_decode_path_summary(dynamic raw);
 
   @protected
+  PickOutcomeView dco_decode_pick_outcome_view(dynamic raw);
+
+  @protected
   Position dco_decode_position(dynamic raw);
 
   @protected
   PrepareRename dco_decode_prepare_rename(dynamic raw);
+
+  @protected
+  ProposalView dco_decode_proposal_view(dynamic raw);
+
+  @protected
+  PullRequestView dco_decode_pull_request_view(dynamic raw);
+
+  @protected
+  PushInfoView dco_decode_push_info_view(dynamic raw);
+
+  @protected
+  PushScreenView dco_decode_push_screen_view(dynamic raw);
 
   @protected
   Range dco_decode_range(dynamic raw);
@@ -524,6 +804,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SignatureHelp dco_decode_signature_help(dynamic raw);
 
   @protected
+  SizePolicyView dco_decode_size_policy_view(dynamic raw);
+
+  @protected
   Span dco_decode_span(dynamic raw);
 
   @protected
@@ -533,7 +816,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Symbol dco_decode_symbol(dynamic raw);
 
   @protected
+  TextChangeView dco_decode_text_change_view(dynamic raw);
+
+  @protected
   TextEdit dco_decode_text_edit(dynamic raw);
+
+  @protected
+  TextPosView dco_decode_text_pos_view(dynamic raw);
+
+  @protected
+  TextRangeView dco_decode_text_range_view(dynamic raw);
 
   @protected
   int dco_decode_u_16(dynamic raw);
@@ -554,6 +846,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BigInt dco_decode_usize(dynamic raw);
 
   @protected
+  WatchEvent dco_decode_watch_event(dynamic raw);
+
+  @protected
   WatchPhase dco_decode_watch_phase(dynamic raw);
 
   @protected
@@ -572,10 +867,46 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   WatchUpdate dco_decode_watch_update(dynamic raw);
 
   @protected
+  WikiAddInput dco_decode_wiki_add_input(dynamic raw);
+
+  @protected
+  WikiBatchResultView dco_decode_wiki_batch_result_view(dynamic raw);
+
+  @protected
+  WikiBatchView dco_decode_wiki_batch_view(dynamic raw);
+
+  @protected
+  WikiBranch dco_decode_wiki_branch(dynamic raw);
+
+  @protected
+  WikiChangeView dco_decode_wiki_change_view(dynamic raw);
+
+  @protected
+  WikiDismissedView dco_decode_wiki_dismissed_view(dynamic raw);
+
+  @protected
+  WikiHitView dco_decode_wiki_hit_view(dynamic raw);
+
+  @protected
+  WikiListView dco_decode_wiki_list_view(dynamic raw);
+
+  @protected
+  WikiPageView dco_decode_wiki_page_view(dynamic raw);
+
+  @protected
   WikiShareView dco_decode_wiki_share_view(dynamic raw);
 
   @protected
+  WikiShowView dco_decode_wiki_show_view(dynamic raw);
+
+  @protected
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
+
+  @protected
+  ChatChannel
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannel(
+    SseDeserializer deserializer,
+  );
 
   @protected
   Diagnostics
@@ -602,14 +933,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  Subscription
-  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSubscription(
+  Terminal
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminal(
     SseDeserializer deserializer,
   );
 
   @protected
-  Terminal
-  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminal(
+  ChatChannel
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannel(
     SseDeserializer deserializer,
   );
 
@@ -638,14 +969,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  Subscription
-  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSubscription(
+  Terminal
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminal(
     SseDeserializer deserializer,
   );
 
   @protected
-  Terminal
-  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminal(
+  ChatChannel
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannel(
     SseDeserializer deserializer,
   );
 
@@ -674,14 +1005,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  Subscription
-  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSubscription(
+  Terminal
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminal(
     SseDeserializer deserializer,
   );
 
   @protected
-  Terminal
-  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminal(
+  RustStreamSink<ChatUpdateView> sse_decode_StreamSink_chat_update_view_Sse(
     SseDeserializer deserializer,
   );
 
@@ -714,6 +1044,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
+  BotView sse_decode_bot_view(SseDeserializer deserializer);
+
+  @protected
   Highlighter
   sse_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHighlighter(
     SseDeserializer deserializer,
@@ -732,7 +1065,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Base sse_decode_box_autoadd_base(SseDeserializer deserializer);
 
   @protected
+  bool sse_decode_box_autoadd_bool(SseDeserializer deserializer);
+
+  @protected
+  ChatRowView sse_decode_box_autoadd_chat_row_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Command sse_decode_box_autoadd_command(SseDeserializer deserializer);
+
+  @protected
+  DecisionAnswerInput sse_decode_box_autoadd_decision_answer_input(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  GitOperationView sse_decode_box_autoadd_git_operation_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  HolderView sse_decode_box_autoadd_holder_view(SseDeserializer deserializer);
 
   @protected
   Hover sse_decode_box_autoadd_hover(SseDeserializer deserializer);
@@ -744,10 +1098,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
+  JobCommitView sse_decode_box_autoadd_job_commit_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  JobOutcomeView sse_decode_box_autoadd_job_outcome_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Position sse_decode_box_autoadd_position(SseDeserializer deserializer);
 
   @protected
   PrepareRename sse_decode_box_autoadd_prepare_rename(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PullRequestView sse_decode_box_autoadd_pull_request_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PushScreenView sse_decode_box_autoadd_push_screen_view(
     SseDeserializer deserializer,
   );
 
@@ -770,13 +1144,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  SizePolicyView sse_decode_box_autoadd_size_policy_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   TextEdit sse_decode_box_autoadd_text_edit(SseDeserializer deserializer);
+
+  @protected
+  TextRangeView sse_decode_box_autoadd_text_range_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
   BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer);
+
+  @protected
+  WatchEvent sse_decode_box_autoadd_watch_event(SseDeserializer deserializer);
 
   @protected
   WatchPrompt sse_decode_box_autoadd_watch_prompt(SseDeserializer deserializer);
@@ -787,6 +1174,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  WikiAddInput sse_decode_box_autoadd_wiki_add_input(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  WikiBranch sse_decode_box_autoadd_wiki_branch(SseDeserializer deserializer);
+
+  @protected
   BranchChoice sse_decode_branch_choice(SseDeserializer deserializer);
 
   @protected
@@ -794,6 +1189,27 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Change sse_decode_change(SseDeserializer deserializer);
+
+  @protected
+  ChatItemView sse_decode_chat_item_view(SseDeserializer deserializer);
+
+  @protected
+  ChatPageView sse_decode_chat_page_view(SseDeserializer deserializer);
+
+  @protected
+  ChatReplyView sse_decode_chat_reply_view(SseDeserializer deserializer);
+
+  @protected
+  ChatRoleView sse_decode_chat_role_view(SseDeserializer deserializer);
+
+  @protected
+  ChatRowView sse_decode_chat_row_view(SseDeserializer deserializer);
+
+  @protected
+  ChatUpdateView sse_decode_chat_update_view(SseDeserializer deserializer);
+
+  @protected
+  CheckoutView sse_decode_checkout_view(SseDeserializer deserializer);
 
   @protected
   CodeAction sse_decode_code_action(SseDeserializer deserializer);
@@ -811,19 +1227,100 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CompletionList sse_decode_completion_list(SseDeserializer deserializer);
 
   @protected
+  DecisionAnswerInput sse_decode_decision_answer_input(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  DecisionAnswerView sse_decode_decision_answer_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  DecisionItemView sse_decode_decision_item_view(SseDeserializer deserializer);
+
+  @protected
+  DecisionOptionView sse_decode_decision_option_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  DecisionPickView sse_decode_decision_pick_view(SseDeserializer deserializer);
+
+  @protected
+  DecisionView sse_decode_decision_view(SseDeserializer deserializer);
+
+  @protected
   Diagnostic sse_decode_diagnostic(SseDeserializer deserializer);
 
   @protected
   DiagnosticCounts sse_decode_diagnostic_counts(SseDeserializer deserializer);
 
   @protected
+  DocEventKindView sse_decode_doc_event_kind_view(SseDeserializer deserializer);
+
+  @protected
+  DocLeaseView sse_decode_doc_lease_view(SseDeserializer deserializer);
+
+  @protected
+  DocOpenView sse_decode_doc_open_view(SseDeserializer deserializer);
+
+  @protected
+  DocTextView sse_decode_doc_text_view(SseDeserializer deserializer);
+
+  @protected
+  DocVersionView sse_decode_doc_version_view(SseDeserializer deserializer);
+
+  @protected
   EditStep sse_decode_edit_step(SseDeserializer deserializer);
+
+  @protected
+  FsReadView sse_decode_fs_read_view(SseDeserializer deserializer);
+
+  @protected
+  GitBranchesView sse_decode_git_branches_view(SseDeserializer deserializer);
+
+  @protected
+  GitCommitView sse_decode_git_commit_view(SseDeserializer deserializer);
+
+  @protected
+  GitDiffView sse_decode_git_diff_view(SseDeserializer deserializer);
+
+  @protected
+  GitEntryView sse_decode_git_entry_view(SseDeserializer deserializer);
+
+  @protected
+  GitJobView sse_decode_git_job_view(SseDeserializer deserializer);
+
+  @protected
+  GitLogPageView sse_decode_git_log_page_view(SseDeserializer deserializer);
+
+  @protected
+  GitOperationView sse_decode_git_operation_view(SseDeserializer deserializer);
+
+  @protected
+  GitPrView sse_decode_git_pr_view(SseDeserializer deserializer);
+
+  @protected
+  GitShowView sse_decode_git_show_view(SseDeserializer deserializer);
+
+  @protected
+  GitStatusView sse_decode_git_status_view(SseDeserializer deserializer);
+
+  @protected
+  HashView sse_decode_hash_view(SseDeserializer deserializer);
 
   @protected
   HierarchyItem sse_decode_hierarchy_item(SseDeserializer deserializer);
 
   @protected
+  HolderView sse_decode_holder_view(SseDeserializer deserializer);
+
+  @protected
   HostListener sse_decode_host_listener(SseDeserializer deserializer);
+
+  @protected
+  HostOfferView sse_decode_host_offer_view(SseDeserializer deserializer);
 
   @protected
   HostPairing sse_decode_host_pairing(SseDeserializer deserializer);
@@ -847,13 +1344,31 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
 
   @protected
+  InboxItemView sse_decode_inbox_item_view(SseDeserializer deserializer);
+
+  @protected
+  InboxListView sse_decode_inbox_list_view(SseDeserializer deserializer);
+
+  @protected
   InlayHint sse_decode_inlay_hint(SseDeserializer deserializer);
+
+  @protected
+  JobCommitView sse_decode_job_commit_view(SseDeserializer deserializer);
+
+  @protected
+  JobOutcomeView sse_decode_job_outcome_view(SseDeserializer deserializer);
+
+  @protected
+  JobStartedView sse_decode_job_started_view(SseDeserializer deserializer);
 
   @protected
   LineSpans sse_decode_line_spans(SseDeserializer deserializer);
 
   @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
+
+  @protected
+  List<BotView> sse_decode_list_bot_view(SseDeserializer deserializer);
 
   @protected
   List<BranchChoice> sse_decode_list_branch_choice(
@@ -867,6 +1382,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<Change> sse_decode_list_change(SseDeserializer deserializer);
 
   @protected
+  List<ChatRowView> sse_decode_list_chat_row_view(SseDeserializer deserializer);
+
+  @protected
   List<CodeAction> sse_decode_list_code_action(SseDeserializer deserializer);
 
   @protected
@@ -878,10 +1396,40 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<DecisionAnswerView> sse_decode_list_decision_answer_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<DecisionItemView> sse_decode_list_decision_item_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<DecisionOptionView> sse_decode_list_decision_option_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<DecisionPickView> sse_decode_list_decision_pick_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<Diagnostic> sse_decode_list_diagnostic(SseDeserializer deserializer);
 
   @protected
   List<EditStep> sse_decode_list_edit_step(SseDeserializer deserializer);
+
+  @protected
+  List<GitCommitView> sse_decode_list_git_commit_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<GitEntryView> sse_decode_list_git_entry_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<HierarchyItem> sse_decode_list_hierarchy_item(
@@ -892,16 +1440,31 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<HostRow> sse_decode_list_host_row(SseDeserializer deserializer);
 
   @protected
+  List<InboxItemView> sse_decode_list_inbox_item_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<InlayHint> sse_decode_list_inlay_hint(SseDeserializer deserializer);
 
   @protected
   List<LineSpans> sse_decode_list_line_spans(SseDeserializer deserializer);
 
   @protected
+  List<LocalBranchView> sse_decode_list_local_branch_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<Location> sse_decode_list_location(SseDeserializer deserializer);
 
   @protected
   List<MachineInfo> sse_decode_list_machine_info(SseDeserializer deserializer);
+
+  @protected
+  List<MemoryDecisionView> sse_decode_list_memory_decision_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<ParamRange> sse_decode_list_param_range(SseDeserializer deserializer);
@@ -925,6 +1488,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
+  List<ProposalView> sse_decode_list_proposal_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<Range> sse_decode_list_range(SseDeserializer deserializer);
 
   @protected
@@ -943,6 +1511,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<Symbol> sse_decode_list_symbol(SseDeserializer deserializer);
 
   @protected
+  List<TextChangeView> sse_decode_list_text_change_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<TextEdit> sse_decode_list_text_edit(SseDeserializer deserializer);
 
   @protected
@@ -954,6 +1527,27 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<WatchTerm> sse_decode_list_watch_term(SseDeserializer deserializer);
 
   @protected
+  List<WikiChangeView> sse_decode_list_wiki_change_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<WikiDismissedView> sse_decode_list_wiki_dismissed_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<WikiHitView> sse_decode_list_wiki_hit_view(SseDeserializer deserializer);
+
+  @protected
+  List<WikiPageView> sse_decode_list_wiki_page_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LocalBranchView sse_decode_local_branch_view(SseDeserializer deserializer);
+
+  @protected
   Location sse_decode_location(SseDeserializer deserializer);
 
   @protected
@@ -961,6 +1555,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   MachineKind sse_decode_machine_kind(SseDeserializer deserializer);
+
+  @protected
+  MemoryDecisionView sse_decode_memory_decision_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  MemoryView sse_decode_memory_view(SseDeserializer deserializer);
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
@@ -983,7 +1585,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer);
+
+  @protected
   Command? sse_decode_opt_box_autoadd_command(SseDeserializer deserializer);
+
+  @protected
+  GitOperationView? sse_decode_opt_box_autoadd_git_operation_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  HolderView? sse_decode_opt_box_autoadd_holder_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   Hover? sse_decode_opt_box_autoadd_hover(SseDeserializer deserializer);
@@ -995,7 +1610,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
+  JobOutcomeView? sse_decode_opt_box_autoadd_job_outcome_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   PrepareRename? sse_decode_opt_box_autoadd_prepare_rename(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PullRequestView? sse_decode_opt_box_autoadd_pull_request_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PushScreenView? sse_decode_opt_box_autoadd_push_screen_view(
     SseDeserializer deserializer,
   );
 
@@ -1018,7 +1648,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  SizePolicyView? sse_decode_opt_box_autoadd_size_policy_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   TextEdit? sse_decode_opt_box_autoadd_text_edit(SseDeserializer deserializer);
+
+  @protected
+  TextRangeView? sse_decode_opt_box_autoadd_text_range_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
@@ -1027,7 +1667,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer);
 
   @protected
+  WatchEvent? sse_decode_opt_box_autoadd_watch_event(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   WatchPrompt? sse_decode_opt_box_autoadd_watch_prompt(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  WikiBranch? sse_decode_opt_box_autoadd_wiki_branch(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<TextChangeView>? sse_decode_opt_list_text_change_view(
     SseDeserializer deserializer,
   );
 
@@ -1050,10 +1705,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PathSummary sse_decode_path_summary(SseDeserializer deserializer);
 
   @protected
+  PickOutcomeView sse_decode_pick_outcome_view(SseDeserializer deserializer);
+
+  @protected
   Position sse_decode_position(SseDeserializer deserializer);
 
   @protected
   PrepareRename sse_decode_prepare_rename(SseDeserializer deserializer);
+
+  @protected
+  ProposalView sse_decode_proposal_view(SseDeserializer deserializer);
+
+  @protected
+  PullRequestView sse_decode_pull_request_view(SseDeserializer deserializer);
+
+  @protected
+  PushInfoView sse_decode_push_info_view(SseDeserializer deserializer);
+
+  @protected
+  PushScreenView sse_decode_push_screen_view(SseDeserializer deserializer);
 
   @protected
   Range sse_decode_range(SseDeserializer deserializer);
@@ -1077,6 +1747,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SignatureHelp sse_decode_signature_help(SseDeserializer deserializer);
 
   @protected
+  SizePolicyView sse_decode_size_policy_view(SseDeserializer deserializer);
+
+  @protected
   Span sse_decode_span(SseDeserializer deserializer);
 
   @protected
@@ -1086,7 +1759,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Symbol sse_decode_symbol(SseDeserializer deserializer);
 
   @protected
+  TextChangeView sse_decode_text_change_view(SseDeserializer deserializer);
+
+  @protected
   TextEdit sse_decode_text_edit(SseDeserializer deserializer);
+
+  @protected
+  TextPosView sse_decode_text_pos_view(SseDeserializer deserializer);
+
+  @protected
+  TextRangeView sse_decode_text_range_view(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_16(SseDeserializer deserializer);
@@ -1105,6 +1787,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt sse_decode_usize(SseDeserializer deserializer);
+
+  @protected
+  WatchEvent sse_decode_watch_event(SseDeserializer deserializer);
 
   @protected
   WatchPhase sse_decode_watch_phase(SseDeserializer deserializer);
@@ -1127,11 +1812,52 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   WatchUpdate sse_decode_watch_update(SseDeserializer deserializer);
 
   @protected
+  WikiAddInput sse_decode_wiki_add_input(SseDeserializer deserializer);
+
+  @protected
+  WikiBatchResultView sse_decode_wiki_batch_result_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  WikiBatchView sse_decode_wiki_batch_view(SseDeserializer deserializer);
+
+  @protected
+  WikiBranch sse_decode_wiki_branch(SseDeserializer deserializer);
+
+  @protected
+  WikiChangeView sse_decode_wiki_change_view(SseDeserializer deserializer);
+
+  @protected
+  WikiDismissedView sse_decode_wiki_dismissed_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  WikiHitView sse_decode_wiki_hit_view(SseDeserializer deserializer);
+
+  @protected
+  WikiListView sse_decode_wiki_list_view(SseDeserializer deserializer);
+
+  @protected
+  WikiPageView sse_decode_wiki_page_view(SseDeserializer deserializer);
+
+  @protected
   WikiShareView sse_decode_wiki_share_view(SseDeserializer deserializer);
+
+  @protected
+  WikiShowView sse_decode_wiki_show_view(SseDeserializer deserializer);
 
   @protected
   void sse_encode_AnyhowException(
     AnyhowException self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannel(
+    ChatChannel self,
     SseSerializer serializer,
   );
 
@@ -1165,15 +1891,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
-  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSubscription(
-    Subscription self,
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminal(
+    Terminal self,
     SseSerializer serializer,
   );
 
   @protected
   void
-  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminal(
-    Terminal self,
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannel(
+    ChatChannel self,
     SseSerializer serializer,
   );
 
@@ -1207,15 +1933,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
-  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSubscription(
-    Subscription self,
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminal(
+    Terminal self,
     SseSerializer serializer,
   );
 
   @protected
   void
-  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminal(
-    Terminal self,
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannel(
+    ChatChannel self,
     SseSerializer serializer,
   );
 
@@ -1249,15 +1975,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
-  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSubscription(
-    Subscription self,
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminal(
+    Terminal self,
     SseSerializer serializer,
   );
 
   @protected
-  void
-  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminal(
-    Terminal self,
+  void sse_encode_StreamSink_chat_update_view_Sse(
+    RustStreamSink<ChatUpdateView> self,
     SseSerializer serializer,
   );
 
@@ -1295,6 +2020,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
+  void sse_encode_bot_view(BotView self, SseSerializer serializer);
+
+  @protected
   void
   sse_encode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHighlighter(
     Highlighter self,
@@ -1318,7 +2046,34 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_base(Base self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_chat_row_view(
+    ChatRowView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_command(Command self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_decision_answer_input(
+    DecisionAnswerInput self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_git_operation_view(
+    GitOperationView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_holder_view(
+    HolderView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_hover(Hover self, SseSerializer serializer);
@@ -1333,11 +2088,35 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_job_commit_view(
+    JobCommitView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_job_outcome_view(
+    JobOutcomeView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_position(Position self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_prepare_rename(
     PrepareRename self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_pull_request_view(
+    PullRequestView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_push_screen_view(
+    PushScreenView self,
     SseSerializer serializer,
   );
 
@@ -1363,8 +2142,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_size_policy_view(
+    SizePolicyView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_text_edit(
     TextEdit self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_text_range_view(
+    TextRangeView self,
     SseSerializer serializer,
   );
 
@@ -1373,6 +2164,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_watch_event(
+    WatchEvent self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_watch_prompt(
@@ -1387,6 +2184,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_wiki_add_input(
+    WikiAddInput self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_wiki_branch(
+    WikiBranch self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_branch_choice(BranchChoice self, SseSerializer serializer);
 
   @protected
@@ -1394,6 +2203,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_change(Change self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_chat_item_view(ChatItemView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_chat_page_view(ChatPageView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_chat_reply_view(ChatReplyView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_chat_role_view(ChatRoleView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_chat_row_view(ChatRowView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_chat_update_view(
+    ChatUpdateView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_checkout_view(CheckoutView self, SseSerializer serializer);
 
   @protected
   void sse_encode_code_action(CodeAction self, SseSerializer serializer);
@@ -1417,6 +2250,39 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_decision_answer_input(
+    DecisionAnswerInput self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_decision_answer_view(
+    DecisionAnswerView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_decision_item_view(
+    DecisionItemView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_decision_option_view(
+    DecisionOptionView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_decision_pick_view(
+    DecisionPickView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_decision_view(DecisionView self, SseSerializer serializer);
+
+  @protected
   void sse_encode_diagnostic(Diagnostic self, SseSerializer serializer);
 
   @protected
@@ -1426,13 +2292,85 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_doc_event_kind_view(
+    DocEventKindView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_doc_lease_view(DocLeaseView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_doc_open_view(DocOpenView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_doc_text_view(DocTextView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_doc_version_view(
+    DocVersionView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_edit_step(EditStep self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_fs_read_view(FsReadView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_git_branches_view(
+    GitBranchesView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_git_commit_view(GitCommitView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_git_diff_view(GitDiffView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_git_entry_view(GitEntryView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_git_job_view(GitJobView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_git_log_page_view(
+    GitLogPageView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_git_operation_view(
+    GitOperationView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_git_pr_view(GitPrView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_git_show_view(GitShowView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_git_status_view(GitStatusView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_hash_view(HashView self, SseSerializer serializer);
 
   @protected
   void sse_encode_hierarchy_item(HierarchyItem self, SseSerializer serializer);
 
   @protected
+  void sse_encode_holder_view(HolderView self, SseSerializer serializer);
+
+  @protected
   void sse_encode_host_listener(HostListener self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_host_offer_view(HostOfferView self, SseSerializer serializer);
 
   @protected
   void sse_encode_host_pairing(HostPairing self, SseSerializer serializer);
@@ -1456,13 +2394,37 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
 
   @protected
+  void sse_encode_inbox_item_view(InboxItemView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_inbox_list_view(InboxListView self, SseSerializer serializer);
+
+  @protected
   void sse_encode_inlay_hint(InlayHint self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_job_commit_view(JobCommitView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_job_outcome_view(
+    JobOutcomeView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_job_started_view(
+    JobStartedView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_line_spans(LineSpans self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_bot_view(List<BotView> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_branch_choice(
@@ -1475,6 +2437,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_change(List<Change> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_chat_row_view(
+    List<ChatRowView> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_code_action(
@@ -1492,6 +2460,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_decision_answer_view(
+    List<DecisionAnswerView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_decision_item_view(
+    List<DecisionItemView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_decision_option_view(
+    List<DecisionOptionView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_decision_pick_view(
+    List<DecisionPickView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_diagnostic(
     List<Diagnostic> self,
     SseSerializer serializer,
@@ -1501,6 +2493,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_edit_step(List<EditStep> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_git_commit_view(
+    List<GitCommitView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_git_entry_view(
+    List<GitEntryView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_hierarchy_item(
     List<HierarchyItem> self,
     SseSerializer serializer,
@@ -1508,6 +2512,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_host_row(List<HostRow> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_inbox_item_view(
+    List<InboxItemView> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_inlay_hint(
@@ -1522,11 +2532,23 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_local_branch_view(
+    List<LocalBranchView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_location(List<Location> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_machine_info(
     List<MachineInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_memory_decision_view(
+    List<MemoryDecisionView> self,
     SseSerializer serializer,
   );
 
@@ -1567,6 +2589,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_proposal_view(
+    List<ProposalView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_range(List<Range> self, SseSerializer serializer);
 
   @protected
@@ -1594,6 +2622,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_symbol(List<Symbol> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_text_change_view(
+    List<TextChangeView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_text_edit(List<TextEdit> self, SseSerializer serializer);
 
   @protected
@@ -1609,6 +2643,36 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_wiki_change_view(
+    List<WikiChangeView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_wiki_dismissed_view(
+    List<WikiDismissedView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_wiki_hit_view(
+    List<WikiHitView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_wiki_page_view(
+    List<WikiPageView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_local_branch_view(
+    LocalBranchView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_location(Location self, SseSerializer serializer);
 
   @protected
@@ -1616,6 +2680,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_machine_kind(MachineKind self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_memory_decision_view(
+    MemoryDecisionView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_memory_view(MemoryView self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
@@ -1641,8 +2714,23 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_box_autoadd_command(
     Command? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_git_operation_view(
+    GitOperationView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_holder_view(
+    HolderView? self,
     SseSerializer serializer,
   );
 
@@ -1659,8 +2747,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_job_outcome_view(
+    JobOutcomeView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_prepare_rename(
     PrepareRename? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_pull_request_view(
+    PullRequestView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_push_screen_view(
+    PushScreenView? self,
     SseSerializer serializer,
   );
 
@@ -1686,8 +2792,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_size_policy_view(
+    SizePolicyView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_text_edit(
     TextEdit? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_text_range_view(
+    TextRangeView? self,
     SseSerializer serializer,
   );
 
@@ -1698,8 +2816,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_watch_event(
+    WatchEvent? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_watch_prompt(
     WatchPrompt? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_wiki_branch(
+    WikiBranch? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_list_text_change_view(
+    List<TextChangeView>? self,
     SseSerializer serializer,
   );
 
@@ -1725,10 +2861,34 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_path_summary(PathSummary self, SseSerializer serializer);
 
   @protected
+  void sse_encode_pick_outcome_view(
+    PickOutcomeView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_position(Position self, SseSerializer serializer);
 
   @protected
   void sse_encode_prepare_rename(PrepareRename self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_proposal_view(ProposalView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_pull_request_view(
+    PullRequestView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_push_info_view(PushInfoView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_push_screen_view(
+    PushScreenView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_range(Range self, SseSerializer serializer);
@@ -1758,6 +2918,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_signature_help(SignatureHelp self, SseSerializer serializer);
 
   @protected
+  void sse_encode_size_policy_view(
+    SizePolicyView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_span(Span self, SseSerializer serializer);
 
   @protected
@@ -1767,7 +2933,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_symbol(Symbol self, SseSerializer serializer);
 
   @protected
+  void sse_encode_text_change_view(
+    TextChangeView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_text_edit(TextEdit self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_text_pos_view(TextPosView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_text_range_view(TextRangeView self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_16(int self, SseSerializer serializer);
@@ -1786,6 +2964,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_usize(BigInt self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_watch_event(WatchEvent self, SseSerializer serializer);
 
   @protected
   void sse_encode_watch_phase(WatchPhase self, SseSerializer serializer);
@@ -1809,7 +2990,46 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_watch_update(WatchUpdate self, SseSerializer serializer);
 
   @protected
+  void sse_encode_wiki_add_input(WikiAddInput self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_wiki_batch_result_view(
+    WikiBatchResultView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_wiki_batch_view(WikiBatchView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_wiki_branch(WikiBranch self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_wiki_change_view(
+    WikiChangeView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_wiki_dismissed_view(
+    WikiDismissedView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_wiki_hit_view(WikiHitView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_wiki_list_view(WikiListView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_wiki_page_view(WikiPageView self, SseSerializer serializer);
+
+  @protected
   void sse_encode_wiki_share_view(WikiShareView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_wiki_show_view(WikiShowView self, SseSerializer serializer);
 }
 
 // Section: wire_class
@@ -1825,6 +3045,40 @@ class RustLibWire implements BaseWire {
   /// The symbols are looked up in [dynamicLibrary].
   RustLibWire(ffi.DynamicLibrary dynamicLibrary)
     : _lookup = dynamicLibrary.lookup;
+
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannel(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannel(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannelPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_krill_app_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannel',
+      );
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannel =
+      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannelPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannel(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannel(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannelPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_krill_app_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannel',
+      );
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannel =
+      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChatChannelPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
 
   void
   rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDiagnostics(
@@ -1960,40 +3214,6 @@ class RustLibWire implements BaseWire {
       );
   late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSession =
       _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSessionPtr
-          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
-
-  void
-  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSubscription(
-    ffi.Pointer<ffi.Void> ptr,
-  ) {
-    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSubscription(
-      ptr,
-    );
-  }
-
-  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSubscriptionPtr =
-      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
-        'frbgen_krill_app_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSubscription',
-      );
-  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSubscription =
-      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSubscriptionPtr
-          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
-
-  void
-  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSubscription(
-    ffi.Pointer<ffi.Void> ptr,
-  ) {
-    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSubscription(
-      ptr,
-    );
-  }
-
-  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSubscriptionPtr =
-      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
-        'frbgen_krill_app_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSubscription',
-      );
-  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSubscription =
-      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSubscriptionPtr
           .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
 
   void

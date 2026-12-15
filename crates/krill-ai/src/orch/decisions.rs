@@ -4,7 +4,10 @@ use std::collections::{BTreeMap, HashSet, btree_map::Entry};
 
 use krill_protocol::{
     errors,
-    orch::{DecisionAnswer, DecisionDraft, DecisionItem, DecisionPick, MessageType},
+    orch::{
+        DecisionAnswer, DecisionAnswerValue, DecisionDraft, DecisionItem, DecisionPick,
+        DecisionState, DecisionView, MessageType,
+    },
 };
 use rusqlite::{
     OptionalExtension, Row, Transaction,
@@ -90,6 +93,47 @@ pub struct Decision {
     pub updated_at: i64,
     /// Monotonic version of the questions, answers, and status.
     pub version: i64,
+}
+
+impl From<DecisionStatus> for DecisionState {
+    fn from(status: DecisionStatus) -> Self {
+        match status {
+            DecisionStatus::Open => Self::Open,
+            DecisionStatus::Answered => Self::Answered,
+            DecisionStatus::Cancelled => Self::Cancelled,
+        }
+    }
+}
+
+impl From<Answer> for DecisionAnswerValue {
+    fn from(answer: Answer) -> Self {
+        match answer {
+            Answer::Choice(key) => Self::Choice(key),
+            Answer::Text(text) => Self::Text(text),
+        }
+    }
+}
+
+impl From<Decision> for DecisionView {
+    fn from(decision: Decision) -> Self {
+        Self {
+            id: decision.id,
+            run_id: decision.run_id,
+            status: decision.status.into(),
+            title: decision.title,
+            items: decision.items,
+            answers: decision
+                .answers
+                .into_iter()
+                .map(|(number, answer)| (number, answer.into()))
+                .collect(),
+            inbox_id: decision.inbox_id,
+            message_seq: decision.message_seq,
+            created_at: decision.created_at,
+            updated_at: decision.updated_at,
+            version: decision.version,
+        }
+    }
 }
 
 /// The result of saving one or more answers.

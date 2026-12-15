@@ -540,7 +540,7 @@ class _DesktopShellState extends State<DesktopShell> {
         ? Platform.environment['SHELL'] ?? '/bin/sh'
         : '/bin/sh';
     try {
-      final response = await callOnce(
+      final response = await callOnceJson(
         _machine.call,
         'term.run_idempotent',
         (_) => {
@@ -1452,10 +1452,11 @@ class _DesktopShellState extends State<DesktopShell> {
                 kind: kind,
                 space: space,
                 call: _machine.call,
+                rpc: _machine.rpc,
                 branch: _branch,
                 firstFocus: _panelFocus,
                 refresh: _panelRefresh,
-                rawEvents: _machine.rawEvents,
+                events: _machine.events,
                 reconnected: _machine.reconnected,
                 onScmNotice: _showScmNotice,
                 editorBody: switch ((kind, _intel)) {

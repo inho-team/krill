@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
+    show AnyhowException;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:krill_app/l10n/app_localizations.dart';
 import 'package:krill_app/l10n/delegates.dart';
@@ -9,9 +11,13 @@ import 'package:krill_app/mobile/fleet.dart';
 import 'package:krill_app/mobile/machines_store.dart';
 import 'package:krill_app/model/machine_state.dart';
 import 'package:krill_app/model/protocol.dart';
+import 'package:krill_app/src/rust/api/chat.dart';
+import 'package:krill_app/src/rust/api/chat/channel.dart';
 import 'package:krill_app/src/rust/api/machines.dart';
 import 'package:krill_app/src/rust/api/session.dart' show Session;
 import 'package:material_ui/material_ui.dart';
+
+import '../support/fake_session.dart';
 
 const _server = MachineInfo(
   id: 'host',
@@ -28,15 +34,48 @@ class _Machine extends MachineState {
   _Machine(
     this.options, {
     this.failure,
-    this.receipt = const {'confirmed': true},
+    this.receipt = const ChatReplyView(confirmed: true),
     this.history,
     this.online = true,
-  }) : super(watch: () => throw StateError('fixture'));
+  }) : super(watch: () => throw StateError('fixture')) {
+    _fake
+      ..reply<ChatPageView>(#chatHistory, (call) {
+        if (history == null) {
+          return const RpcFailure(-32601, 'method_not_found');
+        }
+        return history!(call.namedArguments[#before] as int?);
+      })
+      ..reply<void>(#promptAnswer, (call) {
+        calls.add((
+          'prompt.answer',
+          {
+            'id': call.namedArguments[#id],
+            'index': call.namedArguments[#index],
+            'expect': call.namedArguments[#expect],
+          },
+        ));
+        return failure;
+      })
+      ..reply<ChatReplyView>(#chatReply, (call) {
+        calls.add((
+          'chat.reply',
+          {
+            'id': call.namedArguments[#id],
+            'text': call.namedArguments[#text],
+            'confirm': call.namedArguments[#confirm],
+          },
+        ));
+        return failure ?? receipt;
+      })
+      ..reply<void>(#sendBytes, (call) => failure)
+      ..reply<void>(#termSizeReclaim, (call) => failure);
+  }
 
   final List<PromptOption> options;
   Exception? failure;
-  final JsonObject receipt;
-  final Future<JsonObject> Function(JsonObject)? history;
+  final ChatReplyView receipt;
+  final FutureOr<ChatPageView> Function(int? before)? history;
+  final _fake = FakeSession();
   bool online;
   int statusSeq = 1;
   final calls = <(String, JsonObject)>[];
@@ -82,22 +121,20 @@ class _Machine extends MachineState {
   }
 
   @override
-  Future<JsonObject> call(String method, [JsonObject params = const {}]) async {
-    if (method == 'chat.history') {
-      if (history case final load?) return load(params);
-      throw const RpcFailure(-32601, 'method_not_found');
-    }
-    calls.add((method, params));
-    if (failure case final failure?) throw failure;
-    return receipt;
-  }
+  Future<T> rpc<T>(Future<T> Function(Session session) body) => body(_fake);
 }
+
+ChatRowView _row(int id) => ChatRowView(
+  cursor: id,
+  item: ChatItemView.message(role: ChatRoleView.assistant, text: 'Message $id'),
+  truncated: false,
+);
 
 Future<void> _mount(
   WidgetTester tester,
   _Machine machine, {
   String? appDir,
-  Future<ChatFeed> Function(Session?, BigInt?)? openChat,
+  Future<ChatFeed> Function(Session?, int?)? openChat,
 }) async {
   final store = MachinesStore(
     appDir: appDir,
@@ -278,27 +315,22 @@ void main() {
   testWidgets(
     'scrolling to the top pages before the cursor without moving the visible row',
     (tester) async {
-      JsonObject row(int id) => {
-        'cursor': id,
-        'item': {'type': 'message', 'role': 'assistant', 'text': 'Message $id'},
-      };
-      final older = Completer<JsonObject>();
+      final older = Completer<ChatPageView>();
       final requests = <int?>[];
       final machine = _Machine(
         [],
-        history: (params) async {
-          final before = params['before'] as int?;
+        history: (before) {
           requests.add(before);
           if (before != null) return older.future;
-          return {
-            'entries': [for (var id = 21; id <= 60; id++) row(id)],
-            'before': 21,
-            'resume': 60,
-            'session': 'fixture',
-          };
+          return ChatPageView(
+            entries: [for (var id = 21; id <= 60; id++) _row(id)],
+            before: 21,
+            resume: 60,
+            session: 'fixture',
+          );
         },
       );
-      final cursors = <BigInt?>[];
+      final cursors = <int?>[];
       await _mount(
         tester,
         machine,
@@ -308,7 +340,7 @@ void main() {
         },
       );
       expect(requests, [null]);
-      expect(cursors, [BigInt.from(60)]);
+      expect(cursors, [60]);
       expect(find.text('Message 60'), findsOneWidget);
 
       final scrollable = find.descendant(
@@ -323,12 +355,13 @@ void main() {
       expect(requests, [null, 21]);
       final anchor = find.text('Message 21');
       final y = tester.getTopLeft(anchor).dy;
-      older.complete({
-        'entries': [for (var id = 1; id <= 20; id++) row(id)],
-        'before': null,
-        'resume': 20,
-        'session': 'fixture',
-      });
+      older.complete(
+        ChatPageView(
+          entries: [for (var id = 1; id <= 20; id++) _row(id)],
+          resume: 20,
+          session: 'fixture',
+        ),
+      );
       await tester.pumpAndSettle();
       expect(tester.getTopLeft(anchor).dy, closeTo(y, 1));
       expect(position.maxScrollExtent, greaterThan(position.pixels));
@@ -341,26 +374,15 @@ void main() {
       final requests = <int?>[];
       final machine = _Machine(
         [],
-        history: (params) async {
-          final before = params['before'] as int?;
+        history: (before) {
           requests.add(before);
           final end = (before ?? 1001) - 1;
-          return {
-            'entries': [
-              for (var id = end - 199; id <= end; id++)
-                {
-                  'cursor': id,
-                  'item': {
-                    'type': 'message',
-                    'role': 'assistant',
-                    'text': 'Message $id',
-                  },
-                },
-            ],
-            'before': end > 200 ? end - 199 : null,
-            'resume': end,
-            'session': 'fixture',
-          };
+          return ChatPageView(
+            entries: [for (var id = end - 199; id <= end; id++) _row(id)],
+            before: end > 200 ? end - 199 : null,
+            resume: end,
+            session: 'fixture',
+          );
         },
       );
       await _mount(tester, machine);
@@ -398,6 +420,156 @@ void main() {
     },
   );
 
+  testWidgets('history_skips_unknown_items_and_keeps_tool_rows', (
+    tester,
+  ) async {
+    final machine = _Machine(
+      [],
+      history: (_) => ChatPageView(
+        entries: [
+          _row(1),
+          const ChatRowView(
+            cursor: 2,
+            item: ChatItemView.unknown(kind: 'hologram'),
+            truncated: false,
+          ),
+          const ChatRowView(
+            cursor: 3,
+            item: ChatItemView.toolCall(name: 'Bash', summary: 'ls'),
+            truncated: false,
+          ),
+        ],
+        resume: 3,
+        session: 'fixture',
+      ),
+    );
+    await _mount(tester, machine);
+    expect(find.text('Message 1'), findsOneWidget);
+    expect(find.text('Bash: ls'), findsOneWidget);
+    expect(find.byType(ExpansionTile), findsOneWidget);
+  });
+
+  testWidgets('live_items_with_odd_roles_and_missing_fields_still_render', (
+    tester,
+  ) async {
+    final updates = StreamController<ChatUpdateView>();
+    addTearDown(updates.close);
+    await _mount(
+      tester,
+      _Machine(
+        [],
+        history: (_) =>
+            ChatPageView(entries: [_row(1)], resume: 1, session: 'fixture'),
+      ),
+      openChat: (_, _) async => ChatFeed(updates.stream, () async {}),
+    );
+    // Rust reads odd roles as assistant and missing fields as empty
+    // (chat_update_reads_entries_like_history_rows); these are its results.
+    updates.add(
+      const ChatUpdateView.entry(
+        ChatRowView(
+          cursor: 2,
+          item: ChatItemView.message(
+            role: ChatRoleView.assistant,
+            text: 'odd role',
+          ),
+          truncated: false,
+        ),
+      ),
+    );
+    updates.add(
+      const ChatUpdateView.entry(
+        ChatRowView(
+          cursor: 3,
+          item: ChatItemView.toolCall(name: '', summary: ''),
+          truncated: false,
+        ),
+      ),
+    );
+    updates.add(
+      const ChatUpdateView.entry(
+        ChatRowView(
+          cursor: 4,
+          item: ChatItemView.unknown(kind: ''),
+          truncated: false,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Message 1'), findsOneWidget);
+    expect(find.text('odd role'), findsOneWidget);
+    expect(find.byType(ExpansionTile), findsOneWidget);
+  });
+
+  testWidgets('malformed_live_entry_is_skipped_and_feed_continues', (
+    tester,
+  ) async {
+    final updates = StreamController<ChatUpdateView>();
+    addTearDown(updates.close);
+    await _mount(
+      tester,
+      _Machine(
+        [],
+        history: (_) =>
+            ChatPageView(entries: [_row(1)], resume: 1, session: 'fixture'),
+      ),
+      openChat: (_, _) async => ChatFeed(updates.stream, () async {}),
+    );
+    updates.add(
+      const ChatUpdateView.skipped(
+        reason: 'decode:chat.subscribe:missing field',
+      ),
+    );
+    updates.add(
+      const ChatUpdateView.entry(
+        ChatRowView(
+          cursor: 2,
+          item: ChatItemView.message(
+            role: ChatRoleView.assistant,
+            text: 'after bad row',
+          ),
+          truncated: false,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('after bad row'), findsOneWidget);
+    expect(find.text('Couldn’t open the conversation history'), findsNothing);
+  });
+
+  testWidgets('closed_live_feed_still_offers_reopening', (tester) async {
+    final updates = StreamController<ChatUpdateView>();
+    addTearDown(updates.close);
+    await _mount(
+      tester,
+      _Machine(
+        [],
+        history: (_) =>
+            ChatPageView(entries: [_row(1)], resume: 1, session: 'fixture'),
+      ),
+      openChat: (_, _) async => ChatFeed(updates.stream, () async {}),
+    );
+    updates.addError(AnyhowException('closed:connection reset'));
+    await tester.pumpAndSettle();
+    expect(find.text('Couldn’t open the conversation history'), findsOneWidget);
+  });
+
+  testWidgets('history_page_without_resume_shows_unavailable', (tester) async {
+    final machine = _Machine(
+      [],
+      history: (_) => ChatPageView(entries: [_row(1)], session: 'fixture'),
+    );
+    await _mount(tester, machine);
+    await _awaitView(
+      tester,
+      () => find
+          .text('Couldn’t open the conversation history')
+          .evaluate()
+          .isNotEmpty,
+    );
+    expect(find.text('Message 1'), findsNothing);
+  });
+
   testWidgets('partial chat write stays stopped until retry is chosen', (
     tester,
   ) async {
@@ -431,7 +603,10 @@ void main() {
   });
 
   testWidgets('legacy empty chat reply stays in the outbox', (tester) async {
-    final machine = _Machine([], receipt: {});
+    final machine = _Machine(
+      [],
+      receipt: const ChatReplyView(confirmed: false),
+    );
     await _mount(tester, machine);
     await tester.enterText(find.byType(TextField), 'possibly delivered');
     await tester.pump();

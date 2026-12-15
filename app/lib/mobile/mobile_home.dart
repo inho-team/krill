@@ -160,7 +160,7 @@ class _MobileSessionsState extends State<MobileSessions> {
     final machine = _fleet.machines.values
         .where((machine) => machine.phase == ConnectionPhase.live)
         .firstOrNull;
-    await showSharedWikiDraft(context, draft, machine?.call);
+    await showSharedWikiDraft(context, draft, machine?.rpc);
   }
 
   Future<void> _settings() => Navigator.of(context).push<void>(
@@ -192,8 +192,8 @@ class _MobileSessionsState extends State<MobileSessions> {
               }
               return HostsSettings(
                 key: ValueKey(entry.key),
-                call: entry.value.call,
-                raw: entry.value.rawEvents,
+                rpc: entry.value.rpc,
+                events: entry.value.events,
                 machineId: entry.key,
               );
             },
@@ -219,18 +219,18 @@ class _MobileSessionsState extends State<MobileSessions> {
       final id = entry.key;
       final session = entry.value.session!;
       if (identical(_pushConnections[id]?.$1, session)) continue;
-      final call = entry.value.call;
+      final rpc = entry.value.rpc;
       final reporter = widget.viewing == null
           ? null
-          : PushViewReporter((method, params) async {
+          : PushViewReporter((screen) async {
               if (!identical(_pushConnections[id]?.$1, session) ||
                   !identical(entry.value.session, session)) {
-                return {};
+                return;
               }
-              return call(method, params);
+              await rpc((live) => live.pushView(screen: screen));
             });
       _pushConnections[id] = (session, reporter);
-      unawaited(service?.connected(id, call).catchError((Object _) {}));
+      unawaited(service?.connected(id, rpc).catchError((Object _) {}));
     }
     _reportView();
     _openPendingTap();

@@ -8,6 +8,7 @@ import '../../mobile/connection_line.dart';
 import '../../mobile/first_connection.dart';
 import '../../mobile/fleet.dart';
 import '../../model/protocol.dart';
+import '../../src/rust/api/doc.dart' show GitDiffView;
 import '../../theme/tokens.dart';
 import '../desktop/path_links.dart';
 import '../diagnostics.dart';
@@ -126,16 +127,13 @@ class _DiffScreenState extends State<DiffScreen> {
     if (mounted) setState(() {});
   }
 
-  Future<JsonObject> _patch(EditorRpc rpc, String relative) async {
-    final params = <String, dynamic>{
-      'path': widget.root,
-      'file': relative,
-      'staged': false,
-    };
-    final work = await rpc.call('git.diff', params);
-    if (work['text'] == '' && widget.entry.staged) {
-      return rpc.call('git.diff', {...params, 'staged': true});
-    }
+  Future<GitDiffView> _patch(EditorRpc rpc, String relative) async {
+    final root = widget.root;
+    Future<GitDiffView> diff({required bool staged}) => rpc.rpc(
+      (session) => session.gitDiff(path: root, file: relative, staged: staged),
+    );
+    final work = await diff(staged: false);
+    if (work.text == '' && widget.entry.staged) return diff(staged: true);
     return work;
   }
 
@@ -149,9 +147,9 @@ class _DiffScreenState extends State<DiffScreen> {
       final rpc = _rpc;
       final patch = await _patch(rpc, relative);
       if (!mounted || request != _request) return;
-      final binary = patch['binary'] == true;
-      final truncated = patch['truncated'] == true;
-      final text = patch['text'] as String? ?? '';
+      final binary = patch.binary;
+      final truncated = patch.truncated;
+      final text = patch.text;
       final hunks = binary ? const <PatchHunk>[] : parseUnifiedDiff(text);
       String? snapshot = widget.entry.deleted ? '' : null;
 
@@ -237,7 +235,7 @@ class _DiffScreenState extends State<DiffScreen> {
 
   Future<String?> _diskText(EditorRpc rpc, String path) async {
     try {
-      return (await rpc.call('fs.read', {'path': path}))['text'] as String?;
+      return (await rpc.rpc((session) => session.fsRead(path: path))).text;
     } on RpcFailure {
       return null;
     }

@@ -7,44 +7,13 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
+
+import 'wiki/views.dart';
 part 'wiki_share.freezed.dart';
 
-// These functions are ignored because they are not marked as `pub`: `active_hosts`, `branch_choices`, `elapsed`, `host_id_from_daemon_key`, `host_row`, `wiki_share_banner`
+// These functions are ignored because they are not marked as `pub`: `active_hosts`, `branch_choices`, `elapsed`, `empty_roster`, `host_id_from_daemon_key`, `host_row`, `hosts_list`, `hosts_view`, `method_not_found`, `share_status`, `share_view`, `wiki_share_banner`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `OfferReply`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `eq`, `eq`, `fmt`, `fmt`
-
-/// Produces the wiki banner and branches from daemon responses and paired machines.
-///
-/// # Errors
-/// Returns an error if a response is malformed or the machine registry cannot be read.
-Future<WikiShareView> wikiShareView({
-  required String statusJson,
-  required String rosterJson,
-  required String appDir,
-  required PlatformInt64 now,
-}) => RustLib.instance.api.crateApiWikiShareWikiShareView(
-  statusJson: statusJson,
-  rosterJson: rosterJson,
-  appDir: appDir,
-  now: now,
-);
-
-/// Produces the host settings controls for a connection.
-///
-/// # Errors
-/// Returns an error if either daemon response is malformed.
-Future<HostsView> hostsView({
-  required String statusJson,
-  required String rosterJson,
-  required String machineId,
-  required bool pairingSupported,
-  required PlatformInt64 now,
-}) => RustLib.instance.api.crateApiWikiShareHostsView(
-  statusJson: statusJson,
-  rosterJson: rosterJson,
-  machineId: machineId,
-  pairingSupported: pairingSupported,
-  now: now,
-);
 
 /// Encodes a one-time host pairing offer for local display.
 ///
@@ -52,15 +21,6 @@ Future<HostsView> hostsView({
 /// Returns an error for an oversized offer or when QR encoding fails.
 Future<HostQr> hostOfferQr({required String uri}) =>
     RustLib.instance.api.crateApiWikiShareHostOfferQr(uri: uri);
-
-/// Encodes a replica edit resolution without exposing protocol types to Flutter.
-///
-/// # Errors
-/// Returns an error if the edit ID is malformed.
-String editResolution({required String id, required bool revert}) => RustLib
-    .instance
-    .api
-    .crateApiWikiShareEditResolution(id: id, revert: revert);
 
 @freezed
 sealed class BannerState with _$BannerState {
@@ -100,7 +60,7 @@ sealed class BannerState with _$BannerState {
   }) = BannerState_PairCurator;
 }
 
-/// One host branch in the picker, with its encoded RPC selector.
+/// One host branch in the picker, with the selector to pass to `wiki_list`.
 class BranchChoice {
   /// Stable host identifier.
   final String id;
@@ -111,8 +71,8 @@ class BranchChoice {
   /// Whether this is the connected host.
   final bool local;
 
-  /// A serialized daemon branch selector.
-  final String branchJson;
+  /// Branch selector for `wiki_list` and `wiki_show`.
+  final WikiBranch branch;
 
   /// Age of the current outage in whole days.
   final PlatformInt64? offlineDays;
@@ -121,7 +81,7 @@ class BranchChoice {
     required this.id,
     required this.name,
     required this.local,
-    required this.branchJson,
+    required this.branch,
     this.offlineDays,
   });
 
@@ -130,7 +90,7 @@ class BranchChoice {
       id.hashCode ^
       name.hashCode ^
       local.hashCode ^
-      branchJson.hashCode ^
+      branch.hashCode ^
       offlineDays.hashCode;
 
   @override
@@ -141,7 +101,7 @@ class BranchChoice {
           id == other.id &&
           name == other.name &&
           local == other.local &&
-          branchJson == other.branchJson &&
+          branch == other.branch &&
           offlineDays == other.offlineDays;
 }
 
@@ -155,6 +115,28 @@ enum HostListener {
 
   /// No listener status is known.
   unknown,
+}
+
+/// A one-time host pairing offer to show the user.
+class HostOfferView {
+  /// Host pairing URI containing a one-time secret.
+  final String uri;
+
+  /// Offer expiration in Unix seconds, when the daemon sent one.
+  final PlatformInt64? expiresAt;
+
+  const HostOfferView({required this.uri, this.expiresAt});
+
+  @override
+  int get hashCode => uri.hashCode ^ expiresAt.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is HostOfferView &&
+          runtimeType == other.runtimeType &&
+          uri == other.uri &&
+          expiresAt == other.expiresAt;
 }
 
 /// Pairing actions for the current connection.

@@ -98,7 +98,7 @@ void showShareLimit(BuildContext context) {
 Future<void> showSharedWikiDraft(
   BuildContext context,
   WikiDraft draft,
-  JsonRpc? connected,
+  SessionRpc? connected,
 ) async {
   final copy = AppLocalizations.of(context);
   if (connected == null) {
@@ -106,5 +106,5 @@ Future<void> showSharedWikiDraft(
         .showSnackBar(SnackBar(content: Text(copy.share_no_machine)));
     return;
   }
-  await showWikiAddSheet(context, call: connected, initial: draft);
+  await showWikiAddSheet(context, rpc: connected, initial: draft);
 }

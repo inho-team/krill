@@ -8,6 +8,7 @@ import '../model/protocol.dart';
 import '../model/rpc_text.dart';
 import '../theme/tokens.dart';
 import '../widgets/status_mark.dart';
+import '../src/rust/api/inbox/views.dart';
 import 'inbox_model.dart';
 
 class InboxList extends StatelessWidget {
@@ -19,8 +20,8 @@ class InboxList extends StatelessWidget {
   });
 
   final InboxModel model;
-  final ValueChanged<InboxItem> onOpen;
-  final String Function(InboxItem)? machineLabel;
+  final ValueChanged<InboxItemView> onOpen;
+  final String Function(InboxItemView)? machineLabel;
 
   @override
   Widget build(BuildContext context) {

@@ -1,4 +1,6 @@
-//! Daemon connections, RPCs and event subscriptions exported to Flutter.
+//! Daemon connections and RPCs exported to Flutter.
+//!
+//! Event and chat subscriptions live in the `watch` and `chat` modules.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -7,7 +9,6 @@ use std::time::Duration;
 use anyhow::{Context as _, Result, anyhow};
 use flutter_rust_bridge::{frb, spawn_blocking_with};
 use krill_client::attach::Stream;
-use krill_client::events::EventLines;
 use krill_client::{Client, ClientError, ConnectOptions};
 use krill_protocol::api::{AttachParams, ViewerRole};
 use krill_protocol::lsp::LSP_REQUEST;
@@ -89,14 +90,25 @@ impl Session {
     /// Also returns an error if JSON or transport fails.
     pub async fn call(&self, method: String, params_json: String) -> Result<String> {
         let params: Value = serde_json::from_slice(&params_json.into_bytes())?;
+        let response = self.call_value(method, params).await?;
+        Ok(serde_json::to_string(&response)?)
+    }
+
+    /// Invokes a method with decoded JSON parameters and returns the decoded result.
+    ///
+    /// Shares timeouts and error formatting with [`Self::call`].
+    ///
+    /// # Errors
+    /// Returns `rpc:<code>:<message>` on rejection, or an error if the transport fails.
+    pub(crate) async fn call_value(&self, method: String, params: Value) -> Result<Value> {
         let timeout = rpc_timeout(&method);
         let terminal_mutation = matches!(
             method.as_str(),
             krill_protocol::api::TERM_RUN_IDEMPOTENT | krill_protocol::layout::LAYOUT_TERMINAL_SET
         );
-        let client = Arc::clone(&self.client);
+        let client = Arc::clone(self.client());
         // Waiting for a deferred LSP reply must leave the bridge's workers free.
-        let response = spawn_blocking_with(move || client.call_json(method, params, timeout), ())
+        spawn_blocking_with(move || client.call_json(method, params, timeout), ())
             .await?
             .map_err(|error| {
                 if terminal_mutation && transport_unconfirmed(&error) {
@@ -104,30 +116,12 @@ impl Session {
                 } else {
                     rpc_error(error)
                 }
-            })?;
-        Ok(serde_json::to_string(&response)?)
+            })
     }
 
-    /// Opens a stream of daemon event lines, including the initial snapshot.
-    ///
-    /// # Errors
-    /// Returns an error if the subscription cannot be opened.
-    pub fn events(&self) -> Result<Subscription> {
-        let lines = EventLines::events(&self.client, Some(RPC_TIMEOUT)).map_err(rpc_error)?;
-        Ok(Subscription {
-            lines: Arc::new(lines),
-        })
-    }
-
-    /// Opens a stream of chat transcript events, optionally starting at a cursor.
-    ///
-    /// # Errors
-    /// Returns an error if the subscription cannot be opened.
-    pub fn chat(&self, id: u32, cursor: Option<u64>) -> Result<Subscription> {
-        let lines = EventLines::chat(&self.client, id, cursor, RPC_TIMEOUT).map_err(rpc_error)?;
-        Ok(Subscription {
-            lines: Arc::new(lines),
-        })
+    /// The underlying daemon client, shared with typed call helpers.
+    pub(crate) fn client(&self) -> &Arc<Client> {
+        &self.client
     }
 
     /// Attaches a desktop viewer, receiving replay followed by live terminal output.
@@ -168,31 +162,6 @@ impl Drop for Session {
     }
 }
 
-/// A cancellable reader for one daemon event or chat channel.
-#[frb(opaque)]
-pub struct Subscription {
-    lines: Arc<EventLines>,
-}
-
-impl Subscription {
-    /// Waits for one line on the channel.
-    ///
-    /// # Errors
-    /// Returns an error if the reader fails or the channel is closed.
-    pub async fn next(&self) -> Result<String> {
-        let lines = Arc::clone(&self.lines);
-        // The native runtime delegates blocking reads to its blocking pool.
-        spawn_blocking_with(move || lines.next_line(), ())
-            .await?
-            .map_err(|error| anyhow!("closed:{error}"))
-    }
-
-    /// Closes the channel without closing its session.
-    pub fn close(&self) {
-        self.lines.close();
-    }
-}
-
 fn installed_daemon(home: &Path, executable_suffix: &str) -> PathBuf {
     home.join("bin")
         .join(format!("krill-daemon{executable_suffix}"))
@@ -225,7 +194,7 @@ fn transport_unconfirmed(error: &ClientError) -> bool {
     }
 }
 
-fn rpc_error(error: ClientError) -> anyhow::Error {
+pub(crate) fn rpc_error(error: ClientError) -> anyhow::Error {
     match error {
         ClientError::Rpc(error) => match error.data {
             Some(data) => anyhow!("rpc:{}:{}\ndata:{data}", error.code, error.message),
