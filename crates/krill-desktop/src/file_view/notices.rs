@@ -117,7 +117,11 @@ fn button(
         .text_color(rgb(theme::TEXT))
         .cursor_pointer()
         .child(label)
-        .on_click(cx.listener(on_click))
+        .on_click(cx.listener(move |this, event, window, cx| {
+            on_click(this, event, window, cx);
+            // Clicking the button took focus from the text; typing goes on there.
+            this.focus(window, cx);
+        }))
         .into_any_element()
 }
 
