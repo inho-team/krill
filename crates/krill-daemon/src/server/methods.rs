@@ -444,6 +444,7 @@ fn call_more(server: &Server, peer: &Peer, method: &str, args: Value) -> Result<
         | krill_protocol::bots::TICKET_UNWATCH
         | krill_protocol::bots::TICKET_COMMENT
         | krill_protocol::bots::TICKET_LINK_RUN
+        | krill_protocol::bots::TICKET_CONFIRM
         | krill_protocol::bots::AGENDA_ADD
         | krill_protocol::bots::AGENDA_LIST
         | krill_protocol::bots::AGENDA_SHOW

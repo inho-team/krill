@@ -129,7 +129,7 @@ pub(crate) fn wire_ticket(ticket: Ticket) -> WireTicket {
         created_at: ticket.created_at,
         updated_at: ticket.updated_at,
         closed_at: ticket.closed_at,
-        evidence: None,
+        evidence: ticket.evidence,
     }
 }
 

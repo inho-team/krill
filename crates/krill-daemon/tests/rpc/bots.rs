@@ -719,6 +719,68 @@ fn ticket_to_user_assignee_leaves_no_log() {
 }
 
 #[test]
+fn ticket_done_by_user_reports_user_evidence() {
+    let mut fixture = Launcher::start();
+    let ticket = new_ticket(&mut fixture.client, 0, "create", &json!({}));
+    assert!(ticket["ticket"].get("evidence").is_none());
+    let done = ticket_call(
+        &mut fixture.client,
+        0,
+        ("ticket_update", "done"),
+        json!({"id": ticket["ticket"]["id"], "status": "done"}),
+    )
+    .unwrap();
+    assert_eq!(done["ticket"]["evidence"], "user");
+}
+
+#[test]
+fn ticket_confirm_after_bot_done() {
+    let mut fixture = Launcher::start();
+    fixture.create("web", "member");
+    let (terminal, _) = fixture.agent_terminal("web");
+    assert_eq!(fixture.open("web"), terminal);
+    let ticket = new_ticket(
+        &mut fixture.client,
+        0,
+        "create",
+        &json!({"assignee": "web"}),
+    );
+    let id = ticket["ticket"]["id"].clone();
+    let done = ticket_call(
+        &mut fixture.client,
+        terminal,
+        ("ticket_update", "done"),
+        json!({"id": id, "status": "done"}),
+    )
+    .unwrap();
+    assert_eq!(done["ticket"]["evidence"], "reported");
+
+    let forbidden = ticket_call(
+        &mut fixture.client,
+        terminal,
+        ("ticket_confirm", "bot-confirm"),
+        json!({"id": id}),
+    )
+    .unwrap_err();
+    assert_eq!(forbidden.message, "ticket_forbidden");
+
+    let confirmed = ticket_call(
+        &mut fixture.client,
+        0,
+        ("ticket_confirm", "confirm"),
+        json!({"id": id}),
+    )
+    .unwrap();
+    assert_eq!(confirmed["ticket"]["evidence"], "user");
+    assert_eq!(confirmed["events"][0]["body"], "evidence:user");
+    let shown = fixture
+        .client
+        .request("bots.ticket_show", json!({"id": id}))
+        .unwrap();
+    assert_eq!(shown["ticket"]["evidence"], "user");
+}
+
+#[test]
 fn startup_flushes_repaired_queue() {
     let mut fixture = Launcher::start();
     fixture.create("web", "member");

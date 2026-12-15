@@ -35,6 +35,7 @@ pub(super) fn call(server: &Server, method: &str, args: Value) -> Result<Value, 
         wire::TICKET_UNWATCH => watch(server, &params(args)?, false),
         wire::TICKET_COMMENT => comment(server, &params(args)?),
         wire::TICKET_LINK_RUN => link_run(server, &params(args)?),
+        wire::TICKET_CONFIRM => confirm(server, &params(args)?),
         _ => Err(rpc_error(-32601, "method_not_found")),
     }
 }
@@ -415,6 +416,16 @@ fn comment(server: &Server, request: &wire::TicketComment) -> Result<Value, RpcE
         &request.key,
         request,
         |tx, actor| tickets::comment(tx, request.id, &request.body, actor, now()),
+    )
+}
+
+fn confirm(server: &Server, request: &wire::TicketConfirm) -> Result<Value, RpcError> {
+    mutate(
+        server,
+        wire::TICKET_CONFIRM,
+        &request.key,
+        request,
+        |tx, actor| tickets::confirm(tx, request.id, actor, now()),
     )
 }
 
