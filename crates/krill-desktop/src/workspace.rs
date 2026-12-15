@@ -9,6 +9,7 @@ mod new_space;
 mod notify;
 mod overlay;
 mod right;
+mod servers;
 mod settings;
 
 use std::collections::{HashMap, HashSet};

@@ -479,6 +479,100 @@ pub const DAEMONS: T = T {
     ko: "데몬",
     en: "Daemons",
 };
+/// Settings page of the language servers.
+pub const LANGUAGE_SERVERS: T = T {
+    ko: "언어 서버",
+    en: "Language servers",
+};
+/// Note on the Language servers page.
+pub const LANGUAGE_SERVERS_NOTE: T = T {
+    ko: "연결한 기계에서 도는 언어 서버예요. 파일을 열면 켜지고, 열린 파일 없이 10분이 지나면 꺼져요. 동시에 3개까지 켜 두고, 끈 서버는 다음 요청 때 다시 켜져요.",
+    en: "Language servers on the connected machine. They start when a file opens and stop after 10 idle minutes with no open file; at most 3 run at once, and a stopped server starts again on the next request.",
+};
+/// Shown when no language server runs.
+pub const NO_SERVERS: T = T {
+    ko: "켜진 언어 서버가 없어요",
+    en: "No language server is running",
+};
+/// Button that reads the server list again.
+pub const REFRESH: T = T {
+    ko: "새로 고침",
+    en: "Refresh",
+};
+/// Button that stops a language server.
+pub const STOP_SERVER: T = T {
+    ko: "끄기",
+    en: "Stop",
+};
+/// State of a language whose server is not installed.
+pub const NOT_INSTALLED: T = T {
+    ko: "설치되지 않음",
+    en: "Not installed",
+};
+/// Prefix of a failed status read.
+pub const SERVERS_NOT_READ: T = T {
+    ko: "언어 서버 상태를 읽지 못했어요",
+    en: "Could not read the language servers",
+};
+/// Prefix of a failed stop.
+pub const SERVER_NOT_STOPPED: T = T {
+    ko: "언어 서버를 끄지 못했어요",
+    en: "Could not stop the language server",
+};
+/// Server state: initializing.
+pub const SERVER_STARTING: T = T {
+    ko: "켜는 중",
+    en: "Starting",
+};
+/// Server state: ready.
+pub const SERVER_RUNNING: T = T {
+    ko: "실행 중",
+    en: "Running",
+};
+/// Server state: waiting to start again after it exited.
+pub const SERVER_RESTARTING: T = T {
+    ko: "다시 켜는 중",
+    en: "Restarting",
+};
+/// Server state: gave up restarting.
+pub const SERVER_FAILED: T = T {
+    ko: "실패",
+    en: "Failed",
+};
+/// Server state: shutting down.
+pub const SERVER_STOPPING: T = T {
+    ko: "끄는 중",
+    en: "Stopping",
+};
+
+/// How to install a missing language server.
+#[must_use]
+pub fn install_with(command: &str) -> String {
+    pick(format!("설치: {command}"), format!("Install: {command}"))
+}
+
+/// Memory of a language server and its subprocesses, in whole megabytes.
+#[must_use]
+pub fn server_memory(bytes: u64) -> String {
+    let megabytes = bytes / (1024 * 1024);
+    pick(
+        format!("메모리 {megabytes} MB"),
+        format!("{megabytes} MB memory"),
+    )
+}
+
+/// When a language server was last used.
+#[must_use]
+pub fn used_ago(minutes: i64) -> String {
+    if minutes <= 0 {
+        return pick("방금 사용".to_owned(), "Used just now".to_owned());
+    }
+    pick(
+        format!("{minutes}분 전 사용"),
+        format!("Used {minutes} min ago"),
+    )
+}
+
 /// Title of the settings panel.
 pub const SETTINGS: T = T {
     ko: "설정",

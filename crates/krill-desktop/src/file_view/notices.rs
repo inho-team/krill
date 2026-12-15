@@ -12,7 +12,7 @@ use crate::text;
 use crate::theme;
 
 /// What a notice button does.
-type OnClick = fn(&mut FileView, &ClickEvent, &mut Window, &mut Context<'_, FileView>);
+pub(super) type OnClick = fn(&mut FileView, &ClickEvent, &mut Window, &mut Context<'_, FileView>);
 
 /// Builds the notice lines for `doc`, most pressing first.
 pub(super) fn render(doc: &Doc, cx: &mut Context<'_, FileView>) -> Vec<AnyElement> {
@@ -102,7 +102,7 @@ fn elsewhere(holder: &Holder, cx: &mut Context<'_, FileView>) -> AnyElement {
     )
 }
 
-fn button(
+pub(super) fn button(
     id: &'static str,
     label: &'static str,
     on_click: OnClick,
@@ -126,7 +126,7 @@ fn button(
 }
 
 /// One amber line (red for errors) with its words and buttons.
-fn line(words: String, error: bool, buttons: Vec<AnyElement>) -> AnyElement {
+pub(super) fn line(words: String, error: bool, buttons: Vec<AnyElement>) -> AnyElement {
     let (background, color) = if error {
         (theme::RED_BG, theme::RED_TEXT)
     } else {

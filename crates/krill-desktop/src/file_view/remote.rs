@@ -62,6 +62,8 @@ impl FileView {
             return;
         };
         let Some(request) = doc.sync.next() else {
+            // Nothing left to send: language server requests may go now.
+            self.fire_parked(cx);
             return;
         };
         let client = std::sync::Arc::clone(&self.client);
@@ -87,6 +89,8 @@ impl FileView {
         if let Some(text) = replaced {
             self.marked = None;
             doc.reset(text);
+            // Popups point into the text that was just replaced.
+            self.dismiss_popups(cx);
         }
         self.after_sync(&before, text_changed, cx);
     }
@@ -211,6 +215,7 @@ impl FileView {
             Update::Apply(changes) => {
                 self.marked = None;
                 doc.apply_remote(&changes);
+                self.intel.edited(&changes);
                 text_changed = true;
             }
             Update::Renamed(to) => {

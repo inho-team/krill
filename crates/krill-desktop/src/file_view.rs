@@ -12,6 +12,8 @@
 //!
 //! The workspace routes the daemon's document events here (`FileView::doc_event`):
 //! other devices' edits, lease moves, and disk changes show without a call of our own.
+//! Language server diagnostics come the same way; hover, definitions, and
+//! completion are asked for in the `lsp` module.
 
 mod blink;
 mod buffer;
@@ -22,6 +24,7 @@ mod history;
 mod input;
 mod keymap;
 mod lines;
+mod lsp;
 mod motion;
 mod notices;
 mod remote;
@@ -61,6 +64,7 @@ use self::sync::{SaveState, Sync};
 
 pub use self::find::Jump;
 pub(crate) use self::find_bar::refill;
+pub(crate) use self::lsp::{server_status, stop_server};
 pub(crate) use self::sync::{Closing, DocEvent};
 
 /// How long `doc.open` may take; a large file crosses the connection once.
@@ -75,6 +79,8 @@ const LIST_PAD: f32 = 4.0;
 const GUTTER_PAD: (f32, f32) = (12.0, 16.0);
 /// Width of the caret, in pixels.
 const CARET_WIDTH: f32 = 2.0;
+/// Left offset and size of the diagnostic mark in the gutter's left padding, in pixels.
+const GUTTER_MARK: (f32, f32) = (3.0, 6.0);
 
 /// Whether the daemon has the document open for this view and whether the view is gone.
 ///
@@ -232,6 +238,20 @@ pub enum FileViewEvent {
         /// The new path.
         to: String,
     },
+    /// A definition is in another file: open `path` and show `jump` in it.
+    Open {
+        /// The daemon's path of the file.
+        path: String,
+        /// Where in it.
+        jump: Jump,
+    },
+    /// No language server is installed for `lang` on the daemon's machine.
+    LspMissing {
+        /// Server language identifier, such as `rust`.
+        lang: String,
+        /// How to install one, as the daemon says.
+        install: String,
+    },
 }
 
 /// Sizes measured in the last frame, for pointer hits and the IME window.
@@ -273,6 +293,8 @@ pub struct FileView {
     pending_jump: Option<Jump>,
     /// Frames left to scroll the selection into view sideways once the list has a size.
     reveal_x: u8,
+    /// Diagnostics, hover, definitions, and completion.
+    intel: lsp::Intel,
     _font: Subscription,
 }
 
@@ -312,6 +334,7 @@ impl FileView {
             find: None,
             pending_jump: None,
             reveal_x: 0,
+            intel: lsp::Intel::default(),
             _font: font,
         }
     }
@@ -342,6 +365,7 @@ impl FileView {
         if missed {
             self.resync(cx);
         }
+        self.lsp_opened(cx);
     }
 
     /// The path the view was opened with, or moved to.
@@ -452,6 +476,7 @@ impl FileView {
             marked: self.marked.as_deref(),
             caret: (self.focused && self.blink.visible()).then_some(self.geometry.caret_x),
             matches: self.find.as_ref().map(find_bar::FindBar::matches),
+            intel: &self.intel,
         };
         range.map(|line| row(doc, line, &look)).collect()
     }
@@ -495,6 +520,8 @@ impl FileView {
             .min_h_0()
             .cursor_text()
             .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
+            .on_mouse_move(cx.listener(Self::pointer_moved))
+            .on_scroll(cx.listener(|this, _, _, cx| this.dismiss_hover(cx)))
             .child(list)
             .child(
                 canvas(
@@ -515,7 +542,7 @@ impl FileView {
             .into_any_element()
     }
 
-    fn render_header(&self) -> impl IntoElement + use<> {
+    fn render_header(&self, cx: &mut Context<'_, Self>) -> impl IntoElement + use<> {
         let doc = match &self.state {
             State::Ready(doc) => Some(doc),
             State::Loading { .. } | State::Failed(_) => None,
@@ -541,6 +568,8 @@ impl FileView {
                     .truncate()
                     .child(SharedString::from(self.path.clone())),
             )
+            .children(self.lsp_note())
+            .children(self.problem_counts(cx))
             .children(
                 status.map(|(words, color)| div().flex_none().text_color(rgb(color)).child(words)),
             )
@@ -557,11 +586,13 @@ impl Render for FileView {
         self.request_spans(window, cx);
         let _changed = self.refresh_find(cx);
         self.reveal_sideways(window);
-        let (notices, body) = match &self.state {
+        let (mut notices, body) = match &self.state {
             State::Loading { .. } => (Vec::new(), hint(text::editor::OPENING.get().to_owned())),
             State::Failed(reason) => (Vec::new(), hint(reason.clone())),
             State::Ready(doc) => (notices::render(doc, cx), self.render_lines(doc, cx)),
         };
+        notices.extend(self.lsp_notice(cx));
+        let popups = self.render_popups(window, cx);
         div()
             .flex()
             .flex_col()
@@ -570,16 +601,24 @@ impl Render for FileView {
             .bg(rgb(theme::BG))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key_down))
-            .child(self.render_header())
+            .child(self.render_header(cx))
             .children(self.render_find(cx))
+            .children(self.render_problems(cx))
             .children(notices)
             .child(body)
+            .children(popups)
     }
 }
 
 impl Drop for FileView {
     fn drop(&mut self) {
         self.life.closed.store(true, Ordering::SeqCst);
+        for id in self.intel.cancel_all() {
+            let client = Arc::clone(&self.client);
+            self.executor
+                .spawn(async move { lsp::cancel(&client, id) })
+                .detach();
+        }
         if self.life.opened.load(Ordering::SeqCst) {
             let (client, path) = (Arc::clone(&self.client), std::mem::take(&mut self.path));
             self.executor
@@ -693,6 +732,8 @@ struct RowLook<'a> {
     caret: Option<Pixels>,
     /// Matches of the open find bar.
     matches: Option<&'a find::Matches>,
+    /// Diagnostics to underline and mark in the gutter.
+    intel: &'a lsp::Intel,
 }
 
 /// Draws one line: its number, its colored text, the selection, and the caret.
@@ -706,6 +747,9 @@ fn row(doc: &Doc, line: usize, look: &RowLook<'_>) -> AnyElement {
     let composing = look.marked.is_some() && head.line == line;
     if let Some(matches) = look.matches.filter(|_| !composing) {
         found_marks(source, matches.on_line(line), &mut marks);
+    }
+    if !composing {
+        lsp::underline_marks(look.intel, line, source, &mut marks);
     }
     match look.marked {
         Some(marked) if head.line == line => {
@@ -742,17 +786,28 @@ fn row(doc: &Doc, line: usize, look: &RowLook<'_>) -> AnyElement {
             .bg(rgb(theme::TEXT))
     });
     let number = format!("{:>width$}", line + 1, width = look.digits);
+    let mark = lsp::gutter_mark(look.intel, line).map(|color| {
+        div()
+            .absolute()
+            .left(px(GUTTER_MARK.0))
+            .top((look.height - px(GUTTER_MARK.1)) / 2.0)
+            .size(px(GUTTER_MARK.1))
+            .rounded_full()
+            .bg(rgb(color))
+    });
     div()
         .flex()
         .h(look.height)
         .whitespace_nowrap()
         .child(
             div()
+                .relative()
                 .flex_none()
                 .pl(px(GUTTER_PAD.0))
                 .pr(px(GUTTER_PAD.1))
                 .text_color(rgb(theme::GUTTER))
-                .child(SharedString::from(number)),
+                .child(SharedString::from(number))
+                .children(mark),
         )
         .child(
             div()

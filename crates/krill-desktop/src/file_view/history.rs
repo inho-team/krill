@@ -72,6 +72,21 @@ impl History {
         self.open = (kind != EditKind::Other).then_some((kind, now));
     }
 
+    /// Records `edits`, applied in this order, as one step of their own.
+    pub(crate) fn push(&mut self, edits: Vec<Edit>, around: (Selection, Selection)) {
+        self.redo.clear();
+        if self.undo.len() >= MAX_STEPS {
+            drop(self.undo.remove(0));
+        }
+        let (before, after) = around;
+        self.undo.push(Step {
+            edits,
+            before,
+            after,
+        });
+        self.open = None;
+    }
+
     /// Ends the open step, so the next edit starts a new one.
     pub(crate) fn seal(&mut self) {
         self.open = None;

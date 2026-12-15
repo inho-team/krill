@@ -1,4 +1,5 @@
-//! The settings panel (General, AI usage, Notifications, and Daemons) and the phone size requests.
+//! The settings panel (General, AI usage, Notifications, Language servers, and Daemons) and the
+//! phone size requests.
 
 use gpui::{
     AnyElement, Context, FontWeight, MouseButton, SharedString, Window, div, prelude::*, px, rgb,
@@ -37,6 +38,8 @@ pub(super) enum Page {
     Usage,
     /// Which pushes the machine sends to phones.
     Notify,
+    /// Language servers on the machine.
+    Servers,
     /// Machines this window can connect to.
     Daemons,
 }
@@ -55,6 +58,8 @@ pub(super) struct Settings {
     pub(super) push: super::notify::PushPage,
     /// The language section of the General page.
     pub(super) language: super::language::LanguageState,
+    /// The Language servers page.
+    pub(super) servers: super::servers::ServersPage,
     /// Whether the AI usage page's reset countdown timer runs.
     usage_ticking: bool,
 }
@@ -67,13 +72,18 @@ impl Settings {
 }
 
 /// The settings nav rows: element id, label and the page each opens.
-const NAV_PAGES: [(&str, text::T, Page); 4] = [
+const NAV_PAGES: [(&str, text::T, Page); 5] = [
     ("settings-general", text::workspace::GENERAL, Page::General),
     ("settings-usage", text::workspace::AI_USAGE, Page::Usage),
     (
         "settings-notify",
         text::workspace::NOTIFICATIONS,
         Page::Notify,
+    ),
+    (
+        "settings-servers",
+        text::workspace::LANGUAGE_SERVERS,
+        Page::Servers,
     ),
     ("settings-daemons", text::workspace::DAEMONS, Page::Daemons),
 ];
@@ -146,6 +156,9 @@ impl Workspace {
         }
         if page == Page::Notify {
             self.load_push(cx);
+        }
+        if page == Page::Servers {
+            self.load_servers(cx);
         }
         self.tick_usage(cx);
         cx.notify();
@@ -358,6 +371,7 @@ impl Workspace {
             Page::General => self.render_general(settings, cx),
             Page::Usage => self.render_usage(cx),
             Page::Notify => self.render_notify(&settings.push, cx),
+            Page::Servers => self.render_servers(&settings.servers, cx),
             Page::Daemons => self.render_daemons(cx),
         };
         let close = div()

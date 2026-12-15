@@ -52,6 +52,19 @@ pub(crate) fn command(input: &KeyInput<'_>, mac: bool) -> Option<Command> {
     edit_key(input, word, held == Secondary::Command).or_else(|| motion_key(input, word, held))
 }
 
+/// Whether `input` asks for completion: ⌃Space, or ⌥Esc on macOS, where ⌃Space
+/// often switches the input source.
+pub(crate) fn completion_trigger(input: &KeyInput<'_>, mac: bool) -> bool {
+    let space = input.key == "space" && input.ctrl && !input.alt && !input.platform;
+    let escape = mac && input.key == "escape" && input.alt && !input.ctrl && !input.platform;
+    !input.shift && (space || escape)
+}
+
+/// Whether `input` asks to go to the definition at the caret: F12 alone.
+pub(crate) fn definition_key(input: &KeyInput<'_>) -> bool {
+    input.key == "f12" && !(input.ctrl || input.alt || input.platform || input.shift)
+}
+
 /// Whether the shortcut modifier is held and which one it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Secondary {
@@ -194,6 +207,33 @@ mod tests {
             ..key("f")
         };
         assert_eq!(command(&ctrl, false), Some(Command::Find));
+    }
+
+    #[test]
+    fn 자동_완성과_정의_이동_키는_편집_명령과_겹치지_않는다() {
+        let ctrl_space = KeyInput {
+            ctrl: true,
+            ..key("space")
+        };
+        let alt_escape = KeyInput {
+            alt: true,
+            ..key("escape")
+        };
+        assert!(completion_trigger(&ctrl_space, true));
+        assert!(completion_trigger(&ctrl_space, false));
+        assert!(completion_trigger(&alt_escape, true));
+        assert!(!completion_trigger(&alt_escape, false));
+        assert!(!completion_trigger(&key("space"), true));
+        assert!(definition_key(&key("f12")));
+        let shifted = KeyInput {
+            shift: true,
+            ..key("f12")
+        };
+        assert!(!definition_key(&shifted));
+        // None of them is an editor command, so they cannot clash.
+        assert_eq!(command(&ctrl_space, true), None);
+        assert_eq!(command(&ctrl_space, false), None);
+        assert_eq!(command(&key("f12"), true), None);
     }
 
     #[test]
