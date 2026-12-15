@@ -133,10 +133,12 @@ struct Notice {
 }
 
 /// What the panel tells the window that holds it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PanelEvent {
     /// The shown worktree is on another branch now, so branch labels elsewhere are stale.
     BranchChanged,
+    /// The user picked an unchanged file in the Files tab; the full daemon path.
+    OpenFile(String),
 }
 
 /// The Git panel.

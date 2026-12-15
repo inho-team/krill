@@ -53,14 +53,14 @@ pub(super) fn is_panel_key(event: &KeyDownEvent) -> bool {
 
 impl Workspace {
     /// Opens or closes the right panel.
-    pub(super) fn toggle_panel(&mut self, cx: &mut Context<'_, Self>) {
+    pub(super) fn toggle_panel(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
         self.right.open = !self.right.open;
-        self.sync_panel(cx);
+        self.sync_panel(window, cx);
         cx.notify();
     }
 
     /// Keeps a panel for the live connection while the panel is open, and drops it otherwise.
-    pub(super) fn sync_panel(&mut self, cx: &mut Context<'_, Self>) {
+    pub(super) fn sync_panel(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
         let client = (self.right.open && self.phase == Phase::Live)
             .then(|| self.client())
             .flatten();
@@ -75,22 +75,26 @@ impl Workspace {
             .is_some_and(|(generation, _)| *generation == self.generation);
         if !current {
             let panel = cx.new(|cx| Panel::new(client, cx));
-            self.right.events = Some(cx.subscribe(&panel, |this, _, event, cx| {
-                this.panel_event(*event, cx);
-            }));
+            self.right.events =
+                Some(
+                    cx.subscribe_in(&panel, window, |this, _, event: &PanelEvent, window, cx| {
+                        this.panel_event(event, window, cx);
+                    }),
+                );
             self.right.entity = Some((self.generation, panel));
         }
         self.panel_target(cx);
     }
 
     /// Reacts to a change the panel saw.
-    fn panel_event(&mut self, event: PanelEvent, cx: &mut Context<'_, Self>) {
+    fn panel_event(&mut self, event: &PanelEvent, window: &mut Window, cx: &mut Context<'_, Self>) {
         match event {
             // A checkout in the panel or a terminal moves the header label too.
             PanelEvent::BranchChanged => {
                 self.branches.refresh();
                 self.load_branch(cx);
             }
+            PanelEvent::OpenFile(path) => self.open_file(path, window, cx),
         }
     }
 
@@ -167,7 +171,7 @@ impl Workspace {
             }))
             .hover(|style| style.bg(rgb(theme::HOVER)))
             .child("▥")
-            .on_click(cx.listener(|this, _, _, cx| this.toggle_panel(cx)))
+            .on_click(cx.listener(|this, _, window, cx| this.toggle_panel(window, cx)))
             .into_any_element()
     }
 }

@@ -1,0 +1,97 @@
+//! Strings of the file viewer and its tabs.
+
+use std::fmt::Display;
+
+use super::{T, pick};
+
+/// Shown while `doc.open` runs.
+pub const OPENING: T = T {
+    ko: "파일을 여는 중…",
+    en: "Opening file…",
+};
+/// Shown for a file that is not text.
+pub const BINARY: T = T {
+    ko: "바이너리 파일이라 열 수 없어요",
+    en: "This is a binary file and cannot be shown",
+};
+/// Shown for a file over the daemon's limit when the daemon gives no sizes.
+pub const TOO_LARGE: T = T {
+    ko: "파일이 너무 커서 열 수 없어요",
+    en: "This file is too large to open",
+};
+/// Shown when the path no longer exists.
+pub const NOT_FOUND: T = T {
+    ko: "파일을 찾을 수 없어요",
+    en: "File not found",
+};
+/// Shown when the daemon does not allow reading the path.
+pub const FORBIDDEN: T = T {
+    ko: "등록한 저장소·워크트리 안의 파일만 열 수 있어요. `krill repo add <폴더>`로 등록하세요",
+    en: "Only files inside a registered repository or worktree can be opened. Register the folder with `krill repo add <folder>`",
+};
+/// Badge in the viewer header.
+pub const READ_ONLY: T = T {
+    ko: "읽기 전용",
+    en: "Read only",
+};
+/// Header note when a file is too big or unknown for syntax colors.
+pub const PLAIN_TEXT: T = T {
+    ko: "구문 강조 없음",
+    en: "No syntax colors",
+};
+/// Notice when the disk file turned binary while another client keeps its text open.
+pub const DISK_BINARY: T = T {
+    ko: "디스크의 파일이 텍스트가 아니어서 열려 있던 내용을 보여 줘요",
+    en: "The file on disk is no longer text; showing the open contents",
+};
+
+/// Shown for a file over the daemon's limit.
+#[must_use]
+pub fn too_large(size_bytes: u64, limit_bytes: u64) -> String {
+    let (size, limit) = (megabytes(size_bytes), megabytes(limit_bytes));
+    pick(
+        format!("파일이 너무 커서 열 수 없어요 ({size}, 최대 {limit})"),
+        format!("This file is too large to open ({size}, limit {limit})"),
+    )
+}
+
+/// Notice when the disk file grew past the limit while another client keeps it open.
+#[must_use]
+pub fn disk_too_large(size_bytes: u64) -> String {
+    let size = megabytes(size_bytes);
+    pick(
+        format!("디스크의 파일이 너무 커져서({size}) 열려 있던 내용을 보여 줘요"),
+        format!("The file on disk grew too large ({size}); showing the open contents"),
+    )
+}
+
+/// Shown when the file could not be opened for another reason.
+#[must_use]
+pub fn open_failed(reason: impl Display) -> String {
+    pick(
+        format!("파일을 열지 못했어요 ({reason})"),
+        format!("Could not open the file ({reason})"),
+    )
+}
+
+/// Formats a byte count as megabytes with one decimal.
+fn megabytes(bytes: u64) -> String {
+    let tenths = bytes.saturating_mul(10) / (1024 * 1024);
+    format!("{}.{} MB", tenths / 10, tenths % 10)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sizes_read_as_megabytes() {
+        assert_eq!(megabytes(0), "0.0 MB");
+        assert_eq!(megabytes(10 * 1024 * 1024), "10.0 MB");
+        assert_eq!(megabytes(1024 * 1024 + 600 * 1024), "1.5 MB");
+        assert_eq!(
+            too_large(12 * 1024 * 1024, 10 * 1024 * 1024),
+            "파일이 너무 커서 열 수 없어요 (12.0 MB, 최대 10.0 MB)"
+        );
+    }
+}

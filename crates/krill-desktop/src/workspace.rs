@@ -1,6 +1,7 @@
 //! Root view: sidebar, the visible tab's split panes and connection state.
 
 mod commands;
+mod files;
 mod language;
 mod machines;
 mod navigate;
@@ -113,6 +114,8 @@ pub struct Workspace {
     right: right::RightPanel,
     /// Status bar meters of the current connection.
     meter: Option<(u64, Entity<Meter>)>,
+    /// File tabs of each space and their viewers.
+    files: files::OpenFiles,
 }
 
 /// Payload of a sidebar edge drag.
@@ -161,6 +164,7 @@ impl Workspace {
             size_busy: false,
             right: right::RightPanel::default(),
             meter: None,
+            files: files::OpenFiles::default(),
         };
         workspace.focus.focus(window, cx);
         if workspace.fleet.active.is_some() {
@@ -241,7 +245,8 @@ impl Workspace {
         }
         self.drop_stale_rename();
         self.sync_views(window, cx);
-        self.sync_panel(cx);
+        self.sync_files(cx);
+        self.sync_panel(window, cx);
         self.sync_meter(cx);
         self.load_branch(cx);
         self.load_catalog(window, cx);
@@ -267,6 +272,7 @@ impl Workspace {
         }
         self.view.reconcile(&layout);
         self.ensure_focus(&layout);
+        self.files.reconcile(&layout);
         self.layout = Some(layout);
     }
 
@@ -360,7 +366,12 @@ impl Workspace {
     }
 
     /// Returns the panes drawn for the active tab: all of them, or only the zoomed one.
+    ///
+    /// None are drawn while a file tab covers the space, so their terminals detach.
     fn visible_panes(&self, layout: &Layout) -> Vec<(PanePath, Option<TermId>)> {
+        if self.shown_file().is_some() {
+            return Vec::new();
+        }
         let Some(tab) = self.view.active_tab(layout) else {
             return Vec::new();
         };
@@ -503,7 +514,8 @@ impl Workspace {
 
     /// Gives keyboard focus to the focused pane's terminal if it is attached, else the window root.
     fn focus_terminal(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let focused = self.focused_term();
+        // A hidden terminal must not take the keys typed over a file tab.
+        let focused = self.focused_term().filter(|_| self.shown_file().is_none());
         if let Some(view) = focused.and_then(|id| self.views.get(&id)) {
             view.update(cx, |view, cx| view.focus(window, cx));
         } else if let Some(chat) = focused.and_then(|id| self.chats.get(&id)) {
@@ -527,15 +539,16 @@ impl Workspace {
         };
         let found = layout.spaces.iter().find_map(|space| {
             space.tabs.iter().find_map(|tab| {
-                pane_path(&tab.root, id).map(|path| (space.id.as_str(), tab.id.as_str(), path))
+                pane_path(&tab.root, id).map(|path| (space.id.clone(), tab.id.clone(), path))
             })
         });
         let Some((space, tab, path)) = found else {
             self.show_error(text::workspace::TERMINAL_NOT_IN_TAB.get().to_owned(), cx);
             return;
         };
-        self.view.select_tab(space, tab);
-        self.view.reconcile(layout);
+        self.show_daemon_tab(&space);
+        self.view.select_tab(&space, &tab);
+        self.refresh_view();
         self.view.focus_pane(path);
         let _: bool = self.banner.dismiss();
         self.sync_views(window, cx);
@@ -617,6 +630,7 @@ impl Workspace {
                 let Some(space) = self.view.space.clone() else {
                     return;
                 };
+                self.show_daemon_tab(&space);
                 self.view.select_tab(&space, &id);
                 self.show_selection(window, cx);
             }
@@ -625,6 +639,8 @@ impl Workspace {
             ChromeAction::CloseTab(id) => self.confirm_close(id, None, window, cx),
             ChromeAction::RenameTab(id, title) => self.rename(&id, &title, window, cx),
             ChromeAction::MoveTab(id, to) => self.move_tab(&id, to, window, cx),
+            ChromeAction::SelectFile(path) => self.select_file(&path, window, cx),
+            ChromeAction::CloseFile(path) => self.close_file(&path, window, cx),
         }
     }
 
@@ -634,6 +650,7 @@ impl Workspace {
         self.drop_stale_rename();
         let _: bool = self.banner.dismiss();
         self.sync_views(window, cx);
+        self.sync_files(cx);
         self.load_branch(cx);
         self.focus_terminal(window, cx);
         cx.notify();
@@ -755,21 +772,22 @@ impl Workspace {
         }
     }
 
-    /// Builds the drawing state of the selected space's tabs.
+    /// Builds the drawing state of the selected space's tabs: daemon tabs, then file tabs.
     fn tab_items(&self) -> Option<Vec<TabItem>> {
         let space = self.selected_space()?;
         let active = self
             .layout
             .as_ref()
             .and_then(|layout| self.view.active_tab(layout))
-            .map(|tab| tab.id.as_str());
-        Some(
-            space
-                .tabs
-                .iter()
-                .map(|tab| TabItem::new(tab, &self.terms, active == Some(tab.id.as_str())))
-                .collect(),
-        )
+            .map(|tab| tab.id.as_str())
+            .filter(|_| self.shown_file().is_none());
+        let mut items: Vec<TabItem> = space
+            .tabs
+            .iter()
+            .map(|tab| TabItem::new(tab, &self.terms, active == Some(tab.id.as_str())))
+            .collect();
+        items.extend(self.file_tab_items());
+        Some(items)
     }
 
     pub(crate) fn hover_pane(
@@ -983,8 +1001,11 @@ impl Workspace {
         self.branches.get(self.view.space.as_deref()?)
     }
 
-    /// Draws the active tab's panes, or a hint when there is no tab to show.
+    /// Draws the shown file or the active tab's panes, or a hint when there is no tab to show.
     fn render_tab(&self, cx: &mut Context<'_, Self>) -> AnyElement {
+        if let Some(file) = self.render_file() {
+            return file;
+        }
         let tab = self
             .layout
             .as_ref()
@@ -1120,7 +1141,7 @@ impl Render for Workspace {
                     this.open_settings(settings::Page::General, window, cx);
                 } else if right::is_panel_key(event) {
                     cx.stop_propagation();
-                    this.toggle_panel(cx);
+                    this.toggle_panel(window, cx);
                 } else if this.settings.is_some() && event.keystroke.key == "escape" {
                     cx.stop_propagation();
                     this.close_settings(window, cx);
@@ -1175,6 +1196,7 @@ impl Workspace {
         self.blocks = BlockWatch::default();
         self.right.forget_machine();
         self.meter = None;
+        self.forget_files();
     }
 
     /// Draws the sidebar with its drag edge, or the rail when folded or the window is narrow.

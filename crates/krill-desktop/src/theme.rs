@@ -3,6 +3,7 @@
 //! Screen modules use these names instead of their own color literals, so the whole app
 //! follows one palette.
 
+use krill_editor::highlight::kind::Kind;
 use krill_protocol::api::AgentState;
 
 /// App and terminal background.
@@ -68,6 +69,28 @@ pub const TAG_GRAY: u32 = 0x002a_2a2a;
 /// Color of the Claude engine mark.
 pub const ENGINE_CLAUDE: u32 = 0x00e3_9a6b;
 
+/// Text of file lines without a syntax color.
+pub const CODE: u32 = TEXT3;
+/// Line numbers beside file lines.
+pub const GUTTER: u32 = MUTED3;
+
+/// Returns the color of a syntax category in the file viewer.
+#[must_use]
+pub const fn syntax(kind: Kind) -> u32 {
+    match kind {
+        Kind::Keyword => PURPLE,
+        Kind::String => GREEN,
+        Kind::Comment => MUTED2,
+        Kind::Type | Kind::Attribute => AMBER,
+        Kind::Function => BLUE,
+        Kind::Number | Kind::Constant => REF,
+        Kind::Variable => CODE,
+        Kind::Property => TEXT2,
+        Kind::Operator => TEXT4,
+        Kind::Punctuation => MUTED,
+    }
+}
+
 /// Avatar backgrounds, picked per agent; the initial is drawn in [`TEXT`].
 pub const AVATARS: [u32; 6] = [
     0x00d9_7550,
@@ -129,6 +152,13 @@ mod tests {
         assert_eq!(MUTED, hex("8A909C"));
         assert_eq!(AMBER, hex("E8C468"));
         assert_eq!(RED_TEXT, hex("F59A92"));
+    }
+
+    #[test]
+    fn comments_recede_and_keywords_stand_out() {
+        assert_eq!(syntax(Kind::Comment), MUTED2);
+        assert_ne!(syntax(Kind::Keyword), CODE);
+        assert_ne!(syntax(Kind::String), syntax(Kind::Keyword));
     }
 
     #[test]
