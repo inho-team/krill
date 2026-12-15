@@ -4,8 +4,8 @@ use gpui::{AppContext, Context, Entity, Subscription, Window};
 use krill_client::ClientError;
 use krill_client::layout::new_request_id;
 use krill_protocol::bots::{
-    TICKET_CREATE, TICKET_LIST, TicketCreate, TicketList, TicketListResult, TicketResult,
-    WireTicket,
+    TICKET_CONFIRM, TICKET_CREATE, TICKET_LIST, TicketConfirm, TicketCreate, TicketList,
+    TicketListResult, TicketResult, WireTicket,
 };
 use krill_protocol::orch::{Caller, RequestKey};
 
@@ -22,6 +22,8 @@ pub(super) struct Tickets {
     pub(super) list: List,
     reading: Reading,
     pub(super) form: Option<Form>,
+    /// The ticket whose confirmation is on its way to the daemon.
+    pub(super) confirming: Option<i64>,
 }
 
 impl Default for Tickets {
@@ -30,6 +32,7 @@ impl Default for Tickets {
             list: List::Idle,
             reading: Reading::Idle,
             form: None,
+            confirming: None,
         }
     }
 }
@@ -172,6 +175,48 @@ impl Panel {
             serde_json::from_value,
             cx,
             |this, result: Result<TicketResult, ClientError>, cx| this.ticket_created(result, cx),
+        );
+        cx.notify();
+    }
+
+    /// Confirms a done ticket as the user; one confirmation runs at a time.
+    pub(super) fn confirm_ticket(&mut self, id: i64, cx: &mut Context<'_, Self>) {
+        if self.tickets.confirming.is_some() {
+            return;
+        }
+        let request_id = match new_request_id() {
+            Ok(id) => id,
+            Err(error) => {
+                self.say(text::panel::request_failed(error), true);
+                cx.notify();
+                return;
+            }
+        };
+        self.tickets.confirming = Some(id);
+        let params = TicketConfirm {
+            key: RequestKey {
+                caller: Caller { terminal: USER },
+                request_id,
+                replay_only: false,
+            },
+            id,
+        };
+        self.call(
+            TICKET_CONFIRM,
+            serde_json::to_value(params),
+            serde_json::from_value,
+            cx,
+            |this, result: Result<TicketResult, ClientError>, cx| {
+                this.tickets.confirming = None;
+                match result {
+                    Ok(confirmed) => {
+                        this.say(text::panel::ticket_confirmed(confirmed.ticket.id), false);
+                        this.load_tickets(cx);
+                    }
+                    Err(error) => this.say(git_panel::error_text(&error), true),
+                }
+                cx.notify();
+            },
         );
         cx.notify();
     }

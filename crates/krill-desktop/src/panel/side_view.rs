@@ -169,7 +169,7 @@ impl Panel {
                 )
                 .into_any_element(),
             List::Ready(tickets) if tickets.is_empty() => hint(text::panel::NO_TICKETS.get()),
-            List::Ready(tickets) => render_groups(tickets),
+            List::Ready(tickets) => render_groups(tickets, self.tickets.confirming, cx),
         };
         div()
             .flex()
@@ -303,7 +303,11 @@ fn file_row(index: usize, row: Row, marks: &Marks, cx: &mut Context<'_, Panel>) 
     }
 }
 
-fn render_groups(tickets: &[WireTicket]) -> AnyElement {
+fn render_groups(
+    tickets: &[WireTicket],
+    confirming: Option<i64>,
+    cx: &mut Context<'_, Panel>,
+) -> AnyElement {
     div()
         .flex()
         .flex_col()
@@ -323,7 +327,11 @@ fn render_groups(tickets: &[WireTicket]) -> AnyElement {
                                 .text_color(rgb(group_color(group)))
                                 .child(format!("{} {}", group.label(), members.len())),
                         )
-                        .children(members.into_iter().map(ticket_row))
+                        .children(
+                            members
+                                .into_iter()
+                                .map(|ticket| ticket_row(ticket, confirming, cx)),
+                        )
                 }),
         )
         .into_any_element()
@@ -338,7 +346,20 @@ const fn group_color(group: Group) -> u32 {
     }
 }
 
-fn ticket_row(ticket: &WireTicket) -> AnyElement {
+fn ticket_row(
+    ticket: &WireTicket,
+    confirming: Option<i64>,
+    cx: &mut Context<'_, Panel>,
+) -> AnyElement {
+    let id = ticket.id;
+    let confirm = (tickets_panel::can_confirm(ticket) && confirming != Some(id)).then(|| {
+        button(
+            ("ticket-confirm", id.unsigned_abs()),
+            text::panel::CONFIRM.get(),
+            theme::BLUE,
+        )
+        .on_click(cx.listener(move |this, _, _, cx| this.confirm_ticket(id, cx)))
+    });
     let mut meta = Vec::new();
     if let Some(assignee) = &ticket.assignee {
         meta.push(assignee.clone());
@@ -374,7 +395,12 @@ fn ticket_row(ticket: &WireTicket) -> AnyElement {
                 .children(
                     tickets_panel::priority_badge(ticket.priority)
                         .map(|(label, color)| div().text_xs().text_color(rgb(color)).child(label)),
-                ),
+                )
+                .children(
+                    tickets_panel::evidence_badge(ticket)
+                        .map(|(label, color)| div().text_xs().text_color(rgb(color)).child(label)),
+                )
+                .children(confirm),
         )
         .children((!meta.is_empty()).then(|| {
             div()

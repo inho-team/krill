@@ -4,6 +4,7 @@
 //! decides how they are grouped, so it can be tested without a daemon.
 
 use krill_protocol::bots::{WirePriority, WireTicket, WireTicketStatus};
+use krill_protocol::evidence::Evidence;
 
 use crate::text;
 use crate::theme;
@@ -98,6 +99,33 @@ pub fn priority_badge(priority: WirePriority) -> Option<(&'static str, u32)> {
     }
 }
 
+/// The evidence badge of a done ticket and its color; other tickets show nothing.
+///
+/// A done ticket without evidence was closed before evidence was recorded and
+/// says so rather than showing nothing.
+#[must_use]
+pub fn evidence_badge(ticket: &WireTicket) -> Option<(&'static str, u32)> {
+    if ticket.status != WireTicketStatus::Done {
+        return None;
+    }
+    Some(match ticket.evidence {
+        Some(Evidence::Verified) => (text::panel::EVIDENCE_VERIFIED.get(), theme::GREEN),
+        Some(Evidence::Reported) => (text::panel::EVIDENCE_REPORTED.get(), theme::AMBER),
+        // Coordinator evidence belongs to tasks; a ticket carrying it was still
+        // completed by a person, so it reads like the user's own.
+        Some(Evidence::User | Evidence::Coordinator) => {
+            (text::panel::EVIDENCE_USER.get(), theme::MUTED)
+        }
+        None => (text::panel::EVIDENCE_NONE.get(), theme::MUTED),
+    })
+}
+
+/// Whether the user can still confirm a done ticket.
+#[must_use]
+pub fn can_confirm(ticket: &WireTicket) -> bool {
+    ticket.status == WireTicketStatus::Done && ticket.evidence != Some(Evidence::User)
+}
+
 /// The word shown for a cancelled ticket in the closed section.
 #[must_use]
 pub fn cancelled_note(ticket: &WireTicket) -> Option<&'static str> {
@@ -110,6 +138,7 @@ pub fn cancelled_note(ticket: &WireTicket) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use krill_protocol::evidence::Evidence;
 
     fn ticket(
         id: i64,
@@ -165,5 +194,59 @@ mod tests {
         let groups = groups(&tickets);
         assert_eq!(groups[0].1.len(), MAX_CLOSED);
         assert_eq!(groups[0].1[0].id, 29);
+    }
+
+    fn with_evidence(status: WireTicketStatus, evidence: Option<Evidence>) -> WireTicket {
+        WireTicket {
+            evidence,
+            ..ticket(1, status, WirePriority::Normal, 1)
+        }
+    }
+
+    #[test]
+    fn evidence_badge_only_for_done() {
+        for status in [
+            WireTicketStatus::Open,
+            WireTicketStatus::InProgress,
+            WireTicketStatus::Blocked,
+            WireTicketStatus::Cancelled,
+        ] {
+            assert_eq!(evidence_badge(&with_evidence(status, None)), None);
+        }
+        assert!(evidence_badge(&with_evidence(WireTicketStatus::Done, None)).is_some());
+    }
+
+    #[test]
+    fn evidence_badge_labels() {
+        let badge = |evidence| evidence_badge(&with_evidence(WireTicketStatus::Done, evidence));
+        assert_eq!(
+            badge(Some(Evidence::Verified)),
+            Some((text::panel::EVIDENCE_VERIFIED.get(), theme::GREEN))
+        );
+        assert_eq!(
+            badge(Some(Evidence::Reported)),
+            Some((text::panel::EVIDENCE_REPORTED.get(), theme::AMBER))
+        );
+        assert_eq!(
+            badge(Some(Evidence::User)),
+            Some((text::panel::EVIDENCE_USER.get(), theme::MUTED))
+        );
+        assert_eq!(
+            badge(None),
+            Some((text::panel::EVIDENCE_NONE.get(), theme::MUTED))
+        );
+    }
+
+    #[test]
+    fn can_confirm_rules() {
+        let done = |evidence| can_confirm(&with_evidence(WireTicketStatus::Done, evidence));
+        assert!(done(Some(Evidence::Reported)));
+        assert!(done(Some(Evidence::Verified)));
+        assert!(done(None));
+        assert!(!done(Some(Evidence::User)));
+        assert!(!can_confirm(&with_evidence(
+            WireTicketStatus::Open,
+            Some(Evidence::Reported)
+        )));
     }
 }

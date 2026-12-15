@@ -309,6 +309,15 @@ pub fn request_failed(error: impl Display) -> String {
     )
 }
 
+/// Notice after a ticket was confirmed.
+#[must_use]
+pub fn ticket_confirmed(id: impl Display) -> String {
+    pick(
+        format!("티켓을 확인했어요 · #{id}"),
+        format!("Confirmed ticket · #{id}"),
+    )
+}
+
 /// Notice after a ticket was created.
 #[must_use]
 pub fn ticket_created(id: impl Display) -> String {
@@ -682,6 +691,31 @@ pub const PRIORITY_HIGH: T = T {
 pub const PRIORITY_LOW: T = T {
     ko: "낮음",
     en: "Low",
+};
+/// Evidence badge: the daemon ran the fence checks and they passed.
+pub const EVIDENCE_VERIFIED: T = T {
+    ko: "검증됨",
+    en: "Verified",
+};
+/// Evidence badge: a bot said it was done and nobody checked.
+pub const EVIDENCE_REPORTED: T = T {
+    ko: "보고만 됨",
+    en: "Reported only",
+};
+/// Evidence badge: the user marked it done or confirmed it.
+pub const EVIDENCE_USER: T = T {
+    ko: "사용자 확인",
+    en: "Confirmed by you",
+};
+/// Evidence badge: done before evidence was recorded.
+pub const EVIDENCE_NONE: T = T {
+    ko: "확인 정보 없음",
+    en: "No evidence",
+};
+/// Button that confirms a done ticket as the user.
+pub const CONFIRM: T = T {
+    ko: "확인함",
+    en: "Confirm",
 };
 /// Mark of a cancelled ticket in the closed section.
 pub const CANCELLED: T = T {
