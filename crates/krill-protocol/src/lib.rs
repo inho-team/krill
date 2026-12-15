@@ -8,6 +8,7 @@ pub mod browser;
 pub mod computer;
 pub mod editor;
 pub mod errors;
+pub mod evidence;
 pub mod fs;
 pub mod git;
 pub mod hello;

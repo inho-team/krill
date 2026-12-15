@@ -131,6 +131,7 @@ mod tests {
             created_at: 0,
             updated_at: updated,
             closed_at: None,
+            evidence: None,
         }
     }
 

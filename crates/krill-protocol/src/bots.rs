@@ -8,6 +8,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+use crate::evidence::Evidence;
 use crate::orch::RequestKey;
 
 /// RPC method for bot create.
@@ -59,6 +60,8 @@ pub const TICKET_UNWATCH: &str = "bots.ticket_unwatch";
 pub const TICKET_COMMENT: &str = "bots.ticket_comment";
 /// RPC method for ticket orchestration run link.
 pub const TICKET_LINK_RUN: &str = "bots.ticket_link_run";
+/// RPC method for confirming a done ticket as the user.
+pub const TICKET_CONFIRM: &str = "bots.ticket_confirm";
 /// RPC method for agenda add.
 pub const AGENDA_ADD: &str = "bots.agenda_add";
 /// RPC method for agenda list.
@@ -335,6 +338,10 @@ pub struct WireTicket {
     pub updated_at: i64,
     /// Close time in Unix milliseconds.
     pub closed_at: Option<i64>,
+    /// How the completion was confirmed; absent unless done, and absent
+    /// from daemons older than this field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub evidence: Option<Evidence>,
 }
 
 /// One ticket history entry.
@@ -686,6 +693,15 @@ pub struct TicketComment {
     pub id: i64,
     /// Comment text.
     pub body: String,
+}
+
+/// Request for `bots.ticket_confirm`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct TicketConfirm {
+    /// Mutation identity.
+    pub key: RequestKey,
+    /// Ticket identifier.
+    pub id: i64,
 }
 
 /// Request for `bots.ticket_link_run`.
@@ -1373,6 +1389,36 @@ mod tests {
     }
 
     #[test]
+    fn ticket_without_evidence_deserializes() {
+        let old = serde_json::json!({
+            "id": 1,
+            "title": "t",
+            "body": "",
+            "status": "done",
+            "assignee": null,
+            "created_by": "me",
+            "due_at": null,
+            "priority": "normal",
+            "blocked_reason": null,
+            "watchers": [],
+            "created_at": 1,
+            "updated_at": 2,
+            "closed_at": 2
+        });
+        let ticket: WireTicket = serde_json::from_value(old).unwrap();
+        assert_eq!(ticket.evidence, None);
+        let again = serde_json::to_value(&ticket).unwrap();
+        assert!(again.get("evidence").is_none());
+        let mut verified = ticket;
+        verified.evidence = Some(Evidence::Verified);
+        assert_eq!(
+            serde_json::to_value(&verified).unwrap()["evidence"],
+            "verified"
+        );
+        round_trip(&verified);
+    }
+
+    #[test]
     fn ticket_agenda_payloads_round_trip_json() {
         round_trip(&TicketCreate {
             key: key(),
@@ -1420,6 +1466,7 @@ mod tests {
             id: 1,
             run_id: 2,
         });
+        round_trip(&TicketConfirm { key: key(), id: 1 });
         round_trip(&AgendaAdd {
             key: key(),
             title: "a".into(),
