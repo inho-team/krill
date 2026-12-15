@@ -324,18 +324,46 @@ fn hover_line(line: &hover::Line) -> Div {
     }
 }
 
+/// Width of the completion kind column, wide enough for the longest short label.
+const KIND_WIDTH: f32 = 44.0;
+
+/// Short label for an LSP completion kind name, as other editors show it.
+fn kind_label(kind: &str) -> &'static str {
+    match kind {
+        "method" | "function" => "fn",
+        "constructor" => "new",
+        "field" => "field",
+        "variable" => "var",
+        "class" => "class",
+        "interface" => "iface",
+        "module" => "mod",
+        "property" => "prop",
+        "value" => "value",
+        "enum" => "enum",
+        "enumMember" => "member",
+        "keyword" => "kw",
+        "snippet" => "snip",
+        "file" => "file",
+        "folder" => "dir",
+        "reference" => "ref",
+        "constant" => "const",
+        "struct" => "struct",
+        "event" => "event",
+        "operator" => "op",
+        "typeParameter" => "type",
+        "unit" => "unit",
+        "color" => "color",
+        "text" => "text",
+        _ => "",
+    }
+}
+
 /// The completion list near the caret, with the selected candidate's details under it.
 fn completion_list(session: &complete::Session, cx: &mut Context<'_, FileView>) -> Stateful<Div> {
     let selected = session.selected();
     let rows = session.window().filter_map(|row| {
         let item = session.item(row)?;
-        let kind: String = item
-            .kind
-            .as_deref()
-            .unwrap_or_default()
-            .chars()
-            .take(4)
-            .collect();
+        let kind = kind_label(item.kind.as_deref().unwrap_or_default());
         Some(
             div()
                 .id(("lsp-completion", row))
@@ -350,9 +378,9 @@ fn completion_list(session: &complete::Session, cx: &mut Context<'_, FileView>) 
                 .child(
                     div()
                         .flex_none()
-                        .w(px(32.0))
+                        .w(px(KIND_WIDTH))
                         .text_color(rgb(theme::MUTED2))
-                        .child(SharedString::from(kind)),
+                        .child(kind),
                 )
                 .child(
                     div()
@@ -442,4 +470,15 @@ fn chooser(choices: &super::Choices, cx: &mut Context<'_, FileView>) -> Stateful
                 .child(text::editor::CHOOSE_DEFINITION.get()),
         )
         .children(rows)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn 완성_종류는_짧은_이름으로_보인다() {
+        assert_eq!(super::kind_label("function"), "fn");
+        assert_eq!(super::kind_label("variable"), "var");
+        assert_eq!(super::kind_label("class"), "class");
+        assert_eq!(super::kind_label("unknown"), "");
+    }
 }
