@@ -1,4 +1,4 @@
-//! The settings panel (General and Daemons) and the phone size requests.
+//! The settings panel (General, AI usage, and Daemons) and the phone size requests.
 
 use gpui::{
     AnyElement, Context, FontWeight, MouseButton, SharedString, Window, div, prelude::*, px, rgb,
@@ -10,9 +10,12 @@ use krill_protocol::size::{
     self, PolicyParams, PolicyResult, ReclaimParams, RestoreAllResult, SetPolicyParams, SizePolicy,
 };
 
+use krill_protocol::usage::ProviderLimits;
+
 use super::Workspace;
 use super::machines::modal;
 use crate::fleet;
+use crate::meter_model;
 use crate::theme;
 
 /// Restore delays offered in General, in minutes; `None` keeps the phone size.
@@ -24,6 +27,8 @@ pub(super) enum Page {
     /// Phone size restore policy.
     #[default]
     General,
+    /// Subscription limits of each AI engine.
+    Usage,
     /// Machines this window can connect to.
     Daemons,
 }
@@ -283,11 +288,16 @@ impl Workspace {
                     .on_click(cx.listener(|this, _, _, cx| this.show_page(Page::General, cx))),
             )
             .child(
+                nav_row("settings-usage", "AI 사용량", settings.page == Page::Usage)
+                    .on_click(cx.listener(|this, _, _, cx| this.show_page(Page::Usage, cx))),
+            )
+            .child(
                 nav_row("settings-daemons", "데몬", settings.page == Page::Daemons)
                     .on_click(cx.listener(|this, _, _, cx| this.show_page(Page::Daemons, cx))),
             );
         let content = match settings.page {
             Page::General => self.render_general(settings, cx),
+            Page::Usage => self.render_usage(cx),
             Page::Daemons => self.render_daemons(cx),
         };
         let close = div()
@@ -364,6 +374,26 @@ impl Workspace {
                     .child(SharedString::from(error))
             }))
             .child(div().flex().mt_2().child(restore_all))
+            .into_any_element()
+    }
+
+    fn render_usage(&self, cx: &mut Context<'_, Self>) -> AnyElement {
+        let limits = self
+            .meter
+            .as_ref()
+            .map_or_default(|(_, meter)| meter.read(cx).limits().to_vec());
+        let now = crate::meter::now_secs();
+        div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(div().font_weight(FontWeight::SEMIBOLD).child("AI 사용량"))
+            .child(muted(
+                "연결한 기계에서 본 구독 한도예요. Claude는 Claude Code 상태줄, Codex는 세션 기록에서 읽습니다."
+                    .to_owned(),
+            ))
+            .children(limits.is_empty().then(|| muted("읽는 중…".to_owned())))
+            .children(limits.iter().map(|limits| provider_card(limits, now)))
             .into_any_element()
     }
 
@@ -461,6 +491,57 @@ fn daemon_row(
             this.switch_machine(&id, window, cx);
             this.load_policy(window, cx);
         }))
+}
+
+/// Draws one engine's windows, plan, and any reason its limits are missing.
+fn provider_card(limits: &ProviderLimits, now: u64) -> gpui::Div {
+    let title = match &limits.plan {
+        Some(plan) => format!("{} · {plan}", meter_model::provider_name(limits.provider)),
+        None => meter_model::provider_name(limits.provider).to_owned(),
+    };
+    let windows = limits.windows.iter().map(move |window| {
+        let reset = window
+            .resets_at
+            .map_or_default(|at| format!(" · {}", meter_model::resets_in(at, now)));
+        div()
+            .flex()
+            .gap_2()
+            .child(
+                div()
+                    .w(px(56.0))
+                    .child(SharedString::from(meter_model::window_name(
+                        window.window_minutes,
+                    ))),
+            )
+            .child(
+                div()
+                    .text_color(rgb(meter_model::percent_color(window.used_percent)))
+                    .child(SharedString::from(format!(
+                        "{}% 사용",
+                        meter_model::percent(window.used_percent)
+                    ))),
+            )
+            .child(muted(reset))
+    });
+    div()
+        .flex()
+        .flex_col()
+        .gap_1()
+        .p_3()
+        .rounded_md()
+        .border_1()
+        .border_color(rgb(theme::LINE2))
+        .child(
+            div()
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(SharedString::from(title)),
+        )
+        .children(windows)
+        .children(
+            limits
+                .failure
+                .map(|failure| muted(meter_model::failure_text(failure).to_owned())),
+        )
 }
 
 fn muted(text: String) -> gpui::Div {

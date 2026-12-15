@@ -19,6 +19,8 @@ pub mod grid;
 pub mod input;
 pub mod keys;
 pub mod machine;
+pub mod meter;
+pub mod meter_model;
 pub mod metrics;
 pub mod model;
 pub mod pane;
