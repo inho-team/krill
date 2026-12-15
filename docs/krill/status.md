@@ -34,6 +34,16 @@
 - 보류: Linux 검증, macOS Developer ID 서명, Windows computer use(2026-12-13 사용자 재확인)
 
 
+## 2026-12-15 Rust 데스크톱 D5b 알림 설정
+
+설정에 「알림」 페이지를 더했다. D5-0의 `push.settings`를 쓴다.
+- 폰 알림 전체 켜기, 종류별(답 기다림·결정·끝남·Inbox) 켜기, 방해 금지 시간(30분 단위 −·+)을 누를 때마다 저장한다. 실패하면 데몬 값을 다시 읽는다.
+- 푸시 게이트웨이 주소를 보이고, 없으면 알림이 나가지 않는다고 알린다. 푸시가 없는 데몬(Windows)은 `method_not_found`를 받아 안내만 보인다.
+
+**확인:**
+- 앱(격리 데몬, 게이트웨이를 `https://push.example.invalid`로 잠시 설정): "에이전트가 끝났을 때"를 끄고 방해 금지 시간을 켜자 `remote/push.toml`에 `muted = ["done"]`, `start = 1380`, `end = 420`이 저장됐다. 시작 +, 끝 −로 23:30–06:30(1410·390), 전체 스위치를 끄자 `enabled = false`가 되고 종류 목록이 흐려졌다.
+- 앱 footprint 72 MB, 스레드 9개.
+
 ## 2026-12-15 Rust 데스크톱 D5a 상태바 미터와 AI 사용량
 
 [D5 계획](../superpowers/plans/2026-12-14-krill-desktop-design.md#d5-tasks)의 D5a다.

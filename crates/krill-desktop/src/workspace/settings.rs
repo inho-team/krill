@@ -1,4 +1,4 @@
-//! The settings panel (General, AI usage, and Daemons) and the phone size requests.
+//! The settings panel (General, AI usage, Notifications, and Daemons) and the phone size requests.
 
 use gpui::{
     AnyElement, Context, FontWeight, MouseButton, SharedString, Window, div, prelude::*, px, rgb,
@@ -29,6 +29,8 @@ pub(super) enum Page {
     General,
     /// Subscription limits of each AI engine.
     Usage,
+    /// Which pushes the machine sends to phones.
+    Notify,
     /// Machines this window can connect to.
     Daemons,
 }
@@ -43,6 +45,8 @@ pub(super) struct Settings {
     error: Option<String>,
     /// Whether a policy request runs.
     busy: bool,
+    /// The Notifications page.
+    pub(super) push: super::notify::PushPage,
 }
 
 impl Settings {
@@ -119,6 +123,9 @@ impl Workspace {
     fn show_page(&mut self, page: Page, cx: &mut Context<'_, Self>) {
         if let Some(settings) = self.settings.as_mut() {
             settings.page = page;
+        }
+        if page == Page::Notify {
+            self.load_push(cx);
         }
         cx.notify();
     }
@@ -292,12 +299,17 @@ impl Workspace {
                     .on_click(cx.listener(|this, _, _, cx| this.show_page(Page::Usage, cx))),
             )
             .child(
+                nav_row("settings-notify", "알림", settings.page == Page::Notify)
+                    .on_click(cx.listener(|this, _, _, cx| this.show_page(Page::Notify, cx))),
+            )
+            .child(
                 nav_row("settings-daemons", "데몬", settings.page == Page::Daemons)
                     .on_click(cx.listener(|this, _, _, cx| this.show_page(Page::Daemons, cx))),
             );
         let content = match settings.page {
             Page::General => self.render_general(settings, cx),
             Page::Usage => self.render_usage(cx),
+            Page::Notify => self.render_notify(&settings.push, cx),
             Page::Daemons => self.render_daemons(cx),
         };
         let close = div()
