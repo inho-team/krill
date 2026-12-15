@@ -8,6 +8,7 @@
 use std::str::FromStr;
 
 use krill_protocol::errors;
+use krill_protocol::evidence::Evidence;
 use rusqlite::{OptionalExtension, Row, Transaction};
 
 use super::{Party, registry};
@@ -23,7 +24,7 @@ pub const BLOCKED_REASON_REQUIRED: &str = "blocked_reason_required";
 pub const TICKET_INVALID: &str = "ticket_invalid";
 
 const TICKET_COLUMNS: &str = "id, title, body, status, assignee, created_by, due_at, priority, \
-                              blocked_reason, created_at, updated_at, closed_at";
+                              blocked_reason, created_at, updated_at, closed_at, evidence";
 const EVENT_COLUMNS: &str = "id, ticket_id, at, actor, kind, body, from_value, to_value";
 
 fn rejected(code: &'static str, message: impl Into<String>) -> StoreError {
@@ -213,6 +214,8 @@ pub struct Ticket {
     pub updated_at: i64,
     /// When it was finished, while done or cancelled.
     pub closed_at: Option<i64>,
+    /// How the completion was confirmed; set only while done.
+    pub evidence: Option<Evidence>,
 }
 
 /// One entry in a ticket's history.
@@ -358,6 +361,7 @@ fn read_ticket(row: &Row<'_>) -> rusqlite::Result<Ticket> {
         created_at: row.get(9)?,
         updated_at: row.get(10)?,
         closed_at: row.get(11)?,
+        evidence: crate::orch::evidence(row, 12)?,
     })
 }
 
@@ -713,10 +717,11 @@ pub fn update(
     let before = require(tx, id)?;
     authorize(tx, Some(&before), actor, Need::Edit)?;
     let next = apply_patch(&before, patch, now)?;
+    let evidence = next_evidence(tx, &before, next.status, actor)?;
     run(
         tx,
         "UPDATE tickets SET title = ?2, body = ?3, status = ?4, blocked_reason = ?5,
-                due_at = ?6, priority = ?7, closed_at = ?8
+                due_at = ?6, priority = ?7, closed_at = ?8, evidence = ?9
          WHERE id = ?1",
         (
             id,
@@ -727,6 +732,7 @@ pub fn update(
             next.due_at,
             next.priority.as_str(),
             next.closed_at,
+            evidence.map(Evidence::as_str),
         ),
     )?;
     let draft = if next.status == before.status {
@@ -743,6 +749,88 @@ pub fn update(
             from: Some(before.status.as_str().to_owned()),
             to: Some(next.status.as_str().to_owned()),
         }
+    };
+    let event = record(tx, id, now, actor, &draft)?;
+    finish(tx, Some(&before), id, event)
+}
+
+/// Decides the evidence a ticket carries after a status change.
+///
+/// Evidence is decided when a ticket becomes done and cleared when it stops
+/// being done; an unchanged status keeps what the ticket had.
+fn next_evidence(
+    tx: &Transaction<'_>,
+    before: &Ticket,
+    status: TicketStatus,
+    actor: &Party,
+) -> Result<Option<Evidence>, StoreError> {
+    if status == before.status {
+        return Ok(before.evidence);
+    }
+    if status != TicketStatus::Done {
+        return Ok(None);
+    }
+    Ok(Some(match actor {
+        Party::Me => Evidence::User,
+        Party::Bot(_) if inherited(tx, before.id)? => Evidence::Verified,
+        Party::Bot(_) => Evidence::Reported,
+    }))
+}
+
+/// Whether every live task in the ticket's linked runs passed the fence checks.
+///
+/// Cancelled tasks are left out; a ticket with no linked run or no live task
+/// inherits nothing.
+fn inherited(tx: &Transaction<'_>, id: i64) -> Result<bool, StoreError> {
+    let (live, verified): (i64, i64) = tx.query_row(
+        "SELECT COUNT(*),
+                COALESCE(SUM(task.status = 'completed' AND task.evidence = 'verified'), 0)
+         FROM ticket_runs linked
+         JOIN tasks task ON task.run_id = linked.run_id
+         WHERE linked.ticket_id = ?1 AND task.status <> 'cancelled'",
+        [id],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?;
+    Ok(live > 0 && live == verified)
+}
+
+/// Marks a done ticket as confirmed by the user.
+///
+/// # Errors
+///
+/// Returns `ticket_not_found`, `ticket_forbidden` unless the actor is the user,
+/// `ticket_invalid` when the ticket is not done or is already confirmed, or a
+/// database error.
+pub fn confirm(
+    tx: &Transaction<'_>,
+    id: i64,
+    actor: &Party,
+    now: i64,
+) -> Result<Change, StoreError> {
+    let before = require(tx, id)?;
+    if *actor != Party::Me {
+        return Err(rejected(
+            TICKET_FORBIDDEN,
+            format!("{actor} may not confirm a ticket"),
+        ));
+    }
+    if before.status != TicketStatus::Done {
+        return Err(invalid("only a done ticket can be confirmed"));
+    }
+    if before.evidence == Some(Evidence::User) {
+        return Err(invalid("already confirmed"));
+    }
+    run(
+        tx,
+        "UPDATE tickets SET evidence = ?2 WHERE id = ?1",
+        (id, Evidence::User.as_str()),
+    )?;
+    // Stored as an edit so the history kinds stay as they are.
+    let draft = Draft {
+        kind: EventKind::Edit,
+        body: format!("evidence:{}", Evidence::User.as_str()),
+        from: None,
+        to: None,
     };
     let event = record(tx, id, now, actor, &draft)?;
     finish(tx, Some(&before), id, event)
@@ -1572,5 +1660,183 @@ mod tests {
         assert_eq!(count, 1);
         assert_code(store.write(|tx| link_run(tx, 99, run.id)), TICKET_NOT_FOUND);
         assert_code(store.write(|tx| link_run(tx, id, 999)), TICKET_INVALID);
+    }
+
+    fn done_by(store: &mut Store, id: i64, actor: &Party) -> Ticket {
+        store
+            .write(|tx| update(tx, id, &status_patch(TicketStatus::Done), actor, 20))
+            .unwrap()
+            .ticket
+    }
+
+    /// Links a new run holding tasks with the given `(status, evidence)` pairs.
+    fn link_tasks(store: &mut Store, id: i64, tasks: &[(&str, Option<&str>)]) {
+        store
+            .write(|tx| {
+                let run = crate::orch::runs::create(tx, 1, "objective", 5)?;
+                for &(status, evidence) in tasks {
+                    let _inserted = tx.execute(
+                        "INSERT INTO tasks (run_id, title, status, created_at, updated_at, evidence)
+                         VALUES (?1, 'task', ?2, 5, 5, ?3)",
+                        (run.id, status, evidence),
+                    )?;
+                }
+                link_run(tx, id, run.id)
+            })
+            .unwrap();
+    }
+
+    #[test]
+    fn bot_done_is_reported() {
+        let (_dir, mut store) = setup();
+        let id = open_ticket(&mut store, Some(&bot("web")), &[]);
+        assert_eq!(
+            done_by(&mut store, id, &bot("web")).evidence,
+            Some(Evidence::Reported)
+        );
+    }
+
+    #[test]
+    fn user_done_is_user() {
+        let (_dir, mut store) = setup();
+        let id = open_ticket(&mut store, None, &[]);
+        assert_eq!(
+            done_by(&mut store, id, &Party::Me).evidence,
+            Some(Evidence::User)
+        );
+    }
+
+    #[test]
+    fn reopen_clears_evidence() {
+        let (_dir, mut store) = setup();
+        let id = open_ticket(&mut store, Some(&bot("web")), &[]);
+        let _done = done_by(&mut store, id, &bot("web"));
+        let reopened = store
+            .write(|tx| update(tx, id, &status_patch(TicketStatus::Open), &bot("web"), 30))
+            .unwrap()
+            .ticket;
+        assert_eq!(reopened.evidence, None);
+    }
+
+    #[test]
+    fn edit_of_done_ticket_keeps_evidence() {
+        let (_dir, mut store) = setup();
+        let id = open_ticket(&mut store, Some(&bot("web")), &[]);
+        let _done = done_by(&mut store, id, &bot("web"));
+        let edited = store
+            .write(|tx| {
+                let patch = TicketPatch {
+                    title: Some("Renamed"),
+                    ..TicketPatch::default()
+                };
+                update(tx, id, &patch, &Party::Me, 30)
+            })
+            .unwrap()
+            .ticket;
+        assert_eq!(edited.evidence, Some(Evidence::Reported));
+    }
+
+    #[test]
+    fn reopen_then_user_done_is_user() {
+        let (_dir, mut store) = setup();
+        let id = open_ticket(&mut store, Some(&bot("web")), &[]);
+        let _done = done_by(&mut store, id, &bot("web"));
+        let _open = store
+            .write(|tx| update(tx, id, &status_patch(TicketStatus::Open), &Party::Me, 30))
+            .unwrap();
+        assert_eq!(
+            done_by(&mut store, id, &Party::Me).evidence,
+            Some(Evidence::User)
+        );
+    }
+
+    #[test]
+    fn bot_done_with_verified_run_is_verified() {
+        let (_dir, mut store) = setup();
+        let id = open_ticket(&mut store, Some(&bot("web")), &[]);
+        link_tasks(
+            &mut store,
+            id,
+            &[("completed", Some("verified")), ("cancelled", None)],
+        );
+        assert_eq!(
+            done_by(&mut store, id, &bot("web")).evidence,
+            Some(Evidence::Verified)
+        );
+    }
+
+    #[test]
+    fn bot_done_with_unverified_task_is_reported() {
+        let (_dir, mut store) = setup();
+        let id = open_ticket(&mut store, Some(&bot("web")), &[]);
+        link_tasks(&mut store, id, &[("completed", Some("verified"))]);
+        link_tasks(&mut store, id, &[("completed", Some("reported"))]);
+        assert_eq!(
+            done_by(&mut store, id, &bot("web")).evidence,
+            Some(Evidence::Reported)
+        );
+    }
+
+    #[test]
+    fn bot_done_with_only_cancelled_tasks_is_reported() {
+        let (_dir, mut store) = setup();
+        let id = open_ticket(&mut store, Some(&bot("web")), &[]);
+        link_tasks(&mut store, id, &[("cancelled", None)]);
+        assert_eq!(
+            done_by(&mut store, id, &bot("web")).evidence,
+            Some(Evidence::Reported)
+        );
+    }
+
+    #[test]
+    fn confirm_sets_user_and_records_event() {
+        let (_dir, mut store) = setup();
+        let id = open_ticket(&mut store, Some(&bot("web")), &[]);
+        let _done = done_by(&mut store, id, &bot("web"));
+        let change = store.write(|tx| confirm(tx, id, &Party::Me, 40)).unwrap();
+        assert_eq!(change.ticket.evidence, Some(Evidence::User));
+        assert_eq!(change.ticket.updated_at, 40);
+        assert_eq!(change.ticket.status, TicketStatus::Done);
+        assert_eq!(
+            (change.event.kind, change.event.body.as_deref()),
+            (EventKind::Edit, Some("evidence:user"))
+        );
+        assert_eq!(change.event.actor, Party::Me);
+    }
+
+    #[test]
+    fn confirm_rejects_bot() {
+        let (_dir, mut store) = setup();
+        let id = open_ticket(&mut store, Some(&bot("web")), &[]);
+        let _done = done_by(&mut store, id, &bot("web"));
+        assert_code(
+            store.write(|tx| confirm(tx, id, &bot("web"), 40)),
+            TICKET_FORBIDDEN,
+        );
+    }
+
+    #[test]
+    fn confirm_rejects_open_ticket() {
+        let (_dir, mut store) = setup();
+        let id = open_ticket(&mut store, None, &[]);
+        assert_code(
+            store.write(|tx| confirm(tx, id, &Party::Me, 40)),
+            TICKET_INVALID,
+        );
+        assert_code(
+            store.write(|tx| confirm(tx, 99, &Party::Me, 40)),
+            TICKET_NOT_FOUND,
+        );
+    }
+
+    #[test]
+    fn confirm_rejects_already_confirmed() {
+        let (_dir, mut store) = setup();
+        let id = open_ticket(&mut store, None, &[]);
+        let _done = done_by(&mut store, id, &Party::Me);
+        assert_code(
+            store.write(|tx| confirm(tx, id, &Party::Me, 40)),
+            TICKET_INVALID,
+        );
     }
 }
