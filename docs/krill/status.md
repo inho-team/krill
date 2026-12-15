@@ -33,6 +33,18 @@
 - 봇 대화 원문 보관
 - 보류: Linux 검증, macOS Developer ID 서명, Windows computer use(2026-12-13 사용자 재확인)
 
+## 2026-12-15 릴리스에 데스크톱·Android 추가
+
+2026-12-13 사용자 결정: 데스크톱 릴리스는 gpui `krill-desktop`으로 하고, iOS는 시뮬레이터 빌드 확인만 한다. Android는 릴리스 전용 키로 서명하고 푸시를 켠다.
+
+- `release.yml`: Flutter Windows 앱(`windows-app`) 작업을 지우고 `desktop-macos`(universal, ad hoc 서명), `desktop-windows`, `android`(arm64 Release APK) 작업을 더했다. CLI·데몬 묶음의 파일 이름은 `krill update`가 찾으므로 바꾸지 않았고, 데스크톱 앱은 `krill-desktop-<태그>-…` 별도 파일로 올린다.
+- Android 작업은 시크릿 `ANDROID_KEYSTORE_BASE64`·`ANDROID_KEYSTORE_PASSWORD`·`ANDROID_KEY_ALIAS`·`GOOGLE_SERVICES_JSON`이 하나라도 없으면 실패한다. 키가 바뀌면 설치된 앱 위에 업데이트할 수 없고, Firebase 설정이 빠지면 푸시 없는 APK가 나가기 때문이다.
+- `build.gradle.kts`: `KRILL_ANDROID_KEYSTORE`가 있으면 릴리스 키로, 없으면 지금처럼 debug 키로 서명한다.
+- 릴리스 키는 맥북의 `~/.krill-signing/`에 있다(비밀번호 파일 포함, 권한 700). 이 키를 잃으면 이후 APK를 기존 앱 위에 설치할 수 없으므로 따로 백업해야 한다.
+- `krill-desktop`은 Windows에서 콘솔 창 없이 뜬다(`windows_subsystem = "windows"`).
+- Flutter Windows 앱에 넣던 MSVC 런타임 DLL 세 개(0.3.1에서 맞춘 검색 규칙 그대로)를 `krill-desktop.exe` 옆에 넣어, vc_redist 없이 뜨게 한다.
+- 12-13에 멈췄던 변경을 main `e7257644` 위로 옮겨 마무리했다.
+- `app.yml`은 바꾸지 않았다. Flutter macOS 작업이 모바일 브리지 바인딩도 확인한다.
 
 ## 2026-12-15 데스크톱 유휴 메모리 출렁임 수정
 
