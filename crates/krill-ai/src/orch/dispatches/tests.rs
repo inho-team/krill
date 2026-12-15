@@ -521,10 +521,11 @@ fn unfenced_success_is_reported() {
     });
 }
 
-#[test]
-fn takeover_success_without_fence_is_reported() {
+/// Takeover always passes through verification, but with path checks skipped and
+/// violations downgraded to warnings, so passing it proves nothing.
+fn takeover_passed(fenced: bool) {
     fixture(|tx, run| {
-        let job = task(tx, run, false, &[]);
+        let job = task(tx, run, fenced, &[]);
         let own = takeover(
             tx,
             job.id,
@@ -533,17 +534,21 @@ fn takeover_success_without_fence_is_reported() {
             &placement(&[]),
             6,
         )?;
-        let settled = settle(
-            tx,
-            own.id,
-            &report(COORDINATOR, Outcome::Succeeded),
-            &Policy::default(),
-            7,
-        )?;
-        assert_eq!(settled.status, "completed");
+        pass(tx, &own);
+        assert_eq!(get(tx, own.id)?.unwrap().status, "completed");
         assert_eq!(evidence(tx, job.id)?, Some(Evidence::Reported));
         Ok(())
     });
+}
+
+#[test]
+fn takeover_success_without_fence_is_reported() {
+    takeover_passed(false);
+}
+
+#[test]
+fn fenced_takeover_success_is_reported() {
+    takeover_passed(true);
 }
 
 #[test]

@@ -863,12 +863,18 @@ fn finish(
     now: i64,
 ) -> Result<Dispatch, StoreError> {
     let task = dispatch_task(tx, dispatch)?;
-    // `dispatch` is the row before this update: "verifying" means the daemon
-    // ran the fence checks itself and they passed.
+    // `dispatch` is the row before this update: "verifying" with an active
+    // fence means the daemon ran the fence checks itself and they passed.
+    // A takeover is verified too, but with path checks skipped and violations
+    // only warned about, so its pass proves nothing.
+    let checked = dispatch.status == "verifying"
+        && dispatch.mode != Mode::Takeover
+        && task
+            .fence
+            .as_ref()
+            .is_some_and(|snapshot| snapshot.fence.is_active());
     let (task_status, evidence) = match result.outcome {
-        Outcome::Succeeded if dispatch.status == "verifying" => {
-            (TaskStatus::Completed, Some(Evidence::Verified))
-        }
+        Outcome::Succeeded if checked => (TaskStatus::Completed, Some(Evidence::Verified)),
         Outcome::Succeeded => (TaskStatus::Completed, Some(Evidence::Reported)),
         Outcome::Failed => (TaskStatus::Failed, None),
     };
