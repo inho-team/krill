@@ -1,5 +1,8 @@
 //! Entry point for the krill desktop app.
 
+// A GUI app on Windows must not open a console window next to it.
+#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+
 use gpui::{
     App, Bounds, TitlebarOptions, WindowBounds, WindowOptions, point, prelude::*, px, size,
 };

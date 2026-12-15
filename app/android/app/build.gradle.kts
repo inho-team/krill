@@ -33,9 +33,26 @@ android {
         versionName = flutter.versionName
     }
 
+    // Release builds sign with the krill release key when CI provides it, so
+    // every published APK installs over the previous one. Local builds keep
+    // the debug key.
+    val releaseKeystore = System.getenv("KRILL_ANDROID_KEYSTORE")
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = System.getenv("KRILL_ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KRILL_ANDROID_KEY_ALIAS")
+                keyPassword = System.getenv("KRILL_ANDROID_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(
+                if (releaseKeystore != null) "release" else "debug",
+            )
         }
     }
 }

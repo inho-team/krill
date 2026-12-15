@@ -74,34 +74,45 @@ jobs:
           path: dist/*.zip
           if-no-files-found: error
 
-  windows-app:
+  desktop-macos:
     needs: version
-    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.version.result == 'success') }}
-    runs-on: windows-latest
-    defaults:
-      run:
-        working-directory: app
-    env:
-      CARGO_BUILD_JOBS: 4
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.50.2'
-          cache: true
       - run: rustup toolchain install
-      - run: flutter pub get --enforce-lockfile
-      - run: flutter gen-l10n
-      - run: flutter build windows --release --no-pub
-      - name: Package the Windows app
-        working-directory: .
-        shell: pwsh
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - run: >-
+          cargo build --release --locked -p krill-desktop
+          --target aarch64-apple-darwin --target x86_64-apple-darwin
+      # Signing stays ad hoc until a Developer ID exists.
+      - name: Package the universal desktop app
         run: |
-          $bundle = 'app/build/windows/x64/runner/Release'
-          Get-Item "$bundle/Krill.exe", "$bundle/krill_bridge.dll", `
-            "$bundle/flutter_windows.dll", `
-            "$bundle/data/app.so", "$bundle/data/flutter_assets" | Out-Null
-          # Ship the MSVC runtime next to Krill.exe so the app runs without vc_redist.
+          mkdir -p dist/desktop
+          lipo -create -output dist/desktop/krill-desktop \
+            target/aarch64-apple-darwin/release/krill-desktop \
+            target/x86_64-apple-darwin/release/krill-desktop
+          codesign --force --sign - --identifier dev.krill.desktop dist/desktop/krill-desktop
+          tar -czf "dist/krill-desktop-$GITHUB_REF_NAME-universal-apple-darwin.tar.gz" \
+            -C dist/desktop krill-desktop
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-macos
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  desktop-windows:
+    needs: version
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install
+      - run: cargo build --release --locked -p krill-desktop
+      - shell: pwsh
+        run: |
+          $bundle = 'dist/desktop'
+          New-Item -ItemType Directory -Force $bundle | Out-Null
+          Copy-Item target/release/krill-desktop.exe $bundle
+          # Ship the MSVC runtime next to krill-desktop.exe so it runs without vc_redist.
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
           $vs = & $vswhere -latest -products * -property installationPath
           Write-Host "Visual Studio: $vs"
@@ -117,18 +128,68 @@ jobs:
           foreach ($dll in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll') {
             Copy-Item (Join-Path $crt.DirectoryName $dll) $bundle
           }
-          New-Item -ItemType Directory -Force dist | Out-Null
-          Compress-Archive -Path "$bundle/*" -DestinationPath dist/krill-app-windows-x64.zip
+          Compress-Archive -Path "$bundle/*" `
+            -DestinationPath "dist/krill-desktop-$env:GITHUB_REF_NAME-x86_64-pc-windows-msvc.zip"
       - uses: actions/upload-artifact@v7
         with:
-          name: krill-app-windows-x64
-          path: dist/krill-app-windows-x64.zip
+          name: desktop-windows
+          path: dist/*.zip
+          if-no-files-found: error
+
+  android:
+    needs: version
+    runs-on: ubuntu-latest
+    env:
+      CARGO_BUILD_JOBS: 4
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.2'
+          cache: true
+      - run: rustup toolchain install
+      - run: rustup target add aarch64-linux-android
+      - name: Install Android SDK packages
+        run: >-
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          'platforms;android-36' 'platforms;android-37.0' 'ndk;28.2.13676358'
+      # A release without the release key or Firebase would not update over the
+      # installed app or would ship without push, so both are required.
+      - name: Restore the signing key and Firebase config
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [[ -z "$KEYSTORE_BASE64" || -z "$GOOGLE_SERVICES_JSON" ]]; then
+            echo "ANDROID_KEYSTORE_BASE64 또는 GOOGLE_SERVICES_JSON 시크릿이 없습니다." >&2
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/krill-release.jks"
+          printf '%s' "$GOOGLE_SERVICES_JSON" > app/android/app/google-services.json
+      - name: Build the release APK
+        working-directory: app
+        env:
+          KRILL_ANDROID_KEYSTORE: ${{ runner.temp }}/krill-release.jks
+          KRILL_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KRILL_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: flutter build apk --release --target-platform android-arm64
+      - run: >-
+          mv app/build/app/outputs/flutter-apk/app-release.apk
+          "krill-$GITHUB_REF_NAME-android-arm64.apk"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android
+          path: krill-*-android-arm64.apk
           if-no-files-found: error
           compression-level: 0
 
   publish:
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: [macos, windows, windows-app]
+    needs: [macos, windows, desktop-macos, desktop-windows, android]
     runs-on: ubuntu-latest
     permissions:
       contents: write
