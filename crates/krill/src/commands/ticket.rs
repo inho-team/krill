@@ -3,9 +3,10 @@ use std::path::PathBuf;
 
 use clap::{Args, Subcommand, ValueEnum};
 use krill_protocol::bots::{
-    self as wire, PARTY_ME, Patch, TicketListResult, TicketResult, WirePriority, WireTicketEvent,
-    WireTicketStatus,
+    self as wire, PARTY_ME, Patch, TicketListResult, TicketResult, WirePriority, WireTicket,
+    WireTicketEvent, WireTicketStatus,
 };
+use krill_protocol::evidence::Evidence;
 
 use super::request::{key, mutate, name, next, optional, read, read_file};
 use super::{Error, when};
@@ -35,6 +36,8 @@ pub(super) enum Action {
     },
     #[command(about = "orchestration run을 티켓에 연결합니다.")]
     LinkRun { id: i64, run: i64 },
+    #[command(about = "봇이 끝낸 티켓을 직접 확인합니다.")]
+    Confirm { id: i64 },
 }
 
 #[derive(Args)]
@@ -143,6 +146,10 @@ pub(super) fn execute(action: Action, json: bool) -> Result<(), Error> {
             };
             show_ticket(&mutate(wire::TICKET_LINK_RUN, &request)?, json)
         }
+        Action::Confirm { id } => {
+            let request = wire::TicketConfirm { key: key(), id };
+            show_ticket(&mutate(wire::TICKET_CONFIRM, &request)?, json)
+        }
     }
 }
 
@@ -244,6 +251,7 @@ fn show_ticket(result: &TicketResult, json: bool) -> Result<(), Error> {
     writeln!(out, "id={}", ticket.id)?;
     writeln!(out, "title={}", ticket.title)?;
     writeln!(out, "status={}", name(&ticket.status))?;
+    writeln!(out, "evidence={}", evidence(ticket))?;
     writeln!(out, "assignee={}", optional(ticket.assignee.as_deref()))?;
     writeln!(out, "priority={}", name(&ticket.priority))?;
     writeln!(out, "due={}", when::show_optional(ticket.due_at))?;
@@ -265,6 +273,11 @@ fn show_ticket(result: &TicketResult, json: bool) -> Result<(), Error> {
     }
     next(&mut out, result.next.as_deref())?;
     Ok(())
+}
+
+/// Returns the stored evidence name, or `-` when the ticket has none.
+fn evidence(ticket: &WireTicket) -> &'static str {
+    ticket.evidence.map_or("-", Evidence::as_str)
 }
 
 fn event_row(event: &WireTicketEvent) -> String {
@@ -289,13 +302,14 @@ fn show_list(result: &TicketListResult, json: bool) -> Result<(), Error> {
         return output::ok(result, true);
     }
     let mut out = io::stdout().lock();
-    writeln!(out, "번호\t상태\t우선순위\t담당\t마감\t제목")?;
+    writeln!(out, "번호\t상태\t근거\t우선순위\t담당\t마감\t제목")?;
     for ticket in &result.tickets {
         writeln!(
             out,
-            "{}\t{}\t{}\t{}\t{}\t{}",
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}",
             ticket.id,
             name(&ticket.status),
+            evidence(ticket),
             name(&ticket.priority),
             optional(ticket.assignee.as_deref()),
             when::show_optional(ticket.due_at),

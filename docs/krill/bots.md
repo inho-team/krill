@@ -73,6 +73,7 @@ krill ticket show 1
 krill ticket comment 1 "@secretary 진행 상황을 알려 줘"
 krill ticket update 1 --status blocked --blocked-reason "API 키가 필요함"
 krill ticket assign 1 me
+krill ticket confirm 1
 ```
 
 - 상태: `open` → `in-progress` → `blocked` → `done` 또는 `cancelled`. 닫은 티켓은 `open`으로 다시 열 수 있습니다. `blocked`에는 이유가 필요합니다.
@@ -81,6 +82,12 @@ krill ticket assign 1 me
 - 참조 봇은 티켓이 `blocked`·`done`이 되거나 댓글에서 `@이름`으로 불릴 때만 깨어납니다. 그 밖의 변경은 다음에 깨어날 때 요약으로 받습니다.
 - 사용자가 만든 티켓은 사용자(`me`)가 자동으로 참조합니다. 사용자가 담당자면 참조하지 않습니다. 받고 싶지 않으면 `krill ticket unwatch <ID> me`로 끕니다. 봇이 만든 티켓은 자동으로 참조하지 않습니다.
 - 사용자가 담당자·참조자인 티켓이 `blocked`가 되거나 사용자에게 넘어오면 Inbox에 올라옵니다.
+- 완료(`done`)된 티켓에는 확인 방법(`evidence`)이 붙습니다. `ticket list`의 `근거` 열과 `ticket show`의 `evidence=` 줄로 봅니다.
+  - `user`(사용자 확인): 사용자가 완료로 바꿨거나 `krill ticket confirm`으로 확인했습니다.
+  - `verified`(검증됨): 봇이 완료로 바꿨고, 연결된 run(`krill ticket link-run`)에서 취소되지 않은 작업이 모두 울타리 검사를 통과했습니다.
+  - `reported`(보고만 됨): 봇이 완료로 바꿨지만 아무도 확인하지 않았습니다. 직접 확인했다면 `krill ticket confirm <ID>`를 실행합니다.
+  - `-`(확인 정보 없음): 이 기능이 생기기 전에 완료된 티켓입니다.
+  - 일반 터미널에서 실행한 에이전트도 사용자(`me`)로 기록됩니다. 그래서 그런 에이전트가 완료로 바꾼 티켓도 `user`로 남습니다.
 
 봇끼리 서로 깨우며 끝없이 주고받지 않도록 메시지마다 홉을 셉니다. 홉 4를 넘는 메시지는 보내지 않고 Inbox에 `hop_refused`로 남깁니다. 내용을 확인한 뒤 `krill inbox resend <번호>`로 홉 0부터 다시 보낼 수 있습니다.
 

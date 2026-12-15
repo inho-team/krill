@@ -368,3 +368,37 @@ fn notify_from_shell_is_forbidden() {
     let listed: InboxListResult = json_result(&run(&f, &["inbox", "list", "--all", "--json"]));
     assert_eq!(listed.items, []);
 }
+
+#[test]
+fn ticket_evidence_and_confirm() {
+    let f = Fixture::new();
+    let created: TicketResult =
+        json_result(&run(&f, &["ticket", "create", "--title", "근거", "--json"]));
+    let id = created.ticket.id.to_string();
+    assert!(run(&f, &["ticket", "show", &id]).contains("evidence=-\n"));
+
+    let open_confirm = krill(&f)
+        .args(["ticket", "confirm", &id, "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(error_code(&open_confirm), "ticket_invalid");
+
+    let _done = run(&f, &["ticket", "update", &id, "--status", "done"]);
+    assert!(run(&f, &["ticket", "show", &id]).contains("evidence=user\n"));
+    let list = run(&f, &["ticket", "list", "--all"]);
+    let mut lines = list.lines();
+    assert_eq!(
+        lines.next(),
+        Some("번호\t상태\t근거\t우선순위\t담당\t마감\t제목")
+    );
+    assert!(
+        lines.any(|line| line.starts_with(&format!("{id}\tdone\tuser\t"))),
+        "{list}"
+    );
+
+    let again = krill(&f)
+        .args(["ticket", "confirm", &id, "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(error_code(&again), "ticket_invalid");
+}
