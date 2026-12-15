@@ -87,6 +87,31 @@ fn task_kind(
         })
 }
 
+/// Reads a nullable completion evidence column shared by tasks and tickets.
+pub(crate) fn evidence(
+    row: &Row<'_>,
+    column: usize,
+) -> rusqlite::Result<Option<krill_protocol::evidence::Evidence>> {
+    row.get_ref(column)?
+        .as_str_or_null()
+        .map_err(|error| {
+            rusqlite::Error::FromSqlConversionFailure(
+                column,
+                rusqlite::types::Type::Text,
+                Box::new(error),
+            )
+        })?
+        .map(str::parse)
+        .transpose()
+        .map_err(|()| {
+            rusqlite::Error::InvalidColumnType(
+                column,
+                "evidence".into(),
+                rusqlite::types::Type::Text,
+            )
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;

@@ -1,5 +1,6 @@
 //! Task lifecycle and dependency promotion.
 
+use krill_protocol::evidence::Evidence;
 use krill_protocol::orch::{FenceSnapshot, TaskKind};
 use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ValueRef};
 use rusqlite::{OptionalExtension, Row, Transaction, params};
@@ -7,7 +8,7 @@ use rusqlite::{OptionalExtension, Row, Transaction, params};
 use super::{collect, invalid, missing};
 use krill_core::store::StoreError;
 
-const COLUMNS: &str = "id, run_id, title, spec, deps, status, note, created_at, updated_at, kind, fence, resume_status";
+const COLUMNS: &str = "id, run_id, title, spec, deps, status, note, created_at, updated_at, kind, fence, resume_status, evidence";
 
 /// The lifecycle of a task.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
@@ -89,6 +90,9 @@ pub struct Task {
     /// Lifecycle state to restore when a decision closes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resume_status: Option<TaskStatus>,
+    /// How the completion was confirmed; set only while completed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub evidence: Option<Evidence>,
 }
 
 /// Inputs for a new task.
@@ -121,6 +125,7 @@ fn read(row: &Row<'_>) -> rusqlite::Result<Task> {
         kind: super::task_kind(row, 9)?,
         fence: super::optional_json(row, 10)?,
         resume_status: row.get(11)?,
+        evidence: super::evidence(row, 12)?,
     })
 }
 
@@ -259,7 +264,8 @@ pub fn update(
     if target == current.status && note.is_none() {
         return Ok(current);
     }
-    set_status(tx, &current, target, note, now)
+    // Only Ready -> Completed reaches here as a completion: the coordinator decided it.
+    set_status(tx, &current, target, note, Some(Evidence::Coordinator), now)
 }
 
 pub(super) fn set_status(
@@ -267,16 +273,28 @@ pub(super) fn set_status(
     current: &Task,
     target: TaskStatus,
     note: Option<&str>,
+    evidence: Option<Evidence>,
     now: i64,
 ) -> Result<Task, StoreError> {
+    // Evidence describes a completion, so any other status clears it; a
+    // completed task that stays completed keeps what it had.
     let changed = tx.query_row(
         &format!(
             "UPDATE tasks SET status = ?2, note = COALESCE(?3, note), updated_at = ?4,
                    resume_status = CASE WHEN ?2 = 'waiting_user'
-                                        THEN COALESCE(resume_status, status) END
+                                        THEN COALESCE(resume_status, status) END,
+                   evidence = CASE WHEN ?2 <> 'completed' THEN NULL
+                                   WHEN status = 'completed' THEN evidence
+                                   ELSE ?5 END
                   WHERE id = ?1 RETURNING {COLUMNS}"
         ),
-        (current.id, target.as_str(), note, now),
+        (
+            current.id,
+            target.as_str(),
+            note,
+            now,
+            evidence.map(Evidence::as_str),
+        ),
         read,
     )?;
     if target == TaskStatus::Completed && current.status != target {
@@ -301,6 +319,7 @@ pub(super) fn set_status(
 
 #[cfg(test)]
 mod tests {
+    use krill_protocol::evidence::Evidence;
     use krill_protocol::orch::{Fence, TaskKind};
 
     use super::{NewTask, TaskStatus, create, get, set_fence, set_status, update};
@@ -375,13 +394,41 @@ mod tests {
                     1,
                 )?;
                 assert!(update(tx, task.id, Some(TaskStatus::WaitingUser), None, 2).is_err());
-                let _paused = set_status(tx, &task, TaskStatus::WaitingUser, None, 2)?;
+                let _paused = set_status(tx, &task, TaskStatus::WaitingUser, None, None, 2)?;
                 let stored = get(tx, task.id)?.unwrap();
                 assert_eq!(stored.status, TaskStatus::WaitingUser);
                 assert_eq!(stored.resume_status, Some(TaskStatus::Ready));
                 assert!(set_fence(tx, task.id, Some(TaskKind::Bugfix), None, 3).is_err());
-                let restored = set_status(tx, &stored, TaskStatus::Ready, None, 3)?;
+                let restored = set_status(tx, &stored, TaskStatus::Ready, None, None, 3)?;
                 assert_eq!(restored.resume_status, None);
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    #[test]
+    fn coordinator_completion_is_marked() {
+        let repo = TempRepo::new();
+        repo.store()
+            .write(|tx| {
+                let run = runs::create(tx, 1, "", 1)?;
+                let task = create(
+                    tx,
+                    &NewTask {
+                        run_id: run.id,
+                        title: "Implement",
+                        spec: "",
+                        deps: &[],
+                        kind: None,
+                        fence: None,
+                    },
+                    1,
+                )?;
+                assert_eq!(task.evidence, None);
+                let done = update(tx, task.id, Some(TaskStatus::Completed), None, 2)?;
+                assert_eq!(done.evidence, Some(Evidence::Coordinator));
+                let json = serde_json::to_value(&done)?;
+                assert_eq!(json["evidence"], "coordinator");
                 Ok(())
             })
             .unwrap();

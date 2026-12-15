@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use krill_protocol::{
     api::{AgentKind, TermId},
     errors,
+    evidence::Evidence,
     orch::{EscalationReason, MessageType, TaskKind},
 };
 use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ValueRef};
@@ -469,7 +470,7 @@ fn insert_attempt(
         ],
         read,
     )?;
-    let _task = tasks::set_status(tx, task, TaskStatus::Dispatched, None, now)?;
+    let _task = tasks::set_status(tx, task, TaskStatus::Dispatched, None, None, now)?;
     Ok(prepared)
 }
 
@@ -862,9 +863,14 @@ fn finish(
     now: i64,
 ) -> Result<Dispatch, StoreError> {
     let task = dispatch_task(tx, dispatch)?;
-    let task_status = match result.outcome {
-        Outcome::Succeeded => TaskStatus::Completed,
-        Outcome::Failed => TaskStatus::Failed,
+    // `dispatch` is the row before this update: "verifying" means the daemon
+    // ran the fence checks itself and they passed.
+    let (task_status, evidence) = match result.outcome {
+        Outcome::Succeeded if dispatch.status == "verifying" => {
+            (TaskStatus::Completed, Some(Evidence::Verified))
+        }
+        Outcome::Succeeded => (TaskStatus::Completed, Some(Evidence::Reported)),
+        Outcome::Failed => (TaskStatus::Failed, None),
     };
     let result = tx.query_row(
         &format!(
@@ -882,7 +888,7 @@ fn finish(
         ),
         read,
     )?;
-    let _task = tasks::set_status(tx, &task, task_status, None, now)?;
+    let _task = tasks::set_status(tx, &task, task_status, None, evidence, now)?;
     Ok(result)
 }
 

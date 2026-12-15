@@ -15,6 +15,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
     (ORCH_TIERS_VERSION, ORCH_TIERS_SCHEMA),
     (11, ORCH_RECOVERY_SCHEMA),
     (SHARED_WIKI_VERSION, SHARED_WIKI_SCHEMA),
+    (13, COMPLETION_EVIDENCE_SCHEMA),
 ];
 
 const ORCH_TIERS_VERSION: i64 = 10;
@@ -26,6 +27,15 @@ ALTER TABLE decisions ADD COLUMN version INTEGER NOT NULL DEFAULT 1 CHECK (versi
 ALTER TABLE job_runs ADD COLUMN launch_stage INTEGER NOT NULL DEFAULT 0
     CHECK (launch_stage IN (0, 1, 2, 3));
 ALTER TABLE job_runs ADD COLUMN manual INTEGER NOT NULL DEFAULT 0 CHECK (manual IN (0, 1));
+";
+
+// Rows completed before this version keep NULL: the store never invents how
+// an old completion was confirmed.
+const COMPLETION_EVIDENCE_SCHEMA: &str = r"
+ALTER TABLE tasks ADD COLUMN evidence TEXT
+    CHECK (evidence IN ('verified', 'reported', 'coordinator'));
+ALTER TABLE tickets ADD COLUMN evidence TEXT
+    CHECK (evidence IN ('verified', 'reported', 'user'));
 ";
 
 pub(super) fn apply(connection: &mut Connection) -> Result<(), StoreError> {
@@ -1052,7 +1062,7 @@ mod tests {
         let mut connection = Connection::open_in_memory()?;
         apply(&mut connection)?;
         let version = connection.pragma_query_one::<i64>(None, "user_version")?;
-        assert_eq!(version, 12);
+        assert_eq!(version, 13);
         Ok(())
     }
 
@@ -1085,7 +1095,7 @@ mod tests {
         apply(&mut connection)?;
         assert_eq!(
             connection.pragma_query_one::<i64>(None, "user_version")?,
-            12
+            13
         );
         assert!(connection.pragma_query_one::<bool>(None, "foreign_keys")?);
         let mut foreign_keys = connection.prepare("PRAGMA foreign_key_check")?;
@@ -1130,6 +1140,57 @@ mod tests {
                 "{query}"
             );
         }
+        Ok(())
+    }
+
+    #[test]
+    fn migrates_v12_tasks_and_tickets_to_evidence() -> Result<(), super::StoreError> {
+        let mut connection = Connection::open_in_memory()?;
+        for &(version, sql) in MIGRATIONS.iter().filter(|&&(version, _)| version <= 12) {
+            connection.execute_batch(sql)?;
+            connection.pragma_update(None, "user_version", version)?;
+        }
+        connection.execute_batch(
+            "INSERT INTO runs (id, coordinator_terminal_id, created_at) VALUES (1, 1, 1);
+             INSERT INTO tasks (id, run_id, title, status, created_at, updated_at)
+                 VALUES (1, 1, 'done', 'completed', 1, 1);
+             INSERT INTO tickets (id, title, status, created_by, created_at, updated_at, closed_at)
+                 VALUES (1, 'done', 'done', 'me', 1, 1, 1);",
+        )?;
+
+        apply(&mut connection)?;
+        assert_eq!(
+            connection.pragma_query_one::<i64>(None, "user_version")?,
+            13
+        );
+        for query in [
+            "SELECT COUNT(*) FROM tasks WHERE evidence IS NULL",
+            "SELECT COUNT(*) FROM tickets WHERE evidence IS NULL",
+        ] {
+            assert_eq!(
+                connection.query_row(query, [], |row| row.get::<_, i64>(0))?,
+                1,
+                "{query}"
+            );
+        }
+        assert!(
+            connection
+                .execute("UPDATE tasks SET evidence = 'user'", [])
+                .is_err()
+        );
+        assert!(
+            connection
+                .execute("UPDATE tickets SET evidence = 'coordinator'", [])
+                .is_err()
+        );
+        assert_eq!(
+            connection.execute("UPDATE tasks SET evidence = 'coordinator'", [])?,
+            1
+        );
+        assert_eq!(
+            connection.execute("UPDATE tickets SET evidence = 'user'", [])?,
+            1
+        );
         Ok(())
     }
 

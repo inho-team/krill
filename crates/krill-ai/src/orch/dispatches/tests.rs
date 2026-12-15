@@ -10,6 +10,7 @@ use krill_core::store::{StoreError, Transaction};
 use krill_protocol::{
     api::AgentKind,
     errors,
+    evidence::Evidence,
     orch::{Fence, FenceSnapshot, TaskKind},
 };
 use tasks::{NewTask, Task, TaskStatus};
@@ -454,6 +455,111 @@ fn startup_failure_and_stop_can_trigger_handover() {
             ["stopped", "start_failed"]
         );
         assert_eq!(handover::failure_events(tx, second.id)?, 2);
+        Ok(())
+    });
+}
+
+fn evidence(tx: &Transaction<'_>, task_id: i64) -> Option<Evidence> {
+    tasks::get(tx, task_id).unwrap().unwrap().evidence
+}
+
+fn pass(tx: &Transaction<'_>, dispatch: &Dispatch) {
+    begin(tx, dispatch);
+    let conclusion = conclude_verify(
+        tx,
+        dispatch.id,
+        &Verdict::Passed,
+        true,
+        &Policy::default(),
+        8,
+    )
+    .unwrap();
+    assert!(matches!(conclusion, Conclusion::Completed { .. }));
+}
+
+#[test]
+fn fenced_success_is_verified() {
+    fixture(|tx, run| {
+        let job = task(tx, run, true, &[]);
+        let dispatch = bind(tx, &create(tx, &draft(job.id, None, None), 3)?);
+        pass(tx, &dispatch);
+        assert_eq!(evidence(tx, job.id), Some(Evidence::Verified));
+        Ok(())
+    });
+}
+
+#[test]
+fn bounced_then_passed_is_verified() {
+    fixture(|tx, run| {
+        let job = task(tx, run, true, &[]);
+        let dispatch = bind(tx, &create(tx, &draft(job.id, None, None), 3)?);
+        let Conclusion::Bounced { .. } = fail(tx, &dispatch, "path:src/a.rs", true, 0) else {
+            panic!("expected bounce")
+        };
+        assert_eq!(evidence(tx, job.id), None);
+        pass(tx, &dispatch);
+        assert_eq!(evidence(tx, job.id), Some(Evidence::Verified));
+        Ok(())
+    });
+}
+
+#[test]
+fn unfenced_success_is_reported() {
+    fixture(|tx, run| {
+        let job = task(tx, run, false, &[]);
+        let dispatch = bind(tx, &create(tx, &draft(job.id, None, None), 3)?);
+        let settled = settle(
+            tx,
+            dispatch.id,
+            &report(WORKER, Outcome::Succeeded),
+            &Policy::default(),
+            5,
+        )?;
+        assert_eq!(settled.status, "completed");
+        assert_eq!(evidence(tx, job.id), Some(Evidence::Reported));
+        Ok(())
+    });
+}
+
+#[test]
+fn takeover_success_without_fence_is_reported() {
+    fixture(|tx, run| {
+        let job = task(tx, run, false, &[]);
+        let own = takeover(
+            tx,
+            job.id,
+            COORDINATOR,
+            AgentKind::Claude,
+            &placement(&[]),
+            6,
+        )?;
+        let settled = settle(
+            tx,
+            own.id,
+            &report(COORDINATOR, Outcome::Succeeded),
+            &Policy::default(),
+            7,
+        )?;
+        assert_eq!(settled.status, "completed");
+        assert_eq!(evidence(tx, job.id), Some(Evidence::Reported));
+        Ok(())
+    });
+}
+
+#[test]
+fn failed_task_has_no_evidence() {
+    fixture(|tx, run| {
+        let job = task(tx, run, false, &[]);
+        let dispatch = bind(tx, &create(tx, &draft(job.id, None, None), 3)?);
+        let _settled = settle(
+            tx,
+            dispatch.id,
+            &report(WORKER, Outcome::Failed),
+            &Policy::default(),
+            5,
+        )?;
+        let stored = tasks::get(tx, job.id)?.unwrap();
+        assert_eq!((stored.status, stored.evidence), (TaskStatus::Failed, None));
         Ok(())
     });
 }

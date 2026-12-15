@@ -464,7 +464,7 @@ fn pause(tx: &Transaction<'_>, id: i64, links: &TaskLinks, now: i64) -> Result<(
     )?;
     for (task_id, (task, indices)) in links {
         if task.status != TaskStatus::WaitingUser {
-            let _paused = tasks::set_status(tx, task, TaskStatus::WaitingUser, None, now)?;
+            let _paused = tasks::set_status(tx, task, TaskStatus::WaitingUser, None, None, now)?;
         }
         for index in indices {
             let _link = bind.execute((id, task_id, index))?;
@@ -619,7 +619,7 @@ fn close(
         let previous = task
             .resume_status
             .ok_or_else(|| invalid(format!("task {task_id} has no resume status")))?;
-        let _restored = tasks::set_status(tx, &task, previous, None, now)?;
+        let _restored = tasks::set_status(tx, &task, previous, None, None, now)?;
     }
     if let Some(inbox) = decision.inbox_id {
         let _finished = inbox::done(tx, inbox, now)?;
