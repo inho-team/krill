@@ -14,6 +14,7 @@ use serde_json::{Map, Value};
 pub mod chat;
 pub mod editor;
 pub mod panel;
+pub mod search;
 pub mod shell;
 pub mod workspace;
 

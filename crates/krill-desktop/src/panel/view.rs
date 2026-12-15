@@ -20,7 +20,10 @@ impl Render for Panel {
             Tab::Git => self.render_git(cx),
             Tab::Files => self.render_files(cx),
             Tab::Tickets => self.render_tickets(cx),
+            // The results scroll in their own list, which draws only the rows on screen.
+            Tab::Search => self.render_search(cx),
         };
+        let scrolls = self.tab != Tab::Search;
         div()
             .flex()
             .flex_col()
@@ -35,7 +38,7 @@ impl Render for Panel {
                     .flex_col()
                     .flex_1()
                     .min_h_0()
-                    .overflow_y_scroll()
+                    .when(scrolls, StatefulInteractiveElement::overflow_y_scroll)
                     .child(body),
             )
     }

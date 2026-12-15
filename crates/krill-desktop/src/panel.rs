@@ -11,6 +11,7 @@ mod files;
 mod git;
 mod history;
 mod history_view;
+mod search;
 mod side_view;
 mod tickets;
 mod view;
@@ -32,6 +33,7 @@ use krill_protocol::git::{
 use serde_json::Value;
 
 use crate::git_panel;
+use crate::search_panel;
 use crate::text;
 use crate::text_field::{FieldEvent, TextField};
 
@@ -58,6 +60,10 @@ enum Feed {
     },
     /// A ticket changed.
     Ticket,
+    /// A batch of project search matches.
+    SearchHits(u64, search_panel::Batch),
+    /// The daemon dropped events for this subscriber.
+    Missed,
     /// The subscription could not open or ended, with the reason.
     Ended(String),
 }
@@ -94,6 +100,7 @@ enum Tab {
     Git,
     Files,
     Tickets,
+    Search,
 }
 
 /// What the Git panel lists.
@@ -139,6 +146,13 @@ pub enum PanelEvent {
     BranchChanged,
     /// The user picked an unchanged file in the Files tab; the full daemon path.
     OpenFile(String),
+    /// The user picked a search result: the full daemon path and the match.
+    OpenAt {
+        /// Absolute path on the daemon's machine.
+        path: String,
+        /// The match to scroll to and select.
+        jump: crate::file_view::Jump,
+    },
 }
 
 /// The Git panel.
@@ -170,6 +184,8 @@ pub struct Panel {
     history: history::History,
     files: files::Files,
     tickets: tickets::Tickets,
+    /// The Search tab, once it has been shown.
+    search: Option<search::SearchTab>,
     _message: Subscription,
 }
 
@@ -208,6 +224,7 @@ impl Panel {
             history: history::History::default(),
             files: files::Files::default(),
             tickets: tickets::Tickets::default(),
+            search: None,
             _message: subscription,
         };
         panel.subscribe(cx);
@@ -270,6 +287,9 @@ impl Panel {
         match tab {
             Tab::Files => self.sync_files(cx),
             Tab::Tickets => self.load_tickets(cx),
+            Tab::Search => {
+                let _field = self.ensure_search(cx);
+            }
             Tab::Git => {}
         }
         cx.notify();
@@ -338,6 +358,8 @@ impl Panel {
         if self.tab == Tab::Files {
             self.sync_files(cx);
         }
+        // A search follows the worktree shown.
+        self.search_changed(false, cx);
         self.reload_diff(cx);
         if again {
             self.refresh(cx);
@@ -481,6 +503,10 @@ impl Panel {
                     overflow,
                 } => self.files_changed(&root, &paths, overflow, cx),
                 Feed::Ticket => tickets |= self.tab == Tab::Tickets,
+                Feed::SearchHits(id, batch) => {
+                    let _changed = self.search_hits(id, batch);
+                }
+                Feed::Missed => self.search_missed(cx),
                 Feed::Ended(reason) => {
                     self.lines = None;
                     self.say(text::panel::watch_ended(reason), true);
@@ -513,6 +539,14 @@ impl Drop for Panel {
     fn drop(&mut self) {
         // Closing wakes the reader thread so it can end.
         self.close();
+        if let Some(id) = self.search.as_mut().and_then(search::SearchTab::stop) {
+            // The connection outlives the panel, so its search would run on unseen.
+            let client = Arc::clone(&self.client);
+            let cancelled = thread::Builder::new()
+                .name("krill-desktop-search-cancel".into())
+                .spawn(move || search::cancel(&client, id));
+            drop(cancelled);
+        }
         if self.files.root().is_some() {
             // The connection outlives the panel, so its Files watch is released here.
             let client = Arc::clone(&self.client);
@@ -567,7 +601,9 @@ fn panel_feed(line: &str) -> Option<Feed> {
     // Snapshots and terminal events are most lines; they are skipped without parsing.
     let wanted = line.contains("\"git_")
         || line.contains("\"fs_changed\"")
-        || line.contains("\"type\":\"ticket\"");
+        || line.contains("\"type\":\"ticket\"")
+        || line.contains("\"type\":\"search_hits\"")
+        || line.contains("\"type\":\"missed\"");
     if !wanted {
         return None;
     }
@@ -585,6 +621,10 @@ fn panel_feed(line: &str) -> Option<Feed> {
             overflow,
         }),
         Event::Ticket { .. } => Some(Feed::Ticket),
+        Event::Missed => Some(Feed::Missed),
+        event @ Event::SearchHits { .. } => {
+            search_panel::Batch::from_event(event).map(|(id, batch)| Feed::SearchHits(id, batch))
+        }
         _ => None,
     }
 }
@@ -677,6 +717,16 @@ mod tests {
             Some(Feed::Ticket)
         ));
         assert!(panel_feed(r#"{"type":"inbox","id":4}"#).is_none());
+        assert!(matches!(
+            panel_feed(r#"{"type":"missed"}"#),
+            Some(Feed::Missed)
+        ));
+        assert!(matches!(
+            panel_feed(
+                r#"{"type":"search_hits","id":3,"hits":[{"path":"/r/a","line":1,"character":0,"end_character":2,"preview":"ab"}],"done":false,"truncated":false}"#
+            ),
+            Some(Feed::SearchHits(3, _))
+        ));
         assert!(panel_feed(r#"{"type":"layout","rev":3}"#).is_none());
         assert!(panel_feed("not json \"git_").is_none());
     }

@@ -51,7 +51,36 @@ pub(super) fn is_panel_key(event: &KeyDownEvent) -> bool {
     primary && modifiers.shift && !modifiers.alt && event.keystroke.key.eq_ignore_ascii_case("b")
 }
 
+/// Returns whether `event` opens the project search: Cmd+Shift+F, or Ctrl+Shift+F on Windows.
+#[must_use]
+pub(super) fn is_search_key(event: &KeyDownEvent) -> bool {
+    let modifiers = &event.keystroke.modifiers;
+    let primary = if cfg!(windows) {
+        modifiers.control && !modifiers.platform
+    } else {
+        modifiers.platform && !modifiers.control
+    };
+    primary && modifiers.shift && !modifiers.alt && event.keystroke.key.eq_ignore_ascii_case("f")
+}
+
 impl Workspace {
+    /// Opens the panel on its Search tab, filled with the shown file's short selection.
+    pub(super) fn find_in_project(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let prefill = self
+            .shown_file_view()
+            .and_then(|view| view.read(cx).selected_query());
+        if !self.right.open {
+            self.right.open = true;
+            self.sync_panel(window, cx);
+        }
+        if let Some((_, panel)) = &self.right.entity {
+            panel.update(cx, |panel, cx| {
+                panel.show_search(prefill.as_deref(), window, cx);
+            });
+        }
+        cx.notify();
+    }
+
     /// Opens or closes the right panel.
     pub(super) fn toggle_panel(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
         self.right.open = !self.right.open;
@@ -95,6 +124,7 @@ impl Workspace {
                 self.load_branch(cx);
             }
             PanelEvent::OpenFile(path) => self.open_file(path, window, cx),
+            PanelEvent::OpenAt { path, jump } => self.open_file_at(path, *jump, window, cx),
         }
     }
 
