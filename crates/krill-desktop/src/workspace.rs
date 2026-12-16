@@ -20,7 +20,8 @@ use futures::StreamExt;
 use futures::channel::mpsc::UnboundedReceiver;
 use gpui::{
     AnyElement, App, AsyncWindowContext, Context, DragMoveEvent, EmptyView, Entity, FocusHandle,
-    Focusable, IntoElement, Render, Subscription, WeakEntity, Window, div, prelude::*, px, rgb,
+    Focusable, IntoElement, KeyDownEvent, Render, Subscription, WeakEntity, Window, div,
+    prelude::*, px, rgb,
 };
 use krill_client::Client;
 use krill_client::layout::PanePath;
@@ -648,6 +649,7 @@ impl Workspace {
             }
             ChromeAction::NewSpace => self.open_new_space(window, cx),
             ChromeAction::NewTab => self.new_tab(window, cx),
+            ChromeAction::NewBrowser => self.open_browser(None, window, cx),
             ChromeAction::CloseTab(id) => self.confirm_close(id, None, window, cx),
             ChromeAction::RenameTab(id, title) => self.rename(&id, &title, window, cx),
             ChromeAction::MoveTab(id, to) => self.move_tab(&id, to, window, cx),
@@ -1093,6 +1095,7 @@ async fn receive(
 
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        self.cover_browsers(window, cx);
         let banners = self
             .status()
             .into_iter()
@@ -1132,29 +1135,9 @@ impl Render for Workspace {
             .size_full()
             .bg(rgb(theme::BG))
             .text_color(rgb(theme::TEXT))
-            .capture_key_down(cx.listener(|this, event, window, cx| {
-                if overlay::is_palette_key(event) {
-                    cx.stop_propagation();
-                    this.open_picker(overlay::PickerKind::Palette, window, cx);
-                } else if overlay::is_quick_open_key(event)
-                    && (!cfg!(windows) || this.shown_file().is_some())
-                {
-                    cx.stop_propagation();
-                    this.open_picker(overlay::PickerKind::Files, window, cx);
-                } else if right::is_search_key(event) {
-                    cx.stop_propagation();
-                    this.find_in_project(window, cx);
-                } else if overlay::is_settings_key(event) {
-                    cx.stop_propagation();
-                    this.open_settings(settings::Page::General, window, cx);
-                } else if right::is_panel_key(event) {
-                    cx.stop_propagation();
-                    this.toggle_panel(window, cx);
-                } else if this.settings.is_some() && event.keystroke.key == "escape" {
-                    cx.stop_propagation();
-                    this.close_settings(window, cx);
-                }
-            }))
+            // A press on the app (a web page takes its own presses) brings the keys back.
+            .capture_any_mouse_down(cx.listener(|this, _, _, cx| this.release_browser_focus(cx)))
+            .capture_key_down(cx.listener(Self::app_key))
             .on_drag_move(
                 cx.listener(|this, event: &DragMoveEvent<SidebarDrag>, _, cx| {
                     this.sidebar.width =
@@ -1173,6 +1156,34 @@ impl Render for Workspace {
 }
 
 impl Workspace {
+    /// Runs the app shortcuts, before any view under the focus sees the key.
+    fn app_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if overlay::is_palette_key(event) {
+            cx.stop_propagation();
+            self.open_picker(overlay::PickerKind::Palette, window, cx);
+        } else if overlay::is_quick_open_key(event)
+            && (!cfg!(windows) || self.shown_file().is_some())
+        {
+            cx.stop_propagation();
+            self.open_picker(overlay::PickerKind::Files, window, cx);
+        } else if right::is_search_key(event) {
+            cx.stop_propagation();
+            self.find_in_project(window, cx);
+        } else if overlay::is_settings_key(event) {
+            cx.stop_propagation();
+            self.open_settings(settings::Page::General, window, cx);
+        } else if right::is_panel_key(event) {
+            cx.stop_propagation();
+            self.toggle_panel(window, cx);
+        } else if files::is_browser_key(event) {
+            cx.stop_propagation();
+            self.open_browser(None, window, cx);
+        } else if self.settings.is_some() && event.keystroke.key == "escape" {
+            cx.stop_propagation();
+            self.close_settings(window, cx);
+        }
+    }
+
     /// The button that retries the connection while it is down.
     fn render_reconnect(&self, cx: &mut Context<'_, Self>) -> Option<impl IntoElement + use<>> {
         (self.phase != Phase::Live).then(|| {

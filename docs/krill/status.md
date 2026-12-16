@@ -33,6 +33,31 @@
 - 봇 대화 원문 보관
 - 보류: Linux 검증, macOS Developer ID 서명, Windows computer use(2026-12-13 사용자 재확인)
 
+## 2026-12-16 Rust 데스크톱 D6 브라우저 탭
+
+[디자인 계획](../superpowers/plans/2026-12-14-krill-desktop-design.md#d6-tasks)의 D6, R2의 마지막 단계다. 가운데 칸에 웹 페이지를 보이는 「브라우저」 탭 종류를 wry 자식 웹 보기로 더했다. 데몬·프로토콜은 바꾸지 않았다.
+
+- **새 의존성 wry `=0.58.2`(사용자 승인):** macOS는 WKWebView, Windows는 WebView2를 감싸 창의 자식 웹 보기(`build_as_child`)로 붙인다. 두 OS의 웹 엔진을 직접 다루는 코드(unsafe 포함)를 우리가 쓰지 않으려고 넣었다. 기본 기능(`os-webview`·`x11`)은 Linux 전용이라 `default-features = false`로 껐다. 끄면 `Cargo.lock`에서 webkit2gtk·gtk·soup3·x11-dl 등 Linux 크레이트 34개가 빠지고, macOS·Windows 동작은 같다. 실제로 빌드되는 새 크레이트는 macOS가 wry·objc2-web-kit·objc2-exception-helper·cookie·dpi·time-macros, Windows가 wry·cookie·dpi·time-macros·webview2-com·webview2-com-macros·webview2-com-sys다(`Cargo.lock`에는 Android용 등 빌드되지 않는 항목도 함께 적힌다). `cargo deny` 통과(advisories·bans·licenses·sources ok), 중복 버전 경고는 40개에서 53개로 늘었다(기본 기능을 켜면 54개).
+- **데몬 browser use와의 관계:** 잇지 않는다. 설계 문서는 브라우저 패널을 GUI 안의 OS 웹 보기로만 정했고 에이전트의 browser use(`browser.exec`, 터미널별 headless Chrome)와 같은 탭을 공유할지는 정하지 않았다. 두 쪽은 엔진과 프로필이 달라 이어받으려면 프로토콜이 바뀌므로, 가장 단순한 앱 쪽 독립 웹 보기로 만들었다. 탭 목록·주소·제목은 클라이언트 표현 상태로 파일 탭 목록에 `browser:<번호>` id로 넣는다.
+- **화면:** 주소 줄(← → ↻, 주소 입력, Enter로 이동, Escape로 되돌리기, 불러오는 동안 `…`)과 그 아래 웹 보기. 탭 아이콘 `◎`, 제목은 페이지 제목 → 호스트 → 「새 탭」. 여는 길은 탭 줄 「+」 옆 `◎` 단추, 팔레트 「브라우저 열기」(공간이 있을 때), ⌘⇧O(Windows Ctrl+Shift+O). 페이지의 새 창 요청은 새 브라우저 탭으로 연다. 주소는 호스트만 쓰면 `https://`, `localhost`·IP는 `http://`를 붙이고, 검색어(빈칸)와 `http(s)`가 아닌 스킴은 이유를 보이며 거절한다.
+- **겹침과 위치:** 자식 웹 보기는 앱이 그린 것 위에 보이므로, 워크스페이스가 그릴 때마다 각 웹 보기에 탭이 보이는지와 위를 덮을 것이 있는지를 알려 바뀐 때만 `set_visible`을 부른다. 다른 탭·공간, 팔레트·이동·빠른 열기, 설정, 기계 메뉴·창이 뜨면 숨기고, 구석 알림은 웹 보기가 알림 띠(오른쪽 312px)에 닿을 때만 숨긴다. 페이지 자리는 `canvas`로 그릴 때마다 재고 바뀐 때만 `set_bounds`. 앱 쪽을 누르거나 웹 보기를 숨기면 키 입력을 앱으로 돌린다(`focus_parent`).
+- **메모리:** 웹 보기는 브라우저 탭이 있을 때만 있고, 살려 두는 것은 보이는 탭과 가장 최근에 숨긴 탭 두 개까지다. 웹 보기마다 웹 콘텐츠 프로세스가 붙기 때문이다. 터미널과 브라우저를 오가는 경우는 페이지가 그대로 남고, 더 오래 숨은 탭은 웹 보기를 버리고 주소만 기억했다가 다시 보일 때 새로 불러온다. 탭을 닫거나 공간이 사라지거나 기계를 바꾸면 웹 보기를 버려 웹 프로세스가 내려간다. 쉴 때 다시 그리는 타이머는 없다. 자세한 차이는 계획의 "D6에서 계획과 달라진 점"에 적었다.
+
+**확인:**
+- 시험: 주소 정규화(`https`·`http` 붙이기, 대소문자·경로·포트·IPv6·국제 도메인, 빈칸·스킴·형식 거절), 탭 제목, 탭 id, 살릴 웹 보기 두 개, 겹침 → 숨김(모달·알림 띠 경계), 팔레트 「브라우저 열기」(공간 있을 때만), 탭 아이콘.
+- `scripts/check-rust.sh` 통과(시험 2,384개 통과, 실패 0, 무시 7). `cargo build --release --locked -p krill-desktop` 경고 0.
+- Windows: `cargo check --target x86_64-pc-windows-gnu -p krill-desktop --all-targets`와 같은 대상의 `clippy -D warnings` 통과. `x86_64-pc-windows-msvc`는 이 맥에 Windows SDK 헤더가 없어 tree-sitter 문법의 C 빌드에서 멈춘다(wry 단독 `cargo check -p wry`는 msvc 대상 통과). 이번 코드에는 OS별 `cfg` 분기가 없다.
+- 앱 확인은 아직 하지 않았다.
+
+**앱 확인 순서(격리 데몬):**
+1. 격리 환경: `HOME`·`KRILL_HOME`·`KRILL_SESSION`·`KRILL_BOTS_DIR`·`KRILL_WIKI_DIR`·`KRILL_HOSTS_DIR`·`KRILL_APP_DIR`을 `/tmp/krill-d6/…`로 내보내고 데몬과 앱을 띄운다. 공간 하나와 셸 탭 하나를 둔다. 로컬 개발 서버 확인용으로 `python3 -m http.server 8765`를 하나 띄워 둔다.
+2. 열기: 탭 줄 `◎` → 「새 탭」 탭과 주소 칸 커서 확인 → `example.com` Enter → 주소가 `https://example.com/`, 탭 제목이 「Example Domain」으로 바뀜 → 링크를 눌러 이동 뒤 ←·→·↻ 동작과 단추 흐림 확인 → `localhost:8765` Enter로 `http://` 열림 → `rust gpui`·`file:///etc/hosts` Enter로 빨간 줄 안내 확인.
+3. 다시 붙기: 셸 탭으로 갔다가 브라우저 탭으로 돌아오면 같은 페이지·스크롤이 그대로인지, 다른 공간으로 갔다 와도 그런지 본다. 창 크기·사이드바 폭·오른쪽 패널(⌘⇧B)을 바꿔 웹 보기가 탭 본문에 맞게 따라가는지 본다.
+4. 겹침: 브라우저 탭에서 ⌘⇧P(팔레트), ⌘P, ⌘,(설정), 기계 메뉴를 열면 웹 보기가 사라지고 닫으면 돌아오는지 본다. 오른쪽 패널을 닫은 채 다른 공간의 에이전트를 막힘 상태로 만들어 구석 알림이 뜨는 동안 웹 보기가 숨었다가 5초 뒤 돌아오는지 본다.
+5. 키 입력: 웹 페이지의 입력 칸에 한글을 쳐 본 뒤 주소 칸을 누르고 타자가 주소 칸으로 가는지, 앱 쪽을 누른 뒤 ⌘⇧P가 열리는지 본다.
+6. 수명과 메모리: 브라우저 탭 세 개를 열어 차례로 보이고 Safari 등 다른 WebKit 앱을 닫고 `pgrep -f com.apple.WebKit.WebContent | wc -l`(Windows는 작업 관리자의 msedgewebview2)로 앱을 열기 전보다 웹 콘텐츠 프로세스가 둘 넘게 늘지 않는지, 첫 탭으로 돌아오면 다시 불러오는지 본다. 탭을 모두 닫은 뒤 웹 콘텐츠 프로세스가 사라지는지, 앱 footprint(`footprint <pid>`)가 탭을 열기 전 값 근처로 돌아오는지 60초 최대값과 함께 잰다. 4분할 터미널 메모리 측정도 이전 단계와 같이 한다.
+7. 새 창: `target=_blank` 링크가 있는 페이지에서 링크를 누르면 새 브라우저 탭으로 열리는지 본다.
+
 ## 2026-12-16 Rust 데스크톱 E6 Inbox
 
 [E 계획](../superpowers/plans/2026-12-14-krill-desktop-design.md#e-tasks)의 E6이다. Inbox 항목 목록·상세·완료, 결정 답하기, 위키 묶음 검토·적용·거절, 봇 메모리 제안 승인·거절, 사본 편집 처리를 더했다. 데몬·프로토콜은 바꾸지 않았고 새 외부 크레이트도 없다(`Cargo.lock` 변화 없음).

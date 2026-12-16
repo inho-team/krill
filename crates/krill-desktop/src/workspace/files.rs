@@ -9,9 +9,10 @@
 //! open file view and lives only while a file tab is open; views are made after
 //! it is registered, so no event between `doc.open` and the subscription is lost.
 //!
-//! Wiki page tabs ([`wiki`]) and the Inbox tab ([`inbox`]) share the tab list
-//! but not the subscription.
+//! Wiki page tabs ([`wiki`]), the Inbox tab ([`inbox`]), and browser tabs
+//! ([`browser`]) share the tab list but not the subscription.
 
+mod browser;
 mod closing;
 mod feed;
 mod inbox;
@@ -31,6 +32,7 @@ use krill_protocol::layout::Layout;
 use krill_protocol::lsp::{LSP_REPLY, LspReplyError, LspReplyParams};
 
 use super::Workspace;
+use crate::browser::is_tab as is_browser;
 use crate::file_tabs::{self, CloseConfirm, FileTabs};
 use crate::file_view::{FileView, FileViewEvent, Jump};
 use crate::inbox::is_tab as is_inbox;
@@ -61,13 +63,16 @@ pub(super) struct OpenFiles {
     wiki: HashMap<String, wiki::WikiTab>,
     /// The Inbox view and the open-item count.
     pub(super) inbox: inbox::InboxState,
+    /// Browser tabs and their web views.
+    browser: browser::BrowserTabs,
 }
 
+pub(super) use browser::is_open_key as is_browser_key;
 pub(super) use inbox::listen_inbox;
 
 /// Whether tab id `id` is kept by this client alone rather than a daemon document.
 fn client_tab(id: &str) -> bool {
-    PageRef::is_key(id) || is_inbox(id)
+    PageRef::is_key(id) || is_inbox(id) || is_browser(id)
 }
 
 impl OpenFiles {
@@ -82,6 +87,7 @@ impl OpenFiles {
             }
             let _closed = self.views.remove(&path);
             let _page = self.wiki.remove(&path);
+            self.browser.remove(&path);
         }
     }
 }
@@ -197,6 +203,7 @@ impl Workspace {
             }
             let _closed = self.files.views.remove(path);
             let _page = self.files.wiki.remove(path);
+            self.files.browser.remove(path);
         }
         self.show_selection(window, cx);
     }
@@ -213,6 +220,8 @@ impl Workspace {
     ///
     /// The document event subscription is opened first; views wait until it is ready.
     pub(super) fn sync_files(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        // Browser tabs need no connection.
+        self.sync_browser(window, cx);
         let generation = self.generation;
         if self.phase != Phase::Live {
             return;
@@ -410,6 +419,9 @@ impl Workspace {
                 if is_inbox(path) {
                     return self.inbox_tab_item(selected);
                 }
+                if is_browser(path) {
+                    return self.browser_tab_item(path, selected, cx);
+                }
                 TabItem {
                     id: path.clone(),
                     title: file_tabs::title(path).to_owned(),
@@ -431,6 +443,12 @@ impl Workspace {
         let Some(shown) = self.shown_file() else {
             return self.render_loose_inbox();
         };
+        if is_browser(shown) {
+            return Some(
+                self.browser_view(shown)
+                    .map_or_else(|| div().into_any_element(), IntoElement::into_any_element),
+            );
+        }
         if PageRef::is_key(shown)
             && let Some(view) = self.wiki_view(shown)
         {

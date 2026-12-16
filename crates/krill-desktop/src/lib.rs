@@ -4,6 +4,8 @@ pub mod actions;
 pub mod agents;
 pub mod banner;
 pub mod branch;
+pub mod browser;
+pub mod browser_view;
 pub mod chat;
 pub mod chat_view;
 pub mod clipboard;

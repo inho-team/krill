@@ -46,6 +46,8 @@ pub enum Command {
     FindInProject,
     /// Opens the Inbox tab.
     OpenInbox,
+    /// Opens a browser tab in the selected space.
+    OpenBrowser,
     /// Opens a file tab, at a place in the file when one is given.
     OpenFile {
         /// Absolute path on the daemon's machine.
@@ -210,6 +212,12 @@ fn app_entries(has_space: bool) -> Vec<Entry> {
         Command::OpenInbox,
     ));
     if has_space {
+        app.push(entry(
+            "browser".to_owned(),
+            Group::App,
+            text::browser::OPEN.get().to_owned(),
+            Command::OpenBrowser,
+        ));
         app.push(entry(
             "new-tab".to_owned(),
             Group::App,
@@ -599,6 +607,7 @@ mod tests {
                 "파일 열기…",
                 "프로젝트에서 찾기…",
                 "Inbox 열기",
+                "브라우저 열기",
                 "새 탭",
                 "새 공간",
                 "사이드바 접기·펴기",
@@ -626,6 +635,21 @@ mod tests {
         let entries = palette_entries(&[], &[], &[], false);
         let rows = palette_rows(&entries, "inbox");
         assert_eq!(titles(&rows), ["# 앱", "Inbox 열기"]);
+    }
+
+    #[test]
+    fn 브라우저_열기는_공간이_있을_때만_보인다() {
+        let without = palette_entries(&[], &[], &[], false);
+        assert_eq!(palette_rows(&without, "브라우저"), []);
+        let with = palette_entries(&[], &[], &[], true);
+        let rows = palette_rows(&with, "브라우저");
+        assert_eq!(titles(&rows), ["# 앱", "브라우저 열기"]);
+        assert_eq!(
+            rows.get(1)
+                .and_then(Row::item)
+                .map(|item| item.command.clone()),
+            Some(Command::OpenBrowser)
+        );
     }
 
     #[test]

@@ -33,6 +33,8 @@ pub enum ChromeAction {
     SelectTab(String),
     /// Adds a tab with a new shell to the selected space.
     NewTab,
+    /// Adds a browser tab to the selected space.
+    NewBrowser,
     /// Closes the tab and its terminals.
     CloseTab(String),
     /// Sets the tab's title; an empty title clears it.
@@ -58,6 +60,8 @@ pub enum TabKind {
     Wiki,
     /// The Inbox, kept by this client only among the file tabs.
     Inbox,
+    /// A web page kept by this client only among the file tabs.
+    Browser,
 }
 
 impl TabKind {
@@ -70,6 +74,7 @@ impl TabKind {
             Self::File => "▤",
             Self::Wiki => "≡",
             Self::Inbox => "✉",
+            Self::Browser => "◎",
         }
     }
 }
@@ -179,7 +184,8 @@ pub fn tab_kind(tab: &Tab, terms: &[TrackedTerm]) -> TabKind {
     }
 }
 
-/// Draws the row: the tabs, "+" for a new tab, and `trailing` at the right end.
+/// Draws the row: the tabs, "+" for a new tab, a button for a browser tab, and
+/// `trailing` at the right end.
 ///
 /// `editing` names the tab whose title is being renamed and the field that edits it.
 pub fn render(
@@ -237,6 +243,21 @@ pub fn render(
                     this.chrome_action(ChromeAction::NewTab, window, cx);
                 })),
         )
+        .child(
+            div()
+                .id("new-browser")
+                .flex_none()
+                .px_2()
+                .rounded_sm()
+                .cursor_pointer()
+                .text_xs()
+                .text_color(rgb(theme::MUTED))
+                .hover(|style| style.bg(rgb(theme::HOVER)))
+                .child(TabKind::Browser.icon())
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.chrome_action(ChromeAction::NewBrowser, window, cx);
+                })),
+        )
         .child(div().flex_1())
         .child(trailing)
 }
@@ -263,8 +284,12 @@ fn tab(
             .child(SharedString::from(item.title.clone()))
             .into_any_element(),
     };
-    // Wiki pages and the Inbox sit among the file tabs and are selected and closed like them.
-    let file = matches!(item.kind, TabKind::File | TabKind::Wiki | TabKind::Inbox);
+    // Wiki pages, the Inbox, and web pages sit among the file tabs and are selected and
+    // closed like them.
+    let file = matches!(
+        item.kind,
+        TabKind::File | TabKind::Wiki | TabKind::Inbox | TabKind::Browser
+    );
     let close = item.selected.then(|| {
         let action = if file {
             ChromeAction::CloseFile(item.id.clone())
@@ -411,6 +436,8 @@ mod tests {
         assert_ne!(TabKind::File.icon(), TabKind::Agent.icon());
         assert_ne!(TabKind::Wiki.icon(), TabKind::File.icon());
         assert_ne!(TabKind::Inbox.icon(), TabKind::Wiki.icon());
+        assert_ne!(TabKind::Browser.icon(), TabKind::Inbox.icon());
+        assert_ne!(TabKind::Browser.icon(), TabKind::File.icon());
     }
 
     #[test]

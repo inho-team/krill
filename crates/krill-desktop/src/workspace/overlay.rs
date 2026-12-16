@@ -307,6 +307,7 @@ impl Workspace {
             Command::OpenFilePicker => self.open_picker(PickerKind::Files, window, cx),
             Command::FindInProject => self.find_in_project(window, cx),
             Command::OpenInbox => self.open_inbox(None, window, cx),
+            Command::OpenBrowser => self.open_browser(None, window, cx),
             Command::OpenFile { path, jump } => match jump {
                 Some(jump) => self.open_file_at(&path, jump, window, cx),
                 None => self.open_file(&path, window, cx),
@@ -437,12 +438,12 @@ impl Workspace {
     pub(super) fn render_toasts(&self, cx: &mut Context<'_, Self>) -> Option<AnyElement> {
         let mut stack = div()
             .absolute()
-            .right(px(12.0))
+            .right(px(toasts::RIGHT))
             .bottom(px(40.0))
             .flex()
             .flex_col()
             .gap_2()
-            .w(px(300.0));
+            .w(px(toasts::WIDTH));
         let mut any = false;
         for toast in self.toasts.iter() {
             any = true;

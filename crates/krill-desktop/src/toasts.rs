@@ -13,6 +13,12 @@ pub const LIMIT: usize = 4;
 
 /// How long a notice stays, like the Flutter app's agent notices.
 pub const DURATION: Duration = Duration::from_secs(5);
+/// Gap between the notices and the window's right edge.
+pub const RIGHT: f32 = 12.0;
+/// Width of a notice.
+pub const WIDTH: f32 = 300.0;
+/// Width of the strip at the window's right edge that notices may cover.
+pub const COLUMN: f32 = RIGHT + WIDTH;
 
 /// One notice.
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicU8, Ordering};
 
 use serde_json::{Map, Value};
 
+pub mod browser;
 pub mod chat;
 pub mod editor;
 pub mod inbox;
