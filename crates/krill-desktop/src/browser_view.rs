@@ -15,8 +15,8 @@ use std::rc::Rc;
 use futures::StreamExt;
 use futures::channel::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use gpui::{
-    AnyElement, Bounds, Context, Div, Entity, EventEmitter, Focusable, IntoElement, Pixels, Render,
-    SharedString, Stateful, Subscription, Window, canvas, div, prelude::*, px, rgb,
+    AnyElement, Bounds, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, IntoElement,
+    Pixels, Render, SharedString, Stateful, Subscription, Window, canvas, div, prelude::*, px, rgb,
 };
 use wry::dpi::{LogicalPosition, LogicalSize};
 use wry::{NewWindowResponse, PageLoadEvent, Rect, WebContext, WebView, WebViewBuilder};
@@ -40,8 +40,13 @@ pub enum BrowserViewEvent {
 #[derive(Debug)]
 enum WebEvent {
     Title(String),
-    Load { finished: bool, url: String },
+    Load {
+        finished: bool,
+        url: String,
+    },
     NewWindow(String),
+    /// The user pressed inside the page, which took the keys.
+    Pressed,
 }
 
 /// A live web view and where it was last placed.
@@ -126,6 +131,9 @@ pub struct BrowserView {
     title: Option<String>,
     web: Option<Rc<Web>>,
     field: Entity<TextField>,
+    /// Focus of the page area, which takes the app's focus from the address
+    /// field once the keys go to the page.
+    page: FocusHandle,
     can_back: bool,
     can_forward: bool,
     loading: bool,
@@ -138,20 +146,25 @@ impl EventEmitter<BrowserViewEvent> for BrowserView {}
 
 impl BrowserView {
     /// Makes a tab that loads `url` once its web view is attached.
-    pub fn new(url: String, cx: &mut Context<'_, Self>) -> Self {
+    pub fn new(url: String, window: &mut Window, cx: &mut Context<'_, Self>) -> Self {
         let field = cx.new(|cx| {
             TextField::new(browser::shown_address(&url), cx)
                 .with_placeholder(text::browser::ADDRESS_PLACEHOLDER.get().to_owned())
         });
-        let field_events = cx.subscribe(&field, |this, _, event: &FieldEvent, cx| match event {
-            FieldEvent::Submit(typed) => this.navigate(typed, cx),
-            FieldEvent::Cancel => this.reset_field(cx),
-        });
+        let field_events = cx.subscribe_in(
+            &field,
+            window,
+            |this, _, event: &FieldEvent, window, cx| match event {
+                FieldEvent::Submit(typed) => this.navigate(typed, window, cx),
+                FieldEvent::Cancel => this.reset_field(cx),
+            },
+        );
         Self {
             url,
             title: None,
             web: None,
             field,
+            page: cx.focus_handle(),
             can_back: false,
             can_forward: false,
             loading: false,
@@ -235,16 +248,16 @@ impl BrowserView {
     }
 
     /// Loads what the user typed, or explains why it is not an address.
-    fn navigate(&mut self, typed: &str, cx: &mut Context<'_, Self>) {
+    fn navigate(&mut self, typed: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
         match browser::normalize(typed) {
-            Ok(url) => self.load(url, cx),
+            Ok(url) => self.load(url, window, cx),
             Err(error) => self.error = Some(error.message().to_owned()),
         }
         cx.notify();
     }
 
     /// Loads `url` and hands the keys to the page.
-    fn load(&mut self, url: String, cx: &mut Context<'_, Self>) {
+    fn load(&mut self, url: String, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.error = None;
         let loaded = self.web.as_ref().map(|web| {
             web.webview
@@ -258,7 +271,16 @@ impl BrowserView {
             field.set_text(browser::shown_address(&url), cx);
         });
         self.url = url;
+        self.leave_field(window, cx);
         cx.emit(BrowserViewEvent::Titled);
+    }
+
+    /// Takes the app's focus off the address field once the keys went to the page,
+    /// so its caret goes and the page's next address shows in it.
+    fn leave_field(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.field.focus_handle(cx).is_focused(window) {
+            window.focus(&self.page, cx);
+        }
     }
 
     /// Puts the current address back in the field after Escape.
@@ -295,7 +317,7 @@ impl BrowserView {
         }
     }
 
-    fn web_event(&mut self, event: WebEvent, window: &Window, cx: &mut Context<'_, Self>) {
+    fn web_event(&mut self, event: WebEvent, window: &mut Window, cx: &mut Context<'_, Self>) {
         let Some(web) = self.web.clone() else {
             return;
         };
@@ -303,8 +325,9 @@ impl BrowserView {
             WebEvent::Title(title) => self.title = Some(title),
             WebEvent::Load { finished, url } => {
                 self.loading = !finished;
-                // While the user types an address, the page's address does not replace it.
-                if !self.field.focus_handle(cx).is_focused(window) {
+                // While the user edits the address, the page's address does not replace it.
+                let focused = self.field.focus_handle(cx).is_focused(window);
+                if !browser::keeps_typed(focused, self.field.read(cx).text(), &self.url) {
                     let shown = browser::shown_address(&url).to_owned();
                     self.field
                         .update(cx, |field, cx| field.set_text(&shown, cx));
@@ -317,6 +340,10 @@ impl BrowserView {
                 if browser::normalize(&url).is_ok() {
                     cx.emit(BrowserViewEvent::OpenTab(url));
                 }
+                return;
+            }
+            WebEvent::Pressed => {
+                self.leave_field(window, cx);
                 return;
             }
         }
@@ -391,17 +418,22 @@ impl BrowserView {
     /// The area the web view covers; measuring it places the web view.
     fn render_page(&self) -> impl IntoElement + use<> {
         let web = self.web.clone();
-        div().flex_1().min_h_0().w_full().child(
-            canvas(
-                move |bounds, window, _| {
-                    if let Some(web) = &web {
-                        web.place(bounds, f32::from(window.viewport_size().width));
-                    }
-                },
-                |_, (), _, _| {},
+        div()
+            .track_focus(&self.page)
+            .flex_1()
+            .min_h_0()
+            .w_full()
+            .child(
+                canvas(
+                    move |bounds, window, _| {
+                        if let Some(web) = &web {
+                            web.place(bounds, f32::from(window.viewport_size().width));
+                        }
+                    },
+                    |_, (), _, _| {},
+                )
+                .size_full(),
             )
-            .size_full(),
-        )
     }
 }
 
@@ -449,11 +481,18 @@ fn build(
     context: &mut WebContext,
     window: &Window,
 ) -> wry::Result<WebView> {
-    let (title, load, popup) = (events.clone(), events.clone(), events);
+    let (title, load, popup, press) = (events.clone(), events.clone(), events.clone(), events);
     WebViewBuilder::new_with_web_context(context)
         .with_url(url)
         .with_visible(false)
         .with_focused(false)
+        .with_initialization_script_for_main_only(browser::PAGE_PRESS_SCRIPT, false)
+        .with_ipc_handler(move |request| {
+            // Any page can post messages; only the press report means anything.
+            if request.body() == browser::PAGE_PRESSED {
+                drop(press.unbounded_send(WebEvent::Pressed));
+            }
+        })
         .with_document_title_changed_handler(move |text| {
             // A closed receiver means the view is gone; the event has nowhere to go.
             drop(title.unbounded_send(WebEvent::Title(text)));

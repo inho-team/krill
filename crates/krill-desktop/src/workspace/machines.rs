@@ -276,12 +276,12 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Draws the machine menu, the pairing form or the manage list over the workspace.
     /// Whether the machine menu or a machine window is open.
     pub(super) fn fleet_open(&self) -> bool {
         self.fleet.menu || self.fleet.managing || self.fleet.pairing.is_some()
     }
 
+    /// Draws the machine menu, the pairing form or the manage list over the workspace.
     pub(super) fn render_fleet(&self, cx: &mut Context<'_, Self>) -> Option<AnyElement> {
         if let Some(form) = &self.fleet.pairing {
             return Some(self.render_pairing(form, cx));

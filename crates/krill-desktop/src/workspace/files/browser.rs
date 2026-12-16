@@ -67,7 +67,7 @@ impl Workspace {
         let id = browser::tab_id(tabs.opened);
         let blank = url.is_none();
         let url = url.unwrap_or_else(|| BLANK.to_owned());
-        let view = cx.new(|cx| BrowserView::new(url, cx));
+        let view = cx.new(|cx| BrowserView::new(url, window, cx));
         let events = cx.subscribe_in(&view, window, Self::browser_event);
         let _previous = self
             .files

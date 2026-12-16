@@ -167,6 +167,26 @@ pub fn shown_address(url: &str) -> &str {
     }
 }
 
+/// Message the page script posts when the user presses inside the page.
+pub const PAGE_PRESSED: &str = "krill:page-pressed";
+
+/// Script run in every page and frame that reports presses inside the page.
+///
+/// A press on the web view goes to the OS view and never reaches the app, so
+/// the page tells the app that the keys moved to it. The listener is added
+/// before any page script runs, so the page cannot stop it first.
+pub const PAGE_PRESS_SCRIPT: &str = "window.addEventListener('pointerdown', () => { \
+     if (window.ipc) { window.ipc.postMessage('krill:page-pressed'); } }, true);";
+
+/// Whether the address field keeps its text when the page goes to another address.
+///
+/// It keeps it only while the user edits it: the field has the keys and its text
+/// differs from `url`, the address the tab showed before.
+#[must_use]
+pub fn keeps_typed(focused: bool, typed: &str, url: &str) -> bool {
+    focused && typed != shown_address(url)
+}
+
 /// Browser tabs whose web view is alive, most recently shown first.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Live {
@@ -298,6 +318,26 @@ mod tests {
         assert_eq!(tab_title(Some(&long), BLANK).chars().count(), 200);
         assert_eq!(shown_address(BLANK), "");
         assert_eq!(shown_address("https://a.b"), "https://a.b");
+    }
+
+    #[test]
+    fn 주소_칸은_편집_중일_때만_페이지_주소를_막는다() {
+        let url = "https://a.b/index.html";
+        // Not focused: the page's new address always shows.
+        assert!(!keeps_typed(false, url, url));
+        assert!(!keeps_typed(false, "https://typed", url));
+        // Focused but untouched: the field follows the page.
+        assert!(!keeps_typed(true, url, url));
+        assert!(!keeps_typed(true, "", BLANK));
+        // Focused and edited: what the user typed stays.
+        assert!(keeps_typed(true, "https://a.b/in", url));
+        assert!(keeps_typed(true, "exa", BLANK));
+    }
+
+    #[test]
+    fn 페이지_누름_스크립트는_보내는_메시지와_같다() {
+        assert!(PAGE_PRESS_SCRIPT.contains(PAGE_PRESSED));
+        assert!(PAGE_PRESS_SCRIPT.contains("true);"));
     }
 
     #[test]
