@@ -1,0 +1,35 @@
+# 분석 문서
+
+krill을 처음부터 다시 설계하기 전에 사용자 시안과 참고 저장소를 분석한 문서다(2026-12-18).
+
+## 근거 규칙
+
+- 참고 저장소는 `docs/references/`에 클론하고 커밋하지 않는다(`.gitignore`). 문서는 아래 고정 커밋 기준으로 `path:line`을 인용한다.
+- 저장소에서 확인하지 못한 내용은 `(추정)`으로 표시한다.
+- 문서에 `/Users/` 절대 경로를 쓰지 않는다. 홈은 `~`로 적는다.
+
+## 문서
+
+| 문서 | 내용 |
+| --- | --- |
+| [01-design-mockup.md](01-design-mockup.md) | 사용자 시안 「krill ADE 레이아웃 개선」 29장 명세(토큰, 화면별 px·문구·상태, 미결정 질문) |
+| [02-orca-architecture.md](02-orca-architecture.md) | orca 구조와 가져올 기능 10종(git, browser, bot, cli, orchestration, browser use, computer use, agent usage, cli update, caffeinate) |
+| [03-orca-ux.md](03-orca-ux.md) | orca UI·UX(셸 구조, 상태 글리프, Chat cover, 팔레트, 리뷰 흐름, 모바일) |
+| [04-herdr-core.md](04-herdr-core.md) | herdr·herdr-core(holder 분리, 프레임 프로토콜, leader 크기 모델, OSC 7501) |
+| [05-herdr-app-design.md](05-herdr-app-design.md) | herdr-app 시각 디자인(토큰 계산식, 레이아웃 수치) |
+| [06-t3code.md](06-t3code.md) | t3code(구조화 에이전트 프로토콜, TurnItem, Chat UI) |
+| [07-ghostty.md](07-ghostty.md) | ghostty·libghostty-vt(데몬 화면 상태 엔진 후보) |
+| [08-ego-lite.md](08-ego-lite.md) | ego-lite(에이전트 browser use 설계) |
+| [09-desktop-stack-spike.md](09-desktop-stack-spike.md) | Tauri 2 대 Electron 실측(같은 시안 화면) |
+
+## 고정 커밋
+
+| 저장소 | 커밋 |
+| --- | --- |
+| stablyai/orca | `2bff2a6317e7cfbd7edc011fe96d4649975b696e` |
+| herdrdev/herdr | `fc0f99a5c54e40e60270c4f91c20ebaef03bb924` |
+| herdrdev/herdr-core | `87897769d249586853732804463d7932d8b5fcde` |
+| herdrdev/herdr-app | `11ca88ff7f968cf7bb6503b9707893ebb7b53bef` |
+| pingdotgg/t3code | `c567c1a07ceb251df0e25771e37c368a9544e69a` |
+| ghostty-org/ghostty | `2b913a8b7ff2c81b557519511e8b2549bc4b0092` |
+| citrolabs/ego-lite | `aa6659cf86bb3e0e16625baa1d5785bbad0e38f5` |
