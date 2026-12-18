@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "bundle": "node scripts/bundle-report.mjs",
-    "test": "vitest run test"
+    "test": "vitest run --dir test"
   },
   "dependencies": {
     "@xterm/headless": "6.1.0-beta.338",

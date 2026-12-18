@@ -2,6 +2,7 @@
 import { build } from 'esbuild'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { ESM_CJS_BANNER } from './esm-banner.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const external = new Set()
@@ -32,6 +33,7 @@ try {
     format: 'esm',
     target: 'node24',
     metafile: true,
+    banner: { js: ESM_CJS_BANNER },
     logLevel: 'silent',
     plugins: [recordExternals]
   })

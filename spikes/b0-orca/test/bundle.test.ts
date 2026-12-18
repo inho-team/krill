@@ -32,3 +32,13 @@ test('bundled orca client loads in node and exposes the entry functions', async 
     expect(typeof orca[name], name).toBe('function')
   }
 })
+
+test('bundled orca client loads in plain node outside vitest', () => {
+  runBundleReport()
+  const out = execFileSync(
+    process.execPath,
+    ['--input-type=module', '-e', `const m = await import(${JSON.stringify(`${root}out/orca.mjs`)}); console.log(typeof m.parsePairingCode)`],
+    { encoding: 'utf8' }
+  )
+  expect(out.trim()).toBe('function')
+})
