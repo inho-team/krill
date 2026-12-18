@@ -75,53 +75,67 @@ function shape(value: unknown, depth = 0): unknown {
   return value
 }
 
-export async function openChatStream(host: B0Host, sessionId: string): Promise<ChatStream> {
+export type ChatStreamCallbacks = Parameters<typeof orca.subscribeRemoteRuntimeTransport>[4]
+
+/** 구독 콜백과 대화 상태. 소켓이 닫히거나 오류가 나면 기다리던 것을 원인을 담아 실패시킨다. */
+export function createChatStreamState(closeSubscription: () => void): {
+  callbacks: ChatStreamCallbacks
+  stream: ChatStream
+} {
   const events: unknown[] = []
   let text = ''
-  const waiters = new Set<() => void>()
+  const waiters = new Set<{ check: () => void; fail: (e: Error) => void }>()
+  let ended: Error | null = null
   let resolveFirst!: (v: unknown) => void
   let rejectFirst!: (e: unknown) => void
   const firstEvent = new Promise<unknown>((res, rej) => {
     resolveFirst = res
     rejectFirst = rej
   })
-  const subscription = await orca.subscribeRemoteRuntimeTransport(
-    host.connection,
-    'agentSession.subscribe',
-    { sessionId },
-    30_000,
-    {
-      onResponse: (response) => {
-        if (!response.ok) {
-          rejectFirst(new OrcaRpcError('agentSession.subscribe', response.error.code, response.error.message))
-          return
-        }
-        events.push(response.result)
-        if (events.length === 1) resolveFirst(response.result)
-        text += assistantStrings(response.result).join('\n')
-        for (const w of waiters) w()
-      },
-      onError: (error) => rejectFirst(error)
+  firstEvent.catch(() => undefined)
+  const end = (message: string) => {
+    if (ended) return
+    ended = new Error(`agentSession.subscribe 끝남: ${message}`)
+    rejectFirst(ended)
+    for (const w of [...waiters]) w.check()
+    for (const w of [...waiters]) w.fail(ended)
+  }
+  const callbacks: ChatStreamCallbacks = {
+    onResponse: (response) => {
+      if (!response.ok) {
+        end(`${response.error.code}: ${response.error.message}`)
+        return
+      }
+      events.push(response.result)
+      if (events.length === 1) resolveFirst(response.result)
+      text += assistantStrings(response.result).join('\n')
+      for (const w of [...waiters]) w.check()
     },
-    { clientCapabilities: CHAT_CLIENT_CAPABILITIES as never }
-  )
-  return {
+    onError: (error) => end(`${error.code}: ${error.message}`),
+    onClose: (code, reason) => end(`소켓 닫힘 code=${code ?? '?'} reason=${reason ?? ''}`)
+  }
+  const stream: ChatStream = {
     firstEvent,
     waitForAssistantText: (needle, ms) =>
       new Promise<void>((resolve, reject) => {
-        const check = () => {
-          if (text.includes(needle)) {
-            waiters.delete(check)
+        const waiter = {
+          check: () => {
+            if (text.includes(needle)) {
+              waiters.delete(waiter)
+              clearTimeout(timer)
+              resolve()
+            }
+          },
+          fail: (error: Error) => {
+            waiters.delete(waiter)
             clearTimeout(timer)
-            resolve()
+            reject(new Error(`'${needle}'가 assistant 답에 없다(이벤트 ${events.length}개): ${error.message}`))
           }
         }
-        const timer = setTimeout(() => {
-          waiters.delete(check)
-          reject(new Error(`${ms}ms 안에 '${needle}'가 대화에 없다(이벤트 ${events.length}개)`))
-        }, ms)
-        waiters.add(check)
-        check()
+        const timer = setTimeout(() => waiter.fail(new Error(`${ms}ms 시간 초과`)), ms)
+        waiters.add(waiter)
+        waiter.check()
+        if (waiters.has(waiter) && ended) waiter.fail(ended)
       }),
     kinds: () =>
       events.map((e) => {
@@ -129,8 +143,23 @@ export async function openChatStream(host: B0Host, sessionId: string): Promise<C
         return o.type ?? o.kind ?? '?'
       }),
     shapes: () => events.map((e) => shape(e)),
-    close: () => subscription.close()
+    close: closeSubscription
   }
+  return { callbacks, stream }
+}
+
+export async function openChatStream(host: B0Host, sessionId: string): Promise<ChatStream> {
+  let subscription: { close(): void } | undefined
+  const { callbacks, stream } = createChatStreamState(() => subscription?.close())
+  subscription = await orca.subscribeRemoteRuntimeTransport(
+    host.connection,
+    'agentSession.subscribe',
+    { sessionId },
+    30_000,
+    callbacks,
+    { clientCapabilities: CHAT_CLIENT_CAPABILITIES as never }
+  )
+  return stream
 }
 
 export async function closeChat(host: B0Host, sessionId: string): Promise<void> {

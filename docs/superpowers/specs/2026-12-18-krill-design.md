@@ -129,7 +129,7 @@ krill은 혼자 쓰는 ADE(Agent Development Environment)다. 실제 일(터미�
 
 ### 6.4 폰 크기 터미널
 - 이미 정한 동작을 따른다: 폰이 보면 터미널을 폰 크기로 줄이고, 떠날 때 "폰 크기 유지" 또는 "N분 뒤 복원", 데스크톱에 Restore.
-- orca의 `terminal.resizeForClient`(`mobile-fit`/`restore`)로 PTY를 폰 크기로 줄이고 되돌린다(B0 확인). 폰 화면에 보낼 출력은 krill 서버가 데스크톱 구독(JSON)으로 받아 중계한다. 폰 구독의 바이너리 출력은 orca 버전에 따라 오지 않았다.
+- orca의 `terminal.resizeForClient`(`mobile-fit`/`restore`)로 PTY를 폰 크기로 줄이고 되돌린다(B0 확인). 폰 화면에 보낼 출력은 krill 서버가 데스크톱 구독(JSON)으로 받아 중계한다. 폰 구독의 바이너리 출력은 조건에 따라 오지 않았다(데스크톱 구독이 없던 새 터미널).
 - orca는 폰 크기 상태와 입력권을 페어링한 기기 단위로 다루므로 krill 전체가 한 기기로 보인다. 폰 크기 동안 입력이 거절될 수 있어 B1에서 입력 경로를 정한다. 폰이 복원 없이 떠나면 orca가 75초 안에 자동 복원하지 않았으므로 "N분 뒤 복원"은 krill 서버가 직접 `restore`를 부른다(B0 관찰).
 
 ## 7. 묶음

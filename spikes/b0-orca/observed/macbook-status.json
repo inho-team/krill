@@ -5,8 +5,8 @@
   "graphStatus": "ready",
   "authoritativeWindowId": 3,
   "desktopWindowStatus": "available",
-  "liveTabCount": 59,
-  "liveLeafCount": 59,
+  "liveTabCount": 62,
+  "liveLeafCount": 62,
   "runtimeProtocolVersion": 3,
   "minCompatibleRuntimeClientVersion": 2,
   "capabilities": [
@@ -523,7 +523,7 @@
     "kind": "laptop",
     "model": "MacBook Pro"
   },
-  "pairedDeviceId": "3d39f104-d804-4561-b276-eefeb2776eec",
+  "pairedDeviceId": "64bb08af-b6bf-4d90-89c2-efb49b319745",
   "agentSessionsHidden": true,
   "remoteUpdateSupport": {
     "installMode": "interactive",

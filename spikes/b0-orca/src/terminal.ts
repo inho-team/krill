@@ -47,49 +47,80 @@ export type TerminalStream = {
 
 const OUTPUT_TYPES = new Set(['data'])
 
-export async function openTerminalStream(
-  host: B0Host,
-  handle: string,
-  opts: TerminalStreamOptions
-): Promise<TerminalStream> {
+type Waiter = { check: () => void; fail: (error: Error) => void }
+
+export type TerminalStreamCallbacks = Parameters<typeof orca.subscribeRemoteRuntimeTransport>[4]
+
+/**
+ * 구독 콜백과 스트림 상태. 소켓이 닫히거나 오류가 나면 기다리던 것(firstFrame, waitFor, waitForFrame)을
+ * 원인(close code·reason 또는 오류 코드)을 담아 실패시킨다.
+ */
+export function createTerminalStreamState(closeSubscription: () => void): {
+  callbacks: TerminalStreamCallbacks
+  stream: TerminalStream
+} {
   let output = ''
   const frames: unknown[] = []
-  const waiters = new Set<() => void>()
+  const waiters = new Set<Waiter>()
+  let ended: Error | null = null
   let resolveFirst!: (v: unknown) => void
   let rejectFirst!: (e: unknown) => void
   const firstFrame = new Promise<unknown>((res, rej) => {
     resolveFirst = res
     rejectFirst = rej
   })
+  firstFrame.catch(() => undefined)
   let resolveClosed!: (v: { code?: number; reason?: string }) => void
   const closed = new Promise<{ code?: number; reason?: string }>((res) => (resolveClosed = res))
   const notify = () => {
-    for (const w of waiters) w()
+    for (const w of [...waiters]) w.check()
   }
-  const params = {
-    terminal: handle,
-    client: { id: opts.clientId, type: opts.type },
-    ...(opts.cols && opts.rows ? { viewport: { cols: opts.cols, rows: opts.rows } } : {}),
-    ...(opts.capabilities ? { capabilities: opts.capabilities } : {})
+  const end = (why: { code?: number; reason?: string }, message: string) => {
+    if (ended) return
+    ended = new Error(`terminal.subscribe 끝남: ${message}`)
+    resolveClosed(why)
+    rejectFirst(ended)
+    notify()
+    for (const w of [...waiters]) w.fail(ended)
   }
-  const subscription = await orca.subscribeRemoteRuntimeTransport(host.connection, 'terminal.subscribe', params, 15_000, {
+  const wait = <T>(find: () => T | undefined, describe: string, ms: number) =>
+    new Promise<T>((resolve, reject) => {
+      const waiter: Waiter = {
+        check: () => {
+          const found = find()
+          if (found !== undefined) {
+            waiters.delete(waiter)
+            clearTimeout(timer)
+            resolve(found)
+          }
+        },
+        fail: (error) => {
+          waiters.delete(waiter)
+          clearTimeout(timer)
+          reject(new Error(`${describe}: ${error.message}`))
+        }
+      }
+      const timer = setTimeout(() => waiter.fail(new Error(`${ms}ms 시간 초과`)), ms)
+      waiters.add(waiter)
+      waiter.check()
+      if (waiters.has(waiter) && ended) waiter.fail(ended)
+    })
+
+  const callbacks: TerminalStreamCallbacks = {
     onResponse: (response) => {
       if (!response.ok) {
         frames.push({ error: response.error })
-        rejectFirst(new Error(`terminal.subscribe: ${response.error.code}: ${response.error.message}`))
-        resolveClosed({ reason: `${response.error.code}: ${response.error.message}` })
+        end({ reason: `${response.error.code}: ${response.error.message}` }, `${response.error.code}: ${response.error.message}`)
         return
       }
       const result = response.result as { type?: string; chunk?: string }
       frames.push(result)
       if (frames.length === 1) resolveFirst(result)
-      notify()
       if (result.type && OUTPUT_TYPES.has(result.type) && typeof result.chunk === 'string') {
         output += result.chunk
-        notify()
-      } else if (result.type && /end|exit|close/i.test(result.type)) {
-        resolveClosed({ reason: result.type })
       }
+      notify()
+      if (result.type === 'end') end({ reason: 'end' }, '터미널이 닫혔다(type: end)')
     },
     onBinary: (bytes) => {
       const frame = orca.decodeTerminalStreamFrame(bytes)
@@ -98,59 +129,46 @@ export async function openTerminalStream(
       if (frames.length === 1) resolveFirst({ binary: bytes, opcode })
       if (frame && frame.opcode === orca.TerminalStreamOpcode.Output) {
         output += orca.decodeTerminalStreamText(frame.payload)
-        notify()
       }
+      notify()
     },
-    onError: (error) => {
-      rejectFirst(error)
-      resolveClosed({ reason: `error: ${error.code}: ${error.message}` })
-    },
-    onClose: (code, reason) => resolveClosed({ code, reason })
-  })
-  return {
+    onError: (error) => end({ reason: `error: ${error.code}: ${error.message}` }, `${error.code}: ${error.message}`),
+    onClose: (code, reason) => end({ code, reason }, `소켓 닫힘 code=${code ?? '?'} reason=${reason ?? ''}`)
+  }
+  const stream: TerminalStream = {
     firstFrame,
     frames,
     output: () => output,
     waitFor: (text, ms) =>
-      new Promise<void>((resolve, reject) => {
-        const check = () => {
-          if (output.includes(text)) {
-            waiters.delete(check)
-            clearTimeout(timer)
-            resolve()
-          }
-        }
-        const timer = setTimeout(() => {
-          waiters.delete(check)
-          reject(new Error(`${ms}ms 안에 '${JSON.stringify(text)}'가 출력에 없다`))
-        }, ms)
-        waiters.add(check)
-        check()
-      }),
+      wait(() => (output.includes(text) ? true : undefined), `'${JSON.stringify(text)}'가 출력에 없다`, ms).then(() => undefined),
     closed,
     waitForFrame: (match, ms) =>
-      new Promise((resolve, reject) => {
-        let seen = 0
-        const check = () => {
-          for (; seen < frames.length; seen++) {
-            const f = frames[seen] as Record<string, unknown>
-            if (f && typeof f === 'object' && match(f)) {
-              waiters.delete(check)
-              clearTimeout(timer)
-              resolve(f)
-              return
-            }
-          }
-        }
-        const timer = setTimeout(() => {
-          waiters.delete(check)
-          reject(new Error(`${ms}ms 안에 맞는 프레임이 없다`))
-        }, ms)
-        waiters.add(check)
-        check()
-      }),
-    close: () => subscription.close()
+      wait(
+        () =>
+          frames.find((f): f is Record<string, unknown> => Boolean(f) && typeof f === 'object' && match(f as Record<string, unknown>)),
+        '맞는 프레임이 없다',
+        ms
+      ),
+    close: closeSubscription
   }
+  return { callbacks, stream }
+}
+
+export async function openTerminalStream(
+  host: B0Host,
+  handle: string,
+  opts: TerminalStreamOptions
+): Promise<TerminalStream> {
+  const params = {
+    terminal: handle,
+    client: { id: opts.clientId, type: opts.type },
+    ...(opts.cols && opts.rows ? { viewport: { cols: opts.cols, rows: opts.rows } } : {}),
+    ...(opts.capabilities ? { capabilities: opts.capabilities } : {})
+  }
+  let subscription: { close(): void } | undefined
+  const { callbacks, stream } = createTerminalStreamState(() => subscription?.close())
+  subscription = await orca.subscribeRemoteRuntimeTransport(host.connection, 'terminal.subscribe', params, 15_000, callbacks)
+  return stream
 }
 
 /** 첫 프레임의 스냅샷 글(xterm 직렬화로 추정). */

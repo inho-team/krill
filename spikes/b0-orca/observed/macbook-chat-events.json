@@ -13,7 +13,6 @@
     "batch",
     "batch",
     "batch",
-    "batch",
     "batch"
   ],
   "shapes": [
@@ -30,7 +29,7 @@
             "itemId": "<string 41>",
             "revision": 0,
             "sequence": 1,
-            "observedAt": 1797634828787,
+            "observedAt": 1797635605471,
             "body": {
               "kind": "message",
               "role": "user",
@@ -51,7 +50,7 @@
             "dispatchState": "<string 7>",
             "providerItemId": null,
             "reason": null,
-            "submittedAt": 1797634828787,
+            "submittedAt": 1797635605471,
             "resolvedAt": null,
             "submittedSequence": 1,
             "handoverRecorded": true,
@@ -91,7 +90,7 @@
         "working": true
       },
       "fence": 2,
-      "hostNow": 1797634828812,
+      "hostNow": 1797635605503,
       "activity": null,
       "commands": [
         {
@@ -122,7 +121,7 @@
       "latestTurn": null,
       "actionablePromptIds": [],
       "working": true,
-      "hostNow": 1797634828812
+      "hostNow": 1797635605503
     },
     {
       "type": "batch",
@@ -137,7 +136,7 @@
         "submissions": []
       },
       "fence": 2,
-      "hostNow": 1797634828812,
+      "hostNow": 1797635605503,
       "contextUsage": null
     },
     {
@@ -153,7 +152,7 @@
         "submissions": []
       },
       "fence": 2,
-      "hostNow": 1797634828834,
+      "hostNow": 1797635605546,
       "contextUsage": null
     },
     {
@@ -172,7 +171,7 @@
       "latestTurn": null,
       "actionablePromptIds": [],
       "working": true,
-      "hostNow": 1797634828834,
+      "hostNow": 1797635605546,
       "activity": null
     },
     {
@@ -188,7 +187,7 @@
         "submissions": []
       },
       "fence": 2,
-      "hostNow": 1797634829117,
+      "hostNow": 1797635605964,
       "commands": [
         {
           "name": "<string 7>",
@@ -211,7 +210,7 @@
             "itemId": "<string 41>",
             "revision": 0,
             "sequence": 2,
-            "observedAt": 1797634829137,
+            "observedAt": 1797635605987,
             "body": {
               "kind": "message",
               "role": "user",
@@ -232,7 +231,7 @@
             "dispatchState": "<string 7>",
             "providerItemId": null,
             "reason": null,
-            "submittedAt": 1797634828787,
+            "submittedAt": 1797635605471,
             "resolvedAt": null,
             "submittedSequence": 1,
             "handoverRecorded": true,
@@ -244,7 +243,7 @@
             "options": {
               "fastMode": "<string 5>"
             },
-            "handedOverAt": 1797634829137
+            "handedOverAt": 1797635605987
           },
           "×1"
         ]
@@ -253,7 +252,7 @@
       "latestTurn": null,
       "actionablePromptIds": [],
       "working": true,
-      "hostNow": 1797634829140
+      "hostNow": 1797635605989
     },
     {
       "type": "batch",
@@ -273,7 +272,7 @@
             "dispatchState": "<string 7>",
             "providerItemId": null,
             "reason": null,
-            "submittedAt": 1797634828787,
+            "submittedAt": 1797635605471,
             "resolvedAt": null,
             "submittedSequence": 1,
             "handoverRecorded": true,
@@ -285,7 +284,7 @@
             "options": {
               "fastMode": "<string 5>"
             },
-            "handedOverAt": 1797634829137
+            "handedOverAt": 1797635605987
           },
           "×1"
         ]
@@ -294,7 +293,7 @@
       "latestTurn": null,
       "actionablePromptIds": [],
       "working": true,
-      "hostNow": 1797634829140
+      "hostNow": 1797635605989
     },
     {
       "type": "batch",
@@ -309,7 +308,7 @@
         "submissions": []
       },
       "fence": 2,
-      "hostNow": 1797634829369,
+      "hostNow": 1797635606335,
       "commands": [
         {
           "name": "<string 7>",
@@ -331,7 +330,7 @@
         "submissions": []
       },
       "fence": 2,
-      "hostNow": 1797634829447,
+      "hostNow": 1797635606513,
       "commands": [
         {
           "name": "<string 7>",
@@ -353,7 +352,7 @@
             "itemId": "<string 41>",
             "revision": 0,
             "sequence": 2,
-            "observedAt": 1797634829137,
+            "observedAt": 1797635605987,
             "body": {
               "kind": "message",
               "role": "user",
@@ -374,8 +373,8 @@
             "dispatchState": "<string 8>",
             "providerItemId": "<string 80>",
             "reason": null,
-            "submittedAt": 1797634828787,
-            "resolvedAt": 1797634831629,
+            "submittedAt": 1797635605471,
+            "resolvedAt": 1797635608825,
             "submittedSequence": 1,
             "handoverRecorded": true,
             "acceptedSequence": 1,
@@ -386,7 +385,7 @@
             "options": {
               "fastMode": "<string 5>"
             },
-            "handedOverAt": 1797634829137
+            "handedOverAt": 1797635605987
           },
           "×1"
         ]
@@ -394,18 +393,18 @@
       "fence": 2,
       "latestTurn": {
         "itemId": "<string 104>",
-        "observedAt": 1797634831623,
+        "observedAt": 1797635608820,
         "turn": {
           "turnId": "<string 36>",
           "state": "running",
           "userItemId": "<string 80>",
-          "startedAt": 1797634831623,
-          "requestedAt": 1797634829137
+          "startedAt": 1797635608820,
+          "requestedAt": 1797635605987
         }
       },
       "actionablePromptIds": [],
       "working": true,
-      "hostNow": 1797634831629
+      "hostNow": 1797635608824
     },
     {
       "type": "batch",
@@ -422,18 +421,18 @@
       "fence": 2,
       "latestTurn": {
         "itemId": "<string 104>",
-        "observedAt": 1797634831623,
+        "observedAt": 1797635608820,
         "turn": {
           "turnId": "<string 36>",
           "state": "running",
           "userItemId": "<string 80>",
-          "startedAt": 1797634831623,
-          "requestedAt": 1797634829137
+          "startedAt": 1797635608820,
+          "requestedAt": 1797635605987
         }
       },
       "actionablePromptIds": [],
       "working": true,
-      "hostNow": 1797634831629
+      "hostNow": 1797635608824
     },
     {
       "type": "batch",
@@ -448,7 +447,7 @@
         "submissions": []
       },
       "fence": 2,
-      "hostNow": 1797634831633,
+      "hostNow": 1797635608829,
       "activity": null
     },
     {
@@ -469,7 +468,7 @@
               "blocks": "…"
             },
             "sequence": 5,
-            "observedAt": 1797634831684,
+            "observedAt": 1797635608883,
             "turnScope": {
               "kind": "turn",
               "turnItemId": "<string 104>"
@@ -483,73 +482,18 @@
       "fence": 2,
       "latestTurn": {
         "itemId": "<string 104>",
-        "observedAt": 1797634831623,
+        "observedAt": 1797635608820,
         "turn": {
           "turnId": "<string 36>",
           "state": "running",
           "userItemId": "<string 80>",
-          "startedAt": 1797634831623,
-          "requestedAt": 1797634829137
+          "startedAt": 1797635608820,
+          "requestedAt": 1797635605987
         }
       },
       "actionablePromptIds": [],
       "working": true,
-      "hostNow": 1797634831688
-    },
-    {
-      "type": "batch",
-      "sessionId": "<string 45>",
-      "batch": {
-        "cursor": {
-          "epoch": "<string 36>",
-          "sequence": 8
-        },
-        "items": [
-          {
-            "itemId": "<string 104>",
-            "revision": 2,
-            "body": {
-              "kind": "turn",
-              "turnId": "<string 36>",
-              "state": "running",
-              "userItemId": "<string 80>",
-              "startedAt": "…",
-              "requestedAt": "…",
-              "contextUsage": "…"
-            },
-            "sequence": 3,
-            "observedAt": 1797634831623,
-            "turnScope": {
-              "kind": "thread"
-            }
-          },
-          "×2"
-        ],
-        "removedItemIds": [],
-        "submissions": []
-      },
-      "fence": 2,
-      "latestTurn": {
-        "itemId": "<string 104>",
-        "observedAt": 1797634831623,
-        "turn": {
-          "turnId": "<string 36>",
-          "state": "running",
-          "userItemId": "<string 80>",
-          "startedAt": 1797634831623,
-          "requestedAt": 1797634829137,
-          "contextUsage": {
-            "used": {
-              "kind": "estimate",
-              "usage": "…",
-              "capturedAt": "…"
-            }
-          }
-        }
-      },
-      "actionablePromptIds": [],
-      "working": true,
-      "hostNow": 1797634832195
+      "hostNow": 1797635608886
     }
   ]
 }

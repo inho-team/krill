@@ -12,7 +12,7 @@
           "itemId": "<string 41>",
           "revision": 0,
           "sequence": 1,
-          "observedAt": 1797634828787,
+          "observedAt": 1797635605471,
           "body": {
             "kind": "message",
             "role": "user",
@@ -33,7 +33,7 @@
           "dispatchState": "<string 7>",
           "providerItemId": null,
           "reason": null,
-          "submittedAt": 1797634828787,
+          "submittedAt": 1797635605471,
           "resolvedAt": null,
           "submittedSequence": 1,
           "handoverRecorded": true,
@@ -73,7 +73,7 @@
       "working": true
     },
     "fence": 2,
-    "hostNow": 1797634828812,
+    "hostNow": 1797635605503,
     "activity": null,
     "commands": [
       {
