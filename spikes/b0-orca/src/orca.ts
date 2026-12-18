@@ -9,3 +9,4 @@ export type { RuntimeRpcResponse } from '../../../docs/references/orca/src/share
 export type { RemoteRuntimeTransportSubscription } from '../../../docs/references/orca/src/shared/remote-runtime/requests/remote-runtime-subscription-contract'
 export { configureRemoteRuntimeE2EEV2HostLatch } from '../../../docs/references/orca/src/shared/remote-runtime/e2ee/node/remote-runtime-e2ee-v2-host-latch'
 export { decodeTerminalStreamFrame, decodeTerminalStreamText, TerminalStreamOpcode } from '../../../docs/references/orca/src/shared/terminal/stream/terminal-stream-protocol'
+export { structuredAgentSessionCreateParams } from '../../../docs/references/orca/src/shared/agent-session/lifecycle/operations/structured-agent-session-create'
