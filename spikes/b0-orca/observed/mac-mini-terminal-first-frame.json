@@ -1,0 +1,17 @@
+{
+  "type": "scrollback",
+  "lines": {
+    "array": 0,
+    "first": "undefined"
+  },
+  "truncated": false,
+  "serialized": "<string 0>",
+  "oscLinks": {
+    "array": 0,
+    "first": "undefined"
+  },
+  "cwd": null,
+  "cols": 159,
+  "rows": 61,
+  "displayMode": "auto"
+}

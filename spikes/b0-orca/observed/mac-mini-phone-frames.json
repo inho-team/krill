@@ -1,0 +1,33 @@
+{
+  "outputReceived": true,
+  "frames": [
+    {
+      "keys": [
+        "type",
+        "streamId",
+        "lines",
+        "truncated",
+        "cols",
+        "rows",
+        "displayMode"
+      ],
+      "type": "subscribed"
+    },
+    {
+      "binary": 160,
+      "opcode": "SnapshotStart"
+    },
+    {
+      "binary": 16,
+      "opcode": "SnapshotEnd"
+    },
+    {
+      "binary": 38,
+      "opcode": "Output"
+    },
+    {
+      "binary": 86,
+      "opcode": "Metadata"
+    }
+  ]
+}

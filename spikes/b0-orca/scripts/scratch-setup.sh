@@ -21,12 +21,13 @@ case "$action" in
       | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["result"]["worktree"]["id"])'
     ;;
   destroy)
+    # 시험 워크트리만 정확히 고른다: id가 /krill-b0-scratch/krill-b0로 끝나고 본 워크트리가 아닌 것.
     orca worktree list --json "${env_args[@]}" | python3 -c '
 import json,sys
-d=json.load(sys.stdin)["result"]
-items=d.get("worktrees", d) if isinstance(d, dict) else d
-for w in items:
-    if "krill-b0" in json.dumps(w): print(w["id"])' | while read -r id; do
+for w in json.load(sys.stdin)["result"].get("worktrees", []):
+    if w["id"].endswith("/krill-b0-scratch/krill-b0") and not w.get("isMainWorktree"):
+        print(w["id"])' | while read -r id; do
+      echo "삭제: $id" >&2
       orca worktree rm --worktree "id:$id" --force --delete-branch --json "${env_args[@]}" >/dev/null
     done
     orca repo hide --repo "path:$dir" --json "${env_args[@]}" >/dev/null || true

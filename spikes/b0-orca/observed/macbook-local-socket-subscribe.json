@@ -1,0 +1,11 @@
+{
+  "id": "1f97a8a0-9b2f-4065-b80d-ea15d3c2e345",
+  "ok": false,
+  "error": {
+    "code": "method_not_supported",
+    "message": "Method terminal.subscribe requires a streaming transport"
+  },
+  "_meta": {
+    "runtimeId": "5946c7f9-2840-4fd5-8a3f-607810810117"
+  }
+}

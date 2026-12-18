@@ -1,0 +1,18 @@
+{
+  "fit": {
+    "handle": "term_440add62-af6c-4488-8102-66cbd8286ac2",
+    "cols": 40,
+    "rows": 20,
+    "previousCols": 120,
+    "previousRows": 40,
+    "mode": "mobile-fit"
+  },
+  "restored": {
+    "handle": "term_440add62-af6c-4488-8102-66cbd8286ac2",
+    "cols": 120,
+    "rows": 40,
+    "previousCols": null,
+    "previousRows": null,
+    "mode": "desktop-fit"
+  }
+}

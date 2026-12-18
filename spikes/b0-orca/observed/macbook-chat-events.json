@@ -1,0 +1,555 @@
+{
+  "kinds": [
+    "snapshot",
+    "batch",
+    "batch",
+    "batch",
+    "batch",
+    "batch",
+    "batch",
+    "batch",
+    "batch",
+    "batch",
+    "batch",
+    "batch",
+    "batch",
+    "batch",
+    "batch"
+  ],
+  "shapes": [
+    {
+      "type": "snapshot",
+      "sessionId": "<string 45>",
+      "page": {
+        "sessionId": "<string 45>",
+        "epoch": "<string 36>",
+        "fence": 2,
+        "direction": "<string 4>",
+        "items": [
+          {
+            "itemId": "<string 41>",
+            "revision": 0,
+            "sequence": 1,
+            "observedAt": 1797634828787,
+            "body": {
+              "kind": "message",
+              "role": "user",
+              "blocks": "…"
+            },
+            "turnScope": {
+              "kind": "thread"
+            }
+          },
+          "×1"
+        ],
+        "removedItemIds": [],
+        "submissions": [
+          {
+            "clientMessageId": "<string 36>",
+            "fence": 1,
+            "payloadFingerprint": "<redacted>",
+            "dispatchState": "<string 7>",
+            "providerItemId": null,
+            "reason": null,
+            "submittedAt": 1797634828787,
+            "resolvedAt": null,
+            "submittedSequence": 1,
+            "handoverRecorded": true,
+            "acceptedSequence": 1,
+            "origin": "<string 6>",
+            "source": {
+              "kind": "user"
+            },
+            "options": {
+              "fastMode": "<string 5>"
+            }
+          },
+          "×1"
+        ],
+        "window": {
+          "oldest": {
+            "epoch": "<string 36>",
+            "sequence": 1
+          },
+          "newest": {
+            "epoch": "<string 36>",
+            "sequence": 1
+          },
+          "nextCursor": {
+            "epoch": "<string 36>",
+            "sequence": 1
+          }
+        },
+        "liveCursor": {
+          "epoch": "<string 36>",
+          "sequence": 1
+        },
+        "hasOlder": false,
+        "hasNewer": false,
+        "latestTurn": null,
+        "actionablePromptIds": [],
+        "working": true
+      },
+      "fence": 2,
+      "hostNow": 1797634828812,
+      "activity": null,
+      "commands": [
+        {
+          "name": "<string 7>",
+          "kind": "command",
+          "kindUnspecified": true
+        },
+        "×190"
+      ],
+      "queuedMessages": [],
+      "queuePause": null,
+      "nextQueuedMessageId": null,
+      "backgroundTasks": null
+    },
+    {
+      "type": "batch",
+      "sessionId": "<string 45>",
+      "batch": {
+        "cursor": {
+          "epoch": "<string 36>",
+          "sequence": 1
+        },
+        "items": [],
+        "removedItemIds": [],
+        "submissions": []
+      },
+      "fence": 2,
+      "latestTurn": null,
+      "actionablePromptIds": [],
+      "working": true,
+      "hostNow": 1797634828812
+    },
+    {
+      "type": "batch",
+      "sessionId": "<string 45>",
+      "batch": {
+        "cursor": {
+          "epoch": "<string 36>",
+          "sequence": 1
+        },
+        "items": [],
+        "removedItemIds": [],
+        "submissions": []
+      },
+      "fence": 2,
+      "hostNow": 1797634828812,
+      "contextUsage": null
+    },
+    {
+      "type": "batch",
+      "sessionId": "<string 45>",
+      "batch": {
+        "cursor": {
+          "epoch": "<string 36>",
+          "sequence": 1
+        },
+        "items": [],
+        "removedItemIds": [],
+        "submissions": []
+      },
+      "fence": 2,
+      "hostNow": 1797634828834,
+      "contextUsage": null
+    },
+    {
+      "type": "batch",
+      "sessionId": "<string 45>",
+      "batch": {
+        "cursor": {
+          "epoch": "<string 36>",
+          "sequence": 1
+        },
+        "items": [],
+        "removedItemIds": [],
+        "submissions": []
+      },
+      "fence": 2,
+      "latestTurn": null,
+      "actionablePromptIds": [],
+      "working": true,
+      "hostNow": 1797634828834,
+      "activity": null
+    },
+    {
+      "type": "batch",
+      "sessionId": "<string 45>",
+      "batch": {
+        "cursor": {
+          "epoch": "<string 36>",
+          "sequence": 1
+        },
+        "items": [],
+        "removedItemIds": [],
+        "submissions": []
+      },
+      "fence": 2,
+      "hostNow": 1797634829117,
+      "commands": [
+        {
+          "name": "<string 7>",
+          "kind": "command",
+          "kindUnspecified": true
+        },
+        "×188"
+      ]
+    },
+    {
+      "type": "batch",
+      "sessionId": "<string 45>",
+      "batch": {
+        "cursor": {
+          "epoch": "<string 36>",
+          "sequence": 2
+        },
+        "items": [
+          {
+            "itemId": "<string 41>",
+            "revision": 0,
+            "sequence": 2,
+            "observedAt": 1797634829137,
+            "body": {
+              "kind": "message",
+              "role": "user",
+              "blocks": "…"
+            },
+            "turnScope": {
+              "kind": "thread"
+            }
+          },
+          "×1"
+        ],
+        "removedItemIds": [],
+        "submissions": [
+          {
+            "clientMessageId": "<string 36>",
+            "fence": 2,
+            "payloadFingerprint": "<redacted>",
+            "dispatchState": "<string 7>",
+            "providerItemId": null,
+            "reason": null,
+            "submittedAt": 1797634828787,
+            "resolvedAt": null,
+            "submittedSequence": 1,
+            "handoverRecorded": true,
+            "acceptedSequence": 1,
+            "origin": "<string 6>",
+            "source": {
+              "kind": "user"
+            },
+            "options": {
+              "fastMode": "<string 5>"
+            },
+            "handedOverAt": 1797634829137
+          },
+          "×1"
+        ]
+      },
+      "fence": 2,
+      "latestTurn": null,
+      "actionablePromptIds": [],
+      "working": true,
+      "hostNow": 1797634829140
+    },
+    {
+      "type": "batch",
+      "sessionId": "<string 45>",
+      "batch": {
+        "cursor": {
+          "epoch": "<string 36>",
+          "sequence": 2
+        },
+        "items": [],
+        "removedItemIds": [],
+        "submissions": [
+          {
+            "clientMessageId": "<string 36>",
+            "fence": 2,
+            "payloadFingerprint": "<redacted>",
+            "dispatchState": "<string 7>",
+            "providerItemId": null,
+            "reason": null,
+            "submittedAt": 1797634828787,
+            "resolvedAt": null,
+            "submittedSequence": 1,
+            "handoverRecorded": true,
+            "acceptedSequence": 1,
+            "origin": "<string 6>",
+            "source": {
+              "kind": "user"
+            },
+            "options": {
+              "fastMode": "<string 5>"
+            },
+            "handedOverAt": 1797634829137
+          },
+          "×1"
+        ]
+      },
+      "fence": 2,
+      "latestTurn": null,
+      "actionablePromptIds": [],
+      "working": true,
+      "hostNow": 1797634829140
+    },
+    {
+      "type": "batch",
+      "sessionId": "<string 45>",
+      "batch": {
+        "cursor": {
+          "epoch": "<string 36>",
+          "sequence": 2
+        },
+        "items": [],
+        "removedItemIds": [],
+        "submissions": []
+      },
+      "fence": 2,
+      "hostNow": 1797634829369,
+      "commands": [
+        {
+          "name": "<string 7>",
+          "kind": "skill"
+        },
+        "×189"
+      ]
+    },
+    {
+      "type": "batch",
+      "sessionId": "<string 45>",
+      "batch": {
+        "cursor": {
+          "epoch": "<string 36>",
+          "sequence": 2
+        },
+        "items": [],
+        "removedItemIds": [],
+        "submissions": []
+      },
+      "fence": 2,
+      "hostNow": 1797634829447,
+      "commands": [
+        {
+          "name": "<string 7>",
+          "kind": "skill"
+        },
+        "×188"
+      ]
+    },
+    {
+      "type": "batch",
+      "sessionId": "<string 45>",
+      "batch": {
+        "cursor": {
+          "epoch": "<string 36>",
+          "sequence": 4
+        },
+        "items": [
+          {
+            "itemId": "<string 41>",
+            "revision": 0,
+            "sequence": 2,
+            "observedAt": 1797634829137,
+            "body": {
+              "kind": "message",
+              "role": "user",
+              "blocks": "…"
+            },
+            "turnScope": {
+              "kind": "thread"
+            }
+          },
+          "×2"
+        ],
+        "removedItemIds": [],
+        "submissions": [
+          {
+            "clientMessageId": "<string 36>",
+            "fence": 2,
+            "payloadFingerprint": "<redacted>",
+            "dispatchState": "<string 8>",
+            "providerItemId": "<string 80>",
+            "reason": null,
+            "submittedAt": 1797634828787,
+            "resolvedAt": 1797634831629,
+            "submittedSequence": 1,
+            "handoverRecorded": true,
+            "acceptedSequence": 1,
+            "origin": "<string 6>",
+            "source": {
+              "kind": "user"
+            },
+            "options": {
+              "fastMode": "<string 5>"
+            },
+            "handedOverAt": 1797634829137
+          },
+          "×1"
+        ]
+      },
+      "fence": 2,
+      "latestTurn": {
+        "itemId": "<string 104>",
+        "observedAt": 1797634831623,
+        "turn": {
+          "turnId": "<string 36>",
+          "state": "running",
+          "userItemId": "<string 80>",
+          "startedAt": 1797634831623,
+          "requestedAt": 1797634829137
+        }
+      },
+      "actionablePromptIds": [],
+      "working": true,
+      "hostNow": 1797634831629
+    },
+    {
+      "type": "batch",
+      "sessionId": "<string 45>",
+      "batch": {
+        "cursor": {
+          "epoch": "<string 36>",
+          "sequence": 4
+        },
+        "items": [],
+        "removedItemIds": [],
+        "submissions": []
+      },
+      "fence": 2,
+      "latestTurn": {
+        "itemId": "<string 104>",
+        "observedAt": 1797634831623,
+        "turn": {
+          "turnId": "<string 36>",
+          "state": "running",
+          "userItemId": "<string 80>",
+          "startedAt": 1797634831623,
+          "requestedAt": 1797634829137
+        }
+      },
+      "actionablePromptIds": [],
+      "working": true,
+      "hostNow": 1797634831629
+    },
+    {
+      "type": "batch",
+      "sessionId": "<string 45>",
+      "batch": {
+        "cursor": {
+          "epoch": "<string 36>",
+          "sequence": 4
+        },
+        "items": [],
+        "removedItemIds": [],
+        "submissions": []
+      },
+      "fence": 2,
+      "hostNow": 1797634831633,
+      "activity": null
+    },
+    {
+      "type": "batch",
+      "sessionId": "<string 45>",
+      "batch": {
+        "cursor": {
+          "epoch": "<string 36>",
+          "sequence": 5
+        },
+        "items": [
+          {
+            "itemId": "<string 84>",
+            "revision": 1,
+            "body": {
+              "kind": "message",
+              "role": "assistant",
+              "blocks": "…"
+            },
+            "sequence": 5,
+            "observedAt": 1797634831684,
+            "turnScope": {
+              "kind": "turn",
+              "turnItemId": "<string 104>"
+            }
+          },
+          "×1"
+        ],
+        "removedItemIds": [],
+        "submissions": []
+      },
+      "fence": 2,
+      "latestTurn": {
+        "itemId": "<string 104>",
+        "observedAt": 1797634831623,
+        "turn": {
+          "turnId": "<string 36>",
+          "state": "running",
+          "userItemId": "<string 80>",
+          "startedAt": 1797634831623,
+          "requestedAt": 1797634829137
+        }
+      },
+      "actionablePromptIds": [],
+      "working": true,
+      "hostNow": 1797634831688
+    },
+    {
+      "type": "batch",
+      "sessionId": "<string 45>",
+      "batch": {
+        "cursor": {
+          "epoch": "<string 36>",
+          "sequence": 8
+        },
+        "items": [
+          {
+            "itemId": "<string 104>",
+            "revision": 2,
+            "body": {
+              "kind": "turn",
+              "turnId": "<string 36>",
+              "state": "running",
+              "userItemId": "<string 80>",
+              "startedAt": "…",
+              "requestedAt": "…",
+              "contextUsage": "…"
+            },
+            "sequence": 3,
+            "observedAt": 1797634831623,
+            "turnScope": {
+              "kind": "thread"
+            }
+          },
+          "×2"
+        ],
+        "removedItemIds": [],
+        "submissions": []
+      },
+      "fence": 2,
+      "latestTurn": {
+        "itemId": "<string 104>",
+        "observedAt": 1797634831623,
+        "turn": {
+          "turnId": "<string 36>",
+          "state": "running",
+          "userItemId": "<string 80>",
+          "startedAt": 1797634831623,
+          "requestedAt": 1797634829137,
+          "contextUsage": {
+            "used": {
+              "kind": "estimate",
+              "usage": "…",
+              "capturedAt": "…"
+            }
+          }
+        }
+      },
+      "actionablePromptIds": [],
+      "working": true,
+      "hostNow": 1797634832195
+    }
+  ]
+}

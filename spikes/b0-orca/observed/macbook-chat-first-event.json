@@ -1,0 +1,91 @@
+[
+  {
+    "type": "snapshot",
+    "sessionId": "<string 45>",
+    "page": {
+      "sessionId": "<string 45>",
+      "epoch": "<string 36>",
+      "fence": 2,
+      "direction": "<string 4>",
+      "items": [
+        {
+          "itemId": "<string 41>",
+          "revision": 0,
+          "sequence": 1,
+          "observedAt": 1797634828787,
+          "body": {
+            "kind": "message",
+            "role": "user",
+            "blocks": "…"
+          },
+          "turnScope": {
+            "kind": "thread"
+          }
+        },
+        "×1"
+      ],
+      "removedItemIds": [],
+      "submissions": [
+        {
+          "clientMessageId": "<string 36>",
+          "fence": 1,
+          "payloadFingerprint": "<redacted>",
+          "dispatchState": "<string 7>",
+          "providerItemId": null,
+          "reason": null,
+          "submittedAt": 1797634828787,
+          "resolvedAt": null,
+          "submittedSequence": 1,
+          "handoverRecorded": true,
+          "acceptedSequence": 1,
+          "origin": "<string 6>",
+          "source": {
+            "kind": "user"
+          },
+          "options": {
+            "fastMode": "<string 5>"
+          }
+        },
+        "×1"
+      ],
+      "window": {
+        "oldest": {
+          "epoch": "<string 36>",
+          "sequence": 1
+        },
+        "newest": {
+          "epoch": "<string 36>",
+          "sequence": 1
+        },
+        "nextCursor": {
+          "epoch": "<string 36>",
+          "sequence": 1
+        }
+      },
+      "liveCursor": {
+        "epoch": "<string 36>",
+        "sequence": 1
+      },
+      "hasOlder": false,
+      "hasNewer": false,
+      "latestTurn": null,
+      "actionablePromptIds": [],
+      "working": true
+    },
+    "fence": 2,
+    "hostNow": 1797634828812,
+    "activity": null,
+    "commands": [
+      {
+        "name": "<string 7>",
+        "kind": "command",
+        "kindUnspecified": true
+      },
+      "×190"
+    ],
+    "queuedMessages": [],
+    "queuePause": null,
+    "nextQueuedMessageId": null,
+    "backgroundTasks": null
+  }
+]

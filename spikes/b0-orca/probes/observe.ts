@@ -1,9 +1,22 @@
+import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
+import { hostname, userInfo } from 'node:os'
 import { fileURLToPath } from 'node:url'
 
-const SECRET_KEYS = /token|secret|publickey|hostkey|fingerprint|authtoken|privatekey/i
+const SECRET_KEYS = /token|secret|publickey|hostkey|fingerprint|privatekey|machinename|hostname|displayname|label|email|address|endpoint|installationid/i
 
-/** 관찰값에서 토큰·키·홈 경로를 가린다. */
+function personalStrings(): string[] {
+  const names = [userInfo().username, hostname().replace(/\.local$/, '')]
+  try {
+    names.push(execFileSync('scutil', ['--get', 'ComputerName'], { encoding: 'utf8' }).trim())
+  } catch {
+    // macOS가 아니면 건너뛴다.
+  }
+  return [...new Set(names.filter((n) => n.length >= 3))].sort((a, b) => b.length - a.length)
+}
+const PERSONAL = personalStrings()
+
+/** 관찰값에서 토큰·키·주소·기기 이름·홈 경로를 가린다. */
 export function redact(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(redact)
   if (value && typeof value === 'object') {
@@ -11,7 +24,11 @@ export function redact(value: unknown): unknown {
       Object.entries(value).map(([k, v]) => [k, SECRET_KEYS.test(k) ? '<redacted>' : redact(v)])
     )
   }
-  if (typeof value === 'string') return value.replace(/\/Users\/[^/\s"]+/g, '~')
+  if (typeof value === 'string') {
+    let out = value.replace(/\/Users\/[^/\s"]+/g, '~')
+    for (const name of PERSONAL) out = out.split(name).join('<machine>')
+    return out
+  }
   return value
 }
 
