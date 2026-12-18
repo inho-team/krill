@@ -1,2 +1,5 @@
 docs/references/*/
 .playwright-mcp/
+.superpowers/
+spikes/b0-orca/node_modules/
+spikes/b0-orca/out/
