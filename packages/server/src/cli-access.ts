@@ -1,6 +1,7 @@
 import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import {
+  CLI_SESSION_STATUSES,
   CliConnection,
   CliTicketCreate,
   CliTicketUpdate,
@@ -14,6 +15,7 @@ import {
 import { Hono, type Context } from 'hono'
 import type * as z from 'zod'
 import { ko } from 'zod/locales'
+import { LookupError, type CliLookup } from './cli-lookup.js'
 import { sameToken, toApiError } from './http.js'
 import type { TeamsService } from './teams.js'
 import type { TicketsService } from './tickets.js'
@@ -40,11 +42,11 @@ export function removeCliConnection(dataDir: string, token: string): void {
 
 /**
  * krill 명령 전용 경로. 로컬 서버에만 붙이고 화면 API와 토큰을 나눈다.
- * 티켓 조회·생성·상태와 링크 수정만 된다(삭제 없음).
+ * 티켓 조회·생성·상태와 링크 수정(삭제 없음), 기기·워크트리·세션 조회만 된다.
  */
 export function mountCliRoutes(
   app: Hono,
-  { token, tickets, teams }: { token: string; tickets: TicketsService; teams: TeamsService },
+  { token, tickets, teams, lookup }: { token: string; tickets: TicketsService; teams: TeamsService; lookup: CliLookup },
 ): void {
   const cli = new Hono()
   const fail = (c: Context, status: 400 | 401 | 404, code: ApiError['code'], message: string) =>
@@ -100,8 +102,37 @@ export function mountCliRoutes(
     tickets.patch(found.id, patch.data)
     return c.json({ ticket: view(find()!) })
   })
+  cli.get('/hosts', (c) => c.json({ hosts: lookup.hosts() }))
+  cli.get('/worktrees/current', async (c) => {
+    const path = c.req.query('path')
+    if (!path || !isAbsolute(path)) return fail(c, 400, 'bad_request', '현재 폴더의 절대 경로가 필요하다.')
+    return c.json({ worktree: await lookup.current(path) })
+  })
+  cli.get('/worktrees', async (c) =>
+    c.json(await lookup.worktrees({ host: c.req.query('host'), repo: c.req.query('repo') })),
+  )
+  cli.get('/sessions', async (c) => {
+    const given = c.req.query('status')
+    const status = CLI_SESSION_STATUSES.find((s) => s === given)
+    if (given !== undefined && !status) return fail(c, 400, 'bad_request', `모르는 상태: ${given}`)
+    return c.json(
+      await lookup.sessions({
+        host: c.req.query('host'),
+        worktree: c.req.query('worktree'),
+        status,
+        me: c.req.query('me'),
+      }),
+    )
+  })
+  cli.get('/sessions/:id', async (c) =>
+    c.json(await lookup.session(c.req.param('id'), c.req.query('host'), c.req.query('me'))),
+  )
   cli.all('*', (c) => fail(c, 404, 'not_found', '모르는 명령 경로다.'))
   cli.onError((e, c) => {
+    if (e instanceof LookupError) {
+      const code = { 400: 'bad_request', 404: 'not_found', 502: 'orca_error' } as const
+      return c.json({ code: code[e.status], message: e.message } satisfies ApiError, e.status)
+    }
     const { status, body: b } = toApiError(e)
     return c.json(b, status)
   })

@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { HostSummary } from './hosts.js'
 import { TICKET_KEY_PREFIX, TICKET_STATUSES, TicketInput } from './ticket.js'
 
 /** 서버가 데이터 폴더의 cli.json에 쓰는 명령 접속 정보. 앱을 켤 때마다 새로 만든다. */
@@ -34,3 +35,50 @@ export function parseTicketKey(s: string): number | undefined {
   const n = m ? Number(m[1]) : NaN
   return Number.isSafeInteger(n) ? n : undefined
 }
+
+/** 명령에 보이는 세션 상태. 사람이 필요한 것부터 낸다. */
+export const CLI_SESSION_STATUSES = ['attention', 'working', 'idle'] as const
+
+export const CliHost = HostSummary.pick({ id: true, name: true, isLocal: true, state: true, appVersion: true })
+export type CliHost = z.infer<typeof CliHost>
+
+/** 조회한 기기. error가 있으면 결과에서 빠졌고, truncated면 orca가 목록을 잘랐다. */
+export const CliHostReport = z.object({
+  id: z.string(),
+  name: z.string(),
+  error: z.string().optional(),
+  truncated: z.boolean().optional(),
+})
+export type CliHostReport = z.infer<typeof CliHostReport>
+
+export const CliWorktree = z.object({
+  hostId: z.string(),
+  host: z.string(),
+  id: z.string(),
+  repo: z.string(),
+  name: z.string(),
+  branch: z.string(),
+  path: z.string(),
+  isMain: z.boolean(),
+})
+export type CliWorktree = z.infer<typeof CliWorktree>
+
+export const CliSession = z.object({
+  hostId: z.string(),
+  host: z.string(),
+  /** 아직 이름을 받지 못한 터미널형은 null. */
+  id: z.string().nullable(),
+  kind: z.enum(['chat', 'terminal']),
+  agent: z.string().nullable(),
+  status: z.enum(CLI_SESSION_STATUSES),
+  repo: z.string().nullable(),
+  workspace: z.string(),
+  worktreeId: z.string(),
+  title: z.string().nullable(),
+  updatedAt: z.number(),
+})
+export type CliSession = z.infer<typeof CliSession>
+
+/** 하나를 볼 때만 마지막 답변(orca가 자른 것)을 더한다. */
+export const CliSessionDetail = CliSession.extend({ lastMessage: z.string().nullable() })
+export type CliSessionDetail = z.infer<typeof CliSessionDetail>

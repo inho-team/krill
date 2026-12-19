@@ -10,7 +10,7 @@ export const repoListFixture = {
       kind: 'git',
       gitRemoteIdentity: { canonicalKey: 'github.com/example/krill' },
     },
-    { id: 'repo-2', path: '/home/u/projects/st', kind: 'git', hidden: true },
+    { id: 'repo-2', path: '/home/u/projects/st', kind: 'git', hiddenAt: 1760000000000 },
   ],
   repoIconIds: {},
 }

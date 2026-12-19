@@ -8,6 +8,7 @@ process.exitCode = await run(process.argv.slice(2), {
   err: (s) => void process.stderr.write(s),
   env: process.env,
   home: homedir(),
+  cwd: process.cwd(),
   // 터미널에서 입력 없이 부르면 기다리지 않고 빈 본문으로 본다.
   stdin: async () => (process.stdin.isTTY ? '' : text(process.stdin)),
   fetch,

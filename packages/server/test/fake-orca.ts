@@ -58,6 +58,8 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       streams.push(s)
       return { close: () => (s.closed = true) }
     },
+    agentRoot: async (_c, id) => id,
+    listOpenAgents: async () => ({ agents: [], truncated: false }),
     listAgents: async () => ['claude', 'codex', 'pi'],
     subscribeAgentStatus: async (_c, hostId, sink) => {
       const s = { hostId, sink, closed: false }
