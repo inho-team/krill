@@ -4,6 +4,7 @@ import { expect, test } from 'vitest'
 import { SessionManager, type SessionSink } from '../src/index.js'
 import { Screen } from '../src/screen.js'
 import { cleanup, conptyDllPath, ENTER, hostBinary, printLine, testDir, testShell, waitFor, win } from './helpers.js'
+import { flood } from './scenario.js'
 
 type OnFinished = (fn: () => Promise<void> | void) => void
 type Options = Partial<Parameters<typeof SessionManager.open>[0]>
@@ -219,6 +220,40 @@ test.skipIf(win)('제어 문자가 잘린 순간에 붙어도 화면이 깨지�
   const late = viewer()
   await manager.attach(s.id, late.sink)
   await waitFor(() => expect(first.seen.text).toContain('RED-'))
-  expect(await late.serialized()).toBe(await first.serialized())
+  // 두 화면을 읽는 사이에 프롬프트가 올 수 있다.
+  await waitFor(async () => expect(await late.serialized()).toBe(await first.serialized()))
   expect(await late.serialized()).not.toContain('CUT-1m')
+})
+
+test('목록과 제목이 바뀌면 알린다', async ({ onTestFinished }) => {
+  const { manager, create } = await open(onTestFinished)
+  let changes = 0
+  const off = manager.onChange(() => changes++)
+  const s = await create()
+  expect(s.title).not.toBe('')
+  await waitFor(() => expect(changes).toBeGreaterThan(0))
+  manager.write(s.id, win ? `$host.UI.RawUI.WindowTitle='제목 42'${ENTER}` : `printf '\\033]0;제목 42\\007'${ENTER}`)
+  await waitFor(() => expect(manager.list()[0]!.title).toBe('제목 42'))
+  off()
+  const before = changes
+  await manager.close(s.id)
+  expect(changes).toBe(before)
+})
+
+test('쏟아지는 출력은 묶어서 기록하고 보낸다', async ({ onTestFinished }) => {
+  let writes = 0
+  const { manager, create } = await open(onTestFinished, {
+    writeFile: (path, data, flag) => {
+      writes++
+      writeFileSync(path, data, { flag })
+    },
+  })
+  const s = await create()
+  const v = viewer()
+  await manager.attach(s.id, v.sink)
+  manager.write(s.id, flood(50_000) + ENTER + printLine('flood', '-end'))
+  await waitFor(() => expect(v.seen.text).toContain('flood-end'))
+  expect(v.seen.text).toContain('n1.\r\nn2.\r\n')
+  expect(v.seen.text).toContain('n49999.\r\nn50000.\r\n')
+  expect(writes).toBeLessThan(v.seen.text.length / 150)
 })

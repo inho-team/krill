@@ -49,7 +49,7 @@ test('데몬을 강제 종료해도 같은 셸에 다시 붙는다', async ({ on
   await a.kill()
   await letItRun(dir)
   const b = await start()
-  expect(await b.list()).toEqual([{ ...s, alive: true, gap: false }])
+  expect(await b.list()).toEqual([{ ...s, title: expect.any(String), alive: true, gap: false }])
   expect(count(await b.text(s.id), '한글-42')).toBe(1)
   await works(b, s.id)
 })

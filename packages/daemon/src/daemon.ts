@@ -1,0 +1,154 @@
+import { mkdirSync } from 'node:fs'
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import type { Duplex } from 'node:stream'
+import { WebSocketServer, type WebSocket } from 'ws'
+import { Clients } from './clients.js'
+import { Connection } from './connection.js'
+import { CLOSE } from './protocol.js'
+import { SessionManager } from './session-manager.js'
+import type { Shell } from './shells.js'
+
+const MAX_MESSAGE_BYTES = 2 * 1024 * 1024
+const MAX_BODY_BYTES = 4096
+const PING_MS = 15_000
+const REVOKE_CHECK_MS = 1000
+const REOPEN_MS = [1000, 2000, 5000, 10_000]
+
+export type DaemonOptions = {
+  dir: string
+  binary: string
+  conptyDllPath?: string
+  /** 127.0.0.1에만 연다. 0이면 빈 포트(시험). */
+  port: number
+  /** 없으면 이 기기의 기본 셸. */
+  shell?: Shell
+  log(line: string): void
+}
+
+/** 터미널을 맡고 등록한 krill 서버의 연결을 받는다. */
+export async function startDaemon(opts: DaemonOptions): Promise<{ port: number; close(): Promise<void> }> {
+  mkdirSync(opts.dir, { recursive: true, mode: 0o700 })
+  const clients = new Clients(opts.dir)
+  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES })
+  const open = new Map<WebSocket, { clientId: string; answered: boolean }>()
+  let manager: SessionManager | undefined
+  let closing = false
+
+  const http = createServer((req, res) => void answer(clients, req, res))
+  http.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
+    const refuse = (status: string) =>
+      socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`)
+    socket.on('error', () => undefined)
+    if (req.headers.origin !== undefined) return refuse('403 Forbidden')
+    if (req.url?.split('?')[0] !== '/v1/ws') return refuse('404 Not Found')
+    const clientId = verify(clients, req)
+    if (!clientId) return refuse('401 Unauthorized')
+    const ready = manager
+    if (!ready) return refuse('503 Service Unavailable')
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      open.set(ws, { clientId, answered: true })
+      ws.on('pong', () => (open.get(ws)!.answered = true))
+      ws.on('error', () => undefined)
+      ws.once('close', () => open.delete(ws))
+      new Connection(ws, ready, opts.shell)
+    })
+  })
+  // 포트를 이미 쓰고 있으면 다른 데몬이 켜져 있는 것이다. 호스트를 건드리기 전에 멈춘다.
+  await new Promise<void>((ok, fail) => http.once('error', fail).listen(opts.port, '127.0.0.1', ok))
+
+  const openManager = () =>
+    SessionManager.open({
+      dir: opts.dir,
+      binary: opts.binary,
+      ...(opts.conptyDllPath ? { conptyDllPath: opts.conptyDllPath } : {}),
+      onHostLost: (reason) => void reopen(reason),
+    })
+  /** 호스트가 끝나면 셸도 모두 끝난 것이다. 기록을 남기고 새 호스트로 계속한다. */
+  const reopen = async (reason: string) => {
+    opts.log(`터미널 호스트를 잃었다: ${reason}`)
+    manager?.destroy()
+    manager = undefined
+    for (const ws of open.keys()) ws.close(CLOSE.restarting)
+    for (let i = 0; !closing && !manager; i++) {
+      await new Promise((r) => setTimeout(r, REOPEN_MS[Math.min(i, REOPEN_MS.length - 1)]))
+      if (closing) return
+      try {
+        manager = await openManager()
+        if (closing) manager.destroy()
+        else opts.log('새 터미널 호스트로 다시 시작했다')
+      } catch (e) {
+        opts.log(`터미널 호스트를 다시 시작하지 못했다: ${(e as Error).message}`)
+      }
+    }
+  }
+  try {
+    manager = await openManager()
+  } catch (e) {
+    await new Promise((r) => http.close(r))
+    throw e
+  }
+
+  const ping = setInterval(() => {
+    for (const [ws, state] of open) {
+      if (!state.answered) ws.terminate()
+      state.answered = false
+      ws.ping()
+    }
+  }, PING_MS)
+  const revoked = setInterval(() => {
+    try {
+      for (const [ws, { clientId }] of open) if (!clients.has(clientId)) ws.close(CLOSE.revoked)
+    } catch (e) {
+      opts.log((e as Error).message)
+    }
+  }, REVOKE_CHECK_MS)
+
+  return {
+    port: (http.address() as AddressInfo).port,
+    close: async () => {
+      closing = true
+      clearInterval(ping)
+      clearInterval(revoked)
+      for (const ws of open.keys()) ws.terminate()
+      http.closeAllConnections()
+      await new Promise((r) => http.close(r))
+      manager?.destroy()
+    },
+  }
+}
+
+function verify(clients: Clients, req: IncomingMessage): string | undefined {
+  return clients.verify(/^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1])
+}
+
+/** 등록과 해제. 브라우저가 보낸 요청(Origin)은 받지 않는다. */
+async function answer(clients: Clients, req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const reply = (status: number, body: object = {}) =>
+    res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
+  try {
+    if (req.headers.origin !== undefined) return void reply(403)
+    if (req.method === 'POST' && req.url === '/v1/claim') {
+      const { code } = JSON.parse(await readBody(req)) as { code?: unknown }
+      if (typeof code !== 'string') return void reply(400)
+      const claimed = clients.claim(code)
+      return void (claimed ? reply(200, claimed) : reply(403))
+    }
+    if (req.method === 'DELETE' && req.url === '/v1/self') {
+      const id = verify(clients, req)
+      return void reply(id && clients.revoke(id) ? 200 : 401)
+    }
+    reply(404)
+  } catch (e) {
+    reply(e instanceof SyntaxError ? 400 : 500)
+  }
+}
+
+async function readBody(req: IncomingMessage): Promise<string> {
+  let body = ''
+  for await (const chunk of req) {
+    body += String(chunk)
+    if (body.length > MAX_BODY_BYTES) throw new SyntaxError('너무 크다')
+  }
+  return body
+}
