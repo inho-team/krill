@@ -1,5 +1,6 @@
 import type { Cdp } from '@krill/browser'
 import {
+  BROWSER_AGENT_SIZE,
   encodeDeviceFrame,
   type BrowserPrompt,
   type BrowserScreenInput,
@@ -27,11 +28,23 @@ type View = {
   pending?: Uint8Array
   timer?: NodeJS.Timeout
 }
-type Cast = { views: Set<View>; stop?: () => void; last?: Uint8Array; width: number; height: number }
+type Cast = {
+  views: Set<View>
+  stop?: () => void
+  last?: Uint8Array
+  /** 마지막 그림의 크기(페이지 좌표). 아직 없으면 0이다. */
+  width: number
+  height: number
+  /** 다시 그리게 하려고 기다리는 중. */
+  redraw?: NodeJS.Timeout
+}
 type Waiting = { pageId: string; prompt: BrowserPrompt; done(v: Answer | undefined): void }
 
 const CAST = { format: 'jpeg', quality: 60, maxWidth: 1600, maxHeight: 1600 }
 const FLUSH_MS = 20
+/** 이만큼 기다려도 맞는 그림이 없으면 페이지를 다시 그리게 한다. */
+const REDRAW_MS = 150
+const REDRAW_TRIES = 5
 
 /** 에이전트 공간의 화면을 보는 쪽에 보내고, 원격으로 조작하는 화면의 입력과 답을 받는다. */
 export class BrowserScreens {
@@ -100,6 +113,7 @@ export class BrowserScreens {
     if (!view.size || !this.agents.remote(view.spaceId)) return
     this.sizer.set(view.spaceId, view)
     this.agents.resize(view.spaceId, view.size)
+    for (const [id, cast] of this.casts) if (spaceOf(id) === view.spaceId) this.redraw(id, cast)
   }
 
   private page(pageId: string) {
@@ -113,6 +127,7 @@ export class BrowserScreens {
       const page = this.page(pageId)
       if (page && !page.sleeping) {
         this.start(pageId, cast)
+        this.redraw(pageId, cast)
         continue
       }
       cast.stop?.()
@@ -160,12 +175,35 @@ export class BrowserScreens {
         for (const v of cast.views) this.push(v, cast.last)
       })
       await c.send('Page.startScreencast', CAST)
+      this.redraw(pageId, cast)
     })().catch(() => {
       // 다음에 공간이 바뀔 때 다시 켠다.
       if (!live()) return
       off()
       delete cast.stop
     })
+  }
+
+  /** 지금 와야 하는 그림이 왔는지. 맥의 창에 놓인 페이지는 크기를 모르므로 있기만 하면 된다. */
+  private fits(pageId: string, { width, height }: Cast): boolean {
+    const id = spaceOf(pageId)
+    const placed = this.browser.snapshot().spaces.find((s) => s.id === id)?.state === 'user' && !this.agents.remote(id)
+    const want = this.agents.remote(id) ? this.sizer.get(id)?.size : placed ? undefined : BROWSER_AGENT_SIZE
+    return want ? width === want.width && height === want.height : width > 0
+  }
+
+  /** 막 열거나 크기를 바꾼 정지 화면은 그림이 빠질 때가 있다. 한 번 찍으면 다시 그린다(4단계 시험). */
+  private redraw(pageId: string, cast: Cast, tries = REDRAW_TRIES): void {
+    if (cast.redraw || !tries || this.fits(pageId, cast)) return
+    cast.redraw = setTimeout(() => {
+      delete cast.redraw
+      if (this.casts.get(pageId) !== cast || !cast.stop || this.fits(pageId, cast)) return
+      void this.browser
+        .cdp(pageId)
+        .then((c) => c.send('Page.captureScreenshot', { format: 'jpeg', quality: 1 }))
+        .catch(() => {})
+      this.redraw(pageId, cast, tries - 1)
+    }, REDRAW_MS)
   }
 
   /** 앞의 그림을 다 보낸 화면에만 보낸다. 밀린 화면에는 가장 새 그림만 남긴다. */

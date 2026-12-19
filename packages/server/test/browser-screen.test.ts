@@ -18,7 +18,7 @@ async function rig() {
   }
   const listeners = new Map<string, Set<Parameters<Cdp['on']>[0]>>()
   fake.host.cdp = async (pageId) => ({
-    send: async (method) => (method.includes('creencast') && calls.push(method.replace('Page.', '')), {}),
+    send: async (method) => (/creen(cast|shot)/.test(method) && calls.push(method.replace('Page.', '')), {}),
     on: (l) => {
       const all = listeners.get(pageId) ?? new Set()
       listeners.set(pageId, all.add(l))
@@ -122,6 +122,32 @@ test('쉬던 페이지가 다시 열리면 이어서 보이고, 닫히면 알린
   await t.agents.finish(t.id)
   expect(v.gone).toBe(1)
   expect(() => t.view()).toThrow(expect.objectContaining({ code: 'page_closed' }))
+})
+
+test('정지한 페이지의 첫 그림이나 크기가 바뀐 그림이 오지 않으면 다시 그리게 한다', async () => {
+  const t = await rig()
+  const shots = () => t.calls.filter((c) => c === 'captureScreenshot').length
+  const v = t.view()
+  await expect.poll(shots).toBeGreaterThan(0)
+  t.frame('1', [1280, 800])
+  await tick(250)
+  const first = shots()
+  await tick(250)
+  expect(shots()).toBe(first)
+  await t.agents.take(t.id, true)
+  v.input({ type: 'size', width: 390, height: 700 })
+  await expect.poll(shots).toBeGreaterThan(first)
+  t.frame('2', [390, 700])
+  await tick(250)
+  const second = shots()
+  // 돌려주면 원래 크기의 그림이 와야 한다.
+  await t.agents.giveBack(t.id)
+  await expect.poll(shots).toBeGreaterThan(second)
+  // 끝내 오지 않아도 계속 찍지는 않는다.
+  await tick(1300)
+  const last = shots()
+  await tick(400)
+  expect(shots()).toBe(last)
 })
 
 test('내 탭은 볼 수 없다', async () => {

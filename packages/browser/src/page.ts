@@ -182,7 +182,11 @@ export class PageDriver {
     const old = this.scripts.get(sessionId)
     const pick = this.picks.get(sessionId)
     this.picks.delete(sessionId)
-    if (remote) await send('Runtime.addBinding', { name: PICK_CALL, executionContextName: PICK_WORLD })
+    // Runtime을 켜야 새로 생기는 실행 환경에도 이름이 들어간다.
+    if (remote) {
+      await send('Runtime.enable')
+      await send('Runtime.addBinding', { name: PICK_CALL, executionContextName: PICK_WORLD })
+    } else if (pick !== undefined) await send('Runtime.disable')
     await Promise.all([
       send('Page.setInterceptFileChooserDialog', { enabled: on }),
       send('Emulation.setFocusEmulationEnabled', { enabled: on }),
