@@ -1,4 +1,5 @@
-import { writeSync } from 'node:fs'
+import { existsSync, writeFileSync, writeSync } from 'node:fs'
+import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { SessionManager, type Checkpoint } from '../src/index.js'
 
@@ -8,6 +9,11 @@ const manager = await SessionManager.open({
   dir: dir!,
   binary: binary!,
   ...(conptyDllPath ? { conptyDllPath } : {}),
+  // 폴더에 disk-full 파일이 있는 동안 디스크가 가득 찬 것처럼 군다.
+  writeFile: (path, data, flag) => {
+    if (existsSync(join(dir!, 'disk-full'))) throw Object.assign(new Error('ENOSPC'), { code: 'ENOSPC' })
+    writeFileSync(path, data, { flag, mode: 0o600 })
+  },
   onHostLost: (reason) => {
     console.error(`호스트를 잃었다: ${reason}`)
     process.exit(1)

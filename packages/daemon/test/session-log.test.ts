@@ -88,19 +88,21 @@ test('크기를 바꾼 기록은 바뀐 폭으로 되살아난다', async ({ onT
   expect(await rebuilt(SessionLog.open(dir))).toEqual(expected)
 })
 
-test('쓰다가 실패한 기록은 흔적을 남기지 않는다', ({ onTestFinished }) => {
+test('쓰다가 실패하면 빠진 자리를 표시하고 이어 쓴다', ({ onTestFinished }) => {
   const dir = tempDir(onTestFinished)
   let fail = false
-  const log = SessionLog.open(dir, (path, data) => {
-    writeFileSync(path, fail ? data.subarray(0, 3) : data, { flag: 'a' })
+  const log = SessionLog.open(dir, (path, data, flag) => {
+    writeFileSync(path, fail ? (data as Buffer).subarray(0, 3) : data, { flag })
     if (fail) throw Object.assign(new Error('ENOSPC'), { code: 'ENOSPC' })
   })
   log.appendOutput(Buffer.from('앞'))
   fail = true
   expect(() => log.appendOutput(Buffer.from('실패'))).toThrow('ENOSPC')
   fail = false
+  expect(SessionLog.open(dir).damaged).toBe(false)
   log.appendOutput(Buffer.from('뒤'))
   expect(texts(SessionLog.open(dir))).toEqual(['앞', '뒤'])
+  expect(SessionLog.open(dir).damaged).toBe(true)
 })
 
 test('체크포인트가 깨졌으면 남은 로그로 되살리고 알린다', async ({ onTestFinished }) => {
@@ -115,4 +117,24 @@ test('체크포인트가 깨졌으면 남은 로그로 되살리고 알린다', 
   expect(broken.damaged).toBe(true)
   expect((await rebuilt(broken)).serialized).toBe('앞\r\n뒤')
   expect(readdirSync(dir)).toContain('checkpoint.json.broken')
+})
+
+test('세대가 바뀔 때 덜 온 제어 문자는 새 세대로 넘기고 원시 출력에는 겹치지 않는다', async ({ onTestFinished }) => {
+  const dir = tempDir(onTestFinished)
+  const log = SessionLog.open(dir)
+  const screen = new Screen(80, 10)
+  const out = (text: string) => {
+    log.appendOutput(Buffer.from(text))
+    screen.write(Buffer.from(text))
+  }
+  out('A\x1b[3')
+  const commit = log.beginRotate()
+  log.appendCarry(screen.held)
+  const checkpoint = await screen.snapshot()
+  out('1mRED')
+  const expected = await screen.snapshot()
+  expect(await rebuilt(SessionLog.open(dir))).toEqual(expected)
+  commit(checkpoint)
+  expect(await rebuilt(SessionLog.open(dir))).toEqual(expected)
+  expect(SessionLog.open(dir).tail(1000).toString()).toBe('A\x1b[31mRED')
 })

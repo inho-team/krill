@@ -70,10 +70,15 @@ export function loadSessions(dir: string): SavedSession[] {
     .filter((e) => e.isDirectory())
     .map(({ name }) => {
       const path = join(dir, name, 'session.json')
-      const raw = readIfExists(path)
-      const saved = raw && parse(raw)
-      if (saved?.id === name) return saved
-      if (raw) renameSync(path, `${path}.broken`)
+      try {
+        const raw = readIfExists(path)
+        const saved = raw && parse(raw)
+        if (saved?.id === name) return saved
+        if (raw) renameSync(path, `${path}.broken`)
+      } catch (e) {
+        // 파일 하나를 못 읽는다고 다른 세션까지 막지 않는다.
+        if ((e as NodeJS.ErrnoException).code === undefined) throw e
+      }
       console.error('세션 정보를 읽지 못해 호스트에서 찾는다')
       const unsure = { pid: 0, hostPid: 0, ptyId: 0, cwd: '', shell: '', createdAt: '', cols: 80, rows: 24 }
       return { id: name, ...unsure, alive: true, gap: true }

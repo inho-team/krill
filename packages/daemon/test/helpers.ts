@@ -78,10 +78,15 @@ export function isAlive(pid: number): boolean {
 /** 이 폴더의 호스트(시험이 띄운 것)에 끝내라고 알리고 폴더를 지운다. */
 export async function cleanup(dir: string): Promise<void> {
   const { endpoint, tokenPath } = hostAddress(dir)
-  const host = await HostClient.connect({ endpoint, tokenPath, startBuffered: false, timeoutMs: 0 }).catch((e) => {
-    if (['ENOENT', 'ECONNREFUSED'].includes((e as NodeJS.ErrnoException).code ?? '')) return undefined
-    throw e
-  })
+  // 데몬을 방금 죽였으면 호스트가 끊김을 알아챌 때까지 잠깐 거절한다.
+  const host = await waitFor(
+    () =>
+      HostClient.connect({ endpoint, tokenPath, startBuffered: false, timeoutMs: 0 }).catch((e) => {
+        if (['ENOENT', 'ECONNREFUSED'].includes((e as NodeJS.ErrnoException).code ?? '')) return undefined
+        throw e
+      }),
+    5000,
+  )
   if (host) {
     const { pid } = host.hello
     await host.call({ op: 'shutdown' }).catch(() => undefined)

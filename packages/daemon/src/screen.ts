@@ -1,5 +1,6 @@
 import serialize from '@xterm/addon-serialize'
 import xterm from '@xterm/headless'
+import { SequenceGate } from './sequence-gate.js'
 import type { Checkpoint, LogRecord } from './session-log.js'
 
 const SCROLLBACK = 5000
@@ -8,6 +9,7 @@ const SCROLLBACK = 5000
 export class Screen {
   private readonly terminal: InstanceType<typeof xterm.Terminal>
   private readonly serializer = new serialize.SerializeAddon()
+  private readonly gate = new SequenceGate()
 
   constructor(cols: number, rows: number) {
     this.terminal = new xterm.Terminal({ cols, rows, scrollback: SCROLLBACK, allowProposedApi: true })
@@ -36,8 +38,16 @@ export class Screen {
     this.terminal.write('', () => this.terminal.onData(reply))
   }
 
-  write(data: Buffer): void {
-    this.terminal.write(data)
+  /** 이번에 화면에 반영한 만큼을 돌려준다. 끝이 잘린 제어 문자는 나머지가 올 때 함께 반영한다. */
+  write(data: Buffer): Buffer {
+    const shown = this.gate.push(data)
+    if (shown.length) this.terminal.write(shown)
+    return shown
+  }
+
+  /** 받았지만 아직 화면에 반영하지 않은 끝부분. */
+  get held(): Buffer {
+    return this.gate.held
   }
 
   /** write는 나중에 처리되므로 크기도 같은 줄에 세운다. */

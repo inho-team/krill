@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
@@ -188,4 +188,70 @@ test.skipIf(win)('되살린 기록에 든 질의에는 다시 답하지 않는�
   const b = await start()
   await works(b, s.id)
   expect(await replies(b)).toBe(1)
+})
+
+test('크기를 바꾸기 전 출력도 원래 모양으로 되살아난다', async ({ onTestFinished }) => {
+  const { start, a, s } = await setup(onTestFinished)
+  // 80칸에 맞춰 커서를 옮기며 그린 화면
+  await a.write(
+    s.id,
+    win
+      ? `[Console]::Write("$([char]27)[2J$([char]27)[1;61HRIGHT$([char]27)[2;1Hx")${ENTER}`
+      : "printf '\\033[2J\\033[1;61HRIGHT\\033[2;1Hx'\n",
+  )
+  await waitFor(async () => expect(await a.text(s.id)).toContain('RIGHT'))
+  await a.resize(s.id, 50, 20)
+  await works(a, s.id)
+  const before = await a.text(s.id)
+  await a.kill()
+  const b = await start()
+  expect(await b.text(s.id)).toBe(before)
+})
+
+test('디스크가 찼다가 데몬이 죽어도 빠졌다는 표시가 남고 출력이 겹치지 않는다', async ({ onTestFinished }) => {
+  const { dir, start, a, s } = await setup(onTestFinished)
+  const say = async (word: string) => {
+    await a.write(s.id, printLine(word, '-42'))
+    await waitFor(async () => expect(await a.text(s.id)).toContain(`${word}-42`))
+  }
+  await say('one')
+  writeFileSync(join(dir, 'disk-full'), '')
+  await say('lost')
+  await rm(join(dir, 'disk-full'))
+  await say('after')
+  await a.kill()
+  const b = await start()
+  expect((await b.list())[0]).toMatchObject({ alive: true, gap: true })
+  expect(count(await b.text(s.id), 'after-42')).toBe(1)
+  await works(b, s.id)
+})
+
+test.skipIf(win)('기록을 읽을 수 없는 세션이 있어도 나머지는 되살아난다', async ({ onTestFinished }) => {
+  const { dir, start, a, s } = await setup(onTestFinished)
+  const other = await a.create({ cwd: dir })
+  await works(a, other.id)
+  await a.kill()
+  const log = join(dir, 'sessions', s.id, 'log-0')
+  chmodSync(log, 0o000)
+  onTestFinished(() => Promise.resolve(existsSync(log) ? chmodSync(log, 0o600) : undefined))
+  const b = await start()
+  const list = await b.list()
+  expect(list.find((x) => x.id === s.id)).toMatchObject({ alive: true, gap: true })
+  expect(list.find((x) => x.id === other.id)).toMatchObject({ alive: true, gap: false })
+  await works(b, s.id)
+  expect(await b.text(other.id)).toContain('back-42')
+  expect(existsSync(log)).toBe(true)
+})
+
+test('끝난 세션의 체크포인트가 깨졌다는 표시는 다음 시작에도 남는다', async ({ onTestFinished }) => {
+  const { dir, start, a, s } = await setup(onTestFinished)
+  await a.write(s.id, `exit 3${ENTER}`)
+  await waitFor(async () => expect((await a.list())[0]!.alive).toBe(false))
+  await a.kill()
+  writeFileSync(join(dir, 'sessions', s.id, 'checkpoint.json'), '{')
+  const b = await start()
+  expect((await b.list())[0]!.gap).toBe(true)
+  await b.kill()
+  const c = await start()
+  expect((await c.list())[0]).toMatchObject({ exitCode: 3, gap: true })
 })

@@ -1,15 +1,14 @@
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, renameSync, writeFileSync } from 'node:fs'
+import { mkdirSync, renameSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { StringDecoder } from 'node:string_decoder'
 import { HostClient, HostRefused, type HostSession } from './host/client.js'
 import { startHost } from './host/process.js'
 import { StartupDa1 } from './host/startup-da1.js'
 import { Screen } from './screen.js'
 import { recover } from './recover.js'
 import { loadSessions, metaOf, planRestore, type Meta } from './restore.js'
-import { SessionLog, type Checkpoint } from './session-log.js'
+import { SessionLog, writeFile, type Checkpoint, type WriteFile } from './session-log.js'
 import { defaultShell, type Shell } from './shells.js'
 
 export type SessionInfo = {
@@ -39,9 +38,11 @@ export type SessionSink = {
 type Viewer = { sink: SessionSink; waiting?: ((sink: SessionSink) => void)[] }
 type Entry = {
   saved: SavedSession
-  log: SessionLog
+  /** 기록을 열 수 없으면 없다. 터미널은 기록 없이 계속 쓴다. */
+  log?: SessionLog
   screen: Screen
-  decoder: StringDecoder
+  /** session.json에 못 쓴 내용이 있어 다시 쓰려고 기다린다. */
+  retry?: NodeJS.Timeout
   viewers: Set<Viewer>
   startupDa1?: StartupDa1
   /** 다시 붙는 동안 온 출력과 종료. 기록과 이어 붙인 다음에 처리한다. */
@@ -53,8 +54,8 @@ export type ManagerOptions = {
   dir: string
   conptyDllPath?: string
   onHostLost(reason: string): void
-  /** 기록 파일에 덧붙이는 방법. 시험에서 쓰기 실패를 흉내 낼 때만 바꾼다. */
-  appendLog?: (path: string, data: Buffer) => void
+  /** 시험에서 쓰기 실패를 흉내 낼 때만 바꾼다. */
+  writeFile?: WriteFile
 }
 
 const HOST_IDLE_MS = 15_000
@@ -64,6 +65,7 @@ const MAX_SIZE = 1000
 /** 호스트 재생 버퍼(512KiB)보다 넉넉하게 읽어 대조한다. */
 const COMPARE_BYTES = 1024 * 1024
 const REPLAY_TRIES = 5
+const SAVE_RETRY_MS = 1000
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 
 export class SessionManager {
@@ -103,9 +105,14 @@ export class SessionManager {
       }
     }
     const manager = new SessionManager(opts, host)
-    mkdirSync(join(opts.dir, 'sessions'), { recursive: true, mode: 0o700 })
-    await manager.restore()
-    return manager
+    try {
+      mkdirSync(join(opts.dir, 'sessions'), { recursive: true, mode: 0o700 })
+      await manager.restore()
+      return manager
+    } catch (e) {
+      manager.destroy()
+      throw e
+    }
   }
 
   list(): SessionInfo[] {
@@ -136,12 +143,13 @@ export class SessionManager {
       ptyId: this.nextPtyId++,
     }
     // 셸을 띄운 직후 죽어도 다시 찾을 수 있게 먼저 저장한다. 출력이 응답보다 먼저 올 수도 있다.
-    const entry = this.add(saved, new Screen(opts.cols, opts.rows))
+    const entry = this.add(saved, new Screen(opts.cols, opts.rows), this.openLog(saved.id))
     if (process.platform === 'win32') entry.startupDa1 = new StartupDa1()
     this.answerQueries(entry)
     const { conptyDllPath } = this.opts
     try {
       this.save(entry)
+      entry.log?.appendResize(opts.cols, opts.rows)
       const { pid } = await this.host.call<{ pid: number }>({
         op: 'spawn',
         ptyId: saved.ptyId,
@@ -176,7 +184,7 @@ export class SessionManager {
     // 새 크기로 다시 그린 출력보다 먼저 화면과 기록에 반영한다.
     await this.host.call({ op: 'resize', ptyId: entry.saved.ptyId, cols, rows }, () => {
       Object.assign(entry.saved, { cols, rows })
-      this.record(entry, () => entry.log.appendResize(cols, rows))
+      this.record(entry, (log) => log.appendResize(cols, rows))
       entry.screen.resize(cols, rows)
       this.update(entry)
       this.notify(entry, (sink) => sink.resize(cols, rows))
@@ -216,20 +224,26 @@ export class SessionManager {
   destroy(): void {
     this.host.off('close', this.lost)
     this.host.destroy()
-    for (const entry of this.entries.values()) entry.screen.dispose()
+    for (const entry of this.entries.values()) {
+      clearTimeout(entry.retry)
+      entry.screen.dispose()
+    }
     this.entries.clear()
   }
 
   private async restore(): Promise<void> {
     const { hello } = this.host
     const plan = planRestore(loadSessions(join(this.opts.dir, 'sessions')), hello)
-    for (const saved of plan.done) this.reopen(saved)
+    for (const saved of plan.done) {
+      const entry = this.reopen(saved)
+      if (entry.saved.gap !== saved.gap) this.update(entry)
+    }
     for (const saved of plan.lost) this.update(this.reopen({ ...saved, alive: false, gap: true }))
     for (const { saved, exitCode } of plan.exited) {
       const entry = this.reopen(saved)
       // 재개하면 호스트가 끝난 셸의 재생 버퍼를 지우므로 먼저 받는다.
       const { replay, truncated } = await this.replay(entry)
-      this.join(entry, { received: Buffer.alloc(0), replay, truncated })
+      this.join(entry, { replay, truncated })
       this.exited(entry, exitCode)
     }
     const live = [
@@ -241,9 +255,21 @@ export class SessionManager {
   }
 
   private reopen(saved: SavedSession): Entry {
-    const entry = this.add(saved)
-    if (entry.log.damaged) entry.saved.gap = true
-    return entry
+    try {
+      const log = this.openLog(saved.id)
+      const entry = this.add({ ...saved, gap: saved.gap || log.damaged }, Screen.from(log.load(), saved), log)
+      // 저장된 크기는 마지막 크기라서, 처음 크기도 기록에 남긴다.
+      if (log.isNew) this.record(entry, () => log.appendResize(saved.cols, saved.rows))
+      return entry
+    } catch (e) {
+      // 파일 하나가 깨졌다고 데몬 전체가 멈추면 안 된다. 파일은 그대로 두고 기록 없이 계속한다.
+      console.error(`터미널 기록을 열지 못했다: ${(e as NodeJS.ErrnoException).code ?? (e as Error).name}`)
+      return this.add({ ...saved, gap: true }, new Screen(saved.cols, saved.rows))
+    }
+  }
+
+  private openLog(id: string): SessionLog {
+    return SessionLog.open(this.sessionDir(id), this.opts.writeFile)
   }
 
   private reattach(saved: SavedSession, shell: HostSession): Entry {
@@ -253,7 +279,7 @@ export class SessionManager {
     const entry = this.reopen({ ...saved, ...details, pid, ptyId, hostPid: this.host.hello.pid })
     if (cols !== saved.cols || rows !== saved.rows) {
       Object.assign(entry.saved, { cols, rows })
-      this.record(entry, () => entry.log.appendResize(cols, rows))
+      this.record(entry, (log) => log.appendResize(cols, rows))
       entry.screen.resize(cols, rows)
     }
     entry.held = { data: [] }
@@ -297,35 +323,31 @@ export class SessionManager {
     return { replay: Buffer.from(dataBase64, 'base64'), truncated }
   }
 
-  private join(entry: Entry, from: { received: Buffer; replay: Buffer; truncated: boolean }): void {
-    const { gap, rest } = recover({ log: entry.log.tail(COMPARE_BYTES), ...from })
+  private join(entry: Entry, from: { received?: Buffer; replay: Buffer; truncated: boolean }): void {
+    const { gap, rest } = recover({ log: entry.log?.tail(COMPARE_BYTES) ?? Buffer.alloc(0), ...from })
     if (gap) entry.saved.gap = true
     if (rest.length) this.output(entry, rest)
     this.update(entry)
   }
 
-  /** screen을 주지 않으면 기록으로 되살린다. */
-  private add(saved: SavedSession, fresh?: Screen): Entry {
-    const log = SessionLog.open(this.sessionDir(saved.id), this.opts.appendLog)
-    const screen = fresh ?? Screen.from(log.load(), saved)
-    const entry: Entry = { saved, log, screen, decoder: new StringDecoder('utf8'), viewers: new Set() }
+  private add(saved: SavedSession, screen: Screen, log?: SessionLog): Entry {
+    const entry: Entry = { saved, screen, viewers: new Set(), ...(log ? { log } : {}) }
     this.entries.set(saved.id, entry)
     return entry
   }
 
   private output(entry: Entry, data: Buffer): void {
     // 기록은 받은 그대로 남긴다. 호스트의 재생 버퍼와 바이트로 맞춰 보기 때문이다.
-    this.record(entry, () => entry.log.appendOutput(data))
+    this.record(entry, (log) => log.appendOutput(data))
     let shown = data
     if (entry.startupDa1) {
       const { rest, reply } = entry.startupDa1.push(data.toString('latin1'))
       if (reply) this.host.write(entry.saved.ptyId, Buffer.from(reply))
       shown = Buffer.from(rest, 'latin1')
     }
-    entry.screen.write(shown)
-    const text = entry.decoder.write(shown)
+    const text = entry.screen.write(shown).toString('utf8')
     if (text) this.notify(entry, (sink) => sink.data(text))
-    if (entry.log.shouldRotate) this.rotate(entry)
+    if (entry.log?.shouldRotate) this.rotate(entry, entry.log)
   }
 
   private answerQueries(entry: Entry): void {
@@ -342,8 +364,9 @@ export class SessionManager {
     this.notify(entry, (sink) => sink.exit(code))
   }
 
-  private rotate(entry: Entry): void {
-    const commit = entry.log.beginRotate()
+  private rotate(entry: Entry, log: SessionLog): void {
+    const commit = log.beginRotate()
+    this.record(entry, () => log.appendCarry(entry.screen.held))
     entry.screen
       .snapshot()
       .then((checkpoint) => {
@@ -354,9 +377,9 @@ export class SessionManager {
   }
 
   /** 디스크에 못 써도 터미널은 계속 쓰게 하고, 기록이 빠졌다는 표시만 남긴다. */
-  private record(entry: Entry, write: () => void): void {
+  private record(entry: Entry, write: (log: SessionLog) => void): void {
     try {
-      write()
+      if (entry.log) write(entry.log)
     } catch (e) {
       if (entry.saved.gap) return
       console.error(`터미널 기록을 쓰지 못했다: ${(e as NodeJS.ErrnoException).code ?? 'unknown'}`)
@@ -383,21 +406,27 @@ export class SessionManager {
   private async remove(entry: Entry): Promise<void> {
     this.entries.delete(entry.saved.id)
     entry.viewers.clear()
+    clearTimeout(entry.retry)
     entry.screen.dispose()
     await rm(this.sessionDir(entry.saved.id), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
   }
 
   private save({ saved }: Entry): void {
     const path = join(this.sessionDir(saved.id), 'session.json')
-    writeFileSync(`${path}.tmp`, JSON.stringify(saved), { mode: 0o600 })
+    const write = this.opts.writeFile ?? writeFile
+    write(`${path}.tmp`, JSON.stringify(saved), 'w')
     renameSync(`${path}.tmp`, path)
   }
 
+  /** 저장하지 못하면 될 때까지 다시 한다. 다시 시작했을 때 gap이나 종료 코드를 잊지 않으려는 것이다. */
   private update(entry: Entry): void {
+    clearTimeout(entry.retry)
+    delete entry.retry
     try {
       this.save(entry)
     } catch (e) {
       console.error(`세션 정보를 쓰지 못했다: ${(e as NodeJS.ErrnoException).code ?? 'unknown'}`)
+      entry.retry = setTimeout(() => this.update(entry), SAVE_RETRY_MS).unref()
     }
   }
 

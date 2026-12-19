@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import { SessionManager, type SessionSink } from '../src/index.js'
@@ -145,11 +145,11 @@ test('끝난 셸은 종료 코드와 함께 남는다', async ({ onTestFinished 
 
 test('기록을 못 써도 터미널은 계속되고 빠졌다고 표시한다', async ({ onTestFinished }) => {
   let full = false
-  const appendLog = (path: string, data: Buffer) => {
+  const writeFile: Options['writeFile'] = (path, data, flag) => {
     if (full) throw Object.assign(new Error('ENOSPC'), { code: 'ENOSPC' })
-    appendFileSync(path, data)
+    writeFileSync(path, data, { flag })
   }
-  const { manager, create } = await open(onTestFinished, { appendLog })
+  const { dir, manager, create } = await open(onTestFinished, { writeFile })
   const s = await create()
   const v = viewer()
   await manager.attach(s.id, v.sink)
@@ -157,6 +157,10 @@ test('기록을 못 써도 터미널은 계속되고 빠졌다고 표시한다',
   manager.write(s.id, printLine('full', '-42'))
   await waitFor(() => expect(v.seen.text).toContain('full-42'))
   expect(manager.list()[0]).toMatchObject({ alive: true, gap: true })
+  // 디스크가 다시 비면 출력이 없어도 표시를 저장한다.
+  full = false
+  const path = join(dir, 'sessions', s.id, 'session.json')
+  await waitFor(() => expect(JSON.parse(readFileSync(path, 'utf8'))).toMatchObject({ gap: true }))
 })
 
 test('셸을 못 띄우면 오류를 내고 흔적을 남기지 않는다', async ({ onTestFinished }) => {
@@ -203,4 +207,18 @@ test.skipIf(win)('보는 화면이 없어도 커서 위치를 묻는 프로그�
     )()
     expect(await v.serialized()).toContain('got3;5.')
   })
+})
+
+test.skipIf(win)('제어 문자가 잘린 순간에 붙어도 화면이 깨지지 않는다', async ({ onTestFinished }) => {
+  const { manager, create } = await open(onTestFinished)
+  const s = await create()
+  const first = viewer()
+  await manager.attach(s.id, first.sink)
+  manager.write(s.id, "stty -echo; printf 'CUT\\055\\033[3'; sleep 0.6; printf '1mRED\\055'\n")
+  await waitFor(() => expect(first.seen.text).toContain('CUT-'))
+  const late = viewer()
+  await manager.attach(s.id, late.sink)
+  await waitFor(() => expect(first.seen.text).toContain('RED-'))
+  expect(await late.serialized()).toBe(await first.serialized())
+  expect(await late.serialized()).not.toContain('CUT-1m')
 })
