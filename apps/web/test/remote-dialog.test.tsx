@@ -140,3 +140,26 @@ test('연결 중이면 상태를 다시 읽어 연결됨으로 바꾼다', async
   await act(() => new Promise((r) => setTimeout(r, 80)))
   expect(screen.getByText('Tunnel connected')).toBeTruthy()
 })
+
+test('Cloudflare 상태를 못 읽어도 Tailscale 칸과 기기 목록은 보인다', async () => {
+  const fake = fakeClient()
+  fake.remote.status = {
+    enabled: true,
+    url: 'https://mac.ts.net:47843',
+    tailscale: 'ok',
+    keepPhoneSize: false,
+    restoreMinutes: 5,
+  }
+  fake.client.remote.cloudflare = async () => {
+    throw new Error('cloudflare down')
+  }
+  render(
+    <I18nProvider lang="en">
+      <RemoteDialog remote={fake.client.remote} onClose={() => {}} />
+    </I18nProvider>,
+  )
+  await flush()
+  expect(screen.getByText('https://mac.ts.net:47843')).toBeTruthy()
+  expect(screen.getByText('iPhone')).toBeTruthy()
+  expect(screen.getByText('cloudflare down')).toBeTruthy()
+})

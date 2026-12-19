@@ -236,3 +236,10 @@ test('켜기와 끄기가 겹쳐도 마지막 요청대로 꺼진다', async () 
   expect(s.port).toBeUndefined()
   expect(t.fake.calls.at(-1)).toBe('stop')
 })
+
+test('검증 실패 응답은 틀린 칸을 알린다', async () => {
+  const t = await start()
+  const r = await t.patch({ aud: 'short' })
+  expect(r.status).toBe(400)
+  expect(r.body).toMatchObject({ code: 'bad_request', field: 'aud' })
+})
