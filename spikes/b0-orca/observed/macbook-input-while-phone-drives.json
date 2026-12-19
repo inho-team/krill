@@ -1,0 +1,11 @@
+{
+  "noClient": {
+    "accepted": true
+  },
+  "desktopClient": {
+    "accepted": false
+  },
+  "phoneClient": {
+    "accepted": true
+  }
+}

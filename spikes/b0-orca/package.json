@@ -1,0 +1,21 @@
+{
+  "name": "krill-b0-orca",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "bundle": "node scripts/bundle-report.mjs",
+    "test": "vitest run --dir test"
+  },
+  "dependencies": {
+    "@xterm/headless": "6.1.0-beta.338",
+    "tweetnacl": "^1.0.3",
+    "ws": "^8.23.2",
+    "zod": "~4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/ws": "^8.5.0",
+    "esbuild": "^0.28.2",
+    "vitest": "5.1.2"
+  }
+}
