@@ -166,6 +166,8 @@ type Session = {
   inputWarned: DeviceStatus | undefined
   /** 마지막으로 본 화면 크기(iOS는 JPEG에서). live로 바꿀 때 함께 알린다. */
   size: { width: number; height: number } | undefined
+  /** iOS 입력 차례. 글자(orca RPC)는 느리고 키·터치(WS)는 빨라서, 앞 입력이 끝난 뒤에 다음 입력을 보낸다. */
+  inputChain: Promise<void>
 }
 
 type TunnelEntry = { promise: Promise<OrcaTunnel>; tunnel?: OrcaTunnel; users: Set<object>; closing: boolean }
@@ -290,6 +292,7 @@ export class DeviceService {
       gopBroken: false,
       size: undefined,
       inputWarned: undefined,
+      inputChain: Promise.resolve(),
     }
     this.sessions.set(s.id, s)
     this.byDevice.set(key, s)
@@ -335,7 +338,13 @@ export class DeviceService {
     if (!s || s.closed) throw new DeviceSessionNotFound()
     // 붙는 중·끊긴 동안의 입력은 버린다(다시 붙은 뒤 엉뚱한 곳을 누르지 않게).
     if (s.state.state !== 'live') return
-    if (s.ios) return await this.iosInput(s, s.ios, m)
+    if (s.ios) {
+      // 받은 차례대로 보낸다(실측: "7","8",지우기가 "78"이 됐다).
+      const ios = s.ios
+      const run = s.inputChain.then(() => this.iosInput(s, ios, m))
+      s.inputChain = run.catch(() => undefined)
+      return await run
+    }
     if (s.android) return await this.androidInput(s, s.android, m)
   }
 

@@ -131,6 +131,31 @@ test('ios touch goes to serve-sim ws as 0x03+json', async () => {
   expect(JSON.parse(sim.inputs[2]!.subarray(1).toString())).toEqual({ type: 'up', usage: 40 })
 })
 
+test('ios keys wait for earlier text so typing order holds', async () => {
+  const { f, svc, sim } = await ios()
+  // orca emulator.type는 느리고(serve-sim 실행·붙여넣기) 키 프레임은 WS로 바로 간다. 실측에서 "7","8",지우기가 "78"이 됐다.
+  const keysSeenWhenTyped: number[] = []
+  f.deps.emulator.type = async () => {
+    await new Promise((r) => setTimeout(r, 150))
+    keysSeenWhenTyped.push(sim.inputs.length)
+  }
+  const id = await svc.open('h1', 'ios:U1', false)
+  const v = fakeViewer()
+  svc.attachViewer(id, v.viewer)
+  await until(() => v.statuses.some((s) => s.state === 'live'), 'live')
+  // device-ws처럼 앞 입력을 기다리지 않고 잇달아 넘긴다.
+  const sent = [
+    svc.input(id, { type: 'text', text: '7' }),
+    svc.input(id, { type: 'text', text: '8' }),
+    svc.input(id, { type: 'key', key: 'backspace' }),
+  ]
+  await Promise.all(sent)
+  await until(() => sim.inputs.length >= 2, '지우기 프레임')
+  // 두 글자를 다 친 뒤에야 지우기(0x06)가 나간다.
+  expect(keysSeenWhenTyped).toEqual([0, 0])
+  expect(sim.inputs[0]![0]).toBe(0x06)
+})
+
 test('ios home uses emulator.button', async () => {
   const { f, svc } = await ios()
   const id = await svc.open('h1', 'ios:U1', false)
