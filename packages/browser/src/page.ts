@@ -2,7 +2,18 @@ import type { BrowserPageAction, BrowserReceipt } from '@krill/protocol'
 import type { Cdp } from './cdp.js'
 import { ActionError } from './errors.js'
 import { Frames, type FrameRef, type Page } from './frames.js'
-import { CHECK_FILL, FOCUS, GUARD, ON_DROPDOWN, IS_FILE, PREPARE_FILL, PROBE, QUERY, SELECT } from './in-page.js'
+import {
+  CHECK_FILL,
+  FOCUS,
+  guard,
+  IS_FILE,
+  ON_DROPDOWN,
+  PREPARE_FILL,
+  PROBE,
+  QUERY,
+  SELECT,
+  setGuard,
+} from './in-page.js'
 import { parseKeys } from './keys.js'
 import { parseTarget, type Target } from './target.js'
 import { describe, findRole, findText, hasText, render, type AxNode, type FrameInput, type Hit } from './tree.js'
@@ -11,6 +22,13 @@ type Ref = FrameRef & { node: number }
 type Point = { x: number; y: number }
 export type ActionResult = { receipt: BrowserReceipt; /** 마지막으로 누른 자리. */ point?: Point }
 type Run = { signal: AbortSignal; deadline: number; notes: string[]; point?: Point }
+type Dialog = { type: string; message: string }
+export type AttachOptions = {
+  /** 처음부터 사용자가 조작하는 페이지인지(가져온 공간의 새 창). */
+  user?: boolean
+  /** 사용자가 조작하는 동안 뜬 경고 창을 사용자에게 묻는다. */
+  onDialog?: (d: Dialog) => Promise<boolean>
+}
 type Problem = { error?: string; by?: string; use?: string; options?: string[] }
 
 const ACTION_MS = 10_000
@@ -19,6 +37,8 @@ const EVALUATE_MS = 5000
 const SNAPSHOT_MAX = 12_000
 const RESULT_MAX = 200_000
 const FULL_HEIGHT_MAX = 10_000
+/** 멈춘 페이지가 제어권 전환을 붙잡지 못하게 한다. */
+const CONTROL_MS = 3000
 const WORLD = 'krill'
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
@@ -39,20 +59,28 @@ export class PageDriver {
   private readonly offs: (() => void)[]
   private main = { loader: '', dom: true, loaded: true, going: false }
   private mainFrame = ''
-  private dialog: { type: string; message: string; sessionId: string | undefined } | undefined
+  private dialog: (Dialog & { sessionId: string | undefined }) | undefined
   private readonly waiting = new Set<(e: Error) => void>()
   private started: Promise<void> | undefined
   private chooser = false
   private drag: unknown
   private queue: Promise<unknown> = Promise.resolve()
+  private lastRef = 0
+  private user: boolean
+  /** 세션마다 넣어 둔 보호 코드. */
+  private readonly scripts = new Map<string | undefined, string>()
 
-  private constructor(private readonly cdp: Cdp) {
+  private constructor(
+    private readonly cdp: Cdp,
+    private readonly opts: AttachOptions,
+  ) {
+    this.user = opts.user ?? false
     this.frames = new Frames(cdp, (s) => this.prepare(s))
     this.offs = [cdp.on((method, p, sessionId) => this.onEvent(method, p, sessionId)), () => this.frames.dispose()]
   }
 
-  static async attach(cdp: Cdp): Promise<PageDriver> {
-    const d = new PageDriver(cdp)
+  static async attach(cdp: Cdp, opts: AttachOptions = {}): Promise<PageDriver> {
+    const d = new PageDriver(cdp, opts)
     d.begin().catch(() => {})
     return d
   }
@@ -65,7 +93,7 @@ export class PageDriver {
       this.mainFrame = top!.id
       this.main.loader = top!.loaderId
       // 새 창은 이미 열린 문서에 붙는다.
-      await this.cdp.send('Runtime.evaluate', { expression: GUARD })
+      await this.cdp.send('Runtime.evaluate', { expression: guard(!this.user) })
     })().catch((e: unknown) => {
       this.started = undefined
       throw e
@@ -74,7 +102,7 @@ export class PageDriver {
   }
 
   /** 답을 기다리는 경고 창. */
-  get waitingDialog(): { type: string; message: string } | undefined {
+  get waitingDialog(): Dialog | undefined {
     return this.dialog
   }
 
@@ -90,15 +118,72 @@ export class PageDriver {
     return next
   }
 
+  /**
+   * 사용자에게 넘기거나 돌려받는다. 사용자가 조작하는 동안에는 드롭다운, 파일 선택, 경고 창이 일반 브라우저처럼 뜬다.
+   * 돌려받으면 그사이 페이지가 바뀌었으므로 예전 번호를 모두 버린다.
+   */
+  async control(user: boolean): Promise<void> {
+    this.user = user
+    this.refs.clear()
+    this.numbers.clear()
+    if (user) this.ask()
+    const change = async () => {
+      await this.begin()
+      await Promise.all(
+        this.frames.sessions().map((s) =>
+          this.protect(s, true).catch((e: unknown) => {
+            // 바꾸는 사이 사라진 iframe은 건너뛴다.
+            if (s === undefined) throw e
+          }),
+        ),
+      )
+    }
+    const work = change()
+    work.catch(() => {})
+    await Promise.race([work, sleep(CONTROL_MS)])
+  }
+
   private async prepare(sessionId: string | undefined): Promise<void> {
+    const send = (m: string) => this.cdp.send(m, {}, sessionId)
+    await Promise.all([send('Page.enable'), send('DOM.enable'), this.protect(sessionId, false)])
+  }
+
+  /** 지금 조작하는 쪽에 맞춰 보호를 켜거나 끈다. open이면 이미 열린 문서에도 적용한다. */
+  private async protect(sessionId: string | undefined, open: boolean): Promise<void> {
+    const on = !this.user
     const send = (m: string, p: object = {}) => this.cdp.send(m, p, sessionId)
+    const old = this.scripts.get(sessionId)
     await Promise.all([
-      send('Page.enable'),
-      send('DOM.enable'),
-      send('Page.setInterceptFileChooserDialog', { enabled: true }),
-      send('Page.addScriptToEvaluateOnNewDocument', { source: GUARD }),
-      send('Emulation.setFocusEmulationEnabled', { enabled: true }),
+      send('Page.setInterceptFileChooserDialog', { enabled: on }),
+      send('Emulation.setFocusEmulationEnabled', { enabled: on }),
+      send('Page.addScriptToEvaluateOnNewDocument', { source: guard(on) }).then(({ identifier }) =>
+        this.scripts.set(sessionId, identifier),
+      ),
+      old === undefined ? undefined : send('Page.removeScriptToEvaluateOnNewDocument', { identifier: old }),
     ])
+    if (!open) return
+    for (const f of await this.frames.list(sessionId)) {
+      const { executionContextId: contextId } = await send('Page.createIsolatedWorld', {
+        frameId: f.id,
+        worldName: WORLD,
+      })
+      await send('Runtime.evaluate', { expression: setGuard(on), contextId })
+    }
+  }
+
+  /** 떠 있는 경고 창을 사용자에게 묻고 답한다. */
+  private ask(): void {
+    const d = this.dialog
+    if (!d) return
+    void (this.opts.onDialog?.({ type: d.type, message: d.message }) ?? Promise.resolve(false))
+      .catch(() => false)
+      .then(async (accept) => {
+        // 묻는 사이 닫힌 창이면 할 일이 없다.
+        if (this.dialog !== d) return
+        this.dialog = undefined
+        await this.cdp.send('Page.handleJavaScriptDialog', { accept }, d.sessionId)
+      })
+      .catch(() => {})
   }
 
   // oxlint-disable-next-line typescript/no-explicit-any
@@ -107,6 +192,7 @@ export class PageDriver {
     switch (method) {
       case 'Page.javascriptDialogOpening':
         this.dialog = { type: p.type, message: String(p.message).slice(0, 500), sessionId }
+        if (this.user) this.ask()
         return this.interrupt(new DialogOpened())
       case 'Page.javascriptDialogClosed':
         this.dialog = undefined
@@ -155,7 +241,7 @@ export class PageDriver {
       () => reject(new ActionError('timeout', '시간 안에 끝나지 않았다.')),
       run.deadline - Date.now(),
     )
-    const ended = () => reject(this.ended())
+    const ended = () => reject(this.ended(run))
     run.signal.addEventListener('abort', ended)
     this.waiting.add(reject)
     try {
@@ -167,15 +253,20 @@ export class PageDriver {
     }
   }
 
-  private readonly ended = () => new ActionError('run_ended', '실행이 끝나 남은 동작을 하지 않았다.')
+  private ended(run: Run): ActionError {
+    const why: unknown = run.signal.reason
+    return why instanceof ActionError ? why : new ActionError('run_ended', '실행이 끝나 남은 동작을 하지 않았다.')
+  }
 
   private check(run: Run): void {
-    if (run.signal.aborted) throw this.ended()
+    if (run.signal.aborted) throw this.ended(run)
     if (Date.now() >= run.deadline) throw new ActionError('timeout', '시간 안에 끝나지 않았다.')
   }
 
   // oxlint-disable-next-line typescript/no-explicit-any
   private async call(run: Run, method: string, params: object = {}, sessionId?: string): Promise<any> {
+    // 멈춘 뒤에는 보내지도 않는다.
+    this.check(run)
     try {
       return await this.race(run, this.cdp.send(method, params, sessionId))
     } catch (e) {
@@ -248,8 +339,13 @@ export class PageDriver {
         await this.mouse(run, 'mouseMoved', at)
         for (let n = 1; n <= (a.count ?? 1); n++) {
           const o = { button: a.button ?? 'left', clickCount: n }
-          await this.mouse(run, 'mousePressed', at, o)
-          await this.mouse(run, 'mouseReleased', at, o)
+          try {
+            await this.mouse(run, 'mousePressed', at, o)
+            await this.mouse(run, 'mouseReleased', at, o)
+          } catch (e) {
+            this.letGo(o.button)
+            throw e
+          }
         }
         return this.settle(run)
       }
@@ -416,7 +512,7 @@ export class PageDriver {
     const key = `${at.sessionId ?? ''}/${at.frameId}/${at.loaderId}/${node.backendDOMNodeId}`
     let n = this.numbers.get(key)
     if (n === undefined) {
-      n = this.numbers.size + 1
+      n = ++this.lastRef
       this.numbers.set(key, n)
       this.refs.set(n, { ...at, node: node.backendDOMNodeId! })
     }
@@ -720,6 +816,12 @@ export class PageDriver {
     await this.call(run, 'Input.dispatchMouseEvent', { type, ...at, ...o, buttons })
   }
 
+  /** 누른 채로 남기지 않는다. 화면 밖에서 놓으므로 클릭이나 놓기가 되지 않는다. */
+  private letGo(button: string): void {
+    const up = { type: 'mouseReleased', x: -1, y: -1, button, buttons: 0, clickCount: 1 }
+    void this.cdp.send('Input.dispatchMouseEvent', up).catch(() => {})
+  }
+
   private async fill(run: Run, target: string, text: string): Promise<void> {
     run.point = await this.point(run, target, false)
     const { ref, value } = await this.onElement(run, target, PREPARE_FILL, [text])
@@ -776,10 +878,10 @@ export class PageDriver {
       } else
         for (let i = 1; i <= 8; i++)
           await this.mouse(run, 'mouseMoved', { x: a.x + ((b.x - a.x) * i) / 8, y: a.y + ((b.y - a.y) * i) / 8 }, held)
+      await this.mouse(run, 'mouseReleased', b, { button: 'left', clickCount: 1 })
+      down = false
     } finally {
-      // 실패해도 누른 채로 남기지 않는다.
-      const up = { type: 'mouseReleased', ...b, button: 'left', clickCount: 1 }
-      if (down) await Promise.race([this.cdp.send('Input.dispatchMouseEvent', up).catch(() => {}), sleep(1000)])
+      if (down) this.letGo('left')
       void this.cdp.send('Input.setInterceptDrags', { enabled: false }).catch(() => {})
     }
     return this.settle(run)
