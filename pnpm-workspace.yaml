@@ -1,3 +1,8 @@
 packages:
   - packages/*
   - apps/*
+
+# 설치 스크립트를 허용할 패키지(Electron은 설치 때 실행 파일을 받는다).
+onlyBuiltDependencies:
+  - electron
+  - esbuild
