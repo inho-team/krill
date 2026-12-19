@@ -13,7 +13,16 @@ const weekly = { usedPercent: 23, windowMinutes: 10080, resetsAt: 1798066800000,
 test('ok 엔진은 요금제와 창을 싣는다', () => {
   const r = parseUsage(
     raw({
-      claude: { provider: 'claude', session: null, weekly, monthly: null, status: 'ok', error: null, planType: 'max_20x', updatedAt: 5 },
+      claude: {
+        provider: 'claude',
+        session: null,
+        weekly,
+        monthly: null,
+        status: 'ok',
+        error: null,
+        planType: 'max_20x',
+        updatedAt: 5,
+      },
     }),
   )
   expect(r).toEqual([
@@ -29,7 +38,16 @@ test('ok 엔진은 요금제와 창을 싣는다', () => {
 
 test('session·monthly 창도 순서대로 싣는다', () => {
   const r = parseUsage(
-    raw({ codex: { provider: 'codex', session: { usedPercent: 28.4, windowMinutes: 300, resetsAt: 1 }, weekly, monthly: weekly, status: 'ok', updatedAt: 1 } }),
+    raw({
+      codex: {
+        provider: 'codex',
+        session: { usedPercent: 28.4, windowMinutes: 300, resetsAt: 1 },
+        weekly,
+        monthly: weekly,
+        status: 'ok',
+        updatedAt: 1,
+      },
+    }),
   )
   expect(r[0]!.windows.map((w) => w.kind)).toEqual(['session', 'weekly', 'monthly'])
   expect(r[0]!.windows[0]).toEqual({ kind: 'session', usedPercent: 28.4, resetsAt: 1 })
@@ -38,7 +56,14 @@ test('session·monthly 창도 순서대로 싣는다', () => {
 test('error·unavailable 엔진은 오류만 싣고 updatedAt 0은 뺀다', () => {
   const r = parseUsage(
     raw({
-      codex: { provider: 'codex', session: null, weekly: null, updatedAt: 9, error: 'GET … failed: 401 Unauthorized', status: 'error' },
+      codex: {
+        provider: 'codex',
+        session: null,
+        weekly: null,
+        updatedAt: 9,
+        error: 'GET … failed: 401 Unauthorized',
+        status: 'error',
+      },
       gemini: { provider: 'gemini', session: null, weekly: null, updatedAt: 0, error: null, status: 'unavailable' },
       opencodeGo: { provider: 'opencode-go', status: 'unavailable' },
     }),
@@ -55,7 +80,9 @@ test('모르는 status는 메서드 이름을 담은 오류', () => {
 })
 
 test('결과에 계정 정보가 없다', () => {
-  const r = parseUsage(raw({ claude: { provider: 'claude', session: null, weekly, status: 'ok', planType: 'pro', updatedAt: 1 } }))
+  const r = parseUsage(
+    raw({ claude: { provider: 'claude', session: null, weekly, status: 'ok', planType: 'pro', updatedAt: 1 } }),
+  )
   expect(JSON.stringify(r)).not.toContain('@')
   expect(JSON.stringify(r)).not.toContain('providerAccountId')
 })

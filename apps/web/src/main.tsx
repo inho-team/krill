@@ -5,10 +5,11 @@ import { App } from './App.js'
 import { AgentPane } from './agent/AgentPane.js'
 import { claimDevice, createHttpClient, deviceWhoami, sessionToken, type KrillClient } from './api/client.js'
 import { createMockClient } from './api/mock.js'
-import { createKrillStore, type KrillStore, type Tab } from './api/store.js'
+import { createKrillStore, useKrill, type KrillStore, type Tab } from './api/store.js'
 import { I18nProvider, pickDefaultLanguage, useI18n, type Lang } from './i18n/index.js'
 import { FileView } from './git/FileView.js'
 import { MobileApp } from './mobile/MobileApp.js'
+import { SettingsProvider } from './settings/SettingsProvider.js'
 import { PairScreen } from './mobile/PairScreen.js'
 import { shouldPhoneFit, useMobileLayout } from './mobile/layout.js'
 import { SplitView } from './terminal/SplitView.js'
@@ -71,8 +72,18 @@ function Root() {
           }}
         />
       )}
-      {state.kind === 'ready' && <Shell store={state.store} who={state.who} lang={lang} onLang={pickLang} />}
+      {state.kind === 'ready' && <Ready store={state.store} who={state.who} lang={lang} onLang={pickLang} />}
     </I18nProvider>
+  )
+}
+
+/** 설정·사용량을 화면 전체에 준다. */
+function Ready(props: { store: KrillStore; who: WhoAmI; lang: Lang; onLang(l: Lang): void }) {
+  const hosts = useKrill(props.store, (s) => s.hosts)
+  return (
+    <SettingsProvider client={props.store.client} hosts={hosts} notify={props.store.notify}>
+      <Shell {...props} />
+    </SettingsProvider>
   )
 }
 

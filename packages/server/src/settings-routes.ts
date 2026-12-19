@@ -20,8 +20,7 @@ export function mountSettingsRoutes(app: Hono, hosts: HostsService, store: Setti
   app.get('/api/v1/settings', (c) => c.json(readSettings(store)))
   app.patch('/api/v1/settings', async (c) => {
     const body = SettingsPatch.safeParse(await c.req.json().catch(() => null))
-    if (!body.success)
-      return c.json({ code: 'bad_request', message: '설정 형식이 맞지 않다.' } satisfies ApiError, 400)
+    if (!body.success) return c.json({ code: 'bad_request', message: '설정 형식이 맞지 않다.' } satisfies ApiError, 400)
     const next = mergeSettings(readSettings(store), body.data)
     store.setSetting(KEY, next)
     return c.json(next)

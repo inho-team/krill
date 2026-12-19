@@ -26,7 +26,9 @@ const LimitShape = z
   .passthrough()
 // 계정 목록(이메일 포함)은 읽지 않는다. rateLimits만 본다.
 const AccountsShape = z
-  .object({ rateLimits: z.object({ claude: LimitShape, codex: LimitShape, gemini: LimitShape }).partial().passthrough() })
+  .object({
+    rateLimits: z.object({ claude: LimitShape, codex: LimitShape, gemini: LimitShape }).partial().passthrough(),
+  })
   .passthrough()
 
 function toWindow(kind: UsageWindow['kind'], w: z.infer<typeof WindowShape>): UsageWindow {
