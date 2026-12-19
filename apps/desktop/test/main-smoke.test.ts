@@ -1,8 +1,10 @@
 import { _electron as electron, type ElectronApplication } from '@playwright/test'
+import { execFile } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 
 // 빌드한 main(out/main.mjs)을 실제 Electron으로 띄운다. 사용자 데이터는 임시 폴더, 창은 숨긴다.
@@ -40,6 +42,20 @@ test('app starts server, window loads chrome, node:sqlite works', async () => {
     return new DatabaseSync(':memory:').prepare('select 1 + 1 as n').get()
   })
   expect(sqlite).toEqual({ n: 2 })
+})
+
+test('묶은 krill 명령이 켜진 앱의 티켓을 만들고 읽는다', async () => {
+  await app.firstWindow()
+  const cli = fileURLToPath(new URL('../out/cli/krill.mjs', import.meta.url))
+  const krill = async (...args: string[]) => {
+    const r = await promisify(execFile)(process.execPath, [cli, ...args], {
+      env: { ...process.env, KRILL_USER_DATA: userData },
+    })
+    return r.stdout
+  }
+  expect(JSON.parse(await krill('ticket', 'list', '--json'))).toEqual({ tickets: [] })
+  await krill('ticket', 'create', '--title', '앱 시험')
+  expect(await krill('ticket', 'update', 'KRL-1', '--status', 'review')).toBe('KRL-1  review  앱 시험  미배정\n')
 })
 
 test('closing window keeps process alive in tray', async () => {

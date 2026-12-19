@@ -1,4 +1,5 @@
 // main(ESM)과 preload(CJS, sandbox 요구)를 esbuild로 묶는다. 서버·orca 연결기까지 한 파일에 넣는다.
+import { chmodSync, cpSync, rmSync } from 'node:fs'
 import { build } from 'esbuild'
 
 const common = {
@@ -20,3 +21,13 @@ await build({
   },
 })
 await build({ ...common, entryPoints: ['src/preload.ts'], outfile: 'out/preload.cjs', format: 'cjs' })
+
+// krill 명령(설계: krill-cli-tickets). 실행 스크립트·스킬 본문·설치용 안내문을 한 폴더에 모은다.
+const cli = '../../packages/cli'
+// 이름이 바뀌거나 지운 스킬이 이전 빌드에서 남지 않게 비운다.
+rmSync('out/cli', { recursive: true, force: true })
+await build({ ...common, entryPoints: [`${cli}/src/main.ts`], outfile: 'out/cli/krill.mjs', format: 'esm' })
+cpSync('cli/krill', 'out/cli/krill')
+chmodSync('out/cli/krill', 0o755)
+cpSync(`${cli}/src/skills`, 'out/cli/skills', { recursive: true })
+cpSync(`${cli}/stubs`, 'out/cli/stubs', { recursive: true })
