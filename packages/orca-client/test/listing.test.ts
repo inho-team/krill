@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { UnexpectedOrcaResponse } from '../src/expect-shape.js'
-import { parseRepos, parseTerminals, parseWorktrees } from '../src/listing.js'
+import { parseRepos, parseTerminals, parseTerminalsPage, parseWorktrees } from '../src/listing.js'
 import { repoListFixture, terminalListFixture, worktreeListFixture } from './fixtures/listing.js'
 
 test('저장소 목록: 이름은 displayName, 없으면 폴더 이름. 숨김을 읽는다', () => {
@@ -60,4 +60,12 @@ test('터미널 목록: verdict가 없거나 unverifiable이면 연결 여부로
     ['unverifiable', true],
     ['exited', false],
   ])
+})
+
+test('터미널 목록이 잘렸는지 읽는다. 값이 없으면 잘리지 않았다', () => {
+  expect(parseTerminalsPage({ ...terminalListFixture, truncated: true })).toEqual({
+    terminals: parseTerminals(terminalListFixture),
+    truncated: true,
+  })
+  expect(parseTerminalsPage({ terminals: [] })).toEqual({ terminals: [], truncated: false })
 })

@@ -52,6 +52,16 @@ async function linkedBelow(root: string, here: string): Promise<string | undefin
   return undefined
 }
 
+export type At = { hostId: string; host: string }
+
+/** 한 기기에만 있으면 그것. 한 기기에서 여러 곳에 열려 있는 것은 같은 세션이다. */
+export function only<T extends At>(found: T[], what: string): T {
+  const ids = [...new Set(found.map((f) => f.hostId))]
+  if (ids.length > 1)
+    throw new LookupError(400, `같은 ${what}를 여러 기기에서 찾았다. --host로 지정한다: ${ids.join(', ')}`)
+  return found[0]!
+}
+
 const order = (s: CliSession) => CLI_SESSION_STATUSES.indexOf(s.status)
 
 /** krill 명령의 조회. 여러 기기를 함께 읽고, 읽지 못한 기기를 결과와 같이 알린다. */
@@ -83,6 +93,18 @@ export class CliLookup {
         .filter((r) => !r.hidden && (q.repo === undefined || r.repoId === q.repo || r.worktree.repo === q.repo))
         .map((r) => r.worktree),
     }
+  }
+
+  /** 워크트리 하나. 여러 기기에 있으면 고르지 않는다. */
+  async worktree(id: string, host?: string): Promise<At> {
+    const { hosts, worktrees } = await this.worktrees({ host })
+    const found = worktrees.filter((w) => w.id === id)
+    if (found.length) return only(found, '워크트리')
+    const missed = hosts.filter((h) => h.error || h.truncated).map((h) => h.name)
+    throw new LookupError(
+      404,
+      `워크트리가 없다: ${id}${missed.length ? `. 다 읽지 못한 기기: ${missed.join(', ')}` : ''}`,
+    )
   }
 
   /** 이 컴퓨터에서 path를 품는 가장 깊은 워크트리. */
@@ -220,7 +242,7 @@ export class CliLookup {
   }
 
   /** 기기들을 동시에 읽는다. 하나도 읽지 못하면 실패다. */
-  private async readAll<T>(
+  async readAll<T>(
     hosts: HostSummary[],
     read: (h: HostSummary) => Promise<{ rows: T[]; truncated: boolean }>,
   ): Promise<{ hosts: CliHostReport[]; rows: T[] }> {

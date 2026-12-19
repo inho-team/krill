@@ -18,9 +18,11 @@ export {
   createTerminal,
   listRepos,
   listTerminals,
+  listTerminalsPage,
   listWorktrees,
   parseRepos,
   parseTerminals,
+  parseTerminalsPage,
   parseWorktrees,
   resizeForClient,
   sendInput,
@@ -64,6 +66,16 @@ export {
   type SendReceipt,
   type WaitResult,
 } from './agent-messages.js'
+export {
+  closeTerminalChecked,
+  createTerminalOnce,
+  readTerminal,
+  sendToTerminal,
+  terminalOccupant,
+  type TerminalKeys,
+  type TerminalOccupant,
+  type TerminalOutput,
+} from './cli-terminals.js'
 export { mapAgentItem, mapAgentSummary } from './agent-items.js'
 export { orcaGit, parseGitBranches, parseGitDiff, parseGitHistory, parseGitStatus, type OrcaGit } from './git.js'
 export { orcaFiles, type OrcaFiles } from './files.js'

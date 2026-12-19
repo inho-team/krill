@@ -14,6 +14,7 @@ import { browser } from './browser.js'
 import { call, CliError, isWaiting } from './client.js'
 import { host, session, worktree } from './lookup.js'
 import { read, send, start, wait } from './messages.js'
+import { terminal } from './terminals.js'
 import { skillGuide, skillNames } from './skills.js'
 
 export type Io = {
@@ -45,6 +46,11 @@ const USAGE = `사용법:
   krill session send <세션 ID> --body-file 파일|- [--host 기기] [--retry 요청ID] [--json]
   krill session wait <요청 ID> [--timeout 초] [--host 기기] [--json]
   krill session read <세션 ID> [--limit 개수] [--host 기기] [--json]
+  krill terminal list [--host 기기] [--worktree ID] [--json]
+  krill terminal create --worktree ID [--title 제목] [--command 명령] [--host 기기] [--retry 요청ID] [--json]
+  krill terminal read <터미널 ID> [--limit 줄수] [--screen] [--host 기기] [--json]
+  krill terminal send <터미널 ID> (--text 글 [--enter] | --enter | --interrupt) [--host 기기] [--json]
+  krill terminal close <터미널 ID> [--host 기기] [--json]
   krill browser create --name "이름" [--ticket KRL-12] [--login example.com] [--json]
   krill browser list [--ticket KRL-12] [--json]
   krill browser run <공간> [--file 파일|-]
@@ -150,6 +156,7 @@ export async function run(argv: string[], io: Io): Promise<0 | 1 | 2 | 3> {
     if (isHelp(group) || isHelp(command)) throw new HelpAsked()
     const message = group === 'session' ? MESSAGES.get(command ?? '') : undefined
     if (message) return await message(rest, io)
+    if (group === 'terminal') return await terminal(command, rest, io)
     if (group === 'browser') return await browser(command, rest, io)
     if (group === 'ticket') await ticket(command, rest, io)
     else if (group === 'host') await host(command, rest, io)

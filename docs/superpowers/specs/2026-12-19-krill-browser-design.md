@@ -243,7 +243,7 @@ console.log(await page.snapshot())
 
 2단계는 티켓 명령 1단계(`packages/cli`, `cli.json`)가 먼저 있어야 한다. 1단계까지는 에이전트 공간을 만드는 화면이 없으므로 시험 코드로 확인한다. 2단계에서는 승인과 제어권이 아직 없으므로 `--login`, `login`, `handoff`, `wait`, `--keep`을 거절하고, 공간은 0.5초마다 찍은 그림으로 보기만 한다(결과: `docs/analysis/29-browser-agent.md`).
 
-3단계에서 위의 명령을 모두 열었다(결과: `docs/analysis/32-browser-control.md`).
+3단계에서 위의 명령을 모두 열었다(결과: `docs/analysis/33-browser-control.md`).
 
 **0단계에서 확인할 것**
 1. 창이 닫혔거나 가려진 `WebContentsView`에서 클릭, 읽기, 화면 캡처, 화면 전송이 되는가. 안 되면 숨은 창에 붙인다.

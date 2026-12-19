@@ -1,7 +1,7 @@
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { HostState, OpenAgent, OrcaRepo, OrcaWorktree } from '@krill/orca-client'
+import type { HostState, OpenAgent, OrcaRepo, OrcaTerminal, OrcaWorktree } from '@krill/orca-client'
 import { afterEach, expect } from 'vitest'
 import { CliLookup, LookupError } from '../src/cli-lookup.js'
 import { HostsService } from '../src/hosts-service.js'
@@ -45,6 +45,14 @@ export const wt = (path: string, over: Partial<OrcaWorktree> = {}): OrcaWorktree
   ...over,
 })
 
+export const term = (handle: string, over: Partial<OrcaTerminal> = {}): OrcaTerminal => ({
+  handle,
+  worktreeId: 'r1::/p/krill',
+  title: 'zsh',
+  live: true,
+  ...over,
+})
+
 export type Fake = {
   name: string
   local?: boolean
@@ -52,6 +60,7 @@ export type Fake = {
   agents?: OpenAgent[] | (() => Promise<never>)
   repos?: OrcaRepo[]
   worktrees?: OrcaWorktree[]
+  terminals?: OrcaTerminal[]
   truncated?: boolean
   /** agent.show의 답(대화의 첫 ID). */
   root?: (id: string) => Promise<string>
@@ -80,6 +89,10 @@ export function fakeDeps(hosts: Fake[]): OrcaDeps {
       worktrees: of(conn).worktrees ?? [wt('/p/krill', { isMain: true })],
       truncated: of(conn).truncated ?? false,
     }),
+    listTerminalsPage: async (conn) => ({
+      terminals: of(conn).terminals ?? [],
+      truncated: of(conn).truncated ?? false,
+    }),
     agentRoot: async (conn, id) => (of(conn).root ? await of(conn).root!(id) : id),
     listOpenAgents: async (conn) => {
       const a = of(conn).agents ?? []
@@ -89,7 +102,8 @@ export function fakeDeps(hosts: Fake[]): OrcaDeps {
 }
 
 export async function rig(list: Fake[], timeoutMs?: number, over: Partial<OrcaDeps> = {}) {
-  const store = openStore(mkdtempSync(join(tmpdir(), 'krill-lookup-')))
+  const dir = mkdtempSync(join(tmpdir(), 'krill-lookup-'))
+  const store = openStore(dir)
   const logs: string[] = []
   const deps = { ...fakeDeps(list), ...over }
   const hosts = new HostsService(store, deps, (l) => logs.push(l))
@@ -99,7 +113,7 @@ export async function rig(list: Fake[], timeoutMs?: number, over: Partial<OrcaDe
   )
   const ids: string[] = []
   for (const [i, h] of list.entries()) ids.push((await hosts.addFromCode(h.name, String(i), h.local)).id)
-  return { lookup: new CliLookup(hosts, (l) => logs.push(l), timeoutMs), hosts, deps, ids, logs }
+  return { lookup: new CliLookup(hosts, (l) => logs.push(l), timeoutMs), hosts, deps, ids, logs, store, dir }
 }
 
 /** 실패한 조회의 상태와 문구. */
