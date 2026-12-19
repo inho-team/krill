@@ -24,6 +24,7 @@ krill을 처음부터 다시 설계하기 전에 사용자 시안과 참고 저�
 | [10-b0-orca-connection.md](10-b0-orca-connection.md) | B0 orca 연결 검증 결과(맥북·맥미니 실측, 설계 5.1·5.3·6.4 확정) |
 | [11-b1a-desktop-terminal.md](11-b1a-desktop-terminal.md) | B1a 데스크톱 터미널 실사용 점검(세 기기 적합성, 시안 비교, 메모리) |
 | [12-b1b-agent-tab.md](12-b1b-agent-tab.md) | B1b 에이전트 탭 실사용 점검(적합성·e2e, 시안 비교, 승인 경로 미확인) |
+| [13-b1c-mobile-remote.md](13-b1c-mobile-remote.md) | B1c 모바일·외부 접속·폰 크기 터미널 점검(세 기기 e2e, 실제 Tailscale, 폰 연결 방법) |
 
 ## 고정 커밋
 
