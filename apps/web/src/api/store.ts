@@ -487,6 +487,7 @@ export function createKrillStore(client: KrillClient) {
       const open = state.tabs.find((t) => t.kind === 'agent' && t.hostId === hostId && t.sessionId === sessionId)
       if (open) return set({ activeTabId: open.id })
       const s = state.agents[hostId]?.find((x) => x.sessionId === sessionId)
+      const m = state.members.find((x) => x.session?.hostId === hostId && x.session.sessionId === sessionId)
       openTab({
         id: newId('tab'),
         kind: 'agent',
@@ -494,11 +495,8 @@ export function createKrillStore(client: KrillClient) {
         sessionId,
         agent: s?.agent ?? 'agent',
         // 팀원 세션이면 팀원 이름을 제목으로 쓴다.
-        title:
-          state.members.find((m) => m.session?.hostId === hostId && m.session.sessionId === sessionId)?.name ??
-          s?.title ??
-          s?.agent ??
-          'agent',
+        title: m?.name ?? s?.title ?? s?.agent ?? 'agent',
+        ...(m ? { memberId: m.id } : {}),
         ...(s?.worktreeId ? { worktreeId: s.worktreeId } : {}),
       })
     },
@@ -725,7 +723,8 @@ function syncAgentTitles(tabs: Tab[], hostId: string, sessions: AgentSummary[]):
   const titles = new Map(sessions.map((x) => [x.sessionId, x.title]))
   let changed = false
   const next = tabs.map((tab) => {
-    if (tab.kind !== 'agent' || tab.hostId !== hostId || !tab.sessionId) return tab
+    // 팀원 탭은 팀원 이름을 제목으로 지킨다.
+    if (tab.kind !== 'agent' || tab.hostId !== hostId || !tab.sessionId || tab.memberId) return tab
     const title = titles.get(tab.sessionId)
     if (!title || title === tab.title) return tab
     changed = true

@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { createKrillStore } from '../src/api/store.js'
 import { I18nProvider } from '../src/i18n/index.js'
+import { Notices } from '../src/chrome/Notices.js'
 import { TeamsScreen } from '../src/mobile/TeamsScreen.js'
 import { connectedHost, fakeClient, summary } from './fake-client.js'
 
@@ -107,4 +108,14 @@ test('new team sheet creates a team with members and a workflow', async () => {
     workflow: 'release',
   })
   expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test('phone notices sit above the bottom tabs', () => {
+  render(
+    <I18nProvider lang="en">
+      <Notices notices={[{ id: 'n1', message: 'Weekly limit 100%' }]} onDismiss={() => {}} bottom={96} />
+    </I18nProvider>,
+  )
+  const box = screen.getByRole('alert').parentElement!
+  expect(box.style.bottom).toBe('96px')
 })

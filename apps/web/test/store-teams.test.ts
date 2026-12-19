@@ -62,7 +62,16 @@ test('openMember attaches the live session', async () => {
   })
   store.openMember('m1')
   const tab = store.get().tabs[0]!
-  expect(tab).toMatchObject({ kind: 'agent', sessionId: 's1', title: '서하' })
+  expect(tab).toMatchObject({ kind: 'agent', sessionId: 's1', title: '서하', memberId: 'm1' })
+  // orca 세션 제목이 바뀌어도 팀원 탭은 팀원 이름을 지킨다.
+  fake.emit({
+    v: 1,
+    type: 'agents.changed',
+    hostId: 'h1',
+    sessions: [summary({ sessionId: 's1', title: 'Reply with exactly PONG' })],
+    available: ['claude'],
+  })
+  expect(store.get().tabs[0]).toMatchObject({ title: '서하' })
 })
 
 test('openMember without a session opens a member draft tab in the selected worktree, first send carries memberId', async () => {

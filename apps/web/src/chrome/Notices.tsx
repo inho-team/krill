@@ -2,8 +2,16 @@ import type { Notice } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { CloseIcon } from '../theme/icons.js'
 
-/** 오류 알림. orca 응답이 원인이면 메서드 이름을 보여 준다(설계 6.3). */
-export function Notices({ notices, onDismiss }: { notices: Notice[]; onDismiss(id: string): void }) {
+/** 오류 알림. orca 응답이 원인이면 메서드 이름을 보여 준다(설계 6.3). bottom은 폰에서 하단 탭을 피하는 높이. */
+export function Notices({
+  notices,
+  onDismiss,
+  bottom = 42,
+}: {
+  notices: Notice[]
+  onDismiss(id: string): void
+  bottom?: number
+}) {
   const { t } = useI18n()
   if (notices.length === 0) return null
   return (
@@ -11,7 +19,7 @@ export function Notices({ notices, onDismiss }: { notices: Notice[]; onDismiss(i
       style={{
         position: 'fixed',
         right: 16,
-        bottom: 42,
+        bottom,
         zIndex: 50,
         display: 'flex',
         flexDirection: 'column',

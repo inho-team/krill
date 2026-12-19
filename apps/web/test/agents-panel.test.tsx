@@ -153,3 +153,23 @@ test('needs-you pill opens the first session that needs you', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Needs you 1' }))
   expect(store.get().tabs[0]).toMatchObject({ kind: 'agent', sessionId: 's9' })
 })
+
+test('members on no team still show under No team', () => {
+  const edited: string[] = []
+  render(
+    <I18nProvider lang="en">
+      <AgentsPanel
+        hosts={[connectedHost()]}
+        agents={{}}
+        teams={[]}
+        members={[mem('m9', '보라')]}
+        onAttach={() => {}}
+        onMember={() => {}}
+        onEditMember={(id) => edited.push(id)}
+      />
+    </I18nProvider>,
+  )
+  const loose = screen.getByRole('group', { name: 'No team' })
+  fireEvent.click(within(loose).getByRole('button', { name: 'Member settings' }))
+  expect(edited).toEqual(['m9'])
+})

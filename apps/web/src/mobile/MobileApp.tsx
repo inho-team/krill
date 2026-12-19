@@ -128,7 +128,8 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
           {...(who?.kind === 'device' ? { note: t('mobile.phoneSizeNote') } : {})}
         />
       )}
-      <Notices notices={notices} onDismiss={store.dismissNotice} />
+      {/* 하단 탭(16+66)·단축키 줄을 가리지 않게 그 위에 띄운다. */}
+      <Notices notices={notices} onDismiss={store.dismissNotice} bottom={96} />
     </div>
   )
 }

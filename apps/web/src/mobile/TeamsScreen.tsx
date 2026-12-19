@@ -41,7 +41,7 @@ export function TeamsScreen({ store, onOpen, onSettings, onTab }: Props) {
       leadId: x.leadId,
       list: x.memberIds.map((id) => byId.get(id)).filter((m): m is Member => !!m),
     })),
-    ...(loose.length > 0 ? [{ id: '', name: t('mobile.noTeam'), leadId: null, list: loose }] : []),
+    ...(loose.length > 0 ? [{ id: '', name: t('team.noTeam'), leadId: null, list: loose }] : []),
   ]
   const open = (m: Member) => {
     if (store.openMember(m.id) === 'no-worktree') return store.notify(new Error(t('menu.noWorktree')))

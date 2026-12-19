@@ -182,11 +182,11 @@ export const en = {
   'mobile.phoneSizeNote':
     'Terminals you open here take this phone’s size and go back to the desktop size after you leave.',
   'mobile.close': 'Close',
-  'mobile.usageCard': 'Usage · open settings',
+  'mobile.usageCard': 'Usage limits',
   'mobile.workflow': 'Workflow',
   'mobile.newTeam': '+ New team',
   'mobile.addMember': '+ Add member',
-  'mobile.noTeam': 'No team',
+  'team.noTeam': 'No team',
   'pair.title': 'Add this phone',
   'pair.body': 'Enter the code shown in krill on your Mac.',
   'pair.code': 'Code',

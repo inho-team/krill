@@ -79,7 +79,9 @@ export function AgentsPanel({ hosts, agents, teams, members, onAttach, onMember,
   const loose = (h: HostSummary) => (agents[h.id] ?? []).filter((s) => !bound.has(`${s.hostId}\u0000${s.sessionId}`))
   const withSessions = hosts.filter((h) => loose(h).length > 0)
   const byId = new Map(members.map((m) => [m.id, m]))
-  if (teams.length === 0 && withSessions.length === 0)
+  // 어느 팀에도 없는 팀원도 보여야 고칠 수 있다.
+  const noTeam = members.filter((m) => !teams.some((x) => x.memberIds.includes(m.id)))
+  if (teams.length === 0 && noTeam.length === 0 && withSessions.length === 0)
     return (
       <div style={{ padding: 24, textAlign: 'center', color: 'var(--muted)' }}>
         <span className="lbl">{t(members.length ? 'agents.empty' : 'team.empty')}</span>
@@ -135,7 +137,32 @@ export function AgentsPanel({ hosts, agents, teams, members, onAttach, onMember,
           </div>
         )
       })}
-      {withSessions.length > 0 && teams.length > 0 && (
+      {noTeam.length > 0 && (
+        <div role="group" aria-label={t('team.noTeam')}>
+          <FoldButton
+            folded={folded['\u0000noTeam'] ?? false}
+            onClick={() => fold('\u0000noTeam', folded['\u0000noTeam'] ?? false)}
+            label={t('team.noTeam')}
+            count={noTeam.length}
+            indent={18}
+          />
+          {!(folded['\u0000noTeam'] ?? false) && (
+            <div style={{ marginLeft: 22, paddingLeft: 4, borderLeft: '1px solid var(--line2)' }}>
+              {noTeam.map((m) => (
+                <MemberRow
+                  key={m.id}
+                  m={m}
+                  lead={false}
+                  agents={agents}
+                  onOpen={() => onMember(m.id)}
+                  onEdit={() => onEditMember(m.id)}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      {withSessions.length > 0 && (teams.length > 0 || noTeam.length > 0) && (
         <div className="lbl" style={{ padding: '14px 6px 2px' }}>
           {t('team.otherSessions')}
         </div>
@@ -230,10 +257,23 @@ function MemberRow(p: {
       >
         <Avatar m={m} size={30} font={13} />
         <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)', whiteSpace: 'nowrap' }}>{m.name}</span>
+          {/* 260 폭에서 배지·표식이 옆 버튼을 덮지 않게 이름이 먼저 줄어든다. */}
+          <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, overflow: 'hidden' }}>
+            <span
+              style={{
+                fontSize: 13,
+                fontWeight: 600,
+                color: 'var(--text)',
+                whiteSpace: 'nowrap',
+                minWidth: 0,
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
+              {m.name}
+            </span>
             {p.lead && (
-              <span title={t('team.lead')} style={{ fontSize: 11, color: 'var(--accent)' }}>
+              <span title={t('team.lead')} style={{ flex: 'none', fontSize: 11, color: 'var(--accent)' }}>
                 ★
               </span>
             )}

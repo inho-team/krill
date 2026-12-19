@@ -29,6 +29,7 @@ test('git panel matches mockup sizes', async ({ page }) => {
 test('phone changes screen opens from spaces', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/?mock=1&lang=en')
+  await page.getByRole('button', { name: 'Spaces' }).click()
   await page.getByRole('button', { name: /^Git ·/ }).click()
   await page.getByRole('button', { name: 'MacBook / docs/release-0.3.1-result' }).click()
   await expect(page.getByRole('heading', { name: 'Changes' })).toBeVisible()
