@@ -24,6 +24,8 @@ import { createWsHandler, sessionTokenAuth } from './ws.js'
 import { PushService } from './push.js'
 import { Alerter, type DesktopAlert } from './alerts.js'
 import { readSettings } from './settings-routes.js'
+import { CloudflareAccess, mountCloudflareRoutes } from './cloudflare.js'
+import { createCloudflared, systemCloudflaredBin, type Cloudflared } from './cloudflared.js'
 
 export type { OrcaDeps } from './orca-deps.js'
 
@@ -41,6 +43,12 @@ export type KrillServerOptions = {
   externalPort?: number
   /** tailscale CLI 실행기. 기본은 이 컴퓨터의 CLI, null이면 없음. */
   tailscale?: TailscaleExec | null
+  /** Cloudflare 터널 서비스가 가리킬 로컬 포트(기본 47802, 0이면 빈 포트). */
+  cloudflarePort?: number
+  /** cloudflared 실행기(시험용). 기본은 이 컴퓨터의 cloudflared. */
+  cloudflared?: Cloudflared
+  /** Access 공개키(certs)를 받는 fetch(시험용). */
+  accessFetch?: typeof fetch
   /** 폰 크기 복원 지연의 1분 길이(ms). e2e에서 줄인다. */
   phoneMinuteMs?: number
   /** 맥 OS 알림(Electron main이 띄운다). */
@@ -223,6 +231,15 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     log,
   })
   mountRemoteRoutes(app, external, remote)
+  const cloudflare = new CloudflareAccess({
+    store,
+    ext: external,
+    cloudflared: opts.cloudflared ?? createCloudflared({ bin: systemCloudflaredBin(), log }),
+    port: opts.cloudflarePort ?? 47802,
+    ...(opts.accessFetch ? { fetch: opts.accessFetch } : {}),
+    log,
+  })
+  mountCloudflareRoutes(app, cloudflare)
   if (opts.webRoot) {
     app.use('/*', serveStatic({ root: opts.webRoot }))
     app.get('*', serveStatic({ root: opts.webRoot, path: 'index.html' }))
@@ -236,6 +253,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   port = await listen(server, opts.port ?? 47800)
   hosts.start()
   await external.resume()
+  await cloudflare.resume()
   log(`서버 시작: http://127.0.0.1:${port}`)
   return {
     url: `http://127.0.0.1:${port}`,
@@ -244,6 +262,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
       clearInterval(ticker)
       clearInterval(usagePoll)
       await phoneFit.closeAll()
+      await cloudflare.close()
       await external.close()
       watcher.stopAll()
       hosts.stop()
