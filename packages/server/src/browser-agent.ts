@@ -185,7 +185,7 @@ export class BrowserAgents {
   async close(): Promise<void> {
     clearInterval(this.timer)
     for (const s of this.spaces.values()) s.run?.stop.abort()
-    for (const id of [...this.drivers.keys()]) this.drop(id)
+    for (const id of this.drivers.keys()) this.drop(id)
   }
 
   private async perform(s: Space, input: CliBrowserAct, signal: AbortSignal) {

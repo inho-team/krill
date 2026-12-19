@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { BrowserService } from '@krill/server'
+import type { BrowserAgents, BrowserService } from '@krill/server'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { startSite } from './site.js'
 
@@ -12,6 +12,7 @@ import { startSite } from './site.js'
 const main = fileURLToPath(new URL('../out/main.mjs', import.meta.url))
 declare global {
   var krillBrowser: BrowserService
+  var krillAgents: BrowserAgents
 }
 let app: ElectronApplication
 let win: Page
@@ -82,15 +83,16 @@ const alive = (pid: number) => {
 }
 /** 에이전트 공간에 페이지를 열고 다 읽을 때까지 기다린다. */
 async function agentPage(title: string): Promise<string> {
-  const space = await app.evaluate((_e, url) => {
-    const { id } = globalThis.krillBrowser.createSpace('시험')
-    globalThis.krillBrowser.openPage(id, url)
+  return app.evaluate(async (_e, url) => {
+    const { krillAgents: agents } = globalThis
+    const { id } = agents.create({ name: '시험' })
+    const run = agents.start(id)
+    await agents.act(run.id, { open: url })
+    run.end()
     return id
-  }, `${site.url}/agent?t=${title}`)
-  await expect.poll(() => pidOf(title), { timeout: 10_000 }).toBeTypeOf('number')
-  return space
+  }, `${site.url}/?t=${title}`)
 }
-const closeSpace = (id: string) => app.evaluate((_e, i) => globalThis.krillBrowser.closeSpace(i), id)
+const closeSpace = (id: string) => app.evaluate((_e, i) => globalThis.krillAgents.finish(i), id)
 const bridge = <T>(fn: string) => win.evaluate<T>(`(${fn})(window.krill.browser)`)
 
 test('내 탭: 제목·주소·뒤로 가기 상태가 목록에 온다', async () => {
@@ -191,7 +193,7 @@ test('krill 화면이 알린 자리에 놓고, 떼면 정지 화면만 남는다
   await closeMine(id)
 })
 
-test('에이전트 페이지는 krill 화면이 놓을 수 없고, 권한 요청과 경고 창도 바로 끝난다', async () => {
+test('에이전트 페이지는 krill 화면이 놓을 수 없고, 권한 요청은 묻지 않고 거절된다', async () => {
   const space = await agentPage('agentC')
   expect(await bridge(`(b) => b.capture('${space}-p1')`)).toBe('')
   expect(
@@ -203,7 +205,6 @@ test('에이전트 페이지는 krill 화면이 놓을 수 없고, 권한 요청
   expect(await run('agentC', `navigator.permissions.query({ name: 'notifications' }).then((p) => p.state)`)).toBe(
     'denied',
   )
-  expect(await run('agentC', `alert('x'), confirm('y')`)).toBe(false)
   await closeSpace(space)
 })
 

@@ -4,15 +4,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { BrowserPageAction, CliBrowserAct, CliBrowserResult } from '@krill/protocol'
-import type { BrowserAgents } from '@krill/server'
 import { afterAll, beforeAll, expect, onTestFinished, test } from 'vitest'
 import { startSite } from './site.js'
 
 // 빌드한 앱의 실제 Chromium에서 에이전트 동작을 확인한다.
 const main = fileURLToPath(new URL('../out/main.mjs', import.meta.url))
-declare global {
-  var krillAgents: BrowserAgents
-}
 let app: ElectronApplication
 let userData: string
 let site: Awaited<ReturnType<typeof startSite>>
