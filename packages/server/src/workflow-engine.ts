@@ -81,7 +81,7 @@ export class WorkflowEngine {
 
   constructor(private readonly o: EngineOptions) {
     o.workflows.on('deleted', (id: string) => {
-      for (const l of [...this.lives.values()]) if (l.wf.id === id) this.close(l, 'canceled')
+      for (const l of Array.from(this.lives.values())) if (l.wf.id === id) this.close(l, 'canceled')
     })
   }
 
@@ -132,9 +132,9 @@ export class WorkflowEngine {
 
   /** 에이전트 상태가 바뀌었을 때(watcher 'agents'). */
   onAgents(): void {
-    for (const l of [...this.lives.values()]) {
+    for (const l of Array.from(this.lives.values())) {
       let changed = false
-      for (const [id, a] of [...l.active]) {
+      for (const [id, a] of Array.from(l.active)) {
         if (a.kind !== 'agent' || !a.sessionId || !a.hostId) continue
         const st = this.o.agents.status(a.hostId, a.sessionId)
         if (st === 'working') {
@@ -159,7 +159,7 @@ export class WorkflowEngine {
 
   /** 주기 점검: 에이전트 제한 시간과 Schedule 트리거. */
   tick(now: number): void {
-    for (const l of [...this.lives.values()])
+    for (const l of Array.from(this.lives.values()))
       for (const [id, a] of l.active)
         if (a.kind === 'agent' && now > a.deadline) {
           this.fail(l, id, '제한 시간을 넘겼다')
@@ -263,7 +263,7 @@ export class WorkflowEngine {
       this.enter(l, e.to)
       if (l.done) return
     }
-    for (const p of [...l.pending]) {
+    for (const p of Array.from(l.pending)) {
       if (l.done) return
       if (!this.blocked(l, p)) {
         l.pending.delete(p)
