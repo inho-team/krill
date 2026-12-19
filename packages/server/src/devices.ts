@@ -247,7 +247,8 @@ export class DeviceService {
     devices.push(...androids)
     return {
       devices,
-      ios: { available: mac && avail.iosReady, ...(avail.message ? { message: avail.message } : {}) },
+      // iOS는 맥에서만 있다. 맥이 아니면 문구도 싣지 않는다(orca의 전체 문구는 Windows에서 Android SDK 안내다).
+      ios: { available: mac && avail.iosReady, ...(mac && avail.message ? { message: avail.message } : {}) },
       android: {
         available: avail.android.sdkFound,
         ...(avail.android.message ? { message: avail.android.message } : {}),

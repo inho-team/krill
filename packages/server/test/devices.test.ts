@@ -74,11 +74,21 @@ test('booted adb-only android appears by serial', async () => {
 
 test('list on windows host hides ios', async () => {
   const { f, svc } = service()
-  f.state.availability = { platform: 'win32', iosReady: false, android: { sdkFound: false }, message: 'x' }
+  // 실측(파일서버 orca): Windows에서는 전체 message가 Android SDK 문구다.
+  const sdk = 'Android SDK not found. Install Android Studio and set ANDROID_HOME.'
+  f.state.availability = {
+    platform: 'win32',
+    iosReady: false,
+    android: { sdkFound: false, message: sdk },
+    message: sdk,
+  }
   f.state.devices = [{ backend: 'ios', id: 'U1', name: 'iPhone', state: 'booted' }]
   const r = await svc.list('h1')
   expect(r.devices).toEqual([])
   expect(r.ios.available).toBe(false)
+  // iOS 칸에 Android 문구가 붙지 않고, 화면이 iOS 묶음을 숨길 수 있게 message가 없다(설계 7절).
+  expect(r.ios.message).toBeUndefined()
+  expect(r.android.message).toBe(sdk)
   expect(r.android.available).toBe(false)
   // SDK가 없으면 adb를 찾지 않는다(터널도 열지 않는다).
   expect(f.callsOf('openTunnel')).toHaveLength(0)
