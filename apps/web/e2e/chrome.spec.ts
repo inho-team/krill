@@ -35,3 +35,14 @@ test('한국어로 바꾸면 문구가 한국어다', async ({ page }) => {
   await expect(page.getByText('열린 탭이 없어요')).toBeVisible()
   await expect(page.getByRole('tab', { name: /스페이스/ })).toBeVisible()
 })
+
+// 같은 터미널에 스냅샷이 두 번 오면(StrictMode 이중 attach·재접속) 앞 내용을 지우고 한 번만 그려야 한다.
+test('스냅샷을 다시 받으면 화면을 지우고 한 번만 그린다', async ({ page }) => {
+  await page.goto('/?mock=1&lang=en')
+  await page.locator('[data-kind="terminal"]').first().click()
+  const rows = page.locator('.xterm-rows')
+  await expect(rows).toContainText('user@host st %')
+  await page.waitForTimeout(300)
+  const text = await rows.innerText()
+  expect(text.split('user@host st %').length - 1).toBe(1)
+})

@@ -24,6 +24,8 @@ export const ko: Record<MessageKey, string> = {
   'tabs.splitRight': '오른쪽으로 분할',
   'tabs.more': '탭 더 보기',
   'tabs.closeTerminal': '터미널 끝내기',
+  'term.ended': '터미널이 끝났어요({reason})',
+  'tabs.moreEmpty': '다른 탭이 없어요',
   'menu.openNew': '새로 열기',
   'menu.terminal': '터미널',
   'menu.browser': '브라우저',

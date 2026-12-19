@@ -1,0 +1,66 @@
+// 터미널 e2e용 실제 krill 서버(KRILL_E2E_HOST=<적합성 시험 기기 이름>).
+// - orca에 새 페어링을 만들지 않고 ~/.krill-dev에 저장해 둔 적합성 시험 연결을 다시 쓴다.
+// - 트리에는 숨긴 시험 저장소(krill-conformance)만 보이게 해 실사용 저장소가 화면·캡처에 나오지 않게 한다.
+// - 시작할 때 시험 워크트리 하나를 만들고, SIGTERM을 받으면 시험 워크트리를 지우고 닫는다.
+import { rmSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import * as orca from '../../../packages/orca-client/src/index.js'
+import { loadDevHost, prepareDevHome } from '../../../packages/orca-client/conformance/dev-hosts.js'
+import {
+  createScratchWorktree,
+  destroyScratchWorktrees,
+  SCRATCH_REPO,
+} from '../../../packages/orca-client/conformance/scratch.js'
+import { startKrillServer } from '../../../packages/server/src/index.js'
+import { realOrcaDeps } from '../../../packages/server/src/orca-deps.js'
+import { E2E_PORT, E2E_TOKEN } from './real-env.js'
+
+const hostName = process.env.KRILL_E2E_HOST
+if (!hostName) throw new Error('KRILL_E2E_HOST가 없다.')
+const dataDir = '/tmp/krill-b1a-e2e'
+rmSync(dataDir, { recursive: true, force: true })
+prepareDevHome()
+const conn = loadDevHost(hostName)
+await destroyScratchWorktrees(conn)
+await createScratchWorktree(conn)
+
+const real = realOrcaDeps()
+const server = await startKrillServer({
+  dataDir,
+  sessionToken: E2E_TOKEN,
+  port: E2E_PORT,
+  webRoot: fileURLToPath(new URL('../dist', import.meta.url)),
+  log: () => {},
+  orca: {
+    ...real,
+    // 적합성 시험 연결의 클라이언트 키를 그대로 쓴다.
+    setOrcaClientHome: () => {},
+    localPairingCode: async () => 'e2e',
+    pairFromCode: async () => {
+      const status = await orca.callOrca(conn, 'status.get', undefined, orca.OrcaStatusShape)
+      return { connection: conn, status }
+    },
+    listRepos: async (c) =>
+      (await real.listRepos(c))
+        .filter((r) => r.path.replace(/\\/g, '/').endsWith(`/${SCRATCH_REPO}`))
+        .map((r) => ({ ...r, hidden: false })),
+  },
+})
+if (server.port !== E2E_PORT) throw new Error(`포트 ${E2E_PORT}를 쓸 수 없다(받은 포트 ${server.port}).`)
+await fetch(`${server.url}/api/v1/hosts/local`, {
+  method: 'POST',
+  headers: { authorization: `Bearer ${E2E_TOKEN}`, 'content-type': 'application/json' },
+  body: JSON.stringify({ name: 'E2E' }),
+})
+console.log(`e2e 서버 준비: ${server.url}`)
+
+let closing = false
+const shutdown = async () => {
+  if (closing) return
+  closing = true
+  await destroyScratchWorktrees(conn).catch((e: unknown) => console.error('시험 워크트리 정리 실패', e))
+  await server.close()
+  process.exit(0)
+}
+process.on('SIGTERM', () => void shutdown())
+process.on('SIGINT', () => void shutdown())

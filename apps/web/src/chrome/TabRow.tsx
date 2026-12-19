@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { Tab } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import { CloseIcon, DotsIcon, PlusIcon, SplitIcon, TerminalIcon } from '../theme/icons.js'
@@ -17,11 +17,34 @@ type Props = {
   onContextMenu?(id: string, x: number, y: number): void
   /** + 버튼 아래에 열린 메뉴(없으면 null). */
   menu: ReactNode
+  /** 바깥을 누르면 + 메뉴를 닫는다. */
+  onMenuDismiss?(): void
+  /** 기기 이름은 탭 툴팁에만 쓴다. */
+  hostNames?: Record<string, string>
 }
 
 /** 가운데 탭 행(h40, 01-design-mockup 4.0.4절). */
-export function TabRow({ tabs, activeTabId, onActivate, onClose, onNewTab, onSplitRight, onContextMenu, menu }: Props) {
+export function TabRow(props: Props) {
+  const { tabs, activeTabId, onActivate, onClose, onNewTab, onSplitRight, onContextMenu, menu, hostNames = {} } = props
   const { t } = useI18n()
+  const [moreOpen, setMoreOpen] = useState(false)
+  const menuOpen = menu !== null
+  const { onMenuDismiss } = props
+  // + 메뉴나 More tabs 목록이 열려 있을 때 바깥을 누르면 닫는다.
+  useEffect(() => {
+    if (!menuOpen && !moreOpen) return
+    const close = () => {
+      setMoreOpen(false)
+      if (menuOpen) onMenuDismiss?.()
+    }
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close()
+    window.addEventListener('mousedown', close)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('mousedown', close)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [menuOpen, moreOpen, onMenuDismiss])
   return (
     <div
       style={{
@@ -39,6 +62,7 @@ export function TabRow({ tabs, activeTabId, onActivate, onClose, onNewTab, onSpl
         {tabs.map((tab) => {
           const on = tab.id === activeTabId
           const name = tabTitle(tab)
+          const host = hostNames[tab.panes[0]?.hostId ?? '']
           return (
             <div
               key={tab.id}
@@ -62,7 +86,7 @@ export function TabRow({ tabs, activeTabId, onActivate, onClose, onNewTab, onSpl
               <button
                 role="tab"
                 aria-selected={on}
-                title={name}
+                title={host ? `${name} — ${host}` : name}
                 onClick={() => onActivate(tab.id)}
                 style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, height: '100%', fontSize: 12.5 }}
               >
@@ -92,7 +116,10 @@ export function TabRow({ tabs, activeTabId, onActivate, onClose, onNewTab, onSpl
           )
         })}
       </div>
-      <div style={{ position: 'relative', display: 'flex', alignItems: 'center', padding: '0 6px' }}>
+      <div
+        onMouseDown={(e) => e.stopPropagation()}
+        style={{ position: 'relative', display: 'flex', alignItems: 'center', padding: '0 6px' }}
+      >
         <button
           aria-label={t('tabs.newLabel')}
           title={t('tabs.new')}
@@ -114,7 +141,10 @@ export function TabRow({ tabs, activeTabId, onActivate, onClose, onNewTab, onSpl
         {menu}
       </div>
       <div style={{ flex: 1 }} />
-      <div style={{ display: 'flex', alignItems: 'center', gap: 2, padding: '0 8px' }}>
+      <div
+        onMouseDown={(e) => e.stopPropagation()}
+        style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 2, padding: '0 8px' }}
+      >
         <button
           aria-label={t('tabs.splitRight')}
           title={t('tabs.splitRight')}
@@ -135,6 +165,8 @@ export function TabRow({ tabs, activeTabId, onActivate, onClose, onNewTab, onSpl
         <button
           aria-label={t('tabs.more')}
           title={t('tabs.more')}
+          aria-expanded={moreOpen}
+          onClick={() => setMoreOpen((o) => !o)}
           style={{
             width: 28,
             height: 28,
@@ -147,6 +179,62 @@ export function TabRow({ tabs, activeTabId, onActivate, onClose, onNewTab, onSpl
         >
           <DotsIcon size={16} />
         </button>
+        {moreOpen && (
+          <div
+            role="menu"
+            style={{
+              position: 'absolute',
+              top: 38,
+              right: 8,
+              zIndex: 20,
+              width: 260,
+              padding: 6,
+              borderRadius: 10,
+              background: 'var(--menu)',
+              border: '1px solid var(--line3)',
+              boxShadow: '0 12px 32px rgba(0,0,0,.5)',
+            }}
+          >
+            {tabs.length === 0 && (
+              <div style={{ padding: '8px 10px', color: 'var(--muted)' }}>{t('tabs.moreEmpty')}</div>
+            )}
+            {tabs.map((tab) => (
+              <button
+                key={tab.id}
+                role="menuitem"
+                className="row"
+                onClick={() => {
+                  onActivate(tab.id)
+                  setMoreOpen(false)
+                }}
+                style={{
+                  width: '100%',
+                  height: 30,
+                  padding: '0 10px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  fontSize: 12.5,
+                  color: tab.id === activeTabId ? 'var(--text)' : 'var(--text3)',
+                }}
+              >
+                <TerminalIcon size={14} />
+                <span
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    textAlign: 'left',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {tabTitle(tab)}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   )

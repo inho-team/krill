@@ -22,6 +22,8 @@ export const en = {
   'tabs.splitRight': 'Split right',
   'tabs.more': 'More tabs',
   'tabs.closeTerminal': 'Close terminal',
+  'term.ended': 'Terminal ended ({reason})',
+  'tabs.moreEmpty': 'No other tabs',
   'menu.openNew': 'Open new',
   'menu.terminal': 'Terminal',
   'menu.browser': 'Browser',

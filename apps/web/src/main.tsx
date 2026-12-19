@@ -5,6 +5,8 @@ import { createHttpClient } from './api/client.js'
 import { createMockClient } from './api/mock.js'
 import { createKrillStore } from './api/store.js'
 import { I18nProvider, pickDefaultLanguage, type Lang } from './i18n/index.js'
+import { SplitView } from './terminal/SplitView.js'
+import { TerminalPane } from './terminal/TerminalPane.js'
 import './theme/fonts.js'
 import './theme/tokens.css'
 
@@ -26,7 +28,19 @@ function Root() {
   }, [lang])
   return (
     <I18nProvider lang={lang}>
-      <App store={store} version={version} />
+      <App
+        store={store}
+        version={version}
+        renderTab={(tab, active) => (
+          <SplitView
+            tab={tab}
+            onResize={(sizes) => store.resizePanes(tab.id, sizes)}
+            renderPane={(pane, i) => (
+              <TerminalPane store={store} pane={pane} focus={active && i === tab.panes.length - 1} />
+            )}
+          />
+        )}
+      />
     </I18nProvider>
   )
 }

@@ -214,6 +214,7 @@ export function SpacesTree({ hosts, trees, selected, onSelectWorktree, onOpenTer
                                 key={term.id}
                                 className="row"
                                 data-kind="terminal"
+                                data-terminal-id={term.id}
                                 onClick={() => onOpenTerminal(host.id, term.id, term.title)}
                                 style={{
                                   width: '100%',

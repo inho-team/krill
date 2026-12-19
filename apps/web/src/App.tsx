@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useKrill, type KrillStore, type Pane, type Tab } from './api/store.js'
 import { AddHostDialog } from './chrome/AddHostDialog.js'
 import { NoHosts } from './chrome/EmptyState.js'
@@ -9,19 +9,17 @@ import { SpacesTree } from './chrome/SpacesTree.js'
 import { StatusBar } from './chrome/StatusBar.js'
 import { TabRow } from './chrome/TabRow.js'
 import { useI18n } from './i18n/index.js'
+import { NewTabMenu } from './terminal/NewTabMenu.js'
 
 export type AppProps = {
   store: KrillStore
   version: string
-  /** 탭 본문(Task 6에서 터미널 분할 보기). */
+  /** 탭 본문(터미널 분할 보기). 시험에서는 xterm 없이 바꿔 끼운다. */
   renderTab?: (tab: Tab, active: boolean) => ReactNode
-  /** + 메뉴(Task 6). */
-  renderMenu?: (close: () => void) => ReactNode
-  onTabContextMenu?: (tab: Tab, pane: Pane | undefined, x: number, y: number) => void
 }
 
 /** 데스크톱 골격(4.0.1절): 헤더 48 · 왼쪽 260 · 가운데 · 오른쪽 340 · 상태 표시줄 30. */
-export function App({ store, version, renderTab, renderMenu, onTabContextMenu }: AppProps) {
+export function App({ store, version, renderTab }: AppProps) {
   const { t } = useI18n()
   const hosts = useKrill(store, (s) => s.hosts)
   const trees = useKrill(store, (s) => s.trees)
@@ -33,8 +31,30 @@ export function App({ store, version, renderTab, renderMenu, onTabContextMenu }:
   const [rightTab, setRightTab] = useState<'tickets' | 'files' | 'git'>('tickets')
   const [adding, setAdding] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const closeMenu = useCallback(() => setMenuOpen(false), [])
+  const [ctx, setCtx] = useState<{ pane: Pane; x: number; y: number } | null>(null)
 
   useEffect(() => store.start(), [store])
+
+  /** 고른 워크트리(없으면 마지막으로 고른 워크트리)에 새 터미널 탭을 연다. */
+  const newTerminal = () => {
+    setMenuOpen(false)
+    const ref = store.get().selectedWorktree
+    if (!ref) return store.notify(new Error(t('menu.noWorktree')))
+    void store.openTerminal(ref, worktreeTitle(store, ref)).catch(store.notify)
+  }
+
+  // ⌃` 로 새 터미널(4.5절 힌트).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey && !e.metaKey && !e.altKey && e.code === 'Backquote') {
+        e.preventDefault()
+        newTerminal()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
 
   const openTerminals = useMemo(() => tabs.reduce((n, tab) => n + tab.panes.length, 0), [tabs])
   const remoteConnected = hosts.filter((h) => !h.isLocal && h.state === 'connected').length
@@ -122,11 +142,13 @@ export function App({ store, version, renderTab, renderMenu, onTabContextMenu }:
             onClose={store.closeTab}
             onNewTab={() => setMenuOpen((o) => !o)}
             onSplitRight={() => activeTabId && void store.splitRight(activeTabId)}
+            hostNames={Object.fromEntries(hosts.map((h) => [h.id, h.name]))}
             onContextMenu={(id, x, y) => {
-              const tab = tabs.find((tb) => tb.id === id)
-              if (tab) onTabContextMenu?.(tab, tab.panes.at(-1), x, y)
+              const pane = tabs.find((tb) => tb.id === id)?.panes.at(-1)
+              if (pane) setCtx({ pane, x, y })
             }}
-            menu={menuOpen && renderMenu ? renderMenu(() => setMenuOpen(false)) : null}
+            menu={menuOpen ? <NewTabMenu onTerminal={newTerminal} /> : null}
+            onMenuDismiss={closeMenu}
           />
           {tabs.length === 0 ? (
             <div
@@ -196,6 +218,18 @@ export function App({ store, version, renderTab, renderMenu, onTabContextMenu }:
           onConnectLocal={() => store.addLocalHost(localName)}
         />
       )}
+      {ctx && (
+        <TabContextMenu
+          x={ctx.x}
+          y={ctx.y}
+          label={t('tabs.closeTerminal')}
+          onPick={() => {
+            store.closeTerminal(ctx.pane)
+            setCtx(null)
+          }}
+          onDismiss={() => setCtx(null)}
+        />
+      )}
       <Notices notices={notices} onDismiss={store.dismissNotice} />
     </div>
   )
@@ -206,4 +240,52 @@ export function worktreeTitle(store: KrillStore, ref: { hostId: string; worktree
   for (const repo of store.get().trees[ref.hostId] ?? [])
     if (repo.worktrees.some((w) => w.id === ref.worktreeId)) return `zsh · ${repo.name}`
   return 'zsh'
+}
+
+/** 탭 문맥 메뉴. 터미널 끝내기는 셸 exit와 같은 무게라 확인 없이 바로 보낸다. */
+function TabContextMenu(p: { x: number; y: number; label: string; onPick(): void; onDismiss(): void }) {
+  useEffect(() => {
+    const close = () => p.onDismiss()
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close()
+    window.addEventListener('mousedown', close)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('mousedown', close)
+      window.removeEventListener('keydown', onKey)
+    }
+  })
+  return (
+    <div
+      role="menu"
+      onMouseDown={(e) => e.stopPropagation()}
+      style={{
+        position: 'fixed',
+        left: p.x,
+        top: p.y,
+        zIndex: 30,
+        minWidth: 180,
+        padding: 6,
+        borderRadius: 10,
+        background: 'var(--menu)',
+        border: '1px solid var(--line3)',
+        boxShadow: '0 12px 32px rgba(0,0,0,.5)',
+      }}
+    >
+      <button
+        role="menuitem"
+        className="row"
+        onClick={p.onPick}
+        style={{
+          width: '100%',
+          height: 30,
+          padding: '0 10px',
+          textAlign: 'left',
+          fontSize: 13,
+          color: 'var(--redtext)',
+        }}
+      >
+        {p.label}
+      </button>
+    </div>
+  )
 }
