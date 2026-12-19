@@ -6,12 +6,15 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import { AgentRelay } from './agent-relay.js'
 import { AgentStatusWatcher } from './agent-status.js'
 import { HostsService } from './hosts-service.js'
-import { createApi } from './http.js'
+import { ExternalAccess, mountRemoteRoutes } from './external.js'
+import { createApi, sessionTokenApiAuth } from './http.js'
 import { realOrcaDeps, type OrcaDeps } from './orca-deps.js'
 import { PHONE_CLIENT_ID, PhoneFit } from './phone-fit.js'
 import { openStore } from './store.js'
 import { TerminalRelay } from './terminal-relay.js'
-import { createWsHandler } from './ws.js'
+import { RemoteAccess } from './remote.js'
+import { createTailscale, systemTailscaleExec, type TailscaleExec } from './tailscale.js'
+import { createWsHandler, sessionTokenAuth } from './ws.js'
 
 export type { OrcaDeps } from './orca-deps.js'
 
@@ -25,6 +28,10 @@ export type KrillServerOptions = {
   extraOrigins?: string[]
   orca?: OrcaDeps
   log?: (line: string) => void
+  /** 외부 전용 로컬 포트(기본 47801, 0이면 빈 포트). */
+  externalPort?: number
+  /** tailscale CLI 실행기. 기본은 이 컴퓨터의 CLI, null이면 없음. */
+  tailscale?: TailscaleExec | null
 }
 
 export type KrillServer = { url: string; port: number; close(): Promise<void> }
@@ -69,7 +76,20 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     settings: () => phoneSettings(store),
     log,
   })
-  const app = createApi(hosts, opts.sessionToken, log)
+  const app = createApi(hosts, { auth: sessionTokenApiAuth(opts.sessionToken), log })
+  const remote = new RemoteAccess(store)
+  const wsDeps = { hosts, relay, agents, watcher, phoneFit, deps, clientId: KRILL_CLIENT_ID, log }
+  const external = new ExternalAccess({
+    store,
+    remote,
+    hosts,
+    tailscale: createTailscale(opts.tailscale === undefined ? systemTailscaleExec() : opts.tailscale),
+    createWs: (authorize, allowedOrigins) => createWsHandler({ ...wsDeps, authorize, allowedOrigins }),
+    port: opts.externalPort ?? 47801,
+    ...(opts.webRoot ? { webRoot: opts.webRoot } : {}),
+    log,
+  })
+  mountRemoteRoutes(app, external, remote)
   if (opts.webRoot) {
     app.use('/*', serveStatic({ root: opts.webRoot }))
     app.get('*', serveStatic({ root: opts.webRoot, path: 'index.html' }))
@@ -77,28 +97,19 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
 
   let port = 0
   const origins = () => [`http://127.0.0.1:${port}`, `http://localhost:${port}`, ...(opts.extraOrigins ?? [])]
-  const ws = createWsHandler({
-    hosts,
-    relay,
-    agents,
-    watcher,
-    phoneFit,
-    deps,
-    sessionToken: opts.sessionToken,
-    allowedOrigins: origins,
-    clientId: KRILL_CLIENT_ID,
-    log,
-  })
+  const ws = createWsHandler({ ...wsDeps, authorize: sessionTokenAuth(opts.sessionToken), allowedOrigins: origins })
   const server = createServer(getRequestListener(app.fetch))
   server.on('upgrade', ws.handleUpgrade)
   port = await listen(server, opts.port ?? 47800)
   hosts.start()
+  await external.resume()
   log(`서버 시작: http://127.0.0.1:${port}`)
   return {
     url: `http://127.0.0.1:${port}`,
     port,
     close: async () => {
       await phoneFit.closeAll()
+      await external.close()
       watcher.stopAll()
       hosts.stop()
       ws.close()

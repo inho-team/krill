@@ -19,15 +19,26 @@ export type WsOptions = {
   watcher: AgentStatusWatcher
   phoneFit: PhoneFit
   deps: OrcaDeps
-  sessionToken: string
+  /** 업그레이드 요청을 누가 보냈는지. undefined면 401. */
+  authorize: (req: IncomingMessage, url: URL) => WsIdentity | undefined
   allowedOrigins: () => string[]
   clientId: string
   log: (line: string) => void
 }
 
-/** /api/v1/ws 업그레이드를 받는다. 세션 토큰(쿼리)과 Origin(브라우저가 보낼 때)을 확인한다. */
+export type WsIdentity = { kind: 'local' } | { kind: 'device'; id: string }
+
+/** 로컬 창: 쿼리의 세션 토큰. */
+export const sessionTokenAuth =
+  (token: string) =>
+  (_req: IncomingMessage, url: URL): WsIdentity | undefined =>
+    sameToken(url.searchParams.get('token') ?? undefined, token) ? { kind: 'local' } : undefined
+
+/** /api/v1/ws 업그레이드를 받는다. 인증(로컬 토큰 또는 기기 쿠키)과 Origin(브라우저가 보낼 때)을 확인한다. */
 export function createWsHandler(opts: WsOptions) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 2 * 1024 * 1024 })
+  // 기기를 해제하면 그 기기의 열린 화면을 끊는다.
+  const deviceSockets = new Map<string, Set<WebSocket>>()
 
   const reject = (socket: Duplex, status: number, text: string) => {
     socket.write(`HTTP/1.1 ${status} ${text}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`)
@@ -37,14 +48,22 @@ export function createWsHandler(opts: WsOptions) {
   const handleUpgrade = (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     const url = new URL(req.url ?? '/', 'http://localhost')
     if (url.pathname !== '/api/v1/ws') return reject(socket, 404, 'Not Found')
-    if (!sameToken(url.searchParams.get('token') ?? undefined, opts.sessionToken))
-      return reject(socket, 401, 'Unauthorized')
+    const who = opts.authorize(req, url)
+    if (!who) return reject(socket, 401, 'Unauthorized')
     const origin = req.headers.origin
     if (origin !== undefined && !opts.allowedOrigins().includes(origin)) {
       opts.log(`WebSocket 거절: 다른 출처 ${origin}`)
       return reject(socket, 403, 'Forbidden')
     }
-    wss.handleUpgrade(req, socket, head, (ws) => session(ws))
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      if (who.kind === 'device') {
+        const set = deviceSockets.get(who.id) ?? new Set()
+        set.add(ws)
+        deviceSockets.set(who.id, set)
+        ws.once('close', () => set.delete(ws))
+      }
+      session(ws)
+    })
   }
 
   const session = (ws: WebSocket) => {
@@ -227,6 +246,10 @@ export function createWsHandler(opts: WsOptions) {
 
   return {
     handleUpgrade,
+    closeDevice: (id: string) => {
+      for (const ws of deviceSockets.get(id) ?? []) ws.close(4401, 'device revoked')
+      deviceSockets.delete(id)
+    },
     // 열린 화면 소켓도 끊는다(ws 서버 close는 연결된 클라이언트를 닫지 않는다).
     close: () => {
       for (const c of wss.clients) c.terminate()

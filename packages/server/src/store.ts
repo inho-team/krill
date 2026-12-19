@@ -1,6 +1,7 @@
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import type { DeviceSummary } from '@krill/protocol'
 
 export type StoredHost = {
   id: string
@@ -15,6 +16,11 @@ export type Store = {
   saveHost(host: StoredHost): void
   deleteHost(id: string): void
   /** 설정 값(JSON). 없으면 fallback. */
+  saveDevice(d: DeviceSummary & { tokenHash: string }): void
+  findDeviceByHash(tokenHash: string): DeviceSummary | undefined
+  touchDevice(id: string, at: number): void
+  listDevices(): DeviceSummary[]
+  deleteDevice(id: string): void
   getSetting<T>(key: string, fallback: T): T
   setSetting(key: string, value: unknown): void
   close(): void
@@ -32,6 +38,16 @@ export function openStore(dataDir: string): Store {
     id TEXT PRIMARY KEY, name TEXT NOT NULL, connection TEXT NOT NULL, paired_at TEXT NOT NULL, is_local INTEGER NOT NULL
   )`)
   db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
+  db.exec(`CREATE TABLE IF NOT EXISTS devices (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL, last_seen_at INTEGER
+  )`)
+  type DeviceRow = { id: string; name: string; created_at: number; last_seen_at: number | null }
+  const device = (r: DeviceRow): DeviceSummary => ({
+    id: r.id,
+    name: r.name,
+    createdAt: r.created_at,
+    ...(r.last_seen_at !== null ? { lastSeenAt: r.last_seen_at } : {}),
+  })
   type Row = { id: string; name: string; connection: string; paired_at: string; is_local: number }
   return {
     listHosts: () =>
@@ -53,6 +69,29 @@ export function openStore(dataDir: string): Store {
     },
     deleteHost: (id) => {
       db.prepare('DELETE FROM hosts WHERE id = ?').run(id)
+    },
+    saveDevice: (d) => {
+      db.prepare('INSERT INTO devices (id, name, token_hash, created_at) VALUES (?, ?, ?, ?)').run(
+        d.id,
+        d.name,
+        d.tokenHash,
+        d.createdAt,
+      )
+    },
+    findDeviceByHash: (h) => {
+      const r = db.prepare('SELECT id, name, created_at, last_seen_at FROM devices WHERE token_hash = ?').get(h) as
+        DeviceRow | undefined
+      return r ? device(r) : undefined
+    },
+    touchDevice: (id, at) => {
+      db.prepare('UPDATE devices SET last_seen_at = ? WHERE id = ?').run(at, id)
+    },
+    listDevices: () =>
+      (
+        db.prepare('SELECT id, name, created_at, last_seen_at FROM devices ORDER BY created_at').all() as DeviceRow[]
+      ).map(device),
+    deleteDevice: (id) => {
+      db.prepare('DELETE FROM devices WHERE id = ?').run(id)
     },
     getSetting: <T>(key: string, fallback: T): T => {
       const r = db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined

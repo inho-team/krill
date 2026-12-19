@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import { OrcaRpcError, UnexpectedOrcaResponse } from '@krill/orca-client'
 import { AddHostRequest, type ApiError } from '@krill/protocol'
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
 import { HostNotFound, type HostsService } from './hosts-service.js'
 
 export function sameToken(given: string | undefined, expected: string): boolean {
@@ -11,10 +11,25 @@ export function sameToken(given: string | undefined, expected: string): boolean 
   return a.length === b.length && timingSafeEqual(a, b)
 }
 
+export function cookieValue(cookie: string | undefined, name: string): string | undefined {
+  return cookie?.match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`))?.[1]
+}
+
 function tokenFrom(header: string | undefined, cookie: string | undefined): string | undefined {
   if (header?.startsWith('Bearer ')) return header.slice(7)
-  const m = cookie?.match(/(?:^|;\s*)krill_session=([^;]+)/)
-  return m?.[1]
+  return cookieValue(cookie, 'krill_session')
+}
+
+/** 로컬 창: Bearer 또는 krill_session 쿠키의 세션 토큰. */
+export const sessionTokenApiAuth = (token: string) => (c: Context) =>
+  sameToken(tokenFrom(c.req.header('authorization'), c.req.header('cookie')), token)
+
+export type ApiOptions = {
+  /** /api/* 요청을 받아도 되는가. */
+  auth: (c: Context) => boolean
+  log: (line: string) => void
+  /** 인증 앞에 둘 경로(외부의 기기 등록). */
+  before?: (app: Hono) => void
 }
 
 /** 오류를 화면용 ApiError로 바꾼다. 페어링 코드 같은 입력값은 담지 않는다. */
@@ -27,12 +42,12 @@ export function toApiError(e: unknown): { status: 400 | 404 | 502 | 500; body: A
   return { status: 500, body: { code: 'internal', message: e instanceof Error ? e.message : String(e) } }
 }
 
-export function createApi(hosts: HostsService, sessionToken: string, log: (line: string) => void): Hono {
+export function createApi(hosts: HostsService, opts: ApiOptions): Hono {
+  const { log } = opts
   const app = new Hono()
+  opts.before?.(app)
   app.use('/api/*', async (c, next) => {
-    if (!sameToken(tokenFrom(c.req.header('authorization'), c.req.header('cookie')), sessionToken)) {
-      return c.json({ code: 'unauthorized', message: '세션 토큰이 필요하다.' } satisfies ApiError, 401)
-    }
+    if (!opts.auth(c)) return c.json({ code: 'unauthorized', message: '인증이 필요하다.' } satisfies ApiError, 401)
     await next()
   })
   app.get('/api/v1/hosts', (c) => c.json(hosts.summaries()))
