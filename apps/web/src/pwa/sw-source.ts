@@ -35,6 +35,37 @@ self.addEventListener('activate', (e) => {
   )
 })
 
+// 웹 푸시: 푸시마다 알림을 반드시 띄운다(iOS는 띄우지 않으면 구독을 끊는다).
+self.addEventListener('push', (e) => {
+  let d = {}
+  try {
+    d = (e.data && e.data.json()) || {}
+  } catch (_) {
+    d = {}
+  }
+  e.waitUntil(
+    self.registration.showNotification(d.title || 'krill', {
+      body: d.body || '',
+      tag: d.tag || undefined,
+      // 같은 tag로 바뀐 알림도 다시 울린다(Needs you 다음 Work done 등).
+      renotify: !!d.tag,
+      icon: '/icon-192.png',
+      badge: '/icon-192.png',
+    }),
+  )
+})
+
+// 알림을 누르면 열린 krill 창을 앞으로, 없으면 새로 연다.
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close()
+  e.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      const mine = list.find((c) => c.url.startsWith(self.location.origin))
+      return mine ? mine.focus() : self.clients.openWindow('/')
+    }),
+  )
+})
+
 self.addEventListener('fetch', (e) => {
   const req = e.request
   if (req.method && req.method !== 'GET') return

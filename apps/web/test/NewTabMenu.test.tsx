@@ -4,6 +4,7 @@ import { App } from '../src/App.js'
 import { createKrillStore } from '../src/api/store.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { NewTabMenu } from '../src/terminal/NewTabMenu.js'
+import { installBridge, removeBridge } from './browser-bridge.js'
 import { connectedHost, fakeClient, sampleTree } from './fake-client.js'
 
 const flush = () => act(() => new Promise((r) => setTimeout(r, 0)))
@@ -74,4 +75,29 @@ test('start agent opens an agent tab on the selected worktree', async () => {
   fireEvent.click(screen.getByRole('menuitem', { name: /Codex/ }))
   expect(store.get().tabs[0]).toMatchObject({ kind: 'agent', agent: 'codex', worktreeId: 'wt-tabs' })
   expect(screen.queryByRole('menu')).toBeNull()
+})
+
+test('Browser는 데스크톱 앱에서만 켜지고 새 탭을 연다', async () => {
+  const open = async () => {
+    const fake = fakeClient({ hosts: [connectedHost()] })
+    const r = render(
+      <I18nProvider lang="en">
+        <App store={createKrillStore(fake.client)} version="0" renderTab={() => null} />
+      </I18nProvider>,
+    )
+    await flush()
+    fireEvent.click(screen.getByRole('button', { name: 'New tab' }))
+    const item = screen.getByRole('menuitem', { name: /Browser/ }) as HTMLButtonElement
+    return { fake, item, r }
+  }
+  const web = await open()
+  expect(web.item.disabled).toBe(true)
+  expect(web.item.title).toMatch(/Mac/)
+  web.r.unmount()
+  installBridge()
+  const desktop = await open()
+  await act(async () => fireEvent.click(desktop.item))
+  expect(desktop.fake.browserCalls).toEqual(['open about:blank'])
+  expect(screen.queryByRole('menu')).toBeNull()
+  removeBridge()
 })

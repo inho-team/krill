@@ -222,12 +222,12 @@
 ### Task 9: e2e·실제 확인·문서
 
 **Files:**
-- Create: `apps/web/e2e/device-mock.spec.ts`, `apps/web/e2e/device.spec.ts`(실제, `KRILL_E2E_HOST`+`KRILL_E2E_DEVICE=1`), `docs/analysis/18-emulator.md`
+- Create: `apps/web/e2e/device-mock.spec.ts`, `apps/web/e2e/device.spec.ts`(실제, `KRILL_E2E_HOST`+`KRILL_E2E_DEVICE=1`), `docs/analysis/31-emulator.md`
 - Modify: `apps/web/e2e/real-server.ts`(기기 목록은 `krill-conf-` 접두어 기기만 보이게 거름), `docs/analysis/README.md`, 상위 설계 7절(묶음 목록에 결과 링크)
 
 - [ ] **Step 1: 가짜 e2e** — `device-mock.spec.ts`(1440×900, 390×844): `+` → New simulator → 기기 고르기 → 탭 열림, 가짜 JPEG 프레임이 캔버스에 그려짐(픽셀 확인), 클릭 → 서버로 간 입력 메시지(가짜 API가 기록), 느린 화면 흉내에서도 탭이 멈추지 않음, 폰 화면에서 도구 줄 위치.
 - [ ] **Step 2: 실제 e2e(맥북)** — 시험 시뮬레이터 `krill-conf-sim-*`를 만들어 krill 탭으로 열고, 설정 아이콘 위치 탭 → 화면 변화(프레임 해시 변경) → 홈 버튼 → 정리. Android 시스템 이미지가 있으면 `krill-conf-avd-*`로 같은 확인.
 - [ ] **Step 3: 원격 측정** — 맥미니에 `krill-conf-sim-*`가 있으면(없으면 맥미니 orca 터미널로 만들고 끝에 지운다) 맥북 krill에서 열어 fps·탭→화면 변화 지연을 10회 재 중앙값을 기록한다.
 - [ ] **Step 4: 실행 확인** — `pnpm --filter @krill/web e2e -- device-mock` PASS, `KRILL_E2E_HOST=macbook KRILL_E2E_DEVICE=1 pnpm --filter @krill/web e2e -- device` PASS, `pnpm check` PASS.
-- [ ] **Step 5: 문서** — `docs/analysis/18-emulator.md`: 만든 것, 쓰는 법(맥·폰), 측정값(로컬·원격), Windows·Android SDK 없을 때 보이는 것, 남은 위험.
+- [ ] **Step 5: 문서** — `docs/analysis/31-emulator.md`: 만든 것, 쓰는 법(맥·폰), 측정값(로컬·원격), Windows·Android SDK 없을 때 보이는 것, 남은 위험.
 - [ ] **Step 6: 커밋** — `docs(device): 시뮬레이터·에뮬레이터 칸 결과와 e2e`.

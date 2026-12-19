@@ -5,7 +5,7 @@ import { createKrillStore } from '../src/api/store.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { connectedHost, fakeClient, sampleTree } from './fake-client.js'
 
-type Cmd = 'new-terminal' | 'close-tab' | 'settings'
+type Cmd = 'new-terminal' | 'new-browser' | 'close-tab' | 'settings'
 let fire: ((c: Cmd) => void) | undefined
 
 afterEach(() => {
@@ -67,4 +67,10 @@ test('menu settings opens settings on General, pairing QR opens phone access', a
   fireEvent.click(screen.getByRole('button', { name: 'Show pairing QR' }))
   expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull()
   expect(screen.getByRole('dialog', { name: 'Phone access' })).toBeTruthy()
+})
+
+test('menu new-browser opens a browser tab', async () => {
+  const { fake } = await setup()
+  await act(async () => fire!('new-browser'))
+  expect(fake.browserCalls).toEqual(['open about:blank'])
 })

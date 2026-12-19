@@ -19,7 +19,7 @@ krill은 혼자 쓰는 ADE(Agent Development Environment)다. 실제 일(터미�
 - 묶음 단위로 만들고, 묶음마다 실제로 설치해 써 보고 다음 묶음을 정한다.
 
 **비목표**
-- 터미널·PTY·에이전트 구동 엔진을 krill이 직접 만드는 것. orca가 맡는다.
+- 터미널·PTY·에이전트 구동 엔진을 krill이 직접 만드는 것. orca가 맡는다. Windows 터미널은 예외다([데몬 설계](2026-12-19-krill-daemon-design.md) 참고).
 - krill 전용 orca 데몬(`orca serve`)을 따로 띄우는 것. 켜 둔 orca 앱에 붙는다(사용자 결정).
 - 모바일 네이티브 앱. 모바일은 웹이다.
 - Linux 데스크톱 앱(이전 결정대로 보류).
@@ -158,7 +158,8 @@ orca 클라이언트 코드를 가져와 Node로 (1) 맥북 orca 앱(로컬), (2
 Windows용 krill 데스크톱, Git·Files 패널, 팀·팀원과 Needs you, 티켓·칸반, 워크플로우, 웹 푸시, Cloudflare 공개, 설정 전체, 브라우저 탭.
 
 - PWA(홈 화면 설치, Tailscale 외부 주소): B4 다음에 한다(사용자 결정 2026-12-19, [B5 PWA 설계](2026-12-19-krill-b5-pwa-design.md), 결과 [17](../../analysis/17-b5-pwa.md)).
-- 시뮬레이터·에뮬레이터 칸: 가운데 칸(맥 창·폰)에서 orca 기기의 iOS 시뮬레이터·Android 에뮬레이터를 보고 조작한다(사용자 승인 2026-12-19, [설계](2026-12-19-krill-emulator-design.md), 결과 [23](../../analysis/23-emulator.md)).
+- 에이전트용 `krill` 명령·스킬: orca 스킬을 단계적으로 대체한다. 첫 조각은 티켓이다(사용자 결정 2026-12-19, [설계](2026-12-19-krill-cli-tickets-design.md), 결과 [21](../../analysis/21-c1-cli-tickets.md)). 둘째는 기기·워크트리·세션 조회다([설계](2026-12-19-krill-cli-lookup-design.md), 결과 [23](../../analysis/23-c2-cli-lookup.md)). 셋째는 채팅 시작과 메시지다([설계](2026-12-19-krill-cli-messages-design.md), 결과 [28](../../analysis/28-c3-cli-messages.md)).
+- 시뮬레이터·에뮬레이터 칸: 가운데 칸(맥 창·폰)에서 orca 기기의 iOS 시뮬레이터·Android 에뮬레이터를 보고 조작한다(사용자 승인 2026-12-19, [설계](2026-12-19-krill-emulator-design.md), 결과 [31](../../analysis/31-emulator.md)).
 
 ## 8. 저장소 구성(제안)
 

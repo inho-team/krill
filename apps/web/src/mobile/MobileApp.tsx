@@ -13,6 +13,7 @@ import { SettingsScreen } from './SettingsScreen.js'
 import { SpacesScreen } from './SpacesScreen.js'
 import { TeamsScreen } from './TeamsScreen.js'
 import { TicketsScreen } from './TicketsScreen.js'
+import { browserPushEnv } from '../pwa/push.js'
 
 export type MobileAppProps = {
   store: KrillStore
@@ -43,6 +44,11 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
   const [sheetFor, setSheetFor] = useState<WorktreeRef | undefined>()
   const [deviceFor, setDeviceFor] = useState<WorktreeRef | undefined>()
   const [settings, setSettings] = useState(false)
+  // 폰 알림은 기기(폰 쿠키)로 열었을 때만. 맥 창에는 푸시 경로가 없다.
+  const push = useMemo(
+    () => (who?.kind === 'device' ? { env: browserPushEnv(), api: store.client.push } : undefined),
+    [who?.kind, store],
+  )
 
   useEffect(() => store.start(), [store])
 
@@ -161,6 +167,8 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
             onLang={onLang}
             onBack={() => setSettings(false)}
             {...(who?.kind === 'device' ? { note: t('mobile.phoneSizeNote') } : {})}
+            {...(push ? { push } : {})}
+            onError={store.notify}
           />
         )}
         {/* 하단 탭(16+66)·단축키 줄을 가리지 않게 그 위에 띄운다. */}

@@ -9,6 +9,8 @@ export const MENU_AGENTS = ['claude', 'codex', 'gemini'] as const
 
 type Props = {
   onTerminal(): void
+  /** 데스크톱 앱에서만 준다. */
+  onBrowser?: (() => void) | undefined
   /** New simulator: 기기 고르기를 연다. */
   onSimulator?(): void
   /** 고른 워크트리 기기가 가진 에이전트 id. */
@@ -19,10 +21,17 @@ type Props = {
   onAttach?(s: AgentSummary): void
 }
 
-/** + 새 탭 메뉴(4.5절). Browser는 다음 묶음이다. New simulator는 기기 고르기를 연다. */
-export function NewTabMenu({ onTerminal, onSimulator, available = [], onStartAgent, running = [], onAttach }: Props) {
+/** + 새 탭 메뉴(4.5절). New simulator는 기기 고르기를 연다. */
+export function NewTabMenu({
+  onTerminal,
+  onBrowser,
+  onSimulator,
+  available = [],
+  onStartAgent,
+  running = [],
+  onAttach,
+}: Props) {
   const { t } = useI18n()
-  const later = t('next.title')
   const agents = MENU_AGENTS.filter((a) => available.includes(a))
   return (
     <div
@@ -44,7 +53,12 @@ export function NewTabMenu({ onTerminal, onSimulator, available = [], onStartAge
         {t('menu.openNew')}
       </div>
       <Item icon={<TerminalIcon size={16} />} label={t('menu.terminal')} hint="⌃`" onClick={onTerminal} />
-      <Item icon={<GlobeIcon size={16} />} label={t('menu.browser')} hint="⌘⇧B" title={later} />
+      <Item
+        icon={<GlobeIcon size={16} />}
+        label={t('menu.browser')}
+        hint="⌘⇧B"
+        {...(onBrowser ? { onClick: onBrowser } : { title: t('browser.desktopOnly') })}
+      />
       <Item
         icon={<PhoneIcon size={16} />}
         label={t('menu.simulator')}

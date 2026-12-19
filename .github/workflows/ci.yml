@@ -41,3 +41,55 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - run: pnpm check
+
+  # Windows 데스크톱(맥북 krill에 붙는 원격 창): 빌드하고 원격 모드 시험을 돌린 뒤 설치본을 만든다.
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: orca 클론 준비
+        run: |
+          commit=$(sed -n "s/^export const PINNED_ORCA_COMMIT = '\([0-9a-f]*\)'.*/\1/p" packages/orca-client/scripts/bundle.mjs)
+          test -n "$commit"
+          git init -q docs/references/orca
+          git -C docs/references/orca remote add origin https://github.com/stablyai/orca
+          git -C docs/references/orca fetch -q --depth 1 origin "$commit"
+          git -C docs/references/orca checkout -q FETCH_HEAD
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm --filter @krill/orca-client bundle
+
+      - name: 웹·데스크톱 빌드
+        run: pnpm --filter @krill/web build && pnpm --filter @krill/desktop build
+
+      - name: 원격 모드 시험
+        working-directory: apps/desktop
+        run: pnpm exec vitest run test/remote.test.ts test/remote-smoke.test.ts test/notify.test.ts
+
+      - name: 터미널 데몬 시험(호스트를 빌드한다)
+        run: pnpm --filter @krill/daemon test
+
+      - name: 설치본
+        working-directory: apps/desktop
+        run: pnpm exec electron-builder --win --x64 --publish never
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: krill-windows
+          path: |
+            apps/desktop/dist/*.zip
+            apps/desktop/dist/*.exe
+          retention-days: 14

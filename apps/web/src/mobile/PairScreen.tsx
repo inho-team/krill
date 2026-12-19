@@ -10,12 +10,14 @@ type Props = {
   onDone(who: WhoAmI): void
   /** iPhone Safari에서 열었을 때 홈 화면에 먼저 추가하라는 안내(홈 화면 앱은 쿠키를 따로 쓴다). */
   installHint?: boolean
+  /** 원격 데스크톱(Windows)에서 열었을 때: 폰 대신 컴퓨터라고 부른다. */
+  computer?: boolean
 }
 
 const CODE = /^[A-HJ-NP-Z2-9]{8}$/
 
 /** 폰 등록 화면. 맥 krill이 낸 일회용 코드와 이 폰 이름을 보내면 서버가 기기 쿠키를 심는다. */
-export function PairScreen({ code: initial = '', claim, onDone, installHint = false }: Props) {
+export function PairScreen({ code: initial = '', claim, onDone, installHint = false, computer = false }: Props) {
   const { t } = useI18n()
   const [code, setCode] = useState(initial.toUpperCase())
   const [name, setName] = useState('')
@@ -49,7 +51,7 @@ export function PairScreen({ code: initial = '', claim, onDone, installHint = fa
       }}
     >
       <img src="./krill-mark.svg" alt="krill logo" style={{ width: 36, height: 21, objectFit: 'contain' }} />
-      <h1 style={{ margin: 0, fontSize: 22, fontWeight: 600 }}>{t('pair.title')}</h1>
+      <h1 style={{ margin: 0, fontSize: 22, fontWeight: 600 }}>{t(computer ? 'pair.pc.title' : 'pair.title')}</h1>
       <p style={{ margin: 0, color: 'var(--text4)', lineHeight: 1.5 }}>
         {initial ? t('pair.body') : t('pair.needCode')}
       </p>
@@ -96,11 +98,13 @@ export function PairScreen({ code: initial = '', claim, onDone, installHint = fa
           />
         </label>
         <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text3)' }}>{t('pair.name')}</span>
+          <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text3)' }}>
+            {t(computer ? 'pair.pc.name' : 'pair.name')}
+          </span>
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder={t('pair.namePlaceholder')}
+            placeholder={t(computer ? 'pair.pc.namePlaceholder' : 'pair.namePlaceholder')}
             maxLength={60}
             style={input}
           />
@@ -119,7 +123,7 @@ export function PairScreen({ code: initial = '', claim, onDone, installHint = fa
             opacity: ready && !busy ? 1 : 0.5,
           }}
         >
-          {t('pair.submit')}
+          {t(computer ? 'pair.pc.submit' : 'pair.submit')}
         </button>
       </form>
     </div>

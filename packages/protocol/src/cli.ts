@@ -1,0 +1,158 @@
+import * as z from 'zod'
+import { HostSummary } from './hosts.js'
+import { TICKET_KEY_PREFIX, TICKET_STATUSES, TicketInput } from './ticket.js'
+
+/** 서버가 데이터 폴더의 cli.json에 쓰는 명령 접속 정보. 앱을 켤 때마다 새로 만든다. */
+export const CliConnection = z.object({ v: z.literal(1), url: z.url(), token: z.string().min(1) })
+export type CliConnection = z.infer<typeof CliConnection>
+
+/** 명령으로 만들 때 받는 값. 길이 제한은 화면(TicketInput)과 같다. */
+export const CliTicketCreate = TicketInput.pick({ title: true, body: true }).strict()
+export type CliTicketCreate = z.infer<typeof CliTicketCreate>
+
+/** 명령으로 고칠 수 있는 값은 상태와 링크뿐이다. */
+export const CliTicketUpdate = TicketInput.pick({ status: true, link: true })
+  .strict()
+  .refine((p) => p.status !== undefined || p.link !== undefined, '상태나 링크가 필요하다.')
+export type CliTicketUpdate = z.infer<typeof CliTicketUpdate>
+
+/** 명령에 보이는 티켓. 담당은 팀원 이름으로 낸다. */
+export const CliTicket = z.object({
+  key: z.string(),
+  title: z.string(),
+  body: z.string(),
+  tag: z.string(),
+  status: z.enum(TICKET_STATUSES),
+  assignee: z.string().nullable(),
+  link: z.string(),
+  updatedAt: z.number(),
+})
+export type CliTicket = z.infer<typeof CliTicket>
+
+/** KRL-12 → 12. 대소문자를 가리지 않는다. 키가 아니면 undefined. */
+export function parseTicketKey(s: string): number | undefined {
+  const m = new RegExp(`^${TICKET_KEY_PREFIX}-([1-9]\\d*)$`, 'i').exec(s)
+  const n = m ? Number(m[1]) : NaN
+  return Number.isSafeInteger(n) ? n : undefined
+}
+
+/** 명령에 보이는 세션 상태. 사람이 필요한 것부터 낸다. */
+export const CLI_SESSION_STATUSES = ['attention', 'working', 'idle'] as const
+
+export const CliHost = HostSummary.pick({ id: true, name: true, isLocal: true, state: true, appVersion: true })
+export type CliHost = z.infer<typeof CliHost>
+
+/** 조회한 기기. error가 있으면 결과에서 빠졌고, truncated면 orca가 목록을 잘랐다. */
+export const CliHostReport = z.object({
+  id: z.string(),
+  name: z.string(),
+  error: z.string().optional(),
+  truncated: z.boolean().optional(),
+})
+export type CliHostReport = z.infer<typeof CliHostReport>
+
+export const CliWorktree = z.object({
+  hostId: z.string(),
+  host: z.string(),
+  id: z.string(),
+  repo: z.string(),
+  name: z.string(),
+  branch: z.string(),
+  path: z.string(),
+  isMain: z.boolean(),
+})
+export type CliWorktree = z.infer<typeof CliWorktree>
+
+export const CliSession = z.object({
+  hostId: z.string(),
+  host: z.string(),
+  /** 아직 이름을 받지 못한 터미널형은 null. */
+  id: z.string().nullable(),
+  kind: z.enum(['chat', 'terminal']),
+  agent: z.string().nullable(),
+  status: z.enum(CLI_SESSION_STATUSES),
+  repo: z.string().nullable(),
+  workspace: z.string(),
+  worktreeId: z.string(),
+  title: z.string().nullable(),
+  updatedAt: z.number(),
+})
+export type CliSession = z.infer<typeof CliSession>
+
+/** 하나를 볼 때만 마지막 답변(orca가 자른 것)을 더한다. */
+export const CliSessionDetail = CliSession.extend({ lastMessage: z.string().nullable() })
+export type CliSessionDetail = z.infer<typeof CliSessionDetail>
+
+/** 명령을 부른 쪽. me는 채팅형 에이전트가 아는 자기 세션 ID, cwd는 부른 폴더. */
+export const CliSender = z.object({ me: z.string().min(1).optional(), cwd: z.string() }).strict()
+export type CliSender = z.infer<typeof CliSender>
+
+/** 메시지 하나. requestId가 같으면 두 번 보내지 않는다. */
+export const CliSend = z
+  .object({
+    requestId: z.uuid(),
+    body: z.string().refine((s) => s.trim() !== '', '본문이 비어 있다.'),
+    host: z.string().min(1).optional(),
+    from: CliSender,
+  })
+  .strict()
+export type CliSend = z.infer<typeof CliSend>
+
+export const CliStart = CliSend.extend({ agent: z.string().min(1), worktreeId: z.string().min(1) }).strict()
+export type CliStart = z.infer<typeof CliStart>
+
+/** 접수됐다는 뜻이다. 상대가 읽거나 답했다는 뜻은 아니다. */
+export const CliSent = z.object({
+  hostId: z.string(),
+  host: z.string(),
+  sessionId: z.string(),
+  requestId: z.string(),
+  delivery: z.enum(['queued', 'submitted']),
+})
+export type CliSent = z.infer<typeof CliSent>
+
+/** 서버에 한 번에 물을 수 있는 대기 시간. 더 길면 명령이 나눠 묻는다. */
+export const CLI_WAIT_SLICE_MS = 50_000
+
+const asked = { hostId: z.string(), host: z.string(), requestId: z.string() }
+export const CliWait = z.discriminatedUnion('status', [
+  z.object({
+    ...asked,
+    status: z.literal('done'),
+    outcome: z.enum(['success', 'failure', 'cancellation']),
+    /** 다른 메시지와 같은 차례에 처리됐다. */
+    shared: z.boolean(),
+  }),
+  z.object({
+    ...asked,
+    status: z.literal('timed_out'),
+    stage: z.enum(['queued', 'submitted', 'turn_running']),
+    /** person: 앞 차례가 승인이나 질문에서 멈췄다(둘 중 무엇인지는 모른다). */
+    blockedOn: z.enum(['question', 'permission', 'person']).optional(),
+  }),
+  z.object({ ...asked, status: z.enum(['unproven', 'fenced', 'refused']), reason: z.string() }),
+])
+export type CliWait = z.infer<typeof CliWait>
+
+export const CLI_READ_MAX = 100
+
+/** shortened: orca가 글을 줄였다. */
+const shortened = z.boolean()
+export const CliEntry = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('message'), role: z.string(), text: z.string(), shortened }),
+  z.object({ kind: z.literal('tool'), name: z.string(), state: z.string().nullable(), shortened }),
+  z.object({ kind: z.enum(['approval', 'question']), text: z.string(), pending: z.boolean(), shortened }),
+  z.object({ kind: z.literal('error'), text: z.string(), shortened }),
+])
+export type CliEntry = z.infer<typeof CliEntry>
+
+/** 최근 대화. 오래된 것부터이고, limited면 빠지거나 줄인 것이 있다. */
+export const CliRead = z.object({
+  hostId: z.string(),
+  host: z.string(),
+  sessionId: z.string(),
+  kind: z.enum(['chat', 'terminal']),
+  entries: z.array(CliEntry),
+  limited: z.boolean(),
+})
+export type CliRead = z.infer<typeof CliRead>

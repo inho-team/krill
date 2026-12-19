@@ -57,3 +57,109 @@ test('desktop pane shows restore when phone-fit', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Restore' }))
   expect(fake.sent.at(-1)).toEqual({ v: 1, type: 'terminal.restore', hostId: 'h1', terminalId: 'term-1' })
 })
+
+test('Cloudflare 칸: 값을 저장하고, 토큰은 다시 보이지 않으며, 켜면 폰 추가가 된다', async () => {
+  const fake = fakeClient()
+  render(
+    <I18nProvider lang="en">
+      <RemoteDialog remote={fake.client.remote} onClose={() => {}} />
+    </I18nProvider>,
+  )
+  await flush()
+  expect((screen.getByRole('button', { name: 'Add phone' }) as HTMLButtonElement).disabled).toBe(true)
+  expect(screen.getByText(/http:\/\/localhost:47802/)).toBeTruthy()
+  fireEvent.change(screen.getByLabelText('Public hostname'), { target: { value: 'krill.example.com' } })
+  fireEvent.change(screen.getByLabelText('Team name'), { target: { value: 'myteam' } })
+  fireEvent.change(screen.getByLabelText('AUD tag'), { target: { value: 'f'.repeat(64) } })
+  fireEvent.change(screen.getByLabelText('Tunnel token'), { target: { value: 'eyJhIjoiMTIzNDU2Nzg5MCJ9' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await flush()
+  expect(fake.remoteCalls).toContain(
+    `cf:${JSON.stringify({ hostname: 'krill.example.com', team: 'myteam', aud: 'f'.repeat(64), token: 'eyJhIjoiMTIzNDU2Nzg5MCJ9' })}`,
+  )
+  const token = screen.getByLabelText('Tunnel token') as HTMLInputElement
+  expect(token.value).toBe('')
+  expect(token.placeholder).toBe('Saved')
+  expect(token.type).toBe('password')
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Allow phones over Cloudflare' }))
+  await flush()
+  expect(fake.remoteCalls).toContain('cf:{"enabled":true}')
+  expect(screen.getByText('Tunnel connected')).toBeTruthy()
+  expect(screen.getByText('https://krill.example.com')).toBeTruthy()
+  expect((screen.getByRole('button', { name: 'Add phone' }) as HTMLButtonElement).disabled).toBe(false)
+})
+
+test('Cloudflare 켜기 실패는 서버 문구를 보인다', async () => {
+  const fake = fakeClient()
+  fake.remote.cloudflareFail = 'Put in the hostname, team name, AUD tag and tunnel token first.'
+  render(
+    <I18nProvider lang="en">
+      <RemoteDialog remote={fake.client.remote} onClose={() => {}} />
+    </I18nProvider>,
+  )
+  await flush()
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Allow phones over Cloudflare' }))
+  await flush()
+  expect(screen.getByText(fake.remote.cloudflareFail)).toBeTruthy()
+})
+
+test('저장하지 않은 입력도 켜기에 함께 보낸다', async () => {
+  const fake = fakeClient()
+  render(
+    <I18nProvider lang="en">
+      <RemoteDialog remote={fake.client.remote} onClose={() => {}} />
+    </I18nProvider>,
+  )
+  await flush()
+  fireEvent.change(screen.getByLabelText('Public hostname'), { target: { value: 'krill.example.com' } })
+  fireEvent.change(screen.getByLabelText('Tunnel token'), { target: { value: 'eyJhIjoiMTIzNDU2Nzg5MCJ9' } })
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Allow phones over Cloudflare' }))
+  await flush()
+  expect(fake.remoteCalls).toContain(
+    `cf:${JSON.stringify({ hostname: 'krill.example.com', token: 'eyJhIjoiMTIzNDU2Nzg5MCJ9', enabled: true })}`,
+  )
+})
+
+test('연결 중이면 상태를 다시 읽어 연결됨으로 바꾼다', async () => {
+  const fake = fakeClient()
+  fake.remote.cloudflare = {
+    enabled: true,
+    hostname: 'krill.example.com',
+    tokenSet: true,
+    state: 'starting',
+    port: 47802,
+  }
+  render(
+    <I18nProvider lang="en">
+      <RemoteDialog remote={fake.client.remote} onClose={() => {}} cloudflarePollMs={20} />
+    </I18nProvider>,
+  )
+  await flush()
+  expect(screen.getByText('Connecting the tunnel…')).toBeTruthy()
+  fake.remote.cloudflare = { ...fake.remote.cloudflare, state: 'ok', url: 'https://krill.example.com' }
+  await act(() => new Promise((r) => setTimeout(r, 80)))
+  expect(screen.getByText('Tunnel connected')).toBeTruthy()
+})
+
+test('Cloudflare 상태를 못 읽어도 Tailscale 칸과 기기 목록은 보인다', async () => {
+  const fake = fakeClient()
+  fake.remote.status = {
+    enabled: true,
+    url: 'https://mac.ts.net:47843',
+    tailscale: 'ok',
+    keepPhoneSize: false,
+    restoreMinutes: 5,
+  }
+  fake.client.remote.cloudflare = async () => {
+    throw new Error('cloudflare down')
+  }
+  render(
+    <I18nProvider lang="en">
+      <RemoteDialog remote={fake.client.remote} onClose={() => {}} />
+    </I18nProvider>,
+  )
+  await flush()
+  expect(screen.getByText('https://mac.ts.net:47843')).toBeTruthy()
+  expect(screen.getByText('iPhone')).toBeTruthy()
+  expect(screen.getByText('cloudflare down')).toBeTruthy()
+})

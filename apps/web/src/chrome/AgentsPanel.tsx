@@ -3,6 +3,7 @@ import {
   memberStatus,
   type AgentStatus,
   type AgentSummary,
+  type BrowserSpaceView,
   type HostSummary,
   type Member,
   type MemberStatus,
@@ -10,6 +11,7 @@ import {
 } from '@krill/protocol'
 import { useState, type CSSProperties } from 'react'
 import { engineOf, EngineMark } from '../agent/EngineMark.js'
+import { SpaceList } from '../browser/SpaceList.js'
 import { useI18n } from '../i18n/index.js'
 import { ChevronDown, PencilIcon, WorkflowIcon } from '../theme/icons.js'
 
@@ -18,6 +20,9 @@ type Props = {
   agents: Record<string, AgentSummary[]>
   teams: Team[]
   members: Member[]
+  /** 에이전트의 브라우저 공간(데스크톱 앱만). */
+  spaces?: BrowserSpaceView[]
+  onSpace?(spaceId: string): void
   onAttach(hostId: string, sessionId: string): void
   onMember(memberId: string): void
   onEditMember(memberId: string): void
@@ -79,6 +84,8 @@ export function AgentsPanel({
   agents,
   teams,
   members,
+  spaces = [],
+  onSpace,
   onAttach,
   onMember,
   onEditMember,
@@ -94,7 +101,7 @@ export function AgentsPanel({
   const byId = new Map(members.map((m) => [m.id, m]))
   // 어느 팀에도 없는 팀원도 보여야 고칠 수 있다.
   const noTeam = members.filter((m) => !teams.some((x) => x.memberIds.includes(m.id)))
-  if (teams.length === 0 && noTeam.length === 0 && withSessions.length === 0)
+  if (teams.length === 0 && noTeam.length === 0 && withSessions.length === 0 && spaces.length === 0)
     return (
       <div style={{ padding: 24, textAlign: 'center', color: 'var(--muted)' }}>
         <span className="lbl">{t(members.length ? 'agents.empty' : 'team.empty')}</span>
@@ -103,6 +110,18 @@ export function AgentsPanel({
   const fold = (id: string, isFolded: boolean) => setFolded((f) => ({ ...f, [id]: !isFolded }))
   return (
     <div style={{ padding: '4px 10px 8px', overflowY: 'auto' }}>
+      {spaces.length > 0 && (
+        <div role="group" aria-label={t('space.group')}>
+          <FoldButton
+            folded={folded['\u0000spaces'] ?? false}
+            onClick={() => fold('\u0000spaces', folded['\u0000spaces'] ?? false)}
+            label={t('space.group')}
+            count={spaces.length}
+            indent={10}
+          />
+          {!(folded['\u0000spaces'] ?? false) && <SpaceList spaces={spaces} onOpen={(id) => onSpace?.(id)} />}
+        </div>
+      )}
       {teams.map((team) => {
         const list = team.memberIds.flatMap((id) => byId.get(id) ?? [])
         const isFolded = folded[team.id] ?? false

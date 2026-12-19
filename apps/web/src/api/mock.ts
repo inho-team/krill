@@ -4,6 +4,7 @@ import type {
   ClientMessage,
   DeviceSummary,
   HostSummary,
+  CloudflareStatus,
   RemoteStatus,
   ServerMessage,
   TreeRepo,
@@ -69,6 +70,15 @@ function mockUsage(hostId: string): HostUsage {
 const hosts: HostSummary[] = [
   { id: 'mac', name: 'MacBook', isLocal: true, state: 'connected', appVersion: '1.4.310', verified: true },
   { id: 'mini', name: 'Mac mini', isLocal: false, state: 'connected', appVersion: '1.4.295', verified: true },
+  {
+    id: 'win',
+    name: 'Windows PC',
+    isLocal: false,
+    state: 'connected',
+    appVersion: '1.4.314',
+    verified: true,
+    daemon: { state: 'connected' },
+  },
 ]
 const trees: Record<string, TreeRepo[]> = {
   mac: [
@@ -106,6 +116,38 @@ const trees: Record<string, TreeRepo[]> = {
       id: 'st',
       name: 'st',
       worktrees: [{ id: 's-main', branch: 'master', isMain: true, displayName: 'master', terminals: [] }],
+    },
+  ],
+  win: [
+    {
+      id: 'app',
+      name: 'app',
+      worktrees: [
+        {
+          id: 'w-main',
+          branch: 'main',
+          isMain: true,
+          displayName: 'main',
+          terminals: [
+            { id: 'krill:w1', title: 'PowerShell' },
+            { id: 'krill:w2', title: 'pnpm test', ended: true },
+          ],
+        },
+      ],
+    },
+    {
+      id: 'krill',
+      name: 'krill',
+      kind: 'krill',
+      worktrees: [
+        {
+          id: 'krill:old',
+          branch: '',
+          isMain: false,
+          displayName: 'old',
+          terminals: [{ id: 'krill:w3', title: 'claude' }],
+        },
+      ],
     },
   ],
 }
@@ -318,6 +360,9 @@ function mockWorkflows(members: Member[]): WorkflowsSnapshot {
 }
 
 /** device=true면 등록한 폰처럼 보인다(?mock=1&device=1). */
+/** 가짜 VAPID 공개키(65바이트). */
+const MOCK_VAPID = 'B' + 'A'.repeat(86)
+
 export function createMockClient(device = false): KrillClient {
   const listeners = new Set<(m: ServerMessage) => void>()
   let n = 10
@@ -345,14 +390,32 @@ export function createMockClient(device = false): KrillClient {
     keepPhoneSize: false,
     restoreMinutes: 5,
   }
+  let cloudflare: CloudflareStatus = { enabled: false, tokenSet: false, state: 'off' }
   let devices: DeviceSummary[] = [{ id: 'd1', name: 'iPhone', createdAt: 1, lastSeenAt: 1 }]
   const emit = (m: ServerMessage) => setTimeout(() => listeners.forEach((l) => l(m)), 0)
+  let pushOn = false
   return {
     ...createMockGit(),
     devices: createMockDevices(),
     settings: {
       get: async () => settings,
       patch: async (p) => (settings = mergeSettings(settings, p)),
+    },
+    // 시안 화면에는 데스크톱 통로가 없어 브라우저 탭이 생기지 않는다.
+    browser: {
+      open: async (url) => ({ id: 'me-p1', url, title: '', loading: false, canGoBack: false }),
+      navigate: async () => {},
+      back: async () => {},
+      reload: async () => {},
+      close: async () => {},
+      finishSpace: async () => {},
+    },
+    push: {
+      // 가짜 API: 구독만 기억한다(실제 푸시는 보내지 않는다).
+      status: async () => ({ publicKey: MOCK_VAPID, subscribed: pushOn }),
+      subscribe: async () => ({ publicKey: MOCK_VAPID, subscribed: (pushOn = true) }),
+      unsubscribe: async () => ({ publicKey: MOCK_VAPID, subscribed: (pushOn = false) }),
+      test: async () => {},
     },
     usage: async (hostId) => mockUsage(hostId),
     workflows: {
@@ -539,6 +602,7 @@ export function createMockClient(device = false): KrillClient {
     addHost: async (name) => ({ id: `x${++n}`, name, isLocal: false, state: 'connecting' }),
     addLocalHost: async (name) => ({ id: 'mac', name, isLocal: true, state: 'connected' }),
     removeHost: async () => undefined,
+    daemon: { link: async () => undefined, unlink: async () => undefined },
     send: (m: ClientMessage) => {
       if (m.type === 'agent.attach')
         emit({
@@ -593,6 +657,7 @@ export function createMockClient(device = false): KrillClient {
           serialized: 'user@host st % ',
           cols: m.cols,
           rows: m.rows,
+          ...(m.terminalId.startsWith('krill:') ? { answered: true as const, gap: true as const } : {}),
         })
     },
     onMessage: (l) => {
@@ -622,6 +687,14 @@ export function createMockClient(device = false): KrillClient {
       devices: async () => devices,
       revoke: async (id) => {
         devices = devices.filter((d) => d.id !== id)
+      },
+      cloudflare: async () => cloudflare,
+      patchCloudflare: async ({ token, ...p }) => {
+        const c = { ...cloudflare, ...p, ...(token ? { tokenSet: true } : {}) }
+        cloudflare = c.enabled
+          ? { ...c, state: 'ok', url: `https://${c.hostname}`, port: 47802 }
+          : { ...c, state: 'off' }
+        return cloudflare
       },
     },
   }

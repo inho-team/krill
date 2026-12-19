@@ -1,0 +1,5 @@
+export { HostRefused } from './host/client.js'
+export { SessionManager, type SessionInfo, type SessionSink } from './session-manager.js'
+export type { Checkpoint } from './session-log.js'
+export { startDaemon, type DaemonOptions } from './daemon.js'
+export type { Shell } from './shells.js'

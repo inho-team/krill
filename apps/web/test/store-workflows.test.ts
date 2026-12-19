@@ -67,3 +67,15 @@ test('실패하면 알리고 다시 던진다', async () => {
   await expect(store.setWorkflowOn('w1', true)).rejects.toThrow(/p1/)
   expect(store.get().notices.at(-1)?.message).toContain('p1')
 })
+
+test('alert는 onAlert 구독자에게 간다', () => {
+  const f = fakeClient()
+  const store = createKrillStore(f.client)
+  store.start()
+  const got: string[] = []
+  const off = store.onAlert((a) => got.push(`${a.kind}:${a.name}`))
+  f.emit({ v: 1, type: 'alert', alert: { kind: 'needsYou', name: 'Seoha', tag: 's' } })
+  off()
+  f.emit({ v: 1, type: 'alert', alert: { kind: 'workDone', name: 'Seoha', tag: 's' } })
+  expect(got).toEqual(['needsYou:Seoha'])
+})

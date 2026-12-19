@@ -7,6 +7,7 @@ import {
   CloseIcon,
   DotsIcon,
   FileIcon,
+  GlobeIcon,
   PhoneIcon,
   PlusIcon,
   SplitIcon,
@@ -15,10 +16,15 @@ import {
 
 export function tabTitle(tab: Tab): string {
   if (tab.kind === 'file') return `${tab.path.split('/').at(-1) ?? tab.path}${tab.diff ? ' (diff)' : ''}`
-  return tab.kind === 'agent' || tab.kind === 'device' ? tab.title : (tab.panes[0]?.title ?? '')
+  return tab.kind === 'terminal' ? (tab.panes[0]?.title ?? '') : tab.title
 }
 
-const tabHost = (tab: Tab) => (tab.kind === 'terminal' ? (tab.panes[0]?.hostId ?? '') : tab.hostId)
+const tabHost = (tab: Tab) =>
+  tab.kind === 'terminal'
+    ? (tab.panes[0]?.hostId ?? '')
+    : tab.kind === 'browser' || tab.kind === 'space'
+      ? ''
+      : tab.hostId
 
 /** 에이전트 탭 점 색: 도움 필요는 빨강, 일하는 중은 강조색, 나머지는 점 없음. */
 export function dotColor(status: AgentStatus | undefined): string | undefined {
@@ -32,6 +38,8 @@ export const TabIcon = ({ tab, size }: { tab: Tab; size: number }) =>
     <AgentIcon size={size} />
   ) : tab.kind === 'file' ? (
     <FileIcon size={size} />
+  ) : tab.kind === 'browser' || tab.kind === 'space' ? (
+    <GlobeIcon size={size} />
   ) : tab.kind === 'device' ? (
     <PhoneIcon size={size} />
   ) : (
@@ -105,7 +113,7 @@ export function TabRow(props: Props) {
       <div role="tablist" style={{ display: 'flex', alignItems: 'stretch', minWidth: 0, overflow: 'hidden' }}>
         {tabs.map((tab) => {
           const on = tab.id === activeTabId
-          const name = tabTitle(tab)
+          const name = tabTitle(tab) || t('browser.newTab')
           const host = hostNames[tabHost(tab)]
           const dot = dotColor(agentStatus[tab.id])
           return (
@@ -280,7 +288,7 @@ export function TabRow(props: Props) {
                     whiteSpace: 'nowrap',
                   }}
                 >
-                  {tabTitle(tab)}
+                  {tabTitle(tab) || t('browser.newTab')}
                 </span>
               </button>
             ))}

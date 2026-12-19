@@ -8,6 +8,8 @@ krill은 각 기기에서 켜 둔 orca 앱을 한 화면으로 묶고 폰 브라
 | --- | --- |
 | `packages/protocol` | krill API 타입(서버·화면 공용, zod) |
 | `packages/orca-client` | orca 연결기(orca MIT 코드 + 적합성 시험, 출처 고지 `NOTICE.md`) |
+| `packages/cli` | `krill` 명령과 에이전트 스킬 본문·설치용 안내문 |
+| `packages/daemon` | Windows 터미널 데몬(orca Rust 호스트 + 세션·기록, 출처 고지 `NOTICE.md`) |
 | `packages/server` | krill 서버(웹 서버, 번역, SQLite) |
 | `apps/desktop` | Electron 앱(main에서 서버 실행, 트레이) |
 | `apps/web` | React 웹 UI(Vite) |

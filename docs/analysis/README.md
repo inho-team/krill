@@ -31,7 +31,19 @@ krill을 처음부터 다시 설계하기 전에 사용자 시안과 참고 저�
 | [17-b5-pwa.md](17-b5-pwa.md) | B5 PWA 점검(서비스 워커 캐시 범위, 연결 안 됨 화면, 실제 Tailscale 에뮬레이션 확인) |
 | [17-b6-tickets.md](17-b6-tickets.md) | B6 티켓·칸반 점검(팀원에게 시키기 실제 e2e, 넣지 않은 시안 요소) |
 | [18-b7-workflows.md](18-b7-workflows.md) | B7 워크플로우 점검(편집기·실행기, 에이전트 단계 실제 e2e, 최종 리뷰 반영) |
-| [23-emulator.md](23-emulator.md) | 시뮬레이터·에뮬레이터 칸 점검(실제 e2e, 로컬·원격 측정, 폰 자판, 실측으로 고친 것) |
+| [19-b8-web-push.md](19-b8-web-push.md) | B8 웹 푸시 점검(VAPID·aes128gcm 직접 구현, Android 에뮬레이터 실수신, 알림기) |
+| [20-b9-windows-desktop.md](20-b9-windows-desktop.md) | B9 Windows 데스크톱 점검(맥북 krill 원격 창, CI Windows 시험·설치본) |
+| [21-c1-cli-tickets.md](21-c1-cli-tickets.md) | C1 krill 명령·스킬(티켓) 점검(Claude 실제 확인, Codex는 사용 한도로 미확인) |
+| [22-b10-cloudflare.md](22-b10-cloudflare.md) | B10 Cloudflare 공개 점검(Access JWT로 막은 전용 포트, cloudflared, 설정 칸) |
+| [23-c2-cli-lookup.md](23-c2-cli-lookup.md) | C2 krill 명령·스킬(기기·워크트리·세션 조회) 점검 |
+| [24-d0-windows-daemon.md](24-d0-windows-daemon.md) | D0 Windows 터미널 데몬 시험(관문 결과, 서명·시작 방법 조건, 다른 ADE 조사) |
+| [25-d1-daemon.md](25-d1-daemon.md) | D1 데몬 세션 엔진 점검(다시 붙기·기록, 파일서버 확인, 커서 질의 응답) |
+| [26-browser-probe.md](26-browser-probe.md) | krill 브라우저 0단계 시험(숨은 페이지, 페이지 읽기, 로그인 일부, 쿠키 암호화) |
+| [27-browser-tabs.md](27-browser-tabs.md) | krill 브라우저 1단계(내 탭, 격리 공간, 수명, 메모리) |
+| [28-c3-cli-messages.md](28-c3-cli-messages.md) | C3 krill 명령·스킬(채팅 시작·메시지) 점검 |
+| [29-browser-agent.md](29-browser-agent.md) | krill 브라우저 2단계(에이전트의 읽기와 조작) 결과: `krill browser`, Claude 두 세션 동시 확인, 한계 |
+| [30-d2-daemon-link.md](30-d2-daemon-link.md) | D2 krill 데몬 원격 연결 점검(파일서버 실제 확인, 입력 지연, 함께 쓰기, 다시 붙기) |
+| [31-emulator.md](31-emulator.md) | 시뮬레이터·에뮬레이터 칸 점검(실제 e2e, 로컬·원격 측정, 폰 자판, 실측으로 고친 것) |
 
 ## 고정 커밋
 

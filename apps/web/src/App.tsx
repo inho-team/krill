@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { AgentStatus, TicketStatus, WhoAmI } from '@krill/protocol'
-import { useKrill, type KrillStore, type Tab } from './api/store.js'
+import { useKrill, worktreeOptions, type KrillStore, type Tab } from './api/store.js'
+import { browserErrorText } from './browser/BrowserPane.js'
 import { AgentsPanel } from './chrome/AgentsPanel.js'
 import { MemberDialog } from './team/MemberDialog.js'
 import { TeamDialog } from './team/TeamDialog.js'
@@ -79,11 +80,19 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
     void store.openTerminal(ref, worktreeTitle(store, ref)).catch(store.notify)
   }
 
+  const newBrowser = () => {
+    setMenuOpen(false)
+    void store.openBrowser().catch((e: unknown) => store.notify(new Error(browserErrorText(e, t))))
+  }
+
   // 데스크톱 앱 메뉴 명령. ⌘W는 활성 탭을 닫고, 탭이 없으면 창을 닫는다(앱은 트레이에 남음).
   useEffect(() =>
     window.krill?.onCommand?.((cmd) => {
       if (cmd === 'new-terminal') return newTerminal()
+      if (cmd === 'new-browser') return newBrowser()
       if (cmd === 'settings') return openSettings()
+      // 좁은 화면에서도 쓰므로 main.tsx가 맡는다.
+      if (cmd === 'reload') return
       const active = store.get().activeTabId
       if (active) store.closeTab(active)
       else window.close()
@@ -108,6 +117,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   )
   const allSessions = useMemo(() => Object.values(agents).flat(), [agents])
   const needsYou = allSessions.filter((s) => s.status === 'attention').length
+  const browserSpaces = useKrill(store, (s) => s.browserSpaces)
   const teams = useKrill(store, (s) => s.teams)
   const members = useKrill(store, (s) => s.members)
   /** 팀원 설정 대화상자: 팀원 id, 새 팀원이면 'new'. */
@@ -131,15 +141,11 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   }
   const spaces = useMemo(
     () =>
-      hosts.flatMap((h) =>
-        (trees[h.id] ?? []).flatMap((r) =>
-          r.worktrees.map((w) => ({
-            hostId: h.id,
-            worktreeId: w.id,
-            label: `${h.name} · ${r.name} · ${w.displayName}`,
-          })),
-        ),
-      ),
+      worktreeOptions(hosts, trees).map(({ hostId, worktreeId, host, repo, w }) => ({
+        hostId,
+        worktreeId,
+        label: `${host.name} · ${repo.name} · ${w.displayName}`,
+      })),
     [hosts, trees],
   )
   const openMember = (id: string) => {
@@ -263,6 +269,8 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               agents={agents}
               teams={teams}
               members={members}
+              spaces={browserSpaces}
+              onSpace={store.openSpace}
               onAttach={store.attachAgent}
               onMember={openMember}
               onEditMember={setEditing}
@@ -311,6 +319,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                     setMenuOpen(false)
                     setPickingDevice(true)
                   }}
+                  onBrowser={window.krill?.browser ? newBrowser : undefined}
                   available={selected ? (agentsAvailable[selected.hostId] ?? []) : []}
                   onStartAgent={startAgent}
                   running={running}
@@ -568,6 +577,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           lang={lang}
           onLang={(l) => onLang?.(l)}
           remote={store.client.remote}
+          daemon={store.client.daemon}
           onPairing={() => {
             setSettingsAt(undefined)
             setRemoteOpen(true)
@@ -618,7 +628,7 @@ function tabMenuItems(store: KrillStore, tab: Tab, t: ReturnType<typeof useI18n>
       { label: t('tabs.openInTerminal'), disabled: !tab.sessionId, run: () => store.openAgentTerminal(tab.id) },
       { label: t('tabs.closeSession'), danger: true, run: () => store.closeAgentSession(tab.id) },
     ]
-  if (tab.kind === 'file' || tab.kind === 'device') return []
+  if (tab.kind === 'file' || tab.kind === 'device' || tab.kind === 'browser' || tab.kind === 'space') return []
   const pane = tab.panes.at(-1)
   return pane ? [{ label: t('tabs.closeTerminal'), danger: true, run: () => store.closeTerminal(pane) }] : []
 }

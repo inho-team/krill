@@ -10,6 +10,7 @@ import type {
   HostSummary,
   HostUsage,
   KrillSettings,
+  CloudflareStatus,
   RemoteStatus,
   ServerMessage,
   SettingsPatch,
@@ -32,8 +33,14 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
   const treeCalls: string[] = []
   const state = { hosts: init.hosts ?? [], trees: init.trees ?? {} }
   const remoteCalls: string[] = []
-  const remote: { status: RemoteStatus; devices: DeviceSummary[] } = {
+  const remote: {
+    status: RemoteStatus
+    devices: DeviceSummary[]
+    cloudflare: CloudflareStatus
+    cloudflareFail?: string
+  } = {
     status: { enabled: false, tailscale: 'ok', keepPhoneSize: false, restoreMinutes: 5 },
+    cloudflare: { enabled: false, tokenSet: false, state: 'off' },
     devices: [{ id: 'd1', name: 'iPhone', createdAt: 1 }],
   }
   const gitCalls: { hostId: string; worktreeId: string; action: GitAction }[] = []
@@ -48,7 +55,15 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     settings: KrillSettings
     settingsFail?: Error
     usage: Record<string, HostUsage | Error>
-  } = { settings: DEFAULT_SETTINGS, usage: {} }
+    pushOn: boolean
+  } = { settings: DEFAULT_SETTINGS, usage: {}, pushOn: false }
+  const pushCalls: string[] = []
+  const browserCalls: string[] = []
+  const browserFail: { error?: Error } = {}
+  const browser = async (call: string) => {
+    browserCalls.push(call)
+    if (browserFail.error) throw browserFail.error
+  }
   const teamCalls: string[] = []
   const teams: TeamsSnapshot = { teams: [], members: [] }
   let nextId = 0
@@ -94,6 +109,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     addHost: async (name) => ({ id: 'new', name, isLocal: false, state: 'connecting' }),
     addLocalHost: async (name) => ({ id: 'local', name, isLocal: true, state: 'connecting' }),
     removeHost: async () => undefined,
+    daemon: { link: async () => undefined, unlink: async () => undefined },
     send: (m) => {
       sent.push(m)
     },
@@ -116,6 +132,17 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
       code: async () => {
         remoteCalls.push('code')
         return { code: 'ABCD2345', expiresAt: Date.now() + 300_000, url: 'https://mac.ts.net:47843/pair?code=ABCD2345' }
+      },
+      cloudflare: async () => remote.cloudflare,
+      patchCloudflare: async (p) => {
+        remoteCalls.push(`cf:${JSON.stringify(p)}`)
+        if (remote.cloudflareFail) throw new Error(remote.cloudflareFail)
+        const { token, ...rest } = p
+        const c = { ...remote.cloudflare, ...rest, ...(token ? { tokenSet: true } : {}) }
+        remote.cloudflare = c.enabled
+          ? { ...c, state: 'ok', url: `https://${c.hostname}`, port: 47802 }
+          : { ...c, state: 'off' }
+        return remote.cloudflare
       },
       devices: async () => remote.devices,
       revoke: async (id) => {
@@ -158,6 +185,33 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
       read: async (_h, _w, path) => {
         reads.push(`read:${path}`)
         return { path, content: `# ${path}\n`, truncated: path.startsWith('big'), size: 9 }
+      },
+    },
+    browser: {
+      open: async (url) => {
+        await browser(`open ${url}`)
+        return { id: 'me-p1', url, title: '', loading: true, canGoBack: false }
+      },
+      navigate: (id, url) => browser(`navigate ${id} ${url}`),
+      back: (id) => browser(`back ${id}`),
+      reload: (id) => browser(`reload ${id}`),
+      close: (id) => browser(`close ${id}`),
+      finishSpace: (id) => browser(`finish ${id}`),
+    },
+    push: {
+      status: async () => ({ publicKey: 'B' + 'A'.repeat(86), subscribed: ext.pushOn }),
+      subscribe: async () => {
+        pushCalls.push('subscribe')
+        ext.pushOn = true
+        return { publicKey: 'B' + 'A'.repeat(86), subscribed: true }
+      },
+      unsubscribe: async () => {
+        pushCalls.push('unsubscribe')
+        ext.pushOn = false
+        return { publicKey: 'B' + 'A'.repeat(86), subscribed: false }
+      },
+      test: async () => {
+        pushCalls.push('test')
       },
     },
     settings: {
@@ -320,6 +374,9 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     workflowFail,
     settingsCalls,
     usageCalls,
+    pushCalls,
+    browserCalls,
+    browserFail,
     get settings() {
       return ext.settings
     },

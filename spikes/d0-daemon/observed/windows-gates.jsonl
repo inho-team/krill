@@ -1,0 +1,16 @@
+{"condition": "번들 ConPTY, 전체", "gate": "first-prompt", "pass": true, "ms": 13770, "detail": {"max": 1582, "times": [1429, 1289, 1292, 1339, 1370, 1295, 1250, 1365, 1304, 1582], "systemConpty": false}}
+{"condition": "번들 ConPTY, 전체", "gate": "close-tree", "pass": true, "ms": 5534, "detail": {"childStarted": true, "gone": true}}
+{"condition": "번들 ConPTY, 전체", "gate": "swap-version", "pass": true, "ms": 5629, "detail": {"samePid": true, "input": true}}
+{"condition": "번들 ConPTY, 전체", "gate": "reattach", "pass": true, "ms": 6458, "detail": {"samePid": true, "gap": false, "gapLines": 1, "input": true, "sameHost": true, "systemConpty": false}}
+{"condition": "번들 ConPTY, 전체", "gate": "korean", "pass": true, "ms": 6417, "detail": {"direct": true, "piped": true, "folder": true}}
+{"condition": "번들 ConPTY, 전체", "gate": "second-daemon", "pass": true, "ms": 6505, "detail": {"rejected": true, "firstWorks": true}}
+{"condition": "번들 ConPTY, 전체", "gate": "ctrl-c", "pass": true, "ms": 7565, "detail": {"sleep": 412, "native": 365}}
+{"condition": "번들 ConPTY, 전체", "gate": "launcher-exit", "pass": true, "ms": 9908, "detail": {"alive": {"daemon": true, "host": true, "shell": true}, "daemonAlive": true, "hostAlive": true, "samePid": true, "input": true}}
+{"condition": "번들 ConPTY, 전체", "gate": "leak", "pass": true, "ms": 26182, "detail": {"total": 200, "stuck": 0, "before": 0, "after": 0, "names": {}, "hostRssMb": [5, 7]}}
+{"condition": "내장 ConPTY", "gate": "first-prompt", "pass": true, "ms": 13296, "detail": {"max": 1442, "times": [1442, 1325, 1261, 1305, 1247, 1275, 1385, 1323, 1288, 1252], "systemConpty": true}}
+{"condition": "내장 ConPTY", "gate": "korean", "pass": true, "ms": 4945, "detail": {"direct": true, "piped": true, "folder": true}}
+{"condition": "내장 ConPTY", "gate": "reattach", "pass": true, "ms": 5734, "detail": {"samePid": true, "gap": false, "gapLines": 1, "input": true, "sameHost": true, "systemConpty": true}}
+{"condition": "내장 ConPTY", "gate": "ctrl-c", "pass": true, "ms": 6585, "detail": {"sleep": 372, "native": 281}}
+{"condition": "내장 ConPTY", "gate": "leak", "pass": true, "ms": 26319, "detail": {"total": 200, "stuck": 0, "before": 0, "after": 0, "names": {}, "hostRssMb": [5, 6]}}
+{"condition": "orca 터미널 안에서 시작 → 터미널 닫음", "gate": "resume", "pass": false, "detail": {"daemonAlive": false, "hostAlive": false, "samePid": false, "input": false}}
+{"condition": "WMI로 시작 → orca 터미널 닫음", "gate": "resume", "pass": true, "detail": {"daemonAlive": true, "hostAlive": true, "samePid": true, "input": true}}
