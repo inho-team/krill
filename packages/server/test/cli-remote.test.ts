@@ -204,7 +204,8 @@ test('스위치는 바로 듣고, 해제하면 기다리던 요청도 끊긴다'
   let asked = () => {}
   const waiting = new Promise<void>((r) => (asked = r))
   const t = await start({ orca: { waitForAgent: () => (asked(), new Promise(() => {})) } })
-  await t.add('other', '0')
+  // 다른 기기의 등록이 남아 있어 문은 닫히지 않는다.
+  const other = await t.claim(await t.add('other', '0'))
   const mini = await t.add('mini', '1')
   const { token } = await t.claim(mini)
   const base = t.base()
@@ -216,7 +217,9 @@ test('스위치는 바로 듣고, 해제하면 기다리던 요청도 끊긴다'
 
   const wait = t.ask(base, token, 'GET', `/cli/v1/requests/${body.requestId}/wait?timeoutMs=50000&host=mini`)
   await Promise.all([waiting.then(() => t.ui('DELETE', `/api/v1/hosts/${mini}/cli`)), expect(wait).rejects.toThrow()])
-  expect(await t.devices()).toEqual([])
+  expect(await t.devices()).toMatchObject([{ hostId: other.hostId }])
+  expect((await t.ask(base, token, 'GET', '/cli/v1/hosts')).status).toBe(401)
+  expect((await t.ask(base, other.token, 'GET', '/cli/v1/hosts')).status).toBe(200)
 })
 
 test('다시 설치해도 문을 새로 열지 않고 앞 토큰만 끊는다', async () => {
