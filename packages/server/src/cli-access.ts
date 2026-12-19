@@ -85,9 +85,8 @@ export function mountCliRoutes(
   cli.post('/tickets', async (c) => {
     const input = await body(c, CliTicketCreate)
     if (!input.success) return fail(c, 400, 'bad_request', why(input.error))
-    tickets.create(input.data)
-    // 번호는 늘기만 하므로 방금 만든 티켓이 마지막이다.
-    return c.json({ ticket: view(all().at(-1)!) })
+    // 새 티켓은 돌려받은 목록의 맨 끝에 있다.
+    return c.json({ ticket: view(tickets.create(input.data).tickets.at(-1)!) })
   })
   cli.on(['GET', 'PATCH'], '/tickets/:key', async (c) => {
     const n = parseTicketKey(c.req.param('key'))

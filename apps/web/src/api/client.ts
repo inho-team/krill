@@ -3,6 +3,9 @@ import type {
   TicketInput,
   TicketPatch,
   TicketsSnapshot,
+  WorkflowInput,
+  WorkflowScope,
+  WorkflowsSnapshot,
   FileContent,
   FileEntry,
   GitAction,
@@ -86,6 +89,16 @@ export interface KrillClient {
     create(input: TicketInput): Promise<TicketsSnapshot>
     patch(id: string, patch: TicketPatch): Promise<TicketsSnapshot>
     delete(id: string): Promise<TicketsSnapshot>
+  }
+  /** 워크플로우와 실행. 바꾸면 전체 스냅샷이 돌아온다. */
+  workflows: {
+    list(): Promise<WorkflowsSnapshot>
+    ensure(scope: WorkflowScope, ownerId: string): Promise<WorkflowsSnapshot>
+    save(id: string, input: WorkflowInput): Promise<WorkflowsSnapshot>
+    setOn(id: string, on: boolean): Promise<WorkflowsSnapshot>
+    run(id: string): Promise<WorkflowsSnapshot>
+    decide(runId: string, option: string): Promise<WorkflowsSnapshot>
+    cancel(runId: string): Promise<WorkflowsSnapshot>
   }
 }
 
@@ -266,6 +279,19 @@ export function createHttpClient(base = location.origin, token = sessionToken())
       create: (input) => call('/api/v1/tickets', { method: 'POST', body: JSON.stringify(input) }),
       patch: (id, p) => call(`/api/v1/tickets/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(p) }),
       delete: (id) => call(`/api/v1/tickets/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    },
+    workflows: {
+      list: () => call('/api/v1/workflows'),
+      ensure: (scope, ownerId) =>
+        call('/api/v1/workflows/ensure', { method: 'POST', body: JSON.stringify({ scope, ownerId }) }),
+      save: (id, input) =>
+        call(`/api/v1/workflows/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(input) }),
+      setOn: (id, on) =>
+        call(`/api/v1/workflows/${encodeURIComponent(id)}/on`, { method: 'POST', body: JSON.stringify({ on }) }),
+      run: (id) => call(`/api/v1/workflows/${encodeURIComponent(id)}/run`, { method: 'POST' }),
+      decide: (runId, option) =>
+        call(`/api/v1/runs/${encodeURIComponent(runId)}/decide`, { method: 'POST', body: JSON.stringify({ option }) }),
+      cancel: (runId) => call(`/api/v1/runs/${encodeURIComponent(runId)}/cancel`, { method: 'POST' }),
     },
   }
 }

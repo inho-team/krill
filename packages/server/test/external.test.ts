@@ -349,4 +349,6 @@ test('phone can create teams, members and tickets and move tickets', async () =>
   const id = ((await r.json()) as { tickets: { id: string }[] }).tickets[0]!.id
   const moved = await post(`/api/v1/tickets/${id}`, { status: 'review' }, 'PATCH')
   expect(((await moved.json()) as { tickets: { status: string }[] }).tickets[0]!.status).toBe('review')
+  const wf = await post('/api/v1/workflows/ensure', { scope: 'member', ownerId: m.members[0]!.id })
+  expect(((await wf.json()) as { workflows: { name: string }[] }).workflows[0]!.name).toBe('Personal routine')
 })
