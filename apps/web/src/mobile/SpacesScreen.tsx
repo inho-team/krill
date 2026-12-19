@@ -126,56 +126,62 @@ export function SpacesScreen({ store, onOpen, onNewTab, onSettings, gitChanges =
                   >
                     {repo.name.slice(0, 1).toUpperCase()}
                   </span>
-                  <span style={{ fontSize: 15, fontWeight: 600 }}>{repo.name}</span>
+                  <span style={{ fontSize: 15, fontWeight: 600 }}>
+                    {repo.kind === 'krill' ? t('space.krillTerminals') : repo.name}
+                  </span>
                 </div>
                 {repo.worktrees.map((wt) => {
                   const ref = { hostId: host.id, worktreeId: wt.id }
                   const sessions = (agents[host.id] ?? []).filter((s) => s.worktreeId === wt.id)
                   return (
                     <div key={wt.id} data-kind="worktree">
-                      <div style={{ display: 'flex', alignItems: 'center', borderTop: '1px solid var(--line)' }}>
-                        <span
-                          style={{
-                            flex: 1,
-                            minWidth: 0,
-                            height: 46,
-                            padding: '0 0 0 14px',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 8,
-                          }}
-                        >
-                          {wt.isMain ? <DefaultBranchIcon size={15} /> : <WorktreeIcon size={15} />}
+                      {repo.kind !== 'krill' && (
+                        <div style={{ display: 'flex', alignItems: 'center', borderTop: '1px solid var(--line)' }}>
                           <span
-                            className="mono"
                             style={{
-                              fontSize: 12.5,
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                              whiteSpace: 'nowrap',
-                              fontWeight: wt.isMain ? 600 : 400,
+                              flex: 1,
+                              minWidth: 0,
+                              height: 46,
+                              padding: '0 0 0 14px',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 8,
                             }}
                           >
-                            {wt.displayName}
+                            {wt.isMain ? <DefaultBranchIcon size={15} /> : <WorktreeIcon size={15} />}
+                            <span
+                              className="mono"
+                              style={{
+                                fontSize: 12.5,
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                                fontWeight: wt.isMain ? 600 : 400,
+                              }}
+                            >
+                              {wt.displayName}
+                            </span>
                           </span>
-                        </span>
-                        <IconButton
-                          label={t('mobile.newTab')}
-                          onClick={() => {
-                            store.selectWorktree(ref)
-                            onNewTab(ref)
-                          }}
-                          style={{ color: 'var(--text4)' }}
-                        >
-                          <PlusIcon size={16} />
-                        </IconButton>
-                      </div>
+                          <IconButton
+                            label={t('mobile.newTab')}
+                            onClick={() => {
+                              store.selectWorktree(ref)
+                              onNewTab(ref)
+                            }}
+                            style={{ color: 'var(--text4)' }}
+                          >
+                            <PlusIcon size={16} />
+                          </IconButton>
+                        </div>
+                      )}
                       {wt.terminals.map((term) => (
                         <button
                           key={term.id}
                           data-terminal-id={term.id}
+                          data-ended={term.ended}
+                          title={term.ended && t('term.endedTip')}
                           onClick={() => {
-                            store.selectWorktree(ref)
+                            if (repo.kind !== 'krill') store.selectWorktree(ref)
                             store.attachTerminal(host.id, term.id, term.title || 'zsh')
                             onOpen()
                           }}
@@ -189,6 +195,7 @@ export function SpacesScreen({ store, onOpen, onNewTab, onSettings, gitChanges =
                             textAlign: 'left',
                             borderTop: '1px solid var(--line)',
                             color: 'var(--text2)',
+                            opacity: term.ended ? 0.55 : undefined,
                           }}
                         >
                           <TerminalIcon size={15} />

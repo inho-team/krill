@@ -13,10 +13,11 @@ import {
   type TicketsSnapshot,
   type WorkflowsSnapshot,
 } from '@krill/protocol'
-import { OrcaRpcError, type OrcaConnection } from '@krill/orca-client'
 import { WebSocketServer, type WebSocket } from 'ws'
 import type { AgentRelay } from './agent-relay.js'
 import type { AgentStatusWatcher } from './agent-status.js'
+import { deviceSocket } from './device-ws.js'
+import type { DeviceService } from './devices.js'
 import type { BrowserService } from './browser.js'
 import type { HostsService } from './hosts-service.js'
 import type { TeamsService } from './teams.js'
@@ -24,19 +25,24 @@ import type { TicketsService } from './tickets.js'
 import type { WorkflowsService } from './workflows.js'
 import { sameToken, toApiError } from './http.js'
 import { InputQueue } from './input-queue.js'
-import { PHONE_CLIENT_ID, type FitEvent, type PhoneFit } from './phone-fit.js'
+import { type FitEvent, type PhoneFit } from './phone-fit.js'
 import type { OrcaDeps } from './orca-deps.js'
 import type { TerminalRelay, Viewer } from './terminal-relay.js'
+import { isDaemonTerminal } from './daemon-links.js'
+import type { Terminals } from './terminals.js'
 
 export type WsOptions = {
   hosts: HostsService
   relay: TerminalRelay
+  terminals: Terminals
   agents: AgentRelay
   watcher: AgentStatusWatcher
   phoneFit: PhoneFit
   teams: TeamsService
   tickets: TicketsService
   workflows: WorkflowsService
+  /** 기기 칸. 있으면 /api/v1/device-ws도 받는다. */
+  devices?: DeviceService
   /** 알림기('alert' 이벤트). 화면에 그대로 전한다. */
   alerts?: EventEmitter
   /** 내 브라우저 탭. 로컬 서버의 처리기에만 넘기고, 로컬 창에만 보낸다. */
@@ -45,7 +51,6 @@ export type WsOptions = {
   /** 업그레이드 요청을 누가 보냈는지. undefined면 401. */
   authorize: (req: IncomingMessage, url: URL) => WsIdentity | undefined
   allowedOrigins: () => string[]
-  clientId: string
   log: (line: string) => void
 }
 
@@ -57,7 +62,10 @@ export const sessionTokenAuth =
   (_req: IncomingMessage, url: URL): WsIdentity | undefined =>
     sameToken(url.searchParams.get('token') ?? undefined, token) ? { kind: 'local' } : undefined
 
-/** /api/v1/ws 업그레이드를 받는다. 인증(로컬 토큰 또는 기기 쿠키)과 Origin(브라우저가 보낼 때)을 확인한다. */
+/**
+ * /api/v1/ws와 /api/v1/device-ws 업그레이드를 받는다. 두 경로 모두 인증(로컬 토큰 또는 기기 쿠키)과
+ * Origin(브라우저가 보낼 때)을 같은 방식으로 확인하고, 기기를 해제하면 둘 다 4401로 끊는다.
+ */
 export function createWsHandler(opts: WsOptions) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 2 * 1024 * 1024 })
   // 기기를 해제하면 그 기기의 열린 화면을 끊는다.
@@ -70,7 +78,8 @@ export function createWsHandler(opts: WsOptions) {
 
   const handleUpgrade = (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     const url = new URL(req.url ?? '/', 'http://localhost')
-    if (url.pathname !== '/api/v1/ws') return reject(socket, 404, 'Not Found')
+    const devicePath = url.pathname === '/api/v1/device-ws' && opts.devices !== undefined
+    if (url.pathname !== '/api/v1/ws' && !devicePath) return reject(socket, 404, 'Not Found')
     const who = opts.authorize(req, url)
     if (!who) return reject(socket, 401, 'Unauthorized')
     const origin = req.headers.origin
@@ -88,7 +97,8 @@ export function createWsHandler(opts: WsOptions) {
           if (set.size === 0 && deviceSockets.get(who.id) === set) deviceSockets.delete(who.id)
         })
       }
-      session(ws, who)
+      if (devicePath) deviceSocket(ws, opts.devices!, url.searchParams.get('session'), () => revoked.has(ws))
+      else session(ws, who)
     })
   }
 
@@ -160,8 +170,8 @@ export function createWsHandler(opts: WsOptions) {
     const handle = async (m: ClientMessage) => {
       switch (m.type) {
         case 'terminal.open': {
-          const { handle } = await opts.deps.createTerminal(opts.hosts.connection(m.hostId), m.worktreeId, m.title)
-          send({ v: 1, type: 'terminal.opened', reqId: m.reqId, hostId: m.hostId, terminalId: handle })
+          const terminalId = await opts.terminals.open(m.hostId, m.worktreeId, m.title)
+          send({ v: 1, type: 'terminal.opened', reqId: m.reqId, hostId: m.hostId, terminalId })
           return
         }
         case 'terminal.attach': {
@@ -171,10 +181,18 @@ export function createWsHandler(opts: WsOptions) {
           const phone = m.phone === true || device
           if (phone) phoneTerms.add(k)
           else phoneTerms.delete(k)
+          const daemon = isDaemonTerminal(m.terminalId)
+          if (daemon) {
+            // 데몬의 스냅샷은 그때 크기로 온다. 크기를 먼저 맞추고 붙는다.
+            if (phone) await opts.phoneFit.attach(viewer, m.hostId, m.terminalId, { cols: m.cols, rows: m.rows })
+            else await opts.terminals.viewport(m.hostId, m.terminalId, m.cols, m.rows)
+            if (closed || attachGen.get(k) !== gen) return
+          }
           await opts.relay.attach(viewer, m.hostId, m.terminalId, m.cols, m.rows)
           if (closed || attachGen.get(k) !== gen) return
-          if (phone) await opts.phoneFit.attach(viewer, m.hostId, m.terminalId, { cols: m.cols, rows: m.rows })
-          else {
+          if (phone && !daemon)
+            await opts.phoneFit.attach(viewer, m.hostId, m.terminalId, { cols: m.cols, rows: m.rows })
+          else if (!phone) {
             const fit = opts.phoneFit.state(m.hostId, m.terminalId)
             if (fit) send({ v: 1, type: 'terminal.fit', ...fit })
           }
@@ -187,9 +205,8 @@ export function createWsHandler(opts: WsOptions) {
           const k = `${m.hostId}\u0000${m.terminalId}`
           let q = inputs.get(k)
           if (!q) {
-            const conn = opts.hosts.connection(m.hostId)
             q = new InputQueue(
-              (data) => sendInputWithFallback(opts.deps, conn, m.terminalId, data, opts.clientId),
+              (data) => opts.terminals.input(m.hostId, m.terminalId, data),
               (e) => fail(e),
             )
             inputs.set(k, q)
@@ -200,7 +217,7 @@ export function createWsHandler(opts: WsOptions) {
         case 'terminal.resize':
           if (phoneTerms.has(`${m.hostId}\u0000${m.terminalId}`))
             return opts.phoneFit.resize(viewer, m.hostId, m.terminalId, { cols: m.cols, rows: m.rows })
-          await opts.deps.updateViewport(opts.hosts.connection(m.hostId), m.terminalId, m.cols, m.rows, opts.clientId)
+          await opts.terminals.viewport(m.hostId, m.terminalId, m.cols, m.rows)
           return
         case 'terminal.detach': {
           const k = `${m.hostId}\u0000${m.terminalId}`
@@ -212,7 +229,7 @@ export function createWsHandler(opts: WsOptions) {
         }
         case 'terminal.close':
           opts.relay.detach(viewer, m.hostId, m.terminalId)
-          await opts.deps.closeTerminal(opts.hosts.connection(m.hostId), m.terminalId)
+          await opts.terminals.close(m.hostId, m.terminalId)
           return
         default:
           await handleAgent(m)
@@ -345,27 +362,4 @@ export function resumeCommand(agent: string, providerId: string): string | undef
   if (agent === 'claude') return `claude --resume ${providerId}`
   if (agent === 'codex') return `codex resume ${providerId}`
   return undefined
-}
-
-/**
- * 입력은 desktop client로 보낸다(세 기기 모두 폰 크기 중에도 desktop을 받고 mobile은 거절, B1c 적합성).
- * 거절되면 orca 버전마다 다를 수 있어 mobile로 한 번 더 보낸다. 둘 다 거절되면 처음 오류를 올린다.
- */
-async function sendInputWithFallback(
-  deps: OrcaDeps,
-  conn: OrcaConnection,
-  terminalId: string,
-  data: string,
-  clientId: string,
-): Promise<void> {
-  try {
-    await deps.sendInput(conn, terminalId, data, { id: clientId, type: 'desktop' })
-  } catch (first) {
-    if (!(first instanceof OrcaRpcError)) throw first
-    try {
-      await deps.sendInput(conn, terminalId, data, { id: PHONE_CLIENT_ID, type: 'mobile' })
-    } catch {
-      throw first
-    }
-  }
 }

@@ -31,6 +31,7 @@ import {
 } from './remote.js'
 import { pathToFileURL } from 'node:url'
 import { buildMenu } from './menu.js'
+import { scrcpyJarPath } from './scrcpy-jar.js'
 import { desktopAlerts } from './notify.js'
 import { createTray, type TrayHost } from './tray.js'
 import { loadState, MIN_SIZE, restoreState, saveState } from './window-state.js'
@@ -220,6 +221,7 @@ void app.whenReady().then(async () => {
     dataDir: app.getPath('userData'),
     sessionToken,
     webRoot: webRoot(),
+    scrcpyJarPath: scrcpyJarPath({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, here }),
     alertLang: () => (ko() ? 'ko' : 'en'),
     onAlert: alerts,
     ...(browser ? { browser } : {}),

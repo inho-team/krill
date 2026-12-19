@@ -38,6 +38,11 @@ export class Screen {
     this.terminal.write('', () => this.terminal.onData(reply))
   }
 
+  /** 프로그램이 정한 창 제목. */
+  onTitle(listener: (title: string) => void): void {
+    this.terminal.onTitleChange(listener)
+  }
+
   /** 이번에 화면에 반영한 만큼을 돌려준다. 끝이 잘린 제어 문자는 나머지가 올 때 함께 반영한다. */
   write(data: Buffer): Buffer {
     const shown = this.gate.push(data)

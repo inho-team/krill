@@ -68,3 +68,33 @@ export { mapAgentItem, mapAgentSummary } from './agent-items.js'
 export { orcaGit, parseGitBranches, parseGitDiff, parseGitHistory, parseGitStatus, type OrcaGit } from './git.js'
 export { orcaFiles, type OrcaFiles } from './files.js'
 export { orcaUsage, parseUsage, type OrcaUsage } from './usage.js'
+export {
+  openTunnel,
+  TunnelOpenError,
+  TUNNEL_CAPABILITIES,
+  type OrcaTunnel,
+  type OpenTunnelOptions,
+  type TunnelSubscribe,
+} from './tunnel.js'
+export {
+  orcaEmulator,
+  parseAttach,
+  parseAvailability,
+  parseDevices,
+  type OrcaEmulator,
+  type OrcaEmuAttach,
+  type OrcaEmuAvailability,
+  type OrcaEmuBackend,
+  type OrcaEmuDevice,
+  type OrcaEmuOrientation,
+} from './emulator.js'
+export { AdbClient, AdbError } from './adb.js'
+export {
+  SCRCPY_JAR_SHA256,
+  defaultScrcpyJarPath,
+  startScrcpy,
+  type ScrcpyAdb,
+  type ScrcpyPacket,
+  type ScrcpySession,
+  type StartScrcpyOptions,
+} from './scrcpy.js'

@@ -39,7 +39,10 @@ function findConpty(): string {
 
 export const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
-export async function waitFor<T>(check: () => T | Promise<T>, ms = 20_000): Promise<T> {
+/** Windows CI에서는 PowerShell 여럿이 함께 뜨느라 첫 명령의 결과가 20초를 넘겨 나오기도 한다. */
+const WAIT_MS = win ? 60_000 : 20_000
+
+export async function waitFor<T>(check: () => T | Promise<T>, ms = WAIT_MS): Promise<T> {
   const until = Date.now() + ms
   for (;;) {
     try {
@@ -142,7 +145,7 @@ export async function spawnDriver(dir: string, files = driverFiles) {
 spawnDriver.running = new Set<{ kill(): Promise<void> }>()
 
 /** 스크롤백까지 화면 글자. 폭 때문에 꺾인 줄은 하나로 잇는다. */
-async function plainText({ serialized, cols, rows }: Checkpoint): Promise<string> {
+export async function plainText({ serialized, cols, rows }: Checkpoint): Promise<string> {
   const terminal = new xterm.Terminal({ cols, rows, scrollback: 5000, allowProposedApi: true })
   await new Promise<void>((r) => terminal.write(serialized, r))
   const buffer = terminal.buffer.active

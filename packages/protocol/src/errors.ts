@@ -34,6 +34,8 @@ export type ApiErrorCode =
   /** 화면에서 본 요청이 이미 끝났거나 바뀌었다. */
   | 'request_gone'
   | 'internal'
+  /** krill 데몬 연결(daemon_bad_code 등). */
+  | `daemon_${'bad_code' | 'not_tailnet' | 'refused' | 'unreachable'}`
 
 export type ApiError = {
   code: ApiErrorCode

@@ -1,7 +1,35 @@
 import { execFile } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
 export type Shell = { file: string; args: string[] }
+
+/** 설치 프로그램이 사용자 PATH에 등록하지 않기도 하는 도구 폴더. orca도 터미널에 더해 준다. */
+const TOOL_DIRS = [
+  '.local\\bin', // claude
+  'AppData\\Local\\Programs\\OpenAI\\Codex\\bin',
+  '.bun\\bin',
+  '.volta\\bin',
+  'AppData\\Local\\pnpm',
+  'AppData\\Local\\Yarn\\bin',
+]
+
+/** 새 터미널에 줄 환경 변수. Windows에서는 빠진 도구 폴더를 PATH 끝에 더한다. */
+export function shellEnv(
+  base: NodeJS.ProcessEnv = process.env,
+  platform: string = process.platform,
+  exists: (path: string) => boolean = existsSync,
+): NodeJS.ProcessEnv {
+  const env = { ...base, TERM: 'xterm-256color' }
+  const home = base.USERPROFILE
+  if (platform !== 'win32' || !home) return env
+  const key = Object.keys(base).find((k) => k.toUpperCase() === 'PATH') ?? 'Path'
+  const path = base[key] ?? ''
+  const plain = (dir: string) => dir.toLowerCase().replace(/\\+$/, '')
+  const known = new Set(path.split(';').map(plain))
+  const missing = TOOL_DIRS.map((dir) => `${home}\\${dir}`).filter((dir) => !known.has(plain(dir)) && exists(dir))
+  return { ...env, [key]: [...(path ? [path] : []), ...missing].join(';') }
+}
 
 const PROBE_TIMEOUT_MS = 10_000
 const UTF8 = '[Console]::InputEncoding=[Console]::OutputEncoding=$OutputEncoding=[Text.UTF8Encoding]::new($false)'

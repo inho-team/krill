@@ -1,4 +1,4 @@
-import type { HostSummary, TreeRepo } from '@krill/protocol'
+import type { HostSummary, TreeRepo, TreeTerminal } from '@krill/protocol'
 import { useEffect, useState } from 'react'
 import type { WorktreeRef } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
@@ -79,6 +79,9 @@ export function SpacesTree({ hosts, trees, selected, onSelectWorktree, onOpenTer
               repos.map((repo) => {
                 const repoKey = `r:${host.id}:${repo.id}`
                 const repoOpen = !closed[repoKey]
+                // 워크트리를 찾지 못한 krill 데몬 터미널 묶음이다. 터미널만 보인다.
+                const krill = repo.kind === 'krill'
+                const loose = krill ? repo.worktrees.flatMap((w) => w.terminals) : []
                 return (
                   <div key={repo.id} data-kind="repo" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                     <button
@@ -114,16 +117,28 @@ export function SpacesTree({ hosts, trees, selected, onSelectWorktree, onOpenTer
                       <span
                         style={{ fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
                       >
-                        {repo.name}
+                        {krill ? t('space.krillTerminals') : repo.name}
                       </span>
-                      <span
-                        className="mono"
-                        style={{ marginLeft: 'auto', flex: 'none', fontSize: 11, color: 'var(--muted)' }}
-                      >
-                        {t('space.trees', { count: repo.worktrees.length })}
-                      </span>
+                      {!krill && (
+                        <span
+                          className="mono"
+                          style={{ marginLeft: 'auto', flex: 'none', fontSize: 11, color: 'var(--muted)' }}
+                        >
+                          {t('space.trees', { count: repo.worktrees.length })}
+                        </span>
+                      )}
                     </button>
                     {repoOpen &&
+                      loose.map((term, ti) => (
+                        <TerminalRow
+                          key={term.id}
+                          term={term}
+                          guide={ti === loose.length - 1 ? '└ ' : '├ '}
+                          onOpen={() => onOpenTerminal(host.id, term.id, term.title)}
+                        />
+                      ))}
+                    {repoOpen &&
+                      !krill &&
                       repo.worktrees.map((wt, wi) => {
                         const lastWt = wi === repo.worktrees.length - 1
                         const isSel = selected?.hostId === host.id && selected.worktreeId === wt.id
@@ -210,44 +225,12 @@ export function SpacesTree({ hosts, trees, selected, onSelectWorktree, onOpenTer
                               </button>
                             </div>
                             {wt.terminals.map((term, ti) => (
-                              <button
+                              <TerminalRow
                                 key={term.id}
-                                className="row"
-                                data-kind="terminal"
-                                data-terminal-id={term.id}
-                                onClick={() => onOpenTerminal(host.id, term.id, term.title)}
-                                style={{
-                                  width: '100%',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  gap: 6,
-                                  height: 26,
-                                  padding: '0 8px 0 14px',
-                                  textAlign: 'left',
-                                }}
-                              >
-                                <span
-                                  className="mono"
-                                  style={{ fontSize: 12, color: 'var(--line4)', whiteSpace: 'pre', flex: 'none' }}
-                                >
-                                  {`${wt.isMain || lastWt ? '  ' : '│ '}${ti === wt.terminals.length - 1 ? '└ ' : '├ '}`}
-                                </span>
-                                <TerminalIcon size={13} style={{ color: 'var(--muted)' }} />
-                                <span
-                                  className="mono"
-                                  style={{
-                                    flex: 1,
-                                    minWidth: 0,
-                                    fontSize: 12,
-                                    color: 'var(--text3)',
-                                    whiteSpace: 'nowrap',
-                                    overflow: 'hidden',
-                                    textOverflow: 'ellipsis',
-                                  }}
-                                >
-                                  {term.title}
-                                </span>
-                              </button>
+                                term={term}
+                                guide={`${wt.isMain || lastWt ? '  ' : '│ '}${ti === wt.terminals.length - 1 ? '└ ' : '├ '}`}
+                                onOpen={() => onOpenTerminal(host.id, term.id, term.title)}
+                              />
                             ))}
                           </div>
                         )
@@ -259,6 +242,49 @@ export function SpacesTree({ hosts, trees, selected, onSelectWorktree, onOpenTer
         )
       })}
     </section>
+  )
+}
+
+function TerminalRow({ term, guide, onOpen }: { term: TreeTerminal; guide: string; onOpen(): void }) {
+  const { t } = useI18n()
+  return (
+    <button
+      className="row"
+      data-kind="terminal"
+      data-terminal-id={term.id}
+      data-ended={term.ended}
+      title={term.ended && t('term.endedTip')}
+      onClick={onOpen}
+      style={{
+        width: '100%',
+        display: 'flex',
+        alignItems: 'center',
+        gap: 6,
+        height: 26,
+        padding: '0 8px 0 14px',
+        textAlign: 'left',
+        opacity: term.ended ? 0.55 : undefined,
+      }}
+    >
+      <span className="mono" style={{ fontSize: 12, color: 'var(--line4)', whiteSpace: 'pre', flex: 'none' }}>
+        {guide}
+      </span>
+      <TerminalIcon size={13} style={{ color: 'var(--muted)' }} />
+      <span
+        className="mono"
+        style={{
+          flex: 1,
+          minWidth: 0,
+          fontSize: 12,
+          color: 'var(--text3)',
+          whiteSpace: 'nowrap',
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+        }}
+      >
+        {term.title}
+      </span>
+    </button>
   )
 }
 

@@ -1,0 +1,302 @@
+import { createServer, type Server, type ServerResponse } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { connect } from 'node:net'
+import { PassThrough, type Duplex } from 'node:stream'
+import {
+  TunnelOpenError,
+  type OrcaConnection,
+  type OrcaEmuAttach,
+  type OrcaEmuAvailability,
+  type OrcaEmuDevice,
+  type ScrcpyPacket,
+  type StartScrcpyOptions,
+} from '@krill/orca-client'
+import type { DeviceStatus } from '@krill/protocol'
+import { WebSocketServer } from 'ws'
+import type { DeviceViewer } from '../src/devices.js'
+import type { OrcaDeps } from '../src/orca-deps.js'
+
+type Call = { method: string; args: unknown[] }
+
+export type FakeTunnel = {
+  generation: number
+  windowV2: boolean
+  closed: boolean
+  opened: number[]
+  open(port: number): Promise<Duplex>
+  close(): void
+  /** 원격이 끊은 것처럼 닫는다. */
+  drop(): void
+}
+
+export type FakeScrcpy = {
+  serial: string
+  opts: StartScrcpyOptions
+  width: number
+  height: number
+  closed: boolean
+  touches: [string, number, number][]
+  keys: number[]
+  texts: string[]
+  packet(p: ScrcpyPacket): void
+  end(e?: Error): void
+}
+
+/** 기기 서비스용 가짜 orca 부분(터널·emulator·adb·scrcpy). 실제 RPC·소켓 없이 동작만 본다. */
+export function deviceFakes() {
+  const calls: Call[] = []
+  const tunnels: FakeTunnel[] = []
+  const scrcpys: FakeScrcpy[] = []
+  const state = {
+    availability: {
+      platform: 'darwin',
+      iosReady: true,
+      android: { sdkFound: true },
+      message: '',
+    } as OrcaEmuAvailability,
+    devices: [] as OrcaEmuDevice[],
+    adbDevices: [] as { serial: string; state: string }[],
+    avdNames: {} as Record<string, string>,
+    /** emulator.shutdown을 실패시킬 오류. */
+    shutdownError: undefined as Error | undefined,
+    /** emulator.listDevices를 실패시킬 오류. */
+    listError: undefined as Error | undefined,
+    /** 터널을 열 때 실패시킬 오류. */
+    tunnelError: undefined as Error | undefined,
+    /** adb 포트(5037)를 열 때 실패시킬 오류. */
+    adbError: undefined as Error | undefined,
+    attach: async (p: { device: string; backend: 'ios' | 'android' }): Promise<OrcaEmuAttach> => {
+      throw new Error(`가짜 attach가 정해지지 않았다: ${p.backend}`)
+    },
+    /** 있으면 startScrcpy가 이 약속을 기다린다(거절되면 그 오류로 실패). */
+    scrcpyHold: undefined as Promise<void> | undefined,
+    /** adb shell을 실패시킬 오류. */
+    shellError: undefined as Error | undefined,
+    /** adb shell 출력. 기본은 부팅이 끝난 기기(`getprop sys.boot_completed` → 1). */
+    shellOut: (_serial: string, cmd: string): string => (cmd === 'getprop sys.boot_completed' ? '1\n' : ''),
+    /** adb 외의 포트를 열 때(iOS serve-sim). */
+    openPort: async (port: number): Promise<Duplex> => {
+      throw new TunnelOpenError('destination_error', `가짜 포트 없음 ${port}`)
+    },
+  }
+  const rec = (method: string, ...args: unknown[]) => calls.push({ method, args })
+
+  const deps: Pick<OrcaDeps, 'openTunnel' | 'emulator' | 'adb' | 'startScrcpy'> = {
+    openTunnel: async (_conn, o) => {
+      rec('openTunnel')
+      if (state.tunnelError) throw state.tunnelError
+      const t: FakeTunnel = {
+        generation: tunnels.length + 1,
+        windowV2: true,
+        closed: false,
+        opened: [],
+        async open(port) {
+          if (t.closed) throw new Error('터널이 닫혔다')
+          t.opened.push(port)
+          if (port === 5037) {
+            if (state.adbError) throw state.adbError
+            return new PassThrough()
+          }
+          return state.openPort(port)
+        },
+        close() {
+          if (t.closed) return
+          t.closed = true
+          o?.onClosed?.(new Error('터널을 닫았다'))
+        },
+        drop() {
+          if (t.closed) return
+          t.closed = true
+          o?.onClosed?.(new Error('원격 끊김'))
+        },
+      }
+      tunnels.push(t)
+      return t as never
+    },
+    emulator: {
+      availability: async () => state.availability,
+      listDevices: async () => {
+        rec('listDevices')
+        if (state.listError) throw state.listError
+        return state.devices
+      },
+      attach: async (_c: OrcaConnection, p: { device: string; backend: 'ios' | 'android' }) => {
+        rec('attach', p)
+        return state.attach(p)
+      },
+      shutdown: async (_c: OrcaConnection, device: string) => {
+        rec('shutdown', device)
+        if (state.shutdownError) throw state.shutdownError
+      },
+      button: async (_c: OrcaConnection, device: string, name: string) => void rec('button', device, name),
+      rotate: async (_c: OrcaConnection, device: string, o: string) => void rec('rotate', device, o),
+      type: async (_c: OrcaConnection, device: string, text: string) => void rec('type', device, text),
+    },
+    adb: (open) =>
+      ({
+        devices: async () => {
+          ;(await open()).destroy()
+          return state.adbDevices
+        },
+        avdName: async (serial: string) => {
+          ;(await open()).destroy()
+          return state.avdNames[serial] ?? ''
+        },
+        shell: async (serial: string, cmd: string) => {
+          ;(await open()).destroy()
+          rec('shell', serial, cmd)
+          if (state.shellError) throw state.shellError
+          return state.shellOut(serial, cmd)
+        },
+        push: async () => undefined,
+        openService: async () => await open(),
+        version: async () => 41,
+      }) as never,
+    startScrcpy: async (_adb, serial, opts) => {
+      rec('startScrcpy', serial, opts)
+      const hold = state.scrcpyHold
+      state.scrcpyHold = undefined
+      if (hold) await hold
+      const packetCbs: ((p: ScrcpyPacket) => void)[] = []
+      const endCbs: ((e?: Error) => void)[] = []
+      const s: FakeScrcpy = {
+        serial,
+        opts,
+        width: 576,
+        height: 1280,
+        closed: false,
+        touches: [],
+        keys: [],
+        texts: [],
+        packet: (p) => packetCbs.forEach((cb) => cb(p)),
+        end: (e) => endCbs.forEach((cb) => cb(e)),
+      }
+      scrcpys.push(s)
+      return {
+        get width() {
+          return s.width
+        },
+        get height() {
+          return s.height
+        },
+        onPacket: (cb) => void packetCbs.push(cb),
+        onEnd: (cb) => void endCbs.push(cb),
+        touch: (a, x, y) => void s.touches.push([a, x, y]),
+        key: (k) => void s.keys.push(k),
+        text: (t) => void s.texts.push(t),
+        close: () => {
+          s.closed = true
+        },
+      }
+    },
+  }
+  const callsOf = (method: string) => calls.filter((c) => c.method === method).map((c) => c.args)
+  return { deps, state, calls, callsOf, tunnels, scrcpys }
+}
+
+/** 받은 상태·프레임을 모으는 가짜 화면. buffered로 느린 화면을 흉내 낸다. */
+export function fakeViewer() {
+  const v = {
+    buffered: 0,
+    statuses: [] as DeviceStatus[],
+    frames: [] as Uint8Array[],
+    viewer: undefined as unknown as DeviceViewer,
+  }
+  v.viewer = {
+    status: (s) => void v.statuses.push(s),
+    frame: (b) => void v.frames.push(b),
+    bufferedAmount: () => v.buffered,
+  }
+  return v
+}
+
+/** 폭·높이를 SOF0에 담은 작은 가짜 JPEG. tag로 서로 구별한다. */
+export function fakeJpeg(w: number, h: number, tag: number, pad = 0): Buffer {
+  return Buffer.concat([
+    Buffer.from([0xff, 0xd8]),
+    Buffer.from([0xff, 0xe0, 0x00, 0x04, tag, 0x00]),
+    Buffer.from([0xff, 0xc0, 0x00, 0x11, 0x08, h >> 8, h & 0xff, w >> 8, w & 0xff, 0x03]),
+    Buffer.alloc(12 + pad, tag),
+    Buffer.from([0xff, 0xd9]),
+  ])
+}
+
+/** serve-sim 흉내: MJPEG(multipart, boundary=frame)와 입력 WebSocket을 같은 포트에서. */
+export async function fakeServeSim() {
+  const clients: ServerResponse[] = []
+  const inputs: Buffer[] = []
+  /** 참이면 MJPEG 요청에 답하지 않는다(헤더도 보내지 않음). */
+  const ctl = { hold: false, requests: 0 }
+  const server: Server = createServer((req, res) => {
+    if (req.url !== '/helper/x/stream.mjpeg') {
+      res.writeHead(404).end()
+      return
+    }
+    ctl.requests++
+    if (ctl.hold) return
+    res.writeHead(200, { 'content-type': 'multipart/x-mixed-replace; boundary=frame' })
+    res.flushHeaders()
+    clients.push(res)
+  })
+  const wss = new WebSocketServer({ server, path: '/helper/x/ws' })
+  wss.on('connection', (ws) => ws.on('message', (m) => inputs.push(m as Buffer)))
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()))
+  const port = (server.address() as AddressInfo).port
+  return {
+    port,
+    inputs,
+    clients,
+    ctl,
+    /** 열린 스트림 모두에 JPEG 한 장을 쓴다. split이면 둘로 나눠 쓴다. */
+    async push(jpeg: Buffer, split = false) {
+      const part = Buffer.concat([
+        Buffer.from(`--frame\r\nContent-Type: image/jpeg\r\nContent-Length: ${jpeg.length}\r\n\r\n`),
+        jpeg,
+        Buffer.from('\r\n'),
+      ])
+      for (const c of clients) {
+        if (split) {
+          const mid = Math.floor(part.length / 2)
+          c.write(part.subarray(0, mid))
+          await new Promise((r) => setTimeout(r, 20))
+          c.write(part.subarray(mid))
+        } else c.write(part)
+      }
+    },
+    endStreams() {
+      for (const c of clients.splice(0)) c.end()
+    },
+    /** 가짜 터널이 이 서버로 붙도록 넘긴다. */
+    openPort: async (p: number): Promise<Duplex> => {
+      if (p !== port) throw new TunnelOpenError('destination_error', `다른 포트 ${p}`)
+      const s = connect(port, '127.0.0.1')
+      await new Promise<void>((r, j) => s.once('connect', () => r()).once('error', j))
+      return s
+    },
+    attach: (deviceId: string): OrcaEmuAttach => ({
+      backend: 'ios',
+      deviceId,
+      serial: null,
+      streamPort: port,
+      streamPath: '/helper/x/stream.mjpeg',
+      inputPath: '/helper/x/ws',
+      codec: 'mjpeg',
+    }),
+    close: async () => {
+      for (const c of wss.clients) c.terminate()
+      wss.close()
+      server.closeAllConnections()
+      await new Promise<void>((r) => server.close(() => r()))
+    },
+  }
+}
+
+export async function until<T>(get: () => T | undefined | false, what = '조건', ms = 2000): Promise<T> {
+  const end = Date.now() + ms
+  for (;;) {
+    const v = get()
+    if (v) return v
+    if (Date.now() > end) throw new Error(`${what}을(를) 기다리다 시간 초과`)
+    await new Promise((r) => setTimeout(r, 5))
+  }
+}

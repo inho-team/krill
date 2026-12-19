@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { pickShell } from '../src/shells.js'
+import { pickShell, shellEnv } from '../src/shells.js'
 
 const pick = (...broken: string[]) => pickShell((file) => Promise.resolve(!broken.some((b) => file.endsWith(b))))
 const UTF8 = '[Console]::InputEncoding=[Console]::OutputEncoding=$OutputEncoding=[Text.UTF8Encoding]::new($false)'
@@ -16,4 +16,19 @@ test('PowerShell은 프로필을 읽은 뒤 UTF-8로 바꾼다', async () => {
   for (const shell of [await pick(), await pick('pwsh.exe')]) {
     expect(shell.args).toEqual(['-NoLogo', '-NoExit', '-Command', UTF8])
   }
+})
+
+test('Windows 셸의 PATH 끝에 등록되지 않은 도구 폴더를 더한다', () => {
+  const home = 'C:\\Users\\u'
+  const there = [`${home}\\.local\\bin`, `${home}\\.bun\\bin`]
+  const env = { Path: `C:\\Windows;${home}\\.BUN\\bin\\`, USERPROFILE: home }
+  const got = shellEnv(env, 'win32', (p) => there.includes(p))
+  // 이미 있는 것은 대소문자와 끝 구분자가 달라도 다시 넣지 않고, 원래 순서는 그대로 둔다.
+  expect(got).toEqual({ ...env, Path: `${env.Path};${home}\\.local\\bin`, TERM: 'xterm-256color' })
+  expect(shellEnv({ Path: 'C:\\Windows' }, 'win32', () => true).Path).toBe('C:\\Windows')
+  expect(shellEnv({ PATH: '/bin', HOME: '/h' }, 'darwin', () => true)).toEqual({
+    PATH: '/bin',
+    HOME: '/h',
+    TERM: 'xterm-256color',
+  })
 })

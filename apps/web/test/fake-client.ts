@@ -4,6 +4,8 @@ import type {
   GitHistory,
   GitStatus,
   ClientMessage,
+  DeviceInput,
+  DeviceListResponse,
   DeviceSummary,
   HostSummary,
   HostUsage,
@@ -18,7 +20,10 @@ import type {
   TreeRepo,
 } from '@krill/protocol'
 import { DEFAULT_PERSONALITY, DEFAULT_SETTINGS, mergeSettings, workflowTemplate } from '@krill/protocol'
-import type { KrillClient } from '../src/api/client.js'
+import type { DeviceHandlers, KrillClient } from '../src/api/client.js'
+
+/** 가짜 기기 WS 한 연결. handlers로 서버 쪽 상태·프레임을 흉내 낸다. */
+export type FakeDeviceConn = { session: string; handlers: DeviceHandlers; sent: DeviceInput[]; closed: boolean }
 
 /** 시험용 가짜 서버 연결. */
 export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string, TreeRepo[]> } = {}) {
@@ -73,7 +78,29 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
   }
   const tickets: TicketsSnapshot = { tickets: [] }
   const tsnap = (): TicketsSnapshot => ({ tickets: [...tickets.tickets] })
+  const deviceCalls: string[] = []
+  const deviceLists: Record<string, DeviceListResponse> = {}
+  const deviceConns: FakeDeviceConn[] = []
+  let deviceSession = 0
   const client: KrillClient = {
+    devices: {
+      list: async (hostId) => {
+        deviceCalls.push(`list:${hostId}`)
+        return deviceLists[hostId] ?? { devices: [], ios: { available: true }, android: { available: true } }
+      },
+      open: async (hostId, id, o) => {
+        deviceCalls.push(`open:${hostId}:${id}${o.phone ? ':phone' : ''}`)
+        return { session: `s-${++deviceSession}` }
+      },
+      shutdown: async (hostId, id) => {
+        deviceCalls.push(`shutdown:${hostId}:${id}`)
+      },
+      connect: (session, handlers) => {
+        const c: FakeDeviceConn = { session, handlers, sent: [], closed: false }
+        deviceConns.push(c)
+        return { send: (i) => void c.sent.push(i), close: () => void (c.closed = true) }
+      },
+    },
     listHosts: async () => state.hosts,
     tree: async (hostId) => {
       treeCalls.push(hostId)
@@ -82,6 +109,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     addHost: async (name) => ({ id: 'new', name, isLocal: false, state: 'connecting' }),
     addLocalHost: async (name) => ({ id: 'local', name, isLocal: true, state: 'connecting' }),
     removeHost: async () => undefined,
+    daemon: { link: async () => undefined, unlink: async () => undefined },
     send: (m) => {
       sent.push(m)
     },
@@ -338,6 +366,9 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
   }
   return {
     client,
+    deviceCalls,
+    deviceLists,
+    deviceConns,
     teams,
     teamCalls,
     tickets,

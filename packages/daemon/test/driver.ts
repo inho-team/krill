@@ -1,7 +1,8 @@
 import { existsSync, writeFileSync, writeSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
-import { SessionManager, type Checkpoint } from '../src/index.js'
+import type { Checkpoint } from '../src/session-log.js'
+import { SessionManager } from '../src/session-manager.js'
 
 // 시험 전용. 사용법: driver <폴더> <호스트 실행 파일> [conpty.dll]
 const [dir, binary, conptyDllPath] = process.argv.slice(2)
