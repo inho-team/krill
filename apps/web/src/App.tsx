@@ -44,6 +44,17 @@ export function App({ store, version, renderTab }: AppProps) {
     void store.openTerminal(ref, worktreeTitle(store, ref)).catch(store.notify)
   }
 
+  // 데스크톱 앱 메뉴 명령. ⌘W는 활성 탭을 닫고, 탭이 없으면 창을 닫는다(앱은 트레이에 남음).
+  useEffect(() =>
+    window.krill?.onCommand?.((cmd) => {
+      if (cmd === 'new-terminal') return newTerminal()
+      if (cmd === 'settings') return store.notify(new Error(t('next.settings')))
+      const active = store.get().activeTabId
+      if (active) store.closeTab(active)
+      else window.close()
+    }),
+  )
+
   // ⌃` 로 새 터미널(4.5절 힌트).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

@@ -1,0 +1,17 @@
+#!/bin/sh
+# 시안 SVG로 앱 아이콘(build/icon.icns)과 메뉴 막대 아이콘(assets/trayTemplate*.png)을 만든다.
+# 필요: rsvg-convert(brew install librsvg), iconutil(macOS 기본).
+set -eu
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d)
+mkdir "$tmp/icon.iconset"
+for s in 16 32 128 256 512; do
+  rsvg-convert -w $s -h $s build/icon.svg -o "$tmp/icon.iconset/icon_${s}x${s}.png"
+  rsvg-convert -w $((s * 2)) -h $((s * 2)) build/icon.svg -o "$tmp/icon.iconset/icon_${s}x${s}@2x.png"
+done
+iconutil -c icns "$tmp/icon.iconset" -o build/icon.icns
+# 메뉴 막대는 macOS template 이미지(검정 + 투명)여야 다크·라이트에 맞춰 색이 바뀐다.
+sed 's/fill="#F07454"/fill="#000000"/' build/mark.svg > "$tmp/mark-black.svg"
+rsvg-convert -h 16 "$tmp/mark-black.svg" -o assets/trayTemplate.png
+rsvg-convert -h 32 "$tmp/mark-black.svg" -o assets/trayTemplate@2x.png
+rm -rf "$tmp"

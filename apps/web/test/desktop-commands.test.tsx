@@ -1,0 +1,58 @@
+import { act, render } from '@testing-library/react'
+import { afterEach, expect, test } from 'vitest'
+import { App } from '../src/App.js'
+import { createKrillStore } from '../src/api/store.js'
+import { I18nProvider } from '../src/i18n/index.js'
+import { connectedHost, fakeClient, sampleTree } from './fake-client.js'
+
+type Cmd = 'new-terminal' | 'close-tab' | 'settings'
+let fire: ((c: Cmd) => void) | undefined
+
+afterEach(() => {
+  delete (window as { krill?: unknown }).krill
+  fire = undefined
+})
+
+async function setup() {
+  window.krill = {
+    sessionToken: 't',
+    appVersion: '0',
+    platform: 'darwin',
+    onCommand: (cb) => {
+      fire = cb
+      return () => (fire = undefined)
+    },
+  }
+  const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
+  const store = createKrillStore(fake.client)
+  render(
+    <I18nProvider lang="en">
+      <App store={store} version="0" renderTab={() => null} />
+    </I18nProvider>,
+  )
+  await act(() => new Promise((r) => setTimeout(r, 0)))
+  return { fake, store }
+}
+
+test('menu new-terminal opens a terminal in the selected worktree', async () => {
+  const { fake, store } = await setup()
+  act(() => store.selectWorktree({ hostId: 'h1', worktreeId: 'wt-tabs' }))
+  act(() => fire!('new-terminal'))
+  expect(fake.sent.find((m) => m.type === 'terminal.open')).toMatchObject({ worktreeId: 'wt-tabs' })
+})
+
+test('menu close-tab closes the active tab', async () => {
+  const { store } = await setup()
+  act(() => {
+    store.attachTerminal('h1', 'term-1', 'a')
+    store.attachTerminal('h1', 'term-2', 'b')
+  })
+  act(() => fire!('close-tab'))
+  expect(store.get().tabs.map((t) => t.panes[0]!.title)).toEqual(['a'])
+})
+
+test('menu settings shows the next-bundle notice', async () => {
+  const { store } = await setup()
+  act(() => fire!('settings'))
+  expect(store.get().notices.at(-1)?.message).toBe('Settings are not built yet.')
+})

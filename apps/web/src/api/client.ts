@@ -19,7 +19,13 @@ export class ApiFailure extends Error {
 
 declare global {
   interface Window {
-    krill?: { sessionToken: string; appVersion: string; platform: string }
+    krill?: {
+      sessionToken: string
+      appVersion: string
+      platform: string
+      /** 데스크톱 앱 메뉴·단축키 명령(⌘T·⌘W·⌘,). 브라우저에서는 없다. */
+      onCommand?(cb: (cmd: 'new-terminal' | 'close-tab' | 'settings') => void): () => void
+    }
   }
 }
 

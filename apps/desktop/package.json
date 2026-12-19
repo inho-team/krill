@@ -1,0 +1,22 @@
+{
+  "name": "@krill/desktop",
+  "private": true,
+  "version": "0.1.0",
+  "description": "krill",
+  "type": "module",
+  "main": "out/main.mjs",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "pnpm --filter @krill/web build >/dev/null && node scripts/build.mjs && vitest run --dir test",
+    "dist": "pnpm --filter @krill/web build && node scripts/build.mjs && electron-builder --mac dir && codesign --force --deep --sign - dist/mac-arm64/krill.app"
+  },
+  "devDependencies": {
+    "@krill/protocol": "workspace:*",
+    "@krill/server": "workspace:*",
+    "@playwright/test": "^1.58.0",
+    "electron": "45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2"
+  }
+}

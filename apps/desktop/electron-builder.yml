@@ -1,0 +1,22 @@
+# krill 데스크톱 설치본(macOS). 서명은 지금은 adhoc(package.json dist 스크립트의 codesign --sign -).
+appId: dev.krill.desktop
+productName: krill
+directories:
+  output: dist
+  buildResources: build
+files:
+  - out/**
+  - package.json
+extraResources:
+  - from: ../web/dist
+    to: web
+  - from: assets
+    to: assets
+mac:
+  target: dir
+  icon: build/icon.icns
+  category: public.app-category.developer-tools
+  identity: null
+  extendInfo:
+    LSUIElement: false
+npmRebuild: false
