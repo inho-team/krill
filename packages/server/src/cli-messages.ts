@@ -8,7 +8,6 @@ import {
   type CliSent,
   type CliStart,
   type CliWait,
-  type HostSummary,
 } from '@krill/protocol'
 import { LookupError, type CliLookup } from './cli-lookup.js'
 import type { HostsService } from './hosts-service.js'
@@ -18,6 +17,29 @@ type Sender = { host?: string; repo?: string; branch?: string; agent?: string; s
 type At = { hostId: string; host: string }
 
 const UNKNOWN = '알 수 없음'
+/** 다시 부를 때 쓰려고 기억하는 표시의 수. */
+const HEADERS_MAX = 1000
+/** 이미 처리됐을 수 있다고 orca가 답한 코드. */
+const MAYBE_DONE = new Set([
+  'agent_session_operation_unknown',
+  'agent_session_ownership_unknown',
+  'agent_session_journal_unreadable',
+  'agent_session_owner_restart_failed',
+])
+
+/** 무엇을 바꾸는 호출의 오류. 처리됐을 수 있으면 SendOutcomeUnknown으로 바꾼다(모르는 응답 모양도 그렇다). */
+function settled(method: string, e: unknown): unknown {
+  const maybe = e instanceof UnexpectedOrcaResponse || (e instanceof OrcaRpcError && MAYBE_DONE.has(e.code))
+  return maybe ? new SendOutcomeUnknown(method, e) : e
+}
+
+/** 명령에 보일 이유. 주소가 섞일 수 있는 원문은 내지 않는다. */
+function reason(e: unknown): string {
+  if (e instanceof OrcaRpcError && e.code === 'method_not_found')
+    return 'orca가 이 명령을 모른다. 그 기기의 orca를 업데이트한다.'
+  if (e instanceof OrcaRpcError || e instanceof UnexpectedOrcaResponse) return e.message
+  return '연결하지 못했다.'
+}
 
 /**
  * 보내는 글 맨 앞에 붙이는 표시. orca는 이 글을 사람이 쓴 글로 전달하므로, 받는 쪽이 사용자의 지시로 읽지 않게 한다.
@@ -33,6 +55,9 @@ export function senderHeader(s: Sender): string {
 
 /** krill 명령의 채팅 시작·보내기·대기·읽기. 대상은 조회(CliLookup)에 나온 것만 쓴다. */
 export class CliMessages {
+  /** 요청마다 처음 쓴 표시. 다시 부를 때 조회가 달라져도 같은 글이 되게 한다. */
+  private readonly headers = new Map<string, string>()
+
   constructor(
     private readonly hosts: HostsService,
     private readonly lookup: CliLookup,
@@ -45,9 +70,8 @@ export class CliMessages {
     if (id === q.from.me) throw self()
     const [to, from] = await Promise.all([this.target(id, q.host), this.sender(q.from)])
     if (id === from.sessionId) throw self()
-    // /clear한 채팅은 지금 ID와 목록의 ID가 다르다. 내가 누구인지 모르면 이 컴퓨터의 세션은 나일 수 있다.
-    if (q.from.me && !from.sessionId && this.isLocal(to.hostId))
-      throw new LookupError(502, '대상이 자기 자신인지 확인할 수 없어 보내지 않았다.')
+    // /clear한 채팅은 지금 ID와 목록의 ID가 다르다. 내 목록 ID를 모르면 대상 기기에 물어본다.
+    if (q.from.me && !from.sessionId && (await this.rootOn(to, q.from.me)) === id) throw self()
     if (to.kind === 'terminal') throw new LookupError(400, '터미널에서 도는 에이전트에게는 아직 보낼 수 없다.')
     return await this.deliver(to, id, q, from)
   }
@@ -66,7 +90,11 @@ export class CliMessages {
         },
       )
       if (!exists)
-        await this.deps.createEmptyAgentSession(conn, { sessionId, worktreeId: q.worktreeId, agent: q.agent })
+        await this.deps
+          .createEmptyAgentSession(conn, { sessionId, worktreeId: q.worktreeId, agent: q.agent })
+          .catch((e: unknown) => {
+            throw settled('agentSession.create', e)
+          })
     } catch (e) {
       throw this.failed(to, e, '채팅을 만들지 못했다')
     }
@@ -74,7 +102,13 @@ export class CliMessages {
       return await this.deliver(to, sessionId, q, from)
     } catch (e) {
       if (!(e instanceof LookupError)) throw e
-      throw new LookupError(e.status, `채팅은 만들었지만 첫 글을 보내지 못했다(세션 ${sessionId}). ${e.message}`)
+      const what = {
+        504: '채팅은 만들었다. 첫 글이 도착했는지 알 수 없다',
+        400: '채팅이 이미 있다',
+        404: '채팅은 만들었지만 첫 글을 보내지 못했다',
+        502: '채팅은 만들었지만 첫 글을 보내지 못했다',
+      }[e.status]
+      throw new LookupError(e.status, `${what}(세션 ${sessionId}). ${e.message}`)
     }
   }
 
@@ -84,26 +118,30 @@ export class CliMessages {
     const missed: string[] = []
     const asks = picked.map(async (h): Promise<CliWait> => {
       if (h.state !== 'connected') {
-        missed.push(h.name)
+        missed.push(`${h.name}: 연결이 끊겼다.`)
         throw new Error('연결되지 않았다')
       }
       const r = await this.deps
         .waitForAgent(this.hosts.connection(h.id), { requestId: q.requestId, timeoutMs: q.timeoutMs })
         .catch((e: unknown) => {
           this.note(h.id, e)
-          missed.push(h.name)
+          missed.push(`${h.name}: ${reason(e)}`)
           throw e
         })
       if (r.status === 'unproven' && r.reason === 'receipt_unavailable') throw new Error('모르는 요청이다')
-      return { hostId: h.id, host: h.name, requestId: q.requestId, ...r }
+      const at = { hostId: h.id, host: h.name, requestId: q.requestId }
+      if (r.status !== 'timed_out') return { ...at, ...r }
+      const { sessionId, ...rest } = r
+      const stuck = r.stage === 'queued' && sessionId && (await this.needsPerson(h.id, sessionId))
+      return { ...at, ...rest, ...(stuck ? { blockedOn: 'person' as const } : {}) }
     })
     try {
       return await Promise.any(asks)
     } catch {
-      if (missed.length === picked.length) throw new LookupError(502, `기기에 물어보지 못했다: ${missed.join(', ')}`)
+      if (missed.length === picked.length) throw new LookupError(502, `기기에 물어보지 못했다: ${missed.join(' / ')}`)
       throw new LookupError(
         404,
-        `이 요청을 아는 기기가 없다: ${q.requestId}${missed.length ? `. 읽지 못한 기기: ${missed.join(', ')}` : ''}`,
+        `이 요청을 아는 기기가 없다: ${q.requestId}${missed.length ? `. 읽지 못한 기기: ${missed.join(' / ')}` : ''}`,
       )
     }
   }
@@ -118,21 +156,47 @@ export class CliMessages {
     }
   }
 
+  /** 앞 차례가 사람을 기다리는가. orca는 줄 선 글의 대기에서 이를 알려 주지 않는다. */
+  private async needsPerson(hostId: string, sessionId: string): Promise<boolean> {
+    try {
+      const { agents } = await this.hosts.openAgents(hostId)
+      return agents.some((a) => a.sessionId === sessionId && a.status === 'attention')
+    } catch (e) {
+      this.note(hostId, e)
+      return false
+    }
+  }
+
+  /** me가 그 기기의 목록에 나오는 ID. 그 기기에 없으면 undefined, 확인하지 못하면 실패다. */
+  private async rootOn(to: At, me: string): Promise<string | undefined> {
+    try {
+      return await this.deps.agentRoot(this.hosts.connection(to.hostId), me)
+    } catch (e) {
+      if (e instanceof OrcaRpcError && e.code === 'agent_unknown') return undefined
+      this.note(to.hostId, e)
+      throw new LookupError(502, '대상이 자기 자신인지 확인할 수 없어 보내지 않았다.')
+    }
+  }
+
+  private header(requestId: string, from: Sender): string {
+    const known = this.headers.get(requestId)
+    if (known !== undefined) return known
+    const made = senderHeader(from)
+    this.headers.set(requestId, made)
+    if (this.headers.size > HEADERS_MAX) this.headers.delete(this.headers.keys().next().value!)
+    return made
+  }
+
   private async deliver(to: At, id: string, q: CliSend, from: Sender): Promise<CliSent> {
     try {
       const { sessionId, delivery } = await this.deps.sendToAgent(this.hosts.connection(to.hostId), {
         id,
-        text: senderHeader(from) + q.body,
+        text: this.header(q.requestId, from) + q.body,
         requestId: q.requestId,
       })
       return { hostId: to.hostId, host: to.host, sessionId, requestId: q.requestId, delivery }
     } catch (e) {
-      // 접수 응답의 모양을 모르면 보냈을 수 있다.
-      throw this.failed(
-        to,
-        e instanceof UnexpectedOrcaResponse ? new SendOutcomeUnknown(e.method, e) : e,
-        '보내지 못했다',
-      )
+      throw this.failed(to, settled('agent.send', e), '보내지 못했다')
     }
   }
 
@@ -169,13 +233,10 @@ export class CliMessages {
     }
   }
 
-  private isLocal(hostId: string): boolean {
-    return this.hosts.summaries().some((h: HostSummary) => h.id === hostId && h.isLocal)
-  }
-
   /** 본문이 섞일 수 있는 원문은 남기지 않는다. */
   private note(hostId: string, e: unknown): void {
-    const code = e instanceof OrcaRpcError ? ` ${e.code}` : ''
+    const code =
+      e instanceof OrcaRpcError ? ` ${e.method} ${e.code}` : e instanceof UnexpectedOrcaResponse ? ` ${e.method}` : ''
     this.log(`메시지 명령 실패: ${hostId.slice(0, 8)}: ${e instanceof Error ? e.constructor.name : typeof e}${code}`)
   }
 
@@ -184,13 +245,7 @@ export class CliMessages {
     if (e instanceof SendOutcomeUnknown) return new LookupError(504, `${to.host}: 처리됐는지 알 수 없다.`)
     if (e instanceof OrcaRpcError && e.code === 'request_mismatch')
       return new LookupError(400, '같은 요청 ID인데 본문이나 보낸 이가 처음과 다르다. 이번 글은 보내지 않았다.')
-    const why =
-      e instanceof OrcaRpcError && e.code === 'method_not_found'
-        ? 'orca가 이 명령을 모른다. 그 기기의 orca를 업데이트한다.'
-        : e instanceof OrcaRpcError || e instanceof UnexpectedOrcaResponse
-          ? e.message
-          : '연결하지 못했다.'
-    return new LookupError(502, `${to.host}: ${what}. ${why}`)
+    return new LookupError(502, `${to.host}: ${what}. ${reason(e)}`)
   }
 }
 

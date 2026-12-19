@@ -62,6 +62,17 @@ test('보내지 않은 것이 확실하면 --retry를 안내하지 않는다', a
   }
 })
 
+test('다시 부른 요청이 실패하면 처음 글의 결과는 아직 모른다고 알린다', async () => {
+  for (const r of [
+    rig({ stdin: 'a', fail: netError('ECONNREFUSED') }),
+    rig({ stdin: 'a', status: 404, reply: { code: 'not_found', message: '세션이 없다: s/1' } }),
+  ]) {
+    expect(await run([...send, '--retry', OTHER], r.io)).toBe(1)
+    expect(r.err()).toContain('처음 보낸 글이 도착했는지는 아직 모른다')
+    expect(r.err()).toContain(`--retry ${OTHER}`)
+  }
+})
+
 test('빈 본문은 보내지 않는다', async () => {
   const r = rig({ stdin: ' \n' })
   expect(await run(send, r.io)).toBe(1)
@@ -79,6 +90,7 @@ test.each([
   [{ ...done, outcome: 'cancellation' }, 1, '끝남: 상대의 차례가 취소됐다.'],
   [{ ...late, blockedOn: 'permission' }, 1, '사람의 승인을 기다린다'],
   [{ ...late, blockedOn: 'question' }, 1, '사람의 답을 기다린다'],
+  [{ status: 'timed_out', stage: 'queued', blockedOn: 'person' }, 1, '멈춤: 상대가 사람을 기다린다'],
   [{ status: 'unproven', reason: 'host_stopped' }, 1, 'host_stopped'],
   [{ status: 'fenced', reason: 'context_replaced' }, 1, 'context_replaced'],
   [{ status: 'refused', reason: 'rejected_before_turn' }, 1, 'rejected_before_turn'],

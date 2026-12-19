@@ -13,7 +13,14 @@ export type SendReceipt = { sessionId: string; delivery: 'queued' | 'submitted' 
 export type WaitResult =
   /** shared: 다른 메시지와 같은 차례에 처리됐다. */
   | { status: 'done'; outcome: 'success' | 'failure' | 'cancellation'; shared: boolean }
-  | { status: 'timed_out'; stage: 'queued' | 'submitted' | 'turn_running'; blockedOn?: 'question' | 'permission' }
+  | {
+      status: 'timed_out'
+      stage: 'queued' | 'submitted' | 'turn_running'
+      /** 이 글을 받은 차례가 멈춘 이유. queued에는 없다(앞 차례가 멈춰도 orca가 알리지 않는다). */
+      blockedOn?: 'question' | 'permission'
+      /** 글을 받은 세션. agent.list의 ID와 같다. */
+      sessionId?: string
+    }
   | { status: 'unproven' | 'fenced' | 'refused'; reason: string }
 
 /** shortened: orca가 글을 줄였다. */
@@ -45,6 +52,7 @@ const WaitShape = z.discriminatedUnion('status', [
     status: z.literal('timed_out'),
     stage: z.enum(['queued', 'submitted', 'turn_running']),
     blockedOn: z.enum(['question', 'permission']).optional(),
+    orcaSessionId: z.string().optional(),
   }),
   z.object({ status: z.enum(['unproven', 'fenced']), reason: z.string() }),
   z.object({ status: z.literal('refused'), reason: z.string(), message: z.string().optional() }),
@@ -113,7 +121,12 @@ export async function waitForAgent(
     case 'done':
       return { status: r.status, outcome: r.outcome, shared: r.turn === 'shared' }
     case 'timed_out':
-      return { status: r.status, stage: r.stage, ...(r.blockedOn ? { blockedOn: r.blockedOn } : {}) }
+      return {
+        status: r.status,
+        stage: r.stage,
+        ...(r.blockedOn ? { blockedOn: r.blockedOn } : {}),
+        ...(r.orcaSessionId ? { sessionId: r.orcaSessionId } : {}),
+      }
     case 'refused':
       return { status: r.status, reason: r.message ? `${r.reason}: ${r.message}` : r.reason }
     default:

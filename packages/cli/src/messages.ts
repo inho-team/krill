@@ -20,7 +20,7 @@ const Read = z.object({ read: CliRead })
 
 // 서버가 대상을 찾고(7초) orca의 답을 기다리는(호출마다 30초) 시간보다 길게 잡는다.
 const SEND_MS = 45_000
-const START_MS = 75_000
+const START_MS = 90_000
 const READ_MS = 30_000
 /** 대기는 물은 시간에 이만큼을 더 준다. */
 const WAIT_MARGIN_MS = 20_000
@@ -68,10 +68,15 @@ async function message(values: Common, io: Io): Promise<CliSend> {
   }
 }
 
-async function post(io: Io, path: string, input: CliSend | CliStart, timeoutMs: number) {
+async function post(io: Io, path: string, input: CliSend | CliStart, timeoutMs: number, again: boolean) {
   try {
     return await call(io, 'POST', path, Sent, input, timeoutMs)
   } catch (e) {
+    // 다시 부른 요청이 실패해도 처음 보낸 글의 결과는 그대로 모른다.
+    if (again && e instanceof CliError && !(e instanceof OutcomeUnknown))
+      throw new CliError(
+        `${e.message} 처음 보낸 글이 도착했는지는 아직 모른다. 같은 --retry ${input.requestId} 로 다시 실행하거나 세션을 읽어 확인한다.`,
+      )
     if (!(e instanceof OutcomeUnknown)) throw e
     throw new CliError(
       `${e.message} 보냈는지 알 수 없다. 같은 명령에 --retry ${input.requestId} 를 붙여 다시 실행한다. 이미 도착했으면 두 번 보내지 않는다.`,
@@ -86,7 +91,7 @@ export async function start(argv: string[], io: Io): Promise<0> {
   const agent = required('agent', values.agent)
   const worktreeId = required('worktree', values.worktree)
   const input = { ...(await message(values, io)), agent, worktreeId }
-  const r = await post(io, '/sessions', input, START_MS)
+  const r = await post(io, '/sessions', input, START_MS, values.retry !== undefined)
   print(io, values.json, r, () => `시작함: 새 채팅에 첫 글을 전달했다.\n${receipt(r.sent)}`)
   return 0
 }
@@ -94,7 +99,13 @@ export async function start(argv: string[], io: Io): Promise<0> {
 export async function send(argv: string[], io: Io): Promise<0> {
   const { values, positionals } = args(argv, common, 1)
   const id = sessionId(positionals[0]!)
-  const r = await post(io, `/sessions/${encodeURIComponent(id)}/messages`, await message(values, io), SEND_MS)
+  const r = await post(
+    io,
+    `/sessions/${encodeURIComponent(id)}/messages`,
+    await message(values, io),
+    SEND_MS,
+    values.retry !== undefined,
+  )
   const how = r.sent.delivery === 'queued' ? '상대의 지금 차례가 끝나면 전달된다.' : '상대에게 전달했다.'
   print(io, values.json, r, () => `보냄: ${how}\n${receipt(r.sent)}`)
   return 0
@@ -113,6 +124,7 @@ const STAGE = {
 const BLOCKED = {
   permission: '멈춤: 상대가 사람의 승인을 기다린다.',
   question: '멈춤: 상대가 사람의 답을 기다린다.',
+  person: '멈춤: 상대가 사람을 기다린다(승인이나 질문). 보낸 글은 그 뒤에 전달된다.',
 }
 
 function verdict(w: CliWait): string {

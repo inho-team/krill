@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { OrcaRpcError, SendOutcomeUnknown, type WaitResult } from '@krill/orca-client'
+import { OrcaRpcError, SendOutcomeUnknown, UnexpectedOrcaResponse, type WaitResult } from '@krill/orca-client'
 import type { RemoteStatus } from '@krill/protocol'
 import { expect, test } from 'vitest'
 import { CliMessages, senderHeader } from '../src/cli-messages.js'
@@ -288,4 +288,70 @@ test('경로: 응답 모양, 입력 검사, 토큰과 외부 포트', async () =
     expect(out.body).not.toHaveProperty('read')
   }
   expect(logs.join('\n')).not.toContain('안녕')
+})
+
+test('승인 창에서 멈춘 상대 뒤에 줄을 섰으면 사람을 기다린다고 알린다', async () => {
+  const queued: WaitResult = { status: 'timed_out', stage: 'queued', sessionId: 'you' }
+  const ask = async (status: 'attention' | 'working') => {
+    const t = await setup([mini({ agents: [agent({ sessionId: 'you', status })] })], {
+      waitForAgent: async () => queued,
+    })
+    return await t.messages.wait({ requestId: ID, timeoutMs: 1000 })
+  }
+  expect(await ask('attention')).toMatchObject({ status: 'timed_out', stage: 'queued', blockedOn: 'person' })
+  const busy = await ask('working')
+  expect(busy).not.toHaveProperty('blockedOn')
+  expect(busy).not.toHaveProperty('sessionId')
+})
+
+test('start: 첫 글의 결과를 모르거나 내용이 다르면 보내지 못했다고 하지 않는다', async () => {
+  for (const [error, text] of [
+    [new SendOutcomeUnknown('agent.send', new Error('x')), '첫 글이 도착했는지 알 수 없다'],
+    [new OrcaRpcError('agent.send', 'request_mismatch', 'x'), '처음과 다르다'],
+  ] as const) {
+    const t = await setup([mac({ root: unknown })], { sendToAgent: async () => Promise.reject(error) })
+    const { message } = await failure(t.messages.start(start))
+    expect(message).toContain(text)
+    expect(message).toContain(`krill-${ID}`)
+    expect(message).not.toContain('보내지 못했다')
+  }
+})
+
+test('다시 부를 때 조회 결과가 달라져도 처음 쓴 표시를 그대로 쓴다', async () => {
+  const t = await setup([mac(), mini()])
+  const base = t.lookup.current.bind(t.lookup)
+  t.lookup.current = async () => Promise.reject(new Error('느림'))
+  await t.messages.send('you', q)
+  t.lookup.current = base
+  await t.messages.send('you', q)
+  await t.messages.send('you', { ...q, requestId: '11111111-2222-4333-8444-555555555555' })
+  expect(t.sent[0]!.text).toContain('알 수 없음')
+  expect(t.sent[1]!.text).toBe(t.sent[0]!.text)
+  expect(t.sent[2]!.text).toBe(header + q.body)
+})
+
+test('이 컴퓨터로 등록한 기기가 없어도 자기 자신을 알아본다', async () => {
+  const from = { me: 'me-2', cwd: '/p/krill' }
+  const same = await setup([mac({ local: false, root: async () => 'me' })])
+  expect((await failure(same.messages.send('me', { ...q, from }))).message).toBe('자기 자신에게는 보낼 수 없다.')
+  const other = await setup([mini({ root: unknown })])
+  await other.messages.send('you', { ...q, from })
+  expect(other.sent).toHaveLength(1)
+})
+
+test('채팅을 만들었는지 모르는 실패는 504다', async () => {
+  for (const e of [
+    new UnexpectedOrcaResponse('agentSession.create', 1, []),
+    new OrcaRpcError('agentSession.create', 'agent_session_operation_unknown', 'x'),
+  ]) {
+    const t = await setup([mac({ root: unknown })], { createEmptyAgentSession: async () => Promise.reject(e) })
+    expect((await failure(t.messages.start(start))).status).toBe(504)
+  }
+})
+
+test('대기를 물어보지 못한 이유를 알린다', async () => {
+  const t = await setup([mini()], {
+    waitForAgent: async () => Promise.reject(new UnexpectedOrcaResponse('agent.wait', 1, [])),
+  })
+  expect((await failure(t.messages.wait({ requestId: ID, timeoutMs: 1000 }))).message).toMatch(/mini: agent\.wait/)
 })

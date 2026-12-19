@@ -106,11 +106,11 @@ describe('기다리기', () => {
     ],
     [
       { status: 'timed_out', stage: 'turn_running', blockedOn: 'permission' },
-      { status: 'timed_out', stage: 'turn_running', blockedOn: 'permission' },
+      { status: 'timed_out', stage: 'turn_running', blockedOn: 'permission', sessionId: 's-1' },
     ],
     [
       { status: 'timed_out', stage: 'queued' },
-      { status: 'timed_out', stage: 'queued' },
+      { status: 'timed_out', stage: 'queued', sessionId: 's-1' },
     ],
     [
       { status: 'unproven', reason: 'receipt_unavailable' },

@@ -127,7 +127,8 @@ export const CliWait = z.discriminatedUnion('status', [
     ...asked,
     status: z.literal('timed_out'),
     stage: z.enum(['queued', 'submitted', 'turn_running']),
-    blockedOn: z.enum(['question', 'permission']).optional(),
+    /** person: 앞 차례가 승인이나 질문에서 멈췄다(둘 중 무엇인지는 모른다). */
+    blockedOn: z.enum(['question', 'permission', 'person']).optional(),
   }),
   z.object({ ...asked, status: z.enum(['unproven', 'fenced', 'refused']), reason: z.string() }),
 ])

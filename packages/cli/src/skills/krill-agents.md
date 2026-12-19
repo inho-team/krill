@@ -48,13 +48,13 @@ If a command says that an ID is on more than one device, add `--host` with one o
 Only `끝남: 상대가 답했다.` exits with 0. This means that the turn ended with an answer, not that the task succeeded. Read the answer and check it.
 
 - `시간 초과`: the agent is still busy. This is not a failure. Do not send the message again. Wait again with the same request ID, or tell the user that it is still running.
-- `멈춤`: the agent is waiting for a person. Tell the user which session it is. Do not answer for them.
+- `멈춤`: the agent is waiting for a person, such as for an approval. Your message may still be in line behind that. Tell the user which session it is. Do not answer for them.
 - `끝남: 상대의 차례가 실패했다` or `취소됐다`, and `거부됨`: there is no answer. Read the session, then tell the user.
 - `알 수 없음`: krill cannot tell whether the turn ended. Read the session to find out.
 
 ## If you do not know whether it was sent
 
-When the error says `보냈는지 알 수 없다`, run the same command again with the `--retry` option and the request ID it printed. Orca then delivers the message at most once. Keep the message file unchanged. Without `--retry`, the message could arrive twice.
+When the error says `보냈는지 알 수 없다`, run the same command again with the `--retry` option and the request ID it printed. Orca then delivers the message at most once. Keep the message file unchanged. Without `--retry`, the message could arrive twice. If the retry itself fails, you still do not know whether the first message arrived, so do not send it as a new message.
 
 ```bash
 krill session send 3f1c2a9e-5b7d-4c1e-9a52-0d6f8e7b1c34 --body-file /path/to/body.md --retry 7d0e1c2a-0000-4000-8000-000000000001

@@ -40,6 +40,7 @@ krill을 처음부터 다시 설계하기 전에 사용자 시안과 참고 저�
 | [25-d1-daemon.md](25-d1-daemon.md) | D1 데몬 세션 엔진 점검(다시 붙기·기록, 파일서버 확인, 커서 질의 응답) |
 | [26-browser-probe.md](26-browser-probe.md) | krill 브라우저 0단계 시험(숨은 페이지, 페이지 읽기, 로그인 일부, 쿠키 암호화) |
 | [27-browser-tabs.md](27-browser-tabs.md) | krill 브라우저 1단계(내 탭, 격리 공간, 수명, 메모리) |
+| [28-c3-cli-messages.md](28-c3-cli-messages.md) | C3 krill 명령·스킬(채팅 시작·메시지) 점검 |
 
 ## 고정 커밋
 
