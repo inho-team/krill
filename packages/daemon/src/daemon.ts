@@ -2,11 +2,14 @@ import { mkdirSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { Duplex } from 'node:stream'
+import { SCREEN_CLOSE, ScreenInput } from '@krill/protocol'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { Clients } from './clients.js'
 import { Connection } from './connection.js'
 import { noTerminals, type TerminalPort } from './no-terminals.js'
 import { CLOSE } from './protocol.js'
+import { errorCode, ScreenHub, type ScreenLauncher } from './screen-module/hub.js'
+import { ScreenSetting } from './screen-module/setting.js'
 import { SessionManager } from './session-manager.js'
 import type { Shell } from './shells.js'
 
@@ -16,7 +19,7 @@ const PING_MS = 15_000
 /** 출력이 밀리면 답이 늦게 온다. 이만큼 잇달아 답이 없어야 끊긴 것으로 본다(30초). */
 const MAX_MISSED = 2
 const REVOKE_CHECK_MS = 1000
-const REVOKE_GRACE_MS = 500
+const CLOSE_GRACE_MS = 500
 const REOPEN_MS = [1000, 2000, 5000, 10_000]
 
 export type DaemonOptions = {
@@ -26,6 +29,8 @@ export type DaemonOptions = {
   conptyDllPath?: string
   /** 127.0.0.1에만 연다. 0이면 빈 포트(시험). */
   port: number
+  /** 화면 앱을 띄우는 방법. 없으면 화면을 맡지 않는다. */
+  screen?: ScreenLauncher
   /** 없으면 이 기기의 기본 셸. */
   shell?: Shell
   /** 살아 있는지 묻는 간격. 시험에서 짧게 줄인다. */
@@ -33,14 +38,35 @@ export type DaemonOptions = {
   log(line: string): void
 }
 
-/** 터미널을 맡고 등록한 krill 서버의 연결을 받는다. */
+/** 터미널과 화면을 맡고 등록한 krill 서버의 연결을 받는다. */
 export async function startDaemon(opts: DaemonOptions): Promise<{ port: number; close(): Promise<void> }> {
   mkdirSync(opts.dir, { recursive: true, mode: 0o700 })
   const clients = new Clients(opts.dir)
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES })
-  const open = new Map<WebSocket, { clientId: string; missed: number }>()
+  const open = new Map<WebSocket, { clientId: string; missed: number; screen: boolean }>()
   let manager: TerminalPort | undefined
   let closing = false
+  const setting = new ScreenSetting(opts.dir, opts.log)
+  const hub =
+    opts.screen &&
+    new ScreenHub({
+      dir: opts.dir,
+      launcher: opts.screen,
+      log: opts.log,
+      onPermission: (p) => setting.setPermission(p),
+    })
+  /** 데몬이 마지막으로 알아챈 켜짐 상태. */
+  let screenOn = false
+  /** `screen` 명령이 바꾼 설정을 따라간다. */
+  const syncScreen = () => {
+    if (!hub) return
+    const on = setting.get()
+    if (on === screenOn) return
+    screenOn = on
+    opts.log(on ? '화면을 켰다' : '화면을 껐다')
+    if (on) hub.askPermission().catch((e) => opts.log(`화면 권한을 확인하지 못했다: ${errorCode(e)}`))
+    else void hub.stop(SCREEN_CLOSE.disabled)
+  }
 
   const http = createServer((req, res) => void answer(clients, req, res))
   http.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
@@ -48,7 +74,9 @@ export async function startDaemon(opts: DaemonOptions): Promise<{ port: number; 
       socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`)
     socket.on('error', () => undefined)
     if (req.headers.origin !== undefined) return refuse('403 Forbidden')
-    if (req.url?.split('?')[0] !== '/v1/ws') return refuse('404 Not Found')
+    const path = req.url?.split('?')[0]
+    const screen = hub !== undefined && path === '/v1/screen'
+    if (path !== '/v1/ws' && !screen) return refuse('404 Not Found')
     let clientId: string | undefined
     try {
       clientId = verify(clients, req)
@@ -59,13 +87,19 @@ export async function startDaemon(opts: DaemonOptions): Promise<{ port: number; 
     if (!clientId) return refuse('401 Unauthorized')
     const ready = manager
     if (!ready) return refuse('503 Service Unavailable')
+    if (screen) {
+      // 1초마다 하는 확인을 기다리지 않는다. 끈 화면은 한 번도 내보내지 않는다.
+      syncScreen()
+      if (!screenOn) return refuse('403 Forbidden')
+    }
     wss.handleUpgrade(req, socket, head, (ws) => {
-      const state = { clientId, missed: 0 }
+      const state = { clientId, missed: 0, screen }
       open.set(ws, state)
       for (const heard of ['pong', 'message']) ws.on(heard, () => (state.missed = 0))
       ws.on('error', () => undefined)
       ws.once('close', () => open.delete(ws))
-      new Connection(ws, ready, opts.shell)
+      if (screen) watchScreen(ws, hub)
+      else new Connection(ws, ready, opts.shell)
     })
   })
   // 포트를 이미 쓰고 있으면 다른 데몬이 켜져 있는 것이다. 호스트를 건드리기 전에 멈춘다.
@@ -84,7 +118,7 @@ export async function startDaemon(opts: DaemonOptions): Promise<{ port: number; 
     opts.log(`터미널 호스트를 잃었다: ${reason}`)
     manager?.destroy()
     manager = undefined
-    for (const ws of open.keys()) ws.close(CLOSE.restarting)
+    for (const [ws, { screen }] of open) if (!screen) ws.close(CLOSE.restarting)
     for (let i = 0; !closing && !manager; i++) {
       await new Promise((r) => setTimeout(r, REOPEN_MS[Math.min(i, REOPEN_MS.length - 1)]))
       if (closing) return
@@ -98,8 +132,12 @@ export async function startDaemon(opts: DaemonOptions): Promise<{ port: number; 
     }
   }
   try {
+    // 포트를 잡은 뒤라서 남은 소켓은 끝난 데몬의 것이다.
+    await hub?.listen()
+    screenOn = hub !== undefined && setting.get()
     manager = binary === undefined ? noTerminals() : await openManager()
   } catch (e) {
+    await hub?.close()
     await new Promise((r) => http.close(r))
     throw e
   }
@@ -115,12 +153,11 @@ export async function startDaemon(opts: DaemonOptions): Promise<{ port: number; 
     }
   }, opts.pingMs ?? PING_MS)
   const revoked = setInterval(() => {
+    syncScreen()
     try {
       for (const [ws, { clientId }] of open) {
         if (ws.readyState !== ws.OPEN || clients.has(clientId)) continue
-        ws.close(CLOSE.revoked)
-        // 닫기에 답하지 않으면 그동안에도 입력이 들어온다.
-        setTimeout(() => ws.terminate(), REVOKE_GRACE_MS)
+        closeSoon(ws, CLOSE.revoked)
       }
     } catch (e) {
       opts.log((e as Error).message)
@@ -135,9 +172,41 @@ export async function startDaemon(opts: DaemonOptions): Promise<{ port: number; 
       clearInterval(revoked)
       for (const ws of open.keys()) ws.terminate()
       http.closeAllConnections()
-      await new Promise((r) => http.close(r))
+      // 앱이 끝나기를 기다리는 동안 새 연결을 받지 않게 포트부터 닫는다.
+      await Promise.all([new Promise((r) => http.close(r)), hub?.close()])
       manager?.destroy()
     },
+  }
+}
+
+/** 닫기에 답하지 않으면 그동안에도 입력이 들어오므로 곧 끊는다. */
+function closeSoon(ws: WebSocket, code: number): void {
+  ws.close(code)
+  setTimeout(() => ws.terminate(), CLOSE_GRACE_MS)
+}
+
+/** 화면을 보는 연결 하나. 어떻게 끊기든 `close`가 오고, 그때 눌린 키를 뗀다. */
+function watchScreen(ws: WebSocket, hub: ScreenHub): void {
+  const viewer = hub.add({
+    send: (data) => {
+      if (ws.readyState === ws.OPEN) ws.send(data instanceof Uint8Array ? data : JSON.stringify(data))
+    },
+    close: (code) => closeSoon(ws, code),
+  })
+  ws.on('message', (raw) => {
+    if (ws.readyState !== ws.OPEN) return
+    const input = parseInput(String(raw))
+    if (input) viewer.input(input)
+  })
+  ws.once('close', () => viewer.remove())
+}
+
+/** 모르는 입력은 무시한다. 누른 키가 남지 않게 로그에도 쓰지 않는다. */
+function parseInput(text: string): ScreenInput | undefined {
+  try {
+    return ScreenInput.safeParse(JSON.parse(text)).data
+  } catch {
+    return undefined
   }
 }
 

@@ -500,7 +500,7 @@ function sameSecret(a: string, b: string): boolean {
 }
 
 /** 오류 글에는 경로나 사용자 이름이 들어갈 수 있어 코드만 쓴다. */
-const errorCode = (e: unknown): string => String((e as NodeJS.ErrnoException | undefined)?.code ?? 'unknown')
+export const errorCode = (e: unknown): string => String((e as NodeJS.ErrnoException | undefined)?.code ?? 'unknown')
 
 function removeFile(path: string): void {
   try {
