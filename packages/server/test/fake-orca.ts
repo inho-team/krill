@@ -118,6 +118,27 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
     usage: {
       get: async () => [],
     },
+    // 기기 칸 기본값: 터널을 열지 못한다(기기 시험은 device-fakes로 바꾼다).
+    openTunnel: async () => {
+      throw new Error('가짜 orca에는 터널이 없다')
+    },
+    emulator: {
+      availability: async () => ({ platform: 'darwin', iosReady: false, android: { sdkFound: false }, message: '' }),
+      listDevices: async () => [],
+      attach: async () => {
+        throw new Error('가짜 orca에는 에뮬레이터가 없다')
+      },
+      shutdown: async () => undefined,
+      button: async () => undefined,
+      rotate: async () => undefined,
+      type: async () => undefined,
+    },
+    adb: () => {
+      throw new Error('가짜 orca에는 adb가 없다')
+    },
+    startScrcpy: async () => {
+      throw new Error('가짜 orca에는 scrcpy가 없다')
+    },
     files: {
       list: async (_c, wt, path) => {
         agentCalls.push({ method: 'files.list', args: [wt, path] })

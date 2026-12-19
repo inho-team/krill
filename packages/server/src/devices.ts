@@ -1,0 +1,865 @@
+import { randomUUID } from 'node:crypto'
+import { request as httpRequest, type IncomingMessage } from 'node:http'
+import {
+  TunnelOpenError,
+  type OrcaConnection,
+  type OrcaEmuOrientation,
+  type OrcaTunnel,
+  type ScrcpyPacket,
+  type ScrcpySession,
+} from '@krill/orca-client'
+import {
+  encodeDeviceFrame,
+  type DeviceFrameKind,
+  type DeviceInput,
+  type DeviceListResponse,
+  type DeviceStatus,
+  type EmulatorDeviceSummary,
+} from '@krill/protocol'
+import WebSocket from 'ws'
+import type { DeviceAdb, OrcaDeps } from './orca-deps.js'
+
+/** 마지막 화면이 떠나고 세션을 닫기까지(ms). */
+export const IDLE_CLOSE_MS = 60_000
+/** 끊긴 뒤 다시 붙기를 시도하는 한도(ms). */
+export const RECONNECT_LIMIT_MS = 30_000
+/** ws.bufferedAmount가 이보다 크면 그 화면에는 보내지 않고 대기열만 갱신한다. */
+export const VIEWER_BUFFER_LIMIT = 1024 * 1024
+/** H.264 화면 대기열 한도. 넘으면 다음 키프레임까지 delta를 버린다. */
+export const H264_QUEUE_LIMIT = 2 * 1024 * 1024
+/** 막힌 화면의 대기열을 다시 보내 보는 간격(ms). ws에는 버퍼 비움 이벤트가 없다. */
+const FLUSH_POLL_MS = 50
+const RECONNECT_FIRST_MS = 500
+const RECONNECT_MAX_STEP_MS = 5_000
+const ADB_PORT = 5037
+const PHONE_MAX_SIZE = 1024
+const DESKTOP_MAX_SIZE = 1600
+const SCRCPY_BIT_RATE = 4_000_000
+/** MJPEG 파서가 경계를 못 찾을 때 쌓아 두는 한도. */
+const MJPEG_BUFFER_LIMIT = 16 * 1024 * 1024
+export const BOOT_MESSAGE = '그 기기의 orca에서 에뮬레이터를 켜 주세요'
+
+/** serve-sim 입력 WebSocket 메시지 태그(orca emulator-pane과 같다). */
+const SERVE_SIM_TOUCH_TAG = 0x03
+const SERVE_SIM_KEYBOARD_TAG = 0x06
+/** iOS 특수 키 → HID usage(orca shared/emulator/emulator-keyboard-frame.ts의 표). */
+const IOS_KEY_USAGE: Record<Extract<DeviceInput, { type: 'key' }>['key'], number> = {
+  enter: 40,
+  escape: 41,
+  backspace: 42,
+  tab: 43,
+  arrowRight: 79,
+  arrowLeft: 80,
+  arrowDown: 81,
+  arrowUp: 82,
+}
+/** Android keycode(android.view.KeyEvent). */
+const ANDROID_KEYCODE: Record<Extract<DeviceInput, { type: 'key' }>['key'], number> = {
+  enter: 66,
+  backspace: 67,
+  escape: 111,
+  tab: 61,
+  arrowUp: 19,
+  arrowDown: 20,
+  arrowLeft: 21,
+  arrowRight: 22,
+}
+const ANDROID_BUTTON: Record<Extract<DeviceInput, { type: 'button' }>['name'], number> = {
+  back: 4,
+  home: 3,
+  lock: 26,
+}
+/** 회전 버튼을 누를 때마다 시계 방향으로 돈다. Android user_rotation은 이 순서의 번호(0..3)다. */
+const IOS_ORIENTATIONS: OrcaEmuOrientation[] = ['portrait', 'landscape_right', 'portrait_upside_down', 'landscape_left']
+
+export type DeviceViewer = {
+  status(s: DeviceStatus): void
+  frame(b: Uint8Array): void
+  bufferedAmount(): number
+}
+
+/** 화면에 상태 코드로 보여 줄 오류. */
+export class DeviceError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message)
+    this.name = 'DeviceError'
+  }
+}
+export class DeviceSessionNotFound extends Error {
+  constructor() {
+    super('기기 화면 세션이 없다')
+  }
+}
+export class BadDeviceId extends Error {
+  constructor() {
+    super('기기 id 형식이 맞지 않다(ios:<id> 또는 android:<id>)')
+  }
+}
+
+type Platform = 'ios' | 'android'
+
+export function parseDeviceId(id: string): { platform: Platform; orcaId: string } {
+  const m = /^(ios|android):(.+)$/.exec(id)
+  if (!m) throw new BadDeviceId()
+  return { platform: m[1] as Platform, orcaId: m[2]! }
+}
+
+type Frame = { kind: DeviceFrameKind; bytes: Uint8Array }
+
+type ViewerQueue = {
+  v: DeviceViewer
+  queue: Frame[]
+  /** H.264: 넘쳐서 다음 키프레임까지 delta를 버리는 중. */
+  dropping: boolean
+  timer: ReturnType<typeof setTimeout> | undefined
+}
+
+/** 세션이 다음 시작 전에 정리할 자원. */
+type Closer = () => void
+
+type Session = {
+  id: string
+  hostId: string
+  deviceId: string
+  platform: Platform
+  orcaId: string
+  phone: boolean
+  state: DeviceStatus
+  viewers: Set<ViewerQueue>
+  /** 시작 시도 세대. 정리할 때 올려서 늦게 끝난 시작·콜백을 버린다. */
+  gen: number
+  closers: Closer[]
+  tunnel: OrcaTunnel | undefined
+  ios: { udid: string; input: WebSocket | undefined } | undefined
+  android: { serial: string; adb: DeviceAdb; scrcpy: ScrcpySession } | undefined
+  rotation: number
+  closed: boolean
+  idleTimer: ReturnType<typeof setTimeout> | undefined
+  retryTimer: ReturnType<typeof setTimeout> | undefined
+  limitTimer: ReturnType<typeof setTimeout> | undefined
+  // 새 화면에 바로 줄 프레임
+  lastJpeg: Frame | undefined
+  config: Frame | undefined
+  /** 마지막 키프레임과 그 뒤 delta들. */
+  gop: Frame[]
+  /** gop가 한도를 넘어 delta가 빠졌다(새 화면은 다음 키프레임까지 기다린다). */
+  gopBroken: boolean
+  /** 마지막으로 본 화면 크기(iOS는 JPEG에서). live로 바꿀 때 함께 알린다. */
+  size: { width: number; height: number } | undefined
+}
+
+type TunnelEntry = { promise: Promise<OrcaTunnel>; tunnel?: OrcaTunnel; users: Set<object>; closing: boolean }
+
+/** 시작이 도중에 버려졌을 때(정리·닫기가 먼저 왔다). 상태를 바꾸지 않는다. */
+class Stale extends Error {}
+
+export type DeviceServiceOptions = {
+  deps: Pick<OrcaDeps, 'openTunnel' | 'emulator' | 'adb' | 'startScrcpy'>
+  connection: (hostId: string) => OrcaConnection
+  log: (line: string) => void
+}
+
+const bytesOf = (q: Frame[]) => q.reduce((n, f) => n + f.bytes.length, 0)
+
+/**
+ * 기기 칸(iOS 시뮬레이터·Android 에뮬레이터)의 목록·화면 세션·입력.
+ * 기기마다 세션 하나를 화면들이 나눠 쓰고, 호스트마다 orca 터널 하나를 세션들이 나눠 쓴다.
+ */
+export class DeviceService {
+  private readonly sessions = new Map<string, Session>()
+  private readonly byDevice = new Map<string, Session>()
+  private readonly tunnels = new Map<string, TunnelEntry>()
+
+  constructor(private readonly opts: DeviceServiceOptions) {}
+
+  private get deps() {
+    return this.opts.deps
+  }
+
+  // ── 목록 ──
+
+  async list(hostId: string): Promise<DeviceListResponse> {
+    const conn = this.opts.connection(hostId)
+    const [avail, orcaDevices] = await Promise.all([
+      this.deps.emulator.availability(conn),
+      this.deps.emulator.listDevices(conn),
+    ])
+    const mac = avail.platform === 'darwin'
+    const state = (s: string): EmulatorDeviceSummary['state'] => (s.toLowerCase() === 'booted' ? 'booted' : 'shutdown')
+    const devices: EmulatorDeviceSummary[] = []
+    if (mac)
+      for (const d of orcaDevices.filter((d) => d.backend === 'ios'))
+        devices.push({ hostId, id: `ios:${d.id}`, platform: 'ios', name: d.name, state: state(d.state) })
+    const androids = orcaDevices
+      .filter((d) => d.backend === 'android')
+      .map((d): EmulatorDeviceSummary => ({
+        hostId,
+        id: `android:${d.id}`,
+        platform: 'android',
+        name: d.name,
+        state: state(d.state),
+      }))
+    if (avail.android.sdkFound) {
+      // 켜진 에뮬레이터는 터널 adb로 찾아 AVD 이름으로 맞춘다. adb가 없으면 orca 상태만 쓴다.
+      const booted = await this.withAdb(hostId, async (adb) => {
+        const out: { serial: string; avd: string }[] = []
+        for (const d of await adb.devices()) {
+          if (d.state !== 'device') continue
+          out.push({ serial: d.serial, avd: await adb.avdName(d.serial).catch(() => '') })
+        }
+        return out
+      }).catch(() => [])
+      for (const b of booted) {
+        const known = androids.find((a) => a.id === `android:${b.avd}` || a.id === `android:${b.serial}`)
+        if (known) known.state = 'booted'
+        else
+          androids.push({
+            hostId,
+            id: `android:${b.serial}`,
+            platform: 'android',
+            name: b.avd || b.serial,
+            state: 'booted',
+          })
+      }
+    }
+    devices.push(...androids)
+    return {
+      devices,
+      ios: { available: mac && avail.iosReady, ...(avail.message ? { message: avail.message } : {}) },
+      android: {
+        available: avail.android.sdkFound,
+        ...(avail.android.message ? { message: avail.android.message } : {}),
+      },
+    }
+  }
+
+  // ── 세션 ──
+
+  /** 기기 화면 세션을 연다(이미 있으면 그 세션). 시작은 뒤에서 이어지고 상태는 화면에 알린다. */
+  async open(hostId: string, deviceId: string, phone: boolean): Promise<string> {
+    const { platform, orcaId } = parseDeviceId(deviceId)
+    this.opts.connection(hostId)
+    const key = `${hostId}\u0000${deviceId}`
+    const cur = this.byDevice.get(key)
+    if (cur && !cur.closed) {
+      if (cur.state.state !== 'disconnected' && cur.state.state !== 'error') return cur.id
+      this.closeSession(cur)
+    }
+    const s: Session = {
+      id: randomUUID(),
+      hostId,
+      deviceId,
+      platform,
+      orcaId,
+      phone,
+      state: { type: 'status', state: 'starting' },
+      viewers: new Set(),
+      gen: 0,
+      closers: [],
+      tunnel: undefined,
+      ios: undefined,
+      android: undefined,
+      rotation: 0,
+      closed: false,
+      idleTimer: undefined,
+      retryTimer: undefined,
+      limitTimer: undefined,
+      lastJpeg: undefined,
+      config: undefined,
+      gop: [],
+      gopBroken: false,
+      size: undefined,
+    }
+    this.sessions.set(s.id, s)
+    this.byDevice.set(key, s)
+    // 화면이 붙지 않으면 이 세션도 유휴로 닫힌다.
+    this.armIdle(s)
+    void this.begin(s)
+    return s.id
+  }
+
+  /** 화면을 붙인다. 현재 상태와 바로 그릴 수 있는 프레임을 곧장 보낸다. 돌려준 함수로 뗀다. */
+  attachViewer(sessionId: string, viewer: DeviceViewer): () => void {
+    const s = this.sessions.get(sessionId)
+    if (!s || s.closed) throw new DeviceSessionNotFound()
+    const q: ViewerQueue = { v: viewer, queue: [], dropping: false, timer: undefined }
+    s.viewers.add(q)
+    clearTimeout(s.idleTimer)
+    s.idleTimer = undefined
+    viewer.status(s.state)
+    if (s.platform === 'ios') {
+      if (s.lastJpeg) q.queue.push(s.lastJpeg)
+    } else {
+      // scrcpy 키프레임은 정지 화면에서 몇 초 간격이라, 새 화면에 마지막 config·키·delta를 바로 준다.
+      if (s.config) q.queue.push(s.config)
+      q.queue.push(...s.gop)
+      q.dropping = s.gopBroken
+    }
+    this.flush(q)
+    return () => {
+      if (!s.viewers.delete(q)) return
+      clearTimeout(q.timer)
+      if (s.viewers.size === 0 && !s.closed) this.armIdle(s)
+    }
+  }
+
+  /** 세션의 지금 상태(없으면 undefined). */
+  status(sessionId: string): DeviceStatus | undefined {
+    const s = this.sessions.get(sessionId)
+    return s && !s.closed ? s.state : undefined
+  }
+
+  async input(sessionId: string, m: DeviceInput): Promise<void> {
+    const s = this.sessions.get(sessionId)
+    if (!s || s.closed) throw new DeviceSessionNotFound()
+    // 붙는 중·끊긴 동안의 입력은 버린다(다시 붙은 뒤 엉뚱한 곳을 누르지 않게).
+    if (s.state.state !== 'live') return
+    if (s.ios) return await this.iosInput(s, s.ios, m)
+    if (s.android) return await this.androidInput(s, s.android, m)
+  }
+
+  /** 기기 자체를 끈다. iOS는 emulator.shutdown, Android는 adb `reboot -p`. emulator.kill은 부르지 않는다. */
+  async shutdown(hostId: string, deviceId: string): Promise<void> {
+    const { platform, orcaId } = parseDeviceId(deviceId)
+    const conn = this.opts.connection(hostId)
+    const cur = this.byDevice.get(`${hostId}\u0000${deviceId}`)
+    if (platform === 'ios') await this.deps.emulator.shutdown(conn, orcaId)
+    else
+      await this.withAdb(hostId, async (adb) => {
+        const serial = await findSerial(adb, orcaId).catch((e: unknown) => {
+          throw adbError(e)
+        })
+        if (serial) await adb.shell(serial, 'reboot -p')
+      })
+    if (cur && !cur.closed) {
+      this.closeSession(cur)
+    }
+  }
+
+  /** 서버 종료: 모든 세션과 터널을 닫는다. */
+  closeAll(): void {
+    for (const s of this.sessions.values()) this.closeSession(s)
+    for (const e of this.tunnels.values()) {
+      e.closing = true
+      void e.promise.then(
+        (t) => t.close(),
+        () => undefined,
+      )
+    }
+    this.tunnels.clear()
+  }
+
+  // ── 상태·타이머 ──
+
+  private setState(s: Session, st: Omit<DeviceStatus, 'type'>): void {
+    s.state = { type: 'status', ...st }
+    for (const q of s.viewers) {
+      try {
+        q.v.status(s.state)
+      } catch {
+        // 닫힌 화면
+      }
+    }
+  }
+
+  private armIdle(s: Session): void {
+    clearTimeout(s.idleTimer)
+    s.idleTimer = setTimeout(() => this.closeSession(s), IDLE_CLOSE_MS)
+    s.idleTimer.unref?.()
+  }
+
+  private closeSession(s: Session): void {
+    if (s.closed) return
+    s.closed = true
+    clearTimeout(s.idleTimer)
+    clearTimeout(s.retryTimer)
+    clearTimeout(s.limitTimer)
+    this.teardown(s)
+    this.sessions.delete(s.id)
+    const key = `${s.hostId}\u0000${s.deviceId}`
+    if (this.byDevice.get(key) === s) this.byDevice.delete(key)
+    if (s.state.state !== 'disconnected' && s.state.state !== 'error') this.setState(s, { state: 'disconnected' })
+    for (const q of s.viewers) clearTimeout(q.timer)
+  }
+
+  /** 지금 연결 자원을 모두 닫고 대기열·캐시를 비운다. 뒤에 오는 콜백은 세대로 버린다. */
+  private teardown(s: Session): void {
+    s.gen++
+    for (const c of s.closers.splice(0).reverse()) {
+      try {
+        c()
+      } catch {
+        // 이미 닫힘
+      }
+    }
+    s.ios = undefined
+    s.android = undefined
+    s.tunnel = undefined
+    s.lastJpeg = undefined
+    s.config = undefined
+    s.gop = []
+    s.gopBroken = false
+    s.size = undefined
+    for (const q of s.viewers) {
+      q.queue = []
+      q.dropping = false
+    }
+    this.release(s.hostId, s)
+  }
+
+  /** 스트림이 끝났다. 터널이 죽어서면 다시 붙고, 아니면(기기를 껐다 등) disconnected. */
+  private lost(s: Session, gen: number): void {
+    if (s.closed || gen !== s.gen) return
+    const viaTunnel = s.tunnel?.closed === true
+    this.teardown(s)
+    if (viaTunnel) this.reconnect(s)
+    else {
+      this.opts.log(`기기 화면 끝남: ${s.platform}`)
+      this.setState(s, { state: 'disconnected' })
+    }
+  }
+
+  private reconnect(s: Session): void {
+    this.opts.log(`기기 화면 다시 연결: ${s.platform}`)
+    this.setState(s, { state: 'reconnecting' })
+    clearTimeout(s.limitTimer)
+    clearTimeout(s.retryTimer)
+    const deadline = Date.now() + RECONNECT_LIMIT_MS
+    s.limitTimer = setTimeout(() => {
+      s.limitTimer = undefined
+      if (s.closed || s.state.state !== 'reconnecting') return
+      clearTimeout(s.retryTimer)
+      this.teardown(s)
+      this.setState(s, { state: 'disconnected' })
+    }, RECONNECT_LIMIT_MS)
+    s.limitTimer.unref?.()
+    let step = 0
+    const attempt = async () => {
+      s.retryTimer = undefined
+      if (s.closed || s.state.state !== 'reconnecting') return
+      try {
+        await this.start(s)
+        clearTimeout(s.limitTimer)
+        s.limitTimer = undefined
+      } catch (e) {
+        if (e instanceof Stale || s.closed || s.state.state !== 'reconnecting') return
+        this.teardown(s)
+        const delay = Math.min(1000 * 2 ** step++, RECONNECT_MAX_STEP_MS)
+        if (Date.now() + delay >= deadline) return
+        s.retryTimer = setTimeout(() => void attempt(), delay)
+        s.retryTimer.unref?.()
+      }
+    }
+    s.retryTimer = setTimeout(() => void attempt(), RECONNECT_FIRST_MS)
+    s.retryTimer.unref?.()
+  }
+
+  // ── 시작 ──
+
+  private async begin(s: Session): Promise<void> {
+    try {
+      await this.start(s)
+    } catch (e) {
+      if (e instanceof Stale || s.closed) return
+      this.teardown(s)
+      const err = e instanceof DeviceError ? e : new DeviceError('open_failed', (e as Error).message)
+      this.opts.log(`기기 화면 열기 실패: ${s.platform} ${err.code}`)
+      this.setState(s, { state: 'error', code: err.code, message: err.message })
+    }
+  }
+
+  /** 터널을 잡고 기기 화면을 연다. 성공하면 live. 도중에 만든 자원은 s.closers에 둔다. */
+  private async start(s: Session): Promise<void> {
+    const gen = s.gen
+    /** await 뒤에 부른다. 그 사이 정리됐으면 방금 만든 것을 닫고 그만둔다. */
+    const keep = <T>(thing: T, close: (t: T) => void): T => {
+      if (s.closed || s.gen !== gen) {
+        try {
+          close(thing)
+        } catch {
+          // 이미 닫힘
+        }
+        throw new Stale()
+      }
+      s.closers.push(() => close(thing))
+      return thing
+    }
+    const conn = this.opts.connection(s.hostId)
+    const tunnel = await this.acquire(s.hostId, s)
+    if (s.closed || s.gen !== gen) throw new Stale()
+    s.tunnel = tunnel
+    if (s.platform === 'ios') await this.startIos(s, gen, conn, tunnel, keep)
+    else await this.startAndroid(s, gen, conn, tunnel, keep)
+    // 시작하는 사이 터널이 죽었으면 바로 다시 붙는다.
+    if (tunnel.closed) {
+      this.lost(s, gen)
+      throw new Stale()
+    }
+  }
+
+  private async startIos(
+    s: Session,
+    gen: number,
+    conn: OrcaConnection,
+    tunnel: OrcaTunnel,
+    keep: <T>(t: T, close: (t: T) => void) => T,
+  ): Promise<void> {
+    // worktree를 넘기지 않는다(사용자 결정): 그 기기의 orca 창·워크트리 활성 기기를 건드리지 않는다.
+    const att = await this.deps.emulator.attach(conn, { device: s.orcaId, backend: 'ios' })
+    keep(att, () => undefined)
+    if (att.streamPort === null || !att.streamPath || att.codec !== 'mjpeg')
+      throw new DeviceError('stream_unsupported', 'serve-sim이 MJPEG 화면 주소를 주지 않았다')
+    const port = att.streamPort
+    const sock = keep(await tunnel.open(port), (d) => d.destroy())
+    const req = httpRequest({
+      host: '127.0.0.1',
+      port,
+      path: att.streamPath,
+      agent: false,
+      createConnection: () => sock as never,
+    })
+    keep(req, (r) => r.destroy())
+    const res = await new Promise<IncomingMessage>((ok, fail) => {
+      req.once('response', ok)
+      req.once('error', fail)
+      req.end()
+    })
+    keep(res, (r) => r.destroy())
+    const boundary = /boundary="?([^";]+)"?/i.exec(res.headers['content-type'] ?? '')?.[1]
+    if (res.statusCode !== 200 || !boundary)
+      throw new DeviceError('stream_failed', `serve-sim 화면 응답이 MJPEG가 아니다(HTTP ${res.statusCode})`)
+    const parser = new MjpegParser(boundary, (jpeg) => this.onJpeg(s, gen, jpeg))
+    res.on('data', (c: Buffer) => parser.push(c))
+    res.once('end', () => this.lost(s, gen))
+    res.once('close', () => this.lost(s, gen))
+    res.once('error', () => this.lost(s, gen))
+
+    let input: WebSocket | undefined
+    if (att.inputPath) {
+      const isock = keep(await tunnel.open(port), (d) => d.destroy())
+      const ws = keep(
+        new WebSocket(`ws://127.0.0.1:${port}${att.inputPath}`, {
+          perMessageDeflate: false,
+          createConnection: () => isock as never,
+        }),
+        (w) => w.terminate(),
+      )
+      await new Promise<void>((ok, fail) => {
+        ws.once('open', () => ok())
+        ws.once('error', fail)
+        ws.once('unexpected-response', (_q, r) => fail(new Error(`serve-sim 입력 연결 거절 HTTP ${r.statusCode}`)))
+      })
+      // 열린 뒤의 오류는 입력만 못 보낸다(화면 끊김은 MJPEG가 알린다).
+      ws.on('error', () => undefined)
+      keep(ws, () => undefined)
+      input = ws
+    }
+    s.ios = { udid: att.deviceId, input }
+    // 입력 연결 전에 첫 JPEG가 왔으면 그 크기를 함께 알린다.
+    this.setState(s, { state: 'live', ...s.size })
+  }
+
+  private async startAndroid(
+    s: Session,
+    gen: number,
+    conn: OrcaConnection,
+    tunnel: OrcaTunnel,
+    keep: <T>(t: T, close: (t: T) => void) => T,
+  ): Promise<void> {
+    const adb = this.deps.adb(() => tunnel.open(ADB_PORT))
+    let serial = await findSerial(adb, s.orcaId).catch((e: unknown) => {
+      throw adbError(e)
+    })
+    keep(serial, () => undefined)
+    if (!serial) {
+      // 꺼진 AVD는 orca에 한 번 켜 달라고 한다. 페어링에서 거절되면 그 기기에서 켜도록 안내한다.
+      try {
+        serial = (await this.deps.emulator.attach(conn, { device: s.orcaId, backend: 'android' })).serial ?? undefined
+      } catch {
+        serial = undefined
+      }
+      keep(serial, () => undefined)
+      if (!serial) throw new DeviceError('android_boot_refused', BOOT_MESSAGE)
+    }
+    const sc = keep(
+      await this.deps.startScrcpy(adb, serial, {
+        maxSize: s.phone ? PHONE_MAX_SIZE : DESKTOP_MAX_SIZE,
+        bitRate: SCRCPY_BIT_RATE,
+      }),
+      (x) => x.close(),
+    )
+    sc.onPacket((p) => this.onH264(s, gen, sc, p))
+    sc.onEnd(() => this.lost(s, gen))
+    s.android = { serial, adb, scrcpy: sc }
+    this.setState(s, { state: 'live', width: sc.width, height: sc.height })
+  }
+
+  // ── 터널 ──
+
+  private acquire(hostId: string, user: object): Promise<OrcaTunnel> {
+    let e = this.tunnels.get(hostId)
+    if (e?.tunnel?.closed) {
+      this.tunnels.delete(hostId)
+      e = undefined
+    }
+    if (!e) {
+      const entry: TunnelEntry = { promise: undefined as never, users: new Set(), closing: false }
+      entry.promise = this.deps.openTunnel(this.opts.connection(hostId), {
+        onClosed: () => this.tunnelClosed(hostId, entry),
+      })
+      entry.promise.then(
+        (t) => (entry.tunnel = t),
+        () => {
+          if (this.tunnels.get(hostId) === entry) this.tunnels.delete(hostId)
+        },
+      )
+      this.tunnels.set(hostId, entry)
+      e = entry
+    }
+    e.users.add(user)
+    return e.promise
+  }
+
+  private release(hostId: string, user: object): void {
+    const e = this.tunnels.get(hostId)
+    if (!e || !e.users.delete(user) || e.users.size > 0) return
+    this.tunnels.delete(hostId)
+    e.closing = true
+    void e.promise.then(
+      (t) => t.close(),
+      () => undefined,
+    )
+  }
+
+  private tunnelClosed(hostId: string, entry: TunnelEntry): void {
+    if (this.tunnels.get(hostId) === entry) this.tunnels.delete(hostId)
+    if (entry.closing) return
+    for (const s of this.sessions.values()) if (s.tunnel && s.tunnel === entry.tunnel && !s.closed) this.lost(s, s.gen)
+  }
+
+  /** 목록·끄기처럼 잠깐 adb를 쓸 때. 쓰는 세션이 없으면 끝나고 터널을 닫는다. */
+  private async withAdb<T>(hostId: string, run: (adb: DeviceAdb) => Promise<T>): Promise<T> {
+    const user = {}
+    try {
+      const tunnel = await this.acquire(hostId, user)
+      return await run(this.deps.adb(() => tunnel.open(ADB_PORT)))
+    } finally {
+      this.release(hostId, user)
+    }
+  }
+
+  // ── 프레임 ──
+
+  private onJpeg(s: Session, gen: number, jpeg: Buffer): void {
+    if (s.closed || gen !== s.gen) return
+    const size = jpegSize(jpeg)
+    if (size && (size.width !== s.size?.width || size.height !== s.size?.height)) {
+      s.size = size
+      // 입력 연결까지 끝나야 live다. 그 전이면 크기만 기억한다.
+      if (s.state.state === 'live') this.setState(s, { state: 'live', ...size })
+    }
+    const f: Frame = { kind: 1, bytes: encodeDeviceFrame(1, size?.width ?? 0, size?.height ?? 0, Date.now(), jpeg) }
+    s.lastJpeg = f
+    for (const q of s.viewers) {
+      q.queue = [f]
+      this.flush(q)
+    }
+  }
+
+  private onH264(s: Session, gen: number, sc: ScrcpySession, p: ScrcpyPacket): void {
+    if (s.closed || gen !== s.gen) return
+    if (sc.width !== s.state.width || sc.height !== s.state.height)
+      this.setState(s, { state: 'live', width: sc.width, height: sc.height })
+    const kind: DeviceFrameKind = p.kind === 'config' ? 2 : p.kind === 'key' ? 3 : 4
+    const f: Frame = { kind, bytes: encodeDeviceFrame(kind, sc.width, sc.height, p.ptsMs, p.data) }
+    // 새 화면용 캐시
+    if (kind === 2) s.config = f
+    else if (kind === 3) {
+      s.gop = [f]
+      s.gopBroken = false
+    } else if (!s.gopBroken) {
+      s.gop.push(f)
+      if (bytesOf(s.gop) > H264_QUEUE_LIMIT) {
+        s.gop = s.gop.slice(0, 1)
+        s.gopBroken = true
+      }
+    }
+    for (const q of s.viewers) {
+      if (kind === 2) q.queue.push(f)
+      else if (kind === 3) {
+        // 키프레임 앞의 밀린 프레임은 필요 없다. 아직 못 보낸 config만 남긴다.
+        const cfg = q.queue.filter((x) => x.kind === 2).at(-1)
+        q.queue = cfg ? [cfg, f] : [f]
+        q.dropping = false
+      } else {
+        if (q.dropping) continue
+        q.queue.push(f)
+        if (bytesOf(q.queue) > H264_QUEUE_LIMIT) {
+          q.queue = q.queue.filter((x) => x.kind !== 4)
+          q.dropping = true
+        }
+      }
+      this.flush(q)
+    }
+  }
+
+  /** 버퍼가 한도 안이면 대기열을 보낸다. 막혔으면 잠시 뒤 다시 본다. */
+  private flush(q: ViewerQueue): void {
+    try {
+      while (q.queue.length > 0 && q.v.bufferedAmount() <= VIEWER_BUFFER_LIMIT) q.v.frame(q.queue.shift()!.bytes)
+    } catch {
+      q.queue = []
+      return
+    }
+    if (q.queue.length > 0 && !q.timer) {
+      q.timer = setTimeout(() => {
+        q.timer = undefined
+        this.flush(q)
+      }, FLUSH_POLL_MS)
+      q.timer.unref?.()
+    }
+  }
+
+  // ── 입력 ──
+
+  private async iosInput(s: Session, ios: NonNullable<Session['ios']>, m: DeviceInput): Promise<void> {
+    const conn = this.opts.connection(s.hostId)
+    const send = (tag: number, body: object) => {
+      if (ios.input?.readyState !== WebSocket.OPEN) return
+      ios.input.send(Buffer.concat([Buffer.from([tag]), Buffer.from(JSON.stringify(body))]))
+    }
+    switch (m.type) {
+      case 'touch':
+        return send(SERVE_SIM_TOUCH_TAG, { type: m.phase, x: m.x, y: m.y })
+      case 'key': {
+        const usage = IOS_KEY_USAGE[m.key]
+        send(SERVE_SIM_KEYBOARD_TAG, { type: 'down', usage })
+        send(SERVE_SIM_KEYBOARD_TAG, { type: 'up', usage })
+        return
+      }
+      case 'text':
+        return await this.deps.emulator.type(conn, ios.udid, m.text)
+      case 'button':
+        // iOS에는 뒤로 버튼이 없다.
+        if (m.name === 'back') return
+        return await this.deps.emulator.button(conn, ios.udid, m.name === 'lock' ? 'side_button' : 'home')
+      case 'rotate':
+        s.rotation = (s.rotation + 1) % IOS_ORIENTATIONS.length
+        return await this.deps.emulator.rotate(conn, ios.udid, IOS_ORIENTATIONS[s.rotation]!)
+    }
+  }
+
+  private async androidInput(s: Session, a: NonNullable<Session['android']>, m: DeviceInput): Promise<void> {
+    switch (m.type) {
+      case 'touch':
+        return a.scrcpy.touch(m.phase === 'begin' ? 'down' : m.phase === 'end' ? 'up' : 'move', m.x, m.y)
+      case 'key':
+        return a.scrcpy.key(ANDROID_KEYCODE[m.key])
+      case 'text':
+        return a.scrcpy.text(m.text)
+      case 'button':
+        return a.scrcpy.key(ANDROID_BUTTON[m.name])
+      case 'rotate':
+        // orca android-input-commands와 같은 두 명령(자동 회전 끄기 → user_rotation).
+        s.rotation = (s.rotation + 1) % 4
+        await a.adb.shell(a.serial, 'settings put system accelerometer_rotation 0')
+        await a.adb.shell(a.serial, `settings put system user_rotation ${s.rotation}`)
+        return
+    }
+  }
+}
+
+/** orca 기기 id(AVD 이름 또는 adb serial)에 맞는 켜진 에뮬레이터 serial. */
+async function findSerial(adb: DeviceAdb, orcaId: string): Promise<string | undefined> {
+  const booted = (await adb.devices()).filter((d) => d.state === 'device')
+  if (booted.some((d) => d.serial === orcaId)) return orcaId
+  for (const d of booted) if ((await adb.avdName(d.serial).catch(() => '')) === orcaId) return d.serial
+  return undefined
+}
+
+/** 터널이 adb 포트를 열지 못했으면(adb 서버가 꺼짐) 안내 오류로 바꾼다. */
+function adbError(e: unknown): Error {
+  if (e instanceof TunnelOpenError && e.code === 'destination_error')
+    return new DeviceError('adb_not_running', BOOT_MESSAGE)
+  return e as Error
+}
+
+/** JPEG SOF 마커에서 폭·높이를 읽는다. 못 찾으면 undefined. */
+export function jpegSize(b: Buffer): { width: number; height: number } | undefined {
+  if (b[0] !== 0xff || b[1] !== 0xd8) return undefined
+  let i = 2
+  while (i + 9 <= b.length) {
+    if (b[i] !== 0xff) return undefined
+    const m = b[i + 1]!
+    if (m === 0xff) {
+      i++
+      continue
+    }
+    if (m === 0x01 || (m >= 0xd0 && m <= 0xd8)) {
+      i += 2
+      continue
+    }
+    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc)
+      return { height: b.readUInt16BE(i + 5), width: b.readUInt16BE(i + 7) }
+    i += 2 + b.readUInt16BE(i + 2)
+  }
+  return undefined
+}
+
+/** multipart/x-mixed-replace 본문을 JPEG 단위로 자른다. Content-Length가 있으면 그 길이로, 없으면 다음 경계까지. */
+export class MjpegParser {
+  private buf: Buffer = Buffer.alloc(0)
+  /** 본문을 읽는 중이면 길이(-1이면 다음 경계까지). */
+  private need: number | undefined
+  private readonly delim: Buffer
+  private readonly nextDelim: Buffer
+
+  constructor(
+    boundary: string,
+    private readonly onFrame: (jpeg: Buffer) => void,
+  ) {
+    const d = boundary.startsWith('--') ? boundary : `--${boundary}`
+    this.delim = Buffer.from(d)
+    this.nextDelim = Buffer.from(`\r\n${d}`)
+  }
+
+  push(chunk: Buffer): void {
+    this.buf = this.buf.length ? Buffer.concat([this.buf, chunk]) : chunk
+    for (;;) {
+      if (this.need === undefined) {
+        const start = this.buf.indexOf(this.delim)
+        if (start < 0) {
+          this.buf = this.buf.subarray(Math.max(0, this.buf.length - this.delim.length))
+          break
+        }
+        const headEnd = this.buf.indexOf('\r\n\r\n', start)
+        if (headEnd < 0) {
+          this.buf = this.buf.subarray(start)
+          break
+        }
+        const headers = this.buf.subarray(start + this.delim.length, headEnd).toString('latin1')
+        const len = /content-length:\s*(\d+)/i.exec(headers)?.[1]
+        this.need = len === undefined ? -1 : Number(len)
+        this.buf = this.buf.subarray(headEnd + 4)
+      }
+      if (this.need >= 0) {
+        if (this.buf.length < this.need) break
+        this.onFrame(Buffer.from(this.buf.subarray(0, this.need)))
+        this.buf = this.buf.subarray(this.need)
+      } else {
+        const next = this.buf.indexOf(this.nextDelim)
+        if (next < 0) break
+        this.onFrame(Buffer.from(this.buf.subarray(0, next)))
+        this.buf = this.buf.subarray(next + 2)
+      }
+      this.need = undefined
+    }
+    if (this.buf.length > MJPEG_BUFFER_LIMIT) {
+      this.buf = Buffer.alloc(0)
+      this.need = undefined
+    }
+  }
+}

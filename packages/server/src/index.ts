@@ -6,6 +6,7 @@ import { getRequestListener } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { AgentRelay } from './agent-relay.js'
 import { AgentStatusWatcher } from './agent-status.js'
+import { DeviceService } from './devices.js'
 import { HostsService } from './hosts-service.js'
 import { ExternalAccess, mountRemoteRoutes } from './external.js'
 import { createApi, sessionTokenApiAuth } from './http.js'
@@ -132,7 +133,9 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     log,
     ...(opts.phoneMinuteMs ? { minuteMs: opts.phoneMinuteMs } : {}),
   })
+  const devices = new DeviceService({ deps, connection: (id) => hosts.connection(id), log })
   const app = createApi(hosts, {
+    devices,
     auth: sessionTokenApiAuth(opts.sessionToken),
     log,
     store,
@@ -151,6 +154,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     teams,
     tickets,
     workflows,
+    devices,
     deps,
     clientId: KRILL_CLIENT_ID,
     log,
@@ -163,6 +167,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     tickets,
     workflows,
     runner,
+    devices,
     tailscale: createTailscale(opts.tailscale === undefined ? systemTailscaleExec() : opts.tailscale),
     createWs: (authorize, allowedOrigins) => createWsHandler({ ...wsDeps, authorize, allowedOrigins }),
     port: opts.externalPort ?? 47801,
@@ -189,6 +194,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     port,
     close: async () => {
       clearInterval(ticker)
+      devices.closeAll()
       await phoneFit.closeAll()
       await external.close()
       watcher.stopAll()

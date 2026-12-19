@@ -14,6 +14,8 @@ import { OrcaRpcError, type OrcaConnection } from '@krill/orca-client'
 import { WebSocketServer, type WebSocket } from 'ws'
 import type { AgentRelay } from './agent-relay.js'
 import type { AgentStatusWatcher } from './agent-status.js'
+import { deviceSocket } from './device-ws.js'
+import type { DeviceService } from './devices.js'
 import type { HostsService } from './hosts-service.js'
 import type { TeamsService } from './teams.js'
 import type { TicketsService } from './tickets.js'
@@ -33,6 +35,8 @@ export type WsOptions = {
   teams: TeamsService
   tickets: TicketsService
   workflows: WorkflowsService
+  /** 기기 칸. 있으면 /api/v1/device-ws도 받는다. */
+  devices?: DeviceService
   deps: OrcaDeps
   /** 업그레이드 요청을 누가 보냈는지. undefined면 401. */
   authorize: (req: IncomingMessage, url: URL) => WsIdentity | undefined
@@ -49,7 +53,10 @@ export const sessionTokenAuth =
   (_req: IncomingMessage, url: URL): WsIdentity | undefined =>
     sameToken(url.searchParams.get('token') ?? undefined, token) ? { kind: 'local' } : undefined
 
-/** /api/v1/ws 업그레이드를 받는다. 인증(로컬 토큰 또는 기기 쿠키)과 Origin(브라우저가 보낼 때)을 확인한다. */
+/**
+ * /api/v1/ws와 /api/v1/device-ws 업그레이드를 받는다. 두 경로 모두 인증(로컬 토큰 또는 기기 쿠키)과
+ * Origin(브라우저가 보낼 때)을 같은 방식으로 확인하고, 기기를 해제하면 둘 다 4401로 끊는다.
+ */
 export function createWsHandler(opts: WsOptions) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 2 * 1024 * 1024 })
   // 기기를 해제하면 그 기기의 열린 화면을 끊는다.
@@ -62,7 +69,8 @@ export function createWsHandler(opts: WsOptions) {
 
   const handleUpgrade = (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     const url = new URL(req.url ?? '/', 'http://localhost')
-    if (url.pathname !== '/api/v1/ws') return reject(socket, 404, 'Not Found')
+    const devicePath = url.pathname === '/api/v1/device-ws' && opts.devices !== undefined
+    if (url.pathname !== '/api/v1/ws' && !devicePath) return reject(socket, 404, 'Not Found')
     const who = opts.authorize(req, url)
     if (!who) return reject(socket, 401, 'Unauthorized')
     const origin = req.headers.origin
@@ -80,7 +88,8 @@ export function createWsHandler(opts: WsOptions) {
           if (set.size === 0 && deviceSockets.get(who.id) === set) deviceSockets.delete(who.id)
         })
       }
-      session(ws, who)
+      if (devicePath) deviceSocket(ws, opts.devices!, url.searchParams.get('session'), () => revoked.has(ws))
+      else session(ws, who)
     })
   }
 

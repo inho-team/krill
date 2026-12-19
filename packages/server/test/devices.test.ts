@@ -1,0 +1,422 @@
+import { TunnelOpenError } from '@krill/orca-client'
+import { decodeDeviceFrame } from '@krill/protocol'
+import { afterEach, expect, test, vi } from 'vitest'
+import { DeviceService } from '../src/devices.js'
+import { deviceFakes, fakeJpeg, fakeServeSim, fakeViewer, until } from './device-fakes.js'
+
+const conn = { endpoint: 'ws://fake' } as never
+const BOOT_MESSAGE = '그 기기의 orca에서 에뮬레이터를 켜 주세요'
+
+let cleanup: (() => Promise<void>)[] = []
+afterEach(async () => {
+  vi.useRealTimers()
+  for (const c of cleanup.splice(0)) await c()
+})
+
+function service() {
+  const f = deviceFakes()
+  const svc = new DeviceService({ deps: f.deps, connection: () => conn, log: () => {} })
+  cleanup.push(async () => svc.closeAll())
+  return { f, svc }
+}
+
+/** 켜진 AVD 하나(emulator-5554 = Pixel_9). */
+function bootedAndroid(f: ReturnType<typeof deviceFakes>) {
+  f.state.devices = [{ backend: 'android', id: 'Pixel_9', name: 'Pixel 9', state: 'shutdown' }]
+  f.state.adbDevices = [{ serial: 'emulator-5554', state: 'device' }]
+  f.state.avdNames = { 'emulator-5554': 'Pixel_9' }
+}
+
+async function ios() {
+  const { f, svc } = service()
+  const sim = await fakeServeSim()
+  cleanup.unshift(sim.close)
+  f.state.openPort = sim.openPort
+  f.state.attach = async (p) => sim.attach(p.device)
+  return { f, svc, sim }
+}
+
+const frameOf = (b: Uint8Array) => decodeDeviceFrame(new Uint8Array(b).buffer)
+const lastStatus = (v: ReturnType<typeof fakeViewer>) => v.statuses.at(-1)
+
+test('list merges ios and android', async () => {
+  const { f, svc } = service()
+  f.state.devices = [
+    { backend: 'ios', id: 'U1', name: 'iPhone 16', state: 'Shutdown' },
+    { backend: 'android', id: 'Pixel_9', name: 'Pixel 9', state: 'shutdown' },
+  ]
+  f.state.adbDevices = [{ serial: 'emulator-5554', state: 'device' }]
+  f.state.avdNames = { 'emulator-5554': 'Pixel_9' }
+  const r = await svc.list('h1')
+  expect(r.devices).toEqual([
+    { hostId: 'h1', id: 'ios:U1', platform: 'ios', name: 'iPhone 16', state: 'shutdown' },
+    { hostId: 'h1', id: 'android:Pixel_9', platform: 'android', name: 'Pixel 9', state: 'booted' },
+  ])
+  expect(r.ios.available).toBe(true)
+  expect(r.android.available).toBe(true)
+  // 목록 뒤에는 쓰는 세션이 없으니 터널을 닫는다.
+  expect(f.tunnels.every((t) => t.closed)).toBe(true)
+})
+
+test('booted adb-only android appears by serial', async () => {
+  const { f, svc } = service()
+  f.state.devices = []
+  f.state.adbDevices = [
+    { serial: 'emulator-5556', state: 'device' },
+    { serial: 'emulator-5558', state: 'offline' },
+  ]
+  f.state.avdNames = { 'emulator-5556': 'Other_AVD' }
+  const r = await svc.list('h1')
+  expect(r.devices).toEqual([
+    { hostId: 'h1', id: 'android:emulator-5556', platform: 'android', name: 'Other_AVD', state: 'booted' },
+  ])
+})
+
+test('list on windows host hides ios', async () => {
+  const { f, svc } = service()
+  f.state.availability = { platform: 'win32', iosReady: false, android: { sdkFound: false }, message: 'x' }
+  f.state.devices = [{ backend: 'ios', id: 'U1', name: 'iPhone', state: 'booted' }]
+  const r = await svc.list('h1')
+  expect(r.devices).toEqual([])
+  expect(r.ios.available).toBe(false)
+  expect(r.android.available).toBe(false)
+  // SDK가 없으면 adb를 찾지 않는다(터널도 열지 않는다).
+  expect(f.callsOf('openTunnel')).toHaveLength(0)
+})
+
+test('list without adb keeps orca android state', async () => {
+  const { f, svc } = service()
+  f.state.devices = [{ backend: 'android', id: 'Pixel_9', name: 'Pixel 9', state: 'booted' }]
+  f.state.adbError = new TunnelOpenError('destination_error', 'closed')
+  const r = await svc.list('h1')
+  expect(r.devices).toEqual([
+    { hostId: 'h1', id: 'android:Pixel_9', platform: 'android', name: 'Pixel 9', state: 'booted' },
+  ])
+})
+
+test('open ios attaches without worktree and streams jpeg', async () => {
+  const { f, svc, sim } = await ios()
+  const id = await svc.open('h1', 'ios:U1', false)
+  const v = fakeViewer()
+  svc.attachViewer(id, v.viewer)
+  await until(() => sim.clients.length > 0, 'MJPEG 요청')
+  await sim.push(fakeJpeg(300, 600, 1), true)
+  await sim.push(fakeJpeg(300, 600, 2))
+  await until(() => v.frames.length >= 2, '프레임 두 장')
+  expect(f.callsOf('attach')).toEqual([[{ device: 'U1', backend: 'ios' }]])
+  expect(Object.keys(f.callsOf('attach')[0]![0] as object)).not.toContain('worktree')
+  expect(f.tunnels[0]!.opened.every((p) => p === sim.port)).toBe(true)
+  const fr = frameOf(v.frames[1]!)
+  expect(fr).toMatchObject({ kind: 1, width: 300, height: 600 })
+  expect(Buffer.from(fr.data).equals(fakeJpeg(300, 600, 2))).toBe(true)
+  // 입력 연결이 끝나야 live이고, 그 전에 본 JPEG 크기를 함께 알린다.
+  await until(() => lastStatus(v)?.state === 'live', 'live')
+  expect(lastStatus(v)).toMatchObject({ width: 300, height: 600 })
+})
+
+test('ios touch goes to serve-sim ws as 0x03+json', async () => {
+  const { svc, sim } = await ios()
+  const id = await svc.open('h1', 'ios:U1', false)
+  const v = fakeViewer()
+  svc.attachViewer(id, v.viewer)
+  await until(() => v.statuses.some((s) => s.state === 'live'), 'live')
+  await svc.input(id, { type: 'touch', phase: 'begin', x: 0.5, y: 0.25 })
+  await svc.input(id, { type: 'key', key: 'enter' })
+  await until(() => sim.inputs.length >= 3, '입력 메시지')
+  expect(sim.inputs[0]![0]).toBe(0x03)
+  expect(JSON.parse(sim.inputs[0]!.subarray(1).toString())).toEqual({ type: 'begin', x: 0.5, y: 0.25 })
+  // 특수 키는 serve-sim 키보드 프레임(0x06 + HID usage, 누름·뗌)으로 간다.
+  expect(sim.inputs[1]![0]).toBe(0x06)
+  expect(JSON.parse(sim.inputs[1]!.subarray(1).toString())).toEqual({ type: 'down', usage: 40 })
+  expect(JSON.parse(sim.inputs[2]!.subarray(1).toString())).toEqual({ type: 'up', usage: 40 })
+})
+
+test('ios home uses emulator.button', async () => {
+  const { f, svc } = await ios()
+  const id = await svc.open('h1', 'ios:U1', false)
+  const v = fakeViewer()
+  svc.attachViewer(id, v.viewer)
+  await until(() => v.statuses.some((s) => s.state === 'live'), 'live')
+  await svc.input(id, { type: 'button', name: 'home' })
+  await svc.input(id, { type: 'button', name: 'lock' })
+  await svc.input(id, { type: 'button', name: 'back' })
+  await svc.input(id, { type: 'text', text: 'hi' })
+  await svc.input(id, { type: 'rotate' })
+  await svc.input(id, { type: 'rotate' })
+  expect(f.callsOf('button')).toEqual([
+    ['U1', 'home'],
+    ['U1', 'side_button'],
+  ])
+  expect(f.callsOf('type')).toEqual([['U1', 'hi']])
+  expect(f.callsOf('rotate')).toEqual([
+    ['U1', 'landscape_right'],
+    ['U1', 'portrait_upside_down'],
+  ])
+})
+
+test('open android starts scrcpy with phone size', async () => {
+  const { f, svc } = service()
+  bootedAndroid(f)
+  f.state.devices.push({ backend: 'android', id: 'Tablet', name: 'Tablet', state: 'shutdown' })
+  f.state.adbDevices.push({ serial: 'emulator-5556', state: 'device' })
+  f.state.avdNames['emulator-5556'] = 'Tablet'
+  const a = await svc.open('h1', 'android:Pixel_9', true)
+  const b = await svc.open('h1', 'android:Tablet', false)
+  expect(a).not.toBe(b)
+  await until(() => f.scrcpys.length === 2, 'scrcpy 두 개')
+  const bySerial = Object.fromEntries(f.scrcpys.map((s) => [s.serial, s.opts]))
+  expect(bySerial['emulator-5554']).toMatchObject({ maxSize: 1024, bitRate: 4_000_000 })
+  expect(bySerial['emulator-5556']).toMatchObject({ maxSize: 1600, bitRate: 4_000_000 })
+  // 켜진 기기는 attach하지 않는다. 터널은 호스트당 하나.
+  expect(f.callsOf('attach')).toHaveLength(0)
+  expect(f.tunnels.filter((t) => !t.closed)).toHaveLength(1)
+})
+
+test('same device shares one session', async () => {
+  const { f, svc } = service()
+  f.state.devices = [{ backend: 'android', id: 'Pixel_9', name: 'Pixel 9', state: 'shutdown' }]
+  f.state.attach = async (p) => ({
+    backend: 'android',
+    deviceId: p.device,
+    serial: 'emulator-5554',
+    streamPort: null,
+    streamPath: null,
+    inputPath: null,
+    codec: 'h264',
+  })
+  const a = await svc.open('h1', 'android:Pixel_9', false)
+  const b = await svc.open('h1', 'android:Pixel_9', true)
+  expect(b).toBe(a)
+  await until(() => f.scrcpys.length === 1, 'scrcpy')
+  expect(f.callsOf('attach')).toEqual([[{ device: 'Pixel_9', backend: 'android' }]])
+  expect(f.callsOf('startScrcpy')).toHaveLength(1)
+})
+
+test('slow viewer does not delay fast viewer', async () => {
+  const { svc, sim } = await ios()
+  const id = await svc.open('h1', 'ios:U1', false)
+  const slow = fakeViewer()
+  const fast = fakeViewer()
+  slow.buffered = 2 * 1024 * 1024
+  svc.attachViewer(id, slow.viewer)
+  svc.attachViewer(id, fast.viewer)
+  await until(() => sim.clients.length > 0, 'MJPEG 요청')
+  for (let i = 1; i <= 3; i++) {
+    await sim.push(fakeJpeg(10, 20, i))
+    await until(() => fast.frames.length === i, `빠른 화면 ${i}장`)
+  }
+  expect(slow.frames).toHaveLength(0)
+  slow.buffered = 0
+  await until(() => slow.frames.length > 0, '느린 화면 풀림')
+  await new Promise((r) => setTimeout(r, 120))
+  expect(slow.frames).toHaveLength(1)
+  expect(Buffer.from(frameOf(slow.frames[0]!).data).equals(fakeJpeg(10, 20, 3))).toBe(true)
+})
+
+const pkt = (kind: 'config' | 'key' | 'delta', size: number, tag: number) => ({
+  kind,
+  ptsMs: tag,
+  data: new Uint8Array(size).fill(tag),
+})
+
+test('h264 drops deltas until next key when backlog exceeds 2MB', async () => {
+  const { f, svc } = service()
+  bootedAndroid(f)
+  const id = await svc.open('h1', 'android:Pixel_9', false)
+  const slow = fakeViewer()
+  const fast = fakeViewer()
+  svc.attachViewer(id, slow.viewer)
+  svc.attachViewer(id, fast.viewer)
+  const s = await until(() => f.scrcpys[0], 'scrcpy')
+  slow.buffered = 2 * 1024 * 1024
+  s.packet(pkt('config', 30, 1))
+  s.packet(pkt('key', 100, 2))
+  for (let i = 3; i <= 5; i++) s.packet(pkt('delta', 800 * 1024, i))
+  s.packet(pkt('delta', 10, 6))
+  s.packet(pkt('key', 100, 7))
+  s.packet(pkt('delta', 10, 8))
+  expect(fast.frames.map((b) => frameOf(b).kind)).toEqual([2, 3, 4, 4, 4, 4, 3, 4])
+  expect(frameOf(fast.frames[0]!)).toMatchObject({ width: 576, height: 1280 })
+  expect(slow.frames).toHaveLength(0)
+  slow.buffered = 0
+  await until(() => slow.frames.length >= 3, '느린 화면 풀림')
+  await new Promise((r) => setTimeout(r, 120))
+  expect(slow.frames.map((b) => [frameOf(b).kind, frameOf(b).data[0]])).toEqual([
+    [2, 1],
+    [3, 7],
+    [4, 8],
+  ])
+})
+
+test('late viewer gets config, key and deltas since key at once', async () => {
+  const { f, svc } = service()
+  bootedAndroid(f)
+  const id = await svc.open('h1', 'android:Pixel_9', false)
+  const first = fakeViewer()
+  svc.attachViewer(id, first.viewer)
+  const s = await until(() => f.scrcpys[0], 'scrcpy')
+  s.packet(pkt('config', 30, 1))
+  s.packet(pkt('key', 100, 2))
+  s.packet(pkt('delta', 10, 3))
+  s.packet(pkt('key', 100, 4))
+  s.packet(pkt('delta', 10, 5))
+  s.packet(pkt('delta', 10, 6))
+  const late = fakeViewer()
+  svc.attachViewer(id, late.viewer)
+  expect(late.frames.map((b) => [frameOf(b).kind, frameOf(b).data[0]])).toEqual([
+    [2, 1],
+    [3, 4],
+    [4, 5],
+    [4, 6],
+  ])
+  expect(lastStatus(late)?.state).toBe('live')
+})
+
+test('idle session closes 60s after last viewer', async () => {
+  vi.useFakeTimers()
+  const { f, svc } = service()
+  bootedAndroid(f)
+  const id = await svc.open('h1', 'android:Pixel_9', false)
+  const v = fakeViewer()
+  const detach = svc.attachViewer(id, v.viewer)
+  await vi.advanceTimersByTimeAsync(10)
+  expect(f.scrcpys).toHaveLength(1)
+  await vi.advanceTimersByTimeAsync(120_000)
+  expect(f.scrcpys[0]!.closed).toBe(false)
+  detach()
+  await vi.advanceTimersByTimeAsync(59_000)
+  expect(f.scrcpys[0]!.closed).toBe(false)
+  // 다시 붙었다 떠나면 시계를 다시 잰다.
+  const again = svc.attachViewer(id, v.viewer)
+  again()
+  await vi.advanceTimersByTimeAsync(59_000)
+  expect(f.scrcpys[0]!.closed).toBe(false)
+  await vi.advanceTimersByTimeAsync(1_500)
+  expect(f.scrcpys[0]!.closed).toBe(true)
+  expect(f.tunnels[0]!.closed).toBe(true)
+  expect(() => svc.attachViewer(id, v.viewer)).toThrow()
+})
+
+test('reconnects after tunnel close', async () => {
+  vi.useFakeTimers()
+  const { f, svc } = service()
+  bootedAndroid(f)
+  const id = await svc.open('h1', 'android:Pixel_9', false)
+  const v = fakeViewer()
+  svc.attachViewer(id, v.viewer)
+  await vi.advanceTimersByTimeAsync(10)
+  expect(lastStatus(v)?.state).toBe('live')
+  f.tunnels[0]!.drop()
+  f.scrcpys[0]!.end(new Error('stream closed'))
+  expect(lastStatus(v)?.state).toBe('reconnecting')
+  await vi.advanceTimersByTimeAsync(2_000)
+  expect(lastStatus(v)?.state).toBe('live')
+  expect(f.tunnels).toHaveLength(2)
+  expect(f.scrcpys).toHaveLength(2)
+  expect(f.scrcpys[0]!.closed).toBe(true)
+
+  // 두 번째 끊김: 터널이 돌아오지 않으면 30초 뒤 disconnected.
+  f.state.tunnelError = new Error('orca 꺼짐')
+  f.tunnels[1]!.drop()
+  expect(lastStatus(v)?.state).toBe('reconnecting')
+  await vi.advanceTimersByTimeAsync(29_000)
+  expect(lastStatus(v)?.state).toBe('reconnecting')
+  await vi.advanceTimersByTimeAsync(1_500)
+  expect(lastStatus(v)?.state).toBe('disconnected')
+  const tries = f.callsOf('openTunnel').length
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(f.callsOf('openTunnel')).toHaveLength(tries)
+})
+
+test('stream end marks disconnected', async () => {
+  const { f, svc } = service()
+  bootedAndroid(f)
+  const id = await svc.open('h1', 'android:Pixel_9', false)
+  const v = fakeViewer()
+  svc.attachViewer(id, v.viewer)
+  const s = await until(() => f.scrcpys[0], 'scrcpy')
+  await until(() => lastStatus(v)?.state === 'live', 'live')
+  s.end()
+  expect(lastStatus(v)?.state).toBe('disconnected')
+  // 끊긴 세션은 다시 열면 새 세션이 된다.
+  const again = await svc.open('h1', 'android:Pixel_9', false)
+  expect(again).not.toBe(id)
+})
+
+test('ios stream end marks disconnected', async () => {
+  const { svc, sim } = await ios()
+  const id = await svc.open('h1', 'ios:U1', false)
+  const v = fakeViewer()
+  svc.attachViewer(id, v.viewer)
+  await until(() => lastStatus(v)?.state === 'live', 'live')
+  sim.endStreams()
+  await until(() => lastStatus(v)?.state === 'disconnected', 'disconnected')
+})
+
+test('adb refused maps to adb_not_running', async () => {
+  const { f, svc } = service()
+  bootedAndroid(f)
+  f.state.adbError = new TunnelOpenError('destination_error', 'Browser tunnel destination failed: destination_error')
+  const id = await svc.open('h1', 'android:Pixel_9', false)
+  const v = fakeViewer()
+  svc.attachViewer(id, v.viewer)
+  await until(() => lastStatus(v)?.state === 'error', 'error')
+  expect(lastStatus(v)).toMatchObject({ code: 'adb_not_running', message: BOOT_MESSAGE })
+})
+
+test('android attach refused maps to android_boot_refused', async () => {
+  const { f, svc } = service()
+  f.state.devices = [{ backend: 'android', id: 'Pixel_9', name: 'Pixel 9', state: 'shutdown' }]
+  f.state.attach = async () => {
+    throw new Error('emulator_not_supported')
+  }
+  const id = await svc.open('h1', 'android:Pixel_9', false)
+  const v = fakeViewer()
+  svc.attachViewer(id, v.viewer)
+  await until(() => lastStatus(v)?.state === 'error', 'error')
+  expect(lastStatus(v)).toMatchObject({ code: 'android_boot_refused', message: BOOT_MESSAGE })
+})
+
+test('android back uses keycode 4', async () => {
+  const { f, svc } = service()
+  bootedAndroid(f)
+  const id = await svc.open('h1', 'android:Pixel_9', false)
+  const v = fakeViewer()
+  svc.attachViewer(id, v.viewer)
+  await until(() => lastStatus(v)?.state === 'live', 'live')
+  const s = f.scrcpys[0]!
+  await svc.input(id, { type: 'button', name: 'back' })
+  await svc.input(id, { type: 'button', name: 'home' })
+  await svc.input(id, { type: 'button', name: 'lock' })
+  await svc.input(id, { type: 'key', key: 'enter' })
+  await svc.input(id, { type: 'key', key: 'arrowLeft' })
+  await svc.input(id, { type: 'text', text: 'hi' })
+  await svc.input(id, { type: 'touch', phase: 'end', x: 0.1, y: 0.9 })
+  await svc.input(id, { type: 'rotate' })
+  expect(s.keys).toEqual([4, 3, 26, 66, 21])
+  expect(s.texts).toEqual(['hi'])
+  expect(s.touches).toEqual([['up', 0.1, 0.9]])
+  expect(f.callsOf('shell')).toEqual([
+    ['emulator-5554', 'settings put system accelerometer_rotation 0'],
+    ['emulator-5554', 'settings put system user_rotation 1'],
+  ])
+})
+
+test('shutdown calls emulator.shutdown for ios', async () => {
+  const { f, svc } = service()
+  await svc.shutdown('h1', 'ios:U1')
+  expect(f.callsOf('shutdown')).toEqual([['U1']])
+  expect(f.calls.some((c) => c.method === 'kill')).toBe(false)
+})
+
+test('shutdown powers off android through adb', async () => {
+  const { f, svc } = service()
+  bootedAndroid(f)
+  await svc.shutdown('h1', 'android:Pixel_9')
+  expect(f.callsOf('shell')).toEqual([['emulator-5554', 'reboot -p']])
+})
+
+test('bad device id is rejected', async () => {
+  const { svc } = service()
+  await expect(svc.open('h1', 'windows:x', false)).rejects.toThrow(/기기 id/)
+})

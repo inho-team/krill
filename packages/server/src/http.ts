@@ -2,6 +2,8 @@ import { timingSafeEqual } from 'node:crypto'
 import { OrcaRpcError, UnexpectedOrcaResponse } from '@krill/orca-client'
 import { AddHostRequest, type ApiError } from '@krill/protocol'
 import { Hono, type Context } from 'hono'
+import { mountDeviceRoutes } from './device-routes.js'
+import type { DeviceService } from './devices.js'
 import { mountGitRoutes } from './git-routes.js'
 import { mountSettingsRoutes, type SettingsStore } from './settings-routes.js'
 import type { TeamsService } from './teams.js'
@@ -46,6 +48,10 @@ export type ApiOptions = {
   /** 워크플로우와 실행기. */
   workflows: WorkflowsService
   runner: WorkflowRunner
+  /** 기기 칸(시뮬레이터·에뮬레이터). */
+  devices?: DeviceService
+  /** 폰(외부 리스너)에서 온 요청이다. 기기 화면을 폰 크기로 연다. */
+  phoneClient?: boolean
 }
 
 /** 오류를 화면용 ApiError로 바꾼다. 페어링 코드 같은 입력값은 담지 않는다. */
@@ -110,6 +116,7 @@ export function createApi(hosts: HostsService, opts: ApiOptions): Hono {
     }
   })
   mountGitRoutes(app, hosts)
+  if (opts.devices) mountDeviceRoutes(app, opts.devices, { phoneClient: opts.phoneClient === true })
   mountSettingsRoutes(app, hosts, opts.store)
   mountTeamsRoutes(app, opts.teams, opts.tickets, opts.workflows, opts.runner)
   return app
