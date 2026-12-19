@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { getRequestListener } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { BrowserService, type BrowserHost } from './browser.js'
+import { BrowserAgents } from './browser-agent.js'
 import { mountBrowserRoutes } from './browser-routes.js'
 import { AgentRelay } from './agent-relay.js'
 import { AgentStatusWatcher } from './agent-status.js'
@@ -24,7 +25,7 @@ import { TeamsService } from './teams.js'
 import { TicketsService } from './tickets.js'
 import { WorkflowsService } from './workflows.js'
 import { WorkflowEngine, type TicketEvent } from './workflow-engine.js'
-import { composeFirstMessage, type AgentSummary, type WorkflowsSnapshot } from '@krill/protocol'
+import { composeFirstMessage, parseTicketKey, type AgentSummary, type WorkflowsSnapshot } from '@krill/protocol'
 import { TerminalRelay } from './terminal-relay.js'
 import { Terminals } from './terminals.js'
 import { RemoteAccess } from './remote.js'
@@ -37,6 +38,7 @@ import { CloudflareAccess, mountCloudflareRoutes } from './cloudflare.js'
 import { createCloudflared, systemCloudflaredBin, type Cloudflared } from './cloudflared.js'
 
 export type { OrcaDeps } from './orca-deps.js'
+export type { BrowserAgents } from './browser-agent.js'
 export type { BrowserHost, BrowserHostEvents, BrowserService } from './browser.js'
 
 export type KrillServerOptions = {
@@ -73,7 +75,13 @@ export type KrillServerOptions = {
   browser?: BrowserHost
 }
 
-export type KrillServer = { url: string; port: number; browser: BrowserService; close(): Promise<void> }
+export type KrillServer = {
+  url: string
+  port: number
+  browser: BrowserService
+  browserAgents: BrowserAgents
+  close(): Promise<void>
+}
 
 /** orca가 krill 서버를 한 기기(데스크톱 클라이언트)로 본다. */
 export const KRILL_CLIENT_ID = 'krill-desktop'
@@ -214,6 +222,18 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     ...(opts.browser ? { host: opts.browser } : {}),
     krillPorts: () => [port, opts.externalPort ?? 47801, opts.cloudflarePort ?? 47802].filter((p) => p > 0),
   })
+  const browserAgents = new BrowserAgents({
+    browser,
+    store,
+    // 세션이 묶인 팀원, 없으면 티켓의 담당 팀원.
+    who: ({ me, ticket }) => {
+      const { members } = teams.snapshot()
+      const n = ticket === undefined ? undefined : parseTicketKey(ticket)
+      const assignee = tickets.snapshot().tickets.find((t) => t.number === n)?.assigneeId
+      const bound = me ? members.find((m) => m.session?.sessionId === me) : undefined
+      return (bound ?? members.find((m) => m.id === assignee))?.name
+    },
+  })
   const app = createApi(hosts, {
     auth: sessionTokenApiAuth(opts.sessionToken),
     log,
@@ -256,12 +276,12 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   })
   mountRemoteRoutes(app, external, remote)
   mountDaemonRoutes(app, hosts, daemons)
-  mountBrowserRoutes(app, browser)
+  mountBrowserRoutes(app, browser, browserAgents)
   // krill 명령은 화면과 다른 토큰을 쓴다. 정적 파일 처리보다 먼저 붙인다.
   const cliToken = randomBytes(32).toString('hex')
   const lookup = new CliLookup(hosts, log)
   const messages = new CliMessages(hosts, lookup, deps, log)
-  mountCliRoutes(app, { token: cliToken, tickets, teams, lookup, messages })
+  mountCliRoutes(app, { token: cliToken, tickets, teams, lookup, messages, browser: browserAgents })
   const cloudflare = new CloudflareAccess({
     store,
     ext: external,
@@ -303,7 +323,9 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     url: `http://127.0.0.1:${port}`,
     port,
     browser,
+    browserAgents,
     close: async () => {
+      await browserAgents.close()
       await browser.close()
       removeCliConnection(opts.dataDir, cliToken)
       clearInterval(ticker)

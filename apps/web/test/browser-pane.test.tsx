@@ -70,6 +70,7 @@ async function rig(over: Partial<BrowserPage> = {}, opts: { remoteWorktree?: boo
         v: 1,
         type: 'browser.changed',
         available: true,
+        spaces: [],
         pages: [{ id: 'me-p1', url: 'https://example.com/a', title: '예시', loading: false, canGoBack: false, ...o }],
       }),
     )

@@ -116,6 +116,12 @@ importers:
         specifier: ^8.4.4
         version: 8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)
 
+  packages/browser:
+    dependencies:
+      '@krill/protocol':
+        specifier: workspace:*
+        version: link:../protocol
+
   packages/cli:
     dependencies:
       '@krill/protocol':
@@ -183,6 +189,9 @@ importers:
       '@hono/node-server':
         specifier: ^2.1.13
         version: 2.1.13(hono@5.0.3)
+      '@krill/browser':
+        specifier: workspace:*
+        version: link:../browser
       '@krill/daemon':
         specifier: workspace:*
         version: link:../daemon

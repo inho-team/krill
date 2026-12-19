@@ -5,6 +5,7 @@ import {
   type AgentModel,
   type AgentSummary,
   type BrowserPage,
+  type BrowserSpaceView,
   type HostSummary,
   type Member,
   type MemberInput,
@@ -58,7 +59,9 @@ export type FileTab = {
 }
 /** 내 브라우저 탭. 페이지는 서버가 갖고 탭은 그 목록을 따라간다. */
 export type BrowserTab = { id: string; kind: 'browser'; pageId: string; title: string }
-export type Tab = TerminalTab | AgentTab | FileTab | BrowserTab
+/** 에이전트의 브라우저 공간을 보는 탭. 닫아도 공간은 남는다. */
+export type SpaceTab = { id: string; kind: 'space'; spaceId: string; title: string }
+export type Tab = TerminalTab | AgentTab | FileTab | BrowserTab | SpaceTab
 /** 에이전트 칸이 보는 대화(항목은 순서대로, itemId마다 가장 큰 revision). */
 export type AgentView = { items: AgentItem[]; working: boolean; contextPercent?: number }
 export type AgentSink = { update(view: AgentView): void; ended(reason: string): void }
@@ -88,6 +91,8 @@ export type KrillState = {
   notices: Notice[]
   /** 내 브라우저 페이지(browser.changed). 데스크톱 앱이 아니면 비어 있다. */
   browserPages: Record<string, BrowserPage>
+  /** 에이전트의 브라우저 공간(browser.changed). */
+  browserSpaces: BrowserSpaceView[]
   /** 기기마다 orca 에이전트 세션 목록(agents.changed). */
   agents: Record<string, AgentSummary[]>
   /** 기기마다 쓸 수 있는 에이전트 id. */
@@ -132,6 +137,7 @@ export function createKrillStore(client: KrillClient) {
     tabs: [],
     notices: [],
     browserPages: {},
+    browserSpaces: [],
     agents: {},
     agentsAvailable: {},
     fits: {},
@@ -222,11 +228,13 @@ export function createKrillStore(client: KrillClient) {
 
   // 닫기를 보낸 페이지. 그 전에 떠난 목록이 늦게 와도 탭을 되살리지 않는다.
   const closedPages = new Set<string>()
-  const syncBrowser = (all: BrowserPage[]) => {
+  const syncBrowser = (all: BrowserPage[], spaces = state.browserSpaces) => {
     for (const id of closedPages) if (!all.some((p) => p.id === id)) closedPages.delete(id)
     const pages = all.filter((p) => !closedPages.has(p.id))
     const byId = Object.fromEntries(pages.map((p) => [p.id, p]))
     const kept = state.tabs.flatMap((t): Tab[] => {
+      // 공간 탭은 스스로 열리지 않고, 공간이 끝나면 닫힌다.
+      if (t.kind === 'space') return spaces.some((s) => s.id === t.spaceId) ? [t] : []
       if (t.kind !== 'browser') return [t]
       const p = byId[t.pageId]
       return p ? [{ ...t, title: pageTitle(p) }] : []
@@ -245,14 +253,14 @@ export function createKrillStore(client: KrillClient) {
         : opener && byId[opener]
           ? browserTabId(opener)
           : tabs.at(-1)?.id
-    set({ browserPages: byId, tabs, activeTabId })
+    set({ browserPages: byId, browserSpaces: spaces, tabs, activeTabId })
   }
 
   const onMessage = (m: ServerMessage) => {
     switch (m.type) {
       case 'browser.changed':
         // 페이지를 보여 줄 수 있는 데스크톱 앱에서만 탭을 만든다.
-        if (window.krill?.browser) syncBrowser(m.pages)
+        if (window.krill?.browser) syncBrowser(m.pages, m.spaces)
         break
       case 'tickets.changed':
         ticketsPushed = true
@@ -567,6 +575,14 @@ export function createKrillStore(client: KrillClient) {
       // 바뀐 목록이 먼저 왔으면 탭이 이미 있다.
       if (!state.browserPages[page.id]) syncBrowser([...Object.values(state.browserPages), page])
       set({ activeTabId: browserTabId(page.id) })
+    },
+    /** 에이전트의 브라우저 공간을 탭으로 연다. 이미 열었으면 그 탭으로 간다. */
+    openSpace: (spaceId: string) => {
+      const id = `space-${spaceId}`
+      const space = state.browserSpaces.find((s) => s.id === spaceId)
+      if (!space) return
+      if (state.tabs.some((t) => t.id === id)) return set({ activeTabId: id })
+      openTab({ id, kind: 'space', spaceId, title: space.name })
     },
     /** 파일(또는 그 diff)을 가운데 탭으로 연다. 같은 파일·같은 보기 탭이 있으면 그 탭을 앞으로. */
     openFile: (ref: WorktreeRef, path: string, diff?: { staged: boolean }) => {

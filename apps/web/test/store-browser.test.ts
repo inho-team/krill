@@ -19,7 +19,8 @@ function rig() {
   const fake = fakeClient()
   const store = createKrillStore(fake.client)
   store.start()
-  const push = (...pages: BrowserPage[]) => fake.emit({ v: 1, type: 'browser.changed', available: true, pages })
+  const push = (...pages: BrowserPage[]) =>
+    fake.emit({ v: 1, type: 'browser.changed', available: true, spaces: [], pages })
   const view = () => ({
     tabs: store.get().tabs.map((t) => (t.kind === 'browser' ? `${t.pageId}:${t.title}` : t.kind)),
     active: store.get().activeTabId,
