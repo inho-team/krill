@@ -85,6 +85,46 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
         ? { mode: 'desktop-fit' as const, cols: 120, rows: 40 }
         : { mode: 'mobile-fit' as const, ...size }
     },
+    git: {
+      status: async (_c, wt) => {
+        agentCalls.push({ method: 'git.status', args: [wt] })
+        return {
+          branch: 'main',
+          head: null,
+          hasUpstream: false,
+          ahead: 0,
+          behind: 0,
+          changes: [],
+          operation: 'unknown',
+        }
+      },
+      history: async (_c, wt, o) => {
+        agentCalls.push({ method: 'git.history', args: [wt, o] })
+        return { commits: [], hasMore: false }
+      },
+      branches: async (_c, wt) => {
+        agentCalls.push({ method: 'git.branches', args: [wt] })
+        return [{ name: 'main', kind: 'local' as const, current: true }]
+      },
+      diff: async (_c, wt, path, staged) => {
+        agentCalls.push({ method: 'git.diff', args: [wt, path, staged] })
+        return { kind: 'text' as const, original: '', modified: 'x\n' }
+      },
+      act: async (_c, wt, action) => {
+        agentCalls.push({ method: 'git.act', args: [wt, action] })
+        return { ok: true as const }
+      },
+    },
+    files: {
+      list: async (_c, wt, path) => {
+        agentCalls.push({ method: 'files.list', args: [wt, path] })
+        return [{ name: 'docs', dir: true, link: false }]
+      },
+      read: async (_c, wt, path) => {
+        agentCalls.push({ method: 'files.read', args: [wt, path] })
+        return { path, content: 'a\n', truncated: false, size: 2 }
+      },
+    },
     ...over,
   }
   return { deps, streams, sent, statusSubs, agentStreams, agentCalls }

@@ -1,0 +1,74 @@
+import { GitActionRequest, type ApiError, type GitAction } from '@krill/protocol'
+import type { Context, Hono } from 'hono'
+import type { HostsService } from './hosts-service.js'
+import { toApiError } from './http.js'
+
+type Git = ReturnType<HostsService['gitFor']>
+
+class BadRequest extends Error {}
+
+/**
+ * Git·Files 패널 REST. 워크트리 id는 `::`·`/`·공백이 섞여 있어 경로 대신 쿼리(worktree=)로 받는다.
+ * 폰(외부)도 같은 경로를 쓴다(모바일 Changes 화면에서 커밋한다).
+ */
+export function mountGitRoutes(app: Hono, hosts: HostsService): void {
+  const handle =
+    (run: (g: Git, c: Context, worktree: string, action?: GitAction) => Promise<unknown>, post = false) =>
+    async (c: Context) => {
+      try {
+        const g = hosts.gitFor(c.req.param('id')!)
+        let worktree = c.req.query('worktree')
+        let action: GitAction | undefined
+        if (post) {
+          const body = GitActionRequest.safeParse(await c.req.json().catch(() => null))
+          if (!body.success) throw new BadRequest('git 동작 형식이 맞지 않다.')
+          worktree = body.data.worktree
+          action = body.data.action
+        }
+        if (!worktree) throw new BadRequest('worktree가 필요하다.')
+        return c.json((await run(g, c, worktree, action)) as object)
+      } catch (e) {
+        if (e instanceof BadRequest) return c.json({ code: 'bad_request', message: e.message } satisfies ApiError, 400)
+        const { status, body } = toApiError(e)
+        return c.json(body, status)
+      }
+    }
+  const path = (c: Context) => c.req.query('path') ?? ''
+  const base = '/api/v1/hosts/:id'
+  app.get(
+    `${base}/git/status`,
+    handle((g, _c, wt) => g.git.status(g.conn, wt)),
+  )
+  app.get(
+    `${base}/git/history`,
+    handle((g, c, wt) =>
+      g.git.history(g.conn, wt, { limit: Number(c.req.query('limit') ?? 50) || 50, all: c.req.query('all') === '1' }),
+    ),
+  )
+  app.get(
+    `${base}/git/branches`,
+    handle((g, _c, wt) => g.git.branches(g.conn, wt)),
+  )
+  app.get(
+    `${base}/git/diff`,
+    handle((g, c, wt) => {
+      if (!path(c)) throw new BadRequest('path가 필요하다.')
+      return g.git.diff(g.conn, wt, path(c), c.req.query('staged') === '1')
+    }),
+  )
+  app.post(
+    `${base}/git/action`,
+    handle((g, _c, wt, action) => g.git.act(g.conn, wt, action!), true),
+  )
+  app.get(
+    `${base}/files/list`,
+    handle((g, c, wt) => g.files.list(g.conn, wt, path(c))),
+  )
+  app.get(
+    `${base}/files/read`,
+    handle((g, c, wt) => {
+      if (!path(c)) throw new BadRequest('path가 필요하다.')
+      return g.files.read(g.conn, wt, path(c))
+    }),
+  )
+}
