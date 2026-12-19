@@ -22,6 +22,7 @@ krill을 처음부터 다시 설계하기 전에 사용자 시안과 참고 저�
 | [08-ego-lite.md](08-ego-lite.md) | ego-lite(에이전트 browser use 설계) |
 | [09-desktop-stack-spike.md](09-desktop-stack-spike.md) | Tauri 2 대 Electron 실측(같은 시안 화면) |
 | [10-b0-orca-connection.md](10-b0-orca-connection.md) | B0 orca 연결 검증 결과(맥북·맥미니 실측, 설계 5.1·5.3·6.4 확정) |
+| [11-b1a-desktop-terminal.md](11-b1a-desktop-terminal.md) | B1a 데스크톱 터미널 실사용 점검(세 기기 적합성, 시안 비교, 메모리) |
 
 ## 고정 커밋
 
