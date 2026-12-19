@@ -80,17 +80,19 @@ export function StatusBar({
                 style={{ height: 26, display: 'flex', alignItems: 'center', gap: 4, padding: '0 2px', borderRadius: 6 }}
               >
                 <EngineMark agent={e.engine} size={14} />
-                <span
-                  data-pct
-                  style={{
-                    fontSize: 12,
-                    fontWeight: 600,
-                    color: pct !== undefined && pct >= 80 ? '#F2685E' : 'var(--text)',
-                  }}
-                >
-                  {pct ?? '–'}
+                <span style={{ display: 'flex', alignItems: 'baseline' }}>
+                  <span
+                    data-pct
+                    style={{
+                      fontSize: 12,
+                      fontWeight: 600,
+                      color: pct !== undefined && pct >= 80 ? '#F2685E' : 'var(--text)',
+                    }}
+                  >
+                    {pct ?? '–'}
+                  </span>
+                  {pct !== undefined && <span style={{ fontSize: 10, fontWeight: 500, marginLeft: 1 }}>%</span>}
                 </span>
-                {pct !== undefined && <span style={{ fontSize: 10, fontWeight: 500, marginLeft: 1 }}>%</span>}
               </button>
             )
           })}
