@@ -201,6 +201,7 @@ export const ko: Record<MessageKey, string> = {
   'device.copied': '복사했어요',
   'device.shutdown': '끄기',
   'device.shutdownNow': '지금 끄기',
+  'device.more': '더보기',
   'device.shutdownWarn': '기기 자체를 꺼요. 이 기기를 쓰는 orca 칸과 에이전트도 끊겨요.',
   'mobile.spaces': '스페이스',
   'mobile.teams': '팀',

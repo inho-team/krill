@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { ENGINES, EngineMark } from '../agent/EngineMark.js'
 import { useI18n } from '../i18n/index.js'
 import { MENU_AGENTS } from '../terminal/NewTabMenu.js'
-import { GlobeIcon, TerminalIcon } from '../theme/icons.js'
+import { GlobeIcon, PhoneIcon, TerminalIcon } from '../theme/icons.js'
 
 type Props = {
   available: string[]
@@ -11,11 +11,13 @@ type Props = {
   onTerminal(): void
   onStartAgent(agent: string): void
   onAttach(s: AgentSummary): void
+  /** 있으면 새 시뮬레이터 항목을 보인다. */
+  onSimulator?(): void
   onClose(): void
 }
 
 /** 모바일 + 새 탭 시트(5.8절). 항목은 데스크톱 메뉴(4.5절)와 같고 단축키 힌트만 없다. */
-export function NewTabSheet({ available, running, onTerminal, onStartAgent, onAttach, onClose }: Props) {
+export function NewTabSheet({ available, running, onTerminal, onStartAgent, onAttach, onSimulator, onClose }: Props) {
   const { t } = useI18n()
   const agents = MENU_AGENTS.filter((a) => available.includes(a))
   return (
@@ -23,6 +25,7 @@ export function NewTabSheet({ available, running, onTerminal, onStartAgent, onAt
       <Group label={t('menu.openNew')} />
       <SheetItem icon={<TerminalIcon size={17} />} label={t('menu.terminal')} onClick={onTerminal} />
       <SheetItem icon={<GlobeIcon size={17} />} label={t('menu.browser')} hint={t('next.title')} />
+      {onSimulator && <SheetItem icon={<PhoneIcon size={17} />} label={t('menu.simulator')} onClick={onSimulator} />}
       <Group label={t('menu.startAgent')} />
       {agents.length === 0 && <Empty>{t('menu.noAgents')}</Empty>}
       {agents.map((a) => (

@@ -35,3 +35,33 @@ test('pick a simulator, draw fake frames and fit the device in the pane', async 
   await page.mouse.up()
   await page.screenshot({ path: 'test-results/device-mock.png' })
 })
+
+// 폰(390×844): + 시트에서 시뮬레이터를 고르고, 화면이 폭을 채우며 도구 줄이 화면 아래에 접혀 있다.
+test.describe('phone', () => {
+  test.use({ viewport: { width: 390, height: 844 } })
+
+  test('pick a simulator from the sheet, fill the width and touch', async ({ page }) => {
+    await page.goto('/?mock=1&device=1&lang=en')
+    await page.getByRole('button', { name: 'Spaces' }).click()
+    await page.getByRole('button', { name: /zsh · st/ }).click()
+    await page.getByRole('button', { name: 'New tab' }).click()
+    await page.getByRole('menuitem', { name: /New simulator/ }).click()
+    const sheet = page.getByRole('dialog', { name: 'Choose a device' })
+    await sheet.getByRole('menuitem', { name: /iPhone 17 Pro/ }).click()
+    const pane = page.locator('[data-device-pane]')
+    await expect(pane.locator('[data-device-state="live"]')).toBeVisible()
+    const canvas = pane.locator('canvas')
+    await expect.poll(() => canvas.evaluate((c: HTMLCanvasElement) => `${c.width}x${c.height}`)).toBe('390x844')
+    const c = (await canvas.boundingBox())!
+    const toolbar = (await pane.getByRole('toolbar').boundingBox())!
+    // 화면은 비율을 지키며 폭 안에 들어가고(390×844 화면은 높이가 먼저 찬다), 도구 줄은 화면 아래에 있다.
+    expect(c.width).toBeLessThanOrEqual(390)
+    expect(toolbar.y - (c.y + c.height)).toBeLessThan(24)
+    expect(Math.abs(c.width / c.height - 390 / 844)).toBeLessThan(0.01)
+    expect(toolbar.y).toBeGreaterThanOrEqual(c.y + c.height)
+    await expect(pane.getByRole('button', { name: 'Rotate' })).toBeHidden()
+    await pane.getByRole('button', { name: 'More' }).click()
+    await expect(pane.getByRole('button', { name: 'Rotate' })).toBeVisible()
+    await page.screenshot({ path: 'test-results/device-mock-phone.png' })
+  })
+})

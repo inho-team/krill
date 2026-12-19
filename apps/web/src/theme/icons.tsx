@@ -212,3 +212,8 @@ export const PowerIcon = (p: P) => (
     <path d="M12 3v8M6.3 6.3a8 8 0 1 0 11.4 0" />
   </Svg>
 )
+export const MoreIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M5 12h.01M12 12h.01M19 12h.01" />
+  </Svg>
+)

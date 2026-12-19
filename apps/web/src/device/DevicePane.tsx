@@ -1,9 +1,18 @@
 import type { DeviceStatus } from '@krill/protocol'
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { DeviceTab, KrillStore } from '../api/store.js'
 import { useI18n, type Translate } from '../i18n/index.js'
 import { en, type MessageKey } from '../i18n/en.js'
-import { BackIcon, CopyIcon, HomeIcon, KeyboardIcon, PhoneIcon, PowerIcon, RotateIcon } from '../theme/icons.js'
+import {
+  BackIcon,
+  CopyIcon,
+  HomeIcon,
+  KeyboardIcon,
+  MoreIcon,
+  PhoneIcon,
+  PowerIcon,
+  RotateIcon,
+} from '../theme/icons.js'
 import {
   containRect,
   keyInput,
@@ -27,6 +36,8 @@ const FINAL_CLOSE = new Set([4404, 4401])
 /** WS가 끊기면 다시 여는 간격(ms). 다 쓰면(약 30초) disconnected. */
 const RETRY_DELAYS = [1000, 2000, 3000, 5000, 5000, 7000, 7000]
 const BEZEL = 10
+/** 폰은 화면 폭을 최대한 쓰도록 테두리를 얇게 둔다. */
+const PHONE_BEZEL = 5
 const STAGE_PAD = 24
 /** 크기를 모를 때 쓰는 세로 폰 비율. */
 const DEFAULT_SCREEN: Size = { width: 9, height: 19.5 }
@@ -60,6 +71,7 @@ export function DevicePane({
   const [copied, setCopied] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [typing, setTyping] = useState(false)
+  const [more, setMore] = useState(false)
   const [epoch, setEpoch] = useState(0)
   const [screen, setScreen] = useState<Size>()
   const [stageSize, setStageSize] = useState<Size>()
@@ -238,10 +250,51 @@ export function DevicePane({
     e.preventDefault()
     send(input)
   }
+  // 방금 보낸 글자. 막히지 않은 beforeinput 뒤나 compositionend 뒤에 같은 글자의 input이 또 와도 두 번 보내지 않는다.
+  const lastText = useRef<{ text: string; at: number }>({ text: '', at: 0 })
+  const sendText = (text: string) => {
+    lastText.current = { text, at: Date.now() }
+    send({ type: 'text', text })
+  }
   const onCompositionEnd = (e: React.CompositionEvent<HTMLTextAreaElement>) => {
     composing.current = false
     e.currentTarget.value = ''
-    if (live && e.data) send({ type: 'text', text: e.data })
+    if (live && e.data) sendText(e.data)
+  }
+  // 폰 자판은 keydown이 'Unidentified'라 글자·지우기를 beforeinput·input으로만 준다.
+  // React의 onBeforeInput은 합성 이벤트라 진짜 beforeinput 대신 이벤트 수신기를 직접 단다.
+  const onBeforeInputRef = useRef<(e: InputEvent) => void>(() => undefined)
+  const handleBeforeInput = (e: InputEvent) => {
+    if (!live || composing.current || e.isComposing) return
+    const text = e.data ?? undefined
+    if (e.inputType === 'insertText' && text) sendText(text)
+    else if (e.inputType === 'deleteContentBackward') send({ type: 'key', key: 'backspace' })
+    else if (e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph') send({ type: 'key', key: 'enter' })
+    else return
+    // 칸에는 글자를 남기지 않는다(기기로만 보낸다).
+    e.preventDefault()
+  }
+  // 렌더 중에 ref를 바꾸지 않도록 효과에서 최신 처리기를 건다.
+  useEffect(() => {
+    onBeforeInputRef.current = handleBeforeInput
+  })
+  useEffect(() => {
+    const el = keysRef.current
+    if (!el) return
+    const h = (e: Event) => onBeforeInputRef.current(e as InputEvent)
+    el.addEventListener('beforeinput', h)
+    return () => el.removeEventListener('beforeinput', h)
+  }, [])
+  // beforeinput을 못 받거나 막히지 않은 자판용: input에서 글자를 보내되 같은 글자는 한 번만.
+  const onInput = (e: React.FormEvent<HTMLTextAreaElement>) => {
+    const ev = e.nativeEvent as InputEvent
+    const el = e.currentTarget
+    const text = ev.data ?? undefined
+    const dup = text !== undefined && text === lastText.current.text && Date.now() - lastText.current.at < 300
+    if (live && !composing.current && !ev.isComposing && !dup && text) {
+      if (ev.inputType === 'insertText') sendText(text)
+    }
+    if (!composing.current && !ev.isComposing) el.value = ''
   }
 
   const copyId = () => {
@@ -258,66 +311,104 @@ export function DevicePane({
   // ── 배치 ──
   const aspect =
     screen ?? (status.width && status.height ? { width: status.width, height: status.height } : DEFAULT_SCREEN)
-  const pad = mobile ? 12 : STAGE_PAD
+  const pad = mobile ? 4 : STAGE_PAD
+  const bezel = mobile ? PHONE_BEZEL : BEZEL
   const fit = stageSize
-    ? containRect({ width: stageSize.width - 2 * (pad + BEZEL), height: stageSize.height - 2 * (pad + BEZEL) }, aspect)
+    ? containRect({ width: stageSize.width - 2 * (pad + bezel), height: stageSize.height - 2 * (pad + bezel) }, aspect)
     : undefined
   const overlay = overlayOf({ status, unsupported, openError, t })
 
-  const toolbar = (
-    <div
-      role="toolbar"
-      aria-label={tab.title}
-      style={{
-        flex: 'none',
-        display: 'flex',
-        alignItems: 'center',
-        gap: 4,
-        height: 40,
-        padding: '0 10px',
-        background: 'var(--panel)',
-        [mobile ? 'borderTop' : 'borderBottom']: '1px solid var(--line)',
-      }}
-    >
-      <PhoneIcon size={15} style={{ color: 'var(--accent)' }} />
-      <span
-        style={{ fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
-      >
-        {tab.title}
-      </span>
-      <span
-        data-device-state={unsupported ? 'unsupported' : status.state}
-        style={{ fontSize: 11.5, color: 'var(--muted)', whiteSpace: 'nowrap' }}
-      >
-        {typing && live ? t('device.keyboardOn') : stateLabel(status.state, t)}
-      </span>
-      <div style={{ flex: 1 }} />
-      <ToolButton label={t('device.home')} disabled={!live} onClick={() => send({ type: 'button', name: 'home' })}>
-        <HomeIcon size={15} />
-      </ToolButton>
-      {tab.platform === 'android' && (
-        <ToolButton label={t('device.back')} disabled={!live} onClick={() => send({ type: 'button', name: 'back' })}>
-          <BackIcon size={15} />
-        </ToolButton>
-      )}
-      <ToolButton label={t('device.rotate')} disabled={!live} onClick={() => send({ type: 'rotate' })}>
-        <RotateIcon size={15} />
-      </ToolButton>
-      <ToolButton
-        label={t('device.keyboard')}
-        disabled={!live}
-        pressed={typing}
-        onClick={() => keysRef.current?.focus()}
-      >
-        <KeyboardIcon size={15} />
-      </ToolButton>
+  const rotateButton = (
+    <ToolButton label={t('device.rotate')} disabled={!live} onClick={() => send({ type: 'rotate' })}>
+      <RotateIcon size={15} />
+    </ToolButton>
+  )
+  const extraButtons = (
+    <>
       <ToolButton label={copied ? t('device.copied') : t('device.copyId')} onClick={copyId}>
         <CopyIcon size={15} />
       </ToolButton>
       <ToolButton label={t('device.shutdown')} danger onClick={() => setConfirming(true)}>
         <PowerIcon size={15} />
       </ToolButton>
-    </div>
+    </>
+  )
+  const toolbar = (
+    <ToolSize.Provider value={mobile ? 40 : 28}>
+      <div
+        role="toolbar"
+        aria-label={tab.title}
+        style={{
+          flex: 'none',
+          background: 'var(--panel)',
+          [mobile ? 'borderTop' : 'borderBottom']: '1px solid var(--line)',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4, height: mobile ? 48 : 40, padding: '0 10px' }}>
+          <PhoneIcon size={15} style={{ color: 'var(--accent)' }} />
+          <span
+            style={{
+              fontSize: 13,
+              fontWeight: 600,
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}
+          >
+            {tab.title}
+          </span>
+          <span
+            data-device-state={unsupported ? 'unsupported' : status.state}
+            style={{ fontSize: 11.5, color: 'var(--muted)', whiteSpace: 'nowrap' }}
+          >
+            {typing && live ? t('device.keyboardOn') : stateLabel(status.state, t)}
+          </span>
+          <div style={{ flex: 1 }} />
+          <ToolButton label={t('device.home')} disabled={!live} onClick={() => send({ type: 'button', name: 'home' })}>
+            <HomeIcon size={15} />
+          </ToolButton>
+          {tab.platform === 'android' && (
+            <ToolButton
+              label={t('device.back')}
+              disabled={!live}
+              onClick={() => send({ type: 'button', name: 'back' })}
+            >
+              <BackIcon size={15} />
+            </ToolButton>
+          )}
+          {!mobile && rotateButton}
+          <ToolButton
+            label={t('device.keyboard')}
+            disabled={!live}
+            pressed={typing}
+            onClick={() => (typing ? keysRef.current?.blur() : keysRef.current?.focus())}
+          >
+            <KeyboardIcon size={15} />
+          </ToolButton>
+          {!mobile && extraButtons}
+          {mobile && (
+            <ToolButton label={t('device.more')} pressed={more} onClick={() => setMore((m) => !m)}>
+              <MoreIcon size={15} />
+            </ToolButton>
+          )}
+        </div>
+        {mobile && more && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'flex-end',
+              gap: 4,
+              height: 48,
+              padding: '0 10px',
+            }}
+          >
+            {rotateButton}
+            {extraButtons}
+          </div>
+        )}
+      </div>
+    </ToolSize.Provider>
   )
 
   return (
@@ -329,10 +420,10 @@ export function DevicePane({
         minWidth: 0,
         minHeight: 0,
         display: 'flex',
-        flexDirection: mobile ? 'column-reverse' : 'column',
+        flexDirection: 'column',
       }}
     >
-      {toolbar}
+      {!mobile && toolbar}
       {confirming && (
         <div
           role="alertdialog"
@@ -376,9 +467,11 @@ export function DevicePane({
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}
+          inputMode="text"
           onKeyDown={onKeyDown}
           onCompositionStart={() => (composing.current = true)}
           onCompositionEnd={onCompositionEnd}
+          onInput={onInput}
           onFocus={() => setTyping(true)}
           onBlur={() => setTyping(false)}
           style={{
@@ -387,6 +480,7 @@ export function DevicePane({
             top: 0,
             width: 1,
             height: 1,
+            fontSize: 16,
             padding: 0,
             border: 0,
             opacity: 0,
@@ -397,8 +491,8 @@ export function DevicePane({
         <div
           style={{
             position: 'relative',
-            padding: BEZEL,
-            borderRadius: mobile ? 28 : 36,
+            padding: bezel,
+            borderRadius: mobile ? 22 : 36,
             background: '#0B0B0C',
             border: `1px solid ${typing && live ? 'var(--accent)' : 'var(--line3)'}`,
             boxShadow: '0 18px 48px rgba(0,0,0,.45)',
@@ -412,13 +506,17 @@ export function DevicePane({
             onPointerUp={(e) => onPointer('end', e)}
             onPointerCancel={(e) => onPointer('end', e)}
             onWheel={onWheel}
+            onContextMenu={(e) => e.preventDefault()}
             style={{
               display: 'block',
               width: fit ? fit.width : '100%',
               height: fit ? fit.height : '100%',
-              borderRadius: mobile ? 18 : 26,
+              borderRadius: mobile ? 17 : 26,
               background: '#000',
               touchAction: 'none',
+              userSelect: 'none',
+              WebkitUserSelect: 'none',
+              WebkitTouchCallout: 'none',
               cursor: live ? 'pointer' : 'default',
             }}
           />
@@ -426,8 +524,8 @@ export function DevicePane({
             <div
               style={{
                 position: 'absolute',
-                inset: BEZEL,
-                borderRadius: mobile ? 18 : 26,
+                inset: bezel,
+                borderRadius: mobile ? 17 : 26,
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
@@ -471,9 +569,13 @@ export function DevicePane({
           </div>
         )}
       </div>
+      {mobile && toolbar}
     </div>
   )
 }
+
+/** 도구 단추 크기: 폰은 손가락으로 누르기 좋게 크다. */
+const ToolSize = createContext(28)
 
 const smallBtn = {
   height: 28,
@@ -492,6 +594,7 @@ function ToolButton(p: {
   onClick(): void
   children: ReactNode
 }) {
+  const size = useContext(ToolSize)
   return (
     <button
       aria-label={p.label}
@@ -500,8 +603,8 @@ function ToolButton(p: {
       {...(p.pressed !== undefined ? { 'aria-pressed': p.pressed } : {})}
       onClick={p.onClick}
       style={{
-        width: 28,
-        height: 28,
+        width: size,
+        height: size,
         flex: 'none',
         borderRadius: 6,
         display: 'flex',

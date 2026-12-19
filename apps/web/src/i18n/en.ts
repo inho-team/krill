@@ -199,6 +199,7 @@ export const en = {
   'device.copied': 'Copied',
   'device.shutdown': 'Shut down',
   'device.shutdownNow': 'Shut down now',
+  'device.more': 'More',
   'device.shutdownWarn': 'This turns off the device itself. orca panes and agents using it will disconnect too.',
   'mobile.spaces': 'Spaces',
   'mobile.teams': 'Teams',
