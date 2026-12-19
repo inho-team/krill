@@ -50,7 +50,8 @@ export class Screen {
     )
   }
 
+  /** 기다리던 스냅샷까지 끝낸 뒤 없앤다. */
   dispose(): void {
-    this.terminal.dispose()
+    this.terminal.write('', () => this.terminal.dispose())
   }
 }

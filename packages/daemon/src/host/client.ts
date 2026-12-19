@@ -74,7 +74,8 @@ export class HostClient extends EventEmitter<Events> {
     }
   }
 
-  call<T = unknown>(command: { op: string; [key: string]: unknown }): Promise<T> {
+  /** onReply는 응답 바로 뒤의 출력보다 먼저 불린다. Promise는 같은 조각의 출력을 모두 처리한 뒤에 풀린다. */
+  call<T = unknown>(command: { op: string; [key: string]: unknown }, onReply?: () => void): Promise<T> {
     if (this.closed) return Promise.reject(new Error(this.closed))
     const id = this.nextId++
     return new Promise<T>((ok, fail) => {
@@ -87,7 +88,7 @@ export class HostClient extends EventEmitter<Events> {
         this.waiting.delete(id)
       }
       this.waiting.set(id, {
-        ok: (v) => (done(), ok(v as T)),
+        ok: (v) => (done(), onReply?.(), ok(v as T)),
         fail: (e) => (done(), fail(e)),
       })
       this.socket.write(encodeJson({ id, ...command }))
