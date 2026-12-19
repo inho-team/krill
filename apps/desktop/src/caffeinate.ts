@@ -5,11 +5,10 @@ export type Blocker = {
   isStarted(id: number): boolean
 }
 
-export function createCaffeinate(opts: {
-  blocker: Blocker
-  load(): boolean | undefined
-  save(on: boolean): void
-}): { get(): boolean; set(on: boolean): boolean } {
+export function createCaffeinate(opts: { blocker: Blocker; load(): boolean | undefined; save(on: boolean): void }): {
+  get(): boolean
+  set(on: boolean): boolean
+} {
   let id: number | undefined
   const on = () => id !== undefined && opts.blocker.isStarted(id)
   const apply = (want: boolean) => {

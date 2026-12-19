@@ -127,7 +127,6 @@ export function SettingsProvider({
     (refresh: boolean) => {
       const list = ids ? ids.split('\n') : []
       const mine = ++round.current
-      if (refresh) setRefreshing(true)
       void Promise.all(
         list.map((id) =>
           client.usage(id, refresh).then(
@@ -189,7 +188,10 @@ export function SettingsProvider({
       loaded,
       patch,
       usage,
-      refreshUsage: () => load(true),
+      refreshUsage: () => {
+        setRefreshing(true)
+        load(true)
+      },
       ...(usageUpdatedAt ? { usageUpdatedAt } : {}),
       refreshing,
     }),

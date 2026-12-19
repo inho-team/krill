@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { EngineMark } from '../agent/EngineMark.js'
 import { useI18n } from '../i18n/index.js'
 import { clampPercent } from '../settings/appearance.js'
+import { useNow } from '../settings/useNow.js'
 import { agoText, chipTitle } from '../settings/usage-text.js'
 import { CupIcon, OpenTerminalsIcon, PlugIcon, RefreshIcon } from '../theme/icons.js'
 
@@ -33,6 +34,7 @@ export function StatusBar({
 }: Props) {
   const { t } = useI18n()
   const caffeinate = useCaffeinate()
+  const now = useNow(30_000)
   const btn = {
     height: 26,
     padding: '0 7px',
@@ -42,7 +44,9 @@ export function StatusBar({
     gap: 5,
     color: 'var(--text3)',
   } as const
-  const refreshTitle = updatedAt ? t('usage.updated', { ago: agoText(t, Date.now() - updatedAt) }) : t('usage.refresh')
+  const refreshTitle = updatedAt
+    ? t('usage.updated', { ago: agoText(t, Math.max(0, now - updatedAt)) })
+    : t('usage.refresh')
   return (
     <footer
       style={{

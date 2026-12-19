@@ -14,7 +14,7 @@ async function rig(over: Parameters<typeof startTestServer>[0] = {}) {
   const req = (path: string, init: RequestInit = {}) =>
     fetch(`${t.server.url}${path}`, {
       ...init,
-      headers: { ...t.auth, 'content-type': 'application/json', ...(init.headers ?? {}) },
+      headers: { ...t.auth, 'content-type': 'application/json', ...init.headers },
     })
   return { ...t, req }
 }

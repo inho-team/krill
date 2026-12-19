@@ -3,13 +3,15 @@ import { EngineMark } from '../agent/EngineMark.js'
 import { useI18n } from '../i18n/index.js'
 import { barColor, clampPercent } from './appearance.js'
 import { planText, resetText } from './usage-text.js'
+import { useNow } from './useNow.js'
 
 /** 사용량 막대 하나(4.9절: 라벨·% 줄, h6 막대, 리셋 문구). compact는 모바일(5.13절: 리셋이 라벨 옆). */
 export function UsageBar({ w, compact }: { w: UsageWindow; compact?: boolean }) {
   const { t } = useI18n()
   const pct = clampPercent(w.usedPercent)
   const color = barColor(pct)
-  const reset = resetText(t, w, Date.now())
+  const now = useNow(30_000)
+  const reset = resetText(t, w, now)
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', fontSize: compact ? 12.5 : 12, color: 'var(--text3)' }}>
