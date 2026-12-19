@@ -8,6 +8,7 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
   const sent: { handle: string; data: string; client?: string }[] = []
   const statusSubs: { hostId: string; sink: AgentStatusSink; closed: boolean }[] = []
   const agentStreams: { sessionId: string; sink: AgentStreamSink; closed: boolean }[] = []
+  const conns: { state: HostState; emit(e: string, s: HostState): boolean }[] = []
   const agentCalls: { method: string; args: unknown[] }[] = []
   const rec =
     (method: string, result?: unknown) =>
@@ -30,6 +31,7 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
         reportFailure(r: string): void
       }
       e.state = { kind: 'connecting' }
+      conns.push(e)
       e.start = () => {
         e.state = { kind: 'connected', version: { verified: true, appVersion: '1.4.310', protocol: 3 }, latencyMs: 12 }
         e.emit('state', e.state)
@@ -132,5 +134,12 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
     },
     ...over,
   }
-  return { deps, streams, sent, statusSubs, agentStreams, agentCalls }
+  /** 모든 기기의 orca 앱이 꺼진 것처럼 한다. */
+  const disconnect = (reason: string) => {
+    for (const c of conns) {
+      c.state = { kind: 'disconnected', reason, retryAt: 0 }
+      c.emit('state', c.state)
+    }
+  }
+  return { deps, streams, sent, statusSubs, agentStreams, agentCalls, disconnect }
 }

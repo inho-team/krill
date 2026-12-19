@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import type { HostState, OpenAgent, OrcaConnection, OrcaRepo, OrcaWorktree } from '@krill/orca-client'
-import type { HostSummary, TreeRepo } from '@krill/protocol'
-import type { DaemonLinks } from './daemon-links.js'
+import type { HostSummary, TreeRepo, TreeTerminal } from '@krill/protocol'
+import { TERMINAL_PREFIX, type DaemonLinks } from './daemon-links.js'
+import type { Session } from '@krill/daemon/protocol'
 import type { HostConnectionLike, OrcaDeps } from './orca-deps.js'
 import type { Store, StoredHost } from './store.js'
 
@@ -20,6 +21,8 @@ export class HostNotFound extends Error {
  */
 export class HostsService extends EventEmitter {
   private readonly live = new Map<string, Live>()
+  /** 기기마다 마지막으로 알린 데몬 터미널 목록(제목은 자주 바뀌어 빼고 본다). */
+  private readonly daemonSigs = new Map<string, string>()
   private poller: ReturnType<typeof setInterval> | undefined
 
   constructor(
@@ -31,6 +34,12 @@ export class HostsService extends EventEmitter {
   ) {
     super()
     daemons?.on('state', () => this.emit('hosts', this.summaries()))
+    daemons?.on('sessions', (id) => {
+      const sig = JSON.stringify(this.daemonSessions(id).map((s) => [s.id, s.alive, s.worktreeId]))
+      if (sig === (this.daemonSigs.get(id) ?? '[]')) return
+      this.daemonSigs.set(id, sig)
+      this.emit('tree', id)
+    })
   }
 
   start(): void {
@@ -103,34 +112,40 @@ export class HostsService extends EventEmitter {
     this.store.deleteHost(id)
     this.log(`기기 삭제: ${l.stored.id.slice(0, 8)}`)
     void this.daemons?.unlink(id)
+    this.daemonSigs.delete(id)
     this.emit('hosts', this.summaries())
   }
 
   async tree(id: string): Promise<TreeRepo[]> {
     const conn = this.connection(id)
+    const sessions = this.daemonSessions(id)
+    // orca 앱이 꺼져 있어도 데몬 터미널은 쓸 수 있다.
+    if (sessions.length > 0 && this.live.get(id)?.conn.state.kind !== 'connected') return looseTerminals(sessions)
     const [repos, { worktrees }, terminals] = await Promise.all([
       this.deps.listRepos(conn),
       this.deps.listWorktrees(conn),
       this.deps.listTerminals(conn),
     ])
-    return repos
-      .filter((r) => !r.hidden)
-      .map((r) => ({
-        id: r.id,
-        name: r.name,
-        worktrees: worktrees
-          .filter((w) => w.repoId === r.id)
-          .sort((a, b) => Number(b.isMain) - Number(a.isMain))
-          .map((w) => ({
-            id: w.id,
-            branch: w.branch,
-            isMain: w.isMain,
-            displayName: w.displayName ?? w.branch,
-            terminals: terminals
-              .filter((t) => t.live && t.worktreeId === w.id)
-              .map((t) => ({ id: t.handle, title: t.title })),
-          })),
-      }))
+    const shown = repos.filter((r) => !r.hidden)
+    const here = new Set(worktrees.filter((w) => shown.some((r) => r.id === w.repoId)).map((w) => w.id))
+    const tree: TreeRepo[] = shown.map((r) => ({
+      id: r.id,
+      name: r.name,
+      worktrees: worktrees
+        .filter((w) => w.repoId === r.id)
+        .sort((a, b) => Number(b.isMain) - Number(a.isMain))
+        .map((w) => ({
+          id: w.id,
+          branch: w.branch,
+          isMain: w.isMain,
+          displayName: w.displayName ?? w.branch,
+          terminals: [
+            ...terminals.filter((t) => t.live && t.worktreeId === w.id).map((t) => ({ id: t.handle, title: t.title })),
+            ...sessions.filter((s) => s.worktreeId === w.id).map(daemonTerminal),
+          ],
+        })),
+    }))
+    return [...tree, ...looseTerminals(sessions.filter((s) => !s.worktreeId || !here.has(s.worktreeId)))]
   }
 
   /** 명령 조회용: 경로와 숨긴 저장소까지 담은 orca 목록. */
@@ -150,13 +165,22 @@ export class HostsService extends EventEmitter {
     return await this.deps.agentRoot(this.connection(id), sessionId)
   }
 
+  private daemonSessions(id: string): Session[] {
+    return this.daemons?.get(id)?.sessions ?? []
+  }
+
   private track(stored: StoredHost): Live {
     const conn = this.deps.hostConnection(stored.connection)
     const l: Live = { stored, conn }
     this.live.set(stored.id, l)
+    let wasUp = false
     conn.on('state', (s: HostState) => {
       if (s.kind === 'disconnected') this.log(`기기 연결 끊김: ${stored.id.slice(0, 8)}: ${s.reason}`)
       this.emit('hosts', this.summaries())
+      // orca가 꺼지고 켜질 때 데몬 터미널이 놓이는 자리가 바뀐다.
+      const up = s.kind === 'connected'
+      if (up !== wasUp && this.daemonSessions(stored.id).length > 0) this.emit('tree', stored.id)
+      wasUp = up
     })
     conn.start()
     return l
@@ -164,7 +188,7 @@ export class HostsService extends EventEmitter {
 
   private async pollTrees(): Promise<void> {
     for (const [id, l] of this.live) {
-      if (l.conn.state.kind !== 'connected') continue
+      if (l.conn.state.kind !== 'connected' && this.daemonSessions(id).length === 0) continue
       try {
         const sig = JSON.stringify(await this.tree(id))
         if (l.treeSig !== undefined && l.treeSig !== sig) this.emit('tree', id)
@@ -174,6 +198,32 @@ export class HostsService extends EventEmitter {
       }
     }
   }
+}
+
+const daemonTerminal = (s: Session): TreeTerminal => ({
+  id: TERMINAL_PREFIX + s.id,
+  title: s.title,
+  ...(s.alive ? {} : { ended: true as const }),
+})
+
+/** 놓일 워크트리가 없는 데몬 터미널을 폴더별로 묶는다. */
+function looseTerminals(sessions: Session[]): TreeRepo[] {
+  if (sessions.length === 0) return []
+  const folders = [...new Set(sessions.map((s) => s.cwd))]
+  return [
+    {
+      id: 'krill',
+      name: 'krill',
+      kind: 'krill',
+      worktrees: folders.map((cwd) => ({
+        id: TERMINAL_PREFIX + cwd,
+        branch: '',
+        isMain: false,
+        displayName: cwd.split(/[\\/]/).findLast((part) => part !== '') ?? cwd,
+        terminals: sessions.filter((s) => s.cwd === cwd).map(daemonTerminal),
+      })),
+    },
+  ]
 }
 
 function summarize(stored: StoredHost, state: HostState): HostSummary {

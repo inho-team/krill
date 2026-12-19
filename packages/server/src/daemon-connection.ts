@@ -64,6 +64,13 @@ export class DaemonConnection extends EventEmitter<{ state: []; sessions: [] }> 
     this.failRequests()
   }
 
+  /** 이 데몬과 연결을 끊었다. 보던 화면에 더 올 것이 없다고 알린다. */
+  endStreams(): void {
+    const sinks = [...this.streams.values()]
+    this.streams.clear()
+    for (const sink of sinks) sink.onEnd({ reason: 'end' })
+  }
+
   async create(opts: { cwd: string; worktreeId?: string; cols: number; rows: number }): Promise<Session> {
     const session = await this.request({ type: 'create', ...opts })
     if (!session) throw new Error('krill 데몬이 만든 터미널을 알려 주지 않았다')

@@ -4,6 +4,10 @@ import * as z from 'zod'
 import { DaemonConnection } from './daemon-connection.js'
 import type { Store } from './store.js'
 
+/** krill 데몬 터미널의 id는 이 글자 뒤에 세션 id를 붙인 것이다. */
+export const TERMINAL_PREFIX = 'krill:'
+export const isDaemonTerminal = (terminalId: string) => terminalId.startsWith(TERMINAL_PREFIX)
+
 const KIND = 'daemon'
 const REQUEST_MS = 10_000
 const Link = z.object({ hostId: z.string(), address: z.string(), port: z.number(), token: z.string() })
@@ -72,6 +76,7 @@ export class DaemonLinks extends EventEmitter<{ state: [hostId: string]; session
     this.live.delete(hostId)
     this.store.deleteDoc(KIND, hostId)
     conn.stop()
+    conn.endStreams()
     this.emit('state', hostId)
     this.emit('sessions', hostId)
     const res = await call(`http://${link.address}:${link.port}/v1/self`, {

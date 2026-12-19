@@ -142,3 +142,17 @@ test('느린 화면을 빼서 화면이 0개가 되면 orca 구독을 닫고 항
   await relay.attach(slow, 'h', 'term-1', 80, 24)
   expect(fake.streams).toHaveLength(2)
 })
+
+test('크기가 바뀐 krill 터미널에 늦게 붙은 화면은 새 스냅샷을 받는다', async () => {
+  const { fake, relay } = relayWith()
+  const [a, b] = [viewer(), viewer()]
+  await relay.attach(a, 'h', 'krill:s1', 80, 24)
+  fake.streams[0]!.sink.onSnapshot({ serialized: '옛', cols: 80, rows: 24, answered: true } as never)
+  fake.streams[0]!.sink.onResize({ mode: 'krill', cols: 40, rows: 20 })
+  await relay.attach(b, 'h', 'krill:s1', 40, 20)
+  expect(fake.streams).toHaveLength(2)
+  expect(b.got).toEqual([])
+  fake.streams[1]!.sink.onSnapshot({ serialized: '새', cols: 40, rows: 20, answered: true, gap: true } as never)
+  for (const v of [a, b])
+    expect(v.got.at(-1)).toMatchObject({ serialized: '새', cols: 40, rows: 20, answered: true, gap: true })
+})

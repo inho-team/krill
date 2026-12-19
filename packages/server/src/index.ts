@@ -15,7 +15,7 @@ import { HostsService } from './hosts-service.js'
 import { ExternalAccess, mountRemoteRoutes } from './external.js'
 import { createApi, sessionTokenApiAuth } from './http.js'
 import { realOrcaDeps, type OrcaDeps } from './orca-deps.js'
-import { PHONE_CLIENT_ID, PhoneFit } from './phone-fit.js'
+import { PhoneFit } from './phone-fit.js'
 import { openStore } from './store.js'
 import { TeamsService } from './teams.js'
 import { TicketsService } from './tickets.js'
@@ -23,6 +23,7 @@ import { WorkflowsService } from './workflows.js'
 import { WorkflowEngine, type TicketEvent } from './workflow-engine.js'
 import { composeFirstMessage, type AgentSummary, type WorkflowsSnapshot } from '@krill/protocol'
 import { TerminalRelay } from './terminal-relay.js'
+import { Terminals } from './terminals.js'
 import { RemoteAccess } from './remote.js'
 import { createTailscale, systemTailscaleExec, type TailscaleExec } from './tailscale.js'
 import { createWsHandler, sessionTokenAuth } from './ws.js'
@@ -98,10 +99,12 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     workflows.dropOwner('member', id)
   })
   teams.on('teamDeleted', (id: string) => workflows.dropOwner('team', id))
+  const terminals = new Terminals({ deps, hosts, daemons, clientId: KRILL_CLIENT_ID })
   const relay = new TerminalRelay({
     deps,
     connection: (id) => hosts.connection(id),
     clientId: KRILL_CLIENT_ID,
+    openStream: (...args) => terminals.openStream(...args),
     onStreamEnd: (hostId, why) => {
       if (why.reason !== 'end') hosts.reportFailure(hostId, why.error ?? why.reason ?? 'stream closed')
     },
@@ -190,8 +193,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   const ticker = setInterval(() => runner.tick(Date.now()), 15_000)
   ticker.unref()
   const phoneFit = new PhoneFit({
-    resize: (hostId, terminalId, size) =>
-      deps.resizeForClient(hosts.connection(hostId), terminalId, PHONE_CLIENT_ID, size),
+    resize: (hostId, terminalId, size) => terminals.fit(hostId, terminalId, size),
     settings: () => phoneSettings(store),
     log,
     ...(opts.phoneMinuteMs ? { minuteMs: opts.phoneMinuteMs } : {}),
@@ -210,6 +212,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   const wsDeps = {
     hosts,
     relay,
+    terminals,
     agents,
     watcher,
     phoneFit,
@@ -218,7 +221,6 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     workflows,
     alerts: alerter,
     deps,
-    clientId: KRILL_CLIENT_ID,
     log,
   }
   const external = new ExternalAccess({

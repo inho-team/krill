@@ -1,4 +1,10 @@
-import type { OrcaConnection, TerminalEnd, TerminalSnapshot, TerminalStreamHandle } from '@krill/orca-client'
+import type {
+  OrcaConnection,
+  TerminalEnd,
+  TerminalSnapshot,
+  TerminalStreamHandle,
+  TerminalStreamSink,
+} from '@krill/orca-client'
 import type { ServerMessage } from '@krill/protocol'
 import type { OrcaDeps } from './orca-deps.js'
 
@@ -16,7 +22,7 @@ type Entry = {
   viewers: Set<Viewer>
   stream?: TerminalStreamHandle
   opening?: Promise<void>
-  snapshot?: TerminalSnapshot
+  snapshot?: RelaySnapshot
   backlog: string[]
   backlogBytes: number
   overflow: boolean
@@ -31,6 +37,13 @@ export type RelayOptions = {
   deps: Pick<OrcaDeps, 'openTerminalStream'>
   connection: (hostId: string) => OrcaConnection
   clientId: string
+  /** 터미널마다 맡은 곳이 다르면 준다. 없으면 모두 orca로 연다. */
+  openStream?: (
+    hostId: string,
+    terminalId: string,
+    size: { cols: number; rows: number },
+    sink: TerminalStreamSink & { onSnapshot(s: RelaySnapshot): void },
+  ) => Promise<TerminalStreamHandle>
   onStreamEnd?: (hostId: string, why: TerminalEnd) => void
 }
 
@@ -119,12 +132,16 @@ export class TerminalRelay {
       }
     }
     try {
-      const stream = await this.opts.deps.openTerminalStream(
-        this.opts.connection(hostId),
+      const { deps, connection, clientId } = this.opts
+      const openStream: NonNullable<RelayOptions['openStream']> =
+        this.opts.openStream ??
+        ((h, t, size, sink) => deps.openTerminalStream(connection(h), t, { clientId, ...size }, sink))
+      const stream = await openStream(
+        hostId,
         terminalId,
-        { clientId: this.opts.clientId, cols, rows },
+        { cols, rows },
         {
-          onSnapshot: (s) => {
+          onSnapshot: (s: RelaySnapshot) => {
             if (!current()) return
             entry.snapshot = s
             entry.backlog = []
@@ -144,7 +161,13 @@ export class TerminalRelay {
             }
             broadcast({ v: 1, type: 'terminal.data', hostId, terminalId, data })
           },
-          onResize: () => undefined,
+          onResize: (r) => {
+            // 데몬은 크기가 바뀌어도 스냅샷을 새로 주지 않는다. 늦게 붙는 화면은 다시 구독해 새 크기로 받는다.
+            if (!current() || r.mode !== 'krill') return
+            entry.overflow = true
+            entry.backlog = []
+            entry.backlogBytes = 0
+          },
           onEnd: (why) => {
             if (!current()) return
             if (this.entries.get(k) === entry) this.entries.delete(k)
@@ -171,6 +194,12 @@ export class TerminalRelay {
   }
 }
 
-function pickSnapshot(s: TerminalSnapshot) {
-  return { serialized: s.serialized, cols: s.cols, rows: s.rows }
+function pickSnapshot(s: RelaySnapshot) {
+  return {
+    serialized: s.serialized,
+    cols: s.cols,
+    rows: s.rows,
+    ...(s.gap ? { gap: true as const } : {}),
+    ...(s.answered ? { answered: true as const } : {}),
+  }
 }
