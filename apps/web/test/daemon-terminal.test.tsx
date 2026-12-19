@@ -65,13 +65,16 @@ test('출력이 빠졌으면 알리고, 닫으면 다시 붙어도 그 탭에서
   expect(screen.getByText('Some output may be missing')).toBeTruthy()
 })
 
-test('서버가 질의에 답하는 터미널인지 화면에 알려 준다', async () => {
+test('스냅샷의 크기와, 서버가 질의에 답하는지를 화면에 알려 준다', async () => {
   const { fake, store } = await setup()
-  const answered: boolean[] = []
-  store.connectPane(ref, { cols: 80, rows: 24 }, { ...sink, answered: (on) => answered.push(on) })
-  fake.emit(snapshot({ answered: true }))
+  const got: object[] = []
+  store.connectPane(ref, { cols: 80, rows: 24 }, { ...sink, snapshot: (info) => got.push(info) })
+  fake.emit(snapshot({ answered: true, cols: 48, rows: 16 }))
   fake.emit(snapshot())
-  expect(answered).toEqual([true, false])
+  expect(got).toEqual([
+    { answered: true, cols: 48, rows: 16 },
+    { answered: false, cols: 80, rows: 24 },
+  ])
 })
 
 test('데몬과 끊긴 krill 터미널은 이유를 알리고, orca 터미널에는 뜨지 않는다', async () => {

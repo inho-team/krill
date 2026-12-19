@@ -68,8 +68,8 @@ export type PaneSink = {
   reset(): void
   write(data: string): void
   ended(reason: string): void
-  /** 단말 질의에 서버 쪽이 답하는 터미널인지(스냅샷마다). */
-  answered?(on: boolean): void
+  /** 스냅샷의 실제 터미널 크기와, 단말 질의에 서버 쪽이 답하는 터미널인지(그리기 전에 부른다). */
+  snapshot?(info: { answered: boolean; cols: number; rows: number }): void
 }
 /** 폰 크기로 맞춘 터미널(데스크톱 화면에 띠로 보인다). */
 export type PaneFit = { mode: 'phone'; cols?: number; rows?: number; restoreAt?: number }
@@ -442,7 +442,7 @@ export function createKrillStore(client: KrillClient) {
             client.send({ v: 1, type: 'terminal.resize', ...ref, cols, rows })
         } else if (m.type === 'terminal.snapshot') {
           retry = 0
-          sink.answered?.(m.answered === true)
+          sink.snapshot?.({ answered: m.answered === true, cols: m.cols, rows: m.rows })
           if (m.gap && !state.gaps[key]) set({ gaps: { ...state.gaps, [key]: 'shown' } })
           sink.reset()
           sink.write(m.serialized)

@@ -9,7 +9,7 @@ import { Screen } from './screen.js'
 import { recover } from './recover.js'
 import { loadSessions, metaOf, planRestore, type Meta } from './restore.js'
 import { SessionLog, writeFile, type Checkpoint, type WriteFile } from './session-log.js'
-import { defaultShell, type Shell } from './shells.js'
+import { defaultShell, type Shell, shellEnv } from './shells.js'
 
 export type SessionInfo = {
   id: string
@@ -195,7 +195,7 @@ export class SessionManager {
         file: shell.file,
         args: shell.args,
         cwd: opts.cwd,
-        env: Object.entries({ ...process.env, TERM: 'xterm-256color' }),
+        env: Object.entries(shellEnv()),
         cols: opts.cols,
         rows: opts.rows,
         meta: JSON.stringify(meta(saved)),

@@ -67,16 +67,8 @@ export class TerminalRelay {
   async attach(viewer: Viewer, hostId: string, terminalId: string, cols: number, rows: number): Promise<void> {
     const k = key(hostId, terminalId)
     let entry = this.entries.get(k)
-    if (entry?.overflow) {
-      // 밀린 출력이 한도를 넘었으면 새 스냅샷을 받으려고 다시 구독한다. 이미 보던 화면은 그대로 이어 받는다.
-      entry.gen++
-      entry.stream?.close()
-      entry.stream = undefined
-      entry.snapshot = undefined
-      entry.backlog = []
-      entry.backlogBytes = 0
-      entry.overflow = false
-    }
+    // 밀린 출력이 한도를 넘었으면 새 스냅샷을 받으려고 다시 구독한다. 이미 보던 화면은 그대로 이어 받는다.
+    if (entry?.overflow) this.reset(entry)
     if (!entry) {
       entry = { hostId, terminalId, viewers: new Set(), backlog: [], backlogBytes: 0, overflow: false, gen: 0 }
       this.entries.set(k, entry)
@@ -87,6 +79,16 @@ export class TerminalRelay {
       for (const data of entry.backlog) viewer.send({ v: 1, type: 'terminal.data', hostId, terminalId, data })
     }
     if (!entry.stream && !entry.opening) entry.opening = this.open(entry, cols, rows)
+    await entry.opening
+  }
+
+  /** 크기가 바뀐 뒤 아직 새 스냅샷을 받지 않았으면 다시 구독해 보던 화면 모두에 새로 준다. */
+  async refresh(hostId: string, terminalId: string): Promise<void> {
+    const entry = this.entries.get(key(hostId, terminalId))
+    if (!entry?.overflow) return
+    const { cols, rows } = entry.snapshot ?? { cols: 80, rows: 24 }
+    this.reset(entry)
+    entry.opening = this.open(entry, cols, rows)
     await entry.opening
   }
 
@@ -107,6 +109,17 @@ export class TerminalRelay {
     for (const entry of this.entries.values()) {
       if (entry.viewers.has(viewer)) this.detach(viewer, entry.hostId, entry.terminalId)
     }
+  }
+
+  private reset(entry: Entry): void {
+    entry.gen++
+    entry.stream?.close()
+    entry.stream = undefined
+    entry.opening = undefined
+    entry.snapshot = undefined
+    entry.backlog = []
+    entry.backlogBytes = 0
+    entry.overflow = false
   }
 
   private async open(entry: Entry, cols: number, rows: number): Promise<void> {
@@ -167,6 +180,8 @@ export class TerminalRelay {
             entry.overflow = true
             entry.backlog = []
             entry.backlogBytes = 0
+            // 크기를 바꾼 화면 말고도 보는 화면이 있으면 그 화면은 옛 크기로 그리고 있다.
+            if (entry.viewers.size > 1) void this.refresh(hostId, terminalId).catch(() => undefined)
           },
           onEnd: (why) => {
             if (!current()) return
@@ -189,7 +204,7 @@ export class TerminalRelay {
       }
       entry.stream = stream
     } finally {
-      entry.opening = undefined
+      if (current()) entry.opening = undefined
     }
   }
 }

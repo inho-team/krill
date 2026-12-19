@@ -66,8 +66,12 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note }: Props)
     const fit = new FitAddon()
     term.loadAddon(fit)
     term.open(el)
+    /** 칸에 맞는 크기를 잰다. 폰 크기로 쓰는 krill 터미널은 그 크기로 두고, 되돌릴 크기만 알린다. */
     const measure = () => {
-      if (el.clientWidth > 0 && el.clientHeight > 0) fit.fit()
+      if (el.clientWidth <= 0 || el.clientHeight <= 0) return { cols: term.cols, rows: term.rows }
+      if (!phone && answered && store.fitOf(hostId, terminalId)) return fit.proposeDimensions() ?? term
+      fit.fit()
+      return { cols: term.cols, rows: term.rows }
     }
     measure()
     const session = store.connectPane(
@@ -77,7 +81,11 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note }: Props)
         // reset()은 바로 실행되고 write()는 큐를 거치므로, 지우기도 큐에 넣어(ESC c) 순서를 지킨다.
         reset: () => term.write('\x1bc'),
         write: (d) => term.write(d),
-        answered: (on) => (answered = on),
+        snapshot: (s) => {
+          answered = s.answered
+          // krill 터미널은 실제 크기로 그려야 글자가 겹치지 않는다(폰이 폰 크기로 쓰는 동안 등).
+          if (answered && (s.cols !== term.cols || s.rows !== term.rows)) term.resize(s.cols, s.rows)
+        },
         ended: (reason) => term.write(`\r\n\x1b[2m${endedLabel.current('term.ended', { reason })}\x1b[0m\r\n`),
       },
       phone ? { phone: true } : {},
@@ -100,14 +108,13 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note }: Props)
     const ro = new ResizeObserver(() => {
       clearTimeout(timer)
       timer = setTimeout(() => {
-        measure()
-        if (term.cols >= 2 && term.rows >= 1) session.resize(term.cols, term.rows)
+        refit()
       }, 100)
     })
     ro.observe(el)
     const refit = () => {
-      measure()
-      if (term.cols >= 2 && term.rows >= 1) session.resize(term.cols, term.rows)
+      const { cols, rows } = measure()
+      if (cols >= 2 && rows >= 1) session.resize(cols, rows)
     }
     el.addEventListener('krill-refit', refit)
     return () => {

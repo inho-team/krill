@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import type { ServerMessage } from '@krill/protocol'
 import { TerminalRelay, type Viewer } from '../src/terminal-relay.js'
 import { fakeOrca } from './fake-orca.js'
@@ -155,4 +155,27 @@ test('크기가 바뀐 krill 터미널에 늦게 붙은 화면은 새 스냅샷�
   fake.streams[1]!.sink.onSnapshot({ serialized: '새', cols: 40, rows: 20, answered: true, gap: true } as never)
   for (const v of [a, b])
     expect(v.got.at(-1)).toMatchObject({ serialized: '새', cols: 40, rows: 20, answered: true, gap: true })
+})
+
+test('krill 터미널의 크기가 바뀌면 함께 보는 화면은 모두 새 크기의 스냅샷을 받는다', async () => {
+  const { fake, relay } = relayWith()
+  const [a, b] = [viewer(), viewer()]
+  const snap = (cols: number) => ({ serialized: `${cols}`, cols, rows: 20, answered: true }) as never
+  await relay.attach(a, 'h', 'krill:s1', 80, 20)
+  fake.streams[0]!.sink.onSnapshot(snap(80))
+  // 혼자 보는 화면은 제 크기를 이미 바꿨다. 스크롤을 잃지 않게 다시 그리지 않는다.
+  fake.streams[0]!.sink.onResize({ mode: 'krill', cols: 90, rows: 20 })
+  expect(fake.streams).toHaveLength(1)
+  // 폰 크기에서 돌아올 때는 혼자여도 새로 받는다.
+  await relay.refresh('h', 'krill:s1')
+  expect(fake.streams).toHaveLength(2)
+  fake.streams[1]!.sink.onSnapshot(snap(90))
+  await relay.refresh('h', 'krill:s1')
+  expect(fake.streams).toHaveLength(2)
+  await relay.attach(b, 'h', 'krill:s1', 40, 20)
+  fake.streams[1]!.sink.onResize({ mode: 'krill', cols: 40, rows: 20 })
+  await vi.waitFor(() => expect(fake.streams).toHaveLength(3))
+  expect(fake.streams[1]!.closed).toBe(true)
+  fake.streams[2]!.sink.onSnapshot(snap(40))
+  for (const v of [a, b]) expect(v.got.at(-1)).toMatchObject({ serialized: '40', cols: 40 })
 })

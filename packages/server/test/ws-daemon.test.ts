@@ -47,6 +47,8 @@ test('데스크톱과 폰이 같은 krill 터미널을 함께 쓰고, 폰이 떠
   phone.ws.close()
   desk.send({ type: 'terminal.restore', ...ref })
   await vi.waitFor(() => expect(daemon.state.sessions[0]).toMatchObject({ cols: 110, rows: 30 }))
+  // 폰 크기일 때도, 돌아온 뒤에도 데스크톱은 그 크기의 스냅샷을 받는다.
+  await vi.waitFor(() => expect(desk.ofType('terminal.snapshot').map((m) => m.cols)).toEqual([110, 40, 110]))
   desk.send({ type: 'terminal.close', ...ref })
   await vi.waitFor(() => expect(daemon.state.sessions).toEqual([]))
   expect(desk.ofType('error')).toEqual([])

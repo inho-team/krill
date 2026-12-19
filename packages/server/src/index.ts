@@ -9,13 +9,13 @@ import { AgentRelay } from './agent-relay.js'
 import { AgentStatusWatcher } from './agent-status.js'
 import { mountCliRoutes, removeCliConnection, writeCliConnection } from './cli-access.js'
 import { CliLookup } from './cli-lookup.js'
-import { DaemonLinks } from './daemon-links.js'
+import { DaemonLinks, isDaemonTerminal } from './daemon-links.js'
 import { mountDaemonRoutes } from './daemon-routes.js'
 import { HostsService } from './hosts-service.js'
 import { ExternalAccess, mountRemoteRoutes } from './external.js'
 import { createApi, sessionTokenApiAuth } from './http.js'
 import { realOrcaDeps, type OrcaDeps } from './orca-deps.js'
-import { PhoneFit } from './phone-fit.js'
+import { PhoneFit, type FitEvent } from './phone-fit.js'
 import { openStore } from './store.js'
 import { TeamsService } from './teams.js'
 import { TicketsService } from './tickets.js'
@@ -197,6 +197,10 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     settings: () => phoneSettings(store),
     log,
     ...(opts.phoneMinuteMs ? { minuteMs: opts.phoneMinuteMs } : {}),
+  })
+  // 폰 크기로 바뀌거나 돌아올 때, 같은 krill 터미널을 보던 화면을 새 크기로 다시 그린다.
+  phoneFit.on('fit', ({ hostId, terminalId }: FitEvent) => {
+    if (isDaemonTerminal(terminalId)) void relay.refresh(hostId, terminalId).catch(() => undefined)
   })
   const app = createApi(hosts, {
     auth: sessionTokenApiAuth(opts.sessionToken),
