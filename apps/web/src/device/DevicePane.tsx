@@ -29,7 +29,7 @@ import {
   type DeviceStream,
   type DeviceStreamDeps,
 } from './device-stream.js'
-import { KeySink } from './KeySink.js'
+import { KeySink, type KeySinkHandle } from './KeySink.js'
 
 /** 서버가 세션을 모른다(4404)·기기 해제(4401): 다시 붙어도 소용없다. */
 const FINAL_CLOSE = new Set([4404, 4401])
@@ -77,7 +77,7 @@ export function DevicePane({
   const [stageSize, setStageSize] = useState<Size>()
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
-  const keysRef = useRef<HTMLTextAreaElement>(null)
+  const keysRef = useRef<KeySinkHandle>(null)
   const streamRef = useRef<DeviceStream | undefined>(undefined)
   const screenRef = useRef<Size | undefined>(undefined)
   const retries = useRef(0)
@@ -203,6 +203,7 @@ export function DevicePane({
       if (e.button !== 0) return
       // 폰에서는 누를 때마다 자판이 뜨지 않도록 키보드 버튼으로만 초점을 준다.
       if (!mobile) keysRef.current?.focus()
+      keysRef.current?.clear()
     }
     const g = geometry(e.clientX, e.clientY)
     if (!g) return

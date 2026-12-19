@@ -10,7 +10,7 @@ import {
 } from 'react'
 import type { BrowserScreenConnection, KrillClient } from '../api/client.js'
 import { createDeviceStream } from '../device/device-stream.js'
-import { KeySink, splitText } from '../device/KeySink.js'
+import { KeySink, splitText, type KeySinkHandle } from '../device/KeySink.js'
 import { useI18n } from '../i18n/index.js'
 import { PromptSheet } from './PromptSheet.js'
 
@@ -71,7 +71,7 @@ export function ScreenView({
   const [notice, setNotice] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
-  const keys = useRef<HTMLTextAreaElement>(null)
+  const keys = useRef<KeySinkHandle>(null)
   const conn = useRef<BrowserScreenConnection | undefined>(undefined)
   const retries = useRef(0)
   const pageId = page.id
@@ -160,7 +160,10 @@ export function ScreenView({
 
   useImperativeHandle(ref, () => ({
     keys: (open) => (open ? keys.current?.focus() : keys.current?.blur()),
-    paste: (text) => splitText(text, TEXT_MAX).forEach((part) => send({ type: 'text', text: part })),
+    paste: (text) => {
+      keys.current?.clear()
+      splitText(text, TEXT_MAX).forEach((part) => send({ type: 'text', text: part }))
+    },
   }))
 
   // 한 손가락만 듣는다.
@@ -180,6 +183,7 @@ export function ScreenView({
       e.currentTarget.setPointerCapture?.(e.pointerId)
       // 폰에서는 누를 때마다 자판이 뜨지 않게 단추로만 연다.
       if (!mobile) keys.current?.focus()
+      keys.current?.clear()
     } else if (pointer.current !== e.pointerId) return
     if (phase === 'end') pointer.current = undefined
     e.preventDefault()

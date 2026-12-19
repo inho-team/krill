@@ -1,6 +1,15 @@
 import type { DeviceInput } from '@krill/protocol'
-import { useEffect, useRef, type RefObject } from 'react'
+import { useEffect, useImperativeHandle, useRef, type Ref } from 'react'
 import { keyInput } from './device-input.js'
+
+const ASCII = /^[\x20-\x7e]+$/
+
+export type KeySinkHandle = {
+  focus(): void
+  blur(): void
+  /** 받는 쪽의 초점이나 커서가 옮겨 갔다. 앞에 적은 글을 고치지 않게 잊는다. */
+  clear(): void
+}
 
 /**
  * 원격 화면(기기·브라우저)으로 보낼 글자와 키를 받는 숨은 칸. 조합 중인 글자는 완성된 뒤에 보낸다.
@@ -14,7 +23,7 @@ export function KeySink({
   onInput,
   onTyping,
 }: {
-  ref?: RefObject<HTMLTextAreaElement | null>
+  ref?: Ref<KeySinkHandle>
   live: boolean
   label: string
   /** 받는 쪽이 한 번에 받는 글의 길이. 더 길면 나눠 보낸다. */
@@ -23,64 +32,73 @@ export function KeySink({
   onTyping?(on: boolean): void
 }) {
   const box = useRef<HTMLTextAreaElement>(null)
-  // 키 입력은 숨은 textarea가 받는다(조합 이벤트는 편집 가능한 요소에서만 난다).
-  // 조합 중(한글 등) 키는 보내지 않고, 조합이 끝나면 완성된 글자를 한 번에 보낸다.
+  // 조합 중인 키는 보내지 않고, 조합이 끝나면 완성된 글자를 한 번에 보낸다.
   const composing = useRef(false)
+  /**
+   * 칸에 남아 있고 이미 보낸 글. iOS의 한글 자판은 조합 이벤트 없이 앞 글자를 지우고 고쳐 쓴다(ㅎ → 하 → 한).
+   * 그래서 그런 글자는 칸에 남겨 두고, 칸이 바뀐 만큼 지우기와 글자를 보낸다.
+   */
+  const said = useRef('')
+  const clear = () => {
+    said.current = ''
+    if (box.current) box.current.value = ''
+  }
+  useImperativeHandle(ref, () => ({
+    focus: () => box.current?.focus(),
+    blur: () => box.current?.blur(),
+    clear,
+  }))
+  const sendText = (text: string) => splitText(text, textMax).forEach((part) => onInput({ type: 'text', text: part }))
+  /** 칸에 남길 필요가 없는 글자와 키. 앞의 글은 잊는다. */
+  const direct = (m: Parameters<typeof onInput>[0]) => {
+    clear()
+    onInput(m)
+  }
+  const sync = () => {
+    const next = box.current?.value ?? ''
+    const [gone, added] = change(said.current, next)
+    for (let i = 0; i < gone; i++) onInput({ type: 'key', key: 'backspace' })
+    if (added) sendText(added)
+    said.current = next
+    // 낱말이 끝나면 앞 글자를 고칠 일이 없다.
+    if (/\s$/.test(next)) clear()
+  }
+
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (!live || composing.current || e.nativeEvent.isComposing || e.key === 'Process') return
     const input = keyInput(e)
-    if (!input) return
+    if (!input || (input.type === 'text' ? !ASCII.test(input.text) : input.key === 'backspace' && said.current)) return
     e.preventDefault()
-    onInput(input)
+    direct(input)
   }
-  // 방금 보낸 글자. 막히지 않은 beforeinput 뒤나 compositionend 뒤에 같은 글자의 input이 또 와도 두 번 보내지 않는다.
+  // 조합을 끝낸 글자가 input으로 또 와도 두 번 보내지 않는다. 같은 이벤트 처리 안(다음 task 전)에서만 유효하다.
   const echo = useRef<{ text: string; timer: ReturnType<typeof setTimeout> } | undefined>(undefined)
-  const sendText = (text: string) => {
-    onInput({ type: 'text', text })
-  }
-  // 방금 보낸 글자의 input 메아리를 한 번만 건너뛰기 위한 표시. 같은 이벤트 처리 안(다음 task 전)에서만 유효하다.
-  const expectEcho = (text: string) => {
-    if (echo.current) clearTimeout(echo.current.timer)
-    echo.current = {
-      text,
-      timer: setTimeout(() => {
-        echo.current = undefined
-      }, 0),
-    }
-  }
   const onCompositionEnd = (e: React.CompositionEvent<HTMLTextAreaElement>) => {
     composing.current = false
-    e.currentTarget.value = ''
-    if (live && e.data) {
-      sendText(e.data)
-      expectEcho(e.data)
-    }
+    clear()
+    if (!live || !e.data) return
+    sendText(e.data)
+    clearTimeout(echo.current?.timer)
+    echo.current = { text: e.data, timer: setTimeout(() => (echo.current = undefined), 0) }
   }
-  // 폰 자판은 keydown이 'Unidentified'라 글자·지우기를 beforeinput·input으로만 준다.
+  // Android 자판은 keydown이 'Unidentified'라 글자·지우기를 beforeinput·input으로만 준다.
   // React의 onBeforeInput은 합성 이벤트라 진짜 beforeinput 대신 이벤트 수신기를 직접 단다.
   const onBeforeInputRef = useRef<(e: InputEvent) => void>(() => undefined)
   const handleBeforeInput = (e: InputEvent) => {
+    if (!live) return
     const lineBreak = e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph'
-    // 조합 중 Enter: compositionend가 먼저 오지 않는 자판이 있어, 조합 글자를 보내고 조합을 끝낸 뒤 enter를 보낸다.
-    if (live && lineBreak && (composing.current || e.isComposing)) {
-      const el = box.current
-      const pending = el?.value ?? ''
-      if (el) el.value = ''
+    if (composing.current || e.isComposing) {
+      if (!lineBreak) return
+      // 조합 중 Enter: compositionend가 먼저 오지 않는 자판이 있어, 조합 글자를 보내고 조합을 끝낸 뒤 enter를 보낸다.
       composing.current = false
-      if (pending) sendText(pending)
-      onInput({ type: 'key', key: 'enter' })
-      e.preventDefault()
-      return
-    }
-    if (!live || composing.current || e.isComposing) return
-    const text = e.data ?? undefined
-    if (e.inputType === 'insertText' && text) {
-      sendText(text)
-      expectEcho(text)
-    } else if (e.inputType === 'deleteContentBackward') onInput({ type: 'key', key: 'backspace' })
-    else if (lineBreak) onInput({ type: 'key', key: 'enter' })
+      sync()
+      direct({ type: 'key', key: 'enter' })
+    } else if (lineBreak) direct({ type: 'key', key: 'enter' })
+    else if (e.inputType === 'deleteContentBackward' && !said.current) direct({ type: 'key', key: 'backspace' })
+    else if (e.inputType === 'insertText' && e.cancelable && e.data && ASCII.test(e.data))
+      direct({ type: 'text', text: e.data })
+    // 나머지는 칸이 바뀐 뒤 sync가 보낸다.
     else return
-    // 칸에는 글자를 남기지 않는다(기기로만 보낸다).
     e.preventDefault()
   }
   // 렌더 중에 ref를 바꾸지 않도록 효과에서 최신 처리기를 건다.
@@ -94,33 +112,24 @@ export function KeySink({
     el.addEventListener('beforeinput', h)
     return () => el.removeEventListener('beforeinput', h)
   }, [])
-  // beforeinput을 못 받거나 막히지 않은 자판용: input에서 글자를 보내되 같은 글자는 한 번만.
   const onTyped = (e: React.FormEvent<HTMLTextAreaElement>) => {
     const ev = e.nativeEvent as InputEvent
-    const el = e.currentTarget
-    const text = ev.data ?? undefined
-    const dup = text !== undefined && text === echo.current?.text
-    if (dup && echo.current) {
-      clearTimeout(echo.current.timer)
-      echo.current = undefined
-    }
-    if (live && !composing.current && !ev.isComposing && !dup && text) {
-      if (ev.inputType === 'insertText') sendText(text)
-    }
-    if (!composing.current && !ev.isComposing) el.value = ''
+    if (composing.current || ev.isComposing) return
+    const dup = !!ev.data && ev.data === echo.current?.text
+    echo.current = undefined
+    if (dup || !live) clear()
+    else sync()
   }
-
   const onPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
     e.preventDefault()
-    if (live) splitText(e.clipboardData.getData('text'), textMax).forEach(sendText)
+    if (!live) return
+    clear()
+    sendText(e.clipboardData.getData('text'))
   }
 
   return (
     <textarea
-      ref={(el) => {
-        box.current = el
-        if (ref) ref.current = el
-      }}
+      ref={box}
       aria-label={label}
       autoCapitalize="off"
       autoCorrect="off"
@@ -136,6 +145,7 @@ export function KeySink({
         onTyping?.(false)
         // 조합이 끝나기 전에 자판이 닫히면 compositionend가 오지 않을 수 있다.
         composing.current = false
+        clear()
       }}
       style={{
         position: 'absolute',
@@ -152,6 +162,14 @@ export function KeySink({
       }}
     />
   )
+}
+
+/** old를 next로 바꾸려면 끝에서 지울 글자 수와 이어 적을 글. */
+function change(old: string, next: string): [number, string] {
+  const [a, b] = [[...old], [...next]]
+  let same = 0
+  while (same < a.length && a[same] === b[same]) same++
+  return [a.length - same, b.slice(same).join('')]
 }
 
 /** 글을 max 길이 안에서 나눈다. 그림 글자(서로게이트 쌍)는 가르지 않는다. */
