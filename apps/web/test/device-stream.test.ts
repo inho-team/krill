@@ -18,6 +18,7 @@ function fakeDecoder() {
   const made: FakeDecoder[] = []
   class FakeDecoder {
     state = 'unconfigured'
+    decodeQueueSize = 0
     configured: unknown[] = []
     chunks: { type: string; timestamp: number; data: Uint8Array }[] = []
     constructor(readonly init: { output(f: unknown): void; error(e: Error): void }) {
@@ -104,6 +105,37 @@ test('h264 config configures decoder and is prepended to the first key frame', (
   stream.close()
   expect(c.closed).toBe(true)
   expect(d.state).toBe('closed')
+})
+
+test('full decode queue drops frames until the next key frame', () => {
+  const dec = fakeDecoder()
+  const c = connectFake()
+  createDeviceStream({
+    connect: c.connect,
+    deps: { VideoDecoder: dec.VideoDecoder, EncodedVideoChunk: dec.EncodedVideoChunk },
+    sink: { status: vi.fn(), notice: vi.fn(), draw: vi.fn(), closed: vi.fn() },
+  })
+  c.handlers.frame(frame(2, config))
+  const d = dec.made[0]!
+  c.handlers.frame(frame(3, new Uint8Array([0, 0, 0, 1, 0x65, 1]), 0))
+  c.handlers.frame(frame(4, new Uint8Array([0, 0, 0, 1, 0x41, 2]), 10))
+  expect(d.chunks).toHaveLength(2)
+  // 디코더가 밀리면(orca AVCC_MAX_DECODE_QUEUE와 같은 8) 쌓지 않고 버린다.
+  d.decodeQueueSize = 8
+  c.handlers.frame(frame(4, new Uint8Array([0, 0, 0, 1, 0x41, 3]), 20))
+  expect(d.chunks).toHaveLength(2)
+  // 풀려도 버린 delta 뒤의 delta는 그릴 수 없으니 다음 키프레임까지 기다린다.
+  d.decodeQueueSize = 0
+  c.handlers.frame(frame(4, new Uint8Array([0, 0, 0, 1, 0x41, 4]), 30))
+  expect(d.chunks).toHaveLength(2)
+  c.handlers.frame(frame(3, new Uint8Array([0, 0, 0, 1, 0x65, 5]), 40))
+  c.handlers.frame(frame(4, new Uint8Array([0, 0, 0, 1, 0x41, 6]), 50))
+  expect(d.chunks.map((x) => [x.type, x.data.at(-1)])).toEqual([
+    ['key', 1],
+    ['delta', 2],
+    ['key', 5],
+    ['delta', 6],
+  ])
 })
 
 test('status with input code is a notice, not a state change', () => {

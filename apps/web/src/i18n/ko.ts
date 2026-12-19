@@ -188,6 +188,7 @@ export const ko: Record<MessageKey, string> = {
   'device.error.android_boot_refused': '그 기기의 orca에서 에뮬레이터를 켜 주세요',
   'device.error.adb_not_running': '그 기기의 orca에서 에뮬레이터를 켜 주세요',
   'device.error.open_failed': '기기를 열지 못했어요',
+  'device.error.boot_timeout': '에뮬레이터가 켜지기를 기다리다 시간이 지났어요',
   'device.error.decode_failed': '기기 화면을 그리지 못했어요',
   'device.notice.bad_input': '기기가 읽지 못하는 입력이에요',
   'device.notice.input_failed': '기기가 입력을 받지 못했어요',

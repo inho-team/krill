@@ -41,6 +41,8 @@ export type DeviceStreamSink = {
 const NOTICE_CODES = new Set(['bad_input', 'input_failed'])
 
 const NAL_SPS = 7
+/** 디코더 대기열이 이만큼 차면 쌓지 않고 다음 키프레임까지 버린다(orca emulator-pane AVCC_MAX_DECODE_QUEUE와 같다). */
+const MAX_DECODE_QUEUE = 8
 /** 출력 없이 연달아 난 디코더 오류가 이만큼을 넘으면 error로 알린다. */
 const MAX_DECODER_FAILURES = 3
 
@@ -164,6 +166,11 @@ export function createDeviceStream(opts: {
     }
     const d = decoder
     if (!d || d.state !== 'configured') return
+    // 느린 기기에서 디코더가 밀리면 지연이 끝없이 쌓인다. 버리고 다음 키프레임부터 다시 그린다.
+    if (d.decodeQueueSize >= MAX_DECODE_QUEUE) {
+      waitingKey = true
+      return
+    }
     let chunk = data
     if (key && prependConfig && lastConfig) {
       chunk = new Uint8Array(lastConfig.bytes.length + data.length)

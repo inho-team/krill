@@ -186,6 +186,7 @@ export const en = {
   'device.error.android_boot_refused': 'Turn on the emulator in orca on that computer',
   'device.error.adb_not_running': 'Turn on the emulator in orca on that computer',
   'device.error.open_failed': "Couldn't open the device",
+  'device.error.boot_timeout': 'Timed out waiting for the emulator to start',
   'device.error.decode_failed': "Couldn't draw the device screen",
   'device.notice.bad_input': "The device couldn't read that input",
   'device.notice.input_failed': 'The device did not take that input',

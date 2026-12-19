@@ -1,6 +1,7 @@
 import { encodeDeviceFrame, type EmulatorDeviceSummary } from '@krill/protocol'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
+import { ApiFailure } from '../src/api/client.js'
 import { createKrillStore, type DeviceTab } from '../src/api/store.js'
 import { DevicePane } from '../src/device/DevicePane.js'
 import type { DeviceStreamDeps } from '../src/device/device-stream.js'
@@ -107,6 +108,24 @@ test('error code android_boot_refused shows message', async () => {
   expect(screen.getByRole('button', { name: 'Reopen' })).toBeTruthy()
 })
 
+test('error code boot_timeout shows its own message', async () => {
+  const { fake } = await setup(pixel, {
+    createImageBitmap: vi.fn(),
+    VideoDecoder: class {} as never,
+    EncodedVideoChunk: class {} as never,
+  })
+  act(() =>
+    fake.deviceConns[0]!.handlers.status({
+      type: 'status',
+      state: 'error',
+      code: 'boot_timeout',
+      message: '에뮬레이터가 켜지기를 기다리다 시간이 지났습니다',
+    }),
+  )
+  expect(screen.getByText('Timed out waiting for the emulator to start')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Reopen' })).toBeTruthy()
+})
+
 test('input failure shows a transient notice without leaving live', async () => {
   const { fake } = await setup()
   const conn = fake.deviceConns[0]!
@@ -148,6 +167,20 @@ test('shutdown asks confirm twice', async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Shut down now' }))
   })
   expect(fake.deviceCalls).toContain('shutdown:h1:ios:UDID-1')
+})
+
+test('shutdown failure from the server shows a notice', async () => {
+  const { fake, store } = await setup(pixel)
+  // 서버는 켜진 에뮬레이터를 못 찾으면 404 not_found로 답한다(끈 척하지 않는다).
+  fake.client.devices.shutdown = async () => {
+    throw new ApiFailure({ code: 'not_found', message: '켜진 에뮬레이터를 찾지 못했습니다' })
+  }
+  fireEvent.click(screen.getByRole('button', { name: 'Shut down' }))
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Shut down now' }))
+  })
+  await flush()
+  expect(store.get().notices.map((n) => n.message)).toEqual(['켜진 에뮬레이터를 찾지 못했습니다'])
 })
 
 test('toolbar sends home, back only on android, and rotate', async () => {
