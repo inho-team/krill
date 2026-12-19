@@ -1,14 +1,11 @@
-import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
-import WebSocket from 'ws'
-import { Clients } from '../src/clients.js'
 import { readCurrent, writeCurrent } from '../src/install/current.js'
 import { runLauncher } from '../src/install/launcher.js'
 import { logFile } from '../src/install/log-file.js'
-import type { FromDaemon } from '../src/protocol.js'
-import { cleanup, conptyDllPath, hostBinary, isAlive, root as packageRoot, sleep, testDir, waitFor } from './helpers.js'
+import { cleanup, sleep, isAlive, testDir, waitFor } from './helpers.js'
+import { installed } from './installed.js'
 
 type OnFinished = (fn: () => Promise<void> | void) => void
 
@@ -169,65 +166,15 @@ test('기록 파일은 1MB를 넘으면 하나만 남기고 새로 쓴다', ({ o
 })
 
 test('launcher가 강제로 끝나면 데몬도 스스로 닫고, 다시 켜면 같은 셸에 붙는다', async ({ onTestFinished }) => {
-  const base = testDir()
-  const root = join(base, 'daemon')
-  const dataDir = join(base, 'daemon-data')
-  onTestFinished(() => cleanup(dataDir).then(() => cleanup(base)))
-  mkdirSync(join(root, 'app/a'), { recursive: true })
-  // 실제 묶음을 쓴다(global-setup이 만든다).
-  writeFileSync(join(root, 'app/a/daemon.mjs'), readFileSync(join(packageRoot, 'out/app/daemon.mjs')))
-  writeCurrent(root, { runtime: 'r', app: 'a' })
-  const daemonArgs = ['--port', '0', '--no-tailscale', '--binary', hostBinary]
-  if (conptyDllPath) daemonArgs.push('--conpty', conptyDllPath)
-  const launch = () => {
-    const child = spawn(process.execPath, [join(packageRoot, 'out/app/launcher.mjs'), root, ...daemonArgs], {
-      stdio: ['ignore', 'ignore', 'inherit'],
-      windowsHide: true,
-    })
-    const exited = new Promise<void>((r) => child.once('close', () => r()))
-    const kill = async () => {
-      child.kill('SIGKILL')
-      await exited
-    }
-    onTestFinished(kill)
-    return kill
-  }
-  const ports = () =>
-    [...readFileSync(join(root, 'daemon.log'), 'utf8').matchAll(/127\.0\.0\.1:(\d+)/g)].map((m) => Number(m[1]))
-  const port = (n: number) =>
-    waitFor(() => {
-      if (ports().length < n) throw new Error('아직 켜지지 않았다')
-      return ports()[n - 1]!
-    })
-  const hello = async (p: number, token: string) => {
-    const ws = new WebSocket(`ws://127.0.0.1:${p}/v1/ws`, { headers: { authorization: `Bearer ${token}` } })
-    onTestFinished(() => ws.terminate())
-    const got: FromDaemon[] = []
-    ws.on('message', (raw) => got.push(JSON.parse(String(raw)) as FromDaemon))
-    const first = await waitFor(() => {
-      const m = got.find((x) => x.type === 'hello')
-      if (!m) throw new Error('hello가 없다')
-      return m
-    })
-    return { ws, got, sessions: first.sessions }
-  }
-
-  const kill = launch()
-  const first = await port(1)
-  const clients = new Clients(dataDir)
-  const { token } = clients.claim(clients.createCode())!
-  const a = await hello(first, token)
-  a.ws.send(JSON.stringify({ type: 'create', reqId: 'r', cwd: root, cols: 80, rows: 24 }))
-  const reply = await waitFor(() => {
-    const m = a.got.find((x) => x.type === 'reply')
-    if (!m?.session) throw new Error('아직 만들지 못했다')
-    return m.session
-  })
+  const krill = installed(onTestFinished)
+  const kill = krill.launch()
+  const first = await krill.port(1)
+  const { id, pid } = await (await krill.connect(first)).create()
   await kill()
   await waitFor(() => expect(fetch(`http://127.0.0.1:${first}/`)).rejects.toThrow())
-  expect(isAlive(reply.pid)).toBe(true)
+  expect(isAlive(pid)).toBe(true)
 
-  launch()
-  const b = await hello(await port(2), token)
-  expect(b.sessions.map((s) => [s.id, s.pid, s.alive])).toEqual([[reply.id, reply.pid, true]])
+  krill.launch()
+  const { hello } = await krill.connect(await krill.port(2))
+  expect(hello.sessions.map((s) => [s.id, s.pid, s.alive])).toEqual([[id, pid, true]])
 })

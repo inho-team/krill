@@ -43,7 +43,14 @@ export type ToDaemon = z.infer<typeof ToDaemon>
 
 /** 데몬 → krill 서버 */
 export const FromDaemon = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('hello'), v: z.literal(1), platform: z.string(), sessions: z.array(Session) }),
+  z.object({
+    type: z.literal('hello'),
+    v: z.literal(1),
+    platform: z.string(),
+    /** 데몬 파일 해시의 앞 12자리. 원격으로 업데이트할 수 있는 데몬만 보낸다. */
+    app: z.string().optional(),
+    sessions: z.array(Session),
+  }),
   z.object({ type: z.literal('sessions'), sessions: z.array(Session) }),
   z.object({
     type: z.literal('reply'),

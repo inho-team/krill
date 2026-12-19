@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { Clients } from './clients.js'
@@ -27,6 +27,10 @@ const tailscale: Exec = (args) =>
     ),
   )
 
+/** 사람이 고쳐야 한다. 다시 시도해도 같다. */
+class PortTaken extends Error {}
+const SERVE_RETRY_MS = [5000, 15_000, 60_000]
+
 /** 테일넷에만 같은 포트로 내보낸다. 이미 있는 다른 항목은 바꾸지 않는다. */
 export async function tailscaleServe(port: number, exec: Exec = tailscale): Promise<void> {
   const target = `127.0.0.1:${port}`
@@ -35,8 +39,28 @@ export async function tailscaleServe(port: number, exec: Exec = tailscale): Prom
   }
   const now = status.TCP?.[port]
   if (now?.TCPForward === target) return
-  if (now) throw new Error(`tailscale serve의 ${port} 포트를 이미 다른 곳에 쓰고 있다`)
+  if (now) throw new PortTaken(`tailscale serve의 ${port} 포트를 이미 다른 곳에 쓰고 있다`)
   await exec(['serve', '--bg', `--tcp=${port}`, `tcp://${target}`])
+}
+
+/** 로그인 직후에는 Tailscale이 데몬보다 늦게 켜지므로 될 때까지 다시 시도한다. */
+export async function keepServing(
+  port: number,
+  log: (line: string) => void,
+  exec: Exec = tailscale,
+  retryMs = SERVE_RETRY_MS,
+): Promise<void> {
+  for (let i = 0; ; i++) {
+    try {
+      await tailscaleServe(port, exec)
+      if (i > 0) log('테일넷에 내보냈다')
+      return
+    } catch (e) {
+      if (i === 0) log(`테일넷에 내보내지 못해 이 컴퓨터에서만 붙을 수 있다: ${(e as Error).message}`)
+      if (e instanceof PortTaken) return
+      await new Promise((r) => setTimeout(r, retryMs[Math.min(i, retryMs.length - 1)]))
+    }
+  }
 }
 
 export async function main(argv: string[]): Promise<void> {
@@ -78,13 +102,12 @@ export async function main(argv: string[]): Promise<void> {
         ...(conptyDllPath ? { conptyDllPath } : {}),
         port,
         log,
+        // launcher는 <설치 폴더>\\app\\<버전>\\daemon.mjs를 띄운다.
+        ...(process.send ? { install: { root: dirname(dirname(here)), app: basename(here) } } : {}),
       })
       log(`127.0.0.1:${daemon.port}에서 연결을 받는다`)
       process.send?.({ type: 'ready' })
-      if (!values['no-tailscale'])
-        await tailscaleServe(daemon.port).catch((e: Error) =>
-          log(`테일넷에 내보내지 못해 이 컴퓨터에서만 붙을 수 있다: ${e.message}`),
-        )
+      if (!values['no-tailscale']) await keepServing(daemon.port, log)
       return
     }
     case 'pair': {

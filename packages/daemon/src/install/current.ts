@@ -38,11 +38,15 @@ export function writeCurrent(root: string, current: Current): void {
   const path = join(root, 'current.json')
   mkdirSync(root, { recursive: true })
   writeFileSync(`${path}.${process.pid}.tmp`, JSON.stringify(current))
+  rename(`${path}.${process.pid}.tmp`, path)
+}
+
+/** Windows에서는 누가 읽거나 검사하는 중이면 잠깐 바꿀 수 없다. 0.5초까지 다시 해 본다. */
+export function rename(from: string, to: string): void {
   for (let tries = 0; ; tries++) {
     try {
-      return renameSync(`${path}.${process.pid}.tmp`, path)
+      return renameSync(from, to)
     } catch (e) {
-      // Windows에서는 누가 읽는 중이면 잠깐 바꿀 수 없다.
       if (tries >= 20 || !['EPERM', 'EACCES', 'EBUSY'].includes((e as NodeJS.ErrnoException).code ?? '')) throw e
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25)
     }

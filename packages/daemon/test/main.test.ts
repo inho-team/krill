@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { expect, test } from 'vitest'
 import WebSocket from 'ws'
-import { tailscaleServe } from '../src/main.js'
+import { keepServing, tailscaleServe } from '../src/main.js'
 import { decodeCode } from '../src/protocol.js'
 import { cleanup, conptyDllPath, hostBinary, root, testDir, waitFor } from './helpers.js'
 
@@ -69,4 +69,23 @@ test('이미 같은 serve 항목이 있으면 건드리지 않고, 다른 것이
   expect(calls).toHaveLength(1)
   await expect(tailscaleServe(47810, exec({ TCP: { 47810: { HTTPS: true } } }))).rejects.toThrow('이미')
   await tailscaleServe(47810, exec({}))
+})
+
+test('tailscale serve가 실패하면 간격을 두고 다시 시도한다', async () => {
+  const logs: string[] = []
+  let calls = 0
+  const late = (args: string[]) =>
+    args[1] === 'status' && ++calls <= 2 ? Promise.reject(new Error('아직 켜지지 않았다')) : Promise.resolve('')
+  await keepServing(47810, (line) => logs.push(line), late, [1, 5])
+  expect(calls).toBe(3)
+  // 계속 실패해도 기록이 쌓이지 않게 처음 한 번과 성공만 적는다.
+  expect(logs).toHaveLength(2)
+  expect(logs[0]).toContain('아직 켜지지 않았다')
+
+  // 사람이 고쳐야 하는 일은 다시 시도하지 않는다.
+  calls = 0
+  const taken = () => (calls++, Promise.resolve(JSON.stringify({ TCP: { 47810: { HTTPS: true } } })))
+  await keepServing(47810, (line) => logs.push(line), taken, [1])
+  expect(calls).toBe(1)
+  expect(logs.at(-1)).toContain('이미')
 })
