@@ -141,7 +141,8 @@ export class ExternalAccess {
       log: this.opts.log,
       before: (a: Hono) => {
         // 폰은 orca 기기를 더하거나 지우지 못한다(설정은 맥 창에서만).
-        a.on(['POST', 'DELETE'], ['/api/v1/hosts', '/api/v1/hosts/*'], (c) =>
+        // git 동작(/api/v1/hosts/:id/git/*)은 막지 않는다(모바일 Changes 화면).
+        a.on(['POST', 'DELETE'], ['/api/v1/hosts', '/api/v1/hosts/local', '/api/v1/hosts/:id'], (c) =>
           c.json({ code: 'forbidden', message: '폰에서는 기기를 더하거나 지울 수 없다.' } satisfies ApiError, 403),
         )
         a.post('/api/v1/pair', async (c) => {
