@@ -63,3 +63,17 @@ test('phone settings is a full screen with usage and theme', async ({ page }) =>
   await page.getByRole('button', { name: 'Back' }).click()
   await expect(page.getByRole('heading', { name: 'Settings' })).toHaveCount(0)
 })
+
+test('system theme follows the OS into open terminals', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.goto('/?mock=1&lang=en')
+  await page.locator('[data-kind="terminal"]').first().click()
+  const rows = page.locator('.xterm-rows').first()
+  await expect(rows).toHaveCSS('color', 'rgb(212, 215, 221)')
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'System' }).click()
+  await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Close' }).click()
+  await page.emulateMedia({ colorScheme: 'light' })
+  await expect(page.locator('html')).toHaveClass(/light/)
+  await expect(rows).toHaveCSS('color', 'rgb(42, 44, 49)')
+})

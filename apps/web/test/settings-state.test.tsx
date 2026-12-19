@@ -121,3 +121,26 @@ test('no 80% notice when alert80 is off', async () => {
   await flush()
   expect(notices).toHaveLength(0)
 })
+
+test('overlapping patches keep the latest server state', async () => {
+  const { fake, wrapper } = rig()
+  const { result } = renderHook(() => useKrillSettings(), { wrapper })
+  await flush()
+  let failA: (e: Error) => void = () => undefined
+  const realPatch = fake.client.settings.patch
+  fake.client.settings.patch = (p) => ('theme' in p ? new Promise((_, reject) => (failA = reject)) : realPatch(p))
+  let a: Promise<void> | undefined
+  act(() => {
+    a = result.current.patch({ theme: 'light' })
+  })
+  await act(() => result.current.patch({ accent: '#7FD1A0' }))
+  expect(result.current.settings.accent).toBe('#7FD1A0')
+  await act(async () => {
+    failA(new Error('no'))
+    await a
+  })
+  await flush()
+  // A가 실패해도 이미 저장된 B는 남고, 화면은 서버 값과 같다.
+  expect(result.current.settings.accent).toBe('#7FD1A0')
+  expect(result.current.settings.theme).toBe('dark')
+})

@@ -86,3 +86,12 @@ test('결과에 계정 정보가 없다', () => {
   expect(JSON.stringify(r)).not.toContain('@')
   expect(JSON.stringify(r)).not.toContain('providerAccountId')
 })
+
+test('오류 문구 속 이메일은 가린다', () => {
+  const r = parseUsage(
+    raw({
+      codex: { provider: 'codex', status: 'error', error: 'token for someone@example.com expired', session: null },
+    }),
+  )
+  expect(r[0]!.error).toBe('token for <email> expired')
+})

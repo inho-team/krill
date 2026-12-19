@@ -38,7 +38,7 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note }: Props)
   const sendRef = useRef<(d: string) => void>(() => {})
   // 제목이 바뀌어도 터미널을 다시 만들지 않도록 id만 쓴다.
   const { hostId, terminalId } = pane
-  const { settings } = useKrillSettings()
+  const { settings, light } = useKrillSettings()
   // 모바일은 시안대로 12px 고정, 데스크톱은 설정 글꼴·크기.
   const font = mobile ? { fontFamily: terminalFontOf(settings).fontFamily, fontSize: 12 } : terminalFontOf(settings)
   const fontRef = useRef(font)
@@ -123,8 +123,8 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note }: Props)
     if (focus) termRef.current?.focus()
   }, [focus])
 
-  // 테마·강조색·글꼴이 바뀌면 열린 터미널에도 건다. 바깥(설정 제공자)이 html 색을 바꾼 뒤에 읽도록 한 틀 늦춘다.
-  const { theme, accent } = settings
+  // 실제 밝기(System이면 OS 변경 포함)·강조색·글꼴이 바뀌면 열린 터미널에도 건다. 바깥(설정 제공자)이 html 색을 바꾼 뒤에 읽도록 한 틀 늦춘다.
+  const { accent } = settings
   const { fontFamily, fontSize } = font
   useEffect(() => {
     const id = requestAnimationFrame(() => {
@@ -140,7 +140,7 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note }: Props)
       }
     })
     return () => cancelAnimationFrame(id)
-  }, [theme, accent, fontFamily, fontSize])
+  }, [light, accent, fontFamily, fontSize])
 
   return (
     <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>

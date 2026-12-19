@@ -25,6 +25,8 @@ export const USAGE_POLL_MS = 60_000
 
 type Value = {
   settings: KrillSettings
+  /** 실제로 라이트로 그리는가(System이면 OS 설정을 따른다). */
+  light: boolean
   /** 서버에서 설정을 읽었는가(읽기 전에는 기본값). */
   loaded: boolean
   /** 바로 반영하고, 저장에 실패하면 되돌린 뒤 알린다. */
@@ -38,6 +40,7 @@ type Value = {
 
 const Ctx = createContext<Value>({
   settings: DEFAULT_SETTINGS,
+  light: false,
   loaded: false,
   patch: async () => undefined,
   usage: {},
@@ -78,11 +81,9 @@ export function SettingsProvider({
   const [usage, setUsage] = useState<Record<string, HostUsage | Error>>({})
   const [usageUpdatedAt, setUpdatedAt] = useState<number>()
   const [refreshing, setRefreshing] = useState(false)
-  const current = useRef(settings)
   const notifyRef = useRef(notify)
   useEffect(() => {
     notifyRef.current = notify
-    current.current = settings
   })
 
   useEffect(() => {
@@ -103,15 +104,23 @@ export function SettingsProvider({
   const prefersLight = usePrefersLight()
   useEffect(() => applyAppearance(document.documentElement, settings, prefersLight), [settings, prefersLight])
 
+  // 겹친 저장: 마지막 요청의 응답만 화면에 건다. 실패하면 서버 값을 다시 읽어 맞춘다(다른 저장은 이미 반영됐을 수 있다).
+  const patchSeq = useRef(0)
   const patch = useCallback(
     async (p: SettingsPatch) => {
-      const before = current.current
-      setSettings(mergeSettings(before, p))
+      const mine = ++patchSeq.current
+      setSettings((prev) => mergeSettings(prev, p))
       try {
-        setSettings(await client.settings.patch(p))
+        const saved = await client.settings.patch(p)
+        if (mine === patchSeq.current) setSettings(saved)
       } catch (e) {
-        setSettings(before)
         notifyRef.current(new Error(t('settings.saveFailed', { message: e instanceof Error ? e.message : String(e) })))
+        try {
+          const fresh = await client.settings.get()
+          setSettings(mergeSettings(DEFAULT_SETTINGS, fresh))
+        } catch {
+          // 다시 읽지 못하면 다음 저장·새로고침 때 맞춰진다.
+        }
       }
     },
     [client, t],
@@ -185,6 +194,7 @@ export function SettingsProvider({
   const value = useMemo<Value>(
     () => ({
       settings,
+      light: settings.theme === 'light' || (settings.theme === 'system' && prefersLight),
       loaded,
       patch,
       usage,
@@ -195,7 +205,7 @@ export function SettingsProvider({
       ...(usageUpdatedAt ? { usageUpdatedAt } : {}),
       refreshing,
     }),
-    [settings, loaded, patch, usage, load, usageUpdatedAt, refreshing],
+    [settings, prefersLight, loaded, patch, usage, load, usageUpdatedAt, refreshing],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
