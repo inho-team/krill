@@ -42,6 +42,8 @@ function endReason(why: TerminalEnd): string {
  */
 export class AgentRelay {
   private readonly entries = new Map<string, Entry>()
+  // 화면이 아직 붙지 않은 세션의 fence(만들기 응답). 첫 화면이 붙을 때 entry로 옮긴다.
+  private readonly loose = new Map<string, number>()
 
   constructor(private readonly opts: AgentRelayOptions) {}
 
@@ -55,11 +57,12 @@ export class AgentRelay {
         viewers: new Set(),
         ready: false,
         items: new Map(),
-        fence: 0,
+        fence: this.loose.get(k) ?? 0,
         working: false,
         gen: 0,
       }
       this.entries.set(k, entry)
+      this.loose.delete(k)
     }
     entry.viewers.add(viewer)
     if (entry.ready) viewer.send(this.snapshot(entry))
@@ -80,12 +83,19 @@ export class AgentRelay {
 
   state(hostId: string, sessionId: string): { fence: number; turnId?: string; working: boolean } {
     const e = this.entries.get(key(hostId, sessionId))
-    return { fence: e?.fence ?? 0, working: e?.working ?? false, ...(e?.turnId ? { turnId: e.turnId } : {}) }
+    return {
+      fence: e?.fence ?? this.loose.get(key(hostId, sessionId)) ?? 0,
+      working: e?.working ?? false,
+      ...(e?.turnId ? { turnId: e.turnId } : {}),
+    }
   }
 
   setFence(hostId: string, sessionId: string, fence: number): void {
-    const e = this.entries.get(key(hostId, sessionId))
-    if (e && fence > e.fence) e.fence = fence
+    const k = key(hostId, sessionId)
+    const e = this.entries.get(k)
+    if (e) {
+      if (fence > e.fence) e.fence = fence
+    } else if (fence > (this.loose.get(k) ?? 0)) this.loose.set(k, fence)
   }
 
   async send(hostId: string, sessionId: string, text: string): Promise<void> {

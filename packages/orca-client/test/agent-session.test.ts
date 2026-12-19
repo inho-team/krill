@@ -40,6 +40,12 @@ describe('에이전트 쓰기', () => {
     expect(c.params).toMatchObject({ itemId: 'i', expectedRevision: 4, optionId: 'deny' })
   })
 
+  test('unknown fence goes out as null, not 0', async () => {
+    await sendAgentMessage({}, 'sess-0001', 0, 'hi')
+    await stopAgent({}, 'sess-0001', 0, { conversationStop: true })
+    for (const c of calls) expect((c.params.envelope as Record<string, unknown>).expectedRuntimeFence).toBeNull()
+  })
+
   test('stop uses empty fields with conversation-stop capability', async () => {
     await stopAgent({}, 'sess-0001', 1, { turnId: 't1', conversationStop: true })
     expect(Object.keys(calls[0]!.params)).toEqual(['envelope'])

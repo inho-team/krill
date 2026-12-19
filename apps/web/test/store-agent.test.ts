@@ -180,3 +180,28 @@ test('agent tab title follows the session title', async () => {
   })
   expect(store.get().tabs[0]).toMatchObject({ title: 'hello' })
 })
+
+test('second send while creating does not create twice', async () => {
+  const { fake, store } = await setup()
+  store.startAgent({ hostId: 'h1', worktreeId: 'wt-main' }, 'claude')
+  const id = store.get().tabs[0]!.id
+  store.sendAgent(id, 'first')
+  store.sendAgent(id, 'second')
+  expect(types(fake.sent).filter((t) => t === 'agent.create')).toHaveLength(1)
+  expect(store.get().tabs[0]).toMatchObject({ pendingText: 'first' })
+})
+
+test('pending agent requests fail after websocket reconnect', async () => {
+  const { fake, store } = await setup()
+  store.startAgent({ hostId: 'h1', worktreeId: 'wt-main' }, 'claude')
+  const id = store.get().tabs[0]!.id
+  store.sendAgent(id, 'first')
+  const options = store.agentOptions(id)
+  fake.reconnect()
+  await expect(options).rejects.toThrow()
+  await flush()
+  expect((store.get().tabs[0] as AgentTab).pendingText).toBeUndefined()
+  expect(store.get().notices.length).toBeGreaterThan(0)
+  store.sendAgent(id, 'again')
+  expect(types(fake.sent).filter((t) => t === 'agent.create')).toHaveLength(2)
+})

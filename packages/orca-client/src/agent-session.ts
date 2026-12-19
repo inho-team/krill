@@ -40,6 +40,8 @@ async function call(conn: OrcaConnection, method: string, params: unknown): Prom
 }
 
 const fenceOf = (r: Obj, fallback: number) => (typeof r.fence === 'number' ? r.fence : fallback)
+/** orca는 fence를 양수 또는 null(확인 안 함)로만 받는다. krill의 0은 "아직 모름"이다. */
+const expectedFence = (fence: number) => (fence > 0 ? fence : null)
 
 /** 쓰기 요청: envelope(작업 id·fence·지문)를 붙여 보낸다. 지문 method가 메서드 이름과 다를 수 있다(승인). */
 async function mutate(
@@ -53,7 +55,7 @@ async function mutate(
   const envelope = {
     sessionId,
     clientOperationId: orca.createStructuredAgentSessionOperationId(() => randomUUID()),
-    expectedRuntimeFence: fence,
+    expectedRuntimeFence: expectedFence(fence),
     payloadFingerprint: orca.structuredAgentSessionPayloadFingerprint({ method: fingerprintMethod, sessionId, fields }),
   }
   const r = await call(conn, method, { envelope, ...fields })
@@ -103,7 +105,7 @@ export async function sendAgentMessage(
   const params = orca.structuredAgentSessionMessageSendMutation({
     sessionId,
     clientOperationId: orca.createStructuredAgentSessionOperationId(() => randomUUID()),
-    expectedRuntimeFence: fence,
+    expectedRuntimeFence: expectedFence(fence),
     body: userBody(text),
   })
   const r = await call(conn, 'agentSession.send', params)

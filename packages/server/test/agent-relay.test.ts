@@ -87,3 +87,13 @@ test('holds existing session on old host before subscribing', async () => {
   expect(fake.agentCalls.map((c) => c.method)).toEqual(['hold'])
   expect(fake.agentStreams).toHaveLength(1)
 })
+
+test('fence from create is kept until the first viewer attaches', async () => {
+  const { fake, relay } = setup()
+  relay.setFence('h', 's9', 6)
+  expect(relay.state('h', 's9').fence).toBe(6)
+  await relay.attach(viewer(), 'h', 's9')
+  expect(relay.state('h', 's9').fence).toBe(6)
+  fake.agentStreams[0]!.sink.onPage({ items: [], fence: 8, working: false })
+  expect(relay.state('h', 's9').fence).toBe(8)
+})

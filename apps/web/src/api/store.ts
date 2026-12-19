@@ -15,6 +15,8 @@ export type AgentTab = {
   title: string
   model?: string
   effort?: string
+  /** 세션을 만드는 중인 첫 메시지(만들어질 때까지 다시 보내지 못하고, 화면에 말풍선으로 보인다). */
+  pendingText?: string
 }
 export type Tab = TerminalTab | AgentTab
 /** 에이전트 칸이 보는 대화(항목은 순서대로, itemId마다 가장 큰 revision). */
@@ -67,6 +69,12 @@ export function createKrillStore(client: KrillClient) {
   const pendingAgent = new Map<string, { resolve(m: ServerMessage): void; reject(e: Error): void }>()
   const request = (reqId: string) =>
     new Promise<ServerMessage>((resolve, reject) => pendingAgent.set(reqId, { resolve, reject }))
+  // 서버 WebSocket이 다시 열리면 이전 연결로 보낸 요청의 답은 오지 않는다.
+  client.onReconnect(() => {
+    const waiting = [...pendingAgent.values()]
+    pendingAgent.clear()
+    for (const p of waiting) p.reject(new Error('krill 서버 연결이 끊겨 요청의 답을 받지 못했다. 다시 시도하세요.'))
+  })
 
   const notify = (e: unknown) => {
     const n: Notice =
@@ -419,7 +427,7 @@ export function createKrillStore(client: KrillClient) {
     /** 보낸다. 세션이 아직 없으면 첫 메시지로 만든다. */
     sendAgent: (tabId: string, text: string) => {
       const tab = agentTab(tabId)
-      if (!tab) return
+      if (!tab || tab.pendingText !== undefined) return
       if (tab.sessionId) {
         client.send({ v: 1, type: 'agent.send', hostId: tab.hostId, sessionId: tab.sessionId, text })
         return
@@ -427,6 +435,7 @@ export function createKrillStore(client: KrillClient) {
       if (!tab.worktreeId) return notify(new Error('agent.create: 워크트리를 모른다'))
       const reqId = newId('req')
       const created = request(reqId)
+      patchTab(tabId, { pendingText: text })
       client.send({
         v: 1,
         type: 'agent.create',
@@ -440,9 +449,12 @@ export function createKrillStore(client: KrillClient) {
       })
       created
         .then((m) => {
-          if (m.type === 'agent.created') patchTab(tabId, { sessionId: m.sessionId })
+          if (m.type === 'agent.created') patchTab(tabId, { sessionId: m.sessionId, pendingText: undefined })
         })
-        .catch(notify)
+        .catch((e: unknown) => {
+          patchTab(tabId, { pendingText: undefined })
+          notify(e)
+        })
     },
     stopAgent: (tabId: string) => {
       const tab = agentTab(tabId)

@@ -1,7 +1,7 @@
 import type { AgentItem } from '@krill/protocol'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { expect, test } from 'vitest'
-import { createKrillStore, type AgentTab } from '../src/api/store.js'
+import { createKrillStore, useKrill, type AgentTab } from '../src/api/store.js'
 import { AgentPane } from '../src/agent/AgentPane.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { connectedHost, fakeClient, sampleTree, summary } from './fake-client.js'
@@ -89,4 +89,24 @@ test('shows stop while working', async () => {
 test('unknown item is visible', async () => {
   await setup()
   expect(screen.getByText('Unknown item: orca-card')).toBeTruthy()
+})
+
+test('first message shows while the session is being created', async () => {
+  const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
+  const store = createKrillStore(fake.client)
+  store.start()
+  store.startAgent({ hostId: 'h1', worktreeId: 'wt-main' }, 'claude')
+  const Pane = () => {
+    const tab = useKrill(store, (s) => s.tabs[0]) as AgentTab
+    return <AgentPane store={store} tab={tab} active />
+  }
+  render(
+    <I18nProvider lang="en">
+      <Pane />
+    </I18nProvider>,
+  )
+  const box = screen.getByRole('textbox')
+  fireEvent.change(box, { target: { value: 'hello there' } })
+  fireEvent.keyDown(box, { key: 'Enter' })
+  expect(screen.getByText('hello there')).toBeTruthy()
 })

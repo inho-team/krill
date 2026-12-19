@@ -8,6 +8,8 @@ type Props = {
   /** 화면에 쓰는 엔진 이름(Claude Code 등). */
   agentName: string
   working: boolean
+  /** 세션을 만드는 중이라 보낼 수 없다. */
+  busy?: boolean
   contextPercent?: number
   modelLabel?: string
   effortLabel?: string
@@ -25,7 +27,7 @@ export function Composer(p: Props) {
   const later = t('next.title')
   const send = () => {
     const body = text.trim()
-    if (!body) return
+    if (!body || p.busy) return
     p.onSend(body)
     setText('')
   }
@@ -143,7 +145,7 @@ export function Composer(p: Props) {
               aria-label={t('agent.send')}
               title={t('agent.send')}
               onClick={send}
-              disabled={!text.trim()}
+              disabled={!text.trim() || p.busy}
               style={{
                 width: 36,
                 height: 36,

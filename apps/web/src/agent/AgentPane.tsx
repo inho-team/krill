@@ -102,13 +102,17 @@ export function AgentPane({ store, tab, active }: { store: KrillStore; tab: Agen
             gap: 16,
           }}
         >
-          {view.items.length === 0 && (
+          {view.items.length === 0 && tab.pendingText === undefined && (
             <div style={{ color: 'var(--muted)', textAlign: 'center', paddingTop: 40 }}>
               {sessionId ? t('agent.connecting') : t('agent.empty')}
             </div>
           )}
           <AgentItems
-            items={view.items}
+            items={
+              view.items.length === 0 && tab.pendingText !== undefined
+                ? [{ id: 'pending', revision: 0, kind: 'user', text: tab.pendingText }]
+                : view.items
+            }
             agent={tab.agent}
             onApprove={(itemId, revision, optionId) => store.approve(tab.id, itemId, revision, optionId)}
           />
@@ -123,6 +127,7 @@ export function AgentPane({ store, tab, active }: { store: KrillStore; tab: Agen
         agent={tab.agent}
         agentName={engineOf(tab.agent).name}
         working={view.working}
+        busy={tab.pendingText !== undefined}
         {...(view.contextPercent !== undefined ? { contextPercent: view.contextPercent } : {})}
         {...(model?.label || modelId ? { modelLabel: model?.label ?? modelId } : {})}
         {...(effort ? { effortLabel: effort } : {})}
