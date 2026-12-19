@@ -9,6 +9,12 @@ export type ApiErrorCode =
   | 'orca_error'
   | 'orca_unexpected_response'
   | 'pairing_failed'
+  | 'browser_unavailable'
+  | 'limit_reached'
+  | 'page_closed'
+  | 'space_closed'
+  | 'blocked_url'
+  | 'bad_url'
   | 'internal'
 
 export type ApiError = {

@@ -6,6 +6,7 @@ import {
   ClientMessage,
   composeFirstMessage,
   type AgentSummary,
+  type BrowserSnapshot,
   type HostSummary,
   type ServerMessage,
   type TeamsSnapshot,
@@ -16,6 +17,7 @@ import { OrcaRpcError, type OrcaConnection } from '@krill/orca-client'
 import { WebSocketServer, type WebSocket } from 'ws'
 import type { AgentRelay } from './agent-relay.js'
 import type { AgentStatusWatcher } from './agent-status.js'
+import type { BrowserService } from './browser.js'
 import type { HostsService } from './hosts-service.js'
 import type { TeamsService } from './teams.js'
 import type { TicketsService } from './tickets.js'
@@ -37,6 +39,8 @@ export type WsOptions = {
   workflows: WorkflowsService
   /** 알림기('alert' 이벤트). 화면에 그대로 전한다. */
   alerts?: EventEmitter
+  /** 내 브라우저 탭. 로컬 서버의 처리기에만 넘기고, 로컬 창에만 보낸다. */
+  browser?: BrowserService
   deps: OrcaDeps
   /** 업그레이드 요청을 누가 보냈는지. undefined면 401. */
   authorize: (req: IncomingMessage, url: URL) => WsIdentity | undefined
@@ -120,6 +124,9 @@ export function createWsHandler(opts: WsOptions) {
     opts.workflows.on('notice', onNotice)
     const onAlert = (alert: Alert) => send({ v: 1, type: 'alert', alert })
     opts.alerts?.on('alert', onAlert)
+    const browser = who.kind === 'local' ? opts.browser : undefined
+    const onPages = (snap: BrowserSnapshot) => send({ v: 1, type: 'browser.changed', ...snap })
+    browser?.on('pages', onPages)
     opts.hosts.on('hosts', onHosts)
     opts.hosts.on('tree', onTree)
     opts.watcher.on('agents', onAgents)
@@ -128,6 +135,7 @@ export function createWsHandler(opts: WsOptions) {
     onTeams(opts.teams.snapshot())
     onTickets(opts.tickets.snapshot())
     onWorkflows(opts.workflows.snapshot())
+    if (browser) onPages(browser.snapshot())
     for (const h of opts.watcher.hosts()) onAgents(h, opts.watcher.list(h), opts.watcher.available(h))
 
     const fail = (e: unknown, reqId?: string) => {
@@ -301,6 +309,7 @@ export function createWsHandler(opts: WsOptions) {
       opts.workflows.off('workflows', onWorkflows)
       opts.workflows.off('notice', onNotice)
       opts.alerts?.off('alert', onAlert)
+      browser?.off('pages', onPages)
       opts.hosts.off('hosts', onHosts)
       opts.hosts.off('tree', onTree)
       opts.watcher.off('agents', onAgents)
