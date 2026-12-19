@@ -45,6 +45,11 @@ export interface KrillClient {
   addHost(name: string, pairingCode: string): Promise<HostSummary>
   addLocalHost(name: string): Promise<HostSummary>
   removeHost(id: string): Promise<void>
+  /** 기기에 krill 데몬을 붙이고 뗀다(로컬 화면만 쓴다). */
+  daemon: {
+    link(hostId: string, code: string): Promise<void>
+    unlink(hostId: string): Promise<void>
+  }
   send(message: ClientMessage): void
   onMessage(listener: (message: ServerMessage) => void): () => void
   /** 서버 WebSocket이 끊겼다가 다시 열렸을 때(서버의 새 세션에는 붙은 터미널이 없다). */
@@ -263,6 +268,14 @@ export function createHttpClient(
     addLocalHost: (name) => call('/api/v1/hosts/local', { method: 'POST', body: JSON.stringify({ name }) }),
     removeHost: async (id) => {
       await call(`/api/v1/hosts/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    },
+    daemon: {
+      link: async (id, code) => {
+        await call(`/api/v1/hosts/${encodeURIComponent(id)}/daemon`, { method: 'PUT', body: JSON.stringify({ code }) })
+      },
+      unlink: async (id) => {
+        await call(`/api/v1/hosts/${encodeURIComponent(id)}/daemon`, { method: 'DELETE' })
+      },
     },
     send: (m) => {
       const text = JSON.stringify(m)

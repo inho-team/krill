@@ -4,6 +4,7 @@ import { expect, test } from 'vitest'
 import { SessionManager, type SessionSink } from '../src/index.js'
 import { Screen } from '../src/screen.js'
 import { cleanup, conptyDllPath, ENTER, hostBinary, printLine, testDir, testShell, waitFor, win } from './helpers.js'
+import { flood } from './scenario.js'
 
 type OnFinished = (fn: () => Promise<void> | void) => void
 type Options = Partial<Parameters<typeof SessionManager.open>[0]>
@@ -182,6 +183,28 @@ test('붙는 중에 닫혀도 화면은 끝을 안다', async ({ onTestFinished 
   expect(v.seen.exits).toHaveLength(1)
 })
 
+test('붙는 도중 오류를 낸 화면은 떼고, 부른 쪽은 멈추지 않는다', async ({ onTestFinished }) => {
+  const { manager, create } = await open(onTestFinished)
+  const s = await create()
+  for (const fail of ['snapshot', 'data'] as const) {
+    let calls = 0
+    const broken = viewer()
+    broken.sink[fail] = () => {
+      calls++
+      throw new Error('화면 오류')
+    }
+    // 스냅샷을 기다리는 사이에 출력이 오게 한다.
+    const attached = manager.attach(s.id, broken.sink)
+    manager.write(s.id, printLine('mid', '-1'))
+    await attached
+    const v = viewer()
+    await manager.attach(s.id, v.sink)
+    manager.write(s.id, printLine(fail, '-42'))
+    await waitFor(() => expect(v.seen.text).toContain(`${fail}-42`))
+    expect(calls).toBe(1)
+  }
+})
+
 test('한 화면이 오류를 내도 다른 화면은 계속 받는다', async ({ onTestFinished }) => {
   const { manager, create } = await open(onTestFinished)
   const s = await create()
@@ -219,6 +242,40 @@ test.skipIf(win)('제어 문자가 잘린 순간에 붙어도 화면이 깨지�
   const late = viewer()
   await manager.attach(s.id, late.sink)
   await waitFor(() => expect(first.seen.text).toContain('RED-'))
-  expect(await late.serialized()).toBe(await first.serialized())
+  // 두 화면을 읽는 사이에 프롬프트가 올 수 있다.
+  await waitFor(async () => expect(await late.serialized()).toBe(await first.serialized()))
   expect(await late.serialized()).not.toContain('CUT-1m')
+})
+
+test('목록과 제목이 바뀌면 알린다', async ({ onTestFinished }) => {
+  const { manager, create } = await open(onTestFinished)
+  let changes = 0
+  const off = manager.onChange(() => changes++)
+  const s = await create()
+  expect(s.title).not.toBe('')
+  await waitFor(() => expect(changes).toBeGreaterThan(0))
+  manager.write(s.id, win ? `$host.UI.RawUI.WindowTitle='제목 42'${ENTER}` : `printf '\\033]0;제목 42\\007'${ENTER}`)
+  await waitFor(() => expect(manager.list()[0]!.title).toBe('제목 42'))
+  off()
+  const before = changes
+  await manager.close(s.id)
+  expect(changes).toBe(before)
+})
+
+test('쏟아지는 출력은 묶어서 기록하고 보낸다', async ({ onTestFinished }) => {
+  let writes = 0
+  const { manager, create } = await open(onTestFinished, {
+    writeFile: (path, data, flag) => {
+      writes++
+      writeFileSync(path, data, { flag })
+    },
+  })
+  const s = await create()
+  const v = viewer()
+  await manager.attach(s.id, v.sink)
+  manager.write(s.id, flood(50_000) + ENTER + printLine('flood', '-end'))
+  await waitFor(() => expect(v.seen.text).toContain('flood-end'))
+  expect(v.seen.text).toContain('n1.\r\nn2.\r\n')
+  expect(v.seen.text).toContain('n49999.\r\nn50000.\r\n')
+  expect(writes).toBeLessThan(v.seen.text.length / 150)
 })

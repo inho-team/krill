@@ -1,0 +1,141 @@
+import type { HostSummary } from '@krill/protocol'
+import { useState } from 'react'
+import { ApiFailure, type KrillClient } from '../api/client.js'
+import { useI18n } from '../i18n/index.js'
+
+const REASONS = {
+  daemon_bad_code: 'daemonLink.badCode',
+  daemon_not_tailnet: 'daemonLink.notTailnet',
+  daemon_refused: 'daemonLink.refused',
+  daemon_unreachable: 'daemonLink.unreachable',
+} as const
+
+const btn = {
+  height: 28,
+  padding: '0 10px',
+  borderRadius: 6,
+  border: '1px solid var(--line2)',
+  fontSize: 12,
+  flex: 'none',
+} as const
+const note = { fontSize: 12, color: 'var(--muted)', lineHeight: 1.5 } as const
+
+/** 설정의 기기 줄: 그 기기의 krill 데몬을 붙이고 뗀다(로컬 창에서만). */
+export function DaemonLink({ host, api }: { host: HostSummary; api: KrillClient['daemon'] }) {
+  const { t } = useI18n()
+  const [step, setStep] = useState<'idle' | 'code' | 'confirm'>('idle')
+  const [code, setCode] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string>()
+
+  const run = async (work: () => Promise<void>) => {
+    setBusy(true)
+    setError(undefined)
+    try {
+      await work()
+      setStep('idle')
+    } catch (e) {
+      const key = e instanceof ApiFailure ? REASONS[e.error.code as keyof typeof REASONS] : undefined
+      setError(key ? t(key) : e instanceof Error ? e.message : String(e))
+    } finally {
+      // 코드는 한 번만 쓴다. 실패해도 화면에 남기지 않는다.
+      setCode('')
+      setBusy(false)
+    }
+  }
+  const go = (next: typeof step) => {
+    setStep(next)
+    setCode('')
+    setError(undefined)
+  }
+
+  const { daemon } = host
+  const canLink = !daemon || daemon.reason === 'unauthorized'
+  const state = !daemon
+    ? undefined
+    : daemon.state === 'connected'
+      ? t('daemonLink.connected')
+      : daemon.state === 'connecting'
+        ? t('daemonLink.connecting')
+        : t(daemon.reason === 'unauthorized' ? 'daemonLink.revoked' : 'daemonLink.offline')
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+        {state && (
+          <span style={{ ...note, color: daemon?.state === 'connected' ? 'var(--green)' : 'var(--muted)' }}>
+            {state}
+          </span>
+        )}
+        {step === 'idle' && canLink && (
+          <button style={btn} onClick={() => go('code')}>
+            {t('daemonLink.start')}
+          </button>
+        )}
+        {step === 'idle' && daemon && (
+          <button style={btn} onClick={() => go('confirm')}>
+            {t('daemonLink.unlink')}
+          </button>
+        )}
+      </div>
+      {step === 'code' && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            void run(() => api.link(host.id, code.trim()))
+          }}
+          style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+        >
+          <span style={note}>{t('daemonLink.help')}</span>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <input
+              className="mono"
+              aria-label={t('daemonLink.code')}
+              placeholder="krill-daemon://"
+              autoFocus
+              autoComplete="off"
+              spellCheck={false}
+              value={code}
+              disabled={busy}
+              onChange={(e) => setCode(e.target.value)}
+              style={{
+                flex: 1,
+                minWidth: 0,
+                height: 28,
+                boxSizing: 'border-box',
+                padding: '0 8px',
+                borderRadius: 6,
+                border: '1px solid var(--line2)',
+                background: 'var(--bg)',
+                color: 'var(--text)',
+                fontSize: 12,
+              }}
+            />
+            <button type="submit" style={btn} disabled={busy || !code.trim()}>
+              {t('daemonLink.link')}
+            </button>
+            <button type="button" style={btn} disabled={busy} onClick={() => go('idle')}>
+              {t('add.cancel')}
+            </button>
+          </div>
+        </form>
+      )}
+      {step === 'confirm' && (
+        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+          <span style={note}>{t('daemonLink.confirm')}</span>
+          <button style={btn} disabled={busy} onClick={() => void run(() => api.unlink(host.id))}>
+            {t('daemonLink.confirmYes')}
+          </button>
+          <button style={btn} disabled={busy} onClick={() => go('idle')}>
+            {t('add.cancel')}
+          </button>
+        </div>
+      )}
+      {error && (
+        <span role="alert" style={{ ...note, color: 'var(--redtext)' }}>
+          {error}
+        </span>
+      )}
+    </div>
+  )
+}

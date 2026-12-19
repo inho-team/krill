@@ -42,6 +42,10 @@ export type TerminalServerMessage =
       serialized: string
       cols: number
       rows: number
+      /** 데몬이 다시 시작하는 사이 출력이 빠졌다. */
+      gap?: true
+      /** 커서 위치 같은 단말 질의에 서버 쪽이 답한다. 화면은 답하지 않는다. */
+      answered?: true
     }
   | { v: 1; type: 'terminal.data'; hostId: string; terminalId: string; data: string }
   | { v: 1; type: 'terminal.ended'; hostId: string; terminalId: string; reason: string }

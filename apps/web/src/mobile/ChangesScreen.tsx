@@ -1,6 +1,6 @@
 import type { GitAction } from '@krill/protocol'
 import { useState } from 'react'
-import { useKrill, type KrillStore } from '../api/store.js'
+import { useKrill, worktreeOptions, type KrillStore } from '../api/store.js'
 import { CommitGraph } from '../git/CommitGraph.js'
 import { STATUS_COLOR } from '../git/GitPanel.js'
 import { useGit } from '../git/useGit.js'
@@ -33,11 +33,11 @@ function ChangesBody({
   const hosts = useKrill(store, (s) => s.hosts)
   const trees = useKrill(store, (s) => s.trees)
   const [picking, setPicking] = useState(false)
-  const worktrees = hosts.flatMap((h) =>
-    (trees[h.id] ?? []).flatMap((r) =>
-      r.worktrees.map((w) => ({ hostId: h.id, worktreeId: w.id, label: `${h.name} / ${w.displayName}` })),
-    ),
-  )
+  const worktrees = worktreeOptions(hosts, trees).map(({ hostId, worktreeId, host, w }) => ({
+    hostId,
+    worktreeId,
+    label: `${host.name} / ${w.displayName}`,
+  }))
   const current = worktrees.find((w) => w.hostId === selected?.hostId && w.worktreeId === selected?.worktreeId)
   const git = useGit(store.client, selected, { full: true, onError: store.notify })
   const [message, setMessage] = useState('')

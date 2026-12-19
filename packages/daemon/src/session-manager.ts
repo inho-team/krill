@@ -9,7 +9,7 @@ import { Screen } from './screen.js'
 import { recover } from './recover.js'
 import { loadSessions, metaOf, planRestore, type Meta } from './restore.js'
 import { SessionLog, writeFile, type Checkpoint, type WriteFile } from './session-log.js'
-import { defaultShell, type Shell } from './shells.js'
+import { defaultShell, type Shell, shellEnv } from './shells.js'
 
 export type SessionInfo = {
   id: string
@@ -17,6 +17,8 @@ export type SessionInfo = {
   cwd: string
   worktreeId?: string
   shell: string
+  /** 프로그램이 정한 창 제목. 없으면 셸 이름. */
+  title: string
   createdAt: string
   cols: number
   rows: number
@@ -26,7 +28,7 @@ export type SessionInfo = {
   gap: boolean
 }
 /** session.json. 호스트 PID, ptyId, 셸 PID가 모두 맞는 터미널만 같은 세션이다. */
-export type SavedSession = SessionInfo & { hostPid: number; ptyId: number }
+export type SavedSession = Omit<SessionInfo, 'title'> & { hostPid: number; ptyId: number }
 
 export type SessionSink = {
   snapshot(s: Checkpoint): void
@@ -41,10 +43,13 @@ type Entry = {
   /** 기록을 열 수 없으면 없다. 터미널은 기록 없이 계속 쓴다. */
   log?: SessionLog
   screen: Screen
+  title?: string
   /** session.json에 못 쓴 내용이 있어 다시 쓰려고 기다린다. */
   retry?: NodeJS.Timeout
   viewers: Set<Viewer>
   startupDa1?: StartupDa1
+  /** 이번 차례에 받은 출력. 호스트가 수십 바이트씩 나눠 주므로 묶어서 처리한다. */
+  batch?: Buffer[]
   /** 다시 붙는 동안 온 출력과 종료. 기록과 이어 붙인 다음에 처리한다. */
   held?: { data: Buffer[]; exitCode?: number }
 }
@@ -66,10 +71,15 @@ const MAX_SIZE = 1000
 const COMPARE_BYTES = 1024 * 1024
 const REPLAY_TRIES = 5
 const SAVE_RETRY_MS = 1000
+const MAX_TITLE = 200
+/** 제목을 계속 바꾸는 프로그램(진행 표시)이 있어 이 간격으로만 알린다. */
+const TITLE_MS = 1000
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 
 export class SessionManager {
   private readonly entries = new Map<string, Entry>()
+  private readonly listeners = new Set<() => void>()
+  private changeTimer: NodeJS.Timeout | undefined
   private nextPtyId: number
   private readonly lost: (reason: string) => void
 
@@ -83,13 +93,27 @@ export class SessionManager {
     host.on('data', (ptyId, data) => {
       const entry = this.byPty(ptyId)
       if (entry?.held) entry.held.data.push(data)
-      else if (entry) this.output(entry, data)
+      else if (entry?.batch) entry.batch.push(data)
+      else if (entry) {
+        entry.batch = [data]
+        setImmediate(() => this.flush(entry))
+      }
     })
     host.on('exit', (ptyId, code) => {
       const entry = this.byPty(ptyId)
       if (entry?.held) entry.held.exitCode = code
-      else if (entry) this.exited(entry, code)
+      else if (entry) {
+        this.flush(entry)
+        this.exited(entry, code)
+      }
     })
+  }
+
+  /** 모아 둔 출력을 처리한다. 크기 변경·종료·스냅샷처럼 순서가 중요한 일 앞에서 먼저 부른다. */
+  private flush(entry: Entry): void {
+    const { batch } = entry
+    delete entry.batch
+    if (batch && this.entries.get(entry.saved.id) === entry) this.output(entry, Buffer.concat(batch))
   }
 
   static async open(opts: ManagerOptions): Promise<SessionManager> {
@@ -116,7 +140,22 @@ export class SessionManager {
   }
 
   list(): SessionInfo[] {
-    return [...this.entries.values()].map((e) => info(e.saved))
+    return [...this.entries.values()].map(info)
+  }
+
+  /** 목록이나 제목이 바뀌면 부른다. 돌려준 함수로 그만둔다. */
+  onChange(listener: () => void): () => void {
+    this.listeners.add(listener)
+    return () => void this.listeners.delete(listener)
+  }
+
+  private changed(delay = 0): void {
+    if (delay && this.changeTimer) return
+    clearTimeout(this.changeTimer)
+    this.changeTimer = setTimeout(() => {
+      this.changeTimer = undefined
+      for (const listener of this.listeners) listener()
+    }, delay)
   }
 
   async create(opts: {
@@ -156,7 +195,7 @@ export class SessionManager {
         file: shell.file,
         args: shell.args,
         cwd: opts.cwd,
-        env: Object.entries({ ...process.env, TERM: 'xterm-256color' }),
+        env: Object.entries(shellEnv()),
         cols: opts.cols,
         rows: opts.rows,
         meta: JSON.stringify(meta(saved)),
@@ -168,7 +207,7 @@ export class SessionManager {
       throw e
     }
     this.update(entry)
-    return info(saved)
+    return info(entry)
   }
 
   write(id: string, data: string): void {
@@ -183,6 +222,7 @@ export class SessionManager {
     if (!entry.saved.alive) return
     // 새 크기로 다시 그린 출력보다 먼저 화면과 기록에 반영한다.
     await this.host.call({ op: 'resize', ptyId: entry.saved.ptyId, cols, rows }, () => {
+      this.flush(entry)
       Object.assign(entry.saved, { cols, rows })
       this.record(entry, (log) => log.appendResize(cols, rows))
       entry.screen.resize(cols, rows)
@@ -194,6 +234,7 @@ export class SessionManager {
   /** 스냅샷을 먼저 한 번, 그 뒤의 출력을 빠짐없이 한 번씩 준다. 돌려준 함수로 뗀다. */
   async attach(id: string, sink: SessionSink): Promise<() => void> {
     const entry = this.get(id)
+    this.flush(entry)
     const viewer: Viewer = { sink, waiting: [] }
     // 이미 끝난 셸이면 끝났다는 알림이 다시 오지 않는다.
     const { alive, exitCode } = entry.saved
@@ -203,8 +244,9 @@ export class SessionManager {
     const detach = () => void entry.viewers.delete(viewer)
     const missed = viewer.waiting!
     delete viewer.waiting
-    sink.snapshot(snapshot)
-    for (const event of missed) event(sink)
+    // 기다리는 사이에 세션이 닫혔어도 끝까지 알린다. 오류를 낸 화면에는 더 주지 않는다.
+    const events = [(s: SessionSink) => s.snapshot(snapshot), ...missed]
+    events.every((event) => this.deliver(entry, viewer, event))
     return detach
   }
 
@@ -216,6 +258,7 @@ export class SessionManager {
       await this.host.call({ op: 'terminateJob', ptyId, shellPid: pid })
       await this.host.call({ op: 'dispose', ptyId })
     }
+    this.flush(entry)
     if (entry.saved.alive) this.exited(entry, undefined)
     await this.remove(entry)
   }
@@ -224,7 +267,10 @@ export class SessionManager {
   destroy(): void {
     this.host.off('close', this.lost)
     this.host.destroy()
+    clearTimeout(this.changeTimer)
+    this.listeners.clear()
     for (const entry of this.entries.values()) {
+      this.flush(entry)
       clearTimeout(entry.retry)
       entry.screen.dispose()
     }
@@ -333,6 +379,10 @@ export class SessionManager {
   private add(saved: SavedSession, screen: Screen, log?: SessionLog): Entry {
     const entry: Entry = { saved, screen, viewers: new Set(), ...(log ? { log } : {}) }
     this.entries.set(saved.id, entry)
+    screen.onTitle((title) => {
+      entry.title = title.slice(0, MAX_TITLE)
+      this.changed(TITLE_MS)
+    })
     return entry
   }
 
@@ -390,16 +440,20 @@ export class SessionManager {
 
   private notify(entry: Entry, event: (sink: SessionSink) => void): void {
     for (const viewer of entry.viewers) {
-      if (viewer.waiting) {
-        viewer.waiting.push(event)
-        continue
-      }
-      try {
-        event(viewer.sink)
-      } catch (e) {
-        console.error(`화면 하나를 뗐다: ${(e as Error).name}`)
-        entry.viewers.delete(viewer)
-      }
+      if (viewer.waiting) viewer.waiting.push(event)
+      else this.deliver(entry, viewer, event)
+    }
+  }
+
+  /** 오류를 낸 화면은 뗀다. 다른 화면과 부른 쪽은 계속한다. */
+  private deliver(entry: Entry, viewer: Viewer, event: (sink: SessionSink) => void): boolean {
+    try {
+      event(viewer.sink)
+      return true
+    } catch (e) {
+      console.error(`화면 하나를 뗐다: ${(e as Error).name}`)
+      entry.viewers.delete(viewer)
+      return false
     }
   }
 
@@ -408,6 +462,7 @@ export class SessionManager {
     entry.viewers.clear()
     clearTimeout(entry.retry)
     entry.screen.dispose()
+    this.changed()
     await rm(this.sessionDir(entry.saved.id), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
   }
 
@@ -422,6 +477,7 @@ export class SessionManager {
   private update(entry: Entry): void {
     clearTimeout(entry.retry)
     delete entry.retry
+    this.changed()
     try {
       this.save(entry)
     } catch (e) {
@@ -452,9 +508,9 @@ function meta({ id, cwd, worktreeId, shell, createdAt }: SavedSession): Meta {
   return { sessionId: id, cwd, ...(worktreeId ? { worktreeId } : {}), shell, createdAt }
 }
 
-function info(saved: SavedSession): SessionInfo {
+function info({ saved, title }: Entry): SessionInfo {
   const { hostPid: _hostPid, ptyId: _ptyId, ...rest } = saved
-  return rest
+  return { ...rest, title: title || saved.shell }
 }
 
 function checkSize(cols: number, rows: number): void {

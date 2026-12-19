@@ -42,6 +42,7 @@ krill을 처음부터 다시 설계하기 전에 사용자 시안과 참고 저�
 | [27-browser-tabs.md](27-browser-tabs.md) | krill 브라우저 1단계(내 탭, 격리 공간, 수명, 메모리) |
 | [28-c3-cli-messages.md](28-c3-cli-messages.md) | C3 krill 명령·스킬(채팅 시작·메시지) 점검 |
 | [29-browser-agent.md](29-browser-agent.md) | krill 브라우저 2단계(에이전트의 읽기와 조작) 결과: `krill browser`, Claude 두 세션 동시 확인, 한계 |
+| [30-d2-daemon-link.md](30-d2-daemon-link.md) | D2 krill 데몬 원격 연결 점검(파일서버 실제 확인, 입력 지연, 함께 쓰기, 다시 붙기) |
 
 ## 고정 커밋
 

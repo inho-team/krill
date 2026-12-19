@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { AgentStatus, TicketStatus, WhoAmI } from '@krill/protocol'
-import { useKrill, type KrillStore, type Tab } from './api/store.js'
+import { useKrill, worktreeOptions, type KrillStore, type Tab } from './api/store.js'
 import { browserErrorText } from './browser/BrowserPane.js'
 import { AgentsPanel } from './chrome/AgentsPanel.js'
 import { MemberDialog } from './team/MemberDialog.js'
@@ -139,15 +139,11 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   }
   const spaces = useMemo(
     () =>
-      hosts.flatMap((h) =>
-        (trees[h.id] ?? []).flatMap((r) =>
-          r.worktrees.map((w) => ({
-            hostId: h.id,
-            worktreeId: w.id,
-            label: `${h.name} · ${r.name} · ${w.displayName}`,
-          })),
-        ),
-      ),
+      worktreeOptions(hosts, trees).map(({ hostId, worktreeId, host, repo, w }) => ({
+        hostId,
+        worktreeId,
+        label: `${host.name} · ${repo.name} · ${w.displayName}`,
+      })),
     [hosts, trees],
   )
   const openMember = (id: string) => {
@@ -575,6 +571,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           lang={lang}
           onLang={(l) => onLang?.(l)}
           remote={store.client.remote}
+          daemon={store.client.daemon}
           onPairing={() => {
             setSettingsAt(undefined)
             setRemoteOpen(true)
