@@ -1,4 +1,4 @@
-// 터미널 e2e용 실제 krill 서버(KRILL_E2E_HOST=<적합성 시험 기기 이름>).
+// 터미널·에이전트 e2e용 실제 krill 서버(KRILL_E2E_HOST=<적합성 시험 기기 이름>).
 // - orca에 새 페어링을 만들지 않고 ~/.krill-dev에 저장해 둔 적합성 시험 연결을 다시 쓴다.
 // - 트리에는 숨긴 시험 저장소(krill-conformance)만 보이게 해 실사용 저장소가 화면·캡처에 나오지 않게 한다.
 // - 시작할 때 시험 워크트리 하나를 만들고, SIGTERM을 받으면 시험 워크트리를 지우고 닫는다.
@@ -24,6 +24,7 @@ const conn = loadDevHost(hostName)
 await prepareScratchWorktree(conn)
 
 const real = realOrcaDeps()
+const isScratch = (s: { worktreeId: string }) => s.worktreeId.includes('krill-conf-')
 const server = await startKrillServer({
   dataDir,
   sessionToken: E2E_TOKEN,
@@ -39,6 +40,13 @@ const server = await startKrillServer({
       const status = await orca.callOrca(conn, 'status.get', undefined, orca.OrcaStatusShape)
       return { connection: conn, status }
     },
+    // 에이전트 목록도 시험 워크트리 세션만 보인다(실사용 대화가 화면·캡처에 나오지 않게).
+    subscribeAgentStatus: (c, hostId, sink) =>
+      real.subscribeAgentStatus(c, hostId, {
+        ...sink,
+        onSnapshot: (list) => sink.onSnapshot(list.filter(isScratch)),
+        onStatus: (s) => isScratch(s) && sink.onStatus(s),
+      }),
     listRepos: async (c) =>
       (await real.listRepos(c))
         .filter((r) => r.path.replace(/\\/g, '/').endsWith(`/${SCRATCH_REPO}`))
