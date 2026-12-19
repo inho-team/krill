@@ -16,8 +16,23 @@
 
 | 시험 | 결과 |
 | --- | --- |
-| `pnpm check` 항목 | 아직 |
+| `pnpm check` 항목 | 통과(protocol 32, cli 70, orca-client 73, server 196, web 211, desktop 18) |
 | `agent.list` 적합성(macbook·macmini·fileserver) | 통과(읽기만) |
-| orca 목록과 비교 | 아직 |
-| Claude 실제 확인 | 아직 |
-| Codex 실제 확인 | 아직(사용 한도) |
+| orca 목록과 비교 | 통과. 빌드한 앱의 명령과 임시 서버로 `krill session list`와 `orca agent list`를 세 번 견줬다. 매번 64개였고 ID·상태·워크트리 차이는 0이었다 |
+| 세 기기 함께 조회 | 통과(세션 64·0·2개, 워크트리 103개). `(나)`는 한 줄에만 붙었다 |
+| `worktree current` | 본 체크아웃과 연결 워크트리의 하위 폴더에서 맞게 답했고, `/`에서는 실패했다 |
+| Claude 실제 확인 | 아직(앱 교체와 스킬 설치 뒤) |
+| Codex 실제 확인 | 아직(사용 한도, 12월 22일 08:13 이후) |
+
+## 검토에서 고친 것
+
+- orca가 목록에서 숨긴 워크트리(`.claude/worktrees` 등) 안에서 부르면 바깥 체크아웃을 내 위치로 답했다. 이제 실패하고 이유를 알린다.
+- 숨긴 저장소를 `hidden`으로 읽었지만 orca가 주는 값은 `hiddenAt`이다. 화면의 저장소 목록도 같은 코드를 써서, 이제 orca에서 숨긴 저장소가 화면에서도 빠진다.
+- `/clear`한 채팅은 목록에 첫 ID로 나와 `(나)`가 붙지 않았다. orca `agent.show`로 첫 ID를 물어 비교한다.
+- 제목과 답변이 다른 줄이나 칸을 흉내 낼 수 있었다. 빈 `--worktree`가 전체 목록을 냈다.
+
+## 남은 것
+
+- `/clear`한 실제 채팅과 실제 `.claude/worktrees` 안에서의 확인.
+- 없는 `--repo`나 `--worktree`를 넘겨도 "없다"로 끝난다. 실제로 비어 있는 경우와 구분되지 않는다.
+- orca가 SSH로 연 워크트리도 그 orca가 도는 기기의 것으로 표시한다.
