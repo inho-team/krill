@@ -35,6 +35,7 @@ export function TicketsScreen({ store, onOpen, onSettings, onTab }: Props) {
     const r = store.startTicket(id)
     if (r === 'no-assignee') return store.notify(new Error(t('ticket.noAssignee')))
     if (r === 'no-worktree') return store.notify(new Error(t('menu.noWorktree')))
+    if (r === 'busy') return store.notify(new Error(t('ticket.busy')))
     setBoard(false)
     onOpen()
   }
@@ -111,6 +112,7 @@ export function TicketsScreen({ store, onOpen, onSettings, onTab }: Props) {
           key={sheet.id ?? 'new'}
           {...(open ? { ticket: open } : {})}
           {...(sheet.status ? { status: sheet.status } : {})}
+          gone={!!sheet.id && !open}
           members={members}
           onSave={(d) => (sheet.id ? store.patchTicket(sheet.id, d) : store.createTicket(d))}
           onDelete={() => (sheet.id ? store.deleteTicket(sheet.id) : Promise.resolve())}

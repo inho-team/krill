@@ -106,3 +106,14 @@ test('ticket mutations apply the returned snapshot', async () => {
   expect(store.get().tickets.map((t) => t.title)).toEqual(['New one'])
   expect(fake.ticketCalls).toHaveLength(3)
 })
+
+test('startTicket says busy when the member tab is still creating its session', async () => {
+  const { fake, store } = await setup([member()], [ticket(), ticket({ id: 'k2', number: 41, status: 'todo' })])
+  store.openMember('m1')
+  store.sendAgent(store.get().activeTabId!, '첫 메시지')
+  const sent = fake.sent.length
+  expect(store.startTicket('k2')).toBe('busy')
+  expect(fake.sent.length).toBe(sent)
+  await flush()
+  expect(fake.ticketCalls).toEqual([])
+})

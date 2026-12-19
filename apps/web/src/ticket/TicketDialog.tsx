@@ -23,6 +23,8 @@ type Props = {
   /** 담당 팀원에게 시킨다(저장한 뒤 부른다). */
   onStart(): void
   onClose(): void
+  /** 연 티켓이 다른 화면에서 지워졌다(입력은 남기고 저장만 막는다). */
+  gone?: boolean
 }
 
 export const draftOf = (k: Ticket | undefined, status: TicketStatus = 'todo'): TicketDraft => ({
@@ -35,7 +37,7 @@ export const draftOf = (k: Ticket | undefined, status: TicketStatus = 'todo'): T
 })
 
 /** 티켓 대화상자(시안에 없어 만든 것): 제목·설명·태그·담당·상태·링크, Start with 팀원, 두 번 눌러 삭제. */
-export function TicketDialog({ ticket, status, members, onSave, onDelete, onStart, onClose }: Props) {
+export function TicketDialog({ ticket, status, members, onSave, onDelete, onStart, onClose, gone }: Props) {
   const { t } = useI18n()
   const [d, setD] = useState<TicketDraft>(() => draftOf(ticket, status))
   const [busy, setBusy] = useState(false)
@@ -54,7 +56,7 @@ export function TicketDialog({ ticket, status, members, onSave, onDelete, onStar
   )
   return (
     <DialogFrame
-      title={ticket ? ticketKey(ticket) : t('ticket.new')}
+      title={ticket ? ticketKey(ticket) : gone ? t('ticket.goneTitle') : t('ticket.new')}
       maxWidth={560}
       zIndex={44}
       onClose={onClose}
@@ -76,7 +78,7 @@ export function TicketDialog({ ticket, status, members, onSave, onDelete, onStar
           <span style={{ flex: 1 }} />
           {ticket && assignee && (
             <button
-              disabled={busy || !clean.title}
+              disabled={busy || !clean.title || gone}
               onClick={() =>
                 run(
                   () => onSave(clean),
@@ -95,16 +97,17 @@ export function TicketDialog({ ticket, status, members, onSave, onDelete, onStar
             {t('member.cancel')}
           </button>
           <button
-            disabled={busy || !clean.title}
+            disabled={busy || !clean.title || gone}
             onClick={() => run(() => onSave(clean), onClose)}
-            style={{ ...primaryBtn, opacity: busy || !clean.title ? 0.5 : 1 }}
+            style={{ ...primaryBtn, opacity: busy || !clean.title || gone ? 0.5 : 1 }}
           >
-            {ticket ? t('member.save') : t('ticket.create')}
+            {ticket || gone ? t('member.save') : t('ticket.create')}
           </button>
         </>
       }
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        {gone && <p style={{ margin: 0, fontSize: 13, color: 'var(--redtext)' }}>{t('ticket.gone')}</p>}
         {field(
           t('ticket.title'),
           <input

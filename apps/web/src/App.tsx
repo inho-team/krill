@@ -118,6 +118,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   const startTicket = (id: string) => {
     const r = store.startTicket(id)
     if (r === 'no-assignee') store.notify(new Error(t('ticket.noAssignee')))
+    else if (r === 'busy') store.notify(new Error(t('ticket.busy')))
     else if (r === 'no-worktree') store.notify(new Error(t('menu.noWorktree')))
     else setBoard(false)
   }
@@ -497,6 +498,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
             ? { ticket: tickets.find((k) => k.id === ticketAt.id)! }
             : {})}
           {...(ticketAt.status ? { status: ticketAt.status } : {})}
+          gone={!!ticketAt.id && !tickets.some((k) => k.id === ticketAt.id)}
           members={members}
           onSave={(d) => (ticketAt.id ? store.patchTicket(ticketAt.id, d) : store.createTicket(d))}
           onDelete={() => (ticketAt.id ? store.deleteTicket(ticketAt.id) : Promise.resolve())}

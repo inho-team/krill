@@ -136,3 +136,42 @@ test('new ticket dialog creates; Start saves then starts the assignee', async ()
   expect(onSave).toHaveBeenCalledTimes(2)
   expect(onStart).toHaveBeenCalled()
 })
+
+test('a ticket deleted elsewhere shows a notice and cannot be saved', () => {
+  render(
+    <I18nProvider lang="en">
+      <TicketDialog
+        gone
+        members={members}
+        onSave={async () => {}}
+        onDelete={async () => {}}
+        onStart={() => {}}
+        onClose={() => {}}
+      />
+    </I18nProvider>,
+  )
+  expect(screen.getByText('This ticket was deleted on another screen.')).toBeTruthy()
+  expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
+  expect(screen.queryByRole('button', { name: 'Create ticket' })).toBeNull()
+})
+
+test('dropping a card on itself does not move it', () => {
+  const onMove = vi.fn()
+  render(
+    <I18nProvider lang="en">
+      <KanbanDialog
+        tickets={tickets}
+        members={members}
+        agents={agents}
+        onMove={onMove}
+        onOpen={() => {}}
+        onNew={() => {}}
+        onClose={() => {}}
+      />
+    </I18nProvider>,
+  )
+  const card = screen.getByRole('button', { name: /Ticket 44/ })
+  fireEvent.dragStart(card)
+  fireEvent.drop(card)
+  expect(onMove).not.toHaveBeenCalled()
+})

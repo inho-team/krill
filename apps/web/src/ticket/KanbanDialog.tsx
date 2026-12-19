@@ -43,7 +43,7 @@ export function KanbanDialog({ tickets, members, agents, onMove, onOpen, onNew, 
     const id = dragging.current
     dragging.current = undefined
     setOver(undefined)
-    if (!id) return
+    if (!id || before?.id === id) return
     const col = sortTickets(tickets.filter((k) => k.status === status && k.id !== id))
     let order: number
     if (before) {

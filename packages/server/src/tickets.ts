@@ -61,7 +61,12 @@ export class TicketsService extends EventEmitter {
   patch(id: string, p: TicketPatch): TicketsSnapshot {
     const t = this.ticket(id)
     this.checkAssignee(p.assigneeId)
-    this.replace({ ...t, ...p, updatedAt: this.now() })
+    // 순서 없이 열만 바꾸면 새 열 맨 아래로 놓는다(옛 열의 order를 끌고 가지 않는다).
+    const order =
+      p.status && p.status !== t.status && p.order === undefined
+        ? Math.max(-1, ...this.tickets.filter((x) => x.status === p.status).map((x) => x.order)) + 1
+        : (p.order ?? t.order)
+    this.replace({ ...t, ...p, order, updatedAt: this.now() })
     return this.changed()
   }
 

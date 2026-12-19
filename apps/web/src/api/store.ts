@@ -517,11 +517,12 @@ export function createKrillStore(client: KrillClient) {
      * 담당 팀원에게 티켓을 시킨다: 팀원 탭을 열고 티켓 프롬프트를 보낸 뒤 In progress로 옮긴다.
      * 살아 있는 세션이면 그 세션에, 없으면 새 세션(첫 메시지에 지시문)으로 간다.
      */
-    startTicket: (id: string): 'started' | 'no-assignee' | 'no-worktree' => {
+    startTicket: (id: string): 'started' | 'no-assignee' | 'no-worktree' | 'busy' => {
       const t = state.tickets.find((x) => x.id === id)
       if (!t?.assigneeId || !state.members.some((m) => m.id === t.assigneeId)) return 'no-assignee'
       if (api.openMember(t.assigneeId) === 'no-worktree') return 'no-worktree'
-      if (state.activeTabId) api.sendAgent(state.activeTabId, ticketPrompt(t))
+      // 팀원 탭이 첫 메시지로 세션을 만드는 중이면 프롬프트가 버려지니 알린다.
+      if (!state.activeTabId || !api.sendAgent(state.activeTabId, ticketPrompt(t))) return 'busy'
       if (t.status !== 'progress') void api.patchTicket(id, { status: 'progress' }).catch(() => {})
       return 'started'
     },
@@ -619,14 +620,18 @@ export function createKrillStore(client: KrillClient) {
       return session
     },
     /** 보낸다. 세션이 아직 없으면 첫 메시지로 만든다. */
-    sendAgent: (tabId: string, text: string) => {
+    /** 보냈으면 true. 세션을 만드는 중이거나 탭을 모르면 false. */
+    sendAgent: (tabId: string, text: string): boolean => {
       const tab = agentTab(tabId)
-      if (!tab || tab.pendingText !== undefined) return
+      if (!tab || tab.pendingText !== undefined) return false
       if (tab.sessionId) {
         client.send({ v: 1, type: 'agent.send', hostId: tab.hostId, sessionId: tab.sessionId, text })
-        return
+        return true
       }
-      if (!tab.worktreeId) return notify(new Error('agent.create: 워크트리를 모른다'))
+      if (!tab.worktreeId) {
+        notify(new Error('agent.create: 워크트리를 모른다'))
+        return false
+      }
       const reqId = newId('req')
       const created = request(reqId)
       patchTab(tabId, { pendingText: text })
@@ -650,6 +655,7 @@ export function createKrillStore(client: KrillClient) {
           patchTab(tabId, { pendingText: undefined })
           notify(e)
         })
+      return true
     },
     stopAgent: (tabId: string) => {
       const tab = agentTab(tabId)

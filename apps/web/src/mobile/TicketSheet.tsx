@@ -36,6 +36,8 @@ export function TicketSheet(p: {
   onDelete(): Promise<void>
   onStart(): void
   onClose(): void
+  /** 연 티켓이 다른 화면에서 지워졌다(입력은 남기고 저장만 막는다). */
+  gone?: boolean
 }) {
   const { t } = useI18n()
   const [d, setD] = useState<TicketDraft>(() => draftOf(p.ticket, p.status))
@@ -54,8 +56,13 @@ export function TicketSheet(p: {
     </label>
   )
   return (
-    <Sheet title={p.ticket ? ticketKey(p.ticket) : t('ticket.new')} onClose={p.onClose} zIndex={40}>
+    <Sheet
+      title={p.ticket ? ticketKey(p.ticket) : p.gone ? t('ticket.goneTitle') : t('ticket.new')}
+      onClose={p.onClose}
+      zIndex={40}
+    >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: '0 8px' }}>
+        {p.gone && <p style={{ margin: 0, fontSize: 14, color: 'var(--redtext)' }}>{t('ticket.gone')}</p>}
         {row(
           t('ticket.title'),
           <input
@@ -131,7 +138,7 @@ export function TicketSheet(p: {
         </div>
         {p.ticket && assignee && (
           <button
-            disabled={busy || !clean.title}
+            disabled={busy || !clean.title || p.gone}
             onClick={() =>
               run(
                 () => p.onSave(clean),
@@ -151,11 +158,11 @@ export function TicketSheet(p: {
             {t('member.cancel')}
           </button>
           <button
-            disabled={busy || !clean.title}
+            disabled={busy || !clean.title || p.gone}
             onClick={() => run(() => p.onSave(clean), p.onClose)}
-            style={{ ...btn(true), opacity: busy || !clean.title ? 0.5 : 1 }}
+            style={{ ...btn(true), opacity: busy || !clean.title || p.gone ? 0.5 : 1 }}
           >
-            {p.ticket ? t('member.save') : t('ticket.create')}
+            {p.ticket || p.gone ? t('member.save') : t('ticket.create')}
           </button>
         </div>
         {p.ticket && (

@@ -78,3 +78,13 @@ test('screens get a snapshot on connect and every change', async () => {
   expect(all.map((x) => 'tickets' in x && x.tickets.map((y) => y.title))).toEqual([['A'], ['A', 'B']])
   ws.close()
 })
+
+test('changing only the status puts the ticket at the bottom of its new column', async () => {
+  const t = await rig()
+  await t.req('POST', '/api/v1/tickets', { title: 'A', status: 'done' })
+  await t.req('POST', '/api/v1/tickets', { title: 'B', status: 'done' })
+  const c = (await t.req('POST', '/api/v1/tickets', { title: 'C' })).body.tickets[2]!
+  const moved = (await t.req('PATCH', `/api/v1/tickets/${c.id}`, { status: 'done' })).body.tickets
+  const done = moved.filter((x) => x.status === 'done').sort((a, b) => a.order - b.order)
+  expect(done.map((x) => x.title)).toEqual(['A', 'B', 'C'])
+})
