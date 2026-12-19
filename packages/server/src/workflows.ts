@@ -110,6 +110,11 @@ export class WorkflowsService extends EventEmitter {
     if (w) this.delete(w.id)
   }
 
+  /** 새 실행 번호. 남은 기록 중 가장 큰 번호 다음. */
+  nextRunNumber(workflowId: string): number {
+    return Math.max(0, ...this.runs.filter((r) => r.workflowId === workflowId).map((r) => r.number)) + 1
+  }
+
   /** 실행 기록을 넣거나 바꾼다. 워크플로우마다 최근 RUNS_KEPT개만 남긴다. */
   putRun(run: WorkflowRun): void {
     const i = this.runs.findIndex((r) => r.id === run.id)

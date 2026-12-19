@@ -219,6 +219,7 @@ export class WorkflowEngine {
     const run: WorkflowRun = {
       id: this.o.newId(),
       workflowId: wf.id,
+      number: this.o.workflows.nextRunNumber(wf.id),
       trigger,
       ticketId,
       status: 'running',

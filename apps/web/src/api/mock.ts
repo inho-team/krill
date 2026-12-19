@@ -8,18 +8,23 @@ import type {
   ServerMessage,
   TreeRepo,
 } from '@krill/protocol'
-import type { KrillClient } from './client.js'
+import { ApiFailure, type KrillClient } from './client.js'
 import { createMockGit } from './mock-git.js'
 import {
   DEFAULT_PERSONALITY,
   DEFAULT_SETTINGS,
   mergeSettings,
+  unrunnable,
+  workflowTemplate,
   type HostUsage,
   type KrillSettings,
   type Member,
   type Team,
   type TeamsSnapshot,
   type Ticket,
+  type Workflow,
+  type WorkflowRun,
+  type WorkflowsSnapshot,
 } from '@krill/protocol'
 
 /** 시안 4.9절 값. 리셋 시각은 지금 기준으로 만든다. */
@@ -241,6 +246,76 @@ const conversation: AgentItem[] = [
   },
 ]
 
+/** 시안 4.11·4.12의 견본 워크플로우와 실행 기록(#12 In progress, #11 Done, #10 Needs you). */
+function mockWorkflows(members: Member[]): WorkflowsSnapshot {
+  const people = (ids: string[]) => ids.flatMap((id) => members.filter((m) => m.id === id))
+  const now = Date.now()
+  const release: Workflow = {
+    id: 'wf-release',
+    scope: 'team',
+    ownerId: 't1',
+    on: true,
+    updatedAt: now,
+    ...workflowTemplate('team', 'release', people(['m1', 'm2', 'm3'])),
+  }
+  const routine: Workflow = {
+    id: 'wf-routine',
+    scope: 'member',
+    ownerId: 'm1',
+    on: true,
+    updatedAt: now,
+    ...workflowTemplate('member', 'routine', people(['m1', 'm6'])),
+  }
+  const run = (over: Partial<WorkflowRun> & Pick<WorkflowRun, 'id' | 'workflowId' | 'number'>): WorkflowRun => ({
+    trigger: 'KRL-40 · status',
+    ticketId: 'k40',
+    status: 'done',
+    steps: {},
+    startedAt: now,
+    ...over,
+  })
+  return {
+    workflows: [release, routine],
+    runs: [
+      run({
+        id: 'run-10',
+        workflowId: 'wf-release',
+        number: 10,
+        status: 'waiting',
+        steps: { n1: 'done', n2: 'done', n3: 'done', n4: 'done', n5: 'done', n6: 'waiting' },
+        need: { nodeId: 'n6', prompt: 'Approve the release?', options: ['Approve', 'Reject'] },
+        startedAt: now - 2 * 3600_000,
+      }),
+      run({
+        id: 'run-11',
+        workflowId: 'wf-release',
+        number: 11,
+        steps: Object.fromEntries(release.nodes.map((n) => [n.id, 'done'])),
+        startedAt: now - 26 * 3600_000,
+        endedAt: now - 26 * 3600_000 + 18 * 60_000,
+      }),
+      run({
+        id: 'run-12',
+        workflowId: 'wf-release',
+        number: 12,
+        status: 'running',
+        steps: { n1: 'done', n2: 'running' },
+        startedAt: now - 4 * 60_000,
+      }),
+      run({
+        id: 'run-r3',
+        workflowId: 'wf-routine',
+        number: 3,
+        status: 'running',
+        trigger: 'KRL-44 · assigned',
+        ticketId: 'k44',
+        steps: { a1: 'done', a2: 'done', a3: 'running' },
+        startedAt: now - 6 * 60_000,
+      }),
+    ],
+  }
+}
+
 /** device=true면 등록한 폰처럼 보인다(?mock=1&device=1). */
 export function createMockClient(device = false): KrillClient {
   const listeners = new Set<(m: ServerMessage) => void>()
@@ -249,6 +324,14 @@ export function createMockClient(device = false): KrillClient {
   let teams = mockTeams()
   let tickets = mockTickets()
   let ticketNo = 47
+  let flows = mockWorkflows(teams.members)
+  const flowSnap = (next: WorkflowsSnapshot = flows) => {
+    flows = next
+    emit({ v: 1, type: 'workflows.changed', ...flows })
+    return { workflows: [...flows.workflows], runs: [...flows.runs] }
+  }
+  const patchRun = (id: string, f: (r: WorkflowRun) => WorkflowRun) =>
+    flowSnap({ ...flows, runs: flows.runs.map((r) => (r.id === id ? f(r) : r)) })
   const ticketSnap = () => {
     const snap = { tickets: [...tickets] }
     emit({ v: 1, type: 'tickets.changed', ...snap })
@@ -270,6 +353,71 @@ export function createMockClient(device = false): KrillClient {
       patch: async (p) => (settings = mergeSettings(settings, p)),
     },
     usage: async (hostId) => mockUsage(hostId),
+    workflows: {
+      list: async () => flows,
+      ensure: async (scope, ownerId) => {
+        if (flows.workflows.some((w) => w.scope === scope && w.ownerId === ownerId)) return flows
+        const team = teams.teams.find((x) => x.id === ownerId)
+        const ids = scope === 'team' ? (team?.memberIds ?? []) : [ownerId]
+        const people = ids.flatMap((id) => teams.members.filter((m) => m.id === id))
+        const wf: Workflow = {
+          id: `wf-${++n}`,
+          scope,
+          ownerId,
+          on: false,
+          updatedAt: Date.now(),
+          ...workflowTemplate(scope, scope === 'team' ? (team?.workflow ?? 'blank') : 'routine', people),
+        }
+        return flowSnap({ ...flows, workflows: [...flows.workflows, wf] })
+      },
+      save: async (id, input) =>
+        flowSnap({
+          ...flows,
+          workflows: flows.workflows.map((w) =>
+            w.id === id ? { ...w, ...input, on: w.on && unrunnable(input).length === 0, updatedAt: Date.now() } : w,
+          ),
+        }),
+      setOn: async (id, on) => {
+        const bad = unrunnable(flows.workflows.find((w) => w.id === id) ?? { nodes: [] })
+        if (on && bad.length)
+          throw new ApiFailure({
+            code: 'bad_request',
+            message: `아직 실행할 수 없는 노드가 있다: ${bad.map((x) => `${x.id}(${x.kind})`).join(', ')}`,
+          })
+        return flowSnap({ ...flows, workflows: flows.workflows.map((w) => (w.id === id ? { ...w, on } : w)) })
+      },
+      run: async (id) => {
+        const wf = flows.workflows.find((w) => w.id === id)!
+        const number = Math.max(0, ...flows.runs.filter((r) => r.workflowId === id).map((r) => r.number)) + 1
+        const first = wf.nodes[0]?.id
+        const run: WorkflowRun = {
+          id: `run-${++n}`,
+          workflowId: id,
+          number,
+          trigger: 'Manual run',
+          ticketId: null,
+          status: 'running',
+          steps: first ? { [first]: 'done' } : {},
+          startedAt: Date.now(),
+        }
+        return flowSnap({ ...flows, runs: [...flows.runs, run] })
+      },
+      decide: async (runId, option) =>
+        patchRun(runId, (r) => {
+          const { need, ...rest } = r
+          return {
+            ...rest,
+            status: 'done',
+            steps: { ...r.steps, ...(need ? { [need.nodeId]: 'done' } : {}) },
+            trigger: `${r.trigger} · ${option}`,
+          }
+        }),
+      cancel: async (runId) =>
+        patchRun(runId, (r) => {
+          const { need: _n, ...rest } = r
+          return { ...rest, status: 'canceled', endedAt: Date.now() }
+        }),
+    },
     tickets: {
       list: async () => ({ tickets }),
       create: async (input) => {

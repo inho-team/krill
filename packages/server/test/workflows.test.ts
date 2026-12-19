@@ -97,6 +97,7 @@ test('실행 기록은 워크플로우마다 최근 20개만 남는다', () => {
   const run = (i: number): WorkflowRun => ({
     id: `r${i}`,
     workflowId: 'w',
+    number: i + 1,
     trigger: 'Manual run',
     ticketId: null,
     status: 'done',
@@ -107,6 +108,7 @@ test('실행 기록은 워크플로우마다 최근 20개만 남는다', () => {
   expect(s.snapshot().runs.map((r) => r.id)).not.toContain('r0')
   expect(s.snapshot().runs).toHaveLength(20)
   expect(store.listDocs('workflowRun')).toHaveLength(20)
+  expect(s.nextRunNumber('w')).toBe(22)
 })
 
 test('붙는 화면은 워크플로우 스냅샷을 받는다', async () => {
