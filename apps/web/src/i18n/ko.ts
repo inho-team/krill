@@ -83,7 +83,6 @@ export const ko: Record<MessageKey, string> = {
   'files.newTip': '파일 만들기는 다음 묶음에서 붙여요',
   'next.title': '다음 묶음에서 만들어요',
   'next.panel': '이 패널은 아직 만들지 않았어요.',
-  'next.settings': '설정은 아직 만들지 않았어요.',
   'tabs.none': '열린 탭이 없어요',
   'tabs.open': '+ 새 탭 열기',
   'tabs.new': '새 탭 (⌘T)',

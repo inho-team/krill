@@ -1,0 +1,197 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { DEFAULT_SETTINGS, type HostSummary, type HostUsage } from '@krill/protocol'
+import { afterEach, expect, test, vi } from 'vitest'
+import { StatusBar } from '../src/chrome/StatusBar.js'
+import { I18nProvider } from '../src/i18n/index.js'
+import { SettingsDialog, type SettingsSection } from '../src/settings/SettingsDialog.js'
+import { SettingsProvider } from '../src/settings/SettingsProvider.js'
+import { connectedHost, fakeClient } from './fake-client.js'
+
+const flush = () => act(() => new Promise((r) => setTimeout(r, 0)))
+
+afterEach(() => {
+  delete window.krill
+})
+
+const hosts: HostSummary[] = [
+  connectedHost({ id: 'mac', name: 'MacBook', isLocal: true, latencyMs: 3 }),
+  connectedHost({ id: 'mini', name: 'Mac mini', isLocal: false, latencyMs: 12 }),
+]
+const macUsage: HostUsage = {
+  hostId: 'mac',
+  engines: [
+    {
+      engine: 'claude',
+      status: 'ok',
+      plan: 'max_5x',
+      windows: [
+        { kind: 'session', usedPercent: 62.4 },
+        { kind: 'weekly', usedPercent: 41 },
+      ],
+    },
+    { engine: 'codex', status: 'ok', windows: [{ kind: 'weekly', usedPercent: 100 }] },
+    { engine: 'gemini', status: 'unavailable', windows: [] },
+  ],
+}
+
+function rig(opts: { section?: SettingsSection; device?: boolean } = {}) {
+  const fake = fakeClient({ hosts })
+  fake.usage.mac = macUsage
+  fake.usage.mini = new Error('accounts.list: 모름')
+  const calls = { section: [] as string[], close: 0, pairing: 0, connect: 0, lang: [] as string[] }
+  const ui = render(
+    <I18nProvider lang="en">
+      <SettingsProvider client={fake.client} hosts={hosts} notify={() => undefined}>
+        <SettingsDialog
+          section={opts.section ?? 'general'}
+          onSection={(s) => calls.section.push(s)}
+          onClose={() => calls.close++}
+          local={!opts.device}
+          version="0.1.0"
+          hosts={hosts}
+          lang="en"
+          onLang={(l) => calls.lang.push(l)}
+          remote={fake.client.remote}
+          onPairing={() => calls.pairing++}
+          onConnectRemote={() => calls.connect++}
+        />
+      </SettingsProvider>
+    </I18nProvider>,
+  )
+  return { fake, calls, ui }
+}
+
+test('general: theme, accent, language and font go to settings', async () => {
+  const { fake, calls } = rig()
+  await flush()
+  fireEvent.click(screen.getByRole('button', { name: 'Light' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Accent #8FB4FF' }))
+  fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'ko' } })
+  fireEvent.change(screen.getByLabelText('Terminal font'), { target: { value: 'd2coding:14' } })
+  await flush()
+  expect(fake.settingsCalls).toEqual([
+    { theme: 'light' },
+    { accent: '#8FB4FF' },
+    { terminalFont: 'd2coding', terminalSize: 14 },
+  ])
+  expect(calls.lang).toEqual(['ko'])
+  expect(screen.getByRole('button', { name: 'Light' }).getAttribute('aria-pressed')).toBe('true')
+})
+
+test('general: restore select changes the phone-size setting on the local screen only', async () => {
+  const { fake } = rig()
+  await flush()
+  fireEvent.change(screen.getByLabelText('Restore phone-size sessions'), { target: { value: '1' } })
+  await flush()
+  expect(fake.remoteCalls).toContain('patch:{"keepPhoneSize":false,"restoreMinutes":1}')
+})
+
+test('device has no restore row and no pairing buttons', async () => {
+  rig({ device: true })
+  await flush()
+  expect(screen.queryByLabelText('Restore phone-size sessions')).toBeNull()
+})
+
+test('menu switches sections', async () => {
+  const { calls } = rig()
+  fireEvent.click(screen.getByRole('button', { name: 'Connected AI' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Notifications' }))
+  expect(calls.section).toEqual(['ai', 'notifications'])
+})
+
+test('connected AI: cards per host, failing host shows its error only', async () => {
+  rig({ section: 'ai' })
+  await flush()
+  const mac = screen.getByRole('region', { name: 'MacBook' })
+  expect(within(mac).getByText('Claude Code')).toBeTruthy()
+  expect(within(mac).getByText('5-hour limit')).toBeTruthy()
+  expect(within(mac).getByText('62%')).toBeTruthy()
+  expect(within(mac).getByText('100%').style.color).toBe('rgb(242, 104, 94)')
+  expect(within(mac).getAllByText('Not connected')).toHaveLength(1)
+  const mini = screen.getByRole('region', { name: 'Mac mini' })
+  expect(within(mini).getByText(/accounts\.list/)).toBeTruthy()
+})
+
+test('connected AI: usage checkboxes patch settings', async () => {
+  const { fake } = rig({ section: 'ai' })
+  await flush()
+  fireEvent.click(screen.getByLabelText('Stop assigning new work when 50% of the weekly limit is left'))
+  await flush()
+  expect(fake.settingsCalls).toEqual([{ usage: { stopAt50: true } }])
+})
+
+test('daemons: hosts with latency and pairing buttons', async () => {
+  const { calls } = rig({ section: 'daemons' })
+  await flush()
+  expect(screen.getByText('Running')).toBeTruthy()
+  expect(screen.getByText('Connected · 12ms')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Show pairing QR' }))
+  fireEvent.click(screen.getByRole('button', { name: '+ Connect remote computer' }))
+  expect([calls.pairing, calls.connect]).toEqual([1, 1])
+})
+
+test('daemons on a device has no pairing buttons', async () => {
+  rig({ section: 'daemons', device: true })
+  await flush()
+  expect(screen.queryByRole('button', { name: 'Show pairing QR' })).toBeNull()
+})
+
+test('notifications: toggles patch the notify group', async () => {
+  const { fake } = rig({ section: 'notifications' })
+  await flush()
+  const dnd = screen.getByLabelText('Do not disturb from 11 PM to 8 AM') as HTMLInputElement
+  expect(dnd.checked).toBe(DEFAULT_SETTINGS.notify.dnd)
+  fireEvent.click(dnd)
+  await flush()
+  expect(fake.settingsCalls).toEqual([{ notify: { dnd: true } }])
+})
+
+function bar(usage?: HostUsage) {
+  const calls = { usage: 0, refresh: 0, daemons: 0 }
+  render(
+    <I18nProvider lang="en">
+      <StatusBar
+        version="0.1.0"
+        openTerminals={5}
+        remoteConnected={2}
+        usage={usage}
+        updatedAt={Date.now() - 60_000}
+        onUsage={() => calls.usage++}
+        onRefresh={() => calls.refresh++}
+        onDaemons={() => calls.daemons++}
+      />
+    </I18nProvider>,
+  )
+  return calls
+}
+
+test('status bar chips: rounded first window, red at 80%, dash when not ok', () => {
+  const calls = bar(macUsage)
+  const c = screen.getByRole('button', { name: /^Claude Code/ })
+  expect(c.textContent).toBe('C62%')
+  expect(c.getAttribute('title')).toBe('Claude Code · 5-hour limit 62% · Weekly limit 41%')
+  expect(
+    screen
+      .getByRole('button', { name: /^Codex/ })
+      .querySelector('[data-pct]')
+      ?.getAttribute('style'),
+  ).toContain('rgb(242, 104, 94)')
+  expect(screen.getByRole('button', { name: /^Gemini CLI/ }).textContent).toBe('G–')
+  fireEvent.click(c)
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh usage · updated 1m ago' }))
+  fireEvent.click(screen.getByLabelText('2 remote devices connected'))
+  expect(calls).toEqual({ usage: 1, refresh: 1, daemons: 1 })
+})
+
+test('caffeinate shows only in the desktop app and toggles', async () => {
+  bar()
+  expect(screen.queryByLabelText(/caffeinate/)).toBeNull()
+  const set = vi.fn(async (on: boolean) => on)
+  window.krill = { sessionToken: '', appVersion: '', platform: 'darwin', caffeinate: { get: async () => true, set } }
+  bar()
+  await flush()
+  fireEvent.click(screen.getByLabelText('caffeinate on · preventing sleep'))
+  await flush()
+  expect(set).toHaveBeenCalledWith(false)
+  expect(screen.getByLabelText('caffeinate off')).toBeTruthy()
+})

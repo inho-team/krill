@@ -53,14 +53,18 @@ test('menu close-tab closes the active tab', async () => {
   ).toEqual(['a'])
 })
 
-test('menu settings opens phone access settings', async () => {
+test('menu settings opens settings on General, pairing QR opens phone access', async () => {
   await setup()
   act(() => fire!('settings'))
-  expect(screen.getByRole('dialog', { name: 'Phone access' })).toBeTruthy()
+  expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'General' }).getAttribute('aria-current')).toBe('page')
   await act(() => new Promise((r) => setTimeout(r, 0)))
   fireEvent.click(screen.getByRole('button', { name: 'Close' }))
-  expect(screen.queryByRole('dialog', { name: 'Phone access' })).toBeNull()
-  // 헤더 ⚙도 같은 대화상자를 연다.
+  expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull()
+  // 헤더 ⚙도 같은 대화상자를 연다. Daemons의 페어링 QR은 폰 접속 대화상자로 바꾼다.
   fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Daemons · remote' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Show pairing QR' }))
+  expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull()
   expect(screen.getByRole('dialog', { name: 'Phone access' })).toBeTruthy()
 })

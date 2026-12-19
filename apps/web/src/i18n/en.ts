@@ -81,7 +81,6 @@ export const en = {
   'files.newTip': 'Creating files comes in a later bundle',
   'next.title': 'Coming in a later bundle',
   'next.panel': 'This panel is not built yet.',
-  'next.settings': 'Settings are not built yet.',
   'tabs.none': 'No open tabs',
   'tabs.open': '+ Open new tab',
   'tabs.new': 'New tab (⌘T)',

@@ -14,7 +14,10 @@ import { TabRow } from './chrome/TabRow.js'
 import { FilesPanel } from './git/FilesPanel.js'
 import { GitPanel } from './git/GitPanel.js'
 import { useGit } from './git/useGit.js'
-import { useI18n } from './i18n/index.js'
+import { useI18n, type Lang } from './i18n/index.js'
+import { primaryUsage } from './settings/appearance.js'
+import { SettingsDialog, type SettingsSection } from './settings/SettingsDialog.js'
+import { useKrillSettings } from './settings/SettingsProvider.js'
 import { NewTabMenu } from './terminal/NewTabMenu.js'
 
 export type AppProps = {
@@ -24,10 +27,13 @@ export type AppProps = {
   renderTab?: (tab: Tab, active: boolean) => ReactNode
   /** 등록한 기기(넓은 화면 태블릿 등)에서는 폰 접속 설정을 열지 않는다(로컬 창 API만 있다). */
   who?: WhoAmI
+  /** 화면 언어(기기마다 따로 둔다). 설정 General에서 바꾼다. */
+  lang?: Lang
+  onLang?(l: Lang): void
 }
 
 /** 데스크톱 골격(4.0.1절): 헤더 48 · 왼쪽 260 · 가운데 · 오른쪽 340 · 상태 표시줄 30. */
-export function App({ store, version, renderTab, who }: AppProps) {
+export function App({ store, version, renderTab, who, lang = 'en', onLang }: AppProps) {
   const { t } = useI18n()
   const hosts = useKrill(store, (s) => s.hosts)
   const trees = useKrill(store, (s) => s.trees)
@@ -47,8 +53,9 @@ export function App({ store, version, renderTab, who }: AppProps) {
     : undefined
   const [adding, setAdding] = useState(false)
   const [remoteOpen, setRemoteOpen] = useState(false)
-  const openSettings = () =>
-    who?.kind === 'device' ? store.notify(new Error(t('next.settings'))) : setRemoteOpen(true)
+  const [settingsAt, setSettingsAt] = useState<SettingsSection>()
+  const openSettings = (section: SettingsSection = 'general') => setSettingsAt(section)
+  const usage = useKrillSettings()
   const [menuOpen, setMenuOpen] = useState(false)
   const closeMenu = useCallback(() => setMenuOpen(false), [])
   const [ctx, setCtx] = useState<{ tab: Tab; x: number; y: number } | null>(null)
@@ -135,7 +142,7 @@ export function App({ store, version, renderTab, who }: AppProps) {
         fontSize: 13,
       }}
     >
-      <Header needsYou={needsYou} onSettings={openSettings} />
+      <Header needsYou={needsYou} onSettings={() => openSettings()} />
       <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
         <aside
           data-region="left"
@@ -334,7 +341,38 @@ export function App({ store, version, renderTab, who }: AppProps) {
           )}
         </aside>
       </div>
-      <StatusBar version={version} openTerminals={openTerminals} remoteConnected={remoteConnected} />
+      <StatusBar
+        version={version}
+        openTerminals={openTerminals}
+        remoteConnected={remoteConnected}
+        usage={primaryUsage(hosts, usage.usage)}
+        updatedAt={usage.usageUpdatedAt}
+        refreshing={usage.refreshing}
+        onUsage={() => openSettings('ai')}
+        onRefresh={usage.refreshUsage}
+        onDaemons={() => openSettings('daemons')}
+      />
+      {settingsAt && (
+        <SettingsDialog
+          section={settingsAt}
+          onSection={setSettingsAt}
+          onClose={() => setSettingsAt(undefined)}
+          local={who?.kind !== 'device'}
+          version={version}
+          hosts={hosts}
+          lang={lang}
+          onLang={(l) => onLang?.(l)}
+          remote={store.client.remote}
+          onPairing={() => {
+            setSettingsAt(undefined)
+            setRemoteOpen(true)
+          }}
+          onConnectRemote={() => {
+            setSettingsAt(undefined)
+            setAdding(true)
+          }}
+        />
+      )}
       {adding && (
         <AddHostDialog
           hasLocal={hasLocal}

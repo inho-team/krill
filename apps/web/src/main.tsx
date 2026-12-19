@@ -125,6 +125,8 @@ function Shell({ store, who, lang, onLang }: { store: KrillStore; who: WhoAmI; l
       store={store}
       version={version}
       who={who}
+      lang={lang}
+      onLang={onLang}
       renderTab={(tab, active) =>
         tab.kind === 'agent' ? (
           <AgentPane store={store} tab={tab} active={active} />
