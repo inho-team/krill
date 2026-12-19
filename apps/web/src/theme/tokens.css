@@ -1,4 +1,4 @@
-/* 시안 색 토큰(01-design-mockup 3.1절). 다크가 기본, .light는 변수만 둔다(B1a는 다크). */
+/* 시안 색 토큰(01-design-mockup 3.1절). 다크가 기본, html.light(설정 테마)면 라이트. 강조색은 --krill-accent. */
 .kr {
   --engc: #e39a6b;
   --bg: #0e0f12;
@@ -35,9 +35,10 @@
   --amberbg: #2a2318;
   --amberrow: #1f1a12;
   --menu: #1a1d23;
-  --accent: #e8b86b;
+  --accent: var(--krill-accent, #e8b86b);
 }
-.kr.light {
+.kr.light,
+.light .kr {
   --engc: #b4592c;
   --bg: #fafaf8;
   --panel: #f3f3f0;

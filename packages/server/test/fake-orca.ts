@@ -31,7 +31,7 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       }
       e.state = { kind: 'connecting' }
       e.start = () => {
-        e.state = { kind: 'connected', version: { verified: true, appVersion: '1.4.310', protocol: 3 } }
+        e.state = { kind: 'connected', version: { verified: true, appVersion: '1.4.310', protocol: 3 }, latencyMs: 12 }
         e.emit('state', e.state)
       }
       e.stop = () => undefined
@@ -114,6 +114,9 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
         agentCalls.push({ method: 'git.act', args: [wt, action] })
         return { ok: true as const }
       },
+    },
+    usage: {
+      get: async () => [],
     },
     files: {
       list: async (_c, wt, path) => {

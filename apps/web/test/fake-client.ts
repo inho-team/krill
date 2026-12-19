@@ -6,10 +6,14 @@ import type {
   ClientMessage,
   DeviceSummary,
   HostSummary,
+  HostUsage,
+  KrillSettings,
   RemoteStatus,
   ServerMessage,
+  SettingsPatch,
   TreeRepo,
 } from '@krill/protocol'
+import { DEFAULT_SETTINGS, mergeSettings } from '@krill/protocol'
 import type { KrillClient } from '../src/api/client.js'
 
 /** 시험용 가짜 서버 연결. */
@@ -30,6 +34,13 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     status: sampleStatus(),
     history: sampleHistory(),
   }
+  const settingsCalls: SettingsPatch[] = []
+  const usageCalls: string[] = []
+  const ext: {
+    settings: KrillSettings
+    settingsFail?: Error
+    usage: Record<string, HostUsage | Error>
+  } = { settings: DEFAULT_SETTINGS, usage: {} }
   const client: KrillClient = {
     listHosts: async () => state.hosts,
     tree: async (hostId) => {
@@ -105,9 +116,39 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
         return { path, content: `# ${path}\n`, truncated: path.startsWith('big'), size: 9 }
       },
     },
+    settings: {
+      get: async () => ext.settings,
+      patch: async (p) => {
+        settingsCalls.push(p)
+        if (ext.settingsFail) throw ext.settingsFail
+        ext.settings = mergeSettings(ext.settings, p)
+        return ext.settings
+      },
+    },
+    usage: async (hostId, refresh) => {
+      usageCalls.push(`${hostId}:${refresh ? 1 : 0}`)
+      const u = ext.usage[hostId]
+      if (u instanceof Error) throw u
+      return u ?? { hostId, engines: [] }
+    },
   }
   return {
     client,
+    settingsCalls,
+    usageCalls,
+    get settings() {
+      return ext.settings
+    },
+    set settings(v: KrillSettings) {
+      ext.settings = v
+    },
+    get settingsFail() {
+      return ext.settingsFail
+    },
+    set settingsFail(v: Error | undefined) {
+      ext.settingsFail = v
+    },
+    usage: ext.usage,
     sent,
     treeCalls,
     state,

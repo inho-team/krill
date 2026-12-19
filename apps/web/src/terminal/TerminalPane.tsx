@@ -7,6 +7,8 @@ import { useI18n } from '../i18n/index.js'
 import { ShortcutKeys, useKeyLatch } from '../mobile/ShortcutKeys.js'
 import { createInputBatcher } from './input.js'
 import { PhoneFitBanner } from './PhoneFitBanner.js'
+import { terminalFontOf } from '../settings/appearance.js'
+import { useKrillSettings } from '../settings/SettingsProvider.js'
 import { xtermTheme } from './xterm-theme.js'
 
 type Props = {
@@ -36,13 +38,20 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note }: Props)
   const sendRef = useRef<(d: string) => void>(() => {})
   // 제목이 바뀌어도 터미널을 다시 만들지 않도록 id만 쓴다.
   const { hostId, terminalId } = pane
+  const { settings, light } = useKrillSettings()
+  // 모바일은 시안대로 12px 고정, 데스크톱은 설정 글꼴·크기.
+  const font = mobile ? { fontFamily: terminalFontOf(settings).fontFamily, fontSize: 12 } : terminalFontOf(settings)
+  const fontRef = useRef(font)
+  useEffect(() => {
+    fontRef.current = font
+  })
 
   useEffect(() => {
     const el = ref.current
     if (!el) return
     const term = new Terminal({
-      fontFamily: "'JetBrains Mono', ui-monospace, monospace",
-      fontSize: mobile ? 12 : 12.5,
+      fontFamily: fontRef.current.fontFamily,
+      fontSize: fontRef.current.fontSize,
       lineHeight: 1.7,
       cursorBlink: false,
       allowProposedApi: false,
@@ -91,7 +100,13 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note }: Props)
       }, 100)
     })
     ro.observe(el)
+    const refit = () => {
+      measure()
+      if (term.cols >= 2 && term.rows >= 1) session.resize(term.cols, term.rows)
+    }
+    el.addEventListener('krill-refit', refit)
     return () => {
+      el.removeEventListener('krill-refit', refit)
       clearTimeout(timer)
       ro.disconnect()
       batcher.flush()
@@ -107,6 +122,25 @@ export function TerminalPane({ store, pane, focus, mobile, phone, note }: Props)
   useEffect(() => {
     if (focus) termRef.current?.focus()
   }, [focus])
+
+  // 실제 밝기(System이면 OS 변경 포함)·강조색·글꼴이 바뀌면 열린 터미널에도 건다. 바깥(설정 제공자)이 html 색을 바꾼 뒤에 읽도록 한 틀 늦춘다.
+  const { accent } = settings
+  const { fontFamily, fontSize } = font
+  useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      const term = termRef.current
+      const el = ref.current
+      if (!term || !el) return
+      term.options.theme = xtermTheme(el)
+      if (term.options.fontFamily !== fontFamily || term.options.fontSize !== fontSize) {
+        term.options.fontFamily = fontFamily
+        term.options.fontSize = fontSize
+        // 글꼴이 바뀌면 칸 수가 달라진다: ResizeObserver가 다시 재지 않으므로 직접 알린다.
+        el.dispatchEvent(new Event('krill-refit'))
+      }
+    })
+    return () => cancelAnimationFrame(id)
+  }, [light, accent, fontFamily, fontSize])
 
   return (
     <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>

@@ -4,10 +4,11 @@ import { worktreeTitle } from '../App.js'
 import { useKrill, type KrillStore, type Tab, type WorktreeRef } from '../api/store.js'
 import { Notices } from '../chrome/Notices.js'
 import { useI18n, type Lang } from '../i18n/index.js'
-import { NewTabSheet, Sheet, SheetItem, Group } from './NewTabSheet.js'
+import { NewTabSheet } from './NewTabSheet.js'
 import { useGit } from '../git/useGit.js'
 import { ChangesScreen } from './ChangesScreen.js'
 import { SessionScreen } from './SessionScreen.js'
+import { SettingsScreen } from './SettingsScreen.js'
 import { SpacesScreen } from './SpacesScreen.js'
 
 export type MobileAppProps = {
@@ -23,6 +24,7 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
   const { t } = useI18n()
   const tabs = useKrill(store, (s) => s.tabs)
   const notices = useKrill(store, (s) => s.notices)
+  const hosts = useKrill(store, (s) => s.hosts)
   const agents = useKrill(store, (s) => s.agents)
   const available = useKrill(store, (s) => s.agentsAvailable)
   const [screen, setScreen] = useState<'spaces' | 'session' | 'changes'>('spaces')
@@ -101,23 +103,13 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
         />
       )}
       {settings && (
-        <Sheet title={t('mobile.settings')} onClose={() => setSettings(false)}>
-          <Group label={t('mobile.language')} />
-          {(['en', 'ko'] as const).map((l) => (
-            <SheetItem
-              key={l}
-              icon={<span style={{ fontSize: 12, fontWeight: 600 }}>{l.toUpperCase()}</span>}
-              label={l === 'en' ? 'English' : '한국어'}
-              on={l === lang}
-              onClick={() => onLang(l)}
-            />
-          ))}
-          {who?.kind === 'device' && (
-            <div style={{ padding: '12px 8px 0', fontSize: 13, color: 'var(--muted)', lineHeight: 1.5 }}>
-              {t('mobile.phoneSizeNote')}
-            </div>
-          )}
-        </Sheet>
+        <SettingsScreen
+          hosts={hosts}
+          lang={lang}
+          onLang={onLang}
+          onBack={() => setSettings(false)}
+          {...(who?.kind === 'device' ? { note: t('mobile.phoneSizeNote') } : {})}
+        />
       )}
       <Notices notices={notices} onDismiss={store.dismissNotice} />
     </div>

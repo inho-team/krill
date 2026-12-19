@@ -139,6 +139,7 @@ export class ExternalAccess {
     const app = createApi(this.opts.hosts, {
       auth: (c) => this.device(c) !== undefined,
       log: this.opts.log,
+      store: this.opts.store,
       before: (a: Hono) => {
         // 폰은 orca 기기를 더하거나 지우지 못한다(설정은 맥 창에서만).
         // git 동작(/api/v1/hosts/:id/git/*)은 막지 않는다(모바일 Changes 화면).

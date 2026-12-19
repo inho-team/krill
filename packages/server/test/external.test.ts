@@ -275,3 +275,24 @@ test('device session always attaches terminals at phone size', async () => {
   expect(viewports).toEqual([])
   ok.ws.close()
 })
+
+test('device can read and change shared settings and read usage', async () => {
+  const t = await start()
+  const { port } = await t.enable()
+  const ext = `http://127.0.0.1:${port}`
+  const host = (await (
+    await t.local('/api/v1/hosts', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'mini', pairingCode: 'orca://pair?x' }),
+    })
+  ).json()) as { id: string }
+  const { cookie } = await pair(t, ext)
+  const r = await fetch(`${ext}/api/v1/settings`, {
+    method: 'PATCH',
+    headers: { cookie, 'content-type': 'application/json' },
+    body: JSON.stringify({ theme: 'light' }),
+  })
+  expect(r.status).toBe(200)
+  expect(await (await t.local('/api/v1/settings')).json()).toMatchObject({ theme: 'light' })
+  expect((await fetch(`${ext}/api/v1/hosts/${host.id}/usage`, { headers: { cookie } })).status).toBe(200)
+})

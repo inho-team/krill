@@ -10,6 +10,44 @@ import type {
 } from '@krill/protocol'
 import type { KrillClient } from './client.js'
 import { createMockGit } from './mock-git.js'
+import { DEFAULT_SETTINGS, mergeSettings, type HostUsage, type KrillSettings } from '@krill/protocol'
+
+/** 시안 4.9절 값. 리셋 시각은 지금 기준으로 만든다. */
+function mockUsage(hostId: string): HostUsage {
+  const now = Date.now()
+  const w = (kind: 'session' | 'weekly', usedPercent: number, inMin: number, resetText?: string) => ({
+    kind,
+    usedPercent,
+    resetsAt: now + inMin * 60_000,
+    ...(resetText ? { resetText } : {}),
+  })
+  if (hostId === 'mac')
+    return {
+      hostId,
+      engines: [
+        {
+          engine: 'claude',
+          status: 'ok',
+          plan: 'max_5x',
+          windows: [w('session', 62, 72), w('weekly', 41, 4000, 'Thu 9:00 AM')],
+        },
+        {
+          engine: 'codex',
+          status: 'ok',
+          plan: 'pro',
+          windows: [w('session', 28, 180), w('weekly', 55, 5000, 'Fri 12:00 AM')],
+        },
+        { engine: 'gemini', status: 'ok', plan: 'free', windows: [w('session', 34, 600), w('weekly', 12, 9000)] },
+      ],
+    }
+  return {
+    hostId,
+    engines: [
+      { engine: 'claude', status: 'ok', plan: 'max_20x', windows: [w('weekly', 23, 4000, 'Thu 8:00 AM')] },
+      { engine: 'codex', status: 'error', error: 'GET usage failed: 401 Unauthorized', windows: [] },
+    ],
+  }
+}
 
 // 화면 확인용 가짜 서버(?mock=1). 시안 비교 캡처에 쓰는 예시 데이터.
 const hosts: HostSummary[] = [
@@ -106,6 +144,7 @@ const conversation: AgentItem[] = [
 export function createMockClient(device = false): KrillClient {
   const listeners = new Set<(m: ServerMessage) => void>()
   let n = 10
+  let settings: KrillSettings = DEFAULT_SETTINGS
   let remote: RemoteStatus = {
     enabled: true,
     url: 'https://krill-mac.example.ts.net:47843',
@@ -117,6 +156,11 @@ export function createMockClient(device = false): KrillClient {
   const emit = (m: ServerMessage) => setTimeout(() => listeners.forEach((l) => l(m)), 0)
   return {
     ...createMockGit(),
+    settings: {
+      get: async () => settings,
+      patch: async (p) => (settings = mergeSettings(settings, p)),
+    },
+    usage: async (hostId) => mockUsage(hostId),
     listHosts: async () => hosts,
     tree: async (id) => trees[id] ?? [],
     addHost: async (name) => ({ id: `x${++n}`, name, isLocal: false, state: 'connecting' }),

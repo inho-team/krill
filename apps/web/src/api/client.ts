@@ -11,10 +11,13 @@ import type {
   ClientMessage,
   DeviceSummary,
   HostSummary,
+  HostUsage,
+  KrillSettings,
   PairCode,
   RemoteSettingsPatch,
   RemoteStatus,
   ServerMessage,
+  SettingsPatch,
   TreeRepo,
   WhoAmI,
 } from '@krill/protocol'
@@ -53,6 +56,13 @@ export interface KrillClient {
     list(hostId: string, worktreeId: string, path: string): Promise<FileEntry[]>
     read(hostId: string, worktreeId: string, path: string): Promise<FileContent>
   }
+  /** krill 설정(로컬 화면과 폰이 함께 쓴다). */
+  settings: {
+    get(): Promise<KrillSettings>
+    patch(p: SettingsPatch): Promise<KrillSettings>
+  }
+  /** 기기의 엔진 사용량. refresh면 orca가 공급자에 다시 묻는다. */
+  usage(hostId: string, refresh: boolean): Promise<HostUsage>
 }
 
 export class ApiFailure extends Error {
@@ -69,6 +79,8 @@ declare global {
       platform: string
       /** 데스크톱 앱 메뉴·단축키 명령(⌘T·⌘W·⌘,). 브라우저에서는 없다. */
       onCommand?(cb: (cmd: 'new-terminal' | 'close-tab' | 'settings') => void): () => void
+      /** 잠자기 막기(데스크톱 앱만). */
+      caffeinate?: { get(): Promise<boolean>; set(on: boolean): Promise<boolean> }
     }
   }
 }
@@ -192,5 +204,10 @@ export function createHttpClient(base = location.origin, token = sessionToken())
       list: (h, worktree, path) => call(`${host(h)}/files/list?${q({ worktree, path })}`),
       read: (h, worktree, path) => call(`${host(h)}/files/read?${q({ worktree, path })}`),
     },
+    settings: {
+      get: () => call('/api/v1/settings'),
+      patch: (p) => call('/api/v1/settings', { method: 'PATCH', body: JSON.stringify(p) }),
+    },
+    usage: (h, refresh) => call(`${host(h)}/usage${refresh ? '?refresh=1' : ''}`),
   }
 }

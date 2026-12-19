@@ -79,7 +79,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     log,
     ...(opts.phoneMinuteMs ? { minuteMs: opts.phoneMinuteMs } : {}),
   })
-  const app = createApi(hosts, { auth: sessionTokenApiAuth(opts.sessionToken), log })
+  const app = createApi(hosts, { auth: sessionTokenApiAuth(opts.sessionToken), log, store })
   const remote = new RemoteAccess(store)
   const wsDeps = { hosts, relay, agents, watcher, phoneFit, deps, clientId: KRILL_CLIENT_ID, log }
   const external = new ExternalAccess({

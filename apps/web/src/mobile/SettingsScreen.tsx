@@ -1,0 +1,171 @@
+import type { HostSummary } from '@krill/protocol'
+import type { ReactNode } from 'react'
+import { useI18n, type Lang } from '../i18n/index.js'
+import { Segment } from '../settings/SettingsDialog.js'
+import { useKrillSettings } from '../settings/SettingsProvider.js'
+import { EngineHead, UsageBar } from '../settings/UsageBars.js'
+import { BackIcon } from '../theme/icons.js'
+import { IconButton } from './parts.js'
+
+type Props = { hosts: HostSummary[]; lang: Lang; onLang(l: Lang): void; onBack(): void; note?: string }
+
+const card = {
+  borderRadius: 14,
+  border: '1px solid var(--line)',
+  background: 'var(--surface)',
+} as const
+const lbl = { fontSize: 11, fontWeight: 600, letterSpacing: '.06em', color: 'var(--muted)' } as const
+
+/** 모바일 설정(5.13절): 전체 화면, 섹션 탭 없이 Connected AI · General을 이어 붙인다. */
+export function SettingsScreen({ hosts, lang, onLang, onBack, note }: Props) {
+  const { t } = useI18n()
+  const { settings, patch, usage } = useKrillSettings()
+  const live = hosts.filter((h) => h.state === 'connected')
+  const remote = live.filter((h) => !h.isLocal).length
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        inset: 0,
+        zIndex: 37,
+        background: 'var(--bg)',
+        display: 'flex',
+        flexDirection: 'column',
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '12px 8px 8px' }}>
+        <IconButton label={t('mobile.back')} onClick={onBack}>
+          <BackIcon size={20} />
+        </IconButton>
+        <h1 style={{ margin: 0, fontSize: 20, fontWeight: 600 }}>{t('settings.title')}</h1>
+      </div>
+      <div
+        style={{
+          flex: 1,
+          minHeight: 0,
+          overflowY: 'auto',
+          padding: '4px 16px 24px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 10,
+        }}
+      >
+        <span style={{ ...lbl, padding: '6px 4px 0' }}>{t('settings.ai')}</span>
+        {live.map((h) => {
+          const u = usage[h.id]
+          return (
+            <section key={h.id} aria-label={h.name} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {live.length > 1 && (
+                <span style={{ fontSize: 12, color: 'var(--muted)', padding: '0 4px' }}>{h.name}</span>
+              )}
+              {u instanceof Error && (
+                <div style={{ ...card, padding: 14, fontSize: 13, color: 'var(--redtext)' }}>{u.message}</div>
+              )}
+              {u === undefined && (
+                <div style={{ ...card, padding: 14, fontSize: 13, color: 'var(--muted)' }}>{t('usage.loading')}</div>
+              )}
+              {u &&
+                !(u instanceof Error) &&
+                u.engines.map((e) => (
+                  <div
+                    key={e.engine}
+                    style={{ ...card, padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}
+                  >
+                    <EngineHead e={e} size={32} />
+                    {e.windows.slice(0, 2).map((w) => (
+                      <UsageBar key={w.kind} w={w} compact />
+                    ))}
+                  </div>
+                ))}
+            </section>
+          )
+        })}
+        <span style={{ ...lbl, padding: '10px 4px 0' }}>{t('settings.general')}</span>
+        <div style={card}>
+          <Row label={t('settings.theme')} tall={false}>
+            <Segment
+              big
+              value={settings.theme === 'light' ? 'light' : 'dark'}
+              options={(['dark', 'light'] as const).map((v) => ({ value: v, label: t(`settings.theme.${v}`) }))}
+              onPick={(theme) => void patch({ theme })}
+            />
+          </Row>
+          <Row label={t('settings.language')} tall={false}>
+            <Segment
+              big
+              value={lang}
+              options={[
+                { value: 'en' as const, label: 'English' },
+                { value: 'ko' as const, label: '한국어' },
+              ]}
+              onPick={onLang}
+            />
+          </Row>
+          <Row label={t('mobile.remoteDaemons')}>
+            <span className="mono" style={{ fontSize: 12, color: remote ? 'var(--green)' : 'var(--muted)' }}>
+              {t('mobile.remoteCount', { count: remote })}
+            </span>
+          </Row>
+          <Row label={t('mobile.needsYouAlerts')}>
+            <Box
+              label={t('mobile.needsYouAlerts')}
+              checked={settings.notify.needsYou}
+              onChange={(v) => void patch({ notify: { needsYou: v } })}
+            />
+          </Row>
+          <Row label={t('mobile.alert80')} last>
+            <Box
+              label={t('mobile.alert80')}
+              checked={settings.usage.alert80}
+              onChange={(v) => void patch({ usage: { alert80: v } })}
+            />
+          </Row>
+        </div>
+        {note && (
+          <div style={{ padding: '4px 4px 0', fontSize: 13, color: 'var(--muted)', lineHeight: 1.5 }}>{note}</div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function Row({
+  label,
+  children,
+  last,
+  tall = true,
+}: {
+  label: string
+  children: ReactNode
+  last?: boolean
+  tall?: boolean
+}) {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 12,
+        minHeight: tall ? 52 : 36,
+        padding: tall ? '0 14px' : '10px 14px',
+        borderBottom: last ? 'none' : '1px solid var(--line)',
+        fontSize: 14,
+      }}
+    >
+      <span>{label}</span>
+      <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center' }}>{children}</span>
+    </div>
+  )
+}
+
+function Box({ label, checked, onChange }: { label: string; checked: boolean; onChange(v: boolean): void }) {
+  return (
+    <input
+      type="checkbox"
+      aria-label={label}
+      checked={checked}
+      onChange={(e) => onChange(e.target.checked)}
+      style={{ width: 20, height: 20 }}
+    />
+  )
+}

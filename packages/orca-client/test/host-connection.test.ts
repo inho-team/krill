@@ -17,7 +17,11 @@ test('status.get이 되면 버전을 담아 connected가 된다', async () => {
   const states = track(host)
   host.start()
   await vi.advanceTimersByTimeAsync(0)
-  expect(states.at(-1)).toEqual({ kind: 'connected', version: { verified: true, appVersion: '1.4.310', protocol: 3 } })
+  expect(states.at(-1)).toEqual({
+    kind: 'connected',
+    version: { verified: true, appVersion: '1.4.310', protocol: 3 },
+    latencyMs: 0,
+  })
   host.stop()
 })
 
@@ -86,4 +90,15 @@ test('stop 뒤에는 다시 시도하지 않는다', async () => {
   host.stop()
   await vi.advanceTimersByTimeAsync(60_000)
   expect(calls).toBe(1)
+})
+
+test('연결 상태에 status.get 왕복 시간을 싣는다', async () => {
+  const host = new HostConnection({
+    getStatus: () => new Promise((resolve) => setTimeout(() => resolve(status()), 30)),
+  })
+  const states = track(host)
+  host.start()
+  await vi.advanceTimersByTimeAsync(30)
+  expect(states.at(-1)).toMatchObject({ kind: 'connected', latencyMs: 30 })
+  host.stop()
 })
