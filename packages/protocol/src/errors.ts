@@ -17,6 +17,16 @@ export type ApiErrorCode =
   | 'space_closed'
   | 'blocked_url'
   | 'bad_url'
+  /** 에이전트 브라우저(설계 6.4). */
+  | 'busy'
+  | 'stale_ref'
+  | 'ambiguous'
+  | 'not_actionable'
+  | 'dialog_open'
+  | 'timeout'
+  | 'navigation_failed'
+  | 'script_error'
+  | 'run_ended'
   | 'internal'
 
 export type ApiError = {

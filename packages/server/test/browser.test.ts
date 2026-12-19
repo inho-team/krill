@@ -58,9 +58,10 @@ test('에이전트 공간의 페이지는 내 목록에 없고 내 명령으로 
   const { id } = service.createSpace('조사')
   expect(id).toMatch(/^sp_[\w-]{12,}$/)
   const p = service.openPage(id, 'example.com')
-  expect(fake.calls).toEqual([`open ${p.id} agent https://example.com/`])
+  expect(p.url).toBe('https://example.com/')
+  expect(fake.calls).toEqual([`open ${p.id} agent about:blank`])
   expect(service.snapshot().pages).toEqual([])
-  expect(seen).toEqual([])
+  expect(seen.flatMap((x) => x.pages)).toEqual([])
   for (const fn of [
     () => service.navigate(p.id, 'a.com'),
     () => service.back(p.id),
@@ -168,7 +169,7 @@ test('끌 때 모두 닫지만 저장한 탭은 남긴다', async () => {
 test('호스트가 없으면 쓸 수 없다고 답한다', () => {
   const { store } = rig()
   const service = new BrowserService({ store, krillPorts: () => [] })
-  expect(service.snapshot()).toEqual({ available: false, pages: [] })
+  expect(service.snapshot()).toEqual({ available: false, pages: [], spaces: [] })
   expect(() => service.openMine('example.com')).toThrow(code('browser_unavailable'))
   expect(() => service.createSpace('조사')).toThrow(code('browser_unavailable'))
 })

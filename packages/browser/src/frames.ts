@@ -6,7 +6,10 @@ export type FrameRef = { sessionId: string | undefined; frameId: string; loaderI
 export type Page = { root: FrameInput; frames: Map<FrameInput, FrameRef> }
 
 type Rect = { x: number; y: number; w: number; h: number }
-type FrameTree = { frame: { id: string; loaderId: string; url: string }; childFrames?: FrameTree[] }
+type FrameTree = {
+  frame: { id: string; loaderId: string; url: string; urlFragment?: string }
+  childFrames?: FrameTree[]
+}
 type DocSnapshot = {
   frameId: number
   scrollOffsetX?: number
@@ -77,7 +80,7 @@ export class Frames {
 
   async list(sessionId: string | undefined): Promise<FrameTree['frame'][]> {
     const { frameTree } = (await this.cdp.send('Page.getFrameTree', {}, sessionId)) as { frameTree: FrameTree }
-    return flat(frameTree)
+    return flat(frameTree).map((f) => ({ ...f, url: f.url + (f.urlFragment ?? '') }))
   }
 
   /** 모든 프레임의 접근성 트리와, 어느 요소가 화면에 보이는지를 모은다. */

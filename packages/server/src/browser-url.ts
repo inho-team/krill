@@ -5,7 +5,14 @@ export class BrowserError extends Error {
   constructor(
     readonly code: Extract<
       ApiErrorCode,
-      'browser_unavailable' | 'limit_reached' | 'page_closed' | 'space_closed' | 'blocked_url' | 'bad_url'
+      | 'browser_unavailable'
+      | 'limit_reached'
+      | 'page_closed'
+      | 'space_closed'
+      | 'blocked_url'
+      | 'bad_url'
+      | 'busy'
+      | 'run_ended'
     >,
     message: string,
   ) {

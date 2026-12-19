@@ -19,6 +19,8 @@ import {
 import { Hono, type Context } from 'hono'
 import * as z from 'zod'
 import { ko } from 'zod/locales'
+import type { BrowserAgents } from './browser-agent.js'
+import { mountBrowserCliRoutes } from './browser-cli-routes.js'
 import { LookupError, type CliLookup } from './cli-lookup.js'
 import type { CliMessages } from './cli-messages.js'
 import { sameToken, toApiError } from './http.js'
@@ -47,7 +49,8 @@ export function removeCliConnection(dataDir: string, token: string): void {
 
 /**
  * krill 명령 전용 경로. 로컬 서버에만 붙이고 화면 API와 토큰을 나눈다.
- * 티켓 조회·생성·상태와 링크 수정(삭제 없음), 기기·워크트리·세션 조회, 채팅 시작과 메시지만 된다.
+ * 티켓 조회·생성·상태와 링크 수정(삭제 없음), 기기·워크트리·세션 조회, 채팅 시작과 메시지,
+ * 에이전트 브라우저 공간만 된다.
  */
 export function mountCliRoutes(
   app: Hono,
@@ -57,7 +60,15 @@ export function mountCliRoutes(
     teams,
     lookup,
     messages,
-  }: { token: string; tickets: TicketsService; teams: TeamsService; lookup: CliLookup; messages: CliMessages },
+    browser,
+  }: {
+    token: string
+    tickets: TicketsService
+    teams: TeamsService
+    lookup: CliLookup
+    messages: CliMessages
+    browser: BrowserAgents
+  },
 ): void {
   const cli = new Hono()
   const fail = (c: Context, status: 400 | 401 | 404, code: ApiError['code'], message: string) =>
@@ -164,6 +175,7 @@ export function mountCliRoutes(
     if (!limit) return fail(c, 400, 'bad_request', '읽을 개수가 잘못됐다.')
     return c.json({ read: await messages.read(c.req.param('id'), { limit, host: c.req.query('host') }) })
   })
+  mountBrowserCliRoutes(cli, browser)
   cli.all('*', (c) => fail(c, 404, 'not_found', '모르는 명령 경로다.'))
   cli.onError((e, c) => {
     if (e instanceof LookupError) {

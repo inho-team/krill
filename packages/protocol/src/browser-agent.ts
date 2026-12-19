@@ -10,7 +10,12 @@ export const BrowserPageAction = z.discriminatedUnion('do', [
   act('goto', { url: z.string().min(1).max(8192), timeout }),
   act('back', { timeout }),
   act('reload', { timeout }),
-  act('click', { target, button: z.enum(['left', 'right']).optional(), count: z.int().min(1).max(3).optional(), timeout }),
+  act('click', {
+    target,
+    button: z.enum(['left', 'right']).optional(),
+    count: z.int().min(1).max(3).optional(),
+    timeout,
+  }),
   act('hover', { target, timeout }),
   act('fill', { target, text: z.string().max(200_000), timeout }),
   act('press', { keys: z.string().min(1).max(50), target: target.optional(), timeout }),
@@ -41,3 +46,43 @@ export const BrowserReceipt = z.object({
   dialog: z.object({ type: z.string(), message: z.string() }).optional(),
 })
 export type BrowserReceipt = z.infer<typeof BrowserReceipt>
+
+const ticketKey = z.string().regex(/^KRL-[1-9]\d*$/)
+/** 에이전트 공간 만들기. me는 부른 에이전트 세션이며 구분용일 뿐 신원 증명이 아니다. */
+export const CliBrowserCreate = z
+  .object({ name: z.string().trim().min(1).max(80), ticket: ticketKey.optional(), me: z.string().max(200).optional() })
+  .strict()
+export type CliBrowserCreate = z.infer<typeof CliBrowserCreate>
+
+const pageName = z.string().regex(/^p[1-9]\d*$/)
+/** 실행 중인 스크립트가 시키는 일: 페이지를 열거나, 닫거나, 페이지에서 동작한다. */
+export const CliBrowserAct = z.union([
+  z.object({ open: z.string().min(1).max(8192), timeout }).strict(),
+  z.object({ close: pageName }).strict(),
+  z.object({ page: pageName, action: BrowserPageAction }).strict(),
+])
+export type CliBrowserAct = z.infer<typeof CliBrowserAct>
+
+export const CliBrowserPage = z.object({
+  page: z.string(),
+  url: z.string(),
+  title: z.string(),
+  opener: z.string().optional(),
+  sleeping: z.boolean().optional(),
+})
+export const CliBrowserSpace = z.object({
+  id: z.string(),
+  name: z.string(),
+  state: z.enum(['agent', 'interrupted']),
+  running: z.boolean(),
+  ticket: z.string().optional(),
+  pages: z.array(CliBrowserPage),
+})
+export type CliBrowserSpace = z.infer<typeof CliBrowserSpace>
+export const CliBrowserResult = z.object({
+  /** 연 페이지의 이름(open). */
+  page: z.string().optional(),
+  receipt: BrowserReceipt,
+  space: CliBrowserSpace,
+})
+export type CliBrowserResult = z.infer<typeof CliBrowserResult>

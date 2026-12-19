@@ -1,6 +1,40 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
+const FIXTURES: Record<string, string> = {
+  '/form': `<!doctype html><title>가입</title><form onsubmit="event.preventDefault();
+      const d=new FormData(this);out.textContent='저장했습니다 '+JSON.stringify([...d].map(([k,v])=>[k,v.name??v]))">
+    <label>이름 <input name=name></label><label>암호 <input name=pw type=password></label>
+    <label>소개 <textarea name=bio></textarea></label><label>날짜 <input name=day type=date></label>
+    <label>요금 <select name=plan><option value=f>무료<option value=p>유료 요금</select></label>
+    <label><input name=ok type=checkbox> 동의</label><label>사진 <input name=file type=file></label>
+    <div id=rich contenteditable role=textbox aria-label=메모 style="border:1px solid">예전</div>
+    <button>저장</button></form><p id=out></p>`,
+  '/deep': `<!doctype html><title>깊은 곳</title><body style="height:3000px">
+    <iframe title=같은 src="/inner?same" style="margin-top:40px;border:5px solid"></iframe>
+    <iframe title=다른 src="OTHER/inner?other" style="border:7px solid;padding:3px"></iframe><x-box></x-box>
+    <button style="position:absolute;top:2500px" onclick="document.title='먼 곳 누름'">먼 곳</button>
+    <script>customElements.define('x-box',class extends HTMLElement{connectedCallback(){
+      this.attachShadow({mode:'open'}).innerHTML='<button id=sh>그늘</button>'
+      this.shadowRoot.querySelector('button').onclick=()=>document.title='그늘 누름'}})</script>`,
+  '/inner': `<!doctype html><body style="height:1200px"><input aria-label=안칸><button style="margin-top:500px;display:block"
+    onclick="this.textContent='안쪽 눌림 '+event.isTrusted">안쪽</button>`,
+  '/tricky': `<!doctype html><title>까다로움</title><button style="position:absolute;top:10px;left:10px">덮임</button>
+    <div id=cover style="position:absolute;top:0;left:0;width:200px;height:60px;background:#ccc">덮개</div>
+    <div style="margin-top:100px"><button disabled>꺼짐</button><button>같은 이름</button><button>같은 이름</button>
+    <button onclick="setTimeout(()=>document.body.insertAdjacentHTML('beforeend','<button>늦게 온 것</button>'),600)">불러오기</button>
+    <button onclick="alert('정말?');document.title='답함'">알림</button>
+    <button onclick="document.title=confirm('지울까요')?'지움':'안 지움'">확인</button>
+    <button onclick="window.open('/form')">새 창</button><a href="/form">이동</a>
+    <button onclick="this.remove()">사라짐</button><button onclick="print();document.title='인쇄 뒤'">인쇄</button>
+    <button onclick="getSelection().selectAllChildren(document.body);document.title='복사 '+document.execCommand('copy')">복사</button>
+    <label>파일 <input type=file></label><input aria-label=칸 oninput="document.title='칸 '+this.value" onkeydown="if(event.key==='Enter')document.title='엔터'">
+    <div id=d draggable=true ondragstart="event.dataTransfer.setData('text','42')">끌 것</div>
+    <div id=z role=region aria-label=놓을곳 style="height:60px;background:#eee" ondragover="event.preventDefault()"
+      ondrop="event.preventDefault();this.textContent='놓음 '+event.dataTransfer.getData('text')"></div></div>`,
+  '/many': `<!doctype html><title>많음</title>${Array.from({ length: 1000 }, (_, i) => `<button>버튼 ${i}</button>`).join('')}`,
+}
+
 /** 브라우저 시험용 로컬 사이트. 외부 사이트에 기대지 않는다. */
 export async function startSite(): Promise<{ url: string; hits: string[]; open(): number; close(): Promise<void> }> {
   const hits: string[] = []
@@ -8,6 +42,12 @@ export async function startSite(): Promise<{ url: string; hits: string[]; open()
   const server: Server = createServer((req, res) => {
     const u = new URL(req.url ?? '/', 'http://x')
     hits.push(u.pathname + u.search)
+    const fixed = FIXTURES[u.pathname]
+    if (fixed) {
+      const other = `http://localhost:${(server.address() as AddressInfo).port}`
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(fixed.replaceAll('OTHER', other))
+      return
+    }
     if (u.pathname === '/redirect') {
       res.writeHead(302, { location: u.searchParams.get('to') ?? '/' }).end()
       return

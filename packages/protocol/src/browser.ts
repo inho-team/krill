@@ -17,8 +17,35 @@ export type BrowserPage = {
   background?: true
 }
 
-/** 내 탭 전체. 에이전트 공간은 담지 않는다. */
-export type BrowserSnapshot = { available: boolean; pages: BrowserPage[] }
+/** 에이전트가 만든 공간. 로컬 창에만 보낸다. */
+export type BrowserSpaceView = {
+  id: string
+  name: string
+  /** interrupted: krill을 끄면서 끝난 공간. 이어서 실행하지 않는다. */
+  state: 'agent' | 'interrupted'
+  /** 지금 스크립트를 실행하는 중인지. */
+  running: boolean
+  ticket?: string
+  /** 세션이나 티켓으로 찾은 팀원 이름. */
+  who?: string
+  pages: BrowserPage[]
+  last?: BrowserActivity
+}
+/** 마지막 동작. 적은 글과 전체 주소는 담지 않는다. */
+export type BrowserActivity = {
+  at: number
+  do: string
+  pageId?: string
+  /** 주소의 호스트. */
+  site?: string
+  /** 실패한 이유의 코드. */
+  error?: string
+  /** 마지막으로 누른 자리(페이지 좌표). */
+  point?: { x: number; y: number }
+}
+
+/** 내 탭 전체와 에이전트 공간. */
+export type BrowserSnapshot = { available: boolean; pages: BrowserPage[]; spaces: BrowserSpaceView[] }
 
 /** 로컬 창에만 보낸다(폰에는 내 탭을 보내지 않는다). */
 export type BrowserServerMessage = { v: 1; type: 'browser.changed' } & BrowserSnapshot

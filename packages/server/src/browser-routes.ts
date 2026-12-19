@@ -1,26 +1,29 @@
 import { BrowserAddress, type ApiError } from '@krill/protocol'
 import type { Context, Hono } from 'hono'
 import { BrowserError } from './browser-url.js'
+import type { BrowserAgents } from './browser-agent.js'
 import type { BrowserService } from './browser.js'
 import { toApiError } from './http.js'
 
-const STATUS: Record<BrowserError['code'], 400 | 404 | 409 | 503> = {
+export const BROWSER_STATUS: Record<BrowserError['code'], 400 | 404 | 409 | 503> = {
   bad_url: 400,
   blocked_url: 400,
   page_closed: 404,
   space_closed: 404,
   limit_reached: 409,
+  busy: 409,
+  run_ended: 409,
   browser_unavailable: 503,
 }
 
-/** 내 브라우저 탭. 로컬 서버에만 붙인다(외부 포트에는 없다). 바뀐 목록은 WebSocket으로 간다. */
-export function mountBrowserRoutes(app: Hono, browser: BrowserService): void {
-  const run = (c: Context, fn: () => object | void) => {
+/** 내 브라우저 탭과 에이전트 공간 끝내기. 로컬 서버에만 붙인다(외부 포트에는 없다). 바뀐 목록은 WebSocket으로 간다. */
+export function mountBrowserRoutes(app: Hono, browser: BrowserService, agents: BrowserAgents): void {
+  const run = async (c: Context, fn: () => object | void | Promise<void>) => {
     try {
-      return c.json(fn() ?? { ok: true })
+      return c.json((await fn()) ?? { ok: true })
     } catch (e) {
       if (e instanceof BrowserError)
-        return c.json({ code: e.code, message: e.message } satisfies ApiError, STATUS[e.code])
+        return c.json({ code: e.code, message: e.message } satisfies ApiError, BROWSER_STATUS[e.code])
       const { status, body } = toApiError(e)
       return c.json(body, status)
     }
@@ -37,4 +40,5 @@ export function mountBrowserRoutes(app: Hono, browser: BrowserService): void {
   app.post(`${pages}/:id/back`, (c) => run(c, () => browser.back(id(c))))
   app.post(`${pages}/:id/reload`, (c) => run(c, () => browser.reload(id(c))))
   app.delete(`${pages}/:id`, (c) => run(c, () => browser.closePage(id(c))))
+  app.delete('/api/v1/browser/spaces/:id', (c) => run(c, () => agents.finish(id(c))))
 }

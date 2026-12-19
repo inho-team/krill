@@ -23,6 +23,8 @@ type Page = {
   placed: boolean
   /** 주소 줄에서 옮긴 뒤 아직 놓이지 않았으면, 놓일 때 초점을 준다. */
   wantsFocus?: boolean
+  /** 에이전트 페이지가 CDP 명령을 받을 수 있게 되는 때. */
+  ready?: Promise<void>
   /** 사용자가 마지막으로 누른 시각과, 그 누름으로 새 창을 열었는지. */
   input: { at: number; popup: boolean }
 }
@@ -249,7 +251,7 @@ export function createBrowserHost(opts: {
         nodeIntegration: false,
         // 뒤에서 열리거나 옮겨 가는 페이지가 내 입력 초점을 가져가지 않게 한다.
         focusOnNavigation: false,
-        ...(p.owner === 'agent' ? { backgroundThrottling: false, disableDialogs: true } : { safeDialogs: true }),
+        ...(p.owner === 'agent' ? { backgroundThrottling: false } : { safeDialogs: true }),
       },
     })
     view.setBackgroundColor('#ffffff')
@@ -258,6 +260,9 @@ export function createBrowserHost(opts: {
     const page: Page = { ...p, view, placed: false, input: { at: 0, popup: false } }
     pages.set(p.id, page)
     if (p.owner === 'agent') {
+      // 경고 창은 사용자 화면에 띄우지 않고 CDP로 답한다. 빼지 않으면 Electron이 창을 연다.
+      view.webContents.removeAllListeners('-run-dialog')
+      view.webContents.debugger.attach('1.3')
       view.setBounds({ x: 0, y: 0, ...AGENT_SIZE })
       agentStage().contentView.addChildView(view)
     }
@@ -308,7 +313,12 @@ export function createBrowserHost(opts: {
       events?.state(p.id, { url, title: '', error: { code, text }, canGoBack: wc.navigationHistory.canGoBack() })
     })
     wc.on('render-process-gone', (_e, d) => {
-      if (d.reason !== 'clean-exit')
+      // 멈춘 에이전트 페이지는 닫아, 기다리던 동작이 바로 실패하게 한다.
+      if (p.owner === 'agent' && d.reason !== 'clean-exit') {
+        forget(p)
+        wc.close()
+        events?.closed(p.id)
+      } else if (d.reason !== 'clean-exit')
         events?.state(p.id, { loading: false, error: { code: d.exitCode, text: `renderer ${d.reason}` } })
     })
     // 떠나기를 막는 페이지: 내 탭은 묻고, 에이전트 페이지는 그냥 떠난다.
@@ -366,7 +376,9 @@ export function createBrowserHost(opts: {
       // 빈 새 탭은 읽지 않는다. 늦게 끝난 about:blank가 바로 적은 주소를 덮고, 뒤로 가기에도 남는다.
       if (owner === 'user' && url === 'about:blank') return events?.state(pageId, { loading: false })
       // 실패는 did-fail-load로 알린다.
-      void p.view.webContents.loadURL(url).catch(() => {})
+      const loading = p.view.webContents.loadURL(url).catch(() => {})
+      // 아무 문서도 열지 않은 페이지는 CDP 명령에 답하지 않는다(2단계 시험).
+      if (owner === 'agent') p.ready = loading
     },
     navigate: (pageId, url) => {
       const wc = live(pageId)
@@ -383,6 +395,21 @@ export function createBrowserHost(opts: {
       if (!p) return
       forget(p)
       if (!p.view.webContents.isDestroyed()) p.view.webContents.close()
+    },
+    cdp: async (pageId) => {
+      const p = pages.get(pageId)
+      if (p?.owner !== 'agent') throw new Error(`에이전트 페이지가 아니다: ${pageId}`)
+      await p.ready
+      const { debugger: dbg } = p.view.webContents
+      return {
+        send: (method, params = {}, sessionId) => dbg.sendCommand(method, params, sessionId),
+        on: (listener) => {
+          const on = (_e: unknown, method: string, params: unknown, sessionId: string) =>
+            listener(method, params, sessionId || undefined)
+          dbg.on('message', on)
+          return () => void dbg.off('message', on)
+        },
+      }
     },
     dropSpace: async (spaceId) => {
       const known = sessions.get(spaceId)

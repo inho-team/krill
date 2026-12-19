@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import type { BrowserPage, BrowserSnapshot } from '@krill/protocol'
+import type { Cdp } from '@krill/browser'
+import type { BrowserPage, BrowserSnapshot, BrowserSpaceView } from '@krill/protocol'
 import { BrowserError, isAllowedRequest, parseAddress } from './browser-url.js'
 
 /** 페이지를 실제로 띄우는 쪽(Electron). 공간과 한도는 모르고 시키는 일만 한다. */
@@ -11,6 +12,8 @@ export interface BrowserHost {
   back(pageId: string): void
   reload(pageId: string): void
   close(pageId: string): void
+  /** 에이전트 페이지의 CDP 통로. 페이지가 명령을 받을 수 있을 때 끝난다. 내 페이지는 거절한다. */
+  cdp(pageId: string): Promise<Cdp>
   /** 공간의 로그인 저장소와 받은 파일을 지운다. 페이지를 모두 닫은 뒤 부른다. */
   dropSpace(spaceId: string): Promise<void>
 }
@@ -37,11 +40,16 @@ const MAX_PAGES: Record<BrowserOwner, number> = { user: 20, agent: 5 }
 /** 페이지가 떠 있는 에이전트 공간의 최대 수. 하나에 80~90MB쯤 든다(0단계 측정). */
 const MAX_AGENT_SPACES = 4
 
-/** 공간과 페이지의 유일한 기준. 내 탭이 바뀌면 'pages'를 낸다. */
+/**
+ * 공간과 페이지의 유일한 기준. 바뀌면 'pages'를 낸다.
+ * 에이전트 공간에서는 새 창('agentPopup')과 스스로 닫힌 페이지('agentClosed')도 알린다.
+ */
 export class BrowserService extends EventEmitter {
   private readonly me: Space = { id: 'me', owner: 'user', name: '', seq: 0, pages: new Map() }
   private readonly spaces = new Map<string, Space>([['me', this.me]])
   private closing = false
+  /** 에이전트 공간을 화면에 보일 모양으로. BrowserAgents가 넣는다. */
+  views: () => BrowserSpaceView[] = () => []
   /** 마지막으로 저장한 탭 주소. 제목만 바뀔 때는 다시 쓰지 않는다. */
   private saved = ''
 
@@ -60,7 +68,9 @@ export class BrowserService extends EventEmitter {
       popup: (openerId, url, background) => this.onPopup(openerId, url, background),
       closed: (id) => {
         const space = this.spaceOf(id)
-        if (space) this.remove(space, id)
+        if (!space) return
+        this.remove(space, id)
+        if (space.owner === 'agent') this.emit('agentClosed', id)
       },
       allows: (url) => isAllowedRequest(url, opts.krillPorts()),
     })
@@ -75,7 +85,7 @@ export class BrowserService extends EventEmitter {
   }
 
   snapshot(): BrowserSnapshot {
-    return { available: !!this.opts.host, pages: [...this.me.pages.values()] }
+    return { available: !!this.opts.host, pages: [...this.me.pages.values()], spaces: this.views() }
   }
 
   openMine(address: string): BrowserPage {
@@ -85,7 +95,7 @@ export class BrowserService extends EventEmitter {
   navigate(pageId: string, address: string): void {
     const page = this.mine(pageId)
     const url = this.address(address)
-    if (page.sleeping) return this.wake(page, url)
+    if (page.sleeping) return this.wake(this.me, page, url)
     // 느린 페이지도 바로 새 주소와 읽는 중을 보인다. 이동이 끝나면 호스트가 실제 주소를 알린다.
     this.onState(pageId, { url, loading: true, error: null })
     this.host().navigate(pageId, url)
@@ -99,7 +109,7 @@ export class BrowserService extends EventEmitter {
   /** 새로고침. 잠든 탭이면 연다. */
   reload(pageId: string): void {
     const page = this.mine(pageId)
-    if (page.sleeping) return this.wake(page, page.url)
+    if (page.sleeping) return this.wake(this.me, page)
     this.host().reload(pageId)
   }
 
@@ -116,14 +126,61 @@ export class BrowserService extends EventEmitter {
     return { id }
   }
 
+  /** 에이전트 페이지를 빈 채로 띄운다. 주소로 옮기는 일은 CDP로 한다(실패 이유를 알기 위해). */
   openPage(spaceId: string, address: string): BrowserPage {
     return this.openIn(this.agentSpace(spaceId), address)
+  }
+
+  pagesOf(spaceId: string): BrowserPage[] {
+    return [...this.agentSpace(spaceId).pages.values()]
+  }
+
+  closeAgentPage(spaceId: string, pageId: string): void {
+    const space = this.agentSpace(spaceId)
+    const page = space.pages.get(pageId)
+    if (!page) throw new BrowserError('page_closed', `닫혔거나 없는 페이지다: ${pageId}`)
+    this.remove(space, pageId)
+    if (!page.sleeping) this.host().close(pageId)
+  }
+
+  /** 쉬는 공간의 페이지를 내리고 주소와 제목만 남긴다. */
+  sleepSpace(spaceId: string): void {
+    const space = this.agentSpace(spaceId)
+    for (const [id, page] of space.pages) {
+      if (page.sleeping) continue
+      const { error: _, ...rest } = page
+      space.pages.set(id, { ...rest, loading: false, canGoBack: false, sleeping: true })
+      this.host().close(id)
+    }
+    this.changed(space)
+  }
+
+  /** 내렸던 페이지를 빈 채로 다시 띄운다. */
+  wakePage(spaceId: string, pageId: string): void {
+    const space = this.agentSpace(spaceId)
+    this.checkSpaces(space)
+    this.wake(space, space.pages.get(pageId)!)
+  }
+
+  /** 에이전트가 적은 주소를 확인한다. */
+  checkAddress(text: string): string {
+    return this.address(text)
+  }
+
+  cdp(pageId: string): Promise<Cdp> {
+    return this.host().cdp(pageId)
+  }
+
+  /** 화면에 다시 알린다(실행 상태처럼 페이지 밖의 것이 바뀌었을 때). */
+  refresh(): void {
+    if (!this.closing) this.emit('pages', this.snapshot())
   }
 
   async closeSpace(spaceId: string): Promise<void> {
     const space = this.agentSpace(spaceId)
     this.spaces.delete(spaceId)
-    for (const id of space.pages.keys()) this.host().close(id)
+    for (const [id, page] of space.pages) if (!page.sleeping) this.host().close(id)
+    this.refresh()
     await this.host().dropSpace(spaceId)
   }
 
@@ -170,7 +227,7 @@ export class BrowserService extends EventEmitter {
     const url = this.address(address)
     this.checkLimit(space)
     const page = this.add(space, { url, loading: true })
-    host.open({ pageId: page.id, spaceId: space.id, owner: space.owner, url })
+    host.open({ pageId: page.id, spaceId: space.id, owner: space.owner, url: startUrl(space, url) })
     return space.pages.get(page.id) ?? page
   }
 
@@ -178,8 +235,13 @@ export class BrowserService extends EventEmitter {
     const max = MAX_PAGES[space.owner]
     if (space.pages.size >= max)
       throw new BrowserError('limit_reached', `한 공간에는 페이지를 ${max}개까지 열 수 있다. 쓰지 않는 것을 닫는다.`)
-    if (space.owner === 'user' || space.pages.size > 0) return
-    const busy = [...this.spaces.values()].filter((s) => s.owner === 'agent' && s.pages.size > 0).length
+    this.checkSpaces(space)
+  }
+
+  private checkSpaces(space: Space): void {
+    const awake = (s: Space) => [...s.pages.values()].some((p) => !p.sleeping)
+    if (space.owner === 'user' || awake(space)) return
+    const busy = [...this.spaces.values()].filter((s) => s.owner === 'agent' && awake(s)).length
     if (busy >= MAX_AGENT_SPACES)
       throw new BrowserError(
         'limit_reached',
@@ -194,11 +256,11 @@ export class BrowserService extends EventEmitter {
     return page
   }
 
-  private wake(page: BrowserPage, url: string): void {
+  private wake(space: Space, page: BrowserPage, url = page.url): void {
     const { sleeping: _, ...rest } = page
-    this.me.pages.set(page.id, { ...rest, url, loading: true })
-    this.host().open({ pageId: page.id, spaceId: 'me', owner: 'user', url })
-    this.changed(this.me)
+    space.pages.set(page.id, { ...rest, url, loading: true })
+    this.host().open({ pageId: page.id, spaceId: space.id, owner: space.owner, url: startUrl(space, url) })
+    this.changed(space)
   }
 
   private remove(space: Space, pageId: string): void {
@@ -223,14 +285,17 @@ export class BrowserService extends EventEmitter {
       // blob은 연 페이지가 만든 문서다(영수증·PDF). 내용은 그 사이트의 것이라 그대로 연다.
       const url = /^blob:https?:/.test(raw) ? raw : this.address(raw || 'about:blank')
       this.checkLimit(space)
-      return this.add(space, { url, loading: true, openerId, ...(background ? { background: true } : {}) }).id
+      const { id } = this.add(space, { url, loading: true, openerId, ...(background ? { background: true } : {}) })
+      if (space.owner === 'agent') this.emit('agentPopup', openerId, id)
+      return id
     } catch {
       return undefined
     }
   }
 
   private changed(space: Space): void {
-    if (space.owner !== 'user' || this.closing) return
+    if (this.closing) return
+    if (space.owner === 'agent') return this.refresh()
     const urls = [...space.pages.values()].map((p) => p.url).filter((u) => /^https?:/.test(u))
     const text = JSON.stringify(urls)
     if (text !== this.saved) {
@@ -240,3 +305,6 @@ export class BrowserService extends EventEmitter {
     this.emit('pages', this.snapshot())
   }
 }
+
+/** 에이전트 페이지는 빈 채로 띄운 뒤 CDP로 옮긴다. */
+const startUrl = (space: Space, url: string) => (space.owner === 'agent' ? 'about:blank' : url)
