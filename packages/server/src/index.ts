@@ -1,6 +1,7 @@
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
 import { getRequestListener } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { AgentRelay } from './agent-relay.js'
@@ -14,6 +15,8 @@ import { openStore } from './store.js'
 import { TeamsService } from './teams.js'
 import { TicketsService } from './tickets.js'
 import { WorkflowsService } from './workflows.js'
+import { WorkflowEngine, type TicketEvent } from './workflow-engine.js'
+import { composeFirstMessage } from '@krill/protocol'
 import { TerminalRelay } from './terminal-relay.js'
 import { RemoteAccess } from './remote.js'
 import { createTailscale, systemTailscaleExec, type TailscaleExec } from './tailscale.js'
@@ -70,13 +73,6 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     workflows.dropOwner('member', id)
   })
   teams.on('teamDeleted', (id: string) => workflows.dropOwner('team', id))
-  const runner = {
-    start: () => {
-      throw new Error('실행기가 아직 없다')
-    },
-    decide: () => {},
-    cancel: () => {},
-  }
   const relay = new TerminalRelay({
     deps,
     connection: (id) => hosts.connection(id),
@@ -94,6 +90,41 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     clientId: KRILL_CLIENT_ID,
     log,
   })
+  const runner = new WorkflowEngine({
+    workflows,
+    tickets,
+    teams,
+    agents: {
+      // 묶인 세션이 살아 있으면 거기에 보내고, 아니면 새 세션(첫 메시지에 지시문)을 만들어 묶는다.
+      dispatch: async (member, ref, text) => {
+        const b = member.session
+        if (b && watcher.find(b.hostId, b.sessionId)) {
+          await agents.send(b.hostId, b.sessionId, text)
+          return { hostId: b.hostId, sessionId: b.sessionId }
+        }
+        if (!ref) throw new Error(`${member.name}에게 쓸 팀 기본 스페이스가 없다`)
+        const { sessionId, fence } = await deps.createAgentSession(hosts.connection(ref.hostId), {
+          worktreeId: ref.worktreeId,
+          agent: member.engine,
+          text: composeFirstMessage(member.instructions, text),
+          ...(member.model ? { model: member.model } : {}),
+        })
+        agents.setFence(ref.hostId, sessionId, fence)
+        teams.bindSession(member.id, { ...ref, sessionId })
+        return { hostId: ref.hostId, sessionId }
+      },
+      status: (hostId, sessionId) => watcher.find(hostId, sessionId)?.status,
+    },
+    newId: () => randomUUID(),
+    now: Date.now,
+    fetch,
+    log,
+  })
+  runner.recover()
+  tickets.on('ticketEvent', (ev: TicketEvent) => runner.onTicket(ev))
+  watcher.on('agents', () => runner.onAgents())
+  const ticker = setInterval(() => runner.tick(Date.now()), 15_000)
+  ticker.unref()
   const phoneFit = new PhoneFit({
     resize: (hostId, terminalId, size) =>
       deps.resizeForClient(hosts.connection(hostId), terminalId, PHONE_CLIENT_ID, size),
@@ -157,6 +188,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     url: `http://127.0.0.1:${port}`,
     port,
     close: async () => {
+      clearInterval(ticker)
       await phoneFit.closeAll()
       await external.close()
       watcher.stopAll()

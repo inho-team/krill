@@ -125,3 +125,85 @@ test('붙는 화면은 워크플로우 스냅샷을 받는다', async () => {
   expect(snap && 'workflows' in snap && snap.workflows).toHaveLength(1)
   ws.close()
 })
+
+test('켜 둔 워크플로우: 티켓을 In progress로 옮기면 팀원 세션을 만들고, 일을 마치면 티켓을 Review로 옮긴다', async () => {
+  const t = await rig()
+  const host = (await (
+    await fetch(`${t.server.url}/api/v1/hosts`, {
+      method: 'POST',
+      headers: { ...t.auth, 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'mini', pairingCode: 'orca://pair?x' }),
+    })
+  ).json()) as { id: string }
+  const m = (await t.req('POST', '/api/v1/members', { name: '서하', engine: 'claude', instructions: 'You are 서하.' }))
+    .body.members[0]!
+  const team = (
+    await t.req('POST', '/api/v1/teams', {
+      name: 'Rel',
+      color: 'purple',
+      memberIds: [m.id],
+      defaultSpace: { hostId: host.id, worktreeId: 'wt-1' },
+    })
+  ).body.teams[0]!
+  const wf = (await t.req('POST', '/api/v1/workflows/ensure', { scope: 'team', ownerId: team.id })).body.workflows[0]!
+  const node = (id: string, kind: string, config: object) => ({ id, kind, title: id, sub: '', x: 0, y: 0, config })
+  await t.req('PUT', `/api/v1/workflows/${wf.id}`, {
+    name: 'Flow',
+    nodes: [
+      node('a', 'trigger.ticket', { event: 'status', status: 'progress' }),
+      node('b', 'agent.assign', { who: 'assignee', instructions: '{{ticket.key}} · {{ticket.title}}' }),
+      node('c', 'action.status', { status: 'review' }),
+    ],
+    edges: [
+      { id: 'e1', from: 'a', to: 'b' },
+      { id: 'e2', from: 'b', to: 'c' },
+    ],
+  })
+  await t.req('POST', `/api/v1/workflows/${wf.id}/on`, { on: true })
+  const tk = (await t.req('POST', '/api/v1/tickets', { title: 'Fix login', assigneeId: m.id })).body as unknown as {
+    tickets: { id: string; status: string }[]
+  }
+  await t.req('PATCH', `/api/v1/tickets/${tk.tickets[0]!.id}`, { status: 'progress' })
+  for (let i = 0; i < 100 && !t.fake.agentCalls.some((c) => c.method === 'create'); i++)
+    await new Promise((r) => setTimeout(r, 10))
+  expect(t.fake.agentCalls.find((c) => c.method === 'create')?.args).toEqual([
+    { worktreeId: 'wt-1', agent: 'claude', text: 'You are 서하.\n\nKRL-1 · Fix login' },
+  ])
+  for (let i = 0; i < 100 && t.fake.statusSubs.length === 0; i++) await new Promise((r) => setTimeout(r, 10))
+  const sink = t.fake.statusSubs[0]!.sink
+  const sum = (status: 'working' | 'idle') => ({
+    hostId: host.id,
+    sessionId: 'sess-new',
+    worktreeId: 'wt-1',
+    agent: 'claude',
+    status,
+    title: 'x',
+    updatedAt: Date.now(),
+  })
+  sink.onStatus(sum('working'))
+  sink.onStatus(sum('idle'))
+  const after = async () => (await t.req('GET', '/api/v1/tickets')).body as unknown as { tickets: { status: string }[] }
+  for (let i = 0; i < 100 && (await after()).tickets[0]!.status !== 'review'; i++)
+    await new Promise((r) => setTimeout(r, 10))
+  expect((await after()).tickets[0]!.status).toBe('review')
+  const runs = (await t.req('GET', '/api/v1/workflows')).body.runs
+  expect(runs.map((r) => [r.status, r.trigger])).toEqual([['done', 'KRL-1 · status']])
+})
+
+test('Test run과 사람 결정 REST', async () => {
+  const t = await rig()
+  const team = (await t.req('POST', '/api/v1/teams', { name: 'Rel', color: 'purple' })).body.teams[0]!
+  const wf = (await t.req('POST', '/api/v1/workflows/ensure', { scope: 'team', ownerId: team.id })).body.workflows[0]!
+  const node = (id: string, kind: string) => ({ id, kind, title: id, sub: '', x: 0, y: 0, config: {} })
+  await t.req('PUT', `/api/v1/workflows/${wf.id}`, {
+    name: 'Flow',
+    nodes: [node('a', 'trigger.manual'), node('h', 'human.check')],
+    edges: [{ id: 'e1', from: 'a', to: 'h' }],
+  })
+  const run = (await t.req('POST', `/api/v1/workflows/${wf.id}/run`)).body.runs[0]!
+  expect(run.status).toBe('waiting')
+  expect((await t.req('POST', `/api/v1/runs/${run.id}/decide`, { option: 'Nope' })).status).toBe(400)
+  const done = (await t.req('POST', `/api/v1/runs/${run.id}/decide`, { option: 'Approve' })).body.runs[0]!
+  expect(done.status).toBe('done')
+  expect((await t.req('POST', '/api/v1/runs/nope/cancel')).status).toBe(404)
+})

@@ -1,0 +1,433 @@
+import type {
+  AgentStatus,
+  Member,
+  Team,
+  Ticket,
+  TicketPatch,
+  Workflow,
+  WorkflowEdge,
+  WorkflowNode,
+} from '@krill/protocol'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { WorkflowEngine, type AgentPort, type TicketEvent } from '../src/workflow-engine.js'
+import { WorkflowsService } from '../src/workflows.js'
+
+beforeEach(() => vi.useFakeTimers())
+afterEach(() => vi.useRealTimers())
+
+const flush = async () => {
+  for (let i = 0; i < 5; i++) await Promise.resolve()
+}
+
+function member(id: string, session?: Member['session']): Member {
+  return {
+    id,
+    name: id,
+    color: '#D0694A',
+    role: '',
+    engine: 'claude',
+    personality: { tone: 'polite', reporting: 'brief', whenStuck: 'ask', workStyle: 35, traits: [] },
+    instructions: '',
+    createdAt: 0,
+    ...(session ? { session } : {}),
+  }
+}
+
+function team(over: Partial<Team> = {}): Team {
+  return {
+    id: 't1',
+    name: 'T',
+    color: 'purple',
+    owns: '',
+    memberIds: ['m1', 'm2'],
+    leadId: null,
+    defaultSpace: { hostId: 'h', worktreeId: 'wt' },
+    pickUp: 'label',
+    workflow: 'blank',
+    createdAt: 0,
+    ...over,
+  }
+}
+
+const n = (id: string, kind: WorkflowNode['kind'], config: Record<string, unknown> = {}): WorkflowNode => ({
+  id,
+  kind,
+  title: id,
+  sub: '',
+  x: 0,
+  y: 0,
+  config,
+})
+const e = (from: string, to: string, label?: string): WorkflowEdge => ({
+  id: `${from}-${to}`,
+  from,
+  to,
+  ...(label ? { label } : {}),
+})
+
+function rig(opts: { teams?: Team[]; members?: Member[] } = {}) {
+  const docs = new Map<string, unknown>()
+  const store = {
+    listDocs: (kind: string) => [...docs.entries()].filter(([k]) => k.startsWith(`${kind}:`)).map(([, v]) => v),
+    saveDoc: (kind: string, id: string, v: unknown) => void docs.set(`${kind}:${id}`, v),
+    deleteDoc: (kind: string, id: string) => void docs.delete(`${kind}:${id}`),
+  }
+  const teams = opts.teams ?? [team()]
+  const members = opts.members ?? [member('m1'), member('m2')]
+  let ids = 0
+  const workflows = new WorkflowsService(
+    store,
+    { team: () => ({ workflow: 'blank', memberIds: [] }), member: () => ({}), people: () => [] },
+    () => 0,
+    () => `w${++ids}`,
+  )
+  const tickets = new Map<string, Ticket>()
+  const patches: [string, TicketPatch, string | undefined][] = []
+  const statuses = new Map<string, AgentStatus>()
+  const sent: { member: string; ref: unknown; text: string }[] = []
+  const agents: AgentPort = {
+    dispatch: async (m, ref, text) => {
+      sent.push({ member: m.id, ref, text })
+      return { hostId: 'h', sessionId: `s-${m.id}` }
+    },
+    status: (h, s) => statuses.get(s),
+  }
+  const notices: string[] = []
+  const engine = new WorkflowEngine({
+    workflows,
+    tickets: {
+      find: (id) => tickets.get(id),
+      patch: (id, p, by) => {
+        patches.push([id, p, by])
+        const t = tickets.get(id)!
+        tickets.set(id, { ...t, ...p } as Ticket)
+      },
+    },
+    teams: { snapshot: () => ({ teams, members }) },
+    agents,
+    newId: () => `r${++ids}`,
+    now: () => Date.now(),
+    fetch: vi.fn(async () => new Response('{}', { status: 200 })) as unknown as typeof fetch,
+    log: () => {},
+  })
+  workflows.on('notice', (t: string) => notices.push(t))
+  const add = (nodes: WorkflowNode[], edges: WorkflowEdge[], scope: Workflow['scope'] = 'team', ownerId = 't1') => {
+    const snap = workflows.ensure(scope, ownerId)
+    const wf = snap.workflows.find((w) => w.ownerId === ownerId)!
+    workflows.save(wf.id, { name: 'x', nodes, edges })
+    workflows.setOn(wf.id, true)
+    return wf.id
+  }
+  const ticket = (over: Partial<Ticket> = {}): Ticket => {
+    const t: Ticket = {
+      id: 'k1',
+      number: 7,
+      title: 'Fix login',
+      body: 'details',
+      tag: 'bug',
+      status: 'todo',
+      assigneeId: 'm1',
+      link: '',
+      order: 0,
+      createdAt: 0,
+      updatedAt: 0,
+      ...over,
+    }
+    tickets.set(t.id, t)
+    return t
+  }
+  const fire = (ev: TicketEvent) => engine.onTicket(ev)
+  /** 세션이 일하다 쉬게 만든다. */
+  const finish = async (sessionId: string) => {
+    statuses.set(sessionId, 'working')
+    engine.onAgents()
+    statuses.set(sessionId, 'idle')
+    engine.onAgents()
+    await flush()
+  }
+  const runs = () => workflows.snapshot().runs
+  return { engine, workflows, add, ticket, fire, finish, runs, sent, patches, notices, statuses, tickets }
+}
+
+test('티켓이 In progress로 가면 맞는 워크플로우가 돌고, 에이전트는 일을 마쳐야 다음으로 간다', async () => {
+  const r = rig()
+  r.add(
+    [
+      n('a', 'trigger.ticket', { event: 'status', status: 'progress' }),
+      n('b', 'agent.assign', { who: 'assignee', instructions: '{{ticket.key}} · {{ticket.title}}' }),
+      n('c', 'action.status', { status: 'review' }),
+    ],
+    [e('a', 'b'), e('b', 'c')],
+  )
+  const t = r.ticket({ status: 'progress' })
+  r.fire({ kind: 'status', ticket: t })
+  await flush()
+  expect(r.sent).toEqual([{ member: 'm1', ref: { hostId: 'h', worktreeId: 'wt' }, text: 'KRL-7 · Fix login' }])
+  expect(r.runs()[0]).toMatchObject({ status: 'running', ticketId: 'k1', steps: { a: 'done', b: 'running' } })
+  // 일을 시작하기 전의 쉼은 끝이 아니다.
+  r.statuses.set('s-m1', 'idle')
+  r.engine.onAgents()
+  expect(r.runs()[0]!.steps.b).toBe('running')
+  await r.finish('s-m1')
+  expect(r.runs()[0]).toMatchObject({ status: 'done', steps: { a: 'done', b: 'done', c: 'done' } })
+  expect(r.patches[0]?.[1]).toEqual({ status: 'review' })
+})
+
+test('조건이 맞지 않는 사건이나 꺼진 워크플로우는 돌지 않는다', async () => {
+  const r = rig()
+  const id = r.add([n('a', 'trigger.ticket', { event: 'status', status: 'progress', tag: 'release' })], [])
+  r.fire({ kind: 'status', ticket: r.ticket({ status: 'progress', tag: 'bug' }) })
+  r.fire({ kind: 'created', ticket: r.ticket({ status: 'progress', tag: 'release' }) })
+  r.workflows.setOn(id, false)
+  r.fire({ kind: 'status', ticket: r.ticket({ status: 'progress', tag: 'Release' }) })
+  await flush()
+  expect(r.runs()).toEqual([])
+})
+
+test('실행이 바꾼 티켓 사건은 같은 워크플로우를 다시 부르지 않는다', async () => {
+  const r = rig()
+  const id = r.add(
+    [n('a', 'trigger.ticket', { event: 'status' }), n('b', 'action.status', { status: 'review' })],
+    [e('a', 'b')],
+  )
+  r.fire({ kind: 'status', ticket: r.ticket({ status: 'progress' }) })
+  await flush()
+  const by = r.patches[0]![2]!
+  r.fire({ kind: 'status', ticket: r.tickets.get('k1')!, by })
+  await flush()
+  expect(r.runs().filter((x) => x.workflowId === id)).toHaveLength(1)
+})
+
+test('Human check는 결정을 기다리고 Reject면 reject 선으로 간다', async () => {
+  const r = rig()
+  r.add(
+    [
+      n('a', 'trigger.manual'),
+      n('h', 'human.check', { prompt: 'Ship it?' }),
+      n('ok', 'action.notify', { text: 'shipped' }),
+      n('no', 'action.notify', { text: 'rejected' }),
+    ],
+    [e('a', 'h'), e('h', 'ok', 'Approve'), e('h', 'no', 'Reject')],
+  )
+  const wf = r.workflows.list()[0]!
+  r.engine.start(wf.id)
+  await flush()
+  const run = r.runs()[0]!
+  expect(run).toMatchObject({
+    status: 'waiting',
+    need: { nodeId: 'h', prompt: 'Ship it?', options: ['Approve', 'Reject'] },
+  })
+  expect(() => r.engine.decide(run.id, 'Maybe')).toThrow(/Maybe/)
+  r.engine.decide(run.id, 'Reject')
+  await flush()
+  expect(r.notices).toEqual(['rejected'])
+  expect(r.runs()[0]).toMatchObject({ status: 'done', steps: { h: 'done', no: 'done' } })
+  expect(r.runs()[0]!.need).toBeUndefined()
+})
+
+test('Parallel 뒤 합류 노드는 두 갈래가 다 끝나야 한 번 돈다', async () => {
+  const r = rig()
+  r.add(
+    [
+      n('a', 'trigger.manual'),
+      n('p', 'flow.parallel'),
+      n('x', 'agent.assign', { who: 'm1', instructions: 'x' }),
+      n('y', 'agent.assign', { who: 'm2', instructions: 'y' }),
+      n('j', 'action.notify', { text: 'joined' }),
+    ],
+    [e('a', 'p'), e('p', 'x'), e('p', 'y'), e('x', 'j'), e('y', 'j')],
+  )
+  r.engine.start(r.workflows.list()[0]!.id)
+  await flush()
+  expect(r.sent.map((s) => s.member)).toEqual(['m1', 'm2'])
+  await r.finish('s-m1')
+  expect(r.notices).toEqual([])
+  await r.finish('s-m2')
+  expect(r.notices).toEqual(['joined'])
+  expect(r.runs()[0]!.status).toBe('done')
+})
+
+test('기본 스페이스도 묶인 세션도 없으면 에이전트 단계가 이유를 남기고 실패한다', async () => {
+  const r = rig({ teams: [team({ defaultSpace: null })] })
+  r.add([n('a', 'trigger.manual'), n('b', 'agent.assign', { who: 'm1', instructions: 'x' })], [e('a', 'b')])
+  r.engine.start(r.workflows.list()[0]!.id)
+  await flush()
+  expect(r.runs()[0]).toMatchObject({ status: 'failed', steps: { b: 'failed' } })
+  expect(r.runs()[0]!.error).toContain('스페이스')
+  expect(r.sent).toEqual([])
+})
+
+test('티켓 없이 담당(assignee)을 찾으면 실패한다', async () => {
+  const r = rig()
+  r.add([n('a', 'trigger.manual'), n('b', 'agent.assign', { who: 'assignee', instructions: 'x' })], [e('a', 'b')])
+  r.engine.start(r.workflows.list()[0]!.id)
+  await flush()
+  expect(r.runs()[0]!.status).toBe('failed')
+})
+
+test('Loop는 max번 again으로 돌고 그 뒤 done으로 간다', async () => {
+  const r = rig()
+  r.add(
+    [
+      n('a', 'trigger.manual'),
+      n('l', 'flow.loop', { max: 2 }),
+      n('body', 'action.notify', { text: 'tick' }),
+      n('end', 'action.notify', { text: 'end' }),
+    ],
+    [e('a', 'l'), e('l', 'body', 'again'), e('body', 'l'), e('l', 'end', 'done')],
+  )
+  r.engine.start(r.workflows.list()[0]!.id)
+  await flush()
+  expect(r.notices).toEqual(['tick', 'tick', 'end'])
+  expect(r.runs()[0]!.status).toBe('done')
+})
+
+test('끝없는 고리는 방문 100번을 넘으면 실패한다', async () => {
+  const r = rig()
+  r.add(
+    [n('a', 'trigger.manual'), n('x', 'flow.parallel'), n('y', 'flow.parallel')],
+    [e('a', 'x'), e('x', 'y'), e('y', 'x')],
+  )
+  r.engine.start(r.workflows.list()[0]!.id)
+  await flush()
+  expect(r.runs()[0]!.status).toBe('failed')
+  expect(r.runs()[0]!.error).toContain('100')
+})
+
+test('Wait는 시간이 지나야 다음으로 간다', async () => {
+  const r = rig()
+  r.add(
+    [n('a', 'trigger.manual'), n('w', 'flow.wait', { seconds: 30 }), n('z', 'action.notify', { text: 'later' })],
+    [e('a', 'w'), e('w', 'z')],
+  )
+  r.engine.start(r.workflows.list()[0]!.id)
+  await flush()
+  expect(r.notices).toEqual([])
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(r.notices).toEqual(['later'])
+})
+
+test('에이전트 단계가 제한 시간을 넘기면 실패한다', async () => {
+  const r = rig()
+  r.add(
+    [n('a', 'trigger.manual'), n('b', 'agent.assign', { who: 'm1', instructions: 'x', timeoutMin: 1 })],
+    [e('a', 'b')],
+  )
+  r.engine.start(r.workflows.list()[0]!.id)
+  await flush()
+  r.engine.tick(Date.now() + 61_000)
+  expect(r.runs()[0]).toMatchObject({ status: 'failed', steps: { b: 'failed' } })
+})
+
+test('Condition은 티켓 태그로 yes/no 가지를 고른다', async () => {
+  const r = rig()
+  r.add(
+    [
+      n('a', 'trigger.ticket', { event: 'created' }),
+      n('c', 'flow.condition', { field: 'tag', equals: 'bug' }),
+      n('y', 'action.notify', { text: 'yes' }),
+      n('no', 'action.notify', { text: 'no' }),
+    ],
+    [e('a', 'c'), e('c', 'y', 'yes'), e('c', 'no', 'no')],
+  )
+  r.fire({ kind: 'created', ticket: r.ticket({ tag: 'Bug' }) })
+  await flush()
+  expect(r.notices).toEqual(['yes'])
+})
+
+test('Git·PR·셸 동작은 직전 에이전트 단계의 팀원에게 맡긴다', async () => {
+  const r = rig()
+  r.add(
+    [
+      n('a', 'trigger.manual'),
+      n('b', 'agent.assign', { who: 'm2', instructions: 'work' }),
+      n('c', 'action.shell', { command: 'pnpm check' }),
+    ],
+    [e('a', 'b'), e('b', 'c')],
+  )
+  r.engine.start(r.workflows.list()[0]!.id)
+  await flush()
+  await r.finish('s-m2')
+  expect(r.sent[1]).toMatchObject({ member: 'm2' })
+  expect(r.sent[1]!.text).toContain('pnpm check')
+})
+
+test('팀원 워크플로우는 그 팀원에게 배정될 때만 돈다', async () => {
+  const r = rig()
+  r.add(
+    [n('a', 'trigger.ticket', { event: 'assigned' }), n('z', 'action.notify', { text: 'mine' })],
+    [e('a', 'z')],
+    'member',
+    'm2',
+  )
+  r.fire({ kind: 'assigned', ticket: r.ticket({ assigneeId: 'm1' }) })
+  r.fire({ kind: 'assigned', ticket: r.ticket({ assigneeId: 'm2' }) })
+  await flush()
+  expect(r.notices).toEqual(['mine'])
+})
+
+test('Schedule 매일 09:00은 그 분에 한 번만 돈다', async () => {
+  const r = rig()
+  r.add([n('a', 'trigger.schedule', { daily: '09:00' }), n('z', 'action.notify', { text: 'morning' })], [e('a', 'z')])
+  const at = new Date(2026, 11, 19, 9, 0, 5).getTime()
+  r.engine.tick(at)
+  r.engine.tick(at + 20_000)
+  r.engine.tick(new Date(2026, 11, 19, 9, 1, 0).getTime())
+  await flush()
+  expect(r.notices).toEqual(['morning'])
+})
+
+test('취소하면 실행이 canceled로 닫히고 이후 에이전트 상태를 무시한다', async () => {
+  const r = rig()
+  r.add(
+    [
+      n('a', 'trigger.manual'),
+      n('b', 'agent.assign', { who: 'm1', instructions: 'x' }),
+      n('z', 'action.notify', { text: 'z' }),
+    ],
+    [e('a', 'b'), e('b', 'z')],
+  )
+  r.engine.start(r.workflows.list()[0]!.id)
+  await flush()
+  r.engine.cancel(r.runs()[0]!.id)
+  await r.finish('s-m1')
+  expect(r.runs()[0]!.status).toBe('canceled')
+  expect(r.notices).toEqual([])
+})
+
+test('워크플로우를 지우면 돌던 실행이 canceled로 닫힌다', async () => {
+  const r = rig()
+  r.add([n('a', 'trigger.manual'), n('h', 'human.check')], [e('a', 'h')])
+  const id = r.workflows.list()[0]!.id
+  r.engine.start(id)
+  await flush()
+  r.workflows.delete(id)
+  expect(r.runs()[0]!.status).toBe('canceled')
+})
+
+test('recover는 돌던 실행을 failed로 닫는다', async () => {
+  const r = rig()
+  r.add([n('a', 'trigger.manual'), n('h', 'human.check')], [e('a', 'h')])
+  r.engine.start(r.workflows.list()[0]!.id)
+  await flush()
+  const fresh = new WorkflowEngine({
+    workflows: r.workflows,
+    tickets: { find: () => undefined, patch: () => {} },
+    teams: { snapshot: () => ({ teams: [], members: [] }) },
+    agents: { dispatch: async () => ({ hostId: 'h', sessionId: 's' }), status: () => undefined },
+    newId: () => 'x',
+    now: () => 0,
+    fetch,
+    log: () => {},
+  })
+  fresh.recover()
+  expect(r.runs()[0]).toMatchObject({ status: 'failed', error: '서버가 다시 시작돼 멈췄다' })
+})
+
+test('실행 못 하는 노드가 있으면 손 실행도 거절한다', () => {
+  const r = rig()
+  const snap = r.workflows.ensure('team', 't1')
+  const id = snap.workflows[0]!.id
+  r.workflows.save(id, { name: 'x', nodes: [n('a', 'trigger.manual'), n('p', 'trigger.pr')], edges: [] })
+  expect(() => r.engine.start(id)).toThrow(/p\(trigger\.pr\)/)
+})
