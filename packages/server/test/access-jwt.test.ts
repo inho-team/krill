@@ -114,3 +114,12 @@ test('certs를 받지 못하면 거절한다(예외를 내지 않음)', async ()
   })
   expect(await v.verify(jwt(keyPair('k1')))).toBe(false)
 })
+
+test('헤더·본문이 객체가 아닌 토큰은 예외 없이 거절한다', async () => {
+  const t = setup()
+  const n = b64('null')
+  expect(await t.v.verify(`${n}.${n}.x`)).toBe(false)
+  expect(await t.v.verify(`${b64('1')}.${b64('"s"')}.x`)).toBe(false)
+  const [h, , sig] = jwt(t.key).split('.')
+  expect(await t.v.verify(`${h}.${n}.${sig}`)).toBe(false)
+})

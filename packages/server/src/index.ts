@@ -234,7 +234,9 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   const cloudflare = new CloudflareAccess({
     store,
     ext: external,
-    cloudflared: opts.cloudflared ?? createCloudflared({ bin: systemCloudflaredBin(), log }),
+    cloudflared:
+      opts.cloudflared ??
+      createCloudflared({ bin: systemCloudflaredBin(), log, pidFile: join(opts.dataDir, 'cloudflared.pid') }),
     port: opts.cloudflarePort ?? 47802,
     ...(opts.accessFetch ? { fetch: opts.accessFetch } : {}),
     log,

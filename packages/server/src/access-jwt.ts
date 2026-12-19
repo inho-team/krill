@@ -60,29 +60,39 @@ export function createAccessVerifier(opts: {
 
   return {
     async verify(jwt) {
-      if (!jwt) return false
-      const parts = jwt.split('.')
-      if (parts.length !== 3) return false
-      const [h, p, s] = parts as [string, string, string]
-      let header: { alg?: unknown; kid?: unknown }
-      let claims: { iss?: unknown; aud?: unknown; exp?: unknown; nbf?: unknown }
       try {
-        header = JSON.parse(Buffer.from(h, 'base64url').toString('utf8')) as typeof header
-        claims = JSON.parse(Buffer.from(p, 'base64url').toString('utf8')) as typeof claims
+        return await check(jwt)
       } catch {
+        // 어떤 입력도 예외가 되지 않게 한다(업그레이드 처리기가 죽지 않도록).
         return false
       }
-      if (header.alg !== 'RS256' || typeof header.kid !== 'string') return false
-      const key = await keyFor(header.kid)
-      if (!key) return false
-      if (!verifySig('RSA-SHA256', Buffer.from(`${h}.${p}`), key, Buffer.from(s, 'base64url'))) return false
-      if (claims.iss !== iss) return false
-      const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud]
-      if (!aud.includes(opts.aud)) return false
-      const t = now()
-      if (typeof claims.exp !== 'number' || claims.exp + SKEW < t) return false
-      if (claims.nbf !== undefined && (typeof claims.nbf !== 'number' || claims.nbf - SKEW > t)) return false
-      return true
     },
+  }
+
+  async function check(jwt: string | undefined): Promise<boolean> {
+    if (!jwt) return false
+    const parts = jwt.split('.')
+    if (parts.length !== 3) return false
+    const [h, p, s] = parts as [string, string, string]
+    let header: { alg?: unknown; kid?: unknown }
+    let claims: { iss?: unknown; aud?: unknown; exp?: unknown; nbf?: unknown }
+    try {
+      header = JSON.parse(Buffer.from(h, 'base64url').toString('utf8')) as typeof header
+      claims = JSON.parse(Buffer.from(p, 'base64url').toString('utf8')) as typeof claims
+    } catch {
+      return false
+    }
+    if (typeof header !== 'object' || header === null || typeof claims !== 'object' || claims === null) return false
+    if (header.alg !== 'RS256' || typeof header.kid !== 'string') return false
+    const key = await keyFor(header.kid)
+    if (!key) return false
+    if (!verifySig('RSA-SHA256', Buffer.from(`${h}.${p}`), key, Buffer.from(s, 'base64url'))) return false
+    if (claims.iss !== iss) return false
+    const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud]
+    if (!aud.includes(opts.aud)) return false
+    const t = now()
+    if (typeof claims.exp !== 'number' || claims.exp + SKEW < t) return false
+    if (claims.nbf !== undefined && (typeof claims.nbf !== 'number' || claims.nbf - SKEW > t)) return false
+    return true
   }
 }

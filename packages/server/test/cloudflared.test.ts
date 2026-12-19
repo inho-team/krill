@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process'
 import { chmodSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -25,8 +26,7 @@ afterEach(async () => {
   cf = undefined
 })
 
-function setup(env: Record<string, string> = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'krill-cfd-'))
+function setup(env: Record<string, string> = {}, dir = mkdtempSync(join(tmpdir(), 'krill-cfd-'))) {
   const bin = join(dir, 'cloudflared')
   writeFileSync(bin, FAKE)
   chmodSync(bin, 0o755)
@@ -38,6 +38,7 @@ function setup(env: Record<string, string> = {}) {
     env: { ...process.env, FAKE_OUT: out, ...env },
     pollMs: 50,
     backoffMs: [100, 200],
+    pidFile: join(dir, 'cloudflared.pid'),
   })
   const lines = () =>
     existsSync(out)
@@ -46,7 +47,7 @@ function setup(env: Record<string, string> = {}) {
           .split('\n')
           .map((l) => JSON.parse(l) as { pid?: number; args?: string[]; token?: string; term?: number })
       : []
-  return { cf, lines, logs }
+  return { cf, lines, logs, dir, bin, out }
 }
 
 async function until(f: () => boolean, ms = 5000) {
@@ -115,4 +116,36 @@ test('끝나기 전 마지막 stderr 줄을 오류로 보인다', async () => {
   t.cf.start('bad')
   await until(() => t.cf.status().state === 'error')
   expect(t.cf.status().error).toBe('Provided Tunnel token is not valid.')
+})
+
+test('앞 실행이 남긴 cloudflared(pid 파일)를 먼저 끝낸다', async () => {
+  const t = setup()
+  // krill이 죽어 정리하지 못한 고아를 흉내 낸다.
+  const orphan = spawn(t.bin, ['tunnel', '--no-autoupdate', '--metrics', '127.0.0.1:0', 'run'], {
+    env: { ...process.env, FAKE_OUT: t.out },
+    stdio: 'ignore',
+  })
+  await until(() => t.lines().some((l) => l.pid === orphan.pid))
+  writeFileSync(join(t.dir, 'cloudflared.pid'), String(orphan.pid))
+  t.cf.start('tok')
+  await until(() => t.cf.status().state === 'ok')
+  expect(t.lines()).toContainEqual({ term: orphan.pid })
+  const mine = t.lines().filter((l) => l.pid && l.pid !== orphan.pid)
+  expect(readFileSync(join(t.dir, 'cloudflared.pid'), 'utf8')).toBe(String(mine[0]!.pid))
+  await t.cf.stop()
+  expect(existsSync(join(t.dir, 'cloudflared.pid'))).toBe(false)
+})
+
+test('pid 파일의 프로세스가 cloudflared가 아니면 건드리지 않는다', async () => {
+  const t = setup()
+  const other = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 10000)'], { stdio: 'ignore' })
+  try {
+    writeFileSync(join(t.dir, 'cloudflared.pid'), String(other.pid))
+    t.cf.start('tok')
+    await until(() => t.cf.status().state === 'ok')
+    expect(other.exitCode).toBeNull()
+    expect(other.signalCode).toBeNull()
+  } finally {
+    other.kill()
+  }
 })

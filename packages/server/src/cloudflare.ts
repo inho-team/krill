@@ -17,6 +17,14 @@ export class CloudflareAccess {
   private listener: Listener | undefined
   private verifier: AccessVerifier | undefined
   private openError: string | undefined
+  // 켜기·끄기·종료를 한 줄로 세워 겹친 요청이 서로의 상태를 덮지 않게 한다.
+  private queue: Promise<unknown> = Promise.resolve()
+
+  private serial<T>(f: () => Promise<T>): Promise<T> {
+    const run = this.queue.then(f, f)
+    this.queue = run.catch(() => {})
+    return run
+  }
 
   constructor(
     private readonly opts: {
@@ -47,8 +55,9 @@ export class CloudflareAccess {
   }
 
   async resume(): Promise<void> {
-    if (this.saved().enabled)
-      await this.open().catch((e: unknown) => this.opts.log(`Cloudflare 열기 실패: ${(e as Error).message}`))
+    await this.serial(async () => {
+      if (this.saved().enabled) await this.open()
+    })
   }
 
   status(): CloudflareStatus {
@@ -71,7 +80,11 @@ export class CloudflareAccess {
     }
   }
 
-  async patch(p: CloudflarePatch): Promise<CloudflareStatus> {
+  patch(p: CloudflarePatch): Promise<CloudflareStatus> {
+    return this.serial(() => this.apply(p))
+  }
+
+  private async apply(p: CloudflarePatch): Promise<CloudflareStatus> {
     const prev = this.saved()
     const prevToken = this.token()
     const { token, enabled, ...fields } = p as Omit<CloudflarePatch, 'enabled'> & { enabled?: boolean }
@@ -91,7 +104,11 @@ export class CloudflareAccess {
     return this.status()
   }
 
-  async close(): Promise<void> {
+  close(): Promise<void> {
+    return this.serial(() => this.stopAll())
+  }
+
+  private async stopAll(): Promise<void> {
     await this.opts.cloudflared.stop()
     const l = this.listener
     this.listener = undefined
@@ -118,8 +135,10 @@ export class CloudflareAccess {
       )
       this.openError = undefined
     } catch (e) {
+      // 포트를 열지 못해도 켜짐 설정은 남긴다(상태에 오류로 보이고, 다시 시작할 때 다시 연다).
       this.openError = (e as Error).message
-      throw e
+      this.opts.log(`Cloudflare 포트 열기 실패: ${this.openError}`)
+      return
     }
     this.opts.cloudflared.start(token)
   }
@@ -127,7 +146,7 @@ export class CloudflareAccess {
   private async shut(): Promise<void> {
     this.verifier = undefined
     this.openError = undefined
-    await this.close()
+    await this.stopAll()
   }
 }
 

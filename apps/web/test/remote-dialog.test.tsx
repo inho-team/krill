@@ -102,3 +102,41 @@ test('Cloudflare 켜기 실패는 서버 문구를 보인다', async () => {
   await flush()
   expect(screen.getByText(fake.remote.cloudflareFail)).toBeTruthy()
 })
+
+test('저장하지 않은 입력도 켜기에 함께 보낸다', async () => {
+  const fake = fakeClient()
+  render(
+    <I18nProvider lang="en">
+      <RemoteDialog remote={fake.client.remote} onClose={() => {}} />
+    </I18nProvider>,
+  )
+  await flush()
+  fireEvent.change(screen.getByLabelText('Public hostname'), { target: { value: 'krill.example.com' } })
+  fireEvent.change(screen.getByLabelText('Tunnel token'), { target: { value: 'eyJhIjoiMTIzNDU2Nzg5MCJ9' } })
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Allow phones over Cloudflare' }))
+  await flush()
+  expect(fake.remoteCalls).toContain(
+    `cf:${JSON.stringify({ hostname: 'krill.example.com', token: 'eyJhIjoiMTIzNDU2Nzg5MCJ9', enabled: true })}`,
+  )
+})
+
+test('연결 중이면 상태를 다시 읽어 연결됨으로 바꾼다', async () => {
+  const fake = fakeClient()
+  fake.remote.cloudflare = {
+    enabled: true,
+    hostname: 'krill.example.com',
+    tokenSet: true,
+    state: 'starting',
+    port: 47802,
+  }
+  render(
+    <I18nProvider lang="en">
+      <RemoteDialog remote={fake.client.remote} onClose={() => {}} cloudflarePollMs={20} />
+    </I18nProvider>,
+  )
+  await flush()
+  expect(screen.getByText('Connecting the tunnel…')).toBeTruthy()
+  fake.remote.cloudflare = { ...fake.remote.cloudflare, state: 'ok', url: 'https://krill.example.com' }
+  await act(() => new Promise((r) => setTimeout(r, 80)))
+  expect(screen.getByText('Tunnel connected')).toBeTruthy()
+})

@@ -7,12 +7,12 @@ import { useI18n } from '../i18n/index.js'
 import { CloseIcon } from '../theme/icons.js'
 import { CloudflareSection } from './CloudflareSection.js'
 
-type Props = { remote: KrillClient['remote']; onClose(): void }
+type Props = { remote: KrillClient['remote']; onClose(): void; cloudflarePollMs?: number }
 
 const msg = (e: unknown) => (e instanceof ApiFailure ? e.error.message : (e as Error).message)
 
 /** 헤더 ⚙ 설정(4.9절 중 폰 접속만): 외부 접속 켜기, Tailscale 주소, 폰 추가(QR·코드), 등록 폰, 폰 크기. */
-export function RemoteDialog({ remote, onClose }: Props) {
+export function RemoteDialog({ remote, onClose, cloudflarePollMs }: Props) {
   const { t } = useI18n()
   const [status, setStatus] = useState<RemoteStatus>()
   const [cf, setCf] = useState<CloudflareStatus>()
@@ -148,7 +148,14 @@ export function RemoteDialog({ remote, onClose }: Props) {
               )}
             </div>
           )}
-          <CloudflareSection remote={remote} status={cf} onStatus={setCf} onError={setError} errorText={msg} />
+          <CloudflareSection
+            remote={remote}
+            status={cf}
+            onStatus={setCf}
+            onError={setError}
+            errorText={msg}
+            {...(cloudflarePollMs ? { pollMs: cloudflarePollMs } : {})}
+          />
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <div style={{ ...row, justifyContent: 'space-between' }}>
               <span style={label}>{t('remote.devices')}</span>

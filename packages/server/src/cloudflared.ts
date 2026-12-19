@@ -1,8 +1,8 @@
 // Cloudflare Tunnel 실행기. 원격 관리 터널(토큰 방식)을 `cloudflared tunnel run`으로 띄운다.
 // 토큰은 TUNNEL_TOKEN 환경 변수로만 넘겨 프로세스 목록에 드러나지 않게 한다(Cloudflare 문서).
 // 연결 상태는 --metrics 서버의 /ready(활성 연결이 있을 때만 200)로 본다.
-import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { execFile, spawn, type ChildProcess } from 'node:child_process'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 
 export type CloudflaredState = 'off' | 'missing' | 'starting' | 'ok' | 'error'
@@ -17,6 +17,36 @@ const CANDIDATES = ['/opt/homebrew/bin/cloudflared', '/usr/local/bin/cloudflared
 
 export function systemCloudflaredBin(): string | null {
   return CANDIDATES.find((p) => existsSync(p)) ?? null
+}
+
+/** 명령이 cloudflared인 프로세스만 확인해 끝낸다(pid 재사용으로 다른 프로세스를 죽이지 않게). */
+async function reapOrphan(pidFile: string, log: (line: string) => void): Promise<void> {
+  let pid: number
+  try {
+    pid = Number(readFileSync(pidFile, 'utf8').trim())
+  } catch {
+    return
+  }
+  if (!Number.isInteger(pid) || pid <= 1) return
+  const command = await new Promise<string>((resolve) =>
+    execFile('ps', ['-p', String(pid), '-o', 'command='], (err, out) => resolve(err ? '' : out.trim())),
+  )
+  if (!/cloudflared/.test(command) || !/\btunnel\b/.test(command)) return
+  log(`앞 실행이 남긴 cloudflared(pid ${pid})를 끝낸다`)
+  try {
+    process.kill(pid, 'SIGTERM')
+  } catch {
+    return
+  }
+  // 끝날 때까지 최대 5초 기다린다.
+  for (let i = 0; i < 50; i++) {
+    try {
+      process.kill(pid, 0)
+    } catch {
+      return
+    }
+    await new Promise((r) => setTimeout(r, 100))
+  }
 }
 
 function freePort(): Promise<number> {
@@ -37,6 +67,8 @@ export function createCloudflared(opts: {
   pollMs?: number
   /** 다시 띄우기 간격(밀리초). 마지막 값에서 멈춘다. */
   backoffMs?: number[]
+  /** 띄운 cloudflared의 pid를 적어 두는 파일. krill이 죽은 뒤 다음 실행이 고아를 끝낸다. */
+  pidFile?: string
 }): Cloudflared {
   const pollMs = opts.pollMs ?? 2000
   const backoff = opts.backoffMs ?? [5000, 10_000, 20_000, 40_000, 60_000]
@@ -69,6 +101,8 @@ export function createCloudflared(opts: {
   }
 
   const launch = async (my: number) => {
+    if (opts.pidFile) await reapOrphan(opts.pidFile, opts.log)
+    if (my !== gen) return
     const port = await freePort()
     if (my !== gen || !token) return
     const c = spawn(opts.bin!, ['tunnel', '--no-autoupdate', '--metrics', `127.0.0.1:${port}`, 'run'], {
@@ -76,6 +110,7 @@ export function createCloudflared(opts: {
       stdio: ['ignore', 'ignore', 'pipe'],
     })
     child = c
+    if (opts.pidFile && c.pid) writeFileSync(opts.pidFile, String(c.pid))
     let lastErr = ''
     c.stderr?.setEncoding('utf8')
     c.stderr?.on('data', (d: string) => {
@@ -139,6 +174,7 @@ export function createCloudflared(opts: {
       state = 'off'
       error = undefined
       await kill(c)
+      if (opts.pidFile) rmSync(opts.pidFile, { force: true })
     },
     status: () => ({ state, ...(error ? { error } : {}) }),
   }

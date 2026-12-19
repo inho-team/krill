@@ -1,4 +1,5 @@
 import { mkdtempSync } from 'node:fs'
+import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { CloudflareStatus, PairCode } from '@krill/protocol'
@@ -45,7 +46,7 @@ function fakeCloudflared() {
   return { cf, calls }
 }
 
-async function start(dataDir = mkdtempSync(join(tmpdir(), 'krill-cf-'))) {
+async function start(dataDir = mkdtempSync(join(tmpdir(), 'krill-cf-')), cloudflarePort = 0) {
   const fake = fakeCloudflared()
   const certs: string[] = []
   const server = await startKrillServer({
@@ -53,7 +54,7 @@ async function start(dataDir = mkdtempSync(join(tmpdir(), 'krill-cf-'))) {
     sessionToken: TOKEN,
     port: 0,
     externalPort: 0,
-    cloudflarePort: 0,
+    cloudflarePort,
     orca: fakeOrca().deps,
     log: () => {},
     tailscale: null,
@@ -187,4 +188,51 @@ test('켠 채로 토큰을 바꾸면 새 토큰으로 다시 띄운다', async (
   const next = `${TUNNEL.slice(0, -1)}x`
   await t.patch({ token: next })
   expect(t.fake.calls).toEqual([`start:${TUNNEL}`, `start:${next}`])
+})
+
+const wsStatus = (port: number, headers: Record<string, string>) =>
+  new Promise<number | 'open'>((resolve) => {
+    const s = new WebSocket(`ws://127.0.0.1:${port}/api/v1/ws`, { headers })
+    s.once('open', () => {
+      s.close()
+      resolve('open')
+    })
+    s.once('unexpected-response', (_q, res) => resolve(res.statusCode ?? 0))
+    s.once('error', () => resolve(-1))
+  })
+
+test('객체가 아닌 JWT 헤더도 HTTP·WS 모두 403이고 서버는 계속 돈다', async () => {
+  const t = await start()
+  const { port } = (await t.patch({ ...all, enabled: true })).body
+  const n = Buffer.from('null').toString('base64url')
+  const h = { 'cf-access-jwt-assertion': `${n}.${n}.x` }
+  expect((await fetch(`http://127.0.0.1:${port}/api/v1/whoami`, { headers: h })).status).toBe(403)
+  expect(await wsStatus(port!, { ...h, origin: 'https://krill.example.com' })).toBe(403)
+  expect((await t.local('/api/v1/remote/cloudflare')).status).toBe(200)
+})
+
+test('포트를 열지 못하면 JSON 상태로 오류를 알린다', async () => {
+  const busy = createServer()
+  await new Promise<void>((r) => busy.listen(0, '127.0.0.1', () => r()))
+  const taken = (busy.address() as { port: number }).port
+  try {
+    const t = await start(undefined, taken)
+    const r = await t.patch({ ...all, enabled: true })
+    expect(r.status).toBe(200)
+    expect(r.body).toMatchObject({ enabled: true, state: 'error', error: expect.stringContaining('EADDRINUSE') })
+    expect(t.fake.calls).toEqual([])
+  } finally {
+    busy.close()
+  }
+})
+
+test('켜기와 끄기가 겹쳐도 마지막 요청대로 꺼진다', async () => {
+  const t = await start()
+  await t.patch(all)
+  const [on, off] = await Promise.all([t.patch({ enabled: true }), t.patch({ enabled: false })])
+  expect(on.status).toBe(200)
+  expect(off.body).toMatchObject({ enabled: false, state: 'off' })
+  const s = (await (await t.local('/api/v1/remote/cloudflare')).json()) as CloudflareStatus
+  expect(s.port).toBeUndefined()
+  expect(t.fake.calls.at(-1)).toBe('stop')
 })
