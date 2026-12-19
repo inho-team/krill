@@ -48,11 +48,11 @@ If you cannot finish, leave the status as it is and tell the user in the chat wh
 
 ## Create
 
-Create a ticket only when the user asks for one. Write a long body to a file first, up to 8000 characters. `--body-file -` reads standard input.
+Create a ticket only when the user asks for one. To add a body, write it to a file with your file tool first, up to 8000 characters. An empty body is refused.
 
 ```bash
 krill ticket create --title "Fix the login redirect"
-krill ticket create --title "Fix the login redirect" --body-file -
+krill ticket create --title "Fix the login redirect" --body-file /path/to/body.md
 ```
 
 There is no command to delete a ticket, edit its text or change its assignee. Ask the user to do that in krill.

@@ -68,6 +68,13 @@ test('본문 파일이 없으면 티켓을 만들지 않는다', async () => {
   expect(r.calls).toEqual([])
 })
 
+test('본문을 주기로 했는데 비었으면 티켓을 만들지 않는다', async () => {
+  const r = rig({ stdin: ' \n' })
+  expect(await run(['ticket', 'create', '--title', 'a', '--body-file', '-'], r.io)).toBe(1)
+  expect(r.err()).toBe('본문이 비어 있어 티켓을 만들지 않았다.\n')
+  expect(r.calls).toEqual([])
+})
+
 test.each([
   [[]],
   [['nope']],

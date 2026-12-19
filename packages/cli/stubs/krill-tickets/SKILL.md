@@ -11,4 +11,4 @@ Before running any other `krill` command, load the guide that matches the instal
 krill skills get krill-tickets
 ```
 
-If `krill` is not found, tell the user that the krill command is not installed and stop. Do not guess commands or look for krill's files yourself.
+If `krill` is not found, tell the user that the krill command is not installed. Skip the ticket updates but continue the work itself if you already have its description. Do not guess commands or look for krill's files yourself.

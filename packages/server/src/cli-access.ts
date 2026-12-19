@@ -13,6 +13,7 @@ import {
 } from '@krill/protocol'
 import { Hono, type Context } from 'hono'
 import type * as z from 'zod'
+import { ko } from 'zod/locales'
 import { sameToken, toApiError } from './http.js'
 import type { TeamsService } from './teams.js'
 import type { TicketsService } from './tickets.js'
@@ -59,7 +60,10 @@ export function mountCliRoutes(
     updatedAt: t.updatedAt,
   })
   const all = () => tickets.snapshot().tickets.sort((a, b) => a.number - b.number)
-  const body = async <T>(c: Context, schema: z.ZodType<T>) => schema.safeParse(await c.req.json().catch(() => null))
+  // 이유를 명령이 그대로 보여 주므로 한국어로 만든다.
+  const error = ko().localeError
+  const body = async <T>(c: Context, schema: z.ZodType<T>) =>
+    schema.safeParse(await c.req.json().catch(() => null), { error })
   const why = (e: z.ZodError) => e.issues.map((i) => [i.path.join('.'), i.message].filter(Boolean).join(' ')).join('; ')
 
   cli.use('*', async (c, next) => {

@@ -121,6 +121,8 @@ test('잘못된 요청을 거절한다', async () => {
     const r = await t.cli(method, path, body)
     expect([r.status, r.body.code], `${method} ${path}`).toEqual([400, 'bad_request'])
   }
+  const long = await t.cli('POST', '/cli/v1/tickets', { title: 'a', body: 'x'.repeat(8001) })
+  expect(long.body.message).toMatch(/^body .*8000.*[가-힣]/)
   const none = await t.cli('PATCH', '/cli/v1/tickets/KRL-99', { status: 'review' })
   expect([none.status, none.body.message]).toEqual([404, 'KRL-99 티켓이 없다.'])
   expect((await t.cli('DELETE', '/cli/v1/tickets/KRL-1')).status).toBe(404)

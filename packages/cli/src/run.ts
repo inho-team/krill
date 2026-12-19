@@ -75,12 +75,15 @@ function key(s: string): string {
 }
 
 async function bodyText(path: string, io: Io): Promise<string> {
-  if (path === '-') return io.stdin()
+  let body: string
   try {
-    return readFileSync(path, 'utf8')
+    body = path === '-' ? await io.stdin() : readFileSync(path, 'utf8')
   } catch (e) {
     throw new CliError(`본문 파일을 읽을 수 없다: ${path}(${(e as NodeJS.ErrnoException).code})`)
   }
+  // 명령으로는 본문을 고칠 수 없으니, 빠진 본문을 성공으로 넘기지 않는다.
+  if (!body.trim()) throw new CliError('본문이 비어 있어 티켓을 만들지 않았다.')
+  return body
 }
 
 const json = { type: 'boolean' } as const
