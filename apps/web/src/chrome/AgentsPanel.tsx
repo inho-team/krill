@@ -21,6 +21,7 @@ type Props = {
   onAttach(hostId: string, sessionId: string): void
   onMember(memberId: string): void
   onEditMember(memberId: string): void
+  onEditTeam?(teamId: string): void
 }
 
 /** 상태 배지 색(01-design-mockup 4.0.3절 상태 배지 표). */
@@ -71,7 +72,7 @@ export function Avatar({ m, size, font }: { m: Pick<Member, 'name' | 'color'>; s
 }
 
 /** 왼쪽 Agents 탭: 팀 > 팀원, 그 아래 팀원에 묶이지 않은 orca 세션을 기기별로. */
-export function AgentsPanel({ hosts, agents, teams, members, onAttach, onMember, onEditMember }: Props) {
+export function AgentsPanel({ hosts, agents, teams, members, onAttach, onMember, onEditMember, onEditTeam }: Props) {
   const { t } = useI18n()
   const [folded, setFolded] = useState<Record<string, boolean>>({})
   const bound = new Set(members.flatMap((m) => (m.session ? [`${m.session.hostId}\u0000${m.session.sessionId}`] : [])))
@@ -107,6 +108,14 @@ export function AgentsPanel({ hosts, agents, teams, members, onAttach, onMember,
                 style={iconBtn({ marginTop: 6 })}
               >
                 <WorkflowIcon size={14} />
+              </button>
+              <button
+                aria-label={`${team.name} · ${t('team.editTeam')}`}
+                title={t('team.editTeam')}
+                onClick={() => onEditTeam?.(team.id)}
+                style={iconBtn({ margin: '6px 4px 0 0' })}
+              >
+                <PencilIcon size={13} />
               </button>
             </div>
             {!isFolded && (

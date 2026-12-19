@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import type { AgentStatus, WhoAmI } from '@krill/protocol'
 import { useKrill, type KrillStore, type Tab } from './api/store.js'
 import { AgentsPanel } from './chrome/AgentsPanel.js'
+import { MemberDialog } from './team/MemberDialog.js'
+import { TeamDialog } from './team/TeamDialog.js'
 import { PersonPlusIcon } from './theme/icons.js'
 import { AddHostDialog } from './chrome/AddHostDialog.js'
 import { NoHosts } from './chrome/EmptyState.js'
@@ -104,7 +106,21 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   const members = useKrill(store, (s) => s.members)
   /** 팀원 설정 대화상자: 팀원 id, 새 팀원이면 'new'. */
   const [editing, setEditing] = useState<string>()
-  const [newTeam, setNewTeam] = useState(false)
+  /** 팀 대화상자: 'new' 또는 팀 id. */
+  const [teamAt, setTeamAt] = useState<string>()
+  const spaces = useMemo(
+    () =>
+      hosts.flatMap((h) =>
+        (trees[h.id] ?? []).flatMap((r) =>
+          r.worktrees.map((w) => ({
+            hostId: h.id,
+            worktreeId: w.id,
+            label: `${h.name} · ${r.name} · ${w.displayName}`,
+          })),
+        ),
+      ),
+    [hosts, trees],
+  )
   const openMember = (id: string) => {
     if (store.openMember(id) === 'no-worktree') store.notify(new Error(t('menu.noWorktree')))
   }
@@ -184,7 +200,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
                   <button
                     aria-label={t('left.newTeam')}
                     title={t('left.newTeam')}
-                    onClick={() => setNewTeam(true)}
+                    onClick={() => setTeamAt('new')}
                     style={{
                       width: 24,
                       height: 24,
@@ -229,6 +245,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               onAttach={store.attachAgent}
               onMember={openMember}
               onEditMember={setEditing}
+              onEditTeam={setTeamAt}
             />
           ) : hosts.length === 0 ? (
             <NoHosts onConnectLocal={() => void connectLocal()} onAdd={() => setAdding(true)} />
@@ -401,6 +418,36 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         onRefresh={usage.refreshUsage}
         onDaemons={() => openSettings('daemons')}
       />
+      {editing && (
+        <MemberDialog
+          {...(editing !== 'new' && members.find((m) => m.id === editing)
+            ? { member: members.find((m) => m.id === editing)! }
+            : {})}
+          teams={teams}
+          memberTeams={editing === 'new' ? [] : teams.filter((x) => x.memberIds.includes(editing)).map((x) => x.id)}
+          onSave={(d) =>
+            editing === 'new' ? store.createMember({ ...d, model: d.model }) : store.patchMember(editing, d)
+          }
+          onDelete={() => store.deleteMember(editing)}
+          onClose={() => setEditing(undefined)}
+          onConnectEngine={() => {
+            setEditing(undefined)
+            openSettings('ai')
+          }}
+        />
+      )}
+      {teamAt && (
+        <TeamDialog
+          {...(teamAt !== 'new' && teams.find((x) => x.id === teamAt)
+            ? { team: teams.find((x) => x.id === teamAt)! }
+            : {})}
+          members={members}
+          spaces={spaces}
+          onSave={(d) => (teamAt === 'new' ? store.createTeam(d) : store.patchTeam(teamAt, d))}
+          onDelete={() => store.deleteTeam(teamAt)}
+          onClose={() => setTeamAt(undefined)}
+        />
+      )}
       {settingsAt && (
         <SettingsDialog
           section={settingsAt}
