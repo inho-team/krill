@@ -3,7 +3,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
-import { PushService } from '../src/push.js'
+import { PushService, pushPayload } from '../src/push.js'
 import { openStore } from '../src/store.js'
 
 function ua() {
@@ -56,6 +56,18 @@ test('보낼 때 VAPID·암호화 헤더를 붙이고 기기 언어로 쓴다', 
   expect(c.headers).toMatchObject({ 'content-encoding': 'aes128gcm', ttl: '3600', urgency: 'high' })
   expect(c.headers.authorization).toMatch(/^vapid t=.+, k=/)
   expect(c.body.readUInt32BE(16)).toBe(4096)
+})
+
+test('푸시에 공간 id를 담는다', () => {
+  const alert = { kind: 'needsYou', name: '서하', detail: 'example.com', ask: 'login', tag: 't' } as const
+  expect(JSON.parse(pushPayload({ ...alert, space: 'sp_a' }, 'ko'))).toEqual({
+    title: '서하 님이 기다려요',
+    body: expect.stringContaining('example.com'),
+    tag: 't',
+    kind: 'needsYou',
+    space: 'sp_a',
+  })
+  expect(JSON.parse(pushPayload(alert, 'en'))).not.toHaveProperty('space')
 })
 
 test('410·404면 구독을 지우고 한 기기가 멈춰도 다른 기기는 받는다', async () => {

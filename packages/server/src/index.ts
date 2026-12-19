@@ -28,7 +28,13 @@ import { TeamsService } from './teams.js'
 import { TicketsService } from './tickets.js'
 import { WorkflowsService } from './workflows.js'
 import { WorkflowEngine, type TicketEvent } from './workflow-engine.js'
-import { composeFirstMessage, parseTicketKey, type AgentSummary, type WorkflowsSnapshot } from '@krill/protocol'
+import {
+  type BrowserSnapshot,
+  composeFirstMessage,
+  parseTicketKey,
+  type AgentSummary,
+  type WorkflowsSnapshot,
+} from '@krill/protocol'
 import { TerminalRelay } from './terminal-relay.js'
 import { Terminals } from './terminals.js'
 import { RemoteAccess } from './remote.js'
@@ -235,6 +241,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     ...(opts.browser ? { host: opts.browser } : {}),
     krillPorts: () => [port, opts.externalPort ?? 47801, opts.cloudflarePort ?? 47802].filter((p) => p > 0),
   })
+  browser.on('pages', (snap: BrowserSnapshot) => alerter.onSpaces(snap.spaces))
   const browserAgents = new BrowserAgents({
     browser,
     store,

@@ -17,6 +17,18 @@ const KIND = 'pushSub'
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
 const SUBJECT = 'https://krill.invalid'
 
+/** 폰의 서비스 워커가 읽는 푸시 본문. 암호화 한 레코드에 들어가게 자른다(긴 결정 문구·알림 문구). */
+export function pushPayload(a: Alert, lang: 'en' | 'ko'): string {
+  const t = alertText(lang, a)
+  return JSON.stringify({
+    title: clip(t.title, 120),
+    body: clip(t.body, 400),
+    tag: a.tag,
+    kind: a.kind,
+    ...(a.space ? { space: a.space } : {}),
+  })
+}
+
 /** 폰(기기)마다 웹 푸시 구독 하나를 두고, 알림을 기기 언어로 암호화해 보낸다. */
 export class PushService {
   private readonly keys: VapidKeys
@@ -73,10 +85,7 @@ export class PushService {
   private async one(s: Sub, alert: Alert, timeoutMs: number): Promise<void> {
     const host = new URL(s.endpoint).host
     try {
-      const t = alertText(s.lang, alert)
-      // 암호화 한 레코드에 들어가게 자른다(긴 결정 문구·알림 문구).
-      const text = { title: clip(t.title, 120), body: clip(t.body, 400) }
-      const body = encryptPayload(Buffer.from(JSON.stringify({ ...text, tag: alert.tag, kind: alert.kind })), s.keys)
+      const body = encryptPayload(Buffer.from(pushPayload(alert, s.lang)), s.keys)
       const urgent = alert.kind === 'needsYou' || alert.kind === 'inbox' || alert.kind === 'test'
       let timer: ReturnType<typeof setTimeout> | undefined
       // 신호를 따르지 않는 fetch도 막히지 않게 시간 제한을 함께 건다. 끝나면 타이머를 지운다.

@@ -146,7 +146,7 @@ export class BrowserScreens {
     // 원격으로 막 가져갔으면, 크기를 이미 알린 화면에 맞춘다.
     for (const { views } of this.casts.values()) for (const v of views) if (!this.sizer.has(v.spaceId)) this.resize(v)
     for (const [id, all] of this.waiting)
-      for (const w of [...all]) if (!this.agents.remote(id) || !this.page(w.pageId)) this.drop(id, w)
+      for (const w of all.slice()) if (!this.agents.remote(id) || !this.page(w.pageId)) this.drop(id, w)
   }
 
   private start(pageId: string, cast: Cast): void {
@@ -258,7 +258,7 @@ export class BrowserScreens {
   /** 페이지 쪽에서 이미 끝난 물음을 거둔다. */
   private dropPage(pageId: string, what: 'dialog' | 'pick'): void {
     const id = spaceOf(pageId)
-    for (const w of [...(this.waiting.get(id) ?? [])])
+    for (const w of (this.waiting.get(id) ?? []).slice())
       if (w.pageId === pageId && (w.prompt.kind === 'dialog') === (what === 'dialog')) this.drop(id, w)
   }
 }

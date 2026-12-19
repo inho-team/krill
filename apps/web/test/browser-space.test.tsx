@@ -354,3 +354,13 @@ test('알림이 페이지와 겹치면 그만큼 페이지를 줄인다', async 
   await wait()
   expect(bridge.at(-1)).toBe('place sp_a-1-p1 10,100 600x342')
 })
+
+test('헤더 수에 답이 필요한 공간을 더하고, 누르면 그 공간을 연다', async () => {
+  const { store } = await rig([
+    space(),
+    space({ id: 'sp_d-1', name: '로그인', state: 'waiting', ask: { id: 'a', kind: 'handoff', reason: 'x' } }),
+  ])
+  fireEvent.click(screen.getByRole('button', { name: '확인 필요 1' }))
+  await wait()
+  expect(store.get().tabs).toMatchObject([{ kind: 'space', spaceId: 'sp_d-1' }])
+})
