@@ -16,7 +16,9 @@ import type { Shell } from './shells.js'
 const MAX_MESSAGE_BYTES = 2 * 1024 * 1024
 const MAX_BODY_BYTES = 4096
 const PING_MS = 15_000
-/** 출력이 밀리면 답이 늦게 온다. 이만큼 잇달아 답이 없어야 끊긴 것으로 본다(30초). */
+/** 말없이 끊긴 화면의 눌린 키를 빨리 떼려고 더 자주 묻는다. */
+const SCREEN_PING_MS = 5000
+/** 출력이 밀리면 답이 늦게 온다. 이만큼 잇달아 답이 없어야 끊긴 것으로 본다(터미널 30초, 화면 10초). */
 const MAX_MISSED = 2
 const REVOKE_CHECK_MS = 1000
 const CLOSE_GRACE_MS = 500
@@ -33,7 +35,7 @@ export type DaemonOptions = {
   screen?: ScreenLauncher
   /** 없으면 이 기기의 기본 셸. */
   shell?: Shell
-  /** 살아 있는지 묻는 간격. 시험에서 짧게 줄인다. */
+  /** 살아 있는지 묻는 간격. 터미널과 화면 모두에 쓴다. 시험에서 짧게 줄인다. */
   pingMs?: number
   log(line: string): void
 }
@@ -142,8 +144,9 @@ export async function startDaemon(opts: DaemonOptions): Promise<{ port: number; 
     throw e
   }
 
-  const ping = setInterval(() => {
+  const ping = (screen: boolean) => {
     for (const [ws, state] of open) {
+      if (state.screen !== screen) continue
       if (state.missed >= MAX_MISSED) {
         ws.terminate()
         continue
@@ -151,7 +154,11 @@ export async function startDaemon(opts: DaemonOptions): Promise<{ port: number; 
       state.missed++
       ws.ping()
     }
-  }, opts.pingMs ?? PING_MS)
+  }
+  const pings = [
+    setInterval(() => ping(false), opts.pingMs ?? PING_MS),
+    setInterval(() => ping(true), opts.pingMs ?? SCREEN_PING_MS),
+  ]
   const revoked = setInterval(() => {
     syncScreen()
     try {
@@ -168,7 +175,7 @@ export async function startDaemon(opts: DaemonOptions): Promise<{ port: number; 
     port: (http.address() as AddressInfo).port,
     close: async () => {
       closing = true
-      clearInterval(ping)
+      for (const timer of pings) clearInterval(timer)
       clearInterval(revoked)
       for (const ws of open.keys()) ws.terminate()
       http.closeAllConnections()

@@ -225,6 +225,22 @@ test('말없이 끊긴 화면도 눌린 키를 뗀다', async () => {
   await until(() => a.closed.length === 1)
 })
 
+test('화면은 터미널보다 자주 살아 있는지 묻는다', async () => {
+  const { daemon, token, watch } = await start({ on: true })
+  const pings = { screen: 0, terminal: 0 }
+  const terminal = new WebSocket(`ws://127.0.0.1:${daemon.port}/v1/ws`, {
+    headers: { authorization: `Bearer ${token}` },
+  })
+  cleanups.push(() => terminal.terminate())
+  terminal.on('ping', () => pings.terminal++)
+  await new Promise((ok, fail) => terminal.once('open', ok).once('error', fail))
+  const a = await watch()
+  a.ws.on('ping', () => pings.screen++)
+  // 기본 간격으로 화면은 5초와 10초, 터미널은 15초에 처음 묻는다.
+  await until(() => pings.screen === 2)
+  expect(pings.terminal).toBe(0)
+})
+
 test('꺼짐에서 켜질 때만 권한을 청하고, 앱이 알린 권한을 저장한다', async () => {
   const { dir, launcher, setting, watch } = await start({ hello: { screen: false, input: false } })
   expect(setting.permission()).toBeUndefined()
