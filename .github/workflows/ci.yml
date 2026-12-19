@@ -79,6 +79,9 @@ jobs:
         working-directory: apps/desktop
         run: pnpm exec vitest run test/remote.test.ts test/remote-smoke.test.ts test/notify.test.ts
 
+      - name: 터미널 데몬 시험(호스트를 빌드한다)
+        run: pnpm --filter @krill/daemon test
+
       - name: 설치본
         working-directory: apps/desktop
         run: pnpm exec electron-builder --win --x64 --publish never
