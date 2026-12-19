@@ -1,5 +1,5 @@
 import type { GitAction, GitActionResult, GitBranch, GitHistory, GitStatus } from '@krill/protocol'
-import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import type { KrillClient } from '../api/client.js'
 import type { WorktreeRef } from '../api/store.js'
 
@@ -13,11 +13,12 @@ export type GitView = GitSnapshot & {
   refresh(): void
 }
 type Opts = { full?: boolean; poll?: boolean; onError?: (e: unknown) => void }
-type WatchOpts = { full?: boolean; poll?: boolean; errors: { current: ((e: unknown) => void) | undefined } }
+type WatchOpts = { full?: boolean; poll?: boolean }
 
 /** 워크트리 하나의 git 상태를 읽고 들고 있다. 버린 뒤에 온 답은 무시한다(워크트리를 바꾼 경우). */
 function createGitWatcher(client: KrillClient, ref: WorktreeRef | undefined, opts: WatchOpts) {
   let snap: GitSnapshot = {}
+  let onError: ((e: unknown) => void) | undefined
   let disposed = false
   let timer: ReturnType<typeof setInterval> | undefined
   const listeners = new Set<() => void>()
@@ -33,11 +34,14 @@ function createGitWatcher(client: KrillClient, ref: WorktreeRef | undefined, opt
       snap = { status, ...(history ? { history } : {}), ...(branches ? { branches } : {}) }
       for (const l of listeners) l()
     } catch (e) {
-      if (!disposed) opts.errors.current?.(e)
+      if (!disposed) onError?.(e)
     }
   }
   return {
     get: () => snap,
+    setOnError(fn: ((e: unknown) => void) | undefined) {
+      onError = fn
+    },
     subscribe(l: () => void) {
       listeners.add(l)
       return () => listeners.delete(l)
@@ -58,7 +62,7 @@ function createGitWatcher(client: KrillClient, ref: WorktreeRef | undefined, opt
         await load()
         return r
       } catch (e) {
-        if (!disposed) opts.errors.current?.(e)
+        if (!disposed) onError?.(e)
         await load()
         return false
       }
@@ -74,19 +78,15 @@ export function useGit(client: KrillClient, ref: WorktreeRef | undefined, opts: 
   const hostId = ref?.hostId
   const worktreeId = ref?.worktreeId
   const { full, poll, onError } = opts
-  const err = useRef(onError)
-  useEffect(() => {
-    err.current = onError
-  })
   const watcher = useMemo(
     () =>
       createGitWatcher(client, hostId && worktreeId ? { hostId, worktreeId } : undefined, {
         ...(full !== undefined ? { full } : {}),
         ...(poll !== undefined ? { poll } : {}),
-        errors: err,
       }),
     [client, hostId, worktreeId, full, poll],
   )
+  useEffect(() => watcher.setOnError(onError))
   useEffect(() => {
     watcher.start()
     return () => watcher.dispose()
