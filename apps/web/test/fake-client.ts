@@ -43,7 +43,9 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     settings: KrillSettings
     settingsFail?: Error
     usage: Record<string, HostUsage | Error>
-  } = { settings: DEFAULT_SETTINGS, usage: {} }
+    pushOn: boolean
+  } = { settings: DEFAULT_SETTINGS, usage: {}, pushOn: false }
+  const pushCalls: string[] = []
   const teamCalls: string[] = []
   const teams: TeamsSnapshot = { teams: [], members: [] }
   let nextId = 0
@@ -131,6 +133,22 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
       read: async (_h, _w, path) => {
         reads.push(`read:${path}`)
         return { path, content: `# ${path}\n`, truncated: path.startsWith('big'), size: 9 }
+      },
+    },
+    push: {
+      status: async () => ({ publicKey: 'B' + 'A'.repeat(86), subscribed: ext.pushOn }),
+      subscribe: async () => {
+        pushCalls.push('subscribe')
+        ext.pushOn = true
+        return { publicKey: 'B' + 'A'.repeat(86), subscribed: true }
+      },
+      unsubscribe: async () => {
+        pushCalls.push('unsubscribe')
+        ext.pushOn = false
+        return { publicKey: 'B' + 'A'.repeat(86), subscribed: false }
+      },
+      test: async () => {
+        pushCalls.push('test')
       },
     },
     settings: {
@@ -290,6 +308,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     workflowFail,
     settingsCalls,
     usageCalls,
+    pushCalls,
     get settings() {
       return ext.settings
     },

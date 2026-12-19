@@ -1,6 +1,6 @@
 // krill 데스크톱 앱. main 안에서 krill 서버를 띄우고 창 하나로 화면을 연다.
 import { startKrillServer, type KrillServer } from '@krill/server'
-import { app, BrowserWindow, ipcMain, Menu, powerSaveBlocker, screen, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, Menu, Notification, powerSaveBlocker, screen, shell } from 'electron'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { createCaffeinate } from './caffeinate.js'
 import { CAFFEINATE_GET, CAFFEINATE_SET, COMMAND_CHANNEL, type DesktopCommand } from './commands.js'
 import { buildMenu } from './menu.js'
+import { desktopAlerts } from './notify.js'
 import { createTray, type TrayHost } from './tray.js'
 import { loadState, MIN_SIZE, restoreState, saveState } from './window-state.js'
 
@@ -109,7 +110,22 @@ app.on('will-quit', (e) => {
 })
 
 void app.whenReady().then(async () => {
-  server = await startKrillServer({ dataDir: app.getPath('userData'), sessionToken, webRoot: webRoot() })
+  server = await startKrillServer({
+    dataDir: app.getPath('userData'),
+    sessionToken,
+    webRoot: webRoot(),
+    alertLang: () => (ko() ? 'ko' : 'en'),
+    onAlert: desktopAlerts({
+      focused: () => !!win && win.isVisible() && win.isFocused(),
+      show: (n, onClick) => {
+        if (!Notification.isSupported()) return
+        const note = new Notification({ title: n.title, body: n.body })
+        note.on('click', onClick)
+        note.show()
+      },
+      open: showWindow,
+    }),
+  })
   const caffeinateFile = join(app.getPath('userData'), 'caffeinate.json')
   const caffeinate = createCaffeinate({
     blocker: powerSaveBlocker,

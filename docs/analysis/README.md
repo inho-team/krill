@@ -31,6 +31,7 @@ krill을 처음부터 다시 설계하기 전에 사용자 시안과 참고 저�
 | [17-b5-pwa.md](17-b5-pwa.md) | B5 PWA 점검(서비스 워커 캐시 범위, 연결 안 됨 화면, 실제 Tailscale 에뮬레이션 확인) |
 | [17-b6-tickets.md](17-b6-tickets.md) | B6 티켓·칸반 점검(팀원에게 시키기 실제 e2e, 넣지 않은 시안 요소) |
 | [18-b7-workflows.md](18-b7-workflows.md) | B7 워크플로우 점검(편집기·실행기, 에이전트 단계 실제 e2e, 최종 리뷰 반영) |
+| [19-b8-web-push.md](19-b8-web-push.md) | B8 웹 푸시 점검(VAPID·aes128gcm 직접 구현, Android 에뮬레이터 실수신, 알림기) |
 
 ## 고정 커밋
 

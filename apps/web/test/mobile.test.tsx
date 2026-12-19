@@ -235,3 +235,87 @@ test('mobile settings: usage cards, theme, alerts, language and back', async () 
   fireEvent.click(screen.getByRole('button', { name: 'Back' }))
   expect(onBack).toHaveBeenCalled()
 })
+
+test('mobile settings: phone notifications turn on, send a test and turn off', async () => {
+  const { SettingsScreen } = await import('../src/mobile/SettingsScreen.js')
+  const { SettingsProvider } = await import('../src/settings/SettingsProvider.js')
+  const hosts = [connectedHost({ id: 'h1', name: 'MacBook' })]
+  const fake = fakeClient({ hosts })
+  let sub: { endpoint: string } | null = null
+  const env = {
+    supported: true,
+    ios: false,
+    standalone: true,
+    permission: () => 'default' as NotificationPermission,
+    requestPermission: async () => 'granted' as NotificationPermission,
+    getSubscription: async () =>
+      sub && {
+        toJSON: () => ({ endpoint: sub!.endpoint, keys: { p256dh: 'p', auth: 'a' } }),
+        unsubscribe: async () => !!(sub = null),
+      },
+    subscribe: async () => {
+      sub = { endpoint: 'https://push.test/1' }
+      return {
+        toJSON: () => ({ endpoint: sub!.endpoint, keys: { p256dh: 'p', auth: 'a' } }),
+        unsubscribe: async () => true,
+      }
+    },
+  }
+  render(
+    <I18nProvider lang="en">
+      <SettingsProvider client={fake.client} hosts={hosts} notify={() => undefined}>
+        <SettingsScreen
+          hosts={hosts}
+          lang="en"
+          onLang={vi.fn()}
+          onBack={vi.fn()}
+          push={{ env, api: fake.client.push }}
+        />
+      </SettingsProvider>
+    </I18nProvider>,
+  )
+  await flush()
+  fireEvent.click(screen.getByRole('button', { name: 'Turn on' }))
+  await flush()
+  fireEvent.click(screen.getByRole('button', { name: 'Send test' }))
+  await flush()
+  expect(screen.getByText('Test sent')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Turn off' }))
+  await flush()
+  expect(fake.pushCalls).toEqual(['subscribe', 'test', 'unsubscribe'])
+  expect(screen.getByRole('button', { name: 'Turn on' })).toBeTruthy()
+})
+
+test('mobile settings: iPhone browser tab asks to add krill to the Home Screen', async () => {
+  const { SettingsScreen } = await import('../src/mobile/SettingsScreen.js')
+  const { SettingsProvider } = await import('../src/settings/SettingsProvider.js')
+  const hosts = [connectedHost({ id: 'h1', name: 'MacBook' })]
+  const fake = fakeClient({ hosts })
+  const env = {
+    supported: false,
+    ios: true,
+    standalone: false,
+    permission: () => 'default' as NotificationPermission,
+    requestPermission: async () => 'default' as NotificationPermission,
+    getSubscription: async () => null,
+    subscribe: async () => {
+      throw new Error('no')
+    },
+  }
+  render(
+    <I18nProvider lang="en">
+      <SettingsProvider client={fake.client} hosts={hosts} notify={() => undefined}>
+        <SettingsScreen
+          hosts={hosts}
+          lang="en"
+          onLang={vi.fn()}
+          onBack={vi.fn()}
+          push={{ env, api: fake.client.push }}
+        />
+      </SettingsProvider>
+    </I18nProvider>,
+  )
+  await flush()
+  expect(screen.getByText('Add krill to the Home Screen first')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Turn on' })).toBeNull()
+})

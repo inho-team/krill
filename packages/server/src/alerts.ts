@@ -1,0 +1,118 @@
+import {
+  alertAllowed,
+  alertText,
+  type AgentStatus,
+  type AgentSummary,
+  type Alert,
+  type EngineUsage,
+  type KrillSettings,
+  type WorkflowsSnapshot,
+} from '@krill/protocol'
+
+export type DesktopAlert = { title: string; body: string; tag: string }
+
+export type AlerterOptions = {
+  settings(): KrillSettings
+  push: { send(a: Alert): Promise<void> }
+  /** 맥 OS 알림(Electron main). 없으면 폰만. */
+  desktop?: (a: DesktopAlert) => void
+  lang(): 'en' | 'ko'
+  now(): number
+  /** 세션을 부를 이름(묶인 팀원 이름, 없으면 세션 제목). */
+  sessionName(s: AgentSummary): string
+  log?: (line: string) => void
+}
+
+const REPEAT_MS = 60_000
+const ENGINE = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini' } as const
+
+/**
+ * 에이전트 상태·워크플로우·사용량 변화를 보고 알림을 만든다.
+ * 각 흐름의 첫 값은 기준선이라 켜자마자 옛 상태로 알림을 쏟지 않는다.
+ */
+export class Alerter {
+  private readonly sessions = new Map<string, Map<string, AgentStatus>>()
+  private runs: Map<string, { need?: string; steps: Record<string, string> }> | undefined
+  private readonly over80 = new Set<string>()
+  private readonly sent = new Map<string, number>()
+  private notices = 0
+
+  constructor(private readonly o: AlerterOptions) {}
+
+  onAgents(hostId: string, list: AgentSummary[]): void {
+    const known = this.sessions.get(hostId)
+    if (!known) {
+      this.sessions.set(hostId, new Map(list.map((s) => [s.sessionId, s.status])))
+      return
+    }
+    // 목록에서 잠깐 빠진 세션은 지우지 않는다(돌아왔을 때 같은 상태면 알리지 않는다).
+    for (const s of list) {
+      const prev = known.get(s.sessionId)
+      known.set(s.sessionId, s.status)
+      const tag = `session-${hostId}-${s.sessionId}`
+      // 처음 보는 세션은 기준선(목록이 스냅샷보다 먼저 와 비어 있을 수 있다).
+      if (prev === undefined) continue
+      if (s.status === 'attention' && prev !== 'attention')
+        this.fire({ kind: 'needsYou', name: this.o.sessionName(s), tag })
+      else if (prev === 'working' && s.status === 'idle')
+        this.fire({ kind: 'workDone', name: this.o.sessionName(s), tag })
+    }
+  }
+
+  onWorkflows(snap: WorkflowsSnapshot): void {
+    const first = this.runs === undefined
+    const prev = this.runs ?? new Map()
+    const next = new Map<string, { need?: string; steps: Record<string, string> }>()
+    for (const r of snap.runs) {
+      next.set(r.id, { ...(r.need ? { need: r.need.nodeId } : {}), steps: { ...r.steps } })
+      if (first) continue
+      const wf = snap.workflows.find((w) => w.id === r.workflowId)
+      const was = prev.get(r.id)
+      if (r.need && was?.need !== r.need.nodeId)
+        this.fire({ kind: 'inbox', name: wf?.name ?? '', detail: r.need.prompt, tag: `run-${r.id}-${r.need.nodeId}` })
+      for (const [nodeId, st] of Object.entries(r.steps)) {
+        if (st !== 'done' || was?.steps[nodeId] === 'done') continue
+        const node = wf?.nodes.find((n) => n.id === nodeId)
+        if (node && (node.kind === 'action.git' || node.kind === 'action.pr'))
+          this.fire({ kind: 'pushPr', name: wf!.name, detail: node.title, tag: `run-${r.id}-${nodeId}` })
+      }
+    }
+    this.runs = next
+  }
+
+  onNotice(text: string): void {
+    this.fire({ kind: 'phone', detail: text, tag: `notice-${++this.notices}` })
+  }
+
+  /** (기기, 엔진, 창)이 80% 이상이 될 때 한 번. 내려가면 다시 알릴 수 있다. */
+  onUsage(hostId: string, hostName: string, engines: EngineUsage[]): void {
+    for (const e of engines)
+      for (const w of e.windows) {
+        const key = `${hostId}/${e.engine}/${w.kind}`
+        if (w.usedPercent < 80) {
+          this.over80.delete(key)
+          continue
+        }
+        if (this.over80.has(key)) continue
+        this.over80.add(key)
+        this.fire({
+          kind: 'alert80',
+          name: hostName,
+          detail: `${ENGINE[e.engine]} ${w.kind} ${Math.round(w.usedPercent)}%`,
+          tag: `usage-${key}`,
+        })
+      }
+  }
+
+  private fire(a: Alert): void {
+    const now = this.o.now()
+    if (!alertAllowed(this.o.settings(), a.kind, new Date(now))) return
+    const key = `${a.kind}:${a.tag}`
+    const last = this.sent.get(key)
+    if (last !== undefined && now - last < REPEAT_MS) return
+    this.sent.set(key, now)
+    if (this.sent.size > 1000) this.sent.delete(this.sent.keys().next().value!)
+    this.o.push.send(a).catch((e: unknown) => this.o.log?.(`푸시 보내기 실패: ${String(e)}`))
+    this.o.desktop?.({ ...alertText(this.o.lang(), a), tag: a.tag })
+  }
+}

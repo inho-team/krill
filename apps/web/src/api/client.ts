@@ -22,6 +22,8 @@ import type {
   MemberInput,
   MemberPatch,
   PairCode,
+  PushStatus,
+  PushSubscribeInput,
   RemoteSettingsPatch,
   RemoteStatus,
   ServerMessage,
@@ -71,6 +73,13 @@ export interface KrillClient {
   settings: {
     get(): Promise<KrillSettings>
     patch(p: SettingsPatch): Promise<KrillSettings>
+  }
+  /** 이 폰의 웹 푸시 구독(기기 쿠키로만, 맥 창에는 없다). */
+  push: {
+    status(): Promise<PushStatus>
+    subscribe(input: PushSubscribeInput): Promise<PushStatus>
+    unsubscribe(): Promise<PushStatus>
+    test(): Promise<void>
   }
   /** 기기의 엔진 사용량. refresh면 orca가 공급자에 다시 묻는다. */
   usage(hostId: string, refresh: boolean): Promise<HostUsage>
@@ -261,6 +270,14 @@ export function createHttpClient(base = location.origin, token = sessionToken())
     settings: {
       get: () => call('/api/v1/settings'),
       patch: (p) => call('/api/v1/settings', { method: 'PATCH', body: JSON.stringify(p) }),
+    },
+    push: {
+      status: () => call('/api/v1/push'),
+      subscribe: (input) => call('/api/v1/push/subscribe', { method: 'POST', body: JSON.stringify(input) }),
+      unsubscribe: () => call('/api/v1/push/subscribe', { method: 'DELETE' }),
+      test: async () => {
+        await call('/api/v1/push/test', { method: 'POST' })
+      },
     },
     usage: (h, refresh) => call(`${host(h)}/usage${refresh ? '?refresh=1' : ''}`),
     teams: {
