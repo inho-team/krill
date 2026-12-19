@@ -162,7 +162,11 @@ export class SessionStore {
       )
       const log = this.readLog(saved.id)
       entry.terminal.write(log)
-      if (!live && !exited) continue
+      if (!live && !exited) {
+        // 호스트가 죽었거나 끝난 기록이 지워졌다(5분). 마지막 출력을 다 받았는지 알 수 없다.
+        entry.state.gap = true
+        continue
+      }
       const replay = await this.host.call({ op: 'getReplayBuffer', ptyId: saved.ptyId })
       const { gap, rest } = resumeFrom(log, Buffer.from(replay.dataBase64, 'base64'), replay.truncated)
       entry.state.gap = gap

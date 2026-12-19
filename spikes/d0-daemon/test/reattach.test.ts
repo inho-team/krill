@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import { build } from 'esbuild'
 import { spawnDaemon } from '../src/daemon-process.js'
-import { BINARY, cleanup, PRINT_MARKER, root, SHELL, sleep, testDir, waitFor } from './helpers.js'
+import { BINARY, cleanup, isAlive, PRINT_MARKER, root, SHELL, sleep, testDir, waitFor } from './helpers.js'
 
 const bundled = (async () => {
   const outfile = join(root, 'out/test/daemon-main.mjs')
@@ -78,4 +78,18 @@ test('데몬이 살아 있으면 두 번째 데몬은 거절된다', async ({ on
   await a.create({ file: SHELL, args: [], cwd: '/tmp' })
   await expect(start()).rejects.toThrow('controller_already_connected')
   expect((await a.list())[0]!.alive).toBe(true)
+})
+
+test('호스트에 기록이 없는 셸은 출력이 빠졌을 수 있다고 알린다', async ({ onTestFinished }) => {
+  const start = await setup(onTestFinished)
+  const a = await start()
+  const s = await a.create({ file: SHELL, args: [], cwd: '/tmp' })
+  await a.kill()
+  // 이 시험이 방금 띄운 호스트다.
+  process.kill(a.hostPid, 'SIGTERM')
+  await waitFor(() => expect(isAlive(a.hostPid)).toBe(false))
+  const b = await start()
+  const [found] = await b.list()
+  expect(found).toMatchObject({ id: s.id, alive: false, gap: true })
+  expect(found!.exitCode).toBeUndefined()
 })
