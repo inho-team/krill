@@ -420,3 +420,100 @@ test('bad device id is rejected', async () => {
   const { svc } = service()
   await expect(svc.open('h1', 'windows:x', false)).rejects.toThrow(/기기 id/)
 })
+
+test('tunnel drop during android start reconnects without error', async () => {
+  vi.useFakeTimers()
+  const { f, svc } = service()
+  bootedAndroid(f)
+  let fail!: (e: Error) => void
+  f.state.scrcpyHold = new Promise<void>((_ok, j) => (fail = j))
+  const id = await svc.open('h1', 'android:Pixel_9', false)
+  const v = fakeViewer()
+  svc.attachViewer(id, v.viewer)
+  await vi.advanceTimersByTimeAsync(10)
+  expect(f.callsOf('startScrcpy')).toHaveLength(1)
+  f.tunnels[0]!.drop()
+  expect(lastStatus(v)?.state).toBe('reconnecting')
+  // 끊긴 터널 위의 시작이 보통 오류로 끝나도 error로 덮지 않는다.
+  fail(new Error('stream closed'))
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(lastStatus(v)?.state).toBe('live')
+  expect(v.statuses.some((s) => s.state === 'error')).toBe(false)
+  expect(f.scrcpys.filter((s) => !s.closed)).toHaveLength(1)
+  expect(f.callsOf('startScrcpy')).toHaveLength(2)
+})
+
+test('tunnel drop during held android start that later succeeds keeps one stream', async () => {
+  vi.useFakeTimers()
+  const { f, svc } = service()
+  bootedAndroid(f)
+  let ok!: () => void
+  f.state.scrcpyHold = new Promise<void>((r) => (ok = r))
+  const id = await svc.open('h1', 'android:Pixel_9', false)
+  const v = fakeViewer()
+  svc.attachViewer(id, v.viewer)
+  await vi.advanceTimersByTimeAsync(10)
+  f.tunnels[0]!.drop()
+  ok()
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(lastStatus(v)?.state).toBe('live')
+  expect(v.statuses.some((s) => s.state === 'error')).toBe(false)
+  expect(f.scrcpys.filter((s) => !s.closed)).toHaveLength(1)
+})
+
+test('tunnel drop while mjpeg response is pending reconnects', async () => {
+  const { f, svc, sim } = await ios()
+  sim.ctl.hold = true
+  const id = await svc.open('h1', 'ios:U1', false)
+  const v = fakeViewer()
+  svc.attachViewer(id, v.viewer)
+  await until(() => sim.ctl.requests > 0, 'MJPEG 요청')
+  f.tunnels[0]!.drop()
+  expect(lastStatus(v)?.state).toBe('reconnecting')
+  sim.ctl.hold = false
+  await until(() => lastStatus(v)?.state === 'live', 'live')
+  expect(v.statuses.some((s) => s.state === 'error')).toBe(false)
+  expect(f.callsOf('attach')).toHaveLength(2)
+})
+
+test('ios start times out after 10s', async () => {
+  const { svc, sim } = await ios()
+  sim.ctl.hold = true
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const id = await svc.open('h1', 'ios:U1', false)
+  const v = fakeViewer()
+  svc.attachViewer(id, v.viewer)
+  for (let i = 0; i < 2000 && sim.ctl.requests === 0; i++) await new Promise((r) => setImmediate(r))
+  expect(sim.ctl.requests).toBe(1)
+  await vi.advanceTimersByTimeAsync(9_000)
+  expect(lastStatus(v)?.state).toBe('starting')
+  await vi.advanceTimersByTimeAsync(1_500)
+  expect(lastStatus(v)).toMatchObject({ state: 'error', code: 'open_failed' })
+})
+
+test('raw start error text does not reach the screen', async () => {
+  const { f, svc } = service()
+  bootedAndroid(f)
+  f.state.scrcpyHold = Promise.reject(new Error('device emulator-5554 not found'))
+  const id = await svc.open('h1', 'android:Pixel_9', false)
+  const v = fakeViewer()
+  svc.attachViewer(id, v.viewer)
+  await until(() => lastStatus(v)?.state === 'error', 'error')
+  expect(lastStatus(v)?.code).toBe('open_failed')
+  expect(JSON.stringify(v.statuses)).not.toContain('emulator-5554')
+})
+
+test('ios input without input ws reports input_failed once', async () => {
+  const { f, svc, sim } = await ios()
+  f.state.attach = async (p) => ({ ...sim.attach(p.device), inputPath: null })
+  const id = await svc.open('h1', 'ios:U1', false)
+  const v = fakeViewer()
+  svc.attachViewer(id, v.viewer)
+  await until(() => lastStatus(v)?.state === 'live', 'live')
+  await expect(svc.input(id, { type: 'touch', phase: 'begin', x: 0, y: 0 })).rejects.toMatchObject({
+    code: 'input_failed',
+  })
+  // 같은 상태에서는 한 번만 알린다.
+  await expect(svc.input(id, { type: 'touch', phase: 'end', x: 0, y: 0 })).resolves.toBeUndefined()
+  await expect(svc.input(id, { type: 'key', key: 'enter' })).resolves.toBeUndefined()
+})

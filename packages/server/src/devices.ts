@@ -38,6 +38,24 @@ const SCRCPY_BIT_RATE = 4_000_000
 /** MJPEG 파서가 경계를 못 찾을 때 쌓아 두는 한도. */
 const MJPEG_BUFFER_LIMIT = 16 * 1024 * 1024
 export const BOOT_MESSAGE = '그 기기의 orca에서 에뮬레이터를 켜 주세요'
+/** iOS 화면 응답·입력 연결을 기다리는 한도(ms). */
+export const IOS_START_TIMEOUT_MS = 10_000
+
+/**
+ * 화면에 보내는 문구는 코드마다 고정한다. orca·adb 원문에는 serial·udid가 섞일 수 있어 화면·로그에 싣지 않는다.
+ */
+const CLIENT_MESSAGE: Record<string, string> = {
+  adb_not_running: BOOT_MESSAGE,
+  android_boot_refused: BOOT_MESSAGE,
+  stream_unsupported: '이 기기 화면 형식은 지원하지 않습니다',
+  stream_failed: '기기 화면 스트림을 받지 못했습니다',
+  open_failed: '기기 화면을 열지 못했습니다',
+  input_failed: '입력을 보내지 못했습니다',
+  bad_input: '알 수 없는 입력입니다',
+}
+export function clientMessage(code: string): string {
+  return CLIENT_MESSAGE[code] ?? CLIENT_MESSAGE.open_failed!
+}
 
 /** serve-sim 입력 WebSocket 메시지 태그(orca emulator-pane과 같다). */
 const SERVE_SIM_TOUCH_TAG = 0x03
@@ -80,11 +98,8 @@ export type DeviceViewer = {
 
 /** 화면에 상태 코드로 보여 줄 오류. */
 export class DeviceError extends Error {
-  constructor(
-    readonly code: string,
-    message: string,
-  ) {
-    super(message)
+  constructor(readonly code: string) {
+    super(clientMessage(code))
     this.name = 'DeviceError'
   }
 }
@@ -147,6 +162,8 @@ type Session = {
   gop: Frame[]
   /** gop가 한도를 넘어 delta가 빠졌다(새 화면은 다음 키프레임까지 기다린다). */
   gopBroken: boolean
+  /** 입력을 못 보낸다고 이미 알린 상태(같은 상태에서는 한 번만 알린다). */
+  inputWarned: DeviceStatus | undefined
   /** 마지막으로 본 화면 크기(iOS는 JPEG에서). live로 바꿀 때 함께 알린다. */
   size: { width: number; height: number } | undefined
 }
@@ -272,6 +289,7 @@ export class DeviceService {
       gop: [],
       gopBroken: false,
       size: undefined,
+      inputWarned: undefined,
     }
     this.sessions.set(s.id, s)
     this.byDevice.set(key, s)
@@ -449,10 +467,12 @@ export class DeviceService {
         this.teardown(s)
         const delay = Math.min(1000 * 2 ** step++, RECONNECT_MAX_STEP_MS)
         if (Date.now() + delay >= deadline) return
+        clearTimeout(s.retryTimer)
         s.retryTimer = setTimeout(() => void attempt(), delay)
         s.retryTimer.unref?.()
       }
     }
+    clearTimeout(s.retryTimer)
     s.retryTimer = setTimeout(() => void attempt(), RECONNECT_FIRST_MS)
     s.retryTimer.unref?.()
   }
@@ -465,9 +485,9 @@ export class DeviceService {
     } catch (e) {
       if (e instanceof Stale || s.closed) return
       this.teardown(s)
-      const err = e instanceof DeviceError ? e : new DeviceError('open_failed', (e as Error).message)
-      this.opts.log(`기기 화면 열기 실패: ${s.platform} ${err.code}`)
-      this.setState(s, { state: 'error', code: err.code, message: err.message })
+      const code = e instanceof DeviceError ? e.code : 'open_failed'
+      this.opts.log(`기기 화면 열기 실패: ${s.platform} ${code}`)
+      this.setState(s, { state: 'error', code, message: clientMessage(code) })
     }
   }
 
@@ -491,8 +511,19 @@ export class DeviceService {
     const tunnel = await this.acquire(s.hostId, s)
     if (s.closed || s.gen !== gen) throw new Stale()
     s.tunnel = tunnel
-    if (s.platform === 'ios') await this.startIos(s, gen, conn, tunnel, keep)
-    else await this.startAndroid(s, gen, conn, tunnel, keep)
+    try {
+      if (s.platform === 'ios') await this.startIos(s, gen, conn, tunnel, keep)
+      else await this.startAndroid(s, gen, conn, tunnel, keep)
+    } catch (e) {
+      // 시작 도중 정리됐으면(터널 끊김 → 다시 연결이 이미 돌고 있다) 이 실패는 버린다.
+      if (e instanceof Stale || s.closed || s.gen !== gen) throw new Stale()
+      // 터널이 죽었는데 아직 lost가 돌지 않았으면 여기서 다시 연결로 넘긴다.
+      if (tunnel.closed) {
+        this.lost(s, gen)
+        throw new Stale()
+      }
+      throw e
+    }
     // 시작하는 사이 터널이 죽었으면 바로 다시 붙는다.
     if (tunnel.closed) {
       this.lost(s, gen)
@@ -510,8 +541,7 @@ export class DeviceService {
     // worktree를 넘기지 않는다(사용자 결정): 그 기기의 orca 창·워크트리 활성 기기를 건드리지 않는다.
     const att = await this.deps.emulator.attach(conn, { device: s.orcaId, backend: 'ios' })
     keep(att, () => undefined)
-    if (att.streamPort === null || !att.streamPath || att.codec !== 'mjpeg')
-      throw new DeviceError('stream_unsupported', 'serve-sim이 MJPEG 화면 주소를 주지 않았다')
+    if (att.streamPort === null || !att.streamPath || att.codec !== 'mjpeg') throw new DeviceError('stream_unsupported')
     const port = att.streamPort
     const sock = keep(await tunnel.open(port), (d) => d.destroy())
     const req = httpRequest({
@@ -522,15 +552,16 @@ export class DeviceService {
       createConnection: () => sock as never,
     })
     keep(req, (r) => r.destroy())
-    const res = await new Promise<IncomingMessage>((ok, fail) => {
-      req.once('response', ok)
-      req.once('error', fail)
-      req.end()
-    })
+    const res = await withTimeout(
+      new Promise<IncomingMessage>((ok, fail) => {
+        req.once('response', ok)
+        req.once('error', fail)
+        req.end()
+      }),
+    )
     keep(res, (r) => r.destroy())
     const boundary = /boundary="?([^";]+)"?/i.exec(res.headers['content-type'] ?? '')?.[1]
-    if (res.statusCode !== 200 || !boundary)
-      throw new DeviceError('stream_failed', `serve-sim 화면 응답이 MJPEG가 아니다(HTTP ${res.statusCode})`)
+    if (res.statusCode !== 200 || !boundary) throw new DeviceError('stream_failed')
     const parser = new MjpegParser(boundary, (jpeg) => this.onJpeg(s, gen, jpeg))
     res.on('data', (c: Buffer) => parser.push(c))
     res.once('end', () => this.lost(s, gen))
@@ -547,11 +578,13 @@ export class DeviceService {
         }),
         (w) => w.terminate(),
       )
-      await new Promise<void>((ok, fail) => {
-        ws.once('open', () => ok())
-        ws.once('error', fail)
-        ws.once('unexpected-response', (_q, r) => fail(new Error(`serve-sim 입력 연결 거절 HTTP ${r.statusCode}`)))
-      })
+      await withTimeout(
+        new Promise<void>((ok, fail) => {
+          ws.once('open', () => ok())
+          ws.once('error', fail)
+          ws.once('unexpected-response', (_q, r) => fail(new Error(`serve-sim 입력 연결 거절 HTTP ${r.statusCode}`)))
+        }),
+      )
       // 열린 뒤의 오류는 입력만 못 보낸다(화면 끊김은 MJPEG가 알린다).
       ws.on('error', () => undefined)
       keep(ws, () => undefined)
@@ -582,7 +615,7 @@ export class DeviceService {
         serial = undefined
       }
       keep(serial, () => undefined)
-      if (!serial) throw new DeviceError('android_boot_refused', BOOT_MESSAGE)
+      if (!serial) throw new DeviceError('android_boot_refused')
     }
     const sc = keep(
       await this.deps.startScrcpy(adb, serial, {
@@ -728,7 +761,12 @@ export class DeviceService {
   private async iosInput(s: Session, ios: NonNullable<Session['ios']>, m: DeviceInput): Promise<void> {
     const conn = this.opts.connection(s.hostId)
     const send = (tag: number, body: object) => {
-      if (ios.input?.readyState !== WebSocket.OPEN) return
+      if (ios.input?.readyState !== WebSocket.OPEN) {
+        // 입력 WS가 없거나 닫혔다. 조용히 버리지 않고 상태가 바뀔 때마다 한 번 알린다.
+        if (s.inputWarned === s.state) return
+        s.inputWarned = s.state
+        throw new DeviceError('input_failed')
+      }
       ios.input.send(Buffer.concat([Buffer.from([tag]), Buffer.from(JSON.stringify(body))]))
     }
     switch (m.type) {
@@ -772,6 +810,15 @@ export class DeviceService {
   }
 }
 
+/** iOS 시작의 한 단계를 IOS_START_TIMEOUT_MS로 묶는다. 넘으면 open_failed. */
+function withTimeout<T>(p: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const limit = new Promise<never>((_ok, fail) => {
+    timer = setTimeout(() => fail(new DeviceError('open_failed')), IOS_START_TIMEOUT_MS)
+  })
+  return Promise.race([p, limit]).finally(() => clearTimeout(timer))
+}
+
 /** orca 기기 id(AVD 이름 또는 adb serial)에 맞는 켜진 에뮬레이터 serial. */
 async function findSerial(adb: DeviceAdb, orcaId: string): Promise<string | undefined> {
   const booted = (await adb.devices()).filter((d) => d.state === 'device')
@@ -782,8 +829,7 @@ async function findSerial(adb: DeviceAdb, orcaId: string): Promise<string | unde
 
 /** 터널이 adb 포트를 열지 못했으면(adb 서버가 꺼짐) 안내 오류로 바꾼다. */
 function adbError(e: unknown): Error {
-  if (e instanceof TunnelOpenError && e.code === 'destination_error')
-    return new DeviceError('adb_not_running', BOOT_MESSAGE)
+  if (e instanceof TunnelOpenError && e.code === 'destination_error') return new DeviceError('adb_not_running')
   return e as Error
 }
 

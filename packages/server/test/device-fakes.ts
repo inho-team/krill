@@ -64,6 +64,10 @@ export function deviceFakes() {
     attach: async (p: { device: string; backend: 'ios' | 'android' }): Promise<OrcaEmuAttach> => {
       throw new Error(`가짜 attach가 정해지지 않았다: ${p.backend}`)
     },
+    /** 있으면 startScrcpy가 이 약속을 기다린다(거절되면 그 오류로 실패). */
+    scrcpyHold: undefined as Promise<void> | undefined,
+    /** adb shell을 실패시킬 오류. */
+    shellError: undefined as Error | undefined,
     /** adb 외의 포트를 열 때(iOS serve-sim). */
     openPort: async (port: number): Promise<Duplex> => {
       throw new TunnelOpenError('destination_error', `가짜 포트 없음 ${port}`)
@@ -128,6 +132,7 @@ export function deviceFakes() {
         shell: async (serial: string, cmd: string) => {
           ;(await open()).destroy()
           rec('shell', serial, cmd)
+          if (state.shellError) throw state.shellError
           return ''
         },
         push: async () => undefined,
@@ -136,6 +141,9 @@ export function deviceFakes() {
       }) as never,
     startScrcpy: async (_adb, serial, opts) => {
       rec('startScrcpy', serial, opts)
+      const hold = state.scrcpyHold
+      state.scrcpyHold = undefined
+      if (hold) await hold
       const packetCbs: ((p: ScrcpyPacket) => void)[] = []
       const endCbs: ((e?: Error) => void)[] = []
       const s: FakeScrcpy = {
@@ -204,11 +212,15 @@ export function fakeJpeg(w: number, h: number, tag: number, pad = 0): Buffer {
 export async function fakeServeSim() {
   const clients: ServerResponse[] = []
   const inputs: Buffer[] = []
+  /** 참이면 MJPEG 요청에 답하지 않는다(헤더도 보내지 않음). */
+  const ctl = { hold: false, requests: 0 }
   const server: Server = createServer((req, res) => {
     if (req.url !== '/helper/x/stream.mjpeg') {
       res.writeHead(404).end()
       return
     }
+    ctl.requests++
+    if (ctl.hold) return
     res.writeHead(200, { 'content-type': 'multipart/x-mixed-replace; boundary=frame' })
     res.flushHeaders()
     clients.push(res)
@@ -221,6 +233,7 @@ export async function fakeServeSim() {
     port,
     inputs,
     clients,
+    ctl,
     /** 열린 스트림 모두에 JPEG 한 장을 쓴다. split이면 둘로 나눠 쓴다. */
     async push(jpeg: Buffer, split = false) {
       const part = Buffer.concat([

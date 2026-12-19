@@ -1,6 +1,6 @@
 import { DeviceInput } from '@krill/protocol'
 import type { WebSocket } from 'ws'
-import { DeviceSessionNotFound, type DeviceService, type DeviceViewer } from './devices.js'
+import { clientMessage, DeviceSessionNotFound, type DeviceService, type DeviceViewer } from './devices.js'
 
 /** 세션이 없을 때의 닫기 코드. 기기 해제는 ws.ts가 4401로 닫는다. */
 export const DEVICE_WS_UNKNOWN_SESSION = 4404
@@ -36,24 +36,25 @@ export function deviceSocket(
   }
   const id = sessionId
   // 입력 오류는 세션 상태는 그대로 두고 code만 붙여 알린다.
-  const complain = (code: string, message: string) => {
+  // 문구는 코드별 고정 문구다(orca·adb 원문에는 serial이 섞일 수 있다).
+  const complain = (code: 'bad_input' | 'input_failed') => {
     const st = devices.status(id)
-    if (st) viewer.status({ ...st, code, message })
+    if (st) viewer.status({ ...st, code, message: clientMessage(code) })
   }
   ws.on('message', (raw, binary) => {
     if (!open()) return
-    if (binary) return complain('bad_input', '입력은 텍스트 JSON이다')
+    if (binary) return complain('bad_input')
     let m: DeviceInput
     try {
       const r = DeviceInput.safeParse(JSON.parse(String(raw)))
-      if (!r.success) throw new Error(r.error.issues.map((i) => `${i.path.join('.')} ${i.message}`).join('; '))
+      if (!r.success) return complain('bad_input')
       m = r.data
-    } catch (e) {
-      return complain('bad_input', `모르는 입력: ${(e as Error).message}`)
+    } catch {
+      return complain('bad_input')
     }
     devices.input(id, m).catch((e: unknown) => {
       if (e instanceof DeviceSessionNotFound) return ws.close(DEVICE_WS_UNKNOWN_SESSION, 'unknown session')
-      complain('input_failed', (e as Error).message)
+      complain('input_failed')
     })
   })
   ws.once('close', () => detach())

@@ -111,6 +111,15 @@ test('invalid input is ignored with error status', async () => {
     return b.length >= 2 && b
   }, 'bad_input 두 번')
   expect(bad[0]).toMatchObject({ type: 'status', state: 'live', code: 'bad_input' })
+  // 입력 실패 문구에 adb 원문(serial)을 싣지 않는다.
+  t.f.state.shellError = new Error('adb: device emulator-5554 offline')
+  c.ws.send(JSON.stringify({ type: 'rotate' }))
+  const failed = await until(
+    () => c.got.find((m): m is DeviceStatus => !Buffer.isBuffer(m) && m.code === 'input_failed'),
+    'input_failed',
+  )
+  expect(failed.state).toBe('live')
+  expect(JSON.stringify(c.got.filter((m) => !Buffer.isBuffer(m)))).not.toContain('emulator-5554')
   c.ws.send(JSON.stringify({ type: 'button', name: 'back' }))
   await until(() => t.f.scrcpys[0]!.keys.length > 0, '키 입력')
   expect(t.f.scrcpys[0]!.keys).toEqual([4])
