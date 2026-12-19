@@ -35,5 +35,6 @@ test('저장한 주소를 다시 읽고, 깨진 파일은 없는 것으로 본�
 
 test('Windows 알림 AUMID는 설치본 바로가기의 appId와 같다', () => {
   const yml = readFileSync(join(import.meta.dirname, '../electron-builder.yml'), 'utf8')
-  expect(yml).toContain(`appId: ${WINDOWS_APP_ID}\n`)
+  // Windows 체크아웃은 줄 끝이 CRLF일 수 있다.
+  expect(yml.split(/\r?\n/)).toContain(`appId: ${WINDOWS_APP_ID}`)
 })
