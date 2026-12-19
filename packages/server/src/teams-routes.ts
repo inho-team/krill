@@ -1,0 +1,32 @@
+import { MemberInput, MemberPatch, TeamInput, TeamPatch, type ApiError } from '@krill/protocol'
+import type { Context, Hono } from 'hono'
+import type * as z from 'zod'
+import { toApiError } from './http.js'
+import { TeamBadInput, TeamNotFound, type TeamsService } from './teams.js'
+
+/** 팀·팀원 REST. 모두 바뀐 뒤 전체 스냅샷을 돌려준다. 폰(기기 쿠키)도 쓴다. */
+export function mountTeamsRoutes(app: Hono, teams: TeamsService): void {
+  const run = async (c: Context, fn: () => unknown) => {
+    try {
+      return c.json((await fn()) as object)
+    } catch (e) {
+      if (e instanceof TeamBadInput) return c.json({ code: 'bad_request', message: e.message } satisfies ApiError, 400)
+      if (e instanceof TeamNotFound) return c.json({ code: 'not_found', message: e.message } satisfies ApiError, 404)
+      const { status, body } = toApiError(e)
+      return c.json(body, status)
+    }
+  }
+  const body = async <T>(c: Context, schema: z.ZodType<T>): Promise<T> => {
+    const r = schema.safeParse(await c.req.json().catch(() => null))
+    if (!r.success) throw new TeamBadInput(r.error.issues.map((i) => `${i.path.join('.')} ${i.message}`).join('; '))
+    return r.data
+  }
+  const id = (c: Context) => c.req.param('id')!
+  app.get('/api/v1/teams', (c) => run(c, () => teams.snapshot()))
+  app.post('/api/v1/teams', async (c) => run(c, async () => teams.createTeam(await body(c, TeamInput))))
+  app.patch('/api/v1/teams/:id', (c) => run(c, async () => teams.patchTeam(id(c), await body(c, TeamPatch))))
+  app.delete('/api/v1/teams/:id', (c) => run(c, () => teams.deleteTeam(id(c))))
+  app.post('/api/v1/members', (c) => run(c, async () => teams.createMember(await body(c, MemberInput))))
+  app.patch('/api/v1/members/:id', (c) => run(c, async () => teams.patchMember(id(c), await body(c, MemberPatch))))
+  app.delete('/api/v1/members/:id', (c) => run(c, () => teams.deleteMember(id(c))))
+}

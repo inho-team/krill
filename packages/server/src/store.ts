@@ -23,6 +23,10 @@ export type Store = {
   deleteDevice(id: string): void
   getSetting<T>(key: string, fallback: T): T
   setSetting(key: string, value: unknown): void
+  /** krill 고유 문서(팀·팀원 등). 만든 순서로 읽는다. */
+  listDocs(kind: string): unknown[]
+  saveDoc(kind: string, id: string, value: unknown, createdAt: number): void
+  deleteDoc(kind: string, id: string): void
   close(): void
 }
 
@@ -40,6 +44,9 @@ export function openStore(dataDir: string): Store {
   db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
   db.exec(`CREATE TABLE IF NOT EXISTS devices (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL, last_seen_at INTEGER
+  )`)
+  db.exec(`CREATE TABLE IF NOT EXISTS docs (
+    kind TEXT NOT NULL, id TEXT NOT NULL, value TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (kind, id)
   )`)
   type DeviceRow = { id: string; name: string; created_at: number; last_seen_at: number | null }
   const device = (r: DeviceRow): DeviceSummary => ({
@@ -99,6 +106,21 @@ export function openStore(dataDir: string): Store {
     },
     setSetting: (key, value) => {
       db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run(key, JSON.stringify(value))
+    },
+    listDocs: (kind) =>
+      (
+        db.prepare('SELECT value FROM docs WHERE kind = ? ORDER BY created_at, id').all(kind) as { value: string }[]
+      ).map((r) => JSON.parse(r.value) as unknown),
+    saveDoc: (kind, id, value, createdAt) => {
+      db.prepare('INSERT OR REPLACE INTO docs (kind, id, value, created_at) VALUES (?, ?, ?, ?)').run(
+        kind,
+        id,
+        JSON.stringify(value),
+        createdAt,
+      )
+    },
+    deleteDoc: (kind, id) => {
+      db.prepare('DELETE FROM docs WHERE kind = ? AND id = ?').run(kind, id)
     },
     close: () => db.close(),
   }

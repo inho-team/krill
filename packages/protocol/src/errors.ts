@@ -4,6 +4,7 @@ export type ApiErrorCode =
   | 'forbidden'
   | 'bad_request'
   | 'host_not_found'
+  | 'not_found'
   | 'host_disconnected'
   | 'orca_error'
   | 'orca_unexpected_response'
