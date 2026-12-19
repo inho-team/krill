@@ -37,3 +37,15 @@ test('narrow desktop window uses mobile layout without phone fit', () => {
   expect(shouldPhoneFit({ kind: 'device' }, true)).toBe(true)
   expect(shouldPhoneFit({ kind: 'device' }, false)).toBe(false)
 })
+
+test('desktop pane resends its size when fit returns to desktop', async () => {
+  const { fake, store } = await setup()
+  store.connectPane({ hostId: 'h1', terminalId: 'term-1' }, { cols: 120, rows: 40 }, sink)
+  store.connectPane({ hostId: 'h1', terminalId: 'term-2' }, { cols: 40, rows: 20 }, sink, { phone: true })
+  fake.sent.length = 0
+  fake.emit({ v: 1, type: 'terminal.fit', hostId: 'h1', terminalId: 'term-1', mode: 'desktop', cols: 40, rows: 20 })
+  fake.emit({ v: 1, type: 'terminal.fit', hostId: 'h1', terminalId: 'term-2', mode: 'desktop', cols: 40, rows: 20 })
+  expect(fake.sent).toEqual([
+    { v: 1, type: 'terminal.resize', hostId: 'h1', terminalId: 'term-1', cols: 120, rows: 40 },
+  ])
+})

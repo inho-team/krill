@@ -291,7 +291,11 @@ export function createKrillStore(client: KrillClient) {
           return
         }
         if (!('terminalId' in m) || m.hostId !== pane.hostId || m.terminalId !== pane.terminalId) return
-        if (m.type === 'terminal.snapshot') {
+        if (m.type === 'terminal.fit') {
+          // 폰 크기가 풀리면 orca는 폰이 붙기 전 크기로 돌아간다. 데스크톱 칸은 제 크기를 다시 알린다.
+          if (m.mode === 'desktop' && !opts.phone && !disposed)
+            client.send({ v: 1, type: 'terminal.resize', ...ref, cols, rows })
+        } else if (m.type === 'terminal.snapshot') {
           retry = 0
           sink.reset()
           sink.write(m.serialized)
