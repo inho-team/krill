@@ -1,0 +1,152 @@
+import type { AgentModel } from '@krill/protocol'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useKrill, type AgentTab, type AgentView, type KrillStore } from '../api/store.js'
+import { useI18n } from '../i18n/index.js'
+import { AgentItems } from './AgentItems.js'
+import { Composer } from './Composer.js'
+import { engineOf } from './EngineMark.js'
+import { ModelMenu } from './ModelMenu.js'
+
+/** 에이전트 탭 본문(01-design-mockup 4.2절): 가운데 760 대화 목록 + 컴포저. */
+export function AgentPane({ store, tab, active }: { store: KrillStore; tab: AgentTab; active: boolean }) {
+  const { t } = useI18n()
+  const [view, setView] = useState<AgentView>({ items: [], working: false })
+  const [ended, setEnded] = useState<string | undefined>()
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [models, setModels] = useState<AgentModel[] | undefined>()
+  const [current, setCurrent] = useState<{ model?: string; effort?: string }>({})
+  const summary = useKrill(store, (s) =>
+    tab.sessionId ? s.agents[tab.hostId]?.find((x) => x.sessionId === tab.sessionId) : undefined,
+  )
+  const scroller = useRef<HTMLDivElement>(null)
+  // 사용자가 위로 올려 읽는 중이면 새 항목이 와도 끌어내리지 않는다.
+  const stick = useRef(true)
+
+  const { hostId, sessionId } = tab
+  useEffect(() => {
+    if (!sessionId) return
+    const session = store.connectAgent(hostId, sessionId, {
+      update: (v) => {
+        setEnded(undefined)
+        setView(v)
+      },
+      ended: setEnded,
+    })
+    return () => session.dispose()
+  }, [store, hostId, sessionId])
+
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (el && stick.current) el.scrollTop = el.scrollHeight
+  }, [view, active])
+
+  // 모델 버튼에 id 대신 이름을 쓰려고, 세션이 생기면 옵션을 한 번 읽어 둔다.
+  const tabId = tab.id
+  useEffect(() => {
+    if (!sessionId) return
+    let live = true
+    store
+      .agentOptions(tabId)
+      .then((o) => {
+        if (!live) return
+        setModels(o.models)
+        setCurrent(o.current)
+      })
+      .catch(() => undefined)
+    return () => {
+      live = false
+    }
+  }, [store, tabId, sessionId])
+
+  const closeMenu = useCallback(() => setMenuOpen(false), [])
+  const openMenu = () => {
+    if (menuOpen) return setMenuOpen(false)
+    setMenuOpen(true)
+    if (!models?.length) setModels(undefined)
+    store
+      .agentOptions(tab.id)
+      .then((o) => {
+        setModels(o.models)
+        setCurrent(o.current)
+      })
+      .catch((e: unknown) => {
+        setModels([])
+        store.notify(e)
+      })
+  }
+
+  const modelId = current.model ?? tab.model ?? summary?.model
+  const model = models?.find((m) => m.id === modelId)
+  const effortId = current.effort ?? tab.effort ?? summary?.effort
+  const effort = model?.efforts.find((e) => e.value === effortId)?.label ?? effortId
+
+  return (
+    <div data-agent-pane style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+      <div
+        ref={scroller}
+        onScroll={(e) => {
+          const el = e.currentTarget
+          stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40
+        }}
+        style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}
+      >
+        <div
+          role="log"
+          style={{
+            maxWidth: 760,
+            margin: '0 auto',
+            padding: 24,
+            boxSizing: 'border-box',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 16,
+          }}
+        >
+          {view.items.length === 0 && (
+            <div style={{ color: 'var(--muted)', textAlign: 'center', paddingTop: 40 }}>
+              {sessionId ? t('agent.connecting') : t('agent.empty')}
+            </div>
+          )}
+          <AgentItems
+            items={view.items}
+            agent={tab.agent}
+            onApprove={(itemId, revision, optionId) => store.approve(tab.id, itemId, revision, optionId)}
+          />
+          {ended && ended !== 'end' && (
+            <div style={{ fontSize: 12, color: 'var(--redtext)', textAlign: 'center' }}>
+              {t('agent.ended', { reason: ended })}
+            </div>
+          )}
+        </div>
+      </div>
+      <Composer
+        agent={tab.agent}
+        agentName={engineOf(tab.agent).name}
+        working={view.working}
+        {...(view.contextPercent !== undefined ? { contextPercent: view.contextPercent } : {})}
+        {...(model?.label || modelId ? { modelLabel: model?.label ?? modelId } : {})}
+        {...(effort ? { effortLabel: effort } : {})}
+        modelMenu={
+          menuOpen ? (
+            <ModelMenu
+              models={models}
+              current={{ ...(modelId ? { model: modelId } : {}), ...(effortId ? { effort: effortId } : {}) }}
+              onPick={(key, value) => {
+                store.setAgentOption(tab.id, key, value)
+                setCurrent((c) => ({ ...c, [key]: value }))
+                if (key === 'effort') setMenuOpen(false)
+              }}
+              onDismiss={closeMenu}
+            />
+          ) : null
+        }
+        onModelClick={openMenu}
+        onSend={(text) => {
+          stick.current = true
+          store.sendAgent(tab.id, text)
+        }}
+        onStop={() => store.stopAgent(tab.id)}
+      />
+    </div>
+  )
+}

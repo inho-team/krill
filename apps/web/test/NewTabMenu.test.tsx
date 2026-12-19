@@ -50,3 +50,28 @@ test('menu closes and new tab becomes active', async () => {
   const centerTabs = [...document.querySelectorAll('[data-tab] [role="tab"]')]
   expect(centerTabs.map((e) => e.getAttribute('aria-selected'))).toEqual(['false', 'true'])
 })
+
+test('start agent opens an agent tab on the selected worktree', async () => {
+  const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
+  const store = createKrillStore(fake.client)
+  render(
+    <I18nProvider lang="en">
+      <App store={store} version="0" renderTab={() => null} />
+    </I18nProvider>,
+  )
+  await flush()
+  await act(async () => {
+    fake.emit({ v: 1, type: 'agents.changed', hostId: 'h1', sessions: [], available: ['codex', 'claude', 'opencode'] })
+  })
+  store.selectWorktree({ hostId: 'h1', worktreeId: 'wt-tabs' })
+  await flush()
+  fireEvent.click(screen.getByRole('button', { name: 'New tab' }))
+  const names = screen.getAllByRole('menuitem').map((i) => i.textContent)
+  expect(names).toEqual(
+    expect.arrayContaining([expect.stringContaining('Claude Code'), expect.stringContaining('Codex')]),
+  )
+  expect(names.some((n) => n?.includes('opencode'))).toBe(false)
+  fireEvent.click(screen.getByRole('menuitem', { name: /Codex/ }))
+  expect(store.get().tabs[0]).toMatchObject({ kind: 'agent', agent: 'codex', worktreeId: 'wt-tabs' })
+  expect(screen.queryByRole('menu')).toBeNull()
+})

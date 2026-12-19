@@ -1,6 +1,6 @@
 import type { ClientMessage } from '@krill/protocol'
 import { expect, test, vi } from 'vitest'
-import { createKrillStore, type Pane } from '../src/api/store.js'
+import { createKrillStore, type Pane, type TerminalTab } from '../src/api/store.js'
 import { connectedHost, fakeClient, sampleTree } from './fake-client.js'
 
 const flush = () => new Promise((r) => setTimeout(r, 0))
@@ -106,7 +106,7 @@ test('pane titles follow the terminal title from the tree', async () => {
     },
   ]
   await store.refreshTree('h1')
-  expect(store.get().tabs[0]!.panes[0]!.title).toBe('vim')
+  expect((store.get().tabs[0] as TerminalTab).panes[0]!.title).toBe('vim')
 })
 
 test('reattaches open panes after websocket reconnect', async () => {

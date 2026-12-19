@@ -1,9 +1,27 @@
-import type { HostSummary, ServerMessage, TreeRepo } from '@krill/protocol'
+import type { AgentItem, AgentModel, AgentSummary, HostSummary, ServerMessage, TreeRepo } from '@krill/protocol'
 import { useSyncExternalStore } from 'react'
 import { ApiFailure, type KrillClient } from './client.js'
 
 export type Pane = { hostId: string; terminalId: string; title: string }
-export type Tab = { id: string; kind: 'terminal'; panes: Pane[]; sizes: number[] }
+export type TerminalTab = { id: string; kind: 'terminal'; panes: Pane[]; sizes: number[] }
+/** 에이전트 탭. 새 세션은 첫 보내기 전까지 sessionId가 없고, 고른 모델·effort를 들고 있다. */
+export type AgentTab = {
+  id: string
+  kind: 'agent'
+  hostId: string
+  worktreeId?: string
+  sessionId?: string
+  agent: string
+  title: string
+  model?: string
+  effort?: string
+}
+export type Tab = TerminalTab | AgentTab
+/** 에이전트 칸이 보는 대화(항목은 순서대로, itemId마다 가장 큰 revision). */
+export type AgentView = { items: AgentItem[]; working: boolean; contextPercent?: number }
+export type AgentSink = { update(view: AgentView): void; ended(reason: string): void }
+export type AgentSession = { dispose(): void }
+export type AgentOptions = { models: AgentModel[]; current: { model?: string; effort?: string } }
 export type Notice = { id: string; message: string; orcaMethod?: string }
 export type WorktreeRef = { hostId: string; worktreeId: string }
 /** 터미널 화면(xterm)이 받는 쪽. */
@@ -18,6 +36,10 @@ export type KrillState = {
   activeTabId?: string
   selectedWorktree?: WorktreeRef
   notices: Notice[]
+  /** 기기마다 orca 에이전트 세션 목록(agents.changed). */
+  agents: Record<string, AgentSummary[]>
+  /** 기기마다 쓸 수 있는 에이전트 id. */
+  agentsAvailable: Record<string, string[]>
 }
 
 let seq = 0
@@ -28,7 +50,7 @@ const newId = (p: string) => `${p}-${++seq}`
 const REATTACH_DELAYS = [1000, 2000, 5000, 10000, 30000]
 
 export function createKrillStore(client: KrillClient) {
-  let state: KrillState = { hosts: [], trees: {}, tabs: [], notices: [] }
+  let state: KrillState = { hosts: [], trees: {}, tabs: [], notices: [], agents: {}, agentsAvailable: {} }
   const listeners = new Set<() => void>()
   const set = (patch: Partial<KrillState>) => {
     state = { ...state, ...patch }
@@ -40,6 +62,11 @@ export function createKrillStore(client: KrillClient) {
   let hostsPushed = false
   // 화면에 붙어 있는 터미널 칸. 탭을 닫으면 여기서 detach를 보낸다.
   const sessions = new Map<string, PaneSession>()
+  const agentSessions = new Map<string, AgentSession>()
+  // reqId로 답을 기다리는 에이전트 요청(만들기·옵션·터미널로 보기).
+  const pendingAgent = new Map<string, { resolve(m: ServerMessage): void; reject(e: Error): void }>()
+  const request = (reqId: string) =>
+    new Promise<ServerMessage>((resolve, reject) => pendingAgent.set(reqId, { resolve, reject }))
 
   const notify = (e: unknown) => {
     const n: Notice =
@@ -78,8 +105,24 @@ export function createKrillStore(client: KrillClient) {
         pendingOpens.get(m.reqId)?.(m.terminalId)
         pendingOpens.delete(m.reqId)
         break
+      case 'agents.changed':
+        set({
+          agents: { ...state.agents, [m.hostId]: m.sessions },
+          agentsAvailable: { ...state.agentsAvailable, [m.hostId]: m.available },
+        })
+        break
+      case 'agent.created':
+      case 'agent.optionsResult':
+      case 'agent.terminalOpened':
+        pendingAgent.get(m.reqId)?.resolve(m)
+        pendingAgent.delete(m.reqId)
+        break
       case 'error':
-        if (m.reqId) pendingOpens.delete(m.reqId)
+        if (m.reqId) {
+          pendingOpens.delete(m.reqId)
+          pendingAgent.get(m.reqId)?.reject(new Error(m.message))
+          pendingAgent.delete(m.reqId)
+        }
         set({
           notices: [
             ...state.notices,
@@ -90,11 +133,21 @@ export function createKrillStore(client: KrillClient) {
       default:
         break
     }
-    if (m.type.startsWith('terminal.') || m.type === 'hosts.changed') for (const l of terminalListeners) l(m)
+    if (m.type.startsWith('terminal.') || m.type.startsWith('agent.') || m.type === 'hosts.changed')
+      for (const l of terminalListeners) l(m)
   }
 
   const findTab = (hostId: string, terminalId: string) =>
-    state.tabs.find((t) => t.panes.some((p) => p.hostId === hostId && p.terminalId === terminalId))
+    state.tabs.find(
+      (t) => t.kind === 'terminal' && t.panes.some((p) => p.hostId === hostId && p.terminalId === terminalId),
+    )
+  const agentTab = (tabId: string) => {
+    const tab = state.tabs.find((t) => t.id === tabId)
+    return tab?.kind === 'agent' ? tab : undefined
+  }
+  const patchTab = (tabId: string, patch: Partial<AgentTab>) =>
+    set({ tabs: state.tabs.map((t) => (t.id === tabId && t.kind === 'agent' ? { ...t, ...patch } : t)) })
+  const openTab = (tab: Tab) => set({ tabs: [...state.tabs, tab], activeTabId: tab.id })
 
   const api = {
     get: () => state,
@@ -126,8 +179,7 @@ export function createKrillStore(client: KrillClient) {
     attachTerminal: (hostId: string, terminalId: string, title: string) => {
       const existing = findTab(hostId, terminalId)
       if (existing) return set({ activeTabId: existing.id })
-      const tab: Tab = { id: newId('tab'), kind: 'terminal', panes: [{ hostId, terminalId, title }], sizes: [1] }
-      set({ tabs: [...state.tabs, tab], activeTabId: tab.id })
+      openTab({ id: newId('tab'), kind: 'terminal', panes: [{ hostId, terminalId, title }], sizes: [1] })
     },
     /** 워크트리에 새 터미널을 만들어 받은 id를 돌려준다. */
     createTerminal: (ref: WorktreeRef) =>
@@ -143,21 +195,26 @@ export function createKrillStore(client: KrillClient) {
     },
     splitRight: async (tabId: string) => {
       const tab = state.tabs.find((t) => t.id === tabId)
-      const last = tab?.panes.at(-1)
-      if (!tab || !last) return
+      if (tab?.kind !== 'terminal') return
+      const last = tab.panes.at(-1)
+      if (!last) return
       const ref = worktreeOf(state, last.hostId, last.terminalId)
       if (!ref) return
       const terminalId = await api.createTerminal(ref)
       const t = state.tabs.find((x) => x.id === tabId)
-      if (!t) return
+      if (t?.kind !== 'terminal') return
       const pane: Pane = { hostId: last.hostId, terminalId, title: last.title }
       const share = 1 / (t.panes.length + 1)
-      const updated: Tab = { ...t, panes: [...t.panes, pane], sizes: [...t.sizes.map((s) => s * (1 - share)), share] }
+      const updated: TerminalTab = {
+        ...t,
+        panes: [...t.panes, pane],
+        sizes: [...t.sizes.map((s) => s * (1 - share)), share],
+      }
       set({ tabs: state.tabs.map((x) => (x.id === tabId ? updated : x)) })
       void refreshTree(last.hostId)
     },
     resizePanes: (tabId: string, sizes: number[]) =>
-      set({ tabs: state.tabs.map((t) => (t.id === tabId ? { ...t, sizes } : t)) }),
+      set({ tabs: state.tabs.map((t) => (t.id === tabId && t.kind === 'terminal' ? { ...t, sizes } : t)) }),
     /**
      * 터미널 칸을 서버 터미널에 붙인다. 스냅샷을 받으면 화면을 지우고 다시 그린다.
      * 느린 화면으로 끊겼거나(slow-client) 기기가 다시 연결되면 스스로 다시 붙는다.
@@ -240,7 +297,10 @@ export function createKrillStore(client: KrillClient) {
     },
     /** 탭을 닫으면 krill 화면에서만 빠진다(orca 터미널은 그대로). 붙어 있던 칸은 detach만 보낸다. */
     closeTab: (tabId: string) => {
-      for (const p of state.tabs.find((t) => t.id === tabId)?.panes ?? []) sessions.get(paneKey(p))?.dispose()
+      const closing = state.tabs.find((t) => t.id === tabId)
+      if (closing?.kind === 'terminal') for (const p of closing.panes) sessions.get(paneKey(p))?.dispose()
+      if (closing?.kind === 'agent' && closing.sessionId)
+        agentSessions.get(paneKey({ hostId: closing.hostId, terminalId: closing.sessionId }))?.dispose()
       const tabs = state.tabs.filter((t) => t.id !== tabId)
       const activeTabId = state.activeTabId === tabId ? tabs.at(-1)?.id : state.activeTabId
       set({ tabs, ...(activeTabId ? { activeTabId } : { activeTabId: undefined }) })
@@ -250,16 +310,206 @@ export function createKrillStore(client: KrillClient) {
       client.send({ v: 1, type: 'terminal.close', hostId: pane.hostId, terminalId: pane.terminalId })
       const tabs = state.tabs
         .map((t) => {
+          if (t.kind !== 'terminal') return t
           const idx = t.panes.findIndex((p) => p.hostId === pane.hostId && p.terminalId === pane.terminalId)
           if (idx < 0) return t
           const sizes = t.sizes.filter((_, i) => i !== idx)
           const total = sizes.reduce((a, b) => a + b, 0) || 1
           return { ...t, panes: t.panes.filter((_, i) => i !== idx), sizes: sizes.map((s) => s / total) }
         })
-        .filter((t) => t.panes.length > 0)
+        .filter((t) => t.kind !== 'terminal' || t.panes.length > 0)
       const activeTabId = tabs.some((t) => t.id === state.activeTabId) ? state.activeTabId : tabs.at(-1)?.id
       set({ tabs, activeTabId })
       void refreshTree(pane.hostId)
+    },
+    /** 고른 워크트리에 새 에이전트 탭을 연다. 세션은 첫 보내기 때 만든다. */
+    startAgent: (ref: WorktreeRef, agent: string) =>
+      openTab({ id: newId('tab'), kind: 'agent', hostId: ref.hostId, worktreeId: ref.worktreeId, agent, title: agent }),
+    /** 돌고 있는 세션을 탭으로 연다(이미 열려 있으면 그 탭으로 간다). */
+    attachAgent: (hostId: string, sessionId: string) => {
+      const open = state.tabs.find((t) => t.kind === 'agent' && t.hostId === hostId && t.sessionId === sessionId)
+      if (open) return set({ activeTabId: open.id })
+      const s = state.agents[hostId]?.find((x) => x.sessionId === sessionId)
+      openTab({
+        id: newId('tab'),
+        kind: 'agent',
+        hostId,
+        sessionId,
+        agent: s?.agent ?? 'agent',
+        title: s?.title ?? s?.agent ?? 'agent',
+        ...(s?.worktreeId ? { worktreeId: s.worktreeId } : {}),
+      })
+    },
+    /**
+     * 에이전트 칸을 세션 구독에 붙인다. 항목은 itemId마다 큰 revision만 남긴다.
+     * 서버 WebSocket이 다시 열리거나 기기가 다시 붙으면, 구독이 끝나면(정상 끝 제외) 다시 붙는다.
+     */
+    connectAgent: (hostId: string, sessionId: string, sink: AgentSink): AgentSession => {
+      const key = paneKey({ hostId, terminalId: sessionId })
+      const ref = { hostId, sessionId }
+      const items = new Map<string, AgentItem>()
+      let working = false
+      let contextPercent: number | undefined
+      let hostState = state.hosts.find((h) => h.id === hostId)?.state
+      let disposed = false
+      let retry = 0
+      let retryTimer: ReturnType<typeof setTimeout> | undefined
+      const push = () =>
+        sink.update({
+          items: [...items.values()],
+          working,
+          ...(contextPercent !== undefined ? { contextPercent } : {}),
+        })
+      const attach = () => {
+        clearTimeout(retryTimer)
+        retryTimer = undefined
+        if (!disposed) client.send({ v: 1, type: 'agent.attach', reqId: newId('req'), ...ref })
+      }
+      const offReconnect = client.onReconnect(attach)
+      const off = api.onTerminalMessage((m) => {
+        if (m.type === 'hosts.changed') {
+          const now = m.hosts.find((h) => h.id === hostId)?.state
+          const back = now === 'connected' && hostState !== undefined && hostState !== 'connected'
+          hostState = now
+          if (back) attach()
+          return
+        }
+        if (!('sessionId' in m) || m.hostId !== hostId || m.sessionId !== sessionId) return
+        if (m.type === 'agent.snapshot') {
+          retry = 0
+          items.clear()
+          for (const i of m.items) items.set(i.id, i)
+          working = m.working
+          push()
+        } else if (m.type === 'agent.items') {
+          for (const i of m.items) {
+            const old = items.get(i.id)
+            if (old && old.revision > i.revision) continue
+            items.set(i.id, i)
+          }
+          for (const id of m.removed) items.delete(id)
+          if (m.working !== undefined) working = m.working
+          if (m.contextPercent !== undefined) contextPercent = m.contextPercent
+          push()
+        } else if (m.type === 'agent.ended') {
+          sink.ended(m.reason)
+          if (m.reason !== 'end' && !disposed) {
+            clearTimeout(retryTimer)
+            retryTimer = setTimeout(attach, REATTACH_DELAYS[Math.min(retry++, REATTACH_DELAYS.length - 1)])
+          }
+        }
+      })
+      const session: AgentSession = {
+        dispose: () => {
+          if (disposed) return
+          disposed = true
+          clearTimeout(retryTimer)
+          off()
+          offReconnect()
+          if (agentSessions.get(key) === session) agentSessions.delete(key)
+          client.send({ v: 1, type: 'agent.detach', ...ref })
+        },
+      }
+      agentSessions.get(key)?.dispose()
+      agentSessions.set(key, session)
+      attach()
+      return session
+    },
+    /** 보낸다. 세션이 아직 없으면 첫 메시지로 만든다. */
+    sendAgent: (tabId: string, text: string) => {
+      const tab = agentTab(tabId)
+      if (!tab) return
+      if (tab.sessionId) {
+        client.send({ v: 1, type: 'agent.send', hostId: tab.hostId, sessionId: tab.sessionId, text })
+        return
+      }
+      if (!tab.worktreeId) return notify(new Error('agent.create: 워크트리를 모른다'))
+      const reqId = newId('req')
+      const created = request(reqId)
+      client.send({
+        v: 1,
+        type: 'agent.create',
+        reqId,
+        hostId: tab.hostId,
+        worktreeId: tab.worktreeId,
+        agent: tab.agent,
+        text,
+        ...(tab.model ? { model: tab.model } : {}),
+        ...(tab.effort ? { effort: tab.effort } : {}),
+      })
+      created
+        .then((m) => {
+          if (m.type === 'agent.created') patchTab(tabId, { sessionId: m.sessionId })
+        })
+        .catch(notify)
+    },
+    stopAgent: (tabId: string) => {
+      const tab = agentTab(tabId)
+      if (tab?.sessionId) client.send({ v: 1, type: 'agent.stop', hostId: tab.hostId, sessionId: tab.sessionId })
+    },
+    approve: (tabId: string, itemId: string, revision: number, optionId: string) => {
+      const tab = agentTab(tabId)
+      if (tab?.sessionId)
+        client.send({
+          v: 1,
+          type: 'agent.approve',
+          hostId: tab.hostId,
+          sessionId: tab.sessionId,
+          itemId,
+          revision,
+          optionId,
+        })
+    },
+    /** 모델 목록. 세션이 있으면 세션 옵션, 없으면 워크트리의 모델 목록을 읽는다. */
+    agentOptions: async (tabId: string): Promise<AgentOptions> => {
+      const tab = agentTab(tabId)
+      if (!tab) return { models: [], current: {} }
+      const reqId = newId('req')
+      const answer = request(reqId)
+      client.send({
+        v: 1,
+        type: 'agent.options',
+        reqId,
+        hostId: tab.hostId,
+        ...(tab.sessionId
+          ? { sessionId: tab.sessionId }
+          : { agent: tab.agent, ...(tab.worktreeId ? { worktreeId: tab.worktreeId } : {}) }),
+      })
+      const m = await answer
+      if (m.type !== 'agent.optionsResult') return { models: [], current: {} }
+      const current = tab.sessionId
+        ? m.current
+        : { ...(tab.model ? { model: tab.model } : {}), ...(tab.effort ? { effort: tab.effort } : {}) }
+      return { models: m.models, current }
+    },
+    setAgentOption: (tabId: string, key: 'model' | 'effort', value: string) => {
+      const tab = agentTab(tabId)
+      if (!tab) return
+      if (tab.sessionId)
+        client.send({ v: 1, type: 'agent.setOption', hostId: tab.hostId, sessionId: tab.sessionId, key, value })
+      patchTab(tabId, { [key]: value })
+    },
+    /** orca 세션을 닫고 탭도 닫는다. */
+    closeAgentSession: (tabId: string) => {
+      const tab = agentTab(tabId)
+      if (!tab) return
+      api.closeTab(tabId)
+      if (tab.sessionId) client.send({ v: 1, type: 'agent.close', hostId: tab.hostId, sessionId: tab.sessionId })
+    },
+    /** 같은 대화를 CLI로 이어 가는 터미널 탭을 연다. */
+    openAgentTerminal: (tabId: string) => {
+      const tab = agentTab(tabId)
+      if (!tab?.sessionId) return
+      const reqId = newId('req')
+      const opened = request(reqId)
+      client.send({ v: 1, type: 'agent.terminal', reqId, hostId: tab.hostId, sessionId: tab.sessionId })
+      opened
+        .then((m) => {
+          if (m.type !== 'agent.terminalOpened') return
+          api.attachTerminal(m.hostId, m.terminalId, tab.agent)
+          void refreshTree(m.hostId)
+        })
+        .catch(notify)
     },
     dismissNotice: (id: string) => set({ notices: state.notices.filter((n) => n.id !== id) }),
     notify,
@@ -291,7 +541,7 @@ function syncTitles(tabs: Tab[], hostId: string, tree: TreeRepo[]): Tab[] {
     for (const w of repo.worktrees) for (const t of w.terminals) if (t.title) titles.set(t.id, t.title)
   let changed = false
   const next = tabs.map((tab) => {
-    if (!tab.panes.some((p) => p.hostId === hostId && titles.has(p.terminalId))) return tab
+    if (tab.kind !== 'terminal' || !tab.panes.some((p) => p.hostId === hostId && titles.has(p.terminalId))) return tab
     const panes = tab.panes.map((p) => {
       const title = p.hostId === hostId ? titles.get(p.terminalId) : undefined
       if (!title || title === p.title) return p

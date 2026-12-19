@@ -1,0 +1,281 @@
+import type { AgentItem } from '@krill/protocol'
+import { useState, type ReactNode } from 'react'
+import { useI18n } from '../i18n/index.js'
+import { engineOf } from './EngineMark.js'
+
+type Props = { items: AgentItem[]; agent: string; onApprove(itemId: string, revision: number, optionId: string): void }
+
+/** 대화 항목 목록(01-design-mockup 4.2절). 모르는 항목도 줄 하나로 보인다. */
+export function AgentItems({ items, agent, onApprove }: Props) {
+  return (
+    <>
+      {items.map((item) => (
+        <Item key={item.id} item={item} agent={agent} onApprove={onApprove} />
+      ))}
+    </>
+  )
+}
+
+function Item({ item, agent, onApprove }: { item: AgentItem; agent: string; onApprove: Props['onApprove'] }) {
+  const { t } = useI18n()
+  switch (item.kind) {
+    case 'user':
+      return (
+        <div data-item="user" style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <div
+            style={{
+              maxWidth: '75%',
+              padding: '10px 14px',
+              borderRadius: 12,
+              background: 'var(--active)',
+              whiteSpace: 'pre-wrap',
+              overflowWrap: 'anywhere',
+              lineHeight: 1.5,
+            }}
+          >
+            {item.text}
+          </div>
+        </div>
+      )
+    case 'assistant':
+      return (
+        <Answer agent={agent}>
+          <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{item.text}</div>
+        </Answer>
+      )
+    case 'reasoning':
+      return <Reasoning text={item.text} />
+    case 'tool':
+      return item.tool ? (
+        <Answer agent={agent}>
+          <ToolCard tool={item.tool} />
+        </Answer>
+      ) : (
+        <Muted>{t('agent.tool')}</Muted>
+      )
+    case 'approval':
+      return item.approval ? (
+        <Answer agent={agent}>
+          <ApprovalCard item={item} approval={item.approval} onApprove={onApprove} />
+        </Answer>
+      ) : (
+        <Muted>{t('agent.unknown', { kind: 'approval' })}</Muted>
+      )
+    case 'question':
+      return (
+        <Answer agent={agent}>
+          <div
+            style={{
+              padding: '10px 12px',
+              borderRadius: 8,
+              border: '1px solid var(--line2)',
+              background: 'var(--surface)',
+            }}
+          >
+            <div className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
+              {t('agent.question')}
+            </div>
+            <div style={{ whiteSpace: 'pre-wrap' }}>{item.text}</div>
+          </div>
+        </Answer>
+      )
+    case 'diff':
+      return <Muted mono>{t('agent.diff', { path: item.label ?? '' })}</Muted>
+    case 'status':
+      return <Muted>{item.text ?? item.label}</Muted>
+    case 'turn':
+      // 턴 경계는 평소에는 보이지 않는다. 실패·취소처럼 사람이 알아야 할 끝만 한 줄로 낸다.
+      return /fail|cancel|interrupt|abort|error/i.test(item.label ?? '') ? (
+        <Muted>{t('agent.turn', { state: item.label ?? '' })}</Muted>
+      ) : null
+    default:
+      return <Muted>{t('agent.unknown', { kind: item.label ?? item.kind })}</Muted>
+  }
+}
+
+/** 답: 엔진 표식 아바타 24 + 본문. */
+function Answer({ agent, children }: { agent: string; children: ReactNode }) {
+  const e = engineOf(agent)
+  return (
+    <div data-item="answer" style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+      <span
+        aria-hidden="true"
+        style={{
+          width: 24,
+          height: 24,
+          flex: 'none',
+          borderRadius: 6,
+          background: 'var(--amberbg)',
+          color: 'var(--accent)',
+          fontSize: 11,
+          fontWeight: 700,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        {e.letter}
+      </span>
+      <div
+        style={{
+          flex: 1,
+          minWidth: 0,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 8,
+          lineHeight: 1.6,
+          color: 'var(--text2)',
+        }}
+      >
+        {children}
+      </div>
+    </div>
+  )
+}
+
+function ToolCard({ tool }: { tool: NonNullable<AgentItem['tool']> }) {
+  const { t } = useI18n()
+  const [open, setOpen] = useState(false)
+  const state = {
+    completed: { label: t('agent.tool.completed'), color: 'var(--green)' },
+    running: { label: t('agent.tool.running'), color: 'var(--muted)' },
+    failed: { label: t('agent.tool.failed'), color: 'var(--redtext)' },
+  }[tool.state]
+  return (
+    <div
+      data-item="tool"
+      style={{ border: '1px solid var(--line2)', borderRadius: 8, padding: '10px 12px', background: 'var(--surface)' }}
+    >
+      <button
+        onClick={() => tool.output && setOpen((o) => !o)}
+        title={tool.name}
+        style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 10, textAlign: 'left' }}
+      >
+        <span className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
+          {t('agent.tool')}
+        </span>
+        <span
+          className="mono"
+          style={{
+            flex: 1,
+            minWidth: 0,
+            fontSize: 12,
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {tool.input || tool.name}
+        </span>
+        <span style={{ fontSize: 11, color: state.color }}>{state.label}</span>
+      </button>
+      {open && tool.output && (
+        <pre
+          className="mono"
+          style={{
+            margin: '8px 0 0',
+            maxHeight: 240,
+            overflow: 'auto',
+            fontSize: 11.5,
+            color: 'var(--text4)',
+            whiteSpace: 'pre-wrap',
+          }}
+        >
+          {tool.output}
+        </pre>
+      )}
+    </div>
+  )
+}
+
+function ApprovalCard({
+  item,
+  approval,
+  onApprove,
+}: {
+  item: AgentItem
+  approval: NonNullable<AgentItem['approval']>
+  onApprove: Props['onApprove']
+}) {
+  const { t } = useI18n()
+  const pending = approval.state === 'pending'
+  const selected = approval.options.find((o) => o.id === approval.selected)?.label ?? approval.selected
+  return (
+    <div
+      data-item="approval"
+      style={{
+        border: `1px solid ${pending ? 'var(--amberline)' : 'var(--line2)'}`,
+        borderRadius: 8,
+        padding: '10px 12px',
+        background: pending ? 'var(--amberrow)' : 'var(--surface)',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 8,
+      }}
+    >
+      <div style={{ fontWeight: 600, color: 'var(--text)' }}>{approval.title}</div>
+      {approval.detail && (
+        <pre
+          className="mono"
+          style={{ margin: 0, fontSize: 12, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: 'var(--text4)' }}
+        >
+          {approval.detail}
+        </pre>
+      )}
+      {pending ? (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+          {approval.options.map((o) => {
+            const allow = /allow|accept|approve|yes/i.test(o.intent)
+            return (
+              <button
+                key={o.id}
+                onClick={() => onApprove(item.id, item.revision, o.id)}
+                style={{
+                  height: 28,
+                  padding: '0 12px',
+                  borderRadius: 6,
+                  fontSize: 12.5,
+                  fontWeight: 500,
+                  background: allow ? 'var(--accent)' : 'transparent',
+                  color: allow ? '#1b1c1f' : 'var(--text)',
+                  border: allow ? 'none' : '1px solid var(--line3)',
+                }}
+              >
+                {o.label}
+              </button>
+            )
+          })}
+        </div>
+      ) : (
+        <div style={{ fontSize: 12, color: 'var(--muted)' }}>{t('agent.answered', { option: selected ?? '' })}</div>
+      )}
+    </div>
+  )
+}
+
+function Reasoning({ text }: { text?: string }) {
+  const { t } = useI18n()
+  const [open, setOpen] = useState(false)
+  return (
+    <div data-item="reasoning" style={{ paddingLeft: 34 }}>
+      <button onClick={() => setOpen((o) => !o)} style={{ fontSize: 12, color: 'var(--muted)' }}>
+        {t('agent.thinking')}
+      </button>
+      {open && text && (
+        <div style={{ marginTop: 4, fontSize: 12, color: 'var(--muted)', whiteSpace: 'pre-wrap' }}>{text}</div>
+      )}
+    </div>
+  )
+}
+
+function Muted({ children, mono }: { children: ReactNode; mono?: boolean }) {
+  return (
+    <div
+      data-item="muted"
+      className={mono ? 'mono' : undefined}
+      style={{ paddingLeft: 34, fontSize: 12, color: 'var(--muted)', whiteSpace: 'pre-wrap' }}
+    >
+      {children}
+    </div>
+  )
+}

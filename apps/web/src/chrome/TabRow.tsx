@@ -1,11 +1,24 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import type { AgentStatus } from '@krill/protocol'
 import type { Tab } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
-import { CloseIcon, DotsIcon, PlusIcon, SplitIcon, TerminalIcon } from '../theme/icons.js'
+import { AgentIcon, CloseIcon, DotsIcon, PlusIcon, SplitIcon, TerminalIcon } from '../theme/icons.js'
 
 export function tabTitle(tab: Tab): string {
-  return tab.panes[0]?.title ?? ''
+  return tab.kind === 'agent' ? tab.title : (tab.panes[0]?.title ?? '')
 }
+
+const tabHost = (tab: Tab) => (tab.kind === 'agent' ? tab.hostId : (tab.panes[0]?.hostId ?? ''))
+
+/** 에이전트 탭 점 색: 도움 필요는 빨강, 일하는 중은 강조색, 나머지는 점 없음. */
+function dotColor(status: AgentStatus | undefined): string | undefined {
+  if (status === 'attention') return '#F2685E'
+  if (status === 'working') return 'var(--accent)'
+  return undefined
+}
+
+const TabIcon = ({ tab, size }: { tab: Tab; size: number }) =>
+  tab.kind === 'agent' ? <AgentIcon size={size} /> : <TerminalIcon size={size} />
 
 type Props = {
   tabs: Tab[]
@@ -21,11 +34,24 @@ type Props = {
   onMenuDismiss?(): void
   /** 기기 이름은 탭 툴팁에만 쓴다. */
   hostNames?: Record<string, string>
+  /** 에이전트 탭의 세션 상태(탭 id → 상태). */
+  agentStatus?: Record<string, AgentStatus>
 }
 
 /** 가운데 탭 행(h40, 01-design-mockup 4.0.4절). */
 export function TabRow(props: Props) {
-  const { tabs, activeTabId, onActivate, onClose, onNewTab, onSplitRight, onContextMenu, menu, hostNames = {} } = props
+  const {
+    tabs,
+    activeTabId,
+    onActivate,
+    onClose,
+    onNewTab,
+    onSplitRight,
+    onContextMenu,
+    menu,
+    hostNames = {},
+    agentStatus = {},
+  } = props
   const { t } = useI18n()
   const [moreOpen, setMoreOpen] = useState(false)
   const menuOpen = menu !== null
@@ -62,7 +88,8 @@ export function TabRow(props: Props) {
         {tabs.map((tab) => {
           const on = tab.id === activeTabId
           const name = tabTitle(tab)
-          const host = hostNames[tab.panes[0]?.hostId ?? '']
+          const host = hostNames[tabHost(tab)]
+          const dot = dotColor(agentStatus[tab.id])
           return (
             <div
               key={tab.id}
@@ -90,9 +117,15 @@ export function TabRow(props: Props) {
                 onClick={() => onActivate(tab.id)}
                 style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, height: '100%', fontSize: 12.5 }}
               >
-                <TerminalIcon size={15} />
+                <TabIcon tab={tab} size={15} />
                 <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{name}</span>
-                {tab.panes.length > 1 && (
+                {dot && (
+                  <span
+                    data-dot={agentStatus[tab.id]}
+                    style={{ width: 6, height: 6, flex: 'none', borderRadius: '50%', background: dot }}
+                  />
+                )}
+                {tab.kind === 'terminal' && tab.panes.length > 1 && (
                   <span style={{ fontSize: 11, color: 'var(--muted)' }}>{tab.panes.length}</span>
                 )}
               </button>
@@ -149,7 +182,7 @@ export function TabRow(props: Props) {
           aria-label={t('tabs.splitRight')}
           title={t('tabs.splitRight')}
           onClick={onSplitRight}
-          disabled={!activeTabId}
+          disabled={tabs.find((x) => x.id === activeTabId)?.kind !== 'terminal'}
           style={{
             width: 28,
             height: 28,
@@ -218,7 +251,7 @@ export function TabRow(props: Props) {
                   color: tab.id === activeTabId ? 'var(--text)' : 'var(--text3)',
                 }}
               >
-                <TerminalIcon size={14} />
+                <TabIcon tab={tab} size={14} />
                 <span
                   style={{
                     flex: 1,

@@ -1,4 +1,4 @@
-import type { ClientMessage, HostSummary, ServerMessage, TreeRepo } from '@krill/protocol'
+import type { AgentSummary, ClientMessage, HostSummary, ServerMessage, TreeRepo } from '@krill/protocol'
 import type { KrillClient } from '../src/api/client.js'
 
 /** 시험용 가짜 서버 연결. */
@@ -59,3 +59,15 @@ export const sampleTree: TreeRepo[] = [
     ],
   },
 ]
+
+export const summary = (over: Partial<AgentSummary> = {}): AgentSummary => ({
+  hostId: 'h1',
+  sessionId: 's1',
+  worktreeId: 'wt-main',
+  agent: 'claude',
+  status: 'idle',
+  title: 'Fix the build',
+  lastMessage: 'Done.',
+  updatedAt: 1,
+  ...over,
+})

@@ -1,6 +1,6 @@
 import { fireEvent, render } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
-import { createKrillStore } from '../src/api/store.js'
+import { createKrillStore, type TerminalTab } from '../src/api/store.js'
 import { SplitView } from '../src/terminal/SplitView.js'
 import { connectedHost, fakeClient, sampleTree } from './fake-client.js'
 
@@ -24,7 +24,7 @@ test('split right adds pane with new terminal in same worktree', async () => {
     terminalId: 'term-2',
   })
   await done
-  const tab = store.get().tabs[0]!
+  const tab = store.get().tabs[0] as TerminalTab
   const { container } = render(
     <SplitView tab={tab} onResize={() => {}} renderPane={(p) => <span>{p.terminalId}</span>} />,
   )

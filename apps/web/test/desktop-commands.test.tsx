@@ -48,7 +48,7 @@ test('menu close-tab closes the active tab', async () => {
     store.attachTerminal('h1', 'term-2', 'b')
   })
   act(() => fire!('close-tab'))
-  expect(store.get().tabs.map((t) => t.panes[0]!.title)).toEqual(['a'])
+  expect(store.get().tabs.map((t) => (t.kind === 'terminal' ? t.panes[0]!.title : t.title))).toEqual(['a'])
 })
 
 test('menu settings shows the next-bundle notice', async () => {

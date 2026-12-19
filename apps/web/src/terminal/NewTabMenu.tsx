@@ -1,11 +1,27 @@
+import type { AgentSummary } from '@krill/protocol'
 import type { ReactNode } from 'react'
+import { ENGINES, EngineMark } from '../agent/EngineMark.js'
 import { useI18n } from '../i18n/index.js'
-import { AgentIcon, GlobeIcon, PlugIcon, TerminalIcon } from '../theme/icons.js'
+import { GlobeIcon, TerminalIcon } from '../theme/icons.js'
 
-/** + 새 탭 메뉴(4.5절). B1a에서는 Terminal만 동작한다. */
-export function NewTabMenu({ onTerminal }: { onTerminal(): void }) {
+/** + 메뉴의 Start agent에 내는 에이전트(4.5절 순서). */
+export const MENU_AGENTS = ['claude', 'codex', 'gemini'] as const
+
+type Props = {
+  onTerminal(): void
+  /** 고른 워크트리 기기가 가진 에이전트 id. */
+  available?: string[]
+  onStartAgent?(agent: string): void
+  /** 도움 필요·진행 중 세션(앞 5개만 보인다). */
+  running?: AgentSummary[]
+  onAttach?(s: AgentSummary): void
+}
+
+/** + 새 탭 메뉴(4.5절). Browser는 다음 묶음이다. */
+export function NewTabMenu({ onTerminal, available = [], onStartAgent, running = [], onAttach }: Props) {
   const { t } = useI18n()
   const later = t('next.title')
+  const agents = MENU_AGENTS.filter((a) => available.includes(a))
   return (
     <div
       role="menu"
@@ -28,11 +44,47 @@ export function NewTabMenu({ onTerminal }: { onTerminal(): void }) {
       <Item icon={<TerminalIcon size={16} />} label={t('menu.terminal')} hint="⌃`" onClick={onTerminal} />
       <Item icon={<GlobeIcon size={16} />} label={t('menu.browser')} hint="⌘⇧B" title={later} />
       <Sep />
-      <Item icon={<AgentIcon size={16} />} label={t('menu.startAgent')} title={later} />
+      <div className="lbl" style={{ padding: '8px 10px 4px' }}>
+        {t('menu.startAgent')}
+      </div>
+      {agents.length === 0 && <Empty>{t('menu.noAgents')}</Empty>}
+      {agents.map((a) => (
+        <Item
+          key={a}
+          icon={<EngineMark agent={a} size={18} />}
+          label={ENGINES[a]!.name}
+          {...(onStartAgent ? { onClick: () => onStartAgent(a) } : {})}
+        />
+      ))}
       <Sep />
-      <Item icon={<PlugIcon size={16} />} label={t('menu.attach')} title={later} />
+      <div className="lbl" style={{ padding: '8px 10px 4px' }}>
+        {t('menu.attach')}
+      </div>
+      {running.length === 0 && <Empty>{t('menu.noRunning')}</Empty>}
+      {running.slice(0, 5).map((s) => (
+        <Item
+          key={`${s.hostId}/${s.sessionId}`}
+          icon={
+            <span
+              style={{
+                width: 8,
+                height: 8,
+                borderRadius: '50%',
+                background: s.status === 'attention' ? '#F2685E' : 'var(--accent)',
+              }}
+            />
+          }
+          label={s.title}
+          hint={t(s.status === 'attention' ? 'agent.status.attention' : 'agent.status.working')}
+          {...(onAttach ? { onClick: () => onAttach(s) } : {})}
+        />
+      ))}
     </div>
   )
+}
+
+function Empty({ children }: { children: string }) {
+  return <div style={{ padding: '4px 10px 8px', fontSize: 12, color: 'var(--muted)' }}>{children}</div>
 }
 
 function Sep() {

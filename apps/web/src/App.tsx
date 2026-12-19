@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { useKrill, type KrillStore, type Pane, type Tab } from './api/store.js'
+import type { AgentStatus } from '@krill/protocol'
+import { useKrill, type KrillStore, type Tab } from './api/store.js'
+import { AgentsPanel } from './chrome/AgentsPanel.js'
 import { AddHostDialog } from './chrome/AddHostDialog.js'
 import { NoHosts } from './chrome/EmptyState.js'
 import { Header } from './chrome/Header.js'
@@ -27,12 +29,14 @@ export function App({ store, version, renderTab }: AppProps) {
   const activeTabId = useKrill(store, (s) => s.activeTabId)
   const selected = useKrill(store, (s) => s.selectedWorktree)
   const notices = useKrill(store, (s) => s.notices)
+  const agents = useKrill(store, (s) => s.agents)
+  const agentsAvailable = useKrill(store, (s) => s.agentsAvailable)
   const [leftTab, setLeftTab] = useState<'agents' | 'spaces'>('spaces')
   const [rightTab, setRightTab] = useState<'tickets' | 'files' | 'git'>('tickets')
   const [adding, setAdding] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const closeMenu = useCallback(() => setMenuOpen(false), [])
-  const [ctx, setCtx] = useState<{ pane: Pane; x: number; y: number } | null>(null)
+  const [ctx, setCtx] = useState<{ tab: Tab; x: number; y: number } | null>(null)
 
   useEffect(() => store.start(), [store])
 
@@ -67,7 +71,36 @@ export function App({ store, version, renderTab }: AppProps) {
     return () => window.removeEventListener('keydown', onKey)
   })
 
-  const openTerminals = useMemo(() => tabs.reduce((n, tab) => n + tab.panes.length, 0), [tabs])
+  const openTerminals = useMemo(
+    () => tabs.reduce((n, tab) => n + (tab.kind === 'terminal' ? tab.panes.length : 0), 0),
+    [tabs],
+  )
+  const allSessions = useMemo(() => Object.values(agents).flat(), [agents])
+  const needsYou = allSessions.filter((s) => s.status === 'attention').length
+  const running = useMemo(
+    () =>
+      allSessions
+        .filter((s) => s.status === 'attention' || s.status === 'working')
+        .sort(
+          (a, b) => Number(b.status === 'attention') - Number(a.status === 'attention') || b.updatedAt - a.updatedAt,
+        ),
+    [allSessions],
+  )
+  const agentStatus = useMemo(() => {
+    const out: Record<string, AgentStatus> = {}
+    for (const tab of tabs)
+      if (tab.kind === 'agent' && tab.sessionId) {
+        const s = agents[tab.hostId]?.find((x) => x.sessionId === tab.sessionId)
+        if (s) out[tab.id] = s.status
+      }
+    return out
+  }, [tabs, agents])
+  const startAgent = (agent: string) => {
+    setMenuOpen(false)
+    const ref = store.get().selectedWorktree
+    if (!ref) return store.notify(new Error(t('menu.noWorktree')))
+    store.startAgent(ref, agent)
+  }
   const remoteConnected = hosts.filter((h) => !h.isLocal && h.state === 'connected').length
   const hasLocal = hosts.some((h) => h.isLocal)
   const localName = t('host.thisMac')
@@ -87,7 +120,7 @@ export function App({ store, version, renderTab }: AppProps) {
         fontSize: 13,
       }}
     >
-      <Header needsYou={0} onSettings={() => store.notify(new Error(t('next.settings')))} />
+      <Header needsYou={needsYou} onSettings={() => store.notify(new Error(t('next.settings')))} />
       <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
         <aside
           data-region="left"
@@ -104,7 +137,7 @@ export function App({ store, version, renderTab }: AppProps) {
         >
           <PanelTabs<'agents' | 'spaces'>
             tabs={[
-              { id: 'agents', label: t('left.agents'), count: 0 },
+              { id: 'agents', label: t('left.agents'), count: allSessions.length },
               { id: 'spaces', label: t('left.spaces'), count: hosts.length },
             ]}
             active={leftTab}
@@ -125,7 +158,7 @@ export function App({ store, version, renderTab }: AppProps) {
             }
           />
           {leftTab === 'agents' ? (
-            <NextBundle body={t('next.agents')} />
+            <AgentsPanel hosts={hosts} agents={agents} onAttach={store.attachAgent} />
           ) : hosts.length === 0 ? (
             <NoHosts onConnectLocal={() => void connectLocal()} onAdd={() => setAdding(true)} />
           ) : (
@@ -154,11 +187,25 @@ export function App({ store, version, renderTab }: AppProps) {
             onNewTab={() => setMenuOpen((o) => !o)}
             onSplitRight={() => activeTabId && void store.splitRight(activeTabId)}
             hostNames={Object.fromEntries(hosts.map((h) => [h.id, h.name]))}
+            agentStatus={agentStatus}
             onContextMenu={(id, x, y) => {
-              const pane = tabs.find((tb) => tb.id === id)?.panes.at(-1)
-              if (pane) setCtx({ pane, x, y })
+              const tab = tabs.find((tb) => tb.id === id)
+              if (tab) setCtx({ tab, x, y })
             }}
-            menu={menuOpen ? <NewTabMenu onTerminal={newTerminal} /> : null}
+            menu={
+              menuOpen ? (
+                <NewTabMenu
+                  onTerminal={newTerminal}
+                  available={selected ? (agentsAvailable[selected.hostId] ?? []) : []}
+                  onStartAgent={startAgent}
+                  running={running}
+                  onAttach={(s) => {
+                    setMenuOpen(false)
+                    store.attachAgent(s.hostId, s.sessionId)
+                  }}
+                />
+              ) : null
+            }
             onMenuDismiss={closeMenu}
           />
           {tabs.length === 0 ? (
@@ -233,11 +280,8 @@ export function App({ store, version, renderTab }: AppProps) {
         <TabContextMenu
           x={ctx.x}
           y={ctx.y}
-          label={t('tabs.closeTerminal')}
-          onPick={() => {
-            store.closeTerminal(ctx.pane)
-            setCtx(null)
-          }}
+          items={tabMenuItems(store, ctx.tab, t)}
+          onPicked={() => setCtx(null)}
           onDismiss={() => setCtx(null)}
         />
       )}
@@ -253,8 +297,21 @@ export function worktreeTitle(store: KrillStore, ref: { hostId: string; worktree
   return 'zsh'
 }
 
-/** 탭 문맥 메뉴. 터미널 끝내기는 셸 exit와 같은 무게라 확인 없이 바로 보낸다. */
-function TabContextMenu(p: { x: number; y: number; label: string; onPick(): void; onDismiss(): void }) {
+type MenuItem = { label: string; danger?: boolean; disabled?: boolean; run(): void }
+
+/** 탭 종류마다 문맥 메뉴 항목. 에이전트 탭은 CLI로 이어 보기와 세션 닫기. */
+function tabMenuItems(store: KrillStore, tab: Tab, t: ReturnType<typeof useI18n>['t']): MenuItem[] {
+  if (tab.kind === 'agent')
+    return [
+      { label: t('tabs.openInTerminal'), disabled: !tab.sessionId, run: () => store.openAgentTerminal(tab.id) },
+      { label: t('tabs.closeSession'), danger: true, run: () => store.closeAgentSession(tab.id) },
+    ]
+  const pane = tab.panes.at(-1)
+  return pane ? [{ label: t('tabs.closeTerminal'), danger: true, run: () => store.closeTerminal(pane) }] : []
+}
+
+/** 탭 문맥 메뉴. 터미널 끝내기·세션 닫기는 셸 exit와 같은 무게라 확인 없이 바로 보낸다. */
+function TabContextMenu(p: { x: number; y: number; items: MenuItem[]; onPicked(): void; onDismiss(): void }) {
   useEffect(() => {
     const close = () => p.onDismiss()
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close()
@@ -282,21 +339,29 @@ function TabContextMenu(p: { x: number; y: number; label: string; onPick(): void
         boxShadow: '0 12px 32px rgba(0,0,0,.5)',
       }}
     >
-      <button
-        role="menuitem"
-        className="row"
-        onClick={p.onPick}
-        style={{
-          width: '100%',
-          height: 30,
-          padding: '0 10px',
-          textAlign: 'left',
-          fontSize: 13,
-          color: 'var(--redtext)',
-        }}
-      >
-        {p.label}
-      </button>
+      {p.items.map((item) => (
+        <button
+          key={item.label}
+          role="menuitem"
+          className="row"
+          disabled={item.disabled}
+          onClick={() => {
+            item.run()
+            p.onPicked()
+          }}
+          style={{
+            width: '100%',
+            height: 30,
+            padding: '0 10px',
+            textAlign: 'left',
+            fontSize: 13,
+            color: item.danger ? 'var(--redtext)' : 'var(--text)',
+            opacity: item.disabled ? 0.45 : 1,
+          }}
+        >
+          {item.label}
+        </button>
+      ))}
     </div>
   )
 }

@@ -1,10 +1,10 @@
 import { Fragment, useRef, type ReactNode } from 'react'
-import type { Pane, Tab } from '../api/store.js'
+import type { Pane, TerminalTab } from '../api/store.js'
 
 /** 최소 칸 폭(px). */
 export const MIN_PANE = 240
 
-type Props = { tab: Tab; onResize(sizes: number[]): void; renderPane(pane: Pane, index: number): ReactNode }
+type Props = { tab: TerminalTab; onResize(sizes: number[]): void; renderPane(pane: Pane, index: number): ReactNode }
 
 /** 탭 안 칸을 가로로 나눈다. 칸 사이는 세로 경계선만 있고 칸 머리는 없다(4.1절, 7.2절 Q5). */
 export function SplitView({ tab, onResize, renderPane }: Props) {
