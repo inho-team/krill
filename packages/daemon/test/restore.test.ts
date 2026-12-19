@@ -37,6 +37,9 @@ async function setup(onFinished: OnFinished) {
 
 const expectConsecutive = (list: number[]) => expect(list).toEqual(list.map((_, i) => list[0]! + i))
 
+/** PowerShell이 제목을 언제 보낼지 몰라 만들 때와 다를 수 있다. */
+const anyTitle = expect.any(String)
+
 async function works(d: Driver, id: string) {
   await d.write(id, printLine('back', '-42'))
   await waitFor(async () => expect(await d.text(id)).toContain('back-42'))
@@ -49,7 +52,7 @@ test('데몬을 강제 종료해도 같은 셸에 다시 붙는다', async ({ on
   await a.kill()
   await letItRun(dir)
   const b = await start()
-  expect(await b.list()).toEqual([{ ...s, title: expect.any(String), alive: true, gap: false }])
+  expect(await b.list()).toEqual([{ ...s, title: anyTitle, gap: false }])
   expect(count(await b.text(s.id), '한글-42')).toBe(1)
   await works(b, s.id)
 })
@@ -129,7 +132,7 @@ test('저장 정보가 깨져도 살아 있는 셸을 찾는다', async ({ onTes
   await a.kill()
   writeFileSync(sessionFile, '{"id":')
   const b = await start()
-  expect(await b.list()).toEqual([{ ...s, gap: true }])
+  expect(await b.list()).toEqual([{ ...s, title: anyTitle, gap: true }])
   expect(existsSync(`${sessionFile}.broken`)).toBe(true)
   await works(b, s.id)
 })
@@ -139,10 +142,10 @@ test('세션 폴더가 없어져도 셸을 같은 세션으로 되찾고 유령�
   await a.kill()
   await rm(join(dir, 'sessions', s.id), { recursive: true })
   const b = await start()
-  expect(await b.list()).toEqual([{ ...s, gap: true }])
+  expect(await b.list()).toEqual([{ ...s, title: anyTitle, gap: true }])
   await b.kill()
   const c = await start()
-  expect(await c.list()).toEqual([{ ...s, gap: true }])
+  expect(await c.list()).toEqual([{ ...s, title: anyTitle, gap: true }])
   await works(c, s.id)
 })
 
