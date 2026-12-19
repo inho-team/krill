@@ -41,7 +41,8 @@ self.addEventListener('fetch', (e) => {
   } else if (kind === 'cache') {
     e.respondWith(
       caches.open(CACHE).then((c) =>
-        c.match(req).then(
+        // 서버가 Vary: Origin을 보내도 해시 붙은 파일은 같으므로 Vary를 무시한다(모듈 요청은 Origin을 붙인다).
+        c.match(req, { ignoreVary: true }).then(
           (hit) =>
             hit ||
             fetch(req).then((res) => {
