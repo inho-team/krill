@@ -279,17 +279,23 @@ test('폰 화면만으로 부탁받은 로그인을 마치고 돌려주고, 기�
     await p.getByText('내가 조작 중').waitFor()
     const screen = p.getByRole('img', { name: '로그인' })
     const size = async () => await inPage<number[]>('/signin', '[innerWidth, innerHeight]')
-    // 페이지가 폰에 보이는 칸과 같은 크기가 된다.
-    await expect
-      .poll(async () => {
-        const [box, [w, h]] = [await screen.boundingBox(), await size()]
-        return !!box && Math.abs(box.width - w!) <= 1 && Math.abs(box.height - h!) <= 1
-      })
-      .toBe(true)
+    /** 페이지가 폰에 보이는 칸과 같은 크기가 되고 그 그림이 온다. 자판을 여닫은 직후에는 셋이 어긋난다. */
+    const settled = () =>
+      expect
+        .poll(async () => {
+          const [box, [w, h]] = [await screen.boundingBox(), await size()]
+          const cell = await screen.evaluate((c) => {
+            const r = c.parentElement!.parentElement!.getBoundingClientRect()
+            return [r.width, r.height]
+          })
+          const near = (a: number, b: number) => Math.abs(a - b) <= 1
+          return !!box && near(box.width, w!) && near(box.height, h!) && near(cell[0]!, w!) && near(cell[1]!, h!)
+        })
+        .toBe(true)
     const tap = async (x: number, y: number) => {
+      await settled()
       const box = (await screen.boundingBox())!
-      const [w, h] = await size()
-      await p.touchscreen.tap(box.x + (x * box.width) / w!, box.y + (y * box.height) / h!)
+      await p.touchscreen.tap(box.x + x, box.y + y)
     }
     const focus = () => inPage('/signin', 'document.activeElement.id')
     await shot(p, '2-mine')
