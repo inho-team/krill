@@ -9,6 +9,8 @@ export const HostSummary = z.object({
   verified: z.boolean().optional(),
   reason: z.string().optional(),
   retryAt: z.number().optional(),
+  /** 연결 확인(status.get) 왕복 시간(ms). */
+  latencyMs: z.number().optional(),
 })
 export type HostSummary = z.infer<typeof HostSummary>
 
