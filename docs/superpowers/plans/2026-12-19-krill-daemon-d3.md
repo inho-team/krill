@@ -83,7 +83,7 @@
   - 데몬과 launcher 사이 IPC: 데몬 → `{type: 'ready'}`(호스트에 붙고 포트를 연 뒤), launcher → `{type: 'stop'}`. 데몬은 IPC가 끊겨도 스스로 닫는다
   - 묶음 산출물 `out/app/launcher.mjs`
 
-- [ ] **Step 1: 실패하는 시험.** 가짜 `daemon.mjs`(시작 기록을 파일에 남기는 몇 줄)를 실제 Node 프로세스로 띄운다. `healthyMs`, `pollMs`, `backoffMs`는 짧게 준다.
+- [x] **Step 1: 실패하는 시험.** 가짜 `daemon.mjs`(시작 기록을 파일에 남기는 몇 줄)를 실제 Node 프로세스로 띄운다. `healthyMs`, `pollMs`, `backoffMs`는 짧게 준다.
 
 ```ts
 test('데몬이 죽으면 다시 켠다')                      // starts: ['a', 'a']
@@ -99,10 +99,10 @@ test('launcher가 강제로 끝나면 데몬도 스스로 닫는다')
 test('기록 파일은 1MB를 넘으면 하나만 남기고 새로 쓴다')
 ```
 
-- [ ] **Step 2:** 실행해 실패를 확인한다. Expected: `runLauncher` 없음
-- [ ] **Step 3:** 구현한다. `current.json`은 `pollMs`(기본 2초)마다 읽는다. 정상 종료는 IPC `stop` 뒤 10초까지 기다리고, 그 뒤에는 자기가 띄운 `ChildProcess`만 `kill()`한다. `healthyMs` 기본값은 30초다. launcher는 Node 내장 모듈만 쓴다
-- [ ] **Step 4:** `daemon.ts`의 첫 시작이 실패하면 `closing = true`로 두어 포트 없는 데몬이 남지 않게 한다(D2에서 미룬 것). 시험 `첫 시작 도중 호스트를 잃으면 프로세스가 끝난다`를 먼저 쓴다
-- [ ] **Step 5:** 시험 통과, `pnpm check`, 커밋 `feat(daemon): 데몬을 지켜보고 되돌리는 launcher`
+- [x] **Step 2:** 실행해 실패를 확인한다. Expected: `runLauncher` 없음
+- [x] **Step 3:** 구현한다. `current.json`은 `pollMs`(기본 2초)마다 읽는다. 정상 종료는 IPC `stop` 뒤 10초까지 기다리고, 그 뒤에는 자기가 띄운 `ChildProcess`만 `kill()`한다. `healthyMs` 기본값은 30초다. launcher는 Node 내장 모듈만 쓴다
+- [x] **Step 4:** `daemon.ts`의 첫 시작이 실패하면 `closing = true`로 두어 포트 없는 데몬이 남지 않게 한다(D2에서 미룬 것). 시험 `첫 시작 도중 호스트를 잃으면 프로세스가 끝난다`를 먼저 쓴다
+- [x] **Step 5:** 시험 통과, `pnpm check`, 커밋 `feat(daemon): 데몬을 지켜보고 되돌리는 launcher`
 
 ### Task 3: 데몬이 새 버전을 받기
 
@@ -118,7 +118,7 @@ test('기록 파일은 1MB를 넘으면 하나만 남기고 새로 쓴다')
   - `POST /v1/update`: `Authorization: Bearer`, 본문은 `daemon.mjs` 그대로(최대 8MiB), 헤더 `x-krill-sha256`. 응답은 202(받음), 200(이미 그 버전), 400(해시가 다름), 401, 403(Origin 있음), 409(launcher 없이 떴거나 앞 업데이트가 진행 중), 413
   - `installApp(root: string, data: Buffer, sha256: string): string`(id). `app\<id>.tmp`에 쓰고 해시를 다시 읽어 확인한 뒤 이름을 바꾼다
 
-- [ ] **Step 1: 실패하는 시험**
+- [x] **Step 1: 실패하는 시험**
 
 ```ts
 test('받은 파일을 새 폴더에 두고 current를 바꾼다')      // previous는 옛 app
@@ -131,9 +131,9 @@ test('지금 버전과 앞 버전만 남기고 옛 app 폴더를 지운다')   /
 test('tailscale serve가 실패하면 간격을 두고 다시 시도한다') // 가짜 exec: 실패 2번 뒤 성공
 ```
 
-- [ ] **Step 2:** 실패를 확인하고 구현한다. tailscale 재시도 간격은 5초, 15초, 그 뒤 60초마다이며 성공하면 멈춘다. 포트를 다른 곳에 쓰고 있는 경우는 다시 시도하지 않는다
-- [ ] **Step 3: 실제 묶음으로 확인하는 시험** `실제 데몬을 올려도 같은 셸이 이어진다`: launcher로 데몬 A를 띄우고 셸에서 출력을 계속 낸다. 내용만 다른 데몬 B를 `/v1/update`로 보낸다. 다시 붙어 셸 PID가 같고, 번호가 빠지지 않고, `hello.app`이 B인지 확인한다. 이어서 시작하자마자 끝나는 파일을 보내고, B로 돌아와 같은 셸이 이어지는지 확인한다
-- [ ] **Step 4:** `pnpm check`, 커밋 `feat(daemon): 연결한 krill에서 새 버전을 받음`
+- [x] **Step 2:** 실패를 확인하고 구현한다. tailscale 재시도 간격은 5초, 15초, 그 뒤 60초마다이며 성공하면 멈춘다. 포트를 다른 곳에 쓰고 있는 경우는 다시 시도하지 않는다
+- [x] **Step 3: 실제 묶음으로 확인하는 시험** `실제 데몬을 올려도 같은 셸이 이어진다`: launcher로 데몬 A를 띄우고 셸에서 출력을 계속 낸다. 내용만 다른 데몬 B를 `/v1/update`로 보낸다. 다시 붙어 셸 PID가 같고, 번호가 빠지지 않고, `hello.app`이 B인지 확인한다. 이어서 시작하자마자 끝나는 파일을 보내고, B로 돌아와 같은 셸이 이어지는지 확인한다
+- [x] **Step 4:** `pnpm check`, 커밋 `feat(daemon): 연결한 krill에서 새 버전을 받음`
 
 ### Task 4: 설치, 제거, 설치 묶음
 
@@ -149,7 +149,7 @@ test('tailscale serve가 실패하면 간격을 두고 다시 시도한다') // 
   - `taskXml(opts: { userId: string; conhost: string; node: string; launcher: string; root: string }): string`
   - `pack-install.mjs <호스트>` → `out/krill-daemon-win-x64.zip`과 `manifest.json`(파일별 SHA-256)
 
-- [ ] **Step 1: 실패하는 시험.** 파일 작업은 임시 폴더에서, `schtasks`는 가짜 실행기로 한다.
+- [x] **Step 1: 실패하는 시험.** 파일 작업은 임시 폴더에서, `schtasks`는 가짜 실행기로 한다.
 
 ```ts
 test('예약 작업 XML은 이 사용자로 로그인할 때와 1분마다 창 없이 launcher를 켠다')
@@ -162,9 +162,9 @@ test('uninstall은 작업과 daemon 폴더를 지우고 자료는 남긴다')  /
 test('이름이 같은 다른 예약 작업은 덮어쓰지 않는다')
 ```
 
-- [ ] **Step 2:** 실패를 확인하고 구현한다. XML은 UTF-16LE와 BOM으로 쓰고 `schtasks /Create /TN krill-daemon /XML <파일> /F`로 등록한 뒤 `/Run`한다. 작업의 동작은 고른 runtime 폴더의 `node.exe`와 `launcher.mjs`를 가리킨다. `uninstall`은 `stopped`를 쓰고 launcher가 끝난 뒤 지우며, `tailscale serve`의 47810이 이 데몬을 가리킬 때만 그 항목을 끈다. 터미널이 남아 있으면 몇 개가 끝나는지 알리고 `--yes`를 요구한다
-- [ ] **Step 3:** t3code의 작업 XML을 참고했으므로 `NOTICE.md`에 출처(MIT, `c567c1a`)를 적는다. 설치 묶음에 orca, Node.js, ConPTY 고지를 넣는다
-- [ ] **Step 4:** `pnpm check`, 커밋 `feat(daemon): 설치·제거 명령과 설치 묶음`
+- [x] **Step 2:** 실패를 확인하고 구현한다. XML은 UTF-16LE와 BOM으로 쓰고 `schtasks /Create /TN krill-daemon /XML <파일> /F`로 등록한 뒤 `/Run`한다. 작업의 동작은 고른 runtime 폴더의 `node.exe`와 `launcher.mjs`를 가리킨다. `uninstall`은 `stopped`를 쓰고 launcher가 끝난 뒤 지우며, `tailscale serve`의 47810이 이 데몬을 가리킬 때만 그 항목을 끈다. 터미널이 남아 있으면 몇 개가 끝나는지 알리고 `--yes`를 요구한다
+- [x] **Step 3:** t3code의 작업 XML을 참고했으므로 `NOTICE.md`에 출처(MIT, `c567c1a`)를 적는다. 설치 묶음에 orca, Node.js, ConPTY 고지를 넣는다
+- [x] **Step 4:** `pnpm check`, 커밋 `feat(daemon): 설치·제거 명령과 설치 묶음`
 
 ### Task 5: krill 앱에서 업데이트
 
@@ -179,7 +179,7 @@ test('이름이 같은 다른 예약 작업은 덮어쓰지 않는다')
   - `HostSummary.daemon.update?: 'available' | 'updating' | 'manual'`. `manual`은 `hello.app`이 없어 파일서버에서 설치해야 하는 데몬이다
   - `POST /api/v1/hosts/:id/daemon/update` → 202. 오류 코드 `daemon_update_failed`. 로컬 창에서만 된다
 
-- [ ] **Step 1: 실패하는 시험**
+- [x] **Step 1: 실패하는 시험**
 
 ```ts
 // server
@@ -194,8 +194,8 @@ test('실패하면 이유와 다시 시도할 단추를 보인다')
 test('설치가 필요한 데몬은 방법을 알린다')
 ```
 
-- [ ] **Step 2:** 실패를 확인하고 구현한다. 단추 옆 설명은 "열어 둔 터미널은 계속 실행돼요."이다
-- [ ] **Step 3:** 1440×900과 390×844에서 화면을 확인한다. `pnpm check`와 모의 e2e를 돌리고 커밋 `feat(daemon): krill에서 데몬 업데이트`
+- [x] **Step 2:** 실패를 확인하고 구현한다. 단추 옆 설명은 "열어 둔 터미널은 계속 실행돼요."이다
+- [x] **Step 3:** 1440×900과 390×844에서 화면을 확인한다. `pnpm check`와 모의 e2e를 돌리고 커밋 `feat(daemon): krill에서 데몬 업데이트`
 
 ### Task 6: 파일서버 설치와 실제 확인
 
@@ -203,13 +203,13 @@ test('설치가 필요한 데몬은 방법을 알린다')
 - Create: `docs/analysis/NN-d3-daemon-install.md`(병합할 때 비어 있는 다음 번호)
 - Modify: `docs/analysis/README.md`, 설계 8절
 
-- [ ] **Step 1:** 지금 켜진 데몬(`daemon\dev`)에 열린 터미널이 있는지 본다. 있으면 멈추고 사용자에게 묻는다. 없으면 실행 파일 경로와 명령을 확인해 그 프로세스만 끝낸다
-- [ ] **Step 2:** 설치 묶음을 테일넷으로 옮겨 해시를 확인하고 `install`을 실행한다. Expected: 데몬이 켜지고, 전에 등록한 krill이 다시 등록하지 않아도 붙는다
-- [ ] **Step 3: 끝나는 조건.** 터미널에서 번호를 계속 출력하는 프로그램과 `claude`를 켜 둔 채 맥북 krill에서 업데이트한다. Expected: 같은 PID로 계속 돌고, 번호가 빠지지 않고, 화면이 다시 이어진다. 끊긴 시간을 잰다
-- [ ] **Step 4:** 시작하지 못하는 시험 버전을 보낸다. Expected: 앞 버전으로 돌아오고 화면에 실패를 알린다
-- [ ] **Step 5:** 데몬만 강제로 끝낸다. Expected: 저절로 다시 켜지고 터미널이 이어진다. launcher를 끝낸 뒤 `schtasks /Run`으로 다시 켠다. Expected: 같다
-- [ ] **Step 6:** 모든 터미널을 닫고 launcher, 데몬, 호스트의 메모리와 남은 프로세스를 본다. `daemon\dev` 폴더를 지운다(지우기 전에 목록을 출력한다)
-- [ ] **Step 7:** 결과 문서를 쓰고 커밋한다. 재부팅 확인은 "사용자가 재부팅할 때 확인"으로 남기고, 볼 것(데몬이 켜짐, 맥북이 붙음, 옛 터미널이 끝난 기록으로 보임)을 적는다
+- [x] **Step 1:** 지금 켜진 데몬(`daemon\dev`)에 열린 터미널이 있는지 본다. 있으면 멈추고 사용자에게 묻는다. 없으면 실행 파일 경로와 명령을 확인해 그 프로세스만 끝낸다
+- [x] **Step 2:** 설치 묶음을 테일넷으로 옮겨 해시를 확인하고 `install`을 실행한다. Expected: 데몬이 켜지고, 전에 등록한 krill이 다시 등록하지 않아도 붙는다
+- [x] **Step 3: 끝나는 조건.** 터미널에서 번호를 계속 출력하는 프로그램과 `claude`를 켜 둔 채 맥북 krill에서 업데이트한다. Expected: 같은 PID로 계속 돌고, 번호가 빠지지 않고, 화면이 다시 이어진다. 끊긴 시간을 잰다
+- [x] **Step 4:** 시작하지 못하는 시험 버전을 보낸다. Expected: 앞 버전으로 돌아오고 화면에 실패를 알린다
+- [x] **Step 5:** 데몬만 강제로 끝낸다. Expected: 저절로 다시 켜지고 터미널이 이어진다. launcher를 끝낸 뒤 `schtasks /Run`으로 다시 켠다. Expected: 같다
+- [x] **Step 6:** 모든 터미널을 닫고 launcher, 데몬, 호스트의 메모리와 남은 프로세스를 본다. `daemon\dev` 폴더를 지운다(지우기 전에 목록을 출력한다)
+- [x] **Step 7:** 결과 문서를 쓰고 커밋한다. 재부팅 확인은 "사용자가 재부팅할 때 확인"으로 남기고, 볼 것(데몬이 켜짐, 맥북이 붙음, 옛 터미널이 끝난 기록으로 보임)을 적는다
 - [ ] **Step 8:** 사용자에게 묻는다: 푸시와 PR, 맥북 앱 설치, 설치 묶음을 GitHub Release에 올릴지
 
 ## 이 계획에서 하지 않는 것
