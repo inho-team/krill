@@ -12,6 +12,13 @@ param([string]$Code)
     $runtime = (Get-Process Orca -ErrorAction SilentlyContinue | Where-Object Path | Select-Object -First 1).Path
   }
   if (-not $runtime) { Write-Error 'Orca 앱이 없다. Orca 앱을 설치하고 다시 실행한다.' }
+  # 이 설치는 정책에 걸리지 않지만 설치된 krill.ps1은 걸린다. 이 창에만 푼 것(Process)은 세지 않는다.
+  $policies = @(Get-ExecutionPolicy -List)
+  $set = $policies | Where-Object { "$($_.Scope)" -ne 'Process' -and "$($_.ExecutionPolicy)" -ne 'Undefined' } | Select-Object -First 1
+  $policy = if ($set) { "$($set.ExecutionPolicy)" } elseif ($policies | Where-Object { "$($_.ExecutionPolicy)" -ne 'Undefined' }) { 'Restricted' } else { "$(Get-ExecutionPolicy)" }
+  if ($policy -eq 'Restricted' -or $policy -eq 'AllSigned') {
+    Write-Error "PowerShell이 스크립트 실행을 막고 있어($policy) krill 명령이 실행되지 않는다. 사용자가 Set-ExecutionPolicy -Scope CurrentUser RemoteSigned 로 풀고 다시 설치한다. 아무것도 바꾸지 않았다."
+  }
   $tmp = Join-Path ([IO.Path]::GetTempPath()) ('krill-' + [guid]::NewGuid())
   $encoding = [Console]::OutputEncoding
   $asNode = $env:ELECTRON_RUN_AS_NODE

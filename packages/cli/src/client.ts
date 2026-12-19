@@ -45,6 +45,8 @@ const NOT_SENT = new Set([
 /** krill 서버의 오류 모양(ApiError). */
 const Failure = z.object({ code: z.string(), message: z.string() })
 const TIMEOUT_MS = 10_000
+/** 맥북이 잠들었으면 fetch가 10초 남짓에 연결을 포기한다. 그 답을 들을 만큼 기다린다. */
+const AWAY_TIMEOUT_MS = 15_000
 
 const codeOf = (e: unknown): string | undefined => (e as NodeJS.ErrnoException | undefined)?.code
 const blocked = (code: string | undefined) => code === 'EPERM' || code === 'EACCES'
@@ -104,9 +106,10 @@ export async function call<T>(
   path: string,
   schema: z.ZodType<T>,
   body?: unknown,
-  timeoutMs = TIMEOUT_MS,
+  limitMs?: number,
 ): Promise<T> {
   const at = connection(io)
+  const timeoutMs = limitMs ?? (at.away ? AWAY_TIMEOUT_MS : TIMEOUT_MS)
   return exchange(io, at, method, `/cli/v1${path}`, schema, body, timeoutMs, AbortSignal.timeout(timeoutMs), whole)
 }
 
@@ -120,7 +123,7 @@ export async function request<T>(
   path: string,
   schema: z.ZodType<T>,
   body?: unknown,
-  timeoutMs = TIMEOUT_MS,
+  timeoutMs = AWAY_TIMEOUT_MS,
 ): Promise<T> {
   return exchange(io, { url, away: true }, method, path, schema, body, timeoutMs, AbortSignal.timeout(timeoutMs), whole)
 }
@@ -209,7 +212,11 @@ async function exchange<T>(
     if (blocked(code)) throw new CliError(SANDBOX)
     if (code?.startsWith('HPE_')) throw new CliError(STRANGER)
     if ((e as Error).name === 'TimeoutError')
-      throw new OutcomeUnknown(`krill 서버가 ${timeoutMs / 1000}초 안에 답하지 않았다.`)
+      throw new OutcomeUnknown(
+        away
+          ? `${timeoutMs / 1000}초 안에 답이 없다. ${AWAY}`
+          : `krill 서버가 ${timeoutMs / 1000}초 안에 답하지 않았다.`,
+      )
     throw new OutcomeUnknown(`krill 서버에 접속하지 못했다(${code ?? '알 수 없는 오류'}).`)
   }
   if (away) {

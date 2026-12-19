@@ -15,7 +15,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
 import type { CliBundle } from '@krill/protocol'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { installPaths } from '../src/install.js'
 import { run, type Io } from '../src/run.js'
 import { netError, REQUEST } from './helpers.js'
@@ -431,3 +431,60 @@ test('브라우저 명령은 다른 기기에서 묻지 않고 거절한다', as
   expect(d.calls).toEqual([])
   expect((await d.go('browser', '--help')).code).toBe(0)
 })
+
+// Node fetch는 연결을 10초 남짓 기다린다. 그보다 먼저 포기하면 맥북이 잠든 것인지 알 수 없다.
+test('맥북이 답하지 않으면 잠들었을 수 있다고 알린다', async () => {
+  const d = device()
+  await d.installed()
+  const limit = vi.spyOn(AbortSignal, 'timeout')
+  d.replies['/cli/v1/tickets'] = fails(new DOMException('', 'TimeoutError'))
+  const r = await d.go('ticket', 'list')
+  expect(limit.mock.calls[0]![0]).toBeGreaterThanOrEqual(15_000)
+  limit.mockRestore()
+  expect(r.code).toBe(1)
+  expect(r.err).toContain('맥북의 krill에 연결되지 않는다')
+})
+
+test('update는 내용이 같은 실행 파일을 다시 쓰지 않는다', async () => {
+  // Git Bash는 실행 파일을 연 채로 update를 기다린다. Windows에서는 열린 파일을 바꿔 끼울 수 없다.
+  const d = device('win32')
+  await d.installed()
+  const bins = readdirSync(d.paths.bin).map((f) => join(d.paths.bin, f))
+  const ids = () => bins.map((f) => statSync(f, { bigint: true }).ino)
+  const before = ids()
+  d.replies['/bundle'] = () => reply({ version: V2, files })
+  expect((await d.go('update')).code).toBe(0)
+  expect(ids()).toEqual(before)
+  writeFileSync(bins[0]!, readFileSync(bins[0]!, 'utf8') + '\n# 옛 내용\n')
+  expect((await d.go('update')).code).toBe(0)
+  expect(readFileSync(bins[0]!, 'utf8')).not.toContain('옛 내용')
+})
+
+test.runIf(WINDOWS)(
+  '스크립트 실행이 막힌 PowerShell에는 설치하지 않고 푸는 법을 알린다',
+  () => {
+    const install = readFileSync(new URL('../install/install.ps1', import.meta.url), 'utf8')
+    const go = (policy: string) =>
+      spawnSync(
+        'powershell.exe',
+        [
+          '-NoProfile',
+          '-EncodedCommand',
+          Buffer.from(
+            `function Get-ExecutionPolicy { param([switch]$List) [pscustomobject]@{ Scope = 'Process'; ExecutionPolicy = 'Bypass' }, [pscustomobject]@{ Scope = 'LocalMachine'; ExecutionPolicy = '${policy}' } }
+function Invoke-WebRequest { [Console]::Error.WriteLine('DOWNLOAD'); throw 'stop' }
+function Test-Path { $true }
+& ([scriptblock]::Create([IO.File]::ReadAllText($env:KRILL_TEST_SCRIPT))) CODE`,
+            'utf16le',
+          ).toString('base64'),
+        ],
+        { env: { ...process.env, KRILL_TEST_SCRIPT: join(d, 'install.ps1') } },
+      ).stderr.toString()
+    const d = mkdtempSync(join(tmpdir(), 'krill-ps-'))
+    writeFileSync(join(d, 'install.ps1'), install)
+    expect(go('Restricted')).toContain('Set-ExecutionPolicy')
+    expect(go('Restricted')).not.toContain('DOWNLOAD')
+    expect(go('RemoteSigned')).toContain('DOWNLOAD')
+  },
+  60_000,
+)

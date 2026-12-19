@@ -138,7 +138,9 @@ async function place(io: Io, b: CliBundle, p: Plan, connection?: string): Promis
       await symlink(join(paths.agents, name), claude)
     }
   }
-  for (const [file, body] of p.bins) await put(file, body, 0o755)
+  // 부르고 있는 실행 파일은 열려 있어 Windows에서 바꿔 끼울 수 없다. 거의 바뀌지 않으므로 같으면 둔다.
+  for (const [file, body] of p.bins)
+    if ((await readFile(file, 'utf8').catch(() => undefined)) !== body) await put(file, body, 0o755)
   // 여기까지 다 놓인 뒤에 새 버전을 쓰기 시작한다.
   await put(current, b.version)
   await clean(join(paths.dir, 'versions'), [b.version, before]).catch(() => undefined)
