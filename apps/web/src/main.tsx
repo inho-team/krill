@@ -11,6 +11,7 @@ import { FileView } from './git/FileView.js'
 import { MobileApp } from './mobile/MobileApp.js'
 import { SettingsProvider } from './settings/SettingsProvider.js'
 import { PairScreen } from './mobile/PairScreen.js'
+import { registerServiceWorker, shouldRegister } from './pwa/register.js'
 import { shouldPhoneFit, useMobileLayout } from './mobile/layout.js'
 import { SplitView } from './terminal/SplitView.js'
 import { TerminalPane } from './terminal/TerminalPane.js'
@@ -145,6 +146,12 @@ function Shell({ store, who, lang, onLang }: { store: KrillStore; who: WhoAmI; l
     />
   )
 }
+
+// 폰에서 연 빌드는 홈 화면 앱(PWA)으로 설치할 수 있게 서비스 워커를 둔다.
+if (
+  shouldRegister({ token: !!sessionToken(), mock, dev: import.meta.env.DEV, supported: 'serviceWorker' in navigator })
+)
+  addEventListener('load', registerServiceWorker)
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
