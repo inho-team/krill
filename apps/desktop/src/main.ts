@@ -13,6 +13,7 @@ import {
   NOTIFY_CHANNEL,
   REMOTE_CONNECT,
   REMOTE_GET,
+  TOKEN_GET,
   type DesktopCommand,
 } from './commands.js'
 import { WINDOWS_APP_ID, isRemoteMode, loadRemote, normalizeServerUrl, saveRemote } from './remote.js'
@@ -97,7 +98,7 @@ function showWindow(): void {
       sandbox: true,
       additionalArguments: remote
         ? ['--krill-remote=1', `--krill-version=${app.getVersion()}`]
-        : [`--krill-token=${sessionToken}`, `--krill-version=${app.getVersion()}`],
+        : [`--krill-version=${app.getVersion()}`],
     },
   })
   win = w
@@ -178,6 +179,18 @@ void app.whenReady().then(async () => {
       }
     },
     save: (on) => writeFileSync(caffeinateFile, JSON.stringify({ on })),
+  })
+  ipcMain.on(TOKEN_GET, (e) => {
+    // krill 서버 화면의 메인 프레임에만 준다(다른 출처·하위 프레임은 빈 값).
+    const frame = e.senderFrame
+    let ok = false
+    try {
+      ok =
+        !!server && !!frame && frame === e.sender.mainFrame && new URL(frame.url).origin === new URL(server.url).origin
+    } catch {
+      ok = false
+    }
+    e.returnValue = ok ? sessionToken : ''
   })
   ipcMain.handle(CAFFEINATE_GET, () => caffeinate.get())
   ipcMain.handle(CAFFEINATE_SET, (_e, on: unknown) => caffeinate.set(on === true))

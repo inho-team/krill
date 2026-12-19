@@ -35,6 +35,10 @@ test('app starts server, window loads chrome, node:sqlite works', async () => {
     return { hasToken: (k?.sessionToken.length ?? 0) >= 32, platform: k?.platform }
   })
   expect(krill).toEqual({ hasToken: true, platform: 'darwin' })
+  // 토큰은 실행 인자로 넘기지 않는다(같은 계정의 프로세스 목록에 보이지 않게).
+  const token = await win.evaluate(() => (window as unknown as { krill: { sessionToken: string } }).krill.sessionToken)
+  const { stdout: ps } = await promisify(execFile)('ps', ['-ax', '-o', 'command='], { maxBuffer: 64 * 1024 * 1024 })
+  expect(ps).not.toContain(token)
   expect(existsSync(join(userData, 'krill.db'))).toBe(true)
   // vitest가 import()를 바꿔 쓰므로 Electron main 안에서는 getBuiltinModule로 꺼낸다.
   const sqlite = await app.evaluate(() => {
