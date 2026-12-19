@@ -10,6 +10,7 @@ import type {
   CliTerminalSend,
 } from '@krill/protocol'
 import * as z from 'zod'
+import { allow, type CliCaller } from './cli-caller.js'
 import { LookupError, only, type At, type CliLookup } from './cli-lookup.js'
 import { reason, settled } from './cli-messages.js'
 import type { HostsService } from './hosts-service.js'
@@ -90,16 +91,18 @@ export class CliTerminals {
     return { hosts, terminals: rows }
   }
 
-  async create(q: CliTerminalCreate): Promise<CliTerminalMade> {
+  async create(q: CliTerminalCreate, caller: CliCaller): Promise<CliTerminalMade> {
     const known = this.made().find((m) => m.requestId === q.requestId)
     if (known) {
       if (known.digest !== digest(q))
         throw new LookupError(400, '같은 요청 ID인데 워크트리, 제목, 명령이 처음과 다르다. 새로 만들지 않았다.')
       const host = this.hosts.summaries().find((h) => h.id === known.hostId)
       if (!host) throw new LookupError(404, '이 요청으로 터미널을 만든 기기가 이제 krill에 없다.')
+      allow(caller, { hostId: host.id, host: host.name })
       return { hostId: host.id, host: host.name, id: known.handle, requestId: q.requestId }
     }
     const { hostId, host } = await this.lookup.worktree(q.worktreeId, q.host)
+    allow(caller, { hostId, host })
     try {
       const { handle } = await this.deps
         .createTerminalOnce(this.hosts.connection(hostId), {
@@ -119,8 +122,12 @@ export class CliTerminals {
     }
   }
 
-  async read(id: string, q: { limit: number; screen: boolean; host?: string | undefined }): Promise<CliTerminalRead> {
-    const { hostId, host } = await this.target(id, q.host)
+  async read(
+    id: string,
+    q: { limit: number; screen: boolean; host?: string | undefined },
+    caller: CliCaller,
+  ): Promise<CliTerminalRead> {
+    const { hostId, host } = await this.target(id, q.host, caller)
     try {
       const r = await this.deps.readTerminal(this.hosts.connection(hostId), {
         handle: id,
@@ -133,8 +140,8 @@ export class CliTerminals {
     }
   }
 
-  async send(id: string, q: CliTerminalSend): Promise<void> {
-    const at = await this.target(id, q.host)
+  async send(id: string, q: CliTerminalSend, caller: CliCaller): Promise<void> {
+    const at = await this.target(id, q.host, caller)
     await this.guard(at, id, '입력하지 않았다.')
     const keys = q.interrupt
       ? ({ interrupt: true } as const)
@@ -158,8 +165,8 @@ export class CliTerminals {
     }
   }
 
-  async close(id: string, host?: string): Promise<CliTerminalClosed> {
-    const at = await this.target(id, host)
+  async close(id: string, host: string | undefined, caller: CliCaller): Promise<CliTerminalClosed> {
+    const at = await this.target(id, host, caller)
     await this.guard(at, id, '닫지 않았다.')
     try {
       const stopped = await this.deps.closeTerminalChecked(this.hosts.connection(at.hostId), id)
@@ -188,7 +195,7 @@ export class CliTerminals {
   }
 
   /** 살아 있는 터미널 하나. 끝난 터미널은 읽기만 해도 orca가 다시 시작할 수 있어 다루지 않는다. */
-  private async target(id: string, host?: string): Promise<At> {
+  private async target(id: string, host: string | undefined, caller: CliCaller): Promise<At> {
     const { hosts, rows } = await this.lookup.readAll(this.lookup.pick(host), async (h) => {
       const { terminals, truncated } = await this.deps.listTerminalsPage(this.hosts.connection(h.id))
       return {
@@ -196,7 +203,11 @@ export class CliTerminals {
         truncated,
       }
     })
-    if (rows.length) return only(rows, '터미널')
+    if (rows.length) {
+      const at = only(rows, '터미널')
+      allow(caller, at)
+      return at
+    }
     const missed = hosts.filter((h) => h.error || h.truncated).map((h) => h.name)
     throw new LookupError(
       404,

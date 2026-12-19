@@ -12,6 +12,7 @@ import * as z from 'zod'
 import { args, bodyText, flat, HelpAsked, json, text, UsageError } from './args.js'
 import { browser } from './browser.js'
 import { call, CliError, isWaiting } from './client.js'
+import { install, update } from './install.js'
 import { host, session, worktree } from './lookup.js'
 import { read, send, start, wait } from './messages.js'
 import { terminal } from './terminals.js'
@@ -22,6 +23,9 @@ export type Io = {
   err(s: string): void
   env: NodeJS.ProcessEnv
   home: string
+  platform: NodeJS.Platform
+  /** 명령을 실행하는 프로그램(Node로 띄운 Electron). */
+  runtime: string
   /** 명령을 부른 폴더. */
   cwd: string
   stdin(): Promise<string>
@@ -60,6 +64,7 @@ const USAGE = `사용법:
   krill browser finish <공간> [--keep] [--json]
   krill skills list
   krill skills get <이름>
+  krill update (다른 기기에 설치한 명령만)
 `
 
 /** 하위 명령이 종료 코드를 정하는 세션 명령. 나머지는 조회(lookup)다. */
@@ -154,9 +159,13 @@ export async function run(argv: string[], io: Io): Promise<0 | 1 | 2 | 3> {
   const [group, command, ...rest] = argv
   try {
     if (isHelp(group) || isHelp(command)) throw new HelpAsked()
+    if (group === 'install') return await install(argv.slice(1), io)
+    if (group === 'update') return await update(argv.slice(1), io)
     const message = group === 'session' ? MESSAGES.get(command ?? '') : undefined
     if (message) return await message(rest, io)
     if (group === 'terminal') return await terminal(command, rest, io)
+    if (group === 'browser' && io.env.KRILL_CONNECTION)
+      throw new CliError('브라우저 명령은 krill 앱이 있는 컴퓨터에서만 쓸 수 있다.')
     if (group === 'browser') return await browser(command, rest, io)
     if (group === 'ticket') await ticket(command, rest, io)
     else if (group === 'host') await host(command, rest, io)

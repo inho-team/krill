@@ -12,15 +12,17 @@ import { mountBrowserRoutes } from './browser-routes.js'
 import { AgentRelay } from './agent-relay.js'
 import { AgentStatusWatcher } from './agent-status.js'
 import { DeviceService } from './devices.js'
-import { mountCliRoutes, removeCliConnection, writeCliConnection } from './cli-access.js'
+import { createCliRoutes, removeCliConnection, writeCliConnection } from './cli-access.js'
+import { CliDevices } from './cli-devices.js'
 import { CliLookup } from './cli-lookup.js'
 import { DaemonLinks, isDaemonTerminal } from './daemon-links.js'
 import { mountDaemonRoutes } from './daemon-routes.js'
 import { CliMessages } from './cli-messages.js'
+import { CliRemote, mountCliDeviceRoutes } from './cli-remote.js'
 import { CliTerminals } from './cli-terminals.js'
 import { HostsService } from './hosts-service.js'
 import { ExternalAccess, mountRemoteRoutes } from './external.js'
-import { createApi, sessionTokenApiAuth } from './http.js'
+import { createApi, sameToken, sessionTokenApiAuth } from './http.js'
 import { realOrcaDeps, type OrcaDeps } from './orca-deps.js'
 import { PhoneFit, type FitEvent } from './phone-fit.js'
 import { openStore } from './store.js'
@@ -38,7 +40,8 @@ import {
 import { TerminalRelay } from './terminal-relay.js'
 import { Terminals } from './terminals.js'
 import { RemoteAccess } from './remote.js'
-import { createTailscale, systemTailscaleExec, type TailscaleExec } from './tailscale.js'
+import { CLI_HTTPS_PORT, createTailscale, systemTailscaleExec, type TailscaleExec } from './tailscale.js'
+export type { TailscaleExec }
 import { createWsHandler, sessionTokenAuth } from './ws.js'
 import { PushService } from './push.js'
 import { Alerter, type DesktopAlert } from './alerts.js'
@@ -64,6 +67,12 @@ export type KrillServerOptions = {
   log?: (line: string) => void
   /** 외부 전용 로컬 포트(기본 47801, 0이면 빈 포트). */
   externalPort?: number
+  /** 다른 기기의 krill 명령이 들어오는 로컬 포트(기본 47803, 0이면 빈 포트). */
+  cliPort?: number
+  /** 그 문을 열지 못했을 때 다시 해 보는 간격(기본 30초). */
+  cliRetryMs?: number
+  /** 다른 기기에 설치할 명령 묶음 폴더. 없으면 설치할 수 없다. */
+  cliBundle?: string
   /** tailscale CLI 실행기. 기본은 이 컴퓨터의 CLI, null이면 없음. */
   tailscale?: TailscaleExec | null
   /** Cloudflare 터널 서비스가 가리킬 로컬 포트(기본 47802, 0이면 빈 포트). */
@@ -285,6 +294,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     deps,
     log,
   }
+  const tailscaleExec = opts.tailscale === undefined ? systemTailscaleExec() : opts.tailscale
   const external = new ExternalAccess({
     store,
     remote,
@@ -296,7 +306,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     devices,
     push,
     browser: { service: browser, agents: browserAgents },
-    tailscale: createTailscale(opts.tailscale === undefined ? systemTailscaleExec() : opts.tailscale),
+    tailscale: createTailscale(tailscaleExec),
     createWs: (authorize, allowedOrigins) => createWsHandler({ ...wsDeps, authorize, allowedOrigins }),
     port: opts.externalPort ?? 47801,
     ...(opts.webRoot ? { webRoot: opts.webRoot } : {}),
@@ -310,15 +320,23 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   const lookup = new CliLookup(hosts, log)
   const messages = new CliMessages(hosts, lookup, deps, log)
   const cliTerminals = new CliTerminals(hosts, lookup, deps, store, log)
-  mountCliRoutes(app, {
-    token: cliToken,
-    tickets,
-    teams,
-    lookup,
-    messages,
-    terminals: cliTerminals,
-    browser: browserAgents,
+  const cli = { tickets, teams, lookup, messages, terminals: cliTerminals, browser: browserAgents }
+  app.route(
+    '/cli/v1',
+    createCliRoutes(cli, (token) => (sameToken(token, cliToken) ? lookup.local() : undefined)),
+  )
+  const cliDevices = new CliDevices(store, hosts)
+  const cliRemote = new CliRemote({
+    devices: cliDevices,
+    services: cli,
+    store,
+    tailscale: createTailscale(tailscaleExec, CLI_HTTPS_PORT),
+    port: opts.cliPort ?? 47803,
+    bundleDir: opts.cliBundle,
+    retryMs: opts.cliRetryMs ?? 30_000,
+    log,
   })
+  mountCliDeviceRoutes(app, hosts, cliDevices, cliRemote)
   const cloudflare = new CloudflareAccess({
     store,
     ext: external,
@@ -354,6 +372,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   daemons.start()
   await external.resume()
   await cloudflare.resume()
+  await cliRemote.sync()
   log(`서버 시작: http://127.0.0.1:${port}`)
   return {
     url: `http://127.0.0.1:${port}`,
@@ -369,6 +388,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
       clearInterval(usagePoll)
       await phoneFit.closeAll()
       await cloudflare.close()
+      await cliRemote.close()
       await external.close()
       watcher.stopAll()
       hosts.stop()

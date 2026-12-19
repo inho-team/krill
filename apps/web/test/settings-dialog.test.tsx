@@ -53,6 +53,7 @@ function rig(opts: { section?: SettingsSection; device?: boolean } = {}) {
           onLang={(l) => calls.lang.push(l)}
           remote={fake.client.remote}
           daemon={fake.client.daemon}
+          cliDevices={fake.client.cliDevices}
           onPairing={() => calls.pairing++}
           onConnectRemote={() => calls.connect++}
         />
