@@ -23,6 +23,7 @@ krill을 처음부터 다시 설계하기 전에 사용자 시안과 참고 저�
 | [09-desktop-stack-spike.md](09-desktop-stack-spike.md) | Tauri 2 대 Electron 실측(같은 시안 화면) |
 | [10-b0-orca-connection.md](10-b0-orca-connection.md) | B0 orca 연결 검증 결과(맥북·맥미니 실측, 설계 5.1·5.3·6.4 확정) |
 | [11-b1a-desktop-terminal.md](11-b1a-desktop-terminal.md) | B1a 데스크톱 터미널 실사용 점검(세 기기 적합성, 시안 비교, 메모리) |
+| [12-b1b-agent-tab.md](12-b1b-agent-tab.md) | B1b 에이전트 탭 실사용 점검(적합성·e2e, 시안 비교, 승인 경로 미확인) |
 
 ## 고정 커밋
 
