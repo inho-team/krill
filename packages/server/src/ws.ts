@@ -106,6 +106,8 @@ export function createWsHandler(opts: WsOptions) {
     opts.hosts.on('tree', onTree)
     opts.watcher.on('agents', onAgents)
     onHosts(opts.hosts.summaries())
+    // 다시 붙은 화면도 끊긴 동안 바뀐 팀·팀원을 받는다.
+    onTeams(opts.teams.snapshot())
     for (const h of opts.watcher.hosts()) onAgents(h, opts.watcher.list(h), opts.watcher.available(h))
 
     const fail = (e: unknown, reqId?: string) => {

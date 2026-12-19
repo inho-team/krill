@@ -97,17 +97,34 @@ test('starting a member session prepends instructions, binds it and tells every 
       memberId: m.id,
     }),
   )
-  for (let i = 0; i < 100 && !got.some((x) => x.type === 'teams.changed'); i++)
-    await new Promise((r) => setTimeout(r, 10))
+  // 연결 때 오는 스냅샷이 아니라 세션을 묶은 뒤의 알림을 기다린다.
+  const bound = (x: ServerMessage) => x.type === 'teams.changed' && !!x.members[0]?.session
+  for (let i = 0; i < 100 && !got.some(bound); i++) await new Promise((r) => setTimeout(r, 10))
   expect(t.fake.agentCalls.find((c) => c.method === 'create')?.args).toEqual([
     { worktreeId: 'wt-1', agent: 'claude', text: 'You are 서하.\n\n시작해' },
   ])
-  const changed = got.find((x) => x.type === 'teams.changed')
+  const changed = got.find(bound)
   expect(changed && 'members' in changed && changed.members[0]!.session).toEqual({
     hostId: host.id,
     worktreeId: 'wt-1',
     sessionId: 'sess-new',
   })
   expect((await t.req('GET', '/api/v1/teams')).body.members[0]!.session?.sessionId).toBe('sess-new')
+  ws.close()
+})
+
+test('a (re)connecting screen gets the current teams snapshot', async () => {
+  const t = await rig()
+  await t.req('POST', '/api/v1/teams', { name: 'Release', color: 'purple' })
+  const ws = new WebSocket(`${t.server.url.replace('http', 'ws')}/api/v1/ws?token=${TOKEN}`, {
+    headers: { origin: t.server.url },
+  })
+  const got: ServerMessage[] = []
+  ws.on('message', (x) => got.push(JSON.parse(String(x)) as ServerMessage))
+  await new Promise((r) => ws.once('open', r))
+  for (let i = 0; i < 50 && !got.some((x) => x.type === 'teams.changed'); i++)
+    await new Promise((r) => setTimeout(r, 10))
+  const snap = got.find((x) => x.type === 'teams.changed')
+  expect(snap && 'teams' in snap && snap.teams.map((x) => x.name)).toEqual(['Release'])
   ws.close()
 })
