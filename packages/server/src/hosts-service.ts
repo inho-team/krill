@@ -135,6 +135,11 @@ export class HostsService extends EventEmitter {
     return await this.deps.listOpenAgents(this.connection(id))
   }
 
+  /** 명령 조회용: 실행 중인 세션 ID를 목록에 나오는 대화 ID로 바꾼다. */
+  async agentRoot(id: string, sessionId: string): Promise<string> {
+    return await this.deps.agentRoot(this.connection(id), sessionId)
+  }
+
   private track(stored: StoredHost): Live {
     const conn = this.deps.hostConnection(stored.connection)
     const l: Live = { stored, conn }

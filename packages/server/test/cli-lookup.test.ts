@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { OrcaRpcError, type HostState, type OpenAgent, type OrcaRepo, type OrcaWorktree } from '@krill/orca-client'
@@ -54,6 +54,8 @@ type Fake = {
   repos?: OrcaRepo[]
   worktrees?: OrcaWorktree[]
   truncated?: boolean
+  /** agent.show의 답(대화의 첫 ID). */
+  root?: (id: string) => Promise<string>
 }
 
 /** 기기마다 다른 응답을 하는 가짜 orca. 주소(endpoint)로 기기를 가른다. */
@@ -79,6 +81,7 @@ function fakeDeps(hosts: Fake[]): OrcaDeps {
       worktrees: of(conn).worktrees ?? [wt('/p/krill', { isMain: true })],
       truncated: of(conn).truncated ?? false,
     }),
+    agentRoot: async (conn, id) => (of(conn).root ? await of(conn).root!(id) : id),
     listOpenAgents: async (conn) => {
       const a = of(conn).agents ?? []
       return { agents: typeof a === 'function' ? await a() : a, truncated: of(conn).truncated ?? false }
@@ -300,6 +303,57 @@ test('링크를 거친 경로로도 현재 워크트리를 찾는다', async () 
   expect((await byReal.lookup.current(join(real, 'link/src'))).path).toBe(join(real, 'repo'))
 })
 
+test('목록에 없는 연결 워크트리를 바깥 워크트리로 답하지 않는다', async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'krill-hidden-')))
+  const dir = (p: string, git?: string) => {
+    mkdirSync(join(root, p, 'src'), { recursive: true })
+    if (git) writeFileSync(join(root, p, '.git'), `gitdir: ${git}\n`)
+    return join(root, p)
+  }
+  const scratch = dir('.claude/worktrees/a', join(root, '.git/worktrees/a'))
+  const sub = dir('vendor/lib', '../../.git/modules/lib')
+  mkdirSync(join(dir('clone'), '.git'))
+  const t = await rig([{ name: 'mac', local: true, worktrees: [wt(root)] }])
+  expect(await failure(t.lookup.current(join(scratch, 'src')))).toEqual({
+    status: 404,
+    message: `현재 폴더의 워크트리가 orca 목록에 없다(숨긴 워크트리일 수 있다): ${scratch}`,
+  })
+  // submodule과 안에 둔 다른 저장소는 바깥 워크트리에 속한다.
+  expect((await t.lookup.current(join(sub, 'src'))).path).toBe(root)
+  expect((await t.lookup.current(join(root, 'clone/src'))).path).toBe(root)
+  const listed = await rig([{ name: 'mac', local: true, worktrees: [wt(root), wt(scratch)] }])
+  expect((await listed.lookup.current(join(scratch, 'src'))).path).toBe(scratch)
+})
+
+test('목록이 잘렸으면 관리하지 않는 폴더라고 단정하지 않는다', async () => {
+  const t = await rig([{ name: 'mac', local: true, truncated: true }])
+  expect((await t.lookup.current('/p/krill')).path).toBe('/p/krill')
+  expect(await failure(t.lookup.current('/elsewhere'))).toEqual({
+    status: 502,
+    message: 'mac: 워크트리 목록이 길어 일부만 읽었다. 현재 워크트리를 확정할 수 없다.',
+  })
+})
+
+test('내 세션은 /clear 전 첫 ID로 찾고, 모르면 모른다고 한다', async () => {
+  const agents = [agent({ sessionId: 'first' }), agent({ sessionId: 'other' })]
+  const unknown = () => Promise.reject(new OrcaRpcError('agent.show', 'unknown', 'x'))
+  const cleared = await rig([{ name: 'mac', local: true, agents, root: async (id) => (id === 'now' ? 'first' : id) }])
+  expect((await cleared.lookup.sessions({ me: 'now' })).self).toBe('first')
+  expect((await cleared.lookup.session('other', undefined, 'now')).self).toBe('first')
+  expect((await cleared.lookup.sessions({})).self).toBeNull()
+  const failing = await rig([{ name: 'mac', local: true, agents, root: unknown }])
+  expect((await failing.lookup.sessions({ me: 'now' })).self).toBeNull()
+  // 물어보지 못해도 목록에 같은 ID가 있으면 그것이 나다.
+  expect((await failing.lookup.sessions({ me: 'other' })).self).toBe('other')
+  const remote = await rig([{ name: 'mini', agents }])
+  expect((await remote.lookup.sessions({ me: 'now' })).self).toBeNull()
+})
+
+test('빈 워크트리 ID는 전체를 뜻하지 않는다', async () => {
+  const t = await rig([{ name: 'mac', agents: [agent()] }])
+  expect((await t.lookup.sessions({ worktree: '' })).sessions).toEqual([])
+})
+
 test('이 컴퓨터가 연결돼 있지 않으면 현재 위치를 알 수 없다', async () => {
   const none = await rig([{ name: 'mini' }])
   expect(await failure(none.lookup.current('/p/krill'))).toEqual({
@@ -360,8 +414,8 @@ test('명령 경로로 조회하고, 토큰과 입력을 확인한다', async ()
     hosts,
     worktrees: [{ path: '/p/krill' }],
   })
-  const list = (await get('/sessions?status=working')).body
-  expect(list).toMatchObject({ hosts, sessions: [{ id: 's/1' }] })
+  const list = (await get('/sessions?status=working&me=s%2F1')).body
+  expect(list).toMatchObject({ hosts, sessions: [{ id: 's/1' }], self: 's/1' })
   expect(JSON.stringify(list)).not.toContain('비밀 답변')
   expect((await get('/sessions/s%2F1?host=mac')).body).toMatchObject({
     hosts,

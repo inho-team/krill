@@ -115,9 +115,18 @@ export function mountCliRoutes(
     const given = c.req.query('status')
     const status = CLI_SESSION_STATUSES.find((s) => s === given)
     if (given !== undefined && !status) return fail(c, 400, 'bad_request', `모르는 상태: ${given}`)
-    return c.json(await lookup.sessions({ host: c.req.query('host'), worktree: c.req.query('worktree'), status }))
+    return c.json(
+      await lookup.sessions({
+        host: c.req.query('host'),
+        worktree: c.req.query('worktree'),
+        status,
+        me: c.req.query('me'),
+      }),
+    )
   })
-  cli.get('/sessions/:id', async (c) => c.json(await lookup.session(c.req.param('id'), c.req.query('host'))))
+  cli.get('/sessions/:id', async (c) =>
+    c.json(await lookup.session(c.req.param('id'), c.req.query('host'), c.req.query('me'))),
+  )
   cli.all('*', (c) => fail(c, 404, 'not_found', '모르는 명령 경로다.'))
   cli.onError((e, c) => {
     if (e instanceof LookupError) {

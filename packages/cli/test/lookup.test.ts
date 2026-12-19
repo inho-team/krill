@@ -47,8 +47,8 @@ test('워크트리 출력', async () => {
 
 test('세션 목록은 나를 표시하고 읽지 못한 기기를 알린다', async () => {
   const noId = { ...session, id: null, agent: null, repo: null, title: null, status: 'attention' }
-  const reply = { hosts: [{ ...report, truncated: true }, missing], sessions: [noId, session] }
-  expect(await print(['session', 'list'], { reply, me: 's1' })).toBe(
+  const reply = { hosts: [{ ...report, truncated: true }, missing], sessions: [noId, session], self: 's1' }
+  expect(await print(['session', 'list'], { reply })).toBe(
     'mac  -  본체  -  attention  -  -\n' +
       'mac  krill  본체  claude  working  조회 설계  s1  (나)\n' +
       '! mac: 목록이 길어 일부만 읽었다.\n' +
@@ -58,7 +58,7 @@ test('세션 목록은 나를 표시하고 읽지 못한 기기를 알린다', a
 
 test('비어 있어도 읽지 못한 기기를 함께 알린다', async () => {
   const hosts = [report, missing]
-  expect(await print(['session', 'list'], { reply: { hosts, sessions: [] } })).toBe(
+  expect(await print(['session', 'list'], { reply: { hosts, sessions: [], self: null } })).toBe(
     '세션이 없다.\n! mini: 연결이 끊겼다.\n',
   )
   expect(await print(['worktree', 'list'], { reply: { hosts, worktrees: [] } })).toBe(
@@ -67,11 +67,11 @@ test('비어 있어도 읽지 못한 기기를 함께 알린다', async () => {
 })
 
 test('세션 하나는 마지막 답변까지 낸다', async () => {
-  expect(await print(['session', 'show', 's1'], { me: 's1' })).toBe(
-    '제목: 조회 설계\n기기: mac\n저장소: krill\n작업공간: 본체\n워크트리: r1::/p/krill\n에이전트: claude\n종류: chat\n상태: working\nID: s1  (나)\n\n마지막 답변(일부일 수 있음):\n첫 줄\n둘째 줄\n',
+  expect(await print(['session', 'show', 's1'], { reply: { hosts: [report], sessions: [session], self: 's1' } })).toBe(
+    '제목: 조회 설계\n기기: mac\n저장소: krill\n작업공간: 본체\n워크트리: r1::/p/krill\n에이전트: claude\n종류: chat\n상태: working\nID: s1  (나)\n\n마지막 답변(일부일 수 있음):\n  첫 줄\n  둘째 줄\n',
   )
   const two = await print(['session', 'show', 's1'], {
-    reply: { hosts: [report, missing], sessions: [session, { ...session, lastMessage: null }] },
+    reply: { hosts: [report, missing], sessions: [session, { ...session, lastMessage: null }], self: null },
   })
   expect(two.match(/^제목:/gm)).toHaveLength(2)
   expect(two.match(/마지막 답변/g)).toHaveLength(1)
@@ -79,33 +79,58 @@ test('세션 하나는 마지막 답변까지 낸다', async () => {
 })
 
 test('--json은 JSON만 내고 나를 표시한다', async () => {
-  const reply = { hosts: [report, missing], sessions: [session, { ...session, id: null }] }
-  const list = JSON.parse(await print(['session', 'list', '--json'], { reply, me: 's1' }))
-  expect(list.hosts).toEqual([report, missing])
-  expect(list.sessions.map((s: { me: boolean }) => s.me)).toEqual([true, false])
-  // 변수가 없으면 이름 없는 세션도 나로 보지 않는다.
-  const anon = JSON.parse(await print(['session', 'show', 's1', '--json'], { reply }))
-  expect(anon.sessions.map((s: { me: boolean }) => s.me)).toEqual([false, false])
+  const sessions = [session, { ...session, id: null }]
+  const me = async (self: string | null, argv: string[]) => {
+    const r = JSON.parse(await print([...argv, '--json'], { reply: { hosts: [report, missing], sessions, self } }))
+    expect(r.hosts).toEqual([report, missing])
+    expect(r).not.toHaveProperty('self')
+    return r.sessions.map((s: { me: boolean | null }) => s.me)
+  }
+  expect(await me('s1', ['session', 'list'])).toEqual([true, false])
+  expect(await me('elsewhere', ['session', 'show', 's1'])).toEqual([false, false])
+  // 내가 누구인지 모르면 아니라고 하지 않는다.
+  expect(await me(null, ['session', 'list'])).toEqual([null, null])
   expect(JSON.parse(await print(['host', 'list', '--json']))).toEqual({ hosts: [hostRow] })
   expect(JSON.parse(await print(['worktree', 'list', '--json']))).toEqual({ hosts: [report], worktrees: [worktree] })
   expect(JSON.parse(await print(['worktree', 'current', '--json']))).toEqual({ worktree })
 })
 
-test('제어 문자로 다른 줄이나 화면을 흉내 내지 못한다', async () => {
-  const evil = { ...session, title: 'a\nb\u001b[2J\u009b', lastMessage: '첫\u001b[2J\r\n둘\u0007' }
-  const reply = { hosts: [report], sessions: [evil] }
-  expect(await print(['session', 'list'], { reply })).toBe('mac  krill  본체  claude  working  a b[2J  s1\n')
+test('내 세션 ID를 함께 보낸다', async () => {
+  for (const [argv, path] of [
+    [['session', 'list', '--status', 'idle'], '/sessions?status=idle&me=now'],
+    [['session', 'show', 's1'], '/sessions/s1?me=now'],
+  ] as const) {
+    const r = rig({ me: 'now' })
+    expect(await run([...argv], r.io)).toBe(0)
+    expect(r.calls[0]!.url).toBe(`http://127.0.0.1:47800/cli/v1${path}`)
+  }
+})
+
+test('제목과 답변으로 다른 줄·칸·화면을 흉내 내지 못한다', async () => {
+  const evil = {
+    ...session,
+    title: 'a\nb\u001b[2J \u0007 가짜 \u0007 (나)\u202e',
+    lastMessage: '첫\u001b[2J\r\n! mini: 가짜\u0007',
+  }
+  const reply = { hosts: [report], sessions: [evil], self: null }
+  expect(await print(['session', 'list'], { reply })).toBe('mac  krill  본체  claude  working  a b [2J 가짜 (나)  s1\n')
   const show = await print(['session', 'show', 's1'], { reply })
-  expect(show).toContain('제목: a b[2J\n')
-  expect(show.endsWith('첫[2J\n둘\n')).toBe(true)
+  expect(show).toContain('제목: a b [2J 가짜 (나)\n')
+  expect(show.endsWith('\n  첫[2J\n  ! mini: 가짜\n')).toBe(true)
   const t = await print(['ticket', 'list'], { reply: { tickets: [{ ...ticket, title: 'x\u001b[2J' }] } })
-  expect(t).toBe('KRL-12  review  x[2J  서하\n')
+  expect(t).toBe('KRL-12  review  x [2J  서하\n')
+  const bad = rig({ status: 502, reply: { code: 'orca_error', message: 'mini\u001b[2J\n가짜 줄' } })
+  expect(await run(['session', 'list'], bad.io)).toBe(1)
+  expect(bad.err()).toBe('mini [2J 가짜 줄\n')
 })
 
 test.each([
   ['session', 'list', '--status', 'done'],
   ['session', 'show'],
   ['session', 'show', ''],
+  ['session', 'list', '--worktree', ''],
+  ['session', 'list', '--host', ''],
+  ['worktree', 'list', '--repo', ' '],
   ['session', 'send'],
   ['worktree', 'create'],
   ['worktree', 'current', '--host', 'x'],

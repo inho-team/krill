@@ -22,7 +22,8 @@ const RepoListShape = z
           id: z.string(),
           path: z.string(),
           displayName: z.string().optional(),
-          hidden: z.boolean().optional(),
+          // 숨긴 시각. 숨기지 않은 저장소에는 없다.
+          hiddenAt: z.number().nullish(),
         })
         .passthrough(),
     ),
@@ -71,7 +72,7 @@ export function parseRepos(result: unknown): OrcaRepo[] {
     id: r.id,
     name: r.displayName || baseName(r.path),
     path: r.path,
-    hidden: r.hidden ?? false,
+    hidden: typeof r.hiddenAt === 'number',
   }))
 }
 

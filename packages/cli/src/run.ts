@@ -160,7 +160,7 @@ export async function run(argv: string[], io: Io): Promise<0 | 1 | 2> {
       return 2
     }
     if (e instanceof CliError) {
-      io.err(`${e.message}\n`)
+      io.err(`${flat(e.message)}\n`)
       return 1
     }
     throw e

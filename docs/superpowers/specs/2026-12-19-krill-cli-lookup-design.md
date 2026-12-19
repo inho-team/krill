@@ -51,8 +51,8 @@ $ krill session list
 - **기기 지정:** `--host`는 ID나 이름을 받는다. 같은 이름이 여럿이면 고르지 않고 ID를 요구한다.
 - **상태:** orca의 `working`은 `working`, `blocked`·`waiting`은 `attention`(사람이 필요함), `done`은 `idle`(차례를 마치고 열려 있음)이다. `idle`은 작업 성공을 뜻하지 않는다.
 - **순서:** `attention` → `working` → `idle`, 같은 상태에서는 최근에 바뀐 것부터다.
-- **내 위치:** `worktree current`는 현재 폴더를 품는 워크트리 가운데 가장 깊은 것을 이 컴퓨터의 orca 목록에서 찾는다. 같은 폴더가 둘이면 후보 ID를 보이고 실패한다.
-- **나 표시:** `ORCA_AGENT_SESSION_ID`와 같은 세션에 붙인다. 터미널형에는 이 변수가 없어 붙지 않는다.
+- **내 위치:** `worktree current`는 현재 폴더를 품는 워크트리 가운데 가장 깊은 것을 이 컴퓨터의 orca 목록에서 찾는다. 같은 폴더가 둘이면 후보 ID를 보이고 실패한다. orca가 목록에서 숨긴 워크트리(`.claude/worktrees` 등) 안이면 바깥 워크트리로 답하지 않고 실패한다.
+- **나 표시:** `ORCA_AGENT_SESSION_ID`의 세션에 붙인다. `/clear`한 채팅은 목록에 첫 ID로 나오므로 orca `agent.show`로 첫 ID를 물어 비교한다. 터미널형에는 이 변수가 없어 붙지 않는다. 내가 누구인지 모르면 JSON의 `me`는 `null`이다.
 - **대화 내용:** 목록에는 제목까지만 낸다. 마지막 답변은 `session show`에서만, orca가 잘라 준 만큼 낸다.
 - **세션 ID 없음:** 아직 이름을 받지 못한 터미널형은 ID 자리에 `-`를 낸다. `show`로는 찾을 수 없다.
 

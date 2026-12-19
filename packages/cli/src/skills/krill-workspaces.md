@@ -8,7 +8,7 @@ The user's krill app connects to the Orca app on each of their devices. These co
 krill worktree current
 ```
 
-This finds the worktree that contains your current directory on this computer. It fails when the directory is not a Git worktree that Orca manages.
+This finds the worktree that contains your current directory on this computer. It fails when Orca does not manage the directory, or hides its worktree, such as one under `.claude/worktrees`. Then use `git` to see where you are, and do not assume that you are in the outer checkout.
 
 ## Who is working
 
@@ -24,7 +24,7 @@ Each line is one open agent: device, repository, workspace, agent, status, title
 - `working`: the agent is in the middle of a turn.
 - `idle`: the agent finished its turn and is still open. This does not mean that its task succeeded.
 
-`(나)`, or `"me": true` in JSON, marks your own session. Agents in terminals never get this mark, so if no line has it, you cannot tell which session is yours from this list.
+`(나)`, or `"me": true` in JSON, marks your own session. If no line has the mark, or `me` is `null`, krill could not tell which session is yours. This is always so for agents in terminals. Then do not report a session as another agent if it could be you.
 
 ## One session
 
@@ -34,7 +34,7 @@ Copy the session ID exactly as printed. `-` means that the agent has no ID yet, 
 krill session show 3f1c2a9e-5b7d-4c1e-9a52-0d6f8e7b1c34
 ```
 
-This adds the start of the agent's last reply. Orca shortens it, so do not treat it as the full answer.
+This adds the start of the agent's last reply, indented by two spaces. Orca shortens it, so do not treat it as the full answer.
 
 ## Devices and worktrees
 

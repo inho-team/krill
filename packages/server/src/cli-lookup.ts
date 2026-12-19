@@ -1,5 +1,6 @@
 import { realpath } from 'node:fs'
-import { isAbsolute, relative, sep } from 'node:path'
+import { readFile } from 'node:fs/promises'
+import { dirname, isAbsolute, join, relative, sep } from 'node:path'
 import { promisify } from 'node:util'
 import { OrcaRpcError, UnexpectedOrcaResponse, type OpenAgent } from '@krill/orca-client'
 import {
@@ -36,6 +37,19 @@ const real = (path: string) => realpathNative(path).catch(() => path)
 function contains(parent: string, child: string): boolean {
   const r = relative(parent, child)
   return r !== '..' && !r.startsWith(`..${sep}`) && !isAbsolute(r)
+}
+
+/** dir가 git 연결 워크트리의 맨 위인가. submodule과 일반 저장소는 아니다. */
+async function isLinkedWorktree(dir: string): Promise<boolean> {
+  const git = await readFile(join(dir, '.git'), 'utf8').catch(() => '')
+  return /^gitdir: .*[\\/]worktrees[\\/][^\\/]+\s*$/.test(git)
+}
+
+/** root 아래에서 here를 품는 연결 워크트리(root 자신은 빼고). */
+async function linkedBelow(root: string, here: string): Promise<string | undefined> {
+  for (let dir = here; dir !== root && dir !== dirname(dir); dir = dirname(dir))
+    if (await isLinkedWorktree(dir)) return dir
+  return undefined
 }
 
 const order = (s: CliSession) => CLI_SESSION_STATUSES.indexOf(s.status)
@@ -75,13 +89,30 @@ export class CliLookup {
   async current(path: string): Promise<CliWorktree> {
     const local = this.service.summaries().filter((h) => h.isLocal)
     if (!local.length) throw new LookupError(404, '이 컴퓨터의 orca가 krill에 연결돼 있지 않다.')
-    const { rows } = await this.readAll(local, (h) => this.worktreesOf(h))
+    const { rows, hosts } = await this.readAll(local, (h) => this.worktreesOf(h))
     const here = await real(path)
     const all = await Promise.all(rows.map(async (r) => ({ worktree: r.worktree, root: await real(r.worktree.path) })))
     const around = all.filter((w) => contains(w.root, here))
     const depth = Math.max(...around.map((w) => w.root.length))
     const found = around.filter((w) => w.root.length === depth).map((w) => w.worktree)
-    if (!found[0]) throw new LookupError(404, '현재 폴더는 orca가 관리하는 워크트리가 아니다.')
+    // orca는 일부 워크트리를 목록에서 숨긴다. 그 안에서 부르면 바깥 워크트리를 내 위치로 답하지 않는다.
+    const unlisted = found.length
+      ? await linkedBelow(around.find((w) => w.worktree === found[0])!.root, here)
+      : undefined
+    if (!found[0] || unlisted) {
+      const cut = hosts.filter((h) => h.truncated).map((h) => h.name)
+      if (cut.length)
+        throw new LookupError(
+          502,
+          `${cut.join(', ')}: 워크트리 목록이 길어 일부만 읽었다. 현재 워크트리를 확정할 수 없다.`,
+        )
+      throw new LookupError(
+        404,
+        unlisted
+          ? `현재 폴더의 워크트리가 orca 목록에 없다(숨긴 워크트리일 수 있다): ${unlisted}`
+          : '현재 폴더는 orca가 관리하는 워크트리가 아니다.',
+      )
+    }
     if (found.length > 1)
       throw new LookupError(400, `같은 폴더의 워크트리가 여럿이다: ${found.map((w) => w.id).join(', ')}`)
     return found[0]
@@ -91,33 +122,61 @@ export class CliLookup {
     host?: string | undefined
     worktree?: string | undefined
     status?: CliSession['status'] | undefined
-  }): Promise<{ hosts: CliHostReport[]; sessions: CliSession[] }> {
-    const { hosts, rows } = await this.details(q.host)
+    me?: string | undefined
+  }): Promise<{ hosts: CliHostReport[]; sessions: CliSession[]; self: string | null }> {
+    const { hosts, rows, self } = await this.details(q.host, q.me)
     return {
       hosts,
+      self,
       sessions: rows
-        .filter((s) => (!q.worktree || s.worktreeId === q.worktree) && (!q.status || s.status === q.status))
+        .filter(
+          (s) => (q.worktree === undefined || s.worktreeId === q.worktree) && (!q.status || s.status === q.status),
+        )
         .map(({ lastMessage: _lastMessage, ...s }) => s),
     }
   }
 
   /** 같은 세션이 여러 곳에 열려 있으면 모두 낸다. */
-  async session(id: string, host?: string): Promise<{ hosts: CliHostReport[]; sessions: CliSessionDetail[] }> {
-    const { hosts, rows } = await this.details(host)
+  async session(
+    id: string,
+    host?: string,
+    me?: string,
+  ): Promise<{ hosts: CliHostReport[]; sessions: CliSessionDetail[]; self: string | null }> {
+    const { hosts, rows, self } = await this.details(host, me)
     const sessions = rows.filter((s) => s.id === id)
     if (!sessions.length) {
       const missed = hosts.filter((h) => h.error).map((h) => h.name)
       throw new LookupError(404, `세션이 없다: ${id}${missed.length ? `. 읽지 못한 기기: ${missed.join(', ')}` : ''}`)
     }
-    return { hosts, sessions }
+    return { hosts, sessions, self }
   }
 
-  private async details(host?: string) {
-    const r = await this.readAll(this.pick(host), async (h) => {
-      const { agents, truncated } = await this.service.openAgents(h.id)
-      return { rows: agents.map((a) => detail(h, a)), truncated }
-    })
-    return { hosts: r.hosts, rows: r.rows.sort((a, b) => order(a) - order(b) || b.updatedAt - a.updatedAt) }
+  private async details(host?: string, me?: string) {
+    const [r, root] = await Promise.all([
+      this.readAll(this.pick(host), async (h) => {
+        const { agents, truncated } = await this.service.openAgents(h.id)
+        return { rows: agents.map((a) => detail(h, a)), truncated }
+      }),
+      this.rootOf(me),
+    ])
+    return {
+      hosts: r.hosts,
+      rows: r.rows.sort((a, b) => order(a) - order(b) || b.updatedAt - a.updatedAt),
+      // 첫 ID를 물어보지 못했어도 같은 ID가 목록에 있으면 그것이 나다. 아니면 모른다(null).
+      self: root ?? (r.rows.some((s) => s.id === me) ? (me ?? null) : null),
+    }
+  }
+
+  /** 명령을 부른 세션이 목록에 나오는 ID. 명령은 이 컴퓨터에서만 부른다. */
+  private async rootOf(me: string | undefined): Promise<string | undefined> {
+    const local = this.service.summaries().find((h) => h.isLocal && h.state === 'connected')
+    if (!me || !local) return undefined
+    try {
+      return await this.limit(this.service.agentRoot(local.id, me))
+    } catch (e) {
+      this.why(local, e)
+      return undefined
+    }
   }
 
   private async worktreesOf(h: HostSummary) {

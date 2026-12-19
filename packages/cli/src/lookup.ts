@@ -8,15 +8,17 @@ import {
   type CliHostReport as Report,
 } from '@krill/protocol'
 import * as z from 'zod'
-import { args, flat, json, noControl, text, UsageError } from './args.js'
+import { args, filled, flat, json, noControl, text, UsageError } from './args.js'
 import { call } from './client.js'
 import type { Io } from './run.js'
 
 const Hosts = z.object({ hosts: z.array(CliHost) })
 const Worktrees = z.object({ hosts: z.array(CliHostReport), worktrees: z.array(CliWorktree) })
 const Current = z.object({ worktree: CliWorktree })
-const Sessions = z.object({ hosts: z.array(CliHostReport), sessions: z.array(CliSession) })
-const Details = z.object({ hosts: z.array(CliHostReport), sessions: z.array(CliSessionDetail) })
+/** 이 명령을 부른 세션이 목록에 나오는 ID. 모르면 null. */
+const Self = z.string().nullable()
+const Sessions = z.object({ hosts: z.array(CliHostReport), sessions: z.array(CliSession), self: Self })
+const Details = z.object({ hosts: z.array(CliHostReport), sessions: z.array(CliSessionDetail), self: Self })
 
 const unknown = (group: string, command: string | undefined) =>
   new UsageError(`모르는 ${group} 명령: ${command ?? '(없음)'}`)
@@ -61,7 +63,12 @@ export async function host(command: string | undefined, argv: string[], io: Io):
 export async function worktree(command: string | undefined, argv: string[], io: Io): Promise<void> {
   if (command === 'list') {
     const { values } = args(argv, { host: text, repo: text, json }, 0)
-    const r = await call(io, 'GET', `/worktrees${query({ host: values.host, repo: values.repo })}`, Worktrees)
+    const r = await call(
+      io,
+      'GET',
+      `/worktrees${query({ host: filled('host', values.host), repo: filled('repo', values.repo) })}`,
+      Worktrees,
+    )
     const line = (w: CliWorktree) => row([w.host, w.repo, w.name, w.branch, w.path, w.id])
     return print(io, values.json, r, () => (r.worktrees.map(line).join('') || '워크트리가 없다.\n') + notes(r.hosts))
   }
@@ -83,37 +90,60 @@ export async function worktree(command: string | undefined, argv: string[], io: 
 
 export async function session(command: string | undefined, argv: string[], io: Io): Promise<void> {
   // orca가 채팅형 에이전트에 주는 자기 세션 ID. 터미널형에는 없다.
-  const own = io.env.ORCA_AGENT_SESSION_ID
-  const withMe = <T extends CliSession>(s: T) => ({ ...s, me: !!own && s.id === own })
-  const mark = (s: { me: boolean }) => (s.me ? '  (나)' : '')
+  const me = io.env.ORCA_AGENT_SESSION_ID || undefined
+  /** me: 나인가. 내가 누구인지 모르면 null. */
+  const withMe = <T extends CliSession, H>({
+    hosts,
+    sessions,
+    self,
+  }: {
+    hosts: H
+    sessions: T[]
+    self: string | null
+  }) => ({
+    hosts,
+    sessions: sessions.map((s) => ({ ...s, me: self === null ? null : s.id === self })),
+  })
+  const mark = (s: { me: boolean | null }) => (s.me ? '  (나)' : '')
   if (command === 'list') {
     const { values } = args(argv, { host: text, worktree: text, status: text, json }, 0)
     if (values.status !== undefined && !CLI_SESSION_STATUSES.some((s) => s === values.status))
       throw new UsageError(`모르는 상태: ${values.status}`)
-    const q = query({ host: values.host, worktree: values.worktree, status: values.status })
-    const r = await call(io, 'GET', `/sessions${q}`, Sessions)
-    const sessions = r.sessions.map(withMe)
+    const q = query({
+      host: filled('host', values.host),
+      worktree: filled('worktree', values.worktree),
+      status: values.status,
+      me,
+    })
+    const r = withMe(await call(io, 'GET', `/sessions${q}`, Sessions))
     return print(
       io,
       values.json,
-      { ...r, sessions },
+      r,
       () =>
-        (sessions.map((s) => row([s.host, s.repo, s.workspace, s.agent, s.status, s.title, s.id], mark(s))).join('') ||
-          '세션이 없다.\n') + notes(r.hosts),
+        (r.sessions
+          .map((s) => row([s.host, s.repo, s.workspace, s.agent, s.status, s.title, s.id], mark(s)))
+          .join('') || '세션이 없다.\n') + notes(r.hosts),
     )
   }
   if (command !== 'show') throw unknown('세션', command)
   const { values, positionals } = args(argv, { host: text, json }, 1)
   const id = positionals[0]!
   if (!id.trim()) throw new UsageError('세션 ID가 필요하다.')
-  const r = await call(io, 'GET', `/sessions/${encodeURIComponent(id)}${query({ host: values.host })}`, Details)
-  const sessions = r.sessions.map(withMe)
+  const r = withMe(
+    await call(
+      io,
+      'GET',
+      `/sessions/${encodeURIComponent(id)}${query({ host: filled('host', values.host), me })}`,
+      Details,
+    ),
+  )
   print(
     io,
     values.json,
-    { ...r, sessions },
+    r,
     () =>
-      sessions
+      r.sessions
         .map(
           (s) =>
             fields([
@@ -128,7 +158,10 @@ export async function session(command: string | undefined, argv: string[], io: I
             ]) +
             `ID: ${flat(s.id ?? '-')}${mark(s)}\n` +
             (s.lastMessage
-              ? `\n마지막 답변(일부일 수 있음):\n${s.lastMessage.split(/\r?\n/).map(noControl).join('\n')}\n`
+              ? `\n마지막 답변(일부일 수 있음):\n${s.lastMessage
+                  .split(/\r?\n/)
+                  .map((l) => `  ${noControl(l)}`)
+                  .join('\n')}\n`
               : ''),
         )
         .join('\n') + notes(r.hosts),

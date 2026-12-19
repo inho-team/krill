@@ -48,7 +48,7 @@ export function replyFor(url: string, hasBody = false): unknown {
   if (pathname.endsWith('/hosts')) return { hosts: [hostRow] }
   if (pathname.endsWith('/worktrees/current')) return { worktree }
   if (pathname.endsWith('/worktrees')) return { hosts: [report], worktrees: [worktree] }
-  if (pathname.includes('/sessions')) return { hosts: [report], sessions: [session] }
+  if (pathname.includes('/sessions')) return { hosts: [report], sessions: [session], self: null }
   return pathname.endsWith('/tickets') && !hasBody ? { tickets: [ticket] } : { ticket }
 }
 export type Call = { method: string; url: string; auth: string | null; body: unknown }

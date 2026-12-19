@@ -65,3 +65,11 @@ export function parseOpenAgents(result: unknown): { agents: OpenAgent[]; truncat
 export async function listOpenAgents(conn: OrcaConnection) {
   return parseOpenAgents(await callOrca(conn, 'agent.list', {}, z.unknown()))
 }
+
+export const parseAgentRoot = (result: unknown): string =>
+  expectShape('agent.show', result, z.object({ orcaSessionId: z.string() }).passthrough()).orcaSessionId
+
+/** agent.list에 나오는 대화 ID. /clear한 채팅은 지금 세션 ID와 달리 첫 ID로 나온다. */
+export async function agentRoot(conn: OrcaConnection, id: string): Promise<string> {
+  return parseAgentRoot(await callOrca(conn, 'agent.show', { id }, z.unknown()))
+}
