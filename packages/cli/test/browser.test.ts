@@ -48,17 +48,93 @@ test('누구의 공간을 찾을지 모르면 이유를 알린다', async () => 
   expect(r.calls).toEqual([])
 })
 
+const waiting = { ...space, state: 'waiting', pages: [{ page: 'p1', url: '', title: '' }] }
+
 test.each([
-  ['login', 'sp_abc-1', 'example.com'],
-  ['handoff', 'sp_abc-1', '--reason', '로그인'],
-  ['wait', 'sp_abc-1'],
-  ['finish', 'sp_abc-1', '--keep'],
-  ['create', '--name', 'a', '--login', 'example.com'],
-])('아직 없는 기능은 서버를 부르지 않고 거절한다: %s', async (...argv) => {
+  [['login', 'sp_abc-1', 'example.com'], '/login', { site: 'example.com' }],
+  [['handoff', 'sp_abc-1', '--reason', '로그인이 필요함'], '/handoff', { reason: '로그인이 필요함' }],
+])('부탁한 뒤에는 3으로 끝나고 기다리는 방법을 알린다: %j', async (argv, path, body) => {
+  const r = rig({ reply: { space: waiting } })
+  expect(await run(['browser', ...argv], r.io)).toBe(3)
+  expect(r.calls[0]).toMatchObject({ method: 'POST', body })
+  expect(r.calls[0]!.url).toMatch(new RegExp(`/browser/spaces/sp_abc-1${path}$`))
+  expect(r.out()).toBe('[sp_abc-1 "요금제 조사" 사용자의 답을 기다림: p1]\n')
+  expect(r.err()).toContain('krill browser wait sp_abc-1')
+})
+
+test('만들면서 로그인을 부탁할 수 있다', async () => {
+  const r = rig({ reply: { space: waiting } })
+  expect(await run(['browser', 'create', '--name', 'a', '--login', 'example.com'], r.io)).toBe(0)
+  expect(r.calls[0]!.body).toEqual({ name: 'a', login: 'example.com' })
+  expect(r.out()).toBe('만듦: sp_abc-1 "요금제 조사"\n')
+  expect(r.err()).toContain('krill browser wait sp_abc-1')
+})
+
+test.each([
+  [{ space, answer: { kind: 'handoff' } }, 0, '돌려받았다'],
+  [{ space, answer: { kind: 'login', site: 'example.com', empty: false } }, 0, 'example.com 로그인을 쓸 수 있다'],
+  [{ space, answer: { kind: 'login', site: 'example.com', empty: true } }, 0, '로그인해 둔 적이 없다'],
+  [{ space, answer: { kind: 'permission' } }, 0, '권한을 허용했다'],
+  [{ space }, 0, ''],
+  [{ space: waiting }, 3, '아직 사용자의 답을'],
+  [{ space: { ...waiting, state: 'user' } }, 3, '아직 사용자가 조작'],
+])('wait의 결과를 종료 코드와 글로 알린다: %#', async (reply, exit, text) => {
+  const r = rig({ reply })
+  expect(await run(['browser', 'wait', 'sp_abc-1'], r.io)).toBe(exit)
+  expect(r.calls[0]!.url).toMatch(/\/browser\/spaces\/sp_abc-1\/wait\?timeout=90$/)
+  expect(r.out() + r.err()).toContain(text)
+})
+
+test('거절하면 이유와 함께 1로 끝난다', async () => {
+  const r = rig({ reply: { code: 'denied', message: '사용자가 거절했다.' }, status: 409 })
+  expect(await run(['browser', 'wait', 'sp_abc-1', '--timeout', '5'], r.io)).toBe(1)
+  expect(r.err()).toBe('사용자가 거절했다.\n')
+})
+
+test.each([
+  ['wait', 'sp_abc-1', '--timeout', '281'],
+  ['wait', 'sp_abc-1', '--timeout', 'x'],
+  ['handoff', 'sp_abc-1'],
+  ['login', 'sp_abc-1'],
+])('잘못된 부탁은 서버를 부르지 않는다: %s %s %s', async (...argv) => {
   const r = rig()
-  expect(await run(['browser', ...argv], r.io)).toBe(1)
-  expect(r.err()).toContain('아직 지원하지 않는다')
+  expect(await run(['browser', ...argv], r.io)).toBe(2)
   expect(r.calls).toEqual([])
+})
+
+test('페이지를 남기고 끝낼 수 있다', async () => {
+  const r = rig()
+  expect(await run(['browser', 'finish', 'sp_abc-1', '--keep'], r.io)).toBe(0)
+  expect(r.calls[0]!.body).toEqual({ keep: true })
+  expect(r.out()).toContain('사용자에게 남김')
+})
+
+test('제어권이 없으면 어느 명령이든 3이다', async () => {
+  const r = rig({
+    reply: { code: 'user_in_control', message: '사용자가 조작하고 있다.' },
+    status: 409,
+    stdin: 'await 1',
+  })
+  expect(await run(['browser', 'run', 'sp_abc-1'], r.io)).toBe(3)
+  expect(r.err()).toContain('사용자가 조작하고 있다.')
+})
+
+test('실행 중에 사용자가 가져가면 3으로 끝나고 어디까지 했는지 알린다', async () => {
+  let n = 0
+  const r = await script(
+    `const p = space.page('p1')\nawait p.click('@1')\nawait p.fill('@2', 'a')\nawait p.click('@3')`,
+    () => {
+      if (++n === 3) throw { code: 'user_in_control', message: '사용자가 조작하고 있다.' }
+      return {}
+    },
+  )
+  expect(r.exit).toBe(3)
+  expect(r.err).toContain('끝난 동작 2개(마지막: p1.fill())')
+  // 스크립트가 오류를 잡고 넘어가도 멈춘 것은 멈춘 것이다.
+  const caught = await script(`try { await space.page('p1').click('@1') } catch {}`, () => {
+    throw { code: 'waiting_approval', message: '기다린다.' }
+  })
+  expect(caught.exit).toBe(3)
 })
 
 test.each([['create'], ['create', '--name', ' '], ['run'], ['nope'], ['create', '--name', 'a', '--ticket', 'x']])(

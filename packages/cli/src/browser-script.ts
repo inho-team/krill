@@ -12,7 +12,7 @@ import {
 } from '@krill/protocol'
 import { flat } from './args.js'
 import { statusLine } from './browser.js'
-import { call, CliError } from './client.js'
+import { call, CliError, isWaiting } from './client.js'
 import type { Io } from './run.js'
 
 const FILE = 'script.js'
@@ -60,8 +60,11 @@ class Task<T> implements PromiseLike<T> {
 const clean = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T
 
 /** 스크립트를 이 명령의 프로세스에서 실행한다. 페이지 동작 하나가 서버 호출 하나다. */
-export async function runScript(io: Io, run: CliBrowserRun, code: string): Promise<0 | 1> {
+export async function runScript(io: Io, run: CliBrowserRun, code: string): Promise<0 | 1 | 3> {
   let space = run.space
+  const done: string[] = []
+  /** 사용자가 가져갔거나 답을 기다려 멈췄다. 스크립트가 오류를 잡아도 멈춘 것이다. */
+  let stopped = false
   const tasks: { name: string; task: Task<unknown> }[] = []
 
   const start = <T>(
@@ -83,9 +86,11 @@ export async function runScript(io: Io, run: CliBrowserRun, code: string): Promi
           ms + MARGIN_MS,
         )
         space = r.space
+        done.push(name)
         return pick(r)
       } catch (e) {
         if (!(e instanceof CliError)) throw e
+        if (isWaiting(e.code)) stopped = true
         const error = new ScriptError(e.code ?? 'failed', e.message)
         error.stack = [`${error.code}: ${e.message}`, ...here].join('\n')
         throw error
@@ -259,7 +264,12 @@ export async function runScript(io: Io, run: CliBrowserRun, code: string): Promi
   process.emitWarning = warn
   process.off('unhandledRejection', lost)
   io.out(statusLine(space))
-  return exit
+  if (!stopped) return exit
+  const last = done.length ? `(마지막: ${done.at(-1)})` : ''
+  io.err(
+    `! 제어권이 바뀌어 멈췄다. 끝난 동작 ${done.length}개${last}. krill browser wait ${space.id}로 기다린 뒤 snapshot부터 다시 한다.\n`,
+  )
+  return 3
 }
 
 /** 오류에서 스크립트에 관한 줄만 남긴다. */

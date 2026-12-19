@@ -15,6 +15,9 @@ export class CliError extends Error {
   }
 }
 
+/** 브라우저 공간을 지금 에이전트가 쓸 수 없다(종료 코드 3). 기다리면 된다. */
+export const isWaiting = (code: string | undefined) => code === 'user_in_control' || code === 'waiting_approval'
+
 /** 요청이 처리됐는지 모른다. 보내는 명령은 같은 요청 ID로 다시 부르게 한다. */
 export class OutcomeUnknown extends CliError {}
 
