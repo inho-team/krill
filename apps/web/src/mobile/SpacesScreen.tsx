@@ -1,0 +1,241 @@
+import { useMemo } from 'react'
+import { useKrill, type KrillStore, type WorktreeRef } from '../api/store.js'
+import { useI18n } from '../i18n/index.js'
+import {
+  AgentIcon,
+  DefaultBranchIcon,
+  GearIcon,
+  PlusIcon,
+  TerminalIcon,
+  TicketsIcon,
+  WorktreeIcon,
+} from '../theme/icons.js'
+import { IconButton, SessionRow } from './parts.js'
+
+type Props = {
+  store: KrillStore
+  /** 세션을 열었다(세션 화면으로 간다). */
+  onOpen(): void
+  /** 워크트리에 새 탭(시트)을 연다. */
+  onNewTab(ref: WorktreeRef): void
+  onSettings(): void
+}
+
+/** 모바일 Spaces 탭 화면(5.0.1·5.6절): 도움 필요·진행 중 묶음 → 기기 → 저장소 카드 → 워크트리 → 세션. */
+export function SpacesScreen({ store, onOpen, onNewTab, onSettings }: Props) {
+  const { t } = useI18n()
+  const hosts = useKrill(store, (s) => s.hosts)
+  const trees = useKrill(store, (s) => s.trees)
+  const agents = useKrill(store, (s) => s.agents)
+  const all = useMemo(() => Object.values(agents).flat(), [agents])
+  const attention = all.filter((s) => s.status === 'attention')
+  const working = all.filter((s) => s.status === 'working')
+  const attach = (hostId: string, sessionId: string) => {
+    store.attachAgent(hostId, sessionId)
+    onOpen()
+  }
+
+  return (
+    <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', position: 'relative' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '20px 20px 12px' }}>
+        <h1 style={{ margin: 0, flex: 1, fontSize: 22, fontWeight: 600 }}>{t('mobile.spaces')}</h1>
+        <IconButton label={t('mobile.settings')} onClick={onSettings}>
+          <GearIcon size={19} />
+        </IconButton>
+      </div>
+      <div
+        style={{
+          flex: 1,
+          minHeight: 0,
+          overflowY: 'auto',
+          padding: '0 20px 96px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 14,
+        }}
+      >
+        {[
+          { list: attention, label: t('mobile.needsYou', { count: attention.length }) },
+          { list: working, label: t('mobile.inProgress', { count: working.length }) },
+        ]
+          .filter((g) => g.list.length > 0)
+          .map((g) => (
+            <section key={g.label} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div className="lbl">{g.label}</div>
+              <div style={card}>
+                {g.list.map((s) => (
+                  <SessionRow key={`${s.hostId}/${s.sessionId}`} s={s} onClick={() => attach(s.hostId, s.sessionId)} />
+                ))}
+              </div>
+            </section>
+          ))}
+        {hosts.map((host) => (
+          <section key={host.id} data-kind="host" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div className="lbl">{host.name}</div>
+            {(trees[host.id] ?? []).map((repo) => (
+              <div key={repo.id} data-kind="repo" style={card}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 14 }}>
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      width: 28,
+                      height: 28,
+                      borderRadius: 7,
+                      background: 'var(--line)',
+                      fontWeight: 600,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    {repo.name.slice(0, 1).toUpperCase()}
+                  </span>
+                  <span style={{ fontSize: 15, fontWeight: 600 }}>{repo.name}</span>
+                </div>
+                {repo.worktrees.map((wt) => {
+                  const ref = { hostId: host.id, worktreeId: wt.id }
+                  const sessions = (agents[host.id] ?? []).filter((s) => s.worktreeId === wt.id)
+                  return (
+                    <div key={wt.id} data-kind="worktree">
+                      <div style={{ display: 'flex', alignItems: 'center', borderTop: '1px solid var(--line)' }}>
+                        <span
+                          style={{
+                            flex: 1,
+                            minWidth: 0,
+                            height: 46,
+                            padding: '0 0 0 14px',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 8,
+                          }}
+                        >
+                          {wt.isMain ? <DefaultBranchIcon size={15} /> : <WorktreeIcon size={15} />}
+                          <span
+                            className="mono"
+                            style={{
+                              fontSize: 12.5,
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                              fontWeight: wt.isMain ? 600 : 400,
+                            }}
+                          >
+                            {wt.displayName}
+                          </span>
+                        </span>
+                        <IconButton
+                          label={t('mobile.newTab')}
+                          onClick={() => {
+                            store.selectWorktree(ref)
+                            onNewTab(ref)
+                          }}
+                          style={{ color: 'var(--text4)' }}
+                        >
+                          <PlusIcon size={16} />
+                        </IconButton>
+                      </div>
+                      {wt.terminals.map((term) => (
+                        <button
+                          key={term.id}
+                          data-terminal-id={term.id}
+                          onClick={() => {
+                            store.selectWorktree(ref)
+                            store.attachTerminal(host.id, term.id, term.title || 'zsh')
+                            onOpen()
+                          }}
+                          style={{
+                            width: '100%',
+                            height: 44,
+                            padding: '0 14px 0 37px',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 10,
+                            textAlign: 'left',
+                            borderTop: '1px solid var(--line)',
+                            color: 'var(--text2)',
+                          }}
+                        >
+                          <TerminalIcon size={15} />
+                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {term.title || 'zsh'}
+                          </span>
+                        </button>
+                      ))}
+                      {sessions.map((s) => (
+                        <SessionRow key={s.sessionId} s={s} indent={23} onClick={() => attach(host.id, s.sessionId)} />
+                      ))}
+                    </div>
+                  )
+                })}
+              </div>
+            ))}
+          </section>
+        ))}
+      </div>
+      <BottomTabs onLater={() => store.notify(new Error(t('next.title')))} />
+    </div>
+  )
+}
+
+const card = {
+  borderRadius: 14,
+  background: 'var(--surface)',
+  border: '1px solid var(--line)',
+  overflow: 'hidden',
+} as const
+
+/** 떠 있는 알약형 하단 탭(5.0.1절). Teams·Tickets는 다음 묶음. */
+function BottomTabs({ onLater }: { onLater(): void }) {
+  const { t } = useI18n()
+  const items = [
+    { id: 'teams', label: t('mobile.teams'), icon: <AgentIcon size={22} stroke={1.8} /> },
+    { id: 'tickets', label: t('mobile.tickets'), icon: <TicketsIcon size={22} stroke={1.8} /> },
+    { id: 'spaces', label: t('mobile.spaces'), icon: <WorktreeIcon size={22} stroke={1.8} /> },
+  ]
+  return (
+    <nav
+      data-bottom-tabs
+      style={{
+        position: 'absolute',
+        left: 16,
+        right: 16,
+        bottom: 16,
+        zIndex: 10,
+        padding: 6,
+        display: 'flex',
+        gap: 4,
+        borderRadius: 999,
+        border: '1px solid var(--line2)',
+        background: 'var(--menu)',
+        boxShadow: '0 10px 28px rgba(0,0,0,.28)',
+      }}
+    >
+      {items.map((it) => {
+        const active = it.id === 'spaces'
+        return (
+          <button
+            key={it.id}
+            aria-current={active ? 'page' : undefined}
+            onClick={active ? undefined : onLater}
+            style={{
+              flex: 1,
+              height: 52,
+              borderRadius: 999,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 3,
+              fontSize: 11,
+              color: active ? 'var(--accent)' : 'var(--muted)',
+              background: active ? 'var(--active)' : 'transparent',
+            }}
+          >
+            {it.icon}
+            {it.label}
+          </button>
+        )
+      })}
+    </nav>
+  )
+}

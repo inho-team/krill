@@ -1,12 +1,14 @@
 import type { IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { ClientMessage, type AgentSummary, type HostSummary, type ServerMessage } from '@krill/protocol'
+import { OrcaRpcError, type OrcaConnection } from '@krill/orca-client'
 import { WebSocketServer, type WebSocket } from 'ws'
 import type { AgentRelay } from './agent-relay.js'
 import type { AgentStatusWatcher } from './agent-status.js'
 import type { HostsService } from './hosts-service.js'
 import { sameToken, toApiError } from './http.js'
 import { InputQueue } from './input-queue.js'
+import { PHONE_CLIENT_ID, type FitEvent, type PhoneFit } from './phone-fit.js'
 import type { OrcaDeps } from './orca-deps.js'
 import type { TerminalRelay, Viewer } from './terminal-relay.js'
 
@@ -15,16 +17,28 @@ export type WsOptions = {
   relay: TerminalRelay
   agents: AgentRelay
   watcher: AgentStatusWatcher
+  phoneFit: PhoneFit
   deps: OrcaDeps
-  sessionToken: string
+  /** 업그레이드 요청을 누가 보냈는지. undefined면 401. */
+  authorize: (req: IncomingMessage, url: URL) => WsIdentity | undefined
   allowedOrigins: () => string[]
   clientId: string
   log: (line: string) => void
 }
 
-/** /api/v1/ws 업그레이드를 받는다. 세션 토큰(쿼리)과 Origin(브라우저가 보낼 때)을 확인한다. */
+export type WsIdentity = { kind: 'local' } | { kind: 'device'; id: string }
+
+/** 로컬 창: 쿼리의 세션 토큰. */
+export const sessionTokenAuth =
+  (token: string) =>
+  (_req: IncomingMessage, url: URL): WsIdentity | undefined =>
+    sameToken(url.searchParams.get('token') ?? undefined, token) ? { kind: 'local' } : undefined
+
+/** /api/v1/ws 업그레이드를 받는다. 인증(로컬 토큰 또는 기기 쿠키)과 Origin(브라우저가 보낼 때)을 확인한다. */
 export function createWsHandler(opts: WsOptions) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 2 * 1024 * 1024 })
+  // 기기를 해제하면 그 기기의 열린 화면을 끊는다.
+  const deviceSockets = new Map<string, Set<WebSocket>>()
 
   const reject = (socket: Duplex, status: number, text: string) => {
     socket.write(`HTTP/1.1 ${status} ${text}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`)
@@ -34,22 +48,45 @@ export function createWsHandler(opts: WsOptions) {
   const handleUpgrade = (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     const url = new URL(req.url ?? '/', 'http://localhost')
     if (url.pathname !== '/api/v1/ws') return reject(socket, 404, 'Not Found')
-    if (!sameToken(url.searchParams.get('token') ?? undefined, opts.sessionToken))
-      return reject(socket, 401, 'Unauthorized')
+    const who = opts.authorize(req, url)
+    if (!who) return reject(socket, 401, 'Unauthorized')
     const origin = req.headers.origin
     if (origin !== undefined && !opts.allowedOrigins().includes(origin)) {
       opts.log(`WebSocket 거절: 다른 출처 ${origin}`)
       return reject(socket, 403, 'Forbidden')
     }
-    wss.handleUpgrade(req, socket, head, (ws) => session(ws))
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      if (who.kind === 'device') {
+        const set = deviceSockets.get(who.id) ?? new Set()
+        set.add(ws)
+        deviceSockets.set(who.id, set)
+        ws.once('close', () => {
+          set.delete(ws)
+          if (set.size === 0 && deviceSockets.get(who.id) === set) deviceSockets.delete(who.id)
+        })
+      }
+      session(ws, who)
+    })
   }
 
-  const session = (ws: WebSocket) => {
+  // 해제한 기기의 소켓. 닫기가 끝나기 전에 온 메시지도 받지 않는다.
+  const revoked = new WeakSet<WebSocket>()
+
+  const session = (ws: WebSocket, who: WsIdentity) => {
+    // 등록한 기기는 화면 폭과 상관없이 늘 폰으로 붙는다(데스크톱 viewport를 움직이지 않게).
+    const device = who.kind === 'device'
+    // 이 화면이 폰으로 붙인 터미널. 폰 크기가 풀린 뒤에도 그 크기 변경을 데스크톱 viewport로 보내지 않는다.
+    const phoneTerms = new Set<string>()
+    // 터미널마다 attach 세대. attach가 기다리는 사이 detach·끊김이 오면 늦게 끝난 attach를 버린다.
+    const attachGen = new Map<string, number>()
+    let closed = false
     const send = (m: ServerMessage) => {
       if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(m))
     }
     const viewer: Viewer = { send, bufferedAmount: () => ws.bufferedAmount }
     const inputs = new Map<string, InputQueue>()
+    const onFit = (e: FitEvent) => send({ v: 1, type: 'terminal.fit', ...e })
+    opts.phoneFit.on('fit', onFit)
     const onHosts = (hosts: HostSummary[]) => send({ v: 1, type: 'hosts.changed', hosts })
     const onTree = (hostId: string) => send({ v: 1, type: 'tree.changed', hostId })
     const onAgents = (hostId: string, sessions: AgentSummary[], available: string[]) =>
@@ -66,6 +103,7 @@ export function createWsHandler(opts: WsOptions) {
     }
 
     ws.on('message', (raw) => {
+      if (revoked.has(ws) || ws.readyState !== ws.OPEN) return
       let parsed: ClientMessage
       try {
         const r = ClientMessage.safeParse(JSON.parse(String(raw)))
@@ -85,8 +123,24 @@ export function createWsHandler(opts: WsOptions) {
           send({ v: 1, type: 'terminal.opened', reqId: m.reqId, hostId: m.hostId, terminalId: handle })
           return
         }
-        case 'terminal.attach':
+        case 'terminal.attach': {
+          const k = `${m.hostId}\u0000${m.terminalId}`
+          const gen = (attachGen.get(k) ?? 0) + 1
+          attachGen.set(k, gen)
+          const phone = m.phone === true || device
+          if (phone) phoneTerms.add(k)
+          else phoneTerms.delete(k)
           await opts.relay.attach(viewer, m.hostId, m.terminalId, m.cols, m.rows)
+          if (closed || attachGen.get(k) !== gen) return
+          if (phone) await opts.phoneFit.attach(viewer, m.hostId, m.terminalId, { cols: m.cols, rows: m.rows })
+          else {
+            const fit = opts.phoneFit.state(m.hostId, m.terminalId)
+            if (fit) send({ v: 1, type: 'terminal.fit', ...fit })
+          }
+          return
+        }
+        case 'terminal.restore':
+          await opts.phoneFit.restore(m.hostId, m.terminalId)
           return
         case 'terminal.input': {
           const k = `${m.hostId}\u0000${m.terminalId}`
@@ -94,7 +148,7 @@ export function createWsHandler(opts: WsOptions) {
           if (!q) {
             const conn = opts.hosts.connection(m.hostId)
             q = new InputQueue(
-              (data) => opts.deps.sendInput(conn, m.terminalId, data, opts.clientId),
+              (data) => sendInputWithFallback(opts.deps, conn, m.terminalId, data, opts.clientId),
               (e) => fail(e),
             )
             inputs.set(k, q)
@@ -103,11 +157,18 @@ export function createWsHandler(opts: WsOptions) {
           return
         }
         case 'terminal.resize':
+          if (phoneTerms.has(`${m.hostId}\u0000${m.terminalId}`))
+            return opts.phoneFit.resize(viewer, m.hostId, m.terminalId, { cols: m.cols, rows: m.rows })
           await opts.deps.updateViewport(opts.hosts.connection(m.hostId), m.terminalId, m.cols, m.rows, opts.clientId)
           return
-        case 'terminal.detach':
+        case 'terminal.detach': {
+          const k = `${m.hostId}\u0000${m.terminalId}`
+          attachGen.set(k, (attachGen.get(k) ?? 0) + 1)
+          phoneTerms.delete(k)
           opts.relay.detach(viewer, m.hostId, m.terminalId)
+          opts.phoneFit.detach(viewer, m.hostId, m.terminalId)
           return
+        }
         case 'terminal.close':
           opts.relay.detach(viewer, m.hostId, m.terminalId)
           await opts.deps.closeTerminal(opts.hosts.connection(m.hostId), m.terminalId)
@@ -198,15 +259,34 @@ export function createWsHandler(opts: WsOptions) {
     }
 
     ws.on('close', () => {
+      closed = true
       opts.hosts.off('hosts', onHosts)
       opts.hosts.off('tree', onTree)
       opts.watcher.off('agents', onAgents)
       opts.relay.detachAll(viewer)
       opts.agents.detachAll(viewer)
+      opts.phoneFit.off('fit', onFit)
+      opts.phoneFit.detachAll(viewer)
     })
   }
 
-  return { handleUpgrade, close: () => wss.close() }
+  return {
+    handleUpgrade,
+    closeDevice: (id: string) => {
+      for (const ws of deviceSockets.get(id) ?? []) {
+        revoked.add(ws)
+        ws.close(4401, 'device revoked')
+        // 닫기에 답하지 않는 클라이언트는 곧 끊는다(ws 기본 30초를 기다리지 않는다).
+        setTimeout(() => ws.terminate(), 1000).unref()
+      }
+      deviceSockets.delete(id)
+    },
+    // 열린 화면 소켓도 끊는다(ws 서버 close는 연결된 클라이언트를 닫지 않는다).
+    close: () => {
+      for (const c of wss.clients) c.terminate()
+      wss.close()
+    },
+  }
 }
 
 /** provider 세션 id로 CLI 이어가기 명령을 만든다(orca의 터미널로 보기와 같은 방식). */
@@ -215,4 +295,27 @@ export function resumeCommand(agent: string, providerId: string): string | undef
   if (agent === 'claude') return `claude --resume ${providerId}`
   if (agent === 'codex') return `codex resume ${providerId}`
   return undefined
+}
+
+/**
+ * 입력은 desktop client로 보낸다(세 기기 모두 폰 크기 중에도 desktop을 받고 mobile은 거절, B1c 적합성).
+ * 거절되면 orca 버전마다 다를 수 있어 mobile로 한 번 더 보낸다. 둘 다 거절되면 처음 오류를 올린다.
+ */
+async function sendInputWithFallback(
+  deps: OrcaDeps,
+  conn: OrcaConnection,
+  terminalId: string,
+  data: string,
+  clientId: string,
+): Promise<void> {
+  try {
+    await deps.sendInput(conn, terminalId, data, { id: clientId, type: 'desktop' })
+  } catch (first) {
+    if (!(first instanceof OrcaRpcError)) throw first
+    try {
+      await deps.sendInput(conn, terminalId, data, { id: PHONE_CLIENT_ID, type: 'mobile' })
+    } catch {
+      throw first
+    }
+  }
 }

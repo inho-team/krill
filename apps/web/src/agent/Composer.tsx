@@ -102,6 +102,7 @@ export function Composer(p: Props) {
                 alignItems: 'center',
                 gap: 6,
                 fontSize: 13,
+                whiteSpace: 'nowrap',
                 background: p.modelMenu ? 'var(--hover)' : 'transparent',
               }}
             >

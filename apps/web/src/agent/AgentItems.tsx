@@ -1,36 +1,45 @@
 import type { AgentItem } from '@krill/protocol'
-import { useState, type ReactNode } from 'react'
+import { createContext, useContext, useState, type ReactNode } from 'react'
 import { useI18n } from '../i18n/index.js'
 import { engineOf } from './EngineMark.js'
 
-type Props = { items: AgentItem[]; agent: string; onApprove(itemId: string, revision: number, optionId: string): void }
+type Props = {
+  items: AgentItem[]
+  agent: string
+  onApprove(itemId: string, revision: number, optionId: string): void
+  /** 모바일 변형(5.3절): 아바타 없음, 말풍선 r14 82%, 승인 버튼 h44. */
+  mobile?: boolean
+}
+
+const Mobile = createContext(false)
 
 /** 대화 항목 목록(01-design-mockup 4.2절). 모르는 항목도 줄 하나로 보인다. */
-export function AgentItems({ items, agent, onApprove }: Props) {
+export function AgentItems({ items, agent, onApprove, mobile = false }: Props) {
   return (
-    <>
+    <Mobile.Provider value={mobile}>
       {items.map((item) => (
         <Item key={item.id} item={item} agent={agent} onApprove={onApprove} />
       ))}
-    </>
+    </Mobile.Provider>
   )
 }
 
 function Item({ item, agent, onApprove }: { item: AgentItem; agent: string; onApprove: Props['onApprove'] }) {
   const { t } = useI18n()
+  const mobile = useContext(Mobile)
   switch (item.kind) {
     case 'user':
       return (
         <div data-item="user" style={{ display: 'flex', justifyContent: 'flex-end' }}>
           <div
             style={{
-              maxWidth: '75%',
+              maxWidth: mobile ? '82%' : '75%',
               padding: '10px 14px',
-              borderRadius: 12,
+              borderRadius: mobile ? 14 : 12,
               background: 'var(--active)',
               whiteSpace: 'pre-wrap',
               overflowWrap: 'anywhere',
-              lineHeight: 1.5,
+              lineHeight: mobile ? 1.55 : 1.5,
             }}
           >
             {item.text}
@@ -96,6 +105,15 @@ function Item({ item, agent, onApprove }: { item: AgentItem; agent: string; onAp
 /** 답: 엔진 표식 아바타 24 + 본문. */
 function Answer({ agent, children }: { agent: string; children: ReactNode }) {
   const e = engineOf(agent)
+  if (useContext(Mobile))
+    return (
+      <div
+        data-item="answer"
+        style={{ display: 'flex', flexDirection: 'column', gap: 8, lineHeight: 1.55, color: 'var(--text2)' }}
+      >
+        {children}
+      </div>
+    )
   return (
     <div data-item="answer" style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
       <span
@@ -135,6 +153,7 @@ function Answer({ agent, children }: { agent: string; children: ReactNode }) {
 
 function ToolCard({ tool }: { tool: NonNullable<AgentItem['tool']> }) {
   const { t } = useI18n()
+  const mobile = useContext(Mobile)
   const [open, setOpen] = useState(false)
   const state = {
     completed: { label: t('agent.tool.completed'), color: 'var(--green)' },
@@ -144,16 +163,23 @@ function ToolCard({ tool }: { tool: NonNullable<AgentItem['tool']> }) {
   return (
     <div
       data-item="tool"
-      style={{ border: '1px solid var(--line2)', borderRadius: 8, padding: '10px 12px', background: 'var(--surface)' }}
+      style={{
+        border: '1px solid var(--line2)',
+        borderRadius: mobile ? 10 : 8,
+        padding: '10px 12px',
+        background: 'var(--surface)',
+      }}
     >
       <button
         onClick={() => tool.output && setOpen((o) => !o)}
         title={tool.name}
         style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 10, textAlign: 'left' }}
       >
-        <span className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
-          {t('agent.tool')}
-        </span>
+        {!mobile && (
+          <span className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
+            {t('agent.tool')}
+          </span>
+        )}
         <span
           className="mono"
           style={{
@@ -167,7 +193,7 @@ function ToolCard({ tool }: { tool: NonNullable<AgentItem['tool']> }) {
         >
           {tool.input || tool.name}
         </span>
-        <span style={{ fontSize: 11, color: state.color }}>{state.label}</span>
+        <span style={{ fontSize: mobile ? 12 : 11, color: state.color }}>{state.label}</span>
       </button>
       {open && tool.output && (
         <pre
@@ -198,6 +224,7 @@ function ApprovalCard({
   onApprove: Props['onApprove']
 }) {
   const { t } = useI18n()
+  const mobile = useContext(Mobile)
   const pending = approval.state === 'pending'
   const selected = approval.options.find((o) => o.id === approval.selected)?.label ?? approval.selected
   return (
@@ -205,12 +232,12 @@ function ApprovalCard({
       data-item="approval"
       style={{
         border: `1px solid ${pending ? 'var(--amberline)' : 'var(--line2)'}`,
-        borderRadius: 8,
-        padding: '10px 12px',
+        borderRadius: mobile ? 12 : 8,
+        padding: mobile ? 12 : '10px 12px',
         background: pending ? 'var(--amberrow)' : 'var(--surface)',
         display: 'flex',
         flexDirection: 'column',
-        gap: 8,
+        gap: mobile ? 10 : 8,
       }}
     >
       <div style={{ fontWeight: 600, color: 'var(--text)' }}>{approval.title}</div>
@@ -223,7 +250,7 @@ function ApprovalCard({
         </pre>
       )}
       {pending ? (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+        <div style={{ display: 'flex', flexWrap: mobile ? 'nowrap' : 'wrap', gap: mobile ? 8 : 6 }}>
           {approval.options.map((o) => {
             const allow = /allow|accept|approve|yes/i.test(o.intent)
             return (
@@ -231,10 +258,11 @@ function ApprovalCard({
                 key={o.id}
                 onClick={() => onApprove(item.id, item.revision, o.id)}
                 style={{
-                  height: 28,
+                  ...(mobile ? { flex: 1 } : {}),
+                  height: mobile ? 44 : 28,
                   padding: '0 12px',
-                  borderRadius: 6,
-                  fontSize: 12.5,
+                  borderRadius: mobile ? 10 : 6,
+                  fontSize: mobile ? 14 : 12.5,
                   fontWeight: 500,
                   background: allow ? 'var(--accent)' : 'transparent',
                   color: allow ? '#1b1c1f' : 'var(--text)',
@@ -256,8 +284,9 @@ function ApprovalCard({
 function Reasoning({ text }: { text?: string }) {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
+  const mobile = useContext(Mobile)
   return (
-    <div data-item="reasoning" style={{ paddingLeft: 34 }}>
+    <div data-item="reasoning" style={{ paddingLeft: mobile ? 0 : 34 }}>
       <button onClick={() => setOpen((o) => !o)} style={{ fontSize: 12, color: 'var(--muted)' }}>
         {t('agent.thinking')}
       </button>
@@ -269,11 +298,12 @@ function Reasoning({ text }: { text?: string }) {
 }
 
 function Muted({ children, mono }: { children: ReactNode; mono?: boolean }) {
+  const mobile = useContext(Mobile)
   return (
     <div
       data-item="muted"
       className={mono ? 'mono' : undefined}
-      style={{ paddingLeft: 34, fontSize: 12, color: 'var(--muted)', whiteSpace: 'pre-wrap' }}
+      style={{ paddingLeft: mobile ? 0 : 34, fontSize: 12, color: 'var(--muted)', whiteSpace: 'pre-wrap' }}
     >
       {children}
     </div>

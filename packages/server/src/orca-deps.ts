@@ -37,6 +37,7 @@ export type OrcaDeps = {
   closeAgentSession: typeof orca.closeAgentSession
   holdAgentSession: typeof orca.holdAgentSession
   agentProviderSession: typeof orca.agentProviderSession
+  resizeForClient: typeof orca.resizeForClient
 }
 
 export function realOrcaDeps(): OrcaDeps {
@@ -51,6 +52,7 @@ export function realOrcaDeps(): OrcaDeps {
     createTerminal: orca.createTerminal,
     closeTerminal: orca.closeTerminal,
     sendInput: orca.sendInput,
+    resizeForClient: orca.resizeForClient,
     updateViewport: orca.updateViewport,
     openTerminalStream: orca.openTerminalStream,
     listAgents: orca.listAgents,

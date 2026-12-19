@@ -4,11 +4,25 @@ import '@xterm/xterm/css/xterm.css'
 import { useEffect, useRef } from 'react'
 import type { KrillStore, Pane } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
+import { ShortcutKeys, useKeyLatch } from '../mobile/ShortcutKeys.js'
 import { createInputBatcher } from './input.js'
+import { PhoneFitBanner } from './PhoneFitBanner.js'
 import { xtermTheme } from './xterm-theme.js'
 
+type Props = {
+  store: KrillStore
+  pane: Pane
+  focus?: boolean
+  /** 모바일 화면(5.2절: mono 12, padding 14, 위 안내 줄, 아래 단축키 줄). */
+  mobile?: boolean
+  /** 등록한 폰이 붙는다: 서버가 터미널을 이 화면 크기로 맞춘다. */
+  phone?: boolean
+  /** 모바일 터미널 위 안내 줄(폰 크기·복원 시간). */
+  note?: string
+}
+
 /** 터미널 한 칸(4.1절: mono 12.5px, 줄 높이 1.7, padding 16px 20px). */
-export function TerminalPane({ store, pane, focus }: { store: KrillStore; pane: Pane; focus?: boolean }) {
+export function TerminalPane({ store, pane, focus, mobile, phone, note }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const termRef = useRef<Terminal | null>(null)
   const { t } = useI18n()
@@ -16,6 +30,10 @@ export function TerminalPane({ store, pane, focus }: { store: KrillStore; pane: 
   useEffect(() => {
     endedLabel.current = t
   }, [t])
+  const latch = useKeyLatch()
+  // apply는 안정된 함수라(useCallback) 터미널을 다시 만들지 않는다.
+  const applyLatch = latch.apply
+  const sendRef = useRef<(d: string) => void>(() => {})
   // 제목이 바뀌어도 터미널을 다시 만들지 않도록 id만 쓴다.
   const { hostId, terminalId } = pane
 
@@ -24,7 +42,7 @@ export function TerminalPane({ store, pane, focus }: { store: KrillStore; pane: 
     if (!el) return
     const term = new Terminal({
       fontFamily: "'JetBrains Mono', ui-monospace, monospace",
-      fontSize: 12.5,
+      fontSize: mobile ? 12 : 12.5,
       lineHeight: 1.7,
       cursorBlink: false,
       allowProposedApi: false,
@@ -48,9 +66,15 @@ export function TerminalPane({ store, pane, focus }: { store: KrillStore; pane: 
         write: (d) => term.write(d),
         ended: (reason) => term.write(`\r\n\x1b[2m${endedLabel.current('term.ended', { reason })}\x1b[0m\r\n`),
       },
+      phone ? { phone: true } : {},
     )
     const batcher = createInputBatcher(session.input)
-    const onData = term.onData((d) => batcher.push(d))
+    // 폰 단축키 줄의 ctrl·alt가 걸려 있으면 다음 글자에 붙인다.
+    const onData = term.onData((d) => batcher.push(applyLatch(d)))
+    sendRef.current = (d) => {
+      batcher.push(d)
+      term.focus()
+    }
     // 포커스 칸은 커서 깜빡임으로 구분한다(칸 머리가 없음, 7.2절 Q5).
     const ta = term.textarea
     const onFocus = () => (term.options.cursorBlink = true)
@@ -78,15 +102,32 @@ export function TerminalPane({ store, pane, focus }: { store: KrillStore; pane: 
       term.dispose()
       termRef.current = null
     }
-  }, [store, hostId, terminalId])
+  }, [store, hostId, terminalId, mobile, phone, applyLatch])
 
   useEffect(() => {
     if (focus) termRef.current?.focus()
   }, [focus])
 
   return (
-    <div style={{ flex: 1, minWidth: 0, minHeight: 0, padding: '16px 20px', background: 'var(--bg)', display: 'flex' }}>
-      <div ref={ref} data-terminal={pane.terminalId} style={{ flex: 1, minWidth: 0, minHeight: 0 }} />
+    <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+      {!mobile && <PhoneFitBanner store={store} hostId={hostId} terminalId={terminalId} />}
+      <div
+        style={{
+          flex: 1,
+          minWidth: 0,
+          minHeight: 0,
+          padding: mobile ? 14 : '16px 20px',
+          background: 'var(--bg)',
+          display: 'flex',
+          flexDirection: 'column',
+        }}
+      >
+        {mobile && note && (
+          <div style={{ flex: 'none', marginBottom: 6, fontSize: 12, color: 'var(--muted)' }}>{note}</div>
+        )}
+        <div ref={ref} data-terminal={pane.terminalId} style={{ flex: 1, minWidth: 0, minHeight: 0 }} />
+      </div>
+      {mobile && <ShortcutKeys latch={latch} onSend={(d) => sendRef.current(d)} />}
     </div>
   )
 }

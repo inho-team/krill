@@ -133,14 +133,16 @@ export async function createTerminal(conn: OrcaConnection, worktreeId: string, t
 
 const SendShape = z.object({ send: z.object({ accepted: z.boolean() }).passthrough() }).passthrough()
 
-/** 키 입력을 그대로 보낸다(enter 없이). 거절되면 OrcaRpcError. */
-export async function sendInput(conn: OrcaConnection, handle: string, text: string, clientId: string): Promise<void> {
-  const r = await callOrca(
-    conn,
-    'terminal.send',
-    { terminal: handle, text, enter: false, client: { id: clientId, type: 'desktop' } },
-    SendShape,
-  )
+export type InputClient = { id: string; type: 'desktop' | 'mobile' }
+
+/** 키 입력을 그대로 보낸다(enter 없이). 폰 크기 동안에는 orca가 입력권을 폰 client로 넘긴다. 거절되면 OrcaRpcError. */
+export async function sendInput(
+  conn: OrcaConnection,
+  handle: string,
+  text: string,
+  client: InputClient,
+): Promise<void> {
+  const r = await callOrca(conn, 'terminal.send', { terminal: handle, text, enter: false, client }, SendShape)
   if (!r.send.accepted) throw new OrcaRpcError('terminal.send', 'input_rejected', JSON.stringify(r.send))
 }
 
@@ -172,4 +174,30 @@ export async function closeTerminal(conn: OrcaConnection, handle: string): Promi
 function isLive(t: { verdict?: string | undefined; connected?: boolean | undefined }): boolean {
   if (t.verdict !== undefined) return t.verdict !== 'exited'
   return t.connected !== false
+}
+
+const ResizeShape = z
+  .object({
+    terminal: z
+      .object({ cols: z.number(), rows: z.number(), mode: z.enum(['mobile-fit', 'desktop-fit']) })
+      .passthrough(),
+  })
+  .passthrough()
+
+/**
+ * 폰 크기로 줄이거나(`mobile-fit`) 되돌린다(`restore`). orca는 페어링한 기기 단위로 폰 크기를 들고 있어
+ * clientId는 페어링이 없을 때만 쓰인다(krill 서버는 페어링 하나).
+ */
+export async function resizeForClient(
+  conn: OrcaConnection,
+  handle: string,
+  clientId: string,
+  size: { cols: number; rows: number } | 'restore',
+): Promise<{ mode: 'mobile-fit' | 'desktop-fit'; cols: number; rows: number }> {
+  const params =
+    size === 'restore'
+      ? { terminal: handle, mode: 'restore', clientId }
+      : { terminal: handle, mode: 'mobile-fit', cols: size.cols, rows: size.rows, clientId }
+  const r = await callOrca(conn, 'terminal.resizeForClient', params, ResizeShape)
+  return { mode: r.terminal.mode, cols: r.terminal.cols, rows: r.terminal.rows }
 }

@@ -5,7 +5,7 @@ import type { OrcaDeps } from '../src/orca-deps.js'
 /** 시험용 가짜 orca. 실제 RPC 없이 서버 동작만 본다. */
 export function fakeOrca(over: Partial<OrcaDeps> = {}) {
   const streams: { handle: string; sink: TerminalStreamSink; closed: boolean; cols: number; rows: number }[] = []
-  const sent: { handle: string; data: string }[] = []
+  const sent: { handle: string; data: string; client?: string }[] = []
   const statusSubs: { hostId: string; sink: AgentStatusSink; closed: boolean }[] = []
   const agentStreams: { sessionId: string; sink: AgentStreamSink; closed: boolean }[] = []
   const agentCalls: { method: string; args: unknown[] }[] = []
@@ -49,8 +49,8 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       return { handle: 'term-new' }
     },
     closeTerminal: async () => undefined,
-    sendInput: async (_c, handle, data) => {
-      sent.push({ handle, data })
+    sendInput: async (_c, handle, data, client) => {
+      sent.push({ handle, data, client: client.type })
     },
     updateViewport: async () => ({}),
     openTerminalStream: async (_c, handle, opts, sink) => {
@@ -79,6 +79,12 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
     closeAgentSession: rec('close'),
     holdAgentSession: rec('hold'),
     agentProviderSession: rec('provider', { key: 'claude', id: 'prov-1' }),
+    resizeForClient: async (_c, handle, _client, size) => {
+      agentCalls.push({ method: 'resizeForClient', args: [handle, size] })
+      return size === 'restore'
+        ? { mode: 'desktop-fit' as const, cols: 120, rows: 40 }
+        : { mode: 'mobile-fit' as const, ...size }
+    },
     ...over,
   }
   return { deps, streams, sent, statusSubs, agentStreams, agentCalls }

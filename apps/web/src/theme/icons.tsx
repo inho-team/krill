@@ -128,3 +128,14 @@ export const ArrowUpIcon = (p: P) => (
     <path d="M12 19V5M6 11l6-6 6 6" />
   </Svg>
 )
+export const BackIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="m15 18-6-6 6-6" />
+  </Svg>
+)
+export const TicketsIcon = (p: P) => (
+  <Svg {...p}>
+    <rect x="3.5" y="3.5" width="17" height="17" rx="3" />
+    <path d="m8 12 3 3 5-6" />
+  </Svg>
+)
