@@ -1,4 +1,5 @@
 // 브라우저 페이지를 WebContentsView로 띄운다. 공간·한도·주소 판단은 서버의 BrowserService가 한다.
+import { BROWSER_AGENT_SIZE } from '@krill/protocol'
 import type { BrowserHost, BrowserHostEvents } from '@krill/server'
 import {
   app,
@@ -23,13 +24,13 @@ type Page = {
   placed: boolean
   /** 주소 줄에서 옮긴 뒤 아직 놓이지 않았으면, 놓일 때 초점을 준다. */
   wantsFocus?: boolean
+  /** 에이전트 페이지가 CDP 명령을 받을 수 있게 되는 때. */
+  ready?: Promise<void>
   /** 사용자가 마지막으로 누른 시각과, 그 누름으로 새 창을 열었는지. */
   input: { at: number; popup: boolean }
 }
 export type Rect = { x: number; y: number; width: number; height: number }
 
-/** 에이전트 페이지의 크기. 보이지 않는 창에서도 데스크톱 배치로 그린다. */
-const AGENT_SIZE = { width: 1280, height: 800 }
 /** 묻지 않고 허용하는 것. 사용자가 누른 동작에서만 쓸 수 있고 정보를 내주지 않는다. */
 const SAFE_PERMISSIONS = new Set(['clipboard-sanitized-write', 'pointerLock'])
 /** 사용자가 스스로 멈춘 이동(새 이동으로 바뀜 포함). 오류가 아니다. */
@@ -62,7 +63,7 @@ function markDownloaded(path: string): void {
 export type DesktopBrowserHost = BrowserHost & {
   /** 내 페이지를 krill 창의 자리에 놓는다. null이면 뗀다. */
   place(pageId: unknown, bounds: unknown): void
-  /** 내 페이지의 지금 화면(data URL). 메뉴가 겹칠 때 대신 보여 준다. */
+  /** 페이지의 지금 화면(data URL). 메뉴가 겹친 내 페이지와, 보기만 하는 에이전트 페이지에 쓴다. */
   capture(pageId: unknown): Promise<string>
   /** 놓은 페이지를 모두 뗀다. 페이지는 계속 산다. */
   detachAll(): void
@@ -102,7 +103,7 @@ export function createBrowserHost(opts: {
   const agentStage = (): BrowserWindow => {
     if (stage && !stage.isDestroyed()) return stage
     stage = new BrowserWindow({
-      ...AGENT_SIZE,
+      ...BROWSER_AGENT_SIZE,
       show: false,
       frame: false,
       focusable: false,
@@ -249,7 +250,7 @@ export function createBrowserHost(opts: {
         nodeIntegration: false,
         // 뒤에서 열리거나 옮겨 가는 페이지가 내 입력 초점을 가져가지 않게 한다.
         focusOnNavigation: false,
-        ...(p.owner === 'agent' ? { backgroundThrottling: false, disableDialogs: true } : { safeDialogs: true }),
+        ...(p.owner === 'agent' ? { backgroundThrottling: false } : { safeDialogs: true }),
       },
     })
     view.setBackgroundColor('#ffffff')
@@ -258,7 +259,12 @@ export function createBrowserHost(opts: {
     const page: Page = { ...p, view, placed: false, input: { at: 0, popup: false } }
     pages.set(p.id, page)
     if (p.owner === 'agent') {
-      view.setBounds({ x: 0, y: 0, ...AGENT_SIZE })
+      // 경고 창은 사용자 화면에 띄우지 않고 CDP로 답한다. 빼지 않으면 Electron이 창을 연다.
+      view.webContents.removeAllListeners('-run-dialog')
+      view.webContents.debugger.attach('1.3')
+      // 보이지 않는 페이지의 소리가 사용자에게 들리지 않게 한다.
+      view.webContents.setAudioMuted(true)
+      view.setBounds({ x: 0, y: 0, ...BROWSER_AGENT_SIZE })
       agentStage().contentView.addChildView(view)
     }
     watch(page)
@@ -308,7 +314,12 @@ export function createBrowserHost(opts: {
       events?.state(p.id, { url, title: '', error: { code, text }, canGoBack: wc.navigationHistory.canGoBack() })
     })
     wc.on('render-process-gone', (_e, d) => {
-      if (d.reason !== 'clean-exit')
+      // 멈춘 에이전트 페이지는 닫아, 기다리던 동작이 바로 실패하게 한다.
+      if (p.owner === 'agent' && d.reason !== 'clean-exit') {
+        forget(p)
+        wc.close()
+        events?.closed(p.id)
+      } else if (d.reason !== 'clean-exit')
         events?.state(p.id, { loading: false, error: { code: d.exitCode, text: `renderer ${d.reason}` } })
     })
     // 떠나기를 막는 페이지: 내 탭은 묻고, 에이전트 페이지는 그냥 떠난다.
@@ -349,6 +360,7 @@ export function createBrowserHost(opts: {
           const made = (o as { webContents?: WebContents }).webContents
           const child = add({ id, spaceId: p.spaceId, owner: p.owner }, made)
           if (!made) void child.view.webContents.loadURL(url || 'about:blank').catch(() => {})
+          if (p.owner === 'agent') events?.opened(id)
           return child.view.webContents
         },
       }
@@ -366,7 +378,9 @@ export function createBrowserHost(opts: {
       // 빈 새 탭은 읽지 않는다. 늦게 끝난 about:blank가 바로 적은 주소를 덮고, 뒤로 가기에도 남는다.
       if (owner === 'user' && url === 'about:blank') return events?.state(pageId, { loading: false })
       // 실패는 did-fail-load로 알린다.
-      void p.view.webContents.loadURL(url).catch(() => {})
+      const loading = p.view.webContents.loadURL(url).catch(() => {})
+      // 아무 문서도 열지 않은 페이지는 CDP 명령에 답하지 않는다(2단계 시험).
+      if (owner === 'agent') p.ready = loading
     },
     navigate: (pageId, url) => {
       const wc = live(pageId)
@@ -383,6 +397,21 @@ export function createBrowserHost(opts: {
       if (!p) return
       forget(p)
       if (!p.view.webContents.isDestroyed()) p.view.webContents.close()
+    },
+    cdp: async (pageId) => {
+      const p = pages.get(pageId)
+      if (p?.owner !== 'agent') throw new Error(`에이전트 페이지가 아니다: ${pageId}`)
+      await p.ready
+      const { debugger: dbg } = p.view.webContents
+      return {
+        send: (method, params = {}, sessionId) => dbg.sendCommand(method, params, sessionId),
+        on: (listener) => {
+          const on = (_e: unknown, method: string, params: unknown, sessionId: string) =>
+            listener(method, params, sessionId || undefined)
+          dbg.on('message', on)
+          return () => void dbg.off('message', on)
+        },
+      }
     },
     dropSpace: async (spaceId) => {
       const known = sessions.get(spaceId)
@@ -412,8 +441,8 @@ export function createBrowserHost(opts: {
       p.wantsFocus = false
     },
     capture: async (pageId) => {
-      const p = mine(pageId)
-      if (!p) return ''
+      const p = typeof pageId === 'string' ? pages.get(pageId) : undefined
+      if (!p || p.view.webContents.isDestroyed()) return ''
       const image = await p.view.webContents.capturePage().catch(() => undefined)
       return image && !image.isEmpty() ? `data:image/jpeg;base64,${image.toJPEG(85).toString('base64')}` : ''
     },

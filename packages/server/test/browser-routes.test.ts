@@ -60,7 +60,7 @@ test('로컬 화면은 탭을 열고 옮기고 닫으며, 바뀐 목록을 WebSo
   await l.opened
   await expect
     .poll(() => l.got.filter((m) => m.type === 'browser.changed'))
-    .toEqual([{ v: 1, type: 'browser.changed', available: true, pages: [] }])
+    .toEqual([{ v: 1, type: 'browser.changed', available: true, pages: [], spaces: [] }])
   const opened = await call<BrowserPage>('POST', P, { url: 'example.com' })
   expect(opened).toMatchObject({ status: 200, body: { id: 'me-p1', url: 'https://example.com/' } })
   await expect

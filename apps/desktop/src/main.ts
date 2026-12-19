@@ -232,7 +232,7 @@ void app.whenReady().then(async () => {
   })
   ipcMain.handle(BROWSER_CAPTURE, (e, pageId: unknown) => (fromKrill(e) ? browser?.capture(pageId) : '') ?? '')
   // 에이전트 공간을 여는 명령은 2단계에서 생긴다. 시험 창에서만 서비스를 꺼내 확인한다.
-  if (hidden) Object.assign(globalThis, { krillBrowser: server.browser })
+  if (hidden) Object.assign(globalThis, { krillBrowser: server.browser, krillAgents: server.browserAgents })
   ipcMain.handle(CAFFEINATE_GET, () => caffeinate.get())
   ipcMain.handle(CAFFEINATE_SET, (_e, on: unknown) => caffeinate.set(on === true))
   Menu.setApplicationMenu(buildMenu(send, ko(), { browser: true }))

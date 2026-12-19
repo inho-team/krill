@@ -168,6 +168,7 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
       back: (id) => browser(`back ${id}`),
       reload: (id) => browser(`reload ${id}`),
       close: (id) => browser(`close ${id}`),
+      finishSpace: (id) => browser(`finish ${id}`),
     },
     push: {
       status: async () => ({ publicKey: 'B' + 'A'.repeat(86), subscribed: ext.pushOn }),

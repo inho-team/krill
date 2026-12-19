@@ -29,7 +29,7 @@ export function SessionScreen({ store, onBack, onNewTab, renderTab }: Props) {
   }, [active?.id])
 
   const subtitle = (() => {
-    if (!active || active.kind === 'browser') return ''
+    if (!active || active.kind === 'browser' || active.kind === 'space') return ''
     const hostId = active.kind === 'terminal' ? active.panes[0]?.hostId : active.hostId
     const host = hosts.find((h) => h.id === hostId)?.name ?? ''
     const wtId =

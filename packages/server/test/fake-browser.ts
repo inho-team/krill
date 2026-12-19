@@ -13,6 +13,7 @@ export function fakeBrowser() {
     back: (id) => void calls.push(`back ${id}`),
     reload: (id) => void calls.push(`reload ${id}`),
     close: (id) => void calls.push(`close ${id}`),
+    cdp: async () => ({ send: async () => ({}), on: () => () => {} }),
     dropSpace: async (id) => void calls.push(`drop ${id}`),
   }
   return {

@@ -9,7 +9,7 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8')
 test('스킬 목록과 본문을 낸다(앱이 꺼져 있어도)', async () => {
   const list = rig({ noFile: true })
   expect(await run(['skills', 'list'], list.io)).toBe(0)
-  expect(list.out()).toBe('krill-agents\nkrill-tickets\nkrill-workspaces\n')
+  expect(list.out()).toBe('krill-agents\nkrill-browser\nkrill-tickets\nkrill-workspaces\n')
   const get = rig({ noFile: true })
   expect(await run(['skills', 'get', 'krill-tickets'], get.io)).toBe(0)
   expect(get.out()).toBe(read('../src/skills/krill-tickets.md'))
@@ -23,7 +23,7 @@ test('모르는 스킬과 경로는 사용법 오류', async () => {
   }
 })
 
-const SKILLS = ['krill-agents', 'krill-tickets', 'krill-workspaces']
+const SKILLS = ['krill-agents', 'krill-browser', 'krill-tickets', 'krill-workspaces']
 
 test.each(SKILLS)('%s 본문에 나온 명령은 모두 실제로 받는다', async (name) => {
   const lines = read(`../src/skills/${name}.md`)
@@ -35,7 +35,7 @@ test.each(SKILLS)('%s 본문에 나온 명령은 모두 실제로 받는다', as
     // 예시는 그대로 실행돼야 한다. 본문 파일 자리만 실제 파일로 바꾼다(stdin은 비어 있다).
     const r = rig()
     const body = join(r.dir, 'body.md')
-    writeFileSync(body, '본문')
+    writeFileSync(body, name === 'krill-browser' ? 'await space.pages()' : '본문')
     expect(
       await run(
         argv.map((a) => (a === '/path/to/body.md' ? body : a)),

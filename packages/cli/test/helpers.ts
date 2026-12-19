@@ -1,7 +1,15 @@
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { CliHost, CliHostReport, CliSent, CliSessionDetail, CliTicket, CliWorktree } from '@krill/protocol'
+import type {
+  CliBrowserSpace,
+  CliHost,
+  CliHostReport,
+  CliSent,
+  CliSessionDetail,
+  CliTicket,
+  CliWorktree,
+} from '@krill/protocol'
 import type { Io } from '../src/run.js'
 
 export const TOKEN = 'cli-secret-token'
@@ -46,9 +54,24 @@ export const REQUEST = '7d0e1c2a-0000-4000-8000-000000000001'
 export const asked = { hostId: 'h1', host: 'mac', requestId: REQUEST }
 export const sent: CliSent = { ...asked, sessionId: 's1', delivery: 'queued' }
 
+export const space: CliBrowserSpace = {
+  id: 'sp_abc-1',
+  name: '요금제 조사',
+  state: 'agent',
+  running: false,
+  pages: [
+    { page: 'p1', url: 'http://localhost:5173/', title: '요금제' },
+    { page: 'p2', url: 'http://localhost:5173/pay', title: '결제', opener: 'p1' },
+  ],
+}
+
 /** 서버가 경로마다 주는 응답. */
 export function replyFor(url: string, hasBody = false): unknown {
   const { pathname } = new URL(url, 'http://x')
+  if (pathname.endsWith('/browser/spaces')) return hasBody ? { space } : { spaces: [space] }
+  if (pathname.endsWith('/finish')) return { ok: true }
+  if (pathname.endsWith('/runs')) return { runId: 'run_1', space }
+  if (pathname.endsWith('/actions')) return { page: 'p1', receipt: { value: 'page "요금제"' }, space }
   if (pathname.endsWith('/hosts')) return { hosts: [hostRow] }
   if (pathname.endsWith('/worktrees/current')) return { worktree }
   if (pathname.endsWith('/worktrees')) return { hosts: [report], worktrees: [worktree] }

@@ -5,7 +5,15 @@ import * as z from 'zod'
 import type { Io } from './run.js'
 
 /** 명령이 할 일을 못 했다(종료 코드 1). 문구를 그대로 보여 준다. */
-export class CliError extends Error {}
+export class CliError extends Error {
+  constructor(
+    message: string,
+    /** 서버가 준 오류 코드. */
+    readonly code?: string,
+  ) {
+    super(message)
+  }
+}
 
 /** 요청이 처리됐는지 모른다. 보내는 명령은 같은 요청 ID로 다시 부르게 한다. */
 export class OutcomeUnknown extends CliError {}
@@ -54,6 +62,56 @@ export async function call<T>(
   body?: unknown,
   timeoutMs = TIMEOUT_MS,
 ): Promise<T> {
+  return exchange(io, method, path, schema, body, timeoutMs, AbortSignal.timeout(timeoutMs), (res) => res.text())
+}
+
+/** 연결을 열어 둔 채 첫 줄만 읽는다. close를 부르거나 명령이 꺼지면 서버도 끝난 것을 안다. */
+export async function hold<T>(
+  io: Io,
+  path: string,
+  schema: z.ZodType<T>,
+  body: unknown,
+): Promise<{ first: T; close(): void }> {
+  const stop = new AbortController()
+  const timer = setTimeout(() => stop.abort(new DOMException('', 'TimeoutError')), TIMEOUT_MS)
+  try {
+    const first = await exchange(io, 'POST', path, schema, body, TIMEOUT_MS, stop.signal, async (res) => {
+      const reader = res.body!.getReader()
+      const decoder = new TextDecoder()
+      let text = ''
+      for (;;) {
+        const { done, value } = await reader.read()
+        text += decoder.decode(value, { stream: !done })
+        const end = text.indexOf('\n')
+        if (end >= 0) {
+          // 뒤이어 오는 빈 줄을 계속 비운다. 쌓이면 연결이 막힌다.
+          void (async () => {
+            while (!(await reader.read()).done);
+          })().catch(() => {})
+          return text.slice(0, end)
+        }
+        if (done) return text
+      }
+    })
+    return { first, close: () => stop.abort() }
+  } catch (e) {
+    stop.abort()
+    throw e
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function exchange<T>(
+  io: Io,
+  method: 'GET' | 'POST' | 'PATCH',
+  path: string,
+  schema: z.ZodType<T>,
+  body: unknown,
+  timeoutMs: number,
+  signal: AbortSignal,
+  read: (res: Response) => Promise<string>,
+): Promise<T> {
   const { url, token } = connection(io)
   let status: number
   let text: string
@@ -62,11 +120,11 @@ export async function call<T>(
       method,
       redirect: 'manual',
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-      signal: AbortSignal.timeout(timeoutMs),
+      signal,
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
     status = res.status
-    text = await res.text()
+    text = await read(res)
   } catch (e) {
     const code = codeOf((e as Error).cause)
     if (code === 'ECONNREFUSED') throw new CliError(OFF)
@@ -82,7 +140,9 @@ export async function call<T>(
     const failure = Failure.safeParse(data)
     if (!failure.success) throw new CliError(STRANGER)
     const message = failure.data.message.replaceAll(token, '<token>')
-    throw failure.data.code === 'outcome_unknown' ? new OutcomeUnknown(message) : new CliError(message)
+    throw failure.data.code === 'outcome_unknown'
+      ? new OutcomeUnknown(message)
+      : new CliError(message, failure.data.code)
   }
   const parsed = schema.safeParse(data)
   if (!parsed.success) throw new OutcomeUnknown(`${method} ${path}: krill 서버가 모르는 응답을 보냈다.`)

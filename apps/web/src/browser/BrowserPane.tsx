@@ -24,10 +24,11 @@ export function browserErrorText(e: unknown, t: Translate): string {
   return e instanceof Error ? e.message : String(e)
 }
 
-/** ⌘R: 보던 것이 브라우저 탭이면 그 페이지만 다시 읽는다. krill 화면을 다시 읽으면 열린 탭이 사라진다. */
+/** ⌘R: 보던 것이 브라우저 탭이면 그 페이지만 다시 읽는다. 에이전트 공간은 보기만 하므로 그대로 둔다. krill 화면을 다시 읽으면 열린 탭이 사라진다. */
 export function reloadActive(store: KrillStore, reloadApp: () => void): void {
   const { tabs, activeTabId, browserPages } = store.get()
   const tab = tabs.find((t) => t.id === activeTabId)
+  if (tab?.kind === 'space') return
   if (tab?.kind !== 'browser') return reloadApp()
   const page = browserPages[tab.pageId]
   if (!page || (page.url === 'about:blank' && !page.openerId)) return
