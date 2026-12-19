@@ -46,6 +46,7 @@ krill을 처음부터 다시 설계하기 전에 사용자 시안과 참고 저�
 | [31-emulator.md](31-emulator.md) | 시뮬레이터·에뮬레이터 칸 점검(실제 e2e, 로컬·원격 측정, 폰 자판, 실측으로 고친 것) |
 | [32-c4-cli-terminals.md](32-c4-cli-terminals.md) | C4 krill 명령·스킬(터미널) 점검 |
 | [33-browser-control.md](33-browser-control.md) | krill 브라우저 3단계(제어권과 로그인) 결과: 가져오기·돌려주기, 승인, 로그인 공유와 저장, 한계 |
+| [34-browser-phone.md](34-browser-phone.md) | krill 브라우저 4단계(폰과 Needs you) 결과: 화면 전송, 폰 조작, 알림, iOS 한글 입력, 한계 |
 
 ## 고정 커밋
 
