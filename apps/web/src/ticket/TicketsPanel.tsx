@@ -1,0 +1,98 @@
+import { sortTickets, ticketKey, type AgentSummary, type Member, type Ticket } from '@krill/protocol'
+import { useI18n } from '../i18n/index.js'
+import { LIST_ORDER, TagPill, assigneeDot, assigneeOf } from './tags.js'
+
+type Props = {
+  tickets: Ticket[]
+  members: Member[]
+  agents: Record<string, AgentSummary[]>
+  onOpen(id: string): void
+}
+
+/** 오른쪽 패널 Tickets 탭(시안 4.0.5절): 상태별 묶음 → 티켓 행(제목 두 줄, 키·태그·담당). */
+export function TicketsPanel({ tickets, members, agents, onOpen }: Props) {
+  const { t } = useI18n()
+  if (tickets.length === 0)
+    return (
+      <div style={{ padding: 24, textAlign: 'center', color: 'var(--muted)' }}>
+        <span className="lbl">{t('ticket.empty')}</span>
+      </div>
+    )
+  return (
+    <div style={{ padding: '6px 12px 8px' }}>
+      {LIST_ORDER.map((status) => {
+        const list = sortTickets(tickets.filter((x) => x.status === status))
+        if (list.length === 0) return null
+        return (
+          <section key={status}>
+            <h3 style={{ margin: 0, padding: '8px 4px 4px', fontSize: 11, fontWeight: 600, color: 'var(--muted)' }}>
+              {t(`ticket.status.${status}`)} <span style={{ fontWeight: 400 }}>{list.length}</span>
+            </h3>
+            {list.map((k) => {
+              const m = assigneeOf(k, members)
+              return (
+                <button
+                  key={k.id}
+                  className="row"
+                  data-ticket={k.id}
+                  onClick={() => onOpen(k.id)}
+                  style={{
+                    width: '100%',
+                    padding: 8,
+                    borderRadius: 8,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 5,
+                    textAlign: 'left',
+                  }}
+                >
+                  <span
+                    style={{
+                      fontSize: 12.5,
+                      lineHeight: 1.4,
+                      color: 'var(--text)',
+                      display: '-webkit-box',
+                      WebkitLineClamp: 2,
+                      WebkitBoxOrient: 'vertical',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    {k.title}
+                  </span>
+                  <span
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      fontSize: 11,
+                      color: 'var(--muted)',
+                      width: '100%',
+                    }}
+                  >
+                    <span className="mono">{ticketKey(k)}</span>
+                    <TagPill tag={k.tag} />
+                    <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
+                      <span
+                        aria-hidden="true"
+                        style={{
+                          width: 6,
+                          height: 6,
+                          borderRadius: '50%',
+                          flex: 'none',
+                          background: assigneeDot(m, agents),
+                        }}
+                      />
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {m?.name ?? t('ticket.unassigned')}
+                      </span>
+                    </span>
+                  </span>
+                </button>
+              )
+            })}
+          </section>
+        )
+      })}
+    </div>
+  )
+}

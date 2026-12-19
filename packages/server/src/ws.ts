@@ -7,6 +7,7 @@ import {
   type HostSummary,
   type ServerMessage,
   type TeamsSnapshot,
+  type TicketsSnapshot,
 } from '@krill/protocol'
 import { OrcaRpcError, type OrcaConnection } from '@krill/orca-client'
 import { WebSocketServer, type WebSocket } from 'ws'
@@ -14,6 +15,7 @@ import type { AgentRelay } from './agent-relay.js'
 import type { AgentStatusWatcher } from './agent-status.js'
 import type { HostsService } from './hosts-service.js'
 import type { TeamsService } from './teams.js'
+import type { TicketsService } from './tickets.js'
 import { sameToken, toApiError } from './http.js'
 import { InputQueue } from './input-queue.js'
 import { PHONE_CLIENT_ID, type FitEvent, type PhoneFit } from './phone-fit.js'
@@ -27,6 +29,7 @@ export type WsOptions = {
   watcher: AgentStatusWatcher
   phoneFit: PhoneFit
   teams: TeamsService
+  tickets: TicketsService
   deps: OrcaDeps
   /** 업그레이드 요청을 누가 보냈는지. undefined면 401. */
   authorize: (req: IncomingMessage, url: URL) => WsIdentity | undefined
@@ -102,12 +105,15 @@ export function createWsHandler(opts: WsOptions) {
       send({ v: 1, type: 'agents.changed', hostId, sessions, available })
     const onTeams = (snap: TeamsSnapshot) => send({ v: 1, type: 'teams.changed', ...snap })
     opts.teams.on('teams', onTeams)
+    const onTickets = (snap: TicketsSnapshot) => send({ v: 1, type: 'tickets.changed', ...snap })
+    opts.tickets.on('tickets', onTickets)
     opts.hosts.on('hosts', onHosts)
     opts.hosts.on('tree', onTree)
     opts.watcher.on('agents', onAgents)
     onHosts(opts.hosts.summaries())
     // 다시 붙은 화면도 끊긴 동안 바뀐 팀·팀원을 받는다.
     onTeams(opts.teams.snapshot())
+    onTickets(opts.tickets.snapshot())
     for (const h of opts.watcher.hosts()) onAgents(h, opts.watcher.list(h), opts.watcher.available(h))
 
     const fail = (e: unknown, reqId?: string) => {
@@ -277,6 +283,7 @@ export function createWsHandler(opts: WsOptions) {
     ws.on('close', () => {
       closed = true
       opts.teams.off('teams', onTeams)
+      opts.tickets.off('tickets', onTickets)
       opts.hosts.off('hosts', onHosts)
       opts.hosts.off('tree', onTree)
       opts.watcher.off('agents', onAgents)

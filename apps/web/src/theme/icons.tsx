@@ -175,3 +175,9 @@ export const PencilIcon = (p: P) => (
     <path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4" />
   </Svg>
 )
+/** 칸반(세 열). */
+export const KanbanIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v13h-4z" />
+  </Svg>
+)

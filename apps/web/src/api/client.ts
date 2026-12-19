@@ -1,5 +1,8 @@
 import type {
   ApiError,
+  TicketInput,
+  TicketPatch,
+  TicketsSnapshot,
   FileContent,
   FileEntry,
   GitAction,
@@ -77,6 +80,12 @@ export interface KrillClient {
     createMember(input: MemberInput): Promise<TeamsSnapshot>
     patchMember(id: string, patch: MemberPatch): Promise<TeamsSnapshot>
     deleteMember(id: string): Promise<TeamsSnapshot>
+  }
+  tickets: {
+    list(): Promise<TicketsSnapshot>
+    create(input: TicketInput): Promise<TicketsSnapshot>
+    patch(id: string, patch: TicketPatch): Promise<TicketsSnapshot>
+    delete(id: string): Promise<TicketsSnapshot>
   }
 }
 
@@ -234,6 +243,12 @@ export function createHttpClient(base = location.origin, token = sessionToken())
       patchMember: (id, p) =>
         call(`/api/v1/members/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(p) }),
       deleteMember: (id) => call(`/api/v1/members/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    },
+    tickets: {
+      list: () => call('/api/v1/tickets'),
+      create: (input) => call('/api/v1/tickets', { method: 'POST', body: JSON.stringify(input) }),
+      patch: (id, p) => call(`/api/v1/tickets/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(p) }),
+      delete: (id) => call(`/api/v1/tickets/${encodeURIComponent(id)}`, { method: 'DELETE' }),
     },
   }
 }

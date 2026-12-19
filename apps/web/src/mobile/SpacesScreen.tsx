@@ -208,10 +208,7 @@ export function SpacesScreen({ store, onOpen, onNewTab, onSettings, gitChanges =
           </section>
         ))}
       </div>
-      <BottomTabs
-        active="spaces"
-        onTab={(tab) => (tab === 'tickets' || !onTab ? store.notify(new Error(t('next.title'))) : onTab(tab))}
-      />
+      <BottomTabs active="spaces" onTab={(tab) => (onTab ? onTab(tab) : store.notify(new Error(t('next.title'))))} />
     </div>
   )
 }
@@ -223,7 +220,7 @@ const card = {
   overflow: 'hidden',
 } as const
 
-/** 떠 있는 알약형 하단 탭(5.0.1절). Tickets는 다음 묶음. */
+/** 떠 있는 알약형 하단 탭(5.0.1절). */
 export function BottomTabs({ active: current, onTab }: { active: MobileTab; onTab(tab: MobileTab): void }) {
   const { t } = useI18n()
   const items = [

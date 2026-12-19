@@ -1,0 +1,117 @@
+import { EventEmitter } from 'node:events'
+import { randomUUID } from 'node:crypto'
+import { type Ticket, type TicketInput, type TicketPatch, type TicketsSnapshot } from '@krill/protocol'
+import type { Store } from './store.js'
+import { TeamBadInput, TeamNotFound } from './teams.js'
+
+type DocStore = Pick<Store, 'listDocs' | 'saveDoc' | 'deleteDoc'>
+/** 담당 확인용(팀원이 있는가). */
+type Members = { member(id: string): unknown }
+
+/**
+ * 티켓(krill 고유 상태). 번호는 'counter' 문서에 두어 지운 번호를 다시 쓰지 않는다.
+ * 바뀔 때마다 'tickets'로 스냅샷을 알린다.
+ */
+export class TicketsService extends EventEmitter {
+  private tickets: Ticket[]
+  private next: number
+
+  constructor(
+    private readonly store: DocStore,
+    private readonly members: Members,
+    private readonly now: () => number = Date.now,
+    private readonly newId: () => string = randomUUID,
+  ) {
+    super()
+    this.tickets = store.listDocs('ticket') as Ticket[]
+    const saved = (store.listDocs('counter') as { id: string; next: number }[]).find((c) => c.id === 'ticket')
+    this.next = Math.max(saved?.next ?? 1, ...this.tickets.map((t) => t.number + 1))
+  }
+
+  snapshot(): TicketsSnapshot {
+    return { tickets: this.tickets.map((t) => ({ ...t })) }
+  }
+
+  create(input: TicketInput): TicketsSnapshot {
+    this.checkAssignee(input.assigneeId)
+    const at = this.now()
+    const status = input.status ?? 'todo'
+    // 새 티켓은 그 열 맨 아래에 놓는다.
+    const order = Math.max(-1, ...this.tickets.filter((t) => t.status === status).map((t) => t.order)) + 1
+    const ticket: Ticket = {
+      id: this.newId(),
+      number: this.next,
+      title: input.title,
+      body: input.body ?? '',
+      tag: input.tag ?? '',
+      status,
+      assigneeId: input.assigneeId ?? null,
+      link: input.link ?? '',
+      order,
+      createdAt: at,
+      updatedAt: at,
+    }
+    this.next += 1
+    this.store.saveDoc('counter', 'ticket', { id: 'ticket', next: this.next }, 0)
+    this.tickets.push(ticket)
+    this.save(ticket)
+    return this.changed()
+  }
+
+  patch(id: string, p: TicketPatch): TicketsSnapshot {
+    const t = this.ticket(id)
+    this.checkAssignee(p.assigneeId)
+    // 순서 없이 열만 바꾸면 새 열 맨 아래로 놓는다(옛 열의 order를 끌고 가지 않는다).
+    const order =
+      p.status && p.status !== t.status && p.order === undefined
+        ? Math.max(-1, ...this.tickets.filter((x) => x.status === p.status).map((x) => x.order)) + 1
+        : (p.order ?? t.order)
+    this.replace({ ...t, ...p, order, updatedAt: this.now() })
+    return this.changed()
+  }
+
+  delete(id: string): TicketsSnapshot {
+    this.ticket(id)
+    this.tickets = this.tickets.filter((t) => t.id !== id)
+    this.store.deleteDoc('ticket', id)
+    return this.changed()
+  }
+
+  /** 팀원이 지워지면 그 팀원의 티켓을 미배정으로 돌린다. */
+  unassign(memberId: string): void {
+    const mine = this.tickets.filter((t) => t.assigneeId === memberId)
+    if (mine.length === 0) return
+    for (const t of mine) this.replace({ ...t, assigneeId: null, updatedAt: this.now() })
+    this.changed()
+  }
+
+  private checkAssignee(id: string | null | undefined): void {
+    if (!id) return
+    try {
+      this.members.member(id)
+    } catch {
+      throw new TeamBadInput(`모르는 팀원: ${id}`)
+    }
+  }
+
+  private ticket(id: string): Ticket {
+    const t = this.tickets.find((x) => x.id === id)
+    if (!t) throw new TeamNotFound('티켓', id)
+    return t
+  }
+
+  private replace(t: Ticket): void {
+    this.tickets = this.tickets.map((x) => (x.id === t.id ? t : x))
+    this.save(t)
+  }
+
+  private save(t: Ticket): void {
+    this.store.saveDoc('ticket', t.id, t, t.createdAt)
+  }
+
+  private changed(): TicketsSnapshot {
+    const snap = this.snapshot()
+    this.emit('tickets', snap)
+    return snap
+  }
+}
