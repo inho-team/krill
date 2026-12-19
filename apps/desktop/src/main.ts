@@ -211,7 +211,8 @@ function startRemote(): void {
   })
   Menu.setApplicationMenu(buildMenu(send, ko(), changeServer))
   createTray({
-    iconPath: asset('trayTemplate.png'),
+    // Windows 작업 표시줄은 macOS template 이미지(검정)를 바꿔 칠하지 않으므로 색 있는 마크를 쓴다.
+    iconPath: asset(process.platform === 'win32' ? 'tray.png' : 'trayTemplate.png'),
     ko: ko(),
     open: showWindow,
     quit: () => app.quit(),
