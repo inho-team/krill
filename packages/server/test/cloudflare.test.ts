@@ -236,3 +236,51 @@ test('켜기와 끄기가 겹쳐도 마지막 요청대로 꺼진다', async () 
   expect(s.port).toBeUndefined()
   expect(t.fake.calls.at(-1)).toBe('stop')
 })
+
+test('검증 실패 응답은 틀린 칸을 알린다', async () => {
+  const t = await start()
+  const r = await t.patch({ aud: 'short' })
+  expect(r.status).toBe(400)
+  expect(r.body).toMatchObject({ code: 'bad_request', field: 'aud' })
+})
+
+async function pairOn(t: Awaited<ReturnType<typeof start>>, port: number) {
+  const code = (await (await t.local('/api/v1/remote/code', { method: 'POST' })).json()) as PairCode
+  const r = await fetch(`http://127.0.0.1:${port}/api/v1/pair`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'cf-access-jwt-assertion': goodJwt() },
+    body: JSON.stringify({ code: code.code, name: 'Pixel' }),
+  })
+  return (r.headers.get('set-cookie') ?? '').split(';')[0]!
+}
+
+test('기기를 해제하면 Cloudflare 포트의 WebSocket도 4401로 닫힌다', async () => {
+  const t = await start()
+  const { port } = (await t.patch({ ...all, enabled: true })).body
+  const cookie = await pairOn(t, port!)
+  const s = new WebSocket(`ws://127.0.0.1:${port}/api/v1/ws`, {
+    headers: { cookie, origin: 'https://krill.example.com', 'cf-access-jwt-assertion': goodJwt() },
+  })
+  await new Promise((r) => s.once('open', r))
+  const closed = new Promise<number>((r) => s.once('close', (code) => r(code)))
+  const devices = (await (await t.local('/api/v1/devices')).json()) as { id: string }[]
+  await t.local(`/api/v1/devices/${devices[0]!.id}`, { method: 'DELETE' })
+  expect(await closed).toBe(4401)
+})
+
+test('켠 채로 팀·AUD를 바꾸면 새 값으로 검증한다', async () => {
+  const t = await start()
+  const { port } = (await t.patch({ ...all, enabled: true })).body
+  const cf = `http://127.0.0.1:${port}/api/v1/whoami`
+  // 401은 Access를 통과했고 기기 쿠키가 없다는 뜻이다.
+  expect((await fetch(cf, { headers: { 'cf-access-jwt-assertion': goodJwt() } })).status).toBe(401)
+  await t.patch({ team: 'otherteam', aud: 'e'.repeat(64) })
+  expect((await fetch(cf, { headers: { 'cf-access-jwt-assertion': goodJwt() } })).status).toBe(403)
+  const other = accessJwt(key, {
+    iss: 'https://otherteam.cloudflareaccess.com',
+    aud: ['e'.repeat(64)],
+    exp: Math.floor(Date.now() / 1000) + 600,
+  })
+  expect((await fetch(cf, { headers: { 'cf-access-jwt-assertion': other } })).status).toBe(401)
+  expect(t.certs).toContain('https://otherteam.cloudflareaccess.com/cdn-cgi/access/certs')
+})

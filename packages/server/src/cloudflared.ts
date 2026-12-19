@@ -117,22 +117,23 @@ export function createCloudflared(opts: {
       // cloudflared는 토큰을 로그에 쓰지 않는다. 끝날 때 이유로 보일 마지막 줄을 남긴다.
       for (const line of d.split('\n')) if (line.trim()) lastErr = line.trim().slice(0, 200)
     })
-    c.once('error', (e) => {
-      if (my !== gen) return
-      state = 'error'
-      error = e.message
-    })
-    c.once('exit', (code, signal) => {
-      if (my !== gen) return
+    // 실행하지 못하면(ENOENT·EACCES) exit 없이 error만 온다. 끝난 것과 같이 다룬다(한 번만).
+    let ended = false
+    const ended_ = (why: string) => {
+      if (ended || my !== gen) return
+      ended = true
       clearInterval(poll)
       poll = undefined
       state = 'error'
-      error = lastErr || `cloudflared가 끝났다(${signal ?? code})`
+      error = why
+      if (child === c) child = undefined
       const wait = backoff[Math.min(attempt, backoff.length - 1)]!
       attempt++
-      opts.log(`cloudflared 종료(${signal ?? code}), ${Math.round(wait / 1000)}초 뒤 다시 시작`)
-      retry = setTimeout(() => void launch(my), wait)
-    })
+      opts.log(`cloudflared 종료(${why}), ${Math.round(wait / 1000)}초 뒤 다시 시작`)
+      retry = setTimeout(() => run(my), wait)
+    }
+    c.once('error', (e) => ended_(e.message))
+    c.once('exit', (code, signal) => ended_(lastErr || `cloudflared가 끝났다(${signal ?? code})`))
     poll = setInterval(() => {
       fetch(`http://127.0.0.1:${port}/ready`, { signal: AbortSignal.timeout(1000) })
         .then((r) => {
@@ -146,6 +147,15 @@ export function createCloudflared(opts: {
         })
         .catch(() => {})
     }, pollMs)
+  }
+
+  // launch가 실패해도(빈 포트를 못 찾는 등) 처리되지 않은 rejection을 남기지 않는다.
+  const run = (my: number) => {
+    launch(my).catch((e: unknown) => {
+      if (my !== gen) return
+      state = 'error'
+      error = (e as Error).message
+    })
   }
 
   return {
@@ -163,7 +173,7 @@ export function createCloudflared(opts: {
       state = 'starting'
       error = undefined
       attempt = 0
-      void kill(prev).then(() => launch(my))
+      void kill(prev).then(() => run(my))
     },
     async stop() {
       gen++

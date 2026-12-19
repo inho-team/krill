@@ -149,3 +149,13 @@ test('pid 파일의 프로세스가 cloudflared가 아니면 건드리지 않는
     other.kill()
   }
 })
+
+test('실행 파일을 실행하지 못하면 error로 알리고, 확인 타이머를 멈추고 다시 시도한다', async () => {
+  const logs: string[] = []
+  const missing = join(mkdtempSync(join(tmpdir(), 'krill-cfd-')), 'gone')
+  cf = createCloudflared({ bin: missing, log: (l) => logs.push(l), pollMs: 20, backoffMs: [50] })
+  cf.start('tok')
+  await until(() => cf!.status().state === 'error')
+  expect(cf.status().error).toMatch(/ENOENT/)
+  await until(() => logs.filter((l) => l.includes('다시 시작')).length >= 2)
+})

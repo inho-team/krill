@@ -24,13 +24,17 @@ export function RemoteDialog({ remote, onClose, cloudflarePollMs }: Props) {
 
   useEffect(() => {
     let live = true
-    Promise.all([remote.status(), remote.devices(), remote.cloudflare()])
-      .then(([s, d, c]) => {
+    // 하나가 실패해도 나머지 칸은 보이게 따로 받는다.
+    Promise.all([remote.status(), remote.devices()])
+      .then(([s, d]) => {
         if (!live) return
         setStatus(s)
         setDevices(d)
-        setCf(c)
       })
+      .catch((e: unknown) => live && setError(msg(e)))
+    remote
+      .cloudflare()
+      .then((c) => live && setCf(c))
       .catch((e: unknown) => live && setError(msg(e)))
     return () => {
       live = false

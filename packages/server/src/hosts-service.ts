@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import type { HostState, OrcaConnection } from '@krill/orca-client'
+import type { HostState, OpenAgent, OrcaConnection, OrcaRepo, OrcaWorktree } from '@krill/orca-client'
 import type { HostSummary, TreeRepo } from '@krill/protocol'
 import type { HostConnectionLike, OrcaDeps } from './orca-deps.js'
 import type { Store, StoredHost } from './store.js'
@@ -121,6 +121,23 @@ export class HostsService extends EventEmitter {
               .map((t) => ({ id: t.handle, title: t.title })),
           })),
       }))
+  }
+
+  /** 명령 조회용: 경로와 숨긴 저장소까지 담은 orca 목록. */
+  async worktrees(id: string): Promise<{ repos: OrcaRepo[]; worktrees: OrcaWorktree[]; truncated: boolean }> {
+    const conn = this.connection(id)
+    const [repos, list] = await Promise.all([this.deps.listRepos(conn), this.deps.listWorktrees(conn)])
+    return { repos, ...list }
+  }
+
+  /** 명령 조회용: 열려 있는 에이전트(채팅형과 터미널형). */
+  async openAgents(id: string): Promise<{ agents: OpenAgent[]; truncated: boolean }> {
+    return await this.deps.listOpenAgents(this.connection(id))
+  }
+
+  /** 명령 조회용: 실행 중인 세션 ID를 목록에 나오는 대화 ID로 바꾼다. */
+  async agentRoot(id: string, sessionId: string): Promise<string> {
+    return await this.deps.agentRoot(this.connection(id), sessionId)
   }
 
   private track(stored: StoredHost): Live {
