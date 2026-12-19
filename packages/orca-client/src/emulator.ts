@@ -3,6 +3,7 @@ import { expectShape, UnexpectedOrcaResponse } from './expect-shape.js'
 import { callOrca, type OrcaConnection } from './rpc.js'
 
 export type OrcaEmuBackend = 'ios' | 'android'
+export type OrcaEmuOrientation = 'portrait' | 'portrait_upside_down' | 'landscape_left' | 'landscape_right'
 export type OrcaEmuDevice = { backend: OrcaEmuBackend; id: string; name: string; state: 'booted' | 'shutdown' | string }
 export type OrcaEmuAvailability = {
   platform: string
@@ -14,7 +15,9 @@ export type OrcaEmuAvailability = {
 export type OrcaEmuAttach = {
   backend: OrcaEmuBackend
   deviceId: string
-  /** iOS는 serve-sim 포트. Android는 orca가 화면 주소를 주지 않을 수 있어 null(adb로 직접 받는다). */
+  /** Android adb serial(`scrcpy://<serial>`에서). iOS는 null. */
+  serial: string | null
+  /** iOS는 serve-sim 포트. Android는 null(adb로 직접 받는다). */
   streamPort: number | null
   streamPath: string | null
   inputPath: string | null
@@ -99,20 +102,28 @@ export function parseAttach(raw: unknown, requested: OrcaEmuBackend): OrcaEmuAtt
     throw new UnexpectedOrcaResponse(M.attach, raw, [
       { code: 'custom', path: ['info', 'deviceUdid'], message: '기기 id 없음', input: undefined },
     ])
-  if (!info.streamUrl) {
-    if (backend === 'android')
-      return {
-        backend,
-        deviceId,
-        streamPort: null,
-        streamPath: null,
-        inputPath: null,
-        codec: info.streamCodec ?? 'h264',
-      }
+  if (top.attached === false)
+    throw new UnexpectedOrcaResponse(M.attach, raw, [
+      { code: 'custom', path: ['attached'], message: '붙지 못했다(attached=false)', input: false },
+    ])
+  if (backend === 'android') {
+    // orca는 Android에 streamUrl `scrcpy://<serial>`, wsUrl ''을 준다. 화면은 adb로 직접 받는다.
+    const m = /^scrcpy:\/\/([^/\s]+)$/.exec(info.streamUrl ?? '')
+    if (!m || (info.wsUrl ?? '') !== '')
+      throw new UnexpectedOrcaResponse(M.attach, raw, [
+        {
+          code: 'custom',
+          path: ['info', 'streamUrl'],
+          message: 'scrcpy://<serial> 형식이 아니다',
+          input: info.streamUrl,
+        },
+      ])
+    return { backend, deviceId, serial: m[1]!, streamPort: null, streamPath: null, inputPath: null, codec: 'h264' }
+  }
+  if (!info.streamUrl)
     throw new UnexpectedOrcaResponse(M.attach, raw, [
       { code: 'custom', path: ['info', 'streamUrl'], message: '화면 주소 없음', input: undefined },
     ])
-  }
   const stream = loopbackUrl(raw, info.streamUrl, 'streamUrl', ['http:', 'https:'])
   let inputPath: string | null = null
   if (info.wsUrl) {
@@ -126,6 +137,7 @@ export function parseAttach(raw: unknown, requested: OrcaEmuBackend): OrcaEmuAtt
   return {
     backend,
     deviceId,
+    serial: null,
     streamPort: Number(stream.port),
     streamPath: stream.pathname,
     inputPath,
@@ -150,7 +162,7 @@ export const orcaEmulator = {
   button: async (conn: OrcaConnection, device: string, name: string): Promise<void> => {
     await call(conn, 'emulator.button', { ...target(device), name })
   },
-  rotate: async (conn: OrcaConnection, device: string, orientation: string): Promise<void> => {
+  rotate: async (conn: OrcaConnection, device: string, orientation: OrcaEmuOrientation): Promise<void> => {
     await call(conn, 'emulator.rotate', { ...target(device), orientation })
   },
   type: async (conn: OrcaConnection, device: string, text: string): Promise<void> => {

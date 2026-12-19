@@ -29,6 +29,7 @@ describe('emulator RPC 해석', () => {
     expect(r).toEqual({
       backend: 'ios',
       deviceId: id,
+      serial: null,
       streamPort: 3100,
       streamPath: `/helper/${id}/stream.mjpeg`,
       inputPath: `/helper/${id}/ws`,
@@ -48,5 +49,29 @@ describe('emulator RPC 해석', () => {
       expect((e as UnexpectedOrcaResponse).method).toBe('emulator.attach')
       expect((e as UnexpectedOrcaResponse).received).toEqual({ nope: 1 })
     }
+  })
+  test('android scrcpy url parses', () => {
+    const r = parseAttach(fx('emulator-attach-android'), 'android')
+    expect(r).toEqual({
+      backend: 'android',
+      deviceId: 'krill-avd',
+      serial: 'emulator-0000',
+      streamPort: null,
+      streamPath: null,
+      inputPath: null,
+      codec: 'h264',
+    })
+  })
+  test('android with http or unknown scheme throws', () => {
+    for (const url of ['http://127.0.0.1:3100/x/stream.mjpeg', 'foo://emulator-0000', '']) {
+      const v = fx('emulator-attach-android') as { info: { streamUrl: string } }
+      v.info.streamUrl = url
+      expect(() => parseAttach(v, 'android')).toThrow(/emulator\.attach/)
+    }
+  })
+  test('attached false throws', () => {
+    const v = fx('emulator-attach-ios') as { attached: boolean }
+    v.attached = false
+    expect(() => parseAttach(v, 'ios')).toThrow(UnexpectedOrcaResponse)
   })
 })

@@ -75,4 +75,5 @@ export {
   type OrcaEmuAvailability,
   type OrcaEmuBackend,
   type OrcaEmuDevice,
+  type OrcaEmuOrientation,
 } from './emulator.js'

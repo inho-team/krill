@@ -62,7 +62,7 @@ afterAll(async () => {
   tunnel?.close()
   if (!udid || !simName) return
   // 지우기 전에 대상을 출력하고, 접두어가 맞을 때만 지운다(udid는 가린다).
-  console.log(`정리 대상: ${simName} (udid ...${udid.slice(-4)})`)
+  console.log(`정리 대상: ${PREFIX}* 시험 기기`)
   try {
     await orcaEmulator.shutdown(conn, udid)
   } catch (e) {
