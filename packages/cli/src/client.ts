@@ -26,7 +26,8 @@ const OFF = 'krill 앱이 꺼져 있다. 앱을 켠 뒤 다시 실행한다.'
 const STRANGER = 'krill 앱이 꺼져 있는 것 같다(다른 프로그램이 답했다). 앱을 켠 뒤 다시 실행한다.'
 const SANDBOX = '샌드박스가 krill 접속을 막았다. 권한을 올려 같은 명령을 다시 실행한다.'
 // 다른 기기에 설치한 명령이 맥북의 krill에 붙을 때.
-const AWAY = '맥북의 krill에 연결되지 않는다. 맥북이 깨어 있고 krill이 켜져 있는지 확인한다.'
+const AWAY =
+  '맥북의 krill에 연결되지 않는다. 맥북이 깨어 있고 krill이 켜져 있는지, krill 설정에서 이 기기의 등록이 해제되지 않았는지 확인한다.'
 const AWAY_SANDBOX = `${AWAY} 샌드박스 안이면 권한을 올려 같은 명령을 다시 실행한다.`
 const REVOKED = '이 기기의 등록이 해제됐다. krill 설정에서 다시 설치한다.'
 const NO_REMOTE = '이 기기의 krill 접속 정보가 없거나 깨졌다. krill 설정에서 다시 설치한다.'

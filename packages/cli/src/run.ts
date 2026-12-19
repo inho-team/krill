@@ -164,6 +164,8 @@ export async function run(argv: string[], io: Io): Promise<0 | 1 | 2 | 3> {
     const message = group === 'session' ? MESSAGES.get(command ?? '') : undefined
     if (message) return await message(rest, io)
     if (group === 'terminal') return await terminal(command, rest, io)
+    if (group === 'browser' && io.env.KRILL_CONNECTION)
+      throw new CliError('브라우저 명령은 krill 앱이 있는 컴퓨터에서만 쓸 수 있다.')
     if (group === 'browser') return await browser(command, rest, io)
     if (group === 'ticket') await ticket(command, rest, io)
     else if (group === 'host') await host(command, rest, io)

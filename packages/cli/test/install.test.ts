@@ -414,3 +414,20 @@ test('접속 정보가 없거나 https가 아니면 다시 설치하게 한다',
   expect((await d.go('ticket', 'list')).err).toContain('다시 설치한다')
   expect(d.calls).toEqual([])
 })
+
+test('마지막 기기를 해제하면 문이 닫히므로, 연결되지 않을 때 해제됐을 수 있다고도 알린다', async () => {
+  const d = device()
+  await d.installed()
+  d.replies['/cli/v1/tickets'] = fails(netError('ECONNREFUSED'))
+  expect((await d.go('ticket', 'list')).err).toContain('등록이 해제되지 않았는지')
+})
+
+test('브라우저 명령은 다른 기기에서 묻지 않고 거절한다', async () => {
+  const d = device()
+  await d.installed()
+  const r = await d.go('browser', 'list')
+  expect(r.code).toBe(1)
+  expect(r.err).toContain('krill 앱이 있는 컴퓨터에서만')
+  expect(d.calls).toEqual([])
+  expect((await d.go('browser', '--help')).code).toBe(0)
+})
