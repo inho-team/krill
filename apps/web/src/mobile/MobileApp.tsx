@@ -5,6 +5,8 @@ import { useKrill, type KrillStore, type Tab, type WorktreeRef } from '../api/st
 import { Notices } from '../chrome/Notices.js'
 import { useI18n, type Lang } from '../i18n/index.js'
 import { NewTabSheet, Sheet, SheetItem, Group } from './NewTabSheet.js'
+import { useGit } from '../git/useGit.js'
+import { ChangesScreen } from './ChangesScreen.js'
 import { SessionScreen } from './SessionScreen.js'
 import { SpacesScreen } from './SpacesScreen.js'
 
@@ -23,7 +25,9 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
   const notices = useKrill(store, (s) => s.notices)
   const agents = useKrill(store, (s) => s.agents)
   const available = useKrill(store, (s) => s.agentsAvailable)
-  const [screen, setScreen] = useState<'spaces' | 'session'>('spaces')
+  const [screen, setScreen] = useState<'spaces' | 'session' | 'changes'>('spaces')
+  const selected = useKrill(store, (s) => s.selectedWorktree)
+  const git = useGit(store.client, screen === 'spaces' ? selected : undefined, { onError: store.notify })
   const [sheetFor, setSheetFor] = useState<WorktreeRef | undefined>()
   const [settings, setSettings] = useState(false)
 
@@ -66,12 +70,16 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
     >
       {inSession ? (
         <SessionScreen store={store} onBack={() => setScreen('spaces')} onNewTab={openSheet} renderTab={renderTab} />
+      ) : screen === 'changes' ? (
+        <ChangesScreen store={store} onBack={() => setScreen('spaces')} onOpened={() => setScreen('session')} />
       ) : (
         <SpacesScreen
           store={store}
           onOpen={() => setScreen('session')}
           onNewTab={setSheetFor}
           onSettings={() => setSettings(true)}
+          gitChanges={git.status?.changes.length ?? 0}
+          onGit={() => setScreen('changes')}
         />
       )}
       {sheetFor && (

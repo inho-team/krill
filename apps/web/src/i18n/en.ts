@@ -164,6 +164,8 @@ export const en = {
   'mobile.spaces': 'Spaces',
   'mobile.teams': 'Teams',
   'mobile.tickets': 'Tickets',
+  'mobile.changes': 'Changes',
+  'mobile.changeCount': '{n} changes',
   'mobile.back': 'Back',
   'mobile.more': 'More',
   'mobile.newTab': 'New tab',

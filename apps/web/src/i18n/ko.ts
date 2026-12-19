@@ -166,6 +166,8 @@ export const ko: Record<MessageKey, string> = {
   'mobile.spaces': '스페이스',
   'mobile.teams': '팀',
   'mobile.tickets': '티켓',
+  'mobile.changes': '변경 사항',
+  'mobile.changeCount': '변경 {n}개',
   'mobile.back': '뒤로',
   'mobile.more': '더보기',
   'mobile.newTab': '새 탭',

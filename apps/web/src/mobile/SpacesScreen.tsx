@@ -3,6 +3,7 @@ import { useKrill, type KrillStore, type WorktreeRef } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
 import {
   AgentIcon,
+  BranchIcon,
   DefaultBranchIcon,
   GearIcon,
   PlusIcon,
@@ -19,10 +20,13 @@ type Props = {
   /** 워크트리에 새 탭(시트)을 연다. */
   onNewTab(ref: WorktreeRef): void
   onSettings(): void
+  /** 고른 워크트리의 변경 수(Git 버튼 배지). */
+  gitChanges?: number
+  onGit?(): void
 }
 
 /** 모바일 Spaces 탭 화면(5.0.1·5.6절): 도움 필요·진행 중 묶음 → 기기 → 저장소 카드 → 워크트리 → 세션. */
-export function SpacesScreen({ store, onOpen, onNewTab, onSettings }: Props) {
+export function SpacesScreen({ store, onOpen, onNewTab, onSettings, gitChanges = 0, onGit }: Props) {
   const { t } = useI18n()
   const hosts = useKrill(store, (s) => s.hosts)
   const trees = useKrill(store, (s) => s.trees)
@@ -39,6 +43,34 @@ export function SpacesScreen({ store, onOpen, onNewTab, onSettings }: Props) {
     <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', position: 'relative' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '20px 20px 12px' }}>
         <h1 style={{ margin: 0, flex: 1, fontSize: 22, fontWeight: 600 }}>{t('mobile.spaces')}</h1>
+        {onGit && (
+          <IconButton label={t('git.badge', { n: gitChanges })} onClick={onGit} style={{ position: 'relative' }}>
+            <BranchIcon size={20} />
+            {gitChanges > 0 && (
+              <span
+                aria-hidden="true"
+                style={{
+                  position: 'absolute',
+                  top: 7,
+                  right: 6,
+                  minWidth: 15,
+                  height: 15,
+                  padding: '0 3px',
+                  boxSizing: 'border-box',
+                  borderRadius: 999,
+                  background: 'var(--accent)',
+                  color: '#1A1408',
+                  fontSize: 9.5,
+                  fontWeight: 700,
+                  lineHeight: '15px',
+                  textAlign: 'center',
+                }}
+              >
+                {gitChanges}
+              </span>
+            )}
+          </IconButton>
+        )}
         <IconButton label={t('mobile.settings')} onClick={onSettings}>
           <GearIcon size={19} />
         </IconButton>
