@@ -97,7 +97,7 @@ export class CliLookup {
       hosts,
       sessions: rows
         .filter((s) => (!q.worktree || s.worktreeId === q.worktree) && (!q.status || s.status === q.status))
-        .map(({ lastMessage: _, ...s }) => s),
+        .map(({ lastMessage: _lastMessage, ...s }) => s),
     }
   }
 

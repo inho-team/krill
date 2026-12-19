@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
-import { parseArgs, type ParseArgsConfig } from 'node:util'
 import {
+  CLI_SESSION_STATUSES,
   CliTicket,
   parseTicketKey,
   TICKET_KEY_PREFIX,
@@ -10,7 +10,9 @@ import {
   type TicketStatus,
 } from '@krill/protocol'
 import * as z from 'zod'
+import { args, flat, HelpAsked, json, text, UsageError } from './args.js'
 import { call, CliError } from './client.js'
+import { host, session, worktree } from './lookup.js'
 import { skillGuide, skillNames } from './skills.js'
 
 export type Io = {
@@ -18,14 +20,11 @@ export type Io = {
   err(s: string): void
   env: NodeJS.ProcessEnv
   home: string
+  /** 명령을 부른 폴더. */
+  cwd: string
   stdin(): Promise<string>
   fetch: typeof fetch
 }
-
-/** 잘못된 사용법(종료 코드 2). */
-class UsageError extends Error {}
-/** --help를 받았다(종료 코드 0). */
-class HelpAsked extends Error {}
 
 const isHelp = (s: string | undefined) => s === '--help' || s === '-h'
 
@@ -34,15 +33,17 @@ const USAGE = `사용법:
   krill ticket show KRL-12 [--json]
   krill ticket create --title "제목" [--body-file 파일|-] [--json]
   krill ticket update KRL-12 [--status 상태] [--link "PR #52"] [--json]
+  krill host list [--json]
+  krill worktree list [--host 기기] [--repo 저장소] [--json]
+  krill worktree current [--json]
+  krill session list [--host 기기] [--worktree ID] [--status ${CLI_SESSION_STATUSES.join('|')}] [--json]
+  krill session show <세션 ID> [--host 기기] [--json]
   krill skills list
   krill skills get <이름>
 `
 
 const One = z.object({ ticket: CliTicket })
 const Many = z.object({ tickets: z.array(CliTicket) })
-
-/** 한 줄 값. 줄바꿈으로 다른 줄을 흉내 내지 못하게 공백을 접는다. */
-const flat = (s: string) => s.replace(/\s+/g, ' ')
 
 const line = (t: CliTicket) => `${t.key}  ${t.status}  ${flat(t.title)}  ${t.assignee ?? '미배정'}\n`
 
@@ -55,24 +56,6 @@ const detail = (t: CliTicket) =>
     ...(t.link ? [`링크: ${flat(t.link)}`] : []),
     ...(t.body ? ['', t.body] : []),
   ].join('\n') + '\n'
-
-/** 옵션과 위치 인자를 읽는다. 위치 인자 수가 다르면 사용법 오류. */
-function args<T extends NonNullable<ParseArgsConfig['options']>>(argv: string[], options: T, count: number) {
-  let parsed
-  try {
-    parsed = parseArgs({
-      args: argv,
-      options: { ...options, help: { type: 'boolean', short: 'h' } as const },
-      allowPositionals: true,
-      strict: true,
-    })
-  } catch (e) {
-    throw new UsageError((e as Error).message)
-  }
-  if ((parsed.values as { help?: boolean }).help) throw new HelpAsked()
-  if (parsed.positionals.length !== count) throw new UsageError('인자 수가 맞지 않다.')
-  return parsed
-}
 
 function status(s: string | undefined): TicketStatus | undefined {
   if (s === undefined) return undefined
@@ -98,9 +81,6 @@ async function bodyText(path: string, io: Io): Promise<string> {
   if (!body.trim()) throw new CliError('본문이 비어 있어 티켓을 만들지 않았다.')
   return body
 }
-
-const json = { type: 'boolean' } as const
-const text = { type: 'string' } as const
 
 async function ticket(command: string | undefined, argv: string[], io: Io): Promise<void> {
   const show = (asJson: boolean | undefined, t: CliTicket, human: (t: CliTicket) => string) =>
@@ -164,6 +144,9 @@ export async function run(argv: string[], io: Io): Promise<0 | 1 | 2> {
   try {
     if (isHelp(group) || isHelp(command)) throw new HelpAsked()
     if (group === 'ticket') await ticket(command, rest, io)
+    else if (group === 'host') await host(command, rest, io)
+    else if (group === 'worktree') await worktree(command, rest, io)
+    else if (group === 'session') await session(command, rest, io)
     else if (group === 'skills') skills(command, rest, io)
     else throw new UsageError(group ? `모르는 명령: ${group}` : '명령이 필요하다.')
     return 0

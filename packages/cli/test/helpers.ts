@@ -1,7 +1,7 @@
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { CliTicket } from '@krill/protocol'
+import type { CliHost, CliHostReport, CliSessionDetail, CliTicket, CliWorktree } from '@krill/protocol'
 import type { Io } from '../src/run.js'
 
 export const TOKEN = 'cli-secret-token'
@@ -15,10 +15,48 @@ export const ticket: CliTicket = {
   link: 'PR #52',
   updatedAt: 1,
 }
+export const hostRow: CliHost = { id: 'h1', name: 'mac', isLocal: true, state: 'connected', appVersion: '1.4.310' }
+export const report: CliHostReport = { id: 'h1', name: 'mac' }
+export const worktree: CliWorktree = {
+  hostId: 'h1',
+  host: 'mac',
+  id: 'r1::/p/krill',
+  repo: 'krill',
+  name: '본체',
+  branch: 'main',
+  path: '/p/krill',
+  isMain: true,
+}
+export const session: CliSessionDetail = {
+  hostId: 'h1',
+  host: 'mac',
+  id: 's1',
+  kind: 'chat',
+  agent: 'claude',
+  status: 'working',
+  repo: 'krill',
+  workspace: '본체',
+  worktreeId: 'r1::/p/krill',
+  title: '조회 설계',
+  updatedAt: 1,
+  lastMessage: '첫 줄\n둘째 줄',
+}
+
+/** 서버가 경로마다 주는 응답. */
+export function replyFor(url: string, hasBody = false): unknown {
+  const { pathname } = new URL(url, 'http://x')
+  if (pathname.endsWith('/hosts')) return { hosts: [hostRow] }
+  if (pathname.endsWith('/worktrees/current')) return { worktree }
+  if (pathname.endsWith('/worktrees')) return { hosts: [report], worktrees: [worktree] }
+  if (pathname.includes('/sessions')) return { hosts: [report], sessions: [session] }
+  return pathname.endsWith('/tickets') && !hasBody ? { tickets: [ticket] } : { ticket }
+}
 export type Call = { method: string; url: string; auth: string | null; body: unknown }
 
 /** 임시 데이터 폴더와 가짜 서버로 명령을 돌린다. reply가 오류면 fetch가 던진다. */
-export function rig(opts: { reply?: unknown; status?: number; fail?: Error; noFile?: boolean; stdin?: string } = {}) {
+export function rig(
+  opts: { reply?: unknown; status?: number; fail?: Error; noFile?: boolean; stdin?: string; me?: string } = {},
+) {
   const dir = mkdtempSync(join(tmpdir(), 'krill cli-'))
   if (!opts.noFile)
     writeFileSync(join(dir, 'cli.json'), JSON.stringify({ v: 1, url: 'http://127.0.0.1:47800', token: TOKEN }))
@@ -28,8 +66,9 @@ export function rig(opts: { reply?: unknown; status?: number; fail?: Error; noFi
   const io: Io = {
     out: (s) => void (out += s),
     err: (s) => void (err += s),
-    env: { KRILL_USER_DATA: dir },
+    env: { KRILL_USER_DATA: dir, ...(opts.me === undefined ? {} : { ORCA_AGENT_SESSION_ID: opts.me }) },
     home: '/nonexistent',
+    cwd: '/p/krill/src',
     stdin: async () => opts.stdin ?? '',
     fetch: async (input, init) => {
       if (opts.fail) throw opts.fail
@@ -39,8 +78,7 @@ export function rig(opts: { reply?: unknown; status?: number; fail?: Error; noFi
         auth: new Headers(init?.headers).get('authorization'),
         body: init?.body ? JSON.parse(String(init.body)) : undefined,
       })
-      const reply =
-        opts.reply ?? (/\/tickets(\?|$)/.test(String(input)) && !init?.body ? { tickets: [ticket] } : { ticket })
+      const reply = opts.reply ?? replyFor(String(input), !!init?.body)
       return new Response(typeof reply === 'string' ? reply : JSON.stringify(reply), { status: opts.status ?? 200 })
     },
   }
