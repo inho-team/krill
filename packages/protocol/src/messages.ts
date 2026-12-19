@@ -3,6 +3,7 @@ import { agentClientMessages, type AgentServerMessage } from './agent.js'
 import type { RemoteServerMessage } from './remote.js'
 import type { TeamServerMessage } from './team.js'
 import type { TicketServerMessage } from './ticket.js'
+import type { WorkflowServerMessage } from './workflow.js'
 import { terminalClientMessages, type TerminalServerMessage } from './terminal.js'
 
 /** 화면 → 서버 */
@@ -11,4 +12,9 @@ export type ClientMessage = z.infer<typeof ClientMessage>
 
 /** 서버 → 화면 */
 export type ServerMessage =
-  TerminalServerMessage | AgentServerMessage | RemoteServerMessage | TeamServerMessage | TicketServerMessage
+  | TerminalServerMessage
+  | AgentServerMessage
+  | RemoteServerMessage
+  | TeamServerMessage
+  | TicketServerMessage
+  | WorkflowServerMessage
