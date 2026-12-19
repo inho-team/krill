@@ -1,11 +1,20 @@
-import { MemberInput, MemberPatch, TeamInput, TeamPatch, type ApiError } from '@krill/protocol'
+import {
+  MemberInput,
+  MemberPatch,
+  TeamInput,
+  TeamPatch,
+  TicketInput,
+  TicketPatch,
+  type ApiError,
+} from '@krill/protocol'
 import type { Context, Hono } from 'hono'
 import type * as z from 'zod'
 import { toApiError } from './http.js'
 import { TeamBadInput, TeamNotFound, type TeamsService } from './teams.js'
+import type { TicketsService } from './tickets.js'
 
-/** 팀·팀원 REST. 모두 바뀐 뒤 전체 스냅샷을 돌려준다. 폰(기기 쿠키)도 쓴다. */
-export function mountTeamsRoutes(app: Hono, teams: TeamsService): void {
+/** 팀·팀원·티켓 REST. 모두 바뀐 뒤 전체 스냅샷을 돌려준다. 폰(기기 쿠키)도 쓴다. */
+export function mountTeamsRoutes(app: Hono, teams: TeamsService, tickets: TicketsService): void {
   const run = async (c: Context, fn: () => unknown) => {
     try {
       return c.json((await fn()) as object)
@@ -29,4 +38,8 @@ export function mountTeamsRoutes(app: Hono, teams: TeamsService): void {
   app.post('/api/v1/members', (c) => run(c, async () => teams.createMember(await body(c, MemberInput))))
   app.patch('/api/v1/members/:id', (c) => run(c, async () => teams.patchMember(id(c), await body(c, MemberPatch))))
   app.delete('/api/v1/members/:id', (c) => run(c, () => teams.deleteMember(id(c))))
+  app.get('/api/v1/tickets', (c) => run(c, () => tickets.snapshot()))
+  app.post('/api/v1/tickets', (c) => run(c, async () => tickets.create(await body(c, TicketInput))))
+  app.patch('/api/v1/tickets/:id', (c) => run(c, async () => tickets.patch(id(c), await body(c, TicketPatch))))
+  app.delete('/api/v1/tickets/:id', (c) => run(c, () => tickets.delete(id(c))))
 }

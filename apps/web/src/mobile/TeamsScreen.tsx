@@ -213,10 +213,7 @@ export function TeamsScreen({ store, onOpen, onSettings, onTab }: Props) {
           ))}
         </div>
       </div>
-      <BottomTabs
-        active="teams"
-        onTab={(tab) => (tab === 'tickets' ? store.notify(new Error(t('next.title'))) : onTab(tab))}
-      />
+      <BottomTabs active="teams" onTab={onTab} />
       {editing && (
         <MemberSheet
           {...(editMember ? { member: editMember } : {})}

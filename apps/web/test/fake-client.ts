@@ -12,6 +12,7 @@ import type {
   ServerMessage,
   SettingsPatch,
   TeamsSnapshot,
+  TicketsSnapshot,
   TreeRepo,
 } from '@krill/protocol'
 import { DEFAULT_PERSONALITY, DEFAULT_SETTINGS, mergeSettings } from '@krill/protocol'
@@ -46,6 +47,9 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
   const teams: TeamsSnapshot = { teams: [], members: [] }
   let nextId = 0
   const snap = (): TeamsSnapshot => ({ teams: [...teams.teams], members: [...teams.members] })
+  const ticketCalls: string[] = []
+  const tickets: TicketsSnapshot = { tickets: [] }
+  const tsnap = (): TicketsSnapshot => ({ tickets: [...tickets.tickets] })
   const client: KrillClient = {
     listHosts: async () => state.hosts,
     tree: async (hostId) => {
@@ -190,6 +194,37 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
         return snap()
       },
     },
+    tickets: {
+      list: async () => tsnap(),
+      create: async (input) => {
+        ticketCalls.push(`createTicket:${JSON.stringify(input)}`)
+        const n = Math.max(0, ...tickets.tickets.map((t) => t.number)) + 1
+        tickets.tickets.push({
+          id: `ticket-${++nextId}`,
+          number: n,
+          body: '',
+          tag: '',
+          status: 'todo',
+          assigneeId: null,
+          link: '',
+          order: n,
+          createdAt: nextId,
+          updatedAt: nextId,
+          ...input,
+        })
+        return tsnap()
+      },
+      patch: async (id, p) => {
+        ticketCalls.push(`patchTicket:${id}:${JSON.stringify(p)}`)
+        tickets.tickets = tickets.tickets.map((t) => (t.id === id ? { ...t, ...p } : t))
+        return tsnap()
+      },
+      delete: async (id) => {
+        ticketCalls.push(`deleteTicket:${id}`)
+        tickets.tickets = tickets.tickets.filter((t) => t.id !== id)
+        return tsnap()
+      },
+    },
     usage: async (hostId, refresh) => {
       usageCalls.push(`${hostId}:${refresh ? 1 : 0}`)
       const u = ext.usage[hostId]
@@ -201,6 +236,8 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     client,
     teams,
     teamCalls,
+    tickets,
+    ticketCalls,
     settingsCalls,
     usageCalls,
     get settings() {

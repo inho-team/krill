@@ -12,6 +12,11 @@ import {
   type TeamInput,
   type TeamPatch,
   type TeamsSnapshot,
+  type Ticket,
+  type TicketInput,
+  type TicketPatch,
+  type TicketsSnapshot,
+  ticketPrompt,
   type TreeRepo,
 } from '@krill/protocol'
 import { useSyncExternalStore } from 'react'
@@ -75,6 +80,8 @@ export type KrillState = {
   /** 팀·팀원(krill 고유 상태, teams.changed). */
   teams: Team[]
   members: Member[]
+  /** 티켓(krill 고유 상태, tickets.changed). */
+  tickets: Ticket[]
 }
 
 let seq = 0
@@ -95,6 +102,7 @@ export function createKrillStore(client: KrillClient) {
     fits: {},
     teams: [],
     members: [],
+    tickets: [],
   }
   const listeners = new Set<() => void>()
   const set = (patch: Partial<KrillState>) => {
@@ -106,6 +114,16 @@ export function createKrillStore(client: KrillClient) {
   // 서버가 밀어 준 기기 목록이 처음 읽은 목록보다 새것이다.
   let hostsPushed = false
   let teamsPushed = false
+  let ticketsPushed = false
+  /** 티켓 바꾸기: 팀과 같이 돌아온 스냅샷을 건다. */
+  const ticketsCall = async (p: Promise<TicketsSnapshot>): Promise<void> => {
+    try {
+      set({ tickets: (await p).tickets })
+    } catch (e) {
+      notify(e)
+      throw e
+    }
+  }
   /** 팀·팀원 바꾸기: 돌아온 스냅샷을 바로 건다. 실패는 알리고 다시 던진다(대화상자가 닫히지 않게). */
   const teamsCall = async (p: Promise<TeamsSnapshot>): Promise<void> => {
     try {
@@ -153,6 +171,10 @@ export function createKrillStore(client: KrillClient) {
 
   const onMessage = (m: ServerMessage) => {
     switch (m.type) {
+      case 'tickets.changed':
+        ticketsPushed = true
+        set({ tickets: m.tickets })
+        break
       case 'teams.changed':
         teamsPushed = true
         set({ teams: m.teams, members: m.members })
@@ -256,6 +278,12 @@ export function createKrillStore(client: KrillClient) {
         .list()
         .then((snap) => {
           if (!teamsPushed) set({ teams: snap.teams, members: snap.members })
+        })
+        .catch(notify)
+      void client.tickets
+        .list()
+        .then((snap) => {
+          if (!ticketsPushed) set({ tickets: snap.tickets })
         })
         .catch(notify)
       return off
@@ -482,6 +510,22 @@ export function createKrillStore(client: KrillClient) {
     createMember: (input: MemberInput) => teamsCall(client.teams.createMember(input)),
     patchMember: (id: string, p: MemberPatch) => teamsCall(client.teams.patchMember(id, p)),
     deleteMember: (id: string) => teamsCall(client.teams.deleteMember(id)),
+    createTicket: (input: TicketInput) => ticketsCall(client.tickets.create(input)),
+    patchTicket: (id: string, p: TicketPatch) => ticketsCall(client.tickets.patch(id, p)),
+    deleteTicket: (id: string) => ticketsCall(client.tickets.delete(id)),
+    /**
+     * 담당 팀원에게 티켓을 시킨다: 팀원 탭을 열고 티켓 프롬프트를 보낸 뒤 In progress로 옮긴다.
+     * 살아 있는 세션이면 그 세션에, 없으면 새 세션(첫 메시지에 지시문)으로 간다.
+     */
+    startTicket: (id: string): 'started' | 'no-assignee' | 'no-worktree' | 'busy' => {
+      const t = state.tickets.find((x) => x.id === id)
+      if (!t?.assigneeId || !state.members.some((m) => m.id === t.assigneeId)) return 'no-assignee'
+      if (api.openMember(t.assigneeId) === 'no-worktree') return 'no-worktree'
+      // 팀원 탭이 첫 메시지로 세션을 만드는 중이면 프롬프트가 버려지니 알린다.
+      if (!state.activeTabId || !api.sendAgent(state.activeTabId, ticketPrompt(t))) return 'busy'
+      if (t.status !== 'progress') void api.patchTicket(id, { status: 'progress' }).catch(() => {})
+      return 'started'
+    },
     /** 돌고 있는 세션을 탭으로 연다(이미 열려 있으면 그 탭으로 간다). */
     attachAgent: (hostId: string, sessionId: string) => {
       const open = state.tabs.find((t) => t.kind === 'agent' && t.hostId === hostId && t.sessionId === sessionId)
@@ -576,14 +620,18 @@ export function createKrillStore(client: KrillClient) {
       return session
     },
     /** 보낸다. 세션이 아직 없으면 첫 메시지로 만든다. */
-    sendAgent: (tabId: string, text: string) => {
+    /** 보냈으면 true. 세션을 만드는 중이거나 탭을 모르면 false. */
+    sendAgent: (tabId: string, text: string): boolean => {
       const tab = agentTab(tabId)
-      if (!tab || tab.pendingText !== undefined) return
+      if (!tab || tab.pendingText !== undefined) return false
       if (tab.sessionId) {
         client.send({ v: 1, type: 'agent.send', hostId: tab.hostId, sessionId: tab.sessionId, text })
-        return
+        return true
       }
-      if (!tab.worktreeId) return notify(new Error('agent.create: 워크트리를 모른다'))
+      if (!tab.worktreeId) {
+        notify(new Error('agent.create: 워크트리를 모른다'))
+        return false
+      }
       const reqId = newId('req')
       const created = request(reqId)
       patchTab(tabId, { pendingText: text })
@@ -607,6 +655,7 @@ export function createKrillStore(client: KrillClient) {
           patchTab(tabId, { pendingText: undefined })
           notify(e)
         })
+      return true
     },
     stopAgent: (tabId: string) => {
       const tab = agentTab(tabId)

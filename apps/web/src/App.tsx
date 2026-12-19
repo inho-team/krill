@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import type { AgentStatus, WhoAmI } from '@krill/protocol'
+import type { AgentStatus, TicketStatus, WhoAmI } from '@krill/protocol'
 import { useKrill, type KrillStore, type Tab } from './api/store.js'
 import { AgentsPanel } from './chrome/AgentsPanel.js'
 import { MemberDialog } from './team/MemberDialog.js'
 import { TeamDialog } from './team/TeamDialog.js'
-import { PersonPlusIcon } from './theme/icons.js'
+import { KanbanIcon, PersonPlusIcon, PlusIcon } from './theme/icons.js'
 import { AddHostDialog } from './chrome/AddHostDialog.js'
 import { NoHosts } from './chrome/EmptyState.js'
 import { Header } from './chrome/Header.js'
 import { Notices } from './chrome/Notices.js'
-import { NextBundle, PanelTabs } from './chrome/PanelTabs.js'
+import { PanelTabs } from './chrome/PanelTabs.js'
 import { RemoteDialog } from './chrome/RemoteDialog.js'
 import { SpacesTree } from './chrome/SpacesTree.js'
 import { StatusBar } from './chrome/StatusBar.js'
@@ -22,6 +22,9 @@ import { primaryUsage } from './settings/appearance.js'
 import { SettingsDialog, type SettingsSection } from './settings/SettingsDialog.js'
 import { useKrillSettings } from './settings/SettingsProvider.js'
 import { NewTabMenu } from './terminal/NewTabMenu.js'
+import { KanbanDialog } from './ticket/KanbanDialog.js'
+import { TicketDialog } from './ticket/TicketDialog.js'
+import { TicketsPanel } from './ticket/TicketsPanel.js'
 
 export type AppProps = {
   store: KrillStore
@@ -108,6 +111,17 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   const [editing, setEditing] = useState<string>()
   /** 팀 대화상자: 'new' 또는 팀 id. */
   const [teamAt, setTeamAt] = useState<string>()
+  const tickets = useKrill(store, (s) => s.tickets)
+  /** 티켓 대화상자: 티켓 id, 또는 새 티켓의 처음 상태. */
+  const [ticketAt, setTicketAt] = useState<{ id?: string; status?: TicketStatus }>()
+  const [board, setBoard] = useState(false)
+  const startTicket = (id: string) => {
+    const r = store.startTicket(id)
+    if (r === 'no-assignee') store.notify(new Error(t('ticket.noAssignee')))
+    else if (r === 'busy') store.notify(new Error(t('ticket.busy')))
+    else if (r === 'no-worktree') store.notify(new Error(t('menu.noWorktree')))
+    else setBoard(false)
+  }
   const spaces = useMemo(
     () =>
       hosts.flatMap((h) =>
@@ -345,7 +359,11 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         >
           <PanelTabs<'tickets' | 'files' | 'git'>
             tabs={[
-              { id: 'tickets', label: t('right.tickets') },
+              {
+                id: 'tickets',
+                label: t('right.tickets'),
+                count: tickets.filter((k) => k.status !== 'done').length || undefined,
+              },
               { id: 'files', label: t('right.files') },
               {
                 id: 'git',
@@ -356,7 +374,33 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
             active={rightTab}
             onPick={setRightTab}
             right={
-              rightTab === 'files' ? (
+              rightTab === 'tickets' ? (
+                <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                  {[
+                    { label: t('ticket.board'), icon: <KanbanIcon size={15} />, onClick: () => setBoard(true) },
+                    { label: t('ticket.new'), icon: <PlusIcon size={15} />, onClick: () => setTicketAt({}) },
+                  ].map((b) => (
+                    <button
+                      key={b.label}
+                      aria-label={b.label}
+                      title={b.label}
+                      onClick={b.onClick}
+                      style={{
+                        width: 28,
+                        height: 26,
+                        borderRadius: 6,
+                        border: '1px solid var(--line2)',
+                        color: 'var(--text3)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      {b.icon}
+                    </button>
+                  ))}
+                </span>
+              ) : rightTab === 'files' ? (
                 <span style={{ display: 'flex', alignItems: 'center' }}>
                   <button
                     aria-label={t('files.new')}
@@ -403,7 +447,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               onOpenDiff={(path, staged) => selected && store.openFile(selected, path, { staged })}
             />
           ) : (
-            <NextBundle body={t('next.panel')} />
+            <TicketsPanel tickets={tickets} members={members} agents={agents} onOpen={(id) => setTicketAt({ id })} />
           )}
         </aside>
       </div>
@@ -434,6 +478,32 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
             setEditing(undefined)
             openSettings('ai')
           }}
+        />
+      )}
+      {board && (
+        <KanbanDialog
+          tickets={tickets}
+          members={members}
+          agents={agents}
+          onMove={(id, status, order) => void store.patchTicket(id, { status, order }).catch(() => {})}
+          onOpen={(id) => setTicketAt({ id })}
+          onNew={(status) => setTicketAt({ status })}
+          onClose={() => setBoard(false)}
+        />
+      )}
+      {ticketAt && (
+        <TicketDialog
+          key={ticketAt.id ?? 'new'}
+          {...(ticketAt.id && tickets.find((k) => k.id === ticketAt.id)
+            ? { ticket: tickets.find((k) => k.id === ticketAt.id)! }
+            : {})}
+          {...(ticketAt.status ? { status: ticketAt.status } : {})}
+          gone={!!ticketAt.id && !tickets.some((k) => k.id === ticketAt.id)}
+          members={members}
+          onSave={(d) => (ticketAt.id ? store.patchTicket(ticketAt.id, d) : store.createTicket(d))}
+          onDelete={() => (ticketAt.id ? store.deleteTicket(ticketAt.id) : Promise.resolve())}
+          onStart={() => ticketAt.id && startTicket(ticketAt.id)}
+          onClose={() => setTicketAt(undefined)}
         />
       )}
       {teamAt && (

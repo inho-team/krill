@@ -13,6 +13,7 @@ import {
 import type { Context, Hono, MiddlewareHandler } from 'hono'
 import { cookieValue, createApi } from './http.js'
 import type { TeamsService } from './teams.js'
+import type { TicketsService } from './tickets.js'
 import type { HostsService } from './hosts-service.js'
 import { ClaimRefused, type RemoteAccess } from './remote.js'
 import type { Store } from './store.js'
@@ -44,6 +45,7 @@ export type ExternalOptions = {
   tailscale: Tailscale
   hosts: HostsService
   teams: TeamsService
+  tickets: TicketsService
   /** 외부 포트용 WebSocket 처리기를 만든다(기기 쿠키 인증, 외부 출처만). */
   createWs(authorize: (req: IncomingMessage) => WsIdentity | undefined, origins: () => string[]): WsHandler
   /** 외부 로컬 포트. 기본 47801, 0이면 빈 포트. */
@@ -153,6 +155,7 @@ export class ExternalAccess {
       log: this.opts.log,
       store: this.opts.store,
       teams: this.opts.teams,
+      tickets: this.opts.tickets,
       before: (a: Hono) => {
         // 폰은 orca 기기를 더하거나 지우지 못한다(설정은 맥 창에서만).
         // git 동작(/api/v1/hosts/:id/git/*)은 막지 않는다(모바일 Changes 화면).
