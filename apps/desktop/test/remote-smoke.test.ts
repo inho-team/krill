@@ -114,7 +114,12 @@ test('원격 모드: 창을 닫으면 숨기고, 다시 켜면 저장한 주소�
   await expect
     .poll(() => app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => w.isVisible())))
     .toEqual([false])
+  const proc = app!.process()
+  const exited = proc.exitCode !== null ? Promise.resolve() : new Promise((r) => proc.once('exit', r))
   await app!.close()
+  await exited
+  // Windows는 보조 프로세스가 단일 인스턴스 잠금을 조금 늦게 푼다.
+  if (process.platform === 'win32') await new Promise((r) => setTimeout(r, 5000))
   app = await launch()
   const again = await app.firstWindow()
   await again.waitForSelector('header', { timeout: 20_000 })
