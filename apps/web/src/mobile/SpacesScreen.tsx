@@ -137,6 +137,7 @@ export function SpacesScreen({ store, onOpen, onNewTab, onSettings }: Props) {
                       {wt.terminals.map((term) => (
                         <button
                           key={term.id}
+                          data-terminal-id={term.id}
                           onClick={() => {
                             store.selectWorktree(ref)
                             store.attachTerminal(host.id, term.id, term.title || 'zsh')

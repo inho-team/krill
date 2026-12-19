@@ -3,7 +3,7 @@ import { PhoneFit, type FitEvent } from '../src/phone-fit.js'
 
 type Call = { handle: string; size: unknown }
 
-function setup(settings = { keepPhoneSize: false, restoreMinutes: 5 }) {
+function setup(settings = { keepPhoneSize: false, restoreMinutes: 5 }, minuteMs?: number) {
   const calls: Call[] = []
   const events: FitEvent[] = []
   const fit = new PhoneFit({
@@ -15,6 +15,7 @@ function setup(settings = { keepPhoneSize: false, restoreMinutes: 5 }) {
     },
     settings: () => settings,
     log: () => {},
+    ...(minuteMs ? { minuteMs } : {}),
   })
   fit.on('fit', (e: FitEvent) => events.push(e))
   return { fit, calls, events, settings }
@@ -98,4 +99,14 @@ test('close restores phone-fit terminals', async () => {
       .map((c) => c.handle)
       .sort(),
   ).toEqual(['t1', 't2'])
+})
+
+test('restore delay uses minute length option', async () => {
+  const { fit, calls } = setup({ keepPhoneSize: false, restoreMinutes: 2 }, 1000)
+  await fit.attach(phoneA, 'h', 't1', { cols: 40, rows: 20 })
+  fit.detach(phoneA, 'h', 't1')
+  await vi.advanceTimersByTimeAsync(1999)
+  expect(calls.filter((c) => c.size === 'restore')).toHaveLength(0)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(calls.filter((c) => c.size === 'restore')).toHaveLength(1)
 })

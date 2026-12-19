@@ -32,6 +32,8 @@ export type KrillServerOptions = {
   externalPort?: number
   /** tailscale CLI 실행기. 기본은 이 컴퓨터의 CLI, null이면 없음. */
   tailscale?: TailscaleExec | null
+  /** 폰 크기 복원 지연의 1분 길이(ms). e2e에서 줄인다. */
+  phoneMinuteMs?: number
 }
 
 export type KrillServer = { url: string; port: number; close(): Promise<void> }
@@ -75,6 +77,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
       deps.resizeForClient(hosts.connection(hostId), terminalId, PHONE_CLIENT_ID, size),
     settings: () => phoneSettings(store),
     log,
+    ...(opts.phoneMinuteMs ? { minuteMs: opts.phoneMinuteMs } : {}),
   })
   const app = createApi(hosts, { auth: sessionTokenApiAuth(opts.sessionToken), log })
   const remote = new RemoteAccess(store)

@@ -13,7 +13,7 @@ import {
 } from '../../../packages/orca-client/conformance/scratch.js'
 import { startKrillServer } from '../../../packages/server/src/index.js'
 import { realOrcaDeps } from '../../../packages/server/src/orca-deps.js'
-import { E2E_PORT, E2E_TOKEN } from './real-env.js'
+import { E2E_EXT_PORT, E2E_PHONE_MINUTE_MS, E2E_PORT, E2E_TOKEN } from './real-env.js'
 
 const hostName = process.env.KRILL_E2E_HOST
 if (!hostName) throw new Error('KRILL_E2E_HOST가 없다.')
@@ -31,6 +31,11 @@ const server = await startKrillServer({
   port: E2E_PORT,
   webRoot: fileURLToPath(new URL('../dist', import.meta.url)),
   log: () => {},
+  externalPort: E2E_EXT_PORT,
+  phoneMinuteMs: E2E_PHONE_MINUTE_MS,
+  // 가짜 tailscale: 상태만 답하고 serve는 아무것도 하지 않는다(실 Tailscale을 건드리지 않는다).
+  tailscale: async (args) =>
+    args[0] === 'status' ? JSON.stringify({ Self: { DNSName: 'krill-e2e.example.ts.net.' } }) : '',
   orca: {
     ...real,
     // 적합성 시험 연결의 클라이언트 키를 그대로 쓴다.
@@ -58,6 +63,12 @@ await fetch(`${server.url}/api/v1/hosts/local`, {
   method: 'POST',
   headers: { authorization: `Bearer ${E2E_TOKEN}`, 'content-type': 'application/json' },
   body: JSON.stringify({ name: 'E2E' }),
+})
+// 외부 접속을 켜고 복원 지연을 가장 짧게(1분 = 2초) 둔다.
+await fetch(`${server.url}/api/v1/remote`, {
+  method: 'PATCH',
+  headers: { authorization: `Bearer ${E2E_TOKEN}`, 'content-type': 'application/json' },
+  body: JSON.stringify({ enabled: true, restoreMinutes: 1 }),
 })
 console.log(`e2e 서버 준비: ${server.url}`)
 

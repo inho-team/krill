@@ -24,6 +24,8 @@ export type PhoneFitOptions = {
   resize(hostId: string, terminalId: string, size: Size | 'restore'): Promise<FitResult>
   settings(): { keepPhoneSize: boolean; restoreMinutes: number }
   log(line: string): void
+  /** 복원 지연의 1분 길이(ms). 시험에서 짧게 줄인다. 기본 60000. */
+  minuteMs?: number
 }
 
 type Entry = {
@@ -76,7 +78,7 @@ export class PhoneFit extends EventEmitter {
     if (!e?.viewers.delete(viewer) || e.viewers.size > 0) return
     const { keepPhoneSize, restoreMinutes } = this.opts.settings()
     if (keepPhoneSize) return this.emitState(e)
-    const delay = restoreMinutes * 60_000
+    const delay = restoreMinutes * (this.opts.minuteMs ?? 60_000)
     e.restoreAt = Date.now() + delay
     e.timer = setTimeout(() => void this.restore(e.hostId, e.terminalId), delay)
     this.emitState(e)
