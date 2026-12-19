@@ -21,6 +21,7 @@ import { ClaimRefused, type RemoteAccess } from './remote.js'
 import type { Store } from './store.js'
 import type { Tailscale } from './tailscale.js'
 import type { WsIdentity } from './ws.js'
+import { mountPushRoutes, type PushService } from './push.js'
 
 const COOKIE = 'krill_device'
 const YEAR = 365 * 24 * 3600
@@ -50,6 +51,7 @@ export type ExternalOptions = {
   tickets: TicketsService
   workflows: WorkflowsService
   runner: WorkflowRunner
+  push?: PushService
   /** 외부 포트용 WebSocket 처리기를 만든다(기기 쿠키 인증, 외부 출처만). */
   createWs(authorize: (req: IncomingMessage) => WsIdentity | undefined, origins: () => string[]): WsHandler
   /** 외부 로컬 포트. 기본 47801, 0이면 빈 포트. */
@@ -186,6 +188,7 @@ export class ExternalAccess {
       },
     })
     app.get('/api/v1/whoami', (c) => c.json(this.who(this.device(c)!.name)))
+    if (this.opts.push) mountPushRoutes(app, this.opts.push, (c) => this.device(c)!.id)
     if (this.opts.webRoot) {
       // 설치한 앱(PWA)이 새 빌드를 바로 받도록 서비스 워커·매니페스트는 매번 확인하게 한다.
       // 화면 껍데기(HTML, SPA 대체 응답 포함)도 HTTP 캐시에 남지 않게 한다.

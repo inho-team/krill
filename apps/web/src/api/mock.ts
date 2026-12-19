@@ -317,6 +317,9 @@ function mockWorkflows(members: Member[]): WorkflowsSnapshot {
 }
 
 /** device=true면 등록한 폰처럼 보인다(?mock=1&device=1). */
+/** 가짜 VAPID 공개키(65바이트). */
+const MOCK_VAPID = 'B' + 'A'.repeat(86)
+
 export function createMockClient(device = false): KrillClient {
   const listeners = new Set<(m: ServerMessage) => void>()
   let n = 10
@@ -346,11 +349,19 @@ export function createMockClient(device = false): KrillClient {
   }
   let devices: DeviceSummary[] = [{ id: 'd1', name: 'iPhone', createdAt: 1, lastSeenAt: 1 }]
   const emit = (m: ServerMessage) => setTimeout(() => listeners.forEach((l) => l(m)), 0)
+  let pushOn = false
   return {
     ...createMockGit(),
     settings: {
       get: async () => settings,
       patch: async (p) => (settings = mergeSettings(settings, p)),
+    },
+    push: {
+      // 가짜 API: 구독만 기억한다(실제 푸시는 보내지 않는다).
+      status: async () => ({ publicKey: MOCK_VAPID, subscribed: pushOn }),
+      subscribe: async () => ({ publicKey: MOCK_VAPID, subscribed: (pushOn = true) }),
+      unsubscribe: async () => ({ publicKey: MOCK_VAPID, subscribed: (pushOn = false) }),
+      test: async () => {},
     },
     usage: async (hostId) => mockUsage(hostId),
     workflows: {

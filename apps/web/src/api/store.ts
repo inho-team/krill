@@ -1,5 +1,6 @@
 import {
   memberSession,
+  type Alert,
   type AgentItem,
   type AgentModel,
   type AgentSummary,
@@ -102,6 +103,7 @@ const newId = (p: string) => `${p}-${++seq}`
 const REATTACH_DELAYS = [1000, 2000, 5000, 10000, 30000]
 
 export function createKrillStore(client: KrillClient) {
+  const alertSubs = new Set<(a: Alert) => void>()
   let state: KrillState = {
     hosts: [],
     trees: {},
@@ -203,6 +205,9 @@ export function createKrillStore(client: KrillClient) {
       case 'workflows.changed':
         workflowsPushed = true
         set({ workflows: m.workflows, runs: m.runs })
+        break
+      case 'alert':
+        for (const cb of Array.from(alertSubs)) cb(m.alert)
         break
       case 'workflow.notice':
         set({ notices: [...state.notices, { id: newId('n'), message: m.text }] })
@@ -780,6 +785,11 @@ export function createKrillStore(client: KrillClient) {
         .catch(notify)
     },
     dismissNotice: (id: string) => set({ notices: state.notices.filter((n) => n.id !== id) }),
+    /** 서버 알림(원격 데스크톱이 OS 알림으로 띄운다). 구독을 푸는 함수를 돌려준다. */
+    onAlert: (cb: (a: Alert) => void) => {
+      alertSubs.add(cb)
+      return () => void alertSubs.delete(cb)
+    },
     notify,
     addHost: async (name: string, code: string) => {
       await client.addHost(name, code)

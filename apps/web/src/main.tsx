@@ -1,4 +1,4 @@
-import type { WhoAmI } from '@krill/protocol'
+import { alertText, type WhoAmI } from '@krill/protocol'
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App.js'
@@ -86,6 +86,7 @@ function Root() {
         <PairScreen
           code={params.get('code') ?? ''}
           installHint={isIOS(navigator.userAgent, navigator.maxTouchPoints) && !isStandalone()}
+          computer={window.krill?.remote === true}
           claim={(code, name) => claimDevice(code, name)}
           onDone={(who) => {
             // 등록 코드는 일회용이라 주소창에서 지운다.
@@ -118,6 +119,15 @@ function Shell({ store, who, lang, onLang }: { store: KrillStore; who: WhoAmI; l
   useEffect(() => {
     if (location.pathname === '/pair') history.replaceState(null, '', '/')
   }, [])
+  // 원격 데스크톱(Windows)은 서버 알림을 이 화면 언어로 OS 알림에 띄운다.
+  useEffect(() => {
+    const notify = window.krill?.notify
+    if (!notify) return
+    return store.onAlert((a) => {
+      const text = alertText(lang, a)
+      notify(text.title, text.body, a.tag)
+    })
+  }, [store, lang])
   if (mobile) {
     const note = phone
       ? who.keepPhoneSize
@@ -171,7 +181,13 @@ function Shell({ store, who, lang, onLang }: { store: KrillStore; who: WhoAmI; l
 
 // 폰에서 연 빌드는 홈 화면 앱(PWA)으로 설치할 수 있게 서비스 워커를 둔다.
 if (
-  shouldRegister({ token: !!sessionToken(), mock, dev: import.meta.env.DEV, supported: 'serviceWorker' in navigator })
+  shouldRegister({
+    token: !!sessionToken(),
+    mock,
+    dev: import.meta.env.DEV,
+    remote: window.krill?.remote === true,
+    supported: 'serviceWorker' in navigator,
+  })
 )
   addEventListener('load', registerServiceWorker)
 

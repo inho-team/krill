@@ -158,7 +158,7 @@ orca 클라이언트 코드를 가져와 Node로 (1) 맥북 orca 앱(로컬), (2
 Windows용 krill 데스크톱, Git·Files 패널, 팀·팀원과 Needs you, 티켓·칸반, 워크플로우, 웹 푸시, Cloudflare 공개, 설정 전체, 브라우저 탭.
 
 - PWA(홈 화면 설치, Tailscale 외부 주소): B4 다음에 한다(사용자 결정 2026-12-19, [B5 PWA 설계](2026-12-19-krill-b5-pwa-design.md), 결과 [17](../../analysis/17-b5-pwa.md)).
-- 에이전트용 `krill` 명령·스킬: orca 스킬을 단계적으로 대체한다. 첫 조각은 티켓이다(사용자 결정 2026-12-19, [설계](2026-12-19-krill-cli-tickets-design.md), 결과 [19](../../analysis/19-c1-cli-tickets.md)).
+- 에이전트용 `krill` 명령·스킬: orca 스킬을 단계적으로 대체한다. 첫 조각은 티켓이다(사용자 결정 2026-12-19, [설계](2026-12-19-krill-cli-tickets-design.md), 결과 [21](../../analysis/21-c1-cli-tickets.md)).
 
 ## 8. 저장소 구성(제안)
 

@@ -1,4 +1,5 @@
-# krill 데스크톱 설치본(macOS). 서명은 지금은 adhoc(package.json dist 스크립트의 codesign --sign -).
+# krill 데스크톱 설치본. macOS 서명은 지금은 adhoc(package.json dist 스크립트의 codesign --sign -).
+# Windows는 맥북 krill에 붙는 원격 창이다(서명 없음, dist:win).
 appId: dev.krill.desktop
 productName: krill
 directories:
@@ -14,13 +15,27 @@ extraResources:
     to: web
   - from: assets
     to: assets
-  - from: out/cli
-    to: cli
 mac:
   target: dir
+  # krill 명령은 서버를 품은 맥 앱에만 넣는다(Windows는 원격 창).
+  extraResources:
+    - from: out/cli
+      to: cli
   icon: build/icon.icns
   category: public.app-category.developer-tools
   identity: null
   extendInfo:
     LSUIElement: false
+win:
+  target:
+    - target: zip
+      arch: [x64]
+    - target: nsis
+      arch: [x64]
+  icon: build/icon.png
+  artifactName: krill-${version}-win-${arch}.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
 npmRebuild: false

@@ -16,6 +16,7 @@ afterEach(async () => {
   close = undefined
 })
 
+const pushed: string[] = []
 async function start(tailscale: 'ok' | 'missing' = 'ok', webRoot?: string) {
   const runs: string[][] = []
   const fake = fakeOrca()
@@ -26,6 +27,10 @@ async function start(tailscale: 'ok' | 'missing' = 'ok', webRoot?: string) {
     externalPort: 0,
     ...(webRoot ? { webRoot } : {}),
     orca: fake.deps,
+    pushFetch: (async (url: string) => {
+      pushed.push(url)
+      return new Response(null, { status: 201 })
+    }) as unknown as typeof fetch,
     log: () => {},
     tailscale:
       tailscale === 'missing'
@@ -351,4 +356,42 @@ test('phone can create teams, members and tickets and move tickets', async () =>
   expect(((await moved.json()) as { tickets: { status: string }[] }).tickets[0]!.status).toBe('review')
   const wf = await post('/api/v1/workflows/ensure', { scope: 'member', ownerId: m.members[0]!.id })
   expect(((await wf.json()) as { workflows: { name: string }[] }).workflows[0]!.name).toBe('Personal routine')
+})
+
+test('폰은 푸시를 구독하고 시험 알림을 받으며, 기기를 해제하면 구독도 지운다', async () => {
+  const { createECDH } = await import('node:crypto')
+  const t = await start()
+  const { port } = await t.enable()
+  const ext = `http://127.0.0.1:${port}`
+  expect((await fetch(`${ext}/api/v1/push`)).status).toBe(401)
+  const { cookie } = await pair(t, ext)
+  const h = { cookie, 'content-type': 'application/json' }
+  const s0 = (await (await fetch(`${ext}/api/v1/push`, { headers: h })).json()) as {
+    publicKey: string
+    subscribed: boolean
+  }
+  expect(s0.subscribed).toBe(false)
+  expect(Buffer.from(s0.publicKey, 'base64url').length).toBe(65)
+  expect((await fetch(`${ext}/api/v1/push/test`, { method: 'POST', headers: h })).status).toBe(400)
+  const e = createECDH('prime256v1')
+  e.generateKeys()
+  const body = {
+    endpoint: 'https://push.test/abc',
+    keys: { p256dh: e.getPublicKey().toString('base64url'), auth: Buffer.alloc(16, 1).toString('base64url') },
+    lang: 'ko',
+  }
+  expect((await fetch(`${ext}/api/v1/push/subscribe`, { method: 'POST', headers: h, body: '{}' })).status).toBe(400)
+  const s1 = await fetch(`${ext}/api/v1/push/subscribe`, { method: 'POST', headers: h, body: JSON.stringify(body) })
+  expect(await s1.json()).toMatchObject({ subscribed: true })
+  pushed.length = 0
+  expect((await fetch(`${ext}/api/v1/push/test`, { method: 'POST', headers: h })).status).toBe(200)
+  expect(pushed).toEqual(['https://push.test/abc'])
+  // 맥 창(세션 토큰)에는 폰 푸시 경로가 없다.
+  expect((await t.local('/api/v1/push')).status).toBe(404)
+  const [d] = (await (await t.local('/api/v1/devices')).json()) as { id: string }[]
+  await t.local(`/api/v1/devices/${d!.id}`, { method: 'DELETE' })
+  pushed.length = 0
+  const { cookie: c2 } = await pair(t, ext)
+  const s2 = (await (await fetch(`${ext}/api/v1/push`, { headers: { cookie: c2 } })).json()) as { subscribed: boolean }
+  expect(s2.subscribed).toBe(false)
 })

@@ -520,7 +520,7 @@ function Notifications() {
           onChange={(v) => void patch({ notify: { [k]: v } })}
         />
       ))}
-      <span style={{ fontSize: 12, color: 'var(--muted)' }}>{t('settings.laterNote')}</span>
+      <span style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.5 }}>{t('settings.notify.where')}</span>
     </div>
   )
 }
