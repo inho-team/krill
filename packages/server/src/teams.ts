@@ -79,6 +79,7 @@ export class TeamsService extends EventEmitter {
     this.team(id)
     this.teams = this.teams.filter((t) => t.id !== id)
     this.store.deleteDoc('team', id)
+    this.emit('teamDeleted', id)
     return this.changed()
   }
 
@@ -157,7 +158,7 @@ export class TeamsService extends EventEmitter {
     if (leadId !== null && !ids.includes(leadId)) throw new TeamBadInput('팀장은 팀원 중에서 고른다.')
   }
 
-  private team(id: string): Team {
+  team(id: string): Team {
     const t = this.teams.find((x) => x.id === id)
     if (!t) throw new TeamNotFound('팀', id)
     return t

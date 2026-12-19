@@ -16,6 +16,11 @@ import {
   type TicketInput,
   type TicketPatch,
   type TicketsSnapshot,
+  type Workflow,
+  type WorkflowInput,
+  type WorkflowRun,
+  type WorkflowScope,
+  type WorkflowsSnapshot,
   ticketPrompt,
   type TreeRepo,
 } from '@krill/protocol'
@@ -82,6 +87,11 @@ export type KrillState = {
   members: Member[]
   /** 티켓(krill 고유 상태, tickets.changed). */
   tickets: Ticket[]
+  /** 워크플로우와 실행 기록(workflows.changed). */
+  workflows: Workflow[]
+  runs: WorkflowRun[]
+  /** 열린 워크플로우 편집기. */
+  editor: { workflowId: string } | null
 }
 
 let seq = 0
@@ -103,6 +113,9 @@ export function createKrillStore(client: KrillClient) {
     teams: [],
     members: [],
     tickets: [],
+    workflows: [],
+    runs: [],
+    editor: null,
   }
   const listeners = new Set<() => void>()
   const set = (patch: Partial<KrillState>) => {
@@ -115,6 +128,18 @@ export function createKrillStore(client: KrillClient) {
   let hostsPushed = false
   let teamsPushed = false
   let ticketsPushed = false
+  let workflowsPushed = false
+  /** 워크플로우 바꾸기: 돌아온 스냅샷을 건다. 실패는 알리고 다시 던진다. */
+  const flowsCall = async (p: Promise<WorkflowsSnapshot>): Promise<WorkflowsSnapshot> => {
+    try {
+      const snap = await p
+      set({ workflows: snap.workflows, runs: snap.runs })
+      return snap
+    } catch (e) {
+      notify(e)
+      throw e
+    }
+  }
   /** 티켓 바꾸기: 팀과 같이 돌아온 스냅샷을 건다. */
   const ticketsCall = async (p: Promise<TicketsSnapshot>): Promise<void> => {
     try {
@@ -174,6 +199,13 @@ export function createKrillStore(client: KrillClient) {
       case 'tickets.changed':
         ticketsPushed = true
         set({ tickets: m.tickets })
+        break
+      case 'workflows.changed':
+        workflowsPushed = true
+        set({ workflows: m.workflows, runs: m.runs })
+        break
+      case 'workflow.notice':
+        set({ notices: [...state.notices, { id: newId('n'), message: m.text }] })
         break
       case 'teams.changed':
         teamsPushed = true
@@ -284,6 +316,12 @@ export function createKrillStore(client: KrillClient) {
         .list()
         .then((snap) => {
           if (!ticketsPushed) set({ tickets: snap.tickets })
+        })
+        .catch(notify)
+      void client.workflows
+        .list()
+        .then((snap) => {
+          if (!workflowsPushed) set({ workflows: snap.workflows, runs: snap.runs })
         })
         .catch(notify)
       return off
@@ -513,6 +551,22 @@ export function createKrillStore(client: KrillClient) {
     createTicket: (input: TicketInput) => ticketsCall(client.tickets.create(input)),
     patchTicket: (id: string, p: TicketPatch) => ticketsCall(client.tickets.patch(id, p)),
     deleteTicket: (id: string) => ticketsCall(client.tickets.delete(id)),
+    /** 주인의 워크플로우를 (없으면 틀로) 만들고 id를 돌려준다. */
+    ensureWorkflow: async (scope: WorkflowScope, ownerId: string): Promise<string | undefined> => {
+      const snap = await flowsCall(client.workflows.ensure(scope, ownerId))
+      return snap.workflows.find((w) => w.scope === scope && w.ownerId === ownerId)?.id
+    },
+    /** 워크플로우 편집기를 연다. */
+    openWorkflow: async (scope: WorkflowScope, ownerId: string): Promise<void> => {
+      const id = await api.ensureWorkflow(scope, ownerId)
+      if (id) set({ editor: { workflowId: id } })
+    },
+    closeWorkflow: () => set({ editor: null }),
+    saveWorkflow: (id: string, input: WorkflowInput) => flowsCall(client.workflows.save(id, input)).then(() => {}),
+    setWorkflowOn: (id: string, on: boolean) => flowsCall(client.workflows.setOn(id, on)).then(() => {}),
+    runWorkflow: (id: string) => flowsCall(client.workflows.run(id)).then(() => {}),
+    decideRun: (runId: string, option: string) => flowsCall(client.workflows.decide(runId, option)).then(() => {}),
+    cancelRun: (runId: string) => flowsCall(client.workflows.cancel(runId)).then(() => {}),
     /**
      * 담당 팀원에게 티켓을 시킨다: 팀원 탭을 열고 티켓 프롬프트를 보낸 뒤 In progress로 옮긴다.
      * 살아 있는 세션이면 그 세션에, 없으면 새 세션(첫 메시지에 지시문)으로 간다.

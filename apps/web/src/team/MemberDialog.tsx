@@ -29,10 +29,21 @@ type Props = {
   onDelete(): Promise<void>
   onClose(): void
   onConnectEngine(): void
+  /** 이 팀원의 워크플로우를 연다(있는 팀원만). */
+  onWorkflow?(): void
 }
 
 /** 팀원 설정(시안 4.6절). 역할 입력과 팀 칩(여러 팀)은 시안에 없어 더했다(Q8). */
-export function MemberDialog({ member, teams, memberTeams, onSave, onDelete, onClose, onConnectEngine }: Props) {
+export function MemberDialog({
+  member,
+  teams,
+  memberTeams,
+  onSave,
+  onDelete,
+  onClose,
+  onConnectEngine,
+  onWorkflow,
+}: Props) {
   const { t } = useI18n()
   const [d, setD] = useState<MemberDraft>({
     name: member?.name ?? '',
@@ -67,8 +78,11 @@ export function MemberDialog({ member, teams, memberTeams, onSave, onDelete, onC
       footer={
         <>
           <button
-            disabled
-            title={t('team.comingWithWorkflows')}
+            disabled={!member || !onWorkflow}
+            onClick={() => {
+              onClose()
+              onWorkflow?.()
+            }}
             style={{ ...ghostBtn, padding: '0 12px', display: 'flex', alignItems: 'center', gap: 6 }}
           >
             <WorkflowIcon size={14} />

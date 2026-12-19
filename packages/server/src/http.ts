@@ -7,6 +7,8 @@ import { mountSettingsRoutes, type SettingsStore } from './settings-routes.js'
 import type { TeamsService } from './teams.js'
 import { mountTeamsRoutes } from './teams-routes.js'
 import type { TicketsService } from './tickets.js'
+import type { WorkflowsService } from './workflows.js'
+import type { WorkflowRunner } from './teams-routes.js'
 import { HostNotFound, type HostsService } from './hosts-service.js'
 
 export function sameToken(given: string | undefined, expected: string): boolean {
@@ -41,6 +43,9 @@ export type ApiOptions = {
   teams: TeamsService
   /** 티켓. */
   tickets: TicketsService
+  /** 워크플로우와 실행기. */
+  workflows: WorkflowsService
+  runner: WorkflowRunner
 }
 
 /** 오류를 화면용 ApiError로 바꾼다. 페어링 코드 같은 입력값은 담지 않는다. */
@@ -106,6 +111,6 @@ export function createApi(hosts: HostsService, opts: ApiOptions): Hono {
   })
   mountGitRoutes(app, hosts)
   mountSettingsRoutes(app, hosts, opts.store)
-  mountTeamsRoutes(app, opts.teams, opts.tickets)
+  mountTeamsRoutes(app, opts.teams, opts.tickets, opts.workflows, opts.runner)
   return app
 }
