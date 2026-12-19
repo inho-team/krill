@@ -75,6 +75,8 @@ test('창 크기를 바꾸면 페이지도 따라간다', async () => {
   const before = await area()
   await app.evaluate(({ BrowserWindow }) => {
     const w = BrowserWindow.getAllWindows()[0]!
+    // 화면이 작은 CI에서는 창이 이미 최소 크기라 더 줄지 않는다.
+    w.setMinimumSize(400, 300)
     const [x, y] = w.getContentSize() as [number, number]
     w.setContentSize(x - 60, y - 50)
   })

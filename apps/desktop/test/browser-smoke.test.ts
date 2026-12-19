@@ -23,7 +23,8 @@ beforeAll(async () => {
   site = await startSite()
   userData = mkdtempSync(join(tmpdir(), 'krill-browser-test-'))
   app = await electron.launch({
-    args: [main],
+    // CI 맥에는 카메라가 없어, 없으면 권한을 묻기 전에 실패한다.
+    args: [main, '--use-fake-device-for-media-stream'],
     env: { ...process.env, KRILL_USER_DATA: userData, KRILL_TEST_HIDDEN: '1' },
   })
   win = await app.firstWindow()
@@ -235,8 +236,9 @@ test('사용자가 누르지 않으면 새 창을 열지 못하고, 한 번 누�
   await closeMine((await pages())[0]!.id)
 })
 
-test('권한은 종류마다 따로 묻고, 다른 앱 열기는 기억하지 않는다', async () => {
+test('권한은 종류마다 따로 묻고, 다른 앱 열기는 기억하지 않는다', async ({ onTestFinished }) => {
   const id = await openMine(`${site.url}/?t=perm`)
+  onTestFinished(() => closeMine(id))
   await loaded(id)
   await bridge(`(b) => b.place('${id}', { x: 300, y: 100, width: 400, height: 300 })`)
   await app.evaluate(({ dialog }) => {
@@ -271,7 +273,6 @@ test('권한은 종류마다 따로 묻고, 다른 앱 열기는 기억하지 �
     await expect.poll(async () => (await asked()).slice(n)).toEqual([expect.stringContaining(scheme)])
     await new Promise((r) => setTimeout(r, 100))
   }
-  await closeMine(id)
 })
 
 test('공간을 닫으면 받던 파일도 멈춘다', async () => {
