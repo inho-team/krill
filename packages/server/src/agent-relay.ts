@@ -1,0 +1,188 @@
+import type { AgentBatch, AgentPage, OrcaConnection, TerminalEnd } from '@krill/orca-client'
+import type { AgentItem } from '@krill/protocol'
+import type { OrcaDeps } from './orca-deps.js'
+import type { Viewer } from './terminal-relay.js'
+
+type Entry = {
+  hostId: string
+  sessionId: string
+  viewers: Set<Viewer>
+  stream?: { close(): void }
+  opening?: Promise<void>
+  ready: boolean
+  items: Map<string, AgentItem>
+  fence: number
+  working: boolean
+  turnId?: string
+  contextPercent?: number
+  gen: number
+}
+
+export type AgentRelayOptions = {
+  deps: Pick<OrcaDeps, 'openAgentStream' | 'holdAgentSession' | 'sendAgentMessage'>
+  connection: (hostId: string) => OrcaConnection
+  capabilities: (hostId: string) => readonly string[]
+  clientId: string
+  log: (line: string) => void
+}
+
+const key = (hostId: string, sessionId: string) => `${hostId}\u0000${sessionId}`
+const INSTALLS_HOST = 'agent-session.subscribe-installs-host.v1'
+
+function endReason(why: TerminalEnd): string {
+  if (why.error) return why.error
+  if (why.reason === 'end') return 'end'
+  return `closed ${why.code ?? '?'} ${why.reason ?? ''}`.trim()
+}
+
+/**
+ * 에이전트 세션 구독 하나를 화면 여럿이 나눠 본다. 항목은 itemId마다 가장 큰 revision만 든다.
+ * 늦게 온 화면에는 현재 항목 전체(agent.snapshot), 이후 바뀐 항목(agent.items)을 준다.
+ * 쓰기에 쓸 fence와 정지에 쓸 turnId도 여기서 든다.
+ */
+export class AgentRelay {
+  private readonly entries = new Map<string, Entry>()
+
+  constructor(private readonly opts: AgentRelayOptions) {}
+
+  async attach(viewer: Viewer, hostId: string, sessionId: string): Promise<void> {
+    const k = key(hostId, sessionId)
+    let entry = this.entries.get(k)
+    if (!entry) {
+      entry = {
+        hostId,
+        sessionId,
+        viewers: new Set(),
+        ready: false,
+        items: new Map(),
+        fence: 0,
+        working: false,
+        gen: 0,
+      }
+      this.entries.set(k, entry)
+    }
+    entry.viewers.add(viewer)
+    if (entry.ready) viewer.send(this.snapshot(entry))
+    if (!entry.stream && !entry.opening) entry.opening = this.open(entry)
+    await entry.opening
+  }
+
+  detach(viewer: Viewer, hostId: string, sessionId: string): void {
+    const entry = this.entries.get(key(hostId, sessionId))
+    if (!entry) return
+    entry.viewers.delete(viewer)
+    if (entry.viewers.size === 0) this.drop(entry)
+  }
+
+  detachAll(viewer: Viewer): void {
+    for (const e of this.entries.values()) if (e.viewers.has(viewer)) this.detach(viewer, e.hostId, e.sessionId)
+  }
+
+  state(hostId: string, sessionId: string): { fence: number; turnId?: string; working: boolean } {
+    const e = this.entries.get(key(hostId, sessionId))
+    return { fence: e?.fence ?? 0, working: e?.working ?? false, ...(e?.turnId ? { turnId: e.turnId } : {}) }
+  }
+
+  setFence(hostId: string, sessionId: string, fence: number): void {
+    const e = this.entries.get(key(hostId, sessionId))
+    if (e && fence > e.fence) e.fence = fence
+  }
+
+  async send(hostId: string, sessionId: string, text: string): Promise<void> {
+    const { fence } = await this.opts.deps.sendAgentMessage(
+      this.opts.connection(hostId),
+      sessionId,
+      this.state(hostId, sessionId).fence,
+      text,
+    )
+    this.setFence(hostId, sessionId, fence)
+  }
+
+  private snapshot(e: Entry) {
+    return {
+      v: 1 as const,
+      type: 'agent.snapshot' as const,
+      hostId: e.hostId,
+      sessionId: e.sessionId,
+      items: [...e.items.values()],
+      working: e.working,
+    }
+  }
+
+  private drop(e: Entry): void {
+    e.gen++
+    e.stream?.close()
+    e.stream = undefined
+    if (this.entries.get(key(e.hostId, e.sessionId)) === e) this.entries.delete(key(e.hostId, e.sessionId))
+  }
+
+  private async open(e: Entry): Promise<void> {
+    const gen = ++e.gen
+    const live = () => e.gen === gen && this.entries.get(key(e.hostId, e.sessionId)) === e
+    const conn = this.opts.connection(e.hostId)
+    try {
+      // 오래된 호스트는 구독이 세션을 띄우지 않는다. 먼저 hold로 띄운다.
+      if (!this.opts.capabilities(e.hostId).includes(INSTALLS_HOST))
+        await this.opts.deps
+          .holdAgentSession(conn, e.sessionId, this.opts.clientId)
+          .catch((err) => this.opts.log(`에이전트 hold 실패: ${(err as Error).message}`))
+      const stream = await this.opts.deps.openAgentStream(conn, e.sessionId, {
+        onPage: (p) => live() && this.onPage(e, p),
+        onBatch: (b) => live() && this.onBatch(e, b),
+        onEnd: (why) => {
+          if (!live()) return
+          const reason = endReason(why)
+          for (const v of e.viewers)
+            v.send({ v: 1, type: 'agent.ended', hostId: e.hostId, sessionId: e.sessionId, reason })
+          e.stream = undefined
+          this.entries.delete(key(e.hostId, e.sessionId))
+        },
+      })
+      if (live()) e.stream = stream
+      else stream.close()
+    } catch (err) {
+      if (!live()) return
+      const reason = err instanceof Error ? err.message : String(err)
+      for (const v of e.viewers) v.send({ v: 1, type: 'agent.ended', hostId: e.hostId, sessionId: e.sessionId, reason })
+      this.entries.delete(key(e.hostId, e.sessionId))
+    } finally {
+      e.opening = undefined
+    }
+  }
+
+  private onPage(e: Entry, p: AgentPage): void {
+    e.items = new Map(p.items.map((i) => [i.id, i]))
+    if (p.fence > e.fence) e.fence = p.fence
+    e.working = p.working
+    if (p.turnId) e.turnId = p.turnId
+    e.ready = true
+    const snap = this.snapshot(e)
+    for (const v of e.viewers) v.send(snap)
+  }
+
+  private onBatch(e: Entry, b: AgentBatch): void {
+    const changed: AgentItem[] = []
+    for (const item of b.items) {
+      const old = e.items.get(item.id)
+      if (old && old.revision > item.revision) continue
+      e.items.set(item.id, item)
+      changed.push(item)
+    }
+    for (const id of b.removed) e.items.delete(id)
+    if (b.fence !== undefined && b.fence > e.fence) e.fence = b.fence
+    if (b.working !== undefined) e.working = b.working
+    if (b.turnId) e.turnId = b.turnId
+    if (b.contextPercent !== undefined) e.contextPercent = b.contextPercent
+    const msg = {
+      v: 1 as const,
+      type: 'agent.items' as const,
+      hostId: e.hostId,
+      sessionId: e.sessionId,
+      items: changed,
+      removed: b.removed,
+      ...(b.working !== undefined ? { working: b.working } : {}),
+      ...(b.contextPercent !== undefined ? { contextPercent: b.contextPercent } : {}),
+    }
+    for (const v of e.viewers) v.send(msg)
+  }
+}

@@ -1,7 +1,9 @@
 import type { IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
-import { ClientMessage, type HostSummary, type ServerMessage } from '@krill/protocol'
+import { ClientMessage, type AgentSummary, type HostSummary, type ServerMessage } from '@krill/protocol'
 import { WebSocketServer, type WebSocket } from 'ws'
+import type { AgentRelay } from './agent-relay.js'
+import type { AgentStatusWatcher } from './agent-status.js'
 import type { HostsService } from './hosts-service.js'
 import { sameToken, toApiError } from './http.js'
 import { InputQueue } from './input-queue.js'
@@ -11,6 +13,8 @@ import type { TerminalRelay, Viewer } from './terminal-relay.js'
 export type WsOptions = {
   hosts: HostsService
   relay: TerminalRelay
+  agents: AgentRelay
+  watcher: AgentStatusWatcher
   deps: OrcaDeps
   sessionToken: string
   allowedOrigins: () => string[]
@@ -48,9 +52,13 @@ export function createWsHandler(opts: WsOptions) {
     const inputs = new Map<string, InputQueue>()
     const onHosts = (hosts: HostSummary[]) => send({ v: 1, type: 'hosts.changed', hosts })
     const onTree = (hostId: string) => send({ v: 1, type: 'tree.changed', hostId })
+    const onAgents = (hostId: string, sessions: AgentSummary[], available: string[]) =>
+      send({ v: 1, type: 'agents.changed', hostId, sessions, available })
     opts.hosts.on('hosts', onHosts)
     opts.hosts.on('tree', onTree)
+    opts.watcher.on('agents', onAgents)
     onHosts(opts.hosts.summaries())
+    for (const h of opts.watcher.hosts()) onAgents(h, opts.watcher.list(h), opts.watcher.available(h))
 
     const fail = (e: unknown, reqId?: string) => {
       const { body } = toApiError(e)
@@ -104,15 +112,107 @@ export function createWsHandler(opts: WsOptions) {
           opts.relay.detach(viewer, m.hostId, m.terminalId)
           await opts.deps.closeTerminal(opts.hosts.connection(m.hostId), m.terminalId)
           return
+        default:
+          await handleAgent(m)
+      }
+    }
+
+    type AgentMessage = Extract<ClientMessage, { type: `agent.${string}` }>
+    const handleAgent = async (m: ClientMessage) => {
+      if (!m.type.startsWith('agent.')) return
+      const a = m as AgentMessage
+      const conn = opts.hosts.connection(a.hostId)
+      switch (a.type) {
+        case 'agent.create': {
+          const { sessionId, fence } = await opts.deps.createAgentSession(conn, {
+            worktreeId: a.worktreeId,
+            agent: a.agent,
+            text: a.text,
+            ...(a.model ? { model: a.model } : {}),
+            ...(a.effort ? { effort: a.effort } : {}),
+          })
+          send({ v: 1, type: 'agent.created', reqId: a.reqId, hostId: a.hostId, sessionId })
+          opts.agents.setFence(a.hostId, sessionId, fence)
+          return
+        }
+        case 'agent.attach':
+          await opts.agents.attach(viewer, a.hostId, a.sessionId)
+          return
+        case 'agent.detach':
+          opts.agents.detach(viewer, a.hostId, a.sessionId)
+          return
+        case 'agent.send':
+          await opts.agents.send(a.hostId, a.sessionId, a.text)
+          return
+        case 'agent.stop': {
+          const st = opts.agents.state(a.hostId, a.sessionId)
+          await opts.deps.stopAgent(conn, a.sessionId, st.fence, {
+            ...(st.turnId ? { turnId: st.turnId } : {}),
+            conversationStop: opts.hosts.capabilities(a.hostId).includes('agent-session.conversation-stop.v1'),
+          })
+          return
+        }
+        case 'agent.approve':
+          await opts.deps.respondApproval(conn, a.sessionId, opts.agents.state(a.hostId, a.sessionId).fence, {
+            itemId: a.itemId,
+            revision: a.revision,
+            optionId: a.optionId,
+          })
+          return
+        case 'agent.options': {
+          if (a.sessionId) {
+            const o = await opts.deps.agentOptions(conn, a.sessionId)
+            send({ v: 1, type: 'agent.optionsResult', reqId: a.reqId, models: o.models, current: o.current })
+          } else {
+            if (!a.agent || !a.worktreeId) throw new Error('agent.options: sessionId 또는 agent·worktreeId가 필요하다')
+            const models = await opts.deps.agentModelCatalog(conn, a.agent, a.worktreeId)
+            send({ v: 1, type: 'agent.optionsResult', reqId: a.reqId, models, current: {} })
+          }
+          return
+        }
+        case 'agent.setOption':
+          await opts.deps.setAgentOption(
+            conn,
+            a.sessionId,
+            opts.agents.state(a.hostId, a.sessionId).fence,
+            a.key,
+            a.value,
+          )
+          return
+        case 'agent.close':
+          opts.agents.detach(viewer, a.hostId, a.sessionId)
+          await opts.deps.closeAgentSession(conn, a.sessionId)
+          return
+        case 'agent.terminal': {
+          const summary = opts.watcher.find(a.hostId, a.sessionId)
+          if (!summary?.worktreeId) throw new Error(`agent.terminal: 세션의 워크트리를 모른다: ${a.sessionId}`)
+          const provider = await opts.deps.agentProviderSession(conn, a.sessionId)
+          if (!provider) throw new Error('agent.terminal: orca가 이 세션의 provider 세션 id를 주지 않았다')
+          const command = resumeCommand(summary.agent, provider.id)
+          if (!command) throw new Error(`agent.terminal: ${summary.agent}는 터미널로 이어 갈 수 없다`)
+          const { handle } = await opts.deps.createTerminal(conn, summary.worktreeId, summary.agent, command)
+          send({ v: 1, type: 'agent.terminalOpened', reqId: a.reqId, hostId: a.hostId, terminalId: handle })
+          return
+        }
       }
     }
 
     ws.on('close', () => {
       opts.hosts.off('hosts', onHosts)
       opts.hosts.off('tree', onTree)
+      opts.watcher.off('agents', onAgents)
       opts.relay.detachAll(viewer)
+      opts.agents.detachAll(viewer)
     })
   }
 
   return { handleUpgrade, close: () => wss.close() }
+}
+
+/** provider 세션 id로 CLI 이어가기 명령을 만든다(orca의 터미널로 보기와 같은 방식). */
+export function resumeCommand(agent: string, providerId: string): string | undefined {
+  if (!/^[A-Za-z0-9._:-]{1,200}$/.test(providerId)) return undefined
+  if (agent === 'claude') return `claude --resume ${providerId}`
+  if (agent === 'codex') return `codex resume ${providerId}`
+  return undefined
 }

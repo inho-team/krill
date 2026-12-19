@@ -3,6 +3,8 @@ import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { getRequestListener } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
+import { AgentRelay } from './agent-relay.js'
+import { AgentStatusWatcher } from './agent-status.js'
 import { HostsService } from './hosts-service.js'
 import { createApi } from './http.js'
 import { realOrcaDeps, type OrcaDeps } from './orca-deps.js'
@@ -43,6 +45,15 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
       if (why.reason !== 'end') hosts.reportFailure(hostId, why.error ?? why.reason ?? 'stream closed')
     },
   })
+  const watcher = new AgentStatusWatcher({ deps, connection: (id) => hosts.connection(id), log })
+  hosts.on('hosts', (list) => watcher.sync(list))
+  const agents = new AgentRelay({
+    deps,
+    connection: (id) => hosts.connection(id),
+    capabilities: (id) => hosts.capabilities(id),
+    clientId: KRILL_CLIENT_ID,
+    log,
+  })
   const app = createApi(hosts, opts.sessionToken, log)
   if (opts.webRoot) {
     app.use('/*', serveStatic({ root: opts.webRoot }))
@@ -54,6 +65,8 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   const ws = createWsHandler({
     hosts,
     relay,
+    agents,
+    watcher,
     deps,
     sessionToken: opts.sessionToken,
     allowedOrigins: origins,
@@ -69,6 +82,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     url: `http://127.0.0.1:${port}`,
     port,
     close: async () => {
+      watcher.stopAll()
       hosts.stop()
       ws.close()
       server.closeAllConnections()

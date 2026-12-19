@@ -24,6 +24,19 @@ export type OrcaDeps = {
   sendInput: typeof orca.sendInput
   updateViewport: typeof orca.updateViewport
   openTerminalStream: typeof orca.openTerminalStream
+  listAgents: typeof orca.listAgents
+  subscribeAgentStatus: typeof orca.subscribeAgentStatus
+  openAgentStream: typeof orca.openAgentStream
+  createAgentSession: typeof orca.createAgentSession
+  sendAgentMessage: typeof orca.sendAgentMessage
+  stopAgent: typeof orca.stopAgent
+  respondApproval: typeof orca.respondApproval
+  agentOptions: typeof orca.agentOptions
+  agentModelCatalog: typeof orca.agentModelCatalog
+  setAgentOption: typeof orca.setAgentOption
+  closeAgentSession: typeof orca.closeAgentSession
+  holdAgentSession: typeof orca.holdAgentSession
+  agentProviderSession: typeof orca.agentProviderSession
 }
 
 export function realOrcaDeps(): OrcaDeps {
@@ -40,5 +53,18 @@ export function realOrcaDeps(): OrcaDeps {
     sendInput: orca.sendInput,
     updateViewport: orca.updateViewport,
     openTerminalStream: orca.openTerminalStream,
+    listAgents: orca.listAgents,
+    subscribeAgentStatus: orca.subscribeAgentStatus,
+    openAgentStream: orca.openAgentStream,
+    createAgentSession: orca.createAgentSession,
+    sendAgentMessage: orca.sendAgentMessage,
+    stopAgent: orca.stopAgent,
+    respondApproval: orca.respondApproval,
+    agentOptions: orca.agentOptions,
+    agentModelCatalog: orca.agentModelCatalog,
+    setAgentOption: orca.setAgentOption,
+    closeAgentSession: orca.closeAgentSession,
+    holdAgentSession: orca.holdAgentSession,
+    agentProviderSession: orca.agentProviderSession,
   }
 }

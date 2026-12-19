@@ -98,7 +98,7 @@ export const agentClientMessages = [
 
 /** 서버 → 화면(에이전트) */
 export type AgentServerMessage =
-  | { v: 1; type: 'agents.changed'; hostId: string; sessions: AgentSummary[] }
+  | { v: 1; type: 'agents.changed'; hostId: string; sessions: AgentSummary[]; available: string[] }
   | { v: 1; type: 'agent.created'; reqId: string; hostId: string; sessionId: string }
   | { v: 1; type: 'agent.snapshot'; hostId: string; sessionId: string; items: AgentItem[]; working: boolean }
   | {

@@ -52,6 +52,12 @@ export class HostsService extends EventEmitter {
     return l.stored.connection
   }
 
+  /** status.get이 밝힌 호스트 capability(연결 전이면 빈 목록). */
+  capabilities(id: string): readonly string[] {
+    const st = this.live.get(id)?.conn.state
+    return st?.kind === 'connected' ? (st.capabilities ?? []) : []
+  }
+
   reportFailure(id: string, reason: string): void {
     this.live.get(id)?.conn.reportFailure(reason)
   }

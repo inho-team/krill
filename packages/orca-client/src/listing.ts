@@ -121,11 +121,11 @@ export async function listTerminals(conn: OrcaConnection): Promise<OrcaTerminal[
 
 const CreateShape = z.object({ terminal: z.object({ handle: z.string() }).passthrough() }).passthrough()
 
-export async function createTerminal(conn: OrcaConnection, worktreeId: string, title?: string) {
+export async function createTerminal(conn: OrcaConnection, worktreeId: string, title?: string, command?: string) {
   const r = await callOrca(
     conn,
     'terminal.create',
-    { worktree: `id:${worktreeId}`, ...(title ? { title } : {}) },
+    { worktree: `id:${worktreeId}`, ...(title ? { title } : {}), ...(command ? { command } : {}) },
     CreateShape,
   )
   return { handle: r.terminal.handle }

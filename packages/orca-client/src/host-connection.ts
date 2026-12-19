@@ -4,11 +4,11 @@ import { checkOrcaVersion, OrcaStatusShape, type OrcaStatus, type OrcaVersionChe
 
 export type HostState =
   | { kind: 'connecting' }
-  | { kind: 'connected'; version: OrcaVersionCheck }
+  | { kind: 'connected'; version: OrcaVersionCheck; capabilities?: readonly string[] }
   | { kind: 'disconnected'; reason: string; retryAt: number }
 
 export type HostConnectionOptions = {
-  getStatus: () => Promise<Pick<OrcaStatus, 'appVersion' | 'runtimeProtocolVersion'>>
+  getStatus: () => Promise<Pick<OrcaStatus, 'appVersion' | 'runtimeProtocolVersion' | 'capabilities'>>
   backoffMs?: number[]
   heartbeatMs?: number
 }
@@ -72,7 +72,11 @@ export class HostConnection extends EventEmitter {
       const status = await this.opts.getStatus()
       if (!this.running) return
       this.failures = 0
-      this.set({ kind: 'connected', version: checkOrcaVersion(status) })
+      this.set({
+        kind: 'connected',
+        version: checkOrcaVersion(status),
+        ...(status.capabilities ? { capabilities: status.capabilities } : {}),
+      })
       this.schedule(this.heartbeatMs)
     } catch (error) {
       if (!this.running) return

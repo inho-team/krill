@@ -1,11 +1,20 @@
 import { EventEmitter } from 'node:events'
-import type { HostState, TerminalStreamSink } from '@krill/orca-client'
+import type { AgentStatusSink, AgentStreamSink, HostState, TerminalStreamSink } from '@krill/orca-client'
 import type { OrcaDeps } from '../src/orca-deps.js'
 
 /** 시험용 가짜 orca. 실제 RPC 없이 서버 동작만 본다. */
 export function fakeOrca(over: Partial<OrcaDeps> = {}) {
   const streams: { handle: string; sink: TerminalStreamSink; closed: boolean; cols: number; rows: number }[] = []
   const sent: { handle: string; data: string }[] = []
+  const statusSubs: { hostId: string; sink: AgentStatusSink; closed: boolean }[] = []
+  const agentStreams: { sessionId: string; sink: AgentStreamSink; closed: boolean }[] = []
+  const agentCalls: { method: string; args: unknown[] }[] = []
+  const rec =
+    (method: string, result?: unknown) =>
+    async (...args: unknown[]) => {
+      agentCalls.push({ method, args: args.slice(1) })
+      return result as never
+    }
   const deps: OrcaDeps = {
     setOrcaClientHome: () => undefined,
     pairFromCode: async () => ({
@@ -35,7 +44,10 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       worktrees: [{ id: 'wt-1', repoId: 'repo-1', branch: 'main', path: '/p/krill', isMain: true }],
     }),
     listTerminals: async () => [{ handle: 'term-1', worktreeId: 'wt-1', title: 'zsh', live: true }],
-    createTerminal: async () => ({ handle: 'term-new' }),
+    createTerminal: async (_c, ...args) => {
+      agentCalls.push({ method: 'createTerminal', args })
+      return { handle: 'term-new' }
+    },
     closeTerminal: async () => undefined,
     sendInput: async (_c, handle, data) => {
       sent.push({ handle, data })
@@ -46,7 +58,28 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
       streams.push(s)
       return { close: () => (s.closed = true) }
     },
+    listAgents: async () => ['claude', 'codex', 'pi'],
+    subscribeAgentStatus: async (_c, hostId, sink) => {
+      const s = { hostId, sink, closed: false }
+      statusSubs.push(s)
+      return { close: () => (s.closed = true) }
+    },
+    openAgentStream: async (_c, sessionId, sink) => {
+      const s = { sessionId, sink, closed: false }
+      agentStreams.push(s)
+      return { close: () => (s.closed = true) }
+    },
+    createAgentSession: rec('create', { sessionId: 'sess-new', fence: 1 }),
+    sendAgentMessage: rec('send', { fence: 5 }),
+    stopAgent: rec('stop'),
+    respondApproval: rec('approve'),
+    agentOptions: rec('options', { models: [], current: { model: 'opus' } }),
+    agentModelCatalog: rec('catalog', []),
+    setAgentOption: rec('setOption'),
+    closeAgentSession: rec('close'),
+    holdAgentSession: rec('hold'),
+    agentProviderSession: rec('provider', { key: 'claude', id: 'prov-1' }),
     ...over,
   }
-  return { deps, streams, sent }
+  return { deps, streams, sent, statusSubs, agentStreams, agentCalls }
 }

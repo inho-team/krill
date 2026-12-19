@@ -1,0 +1,117 @@
+import type { ServerMessage } from '@krill/protocol'
+import { afterEach, expect, test } from 'vitest'
+import WebSocket from 'ws'
+import { startTestServer, TOKEN } from './helpers.js'
+
+let close: (() => Promise<void>) | undefined
+afterEach(async () => {
+  await close?.()
+  close = undefined
+})
+
+async function open() {
+  const t = await startTestServer()
+  close = t.server.close
+  const res = await fetch(`${t.server.url}/api/v1/hosts`, {
+    method: 'POST',
+    headers: { ...t.auth, 'content-type': 'application/json' },
+    body: JSON.stringify({ name: 'mini', pairingCode: 'orca://pair?x' }),
+  })
+  const hostId = ((await res.json()) as { id: string }).id
+  const ws = new WebSocket(`${t.server.url.replace('http', 'ws')}/api/v1/ws?token=${TOKEN}`, {
+    headers: { origin: t.server.url },
+  })
+  const got: ServerMessage[] = []
+  ws.on('message', (m) => got.push(JSON.parse(String(m)) as ServerMessage))
+  await new Promise((r) => ws.once('open', r))
+  const until = async (pred: (m: ServerMessage) => boolean) => {
+    for (let i = 0; i < 100; i++) {
+      const m = got.find(pred)
+      if (m) return m
+      await new Promise((r) => setTimeout(r, 10))
+    }
+    throw new Error(`메시지가 오지 않았다: ${JSON.stringify(got.map((m) => m.type))}`)
+  }
+  return { ...t, ws, got, until, hostId, send: (m: object) => ws.send(JSON.stringify({ v: 1, ...m })) }
+}
+
+test('agent.create replies created', async () => {
+  const t = await open()
+  t.send({ type: 'agent.create', reqId: 'r1', hostId: t.hostId, worktreeId: 'wt-1', agent: 'claude', text: 'hi' })
+  expect(await t.until((m) => m.type === 'agent.created')).toEqual({
+    v: 1,
+    type: 'agent.created',
+    reqId: 'r1',
+    hostId: t.hostId,
+    sessionId: 'sess-new',
+  })
+  expect(t.fake.agentCalls.find((c) => c.method === 'create')?.args).toEqual([
+    { worktreeId: 'wt-1', agent: 'claude', text: 'hi' },
+  ])
+  t.ws.close()
+})
+
+test('agents.changed reaches new screen with available agents', async () => {
+  const t = await open()
+  await t.until(() => t.fake.statusSubs.length > 0)
+  t.fake.statusSubs[0]!.sink.onSnapshot([
+    {
+      hostId: t.hostId,
+      sessionId: 's1',
+      worktreeId: 'wt-1',
+      agent: 'claude',
+      status: 'attention',
+      title: 'x',
+      updatedAt: 1,
+    },
+  ])
+  const m = await t.until((x) => x.type === 'agents.changed' && x.sessions.length === 1)
+  expect(m).toMatchObject({ hostId: t.hostId, available: ['claude', 'codex', 'pi'] })
+  t.ws.close()
+})
+
+test('agent.approve and stop reach orca with relay fence', async () => {
+  const t = await open()
+  t.send({ type: 'agent.attach', reqId: 'r2', hostId: t.hostId, sessionId: 's1' })
+  await t.until(() => t.fake.agentStreams.length > 0)
+  t.fake.agentStreams[0]!.sink.onPage({ items: [], fence: 7, working: true, turnId: 't1' })
+  await t.until((m) => m.type === 'agent.snapshot')
+  t.send({ type: 'agent.approve', hostId: t.hostId, sessionId: 's1', itemId: 'i', revision: 2, optionId: 'deny' })
+  t.send({ type: 'agent.stop', hostId: t.hostId, sessionId: 's1' })
+  await t.until(() => t.fake.agentCalls.some((c) => c.method === 'stop'))
+  expect(t.fake.agentCalls.find((c) => c.method === 'approve')?.args).toEqual([
+    's1',
+    7,
+    { itemId: 'i', revision: 2, optionId: 'deny' },
+  ])
+  expect(t.fake.agentCalls.find((c) => c.method === 'stop')?.args).toEqual([
+    's1',
+    7,
+    { turnId: 't1', conversationStop: false },
+  ])
+  t.ws.close()
+})
+
+test('agent.terminal opens a resume terminal in the session worktree', async () => {
+  const t = await open()
+  await t.until(() => t.fake.statusSubs.length > 0)
+  t.fake.statusSubs[0]!.sink.onSnapshot([
+    {
+      hostId: t.hostId,
+      sessionId: 's1',
+      worktreeId: 'wt-1',
+      agent: 'claude',
+      status: 'idle',
+      title: 'x',
+      updatedAt: 1,
+    },
+  ])
+  t.send({ type: 'agent.terminal', reqId: 'r3', hostId: t.hostId, sessionId: 's1' })
+  expect(await t.until((m) => m.type === 'agent.terminalOpened')).toMatchObject({ reqId: 'r3', terminalId: 'term-new' })
+  expect(t.fake.agentCalls.find((c) => c.method === 'createTerminal')?.args).toEqual([
+    'wt-1',
+    'claude',
+    'claude --resume prov-1',
+  ])
+  t.ws.close()
+})
