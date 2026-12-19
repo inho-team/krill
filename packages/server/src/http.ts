@@ -3,6 +3,7 @@ import { OrcaRpcError, UnexpectedOrcaResponse } from '@krill/orca-client'
 import { AddHostRequest, type ApiError } from '@krill/protocol'
 import { Hono, type Context } from 'hono'
 import { mountGitRoutes } from './git-routes.js'
+import { mountSettingsRoutes, type SettingsStore } from './settings-routes.js'
 import { HostNotFound, type HostsService } from './hosts-service.js'
 
 export function sameToken(given: string | undefined, expected: string): boolean {
@@ -31,6 +32,8 @@ export type ApiOptions = {
   log: (line: string) => void
   /** 인증 앞에 둘 경로(외부의 기기 등록). */
   before?: (app: Hono) => void
+  /** 설정 저장소(SQLite settings). */
+  store: SettingsStore
 }
 
 /** 오류를 화면용 ApiError로 바꾼다. 페어링 코드 같은 입력값은 담지 않는다. */
@@ -95,5 +98,6 @@ export function createApi(hosts: HostsService, opts: ApiOptions): Hono {
     }
   })
   mountGitRoutes(app, hosts)
+  mountSettingsRoutes(app, hosts, opts.store)
   return app
 }

@@ -57,6 +57,11 @@ export class HostsService extends EventEmitter {
     return { conn: this.connection(id), git: this.deps.git, files: this.deps.files }
   }
 
+  /** 설정 Connected AI용: 그 기기의 연결과 orca 사용량 읽기. */
+  usageFor(id: string): { conn: OrcaConnection; usage: OrcaDeps['usage'] } {
+    return { conn: this.connection(id), usage: this.deps.usage }
+  }
+
   /** status.get이 밝힌 호스트 capability(연결 전이면 빈 목록). */
   capabilities(id: string): readonly string[] {
     const st = this.live.get(id)?.conn.state
@@ -150,7 +155,13 @@ function summarize(stored: StoredHost, state: HostState): HostSummary {
     case 'connecting':
       return { ...base, state: 'connecting' }
     case 'connected':
-      return { ...base, state: 'connected', appVersion: state.version.appVersion, verified: state.version.verified }
+      return {
+        ...base,
+        state: 'connected',
+        appVersion: state.version.appVersion,
+        verified: state.version.verified,
+        latencyMs: state.latencyMs,
+      }
     case 'disconnected':
       return { ...base, state: 'disconnected', reason: state.reason, retryAt: state.retryAt }
   }
