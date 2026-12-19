@@ -8,12 +8,14 @@ type Props = {
   code?: string
   claim(code: string, name: string): Promise<WhoAmI>
   onDone(who: WhoAmI): void
+  /** iPhone Safari에서 열었을 때 홈 화면에 먼저 추가하라는 안내(홈 화면 앱은 쿠키를 따로 쓴다). */
+  installHint?: boolean
 }
 
 const CODE = /^[A-HJ-NP-Z2-9]{8}$/
 
 /** 폰 등록 화면. 맥 krill이 낸 일회용 코드와 이 폰 이름을 보내면 서버가 기기 쿠키를 심는다. */
-export function PairScreen({ code: initial = '', claim, onDone }: Props) {
+export function PairScreen({ code: initial = '', claim, onDone, installHint = false }: Props) {
   const { t } = useI18n()
   const [code, setCode] = useState(initial.toUpperCase())
   const [name, setName] = useState('')
@@ -36,7 +38,7 @@ export function PairScreen({ code: initial = '', claim, onDone }: Props) {
       style={{
         minHeight: '100dvh',
         boxSizing: 'border-box',
-        padding: '48px 20px 24px',
+        padding: 'calc(48px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom))',
         display: 'flex',
         flexDirection: 'column',
         gap: 18,
@@ -51,6 +53,23 @@ export function PairScreen({ code: initial = '', claim, onDone }: Props) {
       <p style={{ margin: 0, color: 'var(--text4)', lineHeight: 1.5 }}>
         {initial ? t('pair.body') : t('pair.needCode')}
       </p>
+      {installHint && (
+        <p
+          data-install-hint
+          style={{
+            margin: 0,
+            padding: '10px 12px',
+            borderRadius: 10,
+            border: '1px solid var(--line2)',
+            background: 'var(--surface)',
+            color: 'var(--text3)',
+            fontSize: 13,
+            lineHeight: 1.5,
+          }}
+        >
+          {t('pair.installHint')}
+        </p>
+      )}
       <form
         onSubmit={(e) => {
           e.preventDefault()

@@ -3,15 +3,24 @@ import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App.js'
 import { AgentPane } from './agent/AgentPane.js'
-import { claimDevice, createHttpClient, deviceWhoami, sessionToken, type KrillClient } from './api/client.js'
+import {
+  claimDevice,
+  createHttpClient,
+  deviceWhoami,
+  ServerUnreachable,
+  sessionToken,
+  type KrillClient,
+} from './api/client.js'
 import { createMockClient } from './api/mock.js'
 import { createKrillStore, useKrill, type KrillStore, type Tab } from './api/store.js'
 import { I18nProvider, pickDefaultLanguage, useI18n, type Lang } from './i18n/index.js'
 import { FileView } from './git/FileView.js'
 import { MobileApp } from './mobile/MobileApp.js'
 import { SettingsProvider } from './settings/SettingsProvider.js'
+import { OfflineScreen } from './mobile/OfflineScreen.js'
 import { PairScreen } from './mobile/PairScreen.js'
 import { registerServiceWorker, shouldRegister } from './pwa/register.js'
+import { isIOS, isStandalone } from './pwa/standalone.js'
 import { shouldPhoneFit, useMobileLayout } from './mobile/layout.js'
 import { SplitView } from './terminal/SplitView.js'
 import { TerminalPane } from './terminal/TerminalPane.js'
@@ -22,8 +31,9 @@ const params = new URLSearchParams(location.search)
 const mock = params.get('mock') === '1'
 const version = window.krill?.appVersion ?? '0.0.0-dev'
 
-/** 앱 상태: 서버에 붙었거나(ready), 폰 등록이 필요하거나(pair), 아직 묻는 중. */
-type Boot = { kind: 'loading' } | { kind: 'pair' } | { kind: 'ready'; store: KrillStore; who: WhoAmI }
+/** 앱 상태: 서버에 붙었거나(ready), 폰 등록이 필요하거나(pair), 서버에 닿지 못했거나(offline), 아직 묻는 중. */
+type Boot =
+  { kind: 'loading' } | { kind: 'pair' } | { kind: 'offline' } | { kind: 'ready'; store: KrillStore; who: WhoAmI }
 
 const ready = (client: KrillClient, who: WhoAmI): Boot => ({ kind: 'ready', store: createKrillStore(client), who })
 
@@ -37,8 +47,14 @@ async function boot(): Promise<Boot> {
     return ready(client, await client.whoami())
   }
   if (sessionToken()) return ready(createHttpClient(), { kind: 'local' })
-  const who = await deviceWhoami()
-  return who ? ready(createHttpClient(), who) : { kind: 'pair' }
+  try {
+    const who = await deviceWhoami()
+    return who ? ready(createHttpClient(), who) : { kind: 'pair' }
+  } catch (e) {
+    // 등록 문제가 아니라 서버에 닿지 못한 것이면 등록 화면 대신 연결 안 됨 화면을 보인다.
+    if (e instanceof ServerUnreachable) return { kind: 'offline' }
+    throw e
+  }
 }
 
 function Root() {
@@ -49,9 +65,13 @@ function Root() {
       pickDefaultLanguage(navigator.language),
   )
   const [state, setState] = useState<Boot>({ kind: 'loading' })
-  useEffect(() => {
-    boot().then(setState, () => setState({ kind: 'pair' }))
-  }, [])
+  const load = () => boot().then(setState, () => setState({ kind: 'pair' }))
+  useEffect(() => void load(), [])
+  // 다시 시도: 묻는 동안은 빈 화면으로 두고 다시 묻는다.
+  const retry = () => {
+    setState({ kind: 'loading' })
+    void load()
+  }
   // html lang은 글꼴 선택과 줄바꿈에 쓰이므로 화면 언어와 맞춘다.
   useEffect(() => {
     document.documentElement.lang = lang
@@ -65,6 +85,7 @@ function Root() {
       {state.kind === 'pair' && (
         <PairScreen
           code={params.get('code') ?? ''}
+          installHint={isIOS(navigator.userAgent, navigator.maxTouchPoints) && !isStandalone()}
           claim={(code, name) => claimDevice(code, name)}
           onDone={(who) => {
             // 등록 코드는 일회용이라 주소창에서 지운다.
@@ -73,6 +94,7 @@ function Root() {
           }}
         />
       )}
+      {state.kind === 'offline' && <OfflineScreen retry={retry} />}
       {state.kind === 'ready' && <Ready store={state.store} who={state.who} lang={lang} onLang={pickLang} />}
     </I18nProvider>
   )

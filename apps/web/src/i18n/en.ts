@@ -194,6 +194,11 @@ export const en = {
   'pair.namePlaceholder': 'iPhone',
   'pair.submit': 'Add this phone',
   'pair.needCode': 'Open the link from krill on your Mac, or enter its code.',
+  'pair.installHint':
+    'To use krill like an app, tap Share → Add to Home Screen first, then enter this code in the added app.',
+  'offline.title': "Can't reach krill on your Mac",
+  'offline.body': 'Check that Tailscale is on for this phone and that your Mac is awake with krill running.',
+  'offline.retry': 'Try again',
   'remote.title': 'Phone access',
   'remote.enable': 'Allow phones over Tailscale',
   'remote.tailscale.ok': 'Tailscale connected',

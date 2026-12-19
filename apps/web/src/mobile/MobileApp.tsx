@@ -68,8 +68,11 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
       className="kr"
       data-layout="mobile"
       style={{
-        position: 'relative',
         height: '100dvh',
+        boxSizing: 'border-box',
+        // 홈 화면 앱(단독 창)에서 상태 표시줄·홈 표시줄에 가리지 않게 한다. 브라우저·e2e에서는 0이다.
+        paddingTop: 'env(safe-area-inset-top)',
+        paddingBottom: 'env(safe-area-inset-bottom)',
         display: 'flex',
         flexDirection: 'column',
         overflow: 'hidden',
@@ -79,57 +82,69 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
         fontSize: 14,
       }}
     >
-      {inSession ? (
-        <SessionScreen store={store} onBack={goHome} onNewTab={openSheet} renderTab={renderTab} />
-      ) : screen === 'changes' ? (
-        <ChangesScreen store={store} onBack={goHome} onOpened={() => setScreen('session')} />
-      ) : screen === 'teams' || (screen === 'session' && home === 'teams') ? (
-        <TeamsScreen
-          store={store}
-          onOpen={() => setScreen('session')}
-          onSettings={() => setSettings(true)}
-          onTab={goTab}
-        />
-      ) : (
-        <SpacesScreen
-          store={store}
-          onOpen={() => setScreen('session')}
-          onNewTab={setSheetFor}
-          onSettings={() => setSettings(true)}
-          gitChanges={git.status?.changes.length ?? 0}
-          onGit={() => setScreen('changes')}
-          onTab={goTab}
-        />
-      )}
-      {sheetFor && (
-        <NewTabSheet
-          available={available[sheetFor.hostId] ?? []}
-          running={running}
-          onClose={() => setSheetFor(undefined)}
-          onTerminal={() => {
-            void store.openTerminal(sheetFor, worktreeTitle(store, sheetFor)).then(done, store.notify)
-          }}
-          onStartAgent={(agent) => {
-            store.startAgent(sheetFor, agent)
-            done()
-          }}
-          onAttach={(s) => {
-            store.attachAgent(s.hostId, s.sessionId)
-            done()
-          }}
-        />
-      )}
-      {settings && (
-        <SettingsScreen
-          hosts={hosts}
-          lang={lang}
-          onLang={onLang}
-          onBack={() => setSettings(false)}
-          {...(who?.kind === 'device' ? { note: t('mobile.phoneSizeNote') } : {})}
-        />
-      )}
-      {/* 하단 탭(16+66)·단축키 줄을 가리지 않게 그 위에 띄운다. */}
-      <Notices notices={notices} onDismiss={store.dismissNotice} bottom={96} />
+      {/* 하단 탭·시트·설정(absolute)은 이 안쪽 칸을 기준으로 놓여 안전 영역 밖으로 나가지 않는다. */}
+      <div
+        style={{
+          position: 'relative',
+          flex: 1,
+          minHeight: 0,
+          display: 'flex',
+          flexDirection: 'column',
+          overflow: 'hidden',
+        }}
+      >
+        {inSession ? (
+          <SessionScreen store={store} onBack={goHome} onNewTab={openSheet} renderTab={renderTab} />
+        ) : screen === 'changes' ? (
+          <ChangesScreen store={store} onBack={goHome} onOpened={() => setScreen('session')} />
+        ) : screen === 'teams' || (screen === 'session' && home === 'teams') ? (
+          <TeamsScreen
+            store={store}
+            onOpen={() => setScreen('session')}
+            onSettings={() => setSettings(true)}
+            onTab={goTab}
+          />
+        ) : (
+          <SpacesScreen
+            store={store}
+            onOpen={() => setScreen('session')}
+            onNewTab={setSheetFor}
+            onSettings={() => setSettings(true)}
+            gitChanges={git.status?.changes.length ?? 0}
+            onGit={() => setScreen('changes')}
+            onTab={goTab}
+          />
+        )}
+        {sheetFor && (
+          <NewTabSheet
+            available={available[sheetFor.hostId] ?? []}
+            running={running}
+            onClose={() => setSheetFor(undefined)}
+            onTerminal={() => {
+              void store.openTerminal(sheetFor, worktreeTitle(store, sheetFor)).then(done, store.notify)
+            }}
+            onStartAgent={(agent) => {
+              store.startAgent(sheetFor, agent)
+              done()
+            }}
+            onAttach={(s) => {
+              store.attachAgent(s.hostId, s.sessionId)
+              done()
+            }}
+          />
+        )}
+        {settings && (
+          <SettingsScreen
+            hosts={hosts}
+            lang={lang}
+            onLang={onLang}
+            onBack={() => setSettings(false)}
+            {...(who?.kind === 'device' ? { note: t('mobile.phoneSizeNote') } : {})}
+          />
+        )}
+        {/* 하단 탭(16+66)·단축키 줄을 가리지 않게 그 위에 띄운다. */}
+        <Notices notices={notices} onDismiss={store.dismissNotice} bottom={96} />
+      </div>
     </div>
   )
 }

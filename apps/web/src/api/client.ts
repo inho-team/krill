@@ -86,6 +86,9 @@ export class ApiFailure extends Error {
   }
 }
 
+/** krill 서버에 닿지 못했다(네트워크 끊김, Tailscale 너머 krill 꺼짐 등). 등록 문제와 구분한다. */
+export class ServerUnreachable extends Error {}
+
 declare global {
   interface Window {
     krill?: {
@@ -118,10 +121,24 @@ export async function claimDevice(code: string, name: string, base = location.or
   return body as WhoAmI
 }
 
-/** 쿠키로 이미 등록한 기기인지 묻는다(등록 전이면 undefined). */
+/**
+ * 쿠키로 이미 등록한 기기인지 묻는다. 401·403이면 등록 전(undefined).
+ * 그 밖의 실패(502 등)·네트워크 오류·JSON이 아닌 응답은 서버에 닿지 못한 것으로 본다.
+ */
 export async function deviceWhoami(base = location.origin): Promise<WhoAmI | undefined> {
-  const r = await fetch(`${base}/api/v1/whoami`, { credentials: 'same-origin' })
-  return r.ok ? ((await r.json()) as WhoAmI) : undefined
+  let r: Response
+  try {
+    r = await fetch(`${base}/api/v1/whoami`, { credentials: 'same-origin' })
+  } catch (e) {
+    throw new ServerUnreachable((e as Error).message)
+  }
+  if (r.status === 401 || r.status === 403) return undefined
+  if (!r.ok) throw new ServerUnreachable(`whoami ${r.status}`)
+  try {
+    return (await r.json()) as WhoAmI
+  } catch {
+    throw new ServerUnreachable('whoami: JSON이 아닌 응답')
+  }
 }
 
 /**
