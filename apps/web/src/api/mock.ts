@@ -19,6 +19,7 @@ import {
   type Member,
   type Team,
   type TeamsSnapshot,
+  type Ticket,
 } from '@krill/protocol'
 
 /** 시안 4.9절 값. 리셋 시각은 지금 기준으로 만든다. */
@@ -127,6 +128,42 @@ const sessions: AgentSummary[] = [
     updatedAt: 1,
   },
 ]
+/** 시안 2.3절 티켓. 담당은 mockTeams의 팀원 id(m1 서하 … m6 지안). */
+function mockTickets(): Ticket[] {
+  const k = (
+    number: number,
+    title: string,
+    tag: string,
+    assigneeId: string | null,
+    status: Ticket['status'],
+    order: number,
+    link = '',
+  ): Ticket => ({
+    id: `k${number}`,
+    number,
+    title,
+    body: '',
+    tag,
+    status,
+    assigneeId,
+    link,
+    order,
+    createdAt: number,
+    updatedAt: number,
+  })
+  return [
+    k(40, 'Record 0.3.1 release notes and Mac mini · file server install results', 'Release', 'm1', 'progress', 0),
+    k(42, 'Clean up crate dependencies', 'GUI', 'm4', 'progress', 1),
+    k(44, 'Hands-on Windows check for orchestration tier slots', 'Windows', 'm5', 'progress', 2),
+    k(41, 'Verify open hands-on items in GUI plans 1·3–7', 'GUI', null, 'todo', 0),
+    k(45, 'Editor plan 5 — hands-on check of repo search · replace', 'Editor', null, 'todo', 1),
+    k(46, 'Review and tidy wiki branches · bundles', 'Wiki', 'm6', 'todo', 2),
+    k(43, 'Review desktop 3b results', 'GUI', 'm3', 'review', 0, 'PR #52'),
+    k(37, 'Find MSVC runtime DLLs recursively', 'Windows', 'm2', 'done', 0),
+    k(38, 'Record desktop 3b results', 'GUI', 'm3', 'done', 1),
+  ]
+}
+
 /** 시안 2.3절 팀·팀원. 서하·도윤은 위 세션에 묶는다. */
 function mockTeams(): TeamsSnapshot {
   const p = DEFAULT_PERSONALITY
@@ -210,6 +247,13 @@ export function createMockClient(device = false): KrillClient {
   let n = 10
   let settings: KrillSettings = DEFAULT_SETTINGS
   let teams = mockTeams()
+  let tickets = mockTickets()
+  let ticketNo = 47
+  const ticketSnap = () => {
+    const snap = { tickets: [...tickets] }
+    emit({ v: 1, type: 'tickets.changed', ...snap })
+    return snap
+  }
   let remote: RemoteStatus = {
     enabled: true,
     url: 'https://krill-mac.example.ts.net:47843',
@@ -226,6 +270,38 @@ export function createMockClient(device = false): KrillClient {
       patch: async (p) => (settings = mergeSettings(settings, p)),
     },
     usage: async (hostId) => mockUsage(hostId),
+    tickets: {
+      list: async () => ({ tickets }),
+      create: async (input) => {
+        const at = Date.now()
+        const status = input.status ?? 'todo'
+        tickets = [
+          ...tickets,
+          {
+            id: `k${ticketNo}`,
+            number: ticketNo++,
+            title: input.title,
+            body: input.body ?? '',
+            tag: input.tag ?? '',
+            status,
+            assigneeId: input.assigneeId ?? null,
+            link: input.link ?? '',
+            order: tickets.filter((t) => t.status === status).length,
+            createdAt: at,
+            updatedAt: at,
+          },
+        ]
+        return ticketSnap()
+      },
+      patch: async (id, p) => {
+        tickets = tickets.map((t) => (t.id === id ? { ...t, ...p, updatedAt: Date.now() } : t))
+        return ticketSnap()
+      },
+      delete: async (id) => {
+        tickets = tickets.filter((t) => t.id !== id)
+        return ticketSnap()
+      },
+    },
     teams: {
       list: async () => teams,
       createTeam: async (input) => {
@@ -292,15 +368,21 @@ export function createMockClient(device = false): KrillClient {
         }
         return teams
       },
-      deleteMember: async (id) =>
-        (teams = {
+      deleteMember: async (id) => {
+        // 서버처럼 그 팀원의 티켓을 미배정으로 돌린다.
+        if (tickets.some((t) => t.assigneeId === id)) {
+          tickets = tickets.map((t) => (t.assigneeId === id ? { ...t, assigneeId: null } : t))
+          ticketSnap()
+        }
+        return (teams = {
           teams: teams.teams.map((t) => ({
             ...t,
             memberIds: t.memberIds.filter((x) => x !== id),
             leadId: t.leadId === id ? null : t.leadId,
           })),
           members: teams.members.filter((m) => m.id !== id),
-        }),
+        })
+      },
     },
     listHosts: async () => hosts,
     tree: async (id) => trees[id] ?? [],
