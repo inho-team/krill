@@ -1,0 +1,56 @@
+import serialize from '@xterm/addon-serialize'
+import xterm from '@xterm/headless'
+import type { Checkpoint, LogRecord } from './session-log.js'
+
+const SCROLLBACK = 5000
+
+/** 데몬이 유지하는 터미널 화면. 쓰기와 크기 변경은 부른 순서대로 반영된다. */
+export class Screen {
+  private readonly terminal: InstanceType<typeof xterm.Terminal>
+  private readonly serializer = new serialize.SerializeAddon()
+
+  constructor(cols: number, rows: number) {
+    this.terminal = new xterm.Terminal({ cols, rows, scrollback: SCROLLBACK, allowProposedApi: true })
+    this.terminal.loadAddon(this.serializer)
+  }
+
+  static from(
+    saved: { checkpoint?: Checkpoint; records: LogRecord[] },
+    initial: { cols: number; rows: number },
+  ): Screen {
+    const { cols, rows, serialized } = { serialized: '', ...initial, ...saved.checkpoint }
+    const screen = new Screen(cols, rows)
+    if (serialized) screen.terminal.write(serialized)
+    for (const r of saved.records) {
+      if (r.type === 'output') screen.write(r.data)
+      else screen.resize(r.cols, r.rows)
+    }
+    return screen
+  }
+
+  write(data: Buffer): void {
+    this.terminal.write(data)
+  }
+
+  /** write는 나중에 처리되므로 크기도 같은 줄에 세운다. */
+  resize(cols: number, rows: number): void {
+    this.terminal.write('', () => this.terminal.resize(cols, rows))
+  }
+
+  /** 이 호출 전에 쓴 것까지만 담은 화면. */
+  snapshot(): Promise<Checkpoint> {
+    return new Promise((ok, fail) =>
+      this.terminal.write('', () => {
+        try {
+          ok({ serialized: this.serializer.serialize(), cols: this.terminal.cols, rows: this.terminal.rows })
+        } catch (e) {
+          fail(e as Error)
+        }
+      }),
+    )
+  }
+
+  dispose(): void {
+    this.terminal.dispose()
+  }
+}
