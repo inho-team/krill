@@ -33,9 +33,11 @@ export function SessionScreen({ store, onBack, onNewTab, renderTab }: Props) {
     const hostId = active.kind === 'terminal' ? active.panes[0]?.hostId : active.hostId
     const host = hosts.find((h) => h.id === hostId)?.name ?? ''
     const wtId =
-      active.kind !== 'terminal'
-        ? active.worktreeId
-        : active.panes[0] && worktreeOf(store.get(), active.panes[0].hostId, active.panes[0].terminalId)?.worktreeId
+      active.kind === 'device'
+        ? undefined
+        : active.kind !== 'terminal'
+          ? active.worktreeId
+          : active.panes[0] && worktreeOf(store.get(), active.panes[0].hostId, active.panes[0].terminalId)?.worktreeId
     const wt = (trees[hostId ?? ''] ?? []).flatMap((r) => r.worktrees).find((w) => w.id === wtId)
     return wt ? `${host} / ${wt.displayName}` : host
   })()

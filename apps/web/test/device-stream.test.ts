@@ -1,0 +1,151 @@
+import { encodeDeviceFrame, type DeviceStatus } from '@krill/protocol'
+import { expect, test, vi } from 'vitest'
+import type { DeviceHandlers } from '../src/api/client.js'
+import { createDeviceStream, h264CodecString } from '../src/device/device-stream.js'
+
+// SPS(High 4.0) + PPS, Annex-B.
+const SPS = [0, 0, 0, 1, 0x67, 0x64, 0x00, 0x28, 0xac, 0xd9]
+const PPS = [0, 0, 0, 1, 0x68, 0xeb, 0xe3, 0xcb]
+const config = new Uint8Array([...SPS, ...PPS])
+
+test('codec string comes from SPS profile, constraints and level', () => {
+  expect(h264CodecString(config)).toBe('avc1.640028')
+  expect(h264CodecString(new Uint8Array([0, 0, 1, 0x67, 0x42, 0xc0, 0x1f, 0x11]))).toBe('avc1.42c01f')
+  expect(h264CodecString(new Uint8Array(PPS))).toBeUndefined()
+})
+
+function fakeDecoder() {
+  const made: FakeDecoder[] = []
+  class FakeDecoder {
+    state = 'unconfigured'
+    configured: unknown[] = []
+    chunks: { type: string; timestamp: number; data: Uint8Array }[] = []
+    constructor(readonly init: { output(f: unknown): void; error(e: Error): void }) {
+      made.push(this)
+    }
+    configure(c: unknown) {
+      this.state = 'configured'
+      this.configured.push(c)
+    }
+    decode(c: { type: string; timestamp: number; data: Uint8Array }) {
+      this.chunks.push(c)
+    }
+    reset() {
+      this.state = 'unconfigured'
+    }
+    close() {
+      this.state = 'closed'
+    }
+  }
+  class FakeChunk {
+    type: string
+    timestamp: number
+    data: Uint8Array
+    constructor(i: { type: string; timestamp: number; data: Uint8Array }) {
+      this.type = i.type
+      this.timestamp = i.timestamp
+      this.data = new Uint8Array(i.data)
+    }
+  }
+  return { made, VideoDecoder: FakeDecoder as never, EncodedVideoChunk: FakeChunk as never }
+}
+
+function connectFake() {
+  let handlers!: DeviceHandlers
+  const sent: unknown[] = []
+  let closed = false
+  const connect = (h: DeviceHandlers) => {
+    handlers = h
+    return { send: (i: unknown) => void sent.push(i), close: () => void (closed = true) }
+  }
+  return {
+    connect,
+    get handlers() {
+      return handlers
+    },
+    sent,
+    get closed() {
+      return closed
+    },
+  }
+}
+
+const frame = (kind: 1 | 2 | 3 | 4, data: Uint8Array, pts = 0) =>
+  encodeDeviceFrame(kind, 576, 1280, pts, data).buffer as ArrayBuffer
+
+test('h264 config configures decoder and is prepended to the first key frame', () => {
+  const dec = fakeDecoder()
+  const c = connectFake()
+  const draw = vi.fn()
+  const stream = createDeviceStream({
+    connect: c.connect,
+    deps: { VideoDecoder: dec.VideoDecoder, EncodedVideoChunk: dec.EncodedVideoChunk },
+    sink: { status: vi.fn(), notice: vi.fn(), draw, closed: vi.fn() },
+  })
+  // 설정 전 delta는 버린다.
+  c.handlers.frame(frame(4, new Uint8Array([0, 0, 0, 1, 0x41, 1])))
+  c.handlers.frame(frame(2, config))
+  const d = dec.made[0]!
+  expect(d.configured).toEqual([{ codec: 'avc1.640028', optimizeForLatency: true }])
+  // 키프레임 전 delta도 버린다.
+  c.handlers.frame(frame(4, new Uint8Array([0, 0, 0, 1, 0x41, 2]), 5))
+  expect(d.chunks).toHaveLength(0)
+  const key = new Uint8Array([0, 0, 0, 1, 0x65, 9])
+  c.handlers.frame(frame(3, key, 10))
+  c.handlers.frame(frame(4, new Uint8Array([0, 0, 0, 1, 0x41, 3]), 20))
+  expect(d.chunks.map((x) => x.type)).toEqual(['key', 'delta'])
+  expect([...d.chunks[0]!.data]).toEqual([...config, ...key])
+  expect(d.chunks[1]!.timestamp).toBe(20_000)
+  // 디코더가 낸 그림을 그리고 닫는다.
+  const vf = { displayWidth: 576, displayHeight: 1280, close: vi.fn() }
+  d.init.output(vf)
+  expect(draw).toHaveBeenCalledWith(vf, 576, 1280)
+  expect(vf.close).toHaveBeenCalled()
+  stream.close()
+  expect(c.closed).toBe(true)
+  expect(d.state).toBe('closed')
+})
+
+test('status with input code is a notice, not a state change', () => {
+  const c = connectFake()
+  const status = vi.fn()
+  const notice = vi.fn()
+  createDeviceStream({ connect: c.connect, deps: {}, sink: { status, notice, draw: vi.fn(), closed: vi.fn() } })
+  const live: DeviceStatus = { type: 'status', state: 'live', width: 1, height: 2 }
+  c.handlers.status(live)
+  c.handlers.status({ ...live, code: 'bad_input', message: '잘못' })
+  expect(status).toHaveBeenCalledTimes(1)
+  expect(notice).toHaveBeenCalledWith('bad_input')
+})
+
+test('jpeg frames draw latest only while a decode is pending', async () => {
+  const c = connectFake()
+  const draw = vi.fn()
+  let resolve!: (b: unknown) => void
+  const createImageBitmap = vi.fn(() => new Promise((r) => (resolve = r)))
+  createDeviceStream({
+    connect: c.connect,
+    deps: { createImageBitmap: createImageBitmap as never },
+    sink: { status: vi.fn(), notice: vi.fn(), draw, closed: vi.fn() },
+  })
+  const jpeg = (n: number) => encodeDeviceFrame(1, 0, 0, 0, new Uint8Array([0xff, n])).buffer as ArrayBuffer
+  c.handlers.frame(jpeg(1))
+  c.handlers.frame(jpeg(2))
+  c.handlers.frame(jpeg(3))
+  expect(createImageBitmap).toHaveBeenCalledTimes(1)
+  const b1 = { width: 10, height: 20, close: vi.fn() }
+  resolve(b1)
+  await new Promise((r) => setTimeout(r, 0))
+  // 머리에 크기가 없으면(0) 그림 크기를 쓴다.
+  expect(draw).toHaveBeenCalledWith(b1, 10, 20)
+  // 2는 건너뛰고 마지막 3만 푼다.
+  expect(createImageBitmap).toHaveBeenCalledTimes(2)
+  const blob = (createImageBitmap.mock.calls[1] as unknown as [Blob])[0]
+  // jsdom Blob에는 arrayBuffer가 없어 FileReader로 읽는다.
+  const bytes = await new Promise<ArrayBuffer>((r) => {
+    const fr = new FileReader()
+    fr.onload = () => r(fr.result as ArrayBuffer)
+    fr.readAsArrayBuffer(blob)
+  })
+  expect([...new Uint8Array(bytes)]).toEqual([0xff, 3])
+})

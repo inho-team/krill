@@ -1,0 +1,526 @@
+import type { DeviceStatus } from '@krill/protocol'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import type { DeviceTab, KrillStore } from '../api/store.js'
+import { useI18n, type Translate } from '../i18n/index.js'
+import { en, type MessageKey } from '../i18n/en.js'
+import { BackIcon, CopyIcon, HomeIcon, KeyboardIcon, PhoneIcon, PowerIcon, RotateIcon } from '../theme/icons.js'
+import {
+  containRect,
+  keyInput,
+  pointInput,
+  toDevicePoint,
+  wheelDelta,
+  wheelSwipe,
+  type Point,
+  type Size,
+} from './device-input.js'
+import {
+  browserDeps,
+  canDecodeH264,
+  createDeviceStream,
+  type DeviceStream,
+  type DeviceStreamDeps,
+} from './device-stream.js'
+
+/** 서버가 세션을 모른다(4404)·기기 해제(4401): 다시 붙어도 소용없다. */
+const FINAL_CLOSE = new Set([4404, 4401])
+/** WS가 끊기면 다시 여는 간격(ms). 다 쓰면(약 30초) disconnected. */
+const RETRY_DELAYS = [1000, 2000, 3000, 5000, 5000, 7000, 7000]
+const BEZEL = 10
+const STAGE_PAD = 24
+/** 크기를 모를 때 쓰는 세로 폰 비율. */
+const DEFAULT_SCREEN: Size = { width: 9, height: 19.5 }
+
+const orcaIdOf = (deviceId: string) => deviceId.slice(deviceId.indexOf(':') + 1)
+
+/**
+ * 기기 탭 본문: 도구 줄 + 기기 테두리 안 화면(캔버스). 화면 세션을 열고 기기 WS로 그림을 받아 그리고
+ * 마우스·휠·키를 DeviceInput으로 보낸다. mobile이면 폰 크기로 열고 도구 줄을 아래에 둔다.
+ * deps는 시험이 createImageBitmap·VideoDecoder를 가짜로 넣는 자리다(없으면 브라우저 것).
+ */
+export function DevicePane({
+  store,
+  tab,
+  active,
+  mobile = false,
+  deps,
+}: {
+  store: KrillStore
+  tab: DeviceTab
+  active: boolean
+  mobile?: boolean
+  deps?: DeviceStreamDeps
+}) {
+  const { t } = useI18n()
+  const resolved = useMemo(() => deps ?? browserDeps(), [deps])
+  const unsupported = tab.platform === 'android' && !canDecodeH264(resolved)
+  const [status, setStatus] = useState<DeviceStatus>({ type: 'status', state: 'starting' })
+  const [openError, setOpenError] = useState<string>()
+  const [notice, setNotice] = useState<string>()
+  const [copied, setCopied] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  const [typing, setTyping] = useState(false)
+  const [epoch, setEpoch] = useState(0)
+  const [screen, setScreen] = useState<Size>()
+  const [stageSize, setStageSize] = useState<Size>()
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
+  const streamRef = useRef<DeviceStream | undefined>(undefined)
+  const screenRef = useRef<Size | undefined>(undefined)
+  const retries = useRef(0)
+  const timers = useRef<{ retry?: ReturnType<typeof setTimeout>; notice?: ReturnType<typeof setTimeout> }>({})
+  const live = status.state === 'live' && !unsupported && !openError
+
+  // 그림마다 다시 그리지 않도록 크기가 바뀔 때만 상태를 바꾼다.
+  const updateScreen = (next: Size) => {
+    const cur = screenRef.current
+    if (cur && cur.width === next.width && cur.height === next.height) return
+    screenRef.current = next
+    setScreen(next)
+  }
+
+  // 화면 세션을 열고 기기 WS에 붙는다. 상태 초기화는 다시 열기(reopen)·재시도 쪽이 한다.
+  const { hostId, deviceId } = tab
+  useEffect(() => {
+    if (unsupported) return
+    let alive = true
+    let stream: DeviceStream | undefined
+    const retryLater = () => {
+      const delay = RETRY_DELAYS[retries.current++]
+      if (delay === undefined) return setStatus({ type: 'status', state: 'disconnected' })
+      setStatus({ type: 'status', state: 'reconnecting' })
+      clearTimeout(timers.current.retry)
+      timers.current.retry = setTimeout(() => setEpoch((e) => e + 1), delay)
+    }
+    store.openDeviceSession({ hostId, deviceId }, { phone: mobile }).then(
+      (session) => {
+        if (!alive) return
+        stream = createDeviceStream({
+          connect: (h) => store.client.devices.connect(session, h),
+          deps: resolved,
+          sink: {
+            status: (s) => {
+              if (s.state === 'live') retries.current = 0
+              if (s.width && s.height) updateScreen({ width: s.width, height: s.height })
+              setStatus(s)
+            },
+            notice: (code) => {
+              setNotice(code)
+              clearTimeout(timers.current.notice)
+              timers.current.notice = setTimeout(() => setNotice(undefined), 3000)
+            },
+            draw: (image, width, height) => {
+              const canvas = canvasRef.current
+              if (!canvas) return
+              if (canvas.width !== width) canvas.width = width
+              if (canvas.height !== height) canvas.height = height
+              canvas.getContext('2d')?.drawImage(image, 0, 0)
+              updateScreen({ width, height })
+            },
+            closed: (code) => {
+              if (FINAL_CLOSE.has(code)) setStatus({ type: 'status', state: 'disconnected' })
+              else retryLater()
+            },
+          },
+        })
+        streamRef.current = stream
+      },
+      (e: unknown) => {
+        if (!alive) return
+        // 다시 붙는 중에 서버에 닿지 못하면 조금 뒤 또 시도한다.
+        if (retries.current > 0) return retryLater()
+        setOpenError(e instanceof Error ? e.message : String(e))
+        setStatus({ type: 'status', state: 'error' })
+      },
+    )
+    return () => {
+      alive = false
+      stream?.close()
+      streamRef.current = undefined
+    }
+  }, [store, hostId, deviceId, mobile, resolved, unsupported, epoch])
+
+  useEffect(
+    () => () => {
+      clearTimeout(timers.current.retry)
+      clearTimeout(timers.current.notice)
+    },
+    [],
+  )
+
+  // 칸 크기를 재서 기기 테두리를 칸 안에 비율대로 맞춘다.
+  useEffect(() => {
+    const el = stageRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(([entry]) => {
+      if (entry) setStageSize({ width: entry.contentRect.width, height: entry.contentRect.height })
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
+  const reopen = () => {
+    clearTimeout(timers.current.retry)
+    retries.current = 0
+    setOpenError(undefined)
+    setStatus({ type: 'status', state: 'starting' })
+    setEpoch((e) => e + 1)
+  }
+  const send = useCallback((input: Parameters<DeviceStream['send']>[0]) => streamRef.current?.send(input), [])
+
+  // ── 입력 ──
+  const dragging = useRef(false)
+  const geometry = (clientX: number, clientY: number) => {
+    const canvas = canvasRef.current
+    if (!canvas) return undefined
+    const r = canvas.getBoundingClientRect()
+    const box = { width: r.width, height: r.height }
+    return { box, image: screenRef.current ?? box, px: clientX - r.left, py: clientY - r.top }
+  }
+  const onPointer = (phase: 'begin' | 'move' | 'end', e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!live) return
+    if (phase === 'begin') {
+      if (e.button !== 0) return
+      stageRef.current?.focus()
+    } else if (!dragging.current) return
+    const g = geometry(e.clientX, e.clientY)
+    if (!g) return
+    const input = pointInput(phase, g.box, g.image, g.px, g.py)
+    if (!input) return
+    e.preventDefault()
+    if (phase === 'begin') {
+      dragging.current = true
+      e.currentTarget.setPointerCapture?.(e.pointerId)
+    }
+    if (phase === 'end') dragging.current = false
+    send(input)
+  }
+  // 휠은 모았다가 한 번의 스와이프로 보낸다.
+  const wheel = useRef<{ start: Point; delta: Point; timer?: ReturnType<typeof setTimeout> } | undefined>(undefined)
+  const onWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
+    if (!live || dragging.current) return
+    const g = geometry(e.clientX, e.clientY)
+    if (!g) return
+    const d = wheelDelta(g.box, g.image, e)
+    if (!wheel.current) {
+      const start = toDevicePoint(g.box, g.image, g.px, g.py, false)
+      if (!start) return
+      wheel.current = { start, delta: { x: 0, y: 0 } }
+    }
+    const w = wheel.current
+    // 한 번에 화면의 60%보다 멀리 밀지 않는다.
+    w.delta = {
+      x: Math.max(-0.6, Math.min(0.6, w.delta.x + d.x)),
+      y: Math.max(-0.6, Math.min(0.6, w.delta.y + d.y)),
+    }
+    clearTimeout(w.timer)
+    w.timer = setTimeout(() => {
+      wheel.current = undefined
+      wheelSwipe(w.start, w.delta).forEach((input, i) => setTimeout(() => send(input), i * 16))
+    }, 60)
+  }
+  const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!live) return
+    const input = keyInput(e)
+    if (!input) return
+    e.preventDefault()
+    send(input)
+  }
+
+  const copyId = () => {
+    void navigator.clipboard?.writeText(orcaIdOf(tab.deviceId)).then(() => {
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1500)
+    })
+  }
+  const shutdown = () => {
+    setConfirming(false)
+    void store.shutdownDevice(tab).catch(() => undefined)
+  }
+
+  // ── 배치 ──
+  const aspect =
+    screen ?? (status.width && status.height ? { width: status.width, height: status.height } : DEFAULT_SCREEN)
+  const pad = mobile ? 12 : STAGE_PAD
+  const fit = stageSize
+    ? containRect({ width: stageSize.width - 2 * (pad + BEZEL), height: stageSize.height - 2 * (pad + BEZEL) }, aspect)
+    : undefined
+  const overlay = overlayOf({ status, unsupported, openError, t })
+
+  const toolbar = (
+    <div
+      role="toolbar"
+      aria-label={tab.title}
+      style={{
+        flex: 'none',
+        display: 'flex',
+        alignItems: 'center',
+        gap: 4,
+        height: 40,
+        padding: '0 10px',
+        background: 'var(--panel)',
+        [mobile ? 'borderTop' : 'borderBottom']: '1px solid var(--line)',
+      }}
+    >
+      <PhoneIcon size={15} style={{ color: 'var(--accent)' }} />
+      <span
+        style={{ fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+      >
+        {tab.title}
+      </span>
+      <span
+        data-device-state={unsupported ? 'unsupported' : status.state}
+        style={{ fontSize: 11.5, color: 'var(--muted)', whiteSpace: 'nowrap' }}
+      >
+        {typing && live ? t('device.keyboardOn') : stateLabel(status.state, t)}
+      </span>
+      <div style={{ flex: 1 }} />
+      <ToolButton label={t('device.home')} disabled={!live} onClick={() => send({ type: 'button', name: 'home' })}>
+        <HomeIcon size={15} />
+      </ToolButton>
+      {tab.platform === 'android' && (
+        <ToolButton label={t('device.back')} disabled={!live} onClick={() => send({ type: 'button', name: 'back' })}>
+          <BackIcon size={15} />
+        </ToolButton>
+      )}
+      <ToolButton label={t('device.rotate')} disabled={!live} onClick={() => send({ type: 'rotate' })}>
+        <RotateIcon size={15} />
+      </ToolButton>
+      <ToolButton
+        label={t('device.keyboard')}
+        disabled={!live}
+        pressed={typing}
+        onClick={() => stageRef.current?.focus()}
+      >
+        <KeyboardIcon size={15} />
+      </ToolButton>
+      <ToolButton label={copied ? t('device.copied') : t('device.copyId')} onClick={copyId}>
+        <CopyIcon size={15} />
+      </ToolButton>
+      <ToolButton label={t('device.shutdown')} danger onClick={() => setConfirming(true)}>
+        <PowerIcon size={15} />
+      </ToolButton>
+    </div>
+  )
+
+  return (
+    <div
+      data-device-pane={tab.id}
+      data-active={active || undefined}
+      style={{
+        flex: 1,
+        minWidth: 0,
+        minHeight: 0,
+        display: 'flex',
+        flexDirection: mobile ? 'column-reverse' : 'column',
+      }}
+    >
+      {toolbar}
+      {confirming && (
+        <div
+          role="alertdialog"
+          aria-label={t('device.shutdown')}
+          style={{
+            flex: 'none',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            padding: '8px 12px',
+            fontSize: 12.5,
+            background: 'var(--menu)',
+            borderBottom: '1px solid var(--line)',
+          }}
+        >
+          <span style={{ flex: 1, color: 'var(--text3)' }}>{t('device.shutdownWarn')}</span>
+          <button onClick={() => setConfirming(false)} style={smallBtn}>
+            {t('device.cancel')}
+          </button>
+          <button onClick={shutdown} style={{ ...smallBtn, background: '#F2685E', color: '#1A1408', border: 'none' }}>
+            {t('device.shutdownNow')}
+          </button>
+        </div>
+      )}
+      <div
+        ref={stageRef}
+        tabIndex={0}
+        aria-label={t('device.keyboard')}
+        onKeyDown={onKeyDown}
+        onFocus={() => setTyping(true)}
+        onBlur={() => setTyping(false)}
+        style={{
+          position: 'relative',
+          flex: 1,
+          minHeight: 0,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: pad,
+          outline: 'none',
+          background: 'var(--bg)',
+        }}
+      >
+        <div
+          style={{
+            position: 'relative',
+            padding: BEZEL,
+            borderRadius: mobile ? 28 : 36,
+            background: '#0B0B0C',
+            border: `1px solid ${typing && live ? 'var(--accent)' : 'var(--line3)'}`,
+            boxShadow: '0 18px 48px rgba(0,0,0,.45)',
+            ...(fit ? {} : { height: '100%', aspectRatio: `${aspect.width} / ${aspect.height}`, maxWidth: '100%' }),
+          }}
+        >
+          <canvas
+            ref={canvasRef}
+            onPointerDown={(e) => onPointer('begin', e)}
+            onPointerMove={(e) => onPointer('move', e)}
+            onPointerUp={(e) => onPointer('end', e)}
+            onPointerCancel={(e) => onPointer('end', e)}
+            onWheel={onWheel}
+            style={{
+              display: 'block',
+              width: fit ? fit.width : '100%',
+              height: fit ? fit.height : '100%',
+              borderRadius: mobile ? 18 : 26,
+              background: '#000',
+              touchAction: 'none',
+              cursor: live ? 'pointer' : 'default',
+            }}
+          />
+          {overlay && (
+            <div
+              style={{
+                position: 'absolute',
+                inset: BEZEL,
+                borderRadius: mobile ? 18 : 26,
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 12,
+                padding: 16,
+                textAlign: 'center',
+                background: 'rgba(0,0,0,.62)',
+                color: 'var(--text)',
+                fontSize: 13,
+                wordBreak: 'keep-all',
+                overflowWrap: 'anywhere',
+              }}
+            >
+              <span role="status">{overlay.text}</span>
+              {overlay.reopen && (
+                <button onClick={reopen} style={{ ...smallBtn, height: 32, padding: '0 14px' }}>
+                  {t('device.reopen')}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+        {notice && (
+          <div
+            role="status"
+            style={{
+              position: 'absolute',
+              bottom: 12,
+              left: '50%',
+              transform: 'translateX(-50%)',
+              padding: '6px 12px',
+              borderRadius: 8,
+              fontSize: 12.5,
+              background: 'var(--menu)',
+              border: '1px solid var(--line3)',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {noticeText(notice, t)}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+const smallBtn = {
+  height: 28,
+  padding: '0 10px',
+  borderRadius: 6,
+  border: '1px solid var(--line2)',
+  fontSize: 12.5,
+  color: 'var(--text)',
+} as const
+
+function ToolButton(p: {
+  label: string
+  disabled?: boolean
+  danger?: boolean
+  pressed?: boolean
+  onClick(): void
+  children: ReactNode
+}) {
+  return (
+    <button
+      aria-label={p.label}
+      title={p.label}
+      disabled={p.disabled}
+      {...(p.pressed !== undefined ? { 'aria-pressed': p.pressed } : {})}
+      onClick={p.onClick}
+      style={{
+        width: 28,
+        height: 28,
+        flex: 'none',
+        borderRadius: 6,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        color: p.danger ? '#F2685E' : 'var(--text3)',
+        background: p.pressed ? 'var(--line)' : 'transparent',
+        opacity: p.disabled ? 0.4 : 1,
+        cursor: p.disabled ? 'default' : 'pointer',
+      }}
+    >
+      {p.children}
+    </button>
+  )
+}
+
+function stateLabel(state: DeviceStatus['state'], t: Translate): string {
+  return t(`device.badge.${state}`)
+}
+
+/** 코드별 문구(영어 화면도 알맞게). 모르는 코드는 서버 문구, 그것도 없으면 일반 문구. */
+function errorText(s: DeviceStatus, t: Translate): string {
+  const key = `device.error.${s.code}`
+  if (s.code && hasKey(key)) return t(key)
+  return s.message ?? t('device.status.error')
+}
+
+function noticeText(code: string, t: Translate): string {
+  const key = `device.notice.${code}`
+  return hasKey(key) ? t(key) : code
+}
+
+/** 서버 코드로 만든 키가 번역표에 있는지(ko는 en과 키가 같다). */
+const hasKey = (key: string): key is MessageKey => key in en
+
+function overlayOf(p: {
+  status: DeviceStatus
+  unsupported: boolean
+  openError: string | undefined
+  t: Translate
+}): { text: string; reopen: boolean } | undefined {
+  const { status, t } = p
+  if (p.unsupported) return { text: t('device.unsupported'), reopen: false }
+  if (p.openError) return { text: p.openError, reopen: true }
+  switch (status.state) {
+    case 'live':
+      return undefined
+    case 'starting':
+      return { text: t('device.status.starting'), reopen: false }
+    case 'reconnecting':
+      return { text: t('device.status.reconnecting'), reopen: true }
+    case 'disconnected':
+      return { text: t('device.status.disconnected'), reopen: true }
+    case 'error':
+      return { text: errorText(status, t), reopen: true }
+  }
+}

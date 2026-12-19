@@ -2,11 +2,20 @@ import { useEffect, useState, type ReactNode } from 'react'
 import type { AgentStatus } from '@krill/protocol'
 import type { Tab } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
-import { AgentIcon, CloseIcon, DotsIcon, FileIcon, PlusIcon, SplitIcon, TerminalIcon } from '../theme/icons.js'
+import {
+  AgentIcon,
+  CloseIcon,
+  DotsIcon,
+  FileIcon,
+  PhoneIcon,
+  PlusIcon,
+  SplitIcon,
+  TerminalIcon,
+} from '../theme/icons.js'
 
 export function tabTitle(tab: Tab): string {
   if (tab.kind === 'file') return `${tab.path.split('/').at(-1) ?? tab.path}${tab.diff ? ' (diff)' : ''}`
-  return tab.kind === 'agent' ? tab.title : (tab.panes[0]?.title ?? '')
+  return tab.kind === 'agent' || tab.kind === 'device' ? tab.title : (tab.panes[0]?.title ?? '')
 }
 
 const tabHost = (tab: Tab) => (tab.kind === 'terminal' ? (tab.panes[0]?.hostId ?? '') : tab.hostId)
@@ -23,6 +32,8 @@ export const TabIcon = ({ tab, size }: { tab: Tab; size: number }) =>
     <AgentIcon size={size} />
   ) : tab.kind === 'file' ? (
     <FileIcon size={size} />
+  ) : tab.kind === 'device' ? (
+    <PhoneIcon size={size} />
   ) : (
     <TerminalIcon size={size} />
   )

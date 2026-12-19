@@ -22,6 +22,7 @@ import { primaryUsage } from './settings/appearance.js'
 import { SettingsDialog, type SettingsSection } from './settings/SettingsDialog.js'
 import { useKrillSettings } from './settings/SettingsProvider.js'
 import { NewTabMenu } from './terminal/NewTabMenu.js'
+import { DevicePicker } from './device/DevicePicker.js'
 import { KanbanDialog } from './ticket/KanbanDialog.js'
 import { TicketDialog } from './ticket/TicketDialog.js'
 import { WorkflowEditor } from './workflow/WorkflowEditor.js'
@@ -64,6 +65,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   const openSettings = (section: SettingsSection = 'general') => setSettingsAt(section)
   const usage = useKrillSettings()
   const [menuOpen, setMenuOpen] = useState(false)
+  const [pickingDevice, setPickingDevice] = useState(false)
   const closeMenu = useCallback(() => setMenuOpen(false), [])
   const [ctx, setCtx] = useState<{ tab: Tab; x: number; y: number } | null>(null)
 
@@ -305,6 +307,10 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               menuOpen ? (
                 <NewTabMenu
                   onTerminal={newTerminal}
+                  onSimulator={() => {
+                    setMenuOpen(false)
+                    setPickingDevice(true)
+                  }}
                   available={selected ? (agentsAvailable[selected.hostId] ?? []) : []}
                   onStartAgent={startAgent}
                   running={running}
@@ -580,6 +586,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           onConnectLocal={() => store.addLocalHost(localName)}
         />
       )}
+      {pickingDevice && <DevicePicker store={store} onClose={() => setPickingDevice(false)} />}
       {remoteOpen && <RemoteDialog remote={store.client.remote} onClose={() => setRemoteOpen(false)} />}
       {ctx && (
         <TabContextMenu
@@ -611,7 +618,7 @@ function tabMenuItems(store: KrillStore, tab: Tab, t: ReturnType<typeof useI18n>
       { label: t('tabs.openInTerminal'), disabled: !tab.sessionId, run: () => store.openAgentTerminal(tab.id) },
       { label: t('tabs.closeSession'), danger: true, run: () => store.closeAgentSession(tab.id) },
     ]
-  if (tab.kind === 'file') return []
+  if (tab.kind === 'file' || tab.kind === 'device') return []
   const pane = tab.panes.at(-1)
   return pane ? [{ label: t('tabs.closeTerminal'), danger: true, run: () => store.closeTerminal(pane) }] : []
 }

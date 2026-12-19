@@ -9,6 +9,7 @@ import type {
   TreeRepo,
 } from '@krill/protocol'
 import { ApiFailure, type KrillClient } from './client.js'
+import { createMockDevices } from './mock-device.js'
 import { createMockGit } from './mock-git.js'
 import {
   DEFAULT_PERSONALITY,
@@ -348,6 +349,7 @@ export function createMockClient(device = false): KrillClient {
   const emit = (m: ServerMessage) => setTimeout(() => listeners.forEach((l) => l(m)), 0)
   return {
     ...createMockGit(),
+    devices: createMockDevices(),
     settings: {
       get: async () => settings,
       patch: async (p) => (settings = mergeSettings(settings, p)),

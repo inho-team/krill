@@ -49,7 +49,7 @@ test('menu close-tab closes the active tab', async () => {
   })
   act(() => fire!('close-tab'))
   expect(
-    store.get().tabs.map((t) => (t.kind === 'terminal' ? t.panes[0]!.title : t.kind === 'agent' ? t.title : t.path)),
+    store.get().tabs.map((t) => (t.kind === 'terminal' ? t.panes[0]!.title : t.kind === 'file' ? t.path : t.title)),
   ).toEqual(['a'])
 })
 

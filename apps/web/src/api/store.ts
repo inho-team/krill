@@ -1,6 +1,7 @@
 import {
   memberSession,
   type AgentItem,
+  type EmulatorDeviceSummary,
   type AgentModel,
   type AgentSummary,
   type HostSummary,
@@ -54,7 +55,17 @@ export type FileTab = {
   path: string
   diff?: { staged: boolean }
 }
-export type Tab = TerminalTab | AgentTab | FileTab
+/** 시뮬레이터·에뮬레이터 탭. 화면 세션은 칸(DevicePane)이 열고 닫는다. */
+export type DeviceTab = {
+  id: string
+  kind: 'device'
+  hostId: string
+  /** krill 기기 id `<platform>:<orca 기기 id>`. */
+  deviceId: string
+  title: string
+  platform: 'ios' | 'android'
+}
+export type Tab = TerminalTab | AgentTab | FileTab | DeviceTab
 /** 에이전트 칸이 보는 대화(항목은 순서대로, itemId마다 가장 큰 revision). */
 export type AgentView = { items: AgentItem[]; working: boolean; contextPercent?: number }
 export type AgentSink = { update(view: AgentView): void; ended(reason: string): void }
@@ -488,6 +499,34 @@ export function createKrillStore(client: KrillClient) {
       )
       if (same) return set({ activeTabId: same.id })
       openTab({ id: newId('file'), kind: 'file', ...ref, path, ...(diff ? { diff } : {}) })
+    },
+    /** 기기 탭을 연다(같은 기기 탭이 있으면 그 탭으로). 화면 세션은 칸이 openDeviceSession으로 연다. */
+    openDevice: async (hostId: string, device: EmulatorDeviceSummary): Promise<void> => {
+      const same = state.tabs.find((t) => t.kind === 'device' && t.hostId === hostId && t.deviceId === device.id)
+      if (same) return set({ activeTabId: same.id })
+      openTab({
+        id: newId('device'),
+        kind: 'device',
+        hostId,
+        deviceId: device.id,
+        title: device.name,
+        platform: device.platform,
+      })
+    },
+    /**
+     * 기기 탭의 화면 세션을 열어 세션 id를 돌려준다. 폰 화면이면 phone을 실어 폰 크기로 연다
+     * (외부 리스너는 body와 상관없이 폰 크기로 연다). 실패는 칸이 상태로 보이도록 던진다.
+     */
+    openDeviceSession: async (tab: Pick<DeviceTab, 'hostId' | 'deviceId'>, opts: { phone?: boolean } = {}) =>
+      (await client.devices.open(tab.hostId, tab.deviceId, opts.phone ? { phone: true } : {})).session,
+    /** 기기 자체를 끈다(그 기기를 쓰는 orca 칸·에이전트도 끊긴다). 실패는 알리고 다시 던진다. */
+    shutdownDevice: async (tab: Pick<DeviceTab, 'hostId' | 'deviceId'>): Promise<void> => {
+      try {
+        await client.devices.shutdown(tab.hostId, tab.deviceId)
+      } catch (e) {
+        notify(e)
+        throw e
+      }
     },
     closeTerminal: (pane: Pane) => {
       sessions.get(paneKey(pane))?.dispose()
