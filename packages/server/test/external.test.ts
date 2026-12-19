@@ -88,6 +88,8 @@ test('claim sets httpOnly secure cookie and device can use api', async () => {
   const ext = `http://127.0.0.1:${port}`
   const { r, cookie } = await pair(t, ext)
   expect(r.status).toBe(200)
+  // 등록 응답도 whoami와 같다(폰 크기 안내 문구가 바로 맞게).
+  expect(await r.json()).toEqual({ kind: 'device', deviceName: 'iPhone', keepPhoneSize: false, restoreMinutes: 5 })
   const set = r.headers.get('set-cookie') ?? ''
   expect(set).toMatch(/krill_device=/)
   expect(set).toMatch(/HttpOnly/)

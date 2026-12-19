@@ -121,6 +121,16 @@ export class ExternalAccess {
     await this.stopListener()
   }
 
+  /** 기기 whoami: 이름과 폰 크기 안내에 쓸 설정. */
+  private who(deviceName: string): WhoAmI {
+    return {
+      kind: 'device',
+      deviceName,
+      keepPhoneSize: this.opts.store.getSetting('keepPhoneSize', false),
+      restoreMinutes: this.opts.store.getSetting('restoreMinutes', 5),
+    }
+  }
+
   private device(c: Context) {
     return this.opts.remote.verify(cookieValue(c.req.header('cookie'), COOKIE))
   }
@@ -138,7 +148,7 @@ export class ExternalAccess {
             const { token, device } = this.opts.remote.claim(body.data.code, body.data.name)
             c.header('set-cookie', `${COOKIE}=${token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${YEAR}`)
             this.opts.log(`기기 등록: ${device.id}`)
-            return c.json({ kind: 'device', deviceName: device.name } satisfies WhoAmI)
+            return c.json(this.who(device.name))
           } catch (e) {
             if (e instanceof ClaimRefused)
               return c.json({ code: 'pairing_failed', message: e.message } satisfies ApiError, 400)
@@ -147,14 +157,7 @@ export class ExternalAccess {
         })
       },
     })
-    app.get('/api/v1/whoami', (c) =>
-      c.json({
-        kind: 'device',
-        deviceName: this.device(c)!.name,
-        keepPhoneSize: this.opts.store.getSetting('keepPhoneSize', false),
-        restoreMinutes: this.opts.store.getSetting('restoreMinutes', 5),
-      } satisfies WhoAmI),
-    )
+    app.get('/api/v1/whoami', (c) => c.json(this.who(this.device(c)!.name)))
     if (this.opts.webRoot) {
       app.use('/*', serveStatic({ root: this.opts.webRoot }))
       app.get('*', serveStatic({ root: this.opts.webRoot, path: 'index.html' }))
