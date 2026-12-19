@@ -57,6 +57,7 @@ const TerminalListShape = z
           worktreeId: z.string(),
           title: z.string().nullish(),
           verdict: z.string().optional(),
+          connected: z.boolean().optional(),
         })
         .passthrough(),
     ),
@@ -96,7 +97,7 @@ export function parseTerminals(result: unknown): OrcaTerminal[] {
     handle: t.handle,
     worktreeId: t.worktreeId,
     title: t.title ?? '',
-    live: t.verdict === 'live',
+    live: isLive(t),
   }))
 }
 
@@ -162,4 +163,13 @@ export async function updateViewport(
 
 export async function closeTerminal(conn: OrcaConnection, handle: string): Promise<void> {
   await callOrca(conn, 'terminal.close', { terminal: handle }, Any)
+}
+
+/**
+ * orca와 같은 기준으로 살아 있는 터미널인지 본다. verdict가 있으면 exited만 끝난 것이다
+ * (unverifiable은 살아 있다고 본다). orca 1.4.295처럼 verdict가 없으면 connected가 false일 때만 끝난 것으로 본다.
+ */
+function isLive(t: { verdict?: string | undefined; connected?: boolean | undefined }): boolean {
+  if (t.verdict !== undefined) return t.verdict !== 'exited'
+  return t.connected !== false
 }

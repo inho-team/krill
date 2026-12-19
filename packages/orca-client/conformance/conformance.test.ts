@@ -15,7 +15,7 @@ import {
   type TerminalSnapshot,
 } from '../src/index.js'
 import { loadDevHost, prepareDevHome } from './dev-hosts.js'
-import { createScratchWorktree, destroyScratchWorktrees } from './scratch.js'
+import { destroyScratchWorktrees, prepareScratchWorktree } from './scratch.js'
 
 const hostName = process.env.KRILL_CONFORMANCE_HOST
 if (!hostName) throw new Error('KRILL_CONFORMANCE_HOST로 기기 이름을 정한다(예: macbook).')
@@ -23,12 +23,15 @@ if (!hostName) throw new Error('KRILL_CONFORMANCE_HOST로 기기 이름을 정�
 const CLIENT = 'krill-conformance'
 let conn: OrcaConnection
 let worktreeId: string
+// Windows 기기는 PowerShell이 기본 셸이라 stty가 없다.
+let windows = false
 
 beforeAll(async () => {
   prepareDevHome()
   conn = loadDevHost(hostName)
-  await destroyScratchWorktrees(conn)
-  worktreeId = (await createScratchWorktree(conn)).id
+  const wt = await prepareScratchWorktree(conn)
+  worktreeId = wt.id
+  windows = /^[A-Za-z]:[\\/]/.test(wt.path)
 })
 
 afterAll(async () => {
@@ -99,7 +102,10 @@ test('터미널: 구독 첫 화면 → 입력 → 출력 → 크기 변경 → �
     await c.until(() => c.output().includes('krill-42'), '명령 출력')
     const vp = await updateViewport(conn, handle, 100, 30, CLIENT)
     expect(vp).toBeTruthy()
-    await sendInput(conn, handle, 'stty size\r', CLIENT)
+    const sizeCmd = windows
+      ? '"$($Host.UI.RawUI.WindowSize.Height) $($Host.UI.RawUI.WindowSize.Width)"\r'
+      : 'stty size\r'
+    await sendInput(conn, handle, sizeCmd, CLIENT)
     await c.until(() => c.output().includes('30 100'), '바뀐 크기')
     await closeTerminal(conn, handle)
     await c.until(() => c.ended() !== undefined, '닫힘 알림')

@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto'
 import { rmSync } from 'node:fs'
 import WebSocket from 'ws'
 import { loadDevHost, prepareDevHome } from '../../orca-client/conformance/dev-hosts.js'
-import { createScratchWorktree, destroyScratchWorktrees } from '../../orca-client/conformance/scratch.js'
+import { destroyScratchWorktrees, prepareScratchWorktree } from '../../orca-client/conformance/scratch.js'
 import { startKrillServer } from '../src/index.js'
 
 const dataDir = '/tmp/krill-b1a-dev'
@@ -13,8 +13,7 @@ rmSync(dataDir, { recursive: true, force: true })
 const token = randomBytes(16).toString('hex')
 prepareDevHome()
 const devConn = loadDevHost('macbook')
-await destroyScratchWorktrees(devConn)
-const wt = await createScratchWorktree(devConn)
+const wt = await prepareScratchWorktree(devConn)
 
 const server = await startKrillServer({ dataDir, sessionToken: token, port: 0 })
 const auth = { authorization: `Bearer ${token}` }

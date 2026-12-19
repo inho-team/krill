@@ -7,8 +7,8 @@ import { fileURLToPath } from 'node:url'
 import * as orca from '../../../packages/orca-client/src/index.js'
 import { loadDevHost, prepareDevHome } from '../../../packages/orca-client/conformance/dev-hosts.js'
 import {
-  createScratchWorktree,
   destroyScratchWorktrees,
+  prepareScratchWorktree,
   SCRATCH_REPO,
 } from '../../../packages/orca-client/conformance/scratch.js'
 import { startKrillServer } from '../../../packages/server/src/index.js'
@@ -21,8 +21,7 @@ const dataDir = '/tmp/krill-b1a-e2e'
 rmSync(dataDir, { recursive: true, force: true })
 prepareDevHome()
 const conn = loadDevHost(hostName)
-await destroyScratchWorktrees(conn)
-await createScratchWorktree(conn)
+await prepareScratchWorktree(conn)
 
 const real = realOrcaDeps()
 const server = await startKrillServer({

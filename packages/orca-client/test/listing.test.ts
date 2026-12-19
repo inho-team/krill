@@ -35,3 +35,29 @@ test('워크트리에 id가 없으면 worktree.list를 밝혀 실패한다', () 
   expect(() => parseWorktrees(broken)).toThrow(UnexpectedOrcaResponse)
   expect(() => parseWorktrees(broken)).toThrow(/worktree\.list/)
 })
+
+// orca 1.4.295는 verdict를 주지 않는다(connected만). orca 자신도 verdict가 없으면 죽었다고 보지 않는다.
+test('터미널 목록: verdict가 없거나 unverifiable이면 연결 여부로 판단한다', () => {
+  const t = (over: Record<string, unknown>) => ({
+    handle: 'h',
+    worktreeId: 'w',
+    title: 't',
+    connected: true,
+    writable: true,
+    ...over,
+  })
+  const live = parseTerminals({
+    terminals: [
+      t({ handle: 'legacy-on' }),
+      t({ handle: 'legacy-off', connected: false }),
+      t({ handle: 'unverifiable', verdict: 'unverifiable' }),
+      t({ handle: 'exited', verdict: 'exited', connected: false }),
+    ],
+  }).map((x) => [x.handle, x.live])
+  expect(live).toEqual([
+    ['legacy-on', true],
+    ['legacy-off', false],
+    ['unverifiable', true],
+    ['exited', false],
+  ])
+})

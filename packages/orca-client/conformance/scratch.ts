@@ -44,15 +44,42 @@ export function isScratchWorktree(w: Worktree, repoId: string): boolean {
   return w.repoId === repoId && !w.isMainWorktree && base.startsWith(WORKTREE_PREFIX)
 }
 
-/** 남은 시험 워크트리를 지운다. 지우기 전에 대상을 출력한다. */
-export async function destroyScratchWorktrees(conn: OrcaConnection): Promise<string[]> {
+/**
+ * 남은 시험 워크트리를 지운다. 지우기 전에 대상을 출력한다.
+ * orca가 지우지 못한 워크트리(예: 터미널 데몬이 없어 PTY를 못 멈춤)는 남기고 stuck으로 돌려준다.
+ */
+export async function cleanScratchWorktrees(conn: OrcaConnection): Promise<{ removed: string[]; stuck: Worktree[] }> {
   const repo = await findScratchRepo(conn)
-  if (!repo) return []
+  if (!repo) return { removed: [], stuck: [] }
   const { worktrees } = (await raw(conn, 'worktree.list', { repo: `id:${repo.id}` })) as { worktrees: Worktree[] }
-  const targets = worktrees.filter((w) => isScratchWorktree(w, repo.id))
-  for (const w of targets) {
-    console.log(`시험 워크트리 삭제: ${w.path.replace(/\\/g, '/').split('/').at(-1)}`)
-    await raw(conn, 'worktree.rm', { worktree: `id:${w.id}`, force: true, deleteBranch: true })
+  const removed: string[] = []
+  const stuck: Worktree[] = []
+  for (const w of worktrees.filter((x) => isScratchWorktree(x, repo.id))) {
+    const name = w.path.replace(/\\/g, '/').split('/').at(-1)
+    console.log(`시험 워크트리 삭제: ${name}`)
+    try {
+      await raw(conn, 'worktree.rm', { worktree: `id:${w.id}`, force: true, deleteBranch: true })
+      removed.push(w.id)
+    } catch (e) {
+      console.log(
+        `시험 워크트리 삭제 실패(남김): ${name} — ${e instanceof Error ? e.message.split(':').slice(0, 2).join(':') : e}`,
+      )
+      stuck.push(w)
+    }
   }
-  return targets.map((w) => w.id)
+  return { removed, stuck }
+}
+
+export async function destroyScratchWorktrees(conn: OrcaConnection): Promise<string[]> {
+  return (await cleanScratchWorktrees(conn)).removed
+}
+
+/** 시험 워크트리를 준비한다. 지우지 못하고 남은 것이 있으면 새로 만들지 않고 그것을 다시 쓴다(쌓이지 않게). */
+export async function prepareScratchWorktree(conn: OrcaConnection): Promise<Worktree> {
+  const { stuck } = await cleanScratchWorktrees(conn)
+  if (stuck[0]) {
+    console.log('지우지 못한 시험 워크트리를 다시 쓴다.')
+    return stuck[0]
+  }
+  return await createScratchWorktree(conn)
 }

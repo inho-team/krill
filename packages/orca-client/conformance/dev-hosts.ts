@@ -34,12 +34,20 @@ export function loadDevHost(name: string): OrcaConnection {
 
 /** orca pair를 (필요하면 ssh로) 실행해 받은 코드로 바로 페어링하고 저장한다. */
 export async function pairDevHost(name: string, address: string, ssh?: string): Promise<{ deviceId?: string }> {
-  prepareDevHome()
   const args = ['pair', '--address', address, '--json']
   const out = ssh
     ? execFileSync('ssh', [ssh, 'orca', ...args], { encoding: 'utf8' })
     : execFileSync('orca', args, { encoding: 'utf8' })
-  const parsed = JSON.parse(out) as { result?: { pairingUrl?: string; deviceId?: string } }
+  return await savePairing(name, out)
+}
+
+/**
+ * `orca pair --json` 출력으로 페어링하고 저장한다. ssh가 없는 기기는 그 기기의 orca 터미널에서
+ * 받은 출력을 표준 입력으로 넘긴다(pair-dev.ts --stdin). 코드는 출력하지 않는다.
+ */
+export async function savePairing(name: string, pairJson: string): Promise<{ deviceId?: string }> {
+  prepareDevHome()
+  const parsed = JSON.parse(pairJson) as { result?: { pairingUrl?: string; deviceId?: string } }
   const code = parsed.result?.pairingUrl
   if (!code) throw new Error('orca pair 출력에 pairingUrl이 없다.')
   const { connection } = await pairFromCode(code)
