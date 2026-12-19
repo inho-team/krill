@@ -1,0 +1,122 @@
+import * as z from 'zod'
+
+/** krill이 다루는 에이전트 id(orca structured agent id 가운데 화면에 내는 것). */
+export const AgentId = z.string().regex(/^[a-z0-9-]{1,40}$/)
+
+/** 대화 항목 하나. orca journal 항목을 orca-client가 이 모양으로 번역한다(화면은 orca 형식을 모른다). */
+export type AgentItem = {
+  id: string
+  revision: number
+  kind: 'user' | 'assistant' | 'reasoning' | 'tool' | 'approval' | 'question' | 'diff' | 'status' | 'turn' | 'unknown'
+  /** 말풍선·답·상태 줄의 글. */
+  text?: string
+  tool?: { name: string; input: string; state: 'running' | 'completed' | 'failed'; output?: string }
+  approval?: {
+    title: string
+    detail?: string
+    options: { id: string; label: string; intent: string }[]
+    state: 'pending' | 'resolved'
+    selected?: string
+  }
+  /** diff 경로, turn 상태, 모르는 항목의 원래 종류 같은 짧은 표시. */
+  label?: string
+}
+
+export type AgentStatus = 'working' | 'attention' | 'idle' | 'unknown'
+
+export type AgentSummary = {
+  hostId: string
+  sessionId: string
+  worktreeId: string
+  agent: string
+  status: AgentStatus
+  title: string
+  lastMessage?: string
+  model?: string
+  effort?: string
+  updatedAt: number
+}
+
+export type AgentModel = {
+  id: string
+  label: string
+  isDefault: boolean
+  defaultEffort?: string
+  efforts: { value: string; label: string }[]
+}
+
+const S = { hostId: z.string(), sessionId: z.string() }
+const Text = z
+  .string()
+  .min(1)
+  .max(256 * 1024)
+
+/** 화면 → 서버(에이전트) */
+export const agentClientMessages = [
+  z.object({
+    v: z.literal(1),
+    type: z.literal('agent.create'),
+    reqId: z.string(),
+    hostId: z.string(),
+    worktreeId: z.string(),
+    agent: AgentId,
+    text: Text,
+    model: z.string().optional(),
+    effort: z.string().optional(),
+  }),
+  z.object({ v: z.literal(1), type: z.literal('agent.attach'), reqId: z.string(), ...S }),
+  z.object({ v: z.literal(1), type: z.literal('agent.detach'), ...S }),
+  z.object({ v: z.literal(1), type: z.literal('agent.send'), ...S, text: Text }),
+  z.object({ v: z.literal(1), type: z.literal('agent.stop'), ...S }),
+  z.object({
+    v: z.literal(1),
+    type: z.literal('agent.approve'),
+    ...S,
+    itemId: z.string(),
+    revision: z.number().int(),
+    optionId: z.string(),
+  }),
+  z.object({
+    v: z.literal(1),
+    type: z.literal('agent.options'),
+    reqId: z.string(),
+    hostId: z.string(),
+    sessionId: z.string().optional(),
+    agent: AgentId.optional(),
+    worktreeId: z.string().optional(),
+  }),
+  z.object({
+    v: z.literal(1),
+    type: z.literal('agent.setOption'),
+    ...S,
+    key: z.enum(['model', 'effort']),
+    value: z.string().min(1).max(200),
+  }),
+  z.object({ v: z.literal(1), type: z.literal('agent.close'), ...S }),
+  z.object({ v: z.literal(1), type: z.literal('agent.terminal'), reqId: z.string(), ...S }),
+] as const
+
+/** 서버 → 화면(에이전트) */
+export type AgentServerMessage =
+  | { v: 1; type: 'agents.changed'; hostId: string; sessions: AgentSummary[] }
+  | { v: 1; type: 'agent.created'; reqId: string; hostId: string; sessionId: string }
+  | { v: 1; type: 'agent.snapshot'; hostId: string; sessionId: string; items: AgentItem[]; working: boolean }
+  | {
+      v: 1
+      type: 'agent.items'
+      hostId: string
+      sessionId: string
+      items: AgentItem[]
+      removed: string[]
+      working?: boolean
+      contextPercent?: number
+    }
+  | { v: 1; type: 'agent.ended'; hostId: string; sessionId: string; reason: string }
+  | {
+      v: 1
+      type: 'agent.optionsResult'
+      reqId: string
+      models: AgentModel[]
+      current: { model?: string; effort?: string }
+    }
+  | { v: 1; type: 'agent.terminalOpened'; reqId: string; hostId: string; terminalId: string }

@@ -1,0 +1,10 @@
+import * as z from 'zod'
+import { agentClientMessages, type AgentServerMessage } from './agent.js'
+import { terminalClientMessages, type TerminalServerMessage } from './terminal.js'
+
+/** 화면 → 서버 */
+export const ClientMessage = z.discriminatedUnion('type', [...terminalClientMessages, ...agentClientMessages])
+export type ClientMessage = z.infer<typeof ClientMessage>
+
+/** 서버 → 화면 */
+export type ServerMessage = TerminalServerMessage | AgentServerMessage

@@ -4,8 +4,8 @@ import { HostSummary } from './hosts.js'
 const Size = { cols: z.number().int().min(2).max(1000), rows: z.number().int().min(1).max(500) }
 const Ref = { hostId: z.string(), terminalId: z.string() }
 
-/** 화면 → 서버 */
-export const ClientMessage = z.discriminatedUnion('type', [
+/** 화면 → 서버(터미널) */
+export const terminalClientMessages = [
   z.object({
     v: z.literal(1),
     type: z.literal('terminal.open'),
@@ -19,11 +19,10 @@ export const ClientMessage = z.discriminatedUnion('type', [
   z.object({ v: z.literal(1), type: z.literal('terminal.resize'), ...Ref, ...Size }),
   z.object({ v: z.literal(1), type: z.literal('terminal.detach'), ...Ref }),
   z.object({ v: z.literal(1), type: z.literal('terminal.close'), ...Ref }),
-])
-export type ClientMessage = z.infer<typeof ClientMessage>
+] as const
 
-/** 서버 → 화면 */
-export type ServerMessage =
+/** 서버 → 화면(터미널·기기) */
+export type TerminalServerMessage =
   | { v: 1; type: 'terminal.opened'; reqId: string; hostId: string; terminalId: string }
   | {
       v: 1
