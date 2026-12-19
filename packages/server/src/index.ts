@@ -159,7 +159,9 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
           void u.usage
             .get(u.conn, {})
             .then((engines) => alerter.onUsage(h.id, h.name, engines))
-            .catch(() => {})
+            .catch((e: unknown) =>
+              log(`사용량 읽기 실패: ${h.id.slice(0, 8)}: ${e instanceof Error ? e.message : String(e)}`),
+            )
         } catch {
           // 그사이 끊긴 기기는 다음 차례에
         }

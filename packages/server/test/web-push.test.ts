@@ -70,3 +70,7 @@ test('VAPID 토큰은 푸시 서비스 출처를 대상으로 공개키로 검�
   })
   expect(verify('sha256', Buffer.from(`${head}.${claims}`), { key, dsaEncoding: 'ieee-p1363' }, b(sig))).toBe(true)
 })
+
+test('리뷰 10: 비밀키는 앞자리가 0이어도 늘 32바이트로 저장한다', () => {
+  for (let i = 0; i < 3000; i++) expect(b(generateVapidKeys().privateKey).length).toBe(32)
+})

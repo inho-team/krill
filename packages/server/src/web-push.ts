@@ -11,7 +11,10 @@ const RS = 4096
 export function generateVapidKeys(): VapidKeys {
   const e = createECDH('prime256v1')
   e.generateKeys()
-  return { publicKey: e.getPublicKey().toString('base64url'), privateKey: e.getPrivateKey().toString('base64url') }
+  // getPrivateKey()는 앞자리 0을 떼므로 32바이트로 채운다.
+  const d = e.getPrivateKey()
+  const priv = Buffer.concat([Buffer.alloc(32 - d.length), d])
+  return { publicKey: e.getPublicKey().toString('base64url'), privateKey: priv.toString('base64url') }
 }
 
 /**

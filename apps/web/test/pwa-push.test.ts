@@ -139,3 +139,30 @@ test('서비스 워커는 푸시마다 알림을 띄우고, 누르면 열린 창
   expect(sw.focused).toEqual(['https://mac.ts.net:47843/'])
   expect(close.closed).toBe(2)
 })
+
+test('리뷰 1: 같은 tag의 새 알림도 다시 울린다', async () => {
+  const sw = runSw()
+  await sw.fire('push', { data: { json: () => ({ title: 'a', body: 'b', tag: 's1' }) } })
+  expect(sw.shown[0]!.opts).toMatchObject({ tag: 's1', renotify: true })
+})
+
+test('리뷰 3: 브라우저 구독이 다른 VAPID 키로 묶여 있으면 지우고 새로 구독한다', async () => {
+  let old = true
+  const t = env({
+    getSubscription: async () =>
+      old
+        ? {
+            options: { applicationServerKey: new Uint8Array(65).fill(9).buffer },
+            toJSON: () => ({ endpoint: 'https://push.test/old', keys: { p256dh: 'p', auth: 'a' } }),
+            unsubscribe: async () => {
+              old = false
+              return true
+            },
+          }
+        : null,
+  })
+  expect(await enablePush(t.e, t.api, 'en')).toBe('on')
+  expect(old).toBe(false)
+  expect(t.subscribeCalls).toHaveLength(1)
+  expect(t.server.sent[0]!.endpoint).toBe('https://push.test/1')
+})

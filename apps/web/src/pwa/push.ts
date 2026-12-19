@@ -4,7 +4,17 @@ import { isStandalone } from './standalone.js'
 /** 폰 알림 상태. needsInstall은 iPhone 브라우저 탭(홈 화면에 추가해야 푸시가 된다). */
 export type PushState = 'unsupported' | 'needsInstall' | 'denied' | 'off' | 'on'
 
-type SubLike = { toJSON(): { endpoint?: string; keys?: Record<string, string> }; unsubscribe(): Promise<boolean> }
+type SubLike = {
+  options?: { applicationServerKey?: ArrayBuffer | null }
+  toJSON(): { endpoint?: string; keys?: Record<string, string> }
+  unsubscribe(): Promise<boolean>
+}
+
+function sameKey(a: ArrayBuffer | null | undefined, b: Uint8Array): boolean {
+  if (!a) return true
+  const x = new Uint8Array(a)
+  return x.length === b.length && x.every((v, i) => v === b[i])
+}
 
 /** 브라우저 기능(시험에서 바꿔 끼운다). */
 export type PushEnv = {
@@ -63,9 +73,14 @@ export async function enablePush(env: PushEnv, api: PushApi, lang: 'en' | 'ko'):
   const perm = await env.requestPermission()
   if (perm !== 'granted') return perm === 'denied' ? 'denied' : 'off'
   const { publicKey } = await api.status()
-  const sub =
-    (await env.getSubscription()) ??
-    (await env.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) }))
+  const key = keyBytes(publicKey)
+  let sub = await env.getSubscription()
+  // 맥의 krill 데이터를 지워 VAPID 키가 바뀌었으면 옛 구독은 푸시 서비스가 거절한다. 지우고 새로.
+  if (sub && !sameKey(sub.options?.applicationServerKey, key)) {
+    await sub.unsubscribe()
+    sub = null
+  }
+  sub ??= await env.subscribe({ userVisibleOnly: true, applicationServerKey: key })
   const j = sub.toJSON()
   if (!j.endpoint || !j.keys?.p256dh || !j.keys.auth) throw new Error('push subscription has no keys')
   const s = await api.subscribe({ endpoint: j.endpoint, keys: { p256dh: j.keys.p256dh, auth: j.keys.auth }, lang })

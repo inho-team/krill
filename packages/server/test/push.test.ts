@@ -79,3 +79,11 @@ test('only로 한 기기에만 보낸다', async () => {
   await t.push.send({ kind: 'test', tag: 'x' }, { only: 'd2' })
   expect(t.calls.map((c) => c.url)).toEqual(['https://push.test/b'])
 })
+
+test('리뷰 2: 본문이 길어도 잘라서 보낸다', async () => {
+  const t = setup()
+  t.push.subscribe('d1', sub('a', 'ko'))
+  await t.push.send({ kind: 'phone', detail: '가'.repeat(5000), tag: 'x' })
+  expect(t.calls).toHaveLength(1)
+  expect(t.logs).toEqual([])
+})

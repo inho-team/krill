@@ -47,6 +47,8 @@ self.addEventListener('push', (e) => {
     self.registration.showNotification(d.title || 'krill', {
       body: d.body || '',
       tag: d.tag || undefined,
+      // 같은 tag로 바뀐 알림도 다시 울린다(Needs you 다음 Work done 등).
+      renotify: !!d.tag,
       icon: '/icon-192.png',
       badge: '/icon-192.png',
     }),
