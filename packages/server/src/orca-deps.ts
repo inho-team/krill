@@ -25,6 +25,7 @@ export type OrcaDeps = {
   updateViewport: typeof orca.updateViewport
   openTerminalStream: typeof orca.openTerminalStream
   listAgents: typeof orca.listAgents
+  listOpenAgents: typeof orca.listOpenAgents
   subscribeAgentStatus: typeof orca.subscribeAgentStatus
   openAgentStream: typeof orca.openAgentStream
   createAgentSession: typeof orca.createAgentSession
@@ -59,6 +60,7 @@ export function realOrcaDeps(): OrcaDeps {
     updateViewport: orca.updateViewport,
     openTerminalStream: orca.openTerminalStream,
     listAgents: orca.listAgents,
+    listOpenAgents: orca.listOpenAgents,
     subscribeAgentStatus: orca.subscribeAgentStatus,
     openAgentStream: orca.openAgentStream,
     createAgentSession: orca.createAgentSession,
