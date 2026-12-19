@@ -12,6 +12,7 @@ import {
   type KrillClient,
 } from './api/client.js'
 import { BrowserPane, reloadActive } from './browser/BrowserPane.js'
+import { MobileSpacePane } from './browser/MobileSpacePane.js'
 import { SpacePane } from './browser/SpacePane.js'
 import { createMockClient } from './api/mock.js'
 import { createKrillStore, useKrill, type KrillStore, type Tab } from './api/store.js'
@@ -146,8 +147,13 @@ function Shell({ store, who, lang, onLang }: { store: KrillStore; who: WhoAmI; l
       if (tab.kind === 'file') return <FileView client={store.client} tab={tab} notify={store.notify} />
       if (tab.kind === 'device') return <DevicePane store={store} tab={tab} active={active} mobile />
       if (tab.kind === 'browser') return <BrowserPane store={store} tab={tab} active={active} />
-      // 폰에는 공간 목록을 보내지 않는다(4단계에서 연결한다).
-      if (tab.kind === 'space') return null
+      // 맥의 좁은 창에서는 페이지를 바로 놓을 수 있다.
+      if (tab.kind === 'space')
+        return window.krill?.browser ? (
+          <SpacePane store={store} tab={tab} active={active} />
+        ) : (
+          <MobileSpacePane store={store} tab={tab} active={active} />
+        )
       // 폰에서는 분할 칸 중 마지막 칸만 보인다.
       const pane = tab.panes.at(-1)
       return pane ? (

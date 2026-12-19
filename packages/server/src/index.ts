@@ -7,6 +7,7 @@ import { getRequestListener } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { BrowserService, type BrowserHost } from './browser.js'
 import { BrowserAgents } from './browser-agent.js'
+import { BrowserScreens } from './browser-screen.js'
 import { mountBrowserRoutes } from './browser-routes.js'
 import { AgentRelay } from './agent-relay.js'
 import { AgentStatusWatcher } from './agent-status.js'
@@ -29,7 +30,13 @@ import { TeamsService } from './teams.js'
 import { TicketsService } from './tickets.js'
 import { WorkflowsService } from './workflows.js'
 import { WorkflowEngine, type TicketEvent } from './workflow-engine.js'
-import { composeFirstMessage, parseTicketKey, type AgentSummary, type WorkflowsSnapshot } from '@krill/protocol'
+import {
+  type BrowserSnapshot,
+  composeFirstMessage,
+  parseTicketKey,
+  type AgentSummary,
+  type WorkflowsSnapshot,
+} from '@krill/protocol'
 import { TerminalRelay } from './terminal-relay.js'
 import { Terminals } from './terminals.js'
 import { RemoteAccess } from './remote.js'
@@ -88,6 +95,8 @@ export type KrillServerOptions = {
   usagePollMs?: number
   /** 브라우저 페이지를 띄우는 쪽(Electron main). 없으면 브라우저를 쓸 수 없다. */
   browser?: BrowserHost
+  /** 이 앱에 든 krill 데몬 파일. 연결한 데몬이 이것과 다르면 업데이트를 권한다. */
+  daemonFile?: string
 }
 
 export type KrillServer = {
@@ -114,7 +123,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   const deps = opts.orca ?? realOrcaDeps()
   deps.setOrcaClientHome(join(opts.dataDir, 'orca-client'))
   const store = openStore(opts.dataDir)
-  const daemons = new DaemonLinks(store, log)
+  const daemons = new DaemonLinks(store, log, opts.daemonFile)
   const hosts = new HostsService(store, deps, log, undefined, daemons)
   const teams = new TeamsService(store)
   const tickets = new TicketsService(store, teams)
@@ -243,6 +252,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     ...(opts.browser ? { host: opts.browser } : {}),
     krillPorts: () => [port, opts.externalPort ?? 47801, opts.cloudflarePort ?? 47802].filter((p) => p > 0),
   })
+  browser.on('pages', (snap: BrowserSnapshot) => alerter.onSpaces(snap.spaces))
   const browserAgents = new BrowserAgents({
     browser,
     store,
@@ -279,6 +289,8 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     workflows,
     devices,
     alerts: alerter,
+    browser,
+    screens: new BrowserScreens(browser, browserAgents),
     deps,
     log,
   }
@@ -293,6 +305,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     runner,
     devices,
     push,
+    browser: { service: browser, agents: browserAgents },
     tailscale: createTailscale(tailscaleExec),
     createWs: (authorize, allowedOrigins) => createWsHandler({ ...wsDeps, authorize, allowedOrigins }),
     port: opts.externalPort ?? 47801,
@@ -343,7 +356,6 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   const origins = () => [`http://127.0.0.1:${port}`, `http://localhost:${port}`, ...(opts.extraOrigins ?? [])]
   const ws = createWsHandler({
     ...wsDeps,
-    browser,
     authorize: sessionTokenAuth(opts.sessionToken),
     allowedOrigins: origins,
   })

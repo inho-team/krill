@@ -57,9 +57,18 @@ export class HostsService extends EventEmitter {
   summaries(): HostSummary[] {
     return [...this.live.values()].map(({ stored, conn }) => {
       const daemon = this.daemons?.get(stored.id)
+      const update = this.daemons?.updateState(stored.id)
       return {
         ...summarize(stored, conn.state),
-        ...(daemon ? { daemon: { state: daemon.state, ...(daemon.reason ? { reason: daemon.reason } : {}) } } : {}),
+        ...(daemon
+          ? {
+              daemon: {
+                state: daemon.state,
+                ...(daemon.reason ? { reason: daemon.reason } : {}),
+                ...(update ? { update } : {}),
+              },
+            }
+          : {}),
       }
     })
   }

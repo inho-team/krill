@@ -16,6 +16,9 @@ import type { TeamsService } from './teams.js'
 import type { TicketsService } from './tickets.js'
 import type { WorkflowsService } from './workflows.js'
 import type { WorkflowRunner } from './teams-routes.js'
+import type { BrowserAgents } from './browser-agent.js'
+import { mountBrowserRoutes } from './browser-routes.js'
+import type { BrowserService } from './browser.js'
 import type { DeviceService } from './devices.js'
 import type { HostsService } from './hosts-service.js'
 import { ClaimRefused, type RemoteAccess } from './remote.js'
@@ -59,6 +62,8 @@ export type ExternalOptions = {
   /** 기기 칸. 폰도 기기 탭을 열고 조작한다. */
   devices?: DeviceService
   push?: PushService
+  /** 에이전트 공간. 폰에서 이어받고 돌려준다. */
+  browser?: { service: BrowserService; agents: BrowserAgents }
   /** 외부 포트용 WebSocket 처리기를 만든다(기기 쿠키 인증, 외부 출처만). */
   createWs(authorize: (req: IncomingMessage) => WsIdentity | undefined, origins: () => string[]): WsHandler
   /** 외부 로컬 포트. 기본 47801, 0이면 빈 포트. */
@@ -224,6 +229,8 @@ export class ExternalAccess {
     })
     app.get('/api/v1/whoami', (c) => c.json(this.who(this.device(c)!.name)))
     if (this.opts.push) mountPushRoutes(app, this.opts.push, (c) => this.device(c)!.id)
+    const { browser } = this.opts
+    if (browser) mountBrowserRoutes(app, browser.service, browser.agents, { phone: true })
     if (this.opts.webRoot) {
       // 설치한 앱(PWA)이 새 빌드를 바로 받도록 서비스 워커·매니페스트는 매번 확인하게 한다.
       // 화면 껍데기(HTML, SPA 대체 응답 포함)도 HTTP 캐시에 남지 않게 한다.

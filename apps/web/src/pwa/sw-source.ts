@@ -49,19 +49,23 @@ self.addEventListener('push', (e) => {
       tag: d.tag || undefined,
       // 같은 tag로 바뀐 알림도 다시 울린다(Needs you 다음 Work done 등).
       renotify: !!d.tag,
+      data: d.space ? { space: d.space } : undefined,
       icon: '/icon-192.png',
       badge: '/icon-192.png',
     }),
   )
 })
 
-// 알림을 누르면 열린 krill 창을 앞으로, 없으면 새로 연다.
+// 알림을 누르면 열린 krill 창을 앞으로, 없으면 새로 연다. 공간 알림이면 그 공간을 연다.
 self.addEventListener('notificationclick', (e) => {
   e.notification.close()
+  const space = e.notification.data && e.notification.data.space
   e.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
       const mine = list.find((c) => c.url.startsWith(self.location.origin))
-      return mine ? mine.focus() : self.clients.openWindow('/')
+      if (!mine) return self.clients.openWindow(space ? '/?space=' + encodeURIComponent(space) : '/')
+      if (space) mine.postMessage({ type: 'open-space', space })
+      return mine.focus()
     }),
   )
 })

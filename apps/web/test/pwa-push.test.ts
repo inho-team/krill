@@ -92,8 +92,9 @@ function runSw() {
   const handlers: Record<string, (e: unknown) => void> = {}
   const shown: { title: string; opts: Record<string, unknown> }[] = []
   const focused: string[] = []
+  const posted: unknown[] = []
   const opened: string[] = []
-  let windows: { url: string; focus: () => Promise<void> }[] = []
+  let windows: { url: string; focus: () => Promise<void>; postMessage(m: unknown): void }[] = []
   const self = {
     location: { origin: 'https://mac.ts.net:47843' },
     addEventListener: (type: string, fn: (e: unknown) => void) => (handlers[type] = fn),
@@ -118,7 +119,13 @@ function runSw() {
     shown,
     opened,
     focused,
-    setWindows: (urls: string[]) => (windows = urls.map((url) => ({ url, focus: async () => void focused.push(url) }))),
+    posted,
+    setWindows: (urls: string[]) =>
+      (windows = urls.map((url) => ({
+        url,
+        focus: async () => void focused.push(url),
+        postMessage: (m: unknown) => void posted.push(m),
+      }))),
   }
 }
 
@@ -165,4 +172,18 @@ test('리뷰 3: 브라우저 구독이 다른 VAPID 키로 묶여 있으면 지�
   expect(old).toBe(false)
   expect(t.subscribeCalls).toHaveLength(1)
   expect(t.server.sent[0]!.endpoint).toBe('https://push.test/1')
+})
+
+test('공간 알림을 누르면 열린 창에 알리고, 없으면 그 공간 주소로 연다', async () => {
+  const sw = runSw()
+  await sw.fire('push', { data: { json: () => ({ title: 'x', tag: 't', space: 'sp_a/1' }) } })
+  expect(sw.shown[0]).toMatchObject({ opts: { data: { space: 'sp_a/1' } } })
+  const click = { notification: { close() {}, data: { space: 'sp_a/1' } } }
+  await sw.fire('notificationclick', click)
+  expect(sw.opened).toEqual(['/?space=sp_a%2F1'])
+  expect(sw.posted).toEqual([])
+  sw.setWindows(['https://mac.ts.net:47843/'])
+  await sw.fire('notificationclick', click)
+  expect(sw.posted).toEqual([{ type: 'open-space', space: 'sp_a/1' }])
+  expect(sw.focused).toHaveLength(1)
 })

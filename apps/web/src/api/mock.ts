@@ -77,7 +77,7 @@ const hosts: HostSummary[] = [
     state: 'connected',
     appVersion: '1.4.314',
     verified: true,
-    daemon: { state: 'connected' },
+    daemon: { state: 'connected', update: 'available' },
   },
 ]
 const trees: Record<string, TreeRepo[]> = {
@@ -410,6 +410,7 @@ export function createMockClient(device = false): KrillClient {
       close: async () => {},
       finishSpace: async () => {},
       takeSpace: async () => {},
+      watch: () => ({ send: () => {}, close: () => {} }),
       returnSpace: async () => {},
       answerSpace: async () => {},
       resetLogin: async () => {},
@@ -606,7 +607,7 @@ export function createMockClient(device = false): KrillClient {
     addHost: async (name) => ({ id: `x${++n}`, name, isLocal: false, state: 'connecting' }),
     addLocalHost: async (name) => ({ id: 'mac', name, isLocal: true, state: 'connected' }),
     removeHost: async () => undefined,
-    daemon: { link: async () => undefined, unlink: async () => undefined },
+    daemon: { link: async () => undefined, unlink: async () => undefined, update: async () => undefined },
     cliDevices: {
       list: async () => [],
       install: async () => ({

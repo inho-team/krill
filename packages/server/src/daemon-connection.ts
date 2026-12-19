@@ -37,6 +37,8 @@ export class DaemonConnection extends EventEmitter<{ state: []; sessions: [] }> 
   state: 'connecting' | 'connected' | 'disconnected' = 'connecting'
   reason: 'unreachable' | 'unauthorized' | undefined
   platform: string | undefined
+  /** 데몬의 버전. 원격으로 업데이트할 수 없는 데몬은 알리지 않는다. */
+  app: string | undefined
   /** 끊겨도 마지막 목록을 유지한다. */
   sessions: Session[] = []
   private ws: WebSocket | undefined
@@ -197,6 +199,7 @@ export class DaemonConnection extends EventEmitter<{ state: []; sessions: [] }> 
       case 'hello':
         this.failures = 0
         this.platform = m.platform
+        this.app = m.app
         this.sessions = m.sessions
         this.setState('connected')
         this.emit('sessions')

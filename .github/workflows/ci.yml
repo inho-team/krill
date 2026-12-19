@@ -40,6 +40,9 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # 폰 화면 시험이 폰 크기의 Chromium을 쓴다.
+      - run: pnpm --filter @krill/desktop exec playwright install chromium-headless-shell
+
       - run: pnpm check
 
   # Windows 데스크톱(맥북 krill에 붙는 원격 창): 빌드하고 원격 모드 시험을 돌린 뒤 설치본을 만든다.

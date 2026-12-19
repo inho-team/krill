@@ -16,6 +16,8 @@ export const HostSummary = z.object({
     .object({
       state: z.enum(['connecting', 'connected', 'disconnected']),
       reason: z.enum(['unreachable', 'unauthorized']).optional(),
+      /** manual은 여기서 바꿀 수 없어 그 기기에서 다시 설치해야 하는 데몬이다. */
+      update: z.enum(['available', 'updating', 'manual']).optional(),
     })
     .optional(),
 })

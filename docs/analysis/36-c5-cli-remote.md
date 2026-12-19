@@ -29,7 +29,7 @@
 
 | 시험 | 결과 |
 | --- | --- |
-| `pnpm check` 항목 | 통과. protocol 42, cli 211, orca-client 169, server 445, web 336, desktop 92, browser 43, daemon 92. cli의 Windows 전용 2개는 맥에서 건너뜀 |
+| `pnpm check` 항목 | 통과. main을 합친 뒤 protocol 42, cli 211, orca-client 169, server 471, web 365, desktop 97, browser 50, daemon 129. cli의 Windows 전용 2개는 맥에서 건너뜀 |
 | 앱 빌드와 서명 확인 | 통과 |
 | 임시 서버와 임시 홈(한글·공백 경로)에서 설치 스크립트부터 실행 | 통과. 조회, `update`, 맥북에서 실행 거부, 스위치를 켠 뒤 허용을 확인했고 실제 홈은 바뀌지 않았다. 인증서와 Tailscale은 가짜를 썼다 |
 | 답하지 않는 주소로 접속 | 통과. 10.7초 뒤 맥북을 확인하라고 알린다 |

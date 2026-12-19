@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { BrowserPage, RemoteStatus, ServerMessage } from '@krill/protocol'
@@ -17,8 +17,9 @@ afterEach(async () => {
 
 async function rig(withHost = true) {
   const fake = fakeBrowser()
-  const server = await startKrillServer({
-    dataDir: mkdtempSync(join(tmpdir(), 'krill-browser-srv-')),
+  const dataDir = mkdtempSync(join(tmpdir(), 'krill-browser-srv-'))
+  const started = await startKrillServer({
+    dataDir,
     sessionToken: TOKEN,
     port: 0,
     externalPort: 0,
@@ -27,6 +28,7 @@ async function rig(withHost = true) {
     log: () => {},
     ...(withHost ? { browser: fake.host } : {}),
   })
+  const server = { ...started, dataDir }
   close = server.close
   const call = async <T>(
     method: string,
@@ -97,25 +99,134 @@ test('호스트가 없는 환경은 쓸 수 없다고 답한다', async () => {
   })
 })
 
-test('외부 포트의 등록한 기기에는 내 탭 목록도 경로도 없다', async () => {
-  const { server, call } = await rig()
+/** 외부 포트를 열고 폰 하나를 등록한다. */
+async function phone(call: Awaited<ReturnType<typeof rig>>['call']) {
   const { body: st } = await call<RemoteStatus>('PATCH', '/api/v1/remote', { enabled: true })
   const ext = `http://127.0.0.1:${st.port}`
   const { body: c } = await call<{ code: string }>('POST', '/api/v1/remote/code')
   const paired = await call('POST', '/api/v1/pair', { code: c.code, name: 'iPhone' }, {}, ext)
   const cookie = (paired.headers.get('set-cookie') ?? '').split(';')[0]!
-  expect((await call('GET', '/api/v1/hosts', undefined, { cookie }, ext)).status).toBe(200)
-  expect((await call('POST', P, { url: 'example.com' }, { cookie }, ext)).status).toBe(404)
-  const space = server.browser.createSpace('조사').id
-  for (const path of ['take', 'return', 'answer'])
-    expect((await call('POST', `/api/v1/browser/spaces/${space}/${path}`, {}, { cookie }, ext)).status).toBe(404)
+  const from = (method: string, path: string, body?: unknown) => call(method, path, body, { cookie }, ext)
+  return { ext, cookie, from }
+}
+const S = '/api/v1/browser/spaces'
+
+test('폰은 내 탭을 보지도 열지도 움직이지도 못한다', async () => {
+  const { server, fake, call } = await rig()
+  const { ext, cookie, from } = await phone(call)
+  server.browser.openMine('example.com')
+  fake.calls.length = 0
+  for (const [method, path, body] of [
+    ['POST', P, { url: 'example.com' }],
+    ['POST', `${P}/me-p1/navigate`, { url: 'example.org' }],
+    ['POST', `${P}/me-p1/back`],
+    ['POST', `${P}/me-p1/reload`],
+    ['DELETE', `${P}/me-p1`],
+    ['POST', '/api/v1/browser/login/reset'],
+  ] as const)
+    expect((await from(method, path, body)).status).toBe(404)
+  expect(fake.calls).toEqual([])
   const l = listen(`${ext.replace('http', 'ws')}/api/v1/ws`, { cookie, origin: ext })
   await l.opened
-  server.browser.openMine('example.com')
-  server.browser.openPage(space, 'example.com')
-  // 같은 소켓으로 뒤에 보낸 것이 왔으면 그 앞의 것도 이미 왔다.
-  await call('POST', '/api/v1/tickets', { title: '표시' })
-  await expect.poll(() => JSON.stringify(l.got)).toContain('표시')
-  expect(l.got.some((m) => m.type === 'browser.changed')).toBe(false)
+  fake.events.login('locked')
+  fake.events.state('me-p1', { title: '비밀 제목' })
+  server.browserAgents.create({ name: '조사' })
+  const last = () => l.got.filter((m) => m.type === 'browser.changed').at(-1)
+  await expect.poll(() => last()?.spaces.length).toBe(1)
+  expect(last()).toEqual({ v: 1, type: 'browser.changed', available: true, pages: [], spaces: [expect.anything()] })
+  expect(JSON.stringify(l.got)).not.toMatch(/비밀 제목|me-p1|locked/)
   l.ws.close()
+})
+
+test('폰은 공간을 원격으로 가져와 움직이고, 돌려주고, 답하고, 끝낸다', async () => {
+  const { server, fake, call } = await rig()
+  const { from } = await phone(call)
+  const agents = server.browserAgents
+  const { id } = agents.create({ name: '조사' })
+  server.browser.openPage(id, 'example.com')
+  const page = `${id}-p1`
+  fake.calls.length = 0
+  expect((await from('POST', `${P}/${page}/reload`)).status).toBe(404)
+  // 폰이 무엇을 적어 보내도 원격으로 가져온다.
+  expect((await from('POST', `${S}/${id}/take`, { remote: false })).status).toBe(200)
+  expect(server.browser.snapshot().spaces[0]).toMatchObject({ state: 'user', remote: true })
+  expect((await from('POST', `${P}/${page}/navigate`, { url: 'example.org' })).status).toBe(200)
+  expect((await from('POST', `${P}/${page}/back`)).status).toBe(200)
+  expect((await from('POST', `${P}/${page}/reload`)).status).toBe(200)
+  expect(fake.calls).toEqual([
+    `control ${id} remote`,
+    `navigate ${page} https://example.org/`,
+    `back ${page}`,
+    `reload ${page}`,
+  ])
+  expect((await from('POST', `${S}/${id}/return`, {})).status).toBe(200)
+  agents.handoff(id, '로그인')
+  const ask = server.browser.snapshot().spaces[0]!.ask!.id
+  expect((await from('POST', `${S}/${id}/answer`, { ask, allow: true })).status).toBe(200)
+  expect(server.browser.snapshot().spaces[0]).toMatchObject({ state: 'user', remote: true })
+  expect((await from('DELETE', `${S}/${id}`)).status).toBe(200)
+  expect(server.browser.snapshot().spaces).toEqual([])
+})
+
+test('맥에서 가져간 뒤 늦게 온 폰의 요청은 페이지도 제어권도 바꾸지 못한다', async () => {
+  const { server, fake, call } = await rig()
+  const { from } = await phone(call)
+  const { id } = server.browserAgents.create({ name: '조사' })
+  server.browser.openPage(id, 'example.com')
+  await from('POST', `${S}/${id}/take`, {})
+  await call('POST', `${S}/${id}/take`)
+  fake.calls.length = 0
+  const page = `${P}/${id}-p1`
+  for (const [path, body] of [
+    [`${page}/navigate`, { url: 'example.org' }],
+    [`${page}/back`],
+    [`${page}/reload`],
+    [`${S}/${id}/return`, {}],
+  ] as const)
+    expect(await from('POST', path, body)).toMatchObject({ status: 409, body: { code: 'elsewhere' } })
+  expect(fake.calls).toEqual([])
+  expect(server.browser.snapshot().spaces[0]).toMatchObject({ state: 'user' })
+  expect((await call('POST', `${page}/reload`)).status).toBe(200)
+})
+
+test('로컬 화면은 맥 창인지 일반 브라우저인지 알려 가져온다', async () => {
+  const { server, call } = await rig()
+  const { id } = server.browserAgents.create({ name: '조사' })
+  const remote = () => server.browser.snapshot().spaces[0]!.remote
+  await call('POST', `${S}/${id}/take`)
+  expect(remote()).toBeUndefined()
+  await call('POST', `${S}/${id}/take`, { remote: true })
+  expect(remote()).toBe(true)
+  expect((await call('POST', `${S}/${id}/take`, { remote: 1 })).status).toBe(400)
+})
+
+test('화면 전송은 로컬 창과 등록한 폰만 받고, 해제하면 바로 끊는다', async () => {
+  const { server, call } = await rig()
+  const { ext, cookie } = await phone(call)
+  const { id } = server.browserAgents.create({ name: '조사' })
+  server.browser.openPage(id, 'example.com')
+  server.browser.openMine('example.com')
+  const at = (base: string, page: string, query = '') =>
+    `${base.replace('http', 'ws')}/api/v1/browser-ws?page=${encodeURIComponent(page)}${query}`
+  const open = (url: string, headers: Record<string, string> = {}) =>
+    new Promise<{ status: number; closed?: Promise<number> }>((done) => {
+      const ws = new WebSocket(url, { headers })
+      const closed = new Promise<number>((r) => ws.once('close', r))
+      ws.once('open', () => done({ status: 101, closed }))
+      ws.once('unexpected-response', (_q, r) => done({ status: r.statusCode! }))
+      ws.once('error', () => {})
+    })
+  const page = `${id}-p1`
+  expect((await open(at(server.url, page))).status).toBe(401)
+  const cli = JSON.parse(readFileSync(join(server.dataDir, 'cli.json'), 'utf8')) as { token: string }
+  expect((await open(at(server.url, page, `&token=${cli.token}`))).status).toBe(401)
+  expect((await open(at(ext, page, `&token=${TOKEN}`), { origin: ext })).status).toBe(401)
+  expect((await open(at(ext, page), { cookie, origin: 'https://evil.example' })).status).toBe(403)
+  expect((await open(at(server.url, page, `&token=${TOKEN}`))).status).toBe(101)
+  expect(await (await open(at(ext, 'me-p1'), { cookie, origin: ext })).closed).toBe(4404)
+  const ok = await open(at(ext, page), { cookie, origin: ext })
+  expect(ok.status).toBe(101)
+  const { body } = await call<{ id: string }[]>('GET', '/api/v1/devices')
+  await call('DELETE', `/api/v1/devices/${body[0]!.id}`)
+  expect(await ok.closed).toBe(4401)
 })

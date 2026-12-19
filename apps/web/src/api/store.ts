@@ -273,12 +273,10 @@ export function createKrillStore(client: KrillClient) {
   const onMessage = (m: ServerMessage) => {
     switch (m.type) {
       case 'browser.changed':
-        // 페이지를 보여 줄 수 있는 데스크톱 앱에서만 탭을 만든다.
-        if (window.krill?.browser) {
-          // 없으면 쓸 수 있다는 뜻이므로 앞의 값을 잇지 않는다.
-          set({ browserLogin: m.login })
-          syncBrowser(m.pages, m.spaces)
-        }
+        // 없으면 쓸 수 있다는 뜻이므로 앞의 값을 잇지 않는다.
+        if (window.krill?.browser) set({ browserLogin: m.login })
+        // 내 탭은 페이지를 보여 줄 수 있는 데스크톱 앱에서만 만든다. 공간은 어디서나 본다.
+        syncBrowser(window.krill?.browser ? m.pages : [], m.spaces)
         break
       case 'tickets.changed':
         ticketsPushed = true

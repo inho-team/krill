@@ -18,6 +18,8 @@ import type { AgentRelay } from './agent-relay.js'
 import type { AgentStatusWatcher } from './agent-status.js'
 import { deviceSocket } from './device-ws.js'
 import type { DeviceService } from './devices.js'
+import type { BrowserScreens } from './browser-screen.js'
+import { browserSocket } from './browser-ws.js'
 import type { BrowserService } from './browser.js'
 import type { HostsService } from './hosts-service.js'
 import type { TeamsService } from './teams.js'
@@ -45,8 +47,10 @@ export type WsOptions = {
   devices?: DeviceService
   /** 알림기('alert' 이벤트). 화면에 그대로 전한다. */
   alerts?: EventEmitter
-  /** 내 브라우저 탭. 로컬 서버의 처리기에만 넘기고, 로컬 창에만 보낸다. */
+  /** 브라우저 탭과 공간. 기기에는 공간만 보낸다. */
   browser?: BrowserService
+  /** 에이전트 공간의 화면. 있으면 /api/v1/browser-ws도 받는다. */
+  screens?: BrowserScreens
   deps: OrcaDeps
   /** 업그레이드 요청을 누가 보냈는지. undefined면 401. */
   authorize: (req: IncomingMessage, url: URL) => WsIdentity | undefined
@@ -63,8 +67,8 @@ export const sessionTokenAuth =
     sameToken(url.searchParams.get('token') ?? undefined, token) ? { kind: 'local' } : undefined
 
 /**
- * /api/v1/ws와 /api/v1/device-ws 업그레이드를 받는다. 두 경로 모두 인증(로컬 토큰 또는 기기 쿠키)과
- * Origin(브라우저가 보낼 때)을 같은 방식으로 확인하고, 기기를 해제하면 둘 다 4401로 끊는다.
+ * /api/v1/ws, /api/v1/device-ws, /api/v1/browser-ws 업그레이드를 받는다. 세 경로 모두 인증(로컬 토큰 또는 기기 쿠키)과
+ * Origin(브라우저가 보낼 때)을 같은 방식으로 확인하고, 기기를 해제하면 모두 4401로 끊는다.
  */
 export function createWsHandler(opts: WsOptions) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 2 * 1024 * 1024 })
@@ -79,7 +83,8 @@ export function createWsHandler(opts: WsOptions) {
   const handleUpgrade = (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     const url = new URL(req.url ?? '/', 'http://localhost')
     const devicePath = url.pathname === '/api/v1/device-ws' && opts.devices !== undefined
-    if (url.pathname !== '/api/v1/ws' && !devicePath) return reject(socket, 404, 'Not Found')
+    const browserPath = url.pathname === '/api/v1/browser-ws' && opts.screens !== undefined
+    if (url.pathname !== '/api/v1/ws' && !devicePath && !browserPath) return reject(socket, 404, 'Not Found')
     const who = opts.authorize(req, url)
     if (!who) return reject(socket, 401, 'Unauthorized')
     const origin = req.headers.origin
@@ -98,6 +103,7 @@ export function createWsHandler(opts: WsOptions) {
         })
       }
       if (devicePath) deviceSocket(ws, opts.devices!, url.searchParams.get('session'), () => revoked.has(ws))
+      else if (browserPath) browserSocket(ws, opts.screens!, url.searchParams.get('page'), () => revoked.has(ws))
       else session(ws, who)
     })
   }
@@ -134,8 +140,13 @@ export function createWsHandler(opts: WsOptions) {
     opts.workflows.on('notice', onNotice)
     const onAlert = (alert: Alert) => send({ v: 1, type: 'alert', alert })
     opts.alerts?.on('alert', onAlert)
-    const browser = who.kind === 'local' ? opts.browser : undefined
-    const onPages = (snap: BrowserSnapshot) => send({ v: 1, type: 'browser.changed', ...snap })
+    const { browser } = opts
+    const onPages = (snap: BrowserSnapshot) =>
+      send({
+        v: 1,
+        type: 'browser.changed',
+        ...(device ? { available: snap.available, pages: [], spaces: snap.spaces } : snap),
+      })
     browser?.on('pages', onPages)
     opts.hosts.on('hosts', onHosts)
     opts.hosts.on('tree', onTree)

@@ -89,7 +89,7 @@ export function keyInput(e: {
   ctrlKey: boolean
   metaKey: boolean
   altKey: boolean
-}): DeviceInput | undefined {
+}): Extract<DeviceInput, { type: 'text' | 'key' }> | undefined {
   if (e.ctrlKey || e.metaKey) return undefined
   const key = KEYS[e.key]
   if (key) return { type: 'key', key }
