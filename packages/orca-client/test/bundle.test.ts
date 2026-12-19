@@ -28,6 +28,10 @@ test('bundled orca client loads in node and exposes the entry functions', async 
     'parsePairingCode',
     'exchangeRemotePairingTicket',
     'pairedRuntimeConnectionFromOffer',
+    'structuredAgentSessionCreateParams',
+    'structuredAgentSessionPayloadFingerprint',
+    'createStructuredAgentSessionOperationId',
+    'structuredAgentSessionMessageSendMutation',
   ]) {
     expect(typeof orca[name], name).toBe('function')
   }

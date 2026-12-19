@@ -28,3 +28,27 @@ export {
   type OrcaTerminal,
   type OrcaWorktree,
 } from './listing.js'
+export {
+  AGENT_CLIENT_CAPABILITIES,
+  agentModelCatalog,
+  agentOptions,
+  agentProviderSession,
+  closeAgentSession,
+  createAgentSession,
+  createAgentStatusCallbacks,
+  createAgentStreamCallbacks,
+  holdAgentSession,
+  listAgents,
+  openAgentStream,
+  respondApproval,
+  sendAgentMessage,
+  setAgentOption,
+  stopAgent,
+  subscribeAgentStatus,
+  type AgentBatch,
+  type AgentOptions,
+  type AgentPage,
+  type AgentStatusSink,
+  type AgentStreamSink,
+} from './agent-session.js'
+export { mapAgentItem, mapAgentSummary } from './agent-items.js'

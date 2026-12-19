@@ -109,6 +109,9 @@ importers:
 
   packages/orca-client:
     dependencies:
+      '@krill/protocol':
+        specifier: workspace:*
+        version: link:../protocol
       tweetnacl:
         specifier: ^1.0.3
         version: 1.0.3

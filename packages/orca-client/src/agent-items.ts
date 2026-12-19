@@ -1,0 +1,150 @@
+import type { AgentItem, AgentStatus, AgentSummary } from '@krill/protocol'
+import type * as z from 'zod'
+import { UnexpectedOrcaResponse } from './expect-shape.js'
+
+// orca structured agent session의 journal 항목을 krill 항목으로 바꾼다.
+// 화면은 orca 형식을 모른다. 모르는 body 종류는 버리지 않고 kind 'unknown'으로 보이게 한다.
+
+type Obj = Record<string, unknown>
+const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v)
+/** 모양이 다를 때 메서드 이름과 받은 값을 담은 오류. */
+export const badShape = (method: string, raw: unknown, message: string) =>
+  new UnexpectedOrcaResponse(method, raw, [{ code: 'custom', path: [], message } as unknown as z.core.$ZodIssue])
+const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined)
+
+/** 도구 입력을 한 줄로 줄인다. 흔한 명령·경로 필드는 그 값만 쓴다. */
+function inputText(input: unknown): string {
+  if (typeof input === 'string') return input
+  if (isObj(input)) {
+    for (const k of ['command', 'cmd']) if (typeof input[k] === 'string') return input[k]
+  }
+  const s = JSON.stringify(input) ?? ''
+  return s.length > 400 ? `${s.slice(0, 400)}…` : s
+}
+
+function payloadText(v: unknown): string | undefined {
+  if (typeof v === 'string') return v
+  if (isObj(v) && typeof v.head === 'string') return v.truncated ? `${v.head}…` : v.head
+  return undefined
+}
+
+const toolState = (v: unknown): 'running' | 'completed' | 'failed' =>
+  v === 'running' || v === 'failed' ? v : 'completed'
+
+function mapMessage(base: { id: string; revision: number }, body: Obj): AgentItem {
+  const blocks = Array.isArray(body.blocks) ? body.blocks.filter(isObj) : []
+  const texts = blocks.filter((b) => b.type === 'text' && typeof b.text === 'string').map((b) => b.text as string)
+  const call = blocks.find((b) => b.type === 'tool-call')
+  const result = blocks.find((b) => b.type === 'tool-result')
+  const text = texts.join('\n\n')
+  if (call || result || body.role === 'tool') {
+    const output = result ? str(result.output) : undefined
+    const state =
+      result?.isError === true
+        ? 'failed'
+        : call
+          ? toolState(call.state ?? (result ? 'completed' : 'running'))
+          : 'completed'
+    return {
+      ...base,
+      kind: 'tool',
+      ...(text ? { text } : {}),
+      tool: {
+        name: str(call?.name) ?? 'result',
+        input: call ? inputText(call.input) : '',
+        state,
+        ...(output !== undefined ? { output } : {}),
+      },
+    }
+  }
+  const kind =
+    body.role === 'user'
+      ? 'user'
+      : body.role === 'reasoning'
+        ? 'reasoning'
+        : body.role === 'system'
+          ? 'status'
+          : 'assistant'
+  const images = blocks.filter((b) => b.type === 'image-ref').length
+  return { ...base, kind, text: images && !text ? `[image ×${images}]` : text }
+}
+
+/** journal 항목 하나를 번역한다. itemId·body가 없으면 메서드 이름을 담은 오류. */
+export function mapAgentItem(raw: unknown): AgentItem {
+  if (!isObj(raw) || typeof raw.itemId !== 'string' || !isObj(raw.body) || typeof raw.body.kind !== 'string')
+    throw badShape('agentSession.subscribe', raw, 'item에 itemId·body.kind가 없다')
+  const base = { id: raw.itemId, revision: typeof raw.revision === 'number' ? raw.revision : 0 }
+  const body = raw.body
+  switch (body.kind) {
+    case 'message':
+      return mapMessage(base, body)
+    case 'tool-call': {
+      const output = payloadText(body.output)
+      return {
+        ...base,
+        kind: 'tool',
+        tool: {
+          name: str(body.name) ?? '',
+          input: inputText(body.input),
+          state: toolState(body.state),
+          ...(output !== undefined ? { output } : {}),
+        },
+      }
+    }
+    case 'approval': {
+      const options = (Array.isArray(body.options) ? body.options.filter(isObj) : []).map((o) => ({
+        id: str(o.id) ?? '',
+        label: str(o.label) ?? '',
+        intent: str(o.intent) ?? '',
+      }))
+      const res = isObj(body.resolution) ? body.resolution : {}
+      const detail = str(body.detail) ?? str(body.description)
+      const selected = str(res.selectedOptionId)
+      return {
+        ...base,
+        kind: 'approval',
+        approval: {
+          title: str(body.title) ?? str(body.toolName) ?? '',
+          ...(detail ? { detail } : {}),
+          options,
+          state: res.state === 'pending' || res.state === undefined ? 'pending' : 'resolved',
+          ...(selected ? { selected } : {}),
+        },
+      }
+    }
+    case 'question':
+      return { ...base, kind: 'question', text: str(body.question) ?? '' }
+    case 'diff':
+      return { ...base, kind: 'diff', label: str(body.path) ?? '', text: str(body.patch) ?? '' }
+    case 'status':
+      return { ...base, kind: 'status', text: str(body.text) ?? '' }
+    case 'turn':
+      return { ...base, kind: 'turn', label: str(body.state) ?? '' }
+    default:
+      return { ...base, kind: 'unknown', label: String(body.kind) }
+  }
+}
+
+const STATUSES: readonly string[] = ['working', 'attention', 'idle']
+
+/** agentSession.subscribeStatus의 세션 요약을 번역한다. */
+export function mapAgentSummary(hostId: string, raw: unknown): AgentSummary {
+  if (!isObj(raw) || typeof raw.sessionId !== 'string' || typeof raw.agent !== 'string')
+    throw badShape('agentSession.subscribeStatus', raw, 'session에 sessionId·agent가 없다')
+  const title = str(raw.conversationName) ?? str(raw.latestPrompt) ?? raw.agent
+  const lastMessage = str(raw.lastAssistantMessage)
+  const model = str(raw.model)
+  const effort = str(raw.effort)
+  return {
+    hostId,
+    sessionId: raw.sessionId,
+    worktreeId: str(raw.workspaceId) ?? '',
+    agent: raw.agent,
+    status: (typeof raw.status === 'string' && STATUSES.includes(raw.status) ? raw.status : 'unknown') as AgentStatus,
+    title: title.length > 120 ? `${title.slice(0, 120)}…` : title,
+    ...(lastMessage ? { lastMessage: lastMessage.length > 200 ? `${lastMessage.slice(0, 200)}…` : lastMessage } : {}),
+    ...(model ? { model } : {}),
+    ...(effort ? { effort } : {}),
+    updatedAt: typeof raw.updatedAt === 'number' ? raw.updatedAt : 0,
+  }
+}

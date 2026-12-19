@@ -1,0 +1,359 @@
+import { randomUUID } from 'node:crypto'
+import type { AgentItem, AgentModel, AgentSummary } from '@krill/protocol'
+import { badShape, mapAgentItem, mapAgentSummary } from './agent-items.js'
+import { OrcaRpcError } from './errors.js'
+import { orca, type RemoteRuntimeTransportCallbacks, type RuntimeRpcResponse } from './orca-runtime.js'
+import { callOrcaRaw, ensureClientHome, type OrcaConnection } from './rpc.js'
+import type { TerminalEnd } from './terminal-stream.js'
+
+// orca structured agent session(native chat) 호출과 구독. 클론 조사 요약은 B1b 계획 "orca API 요약".
+
+/** krill이 밝히는 client capability. 호스트가 이 이름을 몰라도 무시한다. */
+export const AGENT_CLIENT_CAPABILITIES = [
+  'agent-session.structured.v1',
+  'agent-session.structured.claude.v1',
+  'agent-session.structured.registered-agents.v1',
+  'agentSession.create.message.v1',
+  'agent-session.turn-item.v1',
+  'agent-session.commands-on-request.v1',
+] as const
+
+const opts = { capabilities: AGENT_CLIENT_CAPABILITIES, timeoutMs: 30_000 }
+type Obj = Record<string, unknown>
+const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/** 실패 응답·거절(refusal)을 메서드 이름을 담은 오류로 바꾸고, 성공 값을 돌려준다. */
+function unwrap(method: string, response: RuntimeRpcResponse<unknown>): Obj {
+  if (!response.ok) throw new OrcaRpcError(method, response.error.code, response.error.message, response.error.data)
+  const r = response.result
+  if (!isObj(r)) throw badShape(method, r, '결과가 객체가 아니다')
+  if (r.ok === false) {
+    const refusal = isObj(r.refusal) ? r.refusal : {}
+    const code = typeof refusal.code === 'string' ? refusal.code : 'refused'
+    throw new OrcaRpcError(method, code, typeof refusal.message === 'string' ? refusal.message : code, refusal.details)
+  }
+  return r
+}
+
+async function call(conn: OrcaConnection, method: string, params: unknown): Promise<Obj> {
+  return unwrap(method, await callOrcaRaw(conn, method, params, opts))
+}
+
+const fenceOf = (r: Obj, fallback: number) => (typeof r.fence === 'number' ? r.fence : fallback)
+
+/** 쓰기 요청: envelope(작업 id·fence·지문)를 붙여 보낸다. 지문 method가 메서드 이름과 다를 수 있다(승인). */
+async function mutate(
+  conn: OrcaConnection,
+  method: string,
+  sessionId: string,
+  fence: number,
+  fields: Obj,
+  fingerprintMethod = method,
+): Promise<{ fence: number; value: unknown }> {
+  const envelope = {
+    sessionId,
+    clientOperationId: orca.createStructuredAgentSessionOperationId(() => randomUUID()),
+    expectedRuntimeFence: fence,
+    payloadFingerprint: orca.structuredAgentSessionPayloadFingerprint({ method: fingerprintMethod, sessionId, fields }),
+  }
+  const r = await call(conn, method, { envelope, ...fields })
+  return { fence: fenceOf(r, fence), value: r.value }
+}
+
+const userBody = (text: string) => ({ kind: 'message', role: 'user', blocks: [{ type: 'text', text }] })
+
+/** 기기 orca가 가진 structured agent id 목록. */
+export async function listAgents(conn: OrcaConnection): Promise<string[]> {
+  const r = await call(conn, 'agentSession.agents', {})
+  if (!Array.isArray(r.agents)) throw badShape('agentSession.agents', r, 'agents가 배열이 아니다')
+  return r.agents.filter(isObj).map((a) => String(a.agent))
+}
+
+/** 새 세션을 만들고 첫 메시지를 함께 보낸다. */
+export async function createAgentSession(
+  conn: OrcaConnection,
+  args: { worktreeId: string; agent: string; text: string; model?: string; effort?: string },
+): Promise<{ sessionId: string; fence: number }> {
+  const sessionId = `krill-${randomUUID()}`
+  const options: Record<string, string> = {}
+  if (args.model) options.model = args.model
+  if (args.effort) options.effort = args.effort
+  const params = orca.structuredAgentSessionCreateParams({
+    sessionId,
+    worktree: `id:${args.worktreeId}`,
+    agent: args.agent,
+    firstMessage: { clientMessageId: randomUUID(), body: userBody(args.text) },
+    ...(Object.keys(options).length ? { optionsMode: 'replace-model-selection' as const, options } : {}),
+    randomUuid: () => randomUUID(),
+  })
+  const r = await call(conn, 'agentSession.create', params)
+  const value = isObj(r.value) ? r.value : r
+  return {
+    sessionId: typeof value.sessionId === 'string' ? value.sessionId : sessionId,
+    fence: fenceOf(value, fenceOf(r, 0)),
+  }
+}
+
+export async function sendAgentMessage(
+  conn: OrcaConnection,
+  sessionId: string,
+  fence: number,
+  text: string,
+): Promise<{ fence: number }> {
+  const params = orca.structuredAgentSessionMessageSendMutation({
+    sessionId,
+    clientOperationId: orca.createStructuredAgentSessionOperationId(() => randomUUID()),
+    expectedRuntimeFence: fence,
+    body: userBody(text),
+  })
+  const r = await call(conn, 'agentSession.send', params)
+  return { fence: fenceOf(r, fence) }
+}
+
+/** 정지. 호스트가 대화 정지(conversation-stop.v1)를 알면 대상 turn 없이 보낸다. */
+export async function stopAgent(
+  conn: OrcaConnection,
+  sessionId: string,
+  fence: number,
+  how: { turnId?: string; conversationStop: boolean },
+): Promise<void> {
+  const fields: Obj = !how.conversationStop && how.turnId ? { turnId: how.turnId } : {}
+  await mutate(conn, 'agentSession.cancel', sessionId, fence, fields)
+}
+
+/** 승인 카드에 답한다. 지문 method는 메서드 이름이 아니라 'agentSession.respondTo:approval'이다. */
+export async function respondApproval(
+  conn: OrcaConnection,
+  sessionId: string,
+  fence: number,
+  a: { itemId: string; revision: number; optionId: string },
+): Promise<void> {
+  await mutate(
+    conn,
+    'agentSession.respondToApproval',
+    sessionId,
+    fence,
+    { itemId: a.itemId, expectedRevision: a.revision, optionId: a.optionId },
+    'agentSession.respondTo:approval',
+  )
+}
+
+export async function setAgentOption(
+  conn: OrcaConnection,
+  sessionId: string,
+  fence: number,
+  key: 'model' | 'effort',
+  value: string,
+): Promise<void> {
+  await mutate(conn, 'agentSession.setOption', sessionId, fence, { key, value })
+}
+
+function parseModels(method: string, raw: unknown): AgentModel[] {
+  if (!Array.isArray(raw)) throw badShape(method, raw, 'models가 배열이 아니다')
+  return raw.filter(isObj).map((m) => ({
+    id: String(m.id),
+    label: typeof m.label === 'string' ? m.label : String(m.id),
+    isDefault: m.isDefault === true,
+    ...(typeof m.defaultEffort === 'string' ? { defaultEffort: m.defaultEffort } : {}),
+    efforts: (Array.isArray(m.efforts) ? m.efforts.filter(isObj) : []).map((e) => ({
+      value: String(e.value),
+      label: typeof e.label === 'string' ? e.label : String(e.value),
+    })),
+  }))
+}
+
+export type AgentOptions = { models: AgentModel[]; current: { model?: string; effort?: string } }
+
+/** 열린 세션의 모델 선택지와 지금 값. */
+export async function agentOptions(conn: OrcaConnection, sessionId: string): Promise<AgentOptions> {
+  const r = await call(conn, 'agentSession.options', { sessionId })
+  const cur = isObj(r.current) ? r.current : {}
+  return {
+    models: parseModels('agentSession.options', r.models),
+    current: {
+      ...(typeof cur.model === 'string' ? { model: cur.model } : {}),
+      ...(typeof cur.effort === 'string' ? { effort: cur.effort } : {}),
+    },
+  }
+}
+
+/** 새 세션 전에 쓰는 모델 목록. orca가 아직 모르면 빈 목록. */
+export async function agentModelCatalog(
+  conn: OrcaConnection,
+  agent: string,
+  worktreeId: string,
+): Promise<AgentModel[]> {
+  const r = await call(conn, 'agentSession.modelCatalog', { agent, worktree: `id:${worktreeId}` })
+  if (r.origin === 'unknown' || r.models === undefined) return []
+  return parseModels('agentSession.modelCatalog', r.models)
+}
+
+/** provider와 메모리만 닫는다(기록은 orca에 남는다). */
+export async function closeAgentSession(conn: OrcaConnection, sessionId: string): Promise<void> {
+  await call(conn, 'agentSession.close', { sessionId })
+}
+
+/** 오래된 호스트(subscribe-installs-host.v1 없음)에서 기존 세션을 구독하기 전에 세션을 띄워 둔다. */
+export async function holdAgentSession(conn: OrcaConnection, sessionId: string, holderId: string): Promise<void> {
+  await call(conn, 'agentSession.hold', { sessionId, holderId })
+}
+
+/** CLI 이어가기에 쓰는 provider 세션(claude·codex의 세션 id). */
+export async function agentProviderSession(
+  conn: OrcaConnection,
+  sessionId: string,
+): Promise<{ key: string; id: string; cwd?: string } | undefined> {
+  const response = await callOrcaRaw(conn, 'agentSession.history', { sessionId, direction: 'tail', limit: 1 }, opts)
+  if (!response.ok)
+    throw new OrcaRpcError('agentSession.history', response.error.code, response.error.message, response.error.data)
+  const r = response.result
+  const p = isObj(r) && isObj(r.providerSession) ? r.providerSession : undefined
+  if (!p || typeof p.id !== 'string') return undefined
+  return { key: String(p.key), id: p.id, ...(typeof p.cwd === 'string' ? { cwd: p.cwd } : {}) }
+}
+
+export type AgentStatusSink = {
+  onSnapshot(sessions: AgentSummary[]): void
+  onStatus(session: AgentSummary): void
+  onRemoved(sessionIds: string[]): void
+  onEnd(why: TerminalEnd): void
+}
+
+/** 구독 끝(end·닫힘·오류·모르는 프레임)은 한 번만 알린다. */
+function endOnce(method: string, onEnd: (why: TerminalEnd) => void) {
+  let ended = false
+  const end = (why: TerminalEnd) => {
+    if (ended) return
+    ended = true
+    onEnd(why)
+  }
+  const base: Omit<RemoteRuntimeTransportCallbacks, 'onResponse'> = {
+    onBinary: () => end({ error: `${method}: 바이너리 프레임이 왔다` }),
+    onError: (e) => end({ error: `${method}: ${e.code}: ${e.message}` }),
+    onClose: (code, reason) => end({ ...(code !== undefined ? { code } : {}), reason: reason ?? '' }),
+  }
+  return { end, isEnded: () => ended, base }
+}
+
+export function createAgentStatusCallbacks(hostId: string, sink: AgentStatusSink): RemoteRuntimeTransportCallbacks {
+  const method = 'agentSession.subscribeStatus'
+  const e = endOnce(method, sink.onEnd)
+  return {
+    ...e.base,
+    onResponse: (response) => {
+      if (e.isEnded()) return
+      try {
+        const f = unwrap(method, response)
+        if (f.type === 'snapshot' && Array.isArray(f.sessions))
+          sink.onSnapshot(f.sessions.map((s) => mapAgentSummary(hostId, s)))
+        else if (f.type === 'status') sink.onStatus(mapAgentSummary(hostId, f.session))
+        else if (f.type === 'removed' && Array.isArray(f.sessionIds)) sink.onRemoved(f.sessionIds.map(String))
+        else if (f.type === 'end') e.end({ reason: 'end' })
+        else throw badShape(method, f, `모르는 프레임: ${JSON.stringify(f).slice(0, 300)}`)
+      } catch (err) {
+        e.end({ error: err instanceof Error ? err.message : String(err) })
+      }
+    },
+  }
+}
+
+export type AgentPage = { items: AgentItem[]; fence: number; working: boolean; turnId?: string }
+export type AgentBatch = {
+  items: AgentItem[]
+  removed: string[]
+  fence?: number
+  working?: boolean
+  turnId?: string
+  contextPercent?: number
+}
+export type AgentStreamSink = {
+  onPage(p: AgentPage): void
+  onBatch(b: AgentBatch): void
+  onEnd(why: TerminalEnd): void
+}
+
+const turnIdOf = (latest: unknown) =>
+  isObj(latest) && isObj(latest.turn) && typeof latest.turn.turnId === 'string' ? latest.turn.turnId : undefined
+
+function contextPercent(usage: unknown): number | undefined {
+  if (!isObj(usage) || !isObj(usage.used)) return undefined
+  const p = usage.used.percentage
+  return typeof p === 'number' ? Math.max(0, Math.round(p)) : undefined
+}
+
+export function createAgentStreamCallbacks(sink: AgentStreamSink): RemoteRuntimeTransportCallbacks {
+  const method = 'agentSession.subscribe'
+  const e = endOnce(method, sink.onEnd)
+  const page = (f: Obj): AgentPage => {
+    const p = isObj(f.page) ? f.page : {}
+    const turnId = turnIdOf(p.latestTurn)
+    return {
+      items: (Array.isArray(p.items) ? p.items : []).map(mapAgentItem),
+      fence: fenceOf(f, fenceOf(p, 0)),
+      working: p.working === true,
+      ...(turnId ? { turnId } : {}),
+    }
+  }
+  return {
+    ...e.base,
+    onResponse: (response) => {
+      if (e.isEnded()) return
+      try {
+        const f = unwrap(method, response)
+        if (f.type === 'snapshot' || f.type === 'reset') sink.onPage(page(f))
+        else if (f.type === 'batch' && isObj(f.batch)) {
+          const b = f.batch
+          const turnId = turnIdOf(f.latestTurn)
+          const pct = contextPercent(f.contextUsage)
+          sink.onBatch({
+            items: (Array.isArray(b.items) ? b.items : []).map(mapAgentItem),
+            removed: Array.isArray(b.removedItemIds) ? b.removedItemIds.map(String) : [],
+            ...(typeof f.fence === 'number' ? { fence: f.fence } : {}),
+            ...(typeof f.working === 'boolean' ? { working: f.working } : {}),
+            ...(turnId ? { turnId } : {}),
+            ...(pct !== undefined ? { contextPercent: pct } : {}),
+          })
+        } else if (f.type === 'end') e.end({ reason: 'end' })
+        else throw badShape(method, f, `모르는 프레임: ${JSON.stringify(f).slice(0, 300)}`)
+      } catch (err) {
+        e.end({ error: err instanceof Error ? err.message : String(err) })
+      }
+    },
+  }
+}
+
+/** 기기의 세션 상태 목록을 구독한다. */
+export async function subscribeAgentStatus(
+  conn: OrcaConnection,
+  hostId: string,
+  sink: AgentStatusSink,
+): Promise<{ close(): void }> {
+  ensureClientHome()
+  const sub = await orca.subscribeRemoteRuntimeTransport(
+    conn,
+    'agentSession.subscribeStatus',
+    {},
+    15_000,
+    createAgentStatusCallbacks(hostId, sink),
+    { clientCapabilities: AGENT_CLIENT_CAPABILITIES },
+  )
+  return { close: () => sub.close() }
+}
+
+/** 세션 하나의 대화 항목을 구독한다. */
+export async function openAgentStream(
+  conn: OrcaConnection,
+  sessionId: string,
+  sink: AgentStreamSink,
+): Promise<{ close(): void }> {
+  ensureClientHome()
+  const sub = await orca.subscribeRemoteRuntimeTransport(
+    conn,
+    'agentSession.subscribe',
+    { sessionId },
+    15_000,
+    createAgentStreamCallbacks(sink),
+    { clientCapabilities: AGENT_CLIENT_CAPABILITIES },
+  )
+  return { close: () => sub.close() }
+}

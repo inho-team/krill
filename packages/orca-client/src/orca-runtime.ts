@@ -53,6 +53,27 @@ export type OrcaBundle = {
   }): Promise<string>
   pairedRuntimeConnectionFromOffer(offer: PairingOffer): PairedRuntimeConnection
   configureRemoteRuntimeE2EEV2HostLatch(dir: string): void
+  structuredAgentSessionCreateParams(args: {
+    sessionId: string
+    worktree: string
+    agent: string
+    firstMessage?: unknown
+    optionsMode?: 'replace-model-selection'
+    options?: Readonly<Record<string, string>>
+    randomUuid: () => string
+  }): Record<string, unknown>
+  structuredAgentSessionPayloadFingerprint(input: {
+    method: string
+    sessionId: string
+    fields: Record<string, unknown>
+  }): string
+  createStructuredAgentSessionOperationId(randomUuid: () => string, now?: number): string
+  structuredAgentSessionMessageSendMutation(message: {
+    sessionId: string
+    clientOperationId: string
+    expectedRuntimeFence: number | null
+    body: unknown
+  }): Record<string, unknown>
 }
 
 export const orca = bundle as OrcaBundle

@@ -1,0 +1,120 @@
+import { beforeEach, describe, expect, test, vi } from 'vitest'
+
+const calls: { method: string; params: Record<string, unknown> }[] = []
+let reply: unknown = { ok: true, fence: 3, value: {} }
+vi.mock('../src/rpc.js', async (orig) => {
+  const real = await orig<typeof import('../src/rpc.js')>()
+  return {
+    ...real,
+    ensureClientHome: () => {},
+    callOrcaRaw: async (_conn: unknown, method: string, params: Record<string, unknown>) => {
+      calls.push({ method, params })
+      return { id: 'x', ok: true, result: reply }
+    },
+  }
+})
+
+const { createAgentStatusCallbacks, createAgentStreamCallbacks, respondApproval, sendAgentMessage, stopAgent } =
+  await import('../src/agent-session.js')
+const { orca } = await import('../src/orca-runtime.js')
+
+beforeEach(() => {
+  calls.length = 0
+  reply = { ok: true, fence: 3, value: {} }
+})
+
+describe('에이전트 쓰기', () => {
+  test('fingerprints approval with respondTo:approval', async () => {
+    await respondApproval({}, 'sess-0001', 2, { itemId: 'i', revision: 4, optionId: 'deny' })
+    const c = calls[0]!
+    expect(c.method).toBe('agentSession.respondToApproval')
+    const env = c.params.envelope as Record<string, unknown>
+    expect(env.expectedRuntimeFence).toBe(2)
+    expect(env.payloadFingerprint).toBe(
+      orca.structuredAgentSessionPayloadFingerprint({
+        method: 'agentSession.respondTo:approval',
+        sessionId: 'sess-0001',
+        fields: { itemId: 'i', expectedRevision: 4, optionId: 'deny' },
+      }),
+    )
+    expect(c.params).toMatchObject({ itemId: 'i', expectedRevision: 4, optionId: 'deny' })
+  })
+
+  test('stop uses empty fields with conversation-stop capability', async () => {
+    await stopAgent({}, 'sess-0001', 1, { turnId: 't1', conversationStop: true })
+    expect(Object.keys(calls[0]!.params)).toEqual(['envelope'])
+  })
+
+  test('stop sends turnId without it', async () => {
+    await stopAgent({}, 'sess-0001', 1, { turnId: 't1', conversationStop: false })
+    expect(calls[0]!.params).toMatchObject({ turnId: 't1' })
+  })
+
+  test('send returns new fence and refusal becomes error', async () => {
+    expect(await sendAgentMessage({}, 'sess-0001', 2, '계속')).toEqual({ fence: 3 })
+    expect(calls[0]!.params.body).toEqual({ kind: 'message', role: 'user', blocks: [{ type: 'text', text: '계속' }] })
+    reply = { ok: false, refusal: { code: 'agent_session_busy', message: 'busy' } }
+    await expect(sendAgentMessage({}, 'sess-0001', 2, 'x')).rejects.toThrow(/agentSession\.send: agent_session_busy/)
+  })
+})
+
+describe('에이전트 구독', () => {
+  test('status stream maps snapshot/status/removed', () => {
+    const got: unknown[] = []
+    const cb = createAgentStatusCallbacks('h1', {
+      onSnapshot: (s) => got.push(['snap', s.map((x) => x.sessionId)]),
+      onStatus: (s) => got.push(['status', s.status]),
+      onRemoved: (ids) => got.push(['removed', ids]),
+      onEnd: (w) => got.push(['end', w]),
+    })
+    const r = (result: unknown) => cb.onResponse({ id: '1', ok: true, result })
+    r({ type: 'snapshot', sessions: [{ sessionId: 's1', agent: 'claude', status: 'idle', updatedAt: 1 }] })
+    r({ type: 'status', session: { sessionId: 's1', agent: 'claude', status: 'working', updatedAt: 2 } })
+    r({ type: 'removed', sessionIds: ['s1'] })
+    r({ type: 'end' })
+    expect(got).toEqual([
+      ['snap', ['s1']],
+      ['status', 'working'],
+      ['removed', ['s1']],
+      ['end', { reason: 'end' }],
+    ])
+  })
+
+  test('agent stream maps snapshot and batch', () => {
+    const got: unknown[] = []
+    const cb = createAgentStreamCallbacks({
+      onPage: (p) => got.push(['page', p.items.map((i) => i.kind), p.fence, p.working, p.turnId]),
+      onBatch: (b) => got.push(['batch', b.items.map((i) => i.id), b.removed, b.fence, b.working, b.contextPercent]),
+      onEnd: (w) => got.push(['end', w]),
+    })
+    const r = (result: unknown) => cb.onResponse({ id: '1', ok: true, result })
+    const msg = (id: string, role: string) => ({ itemId: id, revision: 0, body: { kind: 'message', role, blocks: [] } })
+    r({
+      type: 'snapshot',
+      sessionId: 's',
+      fence: 2,
+      page: { items: [msg('a', 'user')], working: true, latestTurn: { turn: { turnId: 't' } } },
+    })
+    r({
+      type: 'batch',
+      sessionId: 's',
+      batch: { items: [msg('b', 'assistant')], removedItemIds: ['a'] },
+      fence: 3,
+      working: false,
+      contextUsage: { used: { kind: 'percentage', percentage: 38, capturedAt: 1 } },
+    })
+    r({ type: 'reset', sessionId: 's', reset: 'journal_gap', fence: 4, page: { items: [] } })
+    expect(got).toEqual([
+      ['page', ['user'], 2, true, 't'],
+      ['batch', ['b'], ['a'], 3, false, 38],
+      ['page', [], 4, false, undefined],
+    ])
+  })
+
+  test('agent stream ends on unknown frame with method name', () => {
+    const got: unknown[] = []
+    const cb = createAgentStreamCallbacks({ onPage: () => {}, onBatch: () => {}, onEnd: (w) => got.push(w) })
+    cb.onResponse({ id: '1', ok: true, result: { type: 'weird' } })
+    expect(String((got[0] as { error: string }).error)).toMatch(/agentSession\.subscribe:.*모르는 프레임/)
+  })
+})
