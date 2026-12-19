@@ -5,8 +5,11 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createBrowserHost } from './browser-host.js'
 import { createCaffeinate } from './caffeinate.js'
 import {
+  BROWSER_CAPTURE,
+  BROWSER_PLACE,
   CAFFEINATE_GET,
   CAFFEINATE_SET,
   COMMAND_CHANNEL,
@@ -58,6 +61,13 @@ const connectPage = (q?: Record<string, string>) => {
   for (const [k, v] of Object.entries(q ?? {})) u.searchParams.set(k, v)
   return u.toString()
 }
+const browser = remote
+  ? undefined
+  : createBrowserHost({
+      window: () => win,
+      downloadsDir: join(app.getPath('userData'), 'browser-downloads'),
+      ko,
+    })
 const alerts = desktopAlerts({
   focused: () => !!win && win.isVisible() && win.isFocused(),
   show: (n, onClick) => {
@@ -77,6 +87,8 @@ function changeServer(): void {
 
 const send = (cmd: DesktopCommand) => {
   if (!win) return showWindow()
+  // 브라우저 페이지를 보다가 부른 명령도 이어지는 입력(주소, Esc)은 krill 화면이 받는다.
+  if (cmd !== 'reload') win.webContents.focus()
   win.webContents.send(COMMAND_CHANNEL, cmd)
 }
 
@@ -125,6 +137,10 @@ function showWindow(): void {
     if (/^https?:\/\//.test(url)) void shell.openExternal(url)
     return { action: 'deny' }
   })
+  // 화면이 다시 읽히면 놓아 둔 브라우저 페이지를 뗀다. 새 화면이 자리를 다시 알린다.
+  w.webContents.on('did-start-navigation', (d) => {
+    if (d.isMainFrame && !d.isSameDocument) browser?.detachAll()
+  })
   w.once('ready-to-show', () => {
     if (restored.maximized) w.maximize()
     if (!hidden) w.show()
@@ -139,7 +155,10 @@ function showWindow(): void {
     if (remote && !quitting) {
       e.preventDefault()
       w.hide()
+      return
     }
+    // 페이지를 창에서 떼어 창과 함께 사라지지 않게 한다.
+    browser?.detachAll()
   })
   w.on('closed', () => {
     win = undefined
@@ -168,7 +187,8 @@ app.on('will-quit', (e) => {
   e.preventDefault()
   const s = server
   server = undefined
-  void s.close().finally(() => app.quit())
+  // 서버가 바로 닫히면 Electron이 아직 첫 종료를 처리하는 중이라 다시 부른 quit이 무시된다. 한 박자 늦춘다.
+  void s.close().finally(() => setTimeout(() => app.quit(), 0))
 })
 
 void app.whenReady().then(async () => {
@@ -179,6 +199,7 @@ void app.whenReady().then(async () => {
     webRoot: webRoot(),
     alertLang: () => (ko() ? 'ko' : 'en'),
     onAlert: alerts,
+    ...(browser ? { browser } : {}),
   })
   const caffeinateFile = join(app.getPath('userData'), 'caffeinate.json')
   const caffeinate = createCaffeinate({
@@ -192,21 +213,29 @@ void app.whenReady().then(async () => {
     },
     save: (on) => writeFileSync(caffeinateFile, JSON.stringify({ on })),
   })
-  ipcMain.on(TOKEN_GET, (e) => {
-    // krill 서버 화면의 메인 프레임에만 준다(다른 출처·하위 프레임은 빈 값).
+  // krill 서버 화면의 메인 프레임에서 온 것만 받는다(다른 출처·하위 프레임·브라우저 페이지는 거절).
+  const fromKrill = (e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent) => {
     const frame = e.senderFrame
-    let ok = false
-    try {
-      ok =
-        !!server && !!frame && frame === e.sender.mainFrame && new URL(frame.url).origin === new URL(server.url).origin
-    } catch {
-      ok = false
-    }
-    e.returnValue = ok ? sessionToken : ''
+    return (
+      !!server &&
+      !!frame &&
+      e.sender === win?.webContents &&
+      frame === e.sender.mainFrame &&
+      URL.parse(frame.url)?.origin === new URL(server.url).origin
+    )
+  }
+  ipcMain.on(TOKEN_GET, (e) => {
+    e.returnValue = fromKrill(e) ? sessionToken : ''
   })
+  ipcMain.on(BROWSER_PLACE, (e, pageId: unknown, bounds: unknown) => {
+    if (fromKrill(e)) browser?.place(pageId, bounds)
+  })
+  ipcMain.handle(BROWSER_CAPTURE, (e, pageId: unknown) => (fromKrill(e) ? browser?.capture(pageId) : '') ?? '')
+  // 에이전트 공간을 여는 명령은 2단계에서 생긴다. 시험 창에서만 서비스를 꺼내 확인한다.
+  if (hidden) Object.assign(globalThis, { krillBrowser: server.browser })
   ipcMain.handle(CAFFEINATE_GET, () => caffeinate.get())
   ipcMain.handle(CAFFEINATE_SET, (_e, on: unknown) => caffeinate.set(on === true))
-  Menu.setApplicationMenu(buildMenu(send, ko()))
+  Menu.setApplicationMenu(buildMenu(send, ko(), { browser: true }))
   createTray({
     iconPath: asset('trayTemplate.png'),
     ko: ko(),
@@ -238,7 +267,7 @@ function startRemote(): void {
     if (!remoteUrl || !sameOrigin(e.senderFrame?.url, remoteUrl)) return
     alerts({ title: String(n.title), body: String(n.body), tag: String(n.tag) })
   })
-  Menu.setApplicationMenu(buildMenu(send, ko(), changeServer))
+  Menu.setApplicationMenu(buildMenu(send, ko(), { changeServer }))
   createTray({
     // Windows 작업 표시줄은 macOS template 이미지(검정)를 바꿔 칠하지 않으므로 색 있는 마크를 쓴다.
     iconPath: asset(process.platform === 'win32' ? 'tray.png' : 'trayTemplate.png'),

@@ -1,0 +1,228 @@
+import type { BrowserPage } from '@krill/protocol'
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { ApiFailure } from '../src/api/client.js'
+import { createKrillStore, type BrowserTab } from '../src/api/store.js'
+import { BrowserPane, reloadActive } from '../src/browser/BrowserPane.js'
+import { I18nProvider } from '../src/i18n/index.js'
+import { installBridge, removeBridge } from './browser-bridge.js'
+import { connectedHost, fakeClient } from './fake-client.js'
+
+let bridge: string[]
+const rects = new Map<string, [number, number, number, number]>()
+beforeEach(() => {
+  bridge = installBridge()
+  rects.clear()
+  rects.set('page', [270, 120, 600, 400])
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    const [x, y, w, h] = rects.get(this.dataset.rect ?? '') ?? [0, 0, 0, 0]
+    return new DOMRect(x, y, w, h)
+  })
+  vi.stubGlobal(
+    'DOMRect',
+    class {
+      constructor(
+        readonly x: number,
+        readonly y: number,
+        readonly width: number,
+        readonly height: number,
+      ) {}
+      get left() {
+        return this.x
+      }
+      get top() {
+        return this.y
+      }
+      get right() {
+        return this.x + this.width
+      }
+      get bottom() {
+        return this.y + this.height
+      }
+    },
+  )
+})
+afterEach(() => {
+  removeBridge()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+const PLACED = 'place me-p1 270,120 600x400'
+const settle = () => act(() => new Promise((r) => setTimeout(r, 0)))
+
+async function rig(over: Partial<BrowserPage> = {}, opts: { remoteWorktree?: boolean } = {}) {
+  const fake = fakeClient({ hosts: [connectedHost(), connectedHost({ id: 'h2', name: 'Studio', isLocal: false })] })
+  const store = createKrillStore(fake.client)
+  store.start()
+  await settle()
+  if (opts.remoteWorktree) store.selectWorktree({ hostId: 'h2', worktreeId: 'w' })
+  const push = (o: Partial<BrowserPage> = {}) =>
+    act(() =>
+      fake.emit({
+        v: 1,
+        type: 'browser.changed',
+        available: true,
+        pages: [{ id: 'me-p1', url: 'https://example.com/a', title: '예시', loading: false, canGoBack: false, ...o }],
+      }),
+    )
+  push(over)
+  const tab = store.get().tabs[0] as BrowserTab
+  const ui = (active: boolean, extra?: React.ReactNode) => (
+    <I18nProvider lang="en">
+      <BrowserPane store={store} tab={tab} active={active} />
+      {extra}
+    </I18nProvider>
+  )
+  const r = render(ui(true))
+  await settle()
+  return {
+    fake,
+    store,
+    push,
+    show: (active: boolean, extra?: React.ReactNode) => r.rerender(ui(active, extra)),
+    unmount: r.unmount,
+  }
+}
+const address = () => screen.getByRole('textbox', { name: 'Address' }) as HTMLInputElement
+
+test('보이는 탭만 페이지를 놓고, 가리거나 없애면 뗀다', async () => {
+  const t = await rig()
+  expect(bridge.at(-1)).toBe(PLACED)
+  t.show(false)
+  expect(bridge.at(-1)).toBe('detach me-p1')
+  t.show(true)
+  expect(bridge.at(-1)).toBe(PLACED)
+  t.unmount()
+  expect(bridge.at(-1)).toBe('detach me-p1')
+})
+
+test('메뉴가 겹치면 정지 화면으로 바꾸고, 닫히면 페이지를 되돌린다', async () => {
+  const t = await rig()
+  rects.set('menu', [276, 78, 280, 300])
+  t.show(true, <div role="menu" data-rect="menu" />)
+  await settle()
+  expect(bridge.slice(-2)).toEqual(['capture me-p1', 'detach me-p1'])
+  expect(document.querySelector('[data-still]')?.getAttribute('src')).toBe('data:image/jpeg;base64,AA')
+  t.show(true)
+  await settle()
+  expect(bridge.at(-1)).toBe(PLACED)
+  expect(document.querySelector('[data-still]')).toBeNull()
+})
+
+test('겹치지 않는 메뉴는 그대로 두고, 대화 상자는 늘 가린다', async () => {
+  const t = await rig()
+  rects.set('menu', [900, 100, 200, 200])
+  t.show(true, <div role="menu" data-rect="menu" />)
+  await settle()
+  expect(bridge.at(-1)).toBe(PLACED)
+  t.show(true, <div role="dialog" />)
+  await settle()
+  expect(bridge.at(-1)).toBe('detach me-p1')
+})
+
+test('주소를 적고 Enter를 누르면 옮기고, 뒤로·새로고침을 보낸다', async () => {
+  const t = await rig()
+  expect(address().value).toBe('https://example.com/a')
+  expect((screen.getByRole('button', { name: 'Back' }) as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.change(address(), { target: { value: 'localhost:5173' } })
+  fireEvent.submit(address())
+  await settle()
+  t.push({ url: 'http://localhost:5173/', canGoBack: true })
+  expect(address().value).toBe('http://localhost:5173/')
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Reload' }))
+  expect(t.fake.browserCalls).toEqual(['navigate me-p1 localhost:5173', 'back me-p1', 'reload me-p1'])
+})
+
+test('주소를 고치는 중에 페이지가 바뀌어도 적던 글을 지우지 않고, Esc로 되돌린다', async () => {
+  const t = await rig()
+  fireEvent.change(address(), { target: { value: 'exam' } })
+  t.push({ url: 'https://example.com/b' })
+  expect(address().value).toBe('exam')
+  fireEvent.keyDown(address(), { key: 'Escape' })
+  expect(address().value).toBe('https://example.com/b')
+})
+
+test('막힌 주소는 이유를 주소 줄 아래에 보인다', async () => {
+  const t = await rig()
+  t.fake.browserFail.error = new ApiFailure({ code: 'blocked_url', message: '서버 문구' })
+  fireEvent.change(address(), { target: { value: 'localhost:47800' } })
+  fireEvent.submit(address())
+  await settle()
+  expect(screen.getByRole('alert').textContent).toMatch(/krill/)
+  expect(address().value).toBe('localhost:47800')
+  expect(t.store.get().notices).toEqual([])
+})
+
+test('열지 못한 페이지는 떼고 이유와 다시 시도를 보인다', async () => {
+  const t = await rig({ error: { code: -105, text: 'ERR_NAME_NOT_RESOLVED' } })
+  expect(bridge.some((c) => c.startsWith('place'))).toBe(false)
+  expect(screen.getByText(/ERR_NAME_NOT_RESOLVED/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  expect(t.fake.browserCalls).toEqual(['navigate me-p1 https://example.com/a'])
+})
+
+test('빈 새 탭은 안내만 보이고 주소 칸에 초점을 준다', async () => {
+  await rig({ url: 'about:blank', title: '' })
+  expect(bridge.some((c) => c.startsWith('place'))).toBe(false)
+  expect(address().value).toBe('')
+  expect(document.activeElement).toBe(address())
+  expect(screen.getByText(/sign-ins/i)).toBeTruthy()
+})
+
+test('빈 주소로 연 새 창(로그인 팝업)은 페이지를 보인다', async () => {
+  await rig({ url: 'about:blank', openerId: 'me-p9' })
+  expect(bridge.at(-1)).toBe(PLACED)
+})
+
+test('잠든 탭은 볼 때 한 번 연다', async () => {
+  const t = await rig({ sleeping: true })
+  expect(t.fake.browserCalls).toEqual(['reload me-p1'])
+  expect(bridge.some((c) => c.startsWith('place'))).toBe(false)
+  t.show(false)
+  t.push({ loading: true })
+  t.show(true)
+  await settle()
+  expect(t.fake.browserCalls).toHaveLength(1)
+  expect(bridge.at(-1)).toBe(PLACED)
+})
+
+test('다른 기기의 워크트리를 고른 채 localhost를 열면 맥북의 것이라고 알린다', async () => {
+  const t = await rig({ url: 'http://localhost:5173/' }, { remoteWorktree: true })
+  expect(screen.getByRole('note').textContent).toMatch(/Studio/)
+  t.push({ url: 'https://example.com/' })
+  expect(screen.queryByRole('note')).toBeNull()
+})
+
+test('적다 만 주소는 초점을 잃으면 지금 페이지의 주소로 돌아간다', async () => {
+  await rig()
+  fireEvent.change(address(), { target: { value: 'bank.example' } })
+  fireEvent.blur(address())
+  expect(address().value).toBe('https://example.com/a')
+})
+
+test('⌘R은 보던 브라우저 탭만 다시 읽고, 다른 탭이면 krill 화면을 다시 읽는다', async () => {
+  const t = await rig()
+  const app = vi.fn()
+  reloadActive(t.store, app)
+  expect(t.fake.browserCalls).toEqual(['reload me-p1'])
+  // 열지 못한 페이지는 그 주소로 다시 간다.
+  t.push({ error: { code: -105, text: 'ERR' } })
+  reloadActive(t.store, app)
+  expect(t.fake.browserCalls.at(-1)).toBe('navigate me-p1 https://example.com/a')
+  t.push({ url: 'about:blank' })
+  reloadActive(t.store, app)
+  expect(t.fake.browserCalls).toHaveLength(2)
+  expect(app).not.toHaveBeenCalled()
+  t.store.attachTerminal('h1', 'term-1', 'zsh')
+  reloadActive(t.store, app)
+  expect(app).toHaveBeenCalledOnce()
+})

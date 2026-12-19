@@ -5,6 +5,8 @@ import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { getRequestListener } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
+import { BrowserService, type BrowserHost } from './browser.js'
+import { mountBrowserRoutes } from './browser-routes.js'
 import { AgentRelay } from './agent-relay.js'
 import { AgentStatusWatcher } from './agent-status.js'
 import { mountCliRoutes, removeCliConnection, writeCliConnection } from './cli-access.js'
@@ -31,6 +33,7 @@ import { CloudflareAccess, mountCloudflareRoutes } from './cloudflare.js'
 import { createCloudflared, systemCloudflaredBin, type Cloudflared } from './cloudflared.js'
 
 export type { OrcaDeps } from './orca-deps.js'
+export type { BrowserHost, BrowserHostEvents, BrowserService } from './browser.js'
 
 export type KrillServerOptions = {
   dataDir: string
@@ -62,9 +65,11 @@ export type KrillServerOptions = {
   pushFetch?: typeof fetch
   /** 사용량 80% 점검 간격(ms). 기본 5분. */
   usagePollMs?: number
+  /** 브라우저 페이지를 띄우는 쪽(Electron main). 없으면 브라우저를 쓸 수 없다. */
+  browser?: BrowserHost
 }
 
-export type KrillServer = { url: string; port: number; close(): Promise<void> }
+export type KrillServer = { url: string; port: number; browser: BrowserService; close(): Promise<void> }
 
 /** orca가 krill 서버를 한 기기(데스크톱 클라이언트)로 본다. */
 export const KRILL_CLIENT_ID = 'krill-desktop'
@@ -193,6 +198,12 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     log,
     ...(opts.phoneMinuteMs ? { minuteMs: opts.phoneMinuteMs } : {}),
   })
+  let port = 0
+  const browser = new BrowserService({
+    store,
+    ...(opts.browser ? { host: opts.browser } : {}),
+    krillPorts: () => [port, opts.externalPort ?? 47801, opts.cloudflarePort ?? 47802].filter((p) => p > 0),
+  })
   const app = createApi(hosts, {
     auth: sessionTokenApiAuth(opts.sessionToken),
     log,
@@ -234,6 +245,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     log,
   })
   mountRemoteRoutes(app, external, remote)
+  mountBrowserRoutes(app, browser)
   // krill 명령은 화면과 다른 토큰을 쓴다. 정적 파일 처리보다 먼저 붙인다.
   const cliToken = randomBytes(32).toString('hex')
   mountCliRoutes(app, { token: cliToken, tickets, teams, lookup: new CliLookup(hosts, log) })
@@ -253,9 +265,13 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     app.get('*', serveStatic({ root: opts.webRoot, path: 'index.html' }))
   }
 
-  let port = 0
   const origins = () => [`http://127.0.0.1:${port}`, `http://localhost:${port}`, ...(opts.extraOrigins ?? [])]
-  const ws = createWsHandler({ ...wsDeps, authorize: sessionTokenAuth(opts.sessionToken), allowedOrigins: origins })
+  const ws = createWsHandler({
+    ...wsDeps,
+    browser,
+    authorize: sessionTokenAuth(opts.sessionToken),
+    allowedOrigins: origins,
+  })
   const server = createServer(getRequestListener(app.fetch))
   server.on('upgrade', ws.handleUpgrade)
   port = await listen(server, opts.port ?? 47800)
@@ -272,7 +288,9 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   return {
     url: `http://127.0.0.1:${port}`,
     port,
+    browser,
     close: async () => {
+      await browser.close()
       removeCliConnection(opts.dataDir, cliToken)
       clearInterval(ticker)
       clearInterval(usagePoll)
