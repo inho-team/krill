@@ -9,7 +9,7 @@ import { E2E_EXT_URL, E2E_PORT, E2E_TOKEN, E2E_URL } from './real-env.js'
 
 // 실제 기기 칸 e2e(KRILL_E2E_HOST=macbook KRILL_E2E_DEVICE=1). 이 맥에 시험 시뮬레이터 krill-conf-sim-*를 만들어
 // krill 탭으로 열고, 설정 아이콘 자리를 눌러 화면이 바뀌는지 본 뒤 홈으로 돌아온다. 끝나면 그 시뮬레이터만 지운다.
-// KRILL_E2E_ANDROID=1이면 시험 AVD krill-conf-avd-*도 만들어 띄우고 같은 확인과 끄기(reboot -p)까지 본다.
+// KRILL_E2E_ANDROID=1이면 시험 AVD krill-conf-avd-*도 만들어 띄우고 같은 확인과 끄기(orca emulator.shutdown, 거절되면 adb reboot -p)까지 본다.
 // 실제 서버(real-server.ts)는 기기 목록을 krill-conf- 접두어 기기로만 거른다.
 const host = process.env.KRILL_E2E_HOST
 test.skip(!host || process.env.KRILL_E2E_DEVICE !== '1', 'KRILL_E2E_HOST와 KRILL_E2E_DEVICE=1이 없으면 건너뛴다')
@@ -180,7 +180,15 @@ test.describe('phone', () => {
     await wt.getByRole('button', { name: 'New tab' }).click()
     await phone.getByRole('menuitem', { name: /New simulator/ }).click()
     const sheet = phone.getByRole('dialog', { name: 'Choose a device' })
-    await sheet.getByRole('menuitem', { name: new RegExp(simName) }).click({ timeout: 30_000 })
+    const item = sheet.getByRole('menuitem', { name: new RegExp(simName) })
+    await expect(item).toBeVisible({ timeout: 30_000 })
+    // 실사용 orca의 알림(사용량 한도 등)이 폰 화면 아래 시트 항목을 덮을 수 있어 먼저 닫는다(실측).
+    for (const alert of await phone.getByRole('alert').all())
+      await alert
+        .getByRole('button', { name: 'Dismiss' })
+        .click()
+        .catch(() => undefined)
+    await item.click({ timeout: 30_000 })
     const canvas = await liveCanvas(phone)
     const box = (await canvas.boundingBox())!
     expect(box.x + box.width).toBeLessThanOrEqual(390)
@@ -300,18 +308,26 @@ test.describe('android', () => {
     // Android 홈 화면은 어두운 배경이다.
     const home = await stableGrid(canvas, 120_000, true)
     // 홈 화면 빈 곳에서 위로 끌면 앱 서랍이 열린다(H.264 delta가 실제로 풀려 그려져야 바뀐다).
+    // 새로 켠 AVD의 런처는 첫 끌기를 무시할 때가 있어(실측) 화면이 안 바뀌면 세 번까지 다시 끈다.
     const c = (await canvas.boundingBox())!
-    await page.mouse.move(c.x + c.width / 2, c.y + c.height * 0.6)
-    await page.mouse.down()
-    for (let i = 1; i <= 10; i++) {
-      await page.mouse.move(c.x + c.width / 2, c.y + c.height * (0.6 - i * 0.045))
-      await sleep(16)
+    let moved = 0
+    for (let attempt = 0; attempt < 3 && moved <= 0.2; attempt++) {
+      await page.mouse.move(c.x + c.width / 2, c.y + c.height * 0.6)
+      await page.mouse.down()
+      for (let i = 1; i <= 10; i++) {
+        await page.mouse.move(c.x + c.width / 2, c.y + c.height * (0.6 - i * 0.045))
+        await sleep(16)
+      }
+      await page.mouse.up()
+      const end = Date.now() + 8_000
+      while (Date.now() < end && (moved = changed(home, await screenGrid(canvas))) <= 0.2) await sleep(500)
     }
-    await page.mouse.up()
-    await expect.poll(async () => changed(home, await screenGrid(canvas)), { timeout: 15_000 }).toBeGreaterThan(0.2)
+    expect(moved).toBeGreaterThan(0.2)
+    const drawer = await stableGrid(canvas, 30_000, true)
     await pane.getByRole('button', { name: 'Home' }).click()
-    await expect.poll(async () => changed(home, await screenGrid(canvas)), { timeout: 15_000 }).toBeLessThan(0.05)
-    // 끄기: 두 번 눌러 확인하면 adb reboot -p로 에뮬레이터 프로세스가 끝나야 한다.
+    // 새 AVD의 런처는 처음 몇 분 동안 독 아이콘을 더 넣어 홈 배치가 바뀐다(실측). 처음 홈과 같은지 대신 서랍에서 벗어났는지 본다.
+    await expect.poll(async () => changed(drawer, await screenGrid(canvas)), { timeout: 15_000 }).toBeGreaterThan(0.2)
+    // 끄기: 두 번 눌러 확인하면 에뮬레이터 프로세스가 끝나야 한다(orca가 SDK를 못 찾아 거절하면 adb reboot -p로 끈다).
     await pane.getByRole('button', { name: 'Shut down', exact: true }).click()
     await pane.getByRole('button', { name: 'Shut down now' }).click()
     const exited = new Promise<void>((r) => (emu!.exitCode !== null ? r() : emu!.once('exit', () => r())))
