@@ -9,6 +9,8 @@ export const MENU_AGENTS = ['claude', 'codex', 'gemini'] as const
 
 type Props = {
   onTerminal(): void
+  /** 데스크톱 앱에서만 준다. */
+  onBrowser?: (() => void) | undefined
   /** 고른 워크트리 기기가 가진 에이전트 id. */
   available?: string[]
   onStartAgent?(agent: string): void
@@ -17,10 +19,9 @@ type Props = {
   onAttach?(s: AgentSummary): void
 }
 
-/** + 새 탭 메뉴(4.5절). Browser는 다음 묶음이다. */
-export function NewTabMenu({ onTerminal, available = [], onStartAgent, running = [], onAttach }: Props) {
+/** + 새 탭 메뉴(4.5절). */
+export function NewTabMenu({ onTerminal, onBrowser, available = [], onStartAgent, running = [], onAttach }: Props) {
   const { t } = useI18n()
-  const later = t('next.title')
   const agents = MENU_AGENTS.filter((a) => available.includes(a))
   return (
     <div
@@ -42,7 +43,12 @@ export function NewTabMenu({ onTerminal, available = [], onStartAgent, running =
         {t('menu.openNew')}
       </div>
       <Item icon={<TerminalIcon size={16} />} label={t('menu.terminal')} hint="⌃`" onClick={onTerminal} />
-      <Item icon={<GlobeIcon size={16} />} label={t('menu.browser')} hint="⌘⇧B" title={later} />
+      <Item
+        icon={<GlobeIcon size={16} />}
+        label={t('menu.browser')}
+        hint="⌘⇧B"
+        {...(onBrowser ? { onClick: onBrowser } : { title: t('browser.desktopOnly') })}
+      />
       <Sep />
       <div className="lbl" style={{ padding: '8px 10px 4px' }}>
         {t('menu.startAgent')}

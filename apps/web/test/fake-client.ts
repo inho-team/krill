@@ -53,6 +53,12 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     pushOn: boolean
   } = { settings: DEFAULT_SETTINGS, usage: {}, pushOn: false }
   const pushCalls: string[] = []
+  const browserCalls: string[] = []
+  const browserFail: { error?: Error } = {}
+  const browser = async (call: string) => {
+    browserCalls.push(call)
+    if (browserFail.error) throw browserFail.error
+  }
   const teamCalls: string[] = []
   const teams: TeamsSnapshot = { teams: [], members: [] }
   let nextId = 0
@@ -152,6 +158,16 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
         reads.push(`read:${path}`)
         return { path, content: `# ${path}\n`, truncated: path.startsWith('big'), size: 9 }
       },
+    },
+    browser: {
+      open: async (url) => {
+        await browser(`open ${url}`)
+        return { id: 'me-p1', url, title: '', loading: true, canGoBack: false }
+      },
+      navigate: (id, url) => browser(`navigate ${id} ${url}`),
+      back: (id) => browser(`back ${id}`),
+      reload: (id) => browser(`reload ${id}`),
+      close: (id) => browser(`close ${id}`),
     },
     push: {
       status: async () => ({ publicKey: 'B' + 'A'.repeat(86), subscribed: ext.pushOn }),
@@ -327,6 +343,8 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     settingsCalls,
     usageCalls,
     pushCalls,
+    browserCalls,
+    browserFail,
     get settings() {
       return ext.settings
     },

@@ -22,7 +22,7 @@ export function NewTabSheet({ available, running, onTerminal, onStartAgent, onAt
     <Sheet title={t('mobile.newTab')} onClose={onClose}>
       <Group label={t('menu.openNew')} />
       <SheetItem icon={<TerminalIcon size={17} />} label={t('menu.terminal')} onClick={onTerminal} />
-      <SheetItem icon={<GlobeIcon size={17} />} label={t('menu.browser')} hint={t('next.title')} />
+      <SheetItem icon={<GlobeIcon size={17} />} label={t('menu.browser')} hint={t('browser.desktopOnly')} />
       <Group label={t('menu.startAgent')} />
       {agents.length === 0 && <Empty>{t('menu.noAgents')}</Empty>}
       {agents.map((a) => (

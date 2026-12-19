@@ -1,5 +1,6 @@
 import type {
   ApiError,
+  BrowserPage,
   TicketInput,
   TicketPatch,
   TicketsSnapshot,
@@ -79,6 +80,15 @@ export interface KrillClient {
     get(): Promise<KrillSettings>
     patch(p: SettingsPatch): Promise<KrillSettings>
   }
+  /** 내 브라우저 탭(데스크톱 앱만). 바뀐 목록은 browser.changed로 온다. */
+  browser: {
+    open(url: string): Promise<BrowserPage>
+    navigate(id: string, url: string): Promise<void>
+    back(id: string): Promise<void>
+    /** 새로고침. 잠든 탭이면 연다. */
+    reload(id: string): Promise<void>
+    close(id: string): Promise<void>
+  }
   /** 이 폰의 웹 푸시 구독(기기 쿠키로만, 맥 창에는 없다). */
   push: {
     status(): Promise<PushStatus>
@@ -131,8 +141,14 @@ declare global {
       sessionToken: string
       appVersion: string
       platform: string
-      /** 데스크톱 앱 메뉴·단축키 명령(⌘T·⌘W·⌘,). 브라우저에서는 없다. */
-      onCommand?(cb: (cmd: 'new-terminal' | 'close-tab' | 'settings') => void): () => void
+      /** 데스크톱 앱 메뉴·단축키 명령(⌘T·⌘⇧B·⌘W·⌘,). 브라우저에서는 없다. */
+      onCommand?(cb: (cmd: 'new-terminal' | 'new-browser' | 'close-tab' | 'settings') => void): () => void
+      /** 브라우저 탭의 페이지를 창의 자리에 놓는다(맥 앱만). */
+      browser?: {
+        place(pageId: string, bounds: { x: number; y: number; width: number; height: number } | null): void
+        /** 지금 화면(data URL). 찍지 못하면 빈 글. */
+        capture(pageId: string): Promise<string>
+      }
       /** 잠자기 막기(데스크톱 앱만). */
       caffeinate?: { get(): Promise<boolean>; set(on: boolean): Promise<boolean> }
       /** 원격 데스크톱(Windows): 맥북 krill에 붙은 창. */
@@ -234,6 +250,7 @@ export function createHttpClient(
   }
 
   const q = (params: Record<string, string>) => new URLSearchParams(params).toString()
+  const page = (id: string, action = '') => `/api/v1/browser/pages/${encodeURIComponent(id)}${action}`
   const host = (id: string) => `/api/v1/hosts/${encodeURIComponent(id)}`
 
   return {
@@ -287,6 +304,13 @@ export function createHttpClient(
     settings: {
       get: () => call('/api/v1/settings'),
       patch: (p) => call('/api/v1/settings', { method: 'PATCH', body: JSON.stringify(p) }),
+    },
+    browser: {
+      open: (url) => call('/api/v1/browser/pages', { method: 'POST', body: JSON.stringify({ url }) }),
+      navigate: (id, url) => call(page(id, '/navigate'), { method: 'POST', body: JSON.stringify({ url }) }),
+      back: (id) => call(page(id, '/back'), { method: 'POST' }),
+      reload: (id) => call(page(id, '/reload'), { method: 'POST' }),
+      close: (id) => call(page(id), { method: 'DELETE' }),
     },
     push: {
       status: () => call('/api/v1/push'),

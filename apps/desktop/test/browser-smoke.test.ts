@@ -12,13 +12,10 @@ const main = fileURLToPath(new URL('../out/main.mjs', import.meta.url))
 declare global {
   var krillBrowser: BrowserService
 }
-type Bridge = {
-  place(id: string, b: { x: number; y: number; width: number; height: number } | null): void
-  capture(id: string): Promise<string>
-}
 let app: ElectronApplication
 let win: Page
 let userData: string
+let keeper: string
 let site: Awaited<ReturnType<typeof startSite>>
 
 beforeAll(async () => {
@@ -30,6 +27,9 @@ beforeAll(async () => {
   })
   win = await app.firstWindow()
   await win.waitForSelector('header', { timeout: 30_000 })
+  // 화면은 보던 탭을 놓는다. 빈 탭을 보게 해 두어 시험이 직접 놓는 것과 섞이지 않게 한다.
+  keeper = await openMine('about:blank')
+  await win.waitForSelector(`[data-tab="browser-${keeper}"]`)
 })
 afterAll(async () => {
   await app?.close()
@@ -37,7 +37,8 @@ afterAll(async () => {
   rmSync(userData, { recursive: true, force: true, maxRetries: 5 })
 }, 20_000)
 
-const pages = () => app.evaluate(() => globalThis.krillBrowser.snapshot().pages)
+const pages = async () =>
+  (await app.evaluate(() => globalThis.krillBrowser.snapshot().pages)).filter((p) => p.id !== keeper)
 const page = async (id: string) => (await pages()).find((p) => p.id === id)
 const openMine = (url: string) => app.evaluate((_e, u) => globalThis.krillBrowser.openMine(u).id, url)
 const closeMine = (id: string) => app.evaluate((_e, i) => globalThis.krillBrowser.closePage(i), id)

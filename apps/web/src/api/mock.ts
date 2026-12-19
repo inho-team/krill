@@ -358,6 +358,14 @@ export function createMockClient(device = false): KrillClient {
       get: async () => settings,
       patch: async (p) => (settings = mergeSettings(settings, p)),
     },
+    // 시안 화면에는 데스크톱 통로가 없어 브라우저 탭이 생기지 않는다.
+    browser: {
+      open: async (url) => ({ id: 'me-p1', url, title: '', loading: false, canGoBack: false }),
+      navigate: async () => {},
+      back: async () => {},
+      reload: async () => {},
+      close: async () => {},
+    },
     push: {
       // 가짜 API: 구독만 기억한다(실제 푸시는 보내지 않는다).
       status: async () => ({ publicKey: MOCK_VAPID, subscribed: pushOn }),
