@@ -92,7 +92,9 @@ test('데몬이 없는 동안 끝난 셸은 마지막 출력과 종료 코드를
   await a.kill()
   await letItRun(dir)
   const b = await start()
-  expect((await b.list())[0]).toMatchObject({ id: s.id, alive: false, exitCode: 9, gap: false })
+  await waitFor(async () =>
+    expect((await b.list())[0]).toMatchObject({ id: s.id, alive: false, exitCode: 9, gap: false }),
+  )
   expect(count(await b.text(s.id), 'last-42')).toBe(1)
   await b.kill()
   const c = await start()
@@ -205,7 +207,12 @@ test('크기를 바꾸기 전 출력도 원래 모양으로 되살아난다', as
   await waitFor(async () => expect(await a.text(s.id)).toContain('RIGHT'))
   await a.resize(s.id, 50, 20)
   await works(a, s.id)
-  const before = await a.text(s.id)
+  // 명령 뒤의 프롬프트까지 온 다음에 비교할 화면을 읽는다.
+  const before = await waitFor(async () => {
+    const text = await a.text(s.id)
+    expect(text).toMatch(/[>$#]$/)
+    return text
+  })
   await a.kill()
   const b = await start()
   expect(await b.text(s.id)).toBe(before)

@@ -13,6 +13,8 @@ export async function fakeDaemon(over: { platform?: string } = {}) {
     refuse: undefined as string | undefined,
     silent: false,
     refuseSize: false,
+    /** 만든 뒤 목록을 보내지 않는다. 실제 데몬도 답을 먼저 보낼 수 있다. */
+    holdList: false,
     app: undefined as string | undefined,
     updateStatus: 202,
   }
@@ -57,7 +59,7 @@ export async function fakeDaemon(over: { platform?: string } = {}) {
           const s = session(`s${state.sessions.length + 1}`, m)
           state.sessions.push(s)
           send({ type: 'reply', reqId: m.reqId, ok: true, session: s }, [ws])
-          send({ type: 'sessions', sessions: state.sessions })
+          if (!state.holdList) send({ type: 'sessions', sessions: state.sessions })
         } else if (m.type === 'attach') {
           const s = state.sessions.find((x) => x.id === m.id)
           if (!s) return send({ type: 'gone', id: m.id }, [ws])
