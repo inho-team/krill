@@ -31,3 +31,5 @@ cpSync('cli/krill', 'out/cli/krill')
 chmodSync('out/cli/krill', 0o755)
 cpSync(`${cli}/src/skills`, 'out/cli/skills', { recursive: true })
 cpSync(`${cli}/stubs`, 'out/cli/stubs', { recursive: true })
+// 다른 기기에서 받아 실행하는 설치 스크립트. 서버가 주소를 채운다.
+for (const f of ['install.sh', 'install.ps1']) cpSync(`${cli}/install/${f}`, `out/cli/${f}`)

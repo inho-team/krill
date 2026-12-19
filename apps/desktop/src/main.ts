@@ -226,6 +226,7 @@ void app.whenReady().then(async () => {
     sessionToken,
     webRoot: webRoot(),
     scrcpyJarPath: scrcpyJarPath({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, here }),
+    cliBundle: app.isPackaged ? join(process.resourcesPath, 'cli') : join(here, 'cli'),
     alertLang: () => (ko() ? 'ko' : 'en'),
     onAlert: alerts,
     ...(browser ? { browser } : {}),

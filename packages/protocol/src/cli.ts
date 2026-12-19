@@ -15,6 +15,23 @@ export const CliDevice = z.object({
 })
 export type CliDevice = z.infer<typeof CliDevice>
 
+/** 다른 기기에서 실행할 설치 명령. 코드는 expiresAt까지 한 번만 쓴다. */
+export const CliInstall = z.object({ code: z.string(), expiresAt: z.number(), mac: z.string(), windows: z.string() })
+export type CliInstall = z.infer<typeof CliInstall>
+
+/** 다른 기기에 놓을 파일. 이름은 '/'로 나눈 상대 경로이고, version은 내용으로 정해진다. */
+export const CliBundle = z.object({
+  version: z.string().regex(/^[0-9a-f]{16}$/),
+  files: z.record(z.string(), z.string()),
+})
+export type CliBundle = z.infer<typeof CliBundle>
+
+export const CliClaimed = z.object({ token: z.string().min(1), hostId: z.string().min(1) })
+export type CliClaimed = z.infer<typeof CliClaimed>
+
+/** 다른 기기에 준 명령 묶음의 버전을 알리는 응답 머리글. */
+export const CLI_VERSION_HEADER = 'x-krill-cli'
+
 /** 명령으로 만들 때 받는 값. 길이 제한은 화면(TicketInput)과 같다. */
 export const CliTicketCreate = TicketInput.pick({ title: true, body: true }).strict()
 export type CliTicketCreate = z.infer<typeof CliTicketCreate>

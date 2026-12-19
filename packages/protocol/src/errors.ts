@@ -36,6 +36,8 @@ export type ApiErrorCode =
   | 'internal'
   /** krill 데몬 연결(daemon_bad_code 등). */
   | `daemon_${'bad_code' | 'not_tailnet' | 'refused' | 'unreachable'}`
+  /** 다른 기기에 krill 명령을 설치할 수 없다. */
+  | `cli_${'tailscale_missing' | 'tailscale_error' | 'no_bundle'}`
 
 export type ApiError = {
   code: ApiErrorCode

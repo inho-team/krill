@@ -24,7 +24,7 @@ export class CliDevices extends EventEmitter {
 
   constructor(
     private readonly store: Store,
-    private readonly hosts: HostsService,
+    hosts: HostsService,
   ) {
     super()
     hosts.on('hosts', () => this.prune())
@@ -84,9 +84,9 @@ export class CliDevices extends EventEmitter {
     return this.codes.live || this.saved().length > 0
   }
 
-  /** krill에서 지운 기기의 등록을 없앤다. */
+  /** krill에서 지운 기기의 등록을 없앤다. 연결 목록은 켜고 끌 때 비어 있으므로 저장된 기기로 따진다. */
   private prune(): void {
-    const known = new Set(this.hosts.summaries().map((h) => h.id))
+    const known = new Set(this.store.listHosts().map((h) => h.id))
     this.codes.drop((h) => !known.has(h))
     for (const d of this.saved()) if (!known.has(d.hostId)) this.revoke(d.hostId)
   }

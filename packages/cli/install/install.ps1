@@ -1,0 +1,35 @@
+# krill 명령 설치(Windows). krill 앱이 주소를 채워 내보낸다. 등록과 파일 쓰기는 krill install이 한다.
+# 사용자의 창에서 그대로 돌므로 exit를 쓰지 않고, 바꾼 설정을 되돌린다.
+param([string]$Code)
+& {
+  param([string]$Code)
+  $ErrorActionPreference = 'Stop'
+  $ProgressPreference = 'SilentlyContinue'
+  $url = '__KRILL_URL__'
+  if (-not $Code) { Write-Error 'krill 설정에서 받은 코드가 필요하다.' }
+  $runtime = Join-Path $env:LOCALAPPDATA 'Programs\orca\Orca.exe'
+  if (-not (Test-Path -LiteralPath $runtime)) {
+    $runtime = (Get-Process Orca -ErrorAction SilentlyContinue | Where-Object Path | Select-Object -First 1).Path
+  }
+  if (-not $runtime) { Write-Error 'Orca 앱이 없다. Orca 앱을 설치하고 다시 실행한다.' }
+  $tmp = Join-Path ([IO.Path]::GetTempPath()) ('krill-' + [guid]::NewGuid())
+  $encoding = [Console]::OutputEncoding
+  $asNode = $env:ELECTRON_RUN_AS_NODE
+  $nodeOptions = $env:NODE_OPTIONS
+  New-Item -ItemType Directory -Path $tmp | Out-Null
+  try {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    Invoke-WebRequest -UseBasicParsing -Uri "$url/krill.mjs" -OutFile (Join-Path $tmp 'krill.mjs')
+    [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+    $env:ELECTRON_RUN_AS_NODE = '1'
+    $env:NODE_OPTIONS = $null
+    # Orca는 창 프로그램이라, 이어 받아야 끝날 때까지 기다린다.
+    $ErrorActionPreference = 'Continue'
+    & $runtime (Join-Path $tmp 'krill.mjs') install --url $url --code $Code | ForEach-Object { $_ }
+  } finally {
+    $env:ELECTRON_RUN_AS_NODE = $asNode
+    $env:NODE_OPTIONS = $nodeOptions
+    [Console]::OutputEncoding = $encoding
+    Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+  }
+} $Code
