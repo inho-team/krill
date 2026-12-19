@@ -1,0 +1,12 @@
+[
+  {
+    "backend": "ios",
+    "id": "00000000-0000-0000-0000-000000000001",
+    "name": "<name>",
+    "state": "shutdown",
+    "detail": "com.apple.CoreSimulator.SimRuntime.iOS-27-2",
+    "lastUsedAt": "2026-12-15T03:09:48Z",
+    "isAvailable": true
+  },
+  { "backend": "android", "id": "<avd>", "name": "<avd>", "state": "booted", "detail": "avd", "isAvailable": true }
+]

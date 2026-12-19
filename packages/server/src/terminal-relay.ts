@@ -1,4 +1,10 @@
-import type { OrcaConnection, TerminalEnd, TerminalSnapshot, TerminalStreamHandle } from '@krill/orca-client'
+import type {
+  OrcaConnection,
+  TerminalEnd,
+  TerminalSnapshot,
+  TerminalStreamHandle,
+  TerminalStreamSink,
+} from '@krill/orca-client'
 import type { ServerMessage } from '@krill/protocol'
 import type { OrcaDeps } from './orca-deps.js'
 
@@ -9,6 +15,8 @@ export type Viewer = { send(message: ServerMessage): void; bufferedAmount(): num
 export const SLOW_VIEWER_BYTES = 4 * 1024 * 1024
 /** 스냅샷 뒤 출력을 이만큼까지 모아 늦게 온 화면에 준다. 넘으면 다음 attach 때 다시 구독한다. */
 export const BACKLOG_BYTES = 2 * 1024 * 1024
+/** 화면이 크기를 바꾸고 이만큼 안에 온 스냅샷은 바꾸기 전 크기일 수 있다. */
+const SETTLE_MS = 2000
 
 type Entry = {
   hostId: string
@@ -16,7 +24,8 @@ type Entry = {
   viewers: Set<Viewer>
   stream?: TerminalStreamHandle
   opening?: Promise<void>
-  snapshot?: TerminalSnapshot
+  snapshot?: RelaySnapshot
+  snapshotAt: number
   backlog: string[]
   backlogBytes: number
   overflow: boolean
@@ -24,10 +33,20 @@ type Entry = {
   gen: number
 }
 
+/** 데몬 터미널은 유실 여부와, 단말 질의에 서버 쪽이 답한다는 표시를 함께 준다. */
+export type RelaySnapshot = TerminalSnapshot & { gap?: boolean; answered?: boolean }
+
 export type RelayOptions = {
   deps: Pick<OrcaDeps, 'openTerminalStream'>
   connection: (hostId: string) => OrcaConnection
   clientId: string
+  /** 터미널마다 맡은 곳이 다르면 준다. 없으면 모두 orca로 연다. */
+  openStream?: (
+    hostId: string,
+    terminalId: string,
+    size: { cols: number; rows: number },
+    sink: TerminalStreamSink & { onSnapshot(s: RelaySnapshot): void },
+  ) => Promise<TerminalStreamHandle>
   onStreamEnd?: (hostId: string, why: TerminalEnd) => void
 }
 
@@ -51,18 +70,19 @@ export class TerminalRelay {
   async attach(viewer: Viewer, hostId: string, terminalId: string, cols: number, rows: number): Promise<void> {
     const k = key(hostId, terminalId)
     let entry = this.entries.get(k)
-    if (entry?.overflow) {
-      // 밀린 출력이 한도를 넘었으면 새 스냅샷을 받으려고 다시 구독한다. 이미 보던 화면은 그대로 이어 받는다.
-      entry.gen++
-      entry.stream?.close()
-      entry.stream = undefined
-      entry.snapshot = undefined
-      entry.backlog = []
-      entry.backlogBytes = 0
-      entry.overflow = false
-    }
+    // 밀린 출력이 한도를 넘었으면 새 스냅샷을 받으려고 다시 구독한다. 이미 보던 화면은 그대로 이어 받는다.
+    if (entry?.overflow) this.reset(entry)
     if (!entry) {
-      entry = { hostId, terminalId, viewers: new Set(), backlog: [], backlogBytes: 0, overflow: false, gen: 0 }
+      entry = {
+        hostId,
+        terminalId,
+        viewers: new Set(),
+        snapshotAt: 0,
+        backlog: [],
+        backlogBytes: 0,
+        overflow: false,
+        gen: 0,
+      }
       this.entries.set(k, entry)
     }
     entry.viewers.add(viewer)
@@ -71,6 +91,16 @@ export class TerminalRelay {
       for (const data of entry.backlog) viewer.send({ v: 1, type: 'terminal.data', hostId, terminalId, data })
     }
     if (!entry.stream && !entry.opening) entry.opening = this.open(entry, cols, rows)
+    await entry.opening
+  }
+
+  /** 크기가 바뀐 뒤 아직 새 스냅샷을 받지 않았으면 다시 구독해 보던 화면 모두에 새로 준다. */
+  async refresh(hostId: string, terminalId: string): Promise<void> {
+    const entry = this.entries.get(key(hostId, terminalId))
+    if (!entry?.overflow) return
+    const { cols, rows } = entry.snapshot ?? { cols: 80, rows: 24 }
+    this.reset(entry)
+    entry.opening = this.open(entry, cols, rows)
     await entry.opening
   }
 
@@ -91,6 +121,17 @@ export class TerminalRelay {
     for (const entry of this.entries.values()) {
       if (entry.viewers.has(viewer)) this.detach(viewer, entry.hostId, entry.terminalId)
     }
+  }
+
+  private reset(entry: Entry): void {
+    entry.gen++
+    entry.stream?.close()
+    entry.stream = undefined
+    entry.opening = undefined
+    entry.snapshot = undefined
+    entry.backlog = []
+    entry.backlogBytes = 0
+    entry.overflow = false
   }
 
   private async open(entry: Entry, cols: number, rows: number): Promise<void> {
@@ -116,14 +157,19 @@ export class TerminalRelay {
       }
     }
     try {
-      const stream = await this.opts.deps.openTerminalStream(
-        this.opts.connection(hostId),
+      const { deps, connection, clientId } = this.opts
+      const openStream: NonNullable<RelayOptions['openStream']> =
+        this.opts.openStream ??
+        ((h, t, size, sink) => deps.openTerminalStream(connection(h), t, { clientId, ...size }, sink))
+      const stream = await openStream(
+        hostId,
         terminalId,
-        { clientId: this.opts.clientId, cols, rows },
+        { cols, rows },
         {
-          onSnapshot: (s) => {
+          onSnapshot: (s: RelaySnapshot) => {
             if (!current()) return
             entry.snapshot = s
+            entry.snapshotAt = Date.now()
             entry.backlog = []
             entry.backlogBytes = 0
             broadcast({ v: 1, type: 'terminal.snapshot', hostId, terminalId, ...pickSnapshot(s) })
@@ -141,7 +187,17 @@ export class TerminalRelay {
             }
             broadcast({ v: 1, type: 'terminal.data', hostId, terminalId, data })
           },
-          onResize: () => undefined,
+          onResize: (r) => {
+            // 데몬은 크기가 바뀌어도 스냅샷을 새로 주지 않는다. 늦게 붙는 화면은 다시 구독해 새 크기로 받는다.
+            if (!current() || r.mode !== 'krill') return
+            entry.overflow = true
+            entry.backlog = []
+            entry.backlogBytes = 0
+            // 크기를 바꾼 화면 말고도 보는 화면이 있으면 그 화면은 옛 크기로 그리고 있다.
+            // 혼자 보는 화면도 크기를 바꾼 뒤에 옛 크기의 스냅샷을 받았으면 마찬가지다.
+            const settled = Date.now() - entry.snapshotAt > SETTLE_MS
+            if (entry.viewers.size > 1 || !settled) void this.refresh(hostId, terminalId).catch(() => undefined)
+          },
           onEnd: (why) => {
             if (!current()) return
             if (this.entries.get(k) === entry) this.entries.delete(k)
@@ -163,11 +219,17 @@ export class TerminalRelay {
       }
       entry.stream = stream
     } finally {
-      entry.opening = undefined
+      if (current()) entry.opening = undefined
     }
   }
 }
 
-function pickSnapshot(s: TerminalSnapshot) {
-  return { serialized: s.serialized, cols: s.cols, rows: s.rows }
+function pickSnapshot(s: RelaySnapshot) {
+  return {
+    serialized: s.serialized,
+    cols: s.cols,
+    rows: s.rows,
+    ...(s.gap ? { gap: true as const } : {}),
+    ...(s.answered ? { answered: true as const } : {}),
+  }
 }

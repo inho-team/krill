@@ -32,7 +32,7 @@
 | 시험 | 결과 |
 | --- | --- |
 | 생성·재시도·읽기·입력·Ctrl+C·닫기·에이전트 확인 적합성(macbook·macmini·fileserver) | 통과 |
-| `pnpm check` 항목 | 통과(protocol 35, cli 151, orca-client 123, server 297, web 243, desktop 62, browser 37, daemon 65) |
+| `pnpm check` 항목 | 통과. main을 합친 뒤 protocol 42, cli 151, orca-client 169, server 376, web 316, desktop 64, browser 37, daemon 92 |
 | 설치한 앱으로 실제 확인 | 아직 |
 | Claude 실제 확인 | 아직 |
 | Codex 실제 확인 | 아직(사용 한도, 12월 22일 08:13 이후) |
@@ -44,4 +44,4 @@
 - Ctrl+Z로 멈춰 둔 에이전트는 알아보지 못한다.
 - 이미 닫힌 터미널도 같은 요청 ID로 `--retry`하면 "열었다"고 답한다.
 - `--json` 출력은 U+0080~U+009F 제어 문자를 그대로 낸다(ESC는 이스케이프된다). 다른 조회 명령도 같다.
-- krill 데몬의 Windows 터미널은 다루지 않는다.
+- krill 데몬의 Windows 터미널은 목록에 나오지 않고 다룰 수 없다. 스킬에 적었다.

@@ -33,6 +33,7 @@ test('bundled orca client loads in node and exposes the entry functions', async 
     'createStructuredAgentSessionOperationId',
     'structuredAgentSessionMessageSendMutation',
     'recognizeAgentProcess',
+    'pipeUpstreamToClient',
   ]) {
     expect(typeof orca[name], name).toBe('function')
   }
@@ -50,4 +51,14 @@ test('bundled orca client loads in plain node outside vitest', () => {
     { encoding: 'utf8' },
   )
   expect(out.trim()).toBe('function')
+})
+
+test('bundled orca client exposes the tunnel client surface', async () => {
+  runBundleReport()
+  const orca = (await import(`${root}out/orca.mjs`)) as Record<string, unknown>
+  expect(typeof orca.BrowserNetworkTunnelClient).toBe('function')
+  expect(orca.BrowserNetworkTunnelEvent).toBeDefined()
+  expect(typeof (orca.BrowserNetworkTunnelEvent as { safeParse: unknown }).safeParse).toBe('function')
+  expect(orca.NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY).toBe('network.portForward.v1')
+  expect(orca.BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY).toBe('network.browserTunnel.window.v2')
 })

@@ -181,3 +181,39 @@ export const KanbanIcon = (p: P) => (
     <path d="M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v13h-4z" />
   </Svg>
 )
+/** 휴대폰(기기 탭·새 시뮬레이터). */
+export const PhoneIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M8 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM11 18h2" />
+  </Svg>
+)
+export const HomeIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M4 11l8-7 8 7M6 9.5V20h12V9.5" />
+  </Svg>
+)
+export const RotateIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M20 12a8 8 0 1 1-2.3-5.7L20 8.6M20 4v4.6h-4.6" />
+  </Svg>
+)
+export const KeyboardIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M3 7h18v10H3zM7 10h.01M11 10h.01M15 10h.01M8 14h8" />
+  </Svg>
+)
+export const CopyIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M9 9h10v11H9zM5 15V4h10" />
+  </Svg>
+)
+export const PowerIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M12 3v8M6.3 6.3a8 8 0 1 0 11.4 0" />
+  </Svg>
+)
+export const MoreIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M5 12h.01M12 12h.01M19 12h.01" />
+  </Svg>
+)

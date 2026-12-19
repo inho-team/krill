@@ -27,3 +27,42 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## 터널 클라이언트로 묶는 orca 파일(`src/orca.ts`의 터널 export)
+
+- `src/main/browser/network/tunnels/browser-network-tunnel-client.ts`와 그것이 끌어오는 터널 프레임·스트림·흐름 제어 파일들
+- `src/main/browser/network/tunnels/browser-network-tunnel-stream-state.ts`(흐름 제어 값)
+- `src/main/browser/network/tunnels/remote-browser-socks-upstream.ts`(`pipeUpstreamToClient`)
+- `src/shared/browser/runtime/browser-runtime-capabilities.ts`
+- `src/shared/remote-runtime/protocol/workspace-ports-runtime-capabilities.ts`
+- `src/shared/browser/client-hosting/browser-client-host-protocol.ts`(`BrowserNetworkTunnelEvent`)
+
+모두 위 MIT 라이선스 아래 같은 고정 커밋에서 가져온다.
+
+## Android 화면(scrcpy) 관련 orca 파일(`src/orca.ts`의 scrcpy export)
+
+- `src/main/emulator/android/scrcpy-video-frame-parser.ts`, `scrcpy-control-protocol.ts`, `h264-sps-picture-size.ts`
+- `src/shared/remote-runtime/relay/relay-frame-buffer.ts`
+
+모두 위 MIT 라이선스 아래 같은 고정 커밋에서 가져온다. 서버 시작 인자와 소켓 여는 순서는 같은 클론의 `scrcpy-server-deploy.ts`, `scrcpy-stream-session.ts`를 따랐다(코드는 가져오지 않고 `src/scrcpy.ts`에 새로 썼다).
+
+## scrcpy-server v2.4 (`vendor/scrcpy-server-v2.4`)
+
+Genymobile/scrcpy의 공식 릴리스 v2.4 `scrcpy-server-v2.4`(https://github.com/Genymobile/scrcpy/releases/tag/v2.4)를 고치지 않고 그대로 넣었다. 파일의 sha256은 `93c272b7438605c055e127f7444064ed78fa9ca49f81156777fd201e79ce7ba3`이고 `src/scrcpy.ts`의 `SCRCPY_JAR_SHA256`에 고정해 읽을 때마다 확인한다. 라이선스는 Apache License 2.0이다. 데스크톱 설치본은 이 파일과 이 고지(`NOTICE.md`)를 고치지 않고 앱 자원 폴더 `scrcpy/`에 싣는다(`apps/desktop/electron-builder.yml`의 extraResources).
+
+```
+Copyright (C) 2018 Genymobile
+Copyright (C) 2018-2024 Romain Vimont
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+```

@@ -52,6 +52,7 @@ function rig(opts: { section?: SettingsSection; device?: boolean } = {}) {
           lang="en"
           onLang={(l) => calls.lang.push(l)}
           remote={fake.client.remote}
+          daemon={fake.client.daemon}
           onPairing={() => calls.pairing++}
           onConnectRemote={() => calls.connect++}
         />
@@ -194,4 +195,12 @@ test('caffeinate shows only in the desktop app and toggles', async () => {
   await flush()
   expect(set).toHaveBeenCalledWith(false)
   expect(screen.getByLabelText('caffeinate off')).toBeTruthy()
+})
+
+test('krill 터미널 연결은 로컬 창에만 보인다', () => {
+  const { ui } = rig({ section: 'daemons' })
+  expect(screen.getAllByRole('button', { name: 'Connect krill terminals' })).toHaveLength(2)
+  ui.unmount()
+  rig({ section: 'daemons', device: true })
+  expect(screen.queryByRole('button', { name: 'Connect krill terminals' })).toBeNull()
 })

@@ -1,0 +1,203 @@
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, onTestFinished, test, vi } from 'vitest'
+import { DaemonLinks } from '../src/daemon-links.js'
+import { HostsService } from '../src/hosts-service.js'
+import { openStore } from '../src/store.js'
+import { Terminals } from '../src/terminals.js'
+import { fakeDaemon, session } from './fake-daemon.js'
+import { fakeOrca } from './fake-orca.js'
+
+const until = (f: () => void) => vi.waitFor(f, { timeout: 5000, interval: 10 })
+const WT = { id: 'wt-1', repoId: 'repo-1', branch: 'main', path: 'C:\\p\\krill', isMain: true }
+
+async function setup(over: Parameters<typeof fakeOrca>[0] = {}, linked = true) {
+  const daemon = await fakeDaemon()
+  const store = openStore(mkdtempSync(join(tmpdir(), 'krill-terms-')))
+  const fake = fakeOrca({ listWorktrees: async () => ({ truncated: false, worktrees: [WT] }), ...over })
+  const daemons = new DaemonLinks(store, () => undefined)
+  const hosts = new HostsService(store, fake.deps, () => undefined, 60_000, daemons)
+  const trees: string[] = []
+  hosts.on('tree', (id: string) => trees.push(id))
+  const { id } = await hosts.addFromCode('win', 'code')
+  const terminals = new Terminals({ deps: fake.deps, hosts, daemons, clientId: 'krill-desktop' })
+  if (linked) {
+    await daemons.link(id, daemon.codeText())
+    await until(() => expect(daemons.get(id)!.state).toBe('connected'))
+  }
+  onTestFinished(async () => {
+    daemons.stop()
+    hosts.stop()
+    await daemon.stop()
+    store.close()
+  })
+  return { daemon, daemons, hosts, terminals, fake, id, trees }
+}
+const orcaCreated = (fake: ReturnType<typeof fakeOrca>) =>
+  fake.agentCalls.filter((c) => c.method === 'createTerminal').length
+
+test('데몬이 붙은 기기의 새 터미널은 데몬이 그 워크트리 폴더에서 만든다', async () => {
+  const { daemon, terminals, fake, id } = await setup()
+  expect(await terminals.open(id, 'wt-1')).toBe('krill:s1')
+  expect(daemon.got).toEqual([expect.objectContaining({ type: 'create', cwd: 'C:\\p\\krill', worktreeId: 'wt-1' })])
+  expect(orcaCreated(fake)).toBe(0)
+  await expect(terminals.open(id, '없는 워크트리')).rejects.toThrow('워크트리')
+})
+
+test('데몬에 연결할 수 없으면 알리고, orca 터미널을 대신 열지 않는다', async () => {
+  const { daemon, daemons, terminals, fake, id } = await setup()
+  await daemon.stop()
+  await until(() => expect(daemons.get(id)!.state).toBe('disconnected'))
+  await expect(terminals.open(id, 'wt-1')).rejects.toThrow('krill 데몬에 연결할 수 없다')
+  expect(orcaCreated(fake)).toBe(0)
+})
+
+test('데몬이 없는 기기와 WSL 워크트리는 orca가 만든다', async () => {
+  const plain = await setup({}, false)
+  expect(await plain.terminals.open(plain.id, 'wt-1', '제목')).toBe('term-new')
+  expect(plain.fake.agentCalls[0]!.args).toEqual(['wt-1', '제목'])
+  for (const path of ['/home/x/krill', '\\\\wsl.localhost\\Ubuntu\\home\\x']) {
+    const wsl = await setup({ listWorktrees: async () => ({ truncated: false, worktrees: [{ ...WT, path }] }) })
+    expect(await wsl.terminals.open(wsl.id, 'wt-1')).toBe('term-new')
+  }
+})
+
+test('orca 터미널의 입력·크기·폰 크기·닫기는 orca로 간다', async () => {
+  const closed: string[] = []
+  const { daemon, terminals, fake, id } = await setup({ closeTerminal: async (_c, h) => void closed.push(h) })
+  await terminals.input(id, 'term-1', 'a')
+  await terminals.viewport(id, 'term-1', 100, 30)
+  expect(await terminals.fit(id, 'term-1', { cols: 40, rows: 20 })).toMatchObject({ mode: 'mobile-fit' })
+  await terminals.close(id, 'term-1')
+  expect(fake.sent).toEqual([{ handle: 'term-1', data: 'a', client: 'desktop' }])
+  expect(closed).toEqual(['term-1'])
+  expect(daemon.got).toEqual([])
+})
+
+test('폰 크기 동안 데스크톱 크기는 기억만 하고, 폰이 떠나면 되돌린다', async () => {
+  const { daemon, terminals, id } = await setup()
+  const t = await terminals.open(id, 'wt-1')
+  const sizes = () => daemon.got.flatMap((m) => (m.type === 'resize' ? [`${m.cols}x${m.rows}`] : []))
+  await terminals.viewport(id, t, 100, 30)
+  await terminals.viewport(id, t, 100, 30)
+  expect(await terminals.fit(id, t, { cols: 40, rows: 20 })).toEqual({ mode: 'mobile-fit', cols: 40, rows: 20 })
+  await terminals.viewport(id, t, 120, 35)
+  expect(sizes()).toEqual(['100x30', '40x20'])
+  expect(await terminals.fit(id, t, 'restore')).toEqual({ mode: 'desktop-fit', cols: 120, rows: 35 })
+  expect(sizes()).toEqual(['100x30', '40x20', '120x35'])
+})
+
+test('데스크톱이 본 적 없는 터미널은 폰이 붙기 전 크기로 되돌린다', async () => {
+  const { daemon, daemons, terminals, id } = await setup()
+  daemon.state.sessions = [session('s9', { cols: 132, rows: 43 })]
+  daemon.send({ type: 'sessions', sessions: daemon.state.sessions })
+  await until(() => expect(daemons.get(id)!.sessions).toHaveLength(1))
+  await terminals.fit(id, 'krill:s9', { cols: 40, rows: 20 })
+  await terminals.fit(id, 'krill:s9', { cols: 45, rows: 20 })
+  expect(await terminals.fit(id, 'krill:s9', 'restore')).toMatchObject({ cols: 132, rows: 43 })
+})
+
+test('한 줄짜리 칸도 데몬이 받는 가장 작은 크기로 맞춘다', async () => {
+  const { daemon, terminals, id } = await setup()
+  const t = await terminals.open(id, 'wt-1')
+  expect(await terminals.fit(id, t, { cols: 60, rows: 1 })).toEqual({ mode: 'mobile-fit', cols: 60, rows: 2 })
+  await terminals.fit(id, t, 'restore')
+  await terminals.viewport(id, t, 80, 1)
+  expect(daemon.state.sessions[0]).toMatchObject({ cols: 80, rows: 2 })
+})
+
+test('폰 크기로 바꾸지 못하면 데스크톱 크기가 그대로 쓰인다', async () => {
+  const { daemon, terminals, id } = await setup()
+  const t = await terminals.open(id, 'wt-1')
+  await terminals.viewport(id, t, 100, 30)
+  daemon.state.refuseSize = true
+  await expect(terminals.fit(id, t, { cols: 40, rows: 20 })).rejects.toThrow('크기')
+  daemon.state.refuseSize = false
+  await terminals.viewport(id, t, 120, 40)
+  expect(daemon.state.sessions[0]).toMatchObject({ cols: 120, rows: 40 })
+})
+
+test('끊긴 동안 바뀐 크기는 다시 붙으면 맞춘다', async () => {
+  const { daemon, daemons, terminals, id } = await setup()
+  const t = await terminals.open(id, 'wt-1')
+  await daemon.stop()
+  await until(() => expect(daemons.get(id)!.state).toBe('disconnected'))
+  await terminals.viewport(id, t, 99, 33)
+  await daemon.restart()
+  await until(() => expect(daemon.state.sessions[0]).toMatchObject({ cols: 99, rows: 33 }))
+})
+
+test('데몬 터미널이 같은 워크트리의 orca 터미널과 함께 보인다', async () => {
+  const { daemon, hosts, terminals, id, trees } = await setup()
+  await terminals.open(id, 'wt-1')
+  daemon.state.sessions.push(session('s2', { worktreeId: 'wt-1', alive: false, title: '끝남' }), session('s3'))
+  daemon.send({ type: 'sessions', sessions: daemon.state.sessions })
+  await until(() => expect(trees).toContain(id))
+  const tree = await vi.waitFor(async () => {
+    const t = await hosts.tree(id)
+    expect(t).toHaveLength(2)
+    return t
+  })
+  expect(tree[0]!.worktrees[0]!.terminals).toEqual([
+    { id: 'term-1', title: 'zsh' },
+    { id: 'krill:s1', title: 'PowerShell' },
+    { id: 'krill:s2', title: '끝남', ended: true },
+  ])
+  // 맞는 워크트리가 없는 것도 버려두지 않는다.
+  expect(tree[1]).toMatchObject({ kind: 'krill', worktrees: [{ terminals: [{ id: 'krill:s3' }] }] })
+})
+
+test('orca 앱이 꺼져 있고 데몬 터미널도 없으면 빈 목록이다', async () => {
+  const { hosts, fake, id } = await setup({ listRepos: async () => Promise.reject(new Error('불리면 안 된다')) })
+  fake.disconnect('꺼짐')
+  expect(await hosts.tree(id)).toEqual([])
+})
+
+test('제목만 바뀐 것은 목록을 다시 읽게 하지 않는다', async () => {
+  const { daemon, terminals, id, trees, daemons } = await setup()
+  await terminals.open(id, 'wt-1')
+  await until(() => expect(trees.length).toBeGreaterThan(0))
+  const before = trees.length
+  daemon.state.sessions[0]!.title = '진행 50%'
+  daemon.send({ type: 'sessions', sessions: daemon.state.sessions })
+  await until(() => expect(daemons.get(id)!.sessions[0]!.title).toBe('진행 50%'))
+  expect(trees).toHaveLength(before)
+})
+
+test('orca 앱이 꺼져 있어도 데몬 터미널은 보인다', async () => {
+  const { terminals, hosts, fake, id, trees } = await setup()
+  await terminals.open(id, 'wt-1')
+  await until(() => expect(trees.length).toBeGreaterThan(0))
+  const before = trees.length
+  fake.disconnect('꺼짐')
+  expect(trees.length).toBeGreaterThan(before)
+  expect(await hosts.tree(id)).toEqual([
+    expect.objectContaining({
+      kind: 'krill',
+      worktrees: [expect.objectContaining({ terminals: [expect.anything()] })],
+    }),
+  ])
+  await terminals.input(id, 'krill:s1', 'x')
+})
+
+test('데몬 연결을 해제하면 보던 화면에 끝났다고 알린다', async () => {
+  const { daemons, terminals, id } = await setup()
+  const t = await terminals.open(id, 'wt-1')
+  const got: string[] = []
+  await terminals.openStream(
+    id,
+    t,
+    { cols: 80, rows: 24 },
+    {
+      onSnapshot: () => got.push('화면'),
+      onData: () => undefined,
+      onResize: () => undefined,
+      onEnd: (why) => got.push(`끝 ${why.reason}`),
+    },
+  )
+  await until(() => expect(got).toEqual(['화면']))
+  await daemons.unlink(id)
+  expect(got).toEqual(['화면', '끝 end'])
+  await expect(terminals.input(id, t, 'x')).rejects.toThrow('krill 데몬이 없다')
+})

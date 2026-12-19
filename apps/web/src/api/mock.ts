@@ -10,6 +10,7 @@ import type {
   TreeRepo,
 } from '@krill/protocol'
 import { ApiFailure, type KrillClient } from './client.js'
+import { createMockDevices } from './mock-device.js'
 import { createMockGit } from './mock-git.js'
 import {
   DEFAULT_PERSONALITY,
@@ -69,6 +70,15 @@ function mockUsage(hostId: string): HostUsage {
 const hosts: HostSummary[] = [
   { id: 'mac', name: 'MacBook', isLocal: true, state: 'connected', appVersion: '1.4.310', verified: true },
   { id: 'mini', name: 'Mac mini', isLocal: false, state: 'connected', appVersion: '1.4.295', verified: true },
+  {
+    id: 'win',
+    name: 'Windows PC',
+    isLocal: false,
+    state: 'connected',
+    appVersion: '1.4.314',
+    verified: true,
+    daemon: { state: 'connected' },
+  },
 ]
 const trees: Record<string, TreeRepo[]> = {
   mac: [
@@ -106,6 +116,38 @@ const trees: Record<string, TreeRepo[]> = {
       id: 'st',
       name: 'st',
       worktrees: [{ id: 's-main', branch: 'master', isMain: true, displayName: 'master', terminals: [] }],
+    },
+  ],
+  win: [
+    {
+      id: 'app',
+      name: 'app',
+      worktrees: [
+        {
+          id: 'w-main',
+          branch: 'main',
+          isMain: true,
+          displayName: 'main',
+          terminals: [
+            { id: 'krill:w1', title: 'PowerShell' },
+            { id: 'krill:w2', title: 'pnpm test', ended: true },
+          ],
+        },
+      ],
+    },
+    {
+      id: 'krill',
+      name: 'krill',
+      kind: 'krill',
+      worktrees: [
+        {
+          id: 'krill:old',
+          branch: '',
+          isMain: false,
+          displayName: 'old',
+          terminals: [{ id: 'krill:w3', title: 'claude' }],
+        },
+      ],
     },
   ],
 }
@@ -354,6 +396,7 @@ export function createMockClient(device = false): KrillClient {
   let pushOn = false
   return {
     ...createMockGit(),
+    devices: createMockDevices(),
     settings: {
       get: async () => settings,
       patch: async (p) => (settings = mergeSettings(settings, p)),
@@ -559,6 +602,7 @@ export function createMockClient(device = false): KrillClient {
     addHost: async (name) => ({ id: `x${++n}`, name, isLocal: false, state: 'connecting' }),
     addLocalHost: async (name) => ({ id: 'mac', name, isLocal: true, state: 'connected' }),
     removeHost: async () => undefined,
+    daemon: { link: async () => undefined, unlink: async () => undefined },
     send: (m: ClientMessage) => {
       if (m.type === 'agent.attach')
         emit({
@@ -613,6 +657,7 @@ export function createMockClient(device = false): KrillClient {
           serialized: 'user@host st % ',
           cols: m.cols,
           rows: m.rows,
+          ...(m.terminalId.startsWith('krill:') ? { answered: true as const, gap: true as const } : {}),
         })
     },
     onMessage: (l) => {

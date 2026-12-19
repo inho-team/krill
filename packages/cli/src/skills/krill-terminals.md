@@ -47,7 +47,7 @@ krill terminal list
 krill terminal list --worktree "r1::/path/to/worktree"
 ```
 
-Each line is one running terminal: device, repository, workspace, title and terminal ID. `(krill)` marks terminals that were opened with `krill terminal create`. `(에이전트)` means that an agent is running in it. Lines that start with `!` name devices that are missing from the result, so do not say that there are no other terminals.
+Each line is one running terminal: device, repository, workspace, title and terminal ID. `(krill)` marks terminals that were opened with `krill terminal create`. `(에이전트)` means that an agent is running in it. Lines that start with `!` name devices that are missing from the result, so do not say that there are no other terminals. Terminals that run in the krill daemon on a Windows device are not listed yet; the user can see them only in the krill app.
 
 If a command says that an ID is on more than one device, add `--host` with one of the device IDs it printed.
 

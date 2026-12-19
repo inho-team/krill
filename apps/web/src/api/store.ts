@@ -2,6 +2,7 @@ import {
   memberSession,
   type Alert,
   type AgentItem,
+  type EmulatorDeviceSummary,
   type AgentModel,
   type AgentSummary,
   type BrowserPage,
@@ -57,11 +58,21 @@ export type FileTab = {
   path: string
   diff?: { staged: boolean }
 }
+/** 시뮬레이터·에뮬레이터 탭. 화면 세션은 칸(DevicePane)이 열고 닫는다. */
+export type DeviceTab = {
+  id: string
+  kind: 'device'
+  hostId: string
+  /** krill 기기 id `<platform>:<orca 기기 id>`. */
+  deviceId: string
+  title: string
+  platform: 'ios' | 'android'
+}
 /** 내 브라우저 탭. 페이지는 서버가 갖고 탭은 그 목록을 따라간다. */
 export type BrowserTab = { id: string; kind: 'browser'; pageId: string; title: string }
 /** 에이전트의 브라우저 공간을 보는 탭. 닫아도 공간은 남는다. */
 export type SpaceTab = { id: string; kind: 'space'; spaceId: string; title: string }
-export type Tab = TerminalTab | AgentTab | FileTab | BrowserTab | SpaceTab
+export type Tab = TerminalTab | AgentTab | FileTab | DeviceTab | BrowserTab | SpaceTab
 /** 에이전트 칸이 보는 대화(항목은 순서대로, itemId마다 가장 큰 revision). */
 export type AgentView = { items: AgentItem[]; working: boolean; contextPercent?: number }
 export type AgentSink = { update(view: AgentView): void; ended(reason: string): void }
@@ -70,7 +81,13 @@ export type AgentOptions = { models: AgentModel[]; current: { model?: string; ef
 export type Notice = { id: string; message: string; orcaMethod?: string }
 export type WorktreeRef = { hostId: string; worktreeId: string }
 /** 터미널 화면(xterm)이 받는 쪽. */
-export type PaneSink = { reset(): void; write(data: string): void; ended(reason: string): void }
+export type PaneSink = {
+  reset(): void
+  write(data: string): void
+  ended(reason: string): void
+  /** 스냅샷의 실제 터미널 크기와, 단말 질의에 서버 쪽이 답하는 터미널인지(그리기 전에 부른다). */
+  snapshot?(info: { answered: boolean; cols: number; rows: number }): void
+}
 /** 폰 크기로 맞춘 터미널(데스크톱 화면에 띠로 보인다). */
 export type PaneFit = { mode: 'phone'; cols?: number; rows?: number; restoreAt?: number }
 export type PaneSession = { input(data: string): void; resize(cols: number, rows: number): void; dispose(): void }
@@ -93,6 +110,8 @@ export type KrillState = {
   agentsAvailable: Record<string, string[]>
   /** 폰 크기로 맞춘 터미널(paneKey → 상태). 데스크톱 크기로 돌아오면 지운다. */
   fits: Record<string, PaneFit>
+  /** 출력이 빠진 터미널. 사용자가 알림을 닫으면 탭을 닫을 때까지 'dismissed'로 둔다. */
+  gaps: Record<string, 'shown' | 'dismissed'>
   /** 팀·팀원(krill 고유 상태, teams.changed). */
   teams: Team[]
   members: Member[]
@@ -133,6 +152,7 @@ export function createKrillStore(client: KrillClient) {
     agents: {},
     agentsAvailable: {},
     fits: {},
+    gaps: {},
     teams: [],
     members: [],
     tickets: [],
@@ -273,9 +293,14 @@ export function createKrillStore(client: KrillClient) {
         return
       case 'hosts.changed': {
         hostsPushed = true
-        const before = new Map(state.hosts.map((h) => [h.id, h.state]))
+        const before = new Map(state.hosts.map((h) => [h.id, h]))
         set({ hosts: m.hosts })
-        for (const h of m.hosts) if (h.state === 'connected' && before.get(h.id) !== 'connected') void refreshTree(h.id)
+        for (const h of m.hosts) {
+          const old = before.get(h.id)
+          const orcaUp = h.state === 'connected' && old?.state !== 'connected'
+          const daemonUp = h.daemon?.state === 'connected' && old?.daemon?.state !== 'connected'
+          if (orcaUp || daemonUp) void refreshTree(h.id)
+        }
         break
       }
       case 'tree.changed':
@@ -363,7 +388,7 @@ export function createKrillStore(client: KrillClient) {
         .then((hosts) => {
           if (hostsPushed) return
           set({ hosts })
-          for (const h of hosts) if (h.state === 'connected') void refreshTree(h.id)
+          for (const h of hosts) if (h.state === 'connected' || h.daemon?.state === 'connected') void refreshTree(h.id)
         })
         .catch(notify)
       void client.teams
@@ -483,6 +508,8 @@ export function createKrillStore(client: KrillClient) {
             client.send({ v: 1, type: 'terminal.resize', ...ref, cols, rows })
         } else if (m.type === 'terminal.snapshot') {
           retry = 0
+          sink.snapshot?.({ answered: m.answered === true, cols: m.cols, rows: m.rows })
+          if (m.gap && !state.gaps[key]) set({ gaps: { ...state.gaps, [key]: 'shown' } })
           sink.reset()
           sink.write(m.serialized)
         } else if (m.type === 'terminal.data') sink.write(m.data)
@@ -526,10 +553,20 @@ export function createKrillStore(client: KrillClient) {
     /** 폰 크기로 맞춘 터미널을 지금 데스크톱 크기로 되돌린다. */
     restoreTerminal: (ref: Pick<Pane, 'hostId' | 'terminalId'>) =>
       client.send({ v: 1, type: 'terminal.restore', hostId: ref.hostId, terminalId: ref.terminalId }),
+    /** 출력이 빠졌다는 알림을 이 탭에서 닫는다. */
+    dismissGap: (ref: Pick<Pane, 'hostId' | 'terminalId'>) =>
+      set({ gaps: { ...state.gaps, [paneKey(ref)]: 'dismissed' } }),
     /** 탭을 닫으면 krill 화면에서만 빠진다(orca 터미널은 그대로). 붙어 있던 칸은 detach만 보낸다. */
     closeTab: (tabId: string) => {
       const closing = state.tabs.find((t) => t.id === tabId)
-      if (closing?.kind === 'terminal') for (const p of closing.panes) sessions.get(paneKey(p))?.dispose()
+      if (closing?.kind === 'terminal') {
+        const gaps = { ...state.gaps }
+        for (const p of closing.panes) {
+          sessions.get(paneKey(p))?.dispose()
+          delete gaps[paneKey(p)]
+        }
+        set({ gaps })
+      }
       if (closing?.kind === 'agent' && closing.sessionId)
         agentSessions.get(paneKey({ hostId: closing.hostId, terminalId: closing.sessionId }))?.dispose()
       if (closing?.kind === 'browser') {
@@ -570,6 +607,34 @@ export function createKrillStore(client: KrillClient) {
       )
       if (same) return set({ activeTabId: same.id })
       openTab({ id: newId('file'), kind: 'file', ...ref, path, ...(diff ? { diff } : {}) })
+    },
+    /** 기기 탭을 연다(같은 기기 탭이 있으면 그 탭으로). 화면 세션은 칸이 openDeviceSession으로 연다. */
+    openDevice: async (hostId: string, device: EmulatorDeviceSummary): Promise<void> => {
+      const same = state.tabs.find((t) => t.kind === 'device' && t.hostId === hostId && t.deviceId === device.id)
+      if (same) return set({ activeTabId: same.id })
+      openTab({
+        id: newId('device'),
+        kind: 'device',
+        hostId,
+        deviceId: device.id,
+        title: device.name,
+        platform: device.platform,
+      })
+    },
+    /**
+     * 기기 탭의 화면 세션을 열어 세션 id를 돌려준다. 폰 화면이면 phone을 실어 폰 크기로 연다
+     * (외부 리스너는 body와 상관없이 폰 크기로 연다). 실패는 칸이 상태로 보이도록 던진다.
+     */
+    openDeviceSession: async (tab: Pick<DeviceTab, 'hostId' | 'deviceId'>, opts: { phone?: boolean } = {}) =>
+      (await client.devices.open(tab.hostId, tab.deviceId, opts.phone ? { phone: true } : {})).session,
+    /** 기기 자체를 끈다(그 기기를 쓰는 orca 칸·에이전트도 끊긴다). 실패는 알리고 다시 던진다. */
+    shutdownDevice: async (tab: Pick<DeviceTab, 'hostId' | 'deviceId'>): Promise<void> => {
+      try {
+        await client.devices.shutdown(tab.hostId, tab.deviceId)
+      } catch (e) {
+        notify(e)
+        throw e
+      }
     },
     closeTerminal: (pane: Pane) => {
       sessions.get(paneKey(pane))?.dispose()
@@ -881,6 +946,15 @@ export function createKrillStore(client: KrillClient) {
 }
 
 export type KrillStore = ReturnType<typeof createKrillStore>
+
+/** 고를 수 있는 워크트리. krill 터미널 묶음은 폴더일 뿐이라 Git도 새 터미널도 쓸 수 없다. */
+export function worktreeOptions(hosts: KrillState['hosts'], trees: KrillState['trees']) {
+  return hosts.flatMap((host) =>
+    (trees[host.id] ?? [])
+      .filter((repo) => repo.kind !== 'krill')
+      .flatMap((repo) => repo.worktrees.map((w) => ({ hostId: host.id, worktreeId: w.id, host, repo, w }))),
+  )
+}
 
 export function worktreeOf(state: KrillState, hostId: string, terminalId: string): WorktreeRef | undefined {
   for (const repo of state.trees[hostId] ?? [])

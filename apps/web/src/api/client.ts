@@ -16,6 +16,10 @@ import type {
   GitHistory,
   GitStatus,
   ClientMessage,
+  DeviceInput,
+  DeviceListResponse,
+  DeviceOpenResponse,
+  DeviceStatus,
   DeviceSummary,
   HostSummary,
   HostUsage,
@@ -38,6 +42,15 @@ import type {
   WhoAmI,
 } from '@krill/protocol'
 
+/** 기기 WS가 화면에 주는 것: 상태(JSON), 프레임(바이너리, ArrayBuffer), 닫힘(닫기 코드). */
+export type DeviceHandlers = {
+  status(s: DeviceStatus): void
+  frame(b: ArrayBuffer): void
+  closed(code: number): void
+}
+/** 열린 기기 WS. 입력을 보내고 닫는다. */
+export type DeviceConnection = { send(input: DeviceInput): void; close(): void }
+
 /** 화면이 krill 서버와 주고받는 길. 화면은 orca 형식을 모른다. */
 export interface KrillClient {
   listHosts(): Promise<HostSummary[]>
@@ -45,6 +58,11 @@ export interface KrillClient {
   addHost(name: string, pairingCode: string): Promise<HostSummary>
   addLocalHost(name: string): Promise<HostSummary>
   removeHost(id: string): Promise<void>
+  /** 기기에 krill 데몬을 붙이고 뗀다(로컬 화면만 쓴다). */
+  daemon: {
+    link(hostId: string, code: string): Promise<void>
+    unlink(hostId: string): Promise<void>
+  }
   send(message: ClientMessage): void
   onMessage(listener: (message: ServerMessage) => void): () => void
   /** 서버 WebSocket이 끊겼다가 다시 열렸을 때(서버의 새 세션에는 붙은 터미널이 없다). */
@@ -61,6 +79,14 @@ export interface KrillClient {
     /** Cloudflare Tunnel + Access 공개. */
     cloudflare(): Promise<CloudflareStatus>
     patchCloudflare(p: CloudflarePatch): Promise<CloudflareStatus>
+  }
+  /** 시뮬레이터·에뮬레이터(기기 칸). 기기 id는 `<platform>:<orca 기기 id>`. */
+  devices: {
+    list(hostId: string): Promise<DeviceListResponse>
+    /** 화면 세션을 연다(시작은 뒤에서 이어지고 결과는 기기 WS 상태로 온다). */
+    open(hostId: string, deviceId: string, opts: { phone?: boolean }): Promise<DeviceOpenResponse>
+    shutdown(hostId: string, deviceId: string): Promise<void>
+    connect(session: string, handlers: DeviceHandlers): DeviceConnection
   }
   /** 고른 워크트리의 git(Git 패널·모바일 Changes). */
   git: {
@@ -246,6 +272,8 @@ export function createHttpClient(
         ...init.headers,
       },
     })
+    // 204(본문 없음)는 undefined로 돌려준다.
+    if (r.status === 204) return undefined as T
     const body = (await r.json()) as unknown
     if (!r.ok) throw new ApiFailure(body as ApiError)
     return body as T
@@ -263,6 +291,14 @@ export function createHttpClient(
     addLocalHost: (name) => call('/api/v1/hosts/local', { method: 'POST', body: JSON.stringify({ name }) }),
     removeHost: async (id) => {
       await call(`/api/v1/hosts/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    },
+    daemon: {
+      link: async (id, code) => {
+        await call(`/api/v1/hosts/${encodeURIComponent(id)}/daemon`, { method: 'PUT', body: JSON.stringify({ code }) })
+      },
+      unlink: async (id) => {
+        await call(`/api/v1/hosts/${encodeURIComponent(id)}/daemon`, { method: 'DELETE' })
+      },
     },
     send: (m) => {
       const text = JSON.stringify(m)
@@ -287,6 +323,37 @@ export function createHttpClient(
       devices: () => call('/api/v1/devices'),
       revoke: async (id) => {
         await call(`/api/v1/devices/${encodeURIComponent(id)}`, { method: 'DELETE' })
+      },
+    },
+    devices: {
+      list: (h) => call(`${host(h)}/devices`),
+      open: (h, id, o) =>
+        call(`${host(h)}/devices/${encodeURIComponent(id)}/open`, {
+          method: 'POST',
+          body: JSON.stringify(o.phone ? { phone: true } : {}),
+        }),
+      shutdown: async (h, id) => {
+        await call(`${host(h)}/devices/${encodeURIComponent(id)}/shutdown`, { method: 'POST' })
+      },
+      connect: (session, handlers) => {
+        const params = new URLSearchParams({ session, ...(token ? { token } : {}) })
+        const sock = new WebSocket(`${base.replace(/^http/, 'ws')}/api/v1/device-ws?${params}`)
+        sock.binaryType = 'arraybuffer'
+        sock.onmessage = (e) => {
+          if (typeof e.data === 'string') handlers.status(JSON.parse(e.data) as DeviceStatus)
+          else if (e.data instanceof ArrayBuffer) handlers.frame(e.data)
+        }
+        sock.onclose = (e) => handlers.closed(e.code)
+        return {
+          // 열리기 전 입력은 버린다(화면이 live일 때만 보낸다).
+          send: (input) => {
+            if (sock.readyState === WebSocket.OPEN) sock.send(JSON.stringify(input))
+          },
+          close: () => {
+            sock.onclose = null
+            sock.close()
+          },
+        }
       },
     },
     git: {

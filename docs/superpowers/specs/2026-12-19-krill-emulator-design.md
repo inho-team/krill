@@ -69,7 +69,7 @@
 - **터널 클라이언트:** orca의 클라이언트 터널 코드(약 15파일, 1,660줄: 프레임 코덱, 스트림 상태, 연결 창, 하트비트)를 가져와 `NOTICE.md`에 고정 커밋과 함께 적는다. `openTunnel(conn): Tunnel`, `tunnel.open({ host: '127.0.0.1', port }): Duplex`를 낸다. 연결할 때 위 두 capability를 알린다.
 - **에뮬레이터 RPC 감싸기:** `availability`, `listDevices`, `attach`, `kill`, `tap`, `type`, `button`, `rotate`의 응답을 zod로 검증한다. 모르는 응답은 메서드 이름과 값을 담은 오류로 올린다(프로젝트 규칙).
 - **adb 클라이언트:** 터널 Duplex 위에서 adb 스마트 소켓(`host:*`, `host:transport:*`, `shell:`, `sync:` push, `localabstract:`)을 쓰는 최소 클라이언트. 탐사의 직접 구현을 정리한다. 외부 라이브러리를 쓸지는 빌더가 정한다(§10).
-- **scrcpy:** orca의 `scrcpy-server-deploy`, `scrcpy-stream-session`, `scrcpy-video-frame-parser`, `scrcpy-control-protocol`을 가져와 adb 클라이언트 위에서 돌린다. scrcpy-server jar는 orca와 같은 판(v2.4)을 krill 앱에 함께 넣는다(Apache-2.0, 고지 추가).
+- **scrcpy:** orca의 `scrcpy-server-deploy`, `scrcpy-stream-session`, `scrcpy-video-frame-parser`, `scrcpy-control-protocol`을 가져와 adb 클라이언트 위에서 돌린다. scrcpy-server jar는 orca와 같은 판(v2.4)을 krill 앱에 함께 넣는다(Apache-2.0, 고지 추가). 데스크톱 설치본은 jar와 고지를 앱 자원 폴더 `scrcpy/`에 싣고 그 경로를 서버(`scrcpyJarPath`)에 넘긴다. 묶은 main에서는 orca-client의 vendor 상대 경로가 맞지 않기 때문이다(최종 수정).
 - **적합성 시험:** 시험 기기(맥북·맥미니)에서 시험용 시뮬레이터·AVD를 만들어 쓰고 끝나면 지운다(§9).
 
 ### 5.2 `packages/server`
@@ -77,18 +77,21 @@
 - **기기 열기:** `POST /api/v1/hosts/:id/devices/:deviceId/open`.
   - 워크트리에 묶지 않는다(사용자 결정 2026-12-19). `emulator.attach`에 `worktree`를 넘기지 않으므로 그 기기의 orca 창은 그대로 있고, orca 워크트리의 활성 기기도 바뀌지 않는다.
   - iOS: `emulator.attach { device, backend: 'ios' }` → 돌려받은 포트를 터널로 연다.
-  - Android: 기기가 꺼져 있으면 orca `emulator.attach { device, backend: 'android' }`로 켜 본다. 페어링에서 거절되면 "그 기기의 orca에서 켜 주세요" 안내를 보이고, 첫 묶음은 켜진 AVD만 연다(내 판단: orca에는 숨은 터미널이 없어 대체 경로가 사용자 orca에 터미널을 남긴다). 켜지면 터널 adb로 scrcpy를 시작한다.
+  - Android: 기기가 꺼져 있으면 orca `emulator.attach { device, backend: 'android' }`로 켜 본다. orca는 부팅 완료까지 attach 안에서 기다리므로(최대 180초) krill은 attach RPC 한도를 orca `EMULATOR_ATTACH_RPC_TIMEOUT_MS`와 같은 240초로 둔다(iOS도 같음). orca가 실패로 답했을 때만 "그 기기의 orca에서 켜 주세요"(`android_boot_refused`)를 보이고, 시간 초과·연결 오류는 `open_failed`로 둔다(최종 수정, 2026-12-19). 내 판단: orca에는 숨은 터미널이 없어 대체 경로가 사용자 orca에 터미널을 남긴다.
+  - Android scrcpy 전에 터널 adb `getprop sys.boot_completed`를 1초마다 보고, 1이 될 때까지 상태를 `starting`(다시 연결 중이면 `reconnecting`)으로 둔다. 180초를 넘으면 `error`/`boot_timeout`. 부팅 중인 기기를 다시 열 때 scrcpy 서버가 곧바로 끝나 `open_failed`가 나던 것을 막는다(최종 수정).
 - **화면 세션:** 기기마다 세션 하나를 두고 보는 화면들이 나눠 쓴다. 마지막 화면이 닫히고 1분이 지나면 세션(터널 스트림, scrcpy)을 닫는다. serve-sim 도우미와 기기는 그대로 둔다. 탭을 닫아도 기기는 꺼지지 않는다.
-- **기기 끄기(내 판단):** 도구 줄의 끄기는 기기 자체를 끈다(`emulator.shutdown`, Android는 `adb emu kill`). 확인 버튼을 한 번 더 누르게 하고, 그 기기를 쓰는 orca 칸·에이전트도 끊긴다고 적는다. `emulator.kill`(도우미만 멈춤)은 krill에서 부르지 않는다.
+- **기기 끄기(내 판단):** 도구 줄의 끄기는 기기 자체를 끈다. iOS·Android 모두 orca `emulator.shutdown`을 부른다(Android는 orca가 그 기기에서 `adb emu kill`). `emu kill`은 에뮬레이터 콘솔 포트(5554 등)에 붙는 명령이라 krill이 5037 터널로 직접 보낼 수는 없다(Task 6 판단). Task 6은 터널 adb `shell:reboot -p`를 썼지만, 최종 실측에서 quickboot AVD가 꺼지는 중인 화면을 스냅샷으로 저장해 다음 부팅이 그 스냅샷을 읽고 adb `offline`에 멈췄다(2026-12-19). 그래서 `reboot -p`는 orca가 실패로 답할 때(그 orca가 SDK를 못 찾음 등)만 쓴다. 켜진 에뮬레이터를 찾지 못하면 404 `not_found`로 알린다(끈 척하지 않는다). 확인 버튼을 한 번 더 누르게 하고, 그 기기를 쓰는 orca 칸·에이전트도 끊긴다고 적는다. `emulator.kill`(도우미만 멈춤)은 krill에서 부르지 않는다.
 - **영상 중계:** krill WS의 바이너리 메시지로 보낸다.
   - iOS: JPEG 한 장 단위.
   - Android: H.264 패킷과 설정(SPS·PPS).
   - 대역폭(내 판단): Android는 scrcpy `max_size`를 폰 1024·데스크톱 1600, 비트레이트 4Mbps로 시작한다(세션 하나를 화면들이 나눠 쓰므로 세션을 연 첫 화면 기준). iOS MJPEG는 serve-sim 그대로 보낸다(정지 화면에서는 4fps로 줄어든다). LTE에서 부족하면 다음 묶음에서 서버 재압축을 검토한다.
-  - 화면별로 "최신 프레임 한 장"만 대기시켜, 느린 화면은 중간 프레임을 버린다. H.264는 키프레임 전까지 버리고, 버린 뒤에는 scrcpy에 키프레임을 요청한다.
+  - 화면별로 "최신 프레임 한 장"만 대기시켜, 느린 화면은 중간 프레임을 버린다. H.264는 키프레임 전까지 버린다.
+  - 버린 뒤 키프레임을 따로 요청하지 않는다. scrcpy 2.4 제어 메시지에는 키프레임 요청이 없다. 대신 새로 붙는 화면에는 세션이 들고 있는 마지막 config + 키프레임 + 그 뒤 delta를 바로 보낸다. delta를 버린 화면은 다음 키프레임까지 멈춘다. scrcpy의 키프레임 주기는 프레임 수 기준이라, 정지 화면에서는 최대 약 5초 멈출 수 있다(Task 4 관찰, Task 6 판단 2026-12-19).
   - 터널 창 보충(`settleRead`)은 서버가 프레임을 받아 대기열에 넣은 시점에 한다. 화면 속도와 무관하게 서버 메모리는 기기당 프레임 몇 장으로 묶인다.
 - **입력:** 화면이 krill WS로 `{ type: 'touch', phase, x, y }`(0..1), `{ type: 'key', … }`, `{ type: 'text', text }`, `{ type: 'button', name }`, `{ type: 'rotate' }`를 보낸다.
   - iOS: 터치·키는 serve-sim 입력 WS, 버튼·회전은 `emulator.button`·`emulator.rotate`.
   - Android: scrcpy 제어 소켓.
+- **iOS 멈춤 감시:** live iOS 세션에 JPEG가 10초 동안 오지 않으면(정지 화면도 초당 약 4장이 온다) orca `emulator.listDevices`로 그 시뮬레이터를 본다. 켜져 있지 않으면 `disconnected`, 켜져 있거나 목록을 못 읽으면 끊지 않고 다시 기다린다. 실측에서는 `simctl shutdown` 뒤 MJPEG가 6–8초 안에 끝나 이 감시가 나서지 않았다. 안전망이다(최종 수정).
 - **끊김:** 터널이 끊기면 세션 상태를 `reconnecting`으로 알리고, 새 터널로 다시 열고, scrcpy를 새로 띄운다. 30초 안에 못 붙으면 `disconnected`와 다시 열기 버튼.
 - **외부(폰):** 기존 기기 쿠키 인증을 그대로 쓴다. 폰도 기기 탭을 열고 조작할 수 있다(git 동작처럼 막지 않는다).
 
@@ -101,7 +104,9 @@
 - **영상 그리기:** iOS JPEG는 `createImageBitmap`으로 캔버스에 그린다. Android H.264는 WebCodecs `VideoDecoder`로 푼다.
 - **입력:** 마우스 누름·끌기·뗌 → 터치 begin/move/end. 휠 → 스크롤 스와이프. 칸에 초점이 있을 때 키보드 → 키·글자.
 - **폰:** 세션 화면에서 기기 탭을 열면 화면 폭에 맞춰 기기 화면을 그리고, 손가락 터치를 그대로 보낸다. 도구 줄은 아래로 접는다.
-- **상태 표시:** `starting`(부팅 중), `reconnecting`, `disconnected`(다시 열기), Android SDK 없음·serve-sim 없음 같은 orca `availability` 메시지.
+- **상태 표시:** `starting`(부팅 중), `reconnecting`, `disconnected`(다시 열기), `error`(다시 열기), Android SDK 없음·serve-sim 없음 같은 orca `availability` 메시지.
+  - H.264 디코더 대기열(`decodeQueueSize`)이 8(orca `AVCC_MAX_DECODE_QUEUE`)에 이르면 패킷을 버리고 다음 키프레임부터 다시 그린다(최종 수정).
+  - 서버가 보내는 오류 코드 외에 화면이 스스로 정하는 코드 `decode_failed`가 있다. H.264 디코더가 출력 없이 오류를 여러 번 내거나 설정에 실패하면 화면이 `error`/`decode_failed`로 바꾸고 다시 열기를 보인다(Task 7).
 - 시안에 없는 화면이므로 시안 토큰으로 만들고 확인 때 보여 준다(상위 설계 B1 규칙과 같음).
 
 ## 6. 핵심 규칙
