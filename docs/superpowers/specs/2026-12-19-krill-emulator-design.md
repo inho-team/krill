@@ -79,12 +79,13 @@
   - iOS: `emulator.attach { device, backend: 'ios' }` → 돌려받은 포트를 터널로 연다.
   - Android: 기기가 꺼져 있으면 orca `emulator.attach { device, backend: 'android' }`로 켜 본다. 페어링에서 거절되면 "그 기기의 orca에서 켜 주세요" 안내를 보이고, 첫 묶음은 켜진 AVD만 연다(내 판단: orca에는 숨은 터미널이 없어 대체 경로가 사용자 orca에 터미널을 남긴다). 켜지면 터널 adb로 scrcpy를 시작한다.
 - **화면 세션:** 기기마다 세션 하나를 두고 보는 화면들이 나눠 쓴다. 마지막 화면이 닫히고 1분이 지나면 세션(터널 스트림, scrcpy)을 닫는다. serve-sim 도우미와 기기는 그대로 둔다. 탭을 닫아도 기기는 꺼지지 않는다.
-- **기기 끄기(내 판단):** 도구 줄의 끄기는 기기 자체를 끈다(`emulator.shutdown`, Android는 `adb emu kill`). 확인 버튼을 한 번 더 누르게 하고, 그 기기를 쓰는 orca 칸·에이전트도 끊긴다고 적는다. `emulator.kill`(도우미만 멈춤)은 krill에서 부르지 않는다.
+- **기기 끄기(내 판단):** 도구 줄의 끄기는 기기 자체를 끈다(iOS는 `emulator.shutdown`, Android는 터널 adb로 `shell:reboot -p`). Android에 `adb emu kill`을 쓰지 않는 이유: `emu kill`은 adb 서버(5037) 서비스가 아니라 에뮬레이터 콘솔 포트(5554 등)에 붙는 클라이언트 명령이라 5037 터널로 보낼 수 없다(Task 6 판단, 2026-12-19). 확인 버튼을 한 번 더 누르게 하고, 그 기기를 쓰는 orca 칸·에이전트도 끊긴다고 적는다. `emulator.kill`(도우미만 멈춤)은 krill에서 부르지 않는다.
 - **영상 중계:** krill WS의 바이너리 메시지로 보낸다.
   - iOS: JPEG 한 장 단위.
   - Android: H.264 패킷과 설정(SPS·PPS).
   - 대역폭(내 판단): Android는 scrcpy `max_size`를 폰 1024·데스크톱 1600, 비트레이트 4Mbps로 시작한다(세션 하나를 화면들이 나눠 쓰므로 세션을 연 첫 화면 기준). iOS MJPEG는 serve-sim 그대로 보낸다(정지 화면에서는 4fps로 줄어든다). LTE에서 부족하면 다음 묶음에서 서버 재압축을 검토한다.
-  - 화면별로 "최신 프레임 한 장"만 대기시켜, 느린 화면은 중간 프레임을 버린다. H.264는 키프레임 전까지 버리고, 버린 뒤에는 scrcpy에 키프레임을 요청한다.
+  - 화면별로 "최신 프레임 한 장"만 대기시켜, 느린 화면은 중간 프레임을 버린다. H.264는 키프레임 전까지 버린다.
+  - 버린 뒤 키프레임을 따로 요청하지 않는다. scrcpy 2.4 제어 메시지에는 키프레임 요청이 없다. 대신 새로 붙는 화면에는 세션이 들고 있는 마지막 config + 키프레임 + 그 뒤 delta를 바로 보낸다. delta를 버린 화면은 다음 키프레임까지 멈춘다. scrcpy의 키프레임 주기는 프레임 수 기준이라, 정지 화면에서는 최대 약 5초 멈출 수 있다(Task 4 관찰, Task 6 판단 2026-12-19).
   - 터널 창 보충(`settleRead`)은 서버가 프레임을 받아 대기열에 넣은 시점에 한다. 화면 속도와 무관하게 서버 메모리는 기기당 프레임 몇 장으로 묶인다.
 - **입력:** 화면이 krill WS로 `{ type: 'touch', phase, x, y }`(0..1), `{ type: 'key', … }`, `{ type: 'text', text }`, `{ type: 'button', name }`, `{ type: 'rotate' }`를 보낸다.
   - iOS: 터치·키는 serve-sim 입력 WS, 버튼·회전은 `emulator.button`·`emulator.rotate`.
@@ -101,7 +102,8 @@
 - **영상 그리기:** iOS JPEG는 `createImageBitmap`으로 캔버스에 그린다. Android H.264는 WebCodecs `VideoDecoder`로 푼다.
 - **입력:** 마우스 누름·끌기·뗌 → 터치 begin/move/end. 휠 → 스크롤 스와이프. 칸에 초점이 있을 때 키보드 → 키·글자.
 - **폰:** 세션 화면에서 기기 탭을 열면 화면 폭에 맞춰 기기 화면을 그리고, 손가락 터치를 그대로 보낸다. 도구 줄은 아래로 접는다.
-- **상태 표시:** `starting`(부팅 중), `reconnecting`, `disconnected`(다시 열기), Android SDK 없음·serve-sim 없음 같은 orca `availability` 메시지.
+- **상태 표시:** `starting`(부팅 중), `reconnecting`, `disconnected`(다시 열기), `error`(다시 열기), Android SDK 없음·serve-sim 없음 같은 orca `availability` 메시지.
+  - 서버가 보내는 오류 코드 외에 화면이 스스로 정하는 코드 `decode_failed`가 있다. H.264 디코더가 출력 없이 오류를 여러 번 내거나 설정에 실패하면 화면이 `error`/`decode_failed`로 바꾸고 다시 열기를 보인다(Task 7).
 - 시안에 없는 화면이므로 시안 토큰으로 만들고 확인 때 보여 준다(상위 설계 B1 규칙과 같음).
 
 ## 6. 핵심 규칙
