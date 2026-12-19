@@ -45,9 +45,13 @@ test('app starts server, window loads chrome, node:sqlite works', async () => {
 test('closing window keeps process alive in tray', async () => {
   const win = await app.firstWindow()
   await win.close()
-  const state = await app.evaluate(async ({ BrowserWindow, app: a }) => ({
-    windows: BrowserWindow.getAllWindows().length,
-    ready: a.isReady(),
-  }))
-  expect(state).toEqual({ windows: 0, ready: true })
+  // close()가 끝나도 main 프로세스의 창 정리는 조금 늦을 수 있어(CI에서 1로 읽힘) 기다려 본다.
+  await expect
+    .poll(() =>
+      app.evaluate(async ({ BrowserWindow, app: a }) => ({
+        windows: BrowserWindow.getAllWindows().length,
+        ready: a.isReady(),
+      })),
+    )
+    .toEqual({ windows: 0, ready: true })
 })
