@@ -1,5 +1,8 @@
 import type {
   AgentSummary,
+  GitAction,
+  GitHistory,
+  GitStatus,
   ClientMessage,
   DeviceSummary,
   HostSummary,
@@ -20,6 +23,12 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
   const remote: { status: RemoteStatus; devices: DeviceSummary[] } = {
     status: { enabled: false, tailscale: 'ok', keepPhoneSize: false, restoreMinutes: 5 },
     devices: [{ id: 'd1', name: 'iPhone', createdAt: 1 }],
+  }
+  const gitCalls: { hostId: string; worktreeId: string; action: GitAction }[] = []
+  const reads: string[] = []
+  const git: { status: GitStatus; history: GitHistory; fail?: Error } = {
+    status: sampleStatus(),
+    history: sampleHistory(),
   }
   const client: KrillClient = {
     listHosts: async () => state.hosts,
@@ -59,6 +68,43 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
         remote.devices = remote.devices.filter((d) => d.id !== id)
       },
     },
+    git: {
+      status: async (hostId, worktreeId) => {
+        reads.push(`status:${hostId}/${worktreeId}`)
+        return git.status
+      },
+      history: async () => git.history,
+      branches: async () => [
+        { name: 'main', kind: 'local', current: true },
+        { name: 'feat/x', kind: 'local', current: false },
+        { name: 'origin/main', kind: 'remote', current: false },
+      ],
+      diff: async (_h, _w, path) =>
+        path.endsWith('.png')
+          ? { kind: 'binary', tooLarge: false }
+          : { kind: 'text', original: 'a\nb\n', modified: 'a\nc\n' },
+      act: async (hostId, worktreeId, action) => {
+        if (git.fail) throw git.fail
+        gitCalls.push({ hostId, worktreeId, action })
+        return { ok: true }
+      },
+    },
+    files: {
+      list: async (_h, _w, path) => {
+        reads.push(`list:${path}`)
+        return path === ''
+          ? [
+              { name: 'README.md', dir: false, link: false },
+              { name: 'docs', dir: true, link: false },
+              { name: '.git', dir: false, link: false },
+            ]
+          : [{ name: 'a.md', dir: false, link: false }]
+      },
+      read: async (_h, _w, path) => {
+        reads.push(`read:${path}`)
+        return { path, content: `# ${path}\n`, truncated: path.startsWith('big'), size: 9 }
+      },
+    },
   }
   return {
     client,
@@ -67,6 +113,9 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     state,
     remote,
     remoteCalls,
+    git,
+    gitCalls,
+    reads,
     emit: (m: ServerMessage) => listeners.forEach((l) => l(m)),
     reconnect: () => reconnects.forEach((l) => l()),
   }
@@ -103,4 +152,45 @@ export const summary = (over: Partial<AgentSummary> = {}): AgentSummary => ({
   lastMessage: 'Done.',
   updatedAt: 1,
   ...over,
+})
+
+export const C1 = '1'.repeat(40)
+export const C2 = '2'.repeat(40)
+
+export const sampleStatus = (over: Partial<GitStatus> = {}): GitStatus => ({
+  branch: 'main',
+  head: C1,
+  hasUpstream: true,
+  ahead: 1,
+  behind: 0,
+  operation: 'unknown',
+  changes: [
+    { path: 'docs/a.md', status: 'M', area: 'staged', added: 42, removed: 3 },
+    { path: 'docs/b.md', status: 'A', area: 'staged', added: 88 },
+  ],
+  ...over,
+})
+
+export const sampleHistory = (): GitHistory => ({
+  hasMore: false,
+  commits: [
+    {
+      id: C1,
+      shortId: '1111111',
+      parents: [C2],
+      subject: 'docs: tidy',
+      message: 'docs: tidy',
+      time: Date.now(),
+      refs: [{ name: 'main', kind: 'head' }],
+    },
+    {
+      id: C2,
+      shortId: '2222222',
+      parents: [],
+      subject: 'init',
+      message: 'init',
+      time: Date.now() - 3_600_000,
+      refs: [{ name: 'origin/main', kind: 'remote' }],
+    },
+  ],
 })

@@ -1,0 +1,124 @@
+import type { FileEntry, GitBranch, GitChange, GitCommit, GitStatus } from '@krill/protocol'
+import type { KrillClient } from './client.js'
+
+// 화면 확인용 가짜 git(?mock=1). 시안 4.4절 표의 커밋·브랜치·변경을 그대로 쓴다.
+const hex = (s: string) => s.padEnd(40, '0')
+const min = 60_000
+const now = Date.now()
+const commit = (
+  short: string,
+  subject: string,
+  parents: string[],
+  ago: number,
+  refs: GitCommit['refs'] = [],
+): GitCommit => ({
+  id: hex(short),
+  shortId: short,
+  parents: parents.map(hex),
+  subject,
+  message: subject,
+  time: now - ago,
+  refs,
+})
+
+export function createMockGit(): Pick<KrillClient, 'git' | 'files'> {
+  let commits: GitCommit[] = [
+    commit('a1b2c3d', 'docs(krill): tidy release notes table', ['4d8675b'], 0, [
+      { name: 'release-0.3.1-result', kind: 'head' },
+    ]),
+    commit('4d8675b', 'docs(krill): record 0.3.1 release and Mac mini install results', ['83fb63d'], 12 * min, [
+      { name: 'origin/release-0.3.1-result', kind: 'remote' },
+    ]),
+    commit('83fb63d', 'Merge PR #50 feat/krill-desktop-workspace', ['e3fa6b8', 'f4ba8ff'], 60 * min, [
+      { name: 'main', kind: 'local' },
+      { name: 'origin/main', kind: 'remote' },
+    ]),
+    commit('e3fa6b8', 'Merge PR #49 chore/release-0.3.1', ['051488c', '7f8ec9a'], 120 * min, [
+      { name: 'v0.3.1', kind: 'tag' },
+    ]),
+    commit('f4ba8ff', 'test(desktop): use Windows absolute paths in space path test', ['051488c'], 125 * min, [
+      { name: 'feat/krill-desktop-workspace', kind: 'local' },
+    ]),
+    commit('7f8ec9a', 'fix(release): use non-Spectre MSVC runtime', ['051488c'], 180 * min, [
+      { name: 'chore/release-0.3.1', kind: 'local' },
+    ]),
+    commit('051488c', 'fix(release): remove duplicate windows-app job', ['c1d5356'], 190 * min),
+    commit('c1d5356', 'fix(release): find MSVC runtime DLLs recursively', ['2c705e2'], 240 * min),
+    commit('2c705e2', 'fix(desktop): rename input selects the full name', ['4e06a30'], 300 * min),
+    commit('4e06a30', 'docs(krill): record desktop 3a final review fixes', [], 26 * 60 * min),
+  ]
+  let changes: GitChange[] = [
+    { path: 'docs/release/0.3.1.md', status: 'M', area: 'staged', added: 42, removed: 0 },
+    { path: 'docs/install/mac-mini.md', status: 'A', area: 'staged', added: 88 },
+  ]
+  let ahead = 1
+  let branch = 'docs/release-0.3.1-result'
+  const branches = (): GitBranch[] => [
+    ...['docs/release-0.3.1-result', 'main', 'feat/krill-desktop-workspace', 'chore/release-0.3.1'].map(
+      (name): GitBranch => ({ name, kind: 'local', current: name === branch }),
+    ),
+    { name: 'origin/feat/desktop-tabs', kind: 'remote', current: false },
+  ]
+  const status = (): GitStatus => ({
+    branch,
+    head: commits[0]!.id,
+    hasUpstream: true,
+    ahead,
+    behind: 0,
+    operation: 'unknown',
+    changes,
+  })
+  const tree: Record<string, FileEntry[]> = {
+    '': [
+      { name: 'crates', dir: true, link: false },
+      { name: 'docs', dir: true, link: false },
+      { name: 'Cargo.toml', dir: false, link: false },
+    ],
+    crates: ['krill-core', 'krill-daemon', 'krill-ide'].map((name) => ({ name, dir: true, link: false })),
+    docs: [
+      { name: 'release', dir: true, link: false },
+      { name: 'install', dir: true, link: false },
+    ],
+    'docs/release': [{ name: '0.3.1.md', dir: false, link: false }],
+    'docs/install': [{ name: 'mac-mini.md', dir: false, link: false }],
+  }
+  return {
+    git: {
+      status: async () => status(),
+      history: async () => ({ commits, hasMore: false }),
+      branches: async () => branches(),
+      diff: async (_h, _w, path) => ({
+        kind: 'text',
+        original: path.endsWith('mac-mini.md') ? '' : '# 0.3.1\n\n- Windows build\n',
+        modified: '# 0.3.1\n\n- Windows build\n- Mac mini install\n',
+      }),
+      act: async (_h, _w, a) => {
+        if (a.op === 'stage')
+          changes = changes.map((c) => (a.paths.includes(c.path) ? { ...c, area: 'staged' as const } : c))
+        if (a.op === 'unstage')
+          changes = changes.map((c) => (a.paths.includes(c.path) ? { ...c, area: 'unstaged' as const } : c))
+        if (a.op === 'commit') {
+          const id = Math.random().toString(16).slice(2, 9)
+          commits = [
+            commit(id, a.message.split('\n')[0]!, [commits[0]!.shortId], 0, [{ name: branch, kind: 'head' }]),
+            ...commits.map((c) => ({ ...c, refs: c.refs.filter((r) => r.kind !== 'head') })),
+          ]
+          changes = changes.filter((c) => c.area !== 'staged')
+          ahead = a.push ? 0 : ahead + 1
+        }
+        if (a.op === 'push') ahead = 0
+        if (a.op === 'switch') branch = a.name.replace(/^origin\//, '')
+        return { ok: true }
+      },
+    },
+    files: {
+      list: async (_h, _w, path) => tree[path] ?? [],
+      read: async (_h, _w, path) => ({
+        path,
+        content: path.endsWith('.toml') ? '[workspace]\nmembers = ["crates/*"]\n' : `# ${path}\n`,
+        truncated: false,
+        size: 40,
+      }),
+    },
+  }
+}
