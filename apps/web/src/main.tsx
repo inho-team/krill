@@ -11,7 +11,7 @@ import {
   sessionToken,
   type KrillClient,
 } from './api/client.js'
-import { BrowserPane } from './browser/BrowserPane.js'
+import { BrowserPane, reloadActive } from './browser/BrowserPane.js'
 import { createMockClient } from './api/mock.js'
 import { createKrillStore, useKrill, type KrillStore, type Tab } from './api/store.js'
 import { I18nProvider, pickDefaultLanguage, useI18n, type Lang } from './i18n/index.js'
@@ -129,6 +129,10 @@ function Shell({ store, who, lang, onLang }: { store: KrillStore; who: WhoAmI; l
       notify(text.title, text.body, a.tag)
     })
   }, [store, lang])
+  useEffect(
+    () => window.krill?.onCommand?.((cmd) => cmd === 'reload' && reloadActive(store, () => location.reload())),
+    [store],
+  )
   if (mobile) {
     const note = phone
       ? who.keepPhoneSize

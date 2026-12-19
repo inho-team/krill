@@ -24,6 +24,17 @@ export function browserErrorText(e: unknown, t: Translate): string {
   return e instanceof Error ? e.message : String(e)
 }
 
+/** ⌘R: 보던 것이 브라우저 탭이면 그 페이지만 다시 읽는다. krill 화면을 다시 읽으면 열린 탭이 사라진다. */
+export function reloadActive(store: KrillStore, reloadApp: () => void): void {
+  const { tabs, activeTabId, browserPages } = store.get()
+  const tab = tabs.find((t) => t.id === activeTabId)
+  if (tab?.kind !== 'browser') return reloadApp()
+  const page = browserPages[tab.pageId]
+  if (!page || (page.url === 'about:blank' && !page.openerId)) return
+  const { browser } = store.client
+  void (page.error ? browser.navigate(page.id, page.url) : browser.reload(page.id)).catch(store.notify)
+}
+
 /** 정지 화면을 찍는 데 너무 오래 걸리면 기다리지 않는다. 그동안 메뉴가 페이지 뒤에 가려진다. */
 const CAPTURE_LIMIT_MS = 300
 /** Chromium ERR_BLOCKED_BY_CLIENT: krill이 막은 주소. */
@@ -114,7 +125,10 @@ export function BrowserPane({ store, tab, active }: { store: KrillStore; tab: Br
     )
 
   return (
-    <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', padding: 12 }}>
+    <div
+      data-active-pane={active || undefined}
+      style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', padding: 12 }}
+    >
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -156,6 +170,11 @@ export function BrowserPane({ store, tab, active }: { store: KrillStore; tab: Br
           value={address}
           onChange={(e) => setDraft(e.target.value)}
           onFocus={(e) => e.target.select()}
+          // 페이지로 돌아간 뒤에는 적다 만 글이 아니라 지금 보는 주소를 보인다.
+          onBlur={() => {
+            setDraft(undefined)
+            setFailed(undefined)
+          }}
           onKeyDown={(e) => {
             if (e.key !== 'Escape') return
             setDraft(undefined)

@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { ApiFailure } from '../src/api/client.js'
 import { createKrillStore, type BrowserTab } from '../src/api/store.js'
-import { BrowserPane } from '../src/browser/BrowserPane.js'
+import { BrowserPane, reloadActive } from '../src/browser/BrowserPane.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { installBridge, removeBridge } from './browser-bridge.js'
 import { connectedHost, fakeClient } from './fake-client.js'
@@ -200,4 +200,29 @@ test('다른 기기의 워크트리를 고른 채 localhost를 열면 맥북의 
   expect(screen.getByRole('note').textContent).toMatch(/Studio/)
   t.push({ url: 'https://example.com/' })
   expect(screen.queryByRole('note')).toBeNull()
+})
+
+test('적다 만 주소는 초점을 잃으면 지금 페이지의 주소로 돌아간다', async () => {
+  await rig()
+  fireEvent.change(address(), { target: { value: 'bank.example' } })
+  fireEvent.blur(address())
+  expect(address().value).toBe('https://example.com/a')
+})
+
+test('⌘R은 보던 브라우저 탭만 다시 읽고, 다른 탭이면 krill 화면을 다시 읽는다', async () => {
+  const t = await rig()
+  const app = vi.fn()
+  reloadActive(t.store, app)
+  expect(t.fake.browserCalls).toEqual(['reload me-p1'])
+  // 열지 못한 페이지는 그 주소로 다시 간다.
+  t.push({ error: { code: -105, text: 'ERR' } })
+  reloadActive(t.store, app)
+  expect(t.fake.browserCalls.at(-1)).toBe('navigate me-p1 https://example.com/a')
+  t.push({ url: 'about:blank' })
+  reloadActive(t.store, app)
+  expect(t.fake.browserCalls).toHaveLength(2)
+  expect(app).not.toHaveBeenCalled()
+  t.store.attachTerminal('h1', 'term-1', 'zsh')
+  reloadActive(t.store, app)
+  expect(app).toHaveBeenCalledOnce()
 })

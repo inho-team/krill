@@ -89,6 +89,8 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
       if (cmd === 'new-terminal') return newTerminal()
       if (cmd === 'new-browser') return newBrowser()
       if (cmd === 'settings') return openSettings()
+      // 좁은 화면에서도 쓰므로 main.tsx가 맡는다.
+      if (cmd === 'reload') return
       const active = store.get().activeTabId
       if (active) store.closeTab(active)
       else window.close()

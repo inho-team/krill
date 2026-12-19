@@ -141,8 +141,8 @@ declare global {
       sessionToken: string
       appVersion: string
       platform: string
-      /** 데스크톱 앱 메뉴·단축키 명령(⌘T·⌘⇧B·⌘W·⌘,). 브라우저에서는 없다. */
-      onCommand?(cb: (cmd: 'new-terminal' | 'new-browser' | 'close-tab' | 'settings') => void): () => void
+      /** 데스크톱 앱 메뉴·단축키 명령(⌘T·⌘⇧B·⌘W·⌘,·⌘R). 브라우저에서는 없다. */
+      onCommand?(cb: (cmd: 'new-terminal' | 'new-browser' | 'close-tab' | 'settings' | 'reload') => void): () => void
       /** 브라우저 탭의 페이지를 창의 자리에 놓는다(맥 앱만). */
       browser?: {
         place(pageId: string, bounds: { x: number; y: number; width: number; height: number } | null): void

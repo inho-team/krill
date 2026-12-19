@@ -1,5 +1,9 @@
-import { app, BrowserWindow, Menu, type MenuItemConstructorOptions } from 'electron'
+import { app, BrowserWindow, Menu, type BaseWindow, type MenuItemConstructorOptions } from 'electron'
 import type { DesktopCommand } from './commands.js'
+
+const reloadWindow = (w: BaseWindow | undefined) => {
+  if (w instanceof BrowserWindow) w.reload()
+}
 
 /** 앱 메뉴. ⌃` 는 화면이 직접 받는다(메뉴 단축키로 잡으면 화면 keydown까지 안 간다). */
 export function buildMenu(
@@ -7,11 +11,11 @@ export function buildMenu(
   ko: boolean,
   opts: {
     changeServer?: () => void
-    /** 브라우저 탭이 있는 앱(맥)에서만. 초점이 있는 페이지를 새로고침했으면 true. */
-    reloadPage?: () => boolean
+    /** 브라우저 탭이 있는 앱(맥)인지. */
+    browser?: boolean
   } = {},
 ): Menu {
-  const { changeServer, reloadPage } = opts
+  const { changeServer, browser } = opts
   const L = (k: string, e: string) => (ko ? k : e)
   const template: MenuItemConstructorOptions[] = [
     {
@@ -34,7 +38,7 @@ export function buildMenu(
       label: L('파일', 'File'),
       submenu: [
         { label: L('새 터미널', 'New Terminal'), accelerator: 'CmdOrCtrl+T', click: () => send('new-terminal') },
-        ...(reloadPage
+        ...(browser
           ? [
               {
                 label: L('새 브라우저 탭', 'New Browser Tab'),
@@ -51,15 +55,22 @@ export function buildMenu(
     {
       label: L('보기', 'View'),
       submenu: [
+        // 브라우저 탭을 보던 중이면 화면이 그 페이지만 다시 읽는다.
         {
-          id: 'reload',
           label: L('새로고침', 'Reload'),
           accelerator: 'CmdOrCtrl+R',
-          // 페이지를 보던 중이면 그 페이지만 새로고침한다. krill 화면까지 다시 읽으면 열린 탭이 사라진다.
-          click: (_item, w) => {
-            if (!reloadPage?.() && w instanceof BrowserWindow) w.reload()
-          },
+          click: (_item, w) => (browser ? send('reload') : reloadWindow(w)),
         },
+        // 화면이 응답하지 않을 때 쓴다.
+        ...(browser
+          ? [
+              {
+                label: L('krill 화면 다시 읽기', 'Reload krill Window'),
+                accelerator: 'CmdOrCtrl+Shift+R',
+                click: (_item: unknown, w: BaseWindow | undefined) => reloadWindow(w),
+              },
+            ]
+          : []),
         { role: 'toggleDevTools' },
         { type: 'separator' },
         { role: 'togglefullscreen' },

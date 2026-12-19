@@ -1,4 +1,5 @@
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -53,6 +54,14 @@ const run = <T>(title: string, code: string): Promise<T> =>
     },
     { title, code },
   )
+/** 사용자가 페이지를 누른 것처럼 입력을 보낸다. */
+const gesture = (title: string) =>
+  app.evaluate(({ webContents }, t) => {
+    const wc = webContents.getAllWebContents().find((w) => w.getTitle() === t)!
+    wc.sendInputEvent({ type: 'keyDown', keyCode: 'A' })
+    wc.sendInputEvent({ type: 'keyUp', keyCode: 'A' })
+    return new Promise<void>((r) => setTimeout(r, 100))
+  }, title)
 const pidOf = (title: string) =>
   app.evaluate(
     ({ webContents }, t) =>
@@ -122,6 +131,7 @@ test('공간끼리 로그인 저장소가 섞이지 않는다', async () => {
 test('새 창은 opener를 유지한 탭이 되고 스스로 닫으면 사라진다', async () => {
   const id = await openMine(`${site.url}/?t=opener`)
   await loaded(id)
+  await gesture('opener')
   await run('opener', `void window.open('/popup?t=popup', 'login', 'width=400,height=500')`)
   await expect.poll(async () => (await pages()).map((p) => p.title)).toEqual(['opener', 'popup'])
   expect((await pages())[1]).toMatchObject({ openerId: id })
@@ -141,6 +151,7 @@ test('krill 포트는 이동·리다이렉트·하위 요청·새 창 모두 막
     'blocked',
   )
   expect(await run('inside', `fetch('/ok', { mode: 'no-cors' }).then(() => 'ok', () => 'blocked')`)).toBe('ok')
+  await gesture('inside')
   await run('inside', `void window.open('${krill}/'); location.href = '${krill}/'`)
   await expect.poll(async () => (await page(id))?.error?.code).toBe(-20)
   expect(await pages()).toHaveLength(1)
@@ -201,26 +212,77 @@ test('에이전트의 다운로드는 공간 폴더로 가고 닫으면 지워�
   const root = join(userData, 'browser-downloads')
   const list = () => (existsSync(join(root, space)) ? readdirSync(join(root, space)) : [])
   await expect.poll(list, { timeout: 10_000 }).toEqual(['note.txt'])
+  // 받은 앱을 열 때 macOS가 검사하도록 인터넷에서 받은 표시를 남긴다.
+  const mark = () => execFileSync('/usr/bin/xattr', [join(root, space, 'note.txt')]).toString()
+  await expect.poll(mark).toContain('com.apple.quarantine')
   await closeSpace(space)
   expect(existsSync(join(root, space))).toBe(false)
 })
 
-test('⌘R은 초점이 있는 쪽만 새로고침한다', async () => {
-  const id = await openMine(`${site.url}/?t=reloaded`)
+test('사용자가 누르지 않으면 새 창을 열지 못하고, 한 번 누르면 하나만 연다', async () => {
+  const id = await openMine(`${site.url}/?t=ads`)
   await loaded(id)
-  await win.evaluate(() => ((window as unknown as { mark: number }).mark = 1))
-  const hit = () => site.hits.filter((h) => h === '/?t=reloaded').length
-  expect(hit()).toBe(1)
-  await bridge(`(b) => b.place('${id}', { x: 300, y: 100, width: 400, height: 300 })`)
-  await app.evaluate(({ webContents, Menu }) => {
-    const wc = webContents.getAllWebContents().find((w) => w.getTitle() === 'reloaded')!
-    // 숨긴 창은 초점을 받지 못하므로 초점만 흉내 낸다.
-    wc.isFocused = () => true
-    Menu.getApplicationMenu()!.getMenuItemById('reload')!.click()
-  })
-  await expect.poll(hit).toBe(2)
-  expect(await win.evaluate(() => (window as unknown as { mark?: number }).mark)).toBe(1)
+  const burst = `for (let i = 0; i < 5; i++) window.open('/popup?t=ad' + i); 0`
+  await run('ads', burst)
+  expect(await pages()).toHaveLength(1)
+  await gesture('ads')
+  await run('ads', burst)
+  await expect.poll(async () => (await pages()).map((p) => p.title)).toEqual(['ads', 'ad0'])
+  // 연 탭을 닫아도 새 창은 남는다.
   await closeMine(id)
+  await new Promise((r) => setTimeout(r, 300))
+  expect((await pages()).map((p) => p.title)).toEqual(['ad0'])
+  await closeMine((await pages())[0]!.id)
+})
+
+test('권한은 종류마다 따로 묻고, 다른 앱 열기는 기억하지 않는다', async () => {
+  const id = await openMine(`${site.url}/?t=perm`)
+  await loaded(id)
+  await bridge(`(b) => b.place('${id}', { x: 300, y: 100, width: 400, height: 300 })`)
+  await app.evaluate(({ dialog }) => {
+    const log: string[] = []
+    Object.assign(globalThis, { asked: log })
+    dialog.showMessageBox = (async (_w: unknown, o: Electron.MessageBoxOptions) => {
+      log.push(String(o.detail))
+      await new Promise((r) => setTimeout(r, 50))
+      return { response: 1, checkboxChecked: false }
+    }) as unknown as typeof dialog.showMessageBox
+  })
+  const asked = () => app.evaluate(() => (globalThis as unknown as { asked: string[] }).asked)
+  const media = (c: string) =>
+    run<string>('perm', `navigator.mediaDevices.getUserMedia(${c}).then(() => 'ok', (e) => e.name)`)
+  expect(await media('{ audio: true }')).toBe('NotAllowedError')
+  expect(await media('{ audio: true }')).toBe('NotAllowedError')
+  expect(await asked()).toEqual([expect.stringMatching(/^(마이크|To use your microphone)/)])
+  expect(await media('{ video: true }')).toBe('NotAllowedError')
+  expect((await asked())[1]).toMatch(/^(카메라|To use your camera)/)
+  // 같은 질문이 겹치면 하나만 띄운다.
+  const geo = `new Promise((r) => navigator.geolocation.getCurrentPosition(() => r(0), () => r(1)))`
+  await run('perm', `Promise.all([${geo}, ${geo}, ${geo}])`)
+  expect(await asked()).toHaveLength(3)
+  // 누르지 않았는데 다른 앱을 열려고 하면 묻지도 않는다.
+  await run('perm', `location.href = 'krill-test-a:hello'`)
+  await new Promise((r) => setTimeout(r, 200))
+  expect(await asked()).toHaveLength(3)
+  for (const scheme of ['krill-test-a', 'krill-test-a', 'krill-test-b']) {
+    const n = (await asked()).length
+    await gesture('perm')
+    await run('perm', `location.href = '${scheme}:hello'`)
+    await expect.poll(async () => (await asked()).slice(n)).toEqual([expect.stringContaining(scheme)])
+    await new Promise((r) => setTimeout(r, 100))
+  }
+  await closeMine(id)
+})
+
+test('공간을 닫으면 받던 파일도 멈춘다', async () => {
+  const space = await agentPage('agentE')
+  await run('agentE', `location.href = '/slow-file'`)
+  await expect.poll(() => site.open(), { timeout: 10_000 }).toBe(1)
+  // 다운로드로 넘어가 파일을 쓰기 시작할 때까지 기다린다.
+  const dir = join(userData, 'browser-downloads', space)
+  await expect.poll(() => (existsSync(dir) ? readdirSync(dir).length : 0), { timeout: 10_000 }).toBe(1)
+  await closeSpace(space)
+  await expect.poll(() => site.open()).toBe(0)
 })
 
 test('krill 화면이 다시 읽히면 놓았던 페이지를 뗀다', async () => {

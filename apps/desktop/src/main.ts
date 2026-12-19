@@ -87,6 +87,8 @@ function changeServer(): void {
 
 const send = (cmd: DesktopCommand) => {
   if (!win) return showWindow()
+  // 브라우저 페이지를 보다가 부른 명령도 이어지는 입력(주소, Esc)은 krill 화면이 받는다.
+  if (cmd !== 'reload') win.webContents.focus()
   win.webContents.send(COMMAND_CHANNEL, cmd)
 }
 
@@ -233,7 +235,7 @@ void app.whenReady().then(async () => {
   if (hidden) Object.assign(globalThis, { krillBrowser: server.browser })
   ipcMain.handle(CAFFEINATE_GET, () => caffeinate.get())
   ipcMain.handle(CAFFEINATE_SET, (_e, on: unknown) => caffeinate.set(on === true))
-  Menu.setApplicationMenu(buildMenu(send, ko(), { reloadPage: () => browser?.reloadFocused() ?? false }))
+  Menu.setApplicationMenu(buildMenu(send, ko(), { browser: true }))
   createTray({
     iconPath: asset('trayTemplate.png'),
     ko: ko(),

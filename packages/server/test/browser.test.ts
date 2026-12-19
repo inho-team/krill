@@ -172,3 +172,34 @@ test('호스트가 없으면 쓸 수 없다고 답한다', () => {
   expect(() => service.openMine('example.com')).toThrow(code('browser_unavailable'))
   expect(() => service.createSpace('조사')).toThrow(code('browser_unavailable'))
 })
+
+test('이동을 받으면 바로 새 주소와 읽는 중을 보이고 앞의 오류를 지운다', () => {
+  const { fake, service } = rig()
+  service.openMine('about:blank')
+  fake.events.state('me-p1', { loading: false, error: { code: -105, text: 'ERR' } })
+  service.navigate('me-p1', 'slow.example')
+  const page = service.snapshot().pages[0]!
+  expect(page).toMatchObject({ url: 'https://slow.example/', loading: true })
+  expect(page).not.toHaveProperty('error')
+})
+
+test('탭 주소는 바뀔 때만 저장한다', () => {
+  const { fake, service, store } = rig()
+  let saves = 0
+  const set = store.setSetting
+  store.setSetting = (k, v) => {
+    saves++
+    set(k, v)
+  }
+  service.openMine('example.com')
+  for (let i = 0; i < 50; i++) fake.events.state('me-p1', { title: `t${i}` })
+  expect(saves).toBe(1)
+})
+
+test('사이트가 만든 문서(blob)는 새 창으로 열되 저장하지 않는다', () => {
+  const { fake, service, settings } = rig()
+  service.openMine('example.com')
+  expect(fake.events.popup('me-p1', 'blob:https://example.com/123', false)).toBe('me-p2')
+  expect(fake.events.popup('me-p1', 'blob:null/123', false)).toBeUndefined()
+  expect(settings.get('browser.tabs')).toEqual(['https://example.com/'])
+})

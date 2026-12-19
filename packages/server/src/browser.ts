@@ -42,6 +42,8 @@ export class BrowserService extends EventEmitter {
   private readonly me: Space = { id: 'me', owner: 'user', name: '', seq: 0, pages: new Map() }
   private readonly spaces = new Map<string, Space>([['me', this.me]])
   private closing = false
+  /** 마지막으로 저장한 탭 주소. 제목만 바뀔 때는 다시 쓰지 않는다. */
+  private saved = ''
 
   constructor(
     private readonly opts: {
@@ -84,6 +86,8 @@ export class BrowserService extends EventEmitter {
     const page = this.mine(pageId)
     const url = this.address(address)
     if (page.sleeping) return this.wake(page, url)
+    // 느린 페이지도 바로 새 주소와 읽는 중을 보인다. 이동이 끝나면 호스트가 실제 주소를 알린다.
+    this.onState(pageId, { url, loading: true, error: null })
     this.host().navigate(pageId, url)
   }
 
@@ -216,7 +220,8 @@ export class BrowserService extends EventEmitter {
     const space = this.spaceOf(openerId)
     if (!space) return undefined
     try {
-      const url = this.address(raw || 'about:blank')
+      // blob은 연 페이지가 만든 문서다(영수증·PDF). 내용은 그 사이트의 것이라 그대로 연다.
+      const url = /^blob:https?:/.test(raw) ? raw : this.address(raw || 'about:blank')
       this.checkLimit(space)
       return this.add(space, { url, loading: true, openerId, ...(background ? { background: true } : {}) }).id
     } catch {
@@ -226,10 +231,12 @@ export class BrowserService extends EventEmitter {
 
   private changed(space: Space): void {
     if (space.owner !== 'user' || this.closing) return
-    this.opts.store.setSetting(
-      TABS_KEY,
-      [...space.pages.values()].map((p) => p.url).filter((u) => /^https?:/.test(u)),
-    )
+    const urls = [...space.pages.values()].map((p) => p.url).filter((u) => /^https?:/.test(u))
+    const text = JSON.stringify(urls)
+    if (text !== this.saved) {
+      this.saved = text
+      this.opts.store.setSetting(TABS_KEY, urls)
+    }
     this.emit('pages', this.snapshot())
   }
 }

@@ -1,5 +1,7 @@
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import electronPath from 'electron'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -32,7 +34,7 @@ afterAll(async () => {
   rmSync(userData, { recursive: true, force: true, maxRetries: 5 })
 }, 20_000)
 
-const address = () => win.locator('form input.mono')
+const address = () => win.locator('[data-active-pane] form input')
 /** 창에 놓인 페이지(제목과 자리). */
 const placed = () =>
   app.evaluate(({ BrowserWindow }) =>
@@ -42,7 +44,7 @@ const placed = () =>
     }),
   )
 const area = () =>
-  win.locator('[data-rect=page]').evaluate((e) => {
+  win.locator('[data-active-pane] [data-rect=page]').evaluate((e) => {
     const r = e.getBoundingClientRect()
     return { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) }
   })
@@ -65,6 +67,8 @@ test('⌘⇧B로 연 탭에 주소를 적으면 페이지가 그 자리에 놓�
   await expect.poll(placed).toEqual([{ title: 'hello', ...(await area()) }])
   await expect.poll(() => win.locator('[data-tab] [role=tab][aria-selected=true]').innerText()).toBe('hello')
   expect((await area()).width).toBeGreaterThan(300)
+  // 빈 새 탭은 뒤로 가기에 남지 않는다.
+  expect(await win.locator('[data-active-pane] form button').first().isDisabled()).toBe(true)
 })
 
 test('창 크기를 바꾸면 페이지도 따라간다', async () => {
@@ -86,7 +90,36 @@ test('+ 메뉴를 열면 정지 화면으로 바뀌고 닫으면 돌아온다', 
   await expect.poll(placed).toEqual([])
   await win.keyboard.press('Escape')
   await expect.poll(async () => (await placed()).length).toBe(1)
-  expect(await win.locator('[data-still]').count()).toBe(0)
+  await expect.poll(() => win.locator('[data-still]').count()).toBe(0)
+})
+
+test('느린 페이지도 바로 주소와 읽는 중을 보이고, ⌘R은 krill 화면을 건드리지 않는다', async () => {
+  await win.evaluate(() => ((window as unknown as { mark: number }).mark = 1))
+  await command(/New Browser Tab|새 브라우저 탭/)
+  await expect.poll(() => address().inputValue()).toBe('')
+  await address().fill(`${site.url}/slow`)
+  await address().press('Enter')
+  await expect.poll(() => win.locator('[data-active-pane] [aria-busy=true]').count(), { timeout: 1000 }).toBe(1)
+  expect(await win.locator('[data-active-pane] form input').inputValue()).toBe(`${site.url}/slow`)
+  await expect.poll(async () => (await placed()).map((p) => p.title), { timeout: 5000 }).toEqual(['slow'])
+  // 초점이 krill 화면에 있어도 보던 페이지만 다시 읽는다.
+  await command(/^(Reload|새로고침)$/)
+  await expect.poll(() => site.hits.filter((h) => h === '/slow').length).toBe(2)
+  expect(await win.evaluate(() => (window as unknown as { mark?: number }).mark)).toBe(1)
+  await command(/Close Tab|탭 닫기/)
+  await expect.poll(async () => (await placed()).map((p) => p.title)).toEqual(['hello'])
+})
+
+test('krill을 한 번 더 실행해도 받던 파일을 지우지 않는다', async () => {
+  const dir = join(userData, 'browser-downloads', 'sp_test')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'keep.txt'), '1')
+  const again = spawn(String(electronPath), [main], {
+    env: { ...process.env, KRILL_USER_DATA: userData, KRILL_TEST_HIDDEN: '1' },
+    stdio: 'ignore',
+  })
+  await new Promise((r) => again.once('exit', r))
+  expect(existsSync(join(dir, 'keep.txt'))).toBe(true)
 })
 
 test('앱을 다시 켜면 탭 주소를 복원하고, 닫으면 사라진다', async () => {
