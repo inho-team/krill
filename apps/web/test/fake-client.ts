@@ -110,6 +110,17 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     addLocalHost: async (name) => ({ id: 'local', name, isLocal: true, state: 'connecting' }),
     removeHost: async () => undefined,
     daemon: { link: async () => undefined, unlink: async () => undefined },
+    cliDevices: {
+      list: async () => [],
+      install: async () => ({
+        code: 'ABCD2345',
+        expiresAt: Date.now() + 300_000,
+        mac: 'curl -fsS https://mac.example.ts.net:47844/install.sh | sh -s -- ABCD2345',
+        windows: '& ([scriptblock]::Create((irm https://mac.example.ts.net:47844/install.ps1))) ABCD2345',
+      }),
+      setEverywhere: async () => undefined,
+      revoke: async () => undefined,
+    },
     send: (m) => {
       sent.push(m)
     },

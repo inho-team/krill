@@ -1,4 +1,6 @@
 import type {
+  CliDevice,
+  CliInstall,
   ApiError,
   BrowserPage,
   TicketInput,
@@ -62,6 +64,15 @@ export interface KrillClient {
   daemon: {
     link(hostId: string, code: string): Promise<void>
     unlink(hostId: string): Promise<void>
+  }
+  /** krill 명령을 쓰는 다른 기기(로컬 화면만 쓴다). */
+  cliDevices: {
+    list(): Promise<CliDevice[]>
+    /** 그 기기에서 실행할 설치 명령을 만든다. */
+    install(hostId: string): Promise<CliInstall>
+    /** 자기 기기 밖에서도 에이전트를 시작하고 터미널을 쓰게 한다. */
+    setEverywhere(hostId: string, on: boolean): Promise<void>
+    revoke(hostId: string): Promise<void>
   }
   send(message: ClientMessage): void
   onMessage(listener: (message: ServerMessage) => void): () => void
@@ -307,6 +318,16 @@ export function createHttpClient(
       },
       unlink: async (id) => {
         await call(`/api/v1/hosts/${encodeURIComponent(id)}/daemon`, { method: 'DELETE' })
+      },
+    },
+    cliDevices: {
+      list: async () => (await call<{ devices: CliDevice[] }>('/api/v1/cli-devices')).devices,
+      install: (id) => call(`${host(id)}/cli`, { method: 'POST' }),
+      setEverywhere: async (id, everywhere) => {
+        await call(`${host(id)}/cli`, { method: 'PATCH', body: JSON.stringify({ everywhere }) })
+      },
+      revoke: async (id) => {
+        await call(`${host(id)}/cli`, { method: 'DELETE' })
       },
     },
     send: (m) => {

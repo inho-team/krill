@@ -578,6 +578,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
           onLang={(l) => onLang?.(l)}
           remote={store.client.remote}
           daemon={store.client.daemon}
+          cliDevices={store.client.cliDevices}
           onPairing={() => {
             setSettingsAt(undefined)
             setRemoteOpen(true)
