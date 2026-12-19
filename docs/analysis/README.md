@@ -35,6 +35,7 @@ krill을 처음부터 다시 설계하기 전에 사용자 시안과 참고 저�
 | [20-b9-windows-desktop.md](20-b9-windows-desktop.md) | B9 Windows 데스크톱 점검(맥북 krill 원격 창, CI Windows 시험·설치본) |
 | [21-c1-cli-tickets.md](21-c1-cli-tickets.md) | C1 krill 명령·스킬(티켓) 점검(Claude 실제 확인, Codex는 사용 한도로 미확인) |
 | [22-b10-cloudflare.md](22-b10-cloudflare.md) | B10 Cloudflare 공개 점검(Access JWT로 막은 전용 포트, cloudflared, 설정 칸) |
+| [23-c2-cli-lookup.md](23-c2-cli-lookup.md) | C2 krill 명령·스킬(기기·워크트리·세션 조회) 점검 |
 
 ## 고정 커밋
 
