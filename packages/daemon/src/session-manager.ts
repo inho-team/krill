@@ -244,8 +244,9 @@ export class SessionManager {
     const detach = () => void entry.viewers.delete(viewer)
     const missed = viewer.waiting!
     delete viewer.waiting
-    sink.snapshot(snapshot)
-    for (const event of missed) event(sink)
+    // 기다리는 사이에 세션이 닫혔어도 끝까지 알린다. 오류를 낸 화면에는 더 주지 않는다.
+    const events = [(s: SessionSink) => s.snapshot(snapshot), ...missed]
+    events.every((event) => this.deliver(entry, viewer, event))
     return detach
   }
 
@@ -439,16 +440,20 @@ export class SessionManager {
 
   private notify(entry: Entry, event: (sink: SessionSink) => void): void {
     for (const viewer of entry.viewers) {
-      if (viewer.waiting) {
-        viewer.waiting.push(event)
-        continue
-      }
-      try {
-        event(viewer.sink)
-      } catch (e) {
-        console.error(`화면 하나를 뗐다: ${(e as Error).name}`)
-        entry.viewers.delete(viewer)
-      }
+      if (viewer.waiting) viewer.waiting.push(event)
+      else this.deliver(entry, viewer, event)
+    }
+  }
+
+  /** 오류를 낸 화면은 뗀다. 다른 화면과 부른 쪽은 계속한다. */
+  private deliver(entry: Entry, viewer: Viewer, event: (sink: SessionSink) => void): boolean {
+    try {
+      event(viewer.sink)
+      return true
+    } catch (e) {
+      console.error(`화면 하나를 뗐다: ${(e as Error).name}`)
+      entry.viewers.delete(viewer)
+      return false
     }
   }
 

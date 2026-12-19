@@ -183,6 +183,28 @@ test('붙는 중에 닫혀도 화면은 끝을 안다', async ({ onTestFinished 
   expect(v.seen.exits).toHaveLength(1)
 })
 
+test('붙는 도중 오류를 낸 화면은 떼고, 부른 쪽은 멈추지 않는다', async ({ onTestFinished }) => {
+  const { manager, create } = await open(onTestFinished)
+  const s = await create()
+  for (const fail of ['snapshot', 'data'] as const) {
+    let calls = 0
+    const broken = viewer()
+    broken.sink[fail] = () => {
+      calls++
+      throw new Error('화면 오류')
+    }
+    // 스냅샷을 기다리는 사이에 출력이 오게 한다.
+    const attached = manager.attach(s.id, broken.sink)
+    manager.write(s.id, printLine('mid', '-1'))
+    await attached
+    const v = viewer()
+    await manager.attach(s.id, v.sink)
+    manager.write(s.id, printLine(fail, '-42'))
+    await waitFor(() => expect(v.seen.text).toContain(`${fail}-42`))
+    expect(calls).toBe(1)
+  }
+})
+
 test('한 화면이 오류를 내도 다른 화면은 계속 받는다', async ({ onTestFinished }) => {
   const { manager, create } = await open(onTestFinished)
   const s = await create()
