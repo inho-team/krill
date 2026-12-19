@@ -1,23 +1,6 @@
-import type { ClientMessage, ServerMessage } from '@krill/protocol'
 import { expect, onTestFinished, test, vi } from 'vitest'
-import WebSocket from 'ws'
 import { fakeDaemon } from './fake-daemon.js'
-import { startTestServer, TOKEN } from './helpers.js'
-
-type Msg<T extends ServerMessage['type']> = Extract<ServerMessage, { type: T }>
-type Bare<M = ClientMessage> = M extends { v: 1 } ? Omit<M, 'v'> : never
-
-async function screen(url: string) {
-  const ws = new WebSocket(`${url.replace('http', 'ws')}/api/v1/ws?token=${TOKEN}`, { origin: url })
-  const got: ServerMessage[] = []
-  ws.on('message', (raw) => got.push(JSON.parse(String(raw)) as ServerMessage))
-  await new Promise((ok, fail) => ws.once('open', ok).once('error', fail))
-  return {
-    ws,
-    send: (m: Bare) => ws.send(JSON.stringify({ v: 1, ...m })),
-    ofType: <T extends ServerMessage['type']>(type: T) => got.filter((m): m is Msg<T> => m.type === type),
-  }
-}
+import { screen, startTestServer } from './helpers.js'
 
 test('데스크톱과 폰이 같은 krill 터미널을 함께 쓰고, 폰이 떠나면 크기가 돌아온다', async () => {
   const daemon = await fakeDaemon()
