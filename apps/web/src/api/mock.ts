@@ -1,4 +1,13 @@
-import type { AgentItem, AgentSummary, ClientMessage, HostSummary, ServerMessage, TreeRepo } from '@krill/protocol'
+import type {
+  AgentItem,
+  AgentSummary,
+  ClientMessage,
+  DeviceSummary,
+  HostSummary,
+  RemoteStatus,
+  ServerMessage,
+  TreeRepo,
+} from '@krill/protocol'
 import type { KrillClient } from './client.js'
 
 // 화면 확인용 가짜 서버(?mock=1). 시안 비교 캡처에 쓰는 예시 데이터.
@@ -92,9 +101,18 @@ const conversation: AgentItem[] = [
   },
 ]
 
-export function createMockClient(): KrillClient {
+/** device=true면 등록한 폰처럼 보인다(?mock=1&device=1). */
+export function createMockClient(device = false): KrillClient {
   const listeners = new Set<(m: ServerMessage) => void>()
   let n = 10
+  let remote: RemoteStatus = {
+    enabled: true,
+    url: 'https://krill-mac.example.ts.net:47843',
+    tailscale: 'ok',
+    keepPhoneSize: false,
+    restoreMinutes: 5,
+  }
+  let devices: DeviceSummary[] = [{ id: 'd1', name: 'iPhone', createdAt: 1, lastSeenAt: 1 }]
   const emit = (m: ServerMessage) => setTimeout(() => listeners.forEach((l) => l(m)), 0)
   return {
     listHosts: async () => hosts,
@@ -135,6 +153,18 @@ export function createMockClient(): KrillClient {
         })
       if (m.type === 'terminal.open')
         emit({ v: 1, type: 'terminal.opened', reqId: m.reqId, hostId: m.hostId, terminalId: `t${++n}` })
+      if (m.type === 'terminal.attach' && m.phone)
+        emit({
+          v: 1,
+          type: 'terminal.fit',
+          hostId: m.hostId,
+          terminalId: m.terminalId,
+          mode: 'phone',
+          cols: m.cols,
+          rows: m.rows,
+        })
+      if (m.type === 'terminal.restore')
+        emit({ v: 1, type: 'terminal.fit', hostId: m.hostId, terminalId: m.terminalId, mode: 'desktop' })
       if (m.type === 'terminal.attach')
         emit({
           v: 1,
@@ -160,5 +190,20 @@ export function createMockClient(): KrillClient {
     },
     // 가짜 서버는 끊기지 않는다.
     onReconnect: () => () => {},
+    whoami: async () =>
+      device ? { kind: 'device', deviceName: 'iPhone', keepPhoneSize: false, restoreMinutes: 5 } : { kind: 'local' },
+    remote: {
+      status: async () => remote,
+      patch: async (p) => (remote = { ...remote, ...p }),
+      code: async () => ({
+        code: 'ABCD2345',
+        expiresAt: Date.now() + 300_000,
+        url: `${remote.url}/pair?code=ABCD2345`,
+      }),
+      devices: async () => devices,
+      revoke: async (id) => {
+        devices = devices.filter((d) => d.id !== id)
+      },
+    },
   }
 }

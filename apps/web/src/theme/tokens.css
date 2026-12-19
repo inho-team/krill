@@ -146,3 +146,8 @@ body {
 .hover-plus:focus-visible {
   opacity: 1;
 }
+
+/* 모바일 섹션 라벨은 대소문자 그대로(5.0절). */
+[data-layout='mobile'] .lbl {
+  text-transform: none;
+}

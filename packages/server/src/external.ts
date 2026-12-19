@@ -147,7 +147,14 @@ export class ExternalAccess {
         })
       },
     })
-    app.get('/api/v1/whoami', (c) => c.json({ kind: 'device', deviceName: this.device(c)!.name } satisfies WhoAmI))
+    app.get('/api/v1/whoami', (c) =>
+      c.json({
+        kind: 'device',
+        deviceName: this.device(c)!.name,
+        keepPhoneSize: this.opts.store.getSetting('keepPhoneSize', false),
+        restoreMinutes: this.opts.store.getSetting('restoreMinutes', 5),
+      } satisfies WhoAmI),
+    )
     if (this.opts.webRoot) {
       app.use('/*', serveStatic({ root: this.opts.webRoot }))
       app.get('*', serveStatic({ root: this.opts.webRoot, path: 'index.html' }))

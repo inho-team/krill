@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import type { AgentStatus } from '@krill/protocol'
+import type { AgentStatus, WhoAmI } from '@krill/protocol'
 import { useKrill, type KrillStore, type Tab } from './api/store.js'
 import { AgentsPanel } from './chrome/AgentsPanel.js'
 import { AddHostDialog } from './chrome/AddHostDialog.js'
@@ -7,6 +7,7 @@ import { NoHosts } from './chrome/EmptyState.js'
 import { Header } from './chrome/Header.js'
 import { Notices } from './chrome/Notices.js'
 import { NextBundle, PanelTabs } from './chrome/PanelTabs.js'
+import { RemoteDialog } from './chrome/RemoteDialog.js'
 import { SpacesTree } from './chrome/SpacesTree.js'
 import { StatusBar } from './chrome/StatusBar.js'
 import { TabRow } from './chrome/TabRow.js'
@@ -18,10 +19,12 @@ export type AppProps = {
   version: string
   /** 탭 본문(터미널 분할 보기). 시험에서는 xterm 없이 바꿔 끼운다. */
   renderTab?: (tab: Tab, active: boolean) => ReactNode
+  /** 등록한 기기(넓은 화면 태블릿 등)에서는 폰 접속 설정을 열지 않는다(로컬 창 API만 있다). */
+  who?: WhoAmI
 }
 
 /** 데스크톱 골격(4.0.1절): 헤더 48 · 왼쪽 260 · 가운데 · 오른쪽 340 · 상태 표시줄 30. */
-export function App({ store, version, renderTab }: AppProps) {
+export function App({ store, version, renderTab, who }: AppProps) {
   const { t } = useI18n()
   const hosts = useKrill(store, (s) => s.hosts)
   const trees = useKrill(store, (s) => s.trees)
@@ -34,6 +37,9 @@ export function App({ store, version, renderTab }: AppProps) {
   const [leftTab, setLeftTab] = useState<'agents' | 'spaces'>('spaces')
   const [rightTab, setRightTab] = useState<'tickets' | 'files' | 'git'>('tickets')
   const [adding, setAdding] = useState(false)
+  const [remoteOpen, setRemoteOpen] = useState(false)
+  const openSettings = () =>
+    who?.kind === 'device' ? store.notify(new Error(t('next.settings'))) : setRemoteOpen(true)
   const [menuOpen, setMenuOpen] = useState(false)
   const closeMenu = useCallback(() => setMenuOpen(false), [])
   const [ctx, setCtx] = useState<{ tab: Tab; x: number; y: number } | null>(null)
@@ -52,7 +58,7 @@ export function App({ store, version, renderTab }: AppProps) {
   useEffect(() =>
     window.krill?.onCommand?.((cmd) => {
       if (cmd === 'new-terminal') return newTerminal()
-      if (cmd === 'settings') return store.notify(new Error(t('next.settings')))
+      if (cmd === 'settings') return openSettings()
       const active = store.get().activeTabId
       if (active) store.closeTab(active)
       else window.close()
@@ -120,7 +126,7 @@ export function App({ store, version, renderTab }: AppProps) {
         fontSize: 13,
       }}
     >
-      <Header needsYou={needsYou} onSettings={() => store.notify(new Error(t('next.settings')))} />
+      <Header needsYou={needsYou} onSettings={openSettings} />
       <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
         <aside
           data-region="left"
@@ -276,6 +282,7 @@ export function App({ store, version, renderTab }: AppProps) {
           onConnectLocal={() => store.addLocalHost(localName)}
         />
       )}
+      {remoteOpen && <RemoteDialog remote={store.client.remote} onClose={() => setRemoteOpen(false)} />}
       {ctx && (
         <TabContextMenu
           x={ctx.x}

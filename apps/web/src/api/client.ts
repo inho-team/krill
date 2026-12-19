@@ -1,4 +1,15 @@
-import type { ApiError, ClientMessage, HostSummary, ServerMessage, TreeRepo } from '@krill/protocol'
+import type {
+  ApiError,
+  ClientMessage,
+  DeviceSummary,
+  HostSummary,
+  PairCode,
+  RemoteSettingsPatch,
+  RemoteStatus,
+  ServerMessage,
+  TreeRepo,
+  WhoAmI,
+} from '@krill/protocol'
 
 /** 화면이 krill 서버와 주고받는 길. 화면은 orca 형식을 모른다. */
 export interface KrillClient {
@@ -11,6 +22,16 @@ export interface KrillClient {
   onMessage(listener: (message: ServerMessage) => void): () => void
   /** 서버 WebSocket이 끊겼다가 다시 열렸을 때(서버의 새 세션에는 붙은 터미널이 없다). */
   onReconnect(cb: () => void): () => void
+  /** 이 화면이 맥북 창(local)인지 등록한 기기(device)인지. */
+  whoami(): Promise<WhoAmI>
+  /** 외부 접속 설정(로컬 화면만 쓴다). */
+  remote: {
+    status(): Promise<RemoteStatus>
+    patch(p: RemoteSettingsPatch): Promise<RemoteStatus>
+    code(): Promise<PairCode>
+    devices(): Promise<DeviceSummary[]>
+    revoke(id: string): Promise<void>
+  }
 }
 
 export class ApiFailure extends Error {
@@ -36,6 +57,28 @@ export function sessionToken(): string {
   return window.krill?.sessionToken ?? new URLSearchParams(location.search).get('token') ?? ''
 }
 
+/** 폰이 등록 코드로 기기를 등록한다. 서버가 기기 쿠키를 심는다. */
+export async function claimDevice(code: string, name: string, base = location.origin): Promise<WhoAmI> {
+  const r = await fetch(`${base}/api/v1/pair`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ code, name }),
+  })
+  const body = (await r.json()) as unknown
+  if (!r.ok) throw new ApiFailure(body as ApiError)
+  return body as WhoAmI
+}
+
+/** 쿠키로 이미 등록한 기기인지 묻는다(등록 전이면 undefined). */
+export async function deviceWhoami(base = location.origin): Promise<WhoAmI | undefined> {
+  const r = await fetch(`${base}/api/v1/whoami`, { credentials: 'same-origin' })
+  return r.ok ? ((await r.json()) as WhoAmI) : undefined
+}
+
+/**
+ * 세션 토큰이 있으면 맥북 창(Bearer·?token), 없으면 등록한 기기(쿠키)로 서버에 붙는다.
+ */
 export function createHttpClient(base = location.origin, token = sessionToken()): KrillClient {
   const listeners = new Set<(m: ServerMessage) => void>()
   const reconnects = new Set<() => void>()
@@ -45,7 +88,8 @@ export function createHttpClient(base = location.origin, token = sessionToken())
   let retry = 0
 
   const connect = () => {
-    ws = new WebSocket(`${base.replace(/^http/, 'ws')}/api/v1/ws?token=${encodeURIComponent(token)}`)
+    const query = token ? `?token=${encodeURIComponent(token)}` : ''
+    ws = new WebSocket(`${base.replace(/^http/, 'ws')}/api/v1/ws${query}`)
     ws.onopen = () => {
       retry = 0
       for (const m of queue.splice(0)) ws?.send(m)
@@ -66,7 +110,12 @@ export function createHttpClient(base = location.origin, token = sessionToken())
   const call = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
     const r = await fetch(`${base}${path}`, {
       ...init,
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', ...init.headers },
+      credentials: 'same-origin',
+      headers: {
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+        'content-type': 'application/json',
+        ...init.headers,
+      },
     })
     const body = (await r.json()) as unknown
     if (!r.ok) throw new ApiFailure(body as ApiError)
@@ -94,6 +143,16 @@ export function createHttpClient(base = location.origin, token = sessionToken())
     onReconnect: (cb) => {
       reconnects.add(cb)
       return () => reconnects.delete(cb)
+    },
+    whoami: () => call('/api/v1/whoami'),
+    remote: {
+      status: () => call('/api/v1/remote'),
+      patch: (p) => call('/api/v1/remote', { method: 'PATCH', body: JSON.stringify(p) }),
+      code: () => call('/api/v1/remote/code', { method: 'POST' }),
+      devices: () => call('/api/v1/devices'),
+      revoke: async (id) => {
+        await call(`/api/v1/devices/${encodeURIComponent(id)}`, { method: 'DELETE' })
+      },
     },
   }
 }

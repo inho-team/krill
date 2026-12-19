@@ -1,4 +1,4 @@
-import { act, render } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, test } from 'vitest'
 import { App } from '../src/App.js'
 import { createKrillStore } from '../src/api/store.js'
@@ -51,8 +51,14 @@ test('menu close-tab closes the active tab', async () => {
   expect(store.get().tabs.map((t) => (t.kind === 'terminal' ? t.panes[0]!.title : t.title))).toEqual(['a'])
 })
 
-test('menu settings shows the next-bundle notice', async () => {
-  const { store } = await setup()
+test('menu settings opens phone access settings', async () => {
+  await setup()
   act(() => fire!('settings'))
-  expect(store.get().notices.at(-1)?.message).toBe('Settings are not built yet.')
+  expect(screen.getByRole('dialog', { name: 'Phone access' })).toBeTruthy()
+  await act(() => new Promise((r) => setTimeout(r, 0)))
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+  expect(screen.queryByRole('dialog', { name: 'Phone access' })).toBeNull()
+  // 헤더 ⚙도 같은 대화상자를 연다.
+  fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+  expect(screen.getByRole('dialog', { name: 'Phone access' })).toBeTruthy()
 })

@@ -1,0 +1,118 @@
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { expect, test, vi } from 'vitest'
+import { createKrillStore } from '../src/api/store.js'
+import { I18nProvider } from '../src/i18n/index.js'
+import { PairScreen } from '../src/mobile/PairScreen.js'
+import { SessionScreen } from '../src/mobile/SessionScreen.js'
+import { ShortcutKeys, useKeyLatch } from '../src/mobile/ShortcutKeys.js'
+import { SpacesScreen } from '../src/mobile/SpacesScreen.js'
+import { connectedHost, fakeClient, sampleTree, summary } from './fake-client.js'
+
+const flush = () => act(() => new Promise((r) => setTimeout(r, 0)))
+
+async function setup() {
+  const fake = fakeClient({ hosts: [connectedHost()], trees: { h1: sampleTree } })
+  const store = createKrillStore(fake.client)
+  store.start()
+  await flush()
+  act(() =>
+    fake.emit({
+      v: 1,
+      type: 'agents.changed',
+      hostId: 'h1',
+      sessions: [summary({ status: 'attention', title: 'Fix the build' })],
+      available: ['claude'],
+    }),
+  )
+  return { fake, store }
+}
+
+test('spaces screen lists worktrees with sessions', async () => {
+  const { store } = await setup()
+  const onOpen = vi.fn()
+  render(
+    <I18nProvider lang="en">
+      <SpacesScreen store={store} onOpen={onOpen} onNewTab={() => {}} onSettings={() => {}} />
+    </I18nProvider>,
+  )
+  expect(screen.getByRole('heading', { name: 'Spaces' })).toBeTruthy()
+  expect(screen.getByText('krill')).toBeTruthy()
+  expect(screen.getByText('feat/desktop-tabs')).toBeTruthy()
+  // 도움 필요 묶음과 워크트리 아래 두 곳에 보인다.
+  expect(screen.getAllByText('Fix the build')).toHaveLength(2)
+  fireEvent.click(screen.getByRole('button', { name: /zsh/ }))
+  expect(store.get().tabs[0]).toMatchObject({ kind: 'terminal', panes: [{ terminalId: 'term-1' }] })
+  expect(onOpen).toHaveBeenCalled()
+  fireEvent.click(screen.getAllByRole('button', { name: /Fix the build/ })[0]!)
+  expect(store.get().tabs[1]).toMatchObject({ kind: 'agent', sessionId: 's1' })
+})
+
+test('session screen tab strip switches tabs', async () => {
+  const { store } = await setup()
+  act(() => {
+    store.attachTerminal('h1', 'term-1', 'zsh')
+    store.attachAgent('h1', 's1')
+  })
+  const onBack = vi.fn()
+  render(
+    <I18nProvider lang="en">
+      <SessionScreen store={store} onBack={onBack} renderTab={(tab) => <div>body:{tab.id}</div>} onNewTab={() => {}} />
+    </I18nProvider>,
+  )
+  const tabs = screen.getAllByRole('tab')
+  expect(tabs).toHaveLength(2)
+  expect(tabs[1]!.getAttribute('aria-selected')).toBe('true')
+  // 부제는 기기 / 워크트리.
+  expect(screen.getByText('MacBook / main')).toBeTruthy()
+  fireEvent.click(tabs[0]!)
+  expect(store.get().activeTabId).toBe(store.get().tabs[0]!.id)
+  expect(screen.getAllByRole('tab')[0]!.getAttribute('aria-selected')).toBe('true')
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+  expect(onBack).toHaveBeenCalled()
+})
+
+test('shortcut keys send escape and ctrl sequences', () => {
+  const sent: string[] = []
+  function Harness() {
+    const latch = useKeyLatch()
+    return (
+      <>
+        <ShortcutKeys latch={latch} onSend={(d) => sent.push(d)} />
+        <button onClick={() => sent.push(latch.apply('c'))}>type-c</button>
+      </>
+    )
+  }
+  render(
+    <I18nProvider lang="en">
+      <Harness />
+    </I18nProvider>,
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'esc' }))
+  fireEvent.click(screen.getByRole('button', { name: 'ctrl' }))
+  expect(screen.getByRole('button', { name: 'ctrl' }).getAttribute('aria-pressed')).toBe('true')
+  fireEvent.click(screen.getByRole('button', { name: 'type-c' }))
+  // ctrl은 한 번만 걸린다.
+  fireEvent.click(screen.getByRole('button', { name: 'type-c' }))
+  fireEvent.click(screen.getByRole('button', { name: 'alt' }))
+  fireEvent.click(screen.getByRole('button', { name: 'type-c' }))
+  fireEvent.click(screen.getByRole('button', { name: '↑' }))
+  fireEvent.click(screen.getByRole('button', { name: 'tab' }))
+  fireEvent.click(screen.getByRole('button', { name: '⏎' }))
+  expect(sent).toEqual(['\x1b', '\x03', 'c', '\x1bc', '\x1b[A', '\t', '\r'])
+})
+
+test('pair screen claims code and enters app', async () => {
+  const claim = vi.fn(async () => ({ kind: 'device' as const, deviceName: 'iPhone' }))
+  const onDone = vi.fn()
+  render(
+    <I18nProvider lang="en">
+      <PairScreen code="ABCD2345" claim={claim} onDone={onDone} />
+    </I18nProvider>,
+  )
+  expect((screen.getByLabelText('Code') as HTMLInputElement).value).toBe('ABCD2345')
+  fireEvent.change(screen.getByLabelText('Name of this phone'), { target: { value: 'iPhone' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Add this phone' }))
+  await flush()
+  expect(claim).toHaveBeenCalledWith('ABCD2345', 'iPhone')
+  expect(onDone).toHaveBeenCalledWith({ kind: 'device', deviceName: 'iPhone' })
+})

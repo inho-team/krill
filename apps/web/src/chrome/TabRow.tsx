@@ -11,13 +11,13 @@ export function tabTitle(tab: Tab): string {
 const tabHost = (tab: Tab) => (tab.kind === 'agent' ? tab.hostId : (tab.panes[0]?.hostId ?? ''))
 
 /** 에이전트 탭 점 색: 도움 필요는 빨강, 일하는 중은 강조색, 나머지는 점 없음. */
-function dotColor(status: AgentStatus | undefined): string | undefined {
+export function dotColor(status: AgentStatus | undefined): string | undefined {
   if (status === 'attention') return '#F2685E'
   if (status === 'working') return 'var(--accent)'
   return undefined
 }
 
-const TabIcon = ({ tab, size }: { tab: Tab; size: number }) =>
+export const TabIcon = ({ tab, size }: { tab: Tab; size: number }) =>
   tab.kind === 'agent' ? <AgentIcon size={size} /> : <TerminalIcon size={size} />
 
 type Props = {

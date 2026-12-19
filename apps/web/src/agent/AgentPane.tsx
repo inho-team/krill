@@ -8,7 +8,18 @@ import { engineOf } from './EngineMark.js'
 import { ModelMenu } from './ModelMenu.js'
 
 /** 에이전트 탭 본문(01-design-mockup 4.2절): 가운데 760 대화 목록 + 컴포저. */
-export function AgentPane({ store, tab, active }: { store: KrillStore; tab: AgentTab; active: boolean }) {
+export function AgentPane({
+  store,
+  tab,
+  active,
+  mobile = false,
+}: {
+  store: KrillStore
+  tab: AgentTab
+  active: boolean
+  /** 모바일 화면(5.3절): padding 16, 간격 14, 14px. */
+  mobile?: boolean
+}) {
   const { t } = useI18n()
   const [view, setView] = useState<AgentView>({ items: [], working: false })
   const [ended, setEnded] = useState<string | undefined>()
@@ -95,11 +106,12 @@ export function AgentPane({ store, tab, active }: { store: KrillStore; tab: Agen
           style={{
             maxWidth: 760,
             margin: '0 auto',
-            padding: 24,
+            padding: mobile ? 16 : 24,
             boxSizing: 'border-box',
             display: 'flex',
             flexDirection: 'column',
-            gap: 16,
+            gap: mobile ? 14 : 16,
+            fontSize: mobile ? 14 : undefined,
           }}
         >
           {view.items.length === 0 && tab.pendingText === undefined && (
@@ -114,6 +126,7 @@ export function AgentPane({ store, tab, active }: { store: KrillStore; tab: Agen
                 : view.items
             }
             agent={tab.agent}
+            mobile={mobile}
             onApprove={(itemId, revision, optionId) => store.approve(tab.id, itemId, revision, optionId)}
           />
           {ended && ended !== 'end' && (

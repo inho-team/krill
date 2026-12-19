@@ -19,7 +19,13 @@ export type PairCode = { code: string; expiresAt: number; url?: string }
 export type DeviceSummary = { id: string; name: string; createdAt: number; lastSeenAt?: number }
 
 /** 이 화면이 누구인가: 로컬(맥북 창) 또는 등록한 기기. */
-export type WhoAmI = { kind: 'local' | 'device'; deviceName?: string }
+export type WhoAmI = {
+  kind: 'local' | 'device'
+  deviceName?: string
+  /** 기기에만: 폰 크기 터미널을 떠난 뒤 복원까지(분)와 유지 설정. 화면의 안내 문구에 쓴다. */
+  keepPhoneSize?: boolean
+  restoreMinutes?: number
+}
 
 export const RemoteSettingsPatch = z
   .object({

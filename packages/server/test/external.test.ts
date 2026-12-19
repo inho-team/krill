@@ -97,6 +97,8 @@ test('claim sets httpOnly secure cookie and device can use api', async () => {
   expect(await (await fetch(`${ext}/api/v1/whoami`, { headers: { cookie } })).json()).toEqual({
     kind: 'device',
     deviceName: 'iPhone',
+    keepPhoneSize: false,
+    restoreMinutes: 5,
   })
   expect(await (await t.local('/api/v1/whoami')).json()).toEqual({ kind: 'local' })
   // 원격 설정·기기 관리는 로컬 창에서만 한다.

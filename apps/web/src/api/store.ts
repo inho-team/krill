@@ -28,6 +28,8 @@ export type Notice = { id: string; message: string; orcaMethod?: string }
 export type WorktreeRef = { hostId: string; worktreeId: string }
 /** 터미널 화면(xterm)이 받는 쪽. */
 export type PaneSink = { reset(): void; write(data: string): void; ended(reason: string): void }
+/** 폰 크기로 맞춘 터미널(데스크톱 화면에 띠로 보인다). */
+export type PaneFit = { mode: 'phone'; cols?: number; rows?: number; restoreAt?: number }
 export type PaneSession = { input(data: string): void; resize(cols: number, rows: number): void; dispose(): void }
 const paneKey = (p: { hostId: string; terminalId: string }) => `${p.hostId}\u0000${p.terminalId}`
 
@@ -42,6 +44,8 @@ export type KrillState = {
   agents: Record<string, AgentSummary[]>
   /** 기기마다 쓸 수 있는 에이전트 id. */
   agentsAvailable: Record<string, string[]>
+  /** 폰 크기로 맞춘 터미널(paneKey → 상태). 데스크톱 크기로 돌아오면 지운다. */
+  fits: Record<string, PaneFit>
 }
 
 let seq = 0
@@ -52,7 +56,7 @@ const newId = (p: string) => `${p}-${++seq}`
 const REATTACH_DELAYS = [1000, 2000, 5000, 10000, 30000]
 
 export function createKrillStore(client: KrillClient) {
-  let state: KrillState = { hosts: [], trees: {}, tabs: [], notices: [], agents: {}, agentsAvailable: {} }
+  let state: KrillState = { hosts: [], trees: {}, tabs: [], notices: [], agents: {}, agentsAvailable: {}, fits: {} }
   const listeners = new Set<() => void>()
   const set = (patch: Partial<KrillState>) => {
     state = { ...state, ...patch }
@@ -120,6 +124,20 @@ export function createKrillStore(client: KrillClient) {
           tabs: syncAgentTitles(state.tabs, m.hostId, m.sessions),
         })
         break
+      case 'terminal.fit': {
+        const key = paneKey(m)
+        const fits = { ...state.fits }
+        if (m.mode === 'phone')
+          fits[key] = {
+            mode: 'phone',
+            ...(m.cols !== undefined ? { cols: m.cols } : {}),
+            ...(m.rows !== undefined ? { rows: m.rows } : {}),
+            ...(m.restoreAt !== undefined ? { restoreAt: m.restoreAt } : {}),
+          }
+        else delete fits[key]
+        set({ fits })
+        break
+      }
       case 'agent.created':
       case 'agent.optionsResult':
       case 'agent.terminalOpened':
@@ -232,6 +250,7 @@ export function createKrillStore(client: KrillClient) {
       pane: Pick<Pane, 'hostId' | 'terminalId'>,
       size: { cols: number; rows: number },
       sink: PaneSink,
+      opts: { phone?: boolean } = {},
     ): PaneSession => {
       const key = paneKey(pane)
       const ref = { hostId: pane.hostId, terminalId: pane.terminalId }
@@ -245,7 +264,15 @@ export function createKrillStore(client: KrillClient) {
       const attach = () => {
         clearTimeout(retryTimer)
         retryTimer = undefined
-        client.send({ v: 1, type: 'terminal.attach', reqId: newId('req'), ...ref, cols, rows })
+        client.send({
+          v: 1,
+          type: 'terminal.attach',
+          reqId: newId('req'),
+          ...ref,
+          cols,
+          rows,
+          ...(opts.phone ? { phone: true as const } : {}),
+        })
       }
       // 서버 WebSocket이 다시 열리면 새 서버 세션에는 붙은 터미널이 없다.
       const offReconnect = client.onReconnect(() => {
@@ -304,6 +331,11 @@ export function createKrillStore(client: KrillClient) {
       attach()
       return session
     },
+    /** 폰 크기로 맞춘 터미널 상태(없으면 데스크톱 크기). */
+    fitOf: (hostId: string, terminalId: string): PaneFit | undefined => state.fits[paneKey({ hostId, terminalId })],
+    /** 폰 크기로 맞춘 터미널을 지금 데스크톱 크기로 되돌린다. */
+    restoreTerminal: (ref: Pick<Pane, 'hostId' | 'terminalId'>) =>
+      client.send({ v: 1, type: 'terminal.restore', hostId: ref.hostId, terminalId: ref.terminalId }),
     /** 탭을 닫으면 krill 화면에서만 빠진다(orca 터미널은 그대로). 붙어 있던 칸은 detach만 보낸다. */
     closeTab: (tabId: string) => {
       const closing = state.tabs.find((t) => t.id === tabId)

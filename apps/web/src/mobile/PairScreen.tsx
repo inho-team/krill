@@ -1,0 +1,108 @@
+import type { WhoAmI } from '@krill/protocol'
+import { useState } from 'react'
+import { ApiFailure } from '../api/client.js'
+import { useI18n } from '../i18n/index.js'
+
+type Props = {
+  /** 링크(/pair?code=)로 열었을 때 채워 둘 코드. */
+  code?: string
+  claim(code: string, name: string): Promise<WhoAmI>
+  onDone(who: WhoAmI): void
+}
+
+const CODE = /^[A-HJ-NP-Z2-9]{8}$/
+
+/** 폰 등록 화면. 맥 krill이 낸 일회용 코드와 이 폰 이름을 보내면 서버가 기기 쿠키를 심는다. */
+export function PairScreen({ code: initial = '', claim, onDone }: Props) {
+  const { t } = useI18n()
+  const [code, setCode] = useState(initial.toUpperCase())
+  const [name, setName] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string>()
+  const ready = CODE.test(code) && name.trim().length > 0
+  const input = {
+    height: 48,
+    padding: '0 14px',
+    borderRadius: 10,
+    border: '1px solid var(--line2)',
+    background: 'var(--surface)',
+    color: 'var(--text)',
+    fontSize: 16,
+    outline: 'none',
+  } as const
+  return (
+    <div
+      className="kr"
+      style={{
+        minHeight: '100dvh',
+        boxSizing: 'border-box',
+        padding: '48px 20px 24px',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 18,
+        background: 'var(--bg)',
+        color: 'var(--text)',
+        fontFamily: "Inter, 'Noto Sans KR', system-ui, sans-serif",
+        fontSize: 14,
+      }}
+    >
+      <img src="./krill-mark.svg" alt="krill logo" style={{ width: 36, height: 21, objectFit: 'contain' }} />
+      <h1 style={{ margin: 0, fontSize: 22, fontWeight: 600 }}>{t('pair.title')}</h1>
+      <p style={{ margin: 0, color: 'var(--text4)', lineHeight: 1.5 }}>
+        {initial ? t('pair.body') : t('pair.needCode')}
+      </p>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!ready || busy) return
+          setBusy(true)
+          setError(undefined)
+          claim(code, name.trim())
+            .then(onDone)
+            .catch((err: unknown) => setError(err instanceof ApiFailure ? err.error.message : (err as Error).message))
+            .finally(() => setBusy(false))
+        }}
+        style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
+      >
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text3)' }}>{t('pair.code')}</span>
+          <input
+            className="mono"
+            value={code}
+            onChange={(e) => setCode(e.target.value.toUpperCase().replace(/\s/g, ''))}
+            maxLength={8}
+            autoCapitalize="characters"
+            autoComplete="off"
+            style={{ ...input, letterSpacing: '.12em' }}
+          />
+        </label>
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text3)' }}>{t('pair.name')}</span>
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder={t('pair.namePlaceholder')}
+            maxLength={60}
+            style={input}
+          />
+        </label>
+        {error && <div style={{ color: 'var(--redtext)', fontSize: 13 }}>{error}</div>}
+        <button
+          type="submit"
+          disabled={!ready || busy}
+          style={{
+            height: 48,
+            borderRadius: 10,
+            background: 'var(--accent)',
+            color: '#1b1c1f',
+            fontSize: 15,
+            fontWeight: 600,
+            opacity: ready && !busy ? 1 : 0.5,
+          }}
+        >
+          {t('pair.submit')}
+        </button>
+      </form>
+    </div>
+  )
+}
