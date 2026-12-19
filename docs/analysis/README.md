@@ -28,6 +28,7 @@ krill을 처음부터 다시 설계하기 전에 사용자 시안과 참고 저�
 | [14-b2-git-files.md](14-b2-git-files.md) | B2 Git·Files 패널 점검(세 기기 적합성·e2e, orca에 없는 동작, 시안 대조) |
 | [15-b3-settings.md](15-b3-settings.md) | B3 설정 전체 점검(사용량 적합성·세 기기 e2e, 넣지 않은 시안 요소) |
 | [16-b4-teams.md](16-b4-teams.md) | B4 팀·Needs you 점검(팀원 세션 실제 e2e, 실측으로 고친 것) |
+| [17-b6-tickets.md](17-b6-tickets.md) | B6 티켓·칸반 점검(팀원에게 시키기 실제 e2e, 넣지 않은 시안 요소) |
 
 ## 고정 커밋
 

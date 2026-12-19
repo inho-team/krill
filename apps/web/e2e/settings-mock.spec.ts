@@ -55,7 +55,7 @@ test('status bar usage chips open Connected AI and the plug opens Daemons', asyn
 test('phone settings is a full screen with usage and theme', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/?mock=1&lang=en')
-  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
   await expect(page.getByRole('region', { name: 'MacBook' }).getByText('62%')).toBeVisible()
   await page.getByRole('button', { name: 'Light' }).click()

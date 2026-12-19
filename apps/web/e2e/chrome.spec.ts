@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test'
 // 시안은 content-box라 테두리 1px가 높이·너비 바깥에 붙는다(시안 실측 49/261/341/41/31).
 test('크롬 영역이 시안 크기와 같다', async ({ page }) => {
   await page.goto('/?mock=1&lang=en')
-  await expect(page.getByText('Mac mini')).toBeVisible()
+  await expect(page.getByText('Mac mini', { exact: true })).toBeVisible()
   const box = async (sel: string) => (await page.locator(sel).first().boundingBox())!
   expect((await box('header')).height).toBe(49)
   expect((await box('[data-region="left"]')).width).toBe(261)
