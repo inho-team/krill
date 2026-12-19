@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import type { AgentStatus, WhoAmI } from '@krill/protocol'
 import { useKrill, type KrillStore, type Tab } from './api/store.js'
 import { AgentsPanel } from './chrome/AgentsPanel.js'
+import { PersonPlusIcon } from './theme/icons.js'
 import { AddHostDialog } from './chrome/AddHostDialog.js'
 import { NoHosts } from './chrome/EmptyState.js'
 import { Header } from './chrome/Header.js'
@@ -99,6 +100,19 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   )
   const allSessions = useMemo(() => Object.values(agents).flat(), [agents])
   const needsYou = allSessions.filter((s) => s.status === 'attention').length
+  const teams = useKrill(store, (s) => s.teams)
+  const members = useKrill(store, (s) => s.members)
+  /** 팀원 설정 대화상자: 팀원 id, 새 팀원이면 'new'. */
+  const [editing, setEditing] = useState<string>()
+  const [newTeam, setNewTeam] = useState(false)
+  const openMember = (id: string) => {
+    if (store.openMember(id) === 'no-worktree') store.notify(new Error(t('menu.noWorktree')))
+  }
+  /** Needs you 알약: 나를 기다리는 첫 세션을 연다. */
+  const openNeedsYou = () => {
+    const s = allSessions.find((x) => x.status === 'attention')
+    if (s) store.attachAgent(s.hostId, s.sessionId)
+  }
   const running = useMemo(
     () =>
       allSessions
@@ -142,7 +156,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         fontSize: 13,
       }}
     >
-      <Header needsYou={needsYou} onSettings={() => openSettings()} />
+      <Header needsYou={needsYou} onNeedsYou={openNeedsYou} onSettings={() => openSettings()} />
       <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
         <aside
           data-region="left"
@@ -159,13 +173,40 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
         >
           <PanelTabs<'agents' | 'spaces'>
             tabs={[
-              { id: 'agents', label: t('left.agents'), count: allSessions.length },
+              { id: 'agents', label: t('left.agents'), count: members.length || allSessions.length },
               { id: 'spaces', label: t('left.spaces'), count: hosts.length },
             ]}
             active={leftTab}
             onPick={setLeftTab}
             right={
-              leftTab === 'spaces' ? (
+              leftTab === 'agents' ? (
+                <span style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                  <button
+                    aria-label={t('left.newTeam')}
+                    title={t('left.newTeam')}
+                    onClick={() => setNewTeam(true)}
+                    style={{
+                      width: 24,
+                      height: 24,
+                      borderRadius: 6,
+                      color: 'var(--muted)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <PersonPlusIcon size={15} />
+                  </button>
+                  <button
+                    aria-label={t('left.addMember')}
+                    title={t('left.addMember')}
+                    onClick={() => setEditing('new')}
+                    style={{ width: 24, height: 24, borderRadius: 6, color: 'var(--muted)', fontSize: 16 }}
+                  >
+                    +
+                  </button>
+                </span>
+              ) : leftTab === 'spaces' ? (
                 <span style={{ display: 'flex', alignItems: 'center' }}>
                   <button
                     aria-label={t('left.addSpace')}
@@ -180,7 +221,15 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
             }
           />
           {leftTab === 'agents' ? (
-            <AgentsPanel hosts={hosts} agents={agents} onAttach={store.attachAgent} />
+            <AgentsPanel
+              hosts={hosts}
+              agents={agents}
+              teams={teams}
+              members={members}
+              onAttach={store.attachAgent}
+              onMember={openMember}
+              onEditMember={setEditing}
+            />
           ) : hosts.length === 0 ? (
             <NoHosts onConnectLocal={() => void connectLocal()} onAdd={() => setAdding(true)} />
           ) : (

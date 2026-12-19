@@ -278,6 +278,19 @@ export const en = {
   'mobile.remoteCount': '{count} connected',
   'mobile.needsYouAlerts': 'Needs-you alerts',
   'mobile.alert80': 'Alert at 80% of limit',
+  'team.status.need': 'Needs you',
+  'team.status.work': 'In progress',
+  'team.status.done': 'Done',
+  'team.status.idle': 'Idle',
+  'team.otherSessions': 'Other sessions',
+  'team.notStarted': 'Not started',
+  'team.workflow': 'Team workflow',
+  'team.workflowOf': '{team} workflow',
+  'team.memberWorkflow': 'Agent workflow',
+  'team.memberSettings': 'Member settings',
+  'team.lead': 'Team lead',
+  'team.comingWithWorkflows': 'Coming with workflows',
+  'team.empty': 'No teams yet. Create a team, then add members.',
 } as const
 
 export type MessageKey = keyof typeof en

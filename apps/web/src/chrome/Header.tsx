@@ -2,7 +2,15 @@ import { useI18n } from '../i18n/index.js'
 import { GearIcon } from '../theme/icons.js'
 
 /** 헤더(h48, 4.0.2절). Needs you 알약은 0이면 숨긴다(B1a 판단, B1b에서 채움). */
-export function Header({ needsYou, onSettings }: { needsYou: number; onSettings(): void }) {
+export function Header({
+  needsYou,
+  onNeedsYou,
+  onSettings,
+}: {
+  needsYou: number
+  onNeedsYou?(): void
+  onSettings(): void
+}) {
   const { t } = useI18n()
   return (
     <header
@@ -24,7 +32,9 @@ export function Header({ needsYou, onSettings }: { needsYou: number; onSettings(
       </div>
       <div style={{ flex: 1 }} />
       {needsYou > 0 && (
-        <div
+        <button
+          aria-label={t('header.needsYou', { count: needsYou })}
+          onClick={onNeedsYou}
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -39,7 +49,7 @@ export function Header({ needsYou, onSettings }: { needsYou: number; onSettings(
         >
           <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#F2685E' }} />
           {t('header.needsYou', { count: needsYou })}
-        </div>
+        </button>
       )}
       <button
         aria-label={t('header.settings')}
