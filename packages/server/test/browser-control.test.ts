@@ -100,6 +100,19 @@ test('돌려주는 사이 다른 화면이 가져가면 그쪽이 조작한다',
   expect(view().remote).toBeUndefined()
 })
 
+test('로그인을 저장하는 사이 다른 화면이 가져가면 에이전트에게 넘기지 않는다', async () => {
+  const { agents, id, view, fake } = await rig()
+  await agents.take(id, true)
+  let saved = () => {}
+  fake.host.copyLogin = () => new Promise((r) => (saved = () => r(1)))
+  const back = agents.giveBack(id, 'example.com')
+  await agents.take(id)
+  saved()
+  await back
+  expect(view()).toMatchObject({ state: 'user' })
+  expect(fake.calls.at(-1)).toBe('driver user')
+})
+
 test('사용자가 조작하는 동안에는 주소와 제목도 에이전트에게 주지 않는다', async () => {
   const { agents, id } = await rig()
   expect(agents.space(id).pages[0]).toMatchObject({ title: '로그인' })

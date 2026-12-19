@@ -172,7 +172,7 @@ export function ScreenView({
     const r = e.currentTarget.getBoundingClientRect()
     return { x: ratio(e.clientX - r.left, r.width), y: ratio(e.clientY - r.top, r.height) }
   }
-  const onPointer = (phase: 'begin' | 'move' | 'end') => (e: PointerEvent<HTMLCanvasElement>) => {
+  const onPointer = (phase: 'begin' | 'move' | 'end' | 'cancel') => (e: PointerEvent<HTMLCanvasElement>) => {
     if (!on) {
       pointer.current = undefined
       return
@@ -185,7 +185,7 @@ export function ScreenView({
       if (!mobile) keys.current?.focus()
       keys.current?.clear()
     } else if (pointer.current !== e.pointerId) return
-    if (phase === 'end') pointer.current = undefined
+    if (phase === 'end' || phase === 'cancel') pointer.current = undefined
     e.preventDefault()
     send({ type: 'touch', phase, ...at(e) })
   }
@@ -241,7 +241,7 @@ export function ScreenView({
           onPointerDown={onPointer('begin')}
           onPointerMove={onPointer('move')}
           onPointerUp={onPointer('end')}
-          onPointerCancel={onPointer('end')}
+          onPointerCancel={onPointer('cancel')}
           onContextMenu={(e) => control && e.preventDefault()}
           onWheel={(e) => {
             const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? height : 1

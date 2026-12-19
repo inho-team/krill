@@ -83,7 +83,7 @@ const tap = () => {
   fireEvent.click(canvas())
 }
 const inputs = (c: FakeScreen) => c.sent.filter((m) => m.type !== 'size')
-const touch = (phase: 'begin' | 'end'): BrowserScreenInput => ({ type: 'touch', phase, x: 0.5, y: 0.25 })
+const touch = (phase: 'begin' | 'end' | 'cancel'): BrowserScreenInput => ({ type: 'touch', phase, x: 0.5, y: 0.25 })
 
 test('폰은 공간만 받고 내 탭은 만들지 않는다', async () => {
   const { store } = await rig(space())
@@ -228,6 +228,43 @@ test('새 창이 앞으로 오고 닫히면 돌아온다', async () => {
   push(mine({ pages: [page(1)] }))
   await wait()
   expect(fake.screens.at(-1)).toMatchObject({ pageId: 'sp_a-1-p1', closed: false })
+})
+
+test('다른 페이지에서 연 새 창이 닫히면 그 페이지로 돌아온다', async () => {
+  const last = { pageId: 'sp_a-1-p1' } as NonNullable<BrowserSpaceView['last']>
+  const { fake, push } = await rig(mine({ last, pages: [page(1), page(2)] }))
+  fireEvent.click(screen.getByRole('button', { name: '페이지 2' }))
+  push(mine({ last, pages: [page(1), page(2), page(3, { openerId: 'sp_a-1-p2' })] }))
+  await wait()
+  expect(fake.screens.at(-1)).toMatchObject({ pageId: 'sp_a-1-p3', closed: false })
+  push(mine({ last, pages: [page(1), page(2)] }))
+  await wait()
+  expect(fake.screens.at(-1)).toMatchObject({ pageId: 'sp_a-1-p2', closed: false })
+})
+
+test('자판을 연 채 새 창이 오거나 맥에서 가져가도 단추가 남는다', async () => {
+  const { push } = await rig(mine())
+  const typing = () => fireEvent.click(screen.getByRole('button', { name: '자판' }))
+  typing()
+  expect(screen.queryByRole('button', { name: '서하에게 돌려주기' })).toBeNull()
+  push(mine({ pages: [page(1), page(2, { openerId: 'sp_a-1-p1' })] }))
+  await wait()
+  expect(screen.getByRole('button', { name: '서하에게 돌려주기' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: '자판' }).getAttribute('aria-pressed')).toBe('false')
+  push(mine())
+  await wait()
+  typing()
+  push(space({ state: 'user', running: false }))
+  await wait()
+  expect(screen.getByRole('button', { name: '여기서 조작' })).toBeTruthy()
+})
+
+test('누르는 중에 시스템이 가로채면 누른 것을 취소한다', async () => {
+  const { fake } = await rig(mine())
+  const at = { pointerId: 1, button: 0, clientX: 180, clientY: 150 }
+  fireEvent.pointerDown(canvas(), at)
+  fireEvent.pointerCancel(canvas(), at)
+  expect(inputs(fake.screens[0]!)).toEqual([touch('begin'), touch('cancel')])
 })
 
 test('부탁 카드에서 이어받는다', async () => {

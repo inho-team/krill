@@ -2,6 +2,7 @@ import { BrowserAddress, BrowserAnswer, BrowserReturn, BrowserTake, type ApiErro
 import type { Context, Hono } from 'hono'
 import { BrowserError } from './browser-url.js'
 import type { BrowserAgents } from './browser-agent.js'
+import { spaceOf } from './browser-screen.js'
 import type { BrowserService } from './browser.js'
 import { toApiError } from './http.js'
 
@@ -15,6 +16,7 @@ export const BROWSER_STATUS: Record<BrowserError['code'], 400 | 404 | 409 | 503>
   run_ended: 409,
   denied: 409,
   request_gone: 409,
+  elsewhere: 409,
   bad_request: 400,
   browser_unavailable: 503,
 }
@@ -48,6 +50,7 @@ export function mountBrowserRoutes(
   /** 이 화면이 움직여도 되는 페이지. 폰에는 내 탭이 없는 것과 같다. */
   const pageId = (c: Context) => {
     if (phone && browser.isMine(id(c))) throw new BrowserError('page_closed', `닫혔거나 없는 페이지다: ${id(c)}`)
+    if (phone) agents.onlyRemote(spaceOf(id(c)))
     return id(c)
   }
   const pages = '/api/v1/browser/pages'
@@ -68,7 +71,10 @@ export function mountBrowserRoutes(
   app.post(`${spaces}/return`, async (c) => {
     const body = BrowserReturn.safeParse(await c.req.json().catch(() => ({})))
     if (!body.success) return c.json({ code: 'bad_request', message: '잘못된 요청이다.' } satisfies ApiError, 400)
-    return run(c, () => agents.giveBack(id(c), body.data.saveSite))
+    return run(c, () => {
+      if (phone) agents.onlyRemote(id(c))
+      return agents.giveBack(id(c), body.data.saveSite)
+    })
   })
   app.post(`${spaces}/answer`, async (c) => {
     const body = BrowserAnswer.safeParse(await c.req.json().catch(() => null))

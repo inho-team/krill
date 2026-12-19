@@ -264,4 +264,4 @@ export class BrowserScreens {
 }
 
 /** `sp_x-p1` → `sp_x`. 공간 id에도 `-`가 들어간다. */
-const spaceOf = (pageId: string) => pageId.slice(0, Math.max(0, pageId.lastIndexOf('-p')))
+export const spaceOf = (pageId: string) => pageId.slice(0, Math.max(0, pageId.lastIndexOf('-p')))

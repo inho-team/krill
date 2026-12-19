@@ -4,7 +4,7 @@ import { DeviceInput } from './device.js'
 const at = { x: z.number().min(0).max(1), y: z.number().min(0).max(1) }
 const side = z.number().int().min(200).max(2000)
 const step = z.number().min(-5000).max(5000)
-const [touch, , key] = DeviceInput.options
+const [, , key] = DeviceInput.options
 
 /**
  * 화면 → 서버(/api/v1/browser-ws). 자리는 화면의 비율(0..1)로 보낸다.
@@ -13,7 +13,8 @@ const [touch, , key] = DeviceInput.options
 export const BrowserScreenInput = z.discriminatedUnion('type', [
   /** 페이지를 보여 줄 칸의 크기. */
   z.object({ type: z.literal('size'), width: side, height: side }).strict(),
-  touch,
+  /** cancel: 누르던 것을 없던 일로 한다(폰의 시스템 동작이 가로챘을 때). */
+  z.object({ type: z.literal('touch'), phase: z.enum(['begin', 'move', 'end', 'cancel']), ...at }).strict(),
   z.object({ type: z.literal('wheel'), ...at, dx: step, dy: step }).strict(),
   z.object({ type: z.literal('text'), text: z.string().max(5000) }).strict(),
   key,

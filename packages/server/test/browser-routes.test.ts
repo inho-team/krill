@@ -168,6 +168,27 @@ test('폰은 공간을 원격으로 가져와 움직이고, 돌려주고, 답하
   expect(server.browser.snapshot().spaces).toEqual([])
 })
 
+test('맥에서 가져간 뒤 늦게 온 폰의 요청은 페이지도 제어권도 바꾸지 못한다', async () => {
+  const { server, fake, call } = await rig()
+  const { from } = await phone(call)
+  const { id } = server.browserAgents.create({ name: '조사' })
+  server.browser.openPage(id, 'example.com')
+  await from('POST', `${S}/${id}/take`, {})
+  await call('POST', `${S}/${id}/take`)
+  fake.calls.length = 0
+  const page = `${P}/${id}-p1`
+  for (const [path, body] of [
+    [`${page}/navigate`, { url: 'example.org' }],
+    [`${page}/back`],
+    [`${page}/reload`],
+    [`${S}/${id}/return`, {}],
+  ] as const)
+    expect(await from('POST', path, body)).toMatchObject({ status: 409, body: { code: 'elsewhere' } })
+  expect(fake.calls).toEqual([])
+  expect(server.browser.snapshot().spaces[0]).toMatchObject({ state: 'user' })
+  expect((await call('POST', `${page}/reload`)).status).toBe(200)
+})
+
 test('로컬 화면은 맥 창인지 일반 브라우저인지 알려 가져온다', async () => {
   const { server, call } = await rig()
   const { id } = server.browserAgents.create({ name: '조사' })

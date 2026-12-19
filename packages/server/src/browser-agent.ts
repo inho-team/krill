@@ -230,17 +230,25 @@ export class BrowserAgents {
     await this.control(s)
   }
 
+  /** 폰의 늦은 요청이 맥에서 하는 조작에 끼어들지 못하게 한다. */
+  onlyRemote(id: string): void {
+    if (this.spaces.get(id)?.state === 'user' && !this.remote(id))
+      throw new BrowserError('elsewhere', `다른 화면에서 조작 중인 공간이다: ${id}`)
+  }
+
   /** 사용자가 돌려준다. saveSite면 그 사이트의 로그인을 내 브라우저에 저장한다. */
   async giveBack(id: string, saveSite?: string): Promise<void> {
     const s = this.get(id)
     if (s.kept) throw new BrowserError('space_closed', '에이전트가 이미 일을 끝낸 공간이다.')
     if (s.state !== 'user') return
+    const who = s.operator
     if (saveSite !== undefined) {
       if (!this.opts.browser.pagesOf(id).some((p) => siteOf(p.url) === saveSite))
         throw new BrowserError('bad_request', `지금 열린 페이지의 사이트가 아니다: ${saveSite}`)
       await this.opts.browser.copyLogin(id, 'me', saveSite)
     }
-    if (this.spaces.get(id) !== s) return
+    // 저장하는 사이 다른 화면에서 가져갔으면 그쪽이 조작한다.
+    if (this.spaces.get(id) !== s || s.operator !== who) return
     // 먼저 창에서 떼고, 보호를 다시 건 다음에 에이전트가 움직이게 한다.
     s.operator = 'agent'
     this.opts.browser.setControl(id, 'agent')

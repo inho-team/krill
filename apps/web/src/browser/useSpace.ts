@@ -23,16 +23,26 @@ export function useSpace(store: KrillStore, tab: SpaceTab) {
   const mine = space?.state === 'user' && !!space.remote === remote
   const elsewhere = space?.state === 'user' && !mine
 
-  // 내가 조작하는 동안 열린 새 창(로그인 팝업 등)은 앞으로 온다.
-  const known = useRef<string[]>([])
+  // 내가 조작하는 동안 열린 새 창(로그인 팝업 등)은 앞으로 오고, 닫히면 그 창을 연 페이지로 돌아간다.
+  const known = useRef(new Map<string, string | undefined>())
+  const shown = useRef<string>(undefined)
   const ids = pages.map((p) => p.id).join(' ')
   useEffect(() => {
-    const fresh = pages.findLast((p) => p.openerId && !p.background && !known.current.includes(p.id))
-    if (mine && known.current.length && fresh) setPicked(fresh.id)
-    known.current = pages.map((p) => p.id)
+    const fresh = pages.findLast((p) => p.openerId && !p.background && !known.current.has(p.id))
+    if (mine && known.current.size && fresh) setPicked(fresh.id)
+    else if (shown.current && known.current.has(shown.current) && !pages.some((p) => p.id === shown.current)) {
+      let back = known.current.get(shown.current)
+      while (back && !pages.some((p) => p.id === back)) back = known.current.get(back)
+      if (back) setPicked(back)
+    }
+    known.current = new Map(pages.map((p) => [p.id, p.openerId]))
     // 페이지가 생기거나 사라질 때만 본다.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [ids, mine])
+  // 위의 효과가 바로 전에 보이던 페이지를 본 다음에 바꾼다.
+  useEffect(() => {
+    shown.current = page?.id
+  })
   useEffect(() => {
     if (!hint) return
     const timer = setTimeout(() => setHint(false), HINT_MS)

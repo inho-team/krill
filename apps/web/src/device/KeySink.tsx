@@ -112,6 +112,12 @@ export function KeySink({
     el.addEventListener('beforeinput', h)
     return () => el.removeEventListener('beforeinput', h)
   }, [])
+  // 초점이 있는 칸이 사라질 때는 blur가 오지 않는다. 자판이 열린 것으로 남지 않게 알린다.
+  const onTypingRef = useRef(onTyping)
+  useEffect(() => {
+    onTypingRef.current = onTyping
+  })
+  useEffect(() => () => onTypingRef.current?.(false), [])
   const onTyped = (e: React.FormEvent<HTMLTextAreaElement>) => {
     const ev = e.nativeEvent as InputEvent
     if (composing.current || ev.isComposing) return
