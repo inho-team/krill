@@ -1,4 +1,6 @@
 // 파일서버에서 돌릴 묶음(out/krill-d0-win.zip)을 만든다. 받은 파일의 코드는 여기서 실행하지 않는다.
+//   node scripts/pack-windows.mjs [orca-terminal-host.exe]
+// 스마트 앱 컨트롤이 켜진 PC에서는 직접 빌드한 호스트가 막힌다. orca 공식 릴리스의 서명본 경로를 넘긴다.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -54,7 +56,7 @@ mkdirSync(join(pack, 'bin'), { recursive: true })
 const temps = [1, 2].map(() => mkdtempSync(join(tmpdir(), 'krill-d0-pack-')))
 const [, conptyVersion] = await Promise.all([node(temps[0]), conpty(temps[1]), bundle(pack)])
 for (const t of temps) rmSync(t, { recursive: true })
-copyFileSync(join(root, 'out/host/win32/orca-terminal-host.exe'), join(pack, 'bin/orca-terminal-host.exe'))
+copyFileSync(process.argv[2] ?? join(root, 'out/host/win32/orca-terminal-host.exe'), join(pack, 'bin/orca-terminal-host.exe'))
 copyFileSync(join(root, 'NOTICE.md'), join(pack, 'NOTICE.md'))
 
 const names = readdirSync(pack, { recursive: true, withFileTypes: true })

@@ -3,10 +3,11 @@ import { appendFileSync, readFileSync, renameSync, writeFileSync } from 'node:fs
 import { join } from 'node:path'
 import xterm from '@xterm/headless'
 import type { Terminal as HeadlessTerminal } from '@xterm/headless'
-import { HostClient } from './host-client.js'
+import { HostClient, HostRefused } from './host-client.js'
 import { startHost } from './host-process.js'
+import { matchSession } from './match-session.js'
 import { resumeFrom } from './resume.js'
-import { stripStartupDa1 } from './startup-da1.js'
+import { StartupDa1 } from './startup-da1.js'
 
 export type Session = {
   id: string
@@ -17,8 +18,8 @@ export type Session = {
   gap: boolean
   systemConpty?: boolean
 }
-type Saved = { id: string; ptyId: number; pid: number; cols: number; rows: number }
-type Entry = Saved & { state: Session; terminal: HeadlessTerminal; awaitingDa1: boolean }
+type Saved = { id: string; hostPid: number; ptyId: number; pid: number; cols: number; rows: number }
+type Entry = Saved & { state: Session; terminal: HeadlessTerminal; startupDa1?: StartupDa1 }
 
 const COLS = 120
 const ROWS = 30
@@ -56,7 +57,7 @@ export class SessionStore {
       try {
         host = await HostClient.connect({ endpoint, tokenPath, startBuffered: true })
       } catch (e) {
-        if ((e as Error).message !== 'controller_already_connected' || Date.now() > until) throw e
+        if (!(e instanceof HostRefused) || Date.now() > until) throw e
         await new Promise((r) => setTimeout(r, 50))
       }
     }
@@ -77,8 +78,8 @@ export class SessionStore {
     const id = randomUUID()
     const ptyId = this.nextPtyId++
     // 출력이 생성 응답보다 먼저 올 수 있어 자리를 미리 만든다.
-    const entry = this.add({ id, ptyId, pid: 0, cols: COLS, rows: ROWS }, { alive: true, gap: false })
-    entry.awaitingDa1 = process.platform === 'win32'
+    const entry = this.add({ id, hostPid: this.hostPid, ptyId, pid: 0, cols: COLS, rows: ROWS }, { alive: true, gap: false })
+    if (process.platform === 'win32') entry.startupDa1 = new StartupDa1()
     try {
       const reply = await this.host.call({
         op: 'spawn',
@@ -88,7 +89,12 @@ export class SessionStore {
         cols: COLS,
         rows: ROWS,
         meta: JSON.stringify({ sessionId: id }),
-        ...(this.conptyDllPath ? { conptyDllPath: this.conptyDllPath } : {}),
+        // 'system'이면 호스트 옆의 conpty.dll도 쓰지 않고 Windows 내장 것을 쓴다.
+        ...(this.conptyDllPath === 'system'
+          ? { preferSystemConpty: true }
+          : this.conptyDllPath
+            ? { conptyDllPath: this.conptyDllPath }
+            : {}),
       })
       entry.pid = entry.state.pid = reply.pid
       entry.state.systemConpty = reply.usesSystemConpty
@@ -147,8 +153,9 @@ export class SessionStore {
   private async restore(): Promise<void> {
     const { sessions, exitedSessions } = this.host.hello
     for (const saved of this.load()) {
-      const live = sessions.find((s) => s.ptyId === saved.ptyId && s.pid === saved.pid && sessionId(s.meta) === saved.id)
-      const exited = exitedSessions.find((s) => s.ptyId === saved.ptyId)
+      const live = matchSession(saved, sessions, this.hostPid)
+      const exited =
+        saved.hostPid === this.hostPid ? exitedSessions.find((s) => s.ptyId === saved.ptyId) : undefined
       const entry = this.add(
         { ...saved, ...(live ? { cols: live.cols, rows: live.rows } : {}) },
         { alive: live?.isAlive ?? false, gap: false, ...(exited ? { exitCode: exited.exitCode } : {}) },
@@ -171,7 +178,7 @@ export class SessionStore {
       scrollback: SCROLLBACK,
       allowProposedApi: true,
     })
-    const entry: Entry = { ...saved, terminal, awaitingDa1: false, state: { id: saved.id, pid: saved.pid, ...state } }
+    const entry: Entry = { ...saved, terminal, state: { id: saved.id, pid: saved.pid, ...state } }
     this.entries.set(saved.id, entry)
     return entry
   }
@@ -179,12 +186,11 @@ export class SessionStore {
   private output(entry: Entry, data: Buffer): void {
     // 기록은 받은 그대로 남긴다. 재생 버퍼와 바이트로 맞춰 보기 때문이다.
     appendFileSync(this.logPath(entry.id), data, { mode: 0o600 })
-    if (!entry.awaitingDa1) {
+    if (!entry.startupDa1) {
       entry.terminal.write(data)
       return
     }
-    entry.awaitingDa1 = false
-    const { rest, reply } = stripStartupDa1(data.toString('latin1'))
+    const { rest, reply } = entry.startupDa1.push(data.toString('latin1'))
     if (reply) this.host.write(entry.ptyId, Buffer.from(reply))
     entry.terminal.write(Buffer.from(rest, 'latin1'))
   }
@@ -214,14 +220,17 @@ export class SessionStore {
 
   private save(): void {
     const path = join(this.dir, 'sessions.json')
-    const saved = [...this.entries.values()].map(({ id, ptyId, pid, cols, rows }) => ({ id, ptyId, pid, cols, rows }))
+    const saved = [...this.entries.values()].map(({ id, hostPid, ptyId, pid, cols, rows }) => ({
+      id,
+      hostPid,
+      ptyId,
+      pid,
+      cols,
+      rows,
+    }))
     writeFileSync(`${path}.tmp`, JSON.stringify(saved), { mode: 0o600 })
     renameSync(`${path}.tmp`, path)
   }
-}
-
-function sessionId(meta: string | undefined): string | undefined {
-  return meta ? (JSON.parse(meta) as { sessionId?: string }).sessionId : undefined
 }
 
 function readIfExists(path: string): Buffer | undefined {

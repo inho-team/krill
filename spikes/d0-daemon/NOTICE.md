@@ -1,6 +1,6 @@
 # 출처 고지
 
-이 시험은 orca의 `native/orca-terminal-host`를 고치지 않고 빌드해 쓴다.
+이 시험은 orca의 `native/orca-terminal-host`를 고치지 않고 쓴다. macOS에서는 고정 커밋을 빌드하고, Windows에서는 공식 릴리스 v1.4.314 설치 파일에 든 서명본을 꺼내 쓴다. 실행 파일은 저장소에 커밋하지 않는다.
 
 - 저장소: https://github.com/stablyai/orca
 - 고정 커밋: `2bff2a6317e7cfbd7edc011fe96d4649975b696e`

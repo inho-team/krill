@@ -1,7 +1,8 @@
-import { writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:net'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
-import { HostClient } from '../src/host-client.js'
+import { HostClient, HostRefused } from '../src/host-client.js'
 import { startHost } from '../src/host-process.js'
 import { BINARY, cleanup, PRINT_MARKER, SHELL, testDir, waitFor } from './helpers.js'
 
@@ -30,4 +31,18 @@ test('틀린 토큰은 거절된다', async ({ onTestFinished }) => {
   const wrong = join(dir, 'wrong.token')
   writeFileSync(wrong, '0'.repeat(64))
   await expect(HostClient.connect({ endpoint, tokenPath: wrong, startBuffered: false })).rejects.toThrow('unauthorized')
+})
+
+test('호스트가 답 없이 끊으면 이유를 알 수 있는 오류를 낸다', async ({ onTestFinished }) => {
+  // Windows에서는 이미 데몬이 붙어 있을 때 거절 답이 오기 전에 파이프가 닫힌다.
+  const dir = testDir()
+  mkdirSync(dir)
+  onTestFinished(() => cleanup(dir))
+  const tokenPath = join(dir, 'token')
+  writeFileSync(tokenPath, 'x')
+  const server = createServer((s) => s.once('data', () => s.destroy())).listen(join(dir, 'h.sock'))
+  onTestFinished(() => void server.close())
+  await expect(
+    HostClient.connect({ endpoint: join(dir, 'h.sock'), tokenPath, startBuffered: true }),
+  ).rejects.toBeInstanceOf(HostRefused)
 })

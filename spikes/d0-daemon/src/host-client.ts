@@ -26,6 +26,9 @@ type HostEvent = { event?: string; ptyId?: number; exitCode?: number }
 
 const CALL_TIMEOUT_MS = 15_000
 
+/** 이미 다른 데몬이 붙어 있거나, 호스트가 답 없이 연결을 끊었다. */
+export class HostRefused extends Error {}
+
 export class HostClient extends EventEmitter<Events> {
   hello!: HostHello
   private nextId = 1
@@ -57,7 +60,10 @@ export class HostClient extends EventEmitter<Events> {
       })) as HostHello
       return client
     } catch (e) {
+      const reason = (e as Error).message
+      const refused = client.closed !== undefined || reason === 'controller_already_connected'
       client.destroy()
+      if (refused) throw new HostRefused(`호스트가 연결을 받지 않았다(다른 데몬이 붙어 있을 수 있다): ${reason}`)
       throw e
     }
   }

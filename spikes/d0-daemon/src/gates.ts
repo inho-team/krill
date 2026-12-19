@@ -5,9 +5,10 @@
  *   gates.mjs --resume <폴더>  그 셸에 다시 붙어 확인하고 정리한다
  */
 import { execFile } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync, writeSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { spawnDaemon, type Daemon, type DaemonFiles, type Shell } from './daemon-process.js'
@@ -25,7 +26,7 @@ const conptyDllPath = join(here, 'bin/conpty/conpty.dll')
 const files: DaemonFiles = {
   script: join(here, 'daemon-main.mjs'),
   binary: win ? join(here, 'bin/orca-terminal-host.exe') : join(here, 'host/darwin/orca-terminal-host'),
-  ...(win && !args.includes('--system-conpty') ? { conptyDllPath } : {}),
+  ...(win ? { conptyDllPath: args.includes('--system-conpty') ? 'system' : conptyDllPath } : {}),
 }
 
 const UTF8 = '[Console]::InputEncoding=[Console]::OutputEncoding=$OutputEncoding=[Text.UTF8Encoding]::new($false)'
@@ -37,8 +38,11 @@ const shell = (cwd: string): Shell =>
         cwd,
       }
     : { file: '/bin/sh', args: [], cwd }
+/** 빨리 뜨는 셸. ConPTY를 많이 여닫을 때 쓴다. */
+const lightShell = (cwd: string): Shell =>
+  win ? { file: join(process.env.SystemRoot ?? 'C:\\Windows', 'System32\\cmd.exe'), args: ['/d'], cwd } : shell(cwd)
 const ENTER = win ? '\r' : '\n'
-const PROMPT = win ? /PS [^\n]*>/ : /[$#] ?$/m
+const PROMPT = win ? /[A-Z]:\\[^\n]*>/ : /[$#] ?$/m
 /** 결과 문자열은 명령 줄에 그대로 나오지 않게 쪼갠다. 입력 메아리를 출력으로 세지 않기 위해서다. */
 const print = (a: string, b: string) => (win ? `Write-Output ('${a}'+'${b}')` : `printf '%s%s\\n' '${a}' '${b}'`)
 const pause = (seconds: number) => (win ? `Start-Sleep ${seconds}` : `sleep ${seconds}`)
@@ -89,9 +93,7 @@ const launcherExit: Gate = async (dir) => {
   const held = readHold(dir)
   await sleep(5000)
   const alive = { daemon: isAlive(held.daemonPid), host: isAlive(held.hostPid), shell: isAlive(held.shellPid) }
-  // 방금 우리가 띄운 데몬이다. 다시 붙어 보려고 끝낸다.
-  if (alive.daemon) process.kill(held.daemonPid, 'SIGKILL')
-  const resumed = await resume(dir)
+  const resumed = await resumeHeld(dir)
   return { pass: alive.host && alive.shell && resumed.pass, detail: { alive, ...resumed.detail } }
 }
 
@@ -110,7 +112,7 @@ const swapVersion: Gate = async (dir) => {
   const s = await a.create(shell(dir))
   await ready(a, s.id)
   await a.kill()
-  rmSync(join(dir, 'v1/daemon-main.mjs'))
+  unlinkSync(join(dir, 'v1/daemon-main.mjs'))
   const b = await spawnDaemon(state, version('v2'))
   const after = (await b.list())[0]
   await b.write(s.id, `${print('SWAP', '-42')}${ENTER}`)
@@ -123,16 +125,18 @@ const swapVersion: Gate = async (dir) => {
 const firstPrompt: Gate = async (dir) => {
   const d = await spawnDaemon(dir, files)
   const times: number[] = []
+  let systemConpty: boolean | undefined
   for (let i = 0; i < 10; i++) {
     const from = performance.now()
     const s = await d.create(shell(dir))
+    systemConpty = s.systemConpty
     await ready(d, s.id)
     times.push(Math.round(performance.now() - from))
     await d.close(s.id)
   }
   await d.shutdown()
   const max = Math.max(...times)
-  return { pass: max <= 2000, detail: { max, times } }
+  return { pass: max <= 2000, detail: { max, times, systemConpty } }
 }
 
 const korean: Gate = async (dir) => {
@@ -186,9 +190,11 @@ const leak: Gate = async (dir) => {
   const before = await snapshot()
   let stuck = 0
   for (let done = 0; done < total; done += batch) {
-    const ids = (await Promise.all(Array.from({ length: batch }, () => d.create(shell(dir))))).map((s) => s.id)
+    const kind = done < total - 20 ? lightShell(dir) : shell(dir)
+    const ids = (await Promise.all(Array.from({ length: batch }, () => d.create(kind)))).map((s) => s.id)
+    for (const id of ids) await ready(d, id)
     for (const id of ids) await d.write(id, `exit${ENTER}`)
-    await until(async () => (await d.list()).every((s) => !s.alive), 20_000)
+    await until(async () => (await d.list()).every((s) => !s.alive), 10_000)
     stuck += (await d.list()).filter((s) => s.alive).length
     for (const id of ids) await d.close(id)
   }
@@ -234,10 +240,12 @@ async function hold(dir: string): Promise<void> {
   writeFileSync(join(dir, 'hold.json'), JSON.stringify(held))
 }
 
-async function resume(dir: string): Promise<{ pass: boolean; detail: Detail }> {
+async function resumeHeld(dir: string): Promise<{ pass: boolean; detail: Detail }> {
   const held = readHold(dir)
   const hostAlive = isAlive(held.hostPid)
   const daemonAlive = isAlive(held.daemonPid)
+  // 우리가 띄워 둔 데몬이다. 다시 붙어 보려고 끝낸다.
+  if (daemonAlive) process.kill(held.daemonPid, 'SIGKILL')
   const d = await spawnDaemon(dir, files)
   const s = (await d.list()).find((x) => x.id === held.id)
   const samePid = s?.pid === held.shellPid && s.alive
@@ -250,10 +258,28 @@ async function resume(dir: string): Promise<{ pass: boolean; detail: Detail }> {
   return { pass: samePid && input, detail: { daemonAlive, hostAlive, samePid, input } }
 }
 
+/** Windows 파이프에서는 console.log 뒤 바로 끝내면 출력이 사라져 동기로 쓴다. */
+const report = (result: object) => writeSync(1, `${JSON.stringify(result)}\n`)
+
 /** 결과에 사용자 이름이 든 경로를 남기지 않는다. */
 const hidePaths = (text: string) => text.replace(/[A-Za-z]:\\[^>\n"']*|\/(Users|home|private|var)\/[^\s>"']*/g, '<경로>')
 
+const secondDaemon: Gate = async (dir) => {
+  const a = await spawnDaemon(dir, files)
+  const s = await a.create(shell(dir))
+  await ready(a, s.id)
+  const rejected = await spawnDaemon(dir, files).then(
+    async (b) => (await b.kill(), false),
+    (e: Error) => e.message.includes('호스트가 연결을 받지 않았다'),
+  )
+  await a.write(s.id, `${print('FIRST', '-42')}${ENTER}`)
+  const firstWorks = await shows(a, s.id, 'FIRST-42')
+  await a.shutdown()
+  return { pass: rejected && firstWorks, detail: { rejected, firstWorks } }
+}
+
 const gates: Record<string, Gate> = {
+  'second-daemon': secondDaemon,
   reattach,
   'launcher-exit': launcherExit,
   'swap-version': swapVersion,
@@ -273,20 +299,21 @@ async function runGate(name: string): Promise<boolean> {
   } catch (e) {
     result = { pass: false, detail: { error: hidePaths((e as Error).message) } }
   }
-  console.log(JSON.stringify({ gate: name, pass: result.pass, ms: Math.round(performance.now() - from), detail: result.detail }))
+  report({ gate: name, pass: result.pass, ms: Math.round(performance.now() - from), detail: result.detail })
   // 실패한 관문의 폴더에는 원인을 볼 기록이 있으므로 남긴다.
-  if (result.pass) rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
+  // rmSync는 Windows에서 한글 경로를 받으면 Node를 죽인다(24.11.0에서 확인).
+  if (result.pass) await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
   return result.pass
 }
 
 const holdDir = option('--hold')
 const resumeDir = option('--resume')
 if (holdDir) {
-  await hold(holdDir)
+  await hold(resolve(holdDir))
   process.exit(0)
 } else if (resumeDir) {
-  const r = await resume(resumeDir)
-  console.log(JSON.stringify({ gate: 'resume', ...r }))
+  const r = await resumeHeld(resolve(resumeDir))
+  report({ gate: 'resume', ...r })
   process.exit(r.pass ? 0 : 1)
 } else {
   const only = option('--only')
