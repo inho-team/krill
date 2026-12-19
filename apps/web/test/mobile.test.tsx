@@ -160,3 +160,18 @@ test('changes screen lists files with counts and commits', async () => {
   expect(fake.gitCalls.at(-1)!.action).toEqual({ op: 'commit', message: 'docs: phone' })
   expect(fake.gitCalls.at(-1)!.worktreeId).toBe('wt-main')
 })
+
+test('changes screen without a worktree lets you pick one', async () => {
+  const { store } = await setup()
+  render(
+    <I18nProvider lang="en">
+      <ChangesScreen store={store} onBack={() => {}} />
+    </I18nProvider>,
+  )
+  fireEvent.click(screen.getByRole('button', { name: /feat\/desktop-tabs/ }))
+  await flush()
+  expect(store.get().selectedWorktree).toEqual({ hostId: 'h1', worktreeId: 'wt-tabs' })
+  expect(screen.getByText('↑ Push 1')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: /MacBook \/ feat\/desktop-tabs ⌄/ }))
+  expect(screen.getByRole('button', { name: 'MacBook / main' })).toBeTruthy()
+})

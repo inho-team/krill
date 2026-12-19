@@ -13,7 +13,7 @@ export function relativeTime(t: Translate, time: number, now = Date.now()): stri
   if (m < 1) return t('git.now')
   if (m < 60) return t('git.minutes', { n: m })
   const h = Math.floor(m / 60)
-  if (h < 24) return t('git.hours', { n: h })
+  if (h < 24) return h === 1 ? t('git.hour') : t('git.hours', { n: h })
   const d = Math.floor(h / 24)
   return d === 1 ? t('git.yesterday') : t('git.days', { n: d })
 }
@@ -36,6 +36,8 @@ export function CommitGraph({ commits, unpushed, selected, onSelect, rowHeight =
   const half = rowHeight / 2
   const y = (i: number) => half + i * rowHeight
   const height = commits.length * rowHeight
+  // 모바일은 고르지 않으므로 버튼이 아니다(비활성 버튼의 흐린 표시를 피한다).
+  const Row = onSelect ? 'button' : 'div'
   return (
     <div style={{ display: 'flex', gap: 4 }}>
       <svg width={56} height={height} aria-hidden="true" style={{ flex: 'none' }}>
@@ -80,13 +82,11 @@ export function CommitGraph({ commits, unpushed, selected, onSelect, rowHeight =
           const on = c.id === selected
           const lane = rows[i]!.lane
           return (
-            <button
+            <Row
               key={c.id}
-              className="row"
+              className={onSelect ? 'row' : undefined}
               data-commit={c.shortId}
-              aria-pressed={onSelect ? on : undefined}
-              disabled={!onSelect}
-              onClick={() => onSelect?.(on ? undefined : c.id)}
+              {...(onSelect ? { 'aria-pressed': on, onClick: () => onSelect(on ? undefined : c.id) } : {})}
               style={{
                 height: rowHeight,
                 padding: '0 6px',
@@ -130,7 +130,7 @@ export function CommitGraph({ commits, unpushed, selected, onSelect, rowHeight =
                 <span style={{ flex: 1 }} />
                 <span style={{ flex: 'none' }}>{relativeTime(t, c.time)}</span>
               </span>
-            </button>
+            </Row>
           )
         })}
       </div>
@@ -156,7 +156,7 @@ function RefChip({ r, lane, unpushed }: { r: GitRef; lane: number; unpushed?: bo
       className="mono"
       data-ref={unpushed ? 'unpushed' : r.kind}
       style={{
-        flex: '0 1 auto',
+        flex: unpushed ? 'none' : '0 1 auto',
         padding: '0 5px',
         borderRadius: 4,
         lineHeight: '15px',

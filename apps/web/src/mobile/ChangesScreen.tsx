@@ -23,6 +23,15 @@ export function ChangesScreen({
 }) {
   const { t } = useI18n()
   const selected = useKrill(store, (s) => s.selectedWorktree)
+  const hosts = useKrill(store, (s) => s.hosts)
+  const trees = useKrill(store, (s) => s.trees)
+  const [picking, setPicking] = useState(false)
+  const worktrees = hosts.flatMap((h) =>
+    (trees[h.id] ?? []).flatMap((r) =>
+      r.worktrees.map((w) => ({ hostId: h.id, worktreeId: w.id, label: `${h.name} / ${w.displayName}` })),
+    ),
+  )
+  const current = worktrees.find((w) => w.hostId === selected?.hostId && w.worktreeId === selected?.worktreeId)
   const git = useGit(store.client, selected, { full: true, onError: store.notify })
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
@@ -58,8 +67,47 @@ export function ChangesScreen({
           gap: 10,
         }}
       >
-        {!selected ? (
-          <div style={{ color: 'var(--muted)', fontSize: 14 }}>{t('git.noWorktree')}</div>
+        {current && !picking && (
+          <button
+            className="mono"
+            onClick={() => setPicking(true)}
+            style={{ alignSelf: 'flex-start', fontSize: 12, color: 'var(--muted)' }}
+          >
+            {current.label} ⌄
+          </button>
+        )}
+        {!selected || !current || picking ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div className="lbl">{t('mobile.pickWorktree')}</div>
+            <div
+              style={{
+                borderRadius: 12,
+                background: 'var(--surface)',
+                border: '1px solid var(--line)',
+                overflow: 'hidden',
+              }}
+            >
+              {worktrees.map((w, i) => (
+                <button
+                  key={`${w.hostId}/${w.worktreeId}`}
+                  onClick={() => {
+                    store.selectWorktree({ hostId: w.hostId, worktreeId: w.worktreeId })
+                    setPicking(false)
+                  }}
+                  className="mono"
+                  style={{
+                    width: '100%',
+                    padding: '12px 14px',
+                    textAlign: 'left',
+                    fontSize: 12.5,
+                    borderTop: i ? '1px solid var(--line)' : undefined,
+                  }}
+                >
+                  {w.label}
+                </button>
+              ))}
+            </div>
+          </div>
         ) : !status ? (
           <div style={{ color: 'var(--muted)', fontSize: 14 }}>{t('git.loading')}</div>
         ) : (
