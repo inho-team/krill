@@ -39,11 +39,11 @@
 | iOS, 맥북(로컬), 켜진 시뮬레이터 | 0.8초 | 4.8 | 22.0 | 302ms(216–1379) |
 | Android, 맥북(로컬), API 36 | 1.6초 | 25.4 | 35.8 | 149ms(141–173) |
 | Android, 맥미니(원격), API 35 | 1.6초(부팅 끝난 뒤) | 13.4 | 17.9 | 580ms(400–1081) |
-| iOS, 맥미니(원격) | 잴 수 없음(아래) | – | – | – |
+| iOS, 맥미니(원격), iOS 26.5 | 1.6초 | 4.7 | 24.2 | 359ms(268–415) |
 
 - fps는 기기 WS로 받은 영상 메시지 수다. 움직이는 화면은 8초 동안 앱 열기·홈을 되풀이했다.
 - 지연은 페이지 시계로 iOS는 손을 뗀 순간(탭), Android는 위로 끌기를 시작한 순간부터, 캔버스에서 칸의 20%(Android 10%)가 바뀐 첫 그림까지다. iOS 값에는 앱이 열리는 애니메이션의 시작 시간이 들어 있다.
-- **원격 iOS를 재지 못한 까닭:** 맥미니의 `xcode-select`가 CommandLineTools를 가리켜, 그 orca가 `simctl`을 쓰지 못한다. orca `emulator.attach`가 `emulator_simctl_unavailable`(“Install full Xcode … `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer`”)로 거절하고, `listDevices`에 iOS 기기가 하나도 없다. 그런데 `availability`는 `iosReady: true`라서 krill의 iOS 묶음은 "기기 없음"으로 보인다. 맥미니에서 위 명령(관리자 권한)을 실행하면 풀린다. 원격 처리량은 Android 값으로 가늠했다.
+- **원격 iOS 측정 중 겪은 일:** 맥미니의 `xcode-select`가 CommandLineTools를 가리켜 orca가 `simctl`을 쓰지 못했다. `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer`로 고쳤다. orca `availability`는 그 상태에서도 `iosReady: true`라 krill은 "기기 없음"만 보였다(남은 위험). 원격 iOS를 재면서 서버가 serve-sim에 터널 대신 로컬 포트로 붙던 결함(`agent: false`)을 찾아 고쳤다. 로컬 iOS는 같은 포트의 맥북 serve-sim 때문에 가려졌다. 다시 잰 값은 1.05초 | 4.7 | 21.3 | 357ms(317–405)로 거의 같았다. 지연은 `pointerup`부터 재고, 첫 실행 지연을 빼려고 앱을 한 번 열었다 닫은 뒤 쟀다.
 
 ## Windows·Android SDK가 없는 기기
 
@@ -79,13 +79,14 @@
 | 끌 에뮬레이터를 못 찾아도 204 | 404 `not_found`, 화면은 알림 | `shutdown of android that is not running fails`, REST 시험 |
 | H.264 디코드 대기열 상한 없음 | 8개(orca 값)면 버리고 다음 키프레임부터 | `full decode queue drops frames until the next key frame` |
 | 열기 실패 로그에 원인이 없음 | 이름·adb 상태·orca 코드·errno만 남김(원문 없음). 적합성 시험 로그도 원문 대신 종류 | `open failure log names the cause kind but no raw text` |
+| 원격 iOS가 `open_failed`(ECONNREFUSED). 화면 요청에 `agent: false`를 같이 주면 Node 26이 `createConnection`을 무시해 터널 대신 로컬 `streamPort`로 붙음(로컬 iOS는 맥북 serve-sim이 같은 포트라 가려짐) | `agent: false`를 빼서 터널 스트림으로 붙음. 입력 WebSocket은 `ws`가 `createConnection`을 쓰므로 같은 결함이 없음 | `원격 iOS는 streamPort에 직접 붙지 않고 터널로 받는다`(RED → GREEN) |
 
 ## 남은 위험
 
 - **iOS 한글·라틴 글자:** orca `emulator.type`에 기댄다. 시뮬레이터 안 입력기가 한국어면 라틴 글자가 자모로 바뀌고(추정, 확인하지 않음), 한글은 들어가지 않는다. 지금 피하는 법: 시뮬레이터의 자판을 영어로 둔다(설정 → 일반 → 키보드). 다음 묶음 시험: `emulator.type`에 `paste: true`를 넘겨 늘 붙여넣기로 보내 보기(orca가 받는 인자).
 - **Android 끄기 대체 경로:** orca가 끄기를 거절해 `reboot -p`로 끄면(그 orca가 SDK를 못 찾을 때) quickboot AVD의 다음 부팅이 멈출 수 있다. 그때는 Android Studio에서 Cold Boot하거나 스냅샷을 지운다.
 - **adb 서버가 꺼진 기기:** 열기는 터널 adb로 serial을 먼저 찾으므로, 그 기기에 adb 서버가 없으면 orca에 켜 달라고 하기 전에 `adb_not_running`("켜 주세요")이 난다(코드로 확인, 실측하지 않음).
-- **원격 iOS:** 맥미니 Xcode 선택을 고치기 전에는 원격 iOS를 쓸 수 없고, krill은 "기기 없음"만 보인다(orca `iosReady`가 참이라 까닭을 못 보임).
+- **iOS `iosReady` 참인데 기기가 없는 경우:** 기기에서 Xcode가 선택돼 있지 않으면 orca가 `iosReady: true`로 답하면서도 기기를 하나도 내지 않는다. krill은 "기기 없음"만 보이고 까닭을 보여 줄 수 없다.
 - **Android 정지 화면:** delta를 버린 화면은 다음 키프레임까지 최대 약 5초 멈출 수 있다(scrcpy 2.4에 키프레임 요청이 없음).
 - **폰 조합 입력:** Gboard 한국어는 단어 하나를 조합 중으로 두므로, 스페이스·Enter 전에는 기기에 아무것도 가지 않는다.
 - **알림이 시트를 가림:** 폰에서 사용량 알림(`Weekly limit 100%`)이 기기 고르기 시트 아래쪽 항목을 덮어 누름을 가로챘다(Playwright 확인).

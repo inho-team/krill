@@ -594,7 +594,6 @@ export class DeviceService {
       host: '127.0.0.1',
       port,
       path: att.streamPath,
-      agent: false,
       createConnection: () => sock as never,
     })
     keep(req, (r) => r.destroy())

@@ -1,5 +1,7 @@
 import { AdbError, OrcaRpcError, TunnelOpenError } from '@krill/orca-client'
 import { decodeDeviceFrame } from '@krill/protocol'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { afterEach, expect, test, vi } from 'vitest'
 import { DeviceNotRunning, DeviceService } from '../src/devices.js'
 import { deviceFakes, fakeJpeg, fakeServeSim, fakeViewer, until } from './device-fakes.js'
@@ -122,6 +124,29 @@ test('open ios attaches without worktree and streams jpeg', async () => {
   // 입력 연결이 끝나야 live이고, 그 전에 본 JPEG 크기를 함께 알린다.
   await until(() => lastStatus(v)?.state === 'live', 'live')
   expect(lastStatus(v)).toMatchObject({ width: 300, height: 600 })
+})
+
+test('원격 iOS는 streamPort에 직접 붙지 않고 터널로 받는다', async () => {
+  const { f, svc } = service()
+  const sim = await fakeServeSim()
+  cleanup.unshift(sim.close)
+  // 원격 기기의 포트: 이 기기에는 아무도 듣지 않는 포트(직접 붙으면 ECONNREFUSED).
+  const probe = createServer()
+  await new Promise<void>((r) => probe.listen(0, '127.0.0.1', () => r()))
+  const remotePort = (probe.address() as AddressInfo).port
+  await new Promise<void>((r) => probe.close(() => r()))
+  f.state.openPort = async (p) => {
+    if (p !== remotePort) throw new TunnelOpenError('destination_error', `다른 포트 ${p}`)
+    return sim.openPort(sim.port)
+  }
+  f.state.attach = async (p) => ({ ...sim.attach(p.device), streamPort: remotePort })
+  const id = await svc.open('h1', 'ios:U1', false)
+  const v = fakeViewer()
+  svc.attachViewer(id, v.viewer)
+  await until(() => sim.clients.length > 0, 'MJPEG 요청')
+  await sim.push(fakeJpeg(300, 600, 1))
+  await until(() => v.frames.length >= 1, '프레임')
+  await until(() => lastStatus(v)?.state === 'live', 'live')
 })
 
 test('ios touch goes to serve-sim ws as 0x03+json', async () => {
