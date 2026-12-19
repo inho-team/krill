@@ -149,3 +149,72 @@ test('jpeg frames draw latest only while a decode is pending', async () => {
   })
   expect([...new Uint8Array(bytes)]).toEqual([0xff, 3])
 })
+
+const KEY = new Uint8Array([0, 0, 0, 1, 0x65, 9])
+const DELTA = new Uint8Array([0, 0, 0, 1, 0x41, 3])
+
+test('decoder error recovers with a fresh decoder and config before the next key frame', () => {
+  const dec = fakeDecoder()
+  const c = connectFake()
+  const status = vi.fn()
+  createDeviceStream({
+    connect: c.connect,
+    deps: { VideoDecoder: dec.VideoDecoder, EncodedVideoChunk: dec.EncodedVideoChunk },
+    sink: { status, notice: vi.fn(), draw: vi.fn(), closed: vi.fn() },
+  })
+  c.handlers.frame(frame(2, config))
+  c.handlers.frame(frame(3, KEY, 10))
+  const d0 = dec.made[0]!
+  d0.init.error(new Error('decode failed'))
+  expect(d0.state).toBe('closed')
+  // 다음 키프레임 전 delta는 버린다.
+  c.handlers.frame(frame(4, DELTA, 20))
+  c.handlers.frame(frame(3, KEY, 30))
+  const d1 = dec.made[1]!
+  expect(d1).toBeDefined()
+  expect(d1.configured).toEqual([{ codec: 'avc1.640028', optimizeForLatency: true }])
+  expect(d1.chunks.map((x) => x.type)).toEqual(['key'])
+  expect([...d1.chunks[0]!.data]).toEqual([...config, ...KEY])
+  c.handlers.frame(frame(4, DELTA, 40))
+  expect(d1.chunks.map((x) => x.type)).toEqual(['key', 'delta'])
+  expect(status).not.toHaveBeenCalled()
+})
+
+test('repeated decoder errors surface an error state', () => {
+  const dec = fakeDecoder()
+  const c = connectFake()
+  const status = vi.fn()
+  createDeviceStream({
+    connect: c.connect,
+    deps: { VideoDecoder: dec.VideoDecoder, EncodedVideoChunk: dec.EncodedVideoChunk },
+    sink: { status, notice: vi.fn(), draw: vi.fn(), closed: vi.fn() },
+  })
+  c.handlers.frame(frame(2, config))
+  for (let i = 0; i < 4; i++) {
+    c.handlers.frame(frame(3, KEY, i * 10))
+    dec.made.at(-1)!.init.error(new Error('bad'))
+  }
+  expect(status).toHaveBeenCalledWith(expect.objectContaining({ state: 'error', code: 'decode_failed' }))
+  // 그 뒤에는 디코더를 더 만들지 않는다.
+  const made = dec.made.length
+  c.handlers.frame(frame(3, KEY, 99))
+  expect(dec.made.length).toBe(made)
+})
+
+test('configure that throws surfaces an error state', () => {
+  const dec = fakeDecoder()
+  const c = connectFake()
+  const status = vi.fn()
+  class Throwing extends (dec.VideoDecoder as unknown as new (i: unknown) => { configure(c: unknown): void }) {
+    override configure() {
+      throw new TypeError('unsupported codec')
+    }
+  }
+  createDeviceStream({
+    connect: c.connect,
+    deps: { VideoDecoder: Throwing as never, EncodedVideoChunk: dec.EncodedVideoChunk },
+    sink: { status, notice: vi.fn(), draw: vi.fn(), closed: vi.fn() },
+  })
+  c.handlers.frame(frame(2, config))
+  expect(status).toHaveBeenCalledWith(expect.objectContaining({ state: 'error', code: 'decode_failed' }))
+})

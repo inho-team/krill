@@ -65,6 +65,7 @@ export function DevicePane({
   const [stageSize, setStageSize] = useState<Size>()
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
+  const keysRef = useRef<HTMLTextAreaElement>(null)
   const streamRef = useRef<DeviceStream | undefined>(undefined)
   const screenRef = useRef<Size | undefined>(undefined)
   const retries = useRef(0)
@@ -80,9 +81,10 @@ export function DevicePane({
   }
 
   // 화면 세션을 열고 기기 WS에 붙는다. 상태 초기화는 다시 열기(reopen)·재시도 쪽이 한다.
+  // 보이지 않는 탭은 WS를 닫는다(서버는 마지막 화면이 떠나고 60초 뒤 세션을 닫는다). 다시 보이면 다시 붙는다.
   const { hostId, deviceId } = tab
   useEffect(() => {
-    if (unsupported) return
+    if (unsupported || !active) return
     let alive = true
     let stream: DeviceStream | undefined
     const retryLater = () => {
@@ -138,7 +140,7 @@ export function DevicePane({
       stream?.close()
       streamRef.current = undefined
     }
-  }, [store, hostId, deviceId, mobile, resolved, unsupported, epoch])
+  }, [store, hostId, deviceId, mobile, resolved, unsupported, active, epoch])
 
   useEffect(
     () => () => {
@@ -169,7 +171,8 @@ export function DevicePane({
   const send = useCallback((input: Parameters<DeviceStream['send']>[0]) => streamRef.current?.send(input), [])
 
   // ── 입력 ──
-  const dragging = useRef(false)
+  // 누르고 있는 포인터(하나만 받는다, 폰의 두 번째 손가락은 무시).
+  const pointer = useRef<number | undefined>(undefined)
   const geometry = (clientX: number, clientY: number) => {
     const canvas = canvasRef.current
     if (!canvas) return undefined
@@ -178,27 +181,33 @@ export function DevicePane({
     return { box, image: screenRef.current ?? box, px: clientX - r.left, py: clientY - r.top }
   }
   const onPointer = (phase: 'begin' | 'move' | 'end', e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!live) return
+    if (phase === 'begin' ? pointer.current !== undefined : pointer.current !== e.pointerId) return
+    // live가 아니면 끌기를 잊는다(다시 live가 돼도 begin 없는 move를 보내지 않게).
+    if (!live) {
+      pointer.current = undefined
+      return
+    }
     if (phase === 'begin') {
       if (e.button !== 0) return
-      stageRef.current?.focus()
-    } else if (!dragging.current) return
+      // 폰에서는 누를 때마다 자판이 뜨지 않도록 키보드 버튼으로만 초점을 준다.
+      if (!mobile) keysRef.current?.focus()
+    }
     const g = geometry(e.clientX, e.clientY)
     if (!g) return
     const input = pointInput(phase, g.box, g.image, g.px, g.py)
     if (!input) return
     e.preventDefault()
     if (phase === 'begin') {
-      dragging.current = true
+      pointer.current = e.pointerId
       e.currentTarget.setPointerCapture?.(e.pointerId)
     }
-    if (phase === 'end') dragging.current = false
+    if (phase === 'end') pointer.current = undefined
     send(input)
   }
   // 휠은 모았다가 한 번의 스와이프로 보낸다.
   const wheel = useRef<{ start: Point; delta: Point; timer?: ReturnType<typeof setTimeout> } | undefined>(undefined)
   const onWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
-    if (!live || dragging.current) return
+    if (!live || pointer.current !== undefined) return
     const g = geometry(e.clientX, e.clientY)
     if (!g) return
     const d = wheelDelta(g.box, g.image, e)
@@ -219,12 +228,20 @@ export function DevicePane({
       wheelSwipe(w.start, w.delta).forEach((input, i) => setTimeout(() => send(input), i * 16))
     }, 60)
   }
-  const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (!live) return
+  // 키 입력은 숨은 textarea가 받는다(조합 이벤트는 편집 가능한 요소에서만 난다).
+  // 조합 중(한글 등) 키는 보내지 않고, 조합이 끝나면 완성된 글자를 한 번에 보낸다.
+  const composing = useRef(false)
+  const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (!live || composing.current || e.nativeEvent.isComposing || e.key === 'Process') return
     const input = keyInput(e)
     if (!input) return
     e.preventDefault()
     send(input)
+  }
+  const onCompositionEnd = (e: React.CompositionEvent<HTMLTextAreaElement>) => {
+    composing.current = false
+    e.currentTarget.value = ''
+    if (live && e.data) send({ type: 'text', text: e.data })
   }
 
   const copyId = () => {
@@ -290,7 +307,7 @@ export function DevicePane({
         label={t('device.keyboard')}
         disabled={!live}
         pressed={typing}
-        onClick={() => stageRef.current?.focus()}
+        onClick={() => keysRef.current?.focus()}
       >
         <KeyboardIcon size={15} />
       </ToolButton>
@@ -342,11 +359,6 @@ export function DevicePane({
       )}
       <div
         ref={stageRef}
-        tabIndex={0}
-        aria-label={t('device.keyboard')}
-        onKeyDown={onKeyDown}
-        onFocus={() => setTyping(true)}
-        onBlur={() => setTyping(false)}
         style={{
           position: 'relative',
           flex: 1,
@@ -355,10 +367,33 @@ export function DevicePane({
           alignItems: 'center',
           justifyContent: 'center',
           padding: pad,
-          outline: 'none',
           background: 'var(--bg)',
         }}
       >
+        <textarea
+          ref={keysRef}
+          aria-label={t('device.keyboard')}
+          autoCapitalize="off"
+          autoCorrect="off"
+          spellCheck={false}
+          onKeyDown={onKeyDown}
+          onCompositionStart={() => (composing.current = true)}
+          onCompositionEnd={onCompositionEnd}
+          onFocus={() => setTyping(true)}
+          onBlur={() => setTyping(false)}
+          style={{
+            position: 'absolute',
+            left: 0,
+            top: 0,
+            width: 1,
+            height: 1,
+            padding: 0,
+            border: 0,
+            opacity: 0,
+            resize: 'none',
+            pointerEvents: 'none',
+          }}
+        />
         <div
           style={{
             position: 'relative',

@@ -29,7 +29,12 @@ const drawImage = vi.fn()
 vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
   () => ({ drawImage, clearRect: vi.fn() }) as never,
 )
-afterEach(() => drawImage.mockClear())
+afterEach(() => {
+  drawImage.mockClear()
+  vi.useRealTimers()
+})
+const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+const liveStatus = { type: 'status', state: 'live', width: 100, height: 200 } as const
 
 async function setup(device = iphone, deps?: DeviceStreamDeps) {
   const fake = fakeClient({ hosts: [connectedHost()] })
@@ -38,13 +43,14 @@ async function setup(device = iphone, deps?: DeviceStreamDeps) {
   const tab = store.get().tabs[0] as DeviceTab
   const bitmap = { width: 100, height: 200, close: vi.fn() }
   const used: DeviceStreamDeps = deps ?? { createImageBitmap: vi.fn(async () => bitmap as never) }
-  render(
+  const ui = (active: boolean) => (
     <I18nProvider lang="en">
-      <DevicePane store={store} tab={tab} active deps={used} />
-    </I18nProvider>,
+      <DevicePane store={store} tab={tab} active={active} deps={used} />
+    </I18nProvider>
   )
+  const { rerender } = render(ui(true))
   await flush()
-  return { fake, store, tab, deps: used, bitmap }
+  return { fake, store, tab, deps: used, bitmap, setActive: (a: boolean) => rerender(ui(a)) }
 }
 
 test('shows starting then draws jpeg', async () => {
@@ -162,4 +168,120 @@ test('no VideoDecoder shows unsupported message for android', async () => {
   // 그릴 수 없으면 화면 세션을 열지 않는다.
   expect(fake.deviceCalls).toEqual([])
   expect(fake.deviceConns).toHaveLength(0)
+})
+
+test('ws close 1006 reopens the session after a delay', async () => {
+  const { fake } = await setup()
+  vi.useFakeTimers()
+  act(() => fake.deviceConns[0]!.handlers.closed(1006))
+  expect(screen.getByText('Reconnecting…')).toBeTruthy()
+  expect(fake.deviceCalls).toHaveLength(1)
+  await advance(1000)
+  expect(fake.deviceCalls).toEqual(['open:h1:ios:UDID-1', 'open:h1:ios:UDID-1'])
+  expect(fake.deviceConns).toHaveLength(2)
+})
+
+test.each([4404, 4401])('ws close %i does not retry and shows disconnected', async (code) => {
+  const { fake } = await setup()
+  vi.useFakeTimers()
+  act(() => fake.deviceConns[0]!.handlers.closed(code))
+  expect(screen.getByText('Disconnected')).toBeTruthy()
+  await advance(60_000)
+  expect(fake.deviceCalls).toHaveLength(1)
+  expect(fake.deviceConns).toHaveLength(1)
+  expect(screen.getByRole('button', { name: 'Reopen' })).toBeTruthy()
+})
+
+test('retries stop after about 30 seconds and show disconnected with reopen', async () => {
+  const { fake } = await setup()
+  vi.useFakeTimers()
+  let waited = 0
+  for (const delay of [1000, 2000, 3000, 5000, 5000, 7000, 7000]) {
+    act(() => fake.deviceConns.at(-1)!.handlers.closed(1006))
+    expect(screen.getByText('Reconnecting…')).toBeTruthy()
+    await advance(delay)
+    waited += delay
+  }
+  expect(waited).toBe(30_000)
+  expect(fake.deviceConns).toHaveLength(8)
+  act(() => fake.deviceConns.at(-1)!.handlers.closed(1006))
+  expect(screen.getByText('Disconnected')).toBeTruthy()
+  await advance(60_000)
+  expect(fake.deviceConns).toHaveLength(8)
+  fireEvent.click(screen.getByRole('button', { name: 'Reopen' }))
+  await advance(0)
+  expect(fake.deviceConns).toHaveLength(9)
+})
+
+test('hidden tab closes the device ws and reconnects when shown again', async () => {
+  const { fake, setActive } = await setup()
+  const first = fake.deviceConns[0]!
+  setActive(false)
+  await flush()
+  expect(first.closed).toBe(true)
+  expect(fake.deviceConns).toHaveLength(1)
+  setActive(true)
+  await flush()
+  expect(fake.deviceCalls).toEqual(['open:h1:ios:UDID-1', 'open:h1:ios:UDID-1'])
+  expect(fake.deviceConns).toHaveLength(2)
+  expect(fake.deviceConns[1]!.closed).toBe(false)
+})
+
+test('pointer: one active pointer, drag state resets when not live', async () => {
+  const { fake } = await setup()
+  const conn = fake.deviceConns[0]!
+  act(() => conn.handlers.status(liveStatus))
+  const canvas = document.querySelector('canvas')!
+  vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
+    left: 0,
+    top: 0,
+    x: 0,
+    y: 0,
+    width: 100,
+    height: 200,
+    right: 100,
+    bottom: 200,
+    toJSON: () => ({}),
+  } as DOMRect)
+  const at = (pointerId: number, x: number, y: number) => ({ pointerId, button: 0, clientX: x, clientY: y })
+  fireEvent.pointerDown(canvas, at(1, 50, 100))
+  // 두 번째 손가락은 무시한다.
+  fireEvent.pointerDown(canvas, at(2, 10, 10))
+  fireEvent.pointerMove(canvas, at(2, 20, 20))
+  fireEvent.pointerMove(canvas, at(1, 75, 150))
+  fireEvent.pointerUp(canvas, at(1, 75, 150))
+  expect(conn.sent).toEqual([
+    { type: 'touch', phase: 'begin', x: 0.5, y: 0.5 },
+    { type: 'touch', phase: 'move', x: 0.75, y: 0.75 },
+    { type: 'touch', phase: 'end', x: 0.75, y: 0.75 },
+  ])
+  conn.sent.length = 0
+  // 끌다가 live가 아니게 되면 끌기를 잊는다. 다시 live가 돼도 뗌 없는 move를 보내지 않는다.
+  fireEvent.pointerDown(canvas, at(1, 50, 100))
+  act(() => conn.handlers.status({ type: 'status', state: 'reconnecting' }))
+  fireEvent.pointerUp(canvas, at(1, 50, 100))
+  act(() => conn.handlers.status(liveStatus))
+  fireEvent.pointerMove(canvas, at(1, 60, 120))
+  expect(conn.sent).toEqual([{ type: 'touch', phase: 'begin', x: 0.5, y: 0.5 }])
+  // 새 누름은 다시 된다.
+  fireEvent.pointerDown(canvas, at(3, 50, 100))
+  expect(conn.sent.at(-1)).toEqual({ type: 'touch', phase: 'begin', x: 0.5, y: 0.5 })
+})
+
+test('IME composition sends the composed text once', async () => {
+  const { fake } = await setup()
+  const conn = fake.deviceConns[0]!
+  act(() => conn.handlers.status(liveStatus))
+  const box = screen.getByRole('textbox', { name: 'Type on device' })
+  fireEvent.compositionStart(box)
+  fireEvent.keyDown(box, { key: 'Process' })
+  fireEvent.keyDown(box, { key: 'ㅎ' })
+  fireEvent.compositionEnd(box, { data: '한글' })
+  fireEvent.keyDown(box, { key: 'a' })
+  fireEvent.keyDown(box, { key: 'Enter' })
+  expect(conn.sent).toEqual([
+    { type: 'text', text: '한글' },
+    { type: 'text', text: 'a' },
+    { type: 'key', key: 'enter' },
+  ])
 })

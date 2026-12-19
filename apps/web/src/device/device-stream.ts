@@ -41,6 +41,8 @@ export type DeviceStreamSink = {
 const NOTICE_CODES = new Set(['bad_input', 'input_failed'])
 
 const NAL_SPS = 7
+/** 출력 없이 연달아 난 디코더 오류가 이만큼을 넘으면 error로 알린다. */
+const MAX_DECODER_FAILURES = 3
 
 /** Annex-B config(SPS·PPS)의 SPS에서 WebCodecs 코덱 문자열 `avc1.PPCCLL`을 만든다. 없으면 undefined. */
 export function h264CodecString(annexB: Uint8Array): string | undefined {
@@ -89,56 +91,85 @@ export function createDeviceStream(opts: {
       })
   }
 
-  // ── H.264: config에서 configure, 키프레임부터 decode, config는 다음 키프레임 앞에 붙인다. ──
+  // ── H.264: config에서 configure, 키프레임부터 decode, config는 키프레임 앞에 붙인다. ──
+  // 마지막 config(바이트·코덱)는 디코더 오류 뒤 새 디코더를 다시 세울 때 쓰려고 계속 들고 있는다.
   let decoder: VideoDecoder | undefined
   let codec: string | undefined
-  let config: Uint8Array | undefined
+  let lastConfig: { bytes: Uint8Array; codec: string } | undefined
+  let prependConfig = false
   let waitingKey = true
-  const ensureDecoder = () => {
-    if (decoder || !deps.VideoDecoder) return decoder
-    decoder = new deps.VideoDecoder({
+  let failures = 0
+  let failed = false
+  /** 다시 세워도 안 되면 error로 알려 다시 열기를 보이게 한다. */
+  const fail = () => {
+    failed = true
+    dropDecoder()
+    sink.status({ type: 'status', state: 'error', code: 'decode_failed' })
+  }
+  const dropDecoder = () => {
+    if (decoder && decoder.state !== 'closed') decoder.close()
+    decoder = undefined
+    codec = undefined
+  }
+  const makeDecoder = (Decoder: typeof VideoDecoder): VideoDecoder => {
+    const d: VideoDecoder = new Decoder({
       output: (frame) => {
+        failures = 0
         if (!disposed) sink.draw(frame, frame.displayWidth, frame.displayHeight)
         frame.close()
       },
-      // 디코더가 망가지면 다음 config·키프레임에서 다시 설정한다.
+      // 디코더가 망가지면 버리고, 다음 키프레임에서 마지막 config로 새 디코더를 세운다.
       error: () => {
-        decoder = undefined
-        codec = undefined
+        if (disposed || decoder !== d) return
+        dropDecoder()
         waitingKey = true
+        if (++failures > MAX_DECODER_FAILURES) fail()
       },
     })
-    return decoder
+    return d
+  }
+  /** 마지막 config로 디코더를 (새로) 세운다. 실패하면 false. */
+  const setup = (): boolean => {
+    const Decoder = deps.VideoDecoder
+    if (!Decoder || !lastConfig || failed) return false
+    try {
+      if (!decoder) decoder = makeDecoder(Decoder)
+      if (decoder.state === 'configured' && codec === lastConfig.codec) return true
+      if (decoder.state === 'configured') decoder.reset()
+      decoder.configure({ codec: lastConfig.codec, optimizeForLatency: true })
+      codec = lastConfig.codec
+      return true
+    } catch {
+      fail()
+      return false
+    }
   }
   const onConfig = (data: Uint8Array) => {
     const next = h264CodecString(data)
-    const d = ensureDecoder()
-    if (!d || !next) return
+    if (!next || failed) return
+    lastConfig = { bytes: data.slice(), codec: next }
     // 회전 등으로 SPS가 바뀌면 다시 설정한다.
-    if (next !== codec || d.state !== 'configured') {
-      try {
-        if (d.state === 'configured') d.reset()
-        d.configure({ codec: next, optimizeForLatency: true })
-        codec = next
-      } catch {
-        codec = undefined
-        return
-      }
-    }
-    config = data.slice()
+    if (!setup()) return
+    prependConfig = true
     waitingKey = true
   }
   const onPacket = (key: boolean, data: Uint8Array, ptsMs: number) => {
-    const d = decoder
     const Chunk = deps.EncodedVideoChunk
-    if (!d || !Chunk || d.state !== 'configured') return
+    if (!Chunk || failed) return
     if (!key && waitingKey) return
+    // 오류로 버린 디코더는 키프레임에서 다시 세우고 config를 앞에 붙인다.
+    if (key && (!decoder || decoder.state !== 'configured')) {
+      if (!setup()) return
+      prependConfig = true
+    }
+    const d = decoder
+    if (!d || d.state !== 'configured') return
     let chunk = data
-    if (key && config) {
-      chunk = new Uint8Array(config.length + data.length)
-      chunk.set(config, 0)
-      chunk.set(data, config.length)
-      config = undefined
+    if (key && prependConfig && lastConfig) {
+      chunk = new Uint8Array(lastConfig.bytes.length + data.length)
+      chunk.set(lastConfig.bytes, 0)
+      chunk.set(data, lastConfig.bytes.length)
+      prependConfig = false
     }
     try {
       d.decode(new Chunk({ type: key ? 'key' : 'delta', timestamp: Math.round(ptsMs * 1000), data: chunk }))
@@ -152,7 +183,8 @@ export function createDeviceStream(opts: {
     status: (s) => {
       if (disposed) return
       if (s.code && NOTICE_CODES.has(s.code)) sink.notice(s.code)
-      else sink.status(s)
+      // 그리기가 망가진 뒤에는 서버의 live가 error 덮개를 지우지 않게 한다.
+      else if (!(failed && s.state === 'live')) sink.status(s)
     },
     frame: (b) => {
       if (disposed) return
@@ -182,8 +214,7 @@ export function createDeviceStream(opts: {
       disposed = true
       pendingJpeg = undefined
       conn.close()
-      if (decoder && decoder.state !== 'closed') decoder.close()
-      decoder = undefined
+      dropDecoder()
     },
   }
 }
