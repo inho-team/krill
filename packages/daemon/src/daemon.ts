@@ -12,7 +12,10 @@ import type { Shell } from './shells.js'
 const MAX_MESSAGE_BYTES = 2 * 1024 * 1024
 const MAX_BODY_BYTES = 4096
 const PING_MS = 15_000
+/** 출력이 밀리면 답이 늦게 온다. 이만큼 잇달아 답이 없어야 끊긴 것으로 본다(30초). */
+const MAX_MISSED = 2
 const REVOKE_CHECK_MS = 1000
+const REVOKE_GRACE_MS = 500
 const REOPEN_MS = [1000, 2000, 5000, 10_000]
 
 export type DaemonOptions = {
@@ -23,6 +26,8 @@ export type DaemonOptions = {
   port: number
   /** 없으면 이 기기의 기본 셸. */
   shell?: Shell
+  /** 살아 있는지 묻는 간격. 시험에서 짧게 줄인다. */
+  pingMs?: number
   log(line: string): void
 }
 
@@ -31,7 +36,7 @@ export async function startDaemon(opts: DaemonOptions): Promise<{ port: number; 
   mkdirSync(opts.dir, { recursive: true, mode: 0o700 })
   const clients = new Clients(opts.dir)
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES })
-  const open = new Map<WebSocket, { clientId: string; answered: boolean }>()
+  const open = new Map<WebSocket, { clientId: string; missed: number }>()
   let manager: SessionManager | undefined
   let closing = false
 
@@ -42,13 +47,20 @@ export async function startDaemon(opts: DaemonOptions): Promise<{ port: number; 
     socket.on('error', () => undefined)
     if (req.headers.origin !== undefined) return refuse('403 Forbidden')
     if (req.url?.split('?')[0] !== '/v1/ws') return refuse('404 Not Found')
-    const clientId = verify(clients, req)
+    let clientId: string | undefined
+    try {
+      clientId = verify(clients, req)
+    } catch (e) {
+      opts.log((e as Error).message)
+      return refuse('503 Service Unavailable')
+    }
     if (!clientId) return refuse('401 Unauthorized')
     const ready = manager
     if (!ready) return refuse('503 Service Unavailable')
     wss.handleUpgrade(req, socket, head, (ws) => {
-      open.set(ws, { clientId, answered: true })
-      ws.on('pong', () => (open.get(ws)!.answered = true))
+      const state = { clientId, missed: 0 }
+      open.set(ws, state)
+      for (const heard of ['pong', 'message']) ws.on(heard, () => (state.missed = 0))
       ws.on('error', () => undefined)
       ws.once('close', () => open.delete(ws))
       new Connection(ws, ready, opts.shell)
@@ -91,14 +103,22 @@ export async function startDaemon(opts: DaemonOptions): Promise<{ port: number; 
 
   const ping = setInterval(() => {
     for (const [ws, state] of open) {
-      if (!state.answered) ws.terminate()
-      state.answered = false
+      if (state.missed >= MAX_MISSED) {
+        ws.terminate()
+        continue
+      }
+      state.missed++
       ws.ping()
     }
-  }, PING_MS)
+  }, opts.pingMs ?? PING_MS)
   const revoked = setInterval(() => {
     try {
-      for (const [ws, { clientId }] of open) if (!clients.has(clientId)) ws.close(CLOSE.revoked)
+      for (const [ws, { clientId }] of open) {
+        if (ws.readyState !== ws.OPEN || clients.has(clientId)) continue
+        ws.close(CLOSE.revoked)
+        // 닫기에 답하지 않으면 그동안에도 입력이 들어온다.
+        setTimeout(() => ws.terminate(), REVOKE_GRACE_MS)
+      }
     } catch (e) {
       opts.log((e as Error).message)
     }

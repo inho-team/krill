@@ -46,6 +46,8 @@ export class DaemonConnection extends EventEmitter<{ state: []; sessions: [] }> 
   private retry: NodeJS.Timeout | undefined
   private readonly requests = new Map<string, Request>()
   private readonly streams = new Map<string, DaemonStreamSink>()
+  /** 붙기를 요청하고 첫 스냅샷을 기다리는 터미널. 그 전에 오는 것은 옛 구독의 출력이다. */
+  private readonly waiting = new Set<string>()
 
   constructor(private readonly opts: DaemonConnectionOptions) {
     super()
@@ -80,11 +82,12 @@ export class DaemonConnection extends EventEmitter<{ state: []; sessions: [] }> 
   /** 연결이 끊겨 있으면 붙는 대로 스냅샷을 준다. */
   open(id: string, sink: DaemonStreamSink): { close(): void } {
     this.streams.set(id, sink)
-    if (this.state === 'connected') this.send({ type: 'attach', id })
+    if (this.state === 'connected') this.attach(id)
     return {
       close: () => {
         if (this.streams.get(id) !== sink) return
         this.streams.delete(id)
+        this.waiting.delete(id)
         if (this.state === 'connected') this.send({ type: 'detach', id })
       },
     }
@@ -101,6 +104,11 @@ export class DaemonConnection extends EventEmitter<{ state: []; sessions: [] }> 
 
   async closeSession(id: string): Promise<void> {
     await this.request({ type: 'close', id })
+  }
+
+  private attach(id: string): void {
+    this.waiting.add(id)
+    this.send({ type: 'attach', id })
   }
 
   private request(m: Ask): Promise<Session | undefined> {
@@ -192,7 +200,7 @@ export class DaemonConnection extends EventEmitter<{ state: []; sessions: [] }> 
         this.sessions = m.sessions
         this.setState('connected')
         this.emit('sessions')
-        for (const id of this.streams.keys()) this.send({ type: 'attach', id })
+        for (const id of this.streams.keys()) this.attach(id)
         return
       case 'sessions':
         this.sessions = m.sessions
@@ -206,19 +214,21 @@ export class DaemonConnection extends EventEmitter<{ state: []; sessions: [] }> 
       }
       case 'snapshot': {
         const { serialized, cols, rows, gap } = m
+        this.waiting.delete(m.id)
         this.streams.get(m.id)?.onSnapshot({ serialized, cols, rows, gap, answered: true })
         return
       }
       case 'data':
-        this.streams.get(m.id)?.onData(m.data)
+        if (!this.waiting.has(m.id)) this.streams.get(m.id)?.onData(m.data)
         return
       case 'resized':
-        this.streams.get(m.id)?.onResize({ mode: 'krill', cols: m.cols, rows: m.rows })
+        if (!this.waiting.has(m.id)) this.streams.get(m.id)?.onResize({ mode: 'krill', cols: m.cols, rows: m.rows })
         return
       case 'exit':
       case 'gone': {
         const sink = this.streams.get(m.id)
         this.streams.delete(m.id)
+        this.waiting.delete(m.id)
         sink?.onEnd({ reason: 'end' })
       }
     }

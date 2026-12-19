@@ -138,3 +138,24 @@ test('모르는 메시지는 조용히 넘기지 않는다', async () => {
   expect(logs.join()).not.toContain('비밀')
   await until(() => expect(daemon.tries()).toBeGreaterThan(1))
 })
+
+test('다시 붙은 화면은 첫 스냅샷보다 먼저 온 옛 출력을 받지 않는다', async () => {
+  const { daemon, conn } = await open()
+  daemon.state.sessions = [session('s1')]
+  conn.start()
+  const old = sink()
+  const stream = conn.open('s1', old)
+  await until(() => expect(old.got).toHaveLength(1))
+  // 데몬이 새 요청을 처리하기 전에 보낸 출력이 새 화면 앞에 닿는다.
+  daemon.state.silent = true
+  stream.close()
+  const v = sink()
+  conn.open('s1', v)
+  await until(() => expect(daemon.got.filter((m) => m.type === 'attach')).toHaveLength(2))
+  daemon.send({ type: 'data', id: 's1', data: '\x1b[6n' })
+  daemon.send({ type: 'resized', id: 's1', cols: 40, rows: 20 })
+  daemon.send({ type: 'snapshot', id: 's1', serialized: '새 화면', cols: 40, rows: 20, gap: false })
+  daemon.send({ type: 'data', id: 's1', data: '다음' })
+  await until(() => expect(v.got).toContain('다음'))
+  expect(v.got).toEqual([{ snapshot: expect.objectContaining({ serialized: '새 화면' }) }, '다음'])
+})

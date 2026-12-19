@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import WebSocket from 'ws'
@@ -23,7 +23,8 @@ import { flood } from './scenario.js'
 
 type OnFinished = (fn: () => Promise<void> | void) => void
 
-async function start(onFinished: OnFinished) {
+async function start(onFinished: OnFinished, over: { pingMs?: number } = {}) {
+  const logs: string[] = []
   const dir = testDir()
   onFinished(() => cleanup(dir))
   const daemon = await startDaemon({
@@ -32,14 +33,15 @@ async function start(onFinished: OnFinished) {
     ...(conptyDllPath ? { conptyDllPath } : {}),
     port: 0,
     shell: testShell(),
-    log: () => undefined,
+    log: (line) => logs.push(line),
+    ...over,
   })
   onFinished(() => daemon.close())
   const clients = new Clients(dir)
   const url = `http://127.0.0.1:${daemon.port}`
   const { id, token } = clients.claim(clients.createCode())!
   const connect = () => client(daemon.port, token, onFinished)
-  return { dir, daemon, clients, url, id, token, connect }
+  return { dir, daemon, clients, url, id, token, connect, logs }
 }
 
 /** krill 서버처럼 붙어 터미널마다 화면을 그린다. */
@@ -211,6 +213,57 @@ test('해제하면 열린 연결도 곧 끊긴다', async ({ onTestFinished }) =
   const a = await connect()
   clients.revoke(id)
   await waitFor(() => expect(a.closed()).toBe(4401), 3000)
+})
+
+test('해제한 연결이 닫기에 답하지 않아도 2초 안에 끊는다', async ({ onTestFinished }) => {
+  const { dir, clients, id, connect } = await start(onTestFinished)
+  mkdirSync(join(dir, 'sessions'), { recursive: true })
+  const a = await connect()
+  // 읽지 않으면 닫기에도 답하지 않는다.
+  a.ws.pause()
+  clients.revoke(id)
+  await new Promise((r) => setTimeout(r, 2500))
+  a.send({ type: 'create', reqId: 'r', cwd: dir, cols: 80, rows: 24 })
+  await new Promise((r) => setTimeout(r, 1000))
+  expect(readdirSync(join(dir, 'sessions'))).toEqual([])
+})
+
+/** ping에 스스로 답하지 않는 연결. */
+async function mute(port: number, token: string, onFinished: OnFinished) {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/v1/ws`, {
+    headers: { authorization: `Bearer ${token}` },
+    autoPong: false,
+  })
+  onFinished(() => ws.terminate())
+  const state = { closed: false }
+  ws.on('close', () => (state.closed = true))
+  await new Promise((ok, fail) => ws.once('open', ok).once('error', fail))
+  return { ws, state }
+}
+
+test('출력이 밀려 ping 답이 늦은 연결은 두고, 답이 없는 연결은 끊는다', async ({ onTestFinished }) => {
+  const pingMs = 400
+  const { daemon, token } = await start(onTestFinished, { pingMs })
+  const late = await mute(daemon.port, token, onTestFinished)
+  const dead = await mute(daemon.port, token, onTestFinished)
+  late.ws.on('ping', () => setTimeout(() => late.ws.readyState === late.ws.OPEN && late.ws.pong(), pingMs * 1.4))
+  await waitFor(() => expect(dead.state.closed).toBe(true))
+  await new Promise((r) => setTimeout(r, pingMs * 4))
+  expect(late.state.closed).toBe(false)
+})
+
+test('등록 목록을 읽지 못하면 그 연결만 거절하고 데몬은 계속 돈다', async ({ onTestFinished }) => {
+  const { dir, url, token, logs } = await start(onTestFinished)
+  const file = join(dir, 'clients.json')
+  const good = readFileSync(file)
+  writeFileSync(file, '')
+  const headers = { authorization: `Bearer ${token}` }
+  expect(await upgrade(`${url}/v1/ws`, headers)).toBe(503)
+  expect(logs.join()).toContain('clients.json')
+  writeFileSync(file, good)
+  const ws = new WebSocket(`${url.replace('http', 'ws')}/v1/ws`, { headers })
+  onTestFinished(() => ws.terminate())
+  await new Promise((ok, fail) => ws.once('open', ok).once('error', fail))
 })
 
 test('호스트를 잃으면 연결을 닫고 새 호스트로 다시 시작한다', async ({ onTestFinished }) => {

@@ -98,6 +98,26 @@ test('데스크톱이 본 적 없는 터미널은 폰이 붙기 전 크기로 �
   expect(await terminals.fit(id, 'krill:s9', 'restore')).toMatchObject({ cols: 132, rows: 43 })
 })
 
+test('한 줄짜리 칸도 데몬이 받는 가장 작은 크기로 맞춘다', async () => {
+  const { daemon, terminals, id } = await setup()
+  const t = await terminals.open(id, 'wt-1')
+  expect(await terminals.fit(id, t, { cols: 60, rows: 1 })).toEqual({ mode: 'mobile-fit', cols: 60, rows: 2 })
+  await terminals.fit(id, t, 'restore')
+  await terminals.viewport(id, t, 80, 1)
+  expect(daemon.state.sessions[0]).toMatchObject({ cols: 80, rows: 2 })
+})
+
+test('폰 크기로 바꾸지 못하면 데스크톱 크기가 그대로 쓰인다', async () => {
+  const { daemon, terminals, id } = await setup()
+  const t = await terminals.open(id, 'wt-1')
+  await terminals.viewport(id, t, 100, 30)
+  daemon.state.refuseSize = true
+  await expect(terminals.fit(id, t, { cols: 40, rows: 20 })).rejects.toThrow('크기')
+  daemon.state.refuseSize = false
+  await terminals.viewport(id, t, 120, 40)
+  expect(daemon.state.sessions[0]).toMatchObject({ cols: 120, rows: 40 })
+})
+
 test('끊긴 동안 바뀐 크기는 다시 붙으면 맞춘다', async () => {
   const { daemon, daemons, terminals, id } = await setup()
   const t = await terminals.open(id, 'wt-1')

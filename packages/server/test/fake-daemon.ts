@@ -12,6 +12,7 @@ export async function fakeDaemon(over: { platform?: string } = {}) {
     sessions: [] as Session[],
     refuse: undefined as string | undefined,
     silent: false,
+    refuseSize: false,
   }
   const sockets = new Set<WebSocket>()
   let tries = 0
@@ -56,6 +57,8 @@ export async function fakeDaemon(over: { platform?: string } = {}) {
           send({ type: 'snapshot', id: s.id, serialized: `화면 ${s.id}`, cols, rows, gap }, [ws])
           if (!s.alive) send({ type: 'exit', id: s.id, ...(s.exitCode === undefined ? {} : { exitCode: 0 }) }, [ws])
         } else if (m.type === 'resize') {
+          if (state.refuseSize)
+            return send({ type: 'reply', reqId: m.reqId, ok: false, message: '크기가 잘못됐다' }, [ws])
           const s = state.sessions.find((x) => x.id === m.id)!
           Object.assign(s, { cols: m.cols, rows: m.rows })
           send({ type: 'resized', id: m.id, cols: m.cols, rows: m.rows })

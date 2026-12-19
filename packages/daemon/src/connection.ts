@@ -3,10 +3,10 @@ import { ToDaemon, type FromDaemon } from './protocol.js'
 import type { SessionManager } from './session-manager.js'
 import type { Shell } from './shells.js'
 
-/** 이보다 밀리면 그 터미널의 출력을 건너뛴다. */
-const SLOW_BYTES = 4 * 1024 * 1024
+/** 이보다 밀리면 그 터미널의 출력을 건너뛴다. 느린 망에서도 ping이 제때 닿게 작게 둔다. */
+const SLOW_BYTES = 2 * 1024 * 1024
 /** 이 아래로 내려오면 새 스냅샷으로 따라잡게 한다. */
-const CAUGHT_UP_BYTES = 1024 * 1024
+const CAUGHT_UP_BYTES = 512 * 1024
 const CATCH_UP_MS = 100
 
 /** 터미널 하나를 보는 중인 상태. 떼거나 다시 붙으면 버리고 새로 만든다. */
@@ -76,20 +76,27 @@ export class Connection {
     const send = (m: FromDaemon) => {
       if (!watch.off) this.send(m)
     }
-    const detach = await this.manager.attach(id, {
-      snapshot: (s) => {
-        // 기다리는 사이에 유실이 드러났을 수 있다.
-        const gap = this.manager.list().find((x) => x.id === id)?.gap ?? found.gap
-        send({ type: 'snapshot', id, ...s, gap })
-      },
-      data: (data) => {
-        if (watch.off) return
-        if (this.ws.bufferedAmount > SLOW_BYTES) this.fallBehind(id)
-        else this.send({ type: 'data', id, data })
-      },
-      resize: (cols, rows) => send({ type: 'resized', id, cols, rows }),
-      exit: (code) => send({ type: 'exit', id, ...(code === undefined ? {} : { exitCode: code }) }),
-    })
+    let detach: () => void
+    try {
+      detach = await this.manager.attach(id, {
+        snapshot: (s) => {
+          // 기다리는 사이에 유실이 드러났을 수 있다.
+          const gap = this.manager.list().find((x) => x.id === id)?.gap ?? found.gap
+          send({ type: 'snapshot', id, ...s, gap })
+        },
+        data: (data) => {
+          if (watch.off) return
+          if (this.ws.bufferedAmount > SLOW_BYTES) this.fallBehind(id)
+          else this.send({ type: 'data', id, data })
+        },
+        resize: (cols, rows) => send({ type: 'resized', id, cols, rows }),
+        exit: (code) => send({ type: 'exit', id, ...(code === undefined ? {} : { exitCode: code }) }),
+      })
+    } catch {
+      // 빈 화면으로 두지 않는다. 다시 열면 새로 붙는다.
+      send({ type: 'gone', id })
+      return
+    }
     if (watch.off) detach()
     else watch.detach = detach
   }

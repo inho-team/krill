@@ -15,6 +15,8 @@ export type TerminalsOptions = { deps: OrcaDeps; hosts: HostsService; daemons: D
 
 const key = (hostId: string, terminalId: string) => `${hostId}\u0000${terminalId}`
 const same = (a: Size | undefined, b: Size) => a?.cols === b.cols && a.rows === b.rows
+/** 데몬은 2칸 2줄보다 작은 크기를 받지 않는다. */
+const atLeast2 = ({ cols, rows }: Size): Size => ({ cols: Math.max(2, cols), rows: Math.max(2, rows) })
 const sizeOf = ({ cols, rows }: Size): Size => ({ cols, rows })
 
 /**
@@ -70,7 +72,7 @@ export class Terminals {
       await deps.updateViewport(hosts.connection(hostId), terminalId, cols, rows, clientId)
       return
     }
-    this.want(hostId, terminalId).desktop = { cols, rows }
+    this.want(hostId, terminalId).desktop = atLeast2({ cols, rows })
     await this.apply(hostId, terminalId)
   }
 
@@ -80,10 +82,17 @@ export class Terminals {
       return await deps.resizeForClient(hosts.connection(hostId), terminalId, PHONE_CLIENT_ID, size)
     const w = this.want(hostId, terminalId)
     if (size !== 'restore') {
+      const { phone, before } = w
       w.before ??= w.applied ?? this.sessionSize(hostId, terminalId)
-      w.phone = size
-      await this.apply(hostId, terminalId)
-      return { mode: 'mobile-fit', ...size }
+      const wanted = (w.phone = atLeast2(size))
+      try {
+        await this.apply(hostId, terminalId)
+      } catch (e) {
+        // 남겨 두면 데스크톱이 붙을 때마다 이 크기를 다시 보낸다.
+        if (w.phone === wanted) Object.assign(w, { phone, before })
+        throw e
+      }
+      return { mode: 'mobile-fit', ...wanted }
     }
     const back = w.desktop ?? w.before
     if (!back) throw new Error('되돌릴 크기를 모른다')

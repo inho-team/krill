@@ -1,4 +1,4 @@
-import { expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ServerMessage } from '@krill/protocol'
 import { TerminalRelay, type Viewer } from '../src/terminal-relay.js'
 import { fakeOrca } from './fake-orca.js'
@@ -12,6 +12,9 @@ function viewer(buffered = 0): Viewer & { got: ServerMessage[]; buffered: number
   }
   return v
 }
+
+beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'] }))
+afterEach(() => void vi.useRealTimers())
 
 const conn = { endpoint: 'ws://fake' }
 const relayWith = (fake = fakeOrca()) => ({
@@ -157,12 +160,28 @@ test('크기가 바뀐 krill 터미널에 늦게 붙은 화면은 새 스냅샷�
     expect(v.got.at(-1)).toMatchObject({ serialized: '새', cols: 40, rows: 20, answered: true, gap: true })
 })
 
+/** 스냅샷을 받은 지 오래된 것으로 만든다. */
+const later = () => vi.setSystemTime(Date.now() + 60_000)
+
+test('스냅샷을 받자마자 크기가 바뀌면 혼자 보는 화면도 새 크기로 다시 받는다', async () => {
+  const { fake, relay } = relayWith()
+  const a = viewer()
+  await relay.attach(a, 'h', 'krill:s1', 160, 45)
+  // 크기 변경과 다시 붙기가 함께 나가면 옛 크기의 스냅샷이 먼저 온다.
+  fake.streams[0]!.sink.onSnapshot({ serialized: '옛', cols: 100, rows: 30, answered: true } as never)
+  fake.streams[0]!.sink.onResize({ mode: 'krill', cols: 160, rows: 45 })
+  await vi.waitFor(() => expect(fake.streams).toHaveLength(2))
+  fake.streams[1]!.sink.onSnapshot({ serialized: '새', cols: 160, rows: 45, answered: true } as never)
+  expect(a.got.at(-1)).toMatchObject({ serialized: '새', cols: 160, rows: 45 })
+})
+
 test('krill 터미널의 크기가 바뀌면 함께 보는 화면은 모두 새 크기의 스냅샷을 받는다', async () => {
   const { fake, relay } = relayWith()
   const [a, b] = [viewer(), viewer()]
   const snap = (cols: number) => ({ serialized: `${cols}`, cols, rows: 20, answered: true }) as never
   await relay.attach(a, 'h', 'krill:s1', 80, 20)
   fake.streams[0]!.sink.onSnapshot(snap(80))
+  later()
   // 혼자 보는 화면은 제 크기를 이미 바꿨다. 스크롤을 잃지 않게 다시 그리지 않는다.
   fake.streams[0]!.sink.onResize({ mode: 'krill', cols: 90, rows: 20 })
   expect(fake.streams).toHaveLength(1)

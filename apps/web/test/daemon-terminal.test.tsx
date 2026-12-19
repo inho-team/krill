@@ -1,9 +1,10 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import type { HostSummary, TreeRepo } from '@krill/protocol'
 import { expect, test, vi } from 'vitest'
-import { createKrillStore } from '../src/api/store.js'
+import { createKrillStore, worktreeOptions } from '../src/api/store.js'
 import { SpacesTree } from '../src/chrome/SpacesTree.js'
 import { I18nProvider } from '../src/i18n/index.js'
+import { ChangesScreen } from '../src/mobile/ChangesScreen.js'
 import { SpacesScreen } from '../src/mobile/SpacesScreen.js'
 import { DaemonBanner, GapBanner } from '../src/terminal/GapBanner.js'
 import { connectedHost, fakeClient, sampleTree } from './fake-client.js'
@@ -152,4 +153,22 @@ test('orca가 끊긴 기기도 데몬이 붙어 있으면 목록을 읽는다', 
   expect(fake.treeCalls).toEqual(['h1', 'h1'])
   const again = await setup({ ...down, daemon: { state: 'connected' } })
   expect(again.fake.treeCalls).toEqual(['h1'])
+})
+
+test('폰의 Git 화면에서 고르는 워크트리에 krill 터미널 묶음은 나오지 않는다', async () => {
+  const { store } = await setup()
+  render(
+    <I18nProvider lang="en">
+      <ChangesScreen store={store} onBack={() => {}} />
+    </I18nProvider>,
+  )
+  expect(screen.getAllByRole('button', { name: / \/ / }).length).toBeGreaterThan(0)
+  expect(screen.queryByRole('button', { name: /폴더 이름/ })).toBeNull()
+})
+
+test('팀 기본 공간 같은 선택 목록에는 실제 워크트리만 나온다', () => {
+  const trees = { h1: tree }
+  expect(worktreeOptions([connectedHost()], trees).map((w) => w.worktreeId)).toEqual(
+    sampleTree.flatMap((r) => r.worktrees.map((w) => w.id)),
+  )
 })

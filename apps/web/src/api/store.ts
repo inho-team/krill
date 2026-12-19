@@ -892,6 +892,15 @@ export function createKrillStore(client: KrillClient) {
 
 export type KrillStore = ReturnType<typeof createKrillStore>
 
+/** 고를 수 있는 워크트리. krill 터미널 묶음은 폴더일 뿐이라 Git도 새 터미널도 쓸 수 없다. */
+export function worktreeOptions(hosts: KrillState['hosts'], trees: KrillState['trees']) {
+  return hosts.flatMap((host) =>
+    (trees[host.id] ?? [])
+      .filter((repo) => repo.kind !== 'krill')
+      .flatMap((repo) => repo.worktrees.map((w) => ({ hostId: host.id, worktreeId: w.id, host, repo, w }))),
+  )
+}
+
 export function worktreeOf(state: KrillState, hostId: string, terminalId: string): WorktreeRef | undefined {
   for (const repo of state.trees[hostId] ?? [])
     for (const w of repo.worktrees)

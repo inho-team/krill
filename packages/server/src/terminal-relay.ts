@@ -15,6 +15,8 @@ export type Viewer = { send(message: ServerMessage): void; bufferedAmount(): num
 export const SLOW_VIEWER_BYTES = 4 * 1024 * 1024
 /** 스냅샷 뒤 출력을 이만큼까지 모아 늦게 온 화면에 준다. 넘으면 다음 attach 때 다시 구독한다. */
 export const BACKLOG_BYTES = 2 * 1024 * 1024
+/** 화면이 크기를 바꾸고 이만큼 안에 온 스냅샷은 바꾸기 전 크기일 수 있다. */
+const SETTLE_MS = 2000
 
 type Entry = {
   hostId: string
@@ -23,6 +25,7 @@ type Entry = {
   stream?: TerminalStreamHandle
   opening?: Promise<void>
   snapshot?: RelaySnapshot
+  snapshotAt: number
   backlog: string[]
   backlogBytes: number
   overflow: boolean
@@ -70,7 +73,16 @@ export class TerminalRelay {
     // 밀린 출력이 한도를 넘었으면 새 스냅샷을 받으려고 다시 구독한다. 이미 보던 화면은 그대로 이어 받는다.
     if (entry?.overflow) this.reset(entry)
     if (!entry) {
-      entry = { hostId, terminalId, viewers: new Set(), backlog: [], backlogBytes: 0, overflow: false, gen: 0 }
+      entry = {
+        hostId,
+        terminalId,
+        viewers: new Set(),
+        snapshotAt: 0,
+        backlog: [],
+        backlogBytes: 0,
+        overflow: false,
+        gen: 0,
+      }
       this.entries.set(k, entry)
     }
     entry.viewers.add(viewer)
@@ -157,6 +169,7 @@ export class TerminalRelay {
           onSnapshot: (s: RelaySnapshot) => {
             if (!current()) return
             entry.snapshot = s
+            entry.snapshotAt = Date.now()
             entry.backlog = []
             entry.backlogBytes = 0
             broadcast({ v: 1, type: 'terminal.snapshot', hostId, terminalId, ...pickSnapshot(s) })
@@ -181,7 +194,9 @@ export class TerminalRelay {
             entry.backlog = []
             entry.backlogBytes = 0
             // 크기를 바꾼 화면 말고도 보는 화면이 있으면 그 화면은 옛 크기로 그리고 있다.
-            if (entry.viewers.size > 1) void this.refresh(hostId, terminalId).catch(() => undefined)
+            // 혼자 보는 화면도 크기를 바꾼 뒤에 옛 크기의 스냅샷을 받았으면 마찬가지다.
+            const settled = Date.now() - entry.snapshotAt > SETTLE_MS
+            if (entry.viewers.size > 1 || !settled) void this.refresh(hostId, terminalId).catch(() => undefined)
           },
           onEnd: (why) => {
             if (!current()) return
