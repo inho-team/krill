@@ -16,11 +16,14 @@ import { TeamsService } from './teams.js'
 import { TicketsService } from './tickets.js'
 import { WorkflowsService } from './workflows.js'
 import { WorkflowEngine, type TicketEvent } from './workflow-engine.js'
-import { composeFirstMessage } from '@krill/protocol'
+import { composeFirstMessage, type AgentSummary, type WorkflowsSnapshot } from '@krill/protocol'
 import { TerminalRelay } from './terminal-relay.js'
 import { RemoteAccess } from './remote.js'
 import { createTailscale, systemTailscaleExec, type TailscaleExec } from './tailscale.js'
 import { createWsHandler, sessionTokenAuth } from './ws.js'
+import { PushService } from './push.js'
+import { Alerter, type DesktopAlert } from './alerts.js'
+import { readSettings } from './settings-routes.js'
 
 export type { OrcaDeps } from './orca-deps.js'
 
@@ -40,6 +43,14 @@ export type KrillServerOptions = {
   tailscale?: TailscaleExec | null
   /** 폰 크기 복원 지연의 1분 길이(ms). e2e에서 줄인다. */
   phoneMinuteMs?: number
+  /** 맥 OS 알림(Electron main이 띄운다). */
+  onAlert?: (a: DesktopAlert) => void
+  /** 맥 알림 문구의 언어. 기본 en. */
+  alertLang?: () => 'en' | 'ko'
+  /** 푸시 서비스로 보내는 fetch(시험용). */
+  pushFetch?: typeof fetch
+  /** 사용량 80% 점검 간격(ms). 기본 5분. */
+  usagePollMs?: number
 }
 
 export type KrillServer = { url: string; port: number; close(): Promise<void> }
@@ -120,6 +131,43 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     fetch,
     log,
   })
+  const push = new PushService({ store, ...(opts.pushFetch ? { fetch: opts.pushFetch } : {}), log })
+  const alerter = new Alerter({
+    settings: () => readSettings(store),
+    push,
+    ...(opts.onAlert ? { desktop: opts.onAlert } : {}),
+    lang: opts.alertLang ?? (() => 'en'),
+    now: Date.now,
+    sessionName: (s) =>
+      teams.snapshot().members.find((m) => m.session?.hostId === s.hostId && m.session.sessionId === s.sessionId)
+        ?.name ?? s.title,
+    log,
+  })
+  // 기준선: 서버가 켜질 때 이미 기다리던 실행에는 알리지 않는다.
+  alerter.onWorkflows(workflows.snapshot())
+  workflows.on('workflows', (snap: WorkflowsSnapshot) => alerter.onWorkflows(snap))
+  workflows.on('notice', (text: string) => alerter.onNotice(text))
+  watcher.on('agents', (hostId: string, sessions: AgentSummary[]) => alerter.onAgents(hostId, sessions))
+  // 사용량 80%: 받을 곳(폰 구독 또는 맥 알림)이 있고 켜져 있을 때만 읽는다.
+  const usagePoll = setInterval(
+    () => {
+      if (!readSettings(store).usage.alert80 || (!push.has() && !opts.onAlert)) return
+      for (const h of hosts.summaries()) {
+        if (h.state !== 'connected') continue
+        try {
+          const u = hosts.usageFor(h.id)
+          void u.usage
+            .get(u.conn, {})
+            .then((engines) => alerter.onUsage(h.id, h.name, engines))
+            .catch(() => {})
+        } catch {
+          // 그사이 끊긴 기기는 다음 차례에
+        }
+      }
+    },
+    opts.usagePollMs ?? 5 * 60_000,
+  )
+  usagePoll.unref()
   runner.recover()
   tickets.on('ticketEvent', (ev: TicketEvent) => runner.onTicket(ev))
   watcher.on('agents', () => runner.onAgents())
@@ -142,6 +190,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     runner,
   })
   const remote = new RemoteAccess(store)
+  remote.on('revoked', (id: string) => push.dropDevice(id))
   const wsDeps = {
     hosts,
     relay,
@@ -163,6 +212,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     tickets,
     workflows,
     runner,
+    push,
     tailscale: createTailscale(opts.tailscale === undefined ? systemTailscaleExec() : opts.tailscale),
     createWs: (authorize, allowedOrigins) => createWsHandler({ ...wsDeps, authorize, allowedOrigins }),
     port: opts.externalPort ?? 47801,
@@ -189,6 +239,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     port,
     close: async () => {
       clearInterval(ticker)
+      clearInterval(usagePoll)
       await phoneFit.closeAll()
       await external.close()
       watcher.stopAll()
