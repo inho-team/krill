@@ -22,6 +22,8 @@ type Props = {
   onMember(memberId: string): void
   onEditMember(memberId: string): void
   onEditTeam?(teamId: string): void
+  onTeamWorkflow?(teamId: string): void
+  onMemberWorkflow?(memberId: string): void
 }
 
 /** 상태 배지 색(01-design-mockup 4.0.3절 상태 배지 표). */
@@ -72,7 +74,18 @@ export function Avatar({ m, size, font }: { m: Pick<Member, 'name' | 'color'>; s
 }
 
 /** 왼쪽 Agents 탭: 팀 > 팀원, 그 아래 팀원에 묶이지 않은 orca 세션을 기기별로. */
-export function AgentsPanel({ hosts, agents, teams, members, onAttach, onMember, onEditMember, onEditTeam }: Props) {
+export function AgentsPanel({
+  hosts,
+  agents,
+  teams,
+  members,
+  onAttach,
+  onMember,
+  onEditMember,
+  onEditTeam,
+  onTeamWorkflow,
+  onMemberWorkflow,
+}: Props) {
   const { t } = useI18n()
   const [folded, setFolded] = useState<Record<string, boolean>>({})
   const bound = new Set(members.flatMap((m) => (m.session ? [`${m.session.hostId}\u0000${m.session.sessionId}`] : [])))
@@ -104,9 +117,10 @@ export function AgentsPanel({ hosts, agents, teams, members, onAttach, onMember,
                 indent={18}
               />
               <button
-                disabled
+                disabled={!onTeamWorkflow}
                 aria-label={t('team.workflowOf', { team: team.name })}
-                title={`${t('team.workflow')} · ${t('team.comingWithWorkflows')}`}
+                title={t('team.workflow')}
+                onClick={() => onTeamWorkflow?.(team.id)}
                 style={iconBtn({ marginTop: 6 })}
               >
                 <WorkflowIcon size={14} />
@@ -130,6 +144,7 @@ export function AgentsPanel({ hosts, agents, teams, members, onAttach, onMember,
                     agents={agents}
                     onOpen={() => onMember(m.id)}
                     onEdit={() => onEditMember(m.id)}
+                    {...(onMemberWorkflow ? { onWorkflow: () => onMemberWorkflow(m.id) } : {})}
                   />
                 ))}
               </div>
@@ -156,6 +171,7 @@ export function AgentsPanel({ hosts, agents, teams, members, onAttach, onMember,
                   agents={agents}
                   onOpen={() => onMember(m.id)}
                   onEdit={() => onEditMember(m.id)}
+                  {...(onMemberWorkflow ? { onWorkflow: () => onMemberWorkflow(m.id) } : {})}
                 />
               ))}
             </div>
@@ -236,6 +252,7 @@ function MemberRow(p: {
   agents: Record<string, AgentSummary[]>
   onOpen(): void
   onEdit(): void
+  onWorkflow?: () => void
 }) {
   const { t } = useI18n()
   const { m } = p
@@ -308,9 +325,10 @@ function MemberRow(p: {
         </span>
       </button>
       <button
-        disabled
+        disabled={!p.onWorkflow}
         aria-label={t('team.memberWorkflow')}
-        title={`${t('team.memberWorkflow')} · ${t('team.comingWithWorkflows')}`}
+        title={t('team.memberWorkflow')}
+        onClick={p.onWorkflow}
         style={iconBtn({ marginTop: 8 })}
       >
         <WorkflowIcon size={14} />

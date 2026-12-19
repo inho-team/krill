@@ -10,7 +10,7 @@ type Members = { member(id: string): unknown }
 
 /**
  * 티켓(krill 고유 상태). 번호는 'counter' 문서에 두어 지운 번호를 다시 쓰지 않는다.
- * 바뀔 때마다 'tickets'로 스냅샷을 알린다.
+ * 바뀔 때마다 'tickets'로 스냅샷을, 워크플로우용으로 'ticketEvent'(TicketEvent)를 알린다.
  */
 export class TicketsService extends EventEmitter {
   private tickets: Ticket[]
@@ -55,10 +55,18 @@ export class TicketsService extends EventEmitter {
     this.store.saveDoc('counter', 'ticket', { id: 'ticket', next: this.next }, 0)
     this.tickets.push(ticket)
     this.save(ticket)
-    return this.changed()
+    const snap = this.changed()
+    this.emit('ticketEvent', { kind: 'created', ticket })
+    if (ticket.assigneeId) this.emit('ticketEvent', { kind: 'assigned', ticket })
+    return snap
   }
 
-  patch(id: string, p: TicketPatch): TicketsSnapshot {
+  find(id: string): Ticket | undefined {
+    return this.tickets.find((x) => x.id === id)
+  }
+
+  /** by: 이 변경을 낸 워크플로우 실행 id(자기 자신을 다시 부르지 않게). */
+  patch(id: string, p: TicketPatch, by?: string): TicketsSnapshot {
     const t = this.ticket(id)
     this.checkAssignee(p.assigneeId)
     // 순서 없이 열만 바꾸면 새 열 맨 아래로 놓는다(옛 열의 order를 끌고 가지 않는다).
@@ -66,8 +74,14 @@ export class TicketsService extends EventEmitter {
       p.status && p.status !== t.status && p.order === undefined
         ? Math.max(-1, ...this.tickets.filter((x) => x.status === p.status).map((x) => x.order)) + 1
         : (p.order ?? t.order)
-    this.replace({ ...t, ...p, order, updatedAt: this.now() })
-    return this.changed()
+    const next: Ticket = { ...t, ...p, order, updatedAt: this.now() }
+    this.replace(next)
+    const snap = this.changed()
+    const tag = by ? { by } : {}
+    if (next.status !== t.status) this.emit('ticketEvent', { kind: 'status', ticket: next, ...tag })
+    if (next.assigneeId && next.assigneeId !== t.assigneeId)
+      this.emit('ticketEvent', { kind: 'assigned', ticket: next, ...tag })
+    return snap
   }
 
   delete(id: string): TicketsSnapshot {

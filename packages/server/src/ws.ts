@@ -1,6 +1,8 @@
 import type { IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
+import type { EventEmitter } from 'node:events'
 import {
+  type Alert,
   ClientMessage,
   composeFirstMessage,
   type AgentSummary,
@@ -8,6 +10,7 @@ import {
   type ServerMessage,
   type TeamsSnapshot,
   type TicketsSnapshot,
+  type WorkflowsSnapshot,
 } from '@krill/protocol'
 import { OrcaRpcError, type OrcaConnection } from '@krill/orca-client'
 import { WebSocketServer, type WebSocket } from 'ws'
@@ -16,6 +19,7 @@ import type { AgentStatusWatcher } from './agent-status.js'
 import type { HostsService } from './hosts-service.js'
 import type { TeamsService } from './teams.js'
 import type { TicketsService } from './tickets.js'
+import type { WorkflowsService } from './workflows.js'
 import { sameToken, toApiError } from './http.js'
 import { InputQueue } from './input-queue.js'
 import { PHONE_CLIENT_ID, type FitEvent, type PhoneFit } from './phone-fit.js'
@@ -30,6 +34,9 @@ export type WsOptions = {
   phoneFit: PhoneFit
   teams: TeamsService
   tickets: TicketsService
+  workflows: WorkflowsService
+  /** 알림기('alert' 이벤트). 화면에 그대로 전한다. */
+  alerts?: EventEmitter
   deps: OrcaDeps
   /** 업그레이드 요청을 누가 보냈는지. undefined면 401. */
   authorize: (req: IncomingMessage, url: URL) => WsIdentity | undefined
@@ -107,6 +114,12 @@ export function createWsHandler(opts: WsOptions) {
     opts.teams.on('teams', onTeams)
     const onTickets = (snap: TicketsSnapshot) => send({ v: 1, type: 'tickets.changed', ...snap })
     opts.tickets.on('tickets', onTickets)
+    const onWorkflows = (snap: WorkflowsSnapshot) => send({ v: 1, type: 'workflows.changed', ...snap })
+    opts.workflows.on('workflows', onWorkflows)
+    const onNotice = (text: string) => send({ v: 1, type: 'workflow.notice', text })
+    opts.workflows.on('notice', onNotice)
+    const onAlert = (alert: Alert) => send({ v: 1, type: 'alert', alert })
+    opts.alerts?.on('alert', onAlert)
     opts.hosts.on('hosts', onHosts)
     opts.hosts.on('tree', onTree)
     opts.watcher.on('agents', onAgents)
@@ -114,6 +127,7 @@ export function createWsHandler(opts: WsOptions) {
     // 다시 붙은 화면도 끊긴 동안 바뀐 팀·팀원을 받는다.
     onTeams(opts.teams.snapshot())
     onTickets(opts.tickets.snapshot())
+    onWorkflows(opts.workflows.snapshot())
     for (const h of opts.watcher.hosts()) onAgents(h, opts.watcher.list(h), opts.watcher.available(h))
 
     const fail = (e: unknown, reqId?: string) => {
@@ -284,6 +298,9 @@ export function createWsHandler(opts: WsOptions) {
       closed = true
       opts.teams.off('teams', onTeams)
       opts.tickets.off('tickets', onTickets)
+      opts.workflows.off('workflows', onWorkflows)
+      opts.workflows.off('notice', onNotice)
+      opts.alerts?.off('alert', onAlert)
       opts.hosts.off('hosts', onHosts)
       opts.hosts.off('tree', onTree)
       opts.watcher.off('agents', onAgents)
