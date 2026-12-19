@@ -7,7 +7,7 @@ export const taskMark = (root: string) =>
   `krill-daemon:${createHash('sha256').update(root.toLowerCase()).digest('hex').slice(0, 12)}`
 
 const ENTITIES: Record<string, string> = { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' }
-const escape = (text: string) => text.replace(/[<>&"']/g, (c) => ENTITIES[c]!)
+export const escapeXml = (text: string) => text.replace(/[<>&"']/g, (c) => ENTITIES[c]!)
 
 /**
  * 로그인할 때 launcher를 창 없이 켜는 작업.
@@ -21,7 +21,7 @@ export function taskXml(opts: {
   launcher: string
   root: string
 }): string {
-  const user = escape(opts.userId)
+  const user = escapeXml(opts.userId)
   const args = ['--headless', ...[opts.node, opts.launcher, opts.root].map((p) => `"${p}"`)].join(' ')
   return `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
@@ -55,9 +55,9 @@ export function taskXml(opts: {
   </Settings>
   <Actions Context="Author">
     <Exec>
-      <Command>${escape(opts.conhost)}</Command>
-      <Arguments>${escape(args)}</Arguments>
-      <WorkingDirectory>${escape(opts.root)}</WorkingDirectory>
+      <Command>${escapeXml(opts.conhost)}</Command>
+      <Arguments>${escapeXml(args)}</Arguments>
+      <WorkingDirectory>${escapeXml(opts.root)}</WorkingDirectory>
     </Exec>
   </Actions>
 </Task>

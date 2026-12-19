@@ -13,3 +13,5 @@ Windows 시험에는 npm `node-pty` 1.2.0-beta.19에 든 Microsoft ConPTY(`conpt
 로그인할 때 켜는 예약 작업(`src/install/task-xml.ts`)은 t3code(https://github.com/pingdotgg/t3code, 커밋 `c567c1a`, MIT, Copyright (c) 2026 T3 Tools Inc.)의 구성을 참고했다.
 
 설치 묶음(`scripts/pack-install.mjs`)에는 orca 호스트, 공식 Node.js, Microsoft ConPTY와 `daemon.mjs`에 묶인 npm 패키지의 라이선스를 `THIRD-PARTY.txt`와 `NODE-LICENSE.txt`로 함께 넣는다.
+
+맥 설치 묶음(`scripts/pack-mac.mjs`)에는 공식 Node.js와 `daemon.mjs`에 묶인 npm 패키지의 라이선스를 같은 파일로 넣는다. orca 호스트와 ConPTY는 들어 있지 않다.
