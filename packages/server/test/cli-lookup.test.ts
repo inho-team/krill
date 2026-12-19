@@ -1,118 +1,12 @@
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { OrcaRpcError, type HostState, type OpenAgent, type OrcaRepo, type OrcaWorktree } from '@krill/orca-client'
+import { OrcaRpcError } from '@krill/orca-client'
 import type { RemoteStatus } from '@krill/protocol'
-import { afterEach, expect, test } from 'vitest'
-import { CliLookup, LookupError } from '../src/cli-lookup.js'
-import { HostsService } from '../src/hosts-service.js'
+import { expect, test } from 'vitest'
 import { startKrillServer } from '../src/index.js'
-import type { OrcaDeps } from '../src/orca-deps.js'
-import { openStore } from '../src/store.js'
-import { fakeOrca } from './fake-orca.js'
+import { agent, cleanup, down, failure, fakeDeps, repo, rig, wt } from './cli-fixture.js'
 import { TOKEN } from './helpers.js'
-
-const cleanup: (() => unknown)[] = []
-afterEach(async () => {
-  for (const f of cleanup.splice(0).reverse()) await f()
-})
-
-const agent = (over: Partial<OpenAgent> = {}): OpenAgent => ({
-  sessionId: 's1',
-  kind: 'chat',
-  agent: 'claude',
-  status: 'working',
-  worktreeId: 'r1::/p/krill',
-  workspace: 'krill',
-  repo: 'krill',
-  title: '제목',
-  lastMessage: '비밀 답변',
-  updatedAt: 1,
-  ...over,
-})
-const repo = (over: Partial<OrcaRepo> = {}): OrcaRepo => ({
-  id: 'r1',
-  name: 'krill',
-  path: '/p/krill',
-  hidden: false,
-  ...over,
-})
-const wt = (path: string, over: Partial<OrcaWorktree> = {}): OrcaWorktree => ({
-  id: `r1::${path}`,
-  repoId: 'r1',
-  branch: 'main',
-  path,
-  isMain: false,
-  ...over,
-})
-
-type Fake = {
-  name: string
-  local?: boolean
-  state?: HostState
-  agents?: OpenAgent[] | (() => Promise<never>)
-  repos?: OrcaRepo[]
-  worktrees?: OrcaWorktree[]
-  truncated?: boolean
-  /** agent.show의 답(대화의 첫 ID). */
-  root?: (id: string) => Promise<string>
-}
-
-/** 기기마다 다른 응답을 하는 가짜 orca. 주소(endpoint)로 기기를 가른다. */
-function fakeDeps(hosts: Fake[]): OrcaDeps {
-  const of = (conn: unknown) => hosts[Number((conn as { endpoint: string }).endpoint.split('/').at(-1))]!
-  const { deps } = fakeOrca()
-  const connect = deps.hostConnection
-  return {
-    ...deps,
-    pairFromCode: async (code) =>
-      ({
-        connection: { endpoint: `ws://secret-address/${code}` },
-        status: { runtimeId: 'r', appVersion: '1.4.310', runtimeProtocolVersion: 3 },
-      }) as never,
-    hostConnection: (conn) => {
-      const c = connect(conn)
-      const state = of(conn).state
-      if (state) c.start = () => void (c.state = state)
-      return c
-    },
-    listRepos: async (conn) => of(conn).repos ?? [repo()],
-    listWorktrees: async (conn) => ({
-      worktrees: of(conn).worktrees ?? [wt('/p/krill', { isMain: true })],
-      truncated: of(conn).truncated ?? false,
-    }),
-    agentRoot: async (conn, id) => (of(conn).root ? await of(conn).root!(id) : id),
-    listOpenAgents: async (conn) => {
-      const a = of(conn).agents ?? []
-      return { agents: typeof a === 'function' ? await a() : a, truncated: of(conn).truncated ?? false }
-    },
-  }
-}
-
-async function rig(list: Fake[], timeoutMs?: number) {
-  const store = openStore(mkdtempSync(join(tmpdir(), 'krill-lookup-')))
-  const logs: string[] = []
-  const hosts = new HostsService(store, fakeDeps(list), (l) => logs.push(l))
-  cleanup.push(
-    () => store.close(),
-    () => hosts.stop(),
-  )
-  const ids: string[] = []
-  for (const [i, h] of list.entries()) ids.push((await hosts.addFromCode(h.name, String(i), h.local)).id)
-  return { lookup: new CliLookup(hosts, (l) => logs.push(l), timeoutMs), ids, logs }
-}
-
-/** 실패한 조회의 상태와 문구. */
-async function failure(p: Promise<unknown>) {
-  const e = await p.then(
-    () => undefined,
-    (x: unknown) => x,
-  )
-  expect(e).toBeInstanceOf(LookupError)
-  return { status: (e as LookupError).status, message: (e as LookupError).message }
-}
-
-const down: HostState = { kind: 'disconnected', reason: 'connect ws://secret-address/1', retryAt: 0 } as HostState
 
 test('기기 목록은 주소와 끊긴 원문 이유를 담지 않는다', async () => {
   const t = await rig([

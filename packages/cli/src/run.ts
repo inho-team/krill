@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import {
   CLI_SESSION_STATUSES,
   CliTicket,
@@ -10,9 +9,10 @@ import {
   type TicketStatus,
 } from '@krill/protocol'
 import * as z from 'zod'
-import { args, flat, HelpAsked, json, text, UsageError } from './args.js'
+import { args, bodyText, flat, HelpAsked, json, text, UsageError } from './args.js'
 import { call, CliError } from './client.js'
 import { host, session, worktree } from './lookup.js'
+import { read, send, start, wait } from './messages.js'
 import { skillGuide, skillNames } from './skills.js'
 
 export type Io = {
@@ -23,6 +23,8 @@ export type Io = {
   /** 명령을 부른 폴더. */
   cwd: string
   stdin(): Promise<string>
+  uuid(): string
+  now(): number
   fetch: typeof fetch
 }
 
@@ -38,9 +40,16 @@ const USAGE = `사용법:
   krill worktree current [--json]
   krill session list [--host 기기] [--worktree ID] [--status ${CLI_SESSION_STATUSES.join('|')}] [--json]
   krill session show <세션 ID> [--host 기기] [--json]
+  krill session start --agent claude --worktree ID --body-file 파일|- [--host 기기] [--retry 요청ID] [--json]
+  krill session send <세션 ID> --body-file 파일|- [--host 기기] [--retry 요청ID] [--json]
+  krill session wait <요청 ID> [--timeout 초] [--host 기기] [--json]
+  krill session read <세션 ID> [--limit 개수] [--host 기기] [--json]
   krill skills list
   krill skills get <이름>
 `
+
+/** 하위 명령이 종료 코드를 정하는 세션 명령. 나머지는 조회(lookup)다. */
+const MESSAGES = new Map(Object.entries({ start, send, wait, read }))
 
 const One = z.object({ ticket: CliTicket })
 const Many = z.object({ tickets: z.array(CliTicket) })
@@ -70,18 +79,6 @@ function key(s: string): string {
   return `${TICKET_KEY_PREFIX}-${n}`
 }
 
-async function bodyText(path: string, io: Io): Promise<string> {
-  let body: string
-  try {
-    body = path === '-' ? await io.stdin() : readFileSync(path, 'utf8')
-  } catch (e) {
-    throw new CliError(`본문 파일을 읽을 수 없다: ${path}(${(e as NodeJS.ErrnoException).code})`)
-  }
-  // 명령으로는 본문을 고칠 수 없으니, 빠진 본문을 성공으로 넘기지 않는다.
-  if (!body.trim()) throw new CliError('본문이 비어 있어 티켓을 만들지 않았다.')
-  return body
-}
-
 async function ticket(command: string | undefined, argv: string[], io: Io): Promise<void> {
   const show = (asJson: boolean | undefined, t: CliTicket, human: (t: CliTicket) => string) =>
     io.out(asJson ? `${JSON.stringify({ ticket: t })}\n` : human(t))
@@ -105,7 +102,7 @@ async function ticket(command: string | undefined, argv: string[], io: Io): Prom
       const path = values['body-file']
       const input: CliTicketCreate = {
         title: values.title,
-        ...(path === undefined ? {} : { body: await bodyText(path, io) }),
+        ...(path === undefined ? {} : { body: await bodyText(path, io, '본문이 비어 있어 티켓을 만들지 않았다.') }),
       }
       return show(values.json, (await call(io, 'POST', '/tickets', One, input)).ticket, line)
     }
@@ -143,6 +140,8 @@ export async function run(argv: string[], io: Io): Promise<0 | 1 | 2> {
   const [group, command, ...rest] = argv
   try {
     if (isHelp(group) || isHelp(command)) throw new HelpAsked()
+    const message = group === 'session' ? MESSAGES.get(command ?? '') : undefined
+    if (message) return await message(rest, io)
     if (group === 'ticket') await ticket(command, rest, io)
     else if (group === 'host') await host(command, rest, io)
     else if (group === 'worktree') await worktree(command, rest, io)

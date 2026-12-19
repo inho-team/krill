@@ -38,12 +38,12 @@ const notes = (hosts: Report[]) =>
     ])
     .join('')
 
-const query = (q: Record<string, string | undefined>) => {
+export const query = (q: Record<string, string | undefined>) => {
   const p = new URLSearchParams(Object.entries(q).filter((e): e is [string, string] => e[1] !== undefined))
   return p.size ? `?${p}` : ''
 }
 
-const print = (io: Io, asJson: boolean | undefined, data: unknown, human: () => string) =>
+export const print = (io: Io, asJson: boolean | undefined, data: unknown, human: () => string) =>
   io.out(asJson ? `${JSON.stringify(data)}\n` : human())
 
 export async function host(command: string | undefined, argv: string[], io: Io): Promise<void> {

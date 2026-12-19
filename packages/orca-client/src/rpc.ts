@@ -1,7 +1,7 @@
 import type * as z from 'zod'
 import { OrcaRpcError } from './errors.js'
 import { expectShape } from './expect-shape.js'
-import { orca, type PairedRuntimeConnection } from './orca-runtime.js'
+import { orca, type PairedRuntimeConnection, type RuntimeRpcResponse } from './orca-runtime.js'
 
 export type OrcaConnection = PairedRuntimeConnection
 
@@ -21,7 +21,12 @@ export function ensureClientHome(): void {
   }
 }
 
-export type CallOptions = { timeoutMs?: number; capabilities?: readonly string[] }
+export type CallOptions = {
+  timeoutMs?: number
+  capabilities?: readonly string[]
+  /** 같은 ID로 다시 부르면 orca가 처음 결과를 돌려준다(agent.send에 필요). UUID. */
+  requestId?: string
+}
 
 export async function callOrcaRaw(conn: OrcaConnection, method: string, params: unknown, opts: CallOptions = {}) {
   ensureClientHome()
@@ -30,11 +35,17 @@ export async function callOrcaRaw(conn: OrcaConnection, method: string, params: 
     method,
     params,
     opts.timeoutMs ?? 15_000,
-    undefined,
+    opts.requestId === undefined ? undefined : { orchestrationRequestId: opts.requestId },
     undefined,
     undefined,
     (opts.capabilities ?? []) as never,
   )
+}
+
+/** 성공 값. 실패 응답은 OrcaRpcError. */
+export function resultOf(method: string, response: RuntimeRpcResponse<unknown>): unknown {
+  if (!response.ok) throw new OrcaRpcError(method, response.error.code, response.error.message, response.error.data)
+  return response.result
 }
 
 /** 요청을 보내고 응답 모양을 검사한다. 실패 응답은 OrcaRpcError, 모양이 다르면 UnexpectedOrcaResponse. */
@@ -45,9 +56,5 @@ export async function callOrca<T>(
   schema: z.ZodType<T>,
   opts: CallOptions = {},
 ): Promise<T> {
-  const response = await callOrcaRaw(conn, method, params, opts)
-  if (!response.ok) {
-    throw new OrcaRpcError(method, response.error.code, response.error.message, response.error.data)
-  }
-  return expectShape(method, response.result, schema)
+  return expectShape(method, resultOf(method, await callOrcaRaw(conn, method, params, opts)), schema)
 }

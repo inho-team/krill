@@ -30,6 +30,10 @@ export type OrcaDeps = {
   subscribeAgentStatus: typeof orca.subscribeAgentStatus
   openAgentStream: typeof orca.openAgentStream
   createAgentSession: typeof orca.createAgentSession
+  createEmptyAgentSession: typeof orca.createEmptyAgentSession
+  sendToAgent: typeof orca.sendToAgent
+  waitForAgent: typeof orca.waitForAgent
+  readAgent: typeof orca.readAgent
   sendAgentMessage: typeof orca.sendAgentMessage
   stopAgent: typeof orca.stopAgent
   respondApproval: typeof orca.respondApproval
@@ -66,6 +70,10 @@ export function realOrcaDeps(): OrcaDeps {
     subscribeAgentStatus: orca.subscribeAgentStatus,
     openAgentStream: orca.openAgentStream,
     createAgentSession: orca.createAgentSession,
+    createEmptyAgentSession: orca.createEmptyAgentSession,
+    sendToAgent: orca.sendToAgent,
+    waitForAgent: orca.waitForAgent,
+    readAgent: orca.readAgent,
     sendAgentMessage: orca.sendAgentMessage,
     stopAgent: orca.stopAgent,
     respondApproval: orca.respondApproval,
