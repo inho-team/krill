@@ -120,7 +120,8 @@ afterAll(async () => {
       try {
         run(sdk.avdmanager, ['delete', 'avd', '-n', avdName])
       } catch (e) {
-        console.log(`AVD 삭제 실패: ${(e as Error).message.split('\n')[0]}`)
+        // 명령 원문에는 SDK 경로(사용자 폴더)가 섞일 수 있어 종료 코드만 남긴다.
+        console.log(`AVD 삭제 실패: exit ${(e as { status?: unknown }).status ?? '?'}`)
       }
     }
   }

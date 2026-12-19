@@ -1,6 +1,10 @@
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { Duplex } from 'node:stream'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { SCRCPY_JAR_SHA256, startScrcpy, type ScrcpyAdb } from '../src/scrcpy.js'
+import { SCRCPY_JAR_SHA256, defaultScrcpyJarPath, startScrcpy, type ScrcpyAdb } from '../src/scrcpy.js'
 
 const DEVICE_JAR = '/data/local/tmp/krill-scrcpy-server-v2.4.jar'
 
@@ -91,6 +95,31 @@ describe('startScrcpy', () => {
     expect(f.log.pushes[0]).toMatchObject({ serial: 'emulator-5554', path: DEVICE_JAR })
     expect(f.log.pushes[0]!.size).toBeGreaterThan(10_000)
     s.close()
+  })
+
+  it('reads jar from given path and checks its hash', async () => {
+    // 묶은 앱(데스크톱)은 vendor 폴더가 없어 jar 경로를 따로 넘긴다.
+    const dir = mkdtempSync(join(tmpdir(), 'krill-scrcpy-jar-'))
+    try {
+      const good = join(dir, 'good.jar')
+      copyFileSync(fileURLToPath(new URL('../vendor/scrcpy-server-v2.4', import.meta.url)), good)
+      const f = fakeAdb({ deviceHash: 'deadbeef' })
+      const s = await startScrcpy(f.adb, 'emulator-5554', { ...OPTS, jarPath: good })
+      expect(f.log.pushes[0]!.size).toBe(69007)
+      s.close()
+      const bad = join(dir, 'bad.jar')
+      writeFileSync(bad, 'not a jar')
+      await expect(startScrcpy(fakeAdb().adb, 'emulator-5554', { ...OPTS, jarPath: bad })).rejects.toThrow(/sha256/)
+      await expect(
+        startScrcpy(fakeAdb().adb, 'emulator-5554', { ...OPTS, jarPath: join(dir, 'missing.jar') }),
+      ).rejects.toThrow(/ENOENT/)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('default jar path is the vendor file', () => {
+    expect(defaultScrcpyJarPath()).toBe(fileURLToPath(new URL('../vendor/scrcpy-server-v2.4', import.meta.url)))
   })
 
   it('skips push when device hash matches', async () => {

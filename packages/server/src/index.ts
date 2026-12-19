@@ -24,6 +24,8 @@ import { createTailscale, systemTailscaleExec, type TailscaleExec } from './tail
 import { createWsHandler, sessionTokenAuth } from './ws.js'
 
 export type { OrcaDeps } from './orca-deps.js'
+/** 데스크톱이 함께 싣는 scrcpy jar를 확인할 때 쓴다. */
+export { SCRCPY_JAR_SHA256, defaultScrcpyJarPath } from '@krill/orca-client'
 
 export type KrillServerOptions = {
   dataDir: string
@@ -41,6 +43,8 @@ export type KrillServerOptions = {
   tailscale?: TailscaleExec | null
   /** 폰 크기 복원 지연의 1분 길이(ms). e2e에서 줄인다. */
   phoneMinuteMs?: number
+  /** scrcpy-server jar 경로. 묶은 앱(데스크톱)은 vendor 폴더가 없어 자원 폴더 경로를 넘긴다. */
+  scrcpyJarPath?: string
 }
 
 export type KrillServer = { url: string; port: number; close(): Promise<void> }
@@ -133,7 +137,12 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     log,
     ...(opts.phoneMinuteMs ? { minuteMs: opts.phoneMinuteMs } : {}),
   })
-  const devices = new DeviceService({ deps, connection: (id) => hosts.connection(id), log })
+  const devices = new DeviceService({
+    deps,
+    connection: (id) => hosts.connection(id),
+    log,
+    ...(opts.scrcpyJarPath ? { scrcpyJarPath: opts.scrcpyJarPath } : {}),
+  })
   const app = createApi(hosts, {
     devices,
     auth: sessionTokenApiAuth(opts.sessionToken),

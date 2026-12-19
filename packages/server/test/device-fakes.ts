@@ -57,6 +57,10 @@ export function deviceFakes() {
     devices: [] as OrcaEmuDevice[],
     adbDevices: [] as { serial: string; state: string }[],
     avdNames: {} as Record<string, string>,
+    /** emulator.shutdown을 실패시킬 오류. */
+    shutdownError: undefined as Error | undefined,
+    /** emulator.listDevices를 실패시킬 오류. */
+    listError: undefined as Error | undefined,
     /** 터널을 열 때 실패시킬 오류. */
     tunnelError: undefined as Error | undefined,
     /** adb 포트(5037)를 열 때 실패시킬 오류. */
@@ -68,6 +72,8 @@ export function deviceFakes() {
     scrcpyHold: undefined as Promise<void> | undefined,
     /** adb shell을 실패시킬 오류. */
     shellError: undefined as Error | undefined,
+    /** adb shell 출력. 기본은 부팅이 끝난 기기(`getprop sys.boot_completed` → 1). */
+    shellOut: (_serial: string, cmd: string): string => (cmd === 'getprop sys.boot_completed' ? '1\n' : ''),
     /** adb 외의 포트를 열 때(iOS serve-sim). */
     openPort: async (port: number): Promise<Duplex> => {
       throw new TunnelOpenError('destination_error', `가짜 포트 없음 ${port}`)
@@ -109,12 +115,19 @@ export function deviceFakes() {
     },
     emulator: {
       availability: async () => state.availability,
-      listDevices: async () => state.devices,
+      listDevices: async () => {
+        rec('listDevices')
+        if (state.listError) throw state.listError
+        return state.devices
+      },
       attach: async (_c: OrcaConnection, p: { device: string; backend: 'ios' | 'android' }) => {
         rec('attach', p)
         return state.attach(p)
       },
-      shutdown: async (_c: OrcaConnection, device: string) => void rec('shutdown', device),
+      shutdown: async (_c: OrcaConnection, device: string) => {
+        rec('shutdown', device)
+        if (state.shutdownError) throw state.shutdownError
+      },
       button: async (_c: OrcaConnection, device: string, name: string) => void rec('button', device, name),
       rotate: async (_c: OrcaConnection, device: string, o: string) => void rec('rotate', device, o),
       type: async (_c: OrcaConnection, device: string, text: string) => void rec('type', device, text),
@@ -133,7 +146,7 @@ export function deviceFakes() {
           ;(await open()).destroy()
           rec('shell', serial, cmd)
           if (state.shellError) throw state.shellError
-          return ''
+          return state.shellOut(serial, cmd)
         },
         push: async () => undefined,
         openService: async () => await open(),

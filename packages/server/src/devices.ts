@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { request as httpRequest, type IncomingMessage } from 'node:http'
 import {
+  AdbError,
+  OrcaRpcError,
   TunnelOpenError,
+  UnexpectedOrcaResponse,
   type OrcaConnection,
   type OrcaEmuOrientation,
   type OrcaTunnel,
@@ -40,6 +43,14 @@ const MJPEG_BUFFER_LIMIT = 16 * 1024 * 1024
 export const BOOT_MESSAGE = '그 기기의 orca에서 에뮬레이터를 켜 주세요'
 /** iOS 화면 응답·입력 연결을 기다리는 한도(ms). */
 export const IOS_START_TIMEOUT_MS = 10_000
+/**
+ * live iOS 세션에서 JPEG가 이만큼 오지 않으면 기기가 꺼졌는지 orca 목록으로 본다(ms).
+ * 정지 화면도 serve-sim이 초당 ~4장을 보내므로 10초 공백은 이상하다. 켜져 있으면 끊지 않고 계속 기다린다.
+ */
+export const IOS_FRAME_WATCHDOG_MS = 10_000
+/** Android 부팅 완료(`sys.boot_completed`=1)를 기다리는 한도와 간격(ms). orca ANDROID_AVD_BOOT_TIMEOUT_MS와 같은 한도. */
+export const ANDROID_BOOT_WAIT_MS = 180_000
+const ANDROID_BOOT_POLL_MS = 1_000
 
 /**
  * 화면에 보내는 문구는 코드마다 고정한다. orca·adb 원문에는 serial·udid가 섞일 수 있어 화면·로그에 싣지 않는다.
@@ -50,6 +61,7 @@ const CLIENT_MESSAGE: Record<string, string> = {
   stream_unsupported: '이 기기 화면 형식은 지원하지 않습니다',
   stream_failed: '기기 화면 스트림을 받지 못했습니다',
   open_failed: '기기 화면을 열지 못했습니다',
+  boot_timeout: '에뮬레이터가 켜지기를 기다리다 시간이 지났습니다',
   input_failed: '입력을 보내지 못했습니다',
   bad_input: '알 수 없는 입력입니다',
 }
@@ -108,6 +120,13 @@ export class DeviceSessionNotFound extends Error {
     super('기기 화면 세션이 없다')
   }
 }
+/** 끄려는 Android 에뮬레이터가 켜져 있지 않다(adb에 없다). */
+export class DeviceNotRunning extends Error {
+  constructor() {
+    super('켜진 에뮬레이터를 찾지 못했습니다')
+    this.name = 'DeviceNotRunning'
+  }
+}
 export class BadDeviceId extends Error {
   constructor() {
     super('기기 id 형식이 맞지 않다(ios:<id> 또는 android:<id>)')
@@ -157,6 +176,8 @@ type Session = {
   limitTimer: ReturnType<typeof setTimeout> | undefined
   // 새 화면에 바로 줄 프레임
   lastJpeg: Frame | undefined
+  /** 마지막 JPEG를 받은 시각(iOS 감시용). */
+  lastJpegAt: number
   config: Frame | undefined
   /** 마지막 키프레임과 그 뒤 delta들. */
   gop: Frame[]
@@ -179,6 +200,8 @@ export type DeviceServiceOptions = {
   deps: Pick<OrcaDeps, 'openTunnel' | 'emulator' | 'adb' | 'startScrcpy'>
   connection: (hostId: string) => OrcaConnection
   log: (line: string) => void
+  /** scrcpy-server jar 경로. 묶은 데스크톱 앱이 자원 폴더 경로를 넘긴다. 없으면 orca-client 기본(vendor). */
+  scrcpyJarPath?: string
 }
 
 const bytesOf = (q: Frame[]) => q.reduce((n, f) => n + f.bytes.length, 0)
@@ -288,6 +311,7 @@ export class DeviceService {
       retryTimer: undefined,
       limitTimer: undefined,
       lastJpeg: undefined,
+      lastJpegAt: 0,
       config: undefined,
       gop: [],
       gopBroken: false,
@@ -349,19 +373,31 @@ export class DeviceService {
     if (s.android) return await this.androidInput(s, s.android, m)
   }
 
-  /** 기기 자체를 끈다. iOS는 emulator.shutdown, Android는 adb `reboot -p`. emulator.kill은 부르지 않는다. */
+  /**
+   * 기기 자체를 끈다. 둘 다 orca emulator.shutdown(Android는 그 기기에서 `adb emu kill`)을 쓴다.
+   * Android는 orca가 거절하면(그 orca가 SDK를 못 찾음 등) 터널 adb `reboot -p`로 끈다. emulator.kill은 부르지 않는다.
+   */
   async shutdown(hostId: string, deviceId: string): Promise<void> {
     const { platform, orcaId } = parseDeviceId(deviceId)
     const conn = this.opts.connection(hostId)
     const cur = this.byDevice.get(`${hostId}\u0000${deviceId}`)
     if (platform === 'ios') await this.deps.emulator.shutdown(conn, orcaId)
     else
-      await this.withAdb(hostId, async (adb) => {
-        const serial = await findSerial(adb, orcaId).catch((e: unknown) => {
-          throw adbError(e)
+      try {
+        // 실측: `reboot -p`로 끄면 quickboot가 꺼지는 중인 화면을 저장해 다음 부팅이 adb offline에 멈췄다.
+        await this.deps.emulator.shutdown(conn, orcaId)
+      } catch (e) {
+        if (!(e instanceof OrcaRpcError)) throw e
+        this.opts.log(`Android 끄기: orca 거절(${errorKind(e)}), 터널 adb로 끔`)
+        await this.withAdb(hostId, async (adb) => {
+          const serial = await findSerial(adb, orcaId).catch((err: unknown) => {
+            throw adbError(err)
+          })
+          // 못 찾았는데 끈 척하면(204) 화면은 기기가 꺼졌다고 믿는다.
+          if (!serial) throw new DeviceNotRunning()
+          await adb.shell(serial, 'reboot -p')
         })
-        if (serial) await adb.shell(serial, 'reboot -p')
-      })
+      }
     if (cur && !cur.closed) {
       this.closeSession(cur)
     }
@@ -496,7 +532,7 @@ export class DeviceService {
       if (e instanceof Stale || s.closed) return
       this.teardown(s)
       const code = e instanceof DeviceError ? e.code : 'open_failed'
-      this.opts.log(`기기 화면 열기 실패: ${s.platform} ${code}`)
+      this.opts.log(`기기 화면 열기 실패: ${s.platform} ${code} (${errorKind(e)})`)
       this.setState(s, { state: 'error', code, message: clientMessage(code) })
     }
   }
@@ -603,6 +639,39 @@ export class DeviceService {
     s.ios = { udid: att.deviceId, input }
     // 입력 연결 전에 첫 JPEG가 왔으면 그 크기를 함께 알린다.
     this.setState(s, { state: 'live', ...s.size })
+    this.watchIosFrames(s, gen, conn)
+  }
+
+  /**
+   * orca가 시뮬레이터를 끄면(simctl shutdown만) serve-sim이 남아 MJPEG 응답이 끝나지 않을 수 있다.
+   * JPEG가 IOS_FRAME_WATCHDOG_MS 동안 없으면 orca 목록을 보고, 기기가 켜져 있지 않을 때만 disconnected로 바꾼다.
+   */
+  private watchIosFrames(s: Session, gen: number, conn: OrcaConnection): void {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const stale = () => s.closed || s.gen !== gen
+    s.lastJpegAt = Date.now()
+    const arm = (ms: number) => {
+      timer = setTimeout(() => void check(), ms)
+      timer.unref?.()
+    }
+    const check = async () => {
+      if (stale()) return
+      const quiet = Date.now() - s.lastJpegAt
+      if (quiet < IOS_FRAME_WATCHDOG_MS) return arm(IOS_FRAME_WATCHDOG_MS - quiet)
+      const devices = await this.deps.emulator.listDevices(conn).catch(() => undefined)
+      if (stale()) return
+      const d = devices?.find((x) => x.backend === 'ios' && x.id === s.orcaId)
+      // 목록을 못 읽었거나 켜져 있으면 끊지 않는다(정지 화면에서 깜박이지 않게). 다음 공백까지 다시 기다린다.
+      if (!devices || d?.state.toLowerCase() === 'booted') {
+        s.lastJpegAt = Date.now()
+        return arm(IOS_FRAME_WATCHDOG_MS)
+      }
+      this.opts.log('기기 화면 멈춤(기기 꺼짐): ios')
+      this.teardown(s)
+      this.setState(s, { state: 'disconnected' })
+    }
+    arm(IOS_FRAME_WATCHDOG_MS)
+    s.closers.push(() => clearTimeout(timer))
   }
 
   private async startAndroid(
@@ -618,19 +687,27 @@ export class DeviceService {
     })
     keep(serial, () => undefined)
     if (!serial) {
-      // 꺼진 AVD는 orca에 한 번 켜 달라고 한다. 페어링에서 거절되면 그 기기에서 켜도록 안내한다.
+      // 꺼진 AVD는 orca에 한 번 켜 달라고 한다(orca가 부팅 완료까지 기다려 답한다).
+      // orca가 실패로 답했을 때만 그 기기에서 켜도록 안내한다. 시간 초과·연결 오류는 거절이 아니다.
       try {
         serial = (await this.deps.emulator.attach(conn, { device: s.orcaId, backend: 'android' })).serial ?? undefined
-      } catch {
-        serial = undefined
+      } catch (e) {
+        if (e instanceof OrcaRpcError) {
+          this.opts.log(`Android 켜기 거절: ${errorKind(e)}`)
+          throw new DeviceError('android_boot_refused')
+        }
+        throw e
       }
       keep(serial, () => undefined)
       if (!serial) throw new DeviceError('android_boot_refused')
     }
+    // 부팅 중인 기기(다른 곳에서 켜는 중이거나 다시 열기)에 scrcpy를 띄우면 곧바로 끝난다. 부팅 완료를 기다린다.
+    await this.waitBooted(s, gen, adb, serial)
     const sc = keep(
       await this.deps.startScrcpy(adb, serial, {
         maxSize: s.phone ? PHONE_MAX_SIZE : DESKTOP_MAX_SIZE,
         bitRate: SCRCPY_BIT_RATE,
+        ...(this.opts.scrcpyJarPath ? { jarPath: this.opts.scrcpyJarPath } : {}),
       }),
       (x) => x.close(),
     )
@@ -638,6 +715,24 @@ export class DeviceService {
     sc.onEnd(() => this.lost(s, gen))
     s.android = { serial, adb, scrcpy: sc }
     this.setState(s, { state: 'live', width: sc.width, height: sc.height })
+  }
+
+  /** `sys.boot_completed`가 1이 될 때까지 1초마다 본다. 상태는 그대로(starting·reconnecting) 둔다. */
+  private async waitBooted(s: Session, gen: number, adb: DeviceAdb, serial: string): Promise<void> {
+    const stale = () => s.closed || s.gen !== gen
+    const deadline = Date.now() + ANDROID_BOOT_WAIT_MS
+    for (;;) {
+      const out = await adb.shell(serial, 'getprop sys.boot_completed').catch((e: unknown) => {
+        // adb 서버가 꺼졌으면 기다려도 소용없다. 그 밖의 오류(부팅 중 잠깐 offline 등)는 다음에 다시 본다.
+        if (e instanceof TunnelOpenError && e.code === 'destination_error') throw adbError(e)
+        return ''
+      })
+      if (stale()) throw new Stale()
+      if (out.trim() === '1') return
+      if (Date.now() + ANDROID_BOOT_POLL_MS > deadline) throw new DeviceError('boot_timeout')
+      await new Promise<void>((r) => setTimeout(r, ANDROID_BOOT_POLL_MS).unref?.())
+      if (stale()) throw new Stale()
+    }
   }
 
   // ── 터널 ──
@@ -706,6 +801,7 @@ export class DeviceService {
     }
     const f: Frame = { kind: 1, bytes: encodeDeviceFrame(1, size?.width ?? 0, size?.height ?? 0, Date.now(), jpeg) }
     s.lastJpeg = f
+    s.lastJpegAt = Date.now()
     for (const q of s.viewers) {
       q.queue = [f]
       this.flush(q)
@@ -835,6 +931,26 @@ async function findSerial(adb: DeviceAdb, orcaId: string): Promise<string | unde
   if (booted.some((d) => d.serial === orcaId)) return orcaId
   for (const d of booted) if ((await adb.avdName(d.serial).catch(() => '')) === orcaId) return d.serial
   return undefined
+}
+
+/**
+ * 로그에 남길 오류 종류. 원문(message)은 serial·udid·경로가 섞일 수 있어 쓰지 않고,
+ * 이름과 고정 식별자(adb 상태, orca 오류 코드·메서드, errno 코드)만 쓴다.
+ */
+export function errorKind(e: unknown): string {
+  if (!(e instanceof Error)) return typeof e
+  const name = /^\w{1,40}$/.test(e.name) ? e.name : 'Error'
+  const ident = (v: unknown) => (typeof v === 'string' && /^[A-Za-z0-9_.-]{1,60}$/.test(v) ? v : undefined)
+  let detail: string | undefined
+  if (e instanceof DeviceError) detail = ident(e.code)
+  else if (e instanceof AdbError) detail = e.status
+  else if (e instanceof OrcaRpcError || e instanceof TunnelOpenError) detail = ident(e.code)
+  else if (e instanceof UnexpectedOrcaResponse) detail = ident(e.method)
+  else {
+    const code = (e as { code?: unknown }).code
+    if (typeof code === 'string' && /^E[A-Z0-9_]{1,30}$/.test(code)) detail = code
+  }
+  return detail ? `${name}/${detail}` : name
 }
 
 /** 터널이 adb 포트를 열지 못했으면(adb 서버가 꺼짐) 안내 오류로 바꾼다. */

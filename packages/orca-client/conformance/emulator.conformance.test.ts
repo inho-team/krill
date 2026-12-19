@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import WebSocket from 'ws'
-import { openTunnel, orcaEmulator, type OrcaConnection, type OrcaTunnel } from '../src/index.js'
+import { OrcaRpcError, openTunnel, orcaEmulator, type OrcaConnection, type OrcaTunnel } from '../src/index.js'
 import { loadDevHost, prepareDevHome } from './dev-hosts.js'
 
 // 시험용 시뮬레이터는 이 프로세스가 simctl로 직접 만들 수 있는 기기(macbook)에서만 쓴다.
@@ -66,7 +66,9 @@ afterAll(async () => {
   try {
     await orcaEmulator.shutdown(conn, udid)
   } catch (e) {
-    console.log(`shutdown 건너뜀: ${(e as Error).message}`)
+    // orca 원문에는 기기 id가 섞일 수 있어 종류만 남긴다.
+    const kind = e instanceof OrcaRpcError ? `OrcaRpcError/${e.code}` : e instanceof Error ? e.name : typeof e
+    console.log(`shutdown 건너뜀: ${kind}`)
   }
   if (local && simName.startsWith(PREFIX)) {
     try {

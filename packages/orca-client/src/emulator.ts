@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import { expectShape, UnexpectedOrcaResponse } from './expect-shape.js'
-import { callOrca, type OrcaConnection } from './rpc.js'
+import { callOrca, type CallOptions, type OrcaConnection } from './rpc.js'
 
 export type OrcaEmuBackend = 'ios' | 'android'
 export type OrcaEmuOrientation = 'portrait' | 'portrait_upside_down' | 'landscape_left' | 'landscape_right'
@@ -145,8 +145,15 @@ export function parseAttach(raw: unknown, requested: OrcaEmuBackend): OrcaEmuAtt
   }
 }
 
+/**
+ * attach RPC 한도(ms). orca는 꺼진 AVD를 켜고 부팅 완료까지 attach 안에서 기다린다(ANDROID_AVD_BOOT_TIMEOUT_MS 180초).
+ * orca의 EMULATOR_ATTACH_RPC_TIMEOUT_MS(shared/emulator/emulator-attach-timeouts.ts)와 같은 값으로, orca 자신의 오류가 먼저 오게 한다.
+ */
+export const EMULATOR_ATTACH_RPC_TIMEOUT_MS = 240_000
+
 const target = (device: string) => ({ device })
-const call = (conn: OrcaConnection, method: string, params: unknown) => callOrca(conn, method, params, z.unknown())
+const call = (conn: OrcaConnection, method: string, params: unknown, opts?: CallOptions) =>
+  opts ? callOrca(conn, method, params, z.unknown(), opts) : callOrca(conn, method, params, z.unknown())
 
 // attach에는 worktree를 넘기지 않고, kill은 아예 두지 않는다(사용자 결정).
 export const orcaEmulator = {
@@ -154,8 +161,19 @@ export const orcaEmulator = {
     parseAvailability(await call(conn, M.availability, {})),
   listDevices: async (conn: OrcaConnection): Promise<OrcaEmuDevice[]> =>
     parseDevices(await call(conn, M.listDevices, {})),
-  attach: async (conn: OrcaConnection, p: { device: string; backend: OrcaEmuBackend }): Promise<OrcaEmuAttach> =>
-    parseAttach(await call(conn, M.attach, { device: p.device, backend: p.backend }), p.backend),
+  attach: async (
+    conn: OrcaConnection,
+    p: { device: string; backend: OrcaEmuBackend; timeoutMs?: number },
+  ): Promise<OrcaEmuAttach> =>
+    parseAttach(
+      await call(
+        conn,
+        M.attach,
+        { device: p.device, backend: p.backend },
+        { timeoutMs: p.timeoutMs ?? EMULATOR_ATTACH_RPC_TIMEOUT_MS },
+      ),
+      p.backend,
+    ),
   shutdown: async (conn: OrcaConnection, device: string): Promise<void> => {
     await call(conn, 'emulator.shutdown', target(device))
   },

@@ -80,6 +80,7 @@ export {
 export { AdbClient, AdbError } from './adb.js'
 export {
   SCRCPY_JAR_SHA256,
+  defaultScrcpyJarPath,
   startScrcpy,
   type ScrcpyAdb,
   type ScrcpyPacket,

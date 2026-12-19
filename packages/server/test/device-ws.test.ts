@@ -1,6 +1,7 @@
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { OrcaRpcError } from '@krill/orca-client'
 import type { DeviceListResponse, DeviceStatus, RemoteStatus } from '@krill/protocol'
 import { afterEach, expect, test } from 'vitest'
 import WebSocket from 'ws'
@@ -72,6 +73,13 @@ test('rest lists, opens and shuts down devices', async () => {
   const off = await t.local(`/api/v1/hosts/${t.hostId}/devices/${enc('ios:U1')}/shutdown`, { method: 'POST' })
   expect(off.status).toBe(204)
   expect(t.f.callsOf('shutdown')).toEqual([['U1']])
+  // 켜진 에뮬레이터를 못 찾으면(orca도 거절) 끈 척하지 않고 알린다.
+  t.f.state.shutdownError = new OrcaRpcError('emulator.shutdown', 'emulator_device_not_found', 'not running')
+  const missing = await t.local(`/api/v1/hosts/${t.hostId}/devices/${enc('android:Gone_AVD')}/shutdown`, {
+    method: 'POST',
+  })
+  expect(missing.status).toBe(404)
+  expect(await missing.json()).toEqual({ code: 'not_found', message: '켜진 에뮬레이터를 찾지 못했습니다' })
   const bad = await t.local(`/api/v1/hosts/${t.hostId}/devices/${enc('nope')}/open`, { method: 'POST' })
   expect(bad.status).toBe(400)
   expect((await t.local(`/api/v1/hosts/missing/devices`)).status).toBe(404)

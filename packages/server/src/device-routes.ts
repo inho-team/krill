@@ -1,7 +1,7 @@
 import type { ApiError } from '@krill/protocol'
 import type { Context, Hono } from 'hono'
 import * as z from 'zod'
-import { BadDeviceId, DeviceError, type DeviceService } from './devices.js'
+import { BadDeviceId, DeviceError, DeviceNotRunning, type DeviceService } from './devices.js'
 import { toApiError } from './http.js'
 
 const OpenBody = z.object({ phone: z.boolean().optional() }).passthrough()
@@ -13,6 +13,7 @@ const OpenBody = z.object({ phone: z.boolean().optional() }).passthrough()
 export function mountDeviceRoutes(app: Hono, devices: DeviceService, opts: { phoneClient: boolean }): void {
   const fail = (c: Context, e: unknown) => {
     if (e instanceof BadDeviceId) return c.json({ code: 'bad_request', message: e.message } satisfies ApiError, 400)
+    if (e instanceof DeviceNotRunning) return c.json({ code: 'not_found', message: e.message } satisfies ApiError, 404)
     if (e instanceof DeviceError) return c.json({ code: 'orca_error', message: e.message } satisfies ApiError, 502)
     const { status, body } = toApiError(e)
     return c.json(body, status)

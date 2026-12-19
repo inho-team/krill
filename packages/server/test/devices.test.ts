@@ -1,7 +1,7 @@
-import { TunnelOpenError } from '@krill/orca-client'
+import { AdbError, OrcaRpcError, TunnelOpenError } from '@krill/orca-client'
 import { decodeDeviceFrame } from '@krill/protocol'
 import { afterEach, expect, test, vi } from 'vitest'
-import { DeviceService } from '../src/devices.js'
+import { DeviceNotRunning, DeviceService } from '../src/devices.js'
 import { deviceFakes, fakeJpeg, fakeServeSim, fakeViewer, until } from './device-fakes.js'
 
 const conn = { endpoint: 'ws://fake' } as never
@@ -13,9 +13,9 @@ afterEach(async () => {
   for (const c of cleanup.splice(0)) await c()
 })
 
-function service() {
+function service(extra: { scrcpyJarPath?: string; log?: (line: string) => void } = {}) {
   const f = deviceFakes()
-  const svc = new DeviceService({ deps: f.deps, connection: () => conn, log: () => {} })
+  const svc = new DeviceService({ deps: f.deps, connection: () => conn, log: () => {}, ...extra })
   cleanup.push(async () => svc.closeAll())
   return { f, svc }
 }
@@ -207,6 +207,21 @@ test('open android starts scrcpy with phone size', async () => {
   expect(f.tunnels.filter((t) => !t.closed)).toHaveLength(1)
 })
 
+test('scrcpy jar path option reaches startScrcpy', async () => {
+  // 데스크톱 설치본은 jar를 앱 자원에 싣고 그 경로를 넘긴다.
+  const { f, svc } = service({ scrcpyJarPath: '/app/Resources/scrcpy/scrcpy-server-v2.4' })
+  bootedAndroid(f)
+  await svc.open('h1', 'android:Pixel_9', false)
+  await until(() => f.scrcpys.length === 1, 'scrcpy')
+  expect(f.scrcpys[0]!.opts.jarPath).toBe('/app/Resources/scrcpy/scrcpy-server-v2.4')
+  // 넘기지 않으면 키도 없다(orca-client 기본 vendor 경로).
+  const other = service()
+  bootedAndroid(other.f)
+  await other.svc.open('h1', 'android:Pixel_9', false)
+  await until(() => other.f.scrcpys.length === 1, 'scrcpy')
+  expect(other.f.scrcpys[0]!.opts).not.toHaveProperty('jarPath')
+})
+
 test('same device shares one session', async () => {
   const { f, svc } = service()
   f.state.devices = [{ backend: 'android', id: 'Pixel_9', name: 'Pixel 9', state: 'shutdown' }]
@@ -388,6 +403,62 @@ test('ios stream end marks disconnected', async () => {
   await until(() => lastStatus(v)?.state === 'disconnected', 'disconnected')
 })
 
+/** 가짜 시계에서 iOS 세션을 live까지 연다(serve-sim 가짜는 실제 소켓이라 setImmediate로 돌린다). */
+async function liveIosWithFakeClock() {
+  const r = await ios()
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  r.f.state.devices = [{ backend: 'ios', id: 'U1', name: 'iPhone', state: 'Booted' }]
+  const id = await r.svc.open('h1', 'ios:U1', false)
+  const v = fakeViewer()
+  r.svc.attachViewer(id, v.viewer)
+  for (let i = 0; i < 5000 && lastStatus(v)?.state !== 'live'; i++) await new Promise((x) => setImmediate(x))
+  expect(lastStatus(v)?.state).toBe('live')
+  return { ...r, v }
+}
+const settle = async () => {
+  for (let i = 0; i < 50; i++) await new Promise((x) => setImmediate(x))
+}
+
+test('ios with no frames for 10s and device not booted goes disconnected', async () => {
+  // orca shutdownDevice는 simctl shutdown만 하고 serve-sim을 남긴다. MJPEG가 끝나지 않아도 멈춘 화면에 머물지 않는다.
+  const { f, v } = await liveIosWithFakeClock()
+  await vi.advanceTimersByTimeAsync(9_000)
+  await settle()
+  expect(f.callsOf('listDevices')).toHaveLength(0)
+  f.state.devices = [{ backend: 'ios', id: 'U1', name: 'iPhone', state: 'Shutdown' }]
+  await vi.advanceTimersByTimeAsync(1_500)
+  await settle()
+  expect(f.callsOf('listDevices')).toHaveLength(1)
+  expect(lastStatus(v)?.state).toBe('disconnected')
+})
+
+test('ios with no frames but device still booted stays live', async () => {
+  const { f, v } = await liveIosWithFakeClock()
+  for (let i = 1; i <= 3; i++) {
+    await vi.advanceTimersByTimeAsync(10_500)
+    await settle()
+    expect(f.callsOf('listDevices')).toHaveLength(i)
+  }
+  // 목록을 못 읽어도 끊지 않는다.
+  f.state.listError = new Error('orca 바쁨')
+  await vi.advanceTimersByTimeAsync(10_500)
+  await settle()
+  expect(v.statuses.map((s) => s.state)).not.toContain('disconnected')
+  expect(lastStatus(v)?.state).toBe('live')
+})
+
+test('ios frames keep the watchdog quiet', async () => {
+  const { f, sim, v } = await liveIosWithFakeClock()
+  for (let i = 1; i <= 4; i++) {
+    await vi.advanceTimersByTimeAsync(5_000)
+    await sim.push(fakeJpeg(10, 20, i))
+    for (let k = 0; k < 2000 && v.frames.length < i; k++) await new Promise((x) => setImmediate(x))
+  }
+  expect(v.frames).toHaveLength(4)
+  expect(f.callsOf('listDevices')).toHaveLength(0)
+  expect(lastStatus(v)?.state).toBe('live')
+})
+
 test('adb refused maps to adb_not_running', async () => {
   const { f, svc } = service()
   bootedAndroid(f)
@@ -400,16 +471,114 @@ test('adb refused maps to adb_not_running', async () => {
 })
 
 test('android attach refused maps to android_boot_refused', async () => {
-  const { f, svc } = service()
+  const logs: string[] = []
+  const { f, svc } = service({ log: (l) => logs.push(l) })
   f.state.devices = [{ backend: 'android', id: 'Pixel_9', name: 'Pixel 9', state: 'shutdown' }]
   f.state.attach = async () => {
-    throw new Error('emulator_not_supported')
+    // orca가 실패로 답한 것만 거절이다.
+    throw new OrcaRpcError('emulator.attach', 'emulator_not_supported', 'not supported')
   }
   const id = await svc.open('h1', 'android:Pixel_9', false)
   const v = fakeViewer()
   svc.attachViewer(id, v.viewer)
   await until(() => lastStatus(v)?.state === 'error', 'error')
   expect(lastStatus(v)).toMatchObject({ code: 'android_boot_refused', message: BOOT_MESSAGE })
+  // 거절 이유는 orca 코드만 남긴다.
+  expect(logs).toContain('Android 켜기 거절: OrcaRpcError/emulator_not_supported')
+})
+
+test('android attach timeout is not reported as refusal', async () => {
+  // 실측: krill RPC 한도가 orca 부팅 대기보다 짧아 16초 뒤 android_boot_refused가 떴다. 답이 없으면 거절이 아니다.
+  const { f, svc } = service()
+  f.state.devices = [{ backend: 'android', id: 'Pixel_9', name: 'Pixel 9', state: 'shutdown' }]
+  f.state.attach = async () => {
+    throw new Error('Timed out waiting for the remote Orca runtime to respond.')
+  }
+  const id = await svc.open('h1', 'android:Pixel_9', false)
+  const v = fakeViewer()
+  svc.attachViewer(id, v.viewer)
+  await until(() => lastStatus(v)?.state === 'error', 'error')
+  expect(lastStatus(v)?.code).toBe('open_failed')
+})
+
+/** 부팅 중인 AVD: adb에는 보이지만 sys.boot_completed가 아직 비었다. */
+function bootingAndroid(f: ReturnType<typeof deviceFakes>, readyAfter: number) {
+  bootedAndroid(f)
+  let polls = 0
+  f.state.shellOut = (_serial, cmd) => {
+    if (cmd !== 'getprop sys.boot_completed') return ''
+    return ++polls > readyAfter ? '1\n' : '\n'
+  }
+  return { polls: () => polls }
+}
+
+test('android waits for boot_completed before scrcpy', async () => {
+  vi.useFakeTimers()
+  const { f, svc } = service()
+  const boot = bootingAndroid(f, 3)
+  const id = await svc.open('h1', 'android:Pixel_9', false)
+  const v = fakeViewer()
+  svc.attachViewer(id, v.viewer)
+  await vi.advanceTimersByTimeAsync(10)
+  expect(boot.polls()).toBe(1)
+  expect(f.callsOf('startScrcpy')).toHaveLength(0)
+  expect(lastStatus(v)?.state).toBe('starting')
+  // 1초마다 다시 본다.
+  await vi.advanceTimersByTimeAsync(2_000)
+  expect(boot.polls()).toBe(3)
+  expect(lastStatus(v)?.state).toBe('starting')
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(boot.polls()).toBe(4)
+  expect(f.callsOf('startScrcpy')).toHaveLength(1)
+  expect(lastStatus(v)?.state).toBe('live')
+  expect(v.statuses.some((s) => s.state === 'error')).toBe(false)
+})
+
+test('android boot wait gives up after 180s with boot_timeout', async () => {
+  vi.useFakeTimers()
+  const { f, svc } = service()
+  bootingAndroid(f, Infinity)
+  const id = await svc.open('h1', 'android:Pixel_9', false)
+  const v = fakeViewer()
+  svc.attachViewer(id, v.viewer)
+  await vi.advanceTimersByTimeAsync(178_000)
+  expect(lastStatus(v)?.state).toBe('starting')
+  await vi.advanceTimersByTimeAsync(3_000)
+  expect(lastStatus(v)).toMatchObject({
+    state: 'error',
+    code: 'boot_timeout',
+    message: '에뮬레이터가 켜지기를 기다리다 시간이 지났습니다',
+  })
+  expect(f.callsOf('startScrcpy')).toHaveLength(0)
+})
+
+test('closing the session stops the boot wait', async () => {
+  vi.useFakeTimers()
+  const { f, svc } = service()
+  const boot = bootingAndroid(f, Infinity)
+  const id = await svc.open('h1', 'android:Pixel_9', false)
+  const v = fakeViewer()
+  svc.attachViewer(id, v.viewer)
+  await vi.advanceTimersByTimeAsync(2_500)
+  const seen = boot.polls()
+  svc.closeAll()
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(boot.polls()).toBe(seen)
+  expect(f.callsOf('startScrcpy')).toHaveLength(0)
+  expect(v.statuses.some((s) => s.state === 'error')).toBe(false)
+})
+
+test('boot wait with adb server gone reports adb_not_running', async () => {
+  vi.useFakeTimers()
+  const { f, svc } = service()
+  bootingAndroid(f, Infinity)
+  const id = await svc.open('h1', 'android:Pixel_9', false)
+  const v = fakeViewer()
+  svc.attachViewer(id, v.viewer)
+  await vi.advanceTimersByTimeAsync(1_500)
+  f.state.adbError = new TunnelOpenError('destination_error', 'closed')
+  await vi.advanceTimersByTimeAsync(1_500)
+  expect(lastStatus(v)).toMatchObject({ state: 'error', code: 'adb_not_running' })
 })
 
 test('android back uses keycode 4', async () => {
@@ -431,7 +600,7 @@ test('android back uses keycode 4', async () => {
   expect(s.keys).toEqual([4, 3, 26, 66, 21])
   expect(s.texts).toEqual(['hi'])
   expect(s.touches).toEqual([['up', 0.1, 0.9]])
-  expect(f.callsOf('shell')).toEqual([
+  expect(f.callsOf('shell').filter((c) => c[1] !== 'getprop sys.boot_completed')).toEqual([
     ['emulator-5554', 'settings put system accelerometer_rotation 0'],
     ['emulator-5554', 'settings put system user_rotation 1'],
   ])
@@ -444,11 +613,40 @@ test('shutdown calls emulator.shutdown for ios', async () => {
   expect(f.calls.some((c) => c.method === 'kill')).toBe(false)
 })
 
-test('shutdown powers off android through adb', async () => {
+test('shutdown asks orca to power off android', async () => {
+  // orca emulator.shutdown은 그 기기에서 `adb emu kill`로 끈다. 실측: 터널 adb `reboot -p`로 끄면 quickboot가
+  // 꺼지는 중인 상태를 저장해, 다음 부팅이 그 스냅샷을 읽고 adb offline에 멈췄다.
   const { f, svc } = service()
   bootedAndroid(f)
   await svc.shutdown('h1', 'android:Pixel_9')
+  expect(f.callsOf('shutdown')).toEqual([['Pixel_9']])
+  expect(f.callsOf('shell')).toEqual([])
+})
+
+test('android shutdown falls back to adb reboot -p when orca refuses', async () => {
+  const logs: string[] = []
+  const { f, svc } = service({ log: (l) => logs.push(l) })
+  bootedAndroid(f)
+  f.state.shutdownError = new OrcaRpcError('emulator.shutdown', 'emulator_sdk_not_found', 'Android SDK not found')
+  await svc.shutdown('h1', 'android:Pixel_9')
   expect(f.callsOf('shell')).toEqual([['emulator-5554', 'reboot -p']])
+  expect(logs).toContain('Android 끄기: orca 거절(OrcaRpcError/emulator_sdk_not_found), 터널 adb로 끔')
+})
+
+test('android shutdown timeout from orca is not retried through adb', async () => {
+  const { f, svc } = service()
+  bootedAndroid(f)
+  f.state.shutdownError = new Error('Timed out waiting for the remote Orca runtime to respond.')
+  await expect(svc.shutdown('h1', 'android:Pixel_9')).rejects.toThrow(/Timed out/)
+  expect(f.callsOf('shell')).toEqual([])
+})
+
+test('shutdown of android that is not running fails', async () => {
+  const { f, svc } = service()
+  bootedAndroid(f)
+  f.state.shutdownError = new OrcaRpcError('emulator.shutdown', 'emulator_device_not_found', 'not running')
+  await expect(svc.shutdown('h1', 'android:Other_AVD')).rejects.toBeInstanceOf(DeviceNotRunning)
+  expect(f.callsOf('shell')).toEqual([])
 })
 
 test('bad device id is rejected', async () => {
@@ -536,6 +734,35 @@ test('raw start error text does not reach the screen', async () => {
   await until(() => lastStatus(v)?.state === 'error', 'error')
   expect(lastStatus(v)?.code).toBe('open_failed')
   expect(JSON.stringify(v.statuses)).not.toContain('emulator-5554')
+})
+
+test('open failure log names the cause kind but no raw text', async () => {
+  const logs: string[] = []
+  const causes: Error[] = [
+    new AdbError("device 'emulator-5554' not found", 'FAIL'),
+    Object.assign(new Error('ENOENT: no such file or directory, open /Users/someone/krill/vendor/jar'), {
+      code: 'ENOENT',
+    }),
+    new OrcaRpcError('emulator.attach', 'emulator_not_found', 'No device U-SECRET'),
+    new Error('emulator-5554 went away'),
+  ]
+  for (const cause of causes) {
+    const { f, svc } = service({ log: (l) => logs.push(l) })
+    bootedAndroid(f)
+    f.state.scrcpyHold = Promise.reject(cause)
+    const id = await svc.open('h1', 'android:Pixel_9', false)
+    const v = fakeViewer()
+    svc.attachViewer(id, v.viewer)
+    await until(() => lastStatus(v)?.state === 'error', 'error')
+  }
+  const fails = logs.filter((l) => l.startsWith('기기 화면 열기 실패'))
+  expect(fails).toEqual([
+    '기기 화면 열기 실패: android open_failed (AdbError/FAIL)',
+    '기기 화면 열기 실패: android open_failed (Error/ENOENT)',
+    '기기 화면 열기 실패: android open_failed (OrcaRpcError/emulator_not_found)',
+    '기기 화면 열기 실패: android open_failed (Error)',
+  ])
+  for (const secret of ['emulator-5554', '/Users', 'U-SECRET']) expect(logs.join('\n')).not.toContain(secret)
 })
 
 test('ios input without input ws reports input_failed once', async () => {

@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import type { Duplex } from 'node:stream'
+import { fileURLToPath } from 'node:url'
 import { orca, type OrcaFrameBuffer } from './orca-runtime.js'
 import type { AdbClient } from './adb.js'
 
@@ -10,7 +11,13 @@ export const SCRCPY_SERVER_VERSION = '2.4'
 /** 기기 안에 두는 jar 경로. orca 쪽 jar(`scrcpy-server.jar`)와 겹치지 않게 이름을 따로 쓴다. */
 export const SCRCPY_DEVICE_JAR_PATH = '/data/local/tmp/krill-scrcpy-server-v2.4.jar'
 
-const VENDOR_JAR = new URL('../vendor/scrcpy-server-v2.4', import.meta.url)
+/**
+ * 저장소 안 vendor jar 경로(개발·시험용 기본값). 묶은 앱에서는 이 상대 경로가 맞지 않으므로
+ * 앱이 jar를 함께 싣고 StartScrcpyOptions.jarPath로 넘긴다.
+ */
+export function defaultScrcpyJarPath(): string {
+  return fileURLToPath(new URL('../vendor/scrcpy-server-v2.4', import.meta.url))
+}
 const DEVICE_NAME_BYTES = 64
 const CODEC_META_BYTES = 12
 /** 키프레임 간격(초). scrcpy 기본은 10초라 새 화면이 늦게 뜬다. */
@@ -41,10 +48,12 @@ export type StartScrcpyOptions = {
   bitRate: number
   /** 소켓 열기·첫 영상까지 기다리는 한도(ms). 기본 10초. */
   timeoutMs?: number
+  /** scrcpy-server jar 파일 경로. 기본은 defaultScrcpyJarPath(). sha256은 언제나 확인한다. */
+  jarPath?: string
 }
 
-function loadJar(): Buffer {
-  const jar = readFileSync(VENDOR_JAR)
+function loadJar(path: string): Buffer {
+  const jar = readFileSync(path)
   const hash = createHash('sha256').update(jar).digest('hex')
   if (hash !== SCRCPY_JAR_SHA256) throw new Error(`scrcpy-server jar의 sha256이 고정값과 다르다: ${hash}`)
   return jar
@@ -106,7 +115,7 @@ async function openWithRetry(
  */
 export async function startScrcpy(adb: ScrcpyAdb, serial: string, opts: StartScrcpyOptions): Promise<ScrcpySession> {
   const deadline = Date.now() + (opts.timeoutMs ?? DEFAULT_TIMEOUT_MS)
-  const jar = loadJar()
+  const jar = loadJar(opts.jarPath ?? defaultScrcpyJarPath())
 
   // 기기 jar가 같으면 다시 올리지 않는다.
   const onDevice = (await adb.shell(serial, `sha256sum ${SCRCPY_DEVICE_JAR_PATH} 2>/dev/null`)).trim().split(/\s+/)[0]
