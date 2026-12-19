@@ -35,6 +35,16 @@ export type OrcaTunnelClient = {
   close(error?: Error): void
 }
 
+/** scrcpy 영상 파서가 쓰는 조각 버퍼(orca RelayFrameBuffer). */
+export type OrcaFrameBuffer = {
+  readonly length: number
+  append(chunk: Buffer): void
+  discard(count: number): void
+  peek(count: number): Buffer
+}
+
+export type OrcaScrcpyFrame = { config: boolean; keyFrame: boolean; pts: bigint; data: Buffer }
+
 export type PairingOffer = { readonly [key: string]: unknown }
 
 export type OrcaBundle = {
@@ -69,6 +79,22 @@ export type OrcaBundle = {
   BrowserNetworkTunnelEvent: {
     safeParse(value: unknown): { success: boolean }
   }
+  RelayFrameBuffer: new () => OrcaFrameBuffer
+  parseScrcpyVideoFrames(buffer: OrcaFrameBuffer): OrcaScrcpyFrame[]
+  parseScrcpyVideoMeta(buffer: Buffer): { codecId: string; width: number; height: number } | null
+  encodeInjectTouchEvent(p: {
+    action: 'down' | 'up' | 'move'
+    pointerId?: bigint
+    x: number
+    y: number
+    screenWidth: number
+    screenHeight: number
+    pressure?: number
+  }): Buffer
+  encodeInjectKeycode(p: { action: 'down' | 'up'; keycode: number; repeat?: number; metaState?: number }): Buffer
+  encodeInjectText(text: string): Buffer
+  splitScrcpyInjectText(text: string): string[]
+  parseH264SpsPictureSize(config: Uint8Array): { width: number; height: number } | null
   parsePairingCode(code: string): PairingOffer | null
   exchangeRemotePairingTicket(args: {
     pairingCode: string

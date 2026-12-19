@@ -78,3 +78,11 @@ export {
   type OrcaEmuOrientation,
 } from './emulator.js'
 export { AdbClient, AdbError } from './adb.js'
+export {
+  SCRCPY_JAR_SHA256,
+  startScrcpy,
+  type ScrcpyAdb,
+  type ScrcpyPacket,
+  type ScrcpySession,
+  type StartScrcpyOptions,
+} from './scrcpy.js'

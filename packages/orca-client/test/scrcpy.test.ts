@@ -1,0 +1,216 @@
+import { Duplex } from 'node:stream'
+import { describe, expect, it } from 'vitest'
+import { SCRCPY_JAR_SHA256, startScrcpy, type ScrcpyAdb } from '../src/scrcpy.js'
+
+const DEVICE_JAR = '/data/local/tmp/krill-scrcpy-server-v2.4.jar'
+
+/** 시험용 스트림: feed로 읽기 쪽에 바이트를 넣고, 쓰기는 written에 모은다. */
+function fakeStream() {
+  const written: Buffer[] = []
+  const stream = new Duplex({
+    read() {},
+    write(chunk: Buffer, _enc, cb) {
+      written.push(Buffer.from(chunk))
+      cb()
+    },
+  })
+  return { stream, written, feed: (b: Buffer) => stream.push(b) }
+}
+
+function packet(flags: 'config' | 'key' | 'delta', ptsUs: number, data: number[]): Buffer {
+  const head = Buffer.alloc(12)
+  let meta = BigInt(ptsUs)
+  if (flags === 'config') meta |= 1n << 63n
+  if (flags === 'key') meta |= 1n << 62n
+  head.writeBigUInt64BE(meta, 0)
+  head.writeUInt32BE(data.length, 8)
+  return Buffer.concat([head, Buffer.from(data)])
+}
+
+function metaBytes(w: number, h: number): Buffer {
+  const name = Buffer.alloc(64)
+  name.write('krill-test')
+  const codec = Buffer.alloc(12)
+  codec.write('h264', 0, 'latin1')
+  codec.writeUInt32BE(w, 4)
+  codec.writeUInt32BE(h, 8)
+  return Buffer.concat([Buffer.from([0]), name, codec])
+}
+
+function fakeAdb(opts: { deviceHash?: string; failFirstOpens?: number } = {}) {
+  const log = {
+    shells: [] as string[],
+    pushes: [] as { serial: string; path: string; size: number }[],
+    services: [] as string[],
+  }
+  const server = fakeStream()
+  const video = fakeStream()
+  const control = fakeStream()
+  let abstractOpens = 0
+  let failures = opts.failFirstOpens ?? 0
+  const adb: ScrcpyAdb = {
+    async shell(_serial, cmd) {
+      log.shells.push(cmd)
+      return cmd.startsWith('sha256sum') ? `${opts.deviceHash ?? ''}  ${DEVICE_JAR}\n` : ''
+    },
+    async push(serial, path, data) {
+      log.pushes.push({ serial, path, size: data.length })
+    },
+    async openService(_serial, service) {
+      log.services.push(service)
+      if (service.startsWith('shell:')) return server.stream
+      if (failures > 0) {
+        failures--
+        throw new Error('아직 서버가 듣지 않는다')
+      }
+      abstractOpens++
+      if (abstractOpens === 1) {
+        // 첫 소켓에만 더미 바이트 + 이름 + codec meta가 온다.
+        setImmediate(() => {
+          video.feed(metaBytes(576, 1280))
+          video.feed(packet('config', 0, [0, 0, 0, 1, 0x67]))
+          video.feed(packet('key', 1000, [1, 2, 3]))
+          video.feed(packet('delta', 34000, [4, 5]))
+        })
+        return video.stream
+      }
+      return control.stream
+    },
+  }
+  return { adb, log, server, video, control }
+}
+
+const OPTS = { maxSize: 1024, bitRate: 4_000_000 }
+
+describe('startScrcpy', () => {
+  it('pushes jar when device hash differs', async () => {
+    const f = fakeAdb({ deviceHash: 'deadbeef' })
+    const s = await startScrcpy(f.adb, 'emulator-5554', OPTS)
+    expect(f.log.pushes).toHaveLength(1)
+    expect(f.log.pushes[0]).toMatchObject({ serial: 'emulator-5554', path: DEVICE_JAR })
+    expect(f.log.pushes[0]!.size).toBeGreaterThan(10_000)
+    s.close()
+  })
+
+  it('skips push when device hash matches', async () => {
+    const f = fakeAdb({ deviceHash: SCRCPY_JAR_SHA256 })
+    const s = await startScrcpy(f.adb, 'emulator-5554', OPTS)
+    expect(f.log.pushes).toHaveLength(0)
+    s.close()
+  })
+
+  it('starts server with expected args', async () => {
+    const f = fakeAdb()
+    const s = await startScrcpy(f.adb, 'emulator-5554', OPTS)
+    const cmd = f.log.services.find((x) => x.startsWith('shell:'))!
+    expect(cmd).toContain(`CLASSPATH=${DEVICE_JAR}`)
+    expect(cmd).toContain('app_process / com.genymobile.scrcpy.Server 2.4')
+    for (const a of [
+      'tunnel_forward=true',
+      'video_codec=h264',
+      'audio=false',
+      'control=true',
+      'cleanup=true',
+      'max_size=1024',
+      'video_bit_rate=4000000',
+      'video_codec_options=i-frame-interval=2',
+    ])
+      expect(cmd).toContain(a)
+    expect(cmd).toMatch(/scid=[0-9a-f]{8}/)
+    const scid = /scid=([0-9a-f]{8})/.exec(cmd)![1]
+    expect(f.log.services.filter((x) => x === `localabstract:scrcpy_${scid}`)).toHaveLength(2)
+    s.close()
+  })
+
+  it('retries abstract socket until server listens', async () => {
+    const f = fakeAdb({ failFirstOpens: 3 })
+    const s = await startScrcpy(f.adb, 'emulator-5554', OPTS)
+    expect(s.width).toBe(576)
+    s.close()
+  })
+
+  it('parses meta and packets', async () => {
+    const f = fakeAdb()
+    const s = await startScrcpy(f.adb, 'emulator-5554', OPTS)
+    expect([s.width, s.height]).toEqual([576, 1280])
+    const got: { kind: string; ptsMs: number; data: Uint8Array }[] = []
+    s.onPacket((p) => got.push(p))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(got.map((p) => p.kind)).toEqual(['config', 'key', 'delta'])
+    expect(got[1]!.ptsMs).toBe(1)
+    expect([...got[2]!.data]).toEqual([4, 5])
+    s.close()
+  })
+
+  it('touch maps 0..1 to pixels', async () => {
+    const f = fakeAdb()
+    const s = await startScrcpy(f.adb, 'emulator-5554', OPTS)
+    s.touch('down', 0.5, 0.5)
+    const msg = Buffer.concat(f.control.written)
+    expect(msg[0]).toBe(2)
+    expect(msg[1]).toBe(0)
+    expect(msg.readInt32BE(10)).toBe(288)
+    expect(msg.readInt32BE(14)).toBe(640)
+    expect(msg.readUInt16BE(18)).toBe(576)
+    expect(msg.readUInt16BE(20)).toBe(1280)
+    s.close()
+  })
+
+  it('touch clamps out of range and sends key and text', async () => {
+    const f = fakeAdb()
+    const s = await startScrcpy(f.adb, 'emulator-5554', OPTS)
+    s.touch('move', 2, -1)
+    s.key(4)
+    s.text('안녕')
+    const all = Buffer.concat(f.control.written)
+    expect(all.readInt32BE(10)).toBe(575)
+    expect(all.readInt32BE(14)).toBe(0)
+    // 터치 32 + keycode down/up 14*2 + text(5+6)
+    expect(all.length).toBe(32 + 28 + 11)
+    expect(all[32]).toBe(0)
+    expect(all.readInt32BE(34)).toBe(4)
+    expect(all[32 + 28]).toBe(1)
+    s.close()
+  })
+
+  it('close kills server stream and ends once', async () => {
+    const f = fakeAdb()
+    const s = await startScrcpy(f.adb, 'emulator-5554', OPTS)
+    const ends: (Error | undefined)[] = []
+    s.onEnd((e) => ends.push(e))
+    s.close()
+    s.close()
+    expect(f.server.stream.destroyed).toBe(true)
+    expect(f.video.stream.destroyed).toBe(true)
+    expect(f.control.stream.destroyed).toBe(true)
+    expect(ends).toEqual([undefined])
+  })
+
+  it('routes stream errors to onEnd', async () => {
+    const f = fakeAdb()
+    const s = await startScrcpy(f.adb, 'emulator-5554', OPTS)
+    const ends: (Error | undefined)[] = []
+    s.onEnd((e) => ends.push(e))
+    f.control.stream.destroy(new Error('터널이 끊겼다'))
+    await new Promise((r) => setTimeout(r, 10))
+    expect(ends).toHaveLength(1)
+    expect(ends[0]?.message).toContain('터널이 끊겼다')
+    expect(f.video.stream.destroyed).toBe(true)
+  })
+
+  it('ends when video stream closes', async () => {
+    const f = fakeAdb()
+    const s = await startScrcpy(f.adb, 'emulator-5554', OPTS)
+    const ends: (Error | undefined)[] = []
+    s.onEnd((e) => ends.push(e))
+    f.video.stream.push(null)
+    await new Promise((r) => setTimeout(r, 10))
+    expect(ends).toHaveLength(1)
+  })
+
+  it('fails and cleans up when socket never opens', async () => {
+    const f = fakeAdb({ failFirstOpens: 1000 })
+    await expect(startScrcpy(f.adb, 'emulator-5554', { ...OPTS, timeoutMs: 400 })).rejects.toThrow()
+    expect(f.server.stream.destroyed).toBe(true)
+  })
+})
