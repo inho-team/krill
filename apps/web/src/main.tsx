@@ -1,0 +1,38 @@
+import { StrictMode, useEffect, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import { App } from './App.js'
+import { createHttpClient } from './api/client.js'
+import { createMockClient } from './api/mock.js'
+import { createKrillStore } from './api/store.js'
+import { I18nProvider, pickDefaultLanguage, type Lang } from './i18n/index.js'
+import './theme/fonts.js'
+import './theme/tokens.css'
+
+const params = new URLSearchParams(location.search)
+const client = params.get('mock') === '1' ? createMockClient() : createHttpClient()
+const store = createKrillStore(client)
+const version = window.krill?.appVersion ?? '0.0.0-dev'
+
+function Root() {
+  const [lang] = useState<Lang>(
+    () =>
+      (params.get('lang') as Lang | null) ??
+      (localStorage.getItem('krill.lang') as Lang | null) ??
+      pickDefaultLanguage(navigator.language),
+  )
+  // html lang은 글꼴 선택과 줄바꿈에 쓰이므로 화면 언어와 맞춘다.
+  useEffect(() => {
+    document.documentElement.lang = lang
+  }, [lang])
+  return (
+    <I18nProvider lang={lang}>
+      <App store={store} version={version} />
+    </I18nProvider>
+  )
+}
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <Root />
+  </StrictMode>,
+)

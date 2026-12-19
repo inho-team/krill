@@ -1,0 +1,79 @@
+import type { ReactNode } from 'react'
+
+/** 패널 탭 행(h40): 아래 2px 밑줄 글자 탭(7.1절 1번: 가운데 세션 탭과 다르다). */
+export function PanelTabs<T extends string>({
+  tabs,
+  active,
+  onPick,
+  right,
+}: {
+  tabs: { id: T; label: string; count?: number }[]
+  active: T
+  onPick(id: T): void
+  right?: ReactNode
+}) {
+  return (
+    <div
+      role="tablist"
+      style={{
+        boxSizing: 'content-box',
+        flex: 'none',
+        display: 'flex',
+        alignItems: 'stretch',
+        gap: 2,
+        height: 40,
+        padding: '0 8px 0 10px',
+        borderBottom: '1px solid var(--line)',
+      }}
+    >
+      {tabs.map((tab) => {
+        const on = tab.id === active
+        return (
+          <button
+            key={tab.id}
+            role="tab"
+            aria-selected={on}
+            onClick={() => onPick(tab.id)}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '0 8px',
+              fontSize: 12.5,
+              fontWeight: 600,
+              borderBottom: `2px solid ${on ? 'var(--accent)' : 'transparent'}`,
+              color: on ? 'var(--text)' : 'var(--muted)',
+            }}
+          >
+            {tab.label}
+            {tab.count !== undefined && (
+              <span style={{ fontSize: 11, fontWeight: 500, color: 'var(--muted)' }}>{tab.count}</span>
+            )}
+          </button>
+        )
+      })}
+      <span style={{ flex: 1 }} />
+      {right}
+    </div>
+  )
+}
+
+export function NextBundle({ body }: { body: string }) {
+  return (
+    <div
+      style={{
+        flex: 1,
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 6,
+        padding: 24,
+        textAlign: 'center',
+        color: 'var(--muted)',
+      }}
+    >
+      <span className="lbl">{body}</span>
+    </div>
+  )
+}
