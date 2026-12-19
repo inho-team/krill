@@ -1,6 +1,8 @@
 import type { IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
+import type { EventEmitter } from 'node:events'
 import {
+  type Alert,
   ClientMessage,
   composeFirstMessage,
   type AgentSummary,
@@ -33,6 +35,8 @@ export type WsOptions = {
   teams: TeamsService
   tickets: TicketsService
   workflows: WorkflowsService
+  /** 알림기('alert' 이벤트). 화면에 그대로 전한다. */
+  alerts?: EventEmitter
   deps: OrcaDeps
   /** 업그레이드 요청을 누가 보냈는지. undefined면 401. */
   authorize: (req: IncomingMessage, url: URL) => WsIdentity | undefined
@@ -114,6 +118,8 @@ export function createWsHandler(opts: WsOptions) {
     opts.workflows.on('workflows', onWorkflows)
     const onNotice = (text: string) => send({ v: 1, type: 'workflow.notice', text })
     opts.workflows.on('notice', onNotice)
+    const onAlert = (alert: Alert) => send({ v: 1, type: 'alert', alert })
+    opts.alerts?.on('alert', onAlert)
     opts.hosts.on('hosts', onHosts)
     opts.hosts.on('tree', onTree)
     opts.watcher.on('agents', onAgents)
@@ -294,6 +300,7 @@ export function createWsHandler(opts: WsOptions) {
       opts.tickets.off('tickets', onTickets)
       opts.workflows.off('workflows', onWorkflows)
       opts.workflows.off('notice', onNotice)
+      opts.alerts?.off('alert', onAlert)
       opts.hosts.off('hosts', onHosts)
       opts.hosts.off('tree', onTree)
       opts.watcher.off('agents', onAgents)

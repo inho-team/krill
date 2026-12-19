@@ -1,5 +1,5 @@
 #!/bin/sh
-# 시안 SVG로 앱 아이콘(build/icon.icns)과 메뉴 막대 아이콘(assets/trayTemplate*.png)을 만든다.
+# 시안 SVG로 앱 아이콘(build/icon.icns, build/icon.png)과 메뉴 막대 아이콘(assets/trayTemplate*.png)을 만든다.
 # 필요: rsvg-convert(brew install librsvg), iconutil(macOS 기본).
 set -eu
 cd "$(dirname "$0")/.."
@@ -14,4 +14,7 @@ iconutil -c icns "$tmp/icon.iconset" -o build/icon.icns
 sed 's/fill="#F07454"/fill="#000000"/' build/mark.svg > "$tmp/mark-black.svg"
 rsvg-convert -h 16 "$tmp/mark-black.svg" -o assets/trayTemplate.png
 rsvg-convert -h 32 "$tmp/mark-black.svg" -o assets/trayTemplate@2x.png
+# Windows: 설치본 아이콘(256 PNG, electron-builder가 ico로 바꾼다)과 작업 표시줄 트레이(색 있는 마크).
+rsvg-convert -w 256 -h 256 build/icon.svg -o build/icon.png
+rsvg-convert -h 32 build/mark.svg -o assets/tray.png
 rm -rf "$tmp"

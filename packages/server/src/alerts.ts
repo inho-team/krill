@@ -8,6 +8,7 @@ import {
   type KrillSettings,
   type WorkflowsSnapshot,
 } from '@krill/protocol'
+import { EventEmitter } from 'node:events'
 
 export type DesktopAlert = { title: string; body: string; tag: string }
 
@@ -30,14 +31,16 @@ const ENGINE = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini' } as const
  * 에이전트 상태·워크플로우·사용량 변화를 보고 알림을 만든다.
  * 각 흐름의 첫 값은 기준선이라 켜자마자 옛 상태로 알림을 쏟지 않는다.
  */
-export class Alerter {
+export class Alerter extends EventEmitter {
   private readonly sessions = new Map<string, Map<string, AgentStatus>>()
   private runs: Map<string, { need?: string; steps: Record<string, string> }> | undefined
   private readonly over80 = new Set<string>()
   private readonly sent = new Map<string, number>()
   private notices = 0
 
-  constructor(private readonly o: AlerterOptions) {}
+  constructor(private readonly o: AlerterOptions) {
+    super()
+  }
 
   onAgents(hostId: string, list: AgentSummary[]): void {
     const known = this.sessions.get(hostId)
@@ -114,5 +117,7 @@ export class Alerter {
     if (this.sent.size > 1000) this.sent.delete(this.sent.keys().next().value!)
     this.o.push.send(a).catch((e: unknown) => this.o.log?.(`푸시 보내기 실패: ${String(e)}`))
     this.o.desktop?.({ ...alertText(this.o.lang(), a), tag: a.tag })
+    // 화면(원격 데스크톱)도 받아 그 화면 언어로 띄운다.
+    this.emit('alert', a)
   }
 }

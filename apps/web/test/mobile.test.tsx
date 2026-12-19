@@ -319,3 +319,17 @@ test('mobile settings: iPhone browser tab asks to add krill to the Home Screen',
   expect(screen.getByText('Add krill to the Home Screen first')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Turn on' })).toBeNull()
 })
+
+test('pair screen on the Windows desktop says computer', async () => {
+  const claim = vi.fn(async () => ({ kind: 'device' as const, deviceName: 'Office PC' }))
+  render(
+    <I18nProvider lang="en">
+      <PairScreen code="ABCD2345" claim={claim} onDone={vi.fn()} computer />
+    </I18nProvider>,
+  )
+  expect(screen.getByRole('heading', { name: 'Add this computer' })).toBeTruthy()
+  fireEvent.change(screen.getByLabelText('Name of this computer'), { target: { value: 'Office PC' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Add this computer' }))
+  await flush()
+  expect(claim).toHaveBeenCalledWith('ABCD2345', 'Office PC')
+})
