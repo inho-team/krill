@@ -1,6 +1,7 @@
 /** 화면에 보여 줄 오류 코드. orcaMethod가 있으면 orca 응답이 원인이다(설계 6.3). */
 export type ApiErrorCode =
   | 'unauthorized'
+  | 'forbidden'
   | 'bad_request'
   | 'host_not_found'
   | 'host_disconnected'

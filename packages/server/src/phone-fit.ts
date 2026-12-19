@@ -60,7 +60,14 @@ export class PhoneFit extends EventEmitter {
     }
     e.viewers.add(viewer)
     this.cancelRestore(e)
-    await this.fit(e, size)
+    try {
+      await this.fit(e, size)
+    } catch (err) {
+      // 맞추지 못했으면 이 화면을 남기지 않는다(늦게 붙은 데스크톱에 가짜 폰 크기 띠가 뜨지 않게).
+      e.viewers.delete(viewer)
+      if (e.viewers.size === 0 && this.entries.get(k) === e) this.entries.delete(k)
+      throw err
+    }
   }
 
   isPhone(viewer: PhoneViewer, hostId: string, terminalId: string): boolean {

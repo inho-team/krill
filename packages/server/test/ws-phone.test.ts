@@ -138,3 +138,60 @@ test('server close restores phone-fit terminals', async () => {
   close = undefined
   expect(resizes(t).at(-1)).toEqual(['term-1', 'restore'])
 })
+
+test('detach during slow attach leaves no phone viewer', async () => {
+  let release: () => void = () => {}
+  const gate = new Promise<void>((r) => (release = r))
+  const t = await open({
+    openTerminalStream: async () => {
+      await gate
+      return { close: () => undefined }
+    },
+  })
+  const phone = await t.screen()
+  const attach = { type: 'terminal.attach', reqId: 'r', hostId: t.hostId, terminalId: 'term-1', cols: 40, rows: 20 }
+  phone.send({ ...attach, phone: true })
+  await new Promise((r) => setTimeout(r, 30))
+  phone.send({ type: 'terminal.detach', hostId: t.hostId, terminalId: 'term-1' })
+  await new Promise((r) => setTimeout(r, 30))
+  release()
+  await new Promise((r) => setTimeout(r, 50))
+  // 늦게 붙은 데스크톱 화면에 폰 크기가 남아 있지 않다.
+  const desk = await t.screen()
+  desk.send({ ...attach, reqId: 'r2', cols: 120, rows: 40 })
+  await new Promise((r) => setTimeout(r, 100))
+  expect(desk.got.filter((m) => m.type === 'terminal.fit' && m.mode === 'phone')).toEqual([])
+  expect(resizes(t).filter((a) => a[1] !== 'restore')).toEqual([])
+  phone.ws.close()
+  desk.ws.close()
+})
+
+test('phone resize after desktop restore does not move desktop viewport', async () => {
+  const viewports: unknown[] = []
+  const t = await open({
+    updateViewport: async (...a: unknown[]) => {
+      viewports.push(a.slice(1))
+      return {}
+    },
+  })
+  const desk = await t.screen()
+  const phone = await t.screen()
+  phone.send({
+    type: 'terminal.attach',
+    reqId: 'r',
+    hostId: t.hostId,
+    terminalId: 'term-1',
+    cols: 40,
+    rows: 20,
+    phone: true,
+  })
+  await desk.until((m) => m.type === 'terminal.fit' && m.mode === 'phone')
+  desk.send({ type: 'terminal.restore', hostId: t.hostId, terminalId: 'term-1' })
+  await desk.until((m) => m.type === 'terminal.fit' && m.mode === 'desktop')
+  phone.send({ type: 'terminal.resize', hostId: t.hostId, terminalId: 'term-1', cols: 44, rows: 22 })
+  await new Promise((r) => setTimeout(r, 100))
+  expect(viewports).toEqual([])
+  expect(resizes(t).at(-1)).toEqual(['term-1', 'restore'])
+  desk.ws.close()
+  phone.ws.close()
+})

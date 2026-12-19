@@ -60,13 +60,26 @@ export function createWsHandler(opts: WsOptions) {
         const set = deviceSockets.get(who.id) ?? new Set()
         set.add(ws)
         deviceSockets.set(who.id, set)
-        ws.once('close', () => set.delete(ws))
+        ws.once('close', () => {
+          set.delete(ws)
+          if (set.size === 0 && deviceSockets.get(who.id) === set) deviceSockets.delete(who.id)
+        })
       }
-      session(ws)
+      session(ws, who)
     })
   }
 
-  const session = (ws: WebSocket) => {
+  // 해제한 기기의 소켓. 닫기가 끝나기 전에 온 메시지도 받지 않는다.
+  const revoked = new WeakSet<WebSocket>()
+
+  const session = (ws: WebSocket, who: WsIdentity) => {
+    // 등록한 기기는 화면 폭과 상관없이 늘 폰으로 붙는다(데스크톱 viewport를 움직이지 않게).
+    const device = who.kind === 'device'
+    // 이 화면이 폰으로 붙인 터미널. 폰 크기가 풀린 뒤에도 그 크기 변경을 데스크톱 viewport로 보내지 않는다.
+    const phoneTerms = new Set<string>()
+    // 터미널마다 attach 세대. attach가 기다리는 사이 detach·끊김이 오면 늦게 끝난 attach를 버린다.
+    const attachGen = new Map<string, number>()
+    let closed = false
     const send = (m: ServerMessage) => {
       if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(m))
     }
@@ -90,6 +103,7 @@ export function createWsHandler(opts: WsOptions) {
     }
 
     ws.on('message', (raw) => {
+      if (revoked.has(ws) || ws.readyState !== ws.OPEN) return
       let parsed: ClientMessage
       try {
         const r = ClientMessage.safeParse(JSON.parse(String(raw)))
@@ -110,8 +124,15 @@ export function createWsHandler(opts: WsOptions) {
           return
         }
         case 'terminal.attach': {
+          const k = `${m.hostId}\u0000${m.terminalId}`
+          const gen = (attachGen.get(k) ?? 0) + 1
+          attachGen.set(k, gen)
+          const phone = m.phone === true || device
+          if (phone) phoneTerms.add(k)
+          else phoneTerms.delete(k)
           await opts.relay.attach(viewer, m.hostId, m.terminalId, m.cols, m.rows)
-          if (m.phone) await opts.phoneFit.attach(viewer, m.hostId, m.terminalId, { cols: m.cols, rows: m.rows })
+          if (closed || attachGen.get(k) !== gen) return
+          if (phone) await opts.phoneFit.attach(viewer, m.hostId, m.terminalId, { cols: m.cols, rows: m.rows })
           else {
             const fit = opts.phoneFit.state(m.hostId, m.terminalId)
             if (fit) send({ v: 1, type: 'terminal.fit', ...fit })
@@ -136,14 +157,18 @@ export function createWsHandler(opts: WsOptions) {
           return
         }
         case 'terminal.resize':
-          if (opts.phoneFit.isPhone(viewer, m.hostId, m.terminalId))
+          if (phoneTerms.has(`${m.hostId}\u0000${m.terminalId}`))
             return opts.phoneFit.resize(viewer, m.hostId, m.terminalId, { cols: m.cols, rows: m.rows })
           await opts.deps.updateViewport(opts.hosts.connection(m.hostId), m.terminalId, m.cols, m.rows, opts.clientId)
           return
-        case 'terminal.detach':
+        case 'terminal.detach': {
+          const k = `${m.hostId}\u0000${m.terminalId}`
+          attachGen.set(k, (attachGen.get(k) ?? 0) + 1)
+          phoneTerms.delete(k)
           opts.relay.detach(viewer, m.hostId, m.terminalId)
           opts.phoneFit.detach(viewer, m.hostId, m.terminalId)
           return
+        }
         case 'terminal.close':
           opts.relay.detach(viewer, m.hostId, m.terminalId)
           await opts.deps.closeTerminal(opts.hosts.connection(m.hostId), m.terminalId)
@@ -234,6 +259,7 @@ export function createWsHandler(opts: WsOptions) {
     }
 
     ws.on('close', () => {
+      closed = true
       opts.hosts.off('hosts', onHosts)
       opts.hosts.off('tree', onTree)
       opts.watcher.off('agents', onAgents)
@@ -247,7 +273,12 @@ export function createWsHandler(opts: WsOptions) {
   return {
     handleUpgrade,
     closeDevice: (id: string) => {
-      for (const ws of deviceSockets.get(id) ?? []) ws.close(4401, 'device revoked')
+      for (const ws of deviceSockets.get(id) ?? []) {
+        revoked.add(ws)
+        ws.close(4401, 'device revoked')
+        // 닫기에 답하지 않는 클라이언트는 곧 끊는다(ws 기본 30초를 기다리지 않는다).
+        setTimeout(() => ws.terminate(), 1000).unref()
+      }
       deviceSockets.delete(id)
     },
     // 열린 화면 소켓도 끊는다(ws 서버 close는 연결된 클라이언트를 닫지 않는다).

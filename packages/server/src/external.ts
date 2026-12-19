@@ -140,6 +140,10 @@ export class ExternalAccess {
       auth: (c) => this.device(c) !== undefined,
       log: this.opts.log,
       before: (a: Hono) => {
+        // 폰은 orca 기기를 더하거나 지우지 못한다(설정은 맥 창에서만).
+        a.on(['POST', 'DELETE'], ['/api/v1/hosts', '/api/v1/hosts/*'], (c) =>
+          c.json({ code: 'forbidden', message: '폰에서는 기기를 더하거나 지울 수 없다.' } satisfies ApiError, 403),
+        )
         a.post('/api/v1/pair', async (c) => {
           const body = ClaimRequest.safeParse(await c.req.json().catch(() => null))
           if (!body.success)

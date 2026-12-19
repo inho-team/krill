@@ -1,4 +1,6 @@
+import { randomBytes } from 'node:crypto'
 import { mkdtempSync } from 'node:fs'
+import { connect as tcp, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { RemoteStatus } from '@krill/protocol'
@@ -16,12 +18,13 @@ afterEach(async () => {
 
 async function start(tailscale: 'ok' | 'missing' = 'ok') {
   const runs: string[][] = []
+  const fake = fakeOrca()
   const server = await startKrillServer({
     dataDir: mkdtempSync(join(tmpdir(), 'krill-ext-')),
     sessionToken: TOKEN,
     port: 0,
     externalPort: 0,
-    orca: fakeOrca().deps,
+    orca: fake.deps,
     log: () => {},
     tailscale:
       tailscale === 'missing'
@@ -41,7 +44,7 @@ async function start(tailscale: 'ok' | 'missing' = 'ok') {
     const r = await local('/api/v1/remote', { method: 'PATCH', body: JSON.stringify({ enabled: true }) })
     return (await r.json()) as RemoteStatus
   }
-  return { server, runs, local, enable }
+  return { server, runs, local, enable, fake }
 }
 
 async function pair(t: Awaited<ReturnType<typeof start>>, ext: string) {
@@ -139,4 +142,117 @@ test('missing tailscale reports missing and keeps local working', async () => {
   const s = await t.enable()
   expect(s).toMatchObject({ enabled: true, tailscale: 'missing' })
   expect((await t.local('/api/v1/hosts')).status).toBe(200)
+})
+
+/** 닫기 프레임에 답하지 않는 날 WebSocket 클라이언트(ws 라이브러리는 자동으로 답한다). */
+async function rawWs(port: number, origin: string, cookie: string) {
+  const sock: Socket = tcp(port, '127.0.0.1')
+  await new Promise((r) => sock.once('connect', r))
+  sock.write(
+    [
+      'GET /api/v1/ws HTTP/1.1',
+      `Host: 127.0.0.1:${port}`,
+      'Upgrade: websocket',
+      'Connection: Upgrade',
+      `Sec-WebSocket-Key: ${randomBytes(16).toString('base64')}`,
+      'Sec-WebSocket-Version: 13',
+      `Origin: ${origin}`,
+      `Cookie: ${cookie}`,
+      '',
+      '',
+    ].join('\r\n'),
+  )
+  await new Promise<void>((resolve) =>
+    sock.once('data', (d) => (String(d).startsWith('HTTP/1.1 101') ? resolve() : null)),
+  )
+  const closed = new Promise((r) => sock.once('close', r))
+  /** 가린(masked) 텍스트 프레임 하나를 보낸다. */
+  const send = (text: string) => {
+    const body = Buffer.from(text)
+    const mask = randomBytes(4)
+    const head =
+      body.length < 126
+        ? Buffer.from([0x81, 0x80 | body.length])
+        : Buffer.from([0x81, 0x80 | 126, body.length >> 8, body.length & 255])
+    sock.write(Buffer.concat([head, mask, Buffer.from(body.map((b, i) => b ^ mask[i % 4]!))]))
+  }
+  return { sock, closed, send }
+}
+
+test('revoked device socket stops input and is dropped even if client ignores close', async () => {
+  const t = await start()
+  const { port } = await t.enable()
+  const ext = `http://127.0.0.1:${port}`
+  const host = (await (
+    await t.local('/api/v1/hosts', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'mini', pairingCode: 'orca://pair?x' }),
+    })
+  ).json()) as { id: string }
+  const { cookie } = await pair(t, ext)
+  const raw = await rawWs(port!, ext, cookie)
+  const [d] = (await (await t.local('/api/v1/devices')).json()) as { id: string }[]
+  expect((await t.local(`/api/v1/devices/${d!.id}`, { method: 'DELETE' })).status).toBe(200)
+  // 클라이언트가 닫기에 답하지 않고 입력을 보낸다.
+  raw.send(JSON.stringify({ v: 1, type: 'terminal.input', hostId: host.id, terminalId: 'term-1', data: 'rm -rf /\r' }))
+  await new Promise((r) => setTimeout(r, 100))
+  expect(t.fake.sent).toEqual([])
+  await Promise.race([raw.closed, new Promise((_, no) => setTimeout(() => no(new Error('끊기지 않음')), 3000))])
+})
+
+test('device cannot add or remove hosts', async () => {
+  const t = await start()
+  const { port } = await t.enable()
+  const ext = `http://127.0.0.1:${port}`
+  const { cookie } = await pair(t, ext)
+  const h = { cookie, 'content-type': 'application/json' }
+  const body = JSON.stringify({ name: 'x', pairingCode: 'orca://pair?x' })
+  expect((await fetch(`${ext}/api/v1/hosts`, { method: 'POST', headers: h, body })).status).toBe(403)
+  expect((await fetch(`${ext}/api/v1/hosts/local`, { method: 'POST', headers: h, body })).status).toBe(403)
+  expect((await fetch(`${ext}/api/v1/hosts/abc`, { method: 'DELETE', headers: h })).status).toBe(403)
+  expect((await fetch(`${ext}/api/v1/hosts`, { headers: h })).status).toBe(200)
+})
+
+test('device session always attaches terminals at phone size', async () => {
+  const t = await start()
+  const { port } = await t.enable()
+  const ext = `http://127.0.0.1:${port}`
+  const host = (await (
+    await t.local('/api/v1/hosts', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'mini', pairingCode: 'orca://pair?x' }),
+    })
+  ).json()) as { id: string }
+  const { cookie } = await pair(t, ext)
+  const ok = await connect(`ws://127.0.0.1:${port}/api/v1/ws`, { origin: ext, cookie })
+  if (ok.status !== 'open') throw new Error('열리지 않음')
+  const viewports: unknown[] = []
+  t.fake.deps.updateViewport = async (...a: unknown[]) => {
+    viewports.push(a.slice(1))
+    return {}
+  }
+  // 넓은 화면(가로 폰·태블릿)이 phone 표시 없이 붙어도 폰 크기로 맞춘다.
+  ok.ws.send(
+    JSON.stringify({
+      v: 1,
+      type: 'terminal.attach',
+      reqId: 'r',
+      hostId: host.id,
+      terminalId: 'term-1',
+      cols: 100,
+      rows: 30,
+    }),
+  )
+  await new Promise((r) => setTimeout(r, 100))
+  ok.ws.send(
+    JSON.stringify({ v: 1, type: 'terminal.resize', hostId: host.id, terminalId: 'term-1', cols: 110, rows: 30 }),
+  )
+  await new Promise((r) => setTimeout(r, 100))
+  const fits = t.fake.agentCalls.filter((c) => c.method === 'resizeForClient').map((c) => c.args)
+  expect(fits).toEqual([
+    ['term-1', { cols: 100, rows: 30 }],
+    ['term-1', { cols: 110, rows: 30 }],
+  ])
+  expect(viewports).toEqual([])
+  ok.ws.close()
 })
