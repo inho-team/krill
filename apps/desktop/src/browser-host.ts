@@ -174,14 +174,17 @@ export function createBrowserHost(opts: {
   }
 
   /** 목록에서 빼고 자리를 치운다. 에이전트 페이지가 없으면 투명 창도 닫는다. */
-  const forget = (p: Page) => {
-    if (!pages.delete(p.id)) return
+  /** 없앤 페이지인지 돌려준다. 재웠다 바로 다시 열면 같은 id의 새 페이지가 있으므로 id만 보지 않는다. */
+  const forget = (p: Page): boolean => {
+    if (pages.get(p.id) !== p) return false
+    pages.delete(p.id)
     detach(p)
-    if (p.owner !== 'agent' || !stage || stage.isDestroyed()) return
+    if (p.owner !== 'agent' || !stage || stage.isDestroyed()) return true
     stage.contentView.removeChildView(p.view)
-    if ([...pages.values()].some((x) => x.owner === 'agent')) return
+    if ([...pages.values()].some((x) => x.owner === 'agent')) return true
     stage.destroy()
     stage = undefined
+    return true
   }
 
   const origin = (url: string) => URL.parse(url)?.origin ?? ''
@@ -429,9 +432,9 @@ export function createBrowserHost(opts: {
     wc.on('render-process-gone', (_e, d) => {
       // 멈춘 에이전트 페이지는 닫아, 기다리던 동작이 바로 실패하게 한다.
       if (p.owner === 'agent' && d.reason !== 'clean-exit') {
-        forget(p)
+        const gone = forget(p)
         wc.close()
-        events?.closed(p.id)
+        if (gone) events?.closed(p.id)
       } else if (d.reason !== 'clean-exit')
         events?.state(p.id, { loading: false, error: { code: d.exitCode, text: `renderer ${d.reason}` } })
     })
@@ -452,9 +455,7 @@ export function createBrowserHost(opts: {
       if (stay === 0) e.preventDefault()
     })
     wc.on('destroyed', () => {
-      if (!pages.has(p.id)) return
-      forget(p)
-      events?.closed(p.id)
+      if (forget(p)) events?.closed(p.id)
     })
     wc.setWindowOpenHandler(({ url, disposition }) => {
       // 내 탭에서는 누른 뒤에만, 한 번 누르면 하나만 연다. 광고가 탭을 채우지 못하게 한다.
