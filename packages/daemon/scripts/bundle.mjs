@@ -1,4 +1,4 @@
-// 데몬을 파일 하나(out/app/daemon.mjs)로 묶는다. Node만 있으면 돈다.
+// 데몬과 launcher를 파일 하나씩(out/app/*.mjs)으로 묶는다. Node만 있으면 돈다.
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
@@ -7,8 +7,9 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
 export const bundleApp = () =>
   build({
-    entryPoints: [join(root, 'src/cli.ts')],
-    outfile: join(root, 'out/app/daemon.mjs'),
+    entryPoints: { daemon: join(root, 'src/cli.ts'), launcher: join(root, 'src/install/launcher-cli.ts') },
+    outdir: join(root, 'out/app'),
+    outExtension: { '.js': '.mjs' },
     bundle: true,
     platform: 'node',
     format: 'esm',

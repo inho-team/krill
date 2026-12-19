@@ -63,7 +63,16 @@ export async function main(argv: string[]): Promise<void> {
     case 'serve': {
       const conptyDllPath = values.conpty ?? (win ? join(here, 'bin', 'conpty', 'conpty.dll') : undefined)
       const log = (line: string) => console.log(`${new Date().toISOString()} ${line}`)
-      const daemon = await startDaemon({
+      let daemon: Awaited<ReturnType<typeof startDaemon>> | undefined
+      const stop = () => void Promise.resolve(daemon?.close()).then(() => process.exit(0))
+      for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, stop)
+      if (process.send) {
+        // launcher가 띄웠다. launcher가 사라지면 기록을 받을 곳도 없으므로 스스로 닫는다.
+        process.on('message', (m) => (m as { type?: unknown } | null)?.type === 'stop' && stop())
+        process.once('disconnect', stop)
+        for (const s of [process.stdout, process.stderr]) s.on('error', () => undefined)
+      }
+      daemon = await startDaemon({
         dir,
         binary: values.binary ?? join(here, 'bin', win ? 'orca-terminal-host.exe' : 'orca-terminal-host'),
         ...(conptyDllPath ? { conptyDllPath } : {}),
@@ -71,8 +80,7 @@ export async function main(argv: string[]): Promise<void> {
         log,
       })
       log(`127.0.0.1:${daemon.port}에서 연결을 받는다`)
-      for (const signal of ['SIGINT', 'SIGTERM'] as const)
-        process.once(signal, () => void daemon.close().then(() => process.exit(0)))
+      process.send?.({ type: 'ready' })
       if (!values['no-tailscale'])
         await tailscaleServe(daemon.port).catch((e: Error) =>
           log(`테일넷에 내보내지 못해 이 컴퓨터에서만 붙을 수 있다: ${e.message}`),

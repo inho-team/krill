@@ -97,6 +97,8 @@ export async function startDaemon(opts: DaemonOptions): Promise<{ port: number; 
   try {
     manager = await openManager()
   } catch (e) {
+    // 시작하는 동안 호스트를 잃었으면 reopen이 이미 기다리고 있다. 포트 없이 남지 않게 멈춘다.
+    closing = true
     await new Promise((r) => http.close(r))
     throw e
   }
