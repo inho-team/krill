@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { readCurrent, writeCurrent, type Current } from './current.js'
+import { holdLauncher, type LauncherStatus } from './launcher-status.js'
 import { logFile } from './log-file.js'
 
 const HEALTHY_MS = 30_000
@@ -27,11 +28,22 @@ const same = (a: Current, b: Current) => a.runtime === b.runtime && a.app === b.
 
 /**
  * current.json이 가리키는 데몬을 켜 두고, 바뀌면 새 버전으로 바꾸고, 새 버전이 켜지지 않으면 되돌린다.
- * 셸은 호스트가 쥐고 있어 데몬이 바뀌어도 이어진다. stopped가 되면 끝난다.
+ * 셸은 호스트가 쥐고 있어 데몬이 바뀌어도 이어진다. stopped가 되거나 다른 launcher가 켜져 있으면 끝난다.
  */
 export async function runLauncher(opts: LauncherOptions): Promise<void> {
+  mkdirSync(opts.root, { recursive: true })
+  const status: LauncherStatus = { runtime: '', app: '', ready: false }
+  const hold = await holdLauncher(opts.root, () => status)
+  if (!hold) return
+  try {
+    await watch(opts, status)
+  } finally {
+    await hold.release()
+  }
+}
+
+async function watch(opts: LauncherOptions, status: LauncherStatus): Promise<void> {
   const { root, healthyMs = HEALTHY_MS, pollMs = POLL_MS, backoffMs = BACKOFF_MS } = opts
-  mkdirSync(root, { recursive: true })
   const write = logFile(join(root, 'daemon.log'))
   const log = (line: string) => write(`${new Date().toISOString()} launcher: ${line}\n`)
   /** 마지막으로 읽은 제대로 된 값. 파일이 깨지면 이것을 계속 쓴다. */
@@ -48,6 +60,7 @@ export async function runLauncher(opts: LauncherOptions): Promise<void> {
       continue
     }
     const { child, exited, isReady, stop } = start(opts, now, write)
+    Object.assign(status, { runtime: now.runtime, app: now.app, ready: false })
     log(`${now.app} 시작`)
     const startedAt = Date.now()
     let readyAt: number | undefined
@@ -64,10 +77,12 @@ export async function runLauncher(opts: LauncherOptions): Promise<void> {
           delete saved.previous
           writeCurrent(root, saved)
         }
+        status.ready = true
       }
       next = read()!
     }
 
+    status.ready = false
     if (!ended) {
       if (same(next, now)) log(`${now.app}가 ${healthyMs / 1000}초 안에 켜지지 않았다`)
       await stop()

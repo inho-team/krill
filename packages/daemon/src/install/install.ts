@@ -1,0 +1,242 @@
+import { createHash } from 'node:crypto'
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmdirSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs'
+import { rm } from 'node:fs/promises'
+import { dirname, join, resolve, sep } from 'node:path'
+import * as z from 'zod'
+import { HostClient, HostRefused } from '../host/client.js'
+import { hostAddress } from '../host/process.js'
+import { DAEMON_PORT } from '../protocol.js'
+import { readIfExists } from '../session-log.js'
+import { readCurrent, rename, writeCurrent } from './current.js'
+import { askLauncher } from './launcher-status.js'
+import { TASK_NAME, taskMark, taskXml } from './task-xml.js'
+import { installApp, pruneApps } from './update.js'
+
+export type Exec = (args: string[]) => Promise<string>
+type Common = { root: string; dataDir: string; schtasks: Exec; log(line: string): void }
+
+const HOST = 'bin/orca-terminal-host.exe'
+const APP = 'daemon.mjs'
+const REQUIRED = ['node.exe', 'launcher.mjs', APP, HOST, 'bin/conpty/conpty.dll', 'bin/conpty/OpenConsole.exe']
+/** launcher가 새 데몬을 기다리는 30초에, 앞 데몬을 닫고 되돌리는 시간을 더한다. */
+const READY_MS = 60_000
+const STOP_MS = 30_000
+const HOST_STOP_MS = 10_000
+
+const Manifest = z.object({ sha256: z.record(z.string(), z.string()) })
+const sha256 = (data: Buffer | string) => createHash('sha256').update(data).digest('hex')
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
+
+/** 묶음의 모든 파일을 확인한 다음에만 설치한다. 켜져 있으면 터미널을 둔 채 새 버전으로 바꾼다. */
+export async function install(
+  opts: Common & { pack: string; hostSha256: string; userId: string; conhost: string },
+): Promise<void> {
+  const { root, pack, schtasks, log } = opts
+  const files = readPack(pack)
+  if (files[HOST] !== opts.hostSha256) throw new Error('확인한 터미널 호스트가 아니라서 설치하지 않는다')
+  const task = await findTask(root, schtasks)
+  if (task === 'other') throw new Error(`이름이 ${TASK_NAME}인 다른 예약 작업이 있어 설치하지 않는다`)
+
+  const old = readCurrent(root)
+  const runtime = installRuntime(root, pack, files)
+  const app = installApp(root, readFileSync(join(pack, APP)), files[APP]!)
+  const changed = old && (old.app !== app || old.runtime !== runtime)
+  writeCurrent(root, { runtime, app, ...(changed ? { previous: old.app } : {}) })
+
+  const register = async () => {
+    const at = join(root, 'runtime', runtime)
+    const path = join(root, 'task.xml')
+    const xml = taskXml({ ...opts, node: join(at, 'node.exe'), launcher: join(at, 'launcher.mjs') })
+    writeFileSync(path, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(xml, 'utf16le')]))
+    try {
+      // 확인한 뒤에 다른 작업이 생겼으면 덮어쓰지 않고 실패하게, 우리 것일 때만 /F를 쓴다.
+      await schtasks(['/Create', '/TN', TASK_NAME, '/XML', path, ...(task === 'ours' ? ['/F'] : [])])
+    } finally {
+      unlinkSync(path)
+    }
+  }
+  if (await askLauncher(root)) {
+    log('켜져 있는 데몬을 새 버전으로 바꾼다. 열린 터미널은 계속 돈다')
+    await untilReady(root, { runtime, app })
+    await register()
+  } else {
+    await register()
+    await schtasks(['/Run', '/TN', TASK_NAME])
+    await untilReady(root, { runtime, app })
+  }
+  pruneApps(root, [app])
+  await pruneRuntimes(root, runtime)
+}
+
+function readPack(pack: string): Record<string, string> {
+  const raw = readIfExists(join(pack, 'manifest.json'))
+  if (!raw) throw new Error('설치 묶음이 아니다. 압축을 푼 폴더의 daemon.mjs로 실행한다')
+  const { sha256: files } = Manifest.parse(JSON.parse(raw.toString('utf8')))
+  for (const name of REQUIRED) if (!files[name]) throw new Error(`설치 묶음에 ${name}이 없다`)
+  for (const [name, expected] of Object.entries(files)) {
+    if (!/^[\w-][\w.-]*(\/[\w-][\w.-]*)*$/.test(name)) throw new Error(`설치 묶음의 파일 이름이 이상하다: ${name}`)
+    const data = readIfExists(join(pack, name))
+    if (!data || sha256(data) !== expected) throw new Error(`설치 묶음의 ${name}이 빠졌거나 깨졌다. 다시 내려받는다`)
+  }
+  return files
+}
+
+/** daemon.mjs를 뺀 나머지를 runtime\<id>에 둔다. id는 내용으로 정해져 실행 중인 파일을 덮어쓰지 않는다. */
+function installRuntime(root: string, pack: string, files: Record<string, string>): string {
+  const names = Object.keys(files)
+    .filter((n) => n !== APP)
+    .sort()
+  const id = sha256(names.map((n) => `${files[n]} ${n}\n`).join('')).slice(0, 12)
+  const dir = join(root, 'runtime', id)
+  const check = (at: string) => {
+    for (const n of names) {
+      const data = readIfExists(join(at, n))
+      if (!data || sha256(data) !== files[n]) throw new Error(`설치한 ${n}이 깨졌다: ${at} 폴더를 지우고 다시 설치한다`)
+    }
+  }
+  if (!existsSync(dir)) {
+    const temp = `${dir}.tmp`
+    for (const n of names) {
+      mkdirSync(dirname(join(temp, n)), { recursive: true })
+      copyFileSync(join(pack, n), join(temp, n))
+    }
+    check(temp)
+    rename(temp, dir)
+  } else check(dir)
+  return id
+}
+
+async function untilReady(root: string, want: { runtime: string; app: string }): Promise<void> {
+  const until = Date.now() + READY_MS
+  while (Date.now() < until) {
+    const now = readCurrent(root)
+    if (now && (now.app !== want.app || now.runtime !== want.runtime))
+      throw new Error(`새 버전이 켜지지 않아 앞 버전으로 돌아갔다. ${join(root, 'daemon.log')}를 확인한다`)
+    const status = await askLauncher(root)
+    if (status?.ready && status.app === want.app && status.runtime === want.runtime) return
+    await sleep(200)
+  }
+  throw new Error(`데몬이 켜지지 않았다. ${join(root, 'daemon.log')}를 확인한다`)
+}
+
+async function pruneRuntimes(root: string, keep: string): Promise<void> {
+  for (const name of readdirSync(join(root, 'runtime'))) {
+    if (name === keep) continue
+    const dir = join(root, 'runtime', name)
+    const trash = name.endsWith('.old') ? dir : `${dir}.old`
+    try {
+      // 안의 파일을 쓰고 있으면 이름을 바꿀 수 없다. 반만 지워지지 않게 먼저 바꿔 본다.
+      if (trash !== dir) rename(dir, trash)
+      await rm(trash, { recursive: true, force: true })
+    } catch {
+      // 켜져 있는 launcher나 호스트가 쓰고 있다. 다음 설치 때 지운다.
+    }
+  }
+}
+
+async function findTask(root: string, schtasks: Exec): Promise<'none' | 'ours' | 'other'> {
+  const xml = await schtasks(['/Query', '/TN', TASK_NAME, '/XML']).catch(() => undefined)
+  if (xml === undefined) return 'none'
+  return xml.replaceAll('\0', '').includes(`<Source>${taskMark(root)}</Source>`) ? 'ours' : 'other'
+}
+
+/** 지금 호스트가 쥐고 있는 터미널 수. 호스트가 이미 끝났으면 셸도 끝난 것이다. */
+export function openTerminals(dataDir: string): number {
+  const dir = join(dataDir, 'sessions')
+  if (!existsSync(dir)) return 0
+  return readdirSync(dir).filter((id) => {
+    try {
+      const saved = JSON.parse(readFileSync(join(dir, id, 'session.json'), 'utf8')) as {
+        alive?: boolean
+        hostPid: number
+      }
+      return saved.alive && isRunning(saved.hostPid)
+    } catch {
+      return false
+    }
+  }).length
+}
+
+function isRunning(pid: number): boolean {
+  try {
+    return process.kill(pid, 0)
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'EPERM'
+  }
+}
+
+/** 작업, 데몬, 호스트를 끝내고 설치한 파일을 지운다. 등록 정보와 터미널 기록은 data일 때만 지운다. */
+export async function uninstall(opts: Common & { tailscale: Exec; data?: boolean; yes?: boolean }): Promise<void> {
+  const { root, dataDir, schtasks, tailscale, log } = opts
+  if (
+    resolve(process.execPath)
+      .toLowerCase()
+      .startsWith(`${resolve(root)}${sep}`.toLowerCase())
+  )
+    throw new Error('설치된 파일로는 자신을 지울 수 없다. 압축을 푼 설치 묶음의 node.exe로 실행한다')
+  const open = openTerminals(dataDir)
+  if (open && !opts.yes) throw new Error(`열린 터미널 ${open}개가 끝난다. 그래도 제거하려면 --yes를 붙인다`)
+
+  // 1분마다 다시 켜므로 작업부터 지운다.
+  const task = await findTask(root, schtasks)
+  if (task === 'ours') await schtasks(['/Delete', '/TN', TASK_NAME, '/F'])
+  if (task === 'other') log(`이름이 ${TASK_NAME}인 다른 예약 작업은 그대로 둔다`)
+  const current = readCurrent(root)
+  if (current) writeCurrent(root, { ...current, stopped: true })
+  for (const until = Date.now() + STOP_MS; await askLauncher(root); await sleep(200))
+    if (Date.now() > until) throw new Error('데몬이 끝나지 않아 파일을 지우지 않았다. 잠시 뒤 다시 실행한다')
+  await stopHost(dataDir)
+  await stopServing(tailscale).catch((e: Error) => log(`tailscale serve를 확인하지 못했다: ${e.message}`))
+
+  const gone = { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }
+  // 우리가 만든 것만 지운다.
+  for (const name of ['app', 'runtime', 'current.json', 'daemon.log', 'daemon.log.1']) await rm(join(root, name), gone)
+  try {
+    rmdirSync(root)
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') log(`다른 파일이 있어 ${root} 폴더는 남긴다`)
+  }
+  if (opts.data) await rm(dataDir, gone)
+  else log(`등록 정보와 터미널 기록은 ${dataDir}에 남겼다`)
+}
+
+/** 데몬이 닫힌 뒤에도 남은 호스트를 끝낸다. 셸도 함께 끝난다. */
+async function stopHost(dataDir: string): Promise<void> {
+  const { endpoint, tokenPath } = hostAddress(dataDir)
+  const until = Date.now() + HOST_STOP_MS
+  for (;;) {
+    try {
+      const host = await HostClient.connect({ endpoint, tokenPath, startBuffered: false, timeoutMs: 0 })
+      const { pid } = host.hello
+      await host.call({ op: 'shutdown' }).catch(() => undefined)
+      host.destroy()
+      while (isRunning(pid)) {
+        if (Date.now() > until) throw new Error('터미널 호스트가 끝나지 않아 파일을 지우지 않았다')
+        await sleep(100)
+      }
+      return
+    } catch (e) {
+      if (['ENOENT', 'ECONNREFUSED'].includes((e as NodeJS.ErrnoException).code ?? '')) return
+      // 방금 닫힌 데몬의 연결을 아직 쥐고 있으면 잠깐 거절한다.
+      if (!(e instanceof HostRefused) || Date.now() > until) throw e
+      await sleep(100)
+    }
+  }
+}
+
+async function stopServing(tailscale: Exec): Promise<void> {
+  const status = JSON.parse((await tailscale(['serve', 'status', '--json'])) || '{}') as {
+    TCP?: Record<string, { TCPForward?: string }>
+  }
+  if (status.TCP?.[DAEMON_PORT]?.TCPForward === `127.0.0.1:${DAEMON_PORT}`)
+    await tailscale(['serve', `--tcp=${DAEMON_PORT}`, 'off'])
+}

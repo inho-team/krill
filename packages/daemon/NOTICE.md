@@ -9,3 +9,7 @@
 시험은 고정 커밋을 빌드해 쓴다(`scripts/build-host.mjs`). 스마트 앱 컨트롤이 켜진 Windows에서는 공식 릴리스 v1.4.314에 든 서명본(SHA-256 `7d09889dfd6c7591670164f37d14d2f675e4d6ba0c8190e122da3e66a9f61eb3`)을 쓴다. 실행 파일은 저장소에 커밋하지 않는다.
 
 Windows 시험에는 npm `node-pty` 1.2.0-beta.19에 든 Microsoft ConPTY(`conpty.dll`, `OpenConsole.exe`, MIT)를 쓴다.
+
+로그인할 때 켜는 예약 작업(`src/install/task-xml.ts`)은 t3code(https://github.com/pingdotgg/t3code, 커밋 `c567c1a`, MIT, Copyright (c) 2026 T3 Tools Inc.)의 구성을 참고했다.
+
+설치 묶음(`scripts/pack-install.mjs`)에는 orca 호스트, 공식 Node.js, Microsoft ConPTY와 `daemon.mjs`에 묶인 npm 패키지의 라이선스를 `THIRD-PARTY.txt`와 `NODE-LICENSE.txt`로 함께 넣는다.

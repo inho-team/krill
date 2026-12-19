@@ -45,46 +45,53 @@ export function installed(onFinished: OnFinished, app = 'a') {
       if (!ports[n - 1]) throw new Error(`아직 ${n}번째로 켜지지 않았다`)
       return Number(ports[n - 1]![1])
     })
-  let token: string | undefined
-  const claim = () => {
-    const clients = new Clients(dataDir)
-    return (token ??= clients.claim(clients.createCode())!.token)
-  }
+  const token = once(() => newToken(dataDir))
+  const connect = (p: number) => connectTo(onFinished, dataDir, p, token())
+  return { root, dataDir, launch, port, claim: token, connect }
+}
 
-  /** krill 서버처럼 붙는다. */
-  const connect = async (p: number) => {
-    const ws = new WebSocket(`ws://127.0.0.1:${p}/v1/ws`, { headers: { authorization: `Bearer ${claim()}` } })
-    onFinished(() => ws.terminate())
-    const got: FromDaemon[] = []
-    const screens = new Map<string, Screen>()
-    ws.on('error', () => undefined)
-    ws.on('message', (raw) => {
-      const m = JSON.parse(String(raw)) as FromDaemon
-      if (m.type !== 'data') got.push(m)
-      if (m.type === 'snapshot') screens.set(m.id, Screen.from({ checkpoint: m, records: [] }, m))
-      if (m.type === 'data') screens.get(m.id)?.write(Buffer.from(m.data))
+const once = <T>(make: () => T) => {
+  let made: T | undefined
+  return () => (made ??= make())
+}
+
+function newToken(dataDir: string): string {
+  const clients = new Clients(dataDir)
+  return clients.claim(clients.createCode())!.token
+}
+
+/** krill 서버처럼 붙는다. */
+export async function connectTo(onFinished: OnFinished, dataDir: string, port: number, token = newToken(dataDir)) {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/v1/ws`, { headers: { authorization: `Bearer ${token}` } })
+  onFinished(() => ws.terminate())
+  const got: FromDaemon[] = []
+  const screens = new Map<string, Screen>()
+  ws.on('error', () => undefined)
+  ws.on('message', (raw) => {
+    const m = JSON.parse(String(raw)) as FromDaemon
+    if (m.type !== 'data') got.push(m)
+    if (m.type === 'snapshot') screens.set(m.id, Screen.from({ checkpoint: m, records: [] }, m))
+    if (m.type === 'data') screens.get(m.id)?.write(Buffer.from(m.data))
+  })
+  const find = <T extends FromDaemon['type']>(type: T) =>
+    waitFor(() => {
+      const m = got.find((x): x is Extract<FromDaemon, { type: T }> => x.type === type)
+      if (!m) throw new Error(`${type}을 받지 못했다`)
+      return m
     })
-    const find = <T extends FromDaemon['type']>(type: T) =>
-      waitFor(() => {
-        const m = got.find((x): x is Extract<FromDaemon, { type: T }> => x.type === type)
-        if (!m) throw new Error(`${type}을 받지 못했다`)
-        return m
-      })
-    return {
-      ws,
-      hello: await find('hello'),
-      send: (m: object) => ws.send(JSON.stringify(m)),
-      create: async (): Promise<Session> => {
-        ws.send(JSON.stringify({ type: 'create', reqId: 'c', cwd: base, cols: 80, rows: 24 }))
-        const { session, message } = await find('reply')
-        if (!session) throw new Error(message)
-        return session
-      },
-      text: async (id: string) => {
-        const screen = screens.get(id)
-        return screen ? plainText(await screen.snapshot()) : ''
-      },
-    }
+  return {
+    ws,
+    hello: await find('hello'),
+    send: (m: object) => ws.send(JSON.stringify(m)),
+    create: async (): Promise<Session> => {
+      ws.send(JSON.stringify({ type: 'create', reqId: 'c', cwd: dataDir, cols: 80, rows: 24 }))
+      const { session, message } = await find('reply')
+      if (!session) throw new Error(message)
+      return session
+    },
+    text: async (id: string) => {
+      const screen = screens.get(id)
+      return screen ? plainText(await screen.snapshot()) : ''
+    },
   }
-  return { root, dataDir, launch, port, claim, connect }
 }
