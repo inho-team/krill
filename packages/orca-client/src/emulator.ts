@@ -1,0 +1,160 @@
+import * as z from 'zod'
+import { expectShape, UnexpectedOrcaResponse } from './expect-shape.js'
+import { callOrca, type OrcaConnection } from './rpc.js'
+
+export type OrcaEmuBackend = 'ios' | 'android'
+export type OrcaEmuDevice = { backend: OrcaEmuBackend; id: string; name: string; state: 'booted' | 'shutdown' | string }
+export type OrcaEmuAvailability = {
+  platform: string
+  /** iOS 시뮬레이터를 쓸 수 있다(simctl·serve-sim 정상, 기기 있음). orca `available`과 같다. */
+  iosReady: boolean
+  android: { sdkFound: boolean; message?: string }
+  message: string
+}
+export type OrcaEmuAttach = {
+  backend: OrcaEmuBackend
+  deviceId: string
+  /** iOS는 serve-sim 포트. Android는 orca가 화면 주소를 주지 않을 수 있어 null(adb로 직접 받는다). */
+  streamPort: number | null
+  streamPath: string | null
+  inputPath: string | null
+  codec: 'mjpeg' | 'h264'
+}
+
+const AvailabilityShape = z
+  .object({
+    platform: z.string(),
+    available: z.boolean(),
+    android: z.object({ sdkFound: z.boolean(), message: z.string().optional() }).passthrough(),
+    message: z.string(),
+  })
+  .passthrough()
+
+const DeviceShape = z
+  .object({ backend: z.enum(['ios', 'android']), id: z.string(), name: z.string(), state: z.string() })
+  .passthrough()
+
+// orca는 {attached, info:{...}}로 답한다. 평평한 모양도 받아 준다.
+const InfoShape = z
+  .object({
+    deviceUdid: z.string().optional(),
+    wsUrl: z.string().optional(),
+    streamUrl: z.string().optional(),
+    streamCodec: z.enum(['mjpeg', 'h264']).optional(),
+    backend: z.enum(['ios', 'android']).optional(),
+  })
+  .passthrough()
+const AttachShape = z
+  .object({ attached: z.boolean().optional(), info: InfoShape.optional() })
+  .passthrough()
+  .refine((v) => v.info !== undefined || 'streamUrl' in v || 'deviceUdid' in v, { message: 'info 없음' })
+
+const M = {
+  availability: 'emulator.availability',
+  listDevices: 'emulator.listDevices',
+  attach: 'emulator.attach',
+} as const
+
+export function parseAvailability(raw: unknown): OrcaEmuAvailability {
+  const a = expectShape(M.availability, raw, AvailabilityShape)
+  return {
+    platform: a.platform,
+    iosReady: a.available,
+    android: { sdkFound: a.android.sdkFound, ...(a.android.message ? { message: a.android.message } : {}) },
+    message: a.message,
+  }
+}
+
+export function parseDevices(raw: unknown): OrcaEmuDevice[] {
+  return expectShape(M.listDevices, raw, z.array(DeviceShape)).map((d) => ({
+    backend: d.backend,
+    id: d.id,
+    name: d.name,
+    state: d.state,
+  }))
+}
+
+/** serve-sim 주소는 루프백 http(s)/ws(s)만 받는다. 터널 목적지는 포트뿐이므로 호스트가 다르면 거절한다. */
+function loopbackUrl(raw: unknown, value: string, field: string, protocols: string[]): URL {
+  let url: URL | undefined
+  try {
+    url = new URL(value)
+  } catch {
+    // 아래에서 같이 거절한다.
+  }
+  if (!url || !protocols.includes(url.protocol) || url.hostname !== '127.0.0.1' || !url.port) {
+    throw new UnexpectedOrcaResponse(M.attach, raw, [
+      { code: 'custom', path: [field], message: '루프백(127.0.0.1:포트) 주소가 아니다', input: value },
+    ])
+  }
+  return url
+}
+
+export function parseAttach(raw: unknown, requested: OrcaEmuBackend): OrcaEmuAttach {
+  const top = expectShape(M.attach, raw, AttachShape)
+  const info = top.info ?? (top as unknown as z.infer<typeof InfoShape>)
+  const backend = info.backend ?? requested
+  const deviceId = info.deviceUdid
+  if (!deviceId)
+    throw new UnexpectedOrcaResponse(M.attach, raw, [
+      { code: 'custom', path: ['info', 'deviceUdid'], message: '기기 id 없음', input: undefined },
+    ])
+  if (!info.streamUrl) {
+    if (backend === 'android')
+      return {
+        backend,
+        deviceId,
+        streamPort: null,
+        streamPath: null,
+        inputPath: null,
+        codec: info.streamCodec ?? 'h264',
+      }
+    throw new UnexpectedOrcaResponse(M.attach, raw, [
+      { code: 'custom', path: ['info', 'streamUrl'], message: '화면 주소 없음', input: undefined },
+    ])
+  }
+  const stream = loopbackUrl(raw, info.streamUrl, 'streamUrl', ['http:', 'https:'])
+  let inputPath: string | null = null
+  if (info.wsUrl) {
+    const ws = loopbackUrl(raw, info.wsUrl, 'wsUrl', ['ws:', 'wss:'])
+    if (ws.port !== stream.port)
+      throw new UnexpectedOrcaResponse(M.attach, raw, [
+        { code: 'custom', path: ['wsUrl'], message: '화면과 입력 포트가 다르다', input: info.wsUrl },
+      ])
+    inputPath = ws.pathname
+  }
+  return {
+    backend,
+    deviceId,
+    streamPort: Number(stream.port),
+    streamPath: stream.pathname,
+    inputPath,
+    codec: info.streamCodec ?? (stream.pathname.endsWith('.mjpeg') ? 'mjpeg' : 'h264'),
+  }
+}
+
+const target = (device: string) => ({ device })
+const call = (conn: OrcaConnection, method: string, params: unknown) => callOrca(conn, method, params, z.unknown())
+
+// attach에는 worktree를 넘기지 않고, kill은 아예 두지 않는다(사용자 결정).
+export const orcaEmulator = {
+  availability: async (conn: OrcaConnection): Promise<OrcaEmuAvailability> =>
+    parseAvailability(await call(conn, M.availability, {})),
+  listDevices: async (conn: OrcaConnection): Promise<OrcaEmuDevice[]> =>
+    parseDevices(await call(conn, M.listDevices, {})),
+  attach: async (conn: OrcaConnection, p: { device: string; backend: OrcaEmuBackend }): Promise<OrcaEmuAttach> =>
+    parseAttach(await call(conn, M.attach, { device: p.device, backend: p.backend }), p.backend),
+  shutdown: async (conn: OrcaConnection, device: string): Promise<void> => {
+    await call(conn, 'emulator.shutdown', target(device))
+  },
+  button: async (conn: OrcaConnection, device: string, name: string): Promise<void> => {
+    await call(conn, 'emulator.button', { ...target(device), name })
+  },
+  rotate: async (conn: OrcaConnection, device: string, orientation: string): Promise<void> => {
+    await call(conn, 'emulator.rotate', { ...target(device), orientation })
+  },
+  type: async (conn: OrcaConnection, device: string, text: string): Promise<void> => {
+    await call(conn, 'emulator.type', { ...target(device), text })
+  },
+}
+export type OrcaEmulator = typeof orcaEmulator

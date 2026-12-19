@@ -65,3 +65,14 @@ export {
   type OpenTunnelOptions,
   type TunnelSubscribe,
 } from './tunnel.js'
+export {
+  orcaEmulator,
+  parseAttach,
+  parseAvailability,
+  parseDevices,
+  type OrcaEmulator,
+  type OrcaEmuAttach,
+  type OrcaEmuAvailability,
+  type OrcaEmuBackend,
+  type OrcaEmuDevice,
+} from './emulator.js'
