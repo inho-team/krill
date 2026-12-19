@@ -56,6 +56,10 @@ test('⌘⇧B로 연 탭에 주소를 적으면 페이지가 그 자리에 놓�
   await command(/New Browser Tab|새 브라우저 탭/)
   await address().waitFor()
   expect(await placed()).toEqual([])
+  await expect.poll(() => win.locator('[data-tab]').innerText()).toMatch(/^(New tab|새 탭)$/)
+  // 앱이 주소를 제목으로 알려 와도 그대로여야 한다.
+  await new Promise((r) => setTimeout(r, 300))
+  expect(await win.locator('[data-tab]').innerText()).toMatch(/^(New tab|새 탭)$/)
   await address().fill(`${site.url}/?t=hello`)
   await address().press('Enter')
   await expect.poll(placed).toEqual([{ title: 'hello', ...(await area()) }])

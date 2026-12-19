@@ -169,6 +169,8 @@ export function createBrowserHost(opts: {
       },
     })
     view.setBackgroundColor('#ffffff')
+    // 시안 4.3절의 페이지 영역 모서리.
+    if (p.owner === 'user') view.setBorderRadius(8)
     const page: Page = { ...p, view, placed: false }
     pages.set(p.id, page)
     if (p.owner === 'agent') {
@@ -185,7 +187,8 @@ export function createBrowserHost(opts: {
       if (wc.isDestroyed()) return
       events?.state(p.id, {
         url: wc.getURL() || 'about:blank',
-        title: wc.getTitle(),
+        // 제목이 없는 빈 페이지는 주소를 제목으로 준다.
+        title: wc.getTitle() === 'about:blank' ? '' : wc.getTitle(),
         canGoBack: wc.navigationHistory.canGoBack(),
       })
     }

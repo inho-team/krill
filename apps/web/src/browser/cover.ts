@@ -7,7 +7,7 @@ import { useEffect, useState, type RefObject } from 'react'
 export function useCovered(area: RefObject<HTMLElement | null>, on: boolean): boolean {
   const [covered, setCovered] = useState(false)
   useEffect(() => {
-    if (!on) return setCovered(false)
+    if (!on) return
     const check = () => {
       const a = area.current?.getBoundingClientRect()
       if (!a) return
@@ -25,5 +25,5 @@ export function useCovered(area: RefObject<HTMLElement | null>, on: boolean): bo
     check()
     return () => watch.disconnect()
   }, [area, on])
-  return covered
+  return on && covered
 }

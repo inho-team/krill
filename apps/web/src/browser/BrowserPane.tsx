@@ -60,13 +60,14 @@ export function BrowserPane({ store, tab, active }: { store: KrillStore; tab: Br
 
   // 겹치는 것이 열리면 정지 화면을 먼저 찍고 페이지를 뗀다.
   useEffect(() => {
-    if (!covered) return setStill(undefined)
+    if (!covered) return
     let off = false
     const shot = window.krill?.browser?.capture(pageId) ?? Promise.resolve('')
     const limit = new Promise<string>((r) => setTimeout(r, CAPTURE_LIMIT_MS, ''))
     void Promise.race([shot.catch(() => ''), limit]).then((url) => !off && setStill(url))
     return () => {
       off = true
+      setStill(undefined)
     }
   }, [covered, pageId])
 
