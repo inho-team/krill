@@ -49,6 +49,8 @@ export interface KrillClient {
   daemon: {
     link(hostId: string, code: string): Promise<void>
     unlink(hostId: string): Promise<void>
+    /** 이 앱에 든 버전으로 바꾸고, 다시 붙을 때까지 기다린다. */
+    update(hostId: string): Promise<void>
   }
   send(message: ClientMessage): void
   onMessage(listener: (message: ServerMessage) => void): () => void
@@ -275,6 +277,9 @@ export function createHttpClient(
       },
       unlink: async (id) => {
         await call(`/api/v1/hosts/${encodeURIComponent(id)}/daemon`, { method: 'DELETE' })
+      },
+      update: async (id) => {
+        await call(`/api/v1/hosts/${encodeURIComponent(id)}/daemon/update`, { method: 'POST' })
       },
     },
     send: (m) => {

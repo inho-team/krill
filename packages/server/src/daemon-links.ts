@@ -1,5 +1,8 @@
+import { createHash } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import { decodeCode, type DaemonCode } from '@krill/daemon/protocol'
+import { readFileSync } from 'node:fs'
+import { appId, decodeCode, type DaemonCode } from '@krill/daemon/protocol'
+import type { HostSummary } from '@krill/protocol'
 import * as z from 'zod'
 import { DaemonConnection } from './daemon-connection.js'
 import type { Store } from './store.js'
@@ -10,6 +13,10 @@ export const isDaemonTerminal = (terminalId: string) => terminalId.startsWith(TE
 
 const KIND = 'daemon'
 const REQUEST_MS = 10_000
+/** 데몬 파일(약 0.7MB)을 느린 망으로 보내는 시간 */
+const UPLOAD_MS = 120_000
+/** 새 데몬이 켜지거나, 켜지지 않아 앞 버전으로 돌아올 때까지 */
+const SWITCH_MS = 60_000
 const Link = z.object({ hostId: z.string(), address: z.string(), port: z.number(), token: z.string() })
 type Link = z.infer<typeof Link>
 
@@ -27,15 +34,23 @@ export class LinkRefused extends Error {
   }
 }
 
+/** 데몬을 새 버전으로 바꾸지 못했다. 앞 버전은 계속 돈다. */
+export class UpdateFailed extends Error {}
+
 /** 기기마다 krill 데몬을 하나까지 붙인다. 'state'와 'sessions'는 바뀐 기기의 id를 준다. */
 export class DaemonLinks extends EventEmitter<{ state: [hostId: string]; sessions: [hostId: string] }> {
   private readonly live = new Map<string, { link: Link; conn: DaemonConnection }>()
+  private readonly updating = new Set<string>()
+  private readonly ours: { data: Buffer; sha256: string; app: string } | undefined
 
   constructor(
     private readonly store: Store,
     private readonly log: (line: string) => void,
+    /** 이 앱에 든 데몬 파일. 없으면 업데이트를 알리지 않는다. */
+    daemonFile?: string,
   ) {
     super()
+    this.ours = daemonFile ? readDaemon(daemonFile, log) : undefined
   }
 
   start(): void {
@@ -86,6 +101,57 @@ export class DaemonLinks extends EventEmitter<{ state: [hostId: string]; session
     if (!res?.ok) this.log(`krill 데몬의 등록은 남아 있을 수 있다: ${hostId.slice(0, 8)}`)
   }
 
+  updateState(hostId: string): NonNullable<HostSummary['daemon']>['update'] {
+    const conn = this.get(hostId)
+    if (!conn || !this.ours) return undefined
+    if (this.updating.has(hostId)) return 'updating'
+    if (conn.state !== 'connected' || conn.app === this.ours.app) return undefined
+    return conn.app ? 'available' : 'manual'
+  }
+
+  /** 이 앱에 든 데몬을 보내고, 그 버전으로 다시 붙을 때까지 기다린다. */
+  async update(hostId: string): Promise<void> {
+    const found = this.live.get(hostId)
+    const { ours } = this
+    if (!found || !ours || this.updateState(hostId) !== 'available') throw new UpdateFailed('업데이트할 것이 없다')
+    this.updating.add(hostId)
+    this.emit('state', hostId)
+    try {
+      await this.sendUpdate(hostId, found, ours)
+      this.log(`krill 데몬 업데이트: ${hostId.slice(0, 8)} ${ours.app}`)
+    } finally {
+      this.updating.delete(hostId)
+      this.emit('state', hostId)
+    }
+  }
+
+  private async sendUpdate(
+    hostId: string,
+    { link, conn }: { link: Link; conn: DaemonConnection },
+    ours: NonNullable<DaemonLinks['ours']>,
+  ): Promise<void> {
+    const res = await call(
+      `http://${link.address}:${link.port}/v1/update`,
+      {
+        method: 'POST',
+        headers: { authorization: `Bearer ${link.token}`, 'x-krill-sha256': ours.sha256 },
+        body: new Uint8Array(ours.data),
+      },
+      UPLOAD_MS,
+    )
+    if (!res) throw new UpdateFailed(MESSAGES.unreachable)
+    if (!res.ok) throw new UpdateFailed(`krill 데몬이 새 버전을 받지 않았다: ${res.status}`)
+    // 데몬이 바뀌면 연결이 한 번 끊긴다. 다시 붙었는데 새 버전이 아니면 되돌아온 것이다.
+    let left = false
+    for (const until = Date.now() + SWITCH_MS; Date.now() < until; await new Promise((r) => setTimeout(r, 100))) {
+      if (this.get(hostId) !== conn) throw new UpdateFailed('업데이트하는 동안 연결을 해제했다')
+      if (conn.state !== 'connected') left = true
+      else if (conn.app === ours.app) return
+      else if (left) break
+    }
+    throw new UpdateFailed('새 버전이 켜지지 않아 앞 버전으로 돌아갔다')
+  }
+
   private track(link: Link): void {
     const conn = new DaemonConnection({ ...link, log: this.log })
     this.live.set(link.hostId, { link, conn })
@@ -109,6 +175,17 @@ function parse(text: string): DaemonCode {
   return code
 }
 
-async function call(url: string, init: RequestInit): Promise<Response | undefined> {
-  return await fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_MS) }).catch(() => undefined)
+async function call(url: string, init: RequestInit, timeoutMs = REQUEST_MS): Promise<Response | undefined> {
+  return await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) }).catch(() => undefined)
+}
+
+function readDaemon(path: string, log: (line: string) => void) {
+  try {
+    const data = readFileSync(path)
+    const sha256 = createHash('sha256').update(data).digest('hex')
+    return { data, sha256, app: appId(sha256) }
+  } catch (e) {
+    log(`앱에 든 krill 데몬을 읽지 못했다: ${(e as NodeJS.ErrnoException).code ?? '알 수 없는 오류'}`)
+    return undefined
+  }
 }

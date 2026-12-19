@@ -2,6 +2,8 @@ import * as z from 'zod'
 
 /** 데몬이 여는 로컬 포트. `tailscale serve`가 테일넷에 같은 포트로 내보낸다. */
 export const DAEMON_PORT = 47810
+/** 데몬 파일의 SHA-256으로 정하는 버전 */
+export const appId = (sha256: string): string => sha256.slice(0, 12)
 export const CLOSE = { revoked: 4401, restarting: 1012 } as const
 
 export const Session = z.object({
@@ -47,7 +49,7 @@ export const FromDaemon = z.discriminatedUnion('type', [
     type: z.literal('hello'),
     v: z.literal(1),
     platform: z.string(),
-    /** 데몬 파일 해시의 앞 12자리. 원격으로 업데이트할 수 있는 데몬만 보낸다. */
+    /** 지금 도는 버전(appId). 원격으로 업데이트할 수 있는 데몬만 보낸다. */
     app: z.string().optional(),
     sessions: z.array(Session),
   }),

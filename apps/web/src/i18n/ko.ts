@@ -310,6 +310,12 @@ export const ko: Record<MessageKey, string> = {
   'daemonLink.unlink': '연결 해제',
   'daemonLink.confirm': 'krill 터미널 연결을 해제할까요? 터미널은 그 기기에서 계속 실행돼요.',
   'daemonLink.confirmYes': '해제',
+  'daemonLink.update': '데몬 업데이트',
+  'daemonLink.updateHelp': '새 버전이 있어요. 열어 둔 터미널은 계속 실행돼요.',
+  'daemonLink.updating': '데몬을 업데이트하는 중…',
+  'daemonLink.updateFailed': '업데이트하지 못했어요. 지금 버전이 계속 실행 중이에요.',
+  'daemonLink.updateManual':
+    '이 데몬은 여기서 업데이트할 수 없어요. 그 기기에서 설치 묶음을 풀고 .\\node.exe daemon.mjs install을 실행하세요.',
   'daemonLink.badCode': 'krill 데몬 등록 코드가 아니에요.',
   'daemonLink.notTailnet': '테일넷 주소의 데몬에만 연결할 수 있어요.',
   'daemonLink.refused': '코드가 맞지 않거나 만료됐어요. 새 코드를 만들어 주세요.',

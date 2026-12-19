@@ -5,10 +5,12 @@ import { build } from 'esbuild'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
-export const bundleApp = () =>
+/** 같은 소스는 어디서 묶어도 같은 파일이 된다. 버전을 파일 해시로 구분하기 때문이다. */
+export const bundleApp = (outdir = join(root, 'out/app')) =>
   build({
+    absWorkingDir: root,
     entryPoints: { daemon: join(root, 'src/cli.ts'), launcher: join(root, 'src/install/launcher-cli.ts') },
-    outdir: join(root, 'out/app'),
+    outdir,
     outExtension: { '.js': '.mjs' },
     bundle: true,
     platform: 'node',

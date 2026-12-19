@@ -9,6 +9,7 @@ files:
   - out/**
   # 명령은 asar 밖(Resources/cli)에 둔다.
   - '!out/cli/**'
+  - '!out/daemon/**'
   - package.json
 extraResources:
   - from: ../web/dist
@@ -17,10 +18,12 @@ extraResources:
     to: assets
 mac:
   target: dir
-  # krill 명령은 서버를 품은 맥 앱에만 넣는다(Windows는 원격 창).
+  # krill 명령과 데몬 파일은 서버를 품은 맥 앱에만 넣는다(Windows는 원격 창).
   extraResources:
     - from: out/cli
       to: cli
+    - from: out/daemon/daemon.mjs
+      to: daemon/daemon.mjs
   icon: build/icon.icns
   category: public.app-category.developer-tools
   identity: null

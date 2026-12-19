@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { mkdirSync, readdirSync, readFileSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { appId } from '../protocol.js'
 import { readIfExists } from '../session-log.js'
 import { readCurrent, rename, writeCurrent } from './current.js'
 
@@ -9,7 +10,6 @@ export const MAX_APP_BYTES = 8 * 1024 * 1024
 export class BadHash extends Error {}
 
 const sha256Of = (data: Buffer) => createHash('sha256').update(data).digest('hex')
-export const appId = (sha256: string) => sha256.slice(0, 12)
 
 /** 데몬 파일을 app\<id>에 둔다. id는 내용으로 정해지므로 실행 중인 다른 버전을 덮어쓰지 않는다. */
 export function installApp(root: string, data: Buffer, sha256: string): string {

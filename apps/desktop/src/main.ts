@@ -50,6 +50,7 @@ const sessionToken = randomBytes(32).toString('hex')
 const ko = () => app.getLocale().startsWith('ko')
 const stateFile = () => join(app.getPath('userData'), 'window-state.json')
 const webRoot = () => (app.isPackaged ? join(process.resourcesPath, 'web') : join(here, '../../web/dist'))
+const daemonFile = () => join(app.isPackaged ? process.resourcesPath : here, 'daemon', 'daemon.mjs')
 const asset = (name: string) =>
   app.isPackaged ? join(process.resourcesPath, 'assets', name) : join(here, '../assets', name)
 // 원격 모드(Windows): 서버 없이 맥북 krill의 외부 주소에 붙는다(설계 3절, 서버는 맥북).
@@ -197,6 +198,7 @@ void app.whenReady().then(async () => {
     dataDir: app.getPath('userData'),
     sessionToken,
     webRoot: webRoot(),
+    daemonFile: daemonFile(),
     alertLang: () => (ko() ? 'ko' : 'en'),
     onAlert: alerts,
     ...(browser ? { browser } : {}),

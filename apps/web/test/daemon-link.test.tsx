@@ -10,7 +10,7 @@ const flush = () => act(() => new Promise((r) => setTimeout(r, 0)))
 
 function rig(daemon?: HostSummary['daemon']) {
   const calls: string[] = []
-  const state: { fail?: Error } = {}
+  const state: { fail?: Error; hold?: Promise<void> } = {}
   const api = {
     link: async (hostId: string, code: string) => {
       calls.push(`link:${hostId}:${code}`)
@@ -18,6 +18,11 @@ function rig(daemon?: HostSummary['daemon']) {
     },
     unlink: async (hostId: string) => {
       calls.push(`unlink:${hostId}`)
+      if (state.fail) throw state.fail
+    },
+    update: async (hostId: string) => {
+      calls.push(`update:${hostId}`)
+      await state.hold
       if (state.fail) throw state.fail
     },
   }
@@ -73,4 +78,40 @@ test('연결 해제는 한 번 확인한 뒤 실행한다', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Yes, disconnect' }))
   await flush()
   expect(calls).toEqual(['unlink:h1'])
+})
+
+test('업데이트 단추를 누르면 진행을 보이고 끝나면 사라진다', async () => {
+  const { calls, state, rerender } = rig({ state: 'connected', update: 'available' })
+  expect(screen.getByText(/open terminals keep running/i)).toBeTruthy()
+  let finish = () => {}
+  state.hold = new Promise((r) => (finish = r))
+  fireEvent.click(screen.getByRole('button', { name: 'Update daemon' }))
+  await flush()
+  expect(calls).toEqual(['update:h1'])
+  expect(screen.getByText('Updating the daemon…')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Update daemon' })).toBeNull()
+  // 바뀌는 동안 연결이 잠깐 끊겨도 진행 중으로 보인다.
+  rerender({ state: 'disconnected', reason: 'unreachable', update: 'updating' })
+  expect(screen.getByText('Updating the daemon…')).toBeTruthy()
+  expect(screen.queryByText(/not reachable/)).toBeNull()
+  rerender({ state: 'connected' })
+  finish()
+  await flush()
+  expect(screen.queryByText('Updating the daemon…')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Update daemon' })).toBeNull()
+})
+
+test('실패하면 이유와 다시 시도할 단추를 보인다', async () => {
+  const { state } = rig({ state: 'connected', update: 'available' })
+  state.fail = new ApiFailure({ code: 'daemon_update_failed', message: '서버 문구' })
+  fireEvent.click(screen.getByRole('button', { name: 'Update daemon' }))
+  await flush()
+  expect(screen.getByRole('alert').textContent).toMatch(/current version is still running/)
+  expect(screen.getByRole('button', { name: 'Update daemon' })).toBeTruthy()
+})
+
+test('설치가 필요한 데몬은 방법을 알린다', () => {
+  rig({ state: 'connected', update: 'manual' })
+  expect(screen.getByText(/daemon\.mjs install/)).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Update daemon' })).toBeNull()
 })

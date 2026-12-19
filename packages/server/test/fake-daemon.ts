@@ -13,7 +13,10 @@ export async function fakeDaemon(over: { platform?: string } = {}) {
     refuse: undefined as string | undefined,
     silent: false,
     refuseSize: false,
+    app: undefined as string | undefined,
+    updateStatus: 202,
   }
+  const updates: { body: string; sha256: string }[] = []
   const sockets = new Set<WebSocket>()
   let tries = 0
   const send = (m: FromDaemon, to: Iterable<WebSocket> = sockets) => {
@@ -25,6 +28,11 @@ export async function fakeDaemon(over: { platform?: string } = {}) {
     if (req.method === 'POST' && req.url === '/v1/claim') {
       const ok = (JSON.parse(body) as { code: string }).code === state.code
       return void res.writeHead(ok ? 200 : 403).end(JSON.stringify(ok ? { id: 'c1', token: state.token } : {}))
+    }
+    if (req.method === 'POST' && req.url === '/v1/update') {
+      if (req.headers.authorization !== `Bearer ${state.token}`) return void res.writeHead(401).end('{}')
+      updates.push({ body, sha256: String(req.headers['x-krill-sha256']) })
+      return void res.writeHead(state.updateStatus).end('{}')
     }
     if (req.method === 'DELETE' && req.headers.authorization === `Bearer ${state.token}`) {
       state.token = '해제됨'
@@ -70,7 +78,9 @@ export async function fakeDaemon(over: { platform?: string } = {}) {
           send({ type: 'sessions', sessions: state.sessions })
         }
       })
-      send({ type: 'hello', v: 1, platform: over.platform ?? 'win32', sessions: state.sessions }, [ws])
+      const platform = over.platform ?? 'win32'
+      const app = state.app ? { app: state.app } : {}
+      send({ type: 'hello', v: 1, platform, ...app, sessions: state.sessions }, [ws])
     })
   })
   const listen = (port: number) => new Promise<void>((r) => http.listen(port, '127.0.0.1', r))
@@ -81,6 +91,7 @@ export async function fakeDaemon(over: { platform?: string } = {}) {
     port,
     got,
     state,
+    updates,
     send,
     sockets,
     tries: () => tries,

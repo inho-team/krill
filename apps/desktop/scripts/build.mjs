@@ -1,6 +1,8 @@
 // main(ESM)과 preload(CJS, sandbox 요구)를 esbuild로 묶는다. 서버·orca 연결기까지 한 파일에 넣는다.
 import { chmodSync, cpSync, rmSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { build } from 'esbuild'
+import { bundleApp } from '../../../packages/daemon/scripts/bundle.mjs'
 
 const common = {
   bundle: true,
@@ -31,3 +33,6 @@ cpSync('cli/krill', 'out/cli/krill')
 chmodSync('out/cli/krill', 0o755)
 cpSync(`${cli}/src/skills`, 'out/cli/skills', { recursive: true })
 cpSync(`${cli}/stubs`, 'out/cli/stubs', { recursive: true })
+
+// 연결한 기기의 krill 데몬을 업데이트할 때 보낼 파일.
+await bundleApp(resolve('out/daemon'))
