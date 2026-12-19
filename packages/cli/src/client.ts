@@ -1,14 +1,18 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { CliConnection } from '@krill/protocol'
-import type * as z from 'zod'
+import * as z from 'zod'
 import type { Io } from './run.js'
 
 /** 명령이 할 일을 못 했다(종료 코드 1). 문구를 그대로 보여 준다. */
 export class CliError extends Error {}
 
 const OFF = 'krill 앱이 꺼져 있다. 앱을 켠 뒤 다시 실행한다.'
+// 앱이 비정상 종료해 남은 접속 정보의 포트를 다른 프로그램이 쓰는 경우.
+const STRANGER = 'krill 앱이 꺼져 있는 것 같다(다른 프로그램이 답했다). 앱을 켠 뒤 다시 실행한다.'
 const SANDBOX = '샌드박스가 krill 접속을 막았다. 권한을 올려 같은 명령을 다시 실행한다.'
+/** krill 서버의 오류 모양(ApiError). */
+const Failure = z.object({ code: z.string(), message: z.string() })
 const TIMEOUT_MS = 10_000
 
 const codeOf = (e: unknown): string | undefined => (e as NodeJS.ErrnoException | undefined)?.code
@@ -52,6 +56,7 @@ export async function call<T>(
   try {
     const res = await io.fetch(`${url}/cli/v1${path}`, {
       method,
+      redirect: 'manual',
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
       signal: AbortSignal.timeout(TIMEOUT_MS),
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -62,14 +67,15 @@ export async function call<T>(
     const code = codeOf((e as Error).cause)
     if (code === 'ECONNREFUSED') throw new CliError(OFF)
     if (blocked(code)) throw new CliError(SANDBOX)
+    if (code?.startsWith('HPE_')) throw new CliError(STRANGER)
     if ((e as Error).name === 'TimeoutError') throw new CliError('krill 서버가 10초 안에 답하지 않았다.')
     throw new CliError(`krill 서버에 접속하지 못했다(${code ?? '알 수 없는 오류'}).`)
   }
   const data = json(text)
+  if (data === undefined) throw new CliError(STRANGER)
   if (status >= 400) {
-    const message = (data as { message?: unknown } | undefined)?.message
-    const shown = typeof message === 'string' ? message.replaceAll(token, '<token>') : 'krill 서버 오류'
-    throw new CliError(typeof message === 'string' ? shown : `${shown}(${status}).`)
+    const failure = Failure.safeParse(data)
+    throw new CliError(failure.success ? failure.data.message.replaceAll(token, '<token>') : STRANGER)
   }
   const parsed = schema.safeParse(data)
   if (!parsed.success) throw new CliError(`${method} ${path}: krill 서버가 모르는 응답을 보냈다.`)

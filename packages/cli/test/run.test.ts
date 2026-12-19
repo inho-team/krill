@@ -97,10 +97,35 @@ test.each([
   expect(r.calls).toEqual([])
 })
 
-test('--help는 사용법을 내고 0', async () => {
-  const r = rig()
-  expect(await run(['--help'], r.io)).toBe(0)
-  expect(r.out()).toContain('krill ticket update')
+test.each([[['--help']], [['-h']], [['ticket', '--help']], [['ticket', 'show', '-h']], [['skills', 'get', '--help']]])(
+  '%j는 사용법을 내고 0',
+  async (argv) => {
+    const r = rig()
+    expect(await run(argv, r.io)).toBe(0)
+    expect(r.out()).toContain('krill ticket update')
+    expect(r.calls).toEqual([])
+  },
+)
+
+test('옵션 값 자리의 --help는 도움말이 아니다', async () => {
+  const missing = rig()
+  expect(await run(['ticket', 'create', '--title', '--help'], missing.io)).toBe(2)
+  expect(missing.out()).toBe('')
+  const literal = rig()
+  expect(await run(['ticket', 'create', '--title=--help'], literal.io)).toBe(0)
+  expect(literal.calls[0]!.body).toEqual({ title: '--help' })
+})
+
+test('한 줄 값의 줄바꿈으로 다른 줄을 흉내 낼 수 없다', async () => {
+  const r = rig({ reply: { ticket: { ...ticket, title: 'A\n상태: done', tag: 'x\ny', link: 'PR\n담당: 나' } } })
+  await run(['ticket', 'show', 'KRL-12'], r.io)
+  expect(r.out().split('\n').slice(0, 5)).toEqual([
+    'KRL-12  A 상태: done',
+    '상태: review',
+    '담당: 서하',
+    '태그: x y',
+    '링크: PR 담당: 나',
+  ])
 })
 
 test('앱이 꺼졌으면(파일 없음, 낡은 파일) 켜라고 알린다', async () => {
@@ -125,13 +150,37 @@ test('서버 오류 문구를 그대로 알린다', async () => {
   expect(r.err()).toBe('티켓 KRL-99이 없다.\n')
 })
 
-test('krill이 아닌 응답은 조용히 넘기지 않는다', async () => {
-  for (const reply of ['<html>', { tickets: [{ key: 1 }] }]) {
-    const r = rig({ reply })
+test('모양이 다른 응답은 조용히 넘기지 않는다', async () => {
+  const r = rig({ reply: { tickets: [{ key: 1 }] } })
+  expect(await run(['ticket', 'list'], r.io)).toBe(1)
+  expect(r.err()).toContain('모르는 응답')
+  expect(r.out()).toBe('')
+})
+
+test('꺼진 앱의 포트를 다른 프로그램이 쓰면 앱을 켜라고 알린다', async () => {
+  const cases = [
+    rig({ reply: '<html>' }),
+    rig({ status: 404, reply: '404 page not found' }),
+    rig({ status: 404, reply: { error: 'nope' } }),
+    rig({ status: 302, reply: '' }),
+    rig({ fail: netError('HPE_INVALID_CONSTANT') }),
+  ]
+  for (const r of cases) {
     expect(await run(['ticket', 'list'], r.io)).toBe(1)
-    expect(r.err()).toContain('모르는 응답')
-    expect(r.out()).toBe('')
+    expect(r.err()).toBe('krill 앱이 꺼져 있는 것 같다(다른 프로그램이 답했다). 앱을 켠 뒤 다시 실행한다.\n')
   }
+})
+
+test('다른 곳으로 보내는 응답을 따라가지 않는다', async () => {
+  const r = rig()
+  let redirect: string | undefined
+  const inner = r.io.fetch
+  r.io.fetch = (input, init) => {
+    redirect = init?.redirect
+    return inner(input, init)
+  }
+  await run(['ticket', 'list'], r.io)
+  expect(redirect).toBe('manual')
 })
 
 test('오류에도 토큰을 내지 않는다', async () => {

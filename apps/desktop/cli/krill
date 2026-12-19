@@ -13,6 +13,6 @@ while [ -L "$self" ]; do
 done
 dir=$(CDPATH='' cd -P "$(dirname "$self")" && pwd)
 
-# 부르는 쪽의 Node 설정이 앱의 Node에 섞이지 않게 한다.
-unset NODE_OPTIONS NODE_REPL_EXTERNAL_MODULE
+# 부르는 쪽의 Node 설정이 앱의 Node에 섞이지 않게 한다. 프록시 설정이 있으면 로컬 접속이 프록시로 간다.
+unset NODE_OPTIONS NODE_REPL_EXTERNAL_MODULE NODE_USE_ENV_PROXY
 ELECTRON_RUN_AS_NODE=1 exec "$dir/../../MacOS/krill" "$dir/krill.mjs" "$@"

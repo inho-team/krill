@@ -24,6 +24,10 @@ export type Io = {
 
 /** 잘못된 사용법(종료 코드 2). */
 class UsageError extends Error {}
+/** --help를 받았다(종료 코드 0). */
+class HelpAsked extends Error {}
+
+const isHelp = (s: string | undefined) => s === '--help' || s === '-h'
 
 const USAGE = `사용법:
   krill ticket list [--status ${TICKET_STATUSES.join('|')}] [--json]
@@ -37,15 +41,18 @@ const USAGE = `사용법:
 const One = z.object({ ticket: CliTicket })
 const Many = z.object({ tickets: z.array(CliTicket) })
 
-const line = (t: CliTicket) => `${t.key}  ${t.status}  ${t.title.replace(/\s+/g, ' ')}  ${t.assignee ?? '미배정'}\n`
+/** 한 줄 값. 줄바꿈으로 다른 줄을 흉내 내지 못하게 공백을 접는다. */
+const flat = (s: string) => s.replace(/\s+/g, ' ')
+
+const line = (t: CliTicket) => `${t.key}  ${t.status}  ${flat(t.title)}  ${t.assignee ?? '미배정'}\n`
 
 const detail = (t: CliTicket) =>
   [
-    `${t.key}  ${t.title}`,
+    `${t.key}  ${flat(t.title)}`,
     `상태: ${t.status}`,
     `담당: ${t.assignee ?? '미배정'}`,
-    ...(t.tag ? [`태그: ${t.tag}`] : []),
-    ...(t.link ? [`링크: ${t.link}`] : []),
+    ...(t.tag ? [`태그: ${flat(t.tag)}`] : []),
+    ...(t.link ? [`링크: ${flat(t.link)}`] : []),
     ...(t.body ? ['', t.body] : []),
   ].join('\n') + '\n'
 
@@ -53,10 +60,16 @@ const detail = (t: CliTicket) =>
 function args<T extends NonNullable<ParseArgsConfig['options']>>(argv: string[], options: T, count: number) {
   let parsed
   try {
-    parsed = parseArgs({ args: argv, options, allowPositionals: true, strict: true })
+    parsed = parseArgs({
+      args: argv,
+      options: { ...options, help: { type: 'boolean', short: 'h' } as const },
+      allowPositionals: true,
+      strict: true,
+    })
   } catch (e) {
     throw new UsageError((e as Error).message)
   }
+  if ((parsed.values as { help?: boolean }).help) throw new HelpAsked()
   if (parsed.positionals.length !== count) throw new UsageError('인자 수가 맞지 않다.')
   return parsed
 }
@@ -148,16 +161,17 @@ function skills(command: string | undefined, argv: string[], io: Io): void {
 /** krill 명령. 0 성공, 1 실행 실패, 2 잘못된 사용법. */
 export async function run(argv: string[], io: Io): Promise<0 | 1 | 2> {
   const [group, command, ...rest] = argv
-  if (argv.includes('--help') || argv.includes('-h')) {
-    io.out(USAGE)
-    return 0
-  }
   try {
+    if (isHelp(group) || isHelp(command)) throw new HelpAsked()
     if (group === 'ticket') await ticket(command, rest, io)
     else if (group === 'skills') skills(command, rest, io)
     else throw new UsageError(group ? `모르는 명령: ${group}` : '명령이 필요하다.')
     return 0
   } catch (e) {
+    if (e instanceof HelpAsked) {
+      io.out(USAGE)
+      return 0
+    }
     if (e instanceof UsageError) {
       io.err(`${e.message}\n${USAGE}`)
       return 2

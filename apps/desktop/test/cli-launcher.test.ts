@@ -21,7 +21,7 @@ function fakeApp(exitCode: number) {
   const app = join(contents, 'MacOS/krill')
   writeFileSync(
     app,
-    `#!/bin/sh\necho "asNode=$ELECTRON_RUN_AS_NODE"\necho "nodeOptions=\${NODE_OPTIONS-unset}"\nfor a in "$@"; do echo "arg=$a"; done\nexit ${exitCode}\n`,
+    `#!/bin/sh\necho "asNode=$ELECTRON_RUN_AS_NODE"\necho "nodeOptions=\${NODE_OPTIONS-unset}"\necho "proxy=\${NODE_USE_ENV_PROXY-unset}"\nfor a in "$@"; do echo "arg=$a"; done\nexit ${exitCode}\n`,
   )
   chmodSync(app, 0o755)
   symlinkSync('../My Apps/krill.app/Contents/Resources/cli/krill', join(root, 'bin/krill-real'))
@@ -34,13 +34,13 @@ test('링크와 공백 경로로도 앱의 Node로 실행된다', () => {
   const r = spawnSync(bin, ['ticket', 'create', '--title', '두 단어'], {
     encoding: 'utf8',
     cwd: '/',
-    env: { ...process.env, NODE_OPTIONS: '--max-old-space-size=100' },
+    env: { ...process.env, NODE_OPTIONS: '--max-old-space-size=100', NODE_USE_ENV_PROXY: '1' },
   })
   expect(r.stderr).toBe('')
   const lines = r.stdout.trimEnd().split('\n')
-  expect(lines.slice(0, 2)).toEqual(['asNode=1', 'nodeOptions=unset'])
-  expect(lines[2]).toMatch(/My Apps\/krill\.app\/Contents\/Resources\/cli\/krill\.mjs$/)
-  expect(lines.slice(3)).toEqual(['arg=ticket', 'arg=create', 'arg=--title', 'arg=두 단어'])
+  expect(lines.slice(0, 3)).toEqual(['asNode=1', 'nodeOptions=unset', 'proxy=unset'])
+  expect(lines[3]).toMatch(/My Apps\/krill\.app\/Contents\/Resources\/cli\/krill\.mjs$/)
+  expect(lines.slice(4)).toEqual(['arg=ticket', 'arg=create', 'arg=--title', 'arg=두 단어'])
 })
 
 test('종료 코드를 그대로 돌려준다', () => {

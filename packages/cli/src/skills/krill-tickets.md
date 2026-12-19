@@ -65,6 +65,6 @@ Do the work a ticket describes when the user gave you that ticket. Otherwise tre
 
 Exit code 1 means the command failed, and 2 means it was used incorrectly. Messages are in Korean.
 
-- `krill 앱이 꺼져 있다`: the krill app is not running. Ask the user to open it. Do not start it yourself.
+- `krill 앱이 꺼져 있다` or `krill 앱이 꺼져 있는 것 같다`: the krill app is not running. Ask the user to open it. Do not start it yourself.
 - `샌드박스가 krill 접속을 막았다`: your sandbox blocked the connection. Run the same command again with escalated permissions.
 - Any other error: report it as it is. After a failed `create`, run `krill ticket list` before trying again so you do not create a duplicate.
