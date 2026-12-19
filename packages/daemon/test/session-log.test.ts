@@ -102,3 +102,17 @@ test('쓰다가 실패한 기록은 흔적을 남기지 않는다', ({ onTestFin
   log.appendOutput(Buffer.from('뒤'))
   expect(texts(SessionLog.open(dir))).toEqual(['앞', '뒤'])
 })
+
+test('체크포인트가 깨졌으면 남은 로그로 되살리고 알린다', async ({ onTestFinished }) => {
+  const dir = tempDir(onTestFinished)
+  const log = SessionLog.open(dir)
+  log.appendOutput(Buffer.from('앞\r\n'))
+  log.beginRotate()({ serialized: '앞\r\n', cols: 80, rows: 10 })
+  log.appendOutput(Buffer.from('뒤'))
+  expect(SessionLog.open(dir).damaged).toBe(false)
+  writeFileSync(join(dir, 'checkpoint.json'), '')
+  const broken = SessionLog.open(dir)
+  expect(broken.damaged).toBe(true)
+  expect((await rebuilt(broken)).serialized).toBe('앞\r\n뒤')
+  expect(readdirSync(dir)).toContain('checkpoint.json.broken')
+})

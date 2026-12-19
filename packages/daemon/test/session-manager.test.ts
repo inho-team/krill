@@ -173,7 +173,9 @@ test('붙는 중에 닫혀도 화면은 끝을 안다', async ({ onTestFinished 
   const v = viewer()
   const attached = manager.attach(s.id, v.sink)
   await Promise.all([attached, manager.close(s.id)])
-  expect(v.seen).toMatchObject({ snapshots: 1, exits: [undefined] })
+  // 닫는 동안 셸이 먼저 끝나면 종료 코드가 함께 올 수 있다.
+  expect(v.seen.snapshots).toBe(1)
+  expect(v.seen.exits).toHaveLength(1)
 })
 
 test('한 화면이 오류를 내도 다른 화면은 계속 받는다', async ({ onTestFinished }) => {

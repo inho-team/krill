@@ -24,6 +24,8 @@ const RESIZE = 2
  * 로그 기록은 [u32 BE 길이][u8 종류][내용]이고, 세대(log-0, log-1 …)마다 파일이 다르다.
  */
 export class SessionLog {
+  /** 체크포인트가 깨져서 남은 로그로만 되살린다. 앞부분이 빠졌을 수 있다. */
+  readonly damaged: boolean
   private generation: number
   private size: number
   private rotating = false
@@ -33,6 +35,7 @@ export class SessionLog {
     private readonly append: Append,
   ) {
     mkdirSync(dir, { recursive: true, mode: 0o700 })
+    this.damaged = this.setAsideBrokenCheckpoint()
     // 쓰는 도중 죽어서 잘린 마지막 기록은 버린다.
     for (const n of this.generations()) {
       const bytes = readFileSync(this.path(n))
@@ -114,6 +117,18 @@ export class SessionLog {
     return this.generations()
       .filter((n) => n >= from)
       .flatMap((n) => parse(readFileSync(this.path(n))).records)
+  }
+
+  private setAsideBrokenCheckpoint(): boolean {
+    try {
+      const saved = this.checkpoint()
+      if (!saved || Number.isInteger(saved.generation)) return false
+    } catch (e) {
+      if (!(e instanceof SyntaxError)) throw e
+    }
+    const path = join(this.dir, 'checkpoint.json')
+    renameSync(path, `${path}.broken`)
+    return true
   }
 
   private checkpoint(): (Checkpoint & { generation: number }) | undefined {

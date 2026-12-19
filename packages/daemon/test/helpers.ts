@@ -1,12 +1,16 @@
+import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { readdirSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
+import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
+import xterm from '@xterm/headless'
 import { HostClient } from '../src/host/client.js'
 import { hostAddress } from '../src/host/process.js'
+import type { Checkpoint, SessionInfo, Shell } from '../src/index.js'
 
 export const win = process.platform === 'win32'
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -17,6 +21,13 @@ export const hostBinary = join(
   win ? 'orca-terminal-host.exe' : 'orca-terminal-host',
 )
 export const conptyDllPath = win ? findConpty() : undefined
+
+/** global-setup이 driver.ts를 묶어 둔다. */
+export const driverFiles: { script: string; binary: string; conptyDllPath?: string } = {
+  script: join(root, 'out/test/driver.mjs'),
+  binary: hostBinary,
+  ...(conptyDllPath ? { conptyDllPath } : {}),
+}
 
 /** npm node-pty에 든 Microsoft ConPTY. */
 function findConpty(): string {
@@ -79,4 +90,56 @@ export async function cleanup(dir: string): Promise<void> {
     })
   }
   await rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
+}
+
+export type Driver = Awaited<ReturnType<typeof spawnDriver>>
+
+/** SessionManager를 별도 프로세스(driver.ts)로 띄워 조작한다. 강제 종료를 시험하려고 쓴다. */
+export async function spawnDriver(dir: string, files = driverFiles) {
+  const args = [files.script, dir, files.binary, ...(files.conptyDllPath ? [files.conptyDllPath] : [])]
+  const child = spawn(process.execPath, args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
+  const waiting: { ok(v: string): void; fail(e: Error): void }[] = []
+  let stderr = ''
+  child.stderr.on('data', (d) => (stderr += d))
+  child.stdin.on('error', () => undefined)
+  const exited = new Promise<void>((r) => child.once('close', () => r()))
+  void exited.then(() => waiting.splice(0).forEach((w) => w.fail(new Error(stderr || '드라이버가 끝났다'))))
+  createInterface({ input: child.stdout }).on('line', (line) => waiting.shift()?.ok(line))
+  const next = () => new Promise<string>((ok, fail) => waiting.push({ ok, fail }))
+  const call = async <T>(op: string, ...params: unknown[]): Promise<T> => {
+    const reply = next()
+    child.stdin.write(`${JSON.stringify({ op, params })}\n`)
+    const { value, error } = JSON.parse(await reply) as { value: T; error?: string }
+    if (error) throw new Error(error)
+    return value
+  }
+  await next()
+  return {
+    create: (opts: { cwd: string; cols?: number; rows?: number; shell?: Shell }) =>
+      call<SessionInfo>('create', { cols: 80, rows: 24, shell: testShell(), ...opts }),
+    write: (id: string, text: string) => call<void>('write', id, text),
+    resize: (id: string, cols: number, rows: number) => call<void>('resize', id, cols, rows),
+    list: () => call<SessionInfo[]>('list'),
+    close: (id: string) => call<void>('close', id),
+    text: async (id: string) => plainText(await call<Checkpoint>('snapshot', id)),
+    /** 비정상 종료. Windows에서는 TerminateProcess다. */
+    kill: async () => {
+      child.kill('SIGKILL')
+      await exited
+    },
+  }
+}
+
+/** 스크롤백까지 화면 글자. 폭 때문에 꺾인 줄은 하나로 잇는다. */
+async function plainText({ serialized, cols, rows }: Checkpoint): Promise<string> {
+  const terminal = new xterm.Terminal({ cols, rows, scrollback: 5000, allowProposedApi: true })
+  await new Promise<void>((r) => terminal.write(serialized, r))
+  const buffer = terminal.buffer.active
+  let text = ''
+  for (let y = 0; y < buffer.length; y++) {
+    const line = buffer.getLine(y)!
+    if (y > 0 && !line.isWrapped) text += '\n'
+    text += line.translateToString(!buffer.getLine(y + 1)?.isWrapped)
+  }
+  return text.trimEnd()
 }

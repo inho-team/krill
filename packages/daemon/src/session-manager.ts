@@ -3,10 +3,12 @@ import { mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
-import { HostClient, HostRefused } from './host/client.js'
+import { HostClient, HostRefused, type HostSession } from './host/client.js'
 import { startHost } from './host/process.js'
 import { StartupDa1 } from './host/startup-da1.js'
 import { Screen } from './screen.js'
+import { recover } from './recover.js'
+import { loadSessions, metaOf, planRestore, type Meta } from './restore.js'
 import { SessionLog, type Checkpoint } from './session-log.js'
 import { defaultShell, type Shell } from './shells.js'
 
@@ -42,6 +44,8 @@ type Entry = {
   decoder: StringDecoder
   viewers: Set<Viewer>
   startupDa1?: StartupDa1
+  /** 다시 붙는 동안 온 출력과 종료. 기록과 이어 붙인 다음에 처리한다. */
+  held?: { data: Buffer[]; exitCode?: number }
 }
 
 export type ManagerOptions = {
@@ -57,6 +61,10 @@ const HOST_IDLE_MS = 15_000
 /** 앞 데몬이 방금 죽었으면 호스트가 끊김을 알아챌 때까지 잠깐 거절된다. */
 const BUSY_RETRY_MS = 2000
 const MAX_SIZE = 1000
+/** 호스트 재생 버퍼(512KiB)보다 넉넉하게 읽어 대조한다. */
+const COMPARE_BYTES = 1024 * 1024
+const REPLAY_TRIES = 5
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 
 export class SessionManager {
   private readonly entries = new Map<string, Entry>()
@@ -72,11 +80,13 @@ export class SessionManager {
     host.on('close', this.lost)
     host.on('data', (ptyId, data) => {
       const entry = this.byPty(ptyId)
-      if (entry) this.output(entry, data)
+      if (entry?.held) entry.held.data.push(data)
+      else if (entry) this.output(entry, data)
     })
     host.on('exit', (ptyId, code) => {
       const entry = this.byPty(ptyId)
-      if (entry) this.exited(entry, code)
+      if (entry?.held) entry.held.exitCode = code
+      else if (entry) this.exited(entry, code)
     })
   }
 
@@ -94,7 +104,7 @@ export class SessionManager {
     }
     const manager = new SessionManager(opts, host)
     mkdirSync(join(opts.dir, 'sessions'), { recursive: true, mode: 0o700 })
-    await host.call({ op: 'resumeStream' })
+    await manager.restore()
     return manager
   }
 
@@ -140,7 +150,7 @@ export class SessionManager {
         env: Object.entries({ ...process.env, TERM: 'xterm-256color' }),
         cols: opts.cols,
         rows: opts.rows,
-        meta: JSON.stringify({ sessionId: saved.id }),
+        meta: JSON.stringify(meta(saved)),
         ...(conptyDllPath ? { conptyDllPath } : {}),
       })
       saved.pid = pid
@@ -209,8 +219,92 @@ export class SessionManager {
     this.entries.clear()
   }
 
-  private add(saved: SavedSession, screen: Screen): Entry {
+  private async restore(): Promise<void> {
+    const { hello } = this.host
+    const plan = planRestore(loadSessions(join(this.opts.dir, 'sessions')), hello)
+    for (const saved of plan.done) this.reopen(saved)
+    for (const saved of plan.lost) this.update(this.reopen({ ...saved, alive: false, gap: true }))
+    for (const { saved, exitCode } of plan.exited) {
+      const entry = this.reopen(saved)
+      // 재개하면 호스트가 끝난 셸의 재생 버퍼를 지우므로 먼저 받는다.
+      const { replay, truncated } = await this.replay(entry)
+      this.join(entry, { received: Buffer.alloc(0), replay, truncated })
+      this.exited(entry, exitCode)
+    }
+    const live = [
+      ...plan.live.map(({ saved, shell }) => this.reattach(saved, shell)),
+      ...plan.unknown.map((shell) => this.reattach(this.adopt(shell), shell)),
+    ]
+    await this.host.call({ op: 'resumeStream' })
+    await Promise.all(live.map((entry) => this.catchUp(entry)))
+  }
+
+  private reopen(saved: SavedSession): Entry {
+    const entry = this.add(saved)
+    if (entry.log.damaged) entry.saved.gap = true
+    return entry
+  }
+
+  private reattach(saved: SavedSession, shell: HostSession): Entry {
+    const { cols, rows, pid, ptyId } = shell
+    const { sessionId: _, ...known } = metaOf(shell)
+    const details = saved.pid === 0 ? known : {}
+    const entry = this.reopen({ ...saved, ...details, pid, ptyId, hostPid: this.host.hello.pid })
+    if (cols !== saved.cols || rows !== saved.rows) {
+      Object.assign(entry.saved, { cols, rows })
+      this.record(entry, () => entry.log.appendResize(cols, rows))
+      entry.screen.resize(cols, rows)
+    }
+    entry.held = { data: [] }
+    return entry
+  }
+
+  /** 기록에 없는 셸도 버려두지 않고 세션으로 삼는다. */
+  private adopt(shell: HostSession): SavedSession {
+    const { ptyId, cols, rows } = shell
+    // 셸이 기억하는 id를 그대로 써야 다음에도 같은 세션으로 맞춰진다. 폴더 이름이 되므로 형식을 확인한다.
+    const { sessionId = '' } = metaOf(shell)
+    const id = UUID.test(sessionId) && !this.entries.has(sessionId) ? sessionId : randomUUID()
+    const details = { pid: 0, ptyId, hostPid: 0, cwd: '', shell: '', createdAt: new Date().toISOString(), cols, rows }
+    return { id, ...details, alive: true, gap: true }
+  }
+
+  /** 끊긴 동안의 출력을 기록 뒤에 잇고, 모아 둔 출력부터 다시 흘려보낸다. */
+  private async catchUp(entry: Entry): Promise<void> {
+    const held = entry.held!
+    let found = { replay: Buffer.alloc(0), truncated: true }
+    for (let i = 0; i < REPLAY_TRIES; i++) {
+      const before = held.data.length
+      const got = await this.replay(entry)
+      // 그사이 출력이 왔으면 재생 버퍼의 끝과 받은 출력의 끝이 다를 수 있다.
+      if (held.data.length !== before) continue
+      found = got
+      break
+    }
+    delete entry.held
+    this.join(entry, { received: Buffer.concat(held.data), ...found })
+    if (held.exitCode !== undefined) this.exited(entry, held.exitCode)
+  }
+
+  private async replay(entry: Entry): Promise<{ replay: Buffer<ArrayBuffer>; truncated: boolean }> {
+    const { dataBase64, truncated } = await this.host.call<{ dataBase64: string; truncated: boolean }>({
+      op: 'getReplayBuffer',
+      ptyId: entry.saved.ptyId,
+    })
+    return { replay: Buffer.from(dataBase64, 'base64'), truncated }
+  }
+
+  private join(entry: Entry, from: { received: Buffer; replay: Buffer; truncated: boolean }): void {
+    const { gap, rest } = recover({ log: entry.log.tail(COMPARE_BYTES), ...from })
+    if (gap) entry.saved.gap = true
+    if (rest.length) this.output(entry, rest)
+    this.update(entry)
+  }
+
+  /** screen을 주지 않으면 기록으로 되살린다. */
+  private add(saved: SavedSession, fresh?: Screen): Entry {
     const log = SessionLog.open(this.sessionDir(saved.id), this.opts.appendLog)
+    const screen = fresh ?? Screen.from(log.load(), saved)
     const entry: Entry = { saved, log, screen, decoder: new StringDecoder('utf8'), viewers: new Set() }
     this.entries.set(saved.id, entry)
     return entry
@@ -232,6 +326,7 @@ export class SessionManager {
   }
 
   private exited(entry: Entry, code: number | undefined): void {
+    if (!entry.saved.alive) return
     entry.saved.alive = false
     if (code !== undefined) entry.saved.exitCode = code
     this.update(entry)
@@ -313,6 +408,10 @@ export class SessionManager {
   private sessionDir(id: string): string {
     return join(this.opts.dir, 'sessions', id)
   }
+}
+
+function meta({ id, cwd, worktreeId, shell, createdAt }: SavedSession): Meta {
+  return { sessionId: id, cwd, ...(worktreeId ? { worktreeId } : {}), shell, createdAt }
 }
 
 function info(saved: SavedSession): SessionInfo {
