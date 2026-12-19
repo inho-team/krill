@@ -1,0 +1,16 @@
+{
+  "name": "@krill/cli",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/run.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run --dir test"
+  },
+  "dependencies": {
+    "@krill/protocol": "workspace:*",
+    "zod": "~4.6.7"
+  }
+}
