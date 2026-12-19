@@ -13,6 +13,7 @@ import { AgentStatusWatcher } from './agent-status.js'
 import { mountCliRoutes, removeCliConnection, writeCliConnection } from './cli-access.js'
 import { CliLookup } from './cli-lookup.js'
 import { CliMessages } from './cli-messages.js'
+import { CliTerminals } from './cli-terminals.js'
 import { HostsService } from './hosts-service.js'
 import { ExternalAccess, mountRemoteRoutes } from './external.js'
 import { createApi, sessionTokenApiAuth } from './http.js'
@@ -271,7 +272,8 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   const cliToken = randomBytes(32).toString('hex')
   const lookup = new CliLookup(hosts, log)
   const messages = new CliMessages(hosts, lookup, deps, log)
-  mountCliRoutes(app, { token: cliToken, tickets, teams, lookup, messages, browser: browserAgents })
+  const terminals = new CliTerminals(hosts, lookup, deps, store, log)
+  mountCliRoutes(app, { token: cliToken, tickets, teams, lookup, messages, terminals, browser: browserAgents })
   const cloudflare = new CloudflareAccess({
     store,
     ext: external,

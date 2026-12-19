@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { CliTicketCreate, CliTicketUpdate, parseTicketKey } from '../src/index.js'
+import { CliTerminalSend, CliTicketCreate, CliTicketUpdate, parseTicketKey } from '../src/index.js'
 
 test('티켓 키는 KRL-n만 받고 대소문자를 가리지 않는다', () => {
   expect(parseTicketKey('KRL-12')).toBe(12)
@@ -17,4 +17,21 @@ test('명령은 제목·본문으로 만들고 상태·링크만 고친다', () 
   expect(CliTicketUpdate.safeParse({ link: '' }).success).toBe(true)
   expect(CliTicketUpdate.safeParse({}).success).toBe(false)
   expect(CliTicketUpdate.safeParse({ status: 'review', title: 'x' }).success).toBe(false)
+})
+
+test('터미널 입력은 글과 Enter, 또는 Ctrl+C 하나다', () => {
+  const ok = (v: unknown) => CliTerminalSend.safeParse(v).success
+  expect(ok({ text: 'ls', enter: true, interrupt: false })).toBe(true)
+  expect(ok({ text: ' ', enter: false, interrupt: false })).toBe(true)
+  expect(ok({ enter: true, interrupt: false })).toBe(true)
+  expect(ok({ enter: false, interrupt: true })).toBe(true)
+  for (const bad of [
+    { enter: false, interrupt: false },
+    { enter: true, interrupt: true },
+    { text: 'ls', enter: false, interrupt: true },
+    { text: '', enter: true, interrupt: false },
+    { text: 'a\nb', enter: true, interrupt: false },
+    { text: '\u001b[A', enter: false, interrupt: false },
+  ])
+    expect(ok(bad), JSON.stringify(bad)).toBe(false)
 })
