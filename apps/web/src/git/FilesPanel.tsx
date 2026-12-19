@@ -1,5 +1,5 @@
 import type { FileEntry, GitChange } from '@krill/protocol'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { KrillClient } from '../api/client.js'
 import type { WorktreeRef } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
@@ -14,43 +14,56 @@ const sortEntries = (list: FileEntry[]) =>
  * Files 탭(시안 4.0.5절): mono 12, padding 8px 10px. 폴더는 누르면 그때 읽는다.
  * 행 padding `3px 8px 3px {8+깊이×14}px`, 폴더 ▸ text3, 파일 · text4, 오른쪽 상태 글자.
  */
-export function FilesPanel(p: {
+type FilesProps = {
   client: KrillClient
   worktree: WorktreeRef | undefined
   changes: GitChange[]
   notify(e: unknown): void
   onOpen(path: string): void
-}) {
+}
+
+/** 워크트리가 바뀌면 트리를 새로 만든다(이전 워크트리의 늦은 답은 사라진 트리로 가 버려진다). */
+export function FilesPanel(p: FilesProps) {
+  const { t } = useI18n()
+  if (!p.worktree) return <div style={{ padding: 24, fontSize: 12, color: 'var(--muted)' }}>{t('git.noWorktree')}</div>
+  return <FilesTree key={`${p.worktree.hostId}\u0000${p.worktree.worktreeId}`} {...p} worktree={p.worktree} />
+}
+
+function FilesTree(p: FilesProps & { worktree: WorktreeRef }) {
   const { t } = useI18n()
   const [dirs, setDirs] = useState<Record<string, FileEntry[]>>({})
   const [open, setOpen] = useState<Set<string>>(new Set())
-  const [loadedFor, setLoadedFor] = useState<string | undefined>()
-  const key = p.worktree ? `${p.worktree.hostId}\u0000${p.worktree.worktreeId}` : undefined
-  const { client, worktree, notify } = p
-
-  // 워크트리가 바뀌면 처음부터 다시 읽는다(늦게 온 이전 답은 버린다).
+  const [loaded, setLoaded] = useState(false)
+  const openRef = useRef(open)
   useEffect(() => {
-    if (!worktree) return
+    openRef.current = open
+  })
+  const { client, worktree, notify } = p
+  // 변경 목록이 바뀌면(새 파일 등) 루트와 펼친 폴더를 다시 읽는다. 사라진 폴더는 빠진다.
+  const changesKey = p.changes.map((c) => `${c.status}:${c.path}`).join('\n')
+
+  useEffect(() => {
     let live = true
-    client.files
-      .list(worktree.hostId, worktree.worktreeId, '')
-      .then((list) => {
+    const paths = ['', ...openRef.current]
+    void Promise.allSettled(paths.map((d) => client.files.list(worktree.hostId, worktree.worktreeId, d))).then(
+      (results) => {
         if (!live) return
-        setDirs({ '': sortEntries(list) })
-        setOpen(new Set())
-        setLoadedFor(key)
-      })
-      .catch((e: unknown) => live && notify(e))
+        const root = results[0]!
+        if (root.status === 'rejected') return notify(root.reason)
+        const next: Record<string, FileEntry[]> = {}
+        results.forEach((r, i) => {
+          if (r.status === 'fulfilled') next[paths[i]!] = sortEntries(r.value)
+        })
+        setDirs(next)
+        setLoaded(true)
+      },
+    )
     return () => {
       live = false
     }
-    // worktree 객체는 렌더마다 새로 만들어질 수 있어 key로 비교한다.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, key, notify])
+  }, [client, worktree.hostId, worktree.worktreeId, changesKey, notify])
 
-  if (!worktree) return <div style={{ padding: 24, fontSize: 12, color: 'var(--muted)' }}>{t('git.noWorktree')}</div>
-  if (loadedFor !== key)
-    return <div style={{ padding: 24, fontSize: 12, color: 'var(--muted)' }}>{t('git.loading')}</div>
+  if (!loaded) return <div style={{ padding: 24, fontSize: 12, color: 'var(--muted)' }}>{t('git.loading')}</div>
 
   const statusOf = new Map(p.changes.map((c) => [c.path, c.status === 'U' ? 'A' : c.status]))
   const toggle = (path: string) => {

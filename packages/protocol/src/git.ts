@@ -10,6 +10,8 @@ export type GitChange = {
   oldPath?: string
   added?: number
   removed?: number
+  /** 아직 풀지 않은 충돌(merge·rebase·cherry-pick 중). */
+  conflict?: boolean
 }
 /** 워크트리의 변경 상태. branch가 null이면 HEAD가 분리돼 있다. */
 export type GitStatus = {
@@ -38,7 +40,8 @@ export type GitHistory = { commits: GitCommit[]; hasMore: boolean }
 export type GitBranch = { name: string; kind: 'local' | 'remote'; current: boolean }
 export type GitDiff = { kind: 'text'; original: string; modified: string } | { kind: 'binary'; tooLarge: boolean }
 export type FileEntry = { name: string; dir: boolean; link: boolean }
-export type FileContent = { path: string; content: string; truncated: boolean; size: number }
+/** binary면 내용 없이 바이너리 파일임만 알린다. */
+export type FileContent = { path: string; content: string; truncated: boolean; size: number; binary?: boolean }
 
 const paths = z.array(z.string().min(1)).min(1)
 const commitId = z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/)

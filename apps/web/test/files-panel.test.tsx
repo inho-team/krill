@@ -98,3 +98,64 @@ test('diff view shows changed lines and binary note', async () => {
   await flush()
   expect(screen.getByText(/binary/i)).toBeTruthy()
 })
+
+test('late folder answer from the previous worktree is dropped', async () => {
+  const fake = fakeClient()
+  const waits: ((v: { name: string; dir: boolean; link: boolean }[]) => void)[] = []
+  const list = fake.client.files.list
+  fake.client.files.list = (h, w, path) =>
+    w === 'wt-1' && path === 'docs' ? new Promise((resolve) => waits.push(resolve)) : list(h, w, path)
+  const props = { client: fake.client, changes: [], notify: () => {}, onOpen: () => {} }
+  const { rerender } = render(
+    <I18nProvider lang="en">
+      <FilesPanel {...props} worktree={REF} />
+    </I18nProvider>,
+  )
+  await flush()
+  fireEvent.click(screen.getByText('docs'))
+  rerender(
+    <I18nProvider lang="en">
+      <FilesPanel {...props} worktree={{ hostId: 'h1', worktreeId: 'wt-2' }} />
+    </I18nProvider>,
+  )
+  await flush()
+  act(() => waits[0]!([{ name: 'from-old.md', dir: false, link: false }]))
+  await flush()
+  fireEvent.click(screen.getByText('docs'))
+  await flush()
+  expect(screen.queryByText('from-old.md')).toBeNull()
+  expect(screen.getByText('a.md')).toBeTruthy()
+})
+
+test('new changes re-read the open folders', async () => {
+  const fake = fakeClient()
+  const props = { client: fake.client, worktree: REF, notify: () => {}, onOpen: () => {} }
+  const { rerender } = render(
+    <I18nProvider lang="en">
+      <FilesPanel {...props} changes={[]} />
+    </I18nProvider>,
+  )
+  await flush()
+  fireEvent.click(screen.getByText('docs'))
+  await flush()
+  const before = fake.reads.length
+  rerender(
+    <I18nProvider lang="en">
+      <FilesPanel {...props} changes={[{ path: 'docs/new.md', status: 'U', area: 'untracked' }]} />
+    </I18nProvider>,
+  )
+  await flush()
+  expect(fake.reads.slice(before)).toEqual(expect.arrayContaining(['list:', 'list:docs']))
+})
+
+test('binary file shows a note', async () => {
+  const fake = fakeClient()
+  fake.client.files.read = async (_h, _w, path) => ({ path, content: '', truncated: false, size: 0, binary: true })
+  render(
+    <I18nProvider lang="en">
+      <FileView client={fake.client} tab={{ id: 'f', kind: 'file', ...REF, path: 'x.png' }} notify={() => {}} />
+    </I18nProvider>,
+  )
+  await flush()
+  expect(screen.getByText(/Binary file/)).toBeTruthy()
+})

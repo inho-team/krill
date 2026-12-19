@@ -35,6 +35,7 @@ export const en = {
   'git.note.conflicted': 'Stopped on a conflict. Resolve it in orca.',
   'git.note.empty': 'Nothing changed.',
   'git.note.autostash-conflict': 'Done, but your local edits stayed in the stash.',
+  'git.conflicts': 'Resolve conflicts in orca before committing ({op}).',
   'git.graph': 'Commit graph',
   'git.allBranches': 'All branches',
   'git.currentBranch': 'Current branch',

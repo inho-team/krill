@@ -37,6 +37,7 @@ export const ko: Record<MessageKey, string> = {
   'git.note.conflicted': '충돌로 멈췄어요. orca에서 해결하세요.',
   'git.note.empty': '바뀐 것이 없어요.',
   'git.note.autostash-conflict': '완료했지만 로컬 수정은 stash에 남았어요.',
+  'git.conflicts': '커밋하기 전에 orca에서 충돌을 해결하세요({op}).',
   'git.graph': '커밋 그래프',
   'git.allBranches': '모든 브랜치',
   'git.currentBranch': '현재 브랜치',

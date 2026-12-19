@@ -15,26 +15,63 @@ export type GitView = GitSnapshot & {
 type Opts = { full?: boolean; poll?: boolean; onError?: (e: unknown) => void }
 type WatchOpts = { full?: boolean; poll?: boolean }
 
-/** 워크트리 하나의 git 상태를 읽고 들고 있다. 버린 뒤에 온 답은 무시한다(워크트리를 바꾼 경우). */
+/** 커밋 목록·브랜치를 다시 읽어야 하는지 가르는 상태 요약. */
+const sigOf = (s: GitStatus) => [s.branch, s.head, s.ahead, s.behind, s.operation].join('\u0000')
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
+
+/**
+ * 워크트리 하나의 git 상태를 읽고 들고 있다.
+ * - 버린 뒤(워크트리를 바꾼 뒤)에 온 답과, 더 늦게 시작한 읽기가 이미 반영된 뒤에 온 답은 버린다.
+ * - 커밋 목록·브랜치(full)는 상태 요약이 바뀌었거나 동작을 한 뒤에만 다시 읽는다(폴링은 status 하나).
+ * - 폴링 오류는 같은 오류가 이어지는 동안 한 번만 알린다. 앞 폴링이 끝나지 않았거나 창이 가려져 있으면 건너뛴다.
+ */
 function createGitWatcher(client: KrillClient, ref: WorktreeRef | undefined, opts: WatchOpts) {
   let snap: GitSnapshot = {}
   let onError: ((e: unknown) => void) | undefined
   let disposed = false
   let timer: ReturnType<typeof setInterval> | undefined
+  let seq = 0
+  let applied = 0
+  let sig: string | undefined
+  let lastError: string | undefined
+  let polling = false
   const listeners = new Set<() => void>()
-  const load = async () => {
+  const load = async (force = false) => {
     if (!ref) return
+    const my = ++seq
     try {
-      const [status, history, branches] = await Promise.all([
-        client.git.status(ref.hostId, ref.worktreeId),
-        opts.full ? client.git.history(ref.hostId, ref.worktreeId, { limit: 50, all: true }) : undefined,
-        opts.full ? client.git.branches(ref.hostId, ref.worktreeId) : undefined,
-      ])
-      if (disposed) return
-      snap = { status, ...(history ? { history } : {}), ...(branches ? { branches } : {}) }
+      const status = await client.git.status(ref.hostId, ref.worktreeId)
+      if (disposed || my < applied) return
+      applied = my
+      const s = sigOf(status)
+      let extra: Pick<GitSnapshot, 'history' | 'branches'> = {}
+      if (opts.full && (force || s !== sig || !snap.history)) {
+        const [history, branches] = await Promise.all([
+          client.git.history(ref.hostId, ref.worktreeId, { limit: 50, all: true }),
+          client.git.branches(ref.hostId, ref.worktreeId),
+        ])
+        if (disposed || my < applied) return
+        extra = { history, branches }
+      }
+      sig = s
+      lastError = undefined
+      snap = { ...snap, status, ...extra }
       for (const l of listeners) l()
     } catch (e) {
-      if (!disposed) onError?.(e)
+      if (disposed || my < applied) return
+      if (message(e) !== lastError) {
+        lastError = message(e)
+        onError?.(e)
+      }
+    }
+  }
+  const poll = async () => {
+    if (polling || (typeof document !== 'undefined' && document.hidden)) return
+    polling = true
+    try {
+      await load()
+    } finally {
+      polling = false
     }
   }
   return {
@@ -47,8 +84,10 @@ function createGitWatcher(client: KrillClient, ref: WorktreeRef | undefined, opt
       return () => listeners.delete(l)
     },
     start() {
+      // StrictMode는 같은 watcher로 dispose 뒤 start를 다시 부른다.
+      disposed = false
       void load()
-      if (ref && opts.poll !== false) timer = setInterval(() => void load(), GIT_POLL_MS)
+      if (ref && opts.poll !== false) timer = setInterval(() => void poll(), GIT_POLL_MS)
     },
     dispose() {
       disposed = true
@@ -59,11 +98,11 @@ function createGitWatcher(client: KrillClient, ref: WorktreeRef | undefined, opt
       if (!ref) return false
       try {
         const r = await client.git.act(ref.hostId, ref.worktreeId, action)
-        await load()
+        await load(true)
         return r
       } catch (e) {
         if (!disposed) onError?.(e)
-        await load()
+        await load(true)
         return false
       }
     },

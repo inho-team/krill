@@ -175,3 +175,22 @@ test('changes screen without a worktree lets you pick one', async () => {
   fireEvent.click(screen.getByRole('button', { name: /MacBook \/ feat\/desktop-tabs ⌄/ }))
   expect(screen.getByRole('button', { name: 'MacBook / main' })).toBeTruthy()
 })
+
+test('changes screen does not commit over an unresolved conflict', async () => {
+  const { fake, store } = await setup()
+  fake.git.status = {
+    ...fake.git.status,
+    operation: 'rebase',
+    changes: [{ path: 'a', status: 'M', area: 'unstaged', conflict: true }],
+  }
+  act(() => store.selectWorktree({ hostId: 'h1', worktreeId: 'wt-main' }))
+  render(
+    <I18nProvider lang="en">
+      <ChangesScreen store={store} onBack={() => {}} />
+    </I18nProvider>,
+  )
+  await flush()
+  fireEvent.change(screen.getByLabelText('Commit message'), { target: { value: 'x' } })
+  expect((screen.getByRole('button', { name: 'Commit' }) as HTMLButtonElement).disabled).toBe(true)
+  expect(screen.getByText(/Resolve conflicts in orca/)).toBeTruthy()
+})

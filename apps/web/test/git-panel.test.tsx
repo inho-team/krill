@@ -155,3 +155,48 @@ test('no worktree shows a hint', async () => {
   )
   expect(screen.getByText('Pick a worktree in Spaces to see its changes.')).toBeTruthy()
 })
+
+test('switching worktree clears the commit message and result line', async () => {
+  const fake = fakeClient()
+  const props = { client: fake.client, notify: () => {}, onOpenDiff: () => {} }
+  const { rerender } = render(
+    <I18nProvider lang="en">
+      <GitPanel {...props} worktree={REF} />
+    </I18nProvider>,
+  )
+  await flush()
+  fireEvent.change(screen.getByLabelText('Commit message'), { target: { value: 'for A' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Fetch' }))
+  await flush()
+  expect(screen.getByText('✓ Fetched from origin')).toBeTruthy()
+  rerender(
+    <I18nProvider lang="en">
+      <GitPanel {...props} worktree={{ hostId: 'h1', worktreeId: 'wt-2' }} />
+    </I18nProvider>,
+  )
+  await flush()
+  expect((screen.getByLabelText('Commit message') as HTMLInputElement).value).toBe('')
+  expect(screen.queryByText('✓ Fetched from origin')).toBeNull()
+})
+
+test('unresolved conflict blocks commit and says so', async () => {
+  await setup({
+    status: sampleStatus({
+      operation: 'cherry-pick',
+      changes: [{ path: 'docs/a.md', status: 'M', area: 'staged', conflict: true }],
+    }),
+  })
+  fireEvent.change(screen.getByLabelText('Commit message'), { target: { value: 'x' } })
+  expect((screen.getByRole('button', { name: 'Commit' }) as HTMLButtonElement).disabled).toBe(true)
+  expect(screen.getByText(/Resolve conflicts in orca/)).toBeTruthy()
+})
+
+test('conflicted action result is not shown as success', async () => {
+  const { fake } = await setup()
+  fake.client.git.act = async () => ({ ok: true, note: 'conflicted' })
+  fireEvent.click(document.querySelector('[data-commit="1111111"]')!)
+  fireEvent.click(screen.getByRole('button', { name: 'Cherry-pick' }))
+  await flush()
+  const line = screen.getByText(/Stopped on a conflict/)
+  expect(line.textContent?.startsWith('✓')).toBe(false)
+})

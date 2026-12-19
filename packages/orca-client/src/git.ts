@@ -34,6 +34,7 @@ const StatusShape = z
           oldPath: z.string().optional(),
           added: z.number().optional(),
           removed: z.number().optional(),
+          conflictStatus: z.enum(['unresolved', 'resolved_locally']).optional(),
         })
         .passthrough(),
     ),
@@ -113,6 +114,7 @@ export function parseGitStatus(result: unknown): GitStatus {
       ...(e.oldPath !== undefined ? { oldPath: e.oldPath } : {}),
       ...(e.added !== undefined ? { added: e.added } : {}),
       ...(e.removed !== undefined ? { removed: e.removed } : {}),
+      ...(e.conflictStatus === 'unresolved' ? { conflict: true } : {}),
     })),
   }
 }

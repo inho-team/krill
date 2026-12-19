@@ -10,7 +10,9 @@ vi.mock('../src/rpc.js', async (orig) => {
     callOrca: async (_conn: unknown, method: string, params: Record<string, unknown>, schema: unknown) => {
       calls.push({ method, params })
       const { expectShape } = await import('../src/expect-shape.js')
-      return expectShape(method, replies.shift(), schema as never)
+      const r = replies.shift()
+      if (r instanceof Error) throw r
+      return expectShape(method, r, schema as never)
     },
   }
 })
@@ -245,5 +247,44 @@ test('files list and read', async () => {
     content: 'a\n',
     truncated: false,
     size: 2,
+  })
+})
+
+test('unresolved conflict entries are marked', async () => {
+  replies = [
+    {
+      entries: [
+        {
+          path: 'a',
+          status: 'modified',
+          area: 'unstaged',
+          conflictKind: 'both_modified',
+          conflictStatus: 'unresolved',
+        },
+        {
+          path: 'b',
+          status: 'modified',
+          area: 'unstaged',
+          conflictKind: 'both_modified',
+          conflictStatus: 'resolved_locally',
+        },
+      ],
+      conflictOperation: 'cherry-pick',
+      branch: 'refs/heads/main',
+    },
+  ]
+  const s = await orcaGit.status({}, 'wt-1')
+  expect(s.operation).toBe('cherry-pick')
+  expect(s.changes.map((c) => c.conflict)).toEqual([true, undefined])
+})
+
+test('binary file read returns a binary marker instead of failing', async () => {
+  replies = [new OrcaRpcError('files.read', 'runtime_error', 'binary_file')]
+  expect(await orcaFiles.read({}, 'wt-1', 'x.png')).toEqual({
+    path: 'x.png',
+    content: '',
+    truncated: false,
+    size: 0,
+    binary: true,
   })
 })

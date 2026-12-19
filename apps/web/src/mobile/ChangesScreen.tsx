@@ -1,3 +1,4 @@
+import type { GitAction } from '@krill/protocol'
 import { useState } from 'react'
 import { useKrill, type KrillStore } from '../api/store.js'
 import { CommitGraph } from '../git/CommitGraph.js'
@@ -11,7 +12,13 @@ import { IconButton } from './parts.js'
  * 모바일 Changes 화면(5.7절). 본문 padding 0 20px 12px, 간격 10.
  * 브랜치 전환·동작 칩·설명·Amend·Commit & push는 없다. 체크박스가 없어 커밋하면 보이는 변경을 모두 올려 커밋한다.
  */
-export function ChangesScreen({
+export function ChangesScreen(props: { store: KrillStore; onBack(): void; onOpened?(): void }) {
+  // 워크트리가 바뀌면 커밋 메시지를 새로 시작한다.
+  const selected = useKrill(props.store, (s) => s.selectedWorktree)
+  return <ChangesBody key={selected ? `${selected.hostId}\u0000${selected.worktreeId}` : 'none'} {...props} />
+}
+
+function ChangesBody({
   store,
   onBack,
   onOpened,
@@ -36,7 +43,13 @@ export function ChangesScreen({
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const { status, history } = git
+  const conflicts = status?.changes.some((c) => c.conflict) ?? false
 
+  const run = async (action: GitAction) => {
+    setBusy(true)
+    await git.act(action)
+    setBusy(false)
+  }
   const commit = async () => {
     if (!status) return
     setBusy(true)
@@ -120,14 +133,14 @@ export function ChangesScreen({
               <span style={{ flex: 1 }} />
               <button
                 disabled={busy}
-                onClick={() => void git.act({ op: 'pull' })}
+                onClick={() => void run({ op: 'pull' })}
                 style={{ ...button, border: '1px solid var(--line2)', color: 'var(--text3)' }}
               >
                 {t('git.pull', { n: status.behind })}
               </button>
               <button
                 disabled={busy}
-                onClick={() => void git.act({ op: 'push' })}
+                onClick={() => void run({ op: 'push' })}
                 style={{ ...button, background: 'var(--accent)', color: '#1A1408', fontWeight: 600 }}
               >
                 {t('git.push', { n: status.ahead })}
@@ -198,9 +211,14 @@ export function ChangesScreen({
                 fontSize: 14,
               }}
             />
+            {conflicts && (
+              <div style={{ fontSize: 13, color: 'var(--redtext)' }}>
+                {t('git.conflicts', { op: status.operation })}
+              </div>
+            )}
             <div style={{ display: 'flex', gap: 8 }}>
               <button
-                disabled={busy || !message.trim() || status.changes.length === 0}
+                disabled={busy || conflicts || !message.trim() || status.changes.length === 0}
                 onClick={() => void commit()}
                 style={{
                   flex: 1,

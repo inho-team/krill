@@ -39,7 +39,7 @@ export function App({ store, version, renderTab, who }: AppProps) {
   const agentsAvailable = useKrill(store, (s) => s.agentsAvailable)
   const [leftTab, setLeftTab] = useState<'agents' | 'spaces'>('spaces')
   const [rightTab, setRightTab] = useState<'tickets' | 'files' | 'git'>('tickets')
-  const git = useGit(store.client, selected, { full: rightTab === 'git', onError: store.notify })
+  const git = useGit(store.client, selected, { full: true, onError: store.notify })
   const gitBadge = git.status
     ? [git.status.changes.length || undefined, git.status.ahead ? `↑${git.status.ahead}` : undefined]
         .filter(Boolean)

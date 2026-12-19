@@ -1,5 +1,6 @@
 import type { FileContent, FileEntry } from '@krill/protocol'
 import * as z from 'zod'
+import { OrcaRpcError } from './errors.js'
 import { callOrca, type OrcaConnection } from './rpc.js'
 
 const DirShape = z.array(z.object({ name: z.string(), isDirectory: z.boolean(), isSymlink: z.boolean() }).passthrough())
@@ -14,7 +15,15 @@ export const orcaFiles = {
       (e) => ({ name: e.name, dir: e.isDirectory, link: e.isSymlink }),
     ),
   read: async (conn: OrcaConnection, worktreeId: string, path: string): Promise<FileContent> => {
-    const r = await callOrca(conn, 'files.read', { worktree: `id:${worktreeId}`, relativePath: path }, ReadShape)
+    let r: z.infer<typeof ReadShape>
+    try {
+      r = await callOrca(conn, 'files.read', { worktree: `id:${worktreeId}`, relativePath: path }, ReadShape)
+    } catch (e) {
+      // orca는 바이너리 파일을 읽지 않고 binary_file로 거절한다.
+      if (e instanceof OrcaRpcError && e.message.includes('binary_file'))
+        return { path, content: '', truncated: false, size: 0, binary: true }
+      throw e
+    }
     return { path: r.relativePath, content: r.content, truncated: r.truncated, size: r.byteLength }
   },
 }

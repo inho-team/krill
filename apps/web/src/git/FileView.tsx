@@ -92,8 +92,9 @@ export function FileView({ client, tab, notify }: { client: KrillClient; tab: Fi
         {tab.diff ? ` · ${tab.diff.staged ? t('file.staged') : t('file.working')}` : ` · ${t('file.readOnly')}`}
       </div>
       {file?.truncated && note(t('file.truncated'))}
+      {file?.binary && note(t('file.binary'))}
       {diff?.kind === 'binary' && note(diff.tooLarge ? t('file.tooLarge') : t('file.binary'))}
-      {file && (
+      {file && !file.binary && (
         <pre className="mono" style={box}>
           {file.content}
         </pre>

@@ -37,15 +37,17 @@ const chip: CSSProperties = {
 }
 
 /** 결과 줄 문구: note가 있으면 그것, 없으면 동작별 완료 문구. */
-function resultText(t: Translate, action: GitAction, r: GitActionResult): string {
+/** 결과 줄: note가 있으면 경고(충돌·빈 커밋·stash 남음), 없으면 동작별 완료 문구. */
+export function resultLine(t: Translate, action: GitAction, r: GitActionResult): { text: string; warn: boolean } {
   if (r.note) {
     const key = `git.note.${r.note}` as const
-    return t(
-      key === 'git.note.conflicted' || key === 'git.note.empty' || key === 'git.note.autostash-conflict'
-        ? key
-        : 'git.done',
-    )
+    const known = key === 'git.note.conflicted' || key === 'git.note.empty' || key === 'git.note.autostash-conflict'
+    return { text: known ? t(key) : r.note, warn: true }
   }
+  return { text: resultText(t, action), warn: false }
+}
+
+function resultText(t: Translate, action: GitAction): string {
   switch (action.op) {
     case 'fetch':
       return t('git.fetched')
@@ -62,13 +64,19 @@ function resultText(t: Translate, action: GitAction, r: GitActionResult): string
   }
 }
 
-/** 데스크톱 Git 패널(시안 4.4절 ①–⑥). 본문 padding 10px 12px, 세로 간격 8. */
-export function GitPanel({ client, worktree, notify, onOpenDiff, view }: GitPanelProps) {
+/** 데스크톱 Git 패널. 워크트리가 바뀌면 입력·결과 줄을 새로 시작한다. */
+export function GitPanel(props: GitPanelProps) {
+  const key = props.worktree ? `${props.worktree.hostId}\u0000${props.worktree.worktreeId}` : 'none'
+  return <GitPanelBody key={key} {...props} />
+}
+
+/** 시안 4.4절 ①–⑥. 본문 padding 10px 12px, 세로 간격 8. */
+function GitPanelBody({ client, worktree, notify, onOpenDiff, view }: GitPanelProps) {
   const { t } = useI18n()
   const own = useGit(client, view ? undefined : worktree, { full: true, onError: notify })
   const git = view ?? own
   const [menu, setMenu] = useState(false)
-  const [result, setResult] = useState<string | undefined>()
+  const [result, setResult] = useState<{ text: string; warn: boolean } | undefined>()
   const [selected, setSelected] = useState<string | undefined>()
   const [message, setMessage] = useState('')
   const [description, setDescription] = useState('')
@@ -82,10 +90,11 @@ export function GitPanel({ client, worktree, notify, onOpenDiff, view }: GitPane
     setBusy(true)
     const r = await git.act(action)
     setBusy(false)
-    setResult(r ? resultText(t, action, r) : undefined)
+    setResult(r ? resultLine(t, action, r) : undefined)
     return r
   }
   const staged = status.changes.filter((c) => c.area === 'staged')
+  const conflicts = status.changes.some((c) => c.conflict)
   const branchName = status.branch ?? t('git.detached')
   const commit = history?.commits.find((c) => c.id === selected)
   const fullMessage = description.trim() ? `${message.trim()}\n\n${description.trim()}` : message.trim()
@@ -194,7 +203,12 @@ export function GitPanel({ client, worktree, notify, onOpenDiff, view }: GitPane
           </button>
         ))}
       </div>
-      {result && <div style={{ fontSize: 11.5, color: 'var(--green)' }}>✓ {result}</div>}
+      {result && (
+        <div style={{ fontSize: 11.5, color: result.warn ? 'var(--hash)' : 'var(--green)' }}>
+          {result.warn ? '! ' : '✓ '}
+          {result.text}
+        </div>
+      )}
 
       {/* ③ 커밋 그래프 머리 */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -378,9 +392,12 @@ export function GitPanel({ client, worktree, notify, onOpenDiff, view }: GitPane
         <input type="checkbox" disabled />
         {t('git.amend')}
       </label>
+      {conflicts && (
+        <div style={{ fontSize: 11.5, color: 'var(--redtext)' }}>{t('git.conflicts', { op: status.operation })}</div>
+      )}
       <div style={{ display: 'flex', gap: 6 }}>
         <button
-          disabled={busy || !message.trim() || staged.length === 0}
+          disabled={busy || conflicts || !message.trim() || staged.length === 0}
           onClick={() => void doCommit(false)}
           style={{
             flex: 1,
@@ -395,7 +412,7 @@ export function GitPanel({ client, worktree, notify, onOpenDiff, view }: GitPane
           {t('git.commit')}
         </button>
         <button
-          disabled={busy || !message.trim() || staged.length === 0}
+          disabled={busy || conflicts || !message.trim() || staged.length === 0}
           onClick={() => void doCommit(true)}
           style={{
             height: 30,
