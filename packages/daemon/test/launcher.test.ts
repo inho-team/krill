@@ -84,6 +84,16 @@ test('새 버전이 ready를 보내기 전에 죽으면 앞 버전으로 되돌�
   expect(log()).toContain('되돌린다')
 })
 
+test('켜지는 중에 바뀐 버전도 원래 runtime으로 되돌린다', async ({ onTestFinished }) => {
+  const { root, starts, launch } = setup(onTestFinished, { a: `setTimeout(() => ${READY}, 1000)`, b: DIE })
+  writeCurrent(root, { runtime: 'r', app: 'a' })
+  void launch()
+  await waitFor(() => expect(starts()).toEqual(['a']))
+  writeCurrent(root, { runtime: 'r2', app: 'b', previous: 'a' })
+  await waitFor(() => expect(starts()).toEqual(['a', 'a 정상 종료', 'b', 'a']))
+  expect(readCurrent(root)).toEqual({ runtime: 'r', app: 'a' })
+})
+
 test('새 버전이 제한 시간 안에 ready를 보내지 않으면 되돌린다', async ({ onTestFinished }) => {
   const { root, starts, launch } = setup(onTestFinished, { a: READY, b: HANG })
   writeCurrent(root, { runtime: 'r', app: 'b', previous: 'a' })

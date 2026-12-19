@@ -11,7 +11,7 @@ test.each([
     '/worktrees?host=%EB%A7%A5+%EB%AF%B8%EB%8B%88&repo=krill',
   ],
   [['worktree', 'list'], '/worktrees'],
-  [['worktree', 'current'], '/worktrees/current?path=%2Fp%2Fkrill%2Fsrc'],
+  [['worktree', 'current'], '/worktrees/current?cwd=%2Fp%2Fkrill%2Fsrc&real=%2Fp%2Fkrill%2Fsrc'],
   [
     ['session', 'list', '--worktree', 'repo-1::/p/krill', '--status', 'working'],
     '/sessions?worktree=repo-1%3A%3A%2Fp%2Fkrill&status=working',

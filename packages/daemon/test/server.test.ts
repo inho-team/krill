@@ -246,11 +246,13 @@ async function mute(port: number, token: string, onFinished: OnFinished) {
 }
 
 test('출력이 밀려 ping 답이 늦은 연결은 두고, 답이 없는 연결은 끊는다', async ({ onTestFinished }) => {
-  const pingMs = 400
+  const pingMs = 1000
   const { daemon, token } = await start(onTestFinished, { pingMs })
   const late = await mute(daemon.port, token, onTestFinished)
   const dead = await mute(daemon.port, token, onTestFinished)
-  late.ws.on('ping', () => setTimeout(() => late.ws.readyState === late.ws.OPEN && late.ws.pong(), pingMs * 1.4))
+  // 한 번 걸러 답한다. 답이 늘 다음 ping 뒤에 간다.
+  let pings = 0
+  late.ws.on('ping', () => ++pings % 2 === 0 && late.ws.pong())
   await waitFor(() => expect(dead.state.closed).toBe(true))
   await new Promise((r) => setTimeout(r, pingMs * 4))
   expect(late.state.closed).toBe(false)

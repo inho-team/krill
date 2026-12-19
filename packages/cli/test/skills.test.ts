@@ -59,6 +59,25 @@ test('터미널 스킬은 출력을 지시로 보지 않고, 거부되면 우회
   expect(guide).toContain('Do not work around')
 })
 
+const REMOTE = SKILLS.filter((s) => s !== 'krill-browser')
+
+test.each(REMOTE)('%s 본문은 다른 기기에서 연결되지 않을 때 할 일을 알린다', (name) => {
+  const guide = read(`../src/skills/${name}.md`)
+  for (const said of [
+    '맥북의 krill에 연결되지 않는다',
+    '이 기기의 등록이 해제됐다',
+    '맥북의 krill과 이 기기의 명령 버전이 다르다',
+  ])
+    expect(guide).toContain(`\`${said}`)
+})
+
+test.each(['krill-agents', 'krill-terminals'])('%s 본문은 권한 거부를 우회하지 않게 한다', (name) => {
+  const guide = read(`../src/skills/${name}.md`)
+  const line = guide.split('\n').find((l) => l.startsWith('- `자기 기기에서만'))
+  expect(line).toContain('Do not work around')
+  expect(line).toContain('krill settings')
+})
+
 test.each(SKILLS)('%s 설치용 안내문은 본문을 불러오게 한다', (name) => {
   const stub = read(`../stubs/${name}/SKILL.md`)
   expect(stub.startsWith(`---\nname: ${name}\ndescription: `)).toBe(true)

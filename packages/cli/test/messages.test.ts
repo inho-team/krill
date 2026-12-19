@@ -18,7 +18,7 @@ test('보내기: 요청 ID와 부른 쪽을 함께 보낸다', async () => {
     requestId: REQUEST,
     body: '안녕',
     host: 'mini',
-    from: { me: 'me-1', cwd: '/p/krill/src' },
+    from: { me: 'me-1', here: { cwd: '/p/krill/src', real: '/p/krill/src' } },
   })
   expect(r.out()).toBe(`보냄: 상대의 지금 차례가 끝나면 전달된다.\n기기: mac\n세션: s1\n요청 ID: ${REQUEST}\n`)
 })
@@ -30,7 +30,7 @@ test('시작: 에이전트와 워크트리를 보내고, 자기 ID를 모르면 
   expect(r.calls[0]!.body).toEqual({
     requestId: OTHER,
     body: '안녕',
-    from: { cwd: '/p/krill/src' },
+    from: { here: { cwd: '/p/krill/src', real: '/p/krill/src' } },
     agent: 'claude',
     worktreeId: 'r1::/p/krill',
   })

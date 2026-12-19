@@ -1,10 +1,9 @@
 import { realpath } from 'node:fs'
-import { readFile } from 'node:fs/promises'
-import { dirname, isAbsolute, join, relative, sep } from 'node:path'
 import { promisify } from 'node:util'
 import { OrcaRpcError, UnexpectedOrcaResponse, type OpenAgent } from '@krill/orca-client'
 import {
   CLI_SESSION_STATUSES,
+  type CliHere,
   type CliHost,
   type CliHostReport,
   type CliSession,
@@ -12,12 +11,14 @@ import {
   type CliWorktree,
   type HostSummary,
 } from '@krill/protocol'
+import type { CliCaller } from './cli-caller.js'
+import { contains, depthBelow } from './cli-paths.js'
 import type { HostsService } from './hosts-service.js'
 
 /** 조회하거나 보낼 수 없다. 504는 처리됐는지 모르는 경우다. 문구를 명령이 그대로 보여 준다. */
 export class LookupError extends Error {
   constructor(
-    readonly status: 400 | 404 | 502 | 504,
+    readonly status: 400 | 403 | 404 | 502 | 504,
     message: string,
   ) {
     super(message)
@@ -33,24 +34,6 @@ const HOST_TIMEOUT_MS = 7000
 const realpathNative = promisify(realpath.native)
 /** 링크를 푼 경로. 없는 경로면 받은 그대로. */
 const real = (path: string) => realpathNative(path).catch(() => path)
-
-function contains(parent: string, child: string): boolean {
-  const r = relative(parent, child)
-  return r !== '..' && !r.startsWith(`..${sep}`) && !isAbsolute(r)
-}
-
-/** dir가 git 연결 워크트리의 맨 위인가. submodule과 일반 저장소는 아니다. */
-async function isLinkedWorktree(dir: string): Promise<boolean> {
-  const git = await readFile(join(dir, '.git'), 'utf8').catch(() => '')
-  return /^gitdir: .*[\\/]worktrees[\\/][^\\/]+\s*$/.test(git)
-}
-
-/** root 아래에서 here를 품는 연결 워크트리(root 자신은 빼고). */
-async function linkedBelow(root: string, here: string): Promise<string | undefined> {
-  for (let dir = here; dir !== root && dir !== dirname(dir); dir = dirname(dir))
-    if (await isLinkedWorktree(dir)) return dir
-  return undefined
-}
 
 export type At = { hostId: string; host: string }
 
@@ -72,11 +55,17 @@ export class CliLookup {
     private readonly timeoutMs = HOST_TIMEOUT_MS,
   ) {}
 
-  hosts(): CliHost[] {
+  /** 이 컴퓨터에서 부른 명령. */
+  local(): CliCaller {
+    return { hostId: this.service.summaries().find((h) => h.isLocal)?.id, local: true, everywhere: true }
+  }
+
+  /** isLocal은 명령을 부른 기기다. */
+  hosts(caller: CliCaller): CliHost[] {
     return this.service.summaries().map((h) => ({
       id: h.id,
       name: h.name,
-      isLocal: h.isLocal,
+      isLocal: h.id === caller.hostId,
       state: h.state,
       ...(h.appVersion === undefined ? {} : { appVersion: h.appVersion }),
     }))
@@ -107,20 +96,33 @@ export class CliLookup {
     )
   }
 
-  /** 이 컴퓨터에서 path를 품는 가장 깊은 워크트리. */
-  async current(path: string): Promise<CliWorktree> {
-    const local = this.service.summaries().filter((h) => h.isLocal)
-    if (!local.length) throw new LookupError(404, '이 컴퓨터의 orca가 krill에 연결돼 있지 않다.')
-    const { rows, hosts } = await this.readAll(local, (h) => this.worktreesOf(h))
-    const here = await real(path)
-    const all = await Promise.all(rows.map(async (r) => ({ worktree: r.worktree, root: await real(r.worktree.path) })))
-    const around = all.filter((w) => contains(w.root, here))
-    const depth = Math.max(...around.map((w) => w.root.length))
-    const found = around.filter((w) => w.root.length === depth).map((w) => w.worktree)
+  /** 부른 기기에서 부른 폴더를 품는 가장 깊은 워크트리. */
+  async current(here: CliHere, caller: CliCaller): Promise<CliWorktree> {
+    const mine = this.service.summaries().filter((h) => h.id === caller.hostId)
+    if (!mine.length)
+      throw new LookupError(
+        404,
+        caller.local ? '이 컴퓨터의 orca가 krill에 연결돼 있지 않다.' : '이 기기가 krill에 등록돼 있지 않다.',
+      )
+    const { rows, hosts } = await this.readAll(mine, (h) => this.worktreesOf(h))
+    const all = await Promise.all(
+      rows.map(async ({ worktree }) => {
+        // 다른 기기의 링크는 여기서 풀 수 없다. 대신 부른 폴더의 두 모양을 모두 대본다.
+        const root = caller.local ? await real(worktree.path) : worktree.path
+        const inside = [here.real, here.cwd].find((p) => contains(root, p))
+        return { worktree, root, inside }
+      }),
+    )
+    const around = all.flatMap(({ inside, ...w }) => (inside === undefined ? [] : [{ ...w, inside }]))
+    const longest = Math.max(...around.map((w) => w.root.length))
+    const deepest = around.filter((w) => w.root.length === longest)
+    const found = deepest.map((w) => w.worktree)
     // orca는 일부 워크트리를 목록에서 숨긴다. 그 안에서 부르면 바깥 워크트리를 내 위치로 답하지 않는다.
-    const unlisted = found.length
-      ? await linkedBelow(around.find((w) => w.worktree === found[0])!.root, here)
-      : undefined
+    const top = deepest[0]
+    const unlisted =
+      top && here.linked !== undefined && depthBelow(here.linked, here.real) < depthBelow(top.root, top.inside)
+        ? here.linked
+        : undefined
     if (!found[0] || unlisted) {
       const cut = hosts.filter((h) => h.truncated).map((h) => h.name)
       if (cut.length)
@@ -140,13 +142,17 @@ export class CliLookup {
     return found[0]
   }
 
-  async sessions(q: {
-    host?: string | undefined
-    worktree?: string | undefined
-    status?: CliSession['status'] | undefined
-    me?: string | undefined
-  }): Promise<{ hosts: CliHostReport[]; sessions: CliSession[]; self: string | null }> {
-    const { hosts, rows, self } = await this.details(q.host, q.me)
+  /** me는 caller의 기기에서 찾는다. caller가 없으면 내가 누구인지 모른다. */
+  async sessions(
+    q: {
+      host?: string | undefined
+      worktree?: string | undefined
+      status?: CliSession['status'] | undefined
+      me?: string | undefined
+    },
+    caller?: CliCaller,
+  ): Promise<{ hosts: CliHostReport[]; sessions: CliSession[]; self: string | null }> {
+    const { hosts, rows, self } = await this.details(q.host, q.me, caller)
     return {
       hosts,
       self,
@@ -163,8 +169,9 @@ export class CliLookup {
     id: string,
     host?: string,
     me?: string,
+    caller?: CliCaller,
   ): Promise<{ hosts: CliHostReport[]; sessions: CliSessionDetail[]; self: string | null }> {
-    const { hosts, rows, self } = await this.details(host, me)
+    const { hosts, rows, self } = await this.details(host, me, caller)
     const sessions = rows.filter((s) => s.id === id)
     if (!sessions.length) {
       const missed = hosts.filter((h) => h.error).map((h) => h.name)
@@ -173,13 +180,13 @@ export class CliLookup {
     return { hosts, sessions, self }
   }
 
-  private async details(host?: string, me?: string) {
+  private async details(host?: string, me?: string, caller?: CliCaller) {
     const [r, root] = await Promise.all([
       this.readAll(this.pick(host), async (h) => {
         const { agents, truncated } = await this.service.openAgents(h.id)
         return { rows: agents.map((a) => detail(h, a)), truncated }
       }),
-      this.rootOf(me),
+      this.rootOf(me, caller),
     ])
     return {
       hosts: r.hosts,
@@ -189,14 +196,14 @@ export class CliLookup {
     }
   }
 
-  /** 명령을 부른 세션이 목록에 나오는 ID. 명령은 이 컴퓨터에서만 부른다. */
-  private async rootOf(me: string | undefined): Promise<string | undefined> {
-    const local = this.service.summaries().find((h) => h.isLocal && h.state === 'connected')
-    if (!me || !local) return undefined
+  /** 명령을 부른 세션이 목록에 나오는 ID. 부른 기기에 물어본다. */
+  private async rootOf(me: string | undefined, caller: CliCaller | undefined): Promise<string | undefined> {
+    const host = this.service.summaries().find((h) => h.id === caller?.hostId && h.state === 'connected')
+    if (!me || !host) return undefined
     try {
-      return await this.limit(this.service.agentRoot(local.id, me))
+      return await this.limit(this.service.agentRoot(host.id, me))
     } catch (e) {
-      this.why(local, e)
+      this.why(host, e)
       return undefined
     }
   }

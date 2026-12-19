@@ -48,6 +48,7 @@ async function watch(opts: LauncherOptions, status: LauncherStatus): Promise<voi
   const log = (line: string) => write(`${new Date().toISOString()} launcher: ${line}\n`)
   /** 마지막으로 읽은 제대로 된 값. 파일이 깨지면 이것을 계속 쓴다. */
   let want: Current | undefined
+  /** 바뀌기 직전의 runtime. 앞 버전으로 되돌릴 때 함께 되돌린다. */
   const ranOn = new Map<string, string>()
   let failures = 0
   const read = () => (want = readCurrent(root) ?? want)
@@ -73,7 +74,6 @@ async function watch(opts: LauncherOptions, status: LauncherStatus): Promise<voi
       if (readyAt === undefined && isReady()) {
         readyAt = Date.now()
         status.ready = true
-        ranOn.set(now.app, now.runtime)
       }
       // ready를 보내고 바로 죽는 버전도 있다. 한동안 잘 돌아야 앞 버전을 잊는다.
       if (!settled && !ended && readyAt !== undefined && Date.now() - readyAt >= healthyMs) {
@@ -95,6 +95,7 @@ async function watch(opts: LauncherOptions, status: LauncherStatus): Promise<voi
       next = read()!
     } else log(`${now.app}가 끝났다: ${child.exitCode ?? child.signalCode}`)
     if (!same(next, now)) {
+      ranOn.set(now.app, now.runtime)
       failures = 0
       continue
     }

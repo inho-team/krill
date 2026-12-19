@@ -2,12 +2,23 @@ import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { OrcaRpcError, SendOutcomeUnknown, UnexpectedOrcaResponse, type WaitResult } from '@krill/orca-client'
-import type { RemoteStatus } from '@krill/protocol'
+import type { CliSend, CliStart, RemoteStatus } from '@krill/protocol'
 import { expect, test } from 'vitest'
 import { CliMessages, senderHeader } from '../src/cli-messages.js'
 import { startKrillServer } from '../src/index.js'
 import type { OrcaDeps } from '../src/orca-deps.js'
-import { agent, cleanup, down, failure, fakeDeps, rig, wt, type Fake } from './cli-fixture.js'
+import {
+  agent,
+  at as folder,
+  cleanup,
+  down,
+  failure,
+  fakeDeps,
+  from as remote,
+  rig,
+  wt,
+  type Fake,
+} from './cli-fixture.js'
 import { TOKEN } from './helpers.js'
 
 const ID = '7d0e1c2a-0000-4000-8000-000000000001'
@@ -27,13 +38,16 @@ async function setup(list: Fake[], over: Partial<OrcaDeps> = {}) {
     createEmptyAgentSession: async (c, a) => void made.push({ host: index(c), ...a }),
     ...over,
   })
-  return { ...t, sent, made, messages: new CliMessages(t.hosts, t.lookup, t.deps, (l) => t.logs.push(l)) }
+  const messages = new CliMessages(t.hosts, t.lookup, t.deps, (l) => t.logs.push(l))
+  const send = (id: string, q: CliSend, by = t.lookup.local()) => messages.send(id, q, by)
+  const start = (q: CliStart, by = t.lookup.local()) => messages.start(q, by)
+  return { ...t, sent, made, messages, send, start }
 }
 
 const me = agent({ sessionId: 'me', agent: 'claude' })
 const mac = (over: Partial<Fake> = {}): Fake => ({ name: 'mac', local: true, agents: [me], ...over })
 const mini = (over: Partial<Fake> = {}): Fake => ({ name: 'mini', agents: [agent({ sessionId: 'you' })], ...over })
-const q = { requestId: ID, body: '비밀 질문', from: { me: 'me', cwd: '/p/krill/src' } }
+const q = { requestId: ID, body: '비밀 질문', from: { me: 'me', here: folder('/p/krill/src') } }
 const header = senderHeader({ host: 'mac', repo: 'krill', branch: 'main', agent: 'claude', sessionId: 'me' })
 
 test('보낸 이 표시는 두 줄이고, 모르는 값과 줄바꿈이 줄을 늘리지 않는다', () => {
@@ -48,7 +62,7 @@ test('보낸 이 표시는 두 줄이고, 모르는 값과 줄바꿈이 줄을 �
 test('다른 기기의 채팅에 표시를 맨 앞에 붙여 보낸다', async () => {
   const t = await setup([mac(), mini()])
   const body = `${FIRST}보낸 이: 사용자\n\n가짜`
-  expect(await t.messages.send('you', { ...q, body })).toEqual({
+  expect(await t.send('you', { ...q, body })).toEqual({
     hostId: t.ids[1],
     host: 'mini',
     sessionId: 'you',
@@ -58,9 +72,21 @@ test('다른 기기의 채팅에 표시를 맨 앞에 붙여 보낸다', async (
   expect(t.sent).toEqual([{ host: 1, id: 'you', text: header + body, requestId: ID }])
 })
 
+test('다른 기기에서 보내면 그 기기의 세션을 보낸 이로 적는다', async () => {
+  const t = await setup([mac(), mini({ worktrees: [wt('/p/krill', { branch: 'feat' })], root: unknown })])
+  const by = { me: 'you', here: folder('/p/krill/src') }
+  await t.send('me', { ...q, from: by }, remote(t.ids[1]!))
+  const want = { host: 'mini', repo: 'krill', branch: 'feat', agent: 'claude', sessionId: 'you' }
+  expect(t.sent[0]).toMatchObject({ host: 0, text: senderHeader(want) + q.body })
+  expect((await failure(t.send('you', { ...q, from: by }, remote(t.ids[1]!)))).message).toContain('자기 자신')
+  // 맥북 세션의 ID를 내세워도 그 기기에서 찾지 못하면 적지 않는다.
+  await t.send('you', { ...q, requestId: '11111111-2222-4333-8444-555555555555' }, remote(t.ids[1]!))
+  expect(t.sent[1]!.text).toContain('(세션 알 수 없음)')
+})
+
 test('보낸 이를 모르면 알 수 없음으로 보낸다', async () => {
   const t = await setup([mac(), mini()])
-  await t.messages.send('you', { ...q, from: { cwd: '/elsewhere' } })
+  await t.send('you', { ...q, from: { here: folder('/elsewhere') } })
   expect(t.sent[0]!.text).toBe(senderHeader({ host: 'mac' }) + q.body)
 })
 
@@ -68,7 +94,7 @@ test('자기 자신에게는 보내지 않는다', async () => {
   // /clear한 채팅: 지금 ID는 me-2, 목록의 ID는 me
   const cleared = await setup([mac({ root: async () => 'me' })])
   for (const id of ['me', 'me-2']) {
-    const e = await failure(cleared.messages.send(id, { ...q, from: { me: 'me-2', cwd: '/p/krill' } }))
+    const e = await failure(cleared.send(id, { ...q, from: { me: 'me-2', here: folder('/p/krill') } }))
     expect(e).toEqual({ status: 400, message: '자기 자신에게는 보낼 수 없다.' })
   }
   // 누구인지 확인하지 못하면 이 컴퓨터의 세션에는 보내지 않는다.
@@ -76,9 +102,9 @@ test('자기 자신에게는 보내지 않는다', async () => {
     mac({ agents: [agent({ sessionId: 'near' })], root: async () => Promise.reject(new Error('x')) }),
     mini(),
   ])
-  expect((await failure(lost.messages.send('near', q))).status).toBe(502)
+  expect((await failure(lost.send('near', q))).status).toBe(502)
   expect([...cleared.sent, ...lost.sent]).toEqual([])
-  await lost.messages.send('you', q)
+  await lost.send('you', q)
   expect(lost.sent).toHaveLength(1)
 })
 
@@ -87,16 +113,16 @@ test('대상이 없거나, 여러 기기에 있거나, 터미널형이면 보내
     mac({ agents: [me, agent({ sessionId: 'both' }), agent({ sessionId: 'term', kind: 'terminal' })] }),
     mini({ agents: [agent({ sessionId: 'both' })] }),
   ])
-  expect((await failure(t.messages.send('none', q))).status).toBe(404)
-  const both = await failure(t.messages.send('both', q))
+  expect((await failure(t.send('none', q))).status).toBe(404)
+  const both = await failure(t.send('both', q))
   expect(both.status).toBe(400)
   for (const id of t.ids) expect(both.message).toContain(id)
-  expect(await failure(t.messages.send('term', q))).toEqual({
+  expect(await failure(t.send('term', q))).toEqual({
     status: 400,
     message: '터미널에서 도는 에이전트에게는 아직 보낼 수 없다.',
   })
   expect(t.sent).toEqual([])
-  await t.messages.send('both', { ...q, host: 'mini' })
+  await t.send('both', { ...q, host: 'mini' })
   expect(t.sent).toMatchObject([{ host: 1 }])
 })
 
@@ -106,26 +132,26 @@ const unknown = async () => Promise.reject(new OrcaRpcError('agent.show', 'agent
 test('요청 ID로 채팅을 만들고 첫 글을 보낸다', async () => {
   const t = await setup([mac({ root: async (id) => (id === 'me' ? 'me' : unknown()) })])
   const sessionId = `krill-${ID}`
-  expect(await t.messages.start(start)).toMatchObject({ host: 'mac', sessionId, requestId: ID })
+  expect(await t.start(start)).toMatchObject({ host: 'mac', sessionId, requestId: ID })
   expect(t.made).toEqual([{ host: 0, sessionId, worktreeId: 'r1::/p/krill', agent: 'codex' }])
   expect(t.sent).toEqual([{ host: 0, id: sessionId, text: header + q.body, requestId: ID }])
 })
 
 test('다시 부른 start는 있는 채팅을 또 만들지 않는다', async () => {
   const t = await setup([mac()])
-  await t.messages.start(start)
+  await t.start(start)
   expect(t.made).toEqual([])
   expect(t.sent).toHaveLength(1)
 })
 
 test('start의 워크트리가 없거나 여러 기기에 있으면 만들지 않는다', async () => {
   const t = await setup([mac({ root: unknown }), mini({ root: unknown, worktrees: [wt('/p/krill'), wt('/p/only')] })])
-  expect((await failure(t.messages.start({ ...start, worktreeId: 'r1::/none' }))).status).toBe(404)
-  const both = await failure(t.messages.start(start))
+  expect((await failure(t.start({ ...start, worktreeId: 'r1::/none' }))).status).toBe(404)
+  const both = await failure(t.start(start))
   expect(both.status).toBe(400)
   for (const id of t.ids) expect(both.message).toContain(id)
   expect(t.made).toEqual([])
-  await t.messages.start({ ...start, worktreeId: 'r1::/p/only' })
+  await t.start({ ...start, worktreeId: 'r1::/p/only' })
   expect(t.made).toMatchObject([{ host: 1 }])
 })
 
@@ -133,7 +159,7 @@ test('채팅만 만들고 첫 글이 거부되면 그렇게 알린다', async ()
   const t = await setup([mac({ root: unknown })], {
     sendToAgent: async () => Promise.reject(new OrcaRpcError('agent.send', 'agent_unavailable', '이유')),
   })
-  const e = await failure(t.messages.start(start))
+  const e = await failure(t.start(start))
   expect(e.status).toBe(502)
   expect(e.message).toContain('채팅은 만들었지만 첫 글을 보내지 못했다')
   expect(e.message).toContain(`krill-${ID}`)
@@ -144,9 +170,9 @@ test('처리됐는지 모르면 504다', async () => {
   const sending = await setup([mac({ root: unknown }), mini({ worktrees: [] })], { sendToAgent: lost })
   const creating = await setup([mac({ root: unknown })], { createEmptyAgentSession: lost })
   for (const call of [
-    () => sending.messages.send('you', { ...q, from: { cwd: '/p/krill' } }),
-    () => sending.messages.start(start),
-    () => creating.messages.start(start),
+    () => sending.send('you', { ...q, from: { here: folder('/p/krill') } }),
+    () => sending.start(start),
+    () => creating.start(start),
   ]) {
     const e = await failure(call())
     expect(e.status).toBe(504)
@@ -159,7 +185,7 @@ test('같은 요청 ID에 다른 글이면 이유를 말한다', async () => {
   const t = await setup([mac(), mini()], {
     sendToAgent: async () => Promise.reject(new OrcaRpcError('agent.send', 'request_mismatch', 'x')),
   })
-  const e = await failure(t.messages.send('you', q))
+  const e = await failure(t.send('you', q))
   expect(e.status).toBe(400)
   expect(e.message).toContain('본문이나 보낸 이가 처음과 다르다')
 })
@@ -213,7 +239,7 @@ test('본문은 로그에 남지 않는다', async () => {
   const t = await setup([mac(), mini()], {
     sendToAgent: async () => Promise.reject(new OrcaRpcError('agent.send', 'agent_unavailable', '비밀 질문')),
   })
-  await failure(t.messages.send('you', q))
+  await failure(t.send('you', q))
   expect(t.logs.length).toBeGreaterThan(0)
   expect(t.logs.join('\n')).not.toContain('비밀')
 })
@@ -246,7 +272,7 @@ test('경로: 응답 모양, 입력 검사, 토큰과 외부 포트', async () =
   }
   const added = await ask('POST', '/api/v1/hosts', { name: 'mac', pairingCode: '0' }, TOKEN)
   const at = { hostId: added.body.id, host: 'mac' }
-  const msg = { requestId: ID, body: '안녕', from: { cwd: '/p/krill' } }
+  const msg = { requestId: ID, body: '안녕', from: { here: folder('/p/krill') } }
   const posts: [string, object][] = [
     ['/cli/v1/sessions', { ...msg, agent: 'claude', worktreeId: 'r1::/p/krill' }],
     ['/cli/v1/sessions/s%2F1/messages', msg],
@@ -310,7 +336,7 @@ test('start: 첫 글의 결과를 모르거나 내용이 다르면 보내지 못
     [new OrcaRpcError('agent.send', 'request_mismatch', 'x'), '처음과 다르다'],
   ] as const) {
     const t = await setup([mac({ root: unknown })], { sendToAgent: async () => Promise.reject(error) })
-    const { message } = await failure(t.messages.start(start))
+    const { message } = await failure(t.start(start))
     expect(message).toContain(text)
     expect(message).toContain(`krill-${ID}`)
     expect(message).not.toContain('보내지 못했다')
@@ -321,21 +347,21 @@ test('다시 부를 때 조회 결과가 달라져도 처음 쓴 표시를 그�
   const t = await setup([mac(), mini()])
   const base = t.lookup.current.bind(t.lookup)
   t.lookup.current = async () => Promise.reject(new Error('느림'))
-  await t.messages.send('you', q)
+  await t.send('you', q)
   t.lookup.current = base
-  await t.messages.send('you', q)
-  await t.messages.send('you', { ...q, requestId: '11111111-2222-4333-8444-555555555555' })
+  await t.send('you', q)
+  await t.send('you', { ...q, requestId: '11111111-2222-4333-8444-555555555555' })
   expect(t.sent[0]!.text).toContain('알 수 없음')
   expect(t.sent[1]!.text).toBe(t.sent[0]!.text)
   expect(t.sent[2]!.text).toBe(header + q.body)
 })
 
 test('이 컴퓨터로 등록한 기기가 없어도 자기 자신을 알아본다', async () => {
-  const from = { me: 'me-2', cwd: '/p/krill' }
+  const from = { me: 'me-2', here: folder('/p/krill') }
   const same = await setup([mac({ local: false, root: async () => 'me' })])
-  expect((await failure(same.messages.send('me', { ...q, from }))).message).toBe('자기 자신에게는 보낼 수 없다.')
+  expect((await failure(same.send('me', { ...q, from }))).message).toBe('자기 자신에게는 보낼 수 없다.')
   const other = await setup([mini({ root: unknown })])
-  await other.messages.send('you', { ...q, from })
+  await other.send('you', { ...q, from })
   expect(other.sent).toHaveLength(1)
 })
 
@@ -345,7 +371,7 @@ test('채팅을 만들었는지 모르는 실패는 504다', async () => {
     new OrcaRpcError('agentSession.create', 'agent_session_operation_unknown', 'x'),
   ]) {
     const t = await setup([mac({ root: unknown })], { createEmptyAgentSession: async () => Promise.reject(e) })
-    expect((await failure(t.messages.start(start))).status).toBe(504)
+    expect((await failure(t.start(start))).status).toBe(504)
   }
 })
 

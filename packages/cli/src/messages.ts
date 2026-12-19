@@ -24,6 +24,7 @@ import {
 } from './args.js'
 import { call, CliError, OutcomeUnknown } from './client.js'
 import { print, query } from './lookup.js'
+import { here } from './here.js'
 import type { Io } from './run.js'
 
 const Sent = z.object({ sent: CliSent })
@@ -58,7 +59,7 @@ async function message(values: Common, io: Io): Promise<CliSend> {
     requestId: id,
     body: await bodyText(path, io, '본문이 비어 있어 보내지 않았다.'),
     ...(host === undefined ? {} : { host }),
-    from: { ...(me ? { me } : {}), cwd: io.cwd },
+    from: { ...(me ? { me } : {}), here: await here(io.cwd) },
   }
 }
 
