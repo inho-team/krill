@@ -157,6 +157,8 @@ orca 클라이언트 코드를 가져와 Node로 (1) 맥북 orca 앱(로컬), (2
 ### 이후 묶음(순서는 B1 실사용 뒤 사용자가 정함)
 Windows용 krill 데스크톱, Git·Files 패널, 팀·팀원과 Needs you, 티켓·칸반, 워크플로우, 웹 푸시, Cloudflare 공개, 설정 전체, 브라우저 탭.
 
+- PWA(홈 화면 설치, Tailscale 외부 주소): B4 다음에 한다(사용자 결정 2026-12-19, [B5 PWA 설계](2026-12-19-krill-b5-pwa-design.md)).
+
 ## 8. 저장소 구성(제안)
 
 ```
