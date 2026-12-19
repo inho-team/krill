@@ -198,7 +198,7 @@ console.log(await page.snapshot())
 - 화면용 토큰은 실행 인자 대신 preload IPC로 넘긴다(`61b505b`에서 바뀜).
 - 내 로그인은 메모리에 두고, krill이 쿠키와 localStorage를 krill 전용 키체인 키로 암호화해 파일 하나에 저장한다(`safeStorage`). Electron의 쿠키 암호화 설정은 모든 앱이 같은 이름의 키를 써서 다른 앱의 키와 부딪히므로 쓰지 않는다. 지금의 adhoc 서명에서는 다시 설치한 뒤 처음 읽을 때 macOS 확인 창이 한 번 뜬다. 답하지 않거나 거절해도 krill은 로그인 없이 쓸 수 있고, 저장한 파일은 남는다(3단계).
 - IndexedDB에만 로그인을 두는 사이트는 저장과 공유가 되지 않는다.
-- 일부 사이트는 Electron에서의 로그인을 거절할 수 있다. Chrome인 것처럼 User-Agent를 꾸미지 않고 원인을 보여 준다. orca 문서에 따르면 Google은 Chrome을 흉내 내는 앱을 거절하고 앱 이름만 뺀 Electron 기본값은 받는다. 없는 계정으로는 거절 화면이 나오지 않았다. 실제 계정은 3단계 전에 확인한다.
+- 일부 사이트는 Electron에서의 로그인을 거절할 수 있다. Chrome인 것처럼 User-Agent를 꾸미지 않고 원인을 보여 준다. orca 문서에 따르면 Google은 Chrome을 흉내 내는 앱을 거절하고 앱 이름만 뺀 Electron 기본값은 받는다. 없는 계정으로는 거절 화면이 나오지 않았다. 실제 Google 계정은 사용자가 내 탭에서 직접 로그인해 되는 것을 확인했다(2026-12-19).
 
 ## 8. 화면
 
@@ -242,6 +242,8 @@ console.log(await page.snapshot())
 | **5. 팀원·티켓** | 표시, 메시지, 화면 요소 보내기 | 티켓에서 공간을 열고, 고른 요소를 에이전트가 받아 고친다 |
 
 2단계는 티켓 명령 1단계(`packages/cli`, `cli.json`)가 먼저 있어야 한다. 1단계까지는 에이전트 공간을 만드는 화면이 없으므로 시험 코드로 확인한다. 2단계에서는 승인과 제어권이 아직 없으므로 `--login`, `login`, `handoff`, `wait`, `--keep`을 거절하고, 공간은 0.5초마다 찍은 그림으로 보기만 한다(결과: `docs/analysis/29-browser-agent.md`).
+
+3단계에서 위의 명령을 모두 열었다(결과: `docs/analysis/32-browser-control.md`).
 
 **0단계에서 확인할 것**
 1. 창이 닫혔거나 가려진 `WebContentsView`에서 클릭, 읽기, 화면 캡처, 화면 전송이 되는가. 안 되면 숨은 창에 붙인다.
