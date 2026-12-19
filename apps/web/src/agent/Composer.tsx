@@ -67,6 +67,9 @@ export function Composer(p: Props) {
           }}
           style={{
             resize: 'none',
+            display: 'block',
+            padding: 0,
+            margin: 0,
             border: 'none',
             outline: 'none',
             background: 'transparent',

@@ -163,3 +163,20 @@ test('agentOptions resolves with models', async () => {
   })
   await expect(p).resolves.toMatchObject({ models: [{ id: 'm1' }] })
 })
+
+test('agent tab title follows the session title', async () => {
+  const { fake, store } = await setup()
+  store.startAgent({ hostId: 'h1', worktreeId: 'wt-main' }, 'claude')
+  store.sendAgent(store.get().tabs[0]!.id, 'hello')
+  const create = fake.sent.find((m) => m.type === 'agent.create') as { reqId: string }
+  fake.emit({ v: 1, type: 'agent.created', reqId: create.reqId, hostId: 'h1', sessionId: 's9' })
+  await flush()
+  fake.emit({
+    v: 1,
+    type: 'agents.changed',
+    hostId: 'h1',
+    sessions: [summary({ sessionId: 's9', title: 'hello' })],
+    available: ['claude'],
+  })
+  expect(store.get().tabs[0]).toMatchObject({ title: 'hello' })
+})

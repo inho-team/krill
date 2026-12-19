@@ -109,6 +109,7 @@ export function createKrillStore(client: KrillClient) {
         set({
           agents: { ...state.agents, [m.hostId]: m.sessions },
           agentsAvailable: { ...state.agentsAvailable, [m.hostId]: m.available },
+          tabs: syncAgentTitles(state.tabs, m.hostId, m.sessions),
         })
         break
       case 'agent.created':
@@ -549,6 +550,20 @@ function syncTitles(tabs: Tab[], hostId: string, tree: TreeRepo[]): Tab[] {
       return { ...p, title }
     })
     return { ...tab, panes }
+  })
+  return changed ? next : tabs
+}
+
+/** 에이전트 탭 이름을 orca 세션 제목에 맞춘다(바뀐 탭이 없으면 같은 배열). */
+function syncAgentTitles(tabs: Tab[], hostId: string, sessions: AgentSummary[]): Tab[] {
+  const titles = new Map(sessions.map((x) => [x.sessionId, x.title]))
+  let changed = false
+  const next = tabs.map((tab) => {
+    if (tab.kind !== 'agent' || tab.hostId !== hostId || !tab.sessionId) return tab
+    const title = titles.get(tab.sessionId)
+    if (!title || title === tab.title) return tab
+    changed = true
+    return { ...tab, title }
   })
   return changed ? next : tabs
 }
