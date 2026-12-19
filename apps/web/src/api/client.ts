@@ -88,6 +88,8 @@ export interface KrillClient {
     /** 새로고침. 잠든 탭이면 연다. */
     reload(id: string): Promise<void>
     close(id: string): Promise<void>
+    /** 에이전트 공간을 끝낸다. 페이지와 쿠키가 사라진다. */
+    finishSpace(id: string): Promise<void>
   }
   /** 이 폰의 웹 푸시 구독(기기 쿠키로만, 맥 창에는 없다). */
   push: {
@@ -311,6 +313,7 @@ export function createHttpClient(
       back: (id) => call(page(id, '/back'), { method: 'POST' }),
       reload: (id) => call(page(id, '/reload'), { method: 'POST' }),
       close: (id) => call(page(id), { method: 'DELETE' }),
+      finishSpace: (id) => call(`/api/v1/browser/spaces/${encodeURIComponent(id)}`, { method: 'DELETE' }),
     },
     push: {
       status: () => call('/api/v1/push'),

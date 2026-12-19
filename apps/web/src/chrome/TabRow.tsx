@@ -19,7 +19,11 @@ export function tabTitle(tab: Tab): string {
 }
 
 const tabHost = (tab: Tab) =>
-  tab.kind === 'terminal' ? (tab.panes[0]?.hostId ?? '') : tab.kind === 'browser' ? '' : tab.hostId
+  tab.kind === 'terminal'
+    ? (tab.panes[0]?.hostId ?? '')
+    : tab.kind === 'browser' || tab.kind === 'space'
+      ? ''
+      : tab.hostId
 
 /** 에이전트 탭 점 색: 도움 필요는 빨강, 일하는 중은 강조색, 나머지는 점 없음. */
 export function dotColor(status: AgentStatus | undefined): string | undefined {
@@ -33,7 +37,7 @@ export const TabIcon = ({ tab, size }: { tab: Tab; size: number }) =>
     <AgentIcon size={size} />
   ) : tab.kind === 'file' ? (
     <FileIcon size={size} />
-  ) : tab.kind === 'browser' ? (
+  ) : tab.kind === 'browser' || tab.kind === 'space' ? (
     <GlobeIcon size={size} />
   ) : (
     <TerminalIcon size={size} />

@@ -195,7 +195,12 @@ test('krill 화면이 알린 자리에 놓고, 떼면 정지 화면만 남는다
 
 test('에이전트 페이지는 krill 화면이 놓을 수 없고, 권한 요청은 묻지 않고 거절된다', async () => {
   const space = await agentPage('agentC')
-  expect(await bridge(`(b) => b.capture('${space}-p1')`)).toBe('')
+  // 놓을 수는 없고 보기만 한다.
+  const views = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.contentView.children.length)
+  const before = await views()
+  await bridge(`(b) => b.place('${space}-p1', { x: 0, y: 0, width: 300, height: 300 })`)
+  expect(await bridge<string>(`(b) => b.capture('${space}-p1')`)).toMatch(/^data:image\/jpeg;base64,.{100}/)
+  expect(await views()).toBe(before)
   expect(
     await run(
       'agentC',

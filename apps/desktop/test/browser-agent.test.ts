@@ -360,3 +360,28 @@ test('실행 중인 krill 명령이 죽으면 공간이 바로 풀린다', async
   await expect.poll(async () => (await krill(['browser', 'run', id], '1')).code, { timeout: 5000 }).toBe(0)
   await krill(['browser', 'finish', id])
 })
+
+test('에이전트가 만든 공간을 krill 화면에서 보고 끝낸다', async () => {
+  const s = await space('/form')
+  const win = await app.firstWindow()
+  expect(await win.getByRole('img', { name: '양식' }).count()).toBe(0)
+  await win.getByRole('tab', { name: /에이전트|Agents/ }).click()
+  await win
+    .getByRole('group', { name: /브라우저 공간|Browser spaces/ })
+    .getByText('시험')
+    .click()
+  const pane = win.getByRole('region', { name: '시험' })
+  const img = pane.getByRole('img')
+  await img.waitFor()
+  const size = await img.evaluate((i: HTMLImageElement) => i.naturalWidth / i.naturalHeight)
+  expect(size).toBeCloseTo(1280 / 800, 1)
+  // 조작하면 그림이 바뀌고 누른 자리가 보인다.
+  const before = await img.getAttribute('src')
+  await s.act({ do: 'fill', target: 'loc=role:textbox[name=이름]', text: '보이는 글' })
+  await s.click('loc=role:button[name=저장]')
+  await expect.poll(() => img.getAttribute('src')).not.toBe(before)
+  await pane.locator('[data-point]').waitFor()
+  await pane.getByRole('button', { name: /공간 끝내기|End space/ }).click()
+  await pane.waitFor({ state: 'detached' })
+  expect(await s.send({ page: 'p1', action: { do: 'reload' } })).toHaveProperty('error')
+})

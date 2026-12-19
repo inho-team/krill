@@ -1,4 +1,5 @@
 // 브라우저 페이지를 WebContentsView로 띄운다. 공간·한도·주소 판단은 서버의 BrowserService가 한다.
+import { BROWSER_AGENT_SIZE } from '@krill/protocol'
 import type { BrowserHost, BrowserHostEvents } from '@krill/server'
 import {
   app,
@@ -30,8 +31,6 @@ type Page = {
 }
 export type Rect = { x: number; y: number; width: number; height: number }
 
-/** 에이전트 페이지의 크기. 보이지 않는 창에서도 데스크톱 배치로 그린다. */
-const AGENT_SIZE = { width: 1280, height: 800 }
 /** 묻지 않고 허용하는 것. 사용자가 누른 동작에서만 쓸 수 있고 정보를 내주지 않는다. */
 const SAFE_PERMISSIONS = new Set(['clipboard-sanitized-write', 'pointerLock'])
 /** 사용자가 스스로 멈춘 이동(새 이동으로 바뀜 포함). 오류가 아니다. */
@@ -64,7 +63,7 @@ function markDownloaded(path: string): void {
 export type DesktopBrowserHost = BrowserHost & {
   /** 내 페이지를 krill 창의 자리에 놓는다. null이면 뗀다. */
   place(pageId: unknown, bounds: unknown): void
-  /** 내 페이지의 지금 화면(data URL). 메뉴가 겹칠 때 대신 보여 준다. */
+  /** 페이지의 지금 화면(data URL). 메뉴가 겹친 내 페이지와, 보기만 하는 에이전트 페이지에 쓴다. */
   capture(pageId: unknown): Promise<string>
   /** 놓은 페이지를 모두 뗀다. 페이지는 계속 산다. */
   detachAll(): void
@@ -104,7 +103,7 @@ export function createBrowserHost(opts: {
   const agentStage = (): BrowserWindow => {
     if (stage && !stage.isDestroyed()) return stage
     stage = new BrowserWindow({
-      ...AGENT_SIZE,
+      ...BROWSER_AGENT_SIZE,
       show: false,
       frame: false,
       focusable: false,
@@ -263,7 +262,7 @@ export function createBrowserHost(opts: {
       // 경고 창은 사용자 화면에 띄우지 않고 CDP로 답한다. 빼지 않으면 Electron이 창을 연다.
       view.webContents.removeAllListeners('-run-dialog')
       view.webContents.debugger.attach('1.3')
-      view.setBounds({ x: 0, y: 0, ...AGENT_SIZE })
+      view.setBounds({ x: 0, y: 0, ...BROWSER_AGENT_SIZE })
       agentStage().contentView.addChildView(view)
     }
     watch(page)
@@ -439,8 +438,8 @@ export function createBrowserHost(opts: {
       p.wantsFocus = false
     },
     capture: async (pageId) => {
-      const p = mine(pageId)
-      if (!p) return ''
+      const p = typeof pageId === 'string' ? pages.get(pageId) : undefined
+      if (!p || p.view.webContents.isDestroyed()) return ''
       const image = await p.view.webContents.capturePage().catch(() => undefined)
       return image && !image.isEmpty() ? `data:image/jpeg;base64,${image.toJPEG(85).toString('base64')}` : ''
     },

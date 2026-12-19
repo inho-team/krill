@@ -17,6 +17,9 @@ export type BrowserPage = {
   background?: true
 }
 
+/** 에이전트 페이지의 크기(페이지 좌표). */
+export const BROWSER_AGENT_SIZE = { width: 1280, height: 800 }
+
 /** 에이전트가 만든 공간. 로컬 창에만 보낸다. */
 export type BrowserSpaceView = {
   id: string

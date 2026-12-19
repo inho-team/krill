@@ -115,6 +115,7 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
   )
   const allSessions = useMemo(() => Object.values(agents).flat(), [agents])
   const needsYou = allSessions.filter((s) => s.status === 'attention').length
+  const browserSpaces = useKrill(store, (s) => s.browserSpaces)
   const teams = useKrill(store, (s) => s.teams)
   const members = useKrill(store, (s) => s.members)
   /** 팀원 설정 대화상자: 팀원 id, 새 팀원이면 'new'. */
@@ -270,6 +271,8 @@ export function App({ store, version, renderTab, who, lang = 'en', onLang }: App
               agents={agents}
               teams={teams}
               members={members}
+              spaces={browserSpaces}
+              onSpace={store.openSpace}
               onAttach={store.attachAgent}
               onMember={openMember}
               onEditMember={setEditing}
@@ -621,7 +624,7 @@ function tabMenuItems(store: KrillStore, tab: Tab, t: ReturnType<typeof useI18n>
       { label: t('tabs.openInTerminal'), disabled: !tab.sessionId, run: () => store.openAgentTerminal(tab.id) },
       { label: t('tabs.closeSession'), danger: true, run: () => store.closeAgentSession(tab.id) },
     ]
-  if (tab.kind === 'file' || tab.kind === 'browser') return []
+  if (tab.kind === 'file' || tab.kind === 'browser' || tab.kind === 'space') return []
   const pane = tab.panes.at(-1)
   return pane ? [{ label: t('tabs.closeTerminal'), danger: true, run: () => store.closeTerminal(pane) }] : []
 }
