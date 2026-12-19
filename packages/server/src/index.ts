@@ -9,6 +9,7 @@ import { AgentRelay } from './agent-relay.js'
 import { AgentStatusWatcher } from './agent-status.js'
 import { mountCliRoutes, removeCliConnection, writeCliConnection } from './cli-access.js'
 import { CliLookup } from './cli-lookup.js'
+import { CliMessages } from './cli-messages.js'
 import { HostsService } from './hosts-service.js'
 import { ExternalAccess, mountRemoteRoutes } from './external.js'
 import { createApi, sessionTokenApiAuth } from './http.js'
@@ -236,7 +237,9 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   mountRemoteRoutes(app, external, remote)
   // krill 명령은 화면과 다른 토큰을 쓴다. 정적 파일 처리보다 먼저 붙인다.
   const cliToken = randomBytes(32).toString('hex')
-  mountCliRoutes(app, { token: cliToken, tickets, teams, lookup: new CliLookup(hosts, log) })
+  const lookup = new CliLookup(hosts, log)
+  const messages = new CliMessages(hosts, lookup, deps, log)
+  mountCliRoutes(app, { token: cliToken, tickets, teams, lookup, messages })
   const cloudflare = new CloudflareAccess({
     store,
     ext: external,

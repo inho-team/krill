@@ -8,6 +8,8 @@ export type ApiErrorCode =
   | 'host_disconnected'
   | 'orca_error'
   | 'orca_unexpected_response'
+  /** 요청이 처리됐는지 알 수 없다. 같은 요청 ID로만 다시 부른다. */
+  | 'outcome_unknown'
   | 'pairing_failed'
   | 'internal'
 
