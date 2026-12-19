@@ -1,4 +1,5 @@
 import { _electron as electron, type ElectronApplication } from '@playwright/test'
+import { spawn } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -298,4 +299,64 @@ test('공간 네 개가 동시에 움직여도 서로 섞이지 않는다', asyn
   }
   await Promise.all(all.map((s) => s.close()))
   await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1)
+})
+
+/** 설치된 명령과 같은 방법으로(앱의 Electron을 Node로) krill을 실행한다. */
+async function krill(argv: string[], script = '') {
+  const bin = await app.evaluate(() => process.execPath)
+  const child = spawn(bin, [fileURLToPath(new URL('../out/cli/krill.mjs', import.meta.url)), ...argv], {
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', KRILL_USER_DATA: userData },
+    cwd: userData,
+  })
+  let out = ''
+  let err = ''
+  child.stdout.on('data', (d) => (out += d))
+  child.stderr.on('data', (d) => (err += d))
+  child.stdin.end(script)
+  const code = await new Promise((done) => child.on('close', done))
+  return { code, out, err }
+}
+
+test('krill 명령 둘이 각자의 공간에서 동시에 양식을 저장한다', async () => {
+  const job = async (who: string) => {
+    const made = await krill(['browser', 'create', '--name', who])
+    expect(made).toMatchObject({ code: 0, err: '' })
+    const id = /sp_\S+/.exec(made.out)![0]
+    const ran = await krill(
+      ['browser', 'run', id],
+      `const { basename } = await import('node:path')
+const page = await space.newPage('${site.url}/form')
+const ref = /textbox "이름".*\\[ref=(\\d+)\\]/.exec(await page.snapshot())[1]
+await page.fill('@' + ref, '${who}')
+await page.click('loc=role:button[name=저장]')
+await page.waitForText('저장했습니다')
+console.log(basename(await page.screenshot({ path: '${who}.png' })), await page.evaluate((q) => document.querySelector(q).textContent, '#out'))`,
+    )
+    expect(ran.err).toBe('')
+    expect(ran.code).toBe(0)
+    expect(ran.out).toContain(`${who}.png 저장했습니다 [["name","${who}"]`)
+    expect(ran.out).toContain(`[${id} "${who}" agent: p1 `)
+    // 다음 실행에서 같은 페이지를 이어 쓴다.
+    const again = await krill(
+      ['browser', 'run', id],
+      `console.log(await space.page('p1').evaluate('document.forms[0].name.value'))`,
+    )
+    expect(again.out.split('\n')[0]).toBe(who)
+    expect(await krill(['browser', 'finish', id])).toMatchObject({ code: 0, out: `끝냄: ${id}\n` })
+  }
+  await Promise.all([job('하나'), job('둘')])
+})
+
+test('실행 중인 krill 명령이 죽으면 공간이 바로 풀린다', async () => {
+  const id = /sp_\S+/.exec((await krill(['browser', 'create', '--name', '죽음'])).out)![0]
+  const bin = await app.evaluate(() => process.execPath)
+  const child = spawn(bin, [fileURLToPath(new URL('../out/cli/krill.mjs', import.meta.url)), 'browser', 'run', id], {
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', KRILL_USER_DATA: userData },
+  })
+  child.stdin.end(`console.log('시작'); await new Promise((r) => setTimeout(r, 60_000))`)
+  await new Promise((ok) => child.stdout.once('data', ok))
+  expect((await krill(['browser', 'run', id], '1')).err).toContain('실행 중')
+  child.kill('SIGKILL')
+  await expect.poll(async () => (await krill(['browser', 'run', id], '1')).code, { timeout: 5000 }).toBe(0)
+  await krill(['browser', 'finish', id])
 })

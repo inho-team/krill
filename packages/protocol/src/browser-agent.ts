@@ -79,6 +79,10 @@ export const CliBrowserSpace = z.object({
   pages: z.array(CliBrowserPage),
 })
 export type CliBrowserSpace = z.infer<typeof CliBrowserSpace>
+/** 실행을 연 응답의 첫 줄. 연결이 살아 있는 동안이 실행이다. */
+export const CliBrowserRun = z.object({ runId: z.string(), space: CliBrowserSpace })
+export type CliBrowserRun = z.infer<typeof CliBrowserRun>
+
 export const CliBrowserResult = z.object({
   /** 연 페이지의 이름(open). */
   page: z.string().optional(),

@@ -10,6 +10,7 @@ import {
 } from '@krill/protocol'
 import * as z from 'zod'
 import { args, bodyText, flat, HelpAsked, json, text, UsageError } from './args.js'
+import { browser } from './browser.js'
 import { call, CliError } from './client.js'
 import { host, session, worktree } from './lookup.js'
 import { read, send, start, wait } from './messages.js'
@@ -44,6 +45,10 @@ const USAGE = `사용법:
   krill session send <세션 ID> --body-file 파일|- [--host 기기] [--retry 요청ID] [--json]
   krill session wait <요청 ID> [--timeout 초] [--host 기기] [--json]
   krill session read <세션 ID> [--limit 개수] [--host 기기] [--json]
+  krill browser create --name "이름" [--ticket KRL-12] [--json]
+  krill browser list [--ticket KRL-12] [--json]
+  krill browser run <공간> [--file 파일|-]
+  krill browser finish <공간> [--json]
   krill skills list
   krill skills get <이름>
 `
@@ -73,7 +78,7 @@ function status(s: string | undefined): TicketStatus | undefined {
   return found
 }
 
-function key(s: string): string {
+export function key(s: string): string {
   const n = parseTicketKey(s)
   if (n === undefined) throw new UsageError(`티켓 키가 아니다: ${s}`)
   return `${TICKET_KEY_PREFIX}-${n}`
@@ -142,6 +147,7 @@ export async function run(argv: string[], io: Io): Promise<0 | 1 | 2> {
     if (isHelp(group) || isHelp(command)) throw new HelpAsked()
     const message = group === 'session' ? MESSAGES.get(command ?? '') : undefined
     if (message) return await message(rest, io)
+    if (group === 'browser') return await browser(command, rest, io)
     if (group === 'ticket') await ticket(command, rest, io)
     else if (group === 'host') await host(command, rest, io)
     else if (group === 'worktree') await worktree(command, rest, io)

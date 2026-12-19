@@ -1,5 +1,5 @@
 import { ActionError } from '@krill/browser'
-import { CliBrowserAct, CliBrowserCreate, type ApiError } from '@krill/protocol'
+import { CliBrowserAct, CliBrowserCreate, type ApiError, type CliBrowserRun } from '@krill/protocol'
 import type { Context, Hono } from 'hono'
 import * as z from 'zod'
 import { ko } from 'zod/locales'
@@ -58,6 +58,7 @@ export function mountBrowserCliRoutes(cli: Hono, agents: BrowserAgents): void {
       return reply(c, () => Promise.reject(e))
     }
     const { id, end } = run
+    const first: CliBrowserRun = { runId: id, space: agents.space(run.spaceId) }
     let beat: NodeJS.Timeout | undefined
     const stop = () => {
       clearInterval(beat)
@@ -66,7 +67,7 @@ export function mountBrowserCliRoutes(cli: Hono, agents: BrowserAgents): void {
     const text = new TextEncoder()
     const body = new ReadableStream<Uint8Array>({
       start: (out) => {
-        out.enqueue(text.encode(`${JSON.stringify({ runId: id })}\n`))
+        out.enqueue(text.encode(`${JSON.stringify(first)}\n`))
         beat = setInterval(() => out.enqueue(text.encode('\n')), BEAT_MS)
       },
       cancel: stop,
