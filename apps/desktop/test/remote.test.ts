@@ -1,0 +1,34 @@
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, test } from 'vitest'
+import { isRemoteMode, loadRemote, normalizeServerUrl, saveRemote } from '../src/remote.js'
+
+test('Windows나 KRILL_REMOTE=1이면 원격 모드', () => {
+  expect(isRemoteMode('win32', {})).toBe(true)
+  expect(isRemoteMode('darwin', {})).toBe(false)
+  expect(isRemoteMode('darwin', { KRILL_REMOTE: '1' })).toBe(true)
+})
+
+test('주소는 https만, 시험용 localhost만 http를 받는다', () => {
+  expect(normalizeServerUrl('mac.tail1.ts.net:47843')).toEqual({ url: 'https://mac.tail1.ts.net:47843' })
+  expect(normalizeServerUrl(' https://mac.tail1.ts.net:47843/pair?code=x ')).toEqual({
+    url: 'https://mac.tail1.ts.net:47843',
+  })
+  expect(normalizeServerUrl('http://127.0.0.1:47801')).toEqual({ url: 'http://127.0.0.1:47801' })
+  expect(normalizeServerUrl('http://localhost:47801')).toEqual({ url: 'http://localhost:47801' })
+  expect(normalizeServerUrl('http://mac.tail1.ts.net:47843')).toHaveProperty('error')
+  expect(normalizeServerUrl('file:///etc/passwd')).toHaveProperty('error')
+  expect(normalizeServerUrl('')).toHaveProperty('error')
+  expect(normalizeServerUrl('not a url at all')).toHaveProperty('error')
+})
+
+test('저장한 주소를 다시 읽고, 깨진 파일은 없는 것으로 본다', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'krill-remote-'))
+  const file = join(dir, 'remote.json')
+  expect(loadRemote(file)).toBeUndefined()
+  saveRemote(file, 'https://mac.tail1.ts.net:47843')
+  expect(loadRemote(file)).toBe('https://mac.tail1.ts.net:47843')
+  saveRemote(file, undefined)
+  expect(loadRemote(file)).toBeUndefined()
+})

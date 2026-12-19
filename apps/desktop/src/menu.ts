@@ -2,7 +2,7 @@ import { app, Menu, type MenuItemConstructorOptions } from 'electron'
 import type { DesktopCommand } from './commands.js'
 
 /** 앱 메뉴. ⌃` 는 화면이 직접 받는다(메뉴 단축키로 잡으면 화면 keydown까지 안 간다). */
-export function buildMenu(send: (cmd: DesktopCommand) => void, ko: boolean): Menu {
+export function buildMenu(send: (cmd: DesktopCommand) => void, ko: boolean, changeServer?: () => void): Menu {
   const L = (k: string, e: string) => (ko ? k : e)
   const template: MenuItemConstructorOptions[] = [
     {
@@ -11,6 +11,8 @@ export function buildMenu(send: (cmd: DesktopCommand) => void, ko: boolean): Men
         { role: 'about' },
         { type: 'separator' },
         { label: L('설정…', 'Settings…'), accelerator: 'CmdOrCtrl+,', click: () => send('settings') },
+        // 원격 데스크톱: 붙을 맥북 krill 주소를 바꾼다.
+        ...(changeServer ? [{ label: L('krill 서버 바꾸기…', 'Change krill Server…'), click: changeServer }] : []),
         { type: 'separator' },
         { role: 'hide' },
         { role: 'hideOthers' },

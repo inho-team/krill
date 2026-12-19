@@ -8,7 +8,9 @@ export function createTray(opts: {
   ko: boolean
   open(): void
   quit(): void
-  hosts(): Promise<TrayHost[]>
+  /** 없으면 기기 목록을 보이지 않는다(원격 데스크톱). */
+  hosts?: () => Promise<TrayHost[]>
+  changeServer?: () => void
 }): { destroy(): void } {
   const tray = new Tray(nativeImage.createFromPath(opts.iconPath))
   tray.setToolTip('krill')
@@ -23,25 +25,32 @@ export function createTray(opts: {
     tray.setContextMenu(
       Menu.buildFromTemplate([
         { label: L('krill 열기', 'Open krill'), click: opts.open },
+        ...(opts.changeServer
+          ? [{ label: L('krill 서버 바꾸기…', 'Change krill Server…'), click: opts.changeServer }]
+          : []),
         { type: 'separator' },
-        ...(hosts.length === 0
-          ? [{ label: L('연결한 기기 없음', 'No devices'), enabled: false }]
-          : hosts.map((h) => ({
-              label: `${h.state === 'connected' ? '●' : '○'} ${h.name} — ${stateLabel(h.state)}`,
-              enabled: false,
-            }))),
-        { type: 'separator' },
+        ...(!opts.hosts
+          ? []
+          : hosts.length === 0
+            ? [{ label: L('연결한 기기 없음', 'No devices'), enabled: false }]
+            : hosts.map((h) => ({
+                label: `${h.state === 'connected' ? '●' : '○'} ${h.name} — ${stateLabel(h.state)}`,
+                enabled: false,
+              }))),
+        ...(opts.hosts ? [{ type: 'separator' as const }] : []),
         { label: L('종료', 'Quit'), click: opts.quit },
       ]),
     )
+  const list = opts.hosts
   const refresh = () =>
-    opts
-      .hosts()
-      .then(render)
-      .catch(() => render([]))
+    list
+      ? list()
+          .then(render)
+          .catch(() => render([]))
+      : undefined
   render([])
   void refresh()
-  const timer = setInterval(() => void refresh(), 5000)
+  const timer = list ? setInterval(() => void refresh(), 5000) : undefined
   return {
     destroy() {
       clearInterval(timer)
