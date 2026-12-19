@@ -14,11 +14,21 @@ export const terminalClientMessages = [
     worktreeId: z.string(),
     title: z.string().optional(),
   }),
-  z.object({ v: z.literal(1), type: z.literal('terminal.attach'), reqId: z.string(), ...Ref, ...Size }),
+  z.object({
+    v: z.literal(1),
+    type: z.literal('terminal.attach'),
+    reqId: z.string(),
+    ...Ref,
+    ...Size,
+    /** 폰 화면이 붙는다. 서버가 터미널을 이 크기(폰 크기)로 맞춘다. */
+    phone: z.literal(true).optional(),
+  }),
   z.object({ v: z.literal(1), type: z.literal('terminal.input'), ...Ref, data: z.string().max(1_000_000) }),
   z.object({ v: z.literal(1), type: z.literal('terminal.resize'), ...Ref, ...Size }),
   z.object({ v: z.literal(1), type: z.literal('terminal.detach'), ...Ref }),
   z.object({ v: z.literal(1), type: z.literal('terminal.close'), ...Ref }),
+  /** 데스크톱 Restore 버튼: 폰 크기를 바로 되돌린다. */
+  z.object({ v: z.literal(1), type: z.literal('terminal.restore'), ...Ref }),
 ] as const
 
 /** 서버 → 화면(터미널·기기) */
@@ -35,6 +45,17 @@ export type TerminalServerMessage =
     }
   | { v: 1; type: 'terminal.data'; hostId: string; terminalId: string; data: string }
   | { v: 1; type: 'terminal.ended'; hostId: string; terminalId: string; reason: string }
+  | {
+      v: 1
+      type: 'terminal.fit'
+      hostId: string
+      terminalId: string
+      mode: 'phone' | 'desktop'
+      cols?: number
+      rows?: number
+      /** 폰이 떠난 뒤 복원 예정 시각(ms). 없으면 폰이 보고 있거나 폰 크기를 유지한다. */
+      restoreAt?: number
+    }
   | { v: 1; type: 'hosts.changed'; hosts: z.infer<typeof HostSummary>[] }
   | { v: 1; type: 'tree.changed'; hostId: string }
   | { v: 1; type: 'error'; reqId?: string; code: string; message: string; orcaMethod?: string }
