@@ -147,7 +147,8 @@ export class WorkflowEngine {
           a.saw = true
           a.waiting = true
           l.run.steps[id] = 'waiting'
-        } else if (a.saw) {
+        } else if (a.saw && st === 'idle') {
+          // 목록에서 잠깐 빠지거나(undefined) unknown인 것은 끝이 아니다. 사라진 세션은 제한 시간이 닫는다.
           this.complete(l, id)
           changed = true
         }
