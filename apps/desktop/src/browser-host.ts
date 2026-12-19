@@ -583,7 +583,7 @@ export function createBrowserHost(opts: {
       sessions.delete(spaceId)
       taken.delete(spaceId)
       origins.delete(spaceId)
-      for (const k of [...answers.keys()]) if (k.startsWith(`${spaceId} `)) answers.delete(k)
+      for (const k of answers.keys()) if (k.startsWith(`${spaceId} `)) answers.delete(k)
       for (const item of known?.items ?? []) item.cancel()
       rmSync(join(opts.downloadsDir, spaceId), { recursive: true, force: true })
       if (known) await Promise.all([known.ses.clearStorageData(), known.ses.clearCache()])

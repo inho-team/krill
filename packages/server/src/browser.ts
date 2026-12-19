@@ -203,7 +203,7 @@ export class BrowserService extends EventEmitter {
     const space = this.agentSpace(spaceId)
     space.control = who
     this.host().control(spaceId, who)
-    if (who === 'user') for (const p of [...space.pages.values()]) if (p.sleeping) this.wake(space, p)
+    if (who === 'user') for (const p of space.pages.values()) if (p.sleeping) this.wake(space, p)
   }
 
   copyLogin(from: string, to: string, site: string): Promise<number> {

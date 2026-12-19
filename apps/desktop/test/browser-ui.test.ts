@@ -34,14 +34,21 @@ afterAll(async () => {
   rmSync(userData, { recursive: true, force: true, maxRetries: 5 })
 }, 20_000)
 
+/** KRILL_SHOTS를 주면 화면을 그 폴더에 남긴다. 커밋하지 않는다. */
+const shot = async (name: string) => {
+  if (process.env.KRILL_SHOTS) await win.screenshot({ path: join(process.env.KRILL_SHOTS, `${name}.png`) })
+}
 const address = () => win.locator('[data-active-pane] form input')
 /** 창에 놓인 페이지(제목과 자리). */
 const placed = () =>
   app.evaluate(({ BrowserWindow }) =>
-    BrowserWindow.getAllWindows()[0]!.contentView.children.flatMap((v) => {
-      const wc = (v as Electron.WebContentsView).webContents
-      return wc ? [{ title: wc.getTitle(), ...v.getBounds() }] : []
-    }),
+    // 에이전트 페이지를 두는 투명 창은 뺀다.
+    BrowserWindow.getAllWindows()
+      .find((w) => w.getTitle() !== 'krill browser')!
+      .contentView.children.flatMap((v) => {
+        const wc = (v as Electron.WebContentsView).webContents
+        return wc ? [{ title: wc.getTitle(), ...v.getBounds() }] : []
+      }),
   )
 const area = () =>
   win.locator('[data-active-pane] [data-rect=page]').evaluate((e) => {
@@ -109,6 +116,47 @@ test('느린 페이지도 바로 주소와 읽는 중을 보이고, ⌘R은 kril
   await expect.poll(() => site.hits.filter((h) => h === '/slow').length).toBe(2)
   expect(await win.evaluate(() => (window as unknown as { mark?: number }).mark)).toBe(1)
   await command(/Close Tab|탭 닫기/)
+  await expect.poll(async () => (await placed()).map((p) => p.title)).toEqual(['hello'])
+})
+
+test('에이전트 공간을 화면에서 가져와 조작하고 돌려준다', async () => {
+  const id = await app.evaluate(async (_e, url) => {
+    const { krillAgents: agents } = globalThis
+    const { id } = agents.create({ name: 'Check sign-in', login: 'example.com' })
+    await agents.answer(id, globalThis.krillBrowser.snapshot().spaces[0]!.ask!.id, true)
+    await agents.wait(id, 0, new AbortController().signal)
+    const run = agents.start(id)
+    await agents.act(run.id, { open: url })
+    run.end()
+    agents.login(id, '127.0.0.1')
+    return id
+  }, `${site.url}/login?as=agent`)
+  await win.getByRole('tab', { name: /^Agents/ }).click()
+  await win.getByRole('group', { name: 'Browser spaces' }).getByText('Check sign-in').click()
+  const pane = win.getByRole('region', { name: 'Check sign-in' })
+  const state = () => app.evaluate(() => globalThis.krillBrowser.snapshot().spaces[0]?.state)
+  await shot('card')
+  await pane
+    .getByRole('group', { name: /127\.0\.0\.1/ })
+    .getByRole('button', { name: 'Allow this time' })
+    .click()
+  await expect.poll(state).toBe('agent')
+  expect(await placed()).toEqual([])
+  await pane.getByRole('button', { name: 'Take over' }).click()
+  await expect.poll(async () => (await placed()).map((p) => p.title)).toEqual(['login'])
+  expect(await placed()).toMatchObject([await area()])
+  await shot('mine')
+  await address().fill(`${site.url}/?t=moved`)
+  await address().press('Enter')
+  await expect.poll(async () => (await placed()).map((p) => p.title)).toEqual(['moved'])
+  await pane.getByRole('button', { name: /^Give back/ }).click()
+  await expect.poll(placed).toEqual([])
+  await expect.poll(state).toBe('agent')
+  await app.evaluate((_e, i) => globalThis.krillAgents.handoff(i, 'Please enter the code'), id)
+  await pane.getByText('Please enter the code').waitFor()
+  await shot('handoff')
+  await pane.getByRole('button', { name: 'End space' }).click()
+  await expect.poll(state).toBeUndefined()
   await expect.poll(async () => (await placed()).map((p) => p.title)).toEqual(['hello'])
 })
 

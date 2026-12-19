@@ -335,7 +335,7 @@ export class BrowserAgents {
   }
 
   private wakeWaiters(s: Space): void {
-    for (const done of [...s.waiters]) done()
+    for (const done of s.waiters) done()
   }
 
   private request(s: Space, ask: Request, answer?: Ask['answer']): void {
@@ -559,7 +559,11 @@ export class BrowserAgents {
 }
 
 const common = ({ id, name, ticket }: Meta) => ({ id, name, ...(ticket ? { ticket } : {}) })
-const plain = ({ answer: _, ...ask }: Ask): BrowserAsk => ask
+const plain = (ask: Ask): BrowserAsk => {
+  const { answer, ...rest } = ask
+  void answer
+  return rest
+}
 const blocked = (s: Space) =>
   s.state === 'user'
     ? new ActionError(

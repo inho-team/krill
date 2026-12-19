@@ -69,6 +69,7 @@ export const space: CliBrowserSpace = {
 export function replyFor(url: string, hasBody = false): unknown {
   const { pathname } = new URL(url, 'http://x')
   if (pathname.endsWith('/browser/spaces')) return hasBody ? { space } : { spaces: [space] }
+  if (/\/browser\/.*\/(login|handoff|wait)$/.test(pathname)) return { space }
   if (pathname.endsWith('/finish')) return { ok: true }
   if (pathname.endsWith('/runs')) return { runId: 'run_1', space }
   if (pathname.endsWith('/actions')) return { page: 'p1', receipt: { value: 'page "요금제"' }, space }

@@ -42,7 +42,7 @@ test.each(SKILLS)('%s 본문에 나온 명령은 모두 실제로 받는다', as
         r.io,
       ),
       `${line}\n${r.err()}`,
-    ).toBe(0)
+    ).toBe(/^krill browser (login|handoff) /.test(line) ? 3 : 0)
   }
 })
 

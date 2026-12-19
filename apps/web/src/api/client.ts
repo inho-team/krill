@@ -90,6 +90,14 @@ export interface KrillClient {
     close(id: string): Promise<void>
     /** 에이전트 공간을 끝낸다. 페이지와 쿠키가 사라진다. */
     finishSpace(id: string): Promise<void>
+    /** 에이전트 공간을 가져와 직접 조작한다. */
+    takeSpace(id: string): Promise<void>
+    /** 돌려준다. saveSite면 그 사이트의 로그인을 내 브라우저에 저장한다. */
+    returnSpace(id: string, saveSite?: string): Promise<void>
+    /** 화면에서 본 요청에 답한다. */
+    answerSpace(id: string, ask: string, allow: boolean): Promise<void>
+    /** 열지 못한 로그인을 지우고 새로 저장하기 시작한다. */
+    resetLogin(): Promise<void>
   }
   /** 이 폰의 웹 푸시 구독(기기 쿠키로만, 맥 창에는 없다). */
   push: {
@@ -253,6 +261,7 @@ export function createHttpClient(
 
   const q = (params: Record<string, string>) => new URLSearchParams(params).toString()
   const page = (id: string, action = '') => `/api/v1/browser/pages/${encodeURIComponent(id)}${action}`
+  const space = (id: string, action = '') => `/api/v1/browser/spaces/${encodeURIComponent(id)}${action}`
   const host = (id: string) => `/api/v1/hosts/${encodeURIComponent(id)}`
 
   return {
@@ -313,7 +322,13 @@ export function createHttpClient(
       back: (id) => call(page(id, '/back'), { method: 'POST' }),
       reload: (id) => call(page(id, '/reload'), { method: 'POST' }),
       close: (id) => call(page(id), { method: 'DELETE' }),
-      finishSpace: (id) => call(`/api/v1/browser/spaces/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+      finishSpace: (id) => call(space(id), { method: 'DELETE' }),
+      takeSpace: (id) => call(space(id, '/take'), { method: 'POST' }),
+      returnSpace: (id, saveSite) =>
+        call(space(id, '/return'), { method: 'POST', body: JSON.stringify(saveSite ? { saveSite } : {}) }),
+      answerSpace: (id, ask, allow) =>
+        call(space(id, '/answer'), { method: 'POST', body: JSON.stringify({ ask, allow }) }),
+      resetLogin: () => call('/api/v1/browser/login/reset', { method: 'POST' }),
     },
     push: {
       status: () => call('/api/v1/push'),

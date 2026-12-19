@@ -16,6 +16,8 @@ beforeEach(() => {
 })
 afterEach(() => {
   removeBridge()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
   vi.useRealTimers()
 })
 const wait = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms))
@@ -166,4 +168,171 @@ test('⌘R은 공간 탭을 보는 동안 krill 화면을 다시 읽지 않는�
   const reload = vi.fn()
   reloadActive(store, reload)
   expect(reload).not.toHaveBeenCalled()
+})
+
+const pane = () => screen.getByRole('region', { name: '요금제 조사' })
+const button = (name: string | RegExp) => within(pane()).getByRole('button', { name })
+/** 사용자가 조작하는 공간. 자리 크기는 jsdom에서 0이라 정해 준다. */
+const mine = (over: Partial<BrowserSpaceView> = {}) =>
+  space({ state: 'user', running: false, who: '서하', pages: [page(1, { site: 'site1.example' })], ...over })
+const stubArea = () => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    const r = { page: [10, 100, 600, 400], notices: [300, 450, 360, 60] }[this.dataset.rect ?? ''] ?? [0, 0, 0, 0]
+    const [x, y, width, height] = r as [number, number, number, number]
+    return { x, y, width, height, left: x, top: y, right: x + width, bottom: y + height } as DOMRect
+  })
+}
+
+test('가져오면 페이지를 칸에 놓고, 돌려주면 다시 보기만 한다', async () => {
+  stubArea()
+  const { fake, push, open } = await rig([space({ who: '서하' })])
+  await open()
+  fireEvent.click(button('가져오기'))
+  await wait()
+  expect(fake.browserCalls).toEqual(['take sp_a-1'])
+  bridge.length = 0
+  push(mine())
+  await wait(1000)
+  expect(within(pane()).getByText('내가 조작 중')).toBeTruthy()
+  expect(bridge).toEqual(['place sp_a-1-p1 10,100 600x400'])
+  fireEvent.click(button('서하에게 돌려주기'))
+  await wait()
+  expect(fake.browserCalls.at(-1)).toBe('return sp_a-1')
+  push(space({ who: '서하' }))
+  await wait()
+  expect(bridge).toContain('detach sp_a-1-p1')
+  expect(bridge.at(-1)).toBe('capture sp_a-1-p1')
+})
+
+test('가져온 공간에서는 주소로 옮기고 새로고침할 수 있다', async () => {
+  stubArea()
+  const { fake, open } = await rig([mine()])
+  await open()
+  const address = within(pane()).getByRole('textbox', { name: '주소' }) as HTMLInputElement
+  expect(address.value).toBe('https://site1.example/a')
+  fireEvent.change(address, { target: { value: 'site2.example' } })
+  fireEvent.submit(address)
+  fireEvent.click(button('새로고침'))
+  await wait()
+  expect(fake.browserCalls).toEqual(['navigate sp_a-1-p1 site2.example', 'reload sp_a-1-p1'])
+})
+
+test('로그인 저장은 꺼진 채로 시작하고, 켠 때만 그 사이트를 저장한다', async () => {
+  stubArea()
+  const { fake, push, open } = await rig([mine()])
+  await open()
+  const box = () => within(pane()).getByRole('checkbox', { name: /site1\.example 로그인/ }) as HTMLInputElement
+  expect(box().checked).toBe(false)
+  fireEvent.click(box())
+  // 다른 사이트에는 고른 것을 쓰지 않는다.
+  push(mine({ pages: [page(1, { site: 'other.example' })] }))
+  expect((within(pane()).getByRole('checkbox') as HTMLInputElement).checked).toBe(false)
+  // 로그인하느라 다른 사이트에 다녀와도 처음 고른 것은 남는다.
+  push(mine())
+  expect(box().checked).toBe(true)
+  fireEvent.click(button('서하에게 돌려주기'))
+  await wait()
+  expect(fake.browserCalls).toEqual(['return sp_a-1 site1.example'])
+})
+
+test('가져온 공간에서 열린 새 창으로 옮겨 간다', async () => {
+  stubArea()
+  const { push, open } = await rig([mine()])
+  await open()
+  push(mine({ pages: [page(1), page(2, { openerId: 'sp_a-1-p1' })] }))
+  await wait()
+  expect(bridge.at(-1)).toBe('place sp_a-1-p2 10,100 600x400')
+  push(mine({ pages: [page(1)] }))
+  await wait()
+  expect(bridge.at(-1)).toBe('place sp_a-1-p1 10,100 600x400')
+})
+
+test('보기만 할 때 페이지를 누르면 가져오기를 안내한다', async () => {
+  const { open } = await rig()
+  await open()
+  expect(within(pane()).queryByRole('status')).toBeNull()
+  fireEvent.click(screen.getByRole('img', { name: '페이지 1' }))
+  expect(within(pane()).getByRole('status').textContent).toMatch(/가져오기/)
+  await wait(5000)
+  expect(within(pane()).queryByRole('status')).toBeNull()
+})
+
+test('로그인 승인 카드는 무엇을 누구에게 허용하는지 보이고, 본 요청에만 답한다', async () => {
+  const { fake, push, open } = await rig([
+    space({
+      state: 'waiting',
+      running: false,
+      who: '서하',
+      ticket: 'KRL-12',
+      ask: { id: 'a1', kind: 'login', site: 'example.com' },
+    }),
+  ])
+  await open()
+  const card = screen.getByRole('group', { name: /example\.com 로그인/ })
+  for (const text of [/요금제 조사/, /서하/, /KRL-12/, /하위 주소/]) expect(card.textContent).toMatch(text)
+  expect(within(card).queryByText(/항상/)).toBeNull()
+  fireEvent.click(within(card).getByRole('button', { name: '이번만 허용' }))
+  await wait()
+  expect(fake.browserCalls).toEqual(['answer sp_a-1 a1 true'])
+  push(space({ state: 'waiting', running: false, ask: { id: 'a2', kind: 'login', site: 'bank.example' } }))
+  fireEvent.click(within(screen.getByRole('group', { name: /bank\.example/ })).getByRole('button', { name: '거절' }))
+  await wait()
+  expect(fake.browserCalls.at(-1)).toBe('answer sp_a-1 a2 false')
+})
+
+test('넘겨받은 일은 이유를 보이고 이어받거나 거절한다', async () => {
+  const { fake, open } = await rig([
+    space({
+      state: 'waiting',
+      running: false,
+      who: '서하',
+      ask: { id: 'a1', kind: 'handoff', reason: '인증 번호를 입력해 주세요' },
+    }),
+  ])
+  await open()
+  const card = screen.getByRole('group', { name: /서하.*부탁/ })
+  expect(within(card).getByText('인증 번호를 입력해 주세요')).toBeTruthy()
+  fireEvent.click(within(card).getByRole('button', { name: '이어받기' }))
+  await wait()
+  expect(fake.browserCalls).toEqual(['take sp_a-1'])
+})
+
+test('목록에서 답이 필요한 공간이 맨 위에 온다', async () => {
+  await rig([
+    space({ id: 'sp_b-1', name: '문서' }),
+    mine({ id: 'sp_c-1', name: '내 것' }),
+    space({ id: 'sp_d-1', name: '로그인', state: 'waiting', ask: { id: 'a', kind: 'handoff', reason: 'x' } }),
+  ])
+  fireEvent.click(screen.getByRole('tab', { name: /^에이전트/ }))
+  const rows = within(screen.getByRole('group', { name: '브라우저 공간' }))
+    .getAllByRole('button')
+    .map((b) => b.textContent)
+    .slice(1)
+  expect(rows[0]).toMatch(/로그인.*답 필요/)
+  expect(rows.slice(1).join()).toMatch(/문서.*조작 중.*내 것.*내가 조작 중/)
+})
+
+test('에이전트가 남긴 공간은 돌려줄 곳이 없다', async () => {
+  stubArea()
+  const { open } = await rig([mine({ kept: true })])
+  await open()
+  expect(within(pane()).queryByRole('button', { name: /돌려주기/ })).toBeNull()
+  expect(button('공간 끝내기')).toBeTruthy()
+})
+
+test('알림이 페이지와 겹치면 그만큼 페이지를 줄인다', async () => {
+  stubArea()
+  const { store, open } = await rig([mine()])
+  await open()
+  expect(bridge.at(-1)).toBe('place sp_a-1-p1 10,100 600x400')
+  act(() => store.notify(new Error('실패')))
+  await wait()
+  expect(bridge.at(-1)).toBe('place sp_a-1-p1 10,100 600x342')
 })
