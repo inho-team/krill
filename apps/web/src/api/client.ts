@@ -25,6 +25,8 @@ import type {
   PushStatus,
   PushSubscribeInput,
   RemoteSettingsPatch,
+  CloudflarePatch,
+  CloudflareStatus,
   RemoteStatus,
   ServerMessage,
   SettingsPatch,
@@ -55,6 +57,9 @@ export interface KrillClient {
     code(): Promise<PairCode>
     devices(): Promise<DeviceSummary[]>
     revoke(id: string): Promise<void>
+    /** Cloudflare Tunnel + Access 공개. */
+    cloudflare(): Promise<CloudflareStatus>
+    patchCloudflare(p: CloudflarePatch): Promise<CloudflareStatus>
   }
   /** 고른 워크트리의 git(Git 패널·모바일 Changes). */
   git: {
@@ -252,6 +257,8 @@ export function createHttpClient(base = location.origin, token = sessionToken())
       status: () => call('/api/v1/remote'),
       patch: (p) => call('/api/v1/remote', { method: 'PATCH', body: JSON.stringify(p) }),
       code: () => call('/api/v1/remote/code', { method: 'POST' }),
+      cloudflare: () => call('/api/v1/remote/cloudflare'),
+      patchCloudflare: (p) => call('/api/v1/remote/cloudflare', { method: 'PATCH', body: JSON.stringify(p) }),
       devices: () => call('/api/v1/devices'),
       revoke: async (id) => {
         await call(`/api/v1/devices/${encodeURIComponent(id)}`, { method: 'DELETE' })

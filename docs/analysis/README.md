@@ -34,7 +34,8 @@ krill을 처음부터 다시 설계하기 전에 사용자 시안과 참고 저�
 | [19-b8-web-push.md](19-b8-web-push.md) | B8 웹 푸시 점검(VAPID·aes128gcm 직접 구현, Android 에뮬레이터 실수신, 알림기) |
 | [20-b9-windows-desktop.md](20-b9-windows-desktop.md) | B9 Windows 데스크톱 점검(맥북 krill 원격 창, CI Windows 시험·설치본) |
 | [21-c1-cli-tickets.md](21-c1-cli-tickets.md) | C1 krill 명령·스킬(티켓) 점검(Claude 실제 확인, Codex는 사용 한도로 미확인) |
-| [22-d0-windows-daemon.md](22-d0-windows-daemon.md) | D0 Windows 터미널 데몬 시험(관문 결과, 서명·시작 방법 조건, 다른 ADE 조사) |
+| [22-b10-cloudflare.md](22-b10-cloudflare.md) | B10 Cloudflare 공개 점검(Access JWT로 막은 전용 포트, cloudflared, 설정 칸) |
+| [24-d0-windows-daemon.md](24-d0-windows-daemon.md) | D0 Windows 터미널 데몬 시험(관문 결과, 서명·시작 방법 조건, 다른 ADE 조사) |
 
 ## 고정 커밋
 

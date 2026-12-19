@@ -8,7 +8,7 @@
 
 **Tech Stack:** TypeScript, Node 24 이상, vitest, `@xterm/headless` 6.0.0, `@xterm/addon-serialize` 0.14.0, orca-terminal-host(Rust, 고정 커밋)
 
-**Spec:** `docs/superpowers/specs/2026-12-19-krill-daemon-design.md` (4·5·7·8절). D0 결과: `docs/analysis/22-d0-windows-daemon.md`
+**Spec:** `docs/superpowers/specs/2026-12-19-krill-daemon-design.md` (4·5·7·8절). D0 결과: `docs/analysis/24-d0-windows-daemon.md`
 
 ## Global Constraints
 
@@ -141,7 +141,7 @@
 ### Task 5: Windows 확인과 문서
 
 **Files:**
-- Create: `packages/daemon/scripts/pack-check.mjs`, `packages/daemon/test/windows-check.ts`, `docs/analysis/23-d1-daemon.md`(번호가 쓰였으면 다음 번호)
+- Create: `packages/daemon/scripts/pack-check.mjs`, `packages/daemon/test/windows-check.ts`, `docs/analysis/25-d1-daemon.md`(번호가 쓰였으면 다음 번호)
 - Modify: `docs/analysis/README.md`, 데몬 설계 5·8절
 
 **Interfaces:**
@@ -156,7 +156,7 @@
 - [ ] **Step 3:** orca 1.4.314 공식 설치 파일을 새 폴더에 받아 실행하지 않고 풀고, 호스트의 SHA-256을 Global Constraints의 값과 맞춰 본다. `pack-check.mjs <호스트>`로 묶음을 만든다. Node v24.11.0과 ConPTY 한 쌍은 D0과 같은 방법으로 해시를 확인해 넣는다.
 - [ ] **Step 4:** 파일서버의 orca 시험용 저장소에 터미널을 하나 열어 묶음을 `%LOCALAPPDATA%\krill-d1\`에 풀고 관문을 돌린다. 기대: `profile`을 뺀 전부 `pass: true`. 실패하면 superpowers:systematic-debugging으로 원인을 찾는다. 보안 프로그램이 막으면 우회하지 않는다.
 - [ ] **Step 5:** 지울 대상을 출력한 뒤 묶음 폴더와 시험 터미널을 지우고, 남은 프로세스가 0인지 확인한다.
-- [ ] **Step 6:** 결과 문서를 쓰고 설계 5·8절의 "D1에서 확인"을 결과로 바꾼다. `grep -rnE "/Users/|C:\\\\Users" docs/analysis/23-d1-daemon.md packages/daemon --exclude-dir=node_modules --exclude-dir=out` → 출력 없음. `pnpm check` → PASS. 커밋 `docs(daemon): D1 Windows 확인 결과`
+- [ ] **Step 6:** 결과 문서를 쓰고 설계 5·8절의 "D1에서 확인"을 결과로 바꾼다. `grep -rnE "/Users/|C:\\\\Users" docs/analysis/25-d1-daemon.md packages/daemon --exclude-dir=node_modules --exclude-dir=out` → 출력 없음. `pnpm check` → PASS. 커밋 `docs(daemon): D1 Windows 확인 결과`
 
 ## D2로 넘기는 것
 

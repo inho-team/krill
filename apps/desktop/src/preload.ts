@@ -7,6 +7,7 @@ import {
   NOTIFY_CHANNEL,
   REMOTE_CONNECT,
   REMOTE_GET,
+  TOKEN_GET,
   type DesktopCommand,
 } from './commands.js'
 
@@ -37,7 +38,8 @@ if (location.protocol === 'file:') {
   })
 } else {
   contextBridge.exposeInMainWorld('krill', {
-    sessionToken: arg('krill-token'),
+    // 화면이 시작할 때 바로 읽으므로 동기로 받는다. main은 krill 서버 출처의 메인 프레임에만 준다.
+    sessionToken: String(ipcRenderer.sendSync(TOKEN_GET) ?? ''),
     appVersion: arg('krill-version'),
     platform: process.platform,
     onCommand,

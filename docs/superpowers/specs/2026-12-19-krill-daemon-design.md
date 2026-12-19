@@ -2,7 +2,7 @@
 
 - 날짜: 2026-12-19
 - 상태: 사용자 승인(2026-12-19)
-- 근거: orca `2bff2a6317e7cfbd7edc011fe96d4649975b696e`, herdr-core `8789776`, t3code `c567c1a`, wmux(openwong2kim) `29dd0de`, swe-mux `d6747b7` 소스 분석. Windows 실행 결과는 [D0 시험 결과](../../analysis/22-d0-windows-daemon.md)에 있다
+- 근거: orca `2bff2a6317e7cfbd7edc011fe96d4649975b696e`, herdr-core `8789776`, t3code `c567c1a`, wmux(openwong2kim) `29dd0de`, swe-mux `d6747b7` 소스 분석. Windows 실행 결과는 [D0 시험 결과](../../analysis/24-d0-windows-daemon.md)에 있다
 
 ## 1. 의도
 
