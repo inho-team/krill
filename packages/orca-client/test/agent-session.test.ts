@@ -14,8 +14,14 @@ vi.mock('../src/rpc.js', async (orig) => {
   }
 })
 
-const { createAgentStatusCallbacks, createAgentStreamCallbacks, respondApproval, sendAgentMessage, stopAgent } =
-  await import('../src/agent-session.js')
+const {
+  createAgentStatusCallbacks,
+  createAgentStreamCallbacks,
+  listAgents,
+  respondApproval,
+  sendAgentMessage,
+  stopAgent,
+} = await import('../src/agent-session.js')
 const { orca } = await import('../src/orca-runtime.js')
 
 beforeEach(() => {
@@ -44,6 +50,13 @@ describe('에이전트 쓰기', () => {
     await sendAgentMessage({}, 'sess-0001', 0, 'hi')
     await stopAgent({}, 'sess-0001', 0, { conversationStop: true })
     for (const c of calls) expect((c.params.envelope as Record<string, unknown>).expectedRuntimeFence).toBeNull()
+  })
+
+  test('agents list rejects entries without an agent id', async () => {
+    reply = { ok: true, agents: [{ agent: 'claude' }] }
+    expect(await listAgents({})).toEqual(['claude'])
+    reply = { ok: true, agents: [{ agent: 'claude' }, { name: 'x' }] }
+    await expect(listAgents({})).rejects.toThrow(/agentSession\.agents/)
   })
 
   test('stop uses empty fields with conversation-stop capability', async () => {

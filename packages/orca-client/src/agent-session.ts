@@ -68,7 +68,10 @@ const userBody = (text: string) => ({ kind: 'message', role: 'user', blocks: [{ 
 export async function listAgents(conn: OrcaConnection): Promise<string[]> {
   const r = await call(conn, 'agentSession.agents', {})
   if (!Array.isArray(r.agents)) throw badShape('agentSession.agents', r, 'agents가 배열이 아니다')
-  return r.agents.filter(isObj).map((a) => String(a.agent))
+  return r.agents.map((a) => {
+    if (!isObj(a) || typeof a.agent !== 'string') throw badShape('agentSession.agents', r, 'agent id가 문자열이 아니다')
+    return a.agent
+  })
 }
 
 /** 새 세션을 만들고 첫 메시지를 함께 보낸다. */
