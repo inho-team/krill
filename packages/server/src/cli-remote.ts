@@ -65,7 +65,7 @@ export class CliRemote {
   /** 기기에서 실행할 명령을 만든다. 들어올 길이 없으면 코드를 만들지 않는다. */
   async install(hostId: string): Promise<CliInstall> {
     this.load()
-    await this.run(() => this.start())
+    await this.run(() => this.start(true))
     const { code, expiresAt } = this.o.devices.createCode(hostId)
     clearTimeout(this.expiry)
     this.expiry = setTimeout(() => void this.sync(), expiresAt - Date.now() + 1000)
@@ -122,8 +122,9 @@ export class CliRemote {
     throw new InstallRefused('cli_no_bundle', '이 krill에는 다른 기기에 설치할 명령이 들어 있지 않다.')
   }
 
-  private async start(): Promise<void> {
-    if (this.open) return
+  /** 이미 열려 있으면 둔다. 코드를 만들 때(fresh)는 주소가 아직 맞는지 Tailscale에 다시 묻는다. */
+  private async start(fresh = false): Promise<void> {
+    if (this.open && !fresh) return
     const files = this.load()
     const ts = await this.o.tailscale.status()
     if (!ts.ok)
@@ -131,11 +132,22 @@ export class CliRemote {
         `cli_tailscale_${ts.reason}`,
         ts.error ?? 'Tailscale이 없다. Tailscale 앱을 설치하고 로그인한다.',
       )
+    if (fresh && ts.stopped) throw new InstallRefused('cli_tailscale_error', 'Tailscale이 꺼져 있거나 로그인이 풀렸다.')
+    if (this.open?.url === ts.url) return
+    // 기기 이름이 바뀌었다. 앞 주소는 더 통하지 않으므로 새 주소로 다시 연다.
+    await this.open?.close()
+    this.open = undefined
     const server = createServer(getRequestListener(this.app(files, ts.url).fetch))
     await new Promise<void>((resolve, reject) => {
-      server.once('error', reject)
+      server.once('error', (e: NodeJS.ErrnoException) =>
+        reject(
+          e.code === 'EADDRINUSE'
+            ? new InstallRefused('cli_port_busy', `다른 프로그램이 ${this.o.port} 포트를 쓰고 있다.`)
+            : e,
+        ),
+      )
       server.listen(this.o.port, '127.0.0.1', () => {
-        server.off('error', reject)
+        server.removeAllListeners('error')
         resolve()
       })
     })

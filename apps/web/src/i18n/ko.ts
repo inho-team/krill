@@ -411,6 +411,7 @@ export const ko: Record<MessageKey, string> = {
   'cliDevice.revokeYes': '해제',
   'cliDevice.tailscaleMissing': '이 컴퓨터에 Tailscale이 없어요. Tailscale 앱을 설치하고 로그인해 주세요.',
   'cliDevice.tailscaleError': 'Tailscale로 접속을 열지 못했어요. Tailscale이 켜져 있고 로그인됐는지 확인해 주세요.',
+  'cliDevice.portBusy': '다른 프로그램이 47803 포트를 쓰고 있어요. 그 프로그램을 끄고 다시 시도해 주세요.',
   'cliDevice.noBundle': '이 krill에는 설치할 명령이 들어 있지 않아요.',
   'daemonLink.start': 'krill 터미널 연결',
   'daemonLink.code': '등록 코드',

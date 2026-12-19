@@ -87,6 +87,11 @@ test('거절 이유를 코드로 답한다', async () => {
   expect(await call('POST', P, { url: 'example.com' }, {})).toMatchObject({ status: 401 })
   expect(await call('POST', P, { url: 'file:///etc/hosts' })).toMatchObject({ status: 400, body: { code: 'bad_url' } })
   expect(await call('POST', P, { url: server.url })).toMatchObject({ status: 400, body: { code: 'blocked_url' } })
+  // 다른 기기의 명령이 들어오는 포트도 krill 것이다.
+  expect(await call('POST', P, { url: 'http://127.0.0.1:47803/' })).toMatchObject({
+    status: 400,
+    body: { code: 'blocked_url' },
+  })
   expect(await call('POST', P, { nope: 1 })).toMatchObject({ status: 400, body: { code: 'bad_request' } })
   expect(await call('DELETE', `${P}/me-p9`)).toMatchObject({ status: 404, body: { code: 'page_closed' } })
 })

@@ -410,6 +410,7 @@ export const en = {
   'cliDevice.revokeYes': 'Yes, revoke',
   'cliDevice.tailscaleMissing': 'Tailscale is not installed on this computer. Install it and sign in.',
   'cliDevice.tailscaleError': 'Tailscale could not open the connection. Check that it is running and signed in.',
+  'cliDevice.portBusy': 'Port 47803 is in use by another program. Close it and try again.',
   'cliDevice.noBundle': 'This krill has no command to install.',
   'daemonLink.start': 'Connect krill terminals',
   'daemonLink.code': 'Pairing code',

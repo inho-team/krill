@@ -7,12 +7,16 @@ export const TAILSCALE_HTTPS_PORT = 47843
 export const CLI_HTTPS_PORT = 47844
 
 export type TailscaleExec = (args: string[]) => Promise<string>
-export type TailscaleStatus = { ok: true; url: string } | { ok: false; reason: 'missing' | 'error'; error?: string }
+/** stopped: 주소는 알지만 꺼졌거나 로그인이 풀려 지금은 닿지 않는다. serve를 걸어 두면 켜질 때 붙는다. */
+export type TailscaleStatus =
+  { ok: true; url: string; stopped?: true } | { ok: false; reason: 'missing' | 'error'; error?: string }
 export type Tailscale = {
   status(): Promise<TailscaleStatus>
   serve(localPort: number): Promise<void>
   unserve(): Promise<void>
 }
+
+const STOPPED = ['Stopped', 'NeedsLogin', 'NeedsMachineAuth', 'InUseOtherUser']
 
 const CANDIDATES = [
   '/usr/local/bin/tailscale',
@@ -41,10 +45,14 @@ export function createTailscale(exec: TailscaleExec | null, httpsPort = TAILSCAL
     status: async () => {
       if (!exec) return { ok: false, reason: 'missing' }
       try {
-        const s = JSON.parse(await exec(['status', '--json'])) as { Self?: { DNSName?: string } }
+        const s = JSON.parse(await exec(['status', '--json'])) as {
+          BackendState?: string
+          Self?: { DNSName?: string }
+        }
         const dns = s.Self?.DNSName?.replace(/\.$/, '')
         if (!dns) return { ok: false, reason: 'error', error: 'tailscale status에 DNSName이 없다(로그인 확인)' }
-        return { ok: true, url: `https://${dns}:${httpsPort}` }
+        const stopped = STOPPED.includes(s.BackendState ?? '')
+        return { ok: true, url: `https://${dns}:${httpsPort}`, ...(stopped ? { stopped } : {}) }
       } catch (e) {
         return { ok: false, reason: 'error', error: (e as Error).message }
       }

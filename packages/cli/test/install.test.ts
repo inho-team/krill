@@ -12,6 +12,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
 import type { CliBundle } from '@krill/protocol'
@@ -30,11 +31,18 @@ console.log(JSON.stringify({
   args: process.argv.slice(2), connection: process.env.KRILL_CONNECTION, node: process.env.ELECTRON_RUN_AS_NODE,
   options: process.env.NODE_OPTIONS ?? null, stdin: process.argv.includes('-') ? await text(process.stdin) : null,
 }))
+if (process.argv.includes('swap')) {
+  const { writeFileSync } = await import('node:fs')
+  writeFileSync(process.argv.at(-1), '@echo off\\r\\n' + 'exit /b 9\\r\\n'.repeat(400))
+}
 if (process.argv.includes('fail')) {
   console.error('오류 글')
   process.exitCode = 3
 }
 `
+/** 데스크톱 앱 시험이 쓰는 Electron. */
+const electron = () =>
+  createRequire(new URL('../../../apps/desktop/package.json', import.meta.url))('electron') as string
 const files = {
   'krill.mjs': ECHO,
   'skills/krill-tickets.md': '# 본문',
@@ -45,7 +53,7 @@ type Reply = () => Response | Promise<Response>
 const reply = (body: unknown, status = 200, version = V1) =>
   new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers: { 'x-krill-cli': version } })
 
-function device(platform: 'darwin' | 'win32' = 'darwin', over: Record<string, Reply> = {}) {
+function device(platform: 'darwin' | 'win32' = 'darwin', over: Record<string, Reply> = {}, runtime = process.execPath) {
   const home = mkdtempSync(join(tmpdir(), '한글 홈 '))
   const env: NodeJS.ProcessEnv = { LOCALAPPDATA: join(home, 'AppData/Local'), PATH: '/usr/bin' }
   const paths = installPaths(platform, env, home)
@@ -65,7 +73,7 @@ function device(platform: 'darwin' | 'win32' = 'darwin', over: Record<string, Re
       env,
       home,
       platform,
-      runtime: process.execPath,
+      runtime,
       cwd: home,
       uuid: () => REQUEST,
       now: Date.now,
@@ -190,11 +198,23 @@ test.skipIf(WINDOWS)('Git Bash용 실행 파일은 파일 인자만 Windows 경�
 test.runIf(WINDOWS)(
   'Windows의 cmd와 PowerShell에서 실행된다',
   async () => {
-    const d = device('win32')
-    await d.install()
+    // Orca처럼 창 프로그램인 Electron으로 실행한다.
+    const d = device('win32', {}, electron())
+    expect(await d.install()).toMatchObject({ code: 0 })
     const env = { ...process.env, LOCALAPPDATA: d.env.LOCALAPPDATA }
     const cmd = execFileSync('cmd.exe', ['/d', '/c', join(d.paths.bin, 'krill.cmd'), 'one', 'two'], { env })
     expect(JSON.parse(cmd.toString())).toMatchObject({ args: ['one', 'two'], node: '1' })
+    const file = join(d.paths.bin, 'krill.cmd')
+    expect(spawnSync('cmd.exe', ['/d', '/c', file, 'fail'], { env }).status).toBe(3)
+    // update가 자기 파일을 바꿔도 cmd가 새 내용을 이어 읽지 않는다.
+    const original = readFileSync(file)
+    for (const [extra, status] of [
+      [[], 0],
+      [['fail'], 3],
+    ] as const) {
+      expect(spawnSync('cmd.exe', ['/d', '/c', file, ...extra, 'swap', file], { env }).status).toBe(status)
+      writeFileSync(file, original)
+    }
     // 글자로 받지 않으면 PowerShell이 자기 진행 표시를 XML로 표준 오류에 섞는다(-OutputFormat Text).
     const script = `$ProgressPreference = 'SilentlyContinue'
 $OutputEncoding = [Text.Encoding]::ASCII

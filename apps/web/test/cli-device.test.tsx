@@ -125,6 +125,7 @@ test('해제는 확인받고, 끝나면 설치 버튼으로 돌아간다', async
 test.each([
   ['cli_tailscale_missing', /Tailscale is not/],
   ['cli_tailscale_error', /Tailscale could not/],
+  ['cli_port_busy', /another program/],
   ['cli_no_bundle', /no command to install/],
 ] as const)('%s 이유를 보인다', async (code, text) => {
   const { state } = await rig()
