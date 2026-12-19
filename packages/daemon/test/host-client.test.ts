@@ -49,7 +49,10 @@ test('틀린 토큰은 거절된다', async ({ onTestFinished }) => {
   const { dir, endpoint } = await start(onTestFinished)
   const wrong = join(dir, 'wrong.token')
   writeFileSync(wrong, '0'.repeat(64))
-  await expect(HostClient.connect({ endpoint, tokenPath: wrong, startBuffered: false })).rejects.toThrow('unauthorized')
+  // Windows에서는 호스트가 이유를 쓰고 바로 파이프를 끊어, 읽기 전에 이유가 버려질 수 있다.
+  await expect(HostClient.connect({ endpoint, tokenPath: wrong, startBuffered: false })).rejects.toThrow(
+    win ? /unauthorized|호스트가 연결을 받지 않았다/ : 'unauthorized',
+  )
 })
 
 test('호스트가 답 없이 끊으면 이유를 알 수 있는 오류를 낸다', async ({ onTestFinished }) => {
