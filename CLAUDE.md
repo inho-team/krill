@@ -1,0 +1,41 @@
+# krill 프로젝트 규칙
+
+krill은 각 기기에서 켜 둔 orca 앱을 한 화면으로 묶고 폰 브라우저까지 열어 주는 ADE다. 설계는 `docs/superpowers/specs/2026-12-18-krill-design.md`, 분석은 `docs/analysis/`, 계획은 `docs/superpowers/plans/`에 있다.
+
+## 저장소 구성
+
+| 경로 | 역할 |
+| --- | --- |
+| `packages/protocol` | krill API 타입(서버·화면 공용, zod) |
+| `packages/orca-client` | orca 연결기(orca MIT 코드 + 적합성 시험, 출처 고지 `NOTICE.md`) |
+| `packages/server` | krill 서버(웹 서버, 번역, SQLite) |
+| `apps/desktop` | Electron 앱(main에서 서버 실행, 트레이) |
+| `apps/web` | React 웹 UI(Vite) |
+| `spikes/` | 버리는 시험 기록(검사 대상 아님) |
+| `docs/references/` | 참고 소스 클론(커밋하지 않음) |
+
+## 코드 규칙
+
+- TypeScript `strict`. lint는 oxlint, 형식은 prettier, 시험은 vitest.
+- 커밋 전에 `pnpm check`(타입 검사·lint·형식·시험)가 통과해야 한다.
+- 코드 주석은 한국어로 쓴다.
+- 웹 UI는 orca 형식을 모른다. orca 응답을 다루는 코드는 `packages/orca-client`에만 둔다.
+- 모르는 orca 응답은 조용히 넘기지 않는다. 메서드 이름과 받은 값을 담은 오류로 올린다.
+
+## 문서·커밋
+
+- 문서와 커밋 메시지는 한국어. 커밋 형식은 `영역(범위): 한국어 요약`.
+- 문서에 `/Users/` 같은 개인 절대 경로를 쓰지 않는다.
+- 토큰, 페어링 코드, 기기 이름, 사용자 이름을 커밋·로그·화면 캡처에 남기지 않는다. 화면 캡처 원본은 커밋하지 않는다.
+
+## orca
+
+- orca 코드는 MIT다. 가져온 코드의 고정 커밋과 라이선스 고지를 `packages/orca-client/NOTICE.md`에 유지한다.
+- krill 전용 `orca serve`를 띄우지 않는다. 켜 둔 orca 앱에 페어링으로 붙는다.
+- 실사용 orca 세션을 시험이 건드리지 않는다. 적합성 시험은 시험용 저장소·워크트리·터미널만 만들고 끝나면 지운다.
+- 정리 스크립트는 지우기 전에 대상을 출력한다. id가 시험 경로로 끝나고 본 워크트리가 아닐 때만 지운다.
+
+## 프로세스
+
+- 로컬 서버나 프로세스를 끌 때는 리스닝 포트·PID·명령을 확인하고 그 PID에만 SIGTERM을 보낸다. `pkill -f`, `killall`, `lsof -ti:<포트> | xargs kill`은 쓰지 않는다.
+- macOS 앱 서명은 지금은 adhoc(`codesign --sign -`)이다.

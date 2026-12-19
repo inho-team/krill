@@ -1,0 +1,5 @@
+{
+  "plugins": ["typescript", "react", "unicorn", "oxc"],
+  "categories": { "correctness": "error" },
+  "ignorePatterns": ["docs/references/**", "spikes/**", "**/out/**", "**/dist/**", "**/node_modules/**"]
+}

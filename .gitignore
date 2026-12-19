@@ -3,3 +3,9 @@ docs/references/*/
 .superpowers/
 spikes/b0-orca/node_modules/
 spikes/b0-orca/out/
+node_modules/
+dist/
+out/
+*.db
+test-results/
+playwright-report/

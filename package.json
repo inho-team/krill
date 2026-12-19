@@ -1,0 +1,23 @@
+{
+  "name": "krill",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.32.1",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "typecheck": "pnpm -r typecheck",
+    "lint": "oxlint",
+    "format": "prettier --write .",
+    "test": "pnpm -r test",
+    "check": "pnpm -r typecheck && oxlint && prettier --check . && pnpm -r test"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "oxlint": "^1.98.0",
+    "prettier": "^3.6.0",
+    "typescript": "^5.9.0",
+    "vitest": "5.1.2"
+  }
+}
