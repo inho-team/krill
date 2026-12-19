@@ -18,7 +18,7 @@ import type { HostsService } from './hosts-service.js'
 /** 조회하거나 보낼 수 없다. 504는 처리됐는지 모르는 경우다. 문구를 명령이 그대로 보여 준다. */
 export class LookupError extends Error {
   constructor(
-    readonly status: 400 | 404 | 502 | 504,
+    readonly status: 400 | 403 | 404 | 502 | 504,
     message: string,
   ) {
     super(message)

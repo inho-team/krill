@@ -11,7 +11,7 @@ import { mountBrowserRoutes } from './browser-routes.js'
 import { AgentRelay } from './agent-relay.js'
 import { AgentStatusWatcher } from './agent-status.js'
 import { DeviceService } from './devices.js'
-import { mountCliRoutes, removeCliConnection, writeCliConnection } from './cli-access.js'
+import { createCliRoutes, removeCliConnection, writeCliConnection } from './cli-access.js'
 import { CliLookup } from './cli-lookup.js'
 import { DaemonLinks, isDaemonTerminal } from './daemon-links.js'
 import { mountDaemonRoutes } from './daemon-routes.js'
@@ -19,7 +19,7 @@ import { CliMessages } from './cli-messages.js'
 import { CliTerminals } from './cli-terminals.js'
 import { HostsService } from './hosts-service.js'
 import { ExternalAccess, mountRemoteRoutes } from './external.js'
-import { createApi, sessionTokenApiAuth } from './http.js'
+import { createApi, sameToken, sessionTokenApiAuth } from './http.js'
 import { realOrcaDeps, type OrcaDeps } from './orca-deps.js'
 import { PhoneFit, type FitEvent } from './phone-fit.js'
 import { openStore } from './store.js'
@@ -297,15 +297,11 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   const lookup = new CliLookup(hosts, log)
   const messages = new CliMessages(hosts, lookup, deps, log)
   const cliTerminals = new CliTerminals(hosts, lookup, deps, store, log)
-  mountCliRoutes(app, {
-    token: cliToken,
-    tickets,
-    teams,
-    lookup,
-    messages,
-    terminals: cliTerminals,
-    browser: browserAgents,
-  })
+  const cli = { tickets, teams, lookup, messages, terminals: cliTerminals, browser: browserAgents }
+  app.route(
+    '/cli/v1',
+    createCliRoutes(cli, (token) => (sameToken(token, cliToken) ? lookup.local() : undefined)),
+  )
   const cloudflare = new CloudflareAccess({
     store,
     ext: external,

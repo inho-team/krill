@@ -8,7 +8,7 @@ import {
   type CliStart,
   type CliWait,
 } from '@krill/protocol'
-import type { CliCaller } from './cli-caller.js'
+import { allow, type CliCaller } from './cli-caller.js'
 import { LookupError, only, type At, type CliLookup } from './cli-lookup.js'
 import type { HostsService } from './hosts-service.js'
 import type { OrcaDeps } from './orca-deps.js'
@@ -78,6 +78,7 @@ export class CliMessages {
   /** 빈 채팅을 만들고 첫 글을 보낸다. 세션 ID가 요청 ID에서 나오므로 다시 불러도 하나만 생긴다. */
   async start(q: CliStart, caller: CliCaller): Promise<CliSent> {
     const [to, from] = await Promise.all([this.lookup.worktree(q.worktreeId, q.host), this.sender(q.from, caller)])
+    allow(caller, to)
     const sessionId = `krill-${q.requestId}`
     const conn = this.hosts.connection(to.hostId)
     try {
@@ -104,6 +105,7 @@ export class CliMessages {
       const what = {
         504: '채팅은 만들었다. 첫 글이 도착했는지 알 수 없다',
         400: '채팅이 이미 있다',
+        403: '채팅은 만들었지만 첫 글을 보내지 못했다',
         404: '채팅은 만들었지만 첫 글을 보내지 못했다',
         502: '채팅은 만들었지만 첫 글을 보내지 못했다',
       }[e.status]

@@ -25,11 +25,12 @@ import * as z from 'zod'
 import { ko } from 'zod/locales'
 import type { BrowserAgents } from './browser-agent.js'
 import { mountBrowserCliRoutes } from './browser-cli-routes.js'
+import type { CliCaller } from './cli-caller.js'
 import { LookupError, type CliLookup } from './cli-lookup.js'
 import { absolute } from './cli-paths.js'
 import type { CliMessages } from './cli-messages.js'
 import type { CliTerminals } from './cli-terminals.js'
-import { sameToken, toApiError } from './http.js'
+import { toApiError } from './http.js'
 import type { TeamsService } from './teams.js'
 import type { TicketsService } from './tickets.js'
 
@@ -53,33 +54,27 @@ export function removeCliConnection(dataDir: string, token: string): void {
   }
 }
 
+/** 명령 경로가 쓰는 서비스. */
+export type CliServices = {
+  tickets: TicketsService
+  teams: TeamsService
+  lookup: CliLookup
+  messages: CliMessages
+  terminals: CliTerminals
+  browser: BrowserAgents
+}
+
 /**
- * krill 명령 전용 경로. 로컬 서버에만 붙이고 화면 API와 토큰을 나눈다.
+ * krill 명령 전용 경로. 화면 API와 토큰을 나눈다. auth가 토큰으로 부른 기기를 정한다.
  * 티켓 조회·생성·상태와 링크 수정(삭제 없음), 기기·워크트리·세션 조회, 채팅 시작과 메시지,
- * 터미널, 에이전트 브라우저 공간만 된다.
+ * 터미널, 에이전트 브라우저 공간만 된다. 다른 기기에서는 설계(krill-cli-remote)의 권한 표를 따른다.
  */
-export function mountCliRoutes(
-  app: Hono,
-  {
-    token,
-    tickets,
-    teams,
-    lookup,
-    messages,
-    terminals,
-    browser,
-  }: {
-    token: string
-    tickets: TicketsService
-    teams: TeamsService
-    lookup: CliLookup
-    messages: CliMessages
-    terminals: CliTerminals
-    browser: BrowserAgents
-  },
-): void {
-  const cli = new Hono()
-  const fail = (c: Context, status: 400 | 401 | 404, code: ApiError['code'], message: string) =>
+export function createCliRoutes(
+  { tickets, teams, lookup, messages, terminals, browser }: CliServices,
+  auth: (token: string | undefined) => CliCaller | undefined,
+): Hono {
+  const cli = new Hono<{ Variables: { caller: CliCaller } }>()
+  const fail = (c: Context, status: 400 | 401 | 403 | 404, code: ApiError['code'], message: string) =>
     c.json({ code, message } satisfies ApiError, status)
   const view = (t: Ticket): CliTicket => ({
     key: ticketKey(t),
@@ -100,8 +95,14 @@ export function mountCliRoutes(
 
   cli.use('*', async (c, next) => {
     const h = c.req.header('authorization')
-    if (!sameToken(h?.startsWith('Bearer ') ? h.slice(7) : undefined, token))
-      return fail(c, 401, 'unauthorized', '인증이 필요하다. krill 앱을 다시 켠다.')
+    const caller = auth(h?.startsWith('Bearer ') ? h.slice(7) : undefined)
+    if (!caller) return fail(c, 401, 'unauthorized', '인증이 필요하다. krill 앱을 다시 켠다.')
+    c.set('caller', caller)
+    await next()
+  })
+  cli.use('/browser/*', async (c, next) => {
+    if (!c.get('caller').local)
+      return fail(c, 403, 'forbidden', '브라우저 명령은 krill 앱이 있는 컴퓨터에서만 쓸 수 있다.')
     await next()
   })
   cli.get('/tickets', (c) => {
@@ -132,12 +133,12 @@ export function mountCliRoutes(
     tickets.patch(found.id, patch.data)
     return c.json({ ticket: view(find()!) })
   })
-  cli.get('/hosts', (c) => c.json({ hosts: lookup.hosts(lookup.local()) }))
+  cli.get('/hosts', (c) => c.json({ hosts: lookup.hosts(c.get('caller')) }))
   cli.get('/worktrees/current', async (c) => {
     const here = CliHere.safeParse(c.req.query())
     if (!here.success || !Object.values(here.data).every(absolute))
       return fail(c, 400, 'bad_request', '현재 폴더의 절대 경로가 필요하다.')
-    return c.json({ worktree: await lookup.current(here.data, lookup.local()) })
+    return c.json({ worktree: await lookup.current(here.data, c.get('caller')) })
   })
   cli.get('/worktrees', async (c) =>
     c.json(await lookup.worktrees({ host: c.req.query('host'), repo: c.req.query('repo') })),
@@ -149,22 +150,22 @@ export function mountCliRoutes(
     return c.json(
       await lookup.sessions(
         { host: c.req.query('host'), worktree: c.req.query('worktree'), status, me: c.req.query('me') },
-        lookup.local(),
+        c.get('caller'),
       ),
     )
   })
   cli.get('/sessions/:id', async (c) =>
-    c.json(await lookup.session(c.req.param('id'), c.req.query('host'), c.req.query('me'), lookup.local())),
+    c.json(await lookup.session(c.req.param('id'), c.req.query('host'), c.req.query('me'), c.get('caller'))),
   )
   cli.post('/sessions', async (c) => {
     const input = await body(c, CliStart)
     if (!input.success) return fail(c, 400, 'bad_request', why(input.error))
-    return c.json({ sent: await messages.start(input.data, lookup.local()) })
+    return c.json({ sent: await messages.start(input.data, c.get('caller')) })
   })
   cli.post('/sessions/:id/messages', async (c) => {
     const input = await body(c, CliSend)
     if (!input.success) return fail(c, 400, 'bad_request', why(input.error))
-    return c.json({ sent: await messages.send(c.req.param('id'), input.data, lookup.local()) })
+    return c.json({ sent: await messages.send(c.req.param('id'), input.data, c.get('caller')) })
   })
   const upTo = (max: number, s: string | undefined) => {
     const n = /^\d+$/.test(s ?? '') ? Number(s) : 0
@@ -188,34 +189,42 @@ export function mountCliRoutes(
   cli.post('/terminals', async (c) => {
     const input = await body(c, CliTerminalCreate)
     if (!input.success) return fail(c, 400, 'bad_request', why(input.error))
-    return c.json({ made: await terminals.create(input.data) })
+    return c.json({ made: await terminals.create(input.data, c.get('caller')) })
   })
   cli.get('/terminals/:id/output', async (c) => {
     const limit = upTo(CLI_TERMINAL_READ_MAX, c.req.query('limit'))
     if (!limit) return fail(c, 400, 'bad_request', '읽을 줄 수가 잘못됐다.')
     const screen = c.req.query('screen') === '1'
-    return c.json({ output: await terminals.read(c.req.param('id'), { limit, screen, host: c.req.query('host') }) })
+    return c.json({
+      output: await terminals.read(c.req.param('id'), { limit, screen, host: c.req.query('host') }, c.get('caller')),
+    })
   })
   cli.post('/terminals/:id/input', async (c) => {
     const input = await body(c, CliTerminalSend)
     if (!input.success) return fail(c, 400, 'bad_request', why(input.error))
-    await terminals.send(c.req.param('id'), input.data)
+    await terminals.send(c.req.param('id'), input.data, c.get('caller'))
     return c.json({ ok: true })
   })
   cli.post('/terminals/:id/close', async (c) => {
     const input = await body(c, z.object({ host: z.string().min(1).optional() }).strict())
     if (!input.success) return fail(c, 400, 'bad_request', why(input.error))
-    return c.json({ closed: await terminals.close(c.req.param('id'), input.data.host) })
+    return c.json({ closed: await terminals.close(c.req.param('id'), input.data.host, c.get('caller')) })
   })
-  mountBrowserCliRoutes(cli, browser)
+  mountBrowserCliRoutes(cli as unknown as Hono, browser)
   cli.all('*', (c) => fail(c, 404, 'not_found', '모르는 명령 경로다.'))
   cli.onError((e, c) => {
     if (e instanceof LookupError) {
-      const code = { 400: 'bad_request', 404: 'not_found', 502: 'orca_error', 504: 'outcome_unknown' } as const
+      const code = {
+        400: 'bad_request',
+        403: 'forbidden',
+        404: 'not_found',
+        502: 'orca_error',
+        504: 'outcome_unknown',
+      } as const
       return c.json({ code: code[e.status], message: e.message } satisfies ApiError, e.status)
     }
     const { status, body: b } = toApiError(e)
     return c.json(b, status)
   })
-  app.route('/cli/v1', cli)
+  return cli as unknown as Hono
 }

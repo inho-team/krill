@@ -6,6 +6,15 @@ import { TICKET_KEY_PREFIX, TICKET_STATUSES, TicketInput } from './ticket.js'
 export const CliConnection = z.object({ v: z.literal(1), url: z.url(), token: z.string().min(1) })
 export type CliConnection = z.infer<typeof CliConnection>
 
+/** krill 명령을 쓰도록 등록한 다른 기기. everywhere면 다른 기기에서도 에이전트를 시작하고 터미널을 쓴다. */
+export const CliDevice = z.object({
+  hostId: z.string(),
+  createdAt: z.number(),
+  lastUsedAt: z.number().nullable(),
+  everywhere: z.boolean(),
+})
+export type CliDevice = z.infer<typeof CliDevice>
+
 /** 명령으로 만들 때 받는 값. 길이 제한은 화면(TicketInput)과 같다. */
 export const CliTicketCreate = TicketInput.pick({ title: true, body: true }).strict()
 export type CliTicketCreate = z.infer<typeof CliTicketCreate>
