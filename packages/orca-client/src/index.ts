@@ -77,3 +77,4 @@ export {
   type OrcaEmuDevice,
   type OrcaEmuOrientation,
 } from './emulator.js'
+export { AdbClient, AdbError } from './adb.js'
