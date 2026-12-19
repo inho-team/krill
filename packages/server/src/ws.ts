@@ -94,7 +94,7 @@ export function createWsHandler(opts: WsOptions) {
           if (!q) {
             const conn = opts.hosts.connection(m.hostId)
             q = new InputQueue(
-              (data) => opts.deps.sendInput(conn, m.terminalId, data, opts.clientId),
+              (data) => opts.deps.sendInput(conn, m.terminalId, data, { id: opts.clientId, type: 'desktop' }),
               (e) => fail(e),
             )
             inputs.set(k, q)
