@@ -30,6 +30,7 @@ krill을 처음부터 다시 설계하기 전에 사용자 시안과 참고 저�
 | [16-b4-teams.md](16-b4-teams.md) | B4 팀·Needs you 점검(팀원 세션 실제 e2e, 실측으로 고친 것) |
 | [17-b5-pwa.md](17-b5-pwa.md) | B5 PWA 점검(서비스 워커 캐시 범위, 연결 안 됨 화면, 실제 Tailscale 에뮬레이션 확인) |
 | [17-b6-tickets.md](17-b6-tickets.md) | B6 티켓·칸반 점검(팀원에게 시키기 실제 e2e, 넣지 않은 시안 요소) |
+| [23-browser-probe.md](23-browser-probe.md) | krill 브라우저 0단계 시험(숨은 페이지, 페이지 읽기, 로그인 일부, 쿠키 암호화) |
 
 ## 고정 커밋
 
