@@ -13,9 +13,10 @@ import type {
   SettingsPatch,
   TeamsSnapshot,
   TicketsSnapshot,
+  WorkflowsSnapshot,
   TreeRepo,
 } from '@krill/protocol'
-import { DEFAULT_PERSONALITY, DEFAULT_SETTINGS, mergeSettings } from '@krill/protocol'
+import { DEFAULT_PERSONALITY, DEFAULT_SETTINGS, mergeSettings, workflowTemplate } from '@krill/protocol'
 import type { KrillClient } from '../src/api/client.js'
 
 /** 시험용 가짜 서버 연결. */
@@ -48,6 +49,13 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
   let nextId = 0
   const snap = (): TeamsSnapshot => ({ teams: [...teams.teams], members: [...teams.members] })
   const ticketCalls: string[] = []
+  const workflowCalls: string[] = []
+  const workflows: WorkflowsSnapshot = { workflows: [], runs: [] }
+  const workflowFail: { error?: Error } = {}
+  const wsnap = async (): Promise<WorkflowsSnapshot> => {
+    if (workflowFail.error) throw workflowFail.error
+    return { workflows: [...workflows.workflows], runs: [...workflows.runs] }
+  }
   const tickets: TicketsSnapshot = { tickets: [] }
   const tsnap = (): TicketsSnapshot => ({ tickets: [...tickets.tickets] })
   const client: KrillClient = {
@@ -225,6 +233,45 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
         return tsnap()
       },
     },
+    workflows: {
+      list: async () => wsnap(),
+      ensure: async (scope, ownerId) => {
+        workflowCalls.push(`ensure:${scope}:${ownerId}`)
+        if (!workflows.workflows.some((w) => w.scope === scope && w.ownerId === ownerId))
+          workflows.workflows.push({
+            id: `wf-${++nextId}`,
+            scope,
+            ownerId,
+            on: false,
+            updatedAt: nextId,
+            ...workflowTemplate(scope, scope === 'team' ? 'release' : 'routine', []),
+          })
+        return wsnap()
+      },
+      save: async (id, input) => {
+        workflowCalls.push(`save:${id}`)
+        workflows.workflows = workflows.workflows.map((w) => (w.id === id ? { ...w, ...input } : w))
+        return wsnap()
+      },
+      setOn: async (id, on) => {
+        workflowCalls.push(`on:${id}:${on}`)
+        const r = await wsnap()
+        workflows.workflows = workflows.workflows.map((w) => (w.id === id ? { ...w, on } : w))
+        return { ...r, workflows: [...workflows.workflows] }
+      },
+      run: async (id) => {
+        workflowCalls.push(`run:${id}`)
+        return wsnap()
+      },
+      decide: async (runId, option) => {
+        workflowCalls.push(`decide:${runId}:${option}`)
+        return wsnap()
+      },
+      cancel: async (runId) => {
+        workflowCalls.push(`cancel:${runId}`)
+        return wsnap()
+      },
+    },
     usage: async (hostId, refresh) => {
       usageCalls.push(`${hostId}:${refresh ? 1 : 0}`)
       const u = ext.usage[hostId]
@@ -238,6 +285,9 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
     teamCalls,
     tickets,
     ticketCalls,
+    workflows,
+    workflowCalls,
+    workflowFail,
     settingsCalls,
     usageCalls,
     get settings() {
