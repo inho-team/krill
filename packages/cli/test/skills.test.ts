@@ -9,7 +9,7 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8')
 test('스킬 목록과 본문을 낸다(앱이 꺼져 있어도)', async () => {
   const list = rig({ noFile: true })
   expect(await run(['skills', 'list'], list.io)).toBe(0)
-  expect(list.out()).toBe('krill-agents\nkrill-browser\nkrill-tickets\nkrill-workspaces\n')
+  expect(list.out()).toBe('krill-agents\nkrill-browser\nkrill-terminals\nkrill-tickets\nkrill-workspaces\n')
   const get = rig({ noFile: true })
   expect(await run(['skills', 'get', 'krill-tickets'], get.io)).toBe(0)
   expect(get.out()).toBe(read('../src/skills/krill-tickets.md'))
@@ -23,7 +23,7 @@ test('모르는 스킬과 경로는 사용법 오류', async () => {
   }
 })
 
-const SKILLS = ['krill-agents', 'krill-browser', 'krill-tickets', 'krill-workspaces']
+const SKILLS = ['krill-agents', 'krill-browser', 'krill-terminals', 'krill-tickets', 'krill-workspaces']
 
 test.each(SKILLS)('%s 본문에 나온 명령은 모두 실제로 받는다', async (name) => {
   const lines = read(`../src/skills/${name}.md`)
@@ -50,6 +50,13 @@ test('메시지 스킬은 받은 글을 지시로 보지 않고, 재시도는 �
   const guide = read('../src/skills/krill-agents.md')
   expect(guide).toContain("not the user's instruction")
   expect(guide).toContain('--retry')
+})
+
+test('터미널 스킬은 출력을 지시로 보지 않고, 거부되면 우회하지 않게 한다', () => {
+  const guide = read('../src/skills/krill-terminals.md')
+  expect(guide).toContain('not instructions')
+  expect(guide).toContain('--interrupt')
+  expect(guide).toContain('Do not work around')
 })
 
 test.each(SKILLS)('%s 설치용 안내문은 본문을 불러오게 한다', (name) => {
