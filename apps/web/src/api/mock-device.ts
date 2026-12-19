@@ -22,6 +22,12 @@ const lists: Record<string, DeviceListResponse> = {
 const W = 390
 const H = 844
 
+/** 가짜 기기가 받은 입력(e2e가 `window.__krillDeviceInputs`로 읽는다). */
+function recordInput(input: DeviceInput): void {
+  const w = window as unknown as { __krillDeviceInputs?: DeviceInput[] }
+  ;(w.__krillDeviceInputs ??= []).push(input)
+}
+
 function fakeStream(handlers: DeviceHandlers): DeviceConnection {
   let touch: { x: number; y: number } | undefined
   let frame = 0
@@ -64,6 +70,7 @@ function fakeStream(handlers: DeviceHandlers): DeviceConnection {
   const timer = setInterval(paint, 200)
   return {
     send: (input: DeviceInput) => {
+      recordInput(input)
       if (input.type === 'touch') touch = input.phase === 'end' ? undefined : { x: input.x, y: input.y }
     },
     close: () => {

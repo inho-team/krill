@@ -26,6 +26,8 @@ await prepareScratchWorktree(conn)
 
 const real = realOrcaDeps()
 const isScratch = (s: { worktreeId: string }) => s.worktreeId.includes('krill-conf-')
+// 기기 칸도 시험 기기(krill-conf-sim-*, krill-conf-avd-*)만 보인다. 실사용 시뮬레이터·AVD는 목록에 나오지 않는다.
+const isConfDevice = (name: string) => name.startsWith('krill-conf-')
 const server = await startKrillServer({
   dataDir,
   sessionToken: E2E_TOKEN,
@@ -57,6 +59,29 @@ const server = await startKrillServer({
         onSnapshot: (list) => sink.onSnapshot(list.filter(isScratch)),
         onStatus: (s) => isScratch(s) && sink.onStatus(s),
       }),
+    emulator: {
+      ...real.emulator,
+      listDevices: async (c) => (await real.emulator.listDevices(c)).filter((d) => isConfDevice(d.name)),
+      // KRILL_E2E_ANDROID=1: 그 기기의 orca가 SDK를 못 찾아도(ANDROID_HOME이 없는 경로 등) 터널 adb로 시험 AVD를 찾는다.
+      availability: async (c) => {
+        const a = await real.emulator.availability(c)
+        return process.env.KRILL_E2E_ANDROID === '1' && !a.android.sdkFound
+          ? { ...a, android: { sdkFound: true, message: 'Ready' } }
+          : a
+      },
+    },
+    // 터널 adb의 켜진 에뮬레이터도 시험 AVD만 보인다(다른 세션의 에뮬레이터는 읽기만 하고 숨긴다).
+    adb: (open) => {
+      const adb = real.adb(open)
+      return Object.assign(Object.create(adb) as typeof adb, {
+        devices: async () => {
+          const out = []
+          for (const d of await adb.devices())
+            if (d.state === 'device' && isConfDevice(await adb.avdName(d.serial).catch(() => ''))) out.push(d)
+          return out
+        },
+      })
+    },
     listRepos: async (c) =>
       (await real.listRepos(c))
         .filter((r) => r.path.replace(/\\/g, '/').endsWith(`/${SCRATCH_REPO}`))

@@ -1,4 +1,9 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
+import type { DeviceInput } from '@krill/protocol'
+
+/** 가짜 API가 기록한 기기 입력. */
+const inputs = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __krillDeviceInputs?: DeviceInput[] }).__krillDeviceInputs ?? [])
 
 // 가짜 API로 기기 탭(설계 §5.4·§9 가짜 API e2e): 고르기 → 탭 → 가짜 JPEG 그리기 → 화면 비율 맞춤 → 클릭.
 test('pick a simulator, draw fake frames and fit the device in the pane', async ({ page }) => {
@@ -33,7 +38,56 @@ test('pick a simulator, draw fake frames and fit the device in the pane', async 
     )
     .toBe(true)
   await page.mouse.up()
+  // 클릭은 화면 가운데 좌표(0..1)의 touch begin·end로 가짜 API에 도착한다.
+  const touches = await inputs(page)
+  const begin = touches.find((m) => m.type === 'touch' && m.phase === 'begin')
+  expect(begin).toMatchObject({ type: 'touch', phase: 'begin' })
+  expect(Math.abs((begin as { x: number }).x - 0.5)).toBeLessThan(0.02)
+  expect(Math.abs((begin as { y: number }).y - 0.5)).toBeLessThan(0.02)
+  await expect.poll(async () => (await inputs(page)).some((m) => m.type === 'touch' && m.phase === 'end')).toBe(true)
+  await pane.getByRole('button', { name: 'Home' }).click()
+  await expect.poll(async () => (await inputs(page)).some((m) => m.type === 'button' && m.name === 'home')).toBe(true)
   await page.screenshot({ path: 'test-results/device-mock.png' })
+})
+
+// 느린 화면 흉내(CPU 10배 느리게): 그림이 계속 바뀌고(멈추지 않음) 입력도 곧 도착한다.
+test('a slow screen keeps drawing new frames and sending input', async ({ page }) => {
+  await page.goto('/?mock=1&lang=en')
+  await page.getByRole('button', { name: 'New tab', exact: true }).click()
+  await page.getByRole('menuitem', { name: /New simulator/ }).click()
+  await page
+    .getByRole('dialog', { name: 'Choose a device' })
+    .getByRole('button', { name: /iPhone 17 Pro/ })
+    .click()
+  const pane = page.locator('[data-device-pane]')
+  await expect(pane.locator('[data-device-state="live"]')).toBeVisible()
+  const canvas = pane.locator('canvas')
+  await expect.poll(() => canvas.evaluate((c: HTMLCanvasElement) => c.width)).toBe(390)
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 10 })
+  try {
+    // 가짜 기기는 그림마다 "frame N"을 쓴다. 그 줄의 픽셀 합이 3초 동안 여러 번 바뀌어야 한다.
+    const seen = new Set<number>()
+    const end = Date.now() + 3000
+    while (Date.now() < end) {
+      seen.add(
+        await canvas.evaluate((el: HTMLCanvasElement) =>
+          el
+            .getContext('2d')!
+            .getImageData(32, 140, 160, 28)
+            .data.reduce((n, v) => n + v, 0),
+        ),
+      )
+      await page.waitForTimeout(150)
+    }
+    expect(seen.size).toBeGreaterThanOrEqual(3)
+    await pane.getByRole('button', { name: 'Home' }).click()
+    await expect
+      .poll(async () => (await inputs(page)).some((m) => m.type === 'button' && m.name === 'home'), { timeout: 5000 })
+      .toBe(true)
+  } finally {
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
+  }
 })
 
 // 폰(390×844): + 시트에서 시뮬레이터를 고르고, 화면이 폭을 채우며 도구 줄이 화면 아래에 접혀 있다.
