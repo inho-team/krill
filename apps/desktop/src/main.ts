@@ -1,10 +1,12 @@
 // krill 데스크톱 앱. main 안에서 krill 서버를 띄우고 창 하나로 화면을 연다.
 import { startKrillServer, type KrillServer } from '@krill/server'
-import { app, BrowserWindow, Menu, screen, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, Menu, powerSaveBlocker, screen, shell } from 'electron'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { COMMAND_CHANNEL, type DesktopCommand } from './commands.js'
+import { createCaffeinate } from './caffeinate.js'
+import { CAFFEINATE_GET, CAFFEINATE_SET, COMMAND_CHANNEL, type DesktopCommand } from './commands.js'
 import { buildMenu } from './menu.js'
 import { createTray, type TrayHost } from './tray.js'
 import { loadState, MIN_SIZE, restoreState, saveState } from './window-state.js'
@@ -108,6 +110,20 @@ app.on('will-quit', (e) => {
 
 void app.whenReady().then(async () => {
   server = await startKrillServer({ dataDir: app.getPath('userData'), sessionToken, webRoot: webRoot() })
+  const caffeinateFile = join(app.getPath('userData'), 'caffeinate.json')
+  const caffeinate = createCaffeinate({
+    blocker: powerSaveBlocker,
+    load: () => {
+      try {
+        return (JSON.parse(readFileSync(caffeinateFile, 'utf8')) as { on?: boolean }).on
+      } catch {
+        return undefined
+      }
+    },
+    save: (on) => writeFileSync(caffeinateFile, JSON.stringify({ on })),
+  })
+  ipcMain.handle(CAFFEINATE_GET, () => caffeinate.get())
+  ipcMain.handle(CAFFEINATE_SET, (_e, on: unknown) => caffeinate.set(on === true))
   Menu.setApplicationMenu(buildMenu(send, ko()))
   createTray({
     iconPath: asset('trayTemplate.png'),
