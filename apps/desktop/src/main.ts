@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { createCaffeinate } from './caffeinate.js'
 import { CAFFEINATE_GET, CAFFEINATE_SET, COMMAND_CHANNEL, type DesktopCommand } from './commands.js'
 import { buildMenu } from './menu.js'
+import { scrcpyJarPath } from './scrcpy-jar.js'
 import { createTray, type TrayHost } from './tray.js'
 import { loadState, MIN_SIZE, restoreState, saveState } from './window-state.js'
 
@@ -109,7 +110,12 @@ app.on('will-quit', (e) => {
 })
 
 void app.whenReady().then(async () => {
-  server = await startKrillServer({ dataDir: app.getPath('userData'), sessionToken, webRoot: webRoot() })
+  server = await startKrillServer({
+    dataDir: app.getPath('userData'),
+    sessionToken,
+    webRoot: webRoot(),
+    scrcpyJarPath: scrcpyJarPath({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, here }),
+  })
   const caffeinateFile = join(app.getPath('userData'), 'caffeinate.json')
   const caffeinate = createCaffeinate({
     blocker: powerSaveBlocker,

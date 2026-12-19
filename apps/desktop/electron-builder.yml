@@ -12,6 +12,11 @@ extraResources:
     to: web
   - from: assets
     to: assets
+  # Android 화면용 scrcpy-server(Apache-2.0, packages/orca-client/NOTICE.md). main이 이 경로를 서버에 넘긴다.
+  - from: ../../packages/orca-client/vendor/scrcpy-server-v2.4
+    to: scrcpy/scrcpy-server-v2.4
+  - from: ../../packages/orca-client/NOTICE.md
+    to: scrcpy/NOTICE.md
 mac:
   target: dir
   icon: build/icon.icns
