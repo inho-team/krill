@@ -43,6 +43,10 @@ type Space = Meta & {
   denied?: BrowserAsk
   /** 에이전트가 끝내며 사용자에게 남긴 공간. */
   kept?: true
+  /** 페이지를 맞춰 둘 쪽이 사용자인지. 돌려줄 때는 state보다 먼저 바뀐다. */
+  byUser: boolean
+  /** 허용해서 로그인을 복사하는 중인 요청. */
+  copying?: Ask
   /** 상태가 바뀌기를 기다리는 명령. */
   waiters: Set<() => void>
 }
@@ -54,6 +58,8 @@ const SPACES_KEY = 'browser.spaces'
 const IDLE_MS = 30 * 60_000
 const SWEEP_MS = 60_000
 const LOG_MAX = 500
+/** 답하지 않는 페이지를 기다리는 한도. */
+const CONTROL_MS = 3000
 /** 내린 페이지를 다시 열었을 때 결과에 적는 말. */
 const REOPENED =
   '쉬는 동안 내렸던 페이지를 다시 열었다. 입력하던 내용은 사라졌고 요소 번호도 바뀌었다. snapshot으로 다시 읽는다.'
@@ -108,6 +114,7 @@ export class BrowserAgents {
       popups: [],
       log: [],
       state: 'agent',
+      byUser: false,
       waiters: new Set(),
     })
     this.save()
@@ -192,9 +199,10 @@ export class BrowserAgents {
     const s = this.get(id)
     if (s.state === 'user') return
     this.change(s, 'user')
+    s.byUser = true
     this.opts.browser.setControl(id, 'user')
     this.opts.browser.refresh()
-    await this.control(s, true)
+    await this.control(s)
   }
 
   /** 사용자가 돌려준다. saveSite면 그 사이트의 로그인을 내 브라우저에 저장한다. */
@@ -209,8 +217,9 @@ export class BrowserAgents {
     }
     if (this.spaces.get(id) !== s) return
     // 먼저 창에서 떼고, 보호를 다시 건 다음에 에이전트가 움직이게 한다.
+    s.byUser = false
     this.opts.browser.setControl(id, 'agent')
-    await this.control(s, false)
+    await this.control(s)
     if (this.spaces.get(id) !== s) return
     s.answer = { kind: 'handoff' }
     this.change(s, 'agent')
@@ -222,11 +231,13 @@ export class BrowserAgents {
     const s = this.get(id)
     const { ask } = s
     const gone = () => new BrowserError('request_gone', '이미 끝났거나 바뀐 요청이다.')
-    if (s.state !== 'waiting' || ask?.id !== askId) throw gone()
+    // 허용해서 복사하는 중이면 거절로 뒤집을 수 없다.
+    if (s.state !== 'waiting' || ask?.id !== askId || s.copying === ask) throw gone()
     if (allow && ask.kind === 'handoff') return this.take(id)
     if (!allow) s.denied = ask
     else if (ask.kind === 'login') {
-      const n = await this.opts.browser.copyLogin('me', id, ask.site)
+      s.copying = ask
+      const n = await this.opts.browser.copyLogin('me', id, ask.site).finally(() => delete s.copying)
       if (s.ask !== ask) throw gone()
       s.answer = { kind: 'login', site: ask.site, empty: n === 0 }
     } else s.answer = { kind: ask.kind }
@@ -353,9 +364,16 @@ export class BrowserAgents {
   }
 
   /** 열려 있는 모든 페이지를 사용자에게 넘기거나 돌려받는다. */
-  private async control(s: Space, user: boolean): Promise<void> {
+  private async control(s: Space): Promise<void> {
+    const user = s.byUser
+    const all = this.opts.browser.pagesOf(s.id).map((p) =>
+      // 늦게 붙은 페이지는 그때 조작하는 쪽에만 맞춘다.
+      this.driver(p.id).then((d) => (s.byUser === user ? d.control(user) : undefined)),
+    )
     // 그사이 닫히거나 멈춘 페이지가 제어권을 붙잡지 않게 한다.
-    await Promise.allSettled(this.opts.browser.pagesOf(s.id).map((p) => this.driver(p.id).then((d) => d.control(user))))
+    let limit: NodeJS.Timeout | undefined
+    await Promise.race([Promise.allSettled(all), new Promise((r) => (limit = setTimeout(r, CONTROL_MS)))])
+    clearTimeout(limit)
   }
 
   /** 에이전트가 쓸 수 있는 공간. 사용자에게 남긴 공간은 이미 끝난 것이다. */
@@ -401,8 +419,9 @@ export class BrowserAgents {
         const r = await this.drive(s, id, { do: 'goto', url, timeout: input.timeout }, signal)
         return { page: short(id), receipt: r.receipt }
       } catch (e) {
-        // 열지 못한 페이지가 한도를 차지하지 않게 한다.
-        if (this.spaces.get(s.id) === s && this.find(s, id)) {
+        // 열지 못한 페이지가 한도를 차지하지 않게 한다. 제어권이 바뀌어 멈춘 것이면 사용자가 볼 페이지다.
+        const handed = signal.reason instanceof ActionError
+        if (!handed && this.spaces.get(s.id) === s && this.find(s, id)) {
           this.drop(id)
           this.opts.browser.closeAgentPage(s.id, id)
         }
@@ -466,7 +485,7 @@ export class BrowserAgents {
       const s = this.spaceOf(pageId)
       d = this.opts.browser.cdp(pageId).then((cdp) =>
         this.attach(cdp, {
-          user: s?.state === 'user',
+          user: s?.byUser === true,
           onDialog: (x) => this.opts.browser.message(pageId, x),
         }),
       )

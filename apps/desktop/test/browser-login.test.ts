@@ -13,10 +13,10 @@ let userData: string
 let site: Awaited<ReturnType<typeof startSite>>
 let other: string
 
-const launch = async () => {
+const launch = async (cipher = '1') => {
   app = await electron.launch({
     args: [main],
-    env: { ...process.env, KRILL_USER_DATA: userData, KRILL_TEST_HIDDEN: '1', KRILL_TEST_CIPHER: '1' },
+    env: { ...process.env, KRILL_USER_DATA: userData, KRILL_TEST_HIDDEN: '1', KRILL_TEST_CIPHER: cipher },
   })
   await (await app.firstWindow()).waitForSelector('header', { timeout: 30_000 })
 }
@@ -125,4 +125,77 @@ test('껐다 켜도 내 로그인이 남고, 파일에 값이 그대로 보이�
   await approve(id, other)
   expect(await look(id, `${other}/me`)).toBe('carol carol')
   await finish(id)
+}, 60_000)
+
+/** 내 탭을 열어 둔 채 그 안에서 실행한다. */
+const inMine = (url: string, code: string) =>
+  app.evaluate(
+    async ({ webContents }, a) => {
+      const { id } = globalThis.krillBrowser.openMine(a.url)
+      const page = () => globalThis.krillBrowser.snapshot().pages.find((p) => p.id === id)!
+      while (page().loading) await new Promise((r) => setTimeout(r, 20))
+      // 열 때의 저장이 끝난 뒤에 바꾼다.
+      await new Promise((r) => setTimeout(r, 2500))
+      const wc = webContents.getAllWebContents().find((w) => w.getURL() === a.url)!
+      void wc.executeJavaScript(a.code).catch(() => {})
+      await new Promise((r) => setTimeout(r, 100))
+      return id
+    },
+    { url, code },
+  )
+const restart = async (cipher?: string) => {
+  await app.close()
+  await launch(cipher)
+}
+
+test('내 탭을 열지 않고 저장한 로그인도 껐다 켠 뒤 남는다', async () => {
+  await restart()
+  const id = await create()
+  await app.evaluate(
+    async (_e, a) => {
+      const { krillAgents: agents } = globalThis
+      const run = agents.start(a.id)
+      await agents.act(run.id, { open: `${a.other}/login?as=erin` })
+      run.end()
+      await agents.take(a.id)
+      await agents.giveBack(a.id, 'localhost')
+    },
+    { id, other },
+  )
+  await restart()
+  expect(await mine(`${other}/me`)).toBe('erin erin')
+}, 60_000)
+
+test('페이지를 옮기지 않고 바뀐 localStorage도 끌 때 저장한다', async () => {
+  await inMine(`${site.url}/me`, "localStorage.token = 'frank'")
+  await restart()
+  expect(await mine(`${site.url}/me`)).toBe('alice frank')
+}, 60_000)
+
+test('멈춘 탭이 있어도 다른 로그인은 저장한다', async () => {
+  const stuck = await inMine(`${site.url}/?t=stuck`, 'for (;;);')
+  await mine(`${other}/login?as=grace`)
+  const file = join(userData, 'browser-login')
+  const text = () => Buffer.from(readFileSync(file).map((b) => b ^ 0x5a)).toString()
+  await expect.poll(text, { timeout: 8000 }).toContain('grace')
+  await app.evaluate(({ webContents }, i) => {
+    for (const w of webContents.getAllWebContents()) if (w.getURL().includes('t=stuck')) w.forcefullyCrashRenderer()
+    globalThis.krillBrowser.closePage(i)
+  }, stuck)
+}, 60_000)
+
+test('키가 늦게 열리는 동안 쓴 사이트도 저장한 값을 잃지 않는다', async () => {
+  await restart('4000')
+  // 1.5초 뒤 로그인 없이 먼저 열린다.
+  await app.evaluate(async ({ webContents }, url) => {
+    const { id } = globalThis.krillBrowser.openMine(url)
+    while (globalThis.krillBrowser.snapshot().pages.find((p) => p.id === id)!.loading)
+      await new Promise((r) => setTimeout(r, 20))
+    const wc = webContents.getAllWebContents().find((w) => w.getURL() === url)!
+    await wc.executeJavaScript("if (localStorage.token) throw new Error('이미 열렸다'); localStorage.theme = 'dark'")
+    globalThis.krillBrowser.closePage(id)
+  }, `${other}/me`)
+  await new Promise((r) => setTimeout(r, 4000))
+  await restart()
+  expect(await mine(`${other}/me`)).toBe('grace grace')
 }, 60_000)

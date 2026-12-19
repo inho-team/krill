@@ -16,7 +16,7 @@ import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { belongs, copySite, entriesOf, READ_STORAGE, readCookies, writeCookies, writeStorage } from './browser-login.js'
 import { freePath } from './downloads.js'
-import { createLoginStore, type Cipher, type Login } from './login-store.js'
+import { createLoginStore, mergeStorage, type Cipher, type Login } from './login-store.js'
 
 type Page = {
   id: string
@@ -30,6 +30,8 @@ type Page = {
   next?: string
   /** 에이전트 페이지가 CDP 명령을 받을 수 있게 되는 때. */
   ready?: Promise<void>
+  /** 주소를 열기 전에 먼저 띄운 빈 페이지에 있다. */
+  blank?: true
   /** 사용자가 마지막으로 누른 시각과, 그 누름으로 새 창을 열었는지. */
   input: { at: number; popup: boolean }
 }
@@ -46,6 +48,8 @@ const GESTURE_MS = 5000
 /** 에이전트가 쓰는 동안 사용자에게 물을 권한. 알림처럼 그 밖의 것은 묻지 않고 거절한다. */
 const AGENT_ASKS = new Set(['camera', 'microphone', 'geolocation', 'clipboard-read'])
 const CLOSE_READ_MS = 300
+/** 저장할 때 멈춘 탭이 다른 로그인까지 막지 않게 한다. */
+const SAVE_READ_MS = 1000
 
 const PERMISSIONS: Record<string, [ko: string, en: string]> = {
   camera: ['카메라 사용', 'use your camera'],
@@ -273,17 +277,17 @@ export function createBrowserHost(opts: {
       const kinds = permission === 'media' ? mediaKinds(details.mediaType ? [details.mediaType] : []) : [permission]
       return kinds.some((k) => answers.get(keyOf(spaceId, origin(from), k)) === true)
     })
-    const taken = new Set<string>()
+    const names = new Set<string>()
     ses.on('will-download', (_e, item) => {
       const dir = owner === 'user' ? app.getPath('downloads') : join(opts.downloadsDir, spaceId)
       mkdirSync(dir, { recursive: true })
-      const path = freePath(dir, item.getFilename(), taken)
-      taken.add(path)
+      const path = freePath(dir, item.getFilename(), names)
+      names.add(path)
       item.setSavePath(path)
       items.add(item)
       item.once('done', (_d, state) => {
         items.delete(item)
-        taken.delete(path)
+        names.delete(path)
         if (state !== 'completed') return
         markDownloaded(path)
         if (owner === 'user') app.dock?.downloadFinished(path)
@@ -294,12 +298,17 @@ export function createBrowserHost(opts: {
   }
 
   const me = () => sessionOf('me', 'user')
-  /** 내 탭 하나의 localStorage를 적어 둔다. */
-  const note = async (p: Page) => {
+  /** 내 탭 하나의 localStorage를 적어 둔다. 제때 답하지 않으면 앞서 적은 값을 그대로 둔다. */
+  const note = async (p: Page, limitMs: number) => {
     const wc = p.view.webContents
     const from = wc.isDestroyed() ? '' : origin(wc.getURL())
     if (!/^https?:/.test(from)) return
-    const raw = await wc.executeJavaScriptInIsolatedWorld(999, [{ code: READ_STORAGE }]).catch(() => undefined)
+    let limit: NodeJS.Timeout | undefined
+    const raw: unknown = await Promise.race([
+      wc.executeJavaScriptInIsolatedWorld(999, [{ code: READ_STORAGE }]).catch(() => undefined),
+      new Promise((r) => (limit = setTimeout(() => r(undefined), limitMs))),
+    ])
+    clearTimeout(limit)
     // 읽는 사이 옮겨 갔으면 다른 사이트의 것이다.
     if (raw !== undefined && !wc.isDestroyed() && origin(wc.getURL()) === from) storage[from] = entriesOf(raw)
   }
@@ -307,11 +316,11 @@ export function createBrowserHost(opts: {
     file: opts.loginFile,
     cipher: opts.cipher,
     read: async () => {
-      await Promise.all([...pages.values()].filter((p) => p.owner === 'user').map(note))
+      await Promise.all([...pages.values()].filter((p) => p.owner === 'user').map((p) => note(p, SAVE_READ_MS)))
       return { cookies: await readCookies(me()), storage }
     },
     restore: async (saved) => {
-      storage = { ...saved.storage, ...storage }
+      storage = mergeStorage(saved.storage, storage)
       for (const o of Object.keys(saved.storage)) visited('me').add(o)
       // 먼저 열어 쓰던 것이 있으면 그것이 새 것이다.
       await Promise.all([writeCookies(me(), saved.cookies, true), writeStorage(me(), saved.storage, true)])
@@ -366,7 +375,7 @@ export function createBrowserHost(opts: {
     // 열지 못한 주소를 멈출 때의 주소로 덮지 않게 한다.
     let failed = false
     const report = () => {
-      if (wc.isDestroyed() || failed) return
+      if (wc.isDestroyed() || failed || p.blank) return
       events?.state(p.id, {
         url: wc.getURL() || 'about:blank',
         // 제목이 없는 빈 페이지는 주소를 제목으로 준다.
@@ -378,6 +387,7 @@ export function createBrowserHost(opts: {
     // 다운로드나 취소로 끝난 이동이면 원래 주소로 되돌린다. 앞의 읽기가 끝난 알림은 새 이동을 시작한
     // 뒤에도 오므로, 잠깐 뒤에 정말 멈췄는지 보고 알린다.
     wc.on('did-stop-loading', () => {
+      if (p.owner === 'user') login.touch()
       setTimeout(() => {
         if (wc.isDestroyed() || wc.isLoading()) return
         events?.state(p.id, { loading: false })
@@ -389,12 +399,19 @@ export function createBrowserHost(opts: {
       failed = false
       events?.state(p.id, { error: null })
     })
+    wc.on('did-navigate', (_e, url) => {
+      if (!p.blank || url === 'about:blank') return
+      // 먼저 띄운 빈 페이지로는 뒤로 가지 않는다.
+      delete p.blank
+      wc.navigationHistory.clear()
+    })
     wc.on('did-navigate', report)
     wc.on('did-navigate', seen)
     wc.on('did-navigate-in-page', (_e, _url, isMain) => isMain && report())
     wc.on('page-title-updated', (_e, title) => events?.state(p.id, { title: title === 'about:blank' ? '' : title }))
     wc.on('did-fail-load', (_e, code, text, url, isMain) => {
       if (!isMain || code === ERR_ABORTED) return
+      delete p.blank
       failed = true
       events?.state(p.id, { url, title: '', error: { code, text }, canGoBack: wc.navigationHistory.canGoBack() })
     })
@@ -479,10 +496,16 @@ export function createBrowserHost(opts: {
       // 빈 새 탭은 읽지 않는다. 늦게 끝난 about:blank가 바로 적은 주소를 덮고, 뒤로 가기에도 남는다.
       if (owner === 'user' && url === 'about:blank') return events?.state(pageId, { loading: false })
       if (owner === 'user') return go(p, url)
-      // 실패는 did-fail-load로 알린다.
-      const loading = p.view.webContents.loadURL(url).catch(() => {})
-      // 아무 문서도 열지 않은 페이지는 CDP 명령에 답하지 않는다(2단계 시험).
-      if (owner === 'agent') p.ready = loading
+      // 아무 문서도 열지 않은 페이지는 CDP 명령에 답하지 않는다(2단계 시험). 서버가 답하지 않는 주소에
+      // 묶이지 않도록 빈 페이지를 먼저 띄운다. 실패는 did-fail-load로 알린다.
+      p.ready = p.view.webContents.loadURL('about:blank').catch(() => {})
+      if (url === 'about:blank') return
+      p.blank = true
+      void p.ready.then(() =>
+        live(pageId)
+          ?.loadURL(url)
+          .catch(() => {}),
+      )
     },
     navigate: (pageId, url) => {
       const wc = live(pageId)
@@ -503,7 +526,7 @@ export function createBrowserHost(opts: {
       }
       if (p.owner !== 'user') return shut()
       // 닫기 전에 localStorage를 적어 둔다. 멈춘 페이지는 기다리지 않는다.
-      void Promise.race([note(p), new Promise((r) => setTimeout(r, CLOSE_READ_MS))]).finally(() => {
+      void note(p, CLOSE_READ_MS).finally(() => {
         login.touch()
         shut()
       })
@@ -514,6 +537,11 @@ export function createBrowserHost(opts: {
       for (const p of pages.values()) {
         if (p.spaceId !== spaceId || p.view.webContents.isDestroyed()) continue
         if (who === 'agent') detach(p)
+        // 서버가 아직 답하지 않은 이동은 CDP 명령까지 붙잡는다. 멈추고 빈 페이지로 돌려준다.
+        if (who === 'agent' && p.blank) {
+          delete p.blank
+          p.view.webContents.stop()
+        }
         p.view.webContents.setAudioMuted(who === 'agent')
       }
     },
@@ -549,17 +577,18 @@ export function createBrowserHost(opts: {
     },
     copyLogin: async (from, to, site) => {
       const open = (id: string) => sessionOf(id, id === 'me' ? 'user' : 'agent')
-      if (from === 'me') {
-        await login.ready()
-        if (login.locked) throw new Error('저장한 로그인을 아직 열지 못했다. 맥의 확인 창에 답한 뒤 다시 승인한다.')
-      }
-      const n = await copySite(open(from), open(to), site, [...visited(from)])
+      // 되살리기 전에는 저장하지 않으므로, 내 브라우저로 옮길 때도 먼저 연다.
+      await login.ready()
+      if (from === 'me' && login.locked)
+        throw new Error('저장한 로그인을 아직 열지 못했다. 맥의 확인 창에 답한 뒤 다시 승인한다.')
+      const { count, storage: copied } = await copySite(open(from), open(to), site, [...visited(from)])
       if (to === 'me') {
         // 내 탭이 아직 열지 않은 출처도 저장되게 한다.
         for (const o of visited(from)) if (belongs(URL.parse(o)?.hostname ?? '', site)) visited('me').add(o)
+        storage = mergeStorage(storage, copied)
         login.touch()
       }
-      return n
+      return count
     },
     resetLogin: () => login.reset(),
     flush: () => login.flush(),

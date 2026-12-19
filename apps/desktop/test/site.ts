@@ -64,12 +64,21 @@ const FIXTURES: Record<string, string> = {
 }
 
 /** 브라우저 시험용 로컬 사이트. 외부 사이트에 기대지 않는다. */
-export async function startSite(): Promise<{ url: string; hits: string[]; open(): number; close(): Promise<void> }> {
+export async function startSite(): Promise<{
+  url: string
+  hits: string[]
+  stalled: Set<string>
+  open(): number
+  close(): Promise<void>
+}> {
   const hits: string[] = []
+  const stalled = new Set<string>()
   let open = 0
   const server: Server = createServer((req, res) => {
     const u = new URL(req.url ?? '/', 'http://x')
     hits.push(u.pathname + u.search)
+    // 답하지 않는 서버.
+    if (stalled.has(u.pathname)) return
     const fixed = FIXTURES[u.pathname]
     if (fixed) {
       const other = `http://localhost:${(server.address() as AddressInfo).port}`
@@ -126,6 +135,7 @@ export async function startSite(): Promise<{ url: string; hits: string[]; open()
   return {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     hits,
+    stalled,
     open: () => open,
     close: () =>
       new Promise((r) => {

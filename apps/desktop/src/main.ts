@@ -63,6 +63,7 @@ const connectPage = (q?: Record<string, string>) => {
   for (const [k, v] of Object.entries(q ?? {})) u.searchParams.set(k, v)
   return u.toString()
 }
+const testCipher = Number(process.env.KRILL_TEST_CIPHER ?? 0)
 /**
  * 내 로그인을 암호화하는 키는 키체인에 krill 전용으로 둔다. 설치한 앱에서만 쓴다.
  * 개발 실행이 같은 이름의 키를 만들면 설치한 앱이 그 키를 열 때마다 확인 창이 뜬다.
@@ -72,11 +73,14 @@ const cipher: Cipher | undefined = app.isPackaged
       seal: (text) => safeStorage.encryptStringAsync(text),
       open: async (data) => (await safeStorage.decryptStringAsync(data)).result,
     }
-  : process.env.KRILL_TEST_CIPHER === '1' && hidden
-    ? // 시험은 키체인 대신 글자를 뒤집기만 한다.
+  : testCipher && hidden
+    ? // 시험은 키체인 대신 글자를 뒤집기만 한다. 값은 여는 데 걸리는 시간(ms)이다.
       {
         seal: async (text) => Buffer.from(text).map((b) => b ^ 0x5a) as Buffer,
-        open: async (data) => Buffer.from(data.map((b) => b ^ 0x5a)).toString(),
+        open: async (data) => {
+          await new Promise((r) => setTimeout(r, testCipher))
+          return Buffer.from(data.map((b) => b ^ 0x5a)).toString()
+        },
       }
     : undefined
 const browser = remote

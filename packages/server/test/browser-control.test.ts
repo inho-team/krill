@@ -258,3 +258,56 @@ test('멈춘 실행의 오류는 하던 일의 오류보다 먼저 알린다', a
   expect(await going).toBeInstanceOf(ActionError)
   expect(await going).toMatchObject({ code: 'waiting_approval' })
 })
+
+test('여는 중에 가져오거나 권한을 물어도 그 페이지는 남는다', async () => {
+  for (const how of ['take', 'permission'] as const) {
+    const { agents, id, run, view, hang, fake } = await rig()
+    hang()
+    const going = agents.act(run.id, { open: 'https://slow.example/' }).catch((e: unknown) => e)
+    await new Promise((r) => setTimeout(r, 5))
+    if (how === 'take') await agents.take(id)
+    else void fake.events.permission(`${id}-p2`, 'slow.example', ['geolocation'])
+    expect(await going).toMatchObject({ code: how === 'take' ? 'user_in_control' : 'waiting_approval' })
+    expect(view().pages.map((p) => p.id)).toEqual([`${id}-p1`, `${id}-p2`])
+  }
+  // 실행이 그냥 끝났으면 열다 만 페이지를 치운다.
+  const { agents, id, run, view, hang } = await rig()
+  hang()
+  const going = agents.act(run.id, { open: 'https://slow.example/' }).catch((e: unknown) => e)
+  await new Promise((r) => setTimeout(r, 5))
+  run.end()
+  await going
+  expect(view().pages).toHaveLength(1)
+  await agents.finish(id)
+})
+
+test('답하지 않는 페이지가 있어도 가져오고 돌려줄 수 있다', async () => {
+  const { agents, id, run, view, pass, fake } = await rig()
+  run.end()
+  pass(31 * MIN)
+  agents.sweep()
+  let wake!: () => void
+  const stuck = new Promise<void>((r) => (wake = r))
+  fake.host.cdp = async () => (await stuck, cdp)
+  fake.calls.length = 0
+  await agents.take(id)
+  expect(view().state).toBe('user')
+  await agents.giveBack(id)
+  expect(view().state).toBe('agent')
+  // 늦게 답해도 지금 조작하는 쪽에만 맞춘다.
+  wake()
+  await expect.poll(() => fake.calls.filter((c) => c.startsWith('driver'))).toEqual(['driver agent'])
+}, 15_000)
+
+test('복사하는 중인 승인은 다시 답할 수 없다', async () => {
+  const { agents, id, view, fake } = await rig()
+  agents.login(id, 'example.com')
+  const { ask } = view()
+  let done!: (n: number) => void
+  fake.host.copyLogin = () => new Promise((r) => (done = r))
+  const allowed = agents.answer(id, ask!.id, true)
+  await expect(agents.answer(id, ask!.id, false)).rejects.toThrow(code('request_gone'))
+  done(1)
+  await allowed
+  expect(await agents.wait(id, 10, live())).toMatchObject({ answer: { kind: 'login' } })
+})

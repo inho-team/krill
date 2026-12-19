@@ -121,8 +121,13 @@ export async function writeStorage(ses: Session, storage: Record<string, Entries
   return n
 }
 
-/** 한 사이트의 로그인만 옮긴다. origins는 그 저장소에서 연 적이 있는 출처다. */
-export async function copySite(from: Session, to: Session, site: string, origins: Iterable<string>): Promise<number> {
+/** 한 사이트의 로그인만 옮긴다. origins는 그 저장소에서 연 적이 있는 출처다. 넣은 수와 옮긴 localStorage를 준다. */
+export async function copySite(
+  from: Session,
+  to: Session,
+  site: string,
+  origins: Iterable<string>,
+): Promise<{ count: number; storage: Login['storage'] }> {
   const cookies = await readCookies(from, site)
   const storage: Login['storage'] = {}
   await each(
@@ -131,10 +136,10 @@ export async function copySite(from: Session, to: Session, site: string, origins
       storage[o] = entriesOf(await atOrigin(from, o, READ_STORAGE).catch(() => []))
     },
   )
-  const n = (await writeCookies(to, cookies)) + (await writeStorage(to, storage))
+  const count = (await writeCookies(to, cookies)) + (await writeStorage(to, storage))
   // 쿠키가 있는데 하나도 넣지 못했으면 "저장된 로그인이 없다"가 아니라 실패다.
-  if (n === 0 && cookies.length > 0) throw new Error('로그인 정보를 복사하지 못했다.')
-  return n
+  if (count === 0 && cookies.length > 0) throw new Error('로그인 정보를 복사하지 못했다.')
+  return { count, storage }
 }
 
 async function each<T>(all: T[], fn: (x: T) => Promise<void>): Promise<void> {

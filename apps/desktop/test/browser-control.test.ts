@@ -221,3 +221,47 @@ test('에이전트가 누른 페이지가 위치를 물으면 공간을 멈추�
   await expect.poll(() => inPage('/control', 'document.title')).toBe('위치 1')
   expect((await view(id)).state).toBe('agent')
 })
+
+test('쉬던 페이지의 서버가 답하지 않아도 가져왔다가 돌려줄 수 있다', async () => {
+  const { id, page } = await space()
+  await app.evaluate(
+    (_e, a) => {
+      const agents = globalThis.krillAgents as unknown as {
+        drop(id: string): void
+        spaces: Map<string, { run?: unknown }>
+      }
+      delete agents.spaces.get(a.id)!.run
+      agents.drop(a.page)
+      globalThis.krillBrowser.sleepSpace(a.id)
+    },
+    { id, page },
+  )
+  site.stalled.add('/control')
+  try {
+    const at = Date.now()
+    await agents('take', id)
+    // 주소는 여는 동안에도 남는다.
+    expect((await view(id)).pages[0]).toMatchObject({ url: `${site.url}/control`, loading: true })
+    await agents('giveBack', id)
+    expect(Date.now() - at).toBeLessThan(5000)
+    expect((await view(id)).state).toBe('agent')
+    // 돌려받은 에이전트가 그 페이지를 바로 쓴다.
+    const next = await app.evaluate((_e, i) => globalThis.krillAgents.start(i).id, id)
+    expect(await act(next, p1({ do: 'goto', url: `${site.url}/?t=next` }))).toBe('ok')
+    expect(await act(next, p1({ do: 'evaluate', code: 'document.title' }))).toBe('next')
+  } finally {
+    site.stalled.clear()
+  }
+})
+
+test('가져온 공간에서는 복사 버튼을 쓸 수 있다', async () => {
+  const { id, page } = await space()
+  const state = () =>
+    inPage<string>('/control', "navigator.permissions.query({ name: 'clipboard-write' }).then((r) => r.state)")
+  expect(await state()).not.toBe('granted')
+  await agents('take', id)
+  await place(page)
+  expect(await state()).toBe('granted')
+  await agents('giveBack', id)
+  expect(await state()).not.toBe('granted')
+})

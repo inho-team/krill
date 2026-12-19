@@ -24,7 +24,7 @@ export type LoginStore = {
   readonly locked: boolean
   /** 바뀌었음을 알린다. 잠깐 모았다가 저장한다. */
   touch(): void
-  /** 바뀐 것이 있으면 바로 저장한다. 끌 때 쓴다. */
+  /** 바로 저장한다. 끌 때 쓴다. 사이트가 스스로 바꾼 localStorage는 알림이 없으므로 늘 다시 읽는다. */
   flush(limitMs?: number): Promise<void>
   /** 열지 못한 파일을 지우고 새로 저장하기 시작한다. */
   reset(): void
@@ -64,6 +64,7 @@ export function createLoginStore(opts: {
         await opts.restore(login)
         state = 'ready'
         if (told) opts.state('ready')
+        if (dirty) later()
       } catch {
         off('저장한 로그인을 열지 못했다')
       }
@@ -94,6 +95,9 @@ export function createLoginStore(opts: {
       off('로그인을 저장하지 못했다')
     }
   }
+  const later = () => {
+    if (opts.cipher) timer ??= setTimeout(() => void saveNow(), opts.saveMs ?? SAVE_MS)
+  }
   const saveNow = () => {
     clearTimeout(timer)
     timer = undefined
@@ -108,9 +112,10 @@ export function createLoginStore(opts: {
     },
     touch: () => {
       dirty = true
-      if (opts.cipher) timer ??= setTimeout(() => void saveNow(), opts.saveMs ?? SAVE_MS)
+      later()
     },
     flush: async (limitMs = FLUSH_MS) => {
+      dirty = true
       let limit: NodeJS.Timeout | undefined
       await Promise.race([saveNow(), new Promise((r) => (limit = setTimeout(r, limitMs)))])
       clearTimeout(limit)
@@ -123,6 +128,13 @@ export function createLoginStore(opts: {
       opts.state('ready')
     },
   }
+}
+
+/** 같은 출처는 항목마다 합친다. 겹치면 새 것을 쓴다. */
+export function mergeStorage(old: Login['storage'], fresh: Login['storage']): Login['storage'] {
+  const all = { ...old }
+  for (const [o, entries] of Object.entries(fresh)) all[o] = [...new Map([...(old[o] ?? []), ...entries])]
+  return all
 }
 
 function parse(text: string): Login {

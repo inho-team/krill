@@ -142,3 +142,32 @@ test('암호를 쓸 수 없는 실행에서는 저장하지 않는다', async ()
   await store.flush()
   expect(existsSync(r.file)).toBe(false)
 })
+
+test('끌 때는 바뀌었다는 알림이 없었어도 지금 값을 저장한다', async () => {
+  let now = login
+  const r = rig(plain, () => now)
+  await r.store.ready()
+  r.store.touch()
+  await expect.poll(() => existsSync(r.file)).toBe(true)
+  now = { cookies: [], storage: { 'https://a.example': [['token', 'new-token']] } }
+  await r.store.flush()
+  expect(await plain.open(readFileSync(r.file))).toContain('new-token')
+})
+
+test('한 번도 쓰지 않았으면 끌 때 파일을 건드리지 않는다', async () => {
+  const r = rig()
+  await r.store.flush()
+  expect(existsSync(r.file)).toBe(false)
+})
+
+test('키가 늦게 열리는 동안 바뀐 것도 열린 뒤 저장한다', async () => {
+  const file = await saved()
+  let open!: () => void
+  const gate = new Promise<void>((r) => (open = r))
+  const r = rig({ ...plain, open: async (b) => (await gate, plain.open(b)) }, () => EMPTY)
+  await r.store.ready()
+  r.store.touch()
+  await sleep(30)
+  open()
+  await expect.poll(async () => plain.open(readFileSync(file))).not.toContain('secret-token')
+})
