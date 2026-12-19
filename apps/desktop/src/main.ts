@@ -16,7 +16,15 @@ import {
   TOKEN_GET,
   type DesktopCommand,
 } from './commands.js'
-import { WINDOWS_APP_ID, isRemoteMode, loadRemote, normalizeServerUrl, saveRemote } from './remote.js'
+import {
+  WINDOWS_APP_ID,
+  isFileOf,
+  isRemoteMode,
+  loadRemote,
+  normalizeServerUrl,
+  sameOrigin,
+  saveRemote,
+} from './remote.js'
 import { pathToFileURL } from 'node:url'
 import { buildMenu } from './menu.js'
 import { desktopAlerts } from './notify.js'
@@ -110,7 +118,7 @@ function showWindow(): void {
   if (remote)
     // 맥북 krill에 닿지 않으면 연결 화면으로 돌아가 이유를 보인다.
     w.webContents.on('did-fail-load', (_e, code, _desc, url, isMain) => {
-      if (!isMain || code === -3 || !remoteUrl || !url.startsWith(remoteUrl)) return
+      if (!isMain || code === -3 || !remoteUrl || !sameOrigin(url, remoteUrl)) return
       void w.loadURL(connectPage({ error: 'unreachable', url: remoteUrl }))
     })
   w.webContents.setWindowOpenHandler(({ url }) => {
@@ -120,6 +128,10 @@ function showWindow(): void {
   w.once('ready-to-show', () => {
     if (restored.maximized) w.maximize()
     if (!hidden) w.show()
+  })
+  // Windows 종료·로그오프에서는 before-quit이 오지 않는다. 닫기를 숨기기로 막지 않게 한다.
+  w.on('session-end', () => {
+    quitting = true
   })
   w.on('close', (e) => {
     saveState(stateFile(), { ...w.getNormalBounds(), maximized: w.isMaximized() })
@@ -209,18 +221,21 @@ void app.whenReady().then(async () => {
 function startRemote(): void {
   const preset = process.env.KRILL_REMOTE_URL ? normalizeServerUrl(process.env.KRILL_REMOTE_URL) : undefined
   remoteUrl = preset && 'url' in preset ? preset.url : loadRemote(remoteFile())
-  ipcMain.handle(REMOTE_GET, () => remoteUrl)
-  ipcMain.handle(REMOTE_CONNECT, (_e, input: unknown) => {
+  // 연결 화면 IPC는 앱에 든 연결 화면에서 온 것만 받는다.
+  const fromConnect = (e: Electron.IpcMainInvokeEvent) => isFileOf(e.senderFrame?.url, connectPage())
+  ipcMain.handle(REMOTE_GET, (e) => (fromConnect(e) ? remoteUrl : undefined))
+  ipcMain.handle(REMOTE_CONNECT, (e, input: unknown) => {
+    if (!fromConnect(e)) return 'invalid'
     const n = normalizeServerUrl(String(input))
     if ('error' in n) return n.error
     remoteUrl = n.url
     saveRemote(remoteFile(), remoteUrl)
-    void win?.loadURL(`${remoteUrl}/`)
+    void win?.loadURL(n.pairCode ? `${remoteUrl}/pair?code=${n.pairCode}` : `${remoteUrl}/`)
     return undefined
   })
   ipcMain.on(NOTIFY_CHANNEL, (e, n: { title: string; body: string; tag: string }) => {
     // 맥북 krill 화면만 알림을 띄울 수 있다.
-    if (!remoteUrl || !e.senderFrame?.url.startsWith(remoteUrl)) return
+    if (!remoteUrl || !sameOrigin(e.senderFrame?.url, remoteUrl)) return
     alerts({ title: String(n.title), body: String(n.body), tag: String(n.tag) })
   })
   Menu.setApplicationMenu(buildMenu(send, ko(), changeServer))

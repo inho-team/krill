@@ -184,7 +184,11 @@ export async function deviceWhoami(base = location.origin): Promise<WhoAmI | und
 /**
  * 세션 토큰이 있으면 맥북 창(Bearer·?token), 없으면 등록한 기기(쿠키)로 서버에 붙는다.
  */
-export function createHttpClient(base = location.origin, token = sessionToken()): KrillClient {
+export function createHttpClient(
+  base = location.origin,
+  token = sessionToken(),
+  opts: { onRevoked?: () => void } = {},
+): KrillClient {
   const listeners = new Set<(m: ServerMessage) => void>()
   const reconnects = new Set<() => void>()
   const queue: string[] = []
@@ -205,7 +209,9 @@ export function createHttpClient(base = location.origin, token = sessionToken())
       const message = JSON.parse(String(e.data)) as ServerMessage
       for (const l of listeners) l(message)
     }
-    ws.onclose = () => {
+    ws.onclose = (e) => {
+      // 기기를 해제했으면(4401) 다시 붙지 않고 다시 읽어 등록 화면을 보인다.
+      if (e.code === 4401) return (opts.onRevoked ?? (() => location.reload()))()
       // 서버(같은 앱)가 다시 뜨면 붙는다.
       setTimeout(connect, Math.min(5000, 250 * 2 ** retry++))
     }

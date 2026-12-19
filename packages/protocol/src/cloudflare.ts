@@ -38,7 +38,12 @@ export const CloudflarePatch = z
       .string()
       .trim()
       .toLowerCase()
-      .transform((v) => v.replace(/\.cloudflareaccess\.com$/, '').replace(/^https?:\/\//, ''))
+      .transform((v) =>
+        v
+          .replace(/^https?:\/\//, '')
+          .replace(/\/+$/, '')
+          .replace(/\.cloudflareaccess\.com$/, ''),
+      )
       .pipe(z.string().regex(/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/)),
     aud: z
       .string()
@@ -52,3 +57,9 @@ export const CloudflarePatch = z
   .partial()
   .strict()
 export type CloudflarePatch = z.input<typeof CloudflarePatch>
+
+/** 검증 실패에서 처음 틀린 칸 이름(화면이 어느 칸인지 알린다). */
+export function cloudflareIssue(error: z.ZodError): string | undefined {
+  const k = error.issues[0]?.path[0]
+  return typeof k === 'string' ? k : undefined
+}

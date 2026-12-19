@@ -1,6 +1,6 @@
 // Cloudflare 공개(설계 6.2). 사용자 터널 토큰으로 cloudflared를 띄우고, 전용 외부 포트는
 // 모든 요청에서 Cloudflare Access JWT를 확인한 뒤 Tailscale 경로와 같이 기기 쿠키를 요구한다.
-import { CloudflarePatch, type ApiError, type CloudflareStatus } from '@krill/protocol'
+import { CloudflarePatch, cloudflareIssue, type ApiError, type CloudflareStatus } from '@krill/protocol'
 import type { Hono } from 'hono'
 import { createAccessVerifier, type AccessVerifier } from './access-jwt.js'
 import type { Cloudflared } from './cloudflared.js'
@@ -155,8 +155,17 @@ export function mountCloudflareRoutes(app: Hono, cf: CloudflareAccess): void {
   app.get('/api/v1/remote/cloudflare', (c) => c.json(cf.status()))
   app.patch('/api/v1/remote/cloudflare', async (c) => {
     const body = CloudflarePatch.safeParse(await c.req.json().catch(() => null))
-    if (!body.success)
-      return c.json({ code: 'bad_request', message: 'Cloudflare 설정 값이 맞지 않다.' } satisfies ApiError, 400)
+    if (!body.success) {
+      const field = cloudflareIssue(body.error)
+      return c.json(
+        {
+          code: 'bad_request',
+          message: field ? `Cloudflare 설정 값이 맞지 않다: ${field}` : 'Cloudflare 설정 값이 맞지 않다.',
+          ...(field ? { field } : {}),
+        } satisfies ApiError,
+        400,
+      )
+    }
     try {
       return c.json(await cf.patch(body.data))
     } catch (e) {

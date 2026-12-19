@@ -125,3 +125,13 @@ test('원격 모드: 창을 닫으면 숨기고, 다시 켜면 저장한 주소�
   await again.waitForSelector('header', { timeout: 20_000 })
   expect(new URL(again.url()).origin).toBe(ext)
 })
+
+test('원격 모드: Windows 종료·로그오프(session-end) 뒤 닫기는 숨기지 않고 창을 닫는다', async () => {
+  await app!.firstWindow()
+  await app!.evaluate(({ BrowserWindow }) => {
+    const w = BrowserWindow.getAllWindows()[0]!
+    w.emit('session-end')
+    w.close()
+  })
+  await expect.poll(() => app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(0)
+})
