@@ -4,7 +4,7 @@ import { checkOrcaVersion, OrcaStatusShape, type OrcaStatus, type OrcaVersionChe
 
 export type HostState =
   | { kind: 'connecting' }
-  | { kind: 'connected'; version: OrcaVersionCheck; capabilities?: readonly string[] }
+  | { kind: 'connected'; version: OrcaVersionCheck; capabilities?: readonly string[]; latencyMs: number }
   | { kind: 'disconnected'; reason: string; retryAt: number }
 
 export type HostConnectionOptions = {
@@ -69,13 +69,16 @@ export class HostConnection extends EventEmitter {
     if (!this.running || this.checking) return
     this.checking = true
     try {
+      const started = Date.now()
       const status = await this.opts.getStatus()
+      const latencyMs = Date.now() - started
       if (!this.running) return
       this.failures = 0
       this.set({
         kind: 'connected',
         version: checkOrcaVersion(status),
         ...(status.capabilities ? { capabilities: status.capabilities } : {}),
+        latencyMs,
       })
       this.schedule(this.heartbeatMs)
     } catch (error) {
