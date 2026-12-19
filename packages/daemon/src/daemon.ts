@@ -5,6 +5,7 @@ import type { Duplex } from 'node:stream'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { Clients } from './clients.js'
 import { Connection } from './connection.js'
+import { noTerminals, type TerminalPort } from './no-terminals.js'
 import { CLOSE } from './protocol.js'
 import { SessionManager } from './session-manager.js'
 import type { Shell } from './shells.js'
@@ -20,7 +21,8 @@ const REOPEN_MS = [1000, 2000, 5000, 10_000]
 
 export type DaemonOptions = {
   dir: string
-  binary: string
+  /** 터미널 호스트 실행 파일. 없으면 호스트를 띄우지 않고 터미널을 맡지 않는다(화면 전용). */
+  binary?: string
   conptyDllPath?: string
   /** 127.0.0.1에만 연다. 0이면 빈 포트(시험). */
   port: number
@@ -37,7 +39,7 @@ export async function startDaemon(opts: DaemonOptions): Promise<{ port: number; 
   const clients = new Clients(opts.dir)
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES })
   const open = new Map<WebSocket, { clientId: string; missed: number }>()
-  let manager: SessionManager | undefined
+  let manager: TerminalPort | undefined
   let closing = false
 
   const http = createServer((req, res) => void answer(clients, req, res))
@@ -69,10 +71,11 @@ export async function startDaemon(opts: DaemonOptions): Promise<{ port: number; 
   // 포트를 이미 쓰고 있으면 다른 데몬이 켜져 있는 것이다. 호스트를 건드리기 전에 멈춘다.
   await new Promise<void>((ok, fail) => http.once('error', fail).listen(opts.port, '127.0.0.1', ok))
 
-  const openManager = () =>
+  const binary = opts.binary
+  const openManager = (): Promise<TerminalPort> =>
     SessionManager.open({
       dir: opts.dir,
-      binary: opts.binary,
+      binary: binary as string,
       ...(opts.conptyDllPath ? { conptyDllPath: opts.conptyDllPath } : {}),
       onHostLost: (reason) => void reopen(reason),
     })
@@ -95,7 +98,7 @@ export async function startDaemon(opts: DaemonOptions): Promise<{ port: number; 
     }
   }
   try {
-    manager = await openManager()
+    manager = binary === undefined ? noTerminals() : await openManager()
   } catch (e) {
     await new Promise((r) => http.close(r))
     throw e

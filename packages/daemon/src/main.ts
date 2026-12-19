@@ -10,7 +10,7 @@ import { DAEMON_PORT, encodeCode } from './protocol.js'
 
 const win = process.platform === 'win32'
 const USAGE = `사용법: daemon.mjs <명령> [--dir <자료 폴더>]
-  serve           터미널을 맡고 krill의 연결을 받는다 [--binary] [--conpty] [--port] [--no-tailscale]
+  serve           터미널을 맡고 krill의 연결을 받는다 [--binary] [--conpty] [--port] [--no-tailscale] [--no-terminals]
   pair            krill에 붙여 넣을 일회용 코드를 낸다(10분) [--address] [--port]
   clients         등록한 krill 목록
   revoke <id>     등록을 해제하고 연결을 끊는다`
@@ -50,6 +50,7 @@ export async function main(argv: string[]): Promise<void> {
       port: { type: 'string' },
       address: { type: 'string' },
       'no-tailscale': { type: 'boolean' },
+      'no-terminals': { type: 'boolean' },
     },
   })
   const here = dirname(fileURLToPath(import.meta.url))
@@ -65,7 +66,10 @@ export async function main(argv: string[]): Promise<void> {
       const log = (line: string) => console.log(`${new Date().toISOString()} ${line}`)
       const daemon = await startDaemon({
         dir,
-        binary: values.binary ?? join(here, 'bin', win ? 'orca-terminal-host.exe' : 'orca-terminal-host'),
+        // 화면만 맡을 때는 터미널 호스트를 띄우지 않는다.
+        ...(values['no-terminals']
+          ? {}
+          : { binary: values.binary ?? join(here, 'bin', win ? 'orca-terminal-host.exe' : 'orca-terminal-host') }),
         ...(conptyDllPath ? { conptyDllPath } : {}),
         port,
         log,
