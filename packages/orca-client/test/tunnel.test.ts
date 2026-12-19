@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { openTunnel, TUNNEL_CAPABILITIES, UnexpectedOrcaResponse, type TunnelSubscribe } from '../src/index.js'
 
 type Cb = Parameters<TunnelSubscribe>[4]
@@ -92,5 +92,22 @@ describe('openTunnel', () => {
     expect(closed).toHaveLength(1)
     expect(t.closed).toBe(true)
     await expect(t.open(1234)).rejects.toThrow()
+  })
+
+  test('ready before subscribe resolves does not arm the ready timeout', async () => {
+    vi.useFakeTimers()
+    try {
+      const closed: Error[] = []
+      const subscribe: TunnelSubscribe = async (_c, _m, _p, _t, cb) => {
+        cb.onResponse(ok({ type: 'ready', tunnelGeneration: 1 }))
+        return { close: () => {}, sendBinary: () => true }
+      }
+      const t = await openTunnel({}, { subscribe, onClosed: (e) => closed.push(e) })
+      await vi.advanceTimersByTimeAsync(20_000)
+      expect(closed).toEqual([])
+      expect(t.closed).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

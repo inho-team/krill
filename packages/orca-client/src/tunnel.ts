@@ -171,7 +171,7 @@ export function openTunnel(conn: OrcaConnection, opts: OpenTunnelOptions = {}): 
       (s) => {
         sub = s
         if (closed) s.close()
-        else timer = setTimeout(() => finish(new Error(`${METHOD}: ready 시간 초과`)), READY_TIMEOUT_MS)
+        else if (!settled) timer = setTimeout(() => finish(new Error(`${METHOD}: ready 시간 초과`)), READY_TIMEOUT_MS)
       },
       (e: Error) => finish(e),
     )
