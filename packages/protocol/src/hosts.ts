@@ -1,0 +1,16 @@
+import * as z from 'zod'
+
+export const HostSummary = z.object({
+  id: z.string(),
+  name: z.string(),
+  isLocal: z.boolean(),
+  state: z.enum(['connecting', 'connected', 'disconnected']),
+  appVersion: z.string().optional(),
+  verified: z.boolean().optional(),
+  reason: z.string().optional(),
+  retryAt: z.number().optional(),
+})
+export type HostSummary = z.infer<typeof HostSummary>
+
+export const AddHostRequest = z.object({ name: z.string().trim().min(1).max(64), pairingCode: z.string().min(1) })
+export type AddHostRequest = z.infer<typeof AddHostRequest>

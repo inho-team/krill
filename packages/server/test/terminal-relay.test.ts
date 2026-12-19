@@ -1,0 +1,129 @@
+import { expect, test } from 'vitest'
+import type { ServerMessage } from '@krill/protocol'
+import { TerminalRelay, type Viewer } from '../src/terminal-relay.js'
+import { fakeOrca } from './fake-orca.js'
+
+function viewer(buffered = 0): Viewer & { got: ServerMessage[]; buffered: number } {
+  const v = {
+    got: [] as ServerMessage[],
+    buffered,
+    send: (m: ServerMessage) => v.got.push(m),
+    bufferedAmount: () => v.buffered,
+  }
+  return v
+}
+
+const conn = { endpoint: 'ws://fake' }
+const relayWith = (fake = fakeOrca()) => ({
+  fake,
+  relay: new TerminalRelay({ deps: fake.deps, connection: () => conn, clientId: 'krill-desktop' }),
+})
+const tick = () => new Promise((r) => setTimeout(r, 0))
+
+test('두 화면이 orca 구독 하나를 나눠 본다', async () => {
+  const { fake, relay } = relayWith()
+  const a = viewer()
+  const b = viewer()
+  await relay.attach(a, 'h', 'term-1', 80, 24)
+  fake.streams[0]!.sink.onSnapshot({ serialized: 'S', cols: 80, rows: 24 })
+  fake.streams[0]!.sink.onData('x')
+  await relay.attach(b, 'h', 'term-1', 80, 24)
+  fake.streams[0]!.sink.onData('y')
+  expect(fake.streams).toHaveLength(1)
+  expect(a.got.map((m) => m.type)).toEqual(['terminal.snapshot', 'terminal.data', 'terminal.data'])
+  // 나중에 온 화면은 스냅샷 + 그 뒤 출력을 받는다.
+  expect(b.got).toEqual([
+    { v: 1, type: 'terminal.snapshot', hostId: 'h', terminalId: 'term-1', serialized: 'S', cols: 80, rows: 24 },
+    { v: 1, type: 'terminal.data', hostId: 'h', terminalId: 'term-1', data: 'x' },
+    { v: 1, type: 'terminal.data', hostId: 'h', terminalId: 'term-1', data: 'y' },
+  ])
+})
+
+test('마지막 화면이 떠나면 orca 구독을 닫는다', async () => {
+  const { fake, relay } = relayWith()
+  const a = viewer()
+  const b = viewer()
+  await relay.attach(a, 'h', 'term-1', 80, 24)
+  await relay.attach(b, 'h', 'term-1', 80, 24)
+  relay.detach(a, 'h', 'term-1')
+  expect(fake.streams[0]!.closed).toBe(false)
+  relay.detach(b, 'h', 'term-1')
+  expect(fake.streams[0]!.closed).toBe(true)
+})
+
+test('느린 화면은 끊고 slow-client로 알린다(다시 attach하면 새 스냅샷)', async () => {
+  const { fake, relay } = relayWith()
+  const slow = viewer()
+  const fast = viewer()
+  await relay.attach(slow, 'h', 'term-1', 80, 24)
+  await relay.attach(fast, 'h', 'term-1', 80, 24)
+  fake.streams[0]!.sink.onSnapshot({ serialized: 'S', cols: 80, rows: 24 })
+  slow.buffered = 5 * 1024 * 1024
+  fake.streams[0]!.sink.onData('big')
+  expect(slow.got.at(-1)).toEqual({
+    v: 1,
+    type: 'terminal.ended',
+    hostId: 'h',
+    terminalId: 'term-1',
+    reason: 'slow-client',
+  })
+  fake.streams[0]!.sink.onData('more')
+  expect(slow.got.filter((m) => m.type === 'terminal.data')).toHaveLength(0)
+  expect(fast.got.filter((m) => m.type === 'terminal.data')).toHaveLength(2)
+  slow.buffered = 0
+  await relay.attach(slow, 'h', 'term-1', 80, 24)
+  expect(slow.got.at(-3)).toMatchObject({ type: 'terminal.snapshot' })
+})
+
+test('orca가 끝을 알리면 terminal.ended로 전하고 구독을 정리한다', async () => {
+  const { fake, relay } = relayWith()
+  const a = viewer()
+  await relay.attach(a, 'h', 'term-1', 80, 24)
+  fake.streams[0]!.sink.onEnd({ code: 1006, reason: 'orca restarting' })
+  await tick()
+  expect(a.got.at(-1)).toEqual({
+    v: 1,
+    type: 'terminal.ended',
+    hostId: 'h',
+    terminalId: 'term-1',
+    reason: 'closed 1006 orca restarting',
+  })
+  await relay.attach(a, 'h', 'term-1', 80, 24)
+  expect(fake.streams).toHaveLength(2)
+})
+
+test('밀린 출력이 한도를 넘으면 다음 화면을 위해 다시 구독해 새 스냅샷을 받는다', async () => {
+  const { fake, relay } = relayWith()
+  const a = viewer()
+  await relay.attach(a, 'h', 'term-1', 80, 24)
+  fake.streams[0]!.sink.onSnapshot({ serialized: 'S', cols: 80, rows: 24 })
+  fake.streams[0]!.sink.onData('z'.repeat(3 * 1024 * 1024))
+  const b = viewer()
+  await relay.attach(b, 'h', 'term-1', 80, 24)
+  expect(fake.streams).toHaveLength(2)
+  expect(fake.streams[0]!.closed).toBe(true)
+})
+
+test('우리가 닫은 구독의 끝 알림은 무시한다(화면에 ended·기기 재확인 없음)', async () => {
+  const fake = fakeOrca()
+  const ends: string[] = []
+  const relay = new TerminalRelay({
+    deps: fake.deps,
+    connection: () => conn,
+    clientId: 'krill-desktop',
+    onStreamEnd: (h) => ends.push(h),
+  })
+  const a = viewer()
+  await relay.attach(a, 'h', 'term-1', 80, 24)
+  fake.streams[0]!.sink.onSnapshot({ serialized: 'S', cols: 80, rows: 24 })
+  fake.streams[0]!.sink.onData('z'.repeat(3 * 1024 * 1024))
+  const b = viewer()
+  await relay.attach(b, 'h', 'term-1', 80, 24)
+  // 다시 구독하느라 닫은 옛 구독이 늦게 끝을 알린다.
+  fake.streams[0]!.sink.onEnd({ code: 1000, reason: '' })
+  relay.detach(a, 'h', 'term-1')
+  relay.detach(b, 'h', 'term-1')
+  fake.streams[1]!.sink.onEnd({ code: 1000, reason: '' })
+  expect(ends).toEqual([])
+  expect([...a.got, ...b.got].some((m) => m.type === 'terminal.ended')).toBe(false)
+})

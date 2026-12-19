@@ -1,0 +1,55 @@
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync } from 'node:fs'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+
+export type StoredHost = {
+  id: string
+  name: string
+  connection: Record<string, unknown>
+  pairedAt: string
+  isLocal: boolean
+}
+
+export type Store = {
+  listHosts(): StoredHost[]
+  saveHost(host: StoredHost): void
+  deleteHost(id: string): void
+  close(): void
+}
+
+/** krill 고유 상태(SQLite). 지금은 기기 연결 정보만 둔다. 파일 0600, 폴더 0700. */
+export function openStore(dataDir: string): Store {
+  mkdirSync(dataDir, { recursive: true, mode: 0o700 })
+  chmodSync(dataDir, 0o700)
+  const file = join(dataDir, 'krill.db')
+  if (!existsSync(file)) closeSync(openSync(file, 'w', 0o600))
+  chmodSync(file, 0o600)
+  const db = new DatabaseSync(file)
+  db.exec(`CREATE TABLE IF NOT EXISTS hosts (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, connection TEXT NOT NULL, paired_at TEXT NOT NULL, is_local INTEGER NOT NULL
+  )`)
+  type Row = { id: string; name: string; connection: string; paired_at: string; is_local: number }
+  return {
+    listHosts: () =>
+      (db.prepare('SELECT * FROM hosts ORDER BY is_local DESC, paired_at').all() as Row[]).map((r) => ({
+        id: r.id,
+        name: r.name,
+        connection: JSON.parse(r.connection) as Record<string, unknown>,
+        pairedAt: r.paired_at,
+        isLocal: r.is_local === 1,
+      })),
+    saveHost: (h) => {
+      db.prepare('INSERT OR REPLACE INTO hosts (id, name, connection, paired_at, is_local) VALUES (?, ?, ?, ?, ?)').run(
+        h.id,
+        h.name,
+        JSON.stringify(h.connection),
+        h.pairedAt,
+        h.isLocal ? 1 : 0,
+      )
+    },
+    deleteHost: (id) => {
+      db.prepare('DELETE FROM hosts WHERE id = ?').run(id)
+    },
+    close: () => db.close(),
+  }
+}

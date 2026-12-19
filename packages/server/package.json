@@ -1,0 +1,23 @@
+{
+  "name": "@krill/server",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run --dir test"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.13",
+    "@krill/orca-client": "workspace:*",
+    "@krill/protocol": "workspace:*",
+    "hono": "^5.0.3",
+    "ws": "^8.23.2",
+    "zod": "~4.6.7"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.5.0"
+  }
+}

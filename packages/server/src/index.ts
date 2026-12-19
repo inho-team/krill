@@ -1,0 +1,96 @@
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { join } from 'node:path'
+import { getRequestListener } from '@hono/node-server'
+import { serveStatic } from '@hono/node-server/serve-static'
+import { HostsService } from './hosts-service.js'
+import { createApi } from './http.js'
+import { realOrcaDeps, type OrcaDeps } from './orca-deps.js'
+import { openStore } from './store.js'
+import { TerminalRelay } from './terminal-relay.js'
+import { createWsHandler } from './ws.js'
+
+export type { OrcaDeps } from './orca-deps.js'
+
+export type KrillServerOptions = {
+  dataDir: string
+  sessionToken: string
+  /** 기본 47800. 사용 중이면 다음 빈 포트. 0이면 아무 빈 포트. */
+  port?: number
+  webRoot?: string
+  /** 개발 중 Vite 같은 다른 출처를 허용할 때. */
+  extraOrigins?: string[]
+  orca?: OrcaDeps
+  log?: (line: string) => void
+}
+
+export type KrillServer = { url: string; port: number; close(): Promise<void> }
+
+/** orca가 krill 서버를 한 기기(데스크톱 클라이언트)로 본다. */
+export const KRILL_CLIENT_ID = 'krill-desktop'
+
+export async function startKrillServer(opts: KrillServerOptions): Promise<KrillServer> {
+  const log = opts.log ?? ((line: string) => console.log(`[krill] ${line}`))
+  const deps = opts.orca ?? realOrcaDeps()
+  deps.setOrcaClientHome(join(opts.dataDir, 'orca-client'))
+  const store = openStore(opts.dataDir)
+  const hosts = new HostsService(store, deps, log)
+  const relay = new TerminalRelay({
+    deps,
+    connection: (id) => hosts.connection(id),
+    clientId: KRILL_CLIENT_ID,
+    onStreamEnd: (hostId, why) => {
+      if (why.reason !== 'end') hosts.reportFailure(hostId, why.error ?? why.reason ?? 'stream closed')
+    },
+  })
+  const app = createApi(hosts, opts.sessionToken, log)
+  if (opts.webRoot) {
+    app.use('/*', serveStatic({ root: opts.webRoot }))
+    app.get('*', serveStatic({ root: opts.webRoot, path: 'index.html' }))
+  }
+
+  let port = 0
+  const origins = () => [`http://127.0.0.1:${port}`, `http://localhost:${port}`, ...(opts.extraOrigins ?? [])]
+  const ws = createWsHandler({
+    hosts,
+    relay,
+    deps,
+    sessionToken: opts.sessionToken,
+    allowedOrigins: origins,
+    clientId: KRILL_CLIENT_ID,
+    log,
+  })
+  const server = createServer(getRequestListener(app.fetch))
+  server.on('upgrade', ws.handleUpgrade)
+  port = await listen(server, opts.port ?? 47800)
+  hosts.start()
+  log(`서버 시작: http://127.0.0.1:${port}`)
+  return {
+    url: `http://127.0.0.1:${port}`,
+    port,
+    close: async () => {
+      hosts.stop()
+      ws.close()
+      server.closeAllConnections()
+      await new Promise<void>((r) => server.close(() => r()))
+      store.close()
+    },
+  }
+}
+
+async function listen(server: ReturnType<typeof createServer>, first: number): Promise<number> {
+  for (let p = first; ; p++) {
+    try {
+      await new Promise<void>((resolve, reject) => {
+        server.once('error', reject)
+        server.listen(p, '127.0.0.1', () => {
+          server.off('error', reject)
+          resolve()
+        })
+      })
+      return (server.address() as AddressInfo).port
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EADDRINUSE' || first === 0 || p > first + 50) throw e
+    }
+  }
+}

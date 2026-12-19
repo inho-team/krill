@@ -1,0 +1,146 @@
+import { randomUUID } from 'node:crypto'
+import { EventEmitter } from 'node:events'
+import type { HostState, OrcaConnection } from '@krill/orca-client'
+import type { HostSummary, TreeRepo } from '@krill/protocol'
+import type { HostConnectionLike, OrcaDeps } from './orca-deps.js'
+import type { Store, StoredHost } from './store.js'
+
+type Live = { stored: StoredHost; conn: HostConnectionLike; treeSig?: string }
+
+export class HostNotFound extends Error {
+  constructor(id: string) {
+    super(`기기가 없다: ${id}`)
+  }
+}
+
+/**
+ * 등록한 기기들의 연결을 유지한다. 상태가 바뀌면 'hosts', 트리가 바뀌면 'tree'(hostId)를 낸다.
+ * 트리 변경은 treePollMs마다 목록을 다시 읽어 비교한다(Task 3 Ruling: layout.subscribe 대신 폴링).
+ */
+export class HostsService extends EventEmitter {
+  private readonly live = new Map<string, Live>()
+  private poller: ReturnType<typeof setInterval> | undefined
+
+  constructor(
+    private readonly store: Store,
+    private readonly deps: OrcaDeps,
+    private readonly log: (line: string) => void,
+    private readonly treePollMs = 5000,
+  ) {
+    super()
+  }
+
+  start(): void {
+    for (const h of this.store.listHosts()) this.track(h)
+    this.poller = setInterval(() => void this.pollTrees(), this.treePollMs)
+    this.poller.unref?.()
+  }
+
+  stop(): void {
+    if (this.poller) clearInterval(this.poller)
+    for (const l of this.live.values()) l.conn.stop()
+    this.live.clear()
+  }
+
+  summaries(): HostSummary[] {
+    return [...this.live.values()].map(({ stored, conn }) => summarize(stored, conn.state))
+  }
+
+  connection(id: string): OrcaConnection {
+    const l = this.live.get(id)
+    if (!l) throw new HostNotFound(id)
+    return l.stored.connection
+  }
+
+  reportFailure(id: string, reason: string): void {
+    this.live.get(id)?.conn.reportFailure(reason)
+  }
+
+  async addFromCode(name: string, code: string, isLocal = false): Promise<HostSummary> {
+    const { connection } = await this.deps.pairFromCode(code)
+    if (isLocal) for (const l of this.live.values()) if (l.stored.isLocal) this.remove(l.stored.id)
+    const stored: StoredHost = { id: randomUUID(), name, connection, pairedAt: new Date().toISOString(), isLocal }
+    this.store.saveHost(stored)
+    this.log(`기기 추가: ${name}${isLocal ? ' (이 컴퓨터)' : ''}`)
+    const l = this.track(stored)
+    return summarize(stored, l.conn.state)
+  }
+
+  async addLocal(name: string): Promise<HostSummary> {
+    return await this.addFromCode(name, await this.deps.localPairingCode(), true)
+  }
+
+  remove(id: string): void {
+    const l = this.live.get(id)
+    if (!l) throw new HostNotFound(id)
+    l.conn.stop()
+    this.live.delete(id)
+    this.store.deleteHost(id)
+    this.log(`기기 삭제: ${l.stored.name}`)
+    this.emit('hosts', this.summaries())
+  }
+
+  async tree(id: string): Promise<TreeRepo[]> {
+    const conn = this.connection(id)
+    const [repos, { worktrees }, terminals] = await Promise.all([
+      this.deps.listRepos(conn),
+      this.deps.listWorktrees(conn),
+      this.deps.listTerminals(conn),
+    ])
+    return repos
+      .filter((r) => !r.hidden)
+      .map((r) => ({
+        id: r.id,
+        name: r.name,
+        worktrees: worktrees
+          .filter((w) => w.repoId === r.id)
+          .sort((a, b) => Number(b.isMain) - Number(a.isMain))
+          .map((w) => ({
+            id: w.id,
+            branch: w.branch,
+            isMain: w.isMain,
+            displayName: w.displayName ?? w.branch,
+            terminals: terminals
+              .filter((t) => t.live && t.worktreeId === w.id)
+              .map((t) => ({ id: t.handle, title: t.title })),
+          })),
+      }))
+  }
+
+  private track(stored: StoredHost): Live {
+    const conn = this.deps.hostConnection(stored.connection)
+    const l: Live = { stored, conn }
+    this.live.set(stored.id, l)
+    conn.on('state', (s: HostState) => {
+      if (s.kind === 'disconnected') this.log(`기기 연결 끊김: ${stored.name}: ${s.reason}`)
+      this.emit('hosts', this.summaries())
+    })
+    conn.start()
+    return l
+  }
+
+  private async pollTrees(): Promise<void> {
+    for (const [id, l] of this.live) {
+      if (l.conn.state.kind !== 'connected') continue
+      try {
+        const sig = JSON.stringify(await this.tree(id))
+        if (l.treeSig !== undefined && l.treeSig !== sig) this.emit('tree', id)
+        l.treeSig = sig
+      } catch (e) {
+        this.log(`트리 읽기 실패: ${l.stored.name}: ${(e as Error).message}`)
+      }
+    }
+  }
+}
+
+function summarize(stored: StoredHost, state: HostState): HostSummary {
+  const base = { id: stored.id, name: stored.name, isLocal: stored.isLocal }
+  switch (state.kind) {
+    case 'connecting':
+      return { ...base, state: 'connecting' }
+    case 'connected':
+      return { ...base, state: 'connected', appVersion: state.version.appVersion, verified: state.version.verified }
+    case 'disconnected':
+      return { ...base, state: 'disconnected', reason: state.reason, retryAt: state.retryAt }
+  }
+}
