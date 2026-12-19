@@ -1,0 +1,92 @@
+import { DEFAULT_PERSONALITY, type Member, type Ticket } from '@krill/protocol'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { expect, test, vi } from 'vitest'
+import { createKrillStore } from '../src/api/store.js'
+import { I18nProvider } from '../src/i18n/index.js'
+import { TicketsScreen } from '../src/mobile/TicketsScreen.js'
+import { connectedHost, fakeClient } from './fake-client.js'
+
+const flush = () => act(() => new Promise((r) => setTimeout(r, 0)))
+const m1: Member = {
+  id: 'm1',
+  name: '서하',
+  color: '#D0694A',
+  role: '',
+  engine: 'claude',
+  personality: DEFAULT_PERSONALITY,
+  instructions: '',
+  createdAt: 1,
+}
+const k = (number: number, status: Ticket['status'], over: Partial<Ticket> = {}): Ticket => ({
+  id: `k${number}`,
+  number,
+  title: `Ticket ${number}`,
+  body: '',
+  tag: '',
+  status,
+  assigneeId: null,
+  link: '',
+  order: number,
+  createdAt: 1,
+  updatedAt: 1,
+  ...over,
+})
+
+async function setup() {
+  const fake = fakeClient({ hosts: [connectedHost()] })
+  fake.teams.members = [m1]
+  fake.tickets.tickets = [
+    k(40, 'progress', { tag: 'Release', assigneeId: 'm1' }),
+    k(44, 'progress'),
+    k(41, 'todo', { tag: 'GUI' }),
+    k(37, 'done', { assigneeId: 'm1' }),
+  ]
+  const store = createKrillStore(fake.client)
+  store.start()
+  await flush()
+  const onOpen = vi.fn()
+  render(
+    <I18nProvider lang="en">
+      <TicketsScreen store={store} onOpen={onOpen} onSettings={() => {}} onTab={() => {}} />
+    </I18nProvider>,
+  )
+  return { fake, store, onOpen }
+}
+
+test('tickets screen groups cards and filters', async () => {
+  await setup()
+  expect(screen.getByRole('heading', { name: 'Tickets' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Tickets' }).getAttribute('aria-current')).toBe('page')
+  expect(screen.getByText('In progress · 2')).toBeTruthy()
+  expect(screen.getByText('To do · 1')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'My agents' }))
+  expect(screen.getByText('In progress · 1')).toBeTruthy()
+  expect(screen.queryByText(/Ticket 41/)).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Unassigned' }))
+  expect([...document.querySelectorAll<HTMLElement>('[data-ticket]')].map((b) => b.dataset.ticket)).toEqual([
+    'k44',
+    'k41',
+  ])
+})
+
+test('tapping a card opens a sheet that moves the ticket', async () => {
+  const { fake } = await setup()
+  fireEvent.click(screen.getByRole('button', { name: /Ticket 41/ }))
+  const sheet = screen.getByRole('dialog', { name: 'KRL-41' })
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Review' }))
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
+  await flush()
+  expect(fake.ticketCalls.at(-1)).toMatch(/^patchTicket:k41:.*"status":"review"/)
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test('board button opens the full-screen board with fixed-width columns', async () => {
+  await setup()
+  fireEvent.click(screen.getByRole('button', { name: 'Kanban board' }))
+  const board = screen.getByRole('dialog', { name: 'Ticket board' })
+  const todo = within(board).getByRole('group', { name: 'To do' })
+  expect(todo.style.width).toBe('300px')
+  expect(within(todo).getByText('GUI')).toBeTruthy()
+  fireEvent.click(within(board).getByRole('button', { name: 'Close' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+})

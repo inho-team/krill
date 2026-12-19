@@ -58,7 +58,18 @@ export function NewTabSheet({ available, running, onTerminal, onStartAgent, onAt
 }
 
 /** 아래 시트 틀: 가림막(.55) + r 18 18 0 0 + 손잡이. 위쪽 빈 곳을 누르면 닫힌다. */
-export function Sheet({ title, onClose, children }: { title: string; onClose(): void; children: ReactNode }) {
+export function Sheet({
+  title,
+  onClose,
+  children,
+  zIndex = 30,
+}: {
+  title: string
+  onClose(): void
+  children: ReactNode
+  /** 전체 화면 보드(z 35) 위에서도 보이게 올릴 때. */
+  zIndex?: number
+}) {
   return (
     <div
       role="presentation"
@@ -66,7 +77,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose(): 
       style={{
         position: 'absolute',
         inset: 0,
-        zIndex: 30,
+        zIndex,
         background: 'rgba(0,0,0,.55)',
         display: 'flex',
         flexDirection: 'column',

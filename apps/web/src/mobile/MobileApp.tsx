@@ -11,6 +11,7 @@ import { SessionScreen } from './SessionScreen.js'
 import { SettingsScreen } from './SettingsScreen.js'
 import { SpacesScreen } from './SpacesScreen.js'
 import { TeamsScreen } from './TeamsScreen.js'
+import { TicketsScreen } from './TicketsScreen.js'
 
 export type MobileAppProps = {
   store: KrillStore
@@ -28,12 +29,11 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
   const hosts = useKrill(store, (s) => s.hosts)
   const agents = useKrill(store, (s) => s.agents)
   const available = useKrill(store, (s) => s.agentsAvailable)
-  const [screen, setScreen] = useState<'teams' | 'spaces' | 'session' | 'changes'>('teams')
+  const [screen, setScreen] = useState<'teams' | 'tickets' | 'spaces' | 'session' | 'changes'>('teams')
   /** 세션·변경 화면에서 뒤로 가면 돌아갈 탭 화면. */
-  const [home, setHome] = useState<'teams' | 'spaces'>('teams')
+  const [home, setHome] = useState<'teams' | 'tickets' | 'spaces'>('teams')
   const goHome = () => setScreen(home)
   const goTab = (tab: 'teams' | 'tickets' | 'spaces') => {
-    if (tab === 'tickets') return
     setHome(tab)
     setScreen(tab)
   }
@@ -83,6 +83,13 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
         <SessionScreen store={store} onBack={goHome} onNewTab={openSheet} renderTab={renderTab} />
       ) : screen === 'changes' ? (
         <ChangesScreen store={store} onBack={goHome} onOpened={() => setScreen('session')} />
+      ) : screen === 'tickets' || (screen === 'session' && home === 'tickets') ? (
+        <TicketsScreen
+          store={store}
+          onOpen={() => setScreen('session')}
+          onSettings={() => setSettings(true)}
+          onTab={goTab}
+        />
       ) : screen === 'teams' || (screen === 'session' && home === 'teams') ? (
         <TeamsScreen
           store={store}
