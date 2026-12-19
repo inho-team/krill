@@ -209,3 +209,35 @@ test('Test run과 사람 결정 REST', async () => {
   expect(done.status).toBe('done')
   expect((await t.req('POST', '/api/v1/runs/nope/cancel')).status).toBe(404)
 })
+
+test('리뷰 5: 보관 개수를 넘겨도 돌거나 기다리는 실행은 지우지 않는다', () => {
+  const docs = new Map<string, unknown>()
+  const store = {
+    listDocs: (kind: string) => [...docs.entries()].filter(([k]) => k.startsWith(`${kind}:`)).map(([, v]) => v),
+    saveDoc: (kind: string, id: string, v: unknown) => void docs.set(`${kind}:${id}`, v),
+    deleteDoc: (kind: string, id: string) => void docs.delete(`${kind}:${id}`),
+  }
+  const s = new WorkflowsService(store, {
+    team: () => ({ workflow: 'blank', memberIds: [] }),
+    member: () => ({}),
+    people: () => [],
+  })
+  const run = (i: number, status: WorkflowRun['status']): WorkflowRun => ({
+    id: `r${i}`,
+    workflowId: 'w',
+    number: i + 1,
+    trigger: 'Manual run',
+    ticketId: null,
+    status,
+    steps: {},
+    startedAt: i,
+  })
+  s.putRun(run(0, 'waiting'))
+  for (let i = 1; i < 25; i++) s.putRun(run(i, 'done'))
+  const ids = s.snapshot().runs.map((r) => r.id)
+  expect(ids).toContain('r0')
+  expect(ids).not.toContain('r1')
+  expect(ids).toContain('r24')
+  s.putRun({ ...run(0, 'done') })
+  expect(s.snapshot().runs.map((r) => r.id)[0]).toBe('r0')
+})

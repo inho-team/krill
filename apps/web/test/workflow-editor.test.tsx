@@ -188,3 +188,13 @@ test('선 경로: 오른쪽은 가로, 아래는 세로, 위로 되돌림은 왼
   expect(path(at(300, 0), at(0, 150)).d.startsWith('M400 64')).toBe(true)
   expect(path(at(300, 300), at(300, 0)).d).toBe('M300 332 C250 332 250 32 300 32')
 })
+
+test('리뷰 6: 고친 채 소유자나 범위를 바꾸면 버릴지 먼저 묻는다', () => {
+  const p = setup()
+  fireEvent.click(screen.getByRole('button', { name: 'Add Wait' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Agent' }))
+  expect(p.onOwner).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
+  expect(p.onOwner).toHaveBeenCalledWith('member', 'm1')
+  expect(p.onClose).not.toHaveBeenCalled()
+})

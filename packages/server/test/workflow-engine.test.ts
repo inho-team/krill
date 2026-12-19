@@ -448,3 +448,105 @@ test('일하던 세션이 목록에서 잠깐 빠지거나 unknown이면 끝으�
   r.engine.onAgents()
   expect(r.runs()[0]!.status).toBe('done')
 })
+
+test('리뷰 1: 갈래 하나가 바로 끝나도 나머지 갈래를 돌린 뒤에 닫는다', async () => {
+  const r = rig()
+  r.add(
+    [
+      n('a', 'trigger.manual'),
+      n('p', 'flow.parallel'),
+      n('quick', 'action.notify', { text: 'quick' }),
+      n('slow', 'agent.assign', { who: 'm1', instructions: 'x' }),
+    ],
+    [e('a', 'p'), e('p', 'quick'), e('p', 'slow')],
+  )
+  r.engine.start(r.workflows.list()[0]!.id)
+  await flush()
+  expect(r.sent.map((s) => s.member)).toEqual(['m1'])
+  expect(r.runs()[0]!.status).toBe('running')
+  await r.finish('s-m1')
+  expect(r.runs()[0]!.status).toBe('done')
+})
+
+test('리뷰 2: 합류 노드는 앞 경로 어디든 아직 돌면 기다리고 한 번만 돈다', async () => {
+  const r = rig()
+  r.add(
+    [
+      n('a', 'trigger.manual'),
+      n('p', 'flow.parallel'),
+      n('x', 'agent.assign', { who: 'm1', instructions: 'x' }),
+      n('w', 'flow.wait', { seconds: 10 }),
+      n('y', 'agent.assign', { who: 'm2', instructions: 'y' }),
+      n('j', 'action.notify', { text: 'JOIN' }),
+    ],
+    [e('a', 'p'), e('p', 'x'), e('x', 'w'), e('w', 'j'), e('p', 'y'), e('y', 'j')],
+  )
+  r.engine.start(r.workflows.list()[0]!.id)
+  await flush()
+  await r.finish('s-m2')
+  expect(r.notices).toEqual([])
+  await r.finish('s-m1')
+  expect(r.notices).toEqual([])
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(r.notices).toEqual(['JOIN'])
+  expect(r.runs()[0]!.status).toBe('done')
+})
+
+test('리뷰 3: 워크플로우끼리 티켓 상태를 주고받아도 끝없이 부르지 않는다', async () => {
+  const r = rig({ teams: [team(), team({ id: 't2' })] })
+  r.add(
+    [n('a', 'trigger.ticket', { event: 'status', status: 'progress' }), n('b', 'action.status', { status: 'review' })],
+    [e('a', 'b')],
+  )
+  r.add(
+    [n('a', 'trigger.ticket', { event: 'status', status: 'review' }), n('b', 'action.status', { status: 'progress' })],
+    [e('a', 'b')],
+    'team',
+    't2',
+  )
+  const t = r.ticket({ status: 'progress' })
+  // 시험 rig의 patch는 사건을 내지 않으니, 실행이 낸 사건을 직접 이어 준다.
+  let guard = 0
+  const relay = () => {
+    while (r.patches.length > guard && guard < 50) {
+      const [id, , by] = r.patches[guard++]!
+      r.fire({ kind: 'status', ticket: r.tickets.get(id)!, ...(by ? { by } : {}) })
+    }
+  }
+  r.fire({ kind: 'status', ticket: t })
+  relay()
+  await flush()
+  expect(r.patches.length).toBeLessThanOrEqual(4)
+})
+
+test('리뷰 4: 같은 팀원의 에이전트 단계는 차례로 보낸다', async () => {
+  const r = rig()
+  r.add(
+    [
+      n('a', 'trigger.manual'),
+      n('p', 'flow.parallel'),
+      n('x', 'agent.assign', { who: 'm1', instructions: 'first' }),
+      n('y', 'agent.assign', { who: 'm1', instructions: 'second' }),
+    ],
+    [e('a', 'p'), e('p', 'x'), e('p', 'y')],
+  )
+  r.engine.start(r.workflows.list()[0]!.id)
+  await flush()
+  expect(r.sent.map((s) => s.text)).toEqual(['first'])
+  await r.finish('s-m1')
+  expect(r.sent.map((s) => s.text)).toEqual(['first', 'second'])
+  expect(r.runs()[0]!.status).toBe('running')
+  await r.finish('s-m1')
+  expect(r.runs()[0]!.status).toBe('done')
+})
+
+test('리뷰 4: Schedule은 같은 워크플로우 실행이 돌고 있으면 건너뛴다', async () => {
+  const r = rig()
+  r.add([n('a', 'trigger.schedule', { everyMinutes: 1 }), n('h', 'human.check')], [e('a', 'h')])
+  const t0 = Date.now()
+  r.engine.tick(t0)
+  r.engine.tick(t0 + 60_000)
+  r.engine.tick(t0 + 120_000)
+  await flush()
+  expect(r.runs()).toHaveLength(1)
+})

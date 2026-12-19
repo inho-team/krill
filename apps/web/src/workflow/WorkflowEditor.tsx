@@ -52,7 +52,8 @@ export function WorkflowEditor(p: Props) {
   const [draft, setDraft] = useState<Draft | null>(null)
   const [selection, setSelection] = useState<Selection>(null)
   const [runId, setRunId] = useState<string | undefined>()
-  const [discard, setDiscard] = useState(false)
+  // 고친 채 떠나려 할 때 Discard를 누르면 할 일(닫기·소유자 바꾸기).
+  const [leave, setLeave] = useState<(() => void) | null>(null)
   const [busy, setBusy] = useState(false)
   const cur: Draft = draft ?? { name: wf.name, nodes: wf.nodes, edges: wf.edges }
   const dirty = draft !== null
@@ -62,7 +63,7 @@ export function WorkflowEditor(p: Props) {
   const blockedNow = unrunnable(cur)
 
   const edit = (f: (d: Draft) => Draft) => {
-    setDiscard(false)
+    setLeave(null)
     setDraft((d) => f(d ?? { name: wf.name, nodes: wf.nodes, edges: wf.edges }))
   }
   const patchNode = (id: string, patch: Partial<WorkflowNode>) =>
@@ -95,7 +96,10 @@ export function WorkflowEditor(p: Props) {
     edit((d) => ({ ...d, edges: d.edges.filter((e) => e.id !== id) }))
     setSelection(null)
   }
-  const close = () => (dirty && !discard ? setDiscard(true) : p.onClose())
+  /** 고친 내용이 있으면 바로 하지 않고 Discard를 보여 준다. */
+  const guard = (go: () => void) => (dirty && !leave ? setLeave(() => go) : go())
+  const close = () => guard(p.onClose)
+  const owner = (scope: WorkflowScope, id: string) => guard(() => p.onOwner(scope, id))
   const save = () => {
     setBusy(true)
     p.onSave({ name: cur.name.trim() || wf.name, nodes: cur.nodes, edges: cur.edges }).then(
@@ -128,10 +132,10 @@ export function WorkflowEditor(p: Props) {
     if (scope === wf.scope) return
     if (scope === 'member') {
       const id = team?.leadId ?? team?.memberIds[0] ?? p.members[0]?.id
-      if (id) p.onOwner('member', id)
+      if (id) owner('member', id)
     } else {
       const id = p.teams.find((x) => x.memberIds.includes(wf.ownerId))?.id ?? p.teams[0]?.id
-      if (id) p.onOwner('team', id)
+      if (id) owner('team', id)
     }
   }
   const insertVar = (v: string) => {
@@ -213,7 +217,7 @@ export function WorkflowEditor(p: Props) {
         <select
           aria-label={t('wf.owner')}
           value={wf.ownerId}
-          onChange={(e) => p.onOwner(wf.scope, e.target.value)}
+          onChange={(e) => owner(wf.scope, e.target.value)}
           style={{ ...btn, background: 'var(--bg)', color: 'var(--text)' }}
         >
           {owners.map((o) => (
@@ -245,8 +249,8 @@ export function WorkflowEditor(p: Props) {
           </span>
         )}
         <span style={{ flex: 1 }} />
-        {discard && (
-          <button onClick={p.onClose} style={{ ...btn, color: 'var(--redtext)' }}>
+        {leave && (
+          <button onClick={leave} style={{ ...btn, color: 'var(--redtext)' }}>
             {t('wf.discard')}
           </button>
         )}

@@ -48,7 +48,17 @@ export type EngineOptions = {
 }
 
 type Active =
-  | { kind: 'agent'; hostId?: string; sessionId?: string; saw: boolean; deadline: number; waiting: boolean }
+  | {
+      kind: 'agent'
+      memberId: string
+      hostId?: string
+      sessionId?: string
+      saw: boolean
+      deadline: number
+      waiting: boolean
+      /** 같은 팀원이 다른 단계를 하고 있어 아직 보내지 않았다. 차례가 오면 부른다. */
+      queued?: () => void
+    }
   | { kind: 'wait'; timer: ReturnType<typeof setTimeout> }
   | { kind: 'human' }
   | { kind: 'async' }
@@ -63,9 +73,13 @@ type Live = {
   pending: Set<string>
   lastMember?: string
   done: boolean
+  /** complete 중첩 깊이. 가장 바깥에서만 끝났는지 본다. */
+  nest: number
 }
 
 const MAX_VISITS = 100
+/** 워크플로우가 낸 티켓 사건이 다른 워크플로우를 깨우는 사슬의 최대 길이. */
+const MAX_CHAIN = 2
 const BRANCHING = new Set(['human.check', 'human.ask', 'flow.condition', 'flow.loop'])
 
 class StepError extends Error {}
@@ -78,6 +92,8 @@ export class WorkflowEngine {
   private readonly lives = new Map<string, Live>()
   private readonly fired = new Set<string>()
   private readonly every = new Map<string, number>()
+  /** 실행 id → 사건 사슬 깊이(사람이 시작하면 0). */
+  private readonly chains = new Map<string, number>()
 
   constructor(private readonly o: EngineOptions) {
     o.workflows.on('deleted', (id: string) => {
@@ -123,10 +139,16 @@ export class WorkflowEngine {
 
   onTicket(ev: TicketEvent): void {
     const by = ev.by ? this.workflowOfRun(ev.by) : undefined
+    // 워크플로우끼리 티켓 상태를 주고받으며 끝없이 부르지 않게 사슬 길이를 센다.
+    const chain = ev.by ? (this.chains.get(ev.by) ?? 0) + 1 : 0
+    if (chain > MAX_CHAIN) {
+      this.o.log(`워크플로우 사슬이 ${MAX_CHAIN}번을 넘어 멈춘다: ${ticketKey(ev.ticket)}`)
+      return
+    }
     for (const wf of this.o.workflows.list()) {
       if (!wf.on || wf.id === by) continue
       const trig = wf.nodes.find((n) => n.kind === 'trigger.ticket' && this.matches(wf, n, ev))
-      if (trig) this.begin(wf, trig, ev.ticket.id, `${ticketKey(ev.ticket)} · ${ev.kind}`)
+      if (trig) this.begin(wf, trig, ev.ticket.id, `${ticketKey(ev.ticket)} · ${ev.kind}`, chain)
     }
   }
 
@@ -156,6 +178,8 @@ export class WorkflowEngine {
       }
       if (changed) this.save(l)
     }
+    // 끝난 단계가 있으면 그 팀원을 기다리던 단계를 보낸다.
+    this.pump()
   }
 
   /** 주기 점검: 에이전트 제한 시간과 Schedule 트리거. */
@@ -176,7 +200,7 @@ export class WorkflowEngine {
         const key = `${wf.id}:${n.id}`
         if (typeof n.config.daily === 'string' && n.config.daily === hhmm && !this.fired.has(`${key}@${minute}`)) {
           this.fired.add(`${key}@${minute}`)
-          this.begin(wf, n, null, `Daily ${hhmm}`)
+          if (!this.running(wf.id)) this.begin(wf, n, null, `Daily ${hhmm}`)
         }
         const mins = Number(n.config.everyMinutes)
         if (Number.isFinite(mins) && mins >= 1) {
@@ -184,7 +208,8 @@ export class WorkflowEngine {
           if (last === undefined) this.every.set(key, now)
           else if (now - last >= mins * 60_000) {
             this.every.set(key, now)
-            this.begin(wf, n, null, `Every ${mins} min`)
+            // 앞 실행이 아직 돌면 겹쳐 돌리지 않는다.
+            if (!this.running(wf.id)) this.begin(wf, n, null, `Every ${mins} min`)
           }
         }
       }
@@ -216,7 +241,11 @@ export class WorkflowEngine {
     return true
   }
 
-  private begin(wf: Workflow, trig: WorkflowNode, ticketId: string | null, trigger: string): string {
+  private running(workflowId: string): boolean {
+    return [...this.lives.values()].some((l) => l.wf.id === workflowId)
+  }
+
+  private begin(wf: Workflow, trig: WorkflowNode, ticketId: string | null, trigger: string, chain = 0): string {
     const run: WorkflowRun = {
       id: this.o.newId(),
       workflowId: wf.id,
@@ -235,8 +264,11 @@ export class WorkflowEngine {
       active: new Map(),
       pending: new Set(),
       done: false,
+      nest: 0,
     }
     this.lives.set(run.id, l)
+    this.chains.set(run.id, chain)
+    if (this.chains.size > 500) this.chains.delete(this.chains.keys().next().value!)
     this.complete(l, trig.id)
     this.save(l)
     return run.id
@@ -253,6 +285,17 @@ export class WorkflowEngine {
   /** 노드가 끝났다: 결과에 맞는 선을 따라간다. */
   private complete(l: Live, id: string, outcome?: string): void {
     if (l.done) return
+    l.nest++
+    try {
+      this.follow(l, id, outcome)
+    } finally {
+      l.nest--
+    }
+    // 같은 호출 안에서 갈래 하나가 먼저 끝나도, 나머지 갈래를 다 들인 뒤에 끝났는지 본다.
+    if (l.nest === 0) this.finishIfIdle(l)
+  }
+
+  private follow(l: Live, id: string, outcome?: string): void {
     l.active.delete(id)
     l.run.steps[id] = 'done'
     const node = this.node(l, id)
@@ -267,12 +310,11 @@ export class WorkflowEngine {
     }
     for (const p of Array.from(l.pending)) {
       if (l.done) return
-      if (!this.blocked(l, p)) {
+      if (l.pending.has(p) && !this.blocked(l, p)) {
         l.pending.delete(p)
         this.execute(l, this.node(l, p))
       }
     }
-    this.finishIfIdle(l)
   }
 
   private firstOutcome(n: WorkflowNode): string {
@@ -281,9 +323,23 @@ export class WorkflowEngine {
     return this.options(n)[0] ?? ''
   }
 
+  /**
+   * 합류: 들어오는 선이 둘 이상이면, 이 노드로 오는 앞 경로(이 노드를 지나지 않는) 어디든
+   * 아직 돌거나 기다리는 노드가 있는 동안 미룬다.
+   */
   private blocked(l: Live, id: string): boolean {
-    const from = new Set(l.wf.edges.filter((e) => e.to === id).map((e) => e.from))
-    return from.size >= 2 && [...from].some((f) => f !== id && l.active.has(f))
+    const into = (x: string) => l.wf.edges.filter((e) => e.to === x).map((e) => e.from)
+    if (new Set(into(id)).size < 2) return false
+    const seen = new Set<string>()
+    const stack = into(id)
+    while (stack.length) {
+      const x = stack.pop()!
+      if (x === id || seen.has(x)) continue
+      seen.add(x)
+      if (l.active.has(x) || l.pending.has(x)) return true
+      stack.push(...into(x))
+    }
+    return false
   }
 
   private enter(l: Live, id: string): void {
@@ -461,25 +517,47 @@ export class WorkflowEngine {
     const ref = this.spaceFor(l, m)
     if (!live && !ref) throw new StepError(`${m.name}에게 쓸 팀 기본 스페이스가 없다`)
     const min = Number(n.config.timeoutMin ?? 30)
-    const a: Active = {
+    const limit = (Number.isFinite(min) && min > 0 ? min : 30) * 60_000
+    const a: Extract<Active, { kind: 'agent' }> = {
       kind: 'agent',
+      memberId: m.id,
       saw: false,
       waiting: false,
-      deadline: this.o.now() + (Number.isFinite(min) && min > 0 ? min : 30) * 60_000,
+      deadline: Number.POSITIVE_INFINITY,
+    }
+    const send = () => {
+      delete a.queued
+      a.deadline = this.o.now() + limit
+      void this.o.agents
+        .dispatch(m, ref, text)
+        .then((s) => {
+          a.hostId = s.hostId
+          a.sessionId = s.sessionId
+        })
+        .catch((e: Error) => {
+          this.fail(l, n.id, e.message)
+          this.save(l)
+        })
     }
     l.lastMember = m.id
     l.run.steps[n.id] = 'running'
+    // 같은 팀원(같은 세션)에 두 단계를 한꺼번에 보내면 첫 idle에 둘 다 끝나 버린다. 차례로 보낸다.
+    if (this.memberBusy(m.id)) a.queued = send
     l.active.set(n.id, a)
-    void this.o.agents
-      .dispatch(m, ref, text)
-      .then((s) => {
-        a.hostId = s.hostId
-        a.sessionId = s.sessionId
-      })
-      .catch((e: Error) => {
-        this.fail(l, n.id, e.message)
-        this.save(l)
-      })
+    if (!a.queued) send()
+  }
+
+  private memberBusy(memberId: string): boolean {
+    for (const l of this.lives.values())
+      for (const a of l.active.values()) if (a.kind === 'agent' && a.memberId === memberId && !a.queued) return true
+    return false
+  }
+
+  /** 팀원이 비면 기다리던 단계를 보낸다. */
+  private pump(): void {
+    for (const l of Array.from(this.lives.values()))
+      for (const a of Array.from(l.active.values()))
+        if (a.kind === 'agent' && a.queued && !this.memberBusy(a.memberId)) a.queued()
   }
 
   private fail(l: Live, id: string, reason: string): void {
@@ -503,6 +581,7 @@ export class WorkflowEngine {
     this.lives.delete(l.run.id)
     l.run = ended(l.run, status, this.o.now())
     this.save(l)
+    this.pump()
   }
 
   private save(l: Live): void {

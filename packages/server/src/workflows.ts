@@ -121,8 +121,12 @@ export class WorkflowsService extends EventEmitter {
     if (i >= 0) this.runs[i] = run
     else this.runs.push(run)
     this.store.saveDoc('workflowRun', run.id, run, run.startedAt)
+    // 돌거나 기다리는 실행은 지우지 않는다. 끝난 실행 중 오래된(startedAt) 것부터 지운다.
     const mine = this.runs.filter((r) => r.workflowId === run.workflowId)
-    for (const old of mine.slice(0, Math.max(0, mine.length - RUNS_KEPT))) {
+    const finished = mine
+      .filter((r) => r.status !== 'running' && r.status !== 'waiting')
+      .sort((x, y) => x.startedAt - y.startedAt)
+    for (const old of finished.slice(0, Math.max(0, Math.min(finished.length, mine.length - RUNS_KEPT)))) {
       this.runs = this.runs.filter((r) => r.id !== old.id)
       this.store.deleteDoc('workflowRun', old.id)
     }
