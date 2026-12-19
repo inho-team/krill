@@ -6,12 +6,16 @@ directories:
   buildResources: build
 files:
   - out/**
+  # 명령은 asar 밖(Resources/cli)에 둔다.
+  - '!out/cli/**'
   - package.json
 extraResources:
   - from: ../web/dist
     to: web
   - from: assets
     to: assets
+  - from: out/cli
+    to: cli
 mac:
   target: dir
   icon: build/icon.icns
