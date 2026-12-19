@@ -45,7 +45,7 @@ export function createApi(hosts: HostsService, sessionToken: string, log: (line:
     } catch (e) {
       // 페어링 실패 이유만 남긴다. 코드는 로그·응답에 넣지 않는다.
       const reason = (e instanceof Error ? e.message : String(e)).replaceAll(body.data.pairingCode, '<code>')
-      log(`페어링 실패: ${body.data.name}: ${reason}`)
+      log(`페어링 실패: ${reason}`)
       return c.json({ code: 'pairing_failed', message: reason } satisfies ApiError, 400)
     }
   })

@@ -4,6 +4,7 @@ import type { KrillClient } from '../src/api/client.js'
 /** 시험용 가짜 서버 연결. */
 export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string, TreeRepo[]> } = {}) {
   const listeners = new Set<(m: ServerMessage) => void>()
+  const reconnects = new Set<() => void>()
   const sent: ClientMessage[] = []
   const treeCalls: string[] = []
   const state = { hosts: init.hosts ?? [], trees: init.trees ?? {} }
@@ -23,8 +24,19 @@ export function fakeClient(init: { hosts?: HostSummary[]; trees?: Record<string,
       listeners.add(fn)
       return () => listeners.delete(fn)
     },
+    onReconnect: (fn) => {
+      reconnects.add(fn)
+      return () => reconnects.delete(fn)
+    },
   }
-  return { client, sent, treeCalls, state, emit: (m: ServerMessage) => listeners.forEach((l) => l(m)) }
+  return {
+    client,
+    sent,
+    treeCalls,
+    state,
+    emit: (m: ServerMessage) => listeners.forEach((l) => l(m)),
+    reconnect: () => reconnects.forEach((l) => l()),
+  }
 }
 
 export const connectedHost = (over: Partial<HostSummary> = {}): HostSummary => ({

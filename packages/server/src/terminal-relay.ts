@@ -107,6 +107,13 @@ export class TerminalRelay {
         }
         v.send(m)
       }
+      // 느린 화면을 빼서 아무도 안 보면 detach와 같이 정리한다(구독·밀린 출력이 남지 않게).
+      if (entry.viewers.size === 0) {
+        entry.gen++
+        entry.stream?.close()
+        entry.stream = undefined
+        if (this.entries.get(k) === entry) this.entries.delete(k)
+      }
     }
     try {
       const stream = await this.opts.deps.openTerminalStream(

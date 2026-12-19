@@ -127,3 +127,18 @@ test('우리가 닫은 구독의 끝 알림은 무시한다(화면에 ended·기
   expect(ends).toEqual([])
   expect([...a.got, ...b.got].some((m) => m.type === 'terminal.ended')).toBe(false)
 })
+
+test('느린 화면을 빼서 화면이 0개가 되면 orca 구독을 닫고 항목을 지운다', async () => {
+  const { fake, relay } = relayWith()
+  const slow = viewer()
+  await relay.attach(slow, 'h', 'term-1', 80, 24)
+  fake.streams[0]!.sink.onSnapshot({ serialized: 'S', cols: 80, rows: 24 })
+  slow.buffered = 10 * 1024 * 1024
+  fake.streams[0]!.sink.onData('x')
+  expect(slow.got.at(-1)).toMatchObject({ type: 'terminal.ended', reason: 'slow-client' })
+  expect(fake.streams[0]!.closed).toBe(true)
+  // 다시 붙으면 새 구독을 연다.
+  slow.buffered = 0
+  await relay.attach(slow, 'h', 'term-1', 80, 24)
+  expect(fake.streams).toHaveLength(2)
+})

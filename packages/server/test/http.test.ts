@@ -83,3 +83,17 @@ test('기기 트리는 숨긴 저장소를 빼고 live 터미널만 담는다', 
     },
   ])
 })
+
+test('기기 이름을 로그에 쓰지 않는다', async () => {
+  const { server, auth, logs } = await startTestServer()
+  close = server.close
+  const r = await fetch(`${server.url}/api/v1/hosts`, {
+    method: 'POST',
+    headers: { ...auth, 'content-type': 'application/json' },
+    body: JSON.stringify({ name: '비밀기기이름', pairingCode: 'orca://pair?c' }),
+  })
+  const { id } = (await r.json()) as { id: string }
+  await fetch(`${server.url}/api/v1/hosts/${id}`, { method: 'DELETE', headers: auth })
+  expect(logs.some((l) => l.includes(id.slice(0, 8)))).toBe(true)
+  expect(logs.join('\n')).not.toContain('비밀기기이름')
+})

@@ -9,6 +9,8 @@ export interface KrillClient {
   removeHost(id: string): Promise<void>
   send(message: ClientMessage): void
   onMessage(listener: (message: ServerMessage) => void): () => void
+  /** 서버 WebSocket이 끊겼다가 다시 열렸을 때(서버의 새 세션에는 붙은 터미널이 없다). */
+  onReconnect(cb: () => void): () => void
 }
 
 export class ApiFailure extends Error {
@@ -36,7 +38,9 @@ export function sessionToken(): string {
 
 export function createHttpClient(base = location.origin, token = sessionToken()): KrillClient {
   const listeners = new Set<(m: ServerMessage) => void>()
+  const reconnects = new Set<() => void>()
   const queue: string[] = []
+  let opened = false
   let ws: WebSocket | undefined
   let retry = 0
 
@@ -45,6 +49,8 @@ export function createHttpClient(base = location.origin, token = sessionToken())
     ws.onopen = () => {
       retry = 0
       for (const m of queue.splice(0)) ws?.send(m)
+      if (opened) for (const l of reconnects) l()
+      opened = true
     }
     ws.onmessage = (e) => {
       const message = JSON.parse(String(e.data)) as ServerMessage
@@ -84,6 +90,10 @@ export function createHttpClient(base = location.origin, token = sessionToken())
     onMessage: (l) => {
       listeners.add(l)
       return () => listeners.delete(l)
+    },
+    onReconnect: (cb) => {
+      reconnects.add(cb)
+      return () => reconnects.delete(cb)
     },
   }
 }

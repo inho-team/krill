@@ -24,6 +24,9 @@ let seq = 0
 const newId = (p: string) => `${p}-${++seq}`
 
 /** 화면 상태. 서버 메시지로 기기·트리를 갱신하고, 탭은 화면이 갖는다(설계 6.1: 표현 상태만). */
+/** 구독이 닫혔을 때 다시 붙기 전에 기다리는 시간(ms). */
+const REATTACH_DELAYS = [1000, 2000, 5000, 10000, 30000]
+
 export function createKrillStore(client: KrillClient) {
   let state: KrillState = { hosts: [], trees: {}, tabs: [], notices: [] }
   const listeners = new Set<() => void>()
@@ -170,7 +173,19 @@ export function createKrillStore(client: KrillClient) {
       let rows = size.rows
       let hostState = state.hosts.find((h) => h.id === pane.hostId)?.state
       let disposed = false
-      const attach = () => client.send({ v: 1, type: 'terminal.attach', reqId: newId('req'), ...ref, cols, rows })
+      // 기기는 붙어 있는데 구독만 닫혔을 때 다시 붙는 간격(ms). 스냅샷을 받으면 처음으로 돌아간다.
+      let retry = 0
+      let retryTimer: ReturnType<typeof setTimeout> | undefined
+      const attach = () => {
+        clearTimeout(retryTimer)
+        retryTimer = undefined
+        client.send({ v: 1, type: 'terminal.attach', reqId: newId('req'), ...ref, cols, rows })
+      }
+      // 서버 WebSocket이 다시 열리면 새 서버 세션에는 붙은 터미널이 없다.
+      const offReconnect = client.onReconnect(() => {
+        sink.reset()
+        attach()
+      })
       const off = api.onTerminalMessage((m) => {
         if (m.type === 'hosts.changed') {
           const now = m.hosts.find((h) => h.id === pane.hostId)?.state
@@ -184,12 +199,20 @@ export function createKrillStore(client: KrillClient) {
         }
         if (!('terminalId' in m) || m.hostId !== pane.hostId || m.terminalId !== pane.terminalId) return
         if (m.type === 'terminal.snapshot') {
+          retry = 0
           sink.reset()
           sink.write(m.serialized)
         } else if (m.type === 'terminal.data') sink.write(m.data)
         else if (m.type === 'terminal.ended') {
           if (m.reason === 'slow-client') attach()
-          else sink.ended(m.reason)
+          else {
+            sink.ended(m.reason)
+            // 'end'는 터미널이 끝난 것이다. 그 밖(소켓 닫힘·오류)은 기다렸다가 다시 붙는다.
+            if (m.reason !== 'end' && !disposed) {
+              clearTimeout(retryTimer)
+              retryTimer = setTimeout(attach, REATTACH_DELAYS[Math.min(retry++, REATTACH_DELAYS.length - 1)])
+            }
+          }
         }
       })
       const session: PaneSession = {
@@ -203,7 +226,9 @@ export function createKrillStore(client: KrillClient) {
         dispose: () => {
           if (disposed) return
           disposed = true
+          clearTimeout(retryTimer)
           off()
+          offReconnect()
           if (sessions.get(key) === session) sessions.delete(key)
           client.send({ v: 1, type: 'terminal.detach', ...ref })
         },

@@ -74,5 +74,7 @@ export function createMockClient(): KrillClient {
       listeners.add(l)
       return () => listeners.delete(l)
     },
+    // 가짜 서버는 끊기지 않는다.
+    onReconnect: () => () => {},
   }
 }

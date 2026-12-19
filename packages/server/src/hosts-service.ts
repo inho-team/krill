@@ -61,7 +61,7 @@ export class HostsService extends EventEmitter {
     if (isLocal) for (const l of this.live.values()) if (l.stored.isLocal) this.remove(l.stored.id)
     const stored: StoredHost = { id: randomUUID(), name, connection, pairedAt: new Date().toISOString(), isLocal }
     this.store.saveHost(stored)
-    this.log(`기기 추가: ${name}${isLocal ? ' (이 컴퓨터)' : ''}`)
+    this.log(`기기 추가: ${stored.id.slice(0, 8)}${isLocal ? ' (이 컴퓨터)' : ''}`)
     const l = this.track(stored)
     return summarize(stored, l.conn.state)
   }
@@ -76,7 +76,7 @@ export class HostsService extends EventEmitter {
     l.conn.stop()
     this.live.delete(id)
     this.store.deleteHost(id)
-    this.log(`기기 삭제: ${l.stored.name}`)
+    this.log(`기기 삭제: ${l.stored.id.slice(0, 8)}`)
     this.emit('hosts', this.summaries())
   }
 
@@ -112,7 +112,7 @@ export class HostsService extends EventEmitter {
     const l: Live = { stored, conn }
     this.live.set(stored.id, l)
     conn.on('state', (s: HostState) => {
-      if (s.kind === 'disconnected') this.log(`기기 연결 끊김: ${stored.name}: ${s.reason}`)
+      if (s.kind === 'disconnected') this.log(`기기 연결 끊김: ${stored.id.slice(0, 8)}: ${s.reason}`)
       this.emit('hosts', this.summaries())
     })
     conn.start()
@@ -127,7 +127,7 @@ export class HostsService extends EventEmitter {
         if (l.treeSig !== undefined && l.treeSig !== sig) this.emit('tree', id)
         l.treeSig = sig
       } catch (e) {
-        this.log(`트리 읽기 실패: ${l.stored.name}: ${(e as Error).message}`)
+        this.log(`트리 읽기 실패: ${l.stored.id.slice(0, 8)}: ${(e as Error).message}`)
       }
     }
   }

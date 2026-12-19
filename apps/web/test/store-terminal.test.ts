@@ -1,5 +1,5 @@
 import type { ClientMessage } from '@krill/protocol'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { createKrillStore, type Pane } from '../src/api/store.js'
 import { connectedHost, fakeClient, sampleTree } from './fake-client.js'
 
@@ -107,4 +107,39 @@ test('pane titles follow the terminal title from the tree', async () => {
   ]
   await store.refreshTree('h1')
   expect(store.get().tabs[0]!.panes[0]!.title).toBe('vim')
+})
+
+test('reattaches open panes after websocket reconnect', async () => {
+  const { fake, log } = await setup()
+  fake.sent.length = 0
+  log.length = 0
+  fake.reconnect()
+  expect(types(fake.sent)).toEqual(['terminal.attach'])
+  expect(log).toEqual(['reset'])
+})
+
+test('reattaches with backoff when the stream closes but the host stays connected', async () => {
+  const { fake, log, session } = await setup()
+  vi.useFakeTimers()
+  try {
+    fake.sent.length = 0
+    fake.emit({ v: 1, type: 'terminal.ended', hostId: 'h1', terminalId: 'term-1', reason: 'closed 1006' })
+    expect(log).toContain('ended:closed 1006')
+    expect(types(fake.sent)).toEqual([])
+    vi.advanceTimersByTime(1000)
+    expect(types(fake.sent)).toEqual(['terminal.attach'])
+    // 두 번째로 끊기면 더 오래 기다린다.
+    fake.emit({ v: 1, type: 'terminal.ended', hostId: 'h1', terminalId: 'term-1', reason: 'closed 1006' })
+    vi.advanceTimersByTime(1000)
+    expect(types(fake.sent)).toEqual(['terminal.attach'])
+    vi.advanceTimersByTime(1000)
+    expect(types(fake.sent)).toEqual(['terminal.attach', 'terminal.attach'])
+    // 닫은 칸은 다시 붙지 않는다.
+    fake.emit({ v: 1, type: 'terminal.ended', hostId: 'h1', terminalId: 'term-1', reason: 'closed 1006' })
+    session.dispose()
+    vi.advanceTimersByTime(60_000)
+    expect(types(fake.sent).filter((t) => t === 'terminal.attach')).toHaveLength(2)
+  } finally {
+    vi.useRealTimers()
+  }
 })
