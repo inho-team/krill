@@ -16,6 +16,7 @@ import { CliLookup } from './cli-lookup.js'
 import { DaemonLinks, isDaemonTerminal } from './daemon-links.js'
 import { mountDaemonRoutes } from './daemon-routes.js'
 import { CliMessages } from './cli-messages.js'
+import { CliTerminals } from './cli-terminals.js'
 import { HostsService } from './hosts-service.js'
 import { ExternalAccess, mountRemoteRoutes } from './external.js'
 import { createApi, sessionTokenApiAuth } from './http.js'
@@ -78,6 +79,8 @@ export type KrillServerOptions = {
   usagePollMs?: number
   /** 브라우저 페이지를 띄우는 쪽(Electron main). 없으면 브라우저를 쓸 수 없다. */
   browser?: BrowserHost
+  /** 이 앱에 든 krill 데몬 파일. 연결한 데몬이 이것과 다르면 업데이트를 권한다. */
+  daemonFile?: string
 }
 
 export type KrillServer = {
@@ -104,7 +107,7 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   const deps = opts.orca ?? realOrcaDeps()
   deps.setOrcaClientHome(join(opts.dataDir, 'orca-client'))
   const store = openStore(opts.dataDir)
-  const daemons = new DaemonLinks(store, log)
+  const daemons = new DaemonLinks(store, log, opts.daemonFile)
   const hosts = new HostsService(store, deps, log, undefined, daemons)
   const teams = new TeamsService(store)
   const tickets = new TicketsService(store, teams)
@@ -295,7 +298,16 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   const cliToken = randomBytes(32).toString('hex')
   const lookup = new CliLookup(hosts, log)
   const messages = new CliMessages(hosts, lookup, deps, log)
-  mountCliRoutes(app, { token: cliToken, tickets, teams, lookup, messages, browser: browserAgents })
+  const cliTerminals = new CliTerminals(hosts, lookup, deps, store, log)
+  mountCliRoutes(app, {
+    token: cliToken,
+    tickets,
+    teams,
+    lookup,
+    messages,
+    terminals: cliTerminals,
+    browser: browserAgents,
+  })
   const cloudflare = new CloudflareAccess({
     store,
     ext: external,

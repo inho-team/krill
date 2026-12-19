@@ -56,8 +56,8 @@ test('공간을 만들고 보고 끝낸다', async () => {
   expect(await list('?me=s1')).toMatchObject([{ id, name: '조사', state: 'agent', running: false, pages: [] }])
   expect(await list('')).toEqual([])
   expect((await req('POST', B, { name: ' ' })).status).toBe(400)
-  expect((await req('POST', `${B}/${id}/finish`)).status).toBe(200)
-  expect((await req('POST', `${B}/${id}/finish`)).status).toBe(404)
+  expect((await req('POST', `${B}/${id}/finish`, {})).status).toBe(200)
+  expect((await req('POST', `${B}/${id}/finish`, {})).status).toBe(404)
 })
 
 test('연결이 끊기면 실행이 끝난다', async () => {
@@ -93,6 +93,42 @@ test('명령 토큰과 화면 토큰은 서로의 경로를 쓸 수 없다', asy
   expect((await req('GET', `${B}?me=s1`, undefined, TOKEN)).status).toBe(401)
   expect((await req('DELETE', `/api/v1/browser/spaces/${id}`)).status).toBe(401)
   expect((await req('DELETE', `/api/v1/browser/spaces/${id}`, undefined, TOKEN)).status).toBe(200)
+})
+
+test('로그인을 부탁하고 기다리는 것은 명령이, 승인하고 돌려주는 것은 화면만 한다', async () => {
+  const { req, create, server, fake } = await rig()
+  const id = await create()
+  const code = async (r: Response) => [r.status, ((await r.json()) as { code?: string }).code]
+  expect(await code(await req('POST', `${B}/${id}/login`, { site: 'co.kr' }))).toEqual([400, 'bad_request'])
+  expect((await req('POST', `${B}/${id}/login`, { site: 'app.example.com' })).status).toBe(200)
+  expect(await code(await req('POST', `${B}/${id}/runs`, {}))).toEqual([409, 'waiting_approval'])
+  expect(await code(await req('GET', `${B}/${id}/wait?timeout=9999`))).toEqual([400, 'bad_request'])
+  expect(await (await req('GET', `${B}/${id}/wait?timeout=0`)).json()).toMatchObject({ space: { state: 'waiting' } })
+  const ask = server.browser.snapshot().spaces[0]!.ask!.id
+  const ui = `/api/v1/browser/spaces/${id}`
+  // 명령 토큰으로는 화면의 경로를 부를 수 없고, 명령 쪽에는 그런 경로가 없다.
+  for (const [path, body] of [
+    ['answer', { ask, allow: true }],
+    ['take', {}],
+    ['return', {}],
+  ] as const) {
+    expect((await req('POST', `${ui}/${path}`, body)).status).toBe(401)
+    expect((await req('POST', `${B}/${id}/${path}`, body)).status).toBe(404)
+  }
+  expect(fake.calls).toEqual([])
+  const waiting = req('GET', `${B}/${id}/wait?timeout=5`)
+  expect((await req('POST', `${ui}/answer`, { ask, allow: true }, TOKEN)).status).toBe(200)
+  expect(await (await waiting).json()).toMatchObject({
+    space: { state: 'agent' },
+    answer: { kind: 'login', site: 'example.com' },
+  })
+  expect(fake.calls).toEqual([`copy me ${id} example.com`])
+  expect((await req('POST', `${ui}/take`, {}, TOKEN)).status).toBe(200)
+  expect(await code(await req('POST', `${B}/${id}/finish`, {}))).toEqual([409, 'user_in_control'])
+  expect(await code(await req('POST', `${B}/${id}/handoff`, { reason: 'a' }))).toEqual([409, 'user_in_control'])
+  expect((await req('POST', `${ui}/return`, {}, TOKEN)).status).toBe(200)
+  expect((await req('POST', `${B}/${id}/finish`, { keep: true })).status).toBe(200)
+  expect(server.browser.snapshot().spaces[0]).toMatchObject({ state: 'user', kept: true })
 })
 
 test('페이지를 띄울 수 없는 환경이면 쓸 수 없다고 답한다', async () => {

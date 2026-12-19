@@ -22,6 +22,7 @@ function rig(settings = new Map<string, unknown>()) {
       acts.push(a.do)
       return (await next.shift()?.(a, signal)) ?? { receipt: {} }
     },
+    control: async () => {},
     dispose: () => void acts.push('dispose'),
   }
   fake.host.cdp = async () => cdp

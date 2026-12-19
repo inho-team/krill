@@ -8,6 +8,7 @@ const REASONS = {
   daemon_not_tailnet: 'daemonLink.notTailnet',
   daemon_refused: 'daemonLink.refused',
   daemon_unreachable: 'daemonLink.unreachable',
+  daemon_update_failed: 'daemonLink.updateFailed',
 } as const
 
 const btn = {
@@ -50,14 +51,18 @@ export function DaemonLink({ host, api }: { host: HostSummary; api: KrillClient[
   }
 
   const { daemon } = host
+  // 단추를 누른 직후, 서버가 상태를 보내기 전에도 진행 중으로 보인다.
+  const updating = daemon?.update === 'updating' || (busy && step === 'idle')
   const canLink = !daemon || daemon.reason === 'unauthorized'
   const state = !daemon
     ? undefined
-    : daemon.state === 'connected'
-      ? t('daemonLink.connected')
-      : daemon.state === 'connecting'
-        ? t('daemonLink.connecting')
-        : t(daemon.reason === 'unauthorized' ? 'daemonLink.revoked' : 'daemonLink.offline')
+    : updating
+      ? t('daemonLink.updating')
+      : daemon.state === 'connected'
+        ? t('daemonLink.connected')
+        : daemon.state === 'connecting'
+          ? t('daemonLink.connecting')
+          : t(daemon.reason === 'unauthorized' ? 'daemonLink.revoked' : 'daemonLink.offline')
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -72,12 +77,21 @@ export function DaemonLink({ host, api }: { host: HostSummary; api: KrillClient[
             {t('daemonLink.start')}
           </button>
         )}
-        {step === 'idle' && daemon && (
+        {step === 'idle' && !updating && daemon?.update === 'available' && (
+          <button style={btn} onClick={() => void run(() => api.update(host.id))}>
+            {t('daemonLink.update')}
+          </button>
+        )}
+        {step === 'idle' && daemon && !updating && (
           <button style={btn} onClick={() => go('confirm')}>
             {t('daemonLink.unlink')}
           </button>
         )}
       </div>
+      {step === 'idle' && !updating && daemon?.update === 'available' && (
+        <span style={note}>{t('daemonLink.updateHelp')}</span>
+      )}
+      {step === 'idle' && daemon?.update === 'manual' && <span style={note}>{t('daemonLink.updateManual')}</span>}
       {step === 'code' && (
         <form
           onSubmit={(e) => {

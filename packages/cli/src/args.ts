@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { parseArgs, type ParseArgsConfig } from 'node:util'
+import * as z from 'zod'
 import { CliError } from './client.js'
 import type { Io } from './run.js'
 
@@ -32,6 +33,24 @@ export function args<T extends NonNullable<ParseArgsConfig['options']>>(argv: st
 export function filled(name: string, value: string | undefined): string | undefined {
   if (value !== undefined && !value.trim()) throw new UsageError(`--${name} 값이 비어 있다.`)
   return value
+}
+
+export function required(name: string, value: string | undefined): string {
+  const v = filled(name, value)
+  if (v === undefined) throw new UsageError(`--${name}가 필요하다.`)
+  return v
+}
+
+export function integer(name: string, value: string | undefined, fallback: number, max: number): number {
+  if (value === undefined) return fallback
+  const n = /^\d+$/.test(value) ? Number(value) : 0
+  if (n < 1 || n > max) throw new UsageError(`--${name}는 1부터 ${max}까지의 정수다.`)
+  return n
+}
+
+export function requestId(s: string): string {
+  if (!z.uuid().safeParse(s).success) throw new UsageError(`요청 ID가 아니다: ${s}`)
+  return s
 }
 
 export const json = { type: 'boolean' } as const

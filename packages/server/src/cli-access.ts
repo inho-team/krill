@@ -3,10 +3,13 @@ import { isAbsolute, join } from 'node:path'
 import {
   CLI_READ_MAX,
   CLI_SESSION_STATUSES,
+  CLI_TERMINAL_READ_MAX,
   CLI_WAIT_SLICE_MS,
   CliConnection,
   CliSend,
   CliStart,
+  CliTerminalCreate,
+  CliTerminalSend,
   CliTicketCreate,
   CliTicketUpdate,
   parseTicketKey,
@@ -23,6 +26,7 @@ import type { BrowserAgents } from './browser-agent.js'
 import { mountBrowserCliRoutes } from './browser-cli-routes.js'
 import { LookupError, type CliLookup } from './cli-lookup.js'
 import type { CliMessages } from './cli-messages.js'
+import type { CliTerminals } from './cli-terminals.js'
 import { sameToken, toApiError } from './http.js'
 import type { TeamsService } from './teams.js'
 import type { TicketsService } from './tickets.js'
@@ -50,7 +54,7 @@ export function removeCliConnection(dataDir: string, token: string): void {
 /**
  * krill 명령 전용 경로. 로컬 서버에만 붙이고 화면 API와 토큰을 나눈다.
  * 티켓 조회·생성·상태와 링크 수정(삭제 없음), 기기·워크트리·세션 조회, 채팅 시작과 메시지,
- * 에이전트 브라우저 공간만 된다.
+ * 터미널, 에이전트 브라우저 공간만 된다.
  */
 export function mountCliRoutes(
   app: Hono,
@@ -60,6 +64,7 @@ export function mountCliRoutes(
     teams,
     lookup,
     messages,
+    terminals,
     browser,
   }: {
     token: string
@@ -67,6 +72,7 @@ export function mountCliRoutes(
     teams: TeamsService
     lookup: CliLookup
     messages: CliMessages
+    terminals: CliTerminals
     browser: BrowserAgents
   },
 ): void {
@@ -174,6 +180,31 @@ export function mountCliRoutes(
     const limit = upTo(CLI_READ_MAX, c.req.query('limit'))
     if (!limit) return fail(c, 400, 'bad_request', '읽을 개수가 잘못됐다.')
     return c.json({ read: await messages.read(c.req.param('id'), { limit, host: c.req.query('host') }) })
+  })
+  cli.get('/terminals', async (c) =>
+    c.json(await terminals.list({ host: c.req.query('host'), worktree: c.req.query('worktree') })),
+  )
+  cli.post('/terminals', async (c) => {
+    const input = await body(c, CliTerminalCreate)
+    if (!input.success) return fail(c, 400, 'bad_request', why(input.error))
+    return c.json({ made: await terminals.create(input.data) })
+  })
+  cli.get('/terminals/:id/output', async (c) => {
+    const limit = upTo(CLI_TERMINAL_READ_MAX, c.req.query('limit'))
+    if (!limit) return fail(c, 400, 'bad_request', '읽을 줄 수가 잘못됐다.')
+    const screen = c.req.query('screen') === '1'
+    return c.json({ output: await terminals.read(c.req.param('id'), { limit, screen, host: c.req.query('host') }) })
+  })
+  cli.post('/terminals/:id/input', async (c) => {
+    const input = await body(c, CliTerminalSend)
+    if (!input.success) return fail(c, 400, 'bad_request', why(input.error))
+    await terminals.send(c.req.param('id'), input.data)
+    return c.json({ ok: true })
+  })
+  cli.post('/terminals/:id/close', async (c) => {
+    const input = await body(c, z.object({ host: z.string().min(1).optional() }).strict())
+    if (!input.success) return fail(c, 400, 'bad_request', why(input.error))
+    return c.json({ closed: await terminals.close(c.req.param('id'), input.data.host) })
   })
   mountBrowserCliRoutes(cli, browser)
   cli.all('*', (c) => fail(c, 404, 'not_found', '모르는 명령 경로다.'))

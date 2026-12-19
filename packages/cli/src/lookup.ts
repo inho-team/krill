@@ -24,13 +24,13 @@ const unknown = (group: string, command: string | undefined) =>
   new UsageError(`모르는 ${group} 명령: ${command ?? '(없음)'}`)
 
 /** 칸 사이는 공백 둘, 빈 값은 -. */
-const row = (cells: (string | null | undefined)[], mark = '') =>
+export const row = (cells: (string | null | undefined)[], mark = '') =>
   `${cells.map((c) => flat(c ?? '') || '-').join('  ')}${mark}\n`
 
 const fields = (list: [string, string | null][]) => list.map(([k, v]) => `${k}: ${flat(v ?? '') || '-'}\n`).join('')
 
 /** 결과에서 빠졌거나 잘린 기기. 빈 결과를 "없음"으로 읽지 않게 목록 뒤에 붙인다. */
-const notes = (hosts: Report[]) =>
+export const notes = (hosts: Report[]) =>
   hosts
     .flatMap((h) => [
       ...(h.error ? [`! ${flat(h.name)}: ${flat(h.error)}\n`] : []),

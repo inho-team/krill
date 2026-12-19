@@ -1,6 +1,6 @@
 ---
 name: krill-browser
-description: 'Open, read and operate web pages in the krill app''s own browser, in an isolated space the user can watch: navigate, read page text, click, fill in forms, upload files and take screenshots with a script. Use when the user asks you to look at, test or do something on a website and krill is installed, or names the krill browser. Not for plain HTTP or API requests (use curl), for desktop apps, or for pages that need the user''s saved login.'
+description: 'Open, read and operate web pages in the krill app''s own browser, in an isolated space the user can watch and take over: navigate, read page text, click, fill in forms, upload files and take screenshots with a script. Use when the user asks you to look at, test or do something on a website and krill is installed, or names the krill browser. Not for plain HTTP or API requests (use curl), for desktop apps, or for pages in the user''s own browser windows.'
 ---
 
 # krill browser

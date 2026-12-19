@@ -22,6 +22,7 @@ export class Connection {
     private readonly ws: WebSocket,
     private readonly manager: TerminalPort,
     private readonly shell: Shell | undefined,
+    app?: string,
   ) {
     const offChange = manager.onChange(() => this.send({ type: 'sessions', sessions: manager.list() }))
     ws.on('message', (raw) => void this.receive(String(raw)))
@@ -30,7 +31,7 @@ export class Connection {
       clearInterval(this.timer)
       for (const id of this.watches.keys()) this.detach(id)
     })
-    this.send({ type: 'hello', v: 1, platform: process.platform, sessions: manager.list() })
+    this.send({ type: 'hello', v: 1, platform: process.platform, ...(app ? { app } : {}), sessions: manager.list() })
   }
 
   private async receive(text: string): Promise<void> {

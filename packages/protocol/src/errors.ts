@@ -27,9 +27,15 @@ export type ApiErrorCode =
   | 'navigation_failed'
   | 'script_error'
   | 'run_ended'
+  /** 제어권이 사용자에게 있거나, 사용자의 답을 기다린다. */
+  | 'user_in_control'
+  | 'waiting_approval'
+  | 'denied'
+  /** 화면에서 본 요청이 이미 끝났거나 바뀌었다. */
+  | 'request_gone'
   | 'internal'
   /** krill 데몬 연결(daemon_bad_code 등). */
-  | `daemon_${'bad_code' | 'not_tailnet' | 'refused' | 'unreachable'}`
+  | `daemon_${'bad_code' | 'not_tailnet' | 'refused' | 'unreachable' | 'update_failed'}`
 
 export type ApiError = {
   code: ApiErrorCode

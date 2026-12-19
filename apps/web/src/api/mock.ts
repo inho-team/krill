@@ -77,7 +77,7 @@ const hosts: HostSummary[] = [
     state: 'connected',
     appVersion: '1.4.314',
     verified: true,
-    daemon: { state: 'connected' },
+    daemon: { state: 'connected', update: 'available' },
   },
 ]
 const trees: Record<string, TreeRepo[]> = {
@@ -409,6 +409,10 @@ export function createMockClient(device = false): KrillClient {
       reload: async () => {},
       close: async () => {},
       finishSpace: async () => {},
+      takeSpace: async () => {},
+      returnSpace: async () => {},
+      answerSpace: async () => {},
+      resetLogin: async () => {},
     },
     push: {
       // 가짜 API: 구독만 기억한다(실제 푸시는 보내지 않는다).
@@ -602,7 +606,7 @@ export function createMockClient(device = false): KrillClient {
     addHost: async (name) => ({ id: `x${++n}`, name, isLocal: false, state: 'connecting' }),
     addLocalHost: async (name) => ({ id: 'mac', name, isLocal: true, state: 'connected' }),
     removeHost: async () => undefined,
-    daemon: { link: async () => undefined, unlink: async () => undefined },
+    daemon: { link: async () => undefined, unlink: async () => undefined, update: async () => undefined },
     send: (m: ClientMessage) => {
       if (m.type === 'agent.attach')
         emit({

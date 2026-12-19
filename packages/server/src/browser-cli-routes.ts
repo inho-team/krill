@@ -1,5 +1,14 @@
 import { ActionError } from '@krill/browser'
-import { CliBrowserAct, CliBrowserCreate, type ApiError, type CliBrowserRun } from '@krill/protocol'
+import {
+  BROWSER_WAIT_MAX,
+  CliBrowserAct,
+  CliBrowserCreate,
+  CliBrowserFinish,
+  CliBrowserHandoff,
+  CliBrowserLogin,
+  type ApiError,
+  type CliBrowserRun,
+} from '@krill/protocol'
 import type { Context, Hono } from 'hono'
 import * as z from 'zod'
 import { ko } from 'zod/locales'
@@ -44,11 +53,24 @@ export function mountBrowserCliRoutes(cli: Hono, agents: BrowserAgents): void {
   )
   cli.post('/browser/spaces', (c) => read(c, CliBrowserCreate, (v) => ({ space: agents.create(v) })))
   cli.post('/browser/spaces/:id/finish', (c) =>
-    reply(c, async () => {
-      await agents.finish(c.req.param('id'))
+    read(c, CliBrowserFinish, async ({ keep }) => {
+      await (keep ? agents.keep(c.req.param('id')) : agents.end(c.req.param('id')))
       return { ok: true }
     }),
   )
+  // 승인하고 돌려주는 경로는 여기에 없다. krill 화면에서만 한다.
+  cli.post('/browser/spaces/:id/login', (c) =>
+    read(c, CliBrowserLogin, (v) => ({ space: agents.login(c.req.param('id'), v.site) })),
+  )
+  cli.post('/browser/spaces/:id/handoff', (c) =>
+    read(c, CliBrowserHandoff, (v) => ({ space: agents.handoff(c.req.param('id'), v.reason) })),
+  )
+  cli.get('/browser/spaces/:id/wait', (c) => {
+    const s = Number(c.req.query('timeout'))
+    if (!Number.isInteger(s) || s < 0 || s > BROWSER_WAIT_MAX)
+      return c.json({ code: 'bad_request', message: `timeout은 0~${BROWSER_WAIT_MAX}초다.` } satisfies ApiError, 400)
+    return reply(c, () => agents.wait(c.req.param('id'), s * 1000, c.req.raw.signal))
+  })
   // 연결이 살아 있는 동안이 실행이다. 명령이 강제로 꺼져도 공간이 잠긴 채 남지 않는다.
   cli.post('/browser/spaces/:id/runs', async (c) => {
     let run

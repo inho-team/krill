@@ -16,6 +16,7 @@ export function Notices({
   if (notices.length === 0) return null
   return (
     <div
+      data-rect="notices"
       style={{
         position: 'fixed',
         right: 16,

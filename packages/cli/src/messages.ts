@@ -9,7 +9,19 @@ import {
   type CliStart,
 } from '@krill/protocol'
 import * as z from 'zod'
-import { args, bodyText, filled, flat, json, noControl, text, UsageError } from './args.js'
+import {
+  args,
+  bodyText,
+  filled,
+  flat,
+  integer,
+  json,
+  noControl,
+  requestId,
+  required,
+  text,
+  UsageError,
+} from './args.js'
 import { call, CliError, OutcomeUnknown } from './client.js'
 import { print, query } from './lookup.js'
 import type { Io } from './run.js'
@@ -27,24 +39,6 @@ const WAIT_MARGIN_MS = 20_000
 const WAIT_DEFAULT_S = 60
 const WAIT_MAX_S = 600
 const READ_DEFAULT = 20
-
-function required(name: string, value: string | undefined): string {
-  const v = filled(name, value)
-  if (v === undefined) throw new UsageError(`--${name}가 필요하다.`)
-  return v
-}
-
-function integer(name: string, value: string | undefined, fallback: number, max: number): number {
-  if (value === undefined) return fallback
-  const n = /^\d+$/.test(value) ? Number(value) : 0
-  if (n < 1 || n > max) throw new UsageError(`--${name}는 1부터 ${max}까지의 정수다.`)
-  return n
-}
-
-function requestId(s: string): string {
-  if (!z.uuid().safeParse(s).success) throw new UsageError(`요청 ID가 아니다: ${s}`)
-  return s
-}
 
 function sessionId(s: string): string {
   if (!s.trim()) throw new UsageError('세션 ID가 필요하다.')

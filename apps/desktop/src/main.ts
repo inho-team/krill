@@ -1,12 +1,13 @@
 // krill 데스크톱 앱. main 안에서 krill 서버를 띄우고 창 하나로 화면을 연다.
 import { startKrillServer, type KrillServer } from '@krill/server'
-import { app, BrowserWindow, ipcMain, Menu, Notification, powerSaveBlocker, screen, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, Menu, Notification, powerSaveBlocker, safeStorage, screen, shell } from 'electron'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createBrowserHost } from './browser-host.js'
 import { createCaffeinate } from './caffeinate.js'
+import type { Cipher } from './login-store.js'
 import {
   BROWSER_CAPTURE,
   BROWSER_PLACE,
@@ -51,6 +52,7 @@ const sessionToken = randomBytes(32).toString('hex')
 const ko = () => app.getLocale().startsWith('ko')
 const stateFile = () => join(app.getPath('userData'), 'window-state.json')
 const webRoot = () => (app.isPackaged ? join(process.resourcesPath, 'web') : join(here, '../../web/dist'))
+const daemonFile = () => join(app.isPackaged ? process.resourcesPath : here, 'daemon', 'daemon.mjs')
 const asset = (name: string) =>
   app.isPackaged ? join(process.resourcesPath, 'assets', name) : join(here, '../assets', name)
 // 원격 모드(Windows): 서버 없이 맥북 krill의 외부 주소에 붙는다(설계 3절, 서버는 맥북).
@@ -62,12 +64,34 @@ const connectPage = (q?: Record<string, string>) => {
   for (const [k, v] of Object.entries(q ?? {})) u.searchParams.set(k, v)
   return u.toString()
 }
+const testCipher = Number(process.env.KRILL_TEST_CIPHER ?? 0)
+/**
+ * 내 로그인을 암호화하는 키는 키체인에 krill 전용으로 둔다. 설치한 앱에서만 쓴다.
+ * 개발 실행이 같은 이름의 키를 만들면 설치한 앱이 그 키를 열 때마다 확인 창이 뜬다.
+ */
+const cipher: Cipher | undefined = app.isPackaged
+  ? {
+      seal: (text) => safeStorage.encryptStringAsync(text),
+      open: async (data) => (await safeStorage.decryptStringAsync(data)).result,
+    }
+  : testCipher && hidden
+    ? // 시험은 키체인 대신 글자를 뒤집기만 한다. 값은 여는 데 걸리는 시간(ms)이다.
+      {
+        seal: async (text) => Buffer.from(text).map((b) => b ^ 0x5a) as Buffer,
+        open: async (data) => {
+          await new Promise((r) => setTimeout(r, testCipher))
+          return Buffer.from(data.map((b) => b ^ 0x5a)).toString()
+        },
+      }
+    : undefined
 const browser = remote
   ? undefined
   : createBrowserHost({
       window: () => win,
       downloadsDir: join(app.getPath('userData'), 'browser-downloads'),
       ko,
+      loginFile: join(app.getPath('userData'), 'browser-login'),
+      cipher,
     })
 const alerts = desktopAlerts({
   focused: () => !!win && win.isVisible() && win.isFocused(),
@@ -189,7 +213,11 @@ app.on('will-quit', (e) => {
   const s = server
   server = undefined
   // 서버가 바로 닫히면 Electron이 아직 첫 종료를 처리하는 중이라 다시 부른 quit이 무시된다. 한 박자 늦춘다.
-  void s.close().finally(() => setTimeout(() => app.quit(), 0))
+  // 페이지를 닫기 전에 내 로그인을 저장한다.
+  void Promise.resolve(browser?.flush())
+    .catch(() => {})
+    .then(() => s.close())
+    .finally(() => setTimeout(() => app.quit(), 0))
 })
 
 void app.whenReady().then(async () => {
@@ -198,6 +226,7 @@ void app.whenReady().then(async () => {
     dataDir: app.getPath('userData'),
     sessionToken,
     webRoot: webRoot(),
+    daemonFile: daemonFile(),
     scrcpyJarPath: scrcpyJarPath({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, here }),
     alertLang: () => (ko() ? 'ko' : 'en'),
     onAlert: alerts,

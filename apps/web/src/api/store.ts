@@ -5,6 +5,7 @@ import {
   type EmulatorDeviceSummary,
   type AgentModel,
   type AgentSummary,
+  type BrowserLoginState,
   type BrowserPage,
   type BrowserSpaceView,
   type HostSummary,
@@ -104,6 +105,8 @@ export type KrillState = {
   browserPages: Record<string, BrowserPage>
   /** 에이전트의 브라우저 공간(browser.changed). */
   browserSpaces: BrowserSpaceView[]
+  /** 저장한 내 로그인을 아직 쓸 수 없는 이유. */
+  browserLogin?: BrowserLoginState | undefined
   /** 기기마다 orca 에이전트 세션 목록(agents.changed). */
   agents: Record<string, AgentSummary[]>
   /** 기기마다 쓸 수 있는 에이전트 id. */
@@ -271,7 +274,11 @@ export function createKrillStore(client: KrillClient) {
     switch (m.type) {
       case 'browser.changed':
         // 페이지를 보여 줄 수 있는 데스크톱 앱에서만 탭을 만든다.
-        if (window.krill?.browser) syncBrowser(m.pages, m.spaces)
+        if (window.krill?.browser) {
+          // 없으면 쓸 수 있다는 뜻이므로 앞의 값을 잇지 않는다.
+          set({ browserLogin: m.login })
+          syncBrowser(m.pages, m.spaces)
+        }
         break
       case 'tickets.changed':
         ticketsPushed = true

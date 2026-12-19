@@ -15,7 +15,16 @@ export type BrowserPage = {
   openerId?: string
   /** 뒤에서 열린 새 창(⌘클릭). */
   background?: true
+  /** 로그인을 저장할 사이트. 사용자가 조작하는 에이전트 공간의 페이지에만 있다. */
+  site?: string
 }
+
+/** 에이전트가 사용자에게 부탁한 일. id는 본 요청에만 답하게 하는 값이다. */
+export type BrowserAsk = { id: string } & (
+  | { kind: 'handoff'; reason: string }
+  | { kind: 'login'; site: string }
+  | { kind: 'permission'; site: string; what: string[] }
+)
 
 /** 에이전트 페이지의 크기(페이지 좌표). */
 export const BROWSER_AGENT_SIZE = { width: 1280, height: 800 }
@@ -24,8 +33,14 @@ export const BROWSER_AGENT_SIZE = { width: 1280, height: 800 }
 export type BrowserSpaceView = {
   id: string
   name: string
-  /** interrupted: krill을 끄면서 끝난 공간. 이어서 실행하지 않는다. */
-  state: 'agent' | 'interrupted'
+  /**
+   * 누가 조작하는지(설계 4.1절). waiting: 사용자의 답을 기다린다.
+   * interrupted: krill을 끄면서 끝난 공간. 이어서 실행하지 않는다.
+   */
+  state: 'agent' | 'waiting' | 'user' | 'interrupted'
+  ask?: BrowserAsk
+  /** 에이전트가 일을 끝내며 페이지를 남긴 공간. 돌려줄 곳이 없다. */
+  kept?: true
   /** 지금 스크립트를 실행하는 중인지. */
   running: boolean
   ticket?: string
@@ -47,11 +62,23 @@ export type BrowserActivity = {
   point?: { x: number; y: number }
 }
 
+/**
+ * 저장한 내 로그인을 아직 쓸 수 없는 이유.
+ * locked: 키체인이 열리기를 기다린다. off: 열지 못해 이번에는 로그인을 저장하지 않는다.
+ */
+export type BrowserLoginState = 'locked' | 'off'
 /** 내 탭 전체와 에이전트 공간. */
-export type BrowserSnapshot = { available: boolean; pages: BrowserPage[]; spaces: BrowserSpaceView[] }
+export type BrowserSnapshot = {
+  available: boolean
+  pages: BrowserPage[]
+  spaces: BrowserSpaceView[]
+  login?: BrowserLoginState
+}
 
 /** 로컬 창에만 보낸다(폰에는 내 탭을 보내지 않는다). */
 export type BrowserServerMessage = { v: 1; type: 'browser.changed' } & BrowserSnapshot
 
 /** 주소 줄에 적은 글. */
+export const BrowserAnswer = z.object({ ask: z.string().max(100), allow: z.boolean() }).strict()
+export const BrowserReturn = z.object({ saveSite: z.string().max(300).optional() }).strict()
 export const BrowserAddress = z.object({ url: z.string().max(8192) }).strict()
