@@ -7,6 +7,8 @@ import type {
   CliHostReport,
   CliSent,
   CliSessionDetail,
+  CliTerminal,
+  CliTerminalRead,
   CliTicket,
   CliWorktree,
 } from '@krill/protocol'
@@ -65,6 +67,26 @@ export const space: CliBrowserSpace = {
   ],
 }
 
+export const terminal: CliTerminal = {
+  hostId: 'h1',
+  host: 'mac',
+  id: 'term_1',
+  worktreeId: 'r1::/p/krill',
+  repo: 'krill',
+  workspace: '본체',
+  title: 'dev 서버',
+  made: true,
+  agent: false,
+}
+export const output: CliTerminalRead = {
+  hostId: 'h1',
+  host: 'mac',
+  id: 'term_1',
+  lines: ['첫 줄', '둘째 줄'],
+  limited: false,
+  screenUnavailable: false,
+}
+
 /** 서버가 경로마다 주는 응답. */
 export function replyFor(url: string, hasBody = false): unknown {
   const { pathname } = new URL(url, 'http://x')
@@ -72,6 +94,13 @@ export function replyFor(url: string, hasBody = false): unknown {
   if (pathname.endsWith('/finish')) return { ok: true }
   if (pathname.endsWith('/runs')) return { runId: 'run_1', space }
   if (pathname.endsWith('/actions')) return { page: 'p1', receipt: { value: 'page "요금제"' }, space }
+  if (pathname.endsWith('/terminals'))
+    return hasBody
+      ? { made: { hostId: 'h1', host: 'mac', id: 'term_1', requestId: REQUEST } }
+      : { hosts: [report], terminals: [terminal] }
+  if (pathname.endsWith('/output')) return { output }
+  if (pathname.endsWith('/input')) return { ok: true }
+  if (pathname.endsWith('/close')) return { closed: { hostId: 'h1', host: 'mac', id: 'term_1', stopped: true } }
   if (pathname.endsWith('/hosts')) return { hosts: [hostRow] }
   if (pathname.endsWith('/worktrees/current')) return { worktree }
   if (pathname.endsWith('/worktrees')) return { hosts: [report], worktrees: [worktree] }

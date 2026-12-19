@@ -55,12 +55,12 @@ Targets have four forms. Any other form is an error.
 - `text=저장`
 
 ```js
-await page.fill('loc=role:textbox[name=이름]', 'krill')   // replaces the old text
-await page.select('loc=css:select', '유료 요금')           // dropdowns: never click them
-await page.click('@4')                                    // { button: 'right', count: 2 }
-await page.press('Enter')                                 // { target: '@3' }
+await page.fill('loc=role:textbox[name=이름]', 'krill') // replaces the old text
+await page.select('loc=css:select', '유료 요금') // dropdowns: never click them
+await page.click('@4') // { button: 'right', count: 2 }
+await page.press('Enter') // { target: '@3' }
 await page.upload('loc=css:input[type=file]', 'photo.png')
-await page.waitForText('저장했습니다')                      // { gone: true } waits until it disappears
+await page.waitForText('저장했습니다') // { gone: true } waits until it disappears
 ```
 
 There are also `goto`, `back`, `reload`, `hover`, `drag(from, to)`, `scroll({ dy: 600 })`, `scroll('@9')`, `waitForSelector(target)`, `waitForURL(url)` and `close()`. Actions wait until the element is ready, for 10 seconds (30 for loading). Change it with `{ timeout: 20000 }`, up to 60000.
