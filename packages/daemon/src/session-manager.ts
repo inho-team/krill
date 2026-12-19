@@ -138,6 +138,7 @@ export class SessionManager {
     // 셸을 띄운 직후 죽어도 다시 찾을 수 있게 먼저 저장한다. 출력이 응답보다 먼저 올 수도 있다.
     const entry = this.add(saved, new Screen(opts.cols, opts.rows))
     if (process.platform === 'win32') entry.startupDa1 = new StartupDa1()
+    this.answerQueries(entry)
     const { conptyDllPath } = this.opts
     try {
       this.save(entry)
@@ -283,6 +284,8 @@ export class SessionManager {
     }
     delete entry.held
     this.join(entry, { received: Buffer.concat(held.data), ...found })
+    // 끊긴 동안의 질의는 물어본 쪽이 이미 포기했을 수 있다. 뒤늦은 답은 셸에 입력으로 들어간다.
+    this.answerQueries(entry)
     if (held.exitCode !== undefined) this.exited(entry, held.exitCode)
   }
 
@@ -323,6 +326,12 @@ export class SessionManager {
     const text = entry.decoder.write(shown)
     if (text) this.notify(entry, (sink) => sink.data(text))
     if (entry.log.shouldRotate) this.rotate(entry)
+  }
+
+  private answerQueries(entry: Entry): void {
+    entry.screen.answer((data) => {
+      if (entry.saved.alive) this.host.write(entry.saved.ptyId, Buffer.from(data))
+    })
   }
 
   private exited(entry: Entry, code: number | undefined): void {

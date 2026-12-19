@@ -191,3 +191,16 @@ test('한 화면이 오류를 내도 다른 화면은 계속 받는다', async (
   manager.write(s.id, printLine('ok', '-42'))
   await waitFor(() => expect(v.seen.text).toContain('ok-42'))
 })
+
+test.skipIf(win)('보는 화면이 없어도 커서 위치를 묻는 프로그램에 답한다', async ({ onTestFinished }) => {
+  const { manager, create } = await open(onTestFinished)
+  const s = await create()
+  manager.write(s.id, `printf '\\033[3;5H\\033[6n'; IFS= read -r -d R p; echo "got\${p#??}."\n`)
+  const v = viewer()
+  await waitFor(async () => {
+    await (
+      await manager.attach(s.id, v.sink)
+    )()
+    expect(await v.serialized()).toContain('got3;5.')
+  })
+})

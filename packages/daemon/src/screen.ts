@@ -28,6 +28,14 @@ export class Screen {
     return screen
   }
 
+  /**
+   * 이 뒤에 쓰는 출력에 커서 위치 같은 질의가 있으면 답을 reply로 준다. 지금까지 쓴 것에는 답하지 않는다.
+   * 답이 없으면 ConPTY와 프로그램이 기다리느라 멈춘다.
+   */
+  answer(reply: (data: string) => void): void {
+    this.terminal.write('', () => this.terminal.onData(reply))
+  }
+
   write(data: Buffer): void {
     this.terminal.write(data)
   }

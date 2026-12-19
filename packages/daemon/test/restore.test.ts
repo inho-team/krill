@@ -14,6 +14,7 @@ import {
   win,
   type Driver,
 } from './helpers.js'
+import { count, counter, flood, letItRun, numbers, whileAway } from './scenario.js'
 
 type OnFinished = (fn: () => Promise<void>) => void
 
@@ -34,13 +35,7 @@ async function setup(onFinished: OnFinished) {
   return { dir, start, a, s, sessionFile: join(dir, 'sessions', s.id, 'session.json') }
 }
 
-const pause = (seconds: number) => (win ? `Start-Sleep ${seconds}; ` : `sleep ${seconds}; `)
-/** n1. 부터 n<count>. 까지 빠르게 출력한다. */
-const flood = (count: number) =>
-  (win ? `[Console]::Out.Write((1..${count} | % { "n$_.\`r\`n" }) -join '')` : `seq -f 'n%.0f.' 1 ${count}`) + ENTER
-const numbers = (text: string) => [...text.matchAll(/^n(\d+)\.$/gm)].map((m) => Number(m[1]))
 const expectConsecutive = (list: number[]) => expect(list).toEqual(list.map((_, i) => list[0]! + i))
-const count = (text: string, part: string) => text.split(part).length - 1
 
 async function works(d: Driver, id: string) {
   await d.write(id, printLine('back', '-42'))
@@ -48,11 +43,11 @@ async function works(d: Driver, id: string) {
 }
 
 test('데몬을 강제 종료해도 같은 셸에 다시 붙는다', async ({ onTestFinished }) => {
-  const { start, a, s } = await setup(onTestFinished)
-  await a.write(s.id, pause(1) + printLine('한글', '-42'))
+  const { dir, start, a, s } = await setup(onTestFinished)
+  await a.write(s.id, whileAway(printLine('한글', '-42').trimEnd()))
   expect(await a.text(s.id)).not.toContain('한글-42')
   await a.kill()
-  await sleep(2500)
+  await letItRun(dir)
   const b = await start()
   expect(await b.list()).toEqual([{ ...s, alive: true, gap: false }])
   expect(count(await b.text(s.id), '한글-42')).toBe(1)
@@ -60,10 +55,10 @@ test('데몬을 강제 종료해도 같은 셸에 다시 붙는다', async ({ on
 })
 
 test('512KiB를 넘긴 출력도 4MiB 안이면 남기고, 빠졌을 수 있다고 알린다', async ({ onTestFinished }) => {
-  const { start, a, s } = await setup(onTestFinished)
-  await a.write(s.id, pause(1) + flood(200_000))
+  const { dir, start, a, s } = await setup(onTestFinished)
+  await a.write(s.id, whileAway(flood(200_000)))
   await a.kill()
-  await sleep(win ? 8000 : 3000)
+  await letItRun(dir)
   const b = await start()
   await waitFor(async () => expect(await b.text(s.id)).toContain('n200000.'))
   const seen = numbers(await b.text(s.id))
@@ -74,10 +69,10 @@ test('512KiB를 넘긴 출력도 4MiB 안이면 남기고, 빠졌을 수 있다�
 })
 
 test('4MiB를 넘기면 최근 출력을 남기고 빠졌다고 알린다', async ({ onTestFinished }) => {
-  const { start, a, s } = await setup(onTestFinished)
-  await a.write(s.id, pause(1) + flood(700_000))
+  const { dir, start, a, s } = await setup(onTestFinished)
+  await a.write(s.id, whileAway(flood(700_000)))
   await a.kill()
-  await sleep(win ? 15_000 : 4000)
+  await letItRun(dir)
   const b = await start()
   await waitFor(async () => expect(await b.text(s.id)).toContain('n700000.'))
   expect((await b.list())[0]).toMatchObject({ alive: true, gap: true })
@@ -89,11 +84,10 @@ test('4MiB를 넘기면 최근 출력을 남기고 빠졌다고 알린다', asyn
 })
 
 test('데몬이 없는 동안 끝난 셸은 마지막 출력과 종료 코드를 준다', async ({ onTestFinished }) => {
-  const { start, a, s } = await setup(onTestFinished)
-  const last = printLine('last', '-42').trimEnd()
-  await a.write(s.id, `${pause(1)}${last}; exit 9${ENTER}`)
+  const { dir, start, a, s } = await setup(onTestFinished)
+  await a.write(s.id, `${whileAway(printLine('last', '-42').trimEnd()).trimEnd()}; exit 9${ENTER}`)
   await a.kill()
-  await sleep(2500)
+  await letItRun(dir)
   const b = await start()
   expect((await b.list())[0]).toMatchObject({ id: s.id, alive: false, exitCode: 9, gap: false })
   expect(count(await b.text(s.id), 'last-42')).toBe(1)
@@ -105,10 +99,7 @@ test('데몬이 없는 동안 끝난 셸은 마지막 출력과 종료 코드를
 
 test('다시 붙는 동안 나온 출력은 빠지거나 겹치지 않는다', async ({ onTestFinished }) => {
   const { start, a, s } = await setup(onTestFinished)
-  const loop = win
-    ? 'for($i=1;;$i++){"n$i.";Start-Sleep -Milliseconds 10}'
-    : 'i=0; while :; do i=$((i+1)); echo "n$i."; sleep 0.01; done'
-  await a.write(s.id, loop + ENTER)
+  await a.write(s.id, counter)
   let d = a
   for (const at of [20, 80, 140]) {
     await waitFor(async () => expect(numbers(await d.text(s.id)).at(-1)).toBeGreaterThan(at))
@@ -181,4 +172,20 @@ test('데몬이 살아 있으면 두 번째는 거절되고 첫 번째는 계속
   const { start, a, s } = await setup(onTestFinished)
   await expect(start()).rejects.toThrow('호스트가 연결을 받지 않았다')
   await works(a, s.id)
+})
+
+test.skipIf(win)('되살린 기록에 든 질의에는 다시 답하지 않는다', async ({ onTestFinished }) => {
+  const { dir, start, a, s } = await setup(onTestFinished)
+  // 앞에서 도는 명령이 있으면 들어온 답이 ^[[행;열R로 화면에 보인다.
+  const replies = async (d: Driver) => (await d.text(s.id)).match(/\^\[\[\d+;\d+R/g)?.length ?? 0
+  const ask = "printf '\\033[6n'"
+  await a.write(s.id, `${ask}; sleep 1\n`)
+  await waitFor(async () => expect(await replies(a)).toBe(1))
+  await a.write(s.id, `\n${whileAway(ask).trimEnd()}; sleep 3\n`)
+  await a.text(s.id)
+  await a.kill()
+  await letItRun(dir)
+  const b = await start()
+  await works(b, s.id)
+  expect(await replies(b)).toBe(1)
 })

@@ -20,7 +20,8 @@ export const hostBinary = join(
   process.platform,
   win ? 'orca-terminal-host.exe' : 'orca-terminal-host',
 )
-export const conptyDllPath = win ? findConpty() : undefined
+/** 확인용 묶음(windows-check)에는 node_modules가 없어 경로를 환경 변수로 준다. */
+export const conptyDllPath = win ? (process.env.KRILL_CONPTY_DLL ?? findConpty()) : undefined
 
 /** global-setup이 driver.ts를 묶어 둔다. */
 export const driverFiles: { script: string; binary: string; conptyDllPath?: string } = {
@@ -114,7 +115,7 @@ export async function spawnDriver(dir: string, files = driverFiles) {
     return value
   }
   await next()
-  return {
+  const driver = {
     create: (opts: { cwd: string; cols?: number; rows?: number; shell?: Shell }) =>
       call<SessionInfo>('create', { cols: 80, rows: 24, shell: testShell(), ...opts }),
     write: (id: string, text: string) => call<void>('write', id, text),
@@ -126,9 +127,14 @@ export async function spawnDriver(dir: string, files = driverFiles) {
     kill: async () => {
       child.kill('SIGKILL')
       await exited
+      spawnDriver.running.delete(driver)
     },
   }
+  spawnDriver.running.add(driver)
+  return driver
 }
+/** 아직 끝내지 않은 드라이버. 확인 스크립트가 정리할 때 쓴다. */
+spawnDriver.running = new Set<{ kill(): Promise<void> }>()
 
 /** 스크롤백까지 화면 글자. 폭 때문에 꺾인 줄은 하나로 잇는다. */
 async function plainText({ serialized, cols, rows }: Checkpoint): Promise<string> {
