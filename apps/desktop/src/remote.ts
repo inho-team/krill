@@ -1,6 +1,9 @@
 // 원격 모드(Windows): 서버를 품지 않고 맥북 krill의 외부 주소에 붙는다.
 import { readFileSync, writeFileSync } from 'node:fs'
 
+/** Windows 토스트는 시작 메뉴 바로가기의 AUMID와 같아야 뜬다(electron-builder appId). */
+export const WINDOWS_APP_ID = 'dev.krill.desktop'
+
 export function isRemoteMode(platform: string, env: Record<string, string | undefined>): boolean {
   return platform === 'win32' || env.KRILL_REMOTE === '1'
 }

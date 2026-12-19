@@ -181,7 +181,13 @@ function Shell({ store, who, lang, onLang }: { store: KrillStore; who: WhoAmI; l
 
 // 폰에서 연 빌드는 홈 화면 앱(PWA)으로 설치할 수 있게 서비스 워커를 둔다.
 if (
-  shouldRegister({ token: !!sessionToken(), mock, dev: import.meta.env.DEV, supported: 'serviceWorker' in navigator })
+  shouldRegister({
+    token: !!sessionToken(),
+    mock,
+    dev: import.meta.env.DEV,
+    remote: window.krill?.remote === true,
+    supported: 'serviceWorker' in navigator,
+  })
 )
   addEventListener('load', registerServiceWorker)
 

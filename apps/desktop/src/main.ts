@@ -15,7 +15,7 @@ import {
   REMOTE_GET,
   type DesktopCommand,
 } from './commands.js'
-import { isRemoteMode, loadRemote, normalizeServerUrl, saveRemote } from './remote.js'
+import { WINDOWS_APP_ID, isRemoteMode, loadRemote, normalizeServerUrl, saveRemote } from './remote.js'
 import { pathToFileURL } from 'node:url'
 import { buildMenu } from './menu.js'
 import { desktopAlerts } from './notify.js'
@@ -27,6 +27,7 @@ const here = fileURLToPath(new URL('.', import.meta.url))
 if (process.env.KRILL_USER_DATA) app.setPath('userData', process.env.KRILL_USER_DATA)
 const hidden = process.env.KRILL_TEST_HIDDEN === '1'
 app.setName('krill')
+if (process.platform === 'win32') app.setAppUserModelId(WINDOWS_APP_ID)
 
 if (!app.requestSingleInstanceLock()) app.quit()
 

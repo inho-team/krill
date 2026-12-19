@@ -73,8 +73,10 @@ test('api fetches are left to the network', () => {
 })
 
 test('shouldRegister only for the external browser build', () => {
-  const base = { token: false, mock: false, dev: false, supported: true }
+  const base = { token: false, mock: false, dev: false, remote: false, supported: true }
   expect(shouldRegister(base)).toBe(true)
+  // Windows 원격 창은 캐시가 서버 꺼짐을 가려 연결 화면으로 돌아가지 못하게 하므로 등록하지 않는다.
+  expect(shouldRegister({ ...base, remote: true })).toBe(false)
   expect(shouldRegister({ ...base, token: true })).toBe(false)
   expect(shouldRegister({ ...base, mock: true })).toBe(false)
   expect(shouldRegister({ ...base, dev: true })).toBe(false)

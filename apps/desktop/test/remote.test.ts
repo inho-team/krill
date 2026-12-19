@@ -1,8 +1,8 @@
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
-import { isRemoteMode, loadRemote, normalizeServerUrl, saveRemote } from '../src/remote.js'
+import { WINDOWS_APP_ID, isRemoteMode, loadRemote, normalizeServerUrl, saveRemote } from '../src/remote.js'
 
 test('Windows나 KRILL_REMOTE=1이면 원격 모드', () => {
   expect(isRemoteMode('win32', {})).toBe(true)
@@ -31,4 +31,9 @@ test('저장한 주소를 다시 읽고, 깨진 파일은 없는 것으로 본�
   expect(loadRemote(file)).toBe('https://mac.tail1.ts.net:47843')
   saveRemote(file, undefined)
   expect(loadRemote(file)).toBeUndefined()
+})
+
+test('Windows 알림 AUMID는 설치본 바로가기의 appId와 같다', () => {
+  const yml = readFileSync(join(import.meta.dirname, '../electron-builder.yml'), 'utf8')
+  expect(yml).toContain(`appId: ${WINDOWS_APP_ID}\n`)
 })
