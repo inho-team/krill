@@ -8,7 +8,7 @@
 
 **Tech Stack:** TypeScript strict, Electron 45.8.2, Hono, ws, React 19, vitest, Playwright `_electron`.
 
-**Spec:** [krill 브라우저 설계](../specs/2026-12-19-krill-browser-design.md), 근거: [0단계 결과](../../analysis/25-browser-probe.md)
+**Spec:** [krill 브라우저 설계](../specs/2026-12-19-krill-browser-design.md), 근거: [0단계 결과](../../analysis/26-browser-probe.md)
 
 ## Global Constraints
 
@@ -149,7 +149,7 @@ class BrowserService extends EventEmitter {            // 'pages'(snapshot): 내
 
 **Files:**
 - Modify: `apps/desktop/test/browser-smoke.test.ts`, `docs/analysis/README.md`, 설계 문서(달라진 것)
-- Create: `docs/analysis/26-browser-tabs.md`
+- Create: `docs/analysis/27-browser-tabs.md`
 
 - [ ] **Step 1:** 빌드한 앱에서 화면으로 확인하는 시험을 더한다: `⌘⇧B` 명령 → 주소 입력 → 페이지가 영역과 같은 위치에 놓임 → `+` 메뉴를 열면 떼어지고 정지 화면이 보임 → 탭을 닫으면 프로세스가 사라짐.
 - [ ] **Step 2:** 임시 데이터 폴더로 앱을 띄워 실제 화면을 캡처해 눈으로 본다(캡처는 커밋하지 않음).
