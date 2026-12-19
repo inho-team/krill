@@ -104,6 +104,19 @@ test('external serves sw.js and manifest with no-cache', async () => {
   expect(m.headers.get('content-type')).toMatch(/^application\/manifest\+json/)
 })
 
+test('external serves html shell with no-cache so new builds show up', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'krill-web-'))
+  writeFileSync(join(root, 'index.html'), '<!doctype html>')
+  const t = await start('ok', root)
+  const { port } = await t.enable()
+  const ext = `http://127.0.0.1:${port}`
+  for (const path of ['/', '/index.html', '/pair']) {
+    const r = await fetch(`${ext}${path}`)
+    expect(r.status).toBe(200)
+    expect(r.headers.get('cache-control')).toBe('no-cache')
+  }
+})
+
 test('claim sets httpOnly secure cookie and device can use api', async () => {
   const t = await start()
   const { port } = await t.enable()

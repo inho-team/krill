@@ -5,16 +5,24 @@ import { cacheVersion, swSource } from '../src/pwa/sw-source.js'
 const ORIGIN = 'https://mac.tail1.ts.net:47843'
 
 /** sw.js를 가짜 self·caches로 실행해 이벤트 처리기를 모은다. */
-function runSw(src: string, existing: string[] = []) {
+function runSw(
+  src: string,
+  existing: string[] = [],
+  fetchFn: (req: unknown, init?: RequestInit) => Promise<unknown> = async () => 'network',
+) {
   const handlers: Record<string, (e: unknown) => void> = {}
-  const stores = new Map<string, Map<string, string>>(existing.map((n) => [n, new Map()]))
+  const stores = new Map<string, Map<string, unknown>>(existing.map((n) => [n, new Map()]))
   const caches = {
     open: async (name: string) => {
       if (!stores.has(name)) stores.set(name, new Map())
       const m = stores.get(name)!
       return {
-        addAll: async (urls: string[]) => urls.forEach((u) => m.set(u, `body:${u}`)),
-        put: async (req: { url: string } | string, res: string) => m.set(typeof req === 'string' ? req : req.url, res),
+        addAll: async (reqs: (string | Request)[]) =>
+          reqs.forEach((u) => {
+            const path = typeof u === 'string' ? u : new URL(u.url).pathname
+            m.set(path, `body:${path}`)
+          }),
+        put: async (req: { url: string } | string, res: unknown) => m.set(typeof req === 'string' ? req : req.url, res),
         match: async (req: { url: string } | string) => m.get(typeof req === 'string' ? req : req.url),
       }
     },
@@ -28,8 +36,7 @@ function runSw(src: string, existing: string[] = []) {
     skipWaiting: async () => {},
     clients: { claim: async () => {} },
   }
-  const fetchFn = async () => 'network'
-  new Function('self', 'caches', 'fetch', src)(self, caches, fetchFn)
+  new Function('self', 'caches', 'fetch', 'Request', src)(self, caches, fetchFn, Request)
   const waitFor = async (type: string, extra: object = {}) => {
     let p: Promise<unknown> = Promise.resolve()
     handlers[type]!({ ...extra, waitUntil: (x: Promise<unknown>) => (p = x) })
@@ -72,4 +79,58 @@ test('shouldRegister only for the external browser build', () => {
   expect(shouldRegister({ ...base, mock: true })).toBe(false)
   expect(shouldRegister({ ...base, dev: true })).toBe(false)
   expect(shouldRegister({ ...base, supported: false })).toBe(false)
+})
+
+/** 화면 이동·자산 fetch 이벤트를 보내고 respondWith로 받은 응답을 돌려준다. */
+async function respond(sw: ReturnType<typeof runSw>, path: string, mode: string) {
+  let out: Promise<unknown> | undefined
+  sw.handlers.fetch!({
+    request: { url: `${ORIGIN}${path}`, mode, method: 'GET' },
+    respondWith: (p: Promise<unknown>) => (out = p),
+    waitUntil: () => {},
+  })
+  return out
+}
+
+test('navigation falls back to the cached shell when tailscale answers 502', async () => {
+  const sw = runSw(swSource('v1', ['/index.html']), [], async () => new Response('bad gateway', { status: 502 }))
+  await sw.waitFor('install')
+  expect(await respond(sw, '/', 'navigate')).toBe('body:/index.html')
+})
+
+test('navigation and precache bypass the http cache', async () => {
+  const inits: (RequestInit | undefined)[] = []
+  const cacheModes: string[] = []
+  const sw = runSw(swSource('v1', ['/index.html']), [], async (req, init) => {
+    inits.push(init)
+    return new Response('<html>', { status: 200 })
+  })
+  await sw.waitFor('install')
+  const precached = [...sw.stores.get('krill-v1')!.keys()]
+  expect(precached).toEqual(['/index.html'])
+  await respond(sw, '/', 'navigate')
+  for (const i of inits) cacheModes.push(String(i?.cache))
+  expect(cacheModes).toEqual(['no-cache'])
+})
+
+test('html answered for a missing asset is not cached', async () => {
+  const sw = runSw(
+    swSource('v1', []),
+    [],
+    async () => new Response('<!doctype html>', { status: 200, headers: { 'content-type': 'text/html' } }),
+  )
+  await respond(sw, '/assets/old-abc.js', 'cors')
+  await new Promise((r) => setTimeout(r, 0))
+  expect(sw.stores.get('krill-v1')!.has(`${ORIGIN}/assets/old-abc.js`)).toBe(false)
+})
+
+test('a real asset is cached on first use', async () => {
+  const sw = runSw(
+    swSource('v1', []),
+    [],
+    async () => new Response('export {}', { status: 200, headers: { 'content-type': 'text/javascript' } }),
+  )
+  await respond(sw, '/assets/noto-1.woff2', 'cors')
+  await new Promise((r) => setTimeout(r, 0))
+  expect(sw.stores.get('krill-v1')!.has(`${ORIGIN}/assets/noto-1.woff2`)).toBe(true)
 })

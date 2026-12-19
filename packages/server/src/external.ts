@@ -27,6 +27,11 @@ const noCache: MiddlewareHandler = async (c, next) => {
   c.header('cache-control', 'no-cache')
 }
 
+const htmlNoCache: MiddlewareHandler = async (c, next) => {
+  await next()
+  if (c.res.headers.get('content-type')?.startsWith('text/html')) c.header('cache-control', 'no-cache')
+}
+
 type WsHandler = {
   handleUpgrade(req: IncomingMessage, socket: import('node:stream').Duplex, head: Buffer): void
   closeDevice(id: string): void
@@ -174,6 +179,8 @@ export class ExternalAccess {
     app.get('/api/v1/whoami', (c) => c.json(this.who(this.device(c)!.name)))
     if (this.opts.webRoot) {
       // 설치한 앱(PWA)이 새 빌드를 바로 받도록 서비스 워커·매니페스트는 매번 확인하게 한다.
+      // 화면 껍데기(HTML, SPA 대체 응답 포함)도 HTTP 캐시에 남지 않게 한다.
+      app.use('/*', htmlNoCache)
       app.use('/sw.js', noCache)
       app.use('/manifest.webmanifest', noCache)
       app.use('/*', serveStatic({ root: this.opts.webRoot }))

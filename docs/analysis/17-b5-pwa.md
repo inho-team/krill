@@ -24,8 +24,8 @@
 
 | 시험 | 결과 |
 | --- | --- |
-| 단위(`pnpm --filter @krill/web test`) | 160 통과. route 4·서비스 워커 5·매니페스트 2·부팅·화면 9 추가 |
-| 서버(`external.test.ts`) | `sw.js`·매니페스트 `no-cache`, 인증 없이 받기 |
+| 단위(`pnpm --filter @krill/web test`) | 164 통과. route 4·서비스 워커 9·매니페스트 2·부팅·화면 9 추가 |
+| 서버(`external.test.ts`) | `sw.js`·매니페스트·HTML `no-cache`, 인증 없이 받기 |
 | PWA e2e(`pnpm --filter @krill/web e2e:pwa`, 빌드본 미리보기) | 4 통과: 설치 가능한 껍데기, 연결 안 됨 → 다시 시도 → 등록 화면, 오프라인 다시 읽기 때 껍데기만 캐시에서 나옴, `krill-` 캐시 하나 |
 | 기존 가짜 API e2e | 15 통과(시안 좌표 변화 없음) |
 
@@ -38,8 +38,14 @@ e2e 서버를 `KRILL_E2E_HOST=macbook KRILL_E2E_TAILSCALE=real`로 띄워 실제
 - **Android Chrome(Playwright Chromium, Pixel 7):** CDP `Page.getInstallabilityErrors` 빈 목록(설치 가능), 매니페스트 오류 없음, 서비스 워커가 화면 제어, 설치 안내 없음 → 앱 안 등록 → Teams 화면 → 오프라인에서 다시 읽기 → 연결 안 됨 화면 → 온라인으로 다시 시도 → 앱 복귀.
 - **iPhone Safari(Playwright WebKit, iPhone 15):** 등록 화면에 설치 안내가 보였다.
 
+## 최종 리뷰 뒤 고친 것
+
+- krill이 꺼져 Tailscale이 502를 주면 서비스 워커가 그 오류 페이지를 그대로 보여 줬다. 이제 화면 이동 응답이 5xx이면 캐시한 껍데기를 띄우고, 앱이 연결 안 됨 화면을 보인다.
+- 새 빌드 뒤 옛 화면이 남거나, 없는 옛 자산에 서버가 돌려준 `index.html`이 JS 자리에 캐시되는 문제를 고쳤다. 외부 리스너는 HTML 응답(SPA 대체 포함)에 `no-cache`를 붙인다. 서비스 워커는 설치 때 미리 받기와 화면 이동에 `cache: 'no-cache'`를 쓰고, `text/html` 응답은 자산 캐시에 넣지 않는다.
+
 ## 남은 위험
 
 - **실제 "홈 화면에 추가"는 확인하지 못했다.** 이 맥의 Xcode에는 Simulator 앱(GUI)이 없어 시뮬레이터 안을 누를 수 없다(B1c와 같다). Android SDK에는 지금 시스템 이미지와 AVD(`krill-api36`)가 없다. 그래서 단독 창 실행, iOS 단독 창 쿠키 분리, 노치·홈 표시줄 여백은 에뮬레이션과 코드로만 확인했다. 실기나 Android AVD를 다시 만든 뒤 확인해야 한다.
 - 맥 krill이 꺼지고 Tailscale serve만 남은 502 경우는 단위 시험으로만 확인했다(실제 serve는 서버를 끌 때 함께 지워진다).
+- 미룬 사소한 것: 알림(`position: fixed`)이 iPhone 단독 창에서 하단 탭과 약 20px 겹칠 수 있다. 오프라인 화면의 로고는 캐시하지 않아 깨진다. 맥이 잠들어 응답이 없으면 화면 이동이 TCP 시간 초과까지 기다린다. 자산 캐시 저장을 `waitUntil`로 묶었다.
 - iOS에서 Safari로 먼저 등록하고 나중에 홈 화면에 추가하면, 앱 안에서 새 코드로 한 번 더 등록해야 한다. 등록된 폰 목록에 같은 폰이 두 줄 생길 수 있다.

@@ -18,7 +18,12 @@ const route = ${route.toString()}
 
 self.addEventListener('install', (e) => {
   self.skipWaiting()
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE)))
+  // HTTP 캐시에 남은 옛 파일을 새 캐시에 넣지 않도록 서버에 다시 묻는다.
+  e.waitUntil(
+    caches
+      .open(CACHE)
+      .then((c) => c.addAll(PRECACHE.map((u) => new Request(new URL(u, self.location.origin), { cache: 'no-cache' })))),
+  )
 })
 
 self.addEventListener('activate', (e) => {
@@ -35,8 +40,13 @@ self.addEventListener('fetch', (e) => {
   if (req.method && req.method !== 'GET') return
   const kind = route(new URL(req.url), self.location.origin, req.mode === 'navigate')
   if (kind === 'shell') {
+    // 네트워크 먼저. 닿지 않거나 5xx(Tailscale 너머 krill 꺼짐의 502 등)면 캐시한 껍데기를 띄워
+    // 앱이 연결 안 됨 화면을 보이게 한다.
+    const shell = () => caches.open(CACHE).then((c) => c.match('/index.html'))
     e.respondWith(
-      fetch(req).catch(() => caches.open(CACHE).then((c) => c.match('/index.html'))),
+      fetch(req, { cache: 'no-cache' })
+        .then((res) => (res.status >= 500 ? shell().then((hit) => hit || res) : res))
+        .catch(shell),
     )
   } else if (kind === 'cache') {
     e.respondWith(
@@ -46,7 +56,9 @@ self.addEventListener('fetch', (e) => {
           (hit) =>
             hit ||
             fetch(req).then((res) => {
-              if (res.ok) c.put(req, res.clone())
+              // 없는 옛 자산에 서버가 index.html(200)로 답하면 JS 자리에 HTML이 캐시되므로 넣지 않는다.
+              const html = (res.headers.get('content-type') || '').startsWith('text/html')
+              if (res.ok && !html) e.waitUntil(c.put(req, res.clone()))
               return res
             }),
         ),
