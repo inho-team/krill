@@ -47,3 +47,18 @@ Playwright로 mock 화면(1440×900, 390×844)을 찍어 4.4·5.7절과 비교�
 - 모바일 Commit은 체크박스가 없어 보이는 변경을 모두 올린 뒤 커밋한다.
 - Create branch 칩은 이름을 묻지 않고 `branch-<짧은 해시>`로 만든다.
 - `All branches ▾`는 표시만 한다(항상 모든 브랜치).
+
+## 최종 리뷰 반영
+
+Opus 리뷰(Critical 0, Important 6)를 고쳤다. 각 항목은 실패하는 시험을 먼저 쓰고 고쳤다.
+
+- 워크트리를 바꾸면 Git 패널·모바일 Changes의 커밋 메시지·결과 줄을 새로 시작한다(다른 워크트리에 앞 메시지로 커밋하던 문제).
+- 같은 워크트리에서 늦게 온 폴링 답이 동작 뒤 상태를 덮지 않는다. 앞 폴링이 안 끝났거나 창이 가려져 있으면 건너뛴다.
+- 폴링 오류는 같은 오류가 이어지는 동안 한 번만 알린다.
+- 폴링은 `git.status` 하나만 읽고, 커밋 목록·브랜치는 브랜치·HEAD·ahead·behind·진행 작업이 바뀌었거나 동작을 한 뒤에만 다시 읽는다.
+- Files 트리는 워크트리마다 새로 만들고, 변경 목록이 바뀌면 루트와 펼친 폴더를 다시 읽는다.
+- 풀지 않은 충돌(`conflictStatus: unresolved`)이 있으면 Commit을 막고 안내한다. 충돌·빈 커밋 결과는 경고 색 `!`로 보인다.
+- 바이너리 파일을 열면 orca `binary_file` 거절 대신 안내 문구를 보인다.
+- React StrictMode 이중 effect 때문에 처음부터 워크트리가 있는 화면(모바일 Changes)이 상태를 못 읽던 문제를 고쳤다.
+
+미룬 작은 항목: Not pushed 칩 기준(맨 위 ahead개), diff 재계산 memo, `landed-with-warning` 문구, Commit & push의 push만 실패한 경우 표시, history `limit` 검사, 일부만 stage한 파일 중복 집계.
