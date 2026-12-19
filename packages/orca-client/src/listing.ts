@@ -62,6 +62,7 @@ const TerminalListShape = z
         })
         .passthrough(),
     ),
+    truncated: z.boolean().optional(),
   })
   .passthrough()
 
@@ -93,14 +94,20 @@ export function parseWorktrees(result: unknown): { worktrees: OrcaWorktree[]; tr
   }
 }
 
-export function parseTerminals(result: unknown): OrcaTerminal[] {
-  return expectShape('terminal.list', result, TerminalListShape).terminals.map((t) => ({
-    handle: t.handle,
-    worktreeId: t.worktreeId,
-    title: t.title ?? '',
-    live: isLive(t),
-  }))
+export function parseTerminalsPage(result: unknown): { terminals: OrcaTerminal[]; truncated: boolean } {
+  const parsed = expectShape('terminal.list', result, TerminalListShape)
+  return {
+    truncated: parsed.truncated ?? false,
+    terminals: parsed.terminals.map((t) => ({
+      handle: t.handle,
+      worktreeId: t.worktreeId,
+      title: t.title ?? '',
+      live: isLive(t),
+    })),
+  }
 }
+
+export const parseTerminals = (result: unknown): OrcaTerminal[] => parseTerminalsPage(result).terminals
 
 const Any = z.unknown()
 
@@ -114,10 +121,15 @@ export async function listWorktrees(conn: OrcaConnection, repoId?: string) {
   )
 }
 
-export async function listTerminals(conn: OrcaConnection): Promise<OrcaTerminal[]> {
-  return parseTerminals(
+/** 목록과 orca가 그것을 잘랐는지. */
+export async function listTerminalsPage(conn: OrcaConnection) {
+  return parseTerminalsPage(
     await callOrca(conn, 'terminal.list', { limit: 1000, includePreview: false, includeVisualLayouts: false }, Any),
   )
+}
+
+export async function listTerminals(conn: OrcaConnection): Promise<OrcaTerminal[]> {
+  return (await listTerminalsPage(conn)).terminals
 }
 
 const CreateShape = z.object({ terminal: z.object({ handle: z.string() }).passthrough() }).passthrough()

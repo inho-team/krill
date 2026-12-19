@@ -52,6 +52,12 @@ export function fakeOrca(over: Partial<OrcaDeps> = {}) {
     sendInput: async (_c, handle, data, client) => {
       sent.push({ handle, data, client: client.type })
     },
+    listTerminalsPage: async () => ({ terminals: [], truncated: false }),
+    createTerminalOnce: rec('createOnce', { handle: 'term-new' }),
+    readTerminal: rec('readTerminal', { lines: [], limited: false, screenUnavailable: false }),
+    sendToTerminal: rec('sendToTerminal'),
+    terminalOccupant: rec('occupant', 'none'),
+    closeTerminalChecked: rec('closeChecked', true),
     updateViewport: async () => ({}),
     openTerminalStream: async (_c, handle, opts, sink) => {
       const s = { handle, sink, closed: false, cols: opts.cols, rows: opts.rows }

@@ -22,6 +22,12 @@ export type OrcaDeps = {
   createTerminal: typeof orca.createTerminal
   closeTerminal: typeof orca.closeTerminal
   sendInput: typeof orca.sendInput
+  listTerminalsPage: typeof orca.listTerminalsPage
+  createTerminalOnce: typeof orca.createTerminalOnce
+  readTerminal: typeof orca.readTerminal
+  sendToTerminal: typeof orca.sendToTerminal
+  terminalOccupant: typeof orca.terminalOccupant
+  closeTerminalChecked: typeof orca.closeTerminalChecked
   updateViewport: typeof orca.updateViewport
   openTerminalStream: typeof orca.openTerminalStream
   listAgents: typeof orca.listAgents
@@ -61,6 +67,12 @@ export function realOrcaDeps(): OrcaDeps {
     createTerminal: orca.createTerminal,
     closeTerminal: orca.closeTerminal,
     sendInput: orca.sendInput,
+    listTerminalsPage: orca.listTerminalsPage,
+    createTerminalOnce: orca.createTerminalOnce,
+    readTerminal: orca.readTerminal,
+    sendToTerminal: orca.sendToTerminal,
+    terminalOccupant: orca.terminalOccupant,
+    closeTerminalChecked: orca.closeTerminalChecked,
     resizeForClient: orca.resizeForClient,
     updateViewport: orca.updateViewport,
     openTerminalStream: orca.openTerminalStream,

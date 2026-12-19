@@ -33,6 +33,7 @@
 ### Task 1: 연결기 — 생성, 읽기, 입력, 확인, 닫기
 
 **Files:**
+
 - Create: `packages/orca-client/src/cli-terminals.ts`, `packages/orca-client/test/cli-terminals.test.ts`, `packages/orca-client/conformance/cli-terminals.conformance.test.ts`
 - Modify: `packages/orca-client/src/index.ts`, `packages/orca-client/src/listing.ts`, `packages/orca-client/test/listing.test.ts`, `packages/server/src/orca-deps.ts`, `packages/server/test/fake-orca.ts`
 
@@ -56,7 +57,10 @@ export function createTerminalOnce(
   conn: OrcaConnection,
   a: { worktreeId: string; title?: string; command?: string; requestId: string; adopt: boolean },
 ): Promise<{ handle: string }>
-export function readTerminal(conn: OrcaConnection, a: { handle: string; limit: number; screen: boolean }): Promise<TerminalOutput>
+export function readTerminal(
+  conn: OrcaConnection,
+  a: { handle: string; limit: number; screen: boolean },
+): Promise<TerminalOutput>
 export type TerminalKeys = { text?: string; enter: boolean } | { interrupt: true }
 /** 거절되면 OrcaRpcError('input_rejected'). */
 export function sendToTerminal(conn: OrcaConnection, handle: string, keys: TerminalKeys): Promise<void>
@@ -69,7 +73,7 @@ export function closeTerminalChecked(conn: OrcaConnection, handle: string): Prom
 규칙:
 
 - 생성, 입력, 닫기의 전송 오류는 `transportError`로 바꾼다. 제한은 30000ms다. 읽기와 확인은 기본값이다.
-- `terminalOccupant`는 `terminal.inspectProcess`를 먼저, `terminal.agentStatus`를 나중에 부른다. `isRunningAgent`면 `agent`, 아니고 `foregroundProcess`가 `null`이거나 빈 값이면 `unknown`, 나머지는 `none`이다. 오류는 그대로 던진다.
+- `terminalOccupant`는 `terminal.inspectProcess`를 먼저, `terminal.agentStatus`를 나중에 부른다. `isRunningAgent`이거나 `foregroundProcessEvidence`가 `live`이고 `processName`이 있으면 `agent`, `live`이고 없으면 `none`이다. `live`가 아니면, 근거가 아예 없거나 이유가 `windows_ssh_foreground_unavailable`이고 `foregroundProcess`가 있을 때만 `none`, 나머지는 `unknown`이다. `unknown`이면 0.5초 간격으로 세 번까지 본다. 오류는 그대로 던진다.
 - `closeTerminalChecked`는 `close.ptyStopVerdict`가 있으면 false, 없으면 true다.
 
 - [ ] **Step 1: 실제 동작부터 확인하는 적합성 시험.** `scratch.ts`의 `prepareScratchWorktree`와 기존 정리를 쓴다.
@@ -97,13 +101,13 @@ Windows 기기(`fileserver`)에서는 `echo KRILL_42`처럼 셸과 무관한 명
 
 - [ ] **Step 2: 실패하는 단위 시험.** 보낸 매개변수와 응답 해석을 본다.
 
-| 시험 | 확인 |
-| --- | --- |
-| 생성 | `worktree: 'id:<ID>'`, `clientMutationId`, `adopt`일 때만 `reconcileExisting: true`. 응답을 잃으면 `SendOutcomeUnknown` |
+| 시험 | 확인                                                                                                                                                           |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 생성 | `worktree: 'id:<ID>'`, `clientMutationId`, `adopt`일 때만 `reconcileExisting: true`. 응답을 잃으면 `SendOutcomeUnknown`                                        |
 | 읽기 | `screen`이 아니면 매개변수에 `screen`이 없음. `truncated`나 `limited`면 `limited`. `source: 'screen-unavailable'`이면 `screenUnavailable`. `draft`는 내지 않음 |
-| 입력 | `text`·`enter`·`interrupt`가 그대로 감. `accepted: false`면 `input_rejected`이고 오류 문구에 입력한 글이 없음 |
-| 확인 | `agent`·`none`·`unknown` 세 경우. `terminal_exited`는 그대로 던짐 |
-| 목록 | `truncated`를 냄. 없으면 false |
+| 입력 | `text`·`enter`·`interrupt`가 그대로 감. `accepted: false`면 `input_rejected`이고 오류 문구에 입력한 글이 없음                                                  |
+| 확인 | `agent`·`none`·`unknown` 세 경우. `terminal_exited`는 그대로 던짐                                                                                              |
+| 목록 | `truncated`를 냄. 없으면 false                                                                                                                                 |
 
 - [ ] **Step 3:** `pnpm --filter @krill/orca-client exec vitest run test/cli-terminals.test.ts test/listing.test.ts` → `cli-terminals.js`가 없어 FAIL.
 - [ ] **Step 4:** 구현한다.
@@ -114,10 +118,12 @@ Windows 기기(`fileserver`)에서는 `echo KRILL_42`처럼 셸과 무관한 명
 ### Task 2: 서버 — 만든 터미널의 기억과 보호
 
 **Files:**
+
 - Create: `packages/server/src/cli-terminals.ts`, `packages/server/test/cli-terminals.test.ts`
 - Modify: `packages/protocol/src/cli.ts`, `packages/protocol/test/cli.test.ts`, `packages/server/src/cli-lookup.ts`, `packages/server/src/cli-messages.ts`, `packages/server/src/cli-access.ts`, `packages/server/src/index.ts`, `packages/server/test/cli-fixture.ts`
 
 **Interfaces:**
+
 - Consumes: Task 1의 함수, `Store.listDocs/saveDoc/deleteDoc`, `CliLookup`
 - Produces:
 
@@ -125,22 +131,48 @@ Windows 기기(`fileserver`)에서는 `echo KRILL_42`처럼 셸과 무관한 명
 // protocol(zod 스키마와 같은 이름의 타입)
 export const CLI_TERMINAL_READ_MAX = 2000
 export type CliTerminal = {
-  hostId: string; host: string; id: string; worktreeId: string
-  repo: string | null; workspace: string | null; title: string | null
+  hostId: string
+  host: string
+  id: string
+  worktreeId: string
+  repo: string | null
+  workspace: string | null
+  title: string | null
   /** krill terminal create로 만들었다. */
   made: boolean
   /** 에이전트가 도는가. 확인하지 못했으면 null. */
   agent: boolean | null
 }
-export type CliTerminalCreate = { requestId: string; retry: boolean; worktreeId: string; title?: string; command?: string; host?: string }
+export type CliTerminalCreate = {
+  requestId: string
+  retry: boolean
+  worktreeId: string
+  title?: string
+  command?: string
+  host?: string
+}
 export type CliTerminalMade = { hostId: string; host: string; id: string; requestId: string }
 export type CliTerminalSend = { text?: string; enter: boolean; interrupt: boolean; host?: string }
-export type CliTerminalRead = { hostId: string; host: string; id: string; lines: string[]; limited: boolean; screenUnavailable: boolean }
+export type CliTerminalRead = {
+  hostId: string
+  host: string
+  id: string
+  lines: string[]
+  limited: boolean
+  screenUnavailable: boolean
+}
 export type CliTerminalClosed = { hostId: string; host: string; id: string; stopped: boolean }
 
 // cli-terminals.ts
 export class CliTerminals {
-  constructor(hosts: HostsService, lookup: CliLookup, deps: OrcaDeps, store: Store, log: (line: string) => void, agentTimeoutMs = 3000)
+  constructor(
+    hosts: HostsService,
+    lookup: CliLookup,
+    deps: OrcaDeps,
+    store: Store,
+    log: (line: string) => void,
+    agentTimeoutMs = 3000,
+  )
   list(q: { host?: string; worktree?: string }): Promise<{ hosts: CliHostReport[]; terminals: CliTerminal[] }>
   create(q: CliTerminalCreate): Promise<CliTerminalMade>
   read(id: string, q: { limit: number; screen: boolean; host?: string }): Promise<CliTerminalRead>
@@ -149,13 +181,13 @@ export class CliTerminals {
 }
 ```
 
-| 경로 | 응답 |
-| --- | --- |
-| `GET /cli/v1/terminals?host=&worktree=` | `{ hosts, terminals }` |
-| `POST /cli/v1/terminals` (`CliTerminalCreate`) | `{ made: CliTerminalMade }` |
-| `GET /cli/v1/terminals/:id/output?limit=&screen=1&host=` | `{ output: CliTerminalRead }` |
-| `POST /cli/v1/terminals/:id/input` (`CliTerminalSend`) | `{ ok: true }` |
-| `POST /cli/v1/terminals/:id/close` (`{ host? }`) | `{ closed: CliTerminalClosed }` |
+| 경로                                                     | 응답                            |
+| -------------------------------------------------------- | ------------------------------- |
+| `GET /cli/v1/terminals?host=&worktree=`                  | `{ hosts, terminals }`          |
+| `POST /cli/v1/terminals` (`CliTerminalCreate`)           | `{ made: CliTerminalMade }`     |
+| `GET /cli/v1/terminals/:id/output?limit=&screen=1&host=` | `{ output: CliTerminalRead }`   |
+| `POST /cli/v1/terminals/:id/input` (`CliTerminalSend`)   | `{ ok: true }`                  |
+| `POST /cli/v1/terminals/:id/close` (`{ host? }`)         | `{ closed: CliTerminalClosed }` |
 
 `text`, `title`, `command`는 빈 값과 제어 문자(`\p{Cc}`)를 거부한다. `CliTerminalSend`는 `interrupt`만 있거나, `interrupt` 없이 `text`와 `enter` 가운데 하나 이상이 있어야 한다.
 
@@ -185,19 +217,19 @@ test.each([
 })
 ```
 
-| 시험 | 확인 |
-| --- | --- |
-| 닫기 보호 | 입력과 같은 세 경우를 막고, 문구는 `…닫지 않았다.` orca의 닫기 호출 없음 |
-| 확인 실패 | `terminalOccupant`가 던지면 502, 입력과 닫기 없음 |
-| 기억 | 같은 DB로 새 `CliTerminals`를 만들어도 입력된다. 다른 기기의 같은 ID에는 안 된다 |
-| 목록 | 살아 있는 것만. `made`와 `agent`가 맞음. 확인이 3초를 넘거나 실패한 터미널만 `agent: null`이고 목록은 나옴. 끊긴 기기는 `hosts`에 이유. 워크트리 목록에 없으면 `repo`·`workspace`가 null |
-| 만들기 | 워크트리가 없으면 404, 두 기기면 400. `adopt`는 `retry`와 같음 |
-| 다시 만들기 | 기록이 있으면 orca를 부르지 않고 같은 ID. 내용이 다르면 400. 첫 응답을 잃은 뒤(504) `retry`로 얻은 터미널에 입력된다 |
-| 대상 | 끝난 터미널과 없는 터미널은 404이고 `readTerminal`을 부르지 않음. 두 기기면 400과 두 기기 ID |
-| 결과 불명 | 생성, 입력, 닫기의 `SendOutcomeUnknown`과 `UnexpectedOrcaResponse` → 504 |
-| 거절 | `input_rejected` → 502 `터미널이 입력을 받지 않았다.` |
-| 접근 | 다섯 경로 모두 토큰이 없으면 401, 외부 포트에서는 동작하지 않음. 범위를 벗어난 `limit`, 줄바꿈이 있는 `text`, `interrupt`와 `text`를 함께 쓰면 400 |
-| 비밀 | 명령과 입력한 글의 표식 문자열이 로그와 `krill.db` 파일에 없음 |
+| 시험        | 확인                                                                                                                                                                                     |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 닫기 보호   | 입력과 같은 세 경우를 막고, 문구는 `…닫지 않았다.` orca의 닫기 호출 없음                                                                                                                 |
+| 확인 실패   | `terminalOccupant`가 던지면 502, 입력과 닫기 없음                                                                                                                                        |
+| 기억        | 같은 DB로 새 `CliTerminals`를 만들어도 입력된다. 다른 기기의 같은 ID에는 안 된다                                                                                                         |
+| 목록        | 살아 있는 것만. `made`와 `agent`가 맞음. 확인이 3초를 넘거나 실패한 터미널만 `agent: null`이고 목록은 나옴. 끊긴 기기는 `hosts`에 이유. 워크트리 목록에 없으면 `repo`·`workspace`가 null |
+| 만들기      | 워크트리가 없으면 404, 두 기기면 400. `adopt`는 `retry`와 같음                                                                                                                           |
+| 다시 만들기 | 기록이 있으면 orca를 부르지 않고 같은 ID. 내용이 다르면 400. 첫 응답을 잃은 뒤(504) `retry`로 얻은 터미널에 입력된다                                                                     |
+| 대상        | 끝난 터미널과 없는 터미널은 404이고 `readTerminal`을 부르지 않음. 두 기기면 400과 두 기기 ID                                                                                             |
+| 결과 불명   | 생성, 입력, 닫기의 `SendOutcomeUnknown`과 `UnexpectedOrcaResponse` → 504                                                                                                                 |
+| 거절        | `input_rejected` → 502 `터미널이 입력을 받지 않았다.`                                                                                                                                    |
+| 접근        | 다섯 경로 모두 토큰이 없으면 401, 외부 포트에서는 동작하지 않음. 범위를 벗어난 `limit`, 줄바꿈이 있는 `text`, `interrupt`와 `text`를 함께 쓰면 400                                       |
+| 비밀        | 명령과 입력한 글의 표식 문자열이 로그와 `krill.db` 파일에 없음                                                                                                                           |
 
 - [ ] **Step 2:** `pnpm --filter @krill/server exec vitest run test/cli-terminals.test.ts` → `cli-terminals.js`가 없어 FAIL.
 - [ ] **Step 3:** 구현한다. `CliLookup.readAll`과 `CliMessages`의 워크트리 찾기·`only`·`reason`·`settled`는 같이 쓰게 내보내고 다시 만들지 않는다. 워크트리 찾기는 `CliLookup.worktree(id, host?)`로 옮긴다.
@@ -207,10 +239,12 @@ test.each([
 ### Task 3: 명령 — `krill terminal`
 
 **Files:**
+
 - Create: `packages/cli/src/terminals.ts`, `packages/cli/test/terminals.test.ts`
 - Modify: `packages/cli/src/run.ts`, `packages/cli/src/messages.ts`, `packages/cli/src/args.ts`, `packages/cli/src/lookup.ts`, `packages/cli/test/helpers.ts`
 
 **Interfaces:**
+
 - Consumes: Task 2의 경로와 타입, `OutcomeUnknown`
 - Produces: `terminal(command: string | undefined, argv: string[], io: Io): Promise<0 | 1>`. `messages.ts`의 `required`·`integer`·`requestId`는 `args.ts`로, `lookup.ts`의 `row`·`notes`는 공개로 바꿔 같이 쓴다.
 
@@ -249,6 +283,7 @@ test('출력의 제어 문자가 화면을 바꾸지 않는다', async () => {
 ### Task 4: 스킬 `krill-terminals`와 문서
 
 **Files:**
+
 - Create: `packages/cli/src/skills/krill-terminals.md`, `packages/cli/stubs/krill-terminals/SKILL.md`, `docs/analysis/<빈 번호>-c4-cli-terminals.md`
 - Modify: `packages/cli/src/skills/krill-workspaces.md`, `packages/cli/src/skills/krill-agents.md`, `packages/cli/stubs/krill-workspaces/SKILL.md`, `packages/cli/test/skills.test.ts`, `docs/analysis/README.md`, `docs/superpowers/specs/2026-12-18-krill-design.md`
 
