@@ -82,6 +82,10 @@ jobs:
       - name: 터미널 데몬 시험(호스트를 빌드한다)
         run: pnpm --filter @krill/daemon test
 
+      - name: 다른 기기용 명령 설치 시험(cmd·PowerShell)
+        working-directory: packages/cli
+        run: pnpm exec vitest run test/install.test.ts
+
       - name: 설치본
         working-directory: apps/desktop
         run: pnpm exec electron-builder --win --x64 --publish never

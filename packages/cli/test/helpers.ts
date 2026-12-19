@@ -138,6 +138,8 @@ export function rig(
     err: (s) => void (err += s),
     env: { KRILL_USER_DATA: dir, ...(opts.me === undefined ? {} : { ORCA_AGENT_SESSION_ID: opts.me }) },
     home: '/nonexistent',
+    platform: 'darwin',
+    runtime: '/nonexistent/krill',
     cwd: '/p/krill/src',
     uuid: () => REQUEST,
     now: opts.now ?? Date.now,
