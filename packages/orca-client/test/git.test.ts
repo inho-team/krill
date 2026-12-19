@@ -1,0 +1,249 @@
+import { beforeEach, expect, test, vi } from 'vitest'
+
+const calls: { method: string; params: Record<string, unknown> }[] = []
+let replies: unknown[] = []
+vi.mock('../src/rpc.js', async (orig) => {
+  const real = await orig<typeof import('../src/rpc.js')>()
+  return {
+    ...real,
+    ensureClientHome: () => {},
+    callOrca: async (_conn: unknown, method: string, params: Record<string, unknown>, schema: unknown) => {
+      calls.push({ method, params })
+      const { expectShape } = await import('../src/expect-shape.js')
+      return expectShape(method, replies.shift(), schema as never)
+    },
+  }
+})
+
+const { orcaGit } = await import('../src/git.js')
+const { orcaFiles } = await import('../src/files.js')
+const { UnexpectedOrcaResponse } = await import('../src/expect-shape.js')
+const { OrcaRpcError } = await import('../src/errors.js')
+
+const A = 'a'.repeat(40)
+const B = 'b'.repeat(40)
+
+beforeEach(() => {
+  calls.length = 0
+  replies = []
+})
+
+test('status maps orca entries to krill changes', async () => {
+  replies = [
+    {
+      entries: [
+        { path: 'probe.txt', status: 'added', area: 'staged', indexOid: 'x', added: 1, removed: 0 },
+        { path: 'README.md', status: 'untracked', area: 'untracked', added: 1 },
+        { path: 'b.md', status: 'renamed', area: 'staged', oldPath: 'a.md' },
+      ],
+      conflictOperation: 'unknown',
+      head: A,
+      branch: 'refs/heads/feat/x',
+      upstreamStatus: { hasUpstream: true, ahead: 1, behind: 2 },
+    },
+  ]
+  const s = await orcaGit.status({}, 'wt-1')
+  expect(calls[0]).toEqual({ method: 'git.status', params: { worktree: 'id:wt-1' } })
+  expect(s).toEqual({
+    branch: 'feat/x',
+    head: A,
+    hasUpstream: true,
+    ahead: 1,
+    behind: 2,
+    operation: 'unknown',
+    changes: [
+      { path: 'probe.txt', status: 'A', area: 'staged', added: 1, removed: 0 },
+      { path: 'README.md', status: 'U', area: 'untracked', added: 1 },
+      { path: 'b.md', status: 'R', area: 'staged', oldPath: 'a.md' },
+    ],
+  })
+})
+
+test('detached or empty repo status has null branch and head', async () => {
+  replies = [{ entries: [], conflictOperation: 'unknown', head: undefined, branch: undefined }]
+  const s = await orcaGit.status({}, 'wt-1')
+  expect(s).toMatchObject({ branch: null, head: null, hasUpstream: false, ahead: 0, behind: 0, changes: [] })
+})
+
+test('unknown status value raises with method name', async () => {
+  replies = [
+    {
+      entries: [{ path: 'x', status: 'weird', area: 'staged' }],
+      conflictOperation: 'unknown',
+      branch: 'refs/heads/main',
+    },
+  ]
+  const e = await orcaGit.status({}, 'wt-1').catch((x: unknown) => x)
+  expect(e).toBeInstanceOf(UnexpectedOrcaResponse)
+  expect((e as InstanceType<typeof UnexpectedOrcaResponse>).method).toBe('git.status')
+})
+
+test('history drops author fields and classifies refs', async () => {
+  replies = [
+    {
+      items: [
+        {
+          id: A,
+          parentIds: [B],
+          subject: 'feat: x',
+          message: 'feat: x\n\nbody',
+          author: 'Someone',
+          authorEmail: 'someone@example.com',
+          displayId: 'aaaaaaa',
+          timestamp: 1797665522000,
+          references: [
+            { id: 'refs/heads/feat', name: 'feat', revision: A, category: 'branches' },
+            { id: 'refs/remotes/origin/feat', name: 'origin/feat', category: 'remote branches' },
+            { id: 'refs/tags/v1', name: 'v1', category: 'tags' },
+          ],
+        },
+        {
+          id: B,
+          parentIds: [],
+          subject: 'init',
+          message: 'init',
+          displayId: 'bbbbbbb',
+          timestamp: 1797652132000,
+          references: [{ id: 'refs/heads/main', name: 'main', category: 'branches' }],
+        },
+      ],
+      currentRef: { id: 'refs/heads/feat', name: 'feat', category: 'branches' },
+      hasMore: false,
+    },
+  ]
+  const h = await orcaGit.history({}, 'wt-1', { limit: 50, all: true })
+  expect(calls[0]).toEqual({ method: 'git.history', params: { worktree: 'id:wt-1', limit: 50, refs: 'all' } })
+  expect(JSON.stringify(h)).not.toContain('someone')
+  expect(h.commits[0]).toEqual({
+    id: A,
+    shortId: 'aaaaaaa',
+    parents: [B],
+    subject: 'feat: x',
+    message: 'feat: x\n\nbody',
+    time: 1797665522000,
+    refs: [
+      { name: 'feat', kind: 'head' },
+      { name: 'origin/feat', kind: 'remote' },
+      { name: 'v1', kind: 'tag' },
+    ],
+  })
+  expect(h.commits[1]!.refs).toEqual([{ name: 'main', kind: 'local' }])
+  expect(h.hasMore).toBe(false)
+})
+
+test('branches joins local branches and remote refs', async () => {
+  replies = [
+    { current: 'feat', branches: ['feat', 'main'], committedAt: {}, worktreePaths: {} },
+    [
+      { id: 'refs/heads/feat', name: 'feat', category: 'branches' },
+      { id: 'refs/remotes/origin/main', name: 'origin/main', category: 'remote branches' },
+      { id: 'refs/remotes/origin/HEAD', name: 'origin/HEAD', category: 'remote branches' },
+      { id: 'refs/tags/v1', name: 'v1', category: 'tags' },
+    ],
+  ]
+  expect(await orcaGit.branches({}, 'wt-1')).toEqual([
+    { name: 'feat', kind: 'local', current: true },
+    { name: 'main', kind: 'local', current: false },
+    { name: 'origin/main', kind: 'remote', current: false },
+  ])
+})
+
+test('diff returns text or binary', async () => {
+  replies = [
+    { kind: 'text', originalContent: '', modifiedContent: 'hi\n', originalIsBinary: false, modifiedIsBinary: false },
+    {
+      kind: 'binary',
+      originalContent: '',
+      modifiedContent: '',
+      originalIsBinary: true,
+      modifiedIsBinary: true,
+      tooLarge: true,
+    },
+  ]
+  expect(await orcaGit.diff({}, 'wt-1', 'a b.md', true)).toEqual({ kind: 'text', original: '', modified: 'hi\n' })
+  expect(calls[0]!.params).toEqual({ worktree: 'id:wt-1', filePath: 'a b.md', staged: true })
+  expect(await orcaGit.diff({}, 'wt-1', 'x.png', false)).toEqual({ kind: 'binary', tooLarge: true })
+})
+
+test('actions call the matching orca methods', async () => {
+  replies = [
+    { ok: true },
+    { ok: true },
+    { success: true },
+    { ok: true },
+    { ok: true },
+    { ok: true, branch: 'main' },
+    { outcome: 'landed', branch: 'n', commitId: A },
+  ]
+  await orcaGit.act({}, 'wt-1', { op: 'stage', paths: ['a', 'b'] })
+  await orcaGit.act({}, 'wt-1', { op: 'unstage', paths: ['a'] })
+  await orcaGit.act({}, 'wt-1', { op: 'commit', message: 'm', push: true })
+  await orcaGit.act({}, 'wt-1', { op: 'fetch' })
+  await orcaGit.act({}, 'wt-1', { op: 'switch', name: 'main', kind: 'local' })
+  await orcaGit.act({}, 'wt-1', { op: 'createBranch', name: 'n', startPoint: A })
+  expect(calls.map((c) => c.method)).toEqual([
+    'git.bulkStage',
+    'git.bulkUnstage',
+    'git.commit',
+    'git.push',
+    'git.fetch',
+    'git.switchBranch',
+    'git.createBranch',
+  ])
+  expect(calls[0]!.params).toEqual({ worktree: 'id:wt-1', filePaths: ['a', 'b'] })
+  expect(calls[2]!.params).toEqual({ worktree: 'id:wt-1', message: 'm' })
+  expect(calls[5]!.params).toEqual({ worktree: 'id:wt-1', target: { kind: 'local', name: 'main' } })
+  expect(calls[6]!.params).toEqual({ worktree: 'id:wt-1', name: 'n', startPoint: A })
+})
+
+test('commit actions on a commit id', async () => {
+  replies = [{ ok: true }, { outcome: 'landed', commitId: A }, { outcome: 'landed', commitId: A }, { ok: true }]
+  await orcaGit.act({}, 'wt-1', { op: 'checkout', commitId: A })
+  await orcaGit.act({}, 'wt-1', { op: 'cherryPick', commitId: A })
+  await orcaGit.act({}, 'wt-1', { op: 'revert', commitId: A })
+  await orcaGit.act({}, 'wt-1', { op: 'rebaseOnto', commitId: A })
+  expect(calls.map((c) => [c.method, c.params])).toEqual([
+    ['git.checkout', { worktree: 'id:wt-1', branch: A, detached: true }],
+    ['git.cherryPick', { worktree: 'id:wt-1', commitId: A }],
+    ['git.revert', { worktree: 'id:wt-1', commitId: A }],
+    ['git.rebaseFromBase', { worktree: 'id:wt-1', baseRef: A }],
+  ])
+})
+
+test('failed commit raises orca error with its message', async () => {
+  replies = [{ success: false, error: 'nothing to commit' }]
+  const e = await orcaGit.act({}, 'wt-1', { op: 'commit', message: 'm' }).catch((x: unknown) => x)
+  expect(e).toBeInstanceOf(OrcaRpcError)
+  expect((e as Error).message).toContain('nothing to commit')
+})
+
+test('pull with autostash conflict returns a note', async () => {
+  replies = [{ ok: true, autostashConflict: true }]
+  expect(await orcaGit.act({}, 'wt-1', { op: 'pull' })).toEqual({ ok: true, note: 'autostash-conflict' })
+})
+
+test('cherry-pick that stops on conflict reports it', async () => {
+  replies = [{ outcome: 'conflicted' }]
+  expect(await orcaGit.act({}, 'wt-1', { op: 'cherryPick', commitId: A })).toEqual({ ok: true, note: 'conflicted' })
+})
+
+test('files list and read', async () => {
+  replies = [
+    [
+      { name: '.git', isDirectory: false, isSymlink: false },
+      { name: 'docs', isDirectory: true, isSymlink: false },
+    ],
+    { worktree: 'x', relativePath: 'docs/a.md', content: 'a\n', truncated: false, byteLength: 2 },
+  ]
+  expect(await orcaFiles.list({}, 'wt-1', 'docs')).toEqual([
+    { name: '.git', dir: false, link: false },
+    { name: 'docs', dir: true, link: false },
+  ])
+  expect(calls[0]).toEqual({ method: 'files.readDir', params: { worktree: 'id:wt-1', relativePath: 'docs' } })
+  expect(await orcaFiles.read({}, 'wt-1', 'docs/a.md')).toEqual({
+    path: 'docs/a.md',
+    content: 'a\n',
+    truncated: false,
+    size: 2,
+  })
+})
