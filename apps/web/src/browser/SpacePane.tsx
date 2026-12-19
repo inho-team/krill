@@ -1,104 +1,29 @@
-import { BROWSER_AGENT_SIZE } from '@krill/protocol'
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import { useKrill, type KrillStore, type SpaceTab } from '../api/store.js'
+import type { CSSProperties } from 'react'
+import type { KrillStore, SpaceTab } from '../api/store.js'
 import { useI18n } from '../i18n/index.js'
-import { AddressBar, browserErrorText } from './AddressBar.js'
+import { AddressBar } from './AddressBar.js'
 import { AskCard } from './AskCard.js'
+import { ScreenView } from './ScreenView.js'
 import { usePlacedPage } from './usePlacedPage.js'
-
-const EVERY_MS = 500
-/** 멈춘 페이지는 화면을 찍는 일에 답하지 않을 수 있다. 이만큼 기다리고 다시 찍는다. */
-const CAPTURE_LIMIT_MS = 3000
-const HINT_MS = 4000
-const percent = (n: number, all: number) => `${Math.min(100, Math.max(0, (n / all) * 100))}%`
+import { pageLabel, useSpace } from './useSpace.js'
 
 /**
- * 에이전트 공간. 에이전트가 조작하는 동안에는 찍은 그림만 보이므로 눌러도 입력이 들어가지 않는다.
- * 가져오면 페이지를 이 칸에 놓아 직접 조작한다.
+ * 에이전트 공간. 에이전트가 조작하는 동안에는 전송받은 화면만 보이므로 눌러도 입력이 들어가지 않는다.
+ * 가져오면 맥의 krill 앱은 페이지를 이 칸에 놓고, 다른 브라우저는 화면 전송으로 조작한다.
  */
 export function SpacePane({ store, tab, active }: { store: KrillStore; tab: SpaceTab; active: boolean }) {
   const { t } = useI18n()
-  const space = useKrill(store, (s) => s.browserSpaces).find((s) => s.id === tab.spaceId)
-  const [picked, setPicked] = useState<string>()
-  const [busy, setBusy] = useState(false)
-  const [hint, setHint] = useState(false)
-  /** 돌려줄 때 로그인을 저장하기로 고른 사이트. */
-  const [save, setSave] = useState<string>()
-  const [shot, setShot] = useState<{ pageId: string; url: string }>()
-
-  const pages = space?.pages ?? []
-  const page = pages.find((p) => p.id === picked) ?? pages.find((p) => p.id === space?.last?.pageId) ?? pages.at(-1)
-  const mine = space?.state === 'user'
-  const watching = active && !mine && page && !page.sleeping ? page.id : undefined
-  const { area, still } = usePlacedPage(page?.id, active && mine && !page?.sleeping && !page?.error)
-
-  // 내가 조작하는 동안 열린 새 창(로그인 팝업 등)은 앞으로 온다.
-  const known = useRef<string[]>([])
-  const ids = pages.map((p) => p.id).join(' ')
-  useEffect(() => {
-    const fresh = pages.findLast((p) => p.openerId && !p.background && !known.current.includes(p.id))
-    if (mine && known.current.length && fresh) setPicked(fresh.id)
-    known.current = pages.map((p) => p.id)
-    // 페이지가 생기거나 사라질 때만 본다.
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [ids, mine])
-  useEffect(() => {
-    if (!hint) return
-    const timer = setTimeout(() => setHint(false), HINT_MS)
-    return () => clearTimeout(timer)
-  }, [hint])
-
-  useEffect(() => {
-    if (!watching) return
-    let off = false
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const look = async () => {
-      if (document.visibilityState === 'visible') {
-        let limit: ReturnType<typeof setTimeout> | undefined
-        const late = new Promise<string>((r) => (limit = setTimeout(r, CAPTURE_LIMIT_MS, '')))
-        const shot = window.krill?.browser?.capture(watching) ?? Promise.resolve('')
-        const url = await Promise.race([shot.catch(() => ''), late])
-        clearTimeout(limit)
-        if (off) return
-        // 이동하는 순간처럼 찍지 못하면 앞의 그림을 그대로 둔다.
-        if (url) setShot({ pageId: watching, url })
-      }
-      timer = setTimeout(look, EVERY_MS)
-    }
-    void look()
-    return () => {
-      off = true
-      clearTimeout(timer)
-    }
-  }, [watching])
-
+  const s = useSpace(store, tab)
+  const { api, space, pages, page, mine, elsewhere, busy, name, site } = s
+  const placed = mine && !s.remote
+  const { area, still } = usePlacedPage(page?.id, active && placed && !page?.sleeping && !page?.error)
   if (!space) return null
-  const point = space.last?.pageId === page?.id ? space.last?.point : undefined
-  const why =
-    space.state === 'interrupted'
-      ? t('space.interrupted')
-      : !page
-        ? t('space.empty')
-        : page.sleeping
-          ? t('space.sleeping')
-          : mine && page.error
-            ? `${t('browser.failed')} ${page.error.text}`
-            : undefined
-  const api = store.client.browser
-  const run = (p: Promise<void>) => {
-    setBusy(true)
-    void p.catch((e: unknown) => store.notify(new Error(browserErrorText(e, t)))).finally(() => setBusy(false))
-  }
-  const take = () => {
-    setHint(false)
-    run(api.takeSpace(space.id))
-  }
-  const name = space.who ?? t('space.agent')
-  const site = mine && !space.kept ? page?.site : undefined
   const controls = (
     <>
       {mine ? (
         <Driver color="var(--blue)">{t('space.mine')}</Driver>
+      ) : elsewhere ? (
+        <Driver color="var(--blue)">{t('space.elsewhere')}</Driver>
       ) : space.state === 'waiting' ? (
         <Driver color="var(--redtext)">{t('space.waiting')}</Driver>
       ) : space.running ? (
@@ -110,10 +35,7 @@ export function SpacePane({ store, tab, active }: { store: KrillStore; tab: Spac
         <button
           type="button"
           disabled={busy}
-          onClick={() => {
-            run(api.returnSpace(space.id, save !== undefined && save === site ? save : undefined))
-            setSave(undefined)
-          }}
+          onClick={s.giveBack}
           style={{
             ...small,
             background: 'var(--accent)',
@@ -125,22 +47,22 @@ export function SpacePane({ store, tab, active }: { store: KrillStore; tab: Spac
           {t('space.return', { name })}
         </button>
       )}
-      {(space.state === 'agent' || space.state === 'waiting') && (
+      {!mine && space.state !== 'interrupted' && (
         <button
           type="button"
-          title={t('space.takeHint')}
+          title={elsewhere ? undefined : t('space.takeHint')}
           disabled={busy}
-          onClick={take}
+          onClick={s.take}
           style={{ ...small, color: 'var(--text)', opacity: busy ? 0.45 : 1 }}
         >
-          {t('space.take')}
+          {t(elsewhere ? 'space.takeHere' : 'space.take')}
         </button>
       )}
       <button
         type="button"
         title={t('space.finishHint')}
         disabled={busy}
-        onClick={() => run(api.finishSpace(space.id))}
+        onClick={s.finish}
         style={{ ...small, color: 'var(--redtext)', opacity: busy ? 0.45 : 1 }}
       >
         {t('space.finish')}
@@ -196,24 +118,20 @@ export function SpacePane({ store, tab, active }: { store: KrillStore; tab: Spac
           space={space}
           ask={space.ask}
           busy={busy}
-          onTake={take}
-          onAnswer={(allow) => run(api.answerSpace(space.id, space.ask!.id, allow))}
+          onTake={s.take}
+          onAnswer={s.answer}
         />
       )}
       {space.kept && <div style={note}>{t('space.kept')}</div>}
       {site && (
         <label style={{ ...note, display: 'flex', alignItems: 'center', gap: 6 }}>
-          <input
-            type="checkbox"
-            checked={save === site}
-            onChange={(e) => setSave(e.target.checked ? site : undefined)}
-          />
+          <input type="checkbox" checked={s.saving} onChange={(e) => s.setSaving(e.target.checked)} />
           {t('space.saveLogin', { site })}
         </label>
       )}
-      {hint && !mine && (
+      {s.hint && (
         <div role="status" style={note}>
-          {t('space.takeFirst')}
+          {t(elsewhere ? 'space.takeHereFirst' : 'space.takeFirst')}
         </div>
       )}
       {pages.length > 1 && (
@@ -223,7 +141,7 @@ export function SpacePane({ store, tab, active }: { store: KrillStore; tab: Spac
               key={p.id}
               aria-pressed={p.id === page?.id}
               title={p.url}
-              onClick={() => setPicked(p.id)}
+              onClick={() => s.pick(p.id)}
               style={{
                 flex: 'none',
                 maxWidth: 180,
@@ -238,7 +156,7 @@ export function SpacePane({ store, tab, active }: { store: KrillStore; tab: Spac
                 color: p.id === page?.id ? 'var(--text)' : 'var(--muted)',
               }}
             >
-              {p.title || URL.parse(p.url)?.host || p.url}
+              {pageLabel(p)}
             </button>
           ))}
         </div>
@@ -257,48 +175,13 @@ export function SpacePane({ store, tab, active }: { store: KrillStore; tab: Spac
           alignItems: 'center',
           justifyContent: 'center',
           color: 'var(--muted)',
-          containerType: 'size',
         }}
       >
-        {why ??
-          (!mine && shot && shot.pageId === page?.id && (
-            // 칸에 맞춰 줄이되 페이지의 비율을 지킨다. 그래야 누른 자리가 맞는다.
-            <div
-              style={{
-                position: 'relative',
-                width: `min(100cqw, calc(100cqh * ${BROWSER_AGENT_SIZE.width / BROWSER_AGENT_SIZE.height}))`,
-                aspectRatio: `${BROWSER_AGENT_SIZE.width} / ${BROWSER_AGENT_SIZE.height}`,
-                overflow: 'hidden',
-                borderRadius: 8,
-              }}
-            >
-              <img
-                alt={page.title || page.url}
-                draggable={false}
-                src={shot.url}
-                onClick={() => setHint(true)}
-                style={{ display: 'block', width: '100%', height: '100%' }}
-              />
-              {point && (
-                <span
-                  data-point
-                  aria-hidden="true"
-                  style={{
-                    position: 'absolute',
-                    left: percent(point.x, BROWSER_AGENT_SIZE.width),
-                    top: percent(point.y, BROWSER_AGENT_SIZE.height),
-                    width: 18,
-                    height: 18,
-                    margin: '-9px 0 0 -9px',
-                    borderRadius: '50%',
-                    border: '2px solid var(--accent)',
-                    pointerEvents: 'none',
-                  }}
-                />
-              )}
-            </div>
+        {s.why ??
+          (active && page && !placed && (
+            <ScreenView key={page.id} client={api} page={page} control={mine} point={s.point} onBlocked={s.showHint} />
           ))}
-        {mine && still && (
+        {placed && still && (
           <img
             data-still
             alt=""

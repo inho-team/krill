@@ -15,12 +15,14 @@ export function AskCard({
   space,
   ask,
   busy,
+  mobile = false,
   onTake,
   onAnswer,
 }: {
   space: BrowserSpaceView
   ask: BrowserAsk
   busy: boolean
+  mobile?: boolean
   onTake(): void
   onAnswer(allow: boolean): void
 }) {
@@ -42,17 +44,18 @@ export function AskCard({
       aria-label={title}
       style={{
         flex: 'none',
-        marginTop: 10,
+        marginTop: mobile ? 0 : 10,
         padding: '12px 14px',
         border: '1px solid var(--line2)',
         borderRadius: 10,
         background: 'var(--surface)',
         display: 'flex',
         alignItems: 'center',
-        gap: 14,
+        flexWrap: mobile ? 'wrap' : 'nowrap',
+        gap: mobile ? 10 : 14,
       }}
     >
-      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
+      <div style={{ flex: mobile ? '1 0 100%' : 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
         <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)' }}>{title}</span>
         <span style={{ fontSize: 12, color: 'var(--text4)' }}>{meta}</span>
         {ask.kind === 'handoff' ? (
@@ -69,8 +72,8 @@ export function AskCard({
         disabled={busy}
         onClick={() => onAnswer(false)}
         style={{
-          flex: 'none',
-          height: 32,
+          flex: mobile ? 1 : 'none',
+          height: mobile ? 44 : 32,
           padding: '0 14px',
           borderRadius: 8,
           border: '1px solid var(--line2)',
@@ -84,8 +87,8 @@ export function AskCard({
         disabled={busy}
         onClick={() => (ask.kind === 'handoff' ? onTake() : onAnswer(true))}
         style={{
-          flex: 'none',
-          height: 32,
+          flex: mobile ? 1 : 'none',
+          height: mobile ? 44 : 32,
           padding: '0 14px',
           borderRadius: 8,
           background: 'var(--accent)',

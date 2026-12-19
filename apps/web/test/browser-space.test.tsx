@@ -1,4 +1,4 @@
-import type { BrowserPage, BrowserSpaceView } from '@krill/protocol'
+import { encodeDeviceFrame, type BrowserPage, type BrowserSpaceView } from '@krill/protocol'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from '../src/App.js'
@@ -7,12 +7,15 @@ import { reloadActive } from '../src/browser/BrowserPane.js'
 import { SpacePane } from '../src/browser/SpacePane.js'
 import { I18nProvider } from '../src/i18n/index.js'
 import { installBridge, removeBridge } from './browser-bridge.js'
-import { connectedHost, fakeClient, sampleTree } from './fake-client.js'
+import { connectedHost, fakeClient, sampleTree, type FakeScreen } from './fake-client.js'
 
 let bridge: string[]
 beforeEach(() => {
   bridge = installBridge()
   vi.useFakeTimers()
+  drawImage.mockClear()
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage } as never)
+  vi.stubGlobal('createImageBitmap', async () => ({ width: 1280, height: 800, close() {} }))
 })
 afterEach(() => {
   removeBridge()
@@ -20,6 +23,13 @@ afterEach(() => {
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })
+const drawImage = vi.fn()
+/** 그림 한 장이 온 것처럼 한다. */
+const draw = (c: FakeScreen) =>
+  act(async () => {
+    c.handlers.frame(encodeDeviceFrame(1, 0, 0, 0, new Uint8Array([1])).buffer as ArrayBuffer)
+    await vi.advanceTimersByTimeAsync(0)
+  })
 const wait = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms))
 
 const page = (n: number, over: Partial<BrowserPage> = {}): BrowserPage => ({
@@ -104,36 +114,25 @@ test('누가 조작하는지와 주소를 보이고, 주소는 고칠 수 없다
   expect(within(pane).queryByText(/조작 중/)).toBeNull()
 })
 
-test('보는 동안에만 0.5초마다 화면을 새로 찍고, 누른 자리를 표시한다', async () => {
-  const { store, push, open } = await rig()
+test('보기는 화면 전송으로 그리고, 누른 자리를 표시한다', async () => {
+  const { fake, store, push, open } = await rig()
   await open()
-  expect(bridge).toEqual(['capture sp_a-1-p1'])
-  await wait(500)
-  expect(bridge).toHaveLength(2)
-  const img = screen.getByRole('img', { name: '페이지 1' }) as HTMLImageElement
-  expect(img.src).toMatch(/^data:image/)
+  expect(fake.screens.map((c) => c.pageId)).toEqual(['sp_a-1-p1'])
+  await draw(fake.screens[0]!)
+  expect(drawImage).toHaveBeenCalledTimes(1)
+  expect(screen.getByRole('img', { name: '페이지 1' })).toBeTruthy()
   push(space({ last: { at: 1, do: 'click', pageId: 'sp_a-1-p1', point: { x: 640, y: 200 } } }))
   const dot = document.querySelector<HTMLElement>('[data-point]')!
   expect([dot.style.left, dot.style.top]).toEqual(['50%', '25%'])
   // 다른 페이지에서 한 동작은 표시하지 않는다.
   push(space({ last: { at: 1, do: 'click', pageId: 'sp_a-1-p9', point: { x: 640, y: 200 } } }))
   expect(document.querySelector('[data-point]')).toBeNull()
+  // 공간이 바뀌어도 다시 붙지 않고, 보기를 멈추면 끊는다.
+  expect(fake.screens).toHaveLength(1)
+  expect(fake.screens[0]!.sent).toEqual([])
   act(() => store.closeTab('space-sp_a-1'))
-  const seen = bridge.length
-  await wait(2000)
-  expect(bridge).toHaveLength(seen)
-})
-
-test('화면을 찍는 일이 답하지 않아도 다시 찍는다', async () => {
-  const { open } = await rig()
-  let calls = 0
-  window.krill!.browser!.capture = () => {
-    calls++
-    return new Promise(() => {})
-  }
-  await open()
-  await wait(4000)
-  expect(calls).toBeGreaterThan(1)
+  expect(fake.screens[0]!.closed).toBe(true)
+  expect(bridge).toEqual([])
 })
 
 test('에이전트가 쓰는 페이지를 따라가고, 고르면 그 페이지에 머문다', async () => {
@@ -151,14 +150,14 @@ test('에이전트가 쓰는 페이지를 따라가고, 고르면 그 페이지�
 })
 
 test('쉬는 페이지, 빈 공간, 중단된 공간은 그림 대신 이유를 보인다', async () => {
-  const { push, open } = await rig([space({ running: false, pages: [page(1, { sleeping: true })] })])
+  const { fake, push, open } = await rig([space({ running: false, pages: [page(1, { sleeping: true })] })])
   await open()
   expect(screen.getByText(/오래 쓰지 않아/)).toBeTruthy()
   push(space({ pages: [] }))
   expect(screen.getByText('아직 연 페이지가 없어요.')).toBeTruthy()
   push(space({ state: 'interrupted', running: false, pages: [] }))
   expect(screen.getByText(/krill을 끄면서 중단된 공간/)).toBeTruthy()
-  expect(bridge).toEqual([])
+  expect(fake.screens).toEqual([])
   expect(screen.getByRole('button', { name: '공간 끝내기' })).toBeTruthy()
 })
 
@@ -208,7 +207,25 @@ test('가져오면 페이지를 칸에 놓고, 돌려주면 다시 보기만 한
   push(space({ who: '서하' }))
   await wait()
   expect(bridge).toContain('detach sp_a-1-p1')
-  expect(bridge.at(-1)).toBe('capture sp_a-1-p1')
+  expect(fake.screens.at(-1)).toMatchObject({ pageId: 'sp_a-1-p1', closed: false })
+})
+
+test('폰에서 조작 중이면 맥은 보기만 하고, 여기서 조작을 누르면 가져온다', async () => {
+  stubArea()
+  const { fake, push, open } = await rig([mine({ remote: true })])
+  await open()
+  expect(within(pane()).getByText('다른 화면에서 조작 중')).toBeTruthy()
+  expect(bridge).toEqual([])
+  expect(fake.screens).toHaveLength(1)
+  expect(within(pane()).queryByRole('button', { name: /돌려주기/ })).toBeNull()
+  expect(within(pane()).queryByRole('textbox')).toBeNull()
+  fireEvent.click(button('여기서 조작'))
+  await wait()
+  expect(fake.browserCalls).toEqual(['take sp_a-1'])
+  push(mine())
+  await wait()
+  expect(bridge).toEqual(['place sp_a-1-p1 10,100 600x400'])
+  expect(fake.screens[0]!.closed).toBe(true)
 })
 
 test('가져온 공간에서는 주소로 옮기고 새로고침할 수 있다', async () => {
@@ -255,8 +272,9 @@ test('가져온 공간에서 열린 새 창으로 옮겨 간다', async () => {
 })
 
 test('보기만 할 때 페이지를 누르면 가져오기를 안내한다', async () => {
-  const { open } = await rig()
+  const { fake, open } = await rig()
   await open()
+  await draw(fake.screens[0]!)
   expect(within(pane()).queryByRole('status')).toBeNull()
   fireEvent.click(screen.getByRole('img', { name: '페이지 1' }))
   expect(within(pane()).getByRole('status').textContent).toMatch(/가져오기/)
