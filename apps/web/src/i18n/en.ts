@@ -451,6 +451,7 @@ export const en = {
   'wf.mobileHint': 'Free-form node editing is on desktop',
   'wf.addStep': '+ Add step',
   'wf.subtitle': '{owner} workflow · {state}',
+  'wf.onState': 'On',
   'wf.off': 'Off',
   'wf.test': 'Test',
   'wf.back': 'Back',

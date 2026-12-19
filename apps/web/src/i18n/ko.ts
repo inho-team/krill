@@ -452,6 +452,7 @@ export const ko: Record<MessageKey, string> = {
   'wf.mobileHint': '노드 자유 편집은 데스크톱에서 합니다',
   'wf.addStep': '+ 단계 더하기',
   'wf.subtitle': '{owner} 워크플로우 · {state}',
+  'wf.onState': '켜짐',
   'wf.off': '꺼짐',
   'wf.test': '시험',
   'wf.back': '뒤로',
