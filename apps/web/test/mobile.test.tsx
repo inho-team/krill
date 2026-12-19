@@ -194,3 +194,44 @@ test('changes screen does not commit over an unresolved conflict', async () => {
   expect((screen.getByRole('button', { name: 'Commit' }) as HTMLButtonElement).disabled).toBe(true)
   expect(screen.getByText(/Resolve conflicts in orca/)).toBeTruthy()
 })
+
+test('mobile settings: usage cards, theme, alerts, language and back', async () => {
+  const { SettingsScreen } = await import('../src/mobile/SettingsScreen.js')
+  const { SettingsProvider } = await import('../src/settings/SettingsProvider.js')
+  const hosts = [
+    connectedHost({ id: 'h1', name: 'MacBook' }),
+    connectedHost({ id: 'h2', name: 'Mac mini', isLocal: false }),
+  ]
+  const fake = fakeClient({ hosts })
+  fake.usage.h1 = {
+    hostId: 'h1',
+    engines: [{ engine: 'claude', status: 'ok', plan: 'max_5x', windows: [{ kind: 'session', usedPercent: 62 }] }],
+  }
+  const onBack = vi.fn()
+  const onLang = vi.fn()
+  render(
+    <I18nProvider lang="en">
+      <SettingsProvider client={fake.client} hosts={hosts} notify={() => undefined}>
+        <SettingsScreen hosts={hosts} lang="en" onLang={onLang} onBack={onBack} />
+      </SettingsProvider>
+    </I18nProvider>,
+  )
+  await flush()
+  expect(screen.getByRole('heading', { name: 'Settings' })).toBeTruthy()
+  expect(screen.getByRole('region', { name: 'MacBook' }).textContent).toContain('Claude Code')
+  expect(screen.getByText('62%')).toBeTruthy()
+  expect(screen.getByText('1 connected')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Light' }))
+  fireEvent.click(screen.getByLabelText('Needs-you alerts'))
+  fireEvent.click(screen.getByLabelText('Alert at 80% of limit'))
+  fireEvent.click(screen.getByRole('button', { name: '한국어' }))
+  await flush()
+  expect(fake.settingsCalls).toEqual([
+    { theme: 'light' },
+    { notify: { needsYou: false } },
+    { usage: { alert80: false } },
+  ])
+  expect(onLang).toHaveBeenCalledWith('ko')
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+  expect(onBack).toHaveBeenCalled()
+})
