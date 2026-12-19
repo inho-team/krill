@@ -2,6 +2,14 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
 const FIXTURES: Record<string, string> = {
+  // 받은 입력을 모두 적는다.
+  '/control': `<title>control</title><body><button id=b style="width:200px;height:60px">누르기</button>
+    <div id=d draggable=false style="width:200px;height:60px;background:#ccc">끌기</div><input id=i aria-label=칸>
+    <button id=a onclick="document.title='답 '+confirm('계속할까요?')">묻기</button>
+    <button id=w onclick="window.open('/?t=popup')">팝업</button>
+    <button id=g onclick="navigator.geolocation.getCurrentPosition(()=>0,(e)=>{document.title='위치 '+e.code})">위치</button>
+    <script>window.log=[];for(const t of ['mousedown','mouseup','click','keydown','input','drop'])
+      addEventListener(t,(e)=>log.push(t+(e.target.id?' '+e.target.id:'')),true)</script>`,
   '/form': `<!doctype html><title>가입</title><form onsubmit="event.preventDefault();
       const d=new FormData(this);out.textContent='저장했습니다 '+JSON.stringify([...d].map(([k,v])=>[k,v.name??v]))">
     <label>이름 <input name=name></label><label>암호 <input name=pw type=password></label>
@@ -66,6 +74,22 @@ export async function startSite(): Promise<{ url: string; hits: string[]; open()
     if (fixed) {
       const other = `http://localhost:${(server.address() as AddressInfo).port}`
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(fixed.replaceAll('OTHER', other))
+      return
+    }
+    if (u.pathname === '/login') {
+      const who = u.searchParams.get('as') ?? ''
+      res
+        .writeHead(200, {
+          'content-type': 'text/html; charset=utf-8',
+          'set-cookie': [`sid=${who}; HttpOnly; Path=/; SameSite=Lax; Max-Age=3600`, `seen=${who}; Path=/`],
+        })
+        .end(`<title>login</title><script>localStorage.token = '${who}'</script>`)
+      return
+    }
+    if (u.pathname === '/me') {
+      const sid = /(?:^|; )sid=([^;]*)/.exec(req.headers.cookie ?? '')?.[1] ?? '없음'
+      const title = `document.title = '${sid} ' + (localStorage.token ?? '없음')`
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(`<body><script>${title}</script>`)
       return
     }
     if (u.pathname === '/redirect') {

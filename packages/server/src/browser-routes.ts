@@ -43,6 +43,7 @@ export function mountBrowserRoutes(app: Hono, browser: BrowserService, agents: B
   app.post(`${pages}/:id/back`, (c) => run(c, () => browser.back(id(c))))
   app.post(`${pages}/:id/reload`, (c) => run(c, () => browser.reload(id(c))))
   app.delete(`${pages}/:id`, (c) => run(c, () => browser.closePage(id(c))))
+  app.post('/api/v1/browser/login/reset', (c) => run(c, () => browser.resetLogin()))
   const spaces = '/api/v1/browser/spaces/:id'
   app.post(`${spaces}/take`, (c) => run(c, () => agents.take(id(c))))
   app.post(`${spaces}/return`, async (c) => {

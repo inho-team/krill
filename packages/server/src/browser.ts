@@ -20,6 +20,8 @@ export interface BrowserHost {
   message(pageId: string, d: { type: string; message: string }): Promise<boolean>
   /** 한 사이트의 쿠키와 localStorage만 다른 공간으로 복사하고 옮긴 수를 준다. */
   copyLogin(from: string, to: string, site: string): Promise<number>
+  /** 열지 못한 로그인 파일을 지우고 새로 저장하기 시작한다. */
+  resetLogin(): void
   /** 공간의 로그인 저장소와 받은 파일을 지운다. 페이지를 모두 닫은 뒤 부른다. */
   dropSpace(spaceId: string): Promise<void>
 }
@@ -206,6 +208,10 @@ export class BrowserService extends EventEmitter {
 
   copyLogin(from: string, to: string, site: string): Promise<number> {
     return this.host().copyLogin(from, to, site)
+  }
+
+  resetLogin(): void {
+    this.host().resetLogin()
   }
 
   message(pageId: string, d: { type: string; message: string }): Promise<boolean> {

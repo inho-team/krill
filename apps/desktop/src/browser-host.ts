@@ -14,7 +14,9 @@ import {
 import { execFile } from 'node:child_process'
 import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { belongs, copySite, entriesOf, READ_STORAGE, readCookies, writeCookies, writeStorage } from './browser-login.js'
 import { freePath } from './downloads.js'
+import { createLoginStore, type Cipher, type Login } from './login-store.js'
 
 type Page = {
   id: string
@@ -24,6 +26,8 @@ type Page = {
   placed: boolean
   /** 주소 줄에서 옮긴 뒤 아직 놓이지 않았으면, 놓일 때 초점을 준다. */
   wantsFocus?: boolean
+  /** 저장한 로그인을 되살린 뒤에 열 주소. */
+  next?: string
   /** 에이전트 페이지가 CDP 명령을 받을 수 있게 되는 때. */
   ready?: Promise<void>
   /** 사용자가 마지막으로 누른 시각과, 그 누름으로 새 창을 열었는지. */
@@ -38,6 +42,10 @@ const ERR_ABORTED = -3
 
 /** 누른 뒤 이 시간 안에만 새 창과 다른 앱을 열 수 있다. 로그인 팝업은 서버 답을 기다렸다 열기도 한다. */
 const GESTURE_MS = 5000
+
+/** 에이전트가 쓰는 동안 사용자에게 물을 권한. 알림처럼 그 밖의 것은 묻지 않고 거절한다. */
+const AGENT_ASKS = new Set(['camera', 'microphone', 'geolocation', 'clipboard-read'])
+const CLOSE_READ_MS = 300
 
 const PERMISSIONS: Record<string, [ko: string, en: string]> = {
   camera: ['카메라 사용', 'use your camera'],
@@ -67,6 +75,8 @@ export type DesktopBrowserHost = BrowserHost & {
   capture(pageId: unknown): Promise<string>
   /** 놓은 페이지를 모두 뗀다. 페이지는 계속 산다. */
   detachAll(): void
+  /** 끄기 전에 내 로그인을 저장한다. */
+  flush(): Promise<void>
 }
 
 export function createBrowserHost(opts: {
@@ -74,8 +84,23 @@ export function createBrowserHost(opts: {
   /** 에이전트 공간의 다운로드를 받는 폴더. 공간을 닫을 때 지운다. */
   downloadsDir: string
   ko: () => boolean
+  /** 내 로그인을 암호화해 두는 파일. cipher가 없으면 저장하지 않는다. */
+  loginFile: string
+  cipher: Cipher | undefined
 }): DesktopBrowserHost {
   const pages = new Map<string, Page>()
+  /** 사용자가 가져온 에이전트 공간. */
+  const taken = new Set<string>()
+  const byUser = (p: Page) => p.owner === 'user' || taken.has(p.spaceId)
+  /** 공간마다 연 적이 있는 출처. localStorage를 옮길 때 쓴다. */
+  const origins = new Map<string, Set<string>>()
+  const visited = (spaceId: string) => {
+    let all = origins.get(spaceId)
+    if (!all) origins.set(spaceId, (all = new Set()))
+    return all
+  }
+  /** 내 탭에서 본 localStorage. 저장할 때 쓴다. */
+  let storage: Login['storage'] = {}
   const sessions = new Map<string, { ses: Session; items: Set<DownloadItem> }>()
   let events: BrowserHostEvents | undefined
   let stage: BrowserWindow | undefined
@@ -93,10 +118,10 @@ export function createBrowserHost(opts: {
     const wc = pages.get(pageId)?.view.webContents
     return wc && !wc.isDestroyed() ? wc : undefined
   }
-  /** krill 화면이 놓을 수 있는 것은 내 페이지뿐이다. */
-  const mine = (pageId: unknown) => {
+  /** krill 화면이 놓을 수 있는 것은 내 페이지와, 내가 가져온 공간의 페이지뿐이다. */
+  const placeable = (pageId: unknown) => {
     const p = typeof pageId === 'string' ? pages.get(pageId) : undefined
-    return p?.owner === 'user' && !p.view.webContents.isDestroyed() ? p : undefined
+    return p && byUser(p) && !p.view.webContents.isDestroyed() ? p : undefined
   }
 
   /** 에이전트 페이지를 붙이는 투명 창. 표시하지 않은 창에서는 화면 전송이 되지 않는다(0단계). */
@@ -124,6 +149,13 @@ export function createBrowserHost(opts: {
     p.placed = false
     const w = opts.window()
     if (w && !w.isDestroyed()) w.contentView.removeChildView(p.view)
+    if (p.owner === 'agent' && pages.has(p.id)) toStage(p)
+  }
+  /** 에이전트 페이지를 원래 크기로 투명 창에 둔다. */
+  const toStage = (p: Page) => {
+    p.view.setBorderRadius(0)
+    p.view.setBounds({ x: 0, y: 0, ...BROWSER_AGENT_SIZE })
+    agentStage().contentView.addChildView(p.view)
   }
 
   /** 목록에서 빼고 자리를 치운다. 에이전트 페이지가 없으면 투명 창도 닫는다. */
@@ -157,26 +189,39 @@ export function createBrowserHost(opts: {
 
   /** 내 탭의 권한은 보이는 동안에만 묻고, 끌 때까지 사이트와 종류마다 기억한다. */
   const answers = new Map<string, boolean>()
+  const keyOf = (spaceId: string, from: string, kind: string) => `${spaceId} ${from} ${kind}`
   const asking = new Map<string, Promise<boolean>>()
   const ask = async (p: Page, kinds: string[], from: string): Promise<boolean> => {
     if (kinds.length === 0 || !p.placed || from === '' || from === 'null') return false
-    if (kinds.some((k) => !PERMISSIONS[k] || answers.get(`${from} ${k}`) === false)) return false
-    const open = kinds.filter((k) => !answers.has(`${from} ${k}`))
+    if (kinds.some((k) => !PERMISSIONS[k] || answers.get(keyOf(p.spaceId, from, k)) === false)) return false
+    const open = kinds.filter((k) => !answers.has(keyOf(p.spaceId, from, k)))
     if (open.length === 0) return true
     // 같은 질문이 겹치면 먼저 띄운 답을 함께 쓴다.
-    const key = `${from} ${open.join('+')}`
+    const key = keyOf(p.spaceId, from, open.join('+'))
     let pending = asking.get(key)
     if (!pending) {
       const names = open.map((k) => PERMISSIONS[k]!)
       pending = askUser(from, names.map((n) => n[0]).join(', '), names.map((n) => n[1]).join(' and '))
         .then((ok) => {
-          for (const k of open) answers.set(`${from} ${k}`, ok)
+          for (const k of open) answers.set(keyOf(p.spaceId, from, k), ok)
           return ok
         })
         .finally(() => asking.delete(key))
       asking.set(key, pending)
     }
     return pending
+  }
+
+  /** 에이전트가 쓰는 페이지의 요청. 공간을 멈추고 승인 카드로 묻는다. 답하지 않은 것은 기억하지 않는다. */
+  const askForAgent = async (p: Page, kinds: string[], from: string): Promise<boolean> => {
+    const site = URL.parse(from)?.host
+    if (!kinds.length || !site || !kinds.every((k) => AGENT_ASKS.has(k))) return false
+    const known = kinds.map((k) => answers.get(keyOf(p.spaceId, from, k)))
+    if (known.includes(false)) return false
+    if (known.every(Boolean)) return true
+    const ok = await events?.permission(p.id, site, kinds)
+    if (ok !== undefined) for (const k of kinds) answers.set(keyOf(p.spaceId, from, k), ok)
+    return ok === true
   }
 
   /** 다른 앱 열기는 앱마다 다르므로 기억하지 않는다. 사용자가 누른 뒤에만, 한 번에 하나만 묻는다. */
@@ -195,7 +240,7 @@ export function createBrowserHost(opts: {
   const sessionOf = (spaceId: string, owner: Page['owner']): Session => {
     const known = sessions.get(spaceId)
     if (known) return known.ses
-    // `persist:`가 없으면 메모리에만 둔다. 내 로그인의 저장 방식은 아직 정하지 않았다(설계 7.4절).
+    // `persist:`가 없으면 메모리에만 둔다. 내 로그인은 login이 암호화해 따로 저장한다(설계 7.4절).
     const ses = session.fromPartition(`krill-browser-${spaceId}`)
     const items = new Set<DownloadItem>()
     sessions.set(spaceId, { ses, items })
@@ -204,7 +249,15 @@ export function createBrowserHost(opts: {
     ses.webRequest.onBeforeRequest((d, done) => done({ cancel: !events?.allows(d.url) }))
     ses.setPermissionRequestHandler((wc, permission, done, details) => {
       const p = pageOf(wc)
-      if (p?.owner !== 'user') return done(false)
+      if (!p) return done(false)
+      if (!byUser(p)) {
+        const kinds =
+          permission === 'media'
+            ? mediaKinds((details as Electron.MediaAccessPermissionRequest).mediaTypes)
+            : [permission]
+        void askForAgent(p, kinds, origin(details.requestingUrl)).then(done, () => done(false))
+        return
+      }
       if (SAFE_PERMISSIONS.has(permission)) return done(true)
       const from = origin(details.requestingUrl)
       const answer =
@@ -216,10 +269,9 @@ export function createBrowserHost(opts: {
       void answer.then(done, () => done(false))
     })
     ses.setPermissionCheckHandler((_wc, permission, from, details) => {
-      if (owner !== 'user') return false
-      if (SAFE_PERMISSIONS.has(permission)) return true
+      if (SAFE_PERMISSIONS.has(permission)) return owner === 'user' || taken.has(spaceId)
       const kinds = permission === 'media' ? mediaKinds(details.mediaType ? [details.mediaType] : []) : [permission]
-      return kinds.some((k) => answers.get(`${origin(from)} ${k}`) === true)
+      return kinds.some((k) => answers.get(keyOf(spaceId, origin(from), k)) === true)
     })
     const taken = new Set<string>()
     ses.on('will-download', (_e, item) => {
@@ -237,8 +289,35 @@ export function createBrowserHost(opts: {
         if (owner === 'user') app.dock?.downloadFinished(path)
       })
     })
+    if (owner === 'user') ses.cookies.on('changed', () => login.touch())
     return ses
   }
+
+  const me = () => sessionOf('me', 'user')
+  /** 내 탭 하나의 localStorage를 적어 둔다. */
+  const note = async (p: Page) => {
+    const wc = p.view.webContents
+    const from = wc.isDestroyed() ? '' : origin(wc.getURL())
+    if (!/^https?:/.test(from)) return
+    const raw = await wc.executeJavaScriptInIsolatedWorld(999, [{ code: READ_STORAGE }]).catch(() => undefined)
+    // 읽는 사이 옮겨 갔으면 다른 사이트의 것이다.
+    if (raw !== undefined && !wc.isDestroyed() && origin(wc.getURL()) === from) storage[from] = entriesOf(raw)
+  }
+  const login = createLoginStore({
+    file: opts.loginFile,
+    cipher: opts.cipher,
+    read: async () => {
+      await Promise.all([...pages.values()].filter((p) => p.owner === 'user').map(note))
+      return { cookies: await readCookies(me()), storage }
+    },
+    restore: async (saved) => {
+      storage = { ...saved.storage, ...storage }
+      for (const o of Object.keys(saved.storage)) visited('me').add(o)
+      // 먼저 열어 쓰던 것이 있으면 그것이 새 것이다.
+      await Promise.all([writeCookies(me(), saved.cookies, true), writeStorage(me(), saved.storage, true)])
+    },
+    state: (s) => events?.login(s),
+  })
 
   const add = (p: Pick<Page, 'id' | 'spaceId' | 'owner'>, webContents?: WebContents): Page => {
     const view = new WebContentsView({
@@ -263,9 +342,8 @@ export function createBrowserHost(opts: {
       view.webContents.removeAllListeners('-run-dialog')
       view.webContents.debugger.attach('1.3')
       // 보이지 않는 페이지의 소리가 사용자에게 들리지 않게 한다.
-      view.webContents.setAudioMuted(true)
-      view.setBounds({ x: 0, y: 0, ...BROWSER_AGENT_SIZE })
-      agentStage().contentView.addChildView(view)
+      view.webContents.setAudioMuted(!taken.has(p.spaceId))
+      toStage(page)
     }
     watch(page)
     return page
@@ -273,6 +351,12 @@ export function createBrowserHost(opts: {
 
   const watch = (p: Page) => {
     const wc = p.view.webContents
+    // 주소로 옮긴 뒤 그 출처를 기억한다.
+    const seen = () => {
+      const from = wc.isDestroyed() ? '' : origin(wc.getURL())
+      if (/^https?:/.test(from)) visited(p.spaceId).add(from)
+      if (p.owner === 'user') login.touch()
+    }
     const onInput = (type: string) => {
       if (type === 'mouseDown' || type === 'keyDown' || type === 'rawKeyDown')
         p.input = { at: Date.now(), popup: false }
@@ -306,6 +390,7 @@ export function createBrowserHost(opts: {
       events?.state(p.id, { error: null })
     })
     wc.on('did-navigate', report)
+    wc.on('did-navigate', seen)
     wc.on('did-navigate-in-page', (_e, _url, isMain) => isMain && report())
     wc.on('page-title-updated', (_e, title) => events?.state(p.id, { title: title === 'about:blank' ? '' : title }))
     wc.on('did-fail-load', (_e, code, text, url, isMain) => {
@@ -325,7 +410,7 @@ export function createBrowserHost(opts: {
     // 떠나기를 막는 페이지: 내 탭은 묻고, 에이전트 페이지는 그냥 떠난다.
     wc.on('will-prevent-unload', (e) => {
       const w = opts.window()
-      if (p.owner === 'agent' || !w || !p.placed) return e.preventDefault()
+      if (!byUser(p) || !w || !p.placed) return e.preventDefault()
       const ko = opts.ko()
       const stay = dialog.showMessageBoxSync(w, {
         type: 'question',
@@ -345,7 +430,7 @@ export function createBrowserHost(opts: {
     })
     wc.setWindowOpenHandler(({ url, disposition }) => {
       // 내 탭에서는 누른 뒤에만, 한 번 누르면 하나만 연다. 광고가 탭을 채우지 못하게 한다.
-      if (p.owner === 'user') {
+      if (byUser(p)) {
         if (!recent(p) || p.input.popup) return { action: 'deny' }
         p.input.popup = true
       }
@@ -367,6 +452,22 @@ export function createBrowserHost(opts: {
     })
   }
 
+  /** 주소를 연다. 내 탭은 저장한 로그인을 되살린 뒤에 연다. */
+  const go = (p: Page, url: string) => {
+    const load = () =>
+      void live(p.id)
+        ?.loadURL(url)
+        .catch(() => {})
+    if (p.owner !== 'user') return load()
+    p.next = url
+    void login.ready().then(() => {
+      // 기다리는 사이 다른 주소로 바꿨으면 그쪽만 연다.
+      if (p.next !== url) return
+      delete p.next
+      load()
+    })
+  }
+
   return {
     bind: (e) => {
       events = e
@@ -377,6 +478,7 @@ export function createBrowserHost(opts: {
       const p = add({ id: pageId, spaceId, owner })
       // 빈 새 탭은 읽지 않는다. 늦게 끝난 about:blank가 바로 적은 주소를 덮고, 뒤로 가기에도 남는다.
       if (owner === 'user' && url === 'about:blank') return events?.state(pageId, { loading: false })
+      if (owner === 'user') return go(p, url)
       // 실패는 did-fail-load로 알린다.
       const loading = p.view.webContents.loadURL(url).catch(() => {})
       // 아무 문서도 열지 않은 페이지는 CDP 명령에 답하지 않는다(2단계 시험).
@@ -385,8 +487,8 @@ export function createBrowserHost(opts: {
     navigate: (pageId, url) => {
       const wc = live(pageId)
       if (!wc) return
-      void wc.loadURL(url).catch(() => {})
       const p = pages.get(pageId)
+      if (p) go(p, url)
       if (p?.placed) wc.focus()
       else if (p) p.wantsFocus = true
     },
@@ -396,8 +498,71 @@ export function createBrowserHost(opts: {
       const p = pages.get(pageId)
       if (!p) return
       forget(p)
-      if (!p.view.webContents.isDestroyed()) p.view.webContents.close()
+      const shut = () => {
+        if (!p.view.webContents.isDestroyed()) p.view.webContents.close()
+      }
+      if (p.owner !== 'user') return shut()
+      // 닫기 전에 localStorage를 적어 둔다. 멈춘 페이지는 기다리지 않는다.
+      void Promise.race([note(p), new Promise((r) => setTimeout(r, CLOSE_READ_MS))]).finally(() => {
+        login.touch()
+        shut()
+      })
     },
+    control: (spaceId, who) => {
+      if (who === 'user') taken.add(spaceId)
+      else taken.delete(spaceId)
+      for (const p of pages.values()) {
+        if (p.spaceId !== spaceId || p.view.webContents.isDestroyed()) continue
+        if (who === 'agent') detach(p)
+        p.view.webContents.setAudioMuted(who === 'agent')
+      }
+    },
+    message: async (pageId, d) => {
+      const w = opts.window()
+      const p = pages.get(pageId)
+      if (!w || !p) return false
+      const isKo = opts.ko()
+      const leave = d.type === 'beforeunload'
+      const choice = d.type === 'confirm' || leave
+      const { response } = await dialog.showMessageBox(w, {
+        type: choice ? 'question' : 'info',
+        message: leave
+          ? isKo
+            ? '이 페이지를 나갈까요? 저장하지 않은 내용이 사라질 수 있어요.'
+            : 'Leave this page? Unsaved changes may be lost.'
+          : d.message,
+        detail: URL.parse(p.view.webContents.getURL())?.host ?? '',
+        buttons: leave
+          ? isKo
+            ? ['나가기', '머무르기']
+            : ['Leave', 'Stay']
+          : choice
+            ? isKo
+              ? ['확인', '취소']
+              : ['OK', 'Cancel']
+            : [isKo ? '확인' : 'OK'],
+        defaultId: 0,
+        cancelId: choice ? 1 : 0,
+      })
+      // 글을 받는 창(prompt)은 Electron처럼 받지 않는다.
+      return d.type !== 'prompt' && response === 0
+    },
+    copyLogin: async (from, to, site) => {
+      const open = (id: string) => sessionOf(id, id === 'me' ? 'user' : 'agent')
+      if (from === 'me') {
+        await login.ready()
+        if (login.locked) throw new Error('저장한 로그인을 아직 열지 못했다. 맥의 확인 창에 답한 뒤 다시 승인한다.')
+      }
+      const n = await copySite(open(from), open(to), site, [...visited(from)])
+      if (to === 'me') {
+        // 내 탭이 아직 열지 않은 출처도 저장되게 한다.
+        for (const o of visited(from)) if (belongs(URL.parse(o)?.hostname ?? '', site)) visited('me').add(o)
+        login.touch()
+      }
+      return n
+    },
+    resetLogin: () => login.reset(),
+    flush: () => login.flush(),
     cdp: async (pageId) => {
       const p = pages.get(pageId)
       if (p?.owner !== 'agent') throw new Error(`에이전트 페이지가 아니다: ${pageId}`)
@@ -416,12 +581,15 @@ export function createBrowserHost(opts: {
     dropSpace: async (spaceId) => {
       const known = sessions.get(spaceId)
       sessions.delete(spaceId)
+      taken.delete(spaceId)
+      origins.delete(spaceId)
+      for (const k of [...answers.keys()]) if (k.startsWith(`${spaceId} `)) answers.delete(k)
       for (const item of known?.items ?? []) item.cancel()
       rmSync(join(opts.downloadsDir, spaceId), { recursive: true, force: true })
       if (known) await Promise.all([known.ses.clearStorageData(), known.ses.clearCache()])
     },
     place: (pageId, bounds) => {
-      const p = mine(pageId)
+      const p = placeable(pageId)
       const w = opts.window()
       if (!p) return
       if (bounds === null) return detach(p)
@@ -436,6 +604,10 @@ export function createBrowserHost(opts: {
       // 한 번에 한 페이지만 보인다.
       for (const other of pages.values()) detach(other)
       p.placed = true
+      if (p.owner === 'agent') {
+        if (stage && !stage.isDestroyed()) stage.contentView.removeChildView(p.view)
+        p.view.setBorderRadius(8)
+      }
       w.contentView.addChildView(p.view)
       if (p.wantsFocus) p.view.webContents.focus()
       p.wantsFocus = false
