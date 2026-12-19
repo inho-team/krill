@@ -5,7 +5,7 @@ type Command =
   | { op: 'create'; file: string; args: string[]; cwd: string }
   | { op: 'write'; id: string; text: string }
   | { op: 'screen' | 'close' | 'jobPids'; id: string }
-  | { op: 'list' }
+  | { op: 'list' | 'shutdown' }
 
 const [dir, binary, conptyDllPath] = process.argv.slice(2)
 if (!dir || !binary) throw new Error('사용법: daemon-main <폴더> <호스트 실행 파일> [conpty.dll]')
@@ -32,6 +32,8 @@ async function run(c: Command): Promise<unknown> {
       return await store.close(c.id)
     case 'jobPids':
       return await store.jobPids(c.id)
+    case 'shutdown':
+      return await store.shutdownHost()
     case 'list':
       return store.list()
   }

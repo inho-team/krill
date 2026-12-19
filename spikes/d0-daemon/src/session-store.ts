@@ -6,6 +6,7 @@ import type { Terminal as HeadlessTerminal } from '@xterm/headless'
 import { HostClient } from './host-client.js'
 import { startHost } from './host-process.js'
 import { resumeFrom } from './resume.js'
+import { stripStartupDa1 } from './startup-da1.js'
 
 export type Session = {
   id: string
@@ -14,9 +15,10 @@ export type Session = {
   exitCode?: number
   /** 데몬이 없던 동안의 출력 일부가 빠졌거나, 빠지지 않았다고 확신할 수 없다. */
   gap: boolean
+  systemConpty?: boolean
 }
 type Saved = { id: string; ptyId: number; pid: number; cols: number; rows: number }
-type Entry = Saved & { state: Session; terminal: HeadlessTerminal }
+type Entry = Saved & { state: Session; terminal: HeadlessTerminal; awaitingDa1: boolean }
 
 const COLS = 120
 const ROWS = 30
@@ -76,6 +78,7 @@ export class SessionStore {
     const ptyId = this.nextPtyId++
     // 출력이 생성 응답보다 먼저 올 수 있어 자리를 미리 만든다.
     const entry = this.add({ id, ptyId, pid: 0, cols: COLS, rows: ROWS }, { alive: true, gap: false })
+    entry.awaitingDa1 = process.platform === 'win32'
     try {
       const reply = await this.host.call({
         op: 'spawn',
@@ -88,6 +91,7 @@ export class SessionStore {
         ...(this.conptyDllPath ? { conptyDllPath: this.conptyDllPath } : {}),
       })
       entry.pid = entry.state.pid = reply.pid
+      entry.state.systemConpty = reply.usesSystemConpty
     } catch (e) {
       this.entries.delete(id)
       throw e
@@ -131,6 +135,11 @@ export class SessionStore {
     this.save()
   }
 
+  /** 남은 셸을 모두 끝내고 호스트를 끈다. 시험 정리용. */
+  async shutdownHost(): Promise<void> {
+    await this.host.call({ op: 'shutdown' })
+  }
+
   destroy(): void {
     this.host.destroy()
   }
@@ -162,14 +171,22 @@ export class SessionStore {
       scrollback: SCROLLBACK,
       allowProposedApi: true,
     })
-    const entry: Entry = { ...saved, terminal, state: { id: saved.id, pid: saved.pid, ...state } }
+    const entry: Entry = { ...saved, terminal, awaitingDa1: false, state: { id: saved.id, pid: saved.pid, ...state } }
     this.entries.set(saved.id, entry)
     return entry
   }
 
   private output(entry: Entry, data: Buffer): void {
+    // 기록은 받은 그대로 남긴다. 재생 버퍼와 바이트로 맞춰 보기 때문이다.
     appendFileSync(this.logPath(entry.id), data, { mode: 0o600 })
-    entry.terminal.write(data)
+    if (!entry.awaitingDa1) {
+      entry.terminal.write(data)
+      return
+    }
+    entry.awaitingDa1 = false
+    const { rest, reply } = stripStartupDa1(data.toString('latin1'))
+    if (reply) this.host.write(entry.ptyId, Buffer.from(reply))
+    entry.terminal.write(Buffer.from(rest, 'latin1'))
   }
 
   private get(id: string): Entry {
