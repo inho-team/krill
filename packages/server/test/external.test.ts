@@ -315,3 +315,25 @@ test('device can read and change shared settings and read usage', async () => {
   expect(await (await t.local('/api/v1/settings')).json()).toMatchObject({ theme: 'light' })
   expect((await fetch(`${ext}/api/v1/hosts/${host.id}/usage`, { headers: { cookie } })).status).toBe(200)
 })
+
+test('phone can create teams, members and tickets and move tickets', async () => {
+  const t = await start()
+  const { port } = await t.enable()
+  const ext = `http://127.0.0.1:${port}`
+  const { cookie } = await pair(t, ext)
+  const post = (path: string, body: unknown, method = 'POST') =>
+    fetch(`${ext}${path}`, {
+      method,
+      headers: { cookie, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+  expect((await post('/api/v1/teams', { name: 'QA', color: 'green' })).status).toBe(200)
+  const m = (await (await post('/api/v1/members', { name: '하린', engine: 'gemini' })).json()) as {
+    members: { id: string }[]
+  }
+  const r = await post('/api/v1/tickets', { title: 'Check GUI', assigneeId: m.members[0]!.id })
+  expect(r.status).toBe(200)
+  const id = ((await r.json()) as { tickets: { id: string }[] }).tickets[0]!.id
+  const moved = await post(`/api/v1/tickets/${id}`, { status: 'review' }, 'PATCH')
+  expect(((await moved.json()) as { tickets: { status: string }[] }).tickets[0]!.status).toBe('review')
+})

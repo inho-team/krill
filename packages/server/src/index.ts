@@ -12,6 +12,7 @@ import { realOrcaDeps, type OrcaDeps } from './orca-deps.js'
 import { PHONE_CLIENT_ID, PhoneFit } from './phone-fit.js'
 import { openStore } from './store.js'
 import { TeamsService } from './teams.js'
+import { TicketsService } from './tickets.js'
 import { TerminalRelay } from './terminal-relay.js'
 import { RemoteAccess } from './remote.js'
 import { createTailscale, systemTailscaleExec, type TailscaleExec } from './tailscale.js'
@@ -57,6 +58,8 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
   const store = openStore(opts.dataDir)
   const hosts = new HostsService(store, deps, log)
   const teams = new TeamsService(store)
+  const tickets = new TicketsService(store, teams)
+  teams.on('memberDeleted', (id: string) => tickets.unassign(id))
   const relay = new TerminalRelay({
     deps,
     connection: (id) => hosts.connection(id),
@@ -81,14 +84,15 @@ export async function startKrillServer(opts: KrillServerOptions): Promise<KrillS
     log,
     ...(opts.phoneMinuteMs ? { minuteMs: opts.phoneMinuteMs } : {}),
   })
-  const app = createApi(hosts, { auth: sessionTokenApiAuth(opts.sessionToken), log, store, teams })
+  const app = createApi(hosts, { auth: sessionTokenApiAuth(opts.sessionToken), log, store, teams, tickets })
   const remote = new RemoteAccess(store)
-  const wsDeps = { hosts, relay, agents, watcher, phoneFit, teams, deps, clientId: KRILL_CLIENT_ID, log }
+  const wsDeps = { hosts, relay, agents, watcher, phoneFit, teams, tickets, deps, clientId: KRILL_CLIENT_ID, log }
   const external = new ExternalAccess({
     store,
     remote,
     hosts,
     teams,
+    tickets,
     tailscale: createTailscale(opts.tailscale === undefined ? systemTailscaleExec() : opts.tailscale),
     createWs: (authorize, allowedOrigins) => createWsHandler({ ...wsDeps, authorize, allowedOrigins }),
     port: opts.externalPort ?? 47801,

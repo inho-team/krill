@@ -119,6 +119,7 @@ export class TeamsService extends EventEmitter {
     this.member(id)
     this.members = this.members.filter((m) => m.id !== id)
     this.store.deleteDoc('member', id)
+    this.emit('memberDeleted', id)
     for (const t of this.teams)
       if (t.memberIds.includes(id) || t.leadId === id)
         this.replaceTeam({
