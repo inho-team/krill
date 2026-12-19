@@ -6,3 +6,12 @@ packages:
 onlyBuiltDependencies:
   - electron
   - esbuild
+
+# 보안 알림(Dependabot)이 있는 간접 의존성을 고친 버전으로 올린다. 모두 빌드 도구 쪽이다.
+overrides:
+  # Windows Squirrel 설치 파일은 만들지 않는다(macOS만 빌드). 이 패키지가 glob 7을 끌어온다.
+  electron-builder-squirrel-windows: '-'
+  '@electron/asar': ^4.3.4
+  'tar@<8.0.2': ^8.0.2
+  'semver@>=7.0.0 <7.8.6': ^7.8.6
+  'minimatch@>=7.4.0 <11.0.8': ^11.0.8
