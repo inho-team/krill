@@ -2,6 +2,7 @@ import { memberStatus, type Member } from '@krill/protocol'
 import { useMemo, useState } from 'react'
 import { EngineMark } from '../agent/EngineMark.js'
 import { useKrill, type KrillStore } from '../api/store.js'
+import { SpaceList } from '../browser/SpaceList.js'
 import { Avatar, MEMBER_BADGE, memberLine } from '../chrome/AgentsPanel.js'
 import { useI18n } from '../i18n/index.js'
 import { primaryUsage, clampPercent } from '../settings/appearance.js'
@@ -29,6 +30,7 @@ export function TeamsScreen({ store, onOpen, onSettings, onTab }: Props) {
   const members = useKrill(store, (s) => s.members)
   const workflows = useKrill(store, (s) => s.workflows)
   const runs = useKrill(store, (s) => s.runs)
+  const spaces = useKrill(store, (s) => s.browserSpaces)
   const editor = useKrill(store, (s) => s.editor)
   const flow = editor ? workflows.find((w) => w.id === editor.workflowId) : undefined
   const settings = useKrillSettings()
@@ -103,6 +105,21 @@ export function TeamsScreen({ store, onOpen, onSettings, onTab }: Props) {
             {connected}
           </span>
         </button>
+        {spaces.length > 0 && (
+          <section role="group" aria-label={t('space.group')}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '14px 8px 6px' }}>
+              <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text3)' }}>{t('space.group')}</span>
+              <span style={{ fontSize: 12, color: 'var(--muted)' }}>{spaces.length}</span>
+            </div>
+            <SpaceList
+              spaces={spaces}
+              onOpen={(id) => {
+                store.openSpace(id)
+                onOpen()
+              }}
+            />
+          </section>
+        )}
         {groups.length === 0 && (
           <p style={{ padding: '14px 8px', fontSize: 13, color: 'var(--muted)' }}>{t('team.empty')}</p>
         )}

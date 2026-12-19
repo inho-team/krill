@@ -33,6 +33,8 @@ export type ApiErrorCode =
   | 'denied'
   /** 화면에서 본 요청이 이미 끝났거나 바뀌었다. */
   | 'request_gone'
+  /** 그사이 다른 화면이 공간을 가져가 조작한다. */
+  | 'elsewhere'
   | 'internal'
   /** krill 데몬 연결(daemon_bad_code 등). */
   | `daemon_${'bad_code' | 'not_tailnet' | 'refused' | 'unreachable' | 'update_failed'}`

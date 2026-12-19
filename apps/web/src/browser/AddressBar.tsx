@@ -21,6 +21,8 @@ export function browserErrorText(e: unknown, t: Translate): string {
         return t('space.error.closed')
       case 'request_gone':
         return t('space.error.gone')
+      case 'elsewhere':
+        return t('space.takeHereFirst')
       case 'browser_unavailable':
         return t('browser.desktopOnly')
     }

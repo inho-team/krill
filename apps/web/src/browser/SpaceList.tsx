@@ -28,6 +28,7 @@ export function SpaceList({ spaces, onOpen }: { spaces: BrowserSpaceView[]; onOp
         onClick={() => onOpen(s.id)}
         style={{
           width: '100%',
+          minHeight: 44,
           display: 'flex',
           alignItems: 'flex-start',
           gap: 10,

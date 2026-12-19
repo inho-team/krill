@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import type { BrowserAsk } from './browser.js'
 import type { KrillSettings } from './settings.js'
 
 const B64URL = /^[A-Za-z0-9_-]+={0,2}$/
@@ -23,7 +24,16 @@ export type PushStatus = { publicKey: string; subscribed: boolean }
 export type AlertKind = 'needsYou' | 'workDone' | 'inbox' | 'pushPr' | 'alert80' | 'phone' | 'test'
 
 /** 알림 하나. tag가 같은 알림은 폰에서 하나로 겹친다. */
-export type Alert = { kind: AlertKind; name?: string; detail?: string; tag: string }
+export type Alert = {
+  kind: AlertKind
+  name?: string
+  detail?: string
+  tag: string
+  /** 답이 필요한 브라우저 공간. 누르면 그 공간을 연다. */
+  space?: string
+  /** 그 공간이 부탁한 일. detail은 handoff면 이유, 나머지는 사이트다. */
+  ask?: BrowserAsk['kind']
+}
 
 /** 방해 금지 시간(지역 시각 23:00–08:00). */
 export function quietHour(date: Date): boolean {
@@ -49,9 +59,26 @@ export function alertAllowed(s: KrillSettings, kind: AlertKind, date: Date): boo
 }
 
 type Text = { title: string; body: string }
+const ASK = {
+  en: ({ ask, detail }: Alert) =>
+    ask === 'login'
+      ? `Wants to use your ${detail} sign-in.`
+      : ask === 'permission'
+        ? `${detail} is asking for a browser permission.`
+        : undefined,
+  ko: ({ ask, detail }: Alert) =>
+    ask === 'login'
+      ? `${detail} 로그인을 쓰고 싶어 해요.`
+      : ask === 'permission'
+        ? `${detail}에서 브라우저 권한을 요청했어요.`
+        : undefined,
+}
 const TEXT: Record<'en' | 'ko', Record<AlertKind, (a: Alert) => Text>> = {
   en: {
-    needsYou: (a) => ({ title: `${a.name ?? 'An agent'} needs you`, body: a.detail || 'Open krill to answer.' }),
+    needsYou: (a) => ({
+      title: `${a.name ?? 'An agent'} needs you`,
+      body: ASK.en(a) || a.detail || 'Open krill to answer.',
+    }),
     workDone: (a) => ({ title: `${a.name ?? 'An agent'} finished`, body: a.detail || 'The work is done.' }),
     inbox: (a) => ({ title: 'Approval needed', body: a.detail || a.name || 'A workflow is waiting for you.' }),
     pushPr: (a) => ({ title: `${a.name ?? 'Workflow'}: pushed`, body: a.detail || 'A push or PR step finished.' }),
@@ -62,7 +89,7 @@ const TEXT: Record<'en' | 'ko', Record<AlertKind, (a: Alert) => Text>> = {
   ko: {
     needsYou: (a) => ({
       title: a.name ? `${a.name} 님이 기다려요` : '에이전트가 기다려요',
-      body: a.detail || 'krill을 열어 답해 주세요.',
+      body: ASK.ko(a) || a.detail || 'krill을 열어 답해 주세요.',
     }),
     workDone: (a) => ({
       title: a.name ? `${a.name} 님이 일을 마쳤어요` : '일을 마쳤어요',

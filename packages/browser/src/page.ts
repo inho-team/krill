@@ -1,4 +1,4 @@
-import type { BrowserPageAction, BrowserReceipt } from '@krill/protocol'
+import type { BrowserPageAction, BrowserPick, BrowserReceipt } from '@krill/protocol'
 import type { Cdp } from './cdp.js'
 import { ActionError } from './errors.js'
 import { Frames, type FrameRef, type Page } from './frames.js'
@@ -15,6 +15,16 @@ import {
   setGuard,
 } from './in-page.js'
 import { parseKeys } from './keys.js'
+import {
+  parsePick,
+  PICK_CALL,
+  PICK_WATCH,
+  PICK_WORLD,
+  pickAnswer,
+  RemoteInput,
+  type Operator,
+  type PageInput,
+} from './remote.js'
 import { parseTarget, type Target } from './target.js'
 import { describe, findRole, findText, hasText, render, type AxNode, type FrameInput, type Hit } from './tree.js'
 
@@ -24,10 +34,14 @@ export type ActionResult = { receipt: BrowserReceipt; /** 마지막으로 누른
 type Run = { signal: AbortSignal; deadline: number; notes: string[]; point?: Point }
 type Dialog = { type: string; message: string }
 export type AttachOptions = {
-  /** 처음부터 사용자가 조작하는 페이지인지(가져온 공간의 새 창). */
-  user?: boolean
-  /** 사용자가 조작하는 동안 뜬 경고 창을 사용자에게 묻는다. */
-  onDialog?: (d: Dialog) => Promise<boolean>
+  /** 처음에 조작하는 쪽(가져온 공간의 새 창은 사용자다). */
+  who?: Operator
+  /** 사용자가 조작하는 동안 뜬 경고 창을 사용자에게 묻는다. 답 없이 끝나면 undefined이고 창은 그대로 둔다. */
+  onDialog?: (d: Dialog) => Promise<boolean | undefined>
+  /** 원격 화면에서 누른 드롭다운·날짜 등을 그 화면에서 고르게 한다. 취소하면 undefined. */
+  onPick?: (p: BrowserPick) => Promise<string | number[] | undefined>
+  /** 원격 화면이 조작하는 동안 페이지가 파일을 달라고 했다. */
+  onFile?: () => void
 }
 type Problem = { error?: string; by?: string; use?: string; options?: string[] }
 
@@ -69,15 +83,18 @@ export class PageDriver {
   private drag: unknown
   private queue: Promise<unknown> = Promise.resolve()
   private lastRef = 0
-  private user: boolean
-  /** 세션마다 넣어 둔 보호 코드. */
+  private who: Operator
+  /** 세션마다 넣어 둔 보호 코드와 고르개 감시. */
   private readonly scripts = new Map<string | undefined, string>()
+  private readonly picks = new Map<string | undefined, string>()
+  private readonly remote: RemoteInput
 
   private constructor(
     private readonly cdp: Cdp,
     private readonly opts: AttachOptions,
   ) {
-    this.user = opts.user ?? false
+    this.who = opts.who ?? 'agent'
+    this.remote = new RemoteInput(cdp)
     this.frames = new Frames(cdp, (s) => this.prepare(s))
     this.offs = [cdp.on((method, p, sessionId) => this.onEvent(method, p, sessionId)), () => this.frames.dispose()]
   }
@@ -96,7 +113,7 @@ export class PageDriver {
       this.mainFrame = top!.id
       this.main.loader = top!.loaderId
       // 새 창은 이미 열린 문서에 붙는다.
-      await this.cdp.send('Runtime.evaluate', { expression: guard(!this.user) })
+      await this.cdp.send('Runtime.evaluate', { expression: guard(this.who !== 'user') })
     })().catch((e: unknown) => {
       this.started = undefined
       throw e
@@ -122,14 +139,15 @@ export class PageDriver {
   }
 
   /**
-   * 사용자에게 넘기거나 돌려받는다. 사용자가 조작하는 동안에는 드롭다운, 파일 선택, 경고 창이 일반 브라우저처럼 뜬다.
-   * 돌려받으면 그사이 페이지가 바뀌었으므로 예전 번호를 모두 버린다.
+   * 조작하는 쪽을 바꾼다. 맥에서 조작하는 동안에는 드롭다운, 파일 선택, 경고 창이 일반 브라우저처럼 뜬다.
+   * 원격이면 맥에 띄우지 않고 그 화면에 묻는다. 돌려받으면 그사이 페이지가 바뀌었으므로 예전 번호를 모두 버린다.
    */
-  async control(user: boolean): Promise<void> {
-    this.user = user
+  async control(who: Operator): Promise<void> {
+    if (this.who === 'remote') this.remote.release()
+    this.who = who
     this.refs.clear()
     this.numbers.clear()
-    if (user) this.ask()
+    if (who !== 'agent') this.ask()
     const change = async () => {
       await this.begin()
       await Promise.all(
@@ -146,6 +164,11 @@ export class PageDriver {
     await Promise.race([work, sleep(CONTROL_MS)])
   }
 
+  /** 원격 화면의 입력. 원격이 조작할 때만 듣는다. */
+  input(m: PageInput): void {
+    if (this.who === 'remote') this.remote.send(m)
+  }
+
   private async prepare(sessionId: string | undefined): Promise<void> {
     const send = (m: string) => this.cdp.send(m, {}, sessionId)
     await Promise.all([send('Page.enable'), send('DOM.enable'), this.protect(sessionId, false)])
@@ -153,9 +176,17 @@ export class PageDriver {
 
   /** 지금 조작하는 쪽에 맞춰 보호를 켜거나 끈다. open이면 이미 열린 문서에도 적용한다. */
   private async protect(sessionId: string | undefined, open: boolean): Promise<void> {
-    const on = !this.user
+    const on = this.who !== 'user'
+    const remote = this.who === 'remote'
     const send = (m: string, p: object = {}) => this.cdp.send(m, p, sessionId)
     const old = this.scripts.get(sessionId)
+    const pick = this.picks.get(sessionId)
+    this.picks.delete(sessionId)
+    // Runtime을 켜야 새로 생기는 실행 환경에도 이름이 들어간다.
+    if (remote) {
+      await send('Runtime.enable')
+      await send('Runtime.addBinding', { name: PICK_CALL, executionContextName: PICK_WORLD })
+    } else if (pick !== undefined) await send('Runtime.disable')
     await Promise.all([
       send('Page.setInterceptFileChooserDialog', { enabled: on }),
       send('Emulation.setFocusEmulationEnabled', { enabled: on }),
@@ -163,14 +194,21 @@ export class PageDriver {
         this.scripts.set(sessionId, identifier),
       ),
       old === undefined ? undefined : send('Page.removeScriptToEvaluateOnNewDocument', { identifier: old }),
+      pick === undefined ? undefined : send('Page.removeScriptToEvaluateOnNewDocument', { identifier: pick }),
+      remote
+        ? send('Page.addScriptToEvaluateOnNewDocument', { source: PICK_WATCH, worldName: PICK_WORLD }).then(
+            ({ identifier }) => this.picks.set(sessionId, identifier),
+          )
+        : undefined,
     ])
     if (!open) return
     for (const f of await this.frames.list(sessionId)) {
-      const { executionContextId: contextId } = await send('Page.createIsolatedWorld', {
-        frameId: f.id,
-        worldName: WORLD,
-      })
-      await send('Runtime.evaluate', { expression: setGuard(on), contextId })
+      const evaluate = async (worldName: string, expression: string) => {
+        const { executionContextId: contextId } = await send('Page.createIsolatedWorld', { frameId: f.id, worldName })
+        await send('Runtime.evaluate', { expression, contextId })
+      }
+      await evaluate(WORLD, setGuard(on))
+      if (remote) await evaluate(PICK_WORLD, PICK_WATCH)
     }
   }
 
@@ -182,9 +220,21 @@ export class PageDriver {
       .catch(() => false)
       .then(async (accept) => {
         // 묻는 사이 닫힌 창이면 할 일이 없다.
-        if (this.dialog !== d) return
+        if (accept === undefined || this.dialog !== d) return
         this.dialog = undefined
         await this.cdp.send('Page.handleJavaScriptDialog', { accept }, d.sessionId)
+      })
+      .catch(() => {})
+  }
+
+  /** 원격 화면에서 고르게 하고, 고른 값을 누른 문서에 넣는다. */
+  private pick(payload: string, contextId: number, sessionId: string | undefined): void {
+    const p = parsePick(payload)
+    if (!p) return
+    void (this.opts.onPick?.(p) ?? Promise.resolve(undefined))
+      .then(async (value) => {
+        if (value === undefined || this.who !== 'remote') return
+        await this.cdp.send('Runtime.evaluate', { expression: pickAnswer(value), contextId }, sessionId)
       })
       .catch(() => {})
   }
@@ -195,13 +245,17 @@ export class PageDriver {
     switch (method) {
       case 'Page.javascriptDialogOpening':
         this.dialog = { type: p.type, message: String(p.message).slice(0, 500), sessionId }
-        if (this.user) this.ask()
+        if (this.who !== 'agent') this.ask()
         return this.interrupt(new DialogOpened())
       case 'Page.javascriptDialogClosed':
         this.dialog = undefined
         return
       case 'Page.fileChooserOpened':
         this.chooser = true
+        if (this.who === 'remote') this.opts.onFile?.()
+        return
+      case 'Runtime.bindingCalled':
+        if (this.who === 'remote' && p.name === PICK_CALL) this.pick(String(p.payload), p.executionContextId, sessionId)
         return
       case 'Input.dragIntercepted':
         this.drag = p.data

@@ -227,6 +227,8 @@ void app.whenReady().then(async () => {
     sessionToken,
     webRoot: webRoot(),
     daemonFile: daemonFile(),
+    // 시험 실행이 이 맥의 tailscale 설정이나 설치한 앱의 외부 포트를 건드리지 않게 한다.
+    ...(hidden ? { tailscale: null, externalPort: 0, cloudflarePort: 0 } : {}),
     scrcpyJarPath: scrcpyJarPath({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, here }),
     alertLang: () => (ko() ? 'ko' : 'en'),
     onAlert: alerts,

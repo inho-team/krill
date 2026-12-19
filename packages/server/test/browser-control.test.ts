@@ -22,7 +22,8 @@ async function rig() {
   const next: ((a: BrowserPageAction, signal: AbortSignal) => Promise<ActionResult>)[] = []
   const driver: Driver = {
     run: async (a, signal) => (await next.shift()?.(a, signal)) ?? { receipt: {} },
-    control: async (user) => void fake.calls.push(`driver ${user ? 'user' : 'agent'}`),
+    control: async (who) => void fake.calls.push(`driver ${who}`),
+    input: (m) => void fake.calls.push(`input ${m.type}`),
     dispose: () => {},
   }
   fake.host.cdp = async () => cdp
@@ -60,6 +61,56 @@ test('가져오면 하던 동작과 남은 동작이 모두 멈추고, 돌려줘
   run.end()
   const again = agents.start(id)
   await agents.act(again.id, snapshot)
+})
+
+test('원격 화면에서 가져오고, 맥과 원격 사이를 오가다 돌려준다', async () => {
+  const { agents, id, run, view, fake } = await rig()
+  const touch = () => agents.input(`${id}-p1`, { type: 'text', text: '가' })
+  const size = () => agents.resize(id, { width: 390, height: 700 })
+  touch()
+  size()
+  await agents.take(id, true)
+  expect(view()).toMatchObject({ state: 'user', remote: true })
+  expect(fake.calls).toEqual([`control ${id} remote`, 'driver remote'])
+  touch()
+  size()
+  await expect.poll(() => fake.calls.slice(2)).toEqual([`resize ${id} 390x700`, 'input text'])
+  fake.calls.length = 0
+  await agents.take(id)
+  expect(view().remote).toBeUndefined()
+  touch()
+  size()
+  await new Promise((r) => setTimeout(r, 5))
+  expect(fake.calls).toEqual([`control ${id} user`, 'driver user'])
+  await agents.take(id, true)
+  await agents.giveBack(id)
+  expect(view().state).toBe('agent')
+  expect(view().remote).toBeUndefined()
+  expect(fake.calls.slice(-2)).toEqual([`control ${id} agent`, 'driver agent'])
+  await expect(agents.act(run.id, snapshot)).rejects.toThrow(code('user_in_control'))
+})
+
+test('돌려주는 사이 다른 화면이 가져가면 그쪽이 조작한다', async () => {
+  const { agents, id, view } = await rig()
+  await agents.take(id, true)
+  const back = agents.giveBack(id)
+  const take = agents.take(id)
+  await Promise.all([back, take])
+  expect(view()).toMatchObject({ state: 'user' })
+  expect(view().remote).toBeUndefined()
+})
+
+test('로그인을 저장하는 사이 다른 화면이 가져가면 에이전트에게 넘기지 않는다', async () => {
+  const { agents, id, view, fake } = await rig()
+  await agents.take(id, true)
+  let saved = () => {}
+  fake.host.copyLogin = () => new Promise((r) => (saved = () => r(1)))
+  const back = agents.giveBack(id, 'example.com')
+  await agents.take(id)
+  saved()
+  await back
+  expect(view()).toMatchObject({ state: 'user' })
+  expect(fake.calls.at(-1)).toBe('driver user')
 })
 
 test('사용자가 조작하는 동안에는 주소와 제목도 에이전트에게 주지 않는다', async () => {

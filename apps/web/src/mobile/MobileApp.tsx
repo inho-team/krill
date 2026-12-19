@@ -13,6 +13,7 @@ import { SettingsScreen } from './SettingsScreen.js'
 import { SpacesScreen } from './SpacesScreen.js'
 import { TeamsScreen } from './TeamsScreen.js'
 import { TicketsScreen } from './TicketsScreen.js'
+import { useOpenSpace } from '../pwa/open-space.js'
 import { browserPushEnv } from '../pwa/push.js'
 
 export type MobileAppProps = {
@@ -51,6 +52,12 @@ export function MobileApp({ store, who, lang, onLang, renderTab }: MobileAppProp
   )
 
   useEffect(() => store.start(), [store])
+  useOpenSpace(store, () => {
+    setSettings(false)
+    setSheetFor(undefined)
+    setDeviceFor(undefined)
+    setScreen('session')
+  })
 
   const running = useMemo(
     () =>

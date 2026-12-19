@@ -1,6 +1,8 @@
 import type {
   ApiError,
   BrowserPage,
+  BrowserScreenInput,
+  BrowserScreenMessage,
   TicketInput,
   TicketPatch,
   TicketsSnapshot,
@@ -50,6 +52,15 @@ export type DeviceHandlers = {
 }
 /** 열린 기기 WS. 입력을 보내고 닫는다. */
 export type DeviceConnection = { send(input: DeviceInput): void; close(): void }
+
+/** 공간 화면 WS가 주는 것: 열림, 물음과 알림(JSON), 그림(바이너리), 닫힘(닫기 코드). */
+export type BrowserScreenHandlers = {
+  opened(): void
+  message(m: BrowserScreenMessage): void
+  frame(b: ArrayBuffer): void
+  closed(code: number): void
+}
+export type BrowserScreenConnection = { send(m: BrowserScreenInput): void; close(): void }
 
 /** 화면이 krill 서버와 주고받는 길. 화면은 orca 형식을 모른다. */
 export interface KrillClient {
@@ -118,8 +129,10 @@ export interface KrillClient {
     close(id: string): Promise<void>
     /** 에이전트 공간을 끝낸다. 페이지와 쿠키가 사라진다. */
     finishSpace(id: string): Promise<void>
-    /** 에이전트 공간을 가져와 직접 조작한다. */
-    takeSpace(id: string): Promise<void>
+    /** 에이전트 공간을 가져와 직접 조작한다. remote면 화면 전송으로 조작한다. */
+    takeSpace(id: string, remote?: boolean): Promise<void>
+    /** 공간 페이지의 화면 전송에 붙는다. 조작은 원격으로 가져온 동안에만 들린다. */
+    watch(pageId: string, handlers: BrowserScreenHandlers): BrowserScreenConnection
     /** 돌려준다. saveSite면 그 사이트의 로그인을 내 브라우저에 저장한다. */
     returnSpace(id: string, saveSite?: string): Promise<void>
     /** 화면에서 본 요청에 답한다. */
@@ -395,7 +408,28 @@ export function createHttpClient(
       reload: (id) => call(page(id, '/reload'), { method: 'POST' }),
       close: (id) => call(page(id), { method: 'DELETE' }),
       finishSpace: (id) => call(space(id), { method: 'DELETE' }),
-      takeSpace: (id) => call(space(id, '/take'), { method: 'POST' }),
+      takeSpace: (id, remote) =>
+        call(space(id, '/take'), { method: 'POST', body: JSON.stringify(remote ? { remote: true } : {}) }),
+      watch: (id, handlers) => {
+        const params = new URLSearchParams({ page: id, ...(token ? { token } : {}) })
+        const sock = new WebSocket(`${base.replace(/^http/, 'ws')}/api/v1/browser-ws?${params}`)
+        sock.binaryType = 'arraybuffer'
+        sock.onopen = () => handlers.opened()
+        sock.onmessage = (e) => {
+          if (typeof e.data === 'string') handlers.message(JSON.parse(e.data) as BrowserScreenMessage)
+          else if (e.data instanceof ArrayBuffer) handlers.frame(e.data)
+        }
+        sock.onclose = (e) => handlers.closed(e.code)
+        return {
+          send: (m) => {
+            if (sock.readyState === WebSocket.OPEN) sock.send(JSON.stringify(m))
+          },
+          close: () => {
+            sock.onopen = sock.onmessage = sock.onclose = null
+            sock.close()
+          },
+        }
+      },
       returnSpace: (id, saveSite) =>
         call(space(id, '/return'), { method: 'POST', body: JSON.stringify(saveSite ? { saveSite } : {}) }),
       answerSpace: (id, ask, allow) =>
